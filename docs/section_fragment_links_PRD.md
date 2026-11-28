@@ -872,6 +872,17 @@ Versions come from tags. ng-spark and the NuGet packages get a minor from the en
       scroller measures two frames after the reveal.
     - The first-anchor scroll waits for `whenStable`. ng-spark adds `PendingTasks` only per load, so nothing holds it
       open.
+  - **CI on `a13b942b6` (run 46167775757): the SQL Server job hit its 20-minute step timeout.**
+    - `MintPlayer.Spark.Tests` passed (525). `MintPlayer.Spark.Relational.Tests` printed its last line 81 s into its run
+      (17:00:56, the skipped PostgreSQL classes), then nothing until the runner killed it at 17:19:23.
+    - The suite had really run twice before on this pull request's server code, on `f5f3aed67` and `9bb8ab1c8`, and
+      passed both times (140 passed, 1.5 and 2 min). On the runs in between, Nx replayed its result from the remote
+      cache. `a13b942b6` changed `SparkSectionIds.cs`, a dependency, so it ran again. The change (`$` → `\z`) cannot
+      block anything.
+    - The log does not name the test. Unlike `MintPlayer.Spark.Tests`, this suite ran without `--blame-hang`, and
+      normal verbosity prints only skips and failures. Its test target now carries
+      `--blame-hang --blame-hang-timeout 5m --blame-hang-dump-type none`, as the large suites do. A hang then fails in
+      5 minutes and names the test that was running. **The cause is not located yet.**
   - **Docs:** the interceptor's comment named only the fragment's exception, and now names `?lang` too.
     `guide-object-urls.md` states the `sparkAuthGuard` case. The ng-spark README lists `/fragment-scrolling` and the
     `/routes` helpers. R2-L4's Dec12 paragraph points to Dec13, and R36 in the dependency-updates PRD says the
