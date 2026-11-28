@@ -6,8 +6,12 @@ recursively. We might even be able to use the MintPlayer.Mapper."
 Branch: `feat/701-reflection-source-generators`. Companion plan:
 [`reflection_source_generators_plan.md`](reflection_source_generators_plan.md). **One pull request** for all of it.
 
-**Status (2026-11-28):** M0 measured (see [M0 baseline](#m0-baseline-measured-2026-11-28)); M1 under way. Q1–Q4 are
-decided: Q1–Q3 as proposed, Q4 for Spark's own generator. Spikes not started.
+**Status (2026-11-28):** M0 and M1 are done and measured ([M1 baseline](#m1-baseline-measured-2026-11-28)). Q1–Q4 are
+decided: Q1–Q3 as proposed, Q4 for Spark's own generator. Spikes A and B are no-go by ceiling (D4, D5). Spike C
+(serialization) and Spike D (cold start) are next, each starting with a diagnosis.
+
+> *Superseded status, kept for the record:* "M0 measured; M1 under way. Q1–Q4 are decided: Q1–Q3 as proposed, Q4 for
+> Spark's own generator. Spikes not started."
 
 > *Superseded status, kept for the record:* "investigation done; nothing measured yet. Spikes not started. The owner
 > accepted Q1–Q3 as proposed. Q4 (MintPlayer.Mapper's unfinished `[MapAsDictionary]`) is open; it decides Spike B's
@@ -59,6 +63,9 @@ timings carry noise. **Allocations are deterministic and are the steadier signal
 | B3 | `Reflective_IsAllowed_x50`: through `MethodInfo.Invoke` | 11,210.9 ns | ±8,667 ns | 12,472 B |
 | B3 | `Direct_IsAllowed_x50`: the typed interface | 133.1 ns | ±71.8 ns | 72 B |
 | B4 | `Serialize_SinglePo` | 44.3 µs | ±130 µs | 21.53 KB |
+| B4 | `Serialize_Page50`: the query endpoint's `QueryResult` | 2,142.0 µs | ±1,766 µs | 1,061.66 KB |
+
+*Added at M1:* `Serialize_Page50` was measured in the same M0 run, but left out of this table.
 
 ### Whole requests (B5: TestServer, in-memory, 50 orders seeded, 20 iterations)
 
@@ -179,6 +186,73 @@ The query allocated 3,310.9 KB a request under the profiler.
 | Query | 2,494.1 KB | 2,148.7 KB | 2,058.8 KB | −17.5 % |
 | Load | 175.0 KB | 149.8 KB | 149.4 KB | −14.6 % |
 | Save | 909.8 KB | 391.8 KB | 387.9 KB | −57.4 % |
+
+## M1 baseline (measured 2026-11-28)
+
+**Setup:** as M0, at commit `12f3ccc5e` (plan items 1–14), with the same commands. The HR host again ran alongside.
+**This time the machine was faster than during M0.** `process_to_main`, which runs no Spark code at all, went from
+103 ms to 64 ms. So the time differences between M0 and M1 overstate what M1 did. The allocations are exact.
+
+### Micro-benchmarks (`--job short`)
+
+| Id | Benchmark | M0 mean | M1 mean | M1 error | M0 allocated | M1 allocated |
+|---|---|---:|---:|---:|---:|---:|
+| B1 | `EntityToPo_Page50` | 674.9 µs | 260.7 µs | ±395.9 µs | 881.96 KB | 472.31 KB |
+| B2 | `PoToEntity` | 20.1 µs | 10.3 µs | ±11.1 µs | 10.93 KB | 2.31 KB |
+| B3 | `Reflective_IsAllowed_x50` | 11,210.9 ns | 7,371.9 ns | ±12,422.9 ns | 12,472 B | 3,272 B |
+| B3 | `Direct_IsAllowed_x50` | 133.1 ns | 144.3 ns | ±132.6 ns | 72 B | 72 B |
+| B4 | `Serialize_Page50` | 2,142.0 µs | 623.9 µs | ±268.0 µs | 1,061.66 KB | 21.73 KB |
+| B4 | `Serialize_SinglePo` | 44.3 µs | 37.3 µs | ±16.4 µs | 21.53 KB | 1.49 KB |
+| B8 | `GetCachedProperty`, 16 properties | — | 403.7 ns | ±231.8 ns | — | 0 |
+| B8 | `PlainDictionary`, 16 properties | — | 218.9 ns | ±66.7 ns | — | 0 |
+
+### Whole requests (B5: 20 iterations)
+
+| Request | M0 median | M1 median | M1 mean ± error | M0 allocated | M1 allocated | Change |
+|---|---:|---:|---:|---:|---:|---:|
+| `QueryPage50` | 10,342.8 µs | 4,360.2 µs | 4,626.1 ± 613.5 µs | 3,046.21 KB | 2,039.93 KB | −33.0 % |
+| `LoadPo` | 430.0 µs | 266.7 µs | 269.8 ± 12.9 µs | 193.35 KB | 147.12 KB | −23.9 % |
+| `SavePo` | 2,212.6 µs | 959.4 µs | 958.5 ± 20.5 µs | 970.27 KB | 383.79 KB | −60.4 % |
+
+### Cold start (B6: median of 10 fresh processes)
+
+| Phase | M0 median | M1 median | M1 range |
+|---|---:|---:|---:|
+| process start → `Main` | 103 ms | 64 ms | 61–71 ms |
+| host start | 979 ms | 676 ms | 646–731 ms |
+| seed | 110 ms | 72 ms | 69–80 ms |
+| first query | 521 ms | 336 ms | 296–367 ms |
+| second query | 59 ms | 26 ms | 25–32 ms |
+
+### What each spike can affect at most (M1's exit)
+
+Q2 needs both: the micro-benchmark cut by ≥ 20 %, **and** the whole request moved by more than its error interval. At M1
+those intervals are query ±613.5 µs, load ±12.9 µs and save ±20.5 µs. Each spike's ceiling is what removing its whole
+cost would gain.
+
+- **Spike A, hook dispatch: no-go, not built.**
+  - A reflective hook call costs (7,371.9 − 144.3) / 50 = **145 ns** more than a direct one.
+  - B5 makes one such call per request, because the fixture overrides no row hook and `RowSecurity` skips a hook
+    nobody overrode. That is under 1 µs.
+  - An app that overrides both row hooks makes 100 calls per page: 14.5 µs, **2.4 %** of the query's error interval.
+  - Removing the whole cost cannot clear Q2. See D4.
+- **Spike B, entity accessors: no-go, not built.**
+  - B1, the whole entity → PO mapping of a page, is 260.7 µs. That stays inside the query's ±613.5 µs even if all of
+    it went, and the accessor lookups are only a part of it: B8 puts them at about 16 × 25 ns per row, 20 µs a page.
+  - A load maps one object, about B1 / 50 = 5.2 µs, against ±12.9 µs.
+  - A save's B2 is 10.3 µs, against ±20.5 µs.
+  - See D5.
+- **Spike C, generated System.Text.Json: diagnose first.**
+  - B4's page, 623.9 µs, is 13.5 % of the query and the largest share left on Spark's side.
+  - Only removing nearly all of it would clear ±613.5 µs. A source-generated context covers the envelope, not the
+    `object?` values or Spark's own converters.
+  - So the spike first finds where those 624 µs go. A plain fix may be there, as F5 was: F5 took the page from
+    2,142 µs and 1,061.66 KB to 624 µs and 21.73 KB.
+- **Spike D, cold start: measure first.**
+  - The first query costs 336 ms, against 26 ms for the second: 310 ms of first-use work (JIT, metadata, scans,
+    compiled expressions). Host start takes 676 ms.
+  - The gate is a B6 drop outside the min–max range: host start 646–731 ms, first query 296–367 ms.
+  - The spike starts by measuring where those 310 ms go.
 - **F9 — The CPU sampler over-reports small, frequent methods.** `--trace-profile query 200 cpu` charged 17.3 % of a
   query's samples (1.6 ms) to `ReflectionCache.GetOrAdd`, and 14.4 % (1.3 ms) to `GetCachedProperty`.
   - B1, without a tracer, maps the whole 50-row page in **262 µs**.
@@ -346,6 +420,9 @@ Each generator spike is judged against that second baseline.
 (`SparkIdValues.cs:37-46`, `ModelLoader.cs:273-277`, `EntityMapper.cs:1531`). Measured against the first baseline, a
 generator would take credit for fixes that need no generator at all.
 **Evidence:** none yet. That is the point of M0.
+**Evidence, at M1 (2026-11-28):** the plain fixes took the query's allocations from 3,046.21 KB to 2,039.93 KB, and the
+save's from 970.27 KB to 383.79 KB ([M1 baseline](#m1-baseline-measured-2026-11-28)). No generator was involved. After
+them, the whole of Spikes A and B fits inside the requests' error intervals.
 
 ### D3 — The cache fixes land first, in the same pull request
 
@@ -365,6 +442,16 @@ assemblies without running a generator in each one.
 **Alternative under test:** a generator that emits a typed dispatcher per actions class, next to
 `ActionsRegistrationGenerator`.
 
+**Verdict (2026-11-28): no-go by ceiling. Neither design is built.**
+- **Evidence:** at M1, B3 puts a reflective hook call at 145 ns more than a direct one:
+  (7,371.9 − 144.3) ns / 50.
+  - An app that overrides both row hooks makes 100 such calls per 50-row page, 14.5 µs, which is 2.4 % of the query's
+    ±613.5 µs.
+  - B5's fixture overrides no row hook, so it makes about one such call per request.
+  - Q2 needs the request moved by more than its error interval, and removing the whole cost cannot do that.
+- The adapter is still worth having for what it deletes: about 20 `Invoke` call sites, `GetCompletedTaskResult` and
+  the `DoNotWrapExceptions` subtlety. That is a refactor for its own sake, and is not built under #701.
+
 ### D5 — Where an accessor generator runs (Spike B)
 
 **Hypothesis, to be settled by Spike B:** the generator runs app-side. It reads the model JSON (as `SearchIndexGenerator`
@@ -376,6 +463,15 @@ mapped properties are public.
 but not the model, and partial members cannot reach types in other compilations (`ValueObjectKeyGenerator.cs:16-21`).
 **Open in the spike:** model layers contributed by add-on libraries (`LibraryLayersGenerator`), which an app-side
 generator may not see. Those fall back to R5.
+
+**Verdict (2026-11-28): no-go by ceiling. Neither design is built, so Q4's choice of Spark's own generator is not
+exercised.**
+- **Evidence:** at M1, each request's whole mapping stays inside that request's error interval.
+  - B1, a whole page's entity → PO mapping, is 260.7 µs, against the query's ±613.5 µs.
+  - A load maps one object, about 5.2 µs, against ±12.9 µs.
+  - A save's PO → entity (B2) is 10.3 µs, against ±20.5 µs.
+- An accessor generator replaces only a part of those numbers. B8 puts a cached accessor lookup at about 25 ns, so
+  16 properties × 50 rows is about 20 µs a page.
 
 ---
 

@@ -4,10 +4,14 @@ Companion to [`reflection_source_generators_PRD.md`](reflection_source_generator
 Branch: `feat/701-reflection-source-generators`. **One pull request**: the benchmark, the cache fixes and every spike
 that passes its gate land together.
 
-**Status (2026-11-28):** M0 done; its baseline is in the PRD. M1 under way. Items 1–9 are written, plus the same
-closure fix in every layered loader (PRD F3) and the per-call cache keys of `ActionsResolver`, `SparkTypeResolver` and
-`InvokeQueryableInt`. Items 10–14, which the post-M1 profile found (PRD F5–F7), are written too. Next: record the M1
-baseline. Q4 is decided: Spark's own generator.
+**Status (2026-11-28):** M0 and M1 are done; both baselines are in the PRD. Spikes A and B are no-go by ceiling
+(PRD D4, D5): at M1, removing their whole cost moves no request outside its error interval, so neither is built.
+Next: Spike C, starting with where B4's 624 µs per page goes, then Spike D.
+
+> *Superseded status, kept for the record:* "M0 done; its baseline is in the PRD. M1 under way. Items 1–9 are written,
+> plus the same closure fix in every layered loader (PRD F3) and the per-call cache keys of `ActionsResolver`,
+> `SparkTypeResolver` and `InvokeQueryableInt`. Items 10–14, which the post-M1 profile found (PRD F5–F7), are written
+> too. Next: record the M1 baseline. Q4 is decided: Spark's own generator."
 
 > *Superseded status, kept for the record:* "not started. The owner accepted Q1–Q3, so M0 can start: the project goes
 > in `benchmarks/MintPlayer.Spark.Benchmarks`, the gate is ≥ 20 % plus a whole-request effect, and AOT is out of
@@ -111,6 +115,9 @@ baseline (D2).
 
 ## Spike A — Hook dispatch without `MethodInfo.Invoke` (→ M2)
 
+> **Outcome (2026-11-28): no-go by ceiling, not built** (PRD D4). At M1 a reflective hook call costs 145 ns more than
+> a direct one. 100 of them per page, the most a page makes, are 2.4 % of the query's error interval. M2 does not run.
+
 **Question:** what is the fastest and simplest way to call an actions-class hook when only the run-time `Type` is known?
 **Design it twice (D4):**
 - **A1 — closed generic adapter.** `ISparkActionsDispatcher` declares non-generic methods: `OnLoadAsync(string, PersistentObject?)`,
@@ -129,6 +136,10 @@ guaranteed by `DoNotWrapExceptions` (`QueryExecutor.cs:529-533`); with A1 a dire
 `HookInvoke` and every `GetCompletedTaskResult` use that no longer needs them.
 
 ## Spike B — Generated entity accessors and factories (→ M3)
+
+> **Outcome (2026-11-28): no-go by ceiling, not built** (PRD D5). At M1 the whole mapping of each request stays inside
+> its error interval: B1 260.7 µs against the query's ±613.5 µs, about 5.2 µs against the load's ±12.9 µs, and B2
+> 10.3 µs against the save's ±20.5 µs. M3 does not run.
 
 This is the issue's own example.
 
@@ -180,6 +191,8 @@ gain is bounded to the envelope.
 **Check:** responses must be byte-identical before and after, over the B5 requests and the E2E suites' recorded
 payloads. Attribute subtypes (AsDetail and the rest) keep exactly the shape they serialize to today.
 **Go:** the Q2 threshold on B4, or a visible drop in B6.
+**Added at M1:** diagnose first. B4's page takes 624 µs, 12.5 µs a row, while allocating only 21.73 KB. That is slow,
+and a context covers only the envelope. Find where the time goes before choosing between a plain fix and a context.
 
 ## Spike D — Cold start (→ M5)
 
