@@ -72,6 +72,17 @@ describe('withAccount (#460, D16)', () => {
     expect(target.toString()).toBe(SPARK_PASSKEYS_PAGE_URL);
   });
 
+  // #721 Dec13: the page's language (and a #fragment) survive the forward, as through every rebuilt URL.
+  it('keeps ?lang and the #fragment when it forwards to the passkeys page', () => {
+    const passkeys = children(withAccount()).find((c: any) => c.path === 'account/passkeys');
+
+    TestBed.configureTestingModule({ providers: [provideRouter([])] });
+    const route = { queryParams: { lang: 'nl' }, fragment: 'devices' } as unknown as ActivatedRouteSnapshot;
+    const target = TestBed.runInInjectionContext(() =>
+      passkeys.canActivate[1](route, { url: '/account/passkeys?lang=nl#devices' } as RouterStateSnapshot));
+    expect(target.toString()).toBe(`${SPARK_PASSKEYS_PAGE_URL}?lang=nl#devices`);
+  });
+
   it('keeps an application\'s own passkeys component', async () => {
     class OwnPasskeys { }
     const passkeys = children(withAccount({ passkeys: { path: 'account/passkeys', component: OwnPasskeys } }))

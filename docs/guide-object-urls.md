@@ -141,6 +141,40 @@ provideSpark(/* … */, withFragmentScrolling()),
 - **In development, a missing `anchorScrolling` is reported.** When a link with a fragment never reaches the scroller, the
   console warns and names `withInMemoryScrolling({ anchorScrolling: 'enabled' })`. Back and forward don't count.
 
-A redirect or guard that rebuilds the URL must carry `fragment` along, or the section is lost on the way. It must keep
-`?lang` too, or the page loses its language (#721 Dec13). CodeCoverage's `/` → home redirect and its vanity-URL guards
-keep both; when a vanity lookup fails, the guard goes Home and keeps only `?lang`.
+### Redirects and guards keep `?lang` and the fragment
+
+A redirect or guard that rebuilds the URL must carry the `#fragment` along, or the section is lost on the way. It must
+keep `?lang` too, or the page loses its language (#721 Dec13). `withLanguageUrls()` is not enough on its own: the
+culture loads asynchronously, so during the first navigation the serializer still sees the default language and adds no
+`?lang`. Only the URL the visitor followed still has it.
+
+`@mintplayer/ng-spark/routes` carries both, so an app never copies query params by hand:
+
+```ts
+import { sparkFallbackOptions, sparkForwardOptions, sparkRedirect } from '@mintplayer/ng-spark/routes';
+
+// A redirect: the query string and the fragment go along. An absolute redirectTo string would drop both.
+{ path: '', pathMatch: 'full', redirectTo: sparkRedirect('/po/home/main') },
+
+// A guard that forwards (here after a lookup): the query string and the fragment go along.
+export const aliasGuard: CanActivateFn = async route => {
+  const router = inject(Router);  // before the await: inject() fails after it
+  try {
+    const id = await lookup(route);
+    return router.createUrlTree(['/po', 'account', id], sparkForwardOptions(route));
+  } catch {
+    // A fallback to an unrelated page: only ?lang goes along.
+    return router.createUrlTree(['/po/home/main'], sparkFallbackOptions(route));
+  }
+};
+```
+
+- `sparkRedirect(target)` is a `RedirectFunction`. The target's own query params and fragment win over the URL's.
+- `sparkForwardOptions(route)` and `sparkFallbackOptions(route)` are pure, so they work after an `await`. Each returns
+  the `UrlCreationOptions` for `createUrlTree` or `navigate`.
+- `sparkLanguageParams(queryParams)` gives the `lang` param alone, for a URL built some other way.
+- `SPARK_LANGUAGE_QUERY_PARAM` and `isSparkLanguageTag` (from `@mintplayer/ng-spark/models`) name the param and check a
+  value's shape. Sanitize a `?lang` that crosses a trust boundary, as a `returnUrl` does.
+
+ng-spark's own forward from `account/passkeys` to the passkeys page uses `sparkForwardOptions`, and so do CodeCoverage's
+vanity-URL guards; its `/` and `/home` redirects use `sparkRedirect`.

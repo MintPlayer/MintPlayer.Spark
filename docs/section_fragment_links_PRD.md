@@ -6,7 +6,8 @@ unless they start with `apps/`, `libs/spark/`, `libs/model/`, `libs/authorizatio
 
 Status: **implemented, 2026-11-28: M1–M7 done, in one pull request, #725 (§8, "Implementation").** Dec12 (the sign-in
 hop keeps a section id, amending R2-L4) and Dec13 (`?lang` survives every rebuilt URL) followed in the same pull request,
-with a fix for the canonical-URL rewrite, which dropped the fragment (F10, corrected).
+with a fix for the canonical-URL rewrite, which dropped the fragment (F10, corrected). Dec14 moved the code that carries
+`?lang` and the fragment out of CodeCoverage into ng-spark.
 
 Decided 2026-11-28. §2 holds the investigation: three read-only lookups, with every
 load-bearing claim re-read by hand. It corrects four points of the issue (F2, F6, F7, F5). The owner answered Q1–Q7 and
@@ -354,6 +355,9 @@ notification's `Url` (`:87`) and carries no fragment yet. Once F10's redirect is
   `createUrlTree([...], { fragment })` keeps it. The relative redirects in the apps already keep it.
 - **R2-L4 stays as it is** (F10). *Superseded by Dec12:* the interceptor keeps a fragment that is a section id, through
   `signInReturnUrl`. *And by Dec13:* it keeps `?lang` too.
+- *Amended by Dec14:* the redirect function and the guards' options are generic, so they live in
+  `@mintplayer/ng-spark/routes` (`sparkRedirect`, `sparkForwardOptions`, `sparkFallbackOptions`). CodeCoverage calls
+  them. ng-spark's own `account/passkeys` forward, which dropped both, uses `sparkForwardOptions` as well.
 
 ### Part G: validation (Q7)
 
@@ -507,12 +511,40 @@ Dec9–Dec11 came from a second round on 2026-11-28, because Dec8 opened questio
       server's `Known()` (`SparkPrerenderingService.cs:109`).
     - The shape is what answers R2-L4: no spaces, punctuation or free text reach the `/login` access log.
   - **CodeCoverage:**
-    - `redirectToHome` keeps the whole query string, `?lang` among it. `/` and `/home` are aliases of Home, so it keeps
-      the query string the way the vanity guards keep it for their target.
-    - The vanity guards' fallback to Home (the lookup failed) keeps only `?lang`, through `languageQueryParams`
-      (`spark/home-route.ts`). The rest of the query string belonged to the page that was not found.
+    - The `/` and `/home` redirects keep the whole query string, `?lang` among it. They are aliases of Home, so they
+      keep the query string the way the vanity guards keep it for their target.
+    - The vanity guards' fallback to Home (the lookup failed) keeps only `?lang`. The rest of the query string belonged
+      to the page that was not found.
     - Private and missing still answer alike (#453): both fall back the same way.
+    - *Moved by Dec14:* both were first written in the app (`redirectToHome`, `languageQueryParams`); they are now
+      ng-spark's `sparkRedirect` and `sparkFallbackOptions`.
   - **The accepted trap:** a language tag reaches the `/login` access log. It names a language, nothing of the session.
+- **Dec14 (owner, 2026-11-28, after Dec13): the code that carries `?lang` and the fragment lives in ng-spark.** The
+  owner's words, on reading the diff: "It seems that currently the applications carry a lot of changes for a framework
+  behavior change that should be generic. Remember: The entire spark framework is generic".
+  - **`@mintplayer/ng-spark/models`:** `SPARK_LANGUAGE_QUERY_PARAM` (`'lang'`) and `isSparkLanguageTag` (Dec13's
+    shape), beside `isSparkSectionId`. `signInReturnUrl`, `SparkLanguageService` and `SparkUrlSerializer` use them, so
+    the param's name and shape are written once.
+  - **`@mintplayer/ng-spark/routes`** (`spark-url-state.ts`):
+    - `sparkRedirect(target)`, a `RedirectFunction` that keeps the query string and the fragment. The target's own
+      query params and fragment win.
+    - `sparkForwardOptions(route)`, the query string and the fragment, for a guard that forwards.
+    - `sparkFallbackOptions(route)`, `?lang` alone, for a guard that falls back to an unrelated page.
+    - `sparkLanguageParams(queryParams)`, `?lang` alone, for a URL built some other way.
+  - **The options are pure functions, not tree builders.** An async guard (CodeCoverage's vanity guards look up the
+    document id) builds its tree after an `await`, where `inject()` throws NG0203. The guard injects the `Router` first
+    and passes the options to `createUrlTree`. The first draft injected inside the helper; the spec for an async guard
+    would have caught it, and now does.
+  - **Why not the serializer:** `SparkUrlSerializer` adds `?lang` only to URLs the router builds, only for a non-default
+    language, and only once the culture has loaded. `SparkLanguageService` loads it without blocking the app, so during
+    the first navigation every redirect and guard sees the default language. Only the URL the visitor followed has the
+    `?lang`. A string `returnUrl` is never serialized at all.
+  - **Found on the way:** ng-spark's own forward from `account/passkeys` to `/po/passkeys/me` built a tree with neither
+    the query string nor the fragment. It uses `sparkForwardOptions` now.
+  - **What stays in the apps:** the opt-in lines (Dec11), the bell's link (M5), and one call per redirect or guard.
+    CodeCoverage's `spark/home-route.ts` is back to its two constants.
+  - **The trap:** an app that rebuilds a URL without these helpers still drops both. The guide documents them where it
+    names the rule (`guide-object-urls.md`, "Redirects and guards keep `?lang` and the fragment").
 
 ## 6. Spikes
 
@@ -789,3 +821,20 @@ Versions come from tags. ng-spark and the NuGet packages get a minor from the en
       `/login?returnUrl=%2Fpo%2Fperson%2FPeople%252F…%3Flang%3Dnl%23career&lang=nl`, titled "Inloggen".
     - CodeCoverage `/?lang=nl#merge-queue` landed on `/po/home/main/welkom-bij-coverage?lang=nl#merge-queue`. Before the
       fix it landed on `/po/home/main/welkom-bij-coverage?lang=nl`.
+  - CI on Dec13 (run 46164329476): all required checks green, E2E included. `McpAgentJourneyTests` passed this time; its
+    failure on Dec12 is still not explained.
+- **2026-11-28. Dec14, the generic code moves into ng-spark.**
+  - New: `models/src/spark-language-param.ts` and `routes/src/spark-url-state.ts`, each with a spec. The specs test the
+    options as plain objects, in an async guard that builds its tree after an `await`, and `sparkRedirect` through
+    `RouterTestingHarness` (query and fragment kept, nothing added, the target's own winning).
+  - `return-url.ts`, `SparkLanguageService` and `SparkUrlSerializer` use `SPARK_LANGUAGE_QUERY_PARAM` and
+    `isSparkLanguageTag`; the private copies in `return-url.ts` are gone.
+  - `spark-auth-routes.ts`: the `account/passkeys` forward uses `sparkForwardOptions`, with a spec case
+    (`?lang=nl#devices` → `/po/passkeys/me?lang=nl#devices`).
+  - CodeCoverage:
+    - `app.routes.ts` uses `sparkRedirect(HOME_URL)` twice.
+    - `vanity-redirects.ts` passes `sparkForwardOptions(route)` and `sparkFallbackOptions(route)`.
+    - `home-route.ts` and most of `vanity-redirects.spec.ts` are back to master; three fallback cases now pass `lang` and
+      expect `?lang` alone.
+  - ng-spark specs: 10 files, 123 tests green (`return-url`, the interceptor, the auth routes, the language service,
+    the serializer, the object URL service, both new specs).

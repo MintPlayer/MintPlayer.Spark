@@ -7,7 +7,7 @@ import { describe, expect, it } from 'vitest';
 import { BrowseServiceStub, createBrowseStub, provideBrowseStub } from '../testing/test-utils';
 import { routes } from './app.routes';
 import { ShellComponent } from './shell/shell.component';
-import { HOME_URL, redirectToHome } from './spark/home-route';
+import { HOME_URL } from './spark/home-route';
 
 /**
  * The route table's ORDER is its collision story: `:provider/...` matches any first segment,
@@ -31,8 +31,8 @@ describe('app routes: declaration order', () => {
     const root = routes[0];
 
     expect(root.path).toBe('');
-    // The redirect function that keeps the #fragment (#721); the navigation tests below follow it to HOME_URL.
-    expect(root.redirectTo).toBe(redirectToHome);
+    // sparkRedirect(HOME_URL), which keeps ?lang and the #fragment (#721); the navigation tests below follow it.
+    expect(typeof root.redirectTo).toBe('function');
     expect(root.pathMatch).toBe('full');
     // Before the shell, which also has path '' and would otherwise consume the empty URL.
     expect(routes.indexOf(root)).toBeLessThan(routes.findIndex(r => r.component === ShellComponent));
@@ -186,24 +186,14 @@ describe('app routes: navigation', () => {
     expect(router.url).toBe(HOME_URL);
   });
 
-  it('keeps the #fragment through the / and /home redirects (#721)', async () => {
-    const { harness, router } = await setup();
-
-    await harness.navigateByUrl('/#merge-queue');
-    expect(router.url).toBe(`${HOME_URL}#merge-queue`);
-    await harness.navigateByUrl('/po/x');
-    await harness.navigateByUrl('/home#merge-queue');
-    expect(router.url).toBe(`${HOME_URL}#merge-queue`);
-  });
-
-  it('keeps the query string, ?lang included, through the / and /home redirects (#721 Dec13)', async () => {
+  it('keeps ?lang and the #fragment through the / and /home redirects (#721)', async () => {
     const { harness, router } = await setup();
 
     await harness.navigateByUrl('/?lang=nl#merge-queue');
     expect(router.url).toBe(`${HOME_URL}?lang=nl#merge-queue`);
     await harness.navigateByUrl('/po/x');
-    await harness.navigateByUrl('/home?lang=nl');
-    expect(router.url).toBe(`${HOME_URL}?lang=nl`);
+    await harness.navigateByUrl('/home?lang=nl#merge-queue');
+    expect(router.url).toBe(`${HOME_URL}?lang=nl#merge-queue`);
   });
 
   it('keeps the #fragment through the vanity guards (#721)', async () => {

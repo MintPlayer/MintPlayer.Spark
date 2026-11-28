@@ -40,17 +40,10 @@ describe('accountRedirectGuard', () => {
     expect(url).toBe('/po/account/accounts%2Fgithub-1?tab=repos');
   });
 
-  it('goes Home when the lookup fails', async () => {
+  it('goes Home when the lookup fails, keeping only ?lang (#721)', async () => {
     const browse = createBrowseStub({ getAccount: () => Promise.reject(new Error('404')) });
 
-    expect(await run(accountRedirectGuard, browse, { provider: 'github', login: 'nobody' }, { tab: 'repos' })).toBe(HOME_URL);
-  });
-
-  it('keeps ?lang, and only ?lang, when it goes Home (#721 Dec13)', async () => {
-    const browse = createBrowseStub({ getAccount: () => Promise.reject(new Error('404')) });
-
-    expect(await run(accountRedirectGuard, browse, { provider: 'github', login: 'nobody' }, { tab: 'repos', lang: 'fr' }))
-      .toBe(`${HOME_URL}?lang=fr`);
+    expect(await run(accountRedirectGuard, browse, { provider: 'github', login: 'nobody' }, { tab: 'repos', lang: 'fr' })).toBe(`${HOME_URL}?lang=fr`);
   });
 
   it('passes an empty string for a missing parameter rather than null', async () => {
@@ -73,18 +66,10 @@ describe('repositoryRedirectGuard', () => {
   });
 
   // Private and missing answer identically on the server (#453); the client must not split them.
-  it('goes Home, dropping the query string, when the lookup fails', async () => {
+  it('goes Home, dropping the query string but ?lang, when the lookup fails (#721)', async () => {
     const browse = createBrowseStub({ getRepo: () => Promise.reject(new Error('404')) });
 
-    expect(await run(repositoryRedirectGuard, browse, { provider: 'github', owner: 'acme', repo: 'secret' }, { flag: 'unit' })).toBe(HOME_URL);
-  });
-
-  // #721 Dec13: the page's language survives every rebuilt URL, the fallback to Home included.
-  it('keeps ?lang, and only ?lang, when it goes Home', async () => {
-    const browse = createBrowseStub({ getRepo: () => Promise.reject(new Error('404')) });
-
-    expect(await run(repositoryRedirectGuard, browse, { provider: 'github', owner: 'acme', repo: 'secret' }, { flag: 'unit', lang: 'nl' }))
-      .toBe(`${HOME_URL}?lang=nl`);
+    expect(await run(repositoryRedirectGuard, browse, { provider: 'github', owner: 'acme', repo: 'secret' }, { flag: 'unit', lang: 'nl' })).toBe(`${HOME_URL}?lang=nl`);
   });
 
   it('passes empty strings for missing parameters', async () => {
@@ -109,14 +94,7 @@ describe('commitRedirectGuard', () => {
   it('goes Home when the lookup fails', async () => {
     const browse = createBrowseStub({ getCommit: () => Promise.reject(new Error('403')) });
 
-    expect(await run(commitRedirectGuard, browse, { provider: 'github', owner: 'acme', repo: 'widgets', sha: 'dead' })).toBe(HOME_URL);
-  });
-
-  it('keeps ?lang when it goes Home (#721 Dec13)', async () => {
-    const browse = createBrowseStub({ getCommit: () => Promise.reject(new Error('403')) });
-
-    expect(await run(commitRedirectGuard, browse, { provider: 'github', owner: 'acme', repo: 'widgets', sha: 'dead' }, { lang: 'nl' }))
-      .toBe(`${HOME_URL}?lang=nl`);
+    expect(await run(commitRedirectGuard, browse, { provider: 'github', owner: 'acme', repo: 'widgets', sha: 'dead' }, { lang: 'nl' })).toBe(`${HOME_URL}?lang=nl`);
   });
 
   it('passes empty strings for missing parameters', async () => {

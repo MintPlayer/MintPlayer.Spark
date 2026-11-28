@@ -1,6 +1,7 @@
 import { Injectable, Injector, inject } from '@angular/core';
 import { DefaultUrlSerializer, UrlSerializer, UrlTree } from '@angular/router';
 import { sparkFeature, SparkFeature, SparkFeatureOrder } from '@mintplayer/ng-spark';
+import { SPARK_LANGUAGE_QUERY_PARAM } from '@mintplayer/ng-spark/models';
 import { SparkLanguageService } from './spark-language.service';
 
 /**
@@ -18,9 +19,9 @@ export class SparkUrlSerializer extends DefaultUrlSerializer {
   override serialize(tree: UrlTree): string {
     const languages = this.languageService ??= this.injector.get(SparkLanguageService);
     const current = languages.language();
-    if (current === languages.defaultLanguage() || 'lang' in tree.queryParams)
+    if (current === languages.defaultLanguage() || SPARK_LANGUAGE_QUERY_PARAM in tree.queryParams)
       return super.serialize(tree);
-    return super.serialize(new UrlTree(tree.root, { ...tree.queryParams, lang: current }, tree.fragment));
+    return super.serialize(new UrlTree(tree.root, { ...tree.queryParams, [SPARK_LANGUAGE_QUERY_PARAM]: current }, tree.fragment));
   }
 }
 

@@ -1,6 +1,3 @@
-import { inject } from '@angular/core';
-import { Params, RedirectFunction, Router } from '@angular/router';
-
 /**
  * Where Home lives, in one place.
  *
@@ -19,19 +16,3 @@ export const HOME_ROUTE = {
 
 /** The Home page's absolute URL. */
 export const HOME_URL = `/po/${HOME_ROUTE.poAlias}/${HOME_ROUTE.objectId}`;
-
-/**
- * The `/` and `/home` redirects to {@link HOME_URL}, keeping the query string (`?lang` among it, #721 Dec13) and the
- * #fragment (#721). A `redirectTo` string that is absolute drops both (`docs/section_fragment_links_PRD.md` S4):
- * `/home?lang=nl#merge-queue` would land on Home's top, in the default language.
- */
-export const redirectToHome: RedirectFunction = ({ queryParams, fragment }) =>
-  inject(Router).createUrlTree([HOME_URL], { queryParams, fragment: fragment ?? undefined });
-
-/**
- * The page's language (`?lang`, #604) out of `queryParams`, for a redirect that keeps nothing else of the query string,
- * such as the vanity guards' fallback to Home: the page's language survives every rebuilt URL (#721 Dec13).
- */
-export function languageQueryParams(queryParams: Params): Params {
-  return 'lang' in queryParams ? { lang: queryParams['lang'] } : {};
-}

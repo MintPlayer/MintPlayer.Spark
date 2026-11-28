@@ -1,7 +1,8 @@
 import { inject } from '@angular/core';
 import { CanActivateFn, Router } from '@angular/router';
+import { sparkFallbackOptions, sparkForwardOptions } from '@mintplayer/ng-spark/routes';
 import { BrowseService } from '../services/browse.service';
-import { HOME_URL, languageQueryParams } from './home-route';
+import { HOME_URL } from './home-route';
 
 /**
  * The account, repository and commit pages are the generic Spark detail pages
@@ -14,9 +15,9 @@ import { HOME_URL, languageQueryParams } from './home-route';
  * INTO /po/{type}/{id} rather than the other way round. A document id is not a
  * name, and nobody should have to paste one.
  *
- * The query string and the #fragment go along (#721): /github/a/acme#account-repositories
- * lands on the account page's Repositories card. When the lookup fails, the guard goes Home
- * and keeps only `?lang`, the page's language (#721 Dec13).
+ * The query string and the #fragment go along (`sparkForwardOptions`, #721):
+ * /github/a/acme#account-repositories lands on the account page's Repositories card. When the
+ * lookup fails, the guard goes Home with only `?lang` (`sparkFallbackOptions`, #721 Dec13).
  */
 export const accountRedirectGuard: CanActivateFn = async (route) => {
   const browse = inject(BrowseService);
@@ -25,9 +26,9 @@ export const accountRedirectGuard: CanActivateFn = async (route) => {
   const login = route.paramMap.get('login') ?? '';
   try {
     const account = await browse.getAccount(provider, login);
-    return router.createUrlTree(['/po', 'account', account.id], { queryParams: route.queryParams, fragment: route.fragment ?? undefined });
+    return router.createUrlTree(['/po', 'account', account.id], sparkForwardOptions(route));
   } catch {
-    return router.createUrlTree([HOME_URL], { queryParams: languageQueryParams(route.queryParams) });
+    return router.createUrlTree([HOME_URL], sparkFallbackOptions(route));
   }
 };
 
@@ -40,9 +41,9 @@ export const repositoryRedirectGuard: CanActivateFn = async (route) => {
   try {
     const repo = await browse.getRepo(provider, owner, name);
     // Keep query params (e.g. ?flag=) and the #fragment alive through the redirect.
-    return router.createUrlTree(['/po', 'repository', repo.id], { queryParams: route.queryParams, fragment: route.fragment ?? undefined });
+    return router.createUrlTree(['/po', 'repository', repo.id], sparkForwardOptions(route));
   } catch {
-    return router.createUrlTree([HOME_URL], { queryParams: languageQueryParams(route.queryParams) });
+    return router.createUrlTree([HOME_URL], sparkFallbackOptions(route));
   }
 };
 
@@ -55,8 +56,8 @@ export const commitRedirectGuard: CanActivateFn = async (route) => {
   const sha = route.paramMap.get('sha') ?? '';
   try {
     const commit = await browse.getCommit(provider, owner, name, sha);
-    return router.createUrlTree(['/po', 'commit', commit.id], { queryParams: route.queryParams, fragment: route.fragment ?? undefined });
+    return router.createUrlTree(['/po', 'commit', commit.id], sparkForwardOptions(route));
   } catch {
-    return router.createUrlTree([HOME_URL], { queryParams: languageQueryParams(route.queryParams) });
+    return router.createUrlTree([HOME_URL], sparkFallbackOptions(route));
   }
 };
