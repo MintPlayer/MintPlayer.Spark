@@ -46,6 +46,13 @@ describe('accountRedirectGuard', () => {
     expect(await run(accountRedirectGuard, browse, { provider: 'github', login: 'nobody' }, { tab: 'repos' })).toBe(HOME_URL);
   });
 
+  it('keeps ?lang, and only ?lang, when it goes Home (#721 Dec13)', async () => {
+    const browse = createBrowseStub({ getAccount: () => Promise.reject(new Error('404')) });
+
+    expect(await run(accountRedirectGuard, browse, { provider: 'github', login: 'nobody' }, { tab: 'repos', lang: 'fr' }))
+      .toBe(`${HOME_URL}?lang=fr`);
+  });
+
   it('passes an empty string for a missing parameter rather than null', async () => {
     const browse = createBrowseStub({ getAccount: () => Promise.reject(new Error('404')) });
 
@@ -72,6 +79,14 @@ describe('repositoryRedirectGuard', () => {
     expect(await run(repositoryRedirectGuard, browse, { provider: 'github', owner: 'acme', repo: 'secret' }, { flag: 'unit' })).toBe(HOME_URL);
   });
 
+  // #721 Dec13: the page's language survives every rebuilt URL, the fallback to Home included.
+  it('keeps ?lang, and only ?lang, when it goes Home', async () => {
+    const browse = createBrowseStub({ getRepo: () => Promise.reject(new Error('404')) });
+
+    expect(await run(repositoryRedirectGuard, browse, { provider: 'github', owner: 'acme', repo: 'secret' }, { flag: 'unit', lang: 'nl' }))
+      .toBe(`${HOME_URL}?lang=nl`);
+  });
+
   it('passes empty strings for missing parameters', async () => {
     const browse = createBrowseStub({ getRepo: () => Promise.reject(new Error('404')) });
 
@@ -95,6 +110,13 @@ describe('commitRedirectGuard', () => {
     const browse = createBrowseStub({ getCommit: () => Promise.reject(new Error('403')) });
 
     expect(await run(commitRedirectGuard, browse, { provider: 'github', owner: 'acme', repo: 'widgets', sha: 'dead' })).toBe(HOME_URL);
+  });
+
+  it('keeps ?lang when it goes Home (#721 Dec13)', async () => {
+    const browse = createBrowseStub({ getCommit: () => Promise.reject(new Error('403')) });
+
+    expect(await run(commitRedirectGuard, browse, { provider: 'github', owner: 'acme', repo: 'widgets', sha: 'dead' }, { lang: 'nl' }))
+      .toBe(`${HOME_URL}?lang=nl`);
   });
 
   it('passes empty strings for missing parameters', async () => {

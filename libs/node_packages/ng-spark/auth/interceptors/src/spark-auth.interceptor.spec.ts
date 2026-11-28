@@ -86,6 +86,11 @@ describe('sparkAuthInterceptor', () => {
     expect(await returnUrlAfter401('/current/page#account-repositories')).toBe('/current/page#account-repositories');
   });
 
+  it('keeps the page language on the returnUrl, and nothing else of the query string (#721 Dec13)', async () => {
+    expect(await returnUrlAfter401('/current/page?q=draft&lang=nl#career')).toBe('/current/page?lang=nl#career');
+    expect(await returnUrlAfter401('/current/page?lang=nl%20x')).toBe('/current/page');
+  });
+
   it('drops a fragment that is no section id (#721)', async () => {
     expect(await returnUrlAfter401('/current/page#access_token=secret')).toBe('/current/page');
     expect(await returnUrlAfter401('/current/page#Draft%20text')).toBe('/current/page');

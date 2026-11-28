@@ -1,7 +1,7 @@
 import { inject } from '@angular/core';
 import { CanActivateFn, Router } from '@angular/router';
 import { BrowseService } from '../services/browse.service';
-import { HOME_URL } from './home-route';
+import { HOME_URL, languageQueryParams } from './home-route';
 
 /**
  * The account, repository and commit pages are the generic Spark detail pages
@@ -15,7 +15,8 @@ import { HOME_URL } from './home-route';
  * name, and nobody should have to paste one.
  *
  * The query string and the #fragment go along (#721): /github/a/acme#account-repositories
- * lands on the account page's Repositories card.
+ * lands on the account page's Repositories card. When the lookup fails, the guard goes Home
+ * and keeps only `?lang`, the page's language (#721 Dec13).
  */
 export const accountRedirectGuard: CanActivateFn = async (route) => {
   const browse = inject(BrowseService);
@@ -26,7 +27,7 @@ export const accountRedirectGuard: CanActivateFn = async (route) => {
     const account = await browse.getAccount(provider, login);
     return router.createUrlTree(['/po', 'account', account.id], { queryParams: route.queryParams, fragment: route.fragment ?? undefined });
   } catch {
-    return router.createUrlTree([HOME_URL]);
+    return router.createUrlTree([HOME_URL], { queryParams: languageQueryParams(route.queryParams) });
   }
 };
 
@@ -41,7 +42,7 @@ export const repositoryRedirectGuard: CanActivateFn = async (route) => {
     // Keep query params (e.g. ?flag=) and the #fragment alive through the redirect.
     return router.createUrlTree(['/po', 'repository', repo.id], { queryParams: route.queryParams, fragment: route.fragment ?? undefined });
   } catch {
-    return router.createUrlTree([HOME_URL]);
+    return router.createUrlTree([HOME_URL], { queryParams: languageQueryParams(route.queryParams) });
   }
 };
 
@@ -56,6 +57,6 @@ export const commitRedirectGuard: CanActivateFn = async (route) => {
     const commit = await browse.getCommit(provider, owner, name, sha);
     return router.createUrlTree(['/po', 'commit', commit.id], { queryParams: route.queryParams, fragment: route.fragment ?? undefined });
   } catch {
-    return router.createUrlTree([HOME_URL]);
+    return router.createUrlTree([HOME_URL], { queryParams: languageQueryParams(route.queryParams) });
   }
 };

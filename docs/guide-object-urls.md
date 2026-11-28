@@ -131,12 +131,16 @@ provideSpark(/* … */, withFragmentScrolling()),
 - **The first page load scrolls too.** The router skips its scroll while a server-rendered page hydrates, so once the app
   is stable Spark asks for the URL's anchor itself, unless the router already did.
 - **Scrolling never rewrites the URL**: the address names the section that was linked, not the one scrolled to.
-- **Signing in keeps the section.** A signed-out visitor whose page answers 401 is sent to sign in with a `returnUrl`
-  that keeps the fragment when it is a section id (`isSparkSectionId`), and lands on the section afterwards. The query
-  string and any other fragment are still dropped, so draft text or tokens never reach the sign-in URL (security
-  finding R2-L4, amended by #721 Dec12).
+- **Signing in keeps the section and the language.** A signed-out visitor whose page answers 401 is sent to sign in
+  with a `returnUrl` that keeps the fragment when it is a section id (`isSparkSectionId`), and `?lang` when it has a
+  language tag's shape. The visitor lands on the section afterwards, in the page's language. The rest of the query string
+  and any other fragment are still dropped, so draft text or tokens never reach the sign-in URL (security finding R2-L4,
+  amended by #721 Dec12 and Dec13).
+- **The canonical URL keeps the fragment.** When a loaded object's `href` replaces the address bar's path (a missing or
+  stale slug), the query string and the `#fragment` stay, so a copied or reloaded link still names the section.
 - **In development, a missing `anchorScrolling` is reported.** When a link with a fragment never reaches the scroller, the
   console warns and names `withInMemoryScrolling({ anchorScrolling: 'enabled' })`. Back and forward don't count.
 
-A redirect or guard that rebuilds the URL must carry `fragment` along, or the section is lost on the way; CodeCoverage's
-`/` → home redirect and its vanity-URL guards do.
+A redirect or guard that rebuilds the URL must carry `fragment` along, or the section is lost on the way. It must keep
+`?lang` too, or the page loses its language (#721 Dec13). CodeCoverage's `/` → home redirect and its vanity-URL guards
+keep both; when a vanity lookup fails, the guard goes Home and keeps only `?lang`.

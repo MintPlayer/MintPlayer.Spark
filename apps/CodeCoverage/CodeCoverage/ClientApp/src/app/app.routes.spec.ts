@@ -196,6 +196,16 @@ describe('app routes: navigation', () => {
     expect(router.url).toBe(`${HOME_URL}#merge-queue`);
   });
 
+  it('keeps the query string, ?lang included, through the / and /home redirects (#721 Dec13)', async () => {
+    const { harness, router } = await setup();
+
+    await harness.navigateByUrl('/?lang=nl#merge-queue');
+    expect(router.url).toBe(`${HOME_URL}?lang=nl#merge-queue`);
+    await harness.navigateByUrl('/po/x');
+    await harness.navigateByUrl('/home?lang=nl');
+    expect(router.url).toBe(`${HOME_URL}?lang=nl`);
+  });
+
   it('keeps the #fragment through the vanity guards (#721)', async () => {
     const { harness, router } = await setup();
 

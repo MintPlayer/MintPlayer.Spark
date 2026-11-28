@@ -68,7 +68,8 @@ public class HRSectionFragmentTests : IAsyncLifetime
     /// <summary>
     /// Dec12 (amends R2-L4): a signed-out visitor who follows a section link signs in first and still lands on the section.
     /// The page's 401 sends them to the sign-in page with the section id kept on the return URL (the query string and
-    /// any other fragment are still dropped), and the sign-in form navigates back to it.
+    /// any other fragment are still dropped), and the sign-in form navigates back to it. Dec13: the page's language
+    /// (<c>?lang</c>) survives the hop too, and so does the fragment when the object's canonical URL replaces the path.
     /// </summary>
     [Fact]
     public async Task A_section_link_survives_signing_in()
@@ -76,12 +77,12 @@ public class HRSectionFragmentTests : IAsyncLifetime
         var host = _fixture.Host;
         await WithPageAsync(signedIn: false, body: async page =>
         {
-            await page.GotoAsync($"/po/{HRTestHost.PersonTypeId}/{Uri.EscapeDataString("People/columns-alpha")}#career");
+            await page.GotoAsync($"/po/{HRTestHost.PersonTypeId}/{Uri.EscapeDataString("People/columns-alpha")}?q=draft&lang=nl#career");
 
             await page.WaitForURLAsync(url => new Uri(url).AbsolutePath == "/login", new() { Timeout = Timeout });
             System.Web.HttpUtility.ParseQueryString(new Uri(page.Url).Query)["returnUrl"]
-                .Should().Be("/po/" + HRTestHost.PersonTypeId + "/People%2Fcolumns-alpha#career",
-                    "the sign-in hop keeps a fragment that is a section id");
+                .Should().Be("/po/" + HRTestHost.PersonTypeId + "/People%2Fcolumns-alpha?lang=nl#career",
+                    "the sign-in hop keeps the page's language and a fragment that is a section id, and drops the rest");
 
             var email = page.Locator("input#email");
             await email.WaitForAsync(new() { State = WaitForSelectorState.Visible, Timeout = Timeout });
@@ -90,7 +91,9 @@ public class HRSectionFragmentTests : IAsyncLifetime
             await page.Locator("button[type='submit']").First.ClickAsync();
 
             await page.Locator("#career.spark-section-revealed").WaitForAsync(new() { State = WaitForSelectorState.Attached, Timeout = Timeout });
-            new Uri(page.Url).Fragment.Should().Be("#career");
+            var landed = new Uri(page.Url);
+            landed.Fragment.Should().Be("#career", "the canonical URL's rewrite keeps the fragment");
+            System.Web.HttpUtility.ParseQueryString(landed.Query)["lang"].Should().Be("nl");
             await ExpectInViewAsync(page, "career");
         });
     }

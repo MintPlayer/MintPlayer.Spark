@@ -5,7 +5,8 @@ and the milestones; the decisions and the log follow as they are made. Paths are
 unless they start with `apps/`, `libs/spark/`, `libs/model/`, `libs/authorization/`, `tests/`, `docs/` or `node_modules/`.
 
 Status: **implemented, 2026-11-28: M1–M7 done, in one pull request, #725 (§8, "Implementation").** Dec12 (the sign-in
-hop keeps a section id, amending R2-L4) followed in the same pull request.
+hop keeps a section id, amending R2-L4) and Dec13 (`?lang` survives every rebuilt URL) followed in the same pull request,
+with a fix for the canonical-URL rewrite, which dropped the fragment (F10, corrected).
 
 Decided 2026-11-28. §2 holds the investigation: three read-only lookups, with every
 load-bearing claim re-read by hand. It corrects four points of the issue (F2, F6, F7, F5). The owner answered Q1–Q7 and
@@ -187,7 +188,12 @@ host (`apps/CodeCoverage/CodeCoverage/ClientApp/src/app/shell/shell.component.sc
   - Sign-in, login and two-factor all end in `navigateByUrl`.
   - The server's `SanitizeReturnUrl` keeps `#` (`libs/spark/.../SparkAuthenticationExtensions.cs:694-701`).
   - `SparkUrlSerializer` passes `tree.fragment` through (`services/src/spark-url-serializer.ts:23`).
-  - `objectUrl.apply` (F4).
+  - ~~`objectUrl.apply` (F4).~~ *Corrected 2026-11-28 (Dec13 round): it did not.* It rebuilt the address bar from
+    `Location.path()`, which leaves the hash out unless called as `path(true)`. Every page whose link was not already
+    its canonical URL lost the `#fragment` from the address bar once the object loaded. The scroll still worked: the
+    router had passed the anchor on before the rewrite. The E2E sign-in test caught it on CI (run 46162492449: the
+    Career card was revealed, `new Uri(page.Url).Fragment` was empty). Fixed in `spark-object-url.service.ts` with
+    `path(true)`, and its new spec covers both cases.
   - The bell click and the push click both go through `sparkAppUrl`, which keeps the hash (`models/src/spark-app-url.ts:59`),
     then call `navigateByUrl`. The calls are at `notifications/src/spark-notifications.service.ts:317-328` and
     `pwa/src/spark-notification-clicks.ts:49-55`.
@@ -228,7 +234,7 @@ notification's `Url` (`:87`) and carries no fragment yet. Once F10's redirect is
 - **G2.** A URL with `#{id}` opens the tab that holds the section and scrolls the section into view. This happens when
   the page loads and when only the fragment changes.
 - **G3.** The fragment survives every URL that the library and the apps rebuild, R2-L4 apart. Since Dec12 it survives
-  R2-L4's sign-in hop too, when it is a section id.
+  R2-L4's sign-in hop too, when it is a section id. Since Dec13, `?lang` survives them all as well.
 - **G4.** A model that would give two sections of one type the same id fails before it ships.
 - **G5.** The ruleset bell links to `#account-repositories`.
 
@@ -347,7 +353,7 @@ notification's `Url` (`:87`) and carries no fragment yet. Once F10's redirect is
   case. S4 shows that an absolute `redirectTo` string drops it, and that a function returning
   `createUrlTree([...], { fragment })` keeps it. The relative redirects in the apps already keep it.
 - **R2-L4 stays as it is** (F10). *Superseded by Dec12:* the interceptor keeps a fragment that is a section id, through
-  `signInReturnUrl`.
+  `signInReturnUrl`. *And by Dec13:* it keeps `?lang` too.
 
 ### Part G: validation (Q7)
 
@@ -486,6 +492,27 @@ Dec9–Dec11 came from a second round on 2026-11-28, because Dec8 opened questio
   - Out of scope, noted for the owner: `sparkAuthGuard` puts the whole `state.url` into `returnUrl`, query string
     included (`auth/guards/src/spark-auth.guard.ts:23-25`). It does not follow R2-L4 (the audit named only the
     interceptor), and no #721 path depends on it.
+- **Dec13 (owner, 2026-11-28, after Dec12): the page's language survives every rebuilt URL.** The owner's words, after
+  checking Dec12 in the browser: "the lang-queryparameter needs to be preserved at all time".
+  - **The sign-in hop:**
+    - `signInReturnUrl` keeps `?lang` and still drops every other query parameter.
+    - It keeps it only with a language tag's shape: `^[A-Za-z]{2,3}(-[A-Za-z0-9]{1,8})*$`, at most 35 characters, the
+      length RFC 5646 §4.4.1 asks every implementation to support.
+    - When the URL names `lang` twice, the first counts, as in the router's `queryParamMap.get`.
+    - The sign-in page's own URL already had `?lang`: `SparkUrlSerializer` adds it (#604 D4), and every app installs
+      `withLanguageUrls()`.
+  - **Why a shape and not the configured languages:**
+    - `signInReturnUrl` is a pure function in `@mintplayer/ng-spark/auth/models`, which does not know `culture.json`.
+    - A tag that names no configured language is ignored on arrival by `SparkLanguageService.known()`, and by the
+      server's `Known()` (`SparkPrerenderingService.cs:109`).
+    - The shape is what answers R2-L4: no spaces, punctuation or free text reach the `/login` access log.
+  - **CodeCoverage:**
+    - `redirectToHome` keeps the whole query string, `?lang` among it. `/` and `/home` are aliases of Home, so it keeps
+      the query string the way the vanity guards keep it for their target.
+    - The vanity guards' fallback to Home (the lookup failed) keeps only `?lang`, through `languageQueryParams`
+      (`spark/home-route.ts`). The rest of the query string belonged to the page that was not found.
+    - Private and missing still answer alike (#453): both fall back the same way.
+  - **The accepted trap:** a language tag reaches the `/login` access log. It names a language, nothing of the session.
 
 ## 6. Spikes
 
@@ -733,3 +760,32 @@ Versions come from tags. ng-spark and the NuGet packages get a minor from the en
     `returnUrl`, signs in through the form, and expects the Career card revealed and in view.
   - Docs: R2-L4 in `docs/prd/PRD-SecurityAudit.md` carries the amendment. Both guides name the bound and the sign-in
     behaviour.
+- **2026-11-28. CI on Dec12 (run 46162492449): red, two E2E tests.**
+  - `HRSectionFragmentTests.A_section_link_survives_signing_in`: the Career card was revealed after signing in, but
+    `new Uri(page.Url).Fragment` was empty. The cause was `SparkObjectUrlService.apply`, which rebuilt the address bar
+    from `Location.path()`, without the hash (F10, corrected). The test's URL names the type by id and has no slug, so
+    the rewrite ran.
+  - `McpAgentJourneyTests.An_agent_signs_the_user_in_through_OAuth_in_the_browser_and_calls_tools_as_that_user`: the
+    callback reached the agent's loopback (line 97), then `WaitForURLAsync` with `WaitUntil = Commit` timed out after
+    30 s (line 101). The flow runs through Fleet's server-rendered sign-in and consent pages. This pull request changes
+    nothing there: its server changes are the section-id validation at startup and in verify. The test passed on
+    `f5f3aed67`. The cause is not located yet.
+- **2026-11-28. Dec13, `?lang` survives every rebuilt URL, and the canonical-URL fix.**
+  - `signInReturnUrl` keeps a `?lang` with a language tag's shape. CodeCoverage's `redirectToHome` keeps the query
+    string, and the vanity guards' fallback to Home keeps `?lang` (`languageQueryParams`).
+  - `SparkObjectUrlService.apply` reads `Location.path(true)`, so the rewrite keeps the `#fragment`.
+  - TDD; the specs were red first:
+    - `return-url.spec.ts`, keeping `?lang` (alone, beside `?q=`, with `#career`, twice) and dropping a value of any
+      other shape;
+    - `spark-auth.interceptor.spec.ts`, `?q=draft&lang=nl#career` giving `/current/page?lang=nl#career`;
+    - `spark-object-url.service.spec.ts` (new): the real `Location` over `MockPlatformLocation`, with the fragment kept
+      with and without a query string.
+  - CodeCoverage specs: `app.routes.spec.ts` (`/?lang=nl#merge-queue`, `/home?lang=nl`) and `vanity-redirects.spec.ts`
+    (each guard's fallback keeps `?lang` and only `?lang`).
+  - E2E: `A_section_link_survives_signing_in` now opens `…?q=draft&lang=nl#career`. It expects the `returnUrl`
+    `…?lang=nl#career`, and after signing in an address bar with `#career` and `?lang=nl`.
+  - In the browser (local HR and CodeCoverage):
+    - HR, signed out, `/po/person/People%2F…?lang=nl#career` went to
+      `/login?returnUrl=%2Fpo%2Fperson%2FPeople%252F…%3Flang%3Dnl%23career&lang=nl`, titled "Inloggen".
+    - CodeCoverage `/?lang=nl#merge-queue` landed on `/po/home/main/welkom-bij-coverage?lang=nl#merge-queue`. Before the
+      fix it landed on `/po/home/main/welkom-bij-coverage?lang=nl`.

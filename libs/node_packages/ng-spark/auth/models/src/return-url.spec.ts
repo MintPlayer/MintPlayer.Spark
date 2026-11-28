@@ -98,8 +98,23 @@ describe('signInReturnUrl (R2-L4, #721)', () => {
       expect(signInReturnUrl(`/items/1#${fragment}`, '/')).toBe('/items/1');
   });
 
+  // #721 Dec13: the page's language survives the sign-in hop, whatever else the query string held.
+  it('keeps ?lang, and only ?lang, of the query string', () => {
+    expect(signInReturnUrl('/items/123?lang=nl', '/')).toBe('/items/123?lang=nl');
+    expect(signInReturnUrl('/items/123?q=draft%20text&lang=nl&tab=2', '/')).toBe('/items/123?lang=nl');
+    expect(signInReturnUrl('/items/1?q=draft&lang=en-GB#career', '/')).toBe('/items/1?lang=en-GB#career');
+    expect(signInReturnUrl('/items/1?lang=nl#access_token=secret', '/')).toBe('/items/1?lang=nl');
+    expect(signInReturnUrl('/items/1?lang=fr&lang=nl', '/')).toBe('/items/1?lang=fr');
+  });
+
+  it('drops a ?lang that is no language tag', () => {
+    for (const lang of ['', 'n', 'draft%20text', 'nl%20x', 'nl;x', 'nl-', 'n1', 'nl--be', 'abcd', `nl-${'x'.repeat(9)}`, 'en-aaaaaaaa-bbbbbbbb-cccccccc-dddddddd', '%2F%2Fattacker.test'])
+      expect(signInReturnUrl(`/items/1?lang=${lang}#career`, '/')).toBe('/items/1#career');
+  });
+
   it('falls back to the default for an unsafe path, fragment and all (R2-H9)', () => {
     expect(signInReturnUrl('//attacker.test#career', '/home')).toBe('/home');
+    expect(signInReturnUrl('//attacker.test?lang=nl', '/home')).toBe('/home');
     expect(signInReturnUrl('', '/home')).toBe('/home');
   });
 });

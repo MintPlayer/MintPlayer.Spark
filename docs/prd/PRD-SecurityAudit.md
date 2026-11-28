@@ -1094,6 +1094,8 @@ Round-1 M-1 disposition: "anon mutations correctly denied". Only true if `AddAut
 - The rule lives in `signInReturnUrl` (`libs/node_packages/ng-spark/auth/models/src/return-url.ts`).
 - Reasoning and the accepted trap: `docs/section_fragment_links_PRD.md`, Dec12.
 
+**Amended 2026-11-28 (#721 Dec13, owner):** of the query string, `?lang` is kept, so the visitor returns in the page's language. It is kept only with a language tag's shape: 2 or 3 letters, then subtags of 1 to 8 letters or digits, at most 35 characters. Any other value, and every other parameter, is still dropped. Reasoning: `docs/section_fragment_links_PRD.md`, Dec13.
+
 ---
 
 ##### R2-L5 — `SparkClient.UpdateCookiesFromResponse` ignores `Domain`, `Path`, `Secure`, `HttpOnly`
