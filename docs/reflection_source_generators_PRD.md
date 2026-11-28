@@ -480,7 +480,9 @@ again from M1 (item 15).
   interval is ±1,455.8 µs against M1's ±613.5 µs, and its slowest iteration took 9,160 µs. Its fastest, 4,034 µs, is
   below M1's median. Its allocations equal M1's to 0.06 KB, so the code path did not grow; neither item 15 nor item 16
   adds work to a warm query.
-- Load and save sit on M1's numbers, inside their intervals.
+- Load and save sit on M1's numbers, inside their intervals. Load's median, 263.5 µs, is above the 242 µs measured
+  right after item 15 (Spike C), with the same allocations. Item 15's gain is that session's before and after, not this
+  run's difference from M1.
 
 ### Cold start (B6: median of 10 fresh processes)
 
