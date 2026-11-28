@@ -4,9 +4,16 @@ Companion to [`reflection_source_generators_PRD.md`](reflection_source_generator
 Branch: `feat/701-reflection-source-generators`. **One pull request**: the benchmark, the cache fixes and every spike
 that passes its gate land together.
 
-**Status (2026-11-28):** M0 and M1 are done; both baselines are in the PRD. Spikes A, B and C are no-go by ceiling
-(PRD D4, D5, D6): at M1, removing their whole cost moves no request outside its error interval, so none is built.
-Spike C's diagnosis found item 15 instead, the attribute converter's write path, which is written. Next: Spike D.
+**Status (2026-11-28):** M0 and M1 are done; both baselines are in the PRD. Spikes A–D are no-go by ceiling (PRD
+D4–D7), so no generator is built. Their diagnoses found two plain fixes, both written:
+- item 15, the attribute converter's write path (Spike C);
+- item 16, the type scans limited to Spark's assemblies (Spike D).
+
+Next: B7, then Spike E's decision, then M7.
+
+> *Superseded status, kept for the record:* "Spikes A, B and C are no-go by ceiling (PRD D4, D5, D6): at M1, removing
+> their whole cost moves no request outside its error interval, so none is built. Spike C's diagnosis found item 15
+> instead, the attribute converter's write path, which is written. Next: Spike D."
 
 > *Superseded status, kept for the record:* "Spikes A and B are no-go by ceiling (PRD D4, D5): at M1, removing their
 > whole cost moves no request outside its error interval, so neither is built. Next: Spike C, starting with where B4's
@@ -208,6 +215,19 @@ payloads. Attribute subtypes (AsDetail and the rest) keep exactly the shape they
 and a context covers only the envelope. Find where the time goes before choosing between a plain fix and a context.
 
 ## Spike D — Cold start (→ M5)
+
+> **Outcome (2026-11-28): no-go by ceiling for the generator** (PRD D7, F11). About 60 % of every cold phase is the
+> JIT compiling ordinary methods, and generated code is compiled the same way. The scans were the cost the generated
+> maps were meant to remove. **Item 16** removes it with no generator:
+> - `CustomActionResolver`, `ActionsResolver.FindActionsType` and `LookupReferenceDiscoveryService` read only the
+>   assemblies built on Spark (`SparkAssemblies.DependingOnSpark()`);
+> - a red test: a same-named class in an assembly that does not reference Spark no longer makes an actions class
+>   ambiguous;
+> - a guard: an assembly that reaches Spark only through a library that is not loaded yet still counts.
+>
+> B6 host start went from 707 to 556 ms (−21 %) and the first query from 318 to 273 ms (−14 %). After that, generated
+> maps could save at most about 19 ms, and generated accessors 4.7 ms (both traced). ReadyToRun takes another quarter
+> off with no code change; whether the production apps publish with it is PRD Q5. M5 does not run.
 
 **Question:** how much of B6 is assembly scanning and expression compiling, and do generated type maps remove it?
 **Shape:**

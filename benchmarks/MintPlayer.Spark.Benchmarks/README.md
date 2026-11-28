@@ -83,6 +83,43 @@ point, so short frequent calls and runtime helpers collect more than their share
 to `GetCachedProperty`, which B8 measures at about 25 ns a hit, while B1 maps the whole page in 262 µs (PRD F9).
 Confirm any `cpu` hot spot with a benchmark before acting on it.
 
+### Finding where the cold start goes
+
+B6's table has two more columns per phase: the JIT's compile time and the number of methods it compiled
+(`System.Runtime.JitInfo`). Both count the whole process, every thread, so background tier-up is in them. The first of
+the N processes reads every file from disk, so its numbers are the max; compare medians.
+
+To see what ReadyToRun would save, publish the benchmark both ways and run each publish's own `--cold-start`:
+
+```shell
+dotnet publish benchmarks/MintPlayer.Spark.Benchmarks -c Release -r win-x64 --self-contained false -p:PublishReadyToRun=true -o <dir>/r2r
+dotnet publish benchmarks/MintPlayer.Spark.Benchmarks -c Release -r win-x64 --self-contained false -p:PublishReadyToRun=false -o <dir>/il
+<dir>/il/MintPlayer.Spark.Benchmarks.exe --cold-start 10
+<dir>/r2r/MintPlayer.Spark.Benchmarks.exe --cold-start 10
+```
+
+To see who owns the JIT and the CPU, trace one cold process from its start, then report on the trace. Run one
+untraced child first, so the traced one reads from the file cache as runs 2–N of B6 do:
+
+```shell
+<dir>/il/MintPlayer.Spark.Benchmarks.exe --cold-start-child
+DOTNET_EnableEventPipe=1 \
+DOTNET_EventPipeOutputPath='<dir>\cold.nettrace' \
+DOTNET_EventPipeConfig='Microsoft-DotNETCore-SampleProfiler:0:5,Microsoft-Windows-DotNETRuntime:0x18:5' \
+  <dir>/il/MintPlayer.Spark.Benchmarks.exe --cold-start-child
+dotnet run -c Release --project benchmarks/MintPlayer.Spark.Benchmarks -- --trace-report '<dir>\cold.nettrace' cpu
+```
+
+`--trace-report <file> [cpu|alloc] [focus]` prints `--trace-profile`'s tables for the whole trace. For `cpu` it adds
+the JIT's compile time in three tables:
+- by tier;
+- by owner and tier. The owner is the compiled method's namespace, `dynamic:` for compiled expressions and other
+  dynamic methods, and `<Spark type args>` for framework generics over Spark's types;
+- for dynamic methods only, by the first Spark frame on the stack that made the JIT compile them: who compiled the
+  expression, or who first called the delegate.
+
+The runtime keywords `0x18` are Loader and Jit. Tracing slows the process, so take timings from B6, not from the trace.
+
 A full BenchmarkDotNet run (no `--job short`) takes much longer and is rarely needed: every spike is judged on the
 same ShortRun settings as the baseline it is compared with.
 

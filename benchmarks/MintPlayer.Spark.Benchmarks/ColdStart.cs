@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using System.Globalization;
+using System.Runtime;
 using MintPlayer.Spark.Benchmarks.Fixture;
 
 namespace MintPlayer.Spark.Benchmarks;
@@ -15,10 +16,16 @@ internal static class ColdStart
 
     private static readonly string[] Phases = ["process_to_main", "host_start", "seed", "first_query", "second_query"];
 
+    /// <summary>
+    /// What each phase's line reports: its wall time, then, from <see cref="JitInfo"/>, the time the JIT spent compiling
+    /// during it (every thread, the background tier-up included) and how many methods it compiled.
+    /// </summary>
+    private static readonly string[] Measures = ["ms", "jit_ms", "jit_methods"];
+
     public static async Task<int> RunParentAsync(string[] args)
     {
         var runs = args.Length > 1 ? int.Parse(args[1], CultureInfo.InvariantCulture) : 10;
-        var samples = Phases.ToDictionary(p => p, _ => new List<double>());
+        var samples = Phases.SelectMany(p => Measures.Select(m => Key(p, m))).ToDictionary(k => k, _ => new List<double>());
 
         for (var run = 1; run <= runs; run++)
         {
@@ -43,56 +50,80 @@ internal static class ColdStart
                 var parts = line[Prefix.Length..].Split('=');
                 samples[parts[0]].Add(double.Parse(parts[1], CultureInfo.InvariantCulture));
             }
-            Console.WriteLine($"run {run}/{runs}: {string.Join(", ", Phases.Select(p => $"{p}={samples[p][^1]:F0} ms"))}");
+            Console.WriteLine($"run {run}/{runs}: {string.Join(", ", Phases.Select(p => $"{p}={samples[Key(p, "ms")][^1]:F0} ms (jit {samples[Key(p, "jit_ms")][^1]:F0} ms)"))}");
         }
 
         Console.WriteLine();
-        Console.WriteLine($"| Phase (median of {runs} fresh processes) | Median (ms) | Min (ms) | Max (ms) |");
-        Console.WriteLine("|---|---:|---:|---:|");
+        Console.WriteLine($"| Phase (median of {runs} fresh processes) | Median (ms) | Min (ms) | Max (ms) | JIT median (ms) | Methods JIT-compiled |");
+        Console.WriteLine("|---|---:|---:|---:|---:|---:|");
         foreach (var phase in Phases)
         {
-            var values = samples[phase].Order().ToArray();
-            var middle = values.Length / 2;
-            var median = values.Length % 2 == 1 ? values[middle] : (values[middle - 1] + values[middle]) / 2;
-            Console.WriteLine($"| {phase} | {median:F0} | {values[0]:F0} | {values[^1]:F0} |");
+            var values = samples[Key(phase, "ms")].Order().ToArray();
+            Console.WriteLine($"| {phase} | {Median(values):F0} | {values[0]:F0} | {values[^1]:F0} | "
+                + $"{Median(samples[Key(phase, "jit_ms")].Order().ToArray()):F0} | {Median(samples[Key(phase, "jit_methods")].Order().ToArray()):F0} |");
         }
         return 0;
+    }
+
+    private static string Key(string phase, string measure) => measure == "ms" ? phase : $"{phase}.{measure}";
+
+    private static double Median(double[] sorted)
+    {
+        var middle = sorted.Length / 2;
+        return sorted.Length % 2 == 1 ? sorted[middle] : (sorted[middle - 1] + sorted[middle]) / 2;
     }
 
     public static async Task<int> RunChildAsync()
     {
         var processToMain = DateTime.Now - Process.GetCurrentProcess().StartTime;
+        var jit = JitMark.Now();
+        Print("process_to_main", processToMain, jit - JitMark.Zero);
 
         var clock = Stopwatch.StartNew();
         await using var host = BmHost.Start();
-        var hostStart = clock.Elapsed;
+        jit = Report("host_start", clock.Elapsed, jit);
 
         clock.Restart();
         await host.SeedAsync(orders: 50);
-        var seed = clock.Elapsed;
+        jit = Report("seed", clock.Elapsed, jit);
 
         clock.Restart();
         var first = await host.Client.ExecuteQueryAsync(BmModel.OrdersQueryId, take: 50);
-        var firstQuery = clock.Elapsed;
+        jit = Report("first_query", clock.Elapsed, jit);
 
         clock.Restart();
         var second = await host.Client.ExecuteQueryAsync(BmModel.OrdersQueryId, take: 50);
-        var secondQuery = clock.Elapsed;
+        Report("second_query", clock.Elapsed, jit);
 
         if (first.Items.Count() != 50 || second.Items.Count() != 50)
         {
             Console.Error.WriteLine($"Expected 50 rows, got {first.Items.Count()} and {second.Items.Count()}.");
             return 1;
         }
-
-        Report("process_to_main", processToMain);
-        Report("host_start", hostStart);
-        Report("seed", seed);
-        Report("first_query", firstQuery);
-        Report("second_query", secondQuery);
         return 0;
     }
 
-    private static void Report(string phase, TimeSpan elapsed)
-        => Console.WriteLine($"{Prefix}{phase}={elapsed.TotalMilliseconds.ToString("F1", CultureInfo.InvariantCulture)}");
+    /// <summary>Prints a phase's wall time and the JIT's work since <paramref name="since"/>; returns the new mark.</summary>
+    private static JitMark Report(string phase, TimeSpan elapsed, JitMark since)
+    {
+        var now = JitMark.Now();
+        Print(phase, elapsed, now - since);
+        return now;
+    }
+
+    private static void Print(string phase, TimeSpan elapsed, JitMark jit)
+    {
+        Console.WriteLine($"{Prefix}{Key(phase, "ms")}={elapsed.TotalMilliseconds.ToString("F1", CultureInfo.InvariantCulture)}");
+        Console.WriteLine($"{Prefix}{Key(phase, "jit_ms")}={jit.Time.TotalMilliseconds.ToString("F1", CultureInfo.InvariantCulture)}");
+        Console.WriteLine($"{Prefix}{Key(phase, "jit_methods")}={jit.Methods.ToString(CultureInfo.InvariantCulture)}");
+    }
+
+    private readonly record struct JitMark(TimeSpan Time, long Methods)
+    {
+        public static JitMark Zero => default;
+
+        public static JitMark Now() => new(JitInfo.GetCompilationTime(), JitInfo.GetCompiledMethodCount());
+
+        public static JitMark operator -(JitMark later, JitMark earlier) => new(later.Time - earlier.Time, later.Methods - earlier.Methods);
+    }
 }

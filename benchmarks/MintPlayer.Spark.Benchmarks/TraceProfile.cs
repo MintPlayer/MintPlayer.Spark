@@ -67,6 +67,98 @@ internal static class TraceProfile
         return 0;
     }
 
+    /// <summary>
+    /// <c>--trace-report &lt;file.nettrace&gt; [cpu|alloc] [focus]</c>: the same report for a trace another process wrote, as
+    /// one cold-start child writes with <c>DOTNET_EnableEventPipe</c> (README, "Cold start"). Its samples are one run's.
+    /// With <c>cpu</c>, it also groups the JIT's work by the compiled method's owner, which needs the runtime's JIT
+    /// keyword (0x10) in the trace.
+    /// </summary>
+    public static int ReportFile(string[] args)
+    {
+        var trace = args[1];
+        var mode = args.Length > 2 ? args[2] : "cpu";
+        var focus = args.Length > 3 ? args[3] : null;
+        Report(trace, Path.GetFileNameWithoutExtension(trace), 1, mode, focus);
+        if (mode == "cpu")
+            JitReport(trace);
+        return 0;
+    }
+
+    /// <summary>
+    /// The JIT's work by owner: each method's time from <c>MethodJittingStarted</c> to its <c>MethodLoadVerbose</c>, grouped
+    /// by its declaring type's namespace (three segments for <c>MintPlayer.*</c>, two otherwise) and its optimization tier.
+    /// A dynamic method (a compiled expression, an emitted accessor) is grouped by its name without digits, and once more
+    /// by the first Spark frame on the stack that made the JIT compile it: the code that first called the delegate.
+    /// </summary>
+    private static void JitReport(string trace)
+    {
+        var started = new Dictionary<long, (double At, string? Caller)>();
+        var groups = new Dictionary<string, (double Ms, int Methods)>(StringComparer.Ordinal);
+        var tiers = new Dictionary<string, (double Ms, int Methods)>(StringComparer.Ordinal);
+        var dynamicCallers = new Dictionary<string, (double Ms, int Methods)>(StringComparer.Ordinal);
+        double total = 0;
+        var methods = 0;
+
+        var etlx = TraceLog.CreateFromEventPipeDataFile(trace);
+        using (var log = new TraceLog(etlx))
+        {
+            foreach (var data in log.Events)
+            {
+                if (data is MethodJittingStartedTraceData jitting)
+                {
+                    string? caller = null;
+                    for (var frame = jitting.CallStack(); frame is not null && caller is null; frame = frame.Caller)
+                        if (IsSpark(frame.CodeAddress.FullMethodName))
+                            caller = frame.CodeAddress.FullMethodName;
+                    started[jitting.MethodID] = (jitting.TimeStampRelativeMSec, caller);
+                    continue;
+                }
+                if (data is not MethodLoadUnloadVerboseTraceData loaded || !started.Remove(loaded.MethodID, out var start))
+                    continue;
+                var ms = loaded.TimeStampRelativeMSec - start.At;
+                var tier = loaded.OptimizationTier.ToString();
+                // ASCII only: a published exe writes in the console's code page, which mangles anything else when redirected.
+                var group = $"{JitOwner(loaded.IsDynamic, loaded.MethodNamespace, loaded.MethodName)} / {tier}";
+                groups[group] = (groups.GetValueOrDefault(group).Ms + ms, groups.GetValueOrDefault(group).Methods + 1);
+                tiers[tier] = (tiers.GetValueOrDefault(tier).Ms + ms, tiers.GetValueOrDefault(tier).Methods + 1);
+                if (loaded.IsDynamic)
+                {
+                    var by = start.Caller is null ? "(no Spark frame)" : Shorten(start.Caller);
+                    dynamicCallers[by] = (dynamicCallers.GetValueOrDefault(by).Ms + ms, dynamicCallers.GetValueOrDefault(by).Methods + 1);
+                }
+                total += ms;
+                methods++;
+            }
+        }
+
+        Console.WriteLine();
+        Console.WriteLine($"### JIT: {total:F1} ms for {methods} methods, start to load event (every thread)");
+        foreach (var (title, rows) in new[] { ("By tier", tiers), ("By owner / tier", groups), ("Dynamic methods, by the first Spark frame that ran them", dynamicCallers) })
+        {
+            Console.WriteLine();
+            Console.WriteLine($"#### {title}");
+            Console.WriteLine();
+            Console.WriteLine("| Owner | ms | Methods | Share |");
+            Console.WriteLine("|---|---:|---:|---:|");
+            foreach (var (name, (ms, count)) in rows.OrderByDescending(pair => pair.Value.Ms).Take(40))
+                Console.WriteLine($"| `{name}` | {ms:F1} | {count} | {100 * ms / Math.Max(total, 1):F1} % |");
+        }
+    }
+
+    private static string JitOwner(bool isDynamic, string typeName, string methodName)
+    {
+        if (isDynamic)
+            return "dynamic: " + string.Concat(methodName.Where(c => !char.IsDigit(c)));
+        var bracket = typeName.IndexOfAny(['[', '`']);
+        var head = bracket > 0 ? typeName[..bracket] : typeName;
+        var segments = head.Split('.');
+        var owner = string.Join('.', segments.Take(head.StartsWith("MintPlayer.", StringComparison.Ordinal) ? 3 : 2));
+        // A framework generic instantiated over a Spark type is compiled for Spark.
+        return bracket > 0 && !head.StartsWith("MintPlayer.", StringComparison.Ordinal) && typeName.Contains("MintPlayer.Spark", StringComparison.Ordinal)
+            ? owner + " <Spark type args>"
+            : owner;
+    }
+
     private static void Report(string trace, string scenario, int runs, string mode, string? focus)
     {
         var etlx = TraceLog.CreateFromEventPipeDataFile(trace);

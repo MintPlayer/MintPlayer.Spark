@@ -142,8 +142,10 @@ internal partial class ActionsResolver : IActionsResolver
                 // process lifetime. Two classes with the same simple name in different namespaces
                 // therefore resolved to whichever the CLR happened to load first, so a duplicate
                 // could displace the real actions class and silently unrestrict its entity.
+                // Only an assembly built on Spark can declare an actions class; a same-named class anywhere else is not
+                // a match. Reading every loaded assembly's types also loaded the whole runtime's (#701 Spike D).
                 var matches = new List<Type>();
-                foreach (var assembly in AppDomain.CurrentDomain.GetAssemblies())
+                foreach (var assembly in SparkAssemblies.DependingOnSpark())
                 {
                     try
                     {

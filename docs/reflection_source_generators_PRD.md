@@ -7,9 +7,15 @@ Branch: `feat/701-reflection-source-generators`. Companion plan:
 [`reflection_source_generators_plan.md`](reflection_source_generators_plan.md). **One pull request** for all of it.
 
 **Status (2026-11-28):** M0 and M1 are done and measured ([M1 baseline](#m1-baseline-measured-2026-11-28)). Q1–Q4 are
-decided: Q1–Q3 as proposed, Q4 for Spark's own generator. Spikes A, B and C are no-go by ceiling (D4, D5, D6). Spike C's
-diagnosis found a plain fix instead: the attribute converter's write path (F10, plan item 15). Spike D (cold start) is
-next.
+decided: Q1–Q3 as proposed, Q4 for Spark's own generator. Spikes A–D are no-go by ceiling (D4–D7), so no generator is
+built. Two diagnoses found plain fixes instead:
+- Spike C: the attribute converter's write path (F10, plan item 15);
+- Spike D: the type scans, now limited to Spark's assemblies (F11, plan item 16). Host start fell by 21 %.
+
+Q5 (ReadyToRun for the production apps) is open. Next: B7, which decides Spike E.
+
+> *Superseded status, kept for the record:* "Spikes A, B and C are no-go by ceiling (D4, D5, D6). Spike C's diagnosis
+> found a plain fix instead: the attribute converter's write path (F10, plan item 15). Spike D (cold start) is next."
 
 > *Superseded status, kept for the record:* "Spikes A and B are no-go by ceiling (D4, D5). Spike C (serialization) and
 > Spike D (cold start) are next, each starting with a diagnosis."
@@ -311,6 +317,91 @@ cost would gain.
     null or not. By the cell's shape that is about 50 KB of the page (an estimate, not measured), so about 80 µs at the
     envelope's rate. That is 2 % of a query, and omitting them changes the wire contract for the client.
 
+### Spike D: where the cold start goes (2026-11-28)
+
+B6 now records the JIT's share of each phase (`System.Runtime.JitInfo`: compile time and methods compiled, for the
+whole process, every thread). `--trace-report <file.nettrace>` reads a trace of one cold process, taken from process
+start with `DOTNET_EnableEventPipe` (the sample profiler plus the runtime's Loader and Jit events). It charges CPU to
+Spark frames and groups the JIT by the compiled method's owner and tier.
+
+- **F11 — Cold start is mostly the JIT compiling ordinary code, and a generator does not remove that.**
+  - **The JIT is about 60 % of every cold phase** (B6 at HEAD after item 15, median of 10 fresh processes):
+
+    | Phase | Median | JIT median | Methods compiled |
+    |---|---:|---:|---:|
+    | host start | 688 ms | 394 ms | 3,062 |
+    | seed | 72 ms | 52 ms | 732 |
+    | first query | 324 ms | 199 ms | 2,284 |
+    | second query | 28 ms | 9 ms | 72 |
+
+  - **ReadyToRun takes a quarter off, with no code change.** The same benchmark, published for `win-x64` with and
+    without `-p:PublishReadyToRun=true` (one session, 10 processes each):
+
+    | Phase | IL | ReadyToRun | JIT left |
+    |---|---:|---:|---:|
+    | host start | 692 ms | **535 ms (−23 %)** | 374 → 158 ms |
+    | seed | 73 ms | **35 ms (−52 %)** | 53 → 10 ms |
+    | first query | 308 ms | **240 ms (−22 %)** | 191 → 98 ms |
+    | second query | 26 ms | 24 ms | 10 → 9 ms |
+
+    The publish precompiles the app and every NuGet dependency, Spark's packages included, so every app can opt in
+    today. What it leaves is generic code over the app's own types and the methods ReadyToRun rejects.
+  - **The trace of one cold process** (IL publish; tracing slows it: host start 848 ms, first query 432 ms) has 837 ms of
+    JIT for 6,222 methods:
+    - 87 % of it is tier-0 compilation of ordinary methods. Spark's own namespaces are about 220 ms of that
+      (`MintPlayer.Spark.Services` 95 ms, `Abstractions` 57, `Layering` 17, `Storage` 12, others less). Generated code
+      is ordinary methods too, compiled the same way. Only ReadyToRun precompiles them.
+    - Compiled expressions (`lambda_method`, the accessor and constructor delegates) are **46 ms for 125 methods**. That
+      is all a generated accessor could take off, and it is under the host start's min–max spread at M1 (646–731 ms).
+    - The test harness has a share no app pays: `VerifyXunit` and `VerifyTests` compile for 65 ms, and
+      `VerifyDefaults.Initialize` runs for 27 ms, because B6 starts the host through `MintPlayer.Spark.Testing`. It is
+      left in, so B6 stays comparable with M0 and M1.
+  - **The scans were Spark's largest cost of its own.** CPU charged to the first Spark frame on the stack:
+    - `CustomActionResolver.DiscoverActionTypes`: **74 ms, 11.7 % of the process**. It runs at startup, for the
+      reserved-verb check (`VerifySparkReservedActions`, 79 ms with everything it calls).
+    - `ActionsResolver.FindActionsType`: **37 ms**, on the first request for each entity.
+    - Both called `GetTypes()` on every loaded assembly: the runtime, ASP.NET Core, RavenDB's client, Newtonsoft.
+      That loads every type in them. `LookupReferenceDiscoveryService` scans the same way; it did not show only because
+      the types were loaded by then.
+  - **Item 16:** the three scans read only the assemblies built on Spark (`SparkAssemblies.DependingOnSpark()`): a
+    vocabulary assembly, or one that references one, directly or through other libraries. Only these can declare a
+    custom action, an actions class or a lookup reference.
+    - A reference that is not loaded yet is loaded to read its references, as reading the referencing assembly's types
+      would have loaded it. An app whose class derives from a library's still counts before anything touched the library.
+    - **Red test:** a class named `{Entity}Actions` in an assembly that does not reference Spark made the actions class
+      ambiguous, and resolution threw. It cannot be an actions class, so now it is not a match.
+    - **Guard:** an assembly that reaches Spark only through a library, not loaded yet, still counts; a plain assembly,
+      CoreLib, xunit and RavenDB's client do not.
+
+  B6, IL publishes from before and after item 16, run alternately in one session (10 processes each, median and
+  min–max). Round 1's first processes read from a cold file cache, so its maxima are not comparable; round 2's are.
+
+  | Phase | Before, round 1 | After, round 1 | Before, round 2 | After, round 2 |
+  |---|---:|---:|---:|---:|
+  | host start | 788 ms (658–4,234) | 575 ms (554–4,052) | 707 ms (645–767) | **556 ms (539–620), −21 %** |
+  | seed | 76 ms | 74 ms | 74 ms | 75 ms |
+  | first query | 360 ms (315–1,068) | 278 ms (264–648) | 318 ms (314–414) | **273 ms (264–318), −14 %** |
+  | second query | 34 ms | 27 ms | 27 ms | 27 ms |
+  | host start, JIT | 431 ms | 381 ms | 394 ms | 365 ms |
+  | first query, JIT | 217 ms | 206 ms | 197 ms | 203 ms |
+
+  - **Host start clears the gate:** round 2's slowest process after (620 ms) is faster than its fastest before (645 ms),
+    and the median is below M1's range (646–731 ms).
+  - **First query:** the median is below M1's range (296–367 ms). Round 2's ranges touch: 264–318 ms after, 314–414 ms
+    before.
+  - The JIT barely moved (394 → 365 ms at host start), so the time saved was type loading, not compiling: reading a
+    type's metadata, laying it out, and loading what it derives from.
+
+- **What a generator could still take, after item 16** (a trace of one cold process of the after publish):
+  - **The scans:** `CustomActionResolver.DiscoverActionTypes` fell from 74 ms to 12 ms, and the filter itself costs
+    7 ms (`SparkAssemblies.DependsOnSpark`). `ActionsResolver.FindActionsType` no longer appears among the frames. About
+    19 ms is the most that generated name → `Type` maps could save, and that is traced time.
+  - **The compiled expressions:** the report now charges each dynamic method's JIT to the first Spark frame on the
+    stack that made it compile. Most of the dynamic methods belong to the host: dependency injection, endpoint
+    mapping, the middleware, and System.Text.Json's reflection. Spark's accessors (`AccessorCache.CompileGetter`) are
+    **4.7 ms for 28 methods**. That is the most a generated accessor could save at a cold start.
+  - Either is far inside B6's spread after item 16: host start 539–620 ms, first query 264–318 ms.
+
 ---
 
 ## Measured starting point
@@ -532,6 +623,19 @@ names and nested metadata once per options instance instead (F10).
 - The converter was the cost: 3.2 µs per KB, against 1.5 µs per KB for the envelope. Fixing it took B4's single object
   from 33.9 µs to 18.6 µs, and the load request's median from 266.7 µs to about 242 µs.
 
+### D7 — Cold start (Spike D): no generated type maps or accessors; the scans read only Spark's assemblies
+
+**Decision (2026-11-28):** no generator for the cold start. Plan item 16 restricts the three type scans to the
+assemblies built on Spark (F11). ReadyToRun is a deployment option every app already has (Q5).
+**Evidence:**
+- About 60 % of every cold phase is the JIT compiling ordinary methods. Spark's own code is about 220 ms of that, in a
+  trace. Generated code is compiled the same way, so a generator does not shrink it.
+- The scans were the cost a generator was meant to remove. Filtering their assemblies removed it without one: host start
+  707 → 556 ms (−21 %, round 2's ranges apart), first query 318 → 273 ms (−14 %).
+- After item 16, generated type maps could save at most about 19 ms, and generated accessors at most 4.7 ms. Both are
+  traced times, far inside B6's spread.
+- ReadyToRun took host start from 692 to 535 ms and the first query from 308 to 240 ms, with no code change.
+
 ---
 
 ## Open questions for the owner
@@ -555,3 +659,9 @@ Q1–Q3 were answered on 2026-11-28: the owner accepted all three proposals as w
   - an issue in `MintPlayer.Dotnet.Tools`;
   - Spike B waits for that release;
   - Spike B shrinks to the `Type` → `MapToX` registry plus the parity test.
+- **Q5 — Should the production apps publish with ReadyToRun?** ⏳ **Open (raised 2026-11-28, D7).** CodeCoverage,
+  SeoTester and MintPlayer publish IL (`dotnet publish … /p:UseAppHost=false` in their Dockerfiles). Adding
+  `-r linux-x64 -p:PublishReadyToRun=true` cut B6's host start by 23 % and its first query by 22 % (F11). The cost: a
+  bigger image, a slower image build, and a publish tied to one runtime identifier. Code that ReadyToRun cannot
+  precompile is still JIT-compiled, so behaviour does not change. This pull request does not touch the Dockerfiles: they
+  are production deployments, so that is the owner's call. It would be a one-line change per Dockerfile.
