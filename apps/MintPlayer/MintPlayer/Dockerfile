@@ -27,6 +27,8 @@ RUN apt-get update && \
     rm -rf /var/lib/apt/lists/*
 
 ARG BUILD_CONFIGURATION=Release
+# The image's architecture, set by BuildKit: the publish is ReadyToRun (see apps/CodeCoverage/CodeCoverage/Dockerfile).
+ARG TARGETARCH
 WORKDIR /src
 # Selective csproj COPY for restore-layer caching. This must be MintPlayer's full transitive ProjectReference
 # closure, because `dotnet restore` below runs before `COPY . .`: a missing entry fails the restore inside the image.
@@ -58,7 +60,7 @@ COPY ["libs/spark/MintPlayer.Spark.SafeHttp/MintPlayer.Spark.SafeHttp.csproj", "
 COPY ["libs/spark/MintPlayer.Spark.Abstractions/MintPlayer.Spark.Abstractions.csproj", "libs/spark/MintPlayer.Spark.Abstractions/"]
 COPY ["libs/spark/MintPlayer.Spark.RavenDB/MintPlayer.Spark.RavenDB.csproj", "libs/spark/MintPlayer.Spark.RavenDB/"]
 COPY ["libs/subscription_worker/MintPlayer.Spark.SubscriptionWorker.Abstractions/MintPlayer.Spark.SubscriptionWorker.Abstractions.csproj", "libs/subscription_worker/MintPlayer.Spark.SubscriptionWorker.Abstractions/"]
-RUN dotnet restore "./apps/MintPlayer/MintPlayer/MintPlayer.csproj"
+RUN dotnet restore "./apps/MintPlayer/MintPlayer/MintPlayer.csproj" -a "$TARGETARCH" -p:PublishReadyToRun=true
 COPY . .
 
 # Angular build through Nx (there is no per-app angular.json; the target is in ClientApp/project.json).
@@ -70,9 +72,11 @@ RUN npx nx run @spark-apps/mint-player:build --configuration=production --skip-n
 
 FROM build AS publish
 ARG BUILD_CONFIGURATION=Release
+ARG TARGETARCH
 WORKDIR "/src/apps/MintPlayer/MintPlayer"
-# publish compiles the app itself; EnableSpaBuilder=false because Nx built the SPA above.
-RUN dotnet publish "./MintPlayer.csproj" -c $BUILD_CONFIGURATION -o /app/publish /p:UseAppHost=false /p:EnableSpaBuilder=false
+# publish compiles the app itself; EnableSpaBuilder=false because Nx built the SPA above. ReadyToRun, framework-dependent
+# (#701 Q5).
+RUN dotnet publish "./MintPlayer.csproj" -c $BUILD_CONFIGURATION -a "$TARGETARCH" --self-contained false -o /app/publish /p:UseAppHost=false /p:EnableSpaBuilder=false /p:PublishReadyToRun=true
 
 FROM base AS final
 WORKDIR /app

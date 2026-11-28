@@ -21,6 +21,9 @@ RUN apt-get update && \
     rm -rf /var/lib/apt/lists/*
 
 ARG BUILD_CONFIGURATION=Release
+# The image's architecture (amd64, arm64), set by BuildKit. The publish is ReadyToRun, which precompiles for one runtime,
+# so the restore and the publish both name it (docs/reflection_source_generators_PRD.md Q5).
+ARG TARGETARCH
 WORKDIR /src
 # Selective csproj COPY for restore-layer caching. This must be CodeCoverage's full transitive
 # ProjectReference closure, because `dotnet restore` below runs before `COPY . .` -- a missing entry
@@ -67,7 +70,8 @@ COPY ["libs/files/MintPlayer.Spark.Files/MintPlayer.Spark.Files.csproj", "libs/f
 COPY ["libs/files/MintPlayer.Spark.Files.S3/MintPlayer.Spark.Files.S3.csproj", "libs/files/MintPlayer.Spark.Files.S3/"]
 COPY ["libs/files/MintPlayer.Spark.Files.ClamAV/MintPlayer.Spark.Files.ClamAV.csproj", "libs/files/MintPlayer.Spark.Files.ClamAV/"]
 COPY ["libs/files/MintPlayer.Spark.Files.Images.SkiaSharp/MintPlayer.Spark.Files.Images.SkiaSharp.csproj", "libs/files/MintPlayer.Spark.Files.Images.SkiaSharp/"]
-RUN dotnet restore "./apps/CodeCoverage/CodeCoverage/CodeCoverage.csproj"
+# The same runtime and ReadyToRun as the publish, so this layer holds the runtime and crossgen packs it needs.
+RUN dotnet restore "./apps/CodeCoverage/CodeCoverage/CodeCoverage.csproj" -a "$TARGETARCH" -p:PublishReadyToRun=true
 COPY . .
 
 # Angular build through Nx: there is no per-app angular.json in this workspace, so `ng build` sees
@@ -85,13 +89,16 @@ RUN npx nx run @spark-apps/code-coverage:build --configuration=production --skip
 
 FROM build AS publish
 ARG BUILD_CONFIGURATION=Release
+ARG TARGETARCH
 WORKDIR "/src/apps/CodeCoverage/CodeCoverage"
 # No separate `dotnet build` step: publish compiles the app itself. The template's
 # `dotnet build -o /app/build` wrote output nothing ever copied, so every image compiled the whole
 # closure twice (~30 s each, measured locally 2026-09-29).
 # EnableSpaBuilder=false: the SPA was already built above by Nx. Left on, the SpaServices targets
 # would try to build it a second time from inside the publish.
-RUN dotnet publish "./CodeCoverage.csproj" -c $BUILD_CONFIGURATION -o /app/publish /p:UseAppHost=false /p:EnableSpaBuilder=false
+# ReadyToRun (#701 Q5): the app and every NuGet dependency are precompiled, so the JIT has less to do at start. It took a
+# quarter off the benchmark's host start and first query. Still framework-dependent: the base image's runtime runs it.
+RUN dotnet publish "./CodeCoverage.csproj" -c $BUILD_CONFIGURATION -a "$TARGETARCH" --self-contained false -o /app/publish /p:UseAppHost=false /p:EnableSpaBuilder=false /p:PublishReadyToRun=true
 
 FROM base AS final
 WORKDIR /app

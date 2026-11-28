@@ -9,7 +9,11 @@ ceiling (PRD D4–D8), so no generator is built. The diagnoses found two plain f
 - item 15, the attribute converter's write path (Spike C);
 - item 16, the type scans limited to Spark's assemblies (Spike D).
 
-The pull request is open, and CI runs the full suite (M7 step 3). PRD Q5 (ReadyToRun) is the owner's.
+The pull request is open, and CI runs the full suite (M7 step 3). PRD Q5 is decided: the CodeCoverage, SeoTester and
+MintPlayer images publish with ReadyToRun, in this pull request.
+
+> *Superseded status, kept for the record:* "[…] The pull request is open, and CI runs the full suite (M7 step 3). PRD
+> Q5 (ReadyToRun) is the owner's."
 
 > *Superseded status, kept for the record:* "M0 and M1 are done; both baselines are in the PRD. All five spikes are
 > no-go by ceiling (PRD D4–D8), so no generator is built. B7 is built and decided Spike E. The diagnoses found two plain

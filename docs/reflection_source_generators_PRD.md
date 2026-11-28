@@ -14,7 +14,10 @@ instead:
 - Spike D: the type scans, now limited to Spark's assemblies (F11, plan item 16). Host start fell by 21 %.
 
 From M0 to the final run, a query page's median fell by 54 % and its allocations by 33 %, a save's by 56 % and 60 %,
-and host start by 38 %. Q5 (ReadyToRun for the production apps) is open.
+and host start by 38 %. Q5 is decided (owner, 2026-11-28): the production apps' images publish with ReadyToRun.
+
+> *Superseded status, kept for the record:* "[…] From M0 to the final run, […] host start by 38 %. Q5 (ReadyToRun for
+> the production apps) is open."
 
 > *Superseded status, kept for the record:* "M0 and M1 are done and measured. […] All five spikes are no-go by ceiling
 > (D4–D8), so no generator is built. Two diagnoses found plain fixes instead: […] Q5 (ReadyToRun for the production
@@ -509,8 +512,13 @@ again from M1 (item 15).
   test for a refactor) and its numbers in this PRD.
 - **Not built:** every generator. All five spikes are no-go by ceiling (D4–D8): removing the whole cost each spike
   targets could not clear Q2's gate on the whole request or the cold start.
-- **Open:** Q5, ReadyToRun for the production apps' Dockerfiles. It cuts the cold start by about 23 % without a line of
-  Spark code changing; it is the owner's call, and this pull request does not touch them.
+- **Also shipped:** ReadyToRun in the production apps' Dockerfiles (Q5, decided by the owner after these numbers were
+  taken). It cuts the cold start by about 23 % without a line of Spark code changing. These numbers do not include it:
+  B6 runs through `dotnet run`, which never publishes.
+
+> *Superseded, kept for the record:* "**Open:** Q5, ReadyToRun for the production apps' Dockerfiles. It cuts the cold
+> start by about 23 % without a line of Spark code changing; it is the owner's call, and this pull request does not
+> touch them."
 
 ---
 
@@ -736,7 +744,8 @@ names and nested metadata once per options instance instead (F10).
 ### D7 — Cold start (Spike D): no generated type maps or accessors; the scans read only Spark's assemblies
 
 **Decision (2026-11-28):** no generator for the cold start. Plan item 16 restricts the three type scans to the
-assemblies built on Spark (F11). ReadyToRun is a deployment option every app already has (Q5).
+assemblies built on Spark (F11). ReadyToRun is a deployment option every app already has; the production apps now
+use it (Q5).
 **Evidence:**
 - About 60 % of every cold phase is the JIT compiling ordinary methods. Spark's own code is about 220 ms of that, in a
   trace. Generated code is compiled the same way, so a generator does not shrink it.
@@ -777,7 +786,20 @@ Q1–Q3 were answered on 2026-11-28: the owner accepted all three proposals as w
   - an issue in `MintPlayer.Dotnet.Tools`;
   - Spike B waits for that release;
   - Spike B shrinks to the `Type` → `MapToX` registry plus the parity test.
-- **Q5 — Should the production apps publish with ReadyToRun?** ⏳ **Open (raised 2026-11-28, D7).** CodeCoverage,
+- **Q5 — Should the production apps publish with ReadyToRun?** ✅ **Yes (owner, 2026-11-28).** The CodeCoverage,
+  SeoTester and MintPlayer Dockerfiles now restore and publish with `-a "$TARGETARCH" -p:PublishReadyToRun=true`,
+  still framework-dependent (`--self-contained false`):
+  - `TARGETARCH` is the image's architecture, which BuildKit sets: `amd64` on the deploy workflows' runners. The
+    official .NET Dockerfile samples use the same option. The SDK maps `amd64` to `x64`: a throwaway web app restored
+    and published with `--os linux -a amd64` got the `linux-x64` runtime target, and its ReadyToRun `app.dll` was
+    6,656 bytes against the IL build's 4,608.
+  - The restore names the same runtime and ReadyToRun, so its cached layer holds the runtime and crossgen packs.
+  - With the runtime named, packages copy only that runtime's native files. SeoTester's Playwright driver is
+    unchanged: on a Linux x64 build it already copied only `node/linux-x64` (`Microsoft.Playwright.targets`).
+  - The image-check workflows build all three images on the pull request. The images grow and build more slowly; the
+    deploy pays that, not the start.
+
+  *The question as raised, kept for the record:* ⏳ Open (raised 2026-11-28, D7). CodeCoverage,
   SeoTester and MintPlayer publish IL (`dotnet publish … /p:UseAppHost=false` in their Dockerfiles). Adding
   `-r linux-x64 -p:PublishReadyToRun=true` cut B6's host start by 23 % and its first query by 22 % (F11). The cost: a
   bigger image, a slower image build, and a publish tied to one runtime identifier. Code that ReadyToRun cannot
