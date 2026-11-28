@@ -90,6 +90,25 @@ public class PersistentObjectAttributeJsonConverterTests
         json.Should().Contain(options == "camel" ? "\"canAddNewReference\":true" : "\"CanAddNewReference\":true");
     }
 
+    // The converter's whole output, pinned: an attribute with every field set and one with every optional field null,
+    // under each policy (#701, Spike C). The writer resolves its names and nested metadata once per options instance.
+    private const string FullCamelCaseJson = """{"id":"orders/1","name":"Total","label":{"en":"Total","nl":"Totaal"},"description":{"en":"The sum of the lines"},"value":12.5,"dataType":"Decimal","isArray":false,"isRequired":true,"isReadOnly":true,"isValueChanged":true,"order":3,"query":"q1","breadcrumb":"b","breadcrumbs":{"orders/1":"One","orders/2":null},"showedOn":"Query, Summary","rules":[{"type":"range","value":null,"min":1,"max":9,"message":null}],"group":"11111111-2222-3333-4444-555555555555","renderer":"r","rendererOptions":{"size":2},"options":[{"key":"a","label":{"en":"A"}}],"canAddNewReference":true}""";
+    private const string FullPascalCaseJson = """{"Id":"orders/1","Name":"Total","Label":{"en":"Total","nl":"Totaal"},"Description":{"en":"The sum of the lines"},"Value":12.5,"DataType":"Decimal","IsArray":false,"IsRequired":true,"IsReadOnly":true,"IsValueChanged":true,"Order":3,"Query":"q1","Breadcrumb":"b","Breadcrumbs":{"orders/1":"One","orders/2":null},"ShowedOn":"Query, Summary","Rules":[{"Type":"range","Value":null,"Min":1,"Max":9,"Message":null}],"Group":"11111111-2222-3333-4444-555555555555","Renderer":"r","RendererOptions":{"size":2},"Options":[{"Key":"a","Label":{"en":"A"}}],"CanAddNewReference":true}""";
+    private const string SparseCamelCaseJson = """{"id":"orders/1","name":"Total","label":null,"value":null,"dataType":"Decimal","isArray":false,"isRequired":true,"isReadOnly":false,"isValueChanged":false,"order":3,"query":null,"breadcrumb":null,"breadcrumbs":null,"showedOn":"Query, PersistentObject","rules":[],"group":null,"renderer":null,"rendererOptions":null,"options":null,"canAddNewReference":true}""";
+    private const string SparsePascalCaseJson = """{"Id":"orders/1","Name":"Total","Label":null,"Value":null,"DataType":"Decimal","IsArray":false,"IsRequired":true,"IsReadOnly":false,"IsValueChanged":false,"Order":3,"Query":null,"Breadcrumb":null,"Breadcrumbs":null,"ShowedOn":"Query, PersistentObject","Rules":[],"Group":null,"Renderer":null,"RendererOptions":null,"Options":null,"CanAddNewReference":true}""";
+
+    [Theory]
+    [InlineData("full", "camel", FullCamelCaseJson)]
+    [InlineData("full", "none", FullPascalCaseJson)]
+    [InlineData("sparse", "camel", SparseCamelCaseJson)]
+    [InlineData("sparse", "none", SparsePascalCaseJson)]
+    public void Writes_every_field_exactly_as_before(string sample, string options, string expected)
+    {
+        var attribute = sample == "full" ? Full() : Sample();
+
+        JsonSerializer.Serialize(attribute, OptionsNamed(options)).Should().Be(expected);
+    }
+
     [Fact]
     public void Reading_with_the_camelCase_policy_allocates_no_more_than_reading_without_one()
     {
@@ -131,6 +150,46 @@ public class PersistentObjectAttributeJsonConverterTests
         DataType = "Decimal",
         IsRequired = true,
         Order = 3,
+        CanAddNewReference = true,
+    };
+
+    private static PersistentObjectAttribute Full() => new()
+    {
+        Id = "orders/1",
+        Name = "Total",
+        Label = TranslatedString.Create("Total", nl: "Totaal"),
+        Description = TranslatedString.Create("The sum of the lines"),
+        Value = 12.5m,
+        DataType = "Decimal",
+        IsArray = false,
+        IsRequired = true,
+        IsReadOnly = true,
+        IsValueChanged = true,
+        Order = 3,
+        Query = "q1",
+        Breadcrumb = "b",
+        Breadcrumbs = new Dictionary<string, string?> { ["orders/1"] = "One", ["orders/2"] = null },
+        ShowedOn = EShowedOn.Query | EShowedOn.Summary,
+        Rules =
+        [
+            new ValidationRule
+            {
+                Type = "range",
+                Min = 1,
+                Max = 9,
+            },
+        ],
+        Group = new Guid("11111111-2222-3333-4444-555555555555"),
+        Renderer = "r",
+        RendererOptions = new Dictionary<string, object> { ["size"] = 2 },
+        Options =
+        [
+            new PersistentObjectAttributeOption
+            {
+                Key = "a",
+                Label = TranslatedString.Create("A"),
+            },
+        ],
         CanAddNewReference = true,
     };
 

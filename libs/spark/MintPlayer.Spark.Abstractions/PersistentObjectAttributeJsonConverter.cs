@@ -2,6 +2,7 @@ using System.Diagnostics.CodeAnalysis;
 using System.Runtime.CompilerServices;
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using System.Text.Json.Serialization.Metadata;
 
 namespace MintPlayer.Spark.Abstractions;
 
@@ -30,6 +31,12 @@ public sealed class PersistentObjectAttributeJsonConverter : JsonConverterFactor
 
     private sealed class Inner : JsonConverter<PersistentObjectAttribute>
     {
+        /// <summary>
+        /// What writing needs from the options, resolved on the first write. System.Text.Json creates one converter per
+        /// options instance; the reference check keeps a converter that is shared anyway correct.
+        /// </summary>
+        private WriteState? writeState;
+
         public override PersistentObjectAttribute? Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options)
         {
             if (reader.TokenType == JsonTokenType.Null)
@@ -87,7 +94,13 @@ public sealed class PersistentObjectAttributeJsonConverter : JsonConverterFactor
                 return;
             }
 
-            BindBaseWrite(writer, value, options);
+            var state = writeState;
+            if (state is null || !ReferenceEquals(state.SerializerOptions, options))
+                writeState = state = new WriteState(options);
+
+            writer.WriteStartObject();
+            WriteSharedFields(writer, value, state);
+            writer.WriteEndObject();
         }
 
         /// <summary>
@@ -105,13 +118,6 @@ public sealed class PersistentObjectAttributeJsonConverter : JsonConverterFactor
             };
             PopulateFromJson(attr, root, options);
             return attr;
-        }
-
-        private static void BindBaseWrite(Utf8JsonWriter writer, PersistentObjectAttribute value, JsonSerializerOptions options)
-        {
-            writer.WriteStartObject();
-            WriteSharedFields(writer, value, options, FieldNames.For(options.PropertyNamingPolicy));
-            writer.WriteEndObject();
         }
 
         private static void PopulateFromJson(PersistentObjectAttribute attr, JsonElement root, JsonSerializerOptions options)
@@ -150,36 +156,142 @@ public sealed class PersistentObjectAttributeJsonConverter : JsonConverterFactor
             }
         }
 
-        private static void WriteSharedFields(Utf8JsonWriter writer, PersistentObjectAttribute value, JsonSerializerOptions options, FieldNames names)
+        private static void WriteSharedFields(Utf8JsonWriter writer, PersistentObjectAttribute value, WriteState s)
         {
-            writer.WritePropertyName(names.Wire("Id"));              writer.WriteStringValue(value.Id);
-            writer.WritePropertyName(names.Wire("Name"));            writer.WriteStringValue(value.Name);
-            writer.WritePropertyName(names.Wire("Label"));           JsonSerializer.Serialize(writer, value.Label, options);
+            writer.WritePropertyName(s.Id);              writer.WriteStringValue(value.Id);
+            writer.WritePropertyName(s.Name);            writer.WriteStringValue(value.Name);
+            writer.WritePropertyName(s.Label);           s.TranslatedStringField.Write(writer, value.Label);
             if (value.Description is not null)
             {
-                writer.WritePropertyName(names.Wire("Description")); JsonSerializer.Serialize(writer, value.Description, options);
+                writer.WritePropertyName(s.Description); s.TranslatedStringField.Write(writer, value.Description);
             }
-            writer.WritePropertyName(names.Wire("Value"));           JsonSerializer.Serialize(writer, value.Value, options);
-            writer.WritePropertyName(names.Wire("DataType"));        writer.WriteStringValue(value.DataType);
-            writer.WritePropertyName(names.Wire("IsArray"));         writer.WriteBooleanValue(value.IsArray);
-            writer.WritePropertyName(names.Wire("IsRequired"));      writer.WriteBooleanValue(value.IsRequired);
-            writer.WritePropertyName(names.Wire("IsReadOnly"));      writer.WriteBooleanValue(value.IsReadOnly);
-            writer.WritePropertyName(names.Wire("IsValueChanged"));  writer.WriteBooleanValue(value.IsValueChanged);
-            writer.WritePropertyName(names.Wire("Order"));           writer.WriteNumberValue(value.Order);
-            writer.WritePropertyName(names.Wire("Query"));           writer.WriteStringValue(value.Query);
-            writer.WritePropertyName(names.Wire("Breadcrumb"));      writer.WriteStringValue(value.Breadcrumb);
-            writer.WritePropertyName(names.Wire("Breadcrumbs"));     JsonSerializer.Serialize(writer, value.Breadcrumbs, options);
-            writer.WritePropertyName(names.Wire("ShowedOn"));        JsonSerializer.Serialize(writer, value.ShowedOn, options);
-            writer.WritePropertyName(names.Wire("Rules"));           JsonSerializer.Serialize(writer, value.Rules, options);
-            writer.WritePropertyName(names.Wire("Group"));
-            if (value.Group is { } g) writer.WriteStringValue(g.ToString()); else writer.WriteNullValue();
-            writer.WritePropertyName(names.Wire("Renderer"));        writer.WriteStringValue(value.Renderer);
-            writer.WritePropertyName(names.Wire("RendererOptions")); JsonSerializer.Serialize(writer, value.RendererOptions, options);
-            writer.WritePropertyName(names.Wire("Options"));         JsonSerializer.Serialize(writer, value.Options, options);
+            writer.WritePropertyName(s.Value);           s.ValueField.Write(writer, value.Value);
+            writer.WritePropertyName(s.DataType);        writer.WriteStringValue(value.DataType);
+            writer.WritePropertyName(s.IsArray);         writer.WriteBooleanValue(value.IsArray);
+            writer.WritePropertyName(s.IsRequired);      writer.WriteBooleanValue(value.IsRequired);
+            writer.WritePropertyName(s.IsReadOnly);      writer.WriteBooleanValue(value.IsReadOnly);
+            writer.WritePropertyName(s.IsValueChanged);  writer.WriteBooleanValue(value.IsValueChanged);
+            writer.WritePropertyName(s.Order);           writer.WriteNumberValue(value.Order);
+            writer.WritePropertyName(s.Query);           writer.WriteStringValue(value.Query);
+            writer.WritePropertyName(s.Breadcrumb);      writer.WriteStringValue(value.Breadcrumb);
+            writer.WritePropertyName(s.Breadcrumbs);     s.BreadcrumbsField.Write(writer, value.Breadcrumbs);
+            writer.WritePropertyName(s.ShowedOn);        JsonSerializer.Serialize(writer, value.ShowedOn, s.ShowedOnInfo);
+            writer.WritePropertyName(s.Rules);           s.RulesField.Write(writer, value.Rules);
+            writer.WritePropertyName(s.Group);
+            // The writer's Guid overload writes the "D" format that Guid.ToString() returns, without the string.
+            if (value.Group is { } g) writer.WriteStringValue(g); else writer.WriteNullValue();
+            writer.WritePropertyName(s.Renderer);        writer.WriteStringValue(value.Renderer);
+            writer.WritePropertyName(s.RendererOptions); s.RendererOptionsField.Write(writer, value.RendererOptions);
+            writer.WritePropertyName(s.Options);         s.OptionsField.Write(writer, value.Options);
             // Only when on, like Description only when set: every other attribute's wire shape is unchanged.
             if (value.CanAddNewReference)
             {
-                writer.WritePropertyName(names.Wire("CanAddNewReference")); writer.WriteBooleanValue(true);
+                writer.WritePropertyName(s.CanAddNewReference); writer.WriteBooleanValue(true);
+            }
+        }
+
+        /// <summary>
+        /// The field names as the options write them, already encoded, and the metadata of every nested field's type.
+        /// Writing used to look up the name in a dictionary and escape it for each of the 21 properties, and to resolve
+        /// each nested field's type through <see cref="JsonSerializer.Serialize{TValue}(Utf8JsonWriter, TValue, JsonSerializerOptions)"/>
+        /// (seven per attribute), for every attribute of every object a response carries (#701, Spike C). Serializing
+        /// through the resolved <see cref="JsonTypeInfo{T}"/> is that same call without the lookup: the same converters,
+        /// callbacks and run-time type of <c>Value</c>.
+        /// </summary>
+        private sealed class WriteState
+        {
+            public WriteState(JsonSerializerOptions options)
+            {
+                SerializerOptions = options;
+                var names = FieldNames.For(options.PropertyNamingPolicy);
+                JsonEncodedText Encode(string clrName) => JsonEncodedText.Encode(names.Wire(clrName), options.Encoder);
+
+                Id = Encode("Id");
+                Name = Encode("Name");
+                Label = Encode("Label");
+                Description = Encode("Description");
+                Value = Encode("Value");
+                DataType = Encode("DataType");
+                IsArray = Encode("IsArray");
+                IsRequired = Encode("IsRequired");
+                IsReadOnly = Encode("IsReadOnly");
+                IsValueChanged = Encode("IsValueChanged");
+                Order = Encode("Order");
+                Query = Encode("Query");
+                Breadcrumb = Encode("Breadcrumb");
+                Breadcrumbs = Encode("Breadcrumbs");
+                ShowedOn = Encode("ShowedOn");
+                Rules = Encode("Rules");
+                Group = Encode("Group");
+                Renderer = Encode("Renderer");
+                RendererOptions = Encode("RendererOptions");
+                Options = Encode("Options");
+                CanAddNewReference = Encode("CanAddNewReference");
+
+                TranslatedStringField = new NestedField<TranslatedString?>(options);
+                ValueField = new NestedField<object?>(options);
+                BreadcrumbsField = new NestedField<Dictionary<string, string?>?>(options);
+                ShowedOnInfo = (JsonTypeInfo<EShowedOn>)options.GetTypeInfo(typeof(EShowedOn));
+                RulesField = new NestedField<ValidationRule[]?>(options);
+                RendererOptionsField = new NestedField<Dictionary<string, object>?>(options);
+                OptionsField = new NestedField<IReadOnlyList<PersistentObjectAttributeOption>?>(options);
+            }
+
+            public JsonSerializerOptions SerializerOptions { get; }
+
+            public JsonEncodedText Id { get; }
+            public JsonEncodedText Name { get; }
+            public JsonEncodedText Label { get; }
+            public JsonEncodedText Description { get; }
+            public JsonEncodedText Value { get; }
+            public JsonEncodedText DataType { get; }
+            public JsonEncodedText IsArray { get; }
+            public JsonEncodedText IsRequired { get; }
+            public JsonEncodedText IsReadOnly { get; }
+            public JsonEncodedText IsValueChanged { get; }
+            public JsonEncodedText Order { get; }
+            public JsonEncodedText Query { get; }
+            public JsonEncodedText Breadcrumb { get; }
+            public JsonEncodedText Breadcrumbs { get; }
+            public JsonEncodedText ShowedOn { get; }
+            public JsonEncodedText Rules { get; }
+            public JsonEncodedText Group { get; }
+            public JsonEncodedText Renderer { get; }
+            public JsonEncodedText RendererOptions { get; }
+            public JsonEncodedText Options { get; }
+            public JsonEncodedText CanAddNewReference { get; }
+
+            public NestedField<TranslatedString?> TranslatedStringField { get; }
+            public NestedField<object?> ValueField { get; }
+            public NestedField<Dictionary<string, string?>?> BreadcrumbsField { get; }
+            public JsonTypeInfo<EShowedOn> ShowedOnInfo { get; }
+            public NestedField<ValidationRule[]?> RulesField { get; }
+            public NestedField<Dictionary<string, object>?> RendererOptionsField { get; }
+            public NestedField<IReadOnlyList<PersistentObjectAttributeOption>?> OptionsField { get; }
+        }
+
+        /// <summary>
+        /// A nested field of a reference type: its type's metadata, and whether its converter writes null itself. When it
+        /// does not, the serializer writes <c>null</c> without calling it, and so does <see cref="Write"/>, without the
+        /// serializer: most attributes leave most of these fields null.
+        /// </summary>
+        private sealed class NestedField<T>
+        {
+            private readonly JsonTypeInfo<T> info;
+            private readonly bool converterWritesNull;
+
+            public NestedField(JsonSerializerOptions options)
+            {
+                info = (JsonTypeInfo<T>)options.GetTypeInfo(typeof(T));
+                converterWritesNull = info.Converter is JsonConverter<T> { HandleNull: true };
+            }
+
+            public void Write(Utf8JsonWriter writer, T value)
+            {
+                if (value is null && !converterWritesNull)
+                    writer.WriteNullValue();
+                else
+                    JsonSerializer.Serialize(writer, value, info);
             }
         }
 

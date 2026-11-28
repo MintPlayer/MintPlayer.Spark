@@ -4,9 +4,13 @@ Companion to [`reflection_source_generators_PRD.md`](reflection_source_generator
 Branch: `feat/701-reflection-source-generators`. **One pull request**: the benchmark, the cache fixes and every spike
 that passes its gate land together.
 
-**Status (2026-11-28):** M0 and M1 are done; both baselines are in the PRD. Spikes A and B are no-go by ceiling
-(PRD D4, D5): at M1, removing their whole cost moves no request outside its error interval, so neither is built.
-Next: Spike C, starting with where B4's 624 µs per page goes, then Spike D.
+**Status (2026-11-28):** M0 and M1 are done; both baselines are in the PRD. Spikes A, B and C are no-go by ceiling
+(PRD D4, D5, D6): at M1, removing their whole cost moves no request outside its error interval, so none is built.
+Spike C's diagnosis found item 15 instead, the attribute converter's write path, which is written. Next: Spike D.
+
+> *Superseded status, kept for the record:* "Spikes A and B are no-go by ceiling (PRD D4, D5): at M1, removing their
+> whole cost moves no request outside its error interval, so neither is built. Next: Spike C, starting with where B4's
+> 624 µs per page goes, then Spike D."
 
 > *Superseded status, kept for the record:* "M0 done; its baseline is in the PRD. M1 under way. Items 1–9 are written,
 > plus the same closure fix in every layered loader (PRD F3) and the per-call cache keys of `ActionsResolver`,
@@ -179,6 +183,15 @@ those matter for the numbers.
   just more slowly.
 
 ## Spike C — Source-generated System.Text.Json for the wire DTOs (→ M4)
+
+> **Outcome (2026-11-28): no-go by ceiling, not built** (PRD D6, F10). Serializing the page costs what its 218 KB cost.
+> The envelope a context could reach takes 124–130 µs, inside the query's ±613.5 µs. The rest was mostly Spark's
+> attribute converter, at twice the envelope's cost per byte. **Item 15** fixes that converter with no generator:
+> - it resolves its names and nested metadata once per options instance;
+> - a characterization test pins its output under both policies, for a full and a sparse attribute.
+>
+> B4's single object went from 33.9 µs to 18.6 µs, and the load request's median from 266.7 µs to about 242 µs. M4
+> does not run.
 
 **Question:** does a `JsonSerializerContext` for Spark's own wire types cut B4 and B6?
 **Wire types:** `PersistentObject`, the `PersistentObjectAttribute` family including AsDetail, the query result, and the

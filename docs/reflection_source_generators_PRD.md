@@ -7,8 +7,12 @@ Branch: `feat/701-reflection-source-generators`. Companion plan:
 [`reflection_source_generators_plan.md`](reflection_source_generators_plan.md). **One pull request** for all of it.
 
 **Status (2026-11-28):** M0 and M1 are done and measured ([M1 baseline](#m1-baseline-measured-2026-11-28)). Q1–Q4 are
-decided: Q1–Q3 as proposed, Q4 for Spark's own generator. Spikes A and B are no-go by ceiling (D4, D5). Spike C
-(serialization) and Spike D (cold start) are next, each starting with a diagnosis.
+decided: Q1–Q3 as proposed, Q4 for Spark's own generator. Spikes A, B and C are no-go by ceiling (D4, D5, D6). Spike C's
+diagnosis found a plain fix instead: the attribute converter's write path (F10, plan item 15). Spike D (cold start) is
+next.
+
+> *Superseded status, kept for the record:* "Spikes A and B are no-go by ceiling (D4, D5). Spike C (serialization) and
+> Spike D (cold start) are next, each starting with a diagnosis."
 
 > *Superseded status, kept for the record:* "M0 measured; M1 under way. Q1–Q4 are decided: Q1–Q3 as proposed, Q4 for
 > Spark's own generator. Spikes not started."
@@ -178,6 +182,16 @@ The query allocated 3,310.9 KB a request under the profiler.
     - A `FirstOrDefault` closure per template token in the two breadcrumb renderers: 17.2 KB.
 
     The renderers' reflective reads are Spike B's ground in any case.
+- **F9 — The CPU sampler over-reports small, frequent methods.** `--trace-profile query 200 cpu` charged 17.3 % of a
+  query's samples (1.6 ms) to `ReflectionCache.GetOrAdd`, and 14.4 % (1.3 ms) to `GetCachedProperty`.
+  - B1, without a tracer, maps the whole 50-row page in **262 µs**.
+  - B8 measures one `GetCachedProperty` hit at about **25 ns**: 407.9 ns for `BmOrder`'s 16 properties. A plain
+    `ConcurrentDictionary` on the same key takes 211.8 ns for the 16.
+  - So the sampler cannot be right about 1.3 ms. EventPipe's sample profiler suspends the runtime and records each
+    thread where it stops, which is at a safe point. That skews the samples toward short methods called in loops, and
+    toward runtime helpers such as `BulkMoveWithWriteBarrier`.
+  - **The trace only says where to look; the benchmarks decide.** The `focus` argument (`--trace-profile query 200 cpu
+    GetOrAdd`) breaks a frame's samples down by leaf, caller chain and sample type, to check such a charge.
 
 **Allocations per request** (`--alloc-profile <scenario> 200`, Release):
 
@@ -253,16 +267,49 @@ cost would gain.
     compiled expressions). Host start takes 676 ms.
   - The gate is a B6 drop outside the min–max range: host start 646–731 ms, first query 296–367 ms.
   - The spike starts by measuring where those 310 ms go.
-- **F9 — The CPU sampler over-reports small, frequent methods.** `--trace-profile query 200 cpu` charged 17.3 % of a
-  query's samples (1.6 ms) to `ReflectionCache.GetOrAdd`, and 14.4 % (1.3 ms) to `GetCachedProperty`.
-  - B1, without a tracer, maps the whole 50-row page in **262 µs**.
-  - B8 measures one `GetCachedProperty` hit at about **25 ns**: 407.9 ns for `BmOrder`'s 16 properties. A plain
-    `ConcurrentDictionary` on the same key takes 211.8 ns for the 16.
-  - So the sampler cannot be right about 1.3 ms. EventPipe's sample profiler suspends the runtime and records each
-    thread where it stops, which is at a safe point. That skews the samples toward short methods called in loops, and
-    toward runtime helpers such as `BulkMoveWithWriteBarrier`.
-  - **The trace only says where to look; the benchmarks decide.** The `focus` argument (`--trace-profile query 200 cpu
-    GetOrAdd`) breaks a frame's samples down by leaf, caller chain and sample type, to check such a charge.
+
+### Spike C: where B4's time went (2026-11-28)
+
+- **F10 — Serializing a page costs what its bytes cost, and the attribute converter cost twice as much per byte.**
+  - **The page is 218,014 bytes of JSON.** The cells' values are 131 KB of that: replacing every value with null
+    leaves 86,673 bytes. Almost all of the 131 KB is the `ShippingAddress` cell. A single AsDetail child travels whole,
+    as a `PersistentObject` with every attribute's label, data type and flags (by design, #329: a custom renderer
+    receives the nested object). The two-level `Location` object is inside it.
+  - **Spark's presentation net costs nothing measurable.** With plain `JsonSerializerDefaults.Web` options, the same
+    page took 608.6 µs, against 545.3 µs with the host's options.
+  - **The envelope**, with every value null, takes **124–130 µs** for 87 KB: about 1.5 µs per KB.
+  - **The values** took the remaining ~417 µs for 131 KB: about 3.2 µs per KB. They are nearly all
+    `PersistentObjectAttribute`s, which `PersistentObjectAttributeJsonConverter` writes by hand. Per attribute, it:
+    - looked up each of 21 names in a dictionary, and the writer escaped each one;
+    - made seven nested `JsonSerializer.Serialize(writer, x, options)` calls, and each one resolved its type's metadata
+      again.
+  - **Item 15:** the converter resolves both once per options instance. System.Text.Json creates one converter per
+    options instance, so that state lives in the converter.
+    - The names are written as pre-encoded `JsonEncodedText`.
+    - The nested fields are serialized through their resolved `JsonTypeInfo<T>`: the same call without the lookup,
+      with the same converters, callbacks and run-time type of `Value`.
+    - A null nested field is written without the serializer, unless its converter handles null itself. That is what
+      the serializer would do.
+    - `Group` uses the writer's `Guid` overload, which writes the same "D" format as `Guid.ToString()`, without
+      allocating the string.
+    - **The guard is a characterization test**, not a red one: the change must not alter a byte. It pins the
+      converter's whole output, taken from the code before the change, under camelCase and under no policy. It covers
+      an attribute with every field set and one with every optional field null.
+
+| Benchmark | Before (same session) | After the names and metadata | After the null fast path |
+|---|---:|---:|---:|
+| B4 `Serialize_SinglePo` | 33.9 ± 10.4 µs | 21.2 ± 6.9 µs | **18.6 ± 8.7 µs (−45 %)** |
+| B4 `Serialize_Page50` | 545.3 ± 228.1 µs | 436.4 ± 236.9 µs | **403.2 ± 126.2 µs (−26 %)** |
+| B5 `LoadPo`, mean | 269.8 ± 12.9 µs (M1) | 242.1 ± 8.0 µs | 246.7 ± 12.1 µs |
+| B5 `LoadPo`, median | 266.7 µs (M1) | 240.9 µs | 242.7 µs |
+
+  - A load returns one object, so it feels the change: its median dropped by about 24 µs in both runs. The first run's
+    interval lies clear of M1's; the second overlaps it by 2 µs.
+  - Query and save did not move outside their noise. The query was noisy in both runs, with single iterations of
+    10.8 ms and 12.1 ms.
+  - **Not fixed:** the cells' null fields. Every cell writes `objectId`, `breadcrumb`, `breadcrumbs` and `typeHints`,
+    null or not. By the cell's shape that is about 50 KB of the page (an estimate, not measured), so about 80 µs at the
+    envelope's rate. That is 2 % of a query, and omitting them changes the wire contract for the client.
 
 ---
 
@@ -472,6 +519,18 @@ exercised.**
   - A save's PO → entity (B2) is 10.3 µs, against ±20.5 µs.
 - An accessor generator replaces only a part of those numbers. B8 puts a cached accessor lookup at about 25 ns, so
   16 properties × 50 rows is about 20 µs a page.
+
+### D6 — Source-generated System.Text.Json (Spike C): no-go by ceiling; a plain fix instead
+
+**Decision (2026-11-28):** no `JsonSerializerContext`. Plan item 15 makes Spark's attribute converter resolve its
+names and nested metadata once per options instance instead (F10).
+**Evidence:**
+- A context reaches the envelope: the System.Text.Json-written part of the page. With every value null, the whole
+  envelope takes 124–130 µs. That stays inside the query's ±613.5 µs even if all of it went.
+- The values were three quarters of the page's time. They are `object?`, or attributes written by Spark's own
+  converter, and a context does not reach either.
+- The converter was the cost: 3.2 µs per KB, against 1.5 µs per KB for the envelope. Fixing it took B4's single object
+  from 33.9 µs to 18.6 µs, and the load request's median from 266.7 µs to about 242 µs.
 
 ---
 
