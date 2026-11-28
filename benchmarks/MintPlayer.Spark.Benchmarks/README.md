@@ -17,6 +17,7 @@ not named `*.Tests`, so the catch-all "Other suites" job never picks it up.
 | B4 | `SerializationBenchmarks` | System.Text.Json writing the query endpoint's own `QueryResult` (50 rows) and one PO, with the host's HTTP JSON options |
 | B5 | `WholeRequestBenchmarks` | a query page of 50, a PO load and a PO save, through TestServer: raw requests, the response read as bytes |
 | B6 | `--cold-start` | host start, seed, first and second query, each in a fresh process (median of N) |
+| B8 | `ReflectionCacheBenchmarks` | one `GetCachedProperty` hit per `Order` property, against a plain `ConcurrentDictionary` on the same key |
 
 The fixture (`Fixture/`) is one app: an `Order` with one property per mapping branch (strings, the numeric kinds,
 boolean, dates, an enum, a reference, a reference list, an AsDetail collection and an AsDetail object). It runs on the
@@ -67,11 +68,20 @@ dotnet run -c Release --project benchmarks/MintPlayer.Spark.Benchmarks -- --allo
 # Where in Spark it allocates (alloc) or spends CPU (cpu): the process traces itself over EventPipe
 dotnet run -c Release --project benchmarks/MintPlayer.Spark.Benchmarks -- --trace-profile save 200 alloc
 dotnet run -c Release --project benchmarks/MintPlayer.Spark.Benchmarks -- --trace-profile query 200 cpu
+
+# The same, plus three tables for the samples charged to frames whose name contains the focus:
+# by leaf frame, by the Spark frames that called it, and by sample type (1 external, 2 managed)
+dotnet run -c Release --project benchmarks/MintPlayer.Spark.Benchmarks -- --trace-profile query 200 cpu GetOrAdd
 ```
 
 `--trace-profile` charges each sample to the first `MintPlayer.Spark.*` frame on its stack, and inclusively to every
 Spark frame on it. It writes the trace to `%TEMP%/spark-bench-*.nettrace`, which PerfView or `dotnet-trace` can open.
 Both profilers measure the code in the working tree, so they show where to look, not a baseline.
+
+⚠️ **`cpu` over-reports small methods called in loops.** The sampler records each thread where it stops, at a safe
+point, so short frequent calls and runtime helpers collect more than their share. It once charged 1.3 ms of a query
+to `GetCachedProperty`, which B8 measures at about 25 ns a hit, while B1 maps the whole page in 262 µs (PRD F9).
+Confirm any `cpu` hot spot with a benchmark before acting on it.
 
 A full BenchmarkDotNet run (no `--job short`) takes much longer and is rarely needed: every spike is judged on the
 same ShortRun settings as the baseline it is compared with.

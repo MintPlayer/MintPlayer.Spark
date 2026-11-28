@@ -125,7 +125,10 @@ public static class ReflectionCache
     public static TValue GetOrAdd<TKey, TValue>(TKey key, Func<TKey, TValue> factory)
         where TKey : notnull
     {
-        ArgumentNullException.ThrowIfNull(key);
+        // A struct key (the ValueTuple compositions) cannot be null, and ThrowIfNull(object) would box it on every
+        // call wherever the JIT does not optimize the box away, as in a Debug build (#701, PRD F7).
+        if (!typeof(TKey).IsValueType)
+            ArgumentNullException.ThrowIfNull(key);
         ArgumentNullException.ThrowIfNull(factory);
 
         var lazy = TypedKey<TKey>.Cache.GetOrAdd(

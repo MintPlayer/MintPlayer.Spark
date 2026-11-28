@@ -10,7 +10,9 @@ using MintPlayer.Spark.Benchmarks.Fixture;
 namespace MintPlayer.Spark.Benchmarks;
 
 /// <summary>
-/// <c>--trace-profile [query|load|save] [N] [alloc|cpu]</c>: where in Spark a whole request allocates or spends its CPU.
+/// <c>--trace-profile [query|load|save] [N] [alloc|cpu] [focus]</c>: where in Spark a whole request allocates or spends its CPU.
+/// A focus (part of a frame's name) adds three tables for the samples charged to that frame: their leaf frames, the
+/// Spark frame that called it, and, for <c>cpu</c>, the sampler's thread state.
 /// The process traces itself over EventPipe: <c>alloc</c> records the runtime's allocation ticks (one per ~100 KB, with
 /// the stack and the type), <c>cpu</c> the sample profiler's thread samples (one per millisecond per thread). The method
 /// rundown at the end names the frames. Each sample is charged to the first Spark frame on its stack (the method that
@@ -26,6 +28,7 @@ internal static class TraceProfile
         var scenario = args.Length > 1 ? args[1] : "query";
         var runs = args.Length > 2 ? int.Parse(args[2], CultureInfo.InvariantCulture) : 200;
         var mode = args.Length > 3 ? args[3] : "alloc";
+        var focus = args.Length > 4 ? args[4] : null;
 
         var trace = Path.Combine(Path.GetTempPath(), $"spark-bench-{scenario}-{mode}-{Environment.ProcessId}.nettrace");
         await using (var host = await BmHost.StartSeededAsync(BmData.RequestOrders))
@@ -60,11 +63,11 @@ internal static class TraceProfile
             await copy;
         }
 
-        Report(trace, scenario, runs, mode);
+        Report(trace, scenario, runs, mode, focus);
         return 0;
     }
 
-    private static void Report(string trace, string scenario, int runs, string mode)
+    private static void Report(string trace, string scenario, int runs, string mode, string? focus)
     {
         var etlx = TraceLog.CreateFromEventPipeDataFile(trace);
         using var log = new TraceLog(etlx);
@@ -72,6 +75,11 @@ internal static class TraceProfile
         var first = new Dictionary<string, double>(StringComparer.Ordinal);
         var inclusive = new Dictionary<string, double>(StringComparer.Ordinal);
         var typeAtFirst = new Dictionary<string, double>(StringComparer.Ordinal);
+        // With a focus: the samples charged to a frame whose name contains it, by leaf frame and by the Spark frame that
+        // called it, and (cpu) by the sampler's thread state.
+        var focusLeaf = new Dictionary<string, double>(StringComparer.Ordinal);
+        var focusCaller = new Dictionary<string, double>(StringComparer.Ordinal);
+        var focusState = new Dictionary<string, double>(StringComparer.Ordinal);
         double total = 0;
         double outsideSpark = 0;
 
@@ -95,15 +103,28 @@ internal static class TraceProfile
 
             var stack = data.CallStack();
             string? charged = null;
+            var callers = new List<string>(3);
             var seen = new HashSet<string>(StringComparer.Ordinal);
             for (var frame = stack; frame is not null; frame = frame.Caller)
             {
                 var method = frame.CodeAddress.FullMethodName;
                 if (!IsSpark(method))
                     continue;
+                if (charged is not null && callers.Count < 3 && method != charged && !callers.Contains(method))
+                    callers.Add(method);
                 charged ??= method;
                 if (seen.Add(method))
                     inclusive[method] = inclusive.GetValueOrDefault(method) + weight;
+            }
+
+            if (focus is not null && charged is not null && charged.Contains(focus, StringComparison.Ordinal))
+            {
+                var leaf = stack?.CodeAddress.FullMethodName ?? "?";
+                focusLeaf[leaf] = focusLeaf.GetValueOrDefault(leaf) + weight;
+                var chain = callers.Count == 0 ? "?" : string.Join(" ← ", callers.Select(Brief));
+                focusCaller[chain] = focusCaller.GetValueOrDefault(chain) + weight;
+                var state = mode == "cpu" ? data.PayloadByName("Type")?.ToString() ?? "?" : "-";
+                focusState[state] = focusState.GetValueOrDefault(state) + weight;
             }
 
             // A CPU sample with no Spark frame is an idle or unrelated thread; an allocation without one is still counted.
@@ -129,6 +150,12 @@ internal static class TraceProfile
         Table($"Inclusive: every Spark frame on the stack ({unit} per request)", inclusive, total, PerRequest);
         if (typeAtFirst.Count > 0)
             Table($"Type ← first Spark frame ({unit} per request)", typeAtFirst, total, PerRequest);
+        if (focus is not null)
+        {
+            Table($"Focus `{focus}`: leaf frame ({unit} per request)", focusLeaf, total, PerRequest);
+            Table($"Focus `{focus}`: calling Spark frame ({unit} per request)", focusCaller, total, PerRequest);
+            Table($"Focus `{focus}`: sample type, 1 external, 2 managed ({unit} per request)", focusState, total, PerRequest);
+        }
     }
 
     private static void Table(string title, Dictionary<string, double> rows, double total, Func<double, double> perRequest)
@@ -151,5 +178,13 @@ internal static class TraceProfile
         var parenthesis = name.IndexOf('(');
         var head = parenthesis > 0 ? name[..parenthesis] : name;
         return head.Length > 140 ? head[..140] + "…" : head;
+    }
+
+    /// <summary><c>Class.Method</c>, without the namespace and the parameters.</summary>
+    private static string Brief(string name)
+    {
+        var parenthesis = name.IndexOf('(');
+        var parts = (parenthesis > 0 ? name[..parenthesis] : name).Split('.');
+        return parts.Length >= 2 ? $"{parts[^2]}.{parts[^1]}" : parts[^1];
     }
 }

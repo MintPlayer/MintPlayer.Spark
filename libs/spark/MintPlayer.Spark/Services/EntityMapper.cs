@@ -354,7 +354,7 @@ internal partial class EntityMapper : IEntityMapper
             var def = modelLoader.GetEntityTypeByClrType(entityType.FullName ?? entityType.Name);
             breadcrumb = EmbeddedBreadcrumbRenderer.Render(
                 entity, def, breadcrumbs, options?.Breadcrumb.ReferenceSeparator ?? ", ",
-                modelLoader.GetEntityTypeByClrType, blanked);
+                entityTypeByClrType ??= modelLoader.GetEntityTypeByClrType, blanked);
         }
 
         // A document's own blanked tokens, for its embedded rows below; a row inherits its owner's.
@@ -365,8 +365,12 @@ internal partial class EntityMapper : IEntityMapper
         // object by (`obj.Parent?.Name == "Account"`).
         po.Breadcrumb = breadcrumb;
 
-        foreach (var attribute in po.Attributes)
+        // An indexed loop: a foreach over the IReadOnlyList boxes its enumerator, per object and AsDetail row (#701,
+        // PRD F7).
+        var attributes = po.Attributes;
+        for (var i = 0; i < attributes.Count; i++)
         {
+            var attribute = attributes[i];
             // Dot-notation names (nested paths) are not populated here — reserved for
             // cross-field path access where PersistentObjectAttributeAsDetail isn't the
             // right fit.
@@ -640,6 +644,12 @@ internal partial class EntityMapper : IEntityMapper
     private sealed record FileScope(object Root, string? RootTypeName, string Prefix);
 
     private FileScope? fileScope;
+
+    /// <summary>
+    /// <c>modelLoader.GetEntityTypeByClrType</c> as a delegate, made once: an instance method group converts to a new
+    /// delegate at every use, here once per embedded breadcrumb (#701, PRD F7).
+    /// </summary>
+    private Func<string, EntityTypeDefinition?>? entityTypeByClrType;
 
     public async Task PopulateObjectValuesAsync(PersistentObject po, object entity,
         ISparkSession? session = null, CancellationToken cancellationToken = default)

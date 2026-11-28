@@ -118,6 +118,78 @@ The query allocated 3,310.9 KB a request under the profiler.
 - **F4 — The model's lookups by CLR type and by name were scans.** `FirstOrDefault` allocated a predicate and a boxed
   enumerator on each call, about 43 + 39 KB a query. M1 makes them dictionaries.
 
+### Findings from the profile after M1 items 1–9
+
+`--trace-profile <scenario> 200 alloc` charges each allocation tick to the first Spark frame on its stack. After items
+1–9 it gave, per request: query 2,484.6 KB, save 907.4 KB. Plan items 10–14 address F5–F7, each with a red test first.
+
+- **F5 — The attribute converter converted its field names on every read and write.**
+  `PersistentObjectAttributeJsonConverter` called the naming policy's `ConvertName` on its 21 known names. It did so
+  for every JSON property it read (`ResolveClrName`) and for every name it wrote. A save posts every attribute back,
+  so `ResolveClrName` alone was charged **448.0 KB of the save's 907.4 KB (49 %)**, and `WritePropertyName` 32.8 KB.
+  - **Item 10:** convert the names once per policy, in a `ConditionalWeakTable` keyed by the policy instance. Nested
+    values bind straight from the `JsonElement`, with no `GetRawText()` string.
+  - **Red tests** (100 calls each): a camelCase read allocated 1,120,800 B, against 205,600 B with no policy. A write
+    allocated 82,400 B, against 0.
+- **F6 — The query page allocated per cell and per row.**
+  - `QueryResultProjector.ToValue` found each cell's attribute with `FirstOrDefault(a => a.Name == column.Name)`. That
+    is a closure and a delegate per cell: 42.7 + 19.3 KB of a query.
+  - `Project` built `Values` with LINQ: 34.3 KB charged to it.
+  - `BreadcrumbTemplate.Parse` parsed the same template again for every row: 78.6 KB.
+  - **Items 11 and 12.** Red tests:
+    - Three more cells cost 61,600 B over 100 projections, against a budget of 31,200 B (three values and three array
+      slots per call).
+    - 100 parses of an already-parsed template cost 40,800 B, against 0.
+- **F7 — Memoised answers and per-object loops still allocated.**
+  - `AttributeRightsEnforcement` memoises its attribute sets per request. Each hit still allocated, because the
+    methods were `async Task<T>`: a new task per call, and in a Debug build the state machine too. The red test
+    measured 95,200 B for 400 hits (238 B each).
+  - `PresentOneAsync` allocated the closure of an `Any` lambda on every object, even when it never ran. Its `foreach`
+    loops over `IReadOnlyList` boxed their enumerators.
+  - `EntityMapper.PopulateAttributeValues` boxed one enumerator per object. It also converted the
+    `GetEntityTypeByClrType` method group into a new delegate for every embedded breadcrumb. Its red test measured
+    13,952 B for 100 fills of a two-attribute object. With the loop fixed, 9,600 B were left: 32 B for each of the
+    three `GetCachedProperty` calls. `ReflectionCache.GetOrAdd<TKey, TValue>` passed its `(Type, string)` key to
+    `ArgumentNullException.ThrowIfNull(object)`, which boxes it. The optimizing JIT removes that box (B8 allocates
+    nothing in Release); a Debug build keeps it. A struct key cannot be null, so the check now runs only for a
+    reference key.
+  - The M1 profile charged 24.4 + 21.3 + 17.7 KB of a query to three of the rights state machines, and 54.6 KB to
+    `PopulateAttributeValues`.
+  - **Items 13 and 14.** A hit is now a stored, completed task, returned by a method that is not `async`.
+    `PresentOneAsync` stays `async`, so its share is checked in the Release profile, not by a Debug-build test.
+- **F8 — Most of what is left is not Spark's mapping.**
+  - On the in-memory provider, `SparkDocumentJson.Serialize` and `Deserialize` copy every document through Newtonsoft
+    on each read: 327.9 + 308.1 KB of a query (26 %) and 3.4 ms of its CPU samples. RavenDB and the relational
+    providers never take that path. Like F1, it affects only the demo and test provider, so it is **not fixed** here.
+  - 212.9 KB of `byte[]` is `SparkClient.SendAsync` reading the response. That is the benchmark's client, not the
+    server.
+  - After items 10–14, the largest Spark frame is `EntityMapper.FromDefinition`, at 325.3 KB. Of that, 284.1 KB is
+    the `PersistentObjectAttribute` objects themselves, which a page of POs needs.
+  - Each fixable item left is **2 % of a query or less**, and is **not fixed**:
+    - `PersistentObject.AddAttribute` growing its list: 41.1 KB.
+    - `BreadcrumbResolver.GetAllReferences` rebuilding a definition's references with LINQ for every entity: 27 KB.
+    - A `FirstOrDefault` closure per template token in the two breadcrumb renderers: 17.2 KB.
+
+    The renderers' reflective reads are Spike B's ground in any case.
+
+**Allocations per request** (`--alloc-profile <scenario> 200`, Release):
+
+| Request | After items 1–9 | After 10–12 | After 13–14 | Change |
+|---|---:|---:|---:|---:|
+| Query | 2,494.1 KB | 2,148.7 KB | 2,058.8 KB | −17.5 % |
+| Load | 175.0 KB | 149.8 KB | 149.4 KB | −14.6 % |
+| Save | 909.8 KB | 391.8 KB | 387.9 KB | −57.4 % |
+- **F9 — The CPU sampler over-reports small, frequent methods.** `--trace-profile query 200 cpu` charged 17.3 % of a
+  query's samples (1.6 ms) to `ReflectionCache.GetOrAdd`, and 14.4 % (1.3 ms) to `GetCachedProperty`.
+  - B1, without a tracer, maps the whole 50-row page in **262 µs**.
+  - B8 measures one `GetCachedProperty` hit at about **25 ns**: 407.9 ns for `BmOrder`'s 16 properties. A plain
+    `ConcurrentDictionary` on the same key takes 211.8 ns for the 16.
+  - So the sampler cannot be right about 1.3 ms. EventPipe's sample profiler suspends the runtime and records each
+    thread where it stops, which is at a safe point. That skews the samples toward short methods called in loops, and
+    toward runtime helpers such as `BulkMoveWithWriteBarrier`.
+  - **The trace only says where to look; the benchmarks decide.** The `focus` argument (`--trace-profile query 200 cpu
+    GetOrAdd`) breaks a frame's samples down by leaf, caller chain and sample type, to check such a charge.
+
 ---
 
 ## Measured starting point

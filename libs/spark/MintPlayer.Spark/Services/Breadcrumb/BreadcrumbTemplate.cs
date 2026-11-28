@@ -1,3 +1,5 @@
+using System.Runtime.CompilerServices;
+
 namespace MintPlayer.Spark.Services.Breadcrumb;
 
 /// <summary>A parsed segment of a breadcrumb template.</summary>
@@ -18,6 +20,13 @@ public sealed record FieldToken(string AttributeName) : BreadcrumbToken;
 public static class BreadcrumbTemplate
 {
     /// <summary>
+    /// Parsed templates, keyed by the template string's instance. The templates come from the model, whose strings live as
+    /// long as the model does, so a reloaded model's entries go with the old strings and nothing grows without bound.
+    /// The resolver and the embedded renderer parse a type's template once per row they render (#701, PRD F6).
+    /// </summary>
+    private static readonly ConditionalWeakTable<string, BreadcrumbToken[]> Parsed = new();
+
+    /// <summary>
     /// Parses <paramref name="template"/> into tokens, merging adjacent literals.
     /// </summary>
     /// <exception cref="FormatException">Unbalanced or empty <c>{}</c> placeholder.</exception>
@@ -26,6 +35,12 @@ public static class BreadcrumbTemplate
         if (string.IsNullOrEmpty(template))
             return [];
 
+        // A malformed template throws from the factory and is not cached, so it throws again next time.
+        return Parsed.GetValue(template, static template => ParseUncached(template));
+    }
+
+    private static BreadcrumbToken[] ParseUncached(string template)
+    {
         var tokens = new List<BreadcrumbToken>();
         var literal = new System.Text.StringBuilder();
 
@@ -85,7 +100,8 @@ public static class BreadcrumbTemplate
         }
 
         FlushLiteral();
-        return tokens;
+        // An array, so no caller can add to the shared, cached tokens through a cast.
+        return [.. tokens];
     }
 
     /// <summary>The distinct attribute names referenced by <c>{…}</c> placeholders.</summary>

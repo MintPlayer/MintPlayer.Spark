@@ -4,9 +4,10 @@ Companion to [`reflection_source_generators_PRD.md`](reflection_source_generator
 Branch: `feat/701-reflection-source-generators`. **One pull request**: the benchmark, the cache fixes and every spike
 that passes its gate land together.
 
-**Status (2026-11-28):** M0 done; its baseline is in the PRD. M1 under way: items 1–9 are written, plus the same
+**Status (2026-11-28):** M0 done; its baseline is in the PRD. M1 under way. Items 1–9 are written, plus the same
 closure fix in every layered loader (PRD F3) and the per-call cache keys of `ActionsResolver`, `SparkTypeResolver` and
-`InvokeQueryableInt`. Q4 is decided: Spark's own generator.
+`InvokeQueryableInt`. Items 10–14, which the post-M1 profile found (PRD F5–F7), are written too. Next: record the M1
+baseline. Q4 is decided: Spark's own generator.
 
 > *Superseded status, kept for the record:* "not started. The owner accepted Q1–Q3, so M0 can start: the project goes
 > in `benchmarks/MintPlayer.Spark.Benchmarks`, the gate is ≥ 20 % plus a whole-request effect, and AOT is out of
@@ -86,6 +87,19 @@ These are the PRD's "Cache gaps that need no generator". Write a red test first 
    - `RelationalSparkSession.cs:1159,1166`
 9. `RavenIdQueryRewriter.cs:130`: find out what the per-query `.Compile()` evaluates. Replace it if it only reads a
    captured constant.
+
+Added after M1's profile (PRD F5–F7), each with a red test first:
+
+10. `PersistentObjectAttributeJsonConverter`: convert the 21 field names once per naming policy, not per property read
+    and per name written. Bind nested values straight from the `JsonElement`, without `GetRawText()`.
+11. `QueryResultProjector.Project`: loops instead of a lambda per cell.
+12. `BreadcrumbTemplate.Parse`: cache the tokens per template string instance.
+13. `AttributeRightsEnforcement`: a memoised answer is a stored, completed task, returned by a method that is not
+    `async`. `PresentOneAsync` uses indexed loops and no lambda. It stays `async`, so the evidence is the Release
+    allocation profile, not a Debug-build test.
+14. `EntityMapper.PopulateAttributeValues`: an indexed loop over the attributes, and one `GetEntityTypeByClrType`
+    delegate per mapper instead of one per embedded breadcrumb. `ReflectionCache.GetOrAdd<TKey, TValue>` no longer
+    null-checks a struct key, which boxed it in a Debug build.
 
 The hook lookups (`QueryExecutor.cs:534`, `:837`, `PersistentObjectSavePath.cs:104,174,179`) are **not** fixed here.
 Spike A replaces them all, so caching them first would be wasted work.

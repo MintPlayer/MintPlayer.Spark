@@ -1,3 +1,5 @@
+using System.Diagnostics.CodeAnalysis;
+using System.Runtime.CompilerServices;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 
@@ -66,7 +68,7 @@ public sealed class PersistentObjectAttributeJsonConverter : JsonConverterFactor
             // we'd loop — so we hand-bind the base instead.
             if (targetType == typeof(PersistentObjectAttributeAsDetail))
             {
-                return JsonSerializer.Deserialize<PersistentObjectAttributeAsDetail>(root.GetRawText(), options);
+                return root.Deserialize<PersistentObjectAttributeAsDetail>(options);
             }
 
             return BindBase(root, options);
@@ -108,7 +110,7 @@ public sealed class PersistentObjectAttributeJsonConverter : JsonConverterFactor
         private static void BindBaseWrite(Utf8JsonWriter writer, PersistentObjectAttribute value, JsonSerializerOptions options)
         {
             writer.WriteStartObject();
-            WriteSharedFields(writer, value, options);
+            WriteSharedFields(writer, value, options, FieldNames.For(options.PropertyNamingPolicy));
             writer.WriteEndObject();
         }
 
@@ -117,9 +119,10 @@ public sealed class PersistentObjectAttributeJsonConverter : JsonConverterFactor
             // Match property names case-insensitively AND honor any configured naming
             // policy. This keeps us wire-compatible with STJ's default PascalCase output as
             // well as camelCase payloads from clients that configured JsonNamingPolicy.CamelCase.
+            var names = FieldNames.For(options.PropertyNamingPolicy);
             foreach (var prop in root.EnumerateObject())
             {
-                var clrName = ResolveClrName(prop.Name, options);
+                var clrName = ResolveClrName(prop.Name, options, names);
                 switch (clrName)
                 {
                     case "Id":              attr.Id             = ReadNullableString(prop.Value); break;
@@ -147,43 +150,37 @@ public sealed class PersistentObjectAttributeJsonConverter : JsonConverterFactor
             }
         }
 
-        private static void WriteSharedFields(Utf8JsonWriter writer, PersistentObjectAttribute value, JsonSerializerOptions options)
+        private static void WriteSharedFields(Utf8JsonWriter writer, PersistentObjectAttribute value, JsonSerializerOptions options, FieldNames names)
         {
-            WritePropertyName(writer, "Id", options);              writer.WriteStringValue(value.Id);
-            WritePropertyName(writer, "Name", options);            writer.WriteStringValue(value.Name);
-            WritePropertyName(writer, "Label", options);           JsonSerializer.Serialize(writer, value.Label, options);
+            writer.WritePropertyName(names.Wire("Id"));              writer.WriteStringValue(value.Id);
+            writer.WritePropertyName(names.Wire("Name"));            writer.WriteStringValue(value.Name);
+            writer.WritePropertyName(names.Wire("Label"));           JsonSerializer.Serialize(writer, value.Label, options);
             if (value.Description is not null)
             {
-                WritePropertyName(writer, "Description", options); JsonSerializer.Serialize(writer, value.Description, options);
+                writer.WritePropertyName(names.Wire("Description")); JsonSerializer.Serialize(writer, value.Description, options);
             }
-            WritePropertyName(writer, "Value", options);           JsonSerializer.Serialize(writer, value.Value, options);
-            WritePropertyName(writer, "DataType", options);        writer.WriteStringValue(value.DataType);
-            WritePropertyName(writer, "IsArray", options);         writer.WriteBooleanValue(value.IsArray);
-            WritePropertyName(writer, "IsRequired", options);      writer.WriteBooleanValue(value.IsRequired);
-            WritePropertyName(writer, "IsReadOnly", options);      writer.WriteBooleanValue(value.IsReadOnly);
-            WritePropertyName(writer, "IsValueChanged", options);  writer.WriteBooleanValue(value.IsValueChanged);
-            WritePropertyName(writer, "Order", options);           writer.WriteNumberValue(value.Order);
-            WritePropertyName(writer, "Query", options);           writer.WriteStringValue(value.Query);
-            WritePropertyName(writer, "Breadcrumb", options);      writer.WriteStringValue(value.Breadcrumb);
-            WritePropertyName(writer, "Breadcrumbs", options);     JsonSerializer.Serialize(writer, value.Breadcrumbs, options);
-            WritePropertyName(writer, "ShowedOn", options);        JsonSerializer.Serialize(writer, value.ShowedOn, options);
-            WritePropertyName(writer, "Rules", options);           JsonSerializer.Serialize(writer, value.Rules, options);
-            WritePropertyName(writer, "Group", options);
+            writer.WritePropertyName(names.Wire("Value"));           JsonSerializer.Serialize(writer, value.Value, options);
+            writer.WritePropertyName(names.Wire("DataType"));        writer.WriteStringValue(value.DataType);
+            writer.WritePropertyName(names.Wire("IsArray"));         writer.WriteBooleanValue(value.IsArray);
+            writer.WritePropertyName(names.Wire("IsRequired"));      writer.WriteBooleanValue(value.IsRequired);
+            writer.WritePropertyName(names.Wire("IsReadOnly"));      writer.WriteBooleanValue(value.IsReadOnly);
+            writer.WritePropertyName(names.Wire("IsValueChanged"));  writer.WriteBooleanValue(value.IsValueChanged);
+            writer.WritePropertyName(names.Wire("Order"));           writer.WriteNumberValue(value.Order);
+            writer.WritePropertyName(names.Wire("Query"));           writer.WriteStringValue(value.Query);
+            writer.WritePropertyName(names.Wire("Breadcrumb"));      writer.WriteStringValue(value.Breadcrumb);
+            writer.WritePropertyName(names.Wire("Breadcrumbs"));     JsonSerializer.Serialize(writer, value.Breadcrumbs, options);
+            writer.WritePropertyName(names.Wire("ShowedOn"));        JsonSerializer.Serialize(writer, value.ShowedOn, options);
+            writer.WritePropertyName(names.Wire("Rules"));           JsonSerializer.Serialize(writer, value.Rules, options);
+            writer.WritePropertyName(names.Wire("Group"));
             if (value.Group is { } g) writer.WriteStringValue(g.ToString()); else writer.WriteNullValue();
-            WritePropertyName(writer, "Renderer", options);        writer.WriteStringValue(value.Renderer);
-            WritePropertyName(writer, "RendererOptions", options); JsonSerializer.Serialize(writer, value.RendererOptions, options);
-            WritePropertyName(writer, "Options", options);         JsonSerializer.Serialize(writer, value.Options, options);
+            writer.WritePropertyName(names.Wire("Renderer"));        writer.WriteStringValue(value.Renderer);
+            writer.WritePropertyName(names.Wire("RendererOptions")); JsonSerializer.Serialize(writer, value.RendererOptions, options);
+            writer.WritePropertyName(names.Wire("Options"));         JsonSerializer.Serialize(writer, value.Options, options);
             // Only when on, like Description only when set: every other attribute's wire shape is unchanged.
             if (value.CanAddNewReference)
             {
-                WritePropertyName(writer, "CanAddNewReference", options); writer.WriteBooleanValue(true);
+                writer.WritePropertyName(names.Wire("CanAddNewReference")); writer.WriteBooleanValue(true);
             }
-        }
-
-        private static void WritePropertyName(Utf8JsonWriter writer, string clrName, JsonSerializerOptions options)
-        {
-            var wireName = options.PropertyNamingPolicy is { } policy ? policy.ConvertName(clrName) : clrName;
-            writer.WritePropertyName(wireName);
         }
 
         /// <summary>
@@ -192,24 +189,14 @@ public sealed class PersistentObjectAttributeJsonConverter : JsonConverterFactor
         /// to a case-insensitive comparison so STJ's default PascalCase output binds cleanly
         /// regardless of how the producer was configured.
         /// </summary>
-        private static string ResolveClrName(string wireName, JsonSerializerOptions options)
+        private static string ResolveClrName(string wireName, JsonSerializerOptions options, FieldNames names)
         {
-            if (options.PropertyNameCaseInsensitive || options.PropertyNamingPolicy is not null)
-            {
-                foreach (var clrName in KnownFieldNames)
-                {
-                    var expected = options.PropertyNamingPolicy is { } p ? p.ConvertName(clrName) : clrName;
-                    if (string.Equals(wireName, expected, options.PropertyNameCaseInsensitive ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal))
-                        return clrName;
-                }
-            }
+            if ((options.PropertyNameCaseInsensitive || options.PropertyNamingPolicy is not null)
+                && names.TryResolve(wireName, options.PropertyNameCaseInsensitive, out var clrName))
+                return clrName;
 
             // Case-insensitive fallback — STJ's default behavior for object binding.
-            foreach (var clrName in KnownFieldNames)
-                if (string.Equals(wireName, clrName, StringComparison.OrdinalIgnoreCase))
-                    return clrName;
-
-            return wireName;
+            return FieldNames.Unconverted.TryResolve(wireName, ignoreCase: true, out var known) ? known : wireName;
         }
 
         private static readonly string[] KnownFieldNames =
@@ -218,6 +205,47 @@ public sealed class PersistentObjectAttributeJsonConverter : JsonConverterFactor
             "IsReadOnly", "IsValueChanged", "Order", "Query", "Breadcrumb", "Breadcrumbs", "ShowedOn",
             "Rules", "Group", "Renderer", "RendererOptions", "Options", "CanAddNewReference",
         ];
+
+        /// <summary>
+        /// The known field names as one naming policy writes them, converted once per policy. Converting all 21 names
+        /// through the policy for every property of every attribute was half of a save request's allocations (#701,
+        /// PRD F5). A policy is expected to name a field the same way every time, as System.Text.Json's own metadata
+        /// cache expects too.
+        /// </summary>
+        private sealed class FieldNames
+        {
+            private static readonly ConditionalWeakTable<JsonNamingPolicy, FieldNames> ByPolicy = new();
+
+            /// <summary>The names as declared, for options without a policy and for the case-insensitive fallback.</summary>
+            public static readonly FieldNames Unconverted = new(null);
+
+            public static FieldNames For(JsonNamingPolicy? policy)
+                => policy is null ? Unconverted : ByPolicy.GetValue(policy, static policy => new FieldNames(policy));
+
+            private readonly Dictionary<string, string> wireByClr = new(StringComparer.Ordinal);
+            private readonly Dictionary<string, string> clrByWire = new(StringComparer.Ordinal);
+            private readonly Dictionary<string, string> clrByWireIgnoringCase = new(StringComparer.OrdinalIgnoreCase);
+
+            private FieldNames(JsonNamingPolicy? policy)
+            {
+                // In declaration order, and the first field a wire name matches wins: what the loop over
+                // KnownFieldNames that this replaces returned.
+                foreach (var clrName in KnownFieldNames)
+                {
+                    var wireName = policy is null ? clrName : policy.ConvertName(clrName);
+                    wireByClr[clrName] = wireName;
+                    if (wireName is null)
+                        continue;
+                    clrByWire.TryAdd(wireName, clrName);
+                    clrByWireIgnoringCase.TryAdd(wireName, clrName);
+                }
+            }
+
+            public string Wire(string clrName) => wireByClr[clrName];
+
+            public bool TryResolve(string wireName, bool ignoreCase, [MaybeNullWhen(false)] out string clrName)
+                => (ignoreCase ? clrByWireIgnoringCase : clrByWire).TryGetValue(wireName, out clrName);
+        }
 
         private static string? ReadNullableString(JsonElement el)
             => el.ValueKind is JsonValueKind.Null or JsonValueKind.Undefined ? null : el.GetString();
@@ -237,7 +265,7 @@ public sealed class PersistentObjectAttributeJsonConverter : JsonConverterFactor
         private static T? Deserialize<T>(JsonElement el, JsonSerializerOptions options)
             => el.ValueKind is JsonValueKind.Null or JsonValueKind.Undefined
                 ? default
-                : JsonSerializer.Deserialize<T>(el.GetRawText(), options);
+                : el.Deserialize<T>(options);
 
         private static object? DeserializeValue(JsonElement el)
             => el.ValueKind switch
