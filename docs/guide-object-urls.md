@@ -135,7 +135,9 @@ provideSpark(/* … */, withFragmentScrolling()),
   with a `returnUrl` that keeps the fragment when it is a section id (`isSparkSectionId`), and `?lang` when it has a
   language tag's shape. The visitor lands on the section afterwards, in the page's language. The rest of the query string
   and any other fragment are still dropped, so draft text or tokens never reach the sign-in URL (security finding R2-L4,
-  amended by #721 Dec12 and Dec13).
+  amended by #721 Dec12 and Dec13). A page behind `sparkAuthGuard` is different: it keeps its whole URL in `returnUrl`,
+  query string and fragment included, because that query is the page's own input (CodeCoverage's onboarding page needs
+  its `installation_id` after the sign-in).
 - **The canonical URL keeps the fragment.** When a loaded object's `href` replaces the address bar's path (a missing or
   stale slug), the query string and the `#fragment` stay, so a copied or reloaded link still names the section.
 - **In development, a missing `anchorScrolling` is reported.** When a link with a fragment never reaches the scroller, the

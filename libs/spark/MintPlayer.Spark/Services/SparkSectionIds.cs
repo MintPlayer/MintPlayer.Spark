@@ -28,7 +28,8 @@ namespace MintPlayer.Spark.Services;
 /// </remarks>
 public static partial class SparkSectionIds
 {
-    [GeneratedRegex("^[a-z][a-z0-9]*(-[a-z0-9]+)*$", RegexOptions.CultureInvariant)]
+    // \z, not $: .NET's $ also matches before a final newline, so "career\n" would pass where the client's check refuses it.
+    [GeneratedRegex(@"^[a-z][a-z0-9]*(-[a-z0-9]+)*\z", RegexOptions.CultureInvariant)]
     private static partial Regex IdPattern();
 
     private static readonly string[] ReservedPrefixes = ["spark-", "bs-"];

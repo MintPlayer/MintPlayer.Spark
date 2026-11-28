@@ -16,10 +16,10 @@ export const sparkAuthInterceptor: HttpInterceptorFn = (req, next) => {
           !req.url.startsWith(config.apiBasePath)
         ) {
           // R2-L4: the unmodified router.url would leak in-app draft text, document ids or search queries into the
-          // next access log entry for /login, so the query string is dropped, and so is every fragment except a
-          // section id (#721 Dec12), which a link to a section of a page needs after signing in. The result also
-          // passes the login component's sanitizer, so a path with an embedded // can't reflect back as an open
-          // redirect after authentication (R2-H9).
+          // next access log entry for /login, so the query string is dropped except a `?lang` shaped like a language
+          // tag (#721 Dec13), and so is every fragment except a section id (#721 Dec12), which a link to a section of
+          // a page needs after signing in. The result also passes the login component's sanitizer, so a path with an
+          // embedded // can't reflect back as an open redirect after authentication (R2-H9).
           const returnUrl = signInReturnUrl(router.url, config.defaultRedirectUrl);
           router.navigate([resolveSignInUrl(config, router)], {
             queryParams: { returnUrl },

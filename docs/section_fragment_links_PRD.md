@@ -182,7 +182,10 @@ host (`apps/CodeCoverage/CodeCoverage/ClientApp/src/app/shell/shell.component.sc
 - **Dropped on purpose:** a 401 on a non-API request sends the user to sign in with `returnUrl` cut at `?` and `#`
   (`auth/interceptors/src/spark-auth.interceptor.ts:18-24`, "R2-L4: drop query string and fragment… leaks… into the next
   access log entry"). That is a documented security decision, and it stays as it is. *Amended by Dec12:* a fragment
-  that is a section id is kept.
+  that is a section id is kept. *And by Dec13:* so is a `?lang` with a language tag's shape.
+- *Found later (Dec14):* ng-spark's own forward from `account/passkeys` to `/po/passkeys/me`
+  (`auth/routes/src/spark-auth-routes.ts`, `parseUrl(SPARK_PASSKEYS_PAGE_URL)`) dropped the query string and the
+  fragment. This investigation missed it; it uses `sparkForwardOptions` now.
 - **Survives:**
   - `sparkAuthGuard` puts `state.url` into `returnUrl`, hash included (`auth/guards/src/spark-auth.guard.ts:23-24`).
     `isSafeReturnUrl` allows `#` (`auth/models/src/return-url.ts:16-22`).
@@ -380,8 +383,10 @@ notification's `Url` (`:87`) and carries no fragment yet. Once F10's redirect is
 - **The bell:** `AccountUrl(repository) + "#account-repositories"`, with `RulesetNoticeBellTests` updated.
 - **The docs:**
   - `docs/guide-attribute-grouping.md`: the ids, the default tab, the validator.
-  - `docs/guide-object-urls.md`: the fragment, where it survives, and the two opt-in lines together (Dec11).
+  - `docs/guide-object-urls.md`: the fragment, where it survives, and the two opt-in lines together (Dec11). Since
+    Dec14 also the redirect and guard helpers ("Redirects and guards keep `?lang` and the fragment").
   - `docs/code-coverage/merge-queue.md`: the bell's link.
+  - `docs/prd/PRD-SecurityAudit.md`: R2-L4's amendments (Dec12, Dec13).
 
 ## 5. Questions for the owner
 
@@ -492,7 +497,12 @@ Dec9–Dec11 came from a second round on 2026-11-28, because Dec8 opened questio
   - The logic is one function, `signInReturnUrl(url, defaultUrl)` in `@mintplayer/ng-spark/auth/models`, beside
     `sanitizeReturnUrl`. The interceptor calls it.
   - The accepted trap: a link author can put words in kebab case into a fragment, and these reach the access log of
-    `/login`. They are words from the link, not from the visitor's session.
+    `/login`. They are words from the link, not from the visitor's session. *Made precise by the review (2026-11-28):*
+    the check is on the shape, not on the page's ids, which have not loaded when the 401 answers. So a bare
+    lower-case token that starts with a letter (`#a9f3c…`) would pass too. No Spark flow puts a token in a fragment:
+    the identity provider answers by `query` or `form_post` only (`OidcAuthorizationResponse.Supported`), external
+    sign-in uses `OpenIdConnectResponseMode.Query` (`SparkExternalProviderExtensions.cs:237`), and the code never reads
+    `location.hash`. An implicit-flow `#access_token=…` has `_` and `=`, and would be dropped.
   - `sparkAuthGuard` puts the whole `state.url` into `returnUrl`, query string and fragment included
     (`auth/guards/src/spark-auth.guard.ts:23-25`). *Settled 2026-11-28 (owner): intended, not a gap.* The guard
     protects a page the app chose to put behind sign-in, and that page's query is its input: CodeCoverage's
@@ -689,12 +699,16 @@ over everything happens once, at the end.
     - the same fragment again;
     - the warning, with and without the router line.
 - **M4. The fragment through rebuilt URLs.** The three vanity guards and CodeCoverage's two absolute `HOME_URL`
-  redirects, each with a spec.
+  redirects, each with a spec. *Since Dec14 through ng-spark's `sparkRedirect` and `sparkForwardOptions`.*
 - **M5. CodeCoverage's bell.** `#account-repositories`, with `RulesetNoticeBellTests`.
 - **M6. E2E.**
   - HR Person `#career`: the Employment tab is shown and the Career card is in the viewport.
   - HR Company `#company-people`: the card is in the viewport.
+  - *Added by Dec12 and Dec13:* a section link opened signed out survives signing in, with `?lang`.
 - **M7. Docs** (Part H), and this file's log.
+
+**Status: M1–M7 done 2026-11-28** (§8, "Implementation"). Dec12, Dec13 and Dec14 followed in the same pull request
+(§8, one log entry each), as did the canonical-URL fix (F10).
 
 Versions come from tags. ng-spark and the NuGet packages get a minor from the engine, and nobody bumps one by hand.
 
@@ -843,3 +857,22 @@ Versions come from tags. ng-spark and the NuGet packages get a minor from the en
       expect `?lang` alone.
   - ng-spark specs: 10 files, 123 tests green (`return-url`, the interceptor, the auth routes, the language service,
     the serializer, the object URL service, both new specs).
+- **2026-11-28. Review before queueing** (an independent read of the whole diff, and a pass over every doc).
+  - **Fixed, a bug:** `SparkSectionIds`' pattern ended in `$`, which in .NET also matches before a final newline. A group
+    named `"Career\n"` (a hand-edited model file) gave the id `"career\n"`. The server would have served it, and the
+    client's `isSparkSectionId` refuses it. The pattern now ends in `\z`. The new `SparkSectionIdsTests` case was red
+    first.
+  - **Made precise, no change:** the sign-in hop checks a fragment's shape, not the page's ids, so Dec12's accepted trap
+    covers a bare lower-case token as well. The trap's note and `signInReturnUrl`'s doc comment now say so, with the
+    evidence that no Spark flow puts a token in a fragment.
+  - **Looked at, fine:**
+    - `sparkLanguageParams` passes a duplicate `lang` through as an array. The router writes it back as repeated params,
+      and the language service reads the first.
+    - A hidden tab pane measures 0 before the reveal. That does not happen: every pane is in the DOM (F3), and the
+      scroller measures two frames after the reveal.
+    - The first-anchor scroll waits for `whenStable`. ng-spark adds `PendingTasks` only per load, so nothing holds it
+      open.
+  - **Docs:** the interceptor's comment named only the fragment's exception, and now names `?lang` too.
+    `guide-object-urls.md` states the `sparkAuthGuard` case. The ng-spark README lists `/fragment-scrolling` and the
+    `/routes` helpers. R2-L4's Dec12 paragraph points to Dec13, and R36 in the dependency-updates PRD says the
+    interceptor keeps `?lang`.

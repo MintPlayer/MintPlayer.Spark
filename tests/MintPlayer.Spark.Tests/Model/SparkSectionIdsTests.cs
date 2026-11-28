@@ -41,6 +41,9 @@ public sealed class SparkSectionIdsTests : IDisposable
     [InlineData("Élan")]
     [InlineData("2Step")]
     [InlineData("Trailing-")]
+    // .NET's `$` also matches before a final newline, JavaScript's does not: the server must not serve an id the client's
+    // isSparkSectionId refuses.
+    [InlineData("Career\n")]
     [InlineData("")]
     [InlineData(null)]
     public void A_name_that_is_no_identifier_gives_no_anchor(string? name)
