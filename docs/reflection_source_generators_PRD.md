@@ -6,13 +6,19 @@ recursively. We might even be able to use the MintPlayer.Mapper."
 Branch: `feat/701-reflection-source-generators`. Companion plan:
 [`reflection_source_generators_plan.md`](reflection_source_generators_plan.md). **One pull request** for all of it.
 
-**Status (2026-11-28):** M0 and M1 are done and measured ([M1 baseline](#m1-baseline-measured-2026-11-28)). Q1–Q4 are
-decided: Q1–Q3 as proposed, Q4 for Spark's own generator. All five spikes are no-go by ceiling (D4–D8), so no generator
-is built. Two diagnoses found plain fixes instead:
+**Status (2026-11-28):** done; the pull request is open. M0, M1 and M7 are measured
+([final numbers](#final-numbers-m7-measured-2026-11-28)). Q1–Q4 are decided: Q1–Q3 as proposed, Q4 for Spark's own
+generator. All five spikes are no-go by ceiling (D4–D8), so no generator is built. Two diagnoses found plain fixes
+instead:
 - Spike C: the attribute converter's write path (F10, plan item 15);
 - Spike D: the type scans, now limited to Spark's assemblies (F11, plan item 16). Host start fell by 21 %.
 
-Q5 (ReadyToRun for the production apps) is open. Next: M7, the final numbers and the pull request.
+From M0 to the final run, a query page's median fell by 54 % and its allocations by 33 %, a save's by 56 % and 60 %,
+and host start by 38 %. Q5 (ReadyToRun for the production apps) is open.
+
+> *Superseded status, kept for the record:* "M0 and M1 are done and measured. […] All five spikes are no-go by ceiling
+> (D4–D8), so no generator is built. Two diagnoses found plain fixes instead: […] Q5 (ReadyToRun for the production
+> apps) is open. Next: M7, the final numbers and the pull request."
 
 > *Superseded status, kept for the record:* "Spikes A–D are no-go by ceiling (D4–D7), so no generator is built. Two
 > diagnoses found plain fixes instead: […] Q5 (ReadyToRun for the production apps) is open. Next: B7, which decides
@@ -427,6 +433,82 @@ message on its first delivery and processes it: the processor records the handle
   alone is about 800 µs on the in-memory store (`ProcessOne` − `StoreOne`), and its error interval is ±18.6 µs, so the
   saving is 15 % of the noise. On RavenDB, each of the message's several saves is a round trip to the server, so the
   share is smaller still.
+
+## Final numbers (M7, measured 2026-11-28)
+
+**Setup:** as M0 and M1, at commit `de88a10c0` (plan items 1–16 and B7), with the same commands (the README's; B5 at
+20 iterations, B6 through `dotnet run`, 10 processes). The HR host again ran alongside. Two things changed after M1,
+and only these two: item 15 (the attribute converter's write path, Spike C) and item 16 (the scans read only Spark's
+assemblies, Spike D). No generator was built.
+
+**The machine was a little slower than at M1 and faster than at M0.** `process_to_main`, which runs no Spark code, took
+71 ms (M0 103 ms, M1 64 ms). So the time columns between runs carry the machine as well as the code; **the allocations
+are exact**, and each item's own gain is in its section, measured before and after in one session (item 15 in
+[Spike C](#spike-c-where-b4s-time-went-2026-11-28), item 16 in [Spike D](#spike-d-where-the-cold-start-goes-2026-11-28)).
+
+### Micro-benchmarks (`--job short`)
+
+| Id | Benchmark | M0 mean | M1 mean | Final mean | Final error | M0 allocated | Final allocated |
+|---|---|---:|---:|---:|---:|---:|---:|
+| B1 | `EntityToPo_Page50` | 674.9 µs | 260.7 µs | 271.0 µs | ±281.4 µs | 881.96 KB | 472.31 KB |
+| B2 | `PoToEntity` | 20.1 µs | 10.3 µs | 9.7 µs | ±5.9 µs | 10.93 KB | 2.31 KB |
+| B3 | `Reflective_IsAllowed_x50` | 11,210.9 ns | 7,371.9 ns | 7,418.4 ns | ±5,415.6 ns | 12,472 B | 3,272 B |
+| B3 | `Direct_IsAllowed_x50` | 133.1 ns | 144.3 ns | 135.8 ns | ±89.6 ns | 72 B | 72 B |
+| B4 | `Serialize_Page50` | 2,142.0 µs | 623.9 µs | 514.4 µs | ±123.3 µs | 1,061.66 KB | 21.73 KB |
+| B4 | `Serialize_SinglePo` | 44.3 µs | 37.3 µs | 20.8 µs | ±25.4 µs | 21.53 KB | 1.49 KB |
+| B8 | `GetCachedProperty`, 16 properties | — | 403.7 ns | 426.2 ns | ±379.6 ns | — | 0 |
+| B8 | `PlainDictionary`, 16 properties | — | 218.9 ns | 233.5 ns | ±147.1 ns | — | 0 |
+
+The allocations of B1, B2, B3 and B4 are the same as M1's: items 15 and 16 cut time, not allocations. B4's time fell
+again from M1 (item 15).
+
+### Whole requests (B5: 20 iterations)
+
+| Request | M0 median | M1 median | Final median | Final mean ± error | Final min–max | M0 allocated | Final allocated |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| `QueryPage50` | 10,342.8 µs | 4,360.2 µs | 4,802.2 µs | 5,494.9 ± 1,455.8 µs | 4,034–9,160 µs | 3,046.21 KB | 2,039.99 KB |
+| `LoadPo` | 430.0 µs | 266.7 µs | 263.5 µs | 282.4 ± 36.0 µs | 237–395 µs | 193.35 KB | 147.03 KB |
+| `SavePo` | 2,212.6 µs | 959.4 µs | 964.4 µs | 962.2 ± 21.6 µs | 926–1,016 µs | 970.27 KB | 383.69 KB |
+
+| Request | M0 → final, median | M0 → final, allocated |
+|---|---:|---:|
+| `QueryPage50` | −53.6 % | −33.0 % |
+| `LoadPo` | −38.7 % | −24.0 % |
+| `SavePo` | −56.4 % | −60.5 % |
+
+- **The query's median is 10 % above M1's, inside this run's error.** The run was noisier than M1's: its error
+  interval is ±1,455.8 µs against M1's ±613.5 µs, and its slowest iteration took 9,160 µs. Its fastest, 4,034 µs, is
+  below M1's median. Its allocations equal M1's to 0.06 KB, so the code path did not grow; neither item 15 nor item 16
+  adds work to a warm query.
+- Load and save sit on M1's numbers, inside their intervals.
+
+### Cold start (B6: median of 10 fresh processes)
+
+| Phase | M0 median | M1 median | Final median | Final min–max | Final JIT, median | Methods compiled |
+|---|---:|---:|---:|---:|---:|---:|
+| process start → `Main` | 103 ms | 64 ms | 71 ms | 66–98 ms | 11 ms | 29 |
+| host start | 979 ms | 676 ms | 602 ms | 543–668 ms | 393 ms | 3,068 |
+| seed | 110 ms | 72 ms | 79 ms | 72–106 ms | 57 ms | 732 |
+| first query | 521 ms | 336 ms | 289 ms | 264–379 ms | 213 ms | 2,280 |
+| second query | 59 ms | 26 ms | 30 ms | 26–36 ms | 11 ms | 72 |
+
+- **Host start: 979 → 602 ms from M0 (−38.5 %), 676 → 602 ms from M1 (−11 %),** on a machine slower than M1's.
+  Item 16's own gain, measured on alternating publishes in one session, is −21 % (Spike D).
+- **First query: 521 → 289 ms from M0 (−44.5 %), 336 → 289 ms from M1 (−14 %).**
+- The phases that run no scan (process start, seed, second query) are a few milliseconds slower than M1's, as the
+  machine is.
+- Since B7, the benchmark project references `MintPlayer.Spark.Messaging`, an assembly built on Spark, so item 16's
+  scans read it too. The final host start includes that; an app without messaging does not pay it.
+
+### What shipped, and what did not
+
+- **Shipped:** plan items 1–16, all plain code. Items 1–14 are M1's caches and allocation fixes; item 15 is the
+  attribute converter's write path; item 16 is the scans' filter. Each has its test (a red test, or a characterization
+  test for a refactor) and its numbers in this PRD.
+- **Not built:** every generator. All five spikes are no-go by ceiling (D4–D8): removing the whole cost each spike
+  targets could not clear Q2's gate on the whole request or the cold start.
+- **Open:** Q5, ReadyToRun for the production apps' Dockerfiles. It cuts the cold start by about 23 % without a line of
+  Spark code changing; it is the owner's call, and this pull request does not touch them.
 
 ---
 

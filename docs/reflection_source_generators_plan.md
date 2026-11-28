@@ -4,12 +4,16 @@ Companion to [`reflection_source_generators_PRD.md`](reflection_source_generator
 Branch: `feat/701-reflection-source-generators`. **One pull request**: the benchmark, the cache fixes and every spike
 that passes its gate land together.
 
-**Status (2026-11-28):** M0 and M1 are done; both baselines are in the PRD. All five spikes are no-go by ceiling (PRD
-D4–D8), so no generator is built. B7 is built and decided Spike E. The diagnoses found two plain fixes, both written:
+**Status (2026-11-28):** done. M0, M1 and M7 are measured; the PRD has the final numbers. All five spikes are no-go by
+ceiling (PRD D4–D8), so no generator is built. The diagnoses found two plain fixes, both shipped:
 - item 15, the attribute converter's write path (Spike C);
 - item 16, the type scans limited to Spark's assemblies (Spike D).
 
-Next: M7.
+The pull request is open, and CI runs the full suite (M7 step 3). PRD Q5 (ReadyToRun) is the owner's.
+
+> *Superseded status, kept for the record:* "M0 and M1 are done; both baselines are in the PRD. All five spikes are
+> no-go by ceiling (PRD D4–D8), so no generator is built. B7 is built and decided Spike E. The diagnoses found two plain
+> fixes, both written: item 15 […]; item 16 […]. Next: M7."
 
 > *Superseded status, kept for the record:* "Spikes A–D are no-go by ceiling (PRD D4–D7), so no generator is built.
 > Their diagnoses found two plain fixes, both written: item 15 […]; item 16 […]. Next: B7, then Spike E's decision,
@@ -264,3 +268,11 @@ are a measurable share of a message's processing. A message's cost is usually do
 3. Run the full test suite once. Per the repository's practice, that means push → pull request → CI, not a local sweep.
    Generator projects changed, so `MintPlayer.Spark.SourceGenerators.Tests` and every app build are affected.
 4. Mark the pull request ready at once. Its title and body quote B5 and B6 before and after.
+
+> **Outcome (2026-11-28).**
+> 1. No spike left anything to delete: each was decided by its ceiling before any generator was written. D4–D8 hold
+>    each spike's numbers.
+> 2. The PRD's *Final numbers* section has M0 → M1 → final for B1–B6 and B8. No spike shipped, so there is no column
+>    per spike; B7 was built after M1 and has only its final row (PRD, B7 and Spike E). No generator project changed.
+> 3. The full suite runs on the pull request's CI.
+> 4. The pull request was opened ready, not as a draft.
