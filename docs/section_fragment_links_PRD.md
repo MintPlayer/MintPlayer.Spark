@@ -493,9 +493,14 @@ Dec9–Dec11 came from a second round on 2026-11-28, because Dec8 opened questio
     `sanitizeReturnUrl`. The interceptor calls it.
   - The accepted trap: a link author can put words in kebab case into a fragment, and these reach the access log of
     `/login`. They are words from the link, not from the visitor's session.
-  - Out of scope, noted for the owner: `sparkAuthGuard` puts the whole `state.url` into `returnUrl`, query string
-    included (`auth/guards/src/spark-auth.guard.ts:23-25`). It does not follow R2-L4 (the audit named only the
-    interceptor), and no #721 path depends on it.
+  - `sparkAuthGuard` puts the whole `state.url` into `returnUrl`, query string and fragment included
+    (`auth/guards/src/spark-auth.guard.ts:23-25`). *Settled 2026-11-28 (owner): intended, not a gap.* The guard
+    protects a page the app chose to put behind sign-in, and that page's query is its input: CodeCoverage's
+    `dependency-updates/onboard` needs `installation_id` after the sign-in (dependency-updates PRD R36). R2-L4 is about
+    the interceptor, which answers any API 401 on any page, where the query can hold draft text. In the browser,
+    signed out, `/dependency-updates/onboard?lang=nl&installation_id=123#top` went to
+    `/sign-in?returnUrl=%2Fdependency-updates%2Fonboard%3Flang%3Dnl%26installation_id%3D123%23top&lang=nl`, with
+    `<html lang="nl">`.
 - **Dec13 (owner, 2026-11-28, after Dec12): the page's language survives every rebuilt URL.** The owner's words, after
   checking Dec12 in the browser: "the lang-queryparameter needs to be preserved at all time".
   - **The sign-in hop:**
