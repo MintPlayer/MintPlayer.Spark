@@ -1,0 +1,200 @@
+# PRD — Reflection → source generators (#701)
+
+Issue: [#701](https://github.com/MintPlayer/MintPlayer.Spark/issues/701), "check if we can swap out more reflection
+for a source generator. For example where we map PersistentObjectAttribute values to entity properties et vv,
+recursively. We might even be able to use the MintPlayer.Mapper."
+Branch: `feat/701-reflection-source-generators`. Companion plan:
+[`reflection_source_generators_plan.md`](reflection_source_generators_plan.md). **One pull request** for all of it.
+
+**Status (2026-11-28):** investigation done; nothing measured yet. Spikes not started. Waiting on the owner for Q1–Q3.
+
+---
+
+## Intent
+
+Make a running Spark application spend less time per request in reflection. Use a source generator where it beats
+the alternatives, and a plain fix where that is enough.
+
+**The investigation's short answer: yes, but less than the issue suggests, and not mostly through generators.**
+Spark already caches almost all of its reflection, through `ReflectionCache` and `AccessorCache`'s compiled delegates.
+What remains per request falls into four groups:
+
+1. **Cache gaps that need no generator.** These are linear scans, uncached lookups, and a `JsonSerializerOptions`
+   created on every call. They are probably the largest per-request costs, and they are the cheapest to fix.
+2. **`MethodInfo.Invoke` on every actions-class hook**, once per row for row security. The typed interface
+   already exists, so a closed generic adapter may beat a generator here.
+3. **The PO ↔ entity accessors themselves**, which is the issue's example. A generator removes two dictionary
+   lookups, a closure allocation and a boxed delegate call per attribute per row, plus every `Expression.Compile` at
+   first use.
+4. **System.Text.Json running entirely on reflection.** There is no `JsonSerializerContext` anywhere.
+
+None of this has been measured, and the repository has no benchmark project. So the plan starts with a measurement.
+Each generator then ships only if its spike shows a gain against the baseline *after* the cache fixes.
+
+---
+
+## Measured starting point
+
+There are no numbers yet; M0 produces them. Below is what the 2026-11-28 survey found in the code. Lines marked ✔
+were re-read and confirmed while writing this PRD. The others come from three read-only survey passes, and M0
+re-verifies each one before it is touched.
+
+### PO ↔ entity mapping (`EntityMapper.cs`, 1664 lines)
+
+| Where | What happens | How often | Cached? |
+|---|---|---|---|
+| `EntityMapper.cs:375-389` ✔ | `GetCachedProperty(name)` → `AccessorCache.GetGetter(property)(entity)` → `ConvertValueForWire` | per attribute per row (entity → PO) | yes: two `ConcurrentDictionary` lookups on tuple keys, then a compiled delegate |
+| `ReflectionCache.cs:127-129` ✔ | the lambda passed to `GetOrAdd` captures `factory`, so **a closure is allocated on every call, hits included** | under every cached lookup | — |
+| `AccessorCache.cs:56-74` ✔ | `Expression.Lambda(...).Compile()` per property | once per property, at first use | yes, after the first use |
+| `EntityMapper.cs:626` ✔ → `SparkIdValues.cs:37-46` ✔ | `CollectionElementOf` runs `type.GetInterfaces()` + LINQ | per scalar attribute per row that is not a string, enum or id | **no** |
+| `ModelLoader.cs:273-277` ✔ | `GetEntityTypeByClrType` / `GetEntityTypeByName` do a `FirstOrDefault` over every entity type | per embedded row (`EntityMapper.cs:353`, `:442`, `:471`, `:574`), per save (`:745`, which also rebuilds a dictionary), `:898`, `:1193` | **no** (linear scan, not reflection) |
+| `EntityMapper.cs:1529-1531` ✔ | Serialize → `JsonDocument.Parse` → `Deserialize` with **a new `JsonSerializerOptions` per call**, which discards System.Text.Json's metadata cache each time | per collection value written (PO → entity) | **no** |
+| `EntityMapper.cs:1463-1636` | `SetPropertyValue`: type switch, `Convert.ChangeType` (`:1614`), JSON round trips (`:1476`, `:1500`) | per attribute per save, recursing per AsDetail row (`:673-721`, `:875-989`) | partly |
+| `EntityMapper.cs:194`, `:944`, `:983`, `:1044` | `Activator.CreateInstance` for entities and AsDetail rows | per created object | no |
+| `EntityMapper.cs:1217` | `MakeGenericType` in `BuildCollection` | per collection written | no |
+| `SparkIdValues.cs:63-73` ✔ | `FromText`: the cached factory is `s => method.Invoke(null, [s])` | per id written | the `MethodInfo` is; the call is reflective |
+
+### Actions-class hooks
+
+The hooks are `public virtual` methods on `DefaultPersistentObjectActions<T>` (`DefaultPersistentObjectActions.cs:60-519`
+✔), which implements `IPersistentObjectActions<T>` (`IPersistentObjectActions.cs:11` ✔). `ActionsResolver.Resolve<T>`
+already returns that interface (`ActionsResolver.cs:43` ✔). The callers hold only a run-time `Type`, though, so they go
+through `ResolveForType` (`ActionsResolver.cs:106-113` ✔). That method caches the closed `Resolve<T>` `MethodInfo` but
+still `Invoke`s it. They then look the hook up by name and `Invoke` that too:
+
+| Where | Hook | How often |
+|---|---|---|
+| `DatabaseAccess.cs:116` ✔ (+ `:167`, `:250`, `:515`, `:1172`, `:1214`), via `GetCachedActionMethod` (`:1227` ✔) | `OnLoadAsync`, save and delete hooks | per request |
+| `RowSecurity.cs:566` ✔, `:716` | `GetProtectedAttributesAsync`, `IsAllowedAsync` | **per row** |
+| `QueryExecutor.cs:534` ✔ | `GetMethod("OnQueryAsync")`, **uncached**, then `Invoke` | per query |
+| `QueryExecutor.cs:653` ✔ | `typeof(Queryable).GetMethods().First(...)`, **uncached** | per typed-Id `RestrictToIds` |
+| `QueryExecutor.cs:837`, `NewInvoker.cs:105,139`, `RefreshInvoker.cs:195`, `DeleteRowInvoker.cs:74`, `ReferenceResolver.cs:97`, `DisabledActionsEvaluator.cs:157`, `QueryExecutor.cs:1327`, `LiveAppStreamMethod.cs:57,71,77` | other hooks | per request |
+| `ReflectedTypeExtensions.cs:215-220` ✔ | `GetCompletedTaskResult` reads `Task<T>.Result` through a cached getter | after every hook that returns a value |
+
+### Elsewhere
+
+| Where | What | How often |
+|---|---|---|
+| `PersistentObjectSavePath.cs:104,174,179` | `GetMethod`, `GetProperty("Result")`, uncached | per create/confirm |
+| `LiveAppStreamSubscription.cs:209` | `GetProperty("Id").GetValue` | per row |
+| `StoreSearchProvider.cs:158` | raw `PropertyInfo.GetValue` | per row (spec cached per type, `:42`) |
+| `ProjectedOffsetRestorer.cs:76-94` | raw `GetValue` / `SetValue` | per projection row |
+| `RelationalSparkSession.cs:1159,1166` and `:117,217,285` | raw accessors; `MakeGenericMethod` + `Invoke` | per owner per join; per call |
+| `RavenIdQueryRewriter.cs:130` | `.Compile()` | per query |
+| `QueryExecutor.cs:1948-1954,2497-2545`, `RowSecurity.cs:491` | sort/filter expression trees built per request; `MethodInfo` cached | per query |
+| `HistoryInterceptor.cs:220-228`, `SyncAction.cs:119` | `GetValue` (+ `JsonSerializer.Serialize`) per property | per save |
+| `MessageProcessor.cs:159,168,234,272,280` | `Type.GetType(string)`, Newtonsoft `DeserializeObject(json, type)`, `Invoke` | per message |
+| `SparkPresentation.cs:56`, `EntityMapper.cs:1355` | System.Text.Json with `DefaultJsonTypeInfoResolver` + modifiers; no source-generated context in the repo | per response |
+| `SparkTypeResolver.cs:47-67`, `ActionsResolver.cs:138-143,194`, `CustomActionResolver.cs:75-79` | AppDomain assembly scans; `SparkTypeResolver` also builds an interpolated cache key on every call | first use (cold start); the key on every call |
+
+**Infrastructure:** no BenchmarkDotNet or other performance project exists. `docs/test-suite-performance-*.md` is about
+how fast the *test suite* runs. No project sets `PublishAot`, `IsAotCompatible`, `IsTrimmable` or `PublishTrimmed`.
+
+### What a generator works with, and against
+
+- **Existing generators that already see the entities.** `PersistentObjectNamesGenerator` (app side) walks the public
+  get/set properties of each `DefaultPersistentObjectActions<T>` entity, base types included, but emits only name
+  constants. `SearchIndexGenerator` already reads the model JSON as `AdditionalFiles`. On the library side,
+  `LibraryGenerators` add partial members to entities: `DocumentIdGenerator`, `ValueObjectKeyGenerator`, and others.
+- **A registration pattern already exists.** `ValueObjectKeyGenerator.Producer.cs:99-111` ✔ emits a
+  `[ModuleInitializer]` that calls `SparkValueObjects.Register(typeof(X), …, static o => …)`. That is how a generator in
+  any assembly, add-on libraries included, hands typed code to the runtime.
+- **The CLR type is chosen at run time,** from the model JSON's `ClrType` string or from `entity.GetType()`. Attribute
+  names are strings from the model or the client. Generated code is therefore a lookup, keyed by `Type` and then by name.
+- **Some types have no CLR type at all.** JSON-only virtual types go through `LoadVirtualObjectViaActionsAsync`
+  (`DatabaseAccess.cs:108-110` ✔). Projection and composed rows are mapped without a definition (`EntityMapper.cs:303-314`).
+- **Out of reach:** RavenDB's (Newtonsoft) and EF Core's own materialization.
+
+---
+
+## Requirements
+
+- **R1** — A repeatable benchmark gives per-scenario numbers before any change (M0), and again after each step.
+- **R2** — No generator ships without a measured gain over the post-M1 baseline that clears the threshold agreed in Q2.
+  A spike that misses the threshold is deleted, and its numbers stay in this PRD.
+- **R3** — The generated path gives byte-identical POs and identical entities to the reflective path. A parity test
+  runs both over every app's entity types.
+- **R4** — Generated code is registered from the assembly that declares it, through a `[ModuleInitializer]`
+  (the `SparkValueObjects` pattern). Applications add nothing to opt in.
+- **R5** — A type the generator did not see (an add-on type, a projection or composed row, a JSON-only virtual type)
+  is still mapped, through the reflective path. This is coverage, not backward compatibility: the generator cannot see
+  those types.
+- **R6** — Framework behaviour stays in the libraries and generators. Apps only reference them, as today.
+
+## Non-goals
+
+- MintPlayer.Mapper (D1).
+- Replacing RavenDB's or EF Core's materialization.
+- Native AOT and trimming, unless the owner says otherwise (Q3).
+- The Angular client.
+
+---
+
+## Decisions
+
+Every decision below was made by Claude on technical grounds on 2026-11-28, from the investigation, and is a proposal
+until the owner confirms it. Later findings supersede a decision in place, and the superseded text stays visible.
+
+### D1 — MintPlayer.Mapper is not used
+
+**Decision:** the PO ↔ entity mapping does not use `MintPlayer.Mapper`.
+**Why:** Mapper only maps one CLR type to another. It emits `MapToX()` extension methods driven by `[GenerateMapper(typeof(X))]`.
+A PersistentObject is a list of named attributes with `object?` values, chosen at run time from the model JSON.
+Mapper has no dictionary or property-bag target, and it assumes any other property shape has a mapper of its own
+(`C:\Repos\MintPlayer.Dotnet.Tools\SourceGenerators\Mapper\...\MapperGenerator.Producer.cs:392`, from the survey).
+It also has no cycle guard: nested mappers call each other without a visited set.
+**Rejected alternative:** add a property-bag mode to Mapper (an issue in `MintPlayer.Dotnet.Tools`, per the
+other-repos rule). Spark would still need its own run-time name dispatch, and its own knowledge of which attributes the
+model maps. That knowledge lives in the Spark generators, which read the model JSON, not in Mapper.
+
+### D2 — Measure first, and credit each generator only for its own gain
+
+**Decision:** M0 builds the benchmark and records a baseline. M1 makes the plain fixes and records a second baseline.
+Each generator spike is judged against that second baseline.
+**Why:** the survey found the reflection mostly cached already. The largest remaining costs are probably the cache gaps
+(`SparkIdValues.cs:37-46`, `ModelLoader.cs:273-277`, `EntityMapper.cs:1531`). Measured against the first baseline, a
+generator would take credit for fixes that need no generator at all.
+**Evidence:** none yet. That is the point of M0.
+
+### D3 — The cache fixes land first, in the same pull request
+
+**Decision:** M1 fixes the gaps in the *Measured starting point* tables that need no generator.
+**Why:** the repository's one-PR rule covers fixes found along the way, and D2 needs them in before the spikes are
+judged.
+
+### D4 — Hook dispatch: design it twice (Spike A)
+
+**Hypothesis, to be settled by Spike A:** a closed generic adapter beats a generated dispatcher. The adapter would be
+`SparkActionsDispatcher<T> : ISparkActionsDispatcher`, built once per entity type with one `MakeGenericType` and cached,
+and its non-generic methods would call `IPersistentObjectActions<T>` directly.
+**Why the adapter is the favourite:** the typed interface and the typed resolve already exist (`IPersistentObjectActions.cs:11`,
+`ActionsResolver.cs:43`). The adapter removes every `MethodInfo.Invoke`, the `GetCompletedTaskResult` read and the
+`DoNotWrapExceptions` subtlety (`QueryExecutor.cs:529-533`), because a direct call does not wrap. It also covers add-on
+assemblies without running a generator in each one.
+**Alternative under test:** a generator that emits a typed dispatcher per actions class, next to
+`ActionsRegistrationGenerator`.
+
+### D5 — Where an accessor generator runs (Spike B)
+
+**Hypothesis, to be settled by Spike B:** the generator runs app-side. It reads the model JSON (as `SearchIndexGenerator`
+does), resolves each `ClrType` and each AsDetail type to a symbol, and emits external static accessors for exactly the
+mapped attributes. A `[ModuleInitializer]` registers them.
+**Why:** the model JSON is the exact list of mapped attributes, and external accessors need no `partial` because the
+mapped properties are public.
+**Alternative under test:** a library-side generator that adds partial members to entities. It sees the declarations
+but not the model, and partial members cannot reach types in other compilations (`ValueObjectKeyGenerator.cs:16-21`).
+**Open in the spike:** model layers contributed by add-on libraries (`LibraryLayersGenerator`), which an app-side
+generator may not see. Those fall back to R5.
+
+---
+
+## Open questions for the owner
+
+- **Q1 — Where does the benchmark project live, and does CI run it?** Proposal: `benchmarks/MintPlayer.Spark.Benchmarks`,
+  not named `*.Tests` so the catch-all "Other suites" job never picks it up. It runs locally on demand, and its numbers
+  are recorded here. Shared CI runners are too noisy for it, and CI runs cost money.
+- **Q2 — The go/no-go threshold.** Proposal: a generator ships when it cuts its micro-benchmark by ≥ 20 % *and* moves the
+  whole-request benchmark by more than its error interval. A gain the request never feels is complexity without benefit.
+- **Q3 — Is Native AOT or trimming a goal?** Proposal: no. The RavenDB client (Newtonsoft) and the expression-tree
+  query pipeline make it a separate project. A "yes" would change the weighting: generators would then also be about
+  correctness under trimming, not only speed.
