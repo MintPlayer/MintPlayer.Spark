@@ -6,7 +6,8 @@ recursively. We might even be able to use the MintPlayer.Mapper."
 Branch: `feat/701-reflection-source-generators`. Companion plan:
 [`reflection_source_generators_plan.md`](reflection_source_generators_plan.md). **One pull request** for all of it.
 
-**Status (2026-11-28):** investigation done; nothing measured yet. Spikes not started. Waiting on the owner for Q1–Q3.
+**Status (2026-11-28):** investigation done; nothing measured yet. Spikes not started. The owner accepted Q1–Q3 as
+proposed. Q4 (MintPlayer.Mapper's unfinished `[MapAsDictionary]`) is open; it decides Spike B's shape, not M0 or M1.
 
 ---
 
@@ -123,7 +124,7 @@ how fast the *test suite* runs. No project sets `PublishAot`, `IsAotCompatible`,
 
 ## Non-goals
 
-- MintPlayer.Mapper (D1).
+- MintPlayer.Mapper, unless the owner chooses it in Q4 (D1).
 - Replacing RavenDB's or EF Core's materialization.
 - Native AOT and trimming, unless the owner says otherwise (Q3).
 - The Angular client.
@@ -135,17 +136,46 @@ how fast the *test suite* runs. No project sets `PublishAot`, `IsAotCompatible`,
 Every decision below was made by Claude on technical grounds on 2026-11-28, from the investigation, and is a proposal
 until the owner confirms it. Later findings supersede a decision in place, and the superseded text stays visible.
 
-### D1 — MintPlayer.Mapper is not used
+### D1 — MintPlayer.Mapper: not as released; finishing its `[MapAsDictionary]` is Q4
 
-**Decision:** the PO ↔ entity mapping does not use `MintPlayer.Mapper`.
-**Why:** Mapper only maps one CLR type to another. It emits `MapToX()` extension methods driven by `[GenerateMapper(typeof(X))]`.
-A PersistentObject is a list of named attributes with `object?` values, chosen at run time from the model JSON.
-Mapper has no dictionary or property-bag target, and it assumes any other property shape has a mapper of its own
-(`C:\Repos\MintPlayer.Dotnet.Tools\SourceGenerators\Mapper\...\MapperGenerator.Producer.cs:392`, from the survey).
-It also has no cycle guard: nested mappers call each other without a visited set.
-**Rejected alternative:** add a property-bag mode to Mapper (an issue in `MintPlayer.Dotnet.Tools`, per the
-other-repos rule). Spark would still need its own run-time name dispatch, and its own knowledge of which attributes the
-model maps. That knowledge lives in the Spark generators, which read the model JSON, not in Mapper.
+> **Superseded (2026-11-28, same day).** The first version of this decision said "Mapper has no dictionary or
+> property-bag target". That holds for master and for every released package, but not for the repository: the owner
+> remembered a dictionary mechanism, and it exists on two unmerged branches. The corrected evidence follows.
+> The original rejection ran: "Mapper only maps one CLR type to another. It emits `MapToX()` extension methods.
+> It assumes any other property shape has a mapper of its own (`MapperGenerator.Producer.cs:392`, from the survey), and
+> it has no cycle guard."
+
+**What exists** in `C:\Repos\MintPlayer.Dotnet.Tools`, read 2026-11-28 after a fetch, with `origin/master` at the
+newest Mapper commit `68ddf5d`:
+
+| Where | State |
+|---|---|
+| `origin/master` | No dictionary support. The only `Dictionary` in the Mapper sources is the generator's own lookup table (`MapperGenerator.Producer.cs:39`), and `git log -S` finds no dictionary mapping in master's history. |
+| `origin/dictionary-mapping` (`aec715f` "Allow mapping to/from Dictionary-types" + two "Temp commit"s, 2025-10-02, unmerged) | `[MapAsDictionary]` on a type with a `this[string]` indexer; the producer emits `output["X"] = input.X` and back. Work in progress. Reading the diff: the write side emits `output[Street]` without quotes, and a primitive property on the dictionary side falls into the complex-type branch, which emits `.MapToString()`. It branches from before the incremental rewrite (#183), so it conflicts with today's master. Its indexer holds *values*; Spark's holds attributes. |
+| `origin/mapper-dictionary` (`66a7fb3` "Add MapAsDictionary", 2025-11-10, unmerged) | A design sketch of exactly this use case. `[GenerateMapper(typeof(PersistentObject))]` goes on `Person` and `Address`; the target is a `[MapAsDictionary] PersistentObject` whose indexer returns the *attribute*, the same shape as Spark's own `PersistentObject.this[string]` (`PersistentObject.cs:149` ✔). The intended calls are `personObj.MapToPerson()` and `person.MapToPersistentObject()`. Only the attribute and a `TypeToMap.MapAsDictionary` flag exist. The producer is untouched, so nothing is generated yet. |
+
+**Decision (proposal, Claude, technical):** Spike B builds Spark's own generator rather than finishing
+`[MapAsDictionary]`. Even finished, Mapper would leave Spark these gaps:
+
+1. **Per-entity opt-in.** Every entity needs `[GenerateMapper(typeof(PersistentObject))]`, or one assembly attribute
+   per entity. Spark's generator derives the set from the model JSON instead, so applications add nothing (R4).
+2. **No run-time dispatch.** Mapper emits statically typed `MapToX()` extension methods, but `EntityMapper` holds an
+   `object` and a run-time `Type`. Spark would still need a generated `Type` → delegate registry. A generator cannot
+   see another generator's output in the same compilation, so that registry cannot simply call `MapToX()`.
+3. **Mapper maps every property; Spark maps exactly the model's attributes.**
+   - The attributes come from a PO scaffolded from the model: labels, rules, visibility and order (`ScaffoldFrom` /
+     `FromDefinition`).
+   - Dotted paths and projection-only attributes are skipped (`EntityMapper.cs:372-377` ✔).
+   - Row security redacts afterwards.
+4. **Spark's wire conversions** (enum → name, `Id<T>` → canonical string, id lists, `Color` → hex:
+   `EntityMapper.cs:620-630` ✔, and the write side's `SetPropertyValue`) would all have to be re-expressed as
+   `[MapperConversion]`s.
+5. **AsDetail recursion with no cycle guard** in Mapper.
+6. **Every change crosses a repository and a release.** Edits there go through an issue in `MintPlayer.Dotnet.Tools`
+   (the other-repos rule), and Spark waits for a package.
+
+**Alternative, the owner's call (Q4):** finish `[MapAsDictionary]` along the lines of the `mapper-dictionary` sketch.
+Spark then emits only the `Type` → `MapToX` registry, and accepts gaps 1, 3 and 4 or closes them in Mapper.
 
 ### D2 — Measure first, and credit each generator only for its own gain
 
@@ -190,11 +220,20 @@ generator may not see. Those fall back to R5.
 
 ## Open questions for the owner
 
-- **Q1 — Where does the benchmark project live, and does CI run it?** Proposal: `benchmarks/MintPlayer.Spark.Benchmarks`,
-  not named `*.Tests` so the catch-all "Other suites" job never picks it up. It runs locally on demand, and its numbers
-  are recorded here. Shared CI runners are too noisy for it, and CI runs cost money.
-- **Q2 — The go/no-go threshold.** Proposal: a generator ships when it cuts its micro-benchmark by ≥ 20 % *and* moves the
-  whole-request benchmark by more than its error interval. A gain the request never feels is complexity without benefit.
-- **Q3 — Is Native AOT or trimming a goal?** Proposal: no. The RavenDB client (Newtonsoft) and the expression-tree
-  query pipeline make it a separate project. A "yes" would change the weighting: generators would then also be about
-  correctness under trimming, not only speed.
+Q1–Q3 were answered on 2026-11-28: the owner accepted all three proposals as written. They are decisions now.
+
+- **Q1 — Where does the benchmark project live, and does CI run it?** ✅ **Decided (owner, 2026-11-28):**
+  `benchmarks/MintPlayer.Spark.Benchmarks`, not named `*.Tests`, so the catch-all "Other suites" job never picks it up.
+  It runs locally on demand, and its numbers are recorded here. Shared CI runners are too noisy for it, and CI runs
+  cost money.
+- **Q2 — The go/no-go threshold.** ✅ **Decided (owner, 2026-11-28):** a generator ships when it cuts its
+  micro-benchmark by ≥ 20 % *and* moves the whole-request benchmark by more than its error interval. A gain the request
+  never feels is complexity without benefit.
+- **Q3 — Is Native AOT or trimming a goal?** ✅ **Decided (owner, 2026-11-28): no.** The RavenDB client (Newtonsoft) and
+  the expression-tree query pipeline make it a separate project.
+- **Q4 — Spark's own accessor generator, or finish MintPlayer.Mapper's `[MapAsDictionary]`?** Open. Proposal: Spark's own
+  generator, for the six gaps in D1. The `mapper-dictionary` sketch targets exactly this case, though, so it is the
+  owner's call. Choosing Mapper means:
+  - an issue in `MintPlayer.Dotnet.Tools`;
+  - Spike B waits for that release;
+  - Spike B shrinks to the `Type` → `MapToX` registry plus the parity test.

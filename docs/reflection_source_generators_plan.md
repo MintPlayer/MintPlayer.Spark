@@ -4,8 +4,9 @@ Companion to [`reflection_source_generators_PRD.md`](reflection_source_generator
 Branch: `feat/701-reflection-source-generators`. **One pull request**: the benchmark, the cache fixes and every spike
 that passes its gate land together.
 
-**Status (2026-11-28):** not started. M0 needs the owner's answer to Q1 (project location). The spike gates need Q2
-(threshold).
+**Status (2026-11-28):** not started. The owner accepted Q1–Q3, so M0 can start: the project goes in
+`benchmarks/MintPlayer.Spark.Benchmarks`, the gate is ≥ 20 % plus a whole-request effect, and AOT is out of scope.
+Spike B's shape waits on Q4: Spark's own generator, or MintPlayer.Mapper's unfinished `[MapAsDictionary]`.
 
 ---
 
@@ -34,7 +35,7 @@ that passes its gate land together.
 picked first.
 
 1. Re-verify every survey line in the PRD that is not marked ✔. Correct or delete each one, and mark it ✔.
-2. Create the benchmark project (location per Q1; proposal `benchmarks/MintPlayer.Spark.Benchmarks`). It uses
+2. Create the benchmark project `benchmarks/MintPlayer.Spark.Benchmarks` (Q1). It is never run in CI. It uses
    BenchmarkDotNet with `[MemoryDiagnoser]`, references `MintPlayer.Spark` and `MintPlayer.Spark.InMemory`, and has its
    own small entity library. That library references both generator projects as analyzers, the way an app does.
 3. Entity shapes cover every mapping branch: scalars, `string`, enum, `Color`, `Id<T>`, `List<Id<T>>`, a reference,
@@ -128,6 +129,12 @@ writing?
 **Design it twice (D5):** B1 is app-side, driven by the model JSON as `AdditionalFiles`. B2 is library-side, with
 partial members on the entity. Build B1 first. Build B2 only if B1 cannot reach the add-on libraries' model layers and
 those matter for the numbers.
+**If the owner picks MintPlayer.Mapper (Q4):**
+- File the `[MapAsDictionary]` issue in `MintPlayer.Dotnet.Tools`, building on the `origin/mapper-dictionary` sketch
+  (PRD D1).
+- Spark's generator then emits only the `Type` → `MapToX` registry.
+- The parity test and the gate stay the same.
+- Spike B waits for the Mapper release; M0, M1 and the other spikes do not.
 **Do:**
 1. Write the parity test first (R3). For every entity type in the benchmark library and in each app, map through the
    generated and the reflective path. The POs must serialize byte-identical, and the entities must be equal. It is red
