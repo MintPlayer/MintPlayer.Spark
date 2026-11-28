@@ -330,7 +330,8 @@ languages and builds:
   behind it.
 
 **The name must give a valid id.** It has to match `^[a-z][a-z0-9]*(-[a-z0-9]+)*$` after the conversion, must not start
-with `spark-` (the shell's ids) or `bs-` (the tab control's), and no two sections of one type may give the same id. The
+with `spark-` (the shell's ids) or `bs-` (the tab control's), must be at most 64 characters (the bound the sign-in hop
+applies to a fragment it keeps), and no two sections of one type may give the same id. The
 name is not stripped into shape: it is an identifier that translation keys use too, so a bad one is a model problem.
 `--spark-verify-model`, the app's startup and `--spark-synchronize-model` all refuse it, naming each offender.
 

@@ -4,8 +4,8 @@ Issue #721 (enhancement). One pull request. This file holds the findings, the op
 and the milestones; the decisions and the log follow as they are made. Paths are under `libs/node_packages/ng-spark/`
 unless they start with `apps/`, `libs/spark/`, `libs/model/`, `libs/authorization/`, `tests/`, `docs/` or `node_modules/`.
 
-Status: **implemented, 2026-11-28: M1–M7 done, in one pull request (§8, "Implementation").** The E2E class (M6) is left
-to the pull request's E2E job.
+Status: **implemented, 2026-11-28: M1–M7 done, in one pull request, #725 (§8, "Implementation").** Dec12 (the sign-in
+hop keeps a section id, amending R2-L4) followed in the same pull request.
 
 Decided 2026-11-28. §2 holds the investigation: three read-only lookups, with every
 load-bearing claim re-read by hand. It corrects four points of the issue (F2, F6, F7, F5). The owner answered Q1–Q7 and
@@ -179,7 +179,8 @@ host (`apps/CodeCoverage/CodeCoverage/ClientApp/src/app/shell/shell.component.sc
   the first one. Their spec has no fragment case (`app.routes.spec.ts:188-202`), and no host or E2E test covers them.
 - **Dropped on purpose:** a 401 on a non-API request sends the user to sign in with `returnUrl` cut at `?` and `#`
   (`auth/interceptors/src/spark-auth.interceptor.ts:18-24`, "R2-L4: drop query string and fragment… leaks… into the next
-  access log entry"). That is a documented security decision, and it stays as it is.
+  access log entry"). That is a documented security decision, and it stays as it is. *Amended by Dec12:* a fragment
+  that is a section id is kept.
 - **Survives:**
   - `sparkAuthGuard` puts `state.url` into `returnUrl`, hash included (`auth/guards/src/spark-auth.guard.ts:23-24`).
     `isSafeReturnUrl` allows `#` (`auth/models/src/return-url.ts:16-22`).
@@ -226,7 +227,8 @@ notification's `Url` (`:87`) and carries no fragment yet. Once F10's redirect is
   readable id.
 - **G2.** A URL with `#{id}` opens the tab that holds the section and scrolls the section into view. This happens when
   the page loads and when only the fragment changes.
-- **G3.** The fragment survives every URL that the library and the apps rebuild, R2-L4 apart.
+- **G3.** The fragment survives every URL that the library and the apps rebuild, R2-L4 apart. Since Dec12 it survives
+  R2-L4's sign-in hop too, when it is a section id.
 - **G4.** A model that would give two sections of one type the same id fails before it ships.
 - **G5.** The ruleset bell links to `#account-repositories`.
 
@@ -344,7 +346,8 @@ notification's `Url` (`:87`) and carries no fragment yet. Once F10's redirect is
 - **CodeCoverage's two absolute `HOME_URL` redirects** become redirect functions that keep the fragment, each with a spec
   case. S4 shows that an absolute `redirectTo` string drops it, and that a function returning
   `createUrlTree([...], { fragment })` keeps it. The relative redirects in the apps already keep it.
-- **R2-L4 stays as it is** (F10).
+- **R2-L4 stays as it is** (F10). *Superseded by Dec12:* the interceptor keeps a fragment that is a section id, through
+  `signInReturnUrl`.
 
 ### Part G: validation (Q7)
 
@@ -461,6 +464,28 @@ Dec9–Dec11 came from a second round on 2026-11-28, because Dec8 opened questio
     changes it may give a false warning in dev builds.
   - The other half, the router line without the feature, cannot be seen from ng-spark: the feature isn't loaded. The
     docs cover it.
+- **Dec12 (owner, 2026-11-28, after M1–M7; amends R2-L4): the sign-in hop keeps a fragment that is a section id**, the
+  recommendation.
+  - What happened: the owner opened an HR section link signed out and landed on
+    `/login?returnUrl=%2Fpo%2Fperson%2FPeople%252F…`, without the `#career`. HR has no route guard, so the page's 401 went
+    through `sparkAuthInterceptor`, which cuts `returnUrl` at `?` and `#` (R2-L4, `docs/prd/PRD-SecurityAudit.md:1087`).
+    F10 had recorded that and left R2-L4 alone. That was a gap: the bell's link loses its section after a sign-in.
+  - The decision: the interceptor still drops the query string, and keeps the fragment only when `isSparkSectionId`
+    passes (`@mintplayer/ng-spark/models`). That means the server's rule (`^[a-z][a-z0-9]*(-[a-z0-9]+)*$`, no `spark-` or
+    `bs-`) and at most 64 characters. Any other fragment (a token, free text) is dropped as before.
+    - R2-L4's concern was in-app state: draft text, search queries and document ids in the `/login` access log.
+    - Spark never writes a fragment itself (Dec6), so a kept fragment always comes from the link. Its shape allows no
+      spaces, punctuation or upper case.
+  - The server's rule gains the same bound: `SparkSectionIds.MaxLength = 64`. Every id it serves therefore passes the
+    client's check, and the two state one rule. A read-only scan of every model in `apps/` and `libs/` found the longest
+    group, tab or query name at 33 characters, so no app's id changes.
+  - The logic is one function, `signInReturnUrl(url, defaultUrl)` in `@mintplayer/ng-spark/auth/models`, beside
+    `sanitizeReturnUrl`. The interceptor calls it.
+  - The accepted trap: a link author can put words in kebab case into a fragment, and these reach the access log of
+    `/login`. They are words from the link, not from the visitor's session.
+  - Out of scope, noted for the owner: `sparkAuthGuard` puts the whole `state.url` into `returnUrl`, query string
+    included (`auth/guards/src/spark-auth.guard.ts:23-25`). It does not follow R2-L4 (the audit named only the
+    interceptor), and no #721 path depends on it.
 
 ## 6. Spikes
 
@@ -692,3 +717,19 @@ Versions come from tags. ng-spark and the NuGet packages get a minor from the en
     - `guide-object-urls.md` gains "Section links: `#fragment`".
     - `code-coverage/merge-queue.md` documents the bell's link.
   - No new endpoint, so no route snapshot or CSRF surface moves. No translations change, so no golden does.
+  - CI on PR #725 (run 46148682025): all 31 required checks green. `HRSectionFragmentTests` passed in E2E shard 2/2,
+    read from the trx. Patch coverage was 98% (291/297).
+- **2026-11-28. Dec12, the sign-in hop** (the owner, trying it locally: "we already lost the fragment … Wasn't the code
+  supposed to address that scenario?").
+  - `isSparkSectionId` and `SPARK_SECTION_ID_MAX_LENGTH` were added to `@mintplayer/ng-spark/models`, and
+    `signInReturnUrl` to `@mintplayer/ng-spark/auth/models`. The interceptor calls `signInReturnUrl`.
+  - On the server, `SparkSectionIds.MaxLength = 64` is part of the rule (anchor, validation message).
+  - TDD; the specs were red first:
+    - `spark-section-reveal.spec.ts` (new), every accepted and refused shape;
+    - `return-url.spec.ts`, `signInReturnUrl`;
+    - `spark-auth.interceptor.spec.ts`, keeping `#career`, dropping `?q=` and other fragments;
+    - `SparkSectionIdsTests`, the 64-character bound on an anchor and on a sub-query alias.
+  - E2E: `HRSectionFragmentTests.A_section_link_survives_signing_in` opens `#career` signed out, checks the sign-in URL's
+    `returnUrl`, signs in through the form, and expects the Career card revealed and in view.
+  - Docs: R2-L4 in `docs/prd/PRD-SecurityAudit.md` carries the amendment. Both guides name the bound and the sign-in
+    behaviour.

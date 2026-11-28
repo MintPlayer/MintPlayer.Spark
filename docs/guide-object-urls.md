@@ -131,6 +131,10 @@ provideSpark(/* … */, withFragmentScrolling()),
 - **The first page load scrolls too.** The router skips its scroll while a server-rendered page hydrates, so once the app
   is stable Spark asks for the URL's anchor itself, unless the router already did.
 - **Scrolling never rewrites the URL**: the address names the section that was linked, not the one scrolled to.
+- **Signing in keeps the section.** A signed-out visitor whose page answers 401 is sent to sign in with a `returnUrl`
+  that keeps the fragment when it is a section id (`isSparkSectionId`), and lands on the section afterwards. The query
+  string and any other fragment are still dropped, so draft text or tokens never reach the sign-in URL (security
+  finding R2-L4, amended by #721 Dec12).
 - **In development, a missing `anchorScrolling` is reported.** When a link with a fragment never reaches the scroller, the
   console warns and names `withInMemoryScrolling({ anchorScrolling: 'enabled' })`. Back and forward don't count.
 

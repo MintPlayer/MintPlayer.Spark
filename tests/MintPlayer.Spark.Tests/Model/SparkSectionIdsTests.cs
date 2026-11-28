@@ -53,6 +53,28 @@ public sealed class SparkSectionIdsTests : IDisposable
     public void An_anchor_with_a_reserved_prefix_is_refused(string name)
         => SparkSectionIds.Anchor(name).Should().BeNull("spark- and bs- belong to the shell and the tab control");
 
+    /// <summary>
+    /// Dec12: an id is at most <see cref="SparkSectionIds.MaxLength"/> characters, the bound the client's sign-in hop
+    /// applies to a fragment it keeps (<c>isSparkSectionId</c>). Every id the server serves therefore survives that hop.
+    /// </summary>
+    [Fact]
+    public void An_anchor_is_at_most_64_characters()
+    {
+        SparkSectionIds.MaxLength.Should().Be(64);
+        SparkSectionIds.Anchor(new string('a', 64)).Should().Be(new string('a', 64));
+        SparkSectionIds.Anchor(new string('a', 65)).Should().BeNull("the sign-in hop would drop a longer fragment");
+        SparkSectionIds.Anchor("A" + new string('b', 31) + "C" + new string('d', 31)).Should().BeNull("the hyphen counts: 65 characters");
+    }
+
+    [Fact]
+    public void A_sub_query_alias_longer_than_64_characters_is_refused()
+    {
+        var alias = "x-" + new string('y', 63);
+        var query = Query("Company_Long", alias);
+        SparkSectionIds.Validate([Type("Company", queries: [alias])], [query])
+            .Should().ContainSingle().Which.Should().Contain($"sub-query '{alias}'").And.Contain("64 characters");
+    }
+
     // ---- the validator (Part G) -----------------------------------------------------------------------------------------
 
     private static EntityTypeDefinition Type(string name, string[]? groups = null, string[]? tabs = null, SparkSubQuery[]? queries = null) => new()

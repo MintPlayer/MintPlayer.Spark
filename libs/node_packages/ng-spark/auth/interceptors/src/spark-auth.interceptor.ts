@@ -2,7 +2,7 @@ import { inject } from '@angular/core';
 import { HttpInterceptorFn } from '@angular/common/http';
 import { Router } from '@angular/router';
 import { tap } from 'rxjs';
-import { SPARK_AUTH_CONFIG, resolveSignInUrl, sanitizeReturnUrl } from '@mintplayer/ng-spark/auth/models';
+import { SPARK_AUTH_CONFIG, resolveSignInUrl, signInReturnUrl } from '@mintplayer/ng-spark/auth/models';
 
 export const sparkAuthInterceptor: HttpInterceptorFn = (req, next) => {
   const config = inject(SPARK_AUTH_CONFIG);
@@ -15,14 +15,12 @@ export const sparkAuthInterceptor: HttpInterceptorFn = (req, next) => {
           error.status === 401 &&
           !req.url.startsWith(config.apiBasePath)
         ) {
-          // R2-L4: drop query string and fragment from the captured URL before
-          // putting it on the login URL. The unmodified router.url leaks
-          // in-app draft text / document IDs / search queries into the next
-          // access log entry for /login. Also pass through the same sanitizer
-          // the login component uses so a path with embedded // can't reflect
-          // back as an open redirect after authentication.
-          const pathOnly = router.url.split('?')[0].split('#')[0];
-          const returnUrl = sanitizeReturnUrl(pathOnly, config.defaultRedirectUrl);
+          // R2-L4: the unmodified router.url would leak in-app draft text, document ids or search queries into the
+          // next access log entry for /login, so the query string is dropped, and so is every fragment except a
+          // section id (#721 Dec12), which a link to a section of a page needs after signing in. The result also
+          // passes the login component's sanitizer, so a path with an embedded // can't reflect back as an open
+          // redirect after authentication (R2-H9).
+          const returnUrl = signInReturnUrl(router.url, config.defaultRedirectUrl);
           router.navigate([resolveSignInUrl(config, router)], {
             queryParams: { returnUrl },
           });

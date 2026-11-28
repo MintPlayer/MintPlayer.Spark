@@ -18,8 +18,8 @@ namespace MintPlayer.Spark.Services;
 /// </para>
 /// <para>
 /// <b>Refused, never stripped (Dec2).</b> The name is not a label: it is an identifier, and translation keys use it. One that
-/// does not give <c>^[a-z][a-z0-9]*(-[a-z0-9]+)*$</c>, or gives an id starting with <c>spark-</c> (the shell's) or <c>bs-</c>
-/// (the tab control's), is a model problem.
+/// does not give <c>^[a-z][a-z0-9]*(-[a-z0-9]+)*$</c>, gives an id starting with <c>spark-</c> (the shell's) or <c>bs-</c>
+/// (the tab control's), or gives one longer than <see cref="MaxLength"/> (Dec12), is a model problem.
 /// </para>
 /// <para>
 /// <b>Checked in three places (Dec7):</b> <c>--spark-verify-model</c>, startup and the synchronizer, like
@@ -34,9 +34,16 @@ public static partial class SparkSectionIds
     private static readonly string[] ReservedPrefixes = ["spark-", "bs-"];
 
     /// <summary>
+    /// The longest section id (Dec12). The client's sign-in hop keeps a URL's fragment only when it has a section id's
+    /// shape, this bound included (<c>isSparkSectionId</c> in <c>@mintplayer/ng-spark/models</c>; keep the two in sync), so
+    /// every id served here survives a sign-in.
+    /// </summary>
+    public const int MaxLength = 64;
+
+    /// <summary>
     /// The section id of a group or tab named <paramref name="name"/>: kebab case, acronym-aware (<c>PrSizeLabels</c> →
     /// <c>pr-size-labels</c>, <c>URLPath</c> → <c>url-path</c>, <c>Step2Details</c> → <c>step2-details</c>). Null when the
-    /// result is no valid id or starts with a reserved prefix.
+    /// result is no valid id, starts with a reserved prefix or is longer than <see cref="MaxLength"/>.
     /// </summary>
     public static string? Anchor(string? name)
     {
@@ -90,7 +97,8 @@ public static partial class SparkSectionIds
                     problems.Add(
                         $"'{type.Name}': the {section} gives no valid section id. A group's or tab's id is its name in kebab case " +
                         $"(PrSizeLabels → pr-size-labels) and a sub-query's is its query's alias; the id must match " +
-                        $"^[a-z][a-z0-9]*(-[a-z0-9]+)*$ and must not start with 'spark-' or 'bs-'. Rename it.");
+                        $"^[a-z][a-z0-9]*(-[a-z0-9]+)*$, must not start with 'spark-' or 'bs-' and is at most {MaxLength} " +
+                        $"characters. Rename it.");
                 }
                 else if (taken.TryGetValue(id, out var other))
                 {
@@ -160,5 +168,7 @@ public static partial class SparkSectionIds
     }
 
     private static bool IsValidId(string id)
-        => IdPattern().IsMatch(id) && !ReservedPrefixes.Any(prefix => id.StartsWith(prefix, StringComparison.Ordinal));
+        => id.Length <= MaxLength
+            && IdPattern().IsMatch(id)
+            && !ReservedPrefixes.Any(prefix => id.StartsWith(prefix, StringComparison.Ordinal));
 }

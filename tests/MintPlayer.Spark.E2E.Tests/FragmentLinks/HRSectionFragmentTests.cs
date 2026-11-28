@@ -66,6 +66,36 @@ public class HRSectionFragmentTests : IAsyncLifetime
     }
 
     /// <summary>
+    /// Dec12 (amends R2-L4): a signed-out visitor who follows a section link signs in first and still lands on the section.
+    /// The page's 401 sends them to the sign-in page with the section id kept on the return URL (the query string and
+    /// any other fragment are still dropped), and the sign-in form navigates back to it.
+    /// </summary>
+    [Fact]
+    public async Task A_section_link_survives_signing_in()
+    {
+        var host = _fixture.Host;
+        await WithPageAsync(signedIn: false, body: async page =>
+        {
+            await page.GotoAsync($"/po/{HRTestHost.PersonTypeId}/{Uri.EscapeDataString("People/columns-alpha")}#career");
+
+            await page.WaitForURLAsync(url => new Uri(url).AbsolutePath == "/login", new() { Timeout = Timeout });
+            System.Web.HttpUtility.ParseQueryString(new Uri(page.Url).Query)["returnUrl"]
+                .Should().Be("/po/" + HRTestHost.PersonTypeId + "/People%2Fcolumns-alpha#career",
+                    "the sign-in hop keeps a fragment that is a section id");
+
+            var email = page.Locator("input#email");
+            await email.WaitForAsync(new() { State = WaitForSelectorState.Visible, Timeout = Timeout });
+            await email.FillAsync(host.AdminEmailAddress);
+            await page.Locator("input#password").FillAsync(host.AdminPass);
+            await page.Locator("button[type='submit']").First.ClickAsync();
+
+            await page.Locator("#career.spark-section-revealed").WaitForAsync(new() { State = WaitForSelectorState.Attached, Timeout = Timeout });
+            new Uri(page.Url).Fragment.Should().Be("#career");
+            await ExpectInViewAsync(page, "career");
+        });
+    }
+
+    /// <summary>
     /// The section's top is inside <c>#spark-main</c>'s visible box once the scroller has settled (it holds a section for up
     /// to 1 s without movement).
     /// </summary>
@@ -92,7 +122,8 @@ public class HRSectionFragmentTests : IAsyncLifetime
         }
     }
 
-    private async Task WithPageAsync(Func<IPage, Task> body)
+    /// <summary>Runs <paramref name="body"/> on a fresh page in a short viewport, signed in as the admin unless told otherwise.</summary>
+    private async Task WithPageAsync(Func<IPage, Task> body, bool signedIn = true)
     {
         var host = _fixture.Host;
         var context = await _fixture.Browser.NewContextAsync(new BrowserNewContextOptions
@@ -104,7 +135,8 @@ public class HRSectionFragmentTests : IAsyncLifetime
         try
         {
             var page = await context.NewPageAsync();
-            await BrowserSignIn.SignInAsync(page, host.AppUrl, host.AdminEmailAddress, host.AdminPass);
+            if (signedIn)
+                await BrowserSignIn.SignInAsync(page, host.AppUrl, host.AdminEmailAddress, host.AdminPass);
             await body(page);
         }
         finally

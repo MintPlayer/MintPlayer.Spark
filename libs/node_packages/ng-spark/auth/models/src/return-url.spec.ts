@@ -1,4 +1,4 @@
-import { isSafeReturnUrl, sanitizeReturnUrl } from './return-url';
+import { isSafeReturnUrl, sanitizeReturnUrl, signInReturnUrl } from './return-url';
 
 /**
  * R2-H9 — the shared returnUrl validator must accept only local in-app paths
@@ -66,5 +66,40 @@ describe('sanitizeReturnUrl (R2-H9)', () => {
       expect(sanitizeReturnUrl(undefined, defaultUrl)).toBe(defaultUrl);
       expect(sanitizeReturnUrl('', defaultUrl)).toBe(defaultUrl);
     });
+  });
+});
+
+/**
+ * R2-L4 and #721 Dec12: the returnUrl the 401 interceptor captures. The query string never survives; the fragment survives
+ * only when it is a section id, so a link to a section still reaches it after signing in.
+ */
+describe('signInReturnUrl (R2-L4, #721)', () => {
+  it('keeps the path', () => {
+    expect(signInReturnUrl('/items/123', '/')).toBe('/items/123');
+    expect(signInReturnUrl('/po/person/People%2F1', '/')).toBe('/po/person/People%2F1');
+  });
+
+  it('drops the query string', () => {
+    expect(signInReturnUrl('/items/123?q=draft%20text&tab=2', '/')).toBe('/items/123');
+  });
+
+  it('keeps a fragment that is a section id', () => {
+    expect(signInReturnUrl('/po/person/People%2F1#career', '/')).toBe('/po/person/People%2F1#career');
+    expect(signInReturnUrl('/github/a/acme#account-repositories', '/')).toBe('/github/a/acme#account-repositories');
+    expect(signInReturnUrl('/#career', '/')).toBe('/#career');
+  });
+
+  it('keeps the section and drops the query string when the URL has both', () => {
+    expect(signInReturnUrl('/items/1?q=draft#career', '/')).toBe('/items/1#career');
+  });
+
+  it('drops every other fragment', () => {
+    for (const fragment of ['access_token=secret', 'Draft%20text', 'Career', 'spark-main', 'a-b#c', 'career?x=1', '', 'a'.repeat(65)])
+      expect(signInReturnUrl(`/items/1#${fragment}`, '/')).toBe('/items/1');
+  });
+
+  it('falls back to the default for an unsafe path, fragment and all (R2-H9)', () => {
+    expect(signInReturnUrl('//attacker.test#career', '/home')).toBe('/home');
+    expect(signInReturnUrl('', '/home')).toBe('/home');
   });
 });

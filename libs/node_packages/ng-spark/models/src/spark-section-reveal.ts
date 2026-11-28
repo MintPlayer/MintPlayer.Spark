@@ -10,6 +10,29 @@ export const SPARK_REVEAL_EVENT = 'spark-reveal';
  */
 export const SPARK_TAB_ATTRIBUTE = 'data-spark-tab';
 
+/** The longest section id (#721 Dec12), `SparkSectionIds.MaxLength` on the server. */
+export const SPARK_SECTION_ID_MAX_LENGTH = 64;
+
+const SECTION_ID_PATTERN = /^[a-z][a-z0-9]*(-[a-z0-9]+)*$/;
+const RESERVED_SECTION_ID_PREFIXES = ['spark-', 'bs-'] as const;
+
+/**
+ * Whether `value` has the shape of a section id: the rule the server validates every id it serves against
+ * (`SparkSectionIds` in `libs/spark/MintPlayer.Spark/Services`, Dec2 and Dec12; keep the two in sync). That is lower-case
+ * kebab case (`^[a-z][a-z0-9]*(-[a-z0-9]+)*$`), not starting with `spark-` or `bs-`, at most
+ * {@link SPARK_SECTION_ID_MAX_LENGTH} characters.
+ *
+ * It says nothing about whether a page has such a section. Its use is to tell a fragment that names a section from any
+ * other fragment (a token, free text), e.g. on the sign-in hop (`signInReturnUrl`). Such a value is the same raw or
+ * percent-encoded, so a raw URL fragment can be tested as it is.
+ */
+export function isSparkSectionId(value: string | null | undefined): value is string {
+  return !!value
+    && value.length <= SPARK_SECTION_ID_MAX_LENGTH
+    && SECTION_ID_PATTERN.test(value)
+    && !RESERVED_SECTION_ID_PREFIXES.some(prefix => value.startsWith(prefix));
+}
+
 /**
  * The tab holding the section a {@link SPARK_REVEAL_EVENT} came from, or null when it is not on a tab.
  *
