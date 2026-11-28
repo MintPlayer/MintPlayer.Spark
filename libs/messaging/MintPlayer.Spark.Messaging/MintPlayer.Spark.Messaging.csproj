@@ -27,6 +27,8 @@
 
 	<ItemGroup>
 		<InternalsVisibleTo Include="MintPlayer.Spark.Tests" />
+		<!-- #701 B7 builds MessageProcessor the way MessageProcessorTests does. -->
+		<InternalsVisibleTo Include="MintPlayer.Spark.Benchmarks" />
 	</ItemGroup>
 
 	<ItemGroup>

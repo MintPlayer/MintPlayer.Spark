@@ -17,6 +17,7 @@ not named `*.Tests`, so the catch-all "Other suites" job never picks it up.
 | B4 | `SerializationBenchmarks` | System.Text.Json writing the query endpoint's own `QueryResult` (50 rows) and one PO, with the host's HTTP JSON options |
 | B5 | `WholeRequestBenchmarks` | a query page of 50, a PO load and a PO save, through TestServer: raw requests, the response read as bytes |
 | B6 | `--cold-start` | host start, seed, first and second query, each in a fresh process (median of N) |
+| B7 | `MessagingBenchmarks` | one message stored and run through `MessageProcessor` (in-memory store, a recipient that does nothing), the store alone, and the processor's reflective steps against a typed dispatcher |
 | B8 | `ReflectionCacheBenchmarks` | one `GetCachedProperty` hit per `Order` property, against a plain `ConcurrentDictionary` on the same key |
 
 The fixture (`Fixture/`) is one app: an `Order` with one property per mapping branch (strings, the numeric kinds,
@@ -51,6 +52,9 @@ dotnet run -c Release --project benchmarks/MintPlayer.Spark.Benchmarks -- --filt
 
 # B5: ShortRun's 3 iterations are too few for a whole request; the PRD's numbers use 20
 dotnet run -c Release --project benchmarks/MintPlayer.Spark.Benchmarks -- --filter "*WholeRequest*" --inProcess --warmupCount 5 --iterationCount 20 --launchCount 1
+
+# B7: a whole message, so B5's settings
+dotnet run -c Release --project benchmarks/MintPlayer.Spark.Benchmarks -- --filter "*MessagingBenchmarks*" --inProcess --warmupCount 5 --iterationCount 20 --launchCount 1
 
 # B6: cold start, median of 10 fresh processes
 dotnet run -c Release --project benchmarks/MintPlayer.Spark.Benchmarks -- --cold-start 10

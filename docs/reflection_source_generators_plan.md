@@ -4,12 +4,16 @@ Companion to [`reflection_source_generators_PRD.md`](reflection_source_generator
 Branch: `feat/701-reflection-source-generators`. **One pull request**: the benchmark, the cache fixes and every spike
 that passes its gate land together.
 
-**Status (2026-11-28):** M0 and M1 are done; both baselines are in the PRD. Spikes A–D are no-go by ceiling (PRD
-D4–D7), so no generator is built. Their diagnoses found two plain fixes, both written:
+**Status (2026-11-28):** M0 and M1 are done; both baselines are in the PRD. All five spikes are no-go by ceiling (PRD
+D4–D8), so no generator is built. B7 is built and decided Spike E. The diagnoses found two plain fixes, both written:
 - item 15, the attribute converter's write path (Spike C);
 - item 16, the type scans limited to Spark's assemblies (Spike D).
 
-Next: B7, then Spike E's decision, then M7.
+Next: M7.
+
+> *Superseded status, kept for the record:* "Spikes A–D are no-go by ceiling (PRD D4–D7), so no generator is built.
+> Their diagnoses found two plain fixes, both written: item 15 […]; item 16 […]. Next: B7, then Spike E's decision,
+> then M7."
 
 > *Superseded status, kept for the record:* "Spikes A, B and C are no-go by ceiling (PRD D4, D5, D6): at M1, removing
 > their whole cost moves no request outside its error interval, so none is built. Spike C's diagnosis found item 15
@@ -242,6 +246,10 @@ and a context covers only the envelope. Find where the time goes before choosing
 measurable drop here can justify a change that B5 does not feel.
 
 ## Spike E — Messaging (conditional, → M6)
+
+> **Outcome (2026-11-28): no-go by ceiling, not built** (PRD D8, F12). B7 puts the reflective steps at 3.1 µs per
+> message, against 0.35 µs through a typed dispatcher. A message takes 1,037.1 ± 18.6 µs on the in-memory store, so
+> removing all of them stays inside its error interval. M6 does not run.
 
 **Run it only if** B7 shows that `Type.GetType` + `DeserializeObject(json, type)` + `Invoke` (`MessageProcessor.cs:159,168,234,272,280`)
 are a measurable share of a message's processing. A message's cost is usually dominated by RavenDB I/O.

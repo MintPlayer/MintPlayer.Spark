@@ -7,12 +7,16 @@ Branch: `feat/701-reflection-source-generators`. Companion plan:
 [`reflection_source_generators_plan.md`](reflection_source_generators_plan.md). **One pull request** for all of it.
 
 **Status (2026-11-28):** M0 and M1 are done and measured ([M1 baseline](#m1-baseline-measured-2026-11-28)). Q1–Q4 are
-decided: Q1–Q3 as proposed, Q4 for Spark's own generator. Spikes A–D are no-go by ceiling (D4–D7), so no generator is
-built. Two diagnoses found plain fixes instead:
+decided: Q1–Q3 as proposed, Q4 for Spark's own generator. All five spikes are no-go by ceiling (D4–D8), so no generator
+is built. Two diagnoses found plain fixes instead:
 - Spike C: the attribute converter's write path (F10, plan item 15);
 - Spike D: the type scans, now limited to Spark's assemblies (F11, plan item 16). Host start fell by 21 %.
 
-Q5 (ReadyToRun for the production apps) is open. Next: B7, which decides Spike E.
+Q5 (ReadyToRun for the production apps) is open. Next: M7, the final numbers and the pull request.
+
+> *Superseded status, kept for the record:* "Spikes A–D are no-go by ceiling (D4–D7), so no generator is built. Two
+> diagnoses found plain fixes instead: […] Q5 (ReadyToRun for the production apps) is open. Next: B7, which decides
+> Spike E."
 
 > *Superseded status, kept for the record:* "Spikes A, B and C are no-go by ceiling (D4, D5, D6). Spike C's diagnosis
 > found a plain fix instead: the attribute converter's write path (F10, plan item 15). Spike D (cold start) is next."
@@ -99,7 +103,7 @@ client's own JSON work is not in the number (the save still deserializes its res
 | second query | 59 ms | 42–110 ms |
 
 **B7** (one message through `MessageProcessor`) is not built yet. It only decides Spike E, and is built before that
-decision.
+decision. *(Built last, after items 15–16: see [B7 and Spike E](#b7-and-spike-e-one-message-2026-11-28).)*
 
 ### What each group can affect at most (M0's exit)
 
@@ -402,6 +406,28 @@ Spark frames and groups the JIT by the compiled method's owner and tier.
     **4.7 ms for 28 methods**. That is the most a generated accessor could save at a cold start.
   - Either is far inside B6's spread after item 16: host start 539–620 ms, first query 264–318 ms.
 
+### B7 and Spike E: one message (2026-11-28)
+
+B7 was built last, because it only decides Spike E, so it has no M0 or M1 number. It runs after M1 and items 15–16, at
+B5's settings (in-process, 5 warm-ups, 20 iterations). `MessageProcessor` is built as `MessageProcessorTests` builds
+it, on the in-memory store, without the bus, with one recipient that does nothing. `ProcessOne` stores a claimed
+message on its first delivery and processes it: the processor records the handler, runs it and completes the message.
+
+| Benchmark | Mean ± error | Allocated |
+|---|---:|---:|
+| `StoreOne`: store the message | 239.9 ± 3.4 µs | 7.84 KB |
+| `ProcessOne`: store it, then process it | 1,037.1 ± 18.6 µs | 59.58 KB |
+| `Reflective`: the processor's reflective steps for one message and one handler | 3,117 ± 147 ns | 4.22 KB |
+| `Typed`: the same through a generated-style dispatcher | 347 ± 9 ns | 2.58 KB |
+
+- `Reflective` is what Spike E would replace (`MessageProcessor.cs:159-280`): `Type.GetType` for the message, a
+  `DeserializeObject(json, type)`, `Type.GetType` for the handler and the cached `MethodInfo.Invoke`. `Typed` looks a
+  message-name → delegate dictionary up and calls `DeserializeObject<T>` and `HandleAsync` directly.
+- **F12 — A generator cuts the micro-benchmark by 89 %, and a message does not feel it.** It saves 2.8 µs. Processing
+  alone is about 800 µs on the in-memory store (`ProcessOne` − `StoreOne`), and its error interval is ±18.6 µs, so the
+  saving is 15 % of the noise. On RavenDB, each of the message's several saves is a round trip to the server, so the
+  share is smaller still.
+
 ---
 
 ## Measured starting point
@@ -635,6 +661,14 @@ assemblies built on Spark (F11). ReadyToRun is a deployment option every app alr
 - After item 16, generated type maps could save at most about 19 ms, and generated accessors at most 4.7 ms. Both are
   traced times, far inside B6's spread.
 - ReadyToRun took host start from 692 to 535 ms and the first query from 308 to 240 ms, with no code change.
+
+### D8 — Messaging (Spike E): no-go by ceiling
+
+**Decision (2026-11-28):** no generated message dispatcher, and no plain fix of the same steps either.
+**Evidence (F12):**
+- B7 puts the processor's reflective steps at 3.1 µs per message, against 0.35 µs for a typed dispatcher.
+- A message takes 1,037.1 ± 18.6 µs on the in-memory store, so removing all 3.1 µs stays inside its error interval. That
+  ceiling holds for any fix of those steps, generated or not: caching `Type.GetType` by name, for one.
 
 ---
 
