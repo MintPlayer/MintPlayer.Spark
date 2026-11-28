@@ -3,7 +3,7 @@ import { DOCUMENT, isPlatformBrowser } from '@angular/common';
 import { HttpClient } from '@angular/common/http';
 import { NavigationEnd, Router } from '@angular/router';
 import { firstValueFrom } from 'rxjs';
-import { TranslatedString, currentLanguage } from '@mintplayer/ng-spark/models';
+import { SPARK_LANGUAGE_QUERY_PARAM, TranslatedString, currentLanguage } from '@mintplayer/ng-spark/models';
 import { SPARK_CONFIG } from '@mintplayer/ng-spark';
 import { SPARK_SERVER_LANGUAGE } from './provide-spark-hydration';
 
@@ -59,7 +59,7 @@ export class SparkLanguageService {
       const router = inject(Router, { optional: true });
       const subscription = router?.events.subscribe(event => {
         if (!(event instanceof NavigationEnd)) return;
-        const lang = this.known(router!.parseUrl(event.urlAfterRedirects).queryParamMap.get('lang'));
+        const lang = this.known(router!.parseUrl(event.urlAfterRedirects).queryParamMap.get(SPARK_LANGUAGE_QUERY_PARAM));
         if (lang && lang !== this.currentLang()) this.setLanguage(lang);
       });
       inject(DestroyRef).onDestroy(() => subscription?.unsubscribe());
@@ -76,7 +76,7 @@ export class SparkLanguageService {
   /** The page URL's `?lang`, read from the document: the router has not parsed the first URL yet when /culture answers. */
   private urlLanguage(): string | null {
     try {
-      return new URLSearchParams(this.document?.location?.search ?? '').get('lang');
+      return new URLSearchParams(this.document?.location?.search ?? '').get(SPARK_LANGUAGE_QUERY_PARAM);
     } catch {
       return null;
     }

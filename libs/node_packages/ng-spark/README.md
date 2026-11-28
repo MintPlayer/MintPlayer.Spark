@@ -61,7 +61,8 @@ Import from the entry point, not from the package root; each one is a separate c
 | Entry point | What it provides |
 |---|---|
 | `@mintplayer/ng-spark` | `provideSpark(...features)`, `withConfig(config)`, `sparkFeature`, `SparkFeatureOrder`, `SPARK_CONFIG` (`baseUrl`), `SPARK_AUTH_STATE` (the bridge `ng-spark/auth` fills) |
-| `/routes` | `sparkRoutes()` — the routed persistent-object and query pages |
+| `/routes` | `sparkRoutes()` — the routed persistent-object and query pages; `sparkRedirect`, `sparkForwardOptions`, `sparkFallbackOptions`, `sparkLanguageParams` — redirects and guards that keep `?lang` and the `#fragment` ([guide](https://github.com/MintPlayer/MintPlayer.Spark/blob/master/docs/guide-object-urls.md#redirects-and-guards-keep-lang-and-the-fragment)) |
+| `/fragment-scrolling` | `withFragmentScrolling()` — scrolls to the section a `#fragment` names, opening its tab ([guide](https://github.com/MintPlayer/MintPlayer.Spark/blob/master/docs/guide-object-urls.md#section-links-fragment)) |
 | `/services` | `SparkService`, `SparkLiveService`, `SparkLanguageService`, `SparkQueryActionsService`, `RetryActionService`; the timezone feature `withSparkTimezone()`; `withSparkVisitor()` (anonymous visitors, #710) |
 | `/models` | The wire types (persistent objects, attributes, queries, envelopes) |
 | `/shell` | `<spark-shell>` with its slot directives, `<spark-program-units>`, `<spark-language-selector>` ([guide](https://github.com/MintPlayer/MintPlayer.Spark/blob/master/docs/guide-program-units.md)) |

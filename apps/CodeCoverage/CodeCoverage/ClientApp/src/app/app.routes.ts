@@ -1,5 +1,5 @@
 import { Routes } from '@angular/router';
-import { sparkRoutes } from '@mintplayer/ng-spark/routes';
+import { sparkRedirect, sparkRoutes } from '@mintplayer/ng-spark/routes';
 import { sparkAuthRoutes, withExternalLogin, githubProvider, withAccount, withConnectedAgents } from '@mintplayer/ng-spark/auth/routes';
 import { sparkAuthGuard } from '@mintplayer/ng-spark/auth/guards';
 import { withSparkApps } from '@mintplayer/ng-spark/apps';
@@ -16,7 +16,8 @@ export const routes: Routes = [
   // it never runs — the parent consumes the empty URL and '/' renders an empty
   // outlet, silently and with no error. Matched before the shell because pathMatch
   // 'full' only takes the bare '/' and leaves every other URL to it.
-  { path: '', redirectTo: HOME_URL, pathMatch: 'full' },
+  // sparkRedirect, not the HOME_URL string: an absolute redirectTo string drops ?lang and the #fragment (#721).
+  { path: '', redirectTo: sparkRedirect(HOME_URL), pathMatch: 'full' },
   {
     path: '',
     component: ShellComponent,
@@ -25,7 +26,7 @@ export const routes: Routes = [
       // failure redirect (server-side, in Program.cs), the post-sign-in return URL,
       // and whatever anyone has bookmarked. A non-empty path, so unlike the one
       // above it works fine as a child.
-      { path: 'home', redirectTo: HOME_URL, pathMatch: 'full' },
+      { path: 'home', redirectTo: sparkRedirect(HOME_URL), pathMatch: 'full' },
       // Opt-in since ng-spark-auth 22.2: passing no features mounts NO pages at
       // all. GitHub is the only provider — the server's LocalCredentials are
       // Disabled — so withLocalLogin()/withRegistration() would mount pages

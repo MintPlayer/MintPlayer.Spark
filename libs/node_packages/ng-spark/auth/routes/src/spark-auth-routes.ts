@@ -12,6 +12,7 @@ import {
 import { inject } from '@angular/core';
 import { Router, type CanActivateFn, type ResolveFn } from '@angular/router';
 import { sparkAuthGuard } from '@mintplayer/ng-spark/auth/guards';
+import { sparkForwardOptions } from '@mintplayer/ng-spark/routes';
 import { SparkLanguageService } from '@mintplayer/ng-spark/services';
 
 type Loader = () => Promise<any>;
@@ -30,8 +31,8 @@ interface Child {
  */
 export const SPARK_PASSKEYS_PAGE_URL = '/po/passkeys/me';
 
-/** Forwards to {@link SPARK_PASSKEYS_PAGE_URL}. */
-const toPasskeysPage: CanActivateFn = () => inject(Router).parseUrl(SPARK_PASSKEYS_PAGE_URL);
+/** Forwards to {@link SPARK_PASSKEYS_PAGE_URL}, with the query string (`?lang`) and the `#fragment` (#721 Dec14). */
+const toPasskeysPage: CanActivateFn = route => inject(Router).createUrlTree([SPARK_PASSKEYS_PAGE_URL], sparkForwardOptions(route));
 
 /**
  * The passkeys path: a redirect into the generic page, kept for bookmarks and the account overview's

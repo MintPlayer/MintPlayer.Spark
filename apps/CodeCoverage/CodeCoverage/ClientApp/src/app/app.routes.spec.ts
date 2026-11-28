@@ -31,7 +31,8 @@ describe('app routes: declaration order', () => {
     const root = routes[0];
 
     expect(root.path).toBe('');
-    expect(root.redirectTo).toBe(HOME_URL);
+    // sparkRedirect(HOME_URL), which keeps ?lang and the #fragment (#721); the navigation tests below follow it.
+    expect(typeof root.redirectTo).toBe('function');
     expect(root.pathMatch).toBe('full');
     // Before the shell, which also has path '' and would otherwise consume the empty URL.
     expect(routes.indexOf(root)).toBeLessThan(routes.findIndex(r => r.component === ShellComponent));
@@ -183,6 +184,29 @@ describe('app routes: navigation', () => {
     await harness.navigateByUrl('/po/x');  // leave Home, so the next redirect is observable
     await harness.navigateByUrl('/home');
     expect(router.url).toBe(HOME_URL);
+  });
+
+  it('keeps ?lang and the #fragment through the / and /home redirects (#721)', async () => {
+    const { harness, router } = await setup();
+
+    await harness.navigateByUrl('/?lang=nl#merge-queue');
+    expect(router.url).toBe(`${HOME_URL}?lang=nl#merge-queue`);
+    await harness.navigateByUrl('/po/x');
+    await harness.navigateByUrl('/home?lang=nl#merge-queue');
+    expect(router.url).toBe(`${HOME_URL}?lang=nl#merge-queue`);
+  });
+
+  it('keeps the #fragment through the vanity guards (#721)', async () => {
+    const { harness, router } = await setup();
+
+    await harness.navigateByUrl('/github/a/mintplayer#account-repositories');
+    expect(router.url).toBe('/po/account/a1#account-repositories');
+
+    await harness.navigateByUrl('/gitlab/r/acme/widgets?flag=unit#repository-commits');
+    expect(router.url).toBe('/po/repository/r1?flag=unit#repository-commits');
+
+    await harness.navigateByUrl('/github/r/acme/widgets/c/abc123#files');
+    expect(router.url).toBe('/po/commit/c1#files');
   });
 
   it('forwards the forge-scoped vanity URLs through their guards into /po/...', async () => {
