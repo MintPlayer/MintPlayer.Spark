@@ -9,8 +9,8 @@ Paths:
 - Every other path is relative to this repository's root.
 
 Status: **draft, 2026-11-28.** §2 holds the findings of three read-only investigations, checked against the code. The
-owner answered Q2–Q7 in a grilling round (Dec1–Dec7, §5.1). Q1 (layout) and Q8 (active marking) wait for spikes S2–S4.
-No spike has run yet.
+owner answered Q2–Q7 in a grilling round (Dec1–Dec7, §5.1). Spikes S1–S5 have run (§6.1). They amend Part A, Part E and
+Dec5, and they add Q9. Still open: Q1 (layout), Q8 (active marking) and Q9 (a bar wider than the screen).
 
 ## 1. The request
 
@@ -231,9 +231,16 @@ entry to use it.
 - **A3: a headless directive** that exposes `groups` to a host template. More flexible, but more API to document, and
   nothing asks for a third layout.
 
-**In every option, one shared component renders a unit's link** (`spark-program-unit-link`). The two menus then cannot
-drift apart on the icon, the external mark or the screen-reader text. The renderer passes the link's class: `nav-link`
-in the accordion, the dropdown item's class in the navbar.
+**In every option, the two menus share how a unit is shown**, so they cannot drift apart on the icon, the external mark
+or the screen-reader text.
+
+*Amended by S2 (§6.1):* the shared piece is **a label component inside the `<a>`**, not a component that renders the
+`<a>`. The `<a>` stays inline in each renderer, with its `routerLink`, `href`, `routerLinkActive` and match options taken
+from the store's entry. A `RouterLink` in a child component's view is invisible to `bs-dropdown-menu`'s
+`RouterLinkActive` host directive: the trigger was never marked and the active item was not styled. The label
+(`spark-program-unit-label`: the icon, the translated name, the external mark and the visually hidden text) has no
+links, so nothing it renders can hide from a content query. Dec2's `layout/program-unit-link` becomes
+`layout/program-unit-label`.
 
 ### Part B: where it lives (F9)
 
@@ -292,6 +299,9 @@ How each shell slot maps onto the navbar:
   This has more moving parts, but it is how public sites usually feel.
 - **D3: both, chosen by an input.** Only if Q1 asks for it.
 
+S3 measured both (§6.1). D1 passed every case with no change to pages, the action bar, the scroller or the skip link. D2
+needed three fixes, and it cannot follow a bar that wraps onto more rows (Q9).
+
 ### Part E: the navbar menu
 
 - **Markup.** A group becomes a `<bs-dropdown-menu>` with `*bsDropdownMenuLabelTemplate` (the icon and the translated
@@ -300,7 +310,12 @@ How each shell slot maps onto the navbar:
   This is Q4.
 - **A group with no entry left** (every one of its url units dropped, F1). The accordion renders an empty tab today, and
   the navbar should not render an empty dropdown. Proposal: the store drops empty groups for both frames.
+  - S1: the server already drops a group that the rights filter empties, and it always shows url units. A group can
+    end up empty only on the client, when `sparkAppUrl` rejects every one of its units. The rule stays, for that rare
+    case.
 - **Breakpoint.** The default is `md`, the same as the shell and `bs-navbar`. The collapse takes over below it.
+- **Width (S4).** Above the breakpoint the bar never wraps. With Fleet's ten dropdowns and its end nav, the bar's content
+  is 1446 px wide, so every narrower screen scrolls sideways. That is Q9.
 
 ## 5. Questions for the owner
 
@@ -321,10 +336,15 @@ How each shell slot maps onto the navbar:
 
   Does the `SparkApp` template also get a `--chrome navbar|shell` option?
 - **Q7.** Does `SparkReturnNavigationService` read from the store in this pull request (one fetch instead of two)?
-- **Q8.** If S2 finds that dropdown items do not follow the route, which of these?
-  - File an ng-bootstrap issue (per-item highlighting is already open there) and add a Spark-side workaround until it
-    ships.
-  - File the issue and wait for it.
+- **Q8. Active marking.** *Reframed by S2:* items follow the route, because the `<a>` carries its own
+  `routerLinkActive`, which ng-bootstrap styles. The trigger follows too. Neither of the original options (an
+  ng-bootstrap issue with a workaround, or waiting for one) is needed. One gap is left: on a route nested below an
+  in-app url unit's path, the trigger is marked (`exact: false`) and no item is. Is that accepted and documented, or
+  should ng-bootstrap let `bs-dropdown-menu` take match options?
+- **Q9. A bar wider than the screen (S4).** Above the breakpoint the bar never wraps, and the page scrolls sideways.
+  - W1: the bar wraps onto more rows.
+  - W2: a priority nav that moves the groups that don't fit into a "More" menu.
+  - W3: the app picks a breakpoint that fits its menu.
 
 ### 5.1 Decisions
 
@@ -339,7 +359,8 @@ How each shell slot maps onto the navbar:
   - `layout/shell`: `spark-shell`.
   - `layout/navbar`: `spark-navbar`.
   - `layout/program-units`: the store and the menu types. *Superseded by Dec6: the top-level entry `program-units`.*
-  - `layout/program-unit-link`: the shared link.
+  - `layout/program-unit-link`: the shared link. *Amended by S2: `layout/program-unit-label`, a label inside the `<a>`
+    (Part A).*
   - `layout/language-selector`.
   - `layout/program-units-accordion`: the shell's menu, still exported for apps that own their layout.
   - The navbar's dropdown menu gets its own entry if it is exported on its own.
@@ -376,6 +397,11 @@ How each shell slot maps onto the navbar:
     already does that job.
   - Fleet's demo includes one slotted dropdown, so the E2E test covers it.
   - S5 is rewritten to check that a slotted dropdown behaves like a generated one.
+  - *Amended by S5 (§6.1):* the slot directives `*sparkNavbarMenuStart` and `*sparkNavbarMenuEnd` provide
+    `DROPDOWN_NESTING` = `NAVIGATION_NESTING`. Without it, a slotted `<bs-dropdown-menu>` renders as a standalone popup
+    menu. The provider must not go in `spark-navbar`'s own `providers`: those reach the projected `<router-outlet>`, so
+    every page's dropdowns would turn into navbar disclosures. End (`*sparkLayoutEnd`) gets no provider, so a dropdown
+    there stays a popup.
 - **Dec6 (Q7 and Q7a, 2026-11-28): the store is the single source of truth, and it lives in a top-level entry
   `@mintplayer/ng-spark/program-units`.** The owner: "single source of truth".
   - The entry holds the store, the menu types and `SparkReturnNavigationService`, moved out of `services`.
@@ -399,7 +425,7 @@ How each shell slot maps onto the navbar:
     `tests/MintPlayer.Spark.Cli.Tests/NewRequestTests.cs`.
   - The reason: the navbar is a first-class choice for new apps, not just an alternative for the few that look for it.
 
-**Still open:** Q1 (layout) and Q8 (active marking). Both wait for the evidence from S2–S4.
+**Still open:** Q1 (layout), Q8 (active marking) and Q9 (a bar wider than the screen). The evidence is in §6.1.
 
 ## 6. Spikes
 
@@ -414,20 +440,127 @@ reverted and never committed.
 | S4 | **Narrow screens and no JavaScript.** At 375 px, check: the collapse with eight groups (does it scroll within the viewport?); the end nav with the auth bar, the language selector, the theme toggle and the bell (F4's one-line assumption). With JavaScript off, check the prerendered collapse and the dropdowns. | The same app, in the browser, with JavaScript on and off. | Pass or fail per component, with the fixes listed for M2. |
 | S5 | **A slotted dropdown (Dec5).** Does a `<bs-dropdown-menu>` rendered through `*sparkNavbarMenuEnd` behave like a generated one? Check the arrow keys and Escape, that it closes on navigation and when the collapse closes, and the active marking of its trigger. | Fleet, in the browser. | Pass or fail per behaviour. A failure reopens Q5. |
 
+### 6.1 Results (2026-11-28)
+
+The spikes ran in Fleet at `https://localhost:5003`, in Chromium through `playwright_node`, against ng-bootstrap 22.35.0.
+The prototype replaced Fleet's shell component. It also added seven groups of url units, ten dropdowns in all with the
+slotted one and the end nav's. The change was reverted and never committed.
+
+**S1, the store (read-only): passes.**
+- **Transfer cache.** Spark's hydration turns on Angular's HTTP transfer cache
+  (`ng/services/src/provide-spark-hydration.ts:42-44`). The GET of `/spark/program-units` made during SSR is replayed on
+  the client, so a root store needs nothing of its own.
+- **Root effect.** A root service can hold the component's `effect` on `SPARK_AUTH_STATE` and `reloadToken`. On the
+  server the root injector exists once per request, so one user's menu never reaches another user.
+- **`listRouteFor()` (Dec6)** awaits the store's first load instead of fetching. M1's spec covers a call made before
+  that load ends.
+- **Empty groups.** The server drops a group that the rights filter empties
+  (`libs/spark/MintPlayer.Spark/Endpoints/ProgramUnits/Get.cs:60`) and always shows url units (`:51`, `:163`). See
+  Part E.
+
+**S2, active marking (Q8): passes with the `<a>` inline, fails with a link component.**
+
+| Case | Item marked | Trigger marked | Item styled |
+|---|---|---|---|
+| Query unit, `<a>` inline in `bs-dropdown-item` | yes: `.active` and `aria-current="page"` | yes: `summary.nav-link.dropdown-toggle.active` | yes: white on `#0d6efd` |
+| In-app url unit with a query string (`exactPath`) | yes, only on its own query | yes | yes |
+| External url unit | never | no | n/a |
+| Any unit, `<a>` rendered by a child component | yes | **no** | **no** |
+
+- **The trigger is visibly marked.** In both themes the active trigger has full opacity and the others 0.65
+  (`--bs-navbar-active-color` and `--bs-navbar-color`).
+- **`useBootstrap(bootstrapNavPage)` changes nothing** in the navbar.
+- **Why the component variant fails.** `bs-dropdown-menu`'s `RouterLinkActive` host directive and the dropdown's styles
+  reach only links in the dropdown's own content. A `RouterLink` in a child component's view is invisible to its
+  `ContentChildren` query. Keyboard roving still worked. This amends Part A.
+- **The F6 mismatch.** F6 predicts a trigger that is marked with no item marked. That needs a route nested below an
+  in-app url unit's path. Fleet has no such route (`/query/companies/below` gives NG04002), so this was reasoned, not
+  reproduced. The opposite cannot happen: in every case the item's match options are at least as strict as the
+  trigger's `exact: false`.
+
+**S3, layout (Q1): D1 passes unchanged; D2 needs three fixes.** Measured at 1400×420 on `/query/companies`.
+
+| Case | D1: a frame, `<main>` scrolls | D2: the window scrolls, fixed bar |
+|---|---|---|
+| Action bar after scrolling | rests at 56 px, flush under the bar (bottom 56); 1369.6 px wide in a 1370 px `<main>` | rests at −18 px, 74 px under the bar |
+| Action bar with a fix | none needed | `top: <bar height>` puts it at 56. The shell's formula, height minus inset, leaves it 24 px under: the window has no padding |
+| `#fragment` link (`withFragmentScrolling`) | target at 81 px: `<main>`'s top 56 + the action bar's 17 + the 8 px gap | target at 25 px, 31 px under the bar: the window path's origin is 0, so the scroller must add the bar |
+| A bar of two or three rows (S4, W1) | `<main>` starts below it, with nothing to compute | `bsNavbarContent` pads a constant 3.5rem (56 px), so rows 2–3 cover the content |
+| First paint after SSR | the bar is in the flow: no reserved height, no shift | the reserved 3.5rem must equal the real height |
+| Themes | light: bar `#f8f9fa`, menu white; dark: bar `#2b3035`, menu `#212529`; active item white on `#0d6efd` in both | the same bar |
+
+- **Not measured.**
+  - Fleet is rendered on the client; only MintPlayer prerenders, and it stays on the shell. The SSR row is therefore
+    read from the CSS.
+  - The skip link was not exercised. D1 keeps its target, `<main id="spark-main" tabindex="-1">`, unchanged.
+  - The action bar was measured on a query list only. The PO page uses the same `.spark-actionbar` styles
+    (`ng/styles/_actionbar.scss`).
+- **How the fragment checks ran.** They emulated `prefers-reduced-motion: reduce`. The automated window was occluded, so
+  animation frames ran at about 1 Hz and a smooth scroll never moved. That comes from the test window, not from the
+  scroller.
+
+**S4, narrow screens and no JavaScript: passes with two fixes for M2.**
+- **375×667, menu closed.** The bar is 70 px (the toggler is 57×54).
+- **The collapse open, with every dropdown closed.** The bar is 562 px, and `<main>` is squeezed to 105 px.
+  - The end nav stacks one item per row: the theme toggle 26 px, the language selector 38, the bell 38, and the auth bar
+    31, on one line. F4's one-line assumption holds.
+  - Nothing scrolls sideways.
+- **With dropdowns open** (two stay open at once), the bar outgrows the screen. At 375×500 it is 676 px and the window
+  scrolls 176 px. Every item stays reachable, but D1's frame then scrolls the window.
+- **Fix 1, checked.**
+  - Cap the open collapse at `100dvh` minus the closed bar's height, with `overflow-y: auto`, and clip the frame with
+    `overflow: hidden`.
+  - Result: the bar fills exactly 500 px, the collapse scrolls, the window does not, and the auth bar can be reached.
+  - The cap must subtract the full closed height (70 px, padding included). Subtracting 62 left 8 px of the auth bar
+    clipped. M2 takes the height from a variable, not from a constant.
+- **Above the breakpoint the bar never wraps.**
+  - Its content is 1446 px wide: the brand 124, the ten triggers 1183 and the end nav 260. Every narrower screen scrolls
+    sideways: 646 px at 800 px wide, 46 px at 1400.
+  - **Fix 2, checked:** `flex-wrap: wrap` on the collapse and its navs gives three rows (134 px) at 800 px wide and two
+    rows (94 px) at 1200, with no sideways scroll. A dropdown on the last row opens below its trigger, inside the
+    screen.
+  - ng-bootstrap's `bs-priority-nav` ("More") takes an `items` array with item and "More" templates. It is not wired
+    into `bs-navbar`, and it would nest the group dropdowns inside a dropdown.
+  - This is Q9.
+- **No JavaScript.** The test loaded the rendered markup with no scripts into a context with JavaScript off. It carried
+  its styles, including the 23 adopted stylesheets of ng-bootstrap's components, which a DOM clone otherwise loses.
+  - The toggler opens and closes the collapse (0 → 492 → 0 px).
+  - A group's `<details>` opens, with real `href`s and the active class from the render.
+  - Fleet does not prerender, so this approximates SSR output rather than measuring it.
+
+**S5, a slotted dropdown (Dec5): passes with a fix.**
+- **The failure.** A `<bs-dropdown-menu>` rendered through a template outlet becomes a standalone popup menu, not a
+  navbar disclosure. `DROPDOWN_NESTING` is an Angular DI context that `bs-navbar-nav` gives its own content, and a
+  template takes the injector of the place where it is declared.
+- **The fix.** Provide `DROPDOWN_NESTING` = `NAVIGATION_NESTING` (`provideCoreContext`) on an element around the
+  template's declaration.
+- **The result.** The slotted dropdown then behaves exactly like a generated one:
+  - ArrowDown opens it, and the arrow keys move between items;
+  - Escape closes it and focuses the summary;
+  - a click on a link navigates and closes it.
+- The amendment to Dec5 says where the provider goes. On the slot directive itself, the declaration's injector is that
+  directive's own element. M2's spec checks this.
+
 ## 7. Milestones (one pull request)
 
 - **M0. Spikes and answers.**
-  - Spikes S1–S5.
-  - Q2–Q7 are answered (Dec1–Dec7, §5.1). Q1 and Q8 wait for S2–S4.
+  - Spikes S1–S5: done (§6.1).
+  - Q2–Q7 are answered (Dec1–Dec7, §5.1). Q1, Q8 and Q9 are open.
 - **M1. The store and the link (A1, Dec6).**
   - A failing spec for the store first: the sort, the entry rules, empty groups, the reload on auth and on the token, and
     use without a frame.
   - Then the move into `ng-spark/program-units`. The accordion renders from the store.
+  - `spark-program-unit-label` (Part A, as amended): the accordion's `<a>` stays inline and holds the label.
   - `SparkReturnNavigationService` moves there and reads the store.
   - `spark-program-units.component.spec.ts` is unchanged and passes.
 - **M2. `<spark-navbar>` (Parts D and E).**
-  - The menu renderer with the two flatten inputs (Dec4).
-  - The slots: `layout/slots` and the navbar's own (Dec3).
+  - The menu renderer with the two flatten inputs (Dec4). Each unit's `<a>` is inline in its `bs-dropdown-item`, with
+    the label inside it (S2).
+  - The slots: `layout/slots` and the navbar's own (Dec3). The menu slots provide the navbar's dropdown nesting (Dec5,
+    S5).
+  - Below the breakpoint (S4): the open collapse is capped at the screen's height minus the closed bar's height, taken
+    from a variable, and scrolls on its own; the frame clips.
+  - Above the breakpoint: as Q9 decides.
   - The brand, the theme toggle and the language selector as the default.
   - The skip link and the `<main>` contract (per Q1), with the shared partial for `<main>`'s styles.
   - A spec that mirrors `spark-shell.component.spec.ts`.
@@ -443,8 +576,10 @@ reverted and never committed.
     - the menu renders;
     - a link navigates;
     - the active page is marked;
-    - the flattened item and the slotted dropdown both work;
-    - the collapse works at 375 px.
+    - the flattened item and the slotted dropdown both work, the slotted one as a disclosure with the arrow keys and
+      Escape;
+    - the collapse works at 375 px, and with every dropdown open the window does not scroll;
+    - nothing scrolls sideways between the breakpoint and 1400 px.
 - **M5. Docs.**
   - `docs/guide-program-units.md` gets a navbar section and a "choosing a frame" table.
   - The slot table (:210-219) gets its missing TopbarActions and Tab rows.
@@ -482,3 +617,13 @@ reverted and never committed.
   - The return-navigation service's importers, and the import graph that rules out reading the store from `services`
     (Dec6).
   - The template's existing options and their tests (Dec7).
+- **2026-11-28, spikes.** Ran S1 (read-only) and S2–S5 in Fleet with a local prototype, which was reverted afterwards.
+  Results are in §6.1.
+  - Amended Part A: a label inside the `<a>`, not a link component.
+  - Amended Part E: empty groups are rare, and the bar is too wide.
+  - Amended Dec5: the menu slots provide the dropdown nesting.
+  - Reframed Q8, and added Q9.
+  - Facts found along the way:
+    - Fleet registers neither `withFragmentScrolling()` nor `anchorScrolling`; the spike added them for S3.
+    - Only MintPlayer prerenders.
+    - ng-bootstrap's component styles are adopted stylesheets.
