@@ -1,6 +1,6 @@
-# Spark navbar: the program units in a top navbar, next to the shell — PRD and plan
+# Spark navbar: the program units in a top navbar, next to the shell (#728) — PRD and plan
 
-No issue yet. One pull request. This file holds the findings, the options, the owner's questions, the spikes and the
+Issue #728 (enhancement). One pull request. This file holds the findings, the options, the owner's questions, the spikes and the
 milestones; the decisions and the log follow as they are made.
 
 Paths:
@@ -8,8 +8,9 @@ Paths:
 - `nb/` is the ng-bootstrap checkout, `C:\Repos\mintplayer-ng-bootstrap\`.
 - Every other path is relative to this repository's root.
 
-Status: **draft, 2026-11-28.** Nothing is decided yet. §2 holds the findings of three read-only investigations, checked
-against the code. §5 holds the owner's questions, and §6 the spikes, none of which has run.
+Status: **draft, 2026-11-28.** §2 holds the findings of three read-only investigations, checked against the code. The
+owner answered Q2–Q7 in a grilling round (Dec1–Dec7, §5.1). Q1 (layout) and Q8 (active marking) wait for spikes S2–S4.
+No spike has run yet.
 
 ## 1. The request
 
@@ -325,39 +326,125 @@ How each shell slot maps onto the navbar:
     ships.
   - File the issue and wait for it.
 
+### 5.1 Decisions
+
+- **Dec1 (Q6, 2026-11-28): Fleet moves to the navbar; MintPlayer stays on the shell.**
+  - Fleet is a demo app, so it may be changed freely. It gets extra program-unit groups so that the bar shows several
+    dropdowns; today it has one group of eight units.
+  - Fleet is an E2E host, so the navbar gets an E2E test (M4).
+  - The spikes run in Fleet.
+- **Dec2 (Q3, 2026-11-28): nested entries under `@mintplayer/ng-spark/layout/*`, roughly one per component.** The owner:
+  "almost each component needs its own sub-entrypoint, otherwise tree-shaking won't work properly". This replaces B1 and
+  B2.
+  - `layout/shell`: `spark-shell`.
+  - `layout/navbar`: `spark-navbar`.
+  - `layout/program-units`: the store and the menu types. *Superseded by Dec6: the top-level entry `program-units`.*
+  - `layout/program-unit-link`: the shared link.
+  - `layout/language-selector`.
+  - `layout/program-units-accordion`: the shell's menu, still exported for apps that own their layout.
+  - The navbar's dropdown menu gets its own entry if it is exported on its own.
+  - `ng-spark/shell` is removed with no shim. Every app and the `SparkApp` template change their imports in this pull
+    request.
+- **Dec3 (Q2, 2026-11-28): shared slot directives for the shared slots (C2).**
+  - `*sparkLayoutEnd`, `*sparkLayoutActions` and `*sparkLayoutMainHeader`, in their own entry `layout/slots`, are read
+    by both frames.
+  - The slots of one frame keep that frame's prefix:
+    - shell: `*sparkShellTopbarStart`, `*sparkShellSidebarHeader`, `*sparkShellSidebarTop`, `*sparkShellSidebarFooter`
+      and `*sparkShellTab`;
+    - navbar: `*sparkNavbarBrand`, `*sparkNavbarMenuStart` and `*sparkNavbarMenuEnd`.
+  - The shell's SidebarTop is not the navbar's menu start: CodeCoverage puts its language selector there.
+  - The shell's TopbarEnd, TopbarActions and MainHeader directives are renamed in every app and in the template.
+  - The trap: on a phone, End content sits in the navbar's collapse, where it stacks vertically. S4 checks this and M2
+    fixes it.
+- **Dec4 (Q4 and Q4a, 2026-11-28): a group is always a dropdown, with two opt-in inputs to flatten, both off by
+  default.**
+  - `flattenSingleUnitGroups`: a group with one unit becomes a plain nav item with that unit's icon and name. The
+    group's name is not shown.
+  - `flattenSingleGroup`: when the menu has exactly one group, its units become top-level items.
+  - Rules:
+    - The rules apply after the rights filter and after the url units are dropped (F1).
+    - The rules are rendering choices of the navbar. The store's groups stay the same for both frames.
+  - Fleet has one group with a single unit and turns `flattenSingleUnitGroups` on, so the demo and the E2E test cover a
+    flattened item next to real dropdowns. ng-spark's specs cover both rules, including a group that drops to one unit
+    after the rights filter.
+  - The trap: with either input on, the menu's shape depends on the user's rights. The inputs' doc comments say so.
+- **Dec5 (Q5, 2026-11-28): no navbar counterpart of `*sparkShellTab`.**
+  - An app that wants an extra dropdown writes its own `<bs-dropdown-menu>`, or a plain nav item, in
+    `*sparkNavbarMenuEnd`.
+  - The shell needs host tabs only because the accordion finds its tabs through an Angular content query (F8). The
+    navbar finds its dropdowns in the DOM (`nb/libs/mintplayer-ui-core/navbar/src/navbar.ts:243, 441`), so a slot
+    already does that job.
+  - Fleet's demo includes one slotted dropdown, so the E2E test covers it.
+  - S5 is rewritten to check that a slotted dropdown behaves like a generated one.
+- **Dec6 (Q7 and Q7a, 2026-11-28): the store is the single source of truth, and it lives in a top-level entry
+  `@mintplayer/ng-spark/program-units`.** The owner: "single source of truth".
+  - The entry holds the store, the menu types and `SparkReturnNavigationService`, moved out of `services`.
+    - `listRouteFor()` reads the store's groups instead of fetching `/program-units` itself.
+    - `services` cannot read the store: `services` would import `program-units`, which imports `services`.
+  - This amends Dec2 on one point: the menu is data, not layout, because pages use it too. `layout/program-units` is
+    dropped. `layout/program-unit-link` stays under `layout/`.
+  - The layers:
+    - `program-units` imports the root entry, `services`, `pipes` and `models`, none of which import a page entry;
+    - the frames (`layout/*`) and the page entries (`grid`, `po-detail`, `soft-delete`) import `program-units`.
+  - The four importers of the service change one import line each: `grid`, `po-detail`, `soft-delete` and MintPlayer's
+    song page.
+  - The trap: an app with no frame that calls `returnToList()` now creates the store, which then follows the auth state
+    for the app's lifetime. M1's spec covers the store being used without a frame on the page.
+- **Dec7 (Q6b, 2026-11-28): the `SparkApp` template gets a choice between shell and navbar.**
+  - A `Layout` choice parameter in `.template.config/template.json`: `shell` (the default) or `navbar`. It sits next to
+    the existing `Store`, `AuthMode` and `NoClient`.
+  - Conditional markup in the template's `ClientApp/src/app/shell/shell.component.ts`.
+  - A matching `--layout` option on `spark new`.
+  - Tests for both values in `tests/MintPlayer.Spark.Templates.Tests/SparkTemplateGeneratorTests.cs` and
+    `tests/MintPlayer.Spark.Cli.Tests/NewRequestTests.cs`.
+  - The reason: the navbar is a first-class choice for new apps, not just an alternative for the few that look for it.
+
+**Still open:** Q1 (layout) and Q8 (active marking). Both wait for the evidence from S2–S4.
+
 ## 6. Spikes
 
-S2–S4 change one app locally, in the browser through the `playwright_node` tools. That change is reverted and never
-committed.
+S2–S5 change Fleet locally (Dec1) and are checked in the browser through the `playwright_node` tools. That change is
+reverted and never committed.
 
 | # | Question | Where | Done when |
 |---|---|---|---|
-| S1 | **The store.** Move F1's logic into a store provided in root, with no change in behaviour. Does an effect in a root service reload on `SPARK_AUTH_STATE` the way the component's does, on the server and on the client? Does the menu that SSR fetched reach the client without a second fetch (transfer state)? Can `SparkReturnNavigationService` read the store? | ng-spark, on a throwaway branch. `ng/shell/src/spark-program-units.component.spec.ts` is the oracle. | The existing spec passes unchanged against the store, and a paragraph describes the SSR and transfer behaviour. |
-| S2 | **Active marking and styling in a dropdown.** Use one group holding a query unit, an in-app url unit with a query string, and an external unit, in `bs-navbar` 22.35.0. Is the `<a>`'s `.active` and `aria-current` styled inside `bs-dropdown-item`? Does the dropdown's trigger agree with the item under both match options? Does `useBootstrap(bootstrapNavPage)` matter here? | One app's shell, changed locally, in the browser. | A table of case × (item marked, trigger marked, styled). Each gap comes with its fix, or with an ng-bootstrap issue (Q8). |
+| S1 | **The store.** Does an effect in a root service reload on `SPARK_AUTH_STATE` the way the component's does, on the server and on the client? Does the menu that SSR fetched reach the client without a second fetch (transfer state)? What does `listRouteFor()` await when the store has not loaded yet (Dec6)? | ng-spark and the apps' providers, read-only. | A paragraph on each question. M1's spec then encodes the answers. |
+| S2 | **Active marking and styling in a dropdown.** Use one group holding a query unit, an in-app url unit with a query string, and an external unit, in `bs-navbar` 22.35.0. Is the `<a>`'s `.active` and `aria-current` styled inside `bs-dropdown-item`? Does the dropdown's trigger agree with the item under both match options? Does `useBootstrap(bootstrapNavPage)` matter here? | Fleet's shell, changed locally, in the browser. | A table of case × (item marked, trigger marked, styled). Each gap comes with its fix, or with an ng-bootstrap issue (Q8). |
 | S3 | **Layout.** Prototype D1 and D2 in the same app. Check: the action bar on a query list and on a PO detail page; a `#fragment` link that lands below the action bar; the skip link; the first paint after SSR (no shift between `bsNavbarContent`'s 3.5rem and the real height); light and dark themes. | The same app, in the browser. | Pass or fail per layout and per case, each with a screenshot or a measurement. This feeds Q1. |
 | S4 | **Narrow screens and no JavaScript.** At 375 px, check: the collapse with eight groups (does it scroll within the viewport?); the end nav with the auth bar, the language selector, the theme toggle and the bell (F4's one-line assumption). With JavaScript off, check the prerendered collapse and the dropdowns. | The same app, in the browser, with JavaScript on and off. | Pass or fail per component, with the fixes listed for M2. |
-| S5 | **Free content in a dropdown.** Only if Q5 is yes. Can a `bs-dropdown-menu` hold DemoApp's free content without breaking its menu keyboard model, or does that content need a different element, such as a `[bsDropdown]` popup? | ng-bootstrap's source, plus a check in the browser. | An answer and a recommendation. |
+| S5 | **A slotted dropdown (Dec5).** Does a `<bs-dropdown-menu>` rendered through `*sparkNavbarMenuEnd` behave like a generated one? Check the arrow keys and Escape, that it closes on navigation and when the collapse closes, and the active marking of its trigger. | Fleet, in the browser. | Pass or fail per behaviour. A failure reopens Q5. |
 
 ## 7. Milestones (one pull request)
 
-- **M0. Spikes and answers.** Spikes S1–S4 (and S5, if Q5 asks for it). The answers to Q1–Q8, recorded as decisions in a
-  new §5.1.
-- **M1. The store and the link (A1).**
-  - A failing spec for the store first: the sort, the entry rules, empty groups, the reload on auth and on the token.
-  - Then the move. The accordion renders from the store.
+- **M0. Spikes and answers.**
+  - Spikes S1–S5.
+  - Q2–Q7 are answered (Dec1–Dec7, §5.1). Q1 and Q8 wait for S2–S4.
+- **M1. The store and the link (A1, Dec6).**
+  - A failing spec for the store first: the sort, the entry rules, empty groups, the reload on auth and on the token, and
+    use without a frame.
+  - Then the move into `ng-spark/program-units`. The accordion renders from the store.
+  - `SparkReturnNavigationService` moves there and reads the store.
   - `spark-program-units.component.spec.ts` is unchanged and passes.
 - **M2. `<spark-navbar>` (Parts D and E).**
-  - The menu renderer and the slots (per Q2).
+  - The menu renderer with the two flatten inputs (Dec4).
+  - The slots: `layout/slots` and the navbar's own (Dec3).
   - The brand, the theme toggle and the language selector as the default.
   - The skip link and the `<main>` contract (per Q1), with the shared partial for `<main>`'s styles.
   - A spec that mirrors `spark-shell.component.spec.ts`.
-- **M3. Packaging (per Q3).** The entries, the README's table and the apps' imports. The slot renames across the apps and
-  the template (per Q2).
-- **M4. One app on the navbar (per Q6).** If that app is an E2E host, an E2E test checks that:
-  - the menu renders;
-  - a link navigates;
-  - the active page is marked;
-  - the collapse works at 375 px.
+- **M3. Packaging (Dec2, Dec3, Dec6, Dec7).**
+  - The `layout/*` entries and the `program-units` entry; `ng-spark/shell` is removed.
+  - The README's table.
+  - Every app's imports and slot names, plus the importers of the return-navigation service.
+  - The template's `Layout` choice, the `--layout` option of `spark new`, and their tests.
+- **M4. Fleet on the navbar (Dec1).**
+  - Extra program-unit groups, one of them with a single unit and `flattenSingleUnitGroups` on.
+  - A slotted dropdown in `*sparkNavbarMenuEnd` (Dec5).
+  - An E2E test that checks:
+    - the menu renders;
+    - a link navigates;
+    - the active page is marked;
+    - the flattened item and the slotted dropdown both work;
+    - the collapse works at 375 px.
 - **M5. Docs.**
   - `docs/guide-program-units.md` gets a navbar section and a "choosing a frame" table.
   - The slot table (:210-219) gets its missing TopbarActions and Tab rows.
@@ -384,3 +471,14 @@ committed.
   - The guide's slot table.
 
   Wrote this file.
+- **2026-11-28, filing and grilling.** Filed issue #728. The owner answered Q6, Q3, Q2, Q4 (with Q4a), Q5, Q7 (with Q7a)
+  and Q6b, recorded as Dec1–Dec7. Facts checked along the way:
+  - Each app's program-unit groups. Fleet has 1 group of 8 units; MintPlayer has 3 groups.
+  - No E2E test touches the menu.
+  - MintPlayer's own plan asks for a hand-written navbar (`docs/mintplayer_website_plan.md:60`). The owner keeps
+    MintPlayer on the shell.
+  - ng-spark's entry names, and who imports `ng-spark/shell`: every app and the template.
+  - The navbar finds its dropdowns in the DOM, not through content queries (Dec5).
+  - The return-navigation service's importers, and the import graph that rules out reading the store from `services`
+    (Dec6).
+  - The template's existing options and their tests (Dec7).
