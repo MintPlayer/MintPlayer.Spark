@@ -43,8 +43,9 @@ internal partial class ActionsCatalogueLoader : IActionsCatalogueLoader, IDispos
     internal static ActionsCatalogueLoader For(IHostEnvironment hostEnvironment, ITranslationsLoader translationsLoader, IReadOnlyList<SparkActionsLayer>? libraries = null)
         => new(hostEnvironment, Microsoft.Extensions.Logging.Abstractions.NullLogger<ActionsCatalogueLoader>.Instance, translationsLoader) { libraries = libraries };
 
+    // Read first: the lambda captures `this`, so building it is a new delegate on every read (#701 M1).
     private AppLayerSnapshot<ActionsCatalogue> Layer
-        => LazyInitializer.EnsureInitialized(ref layer, () => new(
+        => Volatile.Read(ref layer) ?? LazyInitializer.EnsureInitialized(ref layer, () => new(
             SparkActionLayers.AppLayerName,
             Path.GetDirectoryName(PathFor(hostEnvironment.ContentRootPath)),
             [ConfigFileShape.ActionsFileName],

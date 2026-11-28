@@ -1,0 +1,37 @@
+{
+  "$schema": "https://schemas.spark.mintplayer.com/v15/model.schema.json",
+  "persistentObject": {
+    "id": "34ce0097-d508-4f64-a4e3-5188ce06e25c",
+    "name": "BmCoordinates",
+    "clrType": "MintPlayer.Spark.Benchmarks.Fixture.BmCoordinates",
+    "breadcrumb": "{Latitude}",
+    "tabs": [],
+    "groups": [],
+    "attributes": [
+      {
+        "id": "8bb8e7ff-15f3-433c-b343-cffd0bb47534",
+        "name": "Latitude",
+        "dataType": "decimal",
+        "isRequired": true,
+        "isReadOnly": false,
+        "order": 1,
+        "isArray": false,
+        "showedOn": "Query, PersistentObject",
+        "rules": []
+      },
+      {
+        "id": "3a7d244e-174d-4335-95df-90e33ea50568",
+        "name": "Longitude",
+        "dataType": "decimal",
+        "isRequired": true,
+        "isReadOnly": false,
+        "order": 2,
+        "isArray": false,
+        "showedOn": "Query, PersistentObject",
+        "rules": []
+      }
+    ],
+    "queries": []
+  },
+  "queries": []
+}

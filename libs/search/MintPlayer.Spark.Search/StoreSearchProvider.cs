@@ -147,15 +147,18 @@ internal sealed partial class StoreSearchProvider : ISparkSearchProvider
 
     private abstract class SearchSpec(IReadOnlyList<PropertyInfo> fields)
     {
+        // Read for every row a search scans: compiled getters, made once per spec (#701 M1).
+        private readonly Func<object, object?>[] getters = [.. fields.Select(AccessorCache.GetGetter)];
+
         /// <summary>The rows that hold every word as a substring, in key order, from <paramref name="skip"/> on.</summary>
         public abstract Task<IReadOnlyList<object>> ReadAsync(ISparkSession session, IReadOnlyList<string> words, int skip, int take, CancellationToken cancellationToken);
 
         /// <summary>The searched text of a row, field by field.</summary>
         public IEnumerable<string> Text(object row)
         {
-            foreach (var field in fields)
+            foreach (var getter in getters)
             {
-                switch (field.GetValue(row))
+                switch (getter(row))
                 {
                     case string text:
                         yield return text;

@@ -23,8 +23,9 @@ internal partial class CultureLoader : ICultureLoader, IDisposable
 
     private AppLayerSnapshot<CultureConfiguration>? layer;
 
+    // Read first: the lambda captures `this`, so building it is a new delegate on every read (#701 M1).
     private AppLayerSnapshot<CultureConfiguration> Layer
-        => LazyInitializer.EnsureInitialized(ref layer, () => new(
+        => Volatile.Read(ref layer) ?? LazyInitializer.EnsureInitialized(ref layer, () => new(
             SparkAppData.Relative("culture.json"),
             SparkAppData.Directory(hostEnvironment.ContentRootPath),
             ["culture.json"],

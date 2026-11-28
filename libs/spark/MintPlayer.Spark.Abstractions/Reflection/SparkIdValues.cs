@@ -13,7 +13,9 @@ namespace MintPlayer.Spark.Abstractions.Reflection;
 public static class SparkIdValues
 {
     private static readonly ConcurrentDictionary<Type, Type?> Targets = new();
+    private static readonly ConcurrentDictionary<Type, Type?> CollectionElements = new();
     private static readonly ConcurrentDictionary<Type, Func<string?, object>> Factories = new();
+    private static readonly MethodInfo FactoryOfMethod = typeof(SparkIdValues).GetMethod(nameof(FactoryOf), BindingFlags.NonPublic | BindingFlags.Static)!;
 
     /// <summary>
     /// The entity an id type names: <c>T</c> for <see cref="Id{T}"/> and <c>Id&lt;T&gt;?</c>, otherwise
@@ -34,16 +36,20 @@ public static class SparkIdValues
     /// The element type of a collection of ids (<c>List&lt;Id&lt;T&gt;&gt;</c>, <c>Id&lt;T&gt;[]</c>), or
     /// <see langword="null"/> when <paramref name="type"/> is not one.
     /// </summary>
-    public static Type? CollectionElementOf(Type type)
+    /// <remarks>
+    /// Cached per type: the mapper asks it for every property it writes, and <see cref="Type.GetInterfaces"/> builds a
+    /// new array on each call (#701 M1).
+    /// </remarks>
+    public static Type? CollectionElementOf(Type type) => CollectionElements.GetOrAdd(type, static t =>
     {
-        if (type == typeof(string)) return null;
-        if (type.IsArray) return IsId(type.GetElementType()!) ? type.GetElementType() : null;
-        var enumerable = type.IsGenericType && type.GetGenericTypeDefinition() == typeof(IEnumerable<>)
-            ? type
-            : type.GetInterfaces().FirstOrDefault(static i => i.IsGenericType && i.GetGenericTypeDefinition() == typeof(IEnumerable<>));
+        if (t == typeof(string)) return null;
+        if (t.IsArray) return IsId(t.GetElementType()!) ? t.GetElementType() : null;
+        var enumerable = t.IsGenericType && t.GetGenericTypeDefinition() == typeof(IEnumerable<>)
+            ? t
+            : t.GetInterfaces().FirstOrDefault(static i => i.IsGenericType && i.GetGenericTypeDefinition() == typeof(IEnumerable<>));
         var element = enumerable?.GetGenericArguments()[0];
         return element is not null && IsId(element) ? element : null;
-    }
+    });
 
     /// <summary>
     /// The canonical string of an id value: an <see cref="Id{T}"/> (boxed), a string, or anything else through
@@ -66,12 +72,14 @@ public static class SparkIdValues
             return text;
         if (string.IsNullOrEmpty(text) && Nullable.GetUnderlyingType(propertyType) is not null)
             return null;
-        return Factories.GetOrAdd(Nullable.GetUnderlyingType(propertyType) ?? propertyType, static t =>
-        {
-            var method = t.GetMethod(nameof(Id<object>.FromTrusted), BindingFlags.Public | BindingFlags.Static)!;
-            return s => method.Invoke(null, [s])!;
-        })(text);
+        return Factories.GetOrAdd(
+            Nullable.GetUnderlyingType(propertyType) ?? propertyType,
+            static t => (Func<string?, object>)FactoryOfMethod.MakeGenericMethod(TargetOf(t)!).Invoke(null, null)!)(text);
     }
+
+    // One typed delegate per id type, made once: the call is then direct, with no argument array, where a
+    // MethodInfo.Invoke per id used to be (#701 M1). Every deserialized Id<T> comes through here.
+    private static Func<string?, object> FactoryOf<T>() => static text => Id<T>.FromTrusted(text);
 
     /// <summary>
     /// A collection of ids as their canonical strings, empty ids left out. Accepts any enumerable whose items are ids

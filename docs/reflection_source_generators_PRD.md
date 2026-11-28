@@ -6,8 +6,12 @@ recursively. We might even be able to use the MintPlayer.Mapper."
 Branch: `feat/701-reflection-source-generators`. Companion plan:
 [`reflection_source_generators_plan.md`](reflection_source_generators_plan.md). **One pull request** for all of it.
 
-**Status (2026-11-28):** investigation done; nothing measured yet. Spikes not started. The owner accepted Q1–Q3 as
-proposed. Q4 (MintPlayer.Mapper's unfinished `[MapAsDictionary]`) is open; it decides Spike B's shape, not M0 or M1.
+**Status (2026-11-28):** M0 measured (see [M0 baseline](#m0-baseline-measured-2026-11-28)); M1 under way. Q1–Q4 are
+decided: Q1–Q3 as proposed, Q4 for Spark's own generator. Spikes not started.
+
+> *Superseded status, kept for the record:* "investigation done; nothing measured yet. Spikes not started. The owner
+> accepted Q1–Q3 as proposed. Q4 (MintPlayer.Mapper's unfinished `[MapAsDictionary]`) is open; it decides Spike B's
+> shape, not M0 or M1."
 
 ---
 
@@ -15,6 +19,10 @@ proposed. Q4 (MintPlayer.Mapper's unfinished `[MapAsDictionary]`) is open; it de
 
 Make a running Spark application spend less time per request in reflection. Use a source generator where it beats
 the alternatives, and a plain fix where that is enough.
+
+**Widened (owner, 2026-11-28):** "any other performance optimizations are welcome too". A hot spot the benchmark
+exposes is in scope even when it has nothing to do with reflection, under the same rule as the rest: measured before and
+after, and recorded here with its numbers.
 
 **The investigation's short answer: yes, but less than the issue suggests, and not mostly through generators.**
 Spark already caches almost all of its reflection, through `ReflectionCache` and `AccessorCache`'s compiled delegates.
@@ -34,9 +42,90 @@ Each generator then ships only if its spike shows a gain against the baseline *a
 
 ---
 
+## M0 baseline (measured 2026-11-28)
+
+**Setup.** Intel i7-11370H (4 cores, 8 threads), Windows 11 10.0.26300, .NET 11.0.0 (SDK 11.0.100), BenchmarkDotNet
+0.15.8 with the InProcess toolchain, commit `868b71b70` plus the then-uncommitted harness. The harness is
+`benchmarks/MintPlayer.Spark.Benchmarks` (its README has the commands). Every scenario runs on the in-memory provider,
+with a fixture model written by `--spark-synchronize-model`. The machine was not idle: an HR host ran alongside, so the
+timings carry noise. **Allocations are deterministic and are the steadier signal**; the timings are medians.
+
+### Micro-benchmarks (B1–B4, `--job short`)
+
+| Id | Benchmark | Mean | Error | Allocated |
+|---|---|---:|---:|---:|
+| B1 | `EntityToPo_Page50`: 50 orders to POs | 674.9 µs | ±415.8 µs | 881.96 KB |
+| B2 | `PoToEntity`: one order with three lines, an address and an id list | 20.1 µs | ±32.8 µs | 10.93 KB |
+| B3 | `Reflective_IsAllowed_x50`: through `MethodInfo.Invoke` | 11,210.9 ns | ±8,667 ns | 12,472 B |
+| B3 | `Direct_IsAllowed_x50`: the typed interface | 133.1 ns | ±71.8 ns | 72 B |
+| B4 | `Serialize_SinglePo` | 44.3 µs | ±130 µs | 21.53 KB |
+
+### Whole requests (B5: TestServer, in-memory, 50 orders seeded, 20 iterations)
+
+| Request | Median | Mean | Min–max | Allocated |
+|---|---:|---:|---:|---:|
+| `QueryPage50`: `POST /spark/queries/execute`, one page of 50 | 10,342.8 µs | 14,410 µs | 7,802–28,835 µs | 3,046.21 KB |
+| `LoadPo`: `POST /spark/po/load` | 430.0 µs | 428.3 µs | 288–592 µs | 193.35 KB |
+| `SavePo`: `POST /spark/po/update` | 2,212.6 µs | 2,315.7 µs | 1,630–3,204 µs | 970.27 KB |
+
+The requests go through `SparkClient.SendAsync` with pre-serialized bodies and read the response as bytes, so the
+client's own JSON work is not in the number (the save still deserializes its response, for the next etag).
+
+### Cold start (B6: median of 10 fresh processes)
+
+| Phase | Median | Range |
+|---|---:|---:|
+| process start → `Main` | 103 ms | 74–159 ms |
+| host start | 979 ms | 874–1,422 ms |
+| seed | 110 ms | 84–132 ms |
+| first query | 521 ms | 379–665 ms |
+| second query | 59 ms | 42–110 ms |
+
+**B7** (one message through `MessageProcessor`) is not built yet. It only decides Spike E, and is built before that
+decision.
+
+### What each group can affect at most (M0's exit)
+
+- **B1, entity → PO:** 675 µs, about **6.5 %** of the query's 10.3 ms median, but 882 KB, **29 %** of its
+  allocations. This is the mapping a Spike B generator would replace, so Spike B's ceiling is a few percent of a query's
+  time.
+- **B2, PO → entity:** 20 µs, about **0.9 %** of the save's 2.2 ms median, and 11 KB, **1.1 %** of its allocations.
+- **B3, hook dispatch:** reflection adds 11.1 µs per hook per 50 rows, 0.22 µs a call. A query calls two hooks per
+  row, so that is about 22 µs, **0.2 %** of the query, and about 25 KB, 0.8 % of its allocations. **Spike A cannot clear
+  Q2's whole-request gate on time.** It stays in the plan only for its allocations and for the code it deletes.
+
+### Deviations from the plan
+
+- **B5 runs 20 iterations, not `ShortRun`'s 3.** With 3, the error was ±72 ms on a 15 ms mean. Even 20 showed two
+  modes, about 60 ms and then about 20 ms from the 15th iteration on, because of the machine's load. So the table
+  reports median, min and max.
+- **B5 seeds one page, 50 orders, not 200.** The in-memory provider maps every row of the collection before paging
+  (F1), so with 200 orders the query measured the in-memory provider rather than Spark: 51.9 ms and 8,975 KB.
+
+### Findings from the allocation profile
+
+`--alloc-profile query 200` attributes a request's allocations by type, from the runtime's `GCAllocationTick` events.
+The query allocated 3,310.9 KB a request under the profiler.
+
+- **F1 — The in-memory provider maps the whole collection before it pages.** `InMemorySparkQueryProvider.IsStoreQuery`
+  is `false`, so `QueryExecutor` takes the in-memory path: every secured row is mapped, then paged. The RavenDB and
+  relational providers page in the store when `mayPageInDatabase` holds. This affects only the demo and test provider.
+- **F2 — A `ReflectionCache` hit allocated.** Each tier's `GetOrAdd` lambda captured `factory`, so every call
+  allocated a closure and a delegate, hit or miss. That was about 386 KB of the query's 3,311 KB (12 %). M1 fixes it.
+- **F3 — Every read of a layered loader allocated a delegate.** `LazyInitializer.EnsureInitialized(ref layer, () => …)`
+  builds its lambda (it captures `this`) on every read. That cost 60 KB a query for the model and 5.2 KB a load for
+  security. Six loaders share the pattern. M1 fixes it.
+- **F4 — The model's lookups by CLR type and by name were scans.** `FirstOrDefault` allocated a predicate and a boxed
+  enumerator on each call, about 43 + 39 KB a query. M1 makes them dictionaries.
+
+---
+
 ## Measured starting point
 
-There are no numbers yet; M0 produces them. Below is what the 2026-11-28 survey found in the code. Lines marked ✔
+> *Superseded, kept for the record:* "There are no numbers yet; M0 produces them." See
+> [M0 baseline](#m0-baseline-measured-2026-11-28).
+
+Below is what the 2026-11-28 survey found in the code. Lines marked ✔
 were re-read and confirmed while writing this PRD. The others come from three read-only survey passes, and M0
 re-verifies each one before it is touched.
 
@@ -124,7 +213,7 @@ how fast the *test suite* runs. No project sets `PublishAot`, `IsAotCompatible`,
 
 ## Non-goals
 
-- MintPlayer.Mapper, unless the owner chooses it in Q4 (D1).
+- MintPlayer.Mapper (D1; the owner chose Spark's own generator in Q4).
 - Replacing RavenDB's or EF Core's materialization.
 - Native AOT and trimming, unless the owner says otherwise (Q3).
 - The Angular client.
@@ -136,7 +225,7 @@ how fast the *test suite* runs. No project sets `PublishAot`, `IsAotCompatible`,
 Every decision below was made by Claude on technical grounds on 2026-11-28, from the investigation, and is a proposal
 until the owner confirms it. Later findings supersede a decision in place, and the superseded text stays visible.
 
-### D1 — MintPlayer.Mapper: not as released; finishing its `[MapAsDictionary]` is Q4
+### D1 — MintPlayer.Mapper: not used; Spark builds its own generator (Q4, decided by the owner)
 
 > **Superseded (2026-11-28, same day).** The first version of this decision said "Mapper has no dictionary or
 > property-bag target". That holds for master and for every released package, but not for the repository: the owner
@@ -231,9 +320,11 @@ Q1–Q3 were answered on 2026-11-28: the owner accepted all three proposals as w
   never feels is complexity without benefit.
 - **Q3 — Is Native AOT or trimming a goal?** ✅ **Decided (owner, 2026-11-28): no.** The RavenDB client (Newtonsoft) and
   the expression-tree query pipeline make it a separate project.
-- **Q4 — Spark's own accessor generator, or finish MintPlayer.Mapper's `[MapAsDictionary]`?** Open. Proposal: Spark's own
-  generator, for the six gaps in D1. The `mapper-dictionary` sketch targets exactly this case, though, so it is the
-  owner's call. Choosing Mapper means:
+- **Q4 — Spark's own accessor generator, or finish MintPlayer.Mapper's `[MapAsDictionary]`?** ✅ **Decided (owner,
+  2026-11-28): Spark's own generator.** D1's proposal stands, so Spike B builds the app-side generator (D5); no issue is
+  filed in `MintPlayer.Dotnet.Tools`. The question as it was put: Spark's own generator, for the six gaps in D1. The
+  `mapper-dictionary` sketch targets exactly this case, though, so it is the owner's call. Choosing Mapper would have
+  meant:
   - an issue in `MintPlayer.Dotnet.Tools`;
   - Spike B waits for that release;
   - Spike B shrinks to the `Type` → `MapToX` registry plus the parity test.

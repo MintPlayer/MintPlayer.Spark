@@ -4,9 +4,13 @@ Companion to [`reflection_source_generators_PRD.md`](reflection_source_generator
 Branch: `feat/701-reflection-source-generators`. **One pull request**: the benchmark, the cache fixes and every spike
 that passes its gate land together.
 
-**Status (2026-11-28):** not started. The owner accepted Q1–Q3, so M0 can start: the project goes in
-`benchmarks/MintPlayer.Spark.Benchmarks`, the gate is ≥ 20 % plus a whole-request effect, and AOT is out of scope.
-Spike B's shape waits on Q4: Spark's own generator, or MintPlayer.Mapper's unfinished `[MapAsDictionary]`.
+**Status (2026-11-28):** M0 done; its baseline is in the PRD. M1 under way: items 1–9 are written, plus the same
+closure fix in every layered loader (PRD F3) and the per-call cache keys of `ActionsResolver`, `SparkTypeResolver` and
+`InvokeQueryableInt`. Q4 is decided: Spark's own generator.
+
+> *Superseded status, kept for the record:* "not started. The owner accepted Q1–Q3, so M0 can start: the project goes
+> in `benchmarks/MintPlayer.Spark.Benchmarks`, the gate is ≥ 20 % plus a whole-request effect, and AOT is out of
+> scope. Spike B's shape waits on Q4: Spark's own generator, or MintPlayer.Mapper's unfinished `[MapAsDictionary]`."
 
 ---
 

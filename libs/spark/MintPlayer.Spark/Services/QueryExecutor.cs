@@ -650,11 +650,7 @@ internal sealed record DatabasePage(int TotalItems);
             var typedIds = SparkIdValues.ToCollection(typeof(List<>).MakeGenericType(declaredId.PropertyType), ids);
             var contains = typedIds.GetType().GetMethod(nameof(List<object>.Contains))!;
             var lambda = Expression.Lambda(Expression.Call(SparkExpressions.Captured(typedIds, typedIds.GetType()), contains, idAccess), parameter);
-            var where = typeof(Queryable).GetMethods()
-                .First(m => m.Name == nameof(Queryable.Where)
-                         && m.GetParameters()[1].ParameterType.GetGenericArguments()[0].GetGenericArguments().Length == 2)
-                .MakeGenericMethod(elementType);
-            return where.Invoke(null, [source, lambda])!;
+            return QueryableWhere(elementType).Invoke(null, [source, lambda])!;
         }
 
         if (declaredId is { CanRead: true } && declaredId.PropertyType == typeof(string)
@@ -2494,10 +2490,12 @@ internal sealed record DatabasePage(int TotalItems);
     /// <summary>The <c>Skip</c>/<c>Take</c> shape: one source, one int.</summary>
     private static object InvokeQueryableInt(string name, object queryable, Type elementType, int value)
     {
-        var method = ReflectionCache.GetOrAdd<(string Op, Type Entity), MethodInfo>(
-            ($"QueryExecutor.Queryable{name}", elementType),
-            k => typeof(Queryable).GetMethods()
-                .First(m => m.Name == name
+        // The method name is part of the key rather than interpolated into it, and the factory is static: a hit then
+        // allocates neither a key string nor a closure (#701 M1).
+        var method = ReflectionCache.GetOrAdd<(string Op, string Method, Type Entity), MethodInfo>(
+            ("QueryExecutor.QueryableInt", name, elementType),
+            static k => typeof(Queryable).GetMethods()
+                .First(m => m.Name == k.Method
                     && m.GetParameters().Length == 2
                     && m.GetParameters()[1].ParameterType == typeof(int))
                 .MakeGenericMethod(k.Entity));

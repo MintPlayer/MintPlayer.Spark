@@ -65,6 +65,9 @@
     <Project Path="apps/SqlDemo/SqlDemo.Library/SqlDemo.Library.csproj" />
     <Project Path="apps/SqlDemo/SqlDemo/SqlDemo.csproj" />
   </Folder>
+  <Folder Name="/benchmarks/">
+    <Project Path="benchmarks/MintPlayer.Spark.Benchmarks/MintPlayer.Spark.Benchmarks.csproj" />
+  </Folder>
   <Folder Name="/libs/" />
   <Folder Name="/libs/all_features/">
     <Project Path="libs/all_features/MintPlayer.Spark.AllFeatures.SourceGenerators/MintPlayer.Spark.AllFeatures.SourceGenerators.csproj" />

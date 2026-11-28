@@ -1,0 +1,48 @@
+{
+  "$schema": "https://schemas.spark.mintplayer.com/v15/model.schema.json",
+  "persistentObject": {
+    "id": "8420f921-2258-4a7e-b750-4a7ee1878ac0",
+    "name": "BmLine",
+    "clrType": "MintPlayer.Spark.Benchmarks.Fixture.BmLine",
+    "breadcrumb": "{Product}",
+    "tabs": [],
+    "groups": [],
+    "attributes": [
+      {
+        "id": "df70abaf-9aa2-4c53-b756-c02bce2fa236",
+        "name": "Price",
+        "dataType": "decimal",
+        "isRequired": true,
+        "isReadOnly": false,
+        "order": 3,
+        "isArray": false,
+        "showedOn": "Query, PersistentObject",
+        "rules": []
+      },
+      {
+        "id": "c34703da-d2f8-41e9-92da-3308df150e24",
+        "name": "Product",
+        "dataType": "string",
+        "isRequired": false,
+        "isReadOnly": false,
+        "order": 1,
+        "isArray": false,
+        "showedOn": "Query, PersistentObject",
+        "rules": []
+      },
+      {
+        "id": "f458df5b-16d6-4902-86e5-9100a2d2e4c2",
+        "name": "Quantity",
+        "dataType": "number",
+        "isRequired": true,
+        "isReadOnly": false,
+        "order": 2,
+        "isArray": false,
+        "showedOn": "Query, PersistentObject",
+        "rules": []
+      }
+    ],
+    "queries": []
+  },
+  "queries": []
+}

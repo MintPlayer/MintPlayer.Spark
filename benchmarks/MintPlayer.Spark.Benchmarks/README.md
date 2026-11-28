@@ -1,0 +1,80 @@
+# MintPlayer.Spark.Benchmarks
+
+The performance baseline for #701, which replaces reflection with source generators where a generator pays off. The
+numbers and decisions are in [`docs/reflection_source_generators_PRD.md`](../../docs/reflection_source_generators_PRD.md);
+the milestones are in [`docs/reflection_source_generators_plan.md`](../../docs/reflection_source_generators_plan.md).
+
+**Local only, never in CI** (PRD Q1). Shared runners are too noisy for timings, and CI runs cost money. The project is
+not named `*.Tests`, so the catch-all "Other suites" job never picks it up.
+
+## Scenarios
+
+| Id | Class / runner | Measures |
+|---|---|---|
+| B1 | `MappingBenchmarks.EntityToPo_Page50` | entity → PersistentObject for a page of 50 orders (`ISystemEntityMapper`) |
+| B2 | `MappingBenchmarks.PoToEntity` | PersistentObject → entity for one order |
+| B3 | `HookDispatchBenchmarks` | an actions-class hook called 50 times: today's `MethodInfo.Invoke` vs a direct call through `IPersistentObjectActions<T>` |
+| B4 | `SerializationBenchmarks` | System.Text.Json writing the query endpoint's own `QueryResult` (50 rows) and one PO, with the host's HTTP JSON options |
+| B5 | `WholeRequestBenchmarks` | a query page of 50, a PO load and a PO save, through TestServer: raw requests, the response read as bytes |
+| B6 | `--cold-start` | host start, seed, first and second query, each in a fresh process (median of N) |
+
+The fixture (`Fixture/`) is one app: an `Order` with one property per mapping branch (strings, the numeric kinds,
+boolean, dates, an enum, a reference, a reference list, an AsDetail collection and an AsDetail object). It runs on the
+in-memory database, so the numbers are Spark's own cost, not RavenDB's. The generators are referenced as an app
+references them, so the code under measurement includes what they emit.
+
+The model (`App_Data/Model/*.json`) is written by Spark's own synchronizer, never by hand. After changing an entity in
+`Fixture/`, run it again:
+
+```shell
+dotnet run -c Release --project benchmarks/MintPlayer.Spark.Benchmarks -- --spark-synchronize-model
+```
+
+B5 seeds exactly one page (50 orders). The in-memory provider maps every row of a collection before it pages (PRD
+finding F1), so a bigger collection would measure the provider rather than Spark.
+
+## Running
+
+Always from the repository root, in Release. Close what you can first; another host or build running on the machine
+shows up in the numbers.
+
+```shell
+# Everything, ShortRun, in-process (a few minutes)
+dotnet run -c Release --project benchmarks/MintPlayer.Spark.Benchmarks -- --filter "*" --job short --inProcess
+
+# One class
+dotnet run -c Release --project benchmarks/MintPlayer.Spark.Benchmarks -- --filter "*HookDispatch*" --job short --inProcess
+
+# Does every benchmark still run? (one iteration each, not a timing)
+dotnet run -c Release --project benchmarks/MintPlayer.Spark.Benchmarks -- --filter "*" --job dry --inProcess
+
+# B5: ShortRun's 3 iterations are too few for a whole request; the PRD's numbers use 20
+dotnet run -c Release --project benchmarks/MintPlayer.Spark.Benchmarks -- --filter "*WholeRequest*" --inProcess --warmupCount 5 --iterationCount 20 --launchCount 1
+
+# B6: cold start, median of 10 fresh processes
+dotnet run -c Release --project benchmarks/MintPlayer.Spark.Benchmarks -- --cold-start 10
+```
+
+### Finding where a request spends
+
+Two profilers run a B5 request in a loop (`query`, `load` or `save`, N times after 20 warm-ups) and print markdown
+tables:
+
+```shell
+# Which types a request allocates (the runtime's allocation ticks, by type; no stacks)
+dotnet run -c Release --project benchmarks/MintPlayer.Spark.Benchmarks -- --alloc-profile save 200
+
+# Where in Spark it allocates (alloc) or spends CPU (cpu): the process traces itself over EventPipe
+dotnet run -c Release --project benchmarks/MintPlayer.Spark.Benchmarks -- --trace-profile save 200 alloc
+dotnet run -c Release --project benchmarks/MintPlayer.Spark.Benchmarks -- --trace-profile query 200 cpu
+```
+
+`--trace-profile` charges each sample to the first `MintPlayer.Spark.*` frame on its stack, and inclusively to every
+Spark frame on it. It writes the trace to `%TEMP%/spark-bench-*.nettrace`, which PerfView or `dotnet-trace` can open.
+Both profilers measure the code in the working tree, so they show where to look, not a baseline.
+
+A full BenchmarkDotNet run (no `--job short`) takes much longer and is rarely needed: every spike is judged on the
+same ShortRun settings as the baseline it is compared with.
+
+BenchmarkDotNet writes its reports to `BenchmarkDotNet.Artifacts/` in the working directory unless `--artifacts <dir>`
+says otherwise; don't commit them. Copy the summary tables into the PRD instead.

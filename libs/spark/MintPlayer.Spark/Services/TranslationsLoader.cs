@@ -47,8 +47,9 @@ internal partial class TranslationsLoader : ITranslationsLoader, IDisposable
     internal static TranslationsLoader For(IHostEnvironment hostEnvironment, IReadOnlyList<SparkTranslationsLayer>? libraries = null, ILogger<TranslationsLoader>? logger = null)
         => new(hostEnvironment, logger ?? Microsoft.Extensions.Logging.Abstractions.NullLogger<TranslationsLoader>.Instance) { libraries = libraries };
 
+    // Read first: the lambda captures `this`, so building it is a new delegate on every read (#701 M1).
     private AppLayerSnapshot<IReadOnlyDictionary<string, TranslatedString>> Layer
-        => LazyInitializer.EnsureInitialized(ref layer, () => new(
+        => Volatile.Read(ref layer) ?? LazyInitializer.EnsureInitialized(ref layer, () => new(
             SparkTranslations.AppLayerName,
             Path.GetDirectoryName(SparkTranslations.PathFor(hostEnvironment.ContentRootPath)),
             ["translations.json"],
