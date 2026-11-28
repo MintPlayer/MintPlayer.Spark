@@ -124,10 +124,21 @@ public static class RavenIdQueryRewriter
             return finder.Found;
         }
 
-        private static object? Evaluate(Expression expression)
-            => expression is ConstantExpression constant
-                ? constant.Value
-                : Expression.Lambda(expression).Compile().DynamicInvoke();
+        /// <summary>The value of a parameter-free expression.</summary>
+        /// <remarks>
+        /// The value side of an id comparison is almost always a captured variable, <c>p.Id == ann.Id</c> or
+        /// <c>wanted.Contains(p.Id)</c>: a chain of fields and properties over the compiler's closure object. Such a
+        /// chain is read member by member, where a delegate used to be compiled for it on every query (#701 M1). Anything
+        /// else still compiles.
+        /// </remarks>
+        private static object? Evaluate(Expression expression) => expression switch
+        {
+            ConstantExpression constant => constant.Value,
+            MemberExpression { Member: FieldInfo field } member => field.GetValue(member.Expression is { } owner ? Evaluate(owner) : null),
+            MemberExpression { Member: PropertyInfo property } member when property.GetIndexParameters().Length == 0
+                => property.GetValue(member.Expression is { } owner ? Evaluate(owner) : null),
+            _ => Expression.Lambda(expression).Compile().DynamicInvoke(),
+        };
 
         private static string? Text(Expression expression) => SparkIdValues.ToText(Evaluate(expression));
     }

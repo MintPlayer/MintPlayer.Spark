@@ -30,8 +30,9 @@ internal partial class LookupReferenceDiscoveryService : ILookupReferenceDiscove
 
     public LookupReferenceDiscoveryService()
     {
-        // Discover lookup references from all loaded assemblies
-        foreach (var assembly in AppDomain.CurrentDomain.GetAssemblies())
+        // Only an assembly built on Spark can declare a lookup reference. Reading every loaded assembly's types loaded the
+        // whole runtime's (#701 Spike D).
+        foreach (var assembly in SparkAssemblies.DependingOnSpark())
         {
             try
             {

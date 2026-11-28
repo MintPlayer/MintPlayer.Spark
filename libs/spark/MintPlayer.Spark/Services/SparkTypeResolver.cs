@@ -39,11 +39,13 @@ internal partial class SparkTypeResolver : ISparkTypeResolver
         if (clrType is null) return null; // JSON-only virtual type: resolves to nothing
 
         // Cached (nulls too) because the miss path walks every loaded assembly, and a miss is
-        // the common case for the first lookup of each type in an app with many assemblies.
-        return ReflectionCache.GetOrAdd<Type?>(
-            $"resolveType|{clrType}",
-            () =>
+        // the common case for the first lookup of each type in an app with many assemblies. Keyed by a tuple, with a
+        // static factory, so a hit allocates no key string and no closure: the mapper resolves per row (#701 M1).
+        return ReflectionCache.GetOrAdd<(string Op, string ClrType), Type?>(
+            ("SparkTypeResolver.Resolve", clrType),
+            static key =>
             {
+                var clrType = key.ClrType;
                 var type = Type.GetType(clrType);
                 if (type != null) return type;
 

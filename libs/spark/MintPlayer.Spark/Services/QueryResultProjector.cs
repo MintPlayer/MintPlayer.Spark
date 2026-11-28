@@ -247,13 +247,19 @@ internal sealed partial class QueryResultProjector : IQueryResultProjector
                     $"row type's identity is wrong.");
             }
 
+            // Loops, not LINQ: this runs per cell of every page, and a lambda per cell allocated a closure and a
+            // delegate each time (#701, PRD F6).
+            var values = new QueryResultItemValue[columns.Count];
+            for (var i = 0; i < values.Length; i++)
+                values[i] = ToValue(row, columns[i]);
+
             items.Add(new QueryResultItem
             {
                 Id = row.Id,
                 Breadcrumb = row.Breadcrumb ?? row.Name,
                 Etag = etags is not null && etags.TryGetValue(row.Id, out var etag) ? etag : null,
                 Href = links?.DetailPath(row),
-                Values = [.. columns.Select(column => ToValue(row, column))],
+                Values = values,
             });
         }
 
@@ -265,8 +271,7 @@ internal sealed partial class QueryResultProjector : IQueryResultProjector
         // Matched by name, as the client's cell lookup did. An attribute absent from this row —
         // projection-only, or dropped by redaction — yields an empty cell rather than a missing key,
         // so a renderer always receives a value object for every declared column.
-        var attribute = row.Attributes
-            .FirstOrDefault(a => string.Equals(a.Name, column.Name, StringComparison.Ordinal));
+        var attribute = AttributeNamed(row.Attributes, column.Name);
 
         if (attribute is null)
             return new QueryResultItemValue { Key = column.Name };
@@ -303,5 +308,16 @@ internal sealed partial class QueryResultProjector : IQueryResultProjector
             // A file cell's url is signed as it is written (SparkFileUrls.SignCell), for this row's document (#700 D15).
             FileOwner = attribute.Value is SparkFile or IEnumerable<SparkFile> ? (row.ObjectTypeId, row.Id!) : null,
         };
+    }
+
+    /// <summary>The first attribute with this name (ordinal), as <c>FirstOrDefault</c> found it.</summary>
+    private static PersistentObjectAttribute? AttributeNamed(IReadOnlyList<PersistentObjectAttribute> attributes, string name)
+    {
+        for (var i = 0; i < attributes.Count; i++)
+        {
+            if (string.Equals(attributes[i].Name, name, StringComparison.Ordinal))
+                return attributes[i];
+        }
+        return null;
     }
 }

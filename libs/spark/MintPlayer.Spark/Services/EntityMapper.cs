@@ -7,6 +7,7 @@ using MintPlayer.Spark.Abstractions.Storage;
 using System.Drawing;
 using System.Globalization;
 using System.Reflection;
+using System.Runtime.CompilerServices;
 using System.Text.Json;
 using System.Text.Json.Serialization.Metadata;
 
@@ -353,7 +354,7 @@ internal partial class EntityMapper : IEntityMapper
             var def = modelLoader.GetEntityTypeByClrType(entityType.FullName ?? entityType.Name);
             breadcrumb = EmbeddedBreadcrumbRenderer.Render(
                 entity, def, breadcrumbs, options?.Breadcrumb.ReferenceSeparator ?? ", ",
-                modelLoader.GetEntityTypeByClrType, blanked);
+                entityTypeByClrType ??= modelLoader.GetEntityTypeByClrType, blanked);
         }
 
         // A document's own blanked tokens, for its embedded rows below; a row inherits its owner's.
@@ -364,8 +365,12 @@ internal partial class EntityMapper : IEntityMapper
         // object by (`obj.Parent?.Name == "Account"`).
         po.Breadcrumb = breadcrumb;
 
-        foreach (var attribute in po.Attributes)
+        // An indexed loop: a foreach over the IReadOnlyList boxes its enumerator, per object and AsDetail row (#701,
+        // PRD F7).
+        var attributes = po.Attributes;
+        for (var i = 0; i < attributes.Count; i++)
         {
+            var attribute = attributes[i];
             // Dot-notation names (nested paths) are not populated here — reserved for
             // cross-field path access where PersistentObjectAttributeAsDetail isn't the
             // right fit.
@@ -640,6 +645,12 @@ internal partial class EntityMapper : IEntityMapper
 
     private FileScope? fileScope;
 
+    /// <summary>
+    /// <c>modelLoader.GetEntityTypeByClrType</c> as a delegate, made once: an instance method group converts to a new
+    /// delegate at every use, here once per embedded breadcrumb (#701, PRD F7).
+    /// </summary>
+    private Func<string, EntityTypeDefinition?>? entityTypeByClrType;
+
     public async Task PopulateObjectValuesAsync(PersistentObject po, object entity,
         ISparkSession? session = null, CancellationToken cancellationToken = default)
     {
@@ -739,20 +750,30 @@ internal partial class EntityMapper : IEntityMapper
     /// callers in that path have already bypassed the framework's contract.
     /// </para>
     /// </summary>
-    private Dictionary<string, EntityAttributeDefinition>? GetSchemaAttributeMap(Type entityType)
+    private IReadOnlyDictionary<string, EntityAttributeDefinition>? GetSchemaAttributeMap(Type entityType)
     {
         var clrTypeName = entityType.FullName ?? entityType.Name;
         var entityTypeDef = modelLoader.GetEntityTypeByClrType(clrTypeName);
-        if (entityTypeDef?.Attributes is null)
+        if (entityTypeDef?.Attributes is not { } attributes)
             return null;
-        var map = new Dictionary<string, EntityAttributeDefinition>(StringComparer.Ordinal);
-        foreach (var def in entityTypeDef.Attributes)
-            map[def.Name] = def;
-        return map;
+        return SchemaAttributeMaps.GetValue(attributes, static attributes =>
+        {
+            var map = new Dictionary<string, EntityAttributeDefinition>(StringComparer.Ordinal);
+            foreach (var def in attributes)
+                map[def.Name] = def;
+            return map;
+        });
     }
 
+    /// <summary>
+    /// The by-name map of a model type's attributes, built once per attributes array rather than on every save and every
+    /// AsDetail row (#701 M1). Keyed by the array itself: the model loader hands out the same array until a reload
+    /// replaces its definitions, and a replaced array is a new key, so a reload can never be answered from a stale map.
+    /// </summary>
+    private static readonly ConditionalWeakTable<EntityAttributeDefinition[], Dictionary<string, EntityAttributeDefinition>> SchemaAttributeMaps = new();
+
     private static bool IsWritableBySchema(PersistentObjectAttribute attribute,
-        Dictionary<string, EntityAttributeDefinition>? schemaAttributes)
+        IReadOnlyDictionary<string, EntityAttributeDefinition>? schemaAttributes)
     {
         if (schemaAttributes is null) return true;
         if (!schemaAttributes.TryGetValue(attribute.Name, out var def))
@@ -1135,6 +1156,12 @@ internal partial class EntityMapper : IEntityMapper
 
     /// <summary>Plain options for copying and comparing row values: every property, as stored.</summary>
     private static readonly JsonSerializerOptions RowComparisonOptions = new();
+
+    /// <summary>
+    /// For coercing an in-process collection into a collection property. Built once: a new
+    /// <see cref="JsonSerializerOptions"/> per call resolved the target's contract again on every write (#701 M1).
+    /// </summary>
+    private static readonly JsonSerializerOptions CollectionCoercionOptions = new() { PropertyNameCaseInsensitive = true };
 
     /// <summary>
     /// The rows currently stored on <paramref name="entity"/>, keyed so an incoming row can claim
@@ -1526,9 +1553,7 @@ internal partial class EntityMapper : IEntityMapper
         {
             try
             {
-                var json = JsonSerializer.Serialize(value);
-                using var tmpDoc = JsonDocument.Parse(json);
-                setter(entity, tmpDoc.RootElement.Deserialize(targetType, new JsonSerializerOptions { PropertyNameCaseInsensitive = true }));
+                setter(entity, JsonSerializer.SerializeToElement(value).Deserialize(targetType, CollectionCoercionOptions));
             }
             catch
             {

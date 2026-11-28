@@ -61,16 +61,31 @@ internal partial class ModelLoader : IModelLoader, IDisposable
 
     private AppLayerSnapshot<ModelData>? layer;
 
-    private sealed record ModelData(Dictionary<Guid, EntityTypeDefinition> ById, Dictionary<string, EntityTypeDefinition> ByAlias, List<SparkQuery> Queries);
+    /// <param name="ByClrType">
+    /// Built from <paramref name="ById"/> in its order, keeping the first of duplicates: exactly what the
+    /// <c>FirstOrDefault</c> scan it replaced returned (#701 M1). Inside the record, so a labels reload swaps it with the
+    /// rest.
+    /// </param>
+    /// <param name="ByName">The same, case-insensitively by name.</param>
+    private sealed record ModelData(
+        Dictionary<Guid, EntityTypeDefinition> ById,
+        Dictionary<string, EntityTypeDefinition> ByAlias,
+        Dictionary<string, EntityTypeDefinition> ByClrType,
+        Dictionary<string, EntityTypeDefinition> ByName,
+        List<SparkQuery> Queries);
 
-    private ModelData Data
+    // Read on every lookup, so the hit is kept free of allocations: a lambda capturing `this`, as the
+    // EnsureInitialized call used to be written here, is a new delegate on every read (#701 M1).
+    private ModelData Data => (Volatile.Read(ref layer) ?? InitializeLayer()).Current;
+
+    private AppLayerSnapshot<ModelData> InitializeLayer()
         => LazyInitializer.EnsureInitialized(ref layer, () => new(
             "the model's labels",
             directory: null,
             [],
             LoadData,
             logger,
-            labels: translationsLoader)).Current;
+            labels: translationsLoader));
 
     private ModelData LoadData()
     {
@@ -147,7 +162,16 @@ internal partial class ModelLoader : IModelLoader, IDisposable
             }
         }
 
-        return new ModelData(byId, byAlias, allQueries);
+        var byClrType = new Dictionary<string, EntityTypeDefinition>(StringComparer.Ordinal);
+        var byName = new Dictionary<string, EntityTypeDefinition>(StringComparer.OrdinalIgnoreCase);
+        foreach (var entityType in byId.Values)
+        {
+            if (entityType.ClrType is { } clrType)
+                byClrType.TryAdd(clrType, entityType);
+            byName.TryAdd(entityType.Name, entityType);
+        }
+
+        return new ModelData(byId, byAlias, byClrType, byName, allQueries);
     }
 
     /// <summary>
@@ -271,10 +295,10 @@ internal partial class ModelLoader : IModelLoader, IDisposable
         => Data.ById.TryGetValue(id, out var entityType) ? entityType : null;
 
     public EntityTypeDefinition? GetEntityTypeByClrType(string clrType)
-        => Data.ById.Values.FirstOrDefault(e => e.ClrType == clrType);
+        => clrType is not null && Data.ByClrType.TryGetValue(clrType, out var entityType) ? entityType : null;
 
     public EntityTypeDefinition? GetEntityTypeByName(string name)
-        => Data.ById.Values.FirstOrDefault(e => string.Equals(e.Name, name, StringComparison.OrdinalIgnoreCase));
+        => name is not null && Data.ByName.TryGetValue(name, out var entityType) ? entityType : null;
 
     public EntityTypeDefinition? GetEntityTypeByAlias(string alias)
         => Data.ByAlias.TryGetValue(alias, out var entityType) ? entityType : null;

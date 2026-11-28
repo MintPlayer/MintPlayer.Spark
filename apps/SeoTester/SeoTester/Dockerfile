@@ -19,6 +19,8 @@ RUN apt-get update && \
     rm -rf /var/lib/apt/lists/*
 
 ARG BUILD_CONFIGURATION=Release
+# The image's architecture, set by BuildKit: the publish is ReadyToRun (see apps/CodeCoverage/CodeCoverage/Dockerfile).
+ARG TARGETARCH
 WORKDIR /src
 # Selective csproj COPY for restore-layer caching. This must be SeoTester's full transitive ProjectReference
 # closure, because `dotnet restore` below runs before `COPY . .`: a missing entry fails the restore inside the image.
@@ -52,7 +54,7 @@ COPY ["libs/spark/MintPlayer.Spark.Abstractions/MintPlayer.Spark.Abstractions.cs
 COPY ["libs/spark/MintPlayer.Spark.RavenDB/MintPlayer.Spark.RavenDB.csproj", "libs/spark/MintPlayer.Spark.RavenDB/"]
 COPY ["libs/subscription_worker/MintPlayer.Spark.SubscriptionWorker.Abstractions/MintPlayer.Spark.SubscriptionWorker.Abstractions.csproj", "libs/subscription_worker/MintPlayer.Spark.SubscriptionWorker.Abstractions/"]
 COPY ["libs/webpush/MintPlayer.Spark.WebPush/MintPlayer.Spark.WebPush.csproj", "libs/webpush/MintPlayer.Spark.WebPush/"]
-RUN dotnet restore "./apps/SeoTester/SeoTester/SeoTester.csproj"
+RUN dotnet restore "./apps/SeoTester/SeoTester/SeoTester.csproj" -a "$TARGETARCH" -p:PublishReadyToRun=true
 COPY . .
 
 # Angular build through Nx (there is no per-app angular.json; the target is in ClientApp/project.json).
@@ -64,9 +66,11 @@ RUN npx nx run @spark-apps/seo-tester:build --configuration=production --skip-nx
 
 FROM build AS publish
 ARG BUILD_CONFIGURATION=Release
+ARG TARGETARCH
 WORKDIR "/src/apps/SeoTester/SeoTester"
-# publish compiles the app itself; EnableSpaBuilder=false because Nx built the SPA above.
-RUN dotnet publish "./SeoTester.csproj" -c $BUILD_CONFIGURATION -o /app/publish /p:UseAppHost=false /p:EnableSpaBuilder=false
+# publish compiles the app itself; EnableSpaBuilder=false because Nx built the SPA above. ReadyToRun, framework-dependent
+# (#701 Q5). With the runtime named, Playwright copies only that platform's driver, as it did on this Linux build anyway.
+RUN dotnet publish "./SeoTester.csproj" -c $BUILD_CONFIGURATION -a "$TARGETARCH" --self-contained false -o /app/publish /p:UseAppHost=false /p:EnableSpaBuilder=false /p:PublishReadyToRun=true
 # Playwright's driver (node) is published executable for its OWNER only (0744, root), but the app runs as `app`:
 # every render then failed "Permission denied" starting /app/.playwright/node/linux-x64/node (production, 2026-10-11).
 # a+rX: readable by all, and executable by all where it was executable already; nothing else becomes executable.

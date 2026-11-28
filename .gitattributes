@@ -95,6 +95,7 @@ apps/CodeCoverage/ops/* text eol=lf
 ###############################################################################
 apps/*/*/App_Data/**/*.json text eol=lf
 apps/*/*/App_Data/**/*.txt text eol=lf
+benchmarks/*/App_Data/**/*.json text eol=lf
 tests/MintPlayer.Spark.Tests/Layering/Golden/*.txt text eol=lf
 **/RouteSnapshots/*.txt text eol=lf
 # `spark webhooks generate` output, rewritten by WebhookReceiverRoundTripTests under SPARK_UPDATE_GOLDEN (#691).

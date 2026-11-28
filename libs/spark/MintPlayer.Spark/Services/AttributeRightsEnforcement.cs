@@ -123,11 +123,15 @@ internal sealed partial class AttributeRightsEnforcement : IAttributeRightsEnfor
     /// <summary>AsDetail nests; a cycle of row types is stopped by the depth, as in the mapper.</summary>
     private const int MaxDepth = 8;
 
-    private readonly Dictionary<(Guid Type, string Verb), IReadOnlySet<string>> denied = [];
-    private readonly Dictionary<(Guid Type, string Verb), IReadOnlySet<string>> deniedByRights = [];
-    private readonly Dictionary<Guid, IReadOnlySet<string>> hiddenReferences = [];
-    private readonly Dictionary<Guid, IReadOnlySet<string>> uncreatableReferences = [];
-    private readonly Dictionary<Guid, IReadOnlySet<string>> unpickableReferences = [];
+    // The answers, memoised per request as completed tasks. Every object a request presents asks again,
+    // AsDetail rows included, so a hit returns the stored task from a method that is not async: an async
+    // method allocates a new task per call even when it returns a cached value, and in a Debug build its
+    // state machine too (#701, PRD F7). A failed or cancelled computation is not stored.
+    private readonly Dictionary<(Guid Type, string Verb), Task<IReadOnlySet<string>>> denied = [];
+    private readonly Dictionary<(Guid Type, string Verb), Task<IReadOnlySet<string>>> deniedByRights = [];
+    private readonly Dictionary<Guid, Task<IReadOnlySet<string>>> hiddenReferences = [];
+    private readonly Dictionary<Guid, Task<IReadOnlySet<string>>> uncreatableReferences = [];
+    private readonly Dictionary<Guid, Task<IReadOnlySet<string>>> unpickableReferences = [];
 
     /// <summary>
     /// The attributes of <paramref name="definition"/> whose model sets <c>canAddNewReference</c> but
@@ -135,12 +139,15 @@ internal sealed partial class AttributeRightsEnforcement : IAttributeRightsEnfor
     /// not declare): the picker must not offer <b>Add new</b> there. Empty outside a request and in
     /// system context, where nothing reaches a client.
     /// </summary>
-    private async Task<IReadOnlySet<string>> GetUncreatableReferencesAsync(
+    private Task<IReadOnlySet<string>> GetUncreatableReferencesAsync(
+        EntityTypeDefinition definition, CancellationToken cancellationToken)
+        => uncreatableReferences.TryGetValue(definition.Id, out var cached)
+            ? cached
+            : ComputeUncreatableReferencesAsync(definition, cancellationToken);
+
+    private async Task<IReadOnlySet<string>> ComputeUncreatableReferencesAsync(
         EntityTypeDefinition definition, CancellationToken cancellationToken)
     {
-        if (uncreatableReferences.TryGetValue(definition.Id, out var cached))
-            return cached;
-
         HashSet<string>? set = null;
         if (httpContextAccessor?.HttpContext is not null
             && !Abstractions.Authentication.SparkSystemContext.IsSystemContext(httpContextAccessor))
@@ -161,7 +168,7 @@ internal sealed partial class AttributeRightsEnforcement : IAttributeRightsEnfor
         }
 
         IReadOnlySet<string> result = set ?? None;
-        uncreatableReferences[definition.Id] = result;
+        uncreatableReferences[definition.Id] = Task.FromResult(result);
         return result;
     }
 
@@ -174,12 +181,15 @@ internal sealed partial class AttributeRightsEnforcement : IAttributeRightsEnfor
     /// (<see cref="GetHiddenReferencesAsync"/>), so it is not listed here. Empty outside a request and in
     /// system context.
     /// </summary>
-    private async Task<IReadOnlySet<string>> GetUnpickableReferencesAsync(
+    private Task<IReadOnlySet<string>> GetUnpickableReferencesAsync(
+        EntityTypeDefinition definition, CancellationToken cancellationToken)
+        => unpickableReferences.TryGetValue(definition.Id, out var cached)
+            ? cached
+            : ComputeUnpickableReferencesAsync(definition, cancellationToken);
+
+    private async Task<IReadOnlySet<string>> ComputeUnpickableReferencesAsync(
         EntityTypeDefinition definition, CancellationToken cancellationToken)
     {
-        if (unpickableReferences.TryGetValue(definition.Id, out var cached))
-            return cached;
-
         HashSet<string>? set = null;
         if (httpContextAccessor?.HttpContext is not null
             && !Abstractions.Authentication.SparkSystemContext.IsSystemContext(httpContextAccessor))
@@ -199,16 +209,19 @@ internal sealed partial class AttributeRightsEnforcement : IAttributeRightsEnfor
         }
 
         IReadOnlySet<string> result = set ?? None;
-        unpickableReferences[definition.Id] = result;
+        unpickableReferences[definition.Id] = Task.FromResult(result);
         return result;
     }
 
-    public async Task<IReadOnlySet<string>> GetDeniedAsync(
+    public Task<IReadOnlySet<string>> GetDeniedAsync(
         EntityTypeDefinition definition, string verb, CancellationToken cancellationToken = default)
-    {
-        if (denied.TryGetValue((definition.Id, verb), out var cached))
-            return cached;
+        => denied.TryGetValue((definition.Id, verb), out var cached)
+            ? cached
+            : ComputeDeniedAsync(definition, verb, cancellationToken);
 
+    private async Task<IReadOnlySet<string>> ComputeDeniedAsync(
+        EntityTypeDefinition definition, string verb, CancellationToken cancellationToken)
+    {
         var byRights = await GetDeniedByAttributeRightsAsync(definition, verb, cancellationToken);
         var hidden = await GetHiddenReferencesAsync(definition, cancellationToken);
         var unpickable = verb is SparkCoreActions.Edit or SparkCoreActions.New
@@ -220,23 +233,26 @@ internal sealed partial class AttributeRightsEnforcement : IAttributeRightsEnfor
                 ? hidden
                 : new HashSet<string>([.. byRights, .. hidden, .. unpickable], StringComparer.OrdinalIgnoreCase);
 
-        denied[(definition.Id, verb)] = result;
+        denied[(definition.Id, verb)] = Task.FromResult(result);
         return result;
     }
 
-    public async Task<IReadOnlySet<string>> GetDeniedByAttributeRightsAsync(
+    public Task<IReadOnlySet<string>> GetDeniedByAttributeRightsAsync(
         EntityTypeDefinition definition, string verb, CancellationToken cancellationToken = default)
-    {
-        if (deniedByRights.TryGetValue((definition.Id, verb), out var cached))
-            return cached;
+        => deniedByRights.TryGetValue((definition.Id, verb), out var cached)
+            ? cached
+            : ComputeDeniedByAttributeRightsAsync(definition, verb, cancellationToken);
 
+    private async Task<IReadOnlySet<string>> ComputeDeniedByAttributeRightsAsync(
+        EntityTypeDefinition definition, string verb, CancellationToken cancellationToken)
+    {
         var rights = await attributeRights.GetEffectiveAsync(definition, verb, cancellationToken);
         var set = rights.IsUnrestricted
             ? None
             : rights.DeniedAttributes.ToHashSet(StringComparer.OrdinalIgnoreCase);
         IReadOnlySet<string> result = set.Count == 0 ? None : set;
 
-        deniedByRights[(definition.Id, verb)] = result;
+        deniedByRights[(definition.Id, verb)] = Task.FromResult(result);
         return result;
     }
 
@@ -253,12 +269,15 @@ internal sealed partial class AttributeRightsEnforcement : IAttributeRightsEnfor
     /// and a job saving a car must not lose its driver because "nobody" may not read people.
     /// </para>
     /// </remarks>
-    public async Task<IReadOnlySet<string>> GetHiddenReferencesAsync(
+    public Task<IReadOnlySet<string>> GetHiddenReferencesAsync(
         EntityTypeDefinition definition, CancellationToken cancellationToken = default)
-    {
-        if (hiddenReferences.TryGetValue(definition.Id, out var cached))
-            return cached;
+        => hiddenReferences.TryGetValue(definition.Id, out var cached)
+            ? cached
+            : ComputeHiddenReferencesAsync(definition, cancellationToken);
 
+    private async Task<IReadOnlySet<string>> ComputeHiddenReferencesAsync(
+        EntityTypeDefinition definition, CancellationToken cancellationToken)
+    {
         HashSet<string>? set = null;
         if (httpContextAccessor?.HttpContext is not null
             && !Abstractions.Authentication.SparkSystemContext.IsSystemContext(httpContextAccessor))
@@ -275,7 +294,7 @@ internal sealed partial class AttributeRightsEnforcement : IAttributeRightsEnfor
         }
 
         IReadOnlySet<string> result = set ?? None;
-        hiddenReferences[definition.Id] = result;
+        hiddenReferences[definition.Id] = Task.FromResult(result);
         return result;
     }
 
@@ -437,7 +456,7 @@ internal sealed partial class AttributeRightsEnforcement : IAttributeRightsEnfor
     private static EntityAttributeDefinition WithoutRefusedOptions(EntityAttributeDefinition attribute, IReadOnlySet<string> refused)
     {
         if (refused.Count == 0 || attribute.RendererOptions is not { Count: > 0 } options
-            || !options.Values.Any(v => NamesRefused(v, refused)))
+            || !AnyNamesRefused(options, refused))
         {
             return attribute;
         }
@@ -452,6 +471,20 @@ internal sealed partial class AttributeRightsEnforcement : IAttributeRightsEnfor
     {
         var kept = options.Where(o => !NamesRefused(o.Value, refused)).ToDictionary(o => o.Key, o => o.Value);
         return kept.Count == 0 ? null : kept;
+    }
+
+    /// <summary>
+    /// Whether an option's value names a refused attribute. A loop rather than <c>Any</c> with a lambda, whose
+    /// closure over <paramref name="refused"/> is allocated on every call (#701, PRD F7).
+    /// </summary>
+    private static bool AnyNamesRefused(Dictionary<string, object> options, IReadOnlySet<string> refused)
+    {
+        foreach (var value in options.Values)
+        {
+            if (NamesRefused(value, refused))
+                return true;
+        }
+        return false;
     }
 
     private static bool NamesRefused(object? value, IReadOnlySet<string> refused) => value switch
@@ -539,16 +572,21 @@ internal sealed partial class AttributeRightsEnforcement : IAttributeRightsEnfor
         if (depth > MaxDepth)
             return;
 
+        // Indexed loops, no lambdas: this runs for every object a request presents, and a foreach over an
+        // IReadOnlyList boxes its enumerator, a captured local allocates its closure on entering its scope
+        // whether or not the lambda runs (#701, PRD F7). The list is pruned in place, never replaced.
         po.PresentedFor = caller;
+        var attributes = po.Attributes;
         if (modelLoader.GetEntityType(po.ObjectTypeId) is { } definition)
         {
             var refused = await GetDeniedAsync(definition, removeVerb, cancellationToken);
             if (refused.Count > 0)
             {
                 po.PruneAttributes(refused);
-                foreach (var attribute in po.Attributes)
+                for (var i = 0; i < attributes.Count; i++)
                 {
-                    if (attribute.RendererOptions is { Count: > 0 } options && options.Values.Any(v => NamesRefused(v, refused)))
+                    var attribute = attributes[i];
+                    if (attribute.RendererOptions is { Count: > 0 } options && AnyNamesRefused(options, refused))
                         attribute.RendererOptions = WithoutRefused(options, refused);
                 }
             }
@@ -558,10 +596,10 @@ internal sealed partial class AttributeRightsEnforcement : IAttributeRightsEnfor
                 var readOnly = await GetDeniedAsync(definition, readOnlyVerb, cancellationToken);
                 if (readOnly.Count > 0)
                 {
-                    foreach (var attribute in po.Attributes)
+                    for (var i = 0; i < attributes.Count; i++)
                     {
-                        if (readOnly.Contains(attribute.Name))
-                            attribute.IsReadOnly = true;
+                        if (readOnly.Contains(attributes[i].Name))
+                            attributes[i].IsReadOnly = true;
                     }
                 }
             }
@@ -569,23 +607,26 @@ internal sealed partial class AttributeRightsEnforcement : IAttributeRightsEnfor
             var noAddNew = await GetUncreatableReferencesAsync(definition, cancellationToken);
             if (noAddNew.Count > 0)
             {
-                foreach (var attribute in po.Attributes)
+                for (var i = 0; i < attributes.Count; i++)
                 {
-                    if (noAddNew.Contains(attribute.Name))
-                        attribute.CanAddNewReference = false;
+                    if (noAddNew.Contains(attributes[i].Name))
+                        attributes[i].CanAddNewReference = false;
                 }
             }
         }
 
-        foreach (var attribute in po.Attributes)
+        for (var i = 0; i < attributes.Count; i++)
         {
-            if (attribute is not PersistentObjectAttributeAsDetail asDetail)
+            if (attributes[i] is not PersistentObjectAttributeAsDetail asDetail)
                 continue;
 
             if (asDetail.Object is not null)
                 await PresentOneAsync(asDetail.Object, removeVerb, readOnlyVerb, caller, depth + 1, cancellationToken);
-            foreach (var row in asDetail.Objects ?? [])
-                await PresentOneAsync(row, removeVerb, readOnlyVerb, caller, depth + 1, cancellationToken);
+            if (asDetail.Objects is { } rows)
+            {
+                for (var r = 0; r < rows.Count; r++)
+                    await PresentOneAsync(rows[r], removeVerb, readOnlyVerb, caller, depth + 1, cancellationToken);
+            }
         }
     }
 }

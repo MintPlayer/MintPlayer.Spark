@@ -1156,14 +1156,14 @@ public sealed partial class RelationalSparkSession : ISparkSession
                 continue;
             var owner = Model.RequireTable(join.Owner);
             var links = await db.Set<Dictionary<string, object>>(join.Name).AsNoTracking()
-                .Where(JoinOwnerIn(owner, [.. owners.Select(o => owner.IdProperty.GetValue(o)!)]))
+                .Where(JoinOwnerIn(owner, [.. owners.Select(o => AccessorCache.GetGetter(owner.IdProperty)(o)!)]))
                 .ToListAsync(cancellationToken);
             var byOwner = links
                 .Select(l => (Owner: SparkIdValues.ToText(l[SparkDbContext.OwnerIdProperty])!, Target: SparkIdValues.ToText(l[SparkDbContext.TargetIdProperty])!, Position: (int)l[SparkDbContext.PositionProperty]))
                 .OrderBy(l => l.Position).ThenBy(l => l.Target, StringComparer.Ordinal)
                 .ToLookup(l => l.Owner, l => l.Target, StringComparer.OrdinalIgnoreCase);
             foreach (var o in owners)
-                join.Property.SetValue(o, SparkIdValues.ToCollection(join.Property.PropertyType, byOwner[GetId(o)!]));
+                AccessorCache.GetSetter(join.Property)(o, SparkIdValues.ToCollection(join.Property.PropertyType, byOwner[GetId(o)!]));
         }
     }
 

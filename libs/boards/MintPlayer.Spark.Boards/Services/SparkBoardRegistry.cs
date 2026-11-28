@@ -32,7 +32,8 @@ internal sealed partial class SparkBoardRegistry
     };
 
     public IReadOnlyDictionary<string, SparkBoardDefinition> Boards
-        => LazyInitializer.EnsureInitialized(ref boards, Load);
+        // Read first: the method group `Load` is a new delegate on every read (#701 M1).
+        => Volatile.Read(ref boards) ?? LazyInitializer.EnsureInitialized(ref boards, Load);
 
     public SparkBoardDefinition? Find(string? id)
         => id is not null && Boards.TryGetValue(id, out var board) ? board : null;

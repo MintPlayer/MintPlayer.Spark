@@ -2,6 +2,7 @@ using System.Globalization;
 using Microsoft.Extensions.Logging;
 using MintPlayer.Spark.Abstractions;
 using MintPlayer.Spark.Abstractions.Authorization;
+using MintPlayer.Spark.Abstractions.Reflection;
 using MintPlayer.Spark.Endpoints.Queries;
 using MintPlayer.Spark.Queries;
 using MintPlayer.Spark.Services;
@@ -205,8 +206,9 @@ internal sealed class LiveAppStreamSubscription(LiveConnection connection, strin
         return true;
     }
 
+    // Per row: the property lookup and its getter are cached (#701 M1).
     private static string IdOf(object row)
-        => row.GetType().GetProperty("Id")?.GetValue(row) as string
+        => (row.GetType().GetCachedProperty("Id") is { CanRead: true } id ? AccessorCache.GetGetter(id)(row) : null) as string
            ?? throw new InvalidOperationException($"A row of type {row.GetType().Name} yielded by an app stream has no string Id.");
 
     /// <summary>Search, sort and page the secured rows in memory: an app stream has no database to do it.</summary>

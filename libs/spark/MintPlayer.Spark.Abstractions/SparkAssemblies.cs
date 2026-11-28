@@ -60,6 +60,68 @@ public static class SparkAssemblies
     }
 
     /// <summary>
+    /// The loaded assemblies built on Spark: a vocabulary assembly (<see cref="VocabularyAssemblyNames"/>), or one that
+    /// references one directly or through other libraries. Only these can declare a type that implements, derives from
+    /// or uses one of Spark's, so a type scan reads only them (#701 Spike D). Calling <c>GetTypes()</c> on every loaded
+    /// assembly loaded every type of the runtime, ASP.NET Core and RavenDB's client. That was the largest piece of
+    /// Spark's own cold start.
+    /// </summary>
+    /// <remarks>
+    /// A reference that is not loaded yet is loaded to read its own references, as reading the referencing assembly's
+    /// types would have loaded it. So an app whose class derives from a library's counts before anything has touched
+    /// that library, and the library counts too. Platform assemblies (<see cref="IsPlatform"/>) are never opened, and
+    /// dynamic assemblies are left out: they have no references to read, and they hold generated proxies, not
+    /// declarations.
+    /// </remarks>
+    public static IReadOnlyList<Assembly> DependingOnSpark()
+    {
+        var verdicts = new Dictionary<string, bool>(StringComparer.OrdinalIgnoreCase);
+        foreach (var assembly in AppDomain.CurrentDomain.GetAssemblies())
+            DependsOnSpark(assembly, verdicts);
+        // Listed again: the walk may have loaded a library that is built on Spark.
+        return [.. AppDomain.CurrentDomain.GetAssemblies().Where(assembly => DependsOnSpark(assembly, verdicts))];
+    }
+
+    private static bool DependsOnSpark(Assembly assembly, Dictionary<string, bool> verdicts)
+    {
+        if (assembly.IsDynamic || assembly.GetName().Name is not { } name || IsPlatform(name))
+            return false;
+        if (verdicts.TryGetValue(name, out var known))
+            return known;
+        if (VocabularyAssemblyNames.Contains(name))
+            return verdicts[name] = true;
+
+        // Undecided counts as no while this assembly's references are read, so a reference cycle cannot recurse forever.
+        verdicts[name] = false;
+        AssemblyName[] references;
+        try { references = assembly.GetReferencedAssemblies(); }
+        catch { return false; }
+
+        if (references.Any(r => r.Name is { } referenced && VocabularyAssemblyNames.Contains(referenced)))
+            return verdicts[name] = true;
+
+        foreach (var reference in references)
+        {
+            if (reference.Name is not { } referenced || IsPlatform(referenced))
+                continue;
+            if (!verdicts.TryGetValue(referenced, out var dependent))
+            {
+                Assembly loaded;
+                try { loaded = Assembly.Load(reference); }
+                catch
+                {
+                    verdicts[referenced] = false; // Not loadable here, so nothing it declares can be scanned either.
+                    continue;
+                }
+                dependent = DependsOnSpark(loaded, verdicts);
+            }
+            if (dependent)
+                return verdicts[name] = true;
+        }
+        return false;
+    }
+
+    /// <summary>
     /// The assemblies whose types a Spark-aware package uses: Abstractions, and the plain-SDK packages
     /// split off it (#388). A package such as Moderation.Abstractions references only Model, yet
     /// declares <c>[assembly: SparkReservedActions]</c>; keyed on Abstractions alone, its verbs would
