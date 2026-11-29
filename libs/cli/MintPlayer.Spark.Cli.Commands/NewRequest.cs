@@ -8,6 +8,7 @@ namespace MintPlayer.Spark.Cli;
 /// anything is written.
 /// </summary>
 /// <param name="Features">The chosen feature flags; null means the manifest's defaults.</param>
+/// <param name="Layout">The Angular client's frame: <c>shell</c> (a sidebar) or <c>navbar</c> (a top bar), #728 Dec7.</param>
 public sealed record NewRequest(
     string Name,
     string Output,
@@ -15,12 +16,15 @@ public sealed record NewRequest(
     string Auth,
     string? OidcAuthority,
     IReadOnlyList<string>? Features,
-    bool NoClient)
+    bool NoClient,
+    string Layout = NewRequest.Shell)
 {
     public const string RavenDb = "RavenDB";
     public const string InMemory = "InMemory";
     public static readonly string[] Stores = [RavenDb, InMemory];
     public static readonly string[] AuthModes = ["none", "authorization", "oidc"];
+    public const string Shell = "shell";
+    public static readonly string[] Layouts = [Shell, "navbar"];
 
     private const string AuthorizationId = "Authorization";
 
@@ -33,6 +37,9 @@ public sealed record NewRequest(
             errors.Add("--auth oidc needs --oidc-authority, the identity provider's address.");
         if (Auth != "oidc" && !string.IsNullOrWhiteSpace(OidcAuthority))
             errors.Add("--oidc-authority only applies with --auth oidc.");
+        if (!Layouts.Contains(Layout)) errors.Add($"--layout must be one of {string.Join(", ", Layouts)}.");
+        else if (NoClient && Layout != Shell)
+            errors.Add($"--layout {Layout} is the Angular client's frame; it is not available with --no-client.");
 
         var byFlag = manifest.Features.Where(f => f.HasParameter && f.Flag is not null).ToDictionary(f => f.Flag!, StringComparer.OrdinalIgnoreCase);
         foreach (var flag in Features ?? [])
@@ -71,6 +78,7 @@ public sealed record NewRequest(
         var arguments = new List<string> { "new", "spark-app", "--name", Name, "--output", Output, "--store", Store, "--auth", Auth };
         if (!string.IsNullOrWhiteSpace(OidcAuthority)) arguments.AddRange(["--oidc-authority", OidcAuthority]);
         if (NoClient) arguments.AddRange(["--no-client", "true"]);
+        else arguments.AddRange(["--layout", Layout]);
 
         var selected = Closure(manifest, Roots(manifest)).ToHashSet();
         foreach (var feature in manifest.Features.Where(f => f.HasParameter && f.Flag is not null))

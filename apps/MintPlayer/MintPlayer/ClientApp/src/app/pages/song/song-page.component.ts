@@ -9,7 +9,8 @@ import { SparkIconComponent } from '@mintplayer/ng-spark/icon';
 import { CustomActionDefinition, EntityType, PersistentObject, confirmationText, detailBuiltInActions } from '@mintplayer/ng-spark/models';
 import { ResolveTranslationPipe, TranslateKeyPipe } from '@mintplayer/ng-spark/pipes';
 import { SparkPoPresenterComponent, sparkObjectPage } from '@mintplayer/ng-spark/po-detail';
-import { SparkReturnNavigationService, SparkService } from '@mintplayer/ng-spark/services';
+import { SparkService } from '@mintplayer/ng-spark/services';
+import { SparkReturnNavigationService } from '@mintplayer/ng-spark/program-units';
 import { SongHeaderComponent } from './song-header.component';
 
 /**

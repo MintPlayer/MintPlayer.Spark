@@ -5,6 +5,7 @@
     "AuthMode": { "longName": "auth" },
     "OidcAuthority": { "longName": "oidc-authority" },
     "NoClient": { "longName": "no-client", "shortName": "" },
+    "Layout": { "longName": "layout", "shortName": "" },
     "skipRestore": { "longName": "no-restore", "shortName": "" }
   }
 }

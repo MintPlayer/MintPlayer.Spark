@@ -8,8 +8,8 @@ public class NewRequestTests
 {
     private static readonly FeatureManifest Manifest = Features.Manifest;
 
-    private static NewRequest Request(string store = "RavenDB", string auth = "none", string? authority = null, string[]? features = null, bool noClient = false)
-        => new("Shop", "Shop", store, auth, authority, features, noClient);
+    private static NewRequest Request(string store = "RavenDB", string auth = "none", string? authority = null, string[]? features = null, bool noClient = false, string layout = "shell")
+        => new("Shop", "Shop", store, auth, authority, features, noClient, layout);
 
     [Fact]
     public void The_embedded_manifest_holds_the_features()
@@ -85,6 +85,31 @@ public class NewRequestTests
         arguments.Should().NotContain("--replication");
         arguments.Should().Contain("--history");
         arguments.Should().Contain("--logging");
+    }
+
+    [Fact]
+    public void TemplateArguments_pass_the_layout()
+    {
+        // #728 Dec7: the client's frame, <spark-shell> (the default) or <spark-navbar>.
+        Pair(Request().TemplateArguments(Manifest), "--layout").Should().Be("shell");
+        Pair(Request(layout: "navbar").TemplateArguments(Manifest), "--layout").Should().Be("navbar");
+    }
+
+    [Fact]
+    public void An_unknown_layout_is_refused()
+    {
+        Request(layout: "sidebar").Validate(Manifest).Should().ContainSingle()
+            .Which.Should().Contain("--layout");
+    }
+
+    [Fact]
+    public void The_navbar_layout_needs_the_client()
+    {
+        Request(noClient: true, layout: "navbar").Validate(Manifest).Should().ContainSingle()
+            .Which.Should().Contain("--no-client");
+        // An API-only app has no frame, so the template is not told one.
+        var arguments = Request(noClient: true, features: []).TemplateArguments(Manifest);
+        arguments.Should().NotContain("--layout");
     }
 
     private static string? Pair(IReadOnlyList<string> arguments, string option)

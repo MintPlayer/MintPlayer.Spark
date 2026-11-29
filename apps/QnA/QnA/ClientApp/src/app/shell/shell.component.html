@@ -1,7 +1,7 @@
 <spark-shell title="Spark QnA">
   <!-- The menu is server-driven (programUnits.json). The topbar adds the signed-in user's own
        reputation (with the not-yet-credited part beside it), the review queue and the account pages. -->
-  <ng-container *sparkShellTopbarEnd>
+  <ng-container *sparkLayoutEnd>
     <spark-language-selector />
     @if (auth.isAuthenticated()) {
       <span class="qna-my-reputation" [attr.title]="'app.yourReputation' | t">

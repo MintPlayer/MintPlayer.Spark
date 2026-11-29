@@ -1,6 +1,6 @@
 import { Component, ChangeDetectionStrategy } from '@angular/core';
 import { RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
-import { SparkShellComponent, SparkShellTabDirective } from '@mintplayer/ng-spark/shell';
+import { SparkShellComponent, SparkShellTabDirective } from '@mintplayer/ng-spark/layout/shell';
 import { SparkIconComponent } from '@mintplayer/ng-spark/icon';
 
 @Component({

@@ -67,6 +67,20 @@
     },
     "HasClient": { "type": "computed", "value": "(!(NoClient && true))" },
 
+    "Layout": {
+      "type": "parameter",
+      "datatype": "choice",
+      "displayName": "Layout",
+      "description": "The Angular client's application frame. Both render the menu from App_Data/programUnits.json.",
+      "isEnabled": "(!NoClient)",
+      "defaultValue": "shell",
+      "choices": [
+        { "choice": "shell", "displayName": "Sidebar", "description": "<spark-shell>: a top bar and a side menu of accordion groups." },
+        { "choice": "navbar", "displayName": "Top navbar", "description": "<spark-navbar>: a fixed top bar with a dropdown per group." }
+      ]
+    },
+    "IsNavbar": { "type": "computed", "value": "(Layout == \"navbar\")" },
+
     "HostIdentifier": { "type": "bind", "binding": "HostIdentifier" },
     "IsCli": { "type": "computed", "value": "(HostIdentifier == \"dotnetcli\" || HostIdentifier == \"dotnetcli-preview\")" },
     "CreateSolutionDirectory": { "type": "bind", "binding": "context:CreateSolutionDirectory", "defaultValue": "false" },
