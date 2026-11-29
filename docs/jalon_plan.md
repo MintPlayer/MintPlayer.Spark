@@ -14,8 +14,18 @@ the stage (D25).
   - PRD and plan written on `feat/jalon-stage-0`.
   - Owner: overlap with Iconic may be split off. Measured on `feat/iconic` (PRD §2.5): document hosting and touch
     interaction overlap, and the engine does not. That became D28 and the "Editor blocks" piece of work below.
-  - **NEXT:** the owner answers PRD §9 (above all Q4, sample drawings for S4). Then Stage 0 starts with S1 and S4,
-    the two spikes that can change D7 and D9.
+  - ~~**NEXT:** the owner answers PRD §9.~~ Superseded by the grill round below.
+- 2026-11-29, grill round 2 (Q9–Q15, PRD §8):
+  - D11: linked (Pythagoras, the default) or free (AutoCAD) linework, per drawing.
+  - §6: surveying moves before annotation.
+  - D26: public from Stage 1, drawings owner-only, sharing in Stage 4.
+  - D29: small quotas.
+  - S4: public and generated samples.
+  - D30: one command registry with three views.
+  - D10: the default angle unit follows the regional pack.
+  - D15: organisations come from `MintPlayer.Spark.Organizations`.
+  - **NEXT:** Stage 0 starts with S1 and S4, the two spikes that can change D7 and D9. The only open item in §9 is
+    the trademark and domain check.
 
 ## Stage 0: foundations and spikes (PR 1, `feat/jalon-stage-0`)
 
@@ -23,7 +33,8 @@ the stage (D25).
 - [ ] **S1** renderer at scale and precision (`libs/jalon/render`, bench). Result in PRD §5.1.
 - [ ] **S2** snapping and picking at 1M entities (`libs/jalon/snap`, bench).
 - [ ] **S3** storage of large drawings: chunk shape, load time, operation size, patch script, viewer latency.
-- [ ] **S4** ACadSharp round trip on real drawings, audited with DWG TrueView and ODA File Converter.
+- [ ] **S4** ACadSharp round trip on public and generated samples (ezdxf → DXF, ODA File Converter → DWG
+      R2000–2018), audited with DWG TrueView and ODA File Converter; the generator script committed.
 - [ ] **S6** SharpProj in the Linux image and proj4js with the NTv2 grid, checked against NGI test points.
 - [ ] **S7** text, linetypes and hatches on the GPU, compared with DWG TrueView.
 - [ ] `apps/Jalon/{Jalon,Jalon.Library,Jalon.Tests}`, ports https 5021 and http 5022, database `Jalon`.
@@ -49,7 +60,9 @@ the stage (D25).
 - [ ] Layers panel, navigation, named views, model space and layouts.
 - [ ] Measuring tools and object snaps.
 - [ ] CRS display and live coordinate readout (D20).
-- [ ] Drawing list, upload, quotas, share links, IndexedDB cache.
+- [ ] Drawing list, upload, quotas, IndexedDB cache; only the owner opens a drawing (D26).
+- [ ] Privacy policy, terms with a liability disclaimer, deletion of an account with its drawings (D26).
+- [ ] Opt-in "this file didn't open right" report: consent, deleted after 30 days, admin only (Q13).
 - [ ] Touch navigation and the loupe (D5).
 - [ ] E2E host for Jalon with desktop, tablet and phone viewports.
 - [ ] Deployment (D26): Dockerfile, compose, workflows, certificate; CLAUDE.md entry for production.
@@ -62,33 +75,37 @@ the stage (D25).
 - [ ] Modify tools.
 - [ ] Grips, properties panel, quick select, match properties.
 - [ ] Full object snaps, polar tracking, ortho, object-snap tracking, grid.
-- [ ] Command line with aliases, and dynamic input.
+- [ ] Command registry (D30): task toolbar, command line with aliases and dynamic input, Ctrl+K palette, both
+      selection orders.
 - [ ] Undo and redo (D12).
-- [ ] Save as operations, lease, live viewers (D4), snapshots.
+- [ ] Nodes (D11): linked/free mode toggle, Alt override, Detach, Connect coincident vertices, Detach all.
+- [ ] Save as operations, lease across one user's tabs and devices (D4), snapshots.
 - [ ] DWG and DXF export.
 
-## Stage 3: styles, annotation and plotting (PR 4)
+## Stage 3: surveying and coordinates (PR 4; before annotation, grill Q10)
 
-- [ ] Point styles and labels, linetypes with symbols (`.lin`), hatch patterns (`.pat`).
+- [ ] **S9** research: Belgian deliverables, field formats, angle unit.
+- [ ] **S11** constraint solver at CAD scale (needs #699 on master).
+- [ ] Survey points, the points grid, renumbering, duplicate checks.
+- [ ] Point styles and labels (number, code, Z), label placement.
+- [ ] Field-data import (D22) and code tables with automatic linework.
+- [ ] COGO tools (PRD §6, Stage 3).
+- [ ] Helmert and affine transformations with residuals.
+- [ ] Parcel division by area, area reports.
+- [ ] CRS per drawing, re-projection, Lambert 72 ↔ 2008, TAW/hBG18 (D6, D20).
+- [ ] Grid and ground distances, angle units and bearings (D10).
+- [ ] Node-aware COGO (D11) and parametric constraints (D19).
+
+## Stage 4: styles, annotation and plotting (PR 5)
+
+- [ ] Linetypes with symbols (`.lin`), hatch patterns (`.pat`).
 - [ ] Text styles (TTF/OTF/SHX), multiline text, dimensions and dimension styles, leaders.
 - [ ] Tables and the coordinate table.
 - [ ] Blocks with attributes, external references.
 - [ ] Raster images and PDF underlays.
 - [ ] Layouts, viewports, plot styles, title blocks, north arrow, scale bar, legend.
 - [ ] PDF plot (D21), batch plot, SVG/PNG export.
-
-## Stage 4: surveying and coordinates (PR 5)
-
-- [ ] **S9** research: Belgian deliverables, field formats, angle unit.
-- [ ] **S11** constraint solver at CAD scale (needs #699 on master).
-- [ ] Survey points, the points grid, renumbering, duplicate checks.
-- [ ] Field-data import (D22) and code tables with automatic linework.
-- [ ] COGO tools (PRD §6, Stage 4).
-- [ ] Helmert and affine transformations with residuals.
-- [ ] Parcel division by area, area reports.
-- [ ] CRS per drawing, re-projection, Lambert 72 ↔ 2008, TAW/hBG18 (D6, D20).
-- [ ] Grid and ground distances, angle units and bearings (D10).
-- [ ] Point links (D11) and parametric constraints (D19).
+- [ ] Sharing (D26): organisations with roles, share links with Remix, report and takedown, live viewers.
 
 ## Stage 5: Belgian deliverables and GIS (PR 6)
 

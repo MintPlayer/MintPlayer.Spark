@@ -86,6 +86,8 @@ and must be checked before anything depends on them.
 | DWG | Aspose.CAD | Commercial | From about $783 per developer [U]; write "partially supported" | Rejected (D1) |
 | DXF | netDxf | MIT | DXF 2000–2018 | Rejected: archived October 2023 |
 | PYT | none | n/a | No specification | Dropped (D3) |
+| DXF spec | Autodesk DXF Reference | Published by Autodesk, free online | Official, one per AutoCAD release | The reference for generated samples (S4) |
+| DWG spec | ODA "Open Design Specification for .dwg files" | Free PDF from opendesign.com; terms [U] | Reverse-engineered, R13–2018 (exact version [U]); Autodesk publishes none | The reference for generated samples (S4); ACadSharp and LibreDWG build on it |
 | CRS | PROJ via SharpProj (.NET) | Apache-2.0 [U] | Full PROJ (9.5.x) with grids; native binaries per platform | **Use on the server** (D20), gated by S6 |
 | CRS | proj4js | MIT [U] | NTv2 `.gsb` through `nadgrids`; no vertical geoid | **Use in the browser** for live readout (D20) |
 | CRS | ProjNet | LGPL-2.1 | No NTv2; maintainers out of resources | Rejected |
@@ -122,7 +124,11 @@ and must be checked before anything depends on them.
 - **`@mintplayer/constraint-solver`** (`libs/node_packages/constraint-solver`, on `feat/iconic` only, not on master
   yet) is a damped Gauss-Newton solver with conflict detection. Iconic's spike S1 measured it: 200 points with 199
   constraints in one group take a median of 7.2 ms per drag frame. Jalon's parametric constraints use it (D19),
-  so Stage 4 depends on #699 merging.
+  so Stage 3 depends on #699 merging.
+- **Organisations:** `libs/organizations/MintPlayer.Spark.Organizations` already provides organisations,
+  invitations and join requests. Its ordered roles are Viewer, Member, Admin and Owner (`OrganizationRole.cs:15-21`),
+  and `apps/SeoTester` uses it. Jalon's offices use it (D15). There is no app-level invite-only sign-up; the
+  invitations are per organisation.
 - **Real-time:** Spark enables WebSockets with a same-origin guard (`libs/spark/MintPlayer.Spark/SparkMiddleware.cs:413-429`).
   The live view (D4) uses that.
 - **Ports:** master uses https 5003–5017 (5017 is `apps/SqlDemo`), and Iconic uses 5019/5020. Jalon takes **https
@@ -168,12 +174,14 @@ and must be checked before anything depends on them.
   - **Leader and multileader**, **hatch** (pattern, solid, gradient, with islands), **table**.
   - **Block insert** with attribute values, **raster image** (georeferenced), and **viewport** (in a layout).
   - Later stages add **surface** (TIN), **point-cloud reference** and **alignment**.
-- **Point link (D11).** A polyline vertex or a line end can be linked to a survey point. Re-computing or moving the
-  point moves every linked vertex, as Pythagoras' point-based linework does.
+- **Node (D11).** A vertex holds its own coordinate or refers to a shared node: a survey point or an anonymous
+  junction. Moving or recomputing a node moves every vertex that refers to it, as Pythagoras' point-based linework
+  does. Whether snapping shares a node (linked mode) or copies its coordinate (free mode) is set per drawing.
 - **Code table.** Maps a field code to a point style, a layer and line-connection rules (start, continue, close,
   arc) for automatic linework (Stage 4).
-- **Organisation.** A surveying office with members. Roles are owner, editor and viewer. A drawing belongs to a
-  user or to an organisation.
+- **Organisation.** A surveying office, from `MintPlayer.Spark.Organizations` (§2.5). A Viewer reads, a Member
+  edits drawings (and takes the lease, D4), an Admin manages members and invitations, and an Owner does everything. A
+  drawing belongs to a user or to an organisation.
 - **Lease.** Records who is editing a drawing now (D4): the holder, the expiry and a heartbeat.
 - **Snapshot.** A named, restorable state of a drawing (as Iconic D22).
 
@@ -184,18 +192,18 @@ and must be checked before anything depends on them.
 | D1 | **Free public app.** There is no budget for paid SDKs or services. The ODA Drawings SDK (from $3,000 a year) and Aspose.CAD are out; every dependency is free and permissively licensed (MIT, BSD, Apache, BSL, ISC). LGPL is allowed only behind an interface in a separate package, and GPL/AGPL never (owner's licence policy). | Owner, grill Q1 (2026-11-29). Rejected: commercial SaaS (that would justify ODA); one office's tool; an open engine with monetisation later. |
 | D2 | **Scope: everything we can offer, in one PRD, with one pull request per stage (§6).** For this app, the owner's word lifts the one-PR-per-task rule: each stage is its own PR, merged and usable on its own. | Owner, grill Q2. Rejected: 2D only in one PR; 2D plus DTM in one PR; full parity in one PR. |
 | D3 | **No `.PYT` support.** DWG and DXF are the only bridge to Pythagoras, which reads and writes both (§2.1). | Owner, grill Q3. Rejected: read-only PYT import decoded from sample files (EU law doesn't protect file formats as such, CJEU C-406/10, but it needs a licensed Pythagoras and survives no format change); full PYT read and write; asking ADW Software for the spec. |
-| D4 | **One editor per drawing; others watch live.**<ul><li>The editor holds a **lease**: a heartbeat every 30 s and expiry after 2 minutes without one. A viewer can ask to take over, and the holder gets a prompt.</li><li>Viewers receive the editor's operations over the WebSocket (§2.5) and see them live, read-only.</li><li>Edits are **per-entity operations** keyed by entity id (upsert, delete, plus table edits). That granularity is what a CRDT needs, so real-time co-editing can come later without migrating drawings.</li></ul> | Owner, grill Q4. Rejected: real-time co-editing now (a CRDT at 1M entities is a memory and sync risk, §2.4); private drawings only. |
+| D4 | **One editor per drawing; others watch live.**<ul><li>The editor holds a **lease**: a heartbeat every 30 s and expiry after 2 minutes without one. A viewer can ask to take over, and the holder gets a prompt.</li><li>Viewers receive the editor's operations over the WebSocket (§2.5) and see them live, read-only. That comes with sharing in Stage 4 (D26). The lease itself comes in Stage 2, because one user can open a drawing in two tabs or on two devices.</li><li>Edits are **per-entity operations** keyed by entity id (upsert, delete, plus table edits). That granularity is what a CRDT needs, so real-time co-editing can come later without migrating drawings.</li></ul> | Owner, grill Q4. Rejected: real-time co-editing now (a CRDT at 1M entities is a memory and sync risk, §2.4); private drawings only. |
 | D5 | **Full editing on desktop, tablet and phone; online only.**<ul><li>Pointer Events everywhere; pinch zoom and two-finger pan; long-press for the context menu.</li><li>On phones, panels are bottom sheets.</li><li>Touch gets an **offset loupe** for snapping, and the snap tolerance is in screen pixels per input type, as in Iconic D18.</li><li>Desktop keeps the AutoCAD-style command line and dynamic input. On touch, the command line becomes a tool palette with a numeric pad.</li><li>IndexedDB caches drawings so they reopen fast, but there is no offline editing.</li><li>The E2E suite has a phone and a tablet viewport.</li></ul> | Owner, grill Q5. Rejected: desktop first (my recommendation); offline editing as a PWA (it conflicts with the lease of D4). |
 | D6 | **The core takes any coordinate system; Belgium comes first.**<ul><li>A drawing has one horizontal CRS (any EPSG code) and an optional vertical datum.</li><li>The **Belgium pack**: Lambert 72 (EPSG:31370), Lambert 2008 (EPSG:3812), NGI's NTv2 grid, hBG18 and TAW/DNG; the GRB, Waltopo/PICC and UrbIS deliverables; Belgian WMS/WMTS sources.</li><li>The **Netherlands pack** (RD New, NAP, RDNAPTRANS) comes next (Stage 9).</li><li>Only CRSs that have a pack are guaranteed, each with test points.</li><li>The UI is in Dutch, French and English.</li></ul> | Owner, grill Q6. Rejected: Belgium only; worldwide with equal priority. |
 | D7 | **Our own engine, as framework-free TypeScript libraries.**<ul><li>**`libs/jalon/core`:** model, operations, commands and undo, geometry and COGO.</li><li>**`libs/jalon/render`:** the WebGL2 renderer.</li><li>**`libs/jalon/snap`:** spatial index, object snaps and tracking.</li><li>**`libs/jalon/formats`:** the client-side parsers.</li></ul>They are tested with vitest, and Angular is only the shell (as Iconic D11). They go to npm as `@mintplayer/jalon-*` once the API settles. Without an Angular dependency they get their own semver from 1.0.0 (CLAUDE.md, versioning). mlightcad is a reference only. **If S1 fails**, the fallback is building on mlightcad cad-viewer (MIT). | Owner, grill Q7. Rejected: building on mlightcad now (a viewer-oriented model; closed or GPL DWG parts); three.js under our own model. |
 | D8 | **Name: Jalon.** The app is `apps/Jalon`, the RavenDB database is `Jalon`, the host is `jalon.mintplayer.com`, and the ports are https 5021 and http 5022 (§2.5). Trademarks and domains are not checked yet (§9). | Owner, grill Q8. Rejected: Snellius, Baken, Mercator. |
 | D9 | **DWG and DXF go through ACadSharp on the server.** The server Library converts between ACadSharp's document and Jalon's model, both ways. Import keeps what Jalon doesn't model (unknown entities, xdata, proxies) as opaque records and writes them back on export, so a round trip loses nothing that ACadSharp can read. Export offers the DWG versions R2000–2018 and the DXF versions. The GRB export forces DXF 2000 (D24). | Mine, from §2.3 and D1. Gated by S4. Rejected: LibreDWG (GPL); netDxf (archived); converting in the browser through .NET WASM (several MB to download, and the server already stores the drawings). |
-| D10 | **Units and precision.**<ul><li>The model is in **metres**, in IEEE doubles everywhere: storage, the TypeScript core and the .NET Library.</li><li>The GPU only receives Float32 **offsets from a per-tile origin**. The world-to-screen transform stays in double on the CPU, so there is no jitter at Lambert magnitudes (x ≈ 20,000–300,000 m).</li><li>Angles are stored in radians, counter-clockwise from +X. They are displayed in **gon, degrees or DMS**, as a math angle or as a surveying bearing (from north, clockwise), set per drawing.</li><li>Distances can show grid and ground values (scale factor) side by side.</li></ul> | Mine. S1 measures the precision. The default angle unit is open (§9). |
-| D11 | **Point links.** A vertex can be linked to a survey point (§3), which gives Pythagoras' point-based linework without giving up AutoCAD-style independent geometry. Links are recomputed in dependency order, in one pass, like Iconic's derived points (D15 there). DWG/DXF export writes them as xdata under the application name `JALON`, and import restores them. Other CADs ignore that xdata. | Mine; the owner can overrule. |
+| D10 | **Units and precision.**<ul><li>The model is in **metres**, in IEEE doubles everywhere: storage, the TypeScript core and the .NET Library.</li><li>The GPU only receives Float32 **offsets from a per-tile origin**. The world-to-screen transform stays in double on the CPU, so there is no jitter at Lambert magnitudes (x ≈ 20,000–300,000 m).</li><li>Angles are stored in radians, counter-clockwise from +X. They are displayed in **gon, degrees or DMS**, as a math angle or as a surveying bearing (from north, clockwise), set per drawing.</li><li>**The default follows the regional pack:** gon with bearings from north for Belgium and the Netherlands, degrees elsewhere. Each user can set a personal default. **The unit is always shown with the value.**</li><li>Distances can show grid and ground values (scale factor) side by side.</li></ul> | Mine. S1 measures the precision. The default angle unit is the owner's, from grill Q15. That Belgian practice is gon is unverified, and S9 checks it. Rejected: gon everywhere; degrees everywhere. |
+| D11 | **The user chooses between linked and free linework.**<ul><li>**Model:** a vertex either holds its own coordinate or refers to a shared **node**. A node is a survey point (number, code, Z) or an anonymous junction.</li><li>**Linked mode (Pythagoras, the default for new drawings):** snapping to a point or to another line's vertex shares the node. Moving or recomputing the node moves every line that uses it.</li><li>**Free mode (AutoCAD):** snapping copies the coordinate.</li><li>The mode is a status-bar toggle stored per drawing. Each user also sets the default for their new drawings.</li><li>Holding Alt while snapping does the opposite of the current mode for that one point. **Detach** frees a vertex.</li><li>Switching modes never rewrites existing geometry. Two commands convert explicitly: **Connect coincident vertices** and **Detach all**.</li><li>Nodes are recomputed in dependency order, in one pass, like Iconic's derived points.</li><li>DWG/DXF export writes plain coordinates plus the node ids as `JALON` xdata. Re-import restores the sharing and flags any vertex that no longer sits on its node, because another CAD edited it.</li></ul>*Superseded first proposal:* optional links to survey points only, with AutoCAD-style behaviour as the only mode. | Owner, grill Q9 (2026-11-29): "If possible, Let the user choose between both - otherwise, i would say Pythagoras is the most obvious behavior". The representation is mine. Rejected: a Pythagoras-only topology (DWG import would create a node for every vertex); AutoCAD only. |
 | D12 | **Commands, operations and undo.** A command produces a list of operations together with their inverses. Undo replays the inverses, so one command is one undoable step (Iconic D12). The same operations go to the server (D13) and to viewers (D4). | Mine |
 | D13 | **Storage.**<ul><li>Drawing metadata is a Spark persistent object.</li><li>The entities are stored in **chunks**: documents of up to ~1 MB, grouped by spatial tile, with an index document per drawing. RavenDB's huge-document threshold is 5 MB (Iconic D21).</li><li>Raster images, fonts, imported originals and snapshots are attachments.</li><li>Autosave sends operations, not chunks. The server applies them through fixed, parameterised patch scripts, never spliced RQL (CLAUDE.md), with a version check (409).</li></ul> | Mine. S3 decides the chunk shape. |
 | D14 | **Own API `/api/jalon`.** It holds the operations, the lease, the live WebSocket channel, import and export, attachments, snapshots and share tokens. The routes are generator endpoint classes, as `EndpointConventionsTests` requires (Iconic D25). Spark still provides accounts, antiforgery, the shell and the drawing query page. | Mine, the Iconic pattern |
-| D15 | **Accounts and sharing.**<ul><li>Own accounts plus Google, Microsoft and GitHub logins (`LocalCredentials.Full`, as Iconic D6).</li><li>Anonymous users can import, draw and export but not save. Their draft stays in **IndexedDB**, because drawings outgrow `localStorage`, and is offered for import after sign-in.</li><li>Drawings are private by default. Organisations share them with their members, and unlisted read-only share links are possible (Iconic D20).</li></ul> | Mine, the Iconic pattern. Organisations follow from Q4's answer. |
+| D15 | **Accounts and sharing.**<ul><li>Own accounts plus Google, Microsoft and GitHub logins (`LocalCredentials.Full`, as Iconic D6).</li><li>Anonymous users can import, draw and export but not save. Their draft stays in **IndexedDB**, because drawings outgrow `localStorage`, and is offered for import after sign-in.</li><li>Drawings are private by default. Until Stage 4, only the owner's account can open them (D26).</li><li>**From Stage 4:** organisations (`MintPlayer.Spark.Organizations`, §2.5) share drawings with their members by role, and unlisted read-only share links are possible (Iconic D20).</li></ul> | Mine, the Iconic pattern. Organisations follow from Q4's answer, and the existing package provides them (`OrganizationRole.cs:15-21`; used by SeoTester). |
 | D16 | **Rendering.**<ul><li>**WebGL2.** Lines are instanced quads with lineweight, and linetype dashes are drawn in the shader, continuous across vertices.</li><li>Hatches are triangulated, with patterns drawn in the shader.</li><li>A Canvas2D or DOM overlay draws grips, snap glyphs, rubber bands and the loupe.</li><li>**Text:** TTF/OTF outlines come from opentype.js (MIT, as Iconic D23). SHX fonts come from our own parser.</li><li>Autodesk's SHX, LIN and PAT files are never shipped. Jalon ships its own linetypes and hatch patterns under the ISO 128 names, plus a free stroke font for SHX fallback (Hershey [U licence]). Users can load their own `.shx`, `.lin` and `.pat`.</li></ul> | Mine, from §2.4. S1 and S7 decide the details. WebGPU rejected for now: mobile support is uneven [U]. |
 | D17 | **Geometry kernel.** We write our own arc-aware geometry in `libs/jalon/core`: lines, arcs, bulge polylines, ellipses and splines, with robust predicates. It covers intersection, offset, trim, extend, fillet, chamfer, tangent constructions and area. **Clipper2** (BSL-1.0) handles area booleans and hatch islands, at an integer scale of 0.1 mm. | Mine. S8 decides where our code ends and Clipper2 begins. Rejected: opencascade.js (LGPL); JSTS (EPL/EDL [U]); turf (GIS-oriented, no arcs). |
 | D18 | **Spatial index.** Each chunk has a static index (flatbush [U licence]), plus a dynamic overlay for entities edited this session, merged when idle. Snapping moves to a worker only if S2 needs it. | Mine; S2 |
@@ -206,8 +214,10 @@ and must be checked before anything depends on them.
 | D23 | **GIS formats on the server.** NetTopologySuite (BSD-3 [U]) and its Shapefile and GeoPackage readers and writers handle those formats; GeoJSON and GML are parsed in the browser. Attributes become entity data fields (§3). | Mine |
 | D24 | **The GRB as-built export comes with its validator.**<ul><li>A GRB-basis 3.0.0 template sets the layers and blocks.</li><li>The validator applies the published rules before the upload (§2.2): `AC1015`, 4 decimals, the layer list, closed `GRZ3`/`KNW`, no bulges on `WEGSEGMENT2`, block points except `ZPT`, snapping and no crossings, and `GRB_achtergrond`.</li><li>Errors show on the drawing and as a list, so the surveyor fixes them before Digitaal Vlaanderen's control does.</li></ul> | Mine, from §2.2 |
 | D25 | **Each stage PR is built in milestones.** Every milestone ends type-checked and demoable. The tests run once, at the end of the stage (global rule 6). Jalon gets an E2E host from Stage 1, unlike Iconic. | Mine, global rules |
-| D26 | **Production from Stage 1.** The first public deploy is the viewer (Stage 1), on the VPS beside the other apps, using the Iconic/mintplayer.com pipeline. When it deploys, CLAUDE.md gets an entry marking Jalon as production. | Mine; the owner confirms (§9) |
+| D26 | **Public from Stage 1.**<ul><li>The first deploy is the viewer, with open sign-up, on the VPS beside the other apps, through the Iconic/mintplayer.com pipeline.</li><li>**Until sharing lands in Stage 4, a drawing is visible only to the account that owns it.**</li><li>Live from the first deploy: a privacy policy (uploaded drawings carry personal data such as parcel owners' names), terms with a liability disclaimer, and deletion of an account together with all its drawings.</li><li>When Jalon deploys, CLAUDE.md gets an entry marking it as production.</li></ul> | Owner, grill Q11 (2026-11-29): "public from stage 1 - drawings are private by default and only accessible from the owner login. In a later stage we can implement sharing". Placing sharing in Stage 4 is mine. Rejected: a closed beta until Stage 3 (Spark has no invite-only sign-up, §2.5); no deploy until Stage 3. |
 | D27 | **Scripting (Stage 9).** A TypeScript/JavaScript API over commands and the model runs in a sandboxed Worker with no network access, plus a macro recorder that records commands. AutoLISP and VBA compatibility are not offered. | Mine |
+| D29 | **Quotas start small, enforced on the server.**<ul><li>500 MB of storage per user and 100 drawings.</li><li>1M entities per drawing, the S1 target.</li><li>100 MB per upload.</li><li>A server-wide guard refuses uploads and new drawings while free disk is below 20 %.</li><li>The editor shows usage live. A save over a limit fails with a clear message, and the work stays in the editor and in IndexedDB (as Iconic D21).</li><li>Point-cloud storage is decided at S10.</li></ul>Raising a quota later is painless; lowering one strands users who are already over it. | Owner, grill Q12 (2026-11-29). The basis is mine: the VPS disk has filled up before, and rescaling the VPS loses its grandfathered rate. ~150 bytes per entity is an estimate that S3 measures. Rejected: 1 GB / 2M entities / 200 MB (my first proposal); 5 GB / 5M entities (needs more disk, which costs money, D1). |
+| D30 | **One command registry with three views.**<ul><li>Every tool is one command. It has an English id, AutoCAD-compatible aliases (`L`, `PL`, `TR`, `O`, …) and names in NL, FR and EN.</li><li>The registry is shown three ways: a toolbar grouped by task (draw, modify, survey, annotate, …); the command line with aliases and dynamic input; and a searchable command palette (Ctrl+K) that matches the localized names too.</li><li>On touch, the palette and tool sheets stand in for the command line (D5).</li><li>Both selection orders work: command then objects, or objects then command.</li><li>Jalon has its own visual design. The aliases are a functional convention other CADs share; the look of AutoCAD or Pythagoras is not copied.</li></ul> | Owner, grill Q14 (2026-11-29). Rejected: AutoCAD-style only (Pythagoras users would have to learn typed commands); toolbar only (AutoCAD users lose speed). |
 | D28 | **What overlaps with Iconic becomes its own piece of work: "Editor blocks", with its own PR (§6).**<ul><li>It starts once #699 is on master.</li><li>It moves Iconic's document hosting and touch interaction (§2.5) into two shared libraries.</li><li>Iconic switches to them **without any change in behaviour**: `Iconic.Tests/ProjectServiceTests.cs` and the route snapshot stay as they are.</li><li>Jalon Stage 1 uses them.</li></ul>**Only what both apps need in the same shape moves.** The app supplies what is specific to it through an interface: the snapshot content, the copy for Remix, and the drawing into the loupe. Scene saving and the engine stay in each app (§2.5). | Owner, 2026-11-29: "If you find a large overlap between the not-yet-implemented iconic and jalon, you can split off all that work into a seperate piece of work". The extent is mine, measured in §2.5. Rejected: copying the code into Jalon (two copies of security-relevant checks: magic bytes, share tokens, takedown); sharing the engine too (different scale and model, §2.5). |
 
 ## 5. Spikes
@@ -220,14 +230,14 @@ code stays as benchmarks in the library that owns it.
 | **S1** | Stage 0 | **Renderer at scale and precision** (D7, D10, D16) | Can a WebGL2 renderer with per-tile origins draw 1M mixed entities (polylines with bulges, arcs, circles, text stand-ins) at Lambert coordinates around x = 250,000 m? | <ul><li>≥ 60 fps panning and zooming on a mid-range laptop, ≥ 30 fps on a mid-range phone</li><li>no visible jitter and correct mm offsets at maximum zoom</li><li>GPU memory and load time recorded</li></ul>**No-go:** D7's fallback (mlightcad). |
 | **S2** | Stage 0 | **Snapping and picking at 1M entities** (D18) | flatbush per chunk plus a dynamic overlay: how long does an object-snap query take (endpoint, midpoint, centre, intersection, perpendicular, tangent, nearest)? Does it need a worker? | p95 < 4 ms on desktop and < 12 ms on a phone for a cursor move, intersections included |
 | **S3** | Stage 0 | **Storage of large drawings** (D13, D4) | What chunk shape works: spatial tiles or id ranges, documents or attachments? How long does a 1M-entity drawing take to load, cold and from IndexedDB? How big are operations? How fast does a viewer see a change over the WebSocket? | <ul><li>a measured load time (target: under 5 s from cache on desktop)</li><li>operation sizes for typical edits</li><li>the patch script with a version check, tested</li><li>viewer latency under 500 ms</li></ul> |
-| **S4** | Stage 0 | **ACadSharp fidelity** (D9) | Round-trip real drawings through ACadSharp → Jalon → ACadSharp: AutoCAD, BricsCAD, a Pythagoras DWG/DXF export and the GRB 3.0.0 template. Which entities, tables and objects survive? | <ul><li>a coverage table per entity type</li><li>the round-tripped files open in DWG TrueView and ODA File Converter (both free) without audit errors</li><li>gaps listed, with a workaround for each</li></ul> |
+| **S4** | Stage 0 | **ACadSharp fidelity** (D9) | Round-trip drawings through ACadSharp → Jalon → ACadSharp. Which entities, tables and objects survive?<br>**Samples (owner, grill Q13): public plus generated, no real customer drawings.**<ul><li>**Public:** ACadSharp's and ezdxf's test files, the GRB 3.0.0 template DXF, and Belgian open-data DXF/DWG (GRB extracts).</li><li>**Generated:** one file per entity type and table in the DXF Reference. ezdxf (MIT) writes them as DXF, independently of ACadSharp, and ODA File Converter turns them into every DWG version from R2000 to 2018. Sources are the DXF Reference and the ODA DWG specification (§2.3).</li><li>LibreDWG's GPL test data is not used.</li></ul> | <ul><li>a coverage table per entity type and DWG version</li><li>the round-tripped files open in DWG TrueView and ODA File Converter (both free) without audit errors</li><li>gaps listed, with a workaround for each</li><li>a generator script committed, so the samples can be rebuilt</li></ul> |
 | S5 | Stage 2 | **Touch CAD UX** (D5) | How does command-driven drafting work on a phone and a tablet: the tool palette, two-step point entry with the loupe, numeric input, osnap choice, grips? | A clickable prototype at phone and tablet widths; the owner decides. |
 | **S6** | Stage 0 | **Coordinate transformations** (D20) | SharpProj in the Linux Docker image with `bd72lb72_etrs89lb08.gsb` and `be_ign_hBG18.tif`; proj4js with the NTv2 grid in the browser. | Both match NGI's published test points within 1 cm horizontally and 1 cm vertically, and the image size is recorded. **No-go:** the server does every transformation. |
 | **S7** | Stage 0 | **Text, linetypes and hatches on the GPU** (D16) | Outline or MSDF text from TTF, stroke text from SHX/Hershey, linetypes with embedded symbols and text along polylines with arcs (continuous pattern), hatches with 10k boundary vertices and islands. | Output side by side with DWG TrueView on the S4 drawings, and 100k text entities at ≥ 30 fps on desktop |
 | S8 | Stage 2 | **Geometry robustness** (D17) | Offset, trim, extend, fillet and intersection on bulge polylines; our arc-aware code against Clipper2 at 0.1 mm; robust predicates. | A corpus of degenerate cases passes: collinear overlaps, tangent arcs, zero-length segments, self-intersecting offsets, nearly parallel lines. |
-| S9 | Before Stage 4 | **Belgian deliverables and field formats** (research, no code) | The AAPD precadastration submission format; the FRLE norms for a measurement plan; Brussels UrbIS; the latest Waltopo prescriptions; the GRB-basis 3.0.0 specification and template; which instrument formats Belgian surveyors use; the usual angle unit. | Each answered from a primary source and written into §2.2, and D22, D24 and §9 updated. |
+| S9 | Before Stage 3 | **Belgian deliverables and field formats** (research, no code) | The AAPD precadastration submission format; the FRLE norms for a measurement plan; Brussels UrbIS; the latest Waltopo prescriptions; the GRB-basis 3.0.0 specification and template; which instrument formats Belgian surveyors use; the usual angle unit. | Each answered from a primary source and written into §2.2, and D22, D24 and §9 updated. |
 | S10 | Before Stage 7 | **Point clouds** | Server tiling (COPC; PDAL is BSD [U], or our own) against LAZ decoding in the browser (laz-perf [U licence]); E57 import; streaming 100M points; VPS disk usage. | 100M points browsable at ≥ 30 fps on desktop, and a storage cost per point recorded |
-| S11 | Stage 4 | **Constraints at CAD scale** (D19) | Does `@mintplayer/constraint-solver` hold 2,000 constraints in one group, in metres, at Lambert magnitudes? | Drag frames within 16 ms at p95 on desktop, and no drift at the mm level |
+| S11 | Stage 3 | **Constraints at CAD scale** (D19) | Does `@mintplayer/constraint-solver` hold 2,000 constraints in one group, in metres, at Lambert magnitudes? | Drag frames within 16 ms at p95 on desktop, and no drift at the mm level |
 | S12 | Before Stage 6 | **Terrain model** | A constrained Delaunay triangulation with breaklines and boundaries (cdt2d [U licence] or our own); contours from 1M points. | A TIN of 1M points with 10k breaklines built in under 10 s in a worker, and contours match a reference |
 
 ## 6. Scope by stage
@@ -276,7 +286,12 @@ piece of work with their own PR; Stage 1 needs them merged.
 - **Measure:** distance, area, angle, point coordinates and bearing/distance (inverse).
 - **Object snaps:** endpoint, midpoint, centre, node, quadrant, intersection, perpendicular, tangent, nearest.
 - **CRS:** the drawing's CRS shown, with a live coordinate readout (D20).
-- **Library:** the drawing list, upload, quotas, share links, and the IndexedDB cache.
+- **Library:** the drawing list, upload, quotas, and the IndexedDB cache. Only the owner can open a drawing (D26).
+- **"This file didn't open right":** an opt-in report that sends the file with the user's explicit consent, deletes
+  it after 30 days, and is visible to the app admin only. Real-world quirks (Pythagoras and others) arrive this
+  way, since S4 has no real drawings (Q13).
+- **Legal, live at the first deploy:** a privacy policy, terms with a liability disclaimer, and deletion of an
+  account together with its drawings (D26).
 - **Devices:** touch navigation and the loupe (D5).
 - The E2E host, deployment (D26) and the CLAUDE.md entry.
 
@@ -299,32 +314,25 @@ piece of work with their own PR; Stage 1 needs them merged.
 - **Input:**
   - the full object-snap set, plus extension and parallel;
   - polar tracking, ortho, object-snap tracking and a grid;
-  - **the command line with aliases and dynamic input**;
+  - **the command registry (D30)**: the toolbar, the command line with aliases and dynamic input, and the command
+    palette;
   - relative and polar coordinate entry.
 - Draw order, groups, and hide/isolate.
 - Undo and redo (D12).
-- Saving as operations, the lease, live viewers (D4), and snapshots.
+- **Nodes** (D11): the linked and free modes, the Alt override, Detach, Connect coincident vertices and Detach all.
+- Saving as operations, the lease (one editing session per drawing, across one user's tabs and devices, D4), and
+  snapshots.
 - DWG and DXF export.
 - The phone and tablet UX from S5 (D5).
 
-### Stage 3: styles, annotation and plotting (PR 4)
+### Stage 3: surveying and coordinates (PR 4)
 
-- **Point styles:** symbols, with labels for number, code and Z, and label placement.
-- **Linetypes:** dashes, embedded symbols and text, e.g. fence, hedge, watercourse, railway. Plus `.lin` import and
-  export.
-- **Hatch patterns:** `.pat` import and export, solid and gradient fills, islands.
-- **Text:** text styles with TTF/OTF/SHX fonts and multiline text formatting.
-- **Dimensions:** every type in §3, with dimension styles. Leaders and multileaders.
-- **Tables,** including a **coordinate table** of points on the plan.
-- **Blocks:** blocks with attributes (define, insert, edit, extract to CSV) and external references.
-- **Rasters:** georeferenced raster images (world files, or by control points) and PDF underlays.
-- **Plotting:** layouts and viewports at a scale, plot styles, title blocks with fields, north arrow, scale bar,
-  legend, **PDF plot** (D21), batch plot, and SVG/PNG export.
-
-### Stage 4: surveying and coordinates (PR 5)
+Surveying comes before annotation (owner, grill Q10). Until Stage 4, finished plans leave Jalon as DWG/DXF.
 
 - Spikes S9 and S11.
 - **Survey points:** number, code, Z; a points grid (spreadsheet view and editing); renumbering; duplicate checks.
+- **Point styles:** symbols, with labels for number, code and Z, and label placement. They moved here from
+  annotation (Q10), because survey points need them from the start.
 - **Import:** CSV/TXT with a column mapper, GSI, JobXML, SDR33, LandXML (D22).
 - **Code tables** with automatic linework from field codes, as Pythagoras DC2 does (§3).
 - **COGO:**
@@ -336,7 +344,25 @@ piece of work with their own PR; Stage 1 needs them merged.
 - **CRS:** per drawing, with re-projection on import and export (D6, D20). Lambert 72 ↔ 2008 with NGI's grid.
   TAW/hBG18.
 - Grid and ground distances (D10), and angle units and bearing conventions (D10).
-- **Point links** (D11) and **parametric constraints** (D19).
+- **Node-aware COGO:** recomputing a survey point moves its linked linework (D11). The node model itself and both
+  modes come in Stage 2, with drafting. **Parametric constraints** (D19).
+
+### Stage 4: styles, annotation and plotting (PR 5)
+
+- **Linetypes:** dashes, embedded symbols and text, e.g. fence, hedge, watercourse, railway. Plus `.lin` import and
+  export.
+- **Hatch patterns:** `.pat` import and export, solid and gradient fills, islands.
+- **Text:** text styles with TTF/OTF/SHX fonts and multiline text formatting.
+- **Dimensions:** every type in §3, with dimension styles. Leaders and multileaders.
+- **Tables,** including a **coordinate table** of points on the plan.
+- **Blocks:** blocks with attributes (define, insert, edit, extract to CSV) and external references.
+- **Rasters:** georeferenced raster images (world files, or by control points) and PDF underlays.
+- **Plotting:** layouts and viewports at a scale, plot styles, title blocks with fields, north arrow, scale bar,
+  legend, **PDF plot** (D21), batch plot, and SVG/PNG export.
+- **Sharing** (D26; a finished plan is what people share):
+  - organisations with roles (D15);
+  - unlisted read-only share links, with Remix, report and takedown (the Editor blocks, D28);
+  - live viewers (D4).
 
 ### Stage 5: Belgian deliverables and GIS (PR 6)
 
@@ -398,6 +424,8 @@ piece of work with their own PR; Stage 1 needs them merged.
   first.
 - **DWG write fidelity (S4).** ACadSharp's write side is not documented per entity. A DWG that AutoCAD or Pythagoras
   rejects breaks trust at once. Mitigation: S4 audits with ODA File Converter, plus opaque round-tripping (D9).
+- **No real-world samples (Q13).** Generated files are cleaner than real exports, so Pythagoras quirks surface only
+  once users hit them. Mitigation: the opt-in import-problem report in Stage 1.
 - **Fonts, linetypes and hatches.** Autodesk's files can't be shipped (D16), so drawings that use `txt.shx` look
   different until the user loads the font. The Hershey fallback limits the damage.
 - **Full mobile editing (D5)** adds UX work to every stage, and a phone has a tighter performance budget (S1, S2).
@@ -406,7 +434,7 @@ piece of work with their own PR; Stage 1 needs them merged.
 - **VPS disk.** Large drawings, rasters and above all point clouds (Stage 7) fill a disk that has filled up before.
   Quotas (§9) and S10's storage numbers come before Stage 7.
 - **Unverified deliverables (§2.2).** The precadastration format and the FRLE norms are unknown until S9.
-- **Dependency on #699.** Parametric constraints (Stage 4) need the solver package on master, and the Editor blocks
+- **Dependency on #699.** Parametric constraints (Stage 3) need the solver package on master, and the Editor blocks
   (D28) start only once Iconic is merged. If #699 stays open, Stage 1 is blocked. The fallback is to build the
   hosting pieces in Jalon first and let Iconic adopt them later.
 - **Extracting from a working app (D28)** risks regressions in Iconic. Mitigation: Iconic's existing tests and route
@@ -424,19 +452,21 @@ piece of work with their own PR; Stage 1 needs them merged.
 | Q6 | Region? | Generic core, Belgium first | D6 |
 | Q7 | Own engine or build on one? | Own engine | D7 |
 | Q8 | Name? | Jalon | D8 |
+| Q9 | How does linework relate to survey points? | "If possible, Let the user choose between both - otherwise, i would say Pythagoras is the most obvious behavior" | D11 (a mode per drawing; linked by default) |
+| Q10 | What comes right after 2D drafting? | Surveying first | §6: surveying is Stage 3, annotation and plotting Stage 4; point styles move to surveying |
+| Q11 | Public from Stage 1? | "public from stage 1 - drawings are private by default and only accessible from the owner login. In a later stage we can implement sharing" | D26, D15; sharing in Stage 4 |
+| Q12 | Quotas for a free account? | Start small | D29 |
+| Q13 | Where do S4's test drawings come from? | "public samples + generate samples + isn't there a public specification about dwg and dxf ?" (DXF: yes, Autodesk's reference; DWG: only ODA's reverse-engineered specification, §2.3) | S4, the Stage 1 import-problem report |
+| Q14 | Which way of working does the UI follow? | One registry, three views | D30 |
+| Q15 | Default angle unit? | Follows the regional pack | D10 |
 | — | Overlap with Iconic (the owner's own remark, during the write-up) | "you can split off all that work into a seperate piece of work" | D28, §6 Editor blocks |
 
 ## 9. Open questions for the owner
 
-1. **A public deploy from Stage 1** (D26): should the viewer go live on its own, or should Jalon wait for Stage 2?
-2. **Quotas.** My proposal for a free app on a single VPS:
-   - 100 drawings per user;
-   - 2M entities per drawing;
-   - 1 GB of storage per user (imports, rasters, snapshots);
-   - 200 MB per upload;
-   - point clouds decided at S10.
+1. ~~**A public deploy from Stage 1** (D26): should the viewer go live on its own, or should Jalon wait for Stage 2?~~
+   Answered in grill Q11.
+2. ~~**Quotas.**~~ Answered in grill Q12 (D29).
 3. **Trademark and domain check for "Jalon"** before the first deploy.
-4. **Sample drawings for S4.** S4 needs real DWG/DXF files from AutoCAD, BricsCAD and Pythagoras exports, with all
-   personal data removed. Can you provide them, or should S4 use public samples only?
-5. **Default angle unit:** gon or degrees (D10)? S9 checks what Belgian surveyors use.
-6. **Point links (D11)** are my addition, for Pythagoras-style linework. Keep them?
+4. ~~**Sample drawings for S4.**~~ Answered in grill Q13: public plus generated samples (S4).
+5. ~~**Default angle unit:** gon or degrees (D10)?~~ Answered in grill Q15: it follows the regional pack.
+6. ~~**Point links (D11)** are my addition, for Pythagoras-style linework. Keep them?~~ Answered in grill Q9.
