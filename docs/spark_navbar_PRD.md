@@ -10,8 +10,12 @@ Paths:
 
 Status: **draft, 2026-11-29.** §2 holds the findings of three read-only investigations, checked against the code. The
 owner answered Q2–Q7 in a grilling round (Dec1–Dec7, §5.1). Spikes S1–S5 have run (§6.1). They amend Part A, Part E and
-Dec5, and they add Q9. Q1 is answered: D2, a fixed navbar over a scrolling window (Dec8). Q8 goes to ng-bootstrap
-(Dec9). Still open: Q9 (a bar wider than the screen).
+Dec5, and they add Q9. The second round answered the rest:
+- Q1: D2, a fixed navbar over a scrolling window (Dec8);
+- Q8: the trigger's matching is intended (Dec9);
+- Q9: the bar wraps (Dec10).
+
+Every question is answered. Next: M1–M6.
 
 ## 1. The request
 
@@ -342,11 +346,14 @@ is wrong on the client: `[bsNavbarContent]` measures the bar (Dec8). The owner c
   `routerLinkActive`, which ng-bootstrap styles. The trigger follows too. Neither of the original options (an
   ng-bootstrap issue with a workaround, or waiting for one) is needed. One gap is left: on a route nested below an
   in-app url unit's path, the trigger is marked (`exact: false`) and no item is. Is that accepted and documented, or
-  should ng-bootstrap let `bs-dropdown-menu` take match options? *Answered: ask ng-bootstrap (Dec9).*
+  should ng-bootstrap let `bs-dropdown-menu` take match options? *Answered: the matching is intended, and nothing
+  changes (Dec9).*
 - **Q9. A bar wider than the screen (S4).** Above the breakpoint the bar never wraps, and the page scrolls sideways.
   - W1: the bar wraps onto more rows.
   - W2: a priority nav that moves the groups that don't fit into a "More" menu.
   - W3: the app picks a breakpoint that fits its menu.
+
+  *Answered: W1, in Spark's styles (Dec10).*
 
 ### 5.1 Decisions
 
@@ -447,30 +454,51 @@ is wrong on the client: `[bsNavbarContent]` measures the bar (Dec8). The owner c
     - The skip link and native anchors must not land under the bar. S3 did not exercise the skip link, so M4 checks it.
   - **Below the breakpoint, S4's collapse cap matters more.** A fixed bar does not scroll with the window. Without the
     cap, items below the screen's bottom cannot be reached. The cap stays. The frame clipping (D1 only) is dropped.
+    - *Amended 2026-11-29:* ng-bootstrap already does this for a fixed bar. Below the breakpoint,
+      `.navbar.fixed-top` gets `max-height: 100dvh; overflow: hidden auto`
+      (`nb/libs/mintplayer-ui-core/navbar/src/styles/navbar.scoped.scss:189-193`; the installed
+      `@mintplayer/ui-core/navbar` has the rule for every breakpoint).
+    - So Spark adds no cap of its own. S4 measured a static bar (D1), so this is read from the code, and M4's E2E test
+      measures it.
   - **Accepted:**
     - The bar's height is read in three places: the content padding, the action bar and the scroller.
     - After a server render, a bar taller than 3.5rem shifts the content once, at hydration. Only MintPlayer
       prerenders, and it stays on the shell. An app with a taller bar sets `--bs-navbar-content-offset`.
   - **What D2 buys:** the usual public-site behaviour. On a phone, the address bar collapses as the page scrolls.
-- **Dec9 (Q8, 2026-11-29): ng-bootstrap fixes the trigger. Filed as MintPlayer/mintplayer-ng-bootstrap#472.** The
-  owner chose C over accepting the gap (A, recommended) and over loose matching in the navbar (B).
-  - **The cause.** `bs-dropdown-menu` marks its trigger through a `RouterLinkActive` host directive with the default
-    `{ exact: false }`, applied to every `routerLink` in its content
-    (`nb/libs/mintplayer-ng-bootstrap/dropdown/src/dropdown-menu.angular.ts:15-26`). Its `[active]` input is OR'ed with
-    that state (:25), so Spark can add a mark but never remove one.
-  - **The issue proposes** that the trigger follow its items' own `RouterLinkActive`. Two alternatives are listed: an
-    input that forwards match options, which cannot fit a group that mixes exact and subset items, or an input that
-    turns the tracking off so the app decides through `[active]`.
-  - **This pull request ships with the gap.** No app hits it today: Fleet has no url units, and CodeCoverage's ten are
-    leaf pages (`/…/setup`).
-    - The guide (M5) documents it and links #472.
-    - Its sharpest form: a "Home" url unit `/` inside a group marks that group's trigger on every page. The guide's
-      workaround is to put Home in the brand slot, or in a single-unit group with `flattenSingleUnitGroups` on.
-  - **When ng-bootstrap releases the fix,** it ships in a new ng-bootstrap version. If that happens before this pull
-    request merges, M2 adopts it here, with a spec for a url unit with a nested route. Otherwise adopting it is its own
-    task, and it needs that same spec.
+- **Dec9 (Q8, 2026-11-29): the trigger's matching is intended. Nothing changes, in ng-bootstrap or here.**
+  - **How the trigger is marked.** `bs-dropdown-menu` marks its trigger through a `RouterLinkActive` host directive
+    with the default `{ exact: false }`, applied to every `routerLink` in its content
+    (`nb/libs/mintplayer-ng-bootstrap/dropdown/src/dropdown-menu.angular.ts:15-26`). So the trigger is marked when the
+    page is at or below any of its links. An item's own `routerLinkActive` can be stricter.
+  - **History.** The owner first chose C, and MintPlayer/mintplayer-ng-bootstrap#472 was filed to make the trigger
+    follow its items. The owner then withdrew it:
+    > In some scenarios the top menu-items can carry an `<a>` tag of their own and be a link of their own, while
+    > sub-pages/sub-menus are present too. When a sub-page is active, one may want that root menu-item to be
+    > highlighted too. So it all depends on what the user would want, and I don't think we should change it in the
+    > ng-bootstrap repo or be bothered by it here.
 
-**Still open:** Q9 (a bar wider than the screen). The evidence is in §6.1.
+    #472 was closed as not planned.
+  - **Consequences.** No adoption task, no spec for the case, and no note in the guide. A trigger marked over unmarked
+    items, on a route below an in-app url unit's path, is accepted behaviour.
+- **Dec10 (Q9, 2026-11-29): the bar wraps (W1), through Spark's navbar styles.**
+  - Above the breakpoint, the collapse and its navs get `flex-wrap: wrap`, overriding the no-wrap rule of Bootstrap's
+    `.navbar-expand-<bp>`.
+  - **S4's evidence:** three rows (134 px) at 800 px wide and two rows (94 px) at 1200, with no sideways scroll. A
+    dropdown on the last row opens below its trigger, inside the screen.
+  - S4 applied the rule as a document-level style. It therefore ships unencapsulated, as a partial in ng-spark's styles
+    or with `ViewEncapsulation.None` on `spark-navbar`, and it must outrank ng-bootstrap's rule.
+  - Under D2 (Dec8), the content padding (`[bsNavbarContent]`) and `--spark-chrome-top` follow the wrapped height in the
+    browser. A prerendered page shifts once, at hydration.
+  - **Rejected:**
+    - an ng-bootstrap option, which would keep the sideways scroll until it ships;
+    - a "More" menu, which needs JavaScript measuring and nests dropdowns inside a dropdown;
+    - an app-chosen breakpoint, which does not fix Fleet, because its 1446 px bar is wider than `xxl` (1400).
+  - **Accepted:**
+    - A fixed bar that wraps takes vertical space while scrolling: 134 px at 800 px wide.
+    - Spark overrides ng-bootstrap's internal layout classes, so a later release could undo the rule silently. M4's
+      check that nothing scrolls sideways between the breakpoint and 1400 px catches that.
+
+**Every question is answered** (Dec1–Dec10).
 
 ## 6. Spikes
 
@@ -590,7 +618,7 @@ slotted one and the end nav's. The change was reverted and never committed.
 
 - **M0. Spikes and answers.**
   - Spikes S1–S5: done (§6.1).
-  - Q1–Q8 are answered (Dec1–Dec9, §5.1). Q9 is open.
+  - Q1–Q9 are answered (Dec1–Dec10, §5.1).
 - **M1. The store and the link (A1, Dec6).**
   - A failing spec for the store first: the sort, the entry rules, empty groups, the reload on auth and on the token, and
     use without a frame.
@@ -603,9 +631,9 @@ slotted one and the end nav's. The change was reverted and never committed.
     the label inside it (S2).
   - The slots: `layout/slots` and the navbar's own (Dec3). The menu slots provide the navbar's dropdown nesting (Dec5,
     S5).
-  - Below the breakpoint (S4): the open collapse is capped at the screen's height minus the closed bar's height, taken
-    from a variable, and scrolls on its own.
-  - Above the breakpoint: as Q9 decides.
+  - Below the breakpoint (S4): the fixed bar's own cap (ng-bootstrap's `max-height: 100dvh`, Dec8) keeps every item
+    reachable. Spark adds no cap.
+  - Above the breakpoint: the bar wraps (Dec10), through an unencapsulated rule that outranks `.navbar-expand-<bp>`.
   - The brand, the theme toggle and the language selector as the default.
   - The layout (Dec8):
     - a fixed bar, with `[bsNavbarContent]` padding;
@@ -637,8 +665,6 @@ slotted one and the end nav's. The change was reverted and never committed.
     - content starts below a bar that wraps (Dec8's correction).
 - **M5. Docs.**
   - `docs/guide-program-units.md` gets a navbar section and a "choosing a frame" table.
-  - The active-marking gap (Dec9): a trigger marked on routes below an in-app url unit's path, the "Home" `/` case and
-    its workaround, and a link to MintPlayer/mintplayer-ng-bootstrap#472.
   - The slot table (:210-219) gets its missing TopbarActions and Tab rows.
   - A release note for the moved imports and the renamed slots. It ships as a minor, per the versioning rule.
 - **M6. Tests, once, at the end.** ng-spark's specs and those of the apps that changed. Then push and open the pull
@@ -685,6 +711,11 @@ slotted one and the end nav's. The change was reverted and never committed.
   `bs-dropdown-menu`'s Angular extension: its host `RouterLinkActive` keeps the default options, and `[active]` can
   only add a mark. Checked every app's `programUnits.json` for in-app url units: only CodeCoverage has them, ten
   leaf pages.
+- **2026-11-29, Q9, and Q8 again.**
+  - Found that ng-bootstrap already caps a fixed bar below the breakpoint (Dec8's amendment).
+  - The owner chose W1 for Q9 (Dec10).
+  - The owner withdrew Q8's C: a trigger marked on sub-pages can be what an app wants. Dec9 now says nothing changes,
+    #472 was closed as not planned, and M5's note was dropped.
   - Amended Dec5: the menu slots provide the dropdown nesting.
   - Reframed Q8, and added Q9.
   - Facts found along the way:
