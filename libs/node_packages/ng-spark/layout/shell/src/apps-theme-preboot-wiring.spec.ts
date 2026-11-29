@@ -13,7 +13,7 @@ import { describe, expect, it } from 'vitest';
  * apps is not a unit test. Angular appends the stylesheet `<link>`s at the end of `<head>`, after
  * the script, so a script placed before any authored stylesheet stays first in the built file.
  */
-const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../../../..');
+const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../../../../..');
 const appsDir = path.join(repoRoot, 'apps');
 const prebootDir = 'node_modules/@mintplayer/ui-core/theming';
 

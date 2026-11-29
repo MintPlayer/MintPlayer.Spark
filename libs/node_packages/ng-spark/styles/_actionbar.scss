@@ -1,6 +1,6 @@
 // The sticky bar of page actions, at the top of a query list and a PO detail page.
 //
-// It sticks inside `<main>`, which is BOTH the scrollport and the element carrying the page padding.
+// In `<spark-shell>` it sticks inside `<main>`, which is BOTH the scrollport and the element carrying the page padding.
 // That combination breaks a naive `position: sticky; top: 0` in two independent ways, so the inset is
 // cancelled per axis:
 //
@@ -23,7 +23,9 @@
   --_gutter: var(--spark-actionbar-gutter, 1rem);
 
   position: sticky;
-  top: calc(-1 * var(--_bleed-block));
+  // Under <spark-navbar> the window scrolls and has no padding to cancel: the frame sets `--spark-actionbar-top` to
+  // its fixed bar's height, so the bar rests flush under it (#728 Dec8).
+  top: var(--spark-actionbar-top, calc(-1 * var(--_bleed-block)));
   z-index: 400;
   // The page's own surface, not a tint of it: a lighter or darker bar reads as floating above the
   // page, and the main-coloured gap above it at rest (main's block padding) would show as a band.

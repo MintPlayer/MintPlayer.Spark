@@ -65,7 +65,11 @@ Import from the entry point, not from the package root; each one is a separate c
 | `/fragment-scrolling` | `withFragmentScrolling()` — scrolls to the section a `#fragment` names, opening its tab ([guide](https://github.com/MintPlayer/MintPlayer.Spark/blob/master/docs/guide-object-urls.md#section-links-fragment)) |
 | `/services` | `SparkService`, `SparkLiveService`, `SparkLanguageService`, `SparkQueryActionsService`, `RetryActionService`; the timezone feature `withSparkTimezone()`; `withSparkVisitor()` (anonymous visitors, #710) |
 | `/models` | The wire types (persistent objects, attributes, queries, envelopes) |
-| `/shell` | `<spark-shell>` with its slot directives, `<spark-program-units>`, `<spark-language-selector>` ([guide](https://github.com/MintPlayer/MintPlayer.Spark/blob/master/docs/guide-program-units.md)) |
+| `/layout/shell` | `<spark-shell>`, the sidebar frame, with its own slot directives (`*sparkShellTopbarStart`, `*sparkShellSidebarHeader`, `*sparkShellSidebarTop`, `*sparkShellSidebarFooter`, `*sparkShellTab`) ([guide](https://github.com/MintPlayer/MintPlayer.Spark/blob/master/docs/guide-program-units.md#the-application-frame)) |
+| `/layout/navbar` | `<spark-navbar>`, the top-bar frame: a dropdown per program-unit group, with its own slot directives (`*sparkNavbarBrand`, `*sparkNavbarMenuStart`, `*sparkNavbarMenuEnd`) ([guide](https://github.com/MintPlayer/MintPlayer.Spark/blob/master/docs/guide-program-units.md#the-application-frame)) |
+| `/layout/slots` | The slots both frames share: `*sparkLayoutEnd`, `*sparkLayoutActions`, `*sparkLayoutMainHeader` |
+| `/layout/program-units-accordion`, `/layout/program-unit-label`, `/layout/language-selector` | `<spark-program-units>` (the shell's menu), `<spark-program-unit-label>` (a unit's icon and name, inside a frame's own link), `<spark-language-selector>` |
+| `/program-units` | `SparkProgramUnitsStore`, the menu both frames render (fetched once per caller, reloaded when the caller changes); `reloadProgramUnitsOn(token)`; `SparkReturnNavigationService` |
 | `/query-list` | `<spark-query-list>` — the routed query page |
 | `/grid` | `<spark-query-grid>`, `<spark-query-card>`, `<spark-grid-cell>`, `<spark-search-box>` and the caption/icon/actions slot directives; `SPARK_GRID_PAGE_SIZES` |
 | `/column-filter` | `<spark-column-filter-panel>` |

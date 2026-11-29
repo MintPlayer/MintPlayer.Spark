@@ -1,0 +1,13 @@
+@let unit = entry().unit;
+@if (external()) {
+  <spark-icon [name]="unit.icon | iconName:'bi-box-arrow-up-right'" />
+  <span class="ms-2">{{ unit.name | resolveTranslation }}</span>
+  <!-- A unit with its own icon gets the external mark after its name; without one, its icon already is that mark. -->
+  @if (unit.icon) {
+    <spark-icon class="spark-external-mark" name="box-arrow-up-right" aria-hidden="true" />
+  }
+  <span class="visually-hidden">{{ 'common.opensInNewTab' | t }}</span>
+} @else {
+  <spark-icon [name]="unit.icon | iconName:'bi-file'" />
+  <span class="ms-2">{{ unit.name | resolveTranslation }}</span>
+}

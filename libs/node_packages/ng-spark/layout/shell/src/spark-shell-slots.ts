@@ -1,7 +1,9 @@
 import { Directive, inject, input, TemplateRef } from '@angular/core';
 
 /**
- * Region slots for `<spark-shell>`.
+ * Region slots of `<spark-shell>` that only the shell has. The trailing edge, the actions beside it and the
+ * region above the page are shared with `<spark-navbar>`: `*sparkLayoutEnd`, `*sparkLayoutActions` and
+ * `*sparkLayoutMainHeader`, from `@mintplayer/ng-spark/layout/slots` (#728 Dec3).
  *
  * Each directive marks a template that REPLACES one region of the shell chrome (or fills an
  * empty one). An omitted slot is not an empty slot: the shell renders its default — the toggler,
@@ -20,7 +22,7 @@ import { Directive, inject, input, TemplateRef } from '@angular/core';
  *
  * ```html
  * <spark-shell title="My App">
- *   <spark-auth-bar *sparkShellTopbarEnd />
+ *   <spark-auth-bar *sparkLayoutEnd />
  *   <div *sparkShellSidebarTop>
  *     <a routerLink="/github-projects" class="d-block px-3 py-2 text-decoration-none nav-link">GitHub projects</a>
  *   </div>
@@ -32,43 +34,6 @@ import { Directive, inject, input, TemplateRef } from '@angular/core';
 /** Topbar, leading edge. Default: a `bs-navbar-toggler` mirroring the shell's open state. */
 @Directive({ selector: '[sparkShellTopbarStart]' })
 export class SparkShellTopbarStartDirective {
-  readonly templateRef = inject<TemplateRef<unknown>>(TemplateRef);
-}
-
-/**
- * Topbar, trailing edge. Default: the language selector (which hides itself when the app has
- * one language). This is where an auth bar goes — the shell cannot ship one itself, since
- * the non-auth entry points of `@mintplayer/ng-spark` do not (and must not) import `@mintplayer/ng-spark/auth/*`.
- */
-@Directive({ selector: '[sparkShellTopbarEnd]' })
-export class SparkShellTopbarEndDirective {
-  readonly templateRef = inject<TemplateRef<unknown>>(TemplateRef);
-}
-
-/**
- * Topbar, trailing edge, **beside** the default chrome rather than instead of it — rendered before
- * the language selector, which stays.
- *
- * ## Why this is not just `*sparkShellTopbarEnd`
- *
- * That slot REPLACES the region, which is right for an auth bar (a host taking over the trailing
- * edge wholesale) and wrong for a page-level action button. A host that only wanted to add a
- * button had to re-render the language selector itself to keep it — which means importing it,
- * knowing it hides itself in a single-language app, and keeping that copy in step with the shell.
- * Every host that did this got it slightly differently.
- *
- * Pairs with `SparkQueryActionsService`: that service resolves a query's custom actions without the
- * grid, and this is where a page-level one goes.
- *
- * ```html
- * <button *sparkShellTopbarActions class="btn btn-primary" (click)="publish()">Publish</button>
- * ```
- *
- * Supplying both slots is allowed and does what it says: `topbarEnd` replaces the default chrome,
- * and these actions still render ahead of whatever it put there.
- */
-@Directive({ selector: '[sparkShellTopbarActions]' })
-export class SparkShellTopbarActionsDirective {
   readonly templateRef = inject<TemplateRef<unknown>>(TemplateRef);
 }
 
@@ -105,7 +70,8 @@ export class SparkShellSidebarTopDirective {
  *
  * Navigation still belongs in `programUnits.json` — this is for pages the model cannot describe
  * (client-side demos, external tools). For sidebar content that is NOT an accordion tab, use
- * `*sparkShellSidebarTop` or `*sparkShellSidebarFooter`.
+ * `*sparkShellSidebarTop` or `*sparkShellSidebarFooter`. `<spark-navbar>` has no counterpart: a
+ * `<bs-dropdown-menu>` in its `*sparkNavbarMenuEnd` slot is already a dropdown of the bar.
  */
 @Directive({ selector: '[sparkShellTab]' })
 export class SparkShellTabDirective {
@@ -121,25 +87,8 @@ export class SparkShellTabDirective {
   readonly headerTemplate = input<TemplateRef<unknown> | null>(null, { alias: 'sparkShellTabHeader' });
 }
 
-/**
- * A sidebar accordion tab in the shape the menu renders it. Hosts normally contribute tabs with
- * `*sparkShellTab`; this is the same thing as data, for a host that computes its tabs.
- */
-export interface SparkSidebarTab {
-  readonly header: string;
-  readonly icon?: string;
-  readonly headerTemplate?: TemplateRef<unknown> | null;
-  readonly content: TemplateRef<unknown>;
-}
-
 /** Sidebar, at the very bottom: pinned to the sidebar's bottom edge however short the menu is. No default. */
 @Directive({ selector: '[sparkShellSidebarFooter]' })
 export class SparkShellSidebarFooterDirective {
-  readonly templateRef = inject<TemplateRef<unknown>>(TemplateRef);
-}
-
-/** Main region, above the projected content (the host's `<router-outlet>`). No default. */
-@Directive({ selector: '[sparkShellMainHeader]' })
-export class SparkShellMainHeaderDirective {
   readonly templateRef = inject<TemplateRef<unknown>>(TemplateRef);
 }

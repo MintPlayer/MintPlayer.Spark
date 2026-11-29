@@ -29,6 +29,9 @@ describe('SparkViewportScroller (#721)', () => {
     sectionAt = 600;
     main = document.createElement('main');
     main.id = 'spark-main';
+    // The shell's main is the scrollport (spark-shell.component.scss); the navbar's is not (the test below).
+    // overflow-y itself: jsdom does not expand the `overflow` shorthand into the computed overflow-y.
+    main.style.overflowY = 'auto';
     Object.defineProperty(main, 'scrollTop', { get: () => scrollTop, configurable: true });
     Object.defineProperty(main, 'scrollHeight', { get: () => 5000, configurable: true });
     Object.defineProperty(main, 'clientHeight', { get: () => 800, configurable: true });
@@ -146,6 +149,23 @@ describe('SparkViewportScroller (#721)', () => {
     scroller.scrollToAnchor('career');
 
     await vi.waitFor(() => expect(windowScrollTo).toHaveBeenCalledWith(expect.objectContaining({ top: 292 })));
+  });
+
+  it('scrolls the window below a fixed navbar when #spark-main does not scroll (#728 Dec8)', async () => {
+    // <spark-navbar>: the window scrolls, and the fixed bar's height is --spark-chrome-top on the root element.
+    main.style.overflowY = '';
+    document.documentElement.style.setProperty('--spark-chrome-top', '56px');
+    place(section, () => 300);
+    const windowScrollTo = vi.spyOn(window, 'scrollTo').mockImplementation(() => undefined);
+    try {
+      scroller.scrollToAnchor('career');
+
+      // 300 down the viewport, less the 56 px bar, the 54 px action bar and the 8 px gap.
+      await vi.waitFor(() => expect(windowScrollTo).toHaveBeenCalledWith(expect.objectContaining({ top: 182 })));
+      expect(scrollTo).not.toHaveBeenCalled();
+    } finally {
+      document.documentElement.style.removeProperty('--spark-chrome-top');
+    }
   });
 
   it('reads and sets the position of #spark-main', () => {

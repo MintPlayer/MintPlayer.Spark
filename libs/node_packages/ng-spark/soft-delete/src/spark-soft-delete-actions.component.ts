@@ -3,7 +3,8 @@ import { HttpErrorResponse } from '@angular/common/http';
 import { ActivatedRoute, Router } from '@angular/router';
 import { TranslateKeyPipe } from '@mintplayer/ng-spark/pipes';
 import { SparkIconComponent } from '@mintplayer/ng-spark/icon';
-import { SPARK_RETURN_URL_STATE_KEY, SparkLanguageService, SparkReturnNavigationService } from '@mintplayer/ng-spark/services';
+import { SparkLanguageService } from '@mintplayer/ng-spark/services';
+import { SPARK_RETURN_URL_STATE_KEY, SparkReturnNavigationService } from '@mintplayer/ng-spark/program-units';
 import { SparkDetailContext } from '@mintplayer/ng-spark/panels';
 import { SparkSoftDeleteService } from './spark-soft-delete.service';
 
