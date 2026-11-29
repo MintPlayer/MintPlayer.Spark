@@ -14,6 +14,7 @@ public sealed record NewOptions(
     string? OidcAuthority,
     string? Features,
     bool NoClient,
+    string? Layout,
     bool Yes,
     bool NoInteractive,
     bool SkipNpm,
@@ -68,8 +69,10 @@ public sealed partial class AppCreator
             if (!noClient) noClient = !AnsiConsole.Confirm("Angular client?", defaultValue: true);
             features = PromptFeatures(manifest, store, noClient);
         }
+        var layout = Choice(options.Layout, NewRequest.Layouts)
+            ?? (interactive && !noClient ? Select("Client layout:", NewRequest.Layouts) : NewRequest.Shell);
 
-        var request = new NewRequest(name, options.Output ?? name, store, auth, authority, features, noClient);
+        var request = new NewRequest(name, options.Output ?? name, store, auth, authority, features, noClient, layout);
         var errors = request.Validate(manifest);
         if (errors.Count > 0)
         {

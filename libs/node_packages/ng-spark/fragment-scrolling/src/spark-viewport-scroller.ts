@@ -2,8 +2,17 @@ import { DOCUMENT, ViewportScroller, isPlatformBrowser } from '@angular/common';
 import { Injectable, PLATFORM_ID, inject } from '@angular/core';
 import { SPARK_REVEAL_EVENT } from '@mintplayer/ng-spark/models';
 
-/** The id of Spark's shell scroll container: the shell scrolls `<main id="spark-main">`, never the window. */
+/**
+ * The id of the frames' `<main>`. `<spark-shell>` scrolls it and never the window; under `<spark-navbar>` it does not
+ * scroll and the window does (#728 Dec8), so the scroller asks which one scrolls.
+ */
 export const SPARK_MAIN_ID = 'spark-main';
+
+/**
+ * The root element's custom property that holds the height of the chrome fixed over the window's top edge:
+ * `<spark-navbar>` sets it to its bar's measured height, and the window's scroll positions start below it.
+ */
+export const SPARK_CHROME_TOP_PROPERTY = '--spark-chrome-top';
 
 /** The class a section holds for a moment after a `#fragment` link scrolled to it (`styles/_section-reveal.scss`). */
 export const SPARK_SECTION_REVEALED_CLASS = 'spark-section-revealed';
@@ -211,14 +220,26 @@ export class SparkViewportScroller extends ViewportScroller {
     return [0, (bar?.getBoundingClientRect().height ?? 0) + GAP_PX];
   }
 
+  /**
+   * `#spark-main` when it is the scrollport (`<spark-shell>`), else the window: under `<spark-navbar>` the window
+   * scrolls below a fixed bar (#728 Dec8), and a page without a frame has no `#spark-main` at all.
+   */
   private scrollport(): Scrollport {
-    const main = this.document.getElementById(SPARK_MAIN_ID);
+    const main = this.scrollingMain();
     return main ? elementScrollport(main) : windowScrollport(this.document);
   }
 
   private scrollportOf(element: Element): Scrollport {
-    const main = this.document.getElementById(SPARK_MAIN_ID);
+    const main = this.scrollingMain();
     return main?.contains(element) ? elementScrollport(main) : windowScrollport(this.document);
+  }
+
+  /** `#spark-main`, when its own overflow makes it scroll. Chosen by what it does, not by its id. */
+  private scrollingMain(): HTMLElement | null {
+    const main = this.document.getElementById(SPARK_MAIN_ID);
+    if (!main) return null;
+    const overflow = this.document.defaultView?.getComputedStyle(main).overflowY ?? '';
+    return /auto|scroll|overlay/.test(overflow) ? main : null;
   }
 
   private prefersReducedMotion(): boolean {
@@ -248,11 +269,30 @@ function elementScrollport(main: HTMLElement): Scrollport {
 function windowScrollport(document: Document): Scrollport {
   const view = document.defaultView!;
   return {
-    originTop: () => 0,
+    // Below the fixed chrome, when a frame publishes its height (<spark-navbar>: --spark-chrome-top on the root).
+    originTop: () => chromeTop(document),
     scrollLeft: () => view.scrollX,
     scrollTop: () => view.scrollY,
     maxScrollTop: () => document.documentElement.scrollHeight - view.innerHeight,
     scrollTo: options => view.scrollTo(options),
     root: document,
   };
+}
+
+/**
+ * The height of the chrome fixed over the window's top edge, in px: `--spark-chrome-top` on the root element, which
+ * `<spark-navbar>` keeps at its bar's measured height. 0 when no frame sets it. A custom property's computed value is
+ * the token as written, so a `rem` value (an app's own stylesheet) is converted here.
+ */
+function chromeTop(document: Document): number {
+  const root = document.documentElement;
+  const value = (document.defaultView?.getComputedStyle(root).getPropertyValue(SPARK_CHROME_TOP_PROPERTY)
+    || root.style.getPropertyValue(SPARK_CHROME_TOP_PROPERTY)).trim();
+  const amount = parseFloat(value);
+  if (!Number.isFinite(amount)) return 0;
+  if (value.endsWith('rem')) {
+    const rootFontSize = parseFloat(document.defaultView?.getComputedStyle(root).fontSize ?? '') || 16;
+    return amount * rootFontSize;
+  }
+  return value.endsWith('px') || /^-?[\d.]+$/.test(value) ? amount : 0;
 }

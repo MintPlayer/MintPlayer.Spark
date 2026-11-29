@@ -7,7 +7,7 @@ import { SparkProgramUnitsComponent } from './spark-program-units.component';
 import { SPARK_AUTH_STATE } from '@mintplayer/ng-spark';
 import { SparkLanguageService, SparkService } from '@mintplayer/ng-spark/services';
 import { ProgramUnitsConfiguration } from '@mintplayer/ng-spark/models';
-import { settle, StubComponent } from '../../src/test-utils';
+import { settle, StubComponent } from '../../../src/test-utils';
 
 /**
  * The menu's contract: everything rendered comes from the server response (consumers write no

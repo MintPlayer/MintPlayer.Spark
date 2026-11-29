@@ -16,9 +16,9 @@ import { SparkViewportScroller } from './spark-viewport-scroller';
  * provideSpark(..., withFragmentScrolling()),
  * ```
  *
- * It replaces Angular's {@link ViewportScroller} with {@link SparkViewportScroller}, which scrolls Spark's `#spark-main`
- * instead of the window, waits for a section that renders after its data, opens the tab that holds it, and keeps it in
- * place while the page settles. Without `anchorScrolling` a dev build warns (Dec11). See `docs/guide-object-urls.md`.
+ * It replaces Angular's {@link ViewportScroller} with {@link SparkViewportScroller}, which scrolls whatever the frame
+ * scrolls (`<spark-shell>`'s `#spark-main`, or the window below `<spark-navbar>`'s fixed bar), waits for a section that
+ * renders after its data, opens the tab that holds it, and keeps it in place while the page settles. Without `anchorScrolling` a dev build warns (Dec11). See `docs/guide-object-urls.md`.
  */
 export function withFragmentScrolling(): SparkFeature {
   return sparkFeature('fragmentScrolling', SparkFeatureOrder.fragmentScrolling, [

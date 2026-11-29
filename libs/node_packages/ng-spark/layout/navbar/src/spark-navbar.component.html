@@ -1,0 +1,100 @@
+<!-- The first focusable element: keyboard and screen-reader users skip the bar and its menu. A click handler, not a
+     plain #fragment link, because <base href="/"> would resolve "#spark-main" to the home page. -->
+<a class="spark-skip-link" href="#spark-main" (click)="skipToMain($event, main)">{{ lang.t('shell.skipToContent', 'Skip to main content') }}</a>
+
+<bs-navbar #nav positioning="fixed" [breakpoint]="breakpoint()" [color]="color()">
+  <ng-template bsNavbarBrand>
+    @if (brandTpl(); as tpl) {
+      <ng-container *ngTemplateOutlet="tpl" />
+    } @else {
+      <a routerLink="/" class="spark-navbar-title">{{ title() }}</a>
+    }
+  </ng-template>
+
+  <bs-navbar-nav>
+    @if (menuStartTpl(); as tpl) {
+      <ng-container *ngTemplateOutlet="tpl" />
+    }
+    @for (item of items(); track item.key) {
+      @if (item.group; as group) {
+        <!-- A group is a disclosure. Its units' <a>s stay inline in THIS template: bs-dropdown-menu marks its trigger
+             through a RouterLinkActive host directive that sees only its own content's links (#728 S2). -->
+        <bs-dropdown-menu [label]="group.name | resolveTranslation">
+          <ng-template bsDropdownMenuLabelTemplate>
+            <spark-icon [name]="group.icon | iconName:'bi-folder'" />
+            <span class="ms-2">{{ group.name | resolveTranslation }}</span>
+          </ng-template>
+          @for (entry of group.entries; track entry.unit.id) {
+            <bs-dropdown-item>
+              @if (entry.href; as href) {
+                <a [href]="href" target="_blank" rel="noopener noreferrer">
+                  <spark-program-unit-label [entry]="entry" />
+                </a>
+              } @else {
+                <a [routerLink]="entry.route"
+                   routerLinkActive="active"
+                   [routerLinkActiveOptions]="entry.active"
+                   ariaCurrentWhenActive="page">
+                  <spark-program-unit-label [entry]="entry" />
+                </a>
+              }
+            </bs-dropdown-item>
+          }
+        </bs-dropdown-menu>
+      } @else if (item.entry; as entry) {
+        <!-- A flattened group: the unit on the bar itself. -->
+        <bs-navbar-item>
+          @if (entry.href; as href) {
+            <a [href]="href" target="_blank" rel="noopener noreferrer">
+              <spark-program-unit-label [entry]="entry" />
+            </a>
+          } @else {
+            <a [routerLink]="entry.route"
+               routerLinkActive="active"
+               [routerLinkActiveOptions]="entry.active"
+               ariaCurrentWhenActive="page">
+              <spark-program-unit-label [entry]="entry" />
+            </a>
+          }
+        </bs-navbar-item>
+      }
+    }
+    @if (menuEndTpl(); as tpl) {
+      <ng-container *ngTemplateOutlet="tpl" />
+    }
+  </bs-navbar-nav>
+
+  <bs-navbar-nav align="end">
+    <!-- Ahead of the trailing edge, and outside its @if: the actions are additive, so they render whether the host
+         replaced the trailing edge or left the default selector. -->
+    @if (actionsTpl(); as tpl) {
+      <bs-navbar-item class="spark-navbar-actions">
+        <ng-container *ngTemplateOutlet="tpl" />
+      </bs-navbar-item>
+    }
+    <!-- Also outside the trailing @if: replacing the end slot (e.g. with spark-auth-bar) keeps it. -->
+    @if (themeToggle()) {
+      <bs-navbar-item class="spark-navbar-theme">
+        <bs-theme-toggle [modes]="themeModes()" />
+      </bs-navbar-item>
+    }
+    <bs-navbar-item class="spark-navbar-end">
+      @if (endTpl(); as tpl) {
+        <ng-container *ngTemplateOutlet="tpl" />
+      } @else {
+        <spark-language-selector />
+      }
+    </bs-navbar-item>
+  </bs-navbar-nav>
+</bs-navbar>
+
+<!-- [bsNavbarContent] pads the page by the fixed bar's live height. The padding of the page itself lives in the
+     stylesheet as `--spark-main-padding`, so the sticky action bar can read it (see _actionbar.scss). -->
+<div class="spark-navbar-content" [bsNavbarContent]="nav">
+  <main #main id="spark-main" tabindex="-1">
+    @if (mainHeaderTpl(); as tpl) {
+      <ng-container *ngTemplateOutlet="tpl" />
+    }
+    <ng-content />
+  </main>
+</div>

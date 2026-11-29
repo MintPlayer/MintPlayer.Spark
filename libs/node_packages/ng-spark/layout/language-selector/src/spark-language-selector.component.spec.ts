@@ -4,7 +4,7 @@ import { provideRouter, Router } from '@angular/router';
 import { describe, expect, it } from 'vitest';
 import { SparkLanguageService } from '@mintplayer/ng-spark/services';
 import { SparkLanguageSelectorComponent } from './spark-language-selector.component';
-import { settle } from '../../src/test-utils';
+import { settle } from '../../../src/test-utils';
 
 @Component({ standalone: true, template: '' })
 class Page {}

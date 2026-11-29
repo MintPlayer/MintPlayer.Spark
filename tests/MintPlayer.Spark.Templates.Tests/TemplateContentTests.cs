@@ -85,6 +85,24 @@ public partial class TemplateContentTests
         missing.Should().BeEmpty();
     }
 
+    /// <summary>
+    /// #728 Dec7: the client's frame is a choice, <c>&lt;spark-shell&gt;</c> by default or <c>&lt;spark-navbar&gt;</c>, and
+    /// <c>dotnet new</c> (so <c>spark new</c>) takes it as <c>--layout</c>.
+    /// </summary>
+    [Fact]
+    public void The_client_frame_is_the_layout_choice()
+    {
+        var layout = TemplateRepository.Symbols(Generated.TemplateJson)["Layout"]!;
+        layout["choices"]!.AsArray().Select(c => c!["choice"]!.GetValue<string>()).Should().Equal("shell", "navbar");
+        layout["defaultValue"]!.GetValue<string>().Should().Be("shell");
+        JsonNode.Parse(Generated.CliHostJson)!["symbolInfo"]!["Layout"]!["longName"]!.GetValue<string>().Should().Be("layout");
+
+        var shell = TemplateRepository.Read("SparkApp/ClientApp/src/app/shell/shell.component.ts");
+        Blocks(shell, "IsNavbar").Should().Contain(block => block.Contains("<spark-navbar"))
+            .And.Contain(block => block.Contains("'@mintplayer/ng-spark/layout/navbar'"));
+        shell.Should().Contain("<spark-shell").And.Contain("'@mintplayer/ng-spark/layout/shell'");
+    }
+
     [Fact]
     public void Every_condition_in_the_template_names_a_defined_symbol()
     {

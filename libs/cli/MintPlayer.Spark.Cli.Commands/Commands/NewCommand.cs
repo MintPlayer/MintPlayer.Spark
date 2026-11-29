@@ -31,6 +31,9 @@ public partial class NewCommand : ICliCommand
     [CliOption("--no-client", Description = "No Angular client: an API-only app."), NoInterfaceMember]
     public bool NoClient { get; set; }
 
+    [CliOption("--layout", Description = "The client's frame: shell (default; a sidebar menu) or navbar (a top bar with a dropdown per group)."), NoInterfaceMember]
+    public string? Layout { get; set; }
+
     [CliOption("--yes", "-y", Description = "Ask nothing: take the defaults for what is not given."), NoInterfaceMember]
     public bool Yes { get; set; }
 
@@ -48,6 +51,6 @@ public partial class NewCommand : ICliCommand
 
     public Task<int> Execute(CancellationToken cancellationToken)
         => creator.CreateAsync(
-            new NewOptions(Name, Output, Store, Auth, OidcAuthority, Features, NoClient, Yes, NoInteractive, SkipNpm, SkipSync, Template),
+            new NewOptions(Name, Output, Store, Auth, OidcAuthority, Features, NoClient, Layout, Yes, NoInteractive, SkipNpm, SkipSync, Template),
             cancellationToken);
 }

@@ -22,7 +22,8 @@ import { SparkClientMethodRegistry, SparkQueryRefreshService } from '@mintplayer
 import { cellValue } from '@mintplayer/ng-spark/renderers';
 import { QueryCellValuePipe, QueryReferenceChipsPipe, ResolveTranslationPipe, TranslateKeyPipe } from '@mintplayer/ng-spark/pipes';
 import { SparkAttributeDescriptionComponent } from '@mintplayer/ng-spark/attribute-description';
-import { SPARK_RETURN_URL_STATE_KEY, SparkLanguageService, SparkLiveService, SparkService, sparkDatatableLabels, describeSparkError } from '@mintplayer/ng-spark/services';
+import { SparkLanguageService, SparkLiveService, SparkService, sparkDatatableLabels, describeSparkError } from '@mintplayer/ng-spark/services';
+import { SPARK_RETURN_URL_STATE_KEY } from '@mintplayer/ng-spark/program-units';
 import { SparkColumnFilterPanelComponent } from '@mintplayer/ng-spark/column-filter';
 import {
   CustomActionDefinition,

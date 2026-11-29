@@ -28,7 +28,7 @@ public partial class SparkCommand : ICliCommand
         }
 
         if (project is null && AppCreator.CanPrompt(yes: false, noInteractive: false))
-            return await creator.CreateAsync(new NewOptions(null, null, null, null, null, null, false, false, false, false, false, null), cancellationToken);
+            return await creator.CreateAsync(new NewOptions(null, null, null, null, null, null, false, null, false, false, false, false, null), cancellationToken);
 
         AnsiConsole.MarkupLine($"spark {Markup.Escape(TemplateInstaller.ToolVersion)}");
         AnsiConsole.MarkupLine("  spark new [[name]]              create an app (prompts for what is not given)");

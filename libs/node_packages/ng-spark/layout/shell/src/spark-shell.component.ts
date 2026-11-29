@@ -2,23 +2,25 @@ import { ChangeDetectionStrategy, Component, computed, contentChild, contentChil
 import { NgTemplateOutlet } from '@angular/common';
 import { BsShellComponent, BsShellSidebarDirective, BsShellTopbarDirective, type ShellState, type ShellStateChange } from '@mintplayer/ng-bootstrap/shell';
 import { BsNavbarTogglerComponent } from '@mintplayer/ng-bootstrap/navbar-toggler';
-import { BS_THEME_DEFAULT_MODES, BsThemeService, BsThemeToggleComponent, BsThemeToggleMode } from '@mintplayer/ng-bootstrap/theming';
+import { BsThemeService, BsThemeToggleComponent } from '@mintplayer/ng-bootstrap/theming';
 import { useBootstrap } from '@mintplayer/ng-bootstrap/machine';
 import { bootstrapNavPage } from '@mintplayer/ui-core/bootstrap/nav';
 import { SparkLanguageService } from '@mintplayer/ng-spark/services';
 import type { Breakpoint } from '@mintplayer/ng-bootstrap';
-import { SparkProgramUnitsComponent } from './spark-program-units.component';
-import { SparkLanguageSelectorComponent } from './spark-language-selector.component';
+import { SparkProgramUnitsComponent, SparkSidebarTab } from '@mintplayer/ng-spark/layout/program-units-accordion';
+import { SparkLanguageSelectorComponent } from '@mintplayer/ng-spark/layout/language-selector';
 import {
-  SparkShellMainHeaderDirective,
+  SparkLayoutActionsDirective,
+  SparkLayoutEndDirective,
+  SparkLayoutMainHeaderDirective,
+  sparkThemeModes,
+} from '@mintplayer/ng-spark/layout/slots';
+import {
   SparkShellSidebarFooterDirective,
   SparkShellSidebarHeaderDirective,
   SparkShellSidebarTopDirective,
   SparkShellTabDirective,
-  SparkShellTopbarEndDirective,
-  SparkShellTopbarActionsDirective,
   SparkShellTopbarStartDirective,
-  SparkSidebarTab,
 } from './spark-shell-slots';
 
 /**
@@ -26,12 +28,16 @@ import {
  * `mp-shell` web component owns ALL responsive behavior — breakpoints, the overlay drawer,
  * dismiss-on-navigate — in CSS; nothing here re-derives a pixel width). The sidebar renders the
  * server-driven program-units menu; the host projects its `<router-outlet>` as the default
- * content and customizes the chrome through the `*sparkShell*` slots (see `spark-shell-slots.ts`
- * for the doctrine: an omitted slot renders its default, and the menu itself is never a slot).
+ * content and customizes the chrome through the slots: the shared `*sparkLayout*` ones and the
+ * shell's own `*sparkShell*` ones (see `spark-shell-slots.ts` for the doctrine: an omitted slot
+ * renders its default, and the menu itself is never a slot).
+ *
+ * `<spark-navbar>` (`@mintplayer/ng-spark/layout/navbar`) is the other frame: the same menu as
+ * dropdowns in a top bar, and the same shared slots.
  *
  * ```html
  * <spark-shell title="My App">
- *   <spark-auth-bar *sparkShellTopbarEnd />
+ *   <spark-auth-bar *sparkLayoutEnd />
  *   <router-outlet />
  * </spark-shell>
  * ```
@@ -93,11 +99,7 @@ export class SparkShellComponent {
   }
 
   /** The toggle's cycle with Spark's translated labels (`theme.*` keys); icons stay ng-bootstrap's. */
-  protected readonly themeModes = computed<readonly BsThemeToggleMode[]>(() =>
-    BS_THEME_DEFAULT_MODES.map(m => {
-      const name = m.mode.charAt(0).toUpperCase() + m.mode.slice(1);
-      return { ...m, label: this.lang.t(`theme.switchTo${name}`), announcement: this.lang.t(`theme.${m.mode}`) };
-    }));
+  protected readonly themeModes = sparkThemeModes();
 
   /** Forwarded to the menu: any changed value re-fetches the program units. */
   readonly reloadToken = input<unknown>(null);
@@ -108,24 +110,27 @@ export class SparkShellComponent {
   // One TemplateRef input per slot, for hosts that cannot use content projection
   // (the spark-query-card precedent). The projected directive wins when both are present.
   readonly topbarStartTemplate = input<TemplateRef<unknown> | null>(null);
-  readonly topbarEndTemplate = input<TemplateRef<unknown> | null>(null);
-  readonly topbarActionsTemplate = input<TemplateRef<unknown> | null>(null);
+  /** The trailing edge (`*sparkLayoutEnd`). */
+  readonly endTemplate = input<TemplateRef<unknown> | null>(null);
+  /** Beside the trailing edge (`*sparkLayoutActions`). */
+  readonly actionsTemplate = input<TemplateRef<unknown> | null>(null);
   readonly sidebarHeaderTemplate = input<TemplateRef<unknown> | null>(null);
   readonly sidebarTopTemplate = input<TemplateRef<unknown> | null>(null);
   readonly sidebarFooterTemplate = input<TemplateRef<unknown> | null>(null);
+  /** Above the page (`*sparkLayoutMainHeader`). */
   readonly mainHeaderTemplate = input<TemplateRef<unknown> | null>(null);
 
   private readonly topbarStartSlot = contentChild(SparkShellTopbarStartDirective);
-  private readonly topbarEndSlot = contentChild(SparkShellTopbarEndDirective);
-  private readonly topbarActionsSlot = contentChild(SparkShellTopbarActionsDirective);
+  private readonly endSlot = contentChild(SparkLayoutEndDirective);
+  private readonly actionsSlot = contentChild(SparkLayoutActionsDirective);
   private readonly sidebarHeaderSlot = contentChild(SparkShellSidebarHeaderDirective);
   private readonly sidebarTopSlot = contentChild(SparkShellSidebarTopDirective);
   private readonly sidebarFooterSlot = contentChild(SparkShellSidebarFooterDirective);
-  private readonly mainHeaderSlot = contentChild(SparkShellMainHeaderDirective);
+  private readonly mainHeaderSlot = contentChild(SparkLayoutMainHeaderDirective);
 
   protected readonly topbarStartTpl = computed(() => this.topbarStartSlot()?.templateRef ?? this.topbarStartTemplate());
-  protected readonly topbarEndTpl = computed(() => this.topbarEndSlot()?.templateRef ?? this.topbarEndTemplate());
-  protected readonly topbarActionsTpl = computed(() => this.topbarActionsSlot()?.templateRef ?? this.topbarActionsTemplate());
+  protected readonly endTpl = computed(() => this.endSlot()?.templateRef ?? this.endTemplate());
+  protected readonly actionsTpl = computed(() => this.actionsSlot()?.templateRef ?? this.actionsTemplate());
   protected readonly sidebarHeaderTpl = computed(() => this.sidebarHeaderSlot()?.templateRef ?? this.sidebarHeaderTemplate());
   protected readonly sidebarTopTpl = computed(() => this.sidebarTopSlot()?.templateRef ?? this.sidebarTopTemplate());
   protected readonly sidebarFooterTpl = computed(() => this.sidebarFooterSlot()?.templateRef ?? this.sidebarFooterTemplate());

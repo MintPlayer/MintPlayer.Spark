@@ -504,10 +504,20 @@
       "nl": "Bedrijven"
     },
     "groups": {
+      "contacts": {
+        "en": "Contacts",
+        "fr": "Contacts",
+        "nl": "Contacten"
+      },
       "fleetManagement": {
         "en": "Fleet Management",
         "fr": "Gestion de flotte",
         "nl": "Wagenparkbeheer"
+      },
+      "mail": {
+        "en": "Mail",
+        "fr": "Courriel",
+        "nl": "Mail"
       }
     },
     "mailDeliveries": {

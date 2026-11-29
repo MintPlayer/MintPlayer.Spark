@@ -12,14 +12,14 @@
     <div class="ms-auto me-3 d-flex align-items-center gap-2">
       <!-- Ahead of the trailing chrome, and OUTSIDE the @if below: these actions are additive, so
            they render whether the host replaced the trailing edge or left the default selector. -->
-      @if (topbarActionsTpl(); as tpl) {
+      @if (actionsTpl(); as tpl) {
         <ng-container *ngTemplateOutlet="tpl" />
       }
       <!-- Also outside the trailing @if: replacing the end slot (e.g. with spark-auth-bar) keeps it. -->
       @if (themeToggle()) {
         <bs-theme-toggle [modes]="themeModes()" />
       }
-      @if (topbarEndTpl(); as tpl) {
+      @if (endTpl(); as tpl) {
         <ng-container *ngTemplateOutlet="tpl" />
       } @else {
         <spark-language-selector />

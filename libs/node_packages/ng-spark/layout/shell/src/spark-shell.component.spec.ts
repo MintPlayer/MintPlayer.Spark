@@ -9,16 +9,14 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { SparkShellComponent } from './spark-shell.component';
 import {
-  SparkShellMainHeaderDirective,
   SparkShellSidebarHeaderDirective,
   SparkShellSidebarTopDirective,
   SparkShellTabDirective,
-  SparkShellTopbarEndDirective,
-  SparkShellTopbarActionsDirective,
   SparkShellTopbarStartDirective,
 } from './spark-shell-slots';
+import { SparkLayoutActionsDirective, SparkLayoutEndDirective, SparkLayoutMainHeaderDirective } from '@mintplayer/ng-spark/layout/slots';
 import { SparkService } from '@mintplayer/ng-spark/services';
-import { settle } from '../../src/test-utils';
+import { settle } from '../../../src/test-utils';
 
 /**
  * The shell's slot contract, same doctrine as spark-query-card: an omitted slot renders its
@@ -56,9 +54,9 @@ describe('SparkShellComponent', () => {
       standalone: true,
       imports: [
         SparkShellComponent,
-        SparkShellTopbarStartDirective, SparkShellTopbarEndDirective, SparkShellTopbarActionsDirective,
+        SparkShellTopbarStartDirective, SparkLayoutEndDirective, SparkLayoutActionsDirective,
         SparkShellSidebarHeaderDirective, SparkShellSidebarTopDirective,
-        SparkShellMainHeaderDirective, SparkShellTabDirective,
+        SparkLayoutMainHeaderDirective, SparkShellTabDirective,
       ],
       template,
     })
@@ -85,7 +83,7 @@ describe('SparkShellComponent', () => {
   it('a supplied slot replaces its region and leaves the others alone', async () => {
     const fixture = await render(`
       <spark-shell title="Ignored">
-        <span *sparkShellTopbarEnd class="my-auth">auth</span>
+        <span *sparkLayoutEnd class="my-auth">auth</span>
         <h4 *sparkShellSidebarHeader class="my-brand">Brand</h4>
         <div class="routed"></div>
       </spark-shell>`);
@@ -100,16 +98,16 @@ describe('SparkShellComponent', () => {
   });
 
   // ----------------------------------------------------------------------------------
-  // #327 §9.7 — *sparkShellTopbarActions sits BESIDE the trailing chrome, not instead of it
+  // #327 §9.7 — *sparkLayoutActions sits BESIDE the trailing chrome, not instead of it
   // ----------------------------------------------------------------------------------
 
   it('topbar actions render alongside the language selector, not in place of it', async () => {
-    // The whole reason this slot exists. *sparkShellTopbarEnd REPLACES the region, which is right
+    // The whole reason this slot exists. *sparkLayoutEnd REPLACES the region, which is right
     // for an auth bar and wrong for a page-level button: a host that only wanted to add a button
     // had to re-render the language selector itself to keep it.
     const fixture = await render(`
       <spark-shell title="My App">
-        <button *sparkShellTopbarActions class="my-action">Publish</button>
+        <button *sparkLayoutActions class="my-action">Publish</button>
         <div class="routed"></div>
       </spark-shell>`);
     const el: HTMLElement = fixture.nativeElement;
@@ -121,7 +119,7 @@ describe('SparkShellComponent', () => {
   it('topbar actions render ahead of the trailing chrome', async () => {
     const fixture = await render(`
       <spark-shell title="My App">
-        <button *sparkShellTopbarActions class="my-action">Publish</button>
+        <button *sparkLayoutActions class="my-action">Publish</button>
         <div class="routed"></div>
       </spark-shell>`);
     const el: HTMLElement = fixture.nativeElement;
@@ -137,8 +135,8 @@ describe('SparkShellComponent', () => {
     // actions still render ahead of whatever it put there.
     const fixture = await render(`
       <spark-shell title="My App">
-        <button *sparkShellTopbarActions class="my-action">Publish</button>
-        <span *sparkShellTopbarEnd class="my-auth">auth</span>
+        <button *sparkLayoutActions class="my-action">Publish</button>
+        <span *sparkLayoutEnd class="my-auth">auth</span>
         <div class="routed"></div>
       </spark-shell>`);
     const el: HTMLElement = fixture.nativeElement;
@@ -163,7 +161,7 @@ describe('SparkShellComponent', () => {
     const withSlots = await render(`
       <spark-shell>
         <a *sparkShellSidebarTop class="extra-link">Extra</a>
-        <div *sparkShellMainHeader class="main-alert">alert</div>
+        <div *sparkLayoutMainHeader class="main-alert">alert</div>
         <div class="routed"></div>
       </spark-shell>`);
     const el: HTMLElement = withSlots.nativeElement;
@@ -240,7 +238,7 @@ describe('SparkShellComponent', () => {
     it('keeps the toggle when the host replaces the trailing topbar edge', async () => {
       const fixture = await render(`
         <spark-shell>
-          <span *sparkShellTopbarEnd class="custom-end">me</span>
+          <span *sparkLayoutEnd class="custom-end">me</span>
           <div class="routed"></div>
         </spark-shell>`);
 

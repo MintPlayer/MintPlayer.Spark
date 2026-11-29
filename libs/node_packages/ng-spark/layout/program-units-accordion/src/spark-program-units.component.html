@@ -7,16 +7,10 @@
       </ng-container>
       @for (entry of group.entries; track entry.unit.id) {
         @if (entry.href; as href) {
-          <!-- An external url: the parsed href in a new tab, which a screen reader is told about. -->
+          <!-- An external url: the parsed href in a new tab, which the label tells a screen reader about. -->
           <a [href]="href" target="_blank" rel="noopener noreferrer"
              class="d-block px-3 py-2 text-decoration-none nav-link">
-            <spark-icon [name]="entry.unit.icon | iconName:'bi-box-arrow-up-right'" />
-            <span class="ms-2">{{ entry.unit.name | resolveTranslation }}</span>
-            <!-- A unit with its own icon gets the external mark after its name; without one, its icon already is that mark. -->
-            @if (entry.unit.icon) {
-              <spark-icon class="spark-external-mark" name="box-arrow-up-right" aria-hidden="true" />
-            }
-            <span class="visually-hidden">{{ 'common.opensInNewTab' | t }}</span>
+            <spark-program-unit-label [entry]="entry" />
           </a>
         } @else {
           <!-- A query or persistentObject unit, or a url into this application: a router link in the same tab. -->
@@ -25,8 +19,7 @@
              [routerLinkActiveOptions]="entry.active"
              ariaCurrentWhenActive="page"
              class="d-block px-3 py-2 text-decoration-none nav-link">
-            <spark-icon [name]="entry.unit.icon | iconName:'bi-file'" />
-            <span class="ms-2">{{ entry.unit.name | resolveTranslation }}</span>
+            <spark-program-unit-label [entry]="entry" />
           </a>
         }
       }

@@ -1,10 +1,23 @@
-<spark-shell title="Spark Demo">
-  <!-- Replaces the topbar's trailing default (the bare language selector) to put the auth bar
-       next to it. The menu itself is fully server-driven — see programUnits.json. -->
-  <ng-container *sparkShellTopbarEnd>
+<!-- Fleet is the navbar's demo (#728 Dec1): the menu is the same server-driven programUnits.json the
+     sidebar renders, one dropdown per group. The Mail group holds one unit, so it shows as a plain link. -->
+<spark-navbar title="Spark Demo" [flattenSingleUnitGroups]="true">
+  <!-- A menu the model doesn't describe. In a menu slot it behaves like a generated group:
+       a disclosure inside the collapsed bar, with the same keyboard handling. -->
+  <bs-dropdown-menu *sparkNavbarMenuEnd label="Demo" data-testid="fleet-demo-menu">
+    <bs-dropdown-item>
+      <a routerLink="/home" routerLinkActive="active" ariaCurrentWhenActive="page">Home board</a>
+    </bs-dropdown-item>
+    <bs-dropdown-item>
+      <a href="https://github.com/MintPlayer/MintPlayer.Spark" target="_blank" rel="noopener noreferrer"><spark-icon name="github" /> Spark on GitHub</a>
+    </bs-dropdown-item>
+  </bs-dropdown-menu>
+
+  <!-- Replaces the bar's trailing default (the bare language selector) to put the auth bar
+       next to it. -->
+  <ng-container *sparkLayoutEnd>
     <spark-language-selector />
     <spark-notification-bell />
     <spark-auth-bar />
   </ng-container>
   <router-outlet />
-</spark-shell>
+</spark-navbar>

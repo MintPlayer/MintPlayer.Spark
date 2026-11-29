@@ -1,6 +1,7 @@
 import { inject, Injectable } from '@angular/core';
 import { Router } from '@angular/router';
-import { SparkService } from './spark.service';
+import { SparkService } from '@mintplayer/ng-spark/services';
+import { SparkProgramUnitsStore } from './spark-program-units.store';
 
 /** The `history.state` key a list row link stores the list's own URL under. */
 export const SPARK_RETURN_URL_STATE_KEY = 'sparkReturnUrl';
@@ -13,12 +14,15 @@ export const SPARK_RETURN_URL_STATE_KEY = 'sparkReturnUrl';
  * user's place, the second may be the deleted row's edit page, or another site. The right answer is
  * the list the row was opened from, so a list's row link records that list's URL in the navigation
  * state ({@link stateForRowLink}); a detail page reached otherwise (a bookmark, a reference link)
- * falls back to the row type's own list — its program-unit query, else any query over the type.
+ * falls back to the row type's own list — its menu query, else any query over the type.
+ *
+ * The menu is the one the frames show: {@link SparkProgramUnitsStore} (#728 Dec6).
  */
 @Injectable({ providedIn: 'root' })
 export class SparkReturnNavigationService {
   private readonly router = inject(Router);
   private readonly spark = inject(SparkService);
+  private readonly programUnits = inject(SparkProgramUnitsStore);
 
   /** Navigation state for a row link: the current URL (the list, with its `?deleted=` mode). */
   stateForRowLink(): Record<string, string> {
@@ -54,7 +58,7 @@ export class SparkReturnNavigationService {
     await this.router.navigate(['/'], { replaceUrl: true });
   }
 
-  /** `['/query', alias]` of the type's list: a menu (program-unit) query first, else any query. */
+  /** `['/query', alias]` of the type's list: the first menu query over the type, in menu order, else any query. */
   async listRouteFor(entityTypeName: string): Promise<unknown[] | null> {
     let queries;
     try {
@@ -64,10 +68,10 @@ export class SparkReturnNavigationService {
     }
     if (!queries.length) return null;
     try {
-      const units = (await this.spark.getProgramUnits()).programUnitGroups
-        .flatMap(g => g.programUnits)
-        .filter(u => u.type === 'query')
-        .sort((a, b) => a.order - b.order);
+      await this.programUnits.whenLoaded();
+      const units = this.programUnits.groups()
+        .flatMap(g => g.entries.map(e => e.unit))
+        .filter(u => u.type === 'query');
       for (const unit of units) {
         if (queries.some(q => q.id === unit.queryId || (!!unit.alias && q.alias === unit.alias)))
           return ['/query', unit.alias || unit.queryId!];

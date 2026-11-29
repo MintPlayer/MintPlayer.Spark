@@ -47,15 +47,16 @@ const ngSparkTarball = option('--ng-spark', '');
 
 /** Each variant: a name and its `dotnet new spark-app` arguments. */
 function variants() {
+  const allOn = ['--auth', 'authorization', ...manifest.features.filter(f => f.flag).flatMap(f => [`--${f.flag}`, 'true'])];
   const all = [
     { name: 'MinimalInMemory', args: ['--store', 'InMemory', '--no-client'] },
     { name: 'MinimalRaven', args: ['--migrations', 'false'] },
     { name: 'Defaults', args: [] },
     { name: 'Oidc', args: ['--auth', 'oidc', '--oidc-authority', 'https://localhost:5011'] },
-    {
-      name: 'AllOn',
-      args: ['--auth', 'authorization', ...manifest.features.filter(f => f.flag).flatMap(f => [`--${f.flag}`, 'true'])],
-    },
+    { name: 'AllOn', args: allOn },
+    // The client's other frame (#728 Dec7): the plain bar, and the bar with every slot the features fill.
+    { name: 'Navbar', args: ['--layout', 'navbar'] },
+    { name: 'AllOnNavbar', args: [...allOn, '--layout', 'navbar'] },
     ...manifest.features.map(f => ({
       name: `Only${f.id}`,
       args: f.symbol === 'HasAuth' ? ['--auth', 'authorization'] : [`--${f.flag}`, 'true'],

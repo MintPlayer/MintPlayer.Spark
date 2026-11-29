@@ -7,6 +7,7 @@
     { "id": "AuthMode", "isVisible": true },
     { "id": "OidcAuthority", "isVisible": true },
     { "id": "NoClient", "isVisible": true },
+    { "id": "Layout", "isVisible": true },
     { "id": "skipRestore", "isVisible": false }
   ]
 }
