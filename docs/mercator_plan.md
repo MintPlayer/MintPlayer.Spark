@@ -1,7 +1,7 @@
-# Jalon: plan
+# Mercator: plan
 
-The PRD is [jalon_PRD.md](jalon_PRD.md). **Each stage is its own pull request** (D2, owner 2026-11-29). Stage *n* is
-on the branch `feat/jalon-stage-<n>`. Each milestone ends type-checked and demoable. The tests run once, at the end of
+The PRD is [mercator_PRD.md](mercator_PRD.md). **Each stage is its own pull request** (D2, owner 2026-11-29). Stage *n* is
+on the branch `feat/mercator-stage-<n>`. Each milestone ends type-checked and demoable. The tests run once, at the end of
 the stage (D25).
 
 ### Log
@@ -11,7 +11,7 @@ the stage (D25).
     engines (PRD §2).
   - Grill Q1–Q8 (PRD §8), giving D1–D8.
   - Mine: D9–D27, spikes S1–S12, stages 0–9.
-  - PRD and plan written on `feat/jalon-stage-0`.
+  - PRD and plan written on `feat/mercator-stage-0`.
   - Owner: overlap with Iconic may be split off. Measured on `feat/iconic` (PRD §2.5): document hosting and touch
     interaction overlap, and the engine does not. That became D28 and the "Editor blocks" piece of work below.
   - ~~**NEXT:** the owner answers PRD §9.~~ Superseded by the grill round below.
@@ -24,23 +24,27 @@ the stage (D25).
   - D30: one command registry with three views.
   - D10: the default angle unit follows the regional pack.
   - D15: organisations come from `MintPlayer.Spark.Organizations`.
-  - **NEXT:** Stage 0 starts with S1 and S4, the two spikes that can change D7 and D9. The only open item in §9 is
-    the trademark and domain check.
+  - ~~**NEXT:** Stage 0 starts with S1 and S4. The only open item in §9 is the trademark and domain check.~~
+    Superseded by the rename below.
+- 2026-11-29, rename (owner): Jalon becomes **Mercator**, always hosted at `mercator.mintplayer.com` (D8). The docs,
+  libraries (`libs/mercator/*`, `@mintplayer/mercator-*`), the xdata name and the branch (`feat/mercator-stage-0`)
+  follow.
+  - **NEXT:** Stage 0 starts with S1 and S4, the two spikes that can change D7 and D9. §9 has no open questions.
 
-## Stage 0: foundations and spikes (PR 1, `feat/jalon-stage-0`)
+## Stage 0: foundations and spikes (PR 1, `feat/mercator-stage-0`)
 
 - [x] PRD and plan.
-- [ ] **S1** renderer at scale and precision (`libs/jalon/render`, bench). Result in PRD §5.1.
-- [ ] **S2** snapping and picking at 1M entities (`libs/jalon/snap`, bench).
+- [ ] **S1** renderer at scale and precision (`libs/mercator/render`, bench). Result in PRD §5.1.
+- [ ] **S2** snapping and picking at 1M entities (`libs/mercator/snap`, bench).
 - [ ] **S3** storage of large drawings: chunk shape, load time, operation size, patch script, viewer latency.
 - [ ] **S4** ACadSharp round trip on public and generated samples (ezdxf → DXF, ODA File Converter → DWG
       R2000–2018), audited with DWG TrueView and ODA File Converter; the generator script committed.
 - [ ] **S6** SharpProj in the Linux image and proj4js with the NTv2 grid, checked against NGI test points.
 - [ ] **S7** text, linetypes and hatches on the GPU, compared with DWG TrueView.
-- [ ] `apps/Jalon/{Jalon,Jalon.Library,Jalon.Tests}`, ports https 5021 and http 5022, database `Jalon`.
-- [ ] Nx: the `project.json` files, `@spark-apps/jalon`, and the root `package.json` `workspaces`. The test project
+- [ ] `apps/Mercator/{Mercator,Mercator.Library,Mercator.Tests}`, ports https 5021 and http 5022, database `Mercator`.
+- [ ] Nx: the `project.json` files, `@spark-apps/mercator`, and the root `package.json` `workspaces`. The test project
       joins an existing CI job (CLAUDE.md, 20-job limit).
-- [ ] `libs/jalon/{core,render,snap,formats}` scaffolds with vitest.
+- [ ] `libs/mercator/{core,render,snap,formats}` scaffolds with vitest.
 - [ ] Accounts (D15): `LocalCredentials.Full` plus the external providers.
 - [ ] The `Drawing` persistent object, its query page, row security, the model and security synchronized.
 - [ ] An empty editor route.
@@ -64,7 +68,7 @@ the stage (D25).
 - [ ] Privacy policy, terms with a liability disclaimer, deletion of an account with its drawings (D26).
 - [ ] Opt-in "this file didn't open right" report: consent, deleted after 30 days, admin only (Q13).
 - [ ] Touch navigation and the loupe (D5).
-- [ ] E2E host for Jalon with desktop, tablet and phone viewports.
+- [ ] E2E host for Mercator with desktop, tablet and phone viewports.
 - [ ] Deployment (D26): Dockerfile, compose, workflows, certificate; CLAUDE.md entry for production.
 
 ## Stage 2: 2D drafting (PR 3)
@@ -141,4 +145,4 @@ the stage (D25).
 
 - [ ] Scripting API in a sandboxed Worker, macro recorder, batch conversion (D27).
 - [ ] Netherlands pack: RD New, NAP, RDNAPTRANS.
-- [ ] Publish `@mintplayer/jalon-*` to npm (D7).
+- [ ] Publish `@mintplayer/mercator-*` to npm (D7).
