@@ -8,9 +8,10 @@ Paths:
 - `nb/` is the ng-bootstrap checkout, `C:\Repos\mintplayer-ng-bootstrap\`.
 - Every other path is relative to this repository's root.
 
-Status: **draft, 2026-11-28.** §2 holds the findings of three read-only investigations, checked against the code. The
+Status: **draft, 2026-11-29.** §2 holds the findings of three read-only investigations, checked against the code. The
 owner answered Q2–Q7 in a grilling round (Dec1–Dec7, §5.1). Spikes S1–S5 have run (§6.1). They amend Part A, Part E and
-Dec5, and they add Q9. Still open: Q1 (layout), Q8 (active marking) and Q9 (a bar wider than the screen).
+Dec5, and they add Q9. Q1 is answered: D2, a fixed navbar over a scrolling window (Dec8). Still open: Q8 (active
+marking) and Q9 (a bar wider than the screen).
 
 ## 1. The request
 
@@ -300,7 +301,8 @@ How each shell slot maps onto the navbar:
 - **D3: both, chosen by an input.** Only if Q1 asks for it.
 
 S3 measured both (§6.1). D1 passed every case with no change to pages, the action bar, the scroller or the skip link. D2
-needed three fixes, and it cannot follow a bar that wraps onto more rows (Q9).
+needed three fixes. *Corrected on 2026-11-29:* S3 also said that D2 cannot follow a bar that wraps onto more rows. That
+is wrong on the client: `[bsNavbarContent]` measures the bar (Dec8). The owner chose D2 (Dec8).
 
 ### Part E: the navbar menu
 
@@ -320,7 +322,7 @@ needed three fixes, and it cannot follow a bar that wraps onto more rows (Q9).
 ## 5. Questions for the owner
 
 - **Q1. Layout.** D1 (an application frame where `<main>` scrolls; recommended), D2 (the window scrolls, with a fixed
-  bar), or both?
+  bar), or both? *Answered: D2 (Dec8).*
 - **Q2. Slots.** C2 (shared names, renaming three shell slots in every app; recommended) or C1 (the navbar's own names,
   only additions)?
 - **Q3. Packaging.** B1 or B2?
@@ -424,8 +426,34 @@ needed three fixes, and it cannot follow a bar that wraps onto more rows (Q9).
   - Tests for both values in `tests/MintPlayer.Spark.Templates.Tests/SparkTemplateGeneratorTests.cs` and
     `tests/MintPlayer.Spark.Cli.Tests/NewRequestTests.cs`.
   - The reason: the navbar is a first-class choice for new apps, not just an alternative for the few that look for it.
+- **Dec8 (Q1, 2026-11-29): D2, a fixed navbar over a scrolling window.** The owner: "navbar fixed". This was read as D2,
+  the option described as a fixed bar, and as ng-bootstrap's own input, `positioning="fixed"`. D1's bar also stays on
+  screen, but only because `<main>` scrolls under it.
+  - **A correction to S3.** `[bsNavbarContent]` in the installed 22.35.0 measures the bar with a `ResizeObserver` and
+    pads the content by its live height (`nb/libs/mintplayer-ng-bootstrap/navbar/src/navbar-content/navbar-content.directive.ts:32-50`;
+    the installed `fesm2022/mintplayer-ng-bootstrap-navbar.mjs` contains the observer).
+    - Only the server render and a page without JavaScript use the 3.5rem estimate, `--bs-navbar-content-offset`.
+    - A bar that wraps (Q9) is therefore cleared on the client. S3's "constant 3.5rem" was wrong. This was read from the
+      code; M4's E2E test measures it.
+  - **What M2 builds, from S3's three fixes:**
+    - `<bs-navbar positioning="fixed">`, and `[bsNavbarContent]` on the element that holds `<main id="spark-main">`.
+    - The bar's height as a variable, `--spark-chrome-top`, set on `spark-navbar`'s host. It holds the 3.5rem estimate
+      on the server and the measured height on the client. The projected pages inherit it.
+    - The action bar's `top` takes that variable when it is set. S3: `top: <bar height>` rests it flush at 56 px. The
+      shell's formula, the inset subtracted, leaves it 24 px under, because the window has no padding.
+    - The scroller chooses `<main>` only when `<main>` really scrolls, not by its id. Under the navbar the window
+      scrolls, and the window path's origin becomes the bar's height. S3: with origin 0, a `#fragment` target lands
+      31 px under the bar.
+    - The skip link and native anchors must not land under the bar. S3 did not exercise the skip link, so M4 checks it.
+  - **Below the breakpoint, S4's collapse cap matters more.** A fixed bar does not scroll with the window. Without the
+    cap, items below the screen's bottom cannot be reached. The cap stays. The frame clipping (D1 only) is dropped.
+  - **Accepted:**
+    - The bar's height is read in three places: the content padding, the action bar and the scroller.
+    - After a server render, a bar taller than 3.5rem shifts the content once, at hydration. Only MintPlayer
+      prerenders, and it stays on the shell. An app with a taller bar sets `--bs-navbar-content-offset`.
+  - **What D2 buys:** the usual public-site behaviour. On a phone, the address bar collapses as the page scrolls.
 
-**Still open:** Q1 (layout), Q8 (active marking) and Q9 (a bar wider than the screen). The evidence is in §6.1.
+**Still open:** Q8 (active marking) and Q9 (a bar wider than the screen). The evidence is in §6.1.
 
 ## 6. Spikes
 
@@ -485,8 +513,8 @@ slotted one and the end nav's. The change was reverted and never committed.
 | Action bar after scrolling | rests at 56 px, flush under the bar (bottom 56); 1369.6 px wide in a 1370 px `<main>` | rests at −18 px, 74 px under the bar |
 | Action bar with a fix | none needed | `top: <bar height>` puts it at 56. The shell's formula, height minus inset, leaves it 24 px under: the window has no padding |
 | `#fragment` link (`withFragmentScrolling`) | target at 81 px: `<main>`'s top 56 + the action bar's 17 + the 8 px gap | target at 25 px, 31 px under the bar: the window path's origin is 0, so the scroller must add the bar |
-| A bar of two or three rows (S4, W1) | `<main>` starts below it, with nothing to compute | `bsNavbarContent` pads a constant 3.5rem (56 px), so rows 2–3 cover the content |
-| First paint after SSR | the bar is in the flow: no reserved height, no shift | the reserved 3.5rem must equal the real height |
+| A bar of two or three rows (S4, W1) | `<main>` starts below it, with nothing to compute | *Corrected 2026-11-29 (Dec8):* on the client `bsNavbarContent` pads by the bar's measured height, so rows 2–3 are cleared. Read from the code, not measured |
+| First paint after SSR | the bar is in the flow: no reserved height, no shift | the server pads the 3.5rem estimate (`--bs-navbar-content-offset`), so a taller bar shifts the content once, at hydration |
 | Themes | light: bar `#f8f9fa`, menu white; dark: bar `#2b3035`, menu `#212529`; active item white on `#0d6efd` in both | the same bar |
 
 - **Not measured.**
@@ -545,7 +573,7 @@ slotted one and the end nav's. The change was reverted and never committed.
 
 - **M0. Spikes and answers.**
   - Spikes S1–S5: done (§6.1).
-  - Q2–Q7 are answered (Dec1–Dec7, §5.1). Q1, Q8 and Q9 are open.
+  - Q1–Q7 are answered (Dec1–Dec8, §5.1). Q8 and Q9 are open.
 - **M1. The store and the link (A1, Dec6).**
   - A failing spec for the store first: the sort, the entry rules, empty groups, the reload on auth and on the token, and
     use without a frame.
@@ -559,10 +587,16 @@ slotted one and the end nav's. The change was reverted and never committed.
   - The slots: `layout/slots` and the navbar's own (Dec3). The menu slots provide the navbar's dropdown nesting (Dec5,
     S5).
   - Below the breakpoint (S4): the open collapse is capped at the screen's height minus the closed bar's height, taken
-    from a variable, and scrolls on its own; the frame clips.
+    from a variable, and scrolls on its own.
   - Above the breakpoint: as Q9 decides.
   - The brand, the theme toggle and the language selector as the default.
-  - The skip link and the `<main>` contract (per Q1), with the shared partial for `<main>`'s styles.
+  - The layout (Dec8):
+    - a fixed bar, with `[bsNavbarContent]` padding;
+    - `--spark-chrome-top` on the host;
+    - the action bar's `top` reads that variable;
+    - in `ng/fragment-scrolling`, the scroller chooses its scrollport by scrollability, and the window path's origin
+      is the bar's height. A failing spec comes first;
+    - the skip link clears the bar.
   - A spec that mirrors `spark-shell.component.spec.ts`.
 - **M3. Packaging (Dec2, Dec3, Dec6, Dec7).**
   - The `layout/*` entries and the `program-units` entry; `ng-spark/shell` is removed.
@@ -578,8 +612,12 @@ slotted one and the end nav's. The change was reverted and never committed.
     - the active page is marked;
     - the flattened item and the slotted dropdown both work, the slotted one as a disclosure with the arrow keys and
       Escape;
-    - the collapse works at 375 px, and with every dropdown open the window does not scroll;
-    - nothing scrolls sideways between the breakpoint and 1400 px.
+    - the collapse works at 375 px, and with every dropdown open the collapse scrolls and its last item can be reached;
+    - nothing scrolls sideways between the breakpoint and 1400 px;
+    - after scrolling, the action bar rests flush under the navbar;
+    - a `#fragment` link lands below the action bar;
+    - the skip link's target is not hidden under the bar;
+    - content starts below a bar that wraps (Dec8's correction).
 - **M5. Docs.**
   - `docs/guide-program-units.md` gets a navbar section and a "choosing a frame" table.
   - The slot table (:210-219) gets its missing TopbarActions and Tab rows.
@@ -621,6 +659,9 @@ slotted one and the end nav's. The change was reverted and never committed.
   Results are in §6.1.
   - Amended Part A: a label inside the `<a>`, not a link component.
   - Amended Part E: empty groups are rare, and the bar is too wide.
+- **2026-11-29, Q1.** The owner answered Q1 with "navbar fixed", recorded as D2 (Dec8). Checking the answer against
+  ng-bootstrap showed that `[bsNavbarContent]` measures the bar on the client. S3's D2 row and Part D were corrected.
+  M2 and M4 were updated for D2.
   - Amended Dec5: the menu slots provide the dropdown nesting.
   - Reframed Q8, and added Q9.
   - Facts found along the way:
