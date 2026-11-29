@@ -10,8 +10,8 @@ Paths:
 
 Status: **draft, 2026-11-29.** §2 holds the findings of three read-only investigations, checked against the code. The
 owner answered Q2–Q7 in a grilling round (Dec1–Dec7, §5.1). Spikes S1–S5 have run (§6.1). They amend Part A, Part E and
-Dec5, and they add Q9. Q1 is answered: D2, a fixed navbar over a scrolling window (Dec8). Still open: Q8 (active
-marking) and Q9 (a bar wider than the screen).
+Dec5, and they add Q9. Q1 is answered: D2, a fixed navbar over a scrolling window (Dec8). Q8 goes to ng-bootstrap
+(Dec9). Still open: Q9 (a bar wider than the screen).
 
 ## 1. The request
 
@@ -342,7 +342,7 @@ is wrong on the client: `[bsNavbarContent]` measures the bar (Dec8). The owner c
   `routerLinkActive`, which ng-bootstrap styles. The trigger follows too. Neither of the original options (an
   ng-bootstrap issue with a workaround, or waiting for one) is needed. One gap is left: on a route nested below an
   in-app url unit's path, the trigger is marked (`exact: false`) and no item is. Is that accepted and documented, or
-  should ng-bootstrap let `bs-dropdown-menu` take match options?
+  should ng-bootstrap let `bs-dropdown-menu` take match options? *Answered: ask ng-bootstrap (Dec9).*
 - **Q9. A bar wider than the screen (S4).** Above the breakpoint the bar never wraps, and the page scrolls sideways.
   - W1: the bar wraps onto more rows.
   - W2: a priority nav that moves the groups that don't fit into a "More" menu.
@@ -452,8 +452,25 @@ is wrong on the client: `[bsNavbarContent]` measures the bar (Dec8). The owner c
     - After a server render, a bar taller than 3.5rem shifts the content once, at hydration. Only MintPlayer
       prerenders, and it stays on the shell. An app with a taller bar sets `--bs-navbar-content-offset`.
   - **What D2 buys:** the usual public-site behaviour. On a phone, the address bar collapses as the page scrolls.
+- **Dec9 (Q8, 2026-11-29): ng-bootstrap fixes the trigger. Filed as MintPlayer/mintplayer-ng-bootstrap#472.** The
+  owner chose C over accepting the gap (A, recommended) and over loose matching in the navbar (B).
+  - **The cause.** `bs-dropdown-menu` marks its trigger through a `RouterLinkActive` host directive with the default
+    `{ exact: false }`, applied to every `routerLink` in its content
+    (`nb/libs/mintplayer-ng-bootstrap/dropdown/src/dropdown-menu.angular.ts:15-26`). Its `[active]` input is OR'ed with
+    that state (:25), so Spark can add a mark but never remove one.
+  - **The issue proposes** that the trigger follow its items' own `RouterLinkActive`. Two alternatives are listed: an
+    input that forwards match options, which cannot fit a group that mixes exact and subset items, or an input that
+    turns the tracking off so the app decides through `[active]`.
+  - **This pull request ships with the gap.** No app hits it today: Fleet has no url units, and CodeCoverage's ten are
+    leaf pages (`/…/setup`).
+    - The guide (M5) documents it and links #472.
+    - Its sharpest form: a "Home" url unit `/` inside a group marks that group's trigger on every page. The guide's
+      workaround is to put Home in the brand slot, or in a single-unit group with `flattenSingleUnitGroups` on.
+  - **When ng-bootstrap releases the fix,** it ships in a new ng-bootstrap version. If that happens before this pull
+    request merges, M2 adopts it here, with a spec for a url unit with a nested route. Otherwise adopting it is its own
+    task, and it needs that same spec.
 
-**Still open:** Q8 (active marking) and Q9 (a bar wider than the screen). The evidence is in §6.1.
+**Still open:** Q9 (a bar wider than the screen). The evidence is in §6.1.
 
 ## 6. Spikes
 
@@ -573,7 +590,7 @@ slotted one and the end nav's. The change was reverted and never committed.
 
 - **M0. Spikes and answers.**
   - Spikes S1–S5: done (§6.1).
-  - Q1–Q7 are answered (Dec1–Dec8, §5.1). Q8 and Q9 are open.
+  - Q1–Q8 are answered (Dec1–Dec9, §5.1). Q9 is open.
 - **M1. The store and the link (A1, Dec6).**
   - A failing spec for the store first: the sort, the entry rules, empty groups, the reload on auth and on the token, and
     use without a frame.
@@ -620,6 +637,8 @@ slotted one and the end nav's. The change was reverted and never committed.
     - content starts below a bar that wraps (Dec8's correction).
 - **M5. Docs.**
   - `docs/guide-program-units.md` gets a navbar section and a "choosing a frame" table.
+  - The active-marking gap (Dec9): a trigger marked on routes below an in-app url unit's path, the "Home" `/` case and
+    its workaround, and a link to MintPlayer/mintplayer-ng-bootstrap#472.
   - The slot table (:210-219) gets its missing TopbarActions and Tab rows.
   - A release note for the moved imports and the renamed slots. It ships as a minor, per the versioning rule.
 - **M6. Tests, once, at the end.** ng-spark's specs and those of the apps that changed. Then push and open the pull
@@ -662,6 +681,10 @@ slotted one and the end nav's. The change was reverted and never committed.
 - **2026-11-29, Q1.** The owner answered Q1 with "navbar fixed", recorded as D2 (Dec8). Checking the answer against
   ng-bootstrap showed that `[bsNavbarContent]` measures the bar on the client. S3's D2 row and Part D were corrected.
   M2 and M4 were updated for D2.
+- **2026-11-29, Q8.** The owner chose C, recorded as Dec9. Filed MintPlayer/mintplayer-ng-bootstrap#472 after reading
+  `bs-dropdown-menu`'s Angular extension: its host `RouterLinkActive` keeps the default options, and `[active]` can
+  only add a mark. Checked every app's `programUnits.json` for in-app url units: only CodeCoverage has them, ten
+  leaf pages.
   - Amended Dec5: the menu slots provide the dropdown nesting.
   - Reframed Q8, and added Q9.
   - Facts found along the way:
