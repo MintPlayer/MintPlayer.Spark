@@ -88,7 +88,7 @@ and must be checked before anything depends on them.
 | PYT | none | n/a | No specification | Dropped (D3) |
 | DXF spec | Autodesk DXF Reference | Published by Autodesk, free online | Official, one per AutoCAD release | The reference for generated samples (S4) |
 | DWG spec | ODA "Open Design Specification for .dwg files" | Free PDF from opendesign.com; terms [U] | Reverse-engineered, R13–2018 (exact version [U]); Autodesk publishes none | The reference for generated samples (S4); ACadSharp and LibreDWG build on it |
-| CRS | PROJ via SharpProj (.NET) | Apache-2.0 [U] | Full PROJ (9.5.x) with grids; native binaries per platform | **Use on the server** (D20), gated by S6 |
+| CRS | PROJ via SharpProj (.NET) | Apache-2.0 [U] | Full PROJ (9.5.x) with grids; native binaries for Windows only | ~~Use on the server~~ **No-go (S6)**: the browser transforms instead (D20) |
 | CRS | proj4js | MIT [U] | NTv2 `.gsb` through `nadgrids`; no vertical geoid | **Use in the browser** for live readout (D20) |
 | CRS | ProjNet | LGPL-2.1 | No NTv2; maintainers out of resources | Rejected |
 | CRS | PROJ WASM builds | various [U] | `proj-wasm` 0.1.0-alpha9 (Aug 2026), experimental | Rejected for now |
@@ -197,18 +197,18 @@ and must be checked before anything depends on them.
 | D6 | **The core takes any coordinate system; Belgium comes first.**<ul><li>A drawing has one horizontal CRS (any EPSG code) and an optional vertical datum.</li><li>The **Belgium pack**: Lambert 72 (EPSG:31370), Lambert 2008 (EPSG:3812), NGI's NTv2 grid, hBG18 and TAW/DNG; the GRB, Waltopo/PICC and UrbIS deliverables; Belgian WMS/WMTS sources.</li><li>The **Netherlands pack** (RD New, NAP, RDNAPTRANS) comes next (Stage 9).</li><li>Only CRSs that have a pack are guaranteed, each with test points.</li><li>The UI is in Dutch, French and English.</li></ul> | Owner, grill Q6. Rejected: Belgium only; worldwide with equal priority. |
 | D7 | **Our own engine, as framework-free TypeScript libraries.**<ul><li>**`libs/mercator/core`:** model, operations, commands and undo, geometry and COGO.</li><li>**`libs/mercator/render`:** the WebGL2 renderer.</li><li>**`libs/mercator/snap`:** spatial index, object snaps and tracking.</li><li>**`libs/mercator/formats`:** the client-side parsers.</li></ul>They are tested with vitest, and Angular is only the shell (as Iconic D11). They go to npm as `@mintplayer/mercator-*` once the API settles. Without an Angular dependency they get their own semver from 1.0.0 (CLAUDE.md, versioning). mlightcad is a reference only. **If S1 fails**, the fallback is building on mlightcad cad-viewer (MIT). | Owner, grill Q7. Rejected: building on mlightcad now (a viewer-oriented model; closed or GPL DWG parts); three.js under our own model. |
 | D8 | **Name: Mercator**, after Gerardus Mercator (1512–1594), the Flemish cartographer.<ul><li>The app is `apps/Mercator`, the RavenDB database is `Mercator`, and the ports are https 5021 and http 5022 (§2.5).</li><li>**It is always hosted at `mercator.mintplayer.com`**, so it needs no domain of its own.</li><li>"Mercator" is also a map projection (for example EPSG:3857, "WGS 84 / Pseudo-Mercator"). The CRS picker and the code must keep the app's name and the projection apart. The app never implements projections itself; PROJ does (D20).</li></ul>*Superseded:* the name Jalon (grill Q8). | Owner, after the grill (2026-11-29): "instead of "jalon" I'd rather go for "mercator" - I'll always host it under the mintplayer.com subdomain". Q8's option had noted that other Belgian companies also use the name; the owner chose it knowing that. Rejected: Jalon (the Q8 answer), Snellius, Baken. |
-| D9 | **DWG and DXF go through ACadSharp on the server.** The server Library converts between ACadSharp's document and Mercator's model, both ways. Import keeps what Mercator doesn't model (unknown entities, xdata, proxies) as opaque records and writes them back on export, so a round trip loses nothing that ACadSharp can read. Export offers the DWG versions R2000–2018 and the DXF versions. The GRB export forces DXF 2000 (D24). | Mine, from §2.3 and D1. Gated by S4. Rejected: LibreDWG (GPL); netDxf (archived); converting in the browser through .NET WASM (several MB to download, and the server already stores the drawings). |
+| D9 | **DWG and DXF go through ACadSharp on the server.** The server Library converts between ACadSharp's document and Mercator's model, both ways. Import keeps what Mercator doesn't model (unknown entities, xdata, proxies) as opaque records and writes them back on export, so a round trip loses nothing that ACadSharp can read. Export offers the DWG versions R2000, 2004, 2010, 2013 and 2018 and the DXF versions. The GRB export forces DXF 2000 (D24).<br>**What S4 adds (§5.1):**<ul><li>**Import** repairs header references to a missing dimension style, text style, layer or linetype, and turns colour-book colours into true colours.</li><li>**Export** writes with `WriteShapes = true`; writes 2D polylines as LWPOLYLINE; dedupes a wipeout's closing vertex; and explodes tables (ACAD_TABLE) for DXF and DWG R2000/2004, and multileaders for R2000/2004.</li><li>**DWG 2007 is not offered**: ACadSharp cannot write it.</li><li>**A DXF with block attributes is post-processed** until ACadSharp writes INSERT's group code 66 and SEQEND, Without that fix, ezdxf drops the attributes, and AutoCAD probably does too [U]. Survey points export as blocks whose attributes carry their number, code and Z, so this must be solved before DXF export lands in Stage 2 (§9).</li></ul> | Mine, from §2.3 and D1. S4 measured it (§5.1). Rejected: LibreDWG (GPL); netDxf (archived); converting in the browser through .NET WASM (several MB to download, and the server already stores the drawings). |
 | D10 | **Units and precision.**<ul><li>The model is in **metres**, in IEEE doubles everywhere: storage, the TypeScript core and the .NET Library.</li><li>The GPU only receives Float32 **offsets from a per-tile origin**. The world-to-screen transform stays in double on the CPU, so there is no jitter at Lambert magnitudes (x ≈ 20,000–300,000 m).</li><li>Angles are stored in radians, counter-clockwise from +X. They are displayed in **gon, degrees or DMS**, as a math angle or as a surveying bearing (from north, clockwise), set per drawing.</li><li>**The default follows the regional pack:** gon with bearings from north for Belgium and the Netherlands, degrees elsewhere. Each user can set a personal default. **The unit is always shown with the value.**</li><li>Distances can show grid and ground values (scale factor) side by side.</li></ul> | Mine. S1 measures the precision. The default angle unit is the owner's, from grill Q15. That Belgian practice is gon is unverified, and S9 checks it. Rejected: gon everywhere; degrees everywhere. |
 | D11 | **The user chooses between linked and free linework.**<ul><li>**Model:** a vertex either holds its own coordinate or refers to a shared **node**. A node is a survey point (number, code, Z) or an anonymous junction.</li><li>**Linked mode (Pythagoras, the default for new drawings):** snapping to a point or to another line's vertex shares the node. Moving or recomputing the node moves every line that uses it.</li><li>**Free mode (AutoCAD):** snapping copies the coordinate.</li><li>The mode is a status-bar toggle stored per drawing. Each user also sets the default for their new drawings.</li><li>Holding Alt while snapping does the opposite of the current mode for that one point. **Detach** frees a vertex.</li><li>Switching modes never rewrites existing geometry. Two commands convert explicitly: **Connect coincident vertices** and **Detach all**.</li><li>Nodes are recomputed in dependency order, in one pass, like Iconic's derived points.</li><li>DWG/DXF export writes plain coordinates plus the node ids as `MERCATOR` xdata. Re-import restores the sharing and flags any vertex that no longer sits on its node, because another CAD edited it.</li></ul>*Superseded first proposal:* optional links to survey points only, with AutoCAD-style behaviour as the only mode. | Owner, grill Q9 (2026-11-29): "If possible, Let the user choose between both - otherwise, i would say Pythagoras is the most obvious behavior". The representation is mine. Rejected: a Pythagoras-only topology (DWG import would create a node for every vertex); AutoCAD only. |
 | D12 | **Commands, operations and undo.** A command produces a list of operations together with their inverses. Undo replays the inverses, so one command is one undoable step (Iconic D12). The same operations go to the server (D13) and to viewers (D4). | Mine |
-| D13 | **Storage.**<ul><li>Drawing metadata is a Spark persistent object.</li><li>The entities are stored in **chunks**: documents of up to ~1 MB, grouped by spatial tile, with an index document per drawing. RavenDB's huge-document threshold is 5 MB (Iconic D21).</li><li>Raster images, fonts, imported originals and snapshots are attachments.</li><li>Autosave sends operations, not chunks. The server applies them through fixed, parameterised patch scripts, never spliced RQL (CLAUDE.md), with a version check (409).</li></ul> | Mine. S3 decides the chunk shape. |
+| D13 | **Storage.**<ul><li>Drawing metadata is a Spark persistent object.</li><li>The entities are stored in **chunks keyed by the leading hex digits of their random id**: 16, 256 or 4,096 chunks, the shallowest depth whose chunks average at most the target size. A head document per drawing holds the version, the depth and the totals. RavenDB's huge-document threshold is 5 MB (Iconic D21).</li><li>Raster images, fonts, imported originals and snapshots are attachments.</li><li>Autosave sends operations, not chunks. The server reads the head and the chunks the operations touch, merges them in memory, and writes them in one transaction with optimistic concurrency on the head. That is the version check (409). Nothing is spliced into RQL (CLAUDE.md).</li></ul>*Superseded by S3:*<ul><li>chunks grouped by spatial tile (a moved entity would change chunks, and the client builds its own spatial structures on load anyway);</li><li>patch scripts (a 100-entity save took 320 ms at 100k entities, and 1,000 operations exceeded RavenDB's limit of 10,000 statements per script).</li></ul> | Mine. S3 measured it (§5.1). |
 | D14 | **Own API `/api/mercator`.** It holds the operations, the lease, the live WebSocket channel, import and export, attachments, snapshots and share tokens. The routes are generator endpoint classes, as `EndpointConventionsTests` requires (Iconic D25). Spark still provides accounts, antiforgery, the shell and the drawing query page. | Mine, the Iconic pattern |
 | D15 | **Accounts and sharing.**<ul><li>Own accounts plus Google, Microsoft and GitHub logins (`LocalCredentials.Full`, as Iconic D6).</li><li>Anonymous users can import, draw and export but not save. Their draft stays in **IndexedDB**, because drawings outgrow `localStorage`, and is offered for import after sign-in.</li><li>Drawings are private by default. Until Stage 4, only the owner's account can open them (D26).</li><li>**From Stage 4:** organisations (`MintPlayer.Spark.Organizations`, §2.5) share drawings with their members by role, and unlisted read-only share links are possible (Iconic D20).</li></ul> | Mine, the Iconic pattern. Organisations follow from Q4's answer, and the existing package provides them (`OrganizationRole.cs:15-21`; used by SeoTester). |
-| D16 | **Rendering.**<ul><li>**WebGL2.** Lines are instanced quads with lineweight, and linetype dashes are drawn in the shader, continuous across vertices.</li><li>Hatches are triangulated, with patterns drawn in the shader.</li><li>A Canvas2D or DOM overlay draws grips, snap glyphs, rubber bands and the loupe.</li><li>**Text:** TTF/OTF outlines come from opentype.js (MIT, as Iconic D23). SHX fonts come from our own parser.</li><li>Autodesk's SHX, LIN and PAT files are never shipped. Mercator ships its own linetypes and hatch patterns under the ISO 128 names, plus a free stroke font for SHX fallback (Hershey [U licence]). Users can load their own `.shx`, `.lin` and `.pat`.</li></ul> | Mine, from §2.4. S1 and S7 decide the details. WebGPU rejected for now: mobile support is uneven [U]. |
+| D16 | **Rendering.**<ul><li>**WebGL2.** Lines are instanced quads with lineweight, and linetype dashes are drawn in the shader, continuous across vertices.</li><li>Hatches are triangulated, with patterns drawn in the shader.</li><li>A Canvas2D or DOM overlay draws grips, snap glyphs, rubber bands and the loupe.</li><li>**Text:** TTF/OTF outlines come from opentype.js (MIT, as Iconic D23). SHX fonts come from our own parser.</li><li>Autodesk's SHX, LIN and PAT files are never shipped. Mercator ships its own linetypes and hatch patterns under the ISO 128 names, plus a free stroke font for SHX fallback (Hershey [U licence]). Users can load their own `.shx`, `.lin` and `.pat`.</li><li>**Measured in S1 and S7 (§5.1):**<ul><li>the world is cut into 512 m tiles with Float64 origins, and the GPU gets Float32 offsets;</li><li>arcs are drawn per radius class, so each class gets its own segment count;</li><li>instances off screen are culled in the vertex shader;</li><li>text is drawn from an SDF glyph atlas until outlines land in Stage 4;</li><li>hatches are triangulated with earcut (ISC);</li><li>from 1 m per pixel, each tile is drawn as a raster made at that zoom level (an impostor). The rasters are made within a budget of 80,000 instances a frame. Until a tile's raster exists, its nearest level stands in. A ring around the view is prefetched, and the cache is an LRU of 96 MB.</li></ul></li></ul> | Mine, from §2.4. S1 and S7 measured it (§5.1). WebGPU rejected for now: mobile support is uneven [U]. |
 | D17 | **Geometry kernel.** We write our own arc-aware geometry in `libs/mercator/core`: lines, arcs, bulge polylines, ellipses and splines, with robust predicates. It covers intersection, offset, trim, extend, fillet, chamfer, tangent constructions and area. **Clipper2** (BSL-1.0) handles area booleans and hatch islands, at an integer scale of 0.1 mm. | Mine. S8 decides where our code ends and Clipper2 begins. Rejected: opencascade.js (LGPL); JSTS (EPL/EDL [U]); turf (GIS-oriented, no arcs). |
-| D18 | **Spatial index.** Each chunk has a static index (flatbush [U licence]), plus a dynamic overlay for entities edited this session, merged when idle. Snapping moves to a worker only if S2 needs it. | Mine; S2 |
+| D18 | **Spatial index.** One static index over the whole drawing (flatbush 4.9, ISC), with Float32 boxes padded by 1.6 cm, plus a dynamic overlay for the entities edited this session, folded in when idle. **Snapping stays on the main thread**: S2 measured p95 0.4 ms at 1M entities (§5.1). | Mine. S2 measured it. *Superseded:* one index per chunk, because S3's chunks are not spatial. |
 | D19 | **Parametric constraints use `@mintplayer/constraint-solver`** (§2.5). Each group is solved in local coordinates around its centroid, so numerics stay well conditioned at Lambert magnitudes. | Mine. S11 confirms the scale. Depends on #699. |
-| D20 | **Coordinate transformations.**<ul><li>**Server:** PROJ through SharpProj, with the grid files in the Docker image. It handles import and export, re-projection, and the vertical datum.</li><li>**Browser:** proj4js with the Belgian NTv2 grid, for the live coordinate readout in the pack's CRSs. Any other CRS asks the server.</li></ul> | Mine, from §2.3. S6 checks the results against NGI test points. |
+| D20 | **Coordinate transformations happen in the browser.**<ul><li>proj4js (MIT) and geotiff.js (MIT) apply the pack's grids: NGI's `be_ign_bd72lb72_etrs89lb08.tif` (767 KB) and `be_ign_hBG18.tif` (204 KB). The app serves the grids and loads them on first use.</li><li>Re-projecting a drawing is an editor command that produces operations (D12), so the server needs no PROJ.</li><li>A CRS outside the packs uses proj4js's definition without a grid. The UI marks it as unverified (D6).</li></ul>*Superseded by S6:* PROJ through SharpProj on the server (its native binaries are Windows-only, and the image is Linux). Proj4js's seven-parameter path alone is 11–30 cm from NGI's grid. | Mine, from §2.3. S6 measured it (§5.1). |
 | D21 | **Plotting.**<ul><li>Layouts with viewports, sheet sizes A4–A0 and custom sizes, and plot style tables (pen widths and colours, as CTB/STB).</li><li>Title blocks with fields, a north arrow, a scale bar and a legend.</li><li>A vector PDF is generated **in the browser** from the same display list as the screen.</li></ul> | Mine. Stage 3 picks the PDF writer (pdf-lib, MIT [U], or our own). |
 | D22 | **Field data.** We write our own parsers for coordinate lists (CSV/TXT with a column mapper), Leica GSI-8/16, Trimble JobXML, Sokkia SDR33 and LandXML. Topcon formats follow if S9 finds that they matter. Leica DBX is closed; users export it as LandXML or CSV from Leica Infinity or Captivate. | Mine. The ranking (CSV, GSI, JobXML, LandXML, others) is unverified [U]. |
 | D23 | **GIS formats on the server.** NetTopologySuite (BSD-3 [U]) and its Shapefile and GeoPackage readers and writers handle those formats; GeoJSON and GML are parsed in the browser. Attributes become entity data fields (§3). | Mine |
@@ -239,6 +239,138 @@ code stays as benchmarks in the library that owns it.
 | S10 | Before Stage 7 | **Point clouds** | Server tiling (COPC; PDAL is BSD [U], or our own) against LAZ decoding in the browser (laz-perf [U licence]); E57 import; streaming 100M points; VPS disk usage. | 100M points browsable at ≥ 30 fps on desktop, and a storage cost per point recorded |
 | S11 | Stage 3 | **Constraints at CAD scale** (D19) | Does `@mintplayer/constraint-solver` hold 2,000 constraints in one group, in metres, at Lambert magnitudes? | Drag frames within 16 ms at p95 on desktop, and no drift at the mm level |
 | S12 | Before Stage 6 | **Terrain model** | A constrained Delaunay triangulation with breaklines and boundaries (cdt2d [U licence] or our own); contours from 1M points. | A TIN of 1M points with 10k breaklines built in under 10 s in a worker, and contours match a reference |
+
+### 5.1 Results (Stage 0, 2026-11-29)
+
+All numbers come from the owner's desktop unless a spike says otherwise:
+- Windows 11, Chrome, WebGL2 through ANGLE on Intel Iris Xe (D3D11), with a 1600×900 canvas;
+- RavenDB is the test driver's embedded server.
+
+The drawing is synthetic (`libs/mercator/core/src/synthetic.ts`): a survey-shaped mix at Lambert 72 magnitudes, in
+blocks of 100 m:
+- 35 % lines, 20 % polylines (15 % of their vertices with bulges), 10 % arcs, 5 % circles, 20 % survey points and
+  10 % texts;
+- plus a hatch for every tenth block (`withHatches`);
+- 1,008,047 entities in all.
+
+The Python and Node scripts, and how to rerun them, are in `apps/Mercator/spikes/README.md`.
+
+**S1, the renderer: go on desktop; the phone is an owner step (§9).** The bench is `benchRender`
+(`libs/mercator/render/src/bench.ts`), run in the app at `/lab/render`.
+- **Loading:** build 1.33 s, upload 114 ms, first frame 220 ms. The scene takes 67.9 MB and the GPU 69 MB.
+- **Measure:** the frame cost is a render plus a one-pixel `readPixels` (`syncMs`). The automation window throttles
+  `requestAnimationFrame`, so fps cannot be read directly. Overall: p50 4.2 ms, p95 11.1 ms.
+- **By zoom band (p95):**
+
+  | Band | p95 |
+  |---|---|
+  | District | 6.8 ms |
+  | Parcel | 5.5 ms |
+  | Detail | 8.1 ms |
+  | Whole drawing, warm | 25.8 ms (p50 9.8 ms) |
+  | Whole drawing, cold (first frames after a load, while the rasters are made) | max 78.5–125.6 ms |
+
+- **Against the targets:**
+  - 60 fps holds at p95 from district zoom inwards.
+  - At the whole drawing, it holds at p50; at p95 the warm overview is about 39 fps.
+  - I accept that: the overview is a view you pass through, and drawing it as vectors costs 61 ms against 3.6 ms as
+    rasters.
+- **What it took (D16):** arc radius classes, culling in the vertex shader, and rasters per tile and level from 1 m per
+  pixel. Before these, the frame cost overall was p50 16.4 ms and p95 132 ms.
+- **Precision (`precisionChecks`):** at most 0.008 mm off at x = 250,000 and y = 700,000 m, and across a tile edge. With
+  absolute Float32 coordinates, a 2 mm gap collapses to 0.
+
+**S2, snapping: go, on the main thread (D18).** The bench is `libs/mercator/snap/src/bench.ts`, run at `/lab/snap`.
+- **1M entities:** the index builds in 0.95 s. A cursor-move query with all ten snaps (intersection, perpendicular and
+  tangent included) takes p50 0.1 ms, p95 0.3 ms, max 2 ms.
+- **With 1,000 edits in the overlay:** p95 0.5 ms, max 3.2 ms. Folding them in (`compact()`, when idle) takes 1.7 s.
+- **Against the targets:** p95 is 8× under the desktop target of 4 ms, so no worker. The phone's 12 ms waits for the
+  owner's measurement.
+
+**S3, storage: go, with id-prefix chunks and an in-memory merge (D13).** The bench is `Mercator.Tests/StorageBenchmark.cs`,
+run with `MERCATOR_BENCH=1`.
+- **Size:** 121 characters of JSON per entity (D29 had estimated 150).
+- **At 1M entities:**
+  - 4,096 chunks, median 28.8 KB, largest 35.8 KB, 115 MB in all;
+  - import 5.7–6.9 s;
+  - load 1.8–2.1 s (the head, then the chunks streamed into the response).
+- **At 100k entities:** 256 chunks; load 0.2–0.4 s.
+- **Saves:**
+
+  | Entities saved | p50 / p95 at 1M | p50 / p95 at 100k |
+  |---|---|---|
+  | 1 | 12 / 17 ms | 22 / 64 ms |
+  | 10 | 32 / 41 ms | 57 / 139 ms |
+  | 100 | 211 / 262 ms | 348 / 463 ms |
+  | 1,000 | 1.8 / 2.2 s | 0.76 / 1.0 s |
+
+- **The patch script it replaced:** 320 ms for a 100-entity save at 100k entities, and over RavenDB's 10,000-statement
+  limit at 1,000 operations.
+- **Tests:** the version check (409), the chunk split and the quotas are covered by `DrawingServiceTests`.
+- **Gaps:**
+  - **A 1M-entity content is 121 MB of JSON**, over the replace endpoint's 100 MB limit (`MercatorEndpoints.cs:34`).
+    Workaround: Stage 1 imports DWG and DXF on the server, where the upload is the file and not the JSON, and sends a
+    client-side replace gzip-compressed.
+  - **Not measured: the load from IndexedDB, and a viewer's latency on the live channel** (`DrawingChannels.cs`). The
+    cache lands in Stage 1 and live viewers with sharing in Stage 4 (D4); each is measured in its own stage.
+
+**S4, ACadSharp fidelity: go, with the workarounds in D9.**
+- **Samples:** `spikes/s4/generate.py` (ezdxf 1.4.3) writes 42 DXF samples, covering every entity type, table and object
+  that ezdxf writes. They sit at Lambert 72 magnitudes and carry xdata and an extension dictionary each. The output is
+  `Mercator.Tests/Acad/s4-samples.zip` (195 KB), and ezdxf's audit passes on every sample.
+- **Round trip:** `AcadRoundTripTests` uses ACadSharp 3.8.35. It writes each sample as DWG R2000, 2004, 2007, 2010, 2013
+  and 2018 and as DXF R2000 and 2018, reads it back, and compares every entity, table entry and object property by
+  property (`CadFingerprint.cs`). The coverage table is a golden (`RoundTripCoverage.golden.txt`), so an ACadSharp
+  upgrade shows exactly what it changes.
+- **Independent check:** ezdxf's `recover` reads all 84 written DXF files with **0 audit errors** (`spikes/s4/audit.py`).
+  - Its only fixes are the stray ATTRIBs below.
+  - TRACE comes back as SOLID.
+- **Public samples:** ACadSharp's AutoCAD-written samples, R14 to 2018, all read.
+- **Gaps:**
+
+  | Gap | Workaround |
+  |---|---|
+  | DWG 2007 (AC1021) can't be written | Not offered (D9) |
+  | A header names a missing dimension style (ezdxf's ISO-25), and the DWG write throws | Repaired on import |
+  | An INSERT with attributes goes to DXF without group code 66 and SEQEND, and ezdxf drops the ATTRIBs | Post-process or fix upstream (§9) |
+  | POLYLINE xdata lands on the SEQEND in DXF | 2D as LWPOLYLINE; 3D upstream (§9) |
+  | ACAD_TABLE is lost in DXF and in DWG R2000/2004 | Explode tables |
+  | MLEADER attachment changes in R2000/2004 | Explode for those versions |
+  | Colour-book colours drop the entity in DWG 2004+ from a DXF source | True colour on import |
+  | SHAPE is lost by default | `WriteShapes = true` |
+  | A wipeout gains a duplicate closing vertex | Deduped on export |
+  | Polyface faces are lost in DWG R2000; an arc dimension becomes angular in DWG | Explode when exporting to those targets |
+  | Small flag drift: a hatch gains a (0,0) seed point, a frozen layer gains FrozenNewViewports, a block loses NonConstantAttributeDefinitions, plus spline Flags1, image DefaultSize and viewport StyleSheetName | None needed; recorded in the golden |
+
+- **Not done:**
+  - the DWG TrueView and ODA File Converter audits, and ODA's conversion of the samples into each DWG version
+    (owner steps, §9). Until then the DWG side only shows that ACadSharp reads back what it writes;
+  - the GRB 3.0.0 template and Belgian open-data extracts, which move to S9 and Stage 5.
+
+**S6, transformations: go in the browser; SharpProj is a no-go (D20).**
+- **Reference:** `spikes/s6/reference.py` (pyproj 3.7.2, PROJ 9.5.1, NGI's `be_ign_bd72lb72_etrs89lb08.tif`, accuracy
+  1 cm) writes `libs/mercator/core/src/fixtures/bd72-etrs89-grid.json`: 168 points on a 20 km lattice.
+- **Seven parameters:** proj4js equals PROJ's seven-parameter result within 0.16 mm. That result is 11.3 cm (p50),
+  21.7 cm (p95) and 29.7 cm (max) from the grid (`grid-reference.test.ts`), too far for a surveyor.
+- **With the grid:** proj4js 2.23 plus geotiff.js 3.0.5 is within **0.064 mm** of PROJ forward and 0.066 mm inverse
+  (`spikes/s6/grid-check.mjs`). The grid loads in 262 ms, and a point takes 22 µs.
+- **Grid sizes:** the grid is 766,519 bytes and hBG18 203,858 bytes.
+- **SharpProj:** its native binaries are Windows-only, and the image is Linux.
+- **Not done:** NGI's own published test points (the reference is PROJ applying NGI's grid) and the vertical datum
+  (hBG18). Both are Stage 3, with the CRS work.
+
+**S7, text, linetypes and hatches: the GPU part goes; the rest moves to Stage 4.**
+- **Text:** an SDF glyph atlas (`glyph-atlas.ts`): Canvas2D glyphs in 64-pixel cells, an exact distance transform, and
+  instanced quads. The S1 drawing carries 100k texts within S1's numbers, which meets the 30 fps target.
+- **Linetypes:** dashes are drawn in the fragment shader, continuous across a polyline's vertices and along arcs
+  (`shaders.ts:14`). A pattern under 2 pixels draws as a continuous line.
+- **Hatches:** earcut triangulates a 10,000-vertex boundary with 100 islands to within 1e-6 of its area, in under a
+  second (`scene.test.ts:126`).
+- **Moved to Stage 4, where styles land:**
+  - SHX and Hershey stroke text, and TTF outlines through opentype.js;
+  - linetypes with embedded shapes and text;
+  - hatch patterns;
+  - the side-by-side with DWG TrueView (owner step, §9).
 
 ## 6. Scope by stage
 
@@ -471,3 +603,12 @@ Surveying comes before annotation (owner, grill Q10). Until Stage 4, finished pl
 4. ~~**Sample drawings for S4.**~~ Answered in grill Q13: public plus generated samples (S4).
 5. ~~**Default angle unit:** gon or degrees (D10)?~~ Answered in grill Q15: it follows the regional pack.
 6. ~~**Point links (D11)** are my addition, for Pythagoras-style linework. Keep them?~~ Answered in grill Q9.
+7. **ACadSharp's DXF block attributes (S4, D9).** ACadSharp 3.8.35 writes an INSERT with attributes to DXF without
+   group code 66 and without SEQEND, so ezdxf drops the attributes. Its POLYLINE xdata also lands on the SEQEND. This
+   needs a fix before Stage 2's DXF export. My recommendation is to report both upstream, with a pull request, and to
+   post-process Mercator's DXF output until a release has the fix. Filing upstream is the owner's call.
+8. **Owner steps for Stage 0's go:**
+   - Open `/lab/render` and `/lab/snap` on a mid-range phone, for S1's 30 fps and S2's 12 ms. They are reachable
+     once Stage 1 deploys.
+   - Install DWG TrueView or ODA File Converter (both free), audit S4's written files, and compare S7's output side
+     by side.

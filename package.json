@@ -21,6 +21,11 @@
     "apps/SeoTester/SeoTester/ClientApp",
     "apps/MintPlayer/MintPlayer/ClientApp",
     "apps/SqlDemo/SqlDemo/ClientApp",
+    "apps/Mercator/Mercator/ClientApp",
+    "libs/mercator/core",
+    "libs/mercator/render",
+    "libs/mercator/snap",
+    "libs/mercator/formats",
     "apps/CodeCoverage/action",
     "apps/CodeCoverage/dependency-action",
     "apps/CodeCoverage/versioning-action"

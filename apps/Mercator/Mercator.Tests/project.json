@@ -1,0 +1,24 @@
+{
+  "name": "Mercator.Tests",
+  "$schema": "../../../node_modules/nx/schemas/project-schema.json",
+  "targets": {
+    "test": {
+      "inputs": [
+        "default",
+        "^production",
+        "{workspaceRoot}/apps/Mercator/Mercator/App_Data/**/*",
+        "{workspaceRoot}/apps/Mercator/Mercator/appsettings*.json"
+      ],
+      "options": {
+        "cwd": "apps/Mercator/Mercator.Tests",
+        "command": "dotnet test --no-build --no-restore --settings ../../../coverlet.runsettings --collect:\"XPlat Code Coverage\" --results-directory coverage",
+        "args": []
+      },
+      "configurations": {
+        "local": {
+          "command": "dotnet test --no-build --no-restore"
+        }
+      }
+    }
+  }
+}

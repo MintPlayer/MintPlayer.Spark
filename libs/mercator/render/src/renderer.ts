@@ -1,0 +1,611 @@
+import { ATLAS_SIZE, CELL, CELL_ORIGIN, CELLS_PER_ROW, type GlyphAtlas } from './glyph-atlas';
+import { ARC_FLOATS, GLYPH_FLOATS, HATCH_FLOATS, POINT_FLOATS, SEGMENT_FLOATS, type Scene, type Tile } from './scene';
+import { ARC_FS, ARC_VS, GLYPH_FS, GLYPH_VS, HATCH_FS, HATCH_VS, IMPOSTOR_FS, IMPOSTOR_VS, POINT_FS, POINT_VS, SEGMENT_FS, SEGMENT_VS } from './shaders';
+
+/** What the view shows: its centre in drawing metres (Float64) and the metres per device pixel. */
+export interface View {
+  x: number;
+  y: number;
+  pixel: number;
+}
+
+export interface RendererOptions {
+  background?: 'dark' | 'light';
+  /** Line width in device pixels. */
+  lineWidth?: number;
+  /** Point symbol size in device pixels. */
+  pointSize?: number;
+  /** Linetype scale: metres per linetype unit. */
+  linetypeScale?: number;
+}
+
+export interface FrameStats {
+  tiles: number;
+  drawCalls: number;
+  instances: number;
+  /** The CPU time to cull and submit the frame (the GPU runs after it). */
+  cpuMs: number;
+  /** Tiles drawn from their overview raster. */
+  impostorsDrawn: number;
+  /** Overview rasters (re)rendered this frame. */
+  impostorsRendered: number;
+}
+
+/** A tile's overview raster: its texture covers `width` × `height` pixels of `lod` metres from (x0, y0). */
+interface Impostor {
+  /** The tile is too large for a raster at this level, and is drawn as vectors. */
+  vector: boolean;
+  lod: number;
+  used: number;
+  texture: WebGLTexture;
+  x0: number;
+  y0: number;
+  width: number;
+  height: number;
+}
+
+/** Tiles are drawn from rasters from one metre per pixel up: a 512 m tile then spans 512 pixels or fewer. */
+const IMPOSTOR_PIXEL = 1;
+/**
+ * The rasters rendered in one frame, in instances drawn: the GPU does that work after the calls return, so a CPU clock
+ * would let a frame queue far more than it can draw in time.
+ */
+const IMPOSTOR_BUDGET_INSTANCES = 80_000;
+const IMPOSTOR_BUDGET_BYTES = 96 * 1024 * 1024;
+const MAX_IMPOSTOR_SIZE = 2048;
+/** How many levels up and down a tile without a raster at this level looks for one to stand in. */
+const IMPOSTOR_FALLBACK_LEVELS = 6;
+
+function impostorKey(t: GpuTile, lod: number): string {
+  return `${t.tile.key}@${lod}`;
+}
+
+function distanceToView(t: GpuTile, x: number, y: number): number {
+  const b = t.tile.bounds;
+  return Math.hypot((b[0] + b[2]) / 2 - x, (b[1] + b[3]) / 2 - y);
+}
+
+export interface GpuInfo {
+  vendor: string;
+  renderer: string;
+  /** Bytes of vertex, index and texture data the renderer has handed the GPU. */
+  gpuBytes: number;
+  maxTextureSize: number;
+}
+
+interface Batch {
+  vao: WebGLVertexArrayObject;
+  count: number;
+}
+
+interface GpuTile {
+  tile: Tile;
+  segments?: Batch;
+  /** One batch per radius class; its largest radius sets how many steps its strips need at the current zoom. */
+  arcs: (Batch & { maxRadius: number })[];
+  points?: Batch;
+  glyphs?: Batch;
+  hatch?: Batch;
+}
+
+interface Pass {
+  program: WebGLProgram;
+  uniform(name: string): WebGLUniformLocation | null;
+}
+
+const BACKGROUND = {
+  dark: [0.118, 0.118, 0.118],
+  light: [1, 1, 1],
+} as const;
+
+/**
+ * Mercator's WebGL2 renderer (S1, D10, D16). The scene's tiles hold Float32 offsets from Float64 tile origins; each
+ * frame sets `u_origin` to the tile origin minus the view centre, subtracted in Float64 here, so the GPU never sees a
+ * Lambert magnitude and a millimetre stays a millimetre at x = 250,000. Lines, arcs, points and glyphs are instanced
+ * quads with their own anti-aliasing; hatches are earcut's triangles.
+ */
+export class Renderer {
+  readonly gl: WebGL2RenderingContext;
+  private readonly segmentPass: Pass;
+  private readonly arcPass: Pass;
+  private readonly pointPass: Pass;
+  private readonly glyphPass: Pass;
+  private readonly hatchPass: Pass;
+  private readonly atlasTexture: WebGLTexture;
+  private readonly buffers: WebGLBuffer[] = [];
+  private tiles: GpuTile[] = [];
+  private scene?: Scene;
+  private view: View = { x: 0, y: 0, pixel: 1 };
+  private gpuBytes = 0;
+  private atlasBytes = 0;
+  private readonly impostorPass: Pass;
+  private readonly framebuffer: WebGLFramebuffer;
+  private readonly emptyVao: WebGLVertexArrayObject;
+  private readonly impostors = new Map<string, Impostor>();
+  private impostorBytes = 0;
+  private frame = 0;
+  /** Which passes draw: the bench turns them off one at a time to see what each costs. */
+  readonly passes = { hatch: true, segment: true, arc: true, point: true, glyph: true };
+  /** Whether the overview draws tiles from their rasters (on by default; the bench compares both). */
+  impostorsEnabled = true;
+
+  constructor(
+    readonly canvas: HTMLCanvasElement | OffscreenCanvas,
+    private readonly atlas: GlyphAtlas,
+    private readonly options: RendererOptions = {},
+  ) {
+    const gl = (canvas as HTMLCanvasElement).getContext('webgl2', {
+      alpha: false,
+      antialias: false,
+      depth: false,
+      stencil: false,
+      premultipliedAlpha: true,
+      powerPreference: 'high-performance',
+    });
+    if (!gl) throw new Error('WebGL2 is not available.');
+    this.gl = gl;
+    this.segmentPass = pass(gl, SEGMENT_VS, SEGMENT_FS);
+    this.arcPass = pass(gl, ARC_VS, ARC_FS);
+    this.pointPass = pass(gl, POINT_VS, POINT_FS);
+    this.glyphPass = pass(gl, GLYPH_VS, GLYPH_FS);
+    this.hatchPass = pass(gl, HATCH_VS, HATCH_FS);
+    this.impostorPass = pass(gl, IMPOSTOR_VS, IMPOSTOR_FS);
+    this.framebuffer = gl.createFramebuffer()!;
+    this.emptyVao = gl.createVertexArray()!;
+    this.atlasTexture = gl.createTexture()!;
+    gl.bindTexture(gl.TEXTURE_2D, this.atlasTexture);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+  }
+
+  /** Uploads a scene's tiles, replacing the previous scene. */
+  setScene(scene: Scene): void {
+    this.releaseTiles();
+    this.scene = scene;
+    this.tiles = scene.tiles.map((tile) => this.upload(tile));
+  }
+
+  setView(view: View): void {
+    this.view = { ...view };
+  }
+
+  getView(): View {
+    return { ...this.view };
+  }
+
+  /** Draws the current scene at the current view into the drawing buffer. */
+  render(): FrameStats {
+    const started = performance.now();
+    const gl = this.gl;
+    const { x, y, pixel } = this.view;
+    const width = gl.drawingBufferWidth;
+    const height = gl.drawingBufferHeight;
+    const stats: FrameStats = { tiles: 0, drawCalls: 0, instances: 0, cpuMs: 0, impostorsDrawn: 0, impostorsRendered: 0 };
+    const background = BACKGROUND[this.options.background ?? 'dark'];
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    gl.viewport(0, 0, width, height);
+    gl.clearColor(background[0], background[1], background[2], 1);
+    gl.clear(gl.COLOR_BUFFER_BIT);
+    gl.enable(gl.BLEND);
+    gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+
+    const margin = ((this.options.lineWidth ?? 1) + (this.options.pointSize ?? 9)) * pixel;
+    const halfW = (width * pixel) / 2 + margin;
+    const halfH = (height * pixel) / 2 + margin;
+    const visible = this.tiles.filter((t) => {
+      const b = t.tile.bounds;
+      return b[0] <= x + halfW && b[2] >= x - halfW && b[1] <= y + halfH && b[3] >= y - halfH;
+    });
+    stats.tiles = visible.length;
+    if (visible.length && this.scene) {
+      this.frame++;
+      if (this.impostorsEnabled && pixel >= IMPOSTOR_PIXEL) {
+        const vector = this.drawImpostors(visible, stats);
+        if (vector.length) this.drawTiles(vector, x, y, pixel, width, height, stats);
+      } else {
+        this.drawTiles(visible, x, y, pixel, width, height, stats);
+      }
+    }
+    gl.bindVertexArray(null);
+    stats.cpuMs = performance.now() - started;
+    return stats;
+  }
+
+  /**
+   * The overview (S1): once a tile spans 512 pixels or fewer, it is drawn from a raster of itself, rendered once per
+   * zoom level that doubles (its level of detail) and kept, so panning the whole drawing costs one quad per tile. Rasters
+   * are rendered within a budget per frame, nearest the centre first. Until a tile has one at this level, its raster at
+   * the nearest other level stands in (blurred or sharper for a few frames, like a map's tiles), and a tile with none at
+   * all is drawn as vectors. A budget left over renders the ring around the view, which a pan or a zoom out shows next.
+   * Returns the tiles to draw as vectors.
+   */
+  private drawImpostors(visible: GpuTile[], stats: FrameStats): GpuTile[] {
+    const gl = this.gl;
+    const { x, y, pixel } = this.view;
+    const lod = Math.pow(2, Math.floor(Math.log2(pixel)));
+    const started = stats.instances;
+    const inBudget = (): boolean => stats.instances - started < IMPOSTOR_BUDGET_INSTANCES;
+    const vector: GpuTile[] = [];
+    const drawn: Impostor[] = [];
+    const byDistance = (a: GpuTile, b: GpuTile): number => distanceToView(a, x, y) - distanceToView(b, x, y);
+    for (const t of [...visible].sort(byDistance)) {
+      let impostor = this.impostors.get(impostorKey(t, lod));
+      if (!impostor && inBudget()) impostor = this.renderImpostor(t, lod, stats);
+      impostor ??= this.nearestImpostor(t, lod);
+      if (!impostor || impostor.vector) vector.push(t);
+      else drawn.push(impostor);
+      if (impostor) impostor.used = this.frame;
+    }
+    if (inBudget() && this.impostorBytes < IMPOSTOR_BUDGET_BYTES / 2) {
+      const halfW = gl.drawingBufferWidth * pixel;
+      const halfH = gl.drawingBufferHeight * pixel;
+      const ring = this.tiles.filter((t) => {
+        const b = t.tile.bounds;
+        return b[0] <= x + halfW && b[2] >= x - halfW && b[1] <= y + halfH && b[3] >= y - halfH && !this.impostors.has(impostorKey(t, lod));
+      });
+      for (const t of ring.sort(byDistance)) {
+        if (!inBudget()) break;
+        this.renderImpostor(t, lod, stats).used = this.frame;
+      }
+    }
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    gl.viewport(0, 0, gl.drawingBufferWidth, gl.drawingBufferHeight);
+    const p = this.impostorPass;
+    gl.useProgram(p.program);
+    gl.uniform2f(p.uniform('u_scale'), 2 / (gl.drawingBufferWidth * pixel), 2 / (gl.drawingBufferHeight * pixel));
+    gl.uniform1i(p.uniform('u_image'), 1);
+    gl.activeTexture(gl.TEXTURE1);
+    gl.bindVertexArray(this.emptyVao);
+    for (const impostor of drawn) {
+      gl.bindTexture(gl.TEXTURE_2D, impostor.texture);
+      gl.uniform2f(p.uniform('u_origin'), impostor.x0 - x, impostor.y0 - y);
+      gl.uniform2f(p.uniform('u_size'), impostor.width * impostor.lod, impostor.height * impostor.lod);
+      gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+      stats.drawCalls++;
+      stats.impostorsDrawn++;
+    }
+    gl.activeTexture(gl.TEXTURE0);
+    this.evictImpostors();
+    return vector;
+  }
+
+  /**
+   * Renders one tile into its raster at `lod` metres per pixel, and keeps it. A tile too large for one at this level (its
+   * entities reach far) gets a marker instead, and is drawn as vectors at this zoom.
+   */
+  private renderImpostor(t: GpuTile, lod: number, stats: FrameStats): Impostor {
+    const gl = this.gl;
+    const [bx0, by0, bx1, by1] = t.tile.bounds;
+    // Room for line widths and point symbols that reach past the entities' own box.
+    const pad = ((this.options.lineWidth ?? 1) + (this.options.pointSize ?? 9)) * lod;
+    const width = Math.ceil((bx1 - bx0 + 2 * pad) / lod);
+    const height = Math.ceil((by1 - by0 + 2 * pad) / lod);
+    const key = impostorKey(t, lod);
+    if (width > MAX_IMPOSTOR_SIZE || height > MAX_IMPOSTOR_SIZE) {
+      const marker: Impostor = { vector: true, lod, used: this.frame, texture: null!, x0: 0, y0: 0, width: 0, height: 0 };
+      this.impostors.set(key, marker);
+      return marker;
+    }
+    const texture = gl.createTexture()!;
+    gl.bindTexture(gl.TEXTURE_2D, texture);
+    gl.texStorage2D(gl.TEXTURE_2D, 1, gl.RGBA8, width, height);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+    const impostor: Impostor = { vector: false, lod, used: this.frame, texture, x0: bx0 - pad, y0: by0 - pad, width, height };
+    this.impostors.set(key, impostor);
+    this.impostorBytes += width * height * 4;
+    gl.bindFramebuffer(gl.FRAMEBUFFER, this.framebuffer);
+    gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, texture, 0);
+    gl.viewport(0, 0, width, height);
+    gl.clearColor(0, 0, 0, 0);
+    gl.clear(gl.COLOR_BUFFER_BIT);
+    this.drawTiles([t], impostor.x0 + (width * lod) / 2, impostor.y0 + (height * lod) / 2, lod, width, height, stats);
+    stats.impostorsRendered++;
+    return impostor;
+  }
+
+  /** The tile's raster at the level nearest `lod` (the sharper one first on a tie), to stand in until it has its own. */
+  private nearestImpostor(t: GpuTile, lod: number): Impostor | undefined {
+    for (let k = 1; k <= IMPOSTOR_FALLBACK_LEVELS; k++) {
+      for (const level of [lod / 2 ** k, lod * 2 ** k]) {
+        const impostor = this.impostors.get(impostorKey(t, level));
+        if (impostor && !impostor.vector) return impostor;
+      }
+    }
+    return undefined;
+  }
+
+  private releaseImpostor(key: string): void {
+    const impostor = this.impostors.get(key);
+    if (!impostor) return;
+    if (!impostor.vector) {
+      this.gl.deleteTexture(impostor.texture);
+      this.impostorBytes -= impostor.width * impostor.height * 4;
+    }
+    this.impostors.delete(key);
+  }
+
+  /** Keeps the rasters within their memory budget, dropping the ones unused longest; this frame's stay. */
+  private evictImpostors(): void {
+    if (this.impostorBytes <= IMPOSTOR_BUDGET_BYTES) return;
+    const old = [...this.impostors.entries()].filter(([, i]) => i.used < this.frame).sort((a, b) => a[1].used - b[1].used);
+    for (const [key] of old) {
+      if (this.impostorBytes <= IMPOSTOR_BUDGET_BYTES) break;
+      this.releaseImpostor(key);
+    }
+  }
+
+  /** Draws tiles as vectors into the bound framebuffer, `width` × `height` pixels, centred on (x, y). */
+  private drawTiles(visible: GpuTile[], x: number, y: number, pixel: number, width: number, height: number, stats: FrameStats): void {
+    const gl = this.gl;
+    const lineWidth = this.options.lineWidth ?? 1;
+    const scaleX = 2 / (width * pixel);
+    const scaleY = 2 / (height * pixel);
+    const view = (p: Pass): void => {
+      gl.useProgram(p.program);
+      gl.uniform2f(p.uniform('u_scale'), scaleX, scaleY);
+      gl.uniform1f(p.uniform('u_pixel'), pixel);
+      gl.uniform1f(p.uniform('u_width'), lineWidth);
+    };
+    const dashes = (p: Pass): void => {
+      gl.uniform1fv(p.uniform('u_dash'), this.scene!.linetypes.data);
+      gl.uniform1f(p.uniform('u_ltscale'), this.options.linetypeScale ?? 1);
+    };
+    // The tile origin minus the view centre, in Float64: the one subtraction that must not happen on the GPU (D10).
+    const origin = (p: Pass, t: GpuTile): void => gl.uniform2f(p.uniform('u_origin'), t.tile.ox - x, t.tile.oy - y);
+
+    view(this.hatchPass);
+    for (const t of this.passes.hatch ? visible : []) {
+      if (!t.hatch) continue;
+      origin(this.hatchPass, t);
+      gl.bindVertexArray(t.hatch.vao);
+      gl.drawElements(gl.TRIANGLES, t.hatch.count, gl.UNSIGNED_INT, 0);
+      stats.drawCalls++;
+      stats.instances += t.hatch.count / 3;
+    }
+
+    view(this.segmentPass);
+    dashes(this.segmentPass);
+    for (const t of this.passes.segment ? visible : []) {
+      if (!t.segments) continue;
+      origin(this.segmentPass, t);
+      gl.bindVertexArray(t.segments.vao);
+      gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, t.segments.count);
+      stats.drawCalls++;
+      stats.instances += t.segments.count;
+    }
+
+    view(this.arcPass);
+    dashes(this.arcPass);
+    for (const t of this.passes.arc ? visible : []) {
+      if (!t.arcs.length) continue;
+      origin(this.arcPass, t);
+      for (const batch of t.arcs) {
+        const steps = arcSteps(batch.maxRadius / pixel);
+        gl.uniform1i(this.arcPass.uniform('u_steps'), steps);
+        gl.bindVertexArray(batch.vao);
+        gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 2 * (steps + 1), batch.count);
+        stats.drawCalls++;
+        stats.instances += batch.count;
+      }
+    }
+
+    view(this.pointPass);
+    gl.uniform1f(this.pointPass.uniform('u_pointSize'), this.options.pointSize ?? 9);
+    for (const t of this.passes.point ? visible : []) {
+      if (!t.points) continue;
+      origin(this.pointPass, t);
+      gl.bindVertexArray(t.points.vao);
+      gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, t.points.count);
+      stats.drawCalls++;
+      stats.instances += t.points.count;
+    }
+
+    // Text below a pixel high is not drawn at all: a tile whose tallest text is that small skips the pass (S7).
+    const texts = this.passes.glyph ? visible.filter((t) => t.glyphs && t.tile.maxTextHeight >= pixel) : [];
+    if (texts.length) {
+      view(this.glyphPass);
+      this.bindAtlas();
+      gl.uniform2f(this.glyphPass.uniform('u_cell'), CELL, CELL);
+      gl.uniform2f(this.glyphPass.uniform('u_cellOrigin'), CELL_ORIGIN[0], CELL_ORIGIN[1]);
+      gl.uniform1f(this.glyphPass.uniform('u_cap'), this.atlas.capPx);
+      gl.uniform2f(this.glyphPass.uniform('u_atlasCells'), CELLS_PER_ROW, CELLS_PER_ROW);
+      gl.uniform1i(this.glyphPass.uniform('u_atlas'), 0);
+      for (const t of texts) {
+        origin(this.glyphPass, t);
+        gl.bindVertexArray(t.glyphs!.vao);
+        gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, t.glyphs!.count);
+        stats.drawCalls++;
+        stats.instances += t.glyphs!.count;
+      }
+    }
+  }
+
+  /** Blocks until the GPU has finished the frame: a one-pixel read cannot return before it has. */
+  sync(): void {
+    this.gl.readPixels(0, 0, 1, 1, this.gl.RGBA, this.gl.UNSIGNED_BYTE, new Uint8Array(4));
+  }
+
+  /** Reads one row of the drawing buffer (row 0 is the bottom), to measure where lines land. */
+  readRow(row: number): Uint8Array {
+    const gl = this.gl;
+    const out = new Uint8Array(gl.drawingBufferWidth * 4);
+    gl.readPixels(0, row, gl.drawingBufferWidth, 1, gl.RGBA, gl.UNSIGNED_BYTE, out);
+    return out;
+  }
+
+  /** Reads one column of the drawing buffer (row 0 at the bottom). */
+  readColumn(column: number): Uint8Array {
+    const gl = this.gl;
+    const out = new Uint8Array(gl.drawingBufferHeight * 4);
+    gl.readPixels(column, 0, 1, gl.drawingBufferHeight, gl.RGBA, gl.UNSIGNED_BYTE, out);
+    return out;
+  }
+
+  info(): GpuInfo {
+    const gl = this.gl;
+    const debug = gl.getExtension('WEBGL_debug_renderer_info');
+    return {
+      vendor: String(debug ? gl.getParameter(debug.UNMASKED_VENDOR_WEBGL) : gl.getParameter(gl.VENDOR)),
+      renderer: String(debug ? gl.getParameter(debug.UNMASKED_RENDERER_WEBGL) : gl.getParameter(gl.RENDERER)),
+      gpuBytes: this.gpuBytes + this.atlasBytes + this.impostorBytes,
+      maxTextureSize: gl.getParameter(gl.MAX_TEXTURE_SIZE) as number,
+    };
+  }
+
+  dispose(): void {
+    const gl = this.gl;
+    this.releaseTiles();
+    gl.deleteTexture(this.atlasTexture);
+    gl.deleteFramebuffer(this.framebuffer);
+    gl.deleteVertexArray(this.emptyVao);
+    for (const p of [this.segmentPass, this.arcPass, this.pointPass, this.glyphPass, this.hatchPass, this.impostorPass]) gl.deleteProgram(p.program);
+  }
+
+  private bindAtlas(): void {
+    const gl = this.gl;
+    gl.activeTexture(gl.TEXTURE0);
+    gl.bindTexture(gl.TEXTURE_2D, this.atlasTexture);
+    if (this.atlas.dirty) {
+      gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.R8, ATLAS_SIZE, ATLAS_SIZE, 0, gl.RED, gl.UNSIGNED_BYTE, this.atlas.pixels);
+      this.atlas.dirty = false;
+      this.atlasBytes = this.atlas.pixels.byteLength;
+    }
+  }
+
+  private releaseTiles(): void {
+    const gl = this.gl;
+    for (const t of this.tiles) {
+      for (const batch of [t.segments, ...t.arcs, t.points, t.glyphs, t.hatch]) if (batch) gl.deleteVertexArray(batch.vao);
+    }
+    for (const b of this.buffers) gl.deleteBuffer(b);
+    for (const key of [...this.impostors.keys()]) this.releaseImpostor(key);
+    this.buffers.length = 0;
+    this.tiles = [];
+    this.gpuBytes = 0;
+  }
+
+  private buffer(target: number, data: ArrayBufferView): WebGLBuffer {
+    const gl = this.gl;
+    const buffer = gl.createBuffer()!;
+    gl.bindBuffer(target, buffer);
+    gl.bufferData(target, data, gl.STATIC_DRAW);
+    this.buffers.push(buffer);
+    this.gpuBytes += data.byteLength;
+    return buffer;
+  }
+
+  /**
+   * VAOs of per-instance attributes over one pair of buffers, one VAO per range of instances (all of them by default).
+   * `layout` is [location, components] in the order they sit in a row.
+   */
+  private instanced(
+    floats: Float32Array,
+    bytes: Uint8Array,
+    stride: number,
+    layout: readonly (readonly [number, number])[],
+    colorLocation: number,
+    ranges: readonly { start: number; count: number }[] = [{ start: 0, count: floats.length / stride }],
+  ): Batch[] {
+    if (!floats.length) return [];
+    const gl = this.gl;
+    const floatBuffer = this.buffer(gl.ARRAY_BUFFER, floats);
+    const byteBuffer = this.buffer(gl.ARRAY_BUFFER, bytes);
+    return ranges.map(({ start, count }) => {
+      const vao = gl.createVertexArray()!;
+      gl.bindVertexArray(vao);
+      gl.bindBuffer(gl.ARRAY_BUFFER, floatBuffer);
+      let offset = 0;
+      for (const [location, size] of layout) {
+        gl.enableVertexAttribArray(location);
+        gl.vertexAttribPointer(location, size, gl.FLOAT, false, stride * 4, (start * stride + offset) * 4);
+        gl.vertexAttribDivisor(location, 1);
+        offset += size;
+      }
+      gl.bindBuffer(gl.ARRAY_BUFFER, byteBuffer);
+      gl.enableVertexAttribArray(colorLocation);
+      gl.vertexAttribPointer(colorLocation, 4, gl.UNSIGNED_BYTE, true, 4, start * 4);
+      gl.vertexAttribDivisor(colorLocation, 1);
+      gl.bindVertexArray(null);
+      return { vao, count };
+    });
+  }
+
+  private upload(tile: Tile): GpuTile {
+    const gl = this.gl;
+    const arcs = this.instanced(tile.arcs, tile.arcBytes, ARC_FLOATS, [[0, 2], [1, 1], [2, 1], [3, 1], [4, 1]], 5, tile.arcClasses);
+    const gpu: GpuTile = {
+      tile,
+      segments: this.instanced(tile.segments, tile.segmentBytes, SEGMENT_FLOATS, [[0, 2], [1, 2], [2, 1]], 3)[0],
+      arcs: arcs.map((batch, i) => ({ ...batch, maxRadius: tile.arcClasses[i].maxRadius })),
+      points: this.instanced(tile.points, tile.pointBytes, POINT_FLOATS, [[0, 2]], 1)[0],
+      glyphs: this.instanced(tile.glyphs, tile.glyphBytes, GLYPH_FLOATS, [[0, 2], [1, 1], [2, 1], [3, 1], [4, 1]], 5)[0],
+    };
+    if (tile.hatchIndices.length) {
+      const vao = gl.createVertexArray()!;
+      gl.bindVertexArray(vao);
+      this.buffer(gl.ARRAY_BUFFER, tile.hatchVertices);
+      gl.enableVertexAttribArray(0);
+      gl.vertexAttribPointer(0, 2, gl.FLOAT, false, HATCH_FLOATS * 4, 0);
+      gl.enableVertexAttribArray(1);
+      gl.vertexAttribPointer(1, 1, gl.FLOAT, false, HATCH_FLOATS * 4, 8);
+      gl.enableVertexAttribArray(2);
+      gl.vertexAttribPointer(2, 1, gl.FLOAT, false, HATCH_FLOATS * 4, 12);
+      this.buffer(gl.ARRAY_BUFFER, tile.hatchSpacing);
+      gl.enableVertexAttribArray(3);
+      gl.vertexAttribPointer(3, 1, gl.FLOAT, false, 4, 0);
+      this.buffer(gl.ARRAY_BUFFER, tile.hatchBytes);
+      gl.enableVertexAttribArray(4);
+      gl.vertexAttribPointer(4, 4, gl.UNSIGNED_BYTE, true, 4, 0);
+      this.buffer(gl.ELEMENT_ARRAY_BUFFER, tile.hatchIndices);
+      gl.bindVertexArray(null);
+      gpu.hatch = { vao, count: tile.hatchIndices.length };
+    }
+    return gpu;
+  }
+}
+
+/**
+ * Steps for an arc strip whose radius is `radiusPx` pixels: enough that a chord strays at most two pixels from the
+ * circle, so the circumscribed strip stays thin. The fragment shader draws the exact circle whatever the count.
+ */
+export function arcSteps(radiusPx: number): number {
+  if (radiusPx <= 2) return MIN_ARC_STEPS;
+  const dTheta = 2 * Math.acos(1 - 2 / radiusPx);
+  return Math.max(MIN_ARC_STEPS, Math.min(512, Math.ceil((2 * Math.PI) / dTheta)));
+}
+
+/** A hexagon: the fewest steps whose circumscribed strip still hugs a circle a few pixels across. */
+const MIN_ARC_STEPS = 6;
+
+function pass(gl: WebGL2RenderingContext, vertex: string, fragment: string): Pass {
+  const program = gl.createProgram()!;
+  for (const [type, source] of [
+    [gl.VERTEX_SHADER, vertex],
+    [gl.FRAGMENT_SHADER, fragment],
+  ] as const) {
+    const shader = gl.createShader(type)!;
+    gl.shaderSource(shader, source);
+    gl.compileShader(shader);
+    if (!gl.getShaderParameter(shader, gl.COMPILE_STATUS)) {
+      throw new Error(`Shader did not compile: ${gl.getShaderInfoLog(shader)}`);
+    }
+    gl.attachShader(program, shader);
+    gl.deleteShader(shader);
+  }
+  gl.linkProgram(program);
+  if (!gl.getProgramParameter(program, gl.LINK_STATUS)) throw new Error(`Program did not link: ${gl.getProgramInfoLog(program)}`);
+  const locations = new Map<string, WebGLUniformLocation | null>();
+  return {
+    program,
+    uniform(name: string): WebGLUniformLocation | null {
+      if (!locations.has(name)) locations.set(name, gl.getUniformLocation(program, name));
+      return locations.get(name)!;
+    },
+  };
+}

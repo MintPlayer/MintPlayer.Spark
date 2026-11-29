@@ -1,0 +1,385 @@
+(every sample) | DWG R2000 | changed object/Layout.MaxLimits, object/Layout.ShadePlotResolutionMode, object/Layout.SystemPrinterName, object/MLeaderStyle.TextBottomAttachment, object/MLeaderStyle.TextTopAttachment, object/MLineStyle.Elements[].LineType, table/DimensionStyle.DimensionFit, table/DimensionStyle.FixedExtensionLineLength, table/Layer.PlotStyleName, table/VPort.ViewMode
+(every sample) | DWG 2004 | changed object/Layout.MaxLimits, object/Layout.PlotViewName, object/Layout.SystemPrinterName, object/MLeaderStyle.TextBottomAttachment, object/MLeaderStyle.TextTopAttachment, object/MLineStyle.Elements[].LineType, table/DimensionStyle.DimensionFit, table/DimensionStyle.FixedExtensionLineLength, table/Layer.PlotStyleName, table/VPort.ViewMode
+(every sample) | DWG 2010 | changed object/Layout.MaxLimits, object/Layout.PlotViewName, object/Layout.SystemPrinterName, object/MLineStyle.Elements[].LineType, table/DimensionStyle.DimensionFit, table/Layer.PlotStyleName, table/VPort.ViewMode
+(every sample) | DWG 2013 | changed object/Layout.MaxLimits, object/Layout.PlotViewName, object/Layout.SystemPrinterName, object/MLineStyle.Elements[].LineType, table/DimensionStyle.DimensionFit, table/Layer.PlotStyleName, table/VPort.ViewMode
+(every sample) | DWG 2018 | changed object/Layout.MaxLimits, object/Layout.PlotViewName, object/Layout.SystemPrinterName, table/DimensionStyle.DimensionFit, table/Layer.PlotStyleName, table/VPort.ViewMode
+(every sample) | DXF R2000 | changed object/Layout.LayoutFlags, object/Layout.UcsOrthographicType, table/Layer.PlotStyleName, table/TextStyle.BigFontFilename, table/VPort.ViewMode
+(every sample) | DXF 2018 | changed object/Layout.LayoutFlags, object/Layout.UcsOrthographicType, table/Layer.PlotStyleName, table/TextStyle.BigFontFilename, table/VPort.ViewMode
+arc.dxf | read | 21 items; repaired $DIMSTYLE ISO-25 → Standard
+arc.dxf | DWG R2000 | ok
+arc.dxf | DWG 2004 | ok
+arc.dxf | DWG 2007 | write fails: CadNotSupportedException: File version not supported: AC1021
+arc.dxf | DWG 2010 | ok
+arc.dxf | DWG 2013 | ok
+arc.dxf | DWG 2018 | ok
+arc.dxf | DXF R2000 | ok
+arc.dxf | DXF 2018 | ok
+circle.dxf | read | 20 items; repaired $DIMSTYLE ISO-25 → Standard
+circle.dxf | DWG R2000 | ok
+circle.dxf | DWG 2004 | ok
+circle.dxf | DWG 2007 | write fails: CadNotSupportedException: File version not supported: AC1021
+circle.dxf | DWG 2010 | ok
+circle.dxf | DWG 2013 | ok
+circle.dxf | DWG 2018 | ok
+circle.dxf | DXF R2000 | ok
+circle.dxf | DXF 2018 | ok
+dimension_angular.dxf | read | 63 items
+dimension_angular.dxf | DWG R2000 | changed table/BlockRecord.CanScale, table/BlockRecord.IsExplodable, table/BlockRecord.Preview, table/BlockRecord.Preview.Count, table/DimensionStyle.ArcLengthSymbolPosition, table/DimensionStyle.DimensionTextArrowFit
+dimension_angular.dxf | DWG 2004 | changed table/BlockRecord.CanScale, table/BlockRecord.IsExplodable, table/BlockRecord.Preview, table/BlockRecord.Preview.Count, table/DimensionStyle.ArcLengthSymbolPosition, table/DimensionStyle.DimensionTextArrowFit
+dimension_angular.dxf | DWG 2007 | write fails: CadNotSupportedException: File version not supported: AC1021
+dimension_angular.dxf | DWG 2010 | changed table/BlockRecord.Preview, table/BlockRecord.Preview.Count, table/DimensionStyle.DimensionTextArrowFit
+dimension_angular.dxf | DWG 2013 | changed table/BlockRecord.Preview, table/BlockRecord.Preview.Count, table/DimensionStyle.DimensionTextArrowFit
+dimension_angular.dxf | DWG 2018 | changed table/BlockRecord.Preview, table/BlockRecord.Preview.Count, table/DimensionStyle.DimensionTextArrowFit
+dimension_angular.dxf | DXF R2000 | ok
+dimension_angular.dxf | DXF 2018 | ok
+dimension_arc.dxf | read | 63 items
+dimension_arc.dxf | DWG R2000 | changed entity/DimensionArc.Flags, entity/DimensionArc.IsAngular, table/BlockRecord.CanScale, table/BlockRecord.IsExplodable, table/BlockRecord.Preview, table/BlockRecord.Preview.Count, table/DimensionStyle.ArcLengthSymbolPosition, table/DimensionStyle.DimensionTextArrowFit
+dimension_arc.dxf | DWG 2004 | changed entity/DimensionArc.Flags, entity/DimensionArc.IsAngular, table/BlockRecord.CanScale, table/BlockRecord.IsExplodable, table/BlockRecord.Preview, table/BlockRecord.Preview.Count, table/DimensionStyle.ArcLengthSymbolPosition, table/DimensionStyle.DimensionTextArrowFit
+dimension_arc.dxf | DWG 2007 | write fails: CadNotSupportedException: File version not supported: AC1021
+dimension_arc.dxf | DWG 2010 | changed entity/DimensionArc.Flags, entity/DimensionArc.IsAngular, table/BlockRecord.Preview, table/BlockRecord.Preview.Count, table/DimensionStyle.DimensionTextArrowFit
+dimension_arc.dxf | DWG 2013 | changed entity/DimensionArc.Flags, entity/DimensionArc.IsAngular, table/BlockRecord.Preview, table/BlockRecord.Preview.Count, table/DimensionStyle.DimensionTextArrowFit
+dimension_arc.dxf | DWG 2018 | changed entity/DimensionArc.Flags, entity/DimensionArc.IsAngular, table/BlockRecord.Preview, table/BlockRecord.Preview.Count, table/DimensionStyle.DimensionTextArrowFit
+dimension_arc.dxf | DXF R2000 | ok
+dimension_arc.dxf | DXF 2018 | ok
+dimension_linear.dxf | read | 63 items
+dimension_linear.dxf | DWG R2000 | changed table/BlockRecord.CanScale, table/BlockRecord.IsExplodable, table/BlockRecord.Preview, table/BlockRecord.Preview.Count, table/DimensionStyle.ArcLengthSymbolPosition, table/DimensionStyle.DimensionTextArrowFit
+dimension_linear.dxf | DWG 2004 | changed table/BlockRecord.CanScale, table/BlockRecord.IsExplodable, table/BlockRecord.Preview, table/BlockRecord.Preview.Count, table/DimensionStyle.ArcLengthSymbolPosition, table/DimensionStyle.DimensionTextArrowFit
+dimension_linear.dxf | DWG 2007 | write fails: CadNotSupportedException: File version not supported: AC1021
+dimension_linear.dxf | DWG 2010 | changed table/BlockRecord.Preview, table/BlockRecord.Preview.Count, table/DimensionStyle.DimensionTextArrowFit
+dimension_linear.dxf | DWG 2013 | changed table/BlockRecord.Preview, table/BlockRecord.Preview.Count, table/DimensionStyle.DimensionTextArrowFit
+dimension_linear.dxf | DWG 2018 | changed table/BlockRecord.Preview, table/BlockRecord.Preview.Count, table/DimensionStyle.DimensionTextArrowFit
+dimension_linear.dxf | DXF R2000 | ok
+dimension_linear.dxf | DXF 2018 | ok
+dimension_ordinate.dxf | read | 63 items
+dimension_ordinate.dxf | DWG R2000 | changed table/BlockRecord.CanScale, table/BlockRecord.IsExplodable, table/BlockRecord.Preview, table/BlockRecord.Preview.Count, table/DimensionStyle.ArcLengthSymbolPosition, table/DimensionStyle.DimensionTextArrowFit
+dimension_ordinate.dxf | DWG 2004 | changed table/BlockRecord.CanScale, table/BlockRecord.IsExplodable, table/BlockRecord.Preview, table/BlockRecord.Preview.Count, table/DimensionStyle.ArcLengthSymbolPosition, table/DimensionStyle.DimensionTextArrowFit
+dimension_ordinate.dxf | DWG 2007 | write fails: CadNotSupportedException: File version not supported: AC1021
+dimension_ordinate.dxf | DWG 2010 | changed table/BlockRecord.Preview, table/BlockRecord.Preview.Count, table/DimensionStyle.DimensionTextArrowFit
+dimension_ordinate.dxf | DWG 2013 | changed table/BlockRecord.Preview, table/BlockRecord.Preview.Count, table/DimensionStyle.DimensionTextArrowFit
+dimension_ordinate.dxf | DWG 2018 | changed table/BlockRecord.Preview, table/BlockRecord.Preview.Count, table/DimensionStyle.DimensionTextArrowFit
+dimension_ordinate.dxf | DXF R2000 | ok
+dimension_ordinate.dxf | DXF 2018 | ok
+dimension_radial.dxf | read | 65 items
+dimension_radial.dxf | DWG R2000 | changed table/BlockRecord.CanScale, table/BlockRecord.IsExplodable, table/BlockRecord.Preview, table/BlockRecord.Preview.Count, table/DimensionStyle.ArcLengthSymbolPosition, table/DimensionStyle.DimensionTextArrowFit
+dimension_radial.dxf | DWG 2004 | changed table/BlockRecord.CanScale, table/BlockRecord.IsExplodable, table/BlockRecord.Preview, table/BlockRecord.Preview.Count, table/DimensionStyle.ArcLengthSymbolPosition, table/DimensionStyle.DimensionTextArrowFit
+dimension_radial.dxf | DWG 2007 | write fails: CadNotSupportedException: File version not supported: AC1021
+dimension_radial.dxf | DWG 2010 | changed table/BlockRecord.Preview, table/BlockRecord.Preview.Count, table/DimensionStyle.DimensionTextArrowFit
+dimension_radial.dxf | DWG 2013 | changed table/BlockRecord.Preview, table/BlockRecord.Preview.Count, table/DimensionStyle.DimensionTextArrowFit
+dimension_radial.dxf | DWG 2018 | changed table/BlockRecord.Preview, table/BlockRecord.Preview.Count, table/DimensionStyle.DimensionTextArrowFit
+dimension_radial.dxf | DXF R2000 | ok
+dimension_radial.dxf | DXF 2018 | ok
+ellipse.dxf | read | 21 items; repaired $DIMSTYLE ISO-25 → Standard
+ellipse.dxf | DWG R2000 | ok
+ellipse.dxf | DWG 2004 | ok
+ellipse.dxf | DWG 2007 | write fails: CadNotSupportedException: File version not supported: AC1021
+ellipse.dxf | DWG 2010 | ok
+ellipse.dxf | DWG 2013 | ok
+ellipse.dxf | DWG 2018 | ok
+ellipse.dxf | DXF R2000 | ok
+ellipse.dxf | DXF 2018 | ok
+groups.dxf | read | 22 items; repaired $DIMSTYLE ISO-25 → Standard
+groups.dxf | DWG R2000 | ok
+groups.dxf | DWG 2004 | ok
+groups.dxf | DWG 2007 | write fails: CadNotSupportedException: File version not supported: AC1021
+groups.dxf | DWG 2010 | ok
+groups.dxf | DWG 2013 | ok
+groups.dxf | DWG 2018 | ok
+groups.dxf | DXF R2000 | ok
+groups.dxf | DXF 2018 | ok
+hatch_edges.dxf | read | 20 items; repaired $DIMSTYLE ISO-25 → Standard
+hatch_edges.dxf | DWG R2000 | ok
+hatch_edges.dxf | DWG 2004 | changed entity/Hatch.GradientColor.Name
+hatch_edges.dxf | DWG 2007 | write fails: CadNotSupportedException: File version not supported: AC1021
+hatch_edges.dxf | DWG 2010 | changed entity/Hatch.GradientColor.Name
+hatch_edges.dxf | DWG 2013 | changed entity/Hatch.GradientColor.Name
+hatch_edges.dxf | DWG 2018 | changed entity/Hatch.GradientColor.Name
+hatch_edges.dxf | DXF R2000 | changed entity/Hatch.SeedPoints.Count, entity/Hatch.SeedPoints[]
+hatch_edges.dxf | DXF 2018 | changed entity/Hatch.SeedPoints.Count, entity/Hatch.SeedPoints[]
+hatch_gradient.dxf | read | 20 items; repaired $DIMSTYLE ISO-25 → Standard
+hatch_gradient.dxf | DWG R2000 | changed entity/Hatch.GradientColor.Angle, entity/Hatch.GradientColor.Colors.Count, entity/Hatch.GradientColor.Colors[].Color, entity/Hatch.GradientColor.Colors[].Value, entity/Hatch.GradientColor.Enabled, entity/Hatch.GradientColor.Name
+hatch_gradient.dxf | DWG 2004 | ok
+hatch_gradient.dxf | DWG 2007 | write fails: CadNotSupportedException: File version not supported: AC1021
+hatch_gradient.dxf | DWG 2010 | ok
+hatch_gradient.dxf | DWG 2013 | ok
+hatch_gradient.dxf | DWG 2018 | ok
+hatch_gradient.dxf | DXF R2000 | changed entity/Hatch.GradientColor.Angle, entity/Hatch.GradientColor.Colors.Count, entity/Hatch.GradientColor.Colors[].Color, entity/Hatch.GradientColor.Colors[].Value, entity/Hatch.GradientColor.Enabled, entity/Hatch.GradientColor.Name, entity/Hatch.SeedPoints.Count, entity/Hatch.SeedPoints[]
+hatch_gradient.dxf | DXF 2018 | changed entity/Hatch.SeedPoints.Count, entity/Hatch.SeedPoints[]
+hatch_pattern_islands.dxf | read | 20 items; repaired $DIMSTYLE ISO-25 → Standard
+hatch_pattern_islands.dxf | DWG R2000 | ok
+hatch_pattern_islands.dxf | DWG 2004 | changed entity/Hatch.GradientColor.Name
+hatch_pattern_islands.dxf | DWG 2007 | write fails: CadNotSupportedException: File version not supported: AC1021
+hatch_pattern_islands.dxf | DWG 2010 | changed entity/Hatch.GradientColor.Name
+hatch_pattern_islands.dxf | DWG 2013 | changed entity/Hatch.GradientColor.Name
+hatch_pattern_islands.dxf | DWG 2018 | changed entity/Hatch.GradientColor.Name
+hatch_pattern_islands.dxf | DXF R2000 | changed entity/Hatch.SeedPoints.Count, entity/Hatch.SeedPoints[]
+hatch_pattern_islands.dxf | DXF 2018 | changed entity/Hatch.SeedPoints.Count, entity/Hatch.SeedPoints[]
+hatch_solid.dxf | read | 20 items; repaired $DIMSTYLE ISO-25 → Standard
+hatch_solid.dxf | DWG R2000 | ok
+hatch_solid.dxf | DWG 2004 | changed entity/Hatch.GradientColor.Name
+hatch_solid.dxf | DWG 2007 | write fails: CadNotSupportedException: File version not supported: AC1021
+hatch_solid.dxf | DWG 2010 | changed entity/Hatch.GradientColor.Name
+hatch_solid.dxf | DWG 2013 | changed entity/Hatch.GradientColor.Name
+hatch_solid.dxf | DWG 2018 | changed entity/Hatch.GradientColor.Name
+hatch_solid.dxf | DXF R2000 | changed entity/Hatch.SeedPoints.Count, entity/Hatch.SeedPoints[]
+hatch_solid.dxf | DXF 2018 | changed entity/Hatch.GradientColor.Name, entity/Hatch.SeedPoints.Count, entity/Hatch.SeedPoints[]
+image.dxf | read | 21 items; repaired $DIMSTYLE ISO-25 → Standard
+image.dxf | DWG R2000 | ok
+image.dxf | DWG 2004 | ok
+image.dxf | DWG 2007 | write fails: CadNotSupportedException: File version not supported: AC1021
+image.dxf | DWG 2010 | ok
+image.dxf | DWG 2013 | ok
+image.dxf | DWG 2018 | ok
+image.dxf | DXF R2000 | changed object/ImageDefinition.DefaultSize
+image.dxf | DXF 2018 | changed object/ImageDefinition.DefaultSize
+insert.dxf | read | 28 items; repaired $DIMSTYLE ISO-25 → Standard
+insert.dxf | DWG R2000 | changed table/BlockRecord.CanScale, table/BlockRecord.Flags, table/BlockRecord.IsExplodable, table/BlockRecord.Preview, table/BlockRecord.Preview.Count
+insert.dxf | DWG 2004 | changed table/BlockRecord.CanScale, table/BlockRecord.Flags, table/BlockRecord.IsExplodable, table/BlockRecord.Preview, table/BlockRecord.Preview.Count
+insert.dxf | DWG 2007 | write fails: CadNotSupportedException: File version not supported: AC1021
+insert.dxf | DWG 2010 | changed table/BlockRecord.Flags, table/BlockRecord.Preview, table/BlockRecord.Preview.Count
+insert.dxf | DWG 2013 | changed table/BlockRecord.Flags, table/BlockRecord.Preview, table/BlockRecord.Preview.Count
+insert.dxf | DWG 2018 | changed table/BlockRecord.Flags, table/BlockRecord.Preview, table/BlockRecord.Preview.Count
+insert.dxf | DXF R2000 | ok
+insert.dxf | DXF 2018 | ok
+layout_viewport.dxf | read | 25 items; repaired $DIMSTYLE ISO-25 → Standard
+layout_viewport.dxf | DWG R2000 | ok
+layout_viewport.dxf | DWG 2004 | ok
+layout_viewport.dxf | DWG 2007 | write fails: CadNotSupportedException: File version not supported: AC1021
+layout_viewport.dxf | DWG 2010 | ok
+layout_viewport.dxf | DWG 2013 | ok
+layout_viewport.dxf | DWG 2018 | ok
+layout_viewport.dxf | DXF R2000 | changed entity/Viewport.StyleSheetName, object/Layout.Viewports[].StyleSheetName
+layout_viewport.dxf | DXF 2018 | changed entity/Viewport.StyleSheetName, object/Layout.Viewports[].StyleSheetName
+leader.dxf | read | 62 items
+leader.dxf | DWG R2000 | changed table/BlockRecord.CanScale, table/BlockRecord.IsExplodable, table/BlockRecord.Preview, table/BlockRecord.Preview.Count, table/DimensionStyle.ArcLengthSymbolPosition, table/DimensionStyle.DimensionTextArrowFit
+leader.dxf | DWG 2004 | changed table/BlockRecord.CanScale, table/BlockRecord.IsExplodable, table/BlockRecord.Preview, table/BlockRecord.Preview.Count, table/DimensionStyle.ArcLengthSymbolPosition, table/DimensionStyle.DimensionTextArrowFit
+leader.dxf | DWG 2007 | write fails: CadNotSupportedException: File version not supported: AC1021
+leader.dxf | DWG 2010 | changed table/BlockRecord.Preview, table/BlockRecord.Preview.Count, table/DimensionStyle.DimensionTextArrowFit
+leader.dxf | DWG 2013 | changed table/BlockRecord.Preview, table/BlockRecord.Preview.Count, table/DimensionStyle.DimensionTextArrowFit
+leader.dxf | DWG 2018 | changed table/BlockRecord.Preview, table/BlockRecord.Preview.Count, table/DimensionStyle.DimensionTextArrowFit
+leader.dxf | DXF R2000 | ok
+leader.dxf | DXF 2018 | ok
+line.dxf | read | 22 items; repaired $DIMSTYLE ISO-25 → Standard
+line.dxf | DWG R2000 | changed entity/Line.Color
+line.dxf | DWG 2004 | ok
+line.dxf | DWG 2007 | write fails: CadNotSupportedException: File version not supported: AC1021
+line.dxf | DWG 2010 | ok
+line.dxf | DWG 2013 | ok
+line.dxf | DWG 2018 | ok
+line.dxf | DXF R2000 | ok
+line.dxf | DXF 2018 | ok
+lwpolyline.dxf | read | 21 items; repaired $DIMSTYLE ISO-25 → Standard
+lwpolyline.dxf | DWG R2000 | ok
+lwpolyline.dxf | DWG 2004 | ok
+lwpolyline.dxf | DWG 2007 | write fails: CadNotSupportedException: File version not supported: AC1021
+lwpolyline.dxf | DWG 2010 | ok
+lwpolyline.dxf | DWG 2013 | ok
+lwpolyline.dxf | DWG 2018 | ok
+lwpolyline.dxf | DXF R2000 | ok
+lwpolyline.dxf | DXF 2018 | ok
+mesh.dxf | read | 20 items; repaired $DIMSTYLE ISO-25 → Standard
+mesh.dxf | DWG R2000 | ok
+mesh.dxf | DWG 2004 | ok
+mesh.dxf | DWG 2007 | write fails: CadNotSupportedException: File version not supported: AC1021
+mesh.dxf | DWG 2010 | ok
+mesh.dxf | DWG 2013 | ok
+mesh.dxf | DWG 2018 | ok
+mesh.dxf | DXF R2000 | ok
+mesh.dxf | DXF 2018 | ok
+minsert.dxf | read | 22 items; repaired $DIMSTYLE ISO-25 → Standard
+minsert.dxf | DWG R2000 | changed table/BlockRecord.CanScale, table/BlockRecord.IsExplodable, table/BlockRecord.Preview, table/BlockRecord.Preview.Count
+minsert.dxf | DWG 2004 | changed table/BlockRecord.CanScale, table/BlockRecord.IsExplodable, table/BlockRecord.Preview, table/BlockRecord.Preview.Count
+minsert.dxf | DWG 2007 | write fails: CadNotSupportedException: File version not supported: AC1021
+minsert.dxf | DWG 2010 | changed table/BlockRecord.Preview, table/BlockRecord.Preview.Count
+minsert.dxf | DWG 2013 | changed table/BlockRecord.Preview, table/BlockRecord.Preview.Count
+minsert.dxf | DWG 2018 | changed table/BlockRecord.Preview, table/BlockRecord.Preview.Count
+minsert.dxf | DXF R2000 | ok
+minsert.dxf | DXF 2018 | ok
+mleader.dxf | read | 62 items
+mleader.dxf | DWG R2000 | changed entity/MultiLeader.TextBottomAttachment, entity/MultiLeader.TextTopAttachment, table/BlockRecord.CanScale, table/BlockRecord.IsExplodable, table/BlockRecord.Preview, table/BlockRecord.Preview.Count, table/DimensionStyle.ArcLengthSymbolPosition, table/DimensionStyle.DimensionTextArrowFit
+mleader.dxf | DWG 2004 | changed entity/MultiLeader.TextBottomAttachment, entity/MultiLeader.TextTopAttachment, table/BlockRecord.CanScale, table/BlockRecord.IsExplodable, table/BlockRecord.Preview, table/BlockRecord.Preview.Count, table/DimensionStyle.ArcLengthSymbolPosition, table/DimensionStyle.DimensionTextArrowFit
+mleader.dxf | DWG 2007 | write fails: CadNotSupportedException: File version not supported: AC1021
+mleader.dxf | DWG 2010 | changed table/BlockRecord.Preview, table/BlockRecord.Preview.Count, table/DimensionStyle.DimensionTextArrowFit
+mleader.dxf | DWG 2013 | changed table/BlockRecord.Preview, table/BlockRecord.Preview.Count, table/DimensionStyle.DimensionTextArrowFit
+mleader.dxf | DWG 2018 | changed table/BlockRecord.Preview, table/BlockRecord.Preview.Count, table/DimensionStyle.DimensionTextArrowFit
+mleader.dxf | DXF R2000 | ok
+mleader.dxf | DXF 2018 | ok
+mline.dxf | read | 20 items; repaired $DIMSTYLE ISO-25 → Standard
+mline.dxf | DWG R2000 | ok
+mline.dxf | DWG 2004 | ok
+mline.dxf | DWG 2007 | write fails: CadNotSupportedException: File version not supported: AC1021
+mline.dxf | DWG 2010 | ok
+mline.dxf | DWG 2013 | ok
+mline.dxf | DWG 2018 | ok
+mline.dxf | DXF R2000 | ok
+mline.dxf | DXF 2018 | ok
+mtext.dxf | read | 20 items; repaired $DIMSTYLE ISO-25 → Standard
+mtext.dxf | DWG R2000 | ok
+mtext.dxf | DWG 2004 | ok
+mtext.dxf | DWG 2007 | write fails: CadNotSupportedException: File version not supported: AC1021
+mtext.dxf | DWG 2010 | ok
+mtext.dxf | DWG 2013 | ok
+mtext.dxf | DWG 2018 | ok
+mtext.dxf | DXF R2000 | ok
+mtext.dxf | DXF 2018 | ok
+point.dxf | read | 22 items; repaired $DIMSTYLE ISO-25 → Standard
+point.dxf | DWG R2000 | ok
+point.dxf | DWG 2004 | ok
+point.dxf | DWG 2007 | write fails: CadNotSupportedException: File version not supported: AC1021
+point.dxf | DWG 2010 | ok
+point.dxf | DWG 2013 | ok
+point.dxf | DWG 2018 | ok
+point.dxf | DXF R2000 | ok
+point.dxf | DXF 2018 | ok
+polyface.dxf | read | 20 items; repaired $DIMSTYLE ISO-25 → Standard
+polyface.dxf | DWG R2000 | changed entity/PolyfaceMesh.Faces.Count, entity/PolyfaceMesh.Faces[].BookColor, entity/PolyfaceMesh.Faces[].Bulge, entity/PolyfaceMesh.Faces[].Color, entity/PolyfaceMesh.Faces[].CurveTangent, entity/PolyfaceMesh.Faces[].EndWidth, entity/PolyfaceMesh.Faces[].Flags, entity/PolyfaceMesh.Faces[].HasProxyGeometries, entity/PolyfaceMesh.Faces[].Id, entity/PolyfaceMesh.Faces[].Index1, entity/PolyfaceMesh.Faces[].Index2, entity/PolyfaceMesh.Faces[].Index3, entity/PolyfaceMesh.Faces[].Index4, entity/PolyfaceMesh.Faces[].IsInvisible, entity/PolyfaceMesh.Faces[].Layer, entity/PolyfaceMesh.Faces[].LineType, entity/PolyfaceMesh.Faces[].LineTypeScale, entity/PolyfaceMesh.Faces[].LineWeight, entity/PolyfaceMesh.Faces[].Location, entity/PolyfaceMesh.Faces[].Material, entity/PolyfaceMesh.Faces[].ProxyGeometries.Count, entity/PolyfaceMesh.Faces[].StartWidth, entity/PolyfaceMesh.Faces[].Transparency
+polyface.dxf | DWG 2004 | ok
+polyface.dxf | DWG 2007 | write fails: CadNotSupportedException: File version not supported: AC1021
+polyface.dxf | DWG 2010 | ok
+polyface.dxf | DWG 2013 | ok
+polyface.dxf | DWG 2018 | ok
+polyface.dxf | DXF R2000 | changed entity/PolyfaceMesh.ExtendedData[MERCATOR][]
+polyface.dxf | DXF 2018 | changed entity/PolyfaceMesh.ExtendedData[MERCATOR][]
+polyline2d.dxf | read | 20 items; repaired $DIMSTYLE ISO-25 → Standard
+polyline2d.dxf | DWG R2000 | ok
+polyline2d.dxf | DWG 2004 | ok
+polyline2d.dxf | DWG 2007 | write fails: CadNotSupportedException: File version not supported: AC1021
+polyline2d.dxf | DWG 2010 | ok
+polyline2d.dxf | DWG 2013 | ok
+polyline2d.dxf | DWG 2018 | ok
+polyline2d.dxf | DXF R2000 | changed entity/Polyline2D.ExtendedData[MERCATOR][]
+polyline2d.dxf | DXF 2018 | changed entity/Polyline2D.ExtendedData[MERCATOR][]
+polyline3d.dxf | read | 20 items; repaired $DIMSTYLE ISO-25 → Standard
+polyline3d.dxf | DWG R2000 | ok
+polyline3d.dxf | DWG 2004 | ok
+polyline3d.dxf | DWG 2007 | write fails: CadNotSupportedException: File version not supported: AC1021
+polyline3d.dxf | DWG 2010 | ok
+polyline3d.dxf | DWG 2013 | ok
+polyline3d.dxf | DWG 2018 | ok
+polyline3d.dxf | DXF R2000 | changed entity/Polyline3D.ExtendedData[MERCATOR][]
+polyline3d.dxf | DXF 2018 | changed entity/Polyline3D.ExtendedData[MERCATOR][]
+polymesh.dxf | read | 20 items; repaired $DIMSTYLE ISO-25 → Standard
+polymesh.dxf | DWG R2000 | ok
+polymesh.dxf | DWG 2004 | ok
+polymesh.dxf | DWG 2007 | write fails: CadNotSupportedException: File version not supported: AC1021
+polymesh.dxf | DWG 2010 | ok
+polymesh.dxf | DWG 2013 | ok
+polymesh.dxf | DWG 2018 | ok
+polymesh.dxf | DXF R2000 | changed entity/PolygonMesh.ExtendedData[MERCATOR][]
+polymesh.dxf | DXF 2018 | changed entity/PolygonMesh.ExtendedData[MERCATOR][]
+ray_xline.dxf | read | 21 items; repaired $DIMSTYLE ISO-25 → Standard
+ray_xline.dxf | DWG R2000 | ok
+ray_xline.dxf | DWG 2004 | ok
+ray_xline.dxf | DWG 2007 | write fails: CadNotSupportedException: File version not supported: AC1021
+ray_xline.dxf | DWG 2010 | ok
+ray_xline.dxf | DWG 2013 | ok
+ray_xline.dxf | DWG 2018 | ok
+ray_xline.dxf | DXF R2000 | ok
+ray_xline.dxf | DXF 2018 | ok
+solid_trace_3dface.dxf | read | 22 items; repaired $DIMSTYLE ISO-25 → Standard
+solid_trace_3dface.dxf | DWG R2000 | ok
+solid_trace_3dface.dxf | DWG 2004 | ok
+solid_trace_3dface.dxf | DWG 2007 | write fails: CadNotSupportedException: File version not supported: AC1021
+solid_trace_3dface.dxf | DWG 2010 | ok
+solid_trace_3dface.dxf | DWG 2013 | ok
+solid_trace_3dface.dxf | DWG 2018 | ok
+solid_trace_3dface.dxf | DXF R2000 | ok
+solid_trace_3dface.dxf | DXF 2018 | ok
+spline.dxf | read | 22 items; repaired $DIMSTYLE ISO-25 → Standard
+spline.dxf | DWG R2000 | changed entity/Spline.Flags1, entity/Spline.KnotParametrization
+spline.dxf | DWG 2004 | changed entity/Spline.Flags1, entity/Spline.KnotParametrization
+spline.dxf | DWG 2007 | write fails: CadNotSupportedException: File version not supported: AC1021
+spline.dxf | DWG 2010 | changed entity/Spline.Flags1, entity/Spline.KnotParametrization
+spline.dxf | DWG 2013 | changed entity/Spline.Flags1
+spline.dxf | DWG 2018 | changed entity/Spline.Flags1
+spline.dxf | DXF R2000 | ok
+spline.dxf | DXF 2018 | ok
+table_dimstyles.dxf | read | 63 items
+table_dimstyles.dxf | DWG R2000 | changed table/BlockRecord.CanScale, table/BlockRecord.IsExplodable, table/BlockRecord.Preview, table/BlockRecord.Preview.Count, table/DimensionStyle.ArcLengthSymbolPosition, table/DimensionStyle.DimensionTextArrowFit
+table_dimstyles.dxf | DWG 2004 | changed table/BlockRecord.CanScale, table/BlockRecord.IsExplodable, table/BlockRecord.Preview, table/BlockRecord.Preview.Count, table/DimensionStyle.ArcLengthSymbolPosition, table/DimensionStyle.DimensionTextArrowFit
+table_dimstyles.dxf | DWG 2007 | write fails: CadNotSupportedException: File version not supported: AC1021
+table_dimstyles.dxf | DWG 2010 | changed table/BlockRecord.Preview, table/BlockRecord.Preview.Count, table/DimensionStyle.DimensionTextArrowFit
+table_dimstyles.dxf | DWG 2013 | changed table/BlockRecord.Preview, table/BlockRecord.Preview.Count, table/DimensionStyle.DimensionTextArrowFit
+table_dimstyles.dxf | DWG 2018 | changed table/BlockRecord.Preview, table/BlockRecord.Preview.Count, table/DimensionStyle.DimensionTextArrowFit
+table_dimstyles.dxf | DXF R2000 | ok
+table_dimstyles.dxf | DXF 2018 | ok
+table_layers.dxf | read | 50 items; repaired $DIMSTYLE ISO-25 → Standard
+table_layers.dxf | DWG R2000 | changed table/Layer.Color, table/Layer.Flags
+table_layers.dxf | DWG 2004 | changed table/Layer.Flags
+table_layers.dxf | DWG 2007 | write fails: CadNotSupportedException: File version not supported: AC1021
+table_layers.dxf | DWG 2010 | changed table/Layer.Flags
+table_layers.dxf | DWG 2013 | changed table/Layer.Flags
+table_layers.dxf | DWG 2018 | changed table/Layer.Flags
+table_layers.dxf | DXF R2000 | ok
+table_layers.dxf | DXF 2018 | ok
+table_linetypes.dxf | read | 41 items; repaired $DIMSTYLE ISO-25 → Standard
+table_linetypes.dxf | DWG R2000 | ok
+table_linetypes.dxf | DWG 2004 | ok
+table_linetypes.dxf | DWG 2007 | write fails: CadNotSupportedException: File version not supported: AC1021
+table_linetypes.dxf | DWG 2010 | ok
+table_linetypes.dxf | DWG 2013 | ok
+table_linetypes.dxf | DWG 2018 | ok
+table_linetypes.dxf | DXF R2000 | ok
+table_linetypes.dxf | DXF 2018 | ok
+table_styles.dxf | read | 25 items; repaired $DIMSTYLE ISO-25 → Standard
+table_styles.dxf | DWG R2000 | ok
+table_styles.dxf | DWG 2004 | ok
+table_styles.dxf | DWG 2007 | write fails: CadNotSupportedException: File version not supported: AC1021
+table_styles.dxf | DWG 2010 | ok
+table_styles.dxf | DWG 2013 | ok
+table_styles.dxf | DWG 2018 | ok
+table_styles.dxf | DXF R2000 | ok
+table_styles.dxf | DXF 2018 | ok
+table_ucs_view_vport.dxf | read | 22 items; repaired $DIMSTYLE ISO-25 → Standard
+table_ucs_view_vport.dxf | DWG R2000 | ok
+table_ucs_view_vport.dxf | DWG 2004 | ok
+table_ucs_view_vport.dxf | DWG 2007 | write fails: CadNotSupportedException: File version not supported: AC1021
+table_ucs_view_vport.dxf | DWG 2010 | ok
+table_ucs_view_vport.dxf | DWG 2013 | ok
+table_ucs_view_vport.dxf | DWG 2018 | ok
+table_ucs_view_vport.dxf | DXF R2000 | ok
+table_ucs_view_vport.dxf | DXF 2018 | ok
+text.dxf | read | 24 items; repaired $DIMSTYLE ISO-25 → Standard
+text.dxf | DWG R2000 | ok
+text.dxf | DWG 2004 | ok
+text.dxf | DWG 2007 | write fails: CadNotSupportedException: File version not supported: AC1021
+text.dxf | DWG 2010 | ok
+text.dxf | DWG 2013 | ok
+text.dxf | DWG 2018 | ok
+text.dxf | DXF R2000 | ok
+text.dxf | DXF 2018 | ok
+tolerance.dxf | read | 62 items
+tolerance.dxf | DWG R2000 | changed table/BlockRecord.CanScale, table/BlockRecord.IsExplodable, table/BlockRecord.Preview, table/BlockRecord.Preview.Count, table/DimensionStyle.ArcLengthSymbolPosition, table/DimensionStyle.DimensionTextArrowFit
+tolerance.dxf | DWG 2004 | changed table/BlockRecord.CanScale, table/BlockRecord.IsExplodable, table/BlockRecord.Preview, table/BlockRecord.Preview.Count, table/DimensionStyle.ArcLengthSymbolPosition, table/DimensionStyle.DimensionTextArrowFit
+tolerance.dxf | DWG 2007 | write fails: CadNotSupportedException: File version not supported: AC1021
+tolerance.dxf | DWG 2010 | changed table/BlockRecord.Preview, table/BlockRecord.Preview.Count, table/DimensionStyle.DimensionTextArrowFit
+tolerance.dxf | DWG 2013 | changed table/BlockRecord.Preview, table/BlockRecord.Preview.Count, table/DimensionStyle.DimensionTextArrowFit
+tolerance.dxf | DWG 2018 | changed table/BlockRecord.Preview, table/BlockRecord.Preview.Count, table/DimensionStyle.DimensionTextArrowFit
+tolerance.dxf | DXF R2000 | ok
+tolerance.dxf | DXF 2018 | ok
+underlay_pdf.dxf | read | 20 items; repaired $DIMSTYLE ISO-25 → Standard
+underlay_pdf.dxf | DWG R2000 | ok
+underlay_pdf.dxf | DWG 2004 | ok
+underlay_pdf.dxf | DWG 2007 | write fails: CadNotSupportedException: File version not supported: AC1021
+underlay_pdf.dxf | DWG 2010 | ok
+underlay_pdf.dxf | DWG 2013 | ok
+underlay_pdf.dxf | DWG 2018 | ok
+underlay_pdf.dxf | DXF R2000 | ok
+underlay_pdf.dxf | DXF 2018 | ok
+wipeout.dxf | read | 20 items; repaired $DIMSTYLE ISO-25 → Standard
+wipeout.dxf | DWG R2000 | ok
+wipeout.dxf | DWG 2004 | ok
+wipeout.dxf | DWG 2007 | write fails: CadNotSupportedException: File version not supported: AC1021
+wipeout.dxf | DWG 2010 | ok
+wipeout.dxf | DWG 2013 | ok
+wipeout.dxf | DWG 2018 | ok
+wipeout.dxf | DXF R2000 | changed entity/Wipeout.ClipBoundaryVertices.Count, entity/Wipeout.ClipBoundaryVertices[]
+wipeout.dxf | DXF 2018 | changed entity/Wipeout.ClipBoundaryVertices.Count, entity/Wipeout.ClipBoundaryVertices[]
+xdata_xrecord.dxf | read | 22 items; repaired $DIMSTYLE ISO-25 → Standard
+xdata_xrecord.dxf | DWG R2000 | ok
+xdata_xrecord.dxf | DWG 2004 | ok
+xdata_xrecord.dxf | DWG 2007 | write fails: CadNotSupportedException: File version not supported: AC1021
+xdata_xrecord.dxf | DWG 2010 | ok
+xdata_xrecord.dxf | DWG 2013 | ok
+xdata_xrecord.dxf | DWG 2018 | ok
+xdata_xrecord.dxf | DXF R2000 | ok
+xdata_xrecord.dxf | DXF 2018 | ok

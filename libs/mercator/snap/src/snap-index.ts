@@ -1,0 +1,307 @@
+import Flatbush from 'flatbush';
+import {
+  angleOf,
+  angleOnArc,
+  circleIntersections,
+  closestOnSegment,
+  distance,
+  lineCircleIntersections,
+  polar,
+  projectOnLine,
+  segmentIntersection,
+  sub,
+  type Entity,
+  type Vec2,
+} from '@mintplayer/mercator-core';
+import { arcMiddle, itemBounds, items, primitives, type Primitive } from './primitives';
+
+export type SnapKind =
+  | 'endpoint'
+  | 'midpoint'
+  | 'center'
+  | 'quadrant'
+  | 'node'
+  | 'insertion'
+  | 'intersection'
+  | 'perpendicular'
+  | 'tangent'
+  | 'nearest';
+
+export const ALL_SNAPS: ReadonlySet<SnapKind> = new Set<SnapKind>([
+  'endpoint', 'midpoint', 'center', 'quadrant', 'node', 'insertion', 'intersection', 'perpendicular', 'tangent', 'nearest',
+]);
+
+export interface SnapOptions {
+  /** The running object snaps; all of them when absent. */
+  kinds?: ReadonlySet<SnapKind>;
+  /** The previous point of the command, which perpendicular and tangent snaps are measured from. */
+  from?: Vec2;
+}
+
+export interface SnapResult {
+  kind: SnapKind;
+  point: Vec2;
+  /** The entity, or for an intersection both entities. */
+  ids: string[];
+  /** How far the cursor is from the snap, in drawing units. */
+  distance: number;
+}
+
+/**
+ * The static index stores boxes as Float32 to halve its memory; at Lambert magnitudes (x up to 300 km) a Float32
+ * rounds by up to 1.6 cm, so every query box grows by this much to keep the rounding from losing a candidate.
+ */
+const FLOAT32_SLACK = 0.05;
+/** How many index items a snap query considers, nearest first, and how many of them it intersects pairwise. */
+const MAX_ITEMS = 48;
+const MAX_INTERSECTING = 16;
+/** A centre snap is offered from the curve, as in AutoCAD, but ranks behind a real point at the same distance. */
+const CENTER_PENALTY = 0.5;
+
+interface Candidate {
+  item: { id: string; primitives: Primitive[] };
+}
+
+/**
+ * Object snaps and picking over a whole drawing (D18, S2). A static Flatbush index holds the drawing as it was opened;
+ * an overlay holds what was edited since, until `compact()` folds it in (when idle). Geometry is read from the entities
+ * on each query, so the index itself holds only boxes and item numbers.
+ */
+export class SnapIndex {
+  private ids: string[] = [];
+  private entities: Entity[] = [];
+  private itemEntity = new Int32Array(0);
+  private itemSub = new Int32Array(0);
+  private tree: Flatbush | null = null;
+  /** Entities of the static index that were edited or deleted since it was built. */
+  private readonly stale = new Set<string>();
+  /** Edited and new entities, with their item boxes. */
+  private readonly overlay = new Map<string, { entity: Entity; items: { sub: number; box: [number, number, number, number] }[] }>();
+
+  constructor(entities: Iterable<readonly [string, Entity]> = []) {
+    this.build(entities);
+  }
+
+  /** How many edits wait in the overlay; `compact()` when idle once this grows. */
+  get overlaySize(): number {
+    return this.overlay.size + this.stale.size;
+  }
+
+  upsert(id: string, entity: Entity): void {
+    this.stale.add(id);
+    const list: { sub: number; box: [number, number, number, number] }[] = [];
+    for (const sub of items(entity)) {
+      const box = itemBounds(entity, sub);
+      if (box) list.push({ sub, box });
+    }
+    this.overlay.set(id, { entity, items: list });
+  }
+
+  delete(id: string): void {
+    this.stale.add(id);
+    this.overlay.delete(id);
+  }
+
+  /** Folds the overlay into a new static index. */
+  compact(): void {
+    if (this.stale.size === 0 && this.overlay.size === 0) return;
+    const current: [string, Entity][] = [];
+    for (let i = 0; i < this.ids.length; i++) if (!this.stale.has(this.ids[i])) current.push([this.ids[i], this.entities[i]]);
+    for (const [id, { entity }] of this.overlay) current.push([id, entity]);
+    this.stale.clear();
+    this.overlay.clear();
+    this.build(current);
+  }
+
+  /**
+   * The best object snap within `radius` of the cursor: the closest point snap, else the nearest point on an entity.
+   * The radius is in drawing units: the caller converts its pixel tolerance (Iconic D18) at the current zoom.
+   */
+  snap(cursor: Vec2, radius: number, options: SnapOptions = {}): SnapResult | null {
+    const kinds = options.kinds ?? ALL_SNAPS;
+    const candidates = this.near(cursor, radius);
+    let best: SnapResult | null = null;
+    let bestScore = Infinity;
+    let nearest: SnapResult | null = null;
+    const offer = (kind: SnapKind, point: Vec2, ids: string[], penalty = 0, measured?: number) => {
+      if (!kinds.has(kind)) return;
+      const d = measured ?? distance(cursor, point);
+      if (d > radius) return;
+      if (kind === 'nearest') {
+        if (!nearest || d < nearest.distance) nearest = { kind, point, ids, distance: d };
+        return;
+      }
+      if (d + penalty < bestScore) {
+        bestScore = d + penalty;
+        best = { kind, point, ids, distance: distance(cursor, point) };
+      }
+    };
+
+    for (const { item } of candidates) {
+      const ids = [item.id];
+      for (const p of item.primitives) {
+        if (p.k === 'point') {
+          offer(p.kind, p.p, ids);
+          continue;
+        }
+        if (p.k === 'segment') {
+          offer('endpoint', p.a, ids);
+          offer('endpoint', p.b, ids);
+          offer('midpoint', [(p.a[0] + p.b[0]) / 2, (p.a[1] + p.b[1]) / 2], ids);
+          offer('nearest', closestOnSegment(cursor, p.a, p.b), ids);
+          if (options.from) {
+            const foot = projectOnLine(options.from, p.a, p.b);
+            if (distance(closestOnSegment(foot, p.a, p.b), foot) < 1e-9) offer('perpendicular', foot, ids);
+          }
+          continue;
+        }
+        // An arc or a circle.
+        const toCurve = Math.abs(distance(cursor, p.c) - p.r);
+        const onArc = (angle: number) => p.full || angleOnArc(angle, p.start, p.end);
+        if (!p.full) {
+          offer('endpoint', polar(p.c, p.start, p.r), ids);
+          offer('endpoint', polar(p.c, p.end, p.r), ids);
+          offer('midpoint', polar(p.c, arcMiddle(p.start, p.end), p.r), ids);
+        }
+        if (onArc(angleOf(sub(cursor, p.c)))) {
+          offer('center', p.c, ids, CENTER_PENALTY * radius, Math.min(toCurve, distance(cursor, p.c)));
+          offer('nearest', polar(p.c, angleOf(sub(cursor, p.c)), p.r), ids);
+        }
+        for (let q = 0; q < 4; q++) if (onArc((q * Math.PI) / 2)) offer('quadrant', polar(p.c, (q * Math.PI) / 2, p.r), ids);
+        if (options.from) {
+          const toFrom = sub(options.from, p.c);
+          const d = Math.hypot(toFrom[0], toFrom[1]);
+          const a = angleOf(toFrom);
+          for (const angle of [a, a + Math.PI]) if (onArc(angle)) offer('perpendicular', polar(p.c, angle, p.r), ids);
+          if (d > p.r) {
+            const beta = Math.acos(p.r / d);
+            for (const angle of [a + beta, a - beta]) if (onArc(angle)) offer('tangent', polar(p.c, angle, p.r), ids);
+          }
+        }
+      }
+    }
+
+    if (kinds.has('intersection')) {
+      const near = candidates.slice(0, MAX_INTERSECTING);
+      for (let i = 0; i < near.length; i++) {
+        for (let j = i; j < near.length; j++) {
+          const a = near[i].item;
+          const b = near[j].item;
+          for (let s = 0; s < a.primitives.length; s++) {
+            // Within one item, only different primitives: consecutive segments meet at their shared vertex, which is
+            // an endpoint already.
+            for (let t = i === j ? s + 2 : 0; t < b.primitives.length; t++) {
+              for (const point of intersect(a.primitives[s], b.primitives[t])) offer('intersection', point, i === j ? [a.id] : [a.id, b.id]);
+            }
+          }
+        }
+      }
+    }
+
+    return best ?? nearest;
+  }
+
+  /** The entity closest to the cursor within `tolerance`, for selection. */
+  pick(cursor: Vec2, tolerance: number): string | null {
+    let bestId: string | null = null;
+    let bestDistance = tolerance;
+    for (const { item } of this.near(cursor, tolerance)) {
+      for (const p of item.primitives) {
+        const d = p.k === 'point'
+          ? distance(cursor, p.p)
+          : p.k === 'segment'
+            ? distance(cursor, closestOnSegment(cursor, p.a, p.b))
+            : angleOnArc(angleOf(sub(cursor, p.c)), p.start, p.end) || p.full
+              ? Math.abs(distance(cursor, p.c) - p.r)
+              : Math.min(distance(cursor, polar(p.c, p.start, p.r)), distance(cursor, polar(p.c, p.end, p.r)));
+        if (d <= bestDistance) {
+          bestDistance = d;
+          bestId = item.id;
+        }
+      }
+    }
+    return bestId;
+  }
+
+  private build(entities: Iterable<readonly [string, Entity]>): void {
+    const ids: string[] = [];
+    const list: Entity[] = [];
+    const itemEntity: number[] = [];
+    const itemSub: number[] = [];
+    const boxes: number[] = [];
+    for (const [id, entity] of entities) {
+      const index = ids.length;
+      ids.push(id);
+      list.push(entity);
+      for (const sub of items(entity)) {
+        const box = itemBounds(entity, sub);
+        if (!box) continue;
+        itemEntity.push(index);
+        itemSub.push(sub);
+        boxes.push(box[0], box[1], box[2], box[3]);
+      }
+    }
+    this.ids = ids;
+    this.entities = list;
+    this.itemEntity = Int32Array.from(itemEntity);
+    this.itemSub = Int32Array.from(itemSub);
+    if (itemEntity.length === 0) {
+      this.tree = null;
+      return;
+    }
+    const tree = new Flatbush(itemEntity.length, 16, Float32Array);
+    for (let i = 0; i < boxes.length; i += 4) tree.add(boxes[i], boxes[i + 1], boxes[i + 2], boxes[i + 3]);
+    tree.finish();
+    this.tree = tree;
+  }
+
+  /** The index items within `radius` of the cursor, nearest box first, at most MAX_ITEMS. */
+  private near(cursor: Vec2, radius: number): Candidate[] {
+    const found: { box: number; item: Candidate['item'] }[] = [];
+    if (this.tree) {
+      const keep = this.stale.size === 0 ? undefined : (i: number) => !this.stale.has(this.ids[this.itemEntity[i]]);
+      // Flatbush measures box distance from a point; the Float32 boxes are padded by the slack.
+      for (const i of this.tree.neighbors(cursor[0], cursor[1], MAX_ITEMS, radius + FLOAT32_SLACK, keep)) {
+        const entity = this.entities[this.itemEntity[i]];
+        const sub = this.itemSub[i];
+        // The exact (Float64) box again, for the order against the overlay: cheap for at most MAX_ITEMS items.
+        found.push({ box: boxDistance(cursor, itemBounds(entity, sub)!), item: { id: this.ids[this.itemEntity[i]], primitives: primitives(entity, sub) } });
+      }
+    }
+    for (const [id, { entity, items: list }] of this.overlay) {
+      for (const { sub, box } of list) {
+        const d = boxDistance(cursor, box);
+        if (d <= radius) found.push({ box: d, item: { id, primitives: primitives(entity, sub) } });
+      }
+    }
+    found.sort((a, b) => a.box - b.box);
+    return found.slice(0, MAX_ITEMS);
+  }
+}
+
+function boxDistance(cursor: Vec2, box: readonly [number, number, number, number]): number {
+  return Math.hypot(Math.max(box[0] - cursor[0], 0, cursor[0] - box[2]), Math.max(box[1] - cursor[1], 0, cursor[1] - box[3]));
+}
+
+/** Where two primitives cross. */
+function intersect(p: Primitive, q: Primitive): Vec2[] {
+  if (p.k === 'point' || q.k === 'point') return [];
+  if (p.k === 'segment' && q.k === 'segment') {
+    const x = segmentIntersection(p.a, p.b, q.a, q.b);
+    return x ? [x] : [];
+  }
+  if (p.k === 'segment' && q.k === 'arc') return segmentArc(p, q);
+  if (p.k === 'arc' && q.k === 'segment') return segmentArc(q, p);
+  if (p.k === 'arc' && q.k === 'arc') {
+    return circleIntersections(p.c, p.r, q.c, q.r).filter(
+      (x) => (p.full || angleOnArc(angleOf(sub(x, p.c)), p.start, p.end)) && (q.full || angleOnArc(angleOf(sub(x, q.c)), q.start, q.end)),
+    );
+  }
+  return [];
+}
+
+function segmentArc(s: Extract<Primitive, { k: 'segment' }>, a: Extract<Primitive, { k: 'arc' }>): Vec2[] {
+  return lineCircleIntersections(s.a, s.b, a.c, a.r).filter(
+    (x) => distance(closestOnSegment(x, s.a, s.b), x) < 1e-9 && (a.full || angleOnArc(angleOf(sub(x, a.c)), a.start, a.end)),
+  );
+}

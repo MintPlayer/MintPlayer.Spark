@@ -1,0 +1,98 @@
+using System.Collections.Concurrent;
+using System.Net.WebSockets;
+using System.Text.Json;
+
+namespace Mercator.Services;
+
+/// <summary>
+/// The live channel per drawing (D4, S3): every saved batch of operations goes to every open socket on that drawing, so
+/// another tab or device sees it at once. Until sharing (Stage 4) only the owner connects. In memory: Mercator runs as
+/// one instance.
+/// </summary>
+public sealed class DrawingChannels
+{
+    private sealed class Listener(WebSocket socket)
+    {
+        public WebSocket Socket { get; } = socket;
+        public SemaphoreSlim SendLock { get; } = new(1, 1);
+    }
+
+    private readonly ConcurrentDictionary<string, ConcurrentDictionary<Guid, Listener>> drawings = new();
+
+    /// <summary>Keeps <paramref name="socket"/> registered on the drawing until the client closes it.</summary>
+    public async Task RunAsync(string key, WebSocket socket, CancellationToken ct)
+    {
+        var id = Guid.NewGuid();
+        var listeners = drawings.GetOrAdd(key, _ => new());
+        listeners[id] = new Listener(socket);
+        try
+        {
+            var buffer = new byte[1024];
+            // Clients only listen; anything they send is read and dropped, so a close frame is noticed.
+            while (socket.State == WebSocketState.Open && !ct.IsCancellationRequested)
+            {
+                var received = await socket.ReceiveAsync(buffer, ct);
+                if (received.MessageType == WebSocketMessageType.Close)
+                {
+                    await socket.CloseOutputAsync(WebSocketCloseStatus.NormalClosure, null, CancellationToken.None);
+                    break;
+                }
+            }
+        }
+        catch (Exception ex) when (ex is OperationCanceledException or WebSocketException)
+        {
+            // The client went away.
+        }
+        finally
+        {
+            listeners.TryRemove(id, out _);
+            if (listeners.IsEmpty) drawings.TryRemove(new KeyValuePair<string, ConcurrentDictionary<Guid, Listener>>(key, listeners));
+        }
+    }
+
+    /// <summary>The number of open sockets on a drawing.</summary>
+    public int Count(string key) => drawings.TryGetValue(key, out var listeners) ? listeners.Count : 0;
+
+    /// <summary>Sends a saved batch to every socket on the drawing. <paramref name="opsJson"/> is the validated operations array.</summary>
+    public void Publish(string key, long version, string? origin, string opsJson)
+    {
+        if (!drawings.TryGetValue(key, out var listeners) || listeners.IsEmpty) return;
+        var message = Message(version, origin, opsJson);
+        foreach (var listener in listeners.Values)
+            _ = SendAsync(listener, message);
+    }
+
+    private static byte[] Message(long version, string? origin, string opsJson)
+    {
+        using var stream = new MemoryStream();
+        using (var writer = new Utf8JsonWriter(stream))
+        {
+            writer.WriteStartObject();
+            writer.WriteString("type", "ops");
+            writer.WriteNumber("version", version);
+            writer.WriteString("origin", origin is { Length: <= 64 } ? origin : null);
+            writer.WritePropertyName("ops");
+            writer.WriteRawValue(opsJson, skipInputValidation: true);
+            writer.WriteEndObject();
+        }
+        return stream.ToArray();
+    }
+
+    private static async Task SendAsync(Listener listener, byte[] message)
+    {
+        await listener.SendLock.WaitAsync();
+        try
+        {
+            if (listener.Socket.State == WebSocketState.Open)
+                await listener.Socket.SendAsync(message, WebSocketMessageType.Text, endOfMessage: true, CancellationToken.None);
+        }
+        catch (WebSocketException)
+        {
+            // The receive loop notices and unregisters it.
+        }
+        finally
+        {
+            listener.SendLock.Release();
+        }
+    }
+}

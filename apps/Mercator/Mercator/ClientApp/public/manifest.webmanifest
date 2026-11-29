@@ -1,0 +1,19 @@
+{
+  "name": "Mercator",
+  "short_name": "Mercator",
+  "description": "CAD for land surveyors, in the browser.",
+  "id": "/",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "theme_color": "#f8f9fa",
+  "background_color": "#f8f9fa",
+  "icons": [
+    {
+      "src": "favicon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    }
+  ]
+}
