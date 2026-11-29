@@ -15,7 +15,9 @@ Dec5, and they add Q9. The second round answered the rest:
 - Q8: the trigger's matching is intended (Dec9);
 - Q9: the bar wraps (Dec10).
 
-Every question is answered. Next: M1–M6.
+Every question is answered. **M1–M6 are implemented (2026-11-29)** in the pull request that carries this file; the log
+lists what the implementation and the browser check changed or found. One defect is open outside Spark: in the
+collapsed bar, a tap below an open dropdown misfires (MintPlayer/mintplayer-ng-bootstrap#473).
 
 ## 1. The request
 
@@ -722,3 +724,60 @@ slotted one and the end nav's. The change was reverted and never committed.
     - Fleet registers neither `withFragmentScrolling()` nor `anchorScrolling`; the spike added them for S3.
     - Only MintPlayer prerenders.
     - ng-bootstrap's component styles are adopted stylesheets.
+- **2026-11-29, M1–M6.** Implemented as planned, with these departures and findings:
+  - **`--spark-chrome-top` is set on the root element, not on the navbar's host** (M2 said "on the host"). The fragment
+    scroller reads it from `document.documentElement`, and the root's `scroll-padding-top` (`var(--spark-chrome-top)`)
+    has to resolve on the root itself, so that the browser's own focus scrolling (the skip link's target, the next field
+    on Tab) clears the bar. A value on the host is invisible to both.
+  - **Fleet's menu (M4)** is split into three groups: Fleet Management (cars, stolen, recent, registrations), Contacts
+    (people, people with email, companies) and Mail (mail deliveries, one unit, so it shows as a plain link with
+    `flattenSingleUnitGroups`). The unit ids are unchanged; the model hash covers only url units, so no synchronize was
+    needed, and Fleet has no translations golden. A slotted "Demo" `bs-dropdown-menu` in `*sparkNavbarMenuEnd` holds a
+    Home board link and a GitHub link. Fleet now registers `withFragmentScrolling()` and `anchorScrolling: 'enabled'`.
+  - **The GitHub link's icon** is `<spark-icon name="github" />`. The owner asked for `<bs-icon icon="github"/>`, but
+    ng-bootstrap has no `bs-icon` (not in 22.35.0, the newest release; its `icon` entry was removed in ng-bootstrap
+    4c612e021, 2024-03-22, "Use icon loader (#184)"). `spark-icon` falls back to the bootstrap-icons font, which Fleet
+    loads: the glyph is U+F3ED in `bootstrap-icons`.
+  - **`DarkModeTests`** read the shell's DOM: its toggle selector is now `bs-theme-toggle button` and it reads the main
+    area by `#spark-main`, which both frames render.
+  - **E2E (`Navbar/FleetNavbarTests`)**: six tests for M4's list. A fragment probe is added by an init script, since
+    Fleet's pages have no section ids.
+  - **`tools/template-matrix.mjs`** gains `Navbar` and `AllOnNavbar` variants (Dec7).
+  - **Release note:** `docs/release-notes-728.md`.
+- **2026-11-29, browser check** (Fleet on the dev server, Chrome via Playwright; the full menu through a routed
+  `/spark/program-units` response, since local Fleet signs in through SparkId):
+  - **Fixed: the bar had no side padding.** Bootstrap leaves a navbar's padding to a `.container-fluid` inside it
+    (`--bs-navbar-padding-x: 0`), and `bs-navbar` has none, so the brand sat at x = 0 and the auth bar at the right
+    edge. `spark-navbar` now sets `--bs-navbar-padding-x: .75rem` on its `bs-navbar` (the container's half gutter):
+    brand at 12 px, auth bar 12 px from the edge. E2E test 4 checks both sides at every width.
+  - Confirmed:
+    - Anonymous visitors see only Companies, as a plain link: the flatten runs after the rights filter.
+    - The menu: three groups, the flattened Mail link, and the slotted Demo menu, in that order.
+    - A link click navigates, closes its dropdown and marks one link with `aria-current="page"`.
+    - Demo works by keyboard: ArrowDown opens it on its first item, Escape closes it and focuses the summary.
+    - Between 800 and 1400 px nothing scrolls sideways. At 800 px the bar wraps to 94 px, and `--spark-chrome-top` and
+      the main area follow it.
+    - At 375 × 360, with the biggest group open, the bar is capped at 360 px (440 px of content) and the auth bar
+      scrolls into view.
+    - A `#fragment` deep link puts the action bar flush under the bar (56 = 56) and the section 8 px below it, with the
+      window scrolled and `#spark-main` not.
+    - The skip link shows at the top on focus, and its target starts at the bar's bottom.
+    - `?lang` survives the brand, the units and the slotted links (`en`, the default, is left out by design).
+  - **E2E corrections from the check:**
+    - ng-bootstrap keeps one navbar dropdown open at a time (opening one closes the other). Test 3 therefore opens the
+      biggest group on a 360 px screen, rather than opening them all.
+    - The fragment scroller holds the section in place until it has been still for 1 s (5 s at most), and only user
+      input ends that early. A scripted `scrollTo(0)` was undone, so test 6 now scrolls back with the mouse wheel, as a
+      user would.
+  - **Open, filed upstream: MintPlayer/mintplayer-ng-bootstrap#473.**
+    - What happens: in the collapsed bar, a tap below an open dropdown misfires. ui-core's navbar closes open panels
+      at `pointerdown`, the collapse shrinks, and the click lands on whatever moved under the finger.
+    - Measured on a touchscreen: with Fleet Management open, a tap on Contacts opened the auth bar's login page. With
+      Fleet Management open, a tap on Mail deliveries only closed the group.
+    - A primary mouse press on a dropdown's own trigger is already handled; every other press is not.
+    - Spark adds no workaround: the fix belongs in ui-core's `onPointerdown` (`navbar.ts:413`).
+  - **Not a defect:** when the collapse opens, `[bsNavbarContent]` pads the page by the open bar's height, and the
+    page moves below the open menu. `--spark-chrome-top` follows it.
+  - **Not a defect:** "ResizeObserver loop completed with undelivered notifications" appeared only in the MCP browser,
+    whose window rendered about 4 frames a second, so observers ran late. In a headless Chrome rendering normally,
+    open → close → four resizes logged no error and every value tracked the bar.
