@@ -79,6 +79,9 @@ the stage (D25).
 
 - [ ] Open DWG and DXF through ACadSharp (D9), with opaque round-tripping.
 - [ ] Render every common entity type (PRD §6, Stage 1).
+- [ ] Point symbols at overview scale. Seen on `/lab/render` (2026-11-29): at the whole drawing, 200k symbols of a fixed
+      pixel size cover the view about 18 times over, and it reads as one solid field. Size them as AutoCAD's PDSIZE
+      does (drawing units, or a share of the view), or shrink them to a dot below a density.
 - [ ] Layers panel, navigation, named views, model space and layouts.
 - [ ] Measuring tools and object snaps.
 - [ ] CRS display and live coordinate readout (D20).
