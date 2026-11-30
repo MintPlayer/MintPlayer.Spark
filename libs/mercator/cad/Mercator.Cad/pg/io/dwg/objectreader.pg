@@ -11,7 +11,7 @@
 //   MINSERT, ARC, CIRCLE, LINE, POINT, MTEXT, LWPOLYLINE, ELLIPSE, SPLINE, SOLID (and TRACE, read as a SOLID), 3DFACE,
 //   RAY, XLINE, the heavy POLYLINEs (2D, 3D, polyface and polygon mesh) and their VERTEXes, the seven DIMENSIONs and
 //   ARC_DIMENSION, LEADER, TOLERANCE, SHAPE, MLINE, VIEWPORT, HATCH, IMAGE, WIPEOUT, PDFUNDERLAY, MESH, REGION,
-//   3DSOLID and BODY. Any other type is read as far as its common
+//   3DSOLID, BODY and MULTILEADER (with its own context). Any other type is read as far as its common
 //   data, as an unknown entity or object (which the builder drops), with one NotImplemented notification per type. A
 //   class the reader does not have is read the same way; ACadSharp reads the classes it knows and warns about the
 //   others.
@@ -130,6 +130,11 @@ import { Mesh, MeshEdge } from "../../entities/mesh"
 import {
   Body, ModelerGeometry, ModelerSilhouette, ModelerWire, Region, Solid3D, acisDataEnd, mirrorAcis
 } from "../../entities/modelergeometry"
+import {
+  FlowDirectionType, LeaderLinePropertyOverrideFlags, MultiLeader, MultiLeaderBlockAttribute, MultiLeaderBreakInfo,
+  MultiLeaderLeaderLine, MultiLeaderLeaderRoot, MultiLeaderObjectContextData, MultiLeaderPropertyOverrideFlags,
+  StartEndPointPair, TextAttachmentPointType
+} from "../../entities/multileader"
 import { PdfUnderlayDefinition } from "../../objects/underlaydefinition"
 import {
   Block, BlockEnd, BlockRecord, BlockTypeFlags, blockModelSpaceName, blockPaperSpaceName
@@ -140,7 +145,8 @@ import {
   CadAttributeTemplate, CadBlockRecordTemplate, CadBoundaryPathTemplate, CadDictionaryTemplate,
   CadDictionaryWithDefaultTemplate, CadDimensionStyleTemplate, CadDimensionTemplate, CadEntityTemplate,
   CadGroupTemplate, CadHatchTemplate, CadInsertTemplate, CadLayerTemplate, CadLayoutTemplate, CadLeaderTemplate,
-  CadLineTypeTemplate, CadMLeaderStyleTemplate, CadMLineStyleTemplate, CadMLineTemplate, CadShapeTemplate,
+  CadLineTypeTemplate, CadMLeaderLineTemplate, CadMLeaderStyleTemplate, CadMLeaderTemplate, CadMLineStyleTemplate,
+  CadMLineTemplate, CadShapeTemplate,
   CadSortEntitiesTableTemplate, CadTableEntryTemplate, CadTableTemplate, CadTemplate, CadTextEntityTemplate,
   CadToleranceTemplate, CadPolyLineTemplate, CadUnderlayTemplate, CadViewportTemplate, CadVPortTemplate,
   CadWipeoutBaseTemplate, CadXRecordTemplate, DwgDocumentBuilder, LineTypeSegmentTemplate, MLineStyleElementTemplate,
@@ -608,6 +614,8 @@ class DwgObjectReader {
       return this.readPdfUnderlay()
     } else if name == "MESH" {
       return this.readMesh()
+    } else if name == "MULTILEADER" {
+      return this.readMultiLeader()
     } else if name == "DICTIONARYWDFLT" || name == "ACDBDICTIONARYWDFLT" {
       return this.readDictionaryWithDefault()
     } else if name == "ACDBPLACEHOLDER" {
@@ -3383,6 +3391,207 @@ class DwgObjectReader {
       this.handlesReader.handleReference(0)
     }
     return template
+  }
+
+  // readMultiLeader: a MULTILEADER, its context first, then its own properties.
+  private fn readMultiLeader(): CadTemplate {
+    let mLeader = MultiLeader()
+    let template = CadMLeaderTemplate(mLeader)
+    this.readCommonEntityData(template)
+    let reader = this.objectReader
+    if this.r2010Plus {
+      // DXF 270, the version (2), dropped as in ACadSharp.
+      reader.readBitShort()
+    }
+    this.readMultiLeaderAnnotContext(mLeader.contextData, template)
+    template.leaderStyleHandle = this.handleReference()
+    mLeader.propertyOverrideFlags = (MultiLeaderPropertyOverrideFlags)reader.readBitLong()
+    mLeader.pathType = (MultiLeaderPathType)((i32)reader.readBitShort())
+    mLeader.lineColor = reader.readCmColor(this.textReader)
+    template.leaderLineTypeHandle = this.handleReference()
+    mLeader.leaderLineWeight = (LineWeightType)reader.readBitLong()
+    mLeader.enableLanding = reader.readBit()
+    mLeader.enableDogleg = reader.readBit()
+    mLeader.landingDistance = reader.readBitDouble()
+    template.arrowheadHandle = this.handleReference()
+    mLeader.arrowheadSize = reader.readBitDouble()
+    mLeader.contentType = (LeaderContentType)((i32)reader.readBitShort())
+    template.mTextStyleHandle = this.handleReference()
+    mLeader.textLeftAttachment = (TextAttachmentType)((i32)reader.readBitShort())
+    mLeader.textRightAttachment = (TextAttachmentType)((i32)reader.readBitShort())
+    mLeader.textAngle = (TextAngleType)((i32)reader.readBitShort())
+    mLeader.textAlignment = (TextAlignmentType)((i32)reader.readBitShort())
+    mLeader.textColor = reader.readCmColor(this.textReader)
+    mLeader.textFrame = reader.readBit()
+    template.blockContentHandle = this.handleReference()
+    mLeader.blockContentColor = reader.readCmColor(this.textReader)
+    mLeader.blockContentScale = reader.read3BitDouble()
+    mLeader.blockContentRotation = reader.readBitDouble()
+    mLeader.blockContentConnection = (BlockContentConnectionType)((i32)reader.readBitShort())
+    mLeader.enableAnnotationScale = reader.readBit()
+    if !this.r2007Plus {
+      // The arrowheads: each an is-default bit and a handle, read and not kept, as in ACadSharp.
+      let arrowheadCount = reader.readBitLong()
+      for i in 0..arrowheadCount {
+        reader.readBit()
+        this.handleReference()
+      }
+    }
+    let blockLabelCount = reader.readBitLong()
+    for j in 0..blockLabelCount {
+      template.blockAttributeHandles.add(this.handleReference())
+      let attribute = MultiLeaderBlockAttribute()
+      attribute.text = this.readVariableText()
+      attribute.index = reader.readBitShort()
+      attribute.width = reader.readBitDouble()
+      mLeader.blockAttributes.add(attribute)
+    }
+    mLeader.textDirectionNegative = reader.readBit()
+    mLeader.textAligninIPE = reader.readBitShort()
+    mLeader.textAttachmentPoint = (TextAttachmentPointType)((i32)reader.readBitShort())
+    mLeader.scaleFactor = reader.readBitDouble()
+    if this.r2010Plus {
+      mLeader.textAttachmentDirection = (TextAttachmentDirectionType)((i32)reader.readBitShort())
+      mLeader.textBottomAttachment = (TextAttachmentType)((i32)reader.readBitShort())
+      mLeader.textTopAttachment = (TextAttachmentType)((i32)reader.readBitShort())
+    }
+    if this.r2013Plus {
+      mLeader.extendedToText = reader.readBit()
+    }
+    return template
+  }
+
+  // readMultiLeaderAnnotContext: the leader roots, then the content (text or a block) and the base.
+  private fn readMultiLeaderAnnotContext(context: MultiLeaderObjectContextData, template: CadMLeaderTemplate) {
+    let reader = this.objectReader
+    let rootCount = reader.readBitLong()
+    for i in 0..rootCount {
+      context.leaderRoots.add(this.readLeaderRoot(template))
+    }
+    context.scaleFactor = reader.readBitDouble()
+    context.contentBasePoint = reader.read3BitDouble()
+    context.textHeight = reader.readBitDouble()
+    context.arrowheadSize = reader.readBitDouble()
+    context.landingGap = reader.readBitDouble()
+    context.textLeftAttachment = (TextAttachmentType)((i32)reader.readBitShort())
+    context.textRightAttachment = (TextAttachmentType)((i32)reader.readBitShort())
+    context.textAlignment = (TextAlignmentType)((i32)reader.readBitShort())
+    context.blockContentConnection = (BlockContentConnectionType)((i32)reader.readBitShort())
+    context.hasTextContents = reader.readBit()
+    if context.hasTextContents {
+      context.textLabel = this.readVariableText()
+      context.textNormal = reader.read3BitDouble()
+      template.contextTextStyleHandle = this.handleReference()
+      context.textLocation = reader.read3BitDouble()
+      context.direction = reader.read3BitDouble()
+      context.textRotation = reader.readBitDouble()
+      context.boundaryWidth = reader.readBitDouble()
+      context.boundaryHeight = reader.readBitDouble()
+      context.lineSpacingFactor = reader.readBitDouble()
+      context.lineSpacing = (LineSpacingStyleType)((i32)reader.readBitShort())
+      context.textColor = reader.readCmColor(this.textReader)
+      context.textAttachmentPoint = (TextAttachmentPointType)((i32)reader.readBitShort())
+      context.flowDirection = (FlowDirectionType)((i32)reader.readBitShort())
+      context.backgroundFillColor = reader.readCmColor(this.textReader)
+      context.backgroundScaleFactor = reader.readBitDouble()
+      context.backgroundTransparency = reader.readBitLong()
+      context.backgroundFillEnabled = reader.readBit()
+      context.backgroundMaskFillOn = reader.readBit()
+      context.columnType = reader.readBitShort()
+      context.textHeightAutomatic = reader.readBit()
+      context.columnWidth = reader.readBitDouble()
+      context.columnGutter = reader.readBitDouble()
+      context.columnFlowReversed = reader.readBit()
+      let columnCount = reader.readBitLong()
+      for j in 0..columnCount {
+        context.columnSizes.add(reader.readBitDouble())
+      }
+      context.wordBreak = reader.readBit()
+      // Unknown.
+      reader.readBit()
+    } else {
+      context.hasContentsBlock = reader.readBit()
+      if context.hasContentsBlock {
+        template.contextBlockRecordHandle = this.handleReference()
+        context.blockContentNormal = reader.read3BitDouble()
+        context.blockContentLocation = reader.read3BitDouble()
+        context.blockContentScale = reader.read3BitDouble()
+        context.blockContentRotation = reader.readBitDouble()
+        context.blockContentColor = reader.readCmColor(this.textReader)
+        for k in 0..16 {
+          context.transformationMatrix.add(reader.readBitDouble())
+        }
+      }
+    }
+    context.basePoint = reader.read3BitDouble()
+    context.baseDirection = reader.read3BitDouble()
+    context.baseVertical = reader.read3BitDouble()
+    context.normalReversed = reader.readBit()
+    if this.r2010Plus {
+      context.textTopAttachment = (TextAttachmentType)((i32)reader.readBitShort())
+      context.textBottomAttachment = (TextAttachmentType)((i32)reader.readBitShort())
+    }
+  }
+
+  // readLeaderRoot: a leader root and its lines.
+  private fn readLeaderRoot(template: CadMLeaderTemplate): MultiLeaderLeaderRoot {
+    let reader = this.objectReader
+    let root = MultiLeaderLeaderRoot()
+    root.contentValid = reader.readBit()
+    root.unknown = reader.readBit()
+    root.connectionPoint = reader.read3BitDouble()
+    root.direction = reader.read3BitDouble()
+    let pairCount = reader.readBitLong()
+    for i in 0..pairCount {
+      let start = reader.read3BitDouble()
+      let end = reader.read3BitDouble()
+      root.breakStartEndPointsPairs.add(StartEndPointPair(start, end))
+    }
+    root.leaderIndex = reader.readBitLong()
+    root.landingDistance = reader.readBitDouble()
+    let lineCount = reader.readBitLong()
+    for j in 0..lineCount {
+      root.lines.add(this.readLeaderLine(template))
+    }
+    if this.r2010Plus {
+      root.textAttachmentDirection = (TextAttachmentDirectionType)((i32)reader.readBitShort())
+    }
+    return root
+  }
+
+  // readLeaderLine: a leader line's points, breaks and (R2010+) its own properties.
+  private fn readLeaderLine(template: CadMLeaderTemplate): MultiLeaderLeaderLine {
+    let reader = this.objectReader
+    let line = MultiLeaderLeaderLine()
+    let lineTemplate = CadMLeaderLineTemplate(line)
+    template.leaderLineTemplates.add(lineTemplate)
+    let pointCount = reader.readBitLong()
+    for i in 0..pointCount {
+      line.points.add(reader.read3BitDouble())
+    }
+    let breakCount = reader.readBitLong()
+    for j in 0..breakCount {
+      let info = MultiLeaderBreakInfo()
+      info.segmentIndex = reader.readBitLong()
+      let pairCount = reader.readBitLong()
+      for k in 0..pairCount {
+        let start = reader.read3BitDouble()
+        let end = reader.read3BitDouble()
+        info.startEndPoints.add(StartEndPointPair(start, end))
+      }
+      line.breakInfoEntries.add(info)
+    }
+    line.index = reader.readBitLong()
+    if this.r2010Plus {
+      line.pathType = (MultiLeaderPathType)((i32)reader.readBitShort())
+      line.lineColor = reader.readCmColor(this.textReader)
+      lineTemplate.lineTypeHandle = this.handleReference()
+      line.lineWeight = (LineWeightType)reader.readBitLong()
+      line.arrowheadSize = reader.readBitDouble()
+      lineTemplate.arrowSymbolHandle = this.handleReference()
+      line.overrideFlags = (LeaderLinePropertyOverrideFlags)reader.readBitLong()
+    }
+    return line
   }
 }
 

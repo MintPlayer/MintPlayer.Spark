@@ -72,11 +72,12 @@ import { CadWipeoutBase, ClipMode, ClipType, ImageDisplayFlags, RasterImage, Wip
 import { PdfUnderlay, UnderlayDisplayFlags } from "../../entities/underlay";
 import { Mesh, MeshEdge } from "../../entities/mesh";
 import { Body, ModelerGeometry, ModelerSilhouette, ModelerWire, Region, Solid3D, acisDataEnd, mirrorAcis } from "../../entities/modelergeometry";
+import { FlowDirectionType, LeaderLinePropertyOverrideFlags, MultiLeader, MultiLeaderBlockAttribute, MultiLeaderBreakInfo, MultiLeaderLeaderLine, MultiLeaderLeaderRoot, MultiLeaderObjectContextData, MultiLeaderPropertyOverrideFlags, StartEndPointPair, TextAttachmentPointType } from "../../entities/multileader";
 import { PdfUnderlayDefinition } from "../../objects/underlaydefinition";
 import { Block, BlockEnd, BlockRecord, BlockTypeFlags, blockModelSpaceName, blockPaperSpaceName } from "../../blocks/blockrecord";
 import { DxfClassCollection, DxfClass } from "../../classes/dxfclass";
 import { DwgBitReader, EnColor } from "./bitreader";
-import { CadAttributeTemplate, CadBlockRecordTemplate, CadBoundaryPathTemplate, CadDictionaryTemplate, CadDictionaryWithDefaultTemplate, CadDimensionStyleTemplate, CadDimensionTemplate, CadEntityTemplate, CadGroupTemplate, CadHatchTemplate, CadInsertTemplate, CadLayerTemplate, CadLayoutTemplate, CadLeaderTemplate, CadLineTypeTemplate, CadMLeaderStyleTemplate, CadMLineStyleTemplate, CadMLineTemplate, CadShapeTemplate, CadSortEntitiesTableTemplate, CadTableEntryTemplate, CadTableTemplate, CadTemplate, CadTextEntityTemplate, CadToleranceTemplate, CadPolyLineTemplate, CadUnderlayTemplate, CadViewportTemplate, CadVPortTemplate, CadWipeoutBaseTemplate, CadXRecordTemplate, DwgDocumentBuilder, LineTypeSegmentTemplate, MLineStyleElementTemplate, SortEntryTemplate } from "./documentbuilder";
+import { CadAttributeTemplate, CadBlockRecordTemplate, CadBoundaryPathTemplate, CadDictionaryTemplate, CadDictionaryWithDefaultTemplate, CadDimensionStyleTemplate, CadDimensionTemplate, CadEntityTemplate, CadGroupTemplate, CadHatchTemplate, CadInsertTemplate, CadLayerTemplate, CadLayoutTemplate, CadLeaderTemplate, CadLineTypeTemplate, CadMLeaderLineTemplate, CadMLeaderStyleTemplate, CadMLeaderTemplate, CadMLineStyleTemplate, CadMLineTemplate, CadShapeTemplate, CadSortEntitiesTableTemplate, CadTableEntryTemplate, CadTableTemplate, CadTemplate, CadTextEntityTemplate, CadToleranceTemplate, CadPolyLineTemplate, CadUnderlayTemplate, CadViewportTemplate, CadVPortTemplate, CadWipeoutBaseTemplate, CadXRecordTemplate, DwgDocumentBuilder, LineTypeSegmentTemplate, MLineStyleElementTemplate, SortEntryTemplate } from "./documentbuilder";
 import { Entity } from "../../entities/entity";
 import { _pg_Bytes__copyTo, _pg_Bytes__slice } from "./__polyglot_std_binary";
 import { Set } from "./__polyglot_std_collections";
@@ -662,47 +663,51 @@ export class DwgObjectReader {
                                     if (name === "MESH") {
                                         return this.readMesh();
                                     } else {
-                                        if (name === "DICTIONARYWDFLT" || name === "ACDBDICTIONARYWDFLT") {
-                                            return this.readDictionaryWithDefault();
+                                        if (name === "MULTILEADER") {
+                                            return this.readMultiLeader();
                                         } else {
-                                            if (name === "ACDBPLACEHOLDER") {
-                                                return this.readPlaceHolder();
+                                            if (name === "DICTIONARYWDFLT" || name === "ACDBDICTIONARYWDFLT") {
+                                                return this.readDictionaryWithDefault();
                                             } else {
-                                                if (name === "DBCOLOR") {
-                                                    return this.readDbColor();
+                                                if (name === "ACDBPLACEHOLDER") {
+                                                    return this.readPlaceHolder();
                                                 } else {
-                                                    if (name === "DICTIONARYVAR") {
-                                                        return this.readDictionaryVar();
+                                                    if (name === "DBCOLOR") {
+                                                        return this.readDbColor();
                                                     } else {
-                                                        if (name === "GROUP") {
-                                                            return this.readGroup();
+                                                        if (name === "DICTIONARYVAR") {
+                                                            return this.readDictionaryVar();
                                                         } else {
-                                                            if (name === "IMAGEDEF") {
-                                                                return this.readImageDefinition();
+                                                            if (name === "GROUP") {
+                                                                return this.readGroup();
                                                             } else {
-                                                                if (name === "IMAGEDEF_REACTOR") {
-                                                                    return this.readImageDefinitionReactor();
+                                                                if (name === "IMAGEDEF") {
+                                                                    return this.readImageDefinition();
                                                                 } else {
-                                                                    if (name === "LAYOUT") {
-                                                                        return this.readLayout();
+                                                                    if (name === "IMAGEDEF_REACTOR") {
+                                                                        return this.readImageDefinitionReactor();
                                                                     } else {
-                                                                        if (name === "MLEADERSTYLE") {
-                                                                            return this.readMultiLeaderStyle();
+                                                                        if (name === "LAYOUT") {
+                                                                            return this.readLayout();
                                                                         } else {
-                                                                            if (name === "PLOTSETTINGS") {
-                                                                                return this.readPlotSettingsObject();
+                                                                            if (name === "MLEADERSTYLE") {
+                                                                                return this.readMultiLeaderStyle();
                                                                             } else {
-                                                                                if (name === "RASTERVARIABLES") {
-                                                                                    return this.readRasterVariables();
+                                                                                if (name === "PLOTSETTINGS") {
+                                                                                    return this.readPlotSettingsObject();
                                                                                 } else {
-                                                                                    if (name === "SCALE") {
-                                                                                        return this.readScale();
+                                                                                    if (name === "RASTERVARIABLES") {
+                                                                                        return this.readRasterVariables();
                                                                                     } else {
-                                                                                        if (name === "SORTENTSTABLE") {
-                                                                                            return this.readSortentsTable();
+                                                                                        if (name === "SCALE") {
+                                                                                            return this.readScale();
                                                                                         } else {
-                                                                                            if (name === "XRECORD") {
-                                                                                                return this.readXRecord();
+                                                                                            if (name === "SORTENTSTABLE") {
+                                                                                                return this.readSortentsTable();
+                                                                                            } else {
+                                                                                                if (name === "XRECORD") {
+                                                                                                    return this.readXRecord();
+                                                                                                }
                                                                                             }
                                                                                         }
                                                                                     }
@@ -3316,5 +3321,195 @@ export class DwgObjectReader {
             this.handlesReader.handleReference(0);
         }
         return template;
+    }
+    readMultiLeader(): CadTemplate {
+        const mLeader = new MultiLeader();
+        const template = new CadMLeaderTemplate(mLeader);
+        this.readCommonEntityData(template);
+        const reader = this.objectReader;
+        if (this.r2010Plus) {
+            reader.readBitShort();
+        }
+        this.readMultiLeaderAnnotContext(mLeader.contextData, template);
+        template.leaderStyleHandle = this.handleReference();
+        mLeader.propertyOverrideFlags = reader.readBitLong();
+        mLeader.pathType = (reader.readBitShort() | 0);
+        mLeader.lineColor = reader.readCmColor(this.textReader);
+        template.leaderLineTypeHandle = this.handleReference();
+        mLeader.leaderLineWeight = reader.readBitLong();
+        mLeader.enableLanding = reader.readBit();
+        mLeader.enableDogleg = reader.readBit();
+        mLeader.landingDistance = reader.readBitDouble();
+        template.arrowheadHandle = this.handleReference();
+        mLeader.arrowheadSize = reader.readBitDouble();
+        mLeader.contentType = (reader.readBitShort() | 0);
+        template.mTextStyleHandle = this.handleReference();
+        mLeader.textLeftAttachment = (reader.readBitShort() | 0);
+        mLeader.textRightAttachment = (reader.readBitShort() | 0);
+        mLeader.textAngle = (reader.readBitShort() | 0);
+        mLeader.textAlignment = (reader.readBitShort() | 0);
+        mLeader.textColor = reader.readCmColor(this.textReader);
+        mLeader.textFrame = reader.readBit();
+        template.blockContentHandle = this.handleReference();
+        mLeader.blockContentColor = reader.readCmColor(this.textReader);
+        mLeader.blockContentScale = reader.read3BitDouble();
+        mLeader.blockContentRotation = reader.readBitDouble();
+        mLeader.blockContentConnection = (reader.readBitShort() | 0);
+        mLeader.enableAnnotationScale = reader.readBit();
+        if (!this.r2007Plus) {
+            const arrowheadCount = reader.readBitLong();
+            for (let i = 0; i < arrowheadCount; i++) {
+                reader.readBit();
+                this.handleReference();
+            }
+        }
+        const blockLabelCount = reader.readBitLong();
+        for (let j = 0; j < blockLabelCount; j++) {
+            template.blockAttributeHandles.push(this.handleReference());
+            const attribute = new MultiLeaderBlockAttribute();
+            attribute.text = this.readVariableText();
+            attribute.index = reader.readBitShort();
+            attribute.width = reader.readBitDouble();
+            mLeader.blockAttributes.push(attribute);
+        }
+        mLeader.textDirectionNegative = reader.readBit();
+        mLeader.textAligninIPE = reader.readBitShort();
+        mLeader.textAttachmentPoint = (reader.readBitShort() | 0);
+        mLeader.scaleFactor = reader.readBitDouble();
+        if (this.r2010Plus) {
+            mLeader.textAttachmentDirection = (reader.readBitShort() | 0);
+            mLeader.textBottomAttachment = (reader.readBitShort() | 0);
+            mLeader.textTopAttachment = (reader.readBitShort() | 0);
+        }
+        if (this.r2013Plus) {
+            mLeader.extendedToText = reader.readBit();
+        }
+        return template;
+    }
+    readMultiLeaderAnnotContext(context: MultiLeaderObjectContextData, template: CadMLeaderTemplate): void {
+        const reader = this.objectReader;
+        const rootCount = reader.readBitLong();
+        for (let i = 0; i < rootCount; i++) {
+            context.leaderRoots.push(this.readLeaderRoot(template));
+        }
+        context.scaleFactor = reader.readBitDouble();
+        context.contentBasePoint = reader.read3BitDouble();
+        context.textHeight = reader.readBitDouble();
+        context.arrowheadSize = reader.readBitDouble();
+        context.landingGap = reader.readBitDouble();
+        context.textLeftAttachment = (reader.readBitShort() | 0);
+        context.textRightAttachment = (reader.readBitShort() | 0);
+        context.textAlignment = (reader.readBitShort() | 0);
+        context.blockContentConnection = (reader.readBitShort() | 0);
+        context.hasTextContents = reader.readBit();
+        if (context.hasTextContents) {
+            context.textLabel = this.readVariableText();
+            context.textNormal = reader.read3BitDouble();
+            template.contextTextStyleHandle = this.handleReference();
+            context.textLocation = reader.read3BitDouble();
+            context.direction = reader.read3BitDouble();
+            context.textRotation = reader.readBitDouble();
+            context.boundaryWidth = reader.readBitDouble();
+            context.boundaryHeight = reader.readBitDouble();
+            context.lineSpacingFactor = reader.readBitDouble();
+            context.lineSpacing = (reader.readBitShort() | 0);
+            context.textColor = reader.readCmColor(this.textReader);
+            context.textAttachmentPoint = (reader.readBitShort() | 0);
+            context.flowDirection = (reader.readBitShort() | 0);
+            context.backgroundFillColor = reader.readCmColor(this.textReader);
+            context.backgroundScaleFactor = reader.readBitDouble();
+            context.backgroundTransparency = reader.readBitLong();
+            context.backgroundFillEnabled = reader.readBit();
+            context.backgroundMaskFillOn = reader.readBit();
+            context.columnType = reader.readBitShort();
+            context.textHeightAutomatic = reader.readBit();
+            context.columnWidth = reader.readBitDouble();
+            context.columnGutter = reader.readBitDouble();
+            context.columnFlowReversed = reader.readBit();
+            const columnCount = reader.readBitLong();
+            for (let j = 0; j < columnCount; j++) {
+                context.columnSizes.push(reader.readBitDouble());
+            }
+            context.wordBreak = reader.readBit();
+            reader.readBit();
+        } else {
+            context.hasContentsBlock = reader.readBit();
+            if (context.hasContentsBlock) {
+                template.contextBlockRecordHandle = this.handleReference();
+                context.blockContentNormal = reader.read3BitDouble();
+                context.blockContentLocation = reader.read3BitDouble();
+                context.blockContentScale = reader.read3BitDouble();
+                context.blockContentRotation = reader.readBitDouble();
+                context.blockContentColor = reader.readCmColor(this.textReader);
+                for (let k = 0; k < 16; k++) {
+                    context.transformationMatrix.push(reader.readBitDouble());
+                }
+            }
+        }
+        context.basePoint = reader.read3BitDouble();
+        context.baseDirection = reader.read3BitDouble();
+        context.baseVertical = reader.read3BitDouble();
+        context.normalReversed = reader.readBit();
+        if (this.r2010Plus) {
+            context.textTopAttachment = (reader.readBitShort() | 0);
+            context.textBottomAttachment = (reader.readBitShort() | 0);
+        }
+    }
+    readLeaderRoot(template: CadMLeaderTemplate): MultiLeaderLeaderRoot {
+        const reader = this.objectReader;
+        const root = new MultiLeaderLeaderRoot();
+        root.contentValid = reader.readBit();
+        root.unknown = reader.readBit();
+        root.connectionPoint = reader.read3BitDouble();
+        root.direction = reader.read3BitDouble();
+        const pairCount = reader.readBitLong();
+        for (let i = 0; i < pairCount; i++) {
+            const start = reader.read3BitDouble();
+            const end = reader.read3BitDouble();
+            root.breakStartEndPointsPairs.push(new StartEndPointPair(start, end));
+        }
+        root.leaderIndex = reader.readBitLong();
+        root.landingDistance = reader.readBitDouble();
+        const lineCount = reader.readBitLong();
+        for (let j = 0; j < lineCount; j++) {
+            root.lines.push(this.readLeaderLine(template));
+        }
+        if (this.r2010Plus) {
+            root.textAttachmentDirection = (reader.readBitShort() | 0);
+        }
+        return root;
+    }
+    readLeaderLine(template: CadMLeaderTemplate): MultiLeaderLeaderLine {
+        const reader = this.objectReader;
+        const line = new MultiLeaderLeaderLine();
+        const lineTemplate = new CadMLeaderLineTemplate(line);
+        template.leaderLineTemplates.push(lineTemplate);
+        const pointCount = reader.readBitLong();
+        for (let i = 0; i < pointCount; i++) {
+            line.points.push(reader.read3BitDouble());
+        }
+        const breakCount = reader.readBitLong();
+        for (let j = 0; j < breakCount; j++) {
+            const info = new MultiLeaderBreakInfo();
+            info.segmentIndex = reader.readBitLong();
+            const pairCount = reader.readBitLong();
+            for (let k = 0; k < pairCount; k++) {
+                const start = reader.read3BitDouble();
+                const end = reader.read3BitDouble();
+                info.startEndPoints.push(new StartEndPointPair(start, end));
+            }
+            line.breakInfoEntries.push(info);
+        }
+        line.index = reader.readBitLong();
+        if (this.r2010Plus) {
+            line.pathType = (reader.readBitShort() | 0);
+            line.lineColor = reader.readCmColor(this.textReader);
+            lineTemplate.lineTypeHandle = this.handleReference();
+            line.lineWeight = reader.readBitLong();
+            line.arrowheadSize = reader.readBitDouble();
+            lineTemplate.arrowSymbolHandle = this.handleReference();
+            line.overrideFlags = reader.readBitLong();
+        }
+        return line;
     }
 }

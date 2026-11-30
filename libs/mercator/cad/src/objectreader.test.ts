@@ -41,6 +41,7 @@ import {
   Mesh,
   MLine,
   ModelerGeometry,
+  MultiLeader,
   MLineStyle,
   MText,
   MultiLeaderStyle,
@@ -103,6 +104,7 @@ const sliceTypes = new Set([
   '3DSOLID',
   'REGION',
   'BODY',
+  'MULTILEADER',
 ]);
 // Read from the DXF too, but compared as part of the polyline that owns them.
 const ownedTypes = new Set(['VERTEX']);
@@ -638,6 +640,10 @@ function differences(entity: Entity, dxf: DxfEntity, vertices: DxfEntity[], vers
       if (!(entity instanceof Mesh)) return ['not a Mesh'];
       diffs.push(...inOrder(dxf, 'AcDbSubDMesh', cursor => meshDifferences(entity, cursor)));
       break;
+    case 'MULTILEADER':
+      if (!(entity instanceof MultiLeader)) return ['not a MultiLeader'];
+      diffs.push(...inOrder(dxf, 'AcDbMLeader', cursor => mLeaderDifferences(entity, cursor, version < 'AC1018')));
+      break;
     case '3DSOLID':
     case 'REGION':
     case 'BODY': {
@@ -653,6 +659,187 @@ function differences(entity: Entity, dxf: DxfEntity, vertices: DxfEntity[], vers
       break;
     }
   }
+  return diffs;
+}
+
+// A color as DXF writes a CMC's raw value: 0xC0 ByLayer, 0xC1 ByBlock, 0xC2 an RGB, else an index.
+function rawColorText(raw: number): string {
+  const value = raw >>> 0;
+  const method = value >>> 24;
+  if (method === 0xc0) return 'index 256';
+  if (method === 0xc1) return 'index 0';
+  if (method === 0xc2) return `RGB ${value & 0xffffff}`;
+  return `index ${value & 0xff}`;
+}
+const colorText = (color: Color) => (color.isTrueColor ? `RGB ${rgbOf(color)}` : `index ${color.index}`);
+
+// A multileader against its twin's AcDbMLeader groups, in the twin's order: the context (its content, base and leader
+// roots, each root's lines), then the multileader's own properties. Before R2004 a DWG color is an index only, so an RGB
+// in the twin is not compared with it: sample_AC1015's MULTILEADERs B22–B24 have background index 9 against the twin's
+// RGB 200,200,200.
+function mLeaderDifferences(m: MultiLeader, c: GroupCursor, indexOnly: boolean): string[] {
+  const diffs: string[] = [];
+  const { value, point, count } = differ(diffs);
+  const color = (label: string, actual: Color, code: number) => {
+    const expected = rawColorText(c.num(code));
+    if (indexOnly && expected.startsWith('RGB') && !actual.isTrueColor) return;
+    if (colorText(actual) !== expected) diffs.push(`${label} ${colorText(actual)} != ${expected}`);
+  };
+  const handle = (label: string, actual: { handle: number } | null | undefined, code: number) =>
+    value(label, actual?.handle ?? 0, parseInt(c.text(code).trim(), 16));
+  c.optional(270);
+  c.text(300);
+  const x = m.contextData;
+  value('context scale', x.scaleFactor, c.num(40));
+  point('content base point', x.contentBasePoint, c.xyz(10));
+  value('text height', x.textHeight, c.num(41));
+  value('context arrowhead size', x.arrowheadSize, c.num(140));
+  value('landing gap', x.landingGap, c.num(145));
+  value('context left attachment', x.textLeftAttachment, c.num(174));
+  value('context right attachment', x.textRightAttachment, c.num(175));
+  value('context text alignment', x.textAlignment, c.num(176));
+  value('context block connection', x.blockContentConnection, c.num(177));
+  value('has text', x.hasTextContents, c.num(290));
+  if (x.hasTextContents) {
+    const label = caretDecoded(c.text(304));
+    if (x.textLabel !== label) diffs.push(`text label ${shown(x.textLabel)} != ${shown(label)}`);
+    point('text normal', x.textNormal, c.xyz(11));
+    handle('context text style', x.textStyle, 340);
+    point('text location', x.textLocation, c.xyz(12));
+    point('text direction', x.direction, c.xyz(13));
+    value('text rotation', x.textRotation, c.num(42));
+    value('boundary width', x.boundaryWidth, c.num(43));
+    value('boundary height', x.boundaryHeight, c.num(44));
+    value('line spacing factor', x.lineSpacingFactor, c.num(45));
+    value('line spacing', x.lineSpacing, c.num(170));
+    color('context text color', x.textColor, 90);
+    value('context attachment point', x.textAttachmentPoint, c.num(171));
+    value('flow direction', x.flowDirection, c.num(172));
+    color('background color', x.backgroundFillColor, 91);
+    value('background scale', x.backgroundScaleFactor, c.num(141));
+    value('background transparency', x.backgroundTransparency, c.num(92));
+    value('background fill', x.backgroundFillEnabled, c.num(291));
+    value('mask fill', x.backgroundMaskFillOn, c.num(292));
+    value('column type', x.columnType, c.num(173));
+    value('text height automatic', x.textHeightAutomatic, c.num(293));
+    value('column width', x.columnWidth, c.num(142));
+    value('column gutter', x.columnGutter, c.num(143));
+    value('column flow reversed', x.columnFlowReversed, c.num(294));
+    const sizes: number[] = [];
+    while (c.peek() === 144) sizes.push(c.num(144));
+    count('column sizes', x.columnSizes.length, sizes.length);
+    sizes.forEach((size, i) => value(`column size ${i}`, x.columnSizes[i], size));
+    value('word break', x.wordBreak, c.num(295));
+  }
+  value('has block', x.hasContentsBlock, c.num(296));
+  if (x.hasContentsBlock) {
+    handle('context block', x.blockContent, 341);
+    point('block normal', x.blockContentNormal, c.xyz(14));
+    point('block location', x.blockContentLocation, c.xyz(15));
+    point('block scale', x.blockContentScale, c.xyz(16));
+    value('block rotation', x.blockContentRotation, c.num(46));
+    color('context block color', x.blockContentColor, 93);
+    for (let i = 0; i < 16; i++) value(`matrix ${i}`, x.transformationMatrix[i], c.num(47));
+  }
+  point('base point', x.basePoint, c.xyz(110));
+  point('base direction', x.baseDirection, c.xyz(111));
+  point('base vertical', x.baseVertical, c.xyz(112));
+  value('normal reversed', x.normalReversed, c.num(297));
+  let r = 0;
+  for (; c.peek() === 302; r++) {
+    c.text(302);
+    const root = x.leaderRoots[r];
+    if (!root) throw new Error(`${x.leaderRoots.length} leader roots, the twin has more`);
+    value(`root ${r} content valid`, root.contentValid, c.num(290));
+    value(`root ${r} unknown`, root.unknown, c.num(291));
+    point(`root ${r} connection`, root.connectionPoint, c.xyz(10));
+    point(`root ${r} direction`, root.direction, c.xyz(11));
+    let p = 0;
+    for (; c.peek() === 12; p++) {
+      point(`root ${r} break start ${p}`, root.breakStartEndPointsPairs[p]?.startPoint ?? { x: NaN, y: NaN }, c.xyz(12));
+      point(`root ${r} break end ${p}`, root.breakStartEndPointsPairs[p]?.endPoint ?? { x: NaN, y: NaN }, c.xyz(13));
+    }
+    count(`root ${r} break pairs`, root.breakStartEndPointsPairs.length, p);
+    value(`root ${r} index`, root.leaderIndex, c.num(90));
+    value(`root ${r} landing distance`, root.landingDistance, c.num(40));
+    let l = 0;
+    for (; c.peek() === 304; l++) {
+      c.text(304);
+      const line = root.lines[l];
+      if (!line) throw new Error(`${root.lines.length} lines in root ${r}, the twin has more`);
+      let v = 0;
+      for (; c.peek() === 10; v++) point(`root ${r} line ${l} point ${v}`, line.points[v] ?? { x: NaN, y: NaN }, c.xyz(10));
+      count(`root ${r} line ${l} points`, line.points.length, v);
+      count(`root ${r} line ${l} breaks`, line.breakInfoEntries.length, 0);
+      value(`root ${r} line ${l} index`, line.index, c.num(91));
+      // R2010+: the line's own properties, when the twin writes them.
+      if (c.peek() === 170) value(`root ${r} line ${l} path type`, line.pathType, c.num(170));
+      if (c.peek() === 92) color(`root ${r} line ${l} color`, line.lineColor, 92);
+      if (c.peek() === 340) handle(`root ${r} line ${l} line type`, line.lineType, 340);
+      if (c.peek() === 171) value(`root ${r} line ${l} line weight`, line.lineWeight, c.num(171));
+      if (c.peek() === 40) value(`root ${r} line ${l} arrowhead size`, line.arrowheadSize, c.num(40));
+      if (c.peek() === 341) handle(`root ${r} line ${l} arrowhead`, line.arrowhead, 341);
+      if (c.peek() === 93) value(`root ${r} line ${l} override flags`, line.overrideFlags, c.num(93));
+      c.text(305);
+    }
+    count(`root ${r} lines`, root.lines.length, l);
+    if (c.peek() === 271) value(`root ${r} attachment direction`, root.textAttachmentDirection, c.num(271));
+    c.text(303);
+  }
+  count('leader roots', x.leaderRoots.length, r);
+  if (c.peek() === 272) value('context bottom attachment', x.textBottomAttachment, c.num(272));
+  if (c.peek() === 273) value('context top attachment', x.textTopAttachment, c.num(273));
+  c.text(301);
+  handle('style', m.style, 340);
+  value('override flags', m.propertyOverrideFlags, c.num(90));
+  value('path type', m.pathType, c.num(170));
+  color('line color', m.lineColor, 91);
+  handle('line type', m.leaderLineType, 341);
+  value('line weight', m.leaderLineWeight, c.num(171));
+  value('enable landing', m.enableLanding, c.num(290));
+  value('enable dogleg', m.enableDogleg, c.num(291));
+  value('landing distance', m.landingDistance, c.num(41));
+  if (c.peek() === 342) handle('arrowhead', m.arrowhead, 342);
+  else if (m.arrowhead) diffs.push(`arrowhead ${m.arrowhead.handle} != none`);
+  value('arrowhead size', m.arrowheadSize, c.num(42));
+  value('content type', m.contentType, c.num(172));
+  handle('text style', m.textStyle, 343);
+  value('left attachment', m.textLeftAttachment, c.num(173));
+  value('right attachment', m.textRightAttachment, c.num(95));
+  value('text angle', m.textAngle, c.num(174));
+  value('text alignment', m.textAlignment, c.num(175));
+  color('text color', m.textColor, 92);
+  value('text frame', m.textFrame, c.num(292));
+  if (c.peek() === 344) handle('block content', m.blockContent, 344);
+  else if (m.blockContent) diffs.push(`block content ${m.blockContent.handle} != none`);
+  color('block color', m.blockContentColor, 93);
+  point('block scale', m.blockContentScale, c.xyz(10));
+  value('block rotation', m.blockContentRotation, c.num(43));
+  value('block connection', m.blockContentConnection, c.num(176));
+  value('annotation scale', m.enableAnnotationScale, c.num(293));
+  // The R2007- arrowheads (94, 345), which the reader does not keep.
+  while (c.peek() === 94) {
+    c.num(94);
+    c.text(345);
+  }
+  let a = 0;
+  for (; c.peek() === 330; a++) {
+    const attribute = m.blockAttributes[a];
+    handle(`attribute ${a} definition`, attribute?.attributeDefinition, 330);
+    value(`attribute ${a} index`, attribute?.index ?? NaN, c.num(177));
+    value(`attribute ${a} width`, attribute?.width ?? NaN, c.num(44));
+    const text = caretDecoded(c.text(302));
+    if (attribute?.text !== text) diffs.push(`attribute ${a} text ${shown(attribute?.text ?? '')} != ${shown(text)}`);
+  }
+  count('block attributes', m.blockAttributes.length, a);
+  value('text direction negative', m.textDirectionNegative, c.num(294));
+  value('text align in IPE', m.textAligninIPE, c.num(178));
+  value('attachment point', m.textAttachmentPoint, c.num(179));
+  value('scale factor', m.scaleFactor, c.num(45));
+  if (c.peek() === 271) value('attachment direction', m.textAttachmentDirection, c.num(271));
+  if (c.peek() === 272) value('bottom attachment', m.textBottomAttachment, c.num(272));
+  if (c.peek() === 273) value('top attachment', m.textTopAttachment, c.num(273));
+  if (c.peek() === 295) value('extended to text', m.extendedToText, c.num(295));
   return diffs;
 }
 

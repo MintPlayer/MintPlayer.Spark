@@ -25,7 +25,8 @@ import { XRecord, XRecordEntry, xRecordHandle } from "../../objects/xrecord";
 import { MultiLeaderStyle } from "../../objects/multileaderstyle";
 import { SortEntitiesTable } from "../../objects/smallobjects";
 import { Entity } from "../../entities/entity";
-import { AttributeBase, AttributeEntity, MText, TextEntity } from "../../entities/text";
+import { AttributeBase, AttributeDefinition, AttributeEntity, MText, TextEntity } from "../../entities/text";
+import { MultiLeader, MultiLeaderLeaderLine, MultiLeaderObjectContextData } from "../../entities/multileader";
 import { Insert, Seqend } from "../../entities/insert";
 import { PolyfaceMesh, Polyline, Vertex, VertexFaceMesh, VertexFaceRecord } from "../../entities/polyline";
 import { UnknownEntity } from "../../entities/unknownentity";
@@ -523,6 +524,81 @@ export class CadUnderlayTemplate extends CadEntityTemplate {
             this.underlay.definition = definition;
         } else {
             builder.notify(NotificationType.Warning, `UnderlayDefinition not found for ${this.underlay.handle}`);
+        }
+    }
+}
+export class CadMLeaderLineTemplate {
+    line: MultiLeaderLeaderLine;
+    lineTypeHandle: (number | null) = null;
+    arrowSymbolHandle: (number | null) = null;
+    constructor(line: MultiLeaderLeaderLine) {
+        this.line = line;
+    }
+    build(builder: DwgDocumentBuilder): void {
+        const lineType = ((__as0: any) => __as0 instanceof LineType ? __as0 : null)(builder.cadObject(this.lineTypeHandle));
+        if (lineType !== null) {
+            this.line.lineType = lineType;
+        }
+        const arrowhead = ((__as1: any) => __as1 instanceof BlockRecord ? __as1 : null)(builder.cadObject(this.arrowSymbolHandle));
+        if (arrowhead !== null) {
+            this.line.arrowhead = arrowhead;
+        }
+    }
+}
+export class CadMLeaderTemplate extends CadEntityTemplate {
+    multiLeader: MultiLeader;
+    leaderStyleHandle: (number | null) = null;
+    leaderLineTypeHandle: (number | null) = null;
+    mTextStyleHandle: (number | null) = null;
+    blockContentHandle: (number | null) = null;
+    arrowheadHandle: (number | null) = null;
+    blockAttributeHandles: number[] = [];
+    contextTextStyleHandle: (number | null) = null;
+    contextBlockRecordHandle: (number | null) = null;
+    leaderLineTemplates: CadMLeaderLineTemplate[] = [];
+    constructor(multiLeader: MultiLeader) {
+        super(multiLeader);
+        this.multiLeader = multiLeader;
+    }
+    override buildCore(builder: DwgDocumentBuilder): void {
+        super.buildCore(builder);
+        const context = this.multiLeader.contextData;
+        const contextTextStyle = ((__as0: any) => __as0 instanceof TextStyle ? __as0 : null)(builder.cadObject(this.contextTextStyleHandle));
+        if (contextTextStyle !== null) {
+            context.textStyle = contextTextStyle;
+        }
+        const contextBlock = ((__as1: any) => __as1 instanceof BlockRecord ? __as1 : null)(builder.cadObject(this.contextBlockRecordHandle));
+        if (contextBlock !== null) {
+            context.blockContent = contextBlock;
+        }
+        for (const lineTemplate of this.leaderLineTemplates) {
+            lineTemplate.build(builder);
+        }
+        const style = ((__as2: any) => __as2 instanceof MultiLeaderStyle ? __as2 : null)(builder.cadObject(this.leaderStyleHandle));
+        if (style !== null) {
+            this.multiLeader.style = style;
+        }
+        const lineType = ((__as3: any) => __as3 instanceof LineType ? __as3 : null)(builder.cadObject(this.leaderLineTypeHandle));
+        if (lineType !== null) {
+            this.multiLeader.leaderLineType = lineType;
+        }
+        const textStyle = ((__as4: any) => __as4 instanceof TextStyle ? __as4 : null)(builder.cadObject(this.mTextStyleHandle));
+        if (textStyle !== null) {
+            this.multiLeader.textStyle = textStyle;
+        }
+        const blockContent = ((__as5: any) => __as5 instanceof BlockRecord ? __as5 : null)(builder.cadObject(this.blockContentHandle));
+        if (blockContent !== null) {
+            this.multiLeader.blockContent = blockContent;
+        }
+        const arrowhead = ((__as6: any) => __as6 instanceof BlockRecord ? __as6 : null)(builder.cadObject(this.arrowheadHandle));
+        if (arrowhead !== null) {
+            this.multiLeader.arrowhead = arrowhead;
+        }
+        for (let i = 0, __end7 = this.blockAttributeHandles.length; i < __end7; i++) {
+            const definition = ((__as8: any) => __as8 instanceof AttributeDefinition ? __as8 : null)(builder.cadObject(this.blockAttributeHandles[i]));
+            if (definition !== null) {
+                this.multiLeader.blockAttributes[i].attributeDefinition = definition;
+            }
         }
     }
 }

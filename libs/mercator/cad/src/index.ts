@@ -55,6 +55,7 @@ export * from './generated/entities/image';
 export * from './generated/entities/underlay';
 export * from './generated/entities/mesh';
 export * from './generated/entities/modelergeometry';
+export * from './generated/entities/multileader';
 export * from './generated/objects/underlaydefinition';
 export * from './generated/blocks/blockrecord';
 export * from './generated/document';

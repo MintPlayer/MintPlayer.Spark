@@ -38,7 +38,8 @@ import { XRecord, XRecordEntry, xRecordHandle } from "../../objects/xrecord"
 import { MultiLeaderStyle } from "../../objects/multileaderstyle"
 import { SortEntitiesTable } from "../../objects/smallobjects"
 import { Entity } from "../../entities/entity"
-import { AttributeBase, AttributeEntity, MText, TextEntity } from "../../entities/text"
+import { AttributeBase, AttributeDefinition, AttributeEntity, MText, TextEntity } from "../../entities/text"
+import { MultiLeader, MultiLeaderLeaderLine } from "../../entities/multileader"
 import { Insert, Seqend } from "../../entities/insert"
 import { PolyfaceMesh, Polyline, Vertex, VertexFaceMesh, VertexFaceRecord } from "../../entities/polyline"
 import { UnknownEntity } from "../../entities/unknownentity"
@@ -604,6 +605,93 @@ class CadUnderlayTemplate : CadEntityTemplate {
       this.underlay.definition = definition
     } else {
       builder.notify(NotificationType.Warning, "UnderlayDefinition not found for ${this.underlay.handle}")
+    }
+  }
+}
+
+// CadMLeaderAnnotContextTemplate.LeaderLineTemplate: a leader line's line type and arrowhead.
+class CadMLeaderLineTemplate {
+  let line: MultiLeaderLeaderLine
+  var lineTypeHandle: i53? = null
+  var arrowSymbolHandle: i53? = null
+
+  constructor(line: MultiLeaderLeaderLine) {
+    this.line = line
+  }
+
+  fn build(builder: DwgDocumentBuilder) {
+    let lineType = builder.cadObject(this.lineTypeHandle) as LineType
+    if lineType != null {
+      this.line.lineType = lineType
+    }
+    let arrowhead = builder.cadObject(this.arrowSymbolHandle) as BlockRecord
+    if arrowhead != null {
+      this.line.arrowhead = arrowhead
+    }
+  }
+}
+
+// CadMLeaderTemplate with its CadMLeaderAnnotContextTemplate: a multileader's style, line type, text style, block
+// content, arrowhead and block attributes, and its context's text style, block and leader lines. The R2007- arrowhead
+// list is read and not kept, as in ACadSharp.
+class CadMLeaderTemplate : CadEntityTemplate {
+  let multiLeader: MultiLeader
+  var leaderStyleHandle: i53? = null
+  var leaderLineTypeHandle: i53? = null
+  var mTextStyleHandle: i53? = null
+  var blockContentHandle: i53? = null
+  var arrowheadHandle: i53? = null
+  // Each block attribute's definition, in the order of the multileader's block attributes.
+  let blockAttributeHandles: List<i53> = List<i53>()
+  // The context's text style and block record.
+  var contextTextStyleHandle: i53? = null
+  var contextBlockRecordHandle: i53? = null
+  let leaderLineTemplates: List<CadMLeaderLineTemplate> = List<CadMLeaderLineTemplate>()
+
+  constructor(multiLeader: MultiLeader) {
+    super(multiLeader)
+    this.multiLeader = multiLeader
+  }
+
+  override fn buildCore(builder: DwgDocumentBuilder) {
+    super.buildCore(builder)
+    let context = this.multiLeader.contextData
+    let contextTextStyle = builder.cadObject(this.contextTextStyleHandle) as TextStyle
+    if contextTextStyle != null {
+      context.textStyle = contextTextStyle
+    }
+    let contextBlock = builder.cadObject(this.contextBlockRecordHandle) as BlockRecord
+    if contextBlock != null {
+      context.blockContent = contextBlock
+    }
+    for lineTemplate in this.leaderLineTemplates {
+      lineTemplate.build(builder)
+    }
+    let style = builder.cadObject(this.leaderStyleHandle) as MultiLeaderStyle
+    if style != null {
+      this.multiLeader.style = style
+    }
+    let lineType = builder.cadObject(this.leaderLineTypeHandle) as LineType
+    if lineType != null {
+      this.multiLeader.leaderLineType = lineType
+    }
+    let textStyle = builder.cadObject(this.mTextStyleHandle) as TextStyle
+    if textStyle != null {
+      this.multiLeader.textStyle = textStyle
+    }
+    let blockContent = builder.cadObject(this.blockContentHandle) as BlockRecord
+    if blockContent != null {
+      this.multiLeader.blockContent = blockContent
+    }
+    let arrowhead = builder.cadObject(this.arrowheadHandle) as BlockRecord
+    if arrowhead != null {
+      this.multiLeader.arrowhead = arrowhead
+    }
+    for i in 0..this.blockAttributeHandles.count {
+      let definition = builder.cadObject(this.blockAttributeHandles[i]) as AttributeDefinition
+      if definition != null {
+        this.multiLeader.blockAttributes[i].attributeDefinition = definition
+      }
     }
   }
 }
