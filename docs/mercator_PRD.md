@@ -419,7 +419,7 @@ run with `MERCATOR_BENCH=1`.
 
 ### 5.3 Our DWG reader against its DXF twins (Stage 1, 2026-11-30)
 
-**Where it stands** (`e9a0352e8`, not pushed; the plan lists what remains):
+**Where it stands** (`1b745db61`, not pushed; the plan lists what remains):
 - **Versions:** every public sample DWG in ACadSharp's `samples` (AC1014 to AC1032) reads without an error, R2007 aside.
   R2007 (AC1021) is refused with an error until its file header (LZ77 AC21, Reed-Solomon) is ported.
 - **Sections:** the file header, the page and section maps, classes, handles, the header and the objects.
@@ -432,8 +432,8 @@ run with `MERCATOR_BENCH=1`.
   - entities: TEXT, ATTRIB, ATTDEF, BLOCK, ENDBLK, SEQEND, INSERT, MINSERT, ARC, CIRCLE, LINE, POINT, MTEXT,
     LWPOLYLINE, ELLIPSE, SPLINE, SOLID, TRACE, 3DFACE, RAY, XLINE, the four heavy POLYLINEs and their VERTEXes, the
     seven DIMENSIONs and ARC_DIMENSION, LEADER, TOLERANCE, SHAPE, MLINE, VIEWPORT, HATCH, IMAGE, WIPEOUT, PDFUNDERLAY,
-    MESH, REGION, 3DSOLID and BODY. The samples have no ARC_DIMENSION and no BODY, so these are the two types the twins
-    do not check.
+    MESH, REGION, 3DSOLID, BODY and MULTILEADER (with its own context). The samples have no ARC_DIMENSION and no BODY,
+    so these are the two types the twins do not check.
   - Any other type is read as far as its common data, as an unknown, with one NotImplemented notification per type.
     The builder drops it.
 
@@ -443,7 +443,7 @@ run with `MERCATOR_BENCH=1`.
 - `objectreader.test.ts` compares field by field:
   - every entity of the types read;
   - every object reached from the tables, the block records and the root dictionary.
-- The twins are not exact copies, and the test allows for eight things:
+- The twins are not exact copies, and the test allows for nine things:
   - AutoCAD gave some dictionary entries new handles, so an entry not found by its handle is found by its name.
   - Three XRecords hold per-save data and are compared only in part: ACAD_LAST_SAVED_VERSION_INFO (300–303, GUIDs and
     the path), DWGPROPS (40, the total editing time) and ACDB_RECOMPOSE_DATA, to which the AC1024–AC1032 twins add
@@ -456,6 +456,8 @@ run with `MERCATOR_BENCH=1`.
     last vertex, which is the style's arrow size. From R2010 the DWG has no annotation box (40, 41), and the twin's
     box comes from the annotation.
   - A true colour that the twin writes as an index only is not compared (the palette item below).
+  - Before R2004 a DWG colour (CMC) is an index only, so a multileader colour the twin writes as RGB is not compared
+    with it. sample_AC1015's MULTILEADERs B22–B24 have background index 9 against the twin's RGB 200,200,200.
   - A wipeout's polygonal boundary has one vertex more in the twin, which repeats the first to close it. In
     sample_AC1015's WIPEOUT 44D the DWG has four vertices and the twin five, the fifth (−0.5, 0.5) again.
   - The SAT header's date, the last of the header's three counted strings: every twin has it empty, while

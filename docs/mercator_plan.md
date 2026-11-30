@@ -99,12 +99,14 @@ the stage (D25).
     - the AC1015 viewports' regenerated ACAD_XREC_ROUNDTRIP records.
   - ~~**NEXT:** me: batch 5, then R2007, the DXF reader, the writers and S4's conformance; the owner: S13 on a phone.~~
     Carried into the entry below.
-- 2026-11-30, the DWG reader, batch 5 so far (`e009a995c`, `e9a0352e8`; local, not pushed).
+- 2026-11-30, the DWG reader, batch 5 so far (`e009a995c`, `e9a0352e8`, `1b745db61`; local, not pushed).
   - It adds:
     - IMAGE and WIPEOUT;
     - PDFUNDERLAY with its PDFDEFINITION;
     - MESH;
-    - REGION, 3DSOLID and BODY, with their ACIS data, wireframe and GUID.
+    - REGION, 3DSOLID and BODY, with their ACIS data, wireframe and GUID;
+    - MULTILEADER with its own context. All 15 per sample match their twins, apart from the R2000 index-only colours
+      (PRD §5.3).
   - The twins check every new type but BODY, which the samples do not have. Three findings (PRD §5.3):
     - **An image's reactor** is owned by the image, as ACadSharp's setter makes it; the builder had left it ownerless.
     - **A wipeout's boundary:** the twin closes it by repeating the first vertex, which the DWG does not store.
@@ -114,7 +116,7 @@ the stage (D25).
         header and the end-of-data marker.
   - Polyglot#89 has a new comment: a second shape of the same dropped literal suffix.
   - **NEXT:**
-    - Me: the rest of batch 5 (MULTILEADER, ACAD_TABLE).
+    - Me: the rest of batch 5 (ACAD_TABLE, with TABLESTYLE, CELLSTYLEMAP, TABLECONTENT and TABLEGEOMETRY).
     - Then R2007 (AC1021), the DXF reader, the writers, and S4's conformance.
     - The owner: S13 on a phone (PRD §9 item 8), when they are ready.
 
@@ -163,7 +165,7 @@ the stage (D25).
     - [x] batches 1–3 (log, 2026-11-30);
     - [x] batch 4: dimensions, leaders, tolerances, shapes, multilines, viewports, hatches (log, 2026-11-30);
     - [ ] batch 5: multileaders, images, wipeouts, PDF underlays, meshes, regions and 3D solids, tables. All but the
-          multileaders and the tables are done (log, 2026-11-30);
+          tables are done (log, 2026-11-30);
     - [ ] R2007 (AC1021): its file header, LZ77 AC21 and Reed-Solomon;
     - [ ] the DXF reader;
     - [ ] the DWG and DXF writers;
