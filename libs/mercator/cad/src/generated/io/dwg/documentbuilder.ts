@@ -19,6 +19,7 @@ import { TextStyle } from "../../tables/textstyle";
 import { Entity } from "../../entities/entity";
 import { AttributeBase, AttributeEntity, MText, TextEntity } from "../../entities/text";
 import { Insert, Seqend } from "../../entities/insert";
+import { PolyfaceMesh, Polyline, Vertex, VertexFaceMesh, VertexFaceRecord } from "../../entities/polyline";
 import { UnknownEntity } from "../../entities/unknownentity";
 import { Block, BlockEnd, BlockRecord, blockAnonymousPrefix, blockModelSpaceName, blockPaperSpaceName } from "../../blocks/blockrecord";
 import { CadDocument } from "../../document";
@@ -252,6 +253,94 @@ export class CadInsertTemplate extends CadEntityTemplate {
     addAttribute(attribute: AttributeEntity): void {
         attribute.owner = this.insert;
         this.insert.attributes.push(attribute);
+    }
+}
+export class CadPolyLineTemplate extends CadEntityTemplate {
+    polyline: Polyline;
+    firstVertexHandle: (number | null) = null;
+    lastVertexHandle: (number | null) = null;
+    seqendHandle: (number | null) = null;
+    ownedHandles: number[] = [];
+    constructor(polyline: Polyline) {
+        super(polyline);
+        this.polyline = polyline;
+    }
+    addOwnedHandle(handle: number): void {
+        for (const item of this.ownedHandles) {
+            if (item === handle) {
+                return;
+            }
+        }
+        this.ownedHandles.push(handle);
+    }
+    override buildCore(builder: DwgDocumentBuilder): void {
+        super.buildCore(builder);
+        const seqend = ((__as0: any) => __as0 instanceof Seqend ? __as0 : null)(builder.cadObject(this.seqendHandle));
+        if (seqend !== null) {
+            this.setSeqend(seqend);
+        }
+        const first = this.firstVertexHandle;
+        if (first !== null) {
+            for (const entity of builder.entityChain(first, this.lastVertexHandle ?? 0)) {
+                this.addVertex(builder, entity);
+            }
+            return;
+        }
+        const mesh = ((__as1: any) => __as1 instanceof PolyfaceMesh ? __as1 : null)(this.polyline);
+        for (const handle of this.ownedHandles) {
+            const found = builder.cadObject(handle);
+            if (mesh !== null) {
+                const entity = (found instanceof Entity ? found : null);
+                if (entity !== null) {
+                    this.addVertex(builder, entity);
+                }
+            } else {
+                const vertex = (found instanceof Vertex ? found : null);
+                if (vertex !== null) {
+                    this.addVertex(builder, vertex);
+                } else {
+                    const owned = (found instanceof Seqend ? found : null);
+                    if (owned !== null) {
+                        this.setSeqend(owned);
+                    } else {
+                        builder.notify(NotificationType.Warning, `Vertex ${handle} not found for polyline ${this.polyline.handle}`);
+                    }
+                }
+            }
+        }
+    }
+    setSeqend(seqend: Seqend): void {
+        seqend.owner = this.polyline;
+        this.polyline.seqend = seqend;
+    }
+    addVertex(builder: DwgDocumentBuilder, entity: Entity): void {
+        const mesh = ((__as0: any) => __as0 instanceof PolyfaceMesh ? __as0 : null)(this.polyline);
+        if (mesh !== null) {
+            const meshVertex = (entity instanceof VertexFaceMesh ? entity : null);
+            if (meshVertex !== null) {
+                meshVertex.owner = mesh;
+                mesh.vertices.push(meshVertex);
+            } else {
+                const face = (entity instanceof VertexFaceRecord ? entity : null);
+                if (face !== null) {
+                    face.owner = mesh;
+                    mesh.faces.push(face);
+                } else {
+                    const seqend = (entity instanceof Seqend ? entity : null);
+                    if (seqend !== null) {
+                        this.setSeqend(seqend);
+                    } else {
+                        builder.notify(NotificationType.Warning, `Unidentified type for PolyfaceMesh ${entity.objectName()}`);
+                    }
+                }
+            }
+            return;
+        }
+        const vertex = (entity instanceof Vertex ? entity : null);
+        if (vertex !== null) {
+            vertex.owner = this.polyline;
+            this.polyline.vertices.push(vertex);
+        }
     }
 }
 export class CadTableEntryTemplate extends CadTemplate {

@@ -3,11 +3,15 @@
 // templates the document builder puts together.
 //
 // Where ACadSharp differs:
-// - The first slice of types (Mercator plan, Stage 1): the tables' control objects and their APPID, BLOCK_HEADER,
-//   LAYER, LTYPE and STYLE entries; DICTIONARY; and the entities TEXT, ATTRIB, ATTDEF, BLOCK, ENDBLK, SEQEND, INSERT,
-//   MINSERT, ARC, CIRCLE, LINE, POINT, MTEXT and LWPOLYLINE. Any other type is read as far as its common data, as an
-//   unknown entity or object (which the builder drops), with one NotImplemented notification per type. A class
-//   other than LWPOLYLINE is read the same way; ACadSharp reads the classes it knows and warns about the others.
+// - The types so far (Mercator plan, Stage 1): the tables' control objects and their APPID, BLOCK_HEADER, LAYER,
+//   LTYPE and STYLE entries; DICTIONARY; and the entities TEXT, ATTRIB, ATTDEF, BLOCK, ENDBLK, SEQEND, INSERT,
+//   MINSERT, ARC, CIRCLE, LINE, POINT, MTEXT, LWPOLYLINE, ELLIPSE, SPLINE, SOLID (and TRACE, read as a SOLID), 3DFACE,
+//   RAY, XLINE, the heavy POLYLINEs (2D, 3D, polyface and polygon mesh) and their VERTEXes. Any other type is read as
+//   far as its common data, as an unknown entity or object (which the builder drops), with one NotImplemented
+//   notification per type. A class other than LWPOLYLINE is read the same way; ACadSharp reads the classes it knows
+//   and warns about the others.
+// - A spline that the DWG keeps as fit data alone is read so: the control points AutoCAD computes from it (and writes
+//   to DXF) are not computed here.
 // - The readers are made once and moved to each object, where ACadSharp makes them per object: the S13 budget
 //   (Mercator PRD §5). Each object's handle is taken out of the handle map when it is read, which marks it read.
 // - Proxy graphics are read past. Book colors, materials, plot styles, visual styles, the layer's control and plot
@@ -46,6 +50,12 @@ import { AttributeBase, AttributeDefinition, AttributeEntity, MText, TextEntity 
 import { Insert, Seqend } from "../../entities/insert"
 import { Arc, Circle, Line, Point } from "../../entities/line"
 import { LwPolyline, LwPolylineVertex } from "../../entities/lwpolyline"
+import { Ellipse, KnotParametrization, Ray, Spline, SplineFlags, SplineFlags1, XLine } from "../../entities/curves"
+import { Face3D, InvisibleEdgeFlags, Solid } from "../../entities/solid"
+import {
+  PolyfaceMesh, PolygonMesh, PolygonMeshVertex, Polyline2D, Polyline3D, PolylineFlags, SmoothSurfaceType, Vertex,
+  Vertex2D, Vertex3D, VertexFaceMesh, VertexFaceRecord, VertexFlags
+} from "../../entities/polyline"
 import { UnknownEntity } from "../../entities/unknownentity"
 import {
   Block, BlockEnd, BlockRecord, BlockTypeFlags, blockModelSpaceName, blockPaperSpaceName
@@ -55,7 +65,7 @@ import { DwgBitReader } from "./bitreader"
 import {
   CadAttributeTemplate, CadBlockRecordTemplate, CadDictionaryTemplate, CadEntityTemplate, CadInsertTemplate,
   CadLayerTemplate, CadLineTypeTemplate, CadTableEntryTemplate, CadTableTemplate, CadTemplate, CadTextEntityTemplate,
-  DwgDocumentBuilder, LineTypeSegmentTemplate
+  CadPolyLineTemplate, DwgDocumentBuilder, LineTypeSegmentTemplate
 } from "./documentbuilder"
 
 // CSMath's MathHelper.Epsilon: the radius of a circle or arc read as 0 or less.
@@ -281,6 +291,36 @@ class DwgObjectReader {
       return this.readCircle()
     } else if type == ObjectType.ARC {
       return this.readArc()
+    } else if type == ObjectType.ELLIPSE {
+      return this.readEllipse()
+    } else if type == ObjectType.SPLINE {
+      return this.readSpline()
+    } else if type == ObjectType.SOLID || type == ObjectType.TRACE {
+      return this.readSolid()
+    } else if type == ObjectType.FACE3D {
+      return this.read3dFace()
+    } else if type == ObjectType.RAY {
+      return this.readRay()
+    } else if type == ObjectType.XLINE {
+      return this.readXLine()
+    } else if type == ObjectType.POLYLINE_2D {
+      return this.readPolyline2D()
+    } else if type == ObjectType.POLYLINE_3D {
+      return this.readPolyline3D()
+    } else if type == ObjectType.POLYLINE_PFACE {
+      return this.readPolyfaceMesh()
+    } else if type == ObjectType.POLYLINE_MESH {
+      return this.readPolylineMesh()
+    } else if type == ObjectType.VERTEX_2D {
+      return this.readVertex2D()
+    } else if type == ObjectType.VERTEX_3D {
+      return this.readVertex3D(Vertex3D())
+    } else if type == ObjectType.VERTEX_PFACE {
+      return this.readVertex3D(VertexFaceMesh())
+    } else if type == ObjectType.VERTEX_MESH {
+      return this.readVertex3D(PolygonMeshVertex())
+    } else if type == ObjectType.VERTEX_PFACE_FACE {
+      return this.readPfaceVertex()
     } else if type == ObjectType.MTEXT {
       let mText = MText()
       let template = CadTextEntityTemplate(mText)
@@ -973,6 +1013,280 @@ class DwgObjectReader {
     this.readCircleData(arc)
     arc.startAngle = this.objectReader.readBitDouble()
     arc.endAngle = this.objectReader.readBitDouble()
+    return template
+  }
+
+  private fn readEllipse(): CadTemplate {
+    let ellipse = Ellipse()
+    let template = CadEntityTemplate(ellipse)
+    this.readCommonEntityData(template)
+    ellipse.center = this.objectReader.read3BitDouble()
+    ellipse.majorAxisEndPoint = this.objectReader.read3BitDouble()
+    ellipse.normal = this.objectReader.read3BitDouble()
+    let ratio = this.objectReader.readBitDouble()
+    ellipse.radiusRatio = if ratio <= 0.0 { dwgRadiusEpsilon } else if ratio > 1.0 { 1.0 } else { ratio }
+    ellipse.startParameter = this.objectReader.readBitDouble()
+    ellipse.endParameter = this.objectReader.readBitDouble()
+    return template
+  }
+
+  private fn readSpline(): CadTemplate {
+    let spline = Spline()
+    let template = CadEntityTemplate(spline)
+    let reader = this.objectReader
+    this.readCommonEntityData(template)
+    // 1 for control points and knots, 2 for fit points; from R2013 on, taken from the knot parameter and the flags, as
+    // the stored value can say 1 for a spline that has only fit data (sample_AC1027's SPLINE 434).
+    var scenario = reader.readBitLong()
+    if this.r2013Plus {
+      spline.flags1 = (SplineFlags1)reader.readBitLong()
+      if ((i32)spline.flags1 & (i32)SplineFlags1.Closed) != 0 {
+        spline.flags = (SplineFlags)((i32)spline.flags | (i32)SplineFlags.Closed)
+      }
+      spline.knotParametrization = (KnotParametrization)reader.readBitLong()
+      let custom = spline.knotParametrization == KnotParametrization.Custom
+      scenario = if custom || ((i32)spline.flags1 & (i32)SplineFlags1.UseKnotParameter) == 0 { 1 } else { 2 }
+    } else if scenario == 2 {
+      spline.flags1 = (SplineFlags1)((i32)spline.flags1 | (i32)SplineFlags1.MethodFitPoints)
+    } else {
+      spline.knotParametrization = KnotParametrization.Custom
+    }
+    spline.degree = reader.readBitLong()
+    var fitCount = 0
+    var knotCount = 0
+    var controlCount = 0
+    var weighted = false
+    if scenario == 1 {
+      var flags = (i32)spline.flags
+      if reader.readBit() {
+        flags = flags | (i32)SplineFlags.Rational
+      }
+      if reader.readBit() {
+        flags = flags | (i32)SplineFlags.Closed
+      }
+      if reader.readBit() {
+        flags = flags | (i32)SplineFlags.Periodic
+      }
+      spline.flags = (SplineFlags)flags
+      spline.knotTolerance = reader.readBitDouble()
+      spline.controlPointTolerance = reader.readBitDouble()
+      knotCount = reader.readBitLong()
+      controlCount = reader.readBitLong()
+      weighted = reader.readBit()
+    } else if scenario == 2 {
+      spline.fitTolerance = reader.readBitDouble()
+      spline.startTangent = reader.read3BitDouble()
+      spline.endTangent = reader.read3BitDouble()
+      fitCount = reader.readBitLong()
+    }
+    for i in 0..knotCount {
+      spline.knots.add(reader.readBitDouble())
+    }
+    for j in 0..controlCount {
+      spline.controlPoints.add(reader.read3BitDouble())
+      if weighted {
+        spline.weights.add(reader.readBitDouble())
+      }
+    }
+    for k in 0..fitCount {
+      spline.fitPoints.add(reader.read3BitDouble())
+    }
+    return template
+  }
+
+  // readSolid: a SOLID, and a TRACE, which ACadSharp reads as a SOLID too.
+  private fn readSolid(): CadTemplate {
+    let solid = Solid()
+    let template = CadEntityTemplate(solid)
+    this.readCommonEntityData(template)
+    solid.thickness = this.objectReader.readBitThickness()
+    let elevation = this.objectReader.readBitDouble()
+    let first = this.objectReader.read2RawDouble()
+    solid.firstCorner = XYZ(first.x, first.y, elevation)
+    let second = this.objectReader.read2RawDouble()
+    solid.secondCorner = XYZ(second.x, second.y, elevation)
+    let third = this.objectReader.read2RawDouble()
+    solid.thirdCorner = XYZ(third.x, third.y, elevation)
+    let fourth = this.objectReader.read2RawDouble()
+    solid.fourthCorner = XYZ(fourth.x, fourth.y, elevation)
+    solid.normal = this.objectReader.readBitExtrusion()
+    return template
+  }
+
+  private fn read3dFace(): CadTemplate {
+    let face = Face3D()
+    let template = CadEntityTemplate(face)
+    let reader = this.objectReader
+    this.readCommonEntityData(template)
+    if this.r13_14Only {
+      face.firstCorner = reader.read3BitDouble()
+      face.secondCorner = reader.read3BitDouble()
+      face.thirdCorner = reader.read3BitDouble()
+      face.fourthCorner = reader.read3BitDouble()
+      face.flags = (InvisibleEdgeFlags)((i32)reader.readBitShort())
+    }
+    if this.r2000Plus {
+      let noFlags = reader.readBit()
+      let zIsZero = reader.readBit()
+      let x = reader.readDouble()
+      let y = reader.readDouble()
+      var z = 0.0
+      if !zIsZero {
+        z = reader.readDouble()
+      }
+      face.firstCorner = XYZ(x, y, z)
+      face.secondCorner = reader.read3BitDoubleWithDefault(face.firstCorner)
+      face.thirdCorner = reader.read3BitDoubleWithDefault(face.secondCorner)
+      face.fourthCorner = reader.read3BitDoubleWithDefault(face.thirdCorner)
+      if !noFlags {
+        face.flags = (InvisibleEdgeFlags)((i32)reader.readBitShort())
+      }
+    }
+    return template
+  }
+
+  private fn readRay(): CadTemplate {
+    let ray = Ray()
+    let template = CadEntityTemplate(ray)
+    this.readCommonEntityData(template)
+    ray.startPoint = this.objectReader.read3BitDouble()
+    ray.direction = this.objectReader.read3BitDouble()
+    return template
+  }
+
+  private fn readXLine(): CadTemplate {
+    let xline = XLine()
+    let template = CadEntityTemplate(xline)
+    this.readCommonEntityData(template)
+    xline.firstPoint = this.objectReader.read3BitDouble()
+    xline.direction = this.objectReader.read3BitDouble()
+    return template
+  }
+
+  private fn readPolyline2D(): CadTemplate {
+    let polyline = Polyline2D()
+    let template = CadPolyLineTemplate(polyline)
+    let reader = this.objectReader
+    this.readCommonEntityData(template)
+    polyline.setFlags((PolylineFlags)((i32)reader.readBitShort()))
+    polyline.smoothSurface = (SmoothSurfaceType)((i32)reader.readBitShort())
+    polyline.startWidth = reader.readBitDouble()
+    polyline.endWidth = reader.readBitDouble()
+    polyline.thickness = reader.readBitThickness()
+    polyline.elevation = reader.readBitDouble()
+    polyline.normal = reader.readBitExtrusion()
+    this.readPolylineVertexHandles(template)
+    return template
+  }
+
+  private fn readPolyline3D(): CadTemplate {
+    let polyline = Polyline3D()
+    let template = CadPolyLineTemplate(polyline)
+    let reader = this.objectReader
+    this.readCommonEntityData(template)
+    // Bit 0 a quadratic and bit 1 a cubic spline fit; then bit 0 of the next byte closes it.
+    let splineFlags = (i32)reader.readByte()
+    var flags = (i32)polyline.flags
+    if (splineFlags & 1) != 0 {
+      polyline.smoothSurface = SmoothSurfaceType.Quadratic
+    } else if (splineFlags & 2) != 0 {
+      polyline.smoothSurface = SmoothSurfaceType.Cubic
+    }
+    if (splineFlags & 3) != 0 {
+      flags = flags | (i32)PolylineFlags.SplineFit
+    }
+    if ((i32)reader.readByte() & 1) != 0 {
+      flags = flags | (i32)PolylineFlags.ClosedPolylineOrClosedPolygonMeshInM
+    }
+    polyline.setFlags((PolylineFlags)flags)
+    this.readPolylineVertexHandles(template)
+    return template
+  }
+
+  private fn readPolyfaceMesh(): CadTemplate {
+    let mesh = PolyfaceMesh()
+    let template = CadPolyLineTemplate(mesh)
+    this.readCommonEntityData(template)
+    // The vertex and face counts, which the vertices themselves give.
+    this.objectReader.readBitShort()
+    this.objectReader.readBitShort()
+    this.readPolylineVertexHandles(template)
+    return template
+  }
+
+  private fn readPolylineMesh(): CadTemplate {
+    let mesh = PolygonMesh()
+    let template = CadPolyLineTemplate(mesh)
+    let reader = this.objectReader
+    this.readCommonEntityData(template)
+    mesh.setFlags((PolylineFlags)((i32)reader.readBitShort()))
+    mesh.smoothSurface = (SmoothSurfaceType)((i32)reader.readBitShort())
+    mesh.mVertexCount = reader.readBitShort()
+    mesh.nVertexCount = reader.readBitShort()
+    mesh.mSmoothSurfaceDensity = reader.readBitShort()
+    mesh.nSmoothSurfaceDensity = reader.readBitShort()
+    this.readPolylineVertexHandles(template)
+    return template
+  }
+
+  // The vertices: from R2004 on their count in the data and their handles, before that the first and last; then the
+  // SEQEND. (ACadSharp reads a polygon mesh's first and last before the owned vertices and the others' after: no
+  // version has both, so the stream is the same.)
+  private fn readPolylineVertexHandles(template: CadPolyLineTemplate) {
+    if this.r2004Plus {
+      let count = this.objectReader.readBitLong()
+      for i in 0..count {
+        template.addOwnedHandle(this.handleReference())
+      }
+    }
+    if this.r13_15Only {
+      template.firstVertexHandle = this.handleReference()
+      template.lastVertexHandle = this.handleReference()
+    }
+    template.seqendHandle = this.handleReference()
+  }
+
+  private fn readVertex2D(): CadTemplate {
+    let vertex = Vertex2D()
+    let template = CadEntityTemplate(vertex)
+    let reader = this.objectReader
+    this.readCommonEntityData(template)
+    vertex.setFlags((VertexFlags)((i32)reader.readByte()))
+    vertex.location = reader.read3BitDouble()
+    // A negative start width is both widths, and no end width follows.
+    let width = reader.readBitDouble()
+    if width < 0.0 {
+      vertex.startWidth = -width
+      vertex.endWidth = -width
+    } else {
+      vertex.startWidth = width
+      vertex.endWidth = reader.readBitDouble()
+    }
+    vertex.bulge = reader.readBitDouble()
+    if this.r2010Plus {
+      vertex.id = reader.readBitLong()
+    }
+    vertex.curveTangent = reader.readBitDouble()
+    return template
+  }
+
+  // A 3D polyline's, a polygon mesh's or a polyface mesh's vertex.
+  private fn readVertex3D(vertex: Vertex): CadTemplate {
+    let template = CadEntityTemplate(vertex)
+    this.readCommonEntityData(template)
+    vertex.setFlags((VertexFlags)((i32)this.objectReader.readByte()))
+    vertex.location = this.objectReader.read3BitDouble()
+    return template
+  }
+
+  private fn readPfaceVertex(): CadTemplate {
+    let face = VertexFaceRecord()
+    let template = CadEntityTemplate(face)
+    this.readCommonEntityData(template)
+    face.index1 = this.objectReader.readBitShort()
+    face.index2 = this.objectReader.readBitShort()
+    face.index3 = this.objectReader.readBitShort()
+    face.index4 = this.objectReader.readBitShort()
     return template
   }
 

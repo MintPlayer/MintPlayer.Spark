@@ -1,0 +1,114 @@
+// ACadSharp's Ellipse, Spline, Ray and XLine (Entities/Ellipse.cs, Entities/Spline.cs, Entities/Ray.cs,
+// Entities/XLine.cs and the spline's enums @4ef6c6a, MIT; see libs/mercator/cad/NOTICE.md).
+//
+// Where ACadSharp differs: a spline's flags are plain fields. ACadSharp's IsClosed and IsPeriodic, which set both flag
+// sets at once, are not ported yet: the readers set the flags themselves.
+import { List } from "std.collections"
+import { ObjectType } from "../types"
+import { XYZ, axisX, axisZ, xyzZero } from "../math/points"
+import { Entity } from "./entity"
+
+// An ellipse's end parameter by default, 2π. Being a module-level let, it also brings `using static CadLib;` into the
+// C# file, which the classes' reads of the shared points in ../math/points need (Polyglot#91).
+let ellipseDefaultEndParameter: f64 = 6.283185307179586
+
+// DXF 70 of a spline.
+enum SplineFlags {
+  None = 0,
+  Closed = 1,
+  Periodic = 2,
+  Rational = 4,
+  Planar = 8,
+  Linear = 16
+}
+
+// The spline flags of R2013 and later, which DXF does not have.
+enum SplineFlags1 {
+  None = 0,
+  MethodFitPoints = 1,
+  CVFrameShow = 2,
+  Closed = 4,
+  UseKnotParameter = 8
+}
+
+// How a spline's knots are spaced, R2013 and later.
+enum KnotParametrization {
+  Chord = 0,
+  SquareRoot = 1,
+  Uniform = 2,
+  Custom = 15
+}
+
+class Ellipse : Entity {
+  // DXF 10.
+  var center: XYZ = xyzZero
+  // The end of the major axis, relative to the center (DXF 11).
+  var majorAxisEndPoint: XYZ = axisX
+  // DXF 210.
+  var normal: XYZ = axisZ
+  // The minor axis over the major axis (DXF 40).
+  var radiusRatio: f64 = 1.0
+  // DXF 41.
+  var startParameter: f64 = 0.0
+  // DXF 42.
+  var endParameter: f64 = ellipseDefaultEndParameter
+  // DXF 39.
+  var thickness: f64 = 0.0
+
+  override fn objectType(): ObjectType => ObjectType.ELLIPSE
+  override fn objectName(): string => "ELLIPSE"
+}
+
+class Spline : Entity {
+  // DXF 10.
+  let controlPoints: List<XYZ> = List<XYZ>()
+  // DXF 43.
+  var controlPointTolerance: f64 = 0.0000001
+  // DXF 71.
+  var degree: i32 = 3
+  // DXF 13.
+  var endTangent: XYZ = xyzZero
+  // DXF 11.
+  let fitPoints: List<XYZ> = List<XYZ>()
+  // DXF 44.
+  var fitTolerance: f64 = 0.0000000001
+  // DXF 70.
+  var flags: SplineFlags = SplineFlags.None
+  var flags1: SplineFlags1 = SplineFlags1.None
+  var knotParametrization: KnotParametrization = KnotParametrization.Chord
+  // DXF 40.
+  let knots: List<f64> = List<f64>()
+  // DXF 42.
+  var knotTolerance: f64 = 0.0000001
+  // DXF 210.
+  var normal: XYZ = axisZ
+  // DXF 12.
+  var startTangent: XYZ = xyzZero
+  // DXF 41.
+  let weights: List<f64> = List<f64>()
+
+  override fn objectType(): ObjectType => ObjectType.SPLINE
+  override fn objectName(): string => "SPLINE"
+}
+
+// A construction line from a point to infinity.
+class Ray : Entity {
+  // DXF 11.
+  var direction: XYZ = xyzZero
+  // DXF 10.
+  var startPoint: XYZ = xyzZero
+
+  override fn objectType(): ObjectType => ObjectType.RAY
+  override fn objectName(): string => "RAY"
+}
+
+// A construction line, infinite both ways.
+class XLine : Entity {
+  // DXF 11.
+  var direction: XYZ = xyzZero
+  // DXF 10.
+  var firstPoint: XYZ = xyzZero
+
+  override fn objectType(): ObjectType => ObjectType.XLINE
+  override fn objectName(): string => "XLINE"
+}

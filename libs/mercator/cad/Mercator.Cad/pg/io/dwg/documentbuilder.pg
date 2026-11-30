@@ -30,6 +30,7 @@ import { TextStyle } from "../../tables/textstyle"
 import { Entity } from "../../entities/entity"
 import { AttributeBase, AttributeEntity, MText, TextEntity } from "../../entities/text"
 import { Insert, Seqend } from "../../entities/insert"
+import { PolyfaceMesh, Polyline, Vertex, VertexFaceMesh, VertexFaceRecord } from "../../entities/polyline"
 import { UnknownEntity } from "../../entities/unknownentity"
 import { Block, BlockEnd, BlockRecord, blockAnonymousPrefix, blockModelSpaceName, blockPaperSpaceName } from "../../blocks/blockrecord"
 import { CadDocument } from "../../document"
@@ -299,6 +300,91 @@ class CadInsertTemplate : CadEntityTemplate {
   private fn addAttribute(attribute: AttributeEntity) {
     attribute.owner = this.insert
     this.insert.attributes.add(attribute)
+  }
+}
+
+// CadPolyLineTemplate: a heavy polyline, its vertices (and a polyface mesh's faces) and its SEQEND.
+class CadPolyLineTemplate : CadEntityTemplate {
+  let polyline: Polyline
+  // R13–R2000: the first and last vertex.
+  var firstVertexHandle: i53? = null
+  var lastVertexHandle: i53? = null
+  var seqendHandle: i53? = null
+  // R2004+: the vertices, each once.
+  let ownedHandles: List<i53> = List<i53>()
+
+  constructor(polyline: Polyline) {
+    super(polyline)
+    this.polyline = polyline
+  }
+
+  fn addOwnedHandle(handle: i53) {
+    for item in this.ownedHandles {
+      if item == handle {
+        return
+      }
+    }
+    this.ownedHandles.add(handle)
+  }
+
+  override fn buildCore(builder: DwgDocumentBuilder) {
+    super.buildCore(builder)
+    let seqend = builder.cadObject(this.seqendHandle) as Seqend
+    if seqend != null {
+      this.setSeqend(seqend)
+    }
+    let first = this.firstVertexHandle
+    if first != null {
+      // ACadSharp casts each entity of the chain to a vertex, and throws on another kind; it is skipped here.
+      for entity in builder.entityChain(first, this.lastVertexHandle ?? 0) {
+        this.addVertex(builder, entity)
+      }
+      return
+    }
+    let mesh = this.polyline as PolyfaceMesh
+    for handle in this.ownedHandles {
+      let found = builder.cadObject(handle)
+      if mesh != null {
+        if found is Entity entity {
+          this.addVertex(builder, entity)
+        }
+      } else if found is Vertex vertex {
+        this.addVertex(builder, vertex)
+      } else if found is Seqend owned {
+        this.setSeqend(owned)
+      } else {
+        builder.notify(NotificationType.Warning,
+          "Vertex ${handle} not found for polyline ${this.polyline.handle}")
+      }
+    }
+  }
+
+  private fn setSeqend(seqend: Seqend) {
+    seqend.owner = this.polyline
+    this.polyline.seqend = seqend
+  }
+
+  // addVertices: a polyface mesh takes its vertices, faces and SEQEND apart; the others their own kind of vertex.
+  private fn addVertex(builder: DwgDocumentBuilder, entity: Entity) {
+    if this.polyline is PolyfaceMesh mesh {
+      // Named apart from the vertex below: Polyglot#96.
+      if entity is VertexFaceMesh meshVertex {
+        meshVertex.owner = mesh
+        mesh.vertices.add(meshVertex)
+      } else if entity is VertexFaceRecord face {
+        face.owner = mesh
+        mesh.faces.add(face)
+      } else if entity is Seqend seqend {
+        this.setSeqend(seqend)
+      } else {
+        builder.notify(NotificationType.Warning, "Unidentified type for PolyfaceMesh ${entity.objectName()}")
+      }
+      return
+    }
+    if entity is Vertex vertex {
+      vertex.owner = this.polyline
+      this.polyline.vertices.add(vertex)
+    }
   }
 }
 

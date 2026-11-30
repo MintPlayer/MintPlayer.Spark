@@ -1,0 +1,211 @@
+// ACadSharp's heavy polylines and their vertices (Entities/Polyline.cs, Polyline2D.cs, Polyline3D.cs, PolyfaceMesh.cs,
+// PolygonMesh.cs, Vertex.cs, Vertex2D.cs, Vertex3D.cs, VertexFaceMesh.cs, VertexFaceRecord.cs, PolygonMeshVertex.cs and
+// their enums @4ef6c6a, MIT; see libs/mercator/cad/NOTICE.md).
+//
+// Where ACadSharp differs:
+// - The vertices are a plain list and the SEQEND a field of the polyline, where ACadSharp keeps both in a
+//   SeqendCollection (as the insert's attributes, ./insert).
+// - The flags are plain fields. ACadSharp's Flags getters add a type's own bits (a 3D polyline's Polyline3D, a 3D
+//   vertex's PolylineVertex3D); here each type's constructor sets them, and setFlags, which the readers use, keeps
+//   them.
+// - A polyline's vertices are typed Vertex; a 2D polyline holds Vertex2D, a 3D polyline Vertex3D, a polygon mesh
+//   PolygonMeshVertex and a polyface mesh VertexFaceMesh, with its faces apart.
+import { List } from "std.collections"
+import { ObjectType } from "../types"
+import { XYZ, axisZ, xyzZero } from "../math/points"
+import { Entity } from "./entity"
+import { Seqend } from "./insert"
+
+// The DXF name of every heavy polyline. Being a module-level let, it also brings `using static CadLib;` into the C#
+// file, which the classes' reads of the shared points in ../math/points need (Polyglot#91).
+let polylineDxfName: string = "POLYLINE"
+
+// DXF 70 of a polyline.
+enum PolylineFlags {
+  Default = 0,
+  ClosedPolylineOrClosedPolygonMeshInM = 1,
+  CurveFit = 2,
+  SplineFit = 4,
+  Polyline3D = 8,
+  PolygonMesh = 16,
+  ClosedPolygonMeshInN = 32,
+  PolyfaceMesh = 64,
+  ContinuousLinetypePattern = 128
+}
+
+// DXF 75 of a polyline: its curve or smooth surface.
+enum SmoothSurfaceType {
+  NoSmooth = 0,
+  Quadratic = 5,
+  Cubic = 6,
+  BezierSurface = 8
+}
+
+// DXF 70 of a vertex.
+enum VertexFlags {
+  Default = 0,
+  CurveFittingExtraVertex = 1,
+  CurveFitTangent = 2,
+  NotUsed = 4,
+  SplineVertexFromSplineFitting = 8,
+  SplineFrameControlPoint = 16,
+  PolylineVertex3D = 32,
+  PolygonMesh3D = 64,
+  PolyFaceMeshVertex = 128
+}
+
+abstract class Vertex : Entity {
+  // DXF 42.
+  var bulge: f64 = 0.0
+  // DXF 50.
+  var curveTangent: f64 = 0.0
+  // DXF 41.
+  var endWidth: f64 = 0.0
+  // DXF 70.
+  var flags: VertexFlags = VertexFlags.Default
+  // DXF 91.
+  var id: i32 = 0
+  // DXF 10.
+  var location: XYZ = xyzZero
+  // DXF 40.
+  var startWidth: f64 = 0.0
+
+  // The bits this kind of vertex always has; a constructor sets them, as Polyglot lets no constructor call it.
+  open fn impliedFlags(): VertexFlags => VertexFlags.Default
+
+  // Sets the flags, keeping the bits this kind of vertex always has.
+  fn setFlags(value: VertexFlags) {
+    this.flags = (VertexFlags)((i32)value | (i32)this.impliedFlags())
+  }
+
+  override fn objectName(): string => "VERTEX"
+}
+
+class Vertex2D : Vertex {
+  override fn objectType(): ObjectType => ObjectType.VERTEX_2D
+}
+
+class Vertex3D : Vertex {
+  constructor() {
+    super()
+    this.flags = VertexFlags.PolylineVertex3D
+  }
+
+  override fn impliedFlags(): VertexFlags => VertexFlags.PolylineVertex3D
+  override fn objectType(): ObjectType => ObjectType.VERTEX_3D
+}
+
+// A vertex of a polygon mesh.
+class PolygonMeshVertex : Vertex {
+  override fn objectType(): ObjectType => ObjectType.VERTEX_MESH
+}
+
+// A vertex of a polyface mesh.
+class VertexFaceMesh : Vertex {
+  constructor() {
+    super()
+    this.flags = (VertexFlags)((i32)VertexFlags.PolygonMesh3D | (i32)VertexFlags.PolyFaceMeshVertex)
+  }
+
+  override fn impliedFlags(): VertexFlags =>
+    (VertexFlags)((i32)VertexFlags.PolygonMesh3D | (i32)VertexFlags.PolyFaceMeshVertex)
+  override fn objectType(): ObjectType => ObjectType.VERTEX_PFACE
+}
+
+// A face of a polyface mesh: up to four 1-based vertex indexes, negative for an invisible edge.
+class VertexFaceRecord : Vertex {
+  // DXF 71 to 74.
+  var index1: i16 = 0i16
+  var index2: i16 = 0i16
+  var index3: i16 = 0i16
+  var index4: i16 = 0i16
+
+  constructor() {
+    super()
+    this.flags = VertexFlags.PolyFaceMeshVertex
+  }
+
+  override fn impliedFlags(): VertexFlags => VertexFlags.PolyFaceMeshVertex
+  override fn objectType(): ObjectType => ObjectType.VERTEX_PFACE_FACE
+}
+
+abstract class Polyline : Entity {
+  // DXF 30 of the 10 point: the polyline's z.
+  var elevation: f64 = 0.0
+  // DXF 41: the default end width.
+  var endWidth: f64 = 0.0
+  // DXF 70.
+  var flags: PolylineFlags = PolylineFlags.Default
+  // DXF 210.
+  var normal: XYZ = axisZ
+  // The SEQEND after the vertices.
+  var seqend: Seqend? = null
+  // DXF 75.
+  var smoothSurface: SmoothSurfaceType = SmoothSurfaceType.NoSmooth
+  // DXF 40: the default start width.
+  var startWidth: f64 = 0.0
+  // DXF 39.
+  var thickness: f64 = 0.0
+  // The vertices, in order.
+  let vertices: List<Vertex> = List<Vertex>()
+
+  // The bits this kind of polyline always has; a constructor sets them, as Polyglot lets no constructor call it.
+  open fn impliedFlags(): PolylineFlags => PolylineFlags.Default
+
+  // Sets the flags, keeping the bits this kind of polyline always has.
+  fn setFlags(value: PolylineFlags) {
+    this.flags = (PolylineFlags)((i32)value | (i32)this.impliedFlags())
+  }
+
+  fn isClosed(): bool =>
+    ((i32)this.flags & ((i32)PolylineFlags.ClosedPolylineOrClosedPolygonMeshInM
+      | (i32)PolylineFlags.ClosedPolygonMeshInN)) != 0
+
+  override fn objectName(): string => polylineDxfName
+}
+
+class Polyline2D : Polyline {
+  override fn objectType(): ObjectType => ObjectType.POLYLINE_2D
+}
+
+class Polyline3D : Polyline {
+  constructor() {
+    super()
+    this.flags = PolylineFlags.Polyline3D
+  }
+
+  override fn impliedFlags(): PolylineFlags => PolylineFlags.Polyline3D
+  override fn objectType(): ObjectType => ObjectType.POLYLINE_3D
+}
+
+class PolyfaceMesh : Polyline {
+  // The faces, after the vertices in the file.
+  let faces: List<VertexFaceRecord> = List<VertexFaceRecord>()
+
+  constructor() {
+    super()
+    this.flags = PolylineFlags.PolyfaceMesh
+  }
+
+  override fn impliedFlags(): PolylineFlags => PolylineFlags.PolyfaceMesh
+  override fn objectType(): ObjectType => ObjectType.POLYLINE_PFACE
+}
+
+class PolygonMesh : Polyline {
+  // DXF 73.
+  var mSmoothSurfaceDensity: i16 = 0i16
+  // DXF 71.
+  var mVertexCount: i16 = 0i16
+  // DXF 74.
+  var nSmoothSurfaceDensity: i16 = 0i16
+  // DXF 72.
+  var nVertexCount: i16 = 0i16
+
+  constructor() {
+    super()
+    this.flags = PolylineFlags.PolygonMesh
+  }
+
+  override fn impliedFlags(): PolylineFlags => PolylineFlags.PolygonMesh
+  override fn objectType(): ObjectType => ObjectType.POLYLINE_MESH
+}
