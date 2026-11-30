@@ -1,0 +1,42 @@
+// ACadSharp's DwgHandleReader (IO/DWG/DwgStreamReaders/DwgHandleReader.cs @4ef6c6a, MIT; see
+// libs/mercator/cad/NOTICE.md).
+import { List, Map } from "std.collections"
+import { Notification, NotificationType } from "../notification"
+import { DwgBitReader } from "./bitreader"
+
+// DwgHandleReader.Read: the object map, each handle to where its object starts (in the AcDbObjects section from
+// R2004, in the file before). The map comes in blocks: a big-endian short size, which is 2 for the last, empty one;
+// pairs of a handle delta and a signed offset delta, both modular chars, to at most 2032 bytes; a big-endian CRC.
+fn readHandleMap(reader: DwgBitReader, notifications: List<Notification>): Map<i53, i53> {
+  let objectMap = Map<i53, i53>()
+  while true {
+    var lastHandle: i53 = 0
+    var lastLocation: i53 = 0
+    let high = (i32)reader.readByte()
+    let size = (i32)(i16)((high << 8) | (i32)reader.readByte())
+    if size == 2 {
+      break
+    }
+    let startPosition = reader.position
+    var maxSectionOffset = size - 2
+    if maxSectionOffset > 2032 {
+      maxSectionOffset = 2032
+    }
+    let lastPosition = startPosition + maxSectionOffset
+    while reader.position < lastPosition {
+      let offset = reader.readModularChar()
+      lastHandle = lastHandle + offset
+      lastLocation = lastLocation + reader.readSignedModularChar()
+      if offset > 0 {
+        objectMap.set(lastHandle, lastLocation)
+      } else {
+        notifications.add(Notification(NotificationType.Warning,
+          "Negative offset: ${offset} for the handle: ${lastHandle}"))
+      }
+    }
+    // The CRC, most significant byte first; not checked.
+    reader.readByte()
+    reader.readByte()
+  }
+  return objectMap
+}

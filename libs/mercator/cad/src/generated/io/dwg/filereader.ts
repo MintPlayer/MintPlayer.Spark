@@ -33,10 +33,13 @@ function __pgByteSet(b: Uint8Array, i: number, v: number): void {
 }
 import { ACadVersion, versionFromName } from "../../types";
 import { CodePage, codePageFromIndex, findEncoding } from "../../text/codepages";
+import { DxfClassCollection } from "../../classes/dxfclass";
 import { Notification, NotificationType } from "../notification";
 import { Lz77Ac18Decompressor } from "./lz77ac18";
 import { DwgBitReader } from "./bitreader";
-import { DwgFileHeader, DwgFileHeaderAC15, DwgFileHeaderAC18, SectionDescriptor, SectionLocatorRecord, SectionPage, sectionLocatorByName } from "./sections";
+import { readClassesSection } from "./classesreader";
+import { readHandleMap } from "./handlereader";
+import { DwgFileHeader, DwgFileHeaderAC15, DwgFileHeaderAC18, SectionDescriptor, SectionLocatorRecord, SectionPage, sectionClasses, sectionHandles, sectionLocatorByName } from "./sections";
 import { BinaryReader, _pg_Bytes__copyTo, _pg_Bytes__slice } from "./__polyglot_std_binary";
 import { Encoding } from "./__polyglot_std_encoding";
 import { cp1252 } from "./__polyglot_std_encoding_cp1252";
@@ -65,6 +68,7 @@ export function decryptFileMetadata(data: Uint8Array): void {
         (data[i] = ((((i >>> 0) < data.length ? data[i]! : __pgByteOob()) | 0) ^ seed >> 16 & 0xff), (i >>> 0) < data.length || __pgByteOob());
     }
 }
+export let fileIdAC18: string = "AcFssFcAJMB\u{0}";
 export class DwgFileReader {
     data: Uint8Array;
     notifications: Notification[];
@@ -110,6 +114,21 @@ export class DwgFileReader {
         }
         return null;
     }
+    readClasses(): DxfClassCollection {
+        const classes = new DxfClassCollection();
+        readClassesSection(this.requiredSection(sectionClasses), this.fileHeader(), classes, this.notifications);
+        return classes;
+    }
+    readHandles(): Map<number, number> {
+        return readHandleMap(this.requiredSection(sectionHandles), this.notifications);
+    }
+    requiredSection(name: string): DwgBitReader {
+        const reader = this.sectionReader(name);
+        if (reader === null) {
+            throw new Error(`The DWG file has no ${name} section.`);
+        }
+        return reader;
+    }
     readFileHeader(): DwgFileHeader {
         const version = versionFromName(Encoding.ascii().decodeRange(this.data, 0, 6));
         if (version === ACadVersion.Unknown) {
@@ -154,8 +173,8 @@ export class DwgFileReader {
         decryptFileMetadata(metadata);
         reader.readBytes(20);
         const fileId = cp1252().decodeRange(metadata, 0, 12);
-        if (fileId !== "AcFssFcAJMB\u{0}") {
-            this.notify(`File validation failed, id should be : AcFssFcAJMB\u{0}, but is : ${fileId}`, NotificationType.Warning);
+        if (fileId !== fileIdAC18) {
+            this.notify(`File validation failed, id should be : ${fileIdAC18}, but is : ${fileId}`, NotificationType.Warning);
         }
         const meta = new BinaryReader(metadata);
         meta.position = 0x18;

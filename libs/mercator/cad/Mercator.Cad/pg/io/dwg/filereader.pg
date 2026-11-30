@@ -1,22 +1,30 @@
 // The file-structure half of ACadSharp's DwgReader (IO/DwgReader.cs @4ef6c6a, MIT; see libs/mercator/cad/NOTICE.md):
-// the file header, the R2004+ page map and section map, and the section buffers. The whole file is one Bytes buffer,
-// so an R13-R2000 section is read where it lies and an R2004+ section is decompressed once into a buffer of its own.
+// the file header, the R2004+ page map and section map, the section buffers, and the classes and handles sections.
+// The whole file is one Bytes buffer, so an R13-R2000 section is read where it lies and an R2004+ section is
+// decompressed once into a buffer of its own.
 import { Bytes, BinaryReader } from "std.binary"
 import { Encoding } from "std.encoding"
 import { cp1252 } from "std.encoding.cp1252"
-import { List } from "std.collections"
+import { List, Map } from "std.collections"
 import { ACadVersion, versionFromName } from "../../types"
 import { CodePage, codePageFromIndex, findEncoding } from "../../text/codepages"
+import { DxfClassCollection } from "../../classes/dxfclass"
 import { Notification, NotificationType } from "../notification"
 import { Lz77Ac18Decompressor } from "./lz77ac18"
 import { DwgBitReader } from "./bitreader"
+import { readClassesSection } from "./classesreader"
+import { readHandleMap } from "./handlereader"
 import {
   DwgFileHeader, DwgFileHeaderAC15, DwgFileHeaderAC18, SectionDescriptor, SectionLocatorRecord, SectionPage,
-  sectionLocatorByName
+  sectionClasses, sectionHandles, sectionLocatorByName
 } from "./sections"
 
 // A decompressed system page: the buffer, and how much of it the page filled.
 record SystemPage(data: Bytes, length: i32)
+
+// The file id at the start of the R2004+ metadata. Being a module-level let, it also brings `using static CadLib;` into
+// the C# file, which the class's reads of the section names in ./sections need (Polyglot#91).
+let fileIdAC18: string = "AcFssFcAJMB\0"
 
 class DwgFileReader {
   let data: Bytes
@@ -67,6 +75,25 @@ class DwgFileReader {
       return reader
     }
     return null
+  }
+
+  // readClasses: the classes section's DXF classes.
+  fn readClasses(): DxfClassCollection {
+    let classes = DxfClassCollection()
+    readClassesSection(this.requiredSection(sectionClasses), this.fileHeader(), classes, this.notifications)
+    return classes
+  }
+
+  // readHandles: the object map, each handle to where its object starts.
+  fn readHandles(): Map<i53, i53> => readHandleMap(this.requiredSection(sectionHandles), this.notifications)
+
+  // ACadSharp reads on into a null reader, and fails there.
+  private fn requiredSection(name: string): DwgBitReader {
+    let reader = this.sectionReader(name)
+    if reader == null {
+      throw Error("The DWG file has no ${name} section.")
+    }
+    return reader
   }
 
   private fn readFileHeader(): DwgFileHeader {
@@ -127,8 +154,8 @@ class DwgFileReader {
     reader.readBytes(20)
 
     let fileId = cp1252().decodeRange(metadata, 0, 12)
-    if fileId != "AcFssFcAJMB\0" {
-      this.notify("File validation failed, id should be : AcFssFcAJMB\0, but is : ${fileId}", NotificationType.Warning)
+    if fileId != fileIdAC18 {
+      this.notify("File validation failed, id should be : ${fileIdAC18}, but is : ${fileId}", NotificationType.Warning)
     }
     let meta = BinaryReader(metadata)
     // 0x0C, 0x10, 0x14: 0x00, 0x6C and 0x04.

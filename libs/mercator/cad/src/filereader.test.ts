@@ -76,4 +76,37 @@ describe('DWG file reader (filereader.pg, TypeScript build)', () => {
       expect(reader.notifications, name).toEqual([]);
     }
   });
+
+  it.skipIf(!samples)('reads the classes and the object map of every public sample DWG', () => {
+    for (const name of dwgs) {
+      const reader = new DwgFileReader(readFileSync(join(samples!, name)));
+      if (new TextDecoder('ascii').decode(reader.data.subarray(0, 6)) === 'AC1021') {
+        continue;
+      }
+      const header = reader.fileHeader();
+
+      // Every drawing since R14 has custom classes: the ones of its objects (DICTIONARYVAR, XRECORD, LAYOUT, ...).
+      const classes = reader.readClasses();
+      expect(classes.count, name).toBeGreaterThan(0);
+      for (let i = 0; i < classes.count; i++) {
+        const dxfClass = classes.at(i);
+        expect(dxfClass.dxfName, `${name} class ${i}`).toMatch(/^[A-Za-z0-9_]+$/);
+        expect(dxfClass.classNumber, `${name} ${dxfClass.dxfName}`).toBeGreaterThanOrEqual(500);
+        expect([0x1f2, 0x1f3], `${name} ${dxfClass.dxfName}`).toContain(dxfClass.itemClassId);
+        expect(classes.getByClassNumber(dxfClass.classNumber), `${name} ${dxfClass.dxfName}`).toBe(dxfClass);
+      }
+      expect(classes.getByName('dictionaryvar'), name).not.toBeNull();
+
+      // The object map: handle 1 is the block control object; every object starts inside the objects' bytes.
+      const handles = reader.readHandles();
+      expect(handles.size, name).toBeGreaterThan(10);
+      expect(handles.has(1), name).toBe(true);
+      const objectsLength =
+        header instanceof DwgFileHeaderAC18 ? reader.sectionReader(sectionAcDbObjects)!.length : reader.data.length;
+      for (const [handle, location] of handles) {
+        expect(location >= 0 && location < objectsLength, `${name} handle ${handle} at ${location}`).toBe(true);
+      }
+      expect(reader.notifications, name).toEqual([]);
+    }
+  });
 });

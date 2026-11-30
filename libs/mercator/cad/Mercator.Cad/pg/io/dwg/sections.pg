@@ -1,5 +1,6 @@
 // ACadSharp's DWG file headers and section maps (IO/DWG/FileHeaders and IO/DWG/DwgSectionDefinition.cs @4ef6c6a, MIT;
 // see libs/mercator/cad/NOTICE.md).
+import { Bytes } from "std.binary"
 import { List, Map } from "std.collections"
 import { ACadVersion } from "../../types"
 import { CodePage } from "../../text/codepages"
@@ -54,6 +55,19 @@ let fileHeaderEndSentinel: u8[] = [
   0x95u8, 0xA0u8, 0x4Eu8, 0x28u8, 0x99u8, 0x82u8, 0x1Au8, 0xE5u8,
   0x5Eu8, 0x41u8, 0xE0u8, 0x5Fu8, 0x9Du8, 0x3Au8, 0x4Du8, 0x00u8
 ]
+
+// DwgSectionIO.CheckSentinel: the 16 bytes read are the sentinel expected.
+fn sentinelMatches(found: Bytes, sentinel: u8[]): bool {
+  if found.length != sentinel.count {
+    return false
+  }
+  for i in 0..sentinel.count {
+    if found[i] != sentinel[i] {
+      return false
+    }
+  }
+  return true
+}
 
 // DwgSectionDefinition.GetSectionLocatorByName: an R13-R2000 section's locator number, or -1 when that format has none.
 fn sectionLocatorByName(name: string): i32 {

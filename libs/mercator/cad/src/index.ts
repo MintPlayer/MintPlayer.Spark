@@ -8,5 +8,8 @@ export * from './generated/io/dwg/crc';
 export * from './generated/io/dwg/lz77ac18';
 export * from './generated/io/dwg/bitreader';
 export * from './generated/io/notification';
+export * from './generated/classes/dxfclass';
 export * from './generated/io/dwg/sections';
+export * from './generated/io/dwg/handlereader';
+export * from './generated/io/dwg/classesreader';
 export * from './generated/io/dwg/filereader';
