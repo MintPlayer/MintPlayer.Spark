@@ -785,9 +785,11 @@ function tableEntityDifferences(t: TableEntity, sub: DxfEntity, content: boolean
     value(`${at} height`, cell.borderHeight, g(176));
     const style = cell.styleOverride;
     // 177 is a 16-bit group, so the twin has the low 16 bits of the flags, sign-extended: sample_AC1015's table 528,
-    // cell 4,2 has 0x2EEE0 in the DWG and -4384 (0xEEE0) in the twin. The overrides are found by the DWG's flags.
+    // cell 4,2 has 0x2EEE0 in the DWG and -4384 (0xEEE0) in the twin. R2007's twin writes all 32 bits as 91 instead
+    // (table 528, cell 4,0: 419439, 0x6666F, where R2004's has 177 26223). The overrides are found by the DWG's flags.
     const flags = style.overrideFlags;
-    value(`${at} override flags`, flags & 0xffff, g(177) & 0xffff);
+    if (groups.has(91)) value(`${at} override flags`, flags, g(91));
+    else value(`${at} override flags`, flags & 0xffff, g(177) & 0xffff);
     value(`${at} virtual edge`, cell.virtualEdgeFlag, g(178));
     value(`${at} rotation`, degrees(cell.rotation), g(145));
     if (groups.has(1)) {
@@ -1952,8 +1954,6 @@ describe('DWG object reader (objectreader.pg, TypeScript build)', () => {
     expect(dwgs.length).toBeGreaterThan(0);
     for (const name of dwgs) {
       const data = readFileSync(join(samples!, name));
-      // R2007's file header is not ported yet.
-      if (new TextDecoder('ascii').decode(data.subarray(0, 6)) === 'AC1021') continue;
       const { document, notifications } = readDwg(data);
       const errors = notifications.filter(n => n.type === NotificationType.Error).map(n => n.message);
       expect(errors, name).toEqual([]);
@@ -1974,7 +1974,7 @@ describe('DWG object reader (objectreader.pg, TypeScript build)', () => {
       const twin = join(samples!, name.replace(/\.dwg$/i, '_ascii.dxf'));
       const data = readFileSync(join(samples!, name));
       const version = new TextDecoder('ascii').decode(data.subarray(0, 6));
-      if (version === 'AC1021' || !existsSync(twin)) continue;
+      if (!existsSync(twin)) continue;
       const { document } = readDwg(data);
       const byHandle = new Map<number, Entity>();
       const records = new Set<number>();
@@ -2029,7 +2029,7 @@ describe('DWG object reader (objectreader.pg, TypeScript build)', () => {
       const twin = join(samples!, name.replace(/\.dwg$/i, '_ascii.dxf'));
       const data = readFileSync(join(samples!, name));
       const version = new TextDecoder('ascii').decode(data.subarray(0, 6));
-      if (version === 'AC1021' || !existsSync(twin)) continue;
+      if (!existsSync(twin)) continue;
       const { document } = readDwg(data);
       // Every object the document reaches: the table entries, the blocks and their entities, the root dictionary, and
       // from each of them its extension dictionary, a dictionary's entries and the reactors.

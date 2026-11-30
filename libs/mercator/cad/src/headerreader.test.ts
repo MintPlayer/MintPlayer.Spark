@@ -287,9 +287,6 @@ describe('DWG header section (headerreader.pg, TypeScript build)', () => {
     expect(dwgs.length).toBeGreaterThan(0);
     for (const name of dwgs) {
       const reader = new DwgFileReader(readFileSync(join(samples!, name)));
-      if (new TextDecoder('ascii').decode(reader.data.subarray(0, 6)) === 'AC1021') {
-        continue;
-      }
       const header = new CadHeader();
       const handles = reader.readHeader(header);
       expect(header.version, name).toBe(reader.fileHeader().version);
@@ -326,7 +323,7 @@ describe('DWG header section (headerreader.pg, TypeScript build)', () => {
   });
 
   // The samples' DXF twins: AutoCAD wrote each drawing as DWG and as DXF of the same version.
-  const twins = ['AC1015', 'AC1018', 'AC1024', 'AC1027', 'AC1032'];
+  const twins = ['AC1015', 'AC1018', 'AC1021', 'AC1024', 'AC1027', 'AC1032'];
   it.skipIf(!samples)('reads the same header variables as the DXF of the same drawing', () => {
     const mismatches: string[] = [];
     let compared = 0;

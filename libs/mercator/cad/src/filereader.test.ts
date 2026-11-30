@@ -38,10 +38,9 @@ describe('DWG file reader (filereader.pg, TypeScript build)', () => {
     expect(versionFromName('AC9999')).toBe(ACadVersion.Unknown);
   });
 
-  it('refuses an unknown version, R12 and earlier, and (for now) R2007', () => {
+  it('refuses an unknown version, and R12 and earlier', () => {
     expect(() => new DwgFileReader(file('PK\u0003\u0004..')).fileHeader()).toThrow('not a DWG drawing of a known version');
     expect(() => new DwgFileReader(file('AC1009')).fileHeader()).toThrow('File version not supported: 9');
-    expect(() => new DwgFileReader(file('AC1021')).fileHeader()).toThrow('R2007 (AC1021) is not supported yet');
   });
 
   // Real drawings: every .dwg under MERCATOR_S4_SAMPLES (spike S4's public samples), as AcadRoundTripTests reads them.
@@ -54,11 +53,6 @@ describe('DWG file reader (filereader.pg, TypeScript build)', () => {
     expect(dwgs.length).toBeGreaterThan(0);
     for (const name of dwgs) {
       const reader = new DwgFileReader(readFileSync(join(samples!, name)));
-      const version = new TextDecoder('ascii').decode(reader.data.subarray(0, 6));
-      if (version === 'AC1021') {
-        expect(() => reader.fileHeader(), name).toThrow('not supported yet');
-        continue;
-      }
       const header = reader.fileHeader();
       expect(header, name).toBeInstanceOf(DwgFileHeaderAC15);
       for (const [section, sentinel] of [
@@ -80,9 +74,6 @@ describe('DWG file reader (filereader.pg, TypeScript build)', () => {
   it.skipIf(!samples)('reads the classes and the object map of every public sample DWG', () => {
     for (const name of dwgs) {
       const reader = new DwgFileReader(readFileSync(join(samples!, name)));
-      if (new TextDecoder('ascii').decode(reader.data.subarray(0, 6)) === 'AC1021') {
-        continue;
-      }
       const header = reader.fileHeader();
 
       // Every drawing since R14 has custom classes: the ones of its objects (DICTIONARYVAR, XRECORD, LAYOUT, ...).

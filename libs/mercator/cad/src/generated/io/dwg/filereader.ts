@@ -36,13 +36,14 @@ import { CodePage, codePageFromIndex, findEncoding } from "../../text/codepages"
 import { DxfClassCollection } from "../../classes/dxfclass";
 import { Notification, NotificationType } from "../notification";
 import { Lz77Ac18Decompressor } from "./lz77ac18";
+import { Lz77Ac21Decompressor, reedSolomonDeinterleave } from "./lz77ac21";
 import { DwgBitReader } from "./bitreader";
 import { readClassesSection } from "./classesreader";
 import { readHandleMap } from "./handlereader";
 import { CadHeader } from "../../header/cadheader";
 import { DwgHeaderHandles } from "./headerhandles";
 import { DwgHeaderReader } from "./headerreader";
-import { DwgFileHeader, DwgFileHeaderAC15, DwgFileHeaderAC18, SectionDescriptor, SectionLocatorRecord, SectionPage, sectionAcDbObjects, sectionClasses, sectionHandles, sectionHeader, sectionLocatorByName } from "./sections";
+import { Dwg21CompressedMetadata, DwgFileHeader, DwgFileHeaderAC15, DwgFileHeaderAC18, DwgFileHeaderAC21, SectionDescriptor, SectionDescriptor21, SectionLocatorRecord, SectionPage, SectionPage21, sectionAcDbObjects, sectionClasses, sectionHandles, sectionHeader, sectionLocatorByName } from "./sections";
 import { BinaryReader, _pg_Bytes__copyTo, _pg_Bytes__slice } from "./__polyglot_std_binary";
 import { Encoding } from "./__polyglot_std_encoding";
 import { cp1252 } from "./__polyglot_std_encoding_cp1252";
@@ -56,6 +57,30 @@ export class SystemPage {
     equals(other: SystemPage): boolean {
         return this.data === other.data && this.length === other.length;
     }
+}
+export function alignedTo8(value: number): number {
+    return __pgCk53(__pgCk53(Math.trunc((__pgCk53(value + 7)) / 8)) * 8);
+}
+export function unicodeSectionName(data: Uint8Array, offset: number, length: number): string {
+    const units = (length / 2 | 0);
+    let kept = 0;
+    for (let i = 0; i < units; i++) {
+        if (__pgByteAt(data, (offset + Math.imul(2, i) | 0)) !== 0 || __pgByteAt(data, ((offset + Math.imul(2, i) | 0) + 1 | 0)) !== 0) {
+            kept = (kept + 1 | 0);
+        }
+    }
+    const text = __pgBytesNew(Math.imul(2, kept));
+    let at = 0;
+    for (let i = 0; i < units; i++) {
+        const low = __pgByteAt(data, (offset + Math.imul(2, i) | 0));
+        const high = __pgByteAt(data, ((offset + Math.imul(2, i) | 0) + 1 | 0));
+        if (low !== 0 || high !== 0) {
+            (text[at] = low, (at >>> 0) < text.length || __pgByteOob());
+            __pgByteSet(text, (at + 1 | 0), high);
+            at = (at + 2 | 0);
+        }
+    }
+    return Encoding.utf16le().decode(text);
 }
 export function sectionNameAt(data: Uint8Array, offset: number): string {
     let length = 0;
@@ -93,6 +118,14 @@ export class DwgFileReader {
     }
     sectionReader(name: string): (DwgBitReader | null) {
         const header = this.fileHeader();
+        const header21 = (header instanceof DwgFileHeaderAC21 ? header : null);
+        if (header21 !== null) {
+            const buffer = this.sectionBuffer21(header21, name);
+            if (buffer === null) {
+                return null;
+            }
+            return DwgBitReader.create(header.version, buffer, this.encoding);
+        }
         const header18 = (header instanceof DwgFileHeaderAC18 ? header : null);
         if (header18 !== null) {
             const buffer = this.sectionBuffer18(header18, name);
@@ -153,15 +186,17 @@ export class DwgFileReader {
         if ((version | 0) < (ACadVersion.AC1012 | 0)) {
             throw new Error(`File version not supported: ${(version | 0)}`);
         }
-        if (version === ACadVersion.AC1021) {
-            throw new Error("DWG R2007 (AC1021) is not supported yet.");
-        }
         const reader = DwgBitReader.create(version, this.data);
         reader.position = 6;
         if (version === ACadVersion.AC1012 || version === ACadVersion.AC1014 || version === ACadVersion.AC1015) {
             const header15 = new DwgFileHeaderAC15(version);
             this.readFileHeaderAC15(header15, reader);
             return header15;
+        }
+        if (version === ACadVersion.AC1021) {
+            const header21 = new DwgFileHeaderAC21(version);
+            this.readFileHeaderAC21(header21, reader);
+            return header21;
         }
         const header18 = new DwgFileHeaderAC18(version);
         this.readFileHeaderAC18(header18, reader);
@@ -212,6 +247,153 @@ export class DwgFileReader {
         header.crcSeed = meta.readU32();
         this.readPageMap(header);
         this.readSectionMap(header);
+    }
+    readFileHeaderAC21(header: DwgFileHeaderAC21, reader: DwgBitReader): void {
+        this.readFileMetaData(header, reader);
+        const encoded = reader.readBytes(0x400);
+        const decoded = __pgBytesNew(Math.imul(3, 239));
+        reedSolomonDeinterleave(encoded, decoded, 3, 239);
+        const lengths = new BinaryReader(decoded);
+        lengths.position = 0x18;
+        const compressedLength = lengths.readI32();
+        if (compressedLength < 0) {
+            throw new Error("The DWG R2007 file header's metadata is not compressed, which is not supported.");
+        }
+        const buffer = __pgBytesNew(0x110);
+        Lz77Ac21Decompressor.decompress(decoded, 32, compressedLength, buffer);
+        const values = new BinaryReader(buffer);
+        const meta = new Dwg21CompressedMetadata();
+        values.position = 0x18;
+        meta.pagesMapCorrectionFactor = __pgCk53(Number(values.readU64()));
+        values.position = 0x38;
+        meta.pagesMapOffset = __pgCk53(Number(values.readU64()));
+        values.position = 0x50;
+        meta.pagesMapSizeCompressed = __pgCk53(Number(values.readU64()));
+        meta.pagesMapSizeUncompressed = __pgCk53(Number(values.readU64()));
+        values.position = 0xB0;
+        meta.sectionsMapSizeCompressed = __pgCk53(Number(values.readU64()));
+        values.position = 0xC0;
+        meta.sectionsMapId = __pgCk53(Number(values.readU64()));
+        meta.sectionsMapSizeUncompressed = __pgCk53(Number(values.readU64()));
+        values.position = 0xD8;
+        meta.sectionsMapCorrectionFactor = __pgCk53(Number(values.readU64()));
+        header.compressedMetadata = meta;
+        const pageMap = this.pageBuffer21(meta.pagesMapOffset, meta.pagesMapSizeCompressed, meta.pagesMapSizeUncompressed, meta.pagesMapCorrectionFactor, 0xEF);
+        const pages = new BinaryReader(pageMap);
+        let offset: number = 0;
+        while (pages.position < pageMap.length) {
+            const size = __pgCk53(Number(pages.readI64()));
+            let id = __pgCk53(Number(pages.readI64()));
+            if (id < 0) {
+                id = __pgCk53(-id);
+            }
+            this.addRecord(header, new SectionLocatorRecord((id | 0), offset, size));
+            offset = __pgCk53(offset + size);
+        }
+        const sectionMapRecord = this.pageRecord(header, (meta.sectionsMapId | 0));
+        const sectionMap = this.pageBuffer21(sectionMapRecord.seeker, meta.sectionsMapSizeCompressed, meta.sectionsMapSizeUncompressed, meta.sectionsMapCorrectionFactor, 239);
+        this.readSectionMap21(header, sectionMap);
+    }
+    readSectionMap21(header: DwgFileHeaderAC21, sectionMap: Uint8Array): void {
+        const map = new BinaryReader(sectionMap);
+        while (map.position < sectionMap.length) {
+            const dataSize = __pgCk53(Number(map.readU64()));
+            const maxSize = __pgCk53(Number(map.readU64()));
+            const encrypted = (__pgCk53(Number(map.readU64())) | 0);
+            map.readU64();
+            const nameLength = (__pgCk53(Number(map.readI64())) | 0);
+            map.readU64();
+            const encoding = __pgCk53(Number(map.readU64()));
+            const pageCount = (__pgCk53(Number(map.readU64())) | 0);
+            let name = "";
+            if (nameLength > 0) {
+                name = unicodeSectionName(sectionMap, map.position, nameLength);
+                map.position = (map.position + nameLength | 0);
+            }
+            const pages: SectionPage21[] = [];
+            let currentOffset: number = 0;
+            for (let i = 0; i < pageCount; i++) {
+                const pageOffset = __pgCk53(Number(map.readU64()));
+                map.readI64();
+                const pageNumber = (__pgCk53(Number(map.readI64())) | 0);
+                const decompressedSize = __pgCk53(Number(map.readU64()));
+                const compressedSize = __pgCk53(Number(map.readU64()));
+                map.readU64();
+                map.readU64();
+                if (currentOffset < pageOffset) {
+                    pages.push(new SectionPage21(0, currentOffset, 0, __pgCk53(pageOffset - currentOffset), true));
+                }
+                pages.push(new SectionPage21(pageNumber, pageOffset, compressedSize, decompressedSize, false));
+                currentOffset = __pgCk53(pageOffset + decompressedSize);
+            }
+            if (nameLength > 0) {
+                if (header.sections21.has(name)) {
+                    throw new Error(`The DWG section '${name}' is listed twice.`);
+                }
+                header.sections21.set(name, new SectionDescriptor21(name, dataSize, maxSize, encrypted, encoding, pageCount, pages));
+            }
+        }
+    }
+    pageBuffer21(pageOffset: number, compressedSize: number, uncompressedSize: number, correctionFactor: number, blockSize: number): Uint8Array {
+        const totalSize = this.bufferSize(__pgCk53(alignedTo8(compressedSize) * correctionFactor), "system page");
+        const factor = ((((totalSize + blockSize | 0) - 1 | 0)) / blockSize | 0);
+        const encoded = this.fileBytes(__pgCk53(0x480 + pageOffset), this.bufferSize(__pgCk53(factor * 255), "system page"));
+        const decoded = __pgBytesNew(totalSize);
+        reedSolomonDeinterleave(encoded, decoded, factor, blockSize);
+        const decompressed = __pgBytesNew(this.bufferSize(uncompressedSize, "system page"));
+        Lz77Ac21Decompressor.decompress(decoded, 0, (compressedSize | 0), decompressed);
+        return decompressed;
+    }
+    sectionBuffer21(header: DwgFileHeaderAC21, name: string): (Uint8Array | null) {
+        const section = (header.sections21.get(name) ?? null);
+        if (section === null) {
+            return null;
+        }
+        let total: number = 0;
+        for (const page of (section).pages) {
+            total = __pgCk53(total + page.decompressedSize);
+        }
+        const buffer = __pgBytesNew(this.bufferSize(total, `section '${name}'`));
+        let end = 0;
+        for (const page of (section).pages) {
+            const size = (page.decompressedSize | 0);
+            if (!page.isEmpty) {
+                const located = this.pageRecord(header, page.pageNumber);
+                let pageBytes = this.fileBytes(__pgCk53(located.seeker + 0x480), this.bufferSize(located.size, `section '${name}'`));
+                if ((section).encoding === 4) {
+                    const blocks = this.bufferSize(__pgCk53(Math.trunc((__pgCk53(alignedTo8(page.compressedSize) + 250)) / 251)), `section '${name}'`);
+                    const decoded = __pgBytesNew(this.bufferSize(__pgCk53(blocks * 251), `section '${name}'`));
+                    reedSolomonDeinterleave(pageBytes, decoded, blocks, 251);
+                    pageBytes = decoded;
+                }
+                if (page.compressedSize !== page.decompressedSize) {
+                    const decompressed = __pgBytesNew(size);
+                    Lz77Ac21Decompressor.decompress(pageBytes, 0, (page.compressedSize | 0), decompressed);
+                    pageBytes = decompressed;
+                }
+                _pg_Bytes__copyTo(pageBytes, buffer, end, 0, size);
+            }
+            end = (end + size | 0);
+        }
+        return buffer;
+    }
+    fileBytes(offset: number, count: number): Uint8Array {
+        if (offset < 0) {
+            throw new Error(`The DWG offset ${offset} is outside the file (${this.data.length} bytes).`);
+        }
+        const bytes = __pgBytesNew(count);
+        if (offset < this.data.length) {
+            const available = __pgCk53(this.data.length - offset);
+            const copied = (available < count ? (available | 0) : count);
+            _pg_Bytes__copyTo(this.data, bytes, 0, (offset | 0), copied);
+        }
+        return bytes;
+    }
+    bufferSize(size: number, what: string): number {
+        if (size < 0 || size > 0x7FFFFFFF) {
+            throw new Error(`The DWG ${what} is ${size} bytes, more than a buffer can hold.`);
+        }
+        return (size | 0);
     }
     readFileMetaData(header: DwgFileHeaderAC18, reader: DwgBitReader): void {
         reader.advance(5);

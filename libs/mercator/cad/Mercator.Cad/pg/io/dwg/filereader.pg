@@ -1,7 +1,11 @@
 // The file-structure half of ACadSharp's DwgReader (IO/DwgReader.cs @4ef6c6a, MIT; see libs/mercator/cad/NOTICE.md):
-// the file header, the R2004+ page map and section map, the section buffers, and the classes and handles sections.
-// The whole file is one Bytes buffer, so an R13-R2000 section is read where it lies and an R2004+ section is
-// decompressed once into a buffer of its own.
+// the file header, the R2004+ page map and section map (R2007's in its own layout), the section buffers, and the
+// classes and handles sections. The whole file is one Bytes buffer, so an R13-R2000 section is read where it lies and
+// an R2004+ section is decompressed once into a buffer of its own.
+//
+// Where ACadSharp differs, all in malformed files: it reads past the end of the file as zeros, and so does this port
+// (fileBytes), but a buffer it would size past 2 GB (its uint and int casts wrap) is refused here; and an R2007 section
+// name of an odd number of bytes loses its last byte here, where .NET decodes it as U+FFFD.
 import { Bytes, BinaryReader } from "std.binary"
 import { Encoding } from "std.encoding"
 import { cp1252 } from "std.encoding.cp1252"
@@ -11,6 +15,7 @@ import { CodePage, codePageFromIndex, findEncoding } from "../../text/codepages"
 import { DxfClassCollection } from "../../classes/dxfclass"
 import { Notification, NotificationType } from "../notification"
 import { Lz77Ac18Decompressor } from "./lz77ac18"
+import { Lz77Ac21Decompressor, reedSolomonDeinterleave } from "./lz77ac21"
 import { DwgBitReader } from "./bitreader"
 import { readClassesSection } from "./classesreader"
 import { readHandleMap } from "./handlereader"
@@ -18,8 +23,9 @@ import { CadHeader } from "../../header/cadheader"
 import { DwgHeaderHandles } from "./headerhandles"
 import { DwgHeaderReader } from "./headerreader"
 import {
-  DwgFileHeader, DwgFileHeaderAC15, DwgFileHeaderAC18, SectionDescriptor, SectionLocatorRecord, SectionPage,
-  sectionAcDbObjects, sectionClasses, sectionHandles, sectionHeader, sectionLocatorByName
+  Dwg21CompressedMetadata, DwgFileHeader, DwgFileHeaderAC15, DwgFileHeaderAC18, DwgFileHeaderAC21, SectionDescriptor,
+  SectionDescriptor21, SectionLocatorRecord, SectionPage, SectionPage21, sectionAcDbObjects, sectionClasses,
+  sectionHandles, sectionHeader, sectionLocatorByName
 } from "./sections"
 
 // A decompressed system page: the buffer, and how much of it the page filled.
@@ -57,6 +63,13 @@ class DwgFileReader {
   // file has no such section.
   fn sectionReader(name: string): DwgBitReader? {
     let header = this.fileHeader()
+    if header is DwgFileHeaderAC21 header21 {
+      let buffer = this.sectionBuffer21(header21, name)
+      if buffer == null {
+        return null
+      }
+      return DwgBitReader.create(header.version, buffer, this.encoding)
+    }
     if header is DwgFileHeaderAC18 header18 {
       let buffer = this.sectionBuffer18(header18, name)
       if buffer == null {
@@ -127,15 +140,17 @@ class DwgFileReader {
     if (i32)version < (i32)ACadVersion.AC1012 {
       throw Error("File version not supported: ${(i32)version}")
     }
-    if version == ACadVersion.AC1021 {
-      throw Error("DWG R2007 (AC1021) is not supported yet.")
-    }
     let reader = DwgBitReader.create(version, this.data)
     reader.position = 6
     if version == ACadVersion.AC1012 || version == ACadVersion.AC1014 || version == ACadVersion.AC1015 {
       let header15 = DwgFileHeaderAC15(version)
       this.readFileHeaderAC15(header15, reader)
       return header15
+    }
+    if version == ACadVersion.AC1021 {
+      let header21 = DwgFileHeaderAC21(version)
+      this.readFileHeaderAC21(header21, reader)
+      return header21
     }
     let header18 = DwgFileHeaderAC18(version)
     this.readFileHeaderAC18(header18, reader)
@@ -204,6 +219,183 @@ class DwgFileReader {
 
     this.readPageMap(header)
     this.readSectionMap(header)
+  }
+
+  // readFileHeaderAC21: R2007. After the metadata of R2004 and later, 0x400 bytes whose first 3 * 239 are the
+  // compressed metadata, interleaved; the rest is check data (CRCs) that ACadSharp does not read.
+  private fn readFileHeaderAC21(header: DwgFileHeaderAC21, reader: DwgBitReader) {
+    this.readFileMetaData(header, reader)
+    let encoded = reader.readBytes(0x400)
+    let decoded = Bytes(3 * 239)
+    reedSolomonDeinterleave(encoded, decoded, 3, 239)
+    // 0x00, 0x08, 0x10: the CRC, an unknown key and the compressed data's CRC; 0x18: ComprLen; 0x1C: Length2.
+    let lengths = BinaryReader(decoded)
+    lengths.position = 0x18
+    let compressedLength = lengths.readI32()
+    // A negative ComprLen means the data is stored; ACadSharp throws NotImplementedException.
+    if compressedLength < 0 {
+      throw Error("The DWG R2007 file header's metadata is not compressed, which is not supported.")
+    }
+    let buffer = Bytes(0x110)
+    Lz77Ac21Decompressor.decompress(decoded, 32, compressedLength, buffer)
+
+    // 34 longs; the ones the maps need, by their offsets.
+    let values = BinaryReader(buffer)
+    let meta = Dwg21CompressedMetadata()
+    values.position = 0x18
+    meta.pagesMapCorrectionFactor = (i53)values.readU64()
+    values.position = 0x38
+    meta.pagesMapOffset = (i53)values.readU64()
+    values.position = 0x50
+    meta.pagesMapSizeCompressed = (i53)values.readU64()
+    meta.pagesMapSizeUncompressed = (i53)values.readU64()
+    values.position = 0xB0
+    meta.sectionsMapSizeCompressed = (i53)values.readU64()
+    values.position = 0xC0
+    meta.sectionsMapId = (i53)values.readU64()
+    meta.sectionsMapSizeUncompressed = (i53)values.readU64()
+    values.position = 0xD8
+    meta.sectionsMapCorrectionFactor = (i53)values.readU64()
+    header.compressedMetadata = meta
+
+    // The page map: each page's size and id (negated for some), in file order from 0x480.
+    let pageMap = this.pageBuffer21(meta.pagesMapOffset, meta.pagesMapSizeCompressed, meta.pagesMapSizeUncompressed,
+      meta.pagesMapCorrectionFactor, 0xEF)
+    let pages = BinaryReader(pageMap)
+    var offset: i53 = 0
+    while pages.position < pageMap.length {
+      let size = (i53)pages.readI64()
+      var id = (i53)pages.readI64()
+      if id < 0 {
+        id = -id
+      }
+      this.addRecord(header, SectionLocatorRecord((i32)id, offset, size))
+      offset = offset + size
+    }
+
+    let sectionMapRecord = this.pageRecord(header, (i32)meta.sectionsMapId)
+    let sectionMap = this.pageBuffer21(sectionMapRecord.seeker, meta.sectionsMapSizeCompressed,
+      meta.sectionsMapSizeUncompressed, meta.sectionsMapCorrectionFactor, 239)
+    this.readSectionMap21(header, sectionMap)
+  }
+
+  // The R2007 section map: each section, with its name in UTF-16 and its pages. A page whose offset is past the end of
+  // the pages before it follows a gap of zeros the file did not write. A section without a name is read and dropped.
+  private fn readSectionMap21(header: DwgFileHeaderAC21, sectionMap: Bytes) {
+    let map = BinaryReader(sectionMap)
+    while map.position < sectionMap.length {
+      let dataSize = (i53)map.readU64()
+      let maxSize = (i53)map.readU64()
+      let encrypted = (i32)((i53)map.readU64())
+      // 0x18: the hash code.
+      map.readU64()
+      let nameLength = (i32)((i53)map.readI64())
+      // 0x28: unknown.
+      map.readU64()
+      let encoding = (i53)map.readU64()
+      let pageCount = (i32)((i53)map.readU64())
+      var name = ""
+      if nameLength > 0 {
+        name = unicodeSectionName(sectionMap, map.position, nameLength)
+        map.position += nameLength
+      }
+      let pages = List<SectionPage21>()
+      var currentOffset: i53 = 0
+      for i in 0..pageCount {
+        let pageOffset = (i53)map.readU64()
+        // The page's size; the page map has it too.
+        map.readI64()
+        let pageNumber = (i32)((i53)map.readI64())
+        let decompressedSize = (i53)map.readU64()
+        let compressedSize = (i53)map.readU64()
+        // The checksum and the CRC.
+        map.readU64()
+        map.readU64()
+        if currentOffset < pageOffset {
+          pages.add(SectionPage21(0, currentOffset, 0, pageOffset - currentOffset, true))
+        }
+        pages.add(SectionPage21(pageNumber, pageOffset, compressedSize, decompressedSize, false))
+        currentOffset = pageOffset + decompressedSize
+      }
+      if nameLength > 0 {
+        if header.sections21.has(name) {
+          throw Error("The DWG section '${name}' is listed twice.")
+        }
+        header.sections21.set(name, SectionDescriptor21(name, dataSize, maxSize, encrypted, encoding, pageCount, pages))
+      }
+    }
+  }
+
+  // getPageBuffer: a system page of R2007 (the page map or the section map), interleaved in blocks of blockSize bytes,
+  // each padded to 255, then compressed. pageOffset is from 0x480.
+  private fn pageBuffer21(pageOffset: i53, compressedSize: i53, uncompressedSize: i53, correctionFactor: i53,
+      blockSize: i32): Bytes {
+    let totalSize = this.bufferSize(alignedTo8(compressedSize) * correctionFactor, "system page")
+    let factor = (totalSize + blockSize - 1) / blockSize
+    let encoded = this.fileBytes(0x480 + pageOffset, this.bufferSize((i53)factor * 255, "system page"))
+    let decoded = Bytes(totalSize)
+    reedSolomonDeinterleave(encoded, decoded, factor, blockSize)
+    let decompressed = Bytes(this.bufferSize(uncompressedSize, "system page"))
+    Lz77Ac21Decompressor.decompress(decoded, 0, (i32)compressedSize, decompressed)
+    return decompressed
+  }
+
+  // getSectionBuffer21: the section's pages in order, each interleaved when the section's encoding is 4 and
+  // decompressed when its sizes differ; a gap is zeros.
+  private fn sectionBuffer21(header: DwgFileHeaderAC21, name: string): Bytes? {
+    let section = header.sections21.get(name)
+    if section == null {
+      return null
+    }
+    var total: i53 = 0
+    for page in section.pages {
+      total = total + page.decompressedSize
+    }
+    let buffer = Bytes(this.bufferSize(total, "section '${name}'"))
+    var end = 0
+    for page in section.pages {
+      let size = (i32)page.decompressedSize
+      if !page.isEmpty {
+        let located = this.pageRecord(header, page.pageNumber)
+        var pageBytes = this.fileBytes(located.seeker + 0x480, this.bufferSize(located.size, "section '${name}'"))
+        if section.encoding == 4 {
+          let blocks = this.bufferSize((alignedTo8(page.compressedSize) + 250) / 251, "section '${name}'")
+          let decoded = Bytes(this.bufferSize((i53)blocks * 251, "section '${name}'"))
+          reedSolomonDeinterleave(pageBytes, decoded, blocks, 251)
+          pageBytes = decoded
+        }
+        if page.compressedSize != page.decompressedSize {
+          let decompressed = Bytes(size)
+          Lz77Ac21Decompressor.decompress(pageBytes, 0, (i32)page.compressedSize, decompressed)
+          pageBytes = decompressed
+        }
+        pageBytes.copyTo(buffer, end, 0, size)
+      }
+      end += size
+    }
+    return buffer
+  }
+
+  // `count` bytes of the file from `offset`; past its end they are zeros, as a stream reads them.
+  private fn fileBytes(offset: i53, count: i32): Bytes {
+    if offset < 0 {
+      throw Error("The DWG offset ${offset} is outside the file (${this.data.length} bytes).")
+    }
+    let bytes = Bytes(count)
+    if offset < (i53)this.data.length {
+      let available = (i53)this.data.length - offset
+      let copied = (if available < (i53)count { (i32)available } else { count })
+      this.data.copyTo(bytes, 0, (i32)offset, copied)
+    }
+    return bytes
+  }
+
+  // A buffer's size, refused when no buffer can hold it.
+  private fn bufferSize(size: i53, what: string): i32 {
+    if size < 0 || size > 0x7FFFFFFF {
+      throw Error("The DWG ${what} is ${size} bytes, more than a buffer can hold.")
+    }
+    return (i32)size
   }
 
   // readFileMetaData: 0x06 to 0x80 of an R2004+ file.
@@ -426,6 +618,32 @@ class DwgFileReader {
   private fn notify(message: string, type: NotificationType) {
     this.notifications.add(Notification(type, message))
   }
+}
+
+// A value rounded up to a multiple of 8, as ACadSharp's (v + 7) & ~7.
+fn alignedTo8(value: i53): i53 => ((value + 7) / 8) * 8
+
+// An R2007 section name: `length` bytes of UTF-16 at `offset`, without its NUL characters.
+fn unicodeSectionName(data: Bytes, offset: i32, length: i32): string {
+  let units = length / 2
+  var kept = 0
+  for i in 0..units {
+    if data[offset + 2 * i] != 0u8 || data[offset + 2 * i + 1] != 0u8 {
+      kept += 1
+    }
+  }
+  let text = Bytes(2 * kept)
+  var at = 0
+  for i in 0..units {
+    let low = data[offset + 2 * i]
+    let high = data[offset + 2 * i + 1]
+    if low != 0u8 || high != 0u8 {
+      text[at] = low
+      text[at + 1] = high
+      at += 2
+    }
+  }
+  return Encoding.utf16le().decode(text)
 }
 
 // The section name at `offset`: 64 bytes of Windows-1252, up to the first NUL.

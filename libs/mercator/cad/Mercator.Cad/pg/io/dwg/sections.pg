@@ -131,6 +131,49 @@ class SectionDescriptor {
   let isCompressed: bool => this.compressedCode == 2
 }
 
+// DwgLocalSectionMap of R2007: a page of a section (its number in the page map, where its data starts in the
+// section, its sizes), or a gap of zeros the file never wrote (isEmpty).
+record SectionPage21(pageNumber: i32, offset: i53, compressedSize: i53, decompressedSize: i53, isEmpty: bool)
+
+// DwgSectionDescriptor of R2007: a section, how its pages are stored, and its pages with the gaps between them.
+class SectionDescriptor21 {
+  let name: string
+  // ACadSharp's CompressedSize ("data size") and DecompressedSize ("max size").
+  let dataSize: i53
+  let maxSize: i53
+  let encrypted: i32
+  // 4: every page is Reed-Solomon encoded.
+  let encoding: i53
+  // The pages the file wrote; pages also holds the gaps.
+  let pageCount: i32
+  let pages: List<SectionPage21>
+
+  constructor(name: string, dataSize: i53, maxSize: i53, encrypted: i32, encoding: i53, pageCount: i32,
+      pages: List<SectionPage21>) {
+    this.name = name
+    this.dataSize = dataSize
+    this.maxSize = maxSize
+    this.encrypted = encrypted
+    this.encoding = encoding
+    this.pageCount = pageCount
+    this.pages = pages
+  }
+}
+
+// Dwg21CompressedMetadata: the R2007 file header's metadata, once decoded and decompressed; the page map and section
+// map are found from it. The other 18 values (CRCs, seeds and constants) are not kept.
+class Dwg21CompressedMetadata {
+  var pagesMapCorrectionFactor: i53 = 0
+  // Relative to 0x480, as every page's offset.
+  var pagesMapOffset: i53 = 0
+  var pagesMapSizeCompressed: i53 = 0
+  var pagesMapSizeUncompressed: i53 = 0
+  var sectionsMapCorrectionFactor: i53 = 0
+  var sectionsMapId: i53 = 0
+  var sectionsMapSizeCompressed: i53 = 0
+  var sectionsMapSizeUncompressed: i53 = 0
+}
+
 // DwgFileHeader: what every DWG version's file header has.
 open class DwgFileHeader {
   let version: ACadVersion
@@ -180,5 +223,17 @@ open class DwgFileHeaderAC18 : DwgFileHeaderAC15 {
   constructor(version: ACadVersion) {
     super(version)
     this.descriptors = Map<string, SectionDescriptor>()
+  }
+}
+
+// DwgFileHeaderAC21 (R2007): the metadata of R2004 and later, its compressed metadata, and its sections, whose pages
+// are laid out differently from R2004's.
+class DwgFileHeaderAC21 : DwgFileHeaderAC18 {
+  var compressedMetadata: Dwg21CompressedMetadata? = null
+  let sections21: Map<string, SectionDescriptor21>
+
+  constructor(version: ACadVersion) {
+    super(version)
+    this.sections21 = Map<string, SectionDescriptor21>()
   }
 }

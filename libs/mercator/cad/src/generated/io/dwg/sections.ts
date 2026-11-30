@@ -57,6 +57,23 @@ export class SectionPage {
         return this.pageNumber === other.pageNumber && this.compressedSize === other.compressedSize && this.offset === other.offset && this.decompressedSize === other.decompressedSize && this.seeker === other.seeker && this.isEmpty === other.isEmpty;
     }
 }
+export class SectionPage21 {
+    pageNumber: number;
+    offset: number;
+    compressedSize: number;
+    decompressedSize: number;
+    isEmpty: boolean;
+    constructor(pageNumber: number, offset: number, compressedSize: number, decompressedSize: number, isEmpty: boolean) {
+        this.pageNumber = pageNumber;
+        this.offset = offset;
+        this.compressedSize = compressedSize;
+        this.decompressedSize = decompressedSize;
+        this.isEmpty = isEmpty;
+    }
+    equals(other: SectionPage21): boolean {
+        return this.pageNumber === other.pageNumber && this.offset === other.offset && this.compressedSize === other.compressedSize && this.decompressedSize === other.decompressedSize && this.isEmpty === other.isEmpty;
+    }
+}
 export function sentinelMatches(found: Uint8Array, sentinel: number[]): boolean {
     if (found.length !== sentinel.length) {
         return false;
@@ -135,6 +152,34 @@ export class SectionDescriptor {
     }
     
 }
+export class SectionDescriptor21 {
+    name: string;
+    dataSize: number;
+    maxSize: number;
+    encrypted: number;
+    encoding: number;
+    pageCount: number;
+    pages: SectionPage21[];
+    constructor(name: string, dataSize: number, maxSize: number, encrypted: number, encoding: number, pageCount: number, pages: SectionPage21[]) {
+        this.name = name;
+        this.dataSize = dataSize;
+        this.maxSize = maxSize;
+        this.encrypted = encrypted;
+        this.encoding = encoding;
+        this.pageCount = pageCount;
+        this.pages = pages;
+    }
+}
+export class Dwg21CompressedMetadata {
+    pagesMapCorrectionFactor: number = 0;
+    pagesMapOffset: number = 0;
+    pagesMapSizeCompressed: number = 0;
+    pagesMapSizeUncompressed: number = 0;
+    sectionsMapCorrectionFactor: number = 0;
+    sectionsMapId: number = 0;
+    sectionsMapSizeCompressed: number = 0;
+    sectionsMapSizeUncompressed: number = 0;
+}
 export class DwgFileHeader {
     version: ACadVersion;
     maintenanceVersion: number = 0;
@@ -175,5 +220,13 @@ export class DwgFileHeaderAC18 extends DwgFileHeaderAC15 {
     constructor(version: ACadVersion) {
         super(version);
         this.descriptors = new Map<string, SectionDescriptor>();
+    }
+}
+export class DwgFileHeaderAC21 extends DwgFileHeaderAC18 {
+    compressedMetadata: (Dwg21CompressedMetadata | null) = null;
+    sections21: Map<string, SectionDescriptor21>;
+    constructor(version: ACadVersion) {
+        super(version);
+        this.sections21 = new Map<string, SectionDescriptor21>();
     }
 }
