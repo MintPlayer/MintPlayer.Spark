@@ -84,19 +84,21 @@ the stage (D25).
     block records and root dictionary.
   - The owner: "I'll do the phone test later" (S13 on a phone). I walk them through it when they ask, the dev host's
     LAN or tunnel access included.
-  - Batch 4 started, not committed: DIMENSION (all seven kinds and ARC_DIMENSION), LEADER, TOLERANCE, SHAPE, MLINE,
-    VIEWPORT and HATCH.
-    - Done so far:
-      - `entities/viewport.pg`;
-      - ShadePlotMode moved to `tables/views.pg`, so the viewport and plot settings both import it;
-      - a layout's last active viewport (DXF 331).
-    - Check each of these ACadSharp readings against the twins before porting it:
-      - a dimension's flags bit 1, which the ODA specification gives as DXF 70's 32 and ACadSharp ignores;
-      - a leader's text height and width, which ACadSharp skips after AC1021;
-      - MLINE's closed flag;
-      - R13–R14 LEADER, where ACadSharp writes DIMGAP into the shared default dimension style. Don't port that.
+  - ~~Batch 4 started, not committed.~~ Done in the entry below.
+  - ~~**NEXT:** me: batch 4, then batch 5; the owner: S13 on a phone.~~ Carried into the entry below.
+- 2026-11-30, the DWG reader, batch 4 (`8698297b9`; local, not pushed). It adds the seven DIMENSIONs and ARC_DIMENSION,
+  LEADER, TOLERANCE, SHAPE, MLINE, VIEWPORT (with a layout's last active viewport) and HATCH.
+  - The twins check every new type but ARC_DIMENSION, which the samples do not have.
+  - The four ACadSharp readings, checked against the twins (PRD §5.3):
+    - A dimension's bit 1 is DXF 70's 32, as the ODA specification has it. Every twin dimension has the 32.
+    - A multiline's open/closed short is its whole 71. ACadSharp drops the cap bits.
+    - ACadSharp is right that an R2010+ leader has no annotation box. Read anyway, it puts the bits after it off.
+    - R13–R14's leader DIMGAP is dropped, not written into the shared style.
+  - Two more ways the twins differ from the DWGs:
+    - a leader's hook line start;
+    - the AC1015 viewports' regenerated ACAD_XREC_ROUNDTRIP records.
   - **NEXT:**
-    - Me: batch 4, then batch 5 (MULTILEADER, IMAGE, WIPEOUT, PDFUNDERLAY, MESH, REGION/3DSOLID, ACAD_TABLE).
+    - Me: batch 5 (MULTILEADER, IMAGE, WIPEOUT, PDFUNDERLAY, MESH, REGION/3DSOLID, ACAD_TABLE).
     - Then R2007 (AC1021), the DXF reader, the writers, and S4's conformance.
     - The owner: S13 on a phone (PRD §9 item 8), when they are ready.
 
@@ -143,7 +145,7 @@ the stage (D25).
     - [x] DWG sections: file header, page and section maps, classes, handles, header (the samples' AC1014–AC1018 and AC1024–AC1032);
     - [x] DWG objects, first slice: the document model, the tables, DICTIONARY and the common entities;
     - [x] batches 1–3 (log, 2026-11-30);
-    - [ ] batch 4: dimensions, leaders, tolerances, shapes, multilines, viewports, hatches (started);
+    - [x] batch 4: dimensions, leaders, tolerances, shapes, multilines, viewports, hatches (log, 2026-11-30);
     - [ ] batch 5: multileaders, images, wipeouts, PDF underlays, meshes, regions and 3D solids, tables;
     - [ ] R2007 (AC1021): its file header, LZ77 AC21 and Reed-Solomon;
     - [ ] the DXF reader;
