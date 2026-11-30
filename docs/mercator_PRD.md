@@ -419,7 +419,7 @@ run with `MERCATOR_BENCH=1`.
 
 ### 5.3 Our DWG reader against its DXF twins (Stage 1, 2026-11-30)
 
-**Where it stands** (`1b745db61`, not pushed; the plan lists what remains):
+**Where it stands** (`0afe5af50`, not pushed; the plan lists what remains):
 - **Versions:** every public sample DWG in ACadSharp's `samples` (AC1014 to AC1032) reads without an error, R2007 aside.
   R2007 (AC1021) is refused with an error until its file header (LZ77 AC21, Reed-Solomon) is ported.
 - **Sections:** the file header, the page and section maps, classes, handles, the header and the objects.
@@ -427,13 +427,14 @@ run with `MERCATOR_BENCH=1`.
   - tables: the control objects and their APPID, BLOCK_HEADER, DIMSTYLE, LAYER, LTYPE, STYLE, UCS, VIEW, VPORT and
     VP_ENT_HDR entries;
   - objects: DICTIONARY, ACDBDICTIONARYWDFLT, MLINESTYLE, MLEADERSTYLE, LAYOUT, PLOTSETTINGS, GROUP, XRECORD,
-    ACDBPLACEHOLDER, DICTIONARYVAR, SCALE, SORTENTSTABLE, DBCOLOR, IMAGEDEF, IMAGEDEF_REACTOR, RASTERVARIABLES and
-    PDFDEFINITION;
+    ACDBPLACEHOLDER, DICTIONARYVAR, SCALE, SORTENTSTABLE, DBCOLOR, IMAGEDEF, IMAGEDEF_REACTOR, RASTERVARIABLES,
+    PDFDEFINITION and TABLESTYLE;
   - entities: TEXT, ATTRIB, ATTDEF, BLOCK, ENDBLK, SEQEND, INSERT, MINSERT, ARC, CIRCLE, LINE, POINT, MTEXT,
     LWPOLYLINE, ELLIPSE, SPLINE, SOLID, TRACE, 3DFACE, RAY, XLINE, the four heavy POLYLINEs and their VERTEXes, the
     seven DIMENSIONs and ARC_DIMENSION, LEADER, TOLERANCE, SHAPE, MLINE, VIEWPORT, HATCH, IMAGE, WIPEOUT, PDFUNDERLAY,
-    MESH, REGION, 3DSOLID, BODY and MULTILEADER (with its own context). The samples have no ARC_DIMENSION and no BODY,
-    so these are the two types the twins do not check.
+    MESH, REGION, 3DSOLID, BODY, MULTILEADER (with its own context) and ACAD_TABLE (the older cell format until R2007,
+    the table content from R2010). The samples have no ARC_DIMENSION and no BODY, so these are the two types the
+    twins do not check.
   - Any other type is read as far as its common data, as an unknown, with one NotImplemented notification per type.
     The builder drops it.
 
@@ -443,8 +444,11 @@ run with `MERCATOR_BENCH=1`.
 - `objectreader.test.ts` compares field by field:
   - every entity of the types read;
   - every object reached from the tables, the block records and the root dictionary.
-- The twins are not exact copies, and the test allows for nine things:
+- The twins are not exact copies, and the test allows for thirteen things:
   - AutoCAD gave some dictionary entries new handles, so an entry not found by its handle is found by its name.
+  - AutoCAD regenerated an anonymous block under a new handle: sample_AC1015's *U25 is 102F in the DWG and 1496 in the
+    twin, sample_AC1024's E9E and 1318. Its entities in the twin are not compared, and a table cell's block is
+    compared by name.
   - Three XRecords hold per-save data and are compared only in part: ACAD_LAST_SAVED_VERSION_INFO (300–303, GUIDs and
     the path), DWGPROPS (40, the total editing time) and ACDB_RECOMPOSE_DATA, to which the AC1024–AC1032 twins add
     their table style.
@@ -466,6 +470,15 @@ run with `MERCATOR_BENCH=1`.
   - From AC1018 the DWG keeps binary ACIS (SAB), which AutoCAD writes into the DXF as SAT text. The test compares the
     SAB header with the SAT one (version, body count, flags, product and ACIS version), and checks that the data end at
     SAB's end-of-data marker, which is where the reader cuts them. SAB writes 0 for the record count that SAT gives.
+  - Tables and table styles: the twins write the older format in every version. From R2010 the DWG has the table
+    content and cell styles instead, so a cell's merge is compared through the merged ranges, its text through its
+    value, and its older-format flags and overrides are not compared. Three more allowances:
+    - A cell's override flags (177) are a 16-bit group, so the twin has their low 16 bits only. sample_AC1015's table
+      528, cell 4,2 has 0x2EEE0 in the DWG and -4384 (0xEEE0) in the twin.
+    - AutoCAD leaves a cell's visibility override out of the twin. In sample_AC1015's table 528, cell 4,0 has bit 0x4000
+      and no 289. The visibility is compared where the twin has it.
+    - From R2010 a table style's fill of no colour is the CMC method 0xC8 (None). sample_AC1024's TABLESTYLE 87 has 46
+      colours C8000000. ACadSharp reads them as RGB 0,0,0, and so does the port; the twin writes index 7.
 
 **ACadSharp defects the reader fixes.** Each has a comment in the `.pg` file, and the twins are the evidence:
 
@@ -483,6 +496,8 @@ run with `MERCATOR_BENCH=1`.
 | R13–R14 LEADER | writes the leader's DIMGAP into its dimension style, which other entities share | dropped |
 | PDFDEFINITION, R2007+ | reads its file name and page from the object stream, where R2007+ keeps no strings | from the string stream, as every other string. The AC1024–AC1032 samples' PDFDEFINITION matches its twin's DXF 1 and 2. |
 | Section and page maps | loops or misreads on a zero page size, a page past its section, duplicates, a negative size | refuses the file |
+| ACAD_TABLE | its readers drop the templates of a value's object, a cell's style override and a content's format, so their handles are never resolved, and its content template ignores a block content's block; a content's attribute template throws when built | resolved and kept; attributes read and not kept. sample_AC1024's table A35 cells 1,3 and 1,4 hold my_block and *U25, as the twin's 340 has them. |
+| ACAD_TABLE, pre-R2010 cell | its text style override is read and dropped | kept as the cell's style override's text style |
 
 The DWG keeps TDCREATE and TDUPDATE in universal time: the DWG's TDCREATE is the twin's $TDUCREATE, an hour before
 its local $TDCREATE. `cadheader.pg` says so where the dates are declared.
@@ -496,6 +511,9 @@ its local $TDCREATE. `cadheader.pg` says so where the dates are declared.
   sample_AC1027's SPLINE 434 has 2 fit points in the DWG and 4 control points in the twin. The test checks it through
   the end points and the tangent directions.
 - **An XRECORD handle given as hexadecimal text** fails past 53 bits, the largest handle both builds hold exactly.
+- **The None colour method (0xC8)** reads as RGB 0,0,0, as in ACadSharp, whose Color has no None. R2010+ table
+  styles use it for a fill of no colour (above); their fill-on flag is not read from R2010 either, so a renderer that
+  fills only when the flag is on draws no fill.
 
 **Polyglot gaps** filed in MintPlayer/MintPlayer.Polyglot while porting. All are still open, and each is worked around
 in the `.pg` files:
@@ -507,6 +525,7 @@ in the `.pg` files:
 - #94: a `std.strings` call through a type parameter is not lowered.
 - #95: union cases cannot be built outside their module, so `make…` factories build them.
 - #96: C# CS0136 for a pattern variable reused in one function.
+- #99: an enum member named like a TypeScript global is refused. CadValueType's String and Date are Text and DateTime.
 - #97: TS, a literal after `??` on an `i64?` stays a number.
 - #98: a second import from the same module is ignored.
 - #99: TS refuses an enum member named after a global (`String`). ACadSharp's `GroupCodeValueType.String` is `Text`.

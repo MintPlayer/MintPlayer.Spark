@@ -99,7 +99,7 @@ the stage (D25).
     - the AC1015 viewports' regenerated ACAD_XREC_ROUNDTRIP records.
   - ~~**NEXT:** me: batch 5, then R2007, the DXF reader, the writers and S4's conformance; the owner: S13 on a phone.~~
     Carried into the entry below.
-- 2026-11-30, the DWG reader, batch 5 so far (`e009a995c`, `e9a0352e8`, `1b745db61`; local, not pushed).
+- 2026-11-30, the DWG reader, batch 5 (`e009a995c`, `e9a0352e8`, `1b745db61`, `0afe5af50`; local, not pushed).
   - It adds:
     - IMAGE and WIPEOUT;
     - PDFUNDERLAY with its PDFDEFINITION;
@@ -115,9 +115,21 @@ the stage (D25).
       - AC1018 and AC1024 keep binary SAB, which AutoCAD writes into the DXF as SAT. They are checked through the
         header and the end-of-data marker.
   - Polyglot#89 has a new comment: a second shape of the same dropped literal suffix.
+  - ~~**NEXT:** me: the rest of batch 5 (ACAD_TABLE, with TABLESTYLE, CELLSTYLEMAP, TABLECONTENT and TABLEGEOMETRY).~~
+    Done in `0afe5af50`. ACadSharp's DWG reader reads ACAD_TABLE and TABLESTYLE; it has no reader for a standalone
+    CELLSTYLEMAP, TABLECONTENT or TABLEGEOMETRY, so neither has the port.
+    - **ACAD_TABLE:** the older cell format until R2007, the table content from R2010. The table also keeps what
+      ACadSharp's readers drop: a value's object, a cell's block and its style override.
+    - **TABLESTYLE:** the row styles until R2007, the cell styles from R2010.
+    - The twins write the older format in every version. Every sample's two tables and its table style match them,
+      with three allowances (PRD §5.3):
+      - the 16-bit 177;
+      - visibility overrides AutoCAD leaves out;
+      - R2010's None fill colour, which reads as RGB 0 as in ACadSharp.
+    - Also fixed: the multileader's arrowheads are read through R2007 (ACadSharp's R2007Pre), not only before it.
+    - Polyglot#99 (an enum member named String) is worked around.
   - **NEXT:**
-    - Me: the rest of batch 5 (ACAD_TABLE, with TABLESTYLE, CELLSTYLEMAP, TABLECONTENT and TABLEGEOMETRY).
-    - Then R2007 (AC1021), the DXF reader, the writers, and S4's conformance.
+    - Me: R2007 (AC1021), then the DXF reader, the writers, and S4's conformance.
     - The owner: S13 on a phone (PRD §9 item 8), when they are ready.
 
 ## Stage 0: foundations and spikes (PR 1, `feat/mercator-stage-0`)
