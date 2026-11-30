@@ -419,7 +419,7 @@ run with `MERCATOR_BENCH=1`.
 
 ### 5.3 Our DWG reader against its DXF twins (Stage 1, 2026-11-30)
 
-**Where it stands** (`8698297b9`, not pushed; the plan lists what remains):
+**Where it stands** (`e9a0352e8`, not pushed; the plan lists what remains):
 - **Versions:** every public sample DWG in ACadSharp's `samples` (AC1014 to AC1032) reads without an error, R2007 aside.
   R2007 (AC1021) is refused with an error until its file header (LZ77 AC21, Reed-Solomon) is ported.
 - **Sections:** the file header, the page and section maps, classes, handles, the header and the objects.
@@ -427,11 +427,13 @@ run with `MERCATOR_BENCH=1`.
   - tables: the control objects and their APPID, BLOCK_HEADER, DIMSTYLE, LAYER, LTYPE, STYLE, UCS, VIEW, VPORT and
     VP_ENT_HDR entries;
   - objects: DICTIONARY, ACDBDICTIONARYWDFLT, MLINESTYLE, MLEADERSTYLE, LAYOUT, PLOTSETTINGS, GROUP, XRECORD,
-    ACDBPLACEHOLDER, DICTIONARYVAR, SCALE, SORTENTSTABLE, DBCOLOR, IMAGEDEF, IMAGEDEF_REACTOR and RASTERVARIABLES;
+    ACDBPLACEHOLDER, DICTIONARYVAR, SCALE, SORTENTSTABLE, DBCOLOR, IMAGEDEF, IMAGEDEF_REACTOR, RASTERVARIABLES and
+    PDFDEFINITION;
   - entities: TEXT, ATTRIB, ATTDEF, BLOCK, ENDBLK, SEQEND, INSERT, MINSERT, ARC, CIRCLE, LINE, POINT, MTEXT,
     LWPOLYLINE, ELLIPSE, SPLINE, SOLID, TRACE, 3DFACE, RAY, XLINE, the four heavy POLYLINEs and their VERTEXes, the
-    seven DIMENSIONs and ARC_DIMENSION, LEADER, TOLERANCE, SHAPE, MLINE, VIEWPORT and HATCH. The samples have no
-    ARC_DIMENSION, so it is the one type the twins do not check.
+    seven DIMENSIONs and ARC_DIMENSION, LEADER, TOLERANCE, SHAPE, MLINE, VIEWPORT, HATCH, IMAGE, WIPEOUT, PDFUNDERLAY,
+    MESH, REGION, 3DSOLID and BODY. The samples have no ARC_DIMENSION and no BODY, so these are the two types the twins
+    do not check.
   - Any other type is read as far as its common data, as an unknown, with one NotImplemented notification per type.
     The builder drops it.
 
@@ -441,7 +443,7 @@ run with `MERCATOR_BENCH=1`.
 - `objectreader.test.ts` compares field by field:
   - every entity of the types read;
   - every object reached from the tables, the block records and the root dictionary.
-- The twins are not exact copies, and the test allows for five things:
+- The twins are not exact copies, and the test allows for eight things:
   - AutoCAD gave some dictionary entries new handles, so an entry not found by its handle is found by its name.
   - Three XRecords hold per-save data and are compared only in part: ACAD_LAST_SAVED_VERSION_INFO (300–303, GUIDs and
     the path), DWGPROPS (40, the total editing time) and ACDB_RECOMPOSE_DATA, to which the AC1024–AC1032 twins add
@@ -454,6 +456,14 @@ run with `MERCATOR_BENCH=1`.
     last vertex, which is the style's arrow size. From R2010 the DWG has no annotation box (40, 41), and the twin's
     box comes from the annotation.
   - A true colour that the twin writes as an index only is not compared (the palette item below).
+  - A wipeout's polygonal boundary has one vertex more in the twin, which repeats the first to close it. In
+    sample_AC1015's WIPEOUT 44D the DWG has four vertices and the twin five, the fifth (−0.5, 0.5) again.
+  - The SAT header's date, the last of the header's three counted strings: every twin has it empty, while
+    sample_AC1015's DWG keeps "Tue Dec  2 10:27:20 2025". The rest of that sample's three solids match byte for byte,
+    once the twin's caret escapes are undone and the DWG's "\r\n" line ends are compared as "\n".
+  - From AC1018 the DWG keeps binary ACIS (SAB), which AutoCAD writes into the DXF as SAT text. The test compares the
+    SAB header with the SAT one (version, body count, flags, product and ACIS version), and checks that the data end at
+    SAB's end-of-data marker, which is where the reader cuts them. SAB writes 0 for the record count that SAT gives.
 
 **ACadSharp defects the reader fixes.** Each has a comment in the `.pg` file, and the twins are the evidence:
 
@@ -469,6 +479,7 @@ run with `MERCATOR_BENCH=1`.
 | MLEADERSTYLE | property changed (295) before annotative (296) | annotative first: the samples' style named Annotative then reads 296 = 1 in every version |
 | MLINE flags | keeps Closed alone for a closed multiline and HasVertices alone for an open one, dropping the cap bits | the short as it is: sample MLINE 3A6 reads 5 (HasVertices and NoStartCaps), as its twin's 71 has it |
 | R13–R14 LEADER | writes the leader's DIMGAP into its dimension style, which other entities share | dropped |
+| PDFDEFINITION, R2007+ | reads its file name and page from the object stream, where R2007+ keeps no strings | from the string stream, as every other string. The AC1024–AC1032 samples' PDFDEFINITION matches its twin's DXF 1 and 2. |
 | Section and page maps | loops or misreads on a zero page size, a page past its section, duplicates, a negative size | refuses the file |
 
 The DWG keeps TDCREATE and TDUPDATE in universal time: the DWG's TDCREATE is the twin's $TDUCREATE, an hour before
