@@ -1,0 +1,59 @@
+// ACadSharp's Insert and Seqend (Entities/Insert.cs, Entities/Seqend.cs @4ef6c6a, MIT; see
+// libs/mercator/cad/NOTICE.md).
+//
+// Where ACadSharp differs: the attributes are a plain list and the SEQEND a field of the insert, where ACadSharp
+// keeps both in a SeqendCollection.
+import { List } from "std.collections"
+import { ObjectType } from "../types"
+import { XYZ, axisZ, xyzZero } from "../math/points"
+import { BlockRecord } from "../blocks/blockrecord"
+import { Entity } from "./entity"
+import { AttributeEntity } from "./text"
+
+// The DXF name of an insert and of a grid of them (ACadSharp's DxfFileToken.EntityInsert). Being a module-level let,
+// it also brings `using static CadLib;` into the C# file, which the classes' reads of the shared points in
+// ../math/points need (Polyglot#91).
+let insertDxfName: string = "INSERT"
+
+// The SEQEND entity that closes the attributes of an insert, or the vertices of a polyline.
+class Seqend : Entity {
+  override fn objectType(): ObjectType => ObjectType.SEQEND
+  override fn objectName(): string => "SEQEND"
+}
+
+// A reference to a block, with the values of its attributes; with more than one row or column, a grid of them
+// (MINSERT).
+class Insert : Entity {
+  // The values of the block's attributes.
+  let attributes: List<AttributeEntity> = List<AttributeEntity>()
+  // The block referenced (DXF 2); null until a reader or the caller sets it.
+  var block: BlockRecord? = null
+  // DXF 70.
+  var columnCount: u16 = 1u16
+  // DXF 44.
+  var columnSpacing: f64 = 0.0
+  // DXF 10.
+  var insertPoint: XYZ = xyzZero
+  // DXF 210.
+  var normal: XYZ = axisZ
+  // In radians (DXF 50).
+  var rotation: f64 = 0.0
+  // DXF 71.
+  var rowCount: u16 = 1u16
+  // DXF 45.
+  var rowSpacing: f64 = 0.0
+  // The SEQEND after the attributes; null when there are none.
+  var seqend: Seqend? = null
+  // DXF 41, 42 and 43.
+  var xScale: f64 = 1.0
+  var yScale: f64 = 1.0
+  var zScale: f64 = 1.0
+
+  // MINSERT for a grid of more than one reference, INSERT otherwise.
+  override fn objectType(): ObjectType => if this.isMultiple() { ObjectType.MINSERT } else { ObjectType.INSERT }
+  override fn objectName(): string => insertDxfName
+
+  fn isMultiple(): bool => this.rowCount > 1u16 || this.columnCount > 1u16
+
+  fn hasAttributes(): bool => this.attributes.count > 0
+}

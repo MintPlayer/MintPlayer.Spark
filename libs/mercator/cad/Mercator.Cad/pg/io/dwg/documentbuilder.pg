@@ -1,0 +1,857 @@
+// ACadSharp's object templates and document builder (IO/Templates/*.cs, IO/CadDocumentBuilder.cs and
+// IO/DWG/DwgDocumentBuilder.cs @4ef6c6a, MIT; see libs/mercator/cad/NOTICE.md). A template holds an object read from
+// the file with the handles it refers to. Once every object is read, the builder resolves those handles into
+// references, and puts the tables, blocks and entities together into the document.
+//
+// Where ACadSharp differs:
+// - One map holds the templates by handle, and the object is the template's. ACadSharp keeps a second map of the
+//   objects, a map entry per object that the S13 budget has no room for (Mercator PRD §5).
+// - The templates are not generic: Polyglot can neither test nor cast to a type parameter. A table's template knows
+//   the control object's type, and the builder adds the entries to the table of that type.
+// - Only the templates the object reader has so far. Book colors, materials, layouts, proxy graphics and the data
+//   storage are not resolved.
+// - Unknown entities and objects are never kept, as with ACadSharp's default KeepUnknownEntities and
+//   KeepUnknownNonGraphicalObjects (false).
+// - A notification has no exception attached, and a failure ACadSharp throws from the build is a notification here.
+import "std.strings"
+import { List, Map, Set } from "std.collections"
+import { ObjectType } from "../../types"
+import { Notification, NotificationType } from "../notification"
+import {
+  AppId, CadDictionary, CadObject, ExtendedData, ExtendedDataRecord, NonGraphicalObject, TableEntry,
+  UnknownNonGraphicalObject
+} from "../../cadobject"
+import { Table } from "../../tables/table"
+import { Layer } from "../../tables/layer"
+import {
+  LineType, LineTypeSegment, lineTypeByBlockName, lineTypeByLayerName, lineTypeContinuousName
+} from "../../tables/linetype"
+import { TextStyle } from "../../tables/textstyle"
+import { Entity } from "../../entities/entity"
+import { AttributeBase, AttributeEntity, MText, TextEntity } from "../../entities/text"
+import { Insert, Seqend } from "../../entities/insert"
+import { UnknownEntity } from "../../entities/unknownentity"
+import { Block, BlockEnd, BlockRecord, blockAnonymousPrefix, blockModelSpaceName, blockPaperSpaceName } from "../../blocks/blockrecord"
+import { CadDocument } from "../../document"
+import { DwgHeaderHandles } from "./headerhandles"
+
+// The subclass marker of every table (DxfSubclassMarker.Table), which a duplicate entry's error names. Being a
+// module-level let, it also brings `using static CadLib;` into the C# file, which the reads of the line type and block
+// names need (Polyglot#91).
+let tableSubclassMarker: string = "AcDbSymbolTable"
+
+// A handle as ACadSharp prints a ulong?: the number, or nothing for null.
+fn dwgHandleText(handle: i53?): string {
+  if handle != null {
+    return "${handle}"
+  }
+  return ""
+}
+
+// The extended data of one application, before its AppId is found.
+class ExtendedDataTemplate {
+  let appHandle: i53
+  let records: List<ExtendedDataRecord>
+
+  constructor(appHandle: i53, records: List<ExtendedDataRecord>) {
+    this.appHandle = appHandle
+    this.records = records
+  }
+}
+
+// CadTemplate: an object and the handles it refers to.
+open class CadTemplate {
+  let cadObject: CadObject
+  // The owner's handle; null for an entity in model or paper space that has none (entity mode 1 or 2).
+  var ownerHandle: i53? = null
+  var xDictHandle: i53? = null
+  // The persistent reactors, each once; null while there are none.
+  var reactorHandles: List<i53>? = null
+  // The extended data by application, in the order read; null while there is none.
+  var extendedData: List<ExtendedDataTemplate>? = null
+  var hasDsBinaryData: bool = false
+  private var built: bool = false
+
+  constructor(cadObject: CadObject) {
+    this.cadObject = cadObject
+  }
+
+  // ReactorsHandles is a set in ACadSharp: a handle read twice is kept once.
+  fn addReactorHandle(handle: i53) {
+    let known = this.reactorHandles
+    if known != null {
+      for item in known {
+        if item == handle {
+          return
+        }
+      }
+      known.add(handle)
+      return
+    }
+    let created = List<i53>()
+    created.add(handle)
+    this.reactorHandles = created
+  }
+
+  // EDataTemplate is a dictionary in ACadSharp: a second block for the same application throws, and the object is
+  // not read.
+  fn addExtendedData(appHandle: i53, records: List<ExtendedDataRecord>) {
+    let known = this.extendedData
+    if known != null {
+      for item in known {
+        if item.appHandle == appHandle {
+          throw Error("An item with the same key has already been added. Key: ${appHandle}")
+        }
+      }
+      known.add(ExtendedDataTemplate(appHandle, records))
+      return
+    }
+    let created = List<ExtendedDataTemplate>()
+    created.add(ExtendedDataTemplate(appHandle, records))
+    this.extendedData = created
+  }
+
+  // Build: resolves the handles, once.
+  fn build(builder: DwgDocumentBuilder) {
+    if this.built {
+      return
+    }
+    this.built = true
+    this.buildCore(builder)
+  }
+
+  // build: the extension dictionary, the reactors and the extended data.
+  open fn buildCore(builder: DwgDocumentBuilder) {
+    let dictionary = builder.cadObject(this.xDictHandle) as CadDictionary
+    if dictionary != null {
+      dictionary.owner = this.cadObject
+      this.cadObject.xDictionary = dictionary
+    }
+    let reactors = this.reactorHandles
+    if reactors != null {
+      for handle in reactors {
+        let reactor = builder.cadObject(handle)
+        if reactor != null {
+          this.cadObject.addReactor(reactor)
+        } else {
+          builder.notify(NotificationType.Warning, "Reactor with handle ${handle} not found")
+        }
+      }
+    }
+    let data = this.extendedData
+    if data != null {
+      for item in data {
+        let app = builder.cadObject(item.appHandle) as AppId
+        if app != null {
+          this.cadObject.addExtendedData(ExtendedData(app, item.records))
+        } else {
+          builder.notify(NotificationType.Warning, "AppId in extended data with handle ${item.appHandle} not found")
+        }
+      }
+    }
+  }
+}
+
+// CadEntityTemplate: an entity, its layer and line type, and its neighbours in an R13–R2000 entity list.
+open class CadEntityTemplate : CadTemplate {
+  let entity: Entity
+  // 0 the owner's handle follows, 1 paper space, 2 model space.
+  var entityMode: u8 = 0u8
+  var layerHandle: i53? = null
+  var lineTypeHandle: i53? = null
+  // 0 ByLayer, 1 ByBlock, 2 Continuous, 3 the line type of lineTypeHandle; -1 before R2000, which has no flags.
+  var ltypeFlags: i32 = -1
+  var prevEntity: i53? = null
+  var nextEntity: i53? = null
+
+  constructor(entity: Entity) {
+    super(entity)
+    this.entity = entity
+  }
+
+  override fn buildCore(builder: DwgDocumentBuilder) {
+    super.buildCore(builder)
+    let layer = builder.layerReference(this.layerHandle, "", this.entity)
+    if layer != null {
+      this.entity.layer = layer
+    }
+    var lineTypeName = ""
+    if this.ltypeFlags == 0 {
+      lineTypeName = lineTypeByLayerName
+    } else if this.ltypeFlags == 1 {
+      lineTypeName = lineTypeByBlockName
+    } else if this.ltypeFlags == 2 {
+      lineTypeName = lineTypeContinuousName
+    }
+    let lineType = builder.lineTypeReference(this.lineTypeHandle, lineTypeName, this.entity)
+    if lineType != null {
+      this.entity.lineType = lineType
+    }
+  }
+}
+
+// CadTextEntityTemplate: a TEXT, an attribute or an MTEXT, and its text style.
+open class CadTextEntityTemplate : CadEntityTemplate {
+  var styleHandle: i53? = null
+
+  constructor(entity: Entity) {
+    super(entity)
+  }
+
+  override fn buildCore(builder: DwgDocumentBuilder) {
+    super.buildCore(builder)
+    let style = builder.textStyleReference(this.styleHandle, "", this.entity)
+    if style != null {
+      if this.entity is TextEntity text {
+        text.style = style
+      } else if this.entity is MText mText {
+        mText.style = style
+      }
+    }
+  }
+}
+
+// CadAttributeTemplate: an attribute or attribute definition, with the template of its multiline text.
+class CadAttributeTemplate : CadTextEntityTemplate {
+  var mTextTemplate: CadTextEntityTemplate? = null
+
+  constructor(attribute: AttributeBase) {
+    super(attribute)
+  }
+
+  override fn buildCore(builder: DwgDocumentBuilder) {
+    super.buildCore(builder)
+    let mText = this.mTextTemplate
+    if mText != null {
+      mText.build(builder)
+    }
+  }
+}
+
+// CadInsertTemplate: an INSERT or MINSERT, its block, attributes and SEQEND.
+class CadInsertTemplate : CadEntityTemplate {
+  let insert: Insert
+  var hasAtts: bool = false
+  var ownedObjectsCount: i32 = 0
+  var blockHeaderHandle: i53? = null
+  // R13–R2000: the first and last attribute.
+  var firstAttributeHandle: i53? = null
+  var endAttributeHandle: i53? = null
+  var seqendHandle: i53? = null
+  // R2004+: the attributes, each once; null while there are none.
+  var ownedHandles: List<i53>? = null
+
+  constructor(insert: Insert) {
+    super(insert)
+    this.insert = insert
+  }
+
+  fn addOwnedHandle(handle: i53) {
+    let known = this.ownedHandles
+    if known != null {
+      for item in known {
+        if item == handle {
+          return
+        }
+      }
+      known.add(handle)
+      return
+    }
+    let created = List<i53>()
+    created.add(handle)
+    this.ownedHandles = created
+  }
+
+  override fn buildCore(builder: DwgDocumentBuilder) {
+    super.buildCore(builder)
+    let block = builder.blockRecordReference(this.blockHeaderHandle, "", this.insert)
+    if block != null {
+      this.insert.block = block
+    } else {
+      builder.notify(NotificationType.Warning,
+        "Block ${dwgHandleText(this.blockHeaderHandle)} |  not found for Insert ${this.insert.handle}")
+    }
+    let seqend = builder.cadObject(this.seqendHandle) as Seqend
+    if seqend != null {
+      seqend.owner = this.insert
+      this.insert.seqend = seqend
+    }
+    let first = this.firstAttributeHandle
+    if first != null {
+      for entity in builder.entityChain(first, this.endAttributeHandle ?? 0) {
+        if entity is AttributeEntity attribute {
+          this.addAttribute(attribute)
+        }
+      }
+      return
+    }
+    let owned = this.ownedHandles
+    if owned != null {
+      for handle in owned {
+        let attribute = builder.cadObject(handle) as AttributeEntity
+        if attribute != null {
+          this.addAttribute(attribute)
+        }
+      }
+    }
+  }
+
+  private fn addAttribute(attribute: AttributeEntity) {
+    attribute.owner = this.insert
+    this.insert.attributes.add(attribute)
+  }
+}
+
+// CadTableEntryTemplate: an entry of a table; built before the other objects.
+open class CadTableEntryTemplate : CadTemplate {
+  constructor(entry: TableEntry) {
+    super(entry)
+  }
+}
+
+// CadBlockRecordTemplate: a block record, its BLOCK and ENDBLK, and its entities.
+class CadBlockRecordTemplate : CadTableEntryTemplate {
+  // (`record` is a Polyglot keyword.)
+  let blockRecord: BlockRecord
+  var beginBlockHandle: i53? = null
+  var endBlockHandle: i53? = null
+  // R13–R2000: the first and last entity of the block's list.
+  var firstEntityHandle: i53? = null
+  var lastEntityHandle: i53? = null
+  // R2004+: the block's entities.
+  let ownedHandles: List<i53> = List<i53>()
+
+  constructor(blockRecord: BlockRecord) {
+    super(blockRecord)
+    this.blockRecord = blockRecord
+  }
+
+  // SetBlockToRecord: the BLOCK read from the file takes the place of the record's own, with the flags, base point,
+  // paths and comments the record was read with; the record takes the block's name.
+  fn setBlockToRecord(builder: DwgDocumentBuilder) {
+    let block = builder.cadObject(this.beginBlockHandle) as Block
+    if block != null {
+      let name = block.name
+      if !name.isEmpty() {
+        this.blockRecord.name = name
+      }
+      let read = this.blockRecord.blockEntity
+      block.flags = read.flags
+      block.basePoint = read.basePoint
+      block.xRefPath = read.xRefPath
+      block.comments = read.comments
+      block.isUnloaded = read.isUnloaded
+      this.blockRecord.blockEntity = block
+    }
+    let blockEnd = builder.cadObject(this.endBlockHandle) as BlockEnd
+    if blockEnd != null {
+      this.blockRecord.blockEnd = blockEnd
+    }
+    this.ensureCorrectNaming(builder, builder.headerHandles.modelSpace, blockModelSpaceName)
+    this.ensureCorrectNaming(builder, builder.headerHandles.paperSpace, blockPaperSpaceName)
+  }
+
+  override fn buildCore(builder: DwgDocumentBuilder) {
+    super.buildCore(builder)
+    let first = this.firstEntityHandle ?? 0
+    if first != 0 {
+      for entity in builder.entityChain(first, this.lastEntityHandle ?? 0) {
+        this.addEntity(entity)
+      }
+      return
+    }
+    for handle in this.ownedHandles {
+      let child = builder.cadObject(handle) as Entity
+      if child != null {
+        this.addEntity(child)
+      }
+    }
+  }
+
+  // An unknown entity is left out. An entity the record has already is too: ACadSharp's owned handles are a set.
+  private fn addEntity(entity: Entity) {
+    if entity is UnknownEntity unknown {
+      return
+    }
+    if entity.owner == this.blockRecord {
+      return
+    }
+    entity.owner = this.blockRecord
+    this.blockRecord.entities.add(entity)
+  }
+
+  private fn ensureCorrectNaming(builder: DwgDocumentBuilder, handle: i53?, expected: string) {
+    let name = this.blockRecord.name
+    if this.blockRecord.handle == (handle ?? -1) && name.toUpper() != expected.toUpper() {
+      builder.notify(NotificationType.Warning, "Invalid name for ${name} changed to ${expected}")
+      this.blockRecord.name = expected
+    }
+  }
+}
+
+// CadLayerTemplate: a layer and its line type.
+class CadLayerTemplate : CadTableEntryTemplate {
+  let layer: Layer
+  var lineTypeHandle: i53? = null
+
+  constructor(layer: Layer) {
+    super(layer)
+    this.layer = layer
+  }
+
+  override fn buildCore(builder: DwgDocumentBuilder) {
+    super.buildCore(builder)
+    let lineType = builder.lineTypeReference(this.lineTypeHandle, "", this.layer)
+    if lineType != null {
+      this.layer.lineType = lineType
+    } else {
+      builder.notify(NotificationType.Warning,
+        "Linetype with handle ${dwgHandleText(this.lineTypeHandle)} could not be found for layer ${this.layer.name}")
+    }
+  }
+}
+
+// A segment of a line type, and the handle of its text style.
+class LineTypeSegmentTemplate {
+  let segment: LineTypeSegment = LineTypeSegment()
+  var styleHandle: i53? = null
+}
+
+// CadLineTypeTemplate: a line type and its segments.
+class CadLineTypeTemplate : CadTableEntryTemplate {
+  let lineType: LineType
+  let segmentTemplates: List<LineTypeSegmentTemplate> = List<LineTypeSegmentTemplate>()
+
+  constructor(lineType: LineType) {
+    super(lineType)
+    this.lineType = lineType
+  }
+
+  override fn buildCore(builder: DwgDocumentBuilder) {
+    super.buildCore(builder)
+    for item in this.segmentTemplates {
+      let style = builder.cadObject(item.styleHandle) as TextStyle
+      if style != null {
+        item.segment.style = style
+      }
+      this.lineType.segments.add(item.segment)
+    }
+  }
+}
+
+// CadDictionaryTemplate: a dictionary and its entries' names and handles.
+class CadDictionaryTemplate : CadTemplate {
+  let dictionary: CadDictionary
+  private let entries: Map<string, i53> = Map<string, i53>()
+
+  constructor(dictionary: CadDictionary) {
+    super(dictionary)
+    this.dictionary = dictionary
+  }
+
+  // Entries is a dictionary in ACadSharp: a name read twice throws, and the dictionary is not read.
+  fn addEntry(name: string, handle: i53) {
+    if this.entries.has(name) {
+      throw Error("An item with the same key has already been added. Key: ${name}")
+    }
+    this.entries.set(name, handle)
+  }
+
+  // The first dictionary without an owner becomes the root. ACadSharp tests for the named object dictionary's handle
+  // first, and then takes the dictionary either way.
+  override fn buildCore(builder: DwgDocumentBuilder) {
+    super.buildCore(builder)
+    if (this.ownerHandle ?? -1) == 0 && builder.document.rootDictionary == null {
+      builder.document.rootDictionary = this.dictionary
+    }
+    for name in this.entries.keys() {
+      let handle = this.entries.get(name) ?? 0
+      let entry = builder.cadObject(handle) as NonGraphicalObject
+      if entry != null {
+        if entry.name.isEmpty() {
+          entry.name = name
+        }
+        if this.dictionary.add(entry.name, entry) == false {
+          builder.notify(NotificationType.Error,
+            "Error when trying to add the entry ${entry.name} to ${this.dictionary.name}|${this.dictionary.handle}")
+        }
+      } else {
+        builder.notify(NotificationType.Warning,
+          "Entry not found ${name}|${handle} for dictionary ${this.dictionary.name}|${this.dictionary.handle}")
+      }
+    }
+  }
+}
+
+// CadTableTemplate: a table's control object and its entries' handles.
+class CadTableTemplate : CadTemplate {
+  // The control object's type, LAYER_CONTROL_OBJ for the layers.
+  let kind: ObjectType
+  let entryHandles: List<i53> = List<i53>()
+  // The block table only (CadBlockCtrlObjectTemplate): *Model_Space and *Paper_Space, which it does not count.
+  var modelSpaceHandle: i53? = null
+  var paperSpaceHandle: i53? = null
+
+  constructor(table: CadObject) {
+    super(table)
+    this.kind = table.objectType()
+  }
+
+  override fn buildCore(builder: DwgDocumentBuilder) {
+    super.buildCore(builder)
+    builder.addTableEntries(this)
+  }
+}
+
+// DwgDocumentBuilder: the templates read, and the document they are built into.
+class DwgDocumentBuilder {
+  let document: CadDocument
+  let headerHandles: DwgHeaderHandles
+  let notifications: List<Notification>
+  let blockRecordTemplates: List<CadBlockRecordTemplate> = List<CadBlockRecordTemplate>()
+  // The tables the reader found; each replaces the empty one when its control object is read.
+  var appIds: Table<AppId> = Table<AppId>(ObjectType.APPID_CONTROL_OBJ)
+  var blockRecords: Table<BlockRecord> = Table<BlockRecord>(ObjectType.BLOCK_CONTROL_OBJ)
+  var layers: Table<Layer> = Table<Layer>(ObjectType.LAYER_CONTROL_OBJ)
+  var lineTypes: Table<LineType> = Table<LineType>(ObjectType.LTYPE_CONTROL_OBJ)
+  var textStyles: Table<TextStyle> = Table<TextStyle>(ObjectType.STYLE_CONTROL_OBJ)
+  // The highest handle read; an object without one gets the next.
+  var initialHandSeed: i53 = 0
+  private let templates: Map<i53, CadTemplate> = Map<i53, CadTemplate>()
+  private let dictionaryTemplates: List<CadDictionaryTemplate> = List<CadDictionaryTemplate>()
+  private let tableTemplates: Map<i53, CadTableTemplate> = Map<i53, CadTableTemplate>()
+  private let tableEntryTemplates: List<CadTemplate> = List<CadTemplate>()
+  private let objectTemplates: List<CadTemplate> = List<CadTemplate>()
+  private let unassignedTemplates: List<CadTemplate> = List<CadTemplate>()
+
+  constructor(document: CadDocument, headerHandles: DwgHeaderHandles, notifications: List<Notification>) {
+    this.document = document
+    this.headerHandles = headerHandles
+    this.notifications = notifications
+  }
+
+  fn notify(type: NotificationType, message: string) {
+    this.notifications.add(Notification(type, message))
+  }
+
+  // AddTemplate: a template read; one without a handle, or with a handle read before, waits for createMissingHandles.
+  fn addTemplate(template: CadTemplate) {
+    if this.addToMap(template) == false {
+      return
+    }
+    if template is CadDictionaryTemplate dictionary {
+      this.dictionaryTemplates.add(dictionary)
+    } else if template is CadTableTemplate table {
+      this.tableTemplates.set(template.cadObject.handle, table)
+    } else if template is CadTableEntryTemplate entry {
+      this.tableEntryTemplates.add(entry)
+    } else {
+      this.objectTemplates.add(template)
+    }
+  }
+
+  fn hasTemplate(handle: i53): bool => this.templates.has(handle)
+
+  // TryGetCadObject: the object with the handle; null for none, for 0, and for an unknown entity or object.
+  fn cadObject(handle: i53?): CadObject? {
+    let key = handle ?? 0
+    if key == 0 {
+      return null
+    }
+    let template = this.templates.get(key)
+    if template == null {
+      return null
+    }
+    let found = template.cadObject
+    if found is UnknownEntity unknownEntity {
+      return null
+    }
+    if found is UnknownNonGraphicalObject unknownObject {
+      return null
+    }
+    return found
+  }
+
+  // GetObjectTemplate<CadEntityTemplate>: the entity template with the handle; null for none, and for a template of
+  // another kind, where ACadSharp's cast throws.
+  fn entityTemplate(handle: i53): CadEntityTemplate? => this.templates.get(handle) as CadEntityTemplate
+
+  // getEntitiesCollection: the entities from `first` to `end`, each followed by its next entity, or by the one with
+  // the next handle when it names none.
+  fn entityChain(first: i53, end: i53): List<Entity> {
+    let chain = List<Entity>()
+    var current = this.entityTemplate(first)
+    if current == null {
+      this.notify(NotificationType.Warning, "Leading entity with handle ${first} not found.")
+      current = this.entityTemplate(end)
+    }
+    while true {
+      let template = current
+      if template == null {
+        break
+      }
+      let entity = template.entity
+      chain.add(entity)
+      if entity.handle == end {
+        break
+      }
+      current = this.entityTemplate(template.nextEntity ?? entity.handle + 1)
+    }
+    return chain
+  }
+
+  // getTableReference<Layer>: the layer with the handle, else the one with the name.
+  fn layerReference(handle: i53?, name: string, referrer: CadObject): Layer? {
+    let byHandle = this.cadObject(handle) as Layer
+    if byHandle != null {
+      return byHandle
+    }
+    let index = if name.isEmpty() { -1 } else { this.layers.indexOf(name) }
+    if index >= 0 {
+      return this.layers.at(index)
+    }
+    this.referenceNotFound("Layer", handle, name, referrer)
+    return null
+  }
+
+  // getTableReference<LineType>.
+  fn lineTypeReference(handle: i53?, name: string, referrer: CadObject): LineType? {
+    let byHandle = this.cadObject(handle) as LineType
+    if byHandle != null {
+      return byHandle
+    }
+    let index = if name.isEmpty() { -1 } else { this.lineTypes.indexOf(name) }
+    if index >= 0 {
+      return this.lineTypes.at(index)
+    }
+    this.referenceNotFound("LineType", handle, name, referrer)
+    return null
+  }
+
+  // getTableReference<TextStyle>.
+  fn textStyleReference(handle: i53?, name: string, referrer: CadObject): TextStyle? {
+    let byHandle = this.cadObject(handle) as TextStyle
+    if byHandle != null {
+      return byHandle
+    }
+    let index = if name.isEmpty() { -1 } else { this.textStyles.indexOf(name) }
+    if index >= 0 {
+      return this.textStyles.at(index)
+    }
+    this.referenceNotFound("TextStyle", handle, name, referrer)
+    return null
+  }
+
+  // getTableReference<BlockRecord>.
+  fn blockRecordReference(handle: i53?, name: string, referrer: CadObject): BlockRecord? {
+    let byHandle = this.cadObject(handle) as BlockRecord
+    if byHandle != null {
+      return byHandle
+    }
+    let index = if name.isEmpty() { -1 } else { this.blockRecords.indexOf(name) }
+    if index >= 0 {
+      return this.blockRecords.at(index)
+    }
+    this.referenceNotFound("BlockRecord", handle, name, referrer)
+    return null
+  }
+
+  // The table's entries by their handles, each handle once; only entries of the table's type are added.
+  fn addTableEntries(template: CadTableTemplate) {
+    let seen = Set<i53>()
+    for handle in template.entryHandles {
+      if seen.add(handle) {
+        this.addTableEntry(template.kind, handle)
+      }
+    }
+    if template.kind == ObjectType.BLOCK_CONTROL_OBJ {
+      let modelSpace = this.cadObject(template.modelSpaceHandle) as BlockRecord
+      if modelSpace != null {
+        this.addBlockRecord(modelSpace)
+      }
+      let paperSpace = this.cadObject(template.paperSpaceHandle) as BlockRecord
+      if paperSpace != null {
+        this.addBlockRecord(paperSpace)
+      }
+    }
+  }
+
+  // BuildDocument.
+  fn buildDocument() {
+    this.createMissingHandles()
+    for template in this.blockRecordTemplates {
+      template.setBlockToRecord(this)
+    }
+    this.registerTables()
+    this.buildTables()
+    this.buildDictionaries()
+    for template in this.tableEntryTemplates {
+      template.build(this)
+    }
+    for template in this.objectTemplates {
+      template.build(this)
+    }
+    this.updateHeader()
+  }
+
+  // addToMap.
+  private fn addToMap(template: CadTemplate): bool {
+    let handle = template.cadObject.handle
+    if handle == 0 {
+      this.unassignedTemplates.add(template)
+      return false
+    }
+    if this.templates.has(handle) {
+      this.notify(NotificationType.Warning, "Repeated handle found ${handle}.")
+      template.cadObject.handle = 0
+      this.unassignedTemplates.add(template)
+      return false
+    }
+    if handle > this.initialHandSeed {
+      this.initialHandSeed = handle
+    }
+    this.templates.set(handle, template)
+    return true
+  }
+
+  // createMissingHandles: each object without a handle gets the one after the highest.
+  private fn createMissingHandles() {
+    for template in this.unassignedTemplates {
+      template.cadObject.handle = this.initialHandSeed + 1
+      this.addTemplate(template)
+    }
+    this.unassignedTemplates.clear()
+  }
+
+  // RegisterTables: the document takes the tables read.
+  private fn registerTables() {
+    this.document.appIds = this.appIds
+    this.document.textStyles = this.textStyles
+    this.document.lineTypes = this.lineTypes
+    this.document.layers = this.layers
+    this.document.blockRecords = this.blockRecords
+  }
+
+  // BuildTables, in ACadSharp's order; the UCS, view, dimension style and viewport tables are not read yet.
+  private fn buildTables() {
+    this.buildTable(this.appIds)
+    this.buildTable(this.textStyles)
+    this.buildTable(this.lineTypes)
+    this.buildTable(this.layers)
+    this.buildTable(this.blockRecords)
+  }
+
+  private fn buildTable(table: CadObject) {
+    let template = this.tableTemplates.get(table.handle)
+    if template != null {
+      template.build(this)
+    } else {
+      this.notify(NotificationType.Warning, "Table ${table.objectName()} not found in the document")
+    }
+  }
+
+  // buildDictionaries: when no dictionary became the root, the only one without an owner does.
+  private fn buildDictionaries() {
+    for template in this.dictionaryTemplates {
+      template.build(this)
+    }
+    if this.document.rootDictionary != null {
+      return
+    }
+    var root: CadDictionary? = null
+    var count = 0
+    for template in this.dictionaryTemplates {
+      if template.dictionary.owner == null {
+        if root == null {
+          root = template.dictionary
+        }
+        count += 1
+      }
+    }
+    if count == 1 {
+      this.document.rootDictionary = root
+    } else {
+      this.notify(NotificationType.Warning, "The root dictionary could not be found.")
+    }
+  }
+
+  private fn addTableEntry(kind: ObjectType, handle: i53) {
+    let found = this.cadObject(handle)
+    if kind == ObjectType.APPID_CONTROL_OBJ {
+      if found is AppId appId {
+        this.tableEntryAdded(this.appIds.add(appId), appId.name)
+      }
+    } else if kind == ObjectType.BLOCK_CONTROL_OBJ {
+      if found is BlockRecord blockRecord {
+        this.addBlockRecord(blockRecord)
+      }
+    } else if kind == ObjectType.LAYER_CONTROL_OBJ {
+      if found is Layer layer {
+        this.tableEntryAdded(this.layers.add(layer), layer.name)
+      }
+    } else if kind == ObjectType.LTYPE_CONTROL_OBJ {
+      if found is LineType lineType {
+        this.tableEntryAdded(this.lineTypes.add(lineType), lineType.name)
+      }
+    } else if kind == ObjectType.STYLE_CONTROL_OBJ {
+      if found is TextStyle style {
+        this.tableEntryAdded(this.textStyles.add(style), style.name)
+      }
+    }
+  }
+
+  // BlockRecordsTable.Add: an anonymous block whose name another record has is renamed *A0, *A1, …
+  private fn addBlockRecord(blockRecord: BlockRecord) {
+    let name = blockRecord.name
+    if blockRecord.isAnonymous && this.blockRecords.contains(name)
+      && this.blockRecords.at(this.blockRecords.indexOf(name)) != blockRecord {
+      blockRecord.name = this.blockRecords.createName(blockAnonymousPrefix)
+    }
+    this.tableEntryAdded(this.blockRecords.add(blockRecord), blockRecord.name)
+  }
+
+  private fn tableEntryAdded(added: bool, name: string) {
+    if added == false {
+      this.notify(NotificationType.Error, "[${tableSubclassMarker}] the entry ${name} already exists")
+    }
+  }
+
+  private fn referenceNotFound(kind: string, handle: i53?, name: string, referrer: CadObject) {
+    if !name.isEmpty() || (handle ?? 0) != 0 {
+      this.notify(NotificationType.Warning,
+        "${kind} table reference with handle: ${dwgHandleText(handle)} | name: ${name} not found for ${referrer.objectName()} with handle ${referrer.handle}")
+    }
+  }
+
+  // DwgHeaderHandlesCollection.UpdateHeader: the header's current names from the entries its handles point at.
+  private fn updateHeader() {
+    let header = this.document.header
+    let handles = this.headerHandles
+    header.currentLayerName = this.entryName(handles.clayer) ?? header.currentLayerName
+    header.currentLineTypeName = this.entryName(handles.celtype) ?? header.currentLineTypeName
+    header.currentMLineStyleName = this.entryName(handles.cmlstyle) ?? header.currentMLineStyleName
+    header.currentTextStyleName = this.entryName(handles.textstyle) ?? header.currentTextStyleName
+    header.dimensionTextStyleName = this.entryName(handles.dimtxsty) ?? header.dimensionTextStyleName
+    header.currentDimensionStyleName = this.entryName(handles.dimstyle) ?? header.currentDimensionStyleName
+    header.dimensionBlockName = this.blockName(handles.dimblk) ?? header.dimensionBlockName
+    header.dimensionBlockName = this.blockName(handles.dimldrblk) ?? header.dimensionBlockName
+    header.dimensionBlockNameFirst = this.blockName(handles.dimblk1) ?? header.dimensionBlockNameFirst
+    header.dimensionBlockNameSecond = this.blockName(handles.dimblk2) ?? header.dimensionBlockNameSecond
+  }
+
+  private fn entryName(handle: i53?): string? {
+    let entry = this.cadObject(handle) as TableEntry
+    if entry != null {
+      return entry.name
+    }
+    return null
+  }
+
+  private fn blockName(handle: i53?): string? {
+    let blockRecord = this.cadObject(handle) as BlockRecord
+    if blockRecord != null {
+      return blockRecord.name
+    }
+    return null
+  }
+}

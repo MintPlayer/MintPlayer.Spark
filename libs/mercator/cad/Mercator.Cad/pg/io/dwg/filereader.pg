@@ -19,7 +19,7 @@ import { DwgHeaderHandles } from "./headerhandles"
 import { DwgHeaderReader } from "./headerreader"
 import {
   DwgFileHeader, DwgFileHeaderAC15, DwgFileHeaderAC18, SectionDescriptor, SectionLocatorRecord, SectionPage,
-  sectionClasses, sectionHandles, sectionHeader, sectionLocatorByName
+  sectionAcDbObjects, sectionClasses, sectionHandles, sectionHeader, sectionLocatorByName
 } from "./sections"
 
 // A decompressed system page: the buffer, and how much of it the page filled.
@@ -97,6 +97,16 @@ class DwgFileReader {
       this.notifications)
     reader.read()
     return handles
+  }
+
+  // The reader the objects are read with (readObjects): before R2004 the whole file, whose handle map holds file
+  // offsets; from R2004 on the AcDbObjects section, whose map holds offsets into it.
+  fn objectsReader(): DwgBitReader {
+    let header = this.fileHeader()
+    if (i32)header.version <= (i32)ACadVersion.AC1015 {
+      return DwgBitReader.create(header.version, this.data, this.encoding)
+    }
+    return this.requiredSection(sectionAcDbObjects)
   }
 
   // ACadSharp reads on into a null reader, and fails there.

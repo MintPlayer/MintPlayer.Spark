@@ -1,0 +1,47 @@
+// ACadSharp's TextStyle and StyleFlags (Tables/TextStyle.cs, Tables/StyleFlags.cs @4ef6c6a, MIT; see
+// libs/mercator/cad/NOTICE.md).
+import { ObjectType } from "../types"
+import { StandardFlags, TableEntry } from "../cadobject"
+import { TextMirrorFlag } from "../entities/entityenums"
+
+// A text style's flags (DXF 70), the standard flags with two of its own.
+enum StyleFlags {
+  None = 0,
+  IsShape = 1,
+  VerticalText = 4,
+  XrefDependent = 16,
+  XrefResolved = 32,
+  Referenced = 64
+}
+
+// A text style, or a shape file when IsShape is set.
+class TextStyle : TableEntry {
+  // The font file (DXF 3).
+  var filename: string = ""
+  // The big font file, for Asian characters (DXF 4).
+  var bigFontFilename: string = ""
+  // The fixed text height, 0 when the height is not fixed (DXF 40).
+  var height: f64 = 0.0
+  // The height last used (DXF 42).
+  var lastHeight: f64 = 0.0
+  var mirrorFlag: TextMirrorFlag = TextMirrorFlag.None
+  // The oblique angle in radians (DXF 50).
+  var obliqueAngle: f64 = 0.0
+  // The width factor (DXF 41).
+  var width: f64 = 1.0
+
+  constructor(name: string = "") {
+    super(name)
+  }
+
+  override fn objectType(): ObjectType => ObjectType.STYLE
+  override fn objectName(): string => "STYLE"
+
+  // The flags as a text style's (ACadSharp's Flags).
+  var styleFlags: StyleFlags {
+    get => (StyleFlags)((i32)this.flags)
+    set(value) { this.flags = (StandardFlags)((i32)value) }
+  }
+}
+
+let textStyleDefaultName: string = "Standard"

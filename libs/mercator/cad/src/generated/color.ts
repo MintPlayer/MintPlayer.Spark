@@ -125,6 +125,7 @@ export let trueColorFlag: number = 0x40000000;
 export let colorByBlock: Color = new Color(0);
 export let colorByLayer: Color = new Color(256);
 export let colorByEntity: Color = new Color(257);
+export let colorDefault: Color = new Color(7);
 export let transparencyByLayer: Transparency = new Transparency(((-1 | 0) << 16 >> 16));
 export let transparencyByBlock: Transparency = new Transparency(100);
 export let transparencyOpaque: Transparency = new Transparency(0);

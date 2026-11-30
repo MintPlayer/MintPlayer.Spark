@@ -1,0 +1,73 @@
+// ACadSharp's Table<T> (Tables/Collections/Table.cs @4ef6c6a, MIT; see libs/mercator/cad/NOTICE.md): a table of named
+// entries, the control object of the DWG. ACadSharp has a class per table (LayersTable, …); here one class serves
+// them all, and the control object's type tells them apart.
+//
+// Where ACadSharp differs: no default entries are created, no events are raised, and a name is found ignoring case
+// through toUpper (see ../cadobject.pg).
+import "std.strings"
+import { List, Map } from "std.collections"
+import { ObjectType } from "../types"
+import { CadObject, TableEntry } from "../cadobject"
+
+// The entries are found by index (indexOf, then at): Polyglot has no `T?` for a type parameter yet, even one bound to
+// a class (MintPlayer/MintPlayer.Polyglot#93).
+class Table<T: TableEntry> : CadObject {
+  private let kind: ObjectType
+  private let byName: Map<string, i32> = Map<string, i32>()
+  private let items: List<T> = List<T>()
+
+  // `kind` is the control object's type, LAYER_CONTROL_OBJ for the layers.
+  constructor(kind: ObjectType) {
+    this.kind = kind
+  }
+
+  override fn objectType(): ObjectType => this.kind
+  override fn objectName(): string => "TABLE"
+
+  let count: i32 => this.items.count
+
+  // The entry at `index`, in the order added.
+  fn at(index: i32): T => this.items[index]
+
+  // The index of the entry named `name`, ignoring case; -1 when there is none.
+  fn indexOf(name: string): i32 => this.byName.get(name.toUpper()) ?? -1
+
+  fn contains(name: string): bool => this.byName.has(name.toUpper())
+
+  // Adds the entry, owned by this table; false, and nothing added, when the name is taken. ACadSharp throws there.
+  // An entry without a name is named first, unnamed0, unnamed1, … (Table.Add).
+  fn add(entry: T): bool {
+    // Through a local: the C# target leaves a std.strings call on a member read through `T` unlowered (Polyglot#94).
+    var name: string = entry.name
+    if name.isEmpty() {
+      name = this.createName("unnamed")
+      entry.name = name
+    }
+    let upper = name.toUpper()
+    if this.byName.has(upper) {
+      return false
+    }
+    entry.owner = this
+    this.byName.set(upper, this.items.count)
+    this.items.add(entry)
+    return true
+  }
+
+  // createName: the first of prefix0, prefix1, … that no entry has.
+  fn createName(prefix: string): string {
+    var i = 0
+    while this.contains("${prefix}${i}") {
+      i += 1
+    }
+    return "${prefix}${i}"
+  }
+
+  // The entries, in the order added; a copy.
+  fn entries(): List<T> {
+    let copy = List<T>()
+    for item in this.items {
+      copy.add(item)
+    }
+    return copy
+  }
+}

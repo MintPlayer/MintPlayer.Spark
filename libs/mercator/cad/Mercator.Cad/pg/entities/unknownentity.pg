@@ -1,0 +1,17 @@
+// ACadSharp's UnknownEntity (Entities/UnknownEntity.cs @4ef6c6a, MIT; see libs/mercator/cad/NOTICE.md): an entity of a
+// type the library does not read, with only its common data.
+import { ObjectType } from "../types"
+import { Entity } from "./entity"
+
+class UnknownEntity : Entity {
+  // The DXF name of the entity's custom class, or of its type when it has no class.
+  let dxfClassName: string
+
+  constructor(dxfClassName: string) {
+    super()
+    this.dxfClassName = dxfClassName
+  }
+
+  override fn objectType(): ObjectType => ObjectType.UNLISTED
+  override fn objectName(): string => this.dxfClassName
+}

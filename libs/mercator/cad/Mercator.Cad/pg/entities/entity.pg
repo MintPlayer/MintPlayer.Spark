@@ -1,0 +1,32 @@
+// ACadSharp's Entity (Entities/Entity.cs @4ef6c6a, MIT; see libs/mercator/cad/NOTICE.md): the common data of every
+// graphical object.
+//
+// Where ACadSharp differs: the layer and the line type are null until a reader or the caller sets them, where
+// ACadSharp creates a layer "0" and a line type ByLayer for every new entity. A drawing read from a file has both
+// set on every entity; the readers resolve them. The material, the book color and the plot style are not kept yet.
+import { Color, Transparency, colorByLayer, transparencyByLayer } from "../color"
+import { LineWeightType } from "../lineweight"
+import { CadObject } from "../cadobject"
+import { Layer } from "../tables/layer"
+import { LineType } from "../tables/linetype"
+
+// The line type scale of a new entity. Being a module-level let, it also brings `using static CadLib;` into the C#
+// file, which the class's reads of the shared colors in ../color need (Polyglot#91).
+let entityDefaultLineTypeScale: f64 = 1.0
+
+abstract class Entity : CadObject {
+  // DXF 62 and 420.
+  var color: Color = colorByLayer
+  // DXF 60.
+  var isInvisible: bool = false
+  // DXF 8.
+  var layer: Layer? = null
+  // DXF 6.
+  var lineType: LineType? = null
+  // DXF 48.
+  var lineTypeScale: f64 = entityDefaultLineTypeScale
+  // DXF 370.
+  var lineWeight: LineWeightType = LineWeightType.ByLayer
+  // DXF 440.
+  var transparency: Transparency = transparencyByLayer
+}

@@ -179,6 +179,12 @@ export class CadHeader {
     dimensionTextVerticalPosition: number = 0.0;
     dimensionToleranceScaleFactor: number = 1.0;
     dimensionLineGap: number = 0.625;
+    currentLayerName: string = "0";
+    currentLineTypeName: string = "ByLayer";
+    currentTextStyleName: string = "Standard";
+    currentDimensionStyleName: string = "Standard";
+    currentMLineStyleName: string = "Standard";
+    dimensionTextStyleName: string = "Standard";
     dimensionBlockName: string = "";
     dimensionBlockNameFirst: string = "";
     dimensionBlockNameSecond: string = "";

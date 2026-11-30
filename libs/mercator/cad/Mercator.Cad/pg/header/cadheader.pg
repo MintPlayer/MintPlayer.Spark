@@ -236,6 +236,14 @@ class CadHeader {
   var dimensionTextVerticalPosition: f64 = 0.0
   var dimensionToleranceScaleFactor: f64 = 1.0
   var dimensionLineGap: f64 = 0.625
+  // $CLAYER, $CELTYPE, $TEXTSTYLE, $DIMSTYLE, $CMLSTYLE, $DIMTXSTY: the names of the current table entries. A DWG
+  // stores their handles; the reader sets the names once the tables are read.
+  var currentLayerName: string = "0"
+  var currentLineTypeName: string = "ByLayer"
+  var currentTextStyleName: string = "Standard"
+  var currentDimensionStyleName: string = "Standard"
+  var currentMLineStyleName: string = "Standard"
+  var dimensionTextStyleName: string = "Standard"
   // $DIMBLK, $DIMBLK1, $DIMBLK2: block names, stored in R13 and R14; later the handles of the blocks.
   var dimensionBlockName: string = ""
   var dimensionBlockNameFirst: string = ""

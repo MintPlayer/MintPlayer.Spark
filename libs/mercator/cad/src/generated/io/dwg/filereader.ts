@@ -42,7 +42,7 @@ import { readHandleMap } from "./handlereader";
 import { CadHeader } from "../../header/cadheader";
 import { DwgHeaderHandles } from "./headerhandles";
 import { DwgHeaderReader } from "./headerreader";
-import { DwgFileHeader, DwgFileHeaderAC15, DwgFileHeaderAC18, SectionDescriptor, SectionLocatorRecord, SectionPage, sectionClasses, sectionHandles, sectionHeader, sectionLocatorByName } from "./sections";
+import { DwgFileHeader, DwgFileHeaderAC15, DwgFileHeaderAC18, SectionDescriptor, SectionLocatorRecord, SectionPage, sectionAcDbObjects, sectionClasses, sectionHandles, sectionHeader, sectionLocatorByName } from "./sections";
 import { BinaryReader, _pg_Bytes__copyTo, _pg_Bytes__slice } from "./__polyglot_std_binary";
 import { Encoding } from "./__polyglot_std_encoding";
 import { cp1252 } from "./__polyglot_std_encoding_cp1252";
@@ -130,6 +130,13 @@ export class DwgFileReader {
         const reader = new DwgHeaderReader(this.requiredSection(sectionHeader), this.fileHeader(), header, handles, this.notifications);
         reader.read();
         return handles;
+    }
+    objectsReader(): DwgBitReader {
+        const header = this.fileHeader();
+        if ((header.version | 0) <= (ACadVersion.AC1015 | 0)) {
+            return DwgBitReader.create(header.version, this.data, this.encoding);
+        }
+        return this.requiredSection(sectionAcDbObjects);
     }
     requiredSection(name: string): DwgBitReader {
         const reader = this.sectionReader(name);

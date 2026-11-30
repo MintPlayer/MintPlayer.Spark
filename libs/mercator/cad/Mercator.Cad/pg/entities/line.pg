@@ -1,0 +1,61 @@
+// ACadSharp's Line, Point, Circle and Arc (Entities/Line.cs, Entities/Point.cs, Entities/Circle.cs, Entities/Arc.cs
+// @4ef6c6a, MIT; see libs/mercator/cad/NOTICE.md).
+import { ObjectType } from "../types"
+import { XYZ, axisZ, xyzZero } from "../math/points"
+import { Entity } from "./entity"
+
+// An arc's end angle by default, π. Being a module-level let, it also brings `using static CadLib;` into the C# file,
+// which the classes' reads of the shared points in ../math/points need (Polyglot#91).
+let arcDefaultEndAngle: f64 = 3.141592653589793
+
+class Line : Entity {
+  // DXF 10.
+  var startPoint: XYZ = xyzZero
+  // DXF 11.
+  var endPoint: XYZ = xyzZero
+  // DXF 210.
+  var normal: XYZ = axisZ
+  // DXF 39.
+  var thickness: f64 = 0.0
+
+  override fn objectType(): ObjectType => ObjectType.LINE
+  override fn objectName(): string => "LINE"
+}
+
+class Point : Entity {
+  // DXF 10.
+  var location: XYZ = xyzZero
+  // DXF 210.
+  var normal: XYZ = axisZ
+  // The angle of the X axis of the UCS the point was drawn in, in radians (DXF 50).
+  var rotation: f64 = 0.0
+  // DXF 39.
+  var thickness: f64 = 0.0
+
+  override fn objectType(): ObjectType => ObjectType.POINT
+  override fn objectName(): string => "POINT"
+}
+
+open class Circle : Entity {
+  // DXF 10.
+  var center: XYZ = xyzZero
+  // DXF 210.
+  var normal: XYZ = axisZ
+  // DXF 40.
+  var radius: f64 = 1.0
+  // DXF 39.
+  var thickness: f64 = 0.0
+
+  override fn objectType(): ObjectType => ObjectType.CIRCLE
+  override fn objectName(): string => "CIRCLE"
+}
+
+class Arc : Circle {
+  // In radians, counterclockwise from the X axis of the entity's coordinate system (DXF 50).
+  var startAngle: f64 = 0.0
+  // DXF 51.
+  var endAngle: f64 = arcDefaultEndAngle
+
+  override fn objectType(): ObjectType => ObjectType.ARC
+  override fn objectName(): string => "ARC"
+}

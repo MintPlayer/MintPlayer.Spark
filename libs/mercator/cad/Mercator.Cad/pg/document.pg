@@ -1,0 +1,57 @@
+// ACadSharp's CadDocument (CadDocument.cs @4ef6c6a, MIT; see libs/mercator/cad/NOTICE.md): a drawing, its header,
+// classes, tables and the root dictionary.
+//
+// Where ACadSharp differs:
+// - Only the tables the library reads are here: application ids, block records, layers, line types and text styles.
+// - A new document has no default entries; ACadSharp creates layer "0", the Standard text style and the rest.
+// - There is no map of every object by handle: the block records hold the entities and the tables the entries.
+//   ACadSharp keeps one, which costs a map entry per object and the S13 budget has no room for it (Mercator PRD §5).
+import { ObjectType } from "./types"
+import { CadHeader } from "./header/cadheader"
+import { DxfClassCollection } from "./classes/dxfclass"
+import { AppId, CadDictionary } from "./cadobject"
+import { Table } from "./tables/table"
+import { Layer } from "./tables/layer"
+import { LineType } from "./tables/linetype"
+import { TextStyle } from "./tables/textstyle"
+import { BlockRecord, blockModelSpaceName, blockPaperSpaceName } from "./blocks/blockrecord"
+
+// Brings `using static CadLib;` into the C# file, which the class's reads of the block names in ./blocks/blockrecord
+// need: the C# target adds it only to a module with a let of its own (Polyglot#91). Drop it with that fix.
+let cadDocumentSharesLets: bool = true
+
+class CadDocument {
+  var header: CadHeader = CadHeader()
+  var classes: DxfClassCollection = DxfClassCollection()
+  var appIds: Table<AppId> = Table<AppId>(ObjectType.APPID_CONTROL_OBJ)
+  var blockRecords: Table<BlockRecord> = Table<BlockRecord>(ObjectType.BLOCK_CONTROL_OBJ)
+  var layers: Table<Layer> = Table<Layer>(ObjectType.LAYER_CONTROL_OBJ)
+  var lineTypes: Table<LineType> = Table<LineType>(ObjectType.LTYPE_CONTROL_OBJ)
+  var textStyles: Table<TextStyle> = Table<TextStyle>(ObjectType.STYLE_CONTROL_OBJ)
+  // The named object dictionary; null when the drawing has none.
+  var rootDictionary: CadDictionary? = null
+
+  // The block record *Model_Space; null when the drawing has none.
+  fn modelSpace(): BlockRecord? => this.blockRecord(blockModelSpaceName)
+
+  // The block record *Paper_Space; null when the drawing has none.
+  fn paperSpace(): BlockRecord? => this.blockRecord(blockPaperSpaceName)
+
+  // The block record named `name`, ignoring case; null when there is none.
+  fn blockRecord(name: string): BlockRecord? {
+    let index = this.blockRecords.indexOf(name)
+    if index < 0 {
+      return null
+    }
+    return this.blockRecords.at(index)
+  }
+
+  // The layer named `name`, ignoring case; null when there is none.
+  fn layer(name: string): Layer? {
+    let index = this.layers.indexOf(name)
+    if index < 0 {
+      return null
+    }
+    return this.layers.at(index)
+  }
+}

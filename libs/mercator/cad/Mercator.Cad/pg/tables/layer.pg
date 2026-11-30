@@ -1,0 +1,56 @@
+// ACadSharp's Layer and LayerFlags (Tables/Layer.cs, Tables/LayerFlags.cs @4ef6c6a, MIT; see
+// libs/mercator/cad/NOTICE.md).
+//
+// Where ACadSharp differs: the color setter does not refuse ByLayer and ByBlock (the reader replaces them, as
+// ACadSharp's does), and the line type is null until the readers set it, where ACadSharp answers Continuous.
+import "std.strings"
+import { ObjectType } from "../types"
+import { Color, colorDefault } from "../color"
+import { LineWeightType } from "../lineweight"
+import { StandardFlags, TableEntry } from "../cadobject"
+import { LineType } from "./linetype"
+
+// A layer's flags (DXF 70), the standard flags with three of its own.
+enum LayerFlags {
+  None = 0,
+  Frozen = 1,
+  FrozenNewViewports = 2,
+  Locked = 4,
+  XrefDependent = 16,
+  XrefResolved = 32,
+  Referenced = 64
+}
+
+class Layer : TableEntry {
+  // The layer's color, never ByLayer or ByBlock (DXF 62, 420).
+  var color: Color = colorDefault
+  // Off when false; a layer that is off keeps its entities but does not draw them (the sign of DXF 62).
+  var isOn: bool = true
+  var lineType: LineType? = null
+  var lineWeight: LineWeightType = LineWeightType.Default
+  // The handle of the plot style, the PLACEHOLDER object 0xF by default (DXF 390).
+  var plotStyleName: i53 = 0
+  private var plot: bool = true
+
+  constructor(name: string = "") {
+    super(name)
+  }
+
+  override fn objectType(): ObjectType => ObjectType.LAYER
+  override fn objectName(): string => "LAYER"
+
+  // Whether the layer is plotted (DXF 290). The layer "defpoints" never is.
+  var plotFlag: bool {
+    get => if this.name.toUpper() == "DEFPOINTS" { false } else { this.plot }
+    set(value) { this.plot = value }
+  }
+
+  // The flags as a layer's (ACadSharp's Flags).
+  var layerFlags: LayerFlags {
+    get => (LayerFlags)((i32)this.flags)
+    set(value) { this.flags = (StandardFlags)((i32)value) }
+  }
+}
+
+let layerDefaultName: string = "0"
+let layerDefpointsName: string = "defpoints"

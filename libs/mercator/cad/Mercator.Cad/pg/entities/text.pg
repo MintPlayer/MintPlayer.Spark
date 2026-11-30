@@ -1,0 +1,128 @@
+// ACadSharp's TextEntity, MText with its TextColumnData, AttributeBase, AttributeEntity and AttributeDefinition
+// (Entities/TextEntity.cs, Entities/MText.cs, Entities/MText.TextColumnData.cs, Entities/AttributeBase.cs,
+// Entities/AttributeEntity.cs, Entities/AttributeDefinition.cs @4ef6c6a, MIT; see libs/mercator/cad/NOTICE.md).
+//
+// Where ACadSharp differs: the style is null until a reader or the caller sets it, where ACadSharp creates a style
+// "Standard" for every new text.
+import { List } from "std.collections"
+import { ObjectType } from "../types"
+import { XYZ, axisX, axisZ, xyzZero } from "../math/points"
+import { Color, Transparency, colorByBlock, transparencyByLayer } from "../color"
+import { TextStyle } from "../tables/textstyle"
+import { Entity } from "./entity"
+import {
+  AttachmentPointType, AttributeFlags, AttributeType, BackgroundFillFlags, ColumnType, DrawingDirectionType,
+  LineSpacingStyleType, TextHorizontalAlignment, TextMirrorFlag, TextVerticalAlignmentType
+} from "./entityenums"
+
+// The background around a multiline text, as a factor of its height, by default. Being a module-level let, it also
+// brings `using static CadLib;` into the C# file, which the classes' reads of the shared points in ../math/points need
+// (Polyglot#91).
+let mTextDefaultBackgroundScale: f64 = 1.5
+
+// A single-line text.
+open class TextEntity : Entity {
+  // The second alignment point, used by every justification but Left on the baseline (DXF 11).
+  var alignmentPoint: XYZ = xyzZero
+  // DXF 40.
+  var height: f64 = 1.0
+  var horizontalAlignment: TextHorizontalAlignment = TextHorizontalAlignment.Left
+  // DXF 10.
+  var insertPoint: XYZ = xyzZero
+  var mirror: TextMirrorFlag = TextMirrorFlag.None
+  // DXF 210.
+  var normal: XYZ = axisZ
+  // In radians (DXF 51).
+  var obliqueAngle: f64 = 0.0
+  // In radians (DXF 50).
+  var rotation: f64 = 0.0
+  var style: TextStyle? = null
+  // DXF 39.
+  var thickness: f64 = 0.0
+  // DXF 1.
+  var value: string = ""
+  var verticalAlignment: TextVerticalAlignmentType = TextVerticalAlignmentType.Baseline
+  // DXF 41.
+  var widthFactor: f64 = 1.0
+
+  override fn objectType(): ObjectType => ObjectType.TEXT
+  override fn objectName(): string => "TEXT"
+}
+
+// The columns of a multiline text.
+class TextColumnData {
+  var autoHeight: bool = false
+  var columnType: ColumnType = ColumnType.NoColumns
+  var flowReversed: bool = false
+  var gutter: f64 = 0.0
+  // The height of each column, for dynamic columns without auto height.
+  let heights: List<f64> = List<f64>()
+  var width: f64 = 0.0
+
+  let columnCount: i32 => this.heights.count
+}
+
+// A multiline text: its value carries the formatting codes.
+class MText : Entity {
+  // The direction of the text's X axis (DXF 11).
+  var alignmentPoint: XYZ = axisX
+  var attachmentPoint: AttachmentPointType = AttachmentPointType.TopLeft
+  // DXF 63, 421 and 431.
+  var backgroundColor: Color = colorByBlock
+  var backgroundFillFlags: BackgroundFillFlags = BackgroundFillFlags.None
+  // The size of the background around the text, as a factor of the text height (DXF 45).
+  var backgroundScale: f64 = mTextDefaultBackgroundScale
+  // DXF 441.
+  var backgroundTransparency: Transparency = transparencyByLayer
+  let columnData: TextColumnData = TextColumnData()
+  var drawingDirection: DrawingDirectionType = DrawingDirectionType.LeftToRight
+  // DXF 40.
+  var height: f64 = 1.0
+  // DXF 10.
+  var insertPoint: XYZ = xyzZero
+  var isAnnotative: bool = false
+  // The line spacing, as a factor of the text height (DXF 44).
+  var lineSpacing: f64 = 1.0
+  var lineSpacingStyle: LineSpacingStyleType = LineSpacingStyleType.None
+  // DXF 210.
+  var normal: XYZ = axisZ
+  // The height of the reference rectangle (DXF 46).
+  var rectangleHeight: f64 = 0.0
+  // The width of the reference rectangle (DXF 41).
+  var rectangleWidth: f64 = 0.0
+  var style: TextStyle? = null
+  // DXF 1 and 3.
+  var value: string = ""
+
+  override fn objectType(): ObjectType => ObjectType.MTEXT
+  override fn objectName(): string => "MTEXT"
+}
+
+// What an attribute and its definition share: a tag, and the text of a single or a multiline value.
+open class AttributeBase : TextEntity {
+  var attributeType: AttributeType = AttributeType.SingleLine
+  var flags: AttributeFlags = AttributeFlags.None
+  // DXF 280 of R2007.
+  var isLocked: bool = false
+  // The multiline text of a multiline attribute; null for a single line.
+  var mText: MText? = null
+  // ACadSharp's Tag (DXF 2): the TypeScript target reserves `tag` for its unions.
+  var tagName: string = ""
+  // DXF 280 of R2010.
+  var version: u8 = 0u8
+}
+
+// The value of an attribute in a block reference.
+class AttributeEntity : AttributeBase {
+  override fn objectType(): ObjectType => ObjectType.ATTRIB
+  override fn objectName(): string => "ATTRIB"
+}
+
+// An attribute in a block definition: the prompt and the default every reference starts from.
+class AttributeDefinition : AttributeBase {
+  // DXF 3.
+  var prompt: string = ""
+
+  override fn objectType(): ObjectType => ObjectType.ATTDEF
+  override fn objectName(): string => "ATTDEF"
+}

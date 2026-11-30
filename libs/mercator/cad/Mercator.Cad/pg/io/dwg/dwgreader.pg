@@ -1,0 +1,33 @@
+// ACadSharp's DwgReader.Read (IO/DwgReader.cs @4ef6c6a, MIT; see libs/mercator/cad/NOTICE.md): a DWG drawing into a
+// document.
+//
+// Where ACadSharp differs:
+// - The summary info, template, application info, data storage prototype and auxiliary header sections are not read.
+// - The notifications come back with the document, in the order they were raised; ACadSharp raises them as events.
+import { Bytes } from "std.binary"
+import { List } from "std.collections"
+import { Notification } from "../notification"
+import { CadDocument } from "../../document"
+import { DwgFileReader } from "./filereader"
+import { DwgDocumentBuilder } from "./documentbuilder"
+import { DwgObjectReader } from "./objectreader"
+
+// What readDwg gives: the document, and what was reported while reading it.
+record DwgReadResult(document: CadDocument, notifications: List<Notification>)
+
+// readDwg: the drawing in `data`. Throws for a file it cannot read at all: not a DWG, an unsupported version, a
+// missing section. An object that cannot be read is an Error notification instead.
+fn readDwg(data: Bytes): DwgReadResult {
+  let reader = DwgFileReader(data)
+  let fileHeader = reader.fileHeader()
+  let document = CadDocument()
+  let headerHandles = reader.readHeader(document.header)
+  let builder = DwgDocumentBuilder(document, headerHandles, reader.notifications)
+  document.classes = reader.readClasses()
+  let handles = reader.readHandles()
+  let objects = DwgObjectReader(fileHeader.version, builder, reader.objectsReader(), headerHandles.handles(), handles,
+    document.classes)
+  objects.read()
+  builder.buildDocument()
+  return DwgReadResult(document, reader.notifications)
+}
