@@ -16,6 +16,8 @@ export type GridFlags = number;
 export const GridFlags = { None: 0, Bit1: 1, Bit2: 2, Bit3: 4, Bit4: 8 };
 export type DefaultLightingType = number;
 export const DefaultLightingType = { OneDistantLight: 0, TwoDistantLights: 1 };
+export type ShadePlotMode = number;
+export const ShadePlotMode = { AsDisplayed: 0, Wireframe: 1, Hidden: 2, Rendered: 3 };
 export let vportActiveName: string = "*Active";
 export class View extends TableEntry {
     angle: number = 0.0;

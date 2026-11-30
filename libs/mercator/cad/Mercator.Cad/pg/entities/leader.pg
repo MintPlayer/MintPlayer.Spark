@@ -1,0 +1,88 @@
+// ACadSharp's Leader and Tolerance, and the leader's enums (Entities/Leader.cs, Entities/Tolerance.cs,
+// Entities/LeaderCreationType.cs, Entities/LeaderPathType.cs and Entities/HookLineDirection.cs @4ef6c6a, MIT; see
+// libs/mercator/cad/NOTICE.md).
+//
+// Where ACadSharp differs:
+// - The style is null until a reader or the caller sets it, where ACadSharp gives a new leader or tolerance the style
+//   Standard.
+// - The hook line flag (DXF 75), which ACadSharp computes from the last two vertices, and the style overrides in the
+//   extended data are not ported yet.
+import { List } from "std.collections"
+import { ObjectType } from "../types"
+import { XYZ, axisX, axisZ, xyzZero } from "../math/points"
+import { DimensionStyle } from "../tables/dimensionstyle"
+import { Entity } from "./entity"
+
+// The DXF name of a leader. Being a module-level let, it also brings `using static CadLib;` into the C# file, which
+// the classes' reads of the shared points in ../math/points need (Polyglot#91).
+let leaderDxfName: string = "LEADER"
+
+// DXF 73 of a leader: what it points from.
+enum LeaderCreationType {
+  CreatedWithTextAnnotation = 0,
+  CreatedWithToleranceAnnotation = 1,
+  CreatedWithBlockReferenceAnnotation = 2,
+  CreatedWithoutAnnotation = 3
+}
+
+// DXF 72 of a leader.
+enum LeaderPathType {
+  StraightLineSegments = 0,
+  Spline = 1
+}
+
+// DXF 74 of a leader: the hook line against the horizontal direction.
+enum HookLineDirection {
+  Opposite = 0,
+  Same = 1
+}
+
+// A leader: a line from an annotation to what it is about.
+class Leader : Entity {
+  // The offset from the last vertex to the annotation (DXF 213).
+  var annotationOffset: XYZ = xyzZero
+  // DXF 71.
+  var arrowHeadEnabled: bool = false
+  // The text, tolerance or insert the leader points from (DXF 340).
+  var associatedAnnotation: Entity? = null
+  // The offset of the annotation's insert (DXF 212).
+  var blockOffset: XYZ = xyzZero
+  // DXF 73.
+  var creationType: LeaderCreationType = LeaderCreationType.CreatedWithoutAnnotation
+  // DXF 74.
+  var hookLineDirection: HookLineDirection = HookLineDirection.Opposite
+  // DXF 211.
+  var horizontalDirection: XYZ = axisX
+  // DXF 210.
+  var normal: XYZ = axisZ
+  // DXF 72.
+  var pathType: LeaderPathType = LeaderPathType.StraightLineSegments
+  // The dimension style (DXF 3).
+  var style: DimensionStyle? = null
+  // The height of the annotation's text (DXF 40).
+  var textHeight: f64 = 0.0
+  // The width of the annotation's text (DXF 41).
+  var textWidth: f64 = 0.0
+  // DXF 10.
+  let vertices: List<XYZ> = List<XYZ>()
+
+  override fn objectType(): ObjectType => ObjectType.LEADER
+  override fn objectName(): string => leaderDxfName
+}
+
+// A geometric tolerance: feature control frames.
+class Tolerance : Entity {
+  // DXF 11.
+  var direction: XYZ = xyzZero
+  // DXF 10.
+  var insertionPoint: XYZ = xyzZero
+  // DXF 210.
+  var normal: XYZ = axisZ
+  // The dimension style (DXF 3).
+  var style: DimensionStyle? = null
+  // The frames, in AutoCAD's codes (DXF 1).
+  var text: string = ""
+
+  override fn objectType(): ObjectType => ObjectType.TOLERANCE
+  override fn objectName(): string => "TOLERANCE"
+}

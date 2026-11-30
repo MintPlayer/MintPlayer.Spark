@@ -3,8 +3,9 @@
 import { ObjectType } from "../types";
 import { XY, XYZ, axisX, axisY, xyzZero } from "../math/points";
 import { NonGraphicalObject } from "../cadobject";
-import { OrthographicType, UCS } from "../tables/views";
+import { OrthographicType, ShadePlotMode, UCS } from "../tables/views";
 import { BlockRecord } from "../blocks/blockrecord";
+import { Viewport } from "../entities/viewport";
 export type PlotFlags = number;
 export const PlotFlags = { None: 0, PlotViewportBorders: 1, ShowPlotStyles: 2, PlotCentered: 4, PlotHidden: 8, UseStandardScale: 16, PlotPlotStyles: 32, ScaleLineweights: 64, PrintLineweights: 128, DrawViewportsFirst: 512, ModelType: 1024, UpdatePaper: 2048, ZoomToPaperOnUpdate: 4096, Initializing: 8192, PrevPlotInit: 16384 };
 export type PlotRotation = number;
@@ -13,8 +14,6 @@ export type PlotPaperUnits = number;
 export const PlotPaperUnits = { Inches: 0, Millimeters: 1, Pixels: 2 };
 export type PlotType = number;
 export const PlotType = { LastScreenDisplay: 0, DrawingExtents: 1, DrawingLimits: 2, View: 3, Window: 4, LayoutInformation: 5 };
-export type ShadePlotMode = number;
-export const ShadePlotMode = { AsDisplayed: 0, Wireframe: 1, Hidden: 2, Rendered: 3 };
 export type ShadePlotResolutionMode = number;
 export const ShadePlotResolutionMode = { Draft: 0, Preview: 1, Normal: 2, Presentation: 3, Maximum: 4, Custom: 5 };
 export type LayoutFlags = number;
@@ -69,6 +68,7 @@ export class Layout extends PlotSettings {
     baseUcs: (UCS | null) = null;
     elevation: number = 0.0;
     insertionBasePoint: XYZ = xyzZero;
+    lastActiveViewport: (Viewport | null) = null;
     layoutFlags: LayoutFlags = LayoutFlags.PaperSpaceLinetypeScaling;
     maxExtents: XYZ = new XYZ(231.3, 175.5, 0.0);
     maxLimits: XY = new XY(277.0, 202.5);

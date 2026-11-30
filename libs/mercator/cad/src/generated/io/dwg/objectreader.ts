@@ -45,9 +45,9 @@ import { LineType, LineTypeShapeFlags, LineTypeSegment } from "../../tables/line
 import { StyleFlags, TextStyle } from "../../tables/textstyle";
 import { DimensionStyle } from "../../tables/dimensionstyle";
 import { AngularZeroHandling, ArcLengthSymbolPosition, DimensionTextBackgroundFillMode, DimensionTextHorizontalAlignment, DimensionTextVerticalAlignment, FractionFormat, TextDirection, TextMovement, ToleranceAlignment, ZeroHandling } from "../../tables/dimensionenums";
-import { DefaultLightingType, GridFlags, OrthographicType, RenderMode, UCS, UscIconType, VPort, View, ViewModeType, ViewportEntityHeader } from "../../tables/views";
+import { DefaultLightingType, GridFlags, OrthographicType, RenderMode, ShadePlotMode, UCS, UscIconType, VPort, View, ViewModeType, ViewportEntityHeader } from "../../tables/views";
 import { MLineStyle, MLineStyleFlags, MLineStyleElement } from "../../objects/mlinestyle";
-import { Layout, LayoutFlags, PaperMargin, PlotFlags, PlotPaperUnits, PlotRotation, PlotSettings, PlotType, ShadePlotMode, ShadePlotResolutionMode } from "../../objects/layout";
+import { Layout, LayoutFlags, PaperMargin, PlotFlags, PlotPaperUnits, PlotRotation, PlotSettings, PlotType, ShadePlotResolutionMode } from "../../objects/layout";
 import { Group } from "../../objects/group";
 import { GroupCodeValueType, XRecord, groupCodeValueType, makeXRecordBool, makeXRecordByte, makeXRecordChunk, makeXRecordHandle, makeXRecordInt16, makeXRecordInt32, makeXRecordInt64, makeXRecordPoint, makeXRecordReal, makeXRecordString } from "../../objects/xrecord";
 import { BlockContentConnectionType, LeaderContentType, LeaderDrawOrderType, MultiLeaderDrawOrderType, MultiLeaderPathType, MultiLeaderStyle, TextAlignmentType, TextAngleType, TextAttachmentDirectionType, TextAttachmentType } from "../../objects/multileaderstyle";
@@ -62,10 +62,16 @@ import { Ellipse, KnotParametrization, Ray, Spline, SplineFlags, SplineFlags1, X
 import { Face3D, InvisibleEdgeFlags, Solid } from "../../entities/solid";
 import { PolyfaceMesh, PolygonMesh, PolygonMeshVertex, Polyline2D, Polyline3D, PolylineFlags, SmoothSurfaceType, Vertex, Vertex2D, Vertex3D, VertexFaceMesh, VertexFaceRecord, VertexFlags } from "../../entities/polyline";
 import { UnknownEntity } from "../../entities/unknownentity";
+import { Dimension, DimensionAligned, DimensionAngular2Line, DimensionAngular3Pt, DimensionArc, DimensionDiameter, DimensionLinear, DimensionOrdinate, DimensionRadius, DimensionType } from "../../entities/dimension";
+import { HookLineDirection, Leader, LeaderCreationType, LeaderPathType, Tolerance } from "../../entities/leader";
+import { Shape } from "../../entities/shape";
+import { MLine, MLineFlags, MLineJustification, MLineSegment, MLineVertex } from "../../entities/mline";
+import { Viewport, ViewportStatusFlags } from "../../entities/viewport";
+import { BoundaryPathFlags, GradientColor, Hatch, HatchArcEdge, HatchEdge, HatchEdgeType, HatchEllipseEdge, HatchLineEdge, HatchPattern, HatchPatternLine, HatchPatternType, HatchPolylineEdge, HatchSplineEdge, HatchStyleType, HatchGradientPattern } from "../../entities/hatch";
 import { Block, BlockEnd, BlockRecord, BlockTypeFlags, blockModelSpaceName, blockPaperSpaceName } from "../../blocks/blockrecord";
 import { DxfClassCollection, DxfClass } from "../../classes/dxfclass";
 import { DwgBitReader, EnColor } from "./bitreader";
-import { CadAttributeTemplate, CadBlockRecordTemplate, CadDictionaryTemplate, CadDictionaryWithDefaultTemplate, CadDimensionStyleTemplate, CadEntityTemplate, CadGroupTemplate, CadInsertTemplate, CadLayerTemplate, CadLayoutTemplate, CadLineTypeTemplate, CadMLeaderStyleTemplate, CadMLineStyleTemplate, CadSortEntitiesTableTemplate, CadTableEntryTemplate, CadTableTemplate, CadTemplate, CadTextEntityTemplate, CadPolyLineTemplate, CadVPortTemplate, CadXRecordTemplate, DwgDocumentBuilder, LineTypeSegmentTemplate, MLineStyleElementTemplate, SortEntryTemplate } from "./documentbuilder";
+import { CadAttributeTemplate, CadBlockRecordTemplate, CadBoundaryPathTemplate, CadDictionaryTemplate, CadDictionaryWithDefaultTemplate, CadDimensionStyleTemplate, CadDimensionTemplate, CadEntityTemplate, CadGroupTemplate, CadHatchTemplate, CadInsertTemplate, CadLayerTemplate, CadLayoutTemplate, CadLeaderTemplate, CadLineTypeTemplate, CadMLeaderStyleTemplate, CadMLineStyleTemplate, CadMLineTemplate, CadShapeTemplate, CadSortEntitiesTableTemplate, CadTableEntryTemplate, CadTableTemplate, CadTemplate, CadTextEntityTemplate, CadToleranceTemplate, CadPolyLineTemplate, CadViewportTemplate, CadVPortTemplate, CadXRecordTemplate, DwgDocumentBuilder, LineTypeSegmentTemplate, MLineStyleElementTemplate, SortEntryTemplate } from "./documentbuilder";
 import { Entity } from "../../entities/entity";
 import { Set } from "./__polyglot_std_collections";
 import { Encoding } from "./__polyglot_std_encoding";
@@ -313,176 +319,228 @@ export class DwgObjectReader {
                                                             if (type === ObjectType.XLINE) {
                                                                 return this.readXLine();
                                                             } else {
-                                                                if (type === ObjectType.POLYLINE_2D) {
-                                                                    return this.readPolyline2D();
+                                                                if (type === ObjectType.DIMENSION_ORDINATE) {
+                                                                    return this.readDimension(new DimensionOrdinate());
                                                                 } else {
-                                                                    if (type === ObjectType.POLYLINE_3D) {
-                                                                        return this.readPolyline3D();
+                                                                    if (type === ObjectType.DIMENSION_LINEAR) {
+                                                                        return this.readDimension(new DimensionLinear());
                                                                     } else {
-                                                                        if (type === ObjectType.POLYLINE_PFACE) {
-                                                                            return this.readPolyfaceMesh();
+                                                                        if (type === ObjectType.DIMENSION_ALIGNED) {
+                                                                            return this.readDimension(new DimensionAligned());
                                                                         } else {
-                                                                            if (type === ObjectType.POLYLINE_MESH) {
-                                                                                return this.readPolylineMesh();
+                                                                            if (type === ObjectType.DIMENSION_ANG_3_Pt) {
+                                                                                return this.readDimension(new DimensionAngular3Pt());
                                                                             } else {
-                                                                                if (type === ObjectType.VERTEX_2D) {
-                                                                                    return this.readVertex2D();
+                                                                                if (type === ObjectType.DIMENSION_ANG_2_Ln) {
+                                                                                    return this.readDimension(new DimensionAngular2Line());
                                                                                 } else {
-                                                                                    if (type === ObjectType.VERTEX_3D) {
-                                                                                        return this.readVertex3D(new Vertex3D());
+                                                                                    if (type === ObjectType.DIMENSION_RADIUS) {
+                                                                                        return this.readDimension(new DimensionRadius());
                                                                                     } else {
-                                                                                        if (type === ObjectType.VERTEX_PFACE) {
-                                                                                            return this.readVertex3D(new VertexFaceMesh());
+                                                                                        if (type === ObjectType.DIMENSION_DIAMETER) {
+                                                                                            return this.readDimension(new DimensionDiameter());
                                                                                         } else {
-                                                                                            if (type === ObjectType.VERTEX_MESH) {
-                                                                                                return this.readVertex3D(new PolygonMeshVertex());
+                                                                                            if (type === ObjectType.LEADER) {
+                                                                                                return this.readLeader();
                                                                                             } else {
-                                                                                                if (type === ObjectType.VERTEX_PFACE_FACE) {
-                                                                                                    return this.readPfaceVertex();
+                                                                                                if (type === ObjectType.TOLERANCE) {
+                                                                                                    return this.readTolerance();
                                                                                                 } else {
-                                                                                                    if (type === ObjectType.MTEXT) {
-                                                                                                        const mText = new MText();
-                                                                                                        const template = new CadTextEntityTemplate(mText);
-                                                                                                        this.readMText(template, mText, true);
-                                                                                                        return template;
+                                                                                                    if (type === ObjectType.SHAPE) {
+                                                                                                        return this.readShape();
                                                                                                     } else {
-                                                                                                        if (type === ObjectType.ATTRIB) {
-                                                                                                            return this.readAttribute(new AttributeEntity());
+                                                                                                        if (type === ObjectType.MLINE) {
+                                                                                                            return this.readMLine();
                                                                                                         } else {
-                                                                                                            if (type === ObjectType.ATTDEF) {
-                                                                                                                return this.readAttribute(new AttributeDefinition());
+                                                                                                            if (type === ObjectType.VIEWPORT) {
+                                                                                                                return this.readViewport();
                                                                                                             } else {
-                                                                                                                if (type === ObjectType.BLOCK) {
-                                                                                                                    return this.readBlock();
+                                                                                                                if (type === ObjectType.HATCH) {
+                                                                                                                    return this.readHatch();
                                                                                                                 } else {
-                                                                                                                    if (type === ObjectType.ENDBLK) {
-                                                                                                                        const template = new CadEntityTemplate(new BlockEnd(null));
-                                                                                                                        this.readCommonEntityData(template);
-                                                                                                                        return template;
+                                                                                                                    if (type === ObjectType.POLYLINE_2D) {
+                                                                                                                        return this.readPolyline2D();
                                                                                                                     } else {
-                                                                                                                        if (type === ObjectType.SEQEND) {
-                                                                                                                            const template = new CadEntityTemplate(new Seqend());
-                                                                                                                            this.readCommonEntityData(template);
-                                                                                                                            return template;
+                                                                                                                        if (type === ObjectType.POLYLINE_3D) {
+                                                                                                                            return this.readPolyline3D();
                                                                                                                         } else {
-                                                                                                                            if (type === ObjectType.DICTIONARY) {
-                                                                                                                                return this.readDictionary();
+                                                                                                                            if (type === ObjectType.POLYLINE_PFACE) {
+                                                                                                                                return this.readPolyfaceMesh();
                                                                                                                             } else {
-                                                                                                                                if (type === ObjectType.BLOCK_CONTROL_OBJ) {
-                                                                                                                                    const table = new Table<BlockRecord>(ObjectType.BLOCK_CONTROL_OBJ);
-                                                                                                                                    const template = this.readDocumentTable(table);
-                                                                                                                                    template.modelSpaceHandle = this.handleReference();
-                                                                                                                                    template.paperSpaceHandle = this.handleReference();
-                                                                                                                                    this.builder.blockRecords = table;
-                                                                                                                                    return template;
+                                                                                                                                if (type === ObjectType.POLYLINE_MESH) {
+                                                                                                                                    return this.readPolylineMesh();
                                                                                                                                 } else {
-                                                                                                                                    if (type === ObjectType.BLOCK_HEADER) {
-                                                                                                                                        return this.readBlockHeader();
+                                                                                                                                    if (type === ObjectType.VERTEX_2D) {
+                                                                                                                                        return this.readVertex2D();
                                                                                                                                     } else {
-                                                                                                                                        if (type === ObjectType.LAYER_CONTROL_OBJ) {
-                                                                                                                                            const table = new Table<Layer>(ObjectType.LAYER_CONTROL_OBJ);
-                                                                                                                                            const template = this.readDocumentTable(table);
-                                                                                                                                            this.builder.layers = table;
-                                                                                                                                            return template;
+                                                                                                                                        if (type === ObjectType.VERTEX_3D) {
+                                                                                                                                            return this.readVertex3D(new Vertex3D());
                                                                                                                                         } else {
-                                                                                                                                            if (type === ObjectType.LAYER) {
-                                                                                                                                                return this.readLayer();
+                                                                                                                                            if (type === ObjectType.VERTEX_PFACE) {
+                                                                                                                                                return this.readVertex3D(new VertexFaceMesh());
                                                                                                                                             } else {
-                                                                                                                                                if (type === ObjectType.STYLE_CONTROL_OBJ) {
-                                                                                                                                                    const table = new Table<TextStyle>(ObjectType.STYLE_CONTROL_OBJ);
-                                                                                                                                                    const template = this.readDocumentTable(table);
-                                                                                                                                                    this.builder.textStyles = table;
-                                                                                                                                                    return template;
+                                                                                                                                                if (type === ObjectType.VERTEX_MESH) {
+                                                                                                                                                    return this.readVertex3D(new PolygonMeshVertex());
                                                                                                                                                 } else {
-                                                                                                                                                    if (type === ObjectType.STYLE) {
-                                                                                                                                                        return this.readTextStyle();
+                                                                                                                                                    if (type === ObjectType.VERTEX_PFACE_FACE) {
+                                                                                                                                                        return this.readPfaceVertex();
                                                                                                                                                     } else {
-                                                                                                                                                        if (type === ObjectType.LTYPE_CONTROL_OBJ) {
-                                                                                                                                                            const table = new Table<LineType>(ObjectType.LTYPE_CONTROL_OBJ);
-                                                                                                                                                            const template = this.readDocumentTable(table);
-                                                                                                                                                            template.entryHandles.push(this.handleReference());
-                                                                                                                                                            template.entryHandles.push(this.handleReference());
-                                                                                                                                                            this.builder.lineTypes = table;
+                                                                                                                                                        if (type === ObjectType.MTEXT) {
+                                                                                                                                                            const mText = new MText();
+                                                                                                                                                            const template = new CadTextEntityTemplate(mText);
+                                                                                                                                                            this.readMText(template, mText, true);
                                                                                                                                                             return template;
                                                                                                                                                         } else {
-                                                                                                                                                            if (type === ObjectType.LTYPE) {
-                                                                                                                                                                return this.readLineType();
+                                                                                                                                                            if (type === ObjectType.ATTRIB) {
+                                                                                                                                                                return this.readAttribute(new AttributeEntity());
                                                                                                                                                             } else {
-                                                                                                                                                                if (type === ObjectType.APPID_CONTROL_OBJ) {
-                                                                                                                                                                    const table = new Table<AppId>(ObjectType.APPID_CONTROL_OBJ);
-                                                                                                                                                                    const template = this.readDocumentTable(table);
-                                                                                                                                                                    this.builder.appIds = table;
-                                                                                                                                                                    return template;
+                                                                                                                                                                if (type === ObjectType.ATTDEF) {
+                                                                                                                                                                    return this.readAttribute(new AttributeDefinition());
                                                                                                                                                                 } else {
-                                                                                                                                                                    if (type === ObjectType.APPID) {
-                                                                                                                                                                        return this.readAppId();
+                                                                                                                                                                    if (type === ObjectType.BLOCK) {
+                                                                                                                                                                        return this.readBlock();
                                                                                                                                                                     } else {
-                                                                                                                                                                        if (type === ObjectType.DIMSTYLE_CONTROL_OBJ) {
-                                                                                                                                                                            const table = new Table<DimensionStyle>(ObjectType.DIMSTYLE_CONTROL_OBJ);
-                                                                                                                                                                            const template = this.readDocumentTable(table);
-                                                                                                                                                                            this.builder.dimensionStyles = table;
+                                                                                                                                                                        if (type === ObjectType.ENDBLK) {
+                                                                                                                                                                            const template = new CadEntityTemplate(new BlockEnd(null));
+                                                                                                                                                                            this.readCommonEntityData(template);
                                                                                                                                                                             return template;
                                                                                                                                                                         } else {
-                                                                                                                                                                            if (type === ObjectType.DIMSTYLE) {
-                                                                                                                                                                                return this.readDimStyle();
+                                                                                                                                                                            if (type === ObjectType.SEQEND) {
+                                                                                                                                                                                const template = new CadEntityTemplate(new Seqend());
+                                                                                                                                                                                this.readCommonEntityData(template);
+                                                                                                                                                                                return template;
                                                                                                                                                                             } else {
-                                                                                                                                                                                if (type === ObjectType.UCS_CONTROL_OBJ) {
-                                                                                                                                                                                    const table = new Table<UCS>(ObjectType.UCS_CONTROL_OBJ);
-                                                                                                                                                                                    const template = this.readDocumentTable(table);
-                                                                                                                                                                                    this.builder.ucss = table;
-                                                                                                                                                                                    return template;
+                                                                                                                                                                                if (type === ObjectType.DICTIONARY) {
+                                                                                                                                                                                    return this.readDictionary();
                                                                                                                                                                                 } else {
-                                                                                                                                                                                    if (type === ObjectType.UCS) {
-                                                                                                                                                                                        return this.readUcs();
+                                                                                                                                                                                    if (type === ObjectType.BLOCK_CONTROL_OBJ) {
+                                                                                                                                                                                        const table = new Table<BlockRecord>(ObjectType.BLOCK_CONTROL_OBJ);
+                                                                                                                                                                                        const template = this.readDocumentTable(table);
+                                                                                                                                                                                        template.modelSpaceHandle = this.handleReference();
+                                                                                                                                                                                        template.paperSpaceHandle = this.handleReference();
+                                                                                                                                                                                        this.builder.blockRecords = table;
+                                                                                                                                                                                        return template;
                                                                                                                                                                                     } else {
-                                                                                                                                                                                        if (type === ObjectType.VIEW_CONTROL_OBJ) {
-                                                                                                                                                                                            const table = new Table<View>(ObjectType.VIEW_CONTROL_OBJ);
-                                                                                                                                                                                            const template = this.readDocumentTable(table);
-                                                                                                                                                                                            this.builder.views = table;
-                                                                                                                                                                                            return template;
+                                                                                                                                                                                        if (type === ObjectType.BLOCK_HEADER) {
+                                                                                                                                                                                            return this.readBlockHeader();
                                                                                                                                                                                         } else {
-                                                                                                                                                                                            if (type === ObjectType.VIEW) {
-                                                                                                                                                                                                return this.readView();
+                                                                                                                                                                                            if (type === ObjectType.LAYER_CONTROL_OBJ) {
+                                                                                                                                                                                                const table = new Table<Layer>(ObjectType.LAYER_CONTROL_OBJ);
+                                                                                                                                                                                                const template = this.readDocumentTable(table);
+                                                                                                                                                                                                this.builder.layers = table;
+                                                                                                                                                                                                return template;
                                                                                                                                                                                             } else {
-                                                                                                                                                                                                if (type === ObjectType.VPORT_CONTROL_OBJ) {
-                                                                                                                                                                                                    const table = new Table<VPort>(ObjectType.VPORT_CONTROL_OBJ);
-                                                                                                                                                                                                    const template = this.readDocumentTable(table);
-                                                                                                                                                                                                    this.builder.vports = table;
-                                                                                                                                                                                                    return template;
+                                                                                                                                                                                                if (type === ObjectType.LAYER) {
+                                                                                                                                                                                                    return this.readLayer();
                                                                                                                                                                                                 } else {
-                                                                                                                                                                                                    if (type === ObjectType.VPORT) {
-                                                                                                                                                                                                        return this.readVPort();
+                                                                                                                                                                                                    if (type === ObjectType.STYLE_CONTROL_OBJ) {
+                                                                                                                                                                                                        const table = new Table<TextStyle>(ObjectType.STYLE_CONTROL_OBJ);
+                                                                                                                                                                                                        const template = this.readDocumentTable(table);
+                                                                                                                                                                                                        this.builder.textStyles = table;
+                                                                                                                                                                                                        return template;
                                                                                                                                                                                                     } else {
-                                                                                                                                                                                                        if (type === ObjectType.VP_ENT_HDR_CTRL_OBJ) {
-                                                                                                                                                                                                            return this.readDocumentTable(new Table<ViewportEntityHeader>(ObjectType.VP_ENT_HDR_CTRL_OBJ));
+                                                                                                                                                                                                        if (type === ObjectType.STYLE) {
+                                                                                                                                                                                                            return this.readTextStyle();
                                                                                                                                                                                                         } else {
-                                                                                                                                                                                                            if (type === ObjectType.VP_ENT_HDR) {
-                                                                                                                                                                                                                return this.readViewportEntityHeader();
+                                                                                                                                                                                                            if (type === ObjectType.LTYPE_CONTROL_OBJ) {
+                                                                                                                                                                                                                const table = new Table<LineType>(ObjectType.LTYPE_CONTROL_OBJ);
+                                                                                                                                                                                                                const template = this.readDocumentTable(table);
+                                                                                                                                                                                                                template.entryHandles.push(this.handleReference());
+                                                                                                                                                                                                                template.entryHandles.push(this.handleReference());
+                                                                                                                                                                                                                this.builder.lineTypes = table;
+                                                                                                                                                                                                                return template;
                                                                                                                                                                                                             } else {
-                                                                                                                                                                                                                if (type === ObjectType.MLINESTYLE) {
-                                                                                                                                                                                                                    return this.readMLineStyle();
+                                                                                                                                                                                                                if (type === ObjectType.LTYPE) {
+                                                                                                                                                                                                                    return this.readLineType();
                                                                                                                                                                                                                 } else {
-                                                                                                                                                                                                                    if (type === ObjectType.GROUP) {
-                                                                                                                                                                                                                        return this.readGroup();
+                                                                                                                                                                                                                    if (type === ObjectType.APPID_CONTROL_OBJ) {
+                                                                                                                                                                                                                        const table = new Table<AppId>(ObjectType.APPID_CONTROL_OBJ);
+                                                                                                                                                                                                                        const template = this.readDocumentTable(table);
+                                                                                                                                                                                                                        this.builder.appIds = table;
+                                                                                                                                                                                                                        return template;
                                                                                                                                                                                                                     } else {
-                                                                                                                                                                                                                        if (type === ObjectType.XRECORD) {
-                                                                                                                                                                                                                            return this.readXRecord();
+                                                                                                                                                                                                                        if (type === ObjectType.APPID) {
+                                                                                                                                                                                                                            return this.readAppId();
                                                                                                                                                                                                                         } else {
-                                                                                                                                                                                                                            if (type === ObjectType.ACDBPLACEHOLDER) {
-                                                                                                                                                                                                                                return this.readPlaceHolder();
+                                                                                                                                                                                                                            if (type === ObjectType.DIMSTYLE_CONTROL_OBJ) {
+                                                                                                                                                                                                                                const table = new Table<DimensionStyle>(ObjectType.DIMSTYLE_CONTROL_OBJ);
+                                                                                                                                                                                                                                const template = this.readDocumentTable(table);
+                                                                                                                                                                                                                                this.builder.dimensionStyles = table;
+                                                                                                                                                                                                                                return template;
                                                                                                                                                                                                                             } else {
-                                                                                                                                                                                                                                if (type === ObjectType.LAYOUT) {
-                                                                                                                                                                                                                                    return this.readLayout();
+                                                                                                                                                                                                                                if (type === ObjectType.DIMSTYLE) {
+                                                                                                                                                                                                                                    return this.readDimStyle();
                                                                                                                                                                                                                                 } else {
-                                                                                                                                                                                                                                    if (type === ObjectType.OLEFRAME || type === ObjectType.DUMMY) {
-                                                                                                                                                                                                                                        const template = this.readUnknownEntity("");
-                                                                                                                                                                                                                                        this.notify(NotificationType.Warning, `Unlisted object with DXF name ${(type | 0)} has been read as an UnknownEntity`);
+                                                                                                                                                                                                                                    if (type === ObjectType.UCS_CONTROL_OBJ) {
+                                                                                                                                                                                                                                        const table = new Table<UCS>(ObjectType.UCS_CONTROL_OBJ);
+                                                                                                                                                                                                                                        const template = this.readDocumentTable(table);
+                                                                                                                                                                                                                                        this.builder.ucss = table;
                                                                                                                                                                                                                                         return template;
                                                                                                                                                                                                                                     } else {
-                                                                                                                                                                                                                                        if (type === ObjectType.VBA_PROJECT || type === ObjectType.LONG_TRANSACTION) {
-                                                                                                                                                                                                                                            const template = this.readUnknownNonGraphicalObject("");
-                                                                                                                                                                                                                                            this.notify(NotificationType.Warning, `Unlisted object with DXF name ${(type | 0)} has been read as an UnknownNonGraphicalObject`);
-                                                                                                                                                                                                                                            return template;
+                                                                                                                                                                                                                                        if (type === ObjectType.UCS) {
+                                                                                                                                                                                                                                            return this.readUcs();
+                                                                                                                                                                                                                                        } else {
+                                                                                                                                                                                                                                            if (type === ObjectType.VIEW_CONTROL_OBJ) {
+                                                                                                                                                                                                                                                const table = new Table<View>(ObjectType.VIEW_CONTROL_OBJ);
+                                                                                                                                                                                                                                                const template = this.readDocumentTable(table);
+                                                                                                                                                                                                                                                this.builder.views = table;
+                                                                                                                                                                                                                                                return template;
+                                                                                                                                                                                                                                            } else {
+                                                                                                                                                                                                                                                if (type === ObjectType.VIEW) {
+                                                                                                                                                                                                                                                    return this.readView();
+                                                                                                                                                                                                                                                } else {
+                                                                                                                                                                                                                                                    if (type === ObjectType.VPORT_CONTROL_OBJ) {
+                                                                                                                                                                                                                                                        const table = new Table<VPort>(ObjectType.VPORT_CONTROL_OBJ);
+                                                                                                                                                                                                                                                        const template = this.readDocumentTable(table);
+                                                                                                                                                                                                                                                        this.builder.vports = table;
+                                                                                                                                                                                                                                                        return template;
+                                                                                                                                                                                                                                                    } else {
+                                                                                                                                                                                                                                                        if (type === ObjectType.VPORT) {
+                                                                                                                                                                                                                                                            return this.readVPort();
+                                                                                                                                                                                                                                                        } else {
+                                                                                                                                                                                                                                                            if (type === ObjectType.VP_ENT_HDR_CTRL_OBJ) {
+                                                                                                                                                                                                                                                                return this.readDocumentTable(new Table<ViewportEntityHeader>(ObjectType.VP_ENT_HDR_CTRL_OBJ));
+                                                                                                                                                                                                                                                            } else {
+                                                                                                                                                                                                                                                                if (type === ObjectType.VP_ENT_HDR) {
+                                                                                                                                                                                                                                                                    return this.readViewportEntityHeader();
+                                                                                                                                                                                                                                                                } else {
+                                                                                                                                                                                                                                                                    if (type === ObjectType.MLINESTYLE) {
+                                                                                                                                                                                                                                                                        return this.readMLineStyle();
+                                                                                                                                                                                                                                                                    } else {
+                                                                                                                                                                                                                                                                        if (type === ObjectType.GROUP) {
+                                                                                                                                                                                                                                                                            return this.readGroup();
+                                                                                                                                                                                                                                                                        } else {
+                                                                                                                                                                                                                                                                            if (type === ObjectType.XRECORD) {
+                                                                                                                                                                                                                                                                                return this.readXRecord();
+                                                                                                                                                                                                                                                                            } else {
+                                                                                                                                                                                                                                                                                if (type === ObjectType.ACDBPLACEHOLDER) {
+                                                                                                                                                                                                                                                                                    return this.readPlaceHolder();
+                                                                                                                                                                                                                                                                                } else {
+                                                                                                                                                                                                                                                                                    if (type === ObjectType.LAYOUT) {
+                                                                                                                                                                                                                                                                                        return this.readLayout();
+                                                                                                                                                                                                                                                                                    } else {
+                                                                                                                                                                                                                                                                                        if (type === ObjectType.OLEFRAME || type === ObjectType.DUMMY) {
+                                                                                                                                                                                                                                                                                            const template = this.readUnknownEntity("");
+                                                                                                                                                                                                                                                                                            this.notify(NotificationType.Warning, `Unlisted object with DXF name ${(type | 0)} has been read as an UnknownEntity`);
+                                                                                                                                                                                                                                                                                            return template;
+                                                                                                                                                                                                                                                                                        } else {
+                                                                                                                                                                                                                                                                                            if (type === ObjectType.VBA_PROJECT || type === ObjectType.LONG_TRANSACTION) {
+                                                                                                                                                                                                                                                                                                const template = this.readUnknownNonGraphicalObject("");
+                                                                                                                                                                                                                                                                                                this.notify(NotificationType.Warning, `Unlisted object with DXF name ${(type | 0)} has been read as an UnknownNonGraphicalObject`);
+                                                                                                                                                                                                                                                                                                return template;
+                                                                                                                                                                                                                                                                                            }
+                                                                                                                                                                                                                                                                                        }
+                                                                                                                                                                                                                                                                                    }
+                                                                                                                                                                                                                                                                                }
+                                                                                                                                                                                                                                                                            }
+                                                                                                                                                                                                                                                                        }
+                                                                                                                                                                                                                                                                    }
+                                                                                                                                                                                                                                                                }
+                                                                                                                                                                                                                                                            }
+                                                                                                                                                                                                                                                        }
+                                                                                                                                                                                                                                                    }
+                                                                                                                                                                                                                                                }
+                                                                                                                                                                                                                                            }
                                                                                                                                                                                                                                         }
                                                                                                                                                                                                                                     }
                                                                                                                                                                                                                                 }
@@ -556,47 +614,55 @@ export class DwgObjectReader {
         if (name === "LWPLINE" || name === "LWPOLYLINE") {
             return this.readLwPolyline();
         } else {
-            if (name === "DICTIONARYWDFLT" || name === "ACDBDICTIONARYWDFLT") {
-                return this.readDictionaryWithDefault();
+            if (name === "ARC_DIMENSION") {
+                return this.readDimension(new DimensionArc());
             } else {
-                if (name === "ACDBPLACEHOLDER") {
-                    return this.readPlaceHolder();
+                if (name === "HATCH") {
+                    return this.readHatch();
                 } else {
-                    if (name === "DBCOLOR") {
-                        return this.readDbColor();
+                    if (name === "DICTIONARYWDFLT" || name === "ACDBDICTIONARYWDFLT") {
+                        return this.readDictionaryWithDefault();
                     } else {
-                        if (name === "DICTIONARYVAR") {
-                            return this.readDictionaryVar();
+                        if (name === "ACDBPLACEHOLDER") {
+                            return this.readPlaceHolder();
                         } else {
-                            if (name === "GROUP") {
-                                return this.readGroup();
+                            if (name === "DBCOLOR") {
+                                return this.readDbColor();
                             } else {
-                                if (name === "IMAGEDEF") {
-                                    return this.readImageDefinition();
+                                if (name === "DICTIONARYVAR") {
+                                    return this.readDictionaryVar();
                                 } else {
-                                    if (name === "IMAGEDEF_REACTOR") {
-                                        return this.readImageDefinitionReactor();
+                                    if (name === "GROUP") {
+                                        return this.readGroup();
                                     } else {
-                                        if (name === "LAYOUT") {
-                                            return this.readLayout();
+                                        if (name === "IMAGEDEF") {
+                                            return this.readImageDefinition();
                                         } else {
-                                            if (name === "MLEADERSTYLE") {
-                                                return this.readMultiLeaderStyle();
+                                            if (name === "IMAGEDEF_REACTOR") {
+                                                return this.readImageDefinitionReactor();
                                             } else {
-                                                if (name === "PLOTSETTINGS") {
-                                                    return this.readPlotSettingsObject();
+                                                if (name === "LAYOUT") {
+                                                    return this.readLayout();
                                                 } else {
-                                                    if (name === "RASTERVARIABLES") {
-                                                        return this.readRasterVariables();
+                                                    if (name === "MLEADERSTYLE") {
+                                                        return this.readMultiLeaderStyle();
                                                     } else {
-                                                        if (name === "SCALE") {
-                                                            return this.readScale();
+                                                        if (name === "PLOTSETTINGS") {
+                                                            return this.readPlotSettingsObject();
                                                         } else {
-                                                            if (name === "SORTENTSTABLE") {
-                                                                return this.readSortentsTable();
+                                                            if (name === "RASTERVARIABLES") {
+                                                                return this.readRasterVariables();
                                                             } else {
-                                                                if (name === "XRECORD") {
-                                                                    return this.readXRecord();
+                                                                if (name === "SCALE") {
+                                                                    return this.readScale();
+                                                                } else {
+                                                                    if (name === "SORTENTSTABLE") {
+                                                                        return this.readSortentsTable();
+                                                                    } else {
+                                                                        if (name === "XRECORD") {
+                                                                            return this.readXRecord();
+                                                                        }
+                                                                    }
                                                                 }
                                                             }
                                                         }
@@ -2501,5 +2567,463 @@ export class DwgObjectReader {
             }
         }
         template.seqendHandle = this.handleReference();
+    }
+    readDimension(dimension: Dimension): CadTemplate {
+        const template = new CadDimensionTemplate(dimension);
+        this.readCommonDimensionData(template);
+        const reader = this.objectReader;
+        const aligned = (dimension instanceof DimensionAligned ? dimension : null);
+        if (aligned !== null) {
+            aligned.firstPoint = reader.read3BitDouble();
+            aligned.secondPoint = reader.read3BitDouble();
+            aligned.definitionPoint = reader.read3BitDouble();
+            aligned.extLineRotation = reader.readBitDouble();
+            const linear = (dimension instanceof DimensionLinear ? dimension : null);
+            if (linear !== null) {
+                linear.rotation = reader.readBitDouble();
+            }
+        } else {
+            const angular3 = (dimension instanceof DimensionAngular3Pt ? dimension : null);
+            if (angular3 !== null) {
+                angular3.definitionPoint = reader.read3BitDouble();
+                angular3.firstPoint = reader.read3BitDouble();
+                angular3.secondPoint = reader.read3BitDouble();
+                angular3.angleVertex = reader.read3BitDouble();
+            } else {
+                const angular2 = (dimension instanceof DimensionAngular2Line ? dimension : null);
+                if (angular2 !== null) {
+                    const arc = reader.read2RawDouble();
+                    angular2.dimensionArc = new XYZ(arc.x, arc.y, angular2.textMiddlePoint.z);
+                    angular2.firstPoint = reader.read3BitDouble();
+                    angular2.secondPoint = reader.read3BitDouble();
+                    angular2.angleVertex = reader.read3BitDouble();
+                    angular2.definitionPoint = reader.read3BitDouble();
+                } else {
+                    const arcLength = (dimension instanceof DimensionArc ? dimension : null);
+                    if (arcLength !== null) {
+                        arcLength.definitionPoint = reader.read3BitDouble();
+                        arcLength.firstPoint = reader.read3BitDouble();
+                        arcLength.secondPoint = reader.read3BitDouble();
+                        arcLength.center = reader.read3BitDouble();
+                        arcLength.isPartial = reader.readBit();
+                        arcLength.startAngle = reader.readBitDouble();
+                        arcLength.endAngle = reader.readBitDouble();
+                        arcLength.hasLeader = reader.readBit();
+                        arcLength.leaderPoint1 = reader.read3BitDouble();
+                        arcLength.leaderPoint2 = reader.read3BitDouble();
+                    } else {
+                        const diameter = (dimension instanceof DimensionDiameter ? dimension : null);
+                        if (diameter !== null) {
+                            diameter.angleVertex = reader.read3BitDouble();
+                            diameter.definitionPoint = reader.read3BitDouble();
+                            diameter.leaderLength = reader.readBitDouble();
+                        } else {
+                            const radius = (dimension instanceof DimensionRadius ? dimension : null);
+                            if (radius !== null) {
+                                radius.definitionPoint = reader.read3BitDouble();
+                                radius.angleVertex = reader.read3BitDouble();
+                                radius.leaderLength = reader.readBitDouble();
+                            } else {
+                                const ordinate = (dimension instanceof DimensionOrdinate ? dimension : null);
+                                if (ordinate !== null) {
+                                    ordinate.definitionPoint = reader.read3BitDouble();
+                                    ordinate.featureLocation = reader.read3BitDouble();
+                                    ordinate.leaderEndpoint = reader.read3BitDouble();
+                                    ordinate.isOrdinateTypeX = ((reader.readByte() | 0) & 1) !== 0;
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        template.styleHandle = this.handleReference();
+        template.blockHandle = this.handleReference();
+        return template;
+    }
+    readCommonDimensionData(template: CadDimensionTemplate): void {
+        this.readCommonEntityData(template);
+        const reader = this.objectReader;
+        const dimension = template.dimension;
+        if (this.r2010Plus) {
+            dimension.version = reader.readByte();
+        }
+        dimension.normal = reader.read3BitDouble();
+        const middle = reader.read2RawDouble();
+        const elevation = reader.readBitDouble();
+        dimension.textMiddlePoint = new XYZ(middle.x, middle.y, elevation);
+        const flags = (reader.readByte() | 0);
+        dimension.isTextUserDefinedLocation = (flags & 1) === 0;
+        dimension.setFlag(DimensionType.BlockReference, (flags & 2) !== 0);
+        dimension.text = this.readVariableText();
+        dimension.textRotation = reader.readBitDouble();
+        dimension.horizontalDirection = reader.readBitDouble();
+        reader.readBitDouble();
+        reader.readBitDouble();
+        reader.readBitDouble();
+        reader.readBitDouble();
+        if (this.r2000Plus) {
+            dimension.attachmentPoint = (reader.readBitShort() | 0);
+            dimension.lineSpacingStyle = (reader.readBitShort() | 0);
+            dimension.lineSpacingFactor = reader.readBitDouble();
+            dimension.measurement = reader.readBitDouble();
+        }
+        if (this.r2007Plus) {
+            reader.readBit();
+            dimension.flipArrow1 = reader.readBit();
+            dimension.flipArrow2 = reader.readBit();
+        }
+        const insertion = reader.read2RawDouble();
+        dimension.insertionPoint = new XYZ(insertion.x, insertion.y, elevation);
+    }
+    readLeader(): CadTemplate {
+        const leader = new Leader();
+        const template = new CadLeaderTemplate(leader);
+        this.readCommonEntityData(template);
+        const reader = this.objectReader;
+        reader.readBit();
+        leader.creationType = (reader.readBitShort() | 0);
+        leader.pathType = (reader.readBitShort() | 0);
+        const count = reader.readBitLong();
+        for (let i = 0; i < count; i++) {
+            leader.vertices.push(reader.read3BitDouble());
+        }
+        reader.read3BitDouble();
+        leader.normal = reader.read3BitDouble();
+        leader.horizontalDirection = reader.read3BitDouble();
+        leader.blockOffset = reader.read3BitDouble();
+        if ((this.version | 0) >= (ACadVersion.AC1014 | 0)) {
+            leader.annotationOffset = reader.read3BitDouble();
+        }
+        if (this.r13_14Only) {
+            reader.readBitDouble();
+        }
+        if ((this.version | 0) <= (ACadVersion.AC1021 | 0)) {
+            leader.textHeight = reader.readBitDouble();
+            leader.textWidth = reader.readBitDouble();
+        }
+        if (reader.readBit()) {
+            leader.hookLineDirection = HookLineDirection.Same;
+        }
+        leader.arrowHeadEnabled = reader.readBit();
+        if (this.r13_14Only) {
+            reader.readBitShort();
+            reader.readBitDouble();
+            reader.readBit();
+            reader.readBit();
+            reader.readBitShort();
+            reader.readBitShort();
+            reader.readBit();
+            reader.readBit();
+        }
+        if (this.r2000Plus) {
+            reader.readBitShort();
+            reader.readBit();
+            reader.readBit();
+        }
+        template.annotationHandle = this.handleReference();
+        template.dimStyleHandle = this.handleReference();
+        return template;
+    }
+    readTolerance(): CadTemplate {
+        const tolerance = new Tolerance();
+        const template = new CadToleranceTemplate(tolerance);
+        this.readCommonEntityData(template);
+        const reader = this.objectReader;
+        if (this.r13_14Only) {
+            reader.readBitShort();
+            reader.readBitDouble();
+            reader.readBitDouble();
+        }
+        tolerance.insertionPoint = reader.read3BitDouble();
+        tolerance.direction = reader.read3BitDouble();
+        tolerance.normal = reader.read3BitDouble();
+        tolerance.text = this.readVariableText();
+        template.dimensionStyleHandle = this.handleReference();
+        return template;
+    }
+    readShape(): CadTemplate {
+        const shape = new Shape();
+        const template = new CadShapeTemplate(shape);
+        this.readCommonEntityData(template);
+        const reader = this.objectReader;
+        shape.insertionPoint = reader.read3BitDouble();
+        shape.size = reader.readBitDouble();
+        shape.rotation = reader.readBitDouble();
+        shape.relativeXScale = reader.readBitDouble();
+        shape.obliqueAngle = reader.readBitDouble();
+        shape.thickness = reader.readBitDouble();
+        shape.shapeIndex = (reader.readBitShort() & 0xffff);
+        shape.normal = reader.read3BitDouble();
+        template.shapeFileHandle = this.handleReference();
+        return template;
+    }
+    readMLine(): CadTemplate {
+        const mLine = new MLine();
+        const template = new CadMLineTemplate(mLine);
+        this.readCommonEntityData(template);
+        const reader = this.objectReader;
+        mLine.scaleFactor = reader.readBitDouble();
+        mLine.justification = (reader.readByte() | 0);
+        mLine.startPoint = reader.read3BitDouble();
+        mLine.normal = reader.read3BitDouble();
+        mLine.flags = (reader.readBitShort() | 0);
+        const lineCount = (reader.readByte() | 0);
+        const vertexCount = (reader.readBitShort() | 0);
+        for (let i = 0; i < vertexCount; i++) {
+            const vertex = new MLineVertex();
+            vertex.position = reader.read3BitDouble();
+            vertex.direction = reader.read3BitDouble();
+            vertex.miter = reader.read3BitDouble();
+            for (let j = 0; j < lineCount; j++) {
+                const segment = new MLineSegment();
+                const parameterCount = (reader.readBitShort() | 0);
+                for (let k = 0; k < parameterCount; k++) {
+                    segment.parameters.push(reader.readBitDouble());
+                }
+                const fillCount = (reader.readBitShort() | 0);
+                for (let m = 0; m < fillCount; m++) {
+                    segment.areaFillParameters.push(reader.readBitDouble());
+                }
+                vertex.segments.push(segment);
+            }
+            mLine.vertices.push(vertex);
+        }
+        template.mLineStyleHandle = this.handleReference();
+        return template;
+    }
+    readViewport(): CadTemplate {
+        const viewport = new Viewport();
+        const template = new CadViewportTemplate(viewport);
+        this.readCommonEntityData(template);
+        const reader = this.objectReader;
+        viewport.center = reader.read3BitDouble();
+        viewport.width = reader.readBitDouble();
+        viewport.height = reader.readBitDouble();
+        if (this.r2000Plus) {
+            viewport.viewTarget = reader.read3BitDouble();
+            viewport.viewDirection = reader.read3BitDouble();
+            viewport.twistAngle = reader.readBitDouble();
+            viewport.viewHeight = reader.readBitDouble();
+            viewport.lensLength = reader.readBitDouble();
+            viewport.frontClipPlane = reader.readBitDouble();
+            viewport.backClipPlane = reader.readBitDouble();
+            viewport.snapAngle = reader.readBitDouble();
+            viewport.viewCenter = reader.read2RawDouble();
+            viewport.snapBase = reader.read2RawDouble();
+            viewport.snapSpacing = reader.read2RawDouble();
+            viewport.gridSpacing = reader.read2RawDouble();
+            viewport.circleZoomPercent = reader.readBitShort();
+        }
+        if (this.r2007Plus) {
+            viewport.majorGridLineFrequency = reader.readBitShort();
+        }
+        let frozenLayerCount = 0;
+        if (this.r2000Plus) {
+            frozenLayerCount = reader.readBitLong();
+            viewport.status = reader.readBitLong();
+            viewport.styleSheetName = this.readVariableText();
+            viewport.renderMode = (reader.readByte() | 0);
+            viewport.displayUcsIcon = reader.readBit();
+            viewport.ucsPerViewport = reader.readBit();
+            viewport.ucsOrigin = reader.read3BitDouble();
+            viewport.ucsXAxis = reader.read3BitDouble();
+            viewport.ucsYAxis = reader.read3BitDouble();
+            viewport.elevation = reader.readBitDouble();
+            viewport.ucsOrthographicType = (reader.readBitShort() | 0);
+        }
+        if (this.r2004Plus) {
+            viewport.shadePlotMode = (reader.readBitShort() | 0);
+        }
+        if (this.r2007Plus) {
+            viewport.useDefaultLighting = reader.readBit();
+            viewport.defaultLightingType = (reader.readByte() | 0);
+            viewport.brightness = reader.readBitDouble();
+            viewport.contrast = reader.readBitDouble();
+            viewport.ambientLightColor = reader.readCmColor(this.textReader);
+        }
+        if (this.r13_14Only) {
+            this.handleReference();
+        }
+        if (this.r2000Plus) {
+            for (let i = 0, __end0 = frozenLayerCount; i < __end0; i++) {
+                template.frozenLayerHandles.push(this.handleReference());
+            }
+            template.boundaryHandle = this.handleReference();
+        }
+        if (this.version === ACadVersion.AC1015) {
+            this.handleReference();
+        }
+        if (this.r2000Plus) {
+            template.namedUcsHandle = this.handleReference();
+            template.baseUcsHandle = this.handleReference();
+        }
+        if (this.r2007Plus) {
+            this.handleReference();
+            template.visualStyleHandle = this.handleReference();
+            this.handleReference();
+            this.handleReference();
+        }
+        return template;
+    }
+    readHatch(): CadTemplate {
+        const hatch = new Hatch();
+        const template = new CadHatchTemplate(hatch);
+        this.readCommonEntityData(template);
+        const reader = this.objectReader;
+        if (this.r2004Plus) {
+            const gradient = hatch.gradientColor;
+            gradient.enabled = reader.readBitLong() !== 0;
+            gradient.reserved = reader.readBitLong();
+            gradient.angle = reader.readBitDouble();
+            gradient.shift = reader.readBitDouble();
+            gradient.isSingleColorGradient = reader.readBitLong() !== 0;
+            gradient.colorTint = reader.readBitDouble();
+            const colorCount = reader.readBitLong();
+            for (let i = 0; i < colorCount; i++) {
+                const color = new GradientColor();
+                color.value = reader.readBitDouble();
+                color.color = reader.readCmColor(this.textReader);
+                gradient.colors.push(color);
+            }
+            gradient.name = this.readVariableText();
+        }
+        hatch.elevation = reader.readBitDouble();
+        hatch.normal = reader.read3BitDouble();
+        hatch.pattern = new HatchPattern(this.readVariableText());
+        hatch.isSolid = reader.readBit();
+        hatch.isAssociative = reader.readBit();
+        const pathCount = reader.readBitLong();
+        let hasDerivedBoundary = false;
+        for (let j = 0; j < pathCount; j++) {
+            const pathTemplate = new CadBoundaryPathTemplate();
+            const flags = reader.readBitLong();
+            pathTemplate.path.flags = flags;
+            if ((flags & (BoundaryPathFlags.Derived | 0)) !== 0) {
+                hasDerivedBoundary = true;
+            }
+            if ((flags & (BoundaryPathFlags.Polyline | 0)) === 0) {
+                const edgeCount = reader.readBitLong();
+                for (let k = 0; k < edgeCount; k++) {
+                    const edge = this.readHatchEdge();
+                    if (edge !== null) {
+                        pathTemplate.path.edges.push(edge);
+                    }
+                }
+            } else {
+                pathTemplate.path.edges.push(this.readHatchPolyline());
+            }
+            const handleCount = reader.readBitLong();
+            for (let m = 0; m < handleCount; m++) {
+                pathTemplate.addHandle(this.handleReference());
+            }
+            template.pathTemplates.push(pathTemplate);
+        }
+        hatch.style = (reader.readBitShort() | 0);
+        hatch.patternType = (reader.readBitShort() | 0);
+        if (!hatch.isSolid) {
+            hatch.patternAngle = reader.readBitDouble();
+            hatch.patternScale = reader.readBitDouble();
+            hatch.isDouble = reader.readBit();
+            const lineCount = (reader.readBitShort() | 0);
+            for (let n = 0; n < lineCount; n++) {
+                const line = new HatchPatternLine();
+                line.angle = reader.readBitDouble();
+                line.basePoint = reader.read2BitDouble();
+                line.offset = reader.read2BitDouble();
+                const dashCount = (reader.readBitShort() | 0);
+                for (let p = 0; p < dashCount; p++) {
+                    line.dashLengths.push(reader.readBitDouble());
+                }
+                hatch.pattern.lines.push(line);
+            }
+        }
+        if (hasDerivedBoundary) {
+            hatch.pixelSize = reader.readBitDouble();
+        }
+        const seedCount = reader.readBitLong();
+        for (let q = 0; q < seedCount; q++) {
+            hatch.seedPoints.push(reader.read2RawDouble());
+        }
+        return template;
+    }
+    readHatchEdge(): (HatchEdge | null) {
+        const reader = this.objectReader;
+        const type = (reader.readByte() | 0);
+        if (type === (HatchEdgeType.Line | 0)) {
+            const line = new HatchLineEdge();
+            line.start = reader.read2RawDouble();
+            line.end = reader.read2RawDouble();
+            return line;
+        } else {
+            if (type === (HatchEdgeType.CircularArc | 0)) {
+                const arc = new HatchArcEdge();
+                arc.center = reader.read2RawDouble();
+                arc.radius = reader.readBitDouble();
+                arc.startAngle = reader.readBitDouble();
+                arc.endAngle = reader.readBitDouble();
+                arc.counterClockWise = reader.readBit();
+                return arc;
+            } else {
+                if (type === (HatchEdgeType.EllipticArc | 0)) {
+                    const ellipse = new HatchEllipseEdge();
+                    ellipse.center = reader.read2RawDouble();
+                    ellipse.majorAxisEndPoint = reader.read2RawDouble();
+                    ellipse.radiusRatio = reader.readBitDouble();
+                    ellipse.startAngle = reader.readBitDouble();
+                    ellipse.endAngle = reader.readBitDouble();
+                    ellipse.counterClockWise = reader.readBit();
+                    return ellipse;
+                } else {
+                    if (type === (HatchEdgeType.Spline | 0)) {
+                        const spline = new HatchSplineEdge();
+                        spline.degree = reader.readBitLong();
+                        spline.isRational = reader.readBit();
+                        spline.isPeriodic = reader.readBit();
+                        const knotCount = reader.readBitLong();
+                        const controlCount = reader.readBitLong();
+                        for (let i = 0; i < knotCount; i++) {
+                            spline.knots.push(reader.readBitDouble());
+                        }
+                        for (let j = 0; j < controlCount; j++) {
+                            const point = reader.read2RawDouble();
+                            let weight = 0.0;
+                            if (spline.isRational) {
+                                weight = reader.readBitDouble();
+                            }
+                            spline.controlPoints.push(new XYZ(point.x, point.y, weight));
+                        }
+                        if (this.r2010Plus) {
+                            const fitCount = reader.readBitLong();
+                            if (fitCount > 0) {
+                                for (let k = 0; k < fitCount; k++) {
+                                    spline.fitPoints.push(reader.read2RawDouble());
+                                }
+                                spline.startTangent = reader.read2RawDouble();
+                                spline.endTangent = reader.read2RawDouble();
+                            }
+                        }
+                        return spline;
+                    }
+                }
+            }
+        }
+        return null;
+    }
+    readHatchPolyline(): HatchPolylineEdge {
+        const reader = this.objectReader;
+        const polyline = new HatchPolylineEdge();
+        const hasBulges = reader.readBit();
+        polyline.isClosed = reader.readBit();
+        const count = reader.readBitLong();
+        for (let i = 0; i < count; i++) {
+            const vertex = reader.read2RawDouble();
+            let bulge = 0.0;
+            if (hasBulges) {
+                bulge = reader.readBitDouble();
+            }
+            polyline.vertices.push(new XYZ(vertex.x, vertex.y, bulge));
+        }
+        return polyline;
     }
 }

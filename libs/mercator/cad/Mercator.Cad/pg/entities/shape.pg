@@ -1,0 +1,37 @@
+// ACadSharp's Shape (Entities/Shape.cs @4ef6c6a, MIT; see libs/mercator/cad/NOTICE.md).
+//
+// Where ACadSharp differs: the shape file is null until a reader or the caller sets it, and setting a text style that
+// is not a shape file does not throw.
+import { ObjectType } from "../types"
+import { XYZ, axisZ, xyzZero } from "../math/points"
+import { TextStyle } from "../tables/textstyle"
+import { Entity } from "./entity"
+
+// The DXF name. Being a module-level let, it also brings `using static CadLib;` into the C# file, which the class's
+// reads of the shared points in ../math/points need (Polyglot#91).
+let shapeDxfName: string = "SHAPE"
+
+// A shape of a shape file.
+class Shape : Entity {
+  // DXF 10.
+  var insertionPoint: XYZ = xyzZero
+  // DXF 210.
+  var normal: XYZ = axisZ
+  // In radians (DXF 51).
+  var obliqueAngle: f64 = 0.0
+  // DXF 41.
+  var relativeXScale: f64 = 1.0
+  // In radians (DXF 50).
+  var rotation: f64 = 0.0
+  // The shape's number in its file; a DWG stores the number, a DXF the shape's name (DXF 2).
+  var shapeIndex: u16 = 0u16
+  // The text style of the shape file.
+  var shapeStyle: TextStyle? = null
+  // DXF 40.
+  var size: f64 = 1.0
+  // DXF 39.
+  var thickness: f64 = 0.0
+
+  override fn objectType(): ObjectType => ObjectType.SHAPE
+  override fn objectName(): string => shapeDxfName
+}

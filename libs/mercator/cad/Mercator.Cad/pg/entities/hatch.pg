@@ -1,0 +1,265 @@
+// ACadSharp's Hatch, its boundary paths and their edges, HatchPattern and its lines, HatchGradientPattern,
+// GradientColor and the hatch's enums (Entities/Hatch.cs, Entities/Hatch.BoundaryPath*.cs, Entities/HatchPattern.cs,
+// Entities/HatchPattern.Line.cs, Entities/HatchGradientPattern.cs, Entities/GradientColor.cs,
+// Entities/BoundaryPathFlags.cs, Entities/HatchPatternType.cs and Entities/HatchStyleType.cs @4ef6c6a, MIT; see
+// libs/mercator/cad/NOTICE.md).
+//
+// Where ACadSharp differs:
+// - The edges and the pattern line are classes of their own (HatchLineEdge, HatchPatternLine, …), where ACadSharp
+//   nests them in BoundaryPath and HatchPattern.
+// - Setting the pattern angle or scale does not rotate or scale the pattern's lines; ACadSharp's setters do. A reader
+//   sets both before it reads the lines, so a hatch read from a file has the same lines either way.
+// - Exploding the pattern into lines, the edges' conversion to entities and loading .pat files are not ported yet.
+import { List } from "std.collections"
+import { ObjectType } from "../types"
+import { XY, XYZ, axisZ, xyZero } from "../math/points"
+import { Color, colorByBlock } from "../color"
+import { Entity } from "./entity"
+
+// The pattern of a solid fill. Being a module-level let, it also brings `using static CadLib;` into the C# file,
+// which the classes' reads of the shared points in ../math/points need (Polyglot#91).
+let hatchSolidPatternName: string = "SOLID"
+
+// DXF 76 of a hatch: 0 user-defined, 1 predefined, 2 custom (the names are ACadSharp's).
+enum HatchPatternType {
+  PatternFill = 0,
+  SolidFill = 1,
+  Custom = 2
+}
+
+// DXF 75 of a hatch: which islands are filled.
+enum HatchStyleType {
+  Normal = 0,
+  Outer = 1,
+  Ignore = 2
+}
+
+// DXF 92 of a boundary path.
+enum BoundaryPathFlags {
+  Default = 0,
+  External = 1,
+  Polyline = 2,
+  Derived = 4,
+  Textbox = 8,
+  Outermost = 16,
+  NotClosed = 32,
+  SelfIntersecting = 64,
+  TextIsland = 128,
+  Duplicate = 256,
+  IsAnnotative = 512,
+  DoesNotSupportScale = 1024,
+  ForceAnnoAllVisible = 2048,
+  OrientToPaper = 4096,
+  IsAnnotativeBlock = 8192
+}
+
+// DXF 72 of an edge.
+enum HatchEdgeType {
+  Polyline = 0,
+  Line = 1,
+  CircularArc = 2,
+  EllipticArc = 3,
+  Spline = 4
+}
+
+// An edge of a boundary path, in the hatch's coordinate system.
+abstract class HatchEdge {
+  abstract fn edgeType(): HatchEdgeType
+}
+
+class HatchLineEdge : HatchEdge {
+  // DXF 10.
+  var start: XY = xyZero
+  // DXF 11.
+  var end: XY = xyZero
+
+  override fn edgeType(): HatchEdgeType => HatchEdgeType.Line
+}
+
+class HatchArcEdge : HatchEdge {
+  // DXF 10.
+  var center: XY = xyZero
+  // DXF 73.
+  var counterClockWise: bool = false
+  // In radians (DXF 51).
+  var endAngle: f64 = 0.0
+  // DXF 40.
+  var radius: f64 = 0.0
+  // In radians (DXF 50).
+  var startAngle: f64 = 0.0
+
+  override fn edgeType(): HatchEdgeType => HatchEdgeType.CircularArc
+}
+
+class HatchEllipseEdge : HatchEdge {
+  // DXF 10.
+  var center: XY = xyZero
+  // DXF 73.
+  var counterClockWise: bool = false
+  // In radians (DXF 51).
+  var endAngle: f64 = 0.0
+  // The end of the major axis, from the center (DXF 11).
+  var majorAxisEndPoint: XY = xyZero
+  // The minor axis over the major (DXF 40).
+  var radiusRatio: f64 = 0.0
+  // In radians (DXF 50).
+  var startAngle: f64 = 0.0
+
+  override fn edgeType(): HatchEdgeType => HatchEdgeType.EllipticArc
+}
+
+class HatchSplineEdge : HatchEdge {
+  // Each control point's weight in its z (DXF 10 and 42).
+  let controlPoints: List<XYZ> = List<XYZ>()
+  // DXF 94.
+  var degree: i32 = 0
+  // DXF 13.
+  var endTangent: XY = xyZero
+  // DXF 11.
+  let fitPoints: List<XY> = List<XY>()
+  // DXF 74.
+  var isPeriodic: bool = false
+  // DXF 73.
+  var isRational: bool = false
+  // DXF 40.
+  let knots: List<f64> = List<f64>()
+  // DXF 12.
+  var startTangent: XY = xyZero
+
+  override fn edgeType(): HatchEdgeType => HatchEdgeType.Spline
+}
+
+class HatchPolylineEdge : HatchEdge {
+  // DXF 73.
+  var isClosed: bool = false
+  // Each vertex's bulge in its z (DXF 10 and 42).
+  let vertices: List<XYZ> = List<XYZ>()
+
+  // DXF 72.
+  fn hasBulge(): bool {
+    for vertex in this.vertices {
+      if vertex.z != 0.0 {
+        return true
+      }
+    }
+    return false
+  }
+
+  override fn edgeType(): HatchEdgeType => HatchEdgeType.Polyline
+}
+
+// A boundary of a hatch: its edges, and the entities it was made from.
+class HatchBoundaryPath {
+  // DXF 93's count.
+  let edges: List<HatchEdge> = List<HatchEdge>()
+  // DXF 330, DXF 97's count.
+  let entities: List<Entity> = List<Entity>()
+  private var storedFlags: BoundaryPathFlags = BoundaryPathFlags.Default
+
+  // A polyline path is a single polyline edge.
+  fn isPolyline(): bool {
+    for edge in this.edges {
+      if edge.edgeType() == HatchEdgeType.Polyline {
+        return true
+      }
+    }
+    return false
+  }
+
+  // DXF 92; the Polyline bit follows the edges.
+  var flags: BoundaryPathFlags {
+    get => this.flagsWithPolylineBit()
+    set(value) { this.storedFlags = value }
+  }
+
+  private fn flagsWithPolylineBit(): BoundaryPathFlags {
+    let rest = (i32)this.storedFlags & ~(i32)BoundaryPathFlags.Polyline
+    return (BoundaryPathFlags)(if this.isPolyline() { rest | (i32)BoundaryPathFlags.Polyline } else { rest })
+  }
+}
+
+// A line family of a hatch pattern.
+class HatchPatternLine {
+  // In radians (DXF 53).
+  var angle: f64 = 0.0
+  // DXF 43.
+  var basePoint: XY = xyZero
+  // DXF 49, DXF 79's count.
+  let dashLengths: List<f64> = List<f64>()
+  // DXF 45.
+  var offset: XY = xyZero
+}
+
+// A hatch pattern: its name and line families.
+class HatchPattern {
+  var description: string = ""
+  // DXF 78's count.
+  let lines: List<HatchPatternLine> = List<HatchPatternLine>()
+  // DXF 2.
+  var name: string
+
+  constructor(name: string) {
+    this.name = name
+  }
+}
+
+// A color of a gradient fill.
+class GradientColor {
+  // DXF 421.
+  var color: Color = colorByBlock
+  // DXF 463.
+  var value: f64 = 0.0
+}
+
+// A hatch's gradient fill.
+class HatchGradientPattern {
+  // In radians (DXF 460).
+  var angle: f64 = 0.0
+  // DXF 462.
+  var colorTint: f64 = 0.0
+  // DXF 453's count.
+  let colors: List<GradientColor> = List<GradientColor>()
+  // DXF 450.
+  var enabled: bool = false
+  // DXF 452.
+  var isSingleColorGradient: bool = false
+  // DXF 470.
+  var name: string = ""
+  // Zero, reserved (DXF 451).
+  var reserved: i32 = 0
+  // DXF 461.
+  var shift: f64 = 0.0
+}
+
+// A hatch: a fill of the area its boundary paths enclose.
+class Hatch : Entity {
+  // The z of the hatch's plane (DXF 30).
+  var elevation: f64 = 0.0
+  var gradientColor: HatchGradientPattern = HatchGradientPattern()
+  // DXF 71.
+  var isAssociative: bool = false
+  // DXF 77.
+  var isDouble: bool = false
+  // DXF 70.
+  var isSolid: bool = false
+  // DXF 210.
+  var normal: XYZ = axisZ
+  // DXF 91's count.
+  let paths: List<HatchBoundaryPath> = List<HatchBoundaryPath>()
+  var pattern: HatchPattern = HatchPattern(hatchSolidPatternName)
+  // In radians (DXF 52).
+  var patternAngle: f64 = 0.0
+  // DXF 41.
+  var patternScale: f64 = 0.0
+  // DXF 76.
+  var patternType: HatchPatternType = HatchPatternType.PatternFill
+  // DXF 47.
+  var pixelSize: f64 = 0.0
+  // DXF 10, DXF 98's count.
+  let seedPoints: List<XY> = List<XY>()
+  // DXF 75.
+  var style: HatchStyleType = HatchStyleType.Normal
+
+  override fn objectType(): ObjectType => ObjectType.HATCH
+  override fn objectName(): string => "HATCH"
+}

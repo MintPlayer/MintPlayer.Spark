@@ -15,7 +15,7 @@ import { AppId, CadDictionary, CadDictionaryWithDefault, CadObject, ExtendedData
 import { Table } from "../../tables/table";
 import { Layer } from "../../tables/layer";
 import { LineType, LineTypeSegment, lineTypeByBlockName, lineTypeByLayerName, lineTypeContinuousName } from "../../tables/linetype";
-import { TextStyle } from "../../tables/textstyle";
+import { StyleFlags, TextStyle } from "../../tables/textstyle";
 import { DimensionStyle } from "../../tables/dimensionstyle";
 import { UCS, VPort, View } from "../../tables/views";
 import { MLineStyle, MLineStyleElement } from "../../objects/mlinestyle";
@@ -29,6 +29,12 @@ import { AttributeBase, AttributeEntity, MText, TextEntity } from "../../entitie
 import { Insert, Seqend } from "../../entities/insert";
 import { PolyfaceMesh, Polyline, Vertex, VertexFaceMesh, VertexFaceRecord } from "../../entities/polyline";
 import { UnknownEntity } from "../../entities/unknownentity";
+import { Dimension } from "../../entities/dimension";
+import { Leader, Tolerance } from "../../entities/leader";
+import { Shape } from "../../entities/shape";
+import { MLine } from "../../entities/mline";
+import { Viewport } from "../../entities/viewport";
+import { Hatch, HatchBoundaryPath } from "../../entities/hatch";
 import { Block, BlockEnd, BlockRecord, blockAnonymousPrefix, blockModelSpaceName, blockPaperSpaceName } from "../../blocks/blockrecord";
 import { CadDocument } from "../../document";
 import { DwgHeaderHandles } from "./headerhandles";
@@ -351,6 +357,167 @@ export class CadPolyLineTemplate extends CadEntityTemplate {
         }
     }
 }
+export class CadDimensionTemplate extends CadEntityTemplate {
+    dimension: Dimension;
+    styleHandle: (number | null) = null;
+    blockHandle: (number | null) = null;
+    constructor(dimension: Dimension) {
+        super(dimension);
+        this.dimension = dimension;
+    }
+    override buildCore(builder: DwgDocumentBuilder): void {
+        super.buildCore(builder);
+        const style = builder.dimensionStyleReference(this.styleHandle, "", this.dimension);
+        if (style !== null) {
+            this.dimension.style = style;
+        }
+        const block = builder.blockRecordReference(this.blockHandle, "", this.dimension);
+        if (block !== null) {
+            this.dimension.block = block;
+        }
+    }
+}
+export class CadLeaderTemplate extends CadEntityTemplate {
+    leader: Leader;
+    dimStyleHandle: (number | null) = null;
+    annotationHandle: (number | null) = null;
+    constructor(leader: Leader) {
+        super(leader);
+        this.leader = leader;
+    }
+    override buildCore(builder: DwgDocumentBuilder): void {
+        super.buildCore(builder);
+        const style = builder.dimensionStyleReference(this.dimStyleHandle, "", this.leader);
+        if (style !== null) {
+            this.leader.style = style;
+        }
+        const annotation = ((__as0: any) => __as0 instanceof Entity ? __as0 : null)(builder.cadObject(this.annotationHandle));
+        if (annotation !== null) {
+            this.leader.associatedAnnotation = annotation;
+        }
+    }
+}
+export class CadToleranceTemplate extends CadEntityTemplate {
+    tolerance: Tolerance;
+    dimensionStyleHandle: (number | null) = null;
+    constructor(tolerance: Tolerance) {
+        super(tolerance);
+        this.tolerance = tolerance;
+    }
+    override buildCore(builder: DwgDocumentBuilder): void {
+        super.buildCore(builder);
+        const style = builder.dimensionStyleReference(this.dimensionStyleHandle, "", this.tolerance);
+        if (style !== null) {
+            this.tolerance.style = style;
+        }
+    }
+}
+export class CadShapeTemplate extends CadEntityTemplate {
+    shape: Shape;
+    shapeFileHandle: (number | null) = null;
+    constructor(shape: Shape) {
+        super(shape);
+        this.shape = shape;
+    }
+    override buildCore(builder: DwgDocumentBuilder): void {
+        super.buildCore(builder);
+        const style = builder.textStyleReference(this.shapeFileHandle, "", this.shape);
+        if (style !== null) {
+            if ((((style).styleFlags | 0) & (StyleFlags.IsShape | 0)) !== 0) {
+                this.shape.shapeStyle = style;
+            } else {
+                builder.notify(NotificationType.Warning, `Shape style ${dwgHandleText(this.shapeFileHandle)} |  not found`);
+            }
+        }
+    }
+}
+export class CadMLineTemplate extends CadEntityTemplate {
+    mLine: MLine;
+    mLineStyleHandle: (number | null) = null;
+    constructor(mLine: MLine) {
+        super(mLine);
+        this.mLine = mLine;
+    }
+    override buildCore(builder: DwgDocumentBuilder): void {
+        super.buildCore(builder);
+        const style = ((__as0: any) => __as0 instanceof MLineStyle ? __as0 : null)(builder.cadObject(this.mLineStyleHandle));
+        if (style !== null) {
+            this.mLine.style = style;
+        }
+    }
+}
+export class CadViewportTemplate extends CadEntityTemplate {
+    viewport: Viewport;
+    boundaryHandle: (number | null) = null;
+    namedUcsHandle: (number | null) = null;
+    baseUcsHandle: (number | null) = null;
+    visualStyleHandle: (number | null) = null;
+    frozenLayerHandles: number[] = [];
+    constructor(viewport: Viewport) {
+        super(viewport);
+        this.viewport = viewport;
+    }
+    override buildCore(builder: DwgDocumentBuilder): void {
+        super.buildCore(builder);
+        const boundary = ((__as0: any) => __as0 instanceof Entity ? __as0 : null)(builder.cadObject(this.boundaryHandle));
+        if (boundary !== null) {
+            this.viewport.boundary = boundary;
+        } else {
+            if ((this.boundaryHandle ?? 0) > 0) {
+                builder.notify(NotificationType.Warning, `Boundary ${dwgHandleText(this.boundaryHandle)} not found for viewport ${this.viewport.handle}`);
+            }
+        }
+        const namedUcs = ((__as1: any) => __as1 instanceof UCS ? __as1 : null)(builder.cadObject(this.namedUcsHandle));
+        if (namedUcs !== null) {
+            this.viewport.namedUcs = namedUcs;
+        }
+        const baseUcs = ((__as2: any) => __as2 instanceof UCS ? __as2 : null)(builder.cadObject(this.baseUcsHandle));
+        if (baseUcs !== null) {
+            this.viewport.baseUcs = baseUcs;
+        }
+        for (const handle of this.frozenLayerHandles) {
+            const layer = ((__as3: any) => __as3 instanceof Layer ? __as3 : null)(builder.cadObject(handle));
+            if (layer !== null) {
+                this.viewport.frozenLayers.push(layer);
+            } else {
+                builder.notify(NotificationType.Warning, `Frozen layer ${handle} not found for viewport ${this.viewport.handle}`);
+            }
+        }
+    }
+}
+export class CadBoundaryPathTemplate {
+    path: HatchBoundaryPath = new HatchBoundaryPath();
+    handles: number[] = [];
+    seen: Set<number> = new Set<number>();
+    addHandle(handle: number): void {
+        if (this.seen.add(handle)) {
+            this.handles.push(handle);
+        }
+    }
+    build(builder: DwgDocumentBuilder): void {
+        for (const handle of this.handles) {
+            const entity = ((__as0: any) => __as0 instanceof Entity ? __as0 : null)(builder.cadObject(handle));
+            if (entity !== null) {
+                this.path.entities.push(entity);
+            }
+        }
+    }
+}
+export class CadHatchTemplate extends CadEntityTemplate {
+    hatch: Hatch;
+    pathTemplates: CadBoundaryPathTemplate[] = [];
+    constructor(hatch: Hatch) {
+        super(hatch);
+        this.hatch = hatch;
+    }
+    override buildCore(builder: DwgDocumentBuilder): void {
+        super.buildCore(builder);
+        for (const pathTemplate of this.pathTemplates) {
+            this.hatch.paths.push(pathTemplate.path);
+            pathTemplate.build(builder);
+        }
+    }
+}
 export class CadTableEntryTemplate extends CadTemplate {
     constructor(entry: TableEntry) {
         super(entry);
@@ -636,6 +803,10 @@ export class CadLayoutTemplate extends CadTemplate {
         if (namedUcs !== null) {
             this.layout.ucs = namedUcs;
         }
+        const lastActive = ((__as3: any) => __as3 instanceof Viewport ? __as3 : null)(builder.cadObject(this.activeViewportHandle));
+        if (lastActive !== null) {
+            this.layout.lastActiveViewport = lastActive;
+        }
     }
 }
 export class CadGroupTemplate extends CadTemplate {
@@ -909,6 +1080,18 @@ export class DwgDocumentBuilder {
             return this.textStyles.at(index);
         }
         this.referenceNotFound("TextStyle", handle, name, referrer);
+        return null;
+    }
+    dimensionStyleReference(handle: (number | null), name: string, referrer: CadObject): (DimensionStyle | null) {
+        const byHandle = ((__as0: any) => __as0 instanceof DimensionStyle ? __as0 : null)(this.cadObject(handle));
+        if (byHandle !== null) {
+            return byHandle;
+        }
+        const index = ((name.length === 0) ? (-1 | 0) : this.dimensionStyles.indexOf(name));
+        if (index >= 0) {
+            return this.dimensionStyles.at(index);
+        }
+        this.referenceNotFound("DimensionStyle", handle, name, referrer);
         return null;
     }
     blockRecordReference(handle: (number | null), name: string, referrer: CadObject): (BlockRecord | null) {

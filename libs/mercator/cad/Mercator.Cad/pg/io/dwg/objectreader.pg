@@ -9,10 +9,16 @@
 //   XRECORD, ACDBPLACEHOLDER, DICTIONARYVAR, SCALE, SORTENTSTABLE, DBCOLOR, IMAGEDEF, IMAGEDEF_REACTOR and
 //   RASTERVARIABLES; and the entities TEXT, ATTRIB, ATTDEF, BLOCK, ENDBLK, SEQEND, INSERT,
 //   MINSERT, ARC, CIRCLE, LINE, POINT, MTEXT, LWPOLYLINE, ELLIPSE, SPLINE, SOLID (and TRACE, read as a SOLID), 3DFACE,
-//   RAY, XLINE, the heavy POLYLINEs (2D, 3D, polyface and polygon mesh) and their VERTEXes. Any other type is read as
-//   far as its common data, as an unknown entity or object (which the builder drops), with one NotImplemented
-//   notification per type. A class other than LWPOLYLINE is read the same way; ACadSharp reads the classes it knows
-//   and warns about the others.
+//   RAY, XLINE, the heavy POLYLINEs (2D, 3D, polyface and polygon mesh) and their VERTEXes, the seven DIMENSIONs and
+//   ARC_DIMENSION, LEADER, TOLERANCE, SHAPE, MLINE, VIEWPORT and HATCH. Any other type is read as far as its common
+//   data, as an unknown entity or object (which the builder drops), with one NotImplemented notification per type. A
+//   class the reader does not have is read the same way; ACadSharp reads the classes it knows and warns about the
+//   others.
+// - A dimension's BlockReference bit (DXF 70's 32) is read from bit 1 of its flags, as the ODA specification has it;
+//   ACadSharp sets it on every dimension. A multiline's open/closed short is its DXF 71 flags; ACadSharp sets Closed
+//   alone for a closed one, HasVertices alone for an open one.
+// - R13–R14's DIMGAP of a leader is dropped, where ACadSharp writes it into the leader's style, which other entities
+//   share.
 // - A spline that the DWG keeps as fit data alone is read so: the control points AutoCAD computes from it (and writes
 //   to DXF) are not computed here.
 // - The readers are made once and moved to each object, where ACadSharp makes them per object: the S13 budget
@@ -26,7 +32,8 @@
 //   style named Annotative reads 296 = 1 so, in every version, where ACadSharp's order makes it not annotative.
 // - A DICTIONARYVAR keeps its schema number (DXF 280), which ACadSharp reads and drops.
 // - An XRECORD handle written as hexadecimal text fails past 53 bits, where ACadSharp's takes 64.
-// - A layout's viewport handles are read and not kept yet, nor are the plot view and visual style of plot settings.
+// - A layout's list of viewport handles is read and not kept yet (its last active viewport is), nor are the plot view
+//   and visual style of plot settings.
 // - Proxy graphics are read past. Book colors, materials, plot styles, visual styles, the layer's control and plot
 //   style handles, a block's insert handles and the multileader data of an attribute are read and dropped, as are
 //   the model and paper space lists of the entities (which ACadSharp's DWG builder does not use either).
@@ -61,12 +68,12 @@ import {
   DimensionTextVerticalAlignment, FractionFormat, TextDirection, TextMovement, ToleranceAlignment, ZeroHandling
 } from "../../tables/dimensionenums"
 import {
-  DefaultLightingType, GridFlags, OrthographicType, RenderMode, UCS, UscIconType, VPort, View, ViewModeType,
-  ViewportEntityHeader
+  DefaultLightingType, GridFlags, OrthographicType, RenderMode, ShadePlotMode, UCS, UscIconType, VPort, View,
+  ViewModeType, ViewportEntityHeader
 } from "../../tables/views"
 import { MLineStyle, MLineStyleFlags } from "../../objects/mlinestyle"
 import {
-  Layout, LayoutFlags, PaperMargin, PlotFlags, PlotPaperUnits, PlotRotation, PlotSettings, PlotType, ShadePlotMode,
+  Layout, LayoutFlags, PaperMargin, PlotFlags, PlotPaperUnits, PlotRotation, PlotSettings, PlotType,
   ShadePlotResolutionMode
 } from "../../objects/layout"
 import { Group } from "../../objects/group"
@@ -101,17 +108,30 @@ import {
 } from "../../entities/polyline"
 import { UnknownEntity } from "../../entities/unknownentity"
 import {
+  Dimension, DimensionAligned, DimensionAngular2Line, DimensionAngular3Pt, DimensionArc, DimensionDiameter,
+  DimensionLinear, DimensionOrdinate, DimensionRadius, DimensionType
+} from "../../entities/dimension"
+import { HookLineDirection, Leader, LeaderCreationType, LeaderPathType, Tolerance } from "../../entities/leader"
+import { Shape } from "../../entities/shape"
+import { MLine, MLineFlags, MLineJustification, MLineSegment, MLineVertex } from "../../entities/mline"
+import { Viewport, ViewportStatusFlags } from "../../entities/viewport"
+import {
+  BoundaryPathFlags, GradientColor, Hatch, HatchArcEdge, HatchEdge, HatchEdgeType, HatchEllipseEdge, HatchLineEdge,
+  HatchPattern, HatchPatternLine, HatchPatternType, HatchPolylineEdge, HatchSplineEdge, HatchStyleType
+} from "../../entities/hatch"
+import {
   Block, BlockEnd, BlockRecord, BlockTypeFlags, blockModelSpaceName, blockPaperSpaceName
 } from "../../blocks/blockrecord"
 import { DxfClassCollection } from "../../classes/dxfclass"
 import { DwgBitReader } from "./bitreader"
 import {
-  CadAttributeTemplate, CadBlockRecordTemplate, CadDictionaryTemplate, CadDictionaryWithDefaultTemplate,
-  CadDimensionStyleTemplate, CadEntityTemplate, CadGroupTemplate, CadInsertTemplate, CadLayerTemplate,
-  CadLayoutTemplate, CadLineTypeTemplate, CadMLeaderStyleTemplate, CadMLineStyleTemplate,
+  CadAttributeTemplate, CadBlockRecordTemplate, CadBoundaryPathTemplate, CadDictionaryTemplate,
+  CadDictionaryWithDefaultTemplate, CadDimensionStyleTemplate, CadDimensionTemplate, CadEntityTemplate,
+  CadGroupTemplate, CadHatchTemplate, CadInsertTemplate, CadLayerTemplate, CadLayoutTemplate, CadLeaderTemplate,
+  CadLineTypeTemplate, CadMLeaderStyleTemplate, CadMLineStyleTemplate, CadMLineTemplate, CadShapeTemplate,
   CadSortEntitiesTableTemplate, CadTableEntryTemplate, CadTableTemplate, CadTemplate, CadTextEntityTemplate,
-  CadPolyLineTemplate, CadVPortTemplate, CadXRecordTemplate, DwgDocumentBuilder, LineTypeSegmentTemplate,
-  MLineStyleElementTemplate, SortEntryTemplate
+  CadToleranceTemplate, CadPolyLineTemplate, CadViewportTemplate, CadVPortTemplate, CadXRecordTemplate,
+  DwgDocumentBuilder, LineTypeSegmentTemplate, MLineStyleElementTemplate, SortEntryTemplate
 } from "./documentbuilder"
 
 // CSMath's MathHelper.Epsilon: the radius of a circle or arc read as 0 or less.
@@ -379,6 +399,32 @@ class DwgObjectReader {
       return this.readRay()
     } else if type == ObjectType.XLINE {
       return this.readXLine()
+    } else if type == ObjectType.DIMENSION_ORDINATE {
+      return this.readDimension(DimensionOrdinate())
+    } else if type == ObjectType.DIMENSION_LINEAR {
+      return this.readDimension(DimensionLinear())
+    } else if type == ObjectType.DIMENSION_ALIGNED {
+      return this.readDimension(DimensionAligned())
+    } else if type == ObjectType.DIMENSION_ANG_3_Pt {
+      return this.readDimension(DimensionAngular3Pt())
+    } else if type == ObjectType.DIMENSION_ANG_2_Ln {
+      return this.readDimension(DimensionAngular2Line())
+    } else if type == ObjectType.DIMENSION_RADIUS {
+      return this.readDimension(DimensionRadius())
+    } else if type == ObjectType.DIMENSION_DIAMETER {
+      return this.readDimension(DimensionDiameter())
+    } else if type == ObjectType.LEADER {
+      return this.readLeader()
+    } else if type == ObjectType.TOLERANCE {
+      return this.readTolerance()
+    } else if type == ObjectType.SHAPE {
+      return this.readShape()
+    } else if type == ObjectType.MLINE {
+      return this.readMLine()
+    } else if type == ObjectType.VIEWPORT {
+      return this.readViewport()
+    } else if type == ObjectType.HATCH {
+      return this.readHatch()
     } else if type == ObjectType.POLYLINE_2D {
       return this.readPolyline2D()
     } else if type == ObjectType.POLYLINE_3D {
@@ -529,6 +575,10 @@ class DwgObjectReader {
     let name = dxfClass.dxfName
     if name == "LWPLINE" || name == "LWPOLYLINE" {
       return this.readLwPolyline()
+    } else if name == "ARC_DIMENSION" {
+      return this.readDimension(DimensionArc())
+    } else if name == "HATCH" {
+      return this.readHatch()
     } else if name == "DICTIONARYWDFLT" || name == "ACDBDICTIONARYWDFLT" {
       return this.readDictionaryWithDefault()
     } else if name == "ACDBPLACEHOLDER" {
@@ -2564,5 +2614,471 @@ class DwgObjectReader {
       }
     }
     template.seqendHandle = this.handleReference()
+  }
+
+  // readDimAligned, readDimLinear, readDimAng3Pt, readDimLine2pt, readDimArc, readDimDiameter, readDimRadius and
+  // readDimOrdinate: the common data, the kind's own, then the style and the block.
+  private fn readDimension(dimension: Dimension): CadTemplate {
+    let template = CadDimensionTemplate(dimension)
+    this.readCommonDimensionData(template)
+    let reader = this.objectReader
+    if dimension is DimensionAligned aligned {
+      aligned.firstPoint = reader.read3BitDouble()
+      aligned.secondPoint = reader.read3BitDouble()
+      aligned.definitionPoint = reader.read3BitDouble()
+      aligned.extLineRotation = reader.readBitDouble()
+      if dimension is DimensionLinear linear {
+        linear.rotation = reader.readBitDouble()
+      }
+    } else if dimension is DimensionAngular3Pt angular3 {
+      angular3.definitionPoint = reader.read3BitDouble()
+      angular3.firstPoint = reader.read3BitDouble()
+      angular3.secondPoint = reader.read3BitDouble()
+      angular3.angleVertex = reader.read3BitDouble()
+    } else if dimension is DimensionAngular2Line angular2 {
+      let arc = reader.read2RawDouble()
+      angular2.dimensionArc = XYZ(arc.x, arc.y, angular2.textMiddlePoint.z)
+      angular2.firstPoint = reader.read3BitDouble()
+      angular2.secondPoint = reader.read3BitDouble()
+      angular2.angleVertex = reader.read3BitDouble()
+      angular2.definitionPoint = reader.read3BitDouble()
+    } else if dimension is DimensionArc arcLength {
+      arcLength.definitionPoint = reader.read3BitDouble()
+      arcLength.firstPoint = reader.read3BitDouble()
+      arcLength.secondPoint = reader.read3BitDouble()
+      arcLength.center = reader.read3BitDouble()
+      arcLength.isPartial = reader.readBit()
+      arcLength.startAngle = reader.readBitDouble()
+      arcLength.endAngle = reader.readBitDouble()
+      arcLength.hasLeader = reader.readBit()
+      arcLength.leaderPoint1 = reader.read3BitDouble()
+      arcLength.leaderPoint2 = reader.read3BitDouble()
+    } else if dimension is DimensionDiameter diameter {
+      diameter.angleVertex = reader.read3BitDouble()
+      diameter.definitionPoint = reader.read3BitDouble()
+      diameter.leaderLength = reader.readBitDouble()
+    } else if dimension is DimensionRadius radius {
+      radius.definitionPoint = reader.read3BitDouble()
+      radius.angleVertex = reader.read3BitDouble()
+      radius.leaderLength = reader.readBitDouble()
+    } else if dimension is DimensionOrdinate ordinate {
+      ordinate.definitionPoint = reader.read3BitDouble()
+      ordinate.featureLocation = reader.read3BitDouble()
+      ordinate.leaderEndpoint = reader.read3BitDouble()
+      ordinate.isOrdinateTypeX = ((i32)reader.readByte() & 1) != 0
+    }
+    template.styleHandle = this.handleReference()
+    template.blockHandle = this.handleReference()
+    return template
+  }
+
+  // readCommonDimensionData: what every dimension has before its own points.
+  private fn readCommonDimensionData(template: CadDimensionTemplate) {
+    this.readCommonEntityData(template)
+    let reader = this.objectReader
+    let dimension = template.dimension
+    if this.r2010Plus {
+      dimension.version = reader.readByte()
+    }
+    dimension.normal = reader.read3BitDouble()
+    let middle = reader.read2RawDouble()
+    // The z of the text's middle point and of the insertion point.
+    let elevation = reader.readBitDouble()
+    dimension.textMiddlePoint = XYZ(middle.x, middle.y, elevation)
+    // Bit 0 is the opposite of DXF 70's 128 (TextUserDefinedLocation), bit 1 its 32 (BlockReference).
+    let flags = (i32)reader.readByte()
+    dimension.isTextUserDefinedLocation = (flags & 1) == 0
+    dimension.setFlag(DimensionType.BlockReference, (flags & 2) != 0)
+    dimension.text = this.readVariableText()
+    dimension.textRotation = reader.readBitDouble()
+    dimension.horizontalDirection = reader.readBitDouble()
+    // The scale (x, y, z) and rotation of the block's insert, dropped as in ACadSharp.
+    reader.readBitDouble()
+    reader.readBitDouble()
+    reader.readBitDouble()
+    reader.readBitDouble()
+    if this.r2000Plus {
+      dimension.attachmentPoint = (AttachmentPointType)((i32)reader.readBitShort())
+      dimension.lineSpacingStyle = (LineSpacingStyleType)((i32)reader.readBitShort())
+      dimension.lineSpacingFactor = reader.readBitDouble()
+      dimension.measurement = reader.readBitDouble()
+    }
+    if this.r2007Plus {
+      // An unknown bit (DXF 73).
+      reader.readBit()
+      dimension.flipArrow1 = reader.readBit()
+      dimension.flipArrow2 = reader.readBit()
+    }
+    let insertion = reader.read2RawDouble()
+    dimension.insertionPoint = XYZ(insertion.x, insertion.y, elevation)
+  }
+
+  private fn readLeader(): CadTemplate {
+    let leader = Leader()
+    let template = CadLeaderTemplate(leader)
+    this.readCommonEntityData(template)
+    let reader = this.objectReader
+    // An unknown bit, always 0.
+    reader.readBit()
+    leader.creationType = (LeaderCreationType)((i32)reader.readBitShort())
+    leader.pathType = (LeaderPathType)((i32)reader.readBitShort())
+    let count = reader.readBitLong()
+    for i in 0..count {
+      leader.vertices.add(reader.read3BitDouble())
+    }
+    // The origin of the leader's plane, by default the first vertex; dropped as in ACadSharp.
+    reader.read3BitDouble()
+    leader.normal = reader.read3BitDouble()
+    leader.horizontalDirection = reader.read3BitDouble()
+    leader.blockOffset = reader.read3BitDouble()
+    if (i32)this.version >= (i32)ACadVersion.AC1014 {
+      leader.annotationOffset = reader.read3BitDouble()
+    }
+    if this.r13_14Only {
+      // DIMGAP when the leader was made, times DIMSCALE. ACadSharp writes it into the style, which other entities
+      // share.
+      reader.readBitDouble()
+    }
+    // The annotation's box, up to R2007: an R2010+ leader read so has a height of 1 and a width of 0 against its twin's
+    // 1.84 and 16.37 (sample_AC1024's LEADER 512), and its arrowhead off; read without, it has the twin's hook line
+    // and arrowhead. The twin's box then comes from the annotation.
+    if (i32)this.version <= (i32)ACadVersion.AC1021 {
+      leader.textHeight = reader.readBitDouble()
+      leader.textWidth = reader.readBitDouble()
+    }
+    if reader.readBit() {
+      leader.hookLineDirection = HookLineDirection.Same
+    }
+    leader.arrowHeadEnabled = reader.readBit()
+    if this.r13_14Only {
+      // The arrowhead type, DIMASZ times DIMSCALE, two unknown bits, an unknown short, the ByBlock color and two
+      // unknown bits.
+      reader.readBitShort()
+      reader.readBitDouble()
+      reader.readBit()
+      reader.readBit()
+      reader.readBitShort()
+      reader.readBitShort()
+      reader.readBit()
+      reader.readBit()
+    }
+    if this.r2000Plus {
+      // An unknown short and two unknown bits.
+      reader.readBitShort()
+      reader.readBit()
+      reader.readBit()
+    }
+    template.annotationHandle = this.handleReference()
+    template.dimStyleHandle = this.handleReference()
+    return template
+  }
+
+  private fn readTolerance(): CadTemplate {
+    let tolerance = Tolerance()
+    let template = CadToleranceTemplate(tolerance)
+    this.readCommonEntityData(template)
+    let reader = this.objectReader
+    if this.r13_14Only {
+      // An unknown short, the height, and DIMGAP times DIMSCALE, dropped as in ACadSharp.
+      reader.readBitShort()
+      reader.readBitDouble()
+      reader.readBitDouble()
+    }
+    tolerance.insertionPoint = reader.read3BitDouble()
+    tolerance.direction = reader.read3BitDouble()
+    tolerance.normal = reader.read3BitDouble()
+    tolerance.text = this.readVariableText()
+    template.dimensionStyleHandle = this.handleReference()
+    return template
+  }
+
+  private fn readShape(): CadTemplate {
+    let shape = Shape()
+    let template = CadShapeTemplate(shape)
+    this.readCommonEntityData(template)
+    let reader = this.objectReader
+    shape.insertionPoint = reader.read3BitDouble()
+    shape.size = reader.readBitDouble()
+    shape.rotation = reader.readBitDouble()
+    shape.relativeXScale = reader.readBitDouble()
+    shape.obliqueAngle = reader.readBitDouble()
+    shape.thickness = reader.readBitDouble()
+    shape.shapeIndex = (u16)reader.readBitShort()
+    shape.normal = reader.read3BitDouble()
+    template.shapeFileHandle = this.handleReference()
+    return template
+  }
+
+  private fn readMLine(): CadTemplate {
+    let mLine = MLine()
+    let template = CadMLineTemplate(mLine)
+    this.readCommonEntityData(template)
+    let reader = this.objectReader
+    mLine.scaleFactor = reader.readBitDouble()
+    mLine.justification = (MLineJustification)((i32)reader.readByte())
+    mLine.startPoint = reader.read3BitDouble()
+    mLine.normal = reader.read3BitDouble()
+    // Open 1, closed 3: DXF 71's HasVertices and Closed bits.
+    mLine.flags = (MLineFlags)((i32)reader.readBitShort())
+    let lineCount = (i32)reader.readByte()
+    let vertexCount = (i32)reader.readBitShort()
+    for i in 0..vertexCount {
+      let vertex = MLineVertex()
+      vertex.position = reader.read3BitDouble()
+      vertex.direction = reader.read3BitDouble()
+      vertex.miter = reader.read3BitDouble()
+      for j in 0..lineCount {
+        let segment = MLineSegment()
+        let parameterCount = (i32)reader.readBitShort()
+        for k in 0..parameterCount {
+          segment.parameters.add(reader.readBitDouble())
+        }
+        let fillCount = (i32)reader.readBitShort()
+        for m in 0..fillCount {
+          segment.areaFillParameters.add(reader.readBitDouble())
+        }
+        vertex.segments.add(segment)
+      }
+      mLine.vertices.add(vertex)
+    }
+    template.mLineStyleHandle = this.handleReference()
+    return template
+  }
+
+  private fn readViewport(): CadTemplate {
+    let viewport = Viewport()
+    let template = CadViewportTemplate(viewport)
+    this.readCommonEntityData(template)
+    let reader = this.objectReader
+    viewport.center = reader.read3BitDouble()
+    viewport.width = reader.readBitDouble()
+    viewport.height = reader.readBitDouble()
+    if this.r2000Plus {
+      viewport.viewTarget = reader.read3BitDouble()
+      viewport.viewDirection = reader.read3BitDouble()
+      viewport.twistAngle = reader.readBitDouble()
+      viewport.viewHeight = reader.readBitDouble()
+      viewport.lensLength = reader.readBitDouble()
+      viewport.frontClipPlane = reader.readBitDouble()
+      viewport.backClipPlane = reader.readBitDouble()
+      viewport.snapAngle = reader.readBitDouble()
+      viewport.viewCenter = reader.read2RawDouble()
+      viewport.snapBase = reader.read2RawDouble()
+      viewport.snapSpacing = reader.read2RawDouble()
+      viewport.gridSpacing = reader.read2RawDouble()
+      viewport.circleZoomPercent = reader.readBitShort()
+    }
+    if this.r2007Plus {
+      viewport.majorGridLineFrequency = reader.readBitShort()
+    }
+    var frozenLayerCount = 0
+    if this.r2000Plus {
+      frozenLayerCount = reader.readBitLong()
+      viewport.status = (ViewportStatusFlags)reader.readBitLong()
+      viewport.styleSheetName = this.readVariableText()
+      viewport.renderMode = (RenderMode)((i32)reader.readByte())
+      viewport.displayUcsIcon = reader.readBit()
+      viewport.ucsPerViewport = reader.readBit()
+      viewport.ucsOrigin = reader.read3BitDouble()
+      viewport.ucsXAxis = reader.read3BitDouble()
+      viewport.ucsYAxis = reader.read3BitDouble()
+      viewport.elevation = reader.readBitDouble()
+      viewport.ucsOrthographicType = (OrthographicType)((i32)reader.readBitShort())
+    }
+    if this.r2004Plus {
+      viewport.shadePlotMode = (ShadePlotMode)((i32)reader.readBitShort())
+    }
+    if this.r2007Plus {
+      viewport.useDefaultLighting = reader.readBit()
+      viewport.defaultLightingType = (DefaultLightingType)((i32)reader.readByte())
+      viewport.brightness = reader.readBitDouble()
+      viewport.contrast = reader.readBitDouble()
+      viewport.ambientLightColor = reader.readCmColor(this.textReader)
+    }
+    if this.r13_14Only {
+      // The VP_ENT_HDR, which no document keeps.
+      this.handleReference()
+    }
+    if this.r2000Plus {
+      for i in 0..frozenLayerCount {
+        template.frozenLayerHandles.add(this.handleReference())
+      }
+      template.boundaryHandle = this.handleReference()
+    }
+    if this.version == ACadVersion.AC1015 {
+      // The VP_ENT_HDR again.
+      this.handleReference()
+    }
+    if this.r2000Plus {
+      template.namedUcsHandle = this.handleReference()
+      template.baseUcsHandle = this.handleReference()
+    }
+    if this.r2007Plus {
+      // The background, the visual style, the shade plot object and the sun.
+      this.handleReference()
+      template.visualStyleHandle = this.handleReference()
+      this.handleReference()
+      this.handleReference()
+    }
+    return template
+  }
+
+  private fn readHatch(): CadTemplate {
+    let hatch = Hatch()
+    let template = CadHatchTemplate(hatch)
+    this.readCommonEntityData(template)
+    let reader = this.objectReader
+    if this.r2004Plus {
+      let gradient = hatch.gradientColor
+      gradient.enabled = reader.readBitLong() != 0
+      gradient.reserved = reader.readBitLong()
+      gradient.angle = reader.readBitDouble()
+      gradient.shift = reader.readBitDouble()
+      gradient.isSingleColorGradient = reader.readBitLong() != 0
+      gradient.colorTint = reader.readBitDouble()
+      let colorCount = reader.readBitLong()
+      for i in 0..colorCount {
+        let color = GradientColor()
+        color.value = reader.readBitDouble()
+        color.color = reader.readCmColor(this.textReader)
+        gradient.colors.add(color)
+      }
+      gradient.name = this.readVariableText()
+    }
+    hatch.elevation = reader.readBitDouble()
+    hatch.normal = reader.read3BitDouble()
+    hatch.pattern = HatchPattern(this.readVariableText())
+    hatch.isSolid = reader.readBit()
+    hatch.isAssociative = reader.readBit()
+    let pathCount = reader.readBitLong()
+    var hasDerivedBoundary = false
+    for j in 0..pathCount {
+      let pathTemplate = CadBoundaryPathTemplate()
+      let flags = reader.readBitLong()
+      pathTemplate.path.flags = (BoundaryPathFlags)flags
+      if (flags & (i32)BoundaryPathFlags.Derived) != 0 {
+        hasDerivedBoundary = true
+      }
+      if (flags & (i32)BoundaryPathFlags.Polyline) == 0 {
+        let edgeCount = reader.readBitLong()
+        for k in 0..edgeCount {
+          let edge = this.readHatchEdge()
+          if edge != null {
+            pathTemplate.path.edges.add(edge)
+          }
+        }
+      } else {
+        pathTemplate.path.edges.add(this.readHatchPolyline())
+      }
+      let handleCount = reader.readBitLong()
+      for m in 0..handleCount {
+        pathTemplate.addHandle(this.handleReference())
+      }
+      template.pathTemplates.add(pathTemplate)
+    }
+    hatch.style = (HatchStyleType)((i32)reader.readBitShort())
+    hatch.patternType = (HatchPatternType)((i32)reader.readBitShort())
+    if !hatch.isSolid {
+      hatch.patternAngle = reader.readBitDouble()
+      hatch.patternScale = reader.readBitDouble()
+      hatch.isDouble = reader.readBit()
+      let lineCount = (i32)reader.readBitShort()
+      for n in 0..lineCount {
+        let line = HatchPatternLine()
+        line.angle = reader.readBitDouble()
+        line.basePoint = reader.read2BitDouble()
+        line.offset = reader.read2BitDouble()
+        let dashCount = (i32)reader.readBitShort()
+        for p in 0..dashCount {
+          line.dashLengths.add(reader.readBitDouble())
+        }
+        hatch.pattern.lines.add(line)
+      }
+    }
+    if hasDerivedBoundary {
+      hatch.pixelSize = reader.readBitDouble()
+    }
+    let seedCount = reader.readBitLong()
+    for q in 0..seedCount {
+      hatch.seedPoints.add(reader.read2RawDouble())
+    }
+    return template
+  }
+
+  // An edge of a boundary path that is not a polyline; null for an unknown type, which ACadSharp skips as well.
+  private fn readHatchEdge(): HatchEdge? {
+    let reader = this.objectReader
+    let type = (i32)reader.readByte()
+    if type == (i32)HatchEdgeType.Line {
+      let line = HatchLineEdge()
+      line.start = reader.read2RawDouble()
+      line.end = reader.read2RawDouble()
+      return line
+    } else if type == (i32)HatchEdgeType.CircularArc {
+      let arc = HatchArcEdge()
+      arc.center = reader.read2RawDouble()
+      arc.radius = reader.readBitDouble()
+      arc.startAngle = reader.readBitDouble()
+      arc.endAngle = reader.readBitDouble()
+      arc.counterClockWise = reader.readBit()
+      return arc
+    } else if type == (i32)HatchEdgeType.EllipticArc {
+      let ellipse = HatchEllipseEdge()
+      ellipse.center = reader.read2RawDouble()
+      ellipse.majorAxisEndPoint = reader.read2RawDouble()
+      ellipse.radiusRatio = reader.readBitDouble()
+      ellipse.startAngle = reader.readBitDouble()
+      ellipse.endAngle = reader.readBitDouble()
+      ellipse.counterClockWise = reader.readBit()
+      return ellipse
+    } else if type == (i32)HatchEdgeType.Spline {
+      let spline = HatchSplineEdge()
+      spline.degree = reader.readBitLong()
+      spline.isRational = reader.readBit()
+      spline.isPeriodic = reader.readBit()
+      let knotCount = reader.readBitLong()
+      let controlCount = reader.readBitLong()
+      for i in 0..knotCount {
+        spline.knots.add(reader.readBitDouble())
+      }
+      for j in 0..controlCount {
+        let point = reader.read2RawDouble()
+        var weight = 0.0
+        if spline.isRational {
+          weight = reader.readBitDouble()
+        }
+        spline.controlPoints.add(XYZ(point.x, point.y, weight))
+      }
+      if this.r2010Plus {
+        let fitCount = reader.readBitLong()
+        if fitCount > 0 {
+          for k in 0..fitCount {
+            spline.fitPoints.add(reader.read2RawDouble())
+          }
+          spline.startTangent = reader.read2RawDouble()
+          spline.endTangent = reader.read2RawDouble()
+        }
+      }
+      return spline
+    }
+    return null
+  }
+
+  // The polyline edge of a polyline boundary path; each vertex's bulge in its z.
+  private fn readHatchPolyline(): HatchPolylineEdge {
+    let reader = this.objectReader
+    let polyline = HatchPolylineEdge()
+    let hasBulges = reader.readBit()
+    polyline.isClosed = reader.readBit()
+    let count = reader.readBitLong()
+    for i in 0..count {
+      let vertex = reader.read2RawDouble()
+      var bulge = 0.0
+      if hasBulges {
+        bulge = reader.readBitDouble()
+      }
+      polyline.vertices.add(XYZ(vertex.x, vertex.y, bulge))
+    }
+    return polyline
   }
 }

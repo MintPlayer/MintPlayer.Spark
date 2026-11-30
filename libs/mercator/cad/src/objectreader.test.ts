@@ -11,17 +11,33 @@ import {
   Circle,
   Color,
   DictionaryVariable,
+  Dimension,
+  DimensionAligned,
+  DimensionAngular2Line,
+  DimensionAngular3Pt,
+  DimensionDiameter,
+  DimensionLinear,
+  DimensionOrdinate,
+  DimensionRadius,
   DimensionStyle,
   Ellipse,
   Entity,
   Face3D,
   Group,
+  Hatch,
+  HatchArcEdge,
+  HatchEllipseEdge,
+  HatchLineEdge,
+  HatchPolylineEdge,
+  HatchSplineEdge,
   ImageDefinition,
   ImageDefinitionReactor,
   Insert,
   Layout,
+  Leader,
   Line,
   LwPolyline,
+  MLine,
   MLineStyle,
   MText,
   MultiLeaderStyle,
@@ -34,14 +50,17 @@ import {
   RasterVariables,
   Ray,
   Scale,
+  Shape,
   Solid,
   SortEntitiesTable,
   Spline,
   TableEntry,
   TextEntity,
+  Tolerance,
   UCS,
   VPort,
   View,
+  Viewport,
   XLine,
   XRecord,
   readDwg,
@@ -64,6 +83,13 @@ const sliceTypes = new Set([
   'RAY',
   'XLINE',
   'POLYLINE',
+  'DIMENSION',
+  'LEADER',
+  'TOLERANCE',
+  'SHAPE',
+  'MLINE',
+  'VIEWPORT',
+  'HATCH',
 ]);
 // Read from the DXF too, but compared as part of the polyline that owns them.
 const ownedTypes = new Set(['VERTEX']);
@@ -376,7 +402,386 @@ function differences(entity: Entity, dxf: DxfEntity, vertices: DxfEntity[], vers
       });
       break;
     }
+    case 'DIMENSION': {
+      if (!(entity instanceof Dimension)) return ['not a Dimension'];
+      const common = subclass(dxf, 'AcDbDimension');
+      const present = comparer(common, diffs);
+      // The kind is in the low bits; 32 is BlockReference, 64 an X ordinate, 128 text the user placed.
+      value('flags', entity.flags, num(common, 70));
+      pointOf(common, 'definition point', entity.definitionPoint, 10);
+      pointOf(common, 'text middle point', entity.textMiddlePoint, 11);
+      present.point('insertion point', entity.insertionPoint, 12);
+      present.value('attachment point', entity.attachmentPoint, 71);
+      present.value('line spacing style', entity.lineSpacingStyle, 72);
+      present.value('line spacing factor', entity.lineSpacingFactor, 41);
+      present.value('measurement', entity.measurement, 42);
+      present.value('flip arrow 1', entity.flipArrow1, 74);
+      present.value('flip arrow 2', entity.flipArrow2, 75);
+      present.value('version', entity.version, 280);
+      valueOr('text rotation', degrees(entity.textRotation), 53, 0);
+      valueOr('horizontal direction', degrees(entity.horizontalDirection), 51, 0);
+      normal(entity.normal);
+      if (entity.text !== str(common, 1)) diffs.push(`text ${shown(entity.text)} != ${shown(str(common, 1))}`);
+      if (entity.style?.name !== str(common, 3).trim()) diffs.push(`style ${entity.style?.name} != ${str(common, 3)}`);
+      if (entity.block?.name !== str(common, 2).trim()) diffs.push(`block ${entity.block?.name} != ${str(common, 2)}`);
+      if (entity instanceof DimensionAligned) {
+        const aligned = subclass(dxf, 'AcDbAlignedDimension');
+        pointOf(aligned, 'first point', entity.firstPoint, 13);
+        pointOf(aligned, 'second point', entity.secondPoint, 14);
+        // AutoCAD writes a rotated dimension's 50 before its AcDbRotatedDimension marker.
+        valueOr('extension line rotation', degrees(entity.extLineRotation), 52, 0);
+        if (entity instanceof DimensionLinear) valueOr('rotation', degrees(entity.rotation), 50, 0);
+      } else if (entity instanceof DimensionAngular3Pt) {
+        const angular = subclass(dxf, 'AcDb3PointAngularDimension');
+        pointOf(angular, 'first point', entity.firstPoint, 13);
+        pointOf(angular, 'second point', entity.secondPoint, 14);
+        pointOf(angular, 'angle vertex', entity.angleVertex, 15);
+      } else if (entity instanceof DimensionAngular2Line) {
+        const angular = subclass(dxf, 'AcDb2LineAngularDimension');
+        pointOf(angular, 'first point', entity.firstPoint, 13);
+        pointOf(angular, 'second point', entity.secondPoint, 14);
+        pointOf(angular, 'angle vertex', entity.angleVertex, 15);
+        pointOf(angular, 'dimension arc', entity.dimensionArc, 16);
+      } else if (entity instanceof DimensionDiameter || entity instanceof DimensionRadius) {
+        const radial = subclass(dxf, entity instanceof DimensionDiameter ? 'AcDbDiametricDimension' : 'AcDbRadialDimension');
+        pointOf(radial, 'angle vertex', entity.angleVertex, 15);
+        value('leader length', entity.leaderLength, num(radial, 40));
+      } else if (entity instanceof DimensionOrdinate) {
+        const ordinate = subclass(dxf, 'AcDbOrdinateDimension');
+        pointOf(ordinate, 'feature location', entity.featureLocation, 13);
+        pointOf(ordinate, 'leader endpoint', entity.leaderEndpoint, 14);
+      } else {
+        diffs.push(`a ${entity.constructor.name} the comparison does not have`);
+      }
+      break;
+    }
+    case 'LEADER': {
+      if (!(entity instanceof Leader)) return ['not a Leader'];
+      const present = comparer(dxf, diffs);
+      if (entity.style?.name !== str(dxf, 3).trim()) diffs.push(`style ${entity.style?.name} != ${str(dxf, 3)}`);
+      // The twins write 71 only when the arrowhead is off: sample_AC1015's LEADER 512 has it on in the DWG, no 71 in the
+      // twin.
+      valueOr('arrowhead', Number(entity.arrowHeadEnabled), 71, 1);
+      valueOr('path type', entity.pathType, 72, 0);
+      present.value('creation type', entity.creationType, 73);
+      present.value('hook line direction', entity.hookLineDirection, 74);
+      // An R2010+ DWG has no annotation box; its twin's comes from the annotation.
+      if (version < 'AC1024') {
+        present.value('text height', entity.textHeight, 40);
+        present.value('text width', entity.textWidth, 41);
+      }
+      normal(entity.normal);
+      present.point('horizontal direction', entity.horizontalDirection, 211);
+      present.point('block offset', entity.blockOffset, 212);
+      present.point('annotation offset', entity.annotationOffset, 213);
+      present.reference('annotation', entity.associatedAnnotation, 340);
+      const count = num(dxf, 76);
+      // A leader with a hook line (75 = 1) has one vertex more in the twin, the hook line's start before the last, which
+      // the DWG leaves to the reader: sample_AC1015's LEADER 512 has 3 vertices, its twin 4, the third 2.5 (the
+      // style's arrow size) back along the horizontal direction from the last.
+      const hook = num(dxf, 75) === 1 && count === entity.vertices.length + 1;
+      if (entity.vertices.length !== count && !hook) return [...diffs, `${entity.vertices.length} vertices != ${count}`];
+      entity.vertices.forEach((vertex, i) => point(`vertex ${i}`, vertex, 10, hook && i === entity.vertices.length - 1 ? i + 1 : i));
+      if (hook) {
+        const last = entity.vertices[entity.vertices.length - 1];
+        const along = [num(dxf, 10, count - 2) - last.x, num(dxf, 20, count - 2) - last.y, num(dxf, 30, count - 2) - last.z];
+        const d = entity.horizontalDirection;
+        const cross = [along[1] * d.z - along[2] * d.y, along[2] * d.x - along[0] * d.z, along[0] * d.y - along[1] * d.x];
+        if (cross.some(c => Math.abs(c) > 1e-9 * Math.max(1, Math.hypot(...along)))) diffs.push(`hook line ${along} not along ${d.x},${d.y},${d.z}`);
+      }
+      break;
+    }
+    case 'TOLERANCE': {
+      if (!(entity instanceof Tolerance)) return ['not a Tolerance'];
+      point('insertion point', entity.insertionPoint, 10);
+      comparer(dxf, diffs).point('direction', entity.direction, 11);
+      normal(entity.normal);
+      const text = caretDecoded(str(dxf, 1));
+      if (entity.text !== text) diffs.push(`text ${shown(entity.text)} != ${shown(text)}`);
+      if (entity.style?.name !== str(dxf, 3).trim()) diffs.push(`style ${entity.style?.name} != ${str(dxf, 3)}`);
+      break;
+    }
+    case 'SHAPE':
+      if (!(entity instanceof Shape)) return ['not a Shape'];
+      point('insertion point', entity.insertionPoint, 10);
+      value('size', entity.size, num(dxf, 40));
+      valueOr('relative x scale', entity.relativeXScale, 41, 1);
+      valueOr('rotation', degrees(entity.rotation), 50, 0);
+      valueOr('oblique angle', degrees(entity.obliqueAngle), 51, 0);
+      valueOr('thickness', entity.thickness, 39, 0);
+      normal(entity.normal);
+      // The twin names the shape (DXF 2) where the DWG numbers it, so only the shape file is checked.
+      if (!entity.shapeStyle) diffs.push('no shape file');
+      break;
+    case 'MLINE':
+      if (!(entity instanceof MLine)) return ['not an MLine'];
+      diffs.push(...inOrder(dxf, 'AcDbMline', cursor => mLineDifferences(entity, cursor)));
+      break;
+    case 'VIEWPORT': {
+      if (!(entity instanceof Viewport)) return ['not a Viewport'];
+      const present = comparer(dxf, diffs);
+      point('center', entity.center, 10);
+      value('width', entity.width, num(dxf, 40));
+      value('height', entity.height, num(dxf, 41));
+      value('id', entity.id(), num(dxf, 69));
+      present.point('view center', entity.viewCenter, 12);
+      present.point('snap base', entity.snapBase, 13);
+      present.point('snap spacing', entity.snapSpacing, 14);
+      present.point('grid spacing', entity.gridSpacing, 15);
+      present.point('view direction', entity.viewDirection, 16);
+      present.point('view target', entity.viewTarget, 17);
+      present.value('lens length', entity.lensLength, 42);
+      present.value('front clip plane', entity.frontClipPlane, 43);
+      present.value('back clip plane', entity.backClipPlane, 44);
+      present.value('view height', entity.viewHeight, 45);
+      present.value('snap angle', degrees(entity.snapAngle), 50);
+      present.value('twist angle', degrees(entity.twistAngle), 51);
+      present.value('major grid line frequency', entity.majorGridLineFrequency, 61);
+      present.value('circle zoom percent', entity.circleZoomPercent, 72);
+      present.value('status', entity.status, 90);
+      present.text('style sheet', entity.styleSheetName, 1);
+      present.value('render mode', entity.renderMode, 281);
+      present.value('UCS per viewport', entity.ucsPerViewport, 71);
+      present.value('display UCS icon', entity.displayUcsIcon, 74);
+      present.point('UCS origin', entity.ucsOrigin, 110);
+      present.point('UCS x axis', entity.ucsXAxis, 111);
+      present.point('UCS y axis', entity.ucsYAxis, 112);
+      present.value('UCS orthographic type', entity.ucsOrthographicType, 79);
+      present.value('elevation', entity.elevation, 146);
+      present.value('shade plot mode', entity.shadePlotMode, 170);
+      present.value('default lighting', entity.useDefaultLighting, 292);
+      present.value('default lighting type', entity.defaultLightingType, 282);
+      present.value('brightness', entity.brightness, 141);
+      present.value('contrast', entity.contrast, 142);
+      present.color('ambient light color', entity.ambientLightColor, 63, 421);
+      present.reference('boundary', entity.boundary, 340);
+      present.reference('named UCS', entity.namedUcs, 345);
+      present.reference('base UCS', entity.baseUcs, 346);
+      const frozen = (dxf.codes.get(331) ?? []).map(h => parseInt(h.trim(), 16));
+      const actual = entity.frozenLayers.map(layer => layer.handle);
+      if (actual.join() !== frozen.join()) diffs.push(`frozen layers ${actual} != ${frozen}`);
+      break;
+    }
+    case 'HATCH':
+      if (!(entity instanceof Hatch)) return ['not a Hatch'];
+      diffs.push(...inOrder(dxf, 'AcDbHatch', cursor => hatchDifferences(entity, cursor)));
+      break;
   }
+  return diffs;
+}
+
+// The groups of a record's subclass in order, for the entities whose codes repeat by position (MLINE, HATCH); the
+// extended data after them is left out.
+class GroupCursor {
+  private readonly pairs: [number, string][];
+  private index = 0;
+
+  constructor(pairs: [number, string][]) {
+    this.pairs = pairs;
+  }
+
+  peek(): number | undefined {
+    return this.pairs[this.index]?.[0];
+  }
+
+  text(code: number): string {
+    const pair = this.pairs[this.index];
+    if (!pair || pair[0] !== code) throw new Error(`group ${code} expected as the ${this.index}th, found ${pair?.[0]}`);
+    this.index++;
+    return pair[1];
+  }
+
+  num(code: number): number {
+    return Number(this.text(code));
+  }
+
+  // The group when it comes next, else undefined.
+  optional(code: number): number | undefined {
+    return this.peek() === code ? this.num(code) : undefined;
+  }
+
+  xy(code: number) {
+    return { x: this.num(code), y: this.num(code + 10) };
+  }
+
+  xyz(code: number) {
+    return { x: this.num(code), y: this.num(code + 10), z: this.num(code + 20) };
+  }
+
+  atEnd(): boolean {
+    return this.index >= this.pairs.length;
+  }
+}
+
+// Runs an in-order comparison of a subclass; a group out of place ends it, as one difference.
+function inOrder(dxf: DxfEntity, marker: string, compare: (cursor: GroupCursor) => string[]): string[] {
+  const cursor = new GroupCursor(subclass(dxf, marker).pairs.filter(([code]) => code < 1000));
+  try {
+    const diffs = compare(cursor);
+    if (!cursor.atEnd()) diffs.push(`groups left from ${cursor.peek()}`);
+    return diffs;
+  } catch (error) {
+    return [(error as Error).message];
+  }
+}
+
+// What differs, as differences() says it, for the comparisons in order.
+function differ(diffs: string[]) {
+  const value = (label: string, actual: number | boolean, expected: number) => {
+    if (!close(Number(actual), expected)) diffs.push(`${label} ${Number(actual)} != ${expected}`);
+  };
+  const point = (label: string, actual: { x: number; y: number; z?: number }, expected: { x: number; y: number; z?: number }) => {
+    if (!close(actual.x, expected.x) || !close(actual.y, expected.y) || !close(actual.z ?? 0, expected.z ?? 0)) {
+      diffs.push(`${label} ${actual.x},${actual.y},${actual.z ?? 0} != ${expected.x},${expected.y},${expected.z ?? 0}`);
+    }
+  };
+  const count = (label: string, actual: number, expected: number) => {
+    if (actual !== expected) throw new Error(`${actual} ${label} != ${expected}`);
+  };
+  return { value, point, count };
+}
+
+function mLineDifferences(mLine: MLine, c: GroupCursor): string[] {
+  const diffs: string[] = [];
+  const { value, point, count } = differ(diffs);
+  c.text(2);
+  value('style', mLine.style?.handle ?? 0, parseInt(c.text(340).trim(), 16));
+  value('scale factor', mLine.scaleFactor, c.num(40));
+  value('justification', mLine.justification, c.num(70));
+  value('flags', mLine.flags, c.num(71));
+  count('vertices', mLine.vertices.length, c.num(72));
+  const lines = c.num(73);
+  point('start point', mLine.startPoint, c.xyz(10));
+  point('normal', mLine.normal, c.xyz(210));
+  mLine.vertices.forEach((vertex, i) => {
+    point(`vertex ${i} position`, vertex.position, c.xyz(11));
+    point(`vertex ${i} direction`, vertex.direction, c.xyz(12));
+    point(`vertex ${i} miter`, vertex.miter, c.xyz(13));
+    count(`vertex ${i} segments`, vertex.segments.length, lines);
+    vertex.segments.forEach((segment, j) => {
+      count(`vertex ${i} line ${j} parameters`, segment.parameters.length, c.num(74));
+      segment.parameters.forEach((parameter, k) => value(`vertex ${i} line ${j} parameter ${k}`, parameter, c.num(41)));
+      count(`vertex ${i} line ${j} fill parameters`, segment.areaFillParameters.length, c.num(75));
+      segment.areaFillParameters.forEach((parameter, k) => value(`vertex ${i} line ${j} fill ${k}`, parameter, c.num(42)));
+    });
+  });
+  return diffs;
+}
+
+function hatchDifferences(hatch: Hatch, c: GroupCursor): string[] {
+  const diffs: string[] = [];
+  const { value, point, count } = differ(diffs);
+  value('elevation', hatch.elevation, c.xyz(10).z);
+  point('normal', hatch.normal, c.xyz(210));
+  const name = c.text(2).trim();
+  if (hatch.pattern.name !== name) diffs.push(`pattern ${hatch.pattern.name} != ${name}`);
+  value('solid', hatch.isSolid, c.num(70));
+  value('associative', hatch.isAssociative, c.num(71));
+  count('paths', hatch.paths.length, c.num(91));
+  hatch.paths.forEach((path, p) => {
+    const flags = c.num(92);
+    value(`path ${p} flags`, path.flags, flags);
+    if ((flags & 2) !== 0) {
+      const polyline = path.edges[0];
+      if (path.edges.length !== 1 || !(polyline instanceof HatchPolylineEdge)) throw new Error(`path ${p} is no polyline`);
+      value(`path ${p} has bulge`, polyline.hasBulge(), c.num(72));
+      value(`path ${p} closed`, polyline.isClosed, c.num(73));
+      count(`path ${p} vertices`, polyline.vertices.length, c.num(93));
+      polyline.vertices.forEach((vertex, k) => {
+        point(`path ${p} vertex ${k}`, { x: vertex.x, y: vertex.y }, c.xy(10));
+        value(`path ${p} bulge ${k}`, vertex.z, c.optional(42) ?? 0);
+      });
+    } else {
+      count(`path ${p} edges`, path.edges.length, c.num(93));
+      path.edges.forEach((edge, k) => {
+        const label = `path ${p} edge ${k}`;
+        value(`${label} type`, edge.edgeType(), c.num(72));
+        if (edge instanceof HatchLineEdge) {
+          point(`${label} start`, edge.start, c.xy(10));
+          point(`${label} end`, edge.end, c.xy(11));
+        } else if (edge instanceof HatchArcEdge) {
+          point(`${label} center`, edge.center, c.xy(10));
+          value(`${label} radius`, edge.radius, c.num(40));
+          value(`${label} start angle`, degrees(edge.startAngle), c.num(50));
+          value(`${label} end angle`, degrees(edge.endAngle), c.num(51));
+          value(`${label} counterclockwise`, edge.counterClockWise, c.num(73));
+        } else if (edge instanceof HatchEllipseEdge) {
+          point(`${label} center`, edge.center, c.xy(10));
+          point(`${label} major axis`, edge.majorAxisEndPoint, c.xy(11));
+          value(`${label} ratio`, edge.radiusRatio, c.num(40));
+          value(`${label} start angle`, degrees(edge.startAngle), c.num(50));
+          value(`${label} end angle`, degrees(edge.endAngle), c.num(51));
+          value(`${label} counterclockwise`, edge.counterClockWise, c.num(73));
+        } else if (edge instanceof HatchSplineEdge) {
+          value(`${label} degree`, edge.degree, c.num(94));
+          value(`${label} rational`, edge.isRational, c.num(73));
+          value(`${label} periodic`, edge.isPeriodic, c.num(74));
+          count(`${label} knots`, edge.knots.length, c.num(95));
+          count(`${label} control points`, edge.controlPoints.length, c.num(96));
+          edge.knots.forEach((knot, i) => value(`${label} knot ${i}`, knot, c.num(40)));
+          edge.controlPoints.forEach((cp, i) => {
+            point(`${label} control point ${i}`, { x: cp.x, y: cp.y }, c.xy(10));
+            if (edge.isRational) value(`${label} weight ${i}`, cp.z, c.num(42));
+          });
+          const fits = c.optional(97);
+          if (fits !== undefined) {
+            count(`${label} fit points`, edge.fitPoints.length, fits);
+            edge.fitPoints.forEach((fit, i) => point(`${label} fit point ${i}`, fit, c.xy(11)));
+            if (fits > 0) {
+              point(`${label} start tangent`, edge.startTangent, c.xy(12));
+              point(`${label} end tangent`, edge.endTangent, c.xy(13));
+            }
+          }
+        }
+      });
+    }
+    const handles = c.num(97);
+    const expected = Array.from({ length: handles }, () => parseInt(c.text(330).trim(), 16));
+    const actual = path.entities.map(e => e.handle);
+    if (actual.join() !== expected.join()) diffs.push(`path ${p} entities ${actual} != ${expected}`);
+  });
+  value('style', hatch.style, c.num(75));
+  value('pattern type', hatch.patternType, c.num(76));
+  if (!hatch.isSolid) {
+    value('pattern angle', degrees(hatch.patternAngle), c.num(52));
+    value('pattern scale', hatch.patternScale, c.num(41));
+    value('double', hatch.isDouble, c.num(77));
+    count('pattern lines', hatch.pattern.lines.length, c.num(78));
+    hatch.pattern.lines.forEach((line, i) => {
+      value(`line ${i} angle`, degrees(line.angle), c.num(53));
+      point(`line ${i} base point`, line.basePoint, { x: c.num(43), y: c.num(44) });
+      point(`line ${i} offset`, line.offset, { x: c.num(45), y: c.num(46) });
+      count(`line ${i} dashes`, line.dashLengths.length, c.num(79));
+      line.dashLengths.forEach((dash, k) => value(`line ${i} dash ${k}`, dash, c.num(49)));
+    });
+  }
+  const pixelSize = c.optional(47);
+  if (pixelSize !== undefined) value('pixel size', hatch.pixelSize, pixelSize);
+  count('seed points', hatch.seedPoints.length, c.num(98));
+  hatch.seedPoints.forEach((seed, i) => point(`seed point ${i}`, seed, c.xy(10)));
+  // R2004+ twins write the gradient of a gradient fill only.
+  const gradient = hatch.gradientColor;
+  const enabled = c.optional(450);
+  if (enabled === undefined) {
+    if (gradient.enabled) diffs.push('a gradient the twin does not have');
+    return diffs;
+  }
+  value('gradient', gradient.enabled, enabled);
+  value('gradient reserved', gradient.reserved, c.num(451));
+  value('gradient angle', gradient.angle, c.num(460));
+  value('gradient shift', gradient.shift, c.num(461));
+  value('single color gradient', gradient.isSingleColorGradient, c.num(452));
+  value('gradient tint', gradient.colorTint, c.num(462));
+  count('gradient colors', gradient.colors.length, c.num(453));
+  gradient.colors.forEach((color, i) => {
+    value(`gradient color ${i} value`, color.value, c.num(463));
+    const index = c.optional(63);
+    const rgb = c.optional(421);
+    if (color.color.isTrueColor) value(`gradient color ${i} RGB`, rgbOf(color.color), rgb ?? NaN);
+    else value(`gradient color ${i}`, color.color.index, index ?? NaN);
+  });
+  const gradientName = c.text(470).trim();
+  if (gradient.name !== gradientName) diffs.push(`gradient name ${gradient.name} != ${gradientName}`);
   return diffs;
 }
 
@@ -836,7 +1241,7 @@ function tableDifferences(found: CadObject, dxf: DxfEntity, read: Read): string[
 
 // The XRecords AutoCAD rewrites on every save, so the DWG's and its twin's differ: by entry name, the codes that are
 // not compared, or 'all' when the twin holds a different list.
-const perSaveXRecordCodes = new Map<string, ReadonlySet<number> | 'all'>([
+const perSaveXRecordCodes = new Map<string, ReadonlySet<number> | 'all' | 'prefix'>([
   // The last save's GUIDs (300–302) and file name (303).
   ['ACAD_LAST_SAVED_VERSION_INFO', new Set([300, 301, 302, 303])],
   // The total editing time in days (40) grows with each save: sample_AC1015's DWG has 0.402396, its twin 0.402407.
@@ -844,11 +1249,16 @@ const perSaveXRecordCodes = new Map<string, ReadonlySet<number> | 'all'>([
   // The objects to recompose: the AC1024–AC1032 twins put their table style (87) ahead of the DWG's handles, which
   // the DWG's data length leaves no room for.
   ['ACDB_RECOMPOSE_DATA', 'all'],
+  // A newer AutoCAD's data, kept for a round trip. sample_AC1015's viewports have SHADEPLOT and seven more named
+  // values in the DWG, up to their brightness (141) and contrast (142); the twin, which gave the records new handles
+  // (viewport 241's is 14EC), keeps the SHADEPLOT alone.
+  ['ACAD_XREC_ROUNDTRIP', 'prefix'],
 ]);
 
 // An XRecord's entries against its twin's groups: from R2000 on, the first 280 is the cloning flag. A code in
-// `skipped` is matched but its value is not compared; with 'all', only the cloning flag is.
-function xRecordDifferences(found: XRecord, sub: DxfEntity, skipped: ReadonlySet<number> | 'all' | undefined): string[] {
+// `skipped` is matched but its value is not compared; with 'all', only the cloning flag is; with 'prefix', the twin's
+// groups are compared and the entries after them are not.
+function xRecordDifferences(found: XRecord, sub: DxfEntity, skipped: ReadonlySet<number> | 'all' | 'prefix' | undefined): string[] {
   const pairs = [...sub.pairs];
   const diffs: string[] = [];
   if (pairs.length > 0 && pairs[0][0] === 280) {
@@ -860,7 +1270,7 @@ function xRecordDifferences(found: XRecord, sub: DxfEntity, skipped: ReadonlySet
   found.entries.forEach((entry, i) => {
     const label = `entry ${i} (${entry.code})`;
     if (at >= pairs.length) {
-      diffs.push(`${label}: past the twin's ${pairs.length} groups`);
+      if (skipped !== 'prefix') diffs.push(`${label}: past the twin's ${pairs.length} groups`);
       return;
     }
     const [code, raw] = pairs[at++];
@@ -868,7 +1278,7 @@ function xRecordDifferences(found: XRecord, sub: DxfEntity, skipped: ReadonlySet
       diffs.push(`${label}: code != ${code}`);
       return;
     }
-    if (skipped?.has(code)) return;
+    if (typeof skipped === 'object' && skipped.has(code)) return;
     const v = entry.value;
     let actual: string;
     let expected = raw.trim();

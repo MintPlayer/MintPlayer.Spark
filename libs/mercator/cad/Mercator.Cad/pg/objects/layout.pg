@@ -1,7 +1,7 @@
 // ACadSharp's PlotSettings, Layout, PaperMargin and their enums (Objects/PlotSettings.cs, Objects/Layout.cs,
 // Objects/PaperMargin.cs, Objects/PlotFlags.cs, Objects/PlotPaperUnits.cs, Objects/PlotRotation.cs,
-// Objects/ShadePlotMode.cs, Objects/ShadePlotResolutionMode.cs, Objects/LayoutFlags.cs, Types/PlotType.cs
-// @4ef6c6a, MIT; see libs/mercator/cad/NOTICE.md).
+// Objects/ShadePlotResolutionMode.cs, Objects/LayoutFlags.cs, Types/PlotType.cs @4ef6c6a, MIT; see
+// libs/mercator/cad/NOTICE.md).
 //
 // Where ACadSharp differs:
 // - The paper image origin is one point. ACadSharp keeps it twice, as PaperImageOrigin, which the DWG reader sets,
@@ -10,13 +10,16 @@
 // - The scales and the shade plot DPI are plain fields. ACadSharp's setters throw on a value out of range, and the
 //   DWG reader keeps that: a layout with one is not read.
 // - A layout knows its block record, and the record the handle of its layout: the two modules cannot import each
-//   other. The last active viewport and the viewports are not kept yet.
+//   other. A layout's viewports are its block record's VIEWPORT entities, so the layout does not list them.
+// - ShadePlotMode is in ../tables/views, with the other view enums: the viewport entity, which a layout refers to,
+//   needs it too.
 import "std.strings"
 import { ObjectType } from "../types"
 import { XY, XYZ, axisX, axisY, xyzZero } from "../math/points"
 import { NonGraphicalObject } from "../cadobject"
-import { OrthographicType, UCS } from "../tables/views"
+import { OrthographicType, ShadePlotMode, UCS } from "../tables/views"
 import { BlockRecord } from "../blocks/blockrecord"
+import { Viewport } from "../entities/viewport"
 
 // The name of the model space's layout.
 let layoutModelName: string = "Model"
@@ -66,14 +69,6 @@ enum PlotType {
   View = 3,
   Window = 4,
   LayoutInformation = 5
-}
-
-// DXF 76.
-enum ShadePlotMode {
-  AsDisplayed = 0,
-  Wireframe = 1,
-  Hidden = 2,
-  Rendered = 3
 }
 
 // DXF 77.
@@ -175,6 +170,8 @@ class Layout : PlotSettings {
   var elevation: f64 = 0.0
   // DXF 12.
   var insertionBasePoint: XYZ = xyzZero
+  // DXF 331: the viewport that was active when the layout was last current.
+  var lastActiveViewport: Viewport? = null
   // DXF 70.
   var layoutFlags: LayoutFlags = LayoutFlags.PaperSpaceLinetypeScaling
   // DXF 15.

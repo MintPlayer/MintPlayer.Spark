@@ -1,10 +1,12 @@
 // ACadSharp's View, VPort, UCS and ViewportEntityHeader, and their enums (Tables/View.cs, Tables/VPort.cs,
 // Tables/UCS.cs, Tables/ViewportEntityHeader.cs, Tables/ViewModeType.cs, Tables/UscIconType.cs, Tables/GridFlags.cs,
-// Tables/DefaultLightingType.cs, Types/RenderMode.cs and Types/OrthographicType.cs @4ef6c6a, MIT; see
-// libs/mercator/cad/NOTICE.md).
+// Tables/DefaultLightingType.cs, Types/RenderMode.cs, Types/OrthographicType.cs and Objects/ShadePlotMode.cs
+// @4ef6c6a, MIT; see libs/mercator/cad/NOTICE.md).
 //
-// Where ACadSharp differs: the visual style of a view and of a viewport is not kept, as the library reads no visual
-// styles yet.
+// Where ACadSharp differs:
+// - The visual style of a view and of a viewport is not kept, as the library reads no visual styles yet.
+// - ShadePlotMode is here, where plot settings and the viewport entity can both import it; ACadSharp keeps it with
+//   the plot settings.
 import { ObjectType } from "../types"
 import { XY, XYZ, axisX, axisY, axisZ, xyZero, xyzZero } from "../math/points"
 import { Color } from "../color"
@@ -67,6 +69,14 @@ enum GridFlags {
 enum DefaultLightingType {
   OneDistantLight = 0,
   TwoDistantLights = 1
+}
+
+// DXF 76 of plot settings, 170 of a viewport.
+enum ShadePlotMode {
+  AsDisplayed = 0,
+  Wireframe = 1,
+  Hidden = 2,
+  Rendered = 3
 }
 
 // A named view.

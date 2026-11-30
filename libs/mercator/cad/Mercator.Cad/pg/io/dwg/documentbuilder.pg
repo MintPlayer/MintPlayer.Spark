@@ -9,8 +9,8 @@
 // - The templates are not generic: Polyglot can neither test nor cast to a type parameter. A table's template knows
 //   the control object's type, and the builder adds the entries to the table of that type.
 // - Only the templates the object reader has so far. Book colors, materials, proxy graphics and the data storage
-//   are not resolved, nor are the visual styles, backgrounds and suns of views and viewports, nor a layout's
-//   viewports. A view's UCSs are not assigned either, as in ACadSharp.
+//   are not resolved, nor are the visual styles, backgrounds and suns of views and viewports, nor a layout's list
+//   of viewports (its last active viewport is). A view's UCSs are not assigned either, as in ACadSharp.
 // - A warning names an object's type by its DXF name, where ACadSharp prints the .NET type's full name.
 // - Unknown entities and objects are never kept, as with ACadSharp's default KeepUnknownEntities and
 //   KeepUnknownNonGraphicalObjects (false).
@@ -28,7 +28,7 @@ import { Layer } from "../../tables/layer"
 import {
   LineType, LineTypeSegment, lineTypeByBlockName, lineTypeByLayerName, lineTypeContinuousName
 } from "../../tables/linetype"
-import { TextStyle } from "../../tables/textstyle"
+import { StyleFlags, TextStyle } from "../../tables/textstyle"
 import { DimensionStyle } from "../../tables/dimensionstyle"
 import { UCS, VPort, View } from "../../tables/views"
 import { MLineStyle, MLineStyleElement } from "../../objects/mlinestyle"
@@ -42,6 +42,12 @@ import { AttributeBase, AttributeEntity, MText, TextEntity } from "../../entitie
 import { Insert, Seqend } from "../../entities/insert"
 import { PolyfaceMesh, Polyline, Vertex, VertexFaceMesh, VertexFaceRecord } from "../../entities/polyline"
 import { UnknownEntity } from "../../entities/unknownentity"
+import { Dimension } from "../../entities/dimension"
+import { Leader, Tolerance } from "../../entities/leader"
+import { Shape } from "../../entities/shape"
+import { MLine } from "../../entities/mline"
+import { Viewport } from "../../entities/viewport"
+import { Hatch, HatchBoundaryPath } from "../../entities/hatch"
 import { Block, BlockEnd, BlockRecord, blockAnonymousPrefix, blockModelSpaceName, blockPaperSpaceName } from "../../blocks/blockrecord"
 import { CadDocument } from "../../document"
 import { DwgHeaderHandles } from "./headerhandles"
@@ -398,6 +404,202 @@ class CadPolyLineTemplate : CadEntityTemplate {
   }
 }
 
+// CadDimensionTemplate: a dimension, its style and its block.
+class CadDimensionTemplate : CadEntityTemplate {
+  let dimension: Dimension
+  var styleHandle: i53? = null
+  var blockHandle: i53? = null
+
+  constructor(dimension: Dimension) {
+    super(dimension)
+    this.dimension = dimension
+  }
+
+  override fn buildCore(builder: DwgDocumentBuilder) {
+    super.buildCore(builder)
+    let style = builder.dimensionStyleReference(this.styleHandle, "", this.dimension)
+    if style != null {
+      this.dimension.style = style
+    }
+    let block = builder.blockRecordReference(this.blockHandle, "", this.dimension)
+    if block != null {
+      this.dimension.block = block
+    }
+  }
+}
+
+// CadLeaderTemplate: a leader, its style and its annotation.
+class CadLeaderTemplate : CadEntityTemplate {
+  let leader: Leader
+  var dimStyleHandle: i53? = null
+  var annotationHandle: i53? = null
+
+  constructor(leader: Leader) {
+    super(leader)
+    this.leader = leader
+  }
+
+  override fn buildCore(builder: DwgDocumentBuilder) {
+    super.buildCore(builder)
+    let style = builder.dimensionStyleReference(this.dimStyleHandle, "", this.leader)
+    if style != null {
+      this.leader.style = style
+    }
+    let annotation = builder.cadObject(this.annotationHandle) as Entity
+    if annotation != null {
+      this.leader.associatedAnnotation = annotation
+    }
+  }
+}
+
+// CadToleranceTemplate: a tolerance and its style.
+class CadToleranceTemplate : CadEntityTemplate {
+  let tolerance: Tolerance
+  var dimensionStyleHandle: i53? = null
+
+  constructor(tolerance: Tolerance) {
+    super(tolerance)
+    this.tolerance = tolerance
+  }
+
+  override fn buildCore(builder: DwgDocumentBuilder) {
+    super.buildCore(builder)
+    let style = builder.dimensionStyleReference(this.dimensionStyleHandle, "", this.tolerance)
+    if style != null {
+      this.tolerance.style = style
+    }
+  }
+}
+
+// CadShapeTemplate: a shape and its shape file, a text style that must be one.
+class CadShapeTemplate : CadEntityTemplate {
+  let shape: Shape
+  var shapeFileHandle: i53? = null
+
+  constructor(shape: Shape) {
+    super(shape)
+    this.shape = shape
+  }
+
+  override fn buildCore(builder: DwgDocumentBuilder) {
+    super.buildCore(builder)
+    let style = builder.textStyleReference(this.shapeFileHandle, "", this.shape)
+    if style != null {
+      if ((i32)style.styleFlags & (i32)StyleFlags.IsShape) != 0 {
+        this.shape.shapeStyle = style
+      } else {
+        builder.notify(NotificationType.Warning,
+          "Shape style ${dwgHandleText(this.shapeFileHandle)} |  not found")
+      }
+    }
+  }
+}
+
+// CadMLineTemplate: a multiline and its style.
+class CadMLineTemplate : CadEntityTemplate {
+  let mLine: MLine
+  var mLineStyleHandle: i53? = null
+
+  constructor(mLine: MLine) {
+    super(mLine)
+    this.mLine = mLine
+  }
+
+  override fn buildCore(builder: DwgDocumentBuilder) {
+    super.buildCore(builder)
+    let style = builder.cadObject(this.mLineStyleHandle) as MLineStyle
+    if style != null {
+      this.mLine.style = style
+    }
+  }
+}
+
+// CadViewportTemplate: a viewport, its clip boundary, UCSs and frozen layers.
+class CadViewportTemplate : CadEntityTemplate {
+  let viewport: Viewport
+  var boundaryHandle: i53? = null
+  var namedUcsHandle: i53? = null
+  var baseUcsHandle: i53? = null
+  var visualStyleHandle: i53? = null
+  let frozenLayerHandles: List<i53> = List<i53>()
+
+  constructor(viewport: Viewport) {
+    super(viewport)
+    this.viewport = viewport
+  }
+
+  // The UCSs are kept where ACadSharp reports them as not implemented, and the visual style is dropped: the library
+  // reads no visual styles yet.
+  override fn buildCore(builder: DwgDocumentBuilder) {
+    super.buildCore(builder)
+    let boundary = builder.cadObject(this.boundaryHandle) as Entity
+    if boundary != null {
+      this.viewport.boundary = boundary
+    } else if (this.boundaryHandle ?? 0) > 0 {
+      builder.notify(NotificationType.Warning,
+        "Boundary ${dwgHandleText(this.boundaryHandle)} not found for viewport ${this.viewport.handle}")
+    }
+    let namedUcs = builder.cadObject(this.namedUcsHandle) as UCS
+    if namedUcs != null {
+      this.viewport.namedUcs = namedUcs
+    }
+    let baseUcs = builder.cadObject(this.baseUcsHandle) as UCS
+    if baseUcs != null {
+      this.viewport.baseUcs = baseUcs
+    }
+    for handle in this.frozenLayerHandles {
+      let layer = builder.cadObject(handle) as Layer
+      if layer != null {
+        this.viewport.frozenLayers.add(layer)
+      } else {
+        builder.notify(NotificationType.Warning,
+          "Frozen layer ${handle} not found for viewport ${this.viewport.handle}")
+      }
+    }
+  }
+}
+
+// CadBoundaryPathTemplate: a hatch's boundary path and the handles of its entities, each once.
+class CadBoundaryPathTemplate {
+  let path: HatchBoundaryPath = HatchBoundaryPath()
+  let handles: List<i53> = List<i53>()
+  private let seen: Set<i53> = Set<i53>()
+
+  fn addHandle(handle: i53) {
+    if this.seen.add(handle) {
+      this.handles.add(handle)
+    }
+  }
+
+  fn build(builder: DwgDocumentBuilder) {
+    for handle in this.handles {
+      let entity = builder.cadObject(handle) as Entity
+      if entity != null {
+        this.path.entities.add(entity)
+      }
+    }
+  }
+}
+
+// CadHatchTemplate: a hatch and its boundary paths.
+class CadHatchTemplate : CadEntityTemplate {
+  let hatch: Hatch
+  let pathTemplates: List<CadBoundaryPathTemplate> = List<CadBoundaryPathTemplate>()
+
+  constructor(hatch: Hatch) {
+    super(hatch)
+    this.hatch = hatch
+  }
+
+  override fn buildCore(builder: DwgDocumentBuilder) {
+    super.buildCore(builder)
+    for pathTemplate in this.pathTemplates {
+      this.hatch.paths.add(pathTemplate.path)
+      pathTemplate.build(builder)
+    }
+  }
+}
+
 // CadTableEntryTemplate: an entry of a table; built before the other objects.
 open class CadTableEntryTemplate : CadTemplate {
   constructor(entry: TableEntry) {
@@ -741,6 +943,10 @@ class CadLayoutTemplate : CadTemplate {
     if namedUcs != null {
       this.layout.ucs = namedUcs
     }
+    let lastActive = builder.cadObject(this.activeViewportHandle) as Viewport
+    if lastActive != null {
+      this.layout.lastActiveViewport = lastActive
+    }
   }
 }
 
@@ -1054,6 +1260,20 @@ class DwgDocumentBuilder {
       return this.textStyles.at(index)
     }
     this.referenceNotFound("TextStyle", handle, name, referrer)
+    return null
+  }
+
+  // getTableReference<DimensionStyle>.
+  fn dimensionStyleReference(handle: i53?, name: string, referrer: CadObject): DimensionStyle? {
+    let byHandle = this.cadObject(handle) as DimensionStyle
+    if byHandle != null {
+      return byHandle
+    }
+    let index = if name.isEmpty() { -1 } else { this.dimensionStyles.indexOf(name) }
+    if index >= 0 {
+      return this.dimensionStyles.at(index)
+    }
+    this.referenceNotFound("DimensionStyle", handle, name, referrer)
     return null
   }
 
