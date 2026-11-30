@@ -1,0 +1,112 @@
+// ACadSharp's CadValue, CadValueType and CadValueUnitType (CadValue.cs, CadValueType.cs and CadValueUnitType.cs
+// @4ef6c6a, MIT; see libs/mercator/cad/NOTICE.md): a typed value, as table cells and their custom data hold them.
+//
+// Where ACadSharp differs:
+// - The value is one union (CadValueData), where ACadSharp's is an object; null when there is none. A date is a
+//   CadDateTime, where ACadSharp's is a DateTime.
+// - An empty 2D or 3D point (no bytes) leaves the value null, where ACadSharp's SetValue throws.
+// - The format and the formatted value start empty, where ACadSharp's start null.
+import { XY, XYZ } from "./math/points"
+import { CadObject } from "./cadobject"
+
+// DXF 90 of a value: what it holds. ACadSharp's String and Date are Text and DateTime here: Polyglot refuses a name
+// that shadows a TypeScript global, even an enum member's (MintPlayer/MintPlayer.Polyglot#99).
+enum CadValueType {
+  Unknown = 0,
+  Long = 1,
+  Double = 2,
+  Text = 4,
+  DateTime = 8,
+  Point2D = 0x10,
+  Point3D = 0x20,
+  Handle = 0x40,
+  Buffer = 0x80,
+  ResultBuffer = 0x100,
+  General = 0x200
+}
+
+// DXF 94 of a value: its unit.
+enum CadValueUnitType {
+  NoUnits = 0,
+  Distance = 1,
+  Angle = 2,
+  Area = 4,
+  Volume = 8,
+  Currency = 0x10,
+  Percentage = 0x20
+}
+
+// A date and time, as .NET's DateTime(year, month, day, hour, minute, second, millisecond) takes them.
+record CadDateTime(year: i32, month: i32, day: i32, hour: i32, minute: i32, second: i32, millisecond: i32)
+
+// DateTime(1970, 1, 1).AddSeconds(seconds): the proleptic Gregorian date and time that many seconds after the Unix
+// epoch (Howard Hinnant's civil_from_days).
+fn cadDateTimeFromUnixSeconds(seconds: i64): CadDateTime {
+  var days = seconds / 86400i64
+  var rest = seconds % 86400i64
+  if rest < 0i64 {
+    rest = rest + 86400i64
+    days = days - 1i64
+  }
+  let z = days + 719468i64
+  let era = (if z >= 0i64 { z } else { z - 146096i64 }) / 146097i64
+  let doe = z - era * 146097i64
+  let yoe = (doe - doe / 1460i64 + doe / 36524i64 - doe / 146096i64) / 365i64
+  let doy = doe - (365i64 * yoe + yoe / 4i64 - yoe / 100i64)
+  let mp = (5i64 * doy + 2i64) / 153i64
+  let day = doy - (153i64 * mp + 2i64) / 5i64 + 1i64
+  let month = (if mp < 10i64 { mp + 3i64 } else { mp - 9i64 })
+  let year = yoe + era * 400i64 + (if month <= 2i64 { 1i64 } else { 0i64 })
+  return CadDateTime(
+    (i32)year,
+    (i32)month,
+    (i32)day,
+    (i32)(rest / 3600i64),
+    (i32)((rest % 3600i64) / 60i64),
+    (i32)(rest % 60i64),
+    0
+  )
+}
+
+// What a value holds, by its type.
+union CadValueData {
+  CadValueLong(value: i32)
+  CadValueDouble(value: f64)
+  CadValueString(value: string)
+  CadValueDate(value: CadDateTime)
+  CadValuePoint2D(value: XY)
+  CadValuePoint3D(value: XYZ)
+  CadValueObject(value: CadObject)
+}
+
+// The cases built for another module, which cannot construct them (MintPlayer/MintPlayer.Polyglot#95).
+fn makeCadValueLong(value: i32): CadValueData => CadValueLong(value)
+
+fn makeCadValueDouble(value: f64): CadValueData => CadValueDouble(value)
+
+fn makeCadValueString(value: string): CadValueData => CadValueString(value)
+
+fn makeCadValueDate(value: CadDateTime): CadValueData => CadValueDate(value)
+
+fn makeCadValuePoint2D(value: XY): CadValueData => CadValuePoint2D(value)
+
+fn makeCadValuePoint3D(value: XYZ): CadValueData => CadValuePoint3D(value)
+
+fn makeCadValueObject(value: CadObject): CadValueData => CadValueObject(value)
+
+// A typed value with its unit and format.
+class CadValue {
+  // DXF 93; bit 0 marks it empty.
+  var flags: i32 = 0
+  // DXF 300.
+  var format: string = ""
+  // DXF 302.
+  var formattedValue: string = ""
+  // DXF 94.
+  var units: CadValueUnitType = CadValueUnitType.NoUnits
+  var value: CadValueData? = null
+  // DXF 90.
+  var valueType: CadValueType = CadValueType.Unknown
+
+  fn isEmpty(): bool => (this.flags & 1) != 0
+}

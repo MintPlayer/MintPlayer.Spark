@@ -74,10 +74,13 @@ import { Mesh, MeshEdge } from "../../entities/mesh";
 import { Body, ModelerGeometry, ModelerSilhouette, ModelerWire, Region, Solid3D, acisDataEnd, mirrorAcis } from "../../entities/modelergeometry";
 import { FlowDirectionType, LeaderLinePropertyOverrideFlags, MultiLeader, MultiLeaderBlockAttribute, MultiLeaderBreakInfo, MultiLeaderLeaderLine, MultiLeaderLeaderRoot, MultiLeaderObjectContextData, MultiLeaderPropertyOverrideFlags, StartEndPointPair, TextAttachmentPointType } from "../../entities/multileader";
 import { PdfUnderlayDefinition } from "../../objects/underlaydefinition";
+import { BorderPropertyFlags, BorderType, CellAlignmentType, CellContentLayoutFlags, CellOverrideFlags, CellStyleClass, CellStylePropertyFlags, CellStyleType, MarginFlags, TableCellBorder, TableCellStyle, TableFlowDirectionType, TableStyle, TableContentFormat } from "../../objects/tablestyle";
+import { BreakFlowDirection, BreakOptionFlags, CellType, TableBreakHeight, TableBreakRowRange, TableCell, TableCellContent, TableCellContentGeometry, TableCellContentType, TableCellRange, TableCellStateFlags, TableColumn, TableContent, TableCustomDataEntry, TableEntity, TableRow, TableBreakData } from "../../entities/tableentity";
+import { CadDateTime, CadValue, CadValueType, CadValueUnitType, cadDateTimeFromUnixSeconds, makeCadValueDate, makeCadValueDouble, makeCadValueLong, makeCadValuePoint2D, makeCadValuePoint3D, makeCadValueString } from "../../cadvalue";
 import { Block, BlockEnd, BlockRecord, BlockTypeFlags, blockModelSpaceName, blockPaperSpaceName } from "../../blocks/blockrecord";
 import { DxfClassCollection, DxfClass } from "../../classes/dxfclass";
 import { DwgBitReader, EnColor } from "./bitreader";
-import { CadAttributeTemplate, CadBlockRecordTemplate, CadBoundaryPathTemplate, CadDictionaryTemplate, CadDictionaryWithDefaultTemplate, CadDimensionStyleTemplate, CadDimensionTemplate, CadEntityTemplate, CadGroupTemplate, CadHatchTemplate, CadInsertTemplate, CadLayerTemplate, CadLayoutTemplate, CadLeaderTemplate, CadLineTypeTemplate, CadMLeaderLineTemplate, CadMLeaderStyleTemplate, CadMLeaderTemplate, CadMLineStyleTemplate, CadMLineTemplate, CadShapeTemplate, CadSortEntitiesTableTemplate, CadTableEntryTemplate, CadTableTemplate, CadTemplate, CadTextEntityTemplate, CadToleranceTemplate, CadPolyLineTemplate, CadUnderlayTemplate, CadViewportTemplate, CadVPortTemplate, CadWipeoutBaseTemplate, CadXRecordTemplate, DwgDocumentBuilder, LineTypeSegmentTemplate, MLineStyleElementTemplate, SortEntryTemplate } from "./documentbuilder";
+import { CadAttributeTemplate, CadBlockRecordTemplate, CadBoundaryPathTemplate, CadDictionaryTemplate, CadCellStyleTemplate, CadContentFormatTemplate, CadTableCellContentTemplate, CadTableCellTemplate, CadTableComponentTemplate, CadTableEntityTemplate, CadTableStyleTemplate, CadValueTemplate, CadDictionaryWithDefaultTemplate, CadDimensionStyleTemplate, CadDimensionTemplate, CadEntityTemplate, CadGroupTemplate, CadHatchTemplate, CadInsertTemplate, CadLayerTemplate, CadLayoutTemplate, CadLeaderTemplate, CadLineTypeTemplate, CadMLeaderLineTemplate, CadMLeaderStyleTemplate, CadMLeaderTemplate, CadMLineStyleTemplate, CadMLineTemplate, CadShapeTemplate, CadSortEntitiesTableTemplate, CadTableEntryTemplate, CadTableTemplate, CadTemplate, CadTextEntityTemplate, CadToleranceTemplate, CadPolyLineTemplate, CadUnderlayTemplate, CadViewportTemplate, CadVPortTemplate, CadWipeoutBaseTemplate, CadXRecordTemplate, DwgDocumentBuilder, LineTypeSegmentTemplate, MLineStyleElementTemplate, SortEntryTemplate } from "./documentbuilder";
 import { Entity } from "../../entities/entity";
 import { _pg_Bytes__copyTo, _pg_Bytes__slice } from "./__polyglot_std_binary";
 import { Set } from "./__polyglot_std_collections";
@@ -144,6 +147,13 @@ export function isBuiltInType(value: number): boolean {
     }
     return value >= 1 && value <= 0x52 || value === 0x1F2 || value === 0x1F3;
 }
+export function littleEndianInt16(bytes: Uint8Array, offset: number): number {
+    const value = (((offset >>> 0) < bytes.length ? bytes[offset]! : __pgByteOob()) | 0) | (((__pgByteAt(bytes, (offset + 1 | 0)) | 0) << 8) | 0);
+    return (value >= 0x8000 ? (value - 0x10000 | 0) : value);
+}
+export function bigEndianInt32(bytes: Uint8Array, offset: number): number {
+    return (((((offset >>> 0) < bytes.length ? bytes[offset]! : __pgByteOob()) | 0) << 24) | 0) | (((__pgByteAt(bytes, (offset + 1 | 0)) | 0) << 16) | 0) | (((__pgByteAt(bytes, (offset + 2 | 0)) | 0) << 8) | 0) | (__pgByteAt(bytes, (offset + 3 | 0)) | 0);
+}
 export function lowerHex(value: bigint, digits: number): string {
     let text = "";
     let rest = value;
@@ -155,6 +165,7 @@ export function lowerHex(value: bigint, digits: number): string {
 }
 export let dwgRadiusEpsilon: number = 0.000000000001;
 export let lineTypeUnicodeText: Encoding = Encoding.utf16le();
+export let cadValueUnicodeText: Encoding = Encoding.utf16le();
 export class DwgObjectReader {
     version: ACadVersion;
     builder: DwgDocumentBuilder;
@@ -666,47 +677,55 @@ export class DwgObjectReader {
                                         if (name === "MULTILEADER") {
                                             return this.readMultiLeader();
                                         } else {
-                                            if (name === "DICTIONARYWDFLT" || name === "ACDBDICTIONARYWDFLT") {
-                                                return this.readDictionaryWithDefault();
+                                            if (name === "ACAD_TABLE") {
+                                                return this.readTableEntity();
                                             } else {
-                                                if (name === "ACDBPLACEHOLDER") {
-                                                    return this.readPlaceHolder();
+                                                if (name === "DICTIONARYWDFLT" || name === "ACDBDICTIONARYWDFLT") {
+                                                    return this.readDictionaryWithDefault();
                                                 } else {
-                                                    if (name === "DBCOLOR") {
-                                                        return this.readDbColor();
+                                                    if (name === "ACDBPLACEHOLDER") {
+                                                        return this.readPlaceHolder();
                                                     } else {
-                                                        if (name === "DICTIONARYVAR") {
-                                                            return this.readDictionaryVar();
+                                                        if (name === "DBCOLOR") {
+                                                            return this.readDbColor();
                                                         } else {
-                                                            if (name === "GROUP") {
-                                                                return this.readGroup();
+                                                            if (name === "DICTIONARYVAR") {
+                                                                return this.readDictionaryVar();
                                                             } else {
-                                                                if (name === "IMAGEDEF") {
-                                                                    return this.readImageDefinition();
+                                                                if (name === "GROUP") {
+                                                                    return this.readGroup();
                                                                 } else {
-                                                                    if (name === "IMAGEDEF_REACTOR") {
-                                                                        return this.readImageDefinitionReactor();
+                                                                    if (name === "IMAGEDEF") {
+                                                                        return this.readImageDefinition();
                                                                     } else {
-                                                                        if (name === "LAYOUT") {
-                                                                            return this.readLayout();
+                                                                        if (name === "IMAGEDEF_REACTOR") {
+                                                                            return this.readImageDefinitionReactor();
                                                                         } else {
-                                                                            if (name === "MLEADERSTYLE") {
-                                                                                return this.readMultiLeaderStyle();
+                                                                            if (name === "LAYOUT") {
+                                                                                return this.readLayout();
                                                                             } else {
-                                                                                if (name === "PLOTSETTINGS") {
-                                                                                    return this.readPlotSettingsObject();
+                                                                                if (name === "MLEADERSTYLE") {
+                                                                                    return this.readMultiLeaderStyle();
                                                                                 } else {
-                                                                                    if (name === "RASTERVARIABLES") {
-                                                                                        return this.readRasterVariables();
+                                                                                    if (name === "PLOTSETTINGS") {
+                                                                                        return this.readPlotSettingsObject();
                                                                                     } else {
-                                                                                        if (name === "SCALE") {
-                                                                                            return this.readScale();
+                                                                                        if (name === "RASTERVARIABLES") {
+                                                                                            return this.readRasterVariables();
                                                                                         } else {
-                                                                                            if (name === "SORTENTSTABLE") {
-                                                                                                return this.readSortentsTable();
+                                                                                            if (name === "SCALE") {
+                                                                                                return this.readScale();
                                                                                             } else {
-                                                                                                if (name === "XRECORD") {
-                                                                                                    return this.readXRecord();
+                                                                                                if (name === "SORTENTSTABLE") {
+                                                                                                    return this.readSortentsTable();
+                                                                                                } else {
+                                                                                                    if (name === "TABLESTYLE") {
+                                                                                                        return this.readTableStyle();
+                                                                                                    } else {
+                                                                                                        if (name === "XRECORD") {
+                                                                                                            return this.readXRecord();
+                                                                                                        }
+                                                                                                    }
                                                                                                 }
                                                                                             }
                                                                                         }
@@ -3356,7 +3375,7 @@ export class DwgObjectReader {
         mLeader.blockContentRotation = reader.readBitDouble();
         mLeader.blockContentConnection = (reader.readBitShort() | 0);
         mLeader.enableAnnotationScale = reader.readBit();
-        if (!this.r2007Plus) {
+        if (!this.r2010Plus) {
             const arrowheadCount = reader.readBitLong();
             for (let i = 0; i < arrowheadCount; i++) {
                 reader.readBit();
@@ -3511,5 +3530,613 @@ export class DwgObjectReader {
             line.overrideFlags = reader.readBitLong();
         }
         return line;
+    }
+    readTableColor(): Color {
+        return this.objectReader.readFullCmColor(this.textReader);
+    }
+    readTableEntity(): CadTemplate {
+        const table = new TableEntity();
+        const template = new CadTableEntityTemplate(table);
+        this.readInsertCommonData(template, table);
+        this.readInsertCommonHandles(template);
+        const reader = this.objectReader;
+        if (this.r2010Plus) {
+            reader.readByte();
+            template.nullHandle = this.handleReference();
+            reader.readBitLong();
+            if (this.r2013Plus) {
+                reader.readBitLong();
+            } else {
+                reader.readBit();
+            }
+            this.readTableContent(table.content, template);
+            reader.readBitShort();
+            table.horizontalDirection = reader.read3BitDouble();
+            table.hasBreakData = reader.readBitLong() === 1;
+            if (table.hasBreakData) {
+                const breakData = table.breakData;
+                breakData.flags = reader.readBitLong();
+                breakData.flowDirection = reader.readBitLong();
+                breakData.breakSpacing = reader.readBitDouble();
+                reader.readBitLong();
+                reader.readBitLong();
+                const heightCount = reader.readBitLong();
+                for (let i = 0; i < heightCount; i++) {
+                    const breakHeight = new TableBreakHeight();
+                    breakHeight.position = reader.read3BitDouble();
+                    breakHeight.height = reader.readBitDouble();
+                    reader.readBitLong();
+                    breakData.heights.push(breakHeight);
+                }
+            }
+            const rangeCount = reader.readBitLong();
+            for (let j = 0; j < rangeCount; j++) {
+                const range = new TableBreakRowRange();
+                range.position = reader.read3BitDouble();
+                range.startRowIndex = reader.readBitLong();
+                range.endRowIndex = reader.readBitLong();
+                table.breakRowRanges.push(range);
+            }
+            return template;
+        }
+        table.valueFlag = (reader.readBitShort() | 0);
+        table.horizontalDirection = reader.read3BitDouble();
+        const columnCount = reader.readBitLong();
+        const rowCount = reader.readBitLong();
+        for (let k = 0; k < columnCount; k++) {
+            const column = new TableColumn();
+            column.width = reader.readBitDouble();
+            table.columns().push(column);
+        }
+        for (let m = 0; m < rowCount; m++) {
+            const row = new TableRow();
+            row.height = reader.readBitDouble();
+            table.rows().push(row);
+        }
+        template.styleHandle = this.handleReference();
+        for (let n = 0, __end0 = table.rows().length; n < __end0; n++) {
+            for (let c = 0, __end1 = table.columns().length; c < __end1; c++) {
+                const cell = new TableCell();
+                table.rows()[n].cells.push(cell);
+                const cellTemplate = new CadTableCellTemplate(cell);
+                template.cellTemplates.push(cellTemplate);
+                this.readTableCellData(cellTemplate, template);
+            }
+        }
+        if (reader.readBit()) {
+            const styleOverride = new TableStyle();
+            table.content.styleOverride = styleOverride;
+            const flags = reader.readBitLong();
+            if ((flags & 0x1) !== 0) {
+                styleOverride.suppressTitle = reader.readBit();
+            }
+            if ((flags & 0x4) !== 0) {
+                reader.readBitShort();
+            }
+            if ((flags & 0x8) !== 0) {
+                reader.readBitDouble();
+            }
+            if ((flags & 0x10) !== 0) {
+                reader.readBitDouble();
+            }
+            for (let colorBit = 5; colorBit < 8; colorBit++) {
+                if ((flags & ((1 << colorBit) | 0)) !== 0) {
+                    this.readTableColor();
+                }
+            }
+            for (let fillBit = 8; fillBit < 11; fillBit++) {
+                if ((flags & ((1 << fillBit) | 0)) !== 0) {
+                    reader.readBit();
+                }
+            }
+            for (let fillColorBit = 11; fillColorBit < 14; fillColorBit++) {
+                if ((flags & ((1 << fillColorBit) | 0)) !== 0) {
+                    this.readTableColor();
+                }
+            }
+            for (let alignBit = 14; alignBit < 17; alignBit++) {
+                if ((flags & ((1 << alignBit) | 0)) !== 0) {
+                    reader.readBitShort();
+                }
+            }
+            for (let styleBit = 17; styleBit < 20; styleBit++) {
+                if ((flags & ((1 << styleBit) | 0)) !== 0) {
+                    this.handleReference();
+                }
+            }
+            for (let heightBit = 20; heightBit < 23; heightBit++) {
+                if ((flags & ((1 << heightBit) | 0)) !== 0) {
+                    reader.readBitDouble();
+                }
+            }
+        }
+        if (reader.readBit()) {
+            const colorFlags = reader.readBitLong();
+            for (let b1 = 0; b1 < 18; b1++) {
+                if ((colorFlags & ((1 << b1) | 0)) !== 0) {
+                    this.readTableColor();
+                }
+            }
+        }
+        if (reader.readBit()) {
+            const weightFlags = reader.readBitLong();
+            for (let b2 = 0; b2 < 18; b2++) {
+                if ((weightFlags & ((1 << b2) | 0)) !== 0) {
+                    reader.readBitShort();
+                }
+            }
+        }
+        if (reader.readBit()) {
+            const visibilityFlags = reader.readBitLong();
+            for (let b3 = 0; b3 < 18; b3++) {
+                if ((visibilityFlags & ((1 << b3) | 0)) !== 0) {
+                    reader.readBitShortAsBool();
+                }
+            }
+        }
+        return template;
+    }
+    readTableCellData(cellTemplate: CadTableCellTemplate, table: CadTableEntityTemplate): void {
+        const reader = this.objectReader;
+        const cell = cellTemplate.cell;
+        cell.type = (reader.readBitShort() | 0);
+        cell.edgeFlags = (reader.readByte() << 16 >> 16);
+        cell.mergedValue = reader.readBit();
+        cell.autoFit = reader.readBit();
+        cell.borderWidth = reader.readBitLong();
+        cell.borderHeight = reader.readBitLong();
+        cell.rotation = reader.readBitDouble();
+        cellTemplate.blockRecordHandle = this.handleReference();
+        if (cell.type === CellType.Text && (cellTemplate.blockRecordHandle ?? 0) === 0 && !this.r2007Plus) {
+            const textContent = new TableCellContent();
+            textContent.cadValue.valueType = CadValueType.Text;
+            textContent.cadValue.value = makeCadValueString(this.readVariableText());
+            cell.contents.push(textContent);
+        } else {
+            if (cell.type === CellType.Block) {
+                cell.blockScale = reader.readBitDouble();
+                if (reader.readBit()) {
+                    const attributeCount = (reader.readBitShort() | 0);
+                    for (let i = 0; i < attributeCount; i++) {
+                        this.handleReference();
+                        reader.readBitShort();
+                        this.readVariableText();
+                    }
+                }
+            }
+        }
+        if (reader.readBit()) {
+            const flags = reader.readBitLong();
+            const style = cell.styleOverride;
+            style.overrideFlags = flags;
+            cell.virtualEdgeFlag = (reader.readByte() << 16 >> 16);
+            if ((flags & 0x01) !== 0) {
+                style.cellAlignment = (reader.readBitShort() | 0);
+            }
+            if ((flags & 0x02) !== 0) {
+                style.isFillColorOn = reader.readBit();
+            }
+            if ((flags & 0x04) !== 0) {
+                style.backgroundColor = this.readTableColor();
+            }
+            if ((flags & 0x08) !== 0) {
+                style.contentColor = this.readTableColor();
+            }
+            if ((flags & 0x10) !== 0) {
+                cellTemplate.textStyleOverrideHandle = this.handleReference();
+            }
+            if ((flags & 0x20) !== 0) {
+                style.textHeight = reader.readBitDouble();
+            }
+            this.readCellBorderOverride(style.topBorder, flags, 0x40, 0x400, 0x4000);
+            this.readCellBorderOverride(style.rightBorder, flags, 0x80, 0x800, 0x8000);
+            this.readCellBorderOverride(style.bottomBorder, flags, 0x100, 0x1000, 0x10000);
+            this.readCellBorderOverride(style.leftBorder, flags, 0x200, 0x2000, 0x20000);
+        }
+        if (this.r2007Plus) {
+            reader.readBitLong();
+            const valueContent = new TableCellContent();
+            cell.contents.push(valueContent);
+            this.readCadValue(valueContent.cadValue, table);
+        }
+    }
+    readCellBorderOverride(border: TableCellBorder, flags: number, colorBit: number, weightBit: number, visibilityBit: number): void {
+        const reader = this.objectReader;
+        if ((flags & colorBit) !== 0) {
+            border.color = this.readTableColor();
+        }
+        if ((flags & weightBit) !== 0) {
+            border.lineWeight = (reader.readBitShort() | 0);
+        }
+        if ((flags & visibilityBit) !== 0) {
+            border.isInvisible = !reader.readBitShortAsBool();
+        }
+    }
+    readTableContent(content: TableContent, template: CadTableEntityTemplate): void {
+        const reader = this.objectReader;
+        content.name = this.readVariableText();
+        content.description = this.readVariableText();
+        const columnCount = reader.readBitLong();
+        for (let i = 0; i < columnCount; i++) {
+            const column = new TableColumn();
+            const columnTemplate = new CadTableComponentTemplate(column);
+            content.columns.push(column);
+            template.componentTemplates.push(columnTemplate);
+            column.name = this.readVariableText();
+            column.customData = reader.readBitLong();
+            const columnDataCount = reader.readBitLong();
+            for (let j = 0; j < columnDataCount; j++) {
+                const columnEntry = new TableCustomDataEntry();
+                this.readCustomTableData(columnEntry, template);
+                column.customDataCollection.push(columnEntry);
+            }
+            const columnStyle = new CadCellStyleTemplate(column.cellStyleOverride);
+            columnTemplate.cellStyleTemplate = columnStyle;
+            this.readCellStyle(columnStyle);
+            columnTemplate.styleId = reader.readBitLong();
+            column.width = reader.readBitDouble();
+        }
+        const rowCount = reader.readBitLong();
+        for (let k = 0; k < rowCount; k++) {
+            const row = new TableRow();
+            const rowTemplate = new CadTableComponentTemplate(row);
+            content.rows.push(row);
+            template.componentTemplates.push(rowTemplate);
+            const cellCount = reader.readBitLong();
+            for (let m = 0; m < cellCount; m++) {
+                const cell = new TableCell();
+                const cellTemplate = new CadTableCellTemplate(cell);
+                template.cellTemplates.push(cellTemplate);
+                this.readTableCell(cellTemplate, template);
+                row.cells.push(cell);
+            }
+            row.customData = reader.readBitLong();
+            const rowDataCount = reader.readBitLong();
+            for (let n = 0; n < rowDataCount; n++) {
+                const rowEntry = new TableCustomDataEntry();
+                this.readCustomTableData(rowEntry, template);
+                row.customDataCollection.push(rowEntry);
+            }
+            const rowStyle = new CadCellStyleTemplate(row.cellStyleOverride);
+            rowTemplate.cellStyleTemplate = rowStyle;
+            this.readCellStyle(rowStyle);
+            rowTemplate.styleId = reader.readBitLong();
+            row.height = reader.readBitDouble();
+        }
+        const fieldCount = reader.readBitLong();
+        for (let f = 0; f < fieldCount; f++) {
+            template.fieldHandles.push(this.handlesReader.handleReference(0));
+        }
+        const contentStyle = new CadCellStyleTemplate(content.cellStyleOverride);
+        template.cellStyleTemplate = contentStyle;
+        this.readCellStyle(contentStyle);
+        const rangeCount = reader.readBitLong();
+        for (let r = 0; r < rangeCount; r++) {
+            const range = new TableCellRange();
+            range.topRowIndex = reader.readBitLong();
+            range.leftColumnIndex = reader.readBitLong();
+            range.bottomRowIndex = reader.readBitLong();
+            range.rightColumnIndex = reader.readBitLong();
+            content.mergedCellRanges.push(range);
+        }
+        template.styleHandle = this.handleReference();
+    }
+    readTableCell(cellTemplate: CadTableCellTemplate, table: CadTableEntityTemplate): void {
+        const reader = this.objectReader;
+        const cell = cellTemplate.cell;
+        cell.stateFlags = reader.readBitLong();
+        cell.toolTip = this.readVariableText();
+        cell.customData = reader.readBitLong();
+        const dataCount = reader.readBitLong();
+        for (let i = 0; i < dataCount; i++) {
+            const entry = new TableCustomDataEntry();
+            this.readCustomTableData(entry, table);
+            cell.customDataCollection.push(entry);
+        }
+        cell.hasLinkedData = reader.readBitLong() === 1;
+        if (cell.hasLinkedData) {
+            cellTemplate.blockRecordHandle = this.handlesReader.handleReference(0);
+            reader.readBitLong();
+            reader.readBitLong();
+            reader.readBitLong();
+        }
+        const contentCount = reader.readBitLong();
+        for (let j = 0; j < contentCount; j++) {
+            const content = new TableCellContent();
+            cell.contents.push(content);
+            const contentTemplate = new CadTableCellContentTemplate(content);
+            cellTemplate.contentTemplates.push(contentTemplate);
+            this.readTableCellContent(contentTemplate, table);
+        }
+        const styleOverride = new CadCellStyleTemplate(cell.styleOverride);
+        cellTemplate.styleOverrideTemplate = styleOverride;
+        this.readCellStyle(styleOverride);
+        cellTemplate.styleId = reader.readBitLong();
+        const unknownFlag = reader.readBitLong();
+        if (unknownFlag !== 0) {
+            reader.readBitLong();
+            reader.readBitDouble();
+            reader.readBitDouble();
+            const geometryFlags = reader.readBitLong();
+            cellTemplate.unknownHandle = this.handleReference();
+            if (geometryFlags !== 0) {
+                const geometry = new TableCellContentGeometry();
+                geometry.distanceTopLeft = reader.read3BitDouble();
+                geometry.distanceCenter = reader.read3BitDouble();
+                geometry.contentWidth = reader.readBitDouble();
+                geometry.contentHeight = reader.readBitDouble();
+                geometry.width = reader.readBitDouble();
+                geometry.height = reader.readBitDouble();
+                geometry.flags = reader.readBitLong();
+                cell.geometry = geometry;
+            }
+        }
+    }
+    readTableCellContent(template: CadTableCellContentTemplate, table: CadTableEntityTemplate): void {
+        const reader = this.objectReader;
+        const contentType = reader.readBitLong();
+        template.content.contentType = contentType;
+        if (contentType === 1) {
+            this.readCadValue(template.content.cadValue, table);
+        } else {
+            if (contentType === 2) {
+                template.fieldHandle = this.handleReference();
+            } else {
+                if (contentType === 4) {
+                    template.blockRecordHandle = this.handleReference();
+                }
+            }
+        }
+        const attributeCount = reader.readBitLong();
+        for (let i = 0; i < attributeCount; i++) {
+            this.handleReference();
+            this.readVariableText();
+            reader.readBitLong();
+        }
+        const format = template.content.format;
+        format.hasData = reader.readBitShortAsBool();
+        if (format.hasData) {
+            const formatTemplate = new CadContentFormatTemplate(format);
+            template.formatTemplate = formatTemplate;
+            this.readCellContentFormat(formatTemplate);
+        }
+    }
+    readCustomTableData(entry: TableCustomDataEntry, table: CadTableEntityTemplate): void {
+        entry.name = this.readVariableText();
+        this.readCadValue(entry.value, table);
+    }
+    readCadValue(value: CadValue, table: CadTableEntityTemplate): void {
+        const reader = this.objectReader;
+        if (this.r2007Plus) {
+            value.flags = reader.readBitLong();
+        }
+        const valueType = reader.readBitLong();
+        value.valueType = valueType;
+        if (!this.r2007Plus || !value.isEmpty()) {
+            if (valueType === 0 || valueType === 1) {
+                value.value = makeCadValueLong(reader.readBitLong());
+            } else {
+                if (valueType === 2) {
+                    value.value = makeCadValueDouble(reader.readBitDouble());
+                } else {
+                    if (valueType === 4 || valueType === 0x200) {
+                        value.value = makeCadValueString(this.readStringCadValue());
+                    } else {
+                        if (valueType === 8) {
+                            const date = this.readDateCadValue();
+                            if (date !== null) {
+                                value.value = makeCadValueDate(date);
+                            }
+                        } else {
+                            if (valueType === 0x10) {
+                                if (reader.readBitLong() > 0) {
+                                    value.value = makeCadValuePoint2D(reader.read2RawDouble());
+                                }
+                            } else {
+                                if (valueType === 0x20) {
+                                    if (reader.readBitLong() > 0) {
+                                        value.value = makeCadValuePoint3D(reader.read3RawDouble());
+                                    }
+                                } else {
+                                    if (valueType === 0x40) {
+                                        const valueTemplate = new CadValueTemplate(value);
+                                        valueTemplate.valueHandle = this.handleReference();
+                                        table.valueTemplates.push(valueTemplate);
+                                    } else {
+                                        throw new Error(`CadValue of type ${valueType} not implemented`);
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        if (this.r2007Plus) {
+            value.units = reader.readBitLong();
+            value.format = this.readVariableText();
+            value.formattedValue = this.readVariableText();
+        }
+    }
+    readStringCadValue(): string {
+        const length = this.objectReader.readBitLong();
+        const bytes = this.objectReader.readBytes(length);
+        if (this.r2007Plus) {
+            if (length < 2) {
+                return "";
+            }
+            return cadValueUnicodeText.decode(_pg_Bytes__slice(bytes, 0, (length - 2 | 0)));
+        }
+        return this.encoding.decode(bytes);
+    }
+    readDateCadValue(): (CadDateTime | null) {
+        const size = this.objectReader.readBitLong();
+        if (size <= 0) {
+            return null;
+        }
+        const bytes = this.objectReader.readBytes(size);
+        if (this.r2007Plus) {
+            if (size === 16) {
+                return new CadDateTime(littleEndianInt16(bytes, 0), littleEndianInt16(bytes, 2), littleEndianInt16(bytes, 6), littleEndianInt16(bytes, 8), littleEndianInt16(bytes, 10), littleEndianInt16(bytes, 12), littleEndianInt16(bytes, 14));
+            }
+            if (size === 14) {
+                return new CadDateTime(littleEndianInt16(bytes, 0), littleEndianInt16(bytes, 2), littleEndianInt16(bytes, 4), littleEndianInt16(bytes, 6), littleEndianInt16(bytes, 8), littleEndianInt16(bytes, 10), littleEndianInt16(bytes, 12));
+            }
+            return null;
+        }
+        if (size !== 8) {
+            return null;
+        }
+        const high = BigInt(bigEndianInt32(bytes, 0));
+        const low = BigInt(bigEndianInt32(bytes, 4));
+        return cadDateTimeFromUnixSeconds(BigInt.asIntN(64, BigInt.asIntN(64, (high << (BigInt(32) & 63n))) | BigInt.asIntN(64, low & 0xFFFFFFFFn)));
+    }
+    readCellContentFormat(template: CadContentFormatTemplate): void {
+        const reader = this.objectReader;
+        const format = template.format;
+        format.propertyOverrideFlags = reader.readBitLong();
+        format.propertyFlags = reader.readBitLong();
+        format.valueDataType = reader.readBitLong();
+        format.valueUnitType = reader.readBitLong();
+        format.valueFormatString = this.readVariableText();
+        format.rotation = reader.readBitDouble();
+        format.scale = reader.readBitDouble();
+        format.alignment = reader.readBitLong();
+        format.color = this.readTableColor();
+        template.textStyleHandle = this.handleReference();
+        format.textHeight = reader.readBitDouble();
+    }
+    readCellStyle(template: CadCellStyleTemplate): void {
+        const reader = this.objectReader;
+        const cellStyle = template.cellStyle;
+        cellStyle.type = reader.readBitLong();
+        cellStyle.hasData = reader.readBitShortAsBool();
+        if (!cellStyle.hasData) {
+            return;
+        }
+        cellStyle.propertyOverrideFlags = reader.readBitLong();
+        cellStyle.tableCellStylePropertyFlags = reader.readBitLong();
+        cellStyle.backgroundColor = this.readTableColor();
+        cellStyle.contentLayoutFlags = reader.readBitLong();
+        this.readCellContentFormat(template);
+        const marginFlags = (reader.readBitShort() | 0);
+        cellStyle.marginOverrideFlags = marginFlags;
+        if ((marginFlags & 1) !== 0) {
+            cellStyle.verticalMargin = reader.readBitDouble();
+            cellStyle.horizontalMargin = reader.readBitDouble();
+            cellStyle.bottomMargin = reader.readBitDouble();
+            cellStyle.rightMargin = reader.readBitDouble();
+            cellStyle.marginHorizontalSpacing = reader.readBitDouble();
+            cellStyle.marginVerticalSpacing = reader.readBitDouble();
+        }
+        const borderCount = reader.readBitLong();
+        for (let i = 0; i < borderCount; i++) {
+            const edge = reader.readBitLong();
+            if (edge === 1) {
+                this.readBorder(template, cellStyle.topBorder);
+            } else {
+                if (edge === 2) {
+                    this.readBorder(template, cellStyle.rightBorder);
+                } else {
+                    if (edge === 4) {
+                        this.readBorder(template, cellStyle.bottomBorder);
+                    } else {
+                        if (edge === 8) {
+                            this.readBorder(template, cellStyle.leftBorder);
+                        } else {
+                            if (edge === 16) {
+                                this.readBorder(template, cellStyle.verticalInsideBorder);
+                            } else {
+                                if (edge === 32) {
+                                    this.readBorder(template, cellStyle.horizontalInsideBorder);
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+    readBorder(template: CadCellStyleTemplate, border: TableCellBorder): void {
+        const reader = this.objectReader;
+        border.propertyOverrideFlags = reader.readBitLong();
+        border.type = reader.readBitLong();
+        border.color = this.readTableColor();
+        border.lineWeight = reader.readBitLong();
+        template.borders.push(border);
+        template.borderLineTypeHandles.push(this.handleReference());
+        border.isInvisible = reader.readBitLong() === 1;
+        border.doubleLineSpacing = reader.readBitDouble();
+        border.applyBorder = true;
+    }
+    readTableStyle(): CadTemplate {
+        const reader = this.objectReader;
+        const style = new TableStyle();
+        const template = new CadTableStyleTemplate(style);
+        this.readCommonNonEntityData(template);
+        if (!this.r2010Plus) {
+            style.description = this.readVariableText();
+            style.flowDirection = (reader.readBitShort() | 0);
+            style.flags = reader.readBitShort();
+            style.horizontalCellMargin = reader.readBitDouble();
+            style.verticalCellMargin = reader.readBitDouble();
+            style.suppressTitle = reader.readBit();
+            style.suppressHeaderRow = reader.readBit();
+            this.readRowCellStyle(template, style.dataCellStyle);
+            this.readRowCellStyle(template, style.titleCellStyle);
+            this.readRowCellStyle(template, style.headerCellStyle);
+            return template;
+        }
+        reader.readByte();
+        style.description = this.readVariableText();
+        reader.readBitLong();
+        reader.readBitLong();
+        this.handleReference();
+        const tableCellStyle = new CadCellStyleTemplate(style.tableCellStyle);
+        template.tableCellStyleTemplate = tableCellStyle;
+        this.readCellStyle(tableCellStyle);
+        style.tableCellStyle.id = reader.readBitLong();
+        style.tableCellStyle.styleClass = reader.readBitLong();
+        style.tableCellStyle.name = this.readVariableText();
+        const styleCount = reader.readBitLong();
+        for (let i = 0; i < styleCount; i++) {
+            const cellStyle = new TableCellStyle();
+            const cellStyleTemplate = new CadCellStyleTemplate(cellStyle);
+            template.cellStyleTemplates.push(cellStyleTemplate);
+            reader.readBitLong();
+            this.readCellStyle(cellStyleTemplate);
+            cellStyle.id = reader.readBitLong();
+            cellStyle.styleClass = reader.readBitLong();
+            cellStyle.name = this.readVariableText();
+        }
+        return template;
+    }
+    readRowCellStyle(template: CadTableStyleTemplate, style: TableCellStyle): void {
+        const reader = this.objectReader;
+        const cellStyleTemplate = new CadCellStyleTemplate(style);
+        template.cellStyleTemplates.push(cellStyleTemplate);
+        cellStyleTemplate.textStyleHandle = this.handleReference();
+        style.textHeight = reader.readBitDouble();
+        style.cellAlignment = (reader.readBitShort() | 0);
+        style.textColor = this.readTableColor();
+        style.backgroundColor = this.readTableColor();
+        style.isFillColorOn = reader.readBit();
+        this.readBorderStyle(style.topBorder);
+        this.readBorderStyle(style.horizontalInsideBorder);
+        this.readBorderStyle(style.bottomBorder);
+        this.readBorderStyle(style.leftBorder);
+        this.readBorderStyle(style.verticalInsideBorder);
+        this.readBorderStyle(style.rightBorder);
+        if (this.r2007Plus) {
+            style.valueDataType = reader.readBitLong();
+            style.valueUnitType = reader.readBitLong();
+            style.valueFormatString = this.readVariableText();
+        }
+    }
+    readBorderStyle(border: TableCellBorder): void {
+        const reader = this.objectReader;
+        border.lineWeight = (reader.readBitShort() | 0);
+        border.isInvisible = !reader.readBit();
+        border.color = this.readTableColor();
     }
 }

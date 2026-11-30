@@ -368,6 +368,33 @@ open class DwgBitReader {
   // `useTextStream` flag has no use here.
   open fn readCmColor(names: DwgBitReader? = null): Color => Color.fromIndex(this.readBitShort())
 
+  // CMC in full, as R2004 and later write it: BS index (unused), BL rgb, RC flags, then the color name and book name
+  // when the flags say so. The rgb's top byte 0xC2 is a true color, 0xC3 an index, and 0xC0000000 ByLayer. From R2007
+  // a section keeps its text in a string stream, and `names` reads them there, as ACadSharp's DwgMergedReader does; an
+  // empty stream has no names. ACadSharp's table readers read their colors so in every version
+  // (ReadCmColor(useTextStream: R2004Pre)).
+  fn readFullCmColor(names: DwgBitReader? = null): Color {
+    this.readBitShort()
+    let rgb = (u32)this.readBitLong()
+    var color = colorByBlock
+    if rgb == 0xC0000000u32 {
+      color = colorByLayer
+    } else if (rgb & 0x01000000u32) != 0u32 {
+      color = Color.fromIndex((i16)(rgb & 0xFFu32))
+    } else {
+      color = Color.fromRgb((u8)(rgb >> 16), (u8)(rgb >> 8), (u8)rgb)
+    }
+    let id = (i32)this.readByte()
+    let text: DwgBitReader = names ?? this
+    if (id & 1) == 1 && text.isEmpty == false {
+      text.readVariableText()
+    }
+    if (id & 2) == 2 && text.isEmpty == false {
+      text.readVariableText()
+    }
+    return color
+  }
+
   fn readColorByIndex(): Color => Color.fromIndex(this.readBitShort())
 
   // ReadEnColor: ENC, a color index before R2004.
@@ -577,30 +604,7 @@ open class DwgBitReaderAC18 : DwgBitReaderAC15 {
     super(data, position)
   }
 
-  // CMC: BS index (unused), BL rgb, RC flags, then the color name and book name when the flags say so. The rgb's
-  // top byte 0xC2 is a true color, 0xC3 an index, and 0xC0000000 ByLayer. From R2007 a section keeps its text in a
-  // string stream, and `names` reads them there, as ACadSharp's DwgMergedReader does; an empty stream has no names.
-  override fn readCmColor(names: DwgBitReader? = null): Color {
-    this.readBitShort()
-    let rgb = (u32)this.readBitLong()
-    var color = colorByBlock
-    if rgb == 0xC0000000u32 {
-      color = colorByLayer
-    } else if (rgb & 0x01000000u32) != 0u32 {
-      color = Color.fromIndex((i16)(rgb & 0xFFu32))
-    } else {
-      color = Color.fromRgb((u8)(rgb >> 16), (u8)(rgb >> 8), (u8)rgb)
-    }
-    let id = (i32)this.readByte()
-    let text: DwgBitReader = names ?? this
-    if (id & 1) == 1 && text.isEmpty == false {
-      text.readVariableText()
-    }
-    if (id & 2) == 2 && text.isEmpty == false {
-      text.readVariableText()
-    }
-    return color
-  }
+  override fn readCmColor(names: DwgBitReader? = null): Color => this.readFullCmColor(names)
 
   // ENC: BS size and flags. 0x4000 a book color (ByBlock here), 0x8000 a true color in a BL, else the index in the
   // low 12 bits; 0x2000 a transparency BL after it.

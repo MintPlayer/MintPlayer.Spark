@@ -23,6 +23,9 @@ import { Layout } from "../../objects/layout";
 import { Group } from "../../objects/group";
 import { XRecord, XRecordEntry, xRecordHandle } from "../../objects/xrecord";
 import { MultiLeaderStyle } from "../../objects/multileaderstyle";
+import { TableCellBorder, TableCellStyle, TableContentFormat, TableStyle, tableDataCellStyleName, tableHeaderCellStyleName, tableTitleCellStyleName } from "../../objects/tablestyle";
+import { CadValue, CadValueType, makeCadValueObject } from "../../cadvalue";
+import { TableCell, TableCellContent, TableComponent, TableEntity, makeBlockCellContent } from "../../entities/tableentity";
 import { SortEntitiesTable } from "../../objects/smallobjects";
 import { Entity } from "../../entities/entity";
 import { AttributeBase, AttributeDefinition, AttributeEntity, MText, TextEntity } from "../../entities/text";
@@ -635,6 +638,219 @@ export class CadHatchTemplate extends CadEntityTemplate {
         }
     }
 }
+export class CadValueTemplate {
+    value: CadValue;
+    valueHandle: (number | null) = null;
+    constructor(value: CadValue) {
+        this.value = value;
+    }
+    build(builder: DwgDocumentBuilder): void {
+        const found = builder.cadObject(this.valueHandle);
+        if (found !== null) {
+            this.value.valueType = CadValueType.Handle;
+            this.value.value = makeCadValueObject(found);
+        }
+    }
+}
+export class CadContentFormatTemplate {
+    format: TableContentFormat;
+    textStyleHandle: (number | null) = null;
+    constructor(format: TableContentFormat) {
+        this.format = format;
+    }
+    build(builder: DwgDocumentBuilder): void {
+        const textStyle = ((__as0: any) => __as0 instanceof TextStyle ? __as0 : null)(builder.cadObject(this.textStyleHandle));
+        if (textStyle !== null) {
+            this.format.textStyle = textStyle;
+        } else {
+            if ((this.textStyleHandle ?? 0) !== 0) {
+                builder.notify(NotificationType.Warning, `TextStyle table reference with handle: ${dwgHandleText(this.textStyleHandle)} | name:  not found for a content format`);
+            }
+        }
+    }
+}
+export class CadCellStyleTemplate extends CadContentFormatTemplate {
+    cellStyle: TableCellStyle;
+    borders: TableCellBorder[] = [];
+    borderLineTypeHandles: number[] = [];
+    constructor(cellStyle: TableCellStyle) {
+        super(cellStyle);
+        this.cellStyle = cellStyle;
+    }
+    override build(builder: DwgDocumentBuilder): void {
+        super.build(builder);
+        for (let i = 0, __end0 = this.borders.length; i < __end0; i++) {
+            const handle = this.borderLineTypeHandles[i];
+            if (handle === 0) {
+                continue;
+            }
+            const lineType = ((__as1: any) => __as1 instanceof LineType ? __as1 : null)(builder.cadObject(handle));
+            if (lineType !== null) {
+                this.borders[i].lineType = lineType;
+            }
+        }
+    }
+}
+export class CadTableStyleTemplate extends CadTemplate {
+    tableStyle: TableStyle;
+    cellStyleTemplates: CadCellStyleTemplate[] = [];
+    tableCellStyleTemplate: (CadCellStyleTemplate | null) = null;
+    constructor(tableStyle: TableStyle) {
+        super(tableStyle);
+        this.tableStyle = tableStyle;
+    }
+    override buildCore(builder: DwgDocumentBuilder): void {
+        super.buildCore(builder);
+        const tableCellStyle = this.tableCellStyleTemplate;
+        if (tableCellStyle !== null) {
+            (tableCellStyle).build(builder);
+        }
+        for (const item of this.cellStyleTemplates) {
+            item.build(builder);
+        }
+        const dataStyle = this.cellStyleNamed(tableDataCellStyleName);
+        if (dataStyle !== null) {
+            this.tableStyle.dataCellStyle = dataStyle;
+        }
+        const headerStyle = this.cellStyleNamed(tableHeaderCellStyleName);
+        if (headerStyle !== null) {
+            this.tableStyle.headerCellStyle = headerStyle;
+        }
+        const titleStyle = this.cellStyleNamed(tableTitleCellStyleName);
+        if (titleStyle !== null) {
+            this.tableStyle.titleCellStyle = titleStyle;
+        }
+        for (const item of this.cellStyleTemplates) {
+            const style = item.cellStyle;
+            if (style !== dataStyle && style !== headerStyle && style !== titleStyle) {
+                this.tableStyle.cellStyles.push(style);
+            }
+        }
+    }
+    cellStyleNamed(name: string): (TableCellStyle | null) {
+        const wanted = name.toUpperCase();
+        for (const item of this.cellStyleTemplates) {
+            if (item.cellStyle.name.toUpperCase() === wanted) {
+                return item.cellStyle;
+            }
+        }
+        return null;
+    }
+}
+export class CadTableCellContentTemplate {
+    content: TableCellContent;
+    blockRecordHandle: (number | null) = null;
+    fieldHandle: (number | null) = null;
+    formatTemplate: (CadContentFormatTemplate | null) = null;
+    constructor(content: TableCellContent) {
+        this.content = content;
+    }
+    build(builder: DwgDocumentBuilder): void {
+        const block = ((__as0: any) => __as0 instanceof BlockRecord ? __as0 : null)(builder.cadObject(this.blockRecordHandle));
+        if (block !== null) {
+            this.content.cadValue.value = makeCadValueObject(block);
+        }
+        const format = this.formatTemplate;
+        if (format !== null) {
+            (format).build(builder);
+        }
+    }
+}
+export class CadTableCellTemplate {
+    cell: TableCell;
+    contentTemplates: CadTableCellContentTemplate[] = [];
+    blockRecordHandle: (number | null) = null;
+    styleId: number = 0;
+    styleOverrideTemplate: (CadCellStyleTemplate | null) = null;
+    textStyleOverrideHandle: (number | null) = null;
+    unknownHandle: (number | null) = null;
+    constructor(cell: TableCell) {
+        this.cell = cell;
+    }
+    build(builder: DwgDocumentBuilder): void {
+        const block = ((__as0: any) => __as0 instanceof BlockRecord ? __as0 : null)(builder.cadObject(this.blockRecordHandle));
+        if (block !== null) {
+            this.cell.contents.push(makeBlockCellContent(block));
+        } else {
+            if ((this.blockRecordHandle ?? 0) !== 0) {
+                builder.notify(NotificationType.None, `Block record with handle ${dwgHandleText(this.blockRecordHandle)} not found for table cell.`);
+            }
+        }
+        for (const contentTemplate of this.contentTemplates) {
+            contentTemplate.build(builder);
+        }
+        const textStyle = ((__as1: any) => __as1 instanceof TextStyle ? __as1 : null)(builder.cadObject(this.textStyleOverrideHandle));
+        if (textStyle !== null) {
+            this.cell.styleOverride.textStyle = textStyle;
+        }
+        const styleOverride = this.styleOverrideTemplate;
+        if (styleOverride !== null) {
+            (styleOverride).build(builder);
+        }
+    }
+}
+export class CadTableComponentTemplate {
+    component: TableComponent;
+    cellStyleTemplate: (CadCellStyleTemplate | null) = null;
+    styleId: number = 0;
+    constructor(component: TableComponent) {
+        this.component = component;
+    }
+    build(builder: DwgDocumentBuilder, style: TableStyle): void {
+        if (this.styleId === 1) {
+            this.component.cellStyle = style.titleCellStyle;
+        } else {
+            if (this.styleId === 2) {
+                this.component.cellStyle = style.headerCellStyle;
+            } else {
+                if (this.styleId === 3) {
+                    this.component.cellStyle = style.dataCellStyle;
+                }
+            }
+        }
+        const template = this.cellStyleTemplate;
+        if (template !== null) {
+            (template).build(builder);
+        }
+    }
+}
+export class CadTableEntityTemplate extends CadInsertTemplate {
+    table: TableEntity;
+    cellTemplates: CadTableCellTemplate[] = [];
+    componentTemplates: CadTableComponentTemplate[] = [];
+    fieldHandles: number[] = [];
+    valueTemplates: CadValueTemplate[] = [];
+    cellStyleTemplate: (CadCellStyleTemplate | null) = null;
+    nullHandle: (number | null) = null;
+    styleHandle: (number | null) = null;
+    constructor(table: TableEntity) {
+        super(table);
+        this.table = table;
+    }
+    override buildCore(builder: DwgDocumentBuilder): void {
+        super.buildCore(builder);
+        const styleTemplate = builder.tableStyleTemplate(this.styleHandle);
+        if (styleTemplate !== null) {
+            this.table.style = (styleTemplate).tableStyle;
+            (styleTemplate).build(builder);
+        } else {
+            builder.notify(NotificationType.Warning, `[TableStyle] ${dwgHandleText(this.styleHandle)} not found for table with handle ${this.table.handle}`);
+        }
+        for (const cellTemplate of this.cellTemplates) {
+            cellTemplate.build(builder);
+        }
+        for (const component of this.componentTemplates) {
+            component.build(builder, this.table.style);
+        }
+        for (const valueTemplate of this.valueTemplates) {
+            valueTemplate.build(builder);
+        }
+        const cellStyle = this.cellStyleTemplate;
+        if (cellStyle !== null) {
+            (cellStyle).build(builder);
+        }
+    }
+}
 export class CadTableEntryTemplate extends CadTemplate {
     constructor(entry: TableEntry) {
         super(entry);
@@ -1141,6 +1357,9 @@ export class DwgDocumentBuilder {
     }
     entityTemplate(handle: number): (CadEntityTemplate | null) {
         return ((__as0: any) => __as0 instanceof CadEntityTemplate ? __as0 : null)((this.templates.get(handle) ?? null));
+    }
+    tableStyleTemplate(handle: (number | null)): (CadTableStyleTemplate | null) {
+        return ((__as0: any) => __as0 instanceof CadTableStyleTemplate ? __as0 : null)((this.templates.get(handle ?? 0) ?? null));
     }
     entityChain(first: number, end: number): Entity[] {
         const chain: Entity[] = [];

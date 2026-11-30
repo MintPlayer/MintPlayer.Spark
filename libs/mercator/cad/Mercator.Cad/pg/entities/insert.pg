@@ -23,7 +23,7 @@ class Seqend : Entity {
 
 // A reference to a block, with the values of its attributes; with more than one row or column, a grid of them
 // (MINSERT).
-class Insert : Entity {
+open class Insert : Entity {
   // The values of the block's attributes.
   let attributes: List<AttributeEntity> = List<AttributeEntity>()
   // The block referenced (DXF 2); null until a reader or the caller sets it.

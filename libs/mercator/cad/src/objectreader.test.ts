@@ -61,7 +61,11 @@ import {
   Solid,
   SortEntitiesTable,
   Spline,
+  TableCellBorder,
+  TableCellStyle,
+  TableEntity,
   TableEntry,
+  TableStyle,
   TextEntity,
   Tolerance,
   UCS,
@@ -105,6 +109,7 @@ const sliceTypes = new Set([
   'REGION',
   'BODY',
   'MULTILEADER',
+  'ACAD_TABLE',
 ]);
 // Read from the DXF too, but compared as part of the polyline that owns them.
 const ownedTypes = new Set(['VERTEX']);
@@ -160,6 +165,7 @@ const objectTypes = new Set([
   'IMAGEDEF_REACTOR',
   'RASTERVARIABLES',
   'PDFDEFINITION',
+  'TABLESTYLE',
 ]);
 const dxfTableRecords = (text: string) =>
   dxfRecords(
@@ -239,7 +245,13 @@ const close = (actual: number, expected: number) =>
 
 // What differs between the DWG entity and its DXF twin; empty when they agree. `vertices` are the twin's VERTEX
 // entities a POLYLINE owns, in order; `version` is the DWG's (AC1015, …).
-function differences(entity: Entity, dxf: DxfEntity, vertices: DxfEntity[], version: string): string[] {
+function differences(
+  entity: Entity,
+  dxf: DxfEntity,
+  vertices: DxfEntity[],
+  version: string,
+  blockNames: Map<number, string>,
+): string[] {
   const diffs: string[] = [];
   // The code's index-th point of `from` (the x; y and z are code + 10 and code + 20, z 0 when absent).
   const pointOf = (
@@ -644,6 +656,11 @@ function differences(entity: Entity, dxf: DxfEntity, vertices: DxfEntity[], vers
       if (!(entity instanceof MultiLeader)) return ['not a MultiLeader'];
       diffs.push(...inOrder(dxf, 'AcDbMLeader', cursor => mLeaderDifferences(entity, cursor, version < 'AC1018')));
       break;
+    case 'ACAD_TABLE':
+      if (!(entity instanceof TableEntity)) return ['not a TableEntity'];
+      point('insert', entity.insertPoint, 10);
+      diffs.push(...tableEntityDifferences(entity, subclass(dxf, 'AcDbTable'), version >= 'AC1024', blockNames));
+      break;
     case '3DSOLID':
     case 'REGION':
     case 'BODY': {
@@ -658,6 +675,206 @@ function differences(entity: Entity, dxf: DxfEntity, vertices: DxfEntity[], vers
       diffs.push(...acisDifferences(entity, sub));
       break;
     }
+  }
+  return diffs;
+}
+
+// A table against its twin's AcDbTable groups. The twin writes the older format in every version: the grid, then each
+// cell from its 171, with the groups its override flags (177) name. From R2010 the DWG has the table content instead,
+// so a cell's merge comes from the merged ranges and its text from its value, and the older format's cell flags and
+// overrides are not compared.
+function tableEntityDifferences(t: TableEntity, sub: DxfEntity, content: boolean, blockNames: Map<number, string>): string[] {
+  const diffs: string[] = [];
+  const { value, point, count } = differ(diffs);
+  const pairs = sub.pairs.filter(([code]) => code < 1000);
+  const first = pairs.findIndex(([code]) => code === 171);
+  const head = new GroupCursor(first < 0 ? pairs : pairs.slice(0, first));
+  try {
+    head.optional(280);
+    value('style', t.style.handle, parseInt(head.text(342).trim(), 16));
+    value('block', t.block?.handle ?? 0, parseInt(head.text(343).trim(), 16));
+    point('horizontal direction', t.horizontalDirection, head.xyz(11));
+    const valueFlag = head.num(90);
+    if (!content) value('value flag', t.valueFlag, valueFlag);
+    const rows = head.num(91);
+    const columns = head.num(92);
+    count('rows', t.rows().length, rows);
+    count('columns', t.columns().length, columns);
+    // The table's overrides of its style, which the reader reads and does not keep, as ACadSharp.
+    for (const code of [93, 94, 95, 96, 40, 41, 140]) while (head.peek() === code) head.num(code);
+    for (let r = 0; r < rows; r++) value(`row ${r} height`, t.rows()[r].height, head.num(141));
+    for (let c = 0; c < columns; c++) value(`column ${c} width`, t.columns()[c].width, head.num(142));
+    if (!head.atEnd()) diffs.push(`groups left from ${head.peek()}`);
+  } catch (error) {
+    return [...diffs, (error as Error).message];
+  }
+  // Each cell's groups, by code.
+  const cells: Map<number, string[]>[] = [];
+  for (const [code, text] of first < 0 ? [] : pairs.slice(first)) {
+    if (code === 171) cells.push(new Map());
+    const cell = cells[cells.length - 1];
+    cell.set(code, [...(cell.get(code) ?? []), text]);
+  }
+  const columns = t.columns().length;
+  if (cells.length !== t.rows().length * columns) return [...diffs, `${t.rows().length * columns} cells != ${cells.length}`];
+  // A cell's merge from the merged ranges: the first cell of a range spans it, the others are merged into it.
+  const mergeOf = (r: number, c: number) => {
+    for (const m of t.mergedCellRanges()) {
+      if (r < m.topRowIndex || r > m.bottomRowIndex || c < m.leftColumnIndex || c > m.rightColumnIndex) continue;
+      if (r !== m.topRowIndex || c !== m.leftColumnIndex) return { merged: 1, width: 1, height: 1 };
+      return { merged: 0, width: m.rightColumnIndex - m.leftColumnIndex + 1, height: m.bottomRowIndex - m.topRowIndex + 1 };
+    }
+    return { merged: 0, width: 1, height: 1 };
+  };
+  const indexColor = (label: string, actual: Color, expected: number) => {
+    if (colorText(actual) !== `index ${expected}`) diffs.push(`${label} ${colorText(actual)} != index ${expected}`);
+  };
+  cells.forEach((groups, i) => {
+    const r = Math.floor(i / columns);
+    const c = i % columns;
+    const at = `cell ${r},${c}`;
+    const cell = t.cell(r, c);
+    const g = (code: number) => Number(groups.get(code)?.[0] ?? 'NaN');
+    const text = (code: number) => groups.get(code)?.[0];
+    const shownValue = (data: { tag: string; value: unknown } | null | undefined) =>
+      data == null ? '(none)' : data.tag === 'CadValueString' ? (data.value as string) : `${data.tag} ${data.value}`;
+    if (content) {
+      const merge = mergeOf(r, c);
+      value(`${at} merged`, merge.merged, g(173));
+      value(`${at} width`, merge.width, g(175));
+      value(`${at} height`, merge.height, g(176));
+      // A cell without content (one merged into another) has an empty value in the twin: flags with bit 1, type 0.
+      const cellContent = cell.contents[0];
+      if (!cellContent) {
+        if ((g(93) & 1) === 0 || g(90) !== 0) diffs.push(`${at} has no content, the twin a value of type ${g(90)}`);
+        return;
+      }
+      // A block content (4) keeps its block, which the twin has in 340 with an empty value. The block is compared by
+      // name: the twin regenerates an anonymous block under a new handle (sample_AC1024's table A35, cell 1,4: *U25 is
+      // E9E in the DWG, 1318 in the twin).
+      if (cellContent.contentType === 4) {
+        const block = cellContent.cadValue.value;
+        const found = block?.tag === 'CadValueObject' && block.value instanceof TableEntry ? block.value.name : '(none)';
+        const twinBlock = blockNames.get(parseInt(text(340) ?? '0', 16)) ?? '(none)';
+        if (found !== twinBlock) diffs.push(`${at} block ${found} != ${twinBlock}`);
+        return;
+      }
+      const cadValue = cellContent.cadValue;
+      // A double's value is the cell's last 140; a text cell's first 140 is its text height.
+      if (cadValue.value?.tag === 'CadValueDouble') {
+        const heights = groups.get(140) ?? [];
+        value(`${at} value`, cadValue.value.value, Number(heights[heights.length - 1] ?? 'NaN'));
+      }
+      value(`${at} value flags`, cadValue.flags, g(93));
+      value(`${at} value type`, cadValue.valueType, g(90));
+      value(`${at} value units`, cadValue.units, g(94));
+      if (groups.has(1) && shownValue(cadValue.value) !== text(1)) {
+        diffs.push(`${at} value ${shown(shownValue(cadValue.value))} != ${shown(text(1) ?? '')}`);
+      }
+      if (cadValue.format !== (text(300) ?? '')) diffs.push(`${at} format ${shown(cadValue.format)} != ${shown(text(300) ?? '')}`);
+      if (cadValue.formattedValue !== (text(302) ?? '')) {
+        diffs.push(`${at} formatted ${shown(cadValue.formattedValue)} != ${shown(text(302) ?? '')}`);
+      }
+      return;
+    }
+    value(`${at} type`, cell.type, g(171));
+    value(`${at} edge flags`, cell.edgeFlags, g(172));
+    value(`${at} merged`, cell.mergedValue, g(173));
+    value(`${at} autofit`, cell.autoFit, g(174));
+    value(`${at} width`, cell.borderWidth, g(175));
+    value(`${at} height`, cell.borderHeight, g(176));
+    const style = cell.styleOverride;
+    // 177 is a 16-bit group, so the twin has the low 16 bits of the flags, sign-extended: sample_AC1015's table 528,
+    // cell 4,2 has 0x2EEE0 in the DWG and -4384 (0xEEE0) in the twin. The overrides are found by the DWG's flags.
+    const flags = style.overrideFlags;
+    value(`${at} override flags`, flags & 0xffff, g(177) & 0xffff);
+    value(`${at} virtual edge`, cell.virtualEdgeFlag, g(178));
+    value(`${at} rotation`, degrees(cell.rotation), g(145));
+    if (groups.has(1)) {
+      const found = shownValue(cell.contents[0]?.cadValue.value);
+      if (found !== caretDecoded(text(1) ?? '')) diffs.push(`${at} text ${shown(found)} != ${shown(caretDecoded(text(1) ?? ''))}`);
+    }
+    if (flags & 0x01) value(`${at} alignment`, style.cellAlignment, g(170));
+    if (flags & 0x02) value(`${at} fill`, style.isFillColorOn, g(283));
+    if (flags & 0x04) indexColor(`${at} background`, style.backgroundColor, g(63));
+    if (flags & 0x08) indexColor(`${at} content color`, style.contentColor, g(64));
+    if (flags & 0x10 && (style.textStyle?.name ?? '') !== text(7)) {
+      diffs.push(`${at} text style ${style.textStyle?.name} != ${text(7)}`);
+    }
+    if (flags & 0x20) value(`${at} text height`, style.textHeight, g(140));
+    const borders: [string, TableCellBorder, number, number][] = [
+      ['top', style.topBorder, 0x40, 9],
+      ['right', style.rightBorder, 0x80, 5],
+      ['bottom', style.bottomBorder, 0x100, 6],
+      ['left', style.leftBorder, 0x200, 8],
+    ];
+    // AutoCAD leaves a visibility override out of the twin (sample_AC1015's table 528, cell 4,0: bit 0x4000 and no
+    // 289), so it is compared when the twin has it.
+    for (const [side, border, bit, last] of borders) {
+      if (flags & bit) indexColor(`${at} ${side} color`, border.color, g(60 + last));
+      if (flags & (bit << 4)) value(`${at} ${side} line weight`, border.lineWeight, g(270 + last));
+      if (flags & (bit << 8) && groups.has(280 + last)) value(`${at} ${side} visible`, !border.isInvisible, g(280 + last));
+    }
+  });
+  return diffs;
+}
+
+// A table style against its twin's AcDbTableStyle groups, which have the older format in every version: the data, title
+// and header row styles, each with its six borders (top, horizontal inside, bottom, left, vertical inside, right). From
+// R2010 the DWG has cell styles instead, whose alignment and text color are their content format's.
+function tableStyleDifferences(s: TableStyle, c: GroupCursor, content: boolean): string[] {
+  const diffs: string[] = [];
+  const { value } = differ(diffs);
+  const indexColor = (label: string, actual: Color, expected: number) => {
+    if (colorText(actual) !== `index ${expected}`) diffs.push(`${label} ${colorText(actual)} != index ${expected}`);
+  };
+  c.optional(280);
+  const description = c.text(3);
+  if (s.description !== description) diffs.push(`description ${shown(s.description)} != ${shown(description)}`);
+  value('flow direction', s.flowDirection, c.num(70));
+  value('flags', s.flags, c.num(71));
+  value('horizontal margin', s.horizontalCellMargin, c.num(40));
+  value('vertical margin', s.verticalCellMargin, c.num(41));
+  value('suppress title', s.suppressTitle, c.num(280));
+  value('suppress header', s.suppressHeaderRow, c.num(281));
+  const rows: [string, TableCellStyle][] = [
+    ['data', s.dataCellStyle],
+    ['title', s.titleCellStyle],
+    ['header', s.headerCellStyle],
+  ];
+  for (const [label, style] of rows) {
+    const textStyle = c.text(7);
+    if ((style.textStyle?.name ?? '') !== textStyle) diffs.push(`${label} text style ${style.textStyle?.name} != ${textStyle}`);
+    value(`${label} text height`, style.textHeight, c.num(140));
+    value(`${label} alignment`, content ? style.alignment : style.cellAlignment, c.num(170));
+    indexColor(`${label} text color`, content ? style.color : style.textColor, c.num(62));
+    // From R2010 a fill of no color is the CMC method 0xC8 (None): sample_AC1024's TABLESTYLE 87 has 46 colors
+    // C8000000. ACadSharp reads it as RGB 0,0,0, as the port does; the twin writes index 7.
+    const fill = c.num(63);
+    if (!(content && colorText(style.backgroundColor) === 'RGB 0' && fill === 7)) {
+      indexColor(`${label} fill color`, style.backgroundColor, fill);
+    }
+    const fillOn = c.num(283);
+    if (!content) value(`${label} fill on`, style.isFillColorOn, fillOn);
+    if (c.peek() === 90) {
+      value(`${label} data type`, style.valueDataType, c.num(90));
+      value(`${label} unit type`, style.valueUnitType, c.num(91));
+      const format = c.text(1);
+      if (style.valueFormatString !== format) diffs.push(`${label} format ${shown(style.valueFormatString)} != ${shown(format)}`);
+    }
+    const borders = [
+      style.topBorder,
+      style.horizontalInsideBorder,
+      style.bottomBorder,
+      style.leftBorder,
+      style.verticalInsideBorder,
+      style.rightBorder,
+    ];
+    borders.forEach((border, i) => {
+      value(`${label} border ${i} line weight`, border.lineWeight, c.num(274 + i));
+      value(`${label} border ${i} visible`, !border.isInvisible, c.num(284 + i));
+      indexColor(`${label} border ${i} color`, border.color, c.num(64 + i));
+    });
   }
   return diffs;
 }
@@ -1227,6 +1444,8 @@ function comparer(dxf: DxfEntity, diffs: string[]) {
 interface Read {
   entities: Set<number>;
   objects: Map<number, CadObject>;
+  // R2010+: a table style's cell styles are in the newer format.
+  content: boolean;
 }
 
 // What differs between a table entry or object read from the DWG and its DXF twin; empty when they agree.
@@ -1490,6 +1709,11 @@ function tableDifferences(found: CadObject, dxf: DxfEntity, read: Read): string[
       const expected = (sub.codes.get(340) ?? []).map(h => parseInt(h.trim(), 16)).filter(h => read.entities.has(h));
       const actual = found.entities.map(e => e.handle);
       if (actual.join(',') !== expected.join(',')) diffs.push(`entities ${actual} != ${expected}`);
+      break;
+    }
+    case 'TABLESTYLE': {
+      if (!(found instanceof TableStyle)) return ['not a TableStyle'];
+      diffs.push(...inOrder(dxf, 'AcDbTableStyle', cursor => tableStyleDifferences(found, cursor, read.content)));
       break;
     }
     case 'MLEADERSTYLE': {
@@ -1760,8 +1984,13 @@ describe('DWG object reader (objectreader.pg, TypeScript build)', () => {
       }
       // R2007+ writes DXF in UTF-8, the earlier versions in the drawing's code page (ANSI_1252 for these samples).
       const encoding = version >= 'AC1021' ? 'utf-8' : 'windows-1252';
-      const expected = dxfEntities(new TextDecoder(encoding).decode(readFileSync(twin)));
+      const twinText = new TextDecoder(encoding).decode(readFileSync(twin));
+      const expected = dxfEntities(twinText);
       expect(expected.length, name).toBeGreaterThan(0);
+      // The twin's block records by handle, for a reference to a block the twin regenerated under a new handle.
+      const blockNames = new Map(
+        dxfRecords(twinText, (section, type) => section === 'TABLES' && type === 'BLOCK_RECORD').map(r => [r.handle, str(r, 2)]),
+      );
       const verticesByOwner = new Map<number, DxfEntity[]>();
       for (const dxf of expected.filter(e => ownedTypes.has(e.type))) {
         verticesByOwner.set(dxf.owner, [...(verticesByOwner.get(dxf.owner) ?? []), dxf]);
@@ -1778,7 +2007,7 @@ describe('DWG object reader (objectreader.pg, TypeScript build)', () => {
           mismatches.push(`${label}: not read`);
           continue;
         }
-        const diffs = differences(entity, dxf, verticesByOwner.get(dxf.handle) ?? [], version);
+        const diffs = differences(entity, dxf, verticesByOwner.get(dxf.handle) ?? [], version, blockNames);
         if (entity.owner?.handle !== dxf.owner) diffs.push(`owner ${entity.owner?.handle} != ${dxf.owner}`);
         if ((entity.layer?.name ?? '') !== dxf.layer) diffs.push(`layer ${entity.layer?.name} != ${dxf.layer}`);
         if (diffs.length > 0) mismatches.push(`${label}: ${diffs.join('; ')}`);
@@ -1845,7 +2074,7 @@ describe('DWG object reader (objectreader.pg, TypeScript build)', () => {
           mismatches.push(`${label}: not read${entryName === undefined ? '' : ` (${entryName})`}`);
           continue;
         }
-        const diffs = tableDifferences(found, dxf, { entities, objects: byHandle });
+        const diffs = tableDifferences(found, dxf, { entities, objects: byHandle, content: version >= 'AC1024' });
         if (diffs.length > 0) mismatches.push(`${label}: ${diffs.join('; ')}`);
         comparedTypes.add(dxf.type);
       }

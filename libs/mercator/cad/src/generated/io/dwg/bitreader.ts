@@ -371,6 +371,29 @@ export class DwgBitReader {
     readCmColor(names: (DwgBitReader | null) = null): Color {
         return Color.fromIndex(this.readBitShort());
     }
+    readFullCmColor(names: (DwgBitReader | null) = null): Color {
+        this.readBitShort();
+        const rgb = (this.readBitLong() >>> 0);
+        let color = colorByBlock;
+        if (rgb === 0xC0000000) {
+            color = colorByLayer;
+        } else {
+            if ((((rgb & 0x01000000) >>> 0)) !== 0) {
+                color = Color.fromIndex((((rgb & 0xFF) >>> 0) << 16 >> 16));
+            } else {
+                color = Color.fromRgb((rgb >>> 16 & 0xff), (rgb >>> 8 & 0xff), (rgb & 0xff));
+            }
+        }
+        const id = (this.readByte() | 0);
+        const text: DwgBitReader = names ?? this;
+        if ((id & 1) === 1 && text.isEmpty === false) {
+            text.readVariableText();
+        }
+        if ((id & 2) === 2 && text.isEmpty === false) {
+            text.readVariableText();
+        }
+        return color;
+    }
     readColorByIndex(): Color {
         return Color.fromIndex(this.readBitShort());
     }
@@ -554,27 +577,7 @@ export class DwgBitReaderAC18 extends DwgBitReaderAC15 {
         super(data, position);
     }
     override readCmColor(names: (DwgBitReader | null) = null): Color {
-        this.readBitShort();
-        const rgb = (this.readBitLong() >>> 0);
-        let color = colorByBlock;
-        if (rgb === 0xC0000000) {
-            color = colorByLayer;
-        } else {
-            if ((((rgb & 0x01000000) >>> 0)) !== 0) {
-                color = Color.fromIndex((((rgb & 0xFF) >>> 0) << 16 >> 16));
-            } else {
-                color = Color.fromRgb((rgb >>> 16 & 0xff), (rgb >>> 8 & 0xff), (rgb & 0xff));
-            }
-        }
-        const id = (this.readByte() | 0);
-        const text: DwgBitReader = names ?? this;
-        if ((id & 1) === 1 && text.isEmpty === false) {
-            text.readVariableText();
-        }
-        if ((id & 2) === 2 && text.isEmpty === false) {
-            text.readVariableText();
-        }
-        return color;
+        return this.readFullCmColor(names);
     }
     override readEnColor(): EnColor {
         const size = (this.readBitShort() | 0);

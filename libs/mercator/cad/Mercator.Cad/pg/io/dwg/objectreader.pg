@@ -7,11 +7,12 @@
 //   LAYER, LTYPE, STYLE, UCS, VIEW, VPORT and VP_ENT_HDR entries (the last read and dropped, as no document keeps
 //   them); the objects DICTIONARY, ACDBDICTIONARYWDFLT, MLINESTYLE, MLEADERSTYLE, LAYOUT, PLOTSETTINGS, GROUP,
 //   XRECORD, ACDBPLACEHOLDER, DICTIONARYVAR, SCALE, SORTENTSTABLE, DBCOLOR, IMAGEDEF, IMAGEDEF_REACTOR,
-//   RASTERVARIABLES and PDFDEFINITION; and the entities TEXT, ATTRIB, ATTDEF, BLOCK, ENDBLK, SEQEND, INSERT,
-//   MINSERT, ARC, CIRCLE, LINE, POINT, MTEXT, LWPOLYLINE, ELLIPSE, SPLINE, SOLID (and TRACE, read as a SOLID), 3DFACE,
-//   RAY, XLINE, the heavy POLYLINEs (2D, 3D, polyface and polygon mesh) and their VERTEXes, the seven DIMENSIONs and
-//   ARC_DIMENSION, LEADER, TOLERANCE, SHAPE, MLINE, VIEWPORT, HATCH, IMAGE, WIPEOUT, PDFUNDERLAY, MESH, REGION,
-//   3DSOLID, BODY and MULTILEADER (with its own context). Any other type is read as far as its common
+//   RASTERVARIABLES, PDFDEFINITION and TABLESTYLE; and the entities TEXT, ATTRIB, ATTDEF, BLOCK, ENDBLK, SEQEND,
+//   INSERT, MINSERT, ARC, CIRCLE, LINE, POINT, MTEXT, LWPOLYLINE, ELLIPSE, SPLINE, SOLID (and TRACE, read as a SOLID),
+//   3DFACE, RAY, XLINE, the heavy POLYLINEs (2D, 3D, polyface and polygon mesh) and their VERTEXes, the seven
+//   DIMENSIONs and ARC_DIMENSION, LEADER, TOLERANCE, SHAPE, MLINE, VIEWPORT, HATCH, IMAGE, WIPEOUT, PDFUNDERLAY, MESH,
+//   REGION, 3DSOLID, BODY, MULTILEADER (with its own context) and ACAD_TABLE (with its table content from R2010; a
+//   TABLECONTENT object of its own is not read, as in ACadSharp). Any other type is read as far as its common
 //   data, as an unknown entity or object (which the builder drops), with one NotImplemented notification per type. A
 //   class the reader does not have is read the same way; ACadSharp reads the classes it knows and warns about the
 //   others.
@@ -36,6 +37,13 @@
 //   reads them from the object stream.
 // - A mesh's trailing count after its creases (an unknown BL) is read and dropped, as ACadSharp does.
 // - Modeler geometry with no ACIS data has null, where ACadSharp's is an empty array.
+// - A table keeps what ACadSharp's readers read and drop: a value's object (a handle value), a cell content's block
+//   and its format's text style, a cell's style override from R2010 and its text style override before. A content's
+//   attributes are read and not kept: ACadSharp's template for them throws NotImplementedException when built. A
+//   table's colors are full CMCs in every version, as ACadSharp reads them (ReadCmColor(useTextStream: R2004Pre)).
+// - A table's value of an empty 2D or 3D point is null, where ACadSharp's SetValue throws; an R2007+ string value of
+//   fewer than 2 bytes is "", where its GetString throws; a date's parts are kept as read, where its DateTime throws
+//   on parts out of range.
 // - An XRECORD handle written as hexadecimal text fails past 53 bits, where ACadSharp's takes 64.
 // - A layout's list of viewport handles is read and not kept yet (its last active viewport is), nor are the plot view
 //   and visual style of plot settings.
@@ -137,12 +145,28 @@ import {
 } from "../../entities/multileader"
 import { PdfUnderlayDefinition } from "../../objects/underlaydefinition"
 import {
+  BorderPropertyFlags, BorderType, CellAlignmentType, CellContentLayoutFlags, CellOverrideFlags, CellStyleClass,
+  CellStylePropertyFlags, CellStyleType, MarginFlags, TableCellBorder, TableCellStyle, TableFlowDirectionType,
+  TableStyle
+} from "../../objects/tablestyle"
+import {
+  BreakFlowDirection, BreakOptionFlags, CellType, TableBreakHeight, TableBreakRowRange, TableCell, TableCellContent,
+  TableCellContentGeometry, TableCellContentType, TableCellRange, TableCellStateFlags, TableColumn, TableContent,
+  TableCustomDataEntry, TableEntity, TableRow
+} from "../../entities/tableentity"
+import {
+  CadDateTime, CadValue, CadValueType, CadValueUnitType, cadDateTimeFromUnixSeconds, makeCadValueDate,
+  makeCadValueDouble, makeCadValueLong, makeCadValuePoint2D, makeCadValuePoint3D, makeCadValueString
+} from "../../cadvalue"
+import {
   Block, BlockEnd, BlockRecord, BlockTypeFlags, blockModelSpaceName, blockPaperSpaceName
 } from "../../blocks/blockrecord"
 import { DxfClassCollection } from "../../classes/dxfclass"
 import { DwgBitReader } from "./bitreader"
 import {
   CadAttributeTemplate, CadBlockRecordTemplate, CadBoundaryPathTemplate, CadDictionaryTemplate,
+  CadCellStyleTemplate, CadContentFormatTemplate, CadTableCellContentTemplate, CadTableCellTemplate,
+  CadTableComponentTemplate, CadTableEntityTemplate, CadTableStyleTemplate, CadValueTemplate,
   CadDictionaryWithDefaultTemplate, CadDimensionStyleTemplate, CadDimensionTemplate, CadEntityTemplate,
   CadGroupTemplate, CadHatchTemplate, CadInsertTemplate, CadLayerTemplate, CadLayoutTemplate, CadLeaderTemplate,
   CadLineTypeTemplate, CadMLeaderLineTemplate, CadMLeaderStyleTemplate, CadMLeaderTemplate, CadMLineStyleTemplate,
@@ -158,6 +182,9 @@ let dwgRadiusEpsilon: f64 = 0.000000000001
 
 // The text of a linetype segment that looks like UTF-16 in a single-byte drawing (readLineTypeTextString).
 let lineTypeUnicodeText: Encoding = Encoding.utf16le()
+
+// The text of a table's string value from R2007 (readStringCadValue).
+let cadValueUnicodeText: Encoding = Encoding.utf16le()
 
 // Encoding.IsSingleByte, from the code page: UTF-8, UTF-16, UTF-32, GB18030 and the double-byte Asian pages are not.
 fn isSingleByteCodePage(codePage: i32): bool {
@@ -616,6 +643,8 @@ class DwgObjectReader {
       return this.readMesh()
     } else if name == "MULTILEADER" {
       return this.readMultiLeader()
+    } else if name == "ACAD_TABLE" {
+      return this.readTableEntity()
     } else if name == "DICTIONARYWDFLT" || name == "ACDBDICTIONARYWDFLT" {
       return this.readDictionaryWithDefault()
     } else if name == "ACDBPLACEHOLDER" {
@@ -642,6 +671,8 @@ class DwgObjectReader {
       return this.readScale()
     } else if name == "SORTENTSTABLE" {
       return this.readSortentsTable()
+    } else if name == "TABLESTYLE" {
+      return this.readTableStyle()
     } else if name == "XRECORD" {
       return this.readXRecord()
     }
@@ -3429,7 +3460,8 @@ class DwgObjectReader {
     mLeader.blockContentRotation = reader.readBitDouble()
     mLeader.blockContentConnection = (BlockContentConnectionType)((i32)reader.readBitShort())
     mLeader.enableAnnotationScale = reader.readBit()
-    if !this.r2007Plus {
+    // ACadSharp's R2007Pre, which takes R2007 in.
+    if !this.r2010Plus {
       // The arrowheads: each an is-default bit and a handle, read and not kept, as in ACadSharp.
       let arrowheadCount = reader.readBitLong()
       for i in 0..arrowheadCount {
@@ -3593,6 +3625,664 @@ class DwgObjectReader {
     }
     return line
   }
+
+  // ReadCmColor(R2004Pre), as the table readers call it: a full CMC in every version.
+  private fn readTableColor(): Color => this.objectReader.readFullCmColor(this.textReader)
+
+  // readTableEntity: the insert, then from R2010 the table content, else the cells of the older format and the
+  // table's overrides, which are read and not kept, as in ACadSharp.
+  private fn readTableEntity(): CadTemplate {
+    let table = TableEntity()
+    let template = CadTableEntityTemplate(table)
+    this.readInsertCommonData(template, table)
+    this.readInsertCommonHandles(template)
+    let reader = this.objectReader
+    if this.r2010Plus {
+      reader.readByte()
+      template.nullHandle = this.handleReference()
+      reader.readBitLong()
+      if this.r2013Plus {
+        reader.readBitLong()
+      } else {
+        reader.readBit()
+      }
+      this.readTableContent(table.content, template)
+      reader.readBitShort()
+      table.horizontalDirection = reader.read3BitDouble()
+      table.hasBreakData = reader.readBitLong() == 1
+      if table.hasBreakData {
+        let breakData = table.breakData
+        breakData.flags = (BreakOptionFlags)reader.readBitLong()
+        breakData.flowDirection = (BreakFlowDirection)reader.readBitLong()
+        breakData.breakSpacing = reader.readBitDouble()
+        reader.readBitLong()
+        reader.readBitLong()
+        let heightCount = reader.readBitLong()
+        for i in 0..heightCount {
+          let breakHeight = TableBreakHeight()
+          breakHeight.position = reader.read3BitDouble()
+          breakHeight.height = reader.readBitDouble()
+          reader.readBitLong()
+          breakData.heights.add(breakHeight)
+        }
+      }
+      let rangeCount = reader.readBitLong()
+      for j in 0..rangeCount {
+        let range = TableBreakRowRange()
+        range.position = reader.read3BitDouble()
+        range.startRowIndex = reader.readBitLong()
+        range.endRowIndex = reader.readBitLong()
+        table.breakRowRanges.add(range)
+      }
+      return template
+    }
+    table.valueFlag = (i32)reader.readBitShort()
+    table.horizontalDirection = reader.read3BitDouble()
+    let columnCount = reader.readBitLong()
+    let rowCount = reader.readBitLong()
+    for k in 0..columnCount {
+      let column = TableColumn()
+      column.width = reader.readBitDouble()
+      table.columns().add(column)
+    }
+    for m in 0..rowCount {
+      let row = TableRow()
+      row.height = reader.readBitDouble()
+      table.rows().add(row)
+    }
+    template.styleHandle = this.handleReference()
+    for n in 0..table.rows().count {
+      for c in 0..table.columns().count {
+        let cell = TableCell()
+        table.rows()[n].cells.add(cell)
+        let cellTemplate = CadTableCellTemplate(cell)
+        template.cellTemplates.add(cellTemplate)
+        this.readTableCellData(cellTemplate, template)
+      }
+    }
+    // The table's overrides of its style.
+    if reader.readBit() {
+      let styleOverride = TableStyle()
+      table.content.styleOverride = styleOverride
+      let flags = reader.readBitLong()
+      if (flags & 0x1) != 0 {
+        styleOverride.suppressTitle = reader.readBit()
+      }
+      if (flags & 0x4) != 0 {
+        reader.readBitShort()
+      }
+      if (flags & 0x8) != 0 {
+        reader.readBitDouble()
+      }
+      if (flags & 0x10) != 0 {
+        reader.readBitDouble()
+      }
+      // The title, header and data rows' colors.
+      for colorBit in 5..8 {
+        if (flags & (1 << colorBit)) != 0 {
+          this.readTableColor()
+        }
+      }
+      // Their fill none.
+      for fillBit in 8..11 {
+        if (flags & (1 << fillBit)) != 0 {
+          reader.readBit()
+        }
+      }
+      // Their fill colors.
+      for fillColorBit in 11..14 {
+        if (flags & (1 << fillColorBit)) != 0 {
+          this.readTableColor()
+        }
+      }
+      // Their alignments.
+      for alignBit in 14..17 {
+        if (flags & (1 << alignBit)) != 0 {
+          reader.readBitShort()
+        }
+      }
+      // Their text styles.
+      for styleBit in 17..20 {
+        if (flags & (1 << styleBit)) != 0 {
+          this.handleReference()
+        }
+      }
+      // Their heights.
+      for heightBit in 20..23 {
+        if (flags & (1 << heightBit)) != 0 {
+          reader.readBitDouble()
+        }
+      }
+    }
+    // The border color, line weight and visibility overrides: one value per bit of 18.
+    if reader.readBit() {
+      let colorFlags = reader.readBitLong()
+      for b1 in 0..18 {
+        if (colorFlags & (1 << b1)) != 0 {
+          this.readTableColor()
+        }
+      }
+    }
+    if reader.readBit() {
+      let weightFlags = reader.readBitLong()
+      for b2 in 0..18 {
+        if (weightFlags & (1 << b2)) != 0 {
+          reader.readBitShort()
+        }
+      }
+    }
+    if reader.readBit() {
+      let visibilityFlags = reader.readBitLong()
+      for b3 in 0..18 {
+        if (visibilityFlags & (1 << b3)) != 0 {
+          reader.readBitShortAsBool()
+        }
+      }
+    }
+    return template
+  }
+
+  // readTableCellData: a cell before R2010.
+  private fn readTableCellData(cellTemplate: CadTableCellTemplate, table: CadTableEntityTemplate) {
+    let reader = this.objectReader
+    let cell = cellTemplate.cell
+    cell.type = (CellType)((i32)reader.readBitShort())
+    cell.edgeFlags = (i16)reader.readByte()
+    cell.mergedValue = reader.readBit()
+    cell.autoFit = reader.readBit()
+    cell.borderWidth = reader.readBitLong()
+    cell.borderHeight = reader.readBitLong()
+    cell.rotation = reader.readBitDouble()
+    cellTemplate.blockRecordHandle = this.handleReference()
+    if cell.type == CellType.Text && (cellTemplate.blockRecordHandle ?? 0) == 0 && !this.r2007Plus {
+      let textContent = TableCellContent()
+      textContent.cadValue.valueType = CadValueType.Text
+      textContent.cadValue.value = makeCadValueString(this.readVariableText())
+      cell.contents.add(textContent)
+    } else if cell.type == CellType.Block {
+      cell.blockScale = reader.readBitDouble()
+      if reader.readBit() {
+        // Each attribute definition, its index and its text, read and not kept, as in ACadSharp.
+        let attributeCount = (i32)reader.readBitShort()
+        for i in 0..attributeCount {
+          this.handleReference()
+          reader.readBitShort()
+          this.readVariableText()
+        }
+      }
+    }
+    if reader.readBit() {
+      let flags = reader.readBitLong()
+      let style = cell.styleOverride
+      style.overrideFlags = (CellOverrideFlags)flags
+      cell.virtualEdgeFlag = (i16)reader.readByte()
+      if (flags & 0x01) != 0 {
+        style.cellAlignment = (CellAlignmentType)((i32)reader.readBitShort())
+      }
+      if (flags & 0x02) != 0 {
+        style.isFillColorOn = reader.readBit()
+      }
+      if (flags & 0x04) != 0 {
+        style.backgroundColor = this.readTableColor()
+      }
+      if (flags & 0x08) != 0 {
+        style.contentColor = this.readTableColor()
+      }
+      if (flags & 0x10) != 0 {
+        cellTemplate.textStyleOverrideHandle = this.handleReference()
+      }
+      if (flags & 0x20) != 0 {
+        style.textHeight = reader.readBitDouble()
+      }
+      this.readCellBorderOverride(style.topBorder, flags, 0x40, 0x400, 0x4000)
+      this.readCellBorderOverride(style.rightBorder, flags, 0x80, 0x800, 0x8000)
+      this.readCellBorderOverride(style.bottomBorder, flags, 0x100, 0x1000, 0x10000)
+      this.readCellBorderOverride(style.leftBorder, flags, 0x200, 0x2000, 0x20000)
+    }
+    if this.r2007Plus {
+      reader.readBitLong()
+      let valueContent = TableCellContent()
+      cell.contents.add(valueContent)
+      this.readCadValue(valueContent.cadValue, table)
+    }
+  }
+
+  // A border's color, line weight and visibility override, each present when its bit is set.
+  private fn readCellBorderOverride(border: TableCellBorder, flags: i32, colorBit: i32, weightBit: i32,
+      visibilityBit: i32) {
+    let reader = this.objectReader
+    if (flags & colorBit) != 0 {
+      border.color = this.readTableColor()
+    }
+    if (flags & weightBit) != 0 {
+      border.lineWeight = (LineWeightType)((i32)reader.readBitShort())
+    }
+    if (flags & visibilityBit) != 0 {
+      border.isInvisible = !reader.readBitShortAsBool()
+    }
+  }
+
+  // readTableContent: the content of a table from R2010, without the common object data (20.4.97).
+  private fn readTableContent(content: TableContent, template: CadTableEntityTemplate) {
+    let reader = this.objectReader
+    content.name = this.readVariableText()
+    content.description = this.readVariableText()
+    let columnCount = reader.readBitLong()
+    for i in 0..columnCount {
+      let column = TableColumn()
+      let columnTemplate = CadTableComponentTemplate(column)
+      content.columns.add(column)
+      template.componentTemplates.add(columnTemplate)
+      column.name = this.readVariableText()
+      column.customData = reader.readBitLong()
+      let columnDataCount = reader.readBitLong()
+      for j in 0..columnDataCount {
+        let columnEntry = TableCustomDataEntry()
+        this.readCustomTableData(columnEntry, template)
+        column.customDataCollection.add(columnEntry)
+      }
+      let columnStyle = CadCellStyleTemplate(column.cellStyleOverride)
+      columnTemplate.cellStyleTemplate = columnStyle
+      this.readCellStyle(columnStyle)
+      columnTemplate.styleId = reader.readBitLong()
+      column.width = reader.readBitDouble()
+    }
+    let rowCount = reader.readBitLong()
+    for k in 0..rowCount {
+      let row = TableRow()
+      let rowTemplate = CadTableComponentTemplate(row)
+      content.rows.add(row)
+      template.componentTemplates.add(rowTemplate)
+      let cellCount = reader.readBitLong()
+      for m in 0..cellCount {
+        let cell = TableCell()
+        let cellTemplate = CadTableCellTemplate(cell)
+        template.cellTemplates.add(cellTemplate)
+        this.readTableCell(cellTemplate, template)
+        row.cells.add(cell)
+      }
+      row.customData = reader.readBitLong()
+      let rowDataCount = reader.readBitLong()
+      for n in 0..rowDataCount {
+        let rowEntry = TableCustomDataEntry()
+        this.readCustomTableData(rowEntry, template)
+        row.customDataCollection.add(rowEntry)
+      }
+      let rowStyle = CadCellStyleTemplate(row.cellStyleOverride)
+      rowTemplate.cellStyleTemplate = rowStyle
+      this.readCellStyle(rowStyle)
+      rowTemplate.styleId = reader.readBitLong()
+      row.height = reader.readBitDouble()
+    }
+    let fieldCount = reader.readBitLong()
+    for f in 0..fieldCount {
+      template.fieldHandles.add(this.handlesReader.handleReference(0))
+    }
+    let contentStyle = CadCellStyleTemplate(content.cellStyleOverride)
+    template.cellStyleTemplate = contentStyle
+    this.readCellStyle(contentStyle)
+    let rangeCount = reader.readBitLong()
+    for r in 0..rangeCount {
+      let range = TableCellRange()
+      range.topRowIndex = reader.readBitLong()
+      range.leftColumnIndex = reader.readBitLong()
+      range.bottomRowIndex = reader.readBitLong()
+      range.rightColumnIndex = reader.readBitLong()
+      content.mergedCellRanges.add(range)
+    }
+    template.styleHandle = this.handleReference()
+  }
+
+  // readTableCell: a cell from R2010.
+  private fn readTableCell(cellTemplate: CadTableCellTemplate, table: CadTableEntityTemplate) {
+    let reader = this.objectReader
+    let cell = cellTemplate.cell
+    cell.stateFlags = (TableCellStateFlags)reader.readBitLong()
+    cell.toolTip = this.readVariableText()
+    cell.customData = reader.readBitLong()
+    let dataCount = reader.readBitLong()
+    for i in 0..dataCount {
+      let entry = TableCustomDataEntry()
+      this.readCustomTableData(entry, table)
+      cell.customDataCollection.add(entry)
+    }
+    cell.hasLinkedData = reader.readBitLong() == 1
+    if cell.hasLinkedData {
+      // The data link, its row and column count and an unknown.
+      cellTemplate.blockRecordHandle = this.handlesReader.handleReference(0)
+      reader.readBitLong()
+      reader.readBitLong()
+      reader.readBitLong()
+    }
+    let contentCount = reader.readBitLong()
+    for j in 0..contentCount {
+      let content = TableCellContent()
+      cell.contents.add(content)
+      let contentTemplate = CadTableCellContentTemplate(content)
+      cellTemplate.contentTemplates.add(contentTemplate)
+      this.readTableCellContent(contentTemplate, table)
+    }
+    let styleOverride = CadCellStyleTemplate(cell.styleOverride)
+    cellTemplate.styleOverrideTemplate = styleOverride
+    this.readCellStyle(styleOverride)
+    cellTemplate.styleId = reader.readBitLong()
+    let unknownFlag = reader.readBitLong()
+    if unknownFlag != 0 {
+      reader.readBitLong()
+      reader.readBitDouble()
+      reader.readBitDouble()
+      let geometryFlags = reader.readBitLong()
+      cellTemplate.unknownHandle = this.handleReference()
+      if geometryFlags != 0 {
+        let geometry = TableCellContentGeometry()
+        geometry.distanceTopLeft = reader.read3BitDouble()
+        geometry.distanceCenter = reader.read3BitDouble()
+        geometry.contentWidth = reader.readBitDouble()
+        geometry.contentHeight = reader.readBitDouble()
+        geometry.width = reader.readBitDouble()
+        geometry.height = reader.readBitDouble()
+        geometry.flags = reader.readBitLong()
+        cell.geometry = geometry
+      }
+    }
+  }
+
+  // readTableCellContent: a value, a field or a block, its attributes (read and not kept: ACadSharp's template for
+  // them throws when built) and its format.
+  private fn readTableCellContent(template: CadTableCellContentTemplate, table: CadTableEntityTemplate) {
+    let reader = this.objectReader
+    let contentType = reader.readBitLong()
+    template.content.contentType = (TableCellContentType)contentType
+    if contentType == 1 {
+      this.readCadValue(template.content.cadValue, table)
+    } else if contentType == 2 {
+      template.fieldHandle = this.handleReference()
+    } else if contentType == 4 {
+      template.blockRecordHandle = this.handleReference()
+    }
+    let attributeCount = reader.readBitLong()
+    for i in 0..attributeCount {
+      this.handleReference()
+      this.readVariableText()
+      reader.readBitLong()
+    }
+    let format = template.content.format
+    format.hasData = reader.readBitShortAsBool()
+    if format.hasData {
+      let formatTemplate = CadContentFormatTemplate(format)
+      template.formatTemplate = formatTemplate
+      this.readCellContentFormat(formatTemplate)
+    }
+  }
+
+  // readCustomTableData: a named value (20.4.100).
+  private fn readCustomTableData(entry: TableCustomDataEntry, table: CadTableEntityTemplate) {
+    entry.name = this.readVariableText()
+    this.readCadValue(entry.value, table)
+  }
+
+  // readCadValue (20.4.98). A handle's object is found when the table is built.
+  private fn readCadValue(value: CadValue, table: CadTableEntityTemplate) {
+    let reader = this.objectReader
+    if this.r2007Plus {
+      value.flags = reader.readBitLong()
+    }
+    let valueType = reader.readBitLong()
+    value.valueType = (CadValueType)valueType
+    if !this.r2007Plus || !value.isEmpty() {
+      if valueType == 0 || valueType == 1 {
+        value.value = makeCadValueLong(reader.readBitLong())
+      } else if valueType == 2 {
+        value.value = makeCadValueDouble(reader.readBitDouble())
+      } else if valueType == 4 || valueType == 0x200 {
+        value.value = makeCadValueString(this.readStringCadValue())
+      } else if valueType == 8 {
+        let date = this.readDateCadValue()
+        if date != null {
+          value.value = makeCadValueDate(date)
+        }
+      } else if valueType == 0x10 {
+        if reader.readBitLong() > 0 {
+          value.value = makeCadValuePoint2D(reader.read2RawDouble())
+        }
+      } else if valueType == 0x20 {
+        if reader.readBitLong() > 0 {
+          value.value = makeCadValuePoint3D(reader.read3RawDouble())
+        }
+      } else if valueType == 0x40 {
+        let valueTemplate = CadValueTemplate(value)
+        valueTemplate.valueHandle = this.handleReference()
+        table.valueTemplates.add(valueTemplate)
+      } else {
+        throw Error("CadValue of type ${valueType} not implemented")
+      }
+    }
+    if this.r2007Plus {
+      value.units = (CadValueUnitType)reader.readBitLong()
+      value.format = this.readVariableText()
+      value.formattedValue = this.readVariableText()
+    }
+  }
+
+  // readStringCadValue: a byte count and the bytes; UTF-16 without its closing zero from R2007, else the drawing's
+  // code page. Fewer than 2 bytes from R2007 are "", where ACadSharp's GetString throws.
+  private fn readStringCadValue(): string {
+    let length = this.objectReader.readBitLong()
+    let bytes = this.objectReader.readBytes(length)
+    if this.r2007Plus {
+      if length < 2 {
+        return ""
+      }
+      return cadValueUnicodeText.decode(bytes.slice(0, length - 2))
+    }
+    return this.encoding.decode(bytes)
+  }
+
+  // readDateCadValue: from R2007 the date's parts as 16-bit numbers (16 bytes with one skipped after the month, or
+  // 14), before it the seconds since 1970 in a big-endian 64-bit number. ACadSharp's DateTime refuses parts out of
+  // range, which fails the object; here they are kept.
+  private fn readDateCadValue(): CadDateTime? {
+    let size = this.objectReader.readBitLong()
+    if size <= 0 {
+      return null
+    }
+    let bytes = this.objectReader.readBytes(size)
+    if this.r2007Plus {
+      if size == 16 {
+        return CadDateTime(
+          littleEndianInt16(bytes, 0),
+          littleEndianInt16(bytes, 2),
+          littleEndianInt16(bytes, 6),
+          littleEndianInt16(bytes, 8),
+          littleEndianInt16(bytes, 10),
+          littleEndianInt16(bytes, 12),
+          littleEndianInt16(bytes, 14)
+        )
+      }
+      if size == 14 {
+        return CadDateTime(
+          littleEndianInt16(bytes, 0),
+          littleEndianInt16(bytes, 2),
+          littleEndianInt16(bytes, 4),
+          littleEndianInt16(bytes, 6),
+          littleEndianInt16(bytes, 8),
+          littleEndianInt16(bytes, 10),
+          littleEndianInt16(bytes, 12)
+        )
+      }
+      return null
+    }
+    if size != 8 {
+      return null
+    }
+    let high = (i64)bigEndianInt32(bytes, 0)
+    let low = (i64)bigEndianInt32(bytes, 4)
+    return cadDateTimeFromUnixSeconds((high << 32) | (low & 0xFFFFFFFFi64))
+  }
+
+  // readCellContentFormat (20.4.101.3).
+  private fn readCellContentFormat(template: CadContentFormatTemplate) {
+    let reader = this.objectReader
+    let format = template.format
+    format.propertyOverrideFlags = (CellStylePropertyFlags)reader.readBitLong()
+    format.propertyFlags = reader.readBitLong()
+    format.valueDataType = reader.readBitLong()
+    format.valueUnitType = reader.readBitLong()
+    format.valueFormatString = this.readVariableText()
+    format.rotation = reader.readBitDouble()
+    format.scale = reader.readBitDouble()
+    format.alignment = reader.readBitLong()
+    format.color = this.readTableColor()
+    template.textStyleHandle = this.handleReference()
+    format.textHeight = reader.readBitDouble()
+  }
+
+  // readCellStyle (20.4.101.4): a cell style's data, when it has any, and its borders.
+  private fn readCellStyle(template: CadCellStyleTemplate) {
+    let reader = this.objectReader
+    let cellStyle = template.cellStyle
+    cellStyle.type = (CellStyleType)reader.readBitLong()
+    cellStyle.hasData = reader.readBitShortAsBool()
+    if !cellStyle.hasData {
+      return
+    }
+    cellStyle.propertyOverrideFlags = (CellStylePropertyFlags)reader.readBitLong()
+    cellStyle.tableCellStylePropertyFlags = (CellStylePropertyFlags)reader.readBitLong()
+    cellStyle.backgroundColor = this.readTableColor()
+    cellStyle.contentLayoutFlags = (CellContentLayoutFlags)reader.readBitLong()
+    this.readCellContentFormat(template)
+    let marginFlags = (i32)reader.readBitShort()
+    cellStyle.marginOverrideFlags = (MarginFlags)marginFlags
+    if (marginFlags & 1) != 0 {
+      cellStyle.verticalMargin = reader.readBitDouble()
+      cellStyle.horizontalMargin = reader.readBitDouble()
+      cellStyle.bottomMargin = reader.readBitDouble()
+      cellStyle.rightMargin = reader.readBitDouble()
+      cellStyle.marginHorizontalSpacing = reader.readBitDouble()
+      cellStyle.marginVerticalSpacing = reader.readBitDouble()
+    }
+    let borderCount = reader.readBitLong()
+    for i in 0..borderCount {
+      let edge = reader.readBitLong()
+      if edge == 1 {
+        this.readBorder(template, cellStyle.topBorder)
+      } else if edge == 2 {
+        this.readBorder(template, cellStyle.rightBorder)
+      } else if edge == 4 {
+        this.readBorder(template, cellStyle.bottomBorder)
+      } else if edge == 8 {
+        this.readBorder(template, cellStyle.leftBorder)
+      } else if edge == 16 {
+        this.readBorder(template, cellStyle.verticalInsideBorder)
+      } else if edge == 32 {
+        this.readBorder(template, cellStyle.horizontalInsideBorder)
+      }
+    }
+  }
+
+  // readBorder: one border of a cell style.
+  private fn readBorder(template: CadCellStyleTemplate, border: TableCellBorder) {
+    let reader = this.objectReader
+    border.propertyOverrideFlags = (BorderPropertyFlags)reader.readBitLong()
+    border.type = (BorderType)reader.readBitLong()
+    border.color = this.readTableColor()
+    border.lineWeight = (LineWeightType)reader.readBitLong()
+    template.borders.add(border)
+    template.borderLineTypeHandles.add(this.handleReference())
+    border.isInvisible = reader.readBitLong() == 1
+    border.doubleLineSpacing = reader.readBitDouble()
+    border.applyBorder = true
+  }
+
+  // readTableStyle: until R2007 the older format, with the data, title and header row styles; from R2010 the table
+  // cell style and the others.
+  private fn readTableStyle(): CadTemplate {
+    let reader = this.objectReader
+    let style = TableStyle()
+    let template = CadTableStyleTemplate(style)
+    this.readCommonNonEntityData(template)
+    // ACadSharp's R2007Pre, which takes R2007 in.
+    if !this.r2010Plus {
+      style.description = this.readVariableText()
+      style.flowDirection = (TableFlowDirectionType)((i32)reader.readBitShort())
+      style.flags = reader.readBitShort()
+      style.horizontalCellMargin = reader.readBitDouble()
+      style.verticalCellMargin = reader.readBitDouble()
+      style.suppressTitle = reader.readBit()
+      style.suppressHeaderRow = reader.readBit()
+      this.readRowCellStyle(template, style.dataCellStyle)
+      this.readRowCellStyle(template, style.titleCellStyle)
+      this.readRowCellStyle(template, style.headerCellStyle)
+      return template
+    }
+    reader.readByte()
+    style.description = this.readVariableText()
+    reader.readBitLong()
+    reader.readBitLong()
+    this.handleReference()
+    let tableCellStyle = CadCellStyleTemplate(style.tableCellStyle)
+    template.tableCellStyleTemplate = tableCellStyle
+    this.readCellStyle(tableCellStyle)
+    style.tableCellStyle.id = reader.readBitLong()
+    style.tableCellStyle.styleClass = (CellStyleClass)reader.readBitLong()
+    style.tableCellStyle.name = this.readVariableText()
+    let styleCount = reader.readBitLong()
+    for i in 0..styleCount {
+      let cellStyle = TableCellStyle()
+      let cellStyleTemplate = CadCellStyleTemplate(cellStyle)
+      template.cellStyleTemplates.add(cellStyleTemplate)
+      reader.readBitLong()
+      this.readCellStyle(cellStyleTemplate)
+      cellStyle.id = reader.readBitLong()
+      cellStyle.styleClass = (CellStyleClass)reader.readBitLong()
+      cellStyle.name = this.readVariableText()
+    }
+    return template
+  }
+
+  // readRowCellStyle: a row style of the older table style format.
+  private fn readRowCellStyle(template: CadTableStyleTemplate, style: TableCellStyle) {
+    let reader = this.objectReader
+    let cellStyleTemplate = CadCellStyleTemplate(style)
+    template.cellStyleTemplates.add(cellStyleTemplate)
+    cellStyleTemplate.textStyleHandle = this.handleReference()
+    style.textHeight = reader.readBitDouble()
+    style.cellAlignment = (CellAlignmentType)((i32)reader.readBitShort())
+    style.textColor = this.readTableColor()
+    style.backgroundColor = this.readTableColor()
+    style.isFillColorOn = reader.readBit()
+    this.readBorderStyle(style.topBorder)
+    this.readBorderStyle(style.horizontalInsideBorder)
+    this.readBorderStyle(style.bottomBorder)
+    this.readBorderStyle(style.leftBorder)
+    this.readBorderStyle(style.verticalInsideBorder)
+    this.readBorderStyle(style.rightBorder)
+    if this.r2007Plus {
+      style.valueDataType = reader.readBitLong()
+      style.valueUnitType = reader.readBitLong()
+      style.valueFormatString = this.readVariableText()
+    }
+  }
+
+  // readBorderStyle: a border of the older table style format.
+  private fn readBorderStyle(border: TableCellBorder) {
+    let reader = this.objectReader
+    border.lineWeight = (LineWeightType)((i32)reader.readBitShort())
+    border.isInvisible = !reader.readBit()
+    border.color = this.readTableColor()
+  }
+}
+
+// A 16-bit little-endian number at `offset`, sign-extended.
+fn littleEndianInt16(bytes: Bytes, offset: i32): i32 {
+  let value = (i32)bytes[offset] | ((i32)bytes[offset + 1] << 8)
+  return (if value >= 0x8000 { value - 0x10000 } else { value })
+}
+
+// A 32-bit big-endian number at `offset`.
+fn bigEndianInt32(bytes: Bytes, offset: i32): i32 {
+  return ((i32)bytes[offset] << 24) | ((i32)bytes[offset + 1] << 16) | ((i32)bytes[offset + 2] << 8)
+    | (i32)bytes[offset + 3]
 }
 
 // The lowest `digits` hexadecimal digits of a value, lower case.

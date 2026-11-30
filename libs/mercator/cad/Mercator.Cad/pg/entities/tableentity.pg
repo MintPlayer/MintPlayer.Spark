@@ -1,0 +1,335 @@
+// ACadSharp's TableEntity with its nested types (Entities/TableEntity*.cs @4ef6c6a, MIT), and the table content it
+// keeps its rows and columns in: LinkedData, LinkedTableData, FormattedTableData and TableContent (Objects/*.cs); see
+// libs/mercator/cad/NOTICE.md.
+//
+// Where ACadSharp differs:
+// - The nested types are named by their outer one where the name alone says little (TableCell, TableColumn,
+//   TableRow, TableCellContent, TableCellRange, …); the enums keep their names.
+// - Plain lists, without owners: ACadSharp's rows, columns, cells and contents track the table data that owns them,
+//   to swap their text styles and line types for the document's, and refuse one that belongs to another table.
+// - A new break data flows Right, where ACadSharp's is 0, which is no member (Polyglot#93).
+// - Names, descriptions and tooltips start empty, where ACadSharp's start null.
+import { List } from "std.collections"
+import { ObjectType } from "../types"
+import { XYZ, xyzZero } from "../math/points"
+import { NonGraphicalObject } from "../cadobject"
+import { CadValue, makeCadValueObject } from "../cadvalue"
+import { BlockRecord } from "../blocks/blockrecord"
+import { TableContentFormat, TableCellStyle, TableStyle, defaultTableStyle } from "../objects/tablestyle"
+import { Insert } from "./insert"
+
+// The DXF name of a table (ACadSharp's DxfFileToken.EntityTable). Being a module-level let, it also brings
+// `using static CadLib;` into the C# file, which the reads of the shared points in ../math/points need (Polyglot#91).
+let tableDxfName: string = "ACAD_TABLE"
+
+// How a broken table flows.
+enum BreakFlowDirection {
+  Right = 1,
+  Vertical = 2,
+  Left = 4
+}
+
+// The break options of a table.
+enum BreakOptionFlags {
+  None = 0,
+  EnableBreaks = 1,
+  RepeatTopLabels = 2,
+  RepeatBottomLabels = 4,
+  AllowManualPositions = 8,
+  AllowManualHeights = 16
+}
+
+// DXF 171 of a cell before R2010.
+enum CellType {
+  Unknown = 0,
+  Text = 1,
+  Block = 2
+}
+
+// DXF 90 of a cell content: what it holds.
+enum TableCellContentType {
+  Unknown = 0,
+  Value = 0x1,
+  Field = 0x2,
+  Block = 0x4
+}
+
+// DXF 90 of a cell.
+enum TableCellStateFlags {
+  None = 0x0,
+  ContentLocked = 0x1,
+  ContentReadOnly = 0x2,
+  Linked = 0x4,
+  ContentModifiedAfterUpdate = 0x8,
+  FormatLocked = 0x10,
+  FormatReadOnly = 0x20,
+  FormatModifiedAfterUpdate = 0x40
+}
+
+// The unit of a value.
+enum ValueUnitType {
+  NoUnits = 0,
+  Distance = 1,
+  Angle = 2,
+  Area = 4,
+  Volume = 8,
+  Currency = 0x10,
+  Percentage = 0x20
+}
+
+// DXF 93 of a table before R2010: which of its style's properties it overrides.
+enum TableOverrideFlags {
+  None = 0,
+  TitleSuppressed = 0x0001,
+  HeaderSuppressed = 0x02,
+  FlowDirection = 0x0004,
+  HorizontalCellMargin = 0x0008,
+  VerticalCellMargin = 0x0010,
+  TitleRowColor = 0x0020,
+  HeaderRowColor = 0x00040,
+  DataRowColor = 0x0080,
+  TitleRowFillNone = 0x0100,
+  HeaderRowFillNone = 0x0200,
+  DataRowFillNone = 0x0400,
+  TitleRowFillColor = 0x0800,
+  HeaderRowFillColor = 0x1000,
+  DataRowFillColor = 0x2000,
+  TitleRowAlign = 0x4000,
+  HeaderRowAlign = 0x8000,
+  DataRowAlign = 0x10000,
+  TitleTextStyle = 0x20000,
+  HeaderTextStyle = 0x40000,
+  DataTextStyle = 0x80000,
+  TitleRowHeight = 0x100000,
+  HeaderRowHeight = 0x200000,
+  DataRowHeight = 0x400000
+}
+
+// DXF 94, 95 and 96 of a table before R2010: which borders' colors, line weights and visibility it overrides.
+enum BorderOverrideFlags {
+  None = 0,
+  TitleHorizontalTop = 0x01,
+  TitleHorizontalInsert = 0x02,
+  TitleHorizontalBottom = 0x04,
+  TitleVerticalLeft = 0x8,
+  TitleVerticalInsert = 0x10,
+  TitleVerticalRight = 0x20,
+  HeaderHorizontalTop = 0x40,
+  HeaderHorizontalInsert = 0x80,
+  HeaderHorizontalBottom = 0x100,
+  HeaderVerticalLeft = 0x200,
+  HeaderVerticalInsert = 0x400,
+  HeaderVerticalRight = 0x800,
+  DataHorizontalTop = 0x1000,
+  DataHorizontalInsert = 0x2000,
+  DataHorizontalBottom = 0x4000,
+  DataVerticalLeft = 0x8000,
+  DataVerticalInsert = 0x10000,
+  DataVerticalRight = 0x20000
+}
+
+// A manual position of a table break.
+class TableBreakHeight {
+  var height: f64 = 0.0
+  var position: XYZ = xyzZero
+}
+
+// How a table breaks.
+class TableBreakData {
+  var breakSpacing: f64 = 0.0
+  var flags: BreakOptionFlags = BreakOptionFlags.None
+  var flowDirection: BreakFlowDirection = BreakFlowDirection.Right
+  let heights: List<TableBreakHeight> = List<TableBreakHeight>()
+}
+
+// The rows of one part of a broken table.
+class TableBreakRowRange {
+  var endRowIndex: i32 = 0
+  var position: XYZ = xyzZero
+  var startRowIndex: i32 = 0
+}
+
+// A named value of a cell, row or column.
+class TableCustomDataEntry {
+  var name: string = ""
+  let value: CadValue = CadValue()
+}
+
+// Where a cell's content sits.
+class TableCellContentGeometry {
+  var distanceTopLeft: XYZ = xyzZero
+  var distanceCenter: XYZ = xyzZero
+  var contentWidth: f64 = 0.0
+  var contentHeight: f64 = 0.0
+  var width: f64 = 0.0
+  var height: f64 = 0.0
+  var flags: i32 = 0
+}
+
+// A range of merged cells.
+class TableCellRange {
+  // DXF 93.
+  var bottomRowIndex: i32 = 0
+  // DXF 92.
+  var leftColumnIndex: i32 = 0
+  // DXF 94.
+  var rightColumnIndex: i32 = 0
+  // DXF 91.
+  var topRowIndex: i32 = 0
+}
+
+// One content of a cell: a value, a field or a block.
+class TableCellContent {
+  let cadValue: CadValue = CadValue()
+  // DXF 90.
+  var contentType: TableCellContentType = TableCellContentType.Unknown
+  let format: TableContentFormat = TableContentFormat()
+}
+
+// CellContent(BlockRecord): a content that holds the block, its value of type Unknown.
+fn makeBlockCellContent(block: BlockRecord): TableCellContent {
+  let content = TableCellContent()
+  content.cadValue.value = makeCadValueObject(block)
+  return content
+}
+
+// A cell of a table.
+class TableCell {
+  // DXF 174.
+  var autoFit: bool = false
+  // DXF 144.
+  var blockScale: f64 = 0.0
+  // DXF 176.
+  var borderHeight: i32 = 0
+  // DXF 175.
+  var borderWidth: i32 = 0
+  let contents: List<TableCellContent> = List<TableCellContent>()
+  // DXF 91.
+  var customData: i32 = 0
+  let customDataCollection: List<TableCustomDataEntry> = List<TableCustomDataEntry>()
+  // DXF 172.
+  var edgeFlags: i16 = 0i16
+  var geometry: TableCellContentGeometry? = null
+  // DXF 92.
+  var hasLinkedData: bool = false
+  // DXF 173.
+  var mergedValue: bool = false
+  // In radians (DXF 145).
+  var rotation: f64 = 0.0
+  // DXF 90.
+  var stateFlags: TableCellStateFlags = TableCellStateFlags.None
+  var style: TableCellStyle? = null
+  let styleOverride: TableCellStyle = TableCellStyle()
+  // DXF 300.
+  var toolTip: string = ""
+  // DXF 171.
+  var type: CellType = CellType.Unknown
+  // DXF 178.
+  var virtualEdgeFlag: i16 = 0i16
+
+  // The cell's one content; null when it has none or more than one.
+  fn content(): TableCellContent? {
+    if this.contents.count != 1 {
+      return null
+    }
+    return this.contents[0]
+  }
+
+  fn hasMultipleContent(): bool => this.contents.count > 1
+}
+
+// A row or a column of a table.
+abstract class TableComponent {
+  let cells: List<TableCell> = List<TableCell>()
+  var cellStyle: TableCellStyle? = null
+  let cellStyleOverride: TableCellStyle = TableCellStyle()
+  // DXF 90.
+  var customData: i32 = 0
+  let customDataCollection: List<TableCustomDataEntry> = List<TableCustomDataEntry>()
+}
+
+// A column of a table.
+class TableColumn : TableComponent {
+  // DXF 300.
+  var name: string = ""
+  // DXF 142.
+  var width: f64 = 1.0
+}
+
+// A row of a table.
+class TableRow : TableComponent {
+  // DXF 141.
+  var height: f64 = 1.0
+}
+
+// Data linked into a drawing.
+abstract class LinkedData : NonGraphicalObject {
+  // DXF 300.
+  var description: string = ""
+}
+
+// Linked data in rows and columns.
+abstract class LinkedTableData : LinkedData {
+  let columns: List<TableColumn> = List<TableColumn>()
+  let rows: List<TableRow> = List<TableRow>()
+}
+
+// Table data with cell styles and merged cells.
+abstract class FormattedTableData : LinkedTableData {
+  let cellStyleOverride: TableCellStyle = TableCellStyle()
+  let mergedCellRanges: List<TableCellRange> = List<TableCellRange>()
+}
+
+// The content of a table: its rows, columns and style.
+class TableContent : FormattedTableData {
+  // DXF 340.
+  var style: TableStyle = defaultTableStyle()
+  var styleOverride: TableStyle? = null
+
+  override fn objectType(): ObjectType => ObjectType.UNLISTED
+  override fn objectName(): string => "TABLECONTENT"
+}
+
+// A table: a block reference whose block draws the table, and the table content it was drawn from.
+class TableEntity : Insert {
+  let breakData: TableBreakData = TableBreakData()
+  let breakRowRanges: List<TableBreakRowRange> = List<TableBreakRowRange>()
+  let content: TableContent = TableContent()
+  // ACadSharp's HasBreadData.
+  var hasBreakData: bool = false
+  // DXF 11.
+  var horizontalDirection: XYZ = xyzZero
+  // DXF 94.
+  var overrideBorderColor: bool = false
+  // DXF 95.
+  var overrideBorderLineWeight: bool = false
+  // DXF 96.
+  var overrideBorderVisibility: bool = false
+  // DXF 93.
+  var overrideFlag: bool = false
+  // DXF 90.
+  var valueFlag: i32 = 0
+  // DXF 280.
+  var version: i16 = 0i16
+
+  override fn objectType(): ObjectType => ObjectType.UNLISTED
+  override fn objectName(): string => tableDxfName
+
+  fn columns(): List<TableColumn> => this.content.columns
+
+  fn rows(): List<TableRow> => this.content.rows
+
+  fn mergedCellRanges(): List<TableCellRange> => this.content.mergedCellRanges
+
+  fn cellStyleOverride(): TableCellStyle => this.content.cellStyleOverride
+
+  // DXF 342.
+  var style: TableStyle {
+    get => this.content.style
+    set(value) {
+      this.content.style = value
+    }
+  }
+
+  fn cell(row: i32, column: i32): TableCell => this.content.rows[row].cells[column]
+}

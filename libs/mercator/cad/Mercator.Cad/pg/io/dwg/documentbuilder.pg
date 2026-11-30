@@ -15,6 +15,10 @@
 // - Unknown entities and objects are never kept, as with ACadSharp's default KeepUnknownEntities and
 //   KeepUnknownNonGraphicalObjects (false).
 // - A notification has no exception attached, and a failure ACadSharp throws from the build is a notification here.
+// - A table's templates build what ACadSharp's readers drop (its value templates, a cell's style override, a content's
+//   format and block); a content's attributes have none, where ACadSharp's throws NotImplementedException. A table
+//   style finds its data, header and title cell styles by name through toUpper, where ACadSharp ignores case by
+//   OrdinalIgnoreCase.
 import "std.strings"
 import { List, Map, Set } from "std.collections"
 import { ObjectType } from "../../types"
@@ -36,6 +40,12 @@ import { Layout } from "../../objects/layout"
 import { Group } from "../../objects/group"
 import { XRecord, XRecordEntry, xRecordHandle } from "../../objects/xrecord"
 import { MultiLeaderStyle } from "../../objects/multileaderstyle"
+import {
+  TableCellBorder, TableCellStyle, TableContentFormat, TableStyle, tableDataCellStyleName, tableHeaderCellStyleName,
+  tableTitleCellStyleName
+} from "../../objects/tablestyle"
+import { CadValue, CadValueType, makeCadValueObject } from "../../cadvalue"
+import { TableCell, TableCellContent, TableComponent, TableEntity, makeBlockCellContent } from "../../entities/tableentity"
 import { SortEntitiesTable } from "../../objects/smallobjects"
 import { Entity } from "../../entities/entity"
 import { AttributeBase, AttributeDefinition, AttributeEntity, MText, TextEntity } from "../../entities/text"
@@ -251,7 +261,7 @@ class CadAttributeTemplate : CadTextEntityTemplate {
 }
 
 // CadInsertTemplate: an INSERT or MINSERT, its block, attributes and SEQEND.
-class CadInsertTemplate : CadEntityTemplate {
+open class CadInsertTemplate : CadEntityTemplate {
   let insert: Insert
   var hasAtts: bool = false
   var ownedObjectsCount: i32 = 0
@@ -733,6 +743,254 @@ class CadHatchTemplate : CadEntityTemplate {
     for pathTemplate in this.pathTemplates {
       this.hatch.paths.add(pathTemplate.path)
       pathTemplate.build(builder)
+    }
+  }
+}
+
+// CadValueTemplate: a value that refers to an object by its handle. ACadSharp's readers drop the template, so its
+// handles are never resolved; here the table's template keeps and builds them.
+class CadValueTemplate {
+  let value: CadValue
+  var valueHandle: i53? = null
+
+  constructor(value: CadValue) {
+    this.value = value
+  }
+
+  fn build(builder: DwgDocumentBuilder) {
+    let found = builder.cadObject(this.valueHandle)
+    if found != null {
+      this.value.valueType = CadValueType.Handle
+      this.value.value = makeCadValueObject(found)
+    }
+  }
+}
+
+// CadTableStyleTemplate.CellContentFormatTemplate: a content format and its text style.
+open class CadContentFormatTemplate {
+  let format: TableContentFormat
+  var textStyleHandle: i53? = null
+
+  constructor(format: TableContentFormat) {
+    this.format = format
+  }
+
+  open fn build(builder: DwgDocumentBuilder) {
+    let textStyle = builder.cadObject(this.textStyleHandle) as TextStyle
+    if textStyle != null {
+      this.format.textStyle = textStyle
+    } else if (this.textStyleHandle ?? 0) != 0 {
+      builder.notify(NotificationType.Warning,
+        "TextStyle table reference with handle: ${dwgHandleText(this.textStyleHandle)} | name:  not found for a content format")
+    }
+  }
+}
+
+// CadTableStyleTemplate.CadCellStyleTemplate: a cell style, its text style and its borders' line types.
+class CadCellStyleTemplate : CadContentFormatTemplate {
+  let cellStyle: TableCellStyle
+  // Each border read, with its line type's handle at the same index.
+  let borders: List<TableCellBorder> = List<TableCellBorder>()
+  let borderLineTypeHandles: List<i53> = List<i53>()
+
+  constructor(cellStyle: TableCellStyle) {
+    super(cellStyle)
+    this.cellStyle = cellStyle
+  }
+
+  override fn build(builder: DwgDocumentBuilder) {
+    super.build(builder)
+    for i in 0..this.borders.count {
+      let handle = this.borderLineTypeHandles[i]
+      if handle == 0 {
+        continue
+      }
+      let lineType = builder.cadObject(handle) as LineType
+      if lineType != null {
+        this.borders[i].lineType = lineType
+      }
+    }
+  }
+}
+
+// CadTableStyleTemplate: a table style and its cell styles. The data, header and title cell styles are the ones
+// named so, ignoring case through toUpper; the rest are its other cell styles.
+class CadTableStyleTemplate : CadTemplate {
+  let tableStyle: TableStyle
+  let cellStyleTemplates: List<CadCellStyleTemplate> = List<CadCellStyleTemplate>()
+  var tableCellStyleTemplate: CadCellStyleTemplate? = null
+
+  constructor(tableStyle: TableStyle) {
+    super(tableStyle)
+    this.tableStyle = tableStyle
+  }
+
+  override fn buildCore(builder: DwgDocumentBuilder) {
+    super.buildCore(builder)
+    let tableCellStyle = this.tableCellStyleTemplate
+    if tableCellStyle != null {
+      tableCellStyle.build(builder)
+    }
+    for item in this.cellStyleTemplates {
+      item.build(builder)
+    }
+    let dataStyle = this.cellStyleNamed(tableDataCellStyleName)
+    if dataStyle != null {
+      this.tableStyle.dataCellStyle = dataStyle
+    }
+    let headerStyle = this.cellStyleNamed(tableHeaderCellStyleName)
+    if headerStyle != null {
+      this.tableStyle.headerCellStyle = headerStyle
+    }
+    let titleStyle = this.cellStyleNamed(tableTitleCellStyleName)
+    if titleStyle != null {
+      this.tableStyle.titleCellStyle = titleStyle
+    }
+    for item in this.cellStyleTemplates {
+      let style = item.cellStyle
+      if style != dataStyle && style != headerStyle && style != titleStyle {
+        this.tableStyle.cellStyles.add(style)
+      }
+    }
+  }
+
+  // tryGetCellStyle: the first cell style with the name.
+  private fn cellStyleNamed(name: string): TableCellStyle? {
+    let wanted = name.toUpper()
+    for item in this.cellStyleTemplates {
+      if item.cellStyle.name.toUpper() == wanted {
+        return item.cellStyle
+      }
+    }
+    return null
+  }
+}
+
+// CadTableEntityTemplate.CadTableCellContentTemplate: a cell content, its value's object and its format's text style.
+// ACadSharp's ignores the block record of a block content; here the content's value holds it, as a block cell's does.
+class CadTableCellContentTemplate {
+  let content: TableCellContent
+  var blockRecordHandle: i53? = null
+  var fieldHandle: i53? = null
+  var formatTemplate: CadContentFormatTemplate? = null
+
+  constructor(content: TableCellContent) {
+    this.content = content
+  }
+
+  fn build(builder: DwgDocumentBuilder) {
+    let block = builder.cadObject(this.blockRecordHandle) as BlockRecord
+    if block != null {
+      this.content.cadValue.value = makeCadValueObject(block)
+    }
+    let format = this.formatTemplate
+    if format != null {
+      format.build(builder)
+    }
+  }
+}
+
+// CadTableEntityTemplate.CadTableCellTemplate: a cell, its block and its contents.
+class CadTableCellTemplate {
+  let cell: TableCell
+  let contentTemplates: List<CadTableCellContentTemplate> = List<CadTableCellContentTemplate>()
+  // Before R2010 the block (or, for a text cell, the field) of the cell; from R2010 its data link.
+  var blockRecordHandle: i53? = null
+  var styleId: i32 = 0
+  // The cell's style override from R2010, and its text style before; ACadSharp reads both and drops them.
+  var styleOverrideTemplate: CadCellStyleTemplate? = null
+  var textStyleOverrideHandle: i53? = null
+  var unknownHandle: i53? = null
+
+  constructor(cell: TableCell) {
+    this.cell = cell
+  }
+
+  fn build(builder: DwgDocumentBuilder) {
+    let block = builder.cadObject(this.blockRecordHandle) as BlockRecord
+    if block != null {
+      this.cell.contents.add(makeBlockCellContent(block))
+    } else if (this.blockRecordHandle ?? 0) != 0 {
+      builder.notify(NotificationType.None,
+        "Block record with handle ${dwgHandleText(this.blockRecordHandle)} not found for table cell.")
+    }
+    for contentTemplate in this.contentTemplates {
+      contentTemplate.build(builder)
+    }
+    let textStyle = builder.cadObject(this.textStyleOverrideHandle) as TextStyle
+    if textStyle != null {
+      this.cell.styleOverride.textStyle = textStyle
+    }
+    let styleOverride = this.styleOverrideTemplate
+    if styleOverride != null {
+      styleOverride.build(builder)
+    }
+  }
+}
+
+// CadTableEntityTemplate.CadTableComponentTemplate: a row or column, and the cell style its ID names.
+class CadTableComponentTemplate {
+  let component: TableComponent
+  var cellStyleTemplate: CadCellStyleTemplate? = null
+  var styleId: i32 = 0
+
+  constructor(component: TableComponent) {
+    this.component = component
+  }
+
+  fn build(builder: DwgDocumentBuilder, style: TableStyle) {
+    if this.styleId == 1 {
+      this.component.cellStyle = style.titleCellStyle
+    } else if this.styleId == 2 {
+      this.component.cellStyle = style.headerCellStyle
+    } else if this.styleId == 3 {
+      this.component.cellStyle = style.dataCellStyle
+    }
+    let template = this.cellStyleTemplate
+    if template != null {
+      template.build(builder)
+    }
+  }
+}
+
+// CadTableEntityTemplate: a table, its style, cells, rows and columns, and the objects its values refer to.
+class CadTableEntityTemplate : CadInsertTemplate {
+  let table: TableEntity
+  let cellTemplates: List<CadTableCellTemplate> = List<CadTableCellTemplate>()
+  let componentTemplates: List<CadTableComponentTemplate> = List<CadTableComponentTemplate>()
+  let fieldHandles: List<i53> = List<i53>()
+  let valueTemplates: List<CadValueTemplate> = List<CadValueTemplate>()
+  var cellStyleTemplate: CadCellStyleTemplate? = null
+  var nullHandle: i53? = null
+  var styleHandle: i53? = null
+
+  constructor(table: TableEntity) {
+    super(table)
+    this.table = table
+  }
+
+  override fn buildCore(builder: DwgDocumentBuilder) {
+    super.buildCore(builder)
+    let styleTemplate = builder.tableStyleTemplate(this.styleHandle)
+    if styleTemplate != null {
+      this.table.style = styleTemplate.tableStyle
+      styleTemplate.build(builder)
+    } else {
+      builder.notify(NotificationType.Warning,
+        "[TableStyle] ${dwgHandleText(this.styleHandle)} not found for table with handle ${this.table.handle}")
+    }
+    for cellTemplate in this.cellTemplates {
+      cellTemplate.build(builder)
+    }
+    for component in this.componentTemplates {
+      component.build(builder, this.table.style)
+    }
+    for valueTemplate in this.valueTemplates {
+      valueTemplate.build(builder)
+    }
+    let cellStyle = this.cellStyleTemplate
+    if cellStyle != null {
+      cellStyle.build(builder)
     }
   }
 }
@@ -1333,6 +1591,10 @@ class DwgDocumentBuilder {
   // GetObjectTemplate<CadEntityTemplate>: the entity template with the handle; null for none, and for a template of
   // another kind, where ACadSharp's cast throws.
   fn entityTemplate(handle: i53): CadEntityTemplate? => this.templates.get(handle) as CadEntityTemplate
+
+  // TryGetObjectTemplate<CadTableStyleTemplate>: the table style template with the handle; null for none, for 0, and
+  // for a template of another kind.
+  fn tableStyleTemplate(handle: i53?): CadTableStyleTemplate? => this.templates.get(handle ?? 0) as CadTableStyleTemplate
 
   // getEntitiesCollection: the entities from `first` to `end`, each followed by its next entity, or by the one with
   // the next handle when it names none.
