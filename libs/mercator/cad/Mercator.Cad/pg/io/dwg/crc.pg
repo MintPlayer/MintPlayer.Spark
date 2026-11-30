@@ -2,7 +2,7 @@
 // CRC32StreamHandler.cs and DwgCheckSumCalculator.cs (@4ef6c6a, MIT; see libs/mercator/cad/NOTICE.md).
 import { Bytes } from "std.binary"
 
-// Generated from ACadSharp IO/DWG/CRC.cs @4ef6c6a by gen-crc-tables.mjs; do not edit by hand.
+// Generated from ACadSharp IO/DWG/CRC.cs @4ef6c6a by libs/mercator/cad/tools/gen-crc-tables.mjs; do not edit by hand.
 
 // CRC.Crc32Table: the reflected CRC-32 (0xEDB88320) table used by the AC18 file header and pages.
 let crc32Table: u32[] = [
