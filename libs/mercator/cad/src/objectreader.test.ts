@@ -1,28 +1,41 @@
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import {
+  AcdbPlaceHolder,
   Arc,
   AttributeBase,
+  BookColor,
   CadDictionary,
+  CadDictionaryWithDefault,
   CadObject,
   Circle,
   Color,
+  DictionaryVariable,
   DimensionStyle,
   Ellipse,
   Entity,
   Face3D,
+  Group,
+  ImageDefinition,
+  ImageDefinitionReactor,
   Insert,
+  Layout,
   Line,
   LwPolyline,
   MLineStyle,
   MText,
+  MultiLeaderStyle,
   NotificationType,
+  PlotSettings,
   Point,
   PolyfaceMesh,
   Polyline,
   Polyline2D,
+  RasterVariables,
   Ray,
+  Scale,
   Solid,
+  SortEntitiesTable,
   Spline,
   TableEntry,
   TextEntity,
@@ -30,6 +43,7 @@ import {
   VPort,
   View,
   XLine,
+  XRecord,
   readDwg,
 } from './index';
 
@@ -61,6 +75,22 @@ interface DxfEntity {
   layer: string;
   // Each group code's values, in the order they come.
   codes: Map<number, string[]>;
+  // Every group after the record's 0, in order.
+  pairs: [number, string][];
+}
+
+// The groups of one subclass of a record (from its 100 marker to the next), as a record of their own: LAYOUT's
+// AcDbPlotSettings and AcDbLayout use the same codes for different things.
+function subclass(record: DxfEntity, marker: string): DxfEntity {
+  const pairs: [number, string][] = [];
+  let inside = false;
+  for (const [code, value] of record.pairs) {
+    if (code === 100) inside = value.trim() === marker;
+    else if (inside) pairs.push([code, value]);
+  }
+  const codes = new Map<number, string[]>();
+  for (const [code, value] of pairs) codes.set(code, [...(codes.get(code) ?? []), value]);
+  return { ...record, codes, pairs };
 }
 
 // The slice's entities of an ASCII DXF, from its ENTITIES and BLOCKS sections.
@@ -72,12 +102,46 @@ const dxfEntities = (text: string) =>
 
 // The table entries the reader has, from the TABLES section, and the objects, from the OBJECTS section.
 const tableTypes = new Set(['DIMSTYLE', 'UCS', 'VIEW', 'VPORT']);
-const objectTypes = new Set(['MLINESTYLE']);
+const objectTypes = new Set([
+  'MLINESTYLE',
+  'LAYOUT',
+  'PLOTSETTINGS',
+  'GROUP',
+  'MLEADERSTYLE',
+  'XRECORD',
+  'ACDBPLACEHOLDER',
+  'ACDBDICTIONARYWDFLT',
+  'DICTIONARYVAR',
+  'SCALE',
+  'SORTENTSTABLE',
+  'DBCOLOR',
+  'IMAGEDEF',
+  'IMAGEDEF_REACTOR',
+  'RASTERVARIABLES',
+]);
 const dxfTableRecords = (text: string) =>
   dxfRecords(
     text,
     (section, type) => (section === 'TABLES' && tableTypes.has(type)) || (section === 'OBJECTS' && objectTypes.has(type)),
   );
+
+// The name of each dictionary entry of an ASCII DXF, by the entry's handle. AutoCAD gave some objects new handles when
+// it wrote the twins (sample_AC1015's INDEXCTL variable is 10F5 in the DWG, 1485 in the DXF); the name finds them.
+function dxfDictionaryEntryNames(text: string): Map<number, string> {
+  const names = new Map<number, string>();
+  const dictionaries = dxfRecords(
+    text,
+    (section, type) => section === 'OBJECTS' && (type === 'DICTIONARY' || type === 'ACDBDICTIONARYWDFLT'),
+  );
+  for (const dictionary of dictionaries) {
+    let name = '';
+    for (const [code, value] of subclass(dictionary, 'AcDbDictionary').pairs) {
+      if (code === 3) name = value;
+      else if (code === 350 || code === 360) names.set(parseInt(value.trim(), 16), name);
+    }
+  }
+  return names;
+}
 
 // The records of an ASCII DXF that `accept` takes, by section and type.
 function dxfRecords(text: string, accept: (section: string, type: string) => boolean): DxfEntity[] {
@@ -98,7 +162,7 @@ function dxfRecords(text: string, accept: (section: string, type: string) => boo
       const name = value.trim();
       if (name === 'SECTION') expectSectionName = true;
       else if (name === 'ENDSEC') section = '';
-      else if (accept(section, name)) current = { type: name, handle: 0, owner: 0, layer: '', codes: new Map() };
+      else if (accept(section, name)) current = { type: name, handle: 0, owner: 0, layer: '', codes: new Map(), pairs: [] };
       continue;
     }
     if (expectSectionName && code === 2) {
@@ -107,9 +171,12 @@ function dxfRecords(text: string, accept: (section: string, type: string) => boo
       continue;
     }
     if (!current) continue;
+    current.pairs.push([code, value]);
     if (code === 102) inGroup = value.trim().startsWith('{');
-    // A DIMSTYLE's handle is a 105.
-    else if (code === 5 || (code === 105 && current.type === 'DIMSTYLE')) current.handle = parseInt(value.trim(), 16);
+    // A DIMSTYLE's handle is a 105. A SORTENTSTABLE's later 5s are its sort handles.
+    else if ((code === 5 || (code === 105 && current.type === 'DIMSTYLE')) && current.handle === 0) {
+      current.handle = parseInt(value.trim(), 16);
+    }
     else if (code === 330 && !inGroup && current.owner === 0) current.owner = parseInt(value.trim(), 16);
     else if (code === 8) current.layer = value.trim();
     const values = current.codes.get(code) ?? [];
@@ -318,11 +385,10 @@ const degrees = (radians: number) => (radians * 180) / Math.PI;
 const rgbOf = (color: Color) => (color.r << 16) | (color.g << 8) | color.b;
 const handleOf = (dxf: DxfEntity, code: number) => parseInt(str(dxf, code) || '0', 16);
 
-// What differs between a table entry or object read from the DWG and its DXF twin; empty when they agree. A code the
-// DXF leaves out is not compared: AutoCAD writes only some of a dimension style's defaults.
-function tableDifferences(found: CadObject, dxf: DxfEntity): string[] {
-  const diffs: string[] = [];
-  const point = (label: string, actual: { x: number; y: number; z?: number }, code: number) => {
+// The comparisons of a record's (or subclass's) codes, each adding what differs to `diffs`. A code the DXF leaves out
+// is not compared: AutoCAD writes only some of a dimension style's defaults.
+function comparer(dxf: DxfEntity, diffs: string[]) {
+  const point =(label: string, actual: { x: number; y: number; z?: number }, code: number) => {
     if (!dxf.codes.has(code)) return;
     const z = dxf.codes.has(code + 20) ? num(dxf, code + 20) : 0;
     const x = num(dxf, code);
@@ -351,7 +417,35 @@ function tableDifferences(found: CadObject, dxf: DxfEntity): string[] {
       diffs.push(`${label} ${actual?.handle ?? 0} != ${handleOf(dxf, code)}`);
     }
   };
+  // A color as a raw 32-bit value (a multileader style's 91, 93, 94): the method in the high byte (C0 ByLayer, C1
+  // ByBlock, C2 RGB, C3 index), the value in the low bytes.
+  const rawColor = (label: string, actual: Color, code: number) => {
+    if (!dxf.codes.has(code)) return;
+    const raw = num(dxf, code) >>> 0;
+    const method = raw >>> 24;
+    const expected = method === 0xc0 ? 'index 256' : method === 0xc1 ? 'index 0' : method === 0xc2 ? `RGB ${raw & 0xffffff}` : `index ${raw & 0xff}`;
+    const found = actual.isTrueColor ? `RGB ${rgbOf(actual)}` : `index ${actual.index}`;
+    if (found !== expected) diffs.push(`${label} ${found} != ${expected}`);
+  };
+  return { point, value, text, color, reference, rawColor };
+}
+
+// What the reader knows besides the object, for the comparisons that need it: the handles of the entities it read,
+// and every object the document reaches.
+interface Read {
+  entities: Set<number>;
+  objects: Map<number, CadObject>;
+}
+
+// What differs between a table entry or object read from the DWG and its DXF twin; empty when they agree.
+function tableDifferences(found: CadObject, dxf: DxfEntity, read: Read): string[] {
+  const diffs: string[] = [];
+  const { point, value, text, color, reference } = comparer(dxf, diffs);
   if (found instanceof TableEntry) text('name', found.name, 2);
+  // An owner the reader does not have yet (an IMAGEDEF_REACTOR's IMAGE) is not compared.
+  else if (read.objects.has(dxf.owner) && (found.owner?.handle ?? 0) !== dxf.owner) {
+    diffs.push(`owner ${found.owner?.handle} != ${dxf.owner}`);
+  }
   switch (dxf.type) {
     case 'DIMSTYLE': {
       if (!(found instanceof DimensionStyle)) return ['not a DimensionStyle'];
@@ -534,7 +628,288 @@ function tableDifferences(found: CadObject, dxf: DxfEntity): string[] {
       });
       break;
     }
+    case 'PLOTSETTINGS':
+    case 'LAYOUT': {
+      if (!(found instanceof PlotSettings) || (dxf.type === 'LAYOUT') !== found instanceof Layout) {
+        return [`not a ${dxf.type}`];
+      }
+      const p = comparer(subclass(dxf, 'AcDbPlotSettings'), diffs);
+      p.text('page name', found.pageName, 1);
+      p.text('printer', found.systemPrinterName, 2);
+      p.text('paper size', found.paperSize, 4);
+      p.text('plot view', found.plotViewName, 6);
+      p.text('style sheet', found.styleSheet, 7);
+      const plotNumbers: [string, number, number][] = [
+        ['left margin', 40, found.unprintableMargin.left],
+        ['bottom margin', 41, found.unprintableMargin.bottom],
+        ['right margin', 42, found.unprintableMargin.right],
+        ['top margin', 43, found.unprintableMargin.top],
+        ['paper width', 44, found.paperWidth],
+        ['paper height', 45, found.paperHeight],
+        ['plot origin x', 46, found.plotOriginX],
+        ['plot origin y', 47, found.plotOriginY],
+        ['window lower left x', 48, found.windowLowerLeftX],
+        ['window lower left y', 49, found.windowLowerLeftY],
+        ['window upper right x', 140, found.windowUpperLeftX],
+        ['window upper right y', 141, found.windowUpperLeftY],
+        ['numerator', 142, found.numeratorScale],
+        ['denominator', 143, found.denominatorScale],
+        ['flags', 70, found.flags],
+        ['paper units', 72, found.paperUnits],
+        ['rotation', 73, found.paperRotation],
+        ['plot type', 74, found.plotType],
+        ['standard scale type', 75, found.scaledFit],
+        ['shade plot mode', 76, found.shadePlotMode],
+        ['shade plot resolution', 77, found.shadePlotResolutionMode],
+        ['shade plot DPI', 78, found.shadePlotDpi],
+        ['standard scale', 147, found.standardScale],
+        ['paper image origin x', 148, found.paperImageOrigin.x],
+        ['paper image origin y', 149, found.paperImageOrigin.y],
+      ];
+      for (const [label, code, actual] of plotNumbers) p.value(label, actual, code);
+      if (found instanceof Layout) {
+        const l = comparer(subclass(dxf, 'AcDbLayout'), diffs);
+        l.text('name', found.name, 1);
+        l.value('layout flags', found.layoutFlags, 70);
+        l.value('tab order', found.tabOrder, 71);
+        l.point('min limits', found.minLimits, 10);
+        l.point('max limits', found.maxLimits, 11);
+        l.point('insertion base', found.insertionBasePoint, 12);
+        l.point('origin', found.origin, 13);
+        l.point('min extents', found.minExtents, 14);
+        l.point('max extents', found.maxExtents, 15);
+        l.point('x axis', found.xAxis, 16);
+        l.point('y axis', found.yAxis, 17);
+        l.value('elevation', found.elevation, 146);
+        l.value('UCS orthographic type', found.ucsOrthographicType, 76);
+        l.reference('block record', found.associatedBlock, 330);
+        l.reference('named UCS', found.ucs, 345);
+        l.reference('base UCS', found.baseUcs, 346);
+      }
+      break;
+    }
+    case 'GROUP': {
+      if (!(found instanceof Group)) return ['not a Group'];
+      const sub = subclass(dxf, 'AcDbGroup');
+      const g = comparer(sub, diffs);
+      g.text('description', found.description, 300);
+      g.value('selectable', found.selectable, 71);
+      // The entities the reader has; a group leaves out those it does not.
+      const expected = (sub.codes.get(340) ?? []).map(h => parseInt(h.trim(), 16)).filter(h => read.entities.has(h));
+      const actual = found.entities.map(e => e.handle);
+      if (actual.join(',') !== expected.join(',')) diffs.push(`entities ${actual} != ${expected}`);
+      break;
+    }
+    case 'MLEADERSTYLE': {
+      if (!(found instanceof MultiLeaderStyle)) return ['not a MultiLeaderStyle'];
+      const m = comparer(subclass(dxf, 'AcDbMLeaderStyle'), diffs);
+      const s = found;
+      const numbers: [string, number, number | boolean][] = [
+        ['content type', 170, s.contentType],
+        ['multileader draw order', 171, s.multiLeaderDrawOrder],
+        ['leader draw order', 172, s.leaderDrawOrder],
+        ['max leader points', 90, s.maxLeaderSegmentsPoints],
+        ['first segment angle', 40, s.firstSegmentAngleConstraint],
+        ['second segment angle', 41, s.secondSegmentAngleConstraint],
+        ['path type', 173, s.pathType],
+        ['leader line weight', 92, s.leaderLineWeight],
+        ['enable landing', 290, s.enableLanding],
+        ['landing gap', 42, s.landingGap],
+        ['enable dogleg', 291, s.enableDogleg],
+        ['landing distance', 43, s.landingDistance],
+        ['arrowhead size', 44, s.arrowheadSize],
+        ['text left attachment', 174, s.textLeftAttachment],
+        ['text right attachment', 178, s.textRightAttachment],
+        ['text angle', 175, s.textAngle],
+        ['text alignment', 176, s.textAlignment],
+        ['text height', 45, s.textHeight],
+        ['text frame', 292, s.textFrame],
+        ['text align always left', 297, s.textAlignAlwaysLeft],
+        ['align space', 46, s.alignSpace],
+        ['block scale x', 47, s.blockContentScale.x],
+        ['block scale y', 49, s.blockContentScale.y],
+        ['block scale z', 140, s.blockContentScale.z],
+        ['enable block scale', 293, s.enableBlockContentScale],
+        ['block rotation', 141, degrees(s.blockContentRotation)],
+        ['enable block rotation', 294, s.enableBlockContentRotation],
+        ['block connection', 177, s.blockContentConnection],
+        ['scale factor', 142, s.scaleFactor],
+        ['property changed', 295, s.overwritePropertyValue],
+        ['annotative', 296, s.isAnnotative],
+        ['break gap', 143, s.breakGapSize],
+        ['text attachment direction', 271, s.textAttachmentDirection],
+        ['text bottom attachment', 272, s.textBottomAttachment],
+        ['text top attachment', 273, s.textTopAttachment],
+        ['flag 298', 298, s.unknownFlag298],
+      ];
+      for (const [label, code, actual] of numbers) m.value(label, actual, code);
+      m.text('description', s.description, 3);
+      m.text('default text', s.defaultTextContents, 300);
+      m.rawColor('line color', s.lineColor, 91);
+      m.rawColor('text color', s.textColor, 93);
+      m.rawColor('block color', s.blockContentColor, 94);
+      m.reference('leader line type', s.leaderLineType, 340);
+      m.reference('arrowhead', s.arrowhead, 341);
+      m.reference('text style', s.textStyle, 342);
+      m.reference('block', s.blockContent, 343);
+      break;
+    }
+    case 'IMAGEDEF': {
+      if (!(found instanceof ImageDefinition)) return ['not an ImageDefinition'];
+      const d = comparer(subclass(dxf, 'AcDbRasterImageDef'), diffs);
+      d.value('class version', found.classVersion, 90);
+      d.text('file name', found.fileName, 1);
+      d.point('size', found.size, 10);
+      d.point('pixel size', found.defaultSize, 11);
+      d.value('loaded', found.isLoaded, 280);
+      d.value('units', found.units, 281);
+      break;
+    }
+    case 'IMAGEDEF_REACTOR':
+      if (!(found instanceof ImageDefinitionReactor)) return ['not an ImageDefinitionReactor'];
+      comparer(subclass(dxf, 'AcDbRasterImageDefReactor'), diffs).value('class version', found.classVersion, 90);
+      break;
+    case 'RASTERVARIABLES': {
+      if (!(found instanceof RasterVariables)) return ['not a RasterVariables'];
+      const r = comparer(subclass(dxf, 'AcDbRasterVariables'), diffs);
+      r.value('class version', found.classVersion, 90);
+      r.value('display frame', found.isDisplayFrameShown, 70);
+      r.value('display quality', found.displayQuality, 71);
+      r.value('units', found.units, 72);
+      break;
+    }
+    case 'SCALE': {
+      if (!(found instanceof Scale)) return ['not a Scale'];
+      const c = comparer(subclass(dxf, 'AcDbScale'), diffs);
+      c.text('name', found.name, 300);
+      c.value('paper units', found.paperUnits, 140);
+      c.value('drawing units', found.drawingUnits, 141);
+      c.value('unit scale', found.isUnitScale, 290);
+      break;
+    }
+    case 'DICTIONARYVAR': {
+      if (!(found instanceof DictionaryVariable)) return ['not a DictionaryVariable'];
+      const v = comparer(subclass(dxf, 'DictionaryVariables'), diffs);
+      v.value('schema number', found.objectSchemaNumber, 280);
+      v.text('value', found.value, 1);
+      break;
+    }
+    case 'DBCOLOR': {
+      if (!(found instanceof BookColor)) return ['not a BookColor'];
+      const c = comparer(subclass(dxf, 'AcDbColor'), diffs);
+      c.color('color', found.color, 62, 420);
+      c.text('name', found.name, 430);
+      break;
+    }
+    case 'ACDBDICTIONARYWDFLT': {
+      if (!(found instanceof CadDictionaryWithDefault)) return ['not a CadDictionaryWithDefault'];
+      comparer(subclass(dxf, 'AcDbDictionaryWithDefault'), diffs).reference('default entry', found.defaultEntry, 340);
+      const names = (subclass(dxf, 'AcDbDictionary').codes.get(3) ?? []).map(n => n.trim());
+      if (found.entryNames().join('|') !== names.join('|')) diffs.push(`entries ${found.entryNames()} != ${names}`);
+      break;
+    }
+    case 'ACDBPLACEHOLDER':
+      if (!(found instanceof AcdbPlaceHolder)) return ['not an AcdbPlaceHolder'];
+      break;
+    case 'SORTENTSTABLE': {
+      if (!(found instanceof SortEntitiesTable)) return ['not a SortEntitiesTable'];
+      const sub = subclass(dxf, 'AcDbSortentsTable');
+      comparer(sub, diffs).reference('block', found.blockOwner, 330);
+      // Entity (331) and sort handle (5) pairs, of the entities the reader has.
+      const entities = sub.codes.get(331) ?? [];
+      const sorts = sub.codes.get(5) ?? [];
+      const expected = entities
+        .map((e, i) => `${parseInt(e.trim(), 16)}:${parseInt(sorts[i]?.trim() ?? '0', 16)}`)
+        .filter(pair => read.entities.has(Number(pair.split(':')[0])));
+      const actual = found.sorters.map(s => `${s.entity.handle}:${s.sortHandle}`);
+      if (actual.join(',') !== expected.join(',')) diffs.push(`sorters ${actual} != ${expected}`);
+      break;
+    }
+    case 'XRECORD': {
+      if (!(found instanceof XRecord)) return ['not an XRecord'];
+      diffs.push(...xRecordDifferences(found, subclass(dxf, 'AcDbXrecord'), perSaveXRecordCodes.get(found.name)));
+      break;
+    }
   }
+  return diffs;
+}
+
+// The XRecords AutoCAD rewrites on every save, so the DWG's and its twin's differ: by entry name, the codes that are
+// not compared, or 'all' when the twin holds a different list.
+const perSaveXRecordCodes = new Map<string, ReadonlySet<number> | 'all'>([
+  // The last save's GUIDs (300–302) and file name (303).
+  ['ACAD_LAST_SAVED_VERSION_INFO', new Set([300, 301, 302, 303])],
+  // The total editing time in days (40) grows with each save: sample_AC1015's DWG has 0.402396, its twin 0.402407.
+  ['DWGPROPS', new Set([40])],
+  // The objects to recompose: the AC1024–AC1032 twins put their table style (87) ahead of the DWG's handles, which
+  // the DWG's data length leaves no room for.
+  ['ACDB_RECOMPOSE_DATA', 'all'],
+]);
+
+// An XRecord's entries against its twin's groups: from R2000 on, the first 280 is the cloning flag. A code in
+// `skipped` is matched but its value is not compared; with 'all', only the cloning flag is.
+function xRecordDifferences(found: XRecord, sub: DxfEntity, skipped: ReadonlySet<number> | 'all' | undefined): string[] {
+  const pairs = [...sub.pairs];
+  const diffs: string[] = [];
+  if (pairs.length > 0 && pairs[0][0] === 280) {
+    const [, flags] = pairs.shift()!;
+    if (found.cloningFlags !== Number(flags)) diffs.push(`cloning flags ${found.cloningFlags} != ${Number(flags)}`);
+  }
+  if (skipped === 'all') return diffs;
+  let at = 0;
+  found.entries.forEach((entry, i) => {
+    const label = `entry ${i} (${entry.code})`;
+    if (at >= pairs.length) {
+      diffs.push(`${label}: past the twin's ${pairs.length} groups`);
+      return;
+    }
+    const [code, raw] = pairs[at++];
+    if (code !== entry.code) {
+      diffs.push(`${label}: code != ${code}`);
+      return;
+    }
+    if (skipped?.has(code)) return;
+    const v = entry.value;
+    let actual: string;
+    let expected = raw.trim();
+    switch (v.tag) {
+      case 'XRecordString':
+        actual = v.value;
+        expected = caretDecoded(raw);
+        break;
+      case 'XRecordPoint': {
+        actual = `${v.value.x},${v.value.y},${v.value.z}`;
+        const ys = pairs[at]?.[0] === code + 10 ? pairs[at++][1] : '0';
+        const zs = pairs[at]?.[0] === code + 20 ? pairs[at++][1] : '0';
+        const [x, y, z] = [raw, ys, zs].map(Number);
+        if (close(v.value.x, x) && close(v.value.y, y) && close(v.value.z, z)) return;
+        expected = `${x},${y},${z}`;
+        break;
+      }
+      case 'XRecordReal':
+        if (close(v.value, Number(raw))) return;
+        actual = `${v.value}`;
+        break;
+      case 'XRecordBool':
+        actual = v.value ? '1' : '0';
+        break;
+      case 'XRecordInt64':
+        actual = v.value.toString();
+        break;
+      case 'XRecordChunk':
+        actual = [...v.value].map(b => b.toString(16).padStart(2, '0').toUpperCase()).join('');
+        break;
+      case 'XRecordHandle':
+        actual = `${v.handle}`;
+        expected = `${parseInt(raw.trim(), 16)}`;
+        break;
+      default:
+        actual = `${v.value}`;
+        expected = `${Number(raw)}`;
+    }
+    if (actual !== expected) diffs.push(`${label}: ${shown(actual)} != ${shown(expected)}`);
+  });
+  if (at < pairs.length) diffs.push(`${pairs.length - at} groups of the twin not read`);
   return diffs;
 }
 
@@ -613,7 +988,7 @@ describe('DWG object reader (objectreader.pg, TypeScript build)', () => {
     expect([...sliceTypes].filter(type => !comparedTypes.has(type))).toEqual([]);
   });
 
-  it.skipIf(!samples)('reads the table entries and multiline styles of the sample DWGs as their DXF twins have them', () => {
+  it.skipIf(!samples)('reads the table entries and objects of the sample DWGs as their DXF twins have them', () => {
     const comparedTypes = new Set<string>();
     const mismatches: string[] = [];
     for (const name of dwgs) {
@@ -622,30 +997,57 @@ describe('DWG object reader (objectreader.pg, TypeScript build)', () => {
       const version = new TextDecoder('ascii').decode(data.subarray(0, 6));
       if (version === 'AC1021' || !existsSync(twin)) continue;
       const { document } = readDwg(data);
+      // Every object the document reaches: the table entries, the blocks and their entities, the root dictionary, and
+      // from each of them its extension dictionary, a dictionary's entries and the reactors.
       const byHandle = new Map<number, CadObject>();
-      for (const table of [document.dimensionStyles, document.ucss, document.views, document.vports]) {
-        for (const entry of table.entries()) byHandle.set(entry.handle, entry);
+      const entities = new Set<number>();
+      const visit = (object: CadObject | null) => {
+        if (!object || byHandle.has(object.handle)) return;
+        byHandle.set(object.handle, object);
+        visit(object.xDictionary);
+        for (const reactor of object.reactors ?? []) visit(reactor);
+        if (object instanceof CadDictionary) for (const entry of object.entries()) visit(entry);
+      };
+      for (const table of [document.dimensionStyles, document.ucss, document.views, document.vports, document.layers,
+        document.lineTypes, document.textStyles, document.appIds]) {
+        for (const entry of table.entries()) visit(entry);
       }
-      const mLineStyles = document.rootDictionary?.get('ACAD_MLINESTYLE');
-      if (mLineStyles instanceof CadDictionary) {
-        for (const style of mLineStyles.entries()) byHandle.set(style.handle, style);
+      for (const record of document.blockRecords.entries()) {
+        visit(record);
+        for (const entity of record.entities) {
+          entities.add(entity.handle);
+          visit(entity);
+        }
       }
+      visit(document.rootDictionary);
       const encoding = version >= 'AC1021' ? 'utf-8' : 'windows-1252';
-      const expected = dxfTableRecords(new TextDecoder(encoding).decode(readFileSync(twin)));
+      const text = new TextDecoder(encoding).decode(readFileSync(twin));
+      const expected = dxfTableRecords(text);
+      const entryNames = dxfDictionaryEntryNames(text);
       for (const dxf of expected) {
         const label = `${name} ${dxf.type} ${dxf.handle.toString(16).toUpperCase()}`;
-        const found = byHandle.get(dxf.handle);
+        let found = byHandle.get(dxf.handle);
+        // An entry the twin gave a new handle: by its name in the same dictionary.
+        const dictionary = byHandle.get(dxf.owner);
+        const entryName = entryNames.get(dxf.handle);
+        if (!found && dictionary instanceof CadDictionary && entryName !== undefined) {
+          found = dictionary.get(entryName) ?? undefined;
+        }
         if (!found) {
-          mismatches.push(`${label}: not read`);
+          // An object under one the reader does not have yet (an XRECORD in an unread entity's extension dictionary,
+          // the reactor of an IMAGE) is not reached.
+          if (!byHandle.has(dxf.owner) && !tableTypes.has(dxf.type)) continue;
+          mismatches.push(`${label}: not read${entryName === undefined ? '' : ` (${entryName})`}`);
           continue;
         }
-        const diffs = tableDifferences(found, dxf);
+        const diffs = tableDifferences(found, dxf, { entities, objects: byHandle });
         if (diffs.length > 0) mismatches.push(`${label}: ${diffs.join('; ')}`);
         comparedTypes.add(dxf.type);
       }
     }
     expect(mismatches).toEqual([]);
-    // Every type met its twin at least once, but UCS: the samples' UCS tables are empty.
-    expect([...tableTypes, ...objectTypes].filter(type => type !== 'UCS' && !comparedTypes.has(type))).toEqual([]);
+    // Every type met its twin at least once, but UCS and PLOTSETTINGS: the samples have none.
+    const absent = new Set(['UCS', 'PLOTSETTINGS']);
+    expect([...tableTypes, ...objectTypes].filter(type => !absent.has(type) && !comparedTypes.has(type))).toEqual([]);
   });
 });

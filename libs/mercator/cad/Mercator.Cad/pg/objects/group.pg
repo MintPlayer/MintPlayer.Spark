@@ -1,0 +1,29 @@
+// ACadSharp's Group (Objects/Group.cs @4ef6c6a, MIT; see libs/mercator/cad/NOTICE.md).
+//
+// Where ACadSharp differs: the entities are a plain list; adding one does not make the group its reactor, the
+// reader does.
+import "std.strings"
+import { List } from "std.collections"
+import { ObjectType } from "../types"
+import { NonGraphicalObject } from "../cadobject"
+import { Entity } from "../entities/entity"
+
+// The prefix of an unnamed group's name. Being a module-level let, it also brings `using static CadLib;` into the C#
+// file (Polyglot#91).
+let groupUnnamedPrefix: string = "*"
+
+// A named selection of entities, kept in the ACAD_GROUP dictionary.
+class Group : NonGraphicalObject {
+  // DXF 300.
+  var description: string = ""
+  // DXF 340, one per entity.
+  let entities: List<Entity> = List<Entity>()
+  // DXF 71: whether picking one entity selects the group.
+  var selectable: bool = true
+
+  override fn objectType(): ObjectType => ObjectType.GROUP
+  override fn objectName(): string => "GROUP"
+
+  // DXF 70: a group without a name, or one whose name starts with *.
+  fn isUnnamed(): bool => this.name.trimAscii().isEmpty() || this.name.startsWith(groupUnnamedPrefix)
+}

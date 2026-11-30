@@ -34,11 +34,11 @@ function __pgByteSet(b: Uint8Array, i: number, v: number): void {
 import { ACadVersion, ObjectType } from "../../types";
 import { NotificationType } from "../notification";
 import { XY, XYZ } from "../../math/points";
-import { Transparency, colorDefault, Color } from "../../color";
+import { Color, Transparency, colorDefault } from "../../color";
 import { LineWeightType, lineWeightFromIndex } from "../../lineweight";
 import { AngularUnitFormat, LinearUnitFormat, UnitsType } from "../../units";
 import type { ExtendedDataRecord } from "../../cadobject";
-import { AppId, CadDictionary, CadObject, DictionaryCloningFlags, StandardFlags, TableEntry, UnknownNonGraphicalObject, makeExtendedDataBinaryChunk, makeExtendedDataControlString, makeExtendedDataHandle, makeExtendedDataInteger16, makeExtendedDataInteger32, makeExtendedDataPoint, makeExtendedDataReal, makeExtendedDataString } from "../../cadobject";
+import { AppId, CadDictionary, CadDictionaryWithDefault, CadObject, DictionaryCloningFlags, StandardFlags, TableEntry, UnknownNonGraphicalObject, makeExtendedDataBinaryChunk, makeExtendedDataControlString, makeExtendedDataHandle, makeExtendedDataInteger16, makeExtendedDataInteger32, makeExtendedDataPoint, makeExtendedDataReal, makeExtendedDataString } from "../../cadobject";
 import { Table } from "../../tables/table";
 import { Layer, LayerFlags } from "../../tables/layer";
 import { LineType, LineTypeShapeFlags, LineTypeSegment } from "../../tables/linetype";
@@ -47,6 +47,12 @@ import { DimensionStyle } from "../../tables/dimensionstyle";
 import { AngularZeroHandling, ArcLengthSymbolPosition, DimensionTextBackgroundFillMode, DimensionTextHorizontalAlignment, DimensionTextVerticalAlignment, FractionFormat, TextDirection, TextMovement, ToleranceAlignment, ZeroHandling } from "../../tables/dimensionenums";
 import { DefaultLightingType, GridFlags, OrthographicType, RenderMode, UCS, UscIconType, VPort, View, ViewModeType, ViewportEntityHeader } from "../../tables/views";
 import { MLineStyle, MLineStyleFlags, MLineStyleElement } from "../../objects/mlinestyle";
+import { Layout, LayoutFlags, PaperMargin, PlotFlags, PlotPaperUnits, PlotRotation, PlotSettings, PlotType, ShadePlotMode, ShadePlotResolutionMode } from "../../objects/layout";
+import { Group } from "../../objects/group";
+import { GroupCodeValueType, XRecord, groupCodeValueType, makeXRecordBool, makeXRecordByte, makeXRecordChunk, makeXRecordHandle, makeXRecordInt16, makeXRecordInt32, makeXRecordInt64, makeXRecordPoint, makeXRecordReal, makeXRecordString } from "../../objects/xrecord";
+import { BlockContentConnectionType, LeaderContentType, LeaderDrawOrderType, MultiLeaderDrawOrderType, MultiLeaderPathType, MultiLeaderStyle, TextAlignmentType, TextAngleType, TextAttachmentDirectionType, TextAttachmentType } from "../../objects/multileaderstyle";
+import { ImageDefinition, ImageDefinitionReactor, ImageDisplayQuality, ImageUnits, RasterVariables, ResolutionUnit } from "../../objects/imagedefinition";
+import { AcdbPlaceHolder, BookColor, DictionaryVariable, Scale, SortEntitiesTable } from "../../objects/smallobjects";
 import { AttachmentPointType, AttributeFlags, AttributeType, BackgroundFillFlags, ColumnType, DrawingDirectionType, LineSpacingStyleType, LwPolylineFlags, TextHorizontalAlignment, TextMirrorFlag, TextVerticalAlignmentType } from "../../entities/entityenums";
 import { AttributeBase, AttributeDefinition, AttributeEntity, MText, TextEntity, TextColumnData } from "../../entities/text";
 import { Insert, Seqend } from "../../entities/insert";
@@ -59,10 +65,11 @@ import { UnknownEntity } from "../../entities/unknownentity";
 import { Block, BlockEnd, BlockRecord, BlockTypeFlags, blockModelSpaceName, blockPaperSpaceName } from "../../blocks/blockrecord";
 import { DxfClassCollection, DxfClass } from "../../classes/dxfclass";
 import { DwgBitReader, EnColor } from "./bitreader";
-import { CadAttributeTemplate, CadBlockRecordTemplate, CadDictionaryTemplate, CadDimensionStyleTemplate, CadEntityTemplate, CadInsertTemplate, CadLayerTemplate, CadLineTypeTemplate, CadMLineStyleTemplate, CadTableEntryTemplate, CadTableTemplate, CadTemplate, CadTextEntityTemplate, CadPolyLineTemplate, CadVPortTemplate, DwgDocumentBuilder, LineTypeSegmentTemplate, MLineStyleElementTemplate } from "./documentbuilder";
+import { CadAttributeTemplate, CadBlockRecordTemplate, CadDictionaryTemplate, CadDictionaryWithDefaultTemplate, CadDimensionStyleTemplate, CadEntityTemplate, CadGroupTemplate, CadInsertTemplate, CadLayerTemplate, CadLayoutTemplate, CadLineTypeTemplate, CadMLeaderStyleTemplate, CadMLineStyleTemplate, CadSortEntitiesTableTemplate, CadTableEntryTemplate, CadTableTemplate, CadTemplate, CadTextEntityTemplate, CadPolyLineTemplate, CadVPortTemplate, CadXRecordTemplate, DwgDocumentBuilder, LineTypeSegmentTemplate, MLineStyleElementTemplate, SortEntryTemplate } from "./documentbuilder";
 import { Entity } from "../../entities/entity";
 import { Set } from "./__polyglot_std_collections";
 import { Encoding } from "./__polyglot_std_encoding";
+import { _pg_string__codePointAt } from "./__polyglot_std_strings";
 export function isSingleByteCodePage(codePage: number): boolean {
     return codePage !== 65001 && codePage !== 1200 && codePage !== 1201 && codePage !== 12000 && codePage !== 12001 && codePage !== 54936 && codePage !== 932 && codePage !== 936 && codePage !== 949 && codePage !== 950 && codePage !== 1361;
 }
@@ -87,6 +94,33 @@ export function looksLikeUtf16Le(buffer: Uint8Array, offset: number): boolean {
         i = (i + 2 | 0);
     }
     return false;
+}
+export function parseHexHandle(text: string): (number | null) {
+    const digits = text.replace(/^[\t\n\v\f\r ]+|[\t\n\v\f\r ]+$/g, "");
+    if ((digits.length === 0)) {
+        return null;
+    }
+    let value: number = 0;
+    for (let i = 0, __end0 = digits.length; i < __end0; i++) {
+        const c = _pg_string__codePointAt(digits, i);
+        let digit = (-1 | 0);
+        if (c >= 48 && c <= 57) {
+            digit = (c - 48 | 0);
+        } else {
+            if (c >= 65 && c <= 70) {
+                digit = (c - 55 | 0);
+            } else {
+                if (c >= 97 && c <= 102) {
+                    digit = (c - 87 | 0);
+                }
+            }
+        }
+        if (digit < 0 || value > 562949953421311) {
+            return null;
+        }
+        value = __pgCk53(__pgCk53(value * 16) + digit);
+    }
+    return value;
 }
 export function isBuiltInEntityType(value: number): boolean {
     return value >= 1 && value <= 0x29 && value !== 9 || value >= 0x2B && value <= 0x2F || value === 0x4A || value === 0x4B || value === 0x4D || value === 0x4E || value === 0x1F2;
@@ -113,6 +147,7 @@ export class DwgObjectReader {
     stringReader: DwgBitReader;
     textReader: DwgBitReader;
     objectInitialPos: number = 0;
+    objectSize: number = 0;
     unimplemented: Set<number> = new Set<number>();
     r13_14Only: boolean;
     r13_15Only: boolean;
@@ -196,6 +231,7 @@ export class DwgObjectReader {
         if (size <= 0) {
             return ObjectType.INVALID;
         }
+        this.objectSize = size;
         const sizeInBits = __pgCk53(size * 8);
         if (this.r2010Plus) {
             const handleSize = this.crcReader.readModularChar();
@@ -426,15 +462,31 @@ export class DwgObjectReader {
                                                                                                                                                                                                                 if (type === ObjectType.MLINESTYLE) {
                                                                                                                                                                                                                     return this.readMLineStyle();
                                                                                                                                                                                                                 } else {
-                                                                                                                                                                                                                    if (type === ObjectType.OLEFRAME || type === ObjectType.DUMMY) {
-                                                                                                                                                                                                                        const template = this.readUnknownEntity("");
-                                                                                                                                                                                                                        this.notify(NotificationType.Warning, `Unlisted object with DXF name ${(type | 0)} has been read as an UnknownEntity`);
-                                                                                                                                                                                                                        return template;
+                                                                                                                                                                                                                    if (type === ObjectType.GROUP) {
+                                                                                                                                                                                                                        return this.readGroup();
                                                                                                                                                                                                                     } else {
-                                                                                                                                                                                                                        if (type === ObjectType.VBA_PROJECT || type === ObjectType.LONG_TRANSACTION) {
-                                                                                                                                                                                                                            const template = this.readUnknownNonGraphicalObject("");
-                                                                                                                                                                                                                            this.notify(NotificationType.Warning, `Unlisted object with DXF name ${(type | 0)} has been read as an UnknownNonGraphicalObject`);
-                                                                                                                                                                                                                            return template;
+                                                                                                                                                                                                                        if (type === ObjectType.XRECORD) {
+                                                                                                                                                                                                                            return this.readXRecord();
+                                                                                                                                                                                                                        } else {
+                                                                                                                                                                                                                            if (type === ObjectType.ACDBPLACEHOLDER) {
+                                                                                                                                                                                                                                return this.readPlaceHolder();
+                                                                                                                                                                                                                            } else {
+                                                                                                                                                                                                                                if (type === ObjectType.LAYOUT) {
+                                                                                                                                                                                                                                    return this.readLayout();
+                                                                                                                                                                                                                                } else {
+                                                                                                                                                                                                                                    if (type === ObjectType.OLEFRAME || type === ObjectType.DUMMY) {
+                                                                                                                                                                                                                                        const template = this.readUnknownEntity("");
+                                                                                                                                                                                                                                        this.notify(NotificationType.Warning, `Unlisted object with DXF name ${(type | 0)} has been read as an UnknownEntity`);
+                                                                                                                                                                                                                                        return template;
+                                                                                                                                                                                                                                    } else {
+                                                                                                                                                                                                                                        if (type === ObjectType.VBA_PROJECT || type === ObjectType.LONG_TRANSACTION) {
+                                                                                                                                                                                                                                            const template = this.readUnknownNonGraphicalObject("");
+                                                                                                                                                                                                                                            this.notify(NotificationType.Warning, `Unlisted object with DXF name ${(type | 0)} has been read as an UnknownNonGraphicalObject`);
+                                                                                                                                                                                                                                            return template;
+                                                                                                                                                                                                                                        }
+                                                                                                                                                                                                                                    }
+                                                                                                                                                                                                                                }
+                                                                                                                                                                                                                            }
                                                                                                                                                                                                                         }
                                                                                                                                                                                                                     }
                                                                                                                                                                                                                 }
@@ -503,6 +555,62 @@ export class DwgObjectReader {
         const name = (dxfClass).dxfName;
         if (name === "LWPLINE" || name === "LWPOLYLINE") {
             return this.readLwPolyline();
+        } else {
+            if (name === "DICTIONARYWDFLT" || name === "ACDBDICTIONARYWDFLT") {
+                return this.readDictionaryWithDefault();
+            } else {
+                if (name === "ACDBPLACEHOLDER") {
+                    return this.readPlaceHolder();
+                } else {
+                    if (name === "DBCOLOR") {
+                        return this.readDbColor();
+                    } else {
+                        if (name === "DICTIONARYVAR") {
+                            return this.readDictionaryVar();
+                        } else {
+                            if (name === "GROUP") {
+                                return this.readGroup();
+                            } else {
+                                if (name === "IMAGEDEF") {
+                                    return this.readImageDefinition();
+                                } else {
+                                    if (name === "IMAGEDEF_REACTOR") {
+                                        return this.readImageDefinitionReactor();
+                                    } else {
+                                        if (name === "LAYOUT") {
+                                            return this.readLayout();
+                                        } else {
+                                            if (name === "MLEADERSTYLE") {
+                                                return this.readMultiLeaderStyle();
+                                            } else {
+                                                if (name === "PLOTSETTINGS") {
+                                                    return this.readPlotSettingsObject();
+                                                } else {
+                                                    if (name === "RASTERVARIABLES") {
+                                                        return this.readRasterVariables();
+                                                    } else {
+                                                        if (name === "SCALE") {
+                                                            return this.readScale();
+                                                        } else {
+                                                            if (name === "SORTENTSTABLE") {
+                                                                return this.readSortentsTable();
+                                                            } else {
+                                                                if (name === "XRECORD") {
+                                                                    return this.readXRecord();
+                                                                }
+                                                            }
+                                                        }
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
         }
         return this.readNotImplemented((dxfClass).isAnEntity, name, (classNumber | 0), name);
     }
@@ -733,6 +841,10 @@ export class DwgObjectReader {
     readDictionary(): CadTemplate {
         const dictionary = new CadDictionary();
         const template = new CadDictionaryTemplate(dictionary);
+        this.readCommonDictionary(template, dictionary);
+        return template;
+    }
+    readCommonDictionary(template: CadDictionaryTemplate, dictionary: CadDictionary): void {
         this.readCommonNonEntityData(template);
         const count = this.objectReader.readBitLong();
         if (this.version === ACadVersion.AC1014) {
@@ -750,7 +862,6 @@ export class DwgObjectReader {
             }
             template.addEntry(name, handle);
         }
-        return template;
     }
     readBlockHeader(): CadTemplate {
         const blockRecord = new BlockRecord();
@@ -1307,6 +1418,343 @@ export class DwgObjectReader {
             }
             template.elementTemplates.push(elementTemplate);
             style.elements.push(element);
+        }
+        return template;
+    }
+    readDictionaryWithDefault(): CadTemplate {
+        const dictionary = new CadDictionaryWithDefault();
+        const template = new CadDictionaryWithDefaultTemplate(dictionary);
+        this.readCommonDictionary(template, dictionary);
+        template.defaultEntryHandle = this.handleReference();
+        return template;
+    }
+    readPlaceHolder(): CadTemplate {
+        const template = new CadTemplate(new AcdbPlaceHolder());
+        this.readCommonNonEntityData(template);
+        return template;
+    }
+    readDictionaryVar(): CadTemplate {
+        const variable = new DictionaryVariable();
+        const template = new CadTemplate(variable);
+        this.readCommonNonEntityData(template);
+        variable.objectSchemaNumber = (this.objectReader.readByte() | 0);
+        variable.value = this.readVariableText();
+        return template;
+    }
+    readScale(): CadTemplate {
+        const scale = new Scale();
+        const template = new CadTemplate(scale);
+        this.readCommonNonEntityData(template);
+        const reader = this.objectReader;
+        reader.readBitShort();
+        scale.name = this.readVariableText();
+        scale.paperUnits = reader.readBitDouble();
+        scale.drawingUnits = reader.readBitDouble();
+        scale.isUnitScale = reader.readBit();
+        return template;
+    }
+    readDbColor(): CadTemplate {
+        const bookColor = new BookColor();
+        const template = new CadTemplate(bookColor);
+        this.readCommonNonEntityData(template);
+        const reader = this.objectReader;
+        const colorIndex = reader.readBitShort();
+        if (!this.r2004Plus) {
+            bookColor.color = Color.fromIndex(colorIndex);
+            return template;
+        }
+        const trueColor = reader.readBitLong();
+        const flags = (reader.readByte() | 0);
+        if ((flags & 1) !== 0) {
+            bookColor.colorName = this.readVariableText();
+        }
+        if ((flags & 2) !== 0) {
+            bookColor.bookName = this.readVariableText();
+        }
+        bookColor.color = Color.fromRgb((trueColor >> 16 & 255 & 0xff), (trueColor >> 8 & 255 & 0xff), (trueColor & 255 & 0xff));
+        if (!(bookColor.colorName.length === 0)) {
+            bookColor.name = `${bookColor.bookName}$${bookColor.colorName}`;
+        }
+        return template;
+    }
+    readGroup(): CadTemplate {
+        const group = new Group();
+        const template = new CadGroupTemplate(group);
+        this.readCommonNonEntityData(template);
+        const reader = this.objectReader;
+        group.description = this.readVariableText();
+        reader.readBitShort();
+        group.selectable = reader.readBitShort() > 0;
+        const count = reader.readBitLong();
+        for (let i = 0; i < count; i++) {
+            template.addHandle(this.handleReference());
+        }
+        return template;
+    }
+    readImageDefinition(): CadTemplate {
+        const definition = new ImageDefinition();
+        const template = new CadTemplate(definition);
+        this.readCommonNonEntityData(template);
+        const reader = this.objectReader;
+        definition.classVersion = reader.readBitLong();
+        definition.size = reader.read2RawDouble();
+        definition.fileName = this.readVariableText();
+        definition.isLoaded = reader.readBit();
+        definition.units = (reader.readByte() | 0);
+        definition.defaultSize = reader.read2RawDouble();
+        return template;
+    }
+    readImageDefinitionReactor(): CadTemplate {
+        const reactor = new ImageDefinitionReactor();
+        const template = new CadTemplate(reactor);
+        this.readCommonNonEntityData(template);
+        reactor.classVersion = this.objectReader.readBitLong();
+        return template;
+    }
+    readRasterVariables(): CadTemplate {
+        const variables = new RasterVariables();
+        const template = new CadTemplate(variables);
+        this.readCommonNonEntityData(template);
+        const reader = this.objectReader;
+        variables.classVersion = reader.readBitLong();
+        variables.isDisplayFrameShown = reader.readBitShort() !== 0;
+        variables.displayQuality = (reader.readBitShort() | 0);
+        variables.units = (reader.readBitShort() | 0);
+        return template;
+    }
+    readSortentsTable(): CadTemplate {
+        const table = new SortEntitiesTable();
+        const template = new CadSortEntitiesTableTemplate(table);
+        this.readCommonNonEntityData(template);
+        template.blockOwnerHandle = this.handleReference();
+        const count = this.objectReader.readBitLong();
+        for (let i = 0; i < count; i++) {
+            const sortHandle = this.objectReader.handleReference();
+            const entityHandle = this.handleReference();
+            template.values.push(new SortEntryTemplate(sortHandle, entityHandle));
+        }
+        return template;
+    }
+    readPlotSettingsObject(): CadTemplate {
+        const settings = new PlotSettings();
+        const template = new CadTemplate(settings);
+        this.readCommonNonEntityData(template);
+        this.readPlotSettings(settings);
+        return template;
+    }
+    readPlotSettings(plot: PlotSettings): void {
+        const reader = this.objectReader;
+        plot.pageName = this.readVariableText();
+        plot.systemPrinterName = this.readVariableText();
+        plot.flags = (reader.readBitShort() | 0);
+        const margin = new PaperMargin();
+        margin.left = reader.readBitDouble();
+        margin.bottom = reader.readBitDouble();
+        margin.right = reader.readBitDouble();
+        margin.top = reader.readBitDouble();
+        plot.unprintableMargin = margin;
+        plot.paperWidth = reader.readBitDouble();
+        plot.paperHeight = reader.readBitDouble();
+        plot.paperSize = this.readVariableText();
+        plot.plotOriginX = reader.readBitDouble();
+        plot.plotOriginY = reader.readBitDouble();
+        plot.paperUnits = (reader.readBitShort() | 0);
+        plot.paperRotation = (reader.readBitShort() | 0);
+        plot.plotType = (reader.readBitShort() | 0);
+        plot.windowLowerLeftX = reader.readBitDouble();
+        plot.windowLowerLeftY = reader.readBitDouble();
+        plot.windowUpperLeftX = reader.readBitDouble();
+        plot.windowUpperLeftY = reader.readBitDouble();
+        if (this.r13_15Only) {
+            plot.plotViewName = this.readVariableText();
+        }
+        const numerator = reader.readBitDouble();
+        if (numerator <= 0.0) {
+            throw new Error(`NumeratorScale must be greater than zero: ${numerator}`);
+        }
+        plot.numeratorScale = numerator;
+        const denominator = reader.readBitDouble();
+        if (denominator <= 0.0) {
+            throw new Error(`DenominatorScale must be greater than zero: ${denominator}`);
+        }
+        plot.denominatorScale = denominator;
+        plot.styleSheet = this.readVariableText();
+        plot.scaledFit = (reader.readBitShort() | 0);
+        plot.standardScale = reader.readBitDouble();
+        plot.paperImageOrigin = reader.read2BitDouble();
+        if (this.r2004Plus) {
+            plot.shadePlotMode = (reader.readBitShort() | 0);
+            plot.shadePlotResolutionMode = (reader.readBitShort() | 0);
+            const dpi = reader.readBitShort();
+            if (dpi < 100) {
+                throw new Error(`The valid shade plot DPI values range from 100 to 32767: ${dpi}`);
+            }
+            plot.shadePlotDpi = dpi;
+            this.handleReference();
+        }
+        if (this.r2007Plus) {
+            this.handleReference();
+        }
+    }
+    readLayout(): CadTemplate {
+        const layout = new Layout();
+        const template = new CadLayoutTemplate(layout);
+        this.readCommonNonEntityData(template);
+        this.readPlotSettings(layout);
+        const reader = this.objectReader;
+        layout.name = this.readVariableText();
+        layout.tabOrder = reader.readBitLong();
+        layout.layoutFlags = (reader.readBitShort() | 0);
+        layout.origin = reader.read3BitDouble();
+        layout.minLimits = reader.read2RawDouble();
+        layout.maxLimits = reader.read2RawDouble();
+        layout.insertionBasePoint = reader.read3BitDouble();
+        layout.xAxis = reader.read3BitDouble();
+        layout.yAxis = reader.read3BitDouble();
+        layout.elevation = reader.readBitDouble();
+        layout.ucsOrthographicType = (reader.readBitShort() | 0);
+        layout.minExtents = reader.read3BitDouble();
+        layout.maxExtents = reader.read3BitDouble();
+        let viewports = 0;
+        if (this.r2004Plus) {
+            viewports = reader.readBitLong();
+        }
+        template.paperSpaceBlockHandle = this.handleReference();
+        template.activeViewportHandle = this.handleReference();
+        template.baseUcsHandle = this.handleReference();
+        template.namedUcsHandle = this.handleReference();
+        for (let i = 0, __end0 = viewports; i < __end0; i++) {
+            this.handleReference();
+        }
+        return template;
+    }
+    readMultiLeaderStyle(): CadTemplate {
+        const style = new MultiLeaderStyle();
+        const template = new CadMLeaderStyleTemplate(style);
+        this.readCommonNonEntityData(template);
+        const reader = this.objectReader;
+        if (this.r2010Plus) {
+            reader.readBitShort();
+        }
+        style.contentType = (reader.readBitShort() | 0);
+        style.multiLeaderDrawOrder = (reader.readBitShort() | 0);
+        style.leaderDrawOrder = (reader.readBitShort() | 0);
+        style.maxLeaderSegmentsPoints = reader.readBitLong();
+        style.firstSegmentAngleConstraint = reader.readBitDouble();
+        style.secondSegmentAngleConstraint = reader.readBitDouble();
+        style.pathType = (reader.readBitShort() | 0);
+        style.lineColor = reader.readCmColor(this.textReader);
+        template.leaderLineTypeHandle = this.handleReference();
+        style.leaderLineWeight = reader.readBitLong();
+        style.enableLanding = reader.readBit();
+        style.landingGap = reader.readBitDouble();
+        style.enableDogleg = reader.readBit();
+        style.landingDistance = reader.readBitDouble();
+        style.description = this.readVariableText();
+        template.arrowheadHandle = this.handleReference();
+        style.arrowheadSize = reader.readBitDouble();
+        style.defaultTextContents = this.readVariableText();
+        template.mTextStyleHandle = this.handleReference();
+        style.textLeftAttachment = (reader.readBitShort() | 0);
+        style.textRightAttachment = (reader.readBitShort() | 0);
+        style.textAngle = (reader.readBitShort() | 0);
+        style.textAlignment = (reader.readBitShort() | 0);
+        style.textColor = reader.readCmColor(this.textReader);
+        style.textHeight = reader.readBitDouble();
+        style.textFrame = reader.readBit();
+        style.textAlignAlwaysLeft = reader.readBit();
+        style.alignSpace = reader.readBitDouble();
+        template.blockContentHandle = this.handleReference();
+        style.blockContentColor = reader.readCmColor(this.textReader);
+        style.blockContentScale = reader.read3BitDouble();
+        style.enableBlockContentScale = reader.readBit();
+        style.blockContentRotation = reader.readBitDouble();
+        style.enableBlockContentRotation = reader.readBit();
+        style.blockContentConnection = (reader.readBitShort() | 0);
+        style.scaleFactor = reader.readBitDouble();
+        style.isAnnotative = reader.readBit();
+        style.overwritePropertyValue = reader.readBit();
+        style.breakGapSize = reader.readBitDouble();
+        if (this.r2010Plus) {
+            style.textAttachmentDirection = (reader.readBitShort() | 0);
+            style.textTopAttachment = (reader.readBitShort() | 0);
+            style.textBottomAttachment = (reader.readBitShort() | 0);
+        }
+        if (this.r2013Plus) {
+            style.unknownFlag298 = reader.readBit();
+        }
+        return template;
+    }
+    readXRecord(): CadTemplate {
+        const xRecord = new XRecord();
+        const template = new CadXRecordTemplate(xRecord);
+        this.readCommonNonEntityData(template);
+        const reader = this.objectReader;
+        const size = reader.readBitLong();
+        const end = __pgCk53(size + reader.position);
+        while (reader.position < end) {
+            const code = (reader.readShort() | 0);
+            const kind = groupCodeValueType(code);
+            if (kind === GroupCodeValueType.Text || kind === GroupCodeValueType.ExtendedDataString) {
+                xRecord.createEntry(code, makeXRecordString(reader.readTextUnicode()));
+            } else {
+                if (kind === GroupCodeValueType.Point3D) {
+                    xRecord.createEntry(code, makeXRecordPoint(this.readRawXYZ()));
+                } else {
+                    if (kind === GroupCodeValueType.Double || kind === GroupCodeValueType.ExtendedDataDouble) {
+                        xRecord.createEntry(code, makeXRecordReal(reader.readDouble()));
+                    } else {
+                        if (kind === GroupCodeValueType.Byte) {
+                            xRecord.createEntry(code, makeXRecordByte(reader.readByte()));
+                        } else {
+                            if (kind === GroupCodeValueType.Int16 || kind === GroupCodeValueType.ExtendedDataInt16) {
+                                xRecord.createEntry(code, makeXRecordInt16(reader.readShort()));
+                            } else {
+                                if (kind === GroupCodeValueType.Int32 || kind === GroupCodeValueType.ExtendedDataInt32) {
+                                    xRecord.createEntry(code, makeXRecordInt32(reader.readRawLong()));
+                                } else {
+                                    if (kind === GroupCodeValueType.Int64) {
+                                        xRecord.createEntry(code, makeXRecordInt64(reader.readRawULong()));
+                                    } else {
+                                        if (kind === GroupCodeValueType.Handle) {
+                                            const hex = reader.readTextUnicode();
+                                            const parsed = parseHexHandle(hex);
+                                            if (parsed !== null) {
+                                                template.addHandleReference(xRecord.createEntry(code, makeXRecordHandle(parsed)));
+                                            } else {
+                                                this.notify(NotificationType.Warning, `Failed to parse ${hex} to handle`);
+                                            }
+                                        } else {
+                                            if (kind === GroupCodeValueType.Bool) {
+                                                xRecord.createEntry(code, makeXRecordBool(reader.readByte() > 0));
+                                            } else {
+                                                if (kind === GroupCodeValueType.Chunk || kind === GroupCodeValueType.ExtendedDataChunk) {
+                                                    const length = (reader.readByte() | 0);
+                                                    xRecord.createEntry(code, makeXRecordChunk(reader.readBytes(length)));
+                                                } else {
+                                                    if (kind === GroupCodeValueType.ObjectId || kind === GroupCodeValueType.ExtendedDataHandle) {
+                                                        const handle = __pgCk53(Number(reader.readRawULong()));
+                                                        template.addHandleReference(xRecord.createEntry(code, makeXRecordHandle(handle)));
+                                                    } else {
+                                                        this.notify(NotificationType.Warning, `Unidentified GroupCodeValueType ${code} for XRecord [${xRecord.handle}]`);
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        if (this.r2000Plus) {
+            xRecord.cloningFlags = (reader.readBitShort() | 0);
+        }
+        const handlesEnd = __pgCk53(__pgCk53(this.objectInitialPos + __pgCk53(this.objectSize * 8)) - 7);
+        while (this.handlesReader.positionInBits() < handlesEnd) {
+            this.handleReference();
         }
         return template;
     }

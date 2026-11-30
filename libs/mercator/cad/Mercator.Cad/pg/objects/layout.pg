@@ -1,0 +1,206 @@
+// ACadSharp's PlotSettings, Layout, PaperMargin and their enums (Objects/PlotSettings.cs, Objects/Layout.cs,
+// Objects/PaperMargin.cs, Objects/PlotFlags.cs, Objects/PlotPaperUnits.cs, Objects/PlotRotation.cs,
+// Objects/ShadePlotMode.cs, Objects/ShadePlotResolutionMode.cs, Objects/LayoutFlags.cs, Types/PlotType.cs
+// @4ef6c6a, MIT; see libs/mercator/cad/NOTICE.md).
+//
+// Where ACadSharp differs:
+// - The paper image origin is one point. ACadSharp keeps it twice, as PaperImageOrigin, which the DWG reader sets,
+//   and as PaperImageOriginX and Y, which the DXF reader sets.
+// - The standard scale type (DXF 75) is a number: ACadSharp's ScaledType names the standard scales _1 to _32.
+// - The scales and the shade plot DPI are plain fields. ACadSharp's setters throw on a value out of range, and the
+//   DWG reader keeps that: a layout with one is not read.
+// - A layout knows its block record, and the record the handle of its layout: the two modules cannot import each
+//   other. The last active viewport and the viewports are not kept yet.
+import "std.strings"
+import { ObjectType } from "../types"
+import { XY, XYZ, axisX, axisY, xyzZero } from "../math/points"
+import { NonGraphicalObject } from "../cadobject"
+import { OrthographicType, UCS } from "../tables/views"
+import { BlockRecord } from "../blocks/blockrecord"
+
+// The name of the model space's layout.
+let layoutModelName: string = "Model"
+
+// The name of the first paper space's layout.
+let layoutPaperName: string = "Layout1"
+
+// DXF 70 of a plot settings object.
+enum PlotFlags {
+  None = 0,
+  PlotViewportBorders = 1,
+  ShowPlotStyles = 2,
+  PlotCentered = 4,
+  PlotHidden = 8,
+  UseStandardScale = 16,
+  PlotPlotStyles = 32,
+  ScaleLineweights = 64,
+  PrintLineweights = 128,
+  DrawViewportsFirst = 512,
+  ModelType = 1024,
+  UpdatePaper = 2048,
+  ZoomToPaperOnUpdate = 4096,
+  Initializing = 8192,
+  PrevPlotInit = 16384
+}
+
+// DXF 73.
+enum PlotRotation {
+  NoRotation = 0,
+  Degrees90 = 1,
+  Degrees180 = 2,
+  Degrees270 = 3
+}
+
+// DXF 72.
+enum PlotPaperUnits {
+  Inches = 0,
+  Millimeters = 1,
+  Pixels = 2
+}
+
+// DXF 74: the part of the drawing that is plotted.
+enum PlotType {
+  LastScreenDisplay = 0,
+  DrawingExtents = 1,
+  DrawingLimits = 2,
+  View = 3,
+  Window = 4,
+  LayoutInformation = 5
+}
+
+// DXF 76.
+enum ShadePlotMode {
+  AsDisplayed = 0,
+  Wireframe = 1,
+  Hidden = 2,
+  Rendered = 3
+}
+
+// DXF 77.
+enum ShadePlotResolutionMode {
+  Draft = 0,
+  Preview = 1,
+  Normal = 2,
+  Presentation = 3,
+  Maximum = 4,
+  Custom = 5
+}
+
+// DXF 70 of a layout.
+enum LayoutFlags {
+  None = 0,
+  PaperSpaceLinetypeScaling = 1,
+  LimitsChecking = 2
+}
+
+// The unprintable margins of the paper, in millimeters (DXF 40 to 43).
+class PaperMargin {
+  var left: f64 = 0.0
+  var bottom: f64 = 0.0
+  var right: f64 = 0.0
+  var top: f64 = 0.0
+}
+
+// PlotSettings: how a layout, or a named page setup, plots.
+open class PlotSettings : NonGraphicalObject {
+  // DXF 143: the custom print scale's drawing units.
+  var denominatorScale: f64 = 1.0
+  // DXF 70.
+  var flags: PlotFlags = PlotFlags.DrawViewportsFirst | PlotFlags.PrintLineweights | PlotFlags.PlotPlotStyles
+    | PlotFlags.UseStandardScale
+  // DXF 142: the custom print scale's paper units.
+  var numeratorScale: f64 = 1.0
+  // DXF 1: the page setup.
+  var pageName: string = "none_device"
+  // DXF 45, in millimeters.
+  var paperHeight: f64 = 210.0
+  // DXF 148 and 149.
+  var paperImageOrigin: XY = XY(0.0, 0.0)
+  // DXF 73.
+  var paperRotation: PlotRotation = PlotRotation.NoRotation
+  // DXF 4.
+  var paperSize: string = "ISO_A4_(210.00_x_297.00_MM)"
+  // DXF 72.
+  var paperUnits: PlotPaperUnits = PlotPaperUnits.Millimeters
+  // DXF 44, in millimeters.
+  var paperWidth: f64 = 297.0
+  // DXF 46, in millimeters.
+  var plotOriginX: f64 = 0.0
+  // DXF 47, in millimeters.
+  var plotOriginY: f64 = 0.0
+  // DXF 74.
+  var plotType: PlotType = PlotType.DrawingExtents
+  // DXF 6.
+  var plotViewName: string = ""
+  // DXF 75: 0 scaled to fit, 1 to 32 the standard scales.
+  var scaledFit: i32 = 0
+  // DXF 78, used with the custom resolution.
+  var shadePlotDpi: i16 = 300i16
+  // DXF 76.
+  var shadePlotMode: ShadePlotMode = ShadePlotMode.AsDisplayed
+  // DXF 77.
+  var shadePlotResolutionMode: ShadePlotResolutionMode = ShadePlotResolutionMode.Draft
+  // DXF 147: the standard scale as a factor.
+  var standardScale: f64 = 1.0
+  // DXF 7: the plot style table.
+  var styleSheet: string = ""
+  // DXF 2: the printer or plot configuration file.
+  var systemPrinterName: string = ""
+  // DXF 40 to 43.
+  var unprintableMargin: PaperMargin = PaperMargin()
+  // DXF 48.
+  var windowLowerLeftX: f64 = 0.0
+  // DXF 49.
+  var windowLowerLeftY: f64 = 0.0
+  // DXF 140.
+  var windowUpperLeftX: f64 = 0.0
+  // DXF 141.
+  var windowUpperLeftY: f64 = 0.0
+
+  override fn objectType(): ObjectType => ObjectType.UNLISTED
+  override fn objectName(): string => "PLOTSETTINGS"
+
+  // The scale factor.
+  fn printScale(): f64 => this.numeratorScale / this.denominatorScale
+}
+
+// Layout: the model space or a paper space, its plot settings and its block record. Kept in the ACAD_LAYOUT
+// dictionary.
+class Layout : PlotSettings {
+  // DXF 330: the layout's block record, *Model_Space or a *Paper_Space.
+  var associatedBlock: BlockRecord? = null
+  // DXF 346: the base UCS when the UCS is orthographic.
+  var baseUcs: UCS? = null
+  // DXF 146.
+  var elevation: f64 = 0.0
+  // DXF 12.
+  var insertionBasePoint: XYZ = xyzZero
+  // DXF 70.
+  var layoutFlags: LayoutFlags = LayoutFlags.PaperSpaceLinetypeScaling
+  // DXF 15.
+  var maxExtents: XYZ = XYZ(231.3, 175.5, 0.0)
+  // DXF 11.
+  var maxLimits: XY = XY(277.0, 202.5)
+  // DXF 14.
+  var minExtents: XYZ = XYZ(25.7, 19.5, 0.0)
+  // DXF 10.
+  var minLimits: XY = XY(-20.0, -7.5)
+  // DXF 13: the UCS origin.
+  var origin: XYZ = xyzZero
+  // DXF 71: the place of the layout's tab.
+  var tabOrder: i32 = 0
+  // DXF 345: the named UCS.
+  var ucs: UCS? = null
+  // DXF 76.
+  var ucsOrthographicType: OrthographicType = OrthographicType.None
+  // DXF 16.
+  var xAxis: XYZ = axisX
+  // DXF 17.
+  var yAxis: XYZ = axisY
+
+  override fn objectType(): ObjectType => ObjectType.LAYOUT
+  override fn objectName(): string => "LAYOUT"
+
+  // Whether this is a paper space: any layout not named Model, ignoring case.
+  fn isPaperSpace(): bool => this.name.toUpper() != layoutModelName.toUpper()
+}

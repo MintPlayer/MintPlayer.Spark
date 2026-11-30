@@ -2,13 +2,22 @@
 // classes, tables and the root dictionary.
 //
 // Where ACadSharp differs:
+// - The layouts, groups, styles, image definitions, scales and book colors are read from the root dictionary each
+//   time they are asked for; ACadSharp keeps a collection of each, made when the document is read.
 // - A new document has no default entries; ACadSharp creates layer "0", the Standard text style and the rest.
 // - There is no map of every object by handle: the block records hold the entities and the tables the entries.
 //   ACadSharp keeps one, which costs a map entry per object and the S13 budget has no room for it (Mercator PRD §5).
+import { List } from "std.collections"
 import { ObjectType } from "./types"
 import { CadHeader } from "./header/cadheader"
 import { DxfClassCollection } from "./classes/dxfclass"
-import { AppId, CadDictionary } from "./cadobject"
+import { AppId, CadDictionary, NonGraphicalObject } from "./cadobject"
+import { MLineStyle } from "./objects/mlinestyle"
+import { Layout } from "./objects/layout"
+import { Group } from "./objects/group"
+import { MultiLeaderStyle } from "./objects/multileaderstyle"
+import { ImageDefinition } from "./objects/imagedefinition"
+import { BookColor, Scale } from "./objects/smallobjects"
 import { Table } from "./tables/table"
 import { Layer } from "./tables/layer"
 import { LineType } from "./tables/linetype"
@@ -58,5 +67,94 @@ class CadDocument {
       return null
     }
     return this.layers.at(index)
+  }
+
+  // The entries of the root dictionary's `key` dictionary; empty when there is none.
+  fn namedObjects(key: string): List<NonGraphicalObject> {
+    let root = this.rootDictionary
+    if root != null {
+      let found = root.get(key)
+      if found is CadDictionary dictionary {
+        return dictionary.entries()
+      }
+    }
+    return List<NonGraphicalObject>()
+  }
+
+  // The layouts (ACAD_LAYOUT).
+  fn layouts(): List<Layout> {
+    let result = List<Layout>()
+    for entry in this.namedObjects("ACAD_LAYOUT") {
+      if entry is Layout layout {
+        result.add(layout)
+      }
+    }
+    return result
+  }
+
+  // The groups (ACAD_GROUP).
+  fn groups(): List<Group> {
+    let result = List<Group>()
+    for entry in this.namedObjects("ACAD_GROUP") {
+      if entry is Group group {
+        result.add(group)
+      }
+    }
+    return result
+  }
+
+  // The multiline styles (ACAD_MLINESTYLE).
+  fn mLineStyles(): List<MLineStyle> {
+    let result = List<MLineStyle>()
+    for entry in this.namedObjects("ACAD_MLINESTYLE") {
+      if entry is MLineStyle style {
+        result.add(style)
+      }
+    }
+    return result
+  }
+
+  // The multileader styles (ACAD_MLEADERSTYLE).
+  fn mLeaderStyles(): List<MultiLeaderStyle> {
+    let result = List<MultiLeaderStyle>()
+    for entry in this.namedObjects("ACAD_MLEADERSTYLE") {
+      if entry is MultiLeaderStyle style {
+        result.add(style)
+      }
+    }
+    return result
+  }
+
+  // The image definitions (ACAD_IMAGE_DICT).
+  fn imageDefinitions(): List<ImageDefinition> {
+    let result = List<ImageDefinition>()
+    for entry in this.namedObjects("ACAD_IMAGE_DICT") {
+      if entry is ImageDefinition definition {
+        result.add(definition)
+      }
+    }
+    return result
+  }
+
+  // The annotation scales (ACAD_SCALELIST).
+  fn scales(): List<Scale> {
+    let result = List<Scale>()
+    for entry in this.namedObjects("ACAD_SCALELIST") {
+      if entry is Scale scale {
+        result.add(scale)
+      }
+    }
+    return result
+  }
+
+  // The book colors (ACAD_COLOR).
+  fn bookColors(): List<BookColor> {
+    let result = List<BookColor>()
+    for entry in this.namedObjects("ACAD_COLOR") {
+      if entry is BookColor color {
+        result.add(color)
+      }
+    }
+    return result
   }
 }

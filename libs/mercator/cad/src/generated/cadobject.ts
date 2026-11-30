@@ -145,6 +145,15 @@ export class CadDictionary extends NonGraphicalObject {
         return names;
     }
 }
+export class CadDictionaryWithDefault extends CadDictionary {
+    defaultEntry: (CadObject | null) = null;
+    override objectType(): ObjectType {
+        return ObjectType.UNLISTED;
+    }
+    override objectName(): string {
+        return "ACDBDICTIONARYWDFLT";
+    }
+}
 export abstract class TableEntry extends CadObject {
     name: string;
     flags: StandardFlags = StandardFlags.None;

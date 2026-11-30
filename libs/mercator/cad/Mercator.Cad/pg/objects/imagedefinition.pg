@@ -1,0 +1,81 @@
+// ACadSharp's ImageDefinition, ImageDefinitionReactor, RasterVariables and their enums (Objects/ImageDefinition.cs,
+// Objects/ImageDefinitionReactor.cs, Objects/RasterVariables.cs, Objects/ResolutionUnit.cs,
+// Objects/ImageDisplayQuality.cs, Types/Units/ImageUnits.cs @4ef6c6a, MIT; see libs/mercator/cad/NOTICE.md).
+//
+// Where ACadSharp differs: a reactor does not know its image yet, as the library reads no images yet.
+import { ObjectType } from "../types"
+import { XY } from "../math/points"
+import { NonGraphicalObject } from "../cadobject"
+
+// The name of the dictionary of the image definitions. Being a module-level let, it also brings `using static
+// CadLib;` into the C# file (Polyglot#91).
+let imageDefinitionDictionaryName: string = "ACAD_IMAGE_DICT"
+
+// DXF 281 of an image definition.
+enum ResolutionUnit {
+  None = 0,
+  Centimeters = 2,
+  Inches = 5
+}
+
+// DXF 71 of the raster variables.
+enum ImageDisplayQuality {
+  Draft = 0,
+  High = 1
+}
+
+// DXF 72 of the raster variables.
+enum ImageUnits {
+  Unitless = 0,
+  Millimeters = 1,
+  Centimeters = 2,
+  Meters = 3,
+  Kilometers = 4,
+  Inches = 5,
+  Feet = 6,
+  Yards = 7,
+  Miles = 8
+}
+
+// An image file that images show, kept in the ACAD_IMAGE_DICT dictionary.
+class ImageDefinition : NonGraphicalObject {
+  // DXF 90.
+  var classVersion: i32 = 0
+  // DXF 11: the size of a pixel in drawing units.
+  var defaultSize: XY = XY(1.0, 1.0)
+  // DXF 1.
+  var fileName: string = ""
+  // DXF 280.
+  var isLoaded: bool = true
+  // DXF 10: the size in pixels.
+  var size: XY = XY(0.0, 0.0)
+  // DXF 281.
+  var units: ResolutionUnit = ResolutionUnit.None
+
+  override fn objectType(): ObjectType => ObjectType.UNLISTED
+  override fn objectName(): string => "IMAGEDEF"
+}
+
+// The link from an image definition back to an image that shows it.
+class ImageDefinitionReactor : NonGraphicalObject {
+  // DXF 90.
+  var classVersion: i32 = 2
+
+  override fn objectType(): ObjectType => ObjectType.UNLISTED
+  override fn objectName(): string => "IMAGEDEF_REACTOR"
+}
+
+// How the drawing shows its images, kept in the ACAD_IMAGE_VARS entry of the root dictionary.
+class RasterVariables : NonGraphicalObject {
+  // DXF 90.
+  var classVersion: i32 = 0
+  // DXF 71.
+  var displayQuality: ImageDisplayQuality = ImageDisplayQuality.High
+  // DXF 70.
+  var isDisplayFrameShown: bool = false
+  // DXF 72.
+  var units: ImageUnits = ImageUnits.Unitless
+
+  override fn objectType(): ObjectType => ObjectType.UNLISTED
+  override fn objectName(): string => "RASTERVARIABLES"
+}

@@ -3,7 +3,13 @@
 import { ObjectType } from "./types";
 import { CadHeader } from "./header/cadheader";
 import { DxfClassCollection } from "./classes/dxfclass";
-import { AppId, CadDictionary } from "./cadobject";
+import { AppId, CadDictionary, NonGraphicalObject } from "./cadobject";
+import { MLineStyle } from "./objects/mlinestyle";
+import { Layout } from "./objects/layout";
+import { Group } from "./objects/group";
+import { MultiLeaderStyle } from "./objects/multileaderstyle";
+import { ImageDefinition } from "./objects/imagedefinition";
+import { BookColor, Scale } from "./objects/smallobjects";
 import { Table } from "./tables/table";
 import { Layer } from "./tables/layer";
 import { LineType } from "./tables/linetype";
@@ -44,5 +50,86 @@ export class CadDocument {
             return null;
         }
         return this.layers.at(index);
+    }
+    namedObjects(key: string): NonGraphicalObject[] {
+        const root = this.rootDictionary;
+        if (root !== null) {
+            const found = (root).get(key);
+            const dictionary = (found instanceof CadDictionary ? found : null);
+            if (dictionary !== null) {
+                return dictionary.entries();
+            }
+        }
+        return [];
+    }
+    layouts(): Layout[] {
+        const result: Layout[] = [];
+        for (const entry of this.namedObjects("ACAD_LAYOUT")) {
+            const layout = (entry instanceof Layout ? entry : null);
+            if (layout !== null) {
+                result.push(layout);
+            }
+        }
+        return result;
+    }
+    groups(): Group[] {
+        const result: Group[] = [];
+        for (const entry of this.namedObjects("ACAD_GROUP")) {
+            const group = (entry instanceof Group ? entry : null);
+            if (group !== null) {
+                result.push(group);
+            }
+        }
+        return result;
+    }
+    mLineStyles(): MLineStyle[] {
+        const result: MLineStyle[] = [];
+        for (const entry of this.namedObjects("ACAD_MLINESTYLE")) {
+            const style = (entry instanceof MLineStyle ? entry : null);
+            if (style !== null) {
+                result.push(style);
+            }
+        }
+        return result;
+    }
+    mLeaderStyles(): MultiLeaderStyle[] {
+        const result: MultiLeaderStyle[] = [];
+        for (const entry of this.namedObjects("ACAD_MLEADERSTYLE")) {
+            const style = (entry instanceof MultiLeaderStyle ? entry : null);
+            if (style !== null) {
+                result.push(style);
+            }
+        }
+        return result;
+    }
+    imageDefinitions(): ImageDefinition[] {
+        const result: ImageDefinition[] = [];
+        for (const entry of this.namedObjects("ACAD_IMAGE_DICT")) {
+            const definition = (entry instanceof ImageDefinition ? entry : null);
+            if (definition !== null) {
+                result.push(definition);
+            }
+        }
+        return result;
+    }
+    scales(): Scale[] {
+        const result: Scale[] = [];
+        for (const entry of this.namedObjects("ACAD_SCALELIST")) {
+            const scale = (entry instanceof Scale ? entry : null);
+            if (scale !== null) {
+                result.push(scale);
+            }
+        }
+        return result;
+    }
+    bookColors(): BookColor[] {
+        const result: BookColor[] = [];
+        for (const entry of this.namedObjects("ACAD_COLOR")) {
+            const color = (entry instanceof BookColor ? entry : null);
+            if (color !== null) {
+                result.push(color);
+            }
+        }
+        return result;
     }
 }

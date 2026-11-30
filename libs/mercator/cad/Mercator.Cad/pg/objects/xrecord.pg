@@ -1,0 +1,177 @@
+// ACadSharp's XRecord, its Entry, GroupCodeValueType and GroupCodeValue.TransformValue (Objects/XRecrod.cs,
+// Objects/XRecord.Entry.cs, GroupCodeValueType.cs, GroupCodeValue.cs @4ef6c6a, MIT; see libs/mercator/cad/NOTICE.md).
+//
+// Where ACadSharp differs:
+// - An entry's value is a union case per kind of data, where ACadSharp keeps an object. A handle keeps its number,
+//   and the object it refers to goes into `reference` once found; ACadSharp replaces the number with the object.
+import { List } from "std.collections"
+import { Bytes } from "std.binary"
+import { ObjectType } from "../types"
+import { XYZ } from "../math/points"
+import { CadObject, DictionaryCloningFlags, NonGraphicalObject } from "../cadobject"
+
+// The kind of value a DXF group code carries. ACadSharp's String is Text here: Polyglot refuses an enum member named
+// after a TypeScript global (MintPlayer/MintPlayer.Polyglot#99).
+enum GroupCodeValueType {
+  None = 0,
+  Text = 1,
+  Point3D = 2,
+  Double = 3,
+  Byte = 4,
+  Int16 = 5,
+  Int32 = 6,
+  Int64 = 7,
+  Handle = 8,
+  ObjectId = 9,
+  Bool = 10,
+  Chunk = 11,
+  Comment = 12,
+  ExtendedDataString = 13,
+  ExtendedDataChunk = 14,
+  ExtendedDataHandle = 15,
+  ExtendedDataDouble = 16,
+  ExtendedDataInt16 = 17,
+  ExtendedDataInt32 = 18
+}
+
+// GroupCodeValue.TransformValue: the kind of value a group code carries.
+fn groupCodeValueType(code: i32): GroupCodeValueType {
+  if (code >= 0 && code <= 4) || (code >= 6 && code <= 9) || code == 100 || code == 101 || code == 102 {
+    return GroupCodeValueType.Text
+  }
+  if code == 5 || code == 105 {
+    return GroupCodeValueType.Handle
+  }
+  if code >= 10 && code <= 39 {
+    return GroupCodeValueType.Point3D
+  }
+  if (code >= 40 && code <= 59) || (code >= 110 && code <= 149) || (code >= 210 && code <= 239)
+    || (code >= 460 && code <= 469) {
+    return GroupCodeValueType.Double
+  }
+  if (code >= 60 && code <= 79) || (code >= 170 && code <= 179) || (code >= 270 && code <= 279)
+    || (code >= 370 && code <= 389) || (code >= 400 && code <= 409) {
+    return GroupCodeValueType.Int16
+  }
+  if (code >= 90 && code <= 99) || (code >= 420 && code <= 429) || (code >= 440 && code <= 459) {
+    return GroupCodeValueType.Int32
+  }
+  if code >= 160 && code <= 169 {
+    return GroupCodeValueType.Int64
+  }
+  if code >= 280 && code <= 289 {
+    return GroupCodeValueType.Byte
+  }
+  if code >= 290 && code <= 299 {
+    return GroupCodeValueType.Bool
+  }
+  if (code >= 300 && code <= 309) || (code >= 410 && code <= 419) || (code >= 430 && code <= 439)
+    || (code >= 470 && code <= 479) {
+    return GroupCodeValueType.Text
+  }
+  if code >= 310 && code <= 319 {
+    return GroupCodeValueType.Chunk
+  }
+  if (code >= 320 && code <= 329) || code == 480 || code == 481 {
+    return GroupCodeValueType.Handle
+  }
+  if (code >= 330 && code <= 369) || (code >= 390 && code <= 399) {
+    return GroupCodeValueType.ObjectId
+  }
+  if code == 999 {
+    return GroupCodeValueType.Comment
+  }
+  if code >= 1000 && code <= 1003 {
+    return GroupCodeValueType.ExtendedDataString
+  }
+  if code == 1004 {
+    return GroupCodeValueType.ExtendedDataChunk
+  }
+  if code >= 1005 && code <= 1009 {
+    return GroupCodeValueType.ExtendedDataHandle
+  }
+  if code >= 1010 && code <= 1059 {
+    return GroupCodeValueType.ExtendedDataDouble
+  }
+  if code >= 1060 && code <= 1070 {
+    return GroupCodeValueType.ExtendedDataInt16
+  }
+  if code == 1071 {
+    return GroupCodeValueType.ExtendedDataInt32
+  }
+  return GroupCodeValueType.None
+}
+
+// The value of an XRecord entry, by kind.
+union XRecordValue {
+  XRecordString(value: string)
+  XRecordPoint(value: XYZ)
+  XRecordReal(value: f64)
+  XRecordByte(value: u8)
+  XRecordInt16(value: i16)
+  XRecordInt32(value: i32)
+  XRecordInt64(value: u64)
+  XRecordBool(value: bool)
+  XRecordChunk(value: Bytes)
+  XRecordHandle(handle: i53)
+}
+
+// The cases built for another module, which cannot construct them (MintPlayer/MintPlayer.Polyglot#95).
+fn makeXRecordString(value: string): XRecordValue => XRecordString(value)
+
+fn makeXRecordPoint(value: XYZ): XRecordValue => XRecordPoint(value)
+
+fn makeXRecordReal(value: f64): XRecordValue => XRecordReal(value)
+
+fn makeXRecordByte(value: u8): XRecordValue => XRecordByte(value)
+
+fn makeXRecordInt16(value: i16): XRecordValue => XRecordInt16(value)
+
+fn makeXRecordInt32(value: i32): XRecordValue => XRecordInt32(value)
+
+fn makeXRecordInt64(value: u64): XRecordValue => XRecordInt64(value)
+
+fn makeXRecordBool(value: bool): XRecordValue => XRecordBool(value)
+
+fn makeXRecordChunk(value: Bytes): XRecordValue => XRecordChunk(value)
+
+fn makeXRecordHandle(handle: i53): XRecordValue => XRecordHandle(handle)
+
+// The handle of a value that refers to an object; null for any other value.
+fn xRecordHandle(value: XRecordValue): i53? => match value {
+  XRecordHandle(handle) => handle,
+  _ => null
+}
+
+// One group of an XRecord: its DXF code and value.
+class XRecordEntry {
+  let code: i32
+  let value: XRecordValue
+  // The object a handle refers to, once found; null for any other value.
+  var reference: CadObject? = null
+
+  constructor(code: i32, value: XRecordValue) {
+    this.code = code
+    this.value = value
+  }
+
+  // The kind of value the code carries.
+  fn groupCode(): GroupCodeValueType => groupCodeValueType(this.code)
+}
+
+// XRecord: any data an application keeps in a dictionary, as DXF groups.
+class XRecord : NonGraphicalObject {
+  // DXF 280.
+  var cloningFlags: DictionaryCloningFlags = DictionaryCloningFlags.NotApplicable
+  let entries: List<XRecordEntry> = List<XRecordEntry>()
+
+  override fn objectType(): ObjectType => ObjectType.XRECORD
+  override fn objectName(): string => "XRECORD"
+
+  // CreateEntry: adds an entry, and returns it.
+  fn createEntry(code: i32, value: XRecordValue): XRecordEntry {
+    let entry = XRecordEntry(code, value)
+    this.entries.add(entry)
+    return entry
+  }
+}

@@ -8,9 +8,10 @@
 //   objects, a map entry per object that the S13 budget has no room for (Mercator PRD §5).
 // - The templates are not generic: Polyglot can neither test nor cast to a type parameter. A table's template knows
 //   the control object's type, and the builder adds the entries to the table of that type.
-// - Only the templates the object reader has so far. Book colors, materials, layouts, proxy graphics and the data
-//   storage are not resolved, nor are the visual styles, backgrounds and suns of views and viewports. A view's UCSs
-//   are not assigned either, as in ACadSharp.
+// - Only the templates the object reader has so far. Book colors, materials, proxy graphics and the data storage
+//   are not resolved, nor are the visual styles, backgrounds and suns of views and viewports, nor a layout's
+//   viewports. A view's UCSs are not assigned either, as in ACadSharp.
+// - A warning names an object's type by its DXF name, where ACadSharp prints the .NET type's full name.
 // - Unknown entities and objects are never kept, as with ACadSharp's default KeepUnknownEntities and
 //   KeepUnknownNonGraphicalObjects (false).
 // - A notification has no exception attached, and a failure ACadSharp throws from the build is a notification here.
@@ -19,8 +20,8 @@ import { List, Map, Set } from "std.collections"
 import { ObjectType } from "../../types"
 import { Notification, NotificationType } from "../notification"
 import {
-  AppId, CadDictionary, CadObject, ExtendedData, ExtendedDataRecord, NonGraphicalObject, TableEntry,
-  UnknownNonGraphicalObject
+  AppId, CadDictionary, CadDictionaryWithDefault, CadObject, ExtendedData, ExtendedDataRecord, NonGraphicalObject,
+  TableEntry, UnknownNonGraphicalObject
 } from "../../cadobject"
 import { Table } from "../../tables/table"
 import { Layer } from "../../tables/layer"
@@ -31,6 +32,11 @@ import { TextStyle } from "../../tables/textstyle"
 import { DimensionStyle } from "../../tables/dimensionstyle"
 import { UCS, VPort, View } from "../../tables/views"
 import { MLineStyle, MLineStyleElement } from "../../objects/mlinestyle"
+import { Layout } from "../../objects/layout"
+import { Group } from "../../objects/group"
+import { XRecord, XRecordEntry, xRecordHandle } from "../../objects/xrecord"
+import { MultiLeaderStyle } from "../../objects/multileaderstyle"
+import { SortEntitiesTable } from "../../objects/smallobjects"
 import { Entity } from "../../entities/entity"
 import { AttributeBase, AttributeEntity, MText, TextEntity } from "../../entities/text"
 import { Insert, Seqend } from "../../entities/insert"
@@ -646,7 +652,7 @@ class CadMLineStyleTemplate : CadTemplate {
 }
 
 // CadDictionaryTemplate: a dictionary and its entries' names and handles.
-class CadDictionaryTemplate : CadTemplate {
+open class CadDictionaryTemplate : CadTemplate {
   let dictionary: CadDictionary
   private let entries: Map<string, i53> = Map<string, i53>()
 
@@ -684,6 +690,205 @@ class CadDictionaryTemplate : CadTemplate {
       } else {
         builder.notify(NotificationType.Warning,
           "Entry not found ${name}|${handle} for dictionary ${this.dictionary.name}|${this.dictionary.handle}")
+      }
+    }
+  }
+}
+
+// CadDictionaryWithDefaultTemplate: a dictionary with a default entry.
+class CadDictionaryWithDefaultTemplate : CadDictionaryTemplate {
+  let dictionaryWithDefault: CadDictionaryWithDefault
+  var defaultEntryHandle: i53? = null
+
+  constructor(dictionary: CadDictionaryWithDefault) {
+    super(dictionary)
+    this.dictionaryWithDefault = dictionary
+  }
+
+  override fn buildCore(builder: DwgDocumentBuilder) {
+    super.buildCore(builder)
+    let entry = builder.cadObject(this.defaultEntryHandle)
+    if entry != null {
+      this.dictionaryWithDefault.defaultEntry = entry
+    }
+  }
+}
+
+// CadLayoutTemplate: a layout, its block record and UCSs.
+class CadLayoutTemplate : CadTemplate {
+  let layout: Layout
+  var paperSpaceBlockHandle: i53? = null
+  var activeViewportHandle: i53? = null
+  var baseUcsHandle: i53? = null
+  var namedUcsHandle: i53? = null
+
+  constructor(layout: Layout) {
+    super(layout)
+    this.layout = layout
+  }
+
+  override fn buildCore(builder: DwgDocumentBuilder) {
+    super.buildCore(builder)
+    let paperSpace = builder.cadObject(this.paperSpaceBlockHandle) as BlockRecord
+    if paperSpace != null {
+      this.layout.associatedBlock = paperSpace
+    }
+    let baseUcs = builder.cadObject(this.baseUcsHandle) as UCS
+    if baseUcs != null {
+      this.layout.baseUcs = baseUcs
+    }
+    let namedUcs = builder.cadObject(this.namedUcsHandle) as UCS
+    if namedUcs != null {
+      this.layout.ucs = namedUcs
+    }
+  }
+}
+
+// CadGroupTemplate: a group and its entities' handles, each once.
+class CadGroupTemplate : CadTemplate {
+  let group: Group
+  let handles: List<i53> = List<i53>()
+  private let seen: Set<i53> = Set<i53>()
+
+  constructor(group: Group) {
+    super(group)
+    this.group = group
+  }
+
+  fn addHandle(handle: i53) {
+    if this.seen.add(handle) {
+      this.handles.add(handle)
+    }
+  }
+
+  // An entity of a type the library does not read is left out, as the builder drops it; ACadSharp adds it.
+  override fn buildCore(builder: DwgDocumentBuilder) {
+    super.buildCore(builder)
+    for handle in this.handles {
+      let template = builder.entityTemplate(handle)
+      if template == null {
+        builder.notify(NotificationType.Warning,
+          "Entity with handle ${handle} not found for group ${this.group.handle}")
+        continue
+      }
+      template.build(builder)
+      let entity = template.entity
+      if entity is UnknownEntity unknown {
+        continue
+      }
+      this.group.entities.add(entity)
+      entity.addReactor(this.group)
+    }
+  }
+}
+
+// CadXRecordTemplate: an XRecord and its entries that refer to objects.
+class CadXRecordTemplate : CadTemplate {
+  let xRecord: XRecord
+  private let handleEntries: List<XRecordEntry> = List<XRecordEntry>()
+
+  constructor(xRecord: XRecord) {
+    super(xRecord)
+    this.xRecord = xRecord
+  }
+
+  fn addHandleReference(entry: XRecordEntry) {
+    this.handleEntries.add(entry)
+  }
+
+  override fn buildCore(builder: DwgDocumentBuilder) {
+    super.buildCore(builder)
+    for entry in this.handleEntries {
+      let handle = xRecordHandle(entry.value)
+      if handle == null {
+        continue
+      }
+      let found = builder.cadObject(handle)
+      if found != null {
+        entry.reference = found
+      } else {
+        builder.notify(NotificationType.Warning,
+          "XRecord with handle ${this.xRecord.handle} reference with handle ${handle} not found.")
+      }
+    }
+  }
+}
+
+// CadMLeaderStyleTemplate: a multileader style, its line type, blocks and text style.
+class CadMLeaderStyleTemplate : CadTemplate {
+  let style: MultiLeaderStyle
+  var arrowheadHandle: i53? = null
+  var blockContentHandle: i53? = null
+  var leaderLineTypeHandle: i53? = null
+  var mTextStyleHandle: i53? = null
+
+  constructor(style: MultiLeaderStyle) {
+    super(style)
+    this.style = style
+  }
+
+  override fn buildCore(builder: DwgDocumentBuilder) {
+    super.buildCore(builder)
+    let lineType = builder.cadObject(this.leaderLineTypeHandle) as LineType
+    if lineType != null {
+      this.style.leaderLineType = lineType
+    }
+    let arrowhead = builder.cadObject(this.arrowheadHandle) as BlockRecord
+    if arrowhead != null {
+      this.style.arrowhead = arrowhead
+    }
+    let textStyle = builder.cadObject(this.mTextStyleHandle) as TextStyle
+    if textStyle != null {
+      this.style.textStyle = textStyle
+    }
+    let blockContent = builder.cadObject(this.blockContentHandle) as BlockRecord
+    if blockContent != null {
+      this.style.blockContent = blockContent
+    }
+  }
+}
+
+// One entry of a sort table: the sort handle, and the handle of the entity it places.
+class SortEntryTemplate {
+  let sortHandle: i53
+  let entityHandle: i53
+
+  constructor(sortHandle: i53, entityHandle: i53) {
+    this.sortHandle = sortHandle
+    this.entityHandle = entityHandle
+  }
+}
+
+// CadSortensTableTemplate: a sort table, its block record and its entries.
+class CadSortEntitiesTableTemplate : CadTemplate {
+  let table: SortEntitiesTable
+  var blockOwnerHandle: i53? = null
+  let values: List<SortEntryTemplate> = List<SortEntryTemplate>()
+
+  constructor(table: SortEntitiesTable) {
+    super(table)
+    this.table = table
+  }
+
+  override fn buildCore(builder: DwgDocumentBuilder) {
+    super.buildCore(builder)
+    let owner = builder.cadObject(this.blockOwnerHandle)
+    if owner != null {
+      if owner is BlockRecord ownerBlock {
+        this.table.blockOwner = ownerBlock
+      } else {
+        builder.notify(NotificationType.Warning,
+          "Block owner for SortEntitiesTable ${this.table.handle} is not a block ${owner.objectName()} | ${owner.handle}")
+        return
+      }
+    }
+    for pair in this.values {
+      let entity = builder.cadObject(pair.entityHandle) as Entity
+      if entity != null {
+        this.table.add(entity, pair.sortHandle)
+      } else {
+        builder.notify(NotificationType.Warning,
+          "Entity in SortEntitiesTable ${this.table.handle} not found ${pair.entityHandle}")
       }
     }
   }

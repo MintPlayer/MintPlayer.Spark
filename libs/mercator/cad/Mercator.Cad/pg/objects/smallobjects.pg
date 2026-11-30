@@ -1,0 +1,96 @@
+// ACadSharp's objects of a few fields each: Scale, DictionaryVariable, AcdbPlaceHolder, BookColor and
+// SortEntitiesTable (Objects/Scale.cs, Objects/DictionaryVariable.cs, Objects/AcdbPlaceHolder.cs,
+// Objects/BookColor.cs, Objects/SortEntitiesTable.cs, Objects/SortEntitiesTable.Sorter.cs @4ef6c6a, MIT; see
+// libs/mercator/cad/NOTICE.md).
+//
+// Where ACadSharp differs:
+// - A book color's name is a plain field, which the reader sets to the book and color names; ACadSharp computes it
+//   from them, and splits a name set at the $.
+// - A sort table's entries are a plain list in the order read; ACadSharp sorts them by sort handle when enumerated.
+import { List } from "std.collections"
+import { ObjectType } from "../types"
+import { Color, colorByBlock } from "../color"
+import { NonGraphicalObject } from "../cadobject"
+import { Entity } from "../entities/entity"
+import { BlockRecord } from "../blocks/blockrecord"
+
+// The name of a block record's sort table in its extension dictionary. Being a module-level let, it also brings
+// `using static CadLib;` into the C# file, which the reads of the shared colors in ../color need (Polyglot#91).
+let sortEntitiesTableEntryName: string = "ACAD_SORTENTS"
+
+// The name of the 1:1 scale.
+let scaleDefaultName: string = "1:1"
+
+// An annotation scale, kept in the ACAD_SCALELIST dictionary.
+class Scale : NonGraphicalObject {
+  // DXF 141.
+  var drawingUnits: f64 = 0.0
+  // DXF 290.
+  var isUnitScale: bool = false
+  // DXF 140.
+  var paperUnits: f64 = 0.0
+
+  override fn objectType(): ObjectType => ObjectType.UNLISTED
+  override fn objectName(): string => "SCALE"
+
+  fn scaleFactor(): f64 => this.paperUnits / this.drawingUnits
+}
+
+// A system variable the drawing keeps in the AcDbVariableDictionary.
+class DictionaryVariable : NonGraphicalObject {
+  // DXF 280.
+  var objectSchemaNumber: i32 = 0
+  // DXF 1.
+  var value: string = ""
+
+  override fn objectType(): ObjectType => ObjectType.UNLISTED
+  override fn objectName(): string => "DICTIONARYVAR"
+}
+
+// An object that only holds a place, the default entry of the ACAD_PLOTSTYLENAME dictionary.
+class AcdbPlaceHolder : NonGraphicalObject {
+  override fn objectType(): ObjectType => ObjectType.ACDBPLACEHOLDER
+  override fn objectName(): string => "ACDBPLACEHOLDER"
+}
+
+// A color from a color book, kept in the ACAD_COLOR dictionary.
+class BookColor : NonGraphicalObject {
+  var bookName: string = ""
+  // DXF 62 and 420.
+  var color: Color = colorByBlock
+  var colorName: string = ""
+
+  override fn objectType(): ObjectType => ObjectType.UNLISTED
+  override fn objectName(): string => "DBCOLOR"
+}
+
+// An entity and the handle that places it in its block's drawing order.
+class Sorter {
+  let entity: Entity
+  var sortHandle: i53
+
+  constructor(entity: Entity, sortHandle: i53) {
+    this.entity = entity
+    this.sortHandle = sortHandle
+  }
+}
+
+// The drawing order of a block's entities, where it differs from the order of their handles.
+class SortEntitiesTable : NonGraphicalObject {
+  // DXF 330: the block whose entities it orders.
+  var blockOwner: BlockRecord? = null
+  // DXF 331 and 5, one pair per entity.
+  let sorters: List<Sorter> = List<Sorter>()
+
+  constructor() {
+    super()
+    this.name = sortEntitiesTableEntryName
+  }
+
+  override fn objectType(): ObjectType => ObjectType.UNLISTED
+  override fn objectName(): string => "SORTENTSTABLE"
+
+  fn add(entity: Entity, sortHandle: i53) {
+    this.sorters.add(Sorter(entity, sortHandle))
+  }
+}

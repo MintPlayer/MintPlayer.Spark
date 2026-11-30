@@ -1,5 +1,6 @@
-// ACadSharp's CadObject, NonGraphicalObject, CadDictionary, TableEntry, AppId and extended data (CadObject.cs,
-// Objects/NonGraphicalObject.cs, Objects/CadDictionary.cs, Tables/TableEntry.cs, Tables/AppId.cs, XData/*.cs
+// ACadSharp's CadObject, NonGraphicalObject, CadDictionary, CadDictionaryWithDefault, TableEntry, AppId and extended
+// data (CadObject.cs, Objects/NonGraphicalObject.cs, Objects/CadDictionary.cs, Objects/CadDictionaryWithDefault.cs,
+// Tables/TableEntry.cs, Tables/AppId.cs, XData/*.cs
 // @4ef6c6a, MIT; see libs/mercator/cad/NOTICE.md). They share one module because CadObject names the others: an
 // object's extension dictionary, and the application its extended data belongs to.
 //
@@ -170,7 +171,7 @@ class UnknownNonGraphicalObject : NonGraphicalObject {
 }
 
 // CadDictionary: named entries, each an object the dictionary owns.
-class CadDictionary : NonGraphicalObject {
+open class CadDictionary : NonGraphicalObject {
   var cloningFlags: DictionaryCloningFlags = DictionaryCloningFlags.NotApplicable
   // When set, the dictionary owns its entries hard (DXF 280).
   var hardOwnerFlag: bool = false
@@ -210,6 +211,15 @@ class CadDictionary : NonGraphicalObject {
     }
     return names
   }
+}
+
+// CadDictionaryWithDefault: a dictionary with an entry to use for a name it does not have (ACAD_PLOTSTYLENAME).
+class CadDictionaryWithDefault : CadDictionary {
+  // DXF 340.
+  var defaultEntry: CadObject? = null
+
+  override fn objectType(): ObjectType => ObjectType.UNLISTED
+  override fn objectName(): string => "ACDBDICTIONARYWDFLT"
 }
 
 // An entry of a table: a layer, a line type, a text style, a block record, …

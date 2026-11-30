@@ -11,7 +11,7 @@ function __pgCk53(x: number): number {
 import { ObjectType } from "../../types";
 import { Notification, NotificationType } from "../notification";
 import type { ExtendedDataRecord } from "../../cadobject";
-import { AppId, CadDictionary, CadObject, ExtendedData, NonGraphicalObject, TableEntry, UnknownNonGraphicalObject } from "../../cadobject";
+import { AppId, CadDictionary, CadDictionaryWithDefault, CadObject, ExtendedData, NonGraphicalObject, TableEntry, UnknownNonGraphicalObject } from "../../cadobject";
 import { Table } from "../../tables/table";
 import { Layer } from "../../tables/layer";
 import { LineType, LineTypeSegment, lineTypeByBlockName, lineTypeByLayerName, lineTypeContinuousName } from "../../tables/linetype";
@@ -19,6 +19,11 @@ import { TextStyle } from "../../tables/textstyle";
 import { DimensionStyle } from "../../tables/dimensionstyle";
 import { UCS, VPort, View } from "../../tables/views";
 import { MLineStyle, MLineStyleElement } from "../../objects/mlinestyle";
+import { Layout } from "../../objects/layout";
+import { Group } from "../../objects/group";
+import { XRecord, XRecordEntry, xRecordHandle } from "../../objects/xrecord";
+import { MultiLeaderStyle } from "../../objects/multileaderstyle";
+import { SortEntitiesTable } from "../../objects/smallobjects";
 import { Entity } from "../../entities/entity";
 import { AttributeBase, AttributeEntity, MText, TextEntity } from "../../entities/text";
 import { Insert, Seqend } from "../../entities/insert";
@@ -588,6 +593,173 @@ export class CadDictionaryTemplate extends CadTemplate {
                 }
             } else {
                 builder.notify(NotificationType.Warning, `Entry not found ${name}|${handle} for dictionary ${this.dictionary.name}|${this.dictionary.handle}`);
+            }
+        }
+    }
+}
+export class CadDictionaryWithDefaultTemplate extends CadDictionaryTemplate {
+    dictionaryWithDefault: CadDictionaryWithDefault;
+    defaultEntryHandle: (number | null) = null;
+    constructor(dictionary: CadDictionaryWithDefault) {
+        super(dictionary);
+        this.dictionaryWithDefault = dictionary;
+    }
+    override buildCore(builder: DwgDocumentBuilder): void {
+        super.buildCore(builder);
+        const entry = builder.cadObject(this.defaultEntryHandle);
+        if (entry !== null) {
+            this.dictionaryWithDefault.defaultEntry = entry;
+        }
+    }
+}
+export class CadLayoutTemplate extends CadTemplate {
+    layout: Layout;
+    paperSpaceBlockHandle: (number | null) = null;
+    activeViewportHandle: (number | null) = null;
+    baseUcsHandle: (number | null) = null;
+    namedUcsHandle: (number | null) = null;
+    constructor(layout: Layout) {
+        super(layout);
+        this.layout = layout;
+    }
+    override buildCore(builder: DwgDocumentBuilder): void {
+        super.buildCore(builder);
+        const paperSpace = ((__as0: any) => __as0 instanceof BlockRecord ? __as0 : null)(builder.cadObject(this.paperSpaceBlockHandle));
+        if (paperSpace !== null) {
+            this.layout.associatedBlock = paperSpace;
+        }
+        const baseUcs = ((__as1: any) => __as1 instanceof UCS ? __as1 : null)(builder.cadObject(this.baseUcsHandle));
+        if (baseUcs !== null) {
+            this.layout.baseUcs = baseUcs;
+        }
+        const namedUcs = ((__as2: any) => __as2 instanceof UCS ? __as2 : null)(builder.cadObject(this.namedUcsHandle));
+        if (namedUcs !== null) {
+            this.layout.ucs = namedUcs;
+        }
+    }
+}
+export class CadGroupTemplate extends CadTemplate {
+    group: Group;
+    handles: number[] = [];
+    seen: Set<number> = new Set<number>();
+    constructor(group: Group) {
+        super(group);
+        this.group = group;
+    }
+    addHandle(handle: number): void {
+        if (this.seen.add(handle)) {
+            this.handles.push(handle);
+        }
+    }
+    override buildCore(builder: DwgDocumentBuilder): void {
+        super.buildCore(builder);
+        for (const handle of this.handles) {
+            const template = builder.entityTemplate(handle);
+            if (template === null) {
+                builder.notify(NotificationType.Warning, `Entity with handle ${handle} not found for group ${this.group.handle}`);
+                continue;
+            }
+            (template).build(builder);
+            const entity = (template).entity;
+            const unknown = (entity instanceof UnknownEntity ? entity : null);
+            if (unknown !== null) {
+                continue;
+            }
+            this.group.entities.push(entity);
+            entity.addReactor(this.group);
+        }
+    }
+}
+export class CadXRecordTemplate extends CadTemplate {
+    xRecord: XRecord;
+    handleEntries: XRecordEntry[] = [];
+    constructor(xRecord: XRecord) {
+        super(xRecord);
+        this.xRecord = xRecord;
+    }
+    addHandleReference(entry: XRecordEntry): void {
+        this.handleEntries.push(entry);
+    }
+    override buildCore(builder: DwgDocumentBuilder): void {
+        super.buildCore(builder);
+        for (const entry of this.handleEntries) {
+            const handle = xRecordHandle(entry.value);
+            if (handle === null) {
+                continue;
+            }
+            const found = builder.cadObject(handle);
+            if (found !== null) {
+                entry.reference = found;
+            } else {
+                builder.notify(NotificationType.Warning, `XRecord with handle ${this.xRecord.handle} reference with handle ${handle} not found.`);
+            }
+        }
+    }
+}
+export class CadMLeaderStyleTemplate extends CadTemplate {
+    style: MultiLeaderStyle;
+    arrowheadHandle: (number | null) = null;
+    blockContentHandle: (number | null) = null;
+    leaderLineTypeHandle: (number | null) = null;
+    mTextStyleHandle: (number | null) = null;
+    constructor(style: MultiLeaderStyle) {
+        super(style);
+        this.style = style;
+    }
+    override buildCore(builder: DwgDocumentBuilder): void {
+        super.buildCore(builder);
+        const lineType = ((__as0: any) => __as0 instanceof LineType ? __as0 : null)(builder.cadObject(this.leaderLineTypeHandle));
+        if (lineType !== null) {
+            this.style.leaderLineType = lineType;
+        }
+        const arrowhead = ((__as1: any) => __as1 instanceof BlockRecord ? __as1 : null)(builder.cadObject(this.arrowheadHandle));
+        if (arrowhead !== null) {
+            this.style.arrowhead = arrowhead;
+        }
+        const textStyle = ((__as2: any) => __as2 instanceof TextStyle ? __as2 : null)(builder.cadObject(this.mTextStyleHandle));
+        if (textStyle !== null) {
+            this.style.textStyle = textStyle;
+        }
+        const blockContent = ((__as3: any) => __as3 instanceof BlockRecord ? __as3 : null)(builder.cadObject(this.blockContentHandle));
+        if (blockContent !== null) {
+            this.style.blockContent = blockContent;
+        }
+    }
+}
+export class SortEntryTemplate {
+    sortHandle: number;
+    entityHandle: number;
+    constructor(sortHandle: number, entityHandle: number) {
+        this.sortHandle = sortHandle;
+        this.entityHandle = entityHandle;
+    }
+}
+export class CadSortEntitiesTableTemplate extends CadTemplate {
+    table: SortEntitiesTable;
+    blockOwnerHandle: (number | null) = null;
+    values: SortEntryTemplate[] = [];
+    constructor(table: SortEntitiesTable) {
+        super(table);
+        this.table = table;
+    }
+    override buildCore(builder: DwgDocumentBuilder): void {
+        super.buildCore(builder);
+        const owner = builder.cadObject(this.blockOwnerHandle);
+        if (owner !== null) {
+            const ownerBlock = (owner instanceof BlockRecord ? owner : null);
+            if (ownerBlock !== null) {
+                this.table.blockOwner = ownerBlock;
+            } else {
+                builder.notify(NotificationType.Warning, `Block owner for SortEntitiesTable ${this.table.handle} is not a block ${(owner).objectName()} | ${(owner).handle}`);
+                return;
+            }
+        }
+        for (const pair of this.values) {
+            const entity = ((__as0: any) => __as0 instanceof Entity ? __as0 : null)(builder.cadObject(pair.entityHandle));
+            if (entity !== null) {
+                this.table.add(entity, pair.sortHandle);
+            } else {
+                builder.notify(NotificationType.Warning, `Entity in SortEntitiesTable ${this.table.handle} not found ${pair.entityHandle}`);
             }
         }
     }
