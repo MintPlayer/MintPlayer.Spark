@@ -35,6 +35,10 @@ import { Shape } from "../../entities/shape";
 import { MLine } from "../../entities/mline";
 import { Viewport } from "../../entities/viewport";
 import { Hatch, HatchBoundaryPath } from "../../entities/hatch";
+import { CadWipeoutBase } from "../../entities/image";
+import { UnderlayEntity } from "../../entities/underlay";
+import { ImageDefinition, ImageDefinitionReactor } from "../../objects/imagedefinition";
+import { UnderlayDefinition } from "../../objects/underlaydefinition";
 import { Block, BlockEnd, BlockRecord, blockAnonymousPrefix, blockModelSpaceName, blockPaperSpaceName } from "../../blocks/blockrecord";
 import { CadDocument } from "../../document";
 import { DwgHeaderHandles } from "./headerhandles";
@@ -482,6 +486,43 @@ export class CadViewportTemplate extends CadEntityTemplate {
             } else {
                 builder.notify(NotificationType.Warning, `Frozen layer ${handle} not found for viewport ${this.viewport.handle}`);
             }
+        }
+    }
+}
+export class CadWipeoutBaseTemplate extends CadEntityTemplate {
+    image: CadWipeoutBase;
+    imgDefHandle: (number | null) = null;
+    imgReactorHandle: (number | null) = null;
+    constructor(image: CadWipeoutBase) {
+        super(image);
+        this.image = image;
+    }
+    override buildCore(builder: DwgDocumentBuilder): void {
+        super.buildCore(builder);
+        const definition = ((__as0: any) => __as0 instanceof ImageDefinition ? __as0 : null)(builder.cadObject(this.imgDefHandle));
+        if (definition !== null) {
+            this.image.definition = definition;
+        }
+        const reactor = ((__as1: any) => __as1 instanceof ImageDefinitionReactor ? __as1 : null)(builder.cadObject(this.imgReactorHandle));
+        if (reactor !== null) {
+            this.image.definitionReactor = reactor;
+        }
+    }
+}
+export class CadUnderlayTemplate extends CadEntityTemplate {
+    underlay: UnderlayEntity;
+    definitionHandle: (number | null) = null;
+    constructor(underlay: UnderlayEntity) {
+        super(underlay);
+        this.underlay = underlay;
+    }
+    override buildCore(builder: DwgDocumentBuilder): void {
+        super.buildCore(builder);
+        const definition = ((__as0: any) => __as0 instanceof UnderlayDefinition ? __as0 : null)(builder.cadObject(this.definitionHandle));
+        if (definition !== null) {
+            this.underlay.definition = definition;
+        } else {
+            builder.notify(NotificationType.Warning, `UnderlayDefinition not found for ${this.underlay.handle}`);
         }
     }
 }

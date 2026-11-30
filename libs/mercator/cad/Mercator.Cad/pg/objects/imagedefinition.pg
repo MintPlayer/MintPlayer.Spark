@@ -2,7 +2,9 @@
 // Objects/ImageDefinitionReactor.cs, Objects/RasterVariables.cs, Objects/ResolutionUnit.cs,
 // Objects/ImageDisplayQuality.cs, Types/Units/ImageUnits.cs @4ef6c6a, MIT; see libs/mercator/cad/NOTICE.md).
 //
-// Where ACadSharp differs: a reactor does not know its image yet, as the library reads no images yet.
+// Where ACadSharp differs: a reactor has no Image property, which would make this module and ../entities/image import
+// each other. Its owner is the image (set by CadWipeoutBase.definitionReactor), which is also all ACadSharp's reader
+// gives it: ACadSharp sets Image only when it creates a new image.
 import { ObjectType } from "../types"
 import { XY } from "../math/points"
 import { NonGraphicalObject } from "../cadobject"

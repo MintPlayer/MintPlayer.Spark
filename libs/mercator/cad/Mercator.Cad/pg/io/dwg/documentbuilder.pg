@@ -48,6 +48,10 @@ import { Shape } from "../../entities/shape"
 import { MLine } from "../../entities/mline"
 import { Viewport } from "../../entities/viewport"
 import { Hatch, HatchBoundaryPath } from "../../entities/hatch"
+import { CadWipeoutBase } from "../../entities/image"
+import { UnderlayEntity } from "../../entities/underlay"
+import { ImageDefinition, ImageDefinitionReactor } from "../../objects/imagedefinition"
+import { UnderlayDefinition } from "../../objects/underlaydefinition"
 import { Block, BlockEnd, BlockRecord, blockAnonymousPrefix, blockModelSpaceName, blockPaperSpaceName } from "../../blocks/blockrecord"
 import { CadDocument } from "../../document"
 import { DwgHeaderHandles } from "./headerhandles"
@@ -555,6 +559,51 @@ class CadViewportTemplate : CadEntityTemplate {
         builder.notify(NotificationType.Warning,
           "Frozen layer ${handle} not found for viewport ${this.viewport.handle}")
       }
+    }
+  }
+}
+
+// CadWipeoutBaseTemplate: an image or wipeout, its definition and the definition's reactor.
+class CadWipeoutBaseTemplate : CadEntityTemplate {
+  let image: CadWipeoutBase
+  var imgDefHandle: i53? = null
+  var imgReactorHandle: i53? = null
+
+  constructor(image: CadWipeoutBase) {
+    super(image)
+    this.image = image
+  }
+
+  override fn buildCore(builder: DwgDocumentBuilder) {
+    super.buildCore(builder)
+    let definition = builder.cadObject(this.imgDefHandle) as ImageDefinition
+    if definition != null {
+      this.image.definition = definition
+    }
+    let reactor = builder.cadObject(this.imgReactorHandle) as ImageDefinitionReactor
+    if reactor != null {
+      this.image.definitionReactor = reactor
+    }
+  }
+}
+
+// CadUnderlayTemplate: an underlay and its definition.
+class CadUnderlayTemplate : CadEntityTemplate {
+  let underlay: UnderlayEntity
+  var definitionHandle: i53? = null
+
+  constructor(underlay: UnderlayEntity) {
+    super(underlay)
+    this.underlay = underlay
+  }
+
+  override fn buildCore(builder: DwgDocumentBuilder) {
+    super.buildCore(builder)
+    let definition = builder.cadObject(this.definitionHandle) as UnderlayDefinition
+    if definition != null {
+      this.underlay.definition = definition
+    } else {
+      builder.notify(NotificationType.Warning, "UnderlayDefinition not found for ${this.underlay.handle}")
     }
   }
 }

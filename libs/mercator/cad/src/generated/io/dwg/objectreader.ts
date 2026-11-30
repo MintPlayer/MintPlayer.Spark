@@ -68,10 +68,14 @@ import { Shape } from "../../entities/shape";
 import { MLine, MLineFlags, MLineJustification, MLineSegment, MLineVertex } from "../../entities/mline";
 import { Viewport, ViewportStatusFlags } from "../../entities/viewport";
 import { BoundaryPathFlags, GradientColor, Hatch, HatchArcEdge, HatchEdge, HatchEdgeType, HatchEllipseEdge, HatchLineEdge, HatchPattern, HatchPatternLine, HatchPatternType, HatchPolylineEdge, HatchSplineEdge, HatchStyleType, HatchGradientPattern } from "../../entities/hatch";
+import { CadWipeoutBase, ClipMode, ClipType, ImageDisplayFlags, RasterImage, Wipeout } from "../../entities/image";
+import { PdfUnderlay, UnderlayDisplayFlags } from "../../entities/underlay";
+import { Mesh, MeshEdge } from "../../entities/mesh";
+import { PdfUnderlayDefinition } from "../../objects/underlaydefinition";
 import { Block, BlockEnd, BlockRecord, BlockTypeFlags, blockModelSpaceName, blockPaperSpaceName } from "../../blocks/blockrecord";
 import { DxfClassCollection, DxfClass } from "../../classes/dxfclass";
 import { DwgBitReader, EnColor } from "./bitreader";
-import { CadAttributeTemplate, CadBlockRecordTemplate, CadBoundaryPathTemplate, CadDictionaryTemplate, CadDictionaryWithDefaultTemplate, CadDimensionStyleTemplate, CadDimensionTemplate, CadEntityTemplate, CadGroupTemplate, CadHatchTemplate, CadInsertTemplate, CadLayerTemplate, CadLayoutTemplate, CadLeaderTemplate, CadLineTypeTemplate, CadMLeaderStyleTemplate, CadMLineStyleTemplate, CadMLineTemplate, CadShapeTemplate, CadSortEntitiesTableTemplate, CadTableEntryTemplate, CadTableTemplate, CadTemplate, CadTextEntityTemplate, CadToleranceTemplate, CadPolyLineTemplate, CadViewportTemplate, CadVPortTemplate, CadXRecordTemplate, DwgDocumentBuilder, LineTypeSegmentTemplate, MLineStyleElementTemplate, SortEntryTemplate } from "./documentbuilder";
+import { CadAttributeTemplate, CadBlockRecordTemplate, CadBoundaryPathTemplate, CadDictionaryTemplate, CadDictionaryWithDefaultTemplate, CadDimensionStyleTemplate, CadDimensionTemplate, CadEntityTemplate, CadGroupTemplate, CadHatchTemplate, CadInsertTemplate, CadLayerTemplate, CadLayoutTemplate, CadLeaderTemplate, CadLineTypeTemplate, CadMLeaderStyleTemplate, CadMLineStyleTemplate, CadMLineTemplate, CadShapeTemplate, CadSortEntitiesTableTemplate, CadTableEntryTemplate, CadTableTemplate, CadTemplate, CadTextEntityTemplate, CadToleranceTemplate, CadPolyLineTemplate, CadUnderlayTemplate, CadViewportTemplate, CadVPortTemplate, CadWipeoutBaseTemplate, CadXRecordTemplate, DwgDocumentBuilder, LineTypeSegmentTemplate, MLineStyleElementTemplate, SortEntryTemplate } from "./documentbuilder";
 import { Entity } from "../../entities/entity";
 import { Set } from "./__polyglot_std_collections";
 import { Encoding } from "./__polyglot_std_encoding";
@@ -620,47 +624,67 @@ export class DwgObjectReader {
                 if (name === "HATCH") {
                     return this.readHatch();
                 } else {
-                    if (name === "DICTIONARYWDFLT" || name === "ACDBDICTIONARYWDFLT") {
-                        return this.readDictionaryWithDefault();
+                    if (name === "IMAGE") {
+                        return this.readCadImage(new RasterImage());
                     } else {
-                        if (name === "ACDBPLACEHOLDER") {
-                            return this.readPlaceHolder();
+                        if (name === "WIPEOUT") {
+                            return this.readCadImage(new Wipeout());
                         } else {
-                            if (name === "DBCOLOR") {
-                                return this.readDbColor();
+                            if (name === "PDFDEFINITION") {
+                                return this.readPdfDefinition();
                             } else {
-                                if (name === "DICTIONARYVAR") {
-                                    return this.readDictionaryVar();
+                                if (name === "PDFUNDERLAY") {
+                                    return this.readPdfUnderlay();
                                 } else {
-                                    if (name === "GROUP") {
-                                        return this.readGroup();
+                                    if (name === "MESH") {
+                                        return this.readMesh();
                                     } else {
-                                        if (name === "IMAGEDEF") {
-                                            return this.readImageDefinition();
+                                        if (name === "DICTIONARYWDFLT" || name === "ACDBDICTIONARYWDFLT") {
+                                            return this.readDictionaryWithDefault();
                                         } else {
-                                            if (name === "IMAGEDEF_REACTOR") {
-                                                return this.readImageDefinitionReactor();
+                                            if (name === "ACDBPLACEHOLDER") {
+                                                return this.readPlaceHolder();
                                             } else {
-                                                if (name === "LAYOUT") {
-                                                    return this.readLayout();
+                                                if (name === "DBCOLOR") {
+                                                    return this.readDbColor();
                                                 } else {
-                                                    if (name === "MLEADERSTYLE") {
-                                                        return this.readMultiLeaderStyle();
+                                                    if (name === "DICTIONARYVAR") {
+                                                        return this.readDictionaryVar();
                                                     } else {
-                                                        if (name === "PLOTSETTINGS") {
-                                                            return this.readPlotSettingsObject();
+                                                        if (name === "GROUP") {
+                                                            return this.readGroup();
                                                         } else {
-                                                            if (name === "RASTERVARIABLES") {
-                                                                return this.readRasterVariables();
+                                                            if (name === "IMAGEDEF") {
+                                                                return this.readImageDefinition();
                                                             } else {
-                                                                if (name === "SCALE") {
-                                                                    return this.readScale();
+                                                                if (name === "IMAGEDEF_REACTOR") {
+                                                                    return this.readImageDefinitionReactor();
                                                                 } else {
-                                                                    if (name === "SORTENTSTABLE") {
-                                                                        return this.readSortentsTable();
+                                                                    if (name === "LAYOUT") {
+                                                                        return this.readLayout();
                                                                     } else {
-                                                                        if (name === "XRECORD") {
-                                                                            return this.readXRecord();
+                                                                        if (name === "MLEADERSTYLE") {
+                                                                            return this.readMultiLeaderStyle();
+                                                                        } else {
+                                                                            if (name === "PLOTSETTINGS") {
+                                                                                return this.readPlotSettingsObject();
+                                                                            } else {
+                                                                                if (name === "RASTERVARIABLES") {
+                                                                                    return this.readRasterVariables();
+                                                                                } else {
+                                                                                    if (name === "SCALE") {
+                                                                                        return this.readScale();
+                                                                                    } else {
+                                                                                        if (name === "SORTENTSTABLE") {
+                                                                                            return this.readSortentsTable();
+                                                                                        } else {
+                                                                                            if (name === "XRECORD") {
+                                                                                                return this.readXRecord();
+                                                                                            }
+                                                                                        }
+                                                                                    }
+                                                                                }
+                                                                            }
                                                                         }
                                                                     }
                                                                 }
@@ -3025,5 +3049,106 @@ export class DwgObjectReader {
             polyline.vertices.push(new XYZ(vertex.x, vertex.y, bulge));
         }
         return polyline;
+    }
+    readCadImage(image: CadWipeoutBase): CadTemplate {
+        const template = new CadWipeoutBaseTemplate(image);
+        this.readCommonEntityData(template);
+        const reader = this.objectReader;
+        image.classVersion = reader.readBitLong();
+        image.insertPoint = reader.read3BitDouble();
+        image.uVector = reader.read3BitDouble();
+        image.vVector = reader.read3BitDouble();
+        image.size = reader.read2RawDouble();
+        image.flags = (reader.readBitShort() | 0);
+        image.clippingState = reader.readBit();
+        image.brightness = reader.readByte();
+        image.contrast = reader.readByte();
+        image.fade = reader.readByte();
+        if (this.r2010Plus && reader.readBit()) {
+            image.clipMode = ClipMode.Inside;
+        }
+        const clipType = (reader.readBitShort() | 0);
+        if (clipType === (ClipType.Rectangular | 0)) {
+            image.clipBoundaryVertices.push(reader.read2RawDouble());
+            image.clipBoundaryVertices.push(reader.read2RawDouble());
+        } else {
+            if (clipType === (ClipType.Polygonal | 0)) {
+                const count = reader.readBitLong();
+                for (let i = 0; i < count; i++) {
+                    image.clipBoundaryVertices.push(reader.read2RawDouble());
+                }
+            }
+        }
+        template.imgDefHandle = this.handleReference();
+        template.imgReactorHandle = this.handleReference();
+        return template;
+    }
+    readPdfDefinition(): CadTemplate {
+        const definition = new PdfUnderlayDefinition();
+        const template = new CadTemplate(definition);
+        this.readCommonNonEntityData(template);
+        definition.file = this.readVariableText();
+        definition.page = this.readVariableText();
+        return template;
+    }
+    readPdfUnderlay(): CadTemplate {
+        const underlay = new PdfUnderlay();
+        const template = new CadUnderlayTemplate(underlay);
+        this.readCommonEntityData(template);
+        const reader = this.objectReader;
+        underlay.normal = reader.read3BitDouble();
+        underlay.insertPoint = reader.read3BitDouble();
+        underlay.rotation = reader.readBitDouble();
+        underlay.xScale = reader.readBitDouble();
+        underlay.yScale = reader.readBitDouble();
+        underlay.zScale = reader.readBitDouble();
+        underlay.flags = (reader.readByte() | 0);
+        underlay.contrast = reader.readByte();
+        underlay.fade = reader.readByte();
+        template.definitionHandle = this.handleReference();
+        const count = reader.readBitLong();
+        for (let i = 0; i < count; i++) {
+            underlay.clipBoundaryVertices.push(reader.read2RawDouble());
+        }
+        return template;
+    }
+    readMesh(): CadTemplate {
+        const mesh = new Mesh();
+        const template = new CadEntityTemplate(mesh);
+        this.readCommonEntityData(template);
+        const reader = this.objectReader;
+        mesh.version = reader.readBitShort();
+        mesh.blendCrease = reader.readBit();
+        mesh.subdivisionLevel = reader.readBitLong();
+        const vertexCount = reader.readBitLong();
+        for (let i = 0; i < vertexCount; i++) {
+            mesh.vertices.push(reader.read3BitDouble());
+        }
+        const faceListSize = reader.readBitLong();
+        let listed = 0;
+        while (listed < faceListSize) {
+            const size = reader.readBitLong();
+            if (size < 0) {
+                throw new Error(`Mesh face of ${size} vertices`);
+            }
+            const face: number[] = [];
+            for (let j = 0; j < size; j++) {
+                face.push(reader.readBitLong());
+            }
+            mesh.faces.push(face);
+            listed = (listed + ((size + 1 | 0)) | 0);
+        }
+        const edgeCount = reader.readBitLong();
+        for (let k = 0; k < edgeCount; k++) {
+            const start = reader.readBitLong();
+            const end = reader.readBitLong();
+            mesh.edges.push(new MeshEdge(start, end));
+        }
+        const creaseCount = reader.readBitLong();
+        for (let m = 0; m < creaseCount; m++) {
+            mesh.edges[m].crease = reader.readBitDouble();
+        }
+        reader.readBitLong();
+        return template;
     }
 }

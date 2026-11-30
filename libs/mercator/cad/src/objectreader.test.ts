@@ -5,6 +5,7 @@ import {
   Arc,
   AttributeBase,
   BookColor,
+  CadWipeoutBase,
   CadDictionary,
   CadDictionaryWithDefault,
   CadObject,
@@ -37,16 +38,20 @@ import {
   Leader,
   Line,
   LwPolyline,
+  Mesh,
   MLine,
   MLineStyle,
   MText,
   MultiLeaderStyle,
   NotificationType,
+  PdfUnderlay,
+  PdfUnderlayDefinition,
   PlotSettings,
   Point,
   PolyfaceMesh,
   Polyline,
   Polyline2D,
+  RasterImage,
   RasterVariables,
   Ray,
   Scale,
@@ -90,6 +95,10 @@ const sliceTypes = new Set([
   'MLINE',
   'VIEWPORT',
   'HATCH',
+  'IMAGE',
+  'WIPEOUT',
+  'PDFUNDERLAY',
+  'MESH',
 ]);
 // Read from the DXF too, but compared as part of the polyline that owns them.
 const ownedTypes = new Set(['VERTEX']);
@@ -144,6 +153,7 @@ const objectTypes = new Set([
   'IMAGEDEF',
   'IMAGEDEF_REACTOR',
   'RASTERVARIABLES',
+  'PDFDEFINITION',
 ]);
 const dxfTableRecords = (text: string) =>
   dxfRecords(
@@ -566,7 +576,93 @@ function differences(entity: Entity, dxf: DxfEntity, vertices: DxfEntity[], vers
       if (!(entity instanceof Hatch)) return ['not a Hatch'];
       diffs.push(...inOrder(dxf, 'AcDbHatch', cursor => hatchDifferences(entity, cursor)));
       break;
+    case 'IMAGE':
+    case 'WIPEOUT': {
+      if (!(entity instanceof CadWipeoutBase) || (dxf.type === 'IMAGE') !== entity instanceof RasterImage) {
+        return [`not an ${dxf.type}`];
+      }
+      const sub = subclass(dxf, dxf.type === 'IMAGE' ? 'AcDbRasterImage' : 'AcDbWipeout');
+      const present = comparer(sub, diffs);
+      present.value('class version', entity.classVersion, 90);
+      pointOf(sub, 'insert point', entity.insertPoint, 10);
+      pointOf(sub, 'u vector', entity.uVector, 11);
+      pointOf(sub, 'v vector', entity.vVector, 12);
+      pointOf(sub, 'size', entity.size, 13);
+      present.value('flags', entity.flags, 70);
+      present.value('clipping state', entity.clippingState, 280);
+      present.value('brightness', entity.brightness, 281);
+      present.value('contrast', entity.contrast, 282);
+      present.value('fade', entity.fade, 283);
+      present.value('clip mode', entity.clipMode, 290);
+      present.value('clip type', entity.clipType(), 71);
+      present.reference('definition', entity.definition, 340);
+      present.reference('definition reactor', entity.definitionReactor, 360);
+      // The twin may close a polygonal boundary by repeating its first vertex, which the DWG does not store
+      // (sample_AC1015's WIPEOUT 44D: four vertices in the DWG, five in the twin, the fifth (−0.5, 0.5) again).
+      let count = num(sub, 91);
+      const closedByTwin =
+        count === entity.clipBoundaryVertices.length + 1 &&
+        count > 3 &&
+        num(sub, 14, count - 1) === num(sub, 14, 0) &&
+        num(sub, 24, count - 1) === num(sub, 24, 0);
+      if (closedByTwin) count--;
+      if (entity.clipBoundaryVertices.length !== count) return [...diffs, `${entity.clipBoundaryVertices.length} boundary vertices != ${count}`];
+      entity.clipBoundaryVertices.forEach((vertex, i) => pointOf(sub, `boundary vertex ${i}`, vertex, 14, i));
+      break;
+    }
+    case 'PDFUNDERLAY': {
+      if (!(entity instanceof PdfUnderlay)) return ['not a PdfUnderlay'];
+      const sub = subclass(dxf, 'AcDbUnderlayReference');
+      const present = comparer(sub, diffs);
+      present.reference('definition', entity.definition, 340);
+      pointOf(sub, 'insert point', entity.insertPoint, 10);
+      // The scales, rotation and normal are written when they are not their defaults.
+      valueOr('x scale', entity.xScale, 41, 1);
+      valueOr('y scale', entity.yScale, 42, 1);
+      valueOr('z scale', entity.zScale, 43, 1);
+      valueOr('rotation', degrees(entity.rotation), 50, 0);
+      normal(entity.normal);
+      present.value('flags', entity.flags, 280);
+      present.value('contrast', entity.contrast, 281);
+      present.value('fade', entity.fade, 282);
+      const vertices = sub.codes.get(11)?.length ?? 0;
+      if (entity.clipBoundaryVertices.length !== vertices) return [...diffs, `${entity.clipBoundaryVertices.length} boundary vertices != ${vertices}`];
+      entity.clipBoundaryVertices.forEach((vertex, i) => pointOf(sub, `boundary vertex ${i}`, vertex, 11, i));
+      break;
+    }
+    case 'MESH':
+      if (!(entity instanceof Mesh)) return ['not a Mesh'];
+      diffs.push(...inOrder(dxf, 'AcDbSubDMesh', cursor => meshDifferences(entity, cursor)));
+      break;
   }
+  return diffs;
+}
+
+function meshDifferences(mesh: Mesh, c: GroupCursor): string[] {
+  const diffs: string[] = [];
+  const { value, point, count } = differ(diffs);
+  value('version', mesh.version, c.num(71));
+  value('blend crease', mesh.blendCrease, c.num(72));
+  value('subdivision level', mesh.subdivisionLevel, c.num(91));
+  count('vertices', mesh.vertices.length, c.num(92));
+  mesh.vertices.forEach((vertex, i) => point(`vertex ${i}`, vertex, c.xyz(10)));
+  count('face list', mesh.faces.reduce((n, face) => n + face.length + 1, 0), c.num(93));
+  mesh.faces.forEach((face, i) => {
+    count(`face ${i} vertices`, face.length, c.num(90));
+    face.forEach((index, k) => value(`face ${i} index ${k}`, index, c.num(90)));
+  });
+  count('edges', mesh.edges.length, c.num(94));
+  mesh.edges.forEach((edge, i) => {
+    value(`edge ${i} start`, edge.start, c.num(90));
+    value(`edge ${i} end`, edge.end, c.num(90));
+  });
+  const creases = c.num(95);
+  mesh.edges.slice(0, creases).forEach((edge, i) => value(`edge ${i} crease`, edge.crease ?? NaN, c.num(140)));
+  if (mesh.edges.filter(edge => edge.crease !== null && edge.crease !== undefined).length !== creases) {
+    diffs.push(`creases != ${creases}`);
+  }
+  // The overridden subentities, which the DWG reader drops.
+  c.optional(90);
   return diffs;
 }
 
@@ -1228,6 +1324,13 @@ function tableDifferences(found: CadObject, dxf: DxfEntity, read: Read): string[
         .filter(pair => read.entities.has(Number(pair.split(':')[0])));
       const actual = found.sorters.map(s => `${s.entity.handle}:${s.sortHandle}`);
       if (actual.join(',') !== expected.join(',')) diffs.push(`sorters ${actual} != ${expected}`);
+      break;
+    }
+    case 'PDFDEFINITION': {
+      if (!(found instanceof PdfUnderlayDefinition)) return ['not a PdfUnderlayDefinition'];
+      const present = comparer(subclass(dxf, 'AcDbUnderlayDefinition'), diffs);
+      present.text('file', found.file, 1);
+      present.text('page', found.page, 2);
       break;
     }
     case 'XRECORD': {

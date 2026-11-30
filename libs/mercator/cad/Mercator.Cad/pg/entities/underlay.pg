@@ -1,0 +1,62 @@
+// ACadSharp's UnderlayEntity, PdfUnderlay and UnderlayDisplayFlags (Entities/UnderlayEntity.cs,
+// Entities/PdfUnderlay.cs and Entities/UnderlayDisplayFlags.cs @4ef6c6a, MIT; see libs/mercator/cad/NOTICE.md).
+//
+// Where ACadSharp differs:
+// - UnderlayEntity is not generic: its definition is an UnderlayDefinition, as Polyglot has no `T?` for a type
+//   parameter (Polyglot#93). PDF is the only kind either has.
+// - Contrast and fade are not checked against 0–100, nor a scale against 0, where ACadSharp's setters throw.
+// - The display flags have a None, as Polyglot's enums need a member for 0.
+import { List } from "std.collections"
+import { ObjectType } from "../types"
+import { XY, XYZ, axisZ, xyzZero } from "../math/points"
+import { UnderlayDefinition } from "../objects/underlaydefinition"
+import { Entity } from "./entity"
+
+// The contrast of a new underlay. Being a module-level let, it also brings `using static CadLib;` into the C# file,
+// which the classes' reads of the shared points in ../math/points need (Polyglot#91).
+let underlayDefaultContrast: u8 = 100u8
+
+// DXF 280 of an underlay.
+enum UnderlayDisplayFlags {
+  None = 0,
+  ClippingOn = 1,
+  ShowUnderlay = 2,
+  Monochrome = 4,
+  AdjustForBackground = 8,
+  // ShowUnderlay, ClippingOn and AdjustForBackground.
+  Default = 11,
+  ClipInsideMode = 16
+}
+
+// A file shown under the drawing, through its definition.
+abstract class UnderlayEntity : Entity {
+  // In the underlay's coordinate system (DXF 11).
+  let clipBoundaryVertices: List<XY> = List<XY>()
+  // DXF 281.
+  var contrast: u8 = underlayDefaultContrast
+  // DXF 340.
+  var definition: UnderlayDefinition? = null
+  // DXF 282.
+  var fade: u8 = 0u8
+  // DXF 280.
+  var flags: UnderlayDisplayFlags = UnderlayDisplayFlags.Default
+  // DXF 10.
+  var insertPoint: XYZ = xyzZero
+  // DXF 210.
+  var normal: XYZ = axisZ
+  // In radians (DXF 50).
+  var rotation: f64 = 0.0
+  // DXF 41.
+  var xScale: f64 = 1.0
+  // DXF 42.
+  var yScale: f64 = 1.0
+  // DXF 43.
+  var zScale: f64 = 1.0
+
+  override fn objectType(): ObjectType => ObjectType.UNLISTED
+}
+
+// A page of a PDF under the drawing.
+class PdfUnderlay : UnderlayEntity {
+  override fn objectName(): string => "PDFUNDERLAY"
+}

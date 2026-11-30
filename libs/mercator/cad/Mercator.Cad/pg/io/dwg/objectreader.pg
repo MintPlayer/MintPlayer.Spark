@@ -6,11 +6,12 @@
 // - The types so far (Mercator plan, Stage 1): the tables' control objects and their APPID, BLOCK_HEADER, DIMSTYLE,
 //   LAYER, LTYPE, STYLE, UCS, VIEW, VPORT and VP_ENT_HDR entries (the last read and dropped, as no document keeps
 //   them); the objects DICTIONARY, ACDBDICTIONARYWDFLT, MLINESTYLE, MLEADERSTYLE, LAYOUT, PLOTSETTINGS, GROUP,
-//   XRECORD, ACDBPLACEHOLDER, DICTIONARYVAR, SCALE, SORTENTSTABLE, DBCOLOR, IMAGEDEF, IMAGEDEF_REACTOR and
-//   RASTERVARIABLES; and the entities TEXT, ATTRIB, ATTDEF, BLOCK, ENDBLK, SEQEND, INSERT,
+//   XRECORD, ACDBPLACEHOLDER, DICTIONARYVAR, SCALE, SORTENTSTABLE, DBCOLOR, IMAGEDEF, IMAGEDEF_REACTOR,
+//   RASTERVARIABLES and PDFDEFINITION; and the entities TEXT, ATTRIB, ATTDEF, BLOCK, ENDBLK, SEQEND, INSERT,
 //   MINSERT, ARC, CIRCLE, LINE, POINT, MTEXT, LWPOLYLINE, ELLIPSE, SPLINE, SOLID (and TRACE, read as a SOLID), 3DFACE,
 //   RAY, XLINE, the heavy POLYLINEs (2D, 3D, polyface and polygon mesh) and their VERTEXes, the seven DIMENSIONs and
-//   ARC_DIMENSION, LEADER, TOLERANCE, SHAPE, MLINE, VIEWPORT and HATCH. Any other type is read as far as its common
+//   ARC_DIMENSION, LEADER, TOLERANCE, SHAPE, MLINE, VIEWPORT, HATCH, IMAGE, WIPEOUT, PDFUNDERLAY and MESH. Any other
+//   type is read as far as its common
 //   data, as an unknown entity or object (which the builder drops), with one NotImplemented notification per type. A
 //   class the reader does not have is read the same way; ACadSharp reads the classes it knows and warns about the
 //   others.
@@ -31,6 +32,9 @@
 //   ACadSharp swaps the two. Its annotative bit (296) comes before the property changed bit (295): the S4 samples'
 //   style named Annotative reads 296 = 1 so, in every version, where ACadSharp's order makes it not annotative.
 // - A DICTIONARYVAR keeps its schema number (DXF 280), which ACadSharp reads and drops.
+// - A PDF definition's file and page are read as every other string is, from the string stream in R2007+; ACadSharp
+//   reads them from the object stream.
+// - A mesh's trailing count after its creases (an unknown BL) is read and dropped, as ACadSharp does.
 // - An XRECORD handle written as hexadecimal text fails past 53 bits, where ACadSharp's takes 64.
 // - A layout's list of viewport handles is read and not kept yet (its last active viewport is), nor are the plot view
 //   and visual style of plot settings.
@@ -119,6 +123,10 @@ import {
   BoundaryPathFlags, GradientColor, Hatch, HatchArcEdge, HatchEdge, HatchEdgeType, HatchEllipseEdge, HatchLineEdge,
   HatchPattern, HatchPatternLine, HatchPatternType, HatchPolylineEdge, HatchSplineEdge, HatchStyleType
 } from "../../entities/hatch"
+import { CadWipeoutBase, ClipMode, ClipType, ImageDisplayFlags, RasterImage, Wipeout } from "../../entities/image"
+import { PdfUnderlay, UnderlayDisplayFlags } from "../../entities/underlay"
+import { Mesh, MeshEdge } from "../../entities/mesh"
+import { PdfUnderlayDefinition } from "../../objects/underlaydefinition"
 import {
   Block, BlockEnd, BlockRecord, BlockTypeFlags, blockModelSpaceName, blockPaperSpaceName
 } from "../../blocks/blockrecord"
@@ -130,8 +138,9 @@ import {
   CadGroupTemplate, CadHatchTemplate, CadInsertTemplate, CadLayerTemplate, CadLayoutTemplate, CadLeaderTemplate,
   CadLineTypeTemplate, CadMLeaderStyleTemplate, CadMLineStyleTemplate, CadMLineTemplate, CadShapeTemplate,
   CadSortEntitiesTableTemplate, CadTableEntryTemplate, CadTableTemplate, CadTemplate, CadTextEntityTemplate,
-  CadToleranceTemplate, CadPolyLineTemplate, CadViewportTemplate, CadVPortTemplate, CadXRecordTemplate,
-  DwgDocumentBuilder, LineTypeSegmentTemplate, MLineStyleElementTemplate, SortEntryTemplate
+  CadToleranceTemplate, CadPolyLineTemplate, CadUnderlayTemplate, CadViewportTemplate, CadVPortTemplate,
+  CadWipeoutBaseTemplate, CadXRecordTemplate, DwgDocumentBuilder, LineTypeSegmentTemplate, MLineStyleElementTemplate,
+  SortEntryTemplate
 } from "./documentbuilder"
 
 // CSMath's MathHelper.Epsilon: the radius of a circle or arc read as 0 or less.
@@ -579,6 +588,16 @@ class DwgObjectReader {
       return this.readDimension(DimensionArc())
     } else if name == "HATCH" {
       return this.readHatch()
+    } else if name == "IMAGE" {
+      return this.readCadImage(RasterImage())
+    } else if name == "WIPEOUT" {
+      return this.readCadImage(Wipeout())
+    } else if name == "PDFDEFINITION" {
+      return this.readPdfDefinition()
+    } else if name == "PDFUNDERLAY" {
+      return this.readPdfUnderlay()
+    } else if name == "MESH" {
+      return this.readMesh()
     } else if name == "DICTIONARYWDFLT" || name == "ACDBDICTIONARYWDFLT" {
       return this.readDictionaryWithDefault()
     } else if name == "ACDBPLACEHOLDER" {
@@ -3080,5 +3099,111 @@ class DwgObjectReader {
       polyline.vertices.add(XYZ(vertex.x, vertex.y, bulge))
     }
     return polyline
+  }
+
+  // readCadImage: an IMAGE or a WIPEOUT.
+  private fn readCadImage(image: CadWipeoutBase): CadTemplate {
+    let template = CadWipeoutBaseTemplate(image)
+    this.readCommonEntityData(template)
+    let reader = this.objectReader
+    image.classVersion = reader.readBitLong()
+    image.insertPoint = reader.read3BitDouble()
+    image.uVector = reader.read3BitDouble()
+    image.vVector = reader.read3BitDouble()
+    image.size = reader.read2RawDouble()
+    image.flags = (ImageDisplayFlags)((i32)reader.readBitShort())
+    image.clippingState = reader.readBit()
+    image.brightness = reader.readByte()
+    image.contrast = reader.readByte()
+    image.fade = reader.readByte()
+    if this.r2010Plus && reader.readBit() {
+      image.clipMode = ClipMode.Inside
+    }
+    let clipType = (i32)reader.readBitShort()
+    if clipType == (i32)ClipType.Rectangular {
+      image.clipBoundaryVertices.add(reader.read2RawDouble())
+      image.clipBoundaryVertices.add(reader.read2RawDouble())
+    } else if clipType == (i32)ClipType.Polygonal {
+      let count = reader.readBitLong()
+      for i in 0..count {
+        image.clipBoundaryVertices.add(reader.read2RawDouble())
+      }
+    }
+    template.imgDefHandle = this.handleReference()
+    template.imgReactorHandle = this.handleReference()
+    return template
+  }
+
+  private fn readPdfDefinition(): CadTemplate {
+    let definition = PdfUnderlayDefinition()
+    let template = CadTemplate(definition)
+    this.readCommonNonEntityData(template)
+    definition.file = this.readVariableText()
+    definition.page = this.readVariableText()
+    return template
+  }
+
+  private fn readPdfUnderlay(): CadTemplate {
+    let underlay = PdfUnderlay()
+    let template = CadUnderlayTemplate(underlay)
+    this.readCommonEntityData(template)
+    let reader = this.objectReader
+    underlay.normal = reader.read3BitDouble()
+    underlay.insertPoint = reader.read3BitDouble()
+    underlay.rotation = reader.readBitDouble()
+    underlay.xScale = reader.readBitDouble()
+    underlay.yScale = reader.readBitDouble()
+    underlay.zScale = reader.readBitDouble()
+    underlay.flags = (UnderlayDisplayFlags)((i32)reader.readByte())
+    underlay.contrast = reader.readByte()
+    underlay.fade = reader.readByte()
+    template.definitionHandle = this.handleReference()
+    let count = reader.readBitLong()
+    for i in 0..count {
+      underlay.clipBoundaryVertices.add(reader.read2RawDouble())
+    }
+    return template
+  }
+
+  private fn readMesh(): CadTemplate {
+    let mesh = Mesh()
+    let template = CadEntityTemplate(mesh)
+    this.readCommonEntityData(template)
+    let reader = this.objectReader
+    mesh.version = reader.readBitShort()
+    mesh.blendCrease = reader.readBit()
+    mesh.subdivisionLevel = reader.readBitLong()
+    let vertexCount = reader.readBitLong()
+    for i in 0..vertexCount {
+      mesh.vertices.add(reader.read3BitDouble())
+    }
+    // The length of the face list: each face's count and its indices.
+    let faceListSize = reader.readBitLong()
+    var listed = 0
+    while listed < faceListSize {
+      let size = reader.readBitLong()
+      if size < 0 {
+        throw Error("Mesh face of ${size} vertices")
+      }
+      let face = List<i32>()
+      for j in 0..size {
+        face.add(reader.readBitLong())
+      }
+      mesh.faces.add(face)
+      listed += size + 1
+    }
+    let edgeCount = reader.readBitLong()
+    for k in 0..edgeCount {
+      let start = reader.readBitLong()
+      let end = reader.readBitLong()
+      mesh.edges.add(MeshEdge(start, end))
+    }
+    let creaseCount = reader.readBitLong()
+    for m in 0..creaseCount {
+      mesh.edges[m].crease = reader.readBitDouble()
+    }
+    // Unknown, dropped as in ACadSharp.
+    reader.readBitLong()
+    return template
   }
 }
