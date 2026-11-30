@@ -70,9 +70,35 @@ the stage (D25).
   - Our reader reads a 1M-entity DWG R2018 (86.4 MB) in a Chrome worker in 11–13 s. The worker heap peaks at 761 MB,
     and the document holds 479 MB.
   - Handles stay `i53`: with `bigint` the read is about 20 % slower and the peak 22 % higher.
+  - ~~**NEXT:** the owner: S13 on a phone; me: the rest of the reader, then S4's conformance.~~ Carried into the entry
+    below.
+- 2026-11-30, the DWG reader, batches 1–3 (`6443494bc`, `688ace825`, `5034b94a8`; local commits, not pushed). The
+  state, the ACadSharp defects it fixes and the Polyglot gaps are in PRD §5.3.
+  - Polyglot#83 closed. The library builds on Polyglot 0.10.8. The gaps found since, #89–#99, are filed and worked
+    around.
+  - Batch 1: ELLIPSE, SPLINE, SOLID, TRACE, 3DFACE, RAY, XLINE, the heavy POLYLINEs and their VERTEXes.
+  - Batch 2: the DIMSTYLE, UCS, VIEW, VPORT and VP_ENT_HDR tables, and MLINESTYLE.
+  - Batch 3: LAYOUT, PLOTSETTINGS, GROUP, XRECORD, MLEADERSTYLE, ACDBDICTIONARYWDFLT, ACDBPLACEHOLDER, DICTIONARYVAR,
+    SCALE, SORTENTSTABLE, DBCOLOR, IMAGEDEF, IMAGEDEF_REACTOR and RASTERVARIABLES.
+  - Checked against the five DXF twins: every entity of the types read, and every object reached from the tables,
+    block records and root dictionary.
+  - The owner: "I'll do the phone test later" (S13 on a phone). I walk them through it when they ask, the dev host's
+    LAN or tunnel access included.
+  - Batch 4 started, not committed: DIMENSION (all seven kinds and ARC_DIMENSION), LEADER, TOLERANCE, SHAPE, MLINE,
+    VIEWPORT and HATCH.
+    - Done so far:
+      - `entities/viewport.pg`;
+      - ShadePlotMode moved to `tables/views.pg`, so the viewport and plot settings both import it;
+      - a layout's last active viewport (DXF 331).
+    - Check each of these ACadSharp readings against the twins before porting it:
+      - a dimension's flags bit 1, which the ODA specification gives as DXF 70's 32 and ACadSharp ignores;
+      - a leader's text height and width, which ACadSharp skips after AC1021;
+      - MLINE's closed flag;
+      - R13–R14 LEADER, where ACadSharp writes DIMGAP into the shared default dimension style. Don't port that.
   - **NEXT:**
-    - The owner: S13 on a phone at `/lab/dwg` (PRD §9 item 8).
-    - Me: the rest of the reader (entity and object types, AC1021), then S4's conformance.
+    - Me: batch 4, then batch 5 (MULTILEADER, IMAGE, WIPEOUT, PDFUNDERLAY, MESH, REGION/3DSOLID, ACAD_TABLE).
+    - Then R2007 (AC1021), the DXF reader, the writers, and S4's conformance.
+    - The owner: S13 on a phone (PRD §9 item 8), when they are ready.
 
 ## Stage 0: foundations and spikes (PR 1, `feat/mercator-stage-0`)
 
@@ -106,16 +132,26 @@ the stage (D25).
 - [ ] After SC merges, rebase `feat/mercator-stage-0` onto master (a force-push, with the owner's word). Stage 0's quota
       code switches to SC's.
 
-## Stage 1: viewer (PR 2; waits for SC and for MintPlayer/MintPlayer.Polyglot#83 items 1–3)
+## Stage 1: viewer (PR 2; waits for SC; MintPlayer/MintPlayer.Polyglot#83 closed 2026-11-30)
 
 - [x] **S13** first: the TS build of the reader on a 1M-entity DWG in a Web Worker, desktop and phone (parse time, peak
       memory, `bigint` against 53-bit handles). A no-go reopens Q21. Result in PRD §5.2: go on desktop, handles are
       `i53`. Phone: owner step, at `/lab/dwg`.
 - [ ] **Our DWG/DXF library** `libs/mercator/cad` in `.pg`, built into TS and C# (D9):
-  - [ ] a rewrite of ACadSharp at `4ef6c6a`, with its MIT notice kept;
+  - [ ] a rewrite of ACadSharp at `4ef6c6a`, with its MIT notice kept. State in PRD §5.3:
+    - [x] scaffold, CRCs, the AC18 LZ77 decompressor, types, colour, code pages and the bit reader;
+    - [x] DWG sections: file header, page and section maps, classes, handles, header (the samples' AC1014–AC1018 and AC1024–AC1032);
+    - [x] DWG objects, first slice: the document model, the tables, DICTIONARY and the common entities;
+    - [x] batches 1–3 (log, 2026-11-30);
+    - [ ] batch 4: dimensions, leaders, tolerances, shapes, multilines, viewports, hatches (started);
+    - [ ] batch 5: multileaders, images, wipeouts, PDF underlays, meshes, regions and 3D solids, tables;
+    - [ ] R2007 (AC1021): its file header, LZ77 AC21 and Reed-Solomon;
+    - [ ] the DXF reader;
+    - [ ] the DWG and DXF writers;
+    - [ ] the ACI palette's index 250 (51,51,51), before the renderer uses it (PRD §5.3);
   - [ ] S4's findings as requirements, attributes with 66 and SEQEND included;
   - [ ] opaque round-tripping;
-  - [ ] every Polyglot gap filed as an issue there.
+  - [ ] every Polyglot gap filed as an issue there (#89–#99 so far, all worked around).
 - [ ] Conformance: both builds read the S4 corpus to the same model and write it back identically. `AcadRoundTripTests`
       and its golden move onto our library, and the ACadSharp package reference goes.
 - [ ] CI: ezdxf audits our DXF and LibreDWG's `dwgread` reads our DWG, as separate test tools (D9, D1).

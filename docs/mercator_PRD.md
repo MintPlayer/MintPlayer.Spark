@@ -417,14 +417,84 @@ run with `MERCATOR_BENCH=1`.
     2. an import that converts entity by entity and keeps only what Mercator stores;
     3. only then Q21's server fallback.
 
+### 5.3 Our DWG reader against its DXF twins (Stage 1, 2026-11-30)
+
+**Where it stands** (`5034b94a8`, not pushed; the plan lists what remains):
+- **Versions:** every public sample DWG in ACadSharp's `samples` (AC1014 to AC1032) reads without an error, R2007 aside.
+  R2007 (AC1021) is refused with an error until its file header (LZ77 AC21, Reed-Solomon) is ported.
+- **Sections:** the file header, the page and section maps, classes, handles, the header and the objects.
+- **Types read:**
+  - tables: the control objects and their APPID, BLOCK_HEADER, DIMSTYLE, LAYER, LTYPE, STYLE, UCS, VIEW, VPORT and
+    VP_ENT_HDR entries;
+  - objects: DICTIONARY, ACDBDICTIONARYWDFLT, MLINESTYLE, MLEADERSTYLE, LAYOUT, PLOTSETTINGS, GROUP, XRECORD,
+    ACDBPLACEHOLDER, DICTIONARYVAR, SCALE, SORTENTSTABLE, DBCOLOR, IMAGEDEF, IMAGEDEF_REACTOR and RASTERVARIABLES;
+  - entities: TEXT, ATTRIB, ATTDEF, BLOCK, ENDBLK, SEQEND, INSERT, MINSERT, ARC, CIRCLE, LINE, POINT, MTEXT,
+    LWPOLYLINE, ELLIPSE, SPLINE, SOLID, TRACE, 3DFACE, RAY, XLINE, the four heavy POLYLINEs and their VERTEXes.
+  - Any other type is read as far as its common data, as an unknown, with one NotImplemented notification per type.
+    The builder drops it.
+
+**How it is checked.** Five samples have a DXF twin that AutoCAD saved: AC1015, AC1018, AC1024, AC1027 and AC1032.
+- `headerreader.test.ts` compares over 800 header variables with the twin's, and none differ. HANDSEED and VERSIONGUID
+  are left out, because AutoCAD saved the twins a second apart.
+- `objectreader.test.ts` compares field by field:
+  - every entity of the types read;
+  - every object reached from the tables, the block records and the root dictionary.
+- The twins are not exact copies, and the test allows for three things:
+  - AutoCAD gave some dictionary entries new handles, so an entry not found by its handle is found by its name.
+  - Three XRecords hold per-save data and are compared only in part: ACAD_LAST_SAVED_VERSION_INFO (300–303, GUIDs and
+    the path), DWGPROPS (40, the total editing time) and ACDB_RECOMPOSE_DATA, to which the AC1024–AC1032 twins add
+    their table style.
+  - A true colour that the twin writes as an index only is not compared (the palette item below).
+
+**ACadSharp defects the reader fixes.** Each has a comment in the `.pg` file, and the twins are the evidence:
+
+| Where | ACadSharp | Ours, and the evidence |
+|---|---|---|
+| Header, R2000+ flags long | casts the lineweight bits as they are, leaves ENDCAPS and JOINSTYLE unshifted, and compares the masked bits of LWDISPLAY, XEDIT, EXTNAMES and OLESTARTUP with 1, which never holds | decoded as the ODA specification and ACadSharp's own writer lay it out. The twins' $CELWEIGHT=-1, $ENDCAPS=0, $JOINSTYLE=0, $LWDISPLAY=0, $XEDIT=1, $EXTNAMES=1, $PSTYLEMODE=1 and $OLESTARTUP=0 come out. |
+| Header, R2000+ DIMSD1 and DIMSD2 | stored over DIMSE1 and DIMSE2, which are lost | their own fields, as ACadSharp's own R13–R14 branch reads them |
+| Text before R2007 | decoded as UTF-8 in effect | decoded in the code page the drawing names |
+| R13–R14 dimension style | DIMTIH, DIMTOH, DIMSE1 and DIMSE2 each go one field off | each into its own field |
+| View and viewport mode | 16 when the fourth mode bit is set | 16 when it is clear, as the ODA specification and the twins have it |
+| Viewport (VPORT) | its named UCS goes into its base UCS | each into its own |
+| MLEADERSTYLE, R2010+ | text attachments bottom (272) first, then top (273) | top first, as the twins have them |
+| MLEADERSTYLE | property changed (295) before annotative (296) | annotative first: the samples' style named Annotative then reads 296 = 1 in every version |
+| Section and page maps | loops or misreads on a zero page size, a page past its section, duplicates, a negative size | refuses the file |
+
+The DWG keeps TDCREATE and TDUPDATE in universal time: the DWG's TDCREATE is the twin's $TDUCREATE, an hour before
+its local $TDCREATE. `cadheader.pg` says so where the dates are declared.
+
+**Known differences, still open:**
+- **The ACI palette.** Ours is generated from ACadSharp's table, which has 0,0,0 at index 250 where AutoCAD has
+  51,51,51. To fix before the renderer uses the palette (Stage 1).
+- **CECOLOR's nearest index.** From R2004 the samples' CECOLOR is RGB (155, 66, 236), and the R2000 sample keeps index
+  193. ACadSharp's approximation gives 2 and a nearest-RGB search 181, so AutoCAD's own mapping is not reproduced.
+- **A spline kept as fit data alone** is read so. AutoCAD computes control points from it and writes them to DXF:
+  sample_AC1027's SPLINE 434 has 2 fit points in the DWG and 4 control points in the twin. The test checks it through
+  the end points and the tangent directions.
+- **An XRECORD handle given as hexadecimal text** fails past 53 bits, the largest handle both builds hold exactly.
+
+**Polyglot gaps** filed in MintPlayer/MintPlayer.Polyglot while porting. All are still open, and each is worked around
+in the `.pg` files:
+- #89: C# drops a literal's suffix in an if-expression.
+- #90: where the std helper files go depends on the import graph.
+- #91: C# reads an imported module-level `let` unqualified. Each module that needs `using static` declares a `let`.
+- #92: `(Flags)(i32)(u16)x` does not parse.
+- #93: `T?` is refused for a type parameter.
+- #94: a `std.strings` call through a type parameter is not lowered.
+- #95: union cases cannot be built outside their module, so `make…` factories build them.
+- #96: C# CS0136 for a pattern variable reused in one function.
+- #97: TS, a literal after `??` on an `i64?` stays a number.
+- #98: a second import from the same module is ignored.
+- #99: TS refuses an enum member named after a global (`String`). ACadSharp's `GroupCodeValueType.String` is `Text`.
+
 ## 6. Scope by stage
 
 **One pull request per stage** (D2). Each stage merges to master once it is complete, and from Stage 1 on it deploys
 (D26). Stage *n* builds on stage *n−1*; nothing in a stage waits for a later one.
 - The Editor blocks (D28) are a separate piece of work with their own PR, from master. Stage 0 rebases onto them, and
   Stage 1 needs them merged.
-- Stage 1 also waits for Polyglot's blockers (MintPlayer/MintPlayer.Polyglot#83, items 1–3), because it holds our
-  DWG/DXF library (D9, grill Q20, Q28).
+- Stage 1 also waited for Polyglot's blockers (MintPlayer/MintPlayer.Polyglot#83, items 1–3), because it holds our
+  DWG/DXF library (D9, grill Q20, Q28). #83 closed on 2026-11-30, and the library builds on Polyglot 0.10.8.
 
 ### Editor blocks, shared with Iconic (its own PR from master, before Stage 1)
 
@@ -460,7 +530,7 @@ run with `MERCATOR_BENCH=1`.
 ### Stage 1: viewer (PR 2)
 
 - **Our DWG/DXF library** (D9, grill Q28):
-  - `libs/mercator/cad` in `.pg`, built into TypeScript and C#, once Polyglot#83's blockers land;
+  - `libs/mercator/cad` in `.pg`, built into TypeScript and C# (Polyglot#83 closed; the reader's state is in §5.3);
   - S13 first;
   - the S4 corpus as its conformance test, checked by ezdxf and LibreDWG on CI and in TrueView/ODA by the owner.
 - **Open:** DWG and DXF in the browser, and the Mercator format. A large import goes up as one gzip replace (D13).
@@ -617,8 +687,9 @@ Surveying comes before annotation (owner, grill Q10). Until Stage 4, finished pl
   - the owner's TrueView/ODA check each stage;
   - opaque round-tripping.
 - **Dependency on Polyglot (D9).** The library is about 100k lines in `.pg`, and Polyglot's largest program so far is
-  a QR encoder. Stage 1 waits for MintPlayer/MintPlayer.Polyglot#83, which is worked in that repository. Every
-  Polyglot gap found while porting becomes an issue there, and waits for it.
+  a QR encoder. MintPlayer/MintPlayer.Polyglot#83, worked in that repository, closed on 2026-11-30. Every
+  Polyglot gap found while porting becomes an issue there. So far each could be worked around in the `.pg` files
+  (#89–#99, §5.3), so none has held up the port.
 - **The browser does all DWG work (D9, Q21).** A phone may not hold a 1M-entity import. On desktop, S13 read one in
   12 s with a 761 MB worker heap peak (§5.2); the phone is still to measure. A no-go there reopens the server
   fallback, after the memory steps in §5.2.
