@@ -1,7 +1,7 @@
 # Mercator spikes: the scripts outside the test projects
 
-The results are in [PRD §5.1](../../../docs/mercator_PRD.md). S1, S2 and S7 are benchmarks in the libraries and the
-app's lab pages; S3 is `Mercator.Tests/StorageBenchmark.cs`. This folder holds what runs outside .NET and the browser:
+The results are in [PRD §5.1 and §5.2](../../../docs/mercator_PRD.md). S1, S2 and S7 are benchmarks in the libraries
+and the app's lab pages; S3 is `Mercator.Tests/StorageBenchmark.cs`. This folder holds what runs outside .NET and the browser:
 the Python and Node scripts that write the samples and reference values, and check the results independently.
 
 The tools are installed **outside the repository**, never into its `node_modules` or a virtualenv inside it. The
@@ -51,3 +51,25 @@ Run Python with `-I` (isolated), so a file next to the script or in the current 
    times.
 3. `libs/mercator/core/src/grid-reference.test.ts` keeps the seven-parameter measurement in the test suite. It needs
    no download.
+
+## S13: our DWG reader on a large drawing
+
+1. **The drawing.** `Mercator.Tests/Acad/S13Drawing.cs` writes S1's survey mix (seed 1972, eight layers, points as
+   inserts of a block with three attributes) as DWG R2018 (AC1032) and R2004 (AC1018), with ACadSharp, which is still
+   the test project's reference:
+   ```
+   MERCATOR_BENCH=1 MERCATOR_S13_OUT=<dir> dotnet test apps/Mercator/Mercator.Tests --filter FullyQualifiedName~S13Drawing
+   ```
+   `MERCATOR_S13_COUNT` changes the count (default 1,000,000). The 1M R2018 file is 86.4 MB, and is not committed.
+2. **Node.** `node s13/bench.mjs <file.dwg> [--runs 3] [--lib <index.ts>]` bundles the library with esbuild and reads
+   the file in a child process:
+   - each read's time, and the largest heap a GC found in use (`--trace-gc`);
+   - the peak RSS;
+   - the smallest `--max-old-space-size` a read succeeds in, bisected to 16 MB (`--no-search` skips it).
+
+   `--lib` points it at another build of the library, such as a copy with `i64` handles.
+3. **The browser.** `/lab/dwg` in a dev build (D31) reads a picked file in a Web Worker, as the import will. On a
+   phone, pick the file from the phone's storage. On a desktop, `?src=<url>&runs=3&auto=1` fetches and reads it
+   unattended, and the result lands in `window.__benchResult`. A Chrome worker has no `performance.memory`, so the page
+   shows times and counts only. The heap comes from DevTools: attach to the worker, read `Runtime.getHeapUsage` while
+   it reads, then again after `HeapProfiler.collectGarbage` for the document it holds.

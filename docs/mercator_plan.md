@@ -66,6 +66,13 @@ the stage (D25).
     - Polyglot: #83's blockers, worked in that repository.
     - Then: rebase this branch onto master once SC merges (the owner's word for the force-push), then Stage 1.
     - The owner: the phone measurements and TrueView/ODA (PRD §9 item 8).
+- 2026-11-30, S13 on desktop (PRD §5.2):
+  - Our reader reads a 1M-entity DWG R2018 (86.4 MB) in a Chrome worker in 11–13 s. The worker heap peaks at 761 MB,
+    and the document holds 479 MB.
+  - Handles stay `i53`: with `bigint` the read is about 20 % slower and the peak 22 % higher.
+  - **NEXT:**
+    - The owner: S13 on a phone at `/lab/dwg` (PRD §9 item 8).
+    - Me: the rest of the reader (entity and object types, AC1021), then S4's conformance.
 
 ## Stage 0: foundations and spikes (PR 1, `feat/mercator-stage-0`)
 
@@ -101,8 +108,9 @@ the stage (D25).
 
 ## Stage 1: viewer (PR 2; waits for SC and for MintPlayer/MintPlayer.Polyglot#83 items 1–3)
 
-- [ ] **S13** first: the TS build of the reader on a 1M-entity DWG in a Web Worker, desktop and phone (parse time, peak
-      memory, `bigint` against 53-bit handles). A no-go reopens Q21.
+- [x] **S13** first: the TS build of the reader on a 1M-entity DWG in a Web Worker, desktop and phone (parse time, peak
+      memory, `bigint` against 53-bit handles). A no-go reopens Q21. Result in PRD §5.2: go on desktop, handles are
+      `i53`. Phone: owner step, at `/lab/dwg`.
 - [ ] **Our DWG/DXF library** `libs/mercator/cad` in `.pg`, built into TS and C# (D9):
   - [ ] a rewrite of ACadSharp at `4ef6c6a`, with its MIT notice kept;
   - [ ] S4's findings as requirements, attributes with 66 and SEQEND included;

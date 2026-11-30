@@ -16,6 +16,7 @@
         "outputPath": "apps/Mercator/Mercator/ClientApp/dist/ClientApp",
         "browser": "apps/Mercator/Mercator/ClientApp/src/main.ts",
         "tsConfig": "apps/Mercator/Mercator/ClientApp/tsconfig.app.json",
+        "webWorkerTsConfig": "apps/Mercator/Mercator/ClientApp/tsconfig.worker.json",
         "inlineStyleLanguage": "scss",
         "assets": [
           {

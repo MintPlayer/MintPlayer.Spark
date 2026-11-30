@@ -9,6 +9,8 @@ export const routes: Routes = [
   // The spike benches (PRD §5): the renderer (S1, S7) and snapping (S2) at 1M entities, generated in the browser.
   { path: 'lab/render', loadComponent: () => import('./lab/render-bench.component') },
   { path: 'lab/snap', loadComponent: () => import('./lab/snap-bench.component') },
+  // S13: our DWG reader in a Web Worker, on a picked file or ?src=.
+  { path: 'lab/dwg', loadComponent: () => import('./lab/dwg-bench.component') },
   // At the top level, not among the shell's children: the shell's own path is '', so an empty-path child redirect
   // beside it never runs (SeoTester's and CodeCoverage's app.routes.ts have the same note).
   { path: '', redirectTo: 'home', pathMatch: 'full' },
