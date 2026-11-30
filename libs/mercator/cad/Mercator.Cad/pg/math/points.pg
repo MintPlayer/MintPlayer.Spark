@@ -10,5 +10,6 @@ record XYZ(x: f64, y: f64, z: f64)
 let axisZ: XYZ = XYZ(0.0, 0.0, 1.0)
 // XYZ.AxisX, XYZ.Zero and XY.Zero, shared likewise.
 let axisX: XYZ = XYZ(1.0, 0.0, 0.0)
+let axisY: XYZ = XYZ(0.0, 1.0, 0.0)
 let xyzZero: XYZ = XYZ(0.0, 0.0, 0.0)
 let xyZero: XY = XY(0.0, 0.0)

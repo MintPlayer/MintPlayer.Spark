@@ -3,13 +3,18 @@ import { join } from 'node:path';
 import {
   Arc,
   AttributeBase,
+  CadDictionary,
+  CadObject,
   Circle,
+  Color,
+  DimensionStyle,
   Ellipse,
   Entity,
   Face3D,
   Insert,
   Line,
   LwPolyline,
+  MLineStyle,
   MText,
   NotificationType,
   Point,
@@ -19,7 +24,11 @@ import {
   Ray,
   Solid,
   Spline,
+  TableEntry,
   TextEntity,
+  UCS,
+  VPort,
+  View,
   XLine,
   readDwg,
 } from './index';
@@ -55,7 +64,23 @@ interface DxfEntity {
 }
 
 // The slice's entities of an ASCII DXF, from its ENTITIES and BLOCKS sections.
-function dxfEntities(text: string): DxfEntity[] {
+const dxfEntities = (text: string) =>
+  dxfRecords(
+    text,
+    (section, type) => (section === 'ENTITIES' || section === 'BLOCKS') && (sliceTypes.has(type) || ownedTypes.has(type)),
+  );
+
+// The table entries the reader has, from the TABLES section, and the objects, from the OBJECTS section.
+const tableTypes = new Set(['DIMSTYLE', 'UCS', 'VIEW', 'VPORT']);
+const objectTypes = new Set(['MLINESTYLE']);
+const dxfTableRecords = (text: string) =>
+  dxfRecords(
+    text,
+    (section, type) => (section === 'TABLES' && tableTypes.has(type)) || (section === 'OBJECTS' && objectTypes.has(type)),
+  );
+
+// The records of an ASCII DXF that `accept` takes, by section and type.
+function dxfRecords(text: string, accept: (section: string, type: string) => boolean): DxfEntity[] {
   const lines = text.split(/\r?\n/);
   const entities: DxfEntity[] = [];
   let section = '';
@@ -73,9 +98,7 @@ function dxfEntities(text: string): DxfEntity[] {
       const name = value.trim();
       if (name === 'SECTION') expectSectionName = true;
       else if (name === 'ENDSEC') section = '';
-      else if ((section === 'ENTITIES' || section === 'BLOCKS') && (sliceTypes.has(name) || ownedTypes.has(name))) {
-        current = { type: name, handle: 0, owner: 0, layer: '', codes: new Map() };
-      }
+      else if (accept(section, name)) current = { type: name, handle: 0, owner: 0, layer: '', codes: new Map() };
       continue;
     }
     if (expectSectionName && code === 2) {
@@ -85,7 +108,8 @@ function dxfEntities(text: string): DxfEntity[] {
     }
     if (!current) continue;
     if (code === 102) inGroup = value.trim().startsWith('{');
-    else if (code === 5) current.handle = parseInt(value.trim(), 16);
+    // A DIMSTYLE's handle is a 105.
+    else if (code === 5 || (code === 105 && current.type === 'DIMSTYLE')) current.handle = parseInt(value.trim(), 16);
     else if (code === 330 && !inGroup && current.owner === 0) current.owner = parseInt(value.trim(), 16);
     else if (code === 8) current.layer = value.trim();
     const values = current.codes.get(code) ?? [];
@@ -289,6 +313,231 @@ function differences(entity: Entity, dxf: DxfEntity, vertices: DxfEntity[], vers
   return diffs;
 }
 
+const degrees = (radians: number) => (radians * 180) / Math.PI;
+// A true color's RGB as DXF writes it (421).
+const rgbOf = (color: Color) => (color.r << 16) | (color.g << 8) | color.b;
+const handleOf = (dxf: DxfEntity, code: number) => parseInt(str(dxf, code) || '0', 16);
+
+// What differs between a table entry or object read from the DWG and its DXF twin; empty when they agree. A code the
+// DXF leaves out is not compared: AutoCAD writes only some of a dimension style's defaults.
+function tableDifferences(found: CadObject, dxf: DxfEntity): string[] {
+  const diffs: string[] = [];
+  const point = (label: string, actual: { x: number; y: number; z?: number }, code: number) => {
+    if (!dxf.codes.has(code)) return;
+    const z = dxf.codes.has(code + 20) ? num(dxf, code + 20) : 0;
+    const x = num(dxf, code);
+    const y = num(dxf, code + 10);
+    if (!close(actual.x, x) || !close(actual.y, y) || !close(actual.z ?? 0, z)) {
+      diffs.push(`${label} ${actual.x},${actual.y},${actual.z ?? 0} != ${x},${y},${z}`);
+    }
+  };
+  const value = (label: string, actual: number | boolean, code: number, index = 0) => {
+    if ((dxf.codes.get(code)?.length ?? 0) <= index) return;
+    const expected = num(dxf, code, index);
+    if (!close(Number(actual), expected)) diffs.push(`${label} ${Number(actual)} != ${expected}`);
+  };
+  const text = (label: string, actual: string, code: number) => {
+    if (dxf.codes.has(code) && actual !== str(dxf, code)) diffs.push(`${label} ${shown(actual)} != ${shown(str(dxf, code))}`);
+  };
+  // An index color against the index code; a true color against the RGB code when the twin has one. AutoCAD writes a
+  // true color's nearest index too, and alone for a dimension style's colors, but by a palette and metric the library
+  // does not have (ACadSharp's palette, which it ports, has 0,0,0 at 250 where AutoCAD's 250 is 51,51,51).
+  const color = (label: string, actual: Color, indexCode: number, rgbCode: number, index = 0) => {
+    if (!actual.isTrueColor) value(label, actual.index, indexCode, index);
+    else value(`${label} RGB`, rgbOf(actual), rgbCode, index);
+  };
+  const reference = (label: string, actual: CadObject | null, code: number) => {
+    if (dxf.codes.has(code) && (actual?.handle ?? 0) !== handleOf(dxf, code)) {
+      diffs.push(`${label} ${actual?.handle ?? 0} != ${handleOf(dxf, code)}`);
+    }
+  };
+  if (found instanceof TableEntry) text('name', found.name, 2);
+  switch (dxf.type) {
+    case 'DIMSTYLE': {
+      if (!(found instanceof DimensionStyle)) return ['not a DimensionStyle'];
+      const s = found;
+      text('DIMPOST', s.postFix, 3);
+      text('DIMAPOST', s.alternateDimensioningSuffix, 4);
+      const numbers: [string, number, number | boolean][] = [
+        ['DIMSCALE', 40, s.scaleFactor],
+        ['DIMASZ', 41, s.arrowSize],
+        ['DIMEXO', 42, s.extensionLineOffset],
+        ['DIMDLI', 43, s.dimensionLineIncrement],
+        ['DIMEXE', 44, s.extensionLineExtension],
+        ['DIMRND', 45, s.rounding],
+        ['DIMDLE', 46, s.dimensionLineExtension],
+        ['DIMTP', 47, s.plusTolerance],
+        ['DIMTM', 48, s.minusTolerance],
+        ['DIMFXL', 49, s.fixedExtensionLineLength],
+        ['DIMJOGANG', 50, s.joggedRadiusDimensionTransverseSegmentAngle],
+        ['DIMTFILL', 69, s.textBackgroundFillMode],
+        ['DIMTOL', 71, s.generateTolerances],
+        ['DIMLIM', 72, s.limitsGeneration],
+        ['DIMTIH', 73, s.textInsideHorizontal],
+        ['DIMTOH', 74, s.textOutsideHorizontal],
+        ['DIMSE1', 75, s.suppressFirstExtensionLine],
+        ['DIMSE2', 76, s.suppressSecondExtensionLine],
+        ['DIMTAD', 77, s.textVerticalAlignment],
+        ['DIMZIN', 78, s.zeroHandling],
+        ['DIMAZIN', 79, s.angularZeroHandling],
+        ['DIMARCSYM', 90, s.arcLengthSymbolPosition],
+        ['DIMTXT', 140, s.textHeight],
+        ['DIMCEN', 141, s.centerMarkSize],
+        ['DIMTSZ', 142, s.tickSize],
+        ['DIMALTF', 143, s.alternateUnitScaleFactor],
+        ['DIMLFAC', 144, s.linearScaleFactor],
+        ['DIMTVP', 145, s.textVerticalPosition],
+        ['DIMTFAC', 146, s.toleranceScaleFactor],
+        ['DIMGAP', 147, s.dimensionLineGap],
+        ['DIMALTRND', 148, s.alternateUnitRounding],
+        ['DIMALT', 170, s.alternateUnitDimensioning],
+        ['DIMALTD', 171, s.alternateUnitDecimalPlaces],
+        ['DIMTOFL', 172, s.textOutsideExtensions],
+        ['DIMSAH', 173, s.separateArrowBlocks],
+        ['DIMTIX', 174, s.textInsideExtensions],
+        ['DIMSOXD', 175, s.suppressOutsideExtensions],
+        ['DIMADEC', 179, s.angularDecimalPlaces],
+        ['DIMUNIT', 270, s.dimensionUnit],
+        ['DIMDEC', 271, s.decimalPlaces],
+        ['DIMTDEC', 272, s.toleranceDecimalPlaces],
+        ['DIMALTU', 273, s.alternateUnitFormat],
+        ['DIMALTTD', 274, s.alternateUnitToleranceDecimalPlaces],
+        ['DIMAUNIT', 275, s.angularUnit],
+        ['DIMFRAC', 276, s.fractionFormat],
+        ['DIMLUNIT', 277, s.linearUnitFormat],
+        ['DIMDSEP', 278, s.decimalSeparator],
+        ['DIMTMOVE', 279, s.textMovement],
+        ['DIMJUST', 280, s.textHorizontalAlignment],
+        ['DIMSD1', 281, s.suppressFirstDimensionLine],
+        ['DIMSD2', 282, s.suppressSecondDimensionLine],
+        ['DIMTOLJ', 283, s.toleranceAlignment],
+        ['DIMTZIN', 284, s.toleranceZeroHandling],
+        ['DIMALTZ', 285, s.alternateUnitZeroHandling],
+        ['DIMALTTZ', 286, s.alternateUnitToleranceZeroHandling],
+        ['DIMFIT', 287, s.dimensionFit],
+        ['DIMUPT', 288, s.cursorUpdate],
+        ['DIMFXLON', 290, s.isExtensionLineLengthFixed],
+        ['DIMTXTDIRECTION', 294, s.textDirection],
+        ['DIMLWD', 371, s.dimensionLineWeight],
+        ['DIMLWE', 372, s.extensionLineWeight],
+      ];
+      for (const [label, code, actual] of numbers) value(label, actual, code);
+      // DXF keeps no RGB for these; a true color goes unchecked.
+      color('DIMCLRD', s.dimensionLineColor, 176, -1);
+      color('DIMCLRE', s.extensionLineColor, 177, -1);
+      color('DIMCLRT', s.textColor, 178, -1);
+      reference('DIMTXSTY', s.style, 340);
+      reference('DIMLDRBLK', s.leaderArrow, 341);
+      reference('DIMBLK', s.arrowBlock, 342);
+      reference('DIMBLK1', s.dimArrow1, 343);
+      reference('DIMBLK2', s.dimArrow2, 344);
+      reference('DIMLTYPE', s.lineType, 345);
+      reference('DIMLTEX1', s.lineTypeExt1, 346);
+      reference('DIMLTEX2', s.lineTypeExt2, 347);
+      // R13–R14 name the arrow blocks.
+      text('DIMBLK', s.arrowBlock?.name ?? '', 5);
+      text('DIMBLK1', s.dimArrow1?.name ?? '', 6);
+      text('DIMBLK2', s.dimArrow2?.name ?? '', 7);
+      break;
+    }
+    case 'VPORT': {
+      if (!(found instanceof VPort)) return ['not a VPort'];
+      point('bottom left', found.bottomLeft, 10);
+      point('top right', found.topRight, 11);
+      point('center', found.center, 12);
+      point('snap base', found.snapBasePoint, 13);
+      point('snap spacing', found.snapSpacing, 14);
+      point('grid spacing', found.gridSpacing, 15);
+      point('direction', found.direction, 16);
+      point('target', found.target, 17);
+      // R2007+ DXF writes the view height as 45.
+      value('view height', found.viewHeight, dxf.codes.has(40) ? 40 : 45);
+      value('aspect ratio', found.aspectRatio, 41);
+      value('lens length', found.lensLength, 42);
+      value('front clipping', found.frontClippingPlane, 43);
+      value('back clipping', found.backClippingPlane, 44);
+      value('snap rotation', degrees(found.snapRotation), 50);
+      value('twist', degrees(found.twistAngle), 51);
+      value('grid flags', found.gridFlags, 60);
+      value('minor grid lines', found.minorGridLinesPerMajorGridLine, 61);
+      color('ambient color', found.ambientColor, 63, 421);
+      value('view mode', found.viewMode, 71);
+      value('circle zoom', found.circleZoomPercent, 72);
+      value('UCS icon', found.ucsIconDisplay, 74);
+      value('snap on', found.snapOn, 75);
+      value('grid on', found.showGrid, 76);
+      value('isometric snap', found.isometricSnap, 77);
+      value('snap isopair', found.snapIsoPair, 78);
+      value('orthographic type', found.orthographicType, 79);
+      point('origin', found.origin, 110);
+      point('x axis', found.xAxis, 111);
+      point('y axis', found.yAxis, 112);
+      value('brightness', found.brightness, 141);
+      value('contrast', found.contrast, 142);
+      value('elevation', found.elevation, 146);
+      value('render mode', found.renderMode, 281);
+      value('default lighting', found.defaultLighting, 282);
+      value('use default lighting', found.useDefaultLighting, 292);
+      reference('named UCS', found.namedUcs, 345);
+      reference('base UCS', found.baseUcs, 346);
+      break;
+    }
+    case 'VIEW': {
+      if (!(found instanceof View)) return ['not a View'];
+      if (dxf.codes.has(70) && (found.flags & 1) !== (num(dxf, 70) & 1)) {
+        diffs.push(`paper space ${found.flags & 1} != ${num(dxf, 70) & 1}`);
+      }
+      point('center', found.center, 10);
+      point('direction', found.direction, 11);
+      point('target', found.target, 12);
+      value('height', found.height, 40);
+      value('width', found.width, 41);
+      value('lens length', found.lensLength, 42);
+      value('front clipping', found.frontClipping, 43);
+      value('back clipping', found.backClipping, 44);
+      value('angle', degrees(found.angle), 50);
+      value('view mode', found.viewMode, 71);
+      value('UCS associated', found.isUcsAssociated, 72);
+      value('plottable', found.isPlottable, 73);
+      value('UCS orthographic type', found.ucsOrthographicType, 79);
+      point('UCS origin', found.ucsOrigin, 110);
+      point('UCS x axis', found.ucsXAxis, 111);
+      point('UCS y axis', found.ucsYAxis, 112);
+      value('UCS elevation', found.ucsElevation, 146);
+      value('render mode', found.renderMode, 281);
+      break;
+    }
+    case 'UCS':
+      if (!(found instanceof UCS)) return ['not a UCS'];
+      point('origin', found.origin, 10);
+      point('x axis', found.xAxis, 11);
+      point('y axis', found.yAxis, 12);
+      value('orthographic view type', found.orthographicViewType, 79);
+      value('elevation', found.elevation, 146);
+      break;
+    case 'MLINESTYLE': {
+      if (!(found instanceof MLineStyle)) return ['not an MLineStyle'];
+      text('name', found.name, 2);
+      text('description', found.description, 3);
+      value('flags', found.flags, 70);
+      color('fill color', found.fillColor, 62, 420);
+      value('start angle', degrees(found.startAngle), 51);
+      value('end angle', degrees(found.endAngle), 52);
+      value('elements', found.elements.length, 71);
+      found.elements.forEach((element, i) => {
+        value(`element ${i} offset`, element.offset, 49, i);
+        color(`element ${i} color`, element.color, 62, 420, i + 1);
+        const lineType = dxf.codes.get(6)?.[i] ?? '';
+        if ((element.lineType?.name ?? '').toUpperCase() !== lineType.trim().toUpperCase()) {
+          diffs.push(`element ${i} line type ${element.lineType?.name} != ${lineType}`);
+        }
+      });
+      break;
+    }
+  }
+  return diffs;
+}
+
 describe('DWG object reader (objectreader.pg, TypeScript build)', () => {
   // Real drawings: every .dwg under MERCATOR_S4_SAMPLES (spike S4's public samples), as AcadRoundTripTests reads them.
   const samples = process.env['MERCATOR_S4_SAMPLES'];
@@ -362,5 +611,41 @@ describe('DWG object reader (objectreader.pg, TypeScript build)', () => {
     expect(compared).toBeGreaterThan(0);
     // Every type the reader has met its twin at least once.
     expect([...sliceTypes].filter(type => !comparedTypes.has(type))).toEqual([]);
+  });
+
+  it.skipIf(!samples)('reads the table entries and multiline styles of the sample DWGs as their DXF twins have them', () => {
+    const comparedTypes = new Set<string>();
+    const mismatches: string[] = [];
+    for (const name of dwgs) {
+      const twin = join(samples!, name.replace(/\.dwg$/i, '_ascii.dxf'));
+      const data = readFileSync(join(samples!, name));
+      const version = new TextDecoder('ascii').decode(data.subarray(0, 6));
+      if (version === 'AC1021' || !existsSync(twin)) continue;
+      const { document } = readDwg(data);
+      const byHandle = new Map<number, CadObject>();
+      for (const table of [document.dimensionStyles, document.ucss, document.views, document.vports]) {
+        for (const entry of table.entries()) byHandle.set(entry.handle, entry);
+      }
+      const mLineStyles = document.rootDictionary?.get('ACAD_MLINESTYLE');
+      if (mLineStyles instanceof CadDictionary) {
+        for (const style of mLineStyles.entries()) byHandle.set(style.handle, style);
+      }
+      const encoding = version >= 'AC1021' ? 'utf-8' : 'windows-1252';
+      const expected = dxfTableRecords(new TextDecoder(encoding).decode(readFileSync(twin)));
+      for (const dxf of expected) {
+        const label = `${name} ${dxf.type} ${dxf.handle.toString(16).toUpperCase()}`;
+        const found = byHandle.get(dxf.handle);
+        if (!found) {
+          mismatches.push(`${label}: not read`);
+          continue;
+        }
+        const diffs = tableDifferences(found, dxf);
+        if (diffs.length > 0) mismatches.push(`${label}: ${diffs.join('; ')}`);
+        comparedTypes.add(dxf.type);
+      }
+    }
+    expect(mismatches).toEqual([]);
+    // Every type met its twin at least once, but UCS: the samples' UCS tables are empty.
+    expect([...tableTypes, ...objectTypes].filter(type => type !== 'UCS' && !comparedTypes.has(type))).toEqual([]);
   });
 });

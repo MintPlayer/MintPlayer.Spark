@@ -1,0 +1,56 @@
+// ACadSharp's MLineStyle, its Element and MLineStyleFlags (Objects/MLineStyle.cs, Objects/MLineStyle.Element.cs,
+// Objects/MLineStyleFlags.cs @4ef6c6a, MIT; see libs/mercator/cad/NOTICE.md).
+//
+// Where ACadSharp differs: the elements are a plain list, and an element's line type is null until the readers set
+// it.
+import { List } from "std.collections"
+import { ObjectType } from "../types"
+import { Color, colorByLayer } from "../color"
+import { NonGraphicalObject } from "../cadobject"
+import { LineType } from "../tables/linetype"
+
+// The default style's name. Being a module-level let, it also brings `using static CadLib;` into the C# file, which
+// the class's reads of the shared colors in ../color need (Polyglot#91).
+let mLineStyleDefaultName: string = "Standard"
+
+// DXF 70 of a multiline style.
+enum MLineStyleFlags {
+  None = 0,
+  FillOn = 1,
+  DisplayJoints = 2,
+  StartSquareCap = 16,
+  StartInnerArcsCap = 32,
+  StartRoundCap = 64,
+  EndSquareCap = 256,
+  EndInnerArcsCap = 512,
+  EndRoundCap = 1024
+}
+
+// One line of a multiline style.
+class MLineStyleElement {
+  // DXF 62.
+  var color: Color = colorByLayer
+  // DXF 6.
+  var lineType: LineType? = null
+  // DXF 49: from the multiline's center line.
+  var offset: f64 = 0.0
+}
+
+// The lines a multiline draws, kept in the ACAD_MLINESTYLE dictionary.
+class MLineStyle : NonGraphicalObject {
+  // DXF 3.
+  var description: string = ""
+  // DXF 71 and the 49, 62 and 6 that follow, one per line.
+  let elements: List<MLineStyleElement> = List<MLineStyleElement>()
+  // DXF 52, in radians.
+  var endAngle: f64 = 1.5707963267948966
+  // DXF 62.
+  var fillColor: Color = colorByLayer
+  // DXF 70.
+  var flags: MLineStyleFlags = MLineStyleFlags.None
+  // DXF 51, in radians.
+  var startAngle: f64 = 1.5707963267948966
+
+  override fn objectType(): ObjectType => ObjectType.MLINESTYLE
+  override fn objectName(): string => "MLINESTYLE"
+}

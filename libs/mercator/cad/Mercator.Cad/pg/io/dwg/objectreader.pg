@@ -3,8 +3,9 @@
 // templates the document builder puts together.
 //
 // Where ACadSharp differs:
-// - The types so far (Mercator plan, Stage 1): the tables' control objects and their APPID, BLOCK_HEADER, LAYER,
-//   LTYPE and STYLE entries; DICTIONARY; and the entities TEXT, ATTRIB, ATTDEF, BLOCK, ENDBLK, SEQEND, INSERT,
+// - The types so far (Mercator plan, Stage 1): the tables' control objects and their APPID, BLOCK_HEADER, DIMSTYLE,
+//   LAYER, LTYPE, STYLE, UCS, VIEW, VPORT and VP_ENT_HDR entries (the last read and dropped, as no document keeps
+//   them); DICTIONARY and MLINESTYLE; and the entities TEXT, ATTRIB, ATTDEF, BLOCK, ENDBLK, SEQEND, INSERT,
 //   MINSERT, ARC, CIRCLE, LINE, POINT, MTEXT, LWPOLYLINE, ELLIPSE, SPLINE, SOLID (and TRACE, read as a SOLID), 3DFACE,
 //   RAY, XLINE, the heavy POLYLINEs (2D, 3D, polyface and polygon mesh) and their VERTEXes. Any other type is read as
 //   far as its common data, as an unknown entity or object (which the builder drops), with one NotImplemented
@@ -14,6 +15,10 @@
 //   to DXF) are not computed here.
 // - The readers are made once and moved to each object, where ACadSharp makes them per object: the S13 budget
 //   (Mercator PRD §5). Each object's handle is taken out of the handle map when it is read, which marks it read.
+// - R13–R14's DIMTIH, DIMTOH, DIMSE1 and DIMSE2 go into their own fields; ACadSharp puts each one field off.
+// - A view's and a viewport's mode has 16 when the fourth mode bit is clear, as the ODA specification and the DXF twins
+//   have it; ACadSharp sets 16 when the bit is set, and a viewport keeps the 16 of its default mode either way.
+// - A UCS, VIEW or VPORT with a blank name is not read, as ACadSharp's name setter throws; a VP_ENT_HDR's is kept.
 // - Proxy graphics are read past. Book colors, materials, plot styles, visual styles, the layer's control and plot
 //   style handles, a block's insert handles and the multileader data of an attribute are read and dropped, as are
 //   the model and paper space lists of the entities (which ACadSharp's DWG builder does not use either).
@@ -30,8 +35,8 @@ import { ACadVersion, ObjectType } from "../../types"
 import { NotificationType } from "../notification"
 import { XY, XYZ } from "../../math/points"
 import { Transparency, colorDefault } from "../../color"
-import { lineWeightFromIndex } from "../../lineweight"
-import { UnitsType } from "../../units"
+import { LineWeightType, lineWeightFromIndex } from "../../lineweight"
+import { AngularUnitFormat, LinearUnitFormat, UnitsType } from "../../units"
 import {
   AppId, CadDictionary, CadObject, DictionaryCloningFlags, ExtendedDataRecord, StandardFlags, TableEntry,
   UnknownNonGraphicalObject, makeExtendedDataBinaryChunk, makeExtendedDataControlString, makeExtendedDataHandle,
@@ -42,6 +47,16 @@ import { Table } from "../../tables/table"
 import { Layer, LayerFlags } from "../../tables/layer"
 import { LineType, LineTypeShapeFlags } from "../../tables/linetype"
 import { StyleFlags, TextStyle } from "../../tables/textstyle"
+import { DimensionStyle } from "../../tables/dimensionstyle"
+import {
+  AngularZeroHandling, ArcLengthSymbolPosition, DimensionTextBackgroundFillMode, DimensionTextHorizontalAlignment,
+  DimensionTextVerticalAlignment, FractionFormat, TextDirection, TextMovement, ToleranceAlignment, ZeroHandling
+} from "../../tables/dimensionenums"
+import {
+  DefaultLightingType, GridFlags, OrthographicType, RenderMode, UCS, UscIconType, VPort, View, ViewModeType,
+  ViewportEntityHeader
+} from "../../tables/views"
+import { MLineStyle, MLineStyleFlags } from "../../objects/mlinestyle"
 import {
   AttachmentPointType, AttributeFlags, AttributeType, BackgroundFillFlags, ColumnType, DrawingDirectionType,
   LineSpacingStyleType, LwPolylineFlags, TextHorizontalAlignment, TextMirrorFlag, TextVerticalAlignmentType
@@ -63,9 +78,10 @@ import {
 import { DxfClassCollection } from "../../classes/dxfclass"
 import { DwgBitReader } from "./bitreader"
 import {
-  CadAttributeTemplate, CadBlockRecordTemplate, CadDictionaryTemplate, CadEntityTemplate, CadInsertTemplate,
-  CadLayerTemplate, CadLineTypeTemplate, CadTableEntryTemplate, CadTableTemplate, CadTemplate, CadTextEntityTemplate,
-  CadPolyLineTemplate, DwgDocumentBuilder, LineTypeSegmentTemplate
+  CadAttributeTemplate, CadBlockRecordTemplate, CadDictionaryTemplate, CadDimensionStyleTemplate, CadEntityTemplate,
+  CadInsertTemplate, CadLayerTemplate, CadLineTypeTemplate, CadMLineStyleTemplate, CadTableEntryTemplate,
+  CadTableTemplate, CadTemplate, CadTextEntityTemplate, CadPolyLineTemplate, CadVPortTemplate, DwgDocumentBuilder,
+  LineTypeSegmentTemplate, MLineStyleElementTemplate
 } from "./documentbuilder"
 
 // CSMath's MathHelper.Epsilon: the radius of a circle or arc read as 0 or less.
@@ -382,6 +398,41 @@ class DwgObjectReader {
       return template
     } else if type == ObjectType.APPID {
       return this.readAppId()
+    } else if type == ObjectType.DIMSTYLE_CONTROL_OBJ {
+      let table = Table<DimensionStyle>(ObjectType.DIMSTYLE_CONTROL_OBJ)
+      let template = this.readDocumentTable(table)
+      this.builder.dimensionStyles = table
+      return template
+    } else if type == ObjectType.DIMSTYLE {
+      return this.readDimStyle()
+    } else if type == ObjectType.UCS_CONTROL_OBJ {
+      let table = Table<UCS>(ObjectType.UCS_CONTROL_OBJ)
+      let template = this.readDocumentTable(table)
+      this.builder.ucss = table
+      return template
+    } else if type == ObjectType.UCS {
+      return this.readUcs()
+    } else if type == ObjectType.VIEW_CONTROL_OBJ {
+      let table = Table<View>(ObjectType.VIEW_CONTROL_OBJ)
+      let template = this.readDocumentTable(table)
+      this.builder.views = table
+      return template
+    } else if type == ObjectType.VIEW {
+      return this.readView()
+    } else if type == ObjectType.VPORT_CONTROL_OBJ {
+      let table = Table<VPort>(ObjectType.VPORT_CONTROL_OBJ)
+      let template = this.readDocumentTable(table)
+      this.builder.vports = table
+      return template
+    } else if type == ObjectType.VPORT {
+      return this.readVPort()
+    } else if type == ObjectType.VP_ENT_HDR_CTRL_OBJ {
+      // A table no document keeps: its entries are read and dropped.
+      return this.readDocumentTable(Table<ViewportEntityHeader>(ObjectType.VP_ENT_HDR_CTRL_OBJ))
+    } else if type == ObjectType.VP_ENT_HDR {
+      return this.readViewportEntityHeader()
+    } else if type == ObjectType.MLINESTYLE {
+      return this.readMLineStyle()
     } else if type == ObjectType.OLEFRAME || type == ObjectType.DUMMY {
       let template = this.readUnknownEntity("")
       this.notify(NotificationType.Warning,
@@ -837,6 +888,450 @@ class DwgObjectReader {
     style.bigFontFilename = this.readVariableText()
     // The style control object.
     this.handleReference()
+    return template
+  }
+
+  // The name of a UCS, VIEW or VPORT, which ACadSharp sets without testing for blank: its TableEntry.Name setter throws
+  // on a blank name, and the object is not read.
+  private fn readRequiredEntryName(entry: TableEntry) {
+    let name = this.readVariableText()
+    if name.trimAscii().isEmpty() {
+      throw Error("Table entry [${entry.objectName()}] must have a name")
+    }
+    entry.name = name
+  }
+
+  private fn readDimStyle(): CadTemplate {
+    let style = DimensionStyle()
+    let template = CadDimensionStyleTemplate(style)
+    this.readCommonNonEntityData(template)
+    this.readEntryName(style)
+    this.readXrefDependantBit(style)
+    let reader = this.objectReader
+    if this.r13_14Only {
+      style.generateTolerances = reader.readBit()
+      style.limitsGeneration = reader.readBit()
+      // DIMTIH, DIMTOH, DIMSE1 and DIMSE2, in that order. ACadSharp puts them one field off (DIMTIH into
+      // TextOutsideHorizontal, DIMTOH into SuppressFirstExtensionLine, DIMSE1 into SuppressSecondExtensionLine and
+      // DIMSE2 into TextInsideHorizontal); R2000+ reads the same four into their own fields, as here.
+      style.textInsideHorizontal = reader.readBit()
+      style.textOutsideHorizontal = reader.readBit()
+      style.suppressFirstExtensionLine = reader.readBit()
+      style.suppressSecondExtensionLine = reader.readBit()
+      style.alternateUnitDimensioning = reader.readBit()
+      style.textOutsideExtensions = reader.readBit()
+      style.separateArrowBlocks = reader.readBit()
+      style.textInsideExtensions = reader.readBit()
+      style.suppressOutsideExtensions = reader.readBit()
+      style.alternateUnitDecimalPlaces = (i16)reader.readByte()
+      style.zeroHandling = (ZeroHandling)((i32)reader.readRawChar())
+      style.suppressFirstDimensionLine = reader.readBit()
+      style.suppressSecondDimensionLine = reader.readBit()
+      style.toleranceAlignment = (ToleranceAlignment)((i32)reader.readRawChar())
+      style.textHorizontalAlignment = (DimensionTextHorizontalAlignment)((i32)reader.readByte())
+      style.dimensionFit = (i16)reader.readRawChar()
+      style.cursorUpdate = reader.readBit()
+      style.toleranceZeroHandling = (ZeroHandling)((i32)reader.readByte())
+      style.alternateUnitZeroHandling = (ZeroHandling)((i32)reader.readByte())
+      style.alternateUnitToleranceZeroHandling = (ZeroHandling)((i32)reader.readByte())
+      style.textVerticalAlignment = (DimensionTextVerticalAlignment)((i32)reader.readByte())
+      style.dimensionUnit = reader.readBitShort()
+      style.angularUnit = (AngularUnitFormat)((i32)reader.readBitShort())
+      style.decimalPlaces = reader.readBitShort()
+      style.toleranceDecimalPlaces = reader.readBitShort()
+      style.alternateUnitFormat = (LinearUnitFormat)((i32)reader.readBitShort())
+      style.alternateUnitToleranceDecimalPlaces = reader.readBitShort()
+      style.scaleFactor = reader.readBitDouble()
+      style.arrowSize = reader.readBitDouble()
+      style.extensionLineOffset = reader.readBitDouble()
+      style.dimensionLineIncrement = reader.readBitDouble()
+      style.extensionLineExtension = reader.readBitDouble()
+      style.rounding = reader.readBitDouble()
+      style.dimensionLineExtension = reader.readBitDouble()
+      style.plusTolerance = reader.readBitDouble()
+      style.minusTolerance = reader.readBitDouble()
+      style.textHeight = reader.readBitDouble()
+      style.centerMarkSize = reader.readBitDouble()
+      style.tickSize = reader.readBitDouble()
+      style.alternateUnitScaleFactor = reader.readBitDouble()
+      style.linearScaleFactor = reader.readBitDouble()
+      style.textVerticalPosition = reader.readBitDouble()
+      style.toleranceScaleFactor = reader.readBitDouble()
+      style.dimensionLineGap = reader.readBitDouble()
+      style.postFix = this.readVariableText()
+      style.alternateDimensioningSuffix = this.readVariableText()
+      // DIMBLK, DIMBLK1 and DIMBLK2 by name.
+      template.arrowBlockName = this.readVariableText()
+      template.dimArrow1Name = this.readVariableText()
+      template.dimArrow2Name = this.readVariableText()
+      style.dimensionLineColor = reader.readColorByIndex()
+      style.extensionLineColor = reader.readColorByIndex()
+      style.textColor = reader.readColorByIndex()
+    }
+    if this.r2000Plus {
+      style.postFix = this.readVariableText()
+      style.alternateDimensioningSuffix = this.readVariableText()
+      style.scaleFactor = reader.readBitDouble()
+      style.arrowSize = reader.readBitDouble()
+      style.extensionLineOffset = reader.readBitDouble()
+      style.dimensionLineIncrement = reader.readBitDouble()
+      style.extensionLineExtension = reader.readBitDouble()
+      style.rounding = reader.readBitDouble()
+      style.dimensionLineExtension = reader.readBitDouble()
+      style.plusTolerance = reader.readBitDouble()
+      style.minusTolerance = reader.readBitDouble()
+    }
+    if this.r2007Plus {
+      style.fixedExtensionLineLength = reader.readBitDouble()
+      style.joggedRadiusDimensionTransverseSegmentAngle = reader.readBitDouble()
+      style.textBackgroundFillMode = (DimensionTextBackgroundFillMode)((i32)reader.readBitShort())
+      style.textBackgroundColor = reader.readCmColor(this.textReader)
+    }
+    if this.r2000Plus {
+      style.generateTolerances = reader.readBit()
+      style.limitsGeneration = reader.readBit()
+      style.textInsideHorizontal = reader.readBit()
+      style.textOutsideHorizontal = reader.readBit()
+      style.suppressFirstExtensionLine = reader.readBit()
+      style.suppressSecondExtensionLine = reader.readBit()
+      style.textVerticalAlignment = (DimensionTextVerticalAlignment)((i32)reader.readBitShort())
+      style.zeroHandling = (ZeroHandling)((i32)reader.readBitShort())
+      style.angularZeroHandling = (AngularZeroHandling)((i32)reader.readBitShort())
+    }
+    if this.r2007Plus {
+      style.arcLengthSymbolPosition = (ArcLengthSymbolPosition)((i32)reader.readBitShort())
+    }
+    if this.r2000Plus {
+      style.textHeight = reader.readBitDouble()
+      style.centerMarkSize = reader.readBitDouble()
+      style.tickSize = reader.readBitDouble()
+      style.alternateUnitScaleFactor = reader.readBitDouble()
+      style.linearScaleFactor = reader.readBitDouble()
+      style.textVerticalPosition = reader.readBitDouble()
+      style.toleranceScaleFactor = reader.readBitDouble()
+      style.dimensionLineGap = reader.readBitDouble()
+      style.alternateUnitRounding = reader.readBitDouble()
+      style.alternateUnitDimensioning = reader.readBit()
+      style.alternateUnitDecimalPlaces = reader.readBitShort()
+      style.textOutsideExtensions = reader.readBit()
+      style.separateArrowBlocks = reader.readBit()
+      style.textInsideExtensions = reader.readBit()
+      style.suppressOutsideExtensions = reader.readBit()
+      style.dimensionLineColor = reader.readCmColor(this.textReader)
+      style.extensionLineColor = reader.readCmColor(this.textReader)
+      style.textColor = reader.readCmColor(this.textReader)
+      style.angularDecimalPlaces = reader.readBitShort()
+      style.decimalPlaces = reader.readBitShort()
+      style.toleranceDecimalPlaces = reader.readBitShort()
+      style.alternateUnitFormat = (LinearUnitFormat)((i32)reader.readBitShort())
+      style.alternateUnitToleranceDecimalPlaces = reader.readBitShort()
+      style.angularUnit = (AngularUnitFormat)((i32)reader.readBitShort())
+      style.fractionFormat = (FractionFormat)((i32)reader.readBitShort())
+      style.linearUnitFormat = (LinearUnitFormat)((i32)reader.readBitShort())
+      // A char in ACadSharp: the short's 16 bits.
+      style.decimalSeparator = (i32)reader.readBitShort() & 0xFFFF
+      style.textMovement = (TextMovement)((i32)reader.readBitShort())
+      style.textHorizontalAlignment = (DimensionTextHorizontalAlignment)((i32)reader.readBitShort())
+      style.suppressFirstDimensionLine = reader.readBit()
+      style.suppressSecondDimensionLine = reader.readBit()
+      style.toleranceAlignment = (ToleranceAlignment)((i32)reader.readBitShort())
+      style.toleranceZeroHandling = (ZeroHandling)((i32)reader.readBitShort())
+      style.alternateUnitZeroHandling = (ZeroHandling)((i32)reader.readBitShort())
+      style.alternateUnitToleranceZeroHandling = (ZeroHandling)((i32)reader.readBitShort())
+      style.cursorUpdate = reader.readBit()
+      style.dimensionFit = reader.readBitShort()
+    }
+    if this.r2007Plus {
+      style.isExtensionLineLengthFixed = reader.readBit()
+    }
+    if this.r2010Plus {
+      style.textDirection = if reader.readBit() { TextDirection.RightToLeft } else { TextDirection.LeftToRight }
+      style.altMzf = reader.readBitDouble()
+      style.altMzs = this.readVariableText()
+      style.mzf = reader.readBitDouble()
+      style.mzs = this.readVariableText()
+    }
+    if this.r2000Plus {
+      style.dimensionLineWeight = (LineWeightType)((i32)reader.readBitShort())
+      style.extensionLineWeight = (LineWeightType)((i32)reader.readBitShort())
+    }
+    // Sets bit 1 of DXF 70, unused.
+    reader.readBit()
+    template.externalBlockHandle = this.handleReference()
+    template.textStyleHandle = this.handleReference()
+    if this.r2000Plus {
+      template.leaderArrowHandle = this.handleReference()
+      template.arrowBlockHandle = this.handleReference()
+      template.dimArrow1Handle = this.handleReference()
+      template.dimArrow2Handle = this.handleReference()
+    }
+    if this.r2007Plus {
+      template.lineTypeHandle = this.handleReference()
+      template.lineTypeExt1Handle = this.handleReference()
+      template.lineTypeExt2Handle = this.handleReference()
+    }
+    return template
+  }
+
+  // A UCS's template is a plain one, as in ACadSharp: the table's entry handles add it to the table.
+  private fn readUcs(): CadTemplate {
+    let ucs = UCS()
+    let template = CadTemplate(ucs)
+    this.readCommonNonEntityData(template)
+    this.readRequiredEntryName(ucs)
+    this.readXrefDependantBit(ucs)
+    let reader = this.objectReader
+    ucs.origin = reader.read3BitDouble()
+    ucs.xAxis = reader.read3BitDouble()
+    ucs.yAxis = reader.read3BitDouble()
+    if this.r2000Plus {
+      ucs.elevation = reader.readBitDouble()
+      ucs.orthographicViewType = (OrthographicType)((i32)reader.readBitShort())
+      ucs.orthographicType = (OrthographicType)((i32)reader.readBitShort())
+    }
+    // The UCS control object.
+    this.handleReference()
+    if this.r2000Plus {
+      // The base and the named UCS, which ACadSharp drops.
+      this.handleReference()
+      this.handleReference()
+    }
+    return template
+  }
+
+  private fn readView(): CadTemplate {
+    let view = View()
+    let template = CadTableEntryTemplate(view)
+    this.readCommonNonEntityData(template)
+    this.readRequiredEntryName(view)
+    this.readXrefDependantBit(view)
+    let reader = this.objectReader
+    view.height = reader.readBitDouble()
+    view.width = reader.readBitDouble()
+    view.center = reader.read2RawDouble()
+    view.target = reader.read3BitDouble()
+    view.direction = reader.read3BitDouble()
+    view.angle = reader.readBitDouble()
+    view.lensLength = reader.readBitDouble()
+    view.frontClipping = reader.readBitDouble()
+    view.backClipping = reader.readBitDouble()
+    view.viewMode = this.readViewModeBits()
+    if this.r2000Plus {
+      view.renderMode = (RenderMode)((i32)reader.readByte())
+    }
+    if this.r2007Plus {
+      // The default lights, the lighting type, the brightness, the contrast and the ambient color, which ACadSharp
+      // drops for a view.
+      reader.readBit()
+      reader.readByte()
+      reader.readBitDouble()
+      reader.readBitDouble()
+      reader.readCmColor(this.textReader)
+    }
+    // Paper space: bit 1 of DXF 70.
+    if reader.readBit() {
+      view.flags = (StandardFlags)((i32)view.flags | 1)
+    }
+    if this.r2000Plus {
+      view.isUcsAssociated = reader.readBit()
+      if view.isUcsAssociated {
+        view.ucsOrigin = reader.read3BitDouble()
+        view.ucsXAxis = reader.read3BitDouble()
+        view.ucsYAxis = reader.read3BitDouble()
+        view.ucsElevation = reader.readBitDouble()
+        view.ucsOrthographicType = (OrthographicType)((i32)reader.readBitShort())
+      }
+    }
+    // The view control object.
+    this.handleReference()
+    if this.r2007Plus {
+      view.isPlottable = reader.readBit()
+      // The background, the visual style and the sun.
+      this.handleReference()
+      this.handleReference()
+      this.handleReference()
+    }
+    if this.r2000Plus && view.isUcsAssociated {
+      // The base and the named UCS.
+      this.handleReference()
+      this.handleReference()
+    }
+    if this.r2007Plus {
+      // The live section.
+      this.handleReference()
+    }
+    return template
+  }
+
+  // DXF 71's bits 1, 2 and 4 from the first three bits, and 16 when the fourth is clear: the ODA specification has the
+  // fourth bit as the opposite of 16, as the DXF twins of the sample drawings bear out. ACadSharp sets 16 when the bit is
+  // set, and ORs the bits onto the entry's default mode, which for a viewport has 16 already.
+  private fn readViewModeBits(): ViewModeType {
+    var bits = 0
+    if this.objectReader.readBit() {
+      bits = bits | (i32)ViewModeType.PerspectiveView
+    }
+    if this.objectReader.readBit() {
+      bits = bits | (i32)ViewModeType.FrontClipping
+    }
+    if this.objectReader.readBit() {
+      bits = bits | (i32)ViewModeType.BackClipping
+    }
+    if !this.objectReader.readBit() {
+      bits = bits | (i32)ViewModeType.FrontClippingZ
+    }
+    return (ViewModeType)bits
+  }
+
+  private fn readVPort(): CadTemplate {
+    let vport = VPort()
+    let template = CadVPortTemplate(vport)
+    this.readCommonNonEntityData(template)
+    this.readRequiredEntryName(vport)
+    this.readXrefDependantBit(vport)
+    let reader = this.objectReader
+    vport.viewHeight = reader.readBitDouble()
+    // Stored times the view height.
+    vport.aspectRatio = reader.readBitDouble() / vport.viewHeight
+    vport.center = reader.read2RawDouble()
+    vport.target = reader.read3BitDouble()
+    vport.direction = reader.read3BitDouble()
+    vport.twistAngle = reader.readBitDouble()
+    vport.lensLength = reader.readBitDouble()
+    vport.frontClippingPlane = reader.readBitDouble()
+    vport.backClippingPlane = reader.readBitDouble()
+    vport.viewMode = this.readViewModeBits()
+    if this.r2000Plus {
+      vport.renderMode = (RenderMode)((i32)reader.readByte())
+    }
+    if this.r2007Plus {
+      vport.useDefaultLighting = reader.readBit()
+      vport.defaultLighting = (DefaultLightingType)((i32)reader.readByte())
+      vport.brightness = reader.readBitDouble()
+      vport.contrast = reader.readBitDouble()
+      vport.ambientColor = reader.readCmColor(this.textReader)
+    }
+    vport.bottomLeft = reader.read2RawDouble()
+    vport.topRight = reader.read2RawDouble()
+    // UCSFOLLOW: bit 8 of DXF 71.
+    if reader.readBit() {
+      vport.viewMode = (ViewModeType)((i32)vport.viewMode | (i32)ViewModeType.Follow)
+    }
+    vport.circleZoomPercent = reader.readBitShort()
+    // Fast zoom.
+    reader.readBit()
+    if reader.readBit() {
+      vport.ucsIconDisplay = UscIconType.OnLower
+    }
+    if reader.readBit() {
+      vport.ucsIconDisplay = UscIconType.OnOrigin
+    }
+    vport.showGrid = reader.readBit()
+    vport.gridSpacing = reader.read2RawDouble()
+    vport.snapOn = reader.readBit()
+    vport.isometricSnap = reader.readBit()
+    vport.snapIsoPair = reader.readBitShort()
+    vport.snapRotation = reader.readBitDouble()
+    vport.snapBasePoint = reader.read2RawDouble()
+    vport.snapSpacing = reader.read2RawDouble()
+    if this.r2000Plus {
+      // An unknown bit, and UCS per viewport.
+      reader.readBit()
+      reader.readBit()
+      vport.origin = reader.read3BitDouble()
+      vport.xAxis = reader.read3BitDouble()
+      vport.yAxis = reader.read3BitDouble()
+      vport.elevation = reader.readBitDouble()
+      vport.orthographicType = (OrthographicType)((i32)reader.readBitShort())
+    }
+    if this.r2007Plus {
+      vport.gridFlags = (GridFlags)((i32)reader.readBitShort())
+      vport.minorGridLinesPerMajorGridLine = reader.readBitShort()
+    }
+    // The viewport control object.
+    this.handleReference()
+    if this.r2007Plus {
+      // The background, the visual style and the sun.
+      this.handleReference()
+      this.handleReference()
+      this.handleReference()
+    }
+    if this.r2000Plus {
+      template.namedUcsHandle = this.handleReference()
+      template.baseUcsHandle = this.handleReference()
+    }
+    return template
+  }
+
+  // An entry no document keeps, read past its handles.
+  private fn readViewportEntityHeader(): CadTemplate {
+    let header = ViewportEntityHeader()
+    let template = CadTableEntryTemplate(header)
+    this.readCommonNonEntityData(template)
+    // Blank in R14 drawings; ACadSharp's ViewportEntityHeader.Name takes it without the test.
+    header.name = this.readVariableText()
+    this.readXrefDependantBit(header)
+    // Bit 1 of DXF 70.
+    this.objectReader.readBit()
+    // The control object, the extension dictionary and the external reference block.
+    this.handleReference()
+    this.handleReference()
+    this.handleReference()
+    return template
+  }
+
+  private fn readMLineStyle(): CadTemplate {
+    let style = MLineStyle()
+    let template = CadMLineStyleTemplate(style)
+    this.readCommonNonEntityData(template)
+    let reader = this.objectReader
+    style.name = this.readVariableText()
+    style.description = this.readVariableText()
+    // The DWG bits 1 and 2, 32 and 64, and 512 and 1024 are DXF's the other way round.
+    let stored = (i32)reader.readBitShort()
+    var flags = 0
+    if (stored & 1) != 0 {
+      flags = flags | (i32)MLineStyleFlags.DisplayJoints
+    }
+    if (stored & 2) != 0 {
+      flags = flags | (i32)MLineStyleFlags.FillOn
+    }
+    if (stored & 16) != 0 {
+      flags = flags | (i32)MLineStyleFlags.StartSquareCap
+    }
+    if (stored & 32) != 0 {
+      flags = flags | (i32)MLineStyleFlags.StartRoundCap
+    }
+    if (stored & 64) != 0 {
+      flags = flags | (i32)MLineStyleFlags.StartInnerArcsCap
+    }
+    if (stored & 256) != 0 {
+      flags = flags | (i32)MLineStyleFlags.EndSquareCap
+    }
+    if (stored & 512) != 0 {
+      flags = flags | (i32)MLineStyleFlags.EndRoundCap
+    }
+    if (stored & 1024) != 0 {
+      flags = flags | (i32)MLineStyleFlags.EndInnerArcsCap
+    }
+    style.flags = (MLineStyleFlags)flags
+    style.fillColor = reader.readCmColor(this.textReader)
+    style.startAngle = reader.readBitDouble()
+    style.endAngle = reader.readBitDouble()
+    let lines = (i32)reader.readByte()
+    for i in 0..lines {
+      let elementTemplate = MLineStyleElementTemplate()
+      let element = elementTemplate.element
+      element.offset = reader.readBitDouble()
+      element.color = reader.readCmColor(this.textReader)
+      if this.r2018Plus {
+        elementTemplate.lineTypeHandle = this.handleReference()
+      } else {
+        elementTemplate.lineTypeIndex = (i32)reader.readBitShort()
+      }
+      template.elementTemplates.add(elementTemplate)
+      style.elements.add(element)
+    }
     return template
   }
 

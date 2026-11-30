@@ -8,6 +8,8 @@ import { Table } from "./tables/table";
 import { Layer } from "./tables/layer";
 import { LineType } from "./tables/linetype";
 import { TextStyle } from "./tables/textstyle";
+import { DimensionStyle } from "./tables/dimensionstyle";
+import { UCS, VPort, View } from "./tables/views";
 import { BlockRecord, blockModelSpaceName, blockPaperSpaceName } from "./blocks/blockrecord";
 export let cadDocumentSharesLets: boolean = true;
 export class CadDocument {
@@ -18,6 +20,10 @@ export class CadDocument {
     layers: Table<Layer> = new Table<Layer>(ObjectType.LAYER_CONTROL_OBJ);
     lineTypes: Table<LineType> = new Table<LineType>(ObjectType.LTYPE_CONTROL_OBJ);
     textStyles: Table<TextStyle> = new Table<TextStyle>(ObjectType.STYLE_CONTROL_OBJ);
+    dimensionStyles: Table<DimensionStyle> = new Table<DimensionStyle>(ObjectType.DIMSTYLE_CONTROL_OBJ);
+    ucss: Table<UCS> = new Table<UCS>(ObjectType.UCS_CONTROL_OBJ);
+    views: Table<View> = new Table<View>(ObjectType.VIEW_CONTROL_OBJ);
+    vports: Table<VPort> = new Table<VPort>(ObjectType.VPORT_CONTROL_OBJ);
     rootDictionary: (CadDictionary | null) = null;
     modelSpace(): (BlockRecord | null) {
         return this.blockRecord(blockModelSpaceName);

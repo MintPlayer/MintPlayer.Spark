@@ -2,7 +2,6 @@
 // classes, tables and the root dictionary.
 //
 // Where ACadSharp differs:
-// - Only the tables the library reads are here: application ids, block records, layers, line types and text styles.
 // - A new document has no default entries; ACadSharp creates layer "0", the Standard text style and the rest.
 // - There is no map of every object by handle: the block records hold the entities and the tables the entries.
 //   ACadSharp keeps one, which costs a map entry per object and the S13 budget has no room for it (Mercator PRD §5).
@@ -14,6 +13,8 @@ import { Table } from "./tables/table"
 import { Layer } from "./tables/layer"
 import { LineType } from "./tables/linetype"
 import { TextStyle } from "./tables/textstyle"
+import { DimensionStyle } from "./tables/dimensionstyle"
+import { UCS, VPort, View } from "./tables/views"
 import { BlockRecord, blockModelSpaceName, blockPaperSpaceName } from "./blocks/blockrecord"
 
 // Brings `using static CadLib;` into the C# file, which the class's reads of the block names in ./blocks/blockrecord
@@ -28,6 +29,10 @@ class CadDocument {
   var layers: Table<Layer> = Table<Layer>(ObjectType.LAYER_CONTROL_OBJ)
   var lineTypes: Table<LineType> = Table<LineType>(ObjectType.LTYPE_CONTROL_OBJ)
   var textStyles: Table<TextStyle> = Table<TextStyle>(ObjectType.STYLE_CONTROL_OBJ)
+  var dimensionStyles: Table<DimensionStyle> = Table<DimensionStyle>(ObjectType.DIMSTYLE_CONTROL_OBJ)
+  var ucss: Table<UCS> = Table<UCS>(ObjectType.UCS_CONTROL_OBJ)
+  var views: Table<View> = Table<View>(ObjectType.VIEW_CONTROL_OBJ)
+  var vports: Table<VPort> = Table<VPort>(ObjectType.VPORT_CONTROL_OBJ)
   // The named object dictionary; null when the drawing has none.
   var rootDictionary: CadDictionary? = null
 

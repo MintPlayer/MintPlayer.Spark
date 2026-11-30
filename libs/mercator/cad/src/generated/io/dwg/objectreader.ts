@@ -35,14 +35,18 @@ import { ACadVersion, ObjectType } from "../../types";
 import { NotificationType } from "../notification";
 import { XY, XYZ } from "../../math/points";
 import { Transparency, colorDefault, Color } from "../../color";
-import { lineWeightFromIndex } from "../../lineweight";
-import { UnitsType } from "../../units";
+import { LineWeightType, lineWeightFromIndex } from "../../lineweight";
+import { AngularUnitFormat, LinearUnitFormat, UnitsType } from "../../units";
 import type { ExtendedDataRecord } from "../../cadobject";
 import { AppId, CadDictionary, CadObject, DictionaryCloningFlags, StandardFlags, TableEntry, UnknownNonGraphicalObject, makeExtendedDataBinaryChunk, makeExtendedDataControlString, makeExtendedDataHandle, makeExtendedDataInteger16, makeExtendedDataInteger32, makeExtendedDataPoint, makeExtendedDataReal, makeExtendedDataString } from "../../cadobject";
 import { Table } from "../../tables/table";
 import { Layer, LayerFlags } from "../../tables/layer";
 import { LineType, LineTypeShapeFlags, LineTypeSegment } from "../../tables/linetype";
 import { StyleFlags, TextStyle } from "../../tables/textstyle";
+import { DimensionStyle } from "../../tables/dimensionstyle";
+import { AngularZeroHandling, ArcLengthSymbolPosition, DimensionTextBackgroundFillMode, DimensionTextHorizontalAlignment, DimensionTextVerticalAlignment, FractionFormat, TextDirection, TextMovement, ToleranceAlignment, ZeroHandling } from "../../tables/dimensionenums";
+import { DefaultLightingType, GridFlags, OrthographicType, RenderMode, UCS, UscIconType, VPort, View, ViewModeType, ViewportEntityHeader } from "../../tables/views";
+import { MLineStyle, MLineStyleFlags, MLineStyleElement } from "../../objects/mlinestyle";
 import { AttachmentPointType, AttributeFlags, AttributeType, BackgroundFillFlags, ColumnType, DrawingDirectionType, LineSpacingStyleType, LwPolylineFlags, TextHorizontalAlignment, TextMirrorFlag, TextVerticalAlignmentType } from "../../entities/entityenums";
 import { AttributeBase, AttributeDefinition, AttributeEntity, MText, TextEntity, TextColumnData } from "../../entities/text";
 import { Insert, Seqend } from "../../entities/insert";
@@ -55,7 +59,7 @@ import { UnknownEntity } from "../../entities/unknownentity";
 import { Block, BlockEnd, BlockRecord, BlockTypeFlags, blockModelSpaceName, blockPaperSpaceName } from "../../blocks/blockrecord";
 import { DxfClassCollection, DxfClass } from "../../classes/dxfclass";
 import { DwgBitReader, EnColor } from "./bitreader";
-import { CadAttributeTemplate, CadBlockRecordTemplate, CadDictionaryTemplate, CadEntityTemplate, CadInsertTemplate, CadLayerTemplate, CadLineTypeTemplate, CadTableEntryTemplate, CadTableTemplate, CadTemplate, CadTextEntityTemplate, CadPolyLineTemplate, DwgDocumentBuilder, LineTypeSegmentTemplate } from "./documentbuilder";
+import { CadAttributeTemplate, CadBlockRecordTemplate, CadDictionaryTemplate, CadDimensionStyleTemplate, CadEntityTemplate, CadInsertTemplate, CadLayerTemplate, CadLineTypeTemplate, CadMLineStyleTemplate, CadTableEntryTemplate, CadTableTemplate, CadTemplate, CadTextEntityTemplate, CadPolyLineTemplate, CadVPortTemplate, DwgDocumentBuilder, LineTypeSegmentTemplate, MLineStyleElementTemplate } from "./documentbuilder";
 import { Entity } from "../../entities/entity";
 import { Set } from "./__polyglot_std_collections";
 import { Encoding } from "./__polyglot_std_encoding";
@@ -377,15 +381,71 @@ export class DwgObjectReader {
                                                                                                                                                                     if (type === ObjectType.APPID) {
                                                                                                                                                                         return this.readAppId();
                                                                                                                                                                     } else {
-                                                                                                                                                                        if (type === ObjectType.OLEFRAME || type === ObjectType.DUMMY) {
-                                                                                                                                                                            const template = this.readUnknownEntity("");
-                                                                                                                                                                            this.notify(NotificationType.Warning, `Unlisted object with DXF name ${(type | 0)} has been read as an UnknownEntity`);
+                                                                                                                                                                        if (type === ObjectType.DIMSTYLE_CONTROL_OBJ) {
+                                                                                                                                                                            const table = new Table<DimensionStyle>(ObjectType.DIMSTYLE_CONTROL_OBJ);
+                                                                                                                                                                            const template = this.readDocumentTable(table);
+                                                                                                                                                                            this.builder.dimensionStyles = table;
                                                                                                                                                                             return template;
                                                                                                                                                                         } else {
-                                                                                                                                                                            if (type === ObjectType.VBA_PROJECT || type === ObjectType.LONG_TRANSACTION) {
-                                                                                                                                                                                const template = this.readUnknownNonGraphicalObject("");
-                                                                                                                                                                                this.notify(NotificationType.Warning, `Unlisted object with DXF name ${(type | 0)} has been read as an UnknownNonGraphicalObject`);
-                                                                                                                                                                                return template;
+                                                                                                                                                                            if (type === ObjectType.DIMSTYLE) {
+                                                                                                                                                                                return this.readDimStyle();
+                                                                                                                                                                            } else {
+                                                                                                                                                                                if (type === ObjectType.UCS_CONTROL_OBJ) {
+                                                                                                                                                                                    const table = new Table<UCS>(ObjectType.UCS_CONTROL_OBJ);
+                                                                                                                                                                                    const template = this.readDocumentTable(table);
+                                                                                                                                                                                    this.builder.ucss = table;
+                                                                                                                                                                                    return template;
+                                                                                                                                                                                } else {
+                                                                                                                                                                                    if (type === ObjectType.UCS) {
+                                                                                                                                                                                        return this.readUcs();
+                                                                                                                                                                                    } else {
+                                                                                                                                                                                        if (type === ObjectType.VIEW_CONTROL_OBJ) {
+                                                                                                                                                                                            const table = new Table<View>(ObjectType.VIEW_CONTROL_OBJ);
+                                                                                                                                                                                            const template = this.readDocumentTable(table);
+                                                                                                                                                                                            this.builder.views = table;
+                                                                                                                                                                                            return template;
+                                                                                                                                                                                        } else {
+                                                                                                                                                                                            if (type === ObjectType.VIEW) {
+                                                                                                                                                                                                return this.readView();
+                                                                                                                                                                                            } else {
+                                                                                                                                                                                                if (type === ObjectType.VPORT_CONTROL_OBJ) {
+                                                                                                                                                                                                    const table = new Table<VPort>(ObjectType.VPORT_CONTROL_OBJ);
+                                                                                                                                                                                                    const template = this.readDocumentTable(table);
+                                                                                                                                                                                                    this.builder.vports = table;
+                                                                                                                                                                                                    return template;
+                                                                                                                                                                                                } else {
+                                                                                                                                                                                                    if (type === ObjectType.VPORT) {
+                                                                                                                                                                                                        return this.readVPort();
+                                                                                                                                                                                                    } else {
+                                                                                                                                                                                                        if (type === ObjectType.VP_ENT_HDR_CTRL_OBJ) {
+                                                                                                                                                                                                            return this.readDocumentTable(new Table<ViewportEntityHeader>(ObjectType.VP_ENT_HDR_CTRL_OBJ));
+                                                                                                                                                                                                        } else {
+                                                                                                                                                                                                            if (type === ObjectType.VP_ENT_HDR) {
+                                                                                                                                                                                                                return this.readViewportEntityHeader();
+                                                                                                                                                                                                            } else {
+                                                                                                                                                                                                                if (type === ObjectType.MLINESTYLE) {
+                                                                                                                                                                                                                    return this.readMLineStyle();
+                                                                                                                                                                                                                } else {
+                                                                                                                                                                                                                    if (type === ObjectType.OLEFRAME || type === ObjectType.DUMMY) {
+                                                                                                                                                                                                                        const template = this.readUnknownEntity("");
+                                                                                                                                                                                                                        this.notify(NotificationType.Warning, `Unlisted object with DXF name ${(type | 0)} has been read as an UnknownEntity`);
+                                                                                                                                                                                                                        return template;
+                                                                                                                                                                                                                    } else {
+                                                                                                                                                                                                                        if (type === ObjectType.VBA_PROJECT || type === ObjectType.LONG_TRANSACTION) {
+                                                                                                                                                                                                                            const template = this.readUnknownNonGraphicalObject("");
+                                                                                                                                                                                                                            this.notify(NotificationType.Warning, `Unlisted object with DXF name ${(type | 0)} has been read as an UnknownNonGraphicalObject`);
+                                                                                                                                                                                                                            return template;
+                                                                                                                                                                                                                        }
+                                                                                                                                                                                                                    }
+                                                                                                                                                                                                                }
+                                                                                                                                                                                                            }
+                                                                                                                                                                                                        }
+                                                                                                                                                                                                    }
+                                                                                                                                                                                                }
+                                                                                                                                                                                            }
+                                                                                                                                                                                        }
+                                                                                                                                                                                    }
+                                                                                                                                                                                }
                                                                                                                                                                             }
                                                                                                                                                                         }
                                                                                                                                                                     }
@@ -844,6 +904,410 @@ export class DwgObjectReader {
         style.filename = this.readVariableText();
         style.bigFontFilename = this.readVariableText();
         this.handleReference();
+        return template;
+    }
+    readRequiredEntryName(entry: TableEntry): void {
+        const name = this.readVariableText();
+        if ((name.replace(/^[\t\n\v\f\r ]+|[\t\n\v\f\r ]+$/g, "").length === 0)) {
+            throw new Error(`Table entry [${entry.objectName()}] must have a name`);
+        }
+        entry.name = name;
+    }
+    readDimStyle(): CadTemplate {
+        const style = new DimensionStyle();
+        const template = new CadDimensionStyleTemplate(style);
+        this.readCommonNonEntityData(template);
+        this.readEntryName(style);
+        this.readXrefDependantBit(style);
+        const reader = this.objectReader;
+        if (this.r13_14Only) {
+            style.generateTolerances = reader.readBit();
+            style.limitsGeneration = reader.readBit();
+            style.textInsideHorizontal = reader.readBit();
+            style.textOutsideHorizontal = reader.readBit();
+            style.suppressFirstExtensionLine = reader.readBit();
+            style.suppressSecondExtensionLine = reader.readBit();
+            style.alternateUnitDimensioning = reader.readBit();
+            style.textOutsideExtensions = reader.readBit();
+            style.separateArrowBlocks = reader.readBit();
+            style.textInsideExtensions = reader.readBit();
+            style.suppressOutsideExtensions = reader.readBit();
+            style.alternateUnitDecimalPlaces = (reader.readByte() << 16 >> 16);
+            style.zeroHandling = (reader.readRawChar() | 0);
+            style.suppressFirstDimensionLine = reader.readBit();
+            style.suppressSecondDimensionLine = reader.readBit();
+            style.toleranceAlignment = (reader.readRawChar() | 0);
+            style.textHorizontalAlignment = (reader.readByte() | 0);
+            style.dimensionFit = (reader.readRawChar() << 16 >> 16);
+            style.cursorUpdate = reader.readBit();
+            style.toleranceZeroHandling = (reader.readByte() | 0);
+            style.alternateUnitZeroHandling = (reader.readByte() | 0);
+            style.alternateUnitToleranceZeroHandling = (reader.readByte() | 0);
+            style.textVerticalAlignment = (reader.readByte() | 0);
+            style.dimensionUnit = reader.readBitShort();
+            style.angularUnit = (reader.readBitShort() | 0);
+            style.decimalPlaces = reader.readBitShort();
+            style.toleranceDecimalPlaces = reader.readBitShort();
+            style.alternateUnitFormat = (reader.readBitShort() | 0);
+            style.alternateUnitToleranceDecimalPlaces = reader.readBitShort();
+            style.scaleFactor = reader.readBitDouble();
+            style.arrowSize = reader.readBitDouble();
+            style.extensionLineOffset = reader.readBitDouble();
+            style.dimensionLineIncrement = reader.readBitDouble();
+            style.extensionLineExtension = reader.readBitDouble();
+            style.rounding = reader.readBitDouble();
+            style.dimensionLineExtension = reader.readBitDouble();
+            style.plusTolerance = reader.readBitDouble();
+            style.minusTolerance = reader.readBitDouble();
+            style.textHeight = reader.readBitDouble();
+            style.centerMarkSize = reader.readBitDouble();
+            style.tickSize = reader.readBitDouble();
+            style.alternateUnitScaleFactor = reader.readBitDouble();
+            style.linearScaleFactor = reader.readBitDouble();
+            style.textVerticalPosition = reader.readBitDouble();
+            style.toleranceScaleFactor = reader.readBitDouble();
+            style.dimensionLineGap = reader.readBitDouble();
+            style.postFix = this.readVariableText();
+            style.alternateDimensioningSuffix = this.readVariableText();
+            template.arrowBlockName = this.readVariableText();
+            template.dimArrow1Name = this.readVariableText();
+            template.dimArrow2Name = this.readVariableText();
+            style.dimensionLineColor = reader.readColorByIndex();
+            style.extensionLineColor = reader.readColorByIndex();
+            style.textColor = reader.readColorByIndex();
+        }
+        if (this.r2000Plus) {
+            style.postFix = this.readVariableText();
+            style.alternateDimensioningSuffix = this.readVariableText();
+            style.scaleFactor = reader.readBitDouble();
+            style.arrowSize = reader.readBitDouble();
+            style.extensionLineOffset = reader.readBitDouble();
+            style.dimensionLineIncrement = reader.readBitDouble();
+            style.extensionLineExtension = reader.readBitDouble();
+            style.rounding = reader.readBitDouble();
+            style.dimensionLineExtension = reader.readBitDouble();
+            style.plusTolerance = reader.readBitDouble();
+            style.minusTolerance = reader.readBitDouble();
+        }
+        if (this.r2007Plus) {
+            style.fixedExtensionLineLength = reader.readBitDouble();
+            style.joggedRadiusDimensionTransverseSegmentAngle = reader.readBitDouble();
+            style.textBackgroundFillMode = (reader.readBitShort() | 0);
+            style.textBackgroundColor = reader.readCmColor(this.textReader);
+        }
+        if (this.r2000Plus) {
+            style.generateTolerances = reader.readBit();
+            style.limitsGeneration = reader.readBit();
+            style.textInsideHorizontal = reader.readBit();
+            style.textOutsideHorizontal = reader.readBit();
+            style.suppressFirstExtensionLine = reader.readBit();
+            style.suppressSecondExtensionLine = reader.readBit();
+            style.textVerticalAlignment = (reader.readBitShort() | 0);
+            style.zeroHandling = (reader.readBitShort() | 0);
+            style.angularZeroHandling = (reader.readBitShort() | 0);
+        }
+        if (this.r2007Plus) {
+            style.arcLengthSymbolPosition = (reader.readBitShort() | 0);
+        }
+        if (this.r2000Plus) {
+            style.textHeight = reader.readBitDouble();
+            style.centerMarkSize = reader.readBitDouble();
+            style.tickSize = reader.readBitDouble();
+            style.alternateUnitScaleFactor = reader.readBitDouble();
+            style.linearScaleFactor = reader.readBitDouble();
+            style.textVerticalPosition = reader.readBitDouble();
+            style.toleranceScaleFactor = reader.readBitDouble();
+            style.dimensionLineGap = reader.readBitDouble();
+            style.alternateUnitRounding = reader.readBitDouble();
+            style.alternateUnitDimensioning = reader.readBit();
+            style.alternateUnitDecimalPlaces = reader.readBitShort();
+            style.textOutsideExtensions = reader.readBit();
+            style.separateArrowBlocks = reader.readBit();
+            style.textInsideExtensions = reader.readBit();
+            style.suppressOutsideExtensions = reader.readBit();
+            style.dimensionLineColor = reader.readCmColor(this.textReader);
+            style.extensionLineColor = reader.readCmColor(this.textReader);
+            style.textColor = reader.readCmColor(this.textReader);
+            style.angularDecimalPlaces = reader.readBitShort();
+            style.decimalPlaces = reader.readBitShort();
+            style.toleranceDecimalPlaces = reader.readBitShort();
+            style.alternateUnitFormat = (reader.readBitShort() | 0);
+            style.alternateUnitToleranceDecimalPlaces = reader.readBitShort();
+            style.angularUnit = (reader.readBitShort() | 0);
+            style.fractionFormat = (reader.readBitShort() | 0);
+            style.linearUnitFormat = (reader.readBitShort() | 0);
+            style.decimalSeparator = (reader.readBitShort() | 0) & 0xFFFF;
+            style.textMovement = (reader.readBitShort() | 0);
+            style.textHorizontalAlignment = (reader.readBitShort() | 0);
+            style.suppressFirstDimensionLine = reader.readBit();
+            style.suppressSecondDimensionLine = reader.readBit();
+            style.toleranceAlignment = (reader.readBitShort() | 0);
+            style.toleranceZeroHandling = (reader.readBitShort() | 0);
+            style.alternateUnitZeroHandling = (reader.readBitShort() | 0);
+            style.alternateUnitToleranceZeroHandling = (reader.readBitShort() | 0);
+            style.cursorUpdate = reader.readBit();
+            style.dimensionFit = reader.readBitShort();
+        }
+        if (this.r2007Plus) {
+            style.isExtensionLineLengthFixed = reader.readBit();
+        }
+        if (this.r2010Plus) {
+            style.textDirection = (reader.readBit() ? TextDirection.RightToLeft : TextDirection.LeftToRight);
+            style.altMzf = reader.readBitDouble();
+            style.altMzs = this.readVariableText();
+            style.mzf = reader.readBitDouble();
+            style.mzs = this.readVariableText();
+        }
+        if (this.r2000Plus) {
+            style.dimensionLineWeight = (reader.readBitShort() | 0);
+            style.extensionLineWeight = (reader.readBitShort() | 0);
+        }
+        reader.readBit();
+        template.externalBlockHandle = this.handleReference();
+        template.textStyleHandle = this.handleReference();
+        if (this.r2000Plus) {
+            template.leaderArrowHandle = this.handleReference();
+            template.arrowBlockHandle = this.handleReference();
+            template.dimArrow1Handle = this.handleReference();
+            template.dimArrow2Handle = this.handleReference();
+        }
+        if (this.r2007Plus) {
+            template.lineTypeHandle = this.handleReference();
+            template.lineTypeExt1Handle = this.handleReference();
+            template.lineTypeExt2Handle = this.handleReference();
+        }
+        return template;
+    }
+    readUcs(): CadTemplate {
+        const ucs = new UCS();
+        const template = new CadTemplate(ucs);
+        this.readCommonNonEntityData(template);
+        this.readRequiredEntryName(ucs);
+        this.readXrefDependantBit(ucs);
+        const reader = this.objectReader;
+        ucs.origin = reader.read3BitDouble();
+        ucs.xAxis = reader.read3BitDouble();
+        ucs.yAxis = reader.read3BitDouble();
+        if (this.r2000Plus) {
+            ucs.elevation = reader.readBitDouble();
+            ucs.orthographicViewType = (reader.readBitShort() | 0);
+            ucs.orthographicType = (reader.readBitShort() | 0);
+        }
+        this.handleReference();
+        if (this.r2000Plus) {
+            this.handleReference();
+            this.handleReference();
+        }
+        return template;
+    }
+    readView(): CadTemplate {
+        const view = new View();
+        const template = new CadTableEntryTemplate(view);
+        this.readCommonNonEntityData(template);
+        this.readRequiredEntryName(view);
+        this.readXrefDependantBit(view);
+        const reader = this.objectReader;
+        view.height = reader.readBitDouble();
+        view.width = reader.readBitDouble();
+        view.center = reader.read2RawDouble();
+        view.target = reader.read3BitDouble();
+        view.direction = reader.read3BitDouble();
+        view.angle = reader.readBitDouble();
+        view.lensLength = reader.readBitDouble();
+        view.frontClipping = reader.readBitDouble();
+        view.backClipping = reader.readBitDouble();
+        view.viewMode = this.readViewModeBits();
+        if (this.r2000Plus) {
+            view.renderMode = (reader.readByte() | 0);
+        }
+        if (this.r2007Plus) {
+            reader.readBit();
+            reader.readByte();
+            reader.readBitDouble();
+            reader.readBitDouble();
+            reader.readCmColor(this.textReader);
+        }
+        if (reader.readBit()) {
+            view.flags = (view.flags | 0) | 1;
+        }
+        if (this.r2000Plus) {
+            view.isUcsAssociated = reader.readBit();
+            if (view.isUcsAssociated) {
+                view.ucsOrigin = reader.read3BitDouble();
+                view.ucsXAxis = reader.read3BitDouble();
+                view.ucsYAxis = reader.read3BitDouble();
+                view.ucsElevation = reader.readBitDouble();
+                view.ucsOrthographicType = (reader.readBitShort() | 0);
+            }
+        }
+        this.handleReference();
+        if (this.r2007Plus) {
+            view.isPlottable = reader.readBit();
+            this.handleReference();
+            this.handleReference();
+            this.handleReference();
+        }
+        if (this.r2000Plus && view.isUcsAssociated) {
+            this.handleReference();
+            this.handleReference();
+        }
+        if (this.r2007Plus) {
+            this.handleReference();
+        }
+        return template;
+    }
+    readViewModeBits(): ViewModeType {
+        let bits = 0;
+        if (this.objectReader.readBit()) {
+            bits = bits | (ViewModeType.PerspectiveView | 0);
+        }
+        if (this.objectReader.readBit()) {
+            bits = bits | (ViewModeType.FrontClipping | 0);
+        }
+        if (this.objectReader.readBit()) {
+            bits = bits | (ViewModeType.BackClipping | 0);
+        }
+        if (!this.objectReader.readBit()) {
+            bits = bits | (ViewModeType.FrontClippingZ | 0);
+        }
+        return bits;
+    }
+    readVPort(): CadTemplate {
+        const vport = new VPort();
+        const template = new CadVPortTemplate(vport);
+        this.readCommonNonEntityData(template);
+        this.readRequiredEntryName(vport);
+        this.readXrefDependantBit(vport);
+        const reader = this.objectReader;
+        vport.viewHeight = reader.readBitDouble();
+        vport.aspectRatio = reader.readBitDouble() / vport.viewHeight;
+        vport.center = reader.read2RawDouble();
+        vport.target = reader.read3BitDouble();
+        vport.direction = reader.read3BitDouble();
+        vport.twistAngle = reader.readBitDouble();
+        vport.lensLength = reader.readBitDouble();
+        vport.frontClippingPlane = reader.readBitDouble();
+        vport.backClippingPlane = reader.readBitDouble();
+        vport.viewMode = this.readViewModeBits();
+        if (this.r2000Plus) {
+            vport.renderMode = (reader.readByte() | 0);
+        }
+        if (this.r2007Plus) {
+            vport.useDefaultLighting = reader.readBit();
+            vport.defaultLighting = (reader.readByte() | 0);
+            vport.brightness = reader.readBitDouble();
+            vport.contrast = reader.readBitDouble();
+            vport.ambientColor = reader.readCmColor(this.textReader);
+        }
+        vport.bottomLeft = reader.read2RawDouble();
+        vport.topRight = reader.read2RawDouble();
+        if (reader.readBit()) {
+            vport.viewMode = (vport.viewMode | 0) | (ViewModeType.Follow | 0);
+        }
+        vport.circleZoomPercent = reader.readBitShort();
+        reader.readBit();
+        if (reader.readBit()) {
+            vport.ucsIconDisplay = UscIconType.OnLower;
+        }
+        if (reader.readBit()) {
+            vport.ucsIconDisplay = UscIconType.OnOrigin;
+        }
+        vport.showGrid = reader.readBit();
+        vport.gridSpacing = reader.read2RawDouble();
+        vport.snapOn = reader.readBit();
+        vport.isometricSnap = reader.readBit();
+        vport.snapIsoPair = reader.readBitShort();
+        vport.snapRotation = reader.readBitDouble();
+        vport.snapBasePoint = reader.read2RawDouble();
+        vport.snapSpacing = reader.read2RawDouble();
+        if (this.r2000Plus) {
+            reader.readBit();
+            reader.readBit();
+            vport.origin = reader.read3BitDouble();
+            vport.xAxis = reader.read3BitDouble();
+            vport.yAxis = reader.read3BitDouble();
+            vport.elevation = reader.readBitDouble();
+            vport.orthographicType = (reader.readBitShort() | 0);
+        }
+        if (this.r2007Plus) {
+            vport.gridFlags = (reader.readBitShort() | 0);
+            vport.minorGridLinesPerMajorGridLine = reader.readBitShort();
+        }
+        this.handleReference();
+        if (this.r2007Plus) {
+            this.handleReference();
+            this.handleReference();
+            this.handleReference();
+        }
+        if (this.r2000Plus) {
+            template.namedUcsHandle = this.handleReference();
+            template.baseUcsHandle = this.handleReference();
+        }
+        return template;
+    }
+    readViewportEntityHeader(): CadTemplate {
+        const header = new ViewportEntityHeader();
+        const template = new CadTableEntryTemplate(header);
+        this.readCommonNonEntityData(template);
+        header.name = this.readVariableText();
+        this.readXrefDependantBit(header);
+        this.objectReader.readBit();
+        this.handleReference();
+        this.handleReference();
+        this.handleReference();
+        return template;
+    }
+    readMLineStyle(): CadTemplate {
+        const style = new MLineStyle();
+        const template = new CadMLineStyleTemplate(style);
+        this.readCommonNonEntityData(template);
+        const reader = this.objectReader;
+        style.name = this.readVariableText();
+        style.description = this.readVariableText();
+        const stored = (reader.readBitShort() | 0);
+        let flags = 0;
+        if ((stored & 1) !== 0) {
+            flags = flags | (MLineStyleFlags.DisplayJoints | 0);
+        }
+        if ((stored & 2) !== 0) {
+            flags = flags | (MLineStyleFlags.FillOn | 0);
+        }
+        if ((stored & 16) !== 0) {
+            flags = flags | (MLineStyleFlags.StartSquareCap | 0);
+        }
+        if ((stored & 32) !== 0) {
+            flags = flags | (MLineStyleFlags.StartRoundCap | 0);
+        }
+        if ((stored & 64) !== 0) {
+            flags = flags | (MLineStyleFlags.StartInnerArcsCap | 0);
+        }
+        if ((stored & 256) !== 0) {
+            flags = flags | (MLineStyleFlags.EndSquareCap | 0);
+        }
+        if ((stored & 512) !== 0) {
+            flags = flags | (MLineStyleFlags.EndRoundCap | 0);
+        }
+        if ((stored & 1024) !== 0) {
+            flags = flags | (MLineStyleFlags.EndInnerArcsCap | 0);
+        }
+        style.flags = flags;
+        style.fillColor = reader.readCmColor(this.textReader);
+        style.startAngle = reader.readBitDouble();
+        style.endAngle = reader.readBitDouble();
+        const lines = (reader.readByte() | 0);
+        for (let i = 0; i < lines; i++) {
+            const elementTemplate = new MLineStyleElementTemplate();
+            const element = elementTemplate.element;
+            element.offset = reader.readBitDouble();
+            element.color = reader.readCmColor(this.textReader);
+            if (this.r2018Plus) {
+                elementTemplate.lineTypeHandle = this.handleReference();
+            } else {
+                elementTemplate.lineTypeIndex = (reader.readBitShort() | 0);
+            }
+            template.elementTemplates.push(elementTemplate);
+            style.elements.push(element);
+        }
         return template;
     }
     readLineType(): CadTemplate {

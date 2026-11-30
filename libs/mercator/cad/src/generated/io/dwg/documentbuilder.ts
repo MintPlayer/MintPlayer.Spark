@@ -16,6 +16,9 @@ import { Table } from "../../tables/table";
 import { Layer } from "../../tables/layer";
 import { LineType, LineTypeSegment, lineTypeByBlockName, lineTypeByLayerName, lineTypeContinuousName } from "../../tables/linetype";
 import { TextStyle } from "../../tables/textstyle";
+import { DimensionStyle } from "../../tables/dimensionstyle";
+import { UCS, VPort, View } from "../../tables/views";
+import { MLineStyle, MLineStyleElement } from "../../objects/mlinestyle";
 import { Entity } from "../../entities/entity";
 import { AttributeBase, AttributeEntity, MText, TextEntity } from "../../entities/text";
 import { Insert, Seqend } from "../../entities/insert";
@@ -455,6 +458,106 @@ export class CadLineTypeTemplate extends CadTableEntryTemplate {
         }
     }
 }
+export class CadDimensionStyleTemplate extends CadTableEntryTemplate {
+    dimensionStyle: DimensionStyle;
+    textStyleHandle: (number | null) = null;
+    lineTypeHandle: (number | null) = null;
+    lineTypeExt1Handle: (number | null) = null;
+    lineTypeExt2Handle: (number | null) = null;
+    leaderArrowHandle: (number | null) = null;
+    arrowBlockHandle: (number | null) = null;
+    arrowBlockName: string = "";
+    dimArrow1Handle: (number | null) = null;
+    dimArrow1Name: string = "";
+    dimArrow2Handle: (number | null) = null;
+    dimArrow2Name: string = "";
+    externalBlockHandle: (number | null) = null;
+    constructor(dimensionStyle: DimensionStyle) {
+        super(dimensionStyle);
+        this.dimensionStyle = dimensionStyle;
+    }
+    override buildCore(builder: DwgDocumentBuilder): void {
+        super.buildCore(builder);
+        const style = this.dimensionStyle;
+        style.style = builder.textStyleReference(this.textStyleHandle, "", style) ?? style.style;
+        style.lineType = builder.lineTypeReference(this.lineTypeHandle, "", style) ?? style.lineType;
+        style.lineTypeExt1 = builder.lineTypeReference(this.lineTypeExt1Handle, "", style) ?? style.lineTypeExt1;
+        style.lineTypeExt2 = builder.lineTypeReference(this.lineTypeExt2Handle, "", style) ?? style.lineTypeExt2;
+        style.leaderArrow = builder.blockRecordReference(this.leaderArrowHandle, "", style) ?? style.leaderArrow;
+        style.arrowBlock = builder.blockRecordReference(this.arrowBlockHandle, this.arrowBlockName, style) ?? style.arrowBlock;
+        style.dimArrow1 = builder.blockRecordReference(this.dimArrow1Handle, this.dimArrow1Name, style) ?? style.dimArrow1;
+        style.dimArrow2 = builder.blockRecordReference(this.dimArrow2Handle, this.dimArrow2Name, style) ?? style.dimArrow2;
+        builder.blockRecordReference(this.externalBlockHandle, "", style);
+    }
+}
+export class CadVPortTemplate extends CadTableEntryTemplate {
+    vport: VPort;
+    baseUcsHandle: (number | null) = null;
+    namedUcsHandle: (number | null) = null;
+    constructor(vport: VPort) {
+        super(vport);
+        this.vport = vport;
+    }
+    override buildCore(builder: DwgDocumentBuilder): void {
+        super.buildCore(builder);
+        const baseUcs = ((__as0: any) => __as0 instanceof UCS ? __as0 : null)(builder.cadObject(this.baseUcsHandle));
+        if (baseUcs !== null) {
+            this.vport.baseUcs = baseUcs;
+        } else {
+            if ((this.baseUcsHandle ?? 0) > 0) {
+                builder.notify(NotificationType.Warning, `Boundary ${dwgHandleText(this.baseUcsHandle)} not found for viewport ${this.vport.handle}`);
+            }
+        }
+        const namedUcs = ((__as1: any) => __as1 instanceof UCS ? __as1 : null)(builder.cadObject(this.namedUcsHandle));
+        if (namedUcs !== null) {
+            this.vport.namedUcs = namedUcs;
+        } else {
+            if ((this.namedUcsHandle ?? 0) > 0) {
+                builder.notify(NotificationType.Warning, `Boundary ${dwgHandleText(this.namedUcsHandle)} not found for viewport ${this.vport.handle}`);
+            }
+        }
+    }
+}
+export class MLineStyleElementTemplate {
+    element: MLineStyleElement = new MLineStyleElement();
+    lineTypeHandle: (number | null) = null;
+    lineTypeIndex: (number | null) = null;
+}
+export class CadMLineStyleTemplate extends CadTemplate {
+    mLineStyle: MLineStyle;
+    elementTemplates: MLineStyleElementTemplate[] = [];
+    constructor(mLineStyle: MLineStyle) {
+        super(mLineStyle);
+        this.mLineStyle = mLineStyle;
+    }
+    override buildCore(builder: DwgDocumentBuilder): void {
+        super.buildCore(builder);
+        for (const item of this.elementTemplates) {
+            const byHandle = ((__as0: any) => __as0 instanceof LineType ? __as0 : null)(builder.cadObject(item.lineTypeHandle));
+            const index = item.lineTypeIndex;
+            if (byHandle !== null) {
+                item.element.lineType = byHandle;
+            } else {
+                if (index !== null) {
+                    item.element.lineType = this.lineTypeAt(builder, index);
+                }
+            }
+        }
+    }
+    lineTypeAt(builder: DwgDocumentBuilder, index: number): (LineType | null) {
+        const table = builder.lineTypes;
+        const name = (index === 32767 ? lineTypeByLayerName : (index === 32766 ? lineTypeByBlockName : ""));
+        if (!(name.length === 0)) {
+            const found = table.indexOf(name);
+            return (found >= 0 ? table.at(found) : null);
+        }
+        if (index < 0 || index >= table.count) {
+            builder.notify(NotificationType.Error, `Linetype not assigned, index ${index}`);
+            return null;
+        }
+        return table.at(index);
+    }
+}
 export class CadDictionaryTemplate extends CadTemplate {
     dictionary: CadDictionary;
     entries: Map<string, number> = new Map<string, number>();
@@ -513,6 +616,10 @@ export class DwgDocumentBuilder {
     layers: Table<Layer> = new Table<Layer>(ObjectType.LAYER_CONTROL_OBJ);
     lineTypes: Table<LineType> = new Table<LineType>(ObjectType.LTYPE_CONTROL_OBJ);
     textStyles: Table<TextStyle> = new Table<TextStyle>(ObjectType.STYLE_CONTROL_OBJ);
+    dimensionStyles: Table<DimensionStyle> = new Table<DimensionStyle>(ObjectType.DIMSTYLE_CONTROL_OBJ);
+    ucss: Table<UCS> = new Table<UCS>(ObjectType.UCS_CONTROL_OBJ);
+    views: Table<View> = new Table<View>(ObjectType.VIEW_CONTROL_OBJ);
+    vports: Table<VPort> = new Table<VPort>(ObjectType.VPORT_CONTROL_OBJ);
     initialHandSeed: number = 0;
     templates: Map<number, CadTemplate> = new Map<number, CadTemplate>();
     dictionaryTemplates: CadDictionaryTemplate[] = [];
@@ -708,14 +815,22 @@ export class DwgDocumentBuilder {
         this.document.textStyles = this.textStyles;
         this.document.lineTypes = this.lineTypes;
         this.document.layers = this.layers;
+        this.document.ucss = this.ucss;
+        this.document.views = this.views;
         this.document.blockRecords = this.blockRecords;
+        this.document.dimensionStyles = this.dimensionStyles;
+        this.document.vports = this.vports;
     }
     buildTables(): void {
         this.buildTable(this.appIds);
         this.buildTable(this.textStyles);
         this.buildTable(this.lineTypes);
         this.buildTable(this.layers);
+        this.buildTable(this.ucss);
+        this.buildTable(this.views);
         this.buildTable(this.blockRecords);
+        this.buildTable(this.dimensionStyles);
+        this.buildTable(this.vports);
     }
     buildTable(table: CadObject): void {
         const template = (this.tableTemplates.get(table.handle) ?? null);
@@ -778,6 +893,34 @@ export class DwgDocumentBuilder {
                             const style = (found instanceof TextStyle ? found : null);
                             if (style !== null) {
                                 this.tableEntryAdded(this.textStyles.add(style), style.name);
+                            }
+                        } else {
+                            if (kind === ObjectType.DIMSTYLE_CONTROL_OBJ) {
+                                const dimensionStyle = (found instanceof DimensionStyle ? found : null);
+                                if (dimensionStyle !== null) {
+                                    this.tableEntryAdded(this.dimensionStyles.add(dimensionStyle), dimensionStyle.name);
+                                }
+                            } else {
+                                if (kind === ObjectType.UCS_CONTROL_OBJ) {
+                                    const ucs = (found instanceof UCS ? found : null);
+                                    if (ucs !== null) {
+                                        this.tableEntryAdded(this.ucss.add(ucs), ucs.name);
+                                    }
+                                } else {
+                                    if (kind === ObjectType.VIEW_CONTROL_OBJ) {
+                                        const view = (found instanceof View ? found : null);
+                                        if (view !== null) {
+                                            this.tableEntryAdded(this.views.add(view), view.name);
+                                        }
+                                    } else {
+                                        if (kind === ObjectType.VPORT_CONTROL_OBJ) {
+                                            const vport = (found instanceof VPort ? found : null);
+                                            if (vport !== null) {
+                                                this.tableEntryAdded(this.vports.add(vport), vport.name);
+                                            }
+                                        }
+                                    }
+                                }
                             }
                         }
                     }

@@ -1,0 +1,235 @@
+// ACadSharp's View, VPort, UCS and ViewportEntityHeader, and their enums (Tables/View.cs, Tables/VPort.cs,
+// Tables/UCS.cs, Tables/ViewportEntityHeader.cs, Tables/ViewModeType.cs, Tables/UscIconType.cs, Tables/GridFlags.cs,
+// Tables/DefaultLightingType.cs, Types/RenderMode.cs and Types/OrthographicType.cs @4ef6c6a, MIT; see
+// libs/mercator/cad/NOTICE.md).
+//
+// Where ACadSharp differs: the visual style of a view and of a viewport is not kept, as the library reads no visual
+// styles yet.
+import { ObjectType } from "../types"
+import { XY, XYZ, axisX, axisY, axisZ, xyZero, xyzZero } from "../math/points"
+import { Color } from "../color"
+import { TableEntry } from "../cadobject"
+
+// The name of the active viewport. Being a module-level let, it also brings `using static CadLib;` into the C# file,
+// which the classes' reads of the shared points in ../math/points need (Polyglot#91).
+let vportActiveName: string = "*Active"
+
+// DXF 71 of a view and a viewport.
+enum ViewModeType {
+  Off = 0,
+  PerspectiveView = 1,
+  FrontClipping = 2,
+  BackClipping = 4,
+  Follow = 8,
+  FrontClippingZ = 16
+}
+
+// DXF 281.
+enum RenderMode {
+  Optimized2D = 0,
+  Wireframe = 1,
+  HiddenLine = 2,
+  FlatShaded = 3,
+  GouraudShaded = 4,
+  FlatShadedWithWireframe = 5,
+  GouraudShadedWithWireframe = 6
+}
+
+// DXF 79 and 71 of a UCS.
+enum OrthographicType {
+  None = 0,
+  Top = 1,
+  Bottom = 2,
+  Front = 3,
+  Back = 4,
+  Left = 5,
+  Right = 6
+}
+
+// DXF 74 of a viewport.
+enum UscIconType {
+  Off = 0,
+  OnLower = 1,
+  OffOrigin = 2,
+  OnOrigin = 3
+}
+
+// DXF 60 of a viewport; the bits have no documented names.
+enum GridFlags {
+  None = 0,
+  Bit1 = 1,
+  Bit2 = 2,
+  Bit3 = 4,
+  Bit4 = 8
+}
+
+// DXF 282.
+enum DefaultLightingType {
+  OneDistantLight = 0,
+  TwoDistantLights = 1
+}
+
+// A named view.
+class View : TableEntry {
+  // DXF 50, in radians.
+  var angle: f64 = 0.0
+  // DXF 44.
+  var backClipping: f64 = 0.0
+  // DXF 10.
+  var center: XY = xyZero
+  // DXF 11: from the target toward the camera.
+  var direction: XYZ = xyzZero
+  // DXF 43.
+  var frontClipping: f64 = 0.0
+  // DXF 40.
+  var height: f64 = 0.0
+  // DXF 73.
+  var isPlottable: bool = false
+  // DXF 72.
+  var isUcsAssociated: bool = false
+  // DXF 42.
+  var lensLength: f64 = 0.0
+  // DXF 281.
+  var renderMode: RenderMode = RenderMode.Optimized2D
+  // DXF 12.
+  var target: XYZ = xyzZero
+  // DXF 146.
+  var ucsElevation: f64 = 0.0
+  // DXF 110.
+  var ucsOrigin: XYZ = xyzZero
+  // DXF 79.
+  var ucsOrthographicType: OrthographicType = OrthographicType.None
+  // DXF 111.
+  var ucsXAxis: XYZ = xyzZero
+  // DXF 112.
+  var ucsYAxis: XYZ = xyzZero
+  // DXF 71.
+  var viewMode: ViewModeType = ViewModeType.Off
+  // DXF 41.
+  var width: f64 = 0.0
+
+  constructor(name: string = "") {
+    super(name)
+  }
+
+  override fn objectType(): ObjectType => ObjectType.VIEW
+  override fn objectName(): string => "VIEW"
+}
+
+// A user coordinate system.
+class UCS : TableEntry {
+  // DXF 146.
+  var elevation: f64 = 0.0
+  // DXF 10.
+  var origin: XYZ = xyzZero
+  // DXF 71.
+  var orthographicType: OrthographicType = OrthographicType.None
+  // DXF 79, always 0.
+  var orthographicViewType: OrthographicType = OrthographicType.None
+  // DXF 11.
+  var xAxis: XYZ = axisX
+  // DXF 12.
+  var yAxis: XYZ = axisY
+
+  constructor(name: string = "") {
+    super(name)
+  }
+
+  override fn objectType(): ObjectType => ObjectType.UCS
+  override fn objectName(): string => "UCS"
+}
+
+// A viewport of the model space's tiled configuration; *Active is the one in use.
+class VPort : TableEntry {
+  // DXF 63, 421 and 431.
+  var ambientColor: Color = Color(250u32)
+  // DXF 41: the width over the height.
+  var aspectRatio: f64 = 1.0
+  // DXF 44.
+  var backClippingPlane: f64 = 0.0
+  // The UCS the orthographic types are relative to (DXF 346); null for the world.
+  var baseUcs: UCS? = null
+  // DXF 10, in fractions of the screen.
+  var bottomLeft: XY = xyZero
+  // DXF 141.
+  var brightness: f64 = 0.0
+  // DXF 12, in display coordinates.
+  var center: XY = xyZero
+  // DXF 72.
+  var circleZoomPercent: i16 = 1000i16
+  // DXF 142.
+  var contrast: f64 = 0.0
+  // DXF 282.
+  var defaultLighting: DefaultLightingType = DefaultLightingType.TwoDistantLights
+  // DXF 16: from the target toward the camera.
+  var direction: XYZ = axisZ
+  // DXF 146.
+  var elevation: f64 = 0.0
+  // DXF 43.
+  var frontClippingPlane: f64 = 0.0
+  // DXF 60.
+  var gridFlags: GridFlags = (GridFlags)((i32)GridFlags.Bit1 | (i32)GridFlags.Bit2)
+  // DXF 15.
+  var gridSpacing: XY = XY(10.0, 10.0)
+  // DXF 77.
+  var isometricSnap: bool = false
+  // DXF 42.
+  var lensLength: f64 = 50.0
+  // DXF 61.
+  var minorGridLinesPerMajorGridLine: i16 = 5i16
+  // The UCS of the viewport (DXF 345); null when it has none.
+  var namedUcs: UCS? = null
+  // DXF 110.
+  var origin: XYZ = xyzZero
+  // DXF 79.
+  var orthographicType: OrthographicType = OrthographicType.None
+  // DXF 281.
+  var renderMode: RenderMode = RenderMode.Optimized2D
+  // DXF 76.
+  var showGrid: bool = true
+  // DXF 13.
+  var snapBasePoint: XY = xyZero
+  // DXF 78.
+  var snapIsoPair: i16 = 0i16
+  // DXF 75.
+  var snapOn: bool = false
+  // DXF 50, in radians.
+  var snapRotation: f64 = 0.0
+  // DXF 14.
+  var snapSpacing: XY = XY(0.5, 0.5)
+  // DXF 17.
+  var target: XYZ = xyzZero
+  // DXF 11, in fractions of the screen.
+  var topRight: XY = XY(1.0, 1.0)
+  // DXF 51, in radians.
+  var twistAngle: f64 = 0.0
+  // DXF 74.
+  var ucsIconDisplay: UscIconType = UscIconType.OnOrigin
+  // DXF 292.
+  var useDefaultLighting: bool = true
+  // DXF 40.
+  var viewHeight: f64 = 10.0
+  // DXF 71.
+  var viewMode: ViewModeType = ViewModeType.FrontClippingZ
+  // DXF 111.
+  var xAxis: XYZ = axisX
+  // DXF 112.
+  var yAxis: XYZ = axisY
+
+  constructor(name: string = "") {
+    super(name)
+  }
+
+  override fn objectType(): ObjectType => ObjectType.VPORT
+  override fn objectName(): string => "VPORT"
+}
+
+// An entry of the viewport entity header table, R13–R2000; no document keeps them, in ACadSharp neither.
+class ViewportEntityHeader : TableEntry {
+  constructor(name: string = "") {
+    super(name)
+  }
+
+  override fn objectType(): ObjectType => ObjectType.VP_ENT_HDR
+  override fn objectName(): string => "VP_ENT_HDR"
+}

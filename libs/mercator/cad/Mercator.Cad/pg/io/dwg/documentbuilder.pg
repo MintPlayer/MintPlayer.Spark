@@ -9,7 +9,8 @@
 // - The templates are not generic: Polyglot can neither test nor cast to a type parameter. A table's template knows
 //   the control object's type, and the builder adds the entries to the table of that type.
 // - Only the templates the object reader has so far. Book colors, materials, layouts, proxy graphics and the data
-//   storage are not resolved.
+//   storage are not resolved, nor are the visual styles, backgrounds and suns of views and viewports. A view's UCSs
+//   are not assigned either, as in ACadSharp.
 // - Unknown entities and objects are never kept, as with ACadSharp's default KeepUnknownEntities and
 //   KeepUnknownNonGraphicalObjects (false).
 // - A notification has no exception attached, and a failure ACadSharp throws from the build is a notification here.
@@ -27,6 +28,9 @@ import {
   LineType, LineTypeSegment, lineTypeByBlockName, lineTypeByLayerName, lineTypeContinuousName
 } from "../../tables/linetype"
 import { TextStyle } from "../../tables/textstyle"
+import { DimensionStyle } from "../../tables/dimensionstyle"
+import { UCS, VPort, View } from "../../tables/views"
+import { MLineStyle, MLineStyleElement } from "../../objects/mlinestyle"
 import { Entity } from "../../entities/entity"
 import { AttributeBase, AttributeEntity, MText, TextEntity } from "../../entities/text"
 import { Insert, Seqend } from "../../entities/insert"
@@ -525,6 +529,122 @@ class CadLineTypeTemplate : CadTableEntryTemplate {
   }
 }
 
+// CadDimensionStyleTemplate: a dimension style, its text style, line types and arrow blocks. R13–R14 name the
+// arrow blocks rather than point at them.
+class CadDimensionStyleTemplate : CadTableEntryTemplate {
+  let dimensionStyle: DimensionStyle
+  var textStyleHandle: i53? = null
+  var lineTypeHandle: i53? = null
+  var lineTypeExt1Handle: i53? = null
+  var lineTypeExt2Handle: i53? = null
+  var leaderArrowHandle: i53? = null
+  var arrowBlockHandle: i53? = null
+  var arrowBlockName: string = ""
+  var dimArrow1Handle: i53? = null
+  var dimArrow1Name: string = ""
+  var dimArrow2Handle: i53? = null
+  var dimArrow2Name: string = ""
+  // The external reference block: looked up, for the warning when it is missing, and not kept.
+  var externalBlockHandle: i53? = null
+
+  constructor(dimensionStyle: DimensionStyle) {
+    super(dimensionStyle)
+    this.dimensionStyle = dimensionStyle
+  }
+
+  override fn buildCore(builder: DwgDocumentBuilder) {
+    super.buildCore(builder)
+    let style = this.dimensionStyle
+    style.style = builder.textStyleReference(this.textStyleHandle, "", style) ?? style.style
+    style.lineType = builder.lineTypeReference(this.lineTypeHandle, "", style) ?? style.lineType
+    style.lineTypeExt1 = builder.lineTypeReference(this.lineTypeExt1Handle, "", style) ?? style.lineTypeExt1
+    style.lineTypeExt2 = builder.lineTypeReference(this.lineTypeExt2Handle, "", style) ?? style.lineTypeExt2
+    style.leaderArrow = builder.blockRecordReference(this.leaderArrowHandle, "", style) ?? style.leaderArrow
+    style.arrowBlock = builder.blockRecordReference(this.arrowBlockHandle, this.arrowBlockName, style)
+      ?? style.arrowBlock
+    style.dimArrow1 = builder.blockRecordReference(this.dimArrow1Handle, this.dimArrow1Name, style) ?? style.dimArrow1
+    style.dimArrow2 = builder.blockRecordReference(this.dimArrow2Handle, this.dimArrow2Name, style) ?? style.dimArrow2
+    builder.blockRecordReference(this.externalBlockHandle, "", style)
+  }
+}
+
+// CadVPortTemplate: a viewport and its UCSs. ACadSharp sets the named UCS as the base one too, and warns about it
+// under the base UCS's handle; here each goes to its own field.
+class CadVPortTemplate : CadTableEntryTemplate {
+  let vport: VPort
+  var baseUcsHandle: i53? = null
+  var namedUcsHandle: i53? = null
+
+  constructor(vport: VPort) {
+    super(vport)
+    this.vport = vport
+  }
+
+  override fn buildCore(builder: DwgDocumentBuilder) {
+    super.buildCore(builder)
+    let baseUcs = builder.cadObject(this.baseUcsHandle) as UCS
+    if baseUcs != null {
+      this.vport.baseUcs = baseUcs
+    } else if (this.baseUcsHandle ?? 0) > 0 {
+      builder.notify(NotificationType.Warning,
+        "Boundary ${dwgHandleText(this.baseUcsHandle)} not found for viewport ${this.vport.handle}")
+    }
+    let namedUcs = builder.cadObject(this.namedUcsHandle) as UCS
+    if namedUcs != null {
+      this.vport.namedUcs = namedUcs
+    } else if (this.namedUcsHandle ?? 0) > 0 {
+      builder.notify(NotificationType.Warning,
+        "Boundary ${dwgHandleText(this.namedUcsHandle)} not found for viewport ${this.vport.handle}")
+    }
+  }
+}
+
+// An element of a multiline style, and its line type: a handle from R2018, an index into the line types before.
+class MLineStyleElementTemplate {
+  let element: MLineStyleElement = MLineStyleElement()
+  var lineTypeHandle: i53? = null
+  var lineTypeIndex: i32? = null
+}
+
+// CadMLineStyleTemplate: a multiline style and its elements' line types.
+class CadMLineStyleTemplate : CadTemplate {
+  let mLineStyle: MLineStyle
+  let elementTemplates: List<MLineStyleElementTemplate> = List<MLineStyleElementTemplate>()
+
+  constructor(mLineStyle: MLineStyle) {
+    super(mLineStyle)
+    this.mLineStyle = mLineStyle
+  }
+
+  override fn buildCore(builder: DwgDocumentBuilder) {
+    super.buildCore(builder)
+    for item in this.elementTemplates {
+      let byHandle = builder.cadObject(item.lineTypeHandle) as LineType
+      let index = item.lineTypeIndex
+      if byHandle != null {
+        item.element.lineType = byHandle
+      } else if index != null {
+        item.element.lineType = this.lineTypeAt(builder, index)
+      }
+    }
+  }
+
+  // 32767 is ByLayer and 32766 ByBlock; any other index counts into the line types, in the table's order.
+  private fn lineTypeAt(builder: DwgDocumentBuilder, index: i32): LineType? {
+    let table = builder.lineTypes
+    let name = if index == 32767 { lineTypeByLayerName } else if index == 32766 { lineTypeByBlockName } else { "" }
+    if !name.isEmpty() {
+      let found = table.indexOf(name)
+      return if found >= 0 { table.at(found) } else { null }
+    }
+    if index < 0 || index >= table.count {
+      builder.notify(NotificationType.Error, "Linetype not assigned, index ${index}")
+      return null
+    }
+    return table.at(index)
+  }
+}
+
 // CadDictionaryTemplate: a dictionary and its entries' names and handles.
 class CadDictionaryTemplate : CadTemplate {
   let dictionary: CadDictionary
@@ -601,6 +721,10 @@ class DwgDocumentBuilder {
   var layers: Table<Layer> = Table<Layer>(ObjectType.LAYER_CONTROL_OBJ)
   var lineTypes: Table<LineType> = Table<LineType>(ObjectType.LTYPE_CONTROL_OBJ)
   var textStyles: Table<TextStyle> = Table<TextStyle>(ObjectType.STYLE_CONTROL_OBJ)
+  var dimensionStyles: Table<DimensionStyle> = Table<DimensionStyle>(ObjectType.DIMSTYLE_CONTROL_OBJ)
+  var ucss: Table<UCS> = Table<UCS>(ObjectType.UCS_CONTROL_OBJ)
+  var views: Table<View> = Table<View>(ObjectType.VIEW_CONTROL_OBJ)
+  var vports: Table<VPort> = Table<VPort>(ObjectType.VPORT_CONTROL_OBJ)
   // The highest handle read; an object without one gets the next.
   var initialHandSeed: i53 = 0
   private let templates: Map<i53, CadTemplate> = Map<i53, CadTemplate>()
@@ -815,16 +939,24 @@ class DwgDocumentBuilder {
     this.document.textStyles = this.textStyles
     this.document.lineTypes = this.lineTypes
     this.document.layers = this.layers
+    this.document.ucss = this.ucss
+    this.document.views = this.views
     this.document.blockRecords = this.blockRecords
+    this.document.dimensionStyles = this.dimensionStyles
+    this.document.vports = this.vports
   }
 
-  // BuildTables, in ACadSharp's order; the UCS, view, dimension style and viewport tables are not read yet.
+  // BuildTables, in ACadSharp's order.
   private fn buildTables() {
     this.buildTable(this.appIds)
     this.buildTable(this.textStyles)
     this.buildTable(this.lineTypes)
     this.buildTable(this.layers)
+    this.buildTable(this.ucss)
+    this.buildTable(this.views)
     this.buildTable(this.blockRecords)
+    this.buildTable(this.dimensionStyles)
+    this.buildTable(this.vports)
   }
 
   private fn buildTable(table: CadObject) {
@@ -882,6 +1014,22 @@ class DwgDocumentBuilder {
     } else if kind == ObjectType.STYLE_CONTROL_OBJ {
       if found is TextStyle style {
         this.tableEntryAdded(this.textStyles.add(style), style.name)
+      }
+    } else if kind == ObjectType.DIMSTYLE_CONTROL_OBJ {
+      if found is DimensionStyle dimensionStyle {
+        this.tableEntryAdded(this.dimensionStyles.add(dimensionStyle), dimensionStyle.name)
+      }
+    } else if kind == ObjectType.UCS_CONTROL_OBJ {
+      if found is UCS ucs {
+        this.tableEntryAdded(this.ucss.add(ucs), ucs.name)
+      }
+    } else if kind == ObjectType.VIEW_CONTROL_OBJ {
+      if found is View view {
+        this.tableEntryAdded(this.views.add(view), view.name)
+      }
+    } else if kind == ObjectType.VPORT_CONTROL_OBJ {
+      if found is VPort vport {
+        this.tableEntryAdded(this.vports.add(vport), vport.name)
       }
     }
   }

@@ -26,5 +26,6 @@ export class XYZ {
 }
 export let axisZ: XYZ = new XYZ(0.0, 0.0, 1.0);
 export let axisX: XYZ = new XYZ(1.0, 0.0, 0.0);
+export let axisY: XYZ = new XYZ(0.0, 1.0, 0.0);
 export let xyzZero: XYZ = new XYZ(0.0, 0.0, 0.0);
 export let xyZero: XY = new XY(0.0, 0.0);
