@@ -419,10 +419,12 @@ run with `MERCATOR_BENCH=1`.
 
 ### 5.3 Our DWG reader against its DXF twins (Stage 1, 2026-11-30)
 
-**Where it stands** (`0afe5af50`, not pushed; the plan lists what remains):
-- **Versions:** every public sample DWG in ACadSharp's `samples` (AC1014 to AC1032) reads without an error, R2007 aside.
-  R2007 (AC1021) is refused with an error until its file header (LZ77 AC21, Reed-Solomon) is ported.
-- **Sections:** the file header, the page and section maps, classes, handles, the header and the objects.
+**Where it stands** (`103c5560f`, not pushed; the plan lists what remains):
+- **Versions:** every public sample DWG in ACadSharp's `samples` (AC1014 to AC1032, R2007 included) reads without an
+  error.
+- **Sections:** the file header, the page and section maps, classes, handles, the header and the objects. R2007 has
+  its own file header, page map and section map, its pages compressed with LZ77 AC21 and interleaved in 255-byte
+  blocks (ACadSharp's "Reed-Solomon decoding", which only de-interleaves and corrects nothing).
 - **Types read:**
   - tables: the control objects and their APPID, BLOCK_HEADER, DIMSTYLE, LAYER, LTYPE, STYLE, UCS, VIEW, VPORT and
     VP_ENT_HDR entries;
@@ -438,7 +440,8 @@ run with `MERCATOR_BENCH=1`.
   - Any other type is read as far as its common data, as an unknown, with one NotImplemented notification per type.
     The builder drops it.
 
-**How it is checked.** Five samples have a DXF twin that AutoCAD saved: AC1015, AC1018, AC1024, AC1027 and AC1032.
+**How it is checked.** Six samples have a DXF twin that AutoCAD saved: AC1015, AC1018, AC1021, AC1024, AC1027 and
+AC1032. `lz77ac21.test.ts` also checks the R2007 decompressor's branches on hand-made pages.
 - `headerreader.test.ts` compares over 800 header variables with the twin's, and none differ. HANDSEED and VERSIONGUID
   are left out, because AutoCAD saved the twins a second apart.
 - `objectreader.test.ts` compares field by field:
@@ -474,7 +477,9 @@ run with `MERCATOR_BENCH=1`.
     content and cell styles instead, so a cell's merge is compared through the merged ranges, its text through its
     value, and its older-format flags and overrides are not compared. Three more allowances:
     - A cell's override flags (177) are a 16-bit group, so the twin has their low 16 bits only. sample_AC1015's table
-      528, cell 4,2 has 0x2EEE0 in the DWG and -4384 (0xEEE0) in the twin.
+      528, cell 4,2 has 0x2EEE0 in the DWG and -4384 (0xEEE0) in the twin. The R2007 twin writes all 32 bits as 91
+      instead, and they are compared whole: its table 528, cell 4,0 has 91 = 419439 (0x6666F), where the R2004 twin
+      has 177 = 26223 (0x666F).
     - AutoCAD leaves a cell's visibility override out of the twin. In sample_AC1015's table 528, cell 4,0 has bit 0x4000
       and no 289. The visibility is compared where the twin has it.
     - From R2010 a table style's fill of no colour is the CMC method 0xC8 (None). sample_AC1024's TABLESTYLE 87 has 46
@@ -496,6 +501,7 @@ run with `MERCATOR_BENCH=1`.
 | R13–R14 LEADER | writes the leader's DIMGAP into its dimension style, which other entities share | dropped |
 | PDFDEFINITION, R2007+ | reads its file name and page from the object stream, where R2007+ keeps no strings | from the string stream, as every other string. The AC1024–AC1032 samples' PDFDEFINITION matches its twin's DXF 1 and 2. |
 | Section and page maps | loops or misreads on a zero page size, a page past its section, duplicates, a negative size | refuses the file |
+| R2007 page and section buffers | sizes them through uint and int casts, which wrap past 2 GB | refuses a buffer past 2 GB. Reading past the end of the file still gives zeros, as ACadSharp's stream does. |
 | ACAD_TABLE | its readers drop the templates of a value's object, a cell's style override and a content's format, so their handles are never resolved, and its content template ignores a block content's block; a content's attribute template throws when built | resolved and kept; attributes read and not kept. sample_AC1024's table A35 cells 1,3 and 1,4 hold my_block and *U25, as the twin's 340 has them. |
 | ACAD_TABLE, pre-R2010 cell | its text style override is read and dropped | kept as the cell's style override's text style |
 

@@ -128,8 +128,12 @@ the stage (D25).
       - R2010's None fill colour, which reads as RGB 0 as in ACadSharp.
     - Also fixed: the multileader's arrowheads are read through R2007 (ACadSharp's R2007Pre), not only before it.
     - Polyglot#99 (an enum member named String) is worked around.
+  - ~~**NEXT:** me: R2007 (AC1021), then the DXF reader, the writers, and S4's conformance.~~
+    Done in `103c5560f`: R2007's file header, page map and section map, LZ77 AC21 and the de-interleaving.
+    - sample_AC1021 reads without an error, and its twin joins the header, entity and object comparisons.
+    - The R2007 twin writes a table cell's override flags as the 32-bit group 91, not the 16-bit 177 (PRD §5.3).
   - **NEXT:**
-    - Me: R2007 (AC1021), then the DXF reader, the writers, and S4's conformance.
+    - Me: the DXF reader, then the writers, and S4's conformance.
     - The owner: S13 on a phone (PRD §9 item 8), when they are ready.
 
 ## Stage 0: foundations and spikes (PR 1, `feat/mercator-stage-0`)
@@ -176,9 +180,9 @@ the stage (D25).
     - [x] DWG objects, first slice: the document model, the tables, DICTIONARY and the common entities;
     - [x] batches 1–3 (log, 2026-11-30);
     - [x] batch 4: dimensions, leaders, tolerances, shapes, multilines, viewports, hatches (log, 2026-11-30);
-    - [ ] batch 5: multileaders, images, wipeouts, PDF underlays, meshes, regions and 3D solids, tables. All but the
-          tables are done (log, 2026-11-30);
-    - [ ] R2007 (AC1021): its file header, LZ77 AC21 and Reed-Solomon;
+    - [x] batch 5: multileaders, images, wipeouts, PDF underlays, meshes, regions and 3D solids, tables (log,
+          2026-11-30);
+    - [x] R2007 (AC1021): its file header, LZ77 AC21 and Reed-Solomon (log, 2026-11-30);
     - [ ] the DXF reader;
     - [ ] the DWG and DXF writers;
     - [ ] the ACI palette's index 250 (51,51,51), before the renderer uses it (PRD §5.3);
