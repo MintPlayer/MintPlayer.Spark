@@ -1,0 +1,170 @@
+// ACadSharp's DWG file headers and section maps (IO/DWG/FileHeaders and IO/DWG/DwgSectionDefinition.cs @4ef6c6a, MIT;
+// see libs/mercator/cad/NOTICE.md).
+import { List, Map } from "std.collections"
+import { ACadVersion } from "../../types"
+import { CodePage } from "../../text/codepages"
+
+// DwgSectionDefinition: the section names. An R13-R2000 file finds a section by its locator number; R2004 and later
+// by its name.
+let sectionAcDbObjects: string = "AcDb:AcDbObjects"
+let sectionAcDsPrototype: string = "AcDb:AcDsPrototype_1b"
+let sectionAppInfo: string = "AcDb:AppInfo"
+let sectionAuxHeader: string = "AcDb:AuxHeader"
+let sectionClasses: string = "AcDb:Classes"
+let sectionFileDepList: string = "AcDb:FileDepList"
+let sectionHandles: string = "AcDb:Handles"
+let sectionHeader: string = "AcDb:Header"
+let sectionObjFreeSpace: string = "AcDb:ObjFreeSpace"
+let sectionPreview: string = "AcDb:Preview"
+let sectionRevHistory: string = "AcDb:RevHistory"
+let sectionSecurity: string = "AcDb:Security"
+let sectionSummaryInfo: string = "AcDb:SummaryInfo"
+let sectionTemplate: string = "AcDb:Template"
+// With its trailing space, as ACadSharp has it.
+let sectionVbaProject: string = "AcDb:VBAProject "
+
+// DwgSectionDefinition.StartSentinels and EndSentinels.
+let headerStartSentinel: u8[] = [
+  0xCFu8, 0x7Bu8, 0x1Fu8, 0x23u8, 0xFDu8, 0xDEu8, 0x38u8, 0xA9u8,
+  0x5Fu8, 0x7Cu8, 0x68u8, 0xB8u8, 0x4Eu8, 0x6Du8, 0x33u8, 0x5Fu8
+]
+let headerEndSentinel: u8[] = [
+  0x30u8, 0x84u8, 0xE0u8, 0xDCu8, 0x02u8, 0x21u8, 0xC7u8, 0x56u8,
+  0xA0u8, 0x83u8, 0x97u8, 0x47u8, 0xB1u8, 0x92u8, 0xCCu8, 0xA0u8
+]
+let classesStartSentinel: u8[] = [
+  0x8Du8, 0xA1u8, 0xC4u8, 0xB8u8, 0xC4u8, 0xA9u8, 0xF8u8, 0xC5u8,
+  0xC0u8, 0xDCu8, 0xF4u8, 0x5Fu8, 0xE7u8, 0xCFu8, 0xB6u8, 0x8Au8
+]
+let classesEndSentinel: u8[] = [
+  0x72u8, 0x5Eu8, 0x3Bu8, 0x47u8, 0x3Bu8, 0x56u8, 0x07u8, 0x3Au8,
+  0x3Fu8, 0x23u8, 0x0Bu8, 0xA0u8, 0x18u8, 0x30u8, 0x49u8, 0x75u8
+]
+let previewStartSentinel: u8[] = [
+  0x1Fu8, 0x25u8, 0x6Du8, 0x07u8, 0xD4u8, 0x36u8, 0x28u8, 0x28u8,
+  0x9Du8, 0x57u8, 0xCAu8, 0x3Fu8, 0x9Du8, 0x44u8, 0x10u8, 0x2Bu8
+]
+let previewEndSentinel: u8[] = [
+  0xE0u8, 0xDAu8, 0x92u8, 0xF8u8, 0x2Bu8, 0xC9u8, 0xD7u8, 0xD7u8,
+  0x62u8, 0xA8u8, 0x35u8, 0xC0u8, 0x62u8, 0xBBu8, 0xEFu8, 0xD4u8
+]
+
+// DwgFileHeaderAC15.EndSentinel: the end of an R13-R2000 file header.
+let fileHeaderEndSentinel: u8[] = [
+  0x95u8, 0xA0u8, 0x4Eu8, 0x28u8, 0x99u8, 0x82u8, 0x1Au8, 0xE5u8,
+  0x5Eu8, 0x41u8, 0xE0u8, 0x5Fu8, 0x9Du8, 0x3Au8, 0x4Du8, 0x00u8
+]
+
+// DwgSectionDefinition.GetSectionLocatorByName: an R13-R2000 section's locator number, or -1 when that format has none.
+fn sectionLocatorByName(name: string): i32 {
+  if name == sectionHeader {
+    return 0
+  }
+  if name == sectionClasses {
+    return 1
+  }
+  if name == sectionHandles {
+    return 2
+  }
+  if name == sectionObjFreeSpace {
+    return 3
+  }
+  if name == sectionTemplate {
+    return 4
+  }
+  if name == sectionAuxHeader {
+    return 5
+  }
+  return -1
+}
+
+// DwgSectionLocatorRecord: a numbered section (R13-R2000) or page (R2004 and later), and where it is in the file.
+record SectionLocatorRecord(number: i32, seeker: i53, size: i53)
+
+// DwgLocalSectionMap: one page of a section, or a gap of zeros the file never wrote (isEmpty). decompressedSize is the
+// section's page size, and the remainder for its last page; only a gap's zeros go by it, since a written page
+// decompresses to the whole page size.
+record SectionPage(pageNumber: i32, compressedSize: i53, offset: i53, decompressedSize: i53, seeker: i53, isEmpty: bool)
+
+// DwgSectionDescriptor: an R2004+ section and its pages.
+class SectionDescriptor {
+  let name: string
+  // ACadSharp's CompressedSize: the size of the section once decompressed.
+  let size: i53
+  // The pages the file wrote; pages also holds the gaps.
+  let pageCount: i32
+  // ACadSharp's DecompressedSize: the largest page, normally 0x7400.
+  let maxPageSize: i53
+  // 1: stored, 2: compressed.
+  let compressedCode: i32
+  let sectionId: i32
+  // 0: no, 1: yes, 2: unknown.
+  let encrypted: i32
+  let pages: List<SectionPage>
+
+  constructor(name: string, size: i53, pageCount: i32, maxPageSize: i53, compressedCode: i32, sectionId: i32,
+      encrypted: i32, pages: List<SectionPage>) {
+    this.name = name
+    this.size = size
+    this.pageCount = pageCount
+    this.maxPageSize = maxPageSize
+    this.compressedCode = compressedCode
+    this.sectionId = sectionId
+    this.encrypted = encrypted
+    this.pages = pages
+  }
+
+  let isCompressed: bool => this.compressedCode == 2
+}
+
+// DwgFileHeader: what every DWG version's file header has.
+open class DwgFileHeader {
+  let version: ACadVersion
+  var maintenanceVersion: i32 = 0
+  var drawingCodePage: CodePage = CodePage.Unknown
+  var previewAddress: i53 = -1
+
+  constructor(version: ACadVersion) {
+    this.version = version
+  }
+}
+
+// DwgFileHeaderAC15 (R13-R2000): the section locators, by number.
+open class DwgFileHeaderAC15 : DwgFileHeader {
+  let records: Map<i32, SectionLocatorRecord>
+
+  constructor(version: ACadVersion) {
+    super(version)
+    this.records = Map<i32, SectionLocatorRecord>()
+  }
+}
+
+// DwgFileHeaderAC18 (R2004 and later): the decrypted metadata, the pages (records, by page number) and the sections.
+open class DwgFileHeaderAC18 : DwgFileHeaderAC15 {
+  var appReleaseVersion: i32 = 0
+  var crcSeed: u32 = 0u32
+  let descriptors: Map<string, SectionDescriptor>
+  var dwgVersion: i32 = 0
+  var gapAmount: u32 = 0u32
+  var gapArraySize: u32 = 0u32
+  var lastPageId: i32 = 0
+  var lastSectionAddr: u64 = 0u64
+  var leftGap: i32 = 0
+  // With the 0x100 the metadata leaves out.
+  var pageMapAddress: u64 = 0u64
+  var rightGap: i32 = 0
+  var rootTreeNodeGap: i32 = 0
+  var secondHeaderAddr: u64 = 0u64
+  var sectionAmount: u32 = 0u32
+  var sectionArrayPageSize: u32 = 0u32
+  var sectionMapId: u32 = 0u32
+  var sectionPageMapId: u32 = 0u32
+  var securityType: i32 = 0
+  var summaryInfoAddr: i32 = 0
+  var vbaProjectAddr: i32 = 0
+
+  constructor(version: ACadVersion) {
+    super(version)
+    this.descriptors = Map<string, SectionDescriptor>()
+  }
+}

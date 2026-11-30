@@ -50,10 +50,10 @@ fn codePageName(code: CodePage): string? {
   return null
 }
 
-// CadReaderBase.getListedEncoding: .NET's Encoding.GetEncoding(code), or Windows-1252 when there is none. Polyglot
-// has the 42 legacy pages DWG names plus UTF-8, UTF-16LE and ASCII; UTF-7 and the rarer pages take the fallback.
-// Unknown (0) takes it too: .NET resolves 0 to the machine's ANSI page, which a portable library cannot know.
-fn encodingForCodePage(code: CodePage): Encoding {
+// .NET's Encoding.GetEncoding(code), or null where Polyglot has none. Polyglot has the 42 legacy pages DWG names plus
+// UTF-8, UTF-16LE and ASCII; UTF-7 and the rarer pages have none. Unknown (0) has none either: .NET resolves 0 to the
+// machine's ANSI page, which a portable library cannot know.
+fn findEncoding(code: CodePage): Encoding? {
   let number = (i32)code
   if number == 65001 {
     return Encoding.utf8()
@@ -64,8 +64,11 @@ fn encodingForCodePage(code: CodePage): Encoding {
   if number == 20127 {
     return Encoding.ascii()
   }
-  return codePage(number) ?? cp1252()
+  return codePage(number)
 }
+
+// CadReaderBase.getListedEncoding without its warning (the DWG reader adds that): Windows-1252 where there is none.
+fn encodingForCodePage(code: CodePage): Encoding => findEncoding(code) ?? cp1252()
 
 // The encoding of a DWG code page index (DwgReader: getListedEncoding((int)CadUtils.GetCodePage(index))).
 fn encodingForDwgIndex(index: i32): Encoding => encodingForCodePage(codePageFromIndex(index))

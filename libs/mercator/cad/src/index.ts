@@ -7,3 +7,6 @@ export * from './generated/text/codepages';
 export * from './generated/io/dwg/crc';
 export * from './generated/io/dwg/lz77ac18';
 export * from './generated/io/dwg/bitreader';
+export * from './generated/io/notification';
+export * from './generated/io/dwg/sections';
+export * from './generated/io/dwg/filereader';

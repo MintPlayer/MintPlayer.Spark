@@ -42,7 +42,7 @@ export function codePageName(code: CodePage): (string | null) {
     }
     return null;
 }
-export function encodingForCodePage(code: CodePage): Encoding {
+export function findEncoding(code: CodePage): (Encoding | null) {
     const number = (code | 0);
     if (number === 65001) {
         return Encoding.utf8();
@@ -53,7 +53,10 @@ export function encodingForCodePage(code: CodePage): Encoding {
     if (number === 20127) {
         return Encoding.ascii();
     }
-    return codePage(number) ?? cp1252();
+    return codePage(number);
+}
+export function encodingForCodePage(code: CodePage): Encoding {
+    return findEncoding(code) ?? cp1252();
 }
 export function encodingForDwgIndex(index: number): Encoding {
     return encodingForCodePage(codePageFromIndex(index));
