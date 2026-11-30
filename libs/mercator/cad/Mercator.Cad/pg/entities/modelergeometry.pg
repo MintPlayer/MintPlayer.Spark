@@ -1,0 +1,194 @@
+// ACadSharp's ModelerGeometry with its Wire and Silhouette, Region, Solid3D and CadBody (Entities/ModelerGeometry.cs,
+// Entities/ModelerGeometry.Wire.cs, Entities/ModelerGeometry.Silhouette.cs, Entities/Region.cs, Entities/Solid3D.cs and
+// Entities/CadBody.cs @4ef6c6a, MIT; see libs/mercator/cad/NOTICE.md), with AcisEncryption's IsBinary and its mirror
+// (IO/AcisEncryption.cs).
+//
+// Where ACadSharp differs:
+// - The GUID is its text, lower case, without braces ("D" format), where ACadSharp's is a Guid; an empty one is
+//   all zeros.
+// - A wire and a silhouette are classes nested by name (ModelerWire, ModelerSilhouette), as Polyglot nests none.
+// - BODY's class is Body, ACadSharp's CadBody.
+// - No ACIS data is null, where ACadSharp's is an empty array.
+// - No transform (ApplyTransform) and no SetAcisText yet: the library does not write.
+import "std.strings"
+import { List } from "std.collections"
+import { Bytes } from "std.binary"
+import { Encoding } from "std.encoding"
+import { ObjectType } from "../types"
+import { XYZ, xyzZero } from "../math/points"
+import { Color, colorByBlock } from "../color"
+import { Entity } from "./entity"
+
+// The GUID of a modeler geometry that has none. Being a module-level let, it also brings `using static CadLib;` into
+// the C# file, which the classes' reads of the shared points in ../math/points need (Polyglot#91).
+let emptyGuid: string = "00000000-0000-0000-0000-000000000000"
+
+// What starts a SAB (binary ACIS) file.
+let acisBinarySignature: string = "ACIS BinaryFile"
+
+// AcisEncryption.IsBinary: whether ACIS data are SAB rather than SAT text.
+fn isBinaryAcis(data: Bytes?): bool {
+  if data == null || data.length < acisBinarySignature.len() {
+    return false
+  }
+  for i in 0..acisBinarySignature.len() {
+    if (i32)data[i] != acisBinarySignature.codePointAt(i) {
+      return false
+    }
+  }
+  return true
+}
+
+// AcisEncryption's mirror: 0x9F minus each byte from 0x21 to 0x7E, which is its own inverse. It decodes the SAT text
+// a DWG keeps, and encodes it again.
+fn mirrorAcis(data: Bytes): Bytes {
+  let result = Bytes(data.length)
+  for i in 0..data.length {
+    let b = (i32)data[i]
+    result[i] = (if b > 0x20 && b < 0x7F { (u8)(0x9F - b) } else { data[i] })
+  }
+  return result
+}
+
+// The bytes of ASCII text.
+fn asciiBytes(text: string): Bytes {
+  let result = Bytes(text.len())
+  for i in 0..text.len() {
+    result[i] = (u8)text.codePointAt(i)
+  }
+  return result
+}
+
+// Writes a tag byte, the text's length and the text at `at`; returns the index past it.
+fn putTaggedText(target: Bytes, at: i32, tagByte: i32, text: string): i32 {
+  target[at] = (u8)tagByte
+  target[at + 1] = (u8)text.len()
+  for i in 0..text.len() {
+    target[at + 2 + i] = (u8)text.codePointAt(i)
+  }
+  return at + 2 + text.len()
+}
+
+// A SAB file's end marker: "End" and "of" (each tagged 0x0E and its length), the modeler's name the same way, then
+// "data" tagged 0x0D.
+fn sabEndMarker(modeler: string): Bytes {
+  let result = Bytes(4 * 2 + 3 + 2 + modeler.len() + 4)
+  var at = putTaggedText(result, 0, 0x0E, "End")
+  at = putTaggedText(result, at, 0x0E, "of")
+  at = putTaggedText(result, at, 0x0E, modeler)
+  putTaggedText(result, at, 0x0D, "data")
+  return result
+}
+
+// Where `needle` first starts in `haystack`, or -1.
+fn indexOfBytes(haystack: Bytes, needle: Bytes): i32 {
+  for i in 0..(haystack.length - needle.length + 1) {
+    var matches = true
+    for j in 0..needle.length {
+      if haystack[i + j] != needle[j] {
+        matches = false
+        break
+      }
+    }
+    if matches {
+      return i
+    }
+  }
+  return -1
+}
+
+// AcisEncryption.TrimAtAcisEnd's cut: the index just past the first end marker found, the markers tried in
+// ACadSharp's order (SAT's ACIS and ASM, then SAB's), or the data's length when there is none.
+fn acisDataEnd(data: Bytes): i32 {
+  let markers = List<Bytes>()
+  markers.add(asciiBytes("End-of-ACIS-data"))
+  markers.add(asciiBytes("End-of-ASM-data"))
+  markers.add(sabEndMarker("ACIS"))
+  markers.add(sabEndMarker("ASM"))
+  for marker in markers {
+    let index = indexOfBytes(data, marker)
+    if index >= 0 {
+      return index + marker.length
+    }
+  }
+  return data.length
+}
+
+// One isoline of a modeler geometry's wireframe.
+class ModelerWire {
+  var acisIndex: i32 = 0
+  var applyTransformPresent: bool = false
+  // ByBlock, ACadSharp's default(Color).
+  var color: Color = colorByBlock
+  var hasReflection: bool = false
+  var hasRotation: bool = false
+  var hasShear: bool = false
+  let points: List<XYZ> = List<XYZ>()
+  var scale: f64 = 0.0
+  var selectionMarker: i32 = 0
+  var translation: XYZ = xyzZero
+  var type: u8 = 0u8
+  var xAxis: XYZ = xyzZero
+  var yAxis: XYZ = xyzZero
+  var zAxis: XYZ = xyzZero
+}
+
+// The silhouette of a modeler geometry in one viewport.
+class ModelerSilhouette {
+  var viewportDirectionFromTarget: XYZ = xyzZero
+  var viewportId: i64 = 0i64
+  var viewportPerspective: bool = false
+  var viewportTarget: XYZ = xyzZero
+  var viewportUpDirection: XYZ = xyzZero
+  let wires: List<ModelerWire> = List<ModelerWire>()
+}
+
+// An entity the ACIS modeler describes: its SAT (text) or SAB (binary) data, and the wireframe a DWG may keep with it.
+abstract class ModelerGeometry : Entity {
+  // The ACIS data, decoded; null when there are none (an R2013+ DWG keeps them elsewhere).
+  var acisData: Bytes? = null
+  // DXF 2 (R2013+).
+  var guid: string = emptyGuid
+  // DXF 70.
+  var modelerFormatVersion: i16 = 1i16
+  // The wireframe's point (0,0,0 when the DWG has none).
+  var point: XYZ = xyzZero
+  let silhouettes: List<ModelerSilhouette> = List<ModelerSilhouette>()
+  // The wireframe's own ACIS data, decoded.
+  var wireframeAcisData: Bytes? = null
+  let wires: List<ModelerWire> = List<ModelerWire>()
+
+  fn hasWireframeData(): bool {
+    let wireframe = this.wireframeAcisData
+    return this.wires.count > 0 || this.silhouettes.count > 0 || (wireframe != null && wireframe.length > 0)
+  }
+
+  fn isBinaryAcisData(): bool => isBinaryAcis(this.acisData)
+
+  // GetAcisText: the SAT text, or null for SAB or no data.
+  fn acisText(): string? {
+    let data = this.acisData
+    if data == null || data.length == 0 || isBinaryAcis(data) {
+      return null
+    }
+    return Encoding.ascii().decode(data)
+  }
+}
+
+// A REGION.
+class Region : ModelerGeometry {
+  override fn objectType(): ObjectType => ObjectType.REGION
+  override fn objectName(): string => "REGION"
+}
+
+// A 3DSOLID. Its history object (DXF 350, R2007+) is not kept, as in ACadSharp.
+class Solid3D : ModelerGeometry {
+  override fn objectType(): ObjectType => ObjectType.SOLID3D
+  override fn objectName(): string => "3DSOLID"
+}
+
+// A BODY.
+class Body : ModelerGeometry {
+  override fn objectType(): ObjectType => ObjectType.BODY
+  override fn objectName(): string => "BODY"
+}

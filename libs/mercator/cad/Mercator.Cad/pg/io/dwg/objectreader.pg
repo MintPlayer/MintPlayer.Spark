@@ -10,8 +10,8 @@
 //   RASTERVARIABLES and PDFDEFINITION; and the entities TEXT, ATTRIB, ATTDEF, BLOCK, ENDBLK, SEQEND, INSERT,
 //   MINSERT, ARC, CIRCLE, LINE, POINT, MTEXT, LWPOLYLINE, ELLIPSE, SPLINE, SOLID (and TRACE, read as a SOLID), 3DFACE,
 //   RAY, XLINE, the heavy POLYLINEs (2D, 3D, polyface and polygon mesh) and their VERTEXes, the seven DIMENSIONs and
-//   ARC_DIMENSION, LEADER, TOLERANCE, SHAPE, MLINE, VIEWPORT, HATCH, IMAGE, WIPEOUT, PDFUNDERLAY and MESH. Any other
-//   type is read as far as its common
+//   ARC_DIMENSION, LEADER, TOLERANCE, SHAPE, MLINE, VIEWPORT, HATCH, IMAGE, WIPEOUT, PDFUNDERLAY, MESH, REGION,
+//   3DSOLID and BODY. Any other type is read as far as its common
 //   data, as an unknown entity or object (which the builder drops), with one NotImplemented notification per type. A
 //   class the reader does not have is read the same way; ACadSharp reads the classes it knows and warns about the
 //   others.
@@ -35,6 +35,7 @@
 // - A PDF definition's file and page are read as every other string is, from the string stream in R2007+; ACadSharp
 //   reads them from the object stream.
 // - A mesh's trailing count after its creases (an unknown BL) is read and dropped, as ACadSharp does.
+// - Modeler geometry with no ACIS data has null, where ACadSharp's is an empty array.
 // - An XRECORD handle written as hexadecimal text fails past 53 bits, where ACadSharp's takes 64.
 // - A layout's list of viewport handles is read and not kept yet (its last active viewport is), nor are the plot view
 //   and visual style of plot settings.
@@ -126,6 +127,9 @@ import {
 import { CadWipeoutBase, ClipMode, ClipType, ImageDisplayFlags, RasterImage, Wipeout } from "../../entities/image"
 import { PdfUnderlay, UnderlayDisplayFlags } from "../../entities/underlay"
 import { Mesh, MeshEdge } from "../../entities/mesh"
+import {
+  Body, ModelerGeometry, ModelerSilhouette, ModelerWire, Region, Solid3D, acisDataEnd, mirrorAcis
+} from "../../entities/modelergeometry"
 import { PdfUnderlayDefinition } from "../../objects/underlaydefinition"
 import {
   Block, BlockEnd, BlockRecord, BlockTypeFlags, blockModelSpaceName, blockPaperSpaceName
@@ -408,6 +412,12 @@ class DwgObjectReader {
       return this.readRay()
     } else if type == ObjectType.XLINE {
       return this.readXLine()
+    } else if type == ObjectType.REGION {
+      return this.readModelerGeometry(Region())
+    } else if type == ObjectType.SOLID3D {
+      return this.readSolid3D()
+    } else if type == ObjectType.BODY {
+      return this.readModelerGeometry(Body())
     } else if type == ObjectType.DIMENSION_ORDINATE {
       return this.readDimension(DimensionOrdinate())
     } else if type == ObjectType.DIMENSION_LINEAR {
@@ -3206,4 +3216,183 @@ class DwgObjectReader {
     reader.readBitLong()
     return template
   }
+
+  // readModelerGeometry: a REGION's, 3DSOLID's or BODY's ACIS data (before R2013), its wireframe, materials (R2007+)
+  // and GUID (R2013+). The materials are followed and not kept, as in ACadSharp.
+  private fn readModelerGeometry(geometry: ModelerGeometry): CadEntityTemplate {
+    let template = CadEntityTemplate(geometry)
+    this.readCommonEntityData(template)
+    let reader = this.objectReader
+    // R2013+ keeps the ACIS data in the data storage section instead.
+    if !this.r2013Plus {
+      // The ACIS empty bit.
+      if !reader.readBit() {
+        geometry.acisData = this.readModelerGeometryData(geometry)
+      }
+    }
+    // Whether wireframe data are present.
+    if reader.readBit() {
+      if reader.readBit() {
+        geometry.point = reader.read3BitDouble()
+      }
+      // The number of isolines, which the wires say again.
+      reader.readBitLong()
+      if reader.readBit() {
+        let wireCount = reader.readBitLong()
+        for i in 0..wireCount {
+          geometry.wires.add(this.readWire())
+        }
+      }
+      let silhouetteCount = reader.readBitLong()
+      for j in 0..silhouetteCount {
+        let silhouette = ModelerSilhouette()
+        silhouette.viewportId = (if this.r2010Plus { reader.readBitLongLong() } else { (i64)reader.readBitLong() })
+        silhouette.viewportTarget = reader.read3BitDouble()
+        silhouette.viewportDirectionFromTarget = reader.read3BitDouble()
+        silhouette.viewportUpDirection = reader.read3BitDouble()
+        silhouette.viewportPerspective = reader.readBit()
+        if reader.readBit() {
+          let silhouetteWireCount = reader.readBitLong()
+          for k in 0..silhouetteWireCount {
+            silhouette.wires.add(this.readWire())
+          }
+        }
+        geometry.silhouettes.add(silhouette)
+      }
+      // The ACIS empty bit of the wireframe's own data.
+      if !reader.readBit() {
+        geometry.wireframeAcisData = this.readModelerGeometryData(geometry)
+      }
+    }
+    if this.r2007Plus {
+      let materialCount = reader.readBitLong()
+      for m in 0..materialCount {
+        // Two unknown BLs.
+        reader.readBitLong()
+        reader.readBitLong()
+        this.handleReference()
+      }
+    }
+    if this.r2013Plus {
+      // Unknown, dropped as in ACadSharp (DXF 290 says whether there is a GUID).
+      reader.readBit()
+      geometry.guid = this.readGuid()
+      // Unknown, dropped as in ACadSharp.
+      reader.readBitLong()
+    }
+    return template
+  }
+
+  // readModelerGeometryData: version 1 is blocks of mirrored SAT text, each with its byte count, until a count of 0;
+  // version 2 an ACIS file with no length, so it is read up to the object's end, cut past its end-of-data marker and
+  // the position put back there. Null when there are no data.
+  private fn readModelerGeometryData(geometry: ModelerGeometry): Bytes? {
+    let reader = this.objectReader
+    // Unknown.
+    reader.readBit()
+    let version = reader.readBitShort()
+    if version == 1i16 {
+      let blocks = List<Bytes>()
+      var total = 0
+      var blockSize = reader.readBitLong()
+      while blockSize > 0 {
+        let block = mirrorAcis(reader.readBytes(blockSize))
+        blocks.add(block)
+        total += block.length
+        blockSize = reader.readBitLong()
+      }
+      if total == 0 {
+        return null
+      }
+      let data = Bytes(total)
+      var offset = 0
+      for block in blocks {
+        block.copyTo(data, offset, 0, block.length)
+        offset += block.length
+      }
+      return data
+    }
+    if version == 2i16 {
+      let current = reader.positionInBits()
+      let remaining = (i32)((this.objectInitialPos + this.objectSize * 8 - current) / 8)
+      if remaining <= 0 {
+        return null
+      }
+      let raw = reader.readBytes(remaining)
+      let end = acisDataEnd(raw)
+      reader.setPositionInBits(current + (i53)end * 8)
+      return raw.slice(0, end)
+    }
+    this.builder.notify(
+      NotificationType.Warning,
+      "Modeler geometry data version ${version} not recognized for ${geometry.objectName()}"
+    )
+    return null
+  }
+
+  // readWire: one isoline of a wireframe; its color index is capped at 256 (ByLayer).
+  private fn readWire(): ModelerWire {
+    let reader = this.objectReader
+    let wire = ModelerWire()
+    wire.type = reader.readByte()
+    wire.selectionMarker = reader.readBitLong()
+    var color = reader.readBitShort()
+    if color > 256i16 {
+      color = 256i16
+    }
+    wire.color = Color.fromIndex(color)
+    wire.acisIndex = reader.readBitLong()
+    let pointCount = reader.readBitLong()
+    for i in 0..pointCount {
+      wire.points.add(reader.read3BitDouble())
+    }
+    wire.applyTransformPresent = reader.readBit()
+    if wire.applyTransformPresent {
+      wire.xAxis = reader.read3BitDouble()
+      wire.yAxis = reader.read3BitDouble()
+      wire.zAxis = reader.read3BitDouble()
+      wire.translation = reader.read3BitDouble()
+      wire.scale = reader.readBitDouble()
+      wire.hasRotation = reader.readBit()
+      wire.hasReflection = reader.readBit()
+      wire.hasShear = reader.readBit()
+    }
+    return wire
+  }
+
+  // readGuid: a BL, two BS and eight bytes, as .NET's Guid(int, short, short, byte × 8), in its "D" text.
+  private fn readGuid(): string {
+    let reader = this.objectReader
+    let a = reader.readBitLong()
+    let b = reader.readBitShort()
+    let c = reader.readBitShort()
+    var text = lowerHex((i64)a, 8) + "-" + lowerHex((i64)b, 4) + "-" + lowerHex((i64)c, 4) + "-"
+    for i in 0..8 {
+      if i == 2 {
+        text = text + "-"
+      }
+      text = text + lowerHex((i64)reader.readByte(), 2)
+    }
+    return text
+  }
+
+  // readSolid3D: a 3DSOLID, then its history handle (R2007+), which is read and not followed, as in ACadSharp.
+  private fn readSolid3D(): CadTemplate {
+    let template = this.readModelerGeometry(Solid3D())
+    if this.r2007Plus {
+      this.handlesReader.handleReference(0)
+    }
+    return template
+  }
+}
+
+// The lowest `digits` hexadecimal digits of a value, lower case.
+fn lowerHex(value: i64, digits: i32): string {
+  var text = ""
+  var rest = value
+  for i in 0..digits {
+    text = "0123456789abcdef".charAt((i32)(rest & 15i64)) + text
+    rest = rest >> 4
+  }
+  return text
 }

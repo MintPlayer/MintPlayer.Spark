@@ -40,6 +40,7 @@ import {
   LwPolyline,
   Mesh,
   MLine,
+  ModelerGeometry,
   MLineStyle,
   MText,
   MultiLeaderStyle,
@@ -99,6 +100,9 @@ const sliceTypes = new Set([
   'WIPEOUT',
   'PDFUNDERLAY',
   'MESH',
+  '3DSOLID',
+  'REGION',
+  'BODY',
 ]);
 // Read from the DXF too, but compared as part of the polyline that owns them.
 const ownedTypes = new Set(['VERTEX']);
@@ -634,8 +638,108 @@ function differences(entity: Entity, dxf: DxfEntity, vertices: DxfEntity[], vers
       if (!(entity instanceof Mesh)) return ['not a Mesh'];
       diffs.push(...inOrder(dxf, 'AcDbSubDMesh', cursor => meshDifferences(entity, cursor)));
       break;
+    case '3DSOLID':
+    case 'REGION':
+    case 'BODY': {
+      if (!(entity instanceof ModelerGeometry) || entity.objectName() !== dxf.type) return [`not a ${dxf.type}`];
+      const sub = subclass(dxf, 'AcDbModelerGeometry');
+      comparer(sub, diffs).value('modeler format version', entity.modelerFormatVersion, 70);
+      // R2013+: the GUID, in braces.
+      if (sub.codes.has(2)) {
+        const guid = str(sub, 2).trim().toLowerCase();
+        if (`{${entity.guid}}` !== guid) diffs.push(`guid ${entity.guid} != ${guid}`);
+      }
+      diffs.push(...acisDifferences(entity, sub));
+      break;
+    }
   }
   return diffs;
+}
+
+// AcisEncryption's mirror: 0x9F minus each character from 0x21 to 0x7E.
+const mirrored = (text: string) => text.replace(/[\x21-\x7e]/g, c => String.fromCharCode(0x9f - c.charCodeAt(0)));
+
+// SAT text with its header's date emptied: the header's second line is three counted strings (product, ACIS version,
+// date), each its length, a blank and the text, and the date the last.
+function withoutSatDate(text: string): string {
+  const start = text.indexOf('\n') + 1;
+  const end = text.indexOf('\n', start);
+  if (start === 0 || end < 0) return text;
+  const line = text.slice(start, end);
+  let at = 0;
+  for (let field = 0; field < 2; field++) {
+    const blank = line.indexOf(' ', at);
+    if (blank < 0) return text;
+    at = blank + 1 + Number(line.slice(at, blank)) + 1;
+  }
+  return `${text.slice(0, start)}${line.slice(0, at)}0  ${text.slice(end)}`;
+}
+
+// The counted strings of a SAT header's second line: product, ACIS version and date.
+function satHeaderStrings(sat: string): string[] {
+  const start = sat.indexOf('\n') + 1;
+  const line = sat.slice(start, sat.indexOf('\n', start));
+  const strings: string[] = [];
+  let at = 0;
+  while (strings.length < 3) {
+    const blank = line.indexOf(' ', at);
+    if (blank < 0) break;
+    const length = Number(line.slice(at, blank));
+    strings.push(line.slice(blank + 1, blank + 1 + length));
+    at = blank + 1 + length + 1;
+  }
+  return strings;
+}
+
+// SAB (binary ACIS) data from an R2004+ DWG against the twin's SAT text, which AutoCAD writes from it: the header's
+// format version, body count and flags (SAB writes 0 records where SAT counts them) and its product and ACIS version
+// strings, and the data must end at SAB's end-of-data marker, which is where the reader cuts them.
+function sabDifferences(data: Uint8Array, sat: string): string[] {
+  const diffs: string[] = [];
+  const bytes = Buffer.from(data);
+  const [version, , bodies, flags] = sat.slice(0, sat.indexOf('\n')).trim().split(/ +/).map(Number);
+  const header = 'ACIS BinaryFile'.length;
+  if (bytes.readInt32LE(header) !== version) diffs.push(`SAB version ${bytes.readInt32LE(header)} != ${version}`);
+  if (bytes.readInt32LE(header + 8) !== bodies) diffs.push(`SAB bodies ${bytes.readInt32LE(header + 8)} != ${bodies}`);
+  if (bytes.readInt32LE(header + 12) !== flags) diffs.push(`SAB flags ${bytes.readInt32LE(header + 12)} != ${flags}`);
+  // Each string is tagged 7, its one-byte length and the text.
+  let at = header + 16;
+  const [product, acisVersion] = satHeaderStrings(sat);
+  for (const [name, expected] of [['product', product], ['ACIS version', acisVersion]] as const) {
+    const text = bytes[at] === 7 ? bytes.toString('latin1', at + 2, at + 2 + bytes[at + 1]) : `tag ${bytes[at]}`;
+    if (text !== expected) diffs.push(`SAB ${name} ${shown(text)} != ${shown(expected)}`);
+    at += 2 + bytes[at + 1];
+  }
+  const end = bytes.toString('latin1', bytes.length - 21);
+  if (end !== '\x0e\x03End\x0e\x02of\x0e\x04ACIS\x0d\x04data' && !end.endsWith('\x0e\x03ASM\x0d\x04data')) {
+    diffs.push(`SAB ends ${shown(end)}`);
+  }
+  return diffs;
+}
+
+// The SAT text a modeler geometry read from the DWG against its twin's: a DXF 1 ends a line and a DXF 3 continues
+// one, as ACadSharp's DXF reader joins them, and the twin's text is caret-decoded (its mirrored "A" is a caret,
+// which DXF writes "^ "), then mirrored. The DWG ends its lines "\r\n", which the DXF's line split cannot keep, so
+// they are compared as "\n". An R2013+ twin has no text, nor does the DWG.
+function acisDifferences(entity: ModelerGeometry, sub: DxfEntity): string[] {
+  let expected = '';
+  for (const [code, value] of sub.pairs) {
+    if (code === 1) expected += `${mirrored(caretDecoded(value))}\n`;
+    else if (code === 3) expected += mirrored(caretDecoded(value));
+  }
+  const data = entity.acisData;
+  if (data && entity.isBinaryAcisData()) return sabDifferences(data, expected);
+  const actual = data ? Buffer.from(data).toString('latin1').replace(/\r\n/g, '\n') : '';
+  if (actual === expected) return [];
+  // The twins' SAT headers have an empty date, where sample_AC1015's DWG keeps one ("24 Tue Dec  2 10:27:20 2025 "
+  // against "0  ", the rest of its three solids the same byte for byte); the other samples' DWGs have it empty too.
+  if (withoutSatDate(expected) === expected && withoutSatDate(actual) === expected) return [];
+  let at = 0;
+  while (at < actual.length && actual[at] === expected[at]) at++;
+  return [
+    `ACIS text differs at ${at} of ${actual.length}/${expected.length}: ` +
+      `${shown(actual.slice(at, at + 40))} != ${shown(expected.slice(at, at + 40))}`,
+  ];
 }
 
 function meshDifferences(mesh: Mesh, c: GroupCursor): string[] {
@@ -1497,8 +1601,9 @@ describe('DWG object reader (objectreader.pg, TypeScript build)', () => {
       expect(mismatches, name).toEqual([]);
     }
     expect(compared).toBeGreaterThan(0);
-    // Every type the reader has met its twin at least once.
-    expect([...sliceTypes].filter(type => !comparedTypes.has(type))).toEqual([]);
+    // Every type the reader has met its twin at least once, but BODY: the samples have none.
+    const absent = new Set(['BODY']);
+    expect([...sliceTypes].filter(type => !absent.has(type) && !comparedTypes.has(type))).toEqual([]);
   });
 
   it.skipIf(!samples)('reads the table entries and objects of the sample DWGs as their DXF twins have them', () => {
