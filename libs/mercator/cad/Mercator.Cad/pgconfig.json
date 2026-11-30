@@ -1,0 +1,14 @@
+{
+  "targets": ["csharp", "typescript"],
+  "targetOptions": {
+    "csharp": { "namespace": "Mercator.Cad", "class": "CadLib", "access": "public" }
+  },
+  "include": [
+    {
+      "pattern": "pg/**/*.pg",
+      "target": "typescript",
+      "output": "../src/generated/%(RecursiveDir)%(Filename)",
+      "owned": true
+    }
+  ]
+}

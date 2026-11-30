@@ -6,6 +6,8 @@
 # Polyglot's generated TypeScript (libs/gs1/MintPlayer.Spark.Gs1/pg): `polyglot build --check` compares bytes,
 # so the committed copy must keep LF on every OS.
 libs/node_packages/ng-spark/scanning/src/gs1/** text eol=lf
+# Mercator's DWG/DXF library (libs/mercator/cad/Mercator.Cad/pg), the same way.
+libs/mercator/cad/src/generated/** text eol=lf
 
 ###############################################################################
 # Set default behavior for command prompt diff.

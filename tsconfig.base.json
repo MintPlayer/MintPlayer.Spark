@@ -7,7 +7,8 @@
       "@mintplayer/mercator-core": ["./libs/mercator/core/src/index.ts"],
       "@mintplayer/mercator-render": ["./libs/mercator/render/src/index.ts"],
       "@mintplayer/mercator-snap": ["./libs/mercator/snap/src/index.ts"],
-      "@mintplayer/mercator-formats": ["./libs/mercator/formats/src/index.ts"]
+      "@mintplayer/mercator-formats": ["./libs/mercator/formats/src/index.ts"],
+      "@mintplayer/mercator-cad": ["./libs/mercator/cad/src/index.ts"]
     }
   }
 }
