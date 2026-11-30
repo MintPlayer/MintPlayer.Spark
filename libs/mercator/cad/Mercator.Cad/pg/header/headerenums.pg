@@ -1,0 +1,100 @@
+// ACadSharp's header enums (Header/*.cs @4ef6c6a, MIT; see libs/mercator/cad/NOTICE.md).
+
+// PSLTSCALE: whether paper space scales linetypes by the viewport's scale.
+enum SpaceLineTypeScaling {
+  Viewport = 0,
+  Normal = 1
+}
+
+// OSMODE: the running object snaps, a combination of flags.
+enum ObjectSnapMode {
+  None = 0,
+  EndPoint = 1,
+  MidPoint = 2,
+  Center = 4,
+  Node = 8,
+  Quadrant = 16,
+  Intersection = 32,
+  Insertion = 64,
+  Perpendicular = 128,
+  Tangent = 256,
+  Nearest = 512,
+  ClearsAllObjectSnaps = 1024,
+  ApparentIntersection = 2048,
+  Extension = 4096,
+  Parallel = 8192,
+  AllModes = 16383,
+  SwitchedOff = 16384
+}
+
+// ATTMODE: which attributes are shown.
+enum AttributeVisibilityMode {
+  None = 0,
+  Normal = 1,
+  All = 2
+}
+
+// SPLINETYPE: the curve PEDIT's spline option fits.
+enum SplineType {
+  None = 0,
+  QuadraticBSpline = 5,
+  CubicBSpline = 6,
+  Bezier = 8
+}
+
+// SHADEDGE: how SHADE draws faces and edges.
+enum ShadeEdgeType {
+  FacesShadedEdgesNotHighlighted = 0,
+  FacesShadedEdgesHighlightedInBlack = 1,
+  FacesNotFilledEdgesInEntityColor = 2,
+  FacesInEntityColorEdgesInBlack = 3
+}
+
+// PSTYLEMODE: named or color-dependent plot styles.
+enum PlotStyleMode {
+  Named = 0,
+  ColorDependent = 1
+}
+
+// CEPSNTYPE: where new objects take their plot style from.
+enum EntityPlotStyleType {
+  ByLayer = 0,
+  ByBlock = 1,
+  ByDictionaryDefault = 2,
+  ByObjectId = 3
+}
+
+// SORTENTS: which operations follow the draw order, a combination of flags.
+enum ObjectSortingFlags {
+  Disabled = 0,
+  Selection = 1,
+  Snap = 2,
+  Redraw = 4,
+  Slide = 8,
+  Regen = 16,
+  Plotting = 32,
+  Postscript = 64,
+  All = 127
+}
+
+// INDEXCTL: the layer and spatial indexes saved with the drawing.
+enum IndexCreationFlags {
+  NoIndex = 0,
+  LayerIndex = 1,
+  SpatialIndex = 2,
+  LayerAndSpatialIndex = 3
+}
+
+// XCLIPFRAME: whether external reference clipping boundaries show and plot.
+enum XClipFrameType {
+  None = 0,
+  DisplayAndPlot = 1,
+  DisplayNotPlot = 2
+}
+
+// DIMASSOC: how new dimensions attach to what they measure.
+enum DimensionAssociation {
+  CreateExplodedDimensions = 0,
+  CreateNonAssociativeDimensions = 1,
+  CreateAssociativeDimensions = 2
+}

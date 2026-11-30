@@ -1,0 +1,16 @@
+// ACadSharp's entity enums (Entities/*.cs @4ef6c6a, MIT; see libs/mercator/cad/NOTICE.md).
+
+// CMLJUST, and a multiline's justification: which side of the points it is drawn on.
+enum VerticalAlignmentType {
+  Top = 0,
+  Middle = 1,
+  Bottom = 2
+}
+
+// CSHADOW, and an entity's shadows.
+enum ShadowMode {
+  CastsAndReceivesShadows = 0,
+  CastsShadows = 1,
+  ReceivesShadows = 2,
+  IgnoresShadows = 3
+}

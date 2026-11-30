@@ -14,9 +14,12 @@ import { Lz77Ac18Decompressor } from "./lz77ac18"
 import { DwgBitReader } from "./bitreader"
 import { readClassesSection } from "./classesreader"
 import { readHandleMap } from "./handlereader"
+import { CadHeader } from "../../header/cadheader"
+import { DwgHeaderHandles } from "./headerhandles"
+import { DwgHeaderReader } from "./headerreader"
 import {
   DwgFileHeader, DwgFileHeaderAC15, DwgFileHeaderAC18, SectionDescriptor, SectionLocatorRecord, SectionPage,
-  sectionClasses, sectionHandles, sectionLocatorByName
+  sectionClasses, sectionHandles, sectionHeader, sectionLocatorByName
 } from "./sections"
 
 // A decompressed system page: the buffer, and how much of it the page filled.
@@ -86,6 +89,15 @@ class DwgFileReader {
 
   // readHandles: the object map, each handle to where its object starts.
   fn readHandles(): Map<i53, i53> => readHandleMap(this.requiredSection(sectionHandles), this.notifications)
+
+  // readHeader: the header section's variables into `header`; returns the handles it points at.
+  fn readHeader(header: CadHeader): DwgHeaderHandles {
+    let handles = DwgHeaderHandles()
+    let reader = DwgHeaderReader(this.requiredSection(sectionHeader), this.fileHeader(), header, handles,
+      this.notifications)
+    reader.read()
+    return handles
+  }
 
   // ACadSharp reads on into a null reader, and fails there.
   private fn requiredSection(name: string): DwgBitReader {

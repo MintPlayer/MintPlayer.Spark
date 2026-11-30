@@ -39,7 +39,10 @@ import { Lz77Ac18Decompressor } from "./lz77ac18";
 import { DwgBitReader } from "./bitreader";
 import { readClassesSection } from "./classesreader";
 import { readHandleMap } from "./handlereader";
-import { DwgFileHeader, DwgFileHeaderAC15, DwgFileHeaderAC18, SectionDescriptor, SectionLocatorRecord, SectionPage, sectionClasses, sectionHandles, sectionLocatorByName } from "./sections";
+import { CadHeader } from "../../header/cadheader";
+import { DwgHeaderHandles } from "./headerhandles";
+import { DwgHeaderReader } from "./headerreader";
+import { DwgFileHeader, DwgFileHeaderAC15, DwgFileHeaderAC18, SectionDescriptor, SectionLocatorRecord, SectionPage, sectionClasses, sectionHandles, sectionHeader, sectionLocatorByName } from "./sections";
 import { BinaryReader, _pg_Bytes__copyTo, _pg_Bytes__slice } from "./__polyglot_std_binary";
 import { Encoding } from "./__polyglot_std_encoding";
 import { cp1252 } from "./__polyglot_std_encoding_cp1252";
@@ -121,6 +124,12 @@ export class DwgFileReader {
     }
     readHandles(): Map<number, number> {
         return readHandleMap(this.requiredSection(sectionHandles), this.notifications);
+    }
+    readHeader(header: CadHeader): DwgHeaderHandles {
+        const handles = new DwgHeaderHandles();
+        const reader = new DwgHeaderReader(this.requiredSection(sectionHeader), this.fileHeader(), header, handles, this.notifications);
+        reader.read();
+        return handles;
     }
     requiredSection(name: string): DwgBitReader {
         const reader = this.sectionReader(name);

@@ -42,7 +42,9 @@ record Color(value: u32) {
     return Color(color | trueColorFlag)
   }
 
-  // ApproxIndex, as ACadSharp has it: the first index whose summed channel difference is 0.
+  // ApproxIndex, as ACadSharp has it: the first index whose summed channel difference is 0. It is not AutoCAD's
+  // nearest index: for the sample drawings' CECOLOR (155, 66, 236) it gives 2, the nearest palette entry by RGB
+  // distance is 181, and AutoCAD writes 193 in their DXF.
   static fn approxIndex(r: u8, g: u8, b: u8): u8 {
     var prevDist = -1
     var i = 0

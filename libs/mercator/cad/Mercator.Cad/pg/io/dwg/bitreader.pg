@@ -12,17 +12,10 @@ import { ACadVersion, DwgReferenceType, ObjectType } from "../../types"
 import { XY, XYZ, axisZ } from "../../math/points"
 import { Color, Transparency, colorByBlock, colorByLayer, transparencyByLayer, transparencyOpaque } from "../../color"
 import { encodingForDwgIndex } from "../../text/codepages"
+import { ElapsedTime, JulianDate } from "../../time"
 
 // ReadEnColor's three results: the color and its two out parameters.
 record EnColor(color: Color, transparency: Transparency, isBookColor: bool)
-
-// A date as the DWG stores it (ReadDateTime, Read8BitJulianDate): the Julian day and the milliseconds into it.
-// ACadSharp turns it into a local DateTime at once; the raw pair stays exact and free of the time zone.
-record JulianDate(day: i32, milliseconds: i32)
-
-// A duration as the DWG stores it (ReadTimeSpan): the ODA specification's days and milliseconds. ACadSharp reads
-// the first value as hours; the raw pair keeps either reading open.
-record ElapsedTime(days: i32, milliseconds: i32)
 
 // Encoding.Unicode, the text of R2007 and later.
 let unicodeText: Encoding = Encoding.utf16le()
@@ -371,7 +364,9 @@ open class DwgBitReader {
   open fn readBitThickness(): f64 => this.readBitDouble()
 
   // ReadCmColor: CMC, a color index before R2004.
-  open fn readCmColor(useTextStream: bool = false): Color => Color.fromIndex(this.readBitShort())
+  // CMC. `names` reads the color's names where they are stored apart (see DwgBitReaderAC18); ACadSharp's unused
+  // `useTextStream` flag has no use here.
+  open fn readCmColor(names: DwgBitReader? = null): Color => Color.fromIndex(this.readBitShort())
 
   fn readColorByIndex(): Color => Color.fromIndex(this.readBitShort())
 
@@ -583,8 +578,9 @@ open class DwgBitReaderAC18 : DwgBitReaderAC15 {
   }
 
   // CMC: BS index (unused), BL rgb, RC flags, then the color name and book name when the flags say so. The rgb's
-  // top byte 0xC2 is a true color, 0xC3 an index, and 0xC0000000 ByLayer.
-  override fn readCmColor(useTextStream: bool = false): Color {
+  // top byte 0xC2 is a true color, 0xC3 an index, and 0xC0000000 ByLayer. From R2007 a section keeps its text in a
+  // string stream, and `names` reads them there, as ACadSharp's DwgMergedReader does; an empty stream has no names.
+  override fn readCmColor(names: DwgBitReader? = null): Color {
     this.readBitShort()
     let rgb = (u32)this.readBitLong()
     var color = colorByBlock
@@ -596,11 +592,12 @@ open class DwgBitReaderAC18 : DwgBitReaderAC15 {
       color = Color.fromRgb((u8)(rgb >> 16), (u8)(rgb >> 8), (u8)rgb)
     }
     let id = (i32)this.readByte()
-    if (id & 1) == 1 {
-      this.readVariableText()
+    let text: DwgBitReader = names ?? this
+    if (id & 1) == 1 && text.isEmpty == false {
+      text.readVariableText()
     }
-    if (id & 2) == 2 {
-      this.readVariableText()
+    if (id & 2) == 2 && text.isEmpty == false {
+      text.readVariableText()
     }
     return color
   }

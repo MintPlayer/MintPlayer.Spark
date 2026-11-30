@@ -1,0 +1,333 @@
+// ACadSharp's CadHeader (Header/CadHeader.cs @4ef6c6a, MIT; see libs/mercator/cad/NOTICE.md): the variables of the
+// drawing's header, the DXF $NAME in each comment.
+//
+// It holds the variables the DWG header section stores, with ACadSharp's defaults. Where ACadSharp differs:
+// - The DIM* variables are fields here. ACadSharp keeps them in a DimensionStyle of overrides, which this library
+//   does not have yet.
+// - A setter does not check its value; the DWG reader checks the ones ACadSharp's reader checks.
+// - TDCREATE and TDUPDATE start at Julian day 0, not the current time, and FINGERPRINTGUID and VERSIONGUID empty,
+//   not a new GUID: a drawing read from a file has its own, and a new one gets them when it is written.
+// - The UCS origins and axes are fields, not those of a UCS object.
+// - The single-byte variables ACadSharp types as char (SOLIDHIST, LOFTNORMALS, …) are u8, as the DWG stores them,
+//   and DIMDSEP is the separator's character code, as the DWG and the DXF store it.
+import { ACadVersion } from "../types"
+import { XY, XYZ } from "../math/points"
+import { Color, colorByBlock, colorByLayer } from "../color"
+import { ElapsedTime, JulianDate } from "../time"
+import { AngularDirection, AngularUnitFormat, LinearUnitFormat, UnitsType } from "../units"
+import { LineWeightType } from "../lineweight"
+import {
+  AttributeVisibilityMode, DimensionAssociation, EntityPlotStyleType, IndexCreationFlags, ObjectSnapMode,
+  ObjectSortingFlags, PlotStyleMode, ShadeEdgeType, SpaceLineTypeScaling, SplineType, XClipFrameType
+} from "./headerenums"
+import {
+  AngularZeroHandling, ArcLengthSymbolPosition, DimensionTextBackgroundFillMode, DimensionTextHorizontalAlignment,
+  DimensionTextVerticalAlignment, FractionFormat, TextArrowFitType, TextDirection, TextMovement, ToleranceAlignment,
+  ZeroHandling
+} from "../tables/dimensionenums"
+import { ShadowMode, VerticalAlignmentType } from "../entities/entityenums"
+
+// The origin and the X and Y axes of a new UCS (XYZ.Zero, XYZ.AxisX, XYZ.AxisY).
+let headerOrigin: XYZ = XYZ(0.0, 0.0, 0.0)
+let headerXAxis: XYZ = XYZ(1.0, 0.0, 0.0)
+let headerYAxis: XYZ = XYZ(0.0, 1.0, 0.0)
+let headerXYZero: XY = XY(0.0, 0.0)
+// DIMJOGANG's default, π/4.
+let defaultJoggedAngle: f64 = 0.7853981633974483
+
+class CadHeader {
+  var version: ACadVersion = ACadVersion.AC1032
+  // $REQUIREDVERSIONS (R2013+).
+  var requiredVersions: i64 = 0i64
+
+  // $DIMASO, $DIMSHO.
+  var associatedDimensions: bool = true
+  var updateDimensionsWhileDragging: bool = true
+  // $PLINEGEN, $ORTHOMODE, $REGENMODE, $FILLMODE, $QTEXTMODE, $PSLTSCALE, $LIMCHECK.
+  var polylineLineTypeGeneration: bool = false
+  var orthoMode: bool = false
+  var regenerationMode: bool = true
+  var fillMode: bool = true
+  var quickTextMode: bool = false
+  var paperSpaceLineTypeScaling: SpaceLineTypeScaling = SpaceLineTypeScaling.Normal
+  var limitCheckingOn: bool = false
+  // $BLIPMODE (R13 and R14).
+  var blipMode: bool = false
+  // $USRTIMER, $SKPOLY, $ANGDIR, $SPLFRAME, $MIRRTEXT, $WORLDVIEW, $TILEMODE, $PLIMCHECK, $VISRETAIN, $DISPSILH,
+  // $PELLIPSE, $PROXYGRAPHICS.
+  var userTimer: bool = false
+  var sketchPolylines: bool = false
+  var angularDirection: AngularDirection = AngularDirection.ClockWise
+  var showSplineControlPoints: bool = false
+  var mirrorText: bool = false
+  var worldView: bool = true
+  var showModelSpace: bool = true
+  var paperSpaceLimitsChecking: bool = false
+  var retainXRefDependentVisibilitySettings: bool = true
+  var displaySilhouetteCurves: bool = false
+  var createEllipseAsPolyline: bool = false
+  var proxyGraphics: bool = true
+
+  // $TREEDEPTH, $LUNITS, $LUPREC, $AUNITS, $AUPREC, $OSMODE, $ATTMODE, $PDMODE.
+  var spatialIndexMaxTreeDepth: i16 = 3020i16
+  var linearUnitFormat: LinearUnitFormat = LinearUnitFormat.Decimal
+  var linearUnitPrecision: i16 = 4i16
+  var angularUnit: AngularUnitFormat = AngularUnitFormat.DecimalDegrees
+  var angularUnitPrecision: i16 = 0i16
+  var objectSnapMode: ObjectSnapMode = (ObjectSnapMode)4133
+  var attributeVisibility: AttributeVisibilityMode = AttributeVisibilityMode.Normal
+  var pointDisplayMode: i16 = 0i16
+  // $USERI1 to $USERI5.
+  var userShort1: i16 = 0i16
+  var userShort2: i16 = 0i16
+  var userShort3: i16 = 0i16
+  var userShort4: i16 = 0i16
+  var userShort5: i16 = 0i16
+  // $SPLINESEGS, $SURFU, $SURFV, $SURFTYPE, $SURFTAB1, $SURFTAB2, $SPLINETYPE, $SHADEDGE, $SHADEDIF, $UNITMODE,
+  // $MAXACTVP, $ISOLINES, $CMLJUST, $TEXTQLTY.
+  var numberOfSplineSegments: i16 = 8i16
+  var surfaceDensityU: i16 = 6i16
+  var surfaceDensityV: i16 = 6i16
+  var surfaceType: i16 = 6i16
+  var surfaceMeshTabulationCount1: i16 = 6i16
+  var surfaceMeshTabulationCount2: i16 = 6i16
+  var splineType: SplineType = SplineType.CubicBSpline
+  var shadeEdge: ShadeEdgeType = ShadeEdgeType.FacesInEntityColorEdgesInBlack
+  var shadeDiffuseToAmbientPercentage: i16 = 70i16
+  var unitMode: i16 = 0i16
+  var maxViewportCount: i16 = 64i16
+  var surfaceIsolineCount: i16 = 4i16
+  var currentMultiLineJustification: VerticalAlignmentType = VerticalAlignmentType.Top
+  var textQuality: i16 = 50i16
+
+  // $LTSCALE, $TEXTSIZE, $TRACEWID, $SKETCHINC, $FILLETRAD, $THICKNESS, $ANGBASE, $PDSIZE, $PLINEWID.
+  var lineTypeScale: f64 = 1.0
+  var textHeightDefault: f64 = 2.5
+  var traceWidthDefault: f64 = 0.0
+  var sketchIncrement: f64 = 1.0
+  var filletRadius: f64 = 0.0
+  var thicknessDefault: f64 = 0.0
+  var angleBase: f64 = 0.0
+  var pointDisplaySize: f64 = 0.0
+  var polylineWidthDefault: f64 = 0.0
+  // $USERR1 to $USERR5.
+  var userDouble1: f64 = 0.0
+  var userDouble2: f64 = 0.0
+  var userDouble3: f64 = 0.0
+  var userDouble4: f64 = 0.0
+  var userDouble5: f64 = 0.0
+  // $CHAMFERA, $CHAMFERB, $CHAMFERC, $CHAMFERD, $FACETRES, $CMLSCALE, $CELTSCALE.
+  var chamferDistance1: f64 = 0.0
+  var chamferDistance2: f64 = 0.0
+  var chamferLength: f64 = 0.0
+  var chamferAngle: f64 = 0.0
+  var facetResolution: f64 = 0.5
+  var currentMultilineScale: f64 = 20.0
+  var currentEntityLinetypeScale: f64 = 1.0
+
+  // $MENU, $TDCREATE, $TDUPDATE, $TDINDWG, $TDUSRTIMER. The DWG keeps the two dates in universal time: the
+  // sample drawings' DWG TDCREATE is their DXF's $TDUCREATE, an hour before its local $TDCREATE.
+  var menuFileName: string = "."
+  var createDateTime: JulianDate = JulianDate(0, 0)
+  var updateDateTime: JulianDate = JulianDate(0, 0)
+  var totalEditingTime: ElapsedTime = ElapsedTime(0, 0)
+  var userElapsedTimeSpan: ElapsedTime = ElapsedTime(0, 0)
+  // $CECOLOR, $HANDSEED, $PSVPSCALE (R2000+).
+  var currentEntityColor: Color = colorByLayer
+  var handleSeed: i53 = 1
+  var viewportDefaultViewScaleFactor: f64 = 0.0
+
+  // Paper space: $PINSBASE, $PEXTMIN, $PEXTMAX, $PLIMMIN, $PLIMMAX, $PELEVATION, $PUCSORG, $PUCSXDIR, $PUCSYDIR,
+  // and from R2000 the origins of the orthographic views ($PUCSORGTOP, …).
+  var paperSpaceInsertionBase: XYZ = headerOrigin
+  var paperSpaceExtMin: XYZ = headerOrigin
+  var paperSpaceExtMax: XYZ = headerOrigin
+  var paperSpaceLimitsMin: XY = headerXYZero
+  var paperSpaceLimitsMax: XY = headerXYZero
+  var paperSpaceElevation: f64 = 0.0
+  var paperSpaceUcsOrigin: XYZ = headerOrigin
+  var paperSpaceUcsXAxis: XYZ = headerXAxis
+  var paperSpaceUcsYAxis: XYZ = headerYAxis
+  var paperSpaceOrthographicTopDOrigin: XYZ = headerOrigin
+  var paperSpaceOrthographicBottomDOrigin: XYZ = headerOrigin
+  var paperSpaceOrthographicLeftDOrigin: XYZ = headerOrigin
+  var paperSpaceOrthographicRightDOrigin: XYZ = headerOrigin
+  var paperSpaceOrthographicFrontDOrigin: XYZ = headerOrigin
+  var paperSpaceOrthographicBackDOrigin: XYZ = headerOrigin
+
+  // Model space: $INSBASE, $EXTMIN, $EXTMAX, $LIMMIN, $LIMMAX, $ELEVATION, $UCSORG, $UCSXDIR, $UCSYDIR, and from
+  // R2000 the origins of the orthographic views ($UCSORGTOP, …).
+  var modelSpaceInsertionBase: XYZ = headerOrigin
+  var modelSpaceExtMin: XYZ = headerOrigin
+  var modelSpaceExtMax: XYZ = headerOrigin
+  var modelSpaceLimitsMin: XY = headerXYZero
+  var modelSpaceLimitsMax: XY = headerXYZero
+  var elevation: f64 = 0.0
+  var modelSpaceOrigin: XYZ = headerOrigin
+  var modelSpaceXAxis: XYZ = headerXAxis
+  var modelSpaceYAxis: XYZ = headerYAxis
+  var modelSpaceOrthographicTopDOrigin: XYZ = headerOrigin
+  var modelSpaceOrthographicBottomDOrigin: XYZ = headerOrigin
+  var modelSpaceOrthographicLeftDOrigin: XYZ = headerOrigin
+  var modelSpaceOrthographicRightDOrigin: XYZ = headerOrigin
+  var modelSpaceOrthographicFrontDOrigin: XYZ = headerOrigin
+  var modelSpaceOrthographicBackDOrigin: XYZ = headerOrigin
+
+  // The dimension variables, DimensionStyle's defaults.
+  // $DIMPOST, $DIMAPOST.
+  var dimensionPostFix: string = ""
+  var dimensionAlternateDimensioningSuffix: string = ""
+  // $DIMTOL, $DIMLIM, $DIMTIH, $DIMTOH, $DIMSE1, $DIMSE2, $DIMALT, $DIMTOFL, $DIMSAH, $DIMTIX, $DIMSOXD.
+  var dimensionGenerateTolerances: bool = false
+  var dimensionLimitsGeneration: bool = false
+  var dimensionTextInsideHorizontal: bool = false
+  var dimensionTextOutsideHorizontal: bool = false
+  var dimensionSuppressFirstExtensionLine: bool = false
+  var dimensionSuppressSecondExtensionLine: bool = false
+  var dimensionAlternateUnitDimensioning: bool = false
+  var dimensionTextOutsideExtensions: bool = false
+  var dimensionSeparateArrowBlocks: bool = false
+  var dimensionTextInsideExtensions: bool = false
+  var dimensionSuppressOutsideExtensions: bool = false
+  // $DIMALTD, $DIMZIN, $DIMSD1, $DIMSD2, $DIMTOLJ, $DIMJUST, $DIMFIT, $DIMUPT, $DIMTZIN, $DIMALTZ, $DIMALTTZ,
+  // $DIMTAD.
+  var dimensionAlternateUnitDecimalPlaces: i16 = 3i16
+  var dimensionZeroHandling: ZeroHandling = ZeroHandling.SuppressDecimalTrailingZeroes
+  var dimensionSuppressFirstDimensionLine: bool = false
+  var dimensionSuppressSecondDimensionLine: bool = false
+  var dimensionToleranceAlignment: ToleranceAlignment = ToleranceAlignment.Bottom
+  var dimensionTextHorizontalAlignment: DimensionTextHorizontalAlignment = DimensionTextHorizontalAlignment.Centered
+  var dimensionFit: i16 = 0i16
+  var dimensionCursorUpdate: bool = false
+  var dimensionToleranceZeroHandling: ZeroHandling = ZeroHandling.SuppressDecimalTrailingZeroes
+  var dimensionAlternateUnitZeroHandling: ZeroHandling = ZeroHandling.SuppressZeroFeetAndInches
+  var dimensionAlternateUnitToleranceZeroHandling: ZeroHandling = ZeroHandling.SuppressZeroFeetAndInches
+  var dimensionTextVerticalAlignment: DimensionTextVerticalAlignment = DimensionTextVerticalAlignment.Above
+  // $DIMUNIT, $DIMADEC, $DIMDEC, $DIMTDEC, $DIMALTU, $DIMALTTD.
+  var dimensionUnit: i16 = 2i16
+  var dimensionAngularDimensionDecimalPlaces: i16 = 0i16
+  var dimensionDecimalPlaces: i16 = 2i16
+  var dimensionToleranceDecimalPlaces: i16 = 2i16
+  var dimensionAlternateUnitFormat: LinearUnitFormat = LinearUnitFormat.Decimal
+  var dimensionAlternateUnitToleranceDecimalPlaces: i16 = 3i16
+  // $DIMSCALE, $DIMASZ, $DIMEXO, $DIMDLI, $DIMEXE, $DIMRND, $DIMDLE, $DIMTP, $DIMTM.
+  var dimensionScaleFactor: f64 = 1.0
+  var dimensionArrowSize: f64 = 0.18
+  var dimensionExtensionLineOffset: f64 = 0.625
+  var dimensionLineIncrement: f64 = 3.75
+  var dimensionExtensionLineExtension: f64 = 1.25
+  var dimensionRounding: f64 = 0.0
+  var dimensionLineExtension: f64 = 0.0
+  var dimensionPlusTolerance: f64 = 0.0
+  var dimensionMinusTolerance: f64 = 0.0
+  // $DIMFXL, $DIMJOGANG, $DIMTFILL, $DIMTFILLCLR, $DIMAZIN, $DIMARCSYM (R2007+, $DIMAZIN R2000+).
+  var dimensionFixedExtensionLineLength: f64 = 1.0
+  var dimensionJoggedRadiusDimensionTransverseSegmentAngle: f64 = defaultJoggedAngle
+  var dimensionTextBackgroundFillMode: DimensionTextBackgroundFillMode = DimensionTextBackgroundFillMode.NoBackground
+  var dimensionTextBackgroundColor: Color = colorByBlock
+  var dimensionAngularZeroHandling: AngularZeroHandling = AngularZeroHandling.DisplayAll
+  var dimensionArcLengthSymbolPosition: ArcLengthSymbolPosition = ArcLengthSymbolPosition.BeforeDimensionText
+  // $DIMTXT, $DIMCEN, $DIMTSZ, $DIMALTF, $DIMLFAC, $DIMTVP, $DIMTFAC, $DIMGAP.
+  var dimensionTextHeight: f64 = 0.18
+  var dimensionCenterMarkSize: f64 = 0.09
+  var dimensionTickSize: f64 = 0.0
+  var dimensionAlternateUnitScaleFactor: f64 = 25.4
+  var dimensionLinearScaleFactor: f64 = 1.0
+  var dimensionTextVerticalPosition: f64 = 0.0
+  var dimensionToleranceScaleFactor: f64 = 1.0
+  var dimensionLineGap: f64 = 0.625
+  // $DIMBLK, $DIMBLK1, $DIMBLK2: block names, stored in R13 and R14; later the handles of the blocks.
+  var dimensionBlockName: string = ""
+  var dimensionBlockNameFirst: string = ""
+  var dimensionBlockNameSecond: string = ""
+  // $DIMALTRND, $DIMCLRD, $DIMCLRE, $DIMCLRT.
+  var dimensionAlternateUnitRounding: f64 = 0.0
+  var dimensionLineColor: Color = colorByBlock
+  var dimensionExtensionLineColor: Color = colorByBlock
+  var dimensionTextColor: Color = colorByBlock
+  // $DIMAUNIT, $DIMFRAC, $DIMLUNIT, $DIMDSEP, $DIMTMOVE, $DIMATFIT, $DIMFXLON, $DIMTXTDIRECTION.
+  var dimensionAngularUnit: AngularUnitFormat = AngularUnitFormat.DecimalDegrees
+  var dimensionFractionFormat: FractionFormat = FractionFormat.Horizontal
+  var dimensionLinearUnitFormat: LinearUnitFormat = LinearUnitFormat.Decimal
+  // $DIMDSEP: the decimal separator's character code.
+  var dimensionDecimalSeparator: i16 = 46i16
+  var dimensionTextMovement: TextMovement = TextMovement.MoveLineWithText
+  var dimensionDimensionTextArrowFit: TextArrowFitType = TextArrowFitType.BestFit
+  var dimensionIsExtensionLineLengthFixed: bool = false
+  var dimensionTextDirection: TextDirection = TextDirection.LeftToRight
+  // $DIMALTMZF, $DIMALTMZS, $DIMMZF, $DIMMZS (R2010+): the sub-unit factors and suffixes.
+  var dimensionAltMzf: f64 = 0.0
+  var dimensionAltMzs: string = ""
+  var dimensionMzf: f64 = 0.0
+  var dimensionMzs: string = ""
+  // $DIMLWD, $DIMLWE.
+  var dimensionLineWeight: LineWeightType = LineWeightType.ByBlock
+  var extensionLineWeight: LineWeightType = LineWeightType.ByBlock
+
+  // $TSTACKALIGN, $TSTACKSIZE, $HYPERLINKBASE, $STYLESHEET (R2000+).
+  var stackedTextAlignment: i16 = 1i16
+  var stackedTextSizePercentage: i16 = 70i16
+  var hyperLinkBase: string = ""
+  var styleSheetName: string = ""
+  // $CELWEIGHT, $ENDCAPS, $JOINSTYLE, $LWDISPLAY, $XEDIT, $EXTNAMES, $PSTYLEMODE, $OLESTARTUP (R2000+).
+  var currentEntityLineWeight: LineWeightType = LineWeightType.ByLayer
+  var endCaps: i16 = 0i16
+  var joinStyle: i16 = 0i16
+  var displayLineWeight: bool = false
+  var xEdit: bool = false
+  var extendedNames: bool = true
+  var plotStyleMode: PlotStyleMode = PlotStyleMode.Named
+  var loadOLEObject: bool = false
+  // $INSUNITS, $CEPSNTYPE, $FINGERPRINTGUID, $VERSIONGUID (R2000+).
+  var insUnits: UnitsType = UnitsType.Unitless
+  var currentEntityPlotStyle: EntityPlotStyleType = EntityPlotStyleType.ByLayer
+  var fingerPrintGuid: string = ""
+  var versionGuid: string = ""
+
+  // $SORTENTS, $INDEXCTL, $HIDETEXT, $XCLIPFRAME, $DIMASSOC, $HALOGAP, $OBSCUREDCOLOR, $INTERSECTIONCOLOR,
+  // $OBSCUREDLTYPE, $INTERSECTIONDISPLAY, $PROJECTNAME (R2004+).
+  var entitySortingFlags: ObjectSortingFlags = ObjectSortingFlags.Disabled
+  var indexCreationFlags: IndexCreationFlags = IndexCreationFlags.NoIndex
+  var hideText: u8 = 0u8
+  var externalReferenceClippingBoundaryType: XClipFrameType = XClipFrameType.DisplayNotPlot
+  var dimensionAssociativity: DimensionAssociation = DimensionAssociation.CreateAssociativeDimensions
+  var haloGapPercentage: u8 = 0u8
+  var obscuredColor: Color = colorByBlock
+  // $INTERSECTIONCOLOR before R2007, $INTERFERECOLOR from then on: ACadSharp reads both into InterfereColor.
+  var interfereColor: Color = Color.fromIndex(1i16)
+  var obscuredType: u8 = 0u8
+  var intersectionDisplay: u8 = 0u8
+  var projectName: string = ""
+
+  // R2007+: $CAMERADISPLAY, $STEPSPERSEC, $STEPSIZE, $3DDWFPREC, $LENSLENGTH, $CAMERAHEIGHT, $SOLIDHIST, $SHOWHIST,
+  // $PSOLWIDTH, $PSOLHEIGHT, $LOFTANG1, $LOFTANG2, $LOFTMAG1, $LOFTMAG2, $LOFTPARAM, $LOFTNORMALS, $LATITUDE,
+  // $LONGITUDE, $NORTHDIRECTION, $TIMEZONE, $LIGHTGLYPHDISPLAY, $DWFFRAME, $DGNFRAME, $CSHADOW, $SHADOWPLANELOCATION.
+  var cameraDisplayObjects: bool = false
+  var stepsPerSecond: f64 = 2.0
+  var stepSize: f64 = 6.0
+  var dw3DPrecision: f64 = 0.0
+  var lensLength: f64 = 0.0
+  var cameraHeight: f64 = 0.0
+  var solidsRetainHistory: u8 = 0u8
+  var showSolidsHistory: u8 = 0u8
+  var sweptSolidWidth: f64 = 0.0
+  var sweptSolidHeight: f64 = 0.0
+  var draftAngleFirstCrossSection: f64 = 0.0
+  var draftAngleSecondCrossSection: f64 = 0.0
+  var draftMagnitudeFirstCrossSection: f64 = 0.0
+  var draftMagnitudeSecondCrossSection: f64 = 0.0
+  var solidLoftedShape: i16 = 0i16
+  var loftedObjectNormals: u8 = 0u8
+  var latitude: f64 = 37.795
+  var longitude: f64 = -122.394
+  var northDirection: f64 = 0.0
+  var timeZone: i32 = 0
+  var displayLightGlyphs: u8 = 0u8
+  var dwgUnderlayFramesVisibility: u8 = 0u8
+  var dgnUnderlayFramesVisibility: u8 = 0u8
+  var shadowMode: ShadowMode = ShadowMode.CastsAndReceivesShadows
+  var shadowPlaneLocation: f64 = 0.0
+
+  constructor() {
+  }
+}

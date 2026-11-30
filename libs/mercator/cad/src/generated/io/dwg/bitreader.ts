@@ -53,6 +53,7 @@ import { ACadVersion, DwgReferenceType, ObjectType } from "../../types";
 import { XY, XYZ, axisZ } from "../../math/points";
 import { Color, Transparency, colorByBlock, colorByLayer, transparencyByLayer, transparencyOpaque } from "../../color";
 import { encodingForDwgIndex } from "../../text/codepages";
+import { ElapsedTime, JulianDate } from "../../time";
 import { BinaryReader, _pg_Bytes__copyTo } from "./__polyglot_std_binary";
 import { Encoding } from "./__polyglot_std_encoding";
 import { _pg_string__replaceAll } from "./__polyglot_std_strings";
@@ -67,28 +68,6 @@ export class EnColor {
     }
     equals(other: EnColor): boolean {
         return this.color === other.color && this.transparency === other.transparency && this.isBookColor === other.isBookColor;
-    }
-}
-export class JulianDate {
-    day: number;
-    milliseconds: number;
-    constructor(day: number, milliseconds: number) {
-        this.day = day;
-        this.milliseconds = milliseconds;
-    }
-    equals(other: JulianDate): boolean {
-        return this.day === other.day && this.milliseconds === other.milliseconds;
-    }
-}
-export class ElapsedTime {
-    days: number;
-    milliseconds: number;
-    constructor(days: number, milliseconds: number) {
-        this.days = days;
-        this.milliseconds = milliseconds;
-    }
-    equals(other: ElapsedTime): boolean {
-        return this.days === other.days && this.milliseconds === other.milliseconds;
     }
 }
 export let unicodeText: Encoding = Encoding.utf16le();
@@ -389,7 +368,7 @@ export class DwgBitReader {
     readBitThickness(): number {
         return this.readBitDouble();
     }
-    readCmColor(useTextStream: boolean = false): Color {
+    readCmColor(names: (DwgBitReader | null) = null): Color {
         return Color.fromIndex(this.readBitShort());
     }
     readColorByIndex(): Color {
@@ -574,7 +553,7 @@ export class DwgBitReaderAC18 extends DwgBitReaderAC15 {
     constructor(data: Uint8Array, position: number = 0) {
         super(data, position);
     }
-    override readCmColor(useTextStream: boolean = false): Color {
+    override readCmColor(names: (DwgBitReader | null) = null): Color {
         this.readBitShort();
         const rgb = (this.readBitLong() >>> 0);
         let color = colorByBlock;
@@ -588,11 +567,12 @@ export class DwgBitReaderAC18 extends DwgBitReaderAC15 {
             }
         }
         const id = (this.readByte() | 0);
-        if ((id & 1) === 1) {
-            this.readVariableText();
+        const text: DwgBitReader = names ?? this;
+        if ((id & 1) === 1 && text.isEmpty === false) {
+            text.readVariableText();
         }
-        if ((id & 2) === 2) {
-            this.readVariableText();
+        if ((id & 2) === 2 && text.isEmpty === false) {
+            text.readVariableText();
         }
         return color;
     }
