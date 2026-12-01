@@ -10,11 +10,10 @@ import { ObjectType } from "../types"
 import { XYZ } from "../math/points"
 import { CadObject, DictionaryCloningFlags, NonGraphicalObject } from "../cadobject"
 
-// The kind of value a DXF group code carries. ACadSharp's String is Text here: Polyglot refuses an enum member named
-// after a TypeScript global (MintPlayer/MintPlayer.Polyglot#99).
+// The kind of value a DXF group code carries.
 enum GroupCodeValueType {
   None = 0,
-  Text = 1,
+  String = 1,
   Point3D = 2,
   Double = 3,
   Byte = 4,
@@ -37,7 +36,7 @@ enum GroupCodeValueType {
 // GroupCodeValue.TransformValue: the kind of value a group code carries.
 fn groupCodeValueType(code: i32): GroupCodeValueType {
   if (code >= 0 && code <= 4) || (code >= 6 && code <= 9) || code == 100 || code == 101 || code == 102 {
-    return GroupCodeValueType.Text
+    return GroupCodeValueType.String
   }
   if code == 5 || code == 105 {
     return GroupCodeValueType.Handle
@@ -67,7 +66,7 @@ fn groupCodeValueType(code: i32): GroupCodeValueType {
   }
   if (code >= 300 && code <= 309) || (code >= 410 && code <= 419) || (code >= 430 && code <= 439)
     || (code >= 470 && code <= 479) {
-    return GroupCodeValueType.Text
+    return GroupCodeValueType.String
   }
   if code >= 310 && code <= 319 {
     return GroupCodeValueType.Chunk
@@ -115,27 +114,6 @@ union XRecordValue {
   XRecordChunk(value: Bytes)
   XRecordHandle(handle: i53)
 }
-
-// The cases built for another module, which cannot construct them (MintPlayer/MintPlayer.Polyglot#95).
-fn makeXRecordString(value: string): XRecordValue => XRecordString(value)
-
-fn makeXRecordPoint(value: XYZ): XRecordValue => XRecordPoint(value)
-
-fn makeXRecordReal(value: f64): XRecordValue => XRecordReal(value)
-
-fn makeXRecordByte(value: u8): XRecordValue => XRecordByte(value)
-
-fn makeXRecordInt16(value: i16): XRecordValue => XRecordInt16(value)
-
-fn makeXRecordInt32(value: i32): XRecordValue => XRecordInt32(value)
-
-fn makeXRecordInt64(value: u64): XRecordValue => XRecordInt64(value)
-
-fn makeXRecordBool(value: bool): XRecordValue => XRecordBool(value)
-
-fn makeXRecordChunk(value: Bytes): XRecordValue => XRecordChunk(value)
-
-fn makeXRecordHandle(handle: i53): XRecordValue => XRecordHandle(handle)
 
 // The handle of a value that refers to an object; null for any other value.
 fn xRecordHandle(value: XRecordValue): i53? => match value {

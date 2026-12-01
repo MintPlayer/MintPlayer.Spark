@@ -53,11 +53,7 @@ union ExtendedDataRecord {
   ExtendedDataInteger32(value: i32)
 }
 
-// The cases built for another module, which cannot construct them (MintPlayer/MintPlayer.Polyglot#95). The `code` of
-// a group picks the case by its DXF group code.
-fn makeExtendedDataString(value: string): ExtendedDataRecord => ExtendedDataString(value)
-
-fn makeExtendedDataControlString(isClosing: bool): ExtendedDataRecord => ExtendedDataControlString(isClosing)
+// Where several cases carry the same type of value, the DXF group code picks the case.
 
 // 1003, a layer; 1005, a handle.
 fn makeExtendedDataHandle(code: i32, handle: i53): ExtendedDataRecord {
@@ -66,8 +62,6 @@ fn makeExtendedDataHandle(code: i32, handle: i53): ExtendedDataRecord {
   }
   return ExtendedDataHandle(handle)
 }
-
-fn makeExtendedDataBinaryChunk(value: Bytes): ExtendedDataRecord => ExtendedDataBinaryChunk(value)
 
 // 1010, a coordinate; 1011, a world coordinate; 1012, a displacement; 1013, a direction.
 fn makeExtendedDataPoint(code: i32, value: XYZ): ExtendedDataRecord {
@@ -93,10 +87,6 @@ fn makeExtendedDataReal(code: i32, value: f64): ExtendedDataRecord {
   }
   return ExtendedDataReal(value)
 }
-
-fn makeExtendedDataInteger16(value: i16): ExtendedDataRecord => ExtendedDataInteger16(value)
-
-fn makeExtendedDataInteger32(value: i32): ExtendedDataRecord => ExtendedDataInteger32(value)
 
 // The extended data one application attached to an object.
 class ExtendedData {

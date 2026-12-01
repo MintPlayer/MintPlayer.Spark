@@ -9,8 +9,6 @@ import { List, Map } from "std.collections"
 import { ObjectType } from "../types"
 import { CadObject, TableEntry } from "../cadobject"
 
-// The entries are found by index (indexOf, then at): Polyglot has no `T?` for a type parameter yet, even one bound to
-// a class (MintPlayer/MintPlayer.Polyglot#93).
 class Table<T: TableEntry> : CadObject {
   private let kind: ObjectType
   private let byName: Map<string, i32> = Map<string, i32>()
@@ -29,21 +27,24 @@ class Table<T: TableEntry> : CadObject {
   // The entry at `index`, in the order added.
   fn at(index: i32): T => this.items[index]
 
-  // The index of the entry named `name`, ignoring case; -1 when there is none.
-  fn indexOf(name: string): i32 => this.byName.get(name.toUpper()) ?? -1
-
   fn contains(name: string): bool => this.byName.has(name.toUpper())
+
+  // The entry named `name`, ignoring case; null when there is none (TryGetValue).
+  fn get(name: string): T? {
+    let index = this.byName.get(name.toUpper())
+    if index == null {
+      return null
+    }
+    return this.items[index]
+  }
 
   // Adds the entry, owned by this table; false, and nothing added, when the name is taken. ACadSharp throws there.
   // An entry without a name is named first, unnamed0, unnamed1, … (Table.Add).
   fn add(entry: T): bool {
-    // Through a local: the C# target leaves a std.strings call on a member read through `T` unlowered (Polyglot#94).
-    var name: string = entry.name
-    if name.isEmpty() {
-      name = this.createName("unnamed")
-      entry.name = name
+    if entry.name.isEmpty() {
+      entry.name = this.createName("unnamed")
     }
-    let upper = name.toUpper()
+    let upper = entry.name.toUpper()
     if this.byName.has(upper) {
       return false
     }

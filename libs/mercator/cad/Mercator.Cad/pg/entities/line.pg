@@ -4,8 +4,7 @@ import { ObjectType } from "../types"
 import { XYZ, axisZ, xyzZero } from "../math/points"
 import { Entity } from "./entity"
 
-// An arc's end angle by default, π. Being a module-level let, it also brings `using static CadLib;` into the C# file,
-// which the classes' reads of the shared points in ../math/points need (Polyglot#91).
+// An arc's end angle by default, π.
 let arcDefaultEndAngle: f64 = 3.141592653589793
 
 class Line : Entity {

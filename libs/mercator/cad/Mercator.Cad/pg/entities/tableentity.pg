@@ -7,19 +7,18 @@
 //   TableRow, TableCellContent, TableCellRange, …); the enums keep their names.
 // - Plain lists, without owners: ACadSharp's rows, columns, cells and contents track the table data that owns them,
 //   to swap their text styles and line types for the document's, and refuse one that belongs to another table.
-// - A new break data flows Right, where ACadSharp's is 0, which is no member (Polyglot#93).
+// - A new break data flows Right, where ACadSharp's is 0, which is no member of the enum.
 // - Names, descriptions and tooltips start empty, where ACadSharp's start null.
 import { List } from "std.collections"
 import { ObjectType } from "../types"
 import { XYZ, xyzZero } from "../math/points"
 import { NonGraphicalObject } from "../cadobject"
-import { CadValue, makeCadValueObject } from "../cadvalue"
+import { CadValue, CadValueObject } from "../cadvalue"
 import { BlockRecord } from "../blocks/blockrecord"
 import { TableContentFormat, TableCellStyle, TableStyle, defaultTableStyle } from "../objects/tablestyle"
 import { Insert } from "./insert"
 
-// The DXF name of a table (ACadSharp's DxfFileToken.EntityTable). Being a module-level let, it also brings
-// `using static CadLib;` into the C# file, which the reads of the shared points in ../math/points need (Polyglot#91).
+// The DXF name of a table (ACadSharp's DxfFileToken.EntityTable).
 let tableDxfName: string = "ACAD_TABLE"
 
 // How a broken table flows.
@@ -189,7 +188,7 @@ class TableCellContent {
 // CellContent(BlockRecord): a content that holds the block, its value of type Unknown.
 fn makeBlockCellContent(block: BlockRecord): TableCellContent {
   let content = TableCellContent()
-  content.cadValue.value = makeCadValueObject(block)
+  content.cadValue.value = CadValueObject(block)
   return content
 }
 

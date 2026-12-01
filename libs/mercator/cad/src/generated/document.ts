@@ -17,7 +17,6 @@ import { TextStyle } from "./tables/textstyle";
 import { DimensionStyle } from "./tables/dimensionstyle";
 import { UCS, VPort, View } from "./tables/views";
 import { BlockRecord, blockModelSpaceName, blockPaperSpaceName } from "./blocks/blockrecord";
-export let cadDocumentSharesLets: boolean = true;
 export class CadDocument {
     header: CadHeader = new CadHeader();
     classes: DxfClassCollection = new DxfClassCollection();
@@ -38,18 +37,10 @@ export class CadDocument {
         return this.blockRecord(blockPaperSpaceName);
     }
     blockRecord(name: string): (BlockRecord | null) {
-        const index = this.blockRecords.indexOf(name);
-        if (index < 0) {
-            return null;
-        }
-        return this.blockRecords.at(index);
+        return this.blockRecords.get(name);
     }
     layer(name: string): (Layer | null) {
-        const index = this.layers.indexOf(name);
-        if (index < 0) {
-            return null;
-        }
-        return this.layers.at(index);
+        return this.layers.get(name);
     }
     namedObjects(key: string): NonGraphicalObject[] {
         const root = this.rootDictionary;

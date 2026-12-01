@@ -8,8 +8,7 @@ import { ObjectType } from "../types"
 import { XYZ } from "../math/points"
 import { Entity } from "./entity"
 
-// The version of a new mesh. Being a module-level let, it also brings `using static CadLib;` into the C# file
-// (Polyglot#91).
+// The version of a new mesh.
 let meshDefaultVersion: i16 = 2i16
 
 // An edge of a mesh, between two vertices by their index.

@@ -54,10 +54,8 @@ fn readClassesSection(reader: DwgBitReader, header: DwgFileHeader, classes: DxfC
   while classesPosition(reader, r2007Plus) < endSection {
     let dxfClass = DxfClass()
     dxfClass.classNumber = reader.readBitShort()
-    // In R13 the class's version; from R14 its proxy flags. A local, since `(ProxyFlags)(i32)(…)` does not parse
-    // (Polyglot#92).
-    let flags = (i32)(u16)reader.readBitShort()
-    dxfClass.proxyFlags = (ProxyFlags)flags
+    // In R13 the class's version; from R14 its proxy flags.
+    dxfClass.proxyFlags = (ProxyFlags)(i32)(u16)reader.readBitShort()
     dxfClass.applicationName = text.readVariableText()
     dxfClass.cppClassName = text.readVariableText()
     dxfClass.dxfName = text.readVariableText()

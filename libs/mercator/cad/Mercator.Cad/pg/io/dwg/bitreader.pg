@@ -275,8 +275,7 @@ open class DwgBitReader {
     return value
   }
 
-  // The cast, not `{ 1i16 } else { 0i16 }`: the C# target drops the literals' suffixes there (Polyglot#89).
-  fn readBitAsShort(): i16 => (i16)(if this.readBit() { 1 } else { 0 })
+  fn readBitAsShort(): i16 => if this.readBit() { 1 } else { 0 }
 
   // ReadBitDouble: BD.
   fn readBitDouble(): f64 {

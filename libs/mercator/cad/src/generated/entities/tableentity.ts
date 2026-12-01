@@ -3,7 +3,8 @@
 import { ObjectType } from "../types";
 import { XYZ, xyzZero } from "../math/points";
 import { NonGraphicalObject } from "../cadobject";
-import { CadValue, makeCadValueObject } from "../cadvalue";
+import type { CadValueData } from "../cadvalue";
+import { CadValue } from "../cadvalue";
 import { BlockRecord } from "../blocks/blockrecord";
 import { TableContentFormat, TableCellStyle, TableStyle, defaultTableStyle } from "../objects/tablestyle";
 import { Insert } from "./insert";
@@ -25,7 +26,7 @@ export type BorderOverrideFlags = number;
 export const BorderOverrideFlags = { None: 0, TitleHorizontalTop: 1, TitleHorizontalInsert: 2, TitleHorizontalBottom: 4, TitleVerticalLeft: 8, TitleVerticalInsert: 16, TitleVerticalRight: 32, HeaderHorizontalTop: 64, HeaderHorizontalInsert: 128, HeaderHorizontalBottom: 256, HeaderVerticalLeft: 512, HeaderVerticalInsert: 1024, HeaderVerticalRight: 2048, DataHorizontalTop: 4096, DataHorizontalInsert: 8192, DataHorizontalBottom: 16384, DataVerticalLeft: 32768, DataVerticalInsert: 65536, DataVerticalRight: 131072 };
 export function makeBlockCellContent(block: BlockRecord): TableCellContent {
     const content = new TableCellContent();
-    content.cadValue.value = makeCadValueObject(block);
+    content.cadValue.value = { tag: "CadValueObject" as const, value: block };
     return content;
 }
 export let tableDxfName: string = "ACAD_TABLE";

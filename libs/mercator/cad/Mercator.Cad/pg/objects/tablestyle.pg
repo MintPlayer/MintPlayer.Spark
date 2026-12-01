@@ -6,7 +6,7 @@
 //   nests none; the nested enums keep their names.
 // - No owners: ACadSharp's cell styles, content formats and borders track the object that owns them, to swap their
 //   text style and line type for the document's. Here they hold what the builder resolves.
-// - A new cell style's class is Label, where ACadSharp's is 0, which is no member (Polyglot#93); "the default value is
+// - A new cell style's class is Label, where ACadSharp's is 0, which is no member of the enum; "the default value is
 //   label", as the ODA specification says.
 // - Names and format strings start empty, where ACadSharp's start null.
 import { List } from "std.collections"

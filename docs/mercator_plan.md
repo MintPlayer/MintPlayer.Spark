@@ -132,6 +132,10 @@ the stage (D25).
     Done in `103c5560f`: R2007's file header, page map and section map, LZ77 AC21 and the de-interleaving.
     - sample_AC1021 reads without an error, and its twin joins the header, entity and object comparisons.
     - The R2007 twin writes a table cell's override flags as the 32-bit group 91, not the 16-bit 177 (PRD §5.3).
+- 2026-12-01, Polyglot 0.10.9 (MintPlayer/MintPlayer.Polyglot#100, P43), which fixes #85–#99.
+  - `2606c9ed7`: the upgrade alone. The C# `class` option is gone, the TS std helpers moved to `src/generated`, and
+    the 52 tests pass unchanged.
+  - The next commit removes the workarounds for #89 and #91–#99 (PRD §5.3).
   - **NEXT:**
     - Me: the DXF reader, then the writers, and S4's conformance.
     - The owner: S13 on a phone (PRD §9 item 8), when they are ready.

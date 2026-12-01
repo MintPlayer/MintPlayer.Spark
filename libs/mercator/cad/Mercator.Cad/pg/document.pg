@@ -26,10 +26,6 @@ import { DimensionStyle } from "./tables/dimensionstyle"
 import { UCS, VPort, View } from "./tables/views"
 import { BlockRecord, blockModelSpaceName, blockPaperSpaceName } from "./blocks/blockrecord"
 
-// Brings `using static CadLib;` into the C# file, which the class's reads of the block names in ./blocks/blockrecord
-// need: the C# target adds it only to a module with a let of its own (Polyglot#91). Drop it with that fix.
-let cadDocumentSharesLets: bool = true
-
 class CadDocument {
   var header: CadHeader = CadHeader()
   var classes: DxfClassCollection = DxfClassCollection()
@@ -52,22 +48,10 @@ class CadDocument {
   fn paperSpace(): BlockRecord? => this.blockRecord(blockPaperSpaceName)
 
   // The block record named `name`, ignoring case; null when there is none.
-  fn blockRecord(name: string): BlockRecord? {
-    let index = this.blockRecords.indexOf(name)
-    if index < 0 {
-      return null
-    }
-    return this.blockRecords.at(index)
-  }
+  fn blockRecord(name: string): BlockRecord? => this.blockRecords.get(name)
 
   // The layer named `name`, ignoring case; null when there is none.
-  fn layer(name: string): Layer? {
-    let index = this.layers.indexOf(name)
-    if index < 0 {
-      return null
-    }
-    return this.layers.at(index)
-  }
+  fn layer(name: string): Layer? => this.layers.get(name)
 
   // The entries of the root dictionary's `key` dictionary; empty when there is none.
   fn namedObjects(key: string): List<NonGraphicalObject> {

@@ -7,20 +7,11 @@ export const StandardFlags = { None: 0, XrefDependent: 16, XrefResolved: 32, Ref
 export type DictionaryCloningFlags = number;
 export const DictionaryCloningFlags = { NotApplicable: 0, KeepExisting: 1, UseClone: 2, XrefName: 3, Name: 4, UnmangleName: 5 };
 export type ExtendedDataRecord = { tag: "ExtendedDataString"; value: string } | { tag: "ExtendedDataControlString"; isClosing: boolean } | { tag: "ExtendedDataLayer"; handle: number } | { tag: "ExtendedDataBinaryChunk"; value: Uint8Array } | { tag: "ExtendedDataHandle"; handle: number } | { tag: "ExtendedDataCoordinate"; value: XYZ } | { tag: "ExtendedDataWorldCoordinate"; value: XYZ } | { tag: "ExtendedDataDisplacement"; value: XYZ } | { tag: "ExtendedDataDirection"; value: XYZ } | { tag: "ExtendedDataReal"; value: number } | { tag: "ExtendedDataDistance"; value: number } | { tag: "ExtendedDataScale"; value: number } | { tag: "ExtendedDataInteger16"; value: number } | { tag: "ExtendedDataInteger32"; value: number };
-export function makeExtendedDataString(value: string): ExtendedDataRecord {
-    return { tag: "ExtendedDataString" as const, value: value };
-}
-export function makeExtendedDataControlString(isClosing: boolean): ExtendedDataRecord {
-    return { tag: "ExtendedDataControlString" as const, isClosing: isClosing };
-}
 export function makeExtendedDataHandle(code: number, handle: number): ExtendedDataRecord {
     if (code === 1003) {
         return { tag: "ExtendedDataLayer" as const, handle: handle };
     }
     return { tag: "ExtendedDataHandle" as const, handle: handle };
-}
-export function makeExtendedDataBinaryChunk(value: Uint8Array): ExtendedDataRecord {
-    return { tag: "ExtendedDataBinaryChunk" as const, value: value };
 }
 export function makeExtendedDataPoint(code: number, value: XYZ): ExtendedDataRecord {
     if (code === 1011) {
@@ -42,12 +33,6 @@ export function makeExtendedDataReal(code: number, value: number): ExtendedDataR
         return { tag: "ExtendedDataScale" as const, value: value };
     }
     return { tag: "ExtendedDataReal" as const, value: value };
-}
-export function makeExtendedDataInteger16(value: number): ExtendedDataRecord {
-    return { tag: "ExtendedDataInteger16" as const, value: value };
-}
-export function makeExtendedDataInteger32(value: number): ExtendedDataRecord {
-    return { tag: "ExtendedDataInteger32" as const, value: value };
 }
 export class ExtendedData {
     appId: AppId;

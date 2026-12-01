@@ -12,8 +12,7 @@ import { XY, XYZ, axisX, axisY, axisZ, xyZero, xyzZero } from "../math/points"
 import { Color } from "../color"
 import { TableEntry } from "../cadobject"
 
-// The name of the active viewport. Being a module-level let, it also brings `using static CadLib;` into the C# file,
-// which the classes' reads of the shared points in ../math/points need (Polyglot#91).
+// The name of the active viewport.
 let vportActiveName: string = "*Active"
 
 // DXF 71 of a view and a viewport.

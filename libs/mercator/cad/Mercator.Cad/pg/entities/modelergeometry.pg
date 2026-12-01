@@ -19,8 +19,7 @@ import { XYZ, xyzZero } from "../math/points"
 import { Color, colorByBlock } from "../color"
 import { Entity } from "./entity"
 
-// The GUID of a modeler geometry that has none. Being a module-level let, it also brings `using static CadLib;` into
-// the C# file, which the classes' reads of the shared points in ../math/points need (Polyglot#91).
+// The GUID of a modeler geometry that has none.
 let emptyGuid: string = "00000000-0000-0000-0000-000000000000"
 
 // What starts a SAB (binary ACIS) file.

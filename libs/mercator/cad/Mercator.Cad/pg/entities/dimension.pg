@@ -18,9 +18,7 @@ import { BlockRecord } from "../blocks/blockrecord"
 import { Entity } from "./entity"
 import { AttachmentPointType, LineSpacingStyleType } from "./entityenums"
 
-// The DXF name of every dimension but the arc length one. Being a module-level let, it also brings
-// `using static CadLib;` into the C# file, which the classes' reads of the shared points in ../math/points need
-// (Polyglot#91).
+// The DXF name of every dimension but the arc length one.
 let dimensionDxfName: string = "DIMENSION"
 
 // DXF 70 of a dimension: its kind in the three low bits, flags above them.

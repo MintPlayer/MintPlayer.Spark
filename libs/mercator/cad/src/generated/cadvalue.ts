@@ -3,7 +3,7 @@
 import { XY, XYZ } from "./math/points";
 import { CadObject } from "./cadobject";
 export type CadValueType = number;
-export const CadValueType = { Unknown: 0, Long: 1, Double: 2, Text: 4, DateTime: 8, Point2D: 16, Point3D: 32, Handle: 64, Buffer: 128, ResultBuffer: 256, General: 512 };
+export const CadValueType = { Unknown: 0, Long: 1, Double: 2, String: 4, Date: 8, Point2D: 16, Point3D: 32, Handle: 64, Buffer: 128, ResultBuffer: 256, General: 512 };
 export type CadValueUnitType = number;
 export const CadValueUnitType = { NoUnits: 0, Distance: 1, Angle: 2, Area: 4, Volume: 8, Currency: 16, Percentage: 32 };
 export type CadValueData = { tag: "CadValueLong"; value: number } | { tag: "CadValueDouble"; value: number } | { tag: "CadValueString"; value: string } | { tag: "CadValueDate"; value: CadDateTime } | { tag: "CadValuePoint2D"; value: XY } | { tag: "CadValuePoint3D"; value: XYZ } | { tag: "CadValueObject"; value: CadObject };
@@ -45,27 +45,6 @@ export function cadDateTimeFromUnixSeconds(seconds: bigint): CadDateTime {
     const month = (mp < 10n ? BigInt.asIntN(64, mp + 3n) : BigInt.asIntN(64, mp - 9n));
     const year = BigInt.asIntN(64, BigInt.asIntN(64, yoe + BigInt.asIntN(64, era * 400n)) + (month <= 2n ? 1n : 0n));
     return new CadDateTime(Number(BigInt.asIntN(32, year)), Number(BigInt.asIntN(32, month)), Number(BigInt.asIntN(32, day)), Number(BigInt.asIntN(32, BigInt.asIntN(64, rest / 3600n))), Number(BigInt.asIntN(32, BigInt.asIntN(64, BigInt.asIntN(64, rest % 3600n) / 60n))), Number(BigInt.asIntN(32, BigInt.asIntN(64, rest % 60n))), 0);
-}
-export function makeCadValueLong(value: number): CadValueData {
-    return { tag: "CadValueLong" as const, value: value };
-}
-export function makeCadValueDouble(value: number): CadValueData {
-    return { tag: "CadValueDouble" as const, value: value };
-}
-export function makeCadValueString(value: string): CadValueData {
-    return { tag: "CadValueString" as const, value: value };
-}
-export function makeCadValueDate(value: CadDateTime): CadValueData {
-    return { tag: "CadValueDate" as const, value: value };
-}
-export function makeCadValuePoint2D(value: XY): CadValueData {
-    return { tag: "CadValuePoint2D" as const, value: value };
-}
-export function makeCadValuePoint3D(value: XYZ): CadValueData {
-    return { tag: "CadValuePoint3D" as const, value: value };
-}
-export function makeCadValueObject(value: CadObject): CadValueData {
-    return { tag: "CadValueObject" as const, value: value };
 }
 export class CadValue {
     flags: number = 0;

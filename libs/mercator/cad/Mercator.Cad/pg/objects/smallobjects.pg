@@ -14,8 +14,7 @@ import { NonGraphicalObject } from "../cadobject"
 import { Entity } from "../entities/entity"
 import { BlockRecord } from "../blocks/blockrecord"
 
-// The name of a block record's sort table in its extension dictionary. Being a module-level let, it also brings
-// `using static CadLib;` into the C# file, which the reads of the shared colors in ../color need (Polyglot#91).
+// The name of a block record's sort table in its extension dictionary.
 let sortEntitiesTableEntryName: string = "ACAD_SORTENTS"
 
 // The name of the 1:1 scale.

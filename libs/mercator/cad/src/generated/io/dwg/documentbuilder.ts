@@ -24,7 +24,8 @@ import { Group } from "../../objects/group";
 import { XRecord, XRecordEntry, xRecordHandle } from "../../objects/xrecord";
 import { MultiLeaderStyle } from "../../objects/multileaderstyle";
 import { TableCellBorder, TableCellStyle, TableContentFormat, TableStyle, tableDataCellStyleName, tableHeaderCellStyleName, tableTitleCellStyleName } from "../../objects/tablestyle";
-import { CadValue, CadValueType, makeCadValueObject } from "../../cadvalue";
+import type { CadValueData } from "../../cadvalue";
+import { CadValue, CadValueType } from "../../cadvalue";
 import { TableCell, TableCellContent, TableComponent, TableEntity, makeBlockCellContent } from "../../entities/tableentity";
 import { SortEntitiesTable } from "../../objects/smallobjects";
 import { Entity } from "../../entities/entity";
@@ -648,7 +649,7 @@ export class CadValueTemplate {
         const found = builder.cadObject(this.valueHandle);
         if (found !== null) {
             this.value.valueType = CadValueType.Handle;
-            this.value.value = makeCadValueObject(found);
+            this.value.value = { tag: "CadValueObject" as const, value: found };
         }
     }
 }
@@ -748,7 +749,7 @@ export class CadTableCellContentTemplate {
     build(builder: DwgDocumentBuilder): void {
         const block = ((__as0: any) => __as0 instanceof BlockRecord ? __as0 : null)(builder.cadObject(this.blockRecordHandle));
         if (block !== null) {
-            this.content.cadValue.value = makeCadValueObject(block);
+            this.content.cadValue.value = { tag: "CadValueObject" as const, value: block };
         }
         const format = this.formatTemplate;
         if (format !== null) {
@@ -1053,8 +1054,7 @@ export class CadMLineStyleTemplate extends CadTemplate {
         const table = builder.lineTypes;
         const name = (index === 32767 ? lineTypeByLayerName : (index === 32766 ? lineTypeByBlockName : ""));
         if (!(name.length === 0)) {
-            const found = table.indexOf(name);
-            return (found >= 0 ? table.at(found) : null);
+            return table.get(name);
         }
         if (index < 0 || index >= table.count) {
             builder.notify(NotificationType.Error, `Linetype not assigned, index ${index}`);
@@ -1387,9 +1387,9 @@ export class DwgDocumentBuilder {
         if (byHandle !== null) {
             return byHandle;
         }
-        const index = ((name.length === 0) ? (-1 | 0) : this.layers.indexOf(name));
-        if (index >= 0) {
-            return this.layers.at(index);
+        const byName = this.layers.get(name);
+        if (byName !== null) {
+            return byName;
         }
         this.referenceNotFound("Layer", handle, name, referrer);
         return null;
@@ -1399,9 +1399,9 @@ export class DwgDocumentBuilder {
         if (byHandle !== null) {
             return byHandle;
         }
-        const index = ((name.length === 0) ? (-1 | 0) : this.lineTypes.indexOf(name));
-        if (index >= 0) {
-            return this.lineTypes.at(index);
+        const byName = this.lineTypes.get(name);
+        if (byName !== null) {
+            return byName;
         }
         this.referenceNotFound("LineType", handle, name, referrer);
         return null;
@@ -1411,9 +1411,9 @@ export class DwgDocumentBuilder {
         if (byHandle !== null) {
             return byHandle;
         }
-        const index = ((name.length === 0) ? (-1 | 0) : this.textStyles.indexOf(name));
-        if (index >= 0) {
-            return this.textStyles.at(index);
+        const byName = this.textStyles.get(name);
+        if (byName !== null) {
+            return byName;
         }
         this.referenceNotFound("TextStyle", handle, name, referrer);
         return null;
@@ -1423,9 +1423,9 @@ export class DwgDocumentBuilder {
         if (byHandle !== null) {
             return byHandle;
         }
-        const index = ((name.length === 0) ? (-1 | 0) : this.dimensionStyles.indexOf(name));
-        if (index >= 0) {
-            return this.dimensionStyles.at(index);
+        const byName = this.dimensionStyles.get(name);
+        if (byName !== null) {
+            return byName;
         }
         this.referenceNotFound("DimensionStyle", handle, name, referrer);
         return null;
@@ -1435,9 +1435,9 @@ export class DwgDocumentBuilder {
         if (byHandle !== null) {
             return byHandle;
         }
-        const index = ((name.length === 0) ? (-1 | 0) : this.blockRecords.indexOf(name));
-        if (index >= 0) {
-            return this.blockRecords.at(index);
+        const byName = this.blockRecords.get(name);
+        if (byName !== null) {
+            return byName;
         }
         this.referenceNotFound("BlockRecord", handle, name, referrer);
         return null;
@@ -1621,7 +1621,8 @@ export class DwgDocumentBuilder {
     }
     addBlockRecord(blockRecord: BlockRecord): void {
         const name = blockRecord.name;
-        if (blockRecord.isAnonymous && this.blockRecords.contains(name) && this.blockRecords.at(this.blockRecords.indexOf(name)) !== blockRecord) {
+        const named = this.blockRecords.get(name);
+        if (blockRecord.isAnonymous && named !== null && named !== blockRecord) {
             blockRecord.name = this.blockRecords.createName(blockAnonymousPrefix);
         }
         this.tableEntryAdded(this.blockRecords.add(blockRecord), blockRecord.name);

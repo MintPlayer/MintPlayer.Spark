@@ -9,14 +9,13 @@
 import { XY, XYZ } from "./math/points"
 import { CadObject } from "./cadobject"
 
-// DXF 90 of a value: what it holds. ACadSharp's String and Date are Text and DateTime here: Polyglot refuses a name
-// that shadows a TypeScript global, even an enum member's (MintPlayer/MintPlayer.Polyglot#99).
+// DXF 90 of a value: what it holds.
 enum CadValueType {
   Unknown = 0,
   Long = 1,
   Double = 2,
-  Text = 4,
-  DateTime = 8,
+  String = 4,
+  Date = 8,
   Point2D = 0x10,
   Point3D = 0x20,
   Handle = 0x40,
@@ -78,21 +77,6 @@ union CadValueData {
   CadValuePoint3D(value: XYZ)
   CadValueObject(value: CadObject)
 }
-
-// The cases built for another module, which cannot construct them (MintPlayer/MintPlayer.Polyglot#95).
-fn makeCadValueLong(value: i32): CadValueData => CadValueLong(value)
-
-fn makeCadValueDouble(value: f64): CadValueData => CadValueDouble(value)
-
-fn makeCadValueString(value: string): CadValueData => CadValueString(value)
-
-fn makeCadValueDate(value: CadDateTime): CadValueData => CadValueDate(value)
-
-fn makeCadValuePoint2D(value: XY): CadValueData => CadValuePoint2D(value)
-
-fn makeCadValuePoint3D(value: XYZ): CadValueData => CadValuePoint3D(value)
-
-fn makeCadValueObject(value: CadObject): CadValueData => CadValueObject(value)
 
 // A typed value with its unit and format.
 class CadValue {

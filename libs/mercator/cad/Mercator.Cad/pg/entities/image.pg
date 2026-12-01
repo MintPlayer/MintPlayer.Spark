@@ -10,8 +10,7 @@ import { XY, XYZ, axisX, axisY, xyZero, xyzZero } from "../math/points"
 import { ImageDefinition, ImageDefinitionReactor } from "../objects/imagedefinition"
 import { Entity } from "./entity"
 
-// The brightness and contrast of a new image. Being a module-level let, it also brings `using static CadLib;` into
-// the C# file, which the classes' reads of the shared points in ../math/points need (Polyglot#91).
+// The brightness and contrast of a new image.
 let imageDefaultBrightness: u8 = 50u8
 
 // DXF 70 of an image.

@@ -15,8 +15,7 @@ import { LineType } from "../tables/linetype"
 import { TextStyle } from "../tables/textstyle"
 import { BlockRecord } from "../blocks/blockrecord"
 
-// The default style's name. Being a module-level let, it also brings `using static CadLib;` into the C# file, which
-// the class's reads of the shared colors in ../color need (Polyglot#91).
+// The default style's name.
 let multiLeaderStyleDefaultName: string = "Standard"
 
 // DXF 170: what a multileader points at.

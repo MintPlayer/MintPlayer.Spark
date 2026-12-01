@@ -44,7 +44,7 @@ import {
   TableCellBorder, TableCellStyle, TableContentFormat, TableStyle, tableDataCellStyleName, tableHeaderCellStyleName,
   tableTitleCellStyleName
 } from "../../objects/tablestyle"
-import { CadValue, CadValueType, makeCadValueObject } from "../../cadvalue"
+import { CadValue, CadValueType, CadValueObject } from "../../cadvalue"
 import { TableCell, TableCellContent, TableComponent, TableEntity, makeBlockCellContent } from "../../entities/tableentity"
 import { SortEntitiesTable } from "../../objects/smallobjects"
 import { Entity } from "../../entities/entity"
@@ -67,9 +67,7 @@ import { Block, BlockEnd, BlockRecord, blockAnonymousPrefix, blockModelSpaceName
 import { CadDocument } from "../../document"
 import { DwgHeaderHandles } from "./headerhandles"
 
-// The subclass marker of every table (DxfSubclassMarker.Table), which a duplicate entry's error names. Being a
-// module-level let, it also brings `using static CadLib;` into the C# file, which the reads of the line type and block
-// names need (Polyglot#91).
+// The subclass marker of every table (DxfSubclassMarker.Table), which a duplicate entry's error names.
 let tableSubclassMarker: string = "AcDbSymbolTable"
 
 // A handle as ACadSharp prints a ulong?: the number, or nothing for null.
@@ -398,7 +396,6 @@ class CadPolyLineTemplate : CadEntityTemplate {
   // addVertices: a polyface mesh takes its vertices, faces and SEQEND apart; the others their own kind of vertex.
   private fn addVertex(builder: DwgDocumentBuilder, entity: Entity) {
     if this.polyline is PolyfaceMesh mesh {
-      // Named apart from the vertex below: Polyglot#96.
       if entity is VertexFaceMesh meshVertex {
         meshVertex.owner = mesh
         mesh.vertices.add(meshVertex)
@@ -761,7 +758,7 @@ class CadValueTemplate {
     let found = builder.cadObject(this.valueHandle)
     if found != null {
       this.value.valueType = CadValueType.Handle
-      this.value.value = makeCadValueObject(found)
+      this.value.value = CadValueObject(found)
     }
   }
 }
@@ -881,7 +878,7 @@ class CadTableCellContentTemplate {
   fn build(builder: DwgDocumentBuilder) {
     let block = builder.cadObject(this.blockRecordHandle) as BlockRecord
     if block != null {
-      this.content.cadValue.value = makeCadValueObject(block)
+      this.content.cadValue.value = CadValueObject(block)
     }
     let format = this.formatTemplate
     if format != null {
@@ -1237,8 +1234,7 @@ class CadMLineStyleTemplate : CadTemplate {
     let table = builder.lineTypes
     let name = if index == 32767 { lineTypeByLayerName } else if index == 32766 { lineTypeByBlockName } else { "" }
     if !name.isEmpty() {
-      let found = table.indexOf(name)
-      return if found >= 0 { table.at(found) } else { null }
+      return table.get(name)
     }
     if index < 0 || index >= table.count {
       builder.notify(NotificationType.Error, "Linetype not assigned, index ${index}")
@@ -1626,9 +1622,9 @@ class DwgDocumentBuilder {
     if byHandle != null {
       return byHandle
     }
-    let index = if name.isEmpty() { -1 } else { this.layers.indexOf(name) }
-    if index >= 0 {
-      return this.layers.at(index)
+    let byName = this.layers.get(name)
+    if byName != null {
+      return byName
     }
     this.referenceNotFound("Layer", handle, name, referrer)
     return null
@@ -1640,9 +1636,9 @@ class DwgDocumentBuilder {
     if byHandle != null {
       return byHandle
     }
-    let index = if name.isEmpty() { -1 } else { this.lineTypes.indexOf(name) }
-    if index >= 0 {
-      return this.lineTypes.at(index)
+    let byName = this.lineTypes.get(name)
+    if byName != null {
+      return byName
     }
     this.referenceNotFound("LineType", handle, name, referrer)
     return null
@@ -1654,9 +1650,9 @@ class DwgDocumentBuilder {
     if byHandle != null {
       return byHandle
     }
-    let index = if name.isEmpty() { -1 } else { this.textStyles.indexOf(name) }
-    if index >= 0 {
-      return this.textStyles.at(index)
+    let byName = this.textStyles.get(name)
+    if byName != null {
+      return byName
     }
     this.referenceNotFound("TextStyle", handle, name, referrer)
     return null
@@ -1668,9 +1664,9 @@ class DwgDocumentBuilder {
     if byHandle != null {
       return byHandle
     }
-    let index = if name.isEmpty() { -1 } else { this.dimensionStyles.indexOf(name) }
-    if index >= 0 {
-      return this.dimensionStyles.at(index)
+    let byName = this.dimensionStyles.get(name)
+    if byName != null {
+      return byName
     }
     this.referenceNotFound("DimensionStyle", handle, name, referrer)
     return null
@@ -1682,9 +1678,9 @@ class DwgDocumentBuilder {
     if byHandle != null {
       return byHandle
     }
-    let index = if name.isEmpty() { -1 } else { this.blockRecords.indexOf(name) }
-    if index >= 0 {
-      return this.blockRecords.at(index)
+    let byName = this.blockRecords.get(name)
+    if byName != null {
+      return byName
     }
     this.referenceNotFound("BlockRecord", handle, name, referrer)
     return null
@@ -1861,8 +1857,8 @@ class DwgDocumentBuilder {
   // BlockRecordsTable.Add: an anonymous block whose name another record has is renamed *A0, *A1, …
   private fn addBlockRecord(blockRecord: BlockRecord) {
     let name = blockRecord.name
-    if blockRecord.isAnonymous && this.blockRecords.contains(name)
-      && this.blockRecords.at(this.blockRecords.indexOf(name)) != blockRecord {
+    let named = this.blockRecords.get(name)
+    if blockRecord.isAnonymous && named != null && named != blockRecord {
       blockRecord.name = this.blockRecords.createName(blockAnonymousPrefix)
     }
     this.tableEntryAdded(this.blockRecords.add(blockRecord), blockRecord.name)

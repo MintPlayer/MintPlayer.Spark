@@ -16,7 +16,7 @@
 // - The style, text style and line type are null until the builder sets them, where ACadSharp's start as the defaults
 //   (Standard, ByLayer).
 // - A text attachment point and a flow direction start as Left and Horizontal, where ACadSharp's start at 0, which is
-//   no member: Polyglot#93 needs a member for a default.
+//   no member, and a Polyglot enum field starts at one of its members.
 import { List } from "std.collections"
 import { ObjectType } from "../types"
 import { XYZ, axisX, axisY, xyzZero } from "../math/points"
@@ -34,8 +34,7 @@ import { LineSpacingStyleType } from "./entityenums"
 import { Entity } from "./entity"
 import { AttributeDefinition } from "./text"
 
-// A new multileader's scale factor. Being a module-level let, it also brings `using static CadLib;` into the C# file,
-// which the classes' reads of the shared points in ../math/points need (Polyglot#91).
+// A new multileader's scale factor.
 let multiLeaderDefaultScale: f64 = 1.0
 
 // DXF 90 of a multileader: which of its style's properties it overrides.

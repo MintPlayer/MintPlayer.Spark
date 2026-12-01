@@ -10,8 +10,7 @@ import { CadObject } from "../cadobject"
 import { Layer } from "../tables/layer"
 import { LineType } from "../tables/linetype"
 
-// The line type scale of a new entity. Being a module-level let, it also brings `using static CadLib;` into the C#
-// file, which the class's reads of the shared colors in ../color need (Polyglot#91).
+// The line type scale of a new entity.
 let entityDefaultLineTypeScale: f64 = 1.0
 
 abstract class Entity : CadObject {

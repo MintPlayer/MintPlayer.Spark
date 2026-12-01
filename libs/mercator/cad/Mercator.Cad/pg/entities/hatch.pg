@@ -16,8 +16,7 @@ import { XY, XYZ, axisZ, xyZero } from "../math/points"
 import { Color, colorByBlock } from "../color"
 import { Entity } from "./entity"
 
-// The pattern of a solid fill. Being a module-level let, it also brings `using static CadLib;` into the C# file,
-// which the classes' reads of the shared points in ../math/points need (Polyglot#91).
+// The pattern of a solid fill.
 let hatchSolidPatternName: string = "SOLID"
 
 // DXF 76 of a hatch: 0 user-defined, 1 predefined, 2 custom (the names are ACadSharp's).

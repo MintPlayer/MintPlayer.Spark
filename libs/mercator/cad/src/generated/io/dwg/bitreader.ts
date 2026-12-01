@@ -290,7 +290,7 @@ export class DwgBitReader {
         return value;
     }
     readBitAsShort(): number {
-        return ((this.readBit() ? 1 : 0) << 16 >> 16);
+        return (this.readBit() ? 1 : 0);
     }
     readBitDouble(): number {
         const code = this.read2Bits();

@@ -4,11 +4,11 @@ import { ObjectType } from "../types";
 import { XYZ } from "../math/points";
 import { CadObject, DictionaryCloningFlags, NonGraphicalObject } from "../cadobject";
 export type GroupCodeValueType = number;
-export const GroupCodeValueType = { None: 0, Text: 1, Point3D: 2, Double: 3, Byte: 4, Int16: 5, Int32: 6, Int64: 7, Handle: 8, ObjectId: 9, Bool: 10, Chunk: 11, Comment: 12, ExtendedDataString: 13, ExtendedDataChunk: 14, ExtendedDataHandle: 15, ExtendedDataDouble: 16, ExtendedDataInt16: 17, ExtendedDataInt32: 18 };
+export const GroupCodeValueType = { None: 0, String: 1, Point3D: 2, Double: 3, Byte: 4, Int16: 5, Int32: 6, Int64: 7, Handle: 8, ObjectId: 9, Bool: 10, Chunk: 11, Comment: 12, ExtendedDataString: 13, ExtendedDataChunk: 14, ExtendedDataHandle: 15, ExtendedDataDouble: 16, ExtendedDataInt16: 17, ExtendedDataInt32: 18 };
 export type XRecordValue = { tag: "XRecordString"; value: string } | { tag: "XRecordPoint"; value: XYZ } | { tag: "XRecordReal"; value: number } | { tag: "XRecordByte"; value: number } | { tag: "XRecordInt16"; value: number } | { tag: "XRecordInt32"; value: number } | { tag: "XRecordInt64"; value: bigint } | { tag: "XRecordBool"; value: boolean } | { tag: "XRecordChunk"; value: Uint8Array } | { tag: "XRecordHandle"; handle: number };
 export function groupCodeValueType(code: number): GroupCodeValueType {
     if (code >= 0 && code <= 4 || code >= 6 && code <= 9 || code === 100 || code === 101 || code === 102) {
-        return GroupCodeValueType.Text;
+        return GroupCodeValueType.String;
     }
     if (code === 5 || code === 105) {
         return GroupCodeValueType.Handle;
@@ -35,7 +35,7 @@ export function groupCodeValueType(code: number): GroupCodeValueType {
         return GroupCodeValueType.Bool;
     }
     if (code >= 300 && code <= 309 || code >= 410 && code <= 419 || code >= 430 && code <= 439 || code >= 470 && code <= 479) {
-        return GroupCodeValueType.Text;
+        return GroupCodeValueType.String;
     }
     if (code >= 310 && code <= 319) {
         return GroupCodeValueType.Chunk;
@@ -68,36 +68,6 @@ export function groupCodeValueType(code: number): GroupCodeValueType {
         return GroupCodeValueType.ExtendedDataInt32;
     }
     return GroupCodeValueType.None;
-}
-export function makeXRecordString(value: string): XRecordValue {
-    return { tag: "XRecordString" as const, value: value };
-}
-export function makeXRecordPoint(value: XYZ): XRecordValue {
-    return { tag: "XRecordPoint" as const, value: value };
-}
-export function makeXRecordReal(value: number): XRecordValue {
-    return { tag: "XRecordReal" as const, value: value };
-}
-export function makeXRecordByte(value: number): XRecordValue {
-    return { tag: "XRecordByte" as const, value: value };
-}
-export function makeXRecordInt16(value: number): XRecordValue {
-    return { tag: "XRecordInt16" as const, value: value };
-}
-export function makeXRecordInt32(value: number): XRecordValue {
-    return { tag: "XRecordInt32" as const, value: value };
-}
-export function makeXRecordInt64(value: bigint): XRecordValue {
-    return { tag: "XRecordInt64" as const, value: value };
-}
-export function makeXRecordBool(value: boolean): XRecordValue {
-    return { tag: "XRecordBool" as const, value: value };
-}
-export function makeXRecordChunk(value: Uint8Array): XRecordValue {
-    return { tag: "XRecordChunk" as const, value: value };
-}
-export function makeXRecordHandle(handle: number): XRecordValue {
-    return { tag: "XRecordHandle" as const, handle: handle };
 }
 export function xRecordHandle(value: XRecordValue): (number | null) {
     return (() => { const _m = value; if (_m.tag === "XRecordHandle") { const handle = _m.handle; return handle; } return null; throw new globalThis.Error("non-exhaustive match"); })();

@@ -31,8 +31,7 @@ import {
 // A decompressed system page: the buffer, and how much of it the page filled.
 record SystemPage(data: Bytes, length: i32)
 
-// The file id at the start of the R2004+ metadata. Being a module-level let, it also brings `using static CadLib;` into
-// the C# file, which the class's reads of the section names in ./sections need (Polyglot#91).
+// The file id at the start of the R2004+ metadata.
 let fileIdAC18: string = "AcFssFcAJMB\0"
 
 class DwgFileReader {

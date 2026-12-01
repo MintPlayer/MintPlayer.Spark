@@ -521,20 +521,24 @@ its local $TDCREATE. `cadheader.pg` says so where the dates are declared.
   styles use it for a fill of no colour (above); their fill-on flag is not read from R2010 either, so a renderer that
   fills only when the flag is on draws no fill.
 
-**Polyglot gaps** filed in MintPlayer/MintPlayer.Polyglot while porting. All are still open, and each is worked around
-in the `.pg` files:
-- #89: C# drops a literal's suffix in an if-expression.
-- #90: where the std helper files go depends on the import graph.
-- #91: C# reads an imported module-level `let` unqualified. Each module that needs `using static` declares a `let`.
-- #92: `(Flags)(i32)(u16)x` does not parse.
-- #93: `T?` is refused for a type parameter.
-- #94: a `std.strings` call through a type parameter is not lowered.
-- #95: union cases cannot be built outside their module, so `make…` factories build them.
+**Polyglot gaps** filed in MintPlayer/MintPlayer.Polyglot while porting, #89–#99, are fixed in Polyglot 0.10.9
+(MintPlayer/MintPlayer.Polyglot#100, P43). The library builds on it, and the workarounds are gone:
+- #89: C# dropped a literal's suffix in an if-expression. `readBitAsShort` has no cast.
+- #90: where the std helper files went depended on the import graph. They are in `src/generated`, one copy.
+- #91: C# read an imported module-level `let` unqualified, so a module that read one declared a `let` of its own.
+  Module functions and lets are now in a static class per module (`<Stem>Module`), and the types in namespaces that
+  follow the folders under `Mercator.Cad`.
+- #92: `(Flags)(i32)(u16)x` did not parse. The classes reader casts in one expression.
+- #93: `T?` was refused for a type parameter. `Table<T>` has `get(name): T?` (ACadSharp's TryGetValue), in place
+  of `indexOf` then `at`.
+- #94: a `std.strings` call through a type parameter was not lowered. `Table.add` reads `entry.name` directly.
+- #95: union cases could not be built outside their module. The callers build them, and the one-to-one `make…`
+  factories are gone. The three that pick a case by group code stay.
 - #96: C# CS0136 for a pattern variable reused in one function.
-- #99: an enum member named like a TypeScript global is refused. CadValueType's String and Date are Text and DateTime.
-- #97: TS, a literal after `??` on an `i64?` stays a number.
-- #98: a second import from the same module is ignored.
-- #99: TS refuses an enum member named after a global (`String`). ACadSharp's `GroupCodeValueType.String` is `Text`.
+- #97: TS, a literal after `??` on an `i64?` stayed a number.
+- #98: a second import from the same module was ignored.
+- #99: TS refused an enum member named after a global. `CadValueType` and `GroupCodeValueType` have ACadSharp's
+  `String` and `Date` again.
 
 ## 6. Scope by stage
 
@@ -543,7 +547,7 @@ in the `.pg` files:
 - The Editor blocks (D28) are a separate piece of work with their own PR, from master. Stage 0 rebases onto them, and
   Stage 1 needs them merged.
 - Stage 1 also waited for Polyglot's blockers (MintPlayer/MintPlayer.Polyglot#83, items 1–3), because it holds our
-  DWG/DXF library (D9, grill Q20, Q28). #83 closed on 2026-11-30, and the library builds on Polyglot 0.10.8.
+  DWG/DXF library (D9, grill Q20, Q28). #83 closed on 2026-11-30, and the library builds on Polyglot 0.10.9.
 
 ### Editor blocks, shared with Iconic (its own PR from master, before Stage 1)
 
@@ -737,8 +741,8 @@ Surveying comes before annotation (owner, grill Q10). Until Stage 4, finished pl
   - opaque round-tripping.
 - **Dependency on Polyglot (D9).** The library is about 100k lines in `.pg`, and Polyglot's largest program so far is
   a QR encoder. MintPlayer/MintPlayer.Polyglot#83, worked in that repository, closed on 2026-11-30. Every
-  Polyglot gap found while porting becomes an issue there. So far each could be worked around in the `.pg` files
-  (#89–#99, §5.3), so none has held up the port.
+  Polyglot gap found while porting becomes an issue there. So far each could be worked around in the `.pg` files,
+  so none has held up the port; #89–#99 are fixed in 0.10.9 and their workarounds removed (§5.3).
 - **The browser does all DWG work (D9, Q21).** A phone may not hold a 1M-entity import. On desktop, S13 read one in
   12 s with a 761 MB worker heap peak (§5.2); the phone is still to measure. A no-go there reopens the server
   fallback, after the memory steps in §5.2.

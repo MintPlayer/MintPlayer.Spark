@@ -47,8 +47,7 @@ export function readClassesSection(reader: DwgBitReader, header: DwgFileHeader, 
     while (classesPosition(reader, r2007Plus) < endSection) {
         const dxfClass = new DxfClass();
         dxfClass.classNumber = reader.readBitShort();
-        const flags = ((reader.readBitShort() & 0xffff) | 0);
-        dxfClass.proxyFlags = flags;
+        dxfClass.proxyFlags = ((reader.readBitShort() & 0xffff) | 0);
         dxfClass.applicationName = text.readVariableText();
         dxfClass.cppClassName = text.readVariableText();
         dxfClass.dxfName = text.readVariableText();

@@ -67,9 +67,9 @@ import { LineWeightType, lineWeightFromIndex } from "../../lineweight"
 import { AngularUnitFormat, LinearUnitFormat, UnitsType } from "../../units"
 import {
   AppId, CadDictionary, CadDictionaryWithDefault, CadObject, DictionaryCloningFlags, ExtendedDataRecord,
-  StandardFlags, TableEntry, UnknownNonGraphicalObject, makeExtendedDataBinaryChunk, makeExtendedDataControlString, makeExtendedDataHandle,
-  makeExtendedDataInteger16, makeExtendedDataInteger32, makeExtendedDataPoint, makeExtendedDataReal,
-  makeExtendedDataString
+  StandardFlags, TableEntry, UnknownNonGraphicalObject, ExtendedDataBinaryChunk, ExtendedDataControlString, makeExtendedDataHandle,
+  ExtendedDataInteger16, ExtendedDataInteger32, makeExtendedDataPoint, makeExtendedDataReal,
+  ExtendedDataString
 } from "../../cadobject"
 import { Table } from "../../tables/table"
 import { Layer, LayerFlags } from "../../tables/layer"
@@ -91,9 +91,9 @@ import {
 } from "../../objects/layout"
 import { Group } from "../../objects/group"
 import {
-  GroupCodeValueType, XRecord, groupCodeValueType, makeXRecordBool, makeXRecordByte, makeXRecordChunk,
-  makeXRecordHandle, makeXRecordInt16, makeXRecordInt32, makeXRecordInt64, makeXRecordPoint, makeXRecordReal,
-  makeXRecordString
+  GroupCodeValueType, XRecord, groupCodeValueType, XRecordBool, XRecordByte, XRecordChunk,
+  XRecordHandle, XRecordInt16, XRecordInt32, XRecordInt64, XRecordPoint, XRecordReal,
+  XRecordString
 } from "../../objects/xrecord"
 import {
   BlockContentConnectionType, LeaderContentType, LeaderDrawOrderType, MultiLeaderDrawOrderType, MultiLeaderPathType,
@@ -155,8 +155,8 @@ import {
   TableCustomDataEntry, TableEntity, TableRow
 } from "../../entities/tableentity"
 import {
-  CadDateTime, CadValue, CadValueType, CadValueUnitType, cadDateTimeFromUnixSeconds, makeCadValueDate,
-  makeCadValueDouble, makeCadValueLong, makeCadValuePoint2D, makeCadValuePoint3D, makeCadValueString
+  CadDateTime, CadValue, CadValueType, CadValueUnitType, cadDateTimeFromUnixSeconds, CadValueDate,
+  CadValueDouble, CadValueLong, CadValuePoint2D, CadValuePoint3D, CadValueString
 } from "../../cadvalue"
 import {
   Block, BlockEnd, BlockRecord, BlockTypeFlags, blockModelSpaceName, blockPaperSpaceName
@@ -731,22 +731,22 @@ class DwgObjectReader {
     while (i53)reader.position < endPos {
       let dxfCode = 1000 + (i32)reader.readByte()
       if dxfCode == 1000 || dxfCode == 1001 {
-        records.add(makeExtendedDataString(reader.readTextUnicode()))
+        records.add(ExtendedDataString(reader.readTextUnicode()))
       } else if dxfCode == 1002 {
-        records.add(makeExtendedDataControlString(reader.readByte() == 1u8))
+        records.add(ExtendedDataControlString(reader.readByte() == 1u8))
       } else if dxfCode == 1003 || dxfCode == 1005 {
         records.add(makeExtendedDataHandle(dxfCode, this.readBigEndianHandle()))
       } else if dxfCode == 1004 {
         let length = (i32)reader.readByte()
-        records.add(makeExtendedDataBinaryChunk(reader.readBytes(length)))
+        records.add(ExtendedDataBinaryChunk(reader.readBytes(length)))
       } else if dxfCode >= 1010 && dxfCode <= 1013 {
         records.add(makeExtendedDataPoint(dxfCode, this.readRawXYZ()))
       } else if dxfCode >= 1040 && dxfCode <= 1042 {
         records.add(makeExtendedDataReal(dxfCode, reader.readDouble()))
       } else if dxfCode == 1070 {
-        records.add(makeExtendedDataInteger16(reader.readShort()))
+        records.add(ExtendedDataInteger16(reader.readShort()))
       } else if dxfCode == 1071 {
-        records.add(makeExtendedDataInteger32(reader.readRawLong()))
+        records.add(ExtendedDataInteger32(reader.readRawLong()))
       } else {
         reader.readBytes((i32)(endPos - (i53)reader.position))
         this.notify(NotificationType.Warning, "Unknown code for extended data: ${dxfCode}")
@@ -1855,36 +1855,36 @@ class DwgObjectReader {
       // The DXF code, then its value; a string is the text of extended data.
       let code = (i32)reader.readShort()
       let kind = groupCodeValueType(code)
-      if kind == GroupCodeValueType.Text || kind == GroupCodeValueType.ExtendedDataString {
-        xRecord.createEntry(code, makeXRecordString(reader.readTextUnicode()))
+      if kind == GroupCodeValueType.String || kind == GroupCodeValueType.ExtendedDataString {
+        xRecord.createEntry(code, XRecordString(reader.readTextUnicode()))
       } else if kind == GroupCodeValueType.Point3D {
-        xRecord.createEntry(code, makeXRecordPoint(this.readRawXYZ()))
+        xRecord.createEntry(code, XRecordPoint(this.readRawXYZ()))
       } else if kind == GroupCodeValueType.Double || kind == GroupCodeValueType.ExtendedDataDouble {
-        xRecord.createEntry(code, makeXRecordReal(reader.readDouble()))
+        xRecord.createEntry(code, XRecordReal(reader.readDouble()))
       } else if kind == GroupCodeValueType.Byte {
-        xRecord.createEntry(code, makeXRecordByte(reader.readByte()))
+        xRecord.createEntry(code, XRecordByte(reader.readByte()))
       } else if kind == GroupCodeValueType.Int16 || kind == GroupCodeValueType.ExtendedDataInt16 {
-        xRecord.createEntry(code, makeXRecordInt16(reader.readShort()))
+        xRecord.createEntry(code, XRecordInt16(reader.readShort()))
       } else if kind == GroupCodeValueType.Int32 || kind == GroupCodeValueType.ExtendedDataInt32 {
-        xRecord.createEntry(code, makeXRecordInt32(reader.readRawLong()))
+        xRecord.createEntry(code, XRecordInt32(reader.readRawLong()))
       } else if kind == GroupCodeValueType.Int64 {
-        xRecord.createEntry(code, makeXRecordInt64(reader.readRawULong()))
+        xRecord.createEntry(code, XRecordInt64(reader.readRawULong()))
       } else if kind == GroupCodeValueType.Handle {
         let hex = reader.readTextUnicode()
         let parsed = parseHexHandle(hex)
         if parsed != null {
-          template.addHandleReference(xRecord.createEntry(code, makeXRecordHandle(parsed)))
+          template.addHandleReference(xRecord.createEntry(code, XRecordHandle(parsed)))
         } else {
           this.notify(NotificationType.Warning, "Failed to parse ${hex} to handle")
         }
       } else if kind == GroupCodeValueType.Bool {
-        xRecord.createEntry(code, makeXRecordBool(reader.readByte() > 0u8))
+        xRecord.createEntry(code, XRecordBool(reader.readByte() > 0u8))
       } else if kind == GroupCodeValueType.Chunk || kind == GroupCodeValueType.ExtendedDataChunk {
         let length = (i32)reader.readByte()
-        xRecord.createEntry(code, makeXRecordChunk(reader.readBytes(length)))
+        xRecord.createEntry(code, XRecordChunk(reader.readBytes(length)))
       } else if kind == GroupCodeValueType.ObjectId || kind == GroupCodeValueType.ExtendedDataHandle {
         let handle = (i53)reader.readRawULong()
-        template.addHandleReference(xRecord.createEntry(code, makeXRecordHandle(handle)))
+        template.addHandleReference(xRecord.createEntry(code, XRecordHandle(handle)))
       } else {
         this.notify(NotificationType.Warning,
           "Unidentified GroupCodeValueType ${code} for XRecord [${xRecord.handle}]")
@@ -3796,8 +3796,8 @@ class DwgObjectReader {
     cellTemplate.blockRecordHandle = this.handleReference()
     if cell.type == CellType.Text && (cellTemplate.blockRecordHandle ?? 0) == 0 && !this.r2007Plus {
       let textContent = TableCellContent()
-      textContent.cadValue.valueType = CadValueType.Text
-      textContent.cadValue.value = makeCadValueString(this.readVariableText())
+      textContent.cadValue.valueType = CadValueType.String
+      textContent.cadValue.value = CadValueString(this.readVariableText())
       cell.contents.add(textContent)
     } else if cell.type == CellType.Block {
       cell.blockScale = reader.readBitDouble()
@@ -4031,23 +4031,23 @@ class DwgObjectReader {
     value.valueType = (CadValueType)valueType
     if !this.r2007Plus || !value.isEmpty() {
       if valueType == 0 || valueType == 1 {
-        value.value = makeCadValueLong(reader.readBitLong())
+        value.value = CadValueLong(reader.readBitLong())
       } else if valueType == 2 {
-        value.value = makeCadValueDouble(reader.readBitDouble())
+        value.value = CadValueDouble(reader.readBitDouble())
       } else if valueType == 4 || valueType == 0x200 {
-        value.value = makeCadValueString(this.readStringCadValue())
+        value.value = CadValueString(this.readStringCadValue())
       } else if valueType == 8 {
         let date = this.readDateCadValue()
         if date != null {
-          value.value = makeCadValueDate(date)
+          value.value = CadValueDate(date)
         }
       } else if valueType == 0x10 {
         if reader.readBitLong() > 0 {
-          value.value = makeCadValuePoint2D(reader.read2RawDouble())
+          value.value = CadValuePoint2D(reader.read2RawDouble())
         }
       } else if valueType == 0x20 {
         if reader.readBitLong() > 0 {
-          value.value = makeCadValuePoint3D(reader.read3RawDouble())
+          value.value = CadValuePoint3D(reader.read3RawDouble())
         }
       } else if valueType == 0x40 {
         let valueTemplate = CadValueTemplate(value)

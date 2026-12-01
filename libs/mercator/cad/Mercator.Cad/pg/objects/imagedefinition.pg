@@ -9,8 +9,7 @@ import { ObjectType } from "../types"
 import { XY } from "../math/points"
 import { NonGraphicalObject } from "../cadobject"
 
-// The name of the dictionary of the image definitions. Being a module-level let, it also brings `using static
-// CadLib;` into the C# file (Polyglot#91).
+// The name of the dictionary of the image definitions.
 let imageDefinitionDictionaryName: string = "ACAD_IMAGE_DICT"
 
 // DXF 281 of an image definition.

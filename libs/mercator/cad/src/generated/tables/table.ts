@@ -23,19 +23,21 @@ export class Table<T extends TableEntry> extends CadObject {
     at(index: number): T {
         return this.items[index];
     }
-    indexOf(name: string): number {
-        return this.byName.get(name.toUpperCase()) ?? (-1 | 0);
-    }
     contains(name: string): boolean {
         return this.byName.has(name.toUpperCase());
     }
-    add(entry: T): boolean {
-        let name: string = entry.name;
-        if ((name.length === 0)) {
-            name = this.createName("unnamed");
-            entry.name = name;
+    get(name: string): (T | null) {
+        const index = (this.byName.get(name.toUpperCase()) ?? null);
+        if (index === null) {
+            return null;
         }
-        const upper = name.toUpperCase();
+        return this.items[index];
+    }
+    add(entry: T): boolean {
+        if ((entry.name.length === 0)) {
+            entry.name = this.createName("unnamed");
+        }
+        const upper = entry.name.toUpperCase();
         if (this.byName.has(upper)) {
             return false;
         }

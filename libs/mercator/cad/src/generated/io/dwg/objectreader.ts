@@ -38,7 +38,7 @@ import { Color, Transparency, colorDefault } from "../../color";
 import { LineWeightType, lineWeightFromIndex } from "../../lineweight";
 import { AngularUnitFormat, LinearUnitFormat, UnitsType } from "../../units";
 import type { ExtendedDataRecord } from "../../cadobject";
-import { AppId, CadDictionary, CadDictionaryWithDefault, CadObject, DictionaryCloningFlags, StandardFlags, TableEntry, UnknownNonGraphicalObject, makeExtendedDataBinaryChunk, makeExtendedDataControlString, makeExtendedDataHandle, makeExtendedDataInteger16, makeExtendedDataInteger32, makeExtendedDataPoint, makeExtendedDataReal, makeExtendedDataString } from "../../cadobject";
+import { AppId, CadDictionary, CadDictionaryWithDefault, CadObject, DictionaryCloningFlags, StandardFlags, TableEntry, UnknownNonGraphicalObject, makeExtendedDataHandle, makeExtendedDataPoint, makeExtendedDataReal } from "../../cadobject";
 import { Table } from "../../tables/table";
 import { Layer, LayerFlags } from "../../tables/layer";
 import { LineType, LineTypeShapeFlags, LineTypeSegment } from "../../tables/linetype";
@@ -49,7 +49,8 @@ import { DefaultLightingType, GridFlags, OrthographicType, RenderMode, ShadePlot
 import { MLineStyle, MLineStyleFlags, MLineStyleElement } from "../../objects/mlinestyle";
 import { Layout, LayoutFlags, PaperMargin, PlotFlags, PlotPaperUnits, PlotRotation, PlotSettings, PlotType, ShadePlotResolutionMode } from "../../objects/layout";
 import { Group } from "../../objects/group";
-import { GroupCodeValueType, XRecord, groupCodeValueType, makeXRecordBool, makeXRecordByte, makeXRecordChunk, makeXRecordHandle, makeXRecordInt16, makeXRecordInt32, makeXRecordInt64, makeXRecordPoint, makeXRecordReal, makeXRecordString } from "../../objects/xrecord";
+import type { XRecordValue } from "../../objects/xrecord";
+import { GroupCodeValueType, XRecord, groupCodeValueType } from "../../objects/xrecord";
 import { BlockContentConnectionType, LeaderContentType, LeaderDrawOrderType, MultiLeaderDrawOrderType, MultiLeaderPathType, MultiLeaderStyle, TextAlignmentType, TextAngleType, TextAttachmentDirectionType, TextAttachmentType } from "../../objects/multileaderstyle";
 import { ImageDefinition, ImageDefinitionReactor, ImageDisplayQuality, ImageUnits, RasterVariables, ResolutionUnit } from "../../objects/imagedefinition";
 import { AcdbPlaceHolder, BookColor, DictionaryVariable, Scale, SortEntitiesTable } from "../../objects/smallobjects";
@@ -76,7 +77,8 @@ import { FlowDirectionType, LeaderLinePropertyOverrideFlags, MultiLeader, MultiL
 import { PdfUnderlayDefinition } from "../../objects/underlaydefinition";
 import { BorderPropertyFlags, BorderType, CellAlignmentType, CellContentLayoutFlags, CellOverrideFlags, CellStyleClass, CellStylePropertyFlags, CellStyleType, MarginFlags, TableCellBorder, TableCellStyle, TableFlowDirectionType, TableStyle, TableContentFormat } from "../../objects/tablestyle";
 import { BreakFlowDirection, BreakOptionFlags, CellType, TableBreakHeight, TableBreakRowRange, TableCell, TableCellContent, TableCellContentGeometry, TableCellContentType, TableCellRange, TableCellStateFlags, TableColumn, TableContent, TableCustomDataEntry, TableEntity, TableRow, TableBreakData } from "../../entities/tableentity";
-import { CadDateTime, CadValue, CadValueType, CadValueUnitType, cadDateTimeFromUnixSeconds, makeCadValueDate, makeCadValueDouble, makeCadValueLong, makeCadValuePoint2D, makeCadValuePoint3D, makeCadValueString } from "../../cadvalue";
+import type { CadValueData } from "../../cadvalue";
+import { CadDateTime, CadValue, CadValueType, CadValueUnitType, cadDateTimeFromUnixSeconds } from "../../cadvalue";
 import { Block, BlockEnd, BlockRecord, BlockTypeFlags, blockModelSpaceName, blockPaperSpaceName } from "../../blocks/blockrecord";
 import { DxfClassCollection, DxfClass } from "../../classes/dxfclass";
 import { DwgBitReader, EnColor } from "./bitreader";
@@ -792,17 +794,17 @@ export class DwgObjectReader {
         while (reader.position < endPos) {
             const dxfCode = (1000 + (reader.readByte() | 0) | 0);
             if (dxfCode === 1000 || dxfCode === 1001) {
-                records.push(makeExtendedDataString(reader.readTextUnicode()));
+                records.push({ tag: "ExtendedDataString" as const, value: reader.readTextUnicode() });
             } else {
                 if (dxfCode === 1002) {
-                    records.push(makeExtendedDataControlString(reader.readByte() === 1));
+                    records.push({ tag: "ExtendedDataControlString" as const, isClosing: reader.readByte() === 1 });
                 } else {
                     if (dxfCode === 1003 || dxfCode === 1005) {
                         records.push(makeExtendedDataHandle(dxfCode, this.readBigEndianHandle()));
                     } else {
                         if (dxfCode === 1004) {
                             const length = (reader.readByte() | 0);
-                            records.push(makeExtendedDataBinaryChunk(reader.readBytes(length)));
+                            records.push({ tag: "ExtendedDataBinaryChunk" as const, value: reader.readBytes(length) });
                         } else {
                             if (dxfCode >= 1010 && dxfCode <= 1013) {
                                 records.push(makeExtendedDataPoint(dxfCode, this.readRawXYZ()));
@@ -811,10 +813,10 @@ export class DwgObjectReader {
                                     records.push(makeExtendedDataReal(dxfCode, reader.readDouble()));
                                 } else {
                                     if (dxfCode === 1070) {
-                                        records.push(makeExtendedDataInteger16(reader.readShort()));
+                                        records.push({ tag: "ExtendedDataInteger16" as const, value: reader.readShort() });
                                     } else {
                                         if (dxfCode === 1071) {
-                                            records.push(makeExtendedDataInteger32(reader.readRawLong()));
+                                            records.push({ tag: "ExtendedDataInteger32" as const, value: reader.readRawLong() });
                                         } else {
                                             reader.readBytes((__pgCk53(endPos - reader.position) | 0));
                                             this.notify(NotificationType.Warning, `Unknown code for extended data: ${dxfCode}`);
@@ -1832,46 +1834,46 @@ export class DwgObjectReader {
         while (reader.position < end) {
             const code = (reader.readShort() | 0);
             const kind = groupCodeValueType(code);
-            if (kind === GroupCodeValueType.Text || kind === GroupCodeValueType.ExtendedDataString) {
-                xRecord.createEntry(code, makeXRecordString(reader.readTextUnicode()));
+            if (kind === GroupCodeValueType.String || kind === GroupCodeValueType.ExtendedDataString) {
+                xRecord.createEntry(code, { tag: "XRecordString" as const, value: reader.readTextUnicode() });
             } else {
                 if (kind === GroupCodeValueType.Point3D) {
-                    xRecord.createEntry(code, makeXRecordPoint(this.readRawXYZ()));
+                    xRecord.createEntry(code, { tag: "XRecordPoint" as const, value: this.readRawXYZ() });
                 } else {
                     if (kind === GroupCodeValueType.Double || kind === GroupCodeValueType.ExtendedDataDouble) {
-                        xRecord.createEntry(code, makeXRecordReal(reader.readDouble()));
+                        xRecord.createEntry(code, { tag: "XRecordReal" as const, value: reader.readDouble() });
                     } else {
                         if (kind === GroupCodeValueType.Byte) {
-                            xRecord.createEntry(code, makeXRecordByte(reader.readByte()));
+                            xRecord.createEntry(code, { tag: "XRecordByte" as const, value: reader.readByte() });
                         } else {
                             if (kind === GroupCodeValueType.Int16 || kind === GroupCodeValueType.ExtendedDataInt16) {
-                                xRecord.createEntry(code, makeXRecordInt16(reader.readShort()));
+                                xRecord.createEntry(code, { tag: "XRecordInt16" as const, value: reader.readShort() });
                             } else {
                                 if (kind === GroupCodeValueType.Int32 || kind === GroupCodeValueType.ExtendedDataInt32) {
-                                    xRecord.createEntry(code, makeXRecordInt32(reader.readRawLong()));
+                                    xRecord.createEntry(code, { tag: "XRecordInt32" as const, value: reader.readRawLong() });
                                 } else {
                                     if (kind === GroupCodeValueType.Int64) {
-                                        xRecord.createEntry(code, makeXRecordInt64(reader.readRawULong()));
+                                        xRecord.createEntry(code, { tag: "XRecordInt64" as const, value: reader.readRawULong() });
                                     } else {
                                         if (kind === GroupCodeValueType.Handle) {
                                             const hex = reader.readTextUnicode();
                                             const parsed = parseHexHandle(hex);
                                             if (parsed !== null) {
-                                                template.addHandleReference(xRecord.createEntry(code, makeXRecordHandle(parsed)));
+                                                template.addHandleReference(xRecord.createEntry(code, { tag: "XRecordHandle" as const, handle: parsed }));
                                             } else {
                                                 this.notify(NotificationType.Warning, `Failed to parse ${hex} to handle`);
                                             }
                                         } else {
                                             if (kind === GroupCodeValueType.Bool) {
-                                                xRecord.createEntry(code, makeXRecordBool(reader.readByte() > 0));
+                                                xRecord.createEntry(code, { tag: "XRecordBool" as const, value: reader.readByte() > 0 });
                                             } else {
                                                 if (kind === GroupCodeValueType.Chunk || kind === GroupCodeValueType.ExtendedDataChunk) {
                                                     const length = (reader.readByte() | 0);
-                                                    xRecord.createEntry(code, makeXRecordChunk(reader.readBytes(length)));
+                                                    xRecord.createEntry(code, { tag: "XRecordChunk" as const, value: reader.readBytes(length) });
                                                 } else {
                                                     if (kind === GroupCodeValueType.ObjectId || kind === GroupCodeValueType.ExtendedDataHandle) {
                                                         const handle = __pgCk53(Number(reader.readRawULong()));
-                                                        template.addHandleReference(xRecord.createEntry(code, makeXRecordHandle(handle)));
+                                                        template.addHandleReference(xRecord.createEntry(code, { tag: "XRecordHandle" as const, handle: handle }));
                                                     } else {
                                                         this.notify(NotificationType.Warning, `Unidentified GroupCodeValueType ${code} for XRecord [${xRecord.handle}]`);
                                                     }
@@ -3689,8 +3691,8 @@ export class DwgObjectReader {
         cellTemplate.blockRecordHandle = this.handleReference();
         if (cell.type === CellType.Text && (cellTemplate.blockRecordHandle ?? 0) === 0 && !this.r2007Plus) {
             const textContent = new TableCellContent();
-            textContent.cadValue.valueType = CadValueType.Text;
-            textContent.cadValue.value = makeCadValueString(this.readVariableText());
+            textContent.cadValue.valueType = CadValueType.String;
+            textContent.cadValue.value = { tag: "CadValueString" as const, value: this.readVariableText() };
             cell.contents.push(textContent);
         } else {
             if (cell.type === CellType.Block) {
@@ -3914,28 +3916,28 @@ export class DwgObjectReader {
         value.valueType = valueType;
         if (!this.r2007Plus || !value.isEmpty()) {
             if (valueType === 0 || valueType === 1) {
-                value.value = makeCadValueLong(reader.readBitLong());
+                value.value = { tag: "CadValueLong" as const, value: reader.readBitLong() };
             } else {
                 if (valueType === 2) {
-                    value.value = makeCadValueDouble(reader.readBitDouble());
+                    value.value = { tag: "CadValueDouble" as const, value: reader.readBitDouble() };
                 } else {
                     if (valueType === 4 || valueType === 0x200) {
-                        value.value = makeCadValueString(this.readStringCadValue());
+                        value.value = { tag: "CadValueString" as const, value: this.readStringCadValue() };
                     } else {
                         if (valueType === 8) {
                             const date = this.readDateCadValue();
                             if (date !== null) {
-                                value.value = makeCadValueDate(date);
+                                value.value = { tag: "CadValueDate" as const, value: date };
                             }
                         } else {
                             if (valueType === 0x10) {
                                 if (reader.readBitLong() > 0) {
-                                    value.value = makeCadValuePoint2D(reader.read2RawDouble());
+                                    value.value = { tag: "CadValuePoint2D" as const, value: reader.read2RawDouble() };
                                 }
                             } else {
                                 if (valueType === 0x20) {
                                     if (reader.readBitLong() > 0) {
-                                        value.value = makeCadValuePoint3D(reader.read3RawDouble());
+                                        value.value = { tag: "CadValuePoint3D" as const, value: reader.read3RawDouble() };
                                     }
                                 } else {
                                     if (valueType === 0x40) {

@@ -8,8 +8,7 @@ import { ObjectType } from "../types"
 import { NonGraphicalObject } from "../cadobject"
 import { Entity } from "../entities/entity"
 
-// The prefix of an unnamed group's name. Being a module-level let, it also brings `using static CadLib;` into the C#
-// file (Polyglot#91).
+// The prefix of an unnamed group's name.
 let groupUnnamedPrefix: string = "*"
 
 // A named selection of entities, kept in the ACAD_GROUP dictionary.
