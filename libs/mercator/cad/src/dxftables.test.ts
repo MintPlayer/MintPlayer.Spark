@@ -123,8 +123,8 @@ describe('DXF tables (dxftablesreader.pg, TypeScript build)', () => {
         let namesB = b.map(e => e.name).sort();
         // Only the DWGs before AC1027 register ACAD_SPLINE_DATA.
         if (table === 'appIds') namesB = namesB.filter(n => n !== 'ACAD_SPLINE_DATA');
-        // Before AC1024 the DXF names the dynamic block's record by its anonymous name; the BLOCKS section, not read
-        // yet, holds the rest.
+        // Before AC1024 the DXF names the dynamic block's record by its anonymous name, the true one only in its
+        // extended data (AcDbDynamicBlockTrueName), which neither ACadSharp nor this reader takes as the name.
         if (table === 'blockRecords' && twin < 'AC1024') {
           namesA = namesA.filter(n => n !== '*U17');
           namesB = namesB.filter(n => n !== 'my-dynamic-block');
@@ -157,8 +157,9 @@ describe('DXF tables (dxftablesreader.pg, TypeScript build)', () => {
             if (key === 'segments' && sameSegments(ea.segments, eb.segments)) continue;
             // An absent preview: null from the DXF, no bytes from the DWG.
             if (key === 'preview' && ea.preview === null && eb.preview?.length === 0) continue;
-            // The block's BLOCK and ENDBLK entities are in the BLOCKS section, which is not read yet.
-            if (table === 'blockRecords' && (key === 'blockEntity' || key === 'end')) continue;
+            // A renumbered block's ENDBLK is renumbered with it.
+            const unnumbered = (end: unknown) => JSON.stringify({ ...(end as object), handle: 0 });
+            if (key === 'end' && ea.handle !== eb.handle && unnumbered(fa.end) === unnumbered(fb.end)) continue;
             mismatches.push(`${twin} ${table} ${ea.name}.${key}: dxf ${va?.slice(0, 160)} dwg ${vb?.slice(0, 160)}`);
           }
         }

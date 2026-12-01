@@ -58,6 +58,9 @@ abstract class DxfSectionReaderBase {
   var currentSubclass: string = ""
   // Keeps the reader on the group it is at, for the next pass of an object's loop.
   var lockPointer: bool = false
+  // Before R13, the marker whose map takes the groups in place of the object's own: AcDbDimension while a dimension
+  // has no class yet, as ACadSharp's placeholder is (see dxfentityreader.pg). Empty otherwise.
+  var legacyMarker: string = ""
 
   constructor(reader: DxfStreamReader, builder: DxfDocumentBuilder) {
     this.reader = reader
@@ -238,7 +241,7 @@ abstract class DxfSectionReaderBase {
   // markers, and the object's own marker is used.
   fn tryAssign<T>(obj: T, map: DxfMap<T>): bool {
     if (i32)this.builder.version < (i32)ACadVersion.AC1012 {
-      this.currentSubclass = map.marker()
+      this.currentSubclass = if this.legacyMarker.isEmpty() { map.marker() } else { this.legacyMarker }
     }
     if this.currentSubclass.isEmpty() {
       return false
@@ -248,6 +251,34 @@ abstract class DxfSectionReaderBase {
       return false
     }
     return this.tryAssignCurrentValue(obj, classMap)
+  }
+
+  // map.SubClasses[name]: the subclass's map, which must be there.
+  fn classMapOf<T>(map: DxfMap<T>, name: string): DxfClassMap<T> {
+    let found = map.subClass(name)
+    if found == null {
+      throw Error("The given key '${name}' was not present in the dictionary.")
+    }
+    return found
+  }
+
+  // readByteEntries: from a size group, the chunks of the `code` groups that follow it, joined; null for a size of 0.
+  // The reader is left on the group after them, with lockPointer set.
+  fn readByteEntries(code: i32): Bytes? {
+    if this.reader.valueAsInt() == 0 {
+      return null
+    }
+    var bytes = Bytes(0)
+    this.reader.expectedCode(code)
+    while this.reader.code == code {
+      let chunk = this.reader.valueAsBinaryChunk()
+      if chunk != null {
+        bytes = appendBytes(bytes, chunk)
+      }
+      this.reader.readNext()
+    }
+    this.lockPointer = true
+    return bytes
   }
 
   // tryAssignCurrentValue(object, DxfClassMap): true when the group's member takes it, or counts a list. A reference,

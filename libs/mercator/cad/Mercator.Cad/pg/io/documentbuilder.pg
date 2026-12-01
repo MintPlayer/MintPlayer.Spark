@@ -23,18 +23,19 @@
 import "std.strings"
 import { List, Map, Set } from "std.collections"
 import { ObjectType } from "../types"
+import { XYZ } from "../math/points"
 import { Notification, NotificationType } from "./notification"
 import {
   AppId, CadDictionary, CadDictionaryWithDefault, CadObject, ExtendedData, ExtendedDataRecord, NonGraphicalObject,
   TableEntry, UnknownNonGraphicalObject
 } from "../cadobject"
 import { Table } from "../tables/table"
-import { Layer } from "../tables/layer"
+import { Layer, layerDefaultName } from "../tables/layer"
 import {
   LineType, LineTypeSegment, lineTypeByBlockName, lineTypeByLayerName, lineTypeContinuousName
 } from "../tables/linetype"
-import { StyleFlags, TextStyle } from "../tables/textstyle"
-import { DimensionStyle } from "../tables/dimensionstyle"
+import { StyleFlags, TextStyle, textStyleDefaultName } from "../tables/textstyle"
+import { DimensionStyle, dimensionStyleDefaultName } from "../tables/dimensionstyle"
 import { UCS, VPort, View } from "../tables/views"
 import { MLineStyle, MLineStyleElement } from "../objects/mlinestyle"
 import { Layout } from "../objects/layout"
@@ -46,7 +47,9 @@ import {
   tableTitleCellStyleName
 } from "../objects/tablestyle"
 import { CadValue, CadValueType, CadValueObject } from "../cadvalue"
-import { TableCell, TableCellContent, TableComponent, TableEntity, makeBlockCellContent } from "../entities/tableentity"
+import {
+  CellType, TableCell, TableCellContent, TableComponent, TableEntity, makeBlockCellContent
+} from "../entities/tableentity"
 import { SortEntitiesTable } from "../objects/smallobjects"
 import { Entity } from "../entities/entity"
 import { AttributeBase, AttributeDefinition, AttributeEntity, MText, TextEntity } from "../entities/text"
@@ -57,7 +60,8 @@ import { UnknownEntity } from "../entities/unknownentity"
 import { Dimension } from "../entities/dimension"
 import { Leader, Tolerance } from "../entities/leader"
 import { Shape } from "../entities/shape"
-import { MLine } from "../entities/mline"
+import { MLine, MLineSegment, MLineVertex } from "../entities/mline"
+import { ModelerGeometry, acisTextData } from "../entities/modelergeometry"
 import { Viewport } from "../entities/viewport"
 import { Hatch, HatchBoundaryPath } from "../entities/hatch"
 import { CadWipeoutBase } from "../entities/image"
@@ -69,6 +73,18 @@ import { CadDocument } from "../document"
 
 // The subclass marker of every table (DxfSubclassMarker.Table), which a duplicate entry's error names.
 let tableSubclassMarker: string = "AcDbSymbolTable"
+
+// A point with one coordinate set, by the DXF code's tens digit: 1 X, 2 Y, 3 Z.
+fn withPointCoordinate(point: XYZ, code: i32, value: f64): XYZ {
+  let axis = (code / 10) % 10
+  if axis == 1 {
+    return XYZ(value, point.y, point.z)
+  }
+  if axis == 2 {
+    return XYZ(point.x, value, point.z)
+  }
+  return XYZ(point.x, point.y, value)
+}
 
 // A handle as ACadSharp prints a ulong?: the number, or nothing for null.
 fn dwgHandleText(handle: i53?): string {
@@ -214,8 +230,12 @@ open class CadEntityTemplate : CadTemplate {
   // 0 the owner's handle follows, 1 paper space, 2 model space.
   var entityMode: u8 = 0u8
   var layerHandle: i53? = null
+  // The DXF's layer and line type, by name (DXF 8 and 6).
+  var layerName: string = ""
   var lineTypeHandle: i53? = null
-  // 0 ByLayer, 1 ByBlock, 2 Continuous, 3 the line type of lineTypeHandle; -1 before R2000, which has no flags.
+  var lineTypeName: string = ""
+  // 0 ByLayer, 1 ByBlock, 2 Continuous, 3 the line type of lineTypeHandle; -1 before R2000 and in a DXF, which have
+  // no flags.
   var ltypeFlags: i32 = -1
   var prevEntity: i53? = null
   var nextEntity: i53? = null
@@ -225,13 +245,21 @@ open class CadEntityTemplate : CadTemplate {
     this.entity = entity
   }
 
+  // A layer the LAYER table does not have is added to it, as ACadSharp does; it keeps handle 0, as the library
+  // assigns no handles. An entity whose layer or line type is not found, or that names none (a DXF entity without
+  // DXF 8 or 6), gets layer 0 and ByLayer: ACadSharp's entity keeps its own defaults, which the document swaps for its
+  // entries of those names, adding them when it has none (CadObject.updateTable).
   override fn buildCore(builder: CadDocumentBuilder) {
     super.buildCore(builder)
-    let layer = builder.layerReference(this.layerHandle, "", this.entity)
+    let layer = builder.layerReference(this.layerHandle, this.layerName, this.entity)
     if layer != null {
       this.entity.layer = layer
+    } else if !this.layerName.isEmpty() {
+      builder.notify(NotificationType.Warning,
+        "Layer ${this.layerName} not found in the LAYER table, created for ${this.entity.objectName()} with handle ${this.entity.handle}")
+      this.entity.layer = builder.layers.tryAdd(Layer(this.layerName))
     }
-    var lineTypeName = ""
+    var lineTypeName = this.lineTypeName
     if this.ltypeFlags == 0 {
       lineTypeName = lineTypeByLayerName
     } else if this.ltypeFlags == 1 {
@@ -243,26 +271,33 @@ open class CadEntityTemplate : CadTemplate {
     if lineType != null {
       this.entity.lineType = lineType
     }
+    if this.entity.layer == null {
+      this.entity.layer = builder.layers.tryAdd(Layer(layerDefaultName))
+    }
+    if this.entity.lineType == null {
+      this.entity.lineType = builder.lineTypes.tryAdd(LineType(lineTypeByLayerName))
+    }
   }
 }
 
 // CadTextEntityTemplate: a TEXT, an attribute or an MTEXT, and its text style.
 open class CadTextEntityTemplate : CadEntityTemplate {
   var styleHandle: i53? = null
+  var styleName: string = ""
 
   constructor(entity: Entity) {
     super(entity)
   }
 
+  // A text whose style is not found, or that names none (a DXF text without DXF 7), gets Standard: ACadSharp's text
+  // keeps its own default, which the document swaps for its entry of that name (see CadEntityTemplate).
   override fn buildCore(builder: CadDocumentBuilder) {
     super.buildCore(builder)
-    let style = builder.textStyleReference(this.styleHandle, "", this.entity)
-    if style != null {
-      if this.entity is TextEntity text {
-        text.style = style
-      } else if this.entity is MText mText {
-        mText.style = style
-      }
+    let found = builder.textStyleReference(this.styleHandle, this.styleName, this.entity)
+    if this.entity is TextEntity text {
+      text.style = found ?? text.style ?? builder.textStyles.tryAdd(TextStyle(textStyleDefaultName))
+    } else if this.entity is MText mText {
+      mText.style = found ?? mText.style ?? builder.textStyles.tryAdd(TextStyle(textStyleDefaultName))
     }
   }
 }
@@ -290,6 +325,7 @@ open class CadInsertTemplate : CadEntityTemplate {
   var hasAtts: bool = false
   var ownedObjectsCount: i32 = 0
   var blockHeaderHandle: i53? = null
+  var blockName: string = ""
   // R13–R2000: the first and last attribute.
   var firstAttributeHandle: i53? = null
   var endAttributeHandle: i53? = null
@@ -320,12 +356,12 @@ open class CadInsertTemplate : CadEntityTemplate {
 
   override fn buildCore(builder: CadDocumentBuilder) {
     super.buildCore(builder)
-    let block = builder.blockRecordReference(this.blockHeaderHandle, "", this.insert)
+    let block = builder.blockRecordReference(this.blockHeaderHandle, this.blockName, this.insert)
     if block != null {
       this.insert.block = block
     } else {
       builder.notify(NotificationType.Warning,
-        "Block ${dwgHandleText(this.blockHeaderHandle)} |  not found for Insert ${this.insert.handle}")
+        "Block ${dwgHandleText(this.blockHeaderHandle)} | ${this.blockName} not found for Insert ${this.insert.handle}")
     }
     let seqend = builder.cadObject(this.seqendHandle) as Seqend
     if seqend != null {
@@ -365,8 +401,9 @@ class CadPolyLineTemplate : CadEntityTemplate {
   var firstVertexHandle: i53? = null
   var lastVertexHandle: i53? = null
   var seqendHandle: i53? = null
-  // R2004+: the vertices, each once.
+  // R2004+ and DXF: the vertices (and the DXF's SEQEND), each once.
   let ownedHandles: List<i53> = List<i53>()
+  private let ownedSeen: Set<i53> = Set<i53>()
 
   constructor(polyline: Polyline) {
     super(polyline)
@@ -374,12 +411,9 @@ class CadPolyLineTemplate : CadEntityTemplate {
   }
 
   fn addOwnedHandle(handle: i53) {
-    for item in this.ownedHandles {
-      if item == handle {
-        return
-      }
+    if this.ownedSeen.add(handle) {
+      this.ownedHandles.add(handle)
     }
-    this.ownedHandles.add(handle)
   }
 
   override fn buildCore(builder: CadDocumentBuilder) {
@@ -446,20 +480,21 @@ class CadPolyLineTemplate : CadEntityTemplate {
 class CadDimensionTemplate : CadEntityTemplate {
   let dimension: Dimension
   var styleHandle: i53? = null
+  var styleName: string = ""
   var blockHandle: i53? = null
+  var blockName: string = ""
 
   constructor(dimension: Dimension) {
     super(dimension)
     this.dimension = dimension
   }
 
+  // A style that is not found, or none, is Standard, as for a text (CadTextEntityTemplate).
   override fn buildCore(builder: CadDocumentBuilder) {
     super.buildCore(builder)
-    let style = builder.dimensionStyleReference(this.styleHandle, "", this.dimension)
-    if style != null {
-      this.dimension.style = style
-    }
-    let block = builder.blockRecordReference(this.blockHandle, "", this.dimension)
+    let style = builder.dimensionStyleReference(this.styleHandle, this.styleName, this.dimension)
+    this.dimension.style = style ?? this.dimension.style ?? defaultDimensionStyle(builder)
+    let block = builder.blockRecordReference(this.blockHandle, this.blockName, this.dimension)
     if block != null {
       this.dimension.block = block
     }
@@ -470,6 +505,7 @@ class CadDimensionTemplate : CadEntityTemplate {
 class CadLeaderTemplate : CadEntityTemplate {
   let leader: Leader
   var dimStyleHandle: i53? = null
+  var dimStyleName: string = ""
   var annotationHandle: i53? = null
 
   constructor(leader: Leader) {
@@ -479,10 +515,8 @@ class CadLeaderTemplate : CadEntityTemplate {
 
   override fn buildCore(builder: CadDocumentBuilder) {
     super.buildCore(builder)
-    let style = builder.dimensionStyleReference(this.dimStyleHandle, "", this.leader)
-    if style != null {
-      this.leader.style = style
-    }
+    let style = builder.dimensionStyleReference(this.dimStyleHandle, this.dimStyleName, this.leader)
+    this.leader.style = style ?? this.leader.style ?? defaultDimensionStyle(builder)
     let annotation = builder.cadObject(this.annotationHandle) as Entity
     if annotation != null {
       this.leader.associatedAnnotation = annotation
@@ -494,6 +528,7 @@ class CadLeaderTemplate : CadEntityTemplate {
 class CadToleranceTemplate : CadEntityTemplate {
   let tolerance: Tolerance
   var dimensionStyleHandle: i53? = null
+  var dimensionStyleName: string = ""
 
   constructor(tolerance: Tolerance) {
     super(tolerance)
@@ -502,17 +537,21 @@ class CadToleranceTemplate : CadEntityTemplate {
 
   override fn buildCore(builder: CadDocumentBuilder) {
     super.buildCore(builder)
-    let style = builder.dimensionStyleReference(this.dimensionStyleHandle, "", this.tolerance)
-    if style != null {
-      this.tolerance.style = style
-    }
+    let style = builder.dimensionStyleReference(this.dimensionStyleHandle, this.dimensionStyleName, this.tolerance)
+    this.tolerance.style = style ?? this.tolerance.style ?? defaultDimensionStyle(builder)
   }
 }
+
+// The document's dimension style Standard, added when it has none: the style ACadSharp gives a new dimension, leader
+// and tolerance, which the document swaps for its own entry (CadObject.updateTable).
+fn defaultDimensionStyle(builder: CadDocumentBuilder): DimensionStyle =>
+  builder.dimensionStyles.tryAdd(DimensionStyle(dimensionStyleDefaultName))
 
 // CadShapeTemplate: a shape and its shape file, a text style that must be one.
 class CadShapeTemplate : CadEntityTemplate {
   let shape: Shape
   var shapeFileHandle: i53? = null
+  var shapeFileName: string = ""
 
   constructor(shape: Shape) {
     super(shape)
@@ -521,13 +560,13 @@ class CadShapeTemplate : CadEntityTemplate {
 
   override fn buildCore(builder: CadDocumentBuilder) {
     super.buildCore(builder)
-    let style = builder.textStyleReference(this.shapeFileHandle, "", this.shape)
+    let style = builder.textStyleReference(this.shapeFileHandle, this.shapeFileName, this.shape)
     if style != null {
       if ((i32)style.styleFlags & (i32)StyleFlags.IsShape) != 0 {
         this.shape.shapeStyle = style
       } else {
         builder.notify(NotificationType.Warning,
-          "Shape style ${dwgHandleText(this.shapeFileHandle)} |  not found")
+          "Shape style ${dwgHandleText(this.shapeFileHandle)} | ${this.shapeFileName} not found")
       }
     }
   }
@@ -537,10 +576,73 @@ class CadShapeTemplate : CadEntityTemplate {
 class CadMLineTemplate : CadEntityTemplate {
   let mLine: MLine
   var mLineStyleHandle: i53? = null
+  // The DXF's style name (DXF 2), read and not used: the style is found by its handle, as in ACadSharp.
+  var mLineStyleName: string = ""
+  // The DXF's vertex and element counts (72, 73).
+  var nVertex: i32? = null
+  var nElements: i32? = null
+  private var currentVertex: MLineVertex? = null
+  private var currentSegment: MLineSegment? = null
 
   constructor(mLine: MLine) {
     super(mLine)
     this.mLine = mLine
+  }
+
+  // TryReadVertex: a vertex group of the DXF; false for any other code. `value` reads the group's number, for the codes
+  // that have one. A coordinate before the first vertex's 11 throws, as ACadSharp's null vertex does.
+  fn tryReadVertex(code: i32, number: () => f64): bool {
+    if code == 11 {
+      let created = MLineVertex()
+      this.mLine.vertices.add(created)
+      this.currentVertex = created
+      created.position = XYZ(number(), created.position.y, created.position.z)
+      return true
+    }
+    if code == 74 {
+      let segment = MLineSegment()
+      this.vertex().segments.add(segment)
+      this.currentSegment = segment
+      return true
+    }
+    if code == 41 || code == 42 {
+      let segment = this.currentSegment
+      if segment != null {
+        if code == 41 {
+          segment.parameters.add(number())
+        } else {
+          segment.areaFillParameters.add(number())
+        }
+      }
+      return true
+    }
+    if code == 75 {
+      return true
+    }
+    if code == 21 || code == 31 {
+      let vertex = this.vertex()
+      vertex.position = withPointCoordinate(vertex.position, code, number())
+      return true
+    }
+    if code == 12 || code == 22 || code == 32 {
+      let vertex = this.vertex()
+      vertex.direction = withPointCoordinate(vertex.direction, code, number())
+      return true
+    }
+    if code == 13 || code == 23 || code == 33 {
+      let vertex = this.vertex()
+      vertex.miter = withPointCoordinate(vertex.miter, code, number())
+      return true
+    }
+    return false
+  }
+
+  private fn vertex(): MLineVertex {
+    let current = this.currentVertex
+    if current == null {
+      throw Error("Object reference not set to an instance of an object.")
+    }
+    return current
   }
 
   override fn buildCore(builder: CadDocumentBuilder) {
@@ -549,6 +651,43 @@ class CadMLineTemplate : CadEntityTemplate {
     if style != null {
       this.mLine.style = style
     }
+  }
+}
+
+// CadModelerGeometryTemplate: a region, 3D solid or body, and the SAT text a DXF holds (DXF 1 and 3).
+class CadModelerGeometryTemplate : CadEntityTemplate {
+  let geometry: ModelerGeometry
+  var acisText: string = ""
+
+  constructor(geometry: ModelerGeometry) {
+    super(geometry)
+    this.geometry = geometry
+  }
+
+  // SetAcisText, when there is text.
+  override fn buildCore(builder: CadDocumentBuilder) {
+    super.buildCore(builder)
+    if !this.acisText.isEmpty() {
+      this.geometry.acisData = acisTextData(this.acisText)
+    }
+  }
+}
+
+// CadBlockEntityTemplate: a DXF's BLOCK entity, and the handles of the entities whose owner it names.
+class CadBlockEntityTemplate : CadEntityTemplate {
+  let ownedHandles: List<i53> = List<i53>()
+
+  constructor(block: Block) {
+    super(block)
+  }
+
+  fn addOwnedHandle(handle: i53) {
+    for item in this.ownedHandles {
+      if item == handle {
+        return
+      }
+    }
+    this.ownedHandles.add(handle)
   }
 }
 
@@ -924,6 +1063,8 @@ class CadTableCellTemplate {
   var styleOverrideTemplate: CadCellStyleTemplate? = null
   var textStyleOverrideHandle: i53? = null
   var unknownHandle: i53? = null
+  // The DXF's text height of the cell's format (DXF 140 and 144), which ACadSharp reads and leaves unused.
+  var formatTextHeight: f64? = null
 
   constructor(cell: TableCell) {
     this.cell = cell
@@ -986,10 +1127,45 @@ class CadTableEntityTemplate : CadInsertTemplate {
   var cellStyleTemplate: CadCellStyleTemplate? = null
   var nullHandle: i53? = null
   var styleHandle: i53? = null
+  // The DXF's horizontal cell margin (DXF 40) and the block's owner (DXF 343), which ACadSharp reads and leaves unused.
+  var horizontalMargin: f64? = null
+  var blockOwnerHandle: i53? = null
+  // The DXF's cell being read: the last one createCell made.
+  var currentCellTemplate: CadTableCellTemplate? = null
+  private var currentCellIndex: i32 = 0
 
   constructor(table: TableEntity) {
     super(table)
     this.table = table
+  }
+
+  // CurrentCell: the cell being read, which must be there.
+  fn currentCell(): TableCell {
+    let template = this.currentCellTemplate
+    if template == null {
+      throw Error("Object reference not set to an instance of an object.")
+    }
+    return template.cell
+  }
+
+  // CreateCell: a cell of the type in the row the cells so far fill, as the DXF lists them row by row.
+  fn createCell(type: CellType) {
+    let columns = this.table.columns().count
+    if columns == 0 {
+      throw Error("Attempted to divide by zero.")
+    }
+    let rowIndex = this.currentCellIndex / columns
+    let rows = this.table.rows()
+    if rowIndex >= rows.count {
+      throw Error("Index was out of range. Must be non-negative and less than the size of the collection. (Parameter 'index')")
+    }
+    let cell = TableCell()
+    cell.type = type
+    rows[rowIndex].cells.add(cell)
+    let template = CadTableCellTemplate(cell)
+    this.currentCellTemplate = template
+    this.cellTemplates.add(template)
+    this.currentCellIndex = this.currentCellIndex + 1
   }
 
   override fn buildCore(builder: CadDocumentBuilder) {
@@ -1034,8 +1210,12 @@ class CadBlockRecordTemplate : CadTableEntryTemplate {
   // R13–R2000: the first and last entity of the block's list.
   var firstEntityHandle: i53? = null
   var lastEntityHandle: i53? = null
-  // R2004+: the block's entities.
+  // R2004+: the block's entities; a DXF's, by the owner they name.
   let ownedHandles: List<i53> = List<i53>()
+  // A DXF's BLOCK entity, and the block's entities that name no owner.
+  var blockEntityTemplate: CadBlockEntityTemplate? = null
+  let referenceTemplates: List<CadEntityTemplate> = List<CadEntityTemplate>()
+  private let ownedSeen: Set<i53> = Set<i53>()
 
   constructor(blockRecord: BlockRecord) {
     super(blockRecord)
@@ -1075,13 +1255,29 @@ class CadBlockRecordTemplate : CadTableEntryTemplate {
       for entity in builder.entityChain(first, this.lastEntityHandle ?? 0) {
         this.addEntity(entity)
       }
-      return
-    }
-    for handle in this.ownedHandles {
-      let child = builder.cadObject(handle) as Entity
-      if child != null {
-        this.addEntity(child)
+    } else {
+      let blockEntity = this.blockEntityTemplate
+      if blockEntity != null {
+        for handle in blockEntity.ownedHandles {
+          this.addOwnedHandle(handle)
+        }
       }
+      for handle in this.ownedHandles {
+        let child = builder.cadObject(handle) as Entity
+        if child != null {
+          this.addEntity(child)
+        }
+      }
+    }
+    for template in this.referenceTemplates {
+      this.addEntity(template.entity)
+    }
+  }
+
+  // OwnedObjectsHandlers is a set in ACadSharp: a handle is kept once. (The DWG reader adds to the list itself.)
+  fn addOwnedHandle(handle: i53) {
+    if this.ownedSeen.add(handle) {
+      this.ownedHandles.add(handle)
     }
   }
 

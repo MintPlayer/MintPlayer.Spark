@@ -41,7 +41,7 @@ class DxfDocumentBuilder : CadDocumentBuilder {
     let modelSpace = this.modelSpaceTemplate ?? this.addModelSpace()
     this.createMissingHandles()
     for entity in this.modelSpaceEntities {
-      modelSpace.ownedHandles.add(entity.handle)
+      modelSpace.addOwnedHandle(entity.handle)
     }
     this.registerTables()
     this.buildTables()

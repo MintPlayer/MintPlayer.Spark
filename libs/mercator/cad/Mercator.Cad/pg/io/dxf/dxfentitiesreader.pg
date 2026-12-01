@@ -1,0 +1,44 @@
+// ACadSharp's DxfEntitiesSectionReader (IO/DXF/DxfStreamReader/DxfEntitiesSectionReader.cs @4ef6c6a, MIT; see
+// libs/mercator/cad/NOTICE.md): the ENTITIES section. An entity that names no owner belongs to model space.
+//
+// Where ACadSharp differs: an entity that fails is reported with an Error notification that ends with the exception's
+// message (a notification has no exception attached), and the reader goes on from the next 0 group, as ACadSharp's
+// Failsafe default does.
+import { NotificationType } from "../notification"
+import { CadEntityTemplate } from "../documentbuilder"
+import { DxfDocumentBuilder } from "./dxfdocumentbuilder"
+import { DxfStreamReader } from "./dxfstreamreader"
+import { DxfEntityReaderBase } from "./dxfentityreader"
+
+class DxfEntitiesSectionReader : DxfEntityReaderBase {
+  constructor(reader: DxfStreamReader, builder: DxfDocumentBuilder) {
+    super(reader, builder)
+  }
+
+  // Read: each entity until ENDSEC, into its owner, model space, or the orphans the builder places.
+  override fn read() {
+    this.reader.readNext()
+    while this.reader.valueAsString() != "ENDSEC" {
+      var template: CadEntityTemplate? = null
+      try {
+        template = this.readEntity()
+      } catch (e: Error) {
+        this.builder.notify(NotificationType.Error,
+          "Error while reading an entity at line ${this.reader.position}: ${e.message}")
+        while this.reader.code != 0 {
+          this.reader.readNext()
+        }
+      }
+      let read = template
+      if read == null {
+        continue
+      }
+      this.builder.addTemplate(read)
+      if read.ownerHandle == null {
+        this.builder.modelSpaceEntities.add(read.entity)
+      } else if !this.addToOwner(read) {
+        this.builder.orphanTemplates.add(read)
+      }
+    }
+  }
+}

@@ -97,9 +97,36 @@ const builtWithoutTables = [
 
 const messages = (notifications: Notification[]) => notifications.map(n => [n.type, n.message]);
 
-// The OBJECTS section is not read yet: the table entries' reactors and the root dictionary are not found.
+// The OBJECTS section is not read yet: the table entries' reactors, the underlay's definition, the tables' style and
+// the root dictionary are not found.
 const objectsUnread = (n: Notification) =>
-  /^Reactor with handle \d+ not found$/.test(n.message) || n.message === 'The root dictionary could not be found.';
+  /^Reactor with handle \d+ not found$/.test(n.message) ||
+  /^UnderlayDefinition not found for \d+$/.test(n.message) ||
+  /^\[TableStyle\] \d+ not found for table with handle \d+$/.test(n.message) ||
+  n.message === 'The root dictionary could not be found.';
+
+// What ACadSharp reports for each sample too, in reading order:
+// - the polyface mesh's vertex count (DXF 71), which it has no member for;
+// - the first table's vertical cell margin (DXF 41), which its readTableEntity does not take; the binary DXF's value
+//   as .NET prints the double;
+// - from R2007, a cell value's buffer (DXF 92 and 310), which its readCadValue does not take;
+// - the shape, whose name (DXF 2) it looks up as the shape file's text style (CadShapeTemplate).
+function reportedByACadSharp(twin: string, binary: boolean) {
+  return [
+    [NotificationType.None, '[AcDbPolyFaceMesh] Unhandled dxf code 71 with value 5'],
+    [
+      NotificationType.None,
+      `[AcDbTable] Unhandled dxf code 41 with value ${binary ? '0.03419820493727295' : '0.034198204937273'}`,
+    ],
+    ...(twin >= 'AC1021'
+      ? [
+          [NotificationType.None, 'Unhandled dxf code 92 value 16 at readCadValue method.'],
+          [NotificationType.None, 'Unhandled dxf code 310 value System.Byte[] at readCadValue method.'],
+        ]
+      : []),
+    [NotificationType.Warning, 'TextStyle table reference with handle:  | name: MY-SHAPE not found for SHAPE with handle 2185'],
+  ];
+}
 
 function classRows(classes: DxfClassCollection): string[] {
   const rows: string[] = [];
@@ -214,7 +241,7 @@ describe('DXF reader (dxfreader.pg, TypeScript build)', () => {
     for (const twin of twins) {
       const file = readFileSync(join(samples!, `sample_${twin}_ascii.dxf`));
       const { document, notifications } = readDxf(file);
-      expect(notifications.filter(n => !objectsUnread(n)), twin).toEqual([]);
+      expect(messages(notifications.filter(n => !objectsUnread(n))), twin).toEqual(reportedByACadSharp(twin, false));
       expect(document.header.versionString, twin).toBe(twin);
       const expected = readDxfHeader(new TextDecoder(twin >= 'AC1021' ? 'utf-8' : 'windows-1252').decode(file));
       for (const name of headerVariableNames()) {
@@ -238,7 +265,9 @@ describe('DXF reader (dxfreader.pg, TypeScript build)', () => {
     for (const twin of twins) {
       const ascii = readDxf(readFileSync(join(samples!, `sample_${twin}_ascii.dxf`)));
       const binary = readDxf(readFileSync(join(samples!, `sample_${twin}_binary.dxf`)));
-      expect(binary.notifications.filter(n => !objectsUnread(n)), twin).toEqual([]);
+      expect(messages(binary.notifications.filter(n => !objectsUnread(n))), twin).toEqual(
+        reportedByACadSharp(twin, true),
+      );
       // Each twin was saved on its own, the binary a second or two after the ASCII (2.001 s for R2007): the update
       // dates and the editing times differ by that, and each save has its own $VERSIONGUID and $HANDSEED.
       for (const name of headerVariableNames()) {

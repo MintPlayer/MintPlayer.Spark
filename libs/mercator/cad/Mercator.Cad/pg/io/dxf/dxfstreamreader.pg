@@ -10,6 +10,8 @@
 //   where .NET's StreamReader switches to UTF-8 on the first read. No other mark is looked for.
 // - valueAsString of a number is Polyglot's text of it, which for a double differs from .NET's ("1E-05"); only
 //   notifications print it.
+// - A reader can look ahead: mark where it is, read on, and reset to the mark. The entity readers use it to find an
+//   entity's class before they read it (dxfentityreader.pg), where ACadSharp's replace the object as they go.
 import { Bytes, BinaryReader } from "std.binary"
 import { Encoding } from "std.encoding"
 import { Math } from "std.math"
@@ -53,6 +55,10 @@ fn isBinaryDxf(data: Bytes): bool {
   }
   return Encoding.ascii().decodeRange(data, 0, length) == dxfBinarySentinel
 }
+
+// Where a reader is: the current group, and where the next one starts.
+record DxfReaderMark(next: i32, position: i32, code: i32, valueType: GroupCodeValueType, valueRaw: string,
+  kind: DxfValueKind, text: string, number: f64, integer: i32, long: i64, handle: i53, flag: bool, chunk: Bytes?)
 
 // DxfStreamReaderBase: the current group, and the conversions of its value.
 abstract class DxfStreamReader {
@@ -115,6 +121,35 @@ abstract class DxfStreamReader {
       }
     }
     return this.valueAsString() == entry
+  }
+
+  // Where the next group starts: the text reader's cursor, the binary reader's position.
+  open fn nextOffset(): i32 => this.cursor
+
+  open fn seekNext(offset: i32) {
+    this.cursor = offset
+  }
+
+  // The current group and where the next one starts, for reset.
+  fn mark(): DxfReaderMark => DxfReaderMark(this.nextOffset(), this.position, this.code, this.valueType,
+    this.valueRaw, this.kind, this.text, this.number, this.integer, this.long, this.handle, this.flag, this.chunk)
+
+  // Back to a mark: its group is the current one again, and the next read gives the group after it.
+  fn reset(mark: DxfReaderMark) {
+    this.seekNext(mark.next)
+    this.position = mark.position
+    this.code = mark.code
+    this.valueType = mark.valueType
+    this.valueRaw = mark.valueRaw
+    this.kind = mark.kind
+    this.text = mark.text
+    this.number = mark.number
+    this.integer = mark.integer
+    this.long = mark.long
+    this.handle = mark.handle
+    this.flag = mark.flag
+    this.chunk = mark.chunk
+    this.shownText = null
   }
 
   // ExpectedCode: the next group, which must have `expected` as its code.
@@ -515,6 +550,12 @@ open class DxfBinaryReader : DxfStreamReader {
   override fn readNext() {
     super.readNext()
     this.position = this.reader.position
+  }
+
+  override fn nextOffset(): i32 => this.reader.position
+
+  override fn seekNext(offset: i32) {
+    this.reader.position = offset
   }
 
   override fn readCode(): i32 => (i32)this.reader.readI16()

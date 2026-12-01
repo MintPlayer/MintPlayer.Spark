@@ -95,4 +95,68 @@ class CadValue {
   var valueType: CadValueType = CadValueType.Unknown
 
   fn isEmpty(): bool => (this.flags & 1) != 0
+
+  // SetValue(object): the value, when it is of the value's type, a point converted to the type's 2D or 3D; any value
+  // for Unknown. Another value, or one of a buffer type, throws InvalidOperationException's message.
+  fn setValue(data: CadValueData) {
+    let type = this.valueType
+    if type == CadValueType.Unknown {
+      this.value = data
+      return
+    }
+    if type == CadValueType.Point2D || type == CadValueType.Point3D {
+      let point = cadValuePoint(data)
+      if point != null {
+        this.value = if type == CadValueType.Point2D {
+          CadValuePoint2D(XY(point.x, point.y))
+        } else {
+          CadValuePoint3D(point)
+        }
+        return
+      }
+    } else if cadValueOfType(data, type) {
+      this.value = data
+      return
+    }
+    throw Error("Operation is not valid due to the current state of the object.")
+  }
+
+  // SetValue(object, CadValueType): the type, then the value.
+  fn setTypedValue(data: CadValueData, type: CadValueType) {
+    this.valueType = type
+    this.setValue(data)
+  }
+}
+
+// A 2D or 3D point's value as 3D, a 2D one's Z 0 (IVector.Convert); null for any other value.
+fn cadValuePoint(data: CadValueData?): XYZ? {
+  if data == null {
+    return null
+  }
+  return match data {
+    CadValuePoint2D(point) => XYZ(point.x, point.y, 0.0),
+    CadValuePoint3D(point) => point,
+    _ => null
+  }
+}
+
+// Whether the value is of the type, as SetValue takes it: General takes a string, Handle an object.
+fn cadValueOfType(data: CadValueData, type: CadValueType): bool => match data {
+  CadValueLong(value) => type == CadValueType.Long,
+  CadValueDouble(value) => type == CadValueType.Double,
+  CadValueString(value) => type == CadValueType.String || type == CadValueType.General,
+  CadValueDate(value) => type == CadValueType.Date,
+  CadValueObject(value) => type == CadValueType.Handle,
+  _ => false
+}
+
+// `value.Value as string`: the value's text, or null for none or another value.
+fn cadValueText(data: CadValueData?): string? {
+  if data == null {
+    return null
+  }
+  return match data {
+    CadValueString(text) => text,
+    _ => null
+  }
 }

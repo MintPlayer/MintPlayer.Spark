@@ -4,8 +4,8 @@
 // Where ACadSharp differs:
 // - The whole file is one Bytes buffer, and the notifications come back with the document, in the order they were
 //   raised; ACadSharp reads a stream and raises them as events.
-// - The BLOCKS, ENTITIES, OBJECTS and ACDSDATA sections are skipped for now; their readers come next. No data
-//   storage is built (BuildDataStorage).
+// - The OBJECTS and ACDSDATA sections are skipped for now; their readers come next. No data storage is built
+//   (BuildDataStorage).
 // - A header variable whose values the next variable cuts short keeps its value, with the warning. ACadSharp sets a
 //   one-value variable to 0, false or null there, and warns for a point.
 // - The unsupported-version error names the version as ACadSharp's enum prints it, AC1009.
@@ -28,6 +28,8 @@ import { Notification, NotificationType } from "../notification"
 import { DxfValue, headerVariable } from "./dxfmap"
 import { DxfDocumentBuilder } from "./dxfdocumentbuilder"
 import { DxfTablesSectionReader } from "./dxftablesreader"
+import { DxfBlockSectionReader } from "./dxfblocksreader"
+import { DxfEntitiesSectionReader } from "./dxfentitiesreader"
 import {
   DxfBinaryReader, DxfBinaryReaderAC1009, DxfStreamReader, DxfTextReader, DxfValueKind, dxfByte, isBinaryDxf
 } from "./dxfstreamreader"
@@ -92,7 +94,11 @@ class DxfReader {
         this.readClasses(document.classes)
       } else if section == "TABLES" {
         DxfTablesSectionReader(this.goToSection("TABLES"), builder).read()
-      } else if section == "BLOCKS" || section == "ENTITIES" || section == "OBJECTS" || section == "ACDSDATA" {
+      } else if section == "BLOCKS" {
+        DxfBlockSectionReader(this.goToSection("BLOCKS"), builder).read()
+      } else if section == "ENTITIES" {
+        DxfEntitiesSectionReader(this.goToSection("ENTITIES"), builder).read()
+      } else if section == "OBJECTS" || section == "ACDSDATA" {
         this.skipSection(reader)
       } else {
         this.notify("Section not implemented ${section}", NotificationType.NotImplemented)

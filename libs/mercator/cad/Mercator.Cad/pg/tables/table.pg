@@ -88,6 +88,16 @@ class Table<T: TableEntry> : CadObject {
     return true
   }
 
+  // TryAdd: the entry with the same name, or else the entry, added.
+  fn tryAdd(entry: T): T {
+    let known = this.get(entry.name)
+    if known != null {
+      return known
+    }
+    this.add(entry)
+    return entry
+  }
+
   // createName: the first of prefix0, prefix1, … that no entry has.
   fn createName(prefix: string): string {
     var i = 0

@@ -9,7 +9,8 @@
 // - A wire and a silhouette are classes nested by name (ModelerWire, ModelerSilhouette), as Polyglot nests none.
 // - BODY's class is Body, ACadSharp's CadBody.
 // - No ACIS data is null, where ACadSharp's is an empty array.
-// - No transform (ApplyTransform) and no SetAcisText yet: the library does not write.
+// - No transform (ApplyTransform) yet: the library does not write. SetAcisText is acisTextData, which the DXF reader's
+//   template uses.
 import "std.strings"
 import { List } from "std.collections"
 import { Bytes } from "std.binary"
@@ -46,6 +47,33 @@ fn mirrorAcis(data: Bytes): Bytes {
   for i in 0..data.length {
     let b = (i32)data[i]
     result[i] = (if b > 0x20 && b < 0x7F { (u8)(0x9F - b) } else { data[i] })
+  }
+  return result
+}
+
+// SetAcisText: SAT text as the ACIS data, its ASCII bytes; null for none. Text that does not start with a digit (past
+// white space) is encoded, and is mirrored first (AcisEncryption.Decode). A character past ASCII becomes '?', as
+// Encoding.ASCII.GetBytes makes it.
+fn acisTextData(text: string): Bytes? {
+  if text.isEmpty() {
+    return null
+  }
+  var encoded = false
+  for i in 0..text.len() {
+    let c = text.codePointAt(i)
+    if c <= 0x20 {
+      continue
+    }
+    encoded = c < 0x30 || c > 0x39
+    break
+  }
+  let result = Bytes(text.len())
+  for i in 0..text.len() {
+    var c = text.codePointAt(i)
+    if encoded && c > 0x20 && c < 0x7F {
+      c = 0x9F - c
+    }
+    result[i] = (if c > 0x7F { 0x3Fu8 } else { (u8)c })
   }
   return result
 }
