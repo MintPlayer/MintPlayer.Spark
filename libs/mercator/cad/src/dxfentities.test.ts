@@ -51,37 +51,15 @@ function entities(document: any): Map<number, any> {
 // Why an entity's member differs between the DXF and the DWG twin; null when it should not.
 function knownDifference(type: string, key: string, dxf: any, dwg: any): string | null {
   const member = `${type}.${key}`;
-  // The OBJECTS section is not read yet.
-  if (['MLine.style', 'MultiLeader.style', 'PdfUnderlay.definition', 'RasterImage.definition', 'RasterImage.reactor'].includes(member)) {
-    return 'objects unread';
-  }
-  // What ACadSharp's DXF reader does: the reader is faithful to it.
-  // - An attribute's second 280 (the lock flag) is read as its version, and the lock flag is not read.
-  if ((type === 'AttributeDefinition' || type === 'AttributeEntity') && (key === 'version' || key === 'isLocked')) {
-    return 'acadsharp: attribute 280';
-  }
-  // - readHatch starts a seed point at every 10, the elevation point's too; passes the style (75) over; and
-  //   readPattern reads the group after the last pattern line, the pixel size (47) when it follows.
-  if (member === 'Hatch.seedPoints' || member === 'Hatch.style' || member === 'Hatch.pixelSize') return `acadsharp: ${member}`;
-  // - The SEQEND after an insert's attributes is not the insert's.
-  if (member === 'Insert.seqend') return 'acadsharp: insert seqend';
-  // - DxfProperty converts no color of DXF 91 (a multileader's line color), which keeps its default, ByLayer.
-  if (member === 'MultiLeader.lineColor') return 'acadsharp: multileader line color';
-  // - The shape's name (DXF 2) is looked up as its style, and the shape number is not in the DXF.
-  if (member === 'Shape.shapeStyle' || member === 'Shape.shapeIndex') return 'acadsharp: shape name';
-  // - A tolerance's text keeps its caret escapes: the mapper sets the value as read.
-  if (member === 'Tolerance.text') return 'acadsharp: caret escapes';
-  // - DXF 441 is read as an alpha value (0 is ByBlock), where the DWG reader takes the DWG's as the transparency.
-  if (member === 'MText.backgroundTransparency') return 'acadsharp: background transparency';
-  // What ACadSharp's DWG reader does: an entity whose color is ByBlock is opaque (ReadEnColor, size 0), and a color
-  // book's color is ByBlock, the book color being an object of its own.
-  if (key === 'transparency' && dwg.color.value === 0) return 'acadsharp dwg: ByBlock is opaque';
-  if (key === 'color' && dwg.color.value === 0 && dxf.color.isTrueColor) return 'acadsharp dwg: book color';
+  // ACadSharp's own DXF and DWG defects are fixed in the readers (owner, 2026-12-01), each where its twin shows it.
   // What AutoCAD's DXF leaves out where it is the default, which reads as ACadSharp's own default.
   if (key === 'lineSpacingStyle' && type.startsWith('Dimension')) return 'dxf: no 72';
   if (member === 'Leader.arrowHeadEnabled') return 'dxf: no 71';
   if (member === 'Tolerance.direction') return 'dxf: no 11';
   // What the DXF and the DWG hold otherwise.
+  // - A shape: the DXF names it (2), the DWG numbers it in its shape file and names the file. Which file holds the
+  //   name, and its number there, only the shape files tell.
+  if (member === 'Shape.shapeName' || member === 'Shape.shapeStyle' || member === 'Shape.shapeIndex') return 'format: shape';
   // - A disabled gradient's colors and name: the DXF keeps them in the extended data only.
   if (member === 'Hatch.gradientColor') return 'format: gradient';
   // - A leader's hook line end is a vertex in the DXF; from R2010 the DWG has no text size.
@@ -117,13 +95,9 @@ describe('DXF entities (dxfentityreader.pg, TypeScript build)', () => {
     for (const twin of twins) {
       const dxf = entities(readDxf(readFileSync(join(samples!, `sample_${twin}_ascii.dxf`))).document);
       const dwg = entities(readDwg(readFileSync(join(samples!, `sample_${twin}.dwg`))).document);
-      // AutoCAD's separate saves renumbered an MTEXT and two INSERTs: they pair in order. The DWG's two SEQENDs of the
-      // inserts with attributes are not the inserts' in the DXF (see Insert.seqend).
+      // AutoCAD's separate saves renumbered an MTEXT and two INSERTs: they pair in order.
       const onlyDxf = [...dxf.keys()].filter(h => !dwg.has(h)).sort((x, y) => x - y);
-      const onlyDwg = [...dwg.keys()].filter(h => !dxf.has(h)).sort((x, y) => x - y);
-      const seqends = onlyDwg.filter(h => dwg.get(h).constructor.name === 'Seqend');
-      const renumbered = onlyDwg.filter(h => !seqends.includes(h));
-      expect(seqends.length, twin).toBe(2);
+      const renumbered = [...dwg.keys()].filter(h => !dxf.has(h)).sort((x, y) => x - y);
       expect(onlyDxf.map(h => dxf.get(h).constructor.name), twin).toEqual(['MText', 'Insert', 'Insert']);
       expect(renumbered.map(h => dwg.get(h).constructor.name), twin).toEqual(['MText', 'Insert', 'Insert']);
       const pairs: [any, any][] = [...dxf].filter(([h]) => dwg.has(h)).map(([h, e]) => [e, dwg.get(h)]);
@@ -151,20 +125,9 @@ describe('DXF entities (dxfentityreader.pg, TypeScript build)', () => {
       }
     }
     expect(mismatches).toEqual([]);
-    expect(compared).toBe(6 * 359);
+    expect(compared).toBe(6 * 361);
     // The known differences, member by member over the six twins; a change here is a change in the reader.
     expect(Object.fromEntries([...known].sort())).toEqual({
-      'acadsharp dwg: ByBlock is opaque': 50,
-      'acadsharp dwg: book color': 5,
-      'acadsharp: Hatch.pixelSize': 18,
-      'acadsharp: Hatch.seedPoints': 48,
-      'acadsharp: Hatch.style': 48,
-      'acadsharp: attribute 280': 72,
-      'acadsharp: background transparency': 10,
-      'acadsharp: caret escapes': 12,
-      'acadsharp: insert seqend': 12,
-      'acadsharp: multileader line color': 90,
-      'acadsharp: shape name': 12,
       'dxf: no 11': 18,
       'dxf: no 71': 6,
       'dxf: no 72': 66,
@@ -172,10 +135,10 @@ describe('DXF entities (dxfentityreader.pg, TypeScript build)', () => {
       'format: column height': 4,
       'format: gradient': 40,
       'format: leader': 12,
+      'format: shape': 18,
       'format: spline': 40,
       'format: table': 18,
       'format: wipeout': 6,
-      'objects unread': 126,
     });
   });
 

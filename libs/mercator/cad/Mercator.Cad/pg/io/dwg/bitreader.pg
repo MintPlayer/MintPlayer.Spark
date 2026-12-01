@@ -10,7 +10,7 @@ import { Encoding } from "std.encoding"
 import "std.strings"
 import { ACadVersion, DwgReferenceType, ObjectType } from "../../types"
 import { XY, XYZ, axisZ } from "../../math/points"
-import { Color, Transparency, colorByBlock, colorByLayer, transparencyByLayer, transparencyOpaque } from "../../color"
+import { Color, Transparency, colorByBlock, transparencyByLayer } from "../../color"
 import { encodingForDwgIndex } from "../../text/codepages"
 import { ElapsedTime, JulianDate } from "../../time"
 
@@ -374,15 +374,7 @@ open class DwgBitReader {
   // (ReadCmColor(useTextStream: R2004Pre)).
   fn readFullCmColor(names: DwgBitReader? = null): Color {
     this.readBitShort()
-    let rgb = (u32)this.readBitLong()
-    var color = colorByBlock
-    if rgb == 0xC0000000u32 {
-      color = colorByLayer
-    } else if (rgb & 0x01000000u32) != 0u32 {
-      color = Color.fromIndex((i16)(rgb & 0xFFu32))
-    } else {
-      color = Color.fromRgb((u8)(rgb >> 16), (u8)(rgb >> 8), (u8)rgb)
-    }
+    let color = Color.fromCmValue((u32)this.readBitLong())
     let id = (i32)this.readByte()
     let text: DwgBitReader = names ?? this
     if (id & 1) == 1 && text.isEmpty == false {
@@ -605,13 +597,12 @@ open class DwgBitReaderAC18 : DwgBitReaderAC15 {
 
   override fn readCmColor(names: DwgBitReader? = null): Color => this.readFullCmColor(names)
 
-  // ENC: BS size and flags. 0x4000 a book color (ByBlock here), 0x8000 a true color in a BL, else the index in the
-  // low 12 bits; 0x2000 a transparency BL after it.
+  // ENC: BS size and flags. 0x4000 a book color (ByBlock here; the entity's template finds its DBCOLOR), 0x8000 a true
+  // color in a BL, else the index in the low 12 bits; 0x2000 a transparency BL after it, which is ByLayer without it.
+  // A size of 0 is index 0, ByBlock, without a transparency: ACadSharp's makes it opaque, where the DXF twins hold no
+  // transparency (440) for those entities.
   override fn readEnColor(): EnColor {
     let size = (i32)this.readBitShort()
-    if size == 0 {
-      return EnColor(colorByBlock, transparencyOpaque, false)
-    }
     let flags = size & 0xFF00
     var color = colorByBlock
     var isBookColor = false

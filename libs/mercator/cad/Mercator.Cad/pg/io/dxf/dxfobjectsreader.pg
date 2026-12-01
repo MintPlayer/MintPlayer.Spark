@@ -1,0 +1,625 @@
+// ACadSharp's DxfObjectsSectionReader (IO/DXF/DxfStreamReader/DxfObjectsSectionReader.cs @4ef6c6a, MIT; see
+// libs/mercator/cad/NOTICE.md): the OBJECTS section, one object at a time, from its 0 group up to the next one, into
+// its template.
+//
+// Where ACadSharp differs:
+// - The types are the model's, the ones the DWG reader reads (io/dwg/objectreader.pg): DICTIONARY,
+//   ACDBDICTIONARYWDFLT, ACDBPLACEHOLDER, DBCOLOR, DICTIONARYVAR, GROUP, IMAGEDEF, IMAGEDEF_REACTOR, LAYOUT,
+//   MLEADERSTYLE, MLINESTYLE, PDFDEFINITION, PLOTSETTINGS, RASTERVARIABLES, SCALE, SORTENTSTABLE, TABLESTYLE and
+//   XRECORD. ACadSharp also reads the annotation scale context data, DIMASSOC, ACAD_EVALUATION_GRAPH, MATERIAL,
+//   VISUALSTYLE, SPATIAL_FILTER, GEODATA, WIPEOUTVARIABLES, ACAD_PROXY_OBJECT, FIELD, FIELDLIST, the dynamic block
+//   parameters, grips and actions, and ACDB_BLOCKREPRESENTATION_DATA; the model has none of them, so they read as any
+//   unknown object, as in the DWG reader.
+// - TABLECONTENT reads as an unknown object, as the DWG reader reads it (ACadSharp's DWG reader does not read it
+//   either). ACadSharp's DXF reader of it runs past its object's end: in every sample twin it reads on through the
+//   TABLEGEOMETRY, DATATABLE, DICTIONARY and ACDB_BLOCKREPRESENTATION_DATA objects after it, which its document then
+//   lacks (sample_AC1018: dictionaries 75A, 760, ABE and AC9, which its DWG read has), with over 3,000 "Unhandled"
+//   notifications per file. Nothing reads its object: ACadSharp's template builds it as an orphan.
+// - Unknown objects are not kept (KeepUnknownEntities, which ACadSharp's reader tests here in place of
+//   KeepUnknownNonGraphicalObjects), so their groups are passed over.
+// - A plot settings scale (DXF 142, 143) of 0 or less and a shade plot DPI (78) under 100 are refused with
+//   ACadSharp's error notification, and the default is kept: the model's fields are plain, where ACadSharp's setters
+//   throw.
+// - The model's book color keeps its name as a field: the name a DXF 430 sets is the one ACadSharp's getter gives,
+//   the book's name and the color's joined by "$".
+// - An XRecord value is kept as the stream reader read it, as ACadSharp's Value is, but for a DXF 280–289: a byte, as
+//   the DWG reader reads it, where ACadSharp's keeps a short. A 160–169 is a long, kept as its unsigned bits
+//   (XRecordInt64).
+// - A notification for an unhandled sort table group names the code, where ACadSharp's names its value type.
+// The DXF's meaning where ACadSharp's reads it otherwise (owner, 2026-12-01: fix them); the DWG twins show each:
+// - A table style's cell styles are the older format's rows, data, title and header, as in the DWG; its 62 is a row's
+//   text color, 90, 91 and 1 its value's data type, unit type and format string, and 284–289 its borders' visibility
+//   (readTableStyle).
+// - A multiline style's 62 after an element's 49 is the element's color (readMLineStyle).
+import { Bytes } from "std.binary"
+import "std.strings"
+import { XYZ } from "../../math/points"
+import { Color } from "../../color"
+import { LineWeightType } from "../../lineweight"
+import {
+  CadDictionary, CadDictionaryWithDefault, DictionaryCloningFlags, UnknownNonGraphicalObject
+} from "../../cadobject"
+import { Group } from "../../objects/group"
+import { ImageDefinition, ImageDefinitionReactor, RasterVariables } from "../../objects/imagedefinition"
+import { Layout, PlotSettings } from "../../objects/layout"
+import { MLineStyle } from "../../objects/mlinestyle"
+import { MultiLeaderStyle } from "../../objects/multileaderstyle"
+import { AcdbPlaceHolder, BookColor, DictionaryVariable, Scale, SortEntitiesTable } from "../../objects/smallobjects"
+import { CellAlignmentType, TableStyle } from "../../objects/tablestyle"
+import { PdfUnderlayDefinition } from "../../objects/underlaydefinition"
+import {
+  GroupCodeValueType, XRecord, XRecordBool, XRecordByte, XRecordChunk, XRecordHandle, XRecordInt16, XRecordInt32,
+  XRecordInt64,
+  XRecordPoint, XRecordReal, XRecordString, XRecordValue
+} from "../../objects/xrecord"
+import { NotificationType } from "../notification"
+import {
+  CadDictionaryTemplate, CadDictionaryWithDefaultTemplate, CadGroupTemplate, CadLayoutTemplate, CadMLeaderStyleTemplate,
+  CadMLineStyleTemplate, CadSortEntitiesTableTemplate, CadTableStyleTemplate, CadTemplate, CadXRecordTemplate,
+  MLineStyleElementTemplate, SortEntryTemplate
+} from "../documentbuilder"
+import { DxfMap } from "./dxfmap"
+import {
+  acdbPlaceHolderDxfMap, bookColorDxfMap, cadDictionaryDxfMap, cadDictionaryWithDefaultDxfMap, dictionaryVariableDxfMap,
+  groupDxfMap, imageDefinitionDxfMap, imageDefinitionReactorDxfMap, layoutDxfMap, mLineStyleDxfMap,
+  multiLeaderStyleDxfMap, pdfUnderlayDefinitionDxfMap, plotSettingsDxfMap, rasterVariablesDxfMap, scaleDxfMap,
+  tableStyleDxfMap, xRecordDxfMap
+} from "./dxfmaps"
+import { DxfDocumentBuilder } from "./dxfdocumentbuilder"
+import { DxfStreamReader, DxfValueKind } from "./dxfstreamreader"
+import { DxfSectionReaderBase, withCoordinate2, withCoordinate3 } from "./dxfsectionreader"
+
+class DxfObjectsSectionReader : DxfSectionReaderBase {
+  constructor(reader: DxfStreamReader, builder: DxfDocumentBuilder) {
+    super(reader, builder)
+  }
+
+  // Read: each object until ENDSEC. An object that fails is dropped from where it failed, up to the next 0.
+  override fn read() {
+    this.reader.readNext()
+    while this.reader.valueAsString() != "ENDSEC" {
+      var template: CadTemplate? = null
+      try {
+        template = this.readObject()
+      } catch (e: Error) {
+        this.builder.notify(NotificationType.Error,
+          "Error while reading an object at line ${this.reader.position}: ${e.message}")
+        while this.reader.code != 0 {
+          this.reader.readNext()
+        }
+      }
+      if template != null {
+        this.builder.addTemplate(template)
+      }
+    }
+  }
+
+  // readObjectCodes: the object's groups up to the next 0. The object's reader takes each first, then the groups
+  // every object has. A reader that sets lockPointer has read on to the group to take next.
+  private fn readObjectCodes<T>(template: CadTemplate, map: DxfMap<T>, readCode: () => bool): CadTemplate {
+    this.reader.readNext()
+    while this.reader.code != 0 {
+      if !readCode() {
+        if this.readCommonCodes(template, map) {
+          continue
+        }
+      }
+      if this.lockPointer {
+        this.lockPointer = false
+        continue
+      }
+      if this.reader.code != 0 {
+        this.reader.readNext()
+      }
+    }
+    return template
+  }
+
+  private fn readObject(): CadTemplate? {
+    this.currentSubclass = ""
+    let name = this.reader.valueAsString()
+    if name == "ACDBPLACEHOLDER" {
+      let placeHolder = AcdbPlaceHolder()
+      return this.readObjectCodes(CadTemplate(placeHolder), acdbPlaceHolderDxfMap,
+        () => this.tryAssign(placeHolder, acdbPlaceHolderDxfMap))
+    }
+    if name == "DBCOLOR" {
+      let color = BookColor()
+      return this.readObjectCodes(CadTemplate(color), bookColorDxfMap, () => this.readBookColor(color))
+    }
+    if name == "DICTIONARY" {
+      let dictionary = CadDictionary()
+      let template = CadDictionaryTemplate(dictionary)
+      return this.readObjectCodes(template, cadDictionaryDxfMap,
+        () => this.readDictionary(template, dictionary, cadDictionaryDxfMap))
+    }
+    if name == "ACDBDICTIONARYWDFLT" {
+      let dictionary = CadDictionaryWithDefault()
+      let template = CadDictionaryWithDefaultTemplate(dictionary)
+      return this.readObjectCodes(template, cadDictionaryWithDefaultDxfMap,
+        () => this.readDictionaryWithDefault(template, dictionary))
+    }
+    if name == "LAYOUT" {
+      let layout = Layout()
+      let template = CadLayoutTemplate(layout)
+      return this.readObjectCodes(template, layoutDxfMap, () => this.readLayout(template, layout))
+    }
+    if name == "PLOTSETTINGS" {
+      let settings = PlotSettings()
+      return this.readObjectCodes(CadTemplate(settings), plotSettingsDxfMap,
+        () => this.readPlotSettings(settings, plotSettingsDxfMap))
+    }
+    if name == "IMAGEDEF" {
+      let definition = ImageDefinition()
+      return this.readObjectCodes(CadTemplate(definition), imageDefinitionDxfMap,
+        () => this.tryAssign(definition, imageDefinitionDxfMap))
+    }
+    if name == "DICTIONARYVAR" {
+      let variable = DictionaryVariable()
+      return this.readObjectCodes(CadTemplate(variable), dictionaryVariableDxfMap,
+        () => this.tryAssign(variable, dictionaryVariableDxfMap))
+    }
+    if name == "PDFDEFINITION" {
+      let definition = PdfUnderlayDefinition()
+      return this.readObjectCodes(CadTemplate(definition), pdfUnderlayDefinitionDxfMap,
+        () => this.tryAssign(definition, pdfUnderlayDefinitionDxfMap))
+    }
+    if name == "SORTENTSTABLE" {
+      return this.readSortEntitiesTable()
+    }
+    if name == "IMAGEDEF_REACTOR" {
+      let reactor = ImageDefinitionReactor()
+      return this.readObjectCodes(CadTemplate(reactor), imageDefinitionReactorDxfMap,
+        () => this.tryAssign(reactor, imageDefinitionReactorDxfMap))
+    }
+    if name == "RASTERVARIABLES" {
+      let variables = RasterVariables()
+      return this.readObjectCodes(CadTemplate(variables), rasterVariablesDxfMap,
+        () => this.tryAssign(variables, rasterVariablesDxfMap))
+    }
+    if name == "GROUP" {
+      let group = Group()
+      let template = CadGroupTemplate(group)
+      return this.readObjectCodes(template, groupDxfMap, () => this.readGroup(template, group))
+    }
+    if name == "SCALE" {
+      let scale = Scale()
+      return this.readObjectCodes(CadTemplate(scale), scaleDxfMap, () => this.readScale(scale))
+    }
+    if name == "MLINESTYLE" {
+      let style = MLineStyle()
+      let template = CadMLineStyleTemplate(style)
+      return this.readObjectCodes(template, mLineStyleDxfMap, () => this.readMLineStyle(template, style))
+    }
+    if name == "MLEADERSTYLE" {
+      let style = MultiLeaderStyle()
+      let template = CadMLeaderStyleTemplate(style)
+      return this.readObjectCodes(template, multiLeaderStyleDxfMap, () => this.readMLeaderStyle(template, style))
+    }
+    if name == "TABLESTYLE" {
+      let style = TableStyle()
+      let template = CadTableStyleTemplate(style)
+      return this.readObjectCodes(template, tableStyleDxfMap, () => this.readTableStyle(template, style))
+    }
+    if name == "XRECORD" {
+      let xRecord = XRecord()
+      let template = CadXRecordTemplate(xRecord)
+      return this.readObjectCodes(template, xRecordDxfMap, () => this.readXRecord(template, xRecord))
+    }
+    return this.readUnknownObject(name)
+  }
+
+  // The default case: an object of a class the file declares is read as an unknown object, which is not kept;
+  // without a class, nothing is. Either way its groups are passed over.
+  private fn readUnknownObject(name: string): CadTemplate? {
+    var template: CadTemplate? = null
+    let dxfClass = this.builder.document.classes.getByName(name)
+    if dxfClass != null {
+      this.builder.notify(NotificationType.NotImplemented,
+        "NonGraphicalObject not supported read as an UnknownNonGraphicalObject: ${name}")
+      template = CadTemplate(UnknownNonGraphicalObject(dxfClass.dxfName))
+    } else {
+      this.builder.notify(NotificationType.NotImplemented, "UnknownNonGraphicalObject not supported: ${name}")
+    }
+    // ACadSharp's do-while reads at least one group past the first.
+    this.reader.readNext()
+    while true {
+      this.reader.readNext()
+      if this.reader.code == 0 {
+        break
+      }
+    }
+    return template
+  }
+
+  // readBookColor: the name (430), "book$color".
+  private fn readBookColor(color: BookColor): bool {
+    if this.reader.code == 430 {
+      setBookColorName(color, this.reader.valueAsString())
+      return true
+    }
+    return this.tryAssign(color, bookColorDxfMap)
+  }
+
+  // readDictionary: the flags, then each entry's name (3) and handle (350 soft, 360 hard).
+  private fn readDictionary<T: CadDictionary>(template: CadDictionaryTemplate, dictionary: T, map: DxfMap<T>): bool {
+    let code = this.reader.code
+    if code == 280 {
+      dictionary.hardOwnerFlag = this.reader.valueAsBool()
+      return true
+    }
+    if code == 281 {
+      dictionary.cloningFlags = (DictionaryCloningFlags)(i32)this.reader.valueAsShort()
+      return true
+    }
+    if code == 3 {
+      template.addEntry(this.reader.valueAsString(), null)
+      return true
+    }
+    if code == 350 || code == 360 {
+      template.setLastEntryHandle(this.reader.valueAsHandle())
+      return true
+    }
+    return this.tryAssign(dictionary, map)
+  }
+
+  // readDictionaryWithDefault: the default entry (340), then the map, then the dictionary's codes.
+  private fn readDictionaryWithDefault(template: CadDictionaryWithDefaultTemplate,
+    dictionary: CadDictionaryWithDefault): bool {
+    if this.reader.code == 340 {
+      template.defaultEntryHandle = this.reader.valueAsHandle()
+      return true
+    }
+    if this.tryAssign(dictionary, cadDictionaryWithDefaultDxfMap) {
+      return true
+    }
+    return this.readDictionary(template, dictionary, cadDictionaryWithDefaultDxfMap)
+  }
+
+  // readGroup: each entity's handle (340); the unnamed flag (70) is passed over.
+  private fn readGroup(template: CadGroupTemplate, group: Group): bool {
+    let code = this.reader.code
+    if code == 70 {
+      return true
+    }
+    if code == 340 {
+      template.addHandle(this.reader.valueAsHandle())
+      return true
+    }
+    return this.tryAssign(group, groupDxfMap)
+  }
+
+  // readLayout: a 330 after the owner's is the layout's block record; 331 its last active viewport. Its name (1) is
+  // taken here, as the model's name is NonGraphicalObject's (attributes.pg).
+  private fn readLayout(template: CadLayoutTemplate, layout: Layout): bool {
+    let code = this.reader.code
+    if code == 1 && this.currentSubclass == "AcDbLayout" {
+      layout.name = this.reader.valueAsString()
+      return true
+    }
+    if code == 330 && template.ownerHandle != null {
+      template.paperSpaceBlockHandle = this.reader.valueAsHandle()
+      return true
+    }
+    if code == 331 {
+      template.activeViewportHandle = this.reader.valueAsHandle()
+      return true
+    }
+    return this.readPlotSettings(layout, layoutDxfMap)
+  }
+
+  // The map's assignment, with ACadSharp's setter checks: a scale (142, 143) of 0 or less and a shade plot DPI (78)
+  // under 100 are an error, and the group is not taken. The paper image origin's coordinates (148, 149) are taken
+  // here, as the model keeps one point (attributes.pg).
+  private fn readPlotSettings<T: PlotSettings>(settings: T, map: DxfMap<T>): bool {
+    if this.currentSubclass == "AcDbPlotSettings" {
+      let code = this.reader.code
+      if code == 148 || code == 149 {
+        settings.paperImageOrigin = withCoordinate2(settings.paperImageOrigin, code - 148, this.reader.valueAsDouble())
+        return true
+      }
+      let refused = ((code == 142 || code == 143) && this.reader.valueAsDouble() <= 0.0)
+        || (code == 78 && this.reader.valueAsShort() < 100i16)
+      if refused {
+        this.builder.notify(NotificationType.Error, "An error occurred while assigning a property using mapper")
+        return false
+      }
+    }
+    return this.tryAssign(settings, map)
+  }
+
+  // readScale: an undocumented 70, always 0, is passed over. The name (300) is taken here (attributes.pg).
+  private fn readScale(scale: Scale): bool {
+    let code = this.reader.code
+    if code == 70 {
+      return true
+    }
+    if code == 300 && this.currentSubclass == "AcDbScale" {
+      scale.name = this.reader.valueAsString()
+      return true
+    }
+    return this.tryAssign(scale, scaleDxfMap)
+  }
+
+  // readMLineStyle: each element from its offset (49); a color (62) or line type name (6) after it is the last
+  // element's. The name (2) and the element count (71) are taken here (attributes.pg).
+  // ACadSharp's sets every 62 as the fill color, so the last element's color overwrote it and the elements kept
+  // ByLayer; the DXF writes the fill color before the elements (62 after 70, 3), and each element as 49, 62, 6.
+  private fn readMLineStyle(template: CadMLineStyleTemplate, style: MLineStyle): bool {
+    let code = this.reader.code
+    if this.currentSubclass == "AcDbMlineStyle" && (code == 2 || code == 71) {
+      if code == 2 {
+        style.name = this.reader.valueAsString()
+      }
+      return true
+    }
+    if code == 6 {
+      let count = template.elementTemplates.count
+      if count > 0 {
+        template.elementTemplates[count - 1].lineTypeName = this.reader.valueAsString()
+      }
+      return true
+    }
+    if code == 62 && template.elementTemplates.count > 0 {
+      template.elementTemplates[template.elementTemplates.count - 1].element.color =
+        Color.fromIndex(this.reader.valueAsShort())
+      return true
+    }
+    if code == 49 {
+      let element = MLineStyleElementTemplate()
+      element.element.offset = this.reader.valueAsDouble()
+      template.elementTemplates.add(element)
+      style.elements.add(element.element)
+      return true
+    }
+    return this.tryAssign(style, mLineStyleDxfMap)
+  }
+
+  // readMLeaderStyle: the leader's line type (340) and the text style (342); 179 is passed over. The block scale's
+  // coordinates (47, 49, 140) are taken here, as the model keeps one point (attributes.pg).
+  private fn readMLeaderStyle(template: CadMLeaderStyleTemplate, style: MultiLeaderStyle): bool {
+    let code = this.reader.code
+    if code == 179 {
+      return true
+    }
+    if this.currentSubclass == "AcDbMLeaderStyle" && (code == 47 || code == 49 || code == 140) {
+      let index = if code == 47 { 0 } else if code == 49 { 1 } else { 2 }
+      style.blockContentScale = withCoordinate3(style.blockContentScale, index, this.reader.valueAsDouble())
+      return true
+    }
+    if code == 340 {
+      template.leaderLineTypeHandle = this.reader.valueAsHandle()
+      return true
+    }
+    if code == 342 {
+      template.mTextStyleHandle = this.reader.valueAsHandle()
+      return true
+    }
+    return this.tryAssign(style, multiLeaderStyleDxfMap)
+  }
+
+  // readTableStyle: each cell style from its text style's name (7), the older format's row (as the DWG's
+  // readRowCellStyle). A cell style's group before the first 7 has no cell style to go to, and fails the object, as
+  // ACadSharp's null reference does; a 1 there is passed over.
+  // Where ACadSharp's reads otherwise, and the DWG twins show the DXF's meaning:
+  // - 62 is the row's text color, which ACadSharp's sets as the content format's color.
+  // - 90, 91 and 1 are the value's data type, unit type and format string (from R2007, as in the DWG); ACadSharp's
+  //   sets 90 and 91 as the cell style's type and class, and passes 1 over.
+  // - 284–289 are the borders' visibility (1 visible), which ACadSharp's sets as their invisibility.
+  private fn readTableStyle(template: CadTableStyleTemplate, style: TableStyle): bool {
+    let code = this.reader.code
+    if code == 7 {
+      template.createCurrentCellStyleTemplate().textStyleName = this.reader.valueAsString()
+      return true
+    }
+    let isCellStyleCode = code == 94 || code == 62 || code == 63 || code == 140 || code == 170 || code == 283
+      || code == 90 || code == 91 || code == 1 || (code >= 274 && code <= 279) || (code >= 284 && code <= 289)
+      || (code >= 64 && code <= 69)
+    if !isCellStyleCode {
+      return this.tryAssign(style, tableStyleDxfMap)
+    }
+    let current = template.currentCellStyleTemplate
+    if current == null {
+      if code == 1 {
+        return true
+      }
+      throw Error("Object reference not set to an instance of an object.")
+    }
+    let cellStyle = current.cellStyle
+    if code == 94 {
+      cellStyle.alignment = this.reader.valueAsInt()
+    } else if code == 62 {
+      cellStyle.textColor = Color.fromIndex(this.reader.valueAsShort())
+    } else if code == 63 {
+      cellStyle.backgroundColor = Color.fromIndex(this.reader.valueAsShort())
+    } else if code == 140 {
+      cellStyle.textHeight = this.reader.valueAsDouble()
+    } else if code == 170 {
+      cellStyle.cellAlignment = (CellAlignmentType)(i32)this.reader.valueAsShort()
+    } else if code == 283 {
+      cellStyle.isFillColorOn = this.reader.valueAsBool()
+    } else if code == 90 {
+      cellStyle.valueDataType = this.reader.valueAsInt()
+    } else if code == 91 {
+      cellStyle.valueUnitType = this.reader.valueAsInt()
+    } else if code == 1 {
+      cellStyle.valueFormatString = this.reader.valueAsString()
+    } else if code == 274 {
+      cellStyle.topBorder.lineWeight = (LineWeightType)this.reader.valueAsInt()
+    } else if code == 275 {
+      cellStyle.horizontalInsideBorder.lineWeight = (LineWeightType)this.reader.valueAsInt()
+    } else if code == 276 {
+      cellStyle.bottomBorder.lineWeight = (LineWeightType)this.reader.valueAsInt()
+    } else if code == 277 {
+      cellStyle.leftBorder.lineWeight = (LineWeightType)this.reader.valueAsInt()
+    } else if code == 278 {
+      cellStyle.verticalInsideBorder.lineWeight = (LineWeightType)this.reader.valueAsInt()
+    } else if code == 279 {
+      cellStyle.rightBorder.lineWeight = (LineWeightType)this.reader.valueAsInt()
+    } else if code == 284 {
+      cellStyle.topBorder.isInvisible = !this.reader.valueAsBool()
+    } else if code == 285 {
+      cellStyle.horizontalInsideBorder.isInvisible = !this.reader.valueAsBool()
+    } else if code == 286 {
+      cellStyle.bottomBorder.isInvisible = !this.reader.valueAsBool()
+    } else if code == 287 {
+      cellStyle.leftBorder.isInvisible = !this.reader.valueAsBool()
+    } else if code == 288 {
+      cellStyle.verticalInsideBorder.isInvisible = !this.reader.valueAsBool()
+    } else if code == 289 {
+      cellStyle.rightBorder.isInvisible = !this.reader.valueAsBool()
+    } else if code == 64 {
+      cellStyle.topBorder.color = Color.fromIndex(this.reader.valueAsShort())
+    } else if code == 65 {
+      cellStyle.horizontalInsideBorder.color = Color.fromIndex(this.reader.valueAsShort())
+    } else if code == 66 {
+      cellStyle.bottomBorder.color = Color.fromIndex(this.reader.valueAsShort())
+    } else if code == 67 {
+      cellStyle.leftBorder.color = Color.fromIndex(this.reader.valueAsShort())
+    } else if code == 68 {
+      cellStyle.verticalInsideBorder.color = Color.fromIndex(this.reader.valueAsShort())
+    } else {
+      cellStyle.rightBorder.color = Color.fromIndex(this.reader.valueAsShort())
+    }
+    return true
+  }
+
+  // readXRecord: the entries, from the AcDbXrecord marker to the next 0.
+  private fn readXRecord(template: CadXRecordTemplate, xRecord: XRecord): bool {
+    if this.reader.code == 100 && this.reader.valueAsString() == "AcDbXrecord" {
+      this.readXRecordEntries(template, xRecord)
+      return true
+    }
+    return this.tryAssign(xRecord, xRecordDxfMap)
+  }
+
+  // readXRecordEntries: the cloning flags (280) when they come first, then one entry per group; a point takes its
+  // three groups, and a handle is found when the document is built.
+  private fn readXRecordEntries(template: CadXRecordTemplate, xRecord: XRecord) {
+    this.reader.readNext()
+    if this.reader.code == 280 {
+      xRecord.cloningFlags = (DictionaryCloningFlags)(i32)this.reader.valueAsShort()
+      this.reader.readNext()
+    }
+    while this.reader.code != 0 {
+      let code = this.reader.code
+      let type = this.reader.valueType
+      if type == GroupCodeValueType.Point3D {
+        let x = this.reader.valueAsDouble()
+        this.reader.readNext()
+        let y = this.reader.valueAsDouble()
+        this.reader.readNext()
+        let z = this.reader.valueAsDouble()
+        xRecord.createEntry(code, XRecordPoint(XYZ(x, y, z)))
+      } else if type == GroupCodeValueType.Handle || type == GroupCodeValueType.ObjectId
+        || type == GroupCodeValueType.ExtendedDataHandle {
+        template.addHandleReference(xRecord.createEntry(code, XRecordHandle(this.reader.valueAsHandle())))
+      } else if type == GroupCodeValueType.Byte {
+        // 280–289 are 8-bit, a byte as in the DWG; ACadSharp's keeps the short the reader read.
+        xRecord.createEntry(code, XRecordByte((u8)this.reader.valueAsShort()))
+      } else {
+        xRecord.createEntry(code, this.readerValue())
+      }
+      this.reader.readNext()
+    }
+  }
+
+  // The reader's Value, by the slot its value type was read into.
+  private fn readerValue(): XRecordValue {
+    let kind = this.reader.kind
+    if kind == DxfValueKind.Double {
+      return XRecordReal(this.reader.valueAsDouble())
+    }
+    if kind == DxfValueKind.Short {
+      return XRecordInt16(this.reader.valueAsShort())
+    }
+    if kind == DxfValueKind.Int {
+      return XRecordInt32(this.reader.valueAsInt())
+    }
+    if kind == DxfValueKind.Long {
+      return XRecordInt64((u64)this.reader.valueAsLong())
+    }
+    if kind == DxfValueKind.Bool {
+      return XRecordBool(this.reader.valueAsBool())
+    }
+    if kind == DxfValueKind.Chunk {
+      return XRecordChunk(this.reader.chunk ?? Bytes(0))
+    }
+    if kind == DxfValueKind.Handle {
+      return XRecordHandle(this.reader.valueAsHandle())
+    }
+    return XRecordString(this.reader.valueAsString())
+  }
+
+  // readSortentsTable: the common groups up to the AcDbSortentsTable marker, then the block record (330) and the
+  // pairs of an entity (331) and its sort handle (5), in either order.
+  private fn readSortEntitiesTable(): CadTemplate {
+    let table = SortEntitiesTable()
+    let template = CadSortEntitiesTableTemplate(table)
+    this.reader.readNext()
+    // A break on a local: TypeScript keeps reader.code narrowed past a loop on it (MintPlayer/MintPlayer.Polyglot#104).
+    while true {
+      let code = this.reader.code
+      if code == 100 {
+        break
+      }
+      if code == 0 {
+        // The object's name, which ACadSharp asserts.
+      } else if code == 5 {
+        table.handle = this.reader.valueAsHandle()
+      } else if code == 102 {
+        this.readTemplateDefinedGroups(template)
+      } else if code == 330 {
+        template.ownerHandle = this.reader.valueAsHandle()
+      } else {
+        this.builder.notify(NotificationType.None, "Unhandled dxf code ${code} at line ${this.reader.position}.")
+      }
+      this.reader.readNext()
+    }
+    // The marker, which ACadSharp asserts.
+    this.reader.readNext()
+    var sortHandle: i53? = null
+    var entityHandle: i53? = null
+    while this.reader.code != 0 {
+      let code = this.reader.code
+      if code == 5 {
+        sortHandle = this.reader.valueAsHandle()
+      } else if code == 330 {
+        template.blockOwnerHandle = this.reader.valueAsHandle()
+      } else if code == 331 {
+        entityHandle = this.reader.valueAsHandle()
+      } else {
+        this.builder.notify(NotificationType.None,
+          "Group Code not handled for SortEntitiesTable, code : ${code} | value : ${this.reader.valueAsString()}")
+      }
+      let sort = sortHandle
+      let entity = entityHandle
+      if sort != null && entity != null {
+        template.values.add(SortEntryTemplate(sort, entity))
+        sortHandle = null
+        entityHandle = null
+      }
+      this.reader.readNext()
+    }
+    return template
+  }
+}
+
+// BookColor.Name's setter, and its getter into the model's name: "book$color" sets both names; a name without a "$"
+// is the color's alone.
+fn setBookColorName(color: BookColor, value: string) {
+  let first = value.indexOf("$")
+  if first >= 0 {
+    var last = first
+    for i in 0..value.len() {
+      if value.codePointAt(i) == 0x24 {
+        last = i
+      }
+    }
+    color.bookName = value.substring(0, first)
+    color.colorName = value.substring(last + 1, value.len())
+  } else {
+    color.colorName = value
+  }
+  color.name = if color.colorName.isEmpty() { "" } else { "${color.bookName}$${color.colorName}" }
+}

@@ -26,12 +26,22 @@
 // - What the model does not keep is passed over: an entity's proxy graphics, material and book color, a 3D solid's
 //   history, a viewport's ID and visual style.
 // - A modeler geometry's GUID (DXF 2) is kept as text in "D" format, as the model holds it.
+// The DXF's meaning where ACadSharp's reads it otherwise (owner, 2026-12-01: fix them); the DWG twins show each
+// (dxfentities.test.ts):
+// - An attribute's 280 after its tag is the lock flag (readAttributeCodes).
+// - A hatch's elevation point is no seed point, its style (75) is read, and the pixel size (47) after its pattern is
+//   not passed over (readHatchCodes, readPattern).
+// - An insert's SEQEND is the insert's (CadInsertTemplate).
+// - A multileader's colors (90–94) are full color values (dxfsectionreader.pg, colorValue).
+// - A text read through the map has its caret escapes undone, a tolerance's line breaks among them (rawText).
+// - An MTEXT's background transparency (441) is the percentage the DWG holds.
+// - A shape's name (2) is kept as its name (Shape.shapeName), not looked up as a text style's.
 import { List, Set } from "std.collections"
 import { Math } from "std.math"
 import "std.strings"
 import { ACadVersion } from "../../types"
 import { XY, XYZ, xyZero } from "../../math/points"
-import { Color } from "../../color"
+import { Color, Transparency } from "../../color"
 import { NotificationType } from "../notification"
 import { Entity } from "../../entities/entity"
 import { Arc, Circle, Line, Point } from "../../entities/line"
@@ -725,6 +735,16 @@ abstract class DxfEntityReaderBase : DxfSectionReaderBase {
       attribute.verticalAlignment = (TextVerticalAlignmentType)(i32)this.reader.valueAsShort()
       return true
     }
+    // The subclass's 280 before its tag (2) is the version (from R2010), and after it the lock flag (from R2007), as
+    // the DWG twins hold them; ACadSharp's sets both as the version, and the lock flag is never read.
+    if this.currentSubclass == map.marker() {
+      if code == 2 {
+        template.tagRead = true
+      } else if code == 280 && template.tagRead {
+        attribute.isLocked = this.reader.valueAsBool()
+        return true
+      }
+    }
     if code == 101 {
       let mText = MText()
       attribute.mText = mText
@@ -935,14 +955,21 @@ abstract class DxfEntityReaderBase : DxfSectionReaderBase {
       hatch.pattern.name = this.reader.valueAsString()
       return true
     }
-    if code == 10 {
-      // Each X starts a seed point, the elevation point's too.
-      hatch.seedPoints.add(XY(this.reader.valueAsDouble(), 0.0))
+    // The elevation point (10, 20, 30, its X and Y 0) comes first, and each seed point (10, 20) after their count
+    // (98); ACadSharp's starts a seed point at every 10, the elevation point's too.
+    if code == 98 {
+      template.seedPointsRead = true
       return true
     }
-    if code == 20 {
-      let last = hatch.seedPoints.count - 1
-      hatch.seedPoints[last] = XY(hatch.seedPoints[last].x, this.reader.valueAsDouble())
+    if code == 10 || code == 20 {
+      if template.seedPointsRead {
+        if code == 10 {
+          hatch.seedPoints.add(XY(this.reader.valueAsDouble(), 0.0))
+        } else if hatch.seedPoints.count > 0 {
+          let last = hatch.seedPoints.count - 1
+          hatch.seedPoints[last] = XY(hatch.seedPoints[last].x, this.reader.valueAsDouble())
+        }
+      }
       return true
     }
     if code == 30 {
@@ -953,8 +980,9 @@ abstract class DxfEntityReaderBase : DxfSectionReaderBase {
       hatch.patternAngle = this.reader.valueAsAngle()
       return true
     }
-    if code == 90 || code == 75 || code == 98 || code == 453 {
-      // Undocumented, the hatch style and the counts of seed points and gradient colors, all passed over.
+    if code == 90 || code == 453 {
+      // Undocumented, and the count of gradient colors: passed over. The style (75) is the hatch's, which ACadSharp's
+      // passes over.
       return true
     }
     if code == 78 {
@@ -1272,9 +1300,12 @@ abstract class DxfEntityReaderBase : DxfSectionReaderBase {
         } else if code == 49 {
           line.dashLengths.add(this.reader.valueAsDouble())
         } else {
+          // Left to the hatch, as the pixel size (47) after the last line is; ACadSharp's reads past it.
           end = true
         }
-        this.reader.readNext()
+        if !end {
+          this.reader.readNext()
+        }
       }
       pattern.lines.add(line)
     }
@@ -1679,12 +1710,9 @@ abstract class DxfEntityReaderBase : DxfSectionReaderBase {
     return template
   }
 
-  // readShape: the shape file by name.
+  // readShape: the shape's name (2) is its name in its shape file (Shape.shapeName), which ACadSharp's looks up as the
+  // shape file's text style; the DXF does not name the file.
   private fn readShapeCodes(template: CadShapeTemplate, shape: Shape): bool {
-    if this.reader.code == 2 {
-      template.shapeFileName = this.reader.valueAsString()
-      return true
-    }
     return this.tryAssign(shape, shapeDxfMap)
   }
 
@@ -1742,6 +1770,15 @@ abstract class DxfEntityReaderBase : DxfSectionReaderBase {
       if code == 101 {
         this.readColumnData(mText)
         this.lockPointer = true
+        return true
+      }
+      if code == 441 {
+        // The background's transparency, the percentage the DWG holds (0 to 90; another value keeps ByLayer), as the
+        // DWG twins hold the same number. ACadSharp's reads it as an alpha value, which makes 0 ByBlock.
+        let value = this.reader.valueAsInt()
+        if value >= 0 && value <= 90 {
+          mText.backgroundTransparency = Transparency((i16)value)
+        }
         return true
       }
     }

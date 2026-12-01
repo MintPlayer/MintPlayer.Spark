@@ -50,7 +50,7 @@ import { CadValue, CadValueType, CadValueObject } from "../cadvalue"
 import {
   CellType, TableCell, TableCellContent, TableComponent, TableEntity, makeBlockCellContent
 } from "../entities/tableentity"
-import { SortEntitiesTable } from "../objects/smallobjects"
+import { BookColor, SortEntitiesTable } from "../objects/smallobjects"
 import { Entity } from "../entities/entity"
 import { AttributeBase, AttributeDefinition, AttributeEntity, MText, TextEntity } from "../entities/text"
 import { MultiLeader, MultiLeaderLeaderLine } from "../entities/multileader"
@@ -239,6 +239,8 @@ open class CadEntityTemplate : CadTemplate {
   var ltypeFlags: i32 = -1
   var prevEntity: i53? = null
   var nextEntity: i53? = null
+  // The DWG's color book color (its ENC's 0x4000): a DBCOLOR.
+  var bookColorHandle: i53? = null
 
   constructor(entity: Entity) {
     super(entity)
@@ -277,6 +279,12 @@ open class CadEntityTemplate : CadTemplate {
     if this.entity.lineType == null {
       this.entity.lineType = builder.lineTypes.tryAdd(LineType(lineTypeByLayerName))
     }
+    // A color book's color is its DBCOLOR's, which the DXF twins hold as the entity's true color (420); ACadSharp's
+    // passes the handle over, and the entity keeps ByBlock.
+    let bookColor = builder.cadObject(this.bookColorHandle) as BookColor
+    if bookColor != null {
+      this.entity.color = bookColor.color
+    }
   }
 }
 
@@ -305,6 +313,8 @@ open class CadTextEntityTemplate : CadEntityTemplate {
 // CadAttributeTemplate: an attribute or attribute definition, with the template of its multiline text.
 class CadAttributeTemplate : CadTextEntityTemplate {
   var mTextTemplate: CadTextEntityTemplate? = null
+  // The DXF reader's: whether the subclass's tag (2) is read, after which its 280 is the lock flag.
+  var tagRead: bool = false
 
   constructor(attribute: AttributeBase) {
     super(attribute)
@@ -377,12 +387,17 @@ open class CadInsertTemplate : CadEntityTemplate {
       }
       return
     }
+    // The DXF's SEQEND is owned as its attributes are, as a polyline's is (CadPolyLineTemplate); ACadSharp's takes the
+    // attributes only, and its insert has no SEQEND.
     let owned = this.ownedHandles
     if owned != null {
       for handle in owned {
-        let attribute = builder.cadObject(handle) as AttributeEntity
-        if attribute != null {
+        let found = builder.cadObject(handle)
+        if found is AttributeEntity attribute {
           this.addAttribute(attribute)
+        } else if found is Seqend ownedSeqend {
+          ownedSeqend.owner = this.insert
+          this.insert.seqend = ownedSeqend
         }
       }
     }
@@ -550,8 +565,8 @@ fn defaultDimensionStyle(builder: CadDocumentBuilder): DimensionStyle =>
 // CadShapeTemplate: a shape and its shape file, a text style that must be one.
 class CadShapeTemplate : CadEntityTemplate {
   let shape: Shape
+  // The DWG's shape file; a DXF names none (Shape.shapeName).
   var shapeFileHandle: i53? = null
-  var shapeFileName: string = ""
 
   constructor(shape: Shape) {
     super(shape)
@@ -560,13 +575,16 @@ class CadShapeTemplate : CadEntityTemplate {
 
   override fn buildCore(builder: CadDocumentBuilder) {
     super.buildCore(builder)
-    let style = builder.textStyleReference(this.shapeFileHandle, this.shapeFileName, this.shape)
+    if this.shapeFileHandle == null {
+      return
+    }
+    let style = builder.textStyleReference(this.shapeFileHandle, "", this.shape)
     if style != null {
       if ((i32)style.styleFlags & (i32)StyleFlags.IsShape) != 0 {
         this.shape.shapeStyle = style
       } else {
         builder.notify(NotificationType.Warning,
-          "Shape style ${dwgHandleText(this.shapeFileHandle)} | ${this.shapeFileName} not found")
+          "Shape style ${dwgHandleText(this.shapeFileHandle)} |  not found")
       }
     }
   }
@@ -894,6 +912,8 @@ class CadBoundaryPathTemplate {
 class CadHatchTemplate : CadEntityTemplate {
   let hatch: Hatch
   let pathTemplates: List<CadBoundaryPathTemplate> = List<CadBoundaryPathTemplate>()
+  // The DXF reader's: whether the seed points' count (98) is read, after which a 10 and 20 are a seed point.
+  var seedPointsRead: bool = false
 
   constructor(hatch: Hatch) {
     super(hatch)
@@ -932,15 +952,22 @@ class CadValueTemplate {
 open class CadContentFormatTemplate {
   let format: TableContentFormat
   var textStyleHandle: i53? = null
+  // A DXF table style's cell style names its text style (DXF 7).
+  var textStyleName: string? = null
 
   constructor(format: TableContentFormat) {
     this.format = format
   }
 
   open fn build(builder: CadDocumentBuilder) {
+    let name = this.textStyleName
     let textStyle = builder.cadObject(this.textStyleHandle) as TextStyle
+      ?? (if name != null { builder.textStyles.get(name) } else { null })
     if textStyle != null {
       this.format.textStyle = textStyle
+    } else if name != null && !name.isEmpty() {
+      builder.notify(NotificationType.Warning,
+        "TextStyle table reference with handle: ${name} | name: ${name} not found for a content format")
     } else if (this.textStyleHandle ?? 0) != 0 {
       builder.notify(NotificationType.Warning,
         "TextStyle table reference with handle: ${dwgHandleText(this.textStyleHandle)} | name:  not found for a content format")
@@ -981,10 +1008,32 @@ class CadTableStyleTemplate : CadTemplate {
   let tableStyle: TableStyle
   let cellStyleTemplates: List<CadCellStyleTemplate> = List<CadCellStyleTemplate>()
   var tableCellStyleTemplate: CadCellStyleTemplate? = null
+  // The DXF's cell style being read: each DXF 7 starts one.
+  var currentCellStyleTemplate: CadCellStyleTemplate? = null
 
   constructor(tableStyle: TableStyle) {
     super(tableStyle)
     this.tableStyle = tableStyle
+  }
+
+  // The DXF's next cell style. The DXF holds the older format's rows, in the DWG's order (readRowCellStyle): the
+  // data, title and header cell styles, which keep their names. ACadSharp's starts a new cell style for each, unnamed,
+  // so the table style's own three keep their defaults; here a row past the third is one.
+  fn createCurrentCellStyleTemplate(): CadCellStyleTemplate {
+    let row = this.cellStyleTemplates.count
+    let style = if row == 0 {
+      this.tableStyle.dataCellStyle
+    } else if row == 1 {
+      this.tableStyle.titleCellStyle
+    } else if row == 2 {
+      this.tableStyle.headerCellStyle
+    } else {
+      TableCellStyle()
+    }
+    let template = CadCellStyleTemplate(style)
+    this.currentCellStyleTemplate = template
+    this.cellStyleTemplates.add(template)
+    return template
   }
 
   override fn buildCore(builder: CadDocumentBuilder) {
@@ -1426,11 +1475,13 @@ class CadVPortTemplate : CadTableEntryTemplate {
   }
 }
 
-// An element of a multiline style, and its line type: a handle from R2018, an index into the line types before.
+// An element of a multiline style, and its line type: in a DWG a handle from R2018, an index into the line types
+// before; in a DXF a name.
 class MLineStyleElementTemplate {
   let element: MLineStyleElement = MLineStyleElement()
   var lineTypeHandle: i53? = null
   var lineTypeIndex: i32? = null
+  var lineTypeName: string? = null
 }
 
 // CadMLineStyleTemplate: a multiline style and its elements' line types.
@@ -1447,9 +1498,13 @@ class CadMLineStyleTemplate : CadTemplate {
     super.buildCore(builder)
     for item in this.elementTemplates {
       let byHandle = builder.cadObject(item.lineTypeHandle) as LineType
+      let name = item.lineTypeName
+      let byName = if name != null { builder.lineTypes.get(name) } else { null }
       let index = item.lineTypeIndex
       if byHandle != null {
         item.element.lineType = byHandle
+      } else if byName != null {
+        item.element.lineType = byName
       } else if index != null {
         item.element.lineType = this.lineTypeAt(builder, index)
       }
@@ -1474,7 +1529,10 @@ class CadMLineStyleTemplate : CadTemplate {
 // CadDictionaryTemplate: a dictionary and its entries' names and handles.
 open class CadDictionaryTemplate : CadTemplate {
   let dictionary: CadDictionary
-  private let entries: Map<string, i53> = Map<string, i53>()
+  // The entries' names and handles, in the order read; a DXF name has no handle until its 350 or 360.
+  private let entryNames: List<string> = List<string>()
+  private let entryHandles: List<i53?> = List<i53?>()
+  private let names: Set<string> = Set<string>()
 
   constructor(dictionary: CadDictionary) {
     super(dictionary)
@@ -1482,11 +1540,21 @@ open class CadDictionaryTemplate : CadTemplate {
   }
 
   // Entries is a dictionary in ACadSharp: a name read twice throws, and the dictionary is not read.
-  fn addEntry(name: string, handle: i53) {
-    if this.entries.has(name) {
+  fn addEntry(name: string, handle: i53?) {
+    if !this.names.add(name) {
       throw Error("An item with the same key has already been added. Key: ${name}")
     }
-    this.entries.set(name, handle)
+    this.entryNames.add(name)
+    this.entryHandles.add(handle)
+  }
+
+  // The DXF's 350 or 360: the handle of the entry named last. With no entry yet, ACadSharp's key is null, which
+  // throws.
+  fn setLastEntryHandle(handle: i53) {
+    if this.entryNames.count == 0 {
+      throw Error("Value cannot be null. (Parameter 'key')")
+    }
+    this.entryHandles[this.entryNames.count - 1] = handle
   }
 
   // The first dictionary without an owner becomes the root. ACadSharp tests for the named object dictionary's handle
@@ -1496,8 +1564,9 @@ open class CadDictionaryTemplate : CadTemplate {
     if (this.ownerHandle ?? -1) == 0 && builder.document.rootDictionary == null {
       builder.document.rootDictionary = this.dictionary
     }
-    for name in this.entries.keys() {
-      let handle = this.entries.get(name) ?? 0
+    for i in 0..this.entryNames.count {
+      let name = this.entryNames[i]
+      let handle = this.entryHandles[i]
       let entry = builder.cadObject(handle) as NonGraphicalObject
       if entry != null {
         if entry.name.isEmpty() {
@@ -1509,7 +1578,7 @@ open class CadDictionaryTemplate : CadTemplate {
         }
       } else {
         builder.notify(NotificationType.Warning,
-          "Entry not found ${name}|${handle} for dictionary ${this.dictionary.name}|${this.dictionary.handle}")
+          "Entry not found ${name}|${dwgHandleText(handle)} for dictionary ${this.dictionary.name}|${this.dictionary.handle}")
       }
     }
   }

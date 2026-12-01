@@ -42,6 +42,19 @@ record Color(value: u32) {
     return Color(color | trueColorFlag)
   }
 
+  // A color's full value, as the DWG's CMC holds it and a DXF's MLEADER and MLEADERSTYLE write it (90–94):
+  // 0xC0000000 is ByLayer, a value with 0x01000000 set an index in its low byte (0xC1000000 ByBlock, 0xC3 an index),
+  // any other value its RGB bytes (0xC2 a true color).
+  static fn fromCmValue(rgb: u32): Color {
+    if rgb == 0xC0000000u32 {
+      return colorByLayer
+    }
+    if (rgb & 0x01000000u32) != 0u32 {
+      return Color.fromIndex((i16)(rgb & 0xFFu32))
+    }
+    return Color.fromRgb((u8)(rgb >> 16), (u8)(rgb >> 8), (u8)rgb)
+  }
+
   // ApproxIndex, as ACadSharp has it: the first index whose summed channel difference is 0. It is not AutoCAD's
   // nearest index: for the sample drawings' CECOLOR (155, 66, 236) it gives 2, the nearest palette entry by RGB
   // distance is 181, and AutoCAD writes 193 in their DXF.

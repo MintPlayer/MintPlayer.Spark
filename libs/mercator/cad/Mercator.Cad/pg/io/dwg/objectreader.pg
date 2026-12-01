@@ -56,6 +56,9 @@
 // - Text read from an absent string stream is "", as ACadSharp's merged reader gives it; ACadSharp's plain text
 //   reader reads on past the end of the data there.
 // - Object types print as numbers: Polyglot's enums have no names at run time in TypeScript.
+// - An entity's color book color (its ENC's 0x4000) is its DBCOLOR's color (CadEntityTemplate), as the DXF twins hold
+//   it; ACadSharp's passes the handle over and keeps ByBlock. An ENC of size 0 keeps the transparency ByLayer
+//   (bitreader.pg, readEnColor), where ACadSharp's makes it opaque (owner, 2026-12-01: fix them).
 import "std.strings"
 import { Bytes } from "std.binary"
 import { Encoding } from "std.encoding"
@@ -817,7 +820,7 @@ class DwgObjectReader {
     entity.color = enColor.color
     entity.transparency = enColor.transparency
     if this.r2004Plus && enColor.isBookColor {
-      this.handleReference()
+      template.bookColorHandle = this.handleReference()
     }
     entity.lineTypeScale = this.objectReader.readBitDouble()
     if !this.r2000Plus {

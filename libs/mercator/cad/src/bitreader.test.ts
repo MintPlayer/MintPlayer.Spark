@@ -13,7 +13,6 @@ import {
   colorByBlock,
   colorByLayer,
   transparencyByLayer,
-  transparencyOpaque,
 } from './index';
 
 // Bit strings, most significant bit first as the DWG stores them; spaces are for reading only.
@@ -242,9 +241,11 @@ describe('DWG bit reader (bitreader.pg, TypeScript build)', () => {
         '00', le(0x4000, 2),
       ),
     );
+    // Size 0: index 0, ByBlock, with no transparency, which is ByLayer as for any color without 0x2000 (ACadSharp's
+    // makes it opaque; the DXF twins hold no 440 for those entities).
     const empty = r.readEnColor();
-    expect(empty.color).toBe(colorByBlock);
-    expect(empty.transparency).toBe(transparencyOpaque);
+    expect(empty.color.equals(colorByBlock)).toBe(true);
+    expect(empty.transparency).toBe(transparencyByLayer);
     const indexed = r.readEnColor();
     expect(indexed.color.index).toBe(5);
     expect(indexed.transparency.equals(new Transparency(50))).toBe(true);

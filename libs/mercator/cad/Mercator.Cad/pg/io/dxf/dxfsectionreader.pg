@@ -355,24 +355,31 @@ abstract class DxfSectionReaderBase {
     }
   }
 
-  // The Color property: new Color((short)value) for 62 and 63, the int's RGB bytes for 90, 420 and 421.
+  // The Color property: new Color((short)value) for 62 and 63, the int's RGB bytes for 420 and 421, and for 90–94
+  // the full value (Color.fromCmValue), the only Color groups there being MLEADER's and MLEADERSTYLE's, which the
+  // DWG twins hold so. ACadSharp's takes 90's RGB bytes, which reads ByLayer and ByBlock as black, and sets none of
+  // 91–94, which keep their defaults.
   private fn colorValue(code: i32): DxfValue? {
     if code == 62 || code == 63 {
       return DxfColor(Color.fromIndex(this.reader.valueAsShort()))
     }
-    if code == 90 || code == 420 || code == 421 {
+    if code >= 90 && code <= 94 {
+      return DxfColor(Color.fromCmValue((u32)this.reader.valueAsInt()))
+    }
+    if code == 420 || code == 421 {
       let value = this.reader.valueAsInt()
       return DxfColor(Color.fromRgb((u8)((value >> 16) & 0xFF), (u8)((value >> 8) & 0xFF), (u8)(value & 0xFF)))
     }
     return null
   }
 
-  // A text group's value as read, its caret escapes kept: the mapper sets Value, not ValueAsString.
+  // A text group's value, its caret escapes undone (ValueAsString), as the DWG twins hold the text: a tolerance's ^J is
+  // its line break. ACadSharp's mapper sets Value, which keeps them.
   private fn rawText(): string {
     if this.reader.kind != DxfValueKind.Text {
       throw Error("The value of DXF ${this.reader.code} is not a text.")
     }
-    return this.reader.text
+    return this.reader.valueAsString()
   }
 }
 

@@ -97,20 +97,96 @@ const builtWithoutTables = [
 
 const messages = (notifications: Notification[]) => notifications.map(n => [n.type, n.message]);
 
-// The OBJECTS section is not read yet: the table entries' reactors, the underlay's definition, the tables' style and
-// the root dictionary are not found.
-const objectsUnread = (n: Notification) =>
-  /^Reactor with handle \d+ not found$/.test(n.message) ||
-  /^UnderlayDefinition not found for \d+$/.test(n.message) ||
-  /^\[TableStyle\] \d+ not found for table with handle \d+$/.test(n.message) ||
-  n.message === 'The root dictionary could not be found.';
+// The object types the model has (dxfobjectsreader.pg); the reader passes any other over as an unknown object.
+const modelObjectTypes = new Set([
+  'ACDBDICTIONARYWDFLT', 'ACDBPLACEHOLDER', 'DBCOLOR', 'DICTIONARY', 'DICTIONARYVAR', 'GROUP', 'IMAGEDEF',
+  'IMAGEDEF_REACTOR', 'LAYOUT', 'MLEADERSTYLE', 'MLINESTYLE', 'PDFDEFINITION', 'PLOTSETTINGS', 'RASTERVARIABLES',
+  'SCALE', 'SORTENTSTABLE', 'TABLESTYLE', 'XRECORD',
+]);
+
+// An ASCII DXF's objects: the type of each handle (5, or 105 for a DIMSTYLE), and the count of each type of the OBJECTS
+// section.
+function fileObjects(source: string): { types: Map<number, string>; objects: Map<string, number> } {
+  const lines = source.split(/\r?\n/);
+  const types = new Map<number, string>();
+  const objects = new Map<string, number>();
+  let section = '';
+  let type = '';
+  for (let i = 0; i + 1 < lines.length; i += 2) {
+    const code = Number(lines[i].trim());
+    const value = lines[i + 1].trim();
+    if (code === 0) {
+      type = value;
+      if (section === 'OBJECTS' && !['ENDSEC', 'SECTION', 'EOF'].includes(value)) {
+        objects.set(value, (objects.get(value) ?? 0) + 1);
+      }
+    } else if (code === 2 && type === 'SECTION') {
+      section = value;
+    } else if (code === 5 || code === 105) {
+      types.set(parseInt(value, 16), type);
+    }
+  }
+  return { types, objects };
+}
+
+// The notifications that the objects the model does not have give, by family, with the handle each one names:
+// - the object itself, read as an unknown object (dxfobjectsreader.pg), which ACadSharp reads for some of them
+//   (VISUALSTYLE, MATERIAL, DIMASSOC, the evaluation graph and the dynamic block's parameters) and runs over for others
+//   (TABLECONTENT's reader reads on through the TABLEGEOMETRY and DATATABLE after it);
+// - a dictionary's entry, an object's reactor and an XRecord's reference that name one;
+// - #1426's warning for the shape files' text styles, which have no name.
+// Null for any other notification.
+function objectFamily(n: Notification): { family: string; handle?: number; type?: string } | null {
+  let match = /^NonGraphicalObject not supported read as an UnknownNonGraphicalObject: (\w+)$/.exec(n.message);
+  if (match) return { family: 'unknown object', type: match[1] };
+  match = /^Entry not found .*\|(\d+) for dictionary .*\|\d+$/.exec(n.message);
+  if (match) return { family: 'dictionary entry', handle: Number(match[1]) };
+  match = /^Reactor with handle (\d+) not found$/.exec(n.message);
+  if (match) return { family: 'reactor', handle: Number(match[1]) };
+  match = /^XRecord with handle \d+ reference with handle (\d+) not found\.$/.exec(n.message);
+  if (match) return { family: 'xrecord reference', handle: Number(match[1]) };
+  if (/^Entry without a name found in STYLE at line \d+$/.test(n.message)) return { family: 'nameless style' };
+  return null;
+}
+
+// Checks the object families against the file: each unknown object type once per object of the OBJECTS section, and
+// each handle named an object of a type the model does not have, or none in the file. The count of each family.
+function objectFamilies(notifications: Notification[], source: string): Record<string, number> {
+  const { types, objects } = fileObjects(source);
+  const counts: Record<string, number> = {};
+  const unknown = new Map<string, number>();
+  for (const n of notifications) {
+    const found = objectFamily(n);
+    if (!found) continue;
+    counts[found.family] = (counts[found.family] ?? 0) + 1;
+    if (found.type) unknown.set(found.type, (unknown.get(found.type) ?? 0) + 1);
+    if (found.handle !== undefined) {
+      const type = types.get(found.handle);
+      expect(type === undefined || !modelObjectTypes.has(type), `${found.family} ${found.handle} is a ${type}`).toBe(true);
+    }
+  }
+  const expected = [...objects].filter(([type]) => !modelObjectTypes.has(type)).sort();
+  expect([...unknown].sort()).toEqual(expected);
+  return counts;
+}
+
+// The count of each object family, unchecked.
+function familyCounts(notifications: Notification[]): Record<string, number> {
+  const counts: Record<string, number> = {};
+  for (const n of notifications) {
+    const found = objectFamily(n);
+    if (found) counts[found.family] = (counts[found.family] ?? 0) + 1;
+  }
+  return counts;
+}
 
 // What ACadSharp reports for each sample too, in reading order:
 // - the polyface mesh's vertex count (DXF 71), which it has no member for;
 // - the first table's vertical cell margin (DXF 41), which its readTableEntity does not take; the binary DXF's value
 //   as .NET prints the double;
-// - from R2007, a cell value's buffer (DXF 92 and 310), which its readCadValue does not take;
-// - the shape, whose name (DXF 2) it looks up as the shape file's text style (CadShapeTemplate).
+// - from R2007, a cell value's buffer (DXF 92 and 310), which its readCadValue does not take.
+// ACadSharp also warns that the shape's text style MY-SHAPE is not found: it looks the shape's name (DXF 2) up as its
+// shape file's text style (CadShapeTemplate). Here the shape keeps its name (Shape.shapeName) and nothing is looked up.
 function reportedByACadSharp(twin: string, binary: boolean) {
   return [
     [NotificationType.None, '[AcDbPolyFaceMesh] Unhandled dxf code 71 with value 5'],
@@ -124,7 +200,6 @@ function reportedByACadSharp(twin: string, binary: boolean) {
           [NotificationType.None, 'Unhandled dxf code 310 value System.Byte[] at readCadValue method.'],
         ]
       : []),
-    [NotificationType.Warning, 'TextStyle table reference with handle:  | name: MY-SHAPE not found for SHAPE with handle 2185'],
   ];
 }
 
@@ -237,13 +312,16 @@ describe('DXF reader (dxfreader.pg, TypeScript build)', () => {
 
   it.skipIf(!samples)('reads every header variable it holds as the ASCII DXF writes it', () => {
     const mismatches: string[] = [];
+    const families: Record<string, Record<string, number>> = {};
     let compared = 0;
     for (const twin of twins) {
       const file = readFileSync(join(samples!, `sample_${twin}_ascii.dxf`));
+      const source = new TextDecoder(twin >= 'AC1021' ? 'utf-8' : 'windows-1252').decode(file);
       const { document, notifications } = readDxf(file);
-      expect(messages(notifications.filter(n => !objectsUnread(n))), twin).toEqual(reportedByACadSharp(twin, false));
+      expect(messages(notifications.filter(n => !objectFamily(n))), twin).toEqual(reportedByACadSharp(twin, false));
+      families[twin] = objectFamilies(notifications, source);
       expect(document.header.versionString, twin).toBe(twin);
-      const expected = readDxfHeader(new TextDecoder(twin >= 'AC1021' ? 'utf-8' : 'windows-1252').decode(file));
+      const expected = readDxfHeader(source);
       for (const name of headerVariableNames()) {
         const values = expected.get(name);
         const actual = valuesOf(document.header, name);
@@ -258,6 +336,21 @@ describe('DXF reader (dxfreader.pg, TypeScript build)', () => {
     }
     expect(compared).toBeGreaterThan(1200);
     expect(mismatches).toEqual([]);
+    // The object families' counts:
+    // - the 6 reactors are the three DIMASSOC objects', twice each, which ACadSharp reads. ACadSharp's own 6 before
+    //   R2007 name the dictionaries ABE and AC9, which its TABLECONTENT reader runs over; ours find them;
+    // - the XRecord references name each table's TABLECONTENT and TABLEGEOMETRY, and before R2007 its DATATABLE.
+    //   ACadSharp finds its own TABLECONTENT objects, and not the others.
+    const families2000 = { 'dictionary entry': 51, 'nameless style': 2, reactor: 6, 'unknown object': 69, 'xrecord reference': 6 };
+    const families2010 = { 'dictionary entry': 53, 'nameless style': 2, reactor: 6, 'unknown object': 75, 'xrecord reference': 4 };
+    expect(families).toEqual({
+      AC1015: families2000,
+      AC1018: families2000,
+      AC1021: { 'dictionary entry': 51, 'nameless style': 2, reactor: 6, 'unknown object': 73, 'xrecord reference': 4 },
+      AC1024: families2010,
+      AC1027: families2010,
+      AC1032: families2010,
+    });
   });
 
   it.skipIf(!samples)('reads the binary DXF as the ASCII one, and the classes as the DWG', () => {
@@ -265,9 +358,10 @@ describe('DXF reader (dxfreader.pg, TypeScript build)', () => {
     for (const twin of twins) {
       const ascii = readDxf(readFileSync(join(samples!, `sample_${twin}_ascii.dxf`)));
       const binary = readDxf(readFileSync(join(samples!, `sample_${twin}_binary.dxf`)));
-      expect(messages(binary.notifications.filter(n => !objectsUnread(n))), twin).toEqual(
+      expect(messages(binary.notifications.filter(n => !objectFamily(n))), twin).toEqual(
         reportedByACadSharp(twin, true),
       );
+      expect(familyCounts(binary.notifications), twin).toEqual(familyCounts(ascii.notifications));
       // Each twin was saved on its own, the binary a second or two after the ASCII (2.001 s for R2007): the update
       // dates and the editing times differ by that, and each save has its own $VERSIONGUID and $HANDSEED.
       for (const name of headerVariableNames()) {
