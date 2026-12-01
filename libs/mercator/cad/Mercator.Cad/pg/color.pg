@@ -81,6 +81,22 @@ record Color(value: u32) {
   }
 
   fn getApproxIndex(): i16 => if this.isTrueColor { (i16)Color.approxIndex(this.r, this.g, this.b) } else { this.index }
+
+  // The full value, the inverse of fromCmValue: ByLayer 0xC0000000, None 0xC8000000, a true color 0xC2 with its RGB
+  // bytes, any other index 0xC1 with the index (ByBlock 0xC1000000). ACadSharp's writers put the index's low byte
+  // under 0xC1 for every index, which reads ByLayer (256) back as ByBlock and None (257) as index 1.
+  fn toCmValue(): u32 {
+    if this.isTrueColor {
+      return 0xC2000000u32 | ((u32)this.r << 16) | ((u32)this.g << 8) | (u32)this.b
+    }
+    if this.isByLayer {
+      return 0xC0000000u32
+    }
+    if this.value == 257u32 {
+      return 0xC8000000u32
+    }
+    return 0xC1000000u32 | this.value
+  }
 }
 
 let maxTrueColor: u32 = 0x01000000u32
@@ -122,6 +138,16 @@ record Transparency(value: i16) {
       return Transparency(90i16)
     }
     return Transparency((i16)alpha)
+  }
+
+  // ToAlphaValue: ByBlock 0x01000000; any other value 0x02000000 with its alpha byte, 255 × (100 − value) / 100
+  // truncated. ACadSharp's writers call it only for a value of 0 or more, never ByLayer.
+  fn toAlphaValue(): i32 {
+    if this.isByBlock {
+      return 0x01000000
+    }
+    let alpha = (i32)(255.0 * (100.0 - (f64)this.value) / 100.0) & 0xFF
+    return 0x02000000 | alpha
   }
 }
 

@@ -1,0 +1,361 @@
+// ACadSharp's DxfTablesSectionWriter (IO/DXF/DxfStreamWriter/DxfTablesSectionWriter.cs @4ef6c6a, MIT; see
+// libs/mercator/cad/NOTICE.md): the TABLES section, each table with its entries, the inverse of DxfTablesSectionReader.
+//
+// Where ACadSharp differs:
+// - The entries' members go through their class maps (writeMap), in the order AutoCAD writes them, so every group the
+//   reader reads is written. ACadSharp writes a viewport's corners, center, snap, grid, direction, target, height,
+//   aspect ratio, snap and grid flags only, and a view without its plottable flag.
+// - The groups AutoCAD writes from R2007 only are written from R2007: a viewport's lighting, grid, brightness, contrast
+//   and ambient color, a view's plottable flag, a block record's units, explodable and scalable flags. ACadSharp writes
+//   a block record's in every version, and the viewport's and view's in none.
+// - A layer's plot style (390) is its handle, and a table's own extended data is written; ACadSharp writes 390 as 0
+//   and leaves the table's extended data out.
+// - A line type segment writes its text (9) only when it is a text segment, as AutoCAD does; ACadSharp writes it for a
+//   shape too.
+// - A dimension style writes its arc length symbol (90) when it differs from the default, BeforeDimensionText, which
+//   the reader keeps when 90 is not there. ACadSharp writes it unless it is AboveDimensionText, so a style with that
+//   reads back as BeforeDimensionText.
+// - A dimension style writes its text background (69 and its color in the second 70) only when it differs from the
+//   default, no fill and ByBlock. ACadSharp writes a 70 of 0 when there is no fill.
+// - A shape file's style (flag 1) is written with its empty name, as AutoCAD writes it. ACadSharp's validity check
+//   refuses an empty name, so it leaves every shape file out.
+import { List } from "std.collections"
+import "std.strings"
+import { ACadVersion } from "../../types"
+import { CadDocument } from "../../document"
+import { AppId, CadObject, TableEntry } from "../../cadobject"
+import { Table } from "../../tables/table"
+import { BlockRecord } from "../../blocks/blockrecord"
+import { DimensionStyle } from "../../tables/dimensionstyle"
+import { ArcLengthSymbolPosition, DimensionTextBackgroundFillMode } from "../../tables/dimensionenums"
+import { Layer } from "../../tables/layer"
+import { LineType, LineTypeShapeFlags } from "../../tables/linetype"
+import { StyleFlags, TextStyle } from "../../tables/textstyle"
+import { UCS, VPort, View } from "../../tables/views"
+import { Notification, NotificationType } from "../notification"
+import { DxfWriterConfiguration } from "../writerconfiguration"
+import { DxfClassMap, DxfMap } from "./dxfmap"
+import {
+  appIdDxfMap, blockRecordDxfMap, dimensionStyleDxfMap, layerDxfMap, lineTypeDxfMap, textStyleDxfMap, ucsDxfMap,
+  vPortDxfMap, viewDxfMap
+} from "./dxfmaps"
+import { DxfStreamWriter } from "./dxfstreamwriter"
+import { DxfObjectHolder, DxfSectionWriterBase } from "./dxfsectionwriter"
+
+// The name and the flags, which writeEntry writes before an entry's own groups.
+let entryCommonCodes: List<i32> = [2, 70]
+
+// AutoCAD's order of a viewport's groups (each member by its first code), and the ones from R2007.
+let vPortOrder: List<i32> = [
+  10, 11, 12, 13, 14, 15, 16, 17, 40, 41, 42, 43, 44, 50, 51, 71, 72, 73, 74, 75, 76, 77, 78, 281, 65, 110, 111, 112,
+  79, 146, 345, 346, 60, 61, 292, 282, 141, 142, 63
+]
+let vPortFromR2007: List<i32> = [60, 61, 292, 282, 141, 142, 63]
+// AutoCAD's order of a view's groups, and the one from R2007.
+let viewOrder: List<i32> = [40, 10, 41, 11, 12, 42, 43, 44, 50, 71, 281, 72, 110, 111, 112, 79, 146, 73]
+let viewFromR2007: List<i32> = [73]
+// AutoCAD's order of a UCS's groups.
+let ucsOrder: List<i32> = [10, 11, 12, 79, 146, 71]
+// AutoCAD's order of a text style's groups.
+let textStyleOrder: List<i32> = [40, 41, 50, 71, 42, 3, 4]
+
+class DxfTablesSectionWriter : DxfSectionWriterBase {
+  constructor(writer: DxfStreamWriter, document: CadDocument, holder: DxfObjectHolder,
+    configuration: DxfWriterConfiguration, notifications: List<Notification>) {
+    super(writer, document, holder, configuration, notifications)
+  }
+
+  override fn sectionName(): string => "TABLES"
+
+  // The tables in AutoCAD's order.
+  override fn writeSection() {
+    let document = this.document
+    this.writeTable(document.vports, vPortDxfMap, "", true, (e, m) => this.writeVPort(e, m))
+    this.writeTable(document.lineTypes, lineTypeDxfMap, "", true, (e, m) => this.writeLineType(e))
+    this.writeTable(document.layers, layerDxfMap, "", true, (e, m) => this.writeLayer(e))
+    this.writeTable(document.textStyles, textStyleDxfMap, "", true, (e, m) => this.writeTextStyle(e, m))
+    this.writeTable(document.views, viewDxfMap, "", true, (e, m) => this.writeView(e, m))
+    this.writeTable(document.ucss, ucsDxfMap, "", true, (e, m) => this.writeUcs(e, m))
+    this.writeTable(document.appIds, appIdDxfMap, "", true, (e, m) => this.writeAppId(e))
+    this.writeTable(document.dimensionStyles, dimensionStyleDxfMap, "AcDbDimStyleTable", true,
+      (e, m) => this.writeDimensionStyle(e))
+    this.writeTable(document.blockRecords, blockRecordDxfMap, "", false, (e, m) => this.writeBlockRecord(e, m))
+  }
+
+  fn isR2007(): bool => (i32)this.document.header.version >= (i32)ACadVersion.AC1021
+
+  // writeTable: TABLE, the table's common groups and count (0 past 32767), its extended data, then each entry with a
+  // name a DXF can hold, and ENDTAB.
+  private fn writeTable<T: TableEntry>(table: Table<T>, map: DxfMap<T>, subclass: string, writeFlags: bool,
+    writeOwn: (T, DxfClassMap<T>) => unit) {
+    this.writer.writeString(0, "TABLE")
+    this.writer.writeString(2, table.objectName())
+    this.writeCommonObjectData(table)
+    this.writer.writeString(100, "AcDbSymbolTable")
+    this.writer.writeShort(70, if table.count > 32767 { 0i16 } else { (i16)table.count })
+    this.writeExtendedData(table)
+    if !subclass.isEmpty() {
+      this.writer.writeString(100, subclass)
+    }
+    for i in 0..table.count {
+      let entry = table.at(i)
+      if !isShapeFile(entry) && !hasValidDxfName(entry.name, this.document.header.version) {
+        let shown = entry.objectName()
+        this.notify("${shown} with name ${entry.name} is not valid for version ${(i32)this.document.header.version}.",
+          NotificationType.Warning)
+        continue
+      }
+      this.writeEntry(entry, map, writeFlags, writeOwn)
+    }
+    this.writer.writeString(0, "ENDTAB")
+  }
+
+  // writeEntry: the record's name, its common groups, its markers, its name (empty for a shape file) and flags, its own
+  // groups, its extended data.
+  private fn writeEntry<T: TableEntry>(entry: T, map: DxfMap<T>, writeFlags: bool,
+    writeOwn: (T, DxfClassMap<T>) => unit) {
+    this.writer.writeString(0, entry.objectName())
+    this.writeCommonObjectData(entry)
+    this.writer.writeString(100, "AcDbSymbolTableRecord")
+    let marker = map.marker()
+    this.writer.writeString(100, marker)
+    this.writer.writeString(2, if isShapeFile(entry) { "" } else { entry.name })
+    if writeFlags {
+      this.writer.writeShort(70, (i16)(i32)entry.flags)
+    }
+    let classMap = map.subClass(marker)
+    if classMap == null {
+      throw Error("The given key '${marker}' was not present in the dictionary.")
+    }
+    writeOwn(entry, classMap)
+    this.writeExtendedData(entry)
+  }
+
+  private fn writeAppId(appId: AppId) {
+  }
+
+  // writeBlockRecord: the layout, then from R2007 the units, the explodable and scalable flags, and the preview.
+  private fn writeBlockRecord(blockRecord: BlockRecord, map: DxfClassMap<BlockRecord>) {
+    this.writer.writeHandle(340, blockRecord.layoutHandle)
+    var skip: List<i32> = [2, 70, 340]
+    if this.isR2007() {
+      this.writer.writeShort(70, (i16)(i32)blockRecord.units)
+    } else {
+      skip = [2, 70, 340, 280, 281]
+    }
+    this.writeMapInOrder(blockRecord, map, skip, [280, 281, 310], [])
+  }
+
+  // writeDimensionStyle: every group the reader reads, by hand as the reader reads them, the references by handle.
+  private fn writeDimensionStyle(style: DimensionStyle) {
+    let w = this.writer
+    w.writeString(3, style.postFix)
+    w.writeString(4, style.alternateDimensioningSuffix)
+    w.writeDouble(40, style.scaleFactor)
+    w.writeDouble(41, style.arrowSize)
+    w.writeDouble(42, style.extensionLineOffset)
+    w.writeDouble(43, style.dimensionLineIncrement)
+    w.writeDouble(44, style.extensionLineExtension)
+    w.writeDouble(45, style.rounding)
+    w.writeDouble(46, style.dimensionLineExtension)
+    w.writeDouble(47, style.plusTolerance)
+    w.writeDouble(48, style.minusTolerance)
+    w.writeDouble(49, style.fixedExtensionLineLength)
+    w.writeDouble(50, style.joggedRadiusDimensionTransverseSegmentAngle / (3.141592653589793 / 180.0))
+    if style.textBackgroundFillMode != DimensionTextBackgroundFillMode.NoBackground
+      || !style.textBackgroundColor.isByBlock {
+      w.writeShort(69, (i16)(i32)style.textBackgroundFillMode)
+      w.writeShort(70, style.textBackgroundColor.getApproxIndex())
+    }
+    if style.arcLengthSymbolPosition != ArcLengthSymbolPosition.BeforeDimensionText {
+      w.writeInt(90, (i32)style.arcLengthSymbolPosition)
+    }
+    w.writeDouble(140, style.textHeight)
+    w.writeDouble(141, style.centerMarkSize)
+    w.writeDouble(142, style.tickSize)
+    w.writeDouble(143, style.alternateUnitScaleFactor)
+    w.writeDouble(144, style.linearScaleFactor)
+    w.writeDouble(145, style.textVerticalPosition)
+    w.writeDouble(146, style.toleranceScaleFactor)
+    w.writeDouble(147, style.dimensionLineGap)
+    w.writeDouble(148, style.alternateUnitRounding)
+    w.writeBool(71, style.generateTolerances)
+    w.writeBool(72, style.limitsGeneration)
+    w.writeBool(73, style.textInsideHorizontal)
+    w.writeBool(74, style.textOutsideHorizontal)
+    w.writeBool(75, style.suppressFirstExtensionLine)
+    w.writeBool(76, style.suppressSecondExtensionLine)
+    w.writeShort(77, (i16)(i32)style.textVerticalAlignment)
+    w.writeShort(78, (i16)(i32)style.zeroHandling)
+    w.writeShort(79, (i16)(i32)style.angularZeroHandling)
+    w.writeBool(170, style.alternateUnitDimensioning)
+    w.writeShort(171, style.alternateUnitDecimalPlaces)
+    w.writeBool(172, style.textOutsideExtensions)
+    w.writeBool(173, style.separateArrowBlocks)
+    w.writeBool(174, style.textInsideExtensions)
+    w.writeBool(175, style.suppressOutsideExtensions)
+    w.writeShort(176, style.dimensionLineColor.getApproxIndex())
+    w.writeShort(177, style.extensionLineColor.getApproxIndex())
+    w.writeShort(178, style.textColor.getApproxIndex())
+    w.writeShort(179, style.angularDecimalPlaces)
+    w.writeShort(271, style.decimalPlaces)
+    w.writeShort(272, style.toleranceDecimalPlaces)
+    w.writeShort(273, (i16)(i32)style.alternateUnitFormat)
+    w.writeShort(274, style.alternateUnitToleranceDecimalPlaces)
+    w.writeShort(275, (i16)(i32)style.angularUnit)
+    w.writeShort(276, (i16)(i32)style.fractionFormat)
+    w.writeShort(277, (i16)(i32)style.linearUnitFormat)
+    w.writeShort(278, (i16)style.decimalSeparator)
+    w.writeShort(279, (i16)(i32)style.textMovement)
+    w.writeShort(280, (i16)(i32)style.textHorizontalAlignment)
+    w.writeBool(281, style.suppressFirstDimensionLine)
+    w.writeBool(282, style.suppressSecondDimensionLine)
+    w.writeShort(283, (i16)(i32)style.toleranceAlignment)
+    w.writeShort(284, (i16)(i32)style.toleranceZeroHandling)
+    w.writeShort(285, (i16)(i32)style.alternateUnitZeroHandling)
+    w.writeShort(286, (i16)(i32)style.alternateUnitToleranceZeroHandling)
+    w.writeShort(287, style.dimensionFit)
+    w.writeBool(288, style.cursorUpdate)
+    w.writeShort(289, (i16)(i32)style.dimensionTextArrowFit)
+    w.writeBool(290, style.isExtensionLineLengthFixed)
+    this.writeReferenceHandle(340, style.style)
+    this.writeReferenceHandle(341, style.leaderArrow)
+    this.writeReferenceHandle(342, style.arrowBlock)
+    this.writeReferenceHandle(343, style.dimArrow1)
+    this.writeReferenceHandle(344, style.dimArrow2)
+    this.writeReferenceHandle(345, style.lineType)
+    this.writeReferenceHandle(346, style.lineTypeExt1)
+    this.writeReferenceHandle(347, style.lineTypeExt2)
+    w.writeShort(371, (i16)(i32)style.dimensionLineWeight)
+    w.writeShort(372, (i16)(i32)style.extensionLineWeight)
+  }
+
+  // writeLayer: the color's index, negative when the layer is off, and a true color's RGB; the line type by name; the
+  // plot flag, the line weight and the plot style.
+  private fn writeLayer(layer: Layer) {
+    let color = layer.color
+    let index = color.getApproxIndex()
+    this.writer.writeShort(62, if layer.isOn { index } else { -index })
+    if color.isTrueColor {
+      this.writer.writeTrueColor(420, color)
+    }
+    let lineType = layer.lineType
+    if lineType != null {
+      this.writer.writeString(6, lineType.name)
+    }
+    this.writer.writeBool(290, layer.plotFlag)
+    this.writer.writeShort(370, (i16)(i32)layer.lineWeight)
+    this.writer.writeHandle(390, layer.plotStyleName)
+  }
+
+  // writeLineType: the description, the alignment, the count and the total length, then each segment.
+  private fn writeLineType(lineType: LineType) {
+    this.writer.writeString(3, lineType.description)
+    this.writer.writeShort(72, (i16)lineType.alignment)
+    this.writer.writeShort(73, (i16)lineType.segments.count)
+    this.writer.writeDouble(40, lineType.patternLength)
+    for segment in lineType.segments {
+      this.writer.writeDouble(49, segment.length)
+      this.writer.writeShort(74, (i16)(i32)segment.flags)
+      let flags = (i32)segment.flags
+      if flags == 0 {
+        continue
+      }
+      let isText = (flags & (i32)LineTypeShapeFlags.Text) != 0
+      if (flags & (i32)LineTypeShapeFlags.Shape) != 0 {
+        this.writer.writeShort(75, segment.shapeNumber)
+      }
+      if isText {
+        this.writer.writeShort(75, 0i16)
+      }
+      let style = segment.style
+      this.writer.writeHandle(340, if style != null { style.handle } else { 0 })
+      this.writer.writeDouble(46, segment.scale)
+      this.writer.writeDouble(50, segment.rotation / (3.141592653589793 / 180.0))
+      this.writer.writeDouble(44, segment.offset.x)
+      this.writer.writeDouble(45, segment.offset.y)
+      if isText {
+        this.writer.writeString(9, segment.text)
+      }
+    }
+  }
+
+  // A reference's handle; nothing for none.
+  private fn writeReferenceHandle(code: i32, reference: CadObject?) {
+    if reference != null {
+      this.writer.writeHandle(code, reference.handle)
+    }
+  }
+
+  private fn writeTextStyle(style: TextStyle, map: DxfClassMap<TextStyle>) {
+    this.writeMapInOrder(style, map, entryCommonCodes, textStyleOrder, [])
+  }
+
+  private fn writeUcs(ucs: UCS, map: DxfClassMap<UCS>) {
+    this.writeMapInOrder(ucs, map, entryCommonCodes, ucsOrder, [])
+  }
+
+  private fn writeView(view: View, map: DxfClassMap<View>) {
+    this.writeMapInOrder(view, map, entryCommonCodes, viewOrder, viewFromR2007)
+  }
+
+  private fn writeVPort(vport: VPort, map: DxfClassMap<VPort>) {
+    this.writeMapInOrder(vport, map, entryCommonCodes, vPortOrder, vPortFromR2007)
+  }
+
+  // writeMap in an order and with the codes from R2007 left out before it: the members whose first code is in `order`
+  // first, in that order, then the rest in code order.
+  private fn writeMapInOrder<T>(obj: T, map: DxfClassMap<T>, skip: List<i32>, order: List<i32>,
+    fromR2007: List<i32>) {
+    let left = List<i32>()
+    for code in skip {
+      left.add(code)
+    }
+    if !this.isR2007() {
+      for code in fromR2007 {
+        left.add(code)
+        // A point's or a color's other codes (63's 421) go with it.
+        let member = map.member(code)
+        if member != null {
+          for other in member.attr.codes {
+            left.add(other)
+          }
+        }
+      }
+    }
+    this.writeMap(obj, map, left, order)
+  }
+}
+
+fn isShapeFile(entry: TableEntry): bool {
+  if entry is TextStyle style {
+    return ((i32)style.styleFlags & (i32)StyleFlags.IsShape) != 0
+  }
+  return false
+}
+
+// HasValidDxfName: not empty, at most 31 characters before R2000 and 255 from it, a '*' only first, and none of
+// \ / : ? " < > | ; , = `.
+fn hasValidDxfName(name: string, version: ACadVersion): bool {
+  if name.isEmpty() {
+    return false
+  }
+  if (i32)version < (i32)ACadVersion.AC1015 {
+    if name.len() > 31 {
+      return false
+    }
+  } else if name.len() > 255 {
+    return false
+  }
+  for i in 0..name.len() {
+    let c = name.codePointAt(i)
+    if c == 0x2A && i > 0 {
+      return false
+    }
+    if c == 0x5C || c == 0x2F || c == 0x3A || c == 0x3F || c == 0x22 || c == 0x3C || c == 0x3E || c == 0x7C
+      || c == 0x3B || c == 0x2C || c == 0x3D || c == 0x60 {
+      return false
+    }
+  }
+  return true
+}

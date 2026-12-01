@@ -97,17 +97,13 @@ abstract class DxfStreamWriter {
   }
 
   // WriteCmColor: an Int16 group the color's index (its nearest index for a true color); any other group the full
-  // value, a true color's 0xC2 with its RGB bytes, or an index's 0xC1 with the index.
+  // value (Color.toCmValue), which keeps ByLayer and None where ACadSharp's writes them as ByBlock and index 1.
   fn writeCmColor(code: i32, color: Color) {
     if groupCodeValueType(code) == GroupCodeValueType.Int16 {
       this.writeShort(code, color.getApproxIndex())
       return
     }
-    if color.isTrueColor {
-      this.writeInt(code, (i32)(0xC2000000u32 | ((u32)color.r << 16) | ((u32)color.g << 8) | (u32)color.b))
-    } else {
-      this.writeInt(code, (i32)(0xC1000000u32 | ((u32)color.index & 0xFFu32)))
-    }
+    this.writeInt(code, (i32)color.toCmValue())
   }
 
   // WriteTrueColor: the RGB bytes, R the highest.

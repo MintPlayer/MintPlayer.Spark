@@ -327,6 +327,14 @@ the stage (D25).
     the same in all six versions.
   - Polyglot: MintPlayer.Polyglot#106 (a statement `match` with `_` on C#, worked around) and #107 (`for` over a `Set`).
   - Checks: `dxfwriter.test.ts`, `tsc` and `dotnet build Mercator.Cad` pass.
+- 2026-12-01: the DXF writer, batch 2: TABLES. PRD §5.5, "Batch 2".
+  - New: `io/dxf/dxfsectionwriter.pg` (the section base, `writeMap` through the class maps), `io/dxf/dxftableswriter.pg`.
+    `Color.toCmValue` and `Transparency.toAlphaValue` (color.pg).
+  - Departures from ACadSharp, at the code and in PRD §5.5: every group the reader reads, AutoCAD's R2007 groups from
+    R2007, the layer's plot style, the table's extended data, a segment's text, the dimension style's 90 and 69/70,
+    the shape files, an extended data layer, the CMC colour, an owner of 0.
+  - Test: each twin's TABLES, spliced into AutoCAD's file, reads to the same document (`dxfwriter.test.ts`, 9 tests).
+  - Checks: `dxfwriter.test.ts`, `tsc` and `dotnet build Mercator.Cad` pass.
 - **NEXT:**
   - Me: the DXF reader's remaining sections, in ACadSharp's order (`DxfReader.read`, `DxfSectionReaderBase` and its
     subclasses, `DxfDocumentBuilder`):
@@ -346,8 +354,8 @@ the stage (D25).
   - The writers, then S4's conformance and the ACI palette's index 250. The DXF writer comes first, in ACadSharp's
     section order:
     1. ~~The stream writers, the configuration, HEADER and CLASSES.~~ Done (log above).
-    2. TABLES, with `DxfSectionWriterBase`'s common object and entity data and the extended data.
-    3. BLOCKS and ENTITIES (`DxfSectionWriterBase.Entities`).
+    2. ~~TABLES, with `DxfSectionWriterBase`'s common object data and the extended data.~~ Done (log above).
+    3. BLOCKS and ENTITIES (`DxfSectionWriterBase.Entities`, with the common entity data).
     4. OBJECTS, with `UpdateDxfClasses` and `UpdateImageReactors`; then ACDSDATA.
     5. Each twin written whole and read back to the same model.
     Then the DWG writer.
@@ -415,7 +423,8 @@ the stage (D25).
             `format: r2010 cell styles` are gone (owner, 2026-12-01; log);
     - [ ] the DWG and DXF writers (the DWG writer writes index 257 as CMC 0xC8, PRD §5.4):
       - [x] the DXF stream writers, the configuration, HEADER and CLASSES (PRD §5.5);
-      - [ ] the DXF TABLES, BLOCKS, ENTITIES, OBJECTS and ACDSDATA sections;
+      - [x] the DXF TABLES section (PRD §5.5);
+      - [ ] the DXF BLOCKS, ENTITIES, OBJECTS and ACDSDATA sections;
       - [ ] the DWG writer;
     - [ ] the ACI palette's index 250 (51,51,51), before the renderer uses it (PRD §5.3);
   - [ ] S4's findings as requirements, attributes with 66 and SEQEND included;

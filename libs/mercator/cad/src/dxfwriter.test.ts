@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import {
   ACadVersion,
+  BlockRecord,
   CadDocument,
   CadHeader,
   Color,
@@ -67,15 +68,89 @@ function writtenVariables(source: string): string[] {
   return names;
 }
 
-// What reading a file with only a HEADER and a CLASSES section reports: each table it did not find, then the root
-// dictionary (dxfreader.test.ts).
-const builtWithoutTables = [
-  ...['APPID', 'STYLE', 'LTYPE', 'LAYER', 'UCS', 'VIEW', 'BLOCK_RECORD', 'DIMSTYLE', 'VPORT'].map(name => [
-    NotificationType.Warning,
-    `Table ${name} not found in the document`,
-  ]),
-  [NotificationType.Warning, 'The root dictionary could not be found.'],
-];
+// The bytes of an ASCII DXF section, from its 0 SECTION to its 0 ENDSEC included.
+function sectionRange(data: Uint8Array, name: string): [number, number] {
+  const buffer = Buffer.from(data);
+  const start = buffer.indexOf(`  0\r\nSECTION\r\n  2\r\n${name}\r\n`);
+  const endMarker = '  0\r\nENDSEC\r\n';
+  const end = buffer.indexOf(endMarker, start) + endMarker.length;
+  if (start < 0 || end < start) throw new Error(`No ${name} section.`);
+  return [start, end];
+}
+
+// AutoCAD's file with the written file's section in place of its own.
+function spliceSection(original: Uint8Array, written: Uint8Array, name: string): Uint8Array {
+  const [start, end] = sectionRange(original, name);
+  const [from, to] = sectionRange(written, name);
+  return Buffer.concat([original.subarray(0, start), written.subarray(from, to), original.subarray(end)]);
+}
+
+// The notifications, the line numbers taken out, in order of their text.
+const shownNotifications = (notifications: { type: number; message: string }[]) =>
+  notifications.map(n => `${n.type} ${n.message.replace(/(line|positon|position) \d+/g, '$1 #')}`).sort();
+
+const isCadObject = (v: any) => v && typeof v === 'object' && typeof v.handle === 'number' && typeof v.objectName === 'function';
+
+// The leaves documentDifferences has compared, so a test can tell it compared something.
+let leavesCompared = 0;
+
+// Every difference between two documents read from two files, each object compared with its counterpart, a reference
+// by its handle; numbers to 1e-12 relative (an angle goes through degrees). The first 40.
+function documentDifferences(a: any, b: any): string[] {
+  const out: string[] = [];
+  const seen = new Map<any, any>();
+  const leaf = (v: any) => {
+    if (typeof v === 'bigint') return v.toString();
+    if (v instanceof Uint8Array) return Buffer.from(v).toString('hex');
+    return v;
+  };
+  const walk = (x: any, y: any, path: string) => {
+    if (out.length >= 40) return;
+    if (x === y) {
+      leavesCompared++;
+      return;
+    }
+    if (x === null || y === null || x === undefined || y === undefined || typeof x !== 'object' || typeof y !== 'object'
+      || x instanceof Uint8Array || y instanceof Uint8Array) {
+      leavesCompared++;
+      const p = leaf(x);
+      const q = leaf(y);
+      const same = typeof p === 'number' && typeof q === 'number'
+        ? Math.abs(p - q) <= 1e-12 * Math.max(1, Math.abs(p))
+        : JSON.stringify(p) === JSON.stringify(q);
+      if (!same) out.push(`${path}: ${JSON.stringify(p)} → ${JSON.stringify(q)}`);
+      return;
+    }
+    if (x.constructor.name !== y.constructor.name) {
+      out.push(`${path}: ${x.constructor.name} → ${y.constructor.name}`);
+      return;
+    }
+    if (isCadObject(x) && x.handle !== y.handle) {
+      out.push(`${path}.handle: ${x.handle} → ${y.handle}`);
+      return;
+    }
+    if (seen.get(x) === y) return;
+    seen.set(x, y);
+    if (x instanceof Map) {
+      for (const k of new Set([...x.keys(), ...y.keys()])) walk(x.get(k), y.get(k), `${path}[${String(k)}]`);
+      return;
+    }
+    if (Array.isArray(x)) {
+      if (x.length !== y.length) out.push(`${path}.length: ${x.length} → ${y.length}`);
+      for (let i = 0; i < Math.min(x.length, y.length); i++) walk(x[i], y[i], `${path}[${i}]`);
+      return;
+    }
+    for (const key of new Set([...Object.keys(x), ...Object.keys(y)])) {
+      if (key === 'document') continue;
+      walk(x[key], y[key], `${path}.${key}`);
+    }
+  };
+  walk(a, b, 'document');
+  return out;
+}
+
+// What reading a file without an OBJECTS section reports: the root dictionary (dxfreader.test.ts).
+const withoutObjects = [[NotificationType.Warning, 'The root dictionary could not be found.']];
 
 describe('DXF writer (dxfwriter.pg, TypeScript build)', () => {
   it('writes each ASCII group as two CR LF lines, the code right-aligned and the value by its code\'s type', () => {
@@ -167,9 +242,9 @@ describe('DXF writer (dxfwriter.pg, TypeScript build)', () => {
     const out = writeDxf(document);
     const source = decode(out.data);
     expect(source.startsWith('  0\r\nSECTION\r\n  2\r\nHEADER\r\n  9\r\n$ACADVER\r\n  1\r\nAC1032\r\n')).toBe(true);
-    expect(source.endsWith('  0\r\nENDSEC\r\n  0\r\nSECTION\r\n  2\r\nCLASSES\r\n  0\r\nENDSEC\r\n  0\r\nEOF\r\n')).toBe(
-      true,
-    );
+    const sections = [...source.matchAll(/ {2}0\r\nSECTION\r\n {2}2\r\n([A-Z]+)\r\n/g)].map(m => m[1]);
+    expect(sections).toEqual(['HEADER', 'CLASSES', 'TABLES']);
+    expect(source.endsWith('  0\r\nENDTAB\r\n  0\r\nENDSEC\r\n  0\r\nEOF\r\n')).toBe(true);
     expect(out.notifications).toEqual([]);
   });
 
@@ -217,15 +292,58 @@ describe('DXF writer (dxfwriter.pg, TypeScript build)', () => {
     all.writeAllHeaderVariables = true;
     for (const binary of [false, true]) {
       const back = readDxf(writeDxf(document, binary, all).data);
-      expect(back.notifications.map(n => [n.type, n.message]), `binary ${binary}`).toEqual(builtWithoutTables);
+      expect(back.notifications.map(n => [n.type, n.message]), `binary ${binary}`).toEqual(withoutObjects);
       expect(differences(headerValues(back.document.header), headerValues(document.header)), `binary ${binary}`).toEqual(
         [],
       );
     }
   });
 
+  it('writes the groups AutoCAD writes for a table entry, the newer ones from R2007', () => {
+    const document = new CadDocument();
+    document.header.version = ACadVersion.AC1015;
+    const record = new BlockRecord();
+    record.name = 'Door';
+    record.units = 4;
+    document.blockRecords.add(record);
+    const codes = (source: string, type: string) => {
+      const lines = source.split('\r\n');
+      const start = lines.findIndex((line, i) => line === type && lines[i - 1] === '  0' && lines[i - 3] !== '  2');
+      const found: number[] = [];
+      for (let i = start + 1; lines[i] !== '  0'; i += 2) found.push(Number(lines[i]));
+      return found;
+    };
+    // R2000: the layout only; R2007: the units and the two flags too.
+    expect(codes(decode(writeDxf(document).data), 'BLOCK_RECORD')).toEqual([5, 330, 100, 100, 2, 340]);
+    document.header.version = ACadVersion.AC1021;
+    expect(codes(decode(writeDxf(document).data), 'BLOCK_RECORD')).toEqual([5, 330, 100, 100, 2, 340, 70, 280, 281]);
+  });
+
   // The samples' DXF twins: read each, write it, read that back.
   const samples = process.env['MERCATOR_S4_SAMPLES'];
+
+  it.skipIf(!samples)('writes the samples\' tables so that the drawing reads back the same', () => {
+    const found: Record<string, string[]> = {};
+    for (const twin of twins) {
+      const file = readFileSync(join(samples!, `sample_${twin}_ascii.dxf`));
+      const original = readDxf(file);
+      const written = writeDxf(original.document);
+      expect(written.notifications, twin).toEqual([]);
+      // AutoCAD's file with our TABLES section in place of its own.
+      const back = readDxf(spliceSection(file, written.data, 'TABLES'));
+      expect(shownNotifications(back.notifications), twin).toEqual(shownNotifications(original.notifications));
+      const before = leavesCompared;
+      found[twin] = documentDifferences(original.document, back.document);
+      expect(leavesCompared - before, twin).toBeGreaterThan(20_000);
+      // The control: a changed layer color is found.
+      const layer = back.document.layers.at(1);
+      const color = layer.color;
+      layer.color = Color.fromIndex(color.index === 3 ? 4 : 3);
+      expect(documentDifferences(original.document, back.document).some(d => d.includes('.color')), twin).toBe(true);
+      layer.color = color;
+    }
+    expect(found).toEqual(Object.fromEntries(twins.map(twin => [twin, []])));
+  });
   const twins = ['AC1015', 'AC1018', 'AC1021', 'AC1024', 'AC1027', 'AC1032'];
 
   it.skipIf(!samples)('writes the samples\' header and classes so that they read back the same', () => {
@@ -237,7 +355,12 @@ describe('DXF writer (dxfwriter.pg, TypeScript build)', () => {
       for (const binary of [false, true]) {
         const label = `${twin} ${binary ? 'binary' : 'ASCII'}`;
         const back = readDxf(writeDxf(original, binary, all).data);
-        expect(back.notifications.map(n => [n.type, n.message]), label).toEqual(builtWithoutTables);
+        // Besides the root dictionary: the objects of the sections not written yet, and the shape files' nameless
+        // styles, which reading AutoCAD's own file reports too.
+        const others = back.notifications.filter(
+          n => !/not found$/.test(n.message) && !n.message.startsWith('Entry without a name found in STYLE'),
+        );
+        expect(others.map(n => [n.type, n.message]), label).toEqual(withoutObjects);
         expect(differences(headerValues(back.document.header), expected), label).toEqual([]);
         expect(classRows(back.document.classes), label).toEqual(classRows(original.classes));
       }

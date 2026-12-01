@@ -902,6 +902,41 @@ names, flags, instance count, zombie, entity), in all six versions. The ignored 
 `$LASTSAVEDBY`, …) are read but not written, as ACadSharp's. The stream writers' output is checked group by group, ASCII
 and binary.
 
+**Batch 2: TABLES.** `io/dxf/dxfsectionwriter.pg` ports `DxfSectionWriterBase` (an object's common groups, its
+extended data, long texts) and adds `writeMap`, which writes an object's members through its class map: the inverse of
+the readers' `tryAssignCurrentValue`, in AutoCAD's order of the groups. `io/dxf/dxftableswriter.pg` writes the tables
+with it, and the reader's special cases by hand. Where ours differs from ACadSharp's:
+- **Every group the reader reads is written.** ACadSharp's writes a viewport's corners, center, snap, grid, direction,
+  target, height, aspect ratio and two flags only: no lens length, clipping, twist, view mode, UCS, elevation or
+  lighting. A view leaves out its plottable flag.
+- **The groups AutoCAD writes from R2007 only** (`sample_AC1018` against `sample_AC1021`) are written from R2007: a
+  viewport's lighting, grid, brightness, contrast and ambient colour, a view's plottable flag, a block record's units,
+  explodable and scalable flags. ACadSharp writes the block record's in every version, and the others in none.
+- **A layer's plot style** (390) is its handle; ACadSharp writes 0. **A table's own extended data** is written
+  (AutoCAD's VPORT table has `ACAD DbSaveVer` before R2007); ACadSharp leaves it out.
+- **A line type segment's text** (9) is written only for a text segment, as AutoCAD writes it; ACadSharp writes it for
+  a shape too.
+- **A dimension style's arc length symbol** (90) is written when it is not the default, BeforeDimensionText. ACadSharp
+  writes it unless it is AboveDimensionText, so that value reads back as BeforeDimensionText. **Its text background**
+  (69, and the colour in the second 70) is written when it is not the default (no fill, ByBlock); ACadSharp writes a 70
+  of 0 when there is no fill.
+- **A shape file's style** (flag 1) is written with its empty name, as AutoCAD writes it. ACadSharp's name check
+  refuses an empty name, so it leaves every shape file out.
+- **A layer in the extended data** (1003) is written as the layer's name, which the reader reads. ACadSharp writes its
+  handle under 1005, which reads back as a handle record.
+- **A CMC colour** (90–94) keeps ByLayer and None (`Color.toCmValue`, the inverse of `fromCmValue`). ACadSharp's
+  `0xC1` with the index's low byte reads ByLayer (256) back as ByBlock and None (257) as index 1.
+- **An object without an owner** is written with owner 0, as AutoCAD writes a table's; ACadSharp's throws.
+- **The reactors and the extended data's handles** are written as held. ACadSharp drops a reactor that is not in the
+  document and writes 0 for a handle whose object is not; that needs a map of every object, which the model does not
+  keep (document.pg).
+
+**Evidence** (`dxfwriter.test.ts`): each sample twin's ASCII DXF is read, and our TABLES section is spliced into
+AutoCAD's file in place of its own. The file then reads to the same document as AutoCAD's: every object reachable from
+the document compared with its counterpart (more than 20,000 leaves per drawing), references by handle, numbers to
+1e-12 relative, and the same notifications. A control changes one layer's colour and must be found. Open: AutoCAD
+itself has not read our files yet (TrueView, PRD §9 item 8).
+
 **Polyglot found while writing it:** a statement-form `match` with a `_` arm emits C# `case _:` (CS0103,
 MintPlayer.Polyglot#106; worked around with a match expression), and `for x in set` over a std `Set` passes the checker
 but compiles on neither target (#107; not needed, `Set.toList()`).
