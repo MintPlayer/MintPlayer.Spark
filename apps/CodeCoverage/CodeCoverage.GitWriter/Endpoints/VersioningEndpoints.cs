@@ -90,6 +90,9 @@ internal sealed partial class GitWriterVersioningRunEndpoint : IPostEndpoint<Ver
         if (wire.Lines is { } linesWire && (lines = ReleaseLinePattern.TryParse(linesWire.Text, out _)) is null) return null;
         var linePins = wire.LinePins ?? [];
         if (linePins.Count > Limits.MaxPackagesPerRun || !linePins.All(p => Identifiers.IsPackageId(p.Key) && Ecosystems.IsName(p.Value))) return null;
+        var packageInputs = wire.PackageInputs ?? [];
+        if (packageInputs.Count > Limits.MaxPackagesPerRun || !packageInputs.All(p => Identifiers.IsPackageId(p.Key)
+            && p.Value is { Count: <= VersioningConfig.MaxPackageInputs } paths && paths.All(VersioningConfig.IsInputPath))) return null;
         var linePrerelease = wire.LinePrerelease ?? [];
         if (linePrerelease.Count > VersioningConfig.MaxLinePrerelease
             || !linePrerelease.All(p => ReleaseLine.TryParse(p.Key)?.ToString() == p.Key)) return null;
@@ -105,6 +108,7 @@ internal sealed partial class GitWriterVersioningRunEndpoint : IPostEndpoint<Ver
             PrereleasePins = new Dictionary<string, Versioning.Versions.PrereleasePin>(pins, StringComparer.Ordinal),
             Lines = lines,
             LinePins = new Dictionary<string, string>(linePins, StringComparer.Ordinal),
+            PackageInputs = packageInputs.ToDictionary(p => p.Key, p => (IReadOnlyList<string>)p.Value, StringComparer.Ordinal),
             LinePrerelease = new Dictionary<string, Versioning.Versions.PrereleasePin>(linePrerelease, StringComparer.Ordinal),
             ChangelogInclude = include.ToHashSet(StringComparer.Ordinal),
         };

@@ -257,11 +257,16 @@ versioning:
     MintPlayer.SourceGenerators: { anchor: free }   # D7: free, or the id of the package whose major it follows
     "@acme/stable-lib": { prerelease: upstream }    # a package pin wins over the repository pin
     Acme.Generators: { line: dotnet }               # #568 D19: the ecosystem whose lines release it
+    "@acme/web": { inputs: [libs/core/pg] }         # D4 amendment: paths outside its folder that release it too
   lines:                             # #568: present (even empty) = release only from release lines
     pattern: "release/{ecosystem}-{major}.x"        # the default; both placeholders, once each
     prerelease: { dotnet-10.x: upstream }           # D14: a label per line, between the package pin and `prerelease`
 ```
 
+- **`packages.<id>.inputs`** lists repository paths outside the package's folder whose changes release it too, such
+  as the sources of a file its build generates into it and nobody commits. Spark's `@mintplayer/ng-spark` names the
+  GS1 core's Polyglot sources this way. A path is a folder or a file as git names it, at most 16 per package. Globs
+  are refused: the diff takes each path literally, so a glob would match nothing.
 - **`prerelease`** sets the label outright; upstream prereleases never override it. `upstream` (the default) mirrors
   the least mature upstream label, the SDK included. `stable` releases without a label whatever upstream says: use it
   for a package whose dependency never ships a stable (MintPlayer.GraphQL on Octokit.GraphQL `0.4.0-beta`); NuGet then

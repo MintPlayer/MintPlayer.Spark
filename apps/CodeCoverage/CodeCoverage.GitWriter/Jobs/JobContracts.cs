@@ -316,6 +316,8 @@ public sealed class VersioningSettingsWire
     public ReleaseLinesWire? Lines { get; set; }
     /// <summary><c>versioning.packages.&lt;id&gt;.line</c> (#568 D19).</summary>
     public Dictionary<string, string>? LinePins { get; set; }
+    /// <summary><c>versioning.packages.&lt;id&gt;.inputs</c> (D4 amendment): paths outside a package's folder that release it too.</summary>
+    public Dictionary<string, List<string>>? PackageInputs { get; set; }
     /// <summary><c>versioning.lines.prerelease</c> (#568 D14): a label, <c>stable</c> or <c>upstream</c> per line.</summary>
     public Dictionary<string, Versioning.Versions.PrereleasePin>? LinePrerelease { get; set; }
     /// <summary><c>versioning.changelog.include</c> (#693 M11): the dropped types the notes write under "Changes".</summary>

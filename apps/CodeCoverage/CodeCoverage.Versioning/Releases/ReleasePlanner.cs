@@ -39,6 +39,12 @@ public sealed record VersioningSettings
 	public IReadOnlyDictionary<string, string> LinePins { get; init; } = new Dictionary<string, string>();
 
 	/// <summary>
+	/// <c>versioning.packages.&lt;id&gt;.inputs</c> (D4 amendment): paths outside a package's folder whose changes release it
+	/// too, such as the sources of a twin generated into it at build time.
+	/// </summary>
+	public IReadOnlyDictionary<string, IReadOnlyList<string>> PackageInputs { get; init; } = new Dictionary<string, IReadOnlyList<string>>();
+
+	/// <summary>
 	/// <c>versioning.lines.prerelease</c> (#568 D14), keyed by <see cref="ReleaseLine.ToString"/>: a label, stable or
 	/// upstream; on its line it wins over <see cref="Prerelease"/>, and a package pin wins over it.
 	/// </summary>
@@ -272,7 +278,7 @@ public static class ReleasePlanner
 						? previous.Version.Major
 						: (int?)null;
 					released[id] = new PlannedRelease(project, version, reasons, facts?.ApiHash, TaggedByHand: false,
-						lastOnLine?.Commit, InputsOf(graph, project), follows, movedFrom, apiChanged ? facts?.Api : null);
+						lastOnLine?.Commit, InputsOf(graph, context.Settings, project), follows, movedFrom, apiChanged ? facts?.Api : null);
 					break;
 				case VersionDecision.Skip(var why):
 					skipped.Add(new PackageNote(id, why));
@@ -306,7 +312,7 @@ public static class ReleasePlanner
 			// The anchor could not be read again; the release stands, only its branch cut is left out.
 		}
 		return new PlannedRelease(project, tagged.Version, [$"{tagged.Tag.Name} was released by an earlier run of this commit"],
-			tagged.Annotation!.ApiHash ?? facts?.ApiHash, TaggedByHand: false, sinceOnLine?.Commit, InputsOf(context.Graph, project), MovedFromMajor: movedFrom);
+			tagged.Annotation!.ApiHash ?? facts?.ApiHash, TaggedByHand: false, sinceOnLine?.Commit, InputsOf(context.Graph, context.Settings, project), MovedFromMajor: movedFrom);
 	}
 
 	/// <summary>
@@ -474,14 +480,18 @@ public static class ReleasePlanner
 	{
 		var ignore = settings.Ignore.Select(g => new PathGlob(g)).ToList();
 		var tests = graph.Projects.Where(IsTestProject).Select(p => p.Directory).Where(d => d.Length > 0 && d != project.Directory).ToList();
-		var changed = await diff.ChangedAsync(from, to, InputsOf(graph, project), cancellationToken);
+		var changed = await diff.ChangedAsync(from, to, InputsOf(graph, settings, project), cancellationToken);
 		return changed.Where(path => !ignore.Any(g => g.Matches(path)) && !tests.Any(d => RepoPath.IsUnder(path, d))).ToList();
 	}
 
-	/// <summary>The package's inputs, with those of the non-packable projects it references: they are compiled into it.</summary>
-	private static IReadOnlyList<string> InputsOf(ProjectGraph graph, ProjectNode project)
+	/// <summary>
+	/// The package's inputs, with those of the non-packable projects it references (they are compiled into it) and the
+	/// paths <c>versioning.packages.&lt;id&gt;.inputs</c> names (D4 amendment).
+	/// </summary>
+	private static IReadOnlyList<string> InputsOf(ProjectGraph graph, VersioningSettings settings, ProjectNode project)
 	{
 		var inputs = new SortedSet<string>(StringComparer.Ordinal);
+		if (project.Id is { } id && settings.PackageInputs.TryGetValue(id, out var extra)) inputs.UnionWith(extra);
 		var visited = new HashSet<string>(StringComparer.Ordinal);
 		var pending = new Stack<ProjectNode>([project]);
 		while (pending.TryPop(out var current))
