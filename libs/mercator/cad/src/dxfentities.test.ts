@@ -120,9 +120,8 @@ function knownDifference(type: string, key: string, dxf: any, dwg: any): string 
   const splineFormat = ['controlPoints', 'controlPointTolerance', 'endTangent', 'fitPoints', 'flags', 'flags1',
     'knotParametrization', 'knots', 'knotTolerance', 'startTangent'];
   if (type === 'Spline' && splineFormat.includes(key)) return 'format: spline';
-  // - A table's break data and value flags, which a DWG from R2010 keeps otherwise. (Before R2010 the DWG has the
-  //   override flag too: its table overrides' bit.)
-  if (member === 'TableEntity.breakRowRanges' || member === 'TableEntity.valueFlag' || member === 'TableEntity.overrideFlag') {
+  // - A table's break data and value flags, which a DWG from R2010 keeps otherwise.
+  if (member === 'TableEntity.breakRowRanges' || member === 'TableEntity.valueFlag') {
     return 'format: table';
   }
   // - A wipeout's clip boundary: the DXF repeats the first vertex at the end.
@@ -184,7 +183,7 @@ describe('DXF entities (dxfentityreader.pg, TypeScript build)', () => {
       'format: leader': 12,
       'format: shape': 18,
       'format: spline': 40,
-      'format: table': 15,
+      'format: table': 12,
       'format: wipeout': 6,
       'save: sab header': 6,
     });

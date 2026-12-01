@@ -9,13 +9,20 @@
 //   to swap their text styles and line types for the document's, and refuse one that belongs to another table.
 // - A new break data flows Right, where ACadSharp's is 0, which is no member of the enum.
 // - Names, descriptions and tooltips start empty, where ACadSharp's start null.
+// - The table's overrides of its style (DXF 93) and of its borders' colors, line weights and visibility (94, 95, 96)
+//   are their flags, where ACadSharp's are bools: the sample twins' 93 is 0x700018 (both margins and the three rows'
+//   text heights), which a bool cannot write back. Their values are the content's style override (TableStyle), which
+//   both readers fill before R2010; ACadSharp reads and drops them. From R2010 neither reader keeps them: the DWG has
+//   none, and the content holds them its own way.
+// - Before R2010 the readers make the content's merged cell ranges from the cells' spans (175, 176), as R2010's
+//   content holds them, so a table's merges are its ranges in every version.
 import { List } from "std.collections"
 import { ObjectType } from "../types"
 import { XYZ, xyzZero } from "../math/points"
 import { NonGraphicalObject } from "../cadobject"
 import { CadValue, CadValueObject } from "../cadvalue"
 import { BlockRecord } from "../blocks/blockrecord"
-import { TableContentFormat, TableCellStyle, TableStyle, defaultTableStyle } from "../objects/tablestyle"
+import { TableCellBorder, TableContentFormat, TableCellStyle, TableStyle, defaultTableStyle } from "../objects/tablestyle"
 import { Insert } from "./insert"
 import { DxfCodeValue, DxfReferenceType, DxfSubClass } from "../attributes"
 
@@ -186,6 +193,63 @@ class TableCellContent {
   let format: TableContentFormat = TableContentFormat()
 }
 
+// The title, header and data rows' styles of a table's style override, in the order of their override flags (DXF 93:
+// the title's bit first in each group of three), as the DWG reads their values.
+fn tableRowStyles(style: TableStyle): List<TableCellStyle> =>
+  [style.titleCellStyle, style.headerCellStyle, style.dataCellStyle]
+
+// The bit of 93 whose row text height a DXF writes `index`th (DXF 140): the data, title and header rows', where the
+// bits (and the DWG's values) go title, header, data. The twins' table 528 (0x700018) has the evidence: its DWG's
+// bit 20 is 0.1425 (title), 21 and 22 are 0.1026; its R2010 content's title row is 0.1425 and its title cells' own
+// heights are too; its DXF's 140s are 0.1026, 0.1425, 0.1026, so the title's is the second. The first and third are
+// equal there, so their order is a table style's, whose DXF and DWG list the rows data, title, header.
+fn tableDxfHeightBit(index: i32): i32 => if index == 0 { 22 } else if index == 1 { 20 } else { 21 }
+
+// The border a bit of a table's border overrides names (DXF 94, 95, 96; BorderOverrideFlags): six per row style,
+// the horizontal top, inside and bottom, then the vertical left, inside and right.
+fn tableOverrideBorder(style: TableStyle, bit: i32): TableCellBorder {
+  let rowStyle = tableRowStyles(style)[bit / 6]
+  let index = bit % 6
+  if index == 0 {
+    return rowStyle.topBorder
+  }
+  if index == 1 {
+    return rowStyle.horizontalInsideBorder
+  }
+  if index == 2 {
+    return rowStyle.bottomBorder
+  }
+  if index == 3 {
+    return rowStyle.leftBorder
+  }
+  if index == 4 {
+    return rowStyle.verticalInsideBorder
+  }
+  return rowStyle.rightBorder
+}
+
+// A table's style override, made when it has none yet.
+fn tableStyleOverride(table: TableEntity): TableStyle {
+  let existing = table.content.styleOverride
+  if existing != null {
+    return existing
+  }
+  let created = TableStyle()
+  table.content.styleOverride = created
+  return created
+}
+
+// The merged range a cell is in; null for a cell outside every one.
+fn tableMergedRange(content: TableContent, row: i32, column: i32): TableCellRange? {
+  for range in content.mergedCellRanges {
+    if row >= range.topRowIndex && row <= range.bottomRowIndex && column >= range.leftColumnIndex
+      && column <= range.rightColumnIndex {
+      return range
+    }
+  }
+  return null
+}
+
 // CellContent(BlockRecord): a content that holds the block, its value of type Unknown.
 fn makeBlockCellContent(block: BlockRecord): TableCellContent {
   let content = TableCellContent()
@@ -328,13 +392,13 @@ class TableEntity : Insert {
   [DxfCodeValue([11, 21, 31])]
   var horizontalDirection: XYZ = xyzZero
   [DxfCodeValue([94])]
-  var overrideBorderColor: bool = false
+  var overrideBorderColor: BorderOverrideFlags = BorderOverrideFlags.None
   [DxfCodeValue([95])]
-  var overrideBorderLineWeight: bool = false
+  var overrideBorderLineWeight: BorderOverrideFlags = BorderOverrideFlags.None
   [DxfCodeValue([96])]
-  var overrideBorderVisibility: bool = false
+  var overrideBorderVisibility: BorderOverrideFlags = BorderOverrideFlags.None
   [DxfCodeValue([93])]
-  var overrideFlag: bool = false
+  var overrideFlag: TableOverrideFlags = TableOverrideFlags.None
   [DxfCodeValue([90])]
   var valueFlag: i32 = 0
   [DxfCodeValue([280])]

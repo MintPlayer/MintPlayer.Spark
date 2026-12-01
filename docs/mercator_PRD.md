@@ -1011,7 +1011,7 @@ written by hand, as in TABLES. Where ours differs from ACadSharp's:
 DXF. The file reads to the same document, compared as in batch 2, with a line's thickness as the control. It also gives
 the same notifications, less those of what is not written:
 - the reactors to AutoCAD's DIMASSOC objects (0x521, 0x524, 0x9D0), which the model does not keep;
-- the table's 41, which the reader does not read.
+- the table's 41, which the reader did not read until batch 3c.
 
 A multileader's context data and a table's cells are left out of the comparison until batches 3b and 3c. Group by group,
 our entities match AutoCAD's sequences in all six versions, except for four things:
@@ -1061,6 +1061,78 @@ keep them.
 **Polyglot found while writing it:** a statement-form `match` with a `_` arm emitted C# `case _:` (CS0103,
 MintPlayer.Polyglot#106), and `for x in set` over a std `Set` passed the checker but compiled on neither target (#107).
 Both are fixed in 0.10.11 (§5.3).
+
+**Batch 3c: ACAD_TABLE.** A table is written as AutoCAD writes it in every version:
+- the insert (2, 10);
+- AcDbTable:
+  - the version from R2010 (280), the style (342) and block (343), the direction (11), the value flag (90) and the
+    counts (91, 92);
+  - the table's overrides (93–96) and their values;
+  - the rows' heights (141), the columns' widths (142), and then each cell, row by row.
+- A cell:
+  - 171–176;
+  - its override flags: before R2007, their low 16 bits in 177, signed as AutoCAD writes them (the cast that found
+    MintPlayer.Polyglot#108); from R2007, all of them in 91;
+  - 178 and 145;
+  - a text cell's text before R2007 (1, 2);
+  - a block cell's block, scale and attribute count (340, 144, 179);
+  - the overrides its flags name (170, 63, 64, 283, 7, 140) and its borders' (right 275/65/285, bottom 276/66/286,
+    left 278/68/288, top 279/69/289, a visibility only for an invisible border);
+  - from R2007, its value (92 0, 301 CELL_VALUE, 93 90, the value, 94 300 302, 304 ACVALUE_END).
+
+The R2010 TABLECONTENT is an object, written with OBJECTS. Decisions (owner, 2026-12-01: "Keep them"; "Derive the clear
+parts, but probably create an issue to track the table progress and problems", #733):
+- **The table's overrides are their flags, with their values.** 93–96 were bools, as ACadSharp has them. The twins'
+  93 is 0x700018: both margins and the three rows' text heights. A bool cannot write that back, and ACadSharp writes 1
+  with no values after it, which AutoCAD would read as flags without values.
+  - Before R2010, both readers keep the values in the content's style override:
+    - the DWG keeps all of them, those of 94–96 in the row styles' borders;
+    - the DXF keeps those the twins hold: 40, 41 and the 140s (ACadSharp reports the 41, and #733 item 6 has the
+      others).
+  - From R2010 neither reader keeps them. The DWG has none, and the content holds them its own way. The DXF's 93 used
+    to stay as the one member where the twins' DWG and DXF differ ("format: table"), so the entities test's exemption
+    for it is gone.
+  - The writer writes the flags it has values for and reports the rest.
+- **The DXF lists the rows' text heights data, title, header, not in the order of their bits.** The DWG reads them in
+  bit order: title, header, data. The twins' table 528 has the evidence:
+  - its DWG's bit 20 is 0.1425, and bits 21 and 22 are 0.1026;
+  - its R2010 content's title row is 0.1425, and so are its title cells' own heights;
+  - its DXF's 140s are 0.1026, 0.1425, 0.1026, so the title's is the second.
+  The first and third are equal, so their order is taken from the table style, whose DXF and DWG list the rows data,
+  title, header (#733 item 7). The DWG and DXF style overrides are now equal in the twins, which the document test
+  compares.
+- **Merges are ranges in every version.** Before R2010 the builder makes the content's merged ranges from the cells'
+  spans (175, 176), as R2010's content holds them. The writer gives each cell its merge (173) and span from the range.
+- **A cell of R2010's content takes its older fields from the content.** The twins' tables 528 and A35 hold the same
+  cells as older cells in R2007 and as content in R2010, and the derivation follows them:
+  - the type: a block content makes a block cell;
+  - the flags: a content's data type (0x1) gives 0x40000, its colour (0x20) gives 0x08 and 64, and its text height
+    (0x80) gives 0x20 and 140. A block content gives 0x01, with its alignment. Only the contents the older cell holds
+    count: A35's block cell, which also has a text, gets 1, not 0x40001;
+  - a border that overrides its colour (0x8), line weight (0x2) or visibility (0x10) gives that border's bit of each,
+    and its edge (172: 1 top, 2 right, 4 bottom, 8 left);
+  - a block's fit (174) and scale (144) come from its content's format where it overrides AutoScale and BlockScale
+    (A35's 0x108, auto scale on: AutoCAD writes 174 = 1 and 0.0059638804853486);
+  - a block cell gets AutoCAD's empty string value (flags 1), and a cell with no value gets flags 7, as every empty
+    cell of the twins has.
+
+  A cell of several contents is written with its first block or value, and reported when writing before R2010.
+  AutoCAD makes a block of the cell for that (#733 item 5).
+- **Where ours still differs from AutoCAD's from R2010** is listed in #733: 12 of 528's 21 cells and one of A35's.
+  Before R2010 the two tables equal AutoCAD's group for group, apart from the proxy graphics and the last digit of
+  one insertion point (both recorded above).
+
+**Evidence:**
+- **Group by group.** tbldump over both tables in all six twins, AutoCAD's file against ours: before R2010 every cell
+  line is equal, and so is the table's header without the proxy graphics. From R2010, 528 differs in 12 cell lines
+  and the header's 93, and A35 in the one cell.
+- **Read back the same document.** Our sections spliced into each twin read back with no differences in all six
+  versions (`dxfwriter.test.ts`), the table's content now compared as well. The 41 is no longer reported, by the
+  original or by ours (`dxfreader.test.ts`).
+- **Write the file, read it again.** The probe, which writes each twin whole and reads it again, finds no differences
+  in all six versions.
+- **The R2010 content against the R2007 cells.** The scratch dumps of the cells and of the table and row styles are
+  how the derivation was found; they were not committed.
 
 
 ## 6. Scope by stage

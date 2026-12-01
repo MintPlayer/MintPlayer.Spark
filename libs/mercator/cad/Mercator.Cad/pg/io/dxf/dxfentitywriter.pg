@@ -51,6 +51,16 @@
 //   0.
 // - An LWPOLYLINE's widths are written as AutoCAD writes them: the constant width (43) when no vertex has a width of its
 //   own, else each vertex's (40, 41). ACadSharp writes both, and every vertex's bulge.
+// - An ACAD_TABLE is written as AutoCAD writes it, the twins' tables group for group before R2010
+//   (writeTableSubclass):
+//   - the table's overrides (93–96) are their flags, followed by their values: the margins (40, 41) and the rows' text
+//     heights (140, in the DXF's order of the rows, data, title, header). ACadSharp writes 0 or 1 and no values,
+//     which AutoCAD would read as flags without values. An override with no known DXF value is left out and reported.
+//   - a cell's overrides (170, 63, 64, 283, 7, 140), its borders' (275/65/285 … 279/69/289), and its value's groups
+//     between 301 and 304 are written; ACadSharp leaves them out;
+//   - a cell of R2010's content takes its older fields from the content (legacyCellFlags, writeTableCell): its type,
+//     merge and span, override flags, edges, a block's fit and scale, and AutoCAD's empty values. ACadSharp writes
+//     the cell's own, which a cell read from R2010 does not have.
 import { Bytes } from "std.binary"
 import { List } from "std.collections"
 import { Encoding } from "std.encoding"
@@ -88,7 +98,18 @@ import {
 } from "../../entities/polyline"
 import { Shape } from "../../entities/shape"
 import { Face3D, Solid } from "../../entities/solid"
-import { TableEntity } from "../../entities/tableentity"
+import {
+  CellType, TableCell, TableCellContent, TableCellContentType, TableEntity, tableDxfHeightBit, tableMergedRange,
+  tableRowStyles
+} from "../../entities/tableentity"
+import {
+  BorderPropertyFlags, CellAlignmentType, CellStylePropertyFlags, TableCellBorder, TableContentFormat
+} from "../../objects/tablestyle"
+import {
+  CadDateTime, CadValue, CadValueDate, CadValueDouble, CadValueLong, CadValueObject, CadValuePoint2D, CadValuePoint3D,
+  CadValueString, CadValueType, cadDateTimeToSystemTime, cadValueText
+} from "../../cadvalue"
+import { Color } from "../../color"
 import { AttributeBase, AttributeDefinition, AttributeEntity, MText, TextEntity } from "../../entities/text"
 import { PdfUnderlay } from "../../entities/underlay"
 import { Viewport } from "../../entities/viewport"
@@ -106,7 +127,7 @@ import {
   splineDxfMap, tableEntityDxfMap, textEntityDxfMap, toleranceDxfMap, vertex2DDxfMap, vertex3DDxfMap,
   vertexFaceMeshDxfMap, vertexFaceRecordDxfMap, viewportDxfMap, wipeoutDxfMap, xLineDxfMap
 } from "./dxfmaps"
-import { DxfStreamWriter } from "./dxfstreamwriter"
+import { DxfStreamWriter, upperHex } from "./dxfstreamwriter"
 import { DxfObjectHolder, DxfSectionWriterBase, dxfWriterDegreesToRadians } from "./dxfsectionwriter"
 import { multiLeaderContextClassMap, multiLeaderLineClassMap, multiLeaderRootClassMap } from "./dxfentityreader"
 
@@ -192,7 +213,7 @@ abstract class DxfEntityWriterBase : DxfSectionWriterBase {
     } else if entity is RasterImage image {
       this.writeWith(image, rasterImageDxfMap, marker => this.writeImageSubclass(image, rasterImageDxfMap, marker))
     } else if entity is TableEntity table {
-      this.writeMapped(table, tableEntityDxfMap)
+      this.writeWith(table, tableEntityDxfMap, marker => this.writeTableSubclass(table, marker))
     } else if entity is Insert insert {
       this.writeWith(insert, insertDxfMap, marker => this.writeInsertSubclass(insert, marker))
     } else if entity is Leader leader {
@@ -571,6 +592,244 @@ abstract class DxfEntityWriterBase : DxfSectionWriterBase {
     }
     this.writeLayout(vertex, defaults, classMap, [42, 70, 50], [42, 50])
     return true
+  }
+
+  // An ACAD_TABLE: its insert (the block and insertion point), then AcDbTable in AutoCAD's order: the version from
+  // R2010, the style and block, the direction, the value flag, the counts, the overrides, the rows' heights and the
+  // columns' widths, then each cell, row by row.
+  private fn writeTableSubclass(table: TableEntity, marker: string): bool {
+    if marker != "AcDbTable" {
+      return this.writeInsertSubclass(table, marker)
+    }
+    let writer = this.writer
+    let defaults = TableEntity()
+    let classMap = classMapOf(tableEntityDxfMap, marker)
+    writer.writeString(100, marker)
+    if this.versionFrom(ACadVersion.AC1024) {
+      this.writeLayout(table, defaults, classMap, [280], [])
+    }
+    this.writeLayout(table, defaults, classMap, [342], [])
+    let block = table.block
+    if block != null {
+      writer.writeHandle(343, block.handle)
+    }
+    this.writeLayout(table, defaults, classMap, [11, 90], [])
+    let rows = table.rows()
+    let columns = table.columns()
+    writer.writeInt(91, rows.count)
+    writer.writeInt(92, columns.count)
+    this.writeTableOverrides(table)
+    for row in rows {
+      writer.writeDouble(141, row.height)
+    }
+    for column in columns {
+      writer.writeDouble(142, column.width)
+    }
+    for r in 0..rows.count {
+      let cells = rows[r].cells
+      for c in 0..cells.count {
+        this.writeTableCell(table, r, c, cells[c])
+      }
+    }
+    return true
+  }
+
+  // The table's overrides of its style (93) and borders (94, 95, 96), then their values: the cell margins (40, 41) and
+  // the rows' text heights (140, in the DXF's order: tableDxfHeightBit), the groups the samples hold, from the
+  // content's style override. An override without a value to write (another flag of 93, any of 94 to 96) is left out
+  // and reported: AutoCAD would read its flag with no value after it. A table read from R2010 has none (its content
+  // holds them its own way, which is not written here yet).
+  private fn writeTableOverrides(table: TableEntity) {
+    let writer = this.writer
+    let styleOverride = table.content.styleOverride
+    let flags = (i32)table.overrideFlag
+    let written = if styleOverride != null { flags & (0x8 | 0x10 | 0x700000) } else { 0 }
+    if written != flags {
+      this.notify("Table overrides 0x${upperHex((i53)(flags & ~written))} of the table with handle ${table.handle} "
+        + "not written: no DXF value for them yet", NotificationType.NotImplemented)
+    }
+    writer.writeInt(93, written)
+    let borders: List<i32> = [(i32)table.overrideBorderColor, (i32)table.overrideBorderLineWeight,
+      (i32)table.overrideBorderVisibility]
+    for i in 0..borders.count {
+      if borders[i] != 0 {
+        this.notify("Table border overrides 0x${upperHex((i53)borders[i])} (DXF ${94 + i}) of the table with handle "
+          + "${table.handle} not written: no DXF value for them yet", NotificationType.NotImplemented)
+      }
+      writer.writeInt(94 + i, 0)
+    }
+    if styleOverride == null {
+      return
+    }
+    if (written & 0x8) != 0 {
+      writer.writeDouble(40, styleOverride.horizontalCellMargin)
+    }
+    if (written & 0x10) != 0 {
+      writer.writeDouble(41, styleOverride.verticalCellMargin)
+    }
+    let rowStyles = tableRowStyles(styleOverride)
+    for index in 0..3 {
+      let bit = tableDxfHeightBit(index)
+      if (written & (1 << bit)) != 0 {
+        writer.writeDouble(140, rowStyles[bit - 20].textHeight)
+      }
+    }
+  }
+
+  // A cell in the format before R2010's table content, as AutoCAD writes it in every version: its type, edge flags,
+  // merge, fit, span, override flags (before R2007 their low 16 bits in 177, signed as AutoCAD writes them; from R2007
+  // all of them in 91), virtual edge and rotation; a text cell's text before R2007; a block cell's block, scale and
+  // attribute count (0: the model keeps no attributes); the overrides its flags name; from R2007 its value
+  // (CELL_VALUE). A cell of R2010's content has none of these of its own, so they come from it (legacyCellFlags): its
+  // type from its contents, its merge and span from the content's merged ranges, which hold the older cells' too, and
+  // a block's fit and scale from its content's format where that overrides them (the twins' table A35, whose R2010
+  // block content overrides both, 0x108, its auto scale on, 0x100: AutoCAD writes 174 = 1 and the format's scale).
+  // The older format holds one block or one text: a cell of several contents is written with its first block, or
+  // value, and reported before R2010, where nothing else holds the rest (from R2010 the content object does; AutoCAD
+  // makes a block of the cell for its older one, the twins' 1318 for A35's cell of two blocks and a text).
+  private fn writeTableCell(table: TableEntity, row: i32, column: i32, cell: TableCell) {
+    let writer = this.writer
+    let style = cell.styleOverride
+    let block = cellBlock(cell)
+    let type = if cell.type != CellType.Unknown { cell.type } else if block != null { CellType.Block } else {
+      CellType.Text
+    }
+    let flags = legacyCellFlags(cell, type)
+    let contents = typedContentCount(cell)
+    if contents > 1 && !this.versionFrom(ACadVersion.AC1024) {
+      this.notify("Table cell (${row}, ${column}) of the table with handle ${table.handle} has ${contents} contents; "
+        + "written with its first", NotificationType.NotImplemented)
+    }
+    let blockFormat = cellBlockFormat(cell)
+    let blockOverrides = if blockFormat != null { (i32)blockFormat.propertyOverrideFlags } else { 0 }
+    let autoScale = (i32)CellStylePropertyFlags.AutoScale
+    let range = tableMergedRange(table.content, row, column)
+    let topLeft = range == null || (range.topRowIndex == row && range.leftColumnIndex == column)
+    writer.writeShort(171, (i16)(i32)type)
+    writer.writeShort(172, (i16)((i32)cell.edgeFlags | edgesOfCellFlags(flags)))
+    writer.writeShort(173, shortOf(!topLeft))
+    writer.writeShort(174, shortOf(if blockFormat != null && (blockOverrides & autoScale) != 0 {
+      (blockFormat.propertyFlags & autoScale) != 0
+    } else {
+      cell.autoFit
+    }))
+    writer.writeShort(175, (i16)(if range != null && topLeft { range.rightColumnIndex - range.leftColumnIndex + 1 } else {
+      1 }))
+    writer.writeShort(176, (i16)(if range != null && topLeft { range.bottomRowIndex - range.topRowIndex + 1 } else {
+      1 }))
+    let r2007 = this.versionFrom(ACadVersion.AC1021)
+    if r2007 {
+      writer.writeInt(91, flags)
+    } else {
+      writer.writeShort(177, (i16)(flags & 0xFFFF))
+    }
+    writer.writeShort(178, cell.virtualEdgeFlag)
+    writer.writeDouble(145, cell.rotation / dxfWriterDegreesToRadians)
+    let value = cellValueContent(cell)
+    if type == CellType.Text && !r2007 {
+      this.writeLongTextValue(1, 2, if value != null { cellText(value.cadValue) } else { "" })
+    }
+    if type == CellType.Block {
+      if block != null {
+        writer.writeHandle(340, block.handle)
+      }
+      writer.writeDouble(144, if blockFormat != null && (blockOverrides & (i32)CellStylePropertyFlags.BlockScale) != 0 {
+        blockFormat.scale
+      } else {
+        cell.blockScale
+      })
+      writer.writeShort(179, 0i16)
+    }
+    let ownFlags = (i32)style.overrideFlags
+    if (flags & 0x01) != 0 {
+      let alignment = if (ownFlags & 0x01) == 0 && blockFormat != null { (CellAlignmentType)blockFormat.alignment } else {
+        style.cellAlignment
+      }
+      writer.writeShort(170, (i16)(i32)alignment)
+    }
+    if (flags & 0x04) != 0 {
+      writer.writeShort(63, colorIndexOf(style.backgroundColor))
+    }
+    if (flags & 0x08) != 0 {
+      let format = cellFormatWith(cell, CellStylePropertyFlags.ContentColor)
+      writer.writeShort(64, colorIndexOf(if (ownFlags & 0x08) == 0 && format != null { format.color } else {
+        style.contentColor
+      }))
+    }
+    if (flags & 0x02) != 0 {
+      writer.writeShort(283, shortOf(style.isFillColorOn))
+    }
+    let textStyle = style.textStyle
+    if (flags & 0x10) != 0 && textStyle != null {
+      writer.writeString(7, textStyle.name)
+    }
+    if (flags & 0x20) != 0 {
+      let format = cellFormatWith(cell, CellStylePropertyFlags.TextHeight)
+      writer.writeDouble(140, if (ownFlags & 0x20) == 0 && format != null { format.textHeight } else {
+        style.textHeight
+      })
+    }
+    this.writeCellBorder(style.rightBorder, flags, 275, 65, 285, 0x800, 0x80, 0x8000)
+    this.writeCellBorder(style.bottomBorder, flags, 276, 66, 286, 0x1000, 0x100, 0x10000)
+    this.writeCellBorder(style.leftBorder, flags, 278, 68, 288, 0x2000, 0x200, 0x20000)
+    this.writeCellBorder(style.topBorder, flags, 279, 69, 289, 0x400, 0x40, 0x4000)
+    if r2007 {
+      // The extended flags, which the model does not keep.
+      writer.writeInt(92, 0)
+      writer.writeString(301, "CELL_VALUE")
+      this.writeCadValue(cellLegacyValue(cell, type))
+    }
+  }
+
+  // A cell's border override, as its flags name it: its line weight and color, and its visibility only for an
+  // invisible border, as AutoCAD writes it (the twins' overridden borders are visible and have no group).
+  private fn writeCellBorder(border: TableCellBorder, flags: i32, weightCode: i32, colorCode: i32,
+    visibilityCode: i32, weightBit: i32, colorBit: i32, visibilityBit: i32) {
+    if (flags & weightBit) != 0 {
+      this.writer.writeShort(weightCode, (i16)(i32)border.lineWeight)
+    }
+    if (flags & colorBit) != 0 {
+      this.writer.writeShort(colorCode, colorIndexOf(border.color))
+    }
+    if (flags & visibilityBit) != 0 && border.isInvisible {
+      this.writer.writeShort(visibilityCode, 1i16)
+    }
+  }
+
+  // A value, from after its 301 to its 304 (readCadValue's inverse): its flags and type, the value by its type, its
+  // units, format and formatted text.
+  private fn writeCadValue(value: CadValue) {
+    let writer = this.writer
+    writer.writeInt(93, value.flags)
+    writer.writeInt(90, (i32)value.valueType)
+    let data = value.value
+    if data != null {
+      match data {
+        CadValueLong(number) => writer.writeInt(91, number),
+        CadValueDouble(number) => writer.writeDouble(140, number),
+        CadValueString(text) => writer.writeString(1, text),
+        CadValueDate(date) => this.writeCadDate(date),
+        CadValuePoint2D(point) => this.writeCadPoint2D(point),
+        CadValuePoint3D(point) => writer.writeXYZ(11, point),
+        CadValueObject(found) => writer.writeHandle(330, found.handle)
+      }
+    }
+    writer.writeInt(94, (i32)value.units)
+    writer.writeString(300, value.format)
+    writer.writeString(302, value.formattedValue)
+    writer.writeString(304, "ACVALUE_END")
+  }
+
+  // A date value: the size of its bytes (92), then its SYSTEMTIME (310), as AutoCAD writes it.
+  private fn writeCadDate(date: CadDateTime) {
+    let bytes = cadDateTimeToSystemTime(date)
+    this.writer.writeInt(92, bytes.length)
+    this.writeChunks(310, bytes)
+  }
+
+  private fn writeCadPoint2D(point: XY) {
+    this.writer.writeDouble(11, point.x)
+    this.writer.writeDouble(21, point.y)
   }
 
   // AcDbMLeader in AutoCAD's order: the version (270) from R2010, the context, then the multileader's own groups, its
@@ -1222,6 +1481,173 @@ let textOptionalCodes: List<i32> = [39, 50, 41, 51, 71, 72, 11, 210]
 
 // A text style by name (DXF 7), unless Standard, which the reader gives a text without one, as AutoCAD leaves it out.
 fn writesTextStyle(style: TextStyle?): bool => style != null && style.name.toUpperAscii() != "STANDARD"
+
+// A color as a table writes it before R2010: its index, a true color's nearest.
+fn colorIndexOf(color: Color): i16 => if color.isTrueColor { color.getApproxIndex() } else { color.index }
+
+// The block a content holds, as the readers make a block cell's (makeBlockCellContent); null for any other.
+fn cellContentBlock(content: TableCellContent): BlockRecord? {
+  let data = content.cadValue.value
+  if data == null {
+    return null
+  }
+  return match data {
+    CadValueObject(found) => found as BlockRecord,
+    _ => null
+  }
+}
+
+// A cell's block: the first content that holds one.
+fn cellBlock(cell: TableCell): BlockRecord? {
+  for content in cell.contents {
+    let block = cellContentBlock(content)
+    if block != null {
+      return block
+    }
+  }
+  return null
+}
+
+// The content that holds a cell's value: the first that is not its block.
+fn cellValueContent(cell: TableCell): TableCellContent? {
+  for content in cell.contents {
+    if cellContentBlock(content) == null {
+      return content
+    }
+  }
+  return null
+}
+
+// A cell's text before R2007: its string, else its formatted value.
+fn cellText(value: CadValue): string => cadValueText(value.value) ?? value.formattedValue
+
+// A cell's override flags in the format before R2010 (CellOverrideFlags; DXF 177, 91): its own, which a cell of that
+// format holds, with those R2010's content holds elsewhere, as AutoCAD writes them for it. The evidence is the twins'
+// tables 528 and A35, the same cells read from R2007 (their own flags) and from R2010 (their content):
+// - a content's format that overrides its data type (0x1) gives 0x40000, a bit CellOverrideFlags does not name;
+//   its content color (0x20) gives 0x08, its text height (0x80) 0x20;
+// - a block content gives 0x01, its alignment;
+// - a border that overrides its color (0x8), line weight (0x2) or visibility (0x10) gives that border's bit of each.
+// Only the contents the older cell holds count: a block cell's blocks, a text cell's values (A35's block cell with a
+// text content as well has 1, not 0x40001).
+// What else AutoCAD writes there is not derived yet: the table's rows' text heights on the cells without their own,
+// the background, alignment and fill of the cell's own style (whose flags the model does not keep apart from its
+// content format's), and the outer borders of a merged range.
+fn legacyCellFlags(cell: TableCell, type: CellType): i32 {
+  var flags = (i32)cell.styleOverride.overrideFlags
+  for content in cell.contents {
+    if cellContentBlock(content) != null {
+      if type == CellType.Block {
+        flags = flags | 0x01
+      }
+      continue
+    }
+    if type == CellType.Block {
+      continue
+    }
+    let overrides = (i32)content.format.propertyOverrideFlags
+    if (overrides & (i32)CellStylePropertyFlags.DataType) != 0 {
+      flags = flags | 0x40000
+    }
+    if (overrides & (i32)CellStylePropertyFlags.ContentColor) != 0 {
+      flags = flags | 0x08
+    }
+    if (overrides & (i32)CellStylePropertyFlags.TextHeight) != 0 {
+      flags = flags | 0x20
+    }
+  }
+  let style = cell.styleOverride
+  return flags | borderCellFlags(style.topBorder, 0x40, 0x400, 0x4000)
+    | borderCellFlags(style.rightBorder, 0x80, 0x800, 0x8000)
+    | borderCellFlags(style.bottomBorder, 0x100, 0x1000, 0x10000)
+    | borderCellFlags(style.leftBorder, 0x200, 0x2000, 0x20000)
+}
+
+// A border's override flags from R2010 as the older cell's bits of that border: color, line weight, visibility.
+fn borderCellFlags(border: TableCellBorder, colorBit: i32, weightBit: i32, visibilityBit: i32): i32 {
+  let overrides = (i32)border.propertyOverrideFlags
+  var flags = 0
+  if (overrides & (i32)BorderPropertyFlags.Color) != 0 {
+    flags = flags | colorBit
+  }
+  if (overrides & (i32)BorderPropertyFlags.LineWeight) != 0 {
+    flags = flags | weightBit
+  }
+  if (overrides & (i32)BorderPropertyFlags.Invisibility) != 0 {
+    flags = flags | visibilityBit
+  }
+  return flags
+}
+
+// The edges whose borders a cell's override flags name (DXF 172): top 1, right 2, bottom 4, left 8, as the twins'
+// cells of R2007 have them (9 for a top and left border, 11 with the right one too).
+fn edgesOfCellFlags(flags: i32): i32 {
+  var edges = 0
+  if (flags & (0x40 | 0x400 | 0x4000)) != 0 {
+    edges = edges | 1
+  }
+  if (flags & (0x80 | 0x800 | 0x8000)) != 0 {
+    edges = edges | 2
+  }
+  if (flags & (0x100 | 0x1000 | 0x10000)) != 0 {
+    edges = edges | 4
+  }
+  if (flags & (0x200 | 0x2000 | 0x20000)) != 0 {
+    edges = edges | 8
+  }
+  return edges
+}
+
+// The format of a cell's first value content that overrides `flag`; null when none does.
+fn cellFormatWith(cell: TableCell, flag: CellStylePropertyFlags): TableContentFormat? {
+  for content in cell.contents {
+    if cellContentBlock(content) == null && ((i32)content.format.propertyOverrideFlags & (i32)flag) != 0 {
+      return content.format
+    }
+  }
+  return null
+}
+
+// The contents of a cell of R2010's content: its values, fields and blocks. The older format's cells have none of a
+// known type (a reader's text and block contents are Unknown).
+fn typedContentCount(cell: TableCell): i32 {
+  var count = 0
+  for content in cell.contents {
+    if content.contentType != TableCellContentType.Unknown {
+      count = count + 1
+    }
+  }
+  return count
+}
+
+// The format of a cell's first block content; null for a cell without one.
+fn cellBlockFormat(cell: TableCell): TableContentFormat? {
+  for content in cell.contents {
+    if cellContentBlock(content) != null {
+      return content.format
+    }
+  }
+  return null
+}
+
+// A cell's value as the older format writes it (CELL_VALUE): its value content's. A block cell of R2010's content,
+// whose contents start with the block, gets AutoCAD's value for one: an empty string, flags 1 (the twins' block cells,
+// whose R2007 cells hold it so). A cell without a value (a merged one of R2010's content) gets AutoCAD's empty value:
+// flags 7, as every empty cell of the twins has, merged or not, from R2007 and from R2010.
+fn cellLegacyValue(cell: TableCell, type: CellType): CadValue {
+  let value = CadValue()
+  if type == CellType.Block && (cell.contents.count == 0 || cellContentBlock(cell.contents[0]) != null) {
+    value.flags = 1
+    value.valueType = CadValueType.String
+    return value
+  }
+  let content = cellValueContent(cell)
+  if content != null {
+    return content.cadValue
+  }
+  value.flags = 7
+  return value
+}
 
 // A viewport's ID (DXF 69): its place among the viewports of its block record, from 1, as AutoCAD numbers them; 1 for
 // one without an owner.

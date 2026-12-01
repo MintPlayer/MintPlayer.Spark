@@ -22,6 +22,10 @@
 //   the DWG reader reads them (io/dwg/objectreader.pg).
 // - A table cell value's object (DXF 330) is found: the table's template builds the value's template, which
 //   ACadSharp's reader makes and drops (documentbuilder.pg, CadValueTemplate).
+// - A table's overrides (93–96) are kept before R2010 with the values the samples hold: the margins (40, 41) and the
+//   rows' text heights (140, in the DXF's order data, title, header: tableDxfHeightBit), in the content's style
+//   override, as the DWG reader keeps them. ACadSharp reads the 40 into a margin it leaves unused and reports the 41.
+//   From R2010 they are passed over, as the DWG has none (tableentity.pg).
 // - Unknown entities are not kept (KeepUnknownEntities), so their groups are passed over.
 // - What the model does not keep is passed over: an entity's proxy graphics, material and book color, a 3D solid's
 //   history, a viewport's ID and visual style.
@@ -88,7 +92,8 @@ import { PdfUnderlay } from "../../entities/underlay"
 import { UnknownEntity } from "../../entities/unknownentity"
 import { Viewport, ViewportStatusFlags } from "../../entities/viewport"
 import {
-  CellType, TableCell, TableCellContent, TableColumn, TableEntity, TableRow, tableDxfName
+  CellType, TableCell, TableCellContent, TableColumn, TableEntity, TableRow, tableDxfHeightBit, tableDxfName,
+  tableRowStyles
 } from "../../entities/tableentity"
 import { CellAlignmentType, CellOverrideFlags, TableStyle } from "../../objects/tablestyle"
 import { LineWeightType } from "../../lineweight"
@@ -503,8 +508,30 @@ abstract class DxfEntityReaderBase : DxfSectionReaderBase {
       }
       return true
     }
-    if code == 40 {
-      template.horizontalMargin = this.reader.valueAsDouble()
+    // The table's overrides of its style after its flags (93): the cell margins (40, 41) and the rows' text heights
+    // (140, one per bit 20 to 22, in the DXF's order of the rows: tableDxfHeightBit), as the samples' 0x700018 has
+    // them; ACadSharp reads the 40 into a margin it leaves unused and reports the 41. Kept before R2010 only (below).
+    if (code == 40 || code == 41) && template.currentCellTemplate == null {
+      let styleOverride = table.content.styleOverride
+      if styleOverride != null {
+        if code == 40 {
+          styleOverride.horizontalCellMargin = this.reader.valueAsDouble()
+        } else {
+          styleOverride.verticalCellMargin = this.reader.valueAsDouble()
+        }
+      }
+      return true
+    }
+    if code == 140 && template.currentCellTemplate == null {
+      let styleOverride = table.content.styleOverride
+      var index = template.overrideHeightIndex
+      while index < 3 && ((i32)table.overrideFlag & (1 << tableDxfHeightBit(index))) == 0 {
+        index = index + 1
+      }
+      template.overrideHeightIndex = index + 1
+      if styleOverride != null && index < 3 {
+        tableRowStyles(styleOverride)[tableDxfHeightBit(index) - 20].textHeight = this.reader.valueAsDouble()
+      }
       return true
     }
     if code == 63 {
@@ -518,9 +545,7 @@ abstract class DxfEntityReaderBase : DxfSectionReaderBase {
     // A cell's text height override, which ACadSharp reads into a format text height it leaves unused; the DWG keeps
     // it as the style override's.
     if code == 140 {
-      if template.currentCellTemplate != null {
-        template.currentCell().styleOverride.textHeight = this.reader.valueAsDouble()
-      }
+      template.currentCell().styleOverride.textHeight = this.reader.valueAsDouble()
       return true
     }
     if code == 283 {
@@ -608,13 +633,19 @@ abstract class DxfEntityReaderBase : DxfSectionReaderBase {
       cellTemplate.blockRecordHandle = this.reader.valueAsHandle()
       return true
     }
-    // The table's overrides of its style. Before R2010 the DWG keeps them as a style of overrides, of which the model
-    // has the title's suppression; the DXF's 93 is the same overrides, so it gets the same style (the title's
-    // suppression is one of the groups after the cells, which no sample holds).
-    if code == 93 && template.currentCellTemplate == null && this.currentSubclass == tableEntityDxfMap.marker() {
-      this.tryAssign(table, tableEntityDxfMap)
-      if table.overrideFlag && (i32)this.builder.version < (i32)ACadVersion.AC1024 {
-        table.content.styleOverride = TableStyle()
+    // The table's overrides of its style (93) and its borders (94, 95, 96): their flags, then their values (above).
+    // Before R2010 they are a style of overrides, as the DWG keeps them. From R2010 the content is the round-trip
+    // TABLECONTENT, which holds them its own way, and the DWG has none of the older ones, so they are passed over,
+    // flags and values: the model keeps a flag only with its value. The values of the other flags (the suppressions,
+    // the flow direction, the rows' colors, fills, alignments and text styles, the borders') have no sample, so they
+    // are not read yet.
+    if (code == 93 || code == 94 || code == 95 || code == 96) && template.currentCellTemplate == null
+      && this.currentSubclass == tableEntityDxfMap.marker() {
+      if (i32)this.builder.version < (i32)ACadVersion.AC1024 {
+        this.tryAssign(table, tableEntityDxfMap)
+        if code == 93 && (i32)table.overrideFlag != 0 {
+          table.content.styleOverride = TableStyle()
+        }
       }
       return true
     }

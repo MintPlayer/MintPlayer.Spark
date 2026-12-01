@@ -382,6 +382,21 @@ the stage (D25).
     generated code named them.
   - #103: `dxfmaps.ts` is 243 KB minified (was 438 KB), 17 KB gzipped (esbuild 0.28.2).
   - Checks: pass: the reader, tables, entities, objects, writer, map and document tests; `tsc`; `dotnet build`.
+- 2026-12-01: the DXF writer, batch 3c: ACAD_TABLE. PRD §5.5, "Batch 3c"; what is left is #733.
+  - The table and its cells in AutoCAD's layout. Before R2010 the twins' tables 528 and A35 equal AutoCAD's group for
+    group; from R2010 the older cells are derived from the content where the twins show how.
+  - The table's overrides (93–96) are their flags, with their values in the content's style override before R2010
+    (owner: "Keep them"). The DWG reader keeps all of them, the DXF reader the margins and the rows' text heights; from
+    R2010 neither keeps them. The DXF lists the heights data, title, header, against their bits' title, header, data.
+  - Before R2010 the builder makes the merged ranges from the cells' spans.
+  - Tests: the splice test compares the table's content (the `notYet` skip is gone); the 41 is no longer reported;
+    the entities test's exemption for the R2010+ override flag is gone (15 → 12).
+  - #733 tracks the rest (owner: "Derive the clear parts, but probably create an issue"): the R2010 table-level and
+    cell-style overrides (a cell style's own flags are overwritten by its content format's, in both readers), the rows'
+    heights on the cells, a merged range's outer borders, a cell of several contents, the overrides with no DXF
+    sample, and the TrueView check.
+  - Checks: pass: the writer, entities, document, reader, objects, tables, map and DWG object reader tests (34); `tsc`;
+    `dotnet build`. The probe (each twin written whole and read back) finds no differences in all six versions.
 - **NEXT:**
   - Me: the DXF reader's remaining sections, in ACadSharp's order (`DxfReader.read`, `DxfSectionReaderBase` and its
     subclasses, `DxfDocumentBuilder`):
@@ -406,7 +421,7 @@ the stage (D25).
        - a. ~~Every entity in AutoCAD's layout.~~ Done (log above).
        - b. ~~The MULTILEADER's context data (`CONTEXT_DATA{`, `LEADER{`, `LEADER_LINE{`) in AutoCAD's order.~~ Done
          (log above).
-       - c. The ACAD_TABLE's cells; then the splice test compares both again.
+       - c. ~~The ACAD_TABLE's cells; then the splice test compares both again.~~ Done (log above); the rest is #733.
     4. OBJECTS, with `UpdateDxfClasses` and `UpdateImageReactors`; then ACDSDATA.
     5. Each twin written whole and read back to the same model.
     Then the DWG writer.

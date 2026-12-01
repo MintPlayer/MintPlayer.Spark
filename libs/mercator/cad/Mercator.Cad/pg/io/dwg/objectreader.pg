@@ -37,7 +37,8 @@
 // - A mesh's trailing count after its creases (an unknown BL) is read and dropped, as ACadSharp does.
 // - Modeler geometry with no ACIS data has null, where ACadSharp's is an empty array.
 // - A table keeps what ACadSharp's readers read and drop: a value's object (a handle value), a cell content's block
-//   and its format's text style, a cell's style override from R2010 and its text style override before. A content's
+//   and its format's text style, a cell's style override from R2010 and its text style override before, and before
+//   R2010 the table's overrides of its style and borders, with their flags (tableentity.pg). A content's
 //   attributes are read and not kept: ACadSharp's template for them throws NotImplementedException when built. A
 //   table's colors are full CMCs in every version, as ACadSharp reads them (ReadCmColor(useTextStream: R2004Pre)).
 // - A table's value of an empty 2D or 3D point is null, where ACadSharp's SetValue throws; an R2007+ string value of
@@ -154,9 +155,10 @@ import {
   TableStyle
 } from "../../objects/tablestyle"
 import {
-  BreakFlowDirection, BreakOptionFlags, CellType, TableBreakHeight, TableBreakRowRange, TableCell, TableCellContent,
-  TableCellContentGeometry, TableCellContentType, TableCellRange, TableCellStateFlags, TableColumn, TableContent,
-  TableCustomDataEntry, TableEntity, TableGeometry, TableGeometryCell, TableRow
+  BorderOverrideFlags, BreakFlowDirection, BreakOptionFlags, CellType, TableBreakHeight, TableBreakRowRange, TableCell,
+  TableCellContent, TableCellContentGeometry, TableCellContentType, TableCellRange, TableCellStateFlags, TableColumn,
+  TableContent, TableCustomDataEntry, TableEntity, TableGeometry, TableGeometryCell, TableOverrideFlags, TableRow,
+  tableOverrideBorder, tableRowStyles, tableStyleOverride
 } from "../../entities/tableentity"
 import {
   CadDateTime, CadValue, CadValueType, CadValueUnitType, cadDateTimeFromSystemTime, cadDateTimeFromUnixSeconds,
@@ -3646,7 +3648,7 @@ class DwgObjectReader {
   private fn readTableColor(): Color => this.objectReader.readFullCmColor(this.textReader)
 
   // readTableEntity: the insert, then from R2010 the table content, else the cells of the older format and the
-  // table's overrides, which are read and not kept, as in ACadSharp.
+  // table's overrides, which ACadSharp reads and drops and the content's style override keeps.
   // A table's round-trip TABLECONTENT (from R2010; see documentbuilder.pg, applyRoundTripTables): the content as the
   // table holds its own (20.4.99).
   private fn readTableContentObject(): CadTemplate {
@@ -3768,87 +3770,88 @@ class DwgObjectReader {
         this.readTableCellData(cellTemplate, template)
       }
     }
-    // The table's overrides of its style.
-    table.overrideFlag = reader.readBit()
-    if table.overrideFlag {
+    // The table's overrides of its style, kept as the content's style override (ACadSharp reads them and keeps the
+    // title's suppression only): its flags (the DXF's 93), then a value per flag, the rows' in title, header and data
+    // order. A row's color is its text color and its fill none the inverse of its style's fill on, as a TABLESTYLE
+    // holds them.
+    if reader.readBit() {
       let styleOverride = TableStyle()
       table.content.styleOverride = styleOverride
+      let rowStyles = tableRowStyles(styleOverride)
       let flags = reader.readBitLong()
+      table.overrideFlag = (TableOverrideFlags)flags
       if (flags & 0x1) != 0 {
         styleOverride.suppressTitle = reader.readBit()
       }
       if (flags & 0x4) != 0 {
-        reader.readBitShort()
+        styleOverride.flowDirection = (TableFlowDirectionType)(i32)reader.readBitShort()
       }
       if (flags & 0x8) != 0 {
-        reader.readBitDouble()
+        styleOverride.horizontalCellMargin = reader.readBitDouble()
       }
       if (flags & 0x10) != 0 {
-        reader.readBitDouble()
+        styleOverride.verticalCellMargin = reader.readBitDouble()
       }
-      // The title, header and data rows' colors.
       for colorBit in 5..8 {
         if (flags & (1 << colorBit)) != 0 {
-          this.readTableColor()
+          rowStyles[colorBit - 5].textColor = this.readTableColor()
         }
       }
-      // Their fill none.
       for fillBit in 8..11 {
         if (flags & (1 << fillBit)) != 0 {
-          reader.readBit()
+          rowStyles[fillBit - 8].isFillColorOn = !reader.readBit()
         }
       }
-      // Their fill colors.
       for fillColorBit in 11..14 {
         if (flags & (1 << fillColorBit)) != 0 {
-          this.readTableColor()
+          rowStyles[fillColorBit - 11].backgroundColor = this.readTableColor()
         }
       }
-      // Their alignments.
       for alignBit in 14..17 {
         if (flags & (1 << alignBit)) != 0 {
-          reader.readBitShort()
+          rowStyles[alignBit - 14].cellAlignment = (CellAlignmentType)(i32)reader.readBitShort()
         }
       }
-      // Their text styles.
       for styleBit in 17..20 {
         if (flags & (1 << styleBit)) != 0 {
-          this.handleReference()
+          let styleTemplate = CadCellStyleTemplate(rowStyles[styleBit - 17])
+          styleTemplate.textStyleHandle = this.handleReference()
+          template.overrideStyleTemplates.add(styleTemplate)
         }
       }
-      // Their heights.
       for heightBit in 20..23 {
         if (flags & (1 << heightBit)) != 0 {
-          reader.readBitDouble()
+          rowStyles[heightBit - 20].textHeight = reader.readBitDouble()
         }
       }
     }
-    // The border color, line weight and visibility overrides: one value per bit of 18. Each block's bit is the DXF's
-    // 94, 95 and 96, which ACadSharp reads and drops (and the one above 93's).
-    table.overrideBorderColor = reader.readBit()
-    if table.overrideBorderColor {
+    // The border color, line weight and visibility overrides (the DXF's 94, 95 and 96), each a block of flags and a
+    // value per flag, kept in the style override's row styles' borders (tableOverrideBorder); ACadSharp reads and
+    // drops them. A visibility is 1 for an invisible border, as a cell's.
+    if reader.readBit() {
       let colorFlags = reader.readBitLong()
+      table.overrideBorderColor = (BorderOverrideFlags)colorFlags
       for b1 in 0..18 {
         if (colorFlags & (1 << b1)) != 0 {
-          this.readTableColor()
+          tableOverrideBorder(tableStyleOverride(table), b1).color = this.readTableColor()
         }
       }
     }
-    table.overrideBorderLineWeight = reader.readBit()
-    if table.overrideBorderLineWeight {
+    if reader.readBit() {
       let weightFlags = reader.readBitLong()
+      table.overrideBorderLineWeight = (BorderOverrideFlags)weightFlags
       for b2 in 0..18 {
         if (weightFlags & (1 << b2)) != 0 {
-          reader.readBitShort()
+          tableOverrideBorder(tableStyleOverride(table), b2).lineWeight = (LineWeightType)(i32)reader.readBitShort()
         }
       }
     }
-    table.overrideBorderVisibility = reader.readBit()
-    if table.overrideBorderVisibility {
+    if reader.readBit() {
       let visibilityFlags = reader.readBitLong()
+      table.overrideBorderVisibility = (BorderOverrideFlags)visibilityFlags
       for b3 in 0..18 {
         if (visibilityFlags & (1 << b3)) != 0 {
-          reader.readBitShortAsBool()
+          tableOverrideBorder(tableStyleOverride(table), b3).isInvisible = reader.readBitShortAsBool()
         }
       }
     }

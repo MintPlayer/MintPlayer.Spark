@@ -102,9 +102,8 @@ const isCadObject = (v: any) => v && typeof v === 'object' && typeof v.handle ==
 let leavesCompared = 0;
 
 // Every difference between two documents read from two files, each object compared with its counterpart, a reference
-// by its handle; numbers to 1e-12 relative (an angle goes through degrees). The first 40. `skip` leaves out a member
-// of an object.
-function documentDifferences(a: any, b: any, skip: (owner: any, key: string) => boolean = () => false): string[] {
+// by its handle; numbers to 1e-12 relative (an angle goes through degrees). The first 40.
+function documentDifferences(a: any, b: any): string[] {
   const out: string[] = [];
   const seen = new Map<any, any>();
   const leaf = (v: any) => {
@@ -151,7 +150,7 @@ function documentDifferences(a: any, b: any, skip: (owner: any, key: string) => 
       return;
     }
     for (const key of new Set([...Object.keys(x), ...Object.keys(y)])) {
-      if (key === 'document' || skip(x, key)) continue;
+      if (key === 'document') continue;
       walk(x[key], y[key], `${path}.${key}`);
     }
   };
@@ -359,16 +358,12 @@ describe('DXF writer (dxfwriter.pg, TypeScript build)', () => {
 
   it.skipIf(!samples)('writes the samples\' blocks and entities so that the drawing reads back the same', () => {
     // What reading AutoCAD's file reports and ours does not: the reactors to its DIMASSOC objects (0x521, 0x524,
-    // 0x9D0), which the model does not keep, so they are not written; and the table's 41, which the reader does not
-    // read.
+    // 0x9D0), which the model does not keep, so they are not written.
     const dropped = [
-      '0 [AcDbTable] Unhandled dxf code 41 with value 0.034198204937273',
       '2 Reactor with handle 1313 not found',
       '2 Reactor with handle 1316 not found',
       '2 Reactor with handle 2512 not found',
     ];
-    // A table's content is written in batch 3c.
-    const notYet = (owner: any, key: string) => owner.constructor.name === 'TableEntity' && key === 'content';
     const found: Record<string, string[]> = {};
     for (const twin of twins) {
       const file = readFileSync(join(samples!, `sample_${twin}_ascii.dxf`));
@@ -383,12 +378,12 @@ describe('DXF writer (dxfwriter.pg, TypeScript build)', () => {
         shownNotifications(original.notifications).filter(n => !dropped.includes(n)),
       );
       const before = leavesCompared;
-      found[twin] = documentDifferences(original.document, back.document, notYet);
+      found[twin] = documentDifferences(original.document, back.document);
       expect(leavesCompared - before, twin).toBeGreaterThan(20_000);
       // The control: a changed line's thickness is found.
       const line: any = back.document.modelSpace()!.entities.find((e: any) => e.constructor.name === 'Line');
       line.thickness += 1;
-      expect(documentDifferences(original.document, back.document, notYet).some(d => d.endsWith('.thickness: 0 → 1')), twin)
+      expect(documentDifferences(original.document, back.document).some(d => d.endsWith('.thickness: 0 → 1')), twin)
         .toBe(true);
       line.thickness -= 1;
     }
@@ -397,7 +392,6 @@ describe('DXF writer (dxfwriter.pg, TypeScript build)', () => {
 
   // What the twins' multileaders do not have: AutoCAD's layout from the DXF reference, the readers' as the DWG's.
   it.skipIf(!samples)('writes a multileader\'s block, attributes, breaks, column sizes and line properties', () => {
-    const notYet = (owner: any, key: string) => owner.constructor.name === 'TableEntity' && key === 'content';
     for (const twin of ['AC1015', 'AC1032']) {
       const file = readFileSync(join(samples!, `sample_${twin}_ascii.dxf`));
       const original = readDxf(file);
@@ -461,7 +455,7 @@ describe('DXF writer (dxfwriter.pg, TypeScript build)', () => {
       for (const name of ['TABLES', 'BLOCKS', 'ENTITIES']) spliced = spliceSection(spliced, written.data, name);
       const back = readDxf(spliced);
       expect(back.notifications.filter(n => /MLeader|LeaderRoot|LeaderLine/.test(n.message)), twin).toEqual([]);
-      expect(documentDifferences(document, back.document, notYet), twin).toEqual([]);
+      expect(documentDifferences(document, back.document), twin).toEqual([]);
       // The control: the block attribute's text is compared.
       const [, backBlock]: any[] = back.document.modelSpace()!.entities.filter(
         (e: any) => e.constructor.name === 'MultiLeader',

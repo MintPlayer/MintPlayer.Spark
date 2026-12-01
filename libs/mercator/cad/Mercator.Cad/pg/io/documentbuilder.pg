@@ -49,7 +49,8 @@ import {
 } from "../objects/tablestyle"
 import { CadValue, CadValueType, CadValueObject } from "../cadvalue"
 import {
-  CellType, TableCell, TableCellContent, TableComponent, TableContent, TableEntity, TableGeometry, makeBlockCellContent
+  CellType, TableCell, TableCellContent, TableCellRange, TableComponent, TableContent, TableEntity, TableGeometry,
+  makeBlockCellContent
 } from "../entities/tableentity"
 import { BookColor, SortEntitiesTable } from "../objects/smallobjects"
 import { Entity } from "../entities/entity"
@@ -1251,9 +1252,13 @@ class CadTableEntityTemplate : CadInsertTemplate {
   var cellStyleTemplate: CadCellStyleTemplate? = null
   var nullHandle: i53? = null
   var styleHandle: i53? = null
-  // The DXF's horizontal cell margin (DXF 40) and the block's owner (DXF 343), which ACadSharp reads and leaves unused.
-  var horizontalMargin: f64? = null
+  // The block's owner (DXF 343), which ACadSharp reads and leaves unused.
   var blockOwnerHandle: i53? = null
+  // Before R2010, the style override's row styles whose text style the table overrides (their handles).
+  let overrideStyleTemplates: List<CadCellStyleTemplate> = List<CadCellStyleTemplate>()
+  // Where the DXF's next row text height of the table's overrides (DXF 140, bits 20 to 22 of 93) starts looking, in
+  // the DXF's order of them (tableDxfHeightBit).
+  var overrideHeightIndex: i32 = 0
   // The DXF's cell being read: the last one createCell made.
   var currentCellTemplate: CadTableCellTemplate? = null
   // From R2010 the DWG's table content, read with the table (not a document object of its own).
@@ -1306,10 +1311,39 @@ class CadTableEntityTemplate : CadInsertTemplate {
     }
     buildTableContentParts(builder, this.table.style, this.cellTemplates, this.componentTemplates, this.valueTemplates,
       this.cellStyleTemplate)
+    for overrideStyle in this.overrideStyleTemplates {
+      overrideStyle.build(builder)
+    }
+    addMergedRangesFromSpans(this.table)
     let content = this.contentTemplate
     if content != null {
       buildTableContentParts(builder, this.table.style, content.cellTemplates, content.componentTemplates,
         content.valueTemplates, content.cellStyleTemplate)
+    }
+  }
+}
+
+// Before R2010 a table's merges are its cells' spans: a cell that is not merged into another and spans more than one
+// column (175) or row (176) is the top left of a range. The content holds them as ranges from R2010, so a table that
+// has ranges keeps them.
+fn addMergedRangesFromSpans(table: TableEntity) {
+  let ranges = table.content.mergedCellRanges
+  if ranges.count > 0 {
+    return
+  }
+  let rows = table.rows()
+  for r in 0..rows.count {
+    let cells = rows[r].cells
+    for c in 0..cells.count {
+      let cell = cells[c]
+      if !cell.mergedValue && (cell.borderWidth > 1 || cell.borderHeight > 1) {
+        let range = TableCellRange()
+        range.topRowIndex = r
+        range.leftColumnIndex = c
+        range.bottomRowIndex = r + (if cell.borderHeight > 1 { cell.borderHeight } else { 1 }) - 1
+        range.rightColumnIndex = c + (if cell.borderWidth > 1 { cell.borderWidth } else { 1 }) - 1
+        ranges.add(range)
+      }
     }
   }
 }

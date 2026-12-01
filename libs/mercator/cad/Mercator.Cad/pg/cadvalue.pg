@@ -7,6 +7,7 @@
 // - An empty 2D or 3D point (no bytes) leaves the value null, where ACadSharp's SetValue throws.
 // - The format and the formatted value start empty, where ACadSharp's start null.
 import { Bytes } from "std.binary"
+import { List } from "std.collections"
 import { XY, XYZ } from "./math/points"
 import { CadObject } from "./cadobject"
 import { DxfCodeValue } from "./attributes"
@@ -95,6 +96,27 @@ fn cadDateTimeFromSystemTime(bytes: Bytes): CadDateTime? {
     )
   }
   return null
+}
+
+// The inverse of cadDateTimeFromSystemTime: a date as its 16-byte SYSTEMTIME, the day of the week (Sunday 0) computed
+// from the date (Howard Hinnant's days_from_civil; the Unix epoch was a Thursday).
+fn cadDateTimeToSystemTime(date: CadDateTime): Bytes {
+  let year = (i64)date.year - (if date.month <= 2 { 1i64 } else { 0i64 })
+  let era = (if year >= 0i64 { year } else { year - 399i64 }) / 400i64
+  let yoe = year - era * 400i64
+  let shifted = (i64)(if date.month > 2 { date.month - 3 } else { date.month + 9 })
+  let doy = (153i64 * shifted + 2i64) / 5i64 + (i64)date.day - 1i64
+  let doe = yoe * 365i64 + yoe / 4i64 - yoe / 100i64 + doy
+  let days = era * 146097i64 + doe - 719468i64
+  let weekday = (i32)(((days % 7i64) + 11i64) % 7i64)
+  let bytes = Bytes(16)
+  let parts: List<i32> = [date.year, date.month, weekday, date.day, date.hour, date.minute, date.second,
+    date.millisecond]
+  for i in 0..parts.count {
+    bytes[2 * i] = (u8)(parts[i] & 0xFF)
+    bytes[2 * i + 1] = (u8)((parts[i] >> 8) & 0xFF)
+  }
+  return bytes
 }
 
 // A 16-bit little-endian number at `offset`, sign-extended.
