@@ -597,7 +597,48 @@ of its own in the section readers.
   assignment that follows `DxfProperty.SetValue`'s rules, and `dxftablesreader.pg` reads the nine tables, one function
   per table. A TABLE outside the TABLES section is recovered, with ACadSharp's warning. The document is now built
   through `DxfDocumentBuilder`.
-- The BLOCKS, ENTITIES, OBJECTS and ACDSDATA sections are skipped; their readers come next.
+- The BLOCKS and ENTITIES sections (step 3b): `dxfentityreader.pg` ports ACadSharp's `readEntity` with each entity
+  type's reader, ACAD_TABLE and its cell values included; `dxfblocksreader.pg` and `dxfentitiesreader.pg` read the two
+  sections. A type the model does not have (OLE2FRAME, ACAD_PROXY_ENTITY, the surfaces) reads as an unknown entity, as
+  in the DWG reader.
+- The OBJECTS and ACDSDATA sections are skipped; their readers come next.
+
+**The typed design for a late class** (step 3b). ACadSharp reads a DIMENSION, POLYLINE or VERTEX into a placeholder and
+swaps in each class its groups name, growing the entity's map as the markers come. Our maps are typed by their class, so
+the reader first looks ahead over the entity's groups (`mark` and `reset` on the stream reader). Each class marker
+counts, a dimension's rotation (50) makes it linear, and before R13 the whole flags value (70) picks the class. Then it
+reads the entity into that class. Before R13 the groups up to the deciding 70 go to AcDbDimension, as to ACadSharp's
+placeholder (`legacyMarker`). An entity whose groups name no class is dropped with ACadSharp's warning, its groups
+unread.
+
+**Where it does not follow ACadSharp**, each recorded at the code:
+- A dimension's measurement (42) is read, because the model keeps the file's (`dimension.pg`). ACadSharp computes it and
+  passes 42 over.
+- A table cell value's object (330) is found. The table's template builds the value's template, which ACadSharp makes
+  and drops.
+- An entity whose layer, line type or style is not found, or that names none, gets layer 0, ByLayer, or Standard (text
+  and dimension styles). The entry is added when the document lacks it. ACadSharp's entity keeps its own default
+  objects, and the document swaps them for its entries of those names (`CadObject.updateTable`). Our model's defaults
+  are null, so the template does the swap.
+- Proxy graphics, an entity's material and book colour, a 3D solid's history, and a viewport's ID and visual style are
+  passed over: the model does not keep them.
+
+**ACadSharp's own behaviour, kept** (the checks below pin each case):
+- An attribute's second 280 (the lock flag) overwrites its version, and the lock flag is not read.
+- readHatch:
+  - starts a seed point at every 10, the elevation point's too;
+  - passes the hatch style (75) over;
+  - lets readPattern consume the group after the last pattern line, which loses a pixel size (47) that follows it.
+- An insert's SEQEND is not set: the insert template takes only its attributes from what it owns.
+- `DxfProperty` converts no colour of DXF 91, so a multileader's line colour keeps its default.
+- A shape's name (2) is looked up as its style.
+- A tolerance's text keeps its caret escapes.
+- DXF 441 is read as an alpha value, where ACadSharp's DWG reader takes the DWG's value as the transparency itself.
+- Before R13 a group goes to the object's own subclass (`tryAssignCurrentValue`), so an R12 arc's centre (AcDbCircle's)
+  is not read, nor a linear dimension's 13 and 14.
+- R12 entities name no owner, so an insert's ATTRIBs and SEQEND land in model space.
+- Reported as ACadSharp reports them: a polyface mesh's vertex count (71), a table's vertical cell margin (41), and from
+  R2007 a cell value's buffer (92, 310).
 
 **Four ACadSharp defects in the tables**, each found by comparing the twins' DXF with their DWG. Ours read the DXF as
 the DWG; ACadSharp's do not:
@@ -630,17 +671,36 @@ the DWG; ACadSharp's do not:
     Only these differences are allowed, each inherent to the files:
     - the order in which the DWG reader adds *Model_Space, *Paper_Space, ByBlock and ByLayer;
     - ACAD_SPLINE_DATA, which only the DWGs before AC1027 register;
-    - *U17 against my-dynamic-block before AC1024, until BLOCKS is read;
+    - *U17 against my-dynamic-block before AC1024: the DXF names the dynamic block's record by its anonymous name, the
+      true one only in its extended data (AcDbDynamicBlockTrueName), which neither ACadSharp nor ours takes as the name;
     - flag 64, which the R2000 and R2004 DWGs set on every entry;
     - DIMMZF and DIMALTMZF, which have no DXF group;
     - true colours, which a DIMSTYLE's DXF keeps as an ACI only;
     - bit 8 of a text segment's flags;
     - a null preview against no bytes;
-    - the BLOCKS section's entities;
-    - 29 handles that the separate saves numbered differently.
+    - 29 handles that the separate saves numbered differently, and the ENDBLK of the renumbered block *U25.
+- The entities (`dxfentities.test.ts`):
+  - **The six twins:** every entity of every block record is compared with the DWG's, field by field: 359 per twin,
+    2,154 in all. AutoCAD's separate saves renumbered an MTEXT and two INSERTs, which pair in order. Each other
+    difference is a known case, and the test pins how many there are of each:
+    - the OBJECTS section, not read yet: multiline and multileader styles, image and underlay definitions;
+    - ACadSharp's own behaviour, listed above;
+    - ACadSharp's DWG reader: an entity whose colour is ByBlock is opaque (`ReadEnColor`, size 0), and a colour-book
+      colour reads as ByBlock;
+    - what AutoCAD's DXF leaves out as a default, read as ACadSharp's own: a dimension's line spacing style (72), a
+      leader's arrowhead flag (71), a tolerance's direction (11);
+    - what the two files hold otherwise: a disabled gradient's colours, a leader's hook line vertex, an MTEXT column's
+      height, the ACIS data (SAT with LF and no date against the DWG's own copy, SAB from R2010), a fit-point spline's
+      data, a table's break data from R2010, and a wipeout's closing vertex.
+  - **R12** (no DWG twin): every entity is counted where ACadSharp puts it, the 1,090 vertices and the one dimension
+    whose flags (131) name no class.
+- The twins' notifications are those ACadSharp gives, besides what the unread OBJECTS section causes.
 
 **Found while checking:** the DXF writes `$DIMBLK` as BoxBlank, where the DWG points at the block record _BoxBlank and
 the DWG reader takes its name. ACadSharp does the same, so the two reads differ there too.
+
+**Upstream after the pin:** ACadSharp #1426 (after `4ef6c6a`) skips a table entry whose name (2) is empty or blank,
+with a warning, instead of crashing. It is not ported: the reader stays at the pin until the owner decides.
 
 
 ## 6. Scope by stage

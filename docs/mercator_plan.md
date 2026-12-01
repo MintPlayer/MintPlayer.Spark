@@ -188,6 +188,24 @@ the stage (D25).
   - `dxftables.test.ts` compares all 632 table entries of the six twins with their DWG. It allows only the
     differences inherent to the files.
   - Polyglot#104 filed: TypeScript keeps a field narrowed across a method call (TS2367). Worked around with a local.
+- 2026-12-01, the DXF reader, batch 2, step 3b: the BLOCKS and ENTITIES sections (`7aaf768b1`, PRD §5.4).
+  - Every entity type's reader, ACAD_TABLE included. DIMENSION, POLYLINE and VERTEX look ahead for their class (the
+    typed design), with ACadSharp's rules, before R13's included.
+  - Deviations, each recorded at the code and in PRD §5.4:
+    - the measurement (42) is read;
+    - a cell value's object (330) is found;
+    - an entity without a layer, line type or style gets 0, ByLayer or Standard, which ACadSharp's default objects
+      become in its document.
+  - `dxfentities.test.ts` compares 2,154 entities with their DWG twins. Every remaining difference has a recorded cause,
+    and the test pins its count:
+    - OBJECTS not read yet;
+    - ACadSharp's own DXF behaviour, kept;
+    - ACadSharp's DWG reader;
+    - AutoCAD's omitted defaults;
+    - format differences.
+  - The R12 sample is counted where ACadSharp puts its entities. The twins' notifications are ACadSharp's.
+  - Two port defects found by the twin check and fixed: the measurement was skipped as ACadSharp does, although the
+    model keeps it; and entities without a layer, line type or text style were left null.
 - **NEXT:**
   - Me: the DXF reader's remaining sections, in ACadSharp's order (`DxfReader.read`, `DxfSectionReaderBase` and its
     subclasses, `DxfDocumentBuilder`):
@@ -195,19 +213,19 @@ the stage (D25).
     2. ~~The DXF attributes on the model, read through `Meta.memberGroups`.~~ Done, `b714efe52`.
     3. The sections, with ACadSharp's per-type special cases; `skipSection` goes when the last one lands.
        - a. ~~TABLES, with the orphan TABLE recovery.~~ Done, `ee2802d09`.
-       - b. BLOCKS and ENTITIES:
-         - the entity templates' layer and line type by name, with ACadSharp's "Layer … not found in the LAYER
-           table, created" path;
-         - unknown entities;
-         - a typed design wherever ACadSharp picks the class late: the dimension placeholder, the polyline and vertex
-           subclass maps, and the parts' `DxfClassMap`s (a table cell, a multileader's context data).
+       - b. ~~BLOCKS and ENTITIES.~~ Done, `7aaf768b1`.
        - c. OBJECTS: the layout and plot settings validations, the sort table's 330, the modeler geometry's Guid in
-         code 2.
+         code 2. Then drop the "objects unread" allowances: `objectsUnread` in `dxfreader.test.ts`, the 126 of
+         `dxfentities.test.ts`.
        - d. ACDSDATA.
     4. Check: each twin's DXF reads to the same model as its DWG, allowing what PRD §5.3 lists as differences
-       between the twins. The tables are checked already (`dxftables.test.ts`).
-  - Whether to file the four table defects on ACadSharp: the owner's call. Each would end with "Authored by Claude
-    Code".
+       between the twins. The tables and the entities are checked already (`dxftables.test.ts`,
+       `dxfentities.test.ts`); the objects remain.
+  - The four table defects stay unfiled, and the #1255 comment stays as it is (owner, 2026-12-01: "let's just leave
+    it as-is"). The fixes and their evidence stay in the `.pg` comments and PRD §5.4.
+  - The owner: whether to port ACadSharp #1426 (after the pin: a table entry with an empty name is skipped with a
+    warning instead of crashing; PRD §5.4). The owner's clone at `C:\Repos\ACadSharp` is 4 commits past `4ef6c6a`,
+    and #1426 is its only change.
   - Then the writers, S4's conformance and the ACI palette's index 250.
   - The owner: S13 on a phone (PRD §9 item 8), when they are ready.
 
@@ -264,7 +282,8 @@ the stage (D25).
       - [x] the builder split (`2c203213c`), and ACadSharp's DXF attributes on the model with a map per object class
             (`b714efe52`);
       - [x] the TABLES section, with four ACadSharp defects fixed (`ee2802d09`);
-      - [ ] the BLOCKS, ENTITIES, OBJECTS and ACDSDATA sections (log, NEXT);
+      - [x] the BLOCKS and ENTITIES sections, checked against the DWG twins (`7aaf768b1`);
+      - [ ] the OBJECTS and ACDSDATA sections (log, NEXT);
     - [ ] the DWG and DXF writers;
     - [ ] the ACI palette's index 250 (51,51,51), before the renderer uses it (PRD §5.3);
   - [ ] S4's findings as requirements, attributes with 66 and SEQEND included;
