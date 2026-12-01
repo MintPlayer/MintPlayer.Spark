@@ -335,6 +335,25 @@ the stage (D25).
     the shape files, an extended data layer, the CMC colour, an owner of 0.
   - Test: each twin's TABLES, spliced into AutoCAD's file, reads to the same document (`dxfwriter.test.ts`, 9 tests).
   - Checks: `dxfwriter.test.ts`, `tsc` and `dotnet build Mercator.Cad` pass.
+- 2026-12-01: the DXF writer, batch 3a: BLOCKS and ENTITIES. PRD §5.5, "Batch 3a".
+  - New: `io/dxf/dxfentitywriter.pg` (the entity writer, `DxfBlocksSectionWriter`, `DxfEntitiesSectionWriter`);
+    `writeLayout`, `writeMembers` and `dxfValueKey` in `dxfsectionwriter.pg`; `writeShapes` defaults to true.
+  - Each entity in AutoCAD's layout, group by group as the six twins have it. The MULTILEADER's context data and the
+    ACAD_TABLE's cells are not written yet (3b, 3c).
+  - Fixed on the way, at the code and in PRD §5.5:
+    - a reactor added twice;
+    - a mesh's zero counts and crease count;
+    - a gradient colour's 421;
+    - an R2018 attribute's 72;
+    - a polyface mesh's 71.
+  - Tests:
+    - `dxfwriter.test.ts` (10 tests): each twin's TABLES, BLOCKS and ENTITIES, spliced into AutoCAD's file, read to the
+      same document.
+    - `dxfreader.test.ts`: ACadSharp's polyface 71 report is gone.
+    - `dxfentities.test.ts`: 10 fewer gradient differences against the DWG.
+  - Checks:
+    - pass: the writer, reader, entities, document, objects, tables and DWG object reader tests;
+    - `tsc` and `dotnet build Mercator.Cad` pass.
 - **NEXT:**
   - Me: the DXF reader's remaining sections, in ACadSharp's order (`DxfReader.read`, `DxfSectionReaderBase` and its
     subclasses, `DxfDocumentBuilder`):
@@ -356,6 +375,9 @@ the stage (D25).
     1. ~~The stream writers, the configuration, HEADER and CLASSES.~~ Done (log above).
     2. ~~TABLES, with `DxfSectionWriterBase`'s common object data and the extended data.~~ Done (log above).
     3. BLOCKS and ENTITIES (`DxfSectionWriterBase.Entities`, with the common entity data).
+       - a. ~~Every entity in AutoCAD's layout.~~ Done (log above).
+       - b. The MULTILEADER's context data (`CONTEXT_DATA{`, `LEADER{`, `LEADER_LINE{`) in AutoCAD's order.
+       - c. The ACAD_TABLE's cells; then the splice test compares both again.
     4. OBJECTS, with `UpdateDxfClasses` and `UpdateImageReactors`; then ACDSDATA.
     5. Each twin written whole and read back to the same model.
     Then the DWG writer.

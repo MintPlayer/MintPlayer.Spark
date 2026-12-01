@@ -950,6 +950,66 @@ Our TABLES section against AutoCAD's, group by group (R2000):
 - no viewport 65 and 73, and no block record `{BLKREFS`, which the model does not keep;
 - a different table count (70), which is a maximum, not the count.
 
+**Batch 3a: BLOCKS and ENTITIES.** `io/dxf/dxfentitywriter.pg` writes each entity in AutoCAD's own layout, which
+`writeLayout` takes from the class maps in the order the six sample twins have. Each subclass's group order was
+collected over the 415 entity records of each twin (2,490 in all), version by version. A group AutoCAD leaves out at its default is left
+out where the entity holds a new entity's value, which the reader then gives back. The reader's special cases are
+written by hand, as in TABLES. Where ours differs from ACadSharp's:
+- **The order and the defaults are AutoCAD's.**
+  - ACadSharp writes each type in an order of its own, and every group.
+  - The common groups come as 67 8 6 62 420 440 60 370 48. The layer is always written. There is no 62 for ByLayer,
+    and a true colour is written as its index and its RGB. 67 is written in paper space only.
+- **Attributes.** An attribute's version (280, from R2010) comes before its tag, and its lock flag (280, from R2007)
+  after its flags. ACadSharp writes neither, and writes a 73 0 that AutoCAD does not.
+- **Texts.**
+  - A TEXT's vertical alignment (73) follows a second `AcDbText`.
+  - The style (7) is left out when it is Standard, which the reader gives a text without one.
+- **MTEXT.**
+  - The background transparency (441) is the percentage the reader reads, and comes only with a background.
+    ACadSharp writes an alpha value, which reads back as another transparency.
+  - From R2018 the columns follow `101 Embedded Object`.
+- **Dimensions.**
+  - The version (280) is written from R2010. The undocumented 73 and the arrow flips (74, 75) are written from R2007.
+  - A linear dimension's rotation (50) is written in `AcDbAlignedDimension`, before the empty `AcDbRotatedDimension`.
+- **Polylines.**
+  - A polyface mesh writes its vertex and face counts (71, 72), which ACadSharp leaves out.
+  - A 2D vertex writes its widths only where they differ from its polyline's defaults, which the reader gives it.
+  - A face record has no `AcDbVertex`.
+  - INSERT and POLYLINE write their attributes or vertices, then the SEQEND, after their own extended data (D9).
+- **A viewport** has its ID (69): its place among its layout's viewports. Its frozen layers (331) are written. Its
+  R2004 and R2007 groups are written only from those versions.
+- **An image or a wipeout** writes its definition (340) and reactor (360) as 0 when it has none.
+- **A BLOCK** writes its xref path (1) always, after its name (3), and its comments (4) only when there are some.
+- **Shapes are written** by default (D9). The clip boundary is written as held. A leader's hook line flag goes by its
+  last segment's direction. A mesh's creases are always written.
+
+**Fixed in the model and the reader**, as the twins showed them:
+- **Reactors are added once.** ACadSharp adds a group to its entities' reactors when the file names it there already,
+  and writes it twice.
+- **Meshes.** A mesh's face list or edge list of 0 has no values after it, and its creases are as many as their own count
+  says. ACadSharp reads the group after a count of 0 as a value, and takes as many creases as edges.
+- **Gradients.** A gradient colour's RGB (421) is read; ACadSharp keeps the index. The DXF and DWG twins now differ in
+  10 fewer gradient colours.
+- **Attributes.** An attribute's 72 in its own subclass (R2018) is a flag the model does not keep. ACadSharp takes it for
+  the horizontal alignment.
+- **Polyface meshes.** A polyface mesh's vertex count (71) is passed over, as its face count is. ACadSharp reports it
+  as unhandled.
+
+**Evidence** (`dxfwriter.test.ts`): our TABLES, BLOCKS and ENTITIES sections are spliced into each sample twin's ASCII
+DXF. The file reads to the same document, compared as in batch 2, with a line's thickness as the control. It also gives
+the same notifications, less those of what is not written:
+- the reactors to AutoCAD's DIMASSOC objects (0x521, 0x524, 0x9D0), which the model does not keep;
+- the table's 41, which the reader does not read.
+
+A multileader's context data and a table's cells are left out of the comparison until batches 3b and 3c. Group by group,
+our entities match AutoCAD's sequences in all six versions, except for four things:
+- MULTILEADER and ACAD_TABLE (3b, 3c);
+- those reactors;
+- a POINT's material (347);
+- a viewport's visual style (348).
+
+The model keeps neither of the last two.
+
 **Polyglot found while writing it:** a statement-form `match` with a `_` arm emits C# `case _:` (CS0103,
 MintPlayer.Polyglot#106; worked around with a match expression), and `for x in set` over a std `Set` passes the checker
 but compiles on neither target (#107; not needed, `Set.toList()`).
