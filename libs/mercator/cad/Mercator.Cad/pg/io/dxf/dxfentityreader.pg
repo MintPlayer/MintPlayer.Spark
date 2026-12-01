@@ -36,6 +36,10 @@
 //   own count says. ACadSharp's reads the group after a count of 0 as a value, and takes as many creases as edges.
 // - A polyface mesh's vertex count (71) is passed over as its face count (72) is: its vertices and faces give both.
 //   ACadSharp's reports it as unhandled.
+// - A multileader's arrowhead (342), block (344) and block attributes (330, 177, 44, 302), its context's block (341),
+//   block color (93), column sizes (144) and block matrix (47), its leaders' breaks (12, 13), and its lines' breaks
+//   (90, 11, 12), line type (340) and arrowhead (341) are read, as the DWG reader reads them (readMLeaderCodes).
+//   ACadSharp's reports each as unhandled, and takes a block attribute's 330 for the multileader's owner.
 // - A hatch's elevation point is no seed point, its style (75) is read, and the pixel size (47) after its pattern is
 //   not passed over (readHatchCodes, readPattern).
 // - An insert's SEQEND is the insert's (CadInsertTemplate).
@@ -47,7 +51,7 @@ import { List, Set } from "std.collections"
 import { Math } from "std.math"
 import "std.strings"
 import { ACadVersion } from "../../types"
-import { XY, XYZ, xyZero } from "../../math/points"
+import { XY, XYZ, xyZero, xyzZero } from "../../math/points"
 import { Color, Transparency } from "../../color"
 import { NotificationType } from "../notification"
 import { Entity } from "../../entities/entity"
@@ -69,7 +73,8 @@ import { Mesh, MeshEdge } from "../../entities/mesh"
 import { MLine } from "../../entities/mline"
 import { Body, ModelerGeometry, Region, Solid3D } from "../../entities/modelergeometry"
 import {
-  MultiLeader, MultiLeaderLeaderLine, MultiLeaderLeaderRoot, MultiLeaderObjectContextData
+  MultiLeader, MultiLeaderBlockAttribute, MultiLeaderBreakInfo, MultiLeaderLeaderLine, MultiLeaderLeaderRoot,
+  MultiLeaderObjectContextData, StartEndPointPair
 } from "../../entities/multileader"
 import {
   PolyfaceMesh, PolygonMesh, PolygonMeshVertex, Polyline, Polyline2D, Polyline3D, Vertex, Vertex2D, Vertex3D,
@@ -124,6 +129,19 @@ let alignedDimensionMarker: string = "AcDbAlignedDimension"
 let linearDimensionMarker: string = "AcDbRotatedDimension"
 let arcDimensionMarker: string = "AcDbArcDimension"
 let modelerGeometryMarker: string = "AcDbModelerGeometry"
+let multiLeaderMarker: string = "AcDbMLeader"
+
+// A point with the coordinate a group gives: its X for a 1x code, its Y for a 2x, its Z for a 3x.
+fn withCoordinate(point: XYZ, code: i32, value: f64): XYZ {
+  let axis = (code / 10) % 10
+  if axis == 1 {
+    return XYZ(value, point.y, point.z)
+  }
+  if axis == 2 {
+    return XYZ(point.x, value, point.z)
+  }
+  return XYZ(point.x, point.y, value)
+}
 
 // MathHelper.Epsilon.
 let dxfEpsilon: f64 = 0.000000000001
@@ -1491,10 +1509,13 @@ abstract class DxfEntityReaderBase : DxfSectionReaderBase {
     return this.tryAssign(mesh, meshDxfMap)
   }
 
-  // readMLeader: the context, the style, line type and text style by handle; the version is passed over.
+  // readMLeader: the context, the style, line type, text style, arrowhead and block by handle, and the block's
+  // attributes, each from its definition (330) on; the version and the arrowheads (94, 345), which the model does not
+  // keep, are passed over, as the DWG reader passes the arrowheads. ACadSharp's reads none of the arrowhead, block and
+  // attributes, and takes an attribute's 330 for the owner.
   private fn readMLeaderCodes(template: CadMLeaderTemplate, mLeader: MultiLeader): bool {
     let code = this.reader.code
-    if code == 270 {
+    if code == 270 || code == 94 || code == 345 {
       return true
     }
     if code == 300 {
@@ -1509,14 +1530,42 @@ abstract class DxfEntityReaderBase : DxfSectionReaderBase {
       template.leaderLineTypeHandle = this.reader.valueAsHandle()
       return true
     }
+    if code == 342 {
+      template.arrowheadHandle = this.reader.valueAsHandle()
+      return true
+    }
     if code == 343 {
       template.mTextStyleHandle = this.reader.valueAsHandle()
       return true
     }
+    if code == 344 {
+      template.blockContentHandle = this.reader.valueAsHandle()
+      return true
+    }
+    if this.currentSubclass == multiLeaderMarker {
+      if code == 330 {
+        template.blockAttributeHandles.add(this.reader.valueAsHandle())
+        mLeader.blockAttributes.add(MultiLeaderBlockAttribute())
+        return true
+      }
+      let attributes = mLeader.blockAttributes
+      if attributes.count > 0 && (code == 177 || code == 44 || code == 302) {
+        let attribute = attributes[attributes.count - 1]
+        if code == 177 {
+          attribute.index = this.reader.valueAsShort()
+        } else if code == 44 {
+          attribute.width = this.reader.valueAsDouble()
+        } else {
+          attribute.text = this.reader.valueAsString()
+        }
+        return true
+      }
+    }
     return this.tryAssign(mLeader, multiLeaderDxfMap)
   }
 
-  // readMultiLeaderObjectContextData: from the CONTEXT_DATA{ group to its 301 }, each LEADER{ a root.
+  // readMultiLeaderObjectContextData: from the CONTEXT_DATA{ group to its 301 }, each LEADER{ a root; the text style
+  // and block by handle, each column size (144) and the block's matrix (47, sixteen), which ACadSharp's passes over.
   private fn readMultiLeaderObjectContextData(template: CadMLeaderTemplate, context: MultiLeaderObjectContextData) {
     this.reader.readNext()
     while this.reader.code != 0 {
@@ -1528,6 +1577,12 @@ abstract class DxfEntityReaderBase : DxfSectionReaderBase {
         context.leaderRoots.add(this.readMultiLeaderLeader(template))
       } else if code == 340 {
         template.contextTextStyleHandle = this.reader.valueAsHandle()
+      } else if code == 341 {
+        template.contextBlockRecordHandle = this.reader.valueAsHandle()
+      } else if code == 144 {
+        context.columnSizes.add(this.reader.valueAsDouble())
+      } else if code == 47 {
+        context.transformationMatrix.add(this.reader.valueAsDouble())
       } else if !this.tryAssignCurrentValue(context, multiLeaderContextClassMap) {
         this.builder.notify(NotificationType.None,
           "[AcDbMLeaderObjectContextData] Unhandled dxf code ${code} with value ${this.reader.valueAsString()}")
@@ -1536,9 +1591,12 @@ abstract class DxfEntityReaderBase : DxfSectionReaderBase {
     }
   }
 
-  // readMultiLeaderLeader: a root, up to its 303 }, each LEADER_LINE{ a line.
+  // readMultiLeaderLeader: a root, up to its 303 }, each LEADER_LINE{ a line, each break a start (12) and an end (13),
+  // which ACadSharp's passes over.
   private fn readMultiLeaderLeader(template: CadMLeaderTemplate): MultiLeaderLeaderRoot {
     let root = MultiLeaderLeaderRoot()
+    let breaks = root.breakStartEndPointsPairs
+    var breakStart = xyzZero
     this.reader.readNext()
     while this.reader.code != 0 {
       let code = this.reader.code
@@ -1549,8 +1607,16 @@ abstract class DxfEntityReaderBase : DxfSectionReaderBase {
         let line = MultiLeaderLeaderLine()
         let lineTemplate = CadMLeaderLineTemplate(line)
         template.leaderLineTemplates.add(lineTemplate)
-        this.readMultiLeaderLine(line)
+        this.readMultiLeaderLine(line, lineTemplate)
         root.lines.add(line)
+      } else if code == 12 || code == 22 || code == 32 {
+        breakStart = withCoordinate(if code == 12 { xyzZero } else { breakStart }, code, this.reader.valueAsDouble())
+      } else if code == 13 {
+        breaks.add(StartEndPointPair(breakStart, withCoordinate(xyzZero, code, this.reader.valueAsDouble())))
+      } else if (code == 23 || code == 33) && breaks.count > 0 {
+        let last = breaks[breaks.count - 1]
+        breaks[breaks.count - 1] =
+          StartEndPointPair(last.startPoint, withCoordinate(last.endPoint, code, this.reader.valueAsDouble()))
       } else if !this.tryAssignCurrentValue(root, multiLeaderRootClassMap) {
         this.builder.notify(NotificationType.None,
           "[LeaderRoot] Unhandled dxf code ${code} with value ${this.reader.valueAsString()}")
@@ -1560,10 +1626,14 @@ abstract class DxfEntityReaderBase : DxfSectionReaderBase {
     return root
   }
 
-  // readMultiLeaderLine: a line's points and properties, up to its 305 }.
-  private fn readMultiLeaderLine(line: MultiLeaderLeaderLine) {
+  // readMultiLeaderLine: a line's points and properties, up to its 305 }: each break's segment (90), then its starts
+  // (11) and ends (12); its line type (340) and arrowhead (341) by handle. ACadSharp's passes over the breaks and the
+  // two handles.
+  private fn readMultiLeaderLine(line: MultiLeaderLeaderLine, lineTemplate: CadMLeaderLineTemplate) {
     this.reader.readNext()
     let points = line.points
+    let breaks = line.breakInfoEntries
+    var breakStart = xyzZero
     while this.reader.code != 0 {
       let code = this.reader.code
       if code == 305 && this.reader.valueAsString() == "}" {
@@ -1579,6 +1649,25 @@ abstract class DxfEntityReaderBase : DxfSectionReaderBase {
         } else {
           XYZ(point.x, point.y, this.reader.valueAsDouble())
         }
+      } else if code == 90 {
+        let info = MultiLeaderBreakInfo()
+        info.segmentIndex = this.reader.valueAsInt()
+        breaks.add(info)
+      } else if code == 11 || code == 21 || code == 31 {
+        breakStart = withCoordinate(if code == 11 { xyzZero } else { breakStart }, code, this.reader.valueAsDouble())
+      } else if (code == 12 || code == 22 || code == 32) && breaks.count > 0 {
+        let pairs = breaks[breaks.count - 1].startEndPoints
+        if code == 12 {
+          pairs.add(StartEndPointPair(breakStart, withCoordinate(xyzZero, code, this.reader.valueAsDouble())))
+        } else if pairs.count > 0 {
+          let last = pairs[pairs.count - 1]
+          pairs[pairs.count - 1] =
+            StartEndPointPair(last.startPoint, withCoordinate(last.endPoint, code, this.reader.valueAsDouble()))
+        }
+      } else if code == 340 {
+        lineTemplate.lineTypeHandle = this.reader.valueAsHandle()
+      } else if code == 341 {
+        lineTemplate.arrowSymbolHandle = this.reader.valueAsHandle()
       } else if !this.tryAssignCurrentValue(line, multiLeaderLineClassMap) {
         this.builder.notify(NotificationType.None,
           "[LeaderLine] Unhandled dxf code ${code} with value ${this.reader.valueAsString()}")

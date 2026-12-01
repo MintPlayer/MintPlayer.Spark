@@ -25,6 +25,13 @@
 //   - a viewport's ID (69) as its place among its layout's viewports, its frozen layers (331), and its groups from
 //     R2004 (170) and R2007 (61, 292, 282, 141, 142, 63) only in those versions;
 //   - an image's and a wipeout's definition (340) and reactor (360) as 0 when it has none;
+//   - a multileader's version (270), its leaders' attachment direction (271) and the text attachments (271–273) from
+//     R2010, and its extension to the text (295) from R2013, where ACadSharp writes them in every version;
+//   - a leader's own flags (290, 291), where ACadSharp writes 1 for both;
+//   - a context's text groups only with a text, where ACadSharp writes them always;
+//   - what ACadSharp does not write: a context's column sizes (144) and block (341, 14, 15, 16, 46, 93, 47), a
+//     multileader's arrowhead (342), block (344) and the block's attributes, the breaks of a leader (12, 13) and of
+//     its lines (90, 11, 12), and a line's own properties where they are not a new line's;
 //   - a BLOCK's xref path (1) always, after its name (3), and its comments (4) only when it has some.
 // - An INSERT with attributes writes 66 and its attributes, then its SEQEND, and a POLYLINE its 66, its vertices (a
 //   polyface mesh's faces after them) and its SEQEND, each after the owner's own extended data (PRD D9, S4's two
@@ -33,8 +40,9 @@
 // - The common entity groups are AutoCAD's, in its order (67 8 6 62 420 440 60 370 48): the layer always (ACadSharp
 //   leaves out "0"), no color for ByLayer (ACadSharp writes 62 256), a true color as its nearest index and its RGB
 //   (ACadSharp writes the RGB only), a paper space entity's 67 only (ACadSharp writes 67 0 for a model space one).
-// - Not written, as the model does not keep them: an entity's material (347), a viewport's visual style (348), and the
-//   reactors to objects of types the model does not have (AutoCAD's DIMASSOC).
+// - Not written, as the model does not keep them: an entity's material (347), a viewport's visual style (348), a
+//   multileader's arrowheads (94, 345), and the reactors to objects of types the model does not have (AutoCAD's
+//   DIMASSOC).
 // - An image's or wipeout's clip boundary is written as the model holds it, its closing vertex included, as the reader
 //   reads it; ACadSharp adds the first vertex again to a polygon, which grows it by one at each round trip (D9).
 // - A leader's hook line flag (75), which the model does not keep, is 1 when its last segment lies along its horizontal
@@ -71,7 +79,9 @@ import { LwPolyline } from "../../entities/lwpolyline"
 import { Mesh } from "../../entities/mesh"
 import { MLine } from "../../entities/mline"
 import { Body, ModelerGeometry, Region, Solid3D, emptyGuid } from "../../entities/modelergeometry"
-import { MultiLeader } from "../../entities/multileader"
+import {
+  MultiLeader, MultiLeaderLeaderLine, MultiLeaderLeaderRoot, MultiLeaderObjectContextData
+} from "../../entities/multileader"
 import {
   PolyfaceMesh, PolygonMesh, PolygonMeshVertex, Polyline, Polyline2D, Polyline3D, Vertex, Vertex2D, Vertex3D,
   VertexFaceMesh, VertexFaceRecord
@@ -98,6 +108,7 @@ import {
 } from "./dxfmaps"
 import { DxfStreamWriter } from "./dxfstreamwriter"
 import { DxfObjectHolder, DxfSectionWriterBase, dxfWriterDegreesToRadians } from "./dxfsectionwriter"
+import { multiLeaderContextClassMap, multiLeaderLineClassMap, multiLeaderRootClassMap } from "./dxfentityreader"
 
 abstract class DxfEntityWriterBase : DxfSectionWriterBase {
   constructor(writer: DxfStreamWriter, document: CadDocument, holder: DxfObjectHolder,
@@ -201,7 +212,7 @@ abstract class DxfEntityWriterBase : DxfSectionWriterBase {
     } else if entity is Body body {
       this.writeWith(body, bodyDxfMap, marker => this.writeModelerSubclass(body, marker))
     } else if entity is MultiLeader multiLeader {
-      this.writeMapped(multiLeader, multiLeaderDxfMap)
+      this.writeWith(multiLeader, multiLeaderDxfMap, marker => this.writeMultiLeaderSubclass(multiLeader, marker))
     } else if entity is Polyline2D polyline2D {
       this.writeWith(polyline2D, polyline2DDxfMap,
         marker => this.writePolylineSubclass(polyline2D, Polyline2D(), polyline2DDxfMap, marker))
@@ -560,6 +571,118 @@ abstract class DxfEntityWriterBase : DxfSectionWriterBase {
     }
     this.writeLayout(vertex, defaults, classMap, [42, 70, 50], [42, 50])
     return true
+  }
+
+  // AcDbMLeader in AutoCAD's order: the version (270) from R2010, the context, then the multileader's own groups, its
+  // block's attributes among them; the text attachments (271–273) from R2010 and the extension to the text (295) from
+  // R2013, as the six twins have them. The arrowheads (94, 345) are not kept, so not written.
+  private fn writeMultiLeaderSubclass(mLeader: MultiLeader, marker: string): bool {
+    let writer = this.writer
+    let defaults = MultiLeader()
+    let classMap = classMapOf(multiLeaderDxfMap, marker)
+    writer.writeString(100, marker)
+    if this.versionFrom(ACadVersion.AC1024) {
+      writer.writeShort(270, 2i16)
+    }
+    this.writeMultiLeaderContext(mLeader.contextData)
+    this.writeLayout(mLeader, defaults, classMap,
+      [340, 90, 170, 91, 341, 171, 290, 291, 41, 342, 42, 172, 343, 173, 95, 174, 175, 92, 292, 344, 93, 10, 43, 176, 293],
+      [])
+    for attribute in mLeader.blockAttributes {
+      let definition = attribute.attributeDefinition
+      writer.writeHandle(330, if definition != null { definition.handle } else { 0 })
+      writer.writeShort(177, attribute.index)
+      writer.writeDouble(44, attribute.width)
+      writer.writeString(302, attribute.text)
+    }
+    this.writeLayout(mLeader, defaults, classMap, [294, 178, 179, 45], [])
+    if this.versionFrom(ACadVersion.AC1024) {
+      this.writeLayout(mLeader, defaults, classMap, [271, 272, 273], [])
+    }
+    if this.versionFrom(ACadVersion.AC1027) {
+      this.writeLayout(mLeader, defaults, classMap, [295], [])
+    }
+    return true
+  }
+
+  // A multileader's context, from 300 to 301: its scale and content groups, its text (after 290) or its block (after
+  // 296), its plane, its leaders, and its text attachments from R2010.
+  private fn writeMultiLeaderContext(context: MultiLeaderObjectContextData) {
+    let writer = this.writer
+    let defaults = MultiLeaderObjectContextData()
+    let classMap = multiLeaderContextClassMap
+    writer.writeString(300, "CONTEXT_DATA{")
+    this.writeLayout(context, defaults, classMap, [40, 10, 41, 140, 145, 174, 175, 176, 177, 290], [])
+    if context.hasTextContents {
+      this.writeLayout(context, defaults, classMap,
+        [304, 11, 340, 12, 13, 42, 43, 44, 45, 170, 90, 171, 172, 91, 141, 92, 291, 292, 173, 293, 142, 143, 294], [])
+      for size in context.columnSizes {
+        writer.writeDouble(144, size)
+      }
+      this.writeLayout(context, defaults, classMap, [295], [])
+    }
+    this.writeLayout(context, defaults, classMap, [296], [])
+    if context.hasContentsBlock {
+      this.writeLayout(context, defaults, classMap, [341, 14, 15, 16, 46, 93], [])
+      for value in context.transformationMatrix {
+        writer.writeDouble(47, value)
+      }
+    }
+    this.writeLayout(context, defaults, classMap, [110, 111, 112, 297], [])
+    for root in context.leaderRoots {
+      this.writeMultiLeaderRoot(root)
+    }
+    if this.versionFrom(ACadVersion.AC1024) {
+      this.writeLayout(context, defaults, classMap, [272, 273], [])
+    }
+    writer.writeString(301, "}")
+  }
+
+  // A leader, from 302 to 303: its flags, connection and direction, its breaks (12, 13), its index and landing
+  // distance, its lines, and its attachment direction from R2010.
+  private fn writeMultiLeaderRoot(root: MultiLeaderLeaderRoot) {
+    let writer = this.writer
+    let defaults = MultiLeaderLeaderRoot()
+    let classMap = multiLeaderRootClassMap
+    writer.writeString(302, "LEADER{")
+    this.writeLayout(root, defaults, classMap, [290, 291, 10, 11], [])
+    for pair in root.breakStartEndPointsPairs {
+      writer.writeXYZ(12, pair.startPoint)
+      writer.writeXYZ(13, pair.endPoint)
+    }
+    this.writeLayout(root, defaults, classMap, [90, 40], [])
+    for line in root.lines {
+      this.writeMultiLeaderLine(line)
+    }
+    if this.versionFrom(ACadVersion.AC1024) {
+      this.writeLayout(root, defaults, classMap, [271], [])
+    }
+    writer.writeString(303, "}")
+  }
+
+  // A leader line, from 304 to 305: its points, its breaks (each segment's 90, then its starts and ends, 11 and 12),
+  // its index, and its own properties where they are not a new line's. AutoCAD writes none of them for the twins'
+  // lines, which have none (the DWG twins hold a new line's values); their order is the DWG's, which no DXF sample
+  // shows.
+  private fn writeMultiLeaderLine(line: MultiLeaderLeaderLine) {
+    let writer = this.writer
+    let defaults = MultiLeaderLeaderLine()
+    let classMap = multiLeaderLineClassMap
+    writer.writeString(304, "LEADER_LINE{")
+    for point in line.points {
+      writer.writeXYZ(10, point)
+    }
+    for info in line.breakInfoEntries {
+      writer.writeInt(90, info.segmentIndex)
+      for pair in info.startEndPoints {
+        writer.writeXYZ(11, pair.startPoint)
+        writer.writeXYZ(12, pair.endPoint)
+      }
+    }
+    this.writeLayout(line, defaults, classMap, [91], [])
+    let properties: List<i32> = [170, 92, 340, 171, 40, 341, 93]
+    this.writeLayout(line, defaults, classMap, properties, properties)
+    writer.writeString(305, "}")
   }
 
   // AcDbViewport in AutoCAD's order: its ID (its place among its layout's viewports, from 1), the frozen layers, the

@@ -12,7 +12,14 @@ import {
   DxfReferenceType,
   DxfWriterConfiguration,
   JulianDate,
+  LeaderLinePropertyOverrideFlags,
+  LineWeightType,
+  MultiLeaderBlockAttribute,
+  MultiLeaderBreakInfo,
+  MultiLeaderObjectContextData,
   NotificationType,
+  StartEndPointPair,
+  XYZ,
   dxfDefaultHeaderVariables,
   headerVariable,
   headerVariableNames,
@@ -103,6 +110,8 @@ function documentDifferences(a: any, b: any, skip: (owner: any, key: string) => 
   const leaf = (v: any) => {
     if (typeof v === 'bigint') return v.toString();
     if (v instanceof Uint8Array) return Buffer.from(v).toString('hex');
+    // An object against a null: its class and handle.
+    if (v && typeof v === 'object') return `${v.constructor.name}${isCadObject(v) ? `#${v.handle}` : ''}`;
     return v;
   };
   const walk = (x: any, y: any, path: string) => {
@@ -358,10 +367,8 @@ describe('DXF writer (dxfwriter.pg, TypeScript build)', () => {
       '2 Reactor with handle 1316 not found',
       '2 Reactor with handle 2512 not found',
     ];
-    // A multileader's context data and a table's content are written in batches 3b and 3c.
-    const notYet = (owner: any, key: string) =>
-      (owner.constructor.name === 'MultiLeader' && key === 'contextData')
-      || (owner.constructor.name === 'TableEntity' && key === 'content');
+    // A table's content is written in batch 3c.
+    const notYet = (owner: any, key: string) => owner.constructor.name === 'TableEntity' && key === 'content';
     const found: Record<string, string[]> = {};
     for (const twin of twins) {
       const file = readFileSync(join(samples!, `sample_${twin}_ascii.dxf`));
@@ -386,6 +393,82 @@ describe('DXF writer (dxfwriter.pg, TypeScript build)', () => {
       line.thickness -= 1;
     }
     expect(found).toEqual(Object.fromEntries(twins.map(twin => [twin, []])));
+  });
+
+  // What the twins' multileaders do not have: AutoCAD's layout from the DXF reference, the readers' as the DWG's.
+  it.skipIf(!samples)('writes a multileader\'s block, attributes, breaks, column sizes and line properties', () => {
+    const notYet = (owner: any, key: string) => owner.constructor.name === 'TableEntity' && key === 'content';
+    for (const twin of ['AC1015', 'AC1032']) {
+      const file = readFileSync(join(samples!, `sample_${twin}_ascii.dxf`));
+      const original = readDxf(file);
+      const document = original.document;
+      const block = document.blockRecord('MyBlock')!;
+      const definition: any = block.entities.find((e: any) => e.constructor.name === 'AttributeDefinition');
+      const arrowhead = document.blockRecord('_ClosedBlank')!;
+      const [text, withBlock]: any[] = document.modelSpace()!.entities.filter(
+        (e: any) => e.constructor.name === 'MultiLeader',
+      );
+      // A text multileader's column sizes, a leader's break, a line's breaks and its own properties.
+      text.contextData.columnSizes.push(1.5, 2.5);
+      const root = text.contextData.leaderRoots[0];
+      root.breakStartEndPointsPairs.push(new StartEndPointPair(new XYZ(1, 2, 3), new XYZ(4, 5, 6)));
+      const line = root.lines[0];
+      for (const segment of [0, 2]) {
+        const info = new MultiLeaderBreakInfo();
+        info.segmentIndex = segment;
+        info.startEndPoints.push(new StartEndPointPair(new XYZ(segment, 7, 0), new XYZ(segment, 8, 0)));
+        info.startEndPoints.push(new StartEndPointPair(new XYZ(segment, 9, 0), new XYZ(segment, 10, 0)));
+        line.breakInfoEntries.push(info);
+      }
+      line.overrideFlags = LeaderLinePropertyOverrideFlags.LineColor | LeaderLinePropertyOverrideFlags.ArrowheadSize;
+      line.lineColor = Color.fromIndex(1);
+      line.lineWeight = LineWeightType.W50;
+      line.arrowheadSize = 0.25;
+      line.arrowhead = arrowhead;
+      line.lineType = document.lineTypes.get('Continuous');
+      // A block multileader with an attribute. Its context holds no text, as both formats give a block's.
+      const context = withBlock.contextData;
+      const fresh: any = new MultiLeaderObjectContextData();
+      for (const key of ['textLabel', 'textNormal', 'textStyle', 'textLocation', 'direction', 'textRotation',
+        'boundaryWidth', 'boundaryHeight', 'lineSpacingFactor', 'lineSpacing', 'textColor', 'textAttachmentPoint',
+        'flowDirection', 'backgroundFillColor', 'backgroundScaleFactor', 'backgroundTransparency',
+        'backgroundFillEnabled', 'backgroundMaskFillOn', 'columnType', 'textHeightAutomatic', 'columnWidth',
+        'columnGutter', 'columnFlowReversed', 'wordBreak']) {
+        expect(key in context, key).toBe(true);
+        context[key] = fresh[key];
+      }
+      context.hasTextContents = false;
+      context.hasContentsBlock = true;
+      context.blockContent = block;
+      context.blockContentNormal = new XYZ(0, 0, 1);
+      context.blockContentLocation = new XYZ(10, 20, 0);
+      context.blockContentScale = new XYZ(2, 2, 1);
+      context.blockContentRotation = 0.5;
+      context.blockContentColor = Color.fromIndex(3);
+      for (let i = 0; i < 16; i++) context.transformationMatrix.push(i % 5 === 0 ? 1 : i / 10);
+      withBlock.blockContent = block;
+      withBlock.arrowhead = arrowhead;
+      const attribute = new MultiLeaderBlockAttribute();
+      attribute.attributeDefinition = definition;
+      attribute.index = 1;
+      attribute.width = 2.5;
+      attribute.text = '42';
+      withBlock.blockAttributes.push(attribute);
+
+      const written = writeDxf(document);
+      expect(written.notifications, twin).toEqual([]);
+      let spliced: Uint8Array = file;
+      for (const name of ['TABLES', 'BLOCKS', 'ENTITIES']) spliced = spliceSection(spliced, written.data, name);
+      const back = readDxf(spliced);
+      expect(back.notifications.filter(n => /MLeader|LeaderRoot|LeaderLine/.test(n.message)), twin).toEqual([]);
+      expect(documentDifferences(document, back.document, notYet), twin).toEqual([]);
+      // The control: the block attribute's text is compared.
+      const [, backBlock]: any[] = back.document.modelSpace()!.entities.filter(
+        (e: any) => e.constructor.name === 'MultiLeader',
+      );
+      expect(backBlock.blockAttributes[0].text, twin).toBe('42');
+      expect(backBlock.blockAttributes[0].attributeDefinition.handle, twin).toBe(definition.handle);
+    }
   });
 
   it.skipIf(!samples)('writes the samples\' header and classes so that they read back the same', () => {

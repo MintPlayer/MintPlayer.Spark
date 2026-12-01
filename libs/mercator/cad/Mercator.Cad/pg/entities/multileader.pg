@@ -17,6 +17,8 @@
 //   (Standard, ByLayer).
 // - A text attachment point and a flow direction start as Left and Horizontal, where ACadSharp's start at 0, which is
 //   no member, and a Polyglot enum field starts at one of its members.
+// - The context's block color has its DXF code, 93. ACadSharp's attribute is commented out, so its DXF reader reports
+//   the 93 as unhandled and its writer leaves it out.
 import { List } from "std.collections"
 import { ObjectType } from "../types"
 import { XYZ, axisX, axisY, xyzZero } from "../math/points"
@@ -192,6 +194,7 @@ class MultiLeaderObjectContextData : NonGraphicalObject {
   [DxfCodeValue([341], DxfReferenceType.Handle)]
   var blockContent: BlockRecord? = null
   // DXF 93; ByBlock, ACadSharp's default(Color).
+  [DxfCodeValue([93])]
   var blockContentColor: Color = colorByBlock
   [DxfCodeValue([177])]
   var blockContentConnection: BlockContentConnectionType = BlockContentConnectionType.BlockExtents
