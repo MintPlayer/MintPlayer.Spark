@@ -23,6 +23,7 @@
 import "std.strings"
 import { List, Map, Set } from "std.collections"
 import { ObjectType } from "../types"
+import { CadFileDataStorage, acdsAsmDataColumn, acdsIdColumn } from "../datastorage"
 import { XYZ } from "../math/points"
 import { Notification, NotificationType } from "./notification"
 import {
@@ -1863,6 +1864,8 @@ open class CadDocumentBuilder {
   var vports: Table<VPort> = Table<VPort>(ObjectType.VPORT_CONTROL_OBJ)
   // The highest handle read; an object without one gets the next.
   var initialHandSeed: i53 = 0
+  // The data storage the reader found (ACDSDATA, AcDsPrototype_1b); null when the file has none.
+  var dataStorage: CadFileDataStorage? = null
   private let templates: Map<i53, CadTemplate> = Map<i53, CadTemplate>()
   private let dictionaryTemplates: List<CadDictionaryTemplate> = List<CadDictionaryTemplate>()
   private let tableTemplates: Map<i53, CadTableTemplate> = Map<i53, CadTableTemplate>()
@@ -2049,6 +2052,32 @@ open class CadDocumentBuilder {
     }
     for template in this.objectTemplates {
       template.build(this)
+    }
+  }
+
+  // BuildDataStorage: each record with an object handle and ACIS data gives its modeler geometry that data, after the
+  // document is built. A data column with no data is passed over, where ACadSharp throws.
+  fn buildDataStorage() {
+    let storage = this.dataStorage
+    if storage == null {
+      return
+    }
+    for item in storage.records {
+      let idColumn = item.columns.get(acdsIdColumn)
+      let dataColumn = item.columns.get(acdsAsmDataColumn)
+      if idColumn == null || dataColumn == null {
+        continue
+      }
+      let handle = idColumn.handle
+      let geometry = this.cadObject(handle) as ModelerGeometry
+      if geometry == null {
+        this.notify(NotificationType.Warning, "ModelerGeometry with handle ${handle} not found in the document")
+        continue
+      }
+      let data = dataColumn.data
+      if data != null {
+        geometry.acisData = data
+      }
     }
   }
 

@@ -4,7 +4,6 @@
 // Where ACadSharp differs:
 // - The whole file is one Bytes buffer, and the notifications come back with the document, in the order they were
 //   raised; ACadSharp reads a stream and raises them as events.
-// - The ACDSDATA section is skipped for now; its reader comes next. No data storage is built (BuildDataStorage).
 // - A header variable whose values the next variable cuts short keeps its value, with the warning. ACadSharp sets a
 //   one-value variable to 0, false or null there, and warns for a point.
 // - The unsupported-version error names the version as ACadSharp's enum prints it, AC1009.
@@ -30,6 +29,7 @@ import { DxfTablesSectionReader } from "./dxftablesreader"
 import { DxfBlockSectionReader } from "./dxfblocksreader"
 import { DxfEntitiesSectionReader } from "./dxfentitiesreader"
 import { DxfObjectsSectionReader } from "./dxfobjectsreader"
+import { DxfAcdsDataSectionReader } from "./dxfacdsdatareader"
 import {
   DxfBinaryReader, DxfBinaryReaderAC1009, DxfStreamReader, DxfTextReader, DxfValueKind, dxfByte, isBinaryDxf
 } from "./dxfstreamreader"
@@ -101,13 +101,14 @@ class DxfReader {
       } else if section == "OBJECTS" {
         DxfObjectsSectionReader(this.goToSection("OBJECTS"), builder).read()
       } else if section == "ACDSDATA" {
-        this.skipSection(reader)
+        DxfAcdsDataSectionReader(this.goToSection("ACDSDATA"), builder).read()
       } else {
         this.notify("Section not implemented ${section}", NotificationType.NotImplemented)
       }
       reader.readNext()
     }
     builder.buildDocument()
+    builder.buildDataStorage()
     return document
   }
 
@@ -217,13 +218,6 @@ class DxfReader {
       reader.readNext()
     }
     return item
-  }
-
-  // Until the section's ENDSEC, which the next batches' section readers replace.
-  private fn skipSection(reader: DxfStreamReader) {
-    while !(reader.code == 0 && reader.valueAsString() == "ENDSEC") {
-      reader.readNext()
-    }
   }
 
   // goToSection: the reader at the section's name, found from the start unless it is there already.

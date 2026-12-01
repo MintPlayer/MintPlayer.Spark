@@ -244,13 +244,15 @@ const close = (actual: number, expected: number) =>
   Math.abs(actual - expected) <= 1e-9 * Math.max(1, Math.abs(expected));
 
 // What differs between the DWG entity and its DXF twin; empty when they agree. `vertices` are the twin's VERTEX
-// entities a POLYLINE owns, in order; `version` is the DWG's (AC1015, …).
+// entities a POLYLINE owns, in order; `version` is the DWG's (AC1015, …); `storedAcis` is the twin's ACIS data from
+// R2013, by handle (acdsAsmData).
 function differences(
   entity: Entity,
   dxf: DxfEntity,
   vertices: DxfEntity[],
   version: string,
   blockNames: Map<number, string>,
+  storedAcis: Map<number, Uint8Array>,
 ): string[] {
   const diffs: string[] = [];
   // The code's index-th point of `from` (the x; y and z are code + 10 and code + 20, z 0 when absent).
@@ -672,7 +674,7 @@ function differences(
         const guid = str(sub, 2).trim().toLowerCase();
         if (`{${entity.guid}}` !== guid) diffs.push(`guid ${entity.guid} != ${guid}`);
       }
-      diffs.push(...acisDifferences(entity, sub));
+      diffs.push(...acisDifferences(entity, sub, storedAcis.get(dxf.handle)));
       break;
     }
   }
@@ -1123,17 +1125,49 @@ function sabDifferences(data: Uint8Array, sat: string): string[] {
   return diffs;
 }
 
+// The twin's ACIS data from R2013 (its ACDSDATA section), by handle: each ACDSRECORD's ASM_Data column (310 chunks)
+// under its AcDbDs::ID column's handle (320).
+function acdsAsmData(text: string): Map<number, Uint8Array> {
+  const result = new Map<number, Uint8Array>();
+  for (const record of dxfRecords(text, (section, type) => section === 'ACDSDATA' && type === 'ACDSRECORD')) {
+    let column = '';
+    let handle = 0;
+    let hex = '';
+    for (const [code, value] of record.pairs) {
+      if (code === 2) column = value.trim();
+      else if (code === 320 && column === 'AcDbDs::ID') handle = parseInt(value.trim(), 16);
+      else if (code === 310 && column === 'ASM_Data') hex += value.trim();
+    }
+    if (handle !== 0 && hex !== '') result.set(handle, new Uint8Array(Buffer.from(hex, 'hex')));
+  }
+  return result;
+}
+
 // The SAT text a modeler geometry read from the DWG against its twin's: a DXF 1 ends a line and a DXF 3 continues
 // one, as ACadSharp's DXF reader joins them, and the twin's text is caret-decoded (its mirrored "A" is a caret,
 // which DXF writes "^ "), then mirrored. The DWG ends its lines "\r\n", which the DXF's line split cannot keep, so
-// they are compared as "\n". An R2013+ twin has no text, nor does the DWG.
-function acisDifferences(entity: ModelerGeometry, sub: DxfEntity): string[] {
+// they are compared as "\n". From R2013 both keep SAB in their data storage (`stored`, the twin's ACDSDATA): each
+// save writes its own header (its date, and R2018's DXF keeps the region in R2013's ACIS format where its DWG has
+// ASM's), so they are compared from the asmheader record on.
+function acisDifferences(entity: ModelerGeometry, sub: DxfEntity, stored: Uint8Array | undefined): string[] {
   let expected = '';
   for (const [code, value] of sub.pairs) {
     if (code === 1) expected += `${mirrored(caretDecoded(value))}\n`;
     else if (code === 3) expected += mirrored(caretDecoded(value));
   }
   const data = entity.acisData;
+  if (stored) {
+    const fromHeader = (bytes: Uint8Array | null) => {
+      const buffer = Buffer.from(bytes ?? new Uint8Array(0));
+      const at = buffer.indexOf('asmheader');
+      return at < 0 ? '' : buffer.subarray(at).toString('hex');
+    };
+    if (expected !== '') return [`ACIS text and stored data both in the twin`];
+    if (!data || !entity.isBinaryAcisData()) return [`no SAB data, where the twin stores ${stored.length} bytes`];
+    if (data.length !== stored.length) return [`SAB data ${data.length} bytes, the twin stores ${stored.length}`];
+    const actual = fromHeader(data);
+    return actual !== '' && actual === fromHeader(stored) ? [] : ['SAB data differs from its asmheader on'];
+  }
   if (data && entity.isBinaryAcisData()) return sabDifferences(data, expected);
   const actual = data ? Buffer.from(data).toString('latin1').replace(/\r\n/g, '\n') : '';
   if (actual === expected) return [];
@@ -1991,6 +2025,7 @@ describe('DWG object reader (objectreader.pg, TypeScript build)', () => {
       const blockNames = new Map(
         dxfRecords(twinText, (section, type) => section === 'TABLES' && type === 'BLOCK_RECORD').map(r => [r.handle, str(r, 2)]),
       );
+      const storedAcis = acdsAsmData(twinText);
       const verticesByOwner = new Map<number, DxfEntity[]>();
       for (const dxf of expected.filter(e => ownedTypes.has(e.type))) {
         verticesByOwner.set(dxf.owner, [...(verticesByOwner.get(dxf.owner) ?? []), dxf]);
@@ -2007,7 +2042,7 @@ describe('DWG object reader (objectreader.pg, TypeScript build)', () => {
           mismatches.push(`${label}: not read`);
           continue;
         }
-        const diffs = differences(entity, dxf, verticesByOwner.get(dxf.handle) ?? [], version, blockNames);
+        const diffs = differences(entity, dxf, verticesByOwner.get(dxf.handle) ?? [], version, blockNames, storedAcis);
         if (entity.owner?.handle !== dxf.owner) diffs.push(`owner ${entity.owner?.handle} != ${dxf.owner}`);
         if ((entity.layer?.name ?? '') !== dxf.layer) diffs.push(`layer ${entity.layer?.name} != ${dxf.layer}`);
         if (diffs.length > 0) mismatches.push(`${label}: ${diffs.join('; ')}`);

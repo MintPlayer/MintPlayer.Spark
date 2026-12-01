@@ -24,16 +24,21 @@ import { DxfCodeValue, DxfSubClass } from "../attributes"
 // The GUID of a modeler geometry that has none.
 let emptyGuid: string = "00000000-0000-0000-0000-000000000000"
 
-// What starts a SAB (binary ACIS) file.
+// What starts a SAB (binary ACIS) file: ACIS's, and Autodesk Shape Manager's, which R2018's data storage holds.
 let acisBinarySignature: string = "ACIS BinaryFile"
+let asmBinarySignature: string = "ASM BinaryFile"
 
-// AcisEncryption.IsBinary: whether ACIS data are SAB rather than SAT text.
-fn isBinaryAcis(data: Bytes?): bool {
-  if data == null || data.length < acisBinarySignature.len() {
+// AcisEncryption.IsBinary: whether ACIS data are SAB rather than SAT text. ACadSharp's knows only ACIS's signature,
+// so it takes ASM's SAB (sample_AC1032's 3D solids and region) for text; from its asmheader record on, that SAB is
+// sample_AC1027's ACIS SAB byte for byte.
+fn isBinaryAcis(data: Bytes?): bool => startsWith(data, acisBinarySignature) || startsWith(data, asmBinarySignature)
+
+fn startsWith(data: Bytes?, signature: string): bool {
+  if data == null || data.length < signature.len() {
     return false
   }
-  for i in 0..acisBinarySignature.len() {
-    if (i32)data[i] != acisBinarySignature.codePointAt(i) {
+  for i in 0..signature.len() {
+    if (i32)data[i] != signature.codePointAt(i) {
       return false
     }
   }

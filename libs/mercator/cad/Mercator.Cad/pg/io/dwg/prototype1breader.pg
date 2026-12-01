@@ -1,0 +1,455 @@
+// ACadSharp's DwgPrototype1bReader (IO/DWG/DwgStreamReaders/DwgPrototype1bReader.cs @4ef6c6a, MIT; see
+// libs/mercator/cad/NOTICE.md): the AcDb:AcDsPrototype_1b section, the DWG's data storage from R2013
+// (../../datastorage.pg). Its file header points at a segment index; the schema index, schema data, data index and data
+// segments follow from it. Each data record is a schema's, and gives its object's handle and its bytes, which the
+// builder's buildDataStorage hands to the 3D solids, regions and bodies as their ACIS data.
+//
+// Where ACadSharp differs:
+// - A record whose schema is not found, or whose value is neither inline nor a blob, gives a warning and no record or no
+//   data. ACadSharp's throws there, and the whole data storage is dropped.
+// - A schema with two embedded records of the same name keeps the first, with a warning; ACadSharp's throws.
+// - What ACadSharp reads and never uses is read and dropped: the segments' signatures, names and unknowns, the
+//   schemas' indices and a schema record's values, and the bytes between a data segment's headers and its data.
+import { Bytes } from "std.binary"
+import { List, Set } from "std.collections"
+import {
+  AcdsRecord, AcdsRecordColumn, AcdsSchema, AcdsSchemaRecord, CadFileDataStorage, acdsAsmDataColumn, acdsIdColumn,
+  acdsRecordFlagNoType, acdsRecordFlagUnknown0, acdsRecordFlagUnknown1, acdsTypeSizes
+} from "../../datastorage"
+import { NotificationType } from "../notification"
+import { CadDocumentBuilder } from "../documentbuilder"
+import { DwgBitReader } from "./bitreader"
+
+// A value larger than its record: a blob, whose pages are segments of their own.
+let blobMarker: i53 = 0xbb106bb1
+
+// A file segment's header: what the reader uses of its 48 bytes.
+class DsSegmentHeader {
+  var segmentIndex: i53 = 0
+  var segmentSize: i53 = 0
+  var systemDataAlignmentOffset: i53 = 0
+  var objectDataAlignmentOffset: i53 = 0
+}
+
+// A pointer of the schema index, or an entry of the data index: an index, the segment it is in, its offset there.
+class DsPointer {
+  let index: i53
+  let segmentIndex: i53
+  let localOffset: i53
+
+  constructor(index: i53, segmentIndex: i53, localOffset: i53) {
+    this.index = index
+    this.segmentIndex = segmentIndex
+    this.localOffset = localOffset
+  }
+}
+
+// A data record's header: its object's handle and where its value starts.
+class DsDataHeader {
+  let handle: i53
+  let localOffset: i53
+
+  constructor(handle: i53, localOffset: i53) {
+    this.handle = handle
+    this.localOffset = localOffset
+  }
+}
+
+class DwgPrototype1bReader {
+  private let builder: CadDocumentBuilder
+  private let reader: DwgBitReader
+  // From the file header.
+  private var segmentIndexOffset: i53 = 0
+  private var segmentIndexEntryCount: i53 = 0
+  private var schemaIndexSegmentIndex: i53 = 0
+  private var dataIndexSegmentIndex: i53 = 0
+  // Each segment's offset in the section, by segment index.
+  private let segmentOffsets: List<i53> = List<i53>()
+  // The schema index.
+  private let schemaPointers: List<DsPointer> = List<DsPointer>()
+  private let propertyPointers: List<DsPointer> = List<DsPointer>()
+  private let schemaNames: List<string> = List<string>()
+  // The data index: each entry's index is its schema's.
+  private let dataEntries: List<DsPointer> = List<DsPointer>()
+
+  constructor(builder: CadDocumentBuilder, reader: DwgBitReader) {
+    this.builder = builder
+    this.reader = reader
+  }
+
+  // Read: the data storage into the builder; a failure drops it, with an error.
+  fn read() {
+    let storage = CadFileDataStorage()
+    try {
+      this.readFileHeader()
+      this.readFileSegmentIndex()
+      this.readSchemaIndex()
+      for index in distinctSegments(this.schemaPointers) {
+        this.readSchemaData(this.segmentOffset(index), storage)
+      }
+      this.readDataIndex()
+      this.readDataFields(storage)
+      this.builder.dataStorage = storage
+    } catch (e: Error) {
+      this.builder.notify(NotificationType.Error, "An error occurred while reading the Prototype1b: ${e.message}")
+    }
+  }
+
+  private fn segmentOffset(index: i53): i32 {
+    if index < 0 || index >= this.segmentOffsets.count {
+      throw Error("The data storage has no segment ${index}.")
+    }
+    return (i32)this.segmentOffsets[(i32)index]
+  }
+
+  // The file header: 14 integers at the section's start.
+  private fn readFileHeader() {
+    let reader = this.reader
+    reader.readUInt()
+    // The header's size, two unknowns, the version, the revision.
+    reader.readInt()
+    reader.readInt()
+    reader.readInt()
+    reader.readInt()
+    reader.readInt()
+    this.segmentIndexOffset = (i53)reader.readInt()
+    reader.readInt()
+    this.segmentIndexEntryCount = (i53)reader.readInt()
+    this.schemaIndexSegmentIndex = (i53)reader.readInt()
+    this.dataIndexSegmentIndex = (i53)reader.readInt()
+    // The search segment, the previous save, the file size.
+    reader.readInt()
+    reader.readInt()
+    reader.readInt()
+  }
+
+  // A file segment's header: the signature (0xd5ac), the name (6 bytes), the segment index, the blob flag, the size, an
+  // unknown, the revision, an unknown, the two alignment offsets (in 16 bytes), and 8 alignment bytes.
+  private fn readSegmentHeader(): DsSegmentHeader {
+    let reader = this.reader
+    let header = DsSegmentHeader()
+    reader.readShort()
+    reader.readBytes(6)
+    header.segmentIndex = (i53)reader.readUInt()
+    reader.readInt()
+    header.segmentSize = (i53)reader.readUInt()
+    reader.readInt()
+    reader.readInt()
+    reader.readInt()
+    header.systemDataAlignmentOffset = (i53)reader.readInt()
+    header.objectDataAlignmentOffset = (i53)reader.readInt()
+    reader.readBytes(8)
+    return header
+  }
+
+  // The segment index: each segment's offset (a long) and size.
+  private fn readFileSegmentIndex() {
+    this.reader.position = (i32)this.segmentIndexOffset
+    this.readSegmentHeader()
+    for i in 0..(i32)this.segmentIndexEntryCount {
+      this.segmentOffsets.add((i53)this.reader.readRawULong())
+      this.reader.readUInt()
+    }
+  }
+
+  // The schema index: the schemas' pointers (index, segment, offset), a long, the properties' pointers (segment,
+  // offset, index), and at the system data offset the schemas' names.
+  private fn readSchemaIndex() {
+    let start = this.segmentOffset(this.schemaIndexSegmentIndex)
+    let reader = this.reader
+    reader.position = start
+    let header = this.readSegmentHeader()
+    let schemaCount = (i53)reader.readUInt()
+    reader.readUInt()
+    for i in 0..(i32)schemaCount {
+      let index = (i53)reader.readUInt()
+      let segment = (i53)reader.readUInt()
+      let offset = (i53)reader.readUInt()
+      this.schemaPointers.add(DsPointer(index, segment, offset))
+    }
+    reader.readRawULong()
+    let propertyCount = (i53)reader.readUInt()
+    reader.readUInt()
+    for i in 0..(i32)propertyCount {
+      let segment = (i53)reader.readUInt()
+      let offset = (i53)reader.readUInt()
+      let index = (i53)reader.readUInt()
+      this.propertyPointers.add(DsPointer(index, segment, offset))
+    }
+    let namesOffset = header.systemDataAlignmentOffset * 16
+    if namesOffset != 0 {
+      reader.position = start + (i32)namesOffset
+      let count = (i53)reader.readUInt()
+      for i in 0..(i32)count {
+        this.schemaNames.add(this.readNullTerminatedString())
+      }
+    }
+  }
+
+  // A schema data segment: its properties' sizes and flags, its schemas, then (at 16 bytes) the names their records
+  // take by index.
+  private fn readSchemaData(offset: i32, storage: CadFileDataStorage) {
+    let reader = this.reader
+    reader.position = offset
+    let header = this.readSegmentHeader()
+    for pointer in this.propertyPointers {
+      if pointer.segmentIndex == header.segmentIndex {
+        reader.readUInt()
+        reader.readUInt()
+      }
+    }
+    let schemes = List<AcdsSchema>()
+    for pointer in this.schemaPointers {
+      if pointer.segmentIndex != header.segmentIndex {
+        continue
+      }
+      let schema = this.readAcdsSchema()
+      schema.index = pointer.index
+      if pointer.index < 0 || pointer.index >= this.schemaNames.count {
+        throw Error("The data storage has no name for schema ${pointer.index}.")
+      }
+      schema.name = this.schemaNames[(i32)pointer.index]
+      schemes.add(schema)
+    }
+    let boundary = reader.position % 16
+    if boundary != 0 {
+      reader.readBytes(16 - boundary)
+    }
+    let nameCount = (i53)reader.readUInt()
+    let names = List<string>()
+    for i in 0..(i32)nameCount {
+      names.add(this.readNullTerminatedString())
+    }
+    for schema in schemes {
+      for item in schema.embeddedRecords {
+        if item.nameIndex < 0 || item.nameIndex >= names.count {
+          throw Error("The data storage has no property name ${item.nameIndex}.")
+        }
+        item.name = names[(i32)item.nameIndex]
+      }
+      storage.schemes.add(schema)
+    }
+  }
+
+  // A schema: its indices (dropped) and its embedded records, each count a two-byte number.
+  private fn readAcdsSchema(): AcdsSchema {
+    let schema = AcdsSchema()
+    let indexCount = (i32)this.reader.readUShort()
+    for i in 0..indexCount {
+      this.reader.readRawULong()
+    }
+    let recordCount = (i32)this.reader.readUShort()
+    for i in 0..recordCount {
+      schema.embeddedRecords.add(this.readAcdsSchemaRecord())
+    }
+    return schema
+  }
+
+  // A schema record: its flags and name index; its type and type size unless it has none; an unknown for flags 1 or 8
+  // alone; then its values (dropped).
+  private fn readAcdsSchemaRecord(): AcdsSchemaRecord {
+    let reader = this.reader
+    let item = AcdsSchemaRecord()
+    item.flags = reader.readInt()
+    item.nameIndex = (i53)reader.readUInt()
+    if (item.flags & acdsRecordFlagNoType) == 0 {
+      item.type = (i53)reader.readUInt()
+      if item.type == 0xE {
+        item.typeSize = (i53)reader.readUInt()
+      } else if item.type >= 0 && item.type < 16 {
+        item.typeSize = (i53)acdsTypeSizes[(i32)item.type]
+      } else {
+        throw Error("Index was outside the bounds of the array.")
+      }
+    }
+    if item.flags == acdsRecordFlagUnknown0 || item.flags == acdsRecordFlagUnknown1 {
+      reader.readUInt()
+    }
+    let valueCount = (i32)reader.readUShort()
+    if item.typeSize == 0 {
+      return item
+    }
+    for i in 0..valueCount {
+      reader.readBytes((i32)item.typeSize)
+    }
+    return item
+  }
+
+  // The data index: its entries (segment, offset, schema), a segment of 0 being a stub.
+  private fn readDataIndex() {
+    let reader = this.reader
+    reader.position = this.segmentOffset(this.dataIndexSegmentIndex)
+    this.readSegmentHeader()
+    let count = reader.readInt()
+    reader.readInt()
+    for i in 0..count {
+      let segment = (i53)reader.readUInt()
+      let offset = (i53)reader.readUInt()
+      let schema = (i53)reader.readUInt()
+      if segment != 0 {
+        this.dataEntries.add(DsPointer(schema, segment, offset))
+      }
+    }
+  }
+
+  // Each data segment: its entries' headers after the segment's header, then at the object data offset their values.
+  // A value is inline when it fits before the next one, else a blob of pages.
+  private fn readDataFields(storage: CadFileDataStorage) {
+    let reader = this.reader
+    for index in distinctSegments(this.dataEntries) {
+      let headerStart = this.segmentOffset(index)
+      reader.position = headerStart
+      let segment = this.readSegmentHeader()
+      if segment.segmentSize == 0 {
+        continue
+      }
+      let headerEnd = reader.position
+      let entries = List<DsPointer>()
+      for entry in this.dataEntries {
+        if entry.segmentIndex == index {
+          entries.add(entry)
+        }
+      }
+      let headers = List<DsDataHeader>()
+      for entry in entries {
+        reader.position = headerEnd + (i32)entry.localOffset
+        // The size, an unknown, the handle, the value's offset.
+        reader.readUInt()
+        reader.readUInt()
+        let handle = (i53)reader.readRawULong()
+        let localOffset = (i53)reader.readUInt()
+        headers.add(DsDataHeader(handle, localOffset))
+      }
+      let dataStart = (i53)headerStart + segment.objectDataAlignmentOffset * 16
+      for i in 0..headers.count {
+        let header = headers[i]
+        reader.position = (i32)(dataStart + header.localOffset)
+        let next = if i + 1 < headers.count { headers[i + 1].localOffset } else {
+          segment.segmentSize - segment.objectDataAlignmentOffset * 16
+        }
+        // ACadSharp's unsigned arithmetic: a negative room wraps round.
+        let room = wrapU32(next - header.localOffset)
+        let size = (i53)reader.readUInt()
+        var data: Bytes? = null
+        if size + 4 <= room {
+          data = reader.readBytes((i32)size)
+        } else if size == blobMarker {
+          data = this.readBlob()
+        } else {
+          this.builder.notify(NotificationType.Warning,
+            "Data storage value of ${header.handle} has ${size} bytes, more than its record holds")
+        }
+        this.addRecord(storage, entries[i].index, header.handle, data)
+      }
+    }
+  }
+
+  // A blob: its total size, page count, record size, page size, last page size and two unknowns, then each page's
+  // segment and size; each page is a segment of its own, whose data follows its header and five numbers.
+  private fn readBlob(): Bytes {
+    let reader = this.reader
+    reader.readRawULong()
+    let pageCount = (i53)reader.readUInt()
+    for i in 0..5 {
+      reader.readUInt()
+    }
+    let pages = List<Bytes>()
+    for i in 0..(i32)pageCount {
+      let segment = (i53)reader.readUInt()
+      reader.readUInt()
+      let next = reader.position
+      reader.position = this.segmentOffset(segment)
+      this.readSegmentHeader()
+      // The total size, the page's start, its index, the page count, then its size.
+      reader.readRawULong()
+      reader.readRawULong()
+      reader.readUInt()
+      reader.readUInt()
+      let pageSize = (i53)reader.readRawULong()
+      pages.add(reader.readBytes((i32)pageSize))
+      reader.position = next
+    }
+    return joinPages(pages)
+  }
+
+  // processDataValue: a record of the entry's schema, a column per embedded record: the handle in AcDbDs::ID, the
+  // bytes in ASM_Data.
+  private fn addRecord(storage: CadFileDataStorage, schemaIndex: i53, handle: i53, data: Bytes?) {
+    var schema: AcdsSchema? = null
+    for item in storage.schemes {
+      if item.index == schemaIndex {
+        schema = item
+        break
+      }
+    }
+    if schema == null {
+      this.builder.notify(NotificationType.Warning, "Data storage schema ${schemaIndex} of ${handle} not found")
+      return
+    }
+    let entry = AcdsRecord()
+    entry.index = schemaIndex
+    for item in schema.embeddedRecords {
+      if entry.columns.has(item.name) {
+        this.builder.notify(NotificationType.Warning,
+          "Duplicate column name '${item.name}' found in data storage schema ${schema.name}.")
+        continue
+      }
+      let column = AcdsRecordColumn()
+      column.name = item.name
+      column.dataType = (i16)item.type
+      if item.name == acdsIdColumn {
+        column.handle = handle
+      } else if item.name == acdsAsmDataColumn {
+        column.data = data
+      }
+      entry.columns.set(item.name, column)
+    }
+    storage.records.add(entry)
+  }
+
+  private fn readNullTerminatedString(): string {
+    let bytes = List<u8>()
+    var next = this.reader.readByte()
+    while next != 0u8 {
+      bytes.add(next)
+      next = this.reader.readByte()
+    }
+    let text = Bytes(bytes.count)
+    for i in 0..bytes.count {
+      text[i] = bytes[i]
+    }
+    return this.reader.encoding.decode(text)
+  }
+}
+
+// The segments the pointers name, each once, in their first order.
+fn distinctSegments(pointers: List<DsPointer>): List<i53> {
+  let seen = Set<i53>()
+  let result = List<i53>()
+  for pointer in pointers {
+    if seen.add(pointer.segmentIndex) {
+      result.add(pointer.segmentIndex)
+    }
+  }
+  return result
+}
+
+// An unsigned 32-bit difference.
+fn wrapU32(value: i53): i53 => ((value % 4294967296) + 4294967296) % 4294967296
+
+// The pages one after another.
+fn joinPages(pages: List<Bytes>): Bytes {
+  var length = 0
+  for page in pages {
+    length += page.length
+  }
+  let result = Bytes(length)
+  var at = 0
+  for page in pages {
+    for i in 0..page.length {
+      result[at + i] = page[i]
+    }
+    at += page.length
+  }
+  return result
+}

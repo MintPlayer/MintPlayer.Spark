@@ -78,6 +78,15 @@ function entities(document: any): Map<number, any> {
   return map;
 }
 
+// SAB data from its asmheader record on, as hex; null for no data or SAT text.
+function sabFromAsmHeader(data: Uint8Array | null): string | null {
+  if (!data) return null;
+  const bytes = Buffer.from(data);
+  if (!bytes.subarray(0, 20).toString('latin1').includes('BinaryFile')) return null;
+  const at = bytes.indexOf('asmheader');
+  return at < 0 ? null : bytes.subarray(at).toString('hex');
+}
+
 // Why an entity's member differs between the DXF and the DWG twin; null when it should not.
 function knownDifference(type: string, key: string, dxf: any, dwg: any): string | null {
   const member = `${type}.${key}`;
@@ -96,8 +105,15 @@ function knownDifference(type: string, key: string, dxf: any, dwg: any): string 
   if (member === 'Leader.vertices' || member === 'Leader.textHeight' || member === 'Leader.textWidth') return 'format: leader';
   // - The height of an MTEXT's column.
   if (member === 'MText.columnData') return 'format: column height';
-  // - The ACIS data: the DXF's SAT text has LF line ends and no save date, and from R2013 none (ACDSDATA); the DWG's has
-  //   CRLF and the date, from R2010 in SAB. The DWG's point has no DXF group.
+  // - The ACIS data from R2013, which both keep in their data storage (ACDSDATA, AcDsPrototype_1b) as SAB: the header
+  //   is each save's (its date; R2018's DXF keeps the region in R2013's ACIS format, its DWG in ASM's), and from the
+  //   asmheader record on the bytes are the same.
+  if (key === 'acisData' && sabFromAsmHeader(dxf.acisData) !== null
+    && sabFromAsmHeader(dxf.acisData) === sabFromAsmHeader(dwg.acisData)) {
+    return 'save: sab header';
+  }
+  // - The ACIS data before R2013: the DXF's SAT text has LF line ends and no save date; the DWG's has CRLF and the date,
+  //   from R2010 in SAB. The DWG's point has no DXF group.
   if ((type === 'Region' || type === 'Solid3D') && (key === 'acisData' || key === 'point')) return 'format: acis';
   // - A spline defined by fit points: the DWG keeps the fit data only, the DXF the control points and knots too; the
   //   DWG has no planar flag (8) and its own parametrization.
@@ -169,6 +185,7 @@ describe('DXF entities (dxfentityreader.pg, TypeScript build)', () => {
       'format: spline': 40,
       'format: table': 18,
       'format: wipeout': 6,
+      'save: sab header': 6,
     });
   });
 

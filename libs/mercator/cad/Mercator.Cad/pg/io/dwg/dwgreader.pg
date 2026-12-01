@@ -2,7 +2,9 @@
 // document.
 //
 // Where ACadSharp differs:
-// - The summary info, template, application info, data storage prototype and auxiliary header sections are not read.
+// - The summary info, template, application info and auxiliary header sections are not read.
+// - The data storage (AcDsPrototype_1b) is read after the objects, where ACadSharp reads it before; the builder uses it
+//   only once the document is built.
 // - The notifications come back with the document, in the order they were raised; ACadSharp raises them as events.
 import { Bytes } from "std.binary"
 import { List } from "std.collections"
@@ -11,6 +13,8 @@ import { CadDocument } from "../../document"
 import { DwgFileReader } from "./filereader"
 import { DwgDocumentBuilder } from "./dwgdocumentbuilder"
 import { DwgObjectReader } from "./objectreader"
+import { DwgPrototype1bReader } from "./prototype1breader"
+import { sectionAcDsPrototype } from "./sections"
 
 // What readDwg gives: the document, and what was reported while reading it.
 record DwgReadResult(document: CadDocument, notifications: List<Notification>)
@@ -28,6 +32,11 @@ fn readDwg(data: Bytes): DwgReadResult {
   let objects = DwgObjectReader(fileHeader.version, builder, reader.objectsReader(), headerHandles.handles(), handles,
     document.classes)
   objects.read()
+  let prototype = reader.sectionReader(sectionAcDsPrototype)
+  if prototype != null {
+    DwgPrototype1bReader(builder, prototype).read()
+  }
   builder.buildDocument()
+  builder.buildDataStorage()
   return DwgReadResult(document, reader.notifications)
 }
