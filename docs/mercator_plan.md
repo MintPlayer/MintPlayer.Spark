@@ -206,6 +206,50 @@ the stage (D25).
   - The R12 sample is counted where ACadSharp puts its entities. The twins' notifications are ACadSharp's.
   - Two port defects found by the twin check and fixed: the measurement was skipped as ACadSharp does, although the
     model keeps it; and entities without a layer, line type or text style were left null.
+- 2026-12-01, ACadSharp #1426 ported (`39a8d66a4`, owner: "yes"): a blank table entry name is passed over with a
+  warning, and the table names the entry. `isBlank` follows .NET's white space.
+  - That commit left `dxfreader.test.ts` red: the shape files' two text styles have no name, so every sample now warns
+    twice. `a1c60f2fd` fixes it (the object families, below).
+- 2026-12-01, step 3c, OBJECTS, and ACadSharp's field defects fixed: `a1c60f2fd` (PRD §5.4).
+  - The owner, asked whether to fix or keep ACadSharp's field-level DXF defects: "fix the defects in our code".
+    Each fix follows the DWG twins; the list is in PRD §5.4.
+  - What it holds:
+    - `dxfobjectsreader.pg`: the 18 types the model has (the DWG reader's set). Every other type, TABLECONTENT
+      included, reads as an unknown object. `dxfreader.pg` reads OBJECTS; ACDSDATA is still skipped.
+    - The reader takes in its own code what `attributes.pg` leaves to the readers: layout name (1), multiline style name
+      (2) and count (71), scale name (300), multileader block scale (47/49/140), paper image origin (148/149).
+    - It also ports the plot settings setter checks (142 and 143 must be > 0, 78 must be ≥ 100), with ACadSharp's
+      error notification.
+    - `documentbuilder.pg`:
+      - a dictionary's entries are read as a name, then the handle (`addEntry(name, null)`, `setLastEntryHandle`);
+      - a multiline element's line type by name;
+      - a content format's text style by name (`textStyleName`);
+      - the table style's `createCurrentCellStyleTemplate`.
+    - `dxfentities.test.ts`: the "objects unread" allowance is gone, and it passes. Every entity matches its DWG twin.
+    - `dxfreader.test.ts`: the OBJECTS notifications are checked by family against the file itself:
+      - each unknown type once per object;
+      - each named handle an object the model lacks, or absent;
+      - the counts pinned per twin.
+      It passes.
+    - `dxfobjects.test.ts` (new): the objects reached from the root dictionary and the extension dictionaries, paired
+      by path. 1,051 are compared and all of them pair. Each known difference is counted and checked where it can be.
+      From R2010 the DWG holds its own cell style format, the DXF only the legacy rows: `format: r2010 cell styles`.
+    - `dxfentities.test.ts`: 2,166 entities, no ACadSharp allowance left.
+  - Evidence: ACadSharp's own DXF notifications came from a throwaway console at the pin
+    (`<scratchpad>/acadnotes`, with modes `handles` and `xrecord`). `notediff.mjs` diffs them against ours, and every
+    difference has a cause (PRD §5.4).
+- 2026-12-01, R12's defects fixed, by the same decision (PRD §5.4, "R12"). R12 has no DWG twin, but sample_AC1009 is
+  sample_AC1015's drawing, and its entities keep their handles. A throwaway probe paired them with the R2000 DWG by
+  handle and class, member by member, and every difference left is R12's format.
+  - Fixed: a base subclass's groups (arc centre, dimension 13/14), the dimension class from the flags' low four bits
+    (131 read), polylines and vertices in the classes their flags name, an insert's ATTRIBs and SEQEND, templates for
+    the handle-less vertices and SEQENDs, the VIEWPORT's MVIEW data, line types BYBLOCK and BYLAYER, the DIMSTYLE's
+    DIMBLK name (typed as a handle: `valueAsHandleText`) and R12's arrow names without their underscore.
+  - Every version: a 2D polyline's vertex starts with the polyline's default widths.
+  - `dxfentities.test.ts`'s R12 test now compares with the DWG: 224 entities field by field and 23 LWPOLYLINEs vertex
+    by vertex, with R12's conversions and missing groups counted, and the warnings pinned.
+  - `dxfreader.test.ts`: the version test's title said R12 is refused; it refuses versions before AC1002.
+  - Checks: the Mercator CAD suite (12 files, 70 tests), `tsc` and `dotnet build Mercator.Cad` pass.
 - **NEXT:**
   - Me: the DXF reader's remaining sections, in ACadSharp's order (`DxfReader.read`, `DxfSectionReaderBase` and its
     subclasses, `DxfDocumentBuilder`):
@@ -214,13 +258,11 @@ the stage (D25).
     3. The sections, with ACadSharp's per-type special cases; `skipSection` goes when the last one lands.
        - a. ~~TABLES, with the orphan TABLE recovery.~~ Done, `ee2802d09`.
        - b. ~~BLOCKS and ENTITIES.~~ Done, `7aaf768b1`.
-       - c. OBJECTS: the layout and plot settings validations, the sort table's 330, the modeler geometry's Guid in
-         code 2. Then drop the "objects unread" allowances: `objectsUnread` in `dxfreader.test.ts`, the 126 of
-         `dxfentities.test.ts`.
-       - d. ACDSDATA.
+       - c. ~~OBJECTS.~~ Done, `a1c60f2fd`; R12's defects fixed after it (log above).
+       - d. **Next:** ACDSDATA (`DxfAcdsDataSectionReader`); then `skipSection` goes.
     4. Check: each twin's DXF reads to the same model as its DWG, allowing what PRD §5.3 lists as differences
-       between the twins. The tables and the entities are checked already (`dxftables.test.ts`,
-       `dxfentities.test.ts`); the objects remain.
+       between the twins. The tables, the entities and the objects are checked (`dxftables.test.ts`,
+       `dxfentities.test.ts`, `dxfobjects.test.ts`); what is left is the full sweep once ACDSDATA lands.
   - The four table defects stay unfiled, and the #1255 comment stays as it is (owner, 2026-12-01: "let's just leave
     it as-is"). The fixes and their evidence stay in the `.pg` comments and PRD §5.4.
   - ~~The owner: whether to port ACadSharp #1426.~~ Yes (owner, 2026-12-01); ported (PRD §5.4). The owner's clone at
@@ -282,7 +324,8 @@ the stage (D25).
             (`b714efe52`);
       - [x] the TABLES section, with four ACadSharp defects fixed (`ee2802d09`);
       - [x] the BLOCKS and ENTITIES sections, checked against the DWG twins (`7aaf768b1`);
-      - [ ] the OBJECTS and ACDSDATA sections (log, NEXT);
+      - [x] the OBJECTS section, and ACadSharp's field defects fixed (`a1c60f2fd`), R12's too (log);
+      - [ ] the ACDSDATA section (log, NEXT);
     - [ ] the DWG and DXF writers;
     - [ ] the ACI palette's index 250 (51,51,51), before the renderer uses it (PRD §5.3);
   - [ ] S4's findings as requirements, attributes with 66 and SEQEND included;
