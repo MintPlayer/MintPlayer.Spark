@@ -187,10 +187,14 @@ function embeddedDifference(twin: string, path: string, dxf: any, dwg: any): str
   }
   // - Before R2007 a cell's override flags are a DXF 177 of their low 16 bits.
   if (twin < 'AC1021' && path.endsWith('.styleOverride.overrideFlags') && (dwg & 0xffff) === dxf) return 'format: r2004 cell flags';
-  // - From R2010 the DWG keeps a table in the newer format, its content; the DXF writes it in the older format, and
-  //   the newer one as AutoCAD's round-trip data (ACAD_XREC_ROUNDTRIP: TABLECONTENT, TABLEGEOMETRY), which is not read.
-  if (twin >= 'AC1024' && path.startsWith('TableEntity.content.')) return 'dxf: r2010 table content';
   return null;
+}
+
+// A table's round-trip TABLEGEOMETRY (from R2010; documentbuilder.pg, applyRoundTripTables), as a plain object.
+function roundTripGeometry(table: any): any {
+  const entries = table.xDictionary?.get('ACAD_XREC_ROUNDTRIP')?.entries ?? [];
+  const geometry = entries.find((e: any) => e.code === 361)?.reference;
+  return geometry ? { ...geometry } : undefined;
 }
 
 describe('DXF document (dxfreader.pg, TypeScript build)', () => {
@@ -236,10 +240,12 @@ describe('DXF document (dxfreader.pg, TypeScript build)', () => {
       const { dxf, dwg } = read(twin);
       // What each read reaches outside the twin tests: the same owners' members, and only these.
       const roots = (document: any) => [...embedded(document).keys()].sort();
-      // An R2018 attribute's and attribute definition's multiline text too.
+      // An R2018 attribute's and attribute definition's multiline text too, and from R2010 a table's round-trip
+      // TABLEGEOMETRY, which its round-trip record names (its TABLECONTENT is the table's content).
       const expected = [
         ...(twin === 'AC1032' ? ['AttributeDefinition.mText', 'AttributeEntity.mText'] : []),
         'BlockRecord.begin', 'BlockRecord.end', 'MultiLeader.contextData', 'RasterImage.reactor', 'TableEntity.content',
+        ...(twin >= 'AC1024' ? ['XRecord.entries'] : []),
       ];
       expect(roots(dxf), `${twin} dxf`).toEqual(expected);
       expect(roots(dwg), `${twin} dwg`).toEqual(expected);
@@ -256,6 +262,9 @@ describe('DXF document (dxfreader.pg, TypeScript build)', () => {
       for (const [ea, eb] of entityPairs(dxf, dwg)) {
         const type = ea.constructor.name;
         if (type === 'TableEntity') differences(`${type}.content`, ea.content, eb.content);
+        if (type === 'TableEntity' && twin >= 'AC1024') {
+          differences('XRecord.entries', roundTripGeometry(ea), roundTripGeometry(eb));
+        }
         if (type === 'MultiLeader') differences(`${type}.contextData`, ea.contextData, eb.contextData);
         if (type === 'RasterImage') differences(`${type}.reactor`, { ...ea.reactor }, { ...eb.reactor });
         if (type === 'AttributeDefinition') differences(`${type}.mText`, ea.mText, eb.mText);
@@ -278,10 +287,9 @@ describe('DXF document (dxfreader.pg, TypeScript build)', () => {
       }
     }
     expect(mismatches).toEqual([]);
-    expect(comparedRoots).toBe(486);
+    expect(comparedRoots).toBe(492);
     // The known differences, leaf by leaf over the six twins; a change here is a change in a reader.
     expect(Object.fromEntries([...known].sort())).toEqual({
-      'dxf: r2010 table content': 4293,
       'format: dynamic block name': 3,
       'format: r2000 true color': 3,
       'format: r2004 cell flags': 54,

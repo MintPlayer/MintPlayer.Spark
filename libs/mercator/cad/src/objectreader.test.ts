@@ -253,6 +253,7 @@ function differences(
   version: string,
   blockNames: Map<number, string>,
   storedAcis: Map<number, Uint8Array>,
+  blocks: Map<string, { entities: Entity[] }>,
 ): string[] {
   const diffs: string[] = [];
   // The code's index-th point of `from` (the x; y and z are code + 10 and code + 20, z 0 when absent).
@@ -661,7 +662,7 @@ function differences(
     case 'ACAD_TABLE':
       if (!(entity instanceof TableEntity)) return ['not a TableEntity'];
       point('insert', entity.insertPoint, 10);
-      diffs.push(...tableEntityDifferences(entity, subclass(dxf, 'AcDbTable'), version >= 'AC1024', blockNames));
+      diffs.push(...tableEntityDifferences(entity, subclass(dxf, 'AcDbTable'), version >= 'AC1024', blockNames, blocks));
       break;
     case '3DSOLID':
     case 'REGION':
@@ -685,7 +686,13 @@ function differences(
 // cell from its 171, with the groups its override flags (177) name. From R2010 the DWG has the table content instead,
 // so a cell's merge comes from the merged ranges and its text from its value, and the older format's cell flags and
 // overrides are not compared.
-function tableEntityDifferences(t: TableEntity, sub: DxfEntity, content: boolean, blockNames: Map<number, string>): string[] {
+function tableEntityDifferences(
+  t: TableEntity,
+  sub: DxfEntity,
+  content: boolean,
+  blockNames: Map<number, string>,
+  blocks: Map<string, { entities: Entity[] }>,
+): string[] {
   const diffs: string[] = [];
   const { value, point, count } = differ(diffs);
   const pairs = sub.pairs.filter(([code]) => code < 1000);
@@ -754,10 +761,26 @@ function tableEntityDifferences(t: TableEntity, sub: DxfEntity, content: boolean
       // A block content (4) keeps its block, which the twin has in 340 with an empty value. The block is compared by
       // name: the twin regenerates an anonymous block under a new handle (sample_AC1024's table A35, cell 1,4: *U25 is
       // E9E in the DWG, 1318 in the twin).
+      const blockName = (x: { cadValue: { value: unknown } }) => {
+        const block = x.cadValue.value as { tag: string; value: unknown } | null;
+        return block?.tag === 'CadValueObject' && block.value instanceof TableEntry ? block.value.name : '(none)';
+      };
+      const twinBlock = blockNames.get(parseInt(text(340) ?? '0', 16)) ?? '(none)';
+      // The content is the round-trip one (documentbuilder.pg, applyRoundTripTables). A cell with several contents is
+      // one anonymous block of them in the twin's older format, as in the DWG's own: cell 1,4's two my_block contents
+      // and its text are *U25, two INSERTs of my_block and an MTEXT.
+      if (cell.contents.length > 1) {
+        const held = (blocks.get(twinBlock)?.entities ?? [])
+          .map(e => (e instanceof Insert ? `block ${e.block?.name}` : e instanceof MText ? `text ${e.value}` : e.constructor.name))
+          .sort();
+        const contents = cell.contents
+          .map(x => (x.contentType === 4 ? `block ${blockName(x)}` : `text ${shownValue(x.cadValue.value)}`))
+          .sort();
+        if (JSON.stringify(held) !== JSON.stringify(contents)) diffs.push(`${at} ${contents.join(', ')} != ${twinBlock} ${held.join(', ')}`);
+        return;
+      }
       if (cellContent.contentType === 4) {
-        const block = cellContent.cadValue.value;
-        const found = block?.tag === 'CadValueObject' && block.value instanceof TableEntry ? block.value.name : '(none)';
-        const twinBlock = blockNames.get(parseInt(text(340) ?? '0', 16)) ?? '(none)';
+        const found = blockName(cellContent);
         if (found !== twinBlock) diffs.push(`${at} block ${found} != ${twinBlock}`);
         return;
       }
@@ -853,9 +876,10 @@ function tableStyleDifferences(s: TableStyle, c: GroupCursor, content: boolean):
     value(`${label} alignment`, content ? style.alignment : style.cellAlignment, c.num(170));
     indexColor(`${label} text color`, content ? style.color : style.textColor, c.num(62));
     // From R2010 a fill of no color is the CMC method 0xC8 (None): sample_AC1024's TABLESTYLE 87 has 46 colors
-    // C8000000. ACadSharp reads it as RGB 0,0,0, as the port does; the twin writes index 7.
+    // C8000000, which the port reads as index 257, AutoCAD's "None", as the twin's round-trip cell styles write it
+    // (ACadSharp reads RGB 0,0,0). The twin's older-format rows write index 7.
     const fill = c.num(63);
-    if (!(content && colorText(style.backgroundColor) === 'RGB 0' && fill === 7)) {
+    if (!(content && colorText(style.backgroundColor) === 'index 257' && fill === 7)) {
       indexColor(`${label} fill color`, style.backgroundColor, fill);
     }
     const fillOn = c.num(283);
@@ -2026,6 +2050,7 @@ describe('DWG object reader (objectreader.pg, TypeScript build)', () => {
         dxfRecords(twinText, (section, type) => section === 'TABLES' && type === 'BLOCK_RECORD').map(r => [r.handle, str(r, 2)]),
       );
       const storedAcis = acdsAsmData(twinText);
+      const blocks = new Map(document.blockRecords.entries().map(r => [r.name, r]));
       const verticesByOwner = new Map<number, DxfEntity[]>();
       for (const dxf of expected.filter(e => ownedTypes.has(e.type))) {
         verticesByOwner.set(dxf.owner, [...(verticesByOwner.get(dxf.owner) ?? []), dxf]);
@@ -2042,7 +2067,7 @@ describe('DWG object reader (objectreader.pg, TypeScript build)', () => {
           mismatches.push(`${label}: not read`);
           continue;
         }
-        const diffs = differences(entity, dxf, verticesByOwner.get(dxf.handle) ?? [], version, blockNames, storedAcis);
+        const diffs = differences(entity, dxf, verticesByOwner.get(dxf.handle) ?? [], version, blockNames, storedAcis, blocks);
         if (entity.owner?.handle !== dxf.owner) diffs.push(`owner ${entity.owner?.handle} != ${dxf.owner}`);
         if ((entity.layer?.name ?? '') !== dxf.layer) diffs.push(`layer ${entity.layer?.name} != ${dxf.layer}`);
         if (diffs.length > 0) mismatches.push(`${label}: ${diffs.join('; ')}`);

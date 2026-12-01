@@ -36,7 +36,7 @@ import { Layout, PlotSettings } from "../../objects/layout"
 import { MLineStyle } from "../../objects/mlinestyle"
 import { MultiLeaderStyle } from "../../objects/multileaderstyle"
 import { AcdbPlaceHolder, BookColor, DictionaryVariable, Scale, SortEntitiesTable } from "../../objects/smallobjects"
-import { TableStyle } from "../../objects/tablestyle"
+import { CellStyleMap, TableStyle } from "../../objects/tablestyle"
 import { PdfUnderlayDefinition } from "../../objects/underlaydefinition"
 import { XRecord } from "../../objects/xrecord"
 import { DimensionStyle } from "../../tables/dimensionstyle"
@@ -120,6 +120,8 @@ let tableContentDxfMap: DxfMap<TableContent> =
   dxfMap(Meta.memberGroups<TableContent, DxfCodeValue, DxfValue, DxfSubClass>())
 let tableGeometryDxfMap: DxfMap<TableGeometry> =
   dxfMap(Meta.memberGroups<TableGeometry, DxfCodeValue, DxfValue, DxfSubClass>())
+let cellStyleMapDxfMap: DxfMap<CellStyleMap> =
+  dxfMap(Meta.memberGroups<CellStyleMap, DxfCodeValue, DxfValue, DxfSubClass>())
 let tableEntityDxfMap: DxfMap<TableEntity> =
   dxfMap(Meta.memberGroups<TableEntity, DxfCodeValue, DxfValue, DxfSubClass>())
 let textEntityDxfMap: DxfMap<TextEntity> = dxfMap(Meta.memberGroups<TextEntity, DxfCodeValue, DxfValue, DxfSubClass>())

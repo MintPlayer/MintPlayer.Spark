@@ -10,11 +10,14 @@
 //   VISUALSTYLE, SPATIAL_FILTER, GEODATA, WIPEOUTVARIABLES, ACAD_PROXY_OBJECT, FIELD, FIELDLIST, the dynamic block
 //   parameters, grips and actions, and ACDB_BLOCKREPRESENTATION_DATA; the model has none of them, so they read as any
 //   unknown object, as in the DWG reader.
-// - TABLECONTENT reads as an unknown object, as the DWG reader reads it (ACadSharp's DWG reader does not read it
-//   either). ACadSharp's DXF reader of it runs past its object's end: in every sample twin it reads on through the
-//   TABLEGEOMETRY, DATATABLE, DICTIONARY and ACDB_BLOCKREPRESENTATION_DATA objects after it, which its document then
-//   lacks (sample_AC1018: dictionaries 75A, 760, ABE and AC9, which its DWG read has), with over 3,000 "Unhandled"
-//   notifications per file. Nothing reads its object: ACadSharp's template builds it as an orphan.
+// - From R2010 the round-trip TABLECONTENT, TABLEGEOMETRY and CELLSTYLEMAP are read (dxftablecontentreader.pg) and
+//   applied to their table and table style, as the DWG reader reads the first two (the DWG has no CELLSTYLEMAP); before
+//   it they read as unknown objects, as in the DWG reader. ACadSharp reads only TABLECONTENT, in every version, and runs
+//   past its object's end: in every
+//   sample twin it reads on through the TABLEGEOMETRY, DATATABLE, DICTIONARY and ACDB_BLOCKREPRESENTATION_DATA
+//   objects after it, which its document then lacks (sample_AC1018: dictionaries 75A, 760, ABE and AC9, which its DWG
+//   read has), with over 3,000 "Unhandled" notifications per file. Nothing reads its object: ACadSharp's template
+//   builds it as an orphan.
 // - Unknown objects are not kept (KeepUnknownEntities, which ACadSharp's reader tests here in place of
 //   KeepUnknownNonGraphicalObjects), so their groups are passed over.
 // - A plot settings scale (DXF 142, 143) of 0 or less and a shade plot DPI (78) under 100 are refused with
@@ -46,7 +49,7 @@ import { Layout, PlotSettings } from "../../objects/layout"
 import { MLineStyle } from "../../objects/mlinestyle"
 import { MultiLeaderStyle } from "../../objects/multileaderstyle"
 import { AcdbPlaceHolder, BookColor, DictionaryVariable, Scale, SortEntitiesTable } from "../../objects/smallobjects"
-import { CellAlignmentType, TableStyle } from "../../objects/tablestyle"
+import { CellAlignmentType, CellStyleMap, TableStyle } from "../../objects/tablestyle"
 import { PdfUnderlayDefinition } from "../../objects/underlaydefinition"
 import {
   GroupCodeValueType, XRecord, XRecordBool, XRecordByte, XRecordChunk, XRecordHandle, XRecordInt16, XRecordInt32,
@@ -56,13 +59,14 @@ import {
 import { NotificationType } from "../notification"
 import { TableContent, TableGeometry } from "../../entities/tableentity"
 import {
-  CadDictionaryTemplate, CadDictionaryWithDefaultTemplate, CadGroupTemplate, CadLayoutTemplate, CadMLeaderStyleTemplate,
-  CadMLineStyleTemplate, CadSortEntitiesTableTemplate, CadTableContentTemplate, CadTableStyleTemplate, CadTemplate,
-  CadXRecordTemplate, MLineStyleElementTemplate, SortEntryTemplate
+  CadCellStyleMapTemplate, CadDictionaryTemplate, CadDictionaryWithDefaultTemplate, CadGroupTemplate, CadLayoutTemplate,
+  CadMLeaderStyleTemplate, CadMLineStyleTemplate, CadSortEntitiesTableTemplate, CadTableContentTemplate,
+  CadTableStyleTemplate, CadTemplate, CadXRecordTemplate, MLineStyleElementTemplate, SortEntryTemplate
 } from "../documentbuilder"
 import { DxfMap } from "./dxfmap"
 import {
-  acdbPlaceHolderDxfMap, bookColorDxfMap, cadDictionaryDxfMap, cadDictionaryWithDefaultDxfMap, dictionaryVariableDxfMap,
+  acdbPlaceHolderDxfMap, bookColorDxfMap, cadDictionaryDxfMap, cadDictionaryWithDefaultDxfMap, cellStyleMapDxfMap,
+  dictionaryVariableDxfMap,
   groupDxfMap, imageDefinitionDxfMap, imageDefinitionReactorDxfMap, layoutDxfMap, mLineStyleDxfMap,
   multiLeaderStyleDxfMap, pdfUnderlayDefinitionDxfMap, plotSettingsDxfMap, rasterVariablesDxfMap, scaleDxfMap,
   tableContentDxfMap, tableGeometryDxfMap, tableStyleDxfMap, xRecordDxfMap
@@ -73,7 +77,7 @@ import { DxfStreamReader, DxfValueKind } from "./dxfstreamreader"
 import { DxfSectionReaderBase, withCoordinate2, withCoordinate3 } from "./dxfsectionreader"
 
 class DxfObjectsSectionReader : DxfSectionReaderBase {
-  // The R2010 table objects' reader (TABLECONTENT, TABLEGEOMETRY), made when the first one comes.
+  // The R2010 table objects' reader (TABLECONTENT, TABLEGEOMETRY, CELLSTYLEMAP), made when the first one comes.
   private var tableReader: DxfTableContentReader? = null
 
   constructor(reader: DxfStreamReader, builder: DxfDocumentBuilder) {
@@ -212,9 +216,14 @@ class DxfObjectsSectionReader : DxfSectionReaderBase {
       let template = CadMLeaderStyleTemplate(style)
       return this.readObjectCodes(template, multiLeaderStyleDxfMap, () => this.readMLeaderStyle(template, style))
     }
+    // From R2010 only: before it the DWG holds a table and its style in the older format, which their own groups give,
+    // so their round-trip objects are not applied (documentbuilder.pg) and read as unknown objects. Before R2007 their
+    // values have no end marker (304) either.
+    let roundTripTables = (i32)this.builder.version >= (i32)ACadVersion.AC1024
     if name == "TABLESTYLE" {
       let style = TableStyle()
       let template = CadTableStyleTemplate(style)
+      template.roundTripCellStyles = roundTripTables
       return this.readObjectCodes(template, tableStyleDxfMap, () => this.readTableStyle(template, style))
     }
     if name == "XRECORD" {
@@ -222,10 +231,11 @@ class DxfObjectsSectionReader : DxfSectionReaderBase {
       let template = CadXRecordTemplate(xRecord)
       return this.readObjectCodes(template, xRecordDxfMap, () => this.readXRecord(template, xRecord))
     }
-    // From R2010 only: before it the DWG holds a table in the older format, which the table's own groups give, so its
-    // round-trip objects are not applied (dxfdocumentbuilder.pg) and read as unknown objects. Before R2007 their values
-    // have no end marker (304) either.
-    let roundTripTables = (i32)this.builder.version >= (i32)ACadVersion.AC1024
+    if name == "CELLSTYLEMAP" && roundTripTables {
+      let template = CadCellStyleMapTemplate(CellStyleMap())
+      let tables = this.tables()
+      return this.readObjectCodes(template, cellStyleMapDxfMap, () => tables.readCellStyleMapCodes(template))
+    }
     if name == "TABLECONTENT" && roundTripTables {
       let content = TableContent()
       let template = CadTableContentTemplate(content)

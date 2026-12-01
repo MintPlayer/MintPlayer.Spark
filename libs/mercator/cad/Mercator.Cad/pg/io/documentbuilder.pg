@@ -45,7 +45,7 @@ import { XRecord, XRecordEntry, xRecordHandle, xRecordText } from "../objects/xr
 import { MultiLeaderStyle } from "../objects/multileaderstyle"
 import {
   TableCellBorder, TableCellStyle, TableContentFormat, TableStyle, tableDataCellStyleName, tableHeaderCellStyleName,
-  tableTitleCellStyleName
+  tableTitleCellStyleName, CellStyleMap
 } from "../objects/tablestyle"
 import { CadValue, CadValueType, CadValueObject } from "../cadvalue"
 import {
@@ -1039,6 +1039,8 @@ class CadTableStyleTemplate : CadTemplate {
   var tableCellStyleTemplate: CadCellStyleTemplate? = null
   // The DXF's cell style being read: each DXF 7 starts one.
   var currentCellStyleTemplate: CadCellStyleTemplate? = null
+  // A DXF's from R2010: its cell styles are its CELLSTYLEMAP's (useRoundTripCellStyles).
+  var roundTripCellStyles: bool = false
 
   constructor(tableStyle: TableStyle) {
     super(tableStyle)
@@ -1067,6 +1069,9 @@ class CadTableStyleTemplate : CadTemplate {
 
   override fn buildCore(builder: CadDocumentBuilder) {
     super.buildCore(builder)
+    if this.roundTripCellStyles {
+      this.useRoundTripCellStyles(builder)
+    }
     let tableCellStyle = this.tableCellStyleTemplate
     if tableCellStyle != null {
       tableCellStyle.build(builder)
@@ -1094,6 +1099,31 @@ class CadTableStyleTemplate : CadTemplate {
     }
   }
 
+  // From R2010 a DXF's table style writes the older format's rows (data, title and header), and its cell styles in the
+  // newer format as round-trip data: the CELLSTYLEMAP its extension dictionary names
+  // ACAD_ROUNDTRIP_2008_TABLESTYLE_CELLSTYLEMAP, which holds what the DWG's table style holds itself (readTableStyle;
+  // sample_AC1024: _TITLE, _HEADER and _DATA). Those take the rows' place, shared with the map. A table builds its style
+  // before its rows take their cell styles, so the rows have them too. The style's own table cell style (the DWG's
+  // "Table") is in neither. ACadSharp keeps the rows.
+  private fn useRoundTripCellStyles(builder: CadDocumentBuilder) {
+    let dictionary = this.tableStyle.xDictionary
+    if dictionary == null {
+      return
+    }
+    let map = dictionary.get("ACAD_ROUNDTRIP_2008_TABLESTYLE_CELLSTYLEMAP") as CellStyleMap
+    if map == null {
+      return
+    }
+    let mapTemplate = builder.template(map.handle) as CadCellStyleMapTemplate
+    if mapTemplate == null {
+      return
+    }
+    this.cellStyleTemplates.clear()
+    for item in mapTemplate.cellStyleTemplates {
+      this.cellStyleTemplates.add(item)
+    }
+  }
+
   // tryGetCellStyle: the first cell style with the name.
   private fn cellStyleNamed(name: string): TableCellStyle? {
     let wanted = name.toUpper()
@@ -1103,6 +1133,24 @@ class CadTableStyleTemplate : CadTemplate {
       }
     }
     return null
+  }
+}
+
+// A CELLSTYLEMAP and its cell styles' templates.
+class CadCellStyleMapTemplate : CadTemplate {
+  let map: CellStyleMap
+  let cellStyleTemplates: List<CadCellStyleTemplate> = List<CadCellStyleTemplate>()
+
+  constructor(map: CellStyleMap) {
+    super(map)
+    this.map = map
+  }
+
+  override fn buildCore(builder: CadDocumentBuilder) {
+    super.buildCore(builder)
+    for item in this.cellStyleTemplates {
+      item.build(builder)
+    }
   }
 }
 

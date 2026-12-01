@@ -1,5 +1,7 @@
 // The R2010 table objects a DXF holds as a table's round-trip data (ACAD_XREC_ROUNDTRIP): TABLECONTENT and
-// TABLEGEOMETRY. ACadSharp's DxfObjectsSectionReader reads TABLECONTENT (readTableContent and the readers under it,
+// TABLEGEOMETRY, and the CELLSTYLEMAP of a table style's (its extension dictionary's
+// ACAD_ROUNDTRIP_2008_TABLESTYLE_CELLSTYLEMAP), which ACadSharp reads as an unknown object.
+// ACadSharp's DxfObjectsSectionReader reads TABLECONTENT (readTableContent and the readers under it,
 // IO/DXF/DxfStreamReader/DxfObjectsSectionReader.cs @4ef6c6a, MIT; see libs/mercator/cad/NOTICE.md); this one reads
 // the same groups to what the DWG reader reads from the table (io/dwg/objectreader.pg, readTableContent), in the
 // DWG's order, which the DXF follows field by field. The twins' R2010+ tables check it (dxfdocument.test.ts).
@@ -29,14 +31,14 @@ import {
   TableColumn, TableComponent, TableCustomDataEntry, TableGeometry, TableGeometryCell, TableRow
 } from "../../entities/tableentity"
 import {
-  BorderPropertyFlags, BorderType, CellContentLayoutFlags, CellStylePropertyFlags, CellStyleType, MarginFlags,
-  TableCellBorder, TableCellStyle
+  BorderPropertyFlags, BorderType, CellContentLayoutFlags, CellStyleClass, CellStylePropertyFlags, CellStyleType,
+  MarginFlags, TableCellBorder, TableCellStyle
 } from "../../objects/tablestyle"
 import { List } from "std.collections"
 import { NotificationType } from "../notification"
 import {
-  CadCellStyleTemplate, CadContentFormatTemplate, CadTableCellContentTemplate, CadTableCellTemplate,
-  CadTableComponentTemplate, CadTableContentTemplate, CadValueTemplate
+  CadCellStyleMapTemplate, CadCellStyleTemplate, CadContentFormatTemplate, CadTableCellContentTemplate,
+  CadTableCellTemplate, CadTableComponentTemplate, CadTableContentTemplate, CadValueTemplate
 } from "../documentbuilder"
 import { DxfDocumentBuilder } from "./dxfdocumentbuilder"
 import { DxfStreamReader } from "./dxfstreamreader"
@@ -121,6 +123,48 @@ class DxfTableContentReader {
       }
     }
     return false
+  }
+
+  // CELLSTYLEMAP, one group at a time: its cell styles' count (90), then each cell style, a TABLEFORMAT block that a
+  // 300 CELLSTYLE names, followed by its ID (90), class (91) and name (300) between CELLSTYLE_BEGIN and CELLSTYLE_END,
+  // as the DWG's table style holds its cell styles (readTableStyle).
+  fn readCellStyleMapCodes(template: CadCellStyleMapTemplate): bool {
+    if this.section.currentSubclass != "AcDbCellStyleMap" {
+      return false
+    }
+    let code = this.reader.code
+    if code == 300 && this.reader.valueAsString() == "CELLSTYLE" {
+      let style = TableCellStyle()
+      let styleTemplate = CadCellStyleTemplate(style)
+      template.map.cellStyles.add(style)
+      template.cellStyleTemplates.add(styleTemplate)
+      this.readTableFormat(styleTemplate)
+      return true
+    }
+    let count = template.map.cellStyles.count
+    if this.isMarker("CELLSTYLE_BEGIN") && count > 0 {
+      this.readCellStyleIdentity(template.map.cellStyles[count - 1])
+      return true
+    }
+    // The cell styles' count, which the list gives.
+    return code == 90
+  }
+
+  private fn readCellStyleIdentity(style: TableCellStyle) {
+    this.reader.readNext()
+    while !this.atEnd("CELLSTYLE_END") {
+      let code = this.reader.code
+      if code == 90 {
+        style.id = this.reader.valueAsInt()
+      } else if code == 91 {
+        style.styleClass = (CellStyleClass)this.reader.valueAsInt()
+      } else if code == 300 {
+        style.name = this.reader.valueAsString()
+      } else {
+        this.unhandled("readCellStyleIdentity")
+      }
+      this.advance()
+    }
   }
 
   // TABLEGEOMETRY, one group at a time: the row and column counts, then each cell (93 its flags, 40 and 41 its size,

@@ -103,6 +103,10 @@ const modelObjectTypes = new Set([
   'IMAGEDEF_REACTOR', 'LAYOUT', 'MLEADERSTYLE', 'MLINESTYLE', 'PDFDEFINITION', 'PLOTSETTINGS', 'RASTERVARIABLES',
   'SCALE', 'SORTENTSTABLE', 'TABLESTYLE', 'XRECORD',
 ]);
+// The tables' and table styles' round-trip objects, which the reader reads from R2010 (dxfobjectsreader.pg).
+const roundTripObjectTypes = new Set(['CELLSTYLEMAP', 'TABLECONTENT', 'TABLEGEOMETRY']);
+const readsObjectType = (type: string, twin: string) =>
+  modelObjectTypes.has(type) || (twin >= 'AC1024' && roundTripObjectTypes.has(type));
 
 // An ASCII DXF's objects: the type of each handle (5, or 105 for a DIMSTYLE), and the count of each type of the OBJECTS
 // section.
@@ -132,7 +136,8 @@ function fileObjects(source: string): { types: Map<number, string>; objects: Map
 // The notifications that the objects the model does not have give, by family, with the handle each one names:
 // - the object itself, read as an unknown object (dxfobjectsreader.pg), which ACadSharp reads for some of them
 //   (VISUALSTYLE, MATERIAL, DIMASSOC, the evaluation graph and the dynamic block's parameters) and runs over for others
-//   (TABLECONTENT's reader reads on through the TABLEGEOMETRY and DATATABLE after it);
+//   (TABLECONTENT's reader reads on through the TABLEGEOMETRY and DATATABLE after it). Before R2010 the round-trip
+//   TABLECONTENT, TABLEGEOMETRY and CELLSTYLEMAP are such objects too;
 // - a dictionary's entry, an object's reactor and an XRecord's reference that name one;
 // - #1426's warning for the shape files' text styles, which have no name.
 // Null for any other notification.
@@ -151,7 +156,7 @@ function objectFamily(n: Notification): { family: string; handle?: number; type?
 
 // Checks the object families against the file: each unknown object type once per object of the OBJECTS section, and
 // each handle named an object of a type the model does not have, or none in the file. The count of each family.
-function objectFamilies(notifications: Notification[], source: string): Record<string, number> {
+function objectFamilies(notifications: Notification[], source: string, twin: string): Record<string, number> {
   const { types, objects } = fileObjects(source);
   const counts: Record<string, number> = {};
   const unknown = new Map<string, number>();
@@ -162,10 +167,10 @@ function objectFamilies(notifications: Notification[], source: string): Record<s
     if (found.type) unknown.set(found.type, (unknown.get(found.type) ?? 0) + 1);
     if (found.handle !== undefined) {
       const type = types.get(found.handle);
-      expect(type === undefined || !modelObjectTypes.has(type), `${found.family} ${found.handle} is a ${type}`).toBe(true);
+      expect(type === undefined || !readsObjectType(type, twin), `${found.family} ${found.handle} is a ${type}`).toBe(true);
     }
   }
-  const expected = [...objects].filter(([type]) => !modelObjectTypes.has(type)).sort();
+  const expected = [...objects].filter(([type]) => !readsObjectType(type, twin)).sort();
   expect([...unknown].sort()).toEqual(expected);
   return counts;
 }
@@ -313,7 +318,7 @@ describe('DXF reader (dxfreader.pg, TypeScript build)', () => {
       const source = new TextDecoder(twin >= 'AC1021' ? 'utf-8' : 'windows-1252').decode(file);
       const { document, notifications } = readDxf(file);
       expect(messages(notifications.filter(n => !objectFamily(n))), twin).toEqual(reportedByACadSharp(false));
-      families[twin] = objectFamilies(notifications, source);
+      families[twin] = objectFamilies(notifications, source, twin);
       expect(document.header.versionString, twin).toBe(twin);
       const expected = readDxfHeader(source);
       for (const name of headerVariableNames()) {
@@ -333,10 +338,11 @@ describe('DXF reader (dxfreader.pg, TypeScript build)', () => {
     // The object families' counts:
     // - the 6 reactors are the three DIMASSOC objects', twice each, which ACadSharp reads. ACadSharp's own 6 before
     //   R2007 name the dictionaries ABE and AC9, which its TABLECONTENT reader runs over; ours find them;
-    // - the XRecord references name each table's TABLECONTENT and TABLEGEOMETRY, and before R2007 its DATATABLE.
-    //   ACadSharp finds its own TABLECONTENT objects, and not the others.
+    // - before R2010 the XRecord references name each table's TABLECONTENT and TABLEGEOMETRY, and before R2007 its
+    //   DATATABLE. ACadSharp finds its own TABLECONTENT objects, and not the others. From R2010 ours read them, and the
+    //   table style's CELLSTYLEMAP, which its extension dictionary names.
     const families2000 = { 'dictionary entry': 51, 'nameless style': 2, reactor: 6, 'unknown object': 69, 'xrecord reference': 6 };
-    const families2010 = { 'dictionary entry': 53, 'nameless style': 2, reactor: 6, 'unknown object': 75, 'xrecord reference': 4 };
+    const families2010 = { 'dictionary entry': 52, 'nameless style': 2, reactor: 6, 'unknown object': 70 };
     expect(families).toEqual({
       AC1015: families2000,
       AC1018: families2000,

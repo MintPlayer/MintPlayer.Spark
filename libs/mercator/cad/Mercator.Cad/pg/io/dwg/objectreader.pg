@@ -1894,8 +1894,13 @@ class DwgObjectReader {
         let length = (i32)reader.readByte()
         xRecord.createEntry(code, XRecordChunk(reader.readBytes(length)))
       } else if kind == GroupCodeValueType.ObjectId || kind == GroupCodeValueType.ExtendedDataHandle {
+        // The object it names is read too, where ACadSharp reads only the handle stream's: a table's round-trip
+        // TABLECONTENT and TABLEGEOMETRY are named only here (sample_AC1024: 1863 and 1864).
         let handle = (i53)reader.readRawULong()
         template.addHandleReference(xRecord.createEntry(code, XRecordHandle(handle)))
+        if handle != 0 && !this.builder.hasTemplate(handle) {
+          this.enqueue(handle)
+        }
       } else {
         this.notify(NotificationType.Warning,
           "Unidentified GroupCodeValueType ${code} for XRecord [${xRecord.handle}]")

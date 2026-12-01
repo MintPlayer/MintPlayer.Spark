@@ -74,15 +74,17 @@ function objects(document: any): Map<string, any> {
 }
 
 // What one save writes and the other does not: AutoCAD's round-trip records (ACAD_XREC_ROUNDTRIP), which the DXF and
-// the DWG keep for different objects, and the DWG's layout and view thumbnails, which no DXF holds; with the extension
+// the DWG keep for different objects, a table style's cell style map, which only the DXF writes (the DWG's table style
+// holds its cell styles itself), and the DWG's layout and view thumbnails, which no DXF holds; with the extension
 // dictionary that holds nothing else.
-function savedByOne(path: string, object: any): boolean {
-  const own = (name: string) => name === 'ACAD_XREC_ROUNDTRIP' || /^ADSK_XREC_\w+THUMBNAIL$/.test(name);
-  if (own(path.split('/').pop()!)) return true;
-  return path.endsWith('/{x}') && object.entryNames().every(own);
-}
+const savedName = (name: string) =>
+  name === 'ACAD_XREC_ROUNDTRIP' || name === 'ACAD_ROUNDTRIP_2008_TABLESTYLE_CELLSTYLEMAP'
+  || /^ADSK_XREC_\w+THUMBNAIL$/.test(name);
 
-const savedName = (name: string) => name === 'ACAD_XREC_ROUNDTRIP' || /^ADSK_XREC_\w+THUMBNAIL$/.test(name);
+function savedByOne(path: string, object: any): boolean {
+  if (savedName(path.split('/').pop()!)) return true;
+  return path.endsWith('/{x}') && object.entryNames().every(savedName);
+}
 
 // An XRecord's entries as compared: a reference to a schema by its per-save id.
 function xRecordEntries(entries: any): string {
@@ -94,32 +96,13 @@ function xRecordEntries(entries: any): string {
   );
 }
 
-// What an older-format row of a table style holds (DXF 7, 140, 170, 62, 63, 283, 90, 91, 1 and the borders' 274–279,
-// 284–289 and 64–69). From R2010 the DWG holds the cell style's own format, where the row's alignment is the content
-// format's.
-function legacyRow(style: any, r2010Format: boolean): string {
-  const border = (b: any) => [b.lineWeight, b.isInvisible, b.color.value];
-  return JSON.stringify([
-    style.name, style.textStyle?.name, Math.round(style.textHeight * 1e9),
-    r2010Format ? style.alignment : style.cellAlignment, style.textColor.value, style.isFillColorOn,
-    style.valueDataType, style.valueUnitType, style.valueFormatString,
-    ...['topBorder', 'horizontalInsideBorder', 'bottomBorder', 'leftBorder', 'verticalInsideBorder', 'rightBorder']
-      .map(key => border(style[key])),
-  ]);
-}
-
 // Why an object's member differs between the DXF and the DWG twin; null when it should not.
 function knownDifference(path: string, member: string, dxf: any, dwg: any, dxfObject: any, dwgObject: any): string | null {
-  // A table style from R2010: the DWG holds the cell styles in their own format (the content format's alignment,
-  // the margins, the borders' spacing, no background color, the table cell style), the DXF the older format's rows
-  // only. What the rows hold is the DWG's.
-  const rows = ['dataCellStyle', 'titleCellStyle', 'headerCellStyle'];
-  if (dxfObject.constructor.name === 'TableStyle' && [...rows, 'tableCellStyle'].includes(member.split('.')[1])) {
-    const read = rows.map(key => legacyRow(dxfObject[key], false));
-    const twin = rows.map(key => legacyRow(dwgObject[key], true));
-    if (dwgObject.tableCellStyle.name === 'Table' && JSON.stringify(read) === JSON.stringify(twin)) {
-      return 'format: r2010 cell styles';
-    }
+  // A table style from R2010: the DXF takes its cell styles from its round-trip cell style map, as the DWG holds them,
+  // but writes no table cell style (the DWG's "Table"), in the map or in the older format's rows.
+  if (member === 'TableStyle.tableCellStyle' && dwg?.name === 'Table'
+    && dxfObject.xDictionary?.get('ACAD_ROUNDTRIP_2008_TABLESTYLE_CELLSTYLEMAP')) {
+    return 'format: r2010 table cell style';
   }
   // What one save writes and the other does not.
   if (member === 'CadDictionary.entries') {
@@ -220,9 +203,9 @@ describe('DXF objects (dxfobjectsreader.pg, TypeScript build)', () => {
     // The known differences, member by member over the six twins; a change here is a change in the reader.
     expect(Object.fromEntries([...known].sort())).toEqual({
       'format: r2000 book color': 1,
-      'format: r2010 cell styles': 12,
+      'format: r2010 table cell style': 3,
       'format: recompose data': 3,
-      'save: round trip and thumbnails': 18,
+      'save: round trip and thumbnails': 21,
       'save: schema ids': 45,
       'save: version and times': 7,
     });

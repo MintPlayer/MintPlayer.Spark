@@ -1,8 +1,8 @@
 // ACadSharp's Color.cs and Transparency.cs (@4ef6c6a, MIT; see libs/mercator/cad/NOTICE.md).
 // Both are C# structs over one number; here they are records over it, so equality stays by value.
 
-// Color: an AutoCAD Color Index (0 ByBlock, 1-255, 256 ByLayer, 257 ByEntity), or a 24-bit true color stored as
-// R | G << 8 | B << 16 with bit 30 set.
+// Color: an AutoCAD Color Index (0 ByBlock, 1-255, 256 ByLayer, 257 ByEntity, AutoCAD's "None"), or a 24-bit true
+// color stored as R | G << 8 | B << 16 with bit 30 set.
 record Color(value: u32) {
   let isTrueColor: bool => this.value > 257u32
   let index: i16 => if this.isTrueColor { (i16)(-1) } else { (i16)this.value }
@@ -44,10 +44,15 @@ record Color(value: u32) {
 
   // A color's full value, as the DWG's CMC holds it and a DXF's MLEADER and MLEADERSTYLE write it (90–94):
   // 0xC0000000 is ByLayer, a value with 0x01000000 set an index in its low byte (0xC1000000 ByBlock, 0xC3 an index),
-  // any other value its RGB bytes (0xC2 a true color).
+  // any other value its RGB bytes (0xC2 a true color). The method 0xC8 is AutoCAD's "None" (kNone), whose index is
+  // 257 (kACInone): the DXF twins write it as 62 = 257 where their DWG holds 0xC8 (sample_AC1024's table formats, 126
+  // backgrounds). ACadSharp reads it as true-colour black.
   static fn fromCmValue(rgb: u32): Color {
     if rgb == 0xC0000000u32 {
       return colorByLayer
+    }
+    if (rgb >> 24) == 0xC8u32 {
+      return colorByEntity
     }
     if (rgb & 0x01000000u32) != 0u32 {
       return Color.fromIndex((i16)(rgb & 0xFFu32))

@@ -283,6 +283,19 @@ class TableStyle : NonGraphicalObject {
   override fn objectName(): string => "TABLESTYLE"
 }
 
+// CELLSTYLEMAP: a table style's cell styles in the newer format, which a DXF from R2010 keeps as round-trip data in the
+// style's extension dictionary (ACAD_ROUNDTRIP_2008_TABLESTYLE_CELLSTYLEMAP), and its table style takes in place of
+// the older format's rows (CadTableStyleTemplate). The DWG's table style holds them itself, and the DWG has none
+// (sample_AC1024's: class CELLSTYLEMAP with 0 instances, the style's extension dictionary empty), so only the DXF
+// reader reads it. ACadSharp reads it as an unknown object.
+[DxfSubClass("AcDbCellStyleMap")]
+class CellStyleMap : NonGraphicalObject {
+  let cellStyles: List<TableCellStyle> = List<TableCellStyle>()
+
+  override fn objectType(): ObjectType => ObjectType.UNLISTED
+  override fn objectName(): string => "CELLSTYLEMAP"
+}
+
 // TableStyle.Default: a new table style named Standard.
 fn defaultTableStyle(): TableStyle {
   let style = TableStyle()
