@@ -1,7 +1,7 @@
 {
   "targets": ["csharp", "typescript"],
   "targetOptions": {
-    "csharp": { "namespace": "Mercator.Cad", "class": "CadLib", "access": "public" }
+    "csharp": { "namespace": "Mercator.Cad", "access": "public" }
   },
   "include": [
     {

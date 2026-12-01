@@ -44,9 +44,9 @@ import { CadHeader } from "../../header/cadheader";
 import { DwgHeaderHandles } from "./headerhandles";
 import { DwgHeaderReader } from "./headerreader";
 import { Dwg21CompressedMetadata, DwgFileHeader, DwgFileHeaderAC15, DwgFileHeaderAC18, DwgFileHeaderAC21, SectionDescriptor, SectionDescriptor21, SectionLocatorRecord, SectionPage, SectionPage21, sectionAcDbObjects, sectionClasses, sectionHandles, sectionHeader, sectionLocatorByName } from "./sections";
-import { BinaryReader, _pg_Bytes__copyTo, _pg_Bytes__slice } from "./__polyglot_std_binary";
-import { Encoding } from "./__polyglot_std_encoding";
-import { cp1252 } from "./__polyglot_std_encoding_cp1252";
+import { BinaryReader, _pg_Bytes__copyTo, _pg_Bytes__slice } from "../../__polyglot_std_binary";
+import { Encoding } from "../../__polyglot_std_encoding";
+import { cp1252 } from "../../__polyglot_std_encoding_cp1252";
 export class SystemPage {
     data: Uint8Array;
     length: number;

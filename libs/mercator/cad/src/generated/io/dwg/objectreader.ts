@@ -82,10 +82,10 @@ import { DxfClassCollection, DxfClass } from "../../classes/dxfclass";
 import { DwgBitReader, EnColor } from "./bitreader";
 import { CadAttributeTemplate, CadBlockRecordTemplate, CadBoundaryPathTemplate, CadDictionaryTemplate, CadCellStyleTemplate, CadContentFormatTemplate, CadTableCellContentTemplate, CadTableCellTemplate, CadTableComponentTemplate, CadTableEntityTemplate, CadTableStyleTemplate, CadValueTemplate, CadDictionaryWithDefaultTemplate, CadDimensionStyleTemplate, CadDimensionTemplate, CadEntityTemplate, CadGroupTemplate, CadHatchTemplate, CadInsertTemplate, CadLayerTemplate, CadLayoutTemplate, CadLeaderTemplate, CadLineTypeTemplate, CadMLeaderLineTemplate, CadMLeaderStyleTemplate, CadMLeaderTemplate, CadMLineStyleTemplate, CadMLineTemplate, CadShapeTemplate, CadSortEntitiesTableTemplate, CadTableEntryTemplate, CadTableTemplate, CadTemplate, CadTextEntityTemplate, CadToleranceTemplate, CadPolyLineTemplate, CadUnderlayTemplate, CadViewportTemplate, CadVPortTemplate, CadWipeoutBaseTemplate, CadXRecordTemplate, DwgDocumentBuilder, LineTypeSegmentTemplate, MLineStyleElementTemplate, SortEntryTemplate } from "./documentbuilder";
 import { Entity } from "../../entities/entity";
-import { _pg_Bytes__copyTo, _pg_Bytes__slice } from "./__polyglot_std_binary";
-import { Set } from "./__polyglot_std_collections";
-import { Encoding } from "./__polyglot_std_encoding";
-import { _pg_string__charAt, _pg_string__codePointAt } from "./__polyglot_std_strings";
+import { _pg_Bytes__copyTo, _pg_Bytes__slice } from "../../__polyglot_std_binary";
+import { Set } from "../../__polyglot_std_collections";
+import { Encoding } from "../../__polyglot_std_encoding";
+import { _pg_string__charAt, _pg_string__codePointAt } from "../../__polyglot_std_strings";
 export function isSingleByteCodePage(codePage: number): boolean {
     return codePage !== 65001 && codePage !== 1200 && codePage !== 1201 && codePage !== 12000 && codePage !== 12001 && codePage !== 54936 && codePage !== 932 && codePage !== 936 && codePage !== 949 && codePage !== 950 && codePage !== 1361;
 }

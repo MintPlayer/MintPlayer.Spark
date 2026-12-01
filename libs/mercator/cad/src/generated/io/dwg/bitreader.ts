@@ -54,9 +54,9 @@ import { XY, XYZ, axisZ } from "../../math/points";
 import { Color, Transparency, colorByBlock, colorByLayer, transparencyByLayer, transparencyOpaque } from "../../color";
 import { encodingForDwgIndex } from "../../text/codepages";
 import { ElapsedTime, JulianDate } from "../../time";
-import { BinaryReader, _pg_Bytes__copyTo } from "./__polyglot_std_binary";
-import { Encoding } from "./__polyglot_std_encoding";
-import { _pg_string__replaceAll } from "./__polyglot_std_strings";
+import { BinaryReader, _pg_Bytes__copyTo } from "../../__polyglot_std_binary";
+import { Encoding } from "../../__polyglot_std_encoding";
+import { _pg_string__replaceAll } from "../../__polyglot_std_strings";
 export class EnColor {
     color: Color;
     transparency: Transparency;

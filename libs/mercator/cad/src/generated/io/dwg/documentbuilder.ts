@@ -47,7 +47,7 @@ import { Block, BlockEnd, BlockRecord, blockAnonymousPrefix, blockModelSpaceName
 import { CadDocument } from "../../document";
 import { DwgHeaderHandles } from "./headerhandles";
 import { CadHeader } from "../../header/cadheader";
-import { Set } from "./__polyglot_std_collections";
+import { Set } from "../../__polyglot_std_collections";
 export function dwgHandleText(handle: (number | null)): string {
     if (handle !== null) {
         return `${handle}`;
@@ -918,7 +918,7 @@ export class CadBlockRecordTemplate extends CadTableEntryTemplate {
     }
     ensureCorrectNaming(builder: DwgDocumentBuilder, handle: (number | null), expected: string): void {
         const name = this.blockRecord.name;
-        if (this.blockRecord.handle === (handle ?? (-1 | 0)) && name.toUpperCase() !== expected.toUpperCase()) {
+        if (this.blockRecord.handle === (handle ?? -1) && name.toUpperCase() !== expected.toUpperCase()) {
             builder.notify(NotificationType.Warning, `Invalid name for ${name} changed to ${expected}`);
             this.blockRecord.name = expected;
         }
@@ -1078,7 +1078,7 @@ export class CadDictionaryTemplate extends CadTemplate {
     }
     override buildCore(builder: DwgDocumentBuilder): void {
         super.buildCore(builder);
-        if ((this.ownerHandle ?? (-1 | 0)) === 0 && builder.document.rootDictionary === null) {
+        if ((this.ownerHandle ?? -1) === 0 && builder.document.rootDictionary === null) {
             builder.document.rootDictionary = this.dictionary;
         }
         for (const name of [...this.entries.keys()]) {

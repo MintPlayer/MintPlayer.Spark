@@ -23,7 +23,7 @@ function __pgByteSet(b: Uint8Array, i: number, v: number): void {
     }
     throw new globalThis.Error("Index was outside the bounds of the array.");
 }
-import { _pg_Bytes__copyTo } from "./__polyglot_std_binary";
+import { _pg_Bytes__copyTo } from "../../__polyglot_std_binary";
 export function literalCopyStartsOf(copies: number[]): number[] {
     const starts: number[] = [];
     starts.push(0);
