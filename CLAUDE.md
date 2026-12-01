@@ -200,6 +200,26 @@ sweep, which took 26.2 min **without** E2E. Per project:
 The wall time is now set by `MintPlayer.Spark.Tests` alone. Running projects in parallel does not
 make a single project faster: the suites compete for the same cores.
 
+## Generated files are never committed
+
+A file that a build step writes is gitignored and regenerated (owner, 2026-12-01).
+
+- **Polyglot's TypeScript twins** (`libs/mercator/cad/src/generated`, ng-spark's `scanning/src/gs1`) each have an Nx
+  `generate` target: `node tools/polyglot-generate.mjs <csproj folder>`, which runs the Polyglot CLI the csproj pins.
+  Every target that reads a twin depends on it. Give a new consumer `dependsOn: ["generate"]` in the same project, or
+  `["^generate"]` from a dependent.
+- **A twin's `.pg` sources belong to another project's folder.** The twin's project therefore lists that project in
+  `implicitDependencies`, so a `.pg`-only change still makes it affected. A published package also names them in
+  `coverage.yml`'s `versioning.packages.<id>.inputs`, so that change still releases it.
+- **ng-spark's `build` depends on `generate` alone, not `^build`.** Through the implicit dependency, `^build` would run
+  a `--no-restore` .NET build of Gs1, and that fails inside the app images.
+- **These are not build outputs, so they stay tracked:**
+  - test goldens and snapshots;
+  - the synchronized `App_Data` model;
+  - EF migrations;
+  - the ncc action bundles below, because GitHub runs an action from the repository;
+  - `aitable.pg`, which is written by `tools/gs1/generate-ai-table.mjs`, run by hand.
+
 ## The committed ncc bundles: build them only from the main checkout
 
 `apps/CodeCoverage/action/dist` and `apps/CodeCoverage/dependency-action/dist` are committed. The

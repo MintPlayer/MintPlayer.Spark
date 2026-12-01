@@ -436,3 +436,4 @@ mail-pickup/
 # Polyglot's TypeScript twins: generated files are never committed (owner, 2026-12-01). Each one is written by its
 # project's Nx `generate` target (tools/polyglot-generate.mjs), which the targets that read it depend on.
 /libs/mercator/cad/src/generated/
+/libs/node_packages/ng-spark/scanning/src/gs1/
