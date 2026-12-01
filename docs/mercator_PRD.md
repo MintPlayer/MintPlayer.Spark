@@ -934,8 +934,21 @@ with it, and the reader's special cases by hand. Where ours differs from ACadSha
 **Evidence** (`dxfwriter.test.ts`): each sample twin's ASCII DXF is read, and our TABLES section is spliced into
 AutoCAD's file in place of its own. The file then reads to the same document as AutoCAD's: every object reachable from
 the document compared with its counterpart (more than 20,000 leaves per drawing), references by handle, numbers to
-1e-12 relative, and the same notifications. A control changes one layer's colour and must be found. Open: AutoCAD
-itself has not read our files yet (TrueView, PRD §9 item 8).
+1e-12 relative, and the same notifications. A control changes one layer's colour and must be found. AutoCAD itself has
+not read our files yet (TrueView, PRD §9 item 8).
+
+**Pythagoras** (owner, 2026-12-01) opens the spliced R2000 and R2018 files. It asks for `ltypeshp.shx` and reports
+missing external references. Those are the sample's own: AutoCAD's shape file for its complex line types (BATTING),
+`test_shape.shx`, two fonts, an image, a PDF underlay, a TIFF and material textures. AutoCAD's file names the same
+ones, byte for byte outside TABLES and as the same groups inside it.
+
+Our TABLES section against AutoCAD's, group by group (R2000):
+- the same records and values;
+- doubles as `0` where AutoCAD writes `0.0`;
+- a layer's plot flag (290) always, where AutoCAD writes it only when off;
+- every dimension style group, where AutoCAD writes only those that differ from its defaults;
+- no viewport 65 and 73, and no block record `{BLKREFS`, which the model does not keep;
+- a different table count (70), which is a maximum, not the count.
 
 **Polyglot found while writing it:** a statement-form `match` with a `_` arm emits C# `case _:` (CS0103,
 MintPlayer.Polyglot#106; worked around with a match expression), and `for x in set` over a std `Set` passes the checker
