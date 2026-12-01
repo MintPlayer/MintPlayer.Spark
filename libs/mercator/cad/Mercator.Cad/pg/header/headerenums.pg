@@ -1,5 +1,11 @@
 // ACadSharp's header enums (Header/*.cs @4ef6c6a, MIT; see libs/mercator/cad/NOTICE.md).
 
+// MEASUREMENT: the drawing's units, English or metric.
+enum MeasurementUnits {
+  English = 0,
+  Metric = 1
+}
+
 // PSLTSCALE: whether paper space scales linetypes by the viewport's scale.
 enum SpaceLineTypeScaling {
   Viewport = 0,

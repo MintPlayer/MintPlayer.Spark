@@ -1,0 +1,342 @@
+// ACadSharp's DxfReader (IO/DxfReader.cs @4ef6c6a, MIT; see libs/mercator/cad/NOTICE.md): a DXF drawing, ASCII or
+// binary, into a document.
+//
+// Where ACadSharp differs:
+// - The whole file is one Bytes buffer, and the notifications come back with the document, in the order they were
+//   raised; ACadSharp reads a stream and raises them as events.
+// - The TABLES, BLOCKS, ENTITIES, OBJECTS and ACDSDATA sections are skipped for now; their readers come next.
+// - A header variable whose values the next variable cuts short keeps its value, with the warning. ACadSharp sets a
+//   one-value variable to 0, false or null there, and warns for a point.
+// - The unsupported-version error names the version as ACadSharp's enum prints it, AC1009.
+import { Bytes } from "std.binary"
+import { List } from "std.collections"
+import { Encoding } from "std.encoding"
+import { cp1252 } from "std.encoding.cp1252"
+import { MetaMember } from "std.meta"
+import "std.strings"
+import { CadSystemVariable } from "../../attributes"
+import { ACadVersion, versionFromName, versionName } from "../../types"
+import { XY, XYZ } from "../../math/points"
+import { Color } from "../../color"
+import { ElapsedTime, JulianDate } from "../../time"
+import { CadHeader } from "../../header/cadheader"
+import { DxfClass, DxfClassCollection, ProxyFlags } from "../../classes/dxfclass"
+import { CadDocument } from "../../document"
+import { CodePage, codePageFromName, findEncoding } from "../../text/codepages"
+import { Notification, NotificationType } from "../notification"
+import { DxfValue, headerVariable } from "./dxfmap"
+import {
+  DxfBinaryReader, DxfBinaryReaderAC1009, DxfStreamReader, DxfTextReader, DxfValueKind, isBinaryDxf
+} from "./dxfstreamreader"
+
+// What readDxf gives: the document, and what was reported while reading it.
+record DxfReadResult(document: CadDocument, notifications: List<Notification>)
+
+// readDxf: the drawing in `data`. Throws for a file it cannot read at all: an unsupported version, a group that is
+// not one.
+fn readDxf(data: Bytes): DxfReadResult {
+  let reader = DxfReader(data)
+  let document = reader.read()
+  return DxfReadResult(document, reader.notifications)
+}
+
+class DxfReader {
+  let data: Bytes
+  let notifications: List<Notification> = List<Notification>()
+  private var stream: DxfStreamReader? = null
+  private var version: ACadVersion = ACadVersion.Unknown
+  private var encoding: Encoding? = null
+
+  constructor(data: Bytes) {
+    this.data = data
+  }
+
+  // IsBinary.
+  fn isBinary(): bool => isBinaryDxf(this.data)
+
+  // Read: the sections in the order the file has them, up to EOF.
+  fn read(): CadDocument {
+    let document = CadDocument()
+    let reader = this.streamReader()
+    while reader.valueAsString() != "EOF" {
+      if reader.valueAsString() != "SECTION" {
+        reader.readNext()
+        continue
+      }
+      reader.readNext()
+      let section = reader.valueAsString()
+      if section == "HEADER" {
+        document.header = this.readHeader()
+        if document.header.handleSeed == 0 {
+          document.header.handleSeed = 1
+        }
+      } else if section == "CLASSES" {
+        this.readClasses(document.classes)
+      } else if section == "TABLES" || section == "BLOCKS" || section == "ENTITIES" || section == "OBJECTS"
+        || section == "ACDSDATA" {
+        this.skipSection(reader)
+      } else {
+        this.notify("Section not implemented ${section}", NotificationType.NotImplemented)
+      }
+      reader.readNext()
+    }
+    return document
+  }
+
+  // ReadHeader: each variable the header holds; the others are skipped.
+  fn readHeader(): CadHeader {
+    let reader = this.goToSection("HEADER")
+    let header = CadHeader()
+    reader.readNext()
+    while reader.valueAsString() != "ENDSEC" {
+      let member = headerVariable(reader.valueAsString())
+      if member == null {
+        reader.readNext()
+        continue
+      }
+      this.readHeaderVariable(reader, header, member)
+      if reader.code != 9 && reader.code != 0 {
+        reader.readNext()
+      }
+    }
+    return header
+  }
+
+  // A variable's values, one per group code of its attribute, set through its member as CadHeader.SetValue does.
+  private fn readHeaderVariable(reader: DxfStreamReader, header: CadHeader,
+    member: MetaMember<CadHeader, CadSystemVariable, DxfValue>) {
+    let attr = member.attr
+    let name = attr.name
+    let current = member.get(header)
+    let coordinates = List<f64>()
+    var value: DxfValue? = null
+    var first = ""
+    var skip = false
+    try {
+      for i in 0..attr.codes.count {
+        reader.readNext()
+        if reader.code == 9 || reader.code == 0 {
+          throw Error("The values of ${name} end early.")
+        }
+        if i == 0 {
+          first = reader.valueAsString()
+        }
+        let point = match current {
+          DxfXY(_) => true,
+          DxfXYZ(_) => true,
+          _ => false
+        }
+        if point {
+          coordinates.add(reader.valueAsDouble())
+        } else if i == 0 {
+          value = headerValue(current, reader)
+          skip = attr.isName && reader.valueAsString().isEmpty()
+        }
+      }
+      if coordinates.count == 2 {
+        value = DxfXY(XY(coordinates[0], coordinates[1]))
+      } else if coordinates.count == 3 {
+        value = DxfXYZ(XYZ(coordinates[0], coordinates[1], coordinates[2]))
+      }
+      let set = member.set
+      if value != null && set != null && !skip {
+        set(header, value)
+      }
+    } catch (e: Error) {
+      this.notify("Invalid value for header variable ${name} | ${first}", NotificationType.Warning)
+    }
+  }
+
+  // readClasses: each CLASS entry; a class without a number past 500 is numbered after the ones before it.
+  private fn readClasses(classes: DxfClassCollection) {
+    let reader = this.goToSection("CLASSES")
+    reader.readNext()
+    while reader.valueAsString() != "ENDSEC" {
+      if reader.valueAsString() == "CLASS" {
+        let dxfClass = this.readClass(reader)
+        if dxfClass.classNumber <= 500i16 {
+          dxfClass.classNumber = (i16)(500 + classes.count)
+        }
+        classes.tryAdd(dxfClass)
+      } else {
+        reader.readNext()
+      }
+    }
+  }
+
+  // readClass: the groups of one CLASS, up to the next 0.
+  private fn readClass(reader: DxfStreamReader): DxfClass {
+    let item = DxfClass()
+    reader.readNext()
+    while reader.code != 0 {
+      let code = reader.code
+      if code == 1 {
+        item.dxfName = reader.valueAsString()
+      } else if code == 2 {
+        item.cppClassName = reader.valueAsString()
+      } else if code == 3 {
+        item.applicationName = reader.valueAsString()
+      } else if code == 90 {
+        item.proxyFlags = (ProxyFlags)(i32)(u16)reader.valueAsInt()
+      } else if code == 91 {
+        item.instanceCount = reader.valueAsInt()
+      } else if code == 280 {
+        item.wasZombie = reader.valueAsBool()
+      } else if code == 281 {
+        // DxfClass.IsAnEntity's setter.
+        item.itemClassId = if reader.valueAsBool() { 0x1F2i16 } else { 0x1F3i16 }
+      }
+      reader.readNext()
+    }
+    return item
+  }
+
+  // Until the section's ENDSEC, which the next batches' section readers replace.
+  private fn skipSection(reader: DxfStreamReader) {
+    while !(reader.code == 0 && reader.valueAsString() == "ENDSEC") {
+      reader.readNext()
+    }
+  }
+
+  // goToSection: the reader at the section's name, found from the start unless it is there already.
+  private fn goToSection(name: string): DxfStreamReader {
+    let reader = this.streamReader()
+    if reader.valueAsString() != name {
+      reader.find(name)
+    }
+    return reader
+  }
+
+  private fn streamReader(): DxfStreamReader {
+    let known = this.stream
+    if known != null {
+      return known
+    }
+    let created = this.getReader()
+    this.stream = created
+    return created
+  }
+
+  // getReader: the version and the encoding from the header, then a reader in that encoding from the start. R2007 and
+  // later are UTF-8; before them $DWGCODEPAGE names the code page.
+  private fn getReader(): DxfStreamReader {
+    this.version = ACadVersion.Unknown
+    let binary = isBinaryDxf(this.data)
+    // Past the sentinel, R13 and later start with a two-byte code 0; R12 and earlier with a one-byte code, then text.
+    let ac1009 = binary && this.data.length > 23 && this.data[23] != 0u8
+    let probe = this.createReader(binary, ac1009)
+    if !probe.find("HEADER") {
+      this.notify("Header section not found, using a generic reader.", NotificationType.Warning)
+      probe.start()
+      return probe
+    }
+    while probe.valueAsString() != "ENDSEC" {
+      if probe.valueAsString() == "$ACADVER" {
+        probe.readNext()
+        this.version = versionFromName(probe.valueAsString())
+        if (i32)this.version >= (i32)ACadVersion.AC1021 {
+          this.encoding = Encoding.utf8()
+          break
+        }
+        if (i32)this.version < (i32)ACadVersion.AC1002 {
+          if this.version == ACadVersion.Unknown {
+            throw Error("File version not recognized")
+          }
+          // Through a local: C# reads `{global::…}` in an interpolation as a format (MintPlayer/MintPlayer.Polyglot#101).
+          let shown = versionName(this.version)
+          throw Error("File version not supported: ${shown}")
+        }
+      } else if probe.valueAsString() == "$DWGCODEPAGE" {
+        probe.readNext()
+        this.encoding = this.listedEncoding(codePageFromName(probe.valueAsString().toLowerAscii()))
+      }
+      probe.readNext()
+    }
+    if this.version == ACadVersion.Unknown {
+      this.notify("Dxf version not found, using a generic reader.", NotificationType.Warning)
+    }
+    return this.createReader(binary, ac1009)
+  }
+
+  // createReader: ASCII until the header names an encoding.
+  private fn createReader(binary: bool, ac1009: bool): DxfStreamReader {
+    let encoding = this.encoding ?? Encoding.ascii()
+    if binary {
+      if ac1009 {
+        return DxfBinaryReaderAC1009(this.data, encoding)
+      }
+      return DxfBinaryReader(this.data, encoding)
+    }
+    return DxfTextReader(this.data, encoding)
+  }
+
+  // getListedEncoding, with its warning when there is no such encoding.
+  private fn listedEncoding(code: CodePage): Encoding {
+    let found = findEncoding(code)
+    if found != null {
+      return found
+    }
+    this.notify("Encoding with codee ${(i32)code} not found, using Windows-1252 as default", NotificationType.Warning)
+    return cp1252()
+  }
+
+  private fn notify(message: string, type: NotificationType) {
+    this.notifications.add(Notification(type, message))
+  }
+}
+
+// A one-value variable's value, in the case of its member, from the current group (Convert.ChangeType, or the type's
+// constructor for a color). A date or a duration is a number of days.
+fn headerValue(current: DxfValue, reader: DxfStreamReader): DxfValue => match current {
+  DxfReal(_) => DxfReal(reader.valueAsDouble()),
+  DxfShort(_) => DxfShort(reader.valueAsShort()),
+  DxfInt(_) => DxfInt(reader.valueAsInt()),
+  DxfLong(_) => DxfLong(reader.valueAsLong()),
+  DxfHandle(_) => DxfHandle(if reader.kind == DxfValueKind.Handle { reader.valueAsHandle() } else {
+    (i53)reader.valueAsLong()
+  }),
+  DxfByte(_) => DxfByte(dxfByte(reader.valueAsInt())),
+  DxfBool(_) => DxfBool(reader.valueAsBool()),
+  DxfText(_) => DxfText(reader.valueAsString()),
+  DxfColor(_) => DxfColor(Color.fromIndex(reader.valueAsShort())),
+  DxfDate(_) => DxfDate(julianDateFromDays(reader.valueAsDouble())),
+  DxfSpan(_) => DxfSpan(elapsedTimeFromDays(reader.valueAsDouble())),
+  DxfXY(_) => current,
+  DxfXYZ(_) => current
+}
+
+// Convert.ToByte.
+fn dxfByte(value: i32): u8 {
+  if value < 0 || value > 255 {
+    throw Error("Value was either too large or too small for an unsigned byte.")
+  }
+  return (u8)value
+}
+
+// CadUtils.FromJulianCalendar: the Julian day, and the time of day truncated to the millisecond.
+fn julianDateFromDays(date: f64): JulianDate {
+  if date < 1721426.0 || date > 5373484.0 {
+    throw Error("The valid values range from 1721426 and 5373484 that correspond to January 1, 1 and December 31, 9999 respectively.")
+  }
+  let day = (i32)date
+  return JulianDate(day, dayMilliseconds(date - (f64)day))
+}
+
+// CadUtils.EditingTime: whole days, and the rest truncated to the millisecond.
+fn elapsedTimeFromDays(elapsed: f64): ElapsedTime {
+  let days = (i32)elapsed
+  return ElapsedTime(days, dayMilliseconds(elapsed - (f64)days))
+}
+
+// A fraction of a day in milliseconds, truncated per unit as ACadSharp takes hours, minutes, seconds and milliseconds.
+fn dayMilliseconds(dayFraction: f64): i32 {
+  var fraction = dayFraction
+  let hours = (i32)(fraction * 24.0)
+  fraction = fraction - (f64)hours / 24.0
+  let minutes = (i32)(fraction * 1440.0)
+  fraction = fraction - (f64)minutes / 1440.0
+  let decimalSeconds = fraction * 86400.0
+  let seconds = (i32)decimalSeconds
+  let milliseconds = (i32)((decimalSeconds - (f64)seconds) * 1000.0)
+  return ((hours * 60 + minutes) * 60 + seconds) * 1000 + milliseconds
+}

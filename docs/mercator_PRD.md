@@ -504,6 +504,7 @@ AC1032. `lz77ac21.test.ts` also checks the R2007 decompressor's branches on hand
 | R2007 page and section buffers | sizes them through uint and int casts, which wrap past 2 GB | refuses a buffer past 2 GB. Reading past the end of the file still gives zeros, as ACadSharp's stream does. |
 | ACAD_TABLE | its readers drop the templates of a value's object, a cell's style override and a content's format, so their handles are never resolved, and its content template ignores a block content's block; a content's attribute template throws when built | resolved and kept; attributes read and not kept. sample_AC1024's table A35 cells 1,3 and 1,4 hold my_block and *U25, as the twin's 340 has them. |
 | ACAD_TABLE, pre-R2010 cell | its text style override is read and dropped | kept as the cell's style override's text style |
+| Header handles, DIMLDRBLK | `DwgHeaderHandlesCollection.UpdateHeader` writes the leader arrow's block name into DimensionBlockName, over DIMBLK's | into `arrowBlockName`, which ACadSharp's own header maps to `$DIMLDRBLK` beside DimensionBlockName's `$DIMBLK`. No sample sets a leader arrow (its handle is 0 in all six), so none shows the difference. |
 
 The DWG keeps TDCREATE and TDUPDATE in universal time: the DWG's TDCREATE is the twin's $TDUCREATE, an hour before
 its local $TDCREATE. `cadheader.pg` says so where the dates are declared.
@@ -527,7 +528,8 @@ its local $TDCREATE. `cadheader.pg` says so where the dates are declared.
 - #90: where the std helper files went depended on the import graph. They are in `src/generated`, one copy.
 - #91: C# read an imported module-level `let` unqualified, so a module that read one declared a `let` of its own.
   Module functions and lets are now in a static class per module (`<Stem>Module`), and the types in namespaces that
-  follow the folders under `Mercator.Cad`.
+  follow the folders from the pgconfig's: `Mercator.Cad.Pg.Io.Dwg`. The `Pg` segment is the `pg/` folder; #101 asks
+  for a `sourceRoot` key to leave it out.
 - #92: `(Flags)(i32)(u16)x` did not parse. The classes reader casts in one expression.
 - #93: `T?` was refused for a type parameter. `Table<T>` has `get(name): T?` (ACadSharp's TryGetValue), in place
   of `indexOf` then `at`.
@@ -539,6 +541,44 @@ its local $TDCREATE. `cadheader.pg` says so where the dates are declared.
 - #98: a second import from the same module was ignored.
 - #99: TS refused an enum member named after a global. `CadValueType` and `GroupCodeValueType` have ACadSharp's
   `String` and `Date` again.
+
+Found on 0.10.9, open:
+- #101: C# emits a cross-namespace call inside a string interpolation as `{global::…}`, which C# reads as a format
+  (CS0103). `dxfreader.pg` builds the version's name in a local first.
+
+### 5.4 Our DXF reader (Stage 1, 2026-12-01)
+
+**The mapping.** ACadSharp reads most DXF groups through `DxfMap`, which reflects over its model's attributes. The port
+keeps the attributes and reads them through Polyglot's `Meta.members`, as Polyglot#83's PRD designed it (its D8,
+option F): `attributes.pg` declares `DxfCodeValue`, `DxfCollectionCodeValue`, `DxfSubClass` and `CadSystemVariable`, and
+`io/dxf/dxfmap.pg` builds each table once, in a module-level `let`. A member's value travels as a `DxfValue` case, one
+per member type, every enum as its `i32`. The alternative was a hand-written assign function per class: about 1,200
+mappings ACadSharp keeps in attributes, which the writer would need a second time.
+
+**What it reads so far** (`dxfreader.pg`, over `dxfstreamreader.pg`'s ASCII, binary and R12 binary readers):
+- The version and the encoding from the header: UTF-8 from R2007, `$DWGCODEPAGE` before it. R12 and earlier are refused.
+- The header: every variable of ACadSharp's header map, 249, through `CadHeader`'s `CadSystemVariable` attributes.
+  `CadHeader` gained the 15 it lacked: `$ACADVER` (a property over the version), `$ACADMAINTVER`, `$DWGCODEPAGE`,
+  `$LASTSAVEDBY`, `$MEASUREMENT`, `$TDUCREATE`, `$TDUUPDATE`, `$DIMLDRBLK`, `$DIMLTYPE`, `$DIMLTEX1`, `$DIMLTEX2` and the
+  four UCS names.
+- The classes.
+- The TABLES, BLOCKS, ENTITIES, OBJECTS and ACDSDATA sections are skipped; their readers come next.
+
+**How it is checked** (`dxfreader.test.ts`):
+- Hand-made files: the variables it holds and skips, a point, a name left empty, a handle, a duration, a value that
+  does not fit (a warning, and reading goes on), the class numbering, and the refused versions.
+- Each of the six twins' ASCII DXF: every header variable the header holds is compared with the file's text, over
+  1,200 values, and none differ.
+- The binary twin reads as the ASCII one, except what each save writes anew: `$VERSIONGUID`, `$HANDSEED`, and the update
+  dates and editing times, which differ by the second or two between the saves (2.001 s for R2007).
+- The classes match the DWG's, in the same order, except where AutoCAD writes the DXF otherwise:
+  - R2000's DXF names the data table class ACDBDATATABLE, as its OBJECTS section does, where the DWG has DATATABLE;
+  - from R2004 the DXF leaves out the ACDBPLACEHOLDER and LAYOUT classes;
+  - from R2007 it adds a DATATABLE class last, which the DWG does not have.
+
+**Found while checking:** the DXF writes `$DIMBLK` as BoxBlank, where the DWG points at the block record _BoxBlank and
+the DWG reader takes its name. ACadSharp does the same, so the two reads differ there too.
+
 
 ## 6. Scope by stage
 

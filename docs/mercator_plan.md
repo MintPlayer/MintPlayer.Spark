@@ -135,9 +135,17 @@ the stage (D25).
 - 2026-12-01, Polyglot 0.10.9 (MintPlayer/MintPlayer.Polyglot#100, P43), which fixes #85–#99.
   - `2606c9ed7`: the upgrade alone. The C# `class` option is gone, the TS std helpers moved to `src/generated`, and
     the 52 tests pass unchanged.
-  - The next commit removes the workarounds for #89 and #91–#99 (PRD §5.3).
+  - `2b8a01abc` removes the workarounds for #89 and #91–#99 (PRD §5.3).
+- 2026-12-01, the DXF reader, batch 1 (PRD §5.4): the stream readers, the header and the classes.
+  - The mapping goes through Polyglot's `Meta.members` over ACadSharp's attributes (`attributes.pg`), not hand-written
+    assign functions. `CadHeader` carries `CadSystemVariable` on every member ACadSharp maps, 249, 15 of them new.
+  - The six twins' header and classes read as the files have them, ASCII and binary.
+  - Also fixed: the DWG builder put DIMLDRBLK's block into `dimensionBlockName` (ACadSharp's defect); it is
+    `arrowBlockName` now.
+  - Polyglot#101 filed: a cross-namespace call in a C# string interpolation.
   - **NEXT:**
-    - Me: the DXF reader, then the writers, and S4's conformance.
+    - Me: the DXF reader's tables, blocks, entities and objects (the builder shared with the DWG reader), then the
+      writers, and S4's conformance.
     - The owner: S13 on a phone (PRD §9 item 8), when they are ready.
 
 ## Stage 0: foundations and spikes (PR 1, `feat/mercator-stage-0`)

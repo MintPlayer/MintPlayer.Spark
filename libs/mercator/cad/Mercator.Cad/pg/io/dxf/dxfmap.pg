@@ -1,0 +1,64 @@
+// ACadSharp's DxfMap and CadHeader.GetHeaderMap (IO/DXF/DxfMap.cs, CadSystemVariable.cs, Header/CadHeader.cs
+// @4ef6c6a, MIT; see libs/mercator/cad/NOTICE.md): the members the DXF reader and writer go by.
+//
+// Where ACadSharp differs:
+// - The tables come from Meta.members, which the compiler builds from the model's attributes; ACadSharp reflects
+//   over them at run time and caches the result. Each table here is built once, in a module-level let.
+// - A member's value travels as a DxfValue case: one case per member type, every enum as its i32.
+import { List, Map } from "std.collections"
+import { MetaMember } from "std.meta"
+import { CadSystemVariable } from "../../attributes"
+import { XY, XYZ } from "../../math/points"
+import { Color } from "../../color"
+import { ElapsedTime, JulianDate } from "../../time"
+import { CadHeader } from "../../header/cadheader"
+
+// A member's value, in the case of its type. An enum member is DxfInt.
+union DxfValue {
+  DxfReal(value: f64),
+  DxfShort(value: i16),
+  DxfInt(value: i32),
+  DxfLong(value: i64),
+  DxfHandle(value: i53),
+  DxfByte(value: u8),
+  DxfBool(value: bool),
+  DxfText(value: string),
+  DxfXY(value: XY),
+  DxfXYZ(value: XYZ),
+  DxfColor(value: Color),
+  DxfDate(value: JulianDate),
+  DxfSpan(value: ElapsedTime)
+}
+
+// CadHeader.GetHeaderMap: every header member with a system variable, in declaration order.
+let headerVariables: List<MetaMember<CadHeader, CadSystemVariable, DxfValue>> =
+  Meta.members<CadHeader, CadSystemVariable, DxfValue>()
+
+// The index of each variable's member in headerVariables, by its name ($ANGBASE).
+let headerVariableIndex: Map<string, i32> = indexHeaderVariables()
+
+fn indexHeaderVariables(): Map<string, i32> {
+  let index = Map<string, i32>()
+  for i in 0..headerVariables.count {
+    index.set(headerVariables[i].attr.name, i)
+  }
+  return index
+}
+
+// The member of the variable `name`, or null for a variable the header does not hold.
+fn headerVariable(name: string): MetaMember<CadHeader, CadSystemVariable, DxfValue>? {
+  let index = headerVariableIndex.get(name)
+  if index == null {
+    return null
+  }
+  return headerVariables[index]
+}
+
+// The names of the header's system variables, in declaration order.
+fn headerVariableNames(): List<string> {
+  let names = List<string>()
+  for member in headerVariables {
+    names.add(member.attr.name)
+  }
+  return names
+}

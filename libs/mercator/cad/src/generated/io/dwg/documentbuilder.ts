@@ -1647,7 +1647,7 @@ export class DwgDocumentBuilder {
         header.dimensionTextStyleName = this.entryName(handles.dimtxsty) ?? header.dimensionTextStyleName;
         header.currentDimensionStyleName = this.entryName(handles.dimstyle) ?? header.currentDimensionStyleName;
         header.dimensionBlockName = this.blockName(handles.dimblk) ?? header.dimensionBlockName;
-        header.dimensionBlockName = this.blockName(handles.dimldrblk) ?? header.dimensionBlockName;
+        header.arrowBlockName = this.blockName(handles.dimldrblk) ?? header.arrowBlockName;
         header.dimensionBlockNameFirst = this.blockName(handles.dimblk1) ?? header.dimensionBlockNameFirst;
         header.dimensionBlockNameSecond = this.blockName(handles.dimblk2) ?? header.dimensionBlockNameSecond;
     }

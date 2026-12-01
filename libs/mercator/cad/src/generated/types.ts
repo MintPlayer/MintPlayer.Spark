@@ -16,5 +16,16 @@ export function versionFromName(name: string): ACadVersion {
     }
     return ACadVersion.Unknown;
 }
+export function versionName(version: ACadVersion): string {
+    for (let i = 0, __end0 = acadVersionValues.length; i < __end0; i++) {
+        if (acadVersionValues[i] === version) {
+            return acadVersionNames[i].toUpperCase();
+        }
+    }
+    if (version === ACadVersion.Unknown) {
+        return "Unknown";
+    }
+    return `${(version | 0)}`;
+}
 export let acadVersionNames: string[] = ["mc0_0", "ac1_2", "ac1_4", "ac1_50", "ac2_10", "ac1002", "ac1003", "ac1004", "ac1006", "ac1009", "ac1012", "ac1014", "ac1015", "ac1018", "ac1021", "ac1024", "ac1027", "ac1032"];
 export let acadVersionValues: ACadVersion[] = [ACadVersion.MC0_0, ACadVersion.AC1_2, ACadVersion.AC1_4, ACadVersion.AC1_50, ACadVersion.AC2_10, ACadVersion.AC1002, ACadVersion.AC1003, ACadVersion.AC1004, ACadVersion.AC1006, ACadVersion.AC1009, ACadVersion.AC1012, ACadVersion.AC1014, ACadVersion.AC1015, ACadVersion.AC1018, ACadVersion.AC1021, ACadVersion.AC1024, ACadVersion.AC1027, ACadVersion.AC1032];

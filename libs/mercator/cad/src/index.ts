@@ -66,3 +66,7 @@ export * from './generated/document';
 export * from './generated/io/dwg/documentbuilder';
 export * from './generated/io/dwg/objectreader';
 export * from './generated/io/dwg/dwgreader';
+export * from './generated/attributes';
+export * from './generated/io/dxf/dxfstreamreader';
+export * from './generated/io/dxf/dxfmap';
+export * from './generated/io/dxf/dxfreader';

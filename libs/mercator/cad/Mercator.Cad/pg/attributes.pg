@@ -1,0 +1,41 @@
+// ACadSharp's DXF attributes and DxfReferenceType (Attributes/*.cs and DxfReferenceType.cs @4ef6c6a, MIT; see
+// libs/mercator/cad/NOTICE.md).
+//
+// They are Polyglot's Tier 2 attributes: the DXF reader and writer read them through Meta.members and
+// Meta.memberGroups, which the compiler resolves into tables of getters and setters. ACadSharp's DxfMap reflects over
+// its attributes at run time instead.
+//
+// Where ACadSharp differs:
+// - One declaration per attribute, so the codes are an array, and isName and the reference type are trailing
+//   arguments with defaults, where ACadSharp has a constructor per combination.
+
+// How the DXF refers to a member's value; flags.
+enum DxfReferenceType {
+  None = 0,
+  // The value is an object's handle.
+  Handle = 1,
+  // The value is an object's name.
+  Name = 2,
+  // The value is a collection's count.
+  Count = 4,
+  Optional = 8,
+  // The reader and the writer leave the member to code of their own.
+  Ignored = 16,
+  // The DXF holds the angle in degrees, the member in radians.
+  IsAngle = 32,
+  Unprocess = 64
+}
+
+// A member's DXF group codes: one, or one per coordinate of a point (10, 20, 30).
+attribute DxfCodeValue(codes: i32[], referenceType: DxfReferenceType = DxfReferenceType.None)
+
+// A collection's DXF group codes.
+attribute DxfCollectionCodeValue(codes: i32[], referenceType: DxfReferenceType = DxfReferenceType.None)
+
+// A class's DXF subclass marker (group 100). An empty subclass has the marker and no members of its own.
+attribute DxfSubClass(className: string, isEmpty: bool = false)
+
+// A header member's system variable ($ANGBASE) and its group codes. A name variable that the DXF leaves empty
+// keeps the member's value.
+attribute CadSystemVariable(
+  name: string, codes: i32[], isName: bool = false, referenceType: DxfReferenceType = DxfReferenceType.None)

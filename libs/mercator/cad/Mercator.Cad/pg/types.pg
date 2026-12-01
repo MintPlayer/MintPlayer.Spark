@@ -37,6 +37,19 @@ fn versionFromName(name: string): ACadVersion {
   return ACadVersion.Unknown
 }
 
+// ACadVersion.ToString: the version's name, "AC1032" or "MC0_0"; Unknown, or the number of an undeclared value.
+fn versionName(version: ACadVersion): string {
+  for i in 0..acadVersionValues.count {
+    if acadVersionValues[i] == version {
+      return acadVersionNames[i].toUpper()
+    }
+  }
+  if version == ACadVersion.Unknown {
+    return "Unknown"
+  }
+  return "${(i32)version}"
+}
+
 let acadVersionNames: string[] = [
   "mc0_0", "ac1_2", "ac1_4", "ac1_50", "ac2_10", "ac1002", "ac1003", "ac1004", "ac1006", "ac1009",
   "ac1012", "ac1014", "ac1015", "ac1018", "ac1021", "ac1024", "ac1027", "ac1032"
