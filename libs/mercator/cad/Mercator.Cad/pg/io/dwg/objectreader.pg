@@ -156,7 +156,7 @@ import {
 import {
   BreakFlowDirection, BreakOptionFlags, CellType, TableBreakHeight, TableBreakRowRange, TableCell, TableCellContent,
   TableCellContentGeometry, TableCellContentType, TableCellRange, TableCellStateFlags, TableColumn, TableContent,
-  TableCustomDataEntry, TableEntity, TableRow
+  TableCustomDataEntry, TableEntity, TableGeometry, TableGeometryCell, TableRow
 } from "../../entities/tableentity"
 import {
   CadDateTime, CadValue, CadValueType, CadValueUnitType, cadDateTimeFromSystemTime, cadDateTimeFromUnixSeconds,
@@ -171,7 +171,7 @@ import { DwgBitReader } from "./bitreader"
 import {
   CadAttributeTemplate, CadBlockRecordTemplate, CadBoundaryPathTemplate, CadDictionaryTemplate,
   CadCellStyleTemplate, CadContentFormatTemplate, CadTableCellContentTemplate, CadTableCellTemplate,
-  CadTableComponentTemplate, CadTableEntityTemplate, CadTableStyleTemplate, CadValueTemplate,
+  CadTableComponentTemplate, CadTableContentTemplate, CadTableEntityTemplate, CadTableStyleTemplate, CadValueTemplate,
   CadDictionaryWithDefaultTemplate, CadDimensionStyleTemplate, CadDimensionTemplate, CadEntityTemplate,
   CadGroupTemplate, CadHatchTemplate, CadInsertTemplate, CadLayerTemplate, CadLayoutTemplate, CadLeaderTemplate,
   CadLineTypeTemplate, CadMLeaderLineTemplate, CadMLeaderStyleTemplate, CadMLeaderTemplate, CadMLineStyleTemplate,
@@ -680,6 +680,10 @@ class DwgObjectReader {
       return this.readTableStyle()
     } else if name == "XRECORD" {
       return this.readXRecord()
+    } else if name == "TABLECONTENT" && this.r2010Plus {
+      return this.readTableContentObject()
+    } else if name == "TABLEGEOMETRY" && this.r2010Plus {
+      return this.readTableGeometry()
     }
     return this.readNotImplemented(dxfClass.isAnEntity, name, (i32)classNumber, name)
   }
@@ -3638,9 +3642,58 @@ class DwgObjectReader {
 
   // readTableEntity: the insert, then from R2010 the table content, else the cells of the older format and the
   // table's overrides, which are read and not kept, as in ACadSharp.
+  // A table's round-trip TABLECONTENT (from R2010; see documentbuilder.pg, applyRoundTripTables): the content as the
+  // table holds its own (20.4.99).
+  private fn readTableContentObject(): CadTemplate {
+    let content = TableContent()
+    let template = CadTableContentTemplate(content)
+    this.readCommonNonEntityData(template)
+    this.readTableContent(content, template)
+    return template
+  }
+
+  // A table's round-trip TABLEGEOMETRY (from R2010): its row, column and cell counts, then each cell as the table's
+  // cell holds it after its flag (readTableCell): its flags, width and height, a handle, and its contents' geometries.
+  private fn readTableGeometry(): CadTemplate {
+    let reader = this.objectReader
+    let geometry = TableGeometry()
+    let template = CadTemplate(geometry)
+    this.readCommonNonEntityData(template)
+    geometry.rowCount = reader.readBitLong()
+    geometry.columnCount = reader.readBitLong()
+    let cellCount = reader.readBitLong()
+    for i in 0..cellCount {
+      let cell = TableGeometryCell()
+      cell.flags = reader.readBitLong()
+      cell.width = reader.readBitDouble()
+      cell.height = reader.readBitDouble()
+      this.handleReference()
+      let contentCount = reader.readBitLong()
+      for j in 0..contentCount {
+        cell.contents.add(this.readCellContentGeometry())
+      }
+      geometry.cells.add(cell)
+    }
+    return template
+  }
+
+  private fn readCellContentGeometry(): TableCellContentGeometry {
+    let reader = this.objectReader
+    let geometry = TableCellContentGeometry()
+    geometry.distanceTopLeft = reader.read3BitDouble()
+    geometry.distanceCenter = reader.read3BitDouble()
+    geometry.contentWidth = reader.readBitDouble()
+    geometry.contentHeight = reader.readBitDouble()
+    geometry.width = reader.readBitDouble()
+    geometry.height = reader.readBitDouble()
+    geometry.flags = reader.readBitLong()
+    return geometry
+  }
+
   private fn readTableEntity(): CadTemplate {
     let table = TableEntity()
     let template = CadTableEntityTemplate(table)
+    this.builder.tableEntities.add(table)
     this.readInsertCommonData(template, table)
     this.readInsertCommonHandles(template)
     let reader = this.objectReader
@@ -3653,7 +3706,10 @@ class DwgObjectReader {
       } else {
         reader.readBit()
       }
-      this.readTableContent(table.content, template)
+      let contentTemplate = CadTableContentTemplate(table.content)
+      template.contentTemplate = contentTemplate
+      this.readTableContent(table.content, contentTemplate)
+      template.styleHandle = contentTemplate.styleHandle
       reader.readBitShort()
       table.horizontalDirection = reader.read3BitDouble()
       table.hasBreakData = reader.readBitLong() == 1
@@ -3855,7 +3911,7 @@ class DwgObjectReader {
       reader.readBitLong()
       let valueContent = TableCellContent()
       cell.contents.add(valueContent)
-      this.readCadValue(valueContent.cadValue, table)
+      this.readCadValue(valueContent.cadValue, table.valueTemplates)
     }
   }
 
@@ -3877,7 +3933,7 @@ class DwgObjectReader {
   }
 
   // readTableContent: the content of a table from R2010, without the common object data (20.4.97).
-  private fn readTableContent(content: TableContent, template: CadTableEntityTemplate) {
+  private fn readTableContent(content: TableContent, template: CadTableContentTemplate) {
     let reader = this.objectReader
     content.name = this.readVariableText()
     content.description = this.readVariableText()
@@ -3892,7 +3948,7 @@ class DwgObjectReader {
       let columnDataCount = reader.readBitLong()
       for j in 0..columnDataCount {
         let columnEntry = TableCustomDataEntry()
-        this.readCustomTableData(columnEntry, template)
+        this.readCustomTableData(columnEntry, template.valueTemplates)
         column.customDataCollection.add(columnEntry)
       }
       let columnStyle = CadCellStyleTemplate(column.cellStyleOverride)
@@ -3912,14 +3968,14 @@ class DwgObjectReader {
         let cell = TableCell()
         let cellTemplate = CadTableCellTemplate(cell)
         template.cellTemplates.add(cellTemplate)
-        this.readTableCell(cellTemplate, template)
+        this.readTableCell(cellTemplate, template.valueTemplates)
         row.cells.add(cell)
       }
       row.customData = reader.readBitLong()
       let rowDataCount = reader.readBitLong()
       for n in 0..rowDataCount {
         let rowEntry = TableCustomDataEntry()
-        this.readCustomTableData(rowEntry, template)
+        this.readCustomTableData(rowEntry, template.valueTemplates)
         row.customDataCollection.add(rowEntry)
       }
       let rowStyle = CadCellStyleTemplate(row.cellStyleOverride)
@@ -3948,7 +4004,7 @@ class DwgObjectReader {
   }
 
   // readTableCell: a cell from R2010.
-  private fn readTableCell(cellTemplate: CadTableCellTemplate, table: CadTableEntityTemplate) {
+  private fn readTableCell(cellTemplate: CadTableCellTemplate, values: List<CadValueTemplate>) {
     let reader = this.objectReader
     let cell = cellTemplate.cell
     cell.stateFlags = (TableCellStateFlags)reader.readBitLong()
@@ -3957,7 +4013,7 @@ class DwgObjectReader {
     let dataCount = reader.readBitLong()
     for i in 0..dataCount {
       let entry = TableCustomDataEntry()
-      this.readCustomTableData(entry, table)
+      this.readCustomTableData(entry, values)
       cell.customDataCollection.add(entry)
     }
     cell.hasLinkedData = reader.readBitLong() == 1
@@ -3974,7 +4030,7 @@ class DwgObjectReader {
       cell.contents.add(content)
       let contentTemplate = CadTableCellContentTemplate(content)
       cellTemplate.contentTemplates.add(contentTemplate)
-      this.readTableCellContent(contentTemplate, table)
+      this.readTableCellContent(contentTemplate, values)
     }
     let styleOverride = CadCellStyleTemplate(cell.styleOverride)
     cellTemplate.styleOverrideTemplate = styleOverride
@@ -3988,27 +4044,19 @@ class DwgObjectReader {
       let geometryFlags = reader.readBitLong()
       cellTemplate.unknownHandle = this.handleReference()
       if geometryFlags != 0 {
-        let geometry = TableCellContentGeometry()
-        geometry.distanceTopLeft = reader.read3BitDouble()
-        geometry.distanceCenter = reader.read3BitDouble()
-        geometry.contentWidth = reader.readBitDouble()
-        geometry.contentHeight = reader.readBitDouble()
-        geometry.width = reader.readBitDouble()
-        geometry.height = reader.readBitDouble()
-        geometry.flags = reader.readBitLong()
-        cell.geometry = geometry
+        cell.geometry = this.readCellContentGeometry()
       }
     }
   }
 
   // readTableCellContent: a value, a field or a block, its attributes (read and not kept: ACadSharp's template for
   // them throws when built) and its format.
-  private fn readTableCellContent(template: CadTableCellContentTemplate, table: CadTableEntityTemplate) {
+  private fn readTableCellContent(template: CadTableCellContentTemplate, values: List<CadValueTemplate>) {
     let reader = this.objectReader
     let contentType = reader.readBitLong()
     template.content.contentType = (TableCellContentType)contentType
     if contentType == 1 {
-      this.readCadValue(template.content.cadValue, table)
+      this.readCadValue(template.content.cadValue, values)
     } else if contentType == 2 {
       template.fieldHandle = this.handleReference()
     } else if contentType == 4 {
@@ -4030,13 +4078,13 @@ class DwgObjectReader {
   }
 
   // readCustomTableData: a named value (20.4.100).
-  private fn readCustomTableData(entry: TableCustomDataEntry, table: CadTableEntityTemplate) {
+  private fn readCustomTableData(entry: TableCustomDataEntry, values: List<CadValueTemplate>) {
     entry.name = this.readVariableText()
-    this.readCadValue(entry.value, table)
+    this.readCadValue(entry.value, values)
   }
 
   // readCadValue (20.4.98). A handle's object is found when the table is built.
-  private fn readCadValue(value: CadValue, table: CadTableEntityTemplate) {
+  private fn readCadValue(value: CadValue, values: List<CadValueTemplate>) {
     let reader = this.objectReader
     if this.r2007Plus {
       value.flags = reader.readBitLong()
@@ -4066,7 +4114,7 @@ class DwgObjectReader {
       } else if valueType == 0x40 {
         let valueTemplate = CadValueTemplate(value)
         valueTemplate.valueHandle = this.handleReference()
-        table.valueTemplates.add(valueTemplate)
+        values.add(valueTemplate)
       } else {
         throw Error("CadValue of type ${valueType} not implemented")
       }

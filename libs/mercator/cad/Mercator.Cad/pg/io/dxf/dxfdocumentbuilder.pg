@@ -6,6 +6,9 @@
 // - The model space entities are a list, where ACadSharp keeps a set; the block record template adds each entity once.
 // - No BuildEntities (DxfReader.ReadEntities), and no CreateDefaults, which DxfReaderConfiguration leaves off.
 // - The warnings name the objects by their DXF names, where ACadSharp prints the templates' .NET type names.
+// - From R2010 a table's content is its round-trip TABLECONTENT, with TABLEGEOMETRY's cell geometry, as in the DWG
+//   (documentbuilder.pg, applyRoundTripTables); ACadSharp builds the TABLECONTENT as an orphan and does not read the
+//   TABLEGEOMETRY.
 import { List } from "std.collections"
 import { ACadVersion } from "../../types"
 import { CadDictionary } from "../../cadobject"
@@ -50,6 +53,9 @@ class DxfDocumentBuilder : CadDocumentBuilder {
       this.assignOwner(template)
     }
     super.buildDocument()
+    if (i32)this.version >= (i32)ACadVersion.AC1024 {
+      this.applyRoundTripTables()
+    }
   }
 
   // BlockRecord.ModelSpace, for a file without one; its layout is not kept (see blockrecord.pg).

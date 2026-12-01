@@ -25,7 +25,7 @@ import {
 } from "../../entities/polyline"
 import { Shape } from "../../entities/shape"
 import { Face3D, Solid } from "../../entities/solid"
-import { TableContent, TableEntity } from "../../entities/tableentity"
+import { TableContent, TableEntity, TableGeometry } from "../../entities/tableentity"
 import { AttributeBase, AttributeDefinition, AttributeEntity, MText, TextEntity } from "../../entities/text"
 import { PdfUnderlay } from "../../entities/underlay"
 import { UnknownEntity } from "../../entities/unknownentity"
@@ -118,6 +118,8 @@ let solidDxfMap: DxfMap<Solid> = dxfMap(Meta.memberGroups<Solid, DxfCodeValue, D
 let face3DDxfMap: DxfMap<Face3D> = dxfMap(Meta.memberGroups<Face3D, DxfCodeValue, DxfValue, DxfSubClass>())
 let tableContentDxfMap: DxfMap<TableContent> =
   dxfMap(Meta.memberGroups<TableContent, DxfCodeValue, DxfValue, DxfSubClass>())
+let tableGeometryDxfMap: DxfMap<TableGeometry> =
+  dxfMap(Meta.memberGroups<TableGeometry, DxfCodeValue, DxfValue, DxfSubClass>())
 let tableEntityDxfMap: DxfMap<TableEntity> =
   dxfMap(Meta.memberGroups<TableEntity, DxfCodeValue, DxfValue, DxfSubClass>())
 let textEntityDxfMap: DxfMap<TextEntity> = dxfMap(Meta.memberGroups<TextEntity, DxfCodeValue, DxfValue, DxfSubClass>())

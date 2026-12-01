@@ -1,6 +1,7 @@
 // ACadSharp's DwgDocumentBuilder (IO/DWG/DwgDocumentBuilder.cs @4ef6c6a, MIT; see libs/mercator/cad/NOTICE.md): the
 // shared builder, plus the block records' BLOCK and ENDBLK and the header's current names, which a DWG file keeps as
-// handles. The dimension line types' names are resolved too, where ACadSharp leaves them.
+// handles. The dimension line types' names are resolved too, where ACadSharp leaves them, and from R2010 the tables
+// take their round-trip content (documentbuilder.pg, applyRoundTripTables), which ACadSharp does not read.
 import { List } from "std.collections"
 import { TableEntry } from "../../cadobject"
 import { BlockRecord } from "../../blocks/blockrecord"
@@ -29,6 +30,8 @@ class DwgDocumentBuilder : CadDocumentBuilder {
     this.buildDictionaries()
     super.buildDocument()
     this.updateHeader()
+    // The reader reads the tables' round-trip objects from R2010 only (objectreader.pg).
+    this.applyRoundTripTables()
   }
 
   // DwgHeaderHandlesCollection.UpdateHeader: the header's current names from the entries its handles point at.

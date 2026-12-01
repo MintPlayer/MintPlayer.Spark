@@ -295,12 +295,34 @@ class TableContent : FormattedTableData {
   override fn objectName(): string => "TABLECONTENT"
 }
 
-// A table: a block reference whose block draws the table, and the table content it was drawn from.
+// One cell of a TABLEGEOMETRY: its flags and size, and where each of its contents sits.
+class TableGeometryCell {
+  var flags: i32 = 0
+  var width: f64 = 0.0
+  var height: f64 = 0.0
+  let contents: List<TableCellContentGeometry> = List<TableCellContentGeometry>()
+}
+
+// Where a table's cells and their contents sit: AutoCAD's own TABLEGEOMETRY object, which a DXF from R2010 holds as a
+// table's round-trip data (ACAD_XREC_ROUNDTRIP), its cells row by row. The DWG keeps each cell's in the cell (the
+// table builder gives the DXF's cells theirs); the object itself is not the document's.
+[DxfSubClass("AcDbTableGeometry")]
+class TableGeometry : NonGraphicalObject {
+  var rowCount: i32 = 0
+  var columnCount: i32 = 0
+  let cells: List<TableGeometryCell> = List<TableGeometryCell>()
+
+  override fn objectType(): ObjectType => ObjectType.UNLISTED
+  override fn objectName(): string => "TABLEGEOMETRY"
+}
+
+// A table: a block reference whose block draws the table, and the table content it was drawn from. The content is the
+// table's own: from R2010 a DXF's is its round-trip TABLECONTENT object, which the table then embeds (no handle).
 [DxfSubClass("AcDbTable")]
 class TableEntity : Insert {
   let breakData: TableBreakData = TableBreakData()
   let breakRowRanges: List<TableBreakRowRange> = List<TableBreakRowRange>()
-  let content: TableContent = TableContent()
+  var content: TableContent = TableContent()
   // ACadSharp's HasBreadData.
   var hasBreakData: bool = false
   [DxfCodeValue([11, 21, 31])]

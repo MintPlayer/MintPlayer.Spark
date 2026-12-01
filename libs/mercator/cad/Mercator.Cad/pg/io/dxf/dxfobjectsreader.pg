@@ -33,6 +33,7 @@
 // - A multiline style's 62 after an element's 49 is the element's color (readMLineStyle).
 import { Bytes } from "std.binary"
 import "std.strings"
+import { ACadVersion } from "../../types"
 import { XYZ } from "../../math/points"
 import { Color } from "../../color"
 import { LineWeightType } from "../../lineweight"
@@ -53,25 +54,40 @@ import {
   XRecordPoint, XRecordReal, XRecordString, XRecordValue
 } from "../../objects/xrecord"
 import { NotificationType } from "../notification"
+import { TableContent, TableGeometry } from "../../entities/tableentity"
 import {
   CadDictionaryTemplate, CadDictionaryWithDefaultTemplate, CadGroupTemplate, CadLayoutTemplate, CadMLeaderStyleTemplate,
-  CadMLineStyleTemplate, CadSortEntitiesTableTemplate, CadTableStyleTemplate, CadTemplate, CadXRecordTemplate,
-  MLineStyleElementTemplate, SortEntryTemplate
+  CadMLineStyleTemplate, CadSortEntitiesTableTemplate, CadTableContentTemplate, CadTableStyleTemplate, CadTemplate,
+  CadXRecordTemplate, MLineStyleElementTemplate, SortEntryTemplate
 } from "../documentbuilder"
 import { DxfMap } from "./dxfmap"
 import {
   acdbPlaceHolderDxfMap, bookColorDxfMap, cadDictionaryDxfMap, cadDictionaryWithDefaultDxfMap, dictionaryVariableDxfMap,
   groupDxfMap, imageDefinitionDxfMap, imageDefinitionReactorDxfMap, layoutDxfMap, mLineStyleDxfMap,
   multiLeaderStyleDxfMap, pdfUnderlayDefinitionDxfMap, plotSettingsDxfMap, rasterVariablesDxfMap, scaleDxfMap,
-  tableStyleDxfMap, xRecordDxfMap
+  tableContentDxfMap, tableGeometryDxfMap, tableStyleDxfMap, xRecordDxfMap
 } from "./dxfmaps"
+import { DxfTableContentReader } from "./dxftablecontentreader"
 import { DxfDocumentBuilder } from "./dxfdocumentbuilder"
 import { DxfStreamReader, DxfValueKind } from "./dxfstreamreader"
 import { DxfSectionReaderBase, withCoordinate2, withCoordinate3 } from "./dxfsectionreader"
 
 class DxfObjectsSectionReader : DxfSectionReaderBase {
+  // The R2010 table objects' reader (TABLECONTENT, TABLEGEOMETRY), made when the first one comes.
+  private var tableReader: DxfTableContentReader? = null
+
   constructor(reader: DxfStreamReader, builder: DxfDocumentBuilder) {
     super(reader, builder)
+  }
+
+  private fn tables(): DxfTableContentReader {
+    let existing = this.tableReader
+    if existing != null {
+      return existing
+    }
+    let created = DxfTableContentReader(this)
+    this.tableReader = created
+    return created
   }
 
   // Read: each object until ENDSEC. An object that fails is dropped from where it failed, up to the next 0.
@@ -205,6 +221,22 @@ class DxfObjectsSectionReader : DxfSectionReaderBase {
       let xRecord = XRecord()
       let template = CadXRecordTemplate(xRecord)
       return this.readObjectCodes(template, xRecordDxfMap, () => this.readXRecord(template, xRecord))
+    }
+    // From R2010 only: before it the DWG holds a table in the older format, which the table's own groups give, so its
+    // round-trip objects are not applied (dxfdocumentbuilder.pg) and read as unknown objects. Before R2007 their values
+    // have no end marker (304) either.
+    let roundTripTables = (i32)this.builder.version >= (i32)ACadVersion.AC1024
+    if name == "TABLECONTENT" && roundTripTables {
+      let content = TableContent()
+      let template = CadTableContentTemplate(content)
+      let tables = this.tables()
+      return this.readObjectCodes(template, tableContentDxfMap, () => tables.readTableContentCodes(template))
+    }
+    if name == "TABLEGEOMETRY" && roundTripTables {
+      let geometry = TableGeometry()
+      let tables = this.tables()
+      return this.readObjectCodes(CadTemplate(geometry), tableGeometryDxfMap,
+        () => tables.readTableGeometryCodes(geometry))
     }
     return this.readUnknownObject(name)
   }

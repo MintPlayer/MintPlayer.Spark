@@ -122,6 +122,12 @@ fn xRecordHandle(value: XRecordValue): i53? => match value {
   _ => null
 }
 
+// The text of a string value; null for any other value.
+fn xRecordText(value: XRecordValue): string? => match value {
+  XRecordString(value) => value,
+  _ => null
+}
+
 // One group of an XRecord: its DXF code and value.
 class XRecordEntry {
   let code: i32

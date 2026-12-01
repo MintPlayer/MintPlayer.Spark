@@ -41,7 +41,7 @@ import { UCS, VPort, View } from "../tables/views"
 import { MLineStyle, MLineStyleElement } from "../objects/mlinestyle"
 import { Layout } from "../objects/layout"
 import { Group } from "../objects/group"
-import { XRecord, XRecordEntry, xRecordHandle } from "../objects/xrecord"
+import { XRecord, XRecordEntry, xRecordHandle, xRecordText } from "../objects/xrecord"
 import { MultiLeaderStyle } from "../objects/multileaderstyle"
 import {
   TableCellBorder, TableCellStyle, TableContentFormat, TableStyle, tableDataCellStyleName, tableHeaderCellStyleName,
@@ -49,7 +49,7 @@ import {
 } from "../objects/tablestyle"
 import { CadValue, CadValueType, CadValueObject } from "../cadvalue"
 import {
-  CellType, TableCell, TableCellContent, TableComponent, TableEntity, makeBlockCellContent
+  CellType, TableCell, TableCellContent, TableComponent, TableContent, TableEntity, TableGeometry, makeBlockCellContent
 } from "../entities/tableentity"
 import { BookColor, SortEntitiesTable } from "../objects/smallobjects"
 import { Entity } from "../entities/entity"
@@ -1208,6 +1208,8 @@ class CadTableEntityTemplate : CadInsertTemplate {
   var blockOwnerHandle: i53? = null
   // The DXF's cell being read: the last one createCell made.
   var currentCellTemplate: CadTableCellTemplate? = null
+  // From R2010 the DWG's table content, read with the table (not a document object of its own).
+  var contentTemplate: CadTableContentTemplate? = null
   private var currentCellIndex: i32 = 0
 
   constructor(table: TableEntity) {
@@ -1254,19 +1256,64 @@ class CadTableEntityTemplate : CadInsertTemplate {
       builder.notify(NotificationType.Warning,
         "[TableStyle] ${dwgHandleText(this.styleHandle)} not found for table with handle ${this.table.handle}")
     }
-    for cellTemplate in this.cellTemplates {
-      cellTemplate.build(builder)
+    buildTableContentParts(builder, this.table.style, this.cellTemplates, this.componentTemplates, this.valueTemplates,
+      this.cellStyleTemplate)
+    let content = this.contentTemplate
+    if content != null {
+      buildTableContentParts(builder, this.table.style, content.cellTemplates, content.componentTemplates,
+        content.valueTemplates, content.cellStyleTemplate)
     }
-    for component in this.componentTemplates {
-      component.build(builder, this.table.style)
+  }
+}
+
+// What a table content's cells, rows, columns, values and own cell style refer to; a row or column takes its cell
+// style from the table style by its ID.
+fn buildTableContentParts(builder: CadDocumentBuilder, style: TableStyle, cellTemplates: List<CadTableCellTemplate>,
+  componentTemplates: List<CadTableComponentTemplate>, valueTemplates: List<CadValueTemplate>,
+  cellStyleTemplate: CadCellStyleTemplate?) {
+  for cellTemplate in cellTemplates {
+    cellTemplate.build(builder)
+  }
+  for component in componentTemplates {
+    component.build(builder, style)
+  }
+  for valueTemplate in valueTemplates {
+    valueTemplate.build(builder)
+  }
+  if cellStyleTemplate != null {
+    cellStyleTemplate.build(builder)
+  }
+}
+
+// A table content: its cells, rows and columns, values, own cell style, fields and table style (DXF 340). A
+// TABLECONTENT object's (the round-trip data of a table, in the DXF and the DWG), or from R2010 a DWG table's own,
+// which its table template builds.
+class CadTableContentTemplate : CadTemplate {
+  let content: TableContent
+  let cellTemplates: List<CadTableCellTemplate> = List<CadTableCellTemplate>()
+  let componentTemplates: List<CadTableComponentTemplate> = List<CadTableComponentTemplate>()
+  let fieldHandles: List<i53> = List<i53>()
+  let valueTemplates: List<CadValueTemplate> = List<CadValueTemplate>()
+  var cellStyleTemplate: CadCellStyleTemplate? = null
+  var styleHandle: i53? = null
+
+  constructor(content: TableContent) {
+    super(content)
+    this.content = content
+  }
+
+  override fn buildCore(builder: CadDocumentBuilder) {
+    super.buildCore(builder)
+    let styleTemplate = builder.tableStyleTemplate(this.styleHandle)
+    if styleTemplate != null {
+      this.content.style = styleTemplate.tableStyle
+      styleTemplate.build(builder)
+    } else if (this.styleHandle ?? 0) != 0 {
+      builder.notify(NotificationType.Warning,
+        "[TableStyle] ${dwgHandleText(this.styleHandle)} not found for table content with handle ${this.content.handle}")
     }
-    for valueTemplate in this.valueTemplates {
-      valueTemplate.build(builder)
-    }
-    let cellStyle = this.cellStyleTemplate
-    if cellStyle != null {
-      cellStyle.build(builder)
-    }
+    buildTableContentParts(builder, this.content.style, this.cellTemplates, this.componentTemplates,
+      this.valueTemplates, this.cellStyleTemplate)
   }
 }
 
@@ -1864,6 +1911,8 @@ open class CadDocumentBuilder {
   var initialHandSeed: i53 = 0
   // The data storage the reader found (ACDSDATA, AcDsPrototype_1b); null when the file has none.
   var dataStorage: CadFileDataStorage? = null
+  // The tables read, for their round-trip content (applyRoundTripTables).
+  let tableEntities: List<TableEntity> = List<TableEntity>()
   private let templates: Map<i53, CadTemplate> = Map<i53, CadTemplate>()
   private let dictionaryTemplates: List<CadDictionaryTemplate> = List<CadDictionaryTemplate>()
   private let tableTemplates: Map<i53, CadTableTemplate> = Map<i53, CadTableTemplate>()
@@ -2050,6 +2099,78 @@ open class CadDocumentBuilder {
     }
     for template in this.objectTemplates {
       template.build(this)
+    }
+  }
+
+  // The tables' round-trip content, which a format's builder applies from R2010, after the document is built. AutoCAD
+  // keeps a table's full content as round-trip data, in the DXF and the DWG alike: the table's extension dictionary has
+  // an ACAD_XREC_ROUNDTRIP record whose ACAD_ROUNDTRIP_2008_TABLE_ENTITY names its TABLECONTENT (360) and TABLEGEOMETRY
+  // (361). The DXF writes only the older format's groups beside it; the DWG's table holds its own content, in which a
+  // cell with several contents is one anonymous block (sample_AC1024's *U25: the two blocks and the text of the
+  // round-trip's cell) and a merged cell keeps an empty content. The content becomes the table's, embedded (no handle,
+  // the table its owner), and each cell takes its first content's geometry, the cells row by row. ACadSharp reads
+  // neither object, but the DXF's TABLECONTENT, which it builds as an orphan. Before R2010 both formats hold the older
+  // format, which the tables' own data give, so the round-trip objects are not read.
+  fn applyRoundTripTables() {
+    for table in this.tableEntities {
+      this.applyRoundTripTable(table)
+    }
+  }
+
+  private fn applyRoundTripTable(table: TableEntity) {
+    let dictionary = table.xDictionary
+    if dictionary == null {
+      return
+    }
+    let roundTrip = dictionary.get("ACAD_XREC_ROUNDTRIP") as XRecord
+    if roundTrip == null {
+      return
+    }
+    var inTable = false
+    var content: TableContent? = null
+    var geometry: TableGeometry? = null
+    for entry in roundTrip.entries {
+      if entry.code == 102 {
+        inTable = xRecordText(entry.value) == "ACAD_ROUNDTRIP_2008_TABLE_ENTITY"
+        continue
+      }
+      if !inTable {
+        continue
+      }
+      let reference = entry.reference
+      if entry.code == 360 && reference is TableContent found {
+        content = found
+      } else if entry.code == 361 && reference is TableGeometry found {
+        geometry = found
+      }
+    }
+    if content == null {
+      return
+    }
+    content.handle = 0
+    content.owner = table
+    table.content = content
+    if geometry != null {
+      this.applyTableGeometry(table, geometry)
+    }
+  }
+
+  private fn applyTableGeometry(table: TableEntity, geometry: TableGeometry) {
+    var index = 0
+    for row in table.content.rows {
+      for cell in row.cells {
+        if index < geometry.cells.count {
+          let cellGeometry = geometry.cells[index]
+          if cellGeometry.contents.count > 0 {
+            cell.geometry = cellGeometry.contents[0]
+          }
+        }
+        index += 1
+      }
+    }
+    if index != geometry.cells.count {
+      this.notify(NotificationType.Warning,
+        "Table geometry with ${geometry.cells.count} cells for table ${table.handle} with ${index} cells")
     }
   }
 

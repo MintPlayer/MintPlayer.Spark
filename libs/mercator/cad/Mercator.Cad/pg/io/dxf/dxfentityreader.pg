@@ -36,7 +36,6 @@
 // - A text read through the map has its caret escapes undone, a tolerance's line breaks among them (rawText).
 // - An MTEXT's background transparency (441) is the percentage the DWG holds.
 // - A shape's name (2) is kept as its name (Shape.shapeName), not looked up as a text style's.
-import { Bytes } from "std.binary"
 import { List, Set } from "std.collections"
 import { Math } from "std.math"
 import "std.strings"
@@ -81,17 +80,14 @@ import {
 } from "../../entities/tableentity"
 import { CellAlignmentType, CellOverrideFlags, TableStyle } from "../../objects/tablestyle"
 import { LineWeightType } from "../../lineweight"
-import {
-  CadValue, CadValueData, CadValueDate, CadValueDouble, CadValueLong, CadValuePoint2D, CadValuePoint3D, CadValueString,
-  CadValueType, cadDateTimeFromSystemTime, cadValuePoint, cadValueText
-} from "../../cadvalue"
+import { CadValueString, CadValueType, cadValueText } from "../../cadvalue"
 import { DxfCodeValue, DxfSubClass } from "../../attributes"
 import {
   CadAttributeTemplate, CadBlockEntityTemplate, CadBlockRecordTemplate, CadBoundaryPathTemplate, CadDimensionTemplate,
   CadEntityTemplate, CadHatchTemplate,
   CadInsertTemplate, CadLeaderTemplate, CadMLeaderLineTemplate, CadMLeaderTemplate, CadMLineTemplate,
   CadModelerGeometryTemplate, CadPolyLineTemplate, CadShapeTemplate, CadTableEntityTemplate, CadTextEntityTemplate,
-  CadToleranceTemplate, CadUnderlayTemplate, CadValueTemplate, CadViewportTemplate, CadWipeoutBaseTemplate
+  CadToleranceTemplate, CadUnderlayTemplate, CadViewportTemplate, CadWipeoutBaseTemplate
 } from "../documentbuilder"
 import { DxfClassMap, DxfMap, DxfValue, dxfClassMap } from "./dxfmap"
 import {
@@ -106,7 +102,7 @@ import {
   vertexFaceMeshDxfMap, vertexFaceRecordDxfMap, viewportDxfMap, wipeoutDxfMap, xLineDxfMap
 } from "./dxfmaps"
 import { DxfDocumentBuilder } from "./dxfdocumentbuilder"
-import { DxfStreamReader, dxfDegreesToRadians, joinChunks } from "./dxfstreamreader"
+import { DxfStreamReader, dxfDegreesToRadians } from "./dxfstreamreader"
 import { DxfSectionReaderBase } from "./dxfsectionreader"
 import {
   ExtendedDataCoordinate, ExtendedDataInteger16, ExtendedDataLayer, ExtendedDataReal, ExtendedDataRecord,
@@ -133,10 +129,6 @@ let multiLeaderRootClassMap: DxfClassMap<MultiLeaderLeaderRoot> =
   dxfClassMap(Meta.memberGroups<MultiLeaderLeaderRoot, DxfCodeValue, DxfValue, DxfSubClass>(), "LeaderRoot")
 let multiLeaderLineClassMap: DxfClassMap<MultiLeaderLeaderLine> =
   dxfClassMap(Meta.memberGroups<MultiLeaderLeaderLine, DxfCodeValue, DxfValue, DxfSubClass>(), "LeaderLine")
-// A table value's map (readCadValue's DxfClassMap.Create(value.GetType(), "CadValue")).
-let cadValueClassMap: DxfClassMap<CadValue> =
-  dxfClassMap(Meta.memberGroups<CadValue, DxfCodeValue, DxfValue, DxfSubClass>(), "CadValue")
-
 // The dimension markers that name a class (readDimension's switch, less AcDbDimension).
 fn isDimensionClassMarker(marker: string): bool => marker == alignedDimensionMarker
   || marker == "AcDbDiametricDimension" || marker == "AcDb2LineAngularDimension"
@@ -405,6 +397,7 @@ abstract class DxfEntityReaderBase : DxfSectionReaderBase {
     if name == tableDxfName {
       let table = TableEntity()
       let template = CadTableEntityTemplate(table)
+      this.builder.tableEntities.add(table)
       return this.readEntityCodes(template, table, tableEntityDxfMap, () => this.readTableCodes(template, table))
     }
     return this.readUnknownEntity(name)
@@ -620,70 +613,6 @@ abstract class DxfEntityReaderBase : DxfSectionReaderBase {
     } else {
       value.setTypedValue(CadValueString((cadValueText(value.value) ?? "") + text), CadValueType.String)
     }
-  }
-
-  // readCadValue: a value, from its 301 group up to its 304; its object by handle. A date's bytes (310, 92 their
-  // size), which ACadSharp passes over, are the DWG's SYSTEMTIME: the R2007+ twins' date cell is 2024-11-15 in both.
-  fn readCadValue(value: CadValue): CadValueTemplate {
-    this.reader.readNext()
-    let template = CadValueTemplate(value)
-    let chunks = List<Bytes>()
-    while this.reader.code != 304 {
-      let code = this.reader.code
-      if code == 310 {
-        let chunk = this.reader.valueAsBinaryChunk()
-        if chunk != null {
-          chunks.add(chunk)
-        }
-      } else if code == 92 {
-        // The size of the bytes, which the chunks give.
-      } else if code == 1 {
-        value.setValue(CadValueString(this.reader.valueAsString()))
-      } else if code == 2 {
-        value.setValue(CadValueString((cadValueText(value.value) ?? "") + this.reader.valueAsString()))
-      } else if code == 11 {
-        value.setValue(CadValuePoint3D(XYZ(this.reader.valueAsDouble(), 0.0, 0.0)))
-      } else if code == 21 {
-        let point = cadValuePoint(value.value)
-        if point == null {
-          throw Error("Object reference not set to an instance of an object.")
-        }
-        // IVector keeps its dimension: a 2D point stays 2D until SetValue converts it.
-        let y = this.reader.valueAsDouble()
-        if isPoint2DValue(value.value) {
-          value.setValue(CadValuePoint2D(XY(point.x, y)))
-        } else {
-          value.setValue(CadValuePoint3D(XYZ(point.x, y, point.z)))
-        }
-      } else if code == 31 {
-        let point = cadValuePoint(value.value)
-        if point == null {
-          throw Error("Object reference not set to an instance of an object.")
-        }
-        value.setValue(CadValuePoint3D(XYZ(point.x, point.y, this.reader.valueAsDouble())))
-      } else if code == 90 {
-        value.valueType = (CadValueType)this.reader.valueAsInt()
-      } else if code == 91 {
-        value.setValue(CadValueLong(this.reader.valueAsInt()))
-      } else if code == 93 {
-        value.flags = this.reader.valueAsInt()
-      } else if code == 140 {
-        value.setValue(CadValueDouble(this.reader.valueAsDouble()))
-      } else if code == 330 {
-        template.valueHandle = this.reader.valueAsHandle()
-      } else if !this.tryAssignCurrentValue(value, cadValueClassMap) {
-        this.builder.notify(NotificationType.None,
-          "Unhandled dxf code ${code} value ${this.reader.valueAsString()} at readCadValue method.")
-      }
-      this.reader.readNext()
-    }
-    if value.valueType == CadValueType.Date && chunks.count > 0 {
-      let date = cadDateTimeFromSystemTime(joinChunks(chunks))
-      if date != null {
-        value.value = CadValueDate(date)
-      }
-    }
-    return template
   }
 
   // readEntity's default: an entity of a type the reader does not have. A type the CLASSES section lists gets a
@@ -2177,17 +2106,6 @@ fn addStringContent(cell: TableCell): TableCellContent {
   content.cadValue.valueType = CadValueType.String
   cell.contents.add(content)
   return content
-}
-
-// Whether a value is a 2D point.
-fn isPoint2DValue(data: CadValueData?): bool {
-  if data == null {
-    return false
-  }
-  return match data {
-    CadValuePoint2D(point) => true,
-    _ => false
-  }
 }
 
 // A point with the coordinate of a Y (2x) or Z (3x) code set.
