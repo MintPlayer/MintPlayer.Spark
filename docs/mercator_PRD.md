@@ -750,6 +750,9 @@ the twin checks below hold with no ACadSharp allowance left. The tables fixed th
   (and a CELLSTYLEMAP does the same for a table style's cell styles, `format: r2010 cell styles` above). Neither
   ACadSharp nor this reader applies them, so 4,293 leaves of the three R2010+ twins' tables differ
   (`dxf: r2010 table content`): cell styles, content formats, margins, merged ranges, geometry and custom data.
+  They are read on this branch before its pull request is squashed (owner, 2026-12-01: "You can fix them
+  on-the-fly. But make sure the table-fixes will end up on this branch eventually before we squash the
+  pull-request").
 
 **The typed design for a late class** (step 3b). ACadSharp reads a DIMENSION, POLYLINE or VERTEX into a placeholder and
 swaps in each class its groups name, growing the entity's map as the markers come. Our maps are typed by their class, so
