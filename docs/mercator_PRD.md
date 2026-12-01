@@ -593,7 +593,25 @@ of its own in the section readers.
   `$LASTSAVEDBY`, `$MEASUREMENT`, `$TDUCREATE`, `$TDUUPDATE`, `$DIMLDRBLK`, `$DIMLTYPE`, `$DIMLTEX1`, `$DIMLTEX2` and the
   four UCS names.
 - The classes.
-- The TABLES, BLOCKS, ENTITIES, OBJECTS and ACDSDATA sections are skipped; their readers come next.
+- The TABLES section (`ee2802d09`): `dxfsectionreader.pg` ports ACadSharp's `DxfSectionReaderBase`, with the class-map
+  assignment that follows `DxfProperty.SetValue`'s rules, and `dxftablesreader.pg` reads the nine tables, one function
+  per table. A TABLE outside the TABLES section is recovered, with ACadSharp's warning. The document is now built
+  through `DxfDocumentBuilder`.
+- The BLOCKS, ENTITIES, OBJECTS and ACDSDATA sections are skipped; their readers come next.
+
+**Four ACadSharp defects in the tables**, each found by comparing the twins' DXF with their DWG. Ours read the DXF as
+the DWG; ACadSharp's do not:
+1. **A DIMSTYLE's omitted groups.** AutoCAD's DXF leaves out every DIMSTYLE group that equals AutoCAD's own (imperial)
+   default. In the six twins, 36 records omit groups, and each omitted group has one DWG value. ACadSharp starts the
+   record from its model's defaults, so it reads Standard's DIMGAP as 0.625 where the DWG has 0.09, and 14 more groups
+   likewise. Ours starts from AutoCAD's (`setDxfOmittedDimensionDefaults`).
+2. **A layer's plot style.** ACadSharp's DXF reader sets `PlotStyleName` from 390, but its DWG reader drops the handle.
+   Our DWG reader keeps it, and the twins agree.
+3. **A line type segment's style (340).** ACadSharp's DXF reader passes over it, so its segments have no style where
+   the DWG has Standard or the shape file's.
+4. **A block record's preview.** The preview comes as 310 chunks of 127 bytes. ACadSharp's mapper sets the property
+   once per chunk, so it keeps only the last: 72 of my_block_v2's 4136 bytes, which the file holds as 33 chunks. Ours
+   joins them (`appendBytes`), as ACadSharp's own `readByteEntries` does elsewhere.
 
 **How it is checked** (`dxfreader.test.ts`):
 - Hand-made files: the variables it holds and skips, a point, a name left empty, a handle, a duration, a value that
@@ -606,6 +624,20 @@ of its own in the section readers.
   - R2000's DXF names the data table class ACDBDATATABLE, as its OBJECTS section does, where the DWG has DATATABLE;
   - from R2004 the DXF leaves out the ACDBPLACEHOLDER and LAYOUT classes;
   - from R2007 it adds a DATATABLE class last, which the DWG does not have.
+- The tables (`dxftables.test.ts`):
+  - **Hand-made files:** an orphan TABLE, and a DIMSTYLE with omitted groups.
+  - **The six twins:** every entry of the nine tables is compared with the DWG's, field by field, 632 entries in all.
+    Only these differences are allowed, each inherent to the files:
+    - the order in which the DWG reader adds *Model_Space, *Paper_Space, ByBlock and ByLayer;
+    - ACAD_SPLINE_DATA, which only the DWGs before AC1027 register;
+    - *U17 against my-dynamic-block before AC1024, until BLOCKS is read;
+    - flag 64, which the R2000 and R2004 DWGs set on every entry;
+    - DIMMZF and DIMALTMZF, which have no DXF group;
+    - true colours, which a DIMSTYLE's DXF keeps as an ACI only;
+    - bit 8 of a text segment's flags;
+    - a null preview against no bytes;
+    - the BLOCKS section's entities;
+    - 29 handles that the separate saves numbered differently.
 
 **Found while checking:** the DXF writes `$DIMBLK` as BoxBlank, where the DWG points at the block record _BoxBlank and
 the DWG reader takes its name. ACadSharp does the same, so the two reads differ there too.

@@ -163,21 +163,51 @@ the stage (D25).
     order and members, less what PRD §5.4 lists.
   - Polyglot#102 filed (an unqueried attribute's TypeScript import) and worked around; #103 filed (the maps' setter
     size, 435 KB minified).
+  - ~~**NEXT:** me: the TABLES section, then BLOCKS, ENTITIES and OBJECTS.~~ Carried into the entry below.
+- 2026-12-01, generated files are never committed (owner: "all generated files need to be gitignored everywhere").
+  - `f0d02404e`: Mercator's TypeScript twin, `libs/mercator/cad/src/generated`, is gitignored.
+    - The Nx target `@mintplayer/mercator-cad:generate` writes it, through `tools/polyglot-generate.mjs` with the CLI
+      that `Mercator.Cad.csproj` pins.
+    - The library's new `build` (a type-check) and its `test` depend on that target. The app's build reaches it
+      through `^build`, and its serve through `^generate`.
+    - The library has `implicitDependencies: ["Mercator.Cad"]`, so a `.pg` change still makes it affected.
+    - CI's freshness check is gone.
+  - `042087384` and `ecb685baa` did the same for the GS1 twin in ng-spark, on this branch, as the owner chose.
+    - The versioning engine counted only ng-spark's own folder as its inputs, so it gained
+      `versioning.packages.<id>.inputs`. Without it, a GS1 `.pg`-only fix would not have released ng-spark.
+  - Regenerating each twin from an empty folder gave the committed files byte for byte.
+  - Rules: CLAUDE.md, "Generated files are never committed".
+- 2026-12-01, the DXF reader, batch 2, step 3a: the TABLES section (`ee2802d09`, PRD §5.4).
+  - The section reader base, the nine table readers, the orphan TABLE recovery, and the document built through
+    `DxfDocumentBuilder`.
+  - The twin comparison found four ACadSharp defects (PRD §5.4) and fixes them:
+    - DIMSTYLE's omitted AutoCAD defaults;
+    - the layer plot style the DWG reader drops;
+    - the line type segment style;
+    - the block record preview cut to its last 310 chunk.
+  - `dxftables.test.ts` compares all 632 table entries of the six twins with their DWG. It allows only the
+    differences inherent to the files.
+  - Polyglot#104 filed: TypeScript keeps a field narrowed across a method call (TS2367). Worked around with a local.
 - **NEXT:**
   - Me: the DXF reader's remaining sections, in ACadSharp's order (`DxfReader.read`, `DxfSectionReaderBase` and its
     subclasses, `DxfDocumentBuilder`):
     1. ~~Split the builder.~~ Done, `2c203213c`.
     2. ~~The DXF attributes on the model, read through `Meta.memberGroups`.~~ Done, `b714efe52`.
-    3. TABLES, then BLOCKS, ENTITIES and OBJECTS, with ACadSharp's per-type special cases and its orphan TABLE
-       recovery; `skipSection` goes when the last one lands.
-       - First, a generic `tryAssignCurrentValue` over a `DxfMap<T>`: a point's coordinate by its code, a colour from
-         62/63 or 420/421, degrees to radians for `IsAngle`, nothing for handles and names, a count consumed.
-       - Then the reader can wire `DxfDocumentBuilder` in.
-       - The typed maps need a design wherever ACadSharp picks the class late: the dimension placeholder, the polyline
-         and vertex subclass maps, and the parts' `DxfClassMap`s (a table cell, a multileader's context data), named
-         as ACadSharp's readers name them.
+    3. The sections, with ACadSharp's per-type special cases; `skipSection` goes when the last one lands.
+       - a. ~~TABLES, with the orphan TABLE recovery.~~ Done, `ee2802d09`.
+       - b. BLOCKS and ENTITIES:
+         - the entity templates' layer and line type by name, with ACadSharp's "Layer … not found in the LAYER
+           table, created" path;
+         - unknown entities;
+         - a typed design wherever ACadSharp picks the class late: the dimension placeholder, the polyline and vertex
+           subclass maps, and the parts' `DxfClassMap`s (a table cell, a multileader's context data).
+       - c. OBJECTS: the layout and plot settings validations, the sort table's 330, the modeler geometry's Guid in
+         code 2.
+       - d. ACDSDATA.
     4. Check: each twin's DXF reads to the same model as its DWG, allowing what PRD §5.3 lists as differences
-       between the twins.
+       between the twins. The tables are checked already (`dxftables.test.ts`).
+  - Whether to file the four table defects on ACadSharp: the owner's call. Each would end with "Authored by Claude
+    Code".
   - Then the writers, S4's conformance and the ACI palette's index 250.
   - The owner: S13 on a phone (PRD §9 item 8), when they are ready.
 
@@ -233,7 +263,8 @@ the stage (D25).
             (`87febae3c`);
       - [x] the builder split (`2c203213c`), and ACadSharp's DXF attributes on the model with a map per object class
             (`b714efe52`);
-      - [ ] the TABLES, BLOCKS, ENTITIES and OBJECTS sections (log, NEXT);
+      - [x] the TABLES section, with four ACadSharp defects fixed (`ee2802d09`);
+      - [ ] the BLOCKS, ENTITIES, OBJECTS and ACDSDATA sections (log, NEXT);
     - [ ] the DWG and DXF writers;
     - [ ] the ACI palette's index 250 (51,51,51), before the renderer uses it (PRD §5.3);
   - [ ] S4's findings as requirements, attributes with 66 and SEQEND included;
