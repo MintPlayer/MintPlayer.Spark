@@ -151,17 +151,31 @@ the stage (D25).
     drops a leader's DIMGAP, as we do; no sample tells the multileader style's 272/273 order.
   - Filed: DomCR/ACadSharp#1434–#1439, and a comment on #1255 (MLINE, closed while master still has it). The owner
     asked for "Authored by Claude Code" at the bottom of each issue. Recorded in `394744ec5`.
+- 2026-12-01, the DXF reader, batch 2, steps 1 and 2 (PRD §5.4).
+  - `2c203213c` splits the builder as ACadSharp does:
+    - `io/documentbuilder.pg` holds the templates and the shared `CadDocumentBuilder`; they use each other, so they
+      stay one module.
+    - `DwgDocumentBuilder` adds the header handles and the block records' BLOCK and ENDBLK.
+    - `DxfDocumentBuilder` adds a missing `*Model_Space`, the model space entities and the orphan owners.
+    - The DWG object reader tests pass unchanged.
+  - `b714efe52` puts ACadSharp's DXF attributes on the model (894, by script, member by member) and builds a map for
+    each of the 84 concrete object classes. Checked against ACadSharp's own `DxfMap.Create<T>()` dump: same subclasses,
+    order and members, less what PRD §5.4 lists.
+  - Polyglot#102 filed (an unqueried attribute's TypeScript import) and worked around; #103 filed (the maps' setter
+    size, 435 KB minified).
 - **NEXT:**
   - Me: the DXF reader's remaining sections, in ACadSharp's order (`DxfReader.read`, `DxfSectionReaderBase` and its
     subclasses, `DxfDocumentBuilder`):
-    1. Split the builder as ACadSharp does: a shared `CadDocumentBuilder` (templates by handle, table references,
-       BuildTables, the notifications) under `DwgDocumentBuilder` and `DxfDocumentBuilder`. The DWG tests must stay
-       green unchanged.
-    2. Put `DxfSubClass`, `DxfCodeValue` and `DxfCollectionCodeValue` on the model classes, as ACadSharp has them, and
-       read the groups through `Meta.memberGroups` (one group per class level, matched to its subclass marker), as
-       `dxfmap.pg` does for the header.
+    1. ~~Split the builder.~~ Done, `2c203213c`.
+    2. ~~The DXF attributes on the model, read through `Meta.memberGroups`.~~ Done, `b714efe52`.
     3. TABLES, then BLOCKS, ENTITIES and OBJECTS, with ACadSharp's per-type special cases and its orphan TABLE
-       recovery. `skipSection` goes when the last one lands.
+       recovery; `skipSection` goes when the last one lands.
+       - First, a generic `tryAssignCurrentValue` over a `DxfMap<T>`: a point's coordinate by its code, a colour from
+         62/63 or 420/421, degrees to radians for `IsAngle`, nothing for handles and names, a count consumed.
+       - Then the reader can wire `DxfDocumentBuilder` in.
+       - The typed maps need a design wherever ACadSharp picks the class late: the dimension placeholder, the polyline
+         and vertex subclass maps, and the parts' `DxfClassMap`s (a table cell, a multileader's context data), named
+         as ACadSharp's readers name them.
     4. Check: each twin's DXF reads to the same model as its DWG, allowing what PRD §5.3 lists as differences
        between the twins.
   - Then the writers, S4's conformance and the ACI palette's index 250.
@@ -217,13 +231,15 @@ the stage (D25).
     - [ ] the DXF reader (PRD §5.4):
       - [x] batch 1: the stream readers (ASCII, binary, R12 binary), the version and encoding, the header and the classes
             (`87febae3c`);
-      - [ ] the builder split, then the TABLES, BLOCKS, ENTITIES and OBJECTS sections (log, NEXT);
+      - [x] the builder split (`2c203213c`), and ACadSharp's DXF attributes on the model with a map per object class
+            (`b714efe52`);
+      - [ ] the TABLES, BLOCKS, ENTITIES and OBJECTS sections (log, NEXT);
     - [ ] the DWG and DXF writers;
     - [ ] the ACI palette's index 250 (51,51,51), before the renderer uses it (PRD §5.3);
   - [ ] S4's findings as requirements, attributes with 66 and SEQEND included;
   - [ ] opaque round-tripping;
-  - [ ] every Polyglot gap filed as an issue there: #89–#99 are fixed in 0.10.9 and their workarounds are gone; #101 is
-        open and worked around.
+  - [ ] every Polyglot gap filed as an issue there: #89–#99 are fixed in 0.10.9 and their workarounds are gone;
+        #101–#103 are open, and #101 and #102 are worked around.
   - [x] ACadSharp's defects reported upstream: DomCR/ACadSharp#1434–#1439 and a comment on #1255 (PRD §5.3).
 - [ ] Conformance: both builds read the S4 corpus to the same model and write it back identically. `AcadRoundTripTests`
       and its golden move onto our library, and the ACadSharp package reference goes.

@@ -561,8 +561,30 @@ Found on 0.10.9, open:
 keeps the attributes and reads them through Polyglot's `Meta.members`, as Polyglot#83's PRD designed it (its D8,
 option F): `attributes.pg` declares `DxfCodeValue`, `DxfCollectionCodeValue`, `DxfSubClass` and `CadSystemVariable`, and
 `io/dxf/dxfmap.pg` builds each table once, in a module-level `let`. A member's value travels as a `DxfValue` case, one
-per member type, every enum as its `i32`. The alternative was a hand-written assign function per class: about 1,200
-mappings ACadSharp keeps in attributes, which the writer would need a second time.
+per member type, every enum as its `i32`, every reference as a `CadObject`. The alternative was a hand-written assign
+function per class: about 1,200 mappings ACadSharp keeps in attributes, which the writer would need a second time.
+
+**The object maps** (`b714efe52`). The model classes carry ACadSharp's `DxfSubClass` and `DxfCodeValue`, 894 of them,
+ported by script from ACadSharp's sources and matched member by member. `dxfmap.pg` ports `DxfMap.Create` and
+`DxfClassMap.Create` over `Meta.memberGroups`, and `io/dxf/dxfmaps.pg` builds the map of each of the 84 concrete
+`CadObject` classes. A map is typed by its class, as Meta's getters and setters are, so a reader that picks the class
+late (ACadSharp's dimension placeholder, its polyline and vertex maps built as the markers come) needs a typed design
+of its own in the section readers.
+- **Checked against ACadSharp's own maps.** A throwaway console dumped `DxfMap.Create<T>()` for all 84 classes. The
+  subclasses, their order and the members under each are the same. The rest differs as follows:
+  - Members the model does not keep: an entity's material, plot style and book colour, a dictionary's entry lists, and
+    a few more.
+  - List counts. A list carries no `DxfCodeValue`, since a Meta table needs a `DxfValue` case per list type.
+    ACadSharp's readers take the counts in their own switches.
+  - Members the readers take in code. `attributes.pg` lists them: a layout's or multiline style's name, a block scale
+    in three codes, computed members.
+  - ACadSharp's `DxfMap.Create` throws (`Last()` of nothing) for `UnknownNonGraphicalObject`, `AttributeBase` and
+    `ViewportEntityHeader`; ours keeps the empty subclass with no members.
+  - `dxfmap.test.ts` pins the rules with ACadSharp's maps of five classes.
+- **Two Polyglot gaps** (#102, #103):
+  - An attribute that nothing queries is imported in the TypeScript output but never exported, so the lists carry no
+    `DxfCollectionCodeValue` for now.
+  - The maps are 435 KB of minified TypeScript (20 KB gzipped), mostly the setters' case checks.
 
 **What it reads so far** (`dxfreader.pg`, over `dxfstreamreader.pg`'s ASCII, binary and R12 binary readers):
 - The version and the encoding from the header: UTF-8 from R2007, `$DWGCODEPAGE` before it. R12 and earlier are refused.
