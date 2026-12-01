@@ -485,7 +485,18 @@ AC1032. `lz77ac21.test.ts` also checks the R2007 decompressor's branches on hand
     - From R2010 a table style's fill of no colour is the CMC method 0xC8 (None). sample_AC1024's TABLESTYLE 87 has 46
       colours C8000000. ACadSharp reads them as RGB 0,0,0, and so does the port; the twin writes index 7.
 
-**ACadSharp defects the reader fixes.** Each has a comment in the `.pg` file, and the twins are the evidence:
+**ACadSharp defects the reader fixes.** Each has a comment in the `.pg` file, and the twins are the evidence.
+They were reported upstream on 2026-12-01, after ACadSharp master (4ef6c6a, v3.8.59) was run on its own samples and
+every repro printed what the issue says:
+- DomCR/ACadSharp#1434: the header rows;
+- #1435: R13–R14 dimension styles;
+- #1436: view and viewport mode, and the VPORT UCS;
+- #1437: the multileader style's 295 and 296 (the 272 and 273 order is left out: unproven);
+- #1438: the tables;
+- #1439: text before R2007.
+
+The MLINE flags were reported in #1255, closed while master still has the defect; a comment there says so. The
+section and page map rows overlap the open #1343 and were not filed.
 
 | Where | ACadSharp | Ours, and the evidence |
 |---|---|---|
