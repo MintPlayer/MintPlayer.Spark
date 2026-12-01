@@ -32,7 +32,7 @@
   </ItemGroup>
 
   <ItemGroup>
-    <PackageReference Include="RavenDB.TestDriver" Version="7.2.7" />
+    <PackageReference Include="RavenDB.TestDriver" Version="7.2.9" />
   </ItemGroup>
 
   <ItemGroup>
