@@ -1010,6 +1010,42 @@ our entities match AutoCAD's sequences in all six versions, except for four thin
 
 The model keeps neither of the last two.
 
+**Batch 3b: MULTILEADER.** A multileader's context data (`CONTEXT_DATA{`), its leaders (`LEADER{`) and their lines
+(`LEADER_LINE{`) are written in AutoCAD's order. The six twins have one layout per version, the same for all 15
+multileaders. Its version gates:
+- the version (270), a leader's attachment direction (271), and the context's and the multileader's text attachments
+  (271–273) are written from R2010;
+- the extension to the text (295) is written from R2013.
+
+ACadSharp writes them in every version. The twins have no block content, block attributes, breaks or line properties.
+For those, the order is the DXF reference's. ezdxf's MLEADER export (`MLeaderContext.export_dxf`,
+`MultiLeader.export_entity`, read verbatim) has the same order for the column sizes, the arrowhead, the block and the
+block attributes. Its block content's own export was not read; its parser takes the same codes (341, 14, 15, 16, 46, 93,
+47). The text and the block groups go after 290 and 296, each only for its content, as the DWG holds them. Where ours differs from ACadSharp's:
+- **ACadSharp's own values.** ACadSharp writes 1 for a leader's two flags (290, 291) whatever they hold, and the text
+  groups for a block's context.
+- **What ACadSharp leaves out:**
+  - a context's column sizes (144) and block (341, 14, 15, 16, 46, 93, 47);
+  - a multileader's arrowhead (342), its block (344) and the block's attributes (330, 177, 44, 302);
+  - a leader's breaks (12, 13) and a line's breaks (90, 11, 12);
+  - a line's own properties (170, 92, 340, 171, 40, 341, 93). We write them where they are not a new line's. The twins'
+    DWG lines hold a new line's values, and their DXF lines have none of these groups. Their order is the DWG's, which
+    no DXF sample shows.
+
+The reader reads all of these back, as the DWG reader does. ACadSharp's DXF reader reports each as unhandled, and it
+takes a block attribute's 330 for the multileader's owner. The context's block colour gets its DXF code (93), which
+ACadSharp has commented out. The arrowheads (94, 345) are passed over, as the DWG reader passes them: the model does not
+keep them.
+
+**Evidence** (`dxfwriter.test.ts`):
+- The splice test now compares the multileaders' context data too. Each twin's MULTILEADER matches AutoCAD's group
+  sequence in all six versions.
+- A second test changes two of the R2000 and R2018 twins' multileaders, splices them in, and reads them back to the same
+  document with no multileader notification:
+  - one gets column sizes, a leader break, two line breaks and a line's own properties;
+  - the other gets a block, a block colour, the matrix, an arrowhead and an attribute.
+  As a control, the attribute's text and definition are checked directly.
+
 **Polyglot found while writing it:** a statement-form `match` with a `_` arm emits C# `case _:` (CS0103,
 MintPlayer.Polyglot#106; worked around with a match expression), and `for x in set` over a std `Set` passes the checker
 but compiles on neither target (#107; not needed, `Set.toList()`).

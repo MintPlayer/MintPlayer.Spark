@@ -354,6 +354,20 @@ the stage (D25).
   - Checks:
     - pass: the writer, reader, entities, document, objects, tables and DWG object reader tests;
     - `tsc` and `dotnet build Mercator.Cad` pass.
+- 2026-12-01: the DXF writer, batch 3b: MULTILEADER. PRD §5.5, "Batch 3b".
+  - The context data, leaders and lines in AutoCAD's order, with its version gates (270, 271–273 from R2010; 295 from
+    R2013).
+  - Written, and now read by the DXF reader as the DWG reader reads them:
+    - the block content and its attributes;
+    - the arrowhead;
+    - the breaks;
+    - the column sizes;
+    - the lines' own properties.
+  - The context's block colour has its DXF code (93).
+  - Tests (`dxfwriter.test.ts`, 11 tests):
+    - the splice test compares the multileaders' context data;
+    - a new test changes two twins' multileaders and reads them back.
+  - Checks: pass: the writer, map, reader, entities, document and DWG object reader tests.
 - **NEXT:**
   - Me: the DXF reader's remaining sections, in ACadSharp's order (`DxfReader.read`, `DxfSectionReaderBase` and its
     subclasses, `DxfDocumentBuilder`):
@@ -376,7 +390,8 @@ the stage (D25).
     2. ~~TABLES, with `DxfSectionWriterBase`'s common object data and the extended data.~~ Done (log above).
     3. BLOCKS and ENTITIES (`DxfSectionWriterBase.Entities`, with the common entity data).
        - a. ~~Every entity in AutoCAD's layout.~~ Done (log above).
-       - b. The MULTILEADER's context data (`CONTEXT_DATA{`, `LEADER{`, `LEADER_LINE{`) in AutoCAD's order.
+       - b. ~~The MULTILEADER's context data (`CONTEXT_DATA{`, `LEADER{`, `LEADER_LINE{`) in AutoCAD's order.~~ Done
+         (log above).
        - c. The ACAD_TABLE's cells; then the splice test compares both again.
     4. OBJECTS, with `UpdateDxfClasses` and `UpdateImageReactors`; then ACDSDATA.
     5. Each twin written whole and read back to the same model.
