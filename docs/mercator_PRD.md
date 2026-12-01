@@ -699,8 +699,10 @@ the DWG; ACadSharp's do not:
 **Found while checking:** the DXF writes `$DIMBLK` as BoxBlank, where the DWG points at the block record _BoxBlank and
 the DWG reader takes its name. ACadSharp does the same, so the two reads differ there too.
 
-**Upstream after the pin:** ACadSharp #1426 (after `4ef6c6a`) skips a table entry whose name (2) is empty or blank,
-with a warning, instead of crashing. It is not ported: the reader stays at the pin until the owner decides.
+**Upstream after the pin:** ACadSharp #1426 (after `4ef6c6a`) passes over a table entry's name (2) when it is empty
+or blank, with a warning, and the table names the entry (`unnamed0`, …). At the pin, the name setter throws. Ported
+(owner, 2026-12-01), with .NET's white space for "blank"; `dxftables.test.ts` checks it. The rest of the port stays at
+the pin.
 
 
 ## 6. Scope by stage

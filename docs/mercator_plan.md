@@ -223,9 +223,8 @@ the stage (D25).
        `dxfentities.test.ts`); the objects remain.
   - The four table defects stay unfiled, and the #1255 comment stays as it is (owner, 2026-12-01: "let's just leave
     it as-is"). The fixes and their evidence stay in the `.pg` comments and PRD §5.4.
-  - The owner: whether to port ACadSharp #1426 (after the pin: a table entry with an empty name is skipped with a
-    warning instead of crashing; PRD §5.4). The owner's clone at `C:\Repos\ACadSharp` is 4 commits past `4ef6c6a`,
-    and #1426 is its only change.
+  - ~~The owner: whether to port ACadSharp #1426.~~ Yes (owner, 2026-12-01); ported (PRD §5.4). The owner's clone at
+    `C:\Repos\ACadSharp` is 4 commits past `4ef6c6a`, and #1426 is its only change.
   - Then the writers, S4's conformance and the ACI palette's index 250.
   - The owner: S13 on a phone (PRD §9 item 8), when they are ready.
 

@@ -16,6 +16,8 @@
 //   style where the DWG twins have Standard and the shape file's.
 // - A block record's preview keeps every 310 chunk. ACadSharp's mapper sets the property once per group, so only the
 //   last chunk is left: 72 bytes of my_block_v2's 4136 in every sample twin, which holds them as 33 chunks.
+// - ACadSharp #1426, after the pin (owner, 2026-12-01): an entry whose name (DXF 2) is empty or blank is read with a
+//   warning, and the table names it ("unnamed…"). At the pin, ACadSharp's name setter throws on it.
 import { List } from "std.collections"
 import "std.strings"
 import { ObjectType } from "../../types"
@@ -213,6 +215,13 @@ class DxfTablesSectionReader : DxfSectionReaderBase {
       throw Error("The given key '${map.marker()}' was not present in the dictionary.")
     }
     while this.reader.code != 0 {
+      // ACadSharp #1426: a name that is empty or blank is passed over, and the table gives the entry one.
+      if this.reader.code == 2 && isBlank(this.reader.valueAsString()) {
+        this.builder.notify(NotificationType.Warning,
+          "Entry without a name found in ${entry.objectName()} at line ${this.reader.position}")
+        this.reader.readNext()
+        continue
+      }
       if !readEntry(classMap) {
         if this.readCommonTableEntryCodes(template, entry, map) {
           continue
@@ -619,6 +628,20 @@ class DxfTablesSectionReader : DxfSectionReaderBase {
     }
     return this.tryAssignCurrentValue(vport, map)
   }
+}
+
+// .NET's string.IsNullOrWhiteSpace: empty, or only characters char.IsWhiteSpace takes (the Unicode separators, the
+// controls 9 to 13, and 0x85).
+fn isBlank(text: string): bool {
+  for i in 0..text.len() {
+    let c = text.codePointAt(i)
+    let white = (c >= 0x09 && c <= 0x0D) || c == 0x20 || c == 0x85 || c == 0xA0 || c == 0x1680
+      || (c >= 0x2000 && c <= 0x200A) || c == 0x2028 || c == 0x2029 || c == 0x202F || c == 0x205F || c == 0x3000
+    if !white {
+      return false
+    }
+  }
+  return true
 }
 
 // AutoCAD's DXF writes a DIMSTYLE group only where the style differs from AutoCAD's own defaults, which are the

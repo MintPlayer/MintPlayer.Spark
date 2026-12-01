@@ -64,6 +64,36 @@ describe('DXF tables (dxftablesreader.pg, TypeScript build)', () => {
     expect([walls.color.index, walls.isOn]).toEqual([5, false]);
   });
 
+  // ACadSharp #1426, after the pin: at 4ef6c6a its name setter throws on a blank name.
+  it('names an entry whose name is blank, with a warning', () => {
+    const layer = (handle: string, name: string, color: string) => [
+      '  0', 'LAYER', '  5', handle, '330', '2', '100', 'AcDbSymbolTableRecord', '100', 'AcDbLayerTableRecord',
+      '  2', name, ' 70', '0', ' 62', color,
+    ];
+    const { document, notifications } = readDxf(
+      text([
+        // UTF-8 from R2007, so the ideographic space (U+3000, which .NET counts as white space) reads as itself.
+        '  0', 'SECTION', '  2', 'HEADER', '  9', '$ACADVER', '  1', 'AC1021', '  0', 'ENDSEC',
+        '  0', 'SECTION', '  2', 'TABLES',
+        '  0', 'TABLE', '  2', 'LAYER', '  5', '2', '330', '0', '100', 'AcDbSymbolTable', ' 70', '3',
+        ...layer('10', '　 ', '1'),
+        ...layer('11', '', '2'),
+        ...layer('12', 'Walls', '3'),
+        '  0', 'ENDTAB',
+        '  0', 'ENDSEC',
+        '  0', 'EOF',
+      ]),
+    );
+    expect(notifications.filter(n => n.message.startsWith('Entry without')).map(n => [n.type, n.message])).toEqual([
+      [NotificationType.Warning, 'Entry without a name found in LAYER at line 38'],
+      [NotificationType.Warning, 'Entry without a name found in LAYER at line 54'],
+    ]);
+    const names = (document.layers.entries() as any[]).map(l => [l.name, l.handle, l.color.index]);
+    expect(names).toContainEqual(['unnamed0', 0x10, 1]);
+    expect(names).toContainEqual(['unnamed1', 0x11, 2]);
+    expect(names).toContainEqual(['Walls', 0x12, 3]);
+  });
+
   it('gives a DIMSTYLE the AutoCAD defaults its DXF leaves out', () => {
     // AutoCAD writes a DIMSTYLE group only when it differs from AutoCAD's own (imperial) default; the six twins hold 36
     // records whose omitted groups each have one DWG value. Group 42 is written here, so it is not a default.
