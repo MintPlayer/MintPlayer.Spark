@@ -172,9 +172,9 @@ import {
   CadMLineTemplate, CadShapeTemplate,
   CadSortEntitiesTableTemplate, CadTableEntryTemplate, CadTableTemplate, CadTemplate, CadTextEntityTemplate,
   CadToleranceTemplate, CadPolyLineTemplate, CadUnderlayTemplate, CadViewportTemplate, CadVPortTemplate,
-  CadWipeoutBaseTemplate, CadXRecordTemplate, DwgDocumentBuilder, LineTypeSegmentTemplate, MLineStyleElementTemplate,
-  SortEntryTemplate
-} from "./documentbuilder"
+  CadWipeoutBaseTemplate, CadXRecordTemplate, LineTypeSegmentTemplate, MLineStyleElementTemplate, SortEntryTemplate
+} from "../documentbuilder"
+import { DwgDocumentBuilder } from "./dwgdocumentbuilder"
 
 // CSMath's MathHelper.Epsilon: the radius of a circle or arc read as 0 or less.
 let dwgRadiusEpsilon: f64 = 0.000000000001

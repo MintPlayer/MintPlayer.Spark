@@ -1,0 +1,109 @@
+// ACadSharp's DxfDocumentBuilder (IO/DXF/DxfDocumentBuilder.cs @4ef6c6a, MIT; see libs/mercator/cad/NOTICE.md): the
+// shared builder, plus model space when the file has no record for it, the ENTITIES section's model space entities,
+// and the owners of the objects whose owner only names them by handle.
+//
+// Where ACadSharp differs:
+// - The model space entities are a list, where ACadSharp keeps a set; the block record template adds each entity once.
+// - No BuildEntities (DxfReader.ReadEntities), and no CreateDefaults, which DxfReaderConfiguration leaves off.
+// - The warnings name the objects by their DXF names, where ACadSharp prints the templates' .NET type names.
+import { List } from "std.collections"
+import { CadDictionary } from "../../cadobject"
+import { Entity } from "../../entities/entity"
+import { Seqend } from "../../entities/insert"
+import { AttributeEntity } from "../../entities/text"
+import { Vertex } from "../../entities/polyline"
+import { BlockRecord, blockModelSpaceName } from "../../blocks/blockrecord"
+import { CadDocument } from "../../document"
+import { Notification, NotificationType } from "../notification"
+import {
+  CadBlockRecordTemplate, CadDictionaryTemplate, CadDocumentBuilder, CadInsertTemplate, CadPolyLineTemplate,
+  CadTemplate
+} from "../documentbuilder"
+
+class DxfDocumentBuilder : CadDocumentBuilder {
+  // The ENTITIES section's entities that belong to model space.
+  let modelSpaceEntities: List<Entity> = List<Entity>()
+  // The *Model_Space record's template, once the TABLES section has read it.
+  var modelSpaceTemplate: CadBlockRecordTemplate? = null
+  // The templates whose owner is to be told about them (an insert's attributes, a polyline's vertices).
+  let orphanTemplates: List<CadTemplate> = List<CadTemplate>()
+
+  constructor(document: CadDocument, notifications: List<Notification>) {
+    super(document, notifications)
+  }
+
+  // BuildDocument: a *Model_Space record when the file has none, then the shared steps.
+  override fn buildDocument() {
+    let modelSpace = this.modelSpaceTemplate ?? this.addModelSpace()
+    this.createMissingHandles()
+    for entity in this.modelSpaceEntities {
+      modelSpace.ownedHandles.add(entity.handle)
+    }
+    this.registerTables()
+    this.buildTables()
+    this.buildDictionaries()
+    for template in this.orphanTemplates {
+      this.assignOwner(template)
+    }
+    super.buildDocument()
+  }
+
+  // BlockRecord.ModelSpace, for a file without one; its layout is not kept (see blockrecord.pg).
+  private fn addModelSpace(): CadBlockRecordTemplate {
+    let blockRecord = BlockRecord(blockModelSpaceName)
+    this.blockRecords.add(blockRecord)
+    let created = CadBlockRecordTemplate(blockRecord)
+    this.modelSpaceTemplate = created
+    this.addTemplate(created)
+    return created
+  }
+
+  // assignOwner: a vertex or SEQEND to its polyline, an attribute or SEQEND to its insert. A dictionary assigns its
+  // own entries, and the BLOCKS and ENTITIES sections a block's entities.
+  private fn assignOwner(template: CadTemplate) {
+    let child = template.cadObject
+    let ownerHandle = template.ownerHandle
+    if child.owner != null || ownerHandle == null {
+      return
+    }
+    if child is CadDictionary dictionary {
+      return
+    }
+    let owner = this.template(ownerHandle)
+    if owner == null {
+      this.notify(NotificationType.Warning,
+        "Owner ${ownerHandle} not found for ${child.objectName()} with handle ${child.handle}")
+      return
+    }
+    if owner is CadDictionaryTemplate ownerDictionary {
+      return
+    }
+    if owner is CadBlockRecordTemplate blockRecord {
+      if child is Entity entity {
+        return
+      }
+    }
+    if owner is CadPolyLineTemplate polyline {
+      if child is Vertex vertex {
+        polyline.addOwnedHandle(vertex.handle)
+        return
+      }
+      if child is Seqend seqend {
+        polyline.seqendHandle = seqend.handle
+        return
+      }
+    }
+    if owner is CadInsertTemplate insert {
+      if child is AttributeEntity attribute {
+        insert.addOwnedHandle(attribute.handle)
+        return
+      }
+      if child is Seqend seqend {
+        insert.seqendHandle = seqend.handle
+        return
+      }
+    }
+    this.notify(NotificationType.Warning,
+      "Owner ${owner.cadObject.objectName()} with handle ${ownerHandle} assignation not implemented for ${child.objectName()} with handle ${child.handle}")
+  }
+}

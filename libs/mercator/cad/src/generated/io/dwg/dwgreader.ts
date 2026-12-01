@@ -3,7 +3,7 @@
 import { Notification } from "../notification";
 import { CadDocument } from "../../document";
 import { DwgFileReader } from "./filereader";
-import { DwgDocumentBuilder } from "./documentbuilder";
+import { DwgDocumentBuilder } from "./dwgdocumentbuilder";
 import { DwgObjectReader } from "./objectreader";
 import { DwgHeaderHandles } from "./headerhandles";
 import { DwgFileHeader } from "./sections";

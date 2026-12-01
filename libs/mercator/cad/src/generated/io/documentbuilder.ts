@@ -8,47 +8,45 @@ function __pgCk53(x: number): number {
     }
     return x + 0;
 }
-import { ObjectType } from "../../types";
-import { Notification, NotificationType } from "../notification";
-import type { ExtendedDataRecord } from "../../cadobject";
-import { AppId, CadDictionary, CadDictionaryWithDefault, CadObject, ExtendedData, NonGraphicalObject, TableEntry, UnknownNonGraphicalObject } from "../../cadobject";
-import { Table } from "../../tables/table";
-import { Layer } from "../../tables/layer";
-import { LineType, LineTypeSegment, lineTypeByBlockName, lineTypeByLayerName, lineTypeContinuousName } from "../../tables/linetype";
-import { StyleFlags, TextStyle } from "../../tables/textstyle";
-import { DimensionStyle } from "../../tables/dimensionstyle";
-import { UCS, VPort, View } from "../../tables/views";
-import { MLineStyle, MLineStyleElement } from "../../objects/mlinestyle";
-import { Layout } from "../../objects/layout";
-import { Group } from "../../objects/group";
-import { XRecord, XRecordEntry, xRecordHandle } from "../../objects/xrecord";
-import { MultiLeaderStyle } from "../../objects/multileaderstyle";
-import { TableCellBorder, TableCellStyle, TableContentFormat, TableStyle, tableDataCellStyleName, tableHeaderCellStyleName, tableTitleCellStyleName } from "../../objects/tablestyle";
-import type { CadValueData } from "../../cadvalue";
-import { CadValue, CadValueType } from "../../cadvalue";
-import { TableCell, TableCellContent, TableComponent, TableEntity, makeBlockCellContent } from "../../entities/tableentity";
-import { SortEntitiesTable } from "../../objects/smallobjects";
-import { Entity } from "../../entities/entity";
-import { AttributeBase, AttributeDefinition, AttributeEntity, MText, TextEntity } from "../../entities/text";
-import { MultiLeader, MultiLeaderLeaderLine, MultiLeaderObjectContextData } from "../../entities/multileader";
-import { Insert, Seqend } from "../../entities/insert";
-import { PolyfaceMesh, Polyline, Vertex, VertexFaceMesh, VertexFaceRecord } from "../../entities/polyline";
-import { UnknownEntity } from "../../entities/unknownentity";
-import { Dimension } from "../../entities/dimension";
-import { Leader, Tolerance } from "../../entities/leader";
-import { Shape } from "../../entities/shape";
-import { MLine } from "../../entities/mline";
-import { Viewport } from "../../entities/viewport";
-import { Hatch, HatchBoundaryPath } from "../../entities/hatch";
-import { CadWipeoutBase } from "../../entities/image";
-import { UnderlayEntity } from "../../entities/underlay";
-import { ImageDefinition, ImageDefinitionReactor } from "../../objects/imagedefinition";
-import { UnderlayDefinition } from "../../objects/underlaydefinition";
-import { Block, BlockEnd, BlockRecord, blockAnonymousPrefix, blockModelSpaceName, blockPaperSpaceName } from "../../blocks/blockrecord";
-import { CadDocument } from "../../document";
-import { DwgHeaderHandles } from "./headerhandles";
-import { CadHeader } from "../../header/cadheader";
-import { Set } from "../../__polyglot_std_collections";
+import { ObjectType } from "../types";
+import { Notification, NotificationType } from "./notification";
+import type { ExtendedDataRecord } from "../cadobject";
+import { AppId, CadDictionary, CadDictionaryWithDefault, CadObject, ExtendedData, NonGraphicalObject, TableEntry, UnknownNonGraphicalObject } from "../cadobject";
+import { Table } from "../tables/table";
+import { Layer } from "../tables/layer";
+import { LineType, LineTypeSegment, lineTypeByBlockName, lineTypeByLayerName, lineTypeContinuousName } from "../tables/linetype";
+import { StyleFlags, TextStyle } from "../tables/textstyle";
+import { DimensionStyle } from "../tables/dimensionstyle";
+import { UCS, VPort, View } from "../tables/views";
+import { MLineStyle, MLineStyleElement } from "../objects/mlinestyle";
+import { Layout } from "../objects/layout";
+import { Group } from "../objects/group";
+import { XRecord, XRecordEntry, xRecordHandle } from "../objects/xrecord";
+import { MultiLeaderStyle } from "../objects/multileaderstyle";
+import { TableCellBorder, TableCellStyle, TableContentFormat, TableStyle, tableDataCellStyleName, tableHeaderCellStyleName, tableTitleCellStyleName } from "../objects/tablestyle";
+import type { CadValueData } from "../cadvalue";
+import { CadValue, CadValueType } from "../cadvalue";
+import { TableCell, TableCellContent, TableComponent, TableEntity, makeBlockCellContent } from "../entities/tableentity";
+import { SortEntitiesTable } from "../objects/smallobjects";
+import { Entity } from "../entities/entity";
+import { AttributeBase, AttributeDefinition, AttributeEntity, MText, TextEntity } from "../entities/text";
+import { MultiLeader, MultiLeaderLeaderLine, MultiLeaderObjectContextData } from "../entities/multileader";
+import { Insert, Seqend } from "../entities/insert";
+import { PolyfaceMesh, Polyline, Vertex, VertexFaceMesh, VertexFaceRecord } from "../entities/polyline";
+import { UnknownEntity } from "../entities/unknownentity";
+import { Dimension } from "../entities/dimension";
+import { Leader, Tolerance } from "../entities/leader";
+import { Shape } from "../entities/shape";
+import { MLine } from "../entities/mline";
+import { Viewport } from "../entities/viewport";
+import { Hatch, HatchBoundaryPath } from "../entities/hatch";
+import { CadWipeoutBase } from "../entities/image";
+import { UnderlayEntity } from "../entities/underlay";
+import { ImageDefinition, ImageDefinitionReactor } from "../objects/imagedefinition";
+import { UnderlayDefinition } from "../objects/underlaydefinition";
+import { Block, BlockEnd, BlockRecord, blockAnonymousPrefix, blockModelSpaceName, blockPaperSpaceName } from "../blocks/blockrecord";
+import { CadDocument } from "../document";
+import { Set } from "../__polyglot_std_collections";
 export function dwgHandleText(handle: (number | null)): string {
     if (handle !== null) {
         return `${handle}`;
@@ -105,14 +103,14 @@ export class CadTemplate {
         created.push(new ExtendedDataTemplate(appHandle, records));
         this.extendedData = created;
     }
-    build(builder: DwgDocumentBuilder): void {
+    build(builder: CadDocumentBuilder): void {
         if (this.built) {
             return;
         }
         this.built = true;
         this.buildCore(builder);
     }
-    buildCore(builder: DwgDocumentBuilder): void {
+    buildCore(builder: CadDocumentBuilder): void {
         const dictionary = ((__as0: any) => __as0 instanceof CadDictionary ? __as0 : null)(builder.cadObject(this.xDictHandle));
         if (dictionary !== null) {
             (dictionary).owner = this.cadObject;
@@ -154,7 +152,7 @@ export class CadEntityTemplate extends CadTemplate {
         super(entity);
         this.entity = entity;
     }
-    override buildCore(builder: DwgDocumentBuilder): void {
+    override buildCore(builder: CadDocumentBuilder): void {
         super.buildCore(builder);
         const layer = builder.layerReference(this.layerHandle, "", this.entity);
         if (layer !== null) {
@@ -183,7 +181,7 @@ export class CadTextEntityTemplate extends CadEntityTemplate {
     constructor(entity: Entity) {
         super(entity);
     }
-    override buildCore(builder: DwgDocumentBuilder): void {
+    override buildCore(builder: CadDocumentBuilder): void {
         super.buildCore(builder);
         const style = builder.textStyleReference(this.styleHandle, "", this.entity);
         if (style !== null) {
@@ -204,7 +202,7 @@ export class CadAttributeTemplate extends CadTextEntityTemplate {
     constructor(attribute: AttributeBase) {
         super(attribute);
     }
-    override buildCore(builder: DwgDocumentBuilder): void {
+    override buildCore(builder: CadDocumentBuilder): void {
         super.buildCore(builder);
         const mText = this.mTextTemplate;
         if (mText !== null) {
@@ -240,7 +238,7 @@ export class CadInsertTemplate extends CadEntityTemplate {
         created.push(handle);
         this.ownedHandles = created;
     }
-    override buildCore(builder: DwgDocumentBuilder): void {
+    override buildCore(builder: CadDocumentBuilder): void {
         super.buildCore(builder);
         const block = builder.blockRecordReference(this.blockHeaderHandle, "", this.insert);
         if (block !== null) {
@@ -296,7 +294,7 @@ export class CadPolyLineTemplate extends CadEntityTemplate {
         }
         this.ownedHandles.push(handle);
     }
-    override buildCore(builder: DwgDocumentBuilder): void {
+    override buildCore(builder: CadDocumentBuilder): void {
         super.buildCore(builder);
         const seqend = ((__as0: any) => __as0 instanceof Seqend ? __as0 : null)(builder.cadObject(this.seqendHandle));
         if (seqend !== null) {
@@ -336,7 +334,7 @@ export class CadPolyLineTemplate extends CadEntityTemplate {
         seqend.owner = this.polyline;
         this.polyline.seqend = seqend;
     }
-    addVertex(builder: DwgDocumentBuilder, entity: Entity): void {
+    addVertex(builder: CadDocumentBuilder, entity: Entity): void {
         const mesh = ((__as0: any) => __as0 instanceof PolyfaceMesh ? __as0 : null)(this.polyline);
         if (mesh !== null) {
             const meshVertex = (entity instanceof VertexFaceMesh ? entity : null);
@@ -374,7 +372,7 @@ export class CadDimensionTemplate extends CadEntityTemplate {
         super(dimension);
         this.dimension = dimension;
     }
-    override buildCore(builder: DwgDocumentBuilder): void {
+    override buildCore(builder: CadDocumentBuilder): void {
         super.buildCore(builder);
         const style = builder.dimensionStyleReference(this.styleHandle, "", this.dimension);
         if (style !== null) {
@@ -394,7 +392,7 @@ export class CadLeaderTemplate extends CadEntityTemplate {
         super(leader);
         this.leader = leader;
     }
-    override buildCore(builder: DwgDocumentBuilder): void {
+    override buildCore(builder: CadDocumentBuilder): void {
         super.buildCore(builder);
         const style = builder.dimensionStyleReference(this.dimStyleHandle, "", this.leader);
         if (style !== null) {
@@ -413,7 +411,7 @@ export class CadToleranceTemplate extends CadEntityTemplate {
         super(tolerance);
         this.tolerance = tolerance;
     }
-    override buildCore(builder: DwgDocumentBuilder): void {
+    override buildCore(builder: CadDocumentBuilder): void {
         super.buildCore(builder);
         const style = builder.dimensionStyleReference(this.dimensionStyleHandle, "", this.tolerance);
         if (style !== null) {
@@ -428,7 +426,7 @@ export class CadShapeTemplate extends CadEntityTemplate {
         super(shape);
         this.shape = shape;
     }
-    override buildCore(builder: DwgDocumentBuilder): void {
+    override buildCore(builder: CadDocumentBuilder): void {
         super.buildCore(builder);
         const style = builder.textStyleReference(this.shapeFileHandle, "", this.shape);
         if (style !== null) {
@@ -447,7 +445,7 @@ export class CadMLineTemplate extends CadEntityTemplate {
         super(mLine);
         this.mLine = mLine;
     }
-    override buildCore(builder: DwgDocumentBuilder): void {
+    override buildCore(builder: CadDocumentBuilder): void {
         super.buildCore(builder);
         const style = ((__as0: any) => __as0 instanceof MLineStyle ? __as0 : null)(builder.cadObject(this.mLineStyleHandle));
         if (style !== null) {
@@ -466,7 +464,7 @@ export class CadViewportTemplate extends CadEntityTemplate {
         super(viewport);
         this.viewport = viewport;
     }
-    override buildCore(builder: DwgDocumentBuilder): void {
+    override buildCore(builder: CadDocumentBuilder): void {
         super.buildCore(builder);
         const boundary = ((__as0: any) => __as0 instanceof Entity ? __as0 : null)(builder.cadObject(this.boundaryHandle));
         if (boundary !== null) {
@@ -502,7 +500,7 @@ export class CadWipeoutBaseTemplate extends CadEntityTemplate {
         super(image);
         this.image = image;
     }
-    override buildCore(builder: DwgDocumentBuilder): void {
+    override buildCore(builder: CadDocumentBuilder): void {
         super.buildCore(builder);
         const definition = ((__as0: any) => __as0 instanceof ImageDefinition ? __as0 : null)(builder.cadObject(this.imgDefHandle));
         if (definition !== null) {
@@ -521,7 +519,7 @@ export class CadUnderlayTemplate extends CadEntityTemplate {
         super(underlay);
         this.underlay = underlay;
     }
-    override buildCore(builder: DwgDocumentBuilder): void {
+    override buildCore(builder: CadDocumentBuilder): void {
         super.buildCore(builder);
         const definition = ((__as0: any) => __as0 instanceof UnderlayDefinition ? __as0 : null)(builder.cadObject(this.definitionHandle));
         if (definition !== null) {
@@ -538,7 +536,7 @@ export class CadMLeaderLineTemplate {
     constructor(line: MultiLeaderLeaderLine) {
         this.line = line;
     }
-    build(builder: DwgDocumentBuilder): void {
+    build(builder: CadDocumentBuilder): void {
         const lineType = ((__as0: any) => __as0 instanceof LineType ? __as0 : null)(builder.cadObject(this.lineTypeHandle));
         if (lineType !== null) {
             this.line.lineType = lineType;
@@ -564,7 +562,7 @@ export class CadMLeaderTemplate extends CadEntityTemplate {
         super(multiLeader);
         this.multiLeader = multiLeader;
     }
-    override buildCore(builder: DwgDocumentBuilder): void {
+    override buildCore(builder: CadDocumentBuilder): void {
         super.buildCore(builder);
         const context = this.multiLeader.contextData;
         const contextTextStyle = ((__as0: any) => __as0 instanceof TextStyle ? __as0 : null)(builder.cadObject(this.contextTextStyleHandle));
@@ -615,7 +613,7 @@ export class CadBoundaryPathTemplate {
             this.handles.push(handle);
         }
     }
-    build(builder: DwgDocumentBuilder): void {
+    build(builder: CadDocumentBuilder): void {
         for (const handle of this.handles) {
             const entity = ((__as0: any) => __as0 instanceof Entity ? __as0 : null)(builder.cadObject(handle));
             if (entity !== null) {
@@ -631,7 +629,7 @@ export class CadHatchTemplate extends CadEntityTemplate {
         super(hatch);
         this.hatch = hatch;
     }
-    override buildCore(builder: DwgDocumentBuilder): void {
+    override buildCore(builder: CadDocumentBuilder): void {
         super.buildCore(builder);
         for (const pathTemplate of this.pathTemplates) {
             this.hatch.paths.push(pathTemplate.path);
@@ -645,7 +643,7 @@ export class CadValueTemplate {
     constructor(value: CadValue) {
         this.value = value;
     }
-    build(builder: DwgDocumentBuilder): void {
+    build(builder: CadDocumentBuilder): void {
         const found = builder.cadObject(this.valueHandle);
         if (found !== null) {
             this.value.valueType = CadValueType.Handle;
@@ -659,7 +657,7 @@ export class CadContentFormatTemplate {
     constructor(format: TableContentFormat) {
         this.format = format;
     }
-    build(builder: DwgDocumentBuilder): void {
+    build(builder: CadDocumentBuilder): void {
         const textStyle = ((__as0: any) => __as0 instanceof TextStyle ? __as0 : null)(builder.cadObject(this.textStyleHandle));
         if (textStyle !== null) {
             this.format.textStyle = textStyle;
@@ -678,7 +676,7 @@ export class CadCellStyleTemplate extends CadContentFormatTemplate {
         super(cellStyle);
         this.cellStyle = cellStyle;
     }
-    override build(builder: DwgDocumentBuilder): void {
+    override build(builder: CadDocumentBuilder): void {
         super.build(builder);
         for (let i = 0, __end0 = this.borders.length; i < __end0; i++) {
             const handle = this.borderLineTypeHandles[i];
@@ -700,7 +698,7 @@ export class CadTableStyleTemplate extends CadTemplate {
         super(tableStyle);
         this.tableStyle = tableStyle;
     }
-    override buildCore(builder: DwgDocumentBuilder): void {
+    override buildCore(builder: CadDocumentBuilder): void {
         super.buildCore(builder);
         const tableCellStyle = this.tableCellStyleTemplate;
         if (tableCellStyle !== null) {
@@ -746,7 +744,7 @@ export class CadTableCellContentTemplate {
     constructor(content: TableCellContent) {
         this.content = content;
     }
-    build(builder: DwgDocumentBuilder): void {
+    build(builder: CadDocumentBuilder): void {
         const block = ((__as0: any) => __as0 instanceof BlockRecord ? __as0 : null)(builder.cadObject(this.blockRecordHandle));
         if (block !== null) {
             this.content.cadValue.value = { tag: "CadValueObject" as const, value: block };
@@ -768,7 +766,7 @@ export class CadTableCellTemplate {
     constructor(cell: TableCell) {
         this.cell = cell;
     }
-    build(builder: DwgDocumentBuilder): void {
+    build(builder: CadDocumentBuilder): void {
         const block = ((__as0: any) => __as0 instanceof BlockRecord ? __as0 : null)(builder.cadObject(this.blockRecordHandle));
         if (block !== null) {
             this.cell.contents.push(makeBlockCellContent(block));
@@ -797,7 +795,7 @@ export class CadTableComponentTemplate {
     constructor(component: TableComponent) {
         this.component = component;
     }
-    build(builder: DwgDocumentBuilder, style: TableStyle): void {
+    build(builder: CadDocumentBuilder, style: TableStyle): void {
         if (this.styleId === 1) {
             this.component.cellStyle = style.titleCellStyle;
         } else {
@@ -828,7 +826,7 @@ export class CadTableEntityTemplate extends CadInsertTemplate {
         super(table);
         this.table = table;
     }
-    override buildCore(builder: DwgDocumentBuilder): void {
+    override buildCore(builder: CadDocumentBuilder): void {
         super.buildCore(builder);
         const styleTemplate = builder.tableStyleTemplate(this.styleHandle);
         if (styleTemplate !== null) {
@@ -868,7 +866,7 @@ export class CadBlockRecordTemplate extends CadTableEntryTemplate {
         super(blockRecord);
         this.blockRecord = blockRecord;
     }
-    setBlockToRecord(builder: DwgDocumentBuilder): void {
+    setBlockToRecord(builder: CadDocumentBuilder, modelSpaceHandle: (number | null), paperSpaceHandle: (number | null)): void {
         const block = ((__as0: any) => __as0 instanceof Block ? __as0 : null)(builder.cadObject(this.beginBlockHandle));
         if (block !== null) {
             const name = (block).name;
@@ -887,10 +885,10 @@ export class CadBlockRecordTemplate extends CadTableEntryTemplate {
         if (blockEnd !== null) {
             this.blockRecord.blockEnd = blockEnd;
         }
-        this.ensureCorrectNaming(builder, builder.headerHandles.modelSpace, blockModelSpaceName);
-        this.ensureCorrectNaming(builder, builder.headerHandles.paperSpace, blockPaperSpaceName);
+        this.ensureCorrectNaming(builder, modelSpaceHandle, blockModelSpaceName);
+        this.ensureCorrectNaming(builder, paperSpaceHandle, blockPaperSpaceName);
     }
-    override buildCore(builder: DwgDocumentBuilder): void {
+    override buildCore(builder: CadDocumentBuilder): void {
         super.buildCore(builder);
         const first = this.firstEntityHandle ?? 0;
         if (first !== 0) {
@@ -917,7 +915,7 @@ export class CadBlockRecordTemplate extends CadTableEntryTemplate {
         entity.owner = this.blockRecord;
         this.blockRecord.entities.push(entity);
     }
-    ensureCorrectNaming(builder: DwgDocumentBuilder, handle: (number | null), expected: string): void {
+    ensureCorrectNaming(builder: CadDocumentBuilder, handle: (number | null), expected: string): void {
         const name = this.blockRecord.name;
         if (this.blockRecord.handle === (handle ?? -1) && name.toUpperCase() !== expected.toUpperCase()) {
             builder.notify(NotificationType.Warning, `Invalid name for ${name} changed to ${expected}`);
@@ -932,7 +930,7 @@ export class CadLayerTemplate extends CadTableEntryTemplate {
         super(layer);
         this.layer = layer;
     }
-    override buildCore(builder: DwgDocumentBuilder): void {
+    override buildCore(builder: CadDocumentBuilder): void {
         super.buildCore(builder);
         const lineType = builder.lineTypeReference(this.lineTypeHandle, "", this.layer);
         if (lineType !== null) {
@@ -953,7 +951,7 @@ export class CadLineTypeTemplate extends CadTableEntryTemplate {
         super(lineType);
         this.lineType = lineType;
     }
-    override buildCore(builder: DwgDocumentBuilder): void {
+    override buildCore(builder: CadDocumentBuilder): void {
         super.buildCore(builder);
         for (const item of this.segmentTemplates) {
             const style = ((__as0: any) => __as0 instanceof TextStyle ? __as0 : null)(builder.cadObject(item.styleHandle));
@@ -982,7 +980,7 @@ export class CadDimensionStyleTemplate extends CadTableEntryTemplate {
         super(dimensionStyle);
         this.dimensionStyle = dimensionStyle;
     }
-    override buildCore(builder: DwgDocumentBuilder): void {
+    override buildCore(builder: CadDocumentBuilder): void {
         super.buildCore(builder);
         const style = this.dimensionStyle;
         style.style = builder.textStyleReference(this.textStyleHandle, "", style) ?? style.style;
@@ -1004,7 +1002,7 @@ export class CadVPortTemplate extends CadTableEntryTemplate {
         super(vport);
         this.vport = vport;
     }
-    override buildCore(builder: DwgDocumentBuilder): void {
+    override buildCore(builder: CadDocumentBuilder): void {
         super.buildCore(builder);
         const baseUcs = ((__as0: any) => __as0 instanceof UCS ? __as0 : null)(builder.cadObject(this.baseUcsHandle));
         if (baseUcs !== null) {
@@ -1036,7 +1034,7 @@ export class CadMLineStyleTemplate extends CadTemplate {
         super(mLineStyle);
         this.mLineStyle = mLineStyle;
     }
-    override buildCore(builder: DwgDocumentBuilder): void {
+    override buildCore(builder: CadDocumentBuilder): void {
         super.buildCore(builder);
         for (const item of this.elementTemplates) {
             const byHandle = ((__as0: any) => __as0 instanceof LineType ? __as0 : null)(builder.cadObject(item.lineTypeHandle));
@@ -1050,7 +1048,7 @@ export class CadMLineStyleTemplate extends CadTemplate {
             }
         }
     }
-    lineTypeAt(builder: DwgDocumentBuilder, index: number): (LineType | null) {
+    lineTypeAt(builder: CadDocumentBuilder, index: number): (LineType | null) {
         const table = builder.lineTypes;
         const name = (index === 32767 ? lineTypeByLayerName : (index === 32766 ? lineTypeByBlockName : ""));
         if (!(name.length === 0)) {
@@ -1076,7 +1074,7 @@ export class CadDictionaryTemplate extends CadTemplate {
         }
         this.entries.set(name, handle);
     }
-    override buildCore(builder: DwgDocumentBuilder): void {
+    override buildCore(builder: CadDocumentBuilder): void {
         super.buildCore(builder);
         if ((this.ownerHandle ?? -1) === 0 && builder.document.rootDictionary === null) {
             builder.document.rootDictionary = this.dictionary;
@@ -1104,7 +1102,7 @@ export class CadDictionaryWithDefaultTemplate extends CadDictionaryTemplate {
         super(dictionary);
         this.dictionaryWithDefault = dictionary;
     }
-    override buildCore(builder: DwgDocumentBuilder): void {
+    override buildCore(builder: CadDocumentBuilder): void {
         super.buildCore(builder);
         const entry = builder.cadObject(this.defaultEntryHandle);
         if (entry !== null) {
@@ -1122,7 +1120,7 @@ export class CadLayoutTemplate extends CadTemplate {
         super(layout);
         this.layout = layout;
     }
-    override buildCore(builder: DwgDocumentBuilder): void {
+    override buildCore(builder: CadDocumentBuilder): void {
         super.buildCore(builder);
         const paperSpace = ((__as0: any) => __as0 instanceof BlockRecord ? __as0 : null)(builder.cadObject(this.paperSpaceBlockHandle));
         if (paperSpace !== null) {
@@ -1155,7 +1153,7 @@ export class CadGroupTemplate extends CadTemplate {
             this.handles.push(handle);
         }
     }
-    override buildCore(builder: DwgDocumentBuilder): void {
+    override buildCore(builder: CadDocumentBuilder): void {
         super.buildCore(builder);
         for (const handle of this.handles) {
             const template = builder.entityTemplate(handle);
@@ -1184,7 +1182,7 @@ export class CadXRecordTemplate extends CadTemplate {
     addHandleReference(entry: XRecordEntry): void {
         this.handleEntries.push(entry);
     }
-    override buildCore(builder: DwgDocumentBuilder): void {
+    override buildCore(builder: CadDocumentBuilder): void {
         super.buildCore(builder);
         for (const entry of this.handleEntries) {
             const handle = xRecordHandle(entry.value);
@@ -1210,7 +1208,7 @@ export class CadMLeaderStyleTemplate extends CadTemplate {
         super(style);
         this.style = style;
     }
-    override buildCore(builder: DwgDocumentBuilder): void {
+    override buildCore(builder: CadDocumentBuilder): void {
         super.buildCore(builder);
         const lineType = ((__as0: any) => __as0 instanceof LineType ? __as0 : null)(builder.cadObject(this.leaderLineTypeHandle));
         if (lineType !== null) {
@@ -1246,7 +1244,7 @@ export class CadSortEntitiesTableTemplate extends CadTemplate {
         super(table);
         this.table = table;
     }
-    override buildCore(builder: DwgDocumentBuilder): void {
+    override buildCore(builder: CadDocumentBuilder): void {
         super.buildCore(builder);
         const owner = builder.cadObject(this.blockOwnerHandle);
         if (owner !== null) {
@@ -1277,16 +1275,14 @@ export class CadTableTemplate extends CadTemplate {
         super(table);
         this.kind = table.objectType();
     }
-    override buildCore(builder: DwgDocumentBuilder): void {
+    override buildCore(builder: CadDocumentBuilder): void {
         super.buildCore(builder);
         builder.addTableEntries(this);
     }
 }
-export class DwgDocumentBuilder {
+export class CadDocumentBuilder {
     document: CadDocument;
-    headerHandles: DwgHeaderHandles;
     notifications: Notification[];
-    blockRecordTemplates: CadBlockRecordTemplate[] = [];
     appIds: Table<AppId> = new Table<AppId>(ObjectType.APPID_CONTROL_OBJ);
     blockRecords: Table<BlockRecord> = new Table<BlockRecord>(ObjectType.BLOCK_CONTROL_OBJ);
     layers: Table<Layer> = new Table<Layer>(ObjectType.LAYER_CONTROL_OBJ);
@@ -1303,9 +1299,8 @@ export class DwgDocumentBuilder {
     tableEntryTemplates: CadTemplate[] = [];
     objectTemplates: CadTemplate[] = [];
     unassignedTemplates: CadTemplate[] = [];
-    constructor(document: CadDocument, headerHandles: DwgHeaderHandles, notifications: Notification[]) {
+    constructor(document: CadDocument, notifications: Notification[]) {
         this.document = document;
-        this.headerHandles = headerHandles;
         this.notifications = notifications;
     }
     notify(type: NotificationType, message: string): void {
@@ -1354,6 +1349,9 @@ export class DwgDocumentBuilder {
             return null;
         }
         return found;
+    }
+    template(handle: (number | null)): (CadTemplate | null) {
+        return (this.templates.get(handle ?? 0) ?? null);
     }
     entityTemplate(handle: number): (CadEntityTemplate | null) {
         return ((__as0: any) => __as0 instanceof CadEntityTemplate ? __as0 : null)((this.templates.get(handle) ?? null));
@@ -1461,20 +1459,12 @@ export class DwgDocumentBuilder {
         }
     }
     buildDocument(): void {
-        this.createMissingHandles();
-        for (const template of this.blockRecordTemplates) {
-            template.setBlockToRecord(this);
-        }
-        this.registerTables();
-        this.buildTables();
-        this.buildDictionaries();
         for (const template of this.tableEntryTemplates) {
             template.build(this);
         }
         for (const template of this.objectTemplates) {
             template.build(this);
         }
-        this.updateHeader();
     }
     addToMap(template: CadTemplate): boolean {
         const handle = template.cadObject.handle;
@@ -1636,33 +1626,5 @@ export class DwgDocumentBuilder {
         if (!(name.length === 0) || (handle ?? 0) !== 0) {
             this.notify(NotificationType.Warning, `${kind} table reference with handle: ${dwgHandleText(handle)} | name: ${name} not found for ${referrer.objectName()} with handle ${referrer.handle}`);
         }
-    }
-    updateHeader(): void {
-        const header = this.document.header;
-        const handles = this.headerHandles;
-        header.currentLayerName = this.entryName(handles.clayer) ?? header.currentLayerName;
-        header.currentLineTypeName = this.entryName(handles.celtype) ?? header.currentLineTypeName;
-        header.currentMLineStyleName = this.entryName(handles.cmlstyle) ?? header.currentMLineStyleName;
-        header.currentTextStyleName = this.entryName(handles.textstyle) ?? header.currentTextStyleName;
-        header.dimensionTextStyleName = this.entryName(handles.dimtxsty) ?? header.dimensionTextStyleName;
-        header.currentDimensionStyleName = this.entryName(handles.dimstyle) ?? header.currentDimensionStyleName;
-        header.dimensionBlockName = this.blockName(handles.dimblk) ?? header.dimensionBlockName;
-        header.arrowBlockName = this.blockName(handles.dimldrblk) ?? header.arrowBlockName;
-        header.dimensionBlockNameFirst = this.blockName(handles.dimblk1) ?? header.dimensionBlockNameFirst;
-        header.dimensionBlockNameSecond = this.blockName(handles.dimblk2) ?? header.dimensionBlockNameSecond;
-    }
-    entryName(handle: (number | null)): (string | null) {
-        const entry = ((__as0: any) => __as0 instanceof TableEntry ? __as0 : null)(this.cadObject(handle));
-        if (entry !== null) {
-            return (entry).name;
-        }
-        return null;
-    }
-    blockName(handle: (number | null)): (string | null) {
-        const blockRecord = ((__as0: any) => __as0 instanceof BlockRecord ? __as0 : null)(this.cadObject(handle));
-        if (blockRecord !== null) {
-            return (blockRecord).name;
-        }
-        return null;
     }
 }

@@ -1,0 +1,67 @@
+// ACadSharp's DwgDocumentBuilder (IO/DWG/DwgDocumentBuilder.cs @4ef6c6a, MIT; see libs/mercator/cad/NOTICE.md): the
+// shared builder, plus the block records' BLOCK and ENDBLK and the header's current names, which a DWG file keeps as
+// handles.
+import { List } from "std.collections"
+import { TableEntry } from "../../cadobject"
+import { BlockRecord } from "../../blocks/blockrecord"
+import { CadDocument } from "../../document"
+import { Notification } from "../notification"
+import { CadBlockRecordTemplate, CadDocumentBuilder } from "../documentbuilder"
+import { DwgHeaderHandles } from "./headerhandles"
+
+class DwgDocumentBuilder : CadDocumentBuilder {
+  let headerHandles: DwgHeaderHandles
+  let blockRecordTemplates: List<CadBlockRecordTemplate> = List<CadBlockRecordTemplate>()
+
+  constructor(document: CadDocument, headerHandles: DwgHeaderHandles, notifications: List<Notification>) {
+    super(document, notifications)
+    this.headerHandles = headerHandles
+  }
+
+  // BuildDocument: the block records take their names before the tables are filled.
+  override fn buildDocument() {
+    this.createMissingHandles()
+    for template in this.blockRecordTemplates {
+      template.setBlockToRecord(this, this.headerHandles.modelSpace, this.headerHandles.paperSpace)
+    }
+    this.registerTables()
+    this.buildTables()
+    this.buildDictionaries()
+    super.buildDocument()
+    this.updateHeader()
+  }
+
+  // DwgHeaderHandlesCollection.UpdateHeader: the header's current names from the entries its handles point at.
+  private fn updateHeader() {
+    let header = this.document.header
+    let handles = this.headerHandles
+    header.currentLayerName = this.entryName(handles.clayer) ?? header.currentLayerName
+    header.currentLineTypeName = this.entryName(handles.celtype) ?? header.currentLineTypeName
+    header.currentMLineStyleName = this.entryName(handles.cmlstyle) ?? header.currentMLineStyleName
+    header.currentTextStyleName = this.entryName(handles.textstyle) ?? header.currentTextStyleName
+    header.dimensionTextStyleName = this.entryName(handles.dimtxsty) ?? header.dimensionTextStyleName
+    header.currentDimensionStyleName = this.entryName(handles.dimstyle) ?? header.currentDimensionStyleName
+    header.dimensionBlockName = this.blockName(handles.dimblk) ?? header.dimensionBlockName
+    // ACadSharp writes DIMLDRBLK into DimensionBlockName, over DIMBLK; its own header maps $DIMLDRBLK to
+    // ArrowBlockName.
+    header.arrowBlockName = this.blockName(handles.dimldrblk) ?? header.arrowBlockName
+    header.dimensionBlockNameFirst = this.blockName(handles.dimblk1) ?? header.dimensionBlockNameFirst
+    header.dimensionBlockNameSecond = this.blockName(handles.dimblk2) ?? header.dimensionBlockNameSecond
+  }
+
+  private fn entryName(handle: i53?): string? {
+    let entry = this.cadObject(handle) as TableEntry
+    if entry != null {
+      return entry.name
+    }
+    return null
+  }
+
+  private fn blockName(handle: i53?): string? {
+    let blockRecord = this.cadObject(handle) as BlockRecord
+    if blockRecord != null {
+      return blockRecord.name
+    }
+    return null
+  }
+}

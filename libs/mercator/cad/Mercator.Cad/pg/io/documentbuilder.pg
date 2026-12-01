@@ -1,7 +1,8 @@
-// ACadSharp's object templates and document builder (IO/Templates/*.cs, IO/CadDocumentBuilder.cs and
-// IO/DWG/DwgDocumentBuilder.cs @4ef6c6a, MIT; see libs/mercator/cad/NOTICE.md). A template holds an object read from
-// the file with the handles it refers to. Once every object is read, the builder resolves those handles into
-// references, and puts the tables, blocks and entities together into the document.
+// ACadSharp's object templates and the builder both readers share (IO/Templates/*.cs and IO/CadDocumentBuilder.cs
+// @4ef6c6a, MIT; see libs/mercator/cad/NOTICE.md). A template holds an object read from the file with the handles it
+// refers to. Once every object is read, the builder resolves those handles into references, and puts the tables,
+// blocks and entities together into the document. DwgDocumentBuilder (io/dwg) and DxfDocumentBuilder (io/dxf) add
+// what each format needs; the templates and the builder stay in one module, as each uses the other.
 //
 // Where ACadSharp differs:
 // - One map holds the templates by handle, and the object is the template's. ACadSharp keeps a second map of the
@@ -21,51 +22,50 @@
 //   OrdinalIgnoreCase.
 import "std.strings"
 import { List, Map, Set } from "std.collections"
-import { ObjectType } from "../../types"
-import { Notification, NotificationType } from "../notification"
+import { ObjectType } from "../types"
+import { Notification, NotificationType } from "./notification"
 import {
   AppId, CadDictionary, CadDictionaryWithDefault, CadObject, ExtendedData, ExtendedDataRecord, NonGraphicalObject,
   TableEntry, UnknownNonGraphicalObject
-} from "../../cadobject"
-import { Table } from "../../tables/table"
-import { Layer } from "../../tables/layer"
+} from "../cadobject"
+import { Table } from "../tables/table"
+import { Layer } from "../tables/layer"
 import {
   LineType, LineTypeSegment, lineTypeByBlockName, lineTypeByLayerName, lineTypeContinuousName
-} from "../../tables/linetype"
-import { StyleFlags, TextStyle } from "../../tables/textstyle"
-import { DimensionStyle } from "../../tables/dimensionstyle"
-import { UCS, VPort, View } from "../../tables/views"
-import { MLineStyle, MLineStyleElement } from "../../objects/mlinestyle"
-import { Layout } from "../../objects/layout"
-import { Group } from "../../objects/group"
-import { XRecord, XRecordEntry, xRecordHandle } from "../../objects/xrecord"
-import { MultiLeaderStyle } from "../../objects/multileaderstyle"
+} from "../tables/linetype"
+import { StyleFlags, TextStyle } from "../tables/textstyle"
+import { DimensionStyle } from "../tables/dimensionstyle"
+import { UCS, VPort, View } from "../tables/views"
+import { MLineStyle, MLineStyleElement } from "../objects/mlinestyle"
+import { Layout } from "../objects/layout"
+import { Group } from "../objects/group"
+import { XRecord, XRecordEntry, xRecordHandle } from "../objects/xrecord"
+import { MultiLeaderStyle } from "../objects/multileaderstyle"
 import {
   TableCellBorder, TableCellStyle, TableContentFormat, TableStyle, tableDataCellStyleName, tableHeaderCellStyleName,
   tableTitleCellStyleName
-} from "../../objects/tablestyle"
-import { CadValue, CadValueType, CadValueObject } from "../../cadvalue"
-import { TableCell, TableCellContent, TableComponent, TableEntity, makeBlockCellContent } from "../../entities/tableentity"
-import { SortEntitiesTable } from "../../objects/smallobjects"
-import { Entity } from "../../entities/entity"
-import { AttributeBase, AttributeDefinition, AttributeEntity, MText, TextEntity } from "../../entities/text"
-import { MultiLeader, MultiLeaderLeaderLine } from "../../entities/multileader"
-import { Insert, Seqend } from "../../entities/insert"
-import { PolyfaceMesh, Polyline, Vertex, VertexFaceMesh, VertexFaceRecord } from "../../entities/polyline"
-import { UnknownEntity } from "../../entities/unknownentity"
-import { Dimension } from "../../entities/dimension"
-import { Leader, Tolerance } from "../../entities/leader"
-import { Shape } from "../../entities/shape"
-import { MLine } from "../../entities/mline"
-import { Viewport } from "../../entities/viewport"
-import { Hatch, HatchBoundaryPath } from "../../entities/hatch"
-import { CadWipeoutBase } from "../../entities/image"
-import { UnderlayEntity } from "../../entities/underlay"
-import { ImageDefinition, ImageDefinitionReactor } from "../../objects/imagedefinition"
-import { UnderlayDefinition } from "../../objects/underlaydefinition"
-import { Block, BlockEnd, BlockRecord, blockAnonymousPrefix, blockModelSpaceName, blockPaperSpaceName } from "../../blocks/blockrecord"
-import { CadDocument } from "../../document"
-import { DwgHeaderHandles } from "./headerhandles"
+} from "../objects/tablestyle"
+import { CadValue, CadValueType, CadValueObject } from "../cadvalue"
+import { TableCell, TableCellContent, TableComponent, TableEntity, makeBlockCellContent } from "../entities/tableentity"
+import { SortEntitiesTable } from "../objects/smallobjects"
+import { Entity } from "../entities/entity"
+import { AttributeBase, AttributeDefinition, AttributeEntity, MText, TextEntity } from "../entities/text"
+import { MultiLeader, MultiLeaderLeaderLine } from "../entities/multileader"
+import { Insert, Seqend } from "../entities/insert"
+import { PolyfaceMesh, Polyline, Vertex, VertexFaceMesh, VertexFaceRecord } from "../entities/polyline"
+import { UnknownEntity } from "../entities/unknownentity"
+import { Dimension } from "../entities/dimension"
+import { Leader, Tolerance } from "../entities/leader"
+import { Shape } from "../entities/shape"
+import { MLine } from "../entities/mline"
+import { Viewport } from "../entities/viewport"
+import { Hatch, HatchBoundaryPath } from "../entities/hatch"
+import { CadWipeoutBase } from "../entities/image"
+import { UnderlayEntity } from "../entities/underlay"
+import { ImageDefinition, ImageDefinitionReactor } from "../objects/imagedefinition"
+import { UnderlayDefinition } from "../objects/underlaydefinition"
+import { Block, BlockEnd, BlockRecord, blockAnonymousPrefix, blockModelSpaceName, blockPaperSpaceName } from "../blocks/blockrecord"
+import { CadDocument } from "../document"
 
 // The subclass marker of every table (DxfSubclassMarker.Table), which a duplicate entry's error names.
 let tableSubclassMarker: string = "AcDbSymbolTable"
@@ -142,7 +142,7 @@ open class CadTemplate {
   }
 
   // Build: resolves the handles, once.
-  fn build(builder: DwgDocumentBuilder) {
+  fn build(builder: CadDocumentBuilder) {
     if this.built {
       return
     }
@@ -151,7 +151,7 @@ open class CadTemplate {
   }
 
   // build: the extension dictionary, the reactors and the extended data.
-  open fn buildCore(builder: DwgDocumentBuilder) {
+  open fn buildCore(builder: CadDocumentBuilder) {
     let dictionary = builder.cadObject(this.xDictHandle) as CadDictionary
     if dictionary != null {
       dictionary.owner = this.cadObject
@@ -199,7 +199,7 @@ open class CadEntityTemplate : CadTemplate {
     this.entity = entity
   }
 
-  override fn buildCore(builder: DwgDocumentBuilder) {
+  override fn buildCore(builder: CadDocumentBuilder) {
     super.buildCore(builder)
     let layer = builder.layerReference(this.layerHandle, "", this.entity)
     if layer != null {
@@ -228,7 +228,7 @@ open class CadTextEntityTemplate : CadEntityTemplate {
     super(entity)
   }
 
-  override fn buildCore(builder: DwgDocumentBuilder) {
+  override fn buildCore(builder: CadDocumentBuilder) {
     super.buildCore(builder)
     let style = builder.textStyleReference(this.styleHandle, "", this.entity)
     if style != null {
@@ -249,7 +249,7 @@ class CadAttributeTemplate : CadTextEntityTemplate {
     super(attribute)
   }
 
-  override fn buildCore(builder: DwgDocumentBuilder) {
+  override fn buildCore(builder: CadDocumentBuilder) {
     super.buildCore(builder)
     let mText = this.mTextTemplate
     if mText != null {
@@ -292,7 +292,7 @@ open class CadInsertTemplate : CadEntityTemplate {
     this.ownedHandles = created
   }
 
-  override fn buildCore(builder: DwgDocumentBuilder) {
+  override fn buildCore(builder: CadDocumentBuilder) {
     super.buildCore(builder)
     let block = builder.blockRecordReference(this.blockHeaderHandle, "", this.insert)
     if block != null {
@@ -356,7 +356,7 @@ class CadPolyLineTemplate : CadEntityTemplate {
     this.ownedHandles.add(handle)
   }
 
-  override fn buildCore(builder: DwgDocumentBuilder) {
+  override fn buildCore(builder: CadDocumentBuilder) {
     super.buildCore(builder)
     let seqend = builder.cadObject(this.seqendHandle) as Seqend
     if seqend != null {
@@ -394,7 +394,7 @@ class CadPolyLineTemplate : CadEntityTemplate {
   }
 
   // addVertices: a polyface mesh takes its vertices, faces and SEQEND apart; the others their own kind of vertex.
-  private fn addVertex(builder: DwgDocumentBuilder, entity: Entity) {
+  private fn addVertex(builder: CadDocumentBuilder, entity: Entity) {
     if this.polyline is PolyfaceMesh mesh {
       if entity is VertexFaceMesh meshVertex {
         meshVertex.owner = mesh
@@ -427,7 +427,7 @@ class CadDimensionTemplate : CadEntityTemplate {
     this.dimension = dimension
   }
 
-  override fn buildCore(builder: DwgDocumentBuilder) {
+  override fn buildCore(builder: CadDocumentBuilder) {
     super.buildCore(builder)
     let style = builder.dimensionStyleReference(this.styleHandle, "", this.dimension)
     if style != null {
@@ -451,7 +451,7 @@ class CadLeaderTemplate : CadEntityTemplate {
     this.leader = leader
   }
 
-  override fn buildCore(builder: DwgDocumentBuilder) {
+  override fn buildCore(builder: CadDocumentBuilder) {
     super.buildCore(builder)
     let style = builder.dimensionStyleReference(this.dimStyleHandle, "", this.leader)
     if style != null {
@@ -474,7 +474,7 @@ class CadToleranceTemplate : CadEntityTemplate {
     this.tolerance = tolerance
   }
 
-  override fn buildCore(builder: DwgDocumentBuilder) {
+  override fn buildCore(builder: CadDocumentBuilder) {
     super.buildCore(builder)
     let style = builder.dimensionStyleReference(this.dimensionStyleHandle, "", this.tolerance)
     if style != null {
@@ -493,7 +493,7 @@ class CadShapeTemplate : CadEntityTemplate {
     this.shape = shape
   }
 
-  override fn buildCore(builder: DwgDocumentBuilder) {
+  override fn buildCore(builder: CadDocumentBuilder) {
     super.buildCore(builder)
     let style = builder.textStyleReference(this.shapeFileHandle, "", this.shape)
     if style != null {
@@ -517,7 +517,7 @@ class CadMLineTemplate : CadEntityTemplate {
     this.mLine = mLine
   }
 
-  override fn buildCore(builder: DwgDocumentBuilder) {
+  override fn buildCore(builder: CadDocumentBuilder) {
     super.buildCore(builder)
     let style = builder.cadObject(this.mLineStyleHandle) as MLineStyle
     if style != null {
@@ -542,7 +542,7 @@ class CadViewportTemplate : CadEntityTemplate {
 
   // The UCSs are kept where ACadSharp reports them as not implemented, and the visual style is dropped: the library
   // reads no visual styles yet.
-  override fn buildCore(builder: DwgDocumentBuilder) {
+  override fn buildCore(builder: CadDocumentBuilder) {
     super.buildCore(builder)
     let boundary = builder.cadObject(this.boundaryHandle) as Entity
     if boundary != null {
@@ -582,7 +582,7 @@ class CadWipeoutBaseTemplate : CadEntityTemplate {
     this.image = image
   }
 
-  override fn buildCore(builder: DwgDocumentBuilder) {
+  override fn buildCore(builder: CadDocumentBuilder) {
     super.buildCore(builder)
     let definition = builder.cadObject(this.imgDefHandle) as ImageDefinition
     if definition != null {
@@ -605,7 +605,7 @@ class CadUnderlayTemplate : CadEntityTemplate {
     this.underlay = underlay
   }
 
-  override fn buildCore(builder: DwgDocumentBuilder) {
+  override fn buildCore(builder: CadDocumentBuilder) {
     super.buildCore(builder)
     let definition = builder.cadObject(this.definitionHandle) as UnderlayDefinition
     if definition != null {
@@ -626,7 +626,7 @@ class CadMLeaderLineTemplate {
     this.line = line
   }
 
-  fn build(builder: DwgDocumentBuilder) {
+  fn build(builder: CadDocumentBuilder) {
     let lineType = builder.cadObject(this.lineTypeHandle) as LineType
     if lineType != null {
       this.line.lineType = lineType
@@ -660,7 +660,7 @@ class CadMLeaderTemplate : CadEntityTemplate {
     this.multiLeader = multiLeader
   }
 
-  override fn buildCore(builder: DwgDocumentBuilder) {
+  override fn buildCore(builder: CadDocumentBuilder) {
     super.buildCore(builder)
     let context = this.multiLeader.contextData
     let contextTextStyle = builder.cadObject(this.contextTextStyleHandle) as TextStyle
@@ -715,7 +715,7 @@ class CadBoundaryPathTemplate {
     }
   }
 
-  fn build(builder: DwgDocumentBuilder) {
+  fn build(builder: CadDocumentBuilder) {
     for handle in this.handles {
       let entity = builder.cadObject(handle) as Entity
       if entity != null {
@@ -735,7 +735,7 @@ class CadHatchTemplate : CadEntityTemplate {
     this.hatch = hatch
   }
 
-  override fn buildCore(builder: DwgDocumentBuilder) {
+  override fn buildCore(builder: CadDocumentBuilder) {
     super.buildCore(builder)
     for pathTemplate in this.pathTemplates {
       this.hatch.paths.add(pathTemplate.path)
@@ -754,7 +754,7 @@ class CadValueTemplate {
     this.value = value
   }
 
-  fn build(builder: DwgDocumentBuilder) {
+  fn build(builder: CadDocumentBuilder) {
     let found = builder.cadObject(this.valueHandle)
     if found != null {
       this.value.valueType = CadValueType.Handle
@@ -772,7 +772,7 @@ open class CadContentFormatTemplate {
     this.format = format
   }
 
-  open fn build(builder: DwgDocumentBuilder) {
+  open fn build(builder: CadDocumentBuilder) {
     let textStyle = builder.cadObject(this.textStyleHandle) as TextStyle
     if textStyle != null {
       this.format.textStyle = textStyle
@@ -795,7 +795,7 @@ class CadCellStyleTemplate : CadContentFormatTemplate {
     this.cellStyle = cellStyle
   }
 
-  override fn build(builder: DwgDocumentBuilder) {
+  override fn build(builder: CadDocumentBuilder) {
     super.build(builder)
     for i in 0..this.borders.count {
       let handle = this.borderLineTypeHandles[i]
@@ -822,7 +822,7 @@ class CadTableStyleTemplate : CadTemplate {
     this.tableStyle = tableStyle
   }
 
-  override fn buildCore(builder: DwgDocumentBuilder) {
+  override fn buildCore(builder: CadDocumentBuilder) {
     super.buildCore(builder)
     let tableCellStyle = this.tableCellStyleTemplate
     if tableCellStyle != null {
@@ -875,7 +875,7 @@ class CadTableCellContentTemplate {
     this.content = content
   }
 
-  fn build(builder: DwgDocumentBuilder) {
+  fn build(builder: CadDocumentBuilder) {
     let block = builder.cadObject(this.blockRecordHandle) as BlockRecord
     if block != null {
       this.content.cadValue.value = CadValueObject(block)
@@ -903,7 +903,7 @@ class CadTableCellTemplate {
     this.cell = cell
   }
 
-  fn build(builder: DwgDocumentBuilder) {
+  fn build(builder: CadDocumentBuilder) {
     let block = builder.cadObject(this.blockRecordHandle) as BlockRecord
     if block != null {
       this.cell.contents.add(makeBlockCellContent(block))
@@ -935,7 +935,7 @@ class CadTableComponentTemplate {
     this.component = component
   }
 
-  fn build(builder: DwgDocumentBuilder, style: TableStyle) {
+  fn build(builder: CadDocumentBuilder, style: TableStyle) {
     if this.styleId == 1 {
       this.component.cellStyle = style.titleCellStyle
     } else if this.styleId == 2 {
@@ -966,7 +966,7 @@ class CadTableEntityTemplate : CadInsertTemplate {
     this.table = table
   }
 
-  override fn buildCore(builder: DwgDocumentBuilder) {
+  override fn buildCore(builder: CadDocumentBuilder) {
     super.buildCore(builder)
     let styleTemplate = builder.tableStyleTemplate(this.styleHandle)
     if styleTemplate != null {
@@ -1016,9 +1016,10 @@ class CadBlockRecordTemplate : CadTableEntryTemplate {
     this.blockRecord = blockRecord
   }
 
-  // SetBlockToRecord: the BLOCK read from the file takes the place of the record's own, with the flags, base point,
-  // paths and comments the record was read with; the record takes the block's name.
-  fn setBlockToRecord(builder: DwgDocumentBuilder) {
+  // SetBlockToRecord (DWG only): the BLOCK read from the file takes the place of the record's own, with the flags, base
+  // point, paths and comments the record was read with; the record takes the block's name. The handles are the
+  // header's *Model_Space and *Paper_Space.
+  fn setBlockToRecord(builder: CadDocumentBuilder, modelSpaceHandle: i53?, paperSpaceHandle: i53?) {
     let block = builder.cadObject(this.beginBlockHandle) as Block
     if block != null {
       let name = block.name
@@ -1037,11 +1038,11 @@ class CadBlockRecordTemplate : CadTableEntryTemplate {
     if blockEnd != null {
       this.blockRecord.blockEnd = blockEnd
     }
-    this.ensureCorrectNaming(builder, builder.headerHandles.modelSpace, blockModelSpaceName)
-    this.ensureCorrectNaming(builder, builder.headerHandles.paperSpace, blockPaperSpaceName)
+    this.ensureCorrectNaming(builder, modelSpaceHandle, blockModelSpaceName)
+    this.ensureCorrectNaming(builder, paperSpaceHandle, blockPaperSpaceName)
   }
 
-  override fn buildCore(builder: DwgDocumentBuilder) {
+  override fn buildCore(builder: CadDocumentBuilder) {
     super.buildCore(builder)
     let first = this.firstEntityHandle ?? 0
     if first != 0 {
@@ -1070,7 +1071,7 @@ class CadBlockRecordTemplate : CadTableEntryTemplate {
     this.blockRecord.entities.add(entity)
   }
 
-  private fn ensureCorrectNaming(builder: DwgDocumentBuilder, handle: i53?, expected: string) {
+  private fn ensureCorrectNaming(builder: CadDocumentBuilder, handle: i53?, expected: string) {
     let name = this.blockRecord.name
     if this.blockRecord.handle == (handle ?? -1) && name.toUpper() != expected.toUpper() {
       builder.notify(NotificationType.Warning, "Invalid name for ${name} changed to ${expected}")
@@ -1089,7 +1090,7 @@ class CadLayerTemplate : CadTableEntryTemplate {
     this.layer = layer
   }
 
-  override fn buildCore(builder: DwgDocumentBuilder) {
+  override fn buildCore(builder: CadDocumentBuilder) {
     super.buildCore(builder)
     let lineType = builder.lineTypeReference(this.lineTypeHandle, "", this.layer)
     if lineType != null {
@@ -1117,7 +1118,7 @@ class CadLineTypeTemplate : CadTableEntryTemplate {
     this.lineType = lineType
   }
 
-  override fn buildCore(builder: DwgDocumentBuilder) {
+  override fn buildCore(builder: CadDocumentBuilder) {
     super.buildCore(builder)
     for item in this.segmentTemplates {
       let style = builder.cadObject(item.styleHandle) as TextStyle
@@ -1152,7 +1153,7 @@ class CadDimensionStyleTemplate : CadTableEntryTemplate {
     this.dimensionStyle = dimensionStyle
   }
 
-  override fn buildCore(builder: DwgDocumentBuilder) {
+  override fn buildCore(builder: CadDocumentBuilder) {
     super.buildCore(builder)
     let style = this.dimensionStyle
     style.style = builder.textStyleReference(this.textStyleHandle, "", style) ?? style.style
@@ -1180,7 +1181,7 @@ class CadVPortTemplate : CadTableEntryTemplate {
     this.vport = vport
   }
 
-  override fn buildCore(builder: DwgDocumentBuilder) {
+  override fn buildCore(builder: CadDocumentBuilder) {
     super.buildCore(builder)
     let baseUcs = builder.cadObject(this.baseUcsHandle) as UCS
     if baseUcs != null {
@@ -1216,7 +1217,7 @@ class CadMLineStyleTemplate : CadTemplate {
     this.mLineStyle = mLineStyle
   }
 
-  override fn buildCore(builder: DwgDocumentBuilder) {
+  override fn buildCore(builder: CadDocumentBuilder) {
     super.buildCore(builder)
     for item in this.elementTemplates {
       let byHandle = builder.cadObject(item.lineTypeHandle) as LineType
@@ -1230,7 +1231,7 @@ class CadMLineStyleTemplate : CadTemplate {
   }
 
   // 32767 is ByLayer and 32766 ByBlock; any other index counts into the line types, in the table's order.
-  private fn lineTypeAt(builder: DwgDocumentBuilder, index: i32): LineType? {
+  private fn lineTypeAt(builder: CadDocumentBuilder, index: i32): LineType? {
     let table = builder.lineTypes
     let name = if index == 32767 { lineTypeByLayerName } else if index == 32766 { lineTypeByBlockName } else { "" }
     if !name.isEmpty() {
@@ -1264,7 +1265,7 @@ open class CadDictionaryTemplate : CadTemplate {
 
   // The first dictionary without an owner becomes the root. ACadSharp tests for the named object dictionary's handle
   // first, and then takes the dictionary either way.
-  override fn buildCore(builder: DwgDocumentBuilder) {
+  override fn buildCore(builder: CadDocumentBuilder) {
     super.buildCore(builder)
     if (this.ownerHandle ?? -1) == 0 && builder.document.rootDictionary == null {
       builder.document.rootDictionary = this.dictionary
@@ -1298,7 +1299,7 @@ class CadDictionaryWithDefaultTemplate : CadDictionaryTemplate {
     this.dictionaryWithDefault = dictionary
   }
 
-  override fn buildCore(builder: DwgDocumentBuilder) {
+  override fn buildCore(builder: CadDocumentBuilder) {
     super.buildCore(builder)
     let entry = builder.cadObject(this.defaultEntryHandle)
     if entry != null {
@@ -1320,7 +1321,7 @@ class CadLayoutTemplate : CadTemplate {
     this.layout = layout
   }
 
-  override fn buildCore(builder: DwgDocumentBuilder) {
+  override fn buildCore(builder: CadDocumentBuilder) {
     super.buildCore(builder)
     let paperSpace = builder.cadObject(this.paperSpaceBlockHandle) as BlockRecord
     if paperSpace != null {
@@ -1359,7 +1360,7 @@ class CadGroupTemplate : CadTemplate {
   }
 
   // An entity of a type the library does not read is left out, as the builder drops it; ACadSharp adds it.
-  override fn buildCore(builder: DwgDocumentBuilder) {
+  override fn buildCore(builder: CadDocumentBuilder) {
     super.buildCore(builder)
     for handle in this.handles {
       let template = builder.entityTemplate(handle)
@@ -1393,7 +1394,7 @@ class CadXRecordTemplate : CadTemplate {
     this.handleEntries.add(entry)
   }
 
-  override fn buildCore(builder: DwgDocumentBuilder) {
+  override fn buildCore(builder: CadDocumentBuilder) {
     super.buildCore(builder)
     for entry in this.handleEntries {
       let handle = xRecordHandle(entry.value)
@@ -1424,7 +1425,7 @@ class CadMLeaderStyleTemplate : CadTemplate {
     this.style = style
   }
 
-  override fn buildCore(builder: DwgDocumentBuilder) {
+  override fn buildCore(builder: CadDocumentBuilder) {
     super.buildCore(builder)
     let lineType = builder.cadObject(this.leaderLineTypeHandle) as LineType
     if lineType != null {
@@ -1467,7 +1468,7 @@ class CadSortEntitiesTableTemplate : CadTemplate {
     this.table = table
   }
 
-  override fn buildCore(builder: DwgDocumentBuilder) {
+  override fn buildCore(builder: CadDocumentBuilder) {
     super.buildCore(builder)
     let owner = builder.cadObject(this.blockOwnerHandle)
     if owner != null {
@@ -1505,18 +1506,17 @@ class CadTableTemplate : CadTemplate {
     this.kind = table.objectType()
   }
 
-  override fn buildCore(builder: DwgDocumentBuilder) {
+  override fn buildCore(builder: CadDocumentBuilder) {
     super.buildCore(builder)
     builder.addTableEntries(this)
   }
 }
 
-// DwgDocumentBuilder: the templates read, and the document they are built into.
-class DwgDocumentBuilder {
+// CadDocumentBuilder: the templates read, and the document they are built into. Each format's builder overrides
+// buildDocument with its own steps, and ends with this one's.
+open class CadDocumentBuilder {
   let document: CadDocument
-  let headerHandles: DwgHeaderHandles
   let notifications: List<Notification>
-  let blockRecordTemplates: List<CadBlockRecordTemplate> = List<CadBlockRecordTemplate>()
   // The tables the reader found; each replaces the empty one when its control object is read.
   var appIds: Table<AppId> = Table<AppId>(ObjectType.APPID_CONTROL_OBJ)
   var blockRecords: Table<BlockRecord> = Table<BlockRecord>(ObjectType.BLOCK_CONTROL_OBJ)
@@ -1536,9 +1536,8 @@ class DwgDocumentBuilder {
   private let objectTemplates: List<CadTemplate> = List<CadTemplate>()
   private let unassignedTemplates: List<CadTemplate> = List<CadTemplate>()
 
-  constructor(document: CadDocument, headerHandles: DwgHeaderHandles, notifications: List<Notification>) {
+  constructor(document: CadDocument, notifications: List<Notification>) {
     this.document = document
-    this.headerHandles = headerHandles
     this.notifications = notifications
   }
 
@@ -1583,6 +1582,9 @@ class DwgDocumentBuilder {
     }
     return found
   }
+
+  // TryGetObjectTemplate<CadTemplate>: the template with the handle; null for none and for 0.
+  fn template(handle: i53?): CadTemplate? => this.templates.get(handle ?? 0)
 
   // GetObjectTemplate<CadEntityTemplate>: the entity template with the handle; null for none, and for a template of
   // another kind, where ACadSharp's cast throws.
@@ -1706,22 +1708,14 @@ class DwgDocumentBuilder {
     }
   }
 
-  // BuildDocument.
-  fn buildDocument() {
-    this.createMissingHandles()
-    for template in this.blockRecordTemplates {
-      template.setBlockToRecord(this)
-    }
-    this.registerTables()
-    this.buildTables()
-    this.buildDictionaries()
+  // BuildDocument: the table entries, then the other objects. The format's builder has done its own steps first.
+  open fn buildDocument() {
     for template in this.tableEntryTemplates {
       template.build(this)
     }
     for template in this.objectTemplates {
       template.build(this)
     }
-    this.updateHeader()
   }
 
   // addToMap.
@@ -1744,8 +1738,10 @@ class DwgDocumentBuilder {
     return true
   }
 
+  // The steps the format builders take before buildDocument. Polyglot has no protected, so they are public.
+
   // createMissingHandles: each object without a handle gets the one after the highest.
-  private fn createMissingHandles() {
+  fn createMissingHandles() {
     for template in this.unassignedTemplates {
       template.cadObject.handle = this.initialHandSeed + 1
       this.addTemplate(template)
@@ -1754,7 +1750,7 @@ class DwgDocumentBuilder {
   }
 
   // RegisterTables: the document takes the tables read.
-  private fn registerTables() {
+  fn registerTables() {
     this.document.appIds = this.appIds
     this.document.textStyles = this.textStyles
     this.document.lineTypes = this.lineTypes
@@ -1767,7 +1763,7 @@ class DwgDocumentBuilder {
   }
 
   // BuildTables, in ACadSharp's order.
-  private fn buildTables() {
+  fn buildTables() {
     this.buildTable(this.appIds)
     this.buildTable(this.textStyles)
     this.buildTable(this.lineTypes)
@@ -1789,7 +1785,7 @@ class DwgDocumentBuilder {
   }
 
   // buildDictionaries: when no dictionary became the root, the only one without an owner does.
-  private fn buildDictionaries() {
+  fn buildDictionaries() {
     for template in this.dictionaryTemplates {
       template.build(this)
     }
@@ -1875,39 +1871,5 @@ class DwgDocumentBuilder {
       this.notify(NotificationType.Warning,
         "${kind} table reference with handle: ${dwgHandleText(handle)} | name: ${name} not found for ${referrer.objectName()} with handle ${referrer.handle}")
     }
-  }
-
-  // DwgHeaderHandlesCollection.UpdateHeader: the header's current names from the entries its handles point at.
-  private fn updateHeader() {
-    let header = this.document.header
-    let handles = this.headerHandles
-    header.currentLayerName = this.entryName(handles.clayer) ?? header.currentLayerName
-    header.currentLineTypeName = this.entryName(handles.celtype) ?? header.currentLineTypeName
-    header.currentMLineStyleName = this.entryName(handles.cmlstyle) ?? header.currentMLineStyleName
-    header.currentTextStyleName = this.entryName(handles.textstyle) ?? header.currentTextStyleName
-    header.dimensionTextStyleName = this.entryName(handles.dimtxsty) ?? header.dimensionTextStyleName
-    header.currentDimensionStyleName = this.entryName(handles.dimstyle) ?? header.currentDimensionStyleName
-    header.dimensionBlockName = this.blockName(handles.dimblk) ?? header.dimensionBlockName
-    // ACadSharp writes DIMLDRBLK into DimensionBlockName, over DIMBLK; its own header maps $DIMLDRBLK to
-    // ArrowBlockName.
-    header.arrowBlockName = this.blockName(handles.dimldrblk) ?? header.arrowBlockName
-    header.dimensionBlockNameFirst = this.blockName(handles.dimblk1) ?? header.dimensionBlockNameFirst
-    header.dimensionBlockNameSecond = this.blockName(handles.dimblk2) ?? header.dimensionBlockNameSecond
-  }
-
-  private fn entryName(handle: i53?): string? {
-    let entry = this.cadObject(handle) as TableEntry
-    if entry != null {
-      return entry.name
-    }
-    return null
-  }
-
-  private fn blockName(handle: i53?): string? {
-    let blockRecord = this.cadObject(handle) as BlockRecord
-    if blockRecord != null {
-      return blockRecord.name
-    }
-    return null
   }
 }
