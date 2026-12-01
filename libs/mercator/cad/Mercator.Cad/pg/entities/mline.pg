@@ -9,7 +9,7 @@ import { ObjectType } from "../types"
 import { XYZ, axisZ, xyzZero } from "../math/points"
 import { MLineStyle } from "../objects/mlinestyle"
 import { Entity } from "./entity"
-import { DxfCodeValue, DxfReferenceType, DxfSubClass } from "../attributes"
+import { DxfCodeValue, DxfCollectionCodeValue, DxfReferenceType, DxfSubClass } from "../attributes"
 
 // The DXF name.
 let mLineDxfName: string = "MLINE"
@@ -33,8 +33,10 @@ enum MLineJustification {
 // The parameters of one of the style's lines at a vertex.
 class MLineSegment {
   // DXF 74's count, each a DXF 41.
+  [DxfCollectionCodeValue([41])]
   let parameters: List<f64> = List<f64>()
   // DXF 75's count, each a DXF 42.
+  [DxfCollectionCodeValue([42])]
   let areaFillParameters: List<f64> = List<f64>()
 }
 

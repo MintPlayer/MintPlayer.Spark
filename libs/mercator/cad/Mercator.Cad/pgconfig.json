@@ -1,5 +1,6 @@
 {
   "targets": ["csharp", "typescript"],
+  "sourceRoot": "pg",
   "targetOptions": {
     "csharp": { "namespace": "Mercator.Cad", "access": "public" }
   },

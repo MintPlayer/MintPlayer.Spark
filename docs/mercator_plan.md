@@ -368,6 +368,20 @@ the stage (D25).
     - the splice test compares the multileaders' context data;
     - a new test changes two twins' multileaders and reads them back.
   - Checks: pass: the writer, map, reader, entities, document and DWG object reader tests.
+- 2026-12-01: Polyglot 0.10.11 (MintPlayer/MintPlayer.Polyglot#109 and #110, P44). It fixes the gaps found on 0.10.9:
+  #101–#104 and #106–#108. PRD §5.3.
+  - #108 filed: a TypeScript narrowing cast split a binary operand: `(i16)(flags & 0xFFFF)` gave 61152 where C#
+    gives -4384. The ACAD_TABLE writer's 177 hit it.
+  - Every workaround is gone:
+    - #101: the version name's local;
+    - #104: the three locals;
+    - #106: the match expression and the eight named cases;
+    - #102: the lists carry ACadSharp's `DxfCollectionCodeValue`. 13 lists have one; ACadSharp's other 13 are on
+      classes the model does not have.
+  - `"sourceRoot": "pg"`: the C# namespaces lose the `Pg` segment (`Mercator.Cad.Io.Dxf`). Nothing outside the
+    generated code named them.
+  - #103: `dxfmaps.ts` is 243 KB minified (was 438 KB), 17 KB gzipped (esbuild 0.28.2).
+  - Checks: pass: the reader, tables, entities, objects, writer, map and document tests; `tsc`; `dotnet build`.
 - **NEXT:**
   - Me: the DXF reader's remaining sections, in ACadSharp's order (`DxfReader.read`, `DxfSectionReaderBase` and its
     subclasses, `DxfDocumentBuilder`):
@@ -466,7 +480,8 @@ the stage (D25).
     - [ ] the ACI palette's index 250 (51,51,51), before the renderer uses it (PRD §5.3);
   - [ ] S4's findings as requirements, attributes with 66 and SEQEND included;
   - [ ] opaque round-tripping;
-  - [ ] every Polyglot gap filed as an issue there: #89–#99 are fixed in 0.10.9 and their workarounds are gone;
+  - [ ] every Polyglot gap filed as an issue there: #89–#99 are fixed in 0.10.9, #101–#104 and #106–#108 in 0.10.11,
+    and their workarounds are gone;
         #101–#103, #106 and #107 are open, and #101, #102 and #106 are worked around.
   - [x] ACadSharp's defects reported upstream: DomCR/ACadSharp#1434–#1439 and a comment on #1255 (PRD §5.3).
 - [ ] Conformance: both builds read the S4 corpus to the same model and write it back identically. `AcadRoundTripTests`

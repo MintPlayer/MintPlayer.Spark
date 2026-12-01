@@ -79,9 +79,7 @@ class DxfTablesSectionReader : DxfSectionReaderBase {
     this.reader.readNext()
     let edata = List<ExtendedDataByNameTemplate>()
     let common = this.readCommonObjectData()
-    // Through a local: TypeScript keeps reader.code narrowed to 100 across readNext (MintPlayer/MintPlayer.Polyglot#104).
-    let first = this.reader.code
-    if first == 100 {
+    if this.reader.code == 100 {
       while this.reader.code != 0 {
         let code = this.reader.code
         if code == 70 {

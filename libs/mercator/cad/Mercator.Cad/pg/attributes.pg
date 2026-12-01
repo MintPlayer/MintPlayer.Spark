@@ -12,9 +12,8 @@
 //   `|` are enum members of their own (NameOptional).
 // - A list member carries no DxfCodeValue: a Meta table needs a DxfValue case for each member type, and a case per
 //   list type would be one per item type. ACadSharp's readers take the count codes (DxfReferenceType.Count) in their
-//   own code, and its writers write the counts and the items. The list's comment says its codes. It carries no
-//   DxfCollectionCodeValue either for now: nothing queries that attribute, so Polyglot emits nothing for it, yet the
-//   TypeScript still imports it (MintPlayer/MintPlayer.Polyglot#102). The hatch's pattern and gradient carry no
+//   own code, and its writers write the counts and the items. The list's comment says its codes, and it carries
+//   ACadSharp's DxfCollectionCodeValue where ACadSharp has one. The hatch's pattern and gradient carry no
 //   DxfCodeValue: readHatch takes their names (DXF 2 and 470).
 // - A member that ACadSharp declares again on a subclass with other codes, or splits into one member per coordinate,
 //   is one member here, and the readers take those codes in their own code: the name of a layout (DXF 1), a
@@ -48,7 +47,8 @@ enum DxfReferenceType {
 // A member's DXF group codes: one, or one per coordinate of a point (10, 20, 30).
 attribute DxfCodeValue(codes: i32[], referenceType: DxfReferenceType = DxfReferenceType.None)
 
-// A collection's DXF group codes. Not attached yet (MintPlayer/MintPlayer.Polyglot#102).
+// A collection's DXF group codes, as ACadSharp attaches them to 13 of the model's lists (its other 13 are on classes
+// the model does not have: SpatialFilter, Field and the dynamic-block actions). Nothing queries it yet.
 attribute DxfCollectionCodeValue(codes: i32[], referenceType: DxfReferenceType = DxfReferenceType.None)
 
 // A class's DXF subclass marker (group 100). An empty subclass has the marker and no members of its own; its members

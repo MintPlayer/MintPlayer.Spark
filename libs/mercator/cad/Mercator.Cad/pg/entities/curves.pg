@@ -7,7 +7,7 @@ import { List } from "std.collections"
 import { ObjectType } from "../types"
 import { XYZ, axisX, axisZ, xyzZero } from "../math/points"
 import { Entity } from "./entity"
-import { DxfCodeValue, DxfSubClass } from "../attributes"
+import { DxfCodeValue, DxfCollectionCodeValue, DxfSubClass } from "../attributes"
 
 // An ellipse's end parameter by default, 2π.
 let ellipseDefaultEndParameter: f64 = 6.283185307179586
@@ -65,6 +65,7 @@ class Ellipse : Entity {
 [DxfSubClass("AcDbSpline")]
 class Spline : Entity {
   // DXF 10, DXF 73's count.
+  [DxfCollectionCodeValue([10, 20, 30])]
   let controlPoints: List<XYZ> = List<XYZ>()
   [DxfCodeValue([43])]
   var controlPointTolerance: f64 = 0.0000001
@@ -73,6 +74,7 @@ class Spline : Entity {
   [DxfCodeValue([13, 23, 33])]
   var endTangent: XYZ = xyzZero
   // DXF 11, DXF 74's count.
+  [DxfCollectionCodeValue([11, 21, 31])]
   let fitPoints: List<XYZ> = List<XYZ>()
   [DxfCodeValue([44])]
   var fitTolerance: f64 = 0.0000000001
@@ -81,6 +83,7 @@ class Spline : Entity {
   var flags1: SplineFlags1 = SplineFlags1.None
   var knotParametrization: KnotParametrization = KnotParametrization.Chord
   // DXF 40, DXF 72's count.
+  [DxfCollectionCodeValue([40])]
   let knots: List<f64> = List<f64>()
   [DxfCodeValue([42])]
   var knotTolerance: f64 = 0.0000001

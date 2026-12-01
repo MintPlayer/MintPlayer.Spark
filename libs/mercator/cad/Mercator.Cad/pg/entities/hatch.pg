@@ -15,7 +15,7 @@ import { ObjectType } from "../types"
 import { XY, XYZ, axisZ, xyZero } from "../math/points"
 import { Color, colorByBlock } from "../color"
 import { Entity } from "./entity"
-import { DxfCodeValue, DxfReferenceType, DxfSubClass } from "../attributes"
+import { DxfCodeValue, DxfCollectionCodeValue, DxfReferenceType, DxfSubClass } from "../attributes"
 
 // The pattern of a solid fill.
 let hatchSolidPatternName: string = "SOLID"
@@ -193,6 +193,7 @@ class HatchPatternLine {
   [DxfCodeValue([43, 44])]
   var basePoint: XY = xyZero
   // DXF 49, DXF 79's count.
+  [DxfCollectionCodeValue([49])]
   let dashLengths: List<f64> = List<f64>()
   [DxfCodeValue([45, 46])]
   var offset: XY = xyZero
@@ -269,6 +270,7 @@ class Hatch : Entity {
   [DxfCodeValue([47])]
   var pixelSize: f64 = 0.0
   // DXF 10, DXF 98's count.
+  [DxfCollectionCodeValue([10, 20])]
   let seedPoints: List<XY> = List<XY>()
   [DxfCodeValue([75])]
   var style: HatchStyleType = HatchStyleType.Normal

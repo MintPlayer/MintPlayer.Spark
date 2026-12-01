@@ -544,8 +544,8 @@ its local $TDCREATE. `cadheader.pg` says so where the dates are declared.
 - #90: where the std helper files went depended on the import graph. They are in `src/generated`, one copy.
 - #91: C# read an imported module-level `let` unqualified, so a module that read one declared a `let` of its own.
   Module functions and lets are now in a static class per module (`<Stem>Module`), and the types in namespaces that
-  follow the folders from the pgconfig's: `Mercator.Cad.Pg.Io.Dwg`. The `Pg` segment is the `pg/` folder; #101 asks
-  for a `sourceRoot` key to leave it out.
+  follow the folders from the source root: `Mercator.Cad.Io.Dwg` (`"sourceRoot": "pg"`, from 0.10.10; before it, the
+  `pg/` folder added a `Pg` segment).
 - #92: `(Flags)(i32)(u16)x` did not parse. The classes reader casts in one expression.
 - #93: `T?` was refused for a type parameter. `Table<T>` has `get(name): T?` (ACadSharp's TryGetValue), in place
   of `indexOf` then `at`.
@@ -558,9 +558,21 @@ its local $TDCREATE. `cadheader.pg` says so where the dates are declared.
 - #99: TS refused an enum member named after a global. `CadValueType` and `GroupCodeValueType` have ACadSharp's
   `String` and `Date` again.
 
-Found on 0.10.9, open:
-- #101: C# emits a cross-namespace call inside a string interpolation as `{global::…}`, which C# reads as a format
-  (CS0103). `dxfreader.pg` builds the version's name in a local first.
+The gaps found on 0.10.9, #101–#104 and #106–#108, are fixed in Polyglot 0.10.11 (MintPlayer/MintPlayer.Polyglot#109
+and #110, P44). The library builds on it, and the workarounds are gone:
+- #101: C# emitted a cross-namespace call inside a string interpolation as `{global::…}`, which C# reads as a format
+  (CS0103). `dxfreader.pg` interpolates the version's name directly, and the pgconfig sets `sourceRoot` (#91 above).
+- #102: an attribute that nothing queries was imported in the TypeScript output but never exported. The model's lists
+  carry ACadSharp's `DxfCollectionCodeValue` (13 lists; ACadSharp's other 13 are on classes the model does not have).
+- #103: each `Meta` setter inlined its case test. `dxfmaps.ts` is 243 KB minified, from 438 KB (17 KB gzipped, from
+  20 KB; esbuild 0.28.2).
+- #104: TypeScript kept a field narrowed to a literal across a method call (TS2367). The three readers that compared a
+  local compare `reader.code` again.
+- #106: a statement `match` with a `_` arm emitted C# `case _:` (CS0103). The stream writer's escape and the section
+  writer's plain values match with `_` again.
+- #107: `for` over a `Set` compiled on neither target; the checker now refuses it. The library never needed it.
+- #108: a TypeScript narrowing cast split a binary operand: `(i16)(flags & 0xFFFF)` gave 61152 where C# gives -4384.
+  The ACAD_TABLE writer's 177 found it.
 
 ### 5.4 Our DXF reader (Stage 1, 2026-12-01)
 
@@ -588,10 +600,10 @@ of its own in the section readers.
   - ACadSharp's `DxfMap.Create` throws (`Last()` of nothing) for `UnknownNonGraphicalObject`, `AttributeBase` and
     `ViewportEntityHeader`; ours keeps the empty subclass with no members.
   - `dxfmap.test.ts` pins the rules with ACadSharp's maps of five classes.
-- **Two Polyglot gaps** (#102, #103):
-  - An attribute that nothing queries is imported in the TypeScript output but never exported, so the lists carry no
-    `DxfCollectionCodeValue` for now.
-  - The maps are 435 KB of minified TypeScript (20 KB gzipped), mostly the setters' case checks.
+- **Two Polyglot gaps** (#102, #103), fixed in 0.10.11 (§5.3):
+  - The lists carry ACadSharp's `DxfCollectionCodeValue`, which nothing queries yet.
+  - The maps are 243 KB of minified TypeScript (17 KB gzipped). They were 438 KB before the setters' case checks moved
+    into one helper per case.
 
 **What it reads so far** (`dxfreader.pg`, over `dxfstreamreader.pg`'s ASCII, binary and R12 binary readers):
 - The version and the encoding from the header: UTF-8 from R2007, `$DWGCODEPAGE` before it. A version before AC1002 is
@@ -1046,9 +1058,9 @@ keep them.
   - the other gets a block, a block colour, the matrix, an arrowhead and an attribute.
   As a control, the attribute's text and definition are checked directly.
 
-**Polyglot found while writing it:** a statement-form `match` with a `_` arm emits C# `case _:` (CS0103,
-MintPlayer.Polyglot#106; worked around with a match expression), and `for x in set` over a std `Set` passes the checker
-but compiles on neither target (#107; not needed, `Set.toList()`).
+**Polyglot found while writing it:** a statement-form `match` with a `_` arm emitted C# `case _:` (CS0103,
+MintPlayer.Polyglot#106), and `for x in set` over a std `Set` passed the checker but compiled on neither target (#107).
+Both are fixed in 0.10.11 (§5.3).
 
 
 ## 6. Scope by stage

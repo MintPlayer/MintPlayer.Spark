@@ -7,7 +7,7 @@ import { List } from "std.collections"
 import { ObjectType } from "../types"
 import { NonGraphicalObject } from "../cadobject"
 import { Entity } from "../entities/entity"
-import { DxfCodeValue, DxfSubClass } from "../attributes"
+import { DxfCodeValue, DxfCollectionCodeValue, DxfReferenceType, DxfSubClass } from "../attributes"
 
 // The prefix of an unnamed group's name.
 let groupUnnamedPrefix: string = "*"
@@ -18,6 +18,7 @@ class Group : NonGraphicalObject {
   [DxfCodeValue([300])]
   var description: string = ""
   // DXF 340, one per entity.
+  [DxfCollectionCodeValue([340], DxfReferenceType.Handle)]
   let entities: List<Entity> = List<Entity>()
   // DXF 71: whether picking one entity selects the group.
   [DxfCodeValue([71])]

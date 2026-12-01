@@ -266,9 +266,7 @@ class DxfReader {
           if this.version == ACadVersion.Unknown {
             throw Error("File version not recognized")
           }
-          // Through a local: C# reads `{global::…}` in an interpolation as a format (MintPlayer/MintPlayer.Polyglot#101).
-          let shown = versionName(this.version)
-          throw Error("File version not supported: ${shown}")
+          throw Error("File version not supported: ${versionName(this.version)}")
         }
       } else if probe.valueAsString() == "$DWGCODEPAGE" {
         probe.readNext()

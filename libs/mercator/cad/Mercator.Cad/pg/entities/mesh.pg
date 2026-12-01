@@ -7,7 +7,7 @@ import { List } from "std.collections"
 import { ObjectType } from "../types"
 import { XYZ } from "../math/points"
 import { Entity } from "./entity"
-import { DxfCodeValue, DxfSubClass } from "../attributes"
+import { DxfCodeValue, DxfCollectionCodeValue, DxfSubClass } from "../attributes"
 
 // The version of a new mesh.
 let meshDefaultVersion: i16 = 2i16
@@ -31,14 +31,17 @@ class Mesh : Entity {
   [DxfCodeValue([72])]
   var blendCrease: bool = false
   // DXF 94's count, each two DXF 90.
+  [DxfCollectionCodeValue([90])]
   let edges: List<MeshEdge> = List<MeshEdge>()
   // Each face's vertex indices; DXF 93 counts every index and each face's own count (DXF 90).
+  [DxfCollectionCodeValue([90])]
   let faces: List<List<i32>> = List<List<i32>>()
   [DxfCodeValue([91])]
   var subdivisionLevel: i32 = 0
   [DxfCodeValue([71])]
   var version: i16 = meshDefaultVersion
   // DXF 92's count, each a DXF 10.
+  [DxfCollectionCodeValue([10, 20, 30])]
   let vertices: List<XYZ> = List<XYZ>()
 
   override fn objectType(): ObjectType => ObjectType.UNLISTED

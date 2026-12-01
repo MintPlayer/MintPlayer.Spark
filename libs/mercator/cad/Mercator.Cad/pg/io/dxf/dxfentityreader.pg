@@ -1175,11 +1175,9 @@ abstract class DxfEntityReaderBase : DxfSectionReaderBase {
 
   // readEdge: one edge of a path, its type (72) first; null for a type that is none.
   private fn readEdge(): HatchEdge? {
-    // Through a local: TypeScript keeps reader.code narrowed to 72 across readNext (MintPlayer/MintPlayer.Polyglot#104).
-    let typeCode = this.reader.code
-    if typeCode != 72 {
+    if this.reader.code != 72 {
       this.builder.notify(NotificationType.None,
-        "Edge Boundary path should define the type with code 72 but was ${typeCode}")
+        "Edge Boundary path should define the type with code 72 but was ${this.reader.code}")
       return null
     }
     let type = this.reader.valueAsInt()

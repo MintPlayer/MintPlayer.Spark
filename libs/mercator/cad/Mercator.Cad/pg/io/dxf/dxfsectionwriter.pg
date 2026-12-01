@@ -276,15 +276,7 @@ abstract class DxfSectionWriterBase {
       DxfTransparency(transparency) => this.writer.writeInt(code, transparency.toAlphaValue()),
       DxfDate(date) => this.writer.writeDouble(code, (f64)date.day + (f64)date.milliseconds / 86400000.0),
       DxfSpan(span) => this.writer.writeDouble(code, (f64)span.days + (f64)span.milliseconds / 86400000.0),
-      // Every other case by name: a statement match with a `_` arm does not compile on C# (MintPlayer.Polyglot#106).
-      DxfShort(_) => this.writer.writeValue(code, value),
-      DxfUShort(_) => this.writer.writeValue(code, value),
-      DxfInt(_) => this.writer.writeValue(code, value),
-      DxfLong(_) => this.writer.writeValue(code, value),
-      DxfHandle(_) => this.writer.writeValue(code, value),
-      DxfByte(_) => this.writer.writeValue(code, value),
-      DxfBool(_) => this.writer.writeValue(code, value),
-      DxfText(_) => this.writer.writeValue(code, value)
+      _ => this.writer.writeValue(code, value)
     }
   }
 

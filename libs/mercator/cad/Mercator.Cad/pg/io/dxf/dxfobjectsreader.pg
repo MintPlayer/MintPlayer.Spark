@@ -599,12 +599,8 @@ class DxfObjectsSectionReader : DxfSectionReaderBase {
     let table = SortEntitiesTable()
     let template = CadSortEntitiesTableTemplate(table)
     this.reader.readNext()
-    // A break on a local: TypeScript keeps reader.code narrowed past a loop on it (MintPlayer/MintPlayer.Polyglot#104).
-    while true {
+    while this.reader.code != 100 {
       let code = this.reader.code
-      if code == 100 {
-        break
-      }
       if code == 0 {
         // The object's name, which ACadSharp asserts.
       } else if code == 5 {

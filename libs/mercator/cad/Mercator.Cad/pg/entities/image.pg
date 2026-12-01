@@ -9,7 +9,7 @@ import { ObjectType } from "../types"
 import { XY, XYZ, axisX, axisY, xyZero, xyzZero } from "../math/points"
 import { ImageDefinition, ImageDefinitionReactor } from "../objects/imagedefinition"
 import { Entity } from "./entity"
-import { DxfCodeValue, DxfReferenceType, DxfSubClass } from "../attributes"
+import { DxfCodeValue, DxfCollectionCodeValue, DxfReferenceType, DxfSubClass } from "../attributes"
 
 // The brightness and contrast of a new image.
 let imageDefaultBrightness: u8 = 50u8
@@ -43,6 +43,7 @@ abstract class CadWipeoutBase : Entity {
   [DxfCodeValue([90])]
   var classVersion: i32 = 0
   // In pixels; two corners for a rectangle (DXF 14).
+  [DxfCollectionCodeValue([14, 24])]
   let clipBoundaryVertices: List<XY> = List<XY>()
   [DxfCodeValue([290])]
   var clipMode: ClipMode = ClipMode.Outside

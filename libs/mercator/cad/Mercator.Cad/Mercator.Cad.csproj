@@ -15,7 +15,7 @@
 	</PropertyGroup>
 
 	<ItemGroup>
-		<PackageReference Include="MintPlayer.Polyglot.MSBuild" Version="0.10.9" PrivateAssets="all" />
+		<PackageReference Include="MintPlayer.Polyglot.MSBuild" Version="0.10.11" PrivateAssets="all" />
 	</ItemGroup>
 
 </Project>

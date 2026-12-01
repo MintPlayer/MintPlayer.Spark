@@ -40,12 +40,10 @@ abstract class DxfStreamWriter {
   // and carets escaped: "^" as "^ ", then line feed, carriage return and tab as ^J, ^M and ^I.
   fn writeValue(code: i32, value: DxfValue) {
     this.writeDxfCode(code)
-    // A match expression: a statement-form match with a `_` arm does not compile on C# (MintPlayer.Polyglot#106).
-    let escaped: DxfValue = match value {
-      DxfText(text) => DxfText(escapeDxfText(text)),
-      _ => value
+    match value {
+      DxfText(text) => this.writeGroupValue(code, DxfText(escapeDxfText(text))),
+      _ => this.writeGroupValue(code, value)
     }
-    this.writeGroupValue(code, escaped)
   }
 
   fn writeString(code: i32, value: string) {
