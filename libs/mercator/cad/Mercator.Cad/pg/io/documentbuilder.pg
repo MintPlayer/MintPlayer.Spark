@@ -269,9 +269,18 @@ open class CadEntityTemplate : CadTemplate {
     } else if this.ltypeFlags == 2 {
       lineTypeName = lineTypeContinuousName
     }
-    let lineType = builder.lineTypeReference(this.lineTypeHandle, lineTypeName, this.entity)
-    if lineType != null {
-      this.entity.lineType = lineType
+    // A DXF before R13 has no ByBlock or ByLayer entry (R12 added them in R13): an entity that names one gets the
+    // document's, added when it has none, as the DWG twins hold it. ACadSharp's does not find it, with a warning, and the
+    // entity keeps ByLayer, ByBlock's too.
+    let upper = lineTypeName.toUpper()
+    let standard = if upper == "BYBLOCK" { lineTypeByBlockName } else if upper == "BYLAYER" { lineTypeByLayerName } else { "" }
+    if this.lineTypeHandle == null && !standard.isEmpty() && builder.lineTypes.get(lineTypeName) == null {
+      this.entity.lineType = builder.lineTypes.tryAdd(LineType(standard))
+    } else {
+      let lineType = builder.lineTypeReference(this.lineTypeHandle, lineTypeName, this.entity)
+      if lineType != null {
+        this.entity.lineType = lineType
+      }
     }
     if this.entity.layer == null {
       this.entity.layer = builder.layers.tryAdd(Layer(layerDefaultName))
@@ -470,24 +479,43 @@ class CadPolyLineTemplate : CadEntityTemplate {
 
   // addVertices: a polyface mesh takes its vertices, faces and SEQEND apart; the others their own kind of vertex.
   private fn addVertex(builder: CadDocumentBuilder, entity: Entity) {
+    if this.placeVertex(entity) {
+      return
+    }
+    let mesh = this.polyline as PolyfaceMesh
+    if mesh == null {
+      return
+    }
+    if entity is Seqend seqend {
+      this.setSeqend(seqend)
+    } else {
+      builder.notify(NotificationType.Warning, "Unidentified type for PolyfaceMesh ${entity.objectName()}")
+    }
+  }
+
+  // A vertex into the polyline, as addVertex places it: a polyface mesh's vertex or face apart, any other polyline's
+  // vertex among its vertices. False for an entity the polyline does not take as a vertex. The DXF reader places the
+  // vertices it reads before R13 with it.
+  fn placeVertex(entity: Entity): bool {
     if this.polyline is PolyfaceMesh mesh {
       if entity is VertexFaceMesh meshVertex {
         meshVertex.owner = mesh
         mesh.vertices.add(meshVertex)
-      } else if entity is VertexFaceRecord face {
+        return true
+      }
+      if entity is VertexFaceRecord face {
         face.owner = mesh
         mesh.faces.add(face)
-      } else if entity is Seqend seqend {
-        this.setSeqend(seqend)
-      } else {
-        builder.notify(NotificationType.Warning, "Unidentified type for PolyfaceMesh ${entity.objectName()}")
+        return true
       }
-      return
+      return false
     }
     if entity is Vertex vertex {
       vertex.owner = this.polyline
       this.polyline.vertices.add(vertex)
+      return true
     }
+    return false
   }
 }
 
@@ -1436,12 +1464,23 @@ class CadDimensionStyleTemplate : CadTableEntryTemplate {
     style.lineTypeExt1 = builder.lineTypeReference(this.lineTypeExt1Handle, "", style) ?? style.lineTypeExt1
     style.lineTypeExt2 = builder.lineTypeReference(this.lineTypeExt2Handle, "", style) ?? style.lineTypeExt2
     style.leaderArrow = builder.blockRecordReference(this.leaderArrowHandle, "", style) ?? style.leaderArrow
-    style.arrowBlock = builder.blockRecordReference(this.arrowBlockHandle, this.arrowBlockName, style)
+    style.arrowBlock = builder.blockRecordReference(this.arrowBlockHandle, arrowName(builder, this.arrowBlockName), style)
       ?? style.arrowBlock
-    style.dimArrow1 = builder.blockRecordReference(this.dimArrow1Handle, this.dimArrow1Name, style) ?? style.dimArrow1
-    style.dimArrow2 = builder.blockRecordReference(this.dimArrow2Handle, this.dimArrow2Name, style) ?? style.dimArrow2
+    style.dimArrow1 = builder.blockRecordReference(this.dimArrow1Handle, arrowName(builder, this.dimArrow1Name), style)
+      ?? style.dimArrow1
+    style.dimArrow2 = builder.blockRecordReference(this.dimArrow2Handle, arrowName(builder, this.dimArrow2Name), style)
+      ?? style.dimArrow2
     builder.blockRecordReference(this.externalBlockHandle, "", style)
   }
+}
+
+// The block an arrow's name (DXF 5, 6, 7) names. An R12 DXF names AutoCAD's own arrowheads without their leading
+// underscore: sample_AC1009's "BOXBLANK" is the DWG twin's _BoxBlank. ACadSharp's does not find it, with a warning.
+fn arrowName(builder: CadDocumentBuilder, name: string): string {
+  if name.isEmpty() || builder.blockRecords.get(name) != null || builder.blockRecords.get("_${name}") == null {
+    return name
+  }
+  return "_${name}"
 }
 
 // CadVPortTemplate: a viewport and its UCSs. ACadSharp sets the named UCS as the base one too, and warns about it

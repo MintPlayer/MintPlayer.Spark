@@ -238,10 +238,29 @@ abstract class DxfSectionReaderBase {
   }
 
   // tryAssignCurrentValue(CadObject, DxfMap): the group, through the subclass being read. Before R13 there are no
-  // markers, and the object's own marker is used.
+  // markers: the group is the object's own subclass's, or else the nearest base subclass's that has it (AcDbEntity's
+  // are the common reader's). ACadSharp's tries the own subclass only, which loses an R12 arc's center (AcDbCircle's)
+  // and a linear dimension's 13 and 14 (AcDbAlignedDimension's).
   fn tryAssign<T>(obj: T, map: DxfMap<T>): bool {
     if (i32)this.builder.version < (i32)ACadVersion.AC1012 {
       this.currentSubclass = if this.legacyMarker.isEmpty() { map.marker() } else { this.legacyMarker }
+      let own = map.subClass(this.currentSubclass)
+      if own != null && own.member(this.reader.code) != null {
+        return this.tryAssignCurrentValue(obj, own)
+      }
+      var i = map.subClassNames.count - 1
+      while i >= 0 {
+        let name = map.subClassNames[i]
+        i -= 1
+        if name == this.currentSubclass || name == "AcDbEntity" {
+          continue
+        }
+        let base = map.subClass(name)
+        if base != null && base.member(this.reader.code) != null {
+          return this.tryAssignCurrentValue(obj, base)
+        }
+      }
+      return false
     }
     if this.currentSubclass.isEmpty() {
       return false

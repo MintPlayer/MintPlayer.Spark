@@ -186,6 +186,15 @@ abstract class DxfStreamReader {
     return shown
   }
 
+  // The text of a handle's group as the file has it. Before R13 a DIMSTYLE's 5 is the DIMBLK block's name, not a
+  // handle; ACadSharp's reads it as one, which gives "0" for any name.
+  fn valueAsHandleText(): string {
+    if this.kind != DxfValueKind.Handle {
+      throw Error("The DXF value of code ${this.code} at line ${this.position} is not a handle's.")
+    }
+    return this.text.trimAscii()
+  }
+
   // ValueAsDouble (Convert.ToDouble).
   fn valueAsDouble(): f64 {
     if this.kind == DxfValueKind.Double {
@@ -310,7 +319,6 @@ abstract class DxfStreamReader {
   abstract fn lineAsShort(): i32
   abstract fn lineAsInt(): i32
   abstract fn lineAsLong(): i64
-  abstract fn lineAsHandle(): i53
   abstract fn lineAsBinaryChunk(): Bytes
 
   fn setText(value: string) {
@@ -354,7 +362,9 @@ abstract class DxfStreamReader {
     } else if type == GroupCodeValueType.Handle || type == GroupCodeValueType.ObjectId
       || type == GroupCodeValueType.ExtendedDataHandle {
       this.kind = DxfValueKind.Handle
-      this.handle = this.lineAsHandle()
+      let line = this.readStringLine()
+      this.text = line
+      this.handle = this.parseHandle(line)
     } else if type == GroupCodeValueType.Bool {
       this.kind = DxfValueKind.Bool
       this.flag = this.lineAsBool()
@@ -424,8 +434,6 @@ class DxfTextReader : DxfStreamReader {
   override fn lineAsInt(): i32 => i32.tryParse(this.readStringLine().trimAscii()) ?? 0
 
   override fn lineAsLong(): i64 => i64.tryParse(this.readStringLine().trimAscii()) ?? 0i64
-
-  override fn lineAsHandle(): i53 => this.parseHandle(this.readStringLine())
 
   // Hexadecimal digits two by two; nothing when a pair is not one.
   override fn lineAsBinaryChunk(): Bytes {
@@ -581,8 +589,6 @@ open class DxfBinaryReader : DxfStreamReader {
   override fn lineAsInt(): i32 => this.reader.readI32()
 
   override fn lineAsLong(): i64 => this.reader.readI64()
-
-  override fn lineAsHandle(): i53 => this.parseHandle(this.readStringLine())
 
   // A length byte, then that many bytes.
   override fn lineAsBinaryChunk(): Bytes {

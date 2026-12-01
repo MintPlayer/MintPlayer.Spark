@@ -299,7 +299,7 @@ describe('DXF reader (dxfreader.pg, TypeScript build)', () => {
     ]);
   });
 
-  it('refuses R12 and earlier, and a version it does not know', () => {
+  it('refuses a version before AC1002, and a version it does not know', () => {
     const header = (version: string) =>
       text(['  0', 'SECTION', '  2', 'HEADER', '  9', '$ACADVER', '  1', version, '  0', 'ENDSEC', '  0', 'EOF']);
     expect(() => readDxf(header('MC0.0'))).toThrow('File version not supported: MC0_0');

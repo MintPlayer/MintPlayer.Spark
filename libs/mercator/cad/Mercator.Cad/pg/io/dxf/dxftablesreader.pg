@@ -307,7 +307,8 @@ class DxfTablesSectionReader : DxfSectionReaderBase {
     } else if code == 4 {
       style.alternateDimensioningSuffix = reader.valueAsString()
     } else if code == 5 {
-      template.arrowBlockName = reader.valueAsString()
+      // DIMBLK's name, which the stream types as a handle (valueAsHandleText). ACadSharp's gives "0" for any name.
+      template.arrowBlockName = reader.valueAsHandleText()
     } else if code == 6 {
       template.dimArrow1Name = reader.valueAsString()
     } else if code == 7 {

@@ -74,7 +74,7 @@ import { AttributeBase, AttributeDefinition, AttributeEntity, MText, TextEntity 
 import { ColumnType, TextVerticalAlignmentType } from "../../entities/entityenums"
 import { PdfUnderlay } from "../../entities/underlay"
 import { UnknownEntity } from "../../entities/unknownentity"
-import { Viewport } from "../../entities/viewport"
+import { Viewport, ViewportStatusFlags } from "../../entities/viewport"
 import {
   CellType, TableCell, TableCellContent, TableColumn, TableEntity, TableRow, tableDxfName
 } from "../../entities/tableentity"
@@ -105,8 +105,12 @@ import {
   vertexFaceMeshDxfMap, vertexFaceRecordDxfMap, viewportDxfMap, wipeoutDxfMap, xLineDxfMap
 } from "./dxfmaps"
 import { DxfDocumentBuilder } from "./dxfdocumentbuilder"
-import { DxfStreamReader } from "./dxfstreamreader"
+import { DxfStreamReader, dxfDegreesToRadians } from "./dxfstreamreader"
 import { DxfSectionReaderBase } from "./dxfsectionreader"
+import {
+  ExtendedDataCoordinate, ExtendedDataInteger16, ExtendedDataLayer, ExtendedDataReal, ExtendedDataRecord,
+  ExtendedDataString
+} from "../../cadobject"
 
 // The subclass markers the readers go by (DxfSubclassMarker).
 let entityMarker: string = "AcDbEntity"
@@ -138,29 +142,31 @@ fn isDimensionClassMarker(marker: string): bool => marker == alignedDimensionMar
   || marker == "AcDb3PointAngularDimension" || marker == arcDimensionMarker || marker == "AcDbRadialDimension"
   || marker == "AcDbOrdinateDimension" || marker == linearDimensionMarker
 
-// Before R13, the class of a dimension's flags (DXF 70), as readDimension switches on the whole value; empty for a
-// value it does not list, which leaves the placeholder.
+// Before R13, the class of a dimension's flags (DXF 70): its type, the low bits (0 to 6); 32, 64 and 128 are flags (a
+// block of its own, an ordinate's X type, its text moved). Empty for another type. ACadSharp's readDimension switches on
+// the whole value, so a dimension with any of those flags, other than an ordinate's 64, has no class and is dropped
+// (sample_AC1009: a diameter with its text moved, 131).
 fn dimensionClassFromFlags(flags: i32): string {
-  if flags == (i32)DimensionType.Linear {
+  let type = flags & 0x0F
+  if type == (i32)DimensionType.Linear {
     return linearDimensionMarker
   }
-  if flags == (i32)DimensionType.Aligned {
+  if type == (i32)DimensionType.Aligned {
     return alignedDimensionMarker
   }
-  if flags == (i32)DimensionType.Angular {
+  if type == (i32)DimensionType.Angular {
     return "AcDb2LineAngularDimension"
   }
-  if flags == (i32)DimensionType.Diameter {
+  if type == (i32)DimensionType.Diameter {
     return "AcDbDiametricDimension"
   }
-  if flags == (i32)DimensionType.Radius {
+  if type == (i32)DimensionType.Radius {
     return "AcDbRadialDimension"
   }
-  if flags == (i32)DimensionType.Angular3Point {
+  if type == (i32)DimensionType.Angular3Point {
     return "AcDb3PointAngularDimension"
   }
-  if flags == (i32)DimensionType.Ordinate || flags == (i32)DimensionType.OrdinateTypeX
-    || flags == ((i32)DimensionType.Ordinate | (i32)DimensionType.OrdinateTypeX) {
+  if type == (i32)DimensionType.Ordinate {
     return "AcDbOrdinateDimension"
   }
   return ""
@@ -286,8 +292,12 @@ abstract class DxfEntityReaderBase : DxfSectionReaderBase {
     if name == "INSERT" {
       let insert = Insert()
       let template = CadInsertTemplate(insert)
-      return this.readEntityCodes(template, insert, insertDxfMap,
-        () => this.readInsertCodes(template, insert, insertDxfMap))
+      this.readEntityCodes(template, insert, insertDxfMap, () => this.readInsertCodes(template, insert, insertDxfMap))
+      let version = this.builder.version
+      if version == ACadVersion.Unknown || version == ACadVersion.AC1009 {
+        this.readLegacyAttributes(template)
+      }
+      return template
     }
     if name == "MTEXT" {
       let mText = MText()
@@ -343,12 +353,16 @@ abstract class DxfEntityReaderBase : DxfSectionReaderBase {
         () => this.readToleranceCodes(template, tolerance))
     }
     if name == "VERTEX" {
-      return this.readVertex()
+      return this.readVertex(null)
     }
     if name == "VIEWPORT" {
       let viewport = Viewport()
       let template = CadViewportTemplate(viewport)
-      return this.readEntityCodes(template, viewport, viewportDxfMap, () => this.readViewportCodes(template, viewport))
+      this.readEntityCodes(template, viewport, viewportDxfMap, () => this.readViewportCodes(template, viewport))
+      if (i32)this.builder.version < (i32)ACadVersion.AC1012 {
+        this.readLegacyViewportData(template, viewport)
+      }
+      return template
     }
     if name == "SHAPE" {
       let shape = Shape()
@@ -1644,7 +1658,7 @@ abstract class DxfEntityReaderBase : DxfSectionReaderBase {
     let template = CadPolyLineTemplate(polyline)
     this.readEntityCodes(template, polyline, map, () => this.readPolylineCodes(polyline, map))
     while this.reader.code == 0 && this.reader.valueAsString() == "VERTEX" {
-      let vertexTemplate = this.readVertex()
+      let vertexTemplate = this.readVertex(polyline)
       if vertexTemplate != null {
         if vertexTemplate.ownerHandle == null {
           vertexTemplate.ownerHandle = polyline.handle
@@ -1683,31 +1697,103 @@ abstract class DxfEntityReaderBase : DxfSectionReaderBase {
     return this.tryAssign(polyline, map)
   }
 
-  // readLegacyPolyline: before R13 a 2D polyline, whose vertices without a handle are its own at once, and whose
-  // SEQEND is set without a template.
+  // readLegacyPolyline: before R13 the polyline in the class its flags (70) name, as the DXF reference has them: 64 a
+  // polyface mesh, 16 a polygon mesh, 8 a 3D polyline, else a 2D one. Its vertices and SEQEND follow it, and are its
+  // own at once; each keeps its template, whose build finds its layer.
+  // ACadSharp's reads every one as a 2D polyline of 2D vertices, and keeps no template of a vertex without a handle or
+  // of the SEQEND, which then have no layer.
   private fn readLegacyPolyline(): CadEntityTemplate {
-    let polyline = Polyline2D()
+    let flags = this.scanLegacyFlags()
+    if (flags & 64) != 0 {
+      return this.readLegacyPolylineAs(PolyfaceMesh(), polyfaceMeshDxfMap)
+    }
+    if (flags & 16) != 0 {
+      return this.readLegacyPolylineAs(PolygonMesh(), polygonMeshDxfMap)
+    }
+    if (flags & 8) != 0 {
+      return this.readLegacyPolylineAs(Polyline3D(), polyline3DDxfMap)
+    }
+    return this.readLegacyPolylineAs(Polyline2D(), polyline2DDxfMap)
+  }
+
+  private fn readLegacyPolylineAs<T: Polyline>(polyline: T, map: DxfMap<T>): CadEntityTemplate {
     let template = CadPolyLineTemplate(polyline)
-    this.readEntityCodes(template, polyline, polyline2DDxfMap, () => this.readPolylineCodes(polyline, polyline2DDxfMap))
+    this.readEntityCodes(template, polyline, map, () => this.readPolylineCodes(polyline, map))
     while this.reader.code == 0 && this.reader.valueAsString() == "VERTEX" {
-      let vertex = Vertex2D()
-      let vertexTemplate = CadEntityTemplate(vertex)
-      this.readEntityCodes(vertexTemplate, vertex, vertex2DDxfMap, () => this.readVertexCodes(vertex, vertex2DDxfMap))
-      if vertex.handle == 0 {
-        vertex.owner = polyline
-        polyline.vertices.add(vertex)
-      } else {
-        template.addOwnedHandle(vertex.handle)
-        this.builder.addTemplate(vertexTemplate)
+      let vertexTemplate = this.readLegacyVertex(polyline)
+      if !template.placeVertex(vertexTemplate.entity) {
+        this.builder.notify(NotificationType.Warning,
+          "Unidentified type for ${polyline.objectName()} ${vertexTemplate.entity.objectName()}")
       }
+      this.builder.addTemplate(vertexTemplate)
     }
     while this.reader.code == 0 && this.reader.valueAsString() == "SEQEND" {
       let seqend = Seqend()
-      this.readEntityCodes(CadEntityTemplate(seqend), seqend, seqendDxfMap, () => this.tryAssign(seqend, seqendDxfMap))
+      let seqendTemplate = CadEntityTemplate(seqend)
+      this.readEntityCodes(seqendTemplate, seqend, seqendDxfMap, () => this.tryAssign(seqend, seqendDxfMap))
       seqend.owner = polyline
       polyline.seqend = seqend
+      this.builder.addTemplate(seqendTemplate)
     }
     return template
+  }
+
+  // Before R13, the vertex in the class its flags (70) name: 128 a polyface mesh's, its position with 64 and its face
+  // without; 64 a polygon mesh's; 32 a 3D polyline's; else a 2D polyline's.
+  private fn readLegacyVertex(polyline: Polyline): CadEntityTemplate {
+    let flags = this.scanLegacyFlags()
+    if (flags & 128) != 0 {
+      if (flags & 64) != 0 {
+        return this.readVertexAs(VertexFaceMesh(), vertexFaceMeshDxfMap, polyline)
+      }
+      return this.readVertexAs(VertexFaceRecord(), vertexFaceRecordDxfMap, polyline)
+    }
+    if (flags & 64) != 0 {
+      return this.readVertexAs(PolygonMeshVertex(), polygonMeshVertexDxfMap, polyline)
+    }
+    if (flags & 32) != 0 {
+      return this.readVertexAs(Vertex3D(), vertex3DDxfMap, polyline)
+    }
+    return this.readVertexAs(Vertex2D(), vertex2DDxfMap, polyline)
+  }
+
+  // Before R13, an insert's ATTRIBs and SEQEND, which follow it and name no owner (330): they are the insert's, as a
+  // DWG and a later DXF hold them, and each keeps its template. ACadSharp's leaves them to the section, which puts them
+  // in model space or the block.
+  private fn readLegacyAttributes(template: CadInsertTemplate) {
+    let insert = template.insert
+    while this.reader.code == 0 && this.reader.valueAsString() == "ATTRIB" {
+      let attribute = AttributeEntity()
+      let attributeTemplate = CadAttributeTemplate(attribute)
+      this.readEntityCodes(attributeTemplate, attribute, attributeEntityDxfMap,
+        () => this.readAttributeCodes(attributeTemplate, attribute, attributeEntityDxfMap))
+      attribute.owner = insert
+      insert.attributes.add(attribute)
+      this.builder.addTemplate(attributeTemplate)
+    }
+    while this.reader.code == 0 && this.reader.valueAsString() == "SEQEND" {
+      let seqend = Seqend()
+      let seqendTemplate = CadEntityTemplate(seqend)
+      this.readEntityCodes(seqendTemplate, seqend, seqendDxfMap, () => this.tryAssign(seqend, seqendDxfMap))
+      seqend.owner = insert
+      insert.seqend = seqend
+      this.builder.addTemplate(seqendTemplate)
+    }
+  }
+
+  // Before R13, the entity's flags (70) among its groups up to the next 0; 0 for none. The reader is left where it was.
+  private fn scanLegacyFlags(): i32 {
+    let start = this.reader.mark()
+    var flags = 0
+    this.reader.readNext()
+    while this.reader.code != 0 {
+      if this.reader.code == 70 {
+        flags = (i32)this.reader.valueAsShort()
+      }
+      this.reader.readNext()
+    }
+    this.reader.reset(start)
+    return flags
   }
 
   // readShape: the shape's name (2) is its name in its shape file (Shape.shapeName), which ACadSharp's looks up as the
@@ -1809,29 +1895,37 @@ abstract class DxfEntityReaderBase : DxfSectionReaderBase {
   }
 
   // A VERTEX in the class its marker names; null, with a warning, for none (ACadSharp keeps its placeholder).
-  private fn readVertex(): CadEntityTemplate? {
+  // The vertex after a POLYLINE (`polyline`), or a VERTEX on its own (null).
+  private fn readVertex(polyline: Polyline?): CadEntityTemplate? {
     let marker = this.scanEntityClass(name => isVertexClassMarker(name))
     if marker == "AcDb2dVertex" {
-      return this.readVertexAs(Vertex2D(), vertex2DDxfMap)
+      return this.readVertexAs(Vertex2D(), vertex2DDxfMap, polyline)
     }
     if marker == "AcDb3dPolylineVertex" {
-      return this.readVertexAs(Vertex3D(), vertex3DDxfMap)
+      return this.readVertexAs(Vertex3D(), vertex3DDxfMap, polyline)
     }
     if marker == "AcDbPolyFaceMeshVertex" {
-      return this.readVertexAs(VertexFaceMesh(), vertexFaceMeshDxfMap)
+      return this.readVertexAs(VertexFaceMesh(), vertexFaceMeshDxfMap, polyline)
     }
     if marker == "AcDbFaceRecord" {
-      return this.readVertexAs(VertexFaceRecord(), vertexFaceRecordDxfMap)
+      return this.readVertexAs(VertexFaceRecord(), vertexFaceRecordDxfMap, polyline)
     }
     if marker == "AcDbPolygonMeshVertex" {
-      return this.readVertexAs(PolygonMeshVertex(), polygonMeshVertexDxfMap)
+      return this.readVertexAs(PolygonMeshVertex(), polygonMeshVertexDxfMap, polyline)
     }
     this.skipEntity()
     this.builder.notify(NotificationType.Warning, "[VERTEX] Subclass not found, entity discarded")
     return null
   }
 
-  private fn readVertexAs<T: Vertex>(vertex: T, map: DxfMap<T>): CadEntityTemplate {
+  // A 2D polyline's vertex starts with the polyline's default widths (40, 41), which its own 40 and 41 replace: AutoCAD
+  // writes a vertex's width only where it is not the default, as sample_AC1009's polyline 35B shows against the DWG.
+  // ACadSharp's leaves a width the vertex does not give at 0.
+  private fn readVertexAs<T: Vertex>(vertex: T, map: DxfMap<T>, polyline: Polyline?): CadEntityTemplate {
+    if polyline is Polyline2D owner {
+      vertex.startWidth = owner.startWidth
+      vertex.endWidth = owner.endWidth
+    }
     let template = CadEntityTemplate(vertex)
     return this.readEntityCodes(template, vertex, map, () => this.readVertexCodes(vertex, map))
   }
@@ -1856,6 +1950,92 @@ abstract class DxfEntityReaderBase : DxfSectionReaderBase {
       return true
     }
     return this.tryAssign(viewport, viewportDxfMap)
+  }
+
+  // Before R13 a VIEWPORT keeps its view in its ACAD extended data, after "MVIEW", in the DXF reference's order: the
+  // version, the target and direction (1010), the twist, height, center X and Y, lens, front and back clip (1040), the
+  // view mode, circle zoom, fast zoom, UCS icon, snap, grid, snap style and isometric pair (1070), the snap angle,
+  // base X and Y, spacing X and Y, the grid spacing X and Y (1040), hidden in plot (1070), and the frozen layers
+  // (1003). Angles are degrees. ACadSharp's does not read it, and the viewport keeps its defaults.
+  private fn readLegacyViewportData(template: CadViewportTemplate, viewport: Viewport) {
+    let edata = template.extendedDataByName
+    if edata == null {
+      return
+    }
+    for item in edata {
+      if item.appName != "ACAD" || item.records.count == 0 || xdataString(item.records[0]) != "MVIEW" {
+        continue
+      }
+      let reals = List<f64>()
+      let shorts = List<i32>()
+      let points = List<XYZ>()
+      for entry in item.records {
+        let real = xdataReal(entry)
+        if real != null {
+          reals.add(real)
+        }
+        let integer = xdataShort(entry)
+        if integer != null {
+          shorts.add((i32)integer)
+        }
+        let point = xdataPoint(entry)
+        if point != null {
+          points.add(point)
+        }
+        let layer = xdataLayer(entry)
+        if layer != null {
+          template.frozenLayerHandles.add(layer)
+        }
+      }
+      if reals.count < 14 || shorts.count < 10 || points.count < 2 {
+        this.builder.notify(NotificationType.Warning,
+          "[VIEWPORT] Extended data MVIEW of viewport ${viewport.handle} is not in the R12 layout")
+        return
+      }
+      viewport.viewTarget = points[0]
+      viewport.viewDirection = points[1]
+      viewport.twistAngle = reals[0] * dxfDegreesToRadians
+      viewport.viewHeight = reals[1]
+      viewport.viewCenter = XY(reals[2], reals[3])
+      viewport.lensLength = reals[4]
+      viewport.frontClipPlane = reals[5]
+      viewport.backClipPlane = reals[6]
+      viewport.snapAngle = reals[7] * dxfDegreesToRadians
+      viewport.snapBase = XY(reals[8], reals[9])
+      viewport.snapSpacing = XY(reals[10], reals[11])
+      viewport.gridSpacing = XY(reals[12], reals[13])
+      viewport.circleZoomPercent = (i16)shorts[2]
+      // The view mode is the status's low five bits (perspective, the clips, UCS follow, front clip not at eye).
+      var status = shorts[1] & 31
+      if (shorts[4] & 1) != 0 {
+        status = status | (i32)ViewportStatusFlags.UcsIconVisibility
+      }
+      if (shorts[4] & 2) != 0 {
+        status = status | (i32)ViewportStatusFlags.UcsIconAtOrigin
+      }
+      if shorts[3] != 0 {
+        status = status | (i32)ViewportStatusFlags.FastZoom
+      }
+      if shorts[5] != 0 {
+        status = status | (i32)ViewportStatusFlags.SnapMode
+      }
+      if shorts[6] != 0 {
+        status = status | (i32)ViewportStatusFlags.GridMode
+      }
+      if shorts[7] != 0 {
+        status = status | (i32)ViewportStatusFlags.IsometricSnapStyle
+      }
+      if shorts[8] == 1 {
+        status = status | (i32)ViewportStatusFlags.IsoPairTop
+      } else if shorts[8] == 2 {
+        status = status | (i32)ViewportStatusFlags.IsoPairRight
+      }
+      if shorts[9] != 0 {
+        status = status | (i32)ViewportStatusFlags.HidePlotMode
+      }
+      viewport.status = (ViewportStatusFlags)status
+      return
+    }
   }
 
   // readWipeoutBase: the clip boundary's vertices after their count; the definition and its reactor by handle.
@@ -1910,6 +2090,32 @@ abstract class DxfEntityReaderBase : DxfSectionReaderBase {
       this.reader.readNext()
     }
   }
+}
+
+// An extended data record's value, when it is of the kind; null for another kind.
+fn xdataString(entry: ExtendedDataRecord): string? => match entry {
+  ExtendedDataString(value) => value,
+  _ => null
+}
+
+fn xdataReal(entry: ExtendedDataRecord): f64? => match entry {
+  ExtendedDataReal(value) => value,
+  _ => null
+}
+
+fn xdataShort(entry: ExtendedDataRecord): i16? => match entry {
+  ExtendedDataInteger16(value) => value,
+  _ => null
+}
+
+fn xdataPoint(entry: ExtendedDataRecord): XYZ? => match entry {
+  ExtendedDataCoordinate(value) => value,
+  _ => null
+}
+
+fn xdataLayer(entry: ExtendedDataRecord): i53? => match entry {
+  ExtendedDataLayer(handle) => handle,
+  _ => null
 }
 
 // A new string content of the cell, for a cell that has none, or more than one.
