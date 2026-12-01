@@ -1141,8 +1141,6 @@ class CadTableCellTemplate {
   var styleOverrideTemplate: CadCellStyleTemplate? = null
   var textStyleOverrideHandle: i53? = null
   var unknownHandle: i53? = null
-  // The DXF's text height of the cell's format (DXF 140 and 144), which ACadSharp reads and leaves unused.
-  var formatTextHeight: f64? = null
 
   constructor(cell: TableCell) {
     this.cell = cell

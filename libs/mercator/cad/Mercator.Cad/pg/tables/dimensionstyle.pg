@@ -257,10 +257,11 @@ class DimensionStyle : TableEntry {
   // DIMZIN, DXF 78.
   [DxfCodeValue([78])]
   var zeroHandling: ZeroHandling = ZeroHandling.SuppressDecimalTrailingZeroes
-  // DIMALTMZF, DIMALTMZS, DIMMZF and DIMMZS (R2010+), which DXF does not have.
-  var altMzf: f64 = 0.0
+  // DIMALTMZF, DIMALTMZS, DIMMZF and DIMMZS (R2010+), which DXF does not have. The factors start at AutoCAD's 100, as
+  // in the header, where ACadSharp's start at 0.
+  var altMzf: f64 = 100.0
   var altMzs: string = ""
-  var mzf: f64 = 0.0
+  var mzf: f64 = 100.0
   var mzs: string = ""
 
   constructor(name: string = "") {

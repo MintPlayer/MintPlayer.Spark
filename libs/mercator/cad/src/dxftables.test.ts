@@ -179,8 +179,6 @@ describe('DXF tables (dxftablesreader.pg, TypeScript build)', () => {
             }
             // R2000 and R2004 DWGs set flag 64 (referenced) on every entry; their DXFs do not.
             if (key === 'flags' && (twin === 'AC1015' || twin === 'AC1018') && (ea.flags | 64) === eb.flags) continue;
-            // DIMMZF and DIMALTMZF have no DXF group.
-            if (table === 'dimensionStyles' && (key === 'mzf' || key === 'altMzf')) continue;
             // A DIMSTYLE's DXF holds only an index for a true color.
             if (eb[key] instanceof Color && eb[key].isTrueColor) continue;
             // A text segment's flags as each file holds them: 2 in the DXF before AC1027 where the DWG has 10.

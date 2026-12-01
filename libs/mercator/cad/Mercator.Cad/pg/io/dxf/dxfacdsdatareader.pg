@@ -15,7 +15,7 @@ import {
 } from "../../datastorage"
 import { NotificationType } from "../notification"
 import { DxfDocumentBuilder } from "./dxfdocumentbuilder"
-import { DxfStreamReader } from "./dxfstreamreader"
+import { DxfStreamReader, joinChunks } from "./dxfstreamreader"
 import { DxfSectionReaderBase } from "./dxfsectionreader"
 
 class DxfAcdsDataSectionReader : DxfSectionReaderBase {
@@ -169,21 +169,4 @@ class DxfAcdsDataSectionReader : DxfSectionReaderBase {
     }
     return property
   }
-}
-
-// The chunks one after another.
-fn joinChunks(chunks: List<Bytes>): Bytes {
-  var length = 0
-  for chunk in chunks {
-    length += chunk.length
-  }
-  let result = Bytes(length)
-  var at = 0
-  for chunk in chunks {
-    for i in 0..chunk.length {
-      result[at + i] = chunk[i]
-    }
-    at += chunk.length
-  }
-  return result
 }

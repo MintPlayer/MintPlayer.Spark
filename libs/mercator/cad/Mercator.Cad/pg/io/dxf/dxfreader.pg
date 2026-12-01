@@ -7,6 +7,7 @@
 // - A header variable whose values the next variable cuts short keeps its value, with the warning. ACadSharp sets a
 //   one-value variable to 0, false or null there, and warns for a point.
 // - The unsupported-version error names the version as ACadSharp's enum prints it, AC1009.
+// - A date or a duration is rounded to the millisecond, where ACadSharp truncates (wholeDaysAndMilliseconds).
 import { Bytes } from "std.binary"
 import { List } from "std.collections"
 import { Encoding } from "std.encoding"
@@ -15,6 +16,7 @@ import { MetaMember } from "std.meta"
 import "std.strings"
 import { CadSystemVariable } from "../../attributes"
 import { ACadVersion, versionFromName, versionName } from "../../types"
+import { Math } from "std.math"
 import { XY, XYZ } from "../../math/points"
 import { Color } from "../../color"
 import { ElapsedTime, JulianDate } from "../../time"
@@ -327,30 +329,27 @@ fn headerValue(current: DxfValue, reader: DxfStreamReader): DxfValue => match cu
   _ => current
 }
 
-// CadUtils.FromJulianCalendar: the Julian day, and the time of day truncated to the millisecond.
+// CadUtils.FromJulianCalendar: the Julian day, and the time of day to the nearest millisecond.
 fn julianDateFromDays(date: f64): JulianDate {
   if date < 1721426.0 || date > 5373484.0 {
     throw Error("The valid values range from 1721426 and 5373484 that correspond to January 1, 1 and December 31, 9999 respectively.")
   }
-  let day = (i32)date
-  return JulianDate(day, dayMilliseconds(date - (f64)day))
+  let days = wholeDaysAndMilliseconds(date)
+  return JulianDate(days.days, days.milliseconds)
 }
 
-// CadUtils.EditingTime: whole days, and the rest truncated to the millisecond.
-fn elapsedTimeFromDays(elapsed: f64): ElapsedTime {
-  let days = (i32)elapsed
-  return ElapsedTime(days, dayMilliseconds(elapsed - (f64)days))
-}
+// CadUtils.EditingTime: whole days, and the rest to the nearest millisecond.
+fn elapsedTimeFromDays(elapsed: f64): ElapsedTime => wholeDaysAndMilliseconds(elapsed)
 
-// A fraction of a day in milliseconds, truncated per unit as ACadSharp takes hours, minutes, seconds and milliseconds.
-fn dayMilliseconds(dayFraction: f64): i32 {
-  var fraction = dayFraction
-  let hours = (i32)(fraction * 24.0)
-  fraction = fraction - (f64)hours / 24.0
-  let minutes = (i32)(fraction * 1440.0)
-  fraction = fraction - (f64)minutes / 1440.0
-  let decimalSeconds = fraction * 86400.0
-  let seconds = (i32)decimalSeconds
-  let milliseconds = (i32)((decimalSeconds - (f64)seconds) * 1000.0)
-  return ((hours * 60 + minutes) * 60 + seconds) * 1000 + milliseconds
+// A number of days as whole days and milliseconds, the milliseconds rounded. The DXF writes the DWG's whole
+// milliseconds as a fraction of a day to nine or ten decimals, so the nearest millisecond is the DWG's; ACadSharp
+// truncates each unit, which reads the sample twins' 34,768 s editing time as 34,767.999 s.
+fn wholeDaysAndMilliseconds(value: f64): ElapsedTime {
+  var days = (i32)value
+  var milliseconds = (i32)Math.round((value - (f64)days) * 86400000.0)
+  if milliseconds >= 86400000 {
+    days += 1
+    milliseconds -= 86400000
+  }
+  return ElapsedTime(days, milliseconds)
 }

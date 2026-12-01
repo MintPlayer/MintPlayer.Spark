@@ -183,23 +183,17 @@ function familyCounts(notifications: Notification[]): Record<string, number> {
 // What ACadSharp reports for each sample too, in reading order:
 // - the polyface mesh's vertex count (DXF 71), which it has no member for;
 // - the first table's vertical cell margin (DXF 41), which its readTableEntity does not take; the binary DXF's value
-//   as .NET prints the double;
-// - from R2007, a cell value's buffer (DXF 92 and 310), which its readCadValue does not take.
-// ACadSharp also warns that the shape's text style MY-SHAPE is not found: it looks the shape's name (DXF 2) up as its
+//   as .NET prints the double.
+// From R2007 ACadSharp also reports a date cell value's bytes (DXF 92 and 310), which its readCadValue does not take
+// and this reader does (the date, as the DWG holds it). ACadSharp also warns that the shape's text style MY-SHAPE is not found: it looks the shape's name (DXF 2) up as its
 // shape file's text style (CadShapeTemplate). Here the shape keeps its name (Shape.shapeName) and nothing is looked up.
-function reportedByACadSharp(twin: string, binary: boolean) {
+function reportedByACadSharp(binary: boolean) {
   return [
     [NotificationType.None, '[AcDbPolyFaceMesh] Unhandled dxf code 71 with value 5'],
     [
       NotificationType.None,
       `[AcDbTable] Unhandled dxf code 41 with value ${binary ? '0.03419820493727295' : '0.034198204937273'}`,
     ],
-    ...(twin >= 'AC1021'
-      ? [
-          [NotificationType.None, 'Unhandled dxf code 92 value 16 at readCadValue method.'],
-          [NotificationType.None, 'Unhandled dxf code 310 value System.Byte[] at readCadValue method.'],
-        ]
-      : []),
   ];
 }
 
@@ -318,7 +312,7 @@ describe('DXF reader (dxfreader.pg, TypeScript build)', () => {
       const file = readFileSync(join(samples!, `sample_${twin}_ascii.dxf`));
       const source = new TextDecoder(twin >= 'AC1021' ? 'utf-8' : 'windows-1252').decode(file);
       const { document, notifications } = readDxf(file);
-      expect(messages(notifications.filter(n => !objectFamily(n))), twin).toEqual(reportedByACadSharp(twin, false));
+      expect(messages(notifications.filter(n => !objectFamily(n))), twin).toEqual(reportedByACadSharp(false));
       families[twin] = objectFamilies(notifications, source);
       expect(document.header.versionString, twin).toBe(twin);
       const expected = readDxfHeader(source);
@@ -359,7 +353,7 @@ describe('DXF reader (dxfreader.pg, TypeScript build)', () => {
       const ascii = readDxf(readFileSync(join(samples!, `sample_${twin}_ascii.dxf`)));
       const binary = readDxf(readFileSync(join(samples!, `sample_${twin}_binary.dxf`)));
       expect(messages(binary.notifications.filter(n => !objectFamily(n))), twin).toEqual(
-        reportedByACadSharp(twin, true),
+        reportedByACadSharp(true),
       );
       expect(familyCounts(binary.notifications), twin).toEqual(familyCounts(ascii.notifications));
       // Each twin was saved on its own, the binary a second or two after the ASCII (2.001 s for R2007): the update

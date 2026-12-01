@@ -34,7 +34,8 @@ function fields(value: unknown, depth = 0): unknown {
 }
 
 // Every object the document reaches, by its path: the root dictionary's entries by name, recursively, and the
-// extension dictionaries ({x}) of those objects, of the table entries and of the entities. The two saves numbered some
+// extension dictionaries ({x}) of those objects, of the tables and their entries, and of the entities and their
+// attributes (dxfdocument.test.ts checks that nothing else is reached). The two saves numbered some
 // objects differently, so the path pairs them, not the handle.
 // - The AcDsSchemas records are named by an id each save makes anew, in an order of its own: they pair by the schema's
 //   name, their first string.
@@ -57,10 +58,16 @@ function objects(document: any): Map<string, any> {
   add('', document.rootDictionary);
   const tables = ['appIds', 'blockRecords', 'dimensionStyles', 'layers', 'lineTypes', 'textStyles', 'ucss', 'views', 'vports'];
   for (const table of tables) {
+    add(`${table}/{x}`, document[table].xDictionary);
     for (const entry of document[table].entries()) {
       const name = entry.name === '*U17' ? 'my-dynamic-block' : entry.name;
       add(`${table}:${name}/{x}`, entry.xDictionary);
-      for (const entity of entry.entities ?? []) add(`${name}:${entity.handle.toString(16)}/{x}`, entity.xDictionary);
+      for (const entity of entry.entities ?? []) {
+        add(`${name}:${entity.handle.toString(16)}/{x}`, entity.xDictionary);
+        for (const attribute of entity.attributes ?? []) {
+          add(`${name}:${entity.handle.toString(16)}:${attribute.tagName}/{x}`, attribute.xDictionary);
+        }
+      }
     }
   }
   return map;
@@ -209,7 +216,7 @@ describe('DXF objects (dxfobjectsreader.pg, TypeScript build)', () => {
     }
     expect(unpaired).toEqual([]);
     expect(mismatches).toEqual([]);
-    expect(compared).toBe(1051);
+    expect(compared).toBe(1102);
     // The known differences, member by member over the six twins; a change here is a change in the reader.
     expect(Object.fromEntries([...known].sort())).toEqual({
       'format: r2000 book color': 1,

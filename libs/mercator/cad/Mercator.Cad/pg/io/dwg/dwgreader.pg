@@ -2,7 +2,10 @@
 // document.
 //
 // Where ACadSharp differs:
-// - The summary info, template, application info and auxiliary header sections are not read.
+// - Of the summary info, only LastSavedBy is read, into the header's LASTSAVEDBY as the DXF holds it (ACadSharp keeps a
+//   summary info of its own and leaves the header's at its default); the rest repeats the DWGPROPS XRecord and
+//   TDCREATE/TDUPDATE. The template section's MEASUREMENT is read, as in ACadSharp. The application info and
+//   auxiliary header sections are not read.
 // - The data storage (AcDsPrototype_1b) is read after the objects, where ACadSharp reads it before; the builder uses it
 //   only once the document is built.
 // - The notifications come back with the document, in the order they were raised; ACadSharp raises them as events.
@@ -26,6 +29,14 @@ fn readDwg(data: Bytes): DwgReadResult {
   let fileHeader = reader.fileHeader()
   let document = CadDocument()
   let headerHandles = reader.readHeader(document.header)
+  let measurement = reader.readMeasurement()
+  if measurement != null {
+    document.header.measurementUnits = measurement
+  }
+  let lastSavedBy = reader.readLastSavedBy()
+  if lastSavedBy != null {
+    document.header.lastSavedBy = lastSavedBy
+  }
   let builder = DwgDocumentBuilder(document, headerHandles, reader.notifications)
   document.classes = reader.readClasses()
   let handles = reader.readHandles()

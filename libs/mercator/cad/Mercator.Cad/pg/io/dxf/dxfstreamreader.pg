@@ -13,6 +13,7 @@
 // - A reader can look ahead: mark where it is, read on, and reset to the mark. The entity readers use it to find an
 //   entity's class before they read it (dxfentityreader.pg), where ACadSharp's replace the object as they go.
 import { Bytes, BinaryReader } from "std.binary"
+import { List } from "std.collections"
 import { Encoding } from "std.encoding"
 import { Math } from "std.math"
 import "std.strings"
@@ -54,6 +55,23 @@ fn isBinaryDxf(data: Bytes): bool {
     return false
   }
   return Encoding.ascii().decodeRange(data, 0, length) == dxfBinarySentinel
+}
+
+// Binary chunks (310 and the like) one after another.
+fn joinChunks(chunks: List<Bytes>): Bytes {
+  var length = 0
+  for chunk in chunks {
+    length += chunk.length
+  }
+  let result = Bytes(length)
+  var at = 0
+  for chunk in chunks {
+    for i in 0..chunk.length {
+      result[at + i] = chunk[i]
+    }
+    at += chunk.length
+  }
+  return result
 }
 
 // Where a reader is: the current group, and where the next one starts.

@@ -1,7 +1,8 @@
 // The file-structure half of ACadSharp's DwgReader (IO/DwgReader.cs @4ef6c6a, MIT; see libs/mercator/cad/NOTICE.md):
-// the file header, the R2004+ page map and section map (R2007's in its own layout), the section buffers, and the
-// classes and handles sections. The whole file is one Bytes buffer, so an R13-R2000 section is read where it lies and
-// an R2004+ section is decompressed once into a buffer of its own.
+// the file header, the R2004+ page map and section map (R2007's in its own layout), the section buffers, the classes
+// and handles sections, and the template's MEASUREMENT and the summary info's LastSavedBy. The whole file is one Bytes
+// buffer, so an R13-R2000 section is read where it lies and an R2004+ section is decompressed once into a buffer of
+// its own.
 //
 // Where ACadSharp differs, all in malformed files: it reads past the end of the file as zeros, and so does this port
 // (fileBytes), but a buffer it would size past 2 GB (its uint and int casts wrap) is refused here; and an R2007 section
@@ -10,6 +11,7 @@ import { Bytes, BinaryReader } from "std.binary"
 import { Encoding } from "std.encoding"
 import { cp1252 } from "std.encoding.cp1252"
 import { List, Map } from "std.collections"
+import "std.strings"
 import { ACadVersion, versionFromName } from "../../types"
 import { CodePage, codePageFromIndex, findEncoding } from "../../text/codepages"
 import { DxfClassCollection } from "../../classes/dxfclass"
@@ -20,12 +22,13 @@ import { DwgBitReader } from "./bitreader"
 import { readClassesSection } from "./classesreader"
 import { readHandleMap } from "./handlereader"
 import { CadHeader } from "../../header/cadheader"
+import { MeasurementUnits } from "../../header/headerenums"
 import { DwgHeaderHandles } from "./headerhandles"
 import { DwgHeaderReader } from "./headerreader"
 import {
   Dwg21CompressedMetadata, DwgFileHeader, DwgFileHeaderAC15, DwgFileHeaderAC18, DwgFileHeaderAC21, SectionDescriptor,
   SectionDescriptor21, SectionLocatorRecord, SectionPage, SectionPage21, sectionAcDbObjects, sectionClasses,
-  sectionHandles, sectionHeader, sectionLocatorByName
+  sectionHandles, sectionHeader, sectionLocatorByName, sectionSummaryInfo, sectionTemplate
 } from "./sections"
 
 // A decompressed system page: the buffer, and how much of it the page filled.
@@ -119,6 +122,65 @@ class DwgFileReader {
       return DwgBitReader.create(header.version, this.data, this.encoding)
     }
     return this.requiredSection(sectionAcDbObjects)
+  }
+
+  // readTemplate: the template section's MEASUREMENT; null when the file has no such section, or one too short to
+  // hold it.
+  fn readMeasurement(): MeasurementUnits? {
+    let header = this.fileHeader()
+    let reader = this.sectionReader(sectionTemplate)
+    if reader == null {
+      return null
+    }
+    var size = (i53)reader.length
+    if header is DwgFileHeaderAC15 header15 {
+      let located = header15.records.get(sectionLocatorByName(sectionTemplate))
+      if located == null {
+        return null
+      }
+      size = located.size
+    }
+    if size < 4 {
+      return null
+    }
+    // The description's length in bytes, a count of UTF-16 characters from R2007, and the description, skipped.
+    var descriptionLength = (i32)reader.readShort()
+    if (i32)header.version >= (i32)ACadVersion.AC1021 {
+      descriptionLength = (i32)(i16)(descriptionLength * 2)
+    }
+    if descriptionLength > 0 {
+      if size < 4 + (i53)descriptionLength {
+        return null
+      }
+      reader.readBytes(descriptionLength)
+    }
+    return (MeasurementUnits)(i32)reader.readShort()
+  }
+
+  // ReadSummaryInfo's LastSavedBy, the sixth of its strings (R2004+); null when the file has no summary info or it
+  // cannot be read. The model keeps only that one: the title, subject, author, keywords, comments, revision number,
+  // hyperlink base and custom properties are the DWGPROPS XRecord's, which the DXF and the DWG both keep in the root
+  // dictionary, and the dates are TDCREATE's and TDUPDATE's.
+  fn readLastSavedBy(): string? {
+    let header = this.fileHeader()
+    if (i32)header.version < (i32)ACadVersion.AC1018 {
+      return null
+    }
+    let reader = this.sectionReader(sectionSummaryInfo)
+    if reader == null {
+      return null
+    }
+    try {
+      var text = ""
+      for i in 0..6 {
+        text = summaryString(reader, header.version)
+      }
+      return text
+    } catch (e: Error) {
+      this.notifications.add(Notification(NotificationType.Error,
+        "An error occurred while reading the Summary Info: ${e.message}"))
+      return null
+    }
   }
 
   // ACadSharp reads on into a null reader, and fails there.
@@ -652,6 +714,19 @@ fn sectionNameAt(data: Bytes, offset: i32): string {
     length += 1
   }
   return cp1252().decodeRange(data, offset, length)
+}
+
+// A summary info string: before R2007 a 16-bit length and the Windows-1252 bytes, NULs dropped (readUnicodeString);
+// from R2007 ReadTextUnicode's UTF-16.
+fn summaryString(reader: DwgBitReader, version: ACadVersion): string {
+  if (i32)version >= (i32)ACadVersion.AC1021 {
+    return reader.readTextUnicode()
+  }
+  let length = (i32)reader.readShort()
+  if length == 0 {
+    return ""
+  }
+  return reader.readString(length, cp1252()).replaceAll("\0", "")
 }
 
 // The 0x6C bytes of R2004+ metadata are xor'ed with a pseudo-random sequence (29 23 BE 84 E1 6C D6 AE ...); the

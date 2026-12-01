@@ -6,6 +6,7 @@
 //   CadDateTime, where ACadSharp's is a DateTime.
 // - An empty 2D or 3D point (no bytes) leaves the value null, where ACadSharp's SetValue throws.
 // - The format and the formatted value start empty, where ACadSharp's start null.
+import { Bytes } from "std.binary"
 import { XY, XYZ } from "./math/points"
 import { CadObject } from "./cadobject"
 import { DxfCodeValue } from "./attributes"
@@ -66,6 +67,40 @@ fn cadDateTimeFromUnixSeconds(seconds: i64): CadDateTime {
     (i32)(rest % 60i64),
     0
   )
+}
+
+// A date as R2007+ keeps it, a Windows SYSTEMTIME of 16-bit parts: 16 bytes with the day of the week after the month,
+// or 14 without it; null for any other size. The DWG's value data and the DXF's 310 are the same bytes.
+fn cadDateTimeFromSystemTime(bytes: Bytes): CadDateTime? {
+  if bytes.length == 16 {
+    return CadDateTime(
+      int16At(bytes, 0),
+      int16At(bytes, 2),
+      int16At(bytes, 6),
+      int16At(bytes, 8),
+      int16At(bytes, 10),
+      int16At(bytes, 12),
+      int16At(bytes, 14)
+    )
+  }
+  if bytes.length == 14 {
+    return CadDateTime(
+      int16At(bytes, 0),
+      int16At(bytes, 2),
+      int16At(bytes, 4),
+      int16At(bytes, 6),
+      int16At(bytes, 8),
+      int16At(bytes, 10),
+      int16At(bytes, 12)
+    )
+  }
+  return null
+}
+
+// A 16-bit little-endian number at `offset`, sign-extended.
+fn int16At(bytes: Bytes, offset: i32): i32 {
+  let value = (i32)bytes[offset] | ((i32)bytes[offset + 1] << 8)
+  return (if value >= 0x8000 { value - 0x10000 } else { value })
 }
 
 // What a value holds, by its type.

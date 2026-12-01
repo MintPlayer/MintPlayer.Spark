@@ -206,15 +206,15 @@ class CadHeader {
   [CadSystemVariable("$CELTSCALE", [40])]
   var currentEntityLinetypeScale: f64 = 1.0
 
-  // $MENU, $TDCREATE, $TDUPDATE, $TDINDWG, $TDUSRTIMER. The DWG keeps the two dates in universal time: the
-  // sample drawings' DWG TDCREATE is their DXF's $TDUCREATE, an hour before its local $TDCREATE.
+  // $MENU, $TDCREATE, $TDUPDATE, $TDINDWG, $TDUSRTIMER. The DWG keeps the two dates in universal time only: the
+  // sample drawings' DWG TDCREATE is their DXF's $TDUCREATE, an hour before its local $TDCREATE. The DWG reader sets
+  // the universal dates, and the local ones to the same, as ACadSharp has them.
   [CadSystemVariable("$MENU", [1])]
   var menuFileName: string = "."
   [CadSystemVariable("$TDCREATE", [40])]
   var createDateTime: JulianDate = JulianDate(0, 0)
   [CadSystemVariable("$TDUPDATE", [40])]
   var updateDateTime: JulianDate = JulianDate(0, 0)
-  // Only a DXF holds the universal dates beside the local ones.
   [CadSystemVariable("$TDUCREATE", [40])]
   var universalCreateDateTime: JulianDate = JulianDate(0, 0)
   [CadSystemVariable("$TDUUPDATE", [40])]
@@ -473,13 +473,14 @@ class CadHeader {
   var dimensionIsExtensionLineLengthFixed: bool = false
   [CadSystemVariable("$DIMTXTDIRECTION", [70])]
   var dimensionTextDirection: TextDirection = TextDirection.LeftToRight
-  // $DIMALTMZF, $DIMALTMZS, $DIMMZF, $DIMMZS (R2010+): the sub-unit factors and suffixes.
+  // $DIMALTMZF, $DIMALTMZS, $DIMMZF, $DIMMZS (R2010+): the sub-unit factors and suffixes. The factors start at
+  // AutoCAD's 100, where ACadSharp's start at 0: no DXF holds them, and every R2010+ sample DWG has 100.
   [CadSystemVariable("$DIMALTMZF", [40])]
-  var dimensionAltMzf: f64 = 0.0
+  var dimensionAltMzf: f64 = 100.0
   [CadSystemVariable("$DIMALTMZS", [6])]
   var dimensionAltMzs: string = ""
   [CadSystemVariable("$DIMMZF", [40])]
-  var dimensionMzf: f64 = 0.0
+  var dimensionMzf: f64 = 100.0
   [CadSystemVariable("$DIMMZS", [6])]
   var dimensionMzs: string = ""
   [CadSystemVariable("$DIMLWD", [70])]
@@ -533,11 +534,18 @@ class CadHeader {
   var dimensionAssociativity: DimensionAssociation = DimensionAssociation.CreateAssociativeDimensions
   [CadSystemVariable("$HALOGAP", [280])]
   var haloGapPercentage: u8 = 0u8
+  // $OBSCOLOR, $OBSLTYPE, $INTERSECTIONDISPLAY and $INTERSECTIONCOLOR (R2004+), which ACadSharp's header map lacks;
+  // $INTERFERECOLOR (R2007+). ACadSharp reads the DWG's intersection color into InterfereColor, a variable of its
+  // own: the R2007+ DXFs hold both, 257 and 1.
+  [CadSystemVariable("$OBSCOLOR", [70])]
   var obscuredColor: Color = colorByBlock
-  // $INTERSECTIONCOLOR before R2007, $INTERFERECOLOR from then on: ACadSharp reads both into InterfereColor.
   [CadSystemVariable("$INTERFERECOLOR", [62])]
   var interfereColor: Color = Color.fromIndex(1i16)
+  [CadSystemVariable("$INTERSECTIONCOLOR", [70])]
+  var intersectionColor: Color = Color.fromIndex(257i16)
+  [CadSystemVariable("$OBSLTYPE", [280])]
   var obscuredType: u8 = 0u8
+  [CadSystemVariable("$INTERSECTIONDISPLAY", [280])]
   var intersectionDisplay: u8 = 0u8
   [CadSystemVariable("$PROJECTNAME", [1])]
   var projectName: string = ""

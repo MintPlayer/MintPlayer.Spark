@@ -36,6 +36,7 @@
 // - A text read through the map has its caret escapes undone, a tolerance's line breaks among them (rawText).
 // - An MTEXT's background transparency (441) is the percentage the DWG holds.
 // - A shape's name (2) is kept as its name (Shape.shapeName), not looked up as a text style's.
+import { Bytes } from "std.binary"
 import { List, Set } from "std.collections"
 import { Math } from "std.math"
 import "std.strings"
@@ -78,11 +79,11 @@ import { Viewport, ViewportStatusFlags } from "../../entities/viewport"
 import {
   CellType, TableCell, TableCellContent, TableColumn, TableEntity, TableRow, tableDxfName
 } from "../../entities/tableentity"
-import { CellOverrideFlags } from "../../objects/tablestyle"
+import { CellAlignmentType, CellOverrideFlags, TableStyle } from "../../objects/tablestyle"
 import { LineWeightType } from "../../lineweight"
 import {
-  CadValue, CadValueData, CadValueDouble, CadValueLong, CadValuePoint2D, CadValuePoint3D, CadValueString,
-  CadValueType, cadValuePoint, cadValueText
+  CadValue, CadValueData, CadValueDate, CadValueDouble, CadValueLong, CadValuePoint2D, CadValuePoint3D, CadValueString,
+  CadValueType, cadDateTimeFromSystemTime, cadValuePoint, cadValueText
 } from "../../cadvalue"
 import { DxfCodeValue, DxfSubClass } from "../../attributes"
 import {
@@ -105,7 +106,7 @@ import {
   vertexFaceMeshDxfMap, vertexFaceRecordDxfMap, viewportDxfMap, wipeoutDxfMap, xLineDxfMap
 } from "./dxfmaps"
 import { DxfDocumentBuilder } from "./dxfdocumentbuilder"
-import { DxfStreamReader, dxfDegreesToRadians } from "./dxfstreamreader"
+import { DxfStreamReader, dxfDegreesToRadians, joinChunks } from "./dxfstreamreader"
 import { DxfSectionReaderBase } from "./dxfsectionreader"
 import {
   ExtendedDataCoordinate, ExtendedDataInteger16, ExtendedDataLayer, ExtendedDataReal, ExtendedDataRecord,
@@ -430,8 +431,30 @@ abstract class DxfEntityReaderBase : DxfSectionReaderBase {
       }
       return true
     }
+    // A cell's override flags: before R2007 a 177 of their low 16 bits, unsigned (ACadSharp extends its sign, so
+    // 0xEEE0 reads as -4384); from R2007 a 91 of all of them, which ACadSharp passes over as the rows' count.
     if code == 177 {
-      template.currentCell().styleOverride.overrideFlags = (CellOverrideFlags)(i32)this.reader.valueAsShort()
+      template.currentCell().styleOverride.overrideFlags = (CellOverrideFlags)((i32)this.reader.valueAsShort() & 0xFFFF)
+      return true
+    }
+    if code == 91 && template.currentCellTemplate != null {
+      template.currentCell().styleOverride.overrideFlags = (CellOverrideFlags)this.reader.valueAsInt()
+      return true
+    }
+    // A cell's border visibility (289, 285, 286, 288), which ACadSharp does not read: 1 for an invisible border, as
+    // in a TABLESTYLE.
+    if (code == 289 || code == 285 || code == 286 || code == 288) && template.currentCellTemplate != null {
+      let style = template.currentCell().styleOverride
+      let invisible = this.reader.valueAsBool()
+      if code == 289 {
+        style.topBorder.isInvisible = invisible
+      } else if code == 285 {
+        style.rightBorder.isInvisible = invisible
+      } else if code == 286 {
+        style.bottomBorder.isInvisible = invisible
+      } else {
+        style.leftBorder.isInvisible = invisible
+      }
       return true
     }
     if code == 279 || code == 275 || code == 276 || code == 278 {
@@ -474,10 +497,11 @@ abstract class DxfEntityReaderBase : DxfSectionReaderBase {
       template.currentCell().styleOverride.contentColor = Color.fromIndex(this.reader.valueAsShort())
       return true
     }
+    // A cell's text height override, which ACadSharp reads into a format text height it leaves unused; the DWG keeps
+    // it as the style override's.
     if code == 140 {
-      let cellTemplate = template.currentCellTemplate
-      if cellTemplate != null {
-        cellTemplate.formatTextHeight = this.reader.valueAsDouble()
+      if template.currentCellTemplate != null {
+        template.currentCell().styleOverride.textHeight = this.reader.valueAsDouble()
       }
       return true
     }
@@ -505,20 +529,23 @@ abstract class DxfEntityReaderBase : DxfSectionReaderBase {
       table.columns().add(column)
       return true
     }
+    // A block cell's scale, which ACadSharp reads as the format's text height.
     if code == 144 {
-      let cellTemplate = template.currentCellTemplate
-      if cellTemplate == null {
-        throw Error("Object reference not set to an instance of an object.")
-      }
-      cellTemplate.formatTextHeight = this.reader.valueAsDouble()
+      template.currentCell().blockScale = this.reader.valueAsDouble()
       return true
     }
     if code == 145 {
       template.currentCell().rotation = this.reader.valueAsAngle()
       return true
     }
-    if code == 170 || code == 179 {
-      // The has-data flag, and an unknown value.
+    // A cell's alignment override, which ACadSharp passes over; and a block cell's count of attribute definitions.
+    if code == 170 {
+      if template.currentCellTemplate != null {
+        template.currentCell().styleOverride.cellAlignment = (CellAlignmentType)(i32)this.reader.valueAsShort()
+      }
+      return true
+    }
+    if code == 179 {
       return true
     }
     if code == 171 {
@@ -563,7 +590,18 @@ abstract class DxfEntityReaderBase : DxfSectionReaderBase {
       cellTemplate.blockRecordHandle = this.reader.valueAsHandle()
       return true
     }
-    // The counts of the rows and columns, ACadSharp's count members (attributes.pg).
+    // The table's overrides of its style. Before R2010 the DWG keeps them as a style of overrides, of which the model
+    // has the title's suppression; the DXF's 93 is the same overrides, so it gets the same style (the title's
+    // suppression is one of the groups after the cells, which no sample holds).
+    if code == 93 && template.currentCellTemplate == null && this.currentSubclass == tableEntityDxfMap.marker() {
+      this.tryAssign(table, tableEntityDxfMap)
+      if table.overrideFlag && (i32)this.builder.version < (i32)ACadVersion.AC1024 {
+        table.content.styleOverride = TableStyle()
+      }
+      return true
+    }
+    // The counts of the rows and columns, ACadSharp's count members (attributes.pg); in a cell, a 92 is its extended
+    // flags (R2007+), which the model does not keep.
     if (code == 91 || code == 92) && this.currentSubclass == tableEntityDxfMap.marker() {
       return true
     }
@@ -584,13 +622,22 @@ abstract class DxfEntityReaderBase : DxfSectionReaderBase {
     }
   }
 
-  // readCadValue: a value, from its 301 group up to its 304; its object by handle.
+  // readCadValue: a value, from its 301 group up to its 304; its object by handle. A date's bytes (310, 92 their
+  // size), which ACadSharp passes over, are the DWG's SYSTEMTIME: the R2007+ twins' date cell is 2024-11-15 in both.
   fn readCadValue(value: CadValue): CadValueTemplate {
     this.reader.readNext()
     let template = CadValueTemplate(value)
+    let chunks = List<Bytes>()
     while this.reader.code != 304 {
       let code = this.reader.code
-      if code == 1 {
+      if code == 310 {
+        let chunk = this.reader.valueAsBinaryChunk()
+        if chunk != null {
+          chunks.add(chunk)
+        }
+      } else if code == 92 {
+        // The size of the bytes, which the chunks give.
+      } else if code == 1 {
         value.setValue(CadValueString(this.reader.valueAsString()))
       } else if code == 2 {
         value.setValue(CadValueString((cadValueText(value.value) ?? "") + this.reader.valueAsString()))
@@ -629,6 +676,12 @@ abstract class DxfEntityReaderBase : DxfSectionReaderBase {
           "Unhandled dxf code ${code} value ${this.reader.valueAsString()} at readCadValue method.")
       }
       this.reader.readNext()
+    }
+    if value.valueType == CadValueType.Date && chunks.count > 0 {
+      let date = cadDateTimeFromSystemTime(joinChunks(chunks))
+      if date != null {
+        value.value = CadValueDate(date)
+      }
     }
     return template
   }

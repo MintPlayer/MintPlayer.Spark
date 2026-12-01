@@ -133,12 +133,15 @@ class MultiLeaderLeaderLine {
   var lineColor: Color = colorByBlock
   [DxfCodeValue([340], DxfReferenceType.Handle)]
   var lineType: LineType? = null
+  // The line weight and path type start at AutoCAD's ByBlock and straight, where ACadSharp's start at W0 and
+  // Invisible: the DXF writes a line's own only where it overrides them, and every line of the R2010+ sample DWGs
+  // holds -2 and 1, which are no copies of their multileader's (their arrow size is 0, the multileader's 0.18).
   [DxfCodeValue([171])]
-  var lineWeight: LineWeightType = LineWeightType.W0
+  var lineWeight: LineWeightType = LineWeightType.ByBlock
   [DxfCodeValue([93])]
   var overrideFlags: LeaderLinePropertyOverrideFlags = LeaderLinePropertyOverrideFlags.None
   [DxfCodeValue([170])]
-  var pathType: MultiLeaderPathType = MultiLeaderPathType.Invisible
+  var pathType: MultiLeaderPathType = MultiLeaderPathType.StraightLineSegments
   // DXF 10, each.
   let points: List<XYZ> = List<XYZ>()
 }
@@ -258,7 +261,9 @@ class MultiLeaderObjectContextData : NonGraphicalObject {
   var textNormal: XYZ = xyzZero
   [DxfCodeValue([175])]
   var textRightAttachment: TextAttachmentType = TextAttachmentType.TopOfTopLine
-  [DxfCodeValue([42], DxfReferenceType.IsAngle)]
+  // Radians in the DXF, where ACadSharp's map converts them from degrees: the sample twins' DXF 42 is 0.2618, the
+  // angle of their text direction (13, 23) and the DWG's value.
+  [DxfCodeValue([42])]
   var textRotation: f64 = 0.0
   [DxfCodeValue([340], DxfReferenceType.Handle)]
   var textStyle: TextStyle? = null

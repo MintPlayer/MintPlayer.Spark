@@ -159,7 +159,8 @@ import {
   TableCustomDataEntry, TableEntity, TableRow
 } from "../../entities/tableentity"
 import {
-  CadDateTime, CadValue, CadValueType, CadValueUnitType, cadDateTimeFromUnixSeconds, CadValueDate,
+  CadDateTime, CadValue, CadValueType, CadValueUnitType, cadDateTimeFromSystemTime, cadDateTimeFromUnixSeconds,
+  CadValueDate,
   CadValueDouble, CadValueLong, CadValuePoint2D, CadValuePoint3D, CadValueString
 } from "../../cadvalue"
 import {
@@ -966,8 +967,11 @@ class DwgObjectReader {
     if this.objectReader.readBit() {
       flags = flags | (i32)BlockTypeFlags.Anonymous
     }
-    // Whether it has attributes.
-    this.objectReader.readBit()
+    // Whether it has attribute definitions: the DXF's 70 bit 2, which ACadSharp reads and drops (the twins' DXFs set it
+    // on the three blocks with attribute definitions, model space among them).
+    if this.objectReader.readBit() {
+      flags = flags | (i32)BlockTypeFlags.NonConstantAttributeDefinitions
+    }
     if this.objectReader.readBit() {
       flags = flags | (i32)BlockTypeFlags.XRef
     }
@@ -3704,7 +3708,8 @@ class DwgObjectReader {
       }
     }
     // The table's overrides of its style.
-    if reader.readBit() {
+    table.overrideFlag = reader.readBit()
+    if table.overrideFlag {
       let styleOverride = TableStyle()
       table.content.styleOverride = styleOverride
       let flags = reader.readBitLong()
@@ -3757,8 +3762,10 @@ class DwgObjectReader {
         }
       }
     }
-    // The border color, line weight and visibility overrides: one value per bit of 18.
-    if reader.readBit() {
+    // The border color, line weight and visibility overrides: one value per bit of 18. Each block's bit is the DXF's
+    // 94, 95 and 96, which ACadSharp reads and drops (and the one above 93's).
+    table.overrideBorderColor = reader.readBit()
+    if table.overrideBorderColor {
       let colorFlags = reader.readBitLong()
       for b1 in 0..18 {
         if (colorFlags & (1 << b1)) != 0 {
@@ -3766,7 +3773,8 @@ class DwgObjectReader {
         }
       }
     }
-    if reader.readBit() {
+    table.overrideBorderLineWeight = reader.readBit()
+    if table.overrideBorderLineWeight {
       let weightFlags = reader.readBitLong()
       for b2 in 0..18 {
         if (weightFlags & (1 << b2)) != 0 {
@@ -3774,7 +3782,8 @@ class DwgObjectReader {
         }
       }
     }
-    if reader.readBit() {
+    table.overrideBorderVisibility = reader.readBit()
+    if table.overrideBorderVisibility {
       let visibilityFlags = reader.readBitLong()
       for b3 in 0..18 {
         if (visibilityFlags & (1 << b3)) != 0 {
@@ -3860,8 +3869,10 @@ class DwgObjectReader {
     if (flags & weightBit) != 0 {
       border.lineWeight = (LineWeightType)((i32)reader.readBitShort())
     }
+    // The DXF's 289/285/286/288, 1 for an invisible border; ACadSharp inverts it. The sample twins' overridden borders
+    // hold 0 here, no DXF group, and are visible in their R2010+ table content (GRIDFORMAT 93 = 0).
     if (flags & visibilityBit) != 0 {
-      border.isInvisible = !reader.readBitShortAsBool()
+      border.isInvisible = reader.readBitShortAsBool()
     }
   }
 
@@ -4091,29 +4102,7 @@ class DwgObjectReader {
     }
     let bytes = this.objectReader.readBytes(size)
     if this.r2007Plus {
-      if size == 16 {
-        return CadDateTime(
-          littleEndianInt16(bytes, 0),
-          littleEndianInt16(bytes, 2),
-          littleEndianInt16(bytes, 6),
-          littleEndianInt16(bytes, 8),
-          littleEndianInt16(bytes, 10),
-          littleEndianInt16(bytes, 12),
-          littleEndianInt16(bytes, 14)
-        )
-      }
-      if size == 14 {
-        return CadDateTime(
-          littleEndianInt16(bytes, 0),
-          littleEndianInt16(bytes, 2),
-          littleEndianInt16(bytes, 4),
-          littleEndianInt16(bytes, 6),
-          littleEndianInt16(bytes, 8),
-          littleEndianInt16(bytes, 10),
-          littleEndianInt16(bytes, 12)
-        )
-      }
-      return null
+      return cadDateTimeFromSystemTime(bytes)
     }
     if size != 8 {
       return null

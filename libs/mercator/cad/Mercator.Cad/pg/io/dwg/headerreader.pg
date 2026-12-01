@@ -5,7 +5,9 @@
 // reads them through a DwgMergedReader; here three readers over the same bytes do: `main` the data, `text` the
 // strings and `refs` the handles. Before R2007 the three are the section's one reader.
 //
-// It departs from ACadSharp twice, following the Open Design Specification for .dwg files:
+// It departs from ACadSharp where the DXF twins of the sample drawings show the variable (owner, 2026-12-01): TDCREATE
+// and TDUPDATE are universal time, and the R2004+ BS after OBSCOLOR is INTERSECTIONCOLOR, not INTERFERECOLOR. And
+// twice more, following the Open Design Specification for .dwg files:
 // - The R2000+ flags BL. ACadSharp's reader casts flags & 0x1F to a lineweight as it is, leaves ENDCAPS and
 //   JOINSTYLE unshifted, and compares the masked bits of LWDISPLAY, XEDIT, EXTNAMES and OLESTARTUP with 1, which
 //   never holds. Here CELWEIGHT is a DWG lineweight index (CadUtils.ToValue), ENDCAPS and JOINSTYLE are shifted down
@@ -286,8 +288,14 @@ class DwgHeaderReader {
     header.currentEntityLinetypeScale = main.readBitDouble()
 
     header.menuFileName = this.variableText()
-    header.createDateTime = main.readDateTime()
-    header.updateDateTime = main.readDateTime()
+    // TDCREATE and TDUPDATE in universal time, which the twins' DXFs hold as $TDUCREATE and $TDUUPDATE; ACadSharp
+    // sets only the local dates. The DWG has no local time, so they take the same.
+    let created = main.readDateTime()
+    let updated = main.readDateTime()
+    header.universalCreateDateTime = created
+    header.universalUpdateDateTime = updated
+    header.createDateTime = created
+    header.updateDateTime = updated
     if this.r2004Plus {
       // BL × 3: undocumented.
       main.readBitLong()
@@ -589,7 +597,8 @@ class DwgHeaderReader {
       header.dimensionAssociativity = (DimensionAssociation)main.readByte()
       header.haloGapPercentage = main.readByte()
       header.obscuredColor = Color.fromIndex(main.readBitShort())
-      header.interfereColor = Color.fromIndex(main.readBitShort())
+      // INTERSECTIONCOLOR, which ACadSharp reads into InterfereColor (a CMC of its own from R2007).
+      header.intersectionColor = Color.fromIndex(main.readBitShort())
       header.obscuredType = main.readByte()
       header.intersectionDisplay = main.readByte()
       header.projectName = this.variableText()

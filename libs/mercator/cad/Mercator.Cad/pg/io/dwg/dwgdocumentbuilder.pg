@@ -1,6 +1,6 @@
 // ACadSharp's DwgDocumentBuilder (IO/DWG/DwgDocumentBuilder.cs @4ef6c6a, MIT; see libs/mercator/cad/NOTICE.md): the
 // shared builder, plus the block records' BLOCK and ENDBLK and the header's current names, which a DWG file keeps as
-// handles.
+// handles. The dimension line types' names are resolved too, where ACadSharp leaves them.
 import { List } from "std.collections"
 import { TableEntry } from "../../cadobject"
 import { BlockRecord } from "../../blocks/blockrecord"
@@ -47,6 +47,11 @@ class DwgDocumentBuilder : CadDocumentBuilder {
     header.arrowBlockName = this.blockName(handles.dimldrblk) ?? header.arrowBlockName
     header.dimensionBlockNameFirst = this.blockName(handles.dimblk1) ?? header.dimensionBlockNameFirst
     header.dimensionBlockNameSecond = this.blockName(handles.dimblk2) ?? header.dimensionBlockNameSecond
+    // DIMLTYPE, DIMLTEX1 and DIMLTEX2 (R2007+), which ACadSharp reads and leaves unresolved: the twins' DXFs name
+    // the line types the handles point at.
+    header.dimensionLineType = this.entryName(handles.dimltype) ?? header.dimensionLineType
+    header.dimensionTex1 = this.entryName(handles.dimltex1) ?? header.dimensionTex1
+    header.dimensionTex2 = this.entryName(handles.dimltex2) ?? header.dimensionTex2
   }
 
   private fn entryName(handle: i53?): string? {
