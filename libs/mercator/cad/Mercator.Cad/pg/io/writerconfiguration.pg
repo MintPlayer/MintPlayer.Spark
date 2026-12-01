@@ -15,7 +15,8 @@ open class CadWriterConfiguration {
   // Whether a 3D solid's ACIS data is written (from R2013, the ACDSDATA section or its DWG equivalent).
   var writeAcisData: bool = true
   var writeDynamicBlockData: bool = false
-  var writeShapes: bool = false
+  // Whether shapes are written. True, where ACadSharp's default is false: export writes shapes (PRD D9, S4).
+  var writeShapes: bool = true
   // Whether the objects' extended data is written.
   var writeXData: bool = true
   var writeXRecords: bool = true

@@ -8,8 +8,9 @@
 //   writes to a stream and raises them as events.
 // - A version before R13 (AC1012) is refused: the sections are written in the R13 layout, which an R12 reader does
 //   not read. ACadSharp writes them anyway, under the older version's name.
-// - The sections written so far are HEADER, CLASSES and TABLES (batches 1 and 2 of the writer, mercator_plan.md); the
-//   rest follow, in ACadSharp's order. The classes are the document's own: ACadSharp's UpdateDxfClasses and
+// - The sections written so far are HEADER, CLASSES, TABLES, BLOCKS and ENTITIES (batches 1 to 3 of the writer,
+//   mercator_plan.md; a multileader's context data and a table's cells come in 3b and 3c); OBJECTS and ACDSDATA
+//   follow, in ACadSharp's order. The classes are the document's own: ACadSharp's UpdateDxfClasses and
 //   UpdateImageReactors come with the OBJECTS section, which walks the objects they count.
 // - A header color other than $CECOLOR is written as its nearest index too, as $CECOLOR is. ACadSharp writes its
 //   index, which is -1 for a true color, and the reader refuses it.
@@ -29,6 +30,7 @@ import { DxfValue, headerVariables } from "./dxfmap"
 import { DxfAsciiWriter, DxfBinaryWriter, DxfStreamWriter } from "./dxfstreamwriter"
 import { DxfObjectHolder } from "./dxfsectionwriter"
 import { DxfTablesSectionWriter } from "./dxftableswriter"
+import { DxfBlocksSectionWriter, DxfEntitiesSectionWriter } from "./dxfentitywriter"
 
 // What writeDxf gives: the file, and what was reported while writing it.
 record DxfWriteResult(data: Bytes, notifications: List<Notification>)
@@ -64,6 +66,8 @@ class DxfWriter {
     this.writeHeader(writer)
     this.writeClasses(writer)
     DxfTablesSectionWriter(writer, this.document, holder, this.configuration, this.notifications).write()
+    DxfBlocksSectionWriter(writer, this.document, holder, this.configuration, this.notifications).write()
+    DxfEntitiesSectionWriter(writer, this.document, holder, this.configuration, this.notifications).write()
     writer.writeString(0, "EOF")
     return writer.toBytes()
   }

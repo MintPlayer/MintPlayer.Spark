@@ -185,16 +185,15 @@ function familyCounts(notifications: Notification[]): Record<string, number> {
   return counts;
 }
 
-// What ACadSharp reports for each sample too, in reading order:
-// - the polyface mesh's vertex count (DXF 71), which it has no member for;
-// - the first table's vertical cell margin (DXF 41), which its readTableEntity does not take; the binary DXF's value
-//   as .NET prints the double.
+// What ACadSharp reports for each sample too: the first table's vertical cell margin (DXF 41), which its
+// readTableEntity does not take; the binary DXF's value as .NET prints the double.
+// ACadSharp also reports the polyface mesh's vertex count (DXF 71), which it has no member for; this reader passes it
+// over, as its face count (72), which the vertices and faces give.
 // From R2007 ACadSharp also reports a date cell value's bytes (DXF 92 and 310), which its readCadValue does not take
 // and this reader does (the date, as the DWG holds it). ACadSharp also warns that the shape's text style MY-SHAPE is not found: it looks the shape's name (DXF 2) up as its
 // shape file's text style (CadShapeTemplate). Here the shape keeps its name (Shape.shapeName) and nothing is looked up.
 function reportedByACadSharp(binary: boolean) {
   return [
-    [NotificationType.None, '[AcDbPolyFaceMesh] Unhandled dxf code 71 with value 5'],
     [
       NotificationType.None,
       `[AcDbTable] Unhandled dxf code 41 with value ${binary ? '0.03419820493727295' : '0.034198204937273'}`,

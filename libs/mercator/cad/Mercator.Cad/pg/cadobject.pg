@@ -10,6 +10,8 @@
 //   does not hold two million empty collections.
 // - A dictionary and a table find a name ignoring case through toUpper, which may differ from .NET's
 //   OrdinalIgnoreCase for a few letters outside ASCII (ß).
+// - An object's reactor is added once (addReactor): ACadSharp's adds a group to its entities' reactors when the file
+//   names it there already, and writes it twice.
 import "std.strings"
 import { List, Map } from "std.collections"
 import { Bytes } from "std.binary"
@@ -121,9 +123,16 @@ abstract class CadObject {
   // The DXF name of the object (ObjectName).
   abstract fn objectName(): string
 
+  // A reactor already in the list is not added again: a group's entities name it in the file and the group's build
+  // adds it, and ACadSharp's list then holds it twice, which its writer writes twice.
   fn addReactor(reactor: CadObject) {
     let known = this.reactors
     if known != null {
+      for existing in known {
+        if existing == reactor {
+          return
+        }
+      }
       known.add(reactor)
       return
     }

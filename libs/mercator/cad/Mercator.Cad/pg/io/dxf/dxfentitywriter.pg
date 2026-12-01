@@ -1,0 +1,1207 @@
+// ACadSharp's entity writing and its BLOCKS and ENTITIES section writers (IO/DXF/DxfStreamWriter/
+// DxfSectionWriterBase.Entities.cs, DxfSectionWriterBase.cs, DxfBlocksSectionWriter.cs and DxfEntitiesSectionWriter.cs
+// @4ef6c6a, MIT; see libs/mercator/cad/NOTICE.md): each entity, the inverse of the entity reader (dxfentityreader.pg).
+//
+// Where ACadSharp differs:
+// - Each subclass's groups come in AutoCAD's order, as the six sample twins have them (writeLayout over the class
+//   maps), and a group AutoCAD leaves out at its default is left out where the entity holds a new one's value, which
+//   the reader then gives it back. The groups the reader reads by hand are written by hand: a hatch's paths, pattern
+//   and gradient, an LWPOLYLINE's, leader's, spline's, mesh's and MLINE's vertices, an image's clip boundary, and a
+//   modeler geometry's SAT text. ACadSharp writes each entity type by hand, in an order of its own, and every group.
+// - AutoCAD's layouts where ACadSharp's differ in more than the order:
+//   - a TEXT's vertical alignment (73) after a second AcDbText marker; an attribute's, the one AutoCAD writes, is its
+//     own 74;
+//   - an attribute's version (280) from R2010, before its tag, and its lock flag (280) from R2007 after its flags,
+//     where ACadSharp writes neither and a 73 0 that AutoCAD does not write;
+//   - a text style (7) only when not Standard, which the reader gives a text without one;
+//   - an MTEXT's background transparency (441) as the percentage the reader reads, and only with a background (90);
+//     ACadSharp writes it as an alpha value, which reads back as another transparency;
+//   - an MTEXT's columns (R2018) after "101 Embedded Object", with the column count (72) its heights give;
+//   - a dimension's version (280) from R2010, its undocumented 73 and its arrows' flips (74, 75) from R2007, and a
+//     linear dimension's rotation (50) in AcDbAlignedDimension, before the empty AcDbRotatedDimension;
+//   - a polyface mesh's vertex and face counts (71, 72), which ACadSharp leaves out;
+//   - a 2D vertex's widths only where they differ from its polyline's default widths, which the reader gives it;
+//   - a polyface mesh's face record without AcDbVertex;
+//   - a viewport's ID (69) as its place among its layout's viewports, its frozen layers (331), and its groups from
+//     R2004 (170) and R2007 (61, 292, 282, 141, 142, 63) only in those versions;
+//   - an image's and a wipeout's definition (340) and reactor (360) as 0 when it has none;
+//   - a BLOCK's xref path (1) always, after its name (3), and its comments (4) only when it has some.
+// - An INSERT with attributes writes 66 and its attributes, then its SEQEND, and a POLYLINE its 66, its vertices (a
+//   polyface mesh's faces after them) and its SEQEND, each after the owner's own extended data (PRD D9, S4's two
+//   defects in ACadSharp's writer).
+// - A shape is written by default (D9; CadWriterConfiguration.writeShapes).
+// - The common entity groups are AutoCAD's, in its order (67 8 6 62 420 440 60 370 48): the layer always (ACadSharp
+//   leaves out "0"), no color for ByLayer (ACadSharp writes 62 256), a true color as its nearest index and its RGB
+//   (ACadSharp writes the RGB only), a paper space entity's 67 only (ACadSharp writes 67 0 for a model space one).
+// - Not written, as the model does not keep them: an entity's material (347), a viewport's visual style (348), and the
+//   reactors to objects of types the model does not have (AutoCAD's DIMASSOC).
+// - An image's or wipeout's clip boundary is written as the model holds it, its closing vertex included, as the reader
+//   reads it; ACadSharp adds the first vertex again to a polygon, which grows it by one at each round trip (D9).
+// - A leader's hook line flag (75), which the model does not keep, is 1 when its last segment lies along its horizontal
+//   direction, as AutoCAD's own files have it. ACadSharp's is 1 only for a segment pointing back along it.
+// - A mesh's edges are written with their creases (95, 140) as AutoCAD writes them, a crease the model does not have as
+//   0.
+// - An LWPOLYLINE's widths are written as AutoCAD writes them: the constant width (43) when no vertex has a width of its
+//   own, else each vertex's (40, 41). ACadSharp writes both, and every vertex's bulge.
+import { Bytes } from "std.binary"
+import { List } from "std.collections"
+import { Encoding } from "std.encoding"
+import "std.strings"
+import { ACadVersion } from "../../types"
+import { CadObject } from "../../cadobject"
+import { CadDocument } from "../../document"
+import { XY, XYZ } from "../../math/points"
+import { Block, BlockEnd, BlockRecord, blockModelSpaceName, blockPaperSpaceName } from "../../blocks/blockrecord"
+import { Entity } from "../../entities/entity"
+import { Ellipse, Ray, Spline, SplineFlags, XLine } from "../../entities/curves"
+import {
+  Dimension, DimensionAligned, DimensionAngular2Line, DimensionAngular3Pt, DimensionArc, DimensionDiameter,
+  DimensionLinear, DimensionOrdinate, DimensionRadius
+} from "../../entities/dimension"
+import { BackgroundFillFlags, ColumnType, TextVerticalAlignmentType } from "../../entities/entityenums"
+import {
+  Hatch, HatchArcEdge, HatchBoundaryPath, HatchEdge, HatchEllipseEdge, HatchLineEdge, HatchPattern, HatchPolylineEdge,
+  HatchSplineEdge
+} from "../../entities/hatch"
+import { CadWipeoutBase, RasterImage, Wipeout } from "../../entities/image"
+import { Insert, Seqend } from "../../entities/insert"
+import { Leader, Tolerance } from "../../entities/leader"
+import { Arc, Circle, Line, Point } from "../../entities/line"
+import { LwPolyline } from "../../entities/lwpolyline"
+import { Mesh } from "../../entities/mesh"
+import { MLine } from "../../entities/mline"
+import { Body, ModelerGeometry, Region, Solid3D, emptyGuid } from "../../entities/modelergeometry"
+import { MultiLeader } from "../../entities/multileader"
+import {
+  PolyfaceMesh, PolygonMesh, PolygonMeshVertex, Polyline, Polyline2D, Polyline3D, Vertex, Vertex2D, Vertex3D,
+  VertexFaceMesh, VertexFaceRecord
+} from "../../entities/polyline"
+import { Shape } from "../../entities/shape"
+import { Face3D, Solid } from "../../entities/solid"
+import { TableEntity } from "../../entities/tableentity"
+import { AttributeBase, AttributeDefinition, AttributeEntity, MText, TextEntity } from "../../entities/text"
+import { PdfUnderlay } from "../../entities/underlay"
+import { Viewport } from "../../entities/viewport"
+import { TextStyle } from "../../tables/textstyle"
+import { Notification, NotificationType } from "../notification"
+import { DxfWriterConfiguration } from "../writerconfiguration"
+import { DxfClassMap, DxfMap } from "./dxfmap"
+import {
+  arcDxfMap, attributeDefinitionDxfMap, attributeEntityDxfMap, bodyDxfMap, circleDxfMap, dimensionAlignedDxfMap,
+  dimensionAngular2LineDxfMap, dimensionAngular3PtDxfMap, dimensionArcDxfMap, dimensionDiameterDxfMap,
+  dimensionLinearDxfMap, dimensionOrdinateDxfMap, dimensionRadiusDxfMap, ellipseDxfMap, face3DDxfMap, hatchDxfMap,
+  insertDxfMap, leaderDxfMap, lineDxfMap, lwPolylineDxfMap, meshDxfMap, mLineDxfMap, mTextDxfMap, multiLeaderDxfMap,
+  pdfUnderlayDxfMap, pointDxfMap, polyfaceMeshDxfMap, polygonMeshDxfMap, polygonMeshVertexDxfMap, polyline2DDxfMap,
+  polyline3DDxfMap, rasterImageDxfMap, rayDxfMap, regionDxfMap, seqendDxfMap, shapeDxfMap, solid3DDxfMap, solidDxfMap,
+  splineDxfMap, tableEntityDxfMap, textEntityDxfMap, toleranceDxfMap, vertex2DDxfMap, vertex3DDxfMap,
+  vertexFaceMeshDxfMap, vertexFaceRecordDxfMap, viewportDxfMap, wipeoutDxfMap, xLineDxfMap
+} from "./dxfmaps"
+import { DxfStreamWriter } from "./dxfstreamwriter"
+import { DxfObjectHolder, DxfSectionWriterBase, dxfWriterDegreesToRadians } from "./dxfsectionwriter"
+
+abstract class DxfEntityWriterBase : DxfSectionWriterBase {
+  constructor(writer: DxfStreamWriter, document: CadDocument, holder: DxfObjectHolder,
+    configuration: DxfWriterConfiguration, notifications: List<Notification>) {
+    super(writer, document, holder, configuration, notifications)
+  }
+
+  fn version(): ACadVersion => this.document.header.version
+
+  private fn versionFrom(version: ACadVersion): bool => (i32)this.version() >= (i32)version
+
+  // writeEntity: an entity of a type the model has, by its class and map. A SEQEND is written with its owner, and a
+  // shape only when the configuration says so.
+  fn writeEntity(entity: Entity) {
+    if entity is Seqend {
+      return
+    }
+    if entity is Shape shape {
+      if this.configuration.writeShapes {
+        this.writeSimple(shape, Shape(), shapeDxfMap, [39, 10, 40, 2, 50, 41, 51, 210], [39, 50, 41, 51, 210])
+      }
+      return
+    }
+    // A class before the class it derives from. Each subclass in AutoCAD's order of its groups (writeLayout), as the
+    // samples show it; a group AutoCAD leaves out at its default is left out at the default of a new object.
+    if entity is AttributeEntity attribute {
+      this.writeWith(attribute, attributeEntityDxfMap,
+        marker => this.writeAttributeSubclass(attribute, AttributeEntity(), attributeEntityDxfMap, marker, ""))
+    } else if entity is AttributeDefinition definition {
+      this.writeWith(definition, attributeDefinitionDxfMap,
+        marker => this.writeAttributeSubclass(definition, AttributeDefinition(), attributeDefinitionDxfMap, marker,
+          definition.prompt))
+    } else if entity is TextEntity text {
+      this.writeWith(text, textEntityDxfMap, marker => this.writeTextSubclass(text, marker))
+    } else if entity is MText mText {
+      this.writeWith(mText, mTextDxfMap, marker => this.writeMTextSubclass(mText, marker))
+    } else if entity is Arc arc {
+      this.writeWith(arc, arcDxfMap, marker => this.writeArcSubclass(arc, marker))
+    } else if entity is Circle circle {
+      this.writeSimple(circle, Circle(), circleDxfMap, [39, 10, 40, 210], [39, 210])
+    } else if entity is Line line {
+      this.writeSimple(line, Line(), lineDxfMap, [39, 10, 11, 210], [39, 210])
+    } else if entity is Point point {
+      this.writeSimple(point, Point(), pointDxfMap, [10, 39, 210, 50], [39, 210, 50])
+    } else if entity is Ellipse ellipse {
+      this.writeSimple(ellipse, Ellipse(), ellipseDxfMap, [10, 11, 210, 40, 41, 42, 39], [39])
+    } else if entity is Spline spline {
+      this.writeWith(spline, splineDxfMap, marker => this.writeSplineSubclass(spline, marker))
+    } else if entity is Ray ray {
+      this.writeSimple(ray, Ray(), rayDxfMap, [10, 11], [])
+    } else if entity is XLine xLine {
+      this.writeSimple(xLine, XLine(), xLineDxfMap, [10, 11], [])
+    } else if entity is DimensionLinear linear {
+      this.writeWith(linear, dimensionLinearDxfMap,
+        marker => this.writeDimensionSubclass(linear, DimensionLinear(), dimensionLinearDxfMap, marker))
+    } else if entity is DimensionAligned aligned {
+      this.writeWith(aligned, dimensionAlignedDxfMap,
+        marker => this.writeDimensionSubclass(aligned, DimensionAligned(), dimensionAlignedDxfMap, marker))
+    } else if entity is DimensionAngular2Line angular2Line {
+      this.writeWith(angular2Line, dimensionAngular2LineDxfMap,
+        marker => this.writeDimensionSubclass(angular2Line, DimensionAngular2Line(), dimensionAngular2LineDxfMap, marker))
+    } else if entity is DimensionAngular3Pt angular3Pt {
+      this.writeWith(angular3Pt, dimensionAngular3PtDxfMap,
+        marker => this.writeDimensionSubclass(angular3Pt, DimensionAngular3Pt(), dimensionAngular3PtDxfMap, marker))
+    } else if entity is DimensionArc dimensionArc {
+      this.writeWith(dimensionArc, dimensionArcDxfMap,
+        marker => this.writeDimensionSubclass(dimensionArc, DimensionArc(), dimensionArcDxfMap, marker))
+    } else if entity is DimensionDiameter diameter {
+      this.writeWith(diameter, dimensionDiameterDxfMap,
+        marker => this.writeDimensionSubclass(diameter, DimensionDiameter(), dimensionDiameterDxfMap, marker))
+    } else if entity is DimensionRadius radius {
+      this.writeWith(radius, dimensionRadiusDxfMap,
+        marker => this.writeDimensionSubclass(radius, DimensionRadius(), dimensionRadiusDxfMap, marker))
+    } else if entity is DimensionOrdinate ordinate {
+      this.writeWith(ordinate, dimensionOrdinateDxfMap,
+        marker => this.writeDimensionSubclass(ordinate, DimensionOrdinate(), dimensionOrdinateDxfMap, marker))
+    } else if entity is Hatch hatch {
+      this.writeWith(hatch, hatchDxfMap, marker => this.writeHatchSubclass(hatch, marker))
+    } else if entity is Wipeout wipeout {
+      this.writeWith(wipeout, wipeoutDxfMap, marker => this.writeImageSubclass(wipeout, wipeoutDxfMap, marker))
+    } else if entity is RasterImage image {
+      this.writeWith(image, rasterImageDxfMap, marker => this.writeImageSubclass(image, rasterImageDxfMap, marker))
+    } else if entity is TableEntity table {
+      this.writeMapped(table, tableEntityDxfMap)
+    } else if entity is Insert insert {
+      this.writeWith(insert, insertDxfMap, marker => this.writeInsertSubclass(insert, marker))
+    } else if entity is Leader leader {
+      this.writeWith(leader, leaderDxfMap, marker => this.writeLeaderSubclass(leader, marker))
+    } else if entity is Tolerance tolerance {
+      this.writeSimple(tolerance, Tolerance(), toleranceDxfMap, [3, 10, 1, 11, 210], [11, 210])
+    } else if entity is LwPolyline lwPolyline {
+      this.writeWith(lwPolyline, lwPolylineDxfMap, marker => this.writeLwPolylineSubclass(lwPolyline, marker))
+    } else if entity is Mesh mesh {
+      this.writeWith(mesh, meshDxfMap, marker => this.writeMeshSubclass(mesh, marker))
+    } else if entity is MLine mLine {
+      this.writeWith(mLine, mLineDxfMap, marker => this.writeMLineSubclass(mLine, marker))
+    } else if entity is Solid3D solid3D {
+      this.writeWith(solid3D, solid3DDxfMap, marker => this.writeModelerSubclass(solid3D, marker))
+    } else if entity is Region region {
+      this.writeWith(region, regionDxfMap, marker => this.writeModelerSubclass(region, marker))
+    } else if entity is Body body {
+      this.writeWith(body, bodyDxfMap, marker => this.writeModelerSubclass(body, marker))
+    } else if entity is MultiLeader multiLeader {
+      this.writeMapped(multiLeader, multiLeaderDxfMap)
+    } else if entity is Polyline2D polyline2D {
+      this.writeWith(polyline2D, polyline2DDxfMap,
+        marker => this.writePolylineSubclass(polyline2D, Polyline2D(), polyline2DDxfMap, marker))
+    } else if entity is Polyline3D polyline3D {
+      this.writeWith(polyline3D, polyline3DDxfMap,
+        marker => this.writePolylineSubclass(polyline3D, Polyline3D(), polyline3DDxfMap, marker))
+    } else if entity is PolyfaceMesh polyfaceMesh {
+      this.writeWith(polyfaceMesh, polyfaceMeshDxfMap,
+        marker => this.writePolylineSubclass(polyfaceMesh, PolyfaceMesh(), polyfaceMeshDxfMap, marker))
+    } else if entity is PolygonMesh polygonMesh {
+      this.writeWith(polygonMesh, polygonMeshDxfMap,
+        marker => this.writePolylineSubclass(polygonMesh, PolygonMesh(), polygonMeshDxfMap, marker))
+    } else if entity is Vertex2D vertex2D {
+      this.writeWith(vertex2D, vertex2DDxfMap, marker => this.writeVertex2DSubclass(vertex2D, marker))
+    } else if entity is Vertex3D vertex3D {
+      this.writeWith(vertex3D, vertex3DDxfMap,
+        marker => this.writeVertexSubclass(vertex3D, Vertex3D(), vertex3DDxfMap, marker, [10, 70], []))
+    } else if entity is VertexFaceMesh faceMeshVertex {
+      this.writeWith(faceMeshVertex, vertexFaceMeshDxfMap,
+        marker => this.writeVertexSubclass(faceMeshVertex, VertexFaceMesh(), vertexFaceMeshDxfMap, marker, [10, 70], []))
+    } else if entity is VertexFaceRecord faceRecord {
+      // A face record without AcDbVertex, as AutoCAD writes it.
+      this.writeWith(faceRecord, vertexFaceRecordDxfMap,
+        marker => marker == "AcDbVertex" || this.writeSubclass(faceRecord, VertexFaceRecord(), vertexFaceRecordDxfMap,
+          marker, [10, 70, 71, 72, 73, 74], [74]))
+    } else if entity is PolygonMeshVertex polygonMeshVertex {
+      this.writeWith(polygonMeshVertex, polygonMeshVertexDxfMap,
+        marker => this.writeVertexSubclass(polygonMeshVertex, PolygonMeshVertex(), polygonMeshVertexDxfMap, marker,
+          [10, 70], []))
+    } else if entity is Face3D face {
+      this.writeSimple(face, Face3D(), face3DDxfMap, [10, 11, 12, 13, 70], [70])
+    } else if entity is Solid solid {
+      this.writeSimple(solid, Solid(), solidDxfMap, [10, 11, 12, 13, 39, 210], [39, 210])
+    } else if entity is PdfUnderlay underlay {
+      this.writeSimple(underlay, PdfUnderlay(), pdfUnderlayDxfMap, [340, 10, 41, 42, 43, 50, 210, 280, 281, 282],
+        [41, 42, 43, 50, 210])
+    } else if entity is Viewport viewport {
+      this.writeWith(viewport, viewportDxfMap, marker => this.writeViewportSubclass(viewport, marker))
+    } else {
+      // An unknown entity: the model keeps none of its groups (dxfentityreader.pg), so there is nothing to write.
+      let shown = entity.objectName()
+      this.notify("Entity type not written: ${shown} with handle ${entity.handle}", NotificationType.NotImplemented)
+    }
+  }
+
+  private fn writeMapped<T: Entity>(entity: T, map: DxfMap<T>) {
+    this.writeWith(entity, map, marker => false)
+  }
+
+  // An entity: its name, its common groups, each subclass's marker and members, unless `byHand` writes the subclass
+  // (marker included), its extended data, then what follows it (an insert's attributes, a polyline's vertices, their
+  // SEQEND).
+  private fn writeWith<T: Entity>(entity: T, map: DxfMap<T>, byHand: (string) => bool) {
+    this.writer.writeString(0, entity.objectName())
+    this.writeCommonObjectData(entity)
+    this.writeCommonEntityData(entity)
+    for marker in map.subClassNames {
+      if marker == "AcDbEntity" || byHand(marker) {
+        continue
+      }
+      let classMap = map.subClass(marker)
+      if classMap == null {
+        continue
+      }
+      this.writer.writeString(100, marker)
+      this.writeMap(entity, classMap, [], [])
+    }
+    this.writeExtendedData(entity)
+    this.writeFollowing(entity)
+  }
+
+  // An entity with one subclass of its own, in AutoCAD's order.
+  private fn writeSimple<T: Entity>(entity: T, defaults: T, map: DxfMap<T>, codes: List<i32>, optional: List<i32>) {
+    this.writeWith(entity, map, marker => this.writeSubclass(entity, defaults, map, marker, codes, optional))
+  }
+
+  // A subclass's marker, then its members in AutoCAD's order (writeLayout).
+  private fn writeSubclass<T: Entity>(entity: T, defaults: T, map: DxfMap<T>, marker: string, codes: List<i32>,
+    optional: List<i32>): bool {
+    this.writer.writeString(100, marker)
+    this.writeLayout(entity, defaults, classMapOf(map, marker), codes, optional)
+    return true
+  }
+
+  // writeCommonEntityData: AcDbEntity's groups in AutoCAD's order: 67 in paper space, the layer, the line type unless
+  // ByLayer, the color unless ByLayer (a true color's nearest index and RGB), the transparency unless ByLayer, the
+  // visibility when invisible, the line weight unless ByLayer (from R2000), the line type scale unless 1.
+  fn writeCommonEntityData(entity: Entity) {
+    this.writer.writeString(100, "AcDbEntity")
+    if isInPaperSpace(entity) {
+      this.writer.writeShort(67, 1i16)
+    }
+    let layer = entity.layer
+    this.writer.writeString(8, if layer != null { layer.name } else { "0" })
+    let lineType = entity.lineType
+    if lineType != null && lineType.name.toUpperAscii() != "BYLAYER" {
+      this.writer.writeString(6, lineType.name)
+    }
+    let color = entity.color
+    if color.isTrueColor {
+      this.writer.writeShort(62, color.getApproxIndex())
+      this.writer.writeTrueColor(420, color)
+    } else if !color.isByLayer {
+      this.writer.writeShort(62, color.index)
+    }
+    if !entity.transparency.isByLayer {
+      this.writer.writeInt(440, entity.transparency.toAlphaValue())
+    }
+    if entity.isInvisible {
+      this.writer.writeShort(60, 1i16)
+    }
+    if this.versionFrom(ACadVersion.AC1015) && (i32)entity.lineWeight != -1 {
+      this.writer.writeShort(370, (i16)(i32)entity.lineWeight)
+    }
+    if entity.lineTypeScale != 1.0 {
+      this.writer.writeDouble(48, entity.lineTypeScale)
+    }
+  }
+
+  // AcDbCircle and AcDbArc.
+  private fn writeArcSubclass(arc: Arc, marker: string): bool {
+    let defaults = Arc()
+    if marker == "AcDbCircle" {
+      return this.writeSubclass(arc, defaults, arcDxfMap, marker, [39, 10, 40, 210], [39, 210])
+    }
+    return this.writeSubclass(arc, defaults, arcDxfMap, marker, [50, 51], [])
+  }
+
+  // A TEXT's AcDbText, and the second AcDbText AutoCAD writes for its vertical alignment.
+  private fn writeTextSubclass(text: TextEntity, marker: string): bool {
+    let defaults = TextEntity()
+    this.writeTextGroups(text, defaults, textEntityDxfMap, marker)
+    this.writeSubclass(text, defaults, textEntityDxfMap, marker, [73], [73])
+    return true
+  }
+
+  // A text's or attribute's AcDbText: its marker, then its groups around its style.
+  private fn writeTextGroups<T: TextEntity>(text: T, defaults: T, map: DxfMap<T>, marker: string): bool {
+    let classMap = classMapOf(map, marker)
+    this.writer.writeString(100, marker)
+    this.writeLayout(text, defaults, classMap, textCodes, textOptionalCodes)
+    let style = text.style
+    if style != null && writesTextStyle(style) {
+      this.writer.writeString(7, style.name)
+    }
+    this.writeLayout(text, defaults, classMap, textCodesAfterStyle, textOptionalCodes)
+    return true
+  }
+
+  // An attribute's AcDbText (its vertical alignment is its own 74) and its own subclass: the version from R2010, a
+  // definition's prompt, the tag and flags, the vertical alignment, the lock flag from R2007 and, from R2018, a
+  // multiline value's MTEXT after its type.
+  private fn writeAttributeSubclass<T: AttributeBase>(attribute: T, defaults: T, map: DxfMap<T>, marker: string,
+    prompt: string): bool {
+    if marker == "AcDbText" {
+      return this.writeTextGroups(attribute, defaults, map, marker)
+    }
+    let writer = this.writer
+    let classMap = classMapOf(map, marker)
+    writer.writeString(100, marker)
+    if this.versionFrom(ACadVersion.AC1024) {
+      this.writeLayout(attribute, defaults, classMap, [280], [])
+    }
+    if marker == "AcDbAttributeDefinition" {
+      writer.writeString(3, prompt)
+    }
+    this.writeLayout(attribute, defaults, classMap, [2, 70], [])
+    if attribute.verticalAlignment != TextVerticalAlignmentType.Baseline {
+      writer.writeShort(74, (i16)(i32)attribute.verticalAlignment)
+    }
+    if this.versionFrom(ACadVersion.AC1021) {
+      writer.writeShort(280, shortOf(attribute.isLocked))
+    }
+    let mText = attribute.mText
+    if mText != null && this.versionFrom(ACadVersion.AC1032) {
+      this.writeLayout(attribute, defaults, classMap, [71], [])
+      writer.writeShort(72, 0i16)
+      writer.writeXYZ(11, attribute.alignmentPoint)
+      writer.writeString(101, "Embedded Object")
+      this.writeMTextGroups(mText)
+    }
+    return true
+  }
+
+  // An MTEXT's AcDbMText.
+  private fn writeMTextSubclass(mText: MText, marker: string): bool {
+    this.writer.writeString(100, marker)
+    this.writeMTextGroups(mText)
+    return true
+  }
+
+  // AcDbMText's groups in AutoCAD's order: the insertion point, height and width, the rectangle's height from R2007,
+  // the attachment and direction, the value (its first parts in 3s), the style, normal and X axis, the line spacing,
+  // from R2004 a background, and from R2018 the columns after 101.
+  private fn writeMTextGroups(mText: MText) {
+    let writer = this.writer
+    let defaults = MText()
+    let classMap = classMapOf(mTextDxfMap, "AcDbMText")
+    this.writeLayout(mText, defaults, classMap, [10, 40, 41], [])
+    if this.versionFrom(ACadVersion.AC1021) {
+      this.writeLayout(mText, defaults, classMap, [46], [])
+    }
+    this.writeLayout(mText, defaults, classMap, [71, 72], [])
+    this.writeLongTextValue(1, 3, mText.value)
+    let style = mText.style
+    if style != null && writesTextStyle(style) {
+      writer.writeString(7, style.name)
+    }
+    this.writeLayout(mText, defaults, classMap, [210, 11, 73, 44], [210, 11])
+    if this.versionFrom(ACadVersion.AC1018) && mText.backgroundFillFlags != BackgroundFillFlags.None {
+      this.writeLayout(mText, defaults, classMap, [90, 63, 45], [])
+      // The percentage the reader reads (dxfentityreader.pg), not an alpha value.
+      let transparency = mText.backgroundTransparency
+      if !transparency.isByLayer {
+        writer.writeInt(441, (i32)transparency.value)
+      }
+    }
+    let columns = mText.columnData
+    if this.versionFrom(ACadVersion.AC1032) && columns.columnType != ColumnType.NoColumns {
+      writer.writeString(101, "Embedded Object")
+      writer.writeShort(70, 1i16)
+      writer.writeXYZ(10, mText.alignmentPoint)
+      writer.writeXYZ(11, mText.insertPoint)
+      writer.writeDouble(40, mText.rectangleWidth)
+      writer.writeDouble(41, mText.rectangleHeight)
+      // The text's extents, which the model does not keep: AutoCAD computes them again.
+      writer.writeDouble(42, 0.0)
+      writer.writeDouble(43, 0.0)
+      writer.writeShort(71, (i16)(i32)columns.columnType)
+      writer.writeShort(72, (i16)columns.heights.count)
+      writer.writeDouble(44, columns.width)
+      writer.writeDouble(45, columns.gutter)
+      writer.writeShort(73, shortOf(columns.autoHeight))
+      writer.writeShort(74, shortOf(columns.flowReversed))
+      for height in columns.heights {
+        writer.writeDouble(46, height)
+      }
+    }
+  }
+
+  // A dimension's AcDbDimension: the version from R2010, the block, points, type and text, the undocumented 73 and
+  // the arrows' flips from R2007, the text's rotation and direction, the normal, the style. Then its class's own:
+  // a linear dimension's rotation in AcDbAlignedDimension, before the empty AcDbRotatedDimension, as AutoCAD writes it.
+  private fn writeDimensionSubclass<T: Dimension>(dimension: T, defaults: T, map: DxfMap<T>, marker: string): bool {
+    let writer = this.writer
+    if marker == "AcDbDimension" {
+      let classMap = classMapOf(map, marker)
+      writer.writeString(100, marker)
+      if this.versionFrom(ACadVersion.AC1024) {
+        this.writeLayout(dimension, defaults, classMap, [280], [])
+      }
+      this.writeLayout(dimension, defaults, classMap, [2, 10, 11, 12, 70, 1, 71, 72, 41, 42], [12, 1, 72, 41])
+      if this.versionFrom(ACadVersion.AC1021) {
+        writer.writeShort(73, 0i16)
+        this.writeLayout(dimension, defaults, classMap, [74, 75], [])
+      }
+      this.writeLayout(dimension, defaults, classMap, [53, 51, 210, 3], [53, 51, 210])
+      return true
+    }
+    if marker == "AcDbAlignedDimension" {
+      let classMap = classMapOf(map, marker)
+      writer.writeString(100, marker)
+      this.writeLayout(dimension, defaults, classMap, [13, 14], [])
+      if map.subClass("AcDbRotatedDimension") != null {
+        this.writeLayout(dimension, defaults, classMapOf(map, "AcDbRotatedDimension"), [50], [50])
+      }
+      this.writeLayout(dimension, defaults, classMap, [52], [52])
+      return true
+    }
+    if marker == "AcDbRotatedDimension" {
+      writer.writeString(100, marker)
+      return true
+    }
+    if marker == "AcDb2LineAngularDimension" {
+      return this.writeSubclass(dimension, defaults, map, marker, [13, 14, 15, 16], [])
+    }
+    if marker == "AcDb3PointAngularDimension" {
+      return this.writeSubclass(dimension, defaults, map, marker, [13, 14, 15], [])
+    }
+    if marker == "AcDbDiametricDimension" || marker == "AcDbRadialDimension" {
+      return this.writeSubclass(dimension, defaults, map, marker, [15, 40], [])
+    }
+    if marker == "AcDbOrdinateDimension" {
+      return this.writeSubclass(dimension, defaults, map, marker, [13, 14], [])
+    }
+    if marker == "AcDbArcDimension" {
+      return this.writeSubclass(dimension, defaults, map, marker, [13, 14, 15, 70, 71, 40, 41, 16, 17], [])
+    }
+    return false
+  }
+
+  // AcDbBlockReference: 66 when attributes follow, the block, the insertion point, the scales and rotation unless
+  // their defaults, a MINSERT's columns and rows, the normal unless Z.
+  private fn writeInsertSubclass(insert: Insert, marker: string): bool {
+    this.writer.writeString(100, marker)
+    if insert.attributes.count > 0 {
+      this.writer.writeShort(66, 1i16)
+    }
+    this.writeLayout(insert, Insert(), classMapOf(insertDxfMap, marker), [2, 10, 41, 42, 43, 50, 70, 71, 44, 45, 210],
+      [41, 42, 43, 50, 70, 71, 44, 45, 210])
+    return true
+  }
+
+  // A POLYLINE's own subclass: 66, the dummy point at its elevation, the flags and default widths, a polyface mesh's
+  // vertex and face counts, a polygon mesh's sizes and densities, the smooth type and normal unless their defaults.
+  private fn writePolylineSubclass<T: Polyline>(polyline: T, defaults: T, map: DxfMap<T>, marker: string): bool {
+    let writer = this.writer
+    let classMap = classMapOf(map, marker)
+    writer.writeString(100, marker)
+    writer.writeShort(66, 1i16)
+    writer.writeDouble(10, 0.0)
+    writer.writeDouble(20, 0.0)
+    this.writeLayout(polyline, defaults, classMap, [30, 39, 70, 40, 41], [39, 40, 41])
+    if polyline is PolyfaceMesh mesh {
+      writer.writeShort(71, (i16)mesh.vertices.count)
+      writer.writeShort(72, (i16)mesh.faces.count)
+    }
+    this.writeLayout(polyline, defaults, classMap, [71, 72, 73, 74, 75, 210], [73, 74, 75, 210])
+    return true
+  }
+
+  // A vertex's subclasses: the empty AcDbVertex, then its own in AutoCAD's order.
+  private fn writeVertexSubclass<T: Vertex>(vertex: T, defaults: T, map: DxfMap<T>, marker: string, codes: List<i32>,
+    optional: List<i32>): bool {
+    if marker == "AcDbVertex" {
+      this.writer.writeString(100, marker)
+      return true
+    }
+    return this.writeSubclass(vertex, defaults, map, marker, codes, optional)
+  }
+
+  // A 2D vertex: its location, its widths where they are not its polyline's default widths (which the reader gives a
+  // vertex without its own), its bulge, flags and tangent.
+  private fn writeVertex2DSubclass(vertex: Vertex2D, marker: string): bool {
+    if marker == "AcDbVertex" {
+      this.writer.writeString(100, marker)
+      return true
+    }
+    let writer = this.writer
+    let defaults = Vertex2D()
+    let classMap = classMapOf(vertex2DDxfMap, marker)
+    writer.writeString(100, marker)
+    this.writeLayout(vertex, defaults, classMap, [10], [])
+    var startWidth = 0.0
+    var endWidth = 0.0
+    let owner = vertex.owner
+    if owner is Polyline2D polyline {
+      startWidth = polyline.startWidth
+      endWidth = polyline.endWidth
+    }
+    if vertex.startWidth != startWidth {
+      writer.writeDouble(40, vertex.startWidth)
+    }
+    if vertex.endWidth != endWidth {
+      writer.writeDouble(41, vertex.endWidth)
+    }
+    this.writeLayout(vertex, defaults, classMap, [42, 70, 50], [42, 50])
+    return true
+  }
+
+  // AcDbViewport in AutoCAD's order: its ID (its place among its layout's viewports, from 1), the frozen layers, the
+  // shade plot mode from R2004, the grid, lighting and ambient color from R2007. Its visual style (348) is not kept.
+  private fn writeViewportSubclass(viewport: Viewport, marker: string): bool {
+    let writer = this.writer
+    let defaults = Viewport()
+    let classMap = classMapOf(viewportDxfMap, marker)
+    writer.writeString(100, marker)
+    this.writeLayout(viewport, defaults, classMap, [10, 40, 41, 68], [])
+    writer.writeShort(69, (i16)viewportId(viewport))
+    this.writeLayout(viewport, defaults, classMap, [12, 13, 14, 15, 16, 17, 42, 43, 44, 45, 50, 51, 72], [])
+    for layer in viewport.frozenLayers {
+      writer.writeHandle(331, layer.handle)
+    }
+    this.writeLayout(viewport, defaults, classMap, [90, 340, 1, 281, 71, 74, 110, 111, 112, 79, 146], [])
+    if this.versionFrom(ACadVersion.AC1018) {
+      this.writeLayout(viewport, defaults, classMap, [170], [])
+    }
+    if this.versionFrom(ACadVersion.AC1021) {
+      this.writeLayout(viewport, defaults, classMap, [61, 292, 282, 141, 142, 63], [])
+    }
+    return true
+  }
+
+  // What follows an entity: an insert's attributes, a polyline's vertices and a polyface mesh's faces, each with its
+  // SEQEND.
+  private fn writeFollowing(entity: Entity) {
+    if entity is Insert insert {
+      if insert.attributes.count == 0 {
+        return
+      }
+      for attribute in insert.attributes {
+        this.writeEntity(attribute)
+      }
+      this.writeSeqend(entity, insert.seqend)
+    } else if entity is Polyline polyline {
+      for vertex in polyline.vertices {
+        this.writeEntity(vertex)
+      }
+      if entity is PolyfaceMesh mesh {
+        for face in mesh.faces {
+          this.writeEntity(face)
+        }
+      }
+      this.writeSeqend(entity, polyline.seqend)
+    }
+  }
+
+  // A SEQEND: the owner's own, or one made for it on the owner's layer.
+  private fn writeSeqend(owner: Entity, seqend: Seqend?) {
+    if seqend != null {
+      this.writeMapped(seqend, seqendDxfMap)
+      return
+    }
+    this.writer.writeString(0, "SEQEND")
+    this.writer.writeHandle(5, 0)
+    this.writer.writeHandle(330, owner.handle)
+    this.writer.writeString(100, "AcDbEntity")
+    let layer = owner.layer
+    this.writer.writeString(8, if layer != null { layer.name } else { "0" })
+  }
+
+  // AcDbHatch, in AutoCAD's order: the elevation point, the normal, the pattern's name, the solid fill and associativity
+  // flags, the boundary paths, the style and pattern type, a pattern fill's angle, scale, double flag and lines, the
+  // pixel size, the seed points and, from R2004, a gradient.
+  private fn writeHatchSubclass(hatch: Hatch, marker: string): bool {
+    if marker != "AcDbHatch" {
+      return false
+    }
+    let writer = this.writer
+    writer.writeString(100, marker)
+    writer.writeDouble(10, 0.0)
+    writer.writeDouble(20, 0.0)
+    writer.writeDouble(30, hatch.elevation)
+    writer.writeXYZ(210, hatch.normal)
+    writer.writeString(2, hatch.pattern.name)
+    writer.writeShort(70, shortOf(hatch.isSolid))
+    writer.writeShort(71, shortOf(hatch.isAssociative))
+    writer.writeInt(91, hatch.paths.count)
+    for path in hatch.paths {
+      this.writeBoundaryPath(path)
+    }
+    writer.writeShort(75, (i16)(i32)hatch.style)
+    writer.writeShort(76, (i16)(i32)hatch.patternType)
+    if !hatch.isSolid {
+      writer.writeDouble(52, hatch.patternAngle / dxfWriterDegreesToRadians)
+      writer.writeDouble(41, hatch.patternScale)
+      writer.writeShort(77, shortOf(hatch.isDouble))
+      this.writePattern(hatch.pattern)
+    }
+    if hatch.pixelSize != 0.0 {
+      writer.writeDouble(47, hatch.pixelSize)
+    }
+    writer.writeInt(98, hatch.seedPoints.count)
+    for seed in hatch.seedPoints {
+      writer.writeXY(10, seed)
+    }
+    let gradient = hatch.gradientColor
+    if this.versionFrom(ACadVersion.AC1018) && (gradient.enabled || gradient.colors.count > 0) {
+      writer.writeInt(450, if gradient.enabled { 1 } else { 0 })
+      writer.writeInt(451, gradient.reserved)
+      writer.writeDouble(460, gradient.angle)
+      writer.writeDouble(461, gradient.shift)
+      writer.writeInt(452, if gradient.isSingleColorGradient { 1 } else { 0 })
+      writer.writeDouble(462, gradient.colorTint)
+      writer.writeInt(453, gradient.colors.count)
+      for color in gradient.colors {
+        writer.writeDouble(463, color.value)
+        writer.writeShort(63, color.color.getApproxIndex())
+        if color.color.isTrueColor {
+          writer.writeTrueColor(421, color.color)
+        }
+      }
+      writer.writeString(470, gradient.name)
+    }
+    return true
+  }
+
+  // A boundary path: its flags, a polyline's vertices or each edge after their count, then its entities.
+  private fn writeBoundaryPath(path: HatchBoundaryPath) {
+    let writer = this.writer
+    writer.writeInt(92, (i32)path.flags)
+    if path.isPolyline() {
+      for edge in path.edges {
+        if edge is HatchPolylineEdge polyline {
+          this.writePolylineBoundary(polyline)
+        }
+      }
+    } else {
+      writer.writeInt(93, path.edges.count)
+      for edge in path.edges {
+        this.writeEdge(edge)
+      }
+    }
+    writer.writeInt(97, path.entities.count)
+    for entity in path.entities {
+      writer.writeHandle(330, entity.handle)
+    }
+  }
+
+  // A polyline path: whether it has bulges, whether it is closed, and its vertices, a bulge in a vertex's Z.
+  private fn writePolylineBoundary(polyline: HatchPolylineEdge) {
+    let writer = this.writer
+    let hasBulge = polyline.hasBulge()
+    writer.writeShort(72, shortOf(hasBulge))
+    writer.writeShort(73, shortOf(polyline.isClosed))
+    writer.writeInt(93, polyline.vertices.count)
+    for vertex in polyline.vertices {
+      writer.writeDouble(10, vertex.x)
+      writer.writeDouble(20, vertex.y)
+      if hasBulge {
+        writer.writeDouble(42, vertex.z)
+      }
+    }
+  }
+
+  // An edge: its type (72), then its groups; a spline's fit points and tangents from R2010.
+  private fn writeEdge(edge: HatchEdge) {
+    let writer = this.writer
+    writer.writeShort(72, (i16)(i32)edge.edgeType())
+    if edge is HatchLineEdge line {
+      writer.writeXY(10, line.start)
+      writer.writeXY(11, line.end)
+    } else if edge is HatchArcEdge arc {
+      writer.writeXY(10, arc.center)
+      writer.writeDouble(40, arc.radius)
+      writer.writeDouble(50, arc.startAngle / dxfWriterDegreesToRadians)
+      writer.writeDouble(51, arc.endAngle / dxfWriterDegreesToRadians)
+      writer.writeShort(73, shortOf(arc.counterClockWise))
+    } else if edge is HatchEllipseEdge ellipse {
+      writer.writeXY(10, ellipse.center)
+      writer.writeXY(11, ellipse.majorAxisEndPoint)
+      writer.writeDouble(40, ellipse.radiusRatio)
+      writer.writeDouble(50, ellipse.startAngle / dxfWriterDegreesToRadians)
+      writer.writeDouble(51, ellipse.endAngle / dxfWriterDegreesToRadians)
+      writer.writeShort(73, shortOf(ellipse.counterClockWise))
+    } else if edge is HatchSplineEdge spline {
+      writer.writeInt(94, spline.degree)
+      writer.writeShort(73, shortOf(spline.isRational))
+      writer.writeShort(74, shortOf(spline.isPeriodic))
+      writer.writeInt(95, spline.knots.count)
+      writer.writeInt(96, spline.controlPoints.count)
+      for knot in spline.knots {
+        writer.writeDouble(40, knot)
+      }
+      for point in spline.controlPoints {
+        writer.writeDouble(10, point.x)
+        writer.writeDouble(20, point.y)
+        if spline.isRational {
+          writer.writeDouble(42, point.z)
+        }
+      }
+      if this.versionFrom(ACadVersion.AC1024) {
+        writer.writeInt(97, spline.fitPoints.count)
+        for fit in spline.fitPoints {
+          writer.writeXY(11, fit)
+        }
+        if spline.fitPoints.count > 0 {
+          writer.writeXY(12, spline.startTangent)
+          writer.writeXY(13, spline.endTangent)
+        }
+      }
+    }
+  }
+
+  // A pattern's lines after their count: each line's angle, base point, offset and dashes.
+  private fn writePattern(pattern: HatchPattern) {
+    let writer = this.writer
+    writer.writeShort(78, (i16)pattern.lines.count)
+    for line in pattern.lines {
+      writer.writeDouble(53, line.angle / dxfWriterDegreesToRadians)
+      writer.writeDouble(43, line.basePoint.x)
+      writer.writeDouble(44, line.basePoint.y)
+      writer.writeDouble(45, line.offset.x)
+      writer.writeDouble(46, line.offset.y)
+      writer.writeShort(79, (i16)line.dashLengths.count)
+      for dash in line.dashLengths {
+        writer.writeDouble(49, dash)
+      }
+    }
+  }
+
+  // AcDbPolyline, in AutoCAD's order: the vertex count, the flags, the constant width, the elevation and thickness
+  // unless 0, each vertex (its widths when any vertex has one, its bulge and identifier unless 0), the normal unless Z.
+  private fn writeLwPolylineSubclass(polyline: LwPolyline, marker: string): bool {
+    if marker != "AcDbPolyline" {
+      return false
+    }
+    let writer = this.writer
+    writer.writeString(100, marker)
+    writer.writeInt(90, polyline.vertices.count)
+    writer.writeShort(70, (i16)(i32)polyline.flags)
+    var widths = false
+    for vertex in polyline.vertices {
+      if vertex.startWidth != 0.0 || vertex.endWidth != 0.0 {
+        widths = true
+      }
+    }
+    if !widths || polyline.constantWidth != 0.0 {
+      writer.writeDouble(43, polyline.constantWidth)
+    }
+    if polyline.elevation != 0.0 {
+      writer.writeDouble(38, polyline.elevation)
+    }
+    if polyline.thickness != 0.0 {
+      writer.writeDouble(39, polyline.thickness)
+    }
+    for vertex in polyline.vertices {
+      writer.writeXY(10, vertex.location)
+      if vertex.id != 0 {
+        writer.writeInt(91, vertex.id)
+      }
+      if widths {
+        writer.writeDouble(40, vertex.startWidth)
+        writer.writeDouble(41, vertex.endWidth)
+      }
+      if vertex.bulge != 0.0 {
+        writer.writeDouble(42, vertex.bulge)
+      }
+      if vertex.curveTangent != 0.0 {
+        writer.writeDouble(50, vertex.curveTangent)
+      }
+    }
+    if !isAxisZ(polyline.normal) {
+      writer.writeXYZ(210, polyline.normal)
+    }
+    return true
+  }
+
+  // AcDbLeader, in AutoCAD's order: the style and flags, the hook line, the text's size, the vertices after their
+  // count, the annotation, then the directions and offsets.
+  private fn writeLeaderSubclass(leader: Leader, marker: string): bool {
+    if marker != "AcDbLeader" {
+      return false
+    }
+    let classMap = classMapOf(leaderDxfMap, marker)
+    let defaults = Leader()
+    this.writer.writeString(100, marker)
+    this.writeLayout(leader, defaults, classMap, [3, 71, 72, 73, 74], [71, 72])
+    this.writer.writeShort(75, shortOf(hasHookLine(leader)))
+    this.writeMembers(leader, classMap, [40, 41])
+    this.writer.writeShort(76, (i16)leader.vertices.count)
+    for vertex in leader.vertices {
+      this.writer.writeXYZ(10, vertex)
+    }
+    this.writeLayout(leader, defaults, classMap, [340, 210, 211, 212, 213], [210, 211, 212, 213])
+    return true
+  }
+
+  // AcDbSubDMesh: the version, blend crease and level, the vertices, the faces (each its count, then its indexes), the
+  // edges and their creases, each list after its count, then no overridden sub-entities (90 0).
+  private fn writeMeshSubclass(mesh: Mesh, marker: string): bool {
+    if marker != "AcDbSubDMesh" {
+      return false
+    }
+    let writer = this.writer
+    writer.writeString(100, marker)
+    this.writeMembers(mesh, classMapOf(meshDxfMap, marker), [71, 72, 91])
+    writer.writeInt(92, mesh.vertices.count)
+    for vertex in mesh.vertices {
+      writer.writeXYZ(10, vertex)
+    }
+    var size = mesh.faces.count
+    for face in mesh.faces {
+      size += face.count
+    }
+    writer.writeInt(93, size)
+    for face in mesh.faces {
+      writer.writeInt(90, face.count)
+      for index in face {
+        writer.writeInt(90, index)
+      }
+    }
+    writer.writeInt(94, mesh.edges.count)
+    for edge in mesh.edges {
+      writer.writeInt(90, edge.start)
+      writer.writeInt(90, edge.end)
+    }
+    writer.writeInt(95, mesh.edges.count)
+    for edge in mesh.edges {
+      writer.writeDouble(140, edge.crease ?? 0.0)
+    }
+    writer.writeInt(90, 0)
+    return true
+  }
+
+  // AcDbMline, in AutoCAD's order: the style by name and handle, the scale, justification and flags, the counts, the
+  // start point and normal, then each vertex with its segments' parameters.
+  private fn writeMLineSubclass(mLine: MLine, marker: string): bool {
+    if marker != "AcDbMline" {
+      return false
+    }
+    let writer = this.writer
+    let classMap = classMapOf(mLineDxfMap, marker)
+    writer.writeString(100, marker)
+    let style = mLine.style
+    if style != null {
+      writer.writeString(2, style.name)
+      writer.writeHandle(340, style.handle)
+    }
+    this.writeMembers(mLine, classMap, [40, 70, 71])
+    writer.writeShort(72, (i16)mLine.vertices.count)
+    if style != null {
+      writer.writeShort(73, (i16)style.elements.count)
+    }
+    this.writeMembers(mLine, classMap, [10, 210])
+    for vertex in mLine.vertices {
+      writer.writeXYZ(11, vertex.position)
+      writer.writeXYZ(12, vertex.direction)
+      writer.writeXYZ(13, vertex.miter)
+      for segment in vertex.segments {
+        writer.writeShort(74, (i16)segment.parameters.count)
+        for parameter in segment.parameters {
+          writer.writeDouble(41, parameter)
+        }
+        writer.writeShort(75, (i16)segment.areaFillParameters.count)
+        for parameter in segment.areaFillParameters {
+          writer.writeDouble(42, parameter)
+        }
+      }
+    }
+    return true
+  }
+
+  // AcDbSpline, in AutoCAD's order: the normal of a planar one, the flags and degree, the counts, the tolerances (the
+  // fit tolerance with fit points), the tangents unless zero, the knots, weights, control points and fit points.
+  private fn writeSplineSubclass(spline: Spline, marker: string): bool {
+    if marker != "AcDbSpline" {
+      return false
+    }
+    let writer = this.writer
+    let classMap = classMapOf(splineDxfMap, marker)
+    writer.writeString(100, marker)
+    if ((i32)spline.flags & (i32)SplineFlags.Planar) != 0 || !isAxisZ(spline.normal) {
+      writer.writeXYZ(210, spline.normal)
+    }
+    this.writeMembers(spline, classMap, [70, 71])
+    writer.writeShort(72, (i16)spline.knots.count)
+    writer.writeShort(73, (i16)spline.controlPoints.count)
+    writer.writeShort(74, (i16)spline.fitPoints.count)
+    this.writeMembers(spline, classMap, [42, 43])
+    if spline.fitPoints.count > 0 {
+      this.writeMembers(spline, classMap, [44])
+    }
+    if !isZero(spline.startTangent) {
+      writer.writeXYZ(12, spline.startTangent)
+    }
+    if !isZero(spline.endTangent) {
+      writer.writeXYZ(13, spline.endTangent)
+    }
+    for knot in spline.knots {
+      writer.writeDouble(40, knot)
+    }
+    for weight in spline.weights {
+      writer.writeDouble(41, weight)
+    }
+    for point in spline.controlPoints {
+      writer.writeXYZ(10, point)
+    }
+    for point in spline.fitPoints {
+      writer.writeXYZ(11, point)
+    }
+    return true
+  }
+
+  // AcDbRasterImage and AcDbWipeout, in AutoCAD's order, the clip mode from R2010; the clip type and the clip boundary
+  // after its count. The definition's reactor goes to the OBJECTS section.
+  private fn writeImageSubclass<T: CadWipeoutBase>(image: T, map: DxfMap<T>, marker: string): bool {
+    if marker != map.marker() {
+      return false
+    }
+    let writer = this.writer
+    let classMap = classMapOf(map, marker)
+    writer.writeString(100, marker)
+    this.writeMembers(image, classMap, [90, 10, 11, 12, 13])
+    // The definition and its reactor, 0 for none (a wipeout's), as AutoCAD writes them.
+    let definition = image.definition
+    writer.writeHandle(340, if definition != null { definition.handle } else { 0 })
+    this.writeMembers(image, classMap, [70, 280, 281, 282, 283])
+    if this.versionFrom(ACadVersion.AC1024) {
+      this.writeMembers(image, classMap, [290])
+    }
+    let reactor = image.definitionReactor
+    writer.writeHandle(360, if reactor != null { reactor.handle } else { 0 })
+    if reactor != null {
+      this.holder.objects.add(reactor)
+    }
+    writer.writeShort(71, (i16)(i32)image.clipType())
+    writer.writeInt(91, image.clipBoundaryVertices.count)
+    for vertex in image.clipBoundaryVertices {
+      writer.writeXY(14, vertex)
+    }
+    return true
+  }
+
+  // AcDbModelerGeometry: before R2013 the format version and the SAT text, encoded, a line in each 1 (its first parts
+  // in 3s); from R2013 the GUID, as the ACIS data go to the ACDSDATA section. AcDb3dSolid from R2007, with no history.
+  private fn writeModelerSubclass<T: ModelerGeometry>(geometry: T, marker: string): bool {
+    let writer = this.writer
+    if marker == "AcDb3dSolid" {
+      if this.versionFrom(ACadVersion.AC1021) {
+        writer.writeString(100, marker)
+        writer.writeHandle(350, 0)
+      }
+      return true
+    }
+    if marker != "AcDbModelerGeometry" {
+      return false
+    }
+    writer.writeString(100, marker)
+    if this.versionFrom(ACadVersion.AC1027) {
+      writer.writeBool(290, geometry.guid != emptyGuid)
+      writer.writeString(2, "{${geometry.guid}}")
+      return true
+    }
+    writer.writeShort(70, geometry.modelerFormatVersion)
+    let data = geometry.acisData
+    if data == null || data.length == 0 {
+      return true
+    }
+    if geometry.isBinaryAcisData() {
+      this.notify("SAB data cannot be written to a DXF before R2013, ModelerGeometry with handle ${geometry.handle}",
+        NotificationType.Warning)
+      return true
+    }
+    for line in encodedSatLines(data) {
+      this.writeLongTextValue(1, 3, line)
+    }
+    return true
+  }
+}
+
+// The SAT text's lines, encoded as a DXF holds them (AcisEncryption.Encode: each character from 0x21 to 0x7E mirrored
+// as 0x9F minus it); the text after the last line break is a line too, unless empty.
+fn encodedSatLines(data: Bytes): List<string> {
+  let lines = List<string>()
+  var start = 0
+  for i in 0..(data.length + 1) {
+    if i < data.length && data[i] != 0x0Au8 {
+      continue
+    }
+    if i == data.length && start == data.length {
+      break
+    }
+    let line = Bytes(i - start)
+    for j in start..i {
+      let c = (i32)data[j]
+      line[j - start] = if c > 0x20 && c < 0x7F { (u8)(0x9F - c) } else { (u8)c }
+    }
+    lines.add(Encoding.ascii().decode(line))
+    start = i + 1
+  }
+  return lines
+}
+
+// A class map the map must have.
+fn classMapOf<T>(map: DxfMap<T>, marker: string): DxfClassMap<T> {
+  let found = map.subClass(marker)
+  if found == null {
+    throw Error("No class map for ${marker}")
+  }
+  return found
+}
+
+fn shortOf(value: bool): i16 => if value { 1i16 } else { 0i16 }
+
+fn isAxisZ(point: XYZ): bool => point.x == 0.0 && point.y == 0.0 && point.z == 1.0
+
+fn isZero(point: XYZ): bool => point.x == 0.0 && point.y == 0.0 && point.z == 0.0
+
+// Whether a leader's last segment lies along its horizontal direction, either way.
+fn hasHookLine(leader: Leader): bool {
+  let count = leader.vertices.count
+  if count < 2 {
+    return false
+  }
+  let from = leader.vertices[count - 2]
+  let to = leader.vertices[count - 1]
+  let dx = to.x - from.x
+  let dy = to.y - from.y
+  let dz = to.z - from.z
+  let h = leader.horizontalDirection
+  let cx = dy * h.z - dz * h.y
+  let cy = dz * h.x - dx * h.z
+  let cz = dx * h.y - dy * h.x
+  let segment = dx * dx + dy * dy + dz * dz
+  let direction = h.x * h.x + h.y * h.y + h.z * h.z
+  return segment > 0.0 && cx * cx + cy * cy + cz * cz <= 1e-20 * segment * direction
+}
+
+// A TEXT's or attribute's AcDbText in AutoCAD's order, before and after its style (7), and the groups it leaves out at
+// their defaults.
+let textCodes: List<i32> = [39, 10, 40, 1, 50, 41, 51]
+let textCodesAfterStyle: List<i32> = [71, 72, 11, 210]
+let textOptionalCodes: List<i32> = [39, 50, 41, 51, 71, 72, 11, 210]
+
+// A text style by name (DXF 7), unless Standard, which the reader gives a text without one, as AutoCAD leaves it out.
+fn writesTextStyle(style: TextStyle?): bool => style != null && style.name.toUpperAscii() != "STANDARD"
+
+// A viewport's ID (DXF 69): its place among the viewports of its block record, from 1, as AutoCAD numbers them; 1 for
+// one without an owner.
+fn viewportId(viewport: Viewport): i32 {
+  let owner = viewport.owner
+  if owner is BlockRecord blockRecord {
+    var id = 0
+    for entity in blockRecord.entities {
+      if entity is Viewport {
+        id += 1
+        if entity.handle == viewport.handle {
+          return id
+        }
+      }
+    }
+  }
+  return 1
+}
+
+// Whether an entity is in a paper space block record (*Paper_Space, *Paper_Space0, …), through its owners.
+fn isInPaperSpace(entity: Entity): bool {
+  var owner: CadObject? = entity.owner
+  while owner != null {
+    if owner is BlockRecord blockRecord {
+      return blockRecord.name.toUpperAscii().startsWith(blockPaperSpaceName.toUpperAscii())
+    }
+    owner = owner.owner
+  }
+  return false
+}
+
+// DxfBlocksSectionWriter: each block record's BLOCK, its entities, its ENDBLK. Model space's and paper space's entities
+// go to the ENTITIES section.
+class DxfBlocksSectionWriter : DxfEntityWriterBase {
+  constructor(writer: DxfStreamWriter, document: CadDocument, holder: DxfObjectHolder,
+    configuration: DxfWriterConfiguration, notifications: List<Notification>) {
+    super(writer, document, holder, configuration, notifications)
+  }
+
+  override fn sectionName(): string => "BLOCKS"
+
+  override fn writeSection() {
+    let records = this.document.blockRecords
+    for i in 0..records.count {
+      let blockRecord = records.at(i)
+      this.writeBlock(blockRecord.blockEntity)
+      let name = blockRecord.name.toUpperAscii()
+      let inEntitiesSection = name == blockModelSpaceName.toUpperAscii() || name == blockPaperSpaceName.toUpperAscii()
+      for entity in blockRecord.entities {
+        if inEntitiesSection {
+          this.holder.entities.add(entity)
+        } else {
+          this.writeEntity(entity)
+        }
+      }
+      this.writeBlockEnd(blockRecord.blockEnd)
+    }
+  }
+
+  // writeBlock: the BLOCK's common groups, its name, flags, unloaded flag (from R2000), base point, name again, xref
+  // path (empty for none) and comments (none when empty), as AutoCAD writes them. ACadSharp writes the xref path first
+  // and only when there is one, and the comments always.
+  private fn writeBlock(block: Block) {
+    this.writer.writeString(0, "BLOCK")
+    this.writeCommonObjectData(block)
+    this.writeCommonEntityData(block)
+    this.writer.writeString(100, "AcDbBlockBegin")
+    this.writer.writeString(2, block.name)
+    this.writer.writeShort(70, (i16)(i32)block.flags)
+    if (i32)this.version() >= (i32)ACadVersion.AC1015 && block.isUnloaded {
+      this.writer.writeShort(71, 1i16)
+    }
+    this.writer.writeXYZ(10, block.basePoint)
+    this.writer.writeString(3, block.name)
+    this.writer.writeString(1, block.xRefPath)
+    if !block.comments.isEmpty() {
+      this.writer.writeString(4, block.comments)
+    }
+    this.writeExtendedData(block)
+  }
+
+  // writeBlockEnd: the ENDBLK's common groups and its layer.
+  private fn writeBlockEnd(blockEnd: BlockEnd) {
+    this.writer.writeString(0, "ENDBLK")
+    this.writeCommonObjectData(blockEnd)
+    this.writeCommonEntityData(blockEnd)
+    this.writer.writeString(100, "AcDbBlockEnd")
+    this.writeExtendedData(blockEnd)
+  }
+}
+
+// DxfEntitiesSectionWriter: model space's and paper space's entities, which the BLOCKS section queued.
+class DxfEntitiesSectionWriter : DxfEntityWriterBase {
+  constructor(writer: DxfStreamWriter, document: CadDocument, holder: DxfObjectHolder,
+    configuration: DxfWriterConfiguration, notifications: List<Notification>) {
+    super(writer, document, holder, configuration, notifications)
+  }
+
+  override fn sectionName(): string => "ENTITIES"
+
+  override fn writeSection() {
+    for entity in this.holder.entities {
+      this.writeEntity(entity)
+    }
+  }
+}

@@ -180,7 +180,7 @@ describe('DXF entities (dxfentityreader.pg, TypeScript build)', () => {
       'dxf: no 72': 66,
       'format: acis': 30,
       'format: column height': 4,
-      'format: gradient': 40,
+      'format: gradient': 30,
       'format: leader': 12,
       'format: shape': 18,
       'format: spline': 40,

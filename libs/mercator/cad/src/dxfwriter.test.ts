@@ -95,8 +95,9 @@ const isCadObject = (v: any) => v && typeof v === 'object' && typeof v.handle ==
 let leavesCompared = 0;
 
 // Every difference between two documents read from two files, each object compared with its counterpart, a reference
-// by its handle; numbers to 1e-12 relative (an angle goes through degrees). The first 40.
-function documentDifferences(a: any, b: any): string[] {
+// by its handle; numbers to 1e-12 relative (an angle goes through degrees). The first 40. `skip` leaves out a member
+// of an object.
+function documentDifferences(a: any, b: any, skip: (owner: any, key: string) => boolean = () => false): string[] {
   const out: string[] = [];
   const seen = new Map<any, any>();
   const leaf = (v: any) => {
@@ -141,7 +142,7 @@ function documentDifferences(a: any, b: any): string[] {
       return;
     }
     for (const key of new Set([...Object.keys(x), ...Object.keys(y)])) {
-      if (key === 'document') continue;
+      if (key === 'document' || skip(x, key)) continue;
       walk(x[key], y[key], `${path}.${key}`);
     }
   };
@@ -243,8 +244,9 @@ describe('DXF writer (dxfwriter.pg, TypeScript build)', () => {
     const source = decode(out.data);
     expect(source.startsWith('  0\r\nSECTION\r\n  2\r\nHEADER\r\n  9\r\n$ACADVER\r\n  1\r\nAC1032\r\n')).toBe(true);
     const sections = [...source.matchAll(/ {2}0\r\nSECTION\r\n {2}2\r\n([A-Z]+)\r\n/g)].map(m => m[1]);
-    expect(sections).toEqual(['HEADER', 'CLASSES', 'TABLES']);
-    expect(source.endsWith('  0\r\nENDTAB\r\n  0\r\nENDSEC\r\n  0\r\nEOF\r\n')).toBe(true);
+    expect(sections).toEqual(['HEADER', 'CLASSES', 'TABLES', 'BLOCKS', 'ENTITIES']);
+    // A new document has no entities.
+    expect(source.endsWith('  0\r\nSECTION\r\n  2\r\nENTITIES\r\n  0\r\nENDSEC\r\n  0\r\nEOF\r\n')).toBe(true);
     expect(out.notifications).toEqual([]);
   });
 
@@ -346,6 +348,46 @@ describe('DXF writer (dxfwriter.pg, TypeScript build)', () => {
   });
   const twins = ['AC1015', 'AC1018', 'AC1021', 'AC1024', 'AC1027', 'AC1032'];
 
+  it.skipIf(!samples)('writes the samples\' blocks and entities so that the drawing reads back the same', () => {
+    // What reading AutoCAD's file reports and ours does not: the reactors to its DIMASSOC objects (0x521, 0x524,
+    // 0x9D0), which the model does not keep, so they are not written; and the table's 41, which the reader does not
+    // read.
+    const dropped = [
+      '0 [AcDbTable] Unhandled dxf code 41 with value 0.034198204937273',
+      '2 Reactor with handle 1313 not found',
+      '2 Reactor with handle 1316 not found',
+      '2 Reactor with handle 2512 not found',
+    ];
+    // A multileader's context data and a table's content are written in batches 3b and 3c.
+    const notYet = (owner: any, key: string) =>
+      (owner.constructor.name === 'MultiLeader' && key === 'contextData')
+      || (owner.constructor.name === 'TableEntity' && key === 'content');
+    const found: Record<string, string[]> = {};
+    for (const twin of twins) {
+      const file = readFileSync(join(samples!, `sample_${twin}_ascii.dxf`));
+      const original = readDxf(file);
+      const written = writeDxf(original.document);
+      expect(written.notifications, twin).toEqual([]);
+      // AutoCAD's file with our TABLES, BLOCKS and ENTITIES in place of its own.
+      let spliced: Uint8Array = file;
+      for (const name of ['TABLES', 'BLOCKS', 'ENTITIES']) spliced = spliceSection(spliced, written.data, name);
+      const back = readDxf(spliced);
+      expect(shownNotifications(back.notifications), twin).toEqual(
+        shownNotifications(original.notifications).filter(n => !dropped.includes(n)),
+      );
+      const before = leavesCompared;
+      found[twin] = documentDifferences(original.document, back.document, notYet);
+      expect(leavesCompared - before, twin).toBeGreaterThan(20_000);
+      // The control: a changed line's thickness is found.
+      const line: any = back.document.modelSpace()!.entities.find((e: any) => e.constructor.name === 'Line');
+      line.thickness += 1;
+      expect(documentDifferences(original.document, back.document, notYet).some(d => d.endsWith('.thickness: 0 → 1')), twin)
+        .toBe(true);
+      line.thickness -= 1;
+    }
+    expect(found).toEqual(Object.fromEntries(twins.map(twin => [twin, []])));
+  });
+
   it.skipIf(!samples)('writes the samples\' header and classes so that they read back the same', () => {
     const all = new DxfWriterConfiguration();
     all.writeAllHeaderVariables = true;
@@ -355,10 +397,11 @@ describe('DXF writer (dxfwriter.pg, TypeScript build)', () => {
       for (const binary of [false, true]) {
         const label = `${twin} ${binary ? 'binary' : 'ASCII'}`;
         const back = readDxf(writeDxf(original, binary, all).data);
-        // Besides the root dictionary: the objects of the sections not written yet, and the shape files' nameless
-        // styles, which reading AutoCAD's own file reports too.
+        // Besides the root dictionary: the objects of the OBJECTS section, not written yet (a reactor, a table's
+        // style, an underlay's definition), and the shape files' nameless styles, which reading AutoCAD's own file
+        // reports too.
         const others = back.notifications.filter(
-          n => !/not found$/.test(n.message) && !n.message.startsWith('Entry without a name found in STYLE'),
+          n => !/ not found( for .*)?$/.test(n.message) && !n.message.startsWith('Entry without a name found in STYLE'),
         );
         expect(others.map(n => [n.type, n.message]), label).toEqual(withoutObjects);
         expect(differences(headerValues(back.document.header), expected), label).toEqual([]);

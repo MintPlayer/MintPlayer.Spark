@@ -29,6 +29,13 @@
 // The DXF's meaning where ACadSharp's reads it otherwise (owner, 2026-12-01: fix them); the DWG twins show each
 // (dxfentities.test.ts):
 // - An attribute's 280 after its tag is the lock flag (readAttributeCodes).
+// - An attribute's 72 in its own subclass (R2018) is passed over: a flag the model does not keep, where ACadSharp's
+//   takes it for the horizontal alignment, which AcDbText's 72 gives.
+// - A gradient color's RGB (421) is its color; ACadSharp's passes it over and keeps the nearest index (63).
+// - A mesh's face list (93) or edge list (94) of 0 has no values after it, and its creases (95) are as many as their
+//   own count says. ACadSharp's reads the group after a count of 0 as a value, and takes as many creases as edges.
+// - A polyface mesh's vertex count (71) is passed over as its face count (72) is: its vertices and faces give both.
+//   ACadSharp's reports it as unhandled.
 // - A hatch's elevation point is no seed point, its style (75) is read, and the pixel size (47) after its pattern is
 //   not passed over (readHatchCodes, readPattern).
 // - An insert's SEQEND is the insert's (CadInsertTemplate).
@@ -739,6 +746,10 @@ abstract class DxfEntityReaderBase : DxfSectionReaderBase {
       } else if code == 280 && template.tagRead {
         attribute.isLocked = this.reader.valueAsBool()
         return true
+      } else if code == 72 {
+        // A multiline attribute's "really locked" flag (R2018), which the model does not keep; ACadSharp's takes it
+        // for the text's horizontal alignment.
+        return true
       }
     }
     if code == 101 {
@@ -1030,7 +1041,14 @@ abstract class DxfEntityReaderBase : DxfSectionReaderBase {
       return true
     }
     if code == 421 {
-      // A gradient color's true color, which ACadSharp does not set.
+      // A gradient color's true color, after its nearest index (63), as the DWG holds the color. ACadSharp's does not
+      // set it.
+      let count = gradient.colors.count
+      if count > 0 {
+        let value = this.reader.valueAsInt()
+        gradient.colors[count - 1].color =
+          Color.fromRgb((u8)((value >> 16) & 0xFF), (u8)((value >> 8) & 0xFF), (u8)(value & 0xFF))
+      }
       return true
     }
     if code == 470 {
@@ -1411,8 +1429,12 @@ abstract class DxfEntityReaderBase : DxfSectionReaderBase {
       }
       return true
     }
+    // A list's groups follow its count; none for a count of 0, where ACadSharp's passes over the group after it.
     if code == 93 {
       let size = this.reader.valueAsInt()
+      if size == 0 {
+        return true
+      }
       this.reader.readNext()
       var indexes = 0
       var i = 0
@@ -1433,6 +1455,9 @@ abstract class DxfEntityReaderBase : DxfSectionReaderBase {
     }
     if code == 94 {
       let count = this.reader.valueAsInt()
+      if count == 0 {
+        return true
+      }
       this.reader.readNext()
       for i in 0..count {
         let start = this.reader.valueAsInt()
@@ -1445,11 +1470,18 @@ abstract class DxfEntityReaderBase : DxfSectionReaderBase {
       }
       return true
     }
+    // The creases (140) are as many as 95 says, each its edge's; ACadSharp's reads as many as there are edges.
     if code == 95 {
+      let count = this.reader.valueAsInt()
+      if count == 0 {
+        return true
+      }
       this.reader.readNext()
-      let count = mesh.edges.count
       for i in 0..count {
-        mesh.edges[i].crease = this.reader.valueAsDouble()
+        let crease = this.reader.valueAsDouble()
+        if i < mesh.edges.count {
+          mesh.edges[i].crease = crease
+        }
         if i < count - 1 {
           this.reader.readNext()
         }
@@ -1672,8 +1704,9 @@ abstract class DxfEntityReaderBase : DxfSectionReaderBase {
       this.currentSubclass = this.reader.valueAsString()
       return isPolylineClassMarker(this.currentSubclass)
     }
-    // A polyface mesh's face count, ACadSharp's count member (attributes.pg).
-    if code == 72 && this.currentSubclass == "AcDbPolyFaceMesh" && map.marker() == "AcDbPolyFaceMesh" {
+    // A polyface mesh's vertex count (71) and face count (72, ACadSharp's count member, attributes.pg), which its
+    // vertices and faces give. ACadSharp's reports the 71 as unhandled.
+    if (code == 71 || code == 72) && this.currentSubclass == "AcDbPolyFaceMesh" && map.marker() == "AcDbPolyFaceMesh" {
       return true
     }
     return this.tryAssign(polyline, map)

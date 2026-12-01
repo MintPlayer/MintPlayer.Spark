@@ -26,6 +26,7 @@ import {
   NonGraphicalObject, TableEntry
 } from "../../cadobject"
 import { CadDocument } from "../../document"
+import { Entity } from "../../entities/entity"
 import { DimensionStyle } from "../../tables/dimensionstyle"
 import { Notification, NotificationType } from "../notification"
 import { DxfWriterConfiguration } from "../writerconfiguration"
@@ -35,8 +36,10 @@ import { DxfStreamWriter } from "./dxfstreamwriter"
 // The radians in a degree, as the readers convert an angle (dxfSectionDegreesToRadians).
 let dxfWriterDegreesToRadians: f64 = 3.141592653589793 / 180.0
 
-// CadObjectHolder: the objects a section met that the OBJECTS section writes (the extension dictionaries).
+// CadObjectHolder: what a section met that a later section writes: model space's and paper space's entities (ENTITIES)
+// and the extension dictionaries (OBJECTS).
 class DxfObjectHolder {
+  let entities: List<Entity> = List<Entity>()
   let objects: List<CadObject> = List<CadObject>()
 
   constructor() {
@@ -201,31 +204,65 @@ abstract class DxfSectionWriterBase {
       ordered[at] = member
     }
     for member in ordered {
-      let reference = (i32)member.attr.referenceType
-      if (reference & ((i32)DxfReferenceType.Count | (i32)DxfReferenceType.Ignored)) != 0 {
+      this.writeMember(obj, classMap, member, skip)
+    }
+  }
+
+  // writeMembers: the members whose first code is one of `codes`, in that order, as writeMap writes each.
+  fn writeMembers<T>(obj: T, classMap: DxfClassMap<T>, codes: List<i32>) {
+    for code in codes {
+      let member = classMap.member(code)
+      if member != null && member.attr.codes[0] == code {
+        this.writeMember(obj, classMap, member, [])
+      }
+    }
+  }
+
+  // writeLayout: the members whose first code is one of `codes`, in that order, as writeMap writes each; one whose
+  // code is in `optional` only when its value is not `defaults`' (a new object of the class, which is what a reader
+  // starts from), as AutoCAD leaves out a group at its default.
+  fn writeLayout<T>(obj: T, defaults: T, classMap: DxfClassMap<T>, codes: List<i32>, optional: List<i32>) {
+    for code in codes {
+      let member = classMap.member(code)
+      if member == null || member.attr.codes[0] != code {
         continue
       }
-      if (reference & (i32)DxfReferenceType.Optional) != 0 && !this.writer.writeOptional {
+      if containsCode(optional, code) && dxfValueKey(member.get(obj)) == dxfValueKey(member.get(defaults)) {
         continue
       }
-      let value = member.get(obj)
-      for code in member.attr.codes {
-        if containsCode(skip, code) {
-          continue
-        }
-        let owning = classMap.member(code)
-        if owning == null || owning.name != member.name {
-          continue
-        }
-        this.writeMemberGroup(code, value, reference)
+      this.writeMember(obj, classMap, member, [])
+    }
+  }
+
+  // A member's groups but the codes in `skip`: none for a count or an ignored member, nor for an optional one unless
+  // the configuration writes them; none for a code the map gives to another member.
+  private fn writeMember<T>(obj: T, classMap: DxfClassMap<T>, member: MetaMember<T, DxfCodeValue, DxfValue>,
+    skip: List<i32>) {
+    let reference = (i32)member.attr.referenceType
+    if (reference & ((i32)DxfReferenceType.Count | (i32)DxfReferenceType.Ignored)) != 0 {
+      return
+    }
+    if (reference & (i32)DxfReferenceType.Optional) != 0 && !this.writer.writeOptional {
+      return
+    }
+    let value = member.get(obj)
+    for code in member.attr.codes {
+      if containsCode(skip, code) {
+        continue
       }
+      let owning = classMap.member(code)
+      if owning == null || owning.name != member.name {
+        continue
+      }
+      this.writeMemberGroup(code, value, reference)
     }
   }
 
   // One group of a member: the inverse of the readers' assignedValue.
   private fn writeMemberGroup(code: i32, value: DxfValue, reference: i32) {
     let isAngle = (reference & (i32)DxfReferenceType.IsAngle) != 0
-    let byName = (reference & (i32)DxfReferenceType.Name) != 0
+    // A reference by handle and name (an MLINE's style) is written by its handle, as AutoCAD does.
+    let byName = (reference & (i32)DxfReferenceType.HandleName) == (i32)DxfReferenceType.Name
     match value {
       DxfObject(found) => this.writeReference(code, found, byName),
       DxfObjectOrNull(found) => this.writeReference(code, found, byName),
@@ -278,6 +315,30 @@ abstract class DxfSectionWriterBase {
       this.writer.writeShort(code, color.getApproxIndex())
     }
   }
+}
+
+// A value as text, so that two values compare: equal values give the same text. An object is its handle, binary data
+// its length.
+fn dxfValueKey(value: DxfValue): string => match value {
+  DxfReal(number) => "r${number}",
+  DxfShort(number) => "n${number}",
+  DxfUShort(number) => "n${number}",
+  DxfInt(number) => "n${number}",
+  DxfLong(number) => "n${number}",
+  DxfHandle(handle) => "h${handle}",
+  DxfByte(number) => "n${number}",
+  DxfBool(flag) => if flag { "b1" } else { "b0" },
+  DxfText(text) => "t${text}",
+  DxfXY(point) => "p${point.x},${point.y}",
+  DxfXYZ(point) => "p${point.x},${point.y},${point.z}",
+  DxfColor(color) => "c${color.value}",
+  DxfTransparency(transparency) => "a${transparency.value}",
+  DxfMargin(margin) => "m${margin.left},${margin.bottom},${margin.right},${margin.top}",
+  DxfDate(date) => "d${date.day},${date.milliseconds}",
+  DxfSpan(span) => "s${span.days},${span.milliseconds}",
+  DxfBytes(data) => if data != null { "x${data.length}" } else { "x" },
+  DxfObject(found) => "o${found.handle}",
+  DxfObjectOrNull(found) => if found != null { "o${found.handle}" } else { "o" }
 }
 
 // A code's place: its index in `order`, or after them all by the code.
