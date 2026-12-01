@@ -1,0 +1,82 @@
+// ACadSharp's CadWriterConfiguration and DxfWriterConfiguration (IO/CadWriterConfiguration.cs and
+// IO/DxfWriterConfiguration.cs @4ef6c6a, MIT; see libs/mercator/cad/NOTICE.md): what a writer writes.
+//
+// Where ACadSharp differs:
+// - No CloseStream: a writer gives its bytes back.
+// - No UpdateDimensionsInBlocks or UpdateDimensionsInModel: the model does not generate a dimension's block
+//   (ACadSharp's Dimension.UpdateBlock is not ported), so a dimension keeps the block it was read with.
+import { List, Set } from "std.collections"
+import "std.strings"
+import { headerVariable } from "./dxf/dxfmap"
+
+open class CadWriterConfiguration {
+  // Whether the classes are made anew from the objects, rather than the drawing's own with their counts updated.
+  var resetDxfClasses: bool = false
+  // Whether a 3D solid's ACIS data is written (from R2013, the ACDSDATA section or its DWG equivalent).
+  var writeAcisData: bool = true
+  var writeDynamicBlockData: bool = false
+  var writeShapes: bool = false
+  // Whether the objects' extended data is written.
+  var writeXData: bool = true
+  var writeXRecords: bool = true
+
+  constructor() {
+  }
+}
+
+// DxfWriterConfiguration.Variables: the header variables a DXF always gets, unless writeAllHeaderVariables writes
+// every one.
+let dxfDefaultHeaderVariables: List<string> = [
+  "$ACADVER", "$DWGCODEPAGE", "$LASTSAVEDBY", "$HANDSEED", "$ANGBASE", "$ANGDIR", "$ATTMODE", "$AUNITS", "$AUPREC",
+  "$CECOLOR", "$CELTSCALE", "$CELTYPE", "$CELWEIGHT", "$CLAYER", "$CMLJUST", "$CMLSCALE", "$CMLSTYLE", "$DIMSTYLE",
+  "$TEXTSIZE", "$TEXTSTYLE", "$LUNITS", "$LUPREC", "$MIRRTEXT", "$EXTNAMES", "$INSBASE", "$INSUNITS",
+  "$MEASUREMENT", "$LTSCALE", "$LWDISPLAY", "$PDMODE", "$PDSIZE", "$PLINEGEN", "$PSLTSCALE", "$SPLINESEGS", "$SURFU",
+  "$SURFV", "$TDCREATE", "$TDUCREATE", "$TDUPDATE", "$TDUUPDATE", "$TDINDWG"
+]
+
+class DxfWriterConfiguration : CadWriterConfiguration {
+  // The decimals a double is rounded to in an ASCII DXF; null writes every digit.
+  var decimalPrecision: i32? = null
+  // Whether every header variable is written, not only headerVariables'.
+  var writeAllHeaderVariables: bool = false
+  // Whether a member the maps mark optional is written.
+  var writeOptionalValues: bool = true
+  // The variables, in the order added (a Set keeps it).
+  private let variables: Set<string> = defaultHeaderVariableSet()
+
+  constructor() {
+    super()
+  }
+
+  // HeaderVariables: the variables written when not all of them are.
+  fn headerVariables(): List<string> => this.variables.toList()
+
+  fn hasHeaderVariable(name: string): bool => this.variables.has(name)
+
+  // AddHeaderVariable: throws for a variable the header does not have.
+  fn addHeaderVariable(name: string) {
+    if headerVariable(name) == null {
+      throw Error("The variable ${name} does not exist in the header")
+    }
+    this.variables.add(name)
+  }
+
+  // RemoveHeaderVariable: throws for one of the variables a DXF always gets, compared ignoring case.
+  fn removeHeaderVariable(name: string): bool {
+    let lower = name.toLowerAscii()
+    for always in dxfDefaultHeaderVariables {
+      if always.toLowerAscii() == lower {
+        throw Error("The variable ${name} cannot be removed from the set")
+      }
+    }
+    return this.variables.remove(name)
+  }
+}
+
+fn defaultHeaderVariableSet(): Set<string> {
+  let set = Set<string>()
+  for name in dxfDefaultHeaderVariables {
+    set.add(name)
+  }
+  return set
+}

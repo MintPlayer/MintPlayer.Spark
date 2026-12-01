@@ -318,6 +318,15 @@ the stage (D25).
     - `dxfreader.test.ts`: from R2010 the round-trip types are the model's; families 52/70/no XRecord references.
     - `objectreader.test.ts`: cell 1,4's contents are checked against the DWG's `*U25`; the fill exception is 257.
   - Checks: the Mercator CAD suite (13 files, 72 tests), `tsc` and `dotnet build Mercator.Cad` pass.
+- 2026-12-01: the DXF writer, batch 1: the stream writers (ASCII, binary), the writer configuration, and the HEADER and
+  CLASSES sections. PRD §5.5.
+  - New: `io/dxf/dxfstreamwriter.pg`, `io/writerconfiguration.pg`, `io/dxf/dxfwriter.pg` (`writeDxf`).
+  - Departures from ACadSharp, each at the code and in PRD §5.5: the doubles' text, CR LF everywhere, an empty chunk, no
+    version before R13, a header true colour as its nearest index, an unset date left out.
+  - Test: `dxfwriter.test.ts` (7 tests). Each twin's header and classes, written as ASCII and binary and read back, are
+    the same in all six versions.
+  - Polyglot: MintPlayer.Polyglot#106 (a statement `match` with `_` on C#, worked around) and #107 (`for` over a `Set`).
+  - Checks: `dxfwriter.test.ts`, `tsc` and `dotnet build Mercator.Cad` pass.
 - **NEXT:**
   - Me: the DXF reader's remaining sections, in ACadSharp's order (`DxfReader.read`, `DxfSectionReaderBase` and its
     subclasses, `DxfDocumentBuilder`):
@@ -334,7 +343,14 @@ the stage (D25).
     it as-is"). The fixes and their evidence stay in the `.pg` comments and PRD §5.4.
   - ~~The owner: whether to port ACadSharp #1426.~~ Yes (owner, 2026-12-01); ported (PRD §5.4). The owner's clone at
     `C:\Repos\ACadSharp` is 4 commits past `4ef6c6a`, and #1426 is its only change.
-  - Then the writers, S4's conformance and the ACI palette's index 250.
+  - The writers, then S4's conformance and the ACI palette's index 250. The DXF writer comes first, in ACadSharp's
+    section order:
+    1. ~~The stream writers, the configuration, HEADER and CLASSES.~~ Done (log above).
+    2. TABLES, with `DxfSectionWriterBase`'s common object and entity data and the extended data.
+    3. BLOCKS and ENTITIES (`DxfSectionWriterBase.Entities`).
+    4. OBJECTS, with `UpdateDxfClasses` and `UpdateImageReactors`; then ACDSDATA.
+    5. Each twin written whole and read back to the same model.
+    Then the DWG writer.
   - The owner: S13 on a phone (PRD §9 item 8), when they are ready.
 
 ## Stage 0: foundations and spikes (PR 1, `feat/mercator-stage-0`)
@@ -397,12 +413,15 @@ the stage (D25).
       - [x] **before the squash:** the R2010+ table content's round-trip objects (TABLECONTENT, TABLEGEOMETRY,
             CELLSTYLEMAP) read into the table and the table style, so `dxf: r2010 table content` and
             `format: r2010 cell styles` are gone (owner, 2026-12-01; log);
-    - [ ] the DWG and DXF writers (the DWG writer writes index 257 as CMC 0xC8, PRD §5.4);
+    - [ ] the DWG and DXF writers (the DWG writer writes index 257 as CMC 0xC8, PRD §5.4):
+      - [x] the DXF stream writers, the configuration, HEADER and CLASSES (PRD §5.5);
+      - [ ] the DXF TABLES, BLOCKS, ENTITIES, OBJECTS and ACDSDATA sections;
+      - [ ] the DWG writer;
     - [ ] the ACI palette's index 250 (51,51,51), before the renderer uses it (PRD §5.3);
   - [ ] S4's findings as requirements, attributes with 66 and SEQEND included;
   - [ ] opaque round-tripping;
   - [ ] every Polyglot gap filed as an issue there: #89–#99 are fixed in 0.10.9 and their workarounds are gone;
-        #101–#103 are open, and #101 and #102 are worked around.
+        #101–#103, #106 and #107 are open, and #101, #102 and #106 are worked around.
   - [x] ACadSharp's defects reported upstream: DomCR/ACadSharp#1434–#1439 and a comment on #1255 (PRD §5.3).
 - [ ] Conformance: both builds read the S4 corpus to the same model and write it back identically. `AcadRoundTripTests`
       and its golden move onto our library, and the ACadSharp package reference goes.

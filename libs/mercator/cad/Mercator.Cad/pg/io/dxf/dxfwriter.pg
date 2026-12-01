@@ -1,0 +1,179 @@
+// ACadSharp's DxfWriter and CadWriterBase, with its HEADER and CLASSES section writers (IO/DxfWriter.cs,
+// IO/CadWriterBase.cs, IO/DXF/DxfStreamWriter/DxfSectionWriterBase.cs, DxfHeaderSectionWriter.cs and
+// DxfClassesSectionWriter.cs @4ef6c6a, MIT; see libs/mercator/cad/NOTICE.md): a document as a DXF file, ASCII or
+// binary. Each section is the inverse of its reader (dxfreader.pg).
+//
+// Where ACadSharp differs:
+// - The file comes back as one Bytes buffer with the notifications raised while writing it, in order; ACadSharp
+//   writes to a stream and raises them as events.
+// - A version before R13 (AC1012) is refused: the sections are written in the R13 layout, which an R12 reader does
+//   not read. ACadSharp writes them anyway, under the older version's name.
+// - The sections written so far are HEADER and CLASSES (batch 1 of the writer, mercator_plan.md); the rest follow,
+//   in ACadSharp's order. The classes are the document's own: ACadSharp's UpdateDxfClasses and UpdateImageReactors
+//   come with the OBJECTS section, which walks the objects they count.
+// - A header color other than $CECOLOR is written as its nearest index too, as $CECOLOR is. ACadSharp writes its
+//   index, which is -1 for a true color, and the reader refuses it.
+// - A date is its Julian day and a duration its days, each with its milliseconds as a fraction of a day: the inverse of
+//   the reader's (julianDateFromDays, elapsedTimeFromDays). A date the header has not set (day 0) is not written.
+import { Bytes } from "std.binary"
+import { List } from "std.collections"
+import { Encoding } from "std.encoding"
+import { cp1252 } from "std.encoding.cp1252"
+import "std.strings"
+import { ACadVersion, versionName } from "../../types"
+import { CadDocument } from "../../document"
+import { CodePage, codePageFromName, findEncoding } from "../../text/codepages"
+import { Notification, NotificationType } from "../notification"
+import { DxfWriterConfiguration } from "../writerconfiguration"
+import { DxfValue, headerVariables } from "./dxfmap"
+import { DxfAsciiWriter, DxfBinaryWriter, DxfStreamWriter } from "./dxfstreamwriter"
+
+// What writeDxf gives: the file, and what was reported while writing it.
+record DxfWriteResult(data: Bytes, notifications: List<Notification>)
+
+// DxfWriter.Write: the document as a DXF file, binary or ASCII, by the configuration (the defaults when null).
+fn writeDxf(document: CadDocument, binary: bool = false, configuration: DxfWriterConfiguration? = null): DxfWriteResult {
+  let writer = DxfWriter(document, binary, configuration ?? DxfWriterConfiguration())
+  let data = writer.write()
+  return DxfWriteResult(data, writer.notifications)
+}
+
+class DxfWriter {
+  let document: CadDocument
+  let binary: bool
+  let configuration: DxfWriterConfiguration
+  let notifications: List<Notification> = List<Notification>()
+
+  constructor(document: CadDocument, binary: bool, configuration: DxfWriterConfiguration) {
+    this.document = document
+    this.binary = binary
+    this.configuration = configuration
+  }
+
+  // Write: the sections, then EOF.
+  fn write(): Bytes {
+    let version = this.document.header.version
+    if (i32)version < (i32)ACadVersion.AC1012 {
+      let shown = versionName(version)
+      throw Error("File version not supported for writing: ${shown}")
+    }
+    let writer = this.createStreamWriter()
+    this.writeHeader(writer)
+    this.writeClasses(writer)
+    writer.writeString(0, "EOF")
+    return writer.toBytes()
+  }
+
+  // createStreamWriter: before R2007 in the header's code page, from it in UTF-8 (without a byte order mark).
+  private fn createStreamWriter(): DxfStreamWriter {
+    let header = this.document.header
+    let encoding = if (i32)header.version < (i32)ACadVersion.AC1021 {
+      this.listedEncoding(header.codePage)
+    } else {
+      Encoding.utf8()
+    }
+    if this.binary {
+      let binary = DxfBinaryWriter(encoding)
+      binary.writeOptional = this.configuration.writeOptionalValues
+      return binary
+    }
+    let ascii = DxfAsciiWriter(encoding)
+    ascii.decimalPrecision = this.configuration.decimalPrecision
+    ascii.writeOptional = this.configuration.writeOptionalValues
+    return ascii
+  }
+
+  // getListedEncoding: the code page the header names, or Windows-1252 with a warning.
+  private fn listedEncoding(codePage: string): Encoding {
+    let code = codePageFromName(codePage.toLowerAscii())
+    let found = findEncoding(code)
+    if found != null {
+      return found
+    }
+    this.notify("Encoding with code ${(i32)code} not found, using Windows-1252 as default", NotificationType.Warning)
+    return cp1252()
+  }
+
+  // DxfHeaderSectionWriter: each variable the configuration names (every one, with writeAllHeaderVariables) that is
+  // not ignored and has a value, in the header's declaration order ($ACADVER first): its name (9), then its value
+  // under each of its codes.
+  private fn writeHeader(writer: DxfStreamWriter) {
+    let header = this.document.header
+    writer.writeString(0, "SECTION")
+    writer.writeString(2, "HEADER")
+    for member in headerVariables {
+      let attr = member.attr
+      if !this.configuration.writeAllHeaderVariables && !this.configuration.hasHeaderVariable(attr.name) {
+        continue
+      }
+      if ((i32)attr.referenceType & 16) != 0 {
+        continue
+      }
+      let value = member.get(header)
+      if !hasHeaderValue(value) {
+        continue
+      }
+      writer.writeString(9, attr.name)
+      for code in attr.codes {
+        writer.writeValue(code, headerGroupValue(value, code))
+      }
+    }
+    writer.writeString(0, "ENDSEC")
+  }
+
+  // DxfClassesSectionWriter: each class, its count of instances from R2004.
+  private fn writeClasses(writer: DxfStreamWriter) {
+    let version = this.document.header.version
+    writer.writeString(0, "SECTION")
+    writer.writeString(2, "CLASSES")
+    let classes = this.document.classes
+    for i in 0..classes.count {
+      let item = classes.at(i)
+      writer.writeString(0, "CLASS")
+      writer.writeString(1, item.dxfName)
+      writer.writeString(2, item.cppClassName)
+      writer.writeString(3, item.applicationName)
+      writer.writeInt(90, (i32)item.proxyFlags)
+      if (i32)version > (i32)ACadVersion.AC1015 {
+        writer.writeInt(91, item.instanceCount)
+      }
+      writer.writeBool(280, item.wasZombie)
+      writer.writeBool(281, item.isAnEntity)
+    }
+    writer.writeString(0, "ENDSEC")
+  }
+
+  private fn notify(message: string, type: NotificationType) {
+    this.notifications.add(Notification(type, message))
+  }
+}
+
+// GetValue(header) != null: a missing object or chunk has none, and neither has a date the header has not set (day 0,
+// the model's default, which no reader accepts; ACadSharp's header defaults to the time it was made).
+fn hasHeaderValue(value: DxfValue): bool => match value {
+  DxfObjectOrNull(found) => found != null,
+  DxfBytes(found) => found != null,
+  DxfDate(date) => date.day != 0,
+  _ => true
+}
+
+// GetSystemValue's getRawValue: a point's coordinate for its code (10, 20 or 30 apart), a date as its Julian day and
+// a duration as its days; any other value as it is (a color becomes its nearest index in the stream writer).
+fn headerGroupValue(value: DxfValue, code: i32): DxfValue => match value {
+  DxfXY(point) => DxfReal(if (code / 10) % 10 == 1 { point.x } else { point.y }),
+  DxfXYZ(point) => DxfReal(coordinateFor(point.x, point.y, point.z, code)),
+  DxfDate(date) => DxfReal((f64)date.day + (f64)date.milliseconds / 86400000.0),
+  DxfSpan(span) => DxfReal((f64)span.days + (f64)span.milliseconds / 86400000.0),
+  _ => value
+}
+
+fn coordinateFor(x: f64, y: f64, z: f64, code: i32): f64 {
+  let index = (code / 10) % 10
+  if index == 1 {
+    return x
+  }
+  if index == 2 {
+    return y
+  }
+  return z
+}

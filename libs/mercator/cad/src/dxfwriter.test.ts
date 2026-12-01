@@ -1,0 +1,246 @@
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import {
+  ACadVersion,
+  CadDocument,
+  CadHeader,
+  Color,
+  DxfAsciiWriter,
+  DxfBinaryWriter,
+  DxfClassCollection,
+  DxfReferenceType,
+  DxfWriterConfiguration,
+  JulianDate,
+  NotificationType,
+  dxfDefaultHeaderVariables,
+  headerVariable,
+  headerVariableNames,
+  readDxf,
+  writeDxf,
+} from './index';
+import { Encoding } from './generated/__polyglot_std_encoding';
+
+const decode = (data: Uint8Array) => new TextDecoder('windows-1252').decode(data);
+
+// Every header variable's value, as the model holds it (64-bit numbers as text). The ignored ones are left out: the
+// reader reads them, and the writer, as ACadSharp's, does not write them ($ACADMAINTVER, $LASTSAVEDBY, …).
+function headerValues(header: CadHeader): Map<string, string> {
+  const values = new Map<string, string>();
+  for (const name of headerVariableNames()) {
+    const member = headerVariable(name)!;
+    if ((member.attr.referenceType & DxfReferenceType.Ignored) !== 0) continue;
+    const value = member.get(header);
+    values.set(name, JSON.stringify(value, (_, v) => (typeof v === 'bigint' ? v.toString() : v)));
+  }
+  return values;
+}
+
+function differences(actual: Map<string, string>, expected: Map<string, string>): string[] {
+  const found: string[] = [];
+  for (const [name, value] of expected) {
+    if (actual.get(name) !== value) {
+      found.push(`${name}: wrote ${value} read back ${actual.get(name)}`);
+    }
+  }
+  return found;
+}
+
+function classRows(classes: DxfClassCollection): string[] {
+  const rows: string[] = [];
+  for (let i = 0; i < classes.count; i++) {
+    const c = classes.at(i);
+    rows.push(
+      [c.classNumber, c.dxfName, c.cppClassName, c.applicationName, c.proxyFlags, c.instanceCount, c.wasZombie,
+        c.isAnEntity].join('|'),
+    );
+  }
+  return rows;
+}
+
+// The ASCII DXF's HEADER variable names, in order.
+function writtenVariables(source: string): string[] {
+  const lines = source.split('\r\n');
+  const names: string[] = [];
+  for (let i = 0; i + 1 < lines.length; i += 2) {
+    if (lines[i] === '  9') names.push(lines[i + 1]);
+  }
+  return names;
+}
+
+// What reading a file with only a HEADER and a CLASSES section reports: each table it did not find, then the root
+// dictionary (dxfreader.test.ts).
+const builtWithoutTables = [
+  ...['APPID', 'STYLE', 'LTYPE', 'LAYER', 'UCS', 'VIEW', 'BLOCK_RECORD', 'DIMSTYLE', 'VPORT'].map(name => [
+    NotificationType.Warning,
+    `Table ${name} not found in the document`,
+  ]),
+  [NotificationType.Warning, 'The root dictionary could not be found.'],
+];
+
+describe('DXF writer (dxfwriter.pg, TypeScript build)', () => {
+  it('writes each ASCII group as two CR LF lines, the code right-aligned and the value by its code\'s type', () => {
+    const writer = new DxfAsciiWriter(Encoding.utf8());
+    writer.writeString(1, 'a^b\nc\rd\te');
+    writer.writeDouble(10, 0.1 + 0.2);
+    writer.writeDouble(40, 1e-7);
+    writer.writeShort(70, -3);
+    writer.writeBool(290, true);
+    writer.writeByte(280, 7);
+    writer.writeInt(90, 66175);
+    writer.writeLong(160, 1234567890123n);
+    writer.writeHandle(5, 0x2a1f);
+    writer.writeHandle(330, 0);
+    writer.writeCmColor(62, Color.fromRgb(255, 0, 0));
+    writer.writeCmColor(420, Color.fromIndex(5));
+    writer.writeCmColor(421, Color.fromRgb(1, 2, 3));
+    writer.writeTrueColor(420, Color.fromRgb(1, 2, 3));
+    writer.writeChunk(310, new Uint8Array(130).map((_, i) => i));
+    const lines = decode(writer.toBytes()).split('\r\n');
+    expect(lines.slice(0, 31)).toEqual([
+      '  1', 'a^ b^Jc^Md^Ie',
+      ' 10', '0.30000000000000004',
+      ' 40', '1e-7',
+      ' 70', '-3',
+      '290', '1',
+      '280', '7',
+      ' 90', '66175',
+      '160', '1234567890123',
+      '  5', '2A1F',
+      '330', '0',
+      // A true color under an Int16 code is its nearest index; under an Int32 code a CmColor value.
+      ' 62', '1',
+      '420', String(0xc1000005 | 0),
+      '421', String(0xc2010203 | 0),
+      '420', String(0x010203),
+      // 130 bytes: 127 on the first line, the other 3 on a second under the code again.
+      '310', [...Array(127).keys()].map(i => i.toString(16).toUpperCase().padStart(2, '0')).join(''),
+      '310',
+    ]);
+    expect(lines.slice(31)).toEqual(['7F8081', '']);
+    const rounded = new DxfAsciiWriter(Encoding.utf8());
+    rounded.decimalPrecision = 3;
+    rounded.writeDouble(40, 2.0006);
+    rounded.writeDouble(41, -2.0006);
+    rounded.writeDouble(42, 12.0004);
+    expect(decode(rounded.toBytes())).toBe(' 40\r\n2.001\r\n 41\r\n-2.001\r\n 42\r\n12\r\n');
+  });
+
+  it('writes the binary sentinel, then each code as 16 bits and its value in its type\'s binary form', () => {
+    const writer = new DxfBinaryWriter(Encoding.utf8());
+    writer.writeString(0, 'SECTION');
+    writer.writeDouble(10, 1.5);
+    writer.writeShort(70, -2);
+    writer.writeBool(290, true);
+    writer.writeByte(280, 7);
+    writer.writeInt(90, 66175);
+    writer.writeHandle(5, 0x2a1f);
+    writer.writeChunk(310, new Uint8Array([1, 2, 3]));
+    const bytes = writer.toBytes();
+    expect(decode(bytes.subarray(0, 22))).toBe('AutoCAD Binary DXF\r\n\x1a\0');
+    const view = new DataView(bytes.buffer, bytes.byteOffset + 22);
+    const expected = new Uint8Array(new ArrayBuffer(64));
+    const e = new DataView(expected.buffer);
+    let p = 0;
+    e.setInt16(p, 0, true); p += 2;
+    for (const c of 'SECTION\0') expected[p++] = c.charCodeAt(0);
+    e.setInt16(p, 10, true); p += 2;
+    e.setFloat64(p, 1.5, true); p += 8;
+    e.setInt16(p, 70, true); p += 2;
+    e.setInt16(p, -2, true); p += 2;
+    e.setInt16(p, 290, true); p += 2;
+    expected[p++] = 1;
+    e.setInt16(p, 280, true); p += 2;
+    e.setInt16(p, 7, true); p += 2;
+    e.setInt16(p, 90, true); p += 2;
+    e.setInt32(p, 66175, true); p += 4;
+    e.setInt16(p, 5, true); p += 2;
+    for (const c of '2A1F\0') expected[p++] = c.charCodeAt(0);
+    e.setInt16(p, 310, true); p += 2;
+    expected[p++] = 3;
+    expected.set([1, 2, 3], p); p += 3;
+    expect(view.byteLength).toBe(p);
+    expect([...bytes.subarray(22)]).toEqual([...expected.subarray(0, p)]);
+  });
+
+  it('writes the ASCII groups by their codes\' types', () => {
+    const document = new CadDocument();
+    const out = writeDxf(document);
+    const source = decode(out.data);
+    expect(source.startsWith('  0\r\nSECTION\r\n  2\r\nHEADER\r\n  9\r\n$ACADVER\r\n  1\r\nAC1032\r\n')).toBe(true);
+    expect(source.endsWith('  0\r\nENDSEC\r\n  0\r\nSECTION\r\n  2\r\nCLASSES\r\n  0\r\nENDSEC\r\n  0\r\nEOF\r\n')).toBe(
+      true,
+    );
+    expect(out.notifications).toEqual([]);
+  });
+
+  it('writes the default variables unless told to write all, in the header\'s order', () => {
+    const document = new CadDocument();
+    document.header.version = ACadVersion.AC1018;
+    const defaults = new Set(dxfDefaultHeaderVariables);
+    // $LASTSAVEDBY is one of the defaults, but its member is ignored (DxfReferenceType.Ignored), as ACadSharp's is.
+    const expected = headerVariableNames().filter(name => defaults.has(name) && name !== '$LASTSAVEDBY');
+    // A date the header has not set is left out.
+    const dates = ['$TDCREATE', '$TDUPDATE', '$TDUCREATE', '$TDUUPDATE'];
+    expect(writtenVariables(decode(writeDxf(document).data))).toEqual(expected.filter(name => !dates.includes(name)));
+    document.header.createDateTime = new JulianDate(2_460_000, 1);
+    document.header.updateDateTime = new JulianDate(2_460_001, 2);
+    document.header.universalCreateDateTime = new JulianDate(2_460_000, 3);
+    document.header.universalUpdateDateTime = new JulianDate(2_460_001, 4);
+    expect(writtenVariables(decode(writeDxf(document).data))).toEqual(expected);
+    const all = new DxfWriterConfiguration();
+    all.writeAllHeaderVariables = true;
+    const written = writtenVariables(decode(writeDxf(document, false, all).data));
+    expect(written.length).toBeGreaterThan(expected.length);
+    expect(written[0]).toBe('$ACADVER');
+  });
+
+  it('refuses a version before R13, and keeps the variables a DXF always gets', () => {
+    const document = new CadDocument();
+    document.header.version = ACadVersion.AC1009;
+    expect(() => writeDxf(document)).toThrow('File version not supported for writing: AC1009');
+    const configuration = new DxfWriterConfiguration();
+    expect(() => configuration.removeHeaderVariable('$acadver')).toThrow(
+      'The variable $acadver cannot be removed from the set',
+    );
+    expect(() => configuration.addHeaderVariable('$NOSUCHVARIABLE')).toThrow(
+      'The variable $NOSUCHVARIABLE does not exist in the header',
+    );
+  });
+
+  it('reads back what it writes, ASCII and binary', () => {
+    const document = new CadDocument();
+    document.header.version = ACadVersion.AC1018;
+    document.header.angleBase = 0.1 + 0.2;
+    document.header.currentLayerName = 'Muur^1\tA';
+    document.header.handleSeed = 0x2a1f;
+    const all = new DxfWriterConfiguration();
+    all.writeAllHeaderVariables = true;
+    for (const binary of [false, true]) {
+      const back = readDxf(writeDxf(document, binary, all).data);
+      expect(back.notifications.map(n => [n.type, n.message]), `binary ${binary}`).toEqual(builtWithoutTables);
+      expect(differences(headerValues(back.document.header), headerValues(document.header)), `binary ${binary}`).toEqual(
+        [],
+      );
+    }
+  });
+
+  // The samples' DXF twins: read each, write it, read that back.
+  const samples = process.env['MERCATOR_S4_SAMPLES'];
+  const twins = ['AC1015', 'AC1018', 'AC1021', 'AC1024', 'AC1027', 'AC1032'];
+
+  it.skipIf(!samples)('writes the samples\' header and classes so that they read back the same', () => {
+    const all = new DxfWriterConfiguration();
+    all.writeAllHeaderVariables = true;
+    for (const twin of twins) {
+      const original = readDxf(readFileSync(join(samples!, `sample_${twin}_ascii.dxf`))).document;
+      const expected = headerValues(original.header);
+      for (const binary of [false, true]) {
+        const label = `${twin} ${binary ? 'binary' : 'ASCII'}`;
+        const back = readDxf(writeDxf(original, binary, all).data);
+        expect(back.notifications.map(n => [n.type, n.message]), label).toEqual(builtWithoutTables);
+        expect(differences(headerValues(back.document.header), expected), label).toEqual([]);
+        expect(classRows(back.document.classes), label).toEqual(classRows(original.classes));
+      }
+    }
+  });
+});

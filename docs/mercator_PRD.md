@@ -870,6 +870,42 @@ or blank, with a warning, and the table names the entry (`unnamed0`, …). At th
 (owner, 2026-12-01), with .NET's white space for "blank"; `dxftables.test.ts` checks it. The rest of the port stays at
 the pin.
 
+### 5.5 Our DXF writer (Stage 1, 2026-12-01)
+
+**Shape.** The writer ports ACadSharp's `DxfWriter` and its section writers in the reader's layout: `io/dxf/dxfstreamwriter.pg`
+(the ASCII and binary stream writers), `io/writerconfiguration.pg` (`CadWriterConfiguration`, `DxfWriterConfiguration`)
+and `io/dxf/dxfwriter.pg` (`writeDxf` and the sections). A value travels as the reader's `DxfValue`, converted to its
+group code's type as ACadSharp's `Convert` calls convert an object, so the maps that read a member write it too. Each
+stream writer is the inverse of the reader of its kind; the binary widths are the ones our reader reads (a Byte group as
+16 bits, a Bool as one byte).
+
+**Batch 1: the stream writers, the configuration, HEADER and CLASSES.** Where ours differs from ACadSharp's:
+- **Doubles** are written as Polyglot writes a number on every target (ECMAScript's `Number::toString`): the shortest
+  digits that read back to the same value. ACadSharp's `"R"` writes `1E-05` where ours writes `0.00001`, and the two
+  builds write the same text. With a decimal precision the value is rounded half away from zero from the double itself;
+  ACadSharp rounds its 15-digit text, so a value on a half (2.0005, stored as 2.000499…) can round differently.
+- **Line ends** are CR LF on every machine, as AutoCAD writes them; ACadSharp's `StreamWriter` writes the machine's
+  newline, LF on Linux.
+- **An empty chunk** is one empty line; ACadSharp's `First()` throws.
+- **A version before R13** is refused: the sections are written in the R13 layout. ACadSharp writes them under the older
+  version's name.
+- **A header colour** other than `$CECOLOR` is written as its nearest index too. ACadSharp writes its index, which is -1
+  for a true colour, and its reader refuses that.
+- **A date the header has not set** (day 0, the model's default) is not written: no reader accepts day 0. ACadSharp's
+  header defaults to the time it was made, which a deterministic library cannot.
+- **The classes** are the document's own for now. ACadSharp's `UpdateDxfClasses` and `UpdateImageReactors` come with the
+  OBJECTS section, which walks the objects they count.
+
+**Evidence** (`dxfwriter.test.ts`): each sample twin's ASCII DXF, read, written as ASCII and as binary with every header
+variable, and read back gives the same value for every variable the header does not ignore, and the same classes (number,
+names, flags, instance count, zombie, entity), in all six versions. The ignored variables (`$ACADMAINTVER`,
+`$LASTSAVEDBY`, …) are read but not written, as ACadSharp's. The stream writers' output is checked group by group, ASCII
+and binary.
+
+**Polyglot found while writing it:** a statement-form `match` with a `_` arm emits C# `case _:` (CS0103,
+MintPlayer.Polyglot#106; worked around with a match expression), and `for x in set` over a std `Set` passes the checker
+but compiles on neither target (#107; not needed, `Set.toList()`).
+
 
 ## 6. Scope by stage
 
