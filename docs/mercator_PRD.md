@@ -681,6 +681,31 @@ the twin checks below hold with no ACadSharp allowance left. The tables fixed th
 - **Every version:** a 2D polyline's vertex starts with the polyline's default widths (40, 41), which its own 40 and 41
   replace. AutoCAD writes a vertex's width only where it is not the default; R12's polyline 35B shows it against its
   DWG. ACadSharp leaves a missing width at 0.
+- **Step 4, the whole-document check** (`dxfdocument.test.ts`, below), each with the twins' evidence at the code:
+  - The DWG header: TDCREATE and TDUPDATE are universal time (the DWG's is the DXF's $TDUCREATE, an hour before its
+    local $TDCREATE), so they set $TDUCREATE and $TDUUPDATE too; the local dates keep the same value, as the DWG has
+    no other. The R2004+ BS after OBSCOLOR is INTERSECTIONCOLOR, not INTERFERECOLOR: the R2007+ DXFs hold both, 257
+    and 1. DIMLTYPE, DIMLTEX1 and DIMLTEX2 are named from their handles, which ACadSharp leaves unresolved.
+  - Two DWG sections ACadSharp reads and the port skipped: the template's MEASUREMENT (the twins are English, the
+    default Metric) and the summary info's LastSavedBy, which goes into $LASTSAVEDBY as the DXF holds it (ACadSharp
+    keeps it in a summary info of its own). The rest of the summary repeats the DWGPROPS XRecord and the dates.
+  - The header model: $OBSCOLOR, $OBSLTYPE, $INTERSECTIONDISPLAY and $INTERSECTIONCOLOR are mapped (ACadSharp's map
+    lacks them); DIMMZF and DIMALTMZF start at AutoCAD's 100, in the header and the dimension style (no DXF holds
+    them, every R2010+ DWG has 100; `dxftables.test.ts` no longer skips them); a date or duration is rounded to the
+    millisecond, where ACadSharp truncates and can fall a millisecond short of the DWG's value.
+  - A multileader: its text rotation (42) is radians, not degrees: 0.2618, the angle of the text direction, and the
+    DWG's. A leader line's path type and line weight start at straight and ByBlock: the DXF writes a line's own only
+    where it overrides them, and every R2010+ DWG line holds 1 and -2 (defaults, not its multileader's: the arrow size
+    is 0 where the multileader's is 0.18).
+  - A table before R2010: a cell's 140 is its text height override and 144 a block cell's scale (ACadSharp reads
+    both into a format text height it never uses); 170 its alignment; 177 its override flags' low 16 bits, unsigned;
+    from R2007 a 91 all of them (ACadSharp takes it for the rows' count); 289, 285, 286 and 288 its borders'
+    visibility. The table's 93 gives it the style override the DWG reader makes. In the DWG, a cell's visibility
+    override is no longer inverted (the overridden borders hold 0 and are visible in the R2010+ twins' content), and
+    the table's override bits are kept as the DXF's 93–96.
+  - A date cell value's bytes (310, after its size 92) are its SYSTEMTIME, as in the DWG: 2024-11-15 in the R2007+
+    twins. ACadSharp passes them over. The parse is shared (`cadDateTimeFromSystemTime`).
+  - A block's has-attributes bit in the DWG is the DXF's 70 bit 2; ACadSharp reads it and drops it.
 
 **OBJECTS: how it is checked:**
 - `dxfreader.test.ts` checks the notifications in families, against the file itself:
@@ -697,9 +722,10 @@ the twin checks below hold with no ACadSharp allowance left. The tables fixed th
   - the defects fixed above, whose warnings ACadSharp gives: R12's dimension 131 (no subtype), its arcs' unhandled
     centres, line type BYBLOCK and arrow "0" not found, and the shape's name looked up as a style;
   - the console's decimal comma.
-- `dxfobjects.test.ts`: every object reached from the root dictionary and the extension dictionaries, paired with the
-  DWG's by path. The AcDsSchemas records pair by schema name, as their ids are per save. 1,051 objects pair over the six
-  twins, and the known differences are pinned by count:
+- `dxfobjects.test.ts`: every object reached from the root dictionary and the extension dictionaries (of the tables
+  and their entries, and of the entities and their attributes), paired with the DWG's by path. The AcDsSchemas records
+  pair by schema name, as their ids are per save. 1,102 objects pair over the six twins, and the known differences
+  are pinned by count:
   - each save's own records (ACAD_XREC_ROUNDTRIP, the DWG's layout and view thumbnails, the schema ids, the last saved
     version's GUIDs, DWGPROPS' times);
   - the DXF's ACDB_RECOMPOSE_DATA, which also names the table style;
@@ -707,6 +733,23 @@ the twin checks below hold with no ACadSharp allowance left. The tables fixed th
   - a table style from R2010: the DWG holds its own cell style format, and the DXF only the legacy rows. The check
     compares the rows with the DWG's cell styles, the alignment taken from the content format.
 - With OBJECTS read, every entity matches its DWG twin (`dxfentities.test.ts` has no "objects unread" left).
+
+**The whole document: how it is checked** (step 4, `dxfdocument.test.ts`):
+- The header, every member (258 per twin). The differences left are pinned by count: each save's own (the
+  handle seed, the version's GUID, the update and editing times, the DXF saved a second after the DWG); the DWG's
+  universal-only dates; and the format: the DXF header holds CECOLOR as an index only, $DIMBLK names the arrow without
+  the block record's underscore, XCLIPFRAME is a bool before R2010, and the DWG has no $ACADMAINTVER (its file
+  header's maintenance byte is 15, 104 and 0 where the DXF has 20, 104 and 329).
+- The reach: every object the document reaches through any member is one the twin tests compare, or one its owner
+  embeds: a block record's BLOCK and ENDBLK, a table's content, a multileader's context data, an image's reactor, and an
+  R2018 attribute's multiline text. Those are compared here, leaf by leaf (486 over the six twins). Before R2010 what
+  differs is format: an R2000 DWG's index for a true colour, and an R2000/R2004 cell's override flags past 16 bits.
+- **Open: the table content from R2010.** The DWG keeps a table in the newer format; the DXF writes the older format's
+  groups, and the newer content as AutoCAD round-trip data: the table's extension dictionary holds an
+  ACAD_XREC_ROUNDTRIP XRecord whose ACAD_ROUNDTRIP_2008_TABLE_ENTITY names a TABLECONTENT and a TABLEGEOMETRY object
+  (and a CELLSTYLEMAP does the same for a table style's cell styles, `format: r2010 cell styles` above). Neither
+  ACadSharp nor this reader applies them, so 4,293 leaves of the three R2010+ twins' tables differ
+  (`dxf: r2010 table content`): cell styles, content formats, margins, merged ranges, geometry and custom data.
 
 **The typed design for a late class** (step 3b). ACadSharp reads a DIMENSION, POLYLINE or VERTEX into a placeholder and
 swaps in each class its groups name, growing the entity's map as the markers come. Our maps are typed by their class, so

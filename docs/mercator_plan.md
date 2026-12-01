@@ -264,6 +264,31 @@ the stage (D25).
   - Tests: `dxfentities.test.ts` counts the 6 SAB headers as `save: sab header`; `objectreader.test.ts` compares each
     R2013+ DWG geometry with its twin's ACDSDATA record (`acdsAsmData`). `vitest.config.ts` sets a 30 s timeout: the
     entity twin check took 2.6 s alone and 5.5 s beside the object reader's test, past the 5 s default.
+  - Committed: `723add101` (code), `699ba394a` (docs).
+- 2026-12-01, step 4, the whole-document twin check (PRD §5.4, "The whole document"): `dxfdocument.test.ts` (new)
+  compares the header member by member, and walks everything the document reaches. Each object reached is either
+  compared by a twin test, or embedded in an owner and compared there (486 roots).
+  - Throwaway probes compared the header, all reachable objects by handle and class, and the embedded objects
+    leaf by leaf (`<scratchpad>/zz-doc.test.ts`, deleted).
+  - Defects fixed, each with its evidence at the code and in PRD §5.4:
+    - Header: the DWG's universal dates, INTERSECTIONCOLOR, the DIMLTYPE/DIMLTEX names, MEASUREMENT (template
+      section) and LASTSAVEDBY (summary info). The model's four unmapped R2004+ variables, DIMMZF/DIMALTMZF at 100,
+      and dates rounded to the millisecond.
+    - Multileader: the text rotation is radians, and the leader line defaults are straight and ByBlock.
+    - Tables before R2010: the DXF cell groups 140, 144, 170, 177, 91 and 284–289, the DWG cell visibility polarity,
+      and the DWG override bits.
+    - The date cell value, and the DWG block's has-attributes bit.
+  - Test changes:
+    - `dxfobjects.test.ts` also walks the tables' and the attributes' extension dictionaries: 1,051 → 1,102, all
+      equal.
+    - `dxfentities.test.ts`: `format: table` 18 → 15; the pre-R2010 override flag now matches.
+    - `dxfreader.test.ts`: ACadSharp's 92/310 notifications are gone.
+    - `dxftables.test.ts`: the mzf skip is gone.
+  - Left open, for the owner: the R2010+ table content. The DXF keeps it as AutoCAD round-trip data (TABLECONTENT and
+    TABLEGEOMETRY through ACAD_XREC_ROUNDTRIP, CELLSTYLEMAP for the style), and nothing reads it: 4,293 leaves,
+    `dxf: r2010 table content`.
+  - Checks: the Mercator CAD suite (13 files, 72 tests), `tsc` and `dotnet build Mercator.Cad` pass.
+  - Committed: `70bab14e3` (code).
 - **NEXT:**
   - Me: the DXF reader's remaining sections, in ACadSharp's order (`DxfReader.read`, `DxfSectionReaderBase` and its
     subclasses, `DxfDocumentBuilder`):
@@ -274,11 +299,9 @@ the stage (D25).
        - b. ~~BLOCKS and ENTITIES.~~ Done, `7aaf768b1`.
        - c. ~~OBJECTS.~~ Done, `a1c60f2fd`; R12's defects fixed after it (log above).
        - d. ~~ACDSDATA, and the DWG's AcDsPrototype_1b with it.~~ Done (log above); `skipSection` is gone.
-    4. **Next:** check that each twin's DXF reads to the same model as its DWG, allowing what PRD §5.3 lists as
-       differences between the twins. The tables, the entities and the objects are checked (`dxftables.test.ts`,
-       `dxfentities.test.ts`, `dxfobjects.test.ts`), and so are the classes (`dxfreader.test.ts`). What is left: the
-       header against the DWG's (`dxfreader.test.ts` checks it against the file's own text), and a whole-document pass
-       that finds any object reached in one read and not in the other.
+    4. ~~Check that each twin's DXF reads to the same model as its DWG.~~ Done (log above): `dxfdocument.test.ts`.
+       Open for the owner: whether to read the R2010+ table content's round-trip objects (TABLECONTENT,
+       TABLEGEOMETRY, CELLSTYLEMAP) now.
   - The four table defects stay unfiled, and the #1255 comment stays as it is (owner, 2026-12-01: "let's just leave
     it as-is"). The fixes and their evidence stay in the `.pg` comments and PRD §5.4.
   - ~~The owner: whether to port ACadSharp #1426.~~ Yes (owner, 2026-12-01); ported (PRD §5.4). The owner's clone at
@@ -342,7 +365,7 @@ the stage (D25).
       - [x] the BLOCKS and ENTITIES sections, checked against the DWG twins (`7aaf768b1`);
       - [x] the OBJECTS section, and ACadSharp's field defects fixed (`a1c60f2fd`), R12's too (log);
       - [x] the ACDSDATA section, and the DWG's data storage with it (log);
-      - [ ] the whole-document twin check (log, NEXT);
+      - [x] the whole-document twin check (log); the R2010+ table content's round-trip objects are open (NEXT);
     - [ ] the DWG and DXF writers;
     - [ ] the ACI palette's index 250 (51,51,51), before the renderer uses it (PRD §5.3);
   - [ ] S4's findings as requirements, attributes with 66 and SEQEND included;
