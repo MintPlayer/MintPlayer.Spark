@@ -473,6 +473,11 @@ AC1032. `lz77ac21.test.ts` also checks the R2007 decompressor's branches on hand
   - From AC1018 the DWG keeps binary ACIS (SAB), which AutoCAD writes into the DXF as SAT text. The test compares the
     SAB header with the SAT one (version, body count, flags, product and ACIS version), and checks that the data end at
     SAB's end-of-data marker, which is where the reader cuts them. SAB writes 0 for the record count that SAT gives.
+  - From AC1027 neither file keeps the ACIS data in the entity: both keep SAB in their data storage, the DWG in
+    AcDsPrototype_1b (`prototype1breader.pg`, step 3d), the DXF in ACDSDATA. The test takes the twin's ASM_Data record
+    of the entity's handle and compares from the SAB's asmheader record on, as each save writes its own header: its
+    date, and in sample_AC1032 the region, which the DXF keeps in R2013's ACIS format (21800) and the DWG in Shape
+    Manager's (ASM 230). The lengths are equal and so is every byte after the header.
   - Tables and table styles: the twins write the older format in every version. From R2010 the DWG has the table
     content and cell styles instead, so a cell's merge is compared through the merged ranges, its text through its
     value, and its older-format flags and overrides are not compared. Three more allowances:
@@ -606,7 +611,19 @@ of its own in the section readers.
   reader's set: DICTIONARY, ACDBDICTIONARYWDFLT, ACDBPLACEHOLDER, DBCOLOR, DICTIONARYVAR, GROUP, IMAGEDEF,
   IMAGEDEF_REACTOR, LAYOUT, MLEADERSTYLE, MLINESTYLE, PDFDEFINITION, PLOTSETTINGS, RASTERVARIABLES, SCALE,
   SORTENTSTABLE, TABLESTYLE and XRECORD. Any other type reads as an unknown object, which is not kept.
-- The ACDSDATA section is skipped; its reader is next (step 3d).
+- The ACDSDATA section (step 3d): `dxfacdsdatareader.pg` reads its schemas and records into the data storage
+  (`datastorage.pg`), and the builder's `buildDataStorage` gives each 3D solid, region and body the ACIS data of its
+  record, after the document is built. The DWG reader does the same from its AcDsPrototype_1b section
+  (`prototype1breader.pg`), which it skipped before; without it the R2013+ twins would differ by our own omission.
+  The document does not keep the storage, as in ACadSharp. Where ours differs:
+  - A schema's property ends at the next property's name (2). ACadSharp's reads on to the next 0 or 101, so the second
+    property is taken into the first, which gets its type and flags.
+  - A column's binary chunks are joined once, not copied whole for each chunk.
+  - A data column without data is passed over, where ACadSharp's builder throws.
+  - In the DWG: a record whose schema is missing, a value neither inline nor a blob, or a schema with two embedded
+    records of one name gives a warning, where ACadSharp's throws and drops the whole storage.
+  - ASM's SAB ("ASM BinaryFile", R2018's data storage) is binary (`isBinaryAcis`). ACadSharp knows only ACIS's
+    signature, so it takes that SAB for SAT text.
 
 **OBJECTS: where it does not follow ACadSharp** (recorded in `dxfobjectsreader.pg`):
 - **TABLECONTENT reads as an unknown object**, as in both DWG readers. ACadSharp's DXF reader of it runs past its
@@ -764,7 +781,8 @@ the DWG; ACadSharp's do not:
     - what the two files hold otherwise: a disabled gradient's colours, a leader's hook line vertex, an MTEXT column's
       height, the ACIS data (SAT with LF and no date against the DWG's own copy, SAB from R2010), a fit-point spline's
       data, a table's break data from R2010, a wipeout's closing vertex, and a shape (the DXF names it, the DWG numbers
-      it in its shape file).
+      it in its shape file);
+    - each save's own: from R2013 the SAB header in the data storage, the bytes from its asmheader record on the same.
   - **R12:** no DWG before R13 is read, but sample_AC1009 is sample_AC1015's drawing saved as R12, and an entity R12
     has keeps its handle there. So each R12 entity is compared with the R2000 DWG's of the same handle:
     - 224 of the same class field by field, names compared as R12 writes them (upper case, `_` for a space or `@`);

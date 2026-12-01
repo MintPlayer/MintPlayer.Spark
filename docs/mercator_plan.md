@@ -250,6 +250,20 @@ the stage (D25).
     by vertex, with R12's conversions and missing groups counted, and the warnings pinned.
   - `dxfreader.test.ts`: the version test's title said R12 is refused; it refuses versions before AC1002.
   - Checks: the Mercator CAD suite (12 files, 70 tests), `tsc` and `dotnet build Mercator.Cad` pass.
+  - Committed: `27d60d035` (code), `b3549d09a` (docs).
+- 2026-12-01, step 3d, the data storage (PRD §5.4): `datastorage.pg` (the model), `dxfacdsdatareader.pg` (ACDSDATA;
+  `skipSection` is gone) and `prototype1breader.pg` (the DWG's AcDsPrototype_1b, which the DWG reader skipped). The
+  builder's `buildDataStorage` gives the 3D solids and regions their ACIS data from R2013.
+  - Scope: the plan named the DXF section only. Reading it alone would have made the R2013+ twins differ by our own
+    omission, so the DWG side came in the same step.
+  - Evidence, from a throwaway probe: the DXF's and the DWG's records have the same length for all six R2013/R2018
+    geometries, and the same bytes from the SAB's asmheader record on. Only each save's header differs: its date, and
+    R2018's region, which the DXF keeps in R2013's ACIS format and the DWG in ASM 230's.
+  - ACadSharp defects fixed: a schema's second property taken into its first; ASM's SAB ("ASM BinaryFile") taken for
+    SAT text by `IsBinary`. The DWG reader warns where ACadSharp's throws and drops the whole storage.
+  - Tests: `dxfentities.test.ts` counts the 6 SAB headers as `save: sab header`; `objectreader.test.ts` compares each
+    R2013+ DWG geometry with its twin's ACDSDATA record (`acdsAsmData`). `vitest.config.ts` sets a 30 s timeout: the
+    entity twin check took 2.6 s alone and 5.5 s beside the object reader's test, past the 5 s default.
 - **NEXT:**
   - Me: the DXF reader's remaining sections, in ACadSharp's order (`DxfReader.read`, `DxfSectionReaderBase` and its
     subclasses, `DxfDocumentBuilder`):
@@ -259,10 +273,12 @@ the stage (D25).
        - a. ~~TABLES, with the orphan TABLE recovery.~~ Done, `ee2802d09`.
        - b. ~~BLOCKS and ENTITIES.~~ Done, `7aaf768b1`.
        - c. ~~OBJECTS.~~ Done, `a1c60f2fd`; R12's defects fixed after it (log above).
-       - d. **Next:** ACDSDATA (`DxfAcdsDataSectionReader`); then `skipSection` goes.
-    4. Check: each twin's DXF reads to the same model as its DWG, allowing what PRD §5.3 lists as differences
-       between the twins. The tables, the entities and the objects are checked (`dxftables.test.ts`,
-       `dxfentities.test.ts`, `dxfobjects.test.ts`); what is left is the full sweep once ACDSDATA lands.
+       - d. ~~ACDSDATA, and the DWG's AcDsPrototype_1b with it.~~ Done (log above); `skipSection` is gone.
+    4. **Next:** check that each twin's DXF reads to the same model as its DWG, allowing what PRD §5.3 lists as
+       differences between the twins. The tables, the entities and the objects are checked (`dxftables.test.ts`,
+       `dxfentities.test.ts`, `dxfobjects.test.ts`), and so are the classes (`dxfreader.test.ts`). What is left: the
+       header against the DWG's (`dxfreader.test.ts` checks it against the file's own text), and a whole-document pass
+       that finds any object reached in one read and not in the other.
   - The four table defects stay unfiled, and the #1255 comment stays as it is (owner, 2026-12-01: "let's just leave
     it as-is"). The fixes and their evidence stay in the `.pg` comments and PRD §5.4.
   - ~~The owner: whether to port ACadSharp #1426.~~ Yes (owner, 2026-12-01); ported (PRD §5.4). The owner's clone at
@@ -325,7 +341,8 @@ the stage (D25).
       - [x] the TABLES section, with four ACadSharp defects fixed (`ee2802d09`);
       - [x] the BLOCKS and ENTITIES sections, checked against the DWG twins (`7aaf768b1`);
       - [x] the OBJECTS section, and ACadSharp's field defects fixed (`a1c60f2fd`), R12's too (log);
-      - [ ] the ACDSDATA section (log, NEXT);
+      - [x] the ACDSDATA section, and the DWG's data storage with it (log);
+      - [ ] the whole-document twin check (log, NEXT);
     - [ ] the DWG and DXF writers;
     - [ ] the ACI palette's index 250 (51,51,51), before the renderer uses it (PRD §5.3);
   - [ ] S4's findings as requirements, attributes with 66 and SEQEND included;
