@@ -3,6 +3,7 @@
 import { ObjectType } from "../types";
 import { XY } from "../math/points";
 import { NonGraphicalObject } from "../cadobject";
+import { DxfCodeValue, DxfSubClass } from "../attributes";
 export type ResolutionUnit = number;
 export const ResolutionUnit = { None: 0, Centimeters: 2, Inches: 5 };
 export type ImageDisplayQuality = number;

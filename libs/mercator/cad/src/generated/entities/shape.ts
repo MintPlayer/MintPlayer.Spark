@@ -4,6 +4,7 @@ import { ObjectType } from "../types";
 import { XYZ, axisZ, xyzZero } from "../math/points";
 import { TextStyle } from "../tables/textstyle";
 import { Entity } from "./entity";
+import { DxfCodeValue, DxfReferenceType, DxfSubClass } from "../attributes";
 export let shapeDxfName: string = "SHAPE";
 export class Shape extends Entity {
     insertionPoint: XYZ = xyzZero;

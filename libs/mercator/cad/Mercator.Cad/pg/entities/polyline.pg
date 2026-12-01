@@ -15,6 +15,7 @@ import { ObjectType } from "../types"
 import { XYZ, axisZ, xyzZero } from "../math/points"
 import { Entity } from "./entity"
 import { Seqend } from "./insert"
+import { DxfCodeValue, DxfReferenceType, DxfSubClass } from "../attributes"
 
 // The DXF name of every heavy polyline.
 let polylineDxfName: string = "POLYLINE"
@@ -53,20 +54,21 @@ enum VertexFlags {
   PolyFaceMeshVertex = 128
 }
 
+[DxfSubClass("AcDbVertex", true)]
 abstract class Vertex : Entity {
-  // DXF 42.
+  [DxfCodeValue([42], DxfReferenceType.Optional)]
   var bulge: f64 = 0.0
-  // DXF 50.
+  [DxfCodeValue([50], DxfReferenceType.IsAngle)]
   var curveTangent: f64 = 0.0
-  // DXF 41.
+  [DxfCodeValue([41], DxfReferenceType.Optional)]
   var endWidth: f64 = 0.0
-  // DXF 70.
+  [DxfCodeValue([70])]
   var flags: VertexFlags = VertexFlags.Default
-  // DXF 91.
+  [DxfCodeValue([91], DxfReferenceType.Ignored)]
   var id: i32 = 0
-  // DXF 10.
+  [DxfCodeValue([10, 20, 30])]
   var location: XYZ = xyzZero
-  // DXF 40.
+  [DxfCodeValue([40], DxfReferenceType.Optional)]
   var startWidth: f64 = 0.0
 
   // The bits this kind of vertex always has; a constructor sets them, as Polyglot lets no constructor call it.
@@ -80,10 +82,12 @@ abstract class Vertex : Entity {
   override fn objectName(): string => "VERTEX"
 }
 
+[DxfSubClass("AcDb2dVertex")]
 class Vertex2D : Vertex {
   override fn objectType(): ObjectType => ObjectType.VERTEX_2D
 }
 
+[DxfSubClass("AcDb3dPolylineVertex")]
 class Vertex3D : Vertex {
   constructor() {
     super()
@@ -95,11 +99,13 @@ class Vertex3D : Vertex {
 }
 
 // A vertex of a polygon mesh.
+[DxfSubClass("AcDbPolygonMeshVertex")]
 class PolygonMeshVertex : Vertex {
   override fn objectType(): ObjectType => ObjectType.VERTEX_MESH
 }
 
 // A vertex of a polyface mesh.
+[DxfSubClass("AcDbPolyFaceMeshVertex")]
 class VertexFaceMesh : Vertex {
   constructor() {
     super()
@@ -112,11 +118,16 @@ class VertexFaceMesh : Vertex {
 }
 
 // A face of a polyface mesh: up to four 1-based vertex indexes, negative for an invisible edge.
+[DxfSubClass("AcDbFaceRecord")]
 class VertexFaceRecord : Vertex {
   // DXF 71 to 74.
+  [DxfCodeValue([71])]
   var index1: i16 = 0i16
+  [DxfCodeValue([72])]
   var index2: i16 = 0i16
+  [DxfCodeValue([73])]
   var index3: i16 = 0i16
+  [DxfCodeValue([74])]
   var index4: i16 = 0i16
 
   constructor() {
@@ -128,22 +139,26 @@ class VertexFaceRecord : Vertex {
   override fn objectType(): ObjectType => ObjectType.VERTEX_PFACE_FACE
 }
 
+[DxfSubClass("", true)]
 abstract class Polyline : Entity {
   // DXF 30 of the 10 point: the polyline's z.
+  [DxfCodeValue([30])]
   var elevation: f64 = 0.0
   // DXF 41: the default end width.
+  [DxfCodeValue([41])]
   var endWidth: f64 = 0.0
-  // DXF 70.
+  [DxfCodeValue([70])]
   var flags: PolylineFlags = PolylineFlags.Default
-  // DXF 210.
+  [DxfCodeValue([210, 220, 230])]
   var normal: XYZ = axisZ
   // The SEQEND after the vertices.
   var seqend: Seqend? = null
-  // DXF 75.
+  [DxfCodeValue([75])]
   var smoothSurface: SmoothSurfaceType = SmoothSurfaceType.NoSmooth
   // DXF 40: the default start width.
+  [DxfCodeValue([40])]
   var startWidth: f64 = 0.0
-  // DXF 39.
+  [DxfCodeValue([39])]
   var thickness: f64 = 0.0
   // The vertices, in order.
   let vertices: List<Vertex> = List<Vertex>()
@@ -163,10 +178,12 @@ abstract class Polyline : Entity {
   override fn objectName(): string => polylineDxfName
 }
 
+[DxfSubClass("AcDb2dPolyline")]
 class Polyline2D : Polyline {
   override fn objectType(): ObjectType => ObjectType.POLYLINE_2D
 }
 
+[DxfSubClass("AcDb3dPolyline")]
 class Polyline3D : Polyline {
   constructor() {
     super()
@@ -177,6 +194,7 @@ class Polyline3D : Polyline {
   override fn objectType(): ObjectType => ObjectType.POLYLINE_3D
 }
 
+[DxfSubClass("AcDbPolyFaceMesh")]
 class PolyfaceMesh : Polyline {
   // The faces, after the vertices in the file.
   let faces: List<VertexFaceRecord> = List<VertexFaceRecord>()
@@ -190,14 +208,15 @@ class PolyfaceMesh : Polyline {
   override fn objectType(): ObjectType => ObjectType.POLYLINE_PFACE
 }
 
+[DxfSubClass("AcDbPolygonMesh")]
 class PolygonMesh : Polyline {
-  // DXF 73.
+  [DxfCodeValue([73], DxfReferenceType.Optional)]
   var mSmoothSurfaceDensity: i16 = 0i16
-  // DXF 71.
+  [DxfCodeValue([71], DxfReferenceType.Optional)]
   var mVertexCount: i16 = 0i16
-  // DXF 74.
+  [DxfCodeValue([74], DxfReferenceType.Optional)]
   var nSmoothSurfaceDensity: i16 = 0i16
-  // DXF 72.
+  [DxfCodeValue([72], DxfReferenceType.Optional)]
   var nVertexCount: i16 = 0i16
 
   constructor() {

@@ -7,6 +7,7 @@ import { List } from "std.collections"
 import { ObjectType } from "../types"
 import { XYZ } from "../math/points"
 import { Entity } from "./entity"
+import { DxfCodeValue, DxfSubClass } from "../attributes"
 
 // The version of a new mesh.
 let meshDefaultVersion: i16 = 2i16
@@ -25,16 +26,17 @@ class MeshEdge {
 }
 
 // A subdivision mesh.
+[DxfSubClass("AcDbSubDMesh")]
 class Mesh : Entity {
-  // DXF 72.
+  [DxfCodeValue([72])]
   var blendCrease: bool = false
   // DXF 94's count, each two DXF 90.
   let edges: List<MeshEdge> = List<MeshEdge>()
   // Each face's vertex indices; DXF 93 counts every index and each face's own count (DXF 90).
   let faces: List<List<i32>> = List<List<i32>>()
-  // DXF 91.
+  [DxfCodeValue([91])]
   var subdivisionLevel: i32 = 0
-  // DXF 71.
+  [DxfCodeValue([71])]
   var version: i16 = meshDefaultVersion
   // DXF 92's count, each a DXF 10.
   let vertices: List<XYZ> = List<XYZ>()

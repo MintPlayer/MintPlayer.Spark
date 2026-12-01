@@ -17,6 +17,7 @@ import { DimensionStyle } from "../tables/dimensionstyle"
 import { BlockRecord } from "../blocks/blockrecord"
 import { Entity } from "./entity"
 import { AttachmentPointType, LineSpacingStyleType } from "./entityenums"
+import { DxfCodeValue, DxfReferenceType, DxfSubClass } from "../attributes"
 
 // The DXF name of every dimension but the arc length one.
 let dimensionDxfName: string = "DIMENSION"
@@ -36,40 +37,47 @@ enum DimensionType {
 }
 
 // A dimension: what every kind has.
+[DxfSubClass("AcDbDimension")]
 abstract class Dimension : Entity {
-  // DXF 71.
+  [DxfCodeValue([71])]
   var attachmentPoint: AttachmentPointType = AttachmentPointType.TopLeft
   // The anonymous block that draws the dimension (DXF 2).
+  [DxfCodeValue([2], DxfReferenceType.Name)]
   var block: BlockRecord? = null
-  // DXF 10.
+  [DxfCodeValue([10, 20, 30])]
   var definitionPoint: XYZ = xyzZero
-  // DXF 70.
+  [DxfCodeValue([70])]
   var flags: DimensionType = DimensionType.Linear
-  // DXF 74.
+  [DxfCodeValue([74])]
   var flipArrow1: bool = false
-  // DXF 75.
+  [DxfCodeValue([75])]
   var flipArrow2: bool = false
   // In radians (DXF 51).
+  [DxfCodeValue([51], DxfReferenceType.OptionalIsAngle)]
   var horizontalDirection: f64 = 0.0
-  // DXF 12.
+  [DxfCodeValue([12, 22, 32])]
   var insertionPoint: XYZ = xyzZero
-  // DXF 41.
+  [DxfCodeValue([41], DxfReferenceType.Optional)]
   var lineSpacingFactor: f64 = 1.0
-  // DXF 72.
+  [DxfCodeValue([72], DxfReferenceType.Optional)]
   var lineSpacingStyle: LineSpacingStyleType = LineSpacingStyleType.None
   // The measurement the file stores (DXF 42).
+  [DxfCodeValue([42], DxfReferenceType.Optional)]
   var measurement: f64 = 0.0
-  // DXF 210.
+  [DxfCodeValue([210, 220, 230])]
   var normal: XYZ = axisZ
   // The dimension style (DXF 3).
+  [DxfCodeValue([3], DxfReferenceType.Name)]
   var style: DimensionStyle? = null
   // The text, when it is not the measurement alone; "<>" in it stands for the measurement (DXF 1).
+  [DxfCodeValue([1], DxfReferenceType.Optional)]
   var text: string = ""
-  // DXF 11.
+  [DxfCodeValue([11, 21, 31])]
   var textMiddlePoint: XYZ = xyzZero
   // In radians (DXF 53).
+  [DxfCodeValue([53], DxfReferenceType.OptionalIsAngle)]
   var textRotation: f64 = 0.0
-  // DXF 280.
+  [DxfCodeValue([280])]
   var version: u8 = 0u8
 
   // The kind and the BlockReference bit, as ACadSharp's constructor sets them.
@@ -98,12 +106,14 @@ abstract class Dimension : Entity {
 }
 
 // A dimension along the line between its two points.
+[DxfSubClass("AcDbAlignedDimension")]
 open class DimensionAligned : Dimension {
   // In radians (DXF 52).
+  [DxfCodeValue([52], DxfReferenceType.Optional)]
   var extLineRotation: f64 = 0.0
-  // DXF 13.
+  [DxfCodeValue([13, 23, 33])]
   var firstPoint: XYZ = xyzZero
-  // DXF 14.
+  [DxfCodeValue([14, 24, 34])]
   var secondPoint: XYZ = xyzZero
 
   constructor() {
@@ -115,8 +125,10 @@ open class DimensionAligned : Dimension {
 }
 
 // A dimension along a direction of its own: horizontal, vertical or rotated.
+[DxfSubClass("AcDbRotatedDimension")]
 class DimensionLinear : DimensionAligned {
   // In radians (DXF 50).
+  [DxfCodeValue([50], DxfReferenceType.IsAngle)]
   var rotation: f64 = 0.0
 
   constructor() {
@@ -128,14 +140,16 @@ class DimensionLinear : DimensionAligned {
 }
 
 // The angle between two lines.
+[DxfSubClass("AcDb2LineAngularDimension")]
 class DimensionAngular2Line : Dimension {
-  // DXF 15.
+  [DxfCodeValue([15, 25, 35])]
   var angleVertex: XYZ = xyzZero
   // The point on the dimension arc (DXF 16).
+  [DxfCodeValue([16, 26, 36])]
   var dimensionArc: XYZ = xyzZero
-  // DXF 13.
+  [DxfCodeValue([13, 23, 33])]
   var firstPoint: XYZ = xyzZero
-  // DXF 14.
+  [DxfCodeValue([14, 24, 34])]
   var secondPoint: XYZ = xyzZero
 
   constructor() {
@@ -147,12 +161,13 @@ class DimensionAngular2Line : Dimension {
 }
 
 // The angle at a vertex between two points.
+[DxfSubClass("AcDb3PointAngularDimension")]
 class DimensionAngular3Pt : Dimension {
-  // DXF 15.
+  [DxfCodeValue([15, 25, 35])]
   var angleVertex: XYZ = xyzZero
-  // DXF 13.
+  [DxfCodeValue([13, 23, 33])]
   var firstPoint: XYZ = xyzZero
-  // DXF 14.
+  [DxfCodeValue([14, 24, 34])]
   var secondPoint: XYZ = xyzZero
 
   constructor() {
@@ -164,24 +179,28 @@ class DimensionAngular3Pt : Dimension {
 }
 
 // The length of an arc; a class of its own in a DWG (ARC_DIMENSION).
+[DxfSubClass("AcDbArcDimension")]
 class DimensionArc : Dimension {
-  // DXF 15.
+  [DxfCodeValue([15, 25, 35])]
   var center: XYZ = xyzZero
   // In radians (DXF 41).
+  [DxfCodeValue([41])]
   var endAngle: f64 = 0.0
-  // DXF 13.
+  [DxfCodeValue([13, 23, 33])]
   var firstPoint: XYZ = xyzZero
-  // DXF 71.
+  [DxfCodeValue([71])]
   var hasLeader: bool = false
   // DXF 70 of the AcDbArcDimension subclass.
+  [DxfCodeValue([70])]
   var isPartial: bool = false
-  // DXF 16.
+  [DxfCodeValue([16, 26, 36])]
   var leaderPoint1: XYZ = xyzZero
-  // DXF 17.
+  [DxfCodeValue([17, 27, 37])]
   var leaderPoint2: XYZ = xyzZero
-  // DXF 14.
+  [DxfCodeValue([14, 24, 34])]
   var secondPoint: XYZ = xyzZero
   // In radians (DXF 40).
+  [DxfCodeValue([40])]
   var startAngle: f64 = 0.0
 
   constructor() {
@@ -194,10 +213,12 @@ class DimensionArc : Dimension {
 }
 
 // The diameter of a circle or arc.
+[DxfSubClass("AcDbDiametricDimension")]
 class DimensionDiameter : Dimension {
   // The point opposite the definition point on the circle (DXF 15).
+  [DxfCodeValue([15, 25, 35])]
   var angleVertex: XYZ = xyzZero
-  // DXF 40.
+  [DxfCodeValue([40])]
   var leaderLength: f64 = 0.0
 
   constructor() {
@@ -209,10 +230,12 @@ class DimensionDiameter : Dimension {
 }
 
 // The radius of a circle or arc.
+[DxfSubClass("AcDbRadialDimension")]
 class DimensionRadius : Dimension {
   // The point on the circle (DXF 15); the definition point is the center.
+  [DxfCodeValue([15, 25, 35])]
   var angleVertex: XYZ = xyzZero
-  // DXF 40.
+  [DxfCodeValue([40])]
   var leaderLength: f64 = 0.0
 
   constructor() {
@@ -224,10 +247,11 @@ class DimensionRadius : Dimension {
 }
 
 // The X or Y of a feature, from the UCS's origin.
+[DxfSubClass("AcDbOrdinateDimension")]
 class DimensionOrdinate : Dimension {
-  // DXF 13.
+  [DxfCodeValue([13, 23, 33])]
   var featureLocation: XYZ = xyzZero
-  // DXF 14.
+  [DxfCodeValue([14, 24, 34])]
   var leaderEndpoint: XYZ = xyzZero
 
   constructor() {

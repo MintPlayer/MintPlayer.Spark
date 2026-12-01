@@ -4,6 +4,7 @@ import { ObjectType } from "../types";
 import { XYZ, axisX, axisZ, xyzZero } from "../math/points";
 import { DimensionStyle } from "../tables/dimensionstyle";
 import { Entity } from "./entity";
+import { DxfCodeValue, DxfReferenceType, DxfSubClass } from "../attributes";
 export type LeaderCreationType = number;
 export const LeaderCreationType = { CreatedWithTextAnnotation: 0, CreatedWithToleranceAnnotation: 1, CreatedWithBlockReferenceAnnotation: 2, CreatedWithoutAnnotation: 3 };
 export type LeaderPathType = number;

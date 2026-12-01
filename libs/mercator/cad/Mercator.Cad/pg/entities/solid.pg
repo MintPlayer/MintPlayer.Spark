@@ -5,6 +5,7 @@
 import { ObjectType } from "../types"
 import { XYZ, axisZ, xyzZero } from "../math/points"
 import { Entity } from "./entity"
+import { DxfCodeValue, DxfSubClass } from "../attributes"
 
 // The DXF name of a 3D face.
 let face3DDxfName: string = "3DFACE"
@@ -19,34 +20,37 @@ enum InvisibleEdgeFlags {
 }
 
 // A filled triangle or quadrilateral.
+[DxfSubClass("AcDbTrace")]
 class Solid : Entity {
-  // DXF 10.
+  [DxfCodeValue([10, 20, 30])]
   var firstCorner: XYZ = xyzZero
-  // DXF 11.
+  [DxfCodeValue([11, 21, 31])]
   var secondCorner: XYZ = xyzZero
-  // DXF 12.
+  [DxfCodeValue([12, 22, 32])]
   var thirdCorner: XYZ = xyzZero
   // DXF 13; the third corner again for a triangle.
+  [DxfCodeValue([13, 23, 33])]
   var fourthCorner: XYZ = xyzZero
-  // DXF 210.
+  [DxfCodeValue([210, 220, 230])]
   var normal: XYZ = axisZ
-  // DXF 39.
+  [DxfCodeValue([39])]
   var thickness: f64 = 0.0
 
   override fn objectType(): ObjectType => ObjectType.SOLID
   override fn objectName(): string => "SOLID"
 }
 
+[DxfSubClass("AcDbFace")]
 class Face3D : Entity {
-  // DXF 10.
+  [DxfCodeValue([10, 20, 30])]
   var firstCorner: XYZ = xyzZero
-  // DXF 11.
+  [DxfCodeValue([11, 21, 31])]
   var secondCorner: XYZ = xyzZero
-  // DXF 12.
+  [DxfCodeValue([12, 22, 32])]
   var thirdCorner: XYZ = xyzZero
-  // DXF 13.
+  [DxfCodeValue([13, 23, 33])]
   var fourthCorner: XYZ = xyzZero
-  // DXF 70.
+  [DxfCodeValue([70])]
   var flags: InvisibleEdgeFlags = InvisibleEdgeFlags.None
 
   override fn objectType(): ObjectType => ObjectType.FACE3D

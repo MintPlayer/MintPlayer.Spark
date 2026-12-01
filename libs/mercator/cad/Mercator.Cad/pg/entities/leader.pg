@@ -12,6 +12,7 @@ import { ObjectType } from "../types"
 import { XYZ, axisX, axisZ, xyzZero } from "../math/points"
 import { DimensionStyle } from "../tables/dimensionstyle"
 import { Entity } from "./entity"
+import { DxfCodeValue, DxfReferenceType, DxfSubClass } from "../attributes"
 
 // The DXF name of a leader.
 let leaderDxfName: string = "LEADER"
@@ -37,32 +38,39 @@ enum HookLineDirection {
 }
 
 // A leader: a line from an annotation to what it is about.
+[DxfSubClass("AcDbLeader")]
 class Leader : Entity {
   // The offset from the last vertex to the annotation (DXF 213).
+  [DxfCodeValue([213, 223, 233])]
   var annotationOffset: XYZ = xyzZero
-  // DXF 71.
+  [DxfCodeValue([71])]
   var arrowHeadEnabled: bool = false
   // The text, tolerance or insert the leader points from (DXF 340).
+  [DxfCodeValue([340], DxfReferenceType.Handle)]
   var associatedAnnotation: Entity? = null
   // The offset of the annotation's insert (DXF 212).
+  [DxfCodeValue([212, 222, 232])]
   var blockOffset: XYZ = xyzZero
-  // DXF 73.
+  [DxfCodeValue([73])]
   var creationType: LeaderCreationType = LeaderCreationType.CreatedWithoutAnnotation
-  // DXF 74.
+  [DxfCodeValue([74])]
   var hookLineDirection: HookLineDirection = HookLineDirection.Opposite
-  // DXF 211.
+  [DxfCodeValue([211, 221, 231])]
   var horizontalDirection: XYZ = axisX
-  // DXF 210.
+  [DxfCodeValue([210, 220, 230])]
   var normal: XYZ = axisZ
-  // DXF 72.
+  [DxfCodeValue([72])]
   var pathType: LeaderPathType = LeaderPathType.StraightLineSegments
   // The dimension style (DXF 3).
+  [DxfCodeValue([3], DxfReferenceType.Name)]
   var style: DimensionStyle? = null
   // The height of the annotation's text (DXF 40).
+  [DxfCodeValue([40])]
   var textHeight: f64 = 0.0
   // The width of the annotation's text (DXF 41).
+  [DxfCodeValue([41])]
   var textWidth: f64 = 0.0
-  // DXF 10.
+  // DXF 10, DXF 76's count.
   let vertices: List<XYZ> = List<XYZ>()
 
   override fn objectType(): ObjectType => ObjectType.LEADER
@@ -70,16 +78,19 @@ class Leader : Entity {
 }
 
 // A geometric tolerance: feature control frames.
+[DxfSubClass("AcDbFcf")]
 class Tolerance : Entity {
-  // DXF 11.
+  [DxfCodeValue([11, 21, 31])]
   var direction: XYZ = xyzZero
-  // DXF 10.
+  [DxfCodeValue([10, 20, 30])]
   var insertionPoint: XYZ = xyzZero
-  // DXF 210.
+  [DxfCodeValue([210, 220, 230])]
   var normal: XYZ = axisZ
   // The dimension style (DXF 3).
+  [DxfCodeValue([3], DxfReferenceType.Name)]
   var style: DimensionStyle? = null
   // The frames, in AutoCAD's codes (DXF 1).
+  [DxfCodeValue([1])]
   var text: string = ""
 
   override fn objectType(): ObjectType => ObjectType.TOLERANCE

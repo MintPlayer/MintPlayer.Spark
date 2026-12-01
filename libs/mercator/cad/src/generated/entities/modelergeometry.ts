@@ -27,6 +27,7 @@ import { ObjectType } from "../types";
 import { XYZ, xyzZero } from "../math/points";
 import { Color, colorByBlock } from "../color";
 import { Entity } from "./entity";
+import { DxfCodeValue, DxfSubClass } from "../attributes";
 import { Encoding } from "../__polyglot_std_encoding";
 import { _pg_string__codePointAt } from "../__polyglot_std_strings";
 export function isBinaryAcis(data: (Uint8Array | null)): boolean {

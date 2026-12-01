@@ -4,6 +4,7 @@ import { ObjectType } from "../types";
 import { XY, XYZ, axisZ, xyZero } from "../math/points";
 import { Color, colorByBlock } from "../color";
 import { Entity } from "./entity";
+import { DxfCodeValue, DxfReferenceType, DxfSubClass } from "../attributes";
 export type HatchPatternType = number;
 export const HatchPatternType = { PatternFill: 0, SolidFill: 1, Custom: 2 };
 export type HatchStyleType = number;

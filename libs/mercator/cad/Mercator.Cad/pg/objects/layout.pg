@@ -20,6 +20,7 @@ import { NonGraphicalObject } from "../cadobject"
 import { OrthographicType, ShadePlotMode, UCS } from "../tables/views"
 import { BlockRecord } from "../blocks/blockrecord"
 import { Viewport } from "../entities/viewport"
+import { DxfCodeValue, DxfReferenceType, DxfSubClass } from "../attributes"
 
 // The name of the model space's layout.
 let layoutModelName: string = "Model"
@@ -97,59 +98,73 @@ class PaperMargin {
 }
 
 // PlotSettings: how a layout, or a named page setup, plots.
+[DxfSubClass("AcDbPlotSettings")]
 open class PlotSettings : NonGraphicalObject {
   // DXF 143: the custom print scale's drawing units.
+  [DxfCodeValue([143])]
   var denominatorScale: f64 = 1.0
-  // DXF 70.
+  [DxfCodeValue([70])]
   var flags: PlotFlags = PlotFlags.DrawViewportsFirst | PlotFlags.PrintLineweights | PlotFlags.PlotPlotStyles
     | PlotFlags.UseStandardScale
   // DXF 142: the custom print scale's paper units.
+  [DxfCodeValue([142])]
   var numeratorScale: f64 = 1.0
   // DXF 1: the page setup.
+  [DxfCodeValue([1])]
   var pageName: string = "none_device"
   // DXF 45, in millimeters.
+  [DxfCodeValue([45])]
   var paperHeight: f64 = 210.0
   // DXF 148 and 149.
   var paperImageOrigin: XY = XY(0.0, 0.0)
-  // DXF 73.
+  [DxfCodeValue([73])]
   var paperRotation: PlotRotation = PlotRotation.NoRotation
-  // DXF 4.
+  [DxfCodeValue([4])]
   var paperSize: string = "ISO_A4_(210.00_x_297.00_MM)"
-  // DXF 72.
+  [DxfCodeValue([72])]
   var paperUnits: PlotPaperUnits = PlotPaperUnits.Millimeters
   // DXF 44, in millimeters.
+  [DxfCodeValue([44])]
   var paperWidth: f64 = 297.0
   // DXF 46, in millimeters.
+  [DxfCodeValue([46])]
   var plotOriginX: f64 = 0.0
   // DXF 47, in millimeters.
+  [DxfCodeValue([47])]
   var plotOriginY: f64 = 0.0
-  // DXF 74.
+  [DxfCodeValue([74])]
   var plotType: PlotType = PlotType.DrawingExtents
-  // DXF 6.
+  [DxfCodeValue([6])]
   var plotViewName: string = ""
   // DXF 75: 0 scaled to fit, 1 to 32 the standard scales.
+  [DxfCodeValue([75])]
   var scaledFit: i32 = 0
   // DXF 78, used with the custom resolution.
+  [DxfCodeValue([78])]
   var shadePlotDpi: i16 = 300i16
-  // DXF 76.
+  [DxfCodeValue([76])]
   var shadePlotMode: ShadePlotMode = ShadePlotMode.AsDisplayed
-  // DXF 77.
+  [DxfCodeValue([77])]
   var shadePlotResolutionMode: ShadePlotResolutionMode = ShadePlotResolutionMode.Draft
   // DXF 147: the standard scale as a factor.
+  [DxfCodeValue([147])]
   var standardScale: f64 = 1.0
   // DXF 7: the plot style table.
+  [DxfCodeValue([7])]
   var styleSheet: string = ""
   // DXF 2: the printer or plot configuration file.
+  [DxfCodeValue([2])]
   var systemPrinterName: string = ""
   // DXF 40 to 43.
+  [DxfCodeValue([40, 41, 42, 43])]
   var unprintableMargin: PaperMargin = PaperMargin()
-  // DXF 48.
+  [DxfCodeValue([48])]
   var windowLowerLeftX: f64 = 0.0
-  // DXF 49.
+  [DxfCodeValue([49])]
   var windowLowerLeftY: f64 = 0.0
-  // DXF 140.
+  [DxfCodeValue([140])]
   var windowUpperLeftX: f64 = 0.0
-  // DXF 141.
+  [DxfCodeValue([141])]
   var windowUpperLeftY: f64 = 0.0
 
   override fn objectType(): ObjectType => ObjectType.UNLISTED
@@ -161,38 +176,45 @@ open class PlotSettings : NonGraphicalObject {
 
 // Layout: the model space or a paper space, its plot settings and its block record. Kept in the ACAD_LAYOUT
 // dictionary.
+[DxfSubClass("AcDbLayout")]
 class Layout : PlotSettings {
   // DXF 330: the layout's block record, *Model_Space or a *Paper_Space.
+  [DxfCodeValue([330], DxfReferenceType.Handle)]
   var associatedBlock: BlockRecord? = null
   // DXF 346: the base UCS when the UCS is orthographic.
+  [DxfCodeValue([346], DxfReferenceType.Handle)]
   var baseUcs: UCS? = null
-  // DXF 146.
+  [DxfCodeValue([146])]
   var elevation: f64 = 0.0
-  // DXF 12.
+  [DxfCodeValue([12, 22, 32])]
   var insertionBasePoint: XYZ = xyzZero
   // DXF 331: the viewport that was active when the layout was last current.
+  [DxfCodeValue([331], DxfReferenceType.Handle)]
   var lastActiveViewport: Viewport? = null
-  // DXF 70.
+  [DxfCodeValue([70])]
   var layoutFlags: LayoutFlags = LayoutFlags.PaperSpaceLinetypeScaling
-  // DXF 15.
+  [DxfCodeValue([15, 25, 35])]
   var maxExtents: XYZ = XYZ(231.3, 175.5, 0.0)
-  // DXF 11.
+  [DxfCodeValue([11, 21])]
   var maxLimits: XY = XY(277.0, 202.5)
-  // DXF 14.
+  [DxfCodeValue([14, 24, 34])]
   var minExtents: XYZ = XYZ(25.7, 19.5, 0.0)
-  // DXF 10.
+  [DxfCodeValue([10, 20])]
   var minLimits: XY = XY(-20.0, -7.5)
   // DXF 13: the UCS origin.
+  [DxfCodeValue([13, 23, 33])]
   var origin: XYZ = xyzZero
   // DXF 71: the place of the layout's tab.
+  [DxfCodeValue([71])]
   var tabOrder: i32 = 0
   // DXF 345: the named UCS.
+  [DxfCodeValue([345], DxfReferenceType.Handle)]
   var ucs: UCS? = null
-  // DXF 76.
+  [DxfCodeValue([76])]
   var ucsOrthographicType: OrthographicType = OrthographicType.None
-  // DXF 16.
+  [DxfCodeValue([16, 26, 36])]
   var xAxis: XYZ = axisX
-  // DXF 17.
+  [DxfCodeValue([17, 27, 37])]
   var yAxis: XYZ = axisY
 
   override fn objectType(): ObjectType => ObjectType.LAYOUT

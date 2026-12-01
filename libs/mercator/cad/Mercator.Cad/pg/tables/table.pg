@@ -8,7 +8,9 @@ import "std.strings"
 import { List, Map } from "std.collections"
 import { ObjectType } from "../types"
 import { CadObject, TableEntry } from "../cadobject"
+import { DxfCodeValue, DxfReferenceType, DxfSubClass } from "../attributes"
 
+[DxfSubClass("AcDbSymbolTable")]
 class Table<T: TableEntry> : CadObject {
   private let kind: ObjectType
   private let byName: Map<string, i32> = Map<string, i32>()
@@ -22,6 +24,7 @@ class Table<T: TableEntry> : CadObject {
   override fn objectType(): ObjectType => this.kind
   override fn objectName(): string => "TABLE"
 
+  [DxfCodeValue([70], DxfReferenceType.Count)]
   let count: i32 => this.items.count
 
   // The entry at `index`, in the order added.

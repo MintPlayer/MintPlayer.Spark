@@ -16,6 +16,7 @@ import { LineWeightType } from "../lineweight"
 import { NonGraphicalObject } from "../cadobject"
 import { LineType } from "../tables/linetype"
 import { TextStyle } from "../tables/textstyle"
+import { DxfCodeValue, DxfReferenceType, DxfSubClass } from "../attributes"
 
 // CellStyle's names of the four standard cell styles.
 let tableDataCellStyleName: string = "_DATA"
@@ -154,20 +155,20 @@ enum MarginFlags {
 // One border of a cell style.
 class TableCellBorder {
   var applyBorder: bool = false
-  // DXF 64.
+  [DxfCodeValue([64])]
   var color: Color = colorByBlock
-  // DXF 40.
+  [DxfCodeValue([40])]
   var doubleLineSpacing: f64 = 0.0
-  // DXF 95.
+  [DxfCodeValue([95])]
   let edgeFlags: CellEdgeFlags
-  // DXF 284.
+  [DxfCodeValue([284])]
   var isInvisible: bool = false
   var lineType: LineType? = null
-  // DXF 274.
+  [DxfCodeValue([274])]
   var lineWeight: LineWeightType = LineWeightType.ByBlock
-  // DXF 90.
+  [DxfCodeValue([90])]
   var propertyOverrideFlags: BorderPropertyFlags = BorderPropertyFlags.None
-  // DXF 91.
+  [DxfCodeValue([91])]
   var type: BorderType = BorderType.Single
 
   constructor(edgeFlags: CellEdgeFlags) {
@@ -177,67 +178,69 @@ class TableCellBorder {
 
 // How a cell's content is formatted.
 open class TableContentFormat {
-  // DXF 94.
+  [DxfCodeValue([94])]
   var alignment: i32 = 0
   // DXF 62; ByBlock, ACadSharp's default(Color).
+  [DxfCodeValue([62])]
   var color: Color = colorByBlock
-  // DXF 170.
+  [DxfCodeValue([170])]
   var hasData: bool = false
-  // DXF 90.
+  [DxfCodeValue([90])]
   var propertyFlags: i32 = 0
-  // DXF 91.
+  [DxfCodeValue([91])]
   var propertyOverrideFlags: CellStylePropertyFlags = CellStylePropertyFlags.None
-  // DXF 40.
+  [DxfCodeValue([40], DxfReferenceType.IsAngle)]
   var rotation: f64 = 0.0
-  // DXF 144.
+  [DxfCodeValue([144])]
   var scale: f64 = 0.0
-  // DXF 140.
+  [DxfCodeValue([140])]
   var textHeight: f64 = 0.0
-  // DXF 7.
+  [DxfCodeValue([7], DxfReferenceType.Name)]
   var textStyle: TextStyle? = null
-  // DXF 92.
+  [DxfCodeValue([92])]
   var valueDataType: i32 = 0
-  // DXF 300.
+  [DxfCodeValue([300])]
   var valueFormatString: string = ""
-  // DXF 93.
+  [DxfCodeValue([93])]
   var valueUnitType: i32 = 0
 }
 
 // A cell style: a content format with its colors, margins and borders.
 class TableCellStyle : TableContentFormat {
   // DXF 63; ByBlock, ACadSharp's default(Color).
+  [DxfCodeValue([63])]
   var backgroundColor: Color = colorByBlock
   let bottomBorder: TableCellBorder = TableCellBorder(CellEdgeFlags.Bottom)
   var bottomMargin: f64 = 0.0
-  // DXF 170.
+  [DxfCodeValue([170])]
   var cellAlignment: CellAlignmentType = CellAlignmentType.None
-  // DXF 64.
+  [DxfCodeValue([64])]
   var contentColor: Color = colorByBlock
   var contentLayoutFlags: CellContentLayoutFlags = CellContentLayoutFlags.None
   let horizontalInsideBorder: TableCellBorder = TableCellBorder(CellEdgeFlags.InsideHorizontal)
   var horizontalMargin: f64 = 0.06
   // The cell style ID: 1 title, 2 header, 3 data, 4 table, from 101 custom.
   var id: i32 = 0
-  // DXF 283.
+  [DxfCodeValue([283])]
   var isFillColorOn: bool = false
   let leftBorder: TableCellBorder = TableCellBorder(CellEdgeFlags.Left)
   var marginHorizontalSpacing: f64 = 0.0
-  // DXF 171.
+  [DxfCodeValue([171])]
   var marginOverrideFlags: MarginFlags = MarginFlags.None
   var marginVerticalSpacing: f64 = 0.0
-  // DXF 300.
+  [DxfCodeValue([300])]
   var name: string = ""
   var overrideFlags: CellOverrideFlags = CellOverrideFlags.None
   let rightBorder: TableCellBorder = TableCellBorder(CellEdgeFlags.Right)
   var rightMargin: f64 = 0.0
-  // DXF 91.
+  [DxfCodeValue([91])]
   var styleClass: CellStyleClass = CellStyleClass.Label
-  // DXF 92.
+  [DxfCodeValue([92])]
   var tableCellStylePropertyFlags: CellStylePropertyFlags = CellStylePropertyFlags.None
-  // DXF 62.
+  [DxfCodeValue([62])]
   var textColor: Color = colorByBlock
   let topBorder: TableCellBorder = TableCellBorder(CellEdgeFlags.Top)
-  // DXF 90.
+  [DxfCodeValue([90])]
   var type: CellStyleType = CellStyleType.Unknown
   let verticalInsideBorder: TableCellBorder = TableCellBorder(CellEdgeFlags.InsideVertical)
   var verticalMargin: f64 = 0.06
@@ -254,25 +257,26 @@ fn standardTableCellStyle(name: string, styleClass: CellStyleClass, id: i32): Ta
 }
 
 // A table style.
+[DxfSubClass("AcDbTableStyle")]
 class TableStyle : NonGraphicalObject {
   let cellStyles: List<TableCellStyle> = List<TableCellStyle>()
   var dataCellStyle: TableCellStyle = standardTableCellStyle(tableDataCellStyleName, CellStyleClass.Label, 3)
-  // DXF 3.
+  [DxfCodeValue([3])]
   var description: string = ""
-  // DXF 71.
+  [DxfCodeValue([71])]
   var flags: i16 = 0i16
-  // DXF 70.
+  [DxfCodeValue([70])]
   var flowDirection: TableFlowDirectionType = TableFlowDirectionType.Down
   var headerCellStyle: TableCellStyle = standardTableCellStyle(tableHeaderCellStyleName, CellStyleClass.Data, 2)
-  // DXF 40.
+  [DxfCodeValue([40])]
   var horizontalCellMargin: f64 = 0.06
-  // DXF 281.
+  [DxfCodeValue([281])]
   var suppressHeaderRow: bool = false
-  // DXF 280.
+  [DxfCodeValue([280])]
   var suppressTitle: bool = false
   var tableCellStyle: TableCellStyle = standardTableCellStyle(tableTableCellStyleName, CellStyleClass.Label, 4)
   var titleCellStyle: TableCellStyle = standardTableCellStyle(tableTitleCellStyleName, CellStyleClass.Data, 1)
-  // DXF 41.
+  [DxfCodeValue([41])]
   var verticalCellMargin: f64 = 0.06
 
   override fn objectType(): ObjectType => ObjectType.UNLISTED

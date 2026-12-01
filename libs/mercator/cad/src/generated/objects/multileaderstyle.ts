@@ -8,6 +8,7 @@ import { NonGraphicalObject } from "../cadobject";
 import { LineType } from "../tables/linetype";
 import { TextStyle } from "../tables/textstyle";
 import { BlockRecord } from "../blocks/blockrecord";
+import { DxfCodeValue, DxfReferenceType, DxfSubClass } from "../attributes";
 export type LeaderContentType = number;
 export const LeaderContentType = { None: 0, Block: 1, MText: 2, Tolerance: 3 };
 export type MultiLeaderDrawOrderType = number;

@@ -9,6 +9,7 @@ import { LineType } from "./linetype";
 import { TextStyle } from "./textstyle";
 import { BlockRecord } from "../blocks/blockrecord";
 import { AngularZeroHandling, ArcLengthSymbolPosition, DimensionTextBackgroundFillMode, DimensionTextHorizontalAlignment, DimensionTextVerticalAlignment, FractionFormat, TextArrowFitType, TextDirection, TextMovement, ToleranceAlignment, ZeroHandling } from "./dimensionenums";
+import { DxfCodeValue, DxfReferenceType, DxfSubClass } from "../attributes";
 export let dimensionStyleDefaultName: string = "Standard";
 export let dimensionStyleOverrideEntryName: string = "DSTYLE";
 export class DimensionStyle extends TableEntry {

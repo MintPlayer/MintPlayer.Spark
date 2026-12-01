@@ -3,6 +3,7 @@
 import { ObjectType } from "../types";
 import { NonGraphicalObject } from "../cadobject";
 import { Entity } from "../entities/entity";
+import { DxfCodeValue, DxfSubClass } from "../attributes";
 export let groupUnnamedPrefix: string = "*";
 export class Group extends NonGraphicalObject {
     description: string = "";

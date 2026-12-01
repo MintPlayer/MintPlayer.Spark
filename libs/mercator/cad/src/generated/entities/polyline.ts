@@ -4,6 +4,7 @@ import { ObjectType } from "../types";
 import { XYZ, axisZ, xyzZero } from "../math/points";
 import { Entity } from "./entity";
 import { Seqend } from "./insert";
+import { DxfCodeValue, DxfReferenceType, DxfSubClass } from "../attributes";
 export type PolylineFlags = number;
 export const PolylineFlags = { Default: 0, ClosedPolylineOrClosedPolygonMeshInM: 1, CurveFit: 2, SplineFit: 4, Polyline3D: 8, PolygonMesh: 16, ClosedPolygonMeshInN: 32, PolyfaceMesh: 64, ContinuousLinetypePattern: 128 };
 export type SmoothSurfaceType = number;

@@ -15,6 +15,7 @@ import { List, Map } from "std.collections"
 import { Bytes } from "std.binary"
 import { ObjectType } from "./types"
 import { XYZ } from "./math/points"
+import { DxfCodeValue, DxfReferenceType, DxfSubClass } from "./attributes"
 
 // StandardFlags: the flags of a table entry (DXF 70).
 enum StandardFlags {
@@ -102,9 +103,11 @@ class ExtendedData {
 // Every object of a drawing: entities, table entries, tables, dictionaries and the other objects.
 abstract class CadObject {
   // The object's id in the drawing: unique, and never 0 once the object is in a document.
+  [DxfCodeValue([5])]
   var handle: i53 = 0
   // The table of an entry, the block record of an entity, the dictionary of an object; null for a table and for the
   // root dictionary.
+  [DxfCodeValue([330], DxfReferenceType.Handle)]
   var owner: CadObject? = null
   // The extension dictionary, null when the object has none.
   var xDictionary: CadDictionary? = null
@@ -142,6 +145,7 @@ abstract class CadObject {
 }
 
 // An object that is not an entity, and may have a name.
+[DxfSubClass("", true)]
 abstract class NonGraphicalObject : CadObject {
   var name: string = ""
 }
@@ -161,9 +165,11 @@ class UnknownNonGraphicalObject : NonGraphicalObject {
 }
 
 // CadDictionary: named entries, each an object the dictionary owns.
+[DxfSubClass("AcDbDictionary")]
 open class CadDictionary : NonGraphicalObject {
   var cloningFlags: DictionaryCloningFlags = DictionaryCloningFlags.NotApplicable
   // When set, the dictionary owns its entries hard (DXF 280).
+  [DxfCodeValue([280])]
   var hardOwnerFlag: bool = false
   private let byName: Map<string, NonGraphicalObject> = Map<string, NonGraphicalObject>()
 
@@ -204,8 +210,9 @@ open class CadDictionary : NonGraphicalObject {
 }
 
 // CadDictionaryWithDefault: a dictionary with an entry to use for a name it does not have (ACAD_PLOTSTYLENAME).
+[DxfSubClass("AcDbDictionaryWithDefault")]
 class CadDictionaryWithDefault : CadDictionary {
-  // DXF 340.
+  [DxfCodeValue([340], DxfReferenceType.Handle)]
   var defaultEntry: CadObject? = null
 
   override fn objectType(): ObjectType => ObjectType.UNLISTED
@@ -213,8 +220,11 @@ class CadDictionaryWithDefault : CadDictionary {
 }
 
 // An entry of a table: a layer, a line type, a text style, a block record, …
+[DxfSubClass("AcDbSymbolTableRecord", true)]
 abstract class TableEntry : CadObject {
+  [DxfCodeValue([2])]
   var name: string
+  [DxfCodeValue([70])]
   var flags: StandardFlags = StandardFlags.None
 
   constructor(name: string) {
@@ -223,6 +233,7 @@ abstract class TableEntry : CadObject {
 }
 
 // AppId: the name of an application that attaches extended data.
+[DxfSubClass("AcDbRegAppTableRecord")]
 class AppId : TableEntry {
   constructor(name: string = "") {
     super(name)

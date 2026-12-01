@@ -10,6 +10,7 @@ import { ObjectType } from "../types"
 import { XY, XYZ, axisZ, xyzZero } from "../math/points"
 import { UnderlayDefinition } from "../objects/underlaydefinition"
 import { Entity } from "./entity"
+import { DxfCodeValue, DxfReferenceType, DxfSubClass } from "../attributes"
 
 // The contrast of a new underlay.
 let underlayDefaultContrast: u8 = 100u8
@@ -27,34 +28,37 @@ enum UnderlayDisplayFlags {
 }
 
 // A file shown under the drawing, through its definition.
+[DxfSubClass("", true)]
 abstract class UnderlayEntity : Entity {
   // In the underlay's coordinate system (DXF 11).
   let clipBoundaryVertices: List<XY> = List<XY>()
-  // DXF 281.
+  [DxfCodeValue([281])]
   var contrast: u8 = underlayDefaultContrast
-  // DXF 340.
+  [DxfCodeValue([340], DxfReferenceType.Handle)]
   var definition: UnderlayDefinition? = null
-  // DXF 282.
+  [DxfCodeValue([282])]
   var fade: u8 = 0u8
-  // DXF 280.
+  [DxfCodeValue([280])]
   var flags: UnderlayDisplayFlags = UnderlayDisplayFlags.Default
-  // DXF 10.
+  [DxfCodeValue([10, 20, 30])]
   var insertPoint: XYZ = xyzZero
-  // DXF 210.
+  [DxfCodeValue([210, 220, 230])]
   var normal: XYZ = axisZ
   // In radians (DXF 50).
+  [DxfCodeValue([50], DxfReferenceType.IsAngle)]
   var rotation: f64 = 0.0
-  // DXF 41.
+  [DxfCodeValue([41])]
   var xScale: f64 = 1.0
-  // DXF 42.
+  [DxfCodeValue([42])]
   var yScale: f64 = 1.0
-  // DXF 43.
+  [DxfCodeValue([43])]
   var zScale: f64 = 1.0
 
   override fn objectType(): ObjectType => ObjectType.UNLISTED
 }
 
 // A page of a PDF under the drawing.
+[DxfSubClass("AcDbUnderlayReference")]
 class PdfUnderlay : UnderlayEntity {
   override fn objectName(): string => "PDFUNDERLAY"
 }

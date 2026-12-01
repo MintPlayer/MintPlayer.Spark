@@ -3,6 +3,7 @@
 import { ObjectType } from "../types";
 import { XYZ, axisZ, xyzZero } from "../math/points";
 import { Entity } from "./entity";
+import { DxfCodeValue, DxfReferenceType, DxfSubClass } from "../attributes";
 export let arcDefaultEndAngle: number = 3.141592653589793;
 export class Line extends Entity {
     startPoint: XYZ = xyzZero;

@@ -3,6 +3,7 @@
 import { ObjectType } from "../types";
 import { XYZ } from "../math/points";
 import { Entity } from "./entity";
+import { DxfCodeValue, DxfSubClass } from "../attributes";
 export let meshDefaultVersion: number = 2;
 export class MeshEdge {
     crease: (number | null) = null;

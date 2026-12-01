@@ -9,6 +9,7 @@ import { ObjectType } from "../types"
 import { XY, XYZ, axisX, axisY, xyZero, xyzZero } from "../math/points"
 import { ImageDefinition, ImageDefinitionReactor } from "../objects/imagedefinition"
 import { Entity } from "./entity"
+import { DxfCodeValue, DxfReferenceType, DxfSubClass } from "../attributes"
 
 // The brightness and contrast of a new image.
 let imageDefaultBrightness: u8 = 50u8
@@ -35,22 +36,25 @@ enum ClipType {
 }
 
 // What an image and a wipeout have: a picture placed by its corner and pixel vectors, clipped by a boundary.
+[DxfSubClass("", true)]
 abstract class CadWipeoutBase : Entity {
-  // DXF 281.
+  [DxfCodeValue([281])]
   var brightness: u8 = imageDefaultBrightness
-  // DXF 90.
+  [DxfCodeValue([90])]
   var classVersion: i32 = 0
   // In pixels; two corners for a rectangle (DXF 14).
   let clipBoundaryVertices: List<XY> = List<XY>()
-  // DXF 290.
+  [DxfCodeValue([290])]
   var clipMode: ClipMode = ClipMode.Outside
-  // DXF 280.
+  [DxfCodeValue([280])]
   var clippingState: bool = false
-  // DXF 282.
+  [DxfCodeValue([282])]
   var contrast: u8 = imageDefaultBrightness
   // DXF 340; null for a wipeout.
+  [DxfCodeValue([340], DxfReferenceType.Handle)]
   var definition: ImageDefinition? = null
   // DXF 360; setting it makes this image the reactor's owner, as ACadSharp's setter does.
+  [DxfCodeValue([360], DxfReferenceType.Handle)]
   var definitionReactor: ImageDefinitionReactor? {
     get => this.reactor
     set(value) {
@@ -61,17 +65,21 @@ abstract class CadWipeoutBase : Entity {
     }
   }
   private var reactor: ImageDefinitionReactor? = null
-  // DXF 283.
+  [DxfCodeValue([283])]
   var fade: u8 = 0u8
-  // DXF 70.
+  [DxfCodeValue([70])]
   var flags: ImageDisplayFlags = ImageDisplayFlags.None
   // The lower left corner (DXF 10).
+  [DxfCodeValue([10, 20, 30])]
   var insertPoint: XYZ = xyzZero
   // In pixels (DXF 13).
+  [DxfCodeValue([13, 23])]
   var size: XY = xyZero
   // A pixel's width and direction (DXF 11).
+  [DxfCodeValue([11, 21, 31])]
   var uVector: XYZ = axisX
   // A pixel's height and direction (DXF 12).
+  [DxfCodeValue([12, 22, 32])]
   var vVector: XYZ = axisY
 
   // DXF 71: a polygon from three vertices on.
@@ -86,11 +94,13 @@ abstract class CadWipeoutBase : Entity {
 }
 
 // A raster image.
+[DxfSubClass("AcDbRasterImage")]
 class RasterImage : CadWipeoutBase {
   override fn objectName(): string => "IMAGE"
 }
 
 // An area that hides what lies under it.
+[DxfSubClass("AcDbWipeout")]
 class Wipeout : CadWipeoutBase {
   override fn objectName(): string => "WIPEOUT"
 }

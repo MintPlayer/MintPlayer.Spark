@@ -5,6 +5,7 @@ import { LineWeightType } from "../lineweight";
 import { CadObject } from "../cadobject";
 import { Layer } from "../tables/layer";
 import { LineType } from "../tables/linetype";
+import { DxfCodeValue, DxfReferenceType, DxfSubClass } from "../attributes";
 export let entityDefaultLineTypeScale: number = 1.0;
 export abstract class Entity extends CadObject {
     color: Color = colorByLayer;

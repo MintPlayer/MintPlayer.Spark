@@ -6,6 +6,7 @@ import { LineWeightType } from "../lineweight";
 import { NonGraphicalObject } from "../cadobject";
 import { LineType } from "../tables/linetype";
 import { TextStyle } from "../tables/textstyle";
+import { DxfCodeValue, DxfReferenceType, DxfSubClass } from "../attributes";
 export type TableFlowDirectionType = number;
 export const TableFlowDirectionType = { Down: 0, Up: 1 };
 export type BorderPropertyFlags = number;

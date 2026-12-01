@@ -4,6 +4,7 @@ import { ObjectType } from "../types";
 import { XY, xyZero } from "../math/points";
 import { TableEntry } from "../cadobject";
 import { TextStyle } from "./textstyle";
+import { DxfCodeValue, DxfReferenceType, DxfSubClass } from "../attributes";
 export type LineTypeShapeFlags = number;
 export const LineTypeShapeFlags = { None: 0, RotationIsAbsolute: 1, Text: 2, Shape: 4 };
 export class LineTypeSegment {

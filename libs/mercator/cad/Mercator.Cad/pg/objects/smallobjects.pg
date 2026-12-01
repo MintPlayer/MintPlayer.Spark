@@ -13,6 +13,7 @@ import { Color, colorByBlock } from "../color"
 import { NonGraphicalObject } from "../cadobject"
 import { Entity } from "../entities/entity"
 import { BlockRecord } from "../blocks/blockrecord"
+import { DxfCodeValue, DxfSubClass } from "../attributes"
 
 // The name of a block record's sort table in its extension dictionary.
 let sortEntitiesTableEntryName: string = "ACAD_SORTENTS"
@@ -21,12 +22,13 @@ let sortEntitiesTableEntryName: string = "ACAD_SORTENTS"
 let scaleDefaultName: string = "1:1"
 
 // An annotation scale, kept in the ACAD_SCALELIST dictionary.
+[DxfSubClass("AcDbScale")]
 class Scale : NonGraphicalObject {
-  // DXF 141.
+  [DxfCodeValue([141])]
   var drawingUnits: f64 = 0.0
-  // DXF 290.
+  [DxfCodeValue([290])]
   var isUnitScale: bool = false
-  // DXF 140.
+  [DxfCodeValue([140])]
   var paperUnits: f64 = 0.0
 
   override fn objectType(): ObjectType => ObjectType.UNLISTED
@@ -36,10 +38,11 @@ class Scale : NonGraphicalObject {
 }
 
 // A system variable the drawing keeps in the AcDbVariableDictionary.
+[DxfSubClass("DictionaryVariables")]
 class DictionaryVariable : NonGraphicalObject {
-  // DXF 280.
+  [DxfCodeValue([280])]
   var objectSchemaNumber: i32 = 0
-  // DXF 1.
+  [DxfCodeValue([1])]
   var value: string = ""
 
   override fn objectType(): ObjectType => ObjectType.UNLISTED
@@ -47,15 +50,17 @@ class DictionaryVariable : NonGraphicalObject {
 }
 
 // An object that only holds a place, the default entry of the ACAD_PLOTSTYLENAME dictionary.
+[DxfSubClass("AcDbPlaceHolder")]
 class AcdbPlaceHolder : NonGraphicalObject {
   override fn objectType(): ObjectType => ObjectType.ACDBPLACEHOLDER
   override fn objectName(): string => "ACDBPLACEHOLDER"
 }
 
 // A color from a color book, kept in the ACAD_COLOR dictionary.
+[DxfSubClass("AcDbColor")]
 class BookColor : NonGraphicalObject {
   var bookName: string = ""
-  // DXF 62 and 420.
+  [DxfCodeValue([62, 420])]
   var color: Color = colorByBlock
   var colorName: string = ""
 
@@ -65,7 +70,9 @@ class BookColor : NonGraphicalObject {
 
 // An entity and the handle that places it in its block's drawing order.
 class Sorter {
+  [DxfCodeValue([331])]
   let entity: Entity
+  [DxfCodeValue([5])]
   var sortHandle: i53
 
   constructor(entity: Entity, sortHandle: i53) {
@@ -75,8 +82,10 @@ class Sorter {
 }
 
 // The drawing order of a block's entities, where it differs from the order of their handles.
+[DxfSubClass("AcDbSortentsTable")]
 class SortEntitiesTable : NonGraphicalObject {
   // DXF 330: the block whose entities it orders.
+  [DxfCodeValue([330])]
   var blockOwner: BlockRecord? = null
   // DXF 331 and 5, one pair per entity.
   let sorters: List<Sorter> = List<Sorter>()

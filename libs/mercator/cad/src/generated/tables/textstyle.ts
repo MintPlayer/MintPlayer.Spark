@@ -3,6 +3,7 @@
 import { ObjectType } from "../types";
 import { StandardFlags, TableEntry } from "../cadobject";
 import { TextMirrorFlag } from "../entities/entityenums";
+import { DxfCodeValue, DxfReferenceType, DxfSubClass } from "../attributes";
 export type StyleFlags = number;
 export const StyleFlags = { None: 0, IsShape: 1, VerticalText: 4, XrefDependent: 16, XrefResolved: 32, Referenced: 64 };
 export class TextStyle extends TableEntry {

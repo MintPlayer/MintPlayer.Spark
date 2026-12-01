@@ -33,6 +33,7 @@ import {
 import { LineSpacingStyleType } from "./entityenums"
 import { Entity } from "./entity"
 import { AttributeDefinition } from "./text"
+import { DxfCodeValue, DxfReferenceType, DxfSubClass } from "../attributes"
 
 // A new multileader's scale factor.
 let multiLeaderDefaultScale: f64 = 1.0
@@ -100,7 +101,9 @@ enum FlowDirectionType {
 
 // A break in a leader: its start and end points.
 class StartEndPointPair {
+  [DxfCodeValue([13, 23, 33])]
   let endPoint: XYZ
+  [DxfCodeValue([12, 22, 32])]
   let startPoint: XYZ
 
   constructor(startPoint: XYZ, endPoint: XYZ) {
@@ -111,29 +114,30 @@ class StartEndPointPair {
 
 // The breaks of one segment of a leader line.
 class MultiLeaderBreakInfo {
-  // DXF 90.
+  [DxfCodeValue([90])]
   var segmentIndex: i32 = 0
   let startEndPoints: List<StartEndPointPair> = List<StartEndPointPair>()
 }
 
 // One leader line of a leader root.
 class MultiLeaderLeaderLine {
-  // DXF 341.
+  [DxfCodeValue([341], DxfReferenceType.Handle)]
   var arrowhead: BlockRecord? = null
-  // DXF 40.
+  [DxfCodeValue([40])]
   var arrowheadSize: f64 = 0.0
   let breakInfoEntries: List<MultiLeaderBreakInfo> = List<MultiLeaderBreakInfo>()
-  // DXF 91.
+  [DxfCodeValue([91])]
   var index: i32 = 0
   // DXF 92; ByBlock, ACadSharp's default(Color).
+  [DxfCodeValue([92])]
   var lineColor: Color = colorByBlock
-  // DXF 340.
+  [DxfCodeValue([340], DxfReferenceType.Handle)]
   var lineType: LineType? = null
-  // DXF 171.
+  [DxfCodeValue([171])]
   var lineWeight: LineWeightType = LineWeightType.W0
-  // DXF 93.
+  [DxfCodeValue([93])]
   var overrideFlags: LeaderLinePropertyOverrideFlags = LeaderLinePropertyOverrideFlags.None
-  // DXF 170.
+  [DxfCodeValue([170])]
   var pathType: MultiLeaderPathType = MultiLeaderPathType.Invisible
   // DXF 10, each.
   let points: List<XYZ> = List<XYZ>()
@@ -143,123 +147,126 @@ class MultiLeaderLeaderLine {
 class MultiLeaderLeaderRoot {
   // DXF 12 and 13, each pair.
   let breakStartEndPointsPairs: List<StartEndPointPair> = List<StartEndPointPair>()
-  // DXF 10.
+  [DxfCodeValue([10, 20, 30])]
   var connectionPoint: XYZ = xyzZero
-  // DXF 290.
+  [DxfCodeValue([290])]
   var contentValid: bool = false
-  // DXF 11.
+  [DxfCodeValue([11, 21, 31])]
   var direction: XYZ = xyzZero
-  // DXF 40.
+  [DxfCodeValue([40])]
   var landingDistance: f64 = 0.0
-  // DXF 90.
+  [DxfCodeValue([90])]
   var leaderIndex: i32 = 0
   let lines: List<MultiLeaderLeaderLine> = List<MultiLeaderLeaderLine>()
-  // DXF 271.
+  [DxfCodeValue([271])]
   var textAttachmentDirection: TextAttachmentDirectionType = TextAttachmentDirectionType.Horizontal
-  // DXF 291.
+  [DxfCodeValue([291])]
   var unknown: bool = false
 }
 
 // The geometry of a multileader at one scale: its leaders and its text or block content.
+[DxfSubClass("AcDbMLeaderObjectContextData")]
 class MultiLeaderObjectContextData : NonGraphicalObject {
-  // DXF 140.
+  [DxfCodeValue([140])]
   var arrowheadSize: f64 = 0.18
   // DXF 91; ByBlock, ACadSharp's default(Color).
+  [DxfCodeValue([91])]
   var backgroundFillColor: Color = colorByBlock
-  // DXF 291.
+  [DxfCodeValue([291])]
   var backgroundFillEnabled: bool = false
-  // DXF 292.
+  [DxfCodeValue([292])]
   var backgroundMaskFillOn: bool = false
-  // DXF 141.
+  [DxfCodeValue([141])]
   var backgroundScaleFactor: f64 = 0.0
-  // DXF 92.
+  [DxfCodeValue([92])]
   var backgroundTransparency: i32 = 0
-  // DXF 111.
+  [DxfCodeValue([111, 121, 131])]
   var baseDirection: XYZ = axisX
-  // DXF 110.
+  [DxfCodeValue([110, 120, 130])]
   var basePoint: XYZ = xyzZero
-  // DXF 112.
+  [DxfCodeValue([112, 122, 132])]
   var baseVertical: XYZ = axisY
-  // DXF 341.
+  [DxfCodeValue([341], DxfReferenceType.Handle)]
   var blockContent: BlockRecord? = null
   // DXF 93; ByBlock, ACadSharp's default(Color).
   var blockContentColor: Color = colorByBlock
-  // DXF 177.
+  [DxfCodeValue([177])]
   var blockContentConnection: BlockContentConnectionType = BlockContentConnectionType.BlockExtents
-  // DXF 15.
+  [DxfCodeValue([15, 25, 35])]
   var blockContentLocation: XYZ = xyzZero
-  // DXF 14.
+  [DxfCodeValue([14, 24, 34])]
   var blockContentNormal: XYZ = xyzZero
-  // DXF 46.
+  [DxfCodeValue([46], DxfReferenceType.IsAngle)]
   var blockContentRotation: f64 = 0.0
-  // DXF 16.
+  [DxfCodeValue([16, 26, 36])]
   var blockContentScale: XYZ = xyzZero
-  // DXF 44.
+  [DxfCodeValue([44])]
   var boundaryHeight: f64 = 0.0
-  // DXF 43.
+  [DxfCodeValue([43])]
   var boundaryWidth: f64 = 0.0
-  // DXF 294.
+  [DxfCodeValue([294])]
   var columnFlowReversed: bool = false
-  // DXF 143.
+  [DxfCodeValue([143])]
   var columnGutter: f64 = 0.0
   // DXF 144, each.
   let columnSizes: List<f64> = List<f64>()
-  // DXF 173.
+  [DxfCodeValue([173])]
   var columnType: i16 = 0i16
-  // DXF 142.
+  [DxfCodeValue([142])]
   var columnWidth: f64 = 0.0
-  // DXF 10.
+  [DxfCodeValue([10, 20, 30])]
   var contentBasePoint: XYZ = xyzZero
-  // DXF 13.
+  [DxfCodeValue([13, 23, 33])]
   var direction: XYZ = xyzZero
-  // DXF 172.
+  [DxfCodeValue([172])]
   var flowDirection: FlowDirectionType = FlowDirectionType.Horizontal
-  // DXF 296.
+  [DxfCodeValue([296])]
   var hasContentsBlock: bool = false
-  // DXF 290.
+  [DxfCodeValue([290])]
   var hasTextContents: bool = false
-  // DXF 145.
+  [DxfCodeValue([145])]
   var landingGap: f64 = 0.0
   let leaderRoots: List<MultiLeaderLeaderRoot> = List<MultiLeaderLeaderRoot>()
-  // DXF 170.
+  [DxfCodeValue([170])]
   var lineSpacing: LineSpacingStyleType = LineSpacingStyleType.None
-  // DXF 45.
+  [DxfCodeValue([45])]
   var lineSpacingFactor: f64 = 0.0
-  // DXF 297.
+  [DxfCodeValue([297])]
   var normalReversed: bool = false
-  // DXF 40.
+  [DxfCodeValue([40])]
   var scaleFactor: f64 = 0.0
-  // DXF 176.
+  [DxfCodeValue([176])]
   var textAlignment: TextAlignmentType = TextAlignmentType.Left
-  // DXF 171.
+  [DxfCodeValue([171])]
   var textAttachmentPoint: TextAttachmentPointType = TextAttachmentPointType.Left
-  // DXF 272.
+  [DxfCodeValue([272])]
   var textBottomAttachment: TextAttachmentType = TextAttachmentType.TopOfTopLine
   // DXF 90; ByBlock, ACadSharp's default(Color).
+  [DxfCodeValue([90])]
   var textColor: Color = colorByBlock
-  // DXF 41.
+  [DxfCodeValue([41])]
   var textHeight: f64 = 0.0
-  // DXF 293.
+  [DxfCodeValue([293])]
   var textHeightAutomatic: bool = false
-  // DXF 304.
+  [DxfCodeValue([304])]
   var textLabel: string = ""
-  // DXF 174.
+  [DxfCodeValue([174])]
   var textLeftAttachment: TextAttachmentType = TextAttachmentType.TopOfTopLine
-  // DXF 12.
+  [DxfCodeValue([12, 22, 32])]
   var textLocation: XYZ = xyzZero
-  // DXF 11.
+  [DxfCodeValue([11, 21, 31])]
   var textNormal: XYZ = xyzZero
-  // DXF 175.
+  [DxfCodeValue([175])]
   var textRightAttachment: TextAttachmentType = TextAttachmentType.TopOfTopLine
-  // DXF 42.
+  [DxfCodeValue([42], DxfReferenceType.IsAngle)]
   var textRotation: f64 = 0.0
-  // DXF 340.
+  [DxfCodeValue([340], DxfReferenceType.Handle)]
   var textStyle: TextStyle? = null
-  // DXF 273.
+  [DxfCodeValue([273])]
   var textTopAttachment: TextAttachmentType = TextAttachmentType.TopOfTopLine
   // DXF 47, sixteen.
   let transformationMatrix: List<f64> = List<f64>()
-  // DXF 295.
+  [DxfCodeValue([295])]
   var wordBreak: bool = false
 
   override fn objectType(): ObjectType => ObjectType.UNLISTED
@@ -268,85 +275,88 @@ class MultiLeaderObjectContextData : NonGraphicalObject {
 
 // One attribute of a multileader's block content.
 class MultiLeaderBlockAttribute {
-  // DXF 330.
+  [DxfCodeValue([330])]
   var attributeDefinition: AttributeDefinition? = null
-  // DXF 177.
+  [DxfCodeValue([177])]
   var index: i16 = 0i16
-  // DXF 302.
+  [DxfCodeValue([302])]
   var text: string = ""
-  // DXF 44.
+  [DxfCodeValue([44])]
   var width: f64 = 0.0
 }
 
 // A multileader: leaders from one content, text or a block.
+[DxfSubClass("AcDbMLeader")]
 class MultiLeader : Entity {
-  // DXF 342.
+  [DxfCodeValue([342], DxfReferenceType.Handle)]
   var arrowhead: BlockRecord? = null
-  // DXF 42.
+  [DxfCodeValue([42])]
   var arrowheadSize: f64 = 0.0
   let blockAttributes: List<MultiLeaderBlockAttribute> = List<MultiLeaderBlockAttribute>()
-  // DXF 344.
+  [DxfCodeValue([344], DxfReferenceType.Handle)]
   var blockContent: BlockRecord? = null
   // DXF 93; ByBlock, ACadSharp's default(Color).
+  [DxfCodeValue([93])]
   var blockContentColor: Color = colorByBlock
-  // DXF 176.
+  [DxfCodeValue([176])]
   var blockContentConnection: BlockContentConnectionType = BlockContentConnectionType.BlockExtents
-  // DXF 43.
+  [DxfCodeValue([43], DxfReferenceType.IsAngle)]
   var blockContentRotation: f64 = 0.0
-  // DXF 10.
+  [DxfCodeValue([10, 20, 30])]
   var blockContentScale: XYZ = XYZ(1.0, 1.0, 1.0)
-  // DXF 172.
+  [DxfCodeValue([172])]
   var contentType: LeaderContentType = LeaderContentType.None
   let contextData: MultiLeaderObjectContextData = MultiLeaderObjectContextData()
-  // DXF 293.
+  [DxfCodeValue([293])]
   var enableAnnotationScale: bool = false
-  // DXF 291.
+  [DxfCodeValue([291])]
   var enableDogleg: bool = false
-  // DXF 290.
+  [DxfCodeValue([290])]
   var enableLanding: bool = false
-  // DXF 295.
+  [DxfCodeValue([295])]
   var extendedToText: bool = false
-  // DXF 41.
+  [DxfCodeValue([41])]
   var landingDistance: f64 = 0.0
-  // DXF 341.
+  [DxfCodeValue([341], DxfReferenceType.Handle)]
   var leaderLineType: LineType? = null
-  // DXF 171.
+  [DxfCodeValue([171])]
   var leaderLineWeight: LineWeightType = LineWeightType.ByLayer
-  // DXF 91.
+  [DxfCodeValue([91])]
   var lineColor: Color = colorByLayer
-  // DXF 170.
+  [DxfCodeValue([170])]
   var pathType: MultiLeaderPathType = MultiLeaderPathType.Invisible
-  // DXF 90.
+  [DxfCodeValue([90])]
   var propertyOverrideFlags: MultiLeaderPropertyOverrideFlags = MultiLeaderPropertyOverrideFlags.None
-  // DXF 45.
+  [DxfCodeValue([45])]
   var scaleFactor: f64 = multiLeaderDefaultScale
-  // DXF 340.
+  [DxfCodeValue([340], DxfReferenceType.Handle)]
   var style: MultiLeaderStyle? = null
-  // DXF 178.
+  [DxfCodeValue([178])]
   var textAligninIPE: i16 = 0i16
-  // DXF 175.
+  [DxfCodeValue([175])]
   var textAlignment: TextAlignmentType = TextAlignmentType.Left
-  // DXF 174.
+  [DxfCodeValue([174])]
   var textAngle: TextAngleType = TextAngleType.Horizontal
-  // DXF 271.
+  [DxfCodeValue([271])]
   var textAttachmentDirection: TextAttachmentDirectionType = TextAttachmentDirectionType.Horizontal
-  // DXF 179.
+  [DxfCodeValue([179])]
   var textAttachmentPoint: TextAttachmentPointType = TextAttachmentPointType.Left
-  // DXF 272.
+  [DxfCodeValue([272])]
   var textBottomAttachment: TextAttachmentType = TextAttachmentType.TopOfTopLine
   // DXF 92; ByBlock, ACadSharp's default(Color).
+  [DxfCodeValue([92])]
   var textColor: Color = colorByBlock
-  // DXF 294.
+  [DxfCodeValue([294])]
   var textDirectionNegative: bool = false
-  // DXF 292.
+  [DxfCodeValue([292])]
   var textFrame: bool = false
-  // DXF 173.
+  [DxfCodeValue([173])]
   var textLeftAttachment: TextAttachmentType = TextAttachmentType.TopOfTopLine
-  // DXF 95.
+  [DxfCodeValue([95])]
   var textRightAttachment: TextAttachmentType = TextAttachmentType.TopOfTopLine
-  // DXF 343.
+  [DxfCodeValue([343], DxfReferenceType.Handle)]
   var textStyle: TextStyle? = null
-  // DXF 273.
+  [DxfCodeValue([273])]
   var textTopAttachment: TextAttachmentType = TextAttachmentType.TopOfTopLine
 
   override fn objectType(): ObjectType => ObjectType.UNLISTED

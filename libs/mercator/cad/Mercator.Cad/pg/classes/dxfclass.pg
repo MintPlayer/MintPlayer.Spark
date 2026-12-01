@@ -3,6 +3,7 @@
 import "std.strings"
 import { List, Map } from "std.collections"
 import { ACadVersion } from "../types"
+import { DxfCodeValue } from "../attributes"
 
 // ProxyFlags: what an application may do to an object of the class while the class is not loaded. Bit-coded; a value
 // is any combination of these.
@@ -27,28 +28,34 @@ enum ProxyFlags {
 // DxfClass: a custom class, the type of the objects whose object type is its class number.
 class DxfClass {
   // Posted in an alert when the class is not loaded (DXF 3).
+  [DxfCodeValue([3])]
   var applicationName: string = dxfClassDefaultApplicationName
   var classNumber: i16 = 500i16
   // The C++ class name (DXF 2); ACadSharp's null is "".
+  [DxfCodeValue([2])]
   var cppClassName: string = ""
   var dwgVersion: ACadVersion = ACadVersion.Unknown
   // The record name (DXF 1).
+  [DxfCodeValue([1])]
   var dxfName: string = ""
   // The objects of the class in the drawing (DXF 91).
+  [DxfCodeValue([91])]
   var instanceCount: i32 = 0
   // 0x1F2 for a class of entities, 0x1F3 for one of objects. ACadSharp also sets it through IsAnEntity, which
   // the DXF reader does; here that is a write to this field.
   var itemClassId: i16 = 0i16
   var maintenanceVersion: i16 = 0i16
-  // DXF 90.
+  [DxfCodeValue([90])]
   var proxyFlags: ProxyFlags = ProxyFlags.None
   // Not loaded when the file was written (DXF 280).
+  [DxfCodeValue([280])]
   var wasZombie: bool = false
 
   constructor() {
   }
 
   // DXF 281: derives from AcDbEntity, so it may sit in a block or the entities.
+  [DxfCodeValue([281])]
   let isAnEntity: bool => this.itemClassId == 0x1F2i16
 }
 

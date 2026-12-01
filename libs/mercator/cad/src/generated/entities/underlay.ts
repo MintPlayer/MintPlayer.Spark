@@ -4,6 +4,7 @@ import { ObjectType } from "../types";
 import { XY, XYZ, axisZ, xyzZero } from "../math/points";
 import { UnderlayDefinition } from "../objects/underlaydefinition";
 import { Entity } from "./entity";
+import { DxfCodeValue, DxfReferenceType, DxfSubClass } from "../attributes";
 export type UnderlayDisplayFlags = number;
 export const UnderlayDisplayFlags = { None: 0, ClippingOn: 1, ShowUnderlay: 2, Monochrome: 4, AdjustForBackground: 8, Default: 11, ClipInsideMode: 16 };
 export let underlayDefaultContrast: number = 100;

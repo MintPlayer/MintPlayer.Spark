@@ -4,6 +4,7 @@ import { ObjectType } from "../types";
 import { Color, colorByLayer } from "../color";
 import { NonGraphicalObject } from "../cadobject";
 import { LineType } from "../tables/linetype";
+import { DxfCodeValue, DxfReferenceType, DxfSubClass } from "../attributes";
 export type MLineStyleFlags = number;
 export const MLineStyleFlags = { None: 0, FillOn: 1, DisplayJoints: 2, StartSquareCap: 16, StartInnerArcsCap: 32, StartRoundCap: 64, EndSquareCap: 256, EndInnerArcsCap: 512, EndRoundCap: 1024 };
 export let mLineStyleDefaultName: string = "Standard";

@@ -3,6 +3,7 @@
 import { ObjectType } from "../types";
 import { XYZ } from "../math/points";
 import { CadObject, DictionaryCloningFlags, NonGraphicalObject } from "../cadobject";
+import { DxfCodeValue, DxfSubClass } from "../attributes";
 export type GroupCodeValueType = number;
 export const GroupCodeValueType = { None: 0, String: 1, Point3D: 2, Double: 3, Byte: 4, Int16: 5, Int32: 6, Int64: 7, Handle: 8, ObjectId: 9, Bool: 10, Chunk: 11, Comment: 12, ExtendedDataString: 13, ExtendedDataChunk: 14, ExtendedDataHandle: 15, ExtendedDataDouble: 16, ExtendedDataInt16: 17, ExtendedDataInt32: 18 };
 export type XRecordValue = { tag: "XRecordString"; value: string } | { tag: "XRecordPoint"; value: XYZ } | { tag: "XRecordReal"; value: number } | { tag: "XRecordByte"; value: number } | { tag: "XRecordInt16"; value: number } | { tag: "XRecordInt32"; value: number } | { tag: "XRecordInt64"; value: bigint } | { tag: "XRecordBool"; value: boolean } | { tag: "XRecordChunk"; value: Uint8Array } | { tag: "XRecordHandle"; handle: number };

@@ -1,22 +1,33 @@
-// ACadSharp's DxfMap and CadHeader.GetHeaderMap (IO/DXF/DxfMap.cs, CadSystemVariable.cs, Header/CadHeader.cs
-// @4ef6c6a, MIT; see libs/mercator/cad/NOTICE.md): the members the DXF reader and writer go by.
+// ACadSharp's DxfMap, DxfClassMap and CadHeader.GetHeaderMap (DxfMap.cs, DxfClassMap.cs, DxfMapBase.cs,
+// IO/DXF/DxfMap.cs, CadSystemVariable.cs, Header/CadHeader.cs @4ef6c6a, MIT; see libs/mercator/cad/NOTICE.md): the
+// members the DXF reader and writer go by.
 //
 // Where ACadSharp differs:
-// - The tables come from Meta.members, which the compiler builds from the model's attributes; ACadSharp reflects
-//   over them at run time and caches the result. Each table here is built once, in a module-level let.
-// - A member's value travels as a DxfValue case: one case per member type, every enum as its i32.
+// - The tables come from Meta.members and Meta.memberGroups, which the compiler builds from the model's attributes;
+//   ACadSharp reflects over them at run time and caches the result. Each table is built once, in a module-level let
+//   (dxfmaps.pg for the objects).
+// - A member's value travels as a DxfValue case: one case per member type, every enum as its i32, every reference as
+//   a CadObject.
+// - A map is typed by its object's class, as Meta's getters and setters are; ACadSharp's maps hold PropertyInfos.
+// - A code two members of one subclass share keeps the last, where ACadSharp's map throws.
+import { Bytes } from "std.binary"
 import { List, Map } from "std.collections"
-import { MetaMember } from "std.meta"
-import { CadSystemVariable } from "../../attributes"
+import { MetaGroup, MetaMember } from "std.meta"
+import "std.strings"
+import { CadSystemVariable, DxfCodeValue, DxfSubClass } from "../../attributes"
 import { XY, XYZ } from "../../math/points"
-import { Color } from "../../color"
+import { Color, Transparency } from "../../color"
 import { ElapsedTime, JulianDate } from "../../time"
+import { CadObject } from "../../cadobject"
+import { PaperMargin } from "../../objects/layout"
 import { CadHeader } from "../../header/cadheader"
 
-// A member's value, in the case of its type. An enum member is DxfInt.
+// A member's value, in the case of its type. An enum member is DxfInt; a reference is DxfObject, or DxfObjectOrNull
+// where the member may be null.
 union DxfValue {
   DxfReal(value: f64),
   DxfShort(value: i16),
+  DxfUShort(value: u16),
   DxfInt(value: i32),
   DxfLong(value: i64),
   DxfHandle(value: i53),
@@ -26,8 +37,13 @@ union DxfValue {
   DxfXY(value: XY),
   DxfXYZ(value: XYZ),
   DxfColor(value: Color),
+  DxfTransparency(value: Transparency),
+  DxfMargin(value: PaperMargin),
   DxfDate(value: JulianDate),
-  DxfSpan(value: ElapsedTime)
+  DxfSpan(value: ElapsedTime),
+  DxfBytes(value: Bytes?),
+  DxfObject(value: CadObject),
+  DxfObjectOrNull(value: CadObject?)
 }
 
 // CadHeader.GetHeaderMap: every header member with a system variable, in declaration order.
@@ -61,4 +77,114 @@ fn headerVariableNames(): List<string> {
     names.add(member.attr.name)
   }
   return names
+}
+
+// DxfClassMap: one subclass's members, by each of their group codes.
+class DxfClassMap<T> {
+  // The subclass marker (AcDbLine); empty for an object's own codes and for a part without one.
+  let name: string
+  let properties: Map<i32, MetaMember<T, DxfCodeValue, DxfValue>> = Map<i32, MetaMember<T, DxfCodeValue, DxfValue>>()
+
+  constructor(name: string) {
+    this.name = name
+  }
+
+  // addClassProperties.
+  fn addMembers(members: List<MetaMember<T, DxfCodeValue, DxfValue>>) {
+    for member in members {
+      for code in member.attr.codes {
+        this.properties.set(code, member)
+      }
+    }
+  }
+
+  fn member(code: i32): MetaMember<T, DxfCodeValue, DxfValue>? => this.properties.get(code)
+}
+
+// DxfMap: an object's own codes (CadObject's handle and owner), and each subclass's members by its marker.
+class DxfMap<T> {
+  let properties: DxfClassMap<T> = DxfClassMap<T>("")
+  let subClasses: Map<string, DxfClassMap<T>> = Map<string, DxfClassMap<T>>()
+  // The markers, the base class's first.
+  let subClassNames: List<string> = List<string>()
+
+  fn subClass(name: string): DxfClassMap<T>? => this.subClasses.get(name)
+}
+
+// DxfMap.Create: from the class up to CadObject. A class without a marker adds nothing; an empty subclass adds its
+// members to the subclass below it, then its marker with no members; CadObject's members are the object's own codes.
+// A dimension style's handle is DXF 105.
+fn dxfMap<T>(groups: List<MetaGroup<T, DxfCodeValue, DxfValue, DxfSubClass>>): DxfMap<T> {
+  let map = DxfMap<T>()
+  // Most derived first, as ACadSharp adds them.
+  let added = List<DxfClassMap<T>>()
+  var isDimensionStyle = false
+  var i = groups.count - 1
+  while i >= 0 {
+    let group = groups[i]
+    i -= 1
+    if group.typeName == "DimensionStyle" {
+      isDimensionStyle = true
+    }
+    if group.typeName == "CadObject" {
+      map.properties.addMembers(group.members)
+      break
+    }
+    let subClass = group.classAttr
+    if subClass == null {
+      continue
+    }
+    if subClass.isEmpty {
+      // With no subclass below it, ACadSharp's Last() throws, and its map of UnknownNonGraphicalObject, AttributeBase
+      // and ViewportEntityHeader cannot be made. Here the members go nowhere, and the map has the subclasses above.
+      if added.count > 0 {
+        added[added.count - 1].addMembers(group.members)
+      }
+      if !subClass.className.isEmpty() {
+        added.add(DxfClassMap<T>(subClass.className))
+      }
+    } else {
+      let classMap = DxfClassMap<T>(subClass.className)
+      classMap.addMembers(group.members)
+      added.add(classMap)
+    }
+  }
+  if isDimensionStyle {
+    let handle = map.properties.properties.get(5)
+    if handle != null {
+      map.properties.properties.set(105, handle)
+      map.properties.properties.remove(5)
+    }
+  }
+  var j = added.count - 1
+  while j >= 0 {
+    let classMap = added[j]
+    map.subClasses.set(classMap.name, classMap)
+    map.subClassNames.add(classMap.name)
+    j -= 1
+  }
+  return map
+}
+
+// DxfClassMap.Create: the class's own members, and its base's when the base is an empty subclass. The name is the
+// class's marker unless one is given; ACadSharp throws for a class without either.
+fn dxfClassMap<T>(groups: List<MetaGroup<T, DxfCodeValue, DxfValue, DxfSubClass>>, name: string = ""): DxfClassMap<T> {
+  let own = groups[groups.count - 1]
+  var mapName = name
+  if mapName.isEmpty() {
+    let subClass = own.classAttr
+    if subClass == null {
+      throw Error("${own.typeName} is not a dxf subclass")
+    }
+    mapName = subClass.className
+  }
+  let classMap = DxfClassMap<T>(mapName)
+  classMap.addMembers(own.members)
+  if groups.count > 1 {
+    let baseClass = groups[groups.count - 2].classAttr
+    if baseClass != null && baseClass.isEmpty {
+      classMap.addMembers(groups[groups.count - 2].members)
+    }
+  }
+  return classMap
 }

@@ -11,6 +11,7 @@ import { ObjectType } from "../types"
 import { XY, XYZ, axisX, axisY, axisZ, xyZero, xyzZero } from "../math/points"
 import { Color } from "../color"
 import { TableEntry } from "../cadobject"
+import { DxfCodeValue, DxfReferenceType, DxfSubClass } from "../attributes"
 
 // The name of the active viewport.
 let vportActiveName: string = "*Active"
@@ -79,42 +80,45 @@ enum ShadePlotMode {
 }
 
 // A named view.
+[DxfSubClass("AcDbViewTableRecord")]
 class View : TableEntry {
   // DXF 50, in radians.
+  [DxfCodeValue([50], DxfReferenceType.IsAngle)]
   var angle: f64 = 0.0
-  // DXF 44.
+  [DxfCodeValue([44])]
   var backClipping: f64 = 0.0
-  // DXF 10.
+  [DxfCodeValue([10, 20])]
   var center: XY = xyZero
   // DXF 11: from the target toward the camera.
+  [DxfCodeValue([11, 21, 31])]
   var direction: XYZ = xyzZero
-  // DXF 43.
+  [DxfCodeValue([43])]
   var frontClipping: f64 = 0.0
-  // DXF 40.
+  [DxfCodeValue([40])]
   var height: f64 = 0.0
-  // DXF 73.
+  [DxfCodeValue([73])]
   var isPlottable: bool = false
-  // DXF 72.
+  [DxfCodeValue([72])]
   var isUcsAssociated: bool = false
-  // DXF 42.
+  [DxfCodeValue([42])]
   var lensLength: f64 = 0.0
-  // DXF 281.
+  [DxfCodeValue([281])]
   var renderMode: RenderMode = RenderMode.Optimized2D
-  // DXF 12.
+  [DxfCodeValue([12, 22, 32])]
   var target: XYZ = xyzZero
-  // DXF 146.
+  [DxfCodeValue([146])]
   var ucsElevation: f64 = 0.0
-  // DXF 110.
+  [DxfCodeValue([110, 120, 130])]
   var ucsOrigin: XYZ = xyzZero
-  // DXF 79.
+  [DxfCodeValue([79])]
   var ucsOrthographicType: OrthographicType = OrthographicType.None
-  // DXF 111.
+  [DxfCodeValue([111, 121, 131])]
   var ucsXAxis: XYZ = xyzZero
-  // DXF 112.
+  [DxfCodeValue([112, 122, 132])]
   var ucsYAxis: XYZ = xyzZero
-  // DXF 71.
+  [DxfCodeValue([71])]
   var viewMode: ViewModeType = ViewModeType.Off
-  // DXF 41.
+  [DxfCodeValue([41])]
   var width: f64 = 0.0
 
   constructor(name: string = "") {
@@ -126,18 +130,20 @@ class View : TableEntry {
 }
 
 // A user coordinate system.
+[DxfSubClass("AcDbUCSTableRecord")]
 class UCS : TableEntry {
-  // DXF 146.
+  [DxfCodeValue([146])]
   var elevation: f64 = 0.0
-  // DXF 10.
+  [DxfCodeValue([10, 20, 30])]
   var origin: XYZ = xyzZero
-  // DXF 71.
+  [DxfCodeValue([71])]
   var orthographicType: OrthographicType = OrthographicType.None
   // DXF 79, always 0.
+  [DxfCodeValue([79])]
   var orthographicViewType: OrthographicType = OrthographicType.None
-  // DXF 11.
+  [DxfCodeValue([11, 21, 31])]
   var xAxis: XYZ = axisX
-  // DXF 12.
+  [DxfCodeValue([12, 22, 32])]
   var yAxis: XYZ = axisY
 
   constructor(name: string = "") {
@@ -149,80 +155,91 @@ class UCS : TableEntry {
 }
 
 // A viewport of the model space's tiled configuration; *Active is the one in use.
+[DxfSubClass("AcDbViewportTableRecord")]
 class VPort : TableEntry {
-  // DXF 63, 421 and 431.
+  [DxfCodeValue([63, 421, 431])]
   var ambientColor: Color = Color(250u32)
   // DXF 41: the width over the height.
+  [DxfCodeValue([41])]
   var aspectRatio: f64 = 1.0
-  // DXF 44.
+  [DxfCodeValue([44])]
   var backClippingPlane: f64 = 0.0
   // The UCS the orthographic types are relative to (DXF 346); null for the world.
+  [DxfCodeValue([346], DxfReferenceType.Handle)]
   var baseUcs: UCS? = null
   // DXF 10, in fractions of the screen.
+  [DxfCodeValue([10, 20])]
   var bottomLeft: XY = xyZero
-  // DXF 141.
+  [DxfCodeValue([141])]
   var brightness: f64 = 0.0
   // DXF 12, in display coordinates.
+  [DxfCodeValue([12, 22])]
   var center: XY = xyZero
-  // DXF 72.
+  [DxfCodeValue([72])]
   var circleZoomPercent: i16 = 1000i16
-  // DXF 142.
+  [DxfCodeValue([142])]
   var contrast: f64 = 0.0
-  // DXF 282.
+  [DxfCodeValue([282])]
   var defaultLighting: DefaultLightingType = DefaultLightingType.TwoDistantLights
   // DXF 16: from the target toward the camera.
+  [DxfCodeValue([16, 26, 36])]
   var direction: XYZ = axisZ
-  // DXF 146.
+  [DxfCodeValue([146])]
   var elevation: f64 = 0.0
-  // DXF 43.
+  [DxfCodeValue([43])]
   var frontClippingPlane: f64 = 0.0
-  // DXF 60.
+  [DxfCodeValue([60])]
   var gridFlags: GridFlags = (GridFlags)((i32)GridFlags.Bit1 | (i32)GridFlags.Bit2)
-  // DXF 15.
+  [DxfCodeValue([15, 25])]
   var gridSpacing: XY = XY(10.0, 10.0)
-  // DXF 77.
+  [DxfCodeValue([77])]
   var isometricSnap: bool = false
-  // DXF 42.
+  [DxfCodeValue([42])]
   var lensLength: f64 = 50.0
-  // DXF 61.
+  [DxfCodeValue([61])]
   var minorGridLinesPerMajorGridLine: i16 = 5i16
   // The UCS of the viewport (DXF 345); null when it has none.
+  [DxfCodeValue([345], DxfReferenceType.Handle)]
   var namedUcs: UCS? = null
-  // DXF 110.
+  [DxfCodeValue([110, 120, 130])]
   var origin: XYZ = xyzZero
-  // DXF 79.
+  [DxfCodeValue([79])]
   var orthographicType: OrthographicType = OrthographicType.None
-  // DXF 281.
+  [DxfCodeValue([281])]
   var renderMode: RenderMode = RenderMode.Optimized2D
-  // DXF 76.
+  [DxfCodeValue([76])]
   var showGrid: bool = true
-  // DXF 13.
+  [DxfCodeValue([13, 23])]
   var snapBasePoint: XY = xyZero
-  // DXF 78.
+  [DxfCodeValue([78])]
   var snapIsoPair: i16 = 0i16
-  // DXF 75.
+  [DxfCodeValue([75])]
   var snapOn: bool = false
   // DXF 50, in radians.
+  [DxfCodeValue([50], DxfReferenceType.IsAngle)]
   var snapRotation: f64 = 0.0
-  // DXF 14.
+  [DxfCodeValue([14, 24])]
   var snapSpacing: XY = XY(0.5, 0.5)
-  // DXF 17.
+  [DxfCodeValue([17, 27, 37])]
   var target: XYZ = xyzZero
   // DXF 11, in fractions of the screen.
+  [DxfCodeValue([11, 21])]
   var topRight: XY = XY(1.0, 1.0)
   // DXF 51, in radians.
+  [DxfCodeValue([51], DxfReferenceType.IsAngle)]
   var twistAngle: f64 = 0.0
-  // DXF 74.
+  [DxfCodeValue([74])]
   var ucsIconDisplay: UscIconType = UscIconType.OnOrigin
-  // DXF 292.
+  [DxfCodeValue([292])]
   var useDefaultLighting: bool = true
-  // DXF 40.
+  // DXF 45 in the DXF reference; ACadSharp reads and writes 40.
+  [DxfCodeValue([40])]
   var viewHeight: f64 = 10.0
-  // DXF 71.
+  [DxfCodeValue([71])]
   var viewMode: ViewModeType = ViewModeType.FrontClippingZ
-  // DXF 111.
+  [DxfCodeValue([111, 121, 131])]
   var xAxis: XYZ = axisX
-  // DXF 112.
+  [DxfCodeValue([112, 122, 132])]
   var yAxis: XYZ = axisY
 
   constructor(name: string = "") {

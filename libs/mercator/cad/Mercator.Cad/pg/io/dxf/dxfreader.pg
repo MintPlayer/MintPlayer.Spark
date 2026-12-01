@@ -286,7 +286,8 @@ class DxfReader {
 }
 
 // A one-value variable's value, in the case of its member, from the current group (Convert.ChangeType, or the type's
-// constructor for a color). A date or a duration is a number of days.
+// constructor for a color). A date or a duration is a number of days. A point keeps its value (readHeaderVariable
+// reads its coordinates), and so do the cases no header member has.
 fn headerValue(current: DxfValue, reader: DxfStreamReader): DxfValue => match current {
   DxfReal(_) => DxfReal(reader.valueAsDouble()),
   DxfShort(_) => DxfShort(reader.valueAsShort()),
@@ -301,8 +302,7 @@ fn headerValue(current: DxfValue, reader: DxfStreamReader): DxfValue => match cu
   DxfColor(_) => DxfColor(Color.fromIndex(reader.valueAsShort())),
   DxfDate(_) => DxfDate(julianDateFromDays(reader.valueAsDouble())),
   DxfSpan(_) => DxfSpan(elapsedTimeFromDays(reader.valueAsDouble())),
-  DxfXY(_) => current,
-  DxfXYZ(_) => current
+  _ => current
 }
 
 // Convert.ToByte.

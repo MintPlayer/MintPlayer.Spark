@@ -4,6 +4,7 @@ import { ObjectType } from "../types";
 import { XY, XYZ, axisX, axisY, axisZ, xyZero, xyzZero } from "../math/points";
 import { Color } from "../color";
 import { TableEntry } from "../cadobject";
+import { DxfCodeValue, DxfReferenceType, DxfSubClass } from "../attributes";
 export type ViewModeType = number;
 export const ViewModeType = { Off: 0, PerspectiveView: 1, FrontClipping: 2, BackClipping: 4, Follow: 8, FrontClippingZ: 16 };
 export type RenderMode = number;

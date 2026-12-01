@@ -70,5 +70,6 @@ export * from './generated/io/dwg/dwgreader';
 export * from './generated/attributes';
 export * from './generated/io/dxf/dxfstreamreader';
 export * from './generated/io/dxf/dxfmap';
+export * from './generated/io/dxf/dxfmaps';
 export * from './generated/io/dxf/dxfdocumentbuilder';
 export * from './generated/io/dxf/dxfreader';

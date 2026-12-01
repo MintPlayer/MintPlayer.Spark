@@ -7,17 +7,20 @@ import { List } from "std.collections"
 import { ObjectType } from "../types"
 import { NonGraphicalObject } from "../cadobject"
 import { Entity } from "../entities/entity"
+import { DxfCodeValue, DxfSubClass } from "../attributes"
 
 // The prefix of an unnamed group's name.
 let groupUnnamedPrefix: string = "*"
 
 // A named selection of entities, kept in the ACAD_GROUP dictionary.
+[DxfSubClass("AcDbGroup")]
 class Group : NonGraphicalObject {
-  // DXF 300.
+  [DxfCodeValue([300])]
   var description: string = ""
   // DXF 340, one per entity.
   let entities: List<Entity> = List<Entity>()
   // DXF 71: whether picking one entity selects the group.
+  [DxfCodeValue([71])]
   var selectable: bool = true
 
   override fn objectType(): ObjectType => ObjectType.GROUP

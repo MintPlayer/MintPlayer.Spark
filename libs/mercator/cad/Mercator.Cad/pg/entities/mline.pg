@@ -9,6 +9,7 @@ import { ObjectType } from "../types"
 import { XYZ, axisZ, xyzZero } from "../math/points"
 import { MLineStyle } from "../objects/mlinestyle"
 import { Entity } from "./entity"
+import { DxfCodeValue, DxfReferenceType, DxfSubClass } from "../attributes"
 
 // The DXF name.
 let mLineDxfName: string = "MLINE"
@@ -40,28 +41,31 @@ class MLineSegment {
 // A vertex of a multiline.
 class MLineVertex {
   // The direction of the segment that starts here (DXF 12).
+  [DxfCodeValue([12, 22, 32])]
   var direction: XYZ = xyzZero
-  // DXF 13.
+  [DxfCodeValue([13, 23, 33])]
   var miter: XYZ = xyzZero
-  // DXF 11.
+  [DxfCodeValue([11, 21, 31])]
   var position: XYZ = xyzZero
   // One per line of the style (DXF 73).
   let segments: List<MLineSegment> = List<MLineSegment>()
 }
 
 // A multiline: parallel lines along a path, as its style lays them out.
+[DxfSubClass("AcDbMline")]
 class MLine : Entity {
-  // DXF 71.
+  [DxfCodeValue([71])]
   var flags: MLineFlags = MLineFlags.None
-  // DXF 70.
+  [DxfCodeValue([70])]
   var justification: MLineJustification = MLineJustification.Top
-  // DXF 210.
+  [DxfCodeValue([210, 220, 230])]
   var normal: XYZ = axisZ
-  // DXF 40.
+  [DxfCodeValue([40])]
   var scaleFactor: f64 = 1.0
-  // DXF 10.
+  [DxfCodeValue([10, 20, 30])]
   var startPoint: XYZ = xyzZero
   // The multiline style (DXF 340).
+  [DxfCodeValue([340], DxfReferenceType.HandleName)]
   var style: MLineStyle? = null
   // DXF 72.
   let vertices: List<MLineVertex> = List<MLineVertex>()

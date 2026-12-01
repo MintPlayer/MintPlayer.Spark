@@ -6,6 +6,7 @@ import { Color, Transparency, colorByBlock, transparencyByLayer } from "../color
 import { TextStyle } from "../tables/textstyle";
 import { Entity } from "./entity";
 import { AttachmentPointType, AttributeFlags, AttributeType, BackgroundFillFlags, ColumnType, DrawingDirectionType, LineSpacingStyleType, TextHorizontalAlignment, TextMirrorFlag, TextVerticalAlignmentType } from "./entityenums";
+import { DxfCodeValue, DxfReferenceType, DxfSubClass } from "../attributes";
 export let mTextDefaultBackgroundScale: number = 1.5;
 export class TextEntity extends Entity {
     alignmentPoint: XYZ = xyzZero;

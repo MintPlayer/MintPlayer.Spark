@@ -4,6 +4,7 @@ import { ObjectType } from "../types";
 import { XY, XYZ, axisZ, xyZero } from "../math/points";
 import { Entity } from "./entity";
 import { LwPolylineFlags } from "./entityenums";
+import { DxfCodeValue, DxfReferenceType, DxfSubClass } from "../attributes";
 export let lwPolylineDxfName: string = "LWPOLYLINE";
 export class LwPolylineVertex {
     bulge: number = 0.0;

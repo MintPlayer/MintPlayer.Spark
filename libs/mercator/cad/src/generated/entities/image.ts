@@ -4,6 +4,7 @@ import { ObjectType } from "../types";
 import { XY, XYZ, axisX, axisY, xyZero, xyzZero } from "../math/points";
 import { ImageDefinition, ImageDefinitionReactor } from "../objects/imagedefinition";
 import { Entity } from "./entity";
+import { DxfCodeValue, DxfReferenceType, DxfSubClass } from "../attributes";
 export type ImageDisplayFlags = number;
 export const ImageDisplayFlags = { None: 0, ShowImage: 1, ShowNotAlignedImage: 2, UseClippingBoundary: 4, TransparencyIsOn: 8 };
 export type ClipMode = number;

@@ -8,6 +8,7 @@
 // - The format and the formatted value start empty, where ACadSharp's start null.
 import { XY, XYZ } from "./math/points"
 import { CadObject } from "./cadobject"
+import { DxfCodeValue } from "./attributes"
 
 // DXF 90 of a value: what it holds.
 enum CadValueType {
@@ -81,15 +82,16 @@ union CadValueData {
 // A typed value with its unit and format.
 class CadValue {
   // DXF 93; bit 0 marks it empty.
+  [DxfCodeValue([93])]
   var flags: i32 = 0
-  // DXF 300.
+  [DxfCodeValue([300])]
   var format: string = ""
-  // DXF 302.
+  [DxfCodeValue([302])]
   var formattedValue: string = ""
-  // DXF 94.
+  [DxfCodeValue([94])]
   var units: CadValueUnitType = CadValueUnitType.NoUnits
   var value: CadValueData? = null
-  // DXF 90.
+  [DxfCodeValue([90])]
   var valueType: CadValueType = CadValueType.Unknown
 
   fn isEmpty(): bool => (this.flags & 1) != 0

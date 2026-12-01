@@ -8,6 +8,7 @@ import { ObjectType } from "../types"
 import { Color, colorByLayer } from "../color"
 import { NonGraphicalObject } from "../cadobject"
 import { LineType } from "../tables/linetype"
+import { DxfCodeValue, DxfReferenceType, DxfSubClass } from "../attributes"
 
 // The default style's name.
 let mLineStyleDefaultName: string = "Standard"
@@ -27,27 +28,31 @@ enum MLineStyleFlags {
 
 // One line of a multiline style.
 class MLineStyleElement {
-  // DXF 62.
+  [DxfCodeValue([62])]
   var color: Color = colorByLayer
-  // DXF 6.
+  [DxfCodeValue([6])]
   var lineType: LineType? = null
   // DXF 49: from the multiline's center line.
+  [DxfCodeValue([49])]
   var offset: f64 = 0.0
 }
 
 // The lines a multiline draws, kept in the ACAD_MLINESTYLE dictionary.
+[DxfSubClass("AcDbMlineStyle")]
 class MLineStyle : NonGraphicalObject {
-  // DXF 3.
+  [DxfCodeValue([3])]
   var description: string = ""
   // DXF 71 and the 49, 62 and 6 that follow, one per line.
   let elements: List<MLineStyleElement> = List<MLineStyleElement>()
   // DXF 52, in radians.
+  [DxfCodeValue([52], DxfReferenceType.IsAngle)]
   var endAngle: f64 = 1.5707963267948966
-  // DXF 62.
+  [DxfCodeValue([62])]
   var fillColor: Color = colorByLayer
-  // DXF 70.
+  [DxfCodeValue([70])]
   var flags: MLineStyleFlags = MLineStyleFlags.None
   // DXF 51, in radians.
+  [DxfCodeValue([51], DxfReferenceType.IsAngle)]
   var startAngle: f64 = 1.5707963267948966
 
   override fn objectType(): ObjectType => ObjectType.MLINESTYLE

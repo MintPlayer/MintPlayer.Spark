@@ -6,6 +6,7 @@ import { DimensionStyle } from "../tables/dimensionstyle";
 import { BlockRecord } from "../blocks/blockrecord";
 import { Entity } from "./entity";
 import { AttachmentPointType, LineSpacingStyleType } from "./entityenums";
+import { DxfCodeValue, DxfReferenceType, DxfSubClass } from "../attributes";
 export type DimensionType = number;
 export const DimensionType = { Linear: 0, Aligned: 1, Angular: 2, Diameter: 3, Radius: 4, Angular3Point: 5, Ordinate: 6, BlockReference: 32, OrdinateTypeX: 64, TextUserDefinedLocation: 128 };
 export let dimensionDxfName: string = "DIMENSION";

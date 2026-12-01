@@ -5,6 +5,7 @@ import { XYZ, axisZ, xyzZero } from "../math/points";
 import { BlockRecord } from "../blocks/blockrecord";
 import { Entity } from "./entity";
 import { AttributeEntity } from "./text";
+import { DxfCodeValue, DxfReferenceType, DxfSubClass } from "../attributes";
 export let insertDxfName: string = "INSERT";
 export class Seqend extends Entity {
     override objectType(): ObjectType {

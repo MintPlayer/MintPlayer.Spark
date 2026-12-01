@@ -8,6 +8,20 @@
 // Where ACadSharp differs:
 // - One declaration per attribute, so the codes are an array, and isName and the reference type are trailing
 //   arguments with defaults, where ACadSharp has a constructor per combination.
+// - An attribute argument is a literal or an enum member, never an expression, so the flags ACadSharp combines with
+//   `|` are enum members of their own (NameOptional).
+// - A list member carries no DxfCodeValue: a Meta table needs a DxfValue case for each member type, and a case per
+//   list type would be one per item type. ACadSharp's readers take the count codes (DxfReferenceType.Count) in their
+//   own code, and its writers write the counts and the items. The list's comment says its codes. It carries no
+//   DxfCollectionCodeValue either for now: nothing queries that attribute, so Polyglot emits nothing for it, yet the
+//   TypeScript still imports it (MintPlayer/MintPlayer.Polyglot#102). The hatch's pattern and gradient carry no
+//   DxfCodeValue: readHatch takes their names (DXF 2 and 470).
+// - A member that ACadSharp declares again on a subclass with other codes, or splits into one member per coordinate,
+//   is one member here, and the readers take those codes in their own code: the name of a layout (DXF 1), a
+//   multiline style (2) and a scale (300), which NonGraphicalObject holds; an attribute's vertical alignment (74),
+//   which TextEntity holds as 73; a multileader style's block scale (47, 49 and 140) and a plot settings' paper image
+//   origin (148 and 149). So are ACadSharp's computed members that are functions here (a group's isUnnamed, an
+//   image's clipType, a hatch polyline's hasBulge).
 
 // How the DXF refers to a member's value; flags.
 enum DxfReferenceType {
@@ -16,23 +30,29 @@ enum DxfReferenceType {
   Handle = 1,
   // The value is an object's name.
   Name = 2,
+  HandleName = 3,
   // The value is a collection's count.
   Count = 4,
   Optional = 8,
+  HandleOptional = 9,
+  NameOptional = 10,
   // The reader and the writer leave the member to code of their own.
   Ignored = 16,
   // The DXF holds the angle in degrees, the member in radians.
   IsAngle = 32,
+  OptionalIsAngle = 40,
+  IsAngleIgnored = 48,
   Unprocess = 64
 }
 
 // A member's DXF group codes: one, or one per coordinate of a point (10, 20, 30).
 attribute DxfCodeValue(codes: i32[], referenceType: DxfReferenceType = DxfReferenceType.None)
 
-// A collection's DXF group codes.
+// A collection's DXF group codes. Not attached yet (MintPlayer/MintPlayer.Polyglot#102).
 attribute DxfCollectionCodeValue(codes: i32[], referenceType: DxfReferenceType = DxfReferenceType.None)
 
-// A class's DXF subclass marker (group 100). An empty subclass has the marker and no members of its own.
+// A class's DXF subclass marker (group 100). An empty subclass has the marker and no members of its own; its members
+// go with the subclass below it. An empty className is ACadSharp's null: no marker of its own.
 attribute DxfSubClass(className: string, isEmpty: bool = false)
 
 // A header member's system variable ($ANGBASE) and its group codes. A name variable that the DXF leaves empty

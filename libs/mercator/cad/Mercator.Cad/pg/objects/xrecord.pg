@@ -9,6 +9,7 @@ import { Bytes } from "std.binary"
 import { ObjectType } from "../types"
 import { XYZ } from "../math/points"
 import { CadObject, DictionaryCloningFlags, NonGraphicalObject } from "../cadobject"
+import { DxfCodeValue, DxfSubClass } from "../attributes"
 
 // The kind of value a DXF group code carries.
 enum GroupCodeValueType {
@@ -138,8 +139,9 @@ class XRecordEntry {
 }
 
 // XRecord: any data an application keeps in a dictionary, as DXF groups.
+[DxfSubClass("AcDbXrecord")]
 class XRecord : NonGraphicalObject {
-  // DXF 280.
+  [DxfCodeValue([280])]
   var cloningFlags: DictionaryCloningFlags = DictionaryCloningFlags.NotApplicable
   let entries: List<XRecordEntry> = List<XRecordEntry>()
 

@@ -8,6 +8,7 @@ import { CadValue } from "../cadvalue";
 import { BlockRecord } from "../blocks/blockrecord";
 import { TableContentFormat, TableCellStyle, TableStyle, defaultTableStyle } from "../objects/tablestyle";
 import { Insert } from "./insert";
+import { DxfCodeValue, DxfReferenceType, DxfSubClass } from "../attributes";
 export type BreakFlowDirection = number;
 export const BreakFlowDirection = { Right: 1, Vertical: 2, Left: 4 };
 export type BreakOptionFlags = number;

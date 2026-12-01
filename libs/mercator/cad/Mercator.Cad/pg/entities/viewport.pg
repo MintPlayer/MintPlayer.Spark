@@ -14,6 +14,7 @@ import { DefaultLightingType, OrthographicType, RenderMode, ShadePlotMode, UCS }
 import { Layer } from "../tables/layer"
 import { BlockRecord } from "../blocks/blockrecord"
 import { Entity } from "./entity"
+import { DxfCodeValue, DxfReferenceType, DxfSubClass } from "../attributes"
 
 // The id of the viewport that shows a paper space's sheet.
 let viewportPaperViewId: i16 = 1i16
@@ -45,82 +46,91 @@ enum ViewportStatusFlags {
 }
 
 // A window on the model space in a paper space; a paper space's first viewport shows the sheet itself.
+[DxfSubClass("AcDbViewport")]
 class Viewport : Entity {
-  // DXF 68.
+  [DxfCodeValue([68])]
   var activeStatus: i16 = 1i16
-  // DXF 63, 421 and 431.
+  [DxfCodeValue([63, 421, 431])]
   var ambientLightColor: Color = colorByBlock
-  // DXF 44.
+  [DxfCodeValue([44])]
   var backClipPlane: f64 = 0.0
   // DXF 346; null when it has none.
   var baseUcs: UCS? = null
   // The entity that clips the viewport (DXF 340); null for a rectangular one.
+  [DxfCodeValue([340], DxfReferenceType.Handle)]
   var boundary: Entity? = null
-  // DXF 141.
+  [DxfCodeValue([141])]
   var brightness: f64 = 0.0
   // In paper space (DXF 10).
+  [DxfCodeValue([10, 20, 30])]
   var center: XYZ = xyzZero
-  // DXF 72.
+  [DxfCodeValue([72])]
   var circleZoomPercent: i16 = 0i16
-  // DXF 142.
+  [DxfCodeValue([142])]
   var contrast: f64 = 0.0
-  // DXF 282.
+  [DxfCodeValue([282])]
   var defaultLightingType: DefaultLightingType = DefaultLightingType.OneDistantLight
-  // DXF 74.
+  [DxfCodeValue([74])]
   var displayUcsIcon: bool = false
-  // DXF 146.
+  [DxfCodeValue([146])]
   var elevation: f64 = 0.0
-  // DXF 43.
+  [DxfCodeValue([43])]
   var frontClipPlane: f64 = 0.0
   // The layers frozen in this viewport (DXF 331).
   let frozenLayers: List<Layer> = List<Layer>()
-  // DXF 15.
+  [DxfCodeValue([15, 25])]
   var gridSpacing: XY = xyZero
   // In paper space (DXF 41).
+  [DxfCodeValue([41])]
   var height: f64 = 0.0
-  // DXF 42.
+  [DxfCodeValue([42])]
   var lensLength: f64 = 0.0
-  // DXF 61.
+  [DxfCodeValue([61])]
   var majorGridLineFrequency: i16 = 0i16
   // The UCS of the viewport (DXF 345); null when it has none.
   var namedUcs: UCS? = null
-  // DXF 281.
+  [DxfCodeValue([281])]
   var renderMode: RenderMode = RenderMode.Optimized2D
-  // DXF 170.
+  [DxfCodeValue([170])]
   var shadePlotMode: ShadePlotMode = ShadePlotMode.AsDisplayed
   // In radians (DXF 50).
+  [DxfCodeValue([50], DxfReferenceType.IsAngle)]
   var snapAngle: f64 = 0.0
-  // DXF 13.
+  [DxfCodeValue([13, 23])]
   var snapBase: XY = xyZero
-  // DXF 14.
+  [DxfCodeValue([14, 24])]
   var snapSpacing: XY = xyZero
-  // DXF 90.
+  [DxfCodeValue([90])]
   var status: ViewportStatusFlags = ViewportStatusFlags.None
-  // DXF 1.
+  [DxfCodeValue([1])]
   var styleSheetName: string = ""
   // In radians (DXF 51).
+  [DxfCodeValue([51], DxfReferenceType.IsAngle)]
   var twistAngle: f64 = 0.0
-  // DXF 110.
+  [DxfCodeValue([110, 120, 130])]
   var ucsOrigin: XYZ = xyzZero
-  // DXF 79.
+  [DxfCodeValue([79])]
   var ucsOrthographicType: OrthographicType = OrthographicType.None
-  // DXF 71.
+  [DxfCodeValue([71])]
   var ucsPerViewport: bool = false
-  // DXF 111.
+  [DxfCodeValue([111, 121, 131])]
   var ucsXAxis: XYZ = axisX
-  // DXF 112.
+  [DxfCodeValue([112, 122, 132])]
   var ucsYAxis: XYZ = axisY
-  // DXF 292.
+  [DxfCodeValue([292])]
   var useDefaultLighting: bool = false
   // In the model space (DXF 12).
+  [DxfCodeValue([12, 22])]
   var viewCenter: XY = xyZero
-  // DXF 16.
+  [DxfCodeValue([16, 26, 36])]
   var viewDirection: XYZ = axisZ
   // In the model space (DXF 45).
+  [DxfCodeValue([45])]
   var viewHeight: f64 = 0.0
-  // DXF 17.
+  [DxfCodeValue([17, 27, 37])]
   var viewTarget: XYZ = xyzZero
   // In paper space (DXF 40).
+  [DxfCodeValue([40])]
   var width: f64 = 0.0
 
   override fn objectType(): ObjectType => ObjectType.VIEWPORT

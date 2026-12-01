@@ -4,6 +4,7 @@ import { ObjectType } from "../types";
 import { XYZ, axisZ, xyzZero } from "../math/points";
 import { MLineStyle } from "../objects/mlinestyle";
 import { Entity } from "./entity";
+import { DxfCodeValue, DxfReferenceType, DxfSubClass } from "../attributes";
 export type MLineFlags = number;
 export const MLineFlags = { None: 0, HasVertices: 1, Closed: 2, NoStartCaps: 4, NoEndCaps: 8 };
 export type MLineJustification = number;

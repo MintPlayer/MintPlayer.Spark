@@ -13,6 +13,7 @@ import { UnitsType } from "../units"
 import { XYZ, xyzZero } from "../math/points"
 import { TableEntry } from "../cadobject"
 import { Entity } from "../entities/entity"
+import { DxfCodeValue, DxfReferenceType, DxfSubClass } from "../attributes"
 
 // A block's flags (DXF 70).
 enum BlockTypeFlags {
@@ -34,16 +35,19 @@ enum BlockTypeFlags {
 }
 
 // The BLOCK entity that opens a block's definition: its base point, flags and external reference.
+[DxfSubClass("AcDbBlockBegin")]
 class Block : Entity {
-  // DXF 10.
+  [DxfCodeValue([10, 20, 30])]
   var basePoint: XYZ = xyzZero
-  // DXF 4.
+  [DxfCodeValue([4])]
   var comments: string = ""
-  // DXF 70.
+  [DxfCodeValue([70])]
   var flags: BlockTypeFlags = BlockTypeFlags.None
   // Whether the external reference is unloaded.
+  [DxfCodeValue([71])]
   var isUnloaded: bool = false
   // The path of the external reference (DXF 1).
+  [DxfCodeValue([1])]
   var xRefPath: string = ""
   private var detachedName: string = ""
 
@@ -64,6 +68,7 @@ class Block : Entity {
   }
 
   // The name of the block's record (DXF 2 and 3); the block's own while it has no record.
+  [DxfCodeValue([2, 3])]
   var name: string {
     get => this.recordName()
     set(value) { this.setRecordName(value) }
@@ -88,6 +93,7 @@ class Block : Entity {
 }
 
 // The ENDBLK entity that closes a block's definition.
+[DxfSubClass("AcDbBlockEnd")]
 class BlockEnd : Entity {
   constructor(blockRecord: BlockRecord? = null) {
     super()
@@ -100,16 +106,19 @@ class BlockEnd : Entity {
 
 // An entry of the BLOCK_RECORD table: a block's definition, with the entities it holds. *Model_Space and
 // *Paper_Space are block records too.
+[DxfSubClass("AcDbBlockTableRecord")]
 class BlockRecord : TableEntry {
   // Whether a reference may scale the block non-uniformly (DXF 281).
+  [DxfCodeValue([281], DxfReferenceType.Optional)]
   var canScale: bool = true
   // The entities of the block, in drawing order.
   let entities: List<Entity> = List<Entity>()
-  // DXF 280.
+  [DxfCodeValue([280], DxfReferenceType.Optional)]
   var isExplodable: bool = false
   // The handle of the block's layout (DXF 340); 0 when it has none.
   var layoutHandle: i53 = 0
   // The preview image, a bitmap (DXF 310); null when there is none.
+  [DxfCodeValue([310], DxfReferenceType.Optional)]
   var preview: Bytes? = null
   // DXF 70.
   var units: UnitsType = UnitsType.Unitless

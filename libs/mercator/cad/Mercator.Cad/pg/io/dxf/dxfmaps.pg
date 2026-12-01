@@ -1,0 +1,170 @@
+// The DXF map of each object class (ACadSharp's DxfMap.Create<T>), built once from the class's attributes: one per
+// concrete CadObject class with DXF attributes in its chain. The parts that are no CadObject (a hatch's boundary
+// path, a table's cell) get theirs from DxfClassMap with the readers that use them.
+import { DxfCodeValue, DxfSubClass } from "../../attributes"
+import { Block, BlockEnd, BlockRecord } from "../../blocks/blockrecord"
+import { AppId, CadDictionary, CadDictionaryWithDefault, UnknownNonGraphicalObject } from "../../cadobject"
+import { Ellipse, Ray, Spline, XLine } from "../../entities/curves"
+import {
+  DimensionAligned, DimensionAngular2Line, DimensionAngular3Pt, DimensionArc, DimensionDiameter, DimensionLinear,
+  DimensionOrdinate, DimensionRadius
+} from "../../entities/dimension"
+import { Hatch } from "../../entities/hatch"
+import { RasterImage, Wipeout } from "../../entities/image"
+import { Insert, Seqend } from "../../entities/insert"
+import { Leader, Tolerance } from "../../entities/leader"
+import { Arc, Circle, Line, Point } from "../../entities/line"
+import { LwPolyline } from "../../entities/lwpolyline"
+import { Mesh } from "../../entities/mesh"
+import { MLine } from "../../entities/mline"
+import { Body, Region, Solid3D } from "../../entities/modelergeometry"
+import { MultiLeader, MultiLeaderObjectContextData } from "../../entities/multileader"
+import {
+  PolyfaceMesh, PolygonMesh, PolygonMeshVertex, Polyline2D, Polyline3D, Vertex2D, Vertex3D, VertexFaceMesh,
+  VertexFaceRecord
+} from "../../entities/polyline"
+import { Shape } from "../../entities/shape"
+import { Face3D, Solid } from "../../entities/solid"
+import { TableContent, TableEntity } from "../../entities/tableentity"
+import { AttributeBase, AttributeDefinition, AttributeEntity, MText, TextEntity } from "../../entities/text"
+import { PdfUnderlay } from "../../entities/underlay"
+import { UnknownEntity } from "../../entities/unknownentity"
+import { Viewport } from "../../entities/viewport"
+import { Group } from "../../objects/group"
+import { ImageDefinition, ImageDefinitionReactor, RasterVariables } from "../../objects/imagedefinition"
+import { Layout, PlotSettings } from "../../objects/layout"
+import { MLineStyle } from "../../objects/mlinestyle"
+import { MultiLeaderStyle } from "../../objects/multileaderstyle"
+import { AcdbPlaceHolder, BookColor, DictionaryVariable, Scale, SortEntitiesTable } from "../../objects/smallobjects"
+import { TableStyle } from "../../objects/tablestyle"
+import { PdfUnderlayDefinition } from "../../objects/underlaydefinition"
+import { XRecord } from "../../objects/xrecord"
+import { DimensionStyle } from "../../tables/dimensionstyle"
+import { Layer } from "../../tables/layer"
+import { LineType } from "../../tables/linetype"
+import { TextStyle } from "../../tables/textstyle"
+import { UCS, VPort, View, ViewportEntityHeader } from "../../tables/views"
+import { DxfMap, DxfValue, dxfMap } from "./dxfmap"
+
+let blockDxfMap: DxfMap<Block> = dxfMap(Meta.memberGroups<Block, DxfCodeValue, DxfValue, DxfSubClass>())
+let blockEndDxfMap: DxfMap<BlockEnd> = dxfMap(Meta.memberGroups<BlockEnd, DxfCodeValue, DxfValue, DxfSubClass>())
+let blockRecordDxfMap: DxfMap<BlockRecord> =
+  dxfMap(Meta.memberGroups<BlockRecord, DxfCodeValue, DxfValue, DxfSubClass>())
+let unknownNonGraphicalObjectDxfMap: DxfMap<UnknownNonGraphicalObject> =
+  dxfMap(Meta.memberGroups<UnknownNonGraphicalObject, DxfCodeValue, DxfValue, DxfSubClass>())
+let cadDictionaryDxfMap: DxfMap<CadDictionary> =
+  dxfMap(Meta.memberGroups<CadDictionary, DxfCodeValue, DxfValue, DxfSubClass>())
+let cadDictionaryWithDefaultDxfMap: DxfMap<CadDictionaryWithDefault> =
+  dxfMap(Meta.memberGroups<CadDictionaryWithDefault, DxfCodeValue, DxfValue, DxfSubClass>())
+let appIdDxfMap: DxfMap<AppId> = dxfMap(Meta.memberGroups<AppId, DxfCodeValue, DxfValue, DxfSubClass>())
+let ellipseDxfMap: DxfMap<Ellipse> = dxfMap(Meta.memberGroups<Ellipse, DxfCodeValue, DxfValue, DxfSubClass>())
+let splineDxfMap: DxfMap<Spline> = dxfMap(Meta.memberGroups<Spline, DxfCodeValue, DxfValue, DxfSubClass>())
+let rayDxfMap: DxfMap<Ray> = dxfMap(Meta.memberGroups<Ray, DxfCodeValue, DxfValue, DxfSubClass>())
+let xLineDxfMap: DxfMap<XLine> = dxfMap(Meta.memberGroups<XLine, DxfCodeValue, DxfValue, DxfSubClass>())
+let dimensionAlignedDxfMap: DxfMap<DimensionAligned> =
+  dxfMap(Meta.memberGroups<DimensionAligned, DxfCodeValue, DxfValue, DxfSubClass>())
+let dimensionLinearDxfMap: DxfMap<DimensionLinear> =
+  dxfMap(Meta.memberGroups<DimensionLinear, DxfCodeValue, DxfValue, DxfSubClass>())
+let dimensionAngular2LineDxfMap: DxfMap<DimensionAngular2Line> =
+  dxfMap(Meta.memberGroups<DimensionAngular2Line, DxfCodeValue, DxfValue, DxfSubClass>())
+let dimensionAngular3PtDxfMap: DxfMap<DimensionAngular3Pt> =
+  dxfMap(Meta.memberGroups<DimensionAngular3Pt, DxfCodeValue, DxfValue, DxfSubClass>())
+let dimensionArcDxfMap: DxfMap<DimensionArc> =
+  dxfMap(Meta.memberGroups<DimensionArc, DxfCodeValue, DxfValue, DxfSubClass>())
+let dimensionDiameterDxfMap: DxfMap<DimensionDiameter> =
+  dxfMap(Meta.memberGroups<DimensionDiameter, DxfCodeValue, DxfValue, DxfSubClass>())
+let dimensionRadiusDxfMap: DxfMap<DimensionRadius> =
+  dxfMap(Meta.memberGroups<DimensionRadius, DxfCodeValue, DxfValue, DxfSubClass>())
+let dimensionOrdinateDxfMap: DxfMap<DimensionOrdinate> =
+  dxfMap(Meta.memberGroups<DimensionOrdinate, DxfCodeValue, DxfValue, DxfSubClass>())
+let hatchDxfMap: DxfMap<Hatch> = dxfMap(Meta.memberGroups<Hatch, DxfCodeValue, DxfValue, DxfSubClass>())
+let rasterImageDxfMap: DxfMap<RasterImage> =
+  dxfMap(Meta.memberGroups<RasterImage, DxfCodeValue, DxfValue, DxfSubClass>())
+let wipeoutDxfMap: DxfMap<Wipeout> = dxfMap(Meta.memberGroups<Wipeout, DxfCodeValue, DxfValue, DxfSubClass>())
+let seqendDxfMap: DxfMap<Seqend> = dxfMap(Meta.memberGroups<Seqend, DxfCodeValue, DxfValue, DxfSubClass>())
+let insertDxfMap: DxfMap<Insert> = dxfMap(Meta.memberGroups<Insert, DxfCodeValue, DxfValue, DxfSubClass>())
+let leaderDxfMap: DxfMap<Leader> = dxfMap(Meta.memberGroups<Leader, DxfCodeValue, DxfValue, DxfSubClass>())
+let toleranceDxfMap: DxfMap<Tolerance> = dxfMap(Meta.memberGroups<Tolerance, DxfCodeValue, DxfValue, DxfSubClass>())
+let lineDxfMap: DxfMap<Line> = dxfMap(Meta.memberGroups<Line, DxfCodeValue, DxfValue, DxfSubClass>())
+let pointDxfMap: DxfMap<Point> = dxfMap(Meta.memberGroups<Point, DxfCodeValue, DxfValue, DxfSubClass>())
+let circleDxfMap: DxfMap<Circle> = dxfMap(Meta.memberGroups<Circle, DxfCodeValue, DxfValue, DxfSubClass>())
+let arcDxfMap: DxfMap<Arc> = dxfMap(Meta.memberGroups<Arc, DxfCodeValue, DxfValue, DxfSubClass>())
+let lwPolylineDxfMap: DxfMap<LwPolyline> = dxfMap(Meta.memberGroups<LwPolyline, DxfCodeValue, DxfValue, DxfSubClass>())
+let meshDxfMap: DxfMap<Mesh> = dxfMap(Meta.memberGroups<Mesh, DxfCodeValue, DxfValue, DxfSubClass>())
+let mLineDxfMap: DxfMap<MLine> = dxfMap(Meta.memberGroups<MLine, DxfCodeValue, DxfValue, DxfSubClass>())
+let regionDxfMap: DxfMap<Region> = dxfMap(Meta.memberGroups<Region, DxfCodeValue, DxfValue, DxfSubClass>())
+let solid3DDxfMap: DxfMap<Solid3D> = dxfMap(Meta.memberGroups<Solid3D, DxfCodeValue, DxfValue, DxfSubClass>())
+let bodyDxfMap: DxfMap<Body> = dxfMap(Meta.memberGroups<Body, DxfCodeValue, DxfValue, DxfSubClass>())
+let multiLeaderObjectContextDataDxfMap: DxfMap<MultiLeaderObjectContextData> =
+  dxfMap(Meta.memberGroups<MultiLeaderObjectContextData, DxfCodeValue, DxfValue, DxfSubClass>())
+let multiLeaderDxfMap: DxfMap<MultiLeader> =
+  dxfMap(Meta.memberGroups<MultiLeader, DxfCodeValue, DxfValue, DxfSubClass>())
+let vertex2DDxfMap: DxfMap<Vertex2D> = dxfMap(Meta.memberGroups<Vertex2D, DxfCodeValue, DxfValue, DxfSubClass>())
+let vertex3DDxfMap: DxfMap<Vertex3D> = dxfMap(Meta.memberGroups<Vertex3D, DxfCodeValue, DxfValue, DxfSubClass>())
+let polygonMeshVertexDxfMap: DxfMap<PolygonMeshVertex> =
+  dxfMap(Meta.memberGroups<PolygonMeshVertex, DxfCodeValue, DxfValue, DxfSubClass>())
+let vertexFaceMeshDxfMap: DxfMap<VertexFaceMesh> =
+  dxfMap(Meta.memberGroups<VertexFaceMesh, DxfCodeValue, DxfValue, DxfSubClass>())
+let vertexFaceRecordDxfMap: DxfMap<VertexFaceRecord> =
+  dxfMap(Meta.memberGroups<VertexFaceRecord, DxfCodeValue, DxfValue, DxfSubClass>())
+let polyline2DDxfMap: DxfMap<Polyline2D> = dxfMap(Meta.memberGroups<Polyline2D, DxfCodeValue, DxfValue, DxfSubClass>())
+let polyline3DDxfMap: DxfMap<Polyline3D> = dxfMap(Meta.memberGroups<Polyline3D, DxfCodeValue, DxfValue, DxfSubClass>())
+let polyfaceMeshDxfMap: DxfMap<PolyfaceMesh> =
+  dxfMap(Meta.memberGroups<PolyfaceMesh, DxfCodeValue, DxfValue, DxfSubClass>())
+let polygonMeshDxfMap: DxfMap<PolygonMesh> =
+  dxfMap(Meta.memberGroups<PolygonMesh, DxfCodeValue, DxfValue, DxfSubClass>())
+let shapeDxfMap: DxfMap<Shape> = dxfMap(Meta.memberGroups<Shape, DxfCodeValue, DxfValue, DxfSubClass>())
+let solidDxfMap: DxfMap<Solid> = dxfMap(Meta.memberGroups<Solid, DxfCodeValue, DxfValue, DxfSubClass>())
+let face3DDxfMap: DxfMap<Face3D> = dxfMap(Meta.memberGroups<Face3D, DxfCodeValue, DxfValue, DxfSubClass>())
+let tableContentDxfMap: DxfMap<TableContent> =
+  dxfMap(Meta.memberGroups<TableContent, DxfCodeValue, DxfValue, DxfSubClass>())
+let tableEntityDxfMap: DxfMap<TableEntity> =
+  dxfMap(Meta.memberGroups<TableEntity, DxfCodeValue, DxfValue, DxfSubClass>())
+let textEntityDxfMap: DxfMap<TextEntity> = dxfMap(Meta.memberGroups<TextEntity, DxfCodeValue, DxfValue, DxfSubClass>())
+let mTextDxfMap: DxfMap<MText> = dxfMap(Meta.memberGroups<MText, DxfCodeValue, DxfValue, DxfSubClass>())
+let attributeBaseDxfMap: DxfMap<AttributeBase> =
+  dxfMap(Meta.memberGroups<AttributeBase, DxfCodeValue, DxfValue, DxfSubClass>())
+let attributeEntityDxfMap: DxfMap<AttributeEntity> =
+  dxfMap(Meta.memberGroups<AttributeEntity, DxfCodeValue, DxfValue, DxfSubClass>())
+let attributeDefinitionDxfMap: DxfMap<AttributeDefinition> =
+  dxfMap(Meta.memberGroups<AttributeDefinition, DxfCodeValue, DxfValue, DxfSubClass>())
+let pdfUnderlayDxfMap: DxfMap<PdfUnderlay> =
+  dxfMap(Meta.memberGroups<PdfUnderlay, DxfCodeValue, DxfValue, DxfSubClass>())
+let unknownEntityDxfMap: DxfMap<UnknownEntity> =
+  dxfMap(Meta.memberGroups<UnknownEntity, DxfCodeValue, DxfValue, DxfSubClass>())
+let viewportDxfMap: DxfMap<Viewport> = dxfMap(Meta.memberGroups<Viewport, DxfCodeValue, DxfValue, DxfSubClass>())
+let groupDxfMap: DxfMap<Group> = dxfMap(Meta.memberGroups<Group, DxfCodeValue, DxfValue, DxfSubClass>())
+let imageDefinitionDxfMap: DxfMap<ImageDefinition> =
+  dxfMap(Meta.memberGroups<ImageDefinition, DxfCodeValue, DxfValue, DxfSubClass>())
+let imageDefinitionReactorDxfMap: DxfMap<ImageDefinitionReactor> =
+  dxfMap(Meta.memberGroups<ImageDefinitionReactor, DxfCodeValue, DxfValue, DxfSubClass>())
+let rasterVariablesDxfMap: DxfMap<RasterVariables> =
+  dxfMap(Meta.memberGroups<RasterVariables, DxfCodeValue, DxfValue, DxfSubClass>())
+let plotSettingsDxfMap: DxfMap<PlotSettings> =
+  dxfMap(Meta.memberGroups<PlotSettings, DxfCodeValue, DxfValue, DxfSubClass>())
+let layoutDxfMap: DxfMap<Layout> = dxfMap(Meta.memberGroups<Layout, DxfCodeValue, DxfValue, DxfSubClass>())
+let mLineStyleDxfMap: DxfMap<MLineStyle> = dxfMap(Meta.memberGroups<MLineStyle, DxfCodeValue, DxfValue, DxfSubClass>())
+let multiLeaderStyleDxfMap: DxfMap<MultiLeaderStyle> =
+  dxfMap(Meta.memberGroups<MultiLeaderStyle, DxfCodeValue, DxfValue, DxfSubClass>())
+let scaleDxfMap: DxfMap<Scale> = dxfMap(Meta.memberGroups<Scale, DxfCodeValue, DxfValue, DxfSubClass>())
+let dictionaryVariableDxfMap: DxfMap<DictionaryVariable> =
+  dxfMap(Meta.memberGroups<DictionaryVariable, DxfCodeValue, DxfValue, DxfSubClass>())
+let acdbPlaceHolderDxfMap: DxfMap<AcdbPlaceHolder> =
+  dxfMap(Meta.memberGroups<AcdbPlaceHolder, DxfCodeValue, DxfValue, DxfSubClass>())
+let bookColorDxfMap: DxfMap<BookColor> = dxfMap(Meta.memberGroups<BookColor, DxfCodeValue, DxfValue, DxfSubClass>())
+let sortEntitiesTableDxfMap: DxfMap<SortEntitiesTable> =
+  dxfMap(Meta.memberGroups<SortEntitiesTable, DxfCodeValue, DxfValue, DxfSubClass>())
+let tableStyleDxfMap: DxfMap<TableStyle> = dxfMap(Meta.memberGroups<TableStyle, DxfCodeValue, DxfValue, DxfSubClass>())
+let pdfUnderlayDefinitionDxfMap: DxfMap<PdfUnderlayDefinition> =
+  dxfMap(Meta.memberGroups<PdfUnderlayDefinition, DxfCodeValue, DxfValue, DxfSubClass>())
+let xRecordDxfMap: DxfMap<XRecord> = dxfMap(Meta.memberGroups<XRecord, DxfCodeValue, DxfValue, DxfSubClass>())
+let dimensionStyleDxfMap: DxfMap<DimensionStyle> =
+  dxfMap(Meta.memberGroups<DimensionStyle, DxfCodeValue, DxfValue, DxfSubClass>())
+let layerDxfMap: DxfMap<Layer> = dxfMap(Meta.memberGroups<Layer, DxfCodeValue, DxfValue, DxfSubClass>())
+let lineTypeDxfMap: DxfMap<LineType> = dxfMap(Meta.memberGroups<LineType, DxfCodeValue, DxfValue, DxfSubClass>())
+let textStyleDxfMap: DxfMap<TextStyle> = dxfMap(Meta.memberGroups<TextStyle, DxfCodeValue, DxfValue, DxfSubClass>())
+let viewDxfMap: DxfMap<View> = dxfMap(Meta.memberGroups<View, DxfCodeValue, DxfValue, DxfSubClass>())
+let uCSDxfMap: DxfMap<UCS> = dxfMap(Meta.memberGroups<UCS, DxfCodeValue, DxfValue, DxfSubClass>())
+let vPortDxfMap: DxfMap<VPort> = dxfMap(Meta.memberGroups<VPort, DxfCodeValue, DxfValue, DxfSubClass>())
+let viewportEntityHeaderDxfMap: DxfMap<ViewportEntityHeader> =
+  dxfMap(Meta.memberGroups<ViewportEntityHeader, DxfCodeValue, DxfValue, DxfSubClass>())

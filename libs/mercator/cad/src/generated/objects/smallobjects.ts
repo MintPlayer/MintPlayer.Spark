@@ -5,6 +5,7 @@ import { Color, colorByBlock } from "../color";
 import { NonGraphicalObject } from "../cadobject";
 import { Entity } from "../entities/entity";
 import { BlockRecord } from "../blocks/blockrecord";
+import { DxfCodeValue, DxfSubClass } from "../attributes";
 export let sortEntitiesTableEntryName: string = "ACAD_SORTENTS";
 export let scaleDefaultName: string = "1:1";
 export class Scale extends NonGraphicalObject {

@@ -17,6 +17,7 @@ import { CadValue, CadValueObject } from "../cadvalue"
 import { BlockRecord } from "../blocks/blockrecord"
 import { TableContentFormat, TableCellStyle, TableStyle, defaultTableStyle } from "../objects/tablestyle"
 import { Insert } from "./insert"
+import { DxfCodeValue, DxfReferenceType, DxfSubClass } from "../attributes"
 
 // The DXF name of a table (ACadSharp's DxfFileToken.EntityTable).
 let tableDxfName: string = "ACAD_TABLE"
@@ -167,20 +168,20 @@ class TableCellContentGeometry {
 
 // A range of merged cells.
 class TableCellRange {
-  // DXF 93.
+  [DxfCodeValue([93])]
   var bottomRowIndex: i32 = 0
-  // DXF 92.
+  [DxfCodeValue([92])]
   var leftColumnIndex: i32 = 0
-  // DXF 94.
+  [DxfCodeValue([94])]
   var rightColumnIndex: i32 = 0
-  // DXF 91.
+  [DxfCodeValue([91])]
   var topRowIndex: i32 = 0
 }
 
 // One content of a cell: a value, a field or a block.
 class TableCellContent {
   let cadValue: CadValue = CadValue()
-  // DXF 90.
+  [DxfCodeValue([90])]
   var contentType: TableCellContentType = TableCellContentType.Unknown
   let format: TableContentFormat = TableContentFormat()
 }
@@ -194,36 +195,37 @@ fn makeBlockCellContent(block: BlockRecord): TableCellContent {
 
 // A cell of a table.
 class TableCell {
-  // DXF 174.
+  [DxfCodeValue([174])]
   var autoFit: bool = false
-  // DXF 144.
+  [DxfCodeValue([144])]
   var blockScale: f64 = 0.0
-  // DXF 176.
+  [DxfCodeValue([176])]
   var borderHeight: i32 = 0
-  // DXF 175.
+  [DxfCodeValue([175])]
   var borderWidth: i32 = 0
   let contents: List<TableCellContent> = List<TableCellContent>()
-  // DXF 91.
+  [DxfCodeValue([91])]
   var customData: i32 = 0
   let customDataCollection: List<TableCustomDataEntry> = List<TableCustomDataEntry>()
-  // DXF 172.
+  [DxfCodeValue([172])]
   var edgeFlags: i16 = 0i16
   var geometry: TableCellContentGeometry? = null
-  // DXF 92.
+  [DxfCodeValue([92])]
   var hasLinkedData: bool = false
-  // DXF 173.
+  [DxfCodeValue([173])]
   var mergedValue: bool = false
   // In radians (DXF 145).
+  [DxfCodeValue([145], DxfReferenceType.IsAngle)]
   var rotation: f64 = 0.0
-  // DXF 90.
+  [DxfCodeValue([90])]
   var stateFlags: TableCellStateFlags = TableCellStateFlags.None
   var style: TableCellStyle? = null
   let styleOverride: TableCellStyle = TableCellStyle()
-  // DXF 300.
+  [DxfCodeValue([300])]
   var toolTip: string = ""
-  // DXF 171.
+  [DxfCodeValue([171])]
   var type: CellType = CellType.Unknown
-  // DXF 178.
+  [DxfCodeValue([178])]
   var virtualEdgeFlag: i16 = 0i16
 
   // The cell's one content; null when it has none or more than one.
@@ -242,46 +244,50 @@ abstract class TableComponent {
   let cells: List<TableCell> = List<TableCell>()
   var cellStyle: TableCellStyle? = null
   let cellStyleOverride: TableCellStyle = TableCellStyle()
-  // DXF 90.
+  [DxfCodeValue([90])]
   var customData: i32 = 0
   let customDataCollection: List<TableCustomDataEntry> = List<TableCustomDataEntry>()
 }
 
 // A column of a table.
 class TableColumn : TableComponent {
-  // DXF 300.
+  [DxfCodeValue([300])]
   var name: string = ""
-  // DXF 142.
+  [DxfCodeValue([142])]
   var width: f64 = 1.0
 }
 
 // A row of a table.
 class TableRow : TableComponent {
-  // DXF 141.
+  [DxfCodeValue([141])]
   var height: f64 = 1.0
 }
 
 // Data linked into a drawing.
+[DxfSubClass("AcDbLinkedData")]
 abstract class LinkedData : NonGraphicalObject {
-  // DXF 300.
+  [DxfCodeValue([300])]
   var description: string = ""
 }
 
 // Linked data in rows and columns.
+[DxfSubClass("AcDbLinkedTableData")]
 abstract class LinkedTableData : LinkedData {
   let columns: List<TableColumn> = List<TableColumn>()
   let rows: List<TableRow> = List<TableRow>()
 }
 
 // Table data with cell styles and merged cells.
+[DxfSubClass("AcDbFormattedTableData")]
 abstract class FormattedTableData : LinkedTableData {
   let cellStyleOverride: TableCellStyle = TableCellStyle()
   let mergedCellRanges: List<TableCellRange> = List<TableCellRange>()
 }
 
 // The content of a table: its rows, columns and style.
+[DxfSubClass("AcDbTableContent")]
 class TableContent : FormattedTableData {
-  // DXF 340.
+  [DxfCodeValue([340], DxfReferenceType.Handle)]
   var style: TableStyle = defaultTableStyle()
   var styleOverride: TableStyle? = null
 
@@ -290,25 +296,26 @@ class TableContent : FormattedTableData {
 }
 
 // A table: a block reference whose block draws the table, and the table content it was drawn from.
+[DxfSubClass("AcDbTable")]
 class TableEntity : Insert {
   let breakData: TableBreakData = TableBreakData()
   let breakRowRanges: List<TableBreakRowRange> = List<TableBreakRowRange>()
   let content: TableContent = TableContent()
   // ACadSharp's HasBreadData.
   var hasBreakData: bool = false
-  // DXF 11.
+  [DxfCodeValue([11, 21, 31])]
   var horizontalDirection: XYZ = xyzZero
-  // DXF 94.
+  [DxfCodeValue([94])]
   var overrideBorderColor: bool = false
-  // DXF 95.
+  [DxfCodeValue([95])]
   var overrideBorderLineWeight: bool = false
-  // DXF 96.
+  [DxfCodeValue([96])]
   var overrideBorderVisibility: bool = false
-  // DXF 93.
+  [DxfCodeValue([93])]
   var overrideFlag: bool = false
-  // DXF 90.
+  [DxfCodeValue([90])]
   var valueFlag: i32 = 0
-  // DXF 280.
+  [DxfCodeValue([280])]
   var version: i16 = 0i16
 
   override fn objectType(): ObjectType => ObjectType.UNLISTED
@@ -322,7 +329,7 @@ class TableEntity : Insert {
 
   fn cellStyleOverride(): TableCellStyle => this.content.cellStyleOverride
 
-  // DXF 342.
+  [DxfCodeValue([342], DxfReferenceType.Handle)]
   var style: TableStyle {
     get => this.content.style
     set(value) {

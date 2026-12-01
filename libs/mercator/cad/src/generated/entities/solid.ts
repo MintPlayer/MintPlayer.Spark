@@ -3,6 +3,7 @@
 import { ObjectType } from "../types";
 import { XYZ, axisZ, xyzZero } from "../math/points";
 import { Entity } from "./entity";
+import { DxfCodeValue, DxfSubClass } from "../attributes";
 export type InvisibleEdgeFlags = number;
 export const InvisibleEdgeFlags = { None: 0, First: 1, Second: 2, Third: 4, Fourth: 8 };
 export let face3DDxfName: string = "3DFACE";

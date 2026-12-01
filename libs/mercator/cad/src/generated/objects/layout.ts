@@ -6,6 +6,7 @@ import { NonGraphicalObject } from "../cadobject";
 import { OrthographicType, ShadePlotMode, UCS } from "../tables/views";
 import { BlockRecord } from "../blocks/blockrecord";
 import { Viewport } from "../entities/viewport";
+import { DxfCodeValue, DxfReferenceType, DxfSubClass } from "../attributes";
 export type PlotFlags = number;
 export const PlotFlags = { None: 0, PlotViewportBorders: 1, ShowPlotStyles: 2, PlotCentered: 4, PlotHidden: 8, UseStandardScale: 16, PlotPlotStyles: 32, ScaleLineweights: 64, PrintLineweights: 128, DrawViewportsFirst: 512, ModelType: 1024, UpdatePaper: 2048, ZoomToPaperOnUpdate: 4096, Initializing: 8192, PrevPlotInit: 16384 };
 export type PlotRotation = number;

@@ -60,8 +60,15 @@ function dxfValues(value: DxfValue): (number | string)[] | null {
       return [value.value.day + value.value.milliseconds / 86_400_000];
     case 'DxfSpan':
       return [value.value.days + value.value.milliseconds / 86_400_000];
-    default:
+    case 'DxfReal':
+    case 'DxfShort':
+    case 'DxfUShort':
+    case 'DxfInt':
+    case 'DxfHandle':
+    case 'DxfByte':
       return [value.value];
+    default:
+      throw new Error(`No header member is a ${value.tag}.`);
   }
 }
 

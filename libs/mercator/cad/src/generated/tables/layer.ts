@@ -5,6 +5,7 @@ import { Color, colorDefault } from "../color";
 import { LineWeightType } from "../lineweight";
 import { StandardFlags, TableEntry } from "../cadobject";
 import { LineType } from "./linetype";
+import { DxfCodeValue, DxfReferenceType, DxfSubClass } from "../attributes";
 export type LayerFlags = number;
 export const LayerFlags = { None: 0, Frozen: 1, FrozenNewViewports: 2, Locked: 4, XrefDependent: 16, XrefResolved: 32, Referenced: 64 };
 export class Layer extends TableEntry {

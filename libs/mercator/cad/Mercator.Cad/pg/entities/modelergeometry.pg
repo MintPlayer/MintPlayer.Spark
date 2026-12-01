@@ -18,6 +18,7 @@ import { ObjectType } from "../types"
 import { XYZ, xyzZero } from "../math/points"
 import { Color, colorByBlock } from "../color"
 import { Entity } from "./entity"
+import { DxfCodeValue, DxfSubClass } from "../attributes"
 
 // The GUID of a modeler geometry that has none.
 let emptyGuid: string = "00000000-0000-0000-0000-000000000000"
@@ -143,12 +144,14 @@ class ModelerSilhouette {
 }
 
 // An entity the ACIS modeler describes: its SAT (text) or SAB (binary) data, and the wireframe a DWG may keep with it.
+[DxfSubClass("AcDbModelerGeometry")]
 abstract class ModelerGeometry : Entity {
   // The ACIS data, decoded; null when there are none (an R2013+ DWG keeps them elsewhere).
   var acisData: Bytes? = null
   // DXF 2 (R2013+).
+  [DxfCodeValue([2])]
   var guid: string = emptyGuid
-  // DXF 70.
+  [DxfCodeValue([70])]
   var modelerFormatVersion: i16 = 1i16
   // The wireframe's point (0,0,0 when the DWG has none).
   var point: XYZ = xyzZero
@@ -181,6 +184,7 @@ class Region : ModelerGeometry {
 }
 
 // A 3DSOLID. Its history object (DXF 350, R2007+) is not kept, as in ACadSharp.
+[DxfSubClass("AcDb3dSolid")]
 class Solid3D : ModelerGeometry {
   override fn objectType(): ObjectType => ObjectType.SOLID3D
   override fn objectName(): string => "3DSOLID"

@@ -9,23 +9,25 @@ import { LineWeightType } from "../lineweight"
 import { CadObject } from "../cadobject"
 import { Layer } from "../tables/layer"
 import { LineType } from "../tables/linetype"
+import { DxfCodeValue, DxfReferenceType, DxfSubClass } from "../attributes"
 
 // The line type scale of a new entity.
 let entityDefaultLineTypeScale: f64 = 1.0
 
+[DxfSubClass("AcDbEntity")]
 abstract class Entity : CadObject {
-  // DXF 62 and 420.
+  [DxfCodeValue([62, 420])]
   var color: Color = colorByLayer
-  // DXF 60.
+  [DxfCodeValue([60])]
   var isInvisible: bool = false
-  // DXF 8.
+  [DxfCodeValue([8], DxfReferenceType.Name)]
   var layer: Layer? = null
-  // DXF 6.
+  [DxfCodeValue([6], DxfReferenceType.Name)]
   var lineType: LineType? = null
-  // DXF 48.
+  [DxfCodeValue([48])]
   var lineTypeScale: f64 = entityDefaultLineTypeScale
-  // DXF 370.
+  [DxfCodeValue([370])]
   var lineWeight: LineWeightType = LineWeightType.ByLayer
-  // DXF 440.
+  [DxfCodeValue([440])]
   var transparency: Transparency = transparencyByLayer
 }

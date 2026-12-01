@@ -6,29 +6,34 @@ import { ObjectType } from "../types"
 import { XYZ, axisZ, xyzZero } from "../math/points"
 import { TextStyle } from "../tables/textstyle"
 import { Entity } from "./entity"
+import { DxfCodeValue, DxfReferenceType, DxfSubClass } from "../attributes"
 
 // The DXF name.
 let shapeDxfName: string = "SHAPE"
 
 // A shape of a shape file.
+[DxfSubClass("AcDbShape")]
 class Shape : Entity {
-  // DXF 10.
+  [DxfCodeValue([10, 20, 30])]
   var insertionPoint: XYZ = xyzZero
-  // DXF 210.
+  [DxfCodeValue([210, 220, 230])]
   var normal: XYZ = axisZ
   // In radians (DXF 51).
+  [DxfCodeValue([51], DxfReferenceType.IsAngle)]
   var obliqueAngle: f64 = 0.0
-  // DXF 41.
+  [DxfCodeValue([41])]
   var relativeXScale: f64 = 1.0
   // In radians (DXF 50).
+  [DxfCodeValue([50], DxfReferenceType.IsAngle)]
   var rotation: f64 = 0.0
   // The shape's number in its file; a DWG stores the number, a DXF the shape's name (DXF 2).
   var shapeIndex: u16 = 0u16
   // The text style of the shape file.
+  [DxfCodeValue([2], DxfReferenceType.Name)]
   var shapeStyle: TextStyle? = null
-  // DXF 40.
+  [DxfCodeValue([40])]
   var size: f64 = 1.0
-  // DXF 39.
+  [DxfCodeValue([39])]
   var thickness: f64 = 0.0
 
   override fn objectType(): ObjectType => ObjectType.SHAPE

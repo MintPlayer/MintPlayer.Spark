@@ -5,6 +5,7 @@ import { UnitsType } from "../units";
 import { XYZ, xyzZero } from "../math/points";
 import { TableEntry } from "../cadobject";
 import { Entity } from "../entities/entity";
+import { DxfCodeValue, DxfReferenceType, DxfSubClass } from "../attributes";
 export type BlockTypeFlags = number;
 export const BlockTypeFlags = { None: 0, Anonymous: 1, NonConstantAttributeDefinitions: 2, XRef: 4, XRefOverlay: 8, XRefDependent: 16, XRefResolved: 32, Referenced: 64 };
 export class Block extends Entity {

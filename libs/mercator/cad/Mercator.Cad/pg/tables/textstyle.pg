@@ -3,6 +3,7 @@
 import { ObjectType } from "../types"
 import { StandardFlags, TableEntry } from "../cadobject"
 import { TextMirrorFlag } from "../entities/entityenums"
+import { DxfCodeValue, DxfReferenceType, DxfSubClass } from "../attributes"
 
 // A text style's flags (DXF 70), the standard flags with two of its own.
 enum StyleFlags {
@@ -15,19 +16,27 @@ enum StyleFlags {
 }
 
 // A text style, or a shape file when IsShape is set.
+[DxfSubClass("AcDbTextStyleTableRecord")]
 class TextStyle : TableEntry {
   // The font file (DXF 3).
+  [DxfCodeValue([3])]
   var filename: string = ""
   // The big font file, for Asian characters (DXF 4).
+  [DxfCodeValue([4])]
   var bigFontFilename: string = ""
   // The fixed text height, 0 when the height is not fixed (DXF 40).
+  [DxfCodeValue([40])]
   var height: f64 = 0.0
   // The height last used (DXF 42).
+  [DxfCodeValue([42])]
   var lastHeight: f64 = 0.0
+  [DxfCodeValue([71])]
   var mirrorFlag: TextMirrorFlag = TextMirrorFlag.None
   // The oblique angle in radians (DXF 50).
+  [DxfCodeValue([50], DxfReferenceType.IsAngle)]
   var obliqueAngle: f64 = 0.0
   // The width factor (DXF 41).
+  [DxfCodeValue([41])]
   var width: f64 = 1.0
 
   constructor(name: string = "") {
