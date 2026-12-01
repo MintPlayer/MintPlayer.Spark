@@ -46,9 +46,11 @@
 // - An XRECORD handle written as hexadecimal text fails past 53 bits, where ACadSharp's takes 64.
 // - A layout's list of viewport handles is read and not kept yet (its last active viewport is), nor are the plot view
 //   and visual style of plot settings.
-// - Proxy graphics are read past. Book colors, materials, plot styles, visual styles, the layer's control and plot
-//   style handles, a block's insert handles and the multileader data of an attribute are read and dropped, as are
-//   the model and paper space lists of the entities (which ACadSharp's DWG builder does not use either).
+// - Proxy graphics are read past. Book colors, materials, plot styles, visual styles, the layer's control handle, a
+//   block's insert handles and the multileader data of an attribute are read and dropped, as are the model and paper
+//   space lists of the entities (which ACadSharp's DWG builder does not use either).
+// - A layer's plot style handle is its PlotStyleName, as ACadSharp's DXF reader sets it from DXF 390; ACadSharp's DWG
+//   reader drops it. The DXF twins give the DWG's handle.
 // - An object that fails gets an Error notification ending with the exception's message, since a notification has
 //   no exception attached. A LWPOLYLINE that fails says the message instead of the exception's type.
 // - Text read from an absent string stream is "", as ACadSharp's merged reader gives it; ACadSharp's plain text
@@ -1057,8 +1059,7 @@ class DwgObjectReader {
     // The layer control object.
     this.handleReference()
     if this.r2000Plus {
-      // The plot style.
-      this.handleReference()
+      layer.plotStyleName = this.handleReference()
     }
     if this.r2007Plus {
       // The material.

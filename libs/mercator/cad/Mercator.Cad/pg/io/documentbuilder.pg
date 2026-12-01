@@ -89,6 +89,17 @@ class ExtendedDataTemplate {
   }
 }
 
+// The extended data of one application, by the application's name, as a DXF names it.
+class ExtendedDataByNameTemplate {
+  let appName: string
+  let records: List<ExtendedDataRecord>
+
+  constructor(appName: string, records: List<ExtendedDataRecord>) {
+    this.appName = appName
+    this.records = records
+  }
+}
+
 // CadTemplate: an object and the handles it refers to.
 open class CadTemplate {
   let cadObject: CadObject
@@ -99,6 +110,9 @@ open class CadTemplate {
   var reactorHandles: List<i53>? = null
   // The extended data by application, in the order read; null while there is none.
   var extendedData: List<ExtendedDataTemplate>? = null
+  // EDataTemplateByAppName: the DXF's extended data, by application name, each name once (the DXF reader throws for
+  // a second); null while there is none.
+  var extendedDataByName: List<ExtendedDataByNameTemplate>? = null
   var hasDsBinaryData: bool = false
   private var built: bool = false
 
@@ -176,6 +190,18 @@ open class CadTemplate {
           this.cadObject.addExtendedData(ExtendedData(app, item.records))
         } else {
           builder.notify(NotificationType.Warning, "AppId in extended data with handle ${item.appHandle} not found")
+        }
+      }
+    }
+    let byName = this.extendedDataByName
+    if byName != null {
+      for item in byName {
+        let app = builder.appIds.get(item.appName)
+        if app != null {
+          this.cadObject.addExtendedData(ExtendedData(app, item.records))
+        } else {
+          // ACadSharp's message, which says handle where it prints the name.
+          builder.notify(NotificationType.Warning, "AppId in extended data with handle ${item.appName} not found")
         }
       }
     }
@@ -1084,6 +1110,8 @@ class CadBlockRecordTemplate : CadTableEntryTemplate {
 class CadLayerTemplate : CadTableEntryTemplate {
   let layer: Layer
   var lineTypeHandle: i53? = null
+  // The DXF names the line type (DXF 6).
+  var lineTypeName: string = ""
 
   constructor(layer: Layer) {
     super(layer)
@@ -1092,7 +1120,7 @@ class CadLayerTemplate : CadTableEntryTemplate {
 
   override fn buildCore(builder: CadDocumentBuilder) {
     super.buildCore(builder)
-    let lineType = builder.lineTypeReference(this.lineTypeHandle, "", this.layer)
+    let lineType = builder.lineTypeReference(this.lineTypeHandle, this.lineTypeName, this.layer)
     if lineType != null {
       this.layer.lineType = lineType
     } else {
@@ -1135,6 +1163,8 @@ class CadLineTypeTemplate : CadTableEntryTemplate {
 class CadDimensionStyleTemplate : CadTableEntryTemplate {
   let dimensionStyle: DimensionStyle
   var textStyleHandle: i53? = null
+  // DxfFlagsAssigned: the DXF reader has passed the record's first DXF 70.
+  var dxfFlagsAssigned: bool = false
   var lineTypeHandle: i53? = null
   var lineTypeExt1Handle: i53? = null
   var lineTypeExt2Handle: i53? = null

@@ -4,7 +4,8 @@
 // Where ACadSharp differs:
 // - The whole file is one Bytes buffer, and the notifications come back with the document, in the order they were
 //   raised; ACadSharp reads a stream and raises them as events.
-// - The TABLES, BLOCKS, ENTITIES, OBJECTS and ACDSDATA sections are skipped for now; their readers come next.
+// - The BLOCKS, ENTITIES, OBJECTS and ACDSDATA sections are skipped for now; their readers come next. No data
+//   storage is built (BuildDataStorage).
 // - A header variable whose values the next variable cuts short keeps its value, with the warning. ACadSharp sets a
 //   one-value variable to 0, false or null there, and warns for a point.
 // - The unsupported-version error names the version as ACadSharp's enum prints it, AC1009.
@@ -25,8 +26,10 @@ import { CadDocument } from "../../document"
 import { CodePage, codePageFromName, findEncoding } from "../../text/codepages"
 import { Notification, NotificationType } from "../notification"
 import { DxfValue, headerVariable } from "./dxfmap"
+import { DxfDocumentBuilder } from "./dxfdocumentbuilder"
+import { DxfTablesSectionReader } from "./dxftablesreader"
 import {
-  DxfBinaryReader, DxfBinaryReaderAC1009, DxfStreamReader, DxfTextReader, DxfValueKind, isBinaryDxf
+  DxfBinaryReader, DxfBinaryReaderAC1009, DxfStreamReader, DxfTextReader, DxfValueKind, dxfByte, isBinaryDxf
 } from "./dxfstreamreader"
 
 // What readDxf gives: the document, and what was reported while reading it.
@@ -54,11 +57,24 @@ class DxfReader {
   // IsBinary.
   fn isBinary(): bool => isBinaryDxf(this.data)
 
-  // Read: the sections in the order the file has them, up to EOF.
+  // Read: the sections in the order the file has them, up to EOF, then the document built from what they held. A
+  // TABLE outside the TABLES section (a non-standard file) is read where it is.
   fn read(): CadDocument {
     let document = CadDocument()
     let reader = this.streamReader()
+    let builder = DxfDocumentBuilder(this.version, document, this.notifications)
+    let orphanTables = List<DxfTablesSectionReader>()
     while reader.valueAsString() != "EOF" {
+      if reader.valueAsString() == "TABLE" {
+        if orphanTables.count == 0 {
+          this.notify("Non-standard DXF: TABLE entry found outside of a TABLES section. Attempting recovery.",
+            NotificationType.Warning)
+          orphanTables.add(DxfTablesSectionReader(reader, builder))
+        }
+        // Up to its ENDTAB, which the loop passes over as any group outside a section.
+        orphanTables[0].readTable()
+        continue
+      }
       if reader.valueAsString() != "SECTION" {
         reader.readNext()
         continue
@@ -67,19 +83,23 @@ class DxfReader {
       let section = reader.valueAsString()
       if section == "HEADER" {
         document.header = this.readHeader()
+        // Handle 0 belongs to the document: a seed of 0 would hand it out again.
         if document.header.handleSeed == 0 {
           document.header.handleSeed = 1
         }
+        builder.initialHandSeed = document.header.handleSeed
       } else if section == "CLASSES" {
         this.readClasses(document.classes)
-      } else if section == "TABLES" || section == "BLOCKS" || section == "ENTITIES" || section == "OBJECTS"
-        || section == "ACDSDATA" {
+      } else if section == "TABLES" {
+        DxfTablesSectionReader(this.goToSection("TABLES"), builder).read()
+      } else if section == "BLOCKS" || section == "ENTITIES" || section == "OBJECTS" || section == "ACDSDATA" {
         this.skipSection(reader)
       } else {
         this.notify("Section not implemented ${section}", NotificationType.NotImplemented)
       }
       reader.readNext()
     }
+    builder.buildDocument()
     return document
   }
 
@@ -303,14 +323,6 @@ fn headerValue(current: DxfValue, reader: DxfStreamReader): DxfValue => match cu
   DxfDate(_) => DxfDate(julianDateFromDays(reader.valueAsDouble())),
   DxfSpan(_) => DxfSpan(elapsedTimeFromDays(reader.valueAsDouble())),
   _ => current
-}
-
-// Convert.ToByte.
-fn dxfByte(value: i32): u8 {
-  if value < 0 || value > 255 {
-    throw Error("Value was either too large or too small for an unsigned byte.")
-  }
-  return (u8)value
 }
 
 // CadUtils.FromJulianCalendar: the Julian day, and the time of day truncated to the millisecond.

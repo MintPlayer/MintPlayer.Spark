@@ -22,7 +22,38 @@ class Table<T: TableEntry> : CadObject {
   }
 
   override fn objectType(): ObjectType => this.kind
-  override fn objectName(): string => "TABLE"
+
+  // Each table class's ObjectName: the table's name in the DXF (LAYER), TABLE for none of those.
+  override fn objectName(): string {
+    if this.kind == ObjectType.APPID_CONTROL_OBJ {
+      return "APPID"
+    }
+    if this.kind == ObjectType.BLOCK_CONTROL_OBJ {
+      return "BLOCK_RECORD"
+    }
+    if this.kind == ObjectType.DIMSTYLE_CONTROL_OBJ {
+      return "DIMSTYLE"
+    }
+    if this.kind == ObjectType.LAYER_CONTROL_OBJ {
+      return "LAYER"
+    }
+    if this.kind == ObjectType.LTYPE_CONTROL_OBJ {
+      return "LTYPE"
+    }
+    if this.kind == ObjectType.STYLE_CONTROL_OBJ {
+      return "STYLE"
+    }
+    if this.kind == ObjectType.UCS_CONTROL_OBJ {
+      return "UCS"
+    }
+    if this.kind == ObjectType.VIEW_CONTROL_OBJ {
+      return "VIEW"
+    }
+    if this.kind == ObjectType.VPORT_CONTROL_OBJ {
+      return "VPORT"
+    }
+    return "TABLE"
+  }
 
   [DxfCodeValue([70], DxfReferenceType.Count)]
   let count: i32 => this.items.count

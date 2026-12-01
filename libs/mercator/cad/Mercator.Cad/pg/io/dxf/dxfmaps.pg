@@ -164,7 +164,7 @@ let layerDxfMap: DxfMap<Layer> = dxfMap(Meta.memberGroups<Layer, DxfCodeValue, D
 let lineTypeDxfMap: DxfMap<LineType> = dxfMap(Meta.memberGroups<LineType, DxfCodeValue, DxfValue, DxfSubClass>())
 let textStyleDxfMap: DxfMap<TextStyle> = dxfMap(Meta.memberGroups<TextStyle, DxfCodeValue, DxfValue, DxfSubClass>())
 let viewDxfMap: DxfMap<View> = dxfMap(Meta.memberGroups<View, DxfCodeValue, DxfValue, DxfSubClass>())
-let uCSDxfMap: DxfMap<UCS> = dxfMap(Meta.memberGroups<UCS, DxfCodeValue, DxfValue, DxfSubClass>())
+let ucsDxfMap: DxfMap<UCS> = dxfMap(Meta.memberGroups<UCS, DxfCodeValue, DxfValue, DxfSubClass>())
 let vPortDxfMap: DxfMap<VPort> = dxfMap(Meta.memberGroups<VPort, DxfCodeValue, DxfValue, DxfSubClass>())
 let viewportEntityHeaderDxfMap: DxfMap<ViewportEntityHeader> =
   dxfMap(Meta.memberGroups<ViewportEntityHeader, DxfCodeValue, DxfValue, DxfSubClass>())

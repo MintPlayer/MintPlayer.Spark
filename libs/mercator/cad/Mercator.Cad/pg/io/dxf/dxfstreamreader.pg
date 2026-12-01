@@ -37,6 +37,14 @@ enum DxfValueKind {
   Chunk = 7
 }
 
+// Convert.ToByte of an integer.
+fn dxfByte(value: i32): u8 {
+  if value < 0 || value > 255 {
+    throw Error("Value was either too large or too small for an unsigned byte.")
+  }
+  return (u8)value
+}
+
 // DxfReader.IsBinary: whether the data start with the binary sentinel.
 fn isBinaryDxf(data: Bytes): bool {
   let length = dxfBinarySentinel.len()

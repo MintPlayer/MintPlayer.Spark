@@ -109,6 +109,14 @@ class DxfMap<T> {
   let subClassNames: List<string> = List<string>()
 
   fn subClass(name: string): DxfClassMap<T>? => this.subClasses.get(name)
+
+  // The class's own marker (its SubclassMarker): the last subclass; empty for a map without one.
+  fn marker(): string {
+    if this.subClassNames.count == 0 {
+      return ""
+    }
+    return this.subClassNames[this.subClassNames.count - 1]
+  }
 }
 
 // DxfMap.Create: from the class up to CadObject. A class without a marker adds nothing; an empty subclass adds its

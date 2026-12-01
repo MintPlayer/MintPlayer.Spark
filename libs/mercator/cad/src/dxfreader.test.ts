@@ -6,6 +6,7 @@ import {
   DwgFileReader,
   DxfClassCollection,
   DxfValue,
+  Notification,
   NotificationType,
   headerVariable,
   headerVariableNames,
@@ -84,6 +85,22 @@ function same(actual: number | string, expected: number | string, name: string):
   return Math.abs(actual - expected) <= tolerance;
 }
 
+// What the build reports for a file without a TABLES or an OBJECTS section, after what reading it reported: each table
+// it did not find, in BuildTables' order, then the root dictionary. ACadSharp's DxfDocumentBuilder reports the same.
+const builtWithoutTables = [
+  ...['APPID', 'STYLE', 'LTYPE', 'LAYER', 'UCS', 'VIEW', 'BLOCK_RECORD', 'DIMSTYLE', 'VPORT'].map(name => [
+    NotificationType.Warning,
+    `Table ${name} not found in the document`,
+  ]),
+  [NotificationType.Warning, 'The root dictionary could not be found.'],
+];
+
+const messages = (notifications: Notification[]) => notifications.map(n => [n.type, n.message]);
+
+// The OBJECTS section is not read yet: the table entries' reactors and the root dictionary are not found.
+const objectsUnread = (n: Notification) =>
+  /^Reactor with handle \d+ not found$/.test(n.message) || n.message === 'The root dictionary could not be found.';
+
 function classRows(classes: DxfClassCollection): string[] {
   const rows: string[] = [];
   for (let i = 0; i < classes.count; i++) {
@@ -117,7 +134,7 @@ describe('DXF reader (dxfreader.pg, TypeScript build)', () => {
         '  0', 'EOF',
       ]),
     );
-    expect(notifications).toEqual([]);
+    expect(messages(notifications)).toEqual(builtWithoutTables);
     const header = document.header;
     expect(header.version).toBe(ACadVersion.AC1015);
     expect(header.versionString).toBe('AC1015');
@@ -150,9 +167,10 @@ describe('DXF reader (dxfreader.pg, TypeScript build)', () => {
         '  0', 'EOF',
       ]),
     );
-    expect(notifications.map(n => [n.type, n.message])).toEqual([
+    expect(messages(notifications)).toEqual([
       [NotificationType.Warning, 'Invalid value for header variable $CECOLOR | 300'],
       [NotificationType.Warning, 'Invalid value for header variable $EXTMAX | 1'],
+      ...builtWithoutTables,
     ]);
     expect(document.header.currentEntityColor.isByLayer).toBe(true);
     expect(document.header.angleBase).toBe(0.25);
@@ -171,7 +189,7 @@ describe('DXF reader (dxfreader.pg, TypeScript build)', () => {
         '  0', 'EOF',
       ]),
     );
-    expect(notifications).toEqual([]);
+    expect(messages(notifications)).toEqual(builtWithoutTables);
     // 66175 is 0x1027F; the flags are its low 16 bits.
     expect(classRows(document.classes)).toEqual([
       '500|ACDBDICTIONARYWDFLT|AcDbDictionaryWithDefault|ObjectDBX Classes|0|false|false',
@@ -196,7 +214,7 @@ describe('DXF reader (dxfreader.pg, TypeScript build)', () => {
     for (const twin of twins) {
       const file = readFileSync(join(samples!, `sample_${twin}_ascii.dxf`));
       const { document, notifications } = readDxf(file);
-      expect(notifications, twin).toEqual([]);
+      expect(notifications.filter(n => !objectsUnread(n)), twin).toEqual([]);
       expect(document.header.versionString, twin).toBe(twin);
       const expected = readDxfHeader(new TextDecoder(twin >= 'AC1021' ? 'utf-8' : 'windows-1252').decode(file));
       for (const name of headerVariableNames()) {
@@ -220,7 +238,7 @@ describe('DXF reader (dxfreader.pg, TypeScript build)', () => {
     for (const twin of twins) {
       const ascii = readDxf(readFileSync(join(samples!, `sample_${twin}_ascii.dxf`)));
       const binary = readDxf(readFileSync(join(samples!, `sample_${twin}_binary.dxf`)));
-      expect(binary.notifications, twin).toEqual([]);
+      expect(binary.notifications.filter(n => !objectsUnread(n)), twin).toEqual([]);
       // Each twin was saved on its own, the binary a second or two after the ASCII (2.001 s for R2007): the update
       // dates and the editing times differ by that, and each save has its own $VERSIONGUID and $HANDSEED.
       for (const name of headerVariableNames()) {

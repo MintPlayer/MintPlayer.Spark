@@ -7,6 +7,7 @@
 // - No BuildEntities (DxfReader.ReadEntities), and no CreateDefaults, which DxfReaderConfiguration leaves off.
 // - The warnings name the objects by their DXF names, where ACadSharp prints the templates' .NET type names.
 import { List } from "std.collections"
+import { ACadVersion } from "../../types"
 import { CadDictionary } from "../../cadobject"
 import { Entity } from "../../entities/entity"
 import { Seqend } from "../../entities/insert"
@@ -21,6 +22,8 @@ import {
 } from "../documentbuilder"
 
 class DxfDocumentBuilder : CadDocumentBuilder {
+  // The file's version: before R13 (AC1012) the groups have no subclass markers.
+  let version: ACadVersion
   // The ENTITIES section's entities that belong to model space.
   let modelSpaceEntities: List<Entity> = List<Entity>()
   // The *Model_Space record's template, once the TABLES section has read it.
@@ -28,8 +31,9 @@ class DxfDocumentBuilder : CadDocumentBuilder {
   // The templates whose owner is to be told about them (an insert's attributes, a polyline's vertices).
   let orphanTemplates: List<CadTemplate> = List<CadTemplate>()
 
-  constructor(document: CadDocument, notifications: List<Notification>) {
+  constructor(version: ACadVersion, document: CadDocument, notifications: List<Notification>) {
     super(document, notifications)
+    this.version = version
   }
 
   // BuildDocument: a *Model_Space record when the file has none, then the shared steps.

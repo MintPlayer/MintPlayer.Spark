@@ -72,4 +72,6 @@ export * from './generated/io/dxf/dxfstreamreader';
 export * from './generated/io/dxf/dxfmap';
 export * from './generated/io/dxf/dxfmaps';
 export * from './generated/io/dxf/dxfdocumentbuilder';
+export * from './generated/io/dxf/dxfsectionreader';
+export * from './generated/io/dxf/dxftablesreader';
 export * from './generated/io/dxf/dxfreader';
