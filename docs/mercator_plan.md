@@ -143,10 +143,29 @@ the stage (D25).
   - Also fixed: the DWG builder put DIMLDRBLK's block into `dimensionBlockName` (ACadSharp's defect); it is
     `arrowBlockName` now.
   - Polyglot#101 filed: a cross-namespace call in a C# string interpolation.
-  - **NEXT:**
-    - Me: the DXF reader's tables, blocks, entities and objects (the builder shared with the DWG reader), then the
-      writers, and S4's conformance.
-    - The owner: S13 on a phone (PRD §9 item 8), when they are ready.
+- 2026-12-01, ACadSharp's defects reported upstream (owner: "for decency", only those certainly genuine).
+  - ACadSharp master was still `4ef6c6a`. A throwaway console that references its csproj ran it on its own samples,
+    which `samples/sample_base/save_samples.lsp` saves from AutoCAD 2025. Every claim and every repro snippet was
+    checked that way first.
+  - Three of PRD §5.3's rows did not hold, and `a94b43ebd` corrects them: ACadSharp reads PDFDEFINITION right; it
+    drops a leader's DIMGAP, as we do; no sample tells the multileader style's 272/273 order.
+  - Filed: DomCR/ACadSharp#1434–#1439, and a comment on #1255 (MLINE, closed while master still has it). The owner
+    asked for "Authored by Claude Code" at the bottom of each issue. Recorded in `394744ec5`.
+- **NEXT:**
+  - Me: the DXF reader's remaining sections, in ACadSharp's order (`DxfReader.read`, `DxfSectionReaderBase` and its
+    subclasses, `DxfDocumentBuilder`):
+    1. Split the builder as ACadSharp does: a shared `CadDocumentBuilder` (templates by handle, table references,
+       BuildTables, the notifications) under `DwgDocumentBuilder` and `DxfDocumentBuilder`. The DWG tests must stay
+       green unchanged.
+    2. Put `DxfSubClass`, `DxfCodeValue` and `DxfCollectionCodeValue` on the model classes, as ACadSharp has them, and
+       read the groups through `Meta.memberGroups` (one group per class level, matched to its subclass marker), as
+       `dxfmap.pg` does for the header.
+    3. TABLES, then BLOCKS, ENTITIES and OBJECTS, with ACadSharp's per-type special cases and its orphan TABLE
+       recovery. `skipSection` goes when the last one lands.
+    4. Check: each twin's DXF reads to the same model as its DWG, allowing what PRD §5.3 lists as differences
+       between the twins.
+  - Then the writers, S4's conformance and the ACI palette's index 250.
+  - The owner: S13 on a phone (PRD §9 item 8), when they are ready.
 
 ## Stage 0: foundations and spikes (PR 1, `feat/mercator-stage-0`)
 
@@ -195,12 +214,17 @@ the stage (D25).
     - [x] batch 5: multileaders, images, wipeouts, PDF underlays, meshes, regions and 3D solids, tables (log,
           2026-11-30);
     - [x] R2007 (AC1021): its file header, LZ77 AC21 and Reed-Solomon (log, 2026-11-30);
-    - [ ] the DXF reader;
+    - [ ] the DXF reader (PRD §5.4):
+      - [x] batch 1: the stream readers (ASCII, binary, R12 binary), the version and encoding, the header and the classes
+            (`87febae3c`);
+      - [ ] the builder split, then the TABLES, BLOCKS, ENTITIES and OBJECTS sections (log, NEXT);
     - [ ] the DWG and DXF writers;
     - [ ] the ACI palette's index 250 (51,51,51), before the renderer uses it (PRD §5.3);
   - [ ] S4's findings as requirements, attributes with 66 and SEQEND included;
   - [ ] opaque round-tripping;
-  - [ ] every Polyglot gap filed as an issue there (#89–#99 so far, all worked around).
+  - [ ] every Polyglot gap filed as an issue there: #89–#99 are fixed in 0.10.9 and their workarounds are gone; #101 is
+        open and worked around.
+  - [x] ACadSharp's defects reported upstream: DomCR/ACadSharp#1434–#1439 and a comment on #1255 (PRD §5.3).
 - [ ] Conformance: both builds read the S4 corpus to the same model and write it back identically. `AcadRoundTripTests`
       and its golden move onto our library, and the ACadSharp package reference goes.
 - [ ] CI: ezdxf audits our DXF and LibreDWG's `dwgread` reads our DWG, as separate test tools (D9, D1).
