@@ -19,8 +19,6 @@
 // - A dimension's BlockReference bit (DXF 70's 32) is read from bit 1 of its flags, as the ODA specification has it;
 //   ACadSharp sets it on every dimension. A multiline's open/closed short is its DXF 71 flags; ACadSharp sets Closed
 //   alone for a closed one, HasVertices alone for an open one.
-// - R13–R14's DIMGAP of a leader is dropped, where ACadSharp writes it into the leader's style, which other entities
-//   share.
 // - A spline that the DWG keeps as fit data alone is read so: the control points AutoCAD computes from it (and writes
 //   to DXF) are not computed here.
 // - The readers are made once and moved to each object, where ACadSharp makes them per object: the S13 budget
@@ -29,12 +27,13 @@
 // - A view's and a viewport's mode has 16 when the fourth mode bit is clear, as the ODA specification and the DXF twins
 //   have it; ACadSharp sets 16 when the bit is set, and a viewport keeps the 16 of its default mode either way.
 // - A UCS, VIEW or VPORT with a blank name is not read, as ACadSharp's name setter throws; a VP_ENT_HDR's is kept.
-// - A multileader style's R2010+ attachments go top (DXF 273) first, then bottom (272), as the DXF twins have them;
-//   ACadSharp swaps the two. Its annotative bit (296) comes before the property changed bit (295): the S4 samples'
+// - A multileader style's R2010+ attachments go top (DXF 273) first, then bottom (272), as the ODA specification and
+//   ACadSharp's own comments have them; ACadSharp reads the first into bottom. The samples have the same value in
+//   both. Its annotative bit (296) comes before the property changed bit (295): the S4 samples'
 //   style named Annotative reads 296 = 1 so, in every version, where ACadSharp's order makes it not annotative.
 // - A DICTIONARYVAR keeps its schema number (DXF 280), which ACadSharp reads and drops.
 // - A PDF definition's file and page are read as every other string is, from the string stream in R2007+; ACadSharp
-//   reads them from the object stream.
+//   reads them from the object stream. Both give the samples' twins' values.
 // - A mesh's trailing count after its creases (an unknown BL) is read and dropped, as ACadSharp does.
 // - Modeler geometry with no ACIS data has null, where ACadSharp's is an empty array.
 // - A table keeps what ACadSharp's readers read and drop: a value's object (a handle value), a cell content's block
@@ -2803,8 +2802,8 @@ class DwgObjectReader {
       leader.annotationOffset = reader.read3BitDouble()
     }
     if this.r13_14Only {
-      // DIMGAP when the leader was made, times DIMSCALE. ACadSharp writes it into the style, which other entities
-      // share.
+      // DIMGAP when the leader was made, times DIMSCALE. ACadSharp writes it into the leader's own default style,
+      // which the builder then replaces, so it drops it too.
       reader.readBitDouble()
     }
     // The annotation's box, up to R2007: an R2010+ leader read so has a height of 1 and a width of 0 against its twin's

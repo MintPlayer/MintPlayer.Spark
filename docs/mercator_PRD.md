@@ -495,11 +495,9 @@ AC1032. `lz77ac21.test.ts` also checks the R2007 decompressor's branches on hand
 | R13–R14 dimension style | DIMTIH, DIMTOH, DIMSE1 and DIMSE2 each go one field off | each into its own field |
 | View and viewport mode | 16 when the fourth mode bit is set | 16 when it is clear, as the ODA specification and the twins have it |
 | Viewport (VPORT) | its named UCS goes into its base UCS | each into its own |
-| MLEADERSTYLE, R2010+ | text attachments bottom (272) first, then top (273) | top first, as the twins have them |
+| MLEADERSTYLE, R2010+ | text attachments bottom (272) first, then top (273), where its own comments, from the ODA specification, have top first | top first. Every sample has the same value in both, so the twins don't tell which is right. |
 | MLEADERSTYLE | property changed (295) before annotative (296) | annotative first: the samples' style named Annotative then reads 296 = 1 in every version |
 | MLINE flags | keeps Closed alone for a closed multiline and HasVertices alone for an open one, dropping the cap bits | the short as it is: sample MLINE 3A6 reads 5 (HasVertices and NoStartCaps), as its twin's 71 has it |
-| R13–R14 LEADER | writes the leader's DIMGAP into its dimension style, which other entities share | dropped |
-| PDFDEFINITION, R2007+ | reads its file name and page from the object stream, where R2007+ keeps no strings | from the string stream, as every other string. The AC1024–AC1032 samples' PDFDEFINITION matches its twin's DXF 1 and 2. |
 | Section and page maps | loops or misreads on a zero page size, a page past its section, duplicates, a negative size | refuses the file |
 | R2007 page and section buffers | sizes them through uint and int casts, which wrap past 2 GB | refuses a buffer past 2 GB. Reading past the end of the file still gives zeros, as ACadSharp's stream does. |
 | ACAD_TABLE | its readers drop the templates of a value's object, a cell's style override and a content's format, so their handles are never resolved, and its content template ignores a block content's block; a content's attribute template throws when built | resolved and kept; attributes read and not kept. sample_AC1024's table A35 cells 1,3 and 1,4 hold my_block and *U25, as the twin's 340 has them. |
