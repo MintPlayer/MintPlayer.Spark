@@ -4,9 +4,34 @@
   "sourceRoot": "libs/mercator/cad/src",
   "projectType": "library",
   "tags": ["scope:mercator"],
+  "implicitDependencies": ["Mercator.Cad"],
   "targets": {
+    "generate": {
+      "executor": "nx:run-commands",
+      "options": {
+        "command": "node tools/polyglot-generate.mjs libs/mercator/cad/Mercator.Cad"
+      },
+      "cache": true,
+      "inputs": [
+        "{workspaceRoot}/libs/mercator/cad/Mercator.Cad/pg/**/*",
+        "{workspaceRoot}/libs/mercator/cad/Mercator.Cad/pgconfig.json",
+        "{workspaceRoot}/libs/mercator/cad/Mercator.Cad/Mercator.Cad.csproj",
+        "{workspaceRoot}/tools/polyglot-generate.mjs"
+      ],
+      "outputs": ["{projectRoot}/src/generated"]
+    },
+    "build": {
+      "executor": "nx:run-commands",
+      "dependsOn": ["generate"],
+      "options": {
+        "command": "tsc -p tsconfig.json",
+        "cwd": "libs/mercator/cad"
+      },
+      "outputs": []
+    },
     "test": {
       "executor": "nx:run-commands",
+      "dependsOn": ["generate"],
       "options": {
         "command": "tsc -p tsconfig.json && vitest run --config vitest.config.ts --coverage",
         "cwd": "libs/mercator/cad"

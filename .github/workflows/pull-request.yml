@@ -85,17 +85,6 @@ jobs:
         chmod +x "$pg"
         "$pg" build --check --only typescript
 
-    # Mercator's DWG/DXF library (D9) is written once in libs/mercator/cad/Mercator.Cad/pg the same way: C# at build
-    # time, the TypeScript twin in libs/mercator/cad/src/generated committed. Check the twin like GS1's.
-    - name: Verify the generated Mercator CAD TypeScript is up to date
-      working-directory: libs/mercator/cad/Mercator.Cad
-      run: |
-        dotnet restore Mercator.Cad.csproj
-        ver=$(grep -oP 'Include="MintPlayer.Polyglot.MSBuild" Version="\K[^"]+' Mercator.Cad.csproj)
-        pg="${NUGET_PACKAGES:-$HOME/.nuget/packages}/mintplayer.polyglot.msbuild/$ver/tools/linux-x64/polyglot"
-        chmod +x "$pg"
-        "$pg" build --check --only typescript
-
     # vitest strips TypeScript without checking it, and the library build (ng-packagr) excludes the
     # spec files, so a type error in a spec was never reported anywhere: ten had built up in
     # ng-spark's specs (#460), one of them a fixture silently set to `undefined` because it named an

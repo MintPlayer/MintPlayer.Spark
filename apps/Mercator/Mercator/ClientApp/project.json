@@ -64,6 +64,7 @@
     },
     "serve": {
       "executor": "@nx/angular:dev-server",
+      "dependsOn": ["^generate"],
       "options": {
         "hmr": true
       },

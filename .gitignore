@@ -432,3 +432,7 @@ mail-pickup/
 # tools/SchemaGenerator on build. Never tracked: the published revisions are GitHub releases
 # tagged schemas/v{n}. Anchored, so nothing else named schemas/ is swallowed.
 /schemas/
+
+# Polyglot's TypeScript twins: generated files are never committed (owner, 2026-12-01). Each one is written by its
+# project's Nx `generate` target (tools/polyglot-generate.mjs), which the targets that read it depend on.
+/libs/mercator/cad/src/generated/
