@@ -289,30 +289,35 @@ the stage (D25).
     `dxf: r2010 table content`.
   - Checks: the Mercator CAD suite (13 files, 72 tests), `tsc` and `dotnet build Mercator.Cad` pass.
   - Committed: `70bab14e3` (code), `aeff3b401` (docs).
-- 2026-12-01, IN PROGRESS (WIP commit): the R2010+ table content's round-trip objects (owner: before the squash).
-  - Done: `dxftablecontentreader.pg` reads TABLECONTENT and TABLEGEOMETRY from R2010, each block stopping at its END or
-    the object's end. `readCadValue` moved to `DxfSectionReaderBase` and stops at a 0. `CadTableContentTemplate` and
-    `buildTableContentParts` are shared. `TableEntity.content` is a `var`, and the `TableGeometry` model is new.
-    `applyRoundTripTables` (documentbuilder.pg) embeds the content and gives the cells their geometry; the DXF
-    builder calls it from R2010.
+- 2026-12-01: the R2010+ table content's round-trip objects, read before the squash as the owner asked. The work in
+  progress was pushed as `c868e1c8e` (draft PR #732, based on `feat/mercator-stage-0`); the rest is in the commit
+  after it. PRD §5.4, "The table content from R2010".
+  - The DXF: `dxftablecontentreader.pg` reads TABLECONTENT, TABLEGEOMETRY and CELLSTYLEMAP from R2010, each block
+    stopping at its END or the object's end. `readCadValue` moved to `DxfSectionReaderBase` and stops at a 0.
+  - Shared: `CadTableContentTemplate` and `buildTableContentParts`. `TableEntity.content` is a `var`, and
+    `TableGeometry` and `CellStyleMap` are new models. `applyRoundTripTables` (documentbuilder.pg) embeds the content
+    and gives the cells their geometry; both builders call it.
   - Found: every DWG twin holds the same ACAD_XREC_ROUNDTRIP records and its own TABLECONTENT/TABLEGEOMETRY objects
-    (sample_AC1024: 1863/1864). The DWG table's own (native) content differs from the round-trip content in two ways:
-    - a multi-content cell is one anonymous block (a35 cell (1,4): `*U25` = MTEXT "Cell with 2 blocks" plus two
+    (sample_AC1024: 1863/1864). The DWG table's own content differs from the round-trip one in two ways:
+    - a multi-content cell is one anonymous block (A35 cell 1,4: `*U25` = MTEXT "Cell with 2 blocks" plus two
       my_block inserts; the round-trip has the three contents);
     - merge-covered cells (528 rows 4–5) keep an empty value content.
-    So the DWG reader applies its round-trip objects too: `readTableContentObject`, `readTableGeometry`, and
-    `readTableContent` taking a `CadTableContentTemplate`.
-  - NOT working yet: the DWG's references to 1863/1864 are still "not found". Check the DWG classes' DXF names for
-    those objects; they may not be TABLECONTENT/TABLEGEOMETRY.
-  - Left:
-    - the DWG round-trip read;
-    - CELLSTYLEMAP for the table style (the rows' `cellStyle`, 33 leaves; `format: r2010 cell styles`);
-    - colour "None": the DXF's 62=257 against the DWG's CMC 0xC8 read as true-colour black 0x40000000, so
-      `Color.fromCmValue` should map method 0xC8 to 257;
-    - the tallies in `dxfdocument.test.ts`, `dxfreader.test.ts` (families) and `dxfobjects.test.ts`;
-    - the full suite, `tsc`, `dotnet build`.
-  - The probe `libs/mercator/cad/src/zz-tc.test.ts` is untracked: run with `-t "rt|tc|geom"` and `PROBE_OUT`; delete it
-    before the final commit.
+  - So the DWG reader applies its round-trip objects too (`readTableContentObject`, `readTableGeometry`). It reaches
+    them by enqueuing an XRecord's object handles, which were read from its data and never queued (ACadSharp's
+    defect too); that was why 1863/1864 were "not found".
+  - The DWG has no CELLSTYLEMAP (class 509, 0 instances; the style's extension dictionary is empty): its TABLESTYLE
+    holds the cell styles itself. Only the DXF reads the map, and its table style takes the map's cell styles in place
+    of its legacy rows (`CadTableStyleTemplate.useRoundTripCellStyles`). A DWG reader for it was written and removed,
+    since no sample can check its format.
+  - The colour "None": CMC method 0xC8 reads as index 257 (kACInone), as the DXF writes it, not as true-colour black.
+  - Tests:
+    - `dxfdocument.test.ts`: `dxf: r2010 table content` (4,293) is gone. The round-trip TABLEGEOMETRY is a new root,
+      compared, so 492 roots.
+    - `dxfobjects.test.ts`: `format: r2010 cell styles` (12) became `format: r2010 table cell style` (3); the map is
+      one save's own (round trip 18 → 21).
+    - `dxfreader.test.ts`: from R2010 the round-trip types are the model's; families 52/70/no XRecord references.
+    - `objectreader.test.ts`: cell 1,4's contents are checked against the DWG's `*U25`; the fill exception is 257.
+  - Checks: the Mercator CAD suite (13 files, 72 tests), `tsc` and `dotnet build Mercator.Cad` pass.
 - **NEXT:**
   - Me: the DXF reader's remaining sections, in ACadSharp's order (`DxfReader.read`, `DxfSectionReaderBase` and its
     subclasses, `DxfDocumentBuilder`):
@@ -324,10 +329,7 @@ the stage (D25).
        - c. ~~OBJECTS.~~ Done, `a1c60f2fd`; R12's defects fixed after it (log above).
        - d. ~~ACDSDATA, and the DWG's AcDsPrototype_1b with it.~~ Done (log above); `skipSection` is gone.
     4. ~~Check that each twin's DXF reads to the same model as its DWG.~~ Done (log above): `dxfdocument.test.ts`.
-       The R2010+ table content's round-trip objects (TABLECONTENT, TABLEGEOMETRY, CELLSTYLEMAP) are read on this
-       branch, before its pull request is squashed (owner, 2026-12-01: "You can fix them on-the-fly. But make sure the
-       table-fixes will end up on this branch eventually before we squash the pull-request"). The checklist item
-       below gates the pull request.
+       ~~The R2010+ table content's round-trip objects.~~ Done (log above); no R2010+ table differs.
   - The four table defects stay unfiled, and the #1255 comment stays as it is (owner, 2026-12-01: "let's just leave
     it as-is"). The fixes and their evidence stay in the `.pg` comments and PRD §5.4.
   - ~~The owner: whether to port ACadSharp #1426.~~ Yes (owner, 2026-12-01); ported (PRD §5.4). The owner's clone at
@@ -382,7 +384,7 @@ the stage (D25).
     - [x] batch 5: multileaders, images, wipeouts, PDF underlays, meshes, regions and 3D solids, tables (log,
           2026-11-30);
     - [x] R2007 (AC1021): its file header, LZ77 AC21 and Reed-Solomon (log, 2026-11-30);
-    - [ ] the DXF reader (PRD §5.4):
+    - [x] the DXF reader (PRD §5.4):
       - [x] batch 1: the stream readers (ASCII, binary, R12 binary), the version and encoding, the header and the classes
             (`87febae3c`);
       - [x] the builder split (`2c203213c`), and ACadSharp's DXF attributes on the model with a map per object class
@@ -392,10 +394,10 @@ the stage (D25).
       - [x] the OBJECTS section, and ACadSharp's field defects fixed (`a1c60f2fd`), R12's too (log);
       - [x] the ACDSDATA section, and the DWG's data storage with it (log);
       - [x] the whole-document twin check (log);
-      - [ ] **before the squash:** the R2010+ table content's round-trip objects (TABLECONTENT, TABLEGEOMETRY,
+      - [x] **before the squash:** the R2010+ table content's round-trip objects (TABLECONTENT, TABLEGEOMETRY,
             CELLSTYLEMAP) read into the table and the table style, so `dxf: r2010 table content` and
-            `format: r2010 cell styles` are gone (owner, 2026-12-01);
-    - [ ] the DWG and DXF writers;
+            `format: r2010 cell styles` are gone (owner, 2026-12-01; log);
+    - [ ] the DWG and DXF writers (the DWG writer writes index 257 as CMC 0xC8, PRD §5.4);
     - [ ] the ACI palette's index 250 (51,51,51), before the renderer uses it (PRD §5.3);
   - [ ] S4's findings as requirements, attributes with 66 and SEQEND included;
   - [ ] opaque round-tripping;

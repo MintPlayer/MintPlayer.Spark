@@ -488,7 +488,7 @@ AC1032. `lz77ac21.test.ts` also checks the R2007 decompressor's branches on hand
     - AutoCAD leaves a cell's visibility override out of the twin. In sample_AC1015's table 528, cell 4,0 has bit 0x4000
       and no 289. The visibility is compared where the twin has it.
     - From R2010 a table style's fill of no colour is the CMC method 0xC8 (None). sample_AC1024's TABLESTYLE 87 has 46
-      colours C8000000. ACadSharp reads them as RGB 0,0,0, and so does the port; the twin writes index 7.
+      colours C8000000. The port reads them as index 257 (below); the twin's older-format rows write index 7.
 
 **ACadSharp defects the reader fixes.** Each has a comment in the `.pg` file, and the twins are the evidence.
 They were reported upstream on 2026-12-01, after ACadSharp master (4ef6c6a, v3.8.59) was run on its own samples and
@@ -532,9 +532,11 @@ its local $TDCREATE. `cadheader.pg` says so where the dates are declared.
   sample_AC1027's SPLINE 434 has 2 fit points in the DWG and 4 control points in the twin. The test checks it through
   the end points and the tangent directions.
 - **An XRECORD handle given as hexadecimal text** fails past 53 bits, the largest handle both builds hold exactly.
-- **The None colour method (0xC8)** reads as RGB 0,0,0, as in ACadSharp, whose Color has no None. R2010+ table
-  styles use it for a fill of no colour (above); their fill-on flag is not read from R2010 either, so a renderer that
-  fills only when the flag is on draws no fill.
+- **The None colour method (0xC8)** reads as index 257, AutoCAD's kACInone (`Color.fromCmValue`); ACadSharp, whose
+  Color has no None, reads RGB 0,0,0. The DXF twins write it so: the R2010+ round-trip cell styles' 62 = 257 where
+  their DWG holds C8000000 (126 table backgrounds over the three twins). R2010+ table styles use it for a fill of no
+  colour (above); their fill-on flag is not read from R2010, so a renderer that fills only when the flag is on draws
+  no fill. The DWG writer, still to come, has to write 257 back as 0xC8.
 
 **Polyglot gaps** filed in MintPlayer/MintPlayer.Polyglot while porting, #89–#99, are fixed in Polyglot 0.10.9
 (MintPlayer/MintPlayer.Polyglot#100, P43). The library builds on it, and the workarounds are gone:
@@ -626,8 +628,9 @@ of its own in the section readers.
     signature, so it takes that SAB for SAT text.
 
 **OBJECTS: where it does not follow ACadSharp** (recorded in `dxfobjectsreader.pg`):
-- **TABLECONTENT reads as an unknown object**, as in both DWG readers. ACadSharp's DXF reader of it runs past its
-  object's end.
+- **TABLECONTENT, TABLEGEOMETRY and CELLSTYLEMAP are read from R2010** (`dxftablecontentreader.pg`) and applied to
+  their table and table style (the table content from R2010, below). Before R2010 they read as unknown objects, as in
+  the DWG reader. ACadSharp's DXF reader reads only TABLECONTENT, in every version, and runs past its object's end.
   - It reads on through the TABLEGEOMETRY, DATATABLE, DICTIONARY and ACDB_BLOCKREPRESENTATION_DATA objects that follow,
     giving over 3,000 "Unhandled … at readCell/readDataMapValue/…" notifications per file.
   - Its document then lacks those objects. In sample_AC1018 ACadSharp's own reads (the throwaway console) show
@@ -726,12 +729,12 @@ the twin checks below hold with no ACadSharp allowance left. The tables fixed th
   and their entries, and of the entities and their attributes), paired with the DWG's by path. The AcDsSchemas records
   pair by schema name, as their ids are per save. 1,102 objects pair over the six twins, and the known differences
   are pinned by count:
-  - each save's own records (ACAD_XREC_ROUNDTRIP, the DWG's layout and view thumbnails, the schema ids, the last saved
-    version's GUIDs, DWGPROPS' times);
+  - each save's own records (ACAD_XREC_ROUNDTRIP, the DXF's table style cell style map, the DWG's layout and view
+    thumbnails, the schema ids, the last saved version's GUIDs, DWGPROPS' times);
   - the DXF's ACDB_RECOMPOSE_DATA, which also names the table style;
   - R2000's DBCOLOR, which has no colour in the DXF;
-  - a table style from R2010: the DWG holds its own cell style format, and the DXF only the legacy rows. The check
-    compares the rows with the DWG's cell styles, the alignment taken from the content format.
+  - a table style from R2010: its cell styles are the round-trip map's, as the DWG holds them, but the DXF writes no
+    table cell style (the DWG's "Table"), in the map or in the older format's rows.
 - With OBJECTS read, every entity matches its DWG twin (`dxfentities.test.ts` has no "objects unread" left).
 
 **The whole document: how it is checked** (step 4, `dxfdocument.test.ts`):
@@ -741,18 +744,32 @@ the twin checks below hold with no ACadSharp allowance left. The tables fixed th
   the block record's underscore, XCLIPFRAME is a bool before R2010, and the DWG has no $ACADMAINTVER (its file
   header's maintenance byte is 15, 104 and 0 where the DXF has 20, 104 and 329).
 - The reach: every object the document reaches through any member is one the twin tests compare, or one its owner
-  embeds: a block record's BLOCK and ENDBLK, a table's content, a multileader's context data, an image's reactor, and an
-  R2018 attribute's multiline text. Those are compared here, leaf by leaf (486 over the six twins). Before R2010 what
-  differs is format: an R2000 DWG's index for a true colour, and an R2000/R2004 cell's override flags past 16 bits.
-- **Open: the table content from R2010.** The DWG keeps a table in the newer format; the DXF writes the older format's
-  groups, and the newer content as AutoCAD round-trip data: the table's extension dictionary holds an
-  ACAD_XREC_ROUNDTRIP XRecord whose ACAD_ROUNDTRIP_2008_TABLE_ENTITY names a TABLECONTENT and a TABLEGEOMETRY object
-  (and a CELLSTYLEMAP does the same for a table style's cell styles, `format: r2010 cell styles` above). Neither
-  ACadSharp nor this reader applies them, so 4,293 leaves of the three R2010+ twins' tables differ
-  (`dxf: r2010 table content`): cell styles, content formats, margins, merged ranges, geometry and custom data.
-  They are read on this branch before its pull request is squashed (owner, 2026-12-01: "You can fix them
-  on-the-fly. But make sure the table-fixes will end up on this branch eventually before we squash the
-  pull-request").
+  embeds: a block record's BLOCK and ENDBLK, a table's content, a multileader's context data, an image's reactor, an
+  R2018 attribute's multiline text, and from R2010 a table's round-trip TABLEGEOMETRY. Those are compared here, leaf
+  by leaf (492 over the six twins). What differs is format: an R2000 DWG's index for a true colour, and an
+  R2000/R2004 cell's override flags past 16 bits. No R2010+ table differs.
+- **The table content from R2010** (owner, 2026-12-01: "You can fix them on-the-fly. But make sure the table-fixes
+  will end up on this branch eventually before we squash the pull-request"). Before this, 4,293 leaves of the three
+  R2010+ twins' tables differed: cell styles, content formats, margins, merged ranges, geometry and custom data.
+  - AutoCAD keeps a table's full content as round-trip data in both formats: the table's extension dictionary holds
+    an ACAD_XREC_ROUNDTRIP XRecord whose ACAD_ROUNDTRIP_2008_TABLE_ENTITY names a TABLECONTENT (360) and a
+    TABLEGEOMETRY (361). The DXF writes the older format's groups beside it; a table style's cell styles are a
+    CELLSTYLEMAP its extension dictionary names (ACAD_ROUNDTRIP_2008_TABLESTYLE_CELLSTYLEMAP), in the DXF only: the
+    DWG's table style holds them itself (sample_AC1024's DWG: class CELLSTYLEMAP, 0 instances).
+  - The DWG's table holds its own content too, which differs from the round-trip one in two ways: a cell with several
+    contents is one anonymous block of them (sample_AC1024's table A35, cell 1,4: two my_block contents and a text
+    are `*U25`, two INSERTs of my_block and an MTEXT, as the twin's older-format groups have it), and a cell merged
+    into another keeps an empty value content.
+  - So both readers read the round-trip objects from R2010 and the table takes the round-trip content, embedded, with
+    each cell's first content geometry (`applyRoundTripTables`, `documentbuilder.pg`). The DXF's table style takes
+    the map's cell styles in place of its rows. The DWG reader reaches the round-trip objects through the XRecord's
+    handles, which ACadSharp does not enqueue.
+  - The DXF reader's fixes over ACadSharp's TABLECONTENT reader: each block stops at its END marker or the object's
+    end; custom data is kept; a cell style (TABLEFORMAT) is read, where ACadSharp's loop reads none; a content
+    format's 90/91 are its property override flags and property flags and 140/144 its scale and text height
+    (ACadSharp's map has both pairs the other way round; sample_AC1024's first cell: 90 = 131, 140 = 1.0, 144 = 4.0
+    against the DWG's flags 131, scale 1, height 4); a cell's TABLECELL and a content's block are read.
+  - The None colour reads as 257 (above), which closes the last 126 differences.
 
 **The typed design for a late class** (step 3b). ACadSharp reads a DIMENSION, POLYLINE or VERTEX into a placeholder and
 swaps in each class its groups name, growing the entity's map as the markers come. Our maps are typed by their class, so
