@@ -2060,6 +2060,59 @@ snaps from the same geometry.
 - **Crossing references are rare:** 0 to 1,666 per drawing. Most are a line and an unknown non-graphical object that
   point at each other, then hatches and their boundary polylines. The typed stubs of schema 2 carry them.
 
+### 5.12 Drawing the library's classes (Stage 1, 2026-12-02)
+
+`libs/mercator/core`'s hand-written model (`model.ts`, its `ops.ts` and `ids.ts`, and `synthetic.ts`) is gone. The
+renderer, snapping and the lab pages take the library's own classes (D32). The synthetic survey is now in the library
+and builds a `CadDocument`.
+
+- **One geometry path.** `render/src/draw.ts` turns an entity into segments, arcs, points, glyphs and fills, in world
+  coordinates, through a sink. Three sinks read it:
+  - the scene's tiles;
+  - an entity's box (`entityBounds`), which the cells use (D33);
+  - snapping and picking (`EntityGeometry`).
+
+  What renders is what snaps and what is boxed.
+- **AutoCAD's rules:**
+  - 2D entities live in their OCS (DXF's arbitrary axis), so a normal of −Z mirrors.
+  - An INSERT draws its block through base point, scale, rotation, rows and columns. A dimension draws its block, and
+    a multileader its lines, text and block. A block that inserts itself is drawn once, at most 16 deep.
+  - ByLayer takes the layer's colour and linetype, and ByBlock the INSERT's. An entity on layer 0 inside a block takes
+    the INSERT's layer.
+  - A layer that is off or frozen hides what is on it, but its entities are still boxed.
+  - ACI 7 follows the background, and the full ACI palette is the library's.
+  - A drawing's own linetypes win over the ISO ones of the same name.
+- **Exact where it can be:**
+  - An arc stays an arc under a similarity, mirrored or not, and becomes chords only under an unequal scale.
+  - Ellipses, splines (NURBS by de Boor, or the fit points without control points) and fill edges are chords within a
+    thousandth of their radius. A whole circle or ellipse has a vertex at each axis end, so its box is exact.
+  - A HATCH's pattern lines are already scaled and rotated in the file, so the spacing is the first line's offset
+    across it. A pattern without lines gets the default spacing at 45°.
+- **Snapping a curve drawn as chords:**
+  - Its chords offer no endpoint or midpoint, and the two ends of an open one are its endpoints.
+  - A fill's edges snap only to their nearest point and pick, as AutoCAD leaves hatches out of object snaps by default
+    (OSNAPHATCH 0).
+  - A text's and an INSERT's insertion point snap.
+- **Tiles:** a primitive goes to the tile of its anchor (a segment's start, an arc's centre, a glyph's origin, a fill's
+  first vertex). A large INSERT therefore no longer packs into one tile, so its Float32 offsets stay small.
+- **Text without the atlas:** boxes and snapping lay text out with fixed metrics (0.6 of the height per character),
+  since a worker has no atlas.
+- **Not drawn yet:**
+  - an image's pixels, an MLINE's elements and an underlay's content (Stage 4: only the image's frame and the MLINE's
+    reference line draw);
+  - shapes, tolerances, meshes, regions and 3D solids;
+  - a per-entity linetype scale (the renderer has one global scale; the viewer, S17).
+- **The libraries now check with the app's strictness** (`noPropertyAccessFromIndexSignature`, `noImplicitReturns`,
+  `noFallthroughCasesInSwitch`). Schema 2's decoder had passed the library's own check but failed the app's build.
+
+Tests, written after the code (two of them failed on an ellipse's and a scaled circle's box until the step count
+became a multiple of 4): `draw.test.ts` (24 tests) covers the INSERT transforms, rows and columns, ByBlock and layer 0, a
+self-inserting block, chords under an unequal scale, linetypes, hidden layers, a mirrored arc, bulges, arc and ellipse
+boxes, splines, text alignment (left, centre, right, middle, top, aligned, fit), the `%%` codes, multiline text, hatch
+edges, SOLIDs, wipeouts, dimensions and leaders. `snap-index.test.ts` adds an INSERT's contents, an elliptical arc's
+ends without its chords' vertices, and a layer that is off. On `/lab/render` the synthetic survey with hatches draws,
+and the 2 mm precision checks still land within 0.008 mm.
+
 
 ## 6. Scope by stage
 

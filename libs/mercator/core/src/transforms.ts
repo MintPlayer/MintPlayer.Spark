@@ -1,6 +1,6 @@
 import proj4 from 'proj4';
 import { PROJECTED_CRS } from './crs';
-import type { Vec2 } from './model';
+import type { Vec2 } from './geometry';
 
 /** WGS 84 geographic, longitude first, as proj4 names it. */
 export const WGS84 = 'EPSG:4326';

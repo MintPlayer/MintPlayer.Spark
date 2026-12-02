@@ -1,32 +1,73 @@
-import { syntheticSurvey, type Entity } from '@mintplayer/mercator-core';
+import {
+  Arc, BlockRecord, blockModelSpaceName, CadDocument, Circle, Ellipse, Entity, Insert, Layer, Line, LwPolyline, LwPolylineVertex,
+  Point, syntheticSurvey, XY, XYZ,
+} from '@mintplayer/mercator-cad';
+import { DrawContext } from '@mintplayer/mercator-render';
 import { benchSnap } from './bench';
+import { EntityGeometry } from './primitives';
 import { SnapIndex, type SnapKind } from './snap-index';
 
 const X = 150_000;
 const Y = 170_000;
 const only = (...kinds: SnapKind[]) => ({ kinds: new Set(kinds) });
 
-function drawing(): SnapIndex {
+function line(x0: number, y0: number, x1: number, y1: number): Line {
+  const line = new Line();
+  line.startPoint = new XYZ(x0, y0, 0);
+  line.endPoint = new XYZ(x1, y1, 0);
+  return line;
+}
+
+function point(x: number, y: number, z = 0): Point {
+  const point = new Point();
+  point.location = new XYZ(x, y, z);
+  return point;
+}
+
+interface Drawing {
+  document: CadDocument;
+  layer0: Layer;
+  index: SnapIndex;
+}
+
+function drawing(): Drawing {
+  const document = new CadDocument();
+  const layer0 = new Layer('0');
+  document.layers.add(layer0);
+  const model = new BlockRecord(blockModelSpaceName);
+  document.blockRecords.add(model);
+  const circle = new Circle();
+  circle.center = new XYZ(X + 20, Y, 0);
+  circle.radius = 2;
+  const arc = new Arc();
+  arc.center = new XYZ(X + 30, Y, 0);
+  arc.radius = 3;
+  arc.startAngle = 0;
+  arc.endAngle = Math.PI / 2;
+  const polyline = new LwPolyline();
+  for (let i = 0; i < 100; i++) polyline.vertices.push(new LwPolylineVertex(new XY(X + i, Y + 50 + (i % 2))));
   const entities: [string, Entity][] = [
     // Two lines crossing at (X+5, Y), away from both their midpoints (X+6, Y) and (X+5, Y-1).
-    ['0000000000000001', { type: 'line', layer: '0', a: [X, Y], b: [X + 12, Y] }],
-    ['0000000000000002', { type: 'line', layer: '0', a: [X + 5, Y - 5], b: [X + 5, Y + 3] }],
-    ['0000000000000003', { type: 'circle', layer: '0', center: [X + 20, Y], radius: 2 }],
-    ['0000000000000004', { type: 'arc', layer: '0', center: [X + 30, Y], radius: 3, start: 0, end: Math.PI / 2 }],
-    ['0000000000000005', { type: 'point', layer: 'PUNTEN', at: [X + 40, Y, 12.3], number: '101' }],
-    [
-      '0000000000000006',
-      { type: 'polyline', layer: '0', vertices: Array.from({ length: 100 }, (_, i) => [X + i, Y + 50 + (i % 2), 0] as const) },
-    ],
+    ['1', line(X, Y, X + 12, Y)],
+    ['2', line(X + 5, Y - 5, X + 5, Y + 3)],
+    ['3', circle],
+    ['4', arc],
+    ['5', point(X + 40, Y, 12.3)],
+    ['6', polyline],
   ];
-  return new SnapIndex(entities);
+  for (const [, entity] of entities) {
+    entity.layer = layer0;
+    entity.owner = model;
+    model.entities.push(entity);
+  }
+  return { document, layer0, index: new SnapIndex(new EntityGeometry(new DrawContext(document)), entities) };
 }
 
 describe('object snaps', () => {
-  const index = drawing();
+  const { index } = drawing();
 
   it('snaps to ends, middles and intersections of lines at Lambert magnitudes', () => {
-    expect(index.snap([X + 0.03, Y + 0.02], 0.1)).toMatchObject({ kind: 'endpoint', point: [X, Y], ids: ['0000000000000001'] });
+    expect(index.snap([X + 0.03, Y + 0.02], 0.1)).toMatchObject({ kind: 'endpoint', point: [X, Y], ids: ['1'] });
     expect(index.snap([X + 6.03, Y + 0.02], 0.1)).toMatchObject({ kind: 'midpoint', point: [X + 6, Y] });
     expect(index.snap([X + 5.04, Y + 0.03], 0.1)).toMatchObject({ kind: 'intersection', point: [X + 5, Y] });
     expect(index.snap([X + 5.04, Y + 0.03], 0.1, only('midpoint', 'endpoint'))).toBeNull();
@@ -62,22 +103,75 @@ describe('object snaps', () => {
   });
 
   it('picks the closest entity within the tolerance', () => {
-    expect(index.pick([X + 5.05, Y + 3], 0.1)).toBe('0000000000000002');
-    expect(index.pick([X + 18.05, Y], 0.1)).toBe('0000000000000003');
+    expect(index.pick([X + 5.05, Y + 3], 0.1)).toBe('2');
+    expect(index.pick([X + 18.05, Y], 0.1)).toBe('3');
     expect(index.pick([X + 100, Y + 100], 0.1)).toBeNull();
+  });
+});
+
+describe('what the drawing code adds', () => {
+  it('snaps into an INSERT’s block, and to its insertion point', () => {
+    const d = drawing();
+    const block = new BlockRecord('B');
+    d.document.blockRecords.add(block);
+    const inner = line(0, 0, 2, 0);
+    inner.layer = d.layer0;
+    inner.owner = block;
+    block.entities.push(inner);
+    const insert = new Insert();
+    insert.layer = d.layer0;
+    insert.block = block;
+    insert.insertPoint = new XYZ(X + 100, Y, 0);
+    insert.rotation = Math.PI / 2;
+    d.index.upsert('7', insert);
+    expect(d.index.snap([X + 100.01, Y + 2.02], 0.1, only('endpoint'))?.point).toEqual([X + 100, Y + 2]);
+    expect(d.index.snap([X + 100.01, Y + 0.01], 0.1, only('insertion'))?.ids).toEqual(['7']);
+  });
+
+  it('snaps to an elliptical arc’s two ends but not to its chords’ vertices', () => {
+    const d = drawing();
+    const ellipse = new Ellipse();
+    ellipse.layer = d.layer0;
+    ellipse.center = new XYZ(X + 200, Y, 0);
+    ellipse.majorAxisEndPoint = new XYZ(4, 0, 0);
+    ellipse.radiusRatio = 0.5;
+    ellipse.startParameter = 0;
+    ellipse.endParameter = Math.PI;
+    d.index.upsert('8', ellipse);
+    expect(d.index.snap([X + 204.01, Y + 0.01], 0.1, only('endpoint'))?.point).toEqual([X + 204, Y]);
+    // A point on the curve, a chord's end: only nearest.
+    const t = Math.PI / 3;
+    const onCurve: [number, number] = [X + 200 + 4 * Math.cos(t), Y + 2 * Math.sin(t)];
+    expect(d.index.snap(onCurve, 0.05, only('endpoint', 'midpoint'))).toBeNull();
+    expect(d.index.snap(onCurve, 0.05, only('nearest'))).not.toBeNull();
+  });
+
+  it('leaves out what is on a layer that is off', () => {
+    const d = drawing();
+    const off = new Layer('UIT');
+    off.isOn = false;
+    d.document.layers.add(off);
+    const hidden = line(X + 300, Y, X + 301, Y);
+    hidden.layer = off;
+    d.index.upsert('9', hidden);
+    expect(d.index.snap([X + 300.01, Y], 0.1)).toBeNull();
   });
 });
 
 describe('edits', () => {
   it('moves, adds and deletes through the overlay, and compacts to the same answers', () => {
-    const index = drawing();
-    index.upsert('0000000000000001', { type: 'line', layer: '0', a: [X, Y + 1], b: [X + 10, Y + 1] });
-    index.upsert('00000000000000aa', { type: 'point', layer: '0', at: [X + 60, Y] });
-    index.delete('0000000000000005');
+    const { index, layer0 } = drawing();
+    const moved = line(X, Y + 1, X + 10, Y + 1);
+    moved.layer = layer0;
+    index.upsert('1', moved);
+    const added = point(X + 60, Y);
+    added.layer = layer0;
+    index.upsert('aa', added);
+    index.delete('5');
     const check = () => {
       expect(index.snap([X + 0.03, Y + 0.02], 0.1, only('endpoint'))).toBeNull();
-      expect(index.snap([X + 0.03, Y + 1.02], 0.1, only('endpoint'))?.ids).toEqual(['0000000000000001']);
-      expect(index.snap([X + 60.01, Y], 0.1)?.ids).toEqual(['00000000000000aa']);
+      expect(index.snap([X + 0.03, Y + 1.02], 0.1, only('endpoint'))?.ids).toEqual(['1']);
+      expect(index.snap([X + 60.01, Y], 0.1)?.ids).toEqual(['aa']);
       expect(index.snap([X + 40.01, Y], 0.1)).toBeNull();
     };
     check();

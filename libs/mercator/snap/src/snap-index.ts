@@ -10,10 +10,10 @@ import {
   projectOnLine,
   segmentIntersection,
   sub,
-  type Entity,
   type Vec2,
 } from '@mintplayer/mercator-core';
-import { arcMiddle, itemBounds, items, primitives, type Primitive } from './primitives';
+import type { Entity } from '@mintplayer/mercator-cad';
+import { arcMiddle, type Box, type EntityGeometry, type Primitive } from './primitives';
 
 export type SnapKind =
   | 'endpoint'
@@ -65,20 +65,25 @@ interface Candidate {
 /**
  * Object snaps and picking over a whole drawing (D18, S2). A static Flatbush index holds the drawing as it was opened;
  * an overlay holds what was edited since, until `compact()` folds it in (when idle). Geometry is read from the entities
- * on each query, so the index itself holds only boxes and item numbers.
+ * on each query (through `geometry`, the drawing code's), so the index itself holds only boxes and item numbers.
  */
 export class SnapIndex {
   private ids: string[] = [];
   private entities: Entity[] = [];
   private itemEntity = new Int32Array(0);
   private itemSub = new Int32Array(0);
+  /** Each item's exact (Float64) box, four per item, for the order against the overlay. */
+  private itemBoxes = new Float64Array(0);
   private tree: Flatbush | null = null;
   /** Entities of the static index that were edited or deleted since it was built. */
   private readonly stale = new Set<string>();
   /** Edited and new entities, with their item boxes. */
-  private readonly overlay = new Map<string, { entity: Entity; items: { sub: number; box: [number, number, number, number] }[] }>();
+  private readonly overlay = new Map<string, { entity: Entity; items: { sub: number; box: Box }[] }>();
 
-  constructor(entities: Iterable<readonly [string, Entity]> = []) {
+  constructor(
+    private readonly geometry: EntityGeometry,
+    entities: Iterable<readonly [string, Entity]> = [],
+  ) {
     this.build(entities);
   }
 
@@ -89,12 +94,8 @@ export class SnapIndex {
 
   upsert(id: string, entity: Entity): void {
     this.stale.add(id);
-    const list: { sub: number; box: [number, number, number, number] }[] = [];
-    for (const sub of items(entity)) {
-      const box = itemBounds(entity, sub);
-      if (box) list.push({ sub, box });
-    }
-    this.overlay.set(id, { entity, items: list });
+    this.geometry.forget(entity);
+    this.overlay.set(id, { entity, items: this.geometry.items(entity) });
   }
 
   delete(id: string): void {
@@ -145,9 +146,12 @@ export class SnapIndex {
           continue;
         }
         if (p.k === 'segment') {
-          offer('endpoint', p.a, ids);
-          offer('endpoint', p.b, ids);
-          offer('midpoint', [(p.a[0] + p.b[0]) / 2, (p.a[1] + p.b[1]) / 2], ids);
+          // A chord's ends and middle are not the curve's.
+          if (!p.chord) {
+            offer('endpoint', p.a, ids);
+            offer('endpoint', p.b, ids);
+            offer('midpoint', [(p.a[0] + p.b[0]) / 2, (p.a[1] + p.b[1]) / 2], ids);
+          }
           offer('nearest', closestOnSegment(cursor, p.a, p.b), ids);
           if (options.from) {
             const foot = projectOnLine(options.from, p.a, p.b);
@@ -233,9 +237,7 @@ export class SnapIndex {
       const index = ids.length;
       ids.push(id);
       list.push(entity);
-      for (const sub of items(entity)) {
-        const box = itemBounds(entity, sub);
-        if (!box) continue;
+      for (const { sub, box } of this.geometry.items(entity)) {
         itemEntity.push(index);
         itemSub.push(sub);
         boxes.push(box[0], box[1], box[2], box[3]);
@@ -245,6 +247,7 @@ export class SnapIndex {
     this.entities = list;
     this.itemEntity = Int32Array.from(itemEntity);
     this.itemSub = Int32Array.from(itemSub);
+    this.itemBoxes = Float64Array.from(boxes);
     if (itemEntity.length === 0) {
       this.tree = null;
       return;
@@ -263,15 +266,15 @@ export class SnapIndex {
       // Flatbush measures box distance from a point; the Float32 boxes are padded by the slack.
       for (const i of this.tree.neighbors(cursor[0], cursor[1], MAX_ITEMS, radius + FLOAT32_SLACK, keep)) {
         const entity = this.entities[this.itemEntity[i]];
-        const sub = this.itemSub[i];
-        // The exact (Float64) box again, for the order against the overlay: cheap for at most MAX_ITEMS items.
-        found.push({ box: boxDistance(cursor, itemBounds(entity, sub)!), item: { id: this.ids[this.itemEntity[i]], primitives: primitives(entity, sub) } });
+        const b = this.itemBoxes.subarray(i * 4, i * 4 + 4);
+        const box: Box = [b[0], b[1], b[2], b[3]];
+        found.push({ box: boxDistance(cursor, box), item: { id: this.ids[this.itemEntity[i]], primitives: this.geometry.primitives(entity, this.itemSub[i]) } });
       }
     }
     for (const [id, { entity, items: list }] of this.overlay) {
       for (const { sub, box } of list) {
         const d = boxDistance(cursor, box);
-        if (d <= radius) found.push({ box: d, item: { id, primitives: primitives(entity, sub) } });
+        if (d <= radius) found.push({ box: d, item: { id, primitives: this.geometry.primitives(entity, sub) } });
       }
     }
     found.sort((a, b) => a.box - b.box);

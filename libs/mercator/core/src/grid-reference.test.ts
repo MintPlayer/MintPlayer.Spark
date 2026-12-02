@@ -1,6 +1,6 @@
 import reference from './fixtures/bd72-etrs89-grid.json';
 import { transform } from './transforms';
-import type { Vec2 } from './model';
+import type { Vec2 } from './geometry';
 
 /**
  * S6: Mercator's transformation from Lambert 72 to Lambert 2008 against NGI's own grid as PROJ 9.5.1 applies it

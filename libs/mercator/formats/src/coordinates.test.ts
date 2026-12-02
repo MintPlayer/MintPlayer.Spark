@@ -1,4 +1,4 @@
-import { parseCoordinateList, toPointEntities } from './coordinates';
+import { parseCoordinateList } from './coordinates';
 
 describe('parseCoordinateList', () => {
   it('reads comma-separated points with a header', () => {
@@ -40,16 +40,6 @@ describe('parseCoordinateList', () => {
     expect(result.errors).toEqual([
       { line: 2, message: 'No coordinates in "2,abc,20"' },
       { line: 3, message: 'The height in "3,10,20,high" is not a number' },
-    ]);
-  });
-});
-
-describe('toPointEntities', () => {
-  it('makes survey points with their number, code and height', () => {
-    const { rows } = parseCoordinateList('1,10,20,5,GR\n2,11,21');
-    expect(toPointEntities(rows)).toEqual([
-      { type: 'point', layer: 'PUNTEN', at: [10, 20, 5], number: '1', code: 'GR' },
-      { type: 'point', layer: 'PUNTEN', at: [11, 21], number: '2' },
     ]);
   });
 });

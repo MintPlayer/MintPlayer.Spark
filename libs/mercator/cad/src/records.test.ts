@@ -140,10 +140,10 @@ describe('records (D32)', () => {
         for (const [member, value] of Object.entries(record)) {
           if (member === 'owner') continue;
           for (const reference of referencesIn(value)) {
-            const to = travelsWith(records, reference.$h as string);
+            const to = travelsWith(records, reference['$h'] as string);
             if (to === null || to === from) continue;
             crossing++;
-            expect(reference['$t'], `${record.$t}.${member} > ${reference.$h}`).toBe(records.get(reference.$h as string)!.$t);
+            expect(reference['$t'], `${record.$t}.${member} > ${reference['$h']}`).toBe(records.get(reference['$h'] as string)!.$t);
           }
         }
       }

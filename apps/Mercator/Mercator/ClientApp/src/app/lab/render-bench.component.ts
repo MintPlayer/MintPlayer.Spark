@@ -1,6 +1,6 @@
 import { afterNextRender, ChangeDetectionStrategy, Component, DestroyRef, ElementRef, inject, signal, viewChild } from '@angular/core';
 import { ActivatedRoute } from '@angular/router';
-import { syntheticSurvey } from '@mintplayer/mercator-core';
+import { syntheticSurvey } from '@mintplayer/mercator-cad';
 import { benchRender, GlyphAtlas, Renderer, withHatches, type RenderBenchResult, type View } from '@mintplayer/mercator-render';
 import { Color } from '@mintplayer/ng-bootstrap';
 import { BsButtonTypeDirective } from '@mintplayer/ng-bootstrap/button-type';
@@ -81,10 +81,10 @@ export default class RenderBenchComponent {
       this.status.set('Generating the survey');
       await new Promise((r) => setTimeout(r));
       let started = performance.now();
-      const entities = withHatches([...syntheticSurvey(this.count()).values()]);
+      const drawing = withHatches(syntheticSurvey(this.count()));
       const generateMs = performance.now() - started;
       started = performance.now();
-      const result = await benchRender(renderer, atlas, entities, {
+      const result = await benchRender(renderer, atlas, drawing, {
         frames: Number(this.params.get('frames') ?? 300),
         progress: (message) => this.status.set(message),
       });

@@ -185,7 +185,7 @@ describe('DXF tables (dxftablesreader.pg, TypeScript build)', () => {
             if (key === 'segments' && sameSegments(ea.segments, eb.segments)) continue;
             // A renumbered block's ENDBLK is renumbered with it.
             const unnumbered = (end: unknown) => JSON.stringify({ ...(end as object), handle: 0 });
-            if (key === 'end' && ea.handle !== eb.handle && unnumbered(fa.end) === unnumbered(fb.end)) continue;
+            if (key === 'end' && ea.handle !== eb.handle && unnumbered(fa['end']) === unnumbered(fb['end'])) continue;
             mismatches.push(`${twin} ${table} ${ea.name}.${key}: dxf ${va?.slice(0, 160)} dwg ${vb?.slice(0, 160)}`);
           }
         }

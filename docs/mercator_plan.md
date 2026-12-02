@@ -728,9 +728,16 @@ the stage (D25).
   cut off mid-entity, and both are refused. C = 4,096: model-space cells at most 2.1 MB of records. A byte bound
   (2 MB) is added for blocks of huge hatches (one cell was 27 MB), and blocks under 64 KB are packed (one drawing had
   1,606 blocks and 1,622 cells). The head is at most 2 MB gzip'd, with at most 1,666 crossing references.
+- 2026-12-02: the library's classes drawn (PRD §5.12). Core's own model, ops, ids and synthetic survey are gone;
+  `draw.ts` draws every common entity type through a sink that the scene, the boxes and snapping share.
+  `draw.test.ts` has 24 tests; render 39, snap 11, core 30 and formats 5 pass. `/lab/render` draws the synthetic survey
+  with hatches. The libraries now check with the app's strictness: the dev server had refused schema 2's decoder
+  (`value.$h` on an index signature), which the library's own check had let through.
+  - The S15 docs commit (`f325fc14b`) took `colors.ts`'s staged removal with it, so the render library doesn't compile
+    at that one commit; the next restores it. The history stays as it is (a force-push needs the owner).
 - **NEXT:**
-  - Me: D33, in the Stage 1 order below: rendering the library's classes (with entity boxes; in progress), S14's
-    streaming import, the server's cells and sessions (and the caps' code goes), S16's rasters, and S17's viewer.
+  - Me: D33, in the Stage 1 order below: S14's streaming import, the server's cells and sessions (and the caps' code
+    goes), S16's rasters, and S17's viewer.
   - The owner: S13 and S14 on a phone, when they're ready.
 
 - **NEXT (2026-12-02, before D33):**
@@ -943,8 +950,10 @@ the stage (D25).
         gzip'd, at most 1,666 crossing references;
   - [x] the records: no entity list in a block record (each entity has its owner and an order key), typed references
         out of a cell, and partial documents with stubs filled in place. Done (schema 2, log 2026-12-02);
-  - [ ] `libs/mercator/core`'s `model.ts`, `ops.ts` and `synthetic.ts` go. The render and snap libraries and the lab
-        pages move onto the library's classes, and every common entity type renders (PRD §6, Stage 1), with its box;
+  - [x] `libs/mercator/core`'s `model.ts`, `ops.ts` and `synthetic.ts` go. The render and snap libraries and the lab
+        pages move onto the library's classes, and every common entity type renders (PRD §6, Stage 1), with its box.
+        Done (PRD §5.12): one geometry path, `draw.ts`, for tiles, boxes and snapping. Left for later: images'
+        pixels, MLINE elements and underlays (Stage 4), and the per-entity linetype scale (S17);
   - [ ] **S14**, the streaming import: the readers on a slice source with 53-bit positions, and the worker's spool,
         tree and cells in OPFS;
   - [ ] the server: cells as gzip'd attachments, the index, import sessions with a commit, saves by cell. The caps

@@ -1,6 +1,6 @@
 export * from './bench';
 export * from './buffers';
-export * from './colors';
+export * from './draw';
 export * from './glyph-atlas';
 export * from './hatch';
 export * from './linetypes';

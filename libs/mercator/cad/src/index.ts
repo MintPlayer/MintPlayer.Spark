@@ -89,3 +89,4 @@ export * from './generated/io/dxf/dxfstreamwriter';
 export * from './generated/io/dxf/dxfwriter';
 export * from './records';
 export * from './content';
+export * from './synthetic';

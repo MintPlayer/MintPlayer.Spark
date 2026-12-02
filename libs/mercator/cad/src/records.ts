@@ -612,11 +612,12 @@ class Decoding {
     if (Array.isArray(value)) return value.map((item) => this.decode(item));
     // A reference first: one that can lead out of its cell names its target's class as "$t" too (D33).
     if ('$h' in value) {
-      const key = value.$h as string;
+      const key = value['$h'] as string;
+      const type = value['$t'];
       let object = this.objects.get(key);
-      if (object === undefined && typeof value.$t === 'string') {
+      if (object === undefined && typeof type === 'string') {
         // The target's cell hasn't loaded: a stub of its class stands in, and its record fills it.
-        const stored = storedClassNamed(value.$t);
+        const stored = storedClassNamed(type);
         if (!stored.isObject) throw new Error(`A reference to ${key} names a ${stored.name}, which has no handle.`);
         object = stored.create() as CadObject;
         object.handle = parseInt(key, 16);
@@ -628,21 +629,21 @@ class Decoding {
     }
     if ('$t' in value) {
       // An object without a handle, or any other class instance.
-      const stored = storedClassNamed(value.$t as string);
+      const stored = storedClassNamed(value['$t'] as string);
       const object = stored.create();
       this.fill(object, value as RecordObject, false);
       return object;
     }
     if ('$o' in value) {
       const members: Record<string, unknown> = {};
-      for (const [member, item] of Object.entries(value.$o as Record<string, RecordValue>)) members[member] = this.decode(item);
+      for (const [member, item] of Object.entries(value['$o'] as Record<string, RecordValue>)) members[member] = this.decode(item);
       return members;
     }
-    if ('$n' in value) return Number(value.$n);
-    if ('$i' in value) return BigInt(value.$i as string);
-    if ('$b' in value) return fromBase64(value.$b as string);
-    if ('$m' in value) return new Map((value.$m as RecordValue[][]).map(([key, item]) => [this.decode(key), this.decode(item)]));
-    if ('$s' in value) return new Set((value.$s as RecordValue[]).map((item) => this.decode(item)));
+    if ('$n' in value) return Number(value['$n']);
+    if ('$i' in value) return BigInt(value['$i'] as string);
+    if ('$b' in value) return fromBase64(value['$b'] as string);
+    if ('$m' in value) return new Map((value['$m'] as RecordValue[][]).map(([key, item]) => [this.decode(key), this.decode(item)]));
+    if ('$s' in value) return new Set((value['$s'] as RecordValue[]).map((item) => this.decode(item)));
     if ('$u' in value) return undefined;
     throw new Error(`A stored value has no tag: ${JSON.stringify(value).slice(0, 80)}.`);
   }

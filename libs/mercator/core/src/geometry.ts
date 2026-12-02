@@ -1,4 +1,8 @@
-import type { PolylineVertex, Vec2 } from './model';
+/** A point or a vector in drawing units, as a pair. */
+export type Vec2 = readonly [number, number];
+
+/** A vertex of a polyline: x, y and the bulge of the segment that starts here (0 is straight, tan(sweep / 4)). */
+export type PolylineVertex = readonly [x: number, y: number, bulge: number];
 
 /** Lengths below this are treated as zero, in drawing units (a micrometre at metres). */
 export const EPSILON = 1e-9;
