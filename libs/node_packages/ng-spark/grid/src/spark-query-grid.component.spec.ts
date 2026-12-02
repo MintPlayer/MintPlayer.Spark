@@ -1043,6 +1043,21 @@ describe('SparkQueryGridComponent', () => {
       expect(c.visibleCustomActions().map(a => a.name)).toEqual(['Archive', 'Other']);
     });
 
+    it('draws the notifications the result carries above the grid, re-read per page (#735)', async () => {
+      const notice = { message: { en: 'You have 5 drawings, the most allowed is 5.' }, kind: 2 };
+      const executeQuery = vi.fn().mockResolvedValue({ ...samplePage, disabledActions: ['new'], notifications: [notice] });
+      const { c, fixture } = await setup({ executeQuery });
+
+      fixture.detectChanges();
+      expect(c.notifications()).toEqual([notice]);
+      expect((fixture.nativeElement as HTMLElement).querySelector('spark-page-notifications bs-alert')?.textContent)
+        .toContain('You have 5 drawings, the most allowed is 5.');
+
+      executeQuery.mockResolvedValue(samplePage);
+      await c.fetchFn()!({ page: 2, perPage: 10, sortColumns: [] } as any);
+      expect(c.notifications()).toEqual([]);
+    });
+
     it('stops offering New when the result withholds it, leaving canCreate the bare right (#460, D13)', async () => {
       const executeQuery = vi.fn().mockResolvedValue({ ...samplePage, disabledActions: ['new'] });
       const { c } = await setup({ executeQuery });

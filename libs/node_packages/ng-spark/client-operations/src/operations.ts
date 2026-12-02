@@ -4,13 +4,10 @@
 // older clients).
 
 import type { PersistentObject, TranslatedString } from '@mintplayer/ng-spark/models';
+import { NotificationKind } from '@mintplayer/ng-spark/models';
 
-export enum NotificationKind {
-    Info = 0,
-    Success = 1,
-    Warning = 2,
-    Error = 3,
-}
+// Lives in `models` since the page notifications (#735) use it too; re-exported so `Notify`'s users keep importing it here.
+export { NotificationKind };
 
 export interface NavigateOperation {
     type: 'navigate';

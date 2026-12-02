@@ -13,6 +13,7 @@
         </div>
       </bs-alert>
     }
+    <spark-page-notifications [notifications]="currentItem.notifications" />
     @if (showChrome()) {
     <div class="spark-actionbar py-2">
       <bs-priority-nav [items]="navItems()" [moreLabel]="lang.t('common.more')" [collapseAt]="'sm'">

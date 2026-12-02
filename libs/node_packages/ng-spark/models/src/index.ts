@@ -1,4 +1,5 @@
 export * from './translated-string';
+export * from './page-notification';
 export * from './validation-rule';
 export * from './validation-error';
 export * from './showed-on';

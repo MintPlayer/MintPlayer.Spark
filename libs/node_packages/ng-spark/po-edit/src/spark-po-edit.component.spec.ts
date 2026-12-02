@@ -78,6 +78,20 @@ async function setup(serviceOverrides: Partial<SparkService> = {}, config?: Spar
 }
 
 describe('SparkPoEditComponent', () => {
+  it('draws the notifications the object carries (#735)', async () => {
+    const { harness } = await setup({
+      get: vi.fn().mockResolvedValue({ ...existingItem, notifications: [{ message: { en: 'Changes need a second approval.' }, kind: 0 }] }),
+    } as any);
+
+    await harness.navigateByUrl('/po/person/people%2F1/edit', SparkPoEditComponent);
+    await harness.fixture.whenStable();
+    harness.fixture.detectChanges();
+    await harness.fixture.whenStable();
+
+    const page = harness.routeNativeElement as HTMLElement;
+    expect(page.querySelector('spark-page-notifications bs-alert')?.textContent).toContain('Changes need a second approval.');
+  });
+
   it('fetches entity type + existing item and prefills form data', async () => {
     const { harness, service } = await setup();
     const c = await harness.navigateByUrl('/po/person/people%2F1/edit', SparkPoEditComponent);
