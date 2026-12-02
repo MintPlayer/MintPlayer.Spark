@@ -16,14 +16,16 @@ pinned versions are the ones that wrote the committed files:
 
 Run Python with `-I` (isolated), so a file next to the script or in the current directory can't shadow a module.
 
-## S4: ACadSharp round trip
+## S4: the round trip (ACadSharp at the spike, our library since Stage 1)
 
-1. **Samples.** `python -I s4/generate.py <repo>/apps/Mercator/Mercator.Tests/Acad/s4-samples.zip` writes one DXF 2018
+1. **Samples.** `python -I s4/generate.py <repo>/libs/mercator/cad/conformance/s4-samples.zip` writes one DXF 2018
    per entity type, table and object, audits each with ezdxf, and exits 1 on an audit error. The zip has fixed
    timestamps, so the same ezdxf writes the same bytes. Rebuild it with the script, never by hand.
-2. **Round trip.** `Mercator.Tests/Acad/AcadRoundTripTests.cs` reads every sample with ACadSharp, writes it to each
-   target (DWG R2000, 2004, 2007, 2010, 2013 and 2018; DXF R2000 and 2018), reads it back and compares fingerprints
-   (`CadFingerprint.cs`). The result is a golden, `RoundTripCoverage.golden.txt`:
+2. **Round trip.** `Mercator.Tests/Acad/AcadRoundTripTests.cs` reads every sample with our library's C# build
+   (`libs/mercator/cad`; ACadSharp at the spike), writes it to each target (DWG R2000, 2004, 2010, 2013 and 2018; DXF
+   R2000 and 2018), reads it back and compares fingerprints (`CadFingerprint.cs`). The results are two goldens:
+   `RoundTripCoverage.golden.txt`, and `libs/mercator/cad/conformance/s4-written.golden.txt`, the size and SHA-256 of
+   every written file, which the TypeScript build must write identically (`libs/mercator/cad/src/conformance.test.ts`):
    ```
    SPARK_UPDATE_GOLDEN=1 dotnet test apps/Mercator/Mercator.Tests --filter FullyQualifiedName~AcadRoundTripTests
    ```

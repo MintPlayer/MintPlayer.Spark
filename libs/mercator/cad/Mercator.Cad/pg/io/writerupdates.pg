@@ -22,7 +22,7 @@
 import { List, Map, Set } from "std.collections"
 import "std.strings"
 import { ACadVersion } from "../types"
-import { CadDictionary, CadObject, TableEntry } from "../cadobject"
+import { CadDictionary, CadDictionaryWithDefault, CadObject, TableEntry } from "../cadobject"
 import { CadDocument } from "../document"
 import { DxfClass, DxfClassCollection, ProxyFlags } from "../classes/dxfclass"
 import { Entity } from "../entities/entity"
@@ -273,6 +273,13 @@ class DocumentObjectWalk {
     if item is CadDictionary dictionary {
       for entry in dictionary.entries() {
         this.visit(entry)
+      }
+      // A dictionary's default entry, which the writers write when it is none of the entries.
+      if item is CadDictionaryWithDefault withDefault {
+        let fallback = withDefault.defaultEntry
+        if fallback != null {
+          this.visit(fallback)
+        }
       }
     } else if item is XRecord xRecord {
       // A table's round-trip TABLECONTENT and TABLEGEOMETRY, which the objects writer writes after the record.

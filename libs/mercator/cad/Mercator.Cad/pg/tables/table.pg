@@ -3,7 +3,9 @@
 // them all, and the control object's type tells them apart.
 //
 // Where ACadSharp differs: no default entries are created, no events are raised, and a name is found ignoring case
-// through toUpper (see ../cadobject.pg).
+// through toUpper (see ../cadobject.pg). The table remembers the names it gave nameless entries (hasMadeName), so that
+// the DWG writer leaves out only those: ACadSharp's writes no name for any shape file's text style, and the owner's
+// real-survey DWGs name theirs after their linetypes (41 of 330 lost them through our DWG writer before).
 import "std.strings"
 import { List, Map } from "std.collections"
 import { ObjectType } from "../types"
@@ -15,6 +17,8 @@ class Table<T: TableEntry> : CadObject {
   private let kind: ObjectType
   private let byName: Map<string, i32> = Map<string, i32>()
   private let items: List<T> = List<T>()
+  // The names, upper case, the table gave entries that had none (add).
+  private let madeNames: Map<string, bool> = Map<string, bool>()
 
   // `kind` is the control object's type, LAYER_CONTROL_OBJ for the layers.
   constructor(kind: ObjectType) {
@@ -73,20 +77,29 @@ class Table<T: TableEntry> : CadObject {
   }
 
   // Adds the entry, owned by this table; false, and nothing added, when the name is taken. ACadSharp throws there.
-  // An entry without a name is named first, unnamed0, unnamed1, … (Table.Add).
+  // An entry without a name is named first, unnamed0, unnamed1, … (Table.Add), and the table remembers that it made
+  // the name (hasMadeName), so a writer can write the entry without one again.
   fn add(entry: T): bool {
+    var made = false
     if entry.name.isEmpty() {
       entry.name = this.createName("unnamed")
+      made = true
     }
     let upper = entry.name.toUpper()
     if this.byName.has(upper) {
       return false
+    }
+    if made {
+      this.madeNames.set(upper, true)
     }
     entry.owner = this
     this.byName.set(upper, this.items.count)
     this.items.add(entry)
     return true
   }
+
+  // Whether the entry's name is one the table gave it because it had none: an AutoCAD shape file's text style.
+  fn hasMadeName(entry: T): bool => this.madeNames.has(entry.name.toUpper()) && this.get(entry.name) == entry
 
   // TryAdd: the entry with the same name, or else the entry, added.
   fn tryAdd(entry: T): T {

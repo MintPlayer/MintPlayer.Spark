@@ -122,6 +122,11 @@ class DxfObjectsSectionWriter : DxfSectionWriterBase {
       let entry = withDefault.defaultEntry
       if entry != null {
         this.writer.writeHandle(340, entry.handle)
+        // The default entry is written too when it is none of the entries: the ACAD_PLOTSTYLENAME of 4 of the
+        // owner's real-survey R14 DWGs has its placeholder outside its entries, which ACadSharp's writer leaves out.
+        if !(entry is UnknownNonGraphicalObject) {
+          this.holder.objects.add(entry)
+        }
       }
     } else if item is CadDictionary dictionary {
       this.writeDictionary(dictionary)

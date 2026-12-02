@@ -41,6 +41,9 @@
   <ItemGroup>
     <ProjectReference Include="..\..\..\libs\testing\MintPlayer.Spark.Testing.RavenDB\MintPlayer.Spark.Testing.RavenDB.csproj" />
     <ProjectReference Include="..\Mercator\Mercator.csproj" />
+    <!-- Our DWG/DXF library's C# build, for S4's conformance (docs/mercator_PRD.md D9); the server never parses DWG or
+         DXF, so only the tests reference it. -->
+    <ProjectReference Include="..\..\..\libs\mercator\cad\Mercator.Cad\Mercator.Cad.csproj" />
   </ItemGroup>
 
 </Project>

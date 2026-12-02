@@ -529,7 +529,44 @@ the stage (D25).
     materials' dictionaries (#3501–#3573), which the model does not keep.
   - Pythagoras: the session was locked when the files were ready (not circumvented). The files wait in the scratchpad
     (`pythagoras/mercator_whole_<version>.dwg` beside `autocad_original_<version>.dwg`).
+- 2026-12-02: conformance. PRD §5.6, "Conformance".
+  - `AcadRoundTripTests` runs on our library's C# build (`Mercator.Tests` references `Mercator.Cad.csproj`; ACadSharp's
+    package reference is gone). The S4 zip moved to `libs/mercator/cad/conformance/`. The coverage golden has 249 of
+    297 rows unchanged, the rest format limits; ACadSharp's had 192 and 42 failed R2007 writes.
+  - The C# run writes `conformance/s4-written.golden.txt` (size and SHA-256 of each of 294 written files), and
+    `src/conformance.test.ts` checks the TypeScript build against it: the same bytes for every file.
+  - The one cross-build difference was .NET's and V8's sine (one ULP at 45°): `math/trig.pg` is the library's own
+    (degree reduction, musl's kernels; Sun's notice in `NOTICE.md`), with `trig.test.ts`.
+  - The real-survey corpus (384 DWGs, 158 MB, 2.7M entities; counts only, nothing committed): each read, written as
+    DWG and DXF, and read back. Every defect it showed is fixed, each with its count (PRD §5.6); the format limits
+    are listed; a table style's R2010 cell styles through DXF (113 files) stay #733's.
+  - Tests: the library's 23 files (133 tests) with AutoCAD's twins; the C# round trip.
+  - The corpus probe had a blind spot in reruns 3 and 4: it skipped every `byName`, a dictionary's entries included,
+    so nothing reached only through a dictionary was compared (PRD §5.6, "Conformance"). Fixed in the probe; rerun 5
+    compares them, with a table style's R2010 cell styles put back and counted as #733's.
+  - The owner asked when a deployable MVP comes (2026-12-02). Per D26 it is Stage 1, the viewer. My estimate: 1½–3
+    weeks of work at this pace, plus the owner's merges (SC, Stage 0's rebase and merge) and server steps for the
+    deploy. A smaller first deploy (open, render, layers, pan/zoom, distance, library, legal) was offered; it would
+    change §6, so it is the owner's call. No answer yet.
+  - Rerun 5 (dictionaries compared): DWG clean; DXF 113 files with #733's table-style cell styles, and two format
+    limits (an R2000 DBCOLOR holds no colour; an XRecord binary entry over 127 bytes splits). PRD §5.6.
 - **NEXT:**
+  - Me: commit and push the conformance batch. ~~The corpus DXFs' longest binary line.~~ 254 hexadecimal digits in
+    all 2,381, as in the twins (PRD §5.6). ~~The #733 comment (113 files).~~ Posted (issuecomment-7338337137): the table style's
+    CELLSTYLEMAP, which AutoCAD's R2010 DXF names from the style's extension dictionary
+    (`ACAD_ROUNDTRIP_2008_TABLESTYLE_CELLSTYLEMAP`), is read but not yet written.
+  - Me: S4's findings as requirements (D9) that are not done yet:
+    - the header repairs, the spike's five: a header naming a missing entry falls back to it, with a notification:
+      DIMSTYLE, TEXTSTYLE and DIMTXSTY to Standard, CLAYER to 0, CELTYPE to ByLayer. Our DWG writer writes a null handle
+      there today (`entryHandle`), where ACadSharp's threw;
+    - the export side: shapes, 2D polylines as LWPOLYLINE, the wipeout's closing vertex, exploding tables and
+      multileaders for the old targets.
+
+    Done: an INSERT's 66 and SEQEND, a POLYLINE's xdata, colour-book colours. Then the rest of Stage 1 in order
+    (CI audits, import, render, …).
+  - The owner: open `mercator_whole_<version>.dwg` in Pythagoras (or let me, with the session unlocked), and S13 on a
+    phone (PRD §9 item 8).
+- **NEXT (older):**
   - Me: the DXF reader's remaining sections, in ACadSharp's order (`DxfReader.read`, `DxfSectionReaderBase` and its
     subclasses, `DxfDocumentBuilder`):
     1. ~~Split the builder.~~ Done, `2c203213c`.
@@ -635,7 +672,8 @@ the stage (D25).
       - [x] the DXF stream writers, the configuration, HEADER and CLASSES (PRD §5.5);
       - [x] the DXF TABLES section (PRD §5.5);
       - [x] the DXF BLOCKS, ENTITIES, OBJECTS and ACDSDATA sections, and each twin written whole (PRD §5.5);
-      - [ ] the DWG writer;
+      - [x] the DWG writer (PRD §5.6; a real reader's check waits on the owner: Pythagoras in their unlocked
+            session, TrueView in §9 item 8);
     - [x] the ACI palette's index 250 (51,51,51), before the renderer uses it: AutoCAD's table and nearest index
           (PRD §5.3, "The ACI palette"; log 2026-12-02);
   - [ ] S4's findings as requirements, attributes with 66 and SEQEND included;
@@ -644,8 +682,8 @@ the stage (D25).
     and their workarounds are gone;
         #101–#103, #106 and #107 are open, and #101, #102 and #106 are worked around.
   - [x] ACadSharp's defects reported upstream: DomCR/ACadSharp#1434–#1439 and a comment on #1255 (PRD §5.3).
-- [ ] Conformance: both builds read the S4 corpus to the same model and write it back identically. `AcadRoundTripTests`
-      and its golden move onto our library, and the ACadSharp package reference goes.
+- [x] Conformance: both builds read the S4 corpus to the same model and write it back identically. `AcadRoundTripTests`
+      and its golden move onto our library, and the ACadSharp package reference goes (PRD §5.6, "Conformance").
 - [ ] CI: ezdxf audits our DXF and LibreDWG's `dwgread` reads our DWG, as separate test tools (D9, D1).
 - [ ] Import in the browser (a Web Worker); a large import goes up as one gzip'd replace, and the server caps the
       decompressed size (D13).

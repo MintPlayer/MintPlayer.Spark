@@ -1,20 +1,22 @@
 using System.Collections;
 using System.Globalization;
 using System.Reflection;
+using System.Security.Cryptography;
 using System.Text.RegularExpressions;
-using ACadSharp;
-using ACadSharp.Entities;
-using ACadSharp.Objects;
-using ACadSharp.Tables;
-using ACadSharp.XData;
+using Mercator.Cad;
+using Mercator.Cad.Entities;
+using Mercator.Cad.Math;
+using Mercator.Cad.Objects;
+using Mercator.Cad.Tables;
 
 namespace Mercator.Tests.Acad;
 
 /// <summary>
-/// A drawing reduced to what a round trip must keep (spike S4, docs/mercator_PRD.md §5.1): every entity, table entry and
-/// object, keyed by where it lives, as sorted <c>property=value</c> lines read by reflection, so every ACadSharp type is
-/// covered without code per type. Handles, owners and reactors are left out (a writer renumbers them); a reference to a
-/// named object (a layer, a linetype, a block) is its name; coordinates are rounded to a micrometre.
+/// A drawing reduced to what a round trip must keep (spike S4 and the conformance check, docs/mercator_PRD.md §5.1 and
+/// D9): every entity, table entry and object, keyed by where it lives, as sorted <c>member=value</c> lines read by
+/// reflection over the public fields and properties of our library's C# build, so every type is covered without code
+/// per type. Handles, owners and reactors are left out (a writer may renumber them); a reference to a named object (a
+/// layer, a linetype, a block) is its name; coordinates are rounded to a micrometre; binary data is its length and hash.
 /// </summary>
 internal static partial class CadFingerprint
 {
@@ -22,47 +24,48 @@ internal static partial class CadFingerprint
 
     private static readonly HashSet<string> Skipped =
     [
-        "Handle", "Owner", "Document", "Reactors", "XDictionary", "ObjectType", "ObjectName", "SubclassMarker",
-        "HasDynamicSubclass", "EntryHandles", "ClonningFlags", "Source",
+        "handle", "owner", "document", "reactors", "xDictionary",
     ];
 
     public static SortedDictionary<string, List<string>> Of(CadDocument doc)
     {
         var items = new SortedDictionary<string, List<string>>(StringComparer.Ordinal);
-        Entities(items, "Model", doc.ModelSpace.Entities);
-        foreach (var layout in doc.Layouts.Where(l => l.AssociatedBlock is not null && l.Name != Layout.ModelLayoutName))
-            Entities(items, $"Layout {layout.Name}", layout.AssociatedBlock.Entities);
-        foreach (var block in doc.BlockRecords.Where(b => !b.Name.StartsWith('*')))
-            Entities(items, $"Block {block.Name}", block.Entities);
+        if (doc.modelSpace() is { } model) Entities(items, "Model", model.entities);
+        foreach (var layout in doc.layouts().Where(l => l.associatedBlock is not null && l.name != "Model"))
+            Entities(items, $"Layout {layout.name}", layout.associatedBlock!.entities);
+        foreach (var block in doc.blockRecords.entries().Where(b => !b.name.StartsWith('*')))
+            Entities(items, $"Block {block.name}", block.entities);
 
-        Table(items, "Layer", doc.Layers);
-        Table(items, "LineType", doc.LineTypes);
-        Table(items, "TextStyle", doc.TextStyles);
-        Table(items, "DimensionStyle", doc.DimensionStyles);
-        Table(items, "AppId", doc.AppIds);
-        Table(items, "UCS", doc.UCSs);
-        Table(items, "View", doc.Views);
-        Table(items, "VPort", doc.VPorts);
-        Table(items, "BlockRecord", doc.BlockRecords.Where(b => !b.Name.StartsWith('*')));
+        Table(items, "Layer", doc.layers);
+        Table(items, "LineType", doc.lineTypes);
+        Table(items, "TextStyle", doc.textStyles);
+        Table(items, "DimensionStyle", doc.dimensionStyles);
+        Table(items, "AppId", doc.appIds);
+        Table(items, "UCS", doc.ucss);
+        Table(items, "View", doc.views);
+        Table(items, "VPort", doc.vports);
+        foreach (var block in doc.blockRecords.entries().Where(b => !b.name.StartsWith('*')))
+            Item(items, $"table/BlockRecord/{block.name}", block);
 
-        foreach (var layout in doc.Layouts) Item(items, $"object/Layout/{layout.Name}", layout);
-        if (doc.Groups is { } groups)
-            foreach (var group in groups) Item(items, $"object/Group/{group.Name}", group);
-        if (doc.ImageDefinitions is { } images)
-            foreach (var image in images) Item(items, $"object/ImageDefinition/{image.FileName}", image);
-        if (doc.MLineStyles is { } mlineStyles)
-            foreach (var style in mlineStyles) Item(items, $"object/MLineStyle/{style.Name}", style);
-        if (doc.MLeaderStyles is { } mleaderStyles)
-            foreach (var style in mleaderStyles) Item(items, $"object/MLeaderStyle/{style.Name}", style);
-        // The root dictionary's own entries that an application adds; ACadSharp's defaults are compared with the rest.
-        foreach (var entry in doc.RootDictionary.OfType<XRecord>()) Item(items, $"object/XRecord/{entry.Name}", entry);
-        foreach (var dictionary in doc.RootDictionary.OfType<CadDictionary>().Where(d => !d.Name.StartsWith("ACAD_", StringComparison.Ordinal)))
-            Item(items, $"object/Dictionary/{dictionary.Name}", dictionary);
+        foreach (var layout in doc.layouts()) Item(items, $"object/Layout/{layout.name}", layout);
+        foreach (var group in doc.groups()) Item(items, $"object/Group/{group.name}", group);
+        foreach (var image in doc.imageDefinitions()) Item(items, $"object/ImageDefinition/{image.fileName}", image);
+        foreach (var style in doc.mLineStyles()) Item(items, $"object/MLineStyle/{style.name}", style);
+        foreach (var style in doc.mLeaderStyles()) Item(items, $"object/MLeaderStyle/{style.name}", style);
+        // The root dictionary's own entries that an application adds; the ACAD_ dictionaries are compared through the
+        // objects above.
+        if (doc.rootDictionary is { } root)
+        {
+            foreach (var entry in root.entries().OfType<XRecord>()) Item(items, $"object/XRecord/{entry.name}", entry);
+            foreach (var dictionary in root.entries().OfType<CadDictionary>()
+                .Where(d => !d.name.StartsWith("ACAD_", StringComparison.Ordinal)))
+                Item(items, $"object/Dictionary/{dictionary.name}", dictionary);
+        }
         return items;
     }
 
     /// <summary>
-    /// The keys and property paths in which <paramref name="after"/> differs from <paramref name="before"/>, and the
+    /// The keys and member paths in which <paramref name="after"/> differs from <paramref name="before"/>, and the
     /// differing lines themselves (<c>- key: line</c> before, <c>+ key: line</c> after) for reading a gap.
     /// </summary>
     public static (List<string> Lost, List<string> Changed, int Added, List<string> Details) Diff(
@@ -107,16 +110,17 @@ internal static partial class CadFingerprint
         }
     }
 
-    private static void Table<T>(SortedDictionary<string, List<string>> items, string kind, IEnumerable<T> entries) where T : TableEntry
+    private static void Table<T>(SortedDictionary<string, List<string>> items, string kind, Table<T> table) where T : TableEntry
     {
-        foreach (var entry in entries) Item(items, $"table/{kind}/{entry.Name}", entry);
+        foreach (var entry in table.entries()) Item(items, $"table/{kind}/{entry.name}", entry);
     }
 
     private static void Item(SortedDictionary<string, List<string>> items, string key, CadObject value)
     {
         var lines = new List<string>();
         Describe(value, "", 0, lines, new HashSet<object>(ReferenceEqualityComparer.Instance), owned: true);
-        if (value.XDictionary is { } xdictionary) Describe(xdictionary, "xdictionary", 1, lines, new HashSet<object>(ReferenceEqualityComparer.Instance), owned: true);
+        if (value.xDictionary is { } xdictionary)
+            Describe(xdictionary, "xDictionary", 1, lines, new HashSet<object>(ReferenceEqualityComparer.Instance), owned: true);
         lines.Sort(StringComparer.Ordinal);
         items[key] = lines;
     }
@@ -140,21 +144,30 @@ internal static partial class CadFingerprint
             case bool or Enum or byte or sbyte or short or ushort or int or uint or long or ulong or char:
                 lines.Add($"{path}={Convert.ToString(value, CultureInfo.InvariantCulture)}");
                 return;
-            case Color or Transparency or XRecord.Entry or ExtendedDataRecord:
+            case byte[] bytes:
+                lines.Add($"{path}=x{bytes.Length}:{Convert.ToHexString(SHA256.HashData(bytes))[..16]}");
+                return;
+            case Color or Transparency or ExtendedDataRecord:
                 lines.Add($"{path}={value}");
                 return;
-            case CSMath.XY xy:
-                lines.Add($"{path}=({Number(xy.X)}, {Number(xy.Y)})");
+            case XY xy:
+                lines.Add($"{path}=({Number(xy.x)}, {Number(xy.y)})");
                 return;
-            case CSMath.XYZ xyz:
-                lines.Add($"{path}=({Number(xyz.X)}, {Number(xyz.Y)}, {Number(xyz.Z)})");
+            case XYZ xyz:
+                lines.Add($"{path}=({Number(xyz.x)}, {Number(xyz.y)}, {Number(xyz.z)})");
                 return;
         }
 
         // A reference to another object is its name: the layer, linetype, style or block, not its contents.
         if (value is CadObject reference && !owned)
         {
-            lines.Add($"{path}=@{(reference is INamedCadObject named ? AnonymousName().Replace(named.Name, "*$1") : reference.GetType().Name)}");
+            var name = reference switch
+            {
+                TableEntry entry => entry.name,
+                NonGraphicalObject named when named.name.Length > 0 => named.name,
+                _ => reference.GetType().Name,
+            };
+            lines.Add($"{path}=@{AnonymousName().Replace(name, "*$1")}");
             return;
         }
         var type = value.GetType();
@@ -167,14 +180,13 @@ internal static partial class CadFingerprint
 
         switch (value)
         {
-            case ExtendedDataDictionary xdata:
-                foreach (var (app, data) in xdata)
-                    for (var i = 0; i < data.Records.Count; i++)
-                        Describe(data.Records[i], $"{path}[{app.Name}][{i}]", depth + 1, lines, visited, owned: false);
+            case ExtendedData data:
+                for (var i = 0; i < data.records.Count; i++)
+                    Describe(data.records[i], $"{path}[{data.appId.name}][{i}]", depth + 1, lines, visited, owned: false);
                 return;
             case CadDictionary dictionary:
-                foreach (var entry in dictionary)
-                    Describe(entry, $"{path}/{entry.Name}", depth + 1, lines, visited, owned: true);
+                foreach (var (key, entry) in dictionary.byName)
+                    Describe(entry.value, $"{path}/{entry.key}", depth + 1, lines, visited, owned: true);
                 return;
             case IDictionary map:
                 foreach (DictionaryEntry entry in map)
@@ -189,22 +201,44 @@ internal static partial class CadFingerprint
                 return;
         }
 
-        foreach (var property in type.GetProperties(BindingFlags.Public | BindingFlags.Instance))
+        foreach (var (name, read) in Members(type))
         {
-            if (property.GetIndexParameters().Length > 0 || Skipped.Contains(property.Name) || property.Name.EndsWith("Handle", StringComparison.Ordinal))
-                continue;
-            object? propertyValue;
+            object? memberValue;
             try
             {
-                propertyValue = property.GetValue(value);
+                memberValue = read(value);
             }
-            catch (TargetInvocationException exception)
+            catch (Exception exception) when (exception is TargetInvocationException or InvalidOperationException)
             {
-                propertyValue = $"!{exception.InnerException?.GetType().Name}";
+                memberValue = $"!{(exception.InnerException ?? exception).GetType().Name}";
             }
-            // A property holding a CadObject refers to it, except the collections an object owns (handled above).
-            Describe(propertyValue, path.Length == 0 ? property.Name : $"{path}.{property.Name}", depth + 1, lines, visited, owned: false);
+            // A member holding a CadObject refers to it, except the collections an object owns (handled above).
+            Describe(memberValue, path.Length == 0 ? name : $"{path}.{name}", depth + 1, lines, visited, owned: false);
         }
+    }
+
+    private static readonly Dictionary<Type, List<(string Name, Func<object, object?> Read)>> MemberCache = [];
+
+    /// <summary>A type's public instance fields and readable properties, by name, but those <see cref="Skipped"/>.</summary>
+    private static List<(string Name, Func<object, object?> Read)> Members(Type type)
+    {
+        if (MemberCache.TryGetValue(type, out var known)) return known;
+        var members = new List<(string Name, Func<object, object?> Read)>();
+        foreach (var field in type.GetFields(BindingFlags.Public | BindingFlags.Instance))
+        {
+            if (!Skipped.Contains(field.Name) && !field.Name.EndsWith("Handle", StringComparison.Ordinal))
+                members.Add((field.Name, field.GetValue));
+        }
+        foreach (var property in type.GetProperties(BindingFlags.Public | BindingFlags.Instance))
+        {
+            if (property.GetIndexParameters().Length > 0 || !property.CanRead || Skipped.Contains(property.Name)
+                || property.Name.EndsWith("Handle", StringComparison.Ordinal) || property.Name == "EqualityContract")
+                continue;
+            members.Add((property.Name, property.GetValue));
+        }
+        members.Sort((a, b) => string.CompareOrdinal(a.Name, b.Name));
+        MemberCache[type] = members;
+        return members;
     }
 
     private static string Number(double value)
@@ -213,7 +247,7 @@ internal static partial class CadFingerprint
     /// <summary>The kind of an item key: <c>entity/Line</c>, <c>table/Layer</c>, <c>object/Layout</c>.</summary>
     private static string Kind(string key) => string.Join('/', key.Split('/').Take(2));
 
-    /// <summary>A key or property path without its indices and names of numbered anonymous blocks.</summary>
+    /// <summary>A key or member path without its indices and names of numbered anonymous blocks.</summary>
     private static string Generalize(string text) => Index().Replace(text, "[]");
 
     [GeneratedRegex(@"\*([A-Za-z])\d+")]

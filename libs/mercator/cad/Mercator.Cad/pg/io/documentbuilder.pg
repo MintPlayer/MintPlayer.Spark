@@ -249,10 +249,10 @@ open class CadEntityTemplate : CadTemplate {
     this.entity = entity
   }
 
-  // A layer the LAYER table does not have is added to it, as ACadSharp does; it keeps handle 0, as the library
-  // assigns no handles. An entity whose layer or line type is not found, or that names none (a DXF entity without
-  // DXF 8 or 6), gets layer 0 and ByLayer: ACadSharp's entity keeps its own defaults, which the document swaps for its
-  // entries of those names, adding them when it has none (CadObject.updateTable).
+  // A layer the LAYER table does not have is added to it, as ACadSharp does, with the header's next handle and the
+  // Continuous line type (CadDocumentBuilder.madeLayer). An entity whose layer or line type is not found, or that
+  // names none (a DXF entity without DXF 8 or 6), gets layer 0 and ByLayer: ACadSharp's entity keeps its own defaults,
+  // which the document swaps for its entries of those names, adding them when it has none (CadObject.updateTable).
   override fn buildCore(builder: CadDocumentBuilder) {
     super.buildCore(builder)
     let layer = builder.layerReference(this.layerHandle, this.layerName, this.entity)
@@ -261,7 +261,7 @@ open class CadEntityTemplate : CadTemplate {
     } else if !this.layerName.isEmpty() {
       builder.notify(NotificationType.Warning,
         "Layer ${this.layerName} not found in the LAYER table, created for ${this.entity.objectName()} with handle ${this.entity.handle}")
-      this.entity.layer = builder.layers.tryAdd(Layer(this.layerName))
+      this.entity.layer = builder.madeLayer(this.layerName)
     }
     var lineTypeName = this.lineTypeName
     if this.ltypeFlags == 0 {
@@ -277,7 +277,7 @@ open class CadEntityTemplate : CadTemplate {
     let upper = lineTypeName.toUpper()
     let standard = if upper == "BYBLOCK" { lineTypeByBlockName } else if upper == "BYLAYER" { lineTypeByLayerName } else { "" }
     if this.lineTypeHandle == null && !standard.isEmpty() && builder.lineTypes.get(lineTypeName) == null {
-      this.entity.lineType = builder.lineTypes.tryAdd(LineType(standard))
+      this.entity.lineType = builder.madeLineType(standard)
     } else {
       let lineType = builder.lineTypeReference(this.lineTypeHandle, lineTypeName, this.entity)
       if lineType != null {
@@ -285,10 +285,10 @@ open class CadEntityTemplate : CadTemplate {
       }
     }
     if this.entity.layer == null {
-      this.entity.layer = builder.layers.tryAdd(Layer(layerDefaultName))
+      this.entity.layer = builder.madeLayer(layerDefaultName)
     }
     if this.entity.lineType == null {
-      this.entity.lineType = builder.lineTypes.tryAdd(LineType(lineTypeByLayerName))
+      this.entity.lineType = builder.madeLineType(lineTypeByLayerName)
     }
     // A color book's color is its DBCOLOR's, which the DXF twins hold as the entity's true color (420); ACadSharp's
     // passes the handle over, and the entity keeps ByBlock.
@@ -314,9 +314,9 @@ open class CadTextEntityTemplate : CadEntityTemplate {
     super.buildCore(builder)
     let found = builder.textStyleReference(this.styleHandle, this.styleName, this.entity)
     if this.entity is TextEntity text {
-      text.style = found ?? text.style ?? builder.textStyles.tryAdd(TextStyle(textStyleDefaultName))
+      text.style = found ?? text.style ?? builder.madeTextStyle(textStyleDefaultName)
     } else if this.entity is MText mText {
-      mText.style = found ?? mText.style ?? builder.textStyles.tryAdd(TextStyle(textStyleDefaultName))
+      mText.style = found ?? mText.style ?? builder.madeTextStyle(textStyleDefaultName)
     }
   }
 }
@@ -590,7 +590,7 @@ class CadToleranceTemplate : CadEntityTemplate {
 // The document's dimension style Standard, added when it has none: the style ACadSharp gives a new dimension, leader
 // and tolerance, which the document swaps for its own entry (CadObject.updateTable).
 fn defaultDimensionStyle(builder: CadDocumentBuilder): DimensionStyle =>
-  builder.dimensionStyles.tryAdd(DimensionStyle(dimensionStyleDefaultName))
+  builder.madeDimensionStyle(dimensionStyleDefaultName)
 
 // CadShapeTemplate: a shape and its shape file, a text style that must be one.
 class CadShapeTemplate : CadEntityTemplate {
@@ -1553,6 +1553,22 @@ class CadLineTypeTemplate : CadTableEntryTemplate {
       let style = builder.cadObject(item.styleHandle) as TextStyle
       if style != null {
         item.segment.style = style
+        // A text style the STYLE table does not list joins it, so that the writers, which write the table's entries,
+        // write it too: 2 of the owner's real-survey DWGs (R2007) have such shape files, which our DXF lost, and with
+        // them the segments' shapes. ACadSharp's reader leaves them outside the table. Theirs are named "*", as a
+        // shape file in the table is, and nothing looks a shape file up by its name (the DXF holds none), so a shape
+        // file whose name is taken joins under a name the table makes, which the writers leave out.
+        if builder.textStyles.get(style.name) != style {
+          var added = builder.textStyles.add(style)
+          if !added && ((i32)style.styleFlags & (i32)StyleFlags.IsShape) != 0 {
+            style.name = ""
+            added = builder.textStyles.add(style)
+          }
+          if !added {
+            builder.notify(NotificationType.Warning,
+              "Text style ${style.handle} of line type ${this.lineType.name} is not in the STYLE table, and its name is taken")
+          }
+        }
       }
       this.lineType.segments.add(item.segment)
     }
@@ -2278,6 +2294,66 @@ open class CadDocumentBuilder {
   }
 
   // The steps the format builders take before buildDocument. Polyglot has no protected, so they are public.
+
+  // The entries the drawing names but its tables lack, made as ACadSharp's document adds them (CadDocument.addCadObject):
+  // the table's entry of that name, else a new one with the header's next handle. A layer made so has the Continuous
+  // line type, made too when the table has none, which ACadSharp's Layer answers by default. Each made entry used to keep
+  // handle 0 and a layer no line type, which neither writer can write: S4's layout_viewport.dxf names a layer
+  // VIEWPORTS that its LAYER table lacks, and our DWG of it read back "Negative offset: 0 for the handle: 0" without
+  // the layer, our DXF "Linetype with handle  could not be found for layer VIEWPORTS".
+  fn madeLayer(name: string): Layer {
+    let known = this.layers.get(name)
+    if known != null {
+      return known
+    }
+    let layer = Layer(name)
+    layer.handle = this.nextHandle()
+    layer.lineType = this.madeLineType(lineTypeContinuousName)
+    this.layers.add(layer)
+    return layer
+  }
+
+  fn madeLineType(name: string): LineType {
+    let known = this.lineTypes.get(name)
+    if known != null {
+      return known
+    }
+    let lineType = LineType(name)
+    lineType.handle = this.nextHandle()
+    this.lineTypes.add(lineType)
+    return lineType
+  }
+
+  fn madeTextStyle(name: string): TextStyle {
+    let known = this.textStyles.get(name)
+    if known != null {
+      return known
+    }
+    let style = TextStyle(name)
+    style.handle = this.nextHandle()
+    this.textStyles.add(style)
+    return style
+  }
+
+  fn madeDimensionStyle(name: string): DimensionStyle {
+    let known = this.dimensionStyles.get(name)
+    if known != null {
+      return known
+    }
+    let style = DimensionStyle(name)
+    style.handle = this.nextHandle()
+    this.dimensionStyles.add(style)
+    return style
+  }
+
+  // The header's next handle, past every handle read; the header's seed moves past it, as ACadSharp's does.
+  fn nextHandle(): i53 {
+    let header = this.document.header
+    let handle = if header.handleSeed > this.initialHandSeed { header.handleSeed } else { this.initialHandSeed + 1 }
+    header.handleSeed = handle + 1
+    this.initialHandSeed = handle
+    return handle
+  }
 
   // createMissingHandles: each object without a handle gets the one after the highest.
   fn createMissingHandles() {

@@ -10,8 +10,6 @@
 	</PropertyGroup>
 
 	<ItemGroup>
-		<!-- DWG and DXF (docs/mercator_PRD.md D9, S4). MIT. -->
-		<PackageReference Include="ACadSharp" Version="3.8.35" />
 		<PackageReference Include="MintPlayer.AspNetCore.Endpoints" Version="11.4.1" />
 		<PackageReference Include="MintPlayer.AspNetCore.SpaServices" Version="11.0.0" />
 		<PackageReference Include="MintPlayer.SourceGenerators" Version="13.1.2">

@@ -44,6 +44,10 @@
 //   is written (writeAcisData); ACadSharp's sets it for every modeler geometry, so with WriteACISData false its file
 //   names data it does not hold. writeDynamicBlockData has nothing to leave out: the model keeps no dynamic block data.
 // - A VIEWPORT writes its style sheet and its named and base UCS; ACadSharp's writes "" and null handles.
+// - A block header's attribute bit is the block's own flag (2), as the DXF writer writes it; ACadSharp's sets it for
+//   any ATTDEF, constant ones too (writeBlockHeader).
+// - A dimension style's DIMATFIT goes in the short the specification calls DIMFIT, from R2000; ACadSharp's writes 3
+//   there (see the object reader).
 // - ACIS data go out as the data are: SAT text (version 1, mirrored, in blocks of 4096 bytes) or SAB (version 2), as
 //   AutoCAD writes the twins' SAT up to R2010; ACadSharp's writes version 2 from R2004 whatever the data.
 // - A region's or solid's wireframe writes its point and isolines (modelergeometry.pg); ACadSharp's writes none for
@@ -659,7 +663,10 @@ class DwgObjectWriter {
     w.writeVariableText(blockHeaderName(blockRecord))
     this.writeXrefDependantBit(blockRecord)
     w.writeBit((flags & (i32)BlockTypeFlags.Anonymous) != 0)
-    w.writeBit((flags & (i32)BlockTypeFlags.NonConstantAttributeDefinitions) != 0 || blockRecord.hasAttributes())
+    // The block's own flag, as the DXF writer writes it; ACadSharp's sets it for any ATTDEF (HasAttributes), constant
+    // ones too, which the flag leaves out (2: non-constant attribute definitions). 18 blocks in 7 of the owner's
+    // real-survey DWGs gained it: 5 with only constant definitions, 13 that their files leave unflagged.
+    w.writeBit((flags & (i32)BlockTypeFlags.NonConstantAttributeDefinitions) != 0)
     let isXRef = (flags & ((i32)BlockTypeFlags.XRef | (i32)BlockTypeFlags.XRefOverlay)) != 0
     w.writeBit((flags & (i32)BlockTypeFlags.XRef) != 0)
     w.writeBit((flags & (i32)BlockTypeFlags.XRefOverlay) != 0)
@@ -758,8 +765,10 @@ class DwgObjectWriter {
     }
     let w = this.writer
     let flags = (i32)style.styleFlags
-    // A shape file's style has no name in the file; the table names it on reading (unnamed0, …).
-    w.writeVariableText(if (flags & (i32)StyleFlags.IsShape) != 0 { "" } else { style.name })
+    // AutoCAD's shape file styles have no name in the file, and the table names them on reading (unnamed0, …): those go
+    // out without one again. A shape file's own name is kept (ACadSharp's writes none for any shape file).
+    let nameless = (flags & (i32)StyleFlags.IsShape) != 0 && this.document.textStyles.hasMadeName(style)
+    w.writeVariableText(if nameless { "" } else { style.name })
     this.writeXrefDependantBit(style)
     w.writeBit((flags & (i32)StyleFlags.IsShape) != 0)
     w.writeBit((flags & (i32)StyleFlags.VerticalText) != 0)
@@ -922,7 +931,8 @@ class DwgObjectWriter {
     w.writeBitShort((i16)(i32)style.alternateUnitZeroHandling)
     w.writeBitShort((i16)(i32)style.alternateUnitToleranceZeroHandling)
     w.writeBit(style.cursorUpdate)
-    w.writeBitShort(style.dimensionFit)
+    // DIMATFIT, in the slot the specification calls DIMFIT (see the object reader).
+    w.writeBitShort((i16)(i32)style.dimensionTextArrowFit)
     if this.r2007Plus {
       w.writeBit(style.isExtensionLineLengthFixed)
     }
@@ -2606,7 +2616,13 @@ class DwgObjectWriter {
     }
     if item is CadDictionaryWithDefault withDefault {
       this.writeDictionary(withDefault)
-      this.writer.handleReference(DwgReferenceType.HardPointer, handleOf(withDefault.defaultEntry))
+      let fallback = withDefault.defaultEntry
+      this.writer.handleReference(DwgReferenceType.HardPointer, handleOf(fallback))
+      // The default entry is written too when it is none of the entries, as in an R14 drawing's ACAD_PLOTSTYLENAME:
+      // ACadSharp's writer follows the entries only, so the file named an object it did not hold.
+      if fallback is NonGraphicalObject entry && this.isWritten(entry) {
+        this.enqueue(entry)
+      }
     } else if item is CadDictionary dictionary {
       this.writeDictionary(dictionary)
     } else if item is AcdbPlaceHolder placeHolder {

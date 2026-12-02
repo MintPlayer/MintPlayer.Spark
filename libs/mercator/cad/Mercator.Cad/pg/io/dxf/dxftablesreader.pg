@@ -18,6 +18,7 @@
 //   last chunk is left: 72 bytes of my_block_v2's 4136 in every sample twin, which holds them as 33 chunks.
 // - ACadSharp #1426, after the pin (owner, 2026-12-01): an entry whose name (DXF 2) is empty or blank is read with a
 //   warning, and the table names it ("unnamed…"). At the pin, ACadSharp's name setter throws on it.
+// - A DIMSTYLE's flags (its first 70) are read; ACadSharp's passes them over (readDimensionStyleCodes).
 import { List } from "std.collections"
 import "std.strings"
 import { ObjectType } from "../../types"
@@ -294,8 +295,9 @@ class DxfTablesSectionReader : DxfSectionReaderBase {
     this.addEntry(table, template, style)
   }
 
-  // readDimensionStyle: every group by hand; the map is not used. The first DXF 70 is passed over (the flags are not
-  // set) and the second is the text background color.
+  // readDimensionStyle: every group by hand; the map is not used. The first DXF 70 is the flags and the second the
+  // text background color. ACadSharp's passes the first over, so a style's flags were lost: 64 (referenced) on the
+  // dimension styles of 24 of the owner's real-survey DWGs, through our DXF.
   private fn readDimensionStyleCodes(template: CadDimensionStyleTemplate): bool {
     let style = template.dimensionStyle
     let reader = this.reader
@@ -338,6 +340,7 @@ class DxfTablesSectionReader : DxfSectionReaderBase {
     } else if code == 70 {
       if !template.dxfFlagsAssigned {
         template.dxfFlagsAssigned = true
+        style.flags = (StandardFlags)reader.valueAsUShort()
       } else if reader.valueAsShort() >= 0i16 {
         style.textBackgroundColor = Color.fromIndex(reader.valueAsShort())
       }

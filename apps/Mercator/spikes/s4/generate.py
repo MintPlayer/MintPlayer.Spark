@@ -5,8 +5,8 @@ Usage: python -I generate.py <out.zip> [R2018]
 Every sample lies at Lambert 72 magnitudes (around x = 152,000 m, y = 168,000 m), in metres, and carries the things a
 survey drawing does: layers with colours and linetypes, true colour, lineweight, transparency, xdata and an extension
 dictionary. The samples go into one zip (DXF is text and deflates tenfold): the committed one is
-apps/Mercator/Mercator.Tests/Acad/s4-samples.zip, which AcadRoundTripTests reads. Rebuild it with this script, never by
-hand. ODA File Converter turns the samples into DWG R2000-2018 for the DWG audit (README, an owner step).
+libs/mercator/cad/conformance/s4-samples.zip, which AcadRoundTripTests and the TypeScript conformance test read. Rebuild
+it with this script, never by hand. ODA File Converter turns the samples into DWG R2000-2018 for the DWG audit (README, an owner step).
 Needs ezdxf (1.4.3 made the committed samples).
 """
 import math

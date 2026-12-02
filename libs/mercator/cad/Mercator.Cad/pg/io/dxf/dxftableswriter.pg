@@ -18,12 +18,16 @@
 // - A dimension style writes its text background (69 and its color in the second 70) only when it differs from the
 //   default, no fill and ByBlock. ACadSharp writes a 70 of 0 when there is no fill.
 // - A shape file's style (flag 1) is written with its empty name, as AutoCAD writes it. ACadSharp's validity check
-//   refuses an empty name, so it leaves every shape file out.
+//   refuses an empty name, so it leaves every shape file out. A shape file's own name, which the owner's real-survey
+//   DWGs give theirs (the DWG writer keeps it), is not written either: every DXF seen has none, AutoCAD's twins (6
+//   styles) and the 2,381 DXFs of that corpus (129 styles in 30 files).
+// - An xref-dependent entry (flag 16) is written with its XREF|NAME, which ACadSharp's validity check refuses for the
+//   '|'. 2 of the owner's real-survey DWGs lost 234 layers, 9 line types and 2 text styles through our DXF that way.
 import { List } from "std.collections"
 import "std.strings"
 import { ACadVersion } from "../../types"
 import { CadDocument } from "../../document"
-import { AppId, CadObject, TableEntry } from "../../cadobject"
+import { AppId, CadObject, StandardFlags, TableEntry } from "../../cadobject"
 import { Table } from "../../tables/table"
 import { BlockRecord } from "../../blocks/blockrecord"
 import { DimensionStyle } from "../../tables/dimensionstyle"
@@ -99,7 +103,8 @@ class DxfTablesSectionWriter : DxfSectionWriterBase {
     }
     for i in 0..table.count {
       let entry = table.at(i)
-      if !isShapeFile(entry) && !hasValidDxfName(entry.name, this.document.header.version) {
+      let xrefDependent = ((i32)entry.flags & (i32)StandardFlags.XrefDependent) != 0
+      if !isShapeFile(entry) && !hasValidDxfName(entry.name, this.document.header.version, xrefDependent) {
         let shown = entry.objectName()
         this.notify("${shown} with name ${entry.name} is not valid for version ${(i32)this.document.header.version}.",
           NotificationType.Warning)
@@ -335,8 +340,9 @@ fn isShapeFile(entry: TableEntry): bool {
 }
 
 // HasValidDxfName: not empty, at most 31 characters before R2000 and 255 from it, a '*' only first, and none of
-// \ / : ? " < > | ; , = `.
-fn hasValidDxfName(name: string, version: ACadVersion): bool {
+// \ / : ? " < > | ; , = `. An xref-dependent entry (flag 16) may have the '|' that AutoCAD puts between the xref's name
+// and the entry's (XREF|NAME).
+fn hasValidDxfName(name: string, version: ACadVersion, xrefDependent: bool): bool {
   if name.isEmpty() {
     return false
   }
@@ -352,8 +358,11 @@ fn hasValidDxfName(name: string, version: ACadVersion): bool {
     if c == 0x2A && i > 0 {
       return false
     }
-    if c == 0x5C || c == 0x2F || c == 0x3A || c == 0x3F || c == 0x22 || c == 0x3C || c == 0x3E || c == 0x7C
-      || c == 0x3B || c == 0x2C || c == 0x3D || c == 0x60 {
+    if c == 0x7C && !xrefDependent {
+      return false
+    }
+    if c == 0x5C || c == 0x2F || c == 0x3A || c == 0x3F || c == 0x22 || c == 0x3C || c == 0x3E || c == 0x3B
+      || c == 0x2C || c == 0x3D || c == 0x60 {
       return false
     }
   }

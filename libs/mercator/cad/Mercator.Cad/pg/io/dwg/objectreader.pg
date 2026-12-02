@@ -37,7 +37,9 @@
 // - A PDF definition's file and page are read as every other string is, from the string stream in R2007+; ACadSharp
 //   reads them from the object stream. Both give the samples' twins' values.
 // - A mesh's trailing count after its creases (an unknown BL) is read and dropped, as ACadSharp does.
-// - Modeler geometry with no ACIS data has null, where ACadSharp's is an empty array.
+// - Modeler geometry with no ACIS data has null, where ACadSharp's is an empty array. So does a block record whose
+//   preview has no bytes, as the DXF reader gives it (a DXF holds no 310 for it): the owner's real-survey DWGs hold
+//   size 0 for every block record.
 // - A table keeps what ACadSharp's readers read and drop: a value's object (a handle value), a cell content's block
 //   and its format's text style, a cell's style override from R2010 and its text style override before, and before
 //   R2010 the table's overrides of its style and borders, with their flags (tableentity.pg). A content's
@@ -64,6 +66,8 @@
 // - An entity's color book color (its ENC's 0x4000) is its DBCOLOR's color (CadEntityTemplate), as the DXF twins hold
 //   it; ACadSharp's passes the handle over and keeps ByBlock. An ENC of size 0 keeps the transparency ByLayer
 //   (bitreader.pg, readEnColor), where ACadSharp's makes it opaque (owner, 2026-12-01: fix them).
+// - A dimension style's R2000+ short after DIMUPT is DIMATFIT, and DIMFIT is AutoCAD's default 3; ACadSharp's reads
+//   the short into DimensionFit and loses DIMATFIT (readDimensionStyle).
 import "std.strings"
 import { Bytes } from "std.binary"
 import { Encoding } from "std.encoding"
@@ -87,7 +91,8 @@ import { StyleFlags, TextStyle } from "../../tables/textstyle"
 import { DimensionStyle } from "../../tables/dimensionstyle"
 import {
   AngularZeroHandling, ArcLengthSymbolPosition, DimensionTextBackgroundFillMode, DimensionTextHorizontalAlignment,
-  DimensionTextVerticalAlignment, FractionFormat, TextDirection, TextMovement, ToleranceAlignment, ZeroHandling
+  DimensionTextVerticalAlignment, FractionFormat, TextArrowFitType, TextDirection, TextMovement, ToleranceAlignment,
+  ZeroHandling
 } from "../../tables/dimensionenums"
 import {
   DefaultLightingType, GridFlags, OrthographicType, RenderMode, ShadePlotMode, UCS, UscIconType, VPort, View,
@@ -1006,7 +1011,7 @@ class DwgObjectReader {
       }
       block.comments = this.readVariableText()
       let previewSize = this.objectReader.readBitLong()
-      blockRecord.preview = this.objectReader.readBytes(previewSize)
+      blockRecord.preview = if previewSize > 0 { this.objectReader.readBytes(previewSize) } else { null }
     }
     if this.r2007Plus {
       blockRecord.units = (UnitsType)((i32)this.objectReader.readBitShort())
@@ -1275,7 +1280,14 @@ class DwgObjectReader {
       style.alternateUnitZeroHandling = (ZeroHandling)((i32)reader.readBitShort())
       style.alternateUnitToleranceZeroHandling = (ZeroHandling)((i32)reader.readBitShort())
       style.cursorUpdate = reader.readBit()
-      style.dimensionFit = reader.readBitShort()
+      // DIMATFIT (289), which the specification and ACadSharp call DIMFIT (287): R2000 split DIMFIT into DIMATFIT and
+      // DIMTMOVE, and DIMTMOVE has its own slot above, so this short is the only place the DWG keeps DIMATFIT.
+      // ACadSharp reads it into DimensionFit and writes 3 there, so a style's DIMATFIT was lost (S4's
+      // dimension_linear.dxf: 0 read back as 3). DIMFIT, which the DWG does not hold from R2000, is AutoCAD's
+      // default 3, as the DXF reader gives it (setDxfOmittedDimensionDefaults): every DXF seen leaves 287 out, the
+      // twins' 36 records and the 19 styles of the owner's DWG/DXF pairs.
+      style.dimensionTextArrowFit = (TextArrowFitType)((i32)reader.readBitShort())
+      style.dimensionFit = 3i16
     }
     if this.r2007Plus {
       style.isExtensionLineLengthFixed = reader.readBit()
@@ -3129,9 +3141,12 @@ class DwgObjectReader {
       for i in 0..knotCount {
         spline.knots.add(reader.readBitDouble())
       }
+      // A control point's z is its weight: 1 for a spline that is not rational, as the DXF reader gives it; ACadSharp's
+      // DWG reader gives 0 there and its DXF reader 1, so a hatch read from a DWG changed through our DXF (6 of the
+      // owner's real-survey DWGs).
       for j in 0..controlCount {
         let point = reader.read2RawDouble()
-        var weight = 0.0
+        var weight = 1.0
         if spline.isRational {
           weight = reader.readBitDouble()
         }

@@ -34,6 +34,8 @@
 //   text color, 90, 91 and 1 its value's data type, unit type and format string, and 284–289 its borders' visibility
 //   (readTableStyle).
 // - A multiline style's 62 after an element's 49 is the element's color (readMLineStyle).
+// - A multileader style's arrowhead (341) and block content (343) are read; ACadSharp's passes them over
+//   (readMLeaderStyle).
 import { Bytes } from "std.binary"
 import "std.strings"
 import { ACadVersion } from "../../types"
@@ -435,6 +437,16 @@ class DxfObjectsSectionReader : DxfSectionReaderBase {
     }
     if code == 342 {
       template.mTextStyleHandle = this.reader.valueAsHandle()
+      return true
+    }
+    // The arrowhead (341) and the block content (343), which the template finds as the DWG reader's does; ACadSharp's
+    // passes both over ("Unhandled dxf code"), so 2 of the owner's real-survey DWGs lost them through our DXF.
+    if code == 341 {
+      template.arrowheadHandle = this.reader.valueAsHandle()
+      return true
+    }
+    if code == 343 {
+      template.blockContentHandle = this.reader.valueAsHandle()
       return true
     }
     return this.tryAssign(style, multiLeaderStyleDxfMap)

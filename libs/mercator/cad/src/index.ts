@@ -2,6 +2,7 @@
 // written by Polyglot from ../Mercator.Cad/pg; refresh it with `polyglot build --only typescript` from Mercator.Cad.
 export * from './generated/types';
 export * from './generated/math/points';
+export * from './generated/math/trig';
 export * from './generated/color';
 export * from './generated/time';
 export * from './generated/units';

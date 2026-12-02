@@ -183,8 +183,6 @@ describe('DXF tables (dxftablesreader.pg, TypeScript build)', () => {
             if (eb[key] instanceof Color && eb[key].isTrueColor) continue;
             // A text segment's flags as each file holds them: 2 in the DXF before AC1027 where the DWG has 10.
             if (key === 'segments' && sameSegments(ea.segments, eb.segments)) continue;
-            // An absent preview: null from the DXF, no bytes from the DWG.
-            if (key === 'preview' && ea.preview === null && eb.preview?.length === 0) continue;
             // A renumbered block's ENDBLK is renumbered with it.
             const unnumbered = (end: unknown) => JSON.stringify({ ...(end as object), handle: 0 });
             if (key === 'end' && ea.handle !== eb.handle && unnumbered(fa.end) === unnumbered(fb.end)) continue;

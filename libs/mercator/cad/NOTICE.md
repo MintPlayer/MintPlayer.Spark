@@ -57,3 +57,15 @@ LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
 THE SOFTWARE.
 ```
+
+The sine and cosine kernels (`kernelSin` and `kernelCos` in `Mercator.Cad/pg/math/trig.pg`) are musl's
+`src/math/__sin.c` and `src/math/__cos.c`, which are FreeBSD's `lib/msun/src/k_sin.c` and `k_cos.c`. Their notice:
+
+```
+Copyright (C) 1993 by Sun Microsystems, Inc. All rights reserved.
+
+Developed at SunSoft, a Sun Microsystems, Inc. business.
+Permission to use, copy, modify, and distribute this
+software is freely granted, provided that this notice
+is preserved.
+```

@@ -319,7 +319,10 @@ run with `MERCATOR_BENCH=1`.
 **S4, ACadSharp fidelity: go, with the workarounds in D9.**
 - **Samples:** `spikes/s4/generate.py` (ezdxf 1.4.3) writes 42 DXF samples, covering every entity type, table and object
   that ezdxf writes. They sit at Lambert 72 magnitudes and carry xdata and an extension dictionary each. The output is
-  `Mercator.Tests/Acad/s4-samples.zip` (195 KB), and ezdxf's audit passes on every sample.
+  `Mercator.Tests/Acad/s4-samples.zip` (195 KB; since Stage 1's conformance batch, `libs/mercator/cad/conformance/`),
+  and ezdxf's audit passes on every sample.
+- *Since Stage 1 (§5.6, "Conformance"):* `AcadRoundTripTests` runs on our library's C# build, ACadSharp's package
+  reference is gone, and the golden below is our library's. The rest of this section is the spike's record.
 - **Round trip:** `AcadRoundTripTests` uses ACadSharp 3.8.35. It writes each sample as DWG R2000, 2004, 2007, 2010, 2013
   and 2018 and as DXF R2000 and 2018, reads it back, and compares every entity, table entry and object property by
   property (`CadFingerprint.cs`). The coverage table is a golden (`RoundTripCoverage.golden.txt`), so an ACadSharp
@@ -1535,6 +1538,107 @@ Still open for W5: opening our files in a real reader. Pythagoras (driven throug
 session unlocked, and it was locked when the files were ready. The files are `mercator_whole_<version>.dwg` beside
 `autocad_original_<version>.dwg` in the session scratchpad. TrueView waits on the owner (§9 item 8). The real-survey
 corpus (read, written, read back) follows.
+
+**Conformance** (2026-12-02): both builds against S4, and our library against the owner's real surveys.
+- `AcadRoundTripTests` runs on our library's C# build; the app no longer references ACadSharp. It reads S4's 42
+  samples (moved to `libs/mercator/cad/conformance/s4-samples.zip`) and writes each to D9's seven targets: DWG R2000,
+  2004, 2010, 2013 and 2018, DXF R2000 and 2018. It reads them back and compares them member for member.
+  - The coverage golden (`RoundTripCoverage.golden.txt`) has 249 of 297 rows unchanged and no failures. ACadSharp's
+    at the spike had 192, and 42 R2007 writes that failed.
+  - The 48 changed rows are the format limits below, each one the file format's, not ours.
+- The C# run also writes `libs/mercator/cad/conformance/s4-written.golden.txt`: each written file's size and SHA-256,
+  294 of them. `src/conformance.test.ts` writes the same 294 from the TypeScript build and compares them line by line.
+  Both builds write every file byte for byte the same.
+- **The one cross-build difference was the platform's sine.** .NET on Windows gives sin(π/4) = 0.7071067811865476,
+  V8 0.7071067811865475 (one ULP). The DXF reader turns an MTEXT's angle (50) into its direction with them, and wrote
+  S4's angular, arc and radial dimensions differently.
+  - `math/trig.pg` is the library's own cosine and sine: the angle is reduced in degrees, exactly, and musl's
+    (fdlibm's) kernels do the rest in plain IEEE arithmetic, so both builds round alike. A multiple of 90° gives 0
+    and ±1 exactly.
+  - Its tests: the axes exactly, within one ULP of V8 up to 45°, and exact turns by 90° and 360°. Sun's notice is in
+    `NOTICE.md`. It is the library's only trigonometry.
+
+*The real-survey corpus* (the owner's, on their machine, read in place and never committed; counts only):
+- 384 files named `.dwg`, 158 MB, 2.7 million entities. Two are not drawings: an RTF and a PDF. The rest by version:
+  4 R14, 19 R2000, 1 R2004, 25 R2007, 248 R2010, 7 R2013, 78 R2018.
+- Each is read, written as DWG in its own version (353; R14 and R2007 are refused, D9), written as DXF (382), and
+  each written file is read back and compared with what was read, member for member.
+- Its 2,383 DXFs were the evidence for what AutoCAD writes (group by group, counted by small scans).
+
+Fixed in our library from what the corpus showed (each at the code, under "Where ACadSharp differs"):
+- **DWG writer:** a block header's attribute bit is the block's own flag. ACadSharp's sets it for any ATTDEF, constant
+  ones too: 18 blocks in 7 files.
+- **DWG writer:** a dictionary-with-default writes its default entry when it is none of the entries (an R14 drawing's
+  ACAD_PLOTSTYLENAME). The file named an object it did not hold: 4 R14 files. The DXF writer writes it too.
+- **DWG reader and writer:** the R2000+ dimension style short in the specification's DIMFIT slot is DIMATFIT (289).
+  R2000 split DIMFIT into DIMATFIT and DIMTMOVE, and DIMTMOVE has its own slot. DIMFIT is AutoCAD's default 3, as
+  every DXF leaves 287 out (the twins' 36 records, 19 styles of the owner's DWG/DXF pairs). S4's dimension_linear
+  read back DIMATFIT 0 as 3.
+- **DWG reader:** a hatch's spline edge without weights has weight 1, as the DXF reader gives (6 files).
+- **DXF writer:** a shape file's own name is not written: every DXF seen has none (the twins' 6 styles, 129 styles
+  in 30 of the corpus's DXFs).
+- **DXF writer:** an xref-dependent entry (flag 16) keeps its `XREF|NAME`, which ACadSharp's validity check refuses
+  for the bar. 2 files lost 234 layers, 9 line types and 2 text styles. No DXF of the corpus has one to compare;
+  the bar is AutoCAD's own separator for those entries, and our reader reads them back.
+- **DXF reader:**
+  - a viewport's boundary (340): 27 files;
+  - a DIMSTYLE's flags (its first 70): 24 files;
+  - a multileader style's arrowhead (341) and block content (343): 2 files.
+- **DXF reader:** an INSERT with 66 set takes the ATTRIBs and the SEQEND that follow it. ezdxf's and our own DXFs
+  give their 330 as the model space.
+- **Both readers:** a line type segment's shape file that the STYLE table does not list joins it, under a made name
+  when its name ("*") is taken, so the writers write it: 2 files, whose DXF lost the segments' shapes.
+- **Both readers:** an entry the builder makes (a missing layer, line type, text style or dimension style) takes a
+  handle from the handle seed. S4's layout_viewport made layer VIEWPORTS with handle 0, and its line type could not
+  be found.
+
+Format limits: the file format does not hold the member, so a round trip loses it in every library (the golden's
+changed rows and the corpus's remaining differences):
+- A block record's scalable and explodable flags before R2007: AutoCAD's R2000/2004 DXF twins have no BLOCK_RECORD
+  70/280/281, its AC1021+ ones do, and the DWG has them from R2007.
+- DIMFXL and DIMARCSYM before R2007 in a DWG; a gradient hatch before R2004 (DWG and DXF R2000); true colour and
+  transparency in R2000 (an index only); a multileader's and its style's text top/bottom attachment before R2010;
+  a layout's shade plot resolution in R2000; a spline's knot parametrization before R2013.
+- A spline with fit and control points: the DWG holds one kind (its scenario 1 or 2).
+- An arc dimension's kind: a DWG's ARC_DIMENSION holds none (the object type is the kind), so ezdxf's 8 reads back
+  as ACadSharp's 5 (Angular3Point). No DXF of AutoCAD's or the corpus has an arc dimension to say otherwise.
+- A block record's standard flag 64 in a DXF: BLOCK_RECORD has no standard flags; its 70 is the units.
+- A book colour's colour in an R2000 DXF (DBCOLOR holds 62/420/430 from R2004), and an XRecord's binary entry over
+  127 bytes in a DXF, which becomes one entry per line (rerun 5, below).
+- The header's surface isoline count: AutoCAD's DXF twins have no $ISOLINES.
+- A header name that the table spells differently in case (DIMLTYPE "ByBlock" → "BYBLOCK"): the same entry.
+- The classes are renumbered from 500 without gaps (ACadSharp's `ResetClassNumbers`); AutoCAD's have gaps.
+- A table style's R2010 cell styles through DXF: 113 files. The DXF keeps them in a CELLSTYLEMAP that our writer
+  must derive; that is #733's.
+
+What the corpus still shows after the fixes (rerun 4, 2026-12-02 08:09):
+- The DWG round trip: no file differs but by the format limits.
+- The DXF round trip: none but by the format limits.
+- Not one write fails, and no file reads back with a notification the original did not give, beyond the made names
+  of nameless shape files ("Entry without a name found in STYLE", 199 in 67 files), which AutoCAD's own DXFs give too.
+- **That rerun had a blind spot**, found when its table styles came back clean:
+  - Rerun 2 had shown 113 files whose R2010 table styles lose their cell styles through our DXF, and reruns 3 and 4
+    showed none.
+  - The cause was the probe. When the tables gained `madeNames`, its walk skipped every member named `byName`, to
+    leave out a table's name index. A dictionary keeps its entries in a `byName` map too, so nothing reached only
+    through a dictionary was compared: table styles, layouts, groups, plot settings.
+  - Checked on one of the 113: the style's data cell style reads back at its defaults (alignment 2 → 0, scale 1 → 0,
+    borders off, margins 0) through our DXF, and unchanged through our DWG. Writing the DWG leaves the original
+    document alone, and writing shape files under their names again (an experiment) changes nothing.
+  - The probe now skips only a table's own index, and puts a table style's R2010 cell styles back as #733's,
+    counting them, so that they cannot fill its 40-path limit. Rerun 5 compares the dictionaries again.
+
+Rerun 5 (2026-12-02 08:21, dictionaries compared, no file's differences cut off at the probe's limit):
+- The DWG round trip: no file differs but by the format limits.
+- The DXF round trip: 113 files lose a table style's R2010 cell styles (#733, as rerun 2 counted), and two files show
+  something else, both format limits:
+  - **A book colour's colour in an R2000 DXF** (1 file). AutoCAD's R2000 twin writes a DBCOLOR as `100 AcDbColor`
+    alone; from R2004 its twins add 62, 420 and 430. Our writer does the same, so the colour (index 1) reads back as 0.
+    The DWG's `ACAD` `DBColXD` extended data goes through unchanged: its 1071 holds the true colour (0xC2FF0000, red).
+  - **An XRecord's binary entry over 127 bytes** (1 R2018 file, 4 XRecords of 340 entries of 128 bytes). A DXF
+    binary line holds at most 127 bytes (254 hexadecimal digits): that is the longest in AutoCAD's twins and in all
+    2,381 DXFs of the corpus, none longer. Our writer splits the entry over two lines, as the DXF requires, and each
+    line reads back as an entry (341 → 680).
 
 
 ## 6. Scope by stage

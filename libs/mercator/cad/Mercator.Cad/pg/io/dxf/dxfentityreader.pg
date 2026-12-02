@@ -46,16 +46,21 @@
 //   ACadSharp's reports each as unhandled, and takes a block attribute's 330 for the multileader's owner.
 // - A hatch's elevation point is no seed point, its style (75) is read, and the pixel size (47) after its pattern is
 //   not passed over (readHatchCodes, readPattern).
-// - An insert's SEQEND is the insert's (CadInsertTemplate).
+// - An insert's SEQEND is the insert's (CadInsertTemplate). From R13 the ATTRIBs and SEQEND after an INSERT whose 66
+//   is 1 are the insert's by their place, whatever owner they name (readFollowingAttributes); ACadSharp's go by 330.
 // - A multileader's colors (90–94) are full color values (dxfsectionreader.pg, colorValue).
 // - A text read through the map has its caret escapes undone, a tolerance's line breaks among them (rawText).
 // - An MTEXT's background transparency (441) is the percentage the DWG holds.
 // - A shape's name (2) is kept as its name (Shape.shapeName), not looked up as a text style's.
+// - An MTEXT's angle (50) becomes its direction through the library's own cosine and sine of the degrees
+//   (math/trig.pg), so both builds give the same bits and 90° gives (0, 1); ACadSharp's takes the platform's of the
+//   radians, which differ between .NET and V8 by one ULP at 45°.
 import { List, Set } from "std.collections"
 import { Math } from "std.math"
 import "std.strings"
 import { ACadVersion } from "../../types"
 import { XY, XYZ, xyZero, xyzZero } from "../../math/points"
+import { directionOfDegrees } from "../../math/trig"
 import { Color, Transparency } from "../../color"
 import { NotificationType } from "../notification"
 import { Entity } from "../../entities/entity"
@@ -319,6 +324,8 @@ abstract class DxfEntityReaderBase : DxfSectionReaderBase {
       let version = this.builder.version
       if version == ACadVersion.Unknown || version == ACadVersion.AC1009 {
         this.readLegacyAttributes(template)
+      } else if template.hasAtts {
+        this.readFollowingAttributes(template)
       }
       return template
     }
@@ -1384,6 +1391,7 @@ abstract class DxfEntityReaderBase : DxfSectionReaderBase {
       return true
     }
     if code == 66 {
+      template.hasAtts = this.reader.valueAsShort() != 0i16
       return true
     }
     return this.tryAssign(insert, map)
@@ -1914,6 +1922,31 @@ abstract class DxfEntityReaderBase : DxfSectionReaderBase {
     }
   }
 
+  // From R13, the ATTRIBs after an INSERT whose 66 is 1, and their SEQEND: the insert's by their place, as the DXF
+  // reference defines 66 ("a series of attribute entities is expected to follow the insert, terminated by a seqend
+  // entity"), whatever owner (330) they name. ezdxf's S4 sample names the model space; ACadSharp's reader goes by the
+  // 330 alone, and puts them in the model space.
+  private fn readFollowingAttributes(template: CadInsertTemplate) {
+    let insert = template.insert
+    while this.reader.code == 0 && this.reader.valueAsString() == "ATTRIB" {
+      let attribute = AttributeEntity()
+      let attributeTemplate = CadAttributeTemplate(attribute)
+      this.readEntityCodes(attributeTemplate, attribute, attributeEntityDxfMap,
+        () => this.readAttributeCodes(attributeTemplate, attribute, attributeEntityDxfMap))
+      attributeTemplate.ownerHandle = insert.handle
+      template.addOwnedHandle(attribute.handle)
+      this.builder.addTemplate(attributeTemplate)
+    }
+    while this.reader.code == 0 && this.reader.valueAsString() == "SEQEND" {
+      let seqend = Seqend()
+      let seqendTemplate = CadEntityTemplate(seqend)
+      this.readEntityCodes(seqendTemplate, seqend, seqendDxfMap, () => this.tryAssign(seqend, seqendDxfMap))
+      seqendTemplate.ownerHandle = insert.handle
+      template.seqendHandle = seqend.handle
+      this.builder.addTemplate(seqendTemplate)
+    }
+  }
+
   // Before R13, the entity's flags (70) among its groups up to the next 0; 0 for none. The reader is left where it was.
   private fn scanLegacyFlags(): i32 {
     let start = this.reader.mark()
@@ -1982,8 +2015,9 @@ abstract class DxfEntityReaderBase : DxfSectionReaderBase {
         return true
       }
       if code == 50 {
-        let angle = this.reader.valueAsAngle()
-        mText.alignmentPoint = XYZ(Math.cos(angle), Math.sin(angle), 0.0)
+        // The library's own cosine and sine of the degrees, so that both builds give the same bits (math/trig.pg).
+        let direction = directionOfDegrees(this.reader.valueAsDouble())
+        mText.alignmentPoint = XYZ(direction.x, direction.y, 0.0)
         return true
       }
       if code == 101 {
@@ -2072,7 +2106,9 @@ abstract class DxfEntityReaderBase : DxfSectionReaderBase {
     return this.tryAssign(vertex, map)
   }
 
-  // readViewport: the frozen layers by handle; the ID and the visual style are passed over.
+  // readViewport: the frozen layers and the clipping boundary (340) by handle; the ID and the visual style are passed
+  // over. ACadSharp's passes the boundary over ("Unhandled dxf code 340"), which our DXF writer writes, as AutoCAD's
+  // does: 27 of the owner's real-survey DWGs lost a viewport's boundary through our DXF.
   private fn readViewportCodes(template: CadViewportTemplate, viewport: Viewport): bool {
     let code = this.reader.code
     if code == 67 || code == 68 || code == 69 || code == 348 {
@@ -2080,6 +2116,10 @@ abstract class DxfEntityReaderBase : DxfSectionReaderBase {
     }
     if code == 331 {
       template.frozenLayerHandles.add(this.reader.valueAsHandle())
+      return true
+    }
+    if code == 340 {
+      template.boundaryHandle = this.reader.valueAsHandle()
       return true
     }
     return this.tryAssign(viewport, viewportDxfMap)
