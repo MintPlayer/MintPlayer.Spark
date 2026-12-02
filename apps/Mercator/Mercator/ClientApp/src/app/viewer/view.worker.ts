@@ -1,0 +1,292 @@
+/// <reference lib="webworker" />
+import { BlockRecord, PartialDocument, recordsFromContent } from '@mintplayer/mercator-cad';
+import {
+  ByteCache,
+  CellSceneBuilder,
+  DrawContext,
+  GlyphAtlas,
+  cellKey,
+  opfsDirectory,
+  readCellRecords,
+  type CellRecords,
+  type RasterCell,
+  type Tile,
+} from '@mintplayer/mercator-render';
+import type { DrawingIndex, ViewBatchStats, ViewRequest, ViewResponse } from './view.protocol';
+
+// The viewer's worker (D33, PRD §5.17, S17): see view.protocol.ts.
+
+/** A batch draws up to R primitives (§5.16): the nearest tiles show before the rest has loaded. */
+const BATCH_PRIMITIVES = 65_536;
+/** Rasters fetched at once. */
+const RASTERS_AT_ONCE = 8;
+/** Block cells fetched at once while opening. */
+const FETCHES_AT_ONCE = 6;
+
+const post = (message: ViewResponse, transfer: Transferable[] = []): void => postMessage(message, transfer);
+
+const isLayout = (record: BlockRecord): boolean => /^\*(model|paper)_space/i.test(record.name);
+
+/** A server name's node: `owner:level:ix:iy`. */
+const nodeOf = (name: string) => {
+  const [, level, ix, iy] = name.split(':').map(Number);
+  return { level, ix, iy };
+};
+
+interface Opened {
+  key: string;
+  generation: string;
+  /** Model space's handle, as the server names its cells and rasters. */
+  owner: string;
+  cells: { name: string; version: number; primitives: number }[];
+  rasters: Map<string, { name: string; version: number; type: string }>;
+  builder: CellSceneBuilder;
+  atlas: GlyphAtlas;
+  cache: ByteCache | null;
+}
+
+let opened: Opened | null = null;
+let wantCells: number[] = [];
+let wantRasters: string[] = [];
+const cellsInFlight = new Set<number>();
+const rastersInFlight = new Set<string>();
+let pumping = false;
+let atlasPosted = 0;
+
+/** Without the viewer's cache nothing is kept, the browser's HTTP cache included: the lab's cold open (§5.17). */
+async function fetchBytes(cache: ByteCache | null, name: string, url: string, accept: string): Promise<{ bytes: ArrayBuffer; cached: boolean }> {
+  const kept = cache === null ? null : await cache.get(name);
+  if (kept !== null) return { bytes: kept, cached: true };
+  const response = await fetch(url, { headers: { Accept: accept }, cache: cache === null ? 'no-store' : 'default' });
+  if (!response.ok) throw new Error(`${url} answered ${response.status}.`);
+  const bytes = await response.arrayBuffer();
+  // Kept on the side: a cache that fails to write only costs the next open a fetch.
+  if (cache !== null) cache.put(name, bytes).catch(() => undefined);
+  return { bytes, cached: false };
+}
+
+/** A cache name: the drawing, its generation, the item and its version. */
+const cacheName = (key: string, generation: string, item: string, version: number): string =>
+  `${key}~${generation}~${item.replace(/[:/]/g, '_')}~${version}`;
+
+async function inBatches<T>(items: readonly T[], size: number, each: (item: T) => Promise<void>): Promise<void> {
+  for (let i = 0; i < items.length; i += size) await Promise.all(items.slice(i, i + size).map(each));
+}
+
+async function open(key: string, useCache: boolean): Promise<void> {
+  let at = performance.now();
+  const cacheStarted = at;
+  const directory = useCache ? await opfsDirectory('mercator-view') : null;
+  const cache = directory === null ? null : await ByteCache.open(directory);
+  const cacheMs = performance.now() - cacheStarted;
+
+  at = performance.now();
+  const url = `/api/mercator/drawings/${encodeURIComponent(key)}`;
+  let index: DrawingIndex | null = null;
+  let indexBytes = 0;
+  // A save between the head and the rest leaves the answer incomplete: it says so, and a second read is whole.
+  for (let attempt = 0; attempt < 3 && (index === null || !index.complete); attempt++) {
+    const response = await fetch(url);
+    if (!response.ok) throw new Error(`The drawing answered ${response.status}.`);
+    const text = await response.text();
+    indexBytes = text.length;
+    index = JSON.parse(text) as DrawingIndex;
+  }
+  if (index === null || !index.complete) throw new Error('The drawing kept changing while it was read.');
+  const indexMs = performance.now() - at;
+
+  at = performance.now();
+  const head = recordsFromContent(index);
+  const document = PartialDocument.open(head).document;
+  const model = document.modelSpace();
+  if (model === null) throw new Error('The drawing has no model space.');
+  const owner = model.handle.toString(16).toUpperCase();
+  const layouts = new Set(document.blockRecords.entries().filter(isLayout).map((r) => r.handle.toString(16).toUpperCase()));
+  const linetypes = new DrawContext(document).linetypes.data.slice();
+  const headMs = performance.now() - at;
+
+  // Another generation's cells and rasters are no use any more.
+  const generation = index.generation;
+  if (cache !== null) await cache.removeWhere((name) => name.startsWith(`${key}~`) && !name.startsWith(`${key}~${generation}~`));
+
+  const cells: Opened['cells'] = [];
+  const viewCells: RasterCell[] = [];
+  const blocks: DrawingIndex['cells'] = [];
+  for (const cell of index.cells) {
+    const cellOwner = cell.cell.split(':')[0];
+    if (cellOwner === owner) {
+      cells.push({ name: cell.cell, version: cell.version, primitives: cell.primitives });
+      viewCells.push({ node: nodeOf(cell.cell), primitives: cell.primitives, box: cell.box });
+    } else if (cellOwner === 'pack' || !layouts.has(cellOwner)) blocks.push(cell);
+  }
+  const rasters: Opened['rasters'] = new Map();
+  for (const raster of index.rasters) {
+    if (raster.raster.split(':')[0] !== owner) continue;
+    rasters.set(cellKey(nodeOf(raster.raster)), { name: raster.raster, version: raster.version, type: raster.type });
+  }
+
+  // The blocks' records, parsed once: every batch loads them.
+  at = performance.now();
+  const blockRecords: CellRecords = [];
+  let done = 0;
+  await inBatches(blocks, FETCHES_AT_ONCE, async (cell) => {
+    const { bytes } = await fetchBytes(
+      cache,
+      cacheName(key, generation, cell.cell, cell.version),
+      `${url}/cells/${generation}/${encodeURIComponent(cell.cell)}`,
+      'application/gzip',
+    );
+    // One at a time: a large block's records would pass the arguments' limit as a spread.
+    for (const record of await readCellRecords(bytes)) blockRecords.push(record);
+    post({ type: 'progress', label: 'blocks', done: ++done, total: blocks.length });
+  });
+  const blockMs = performance.now() - at;
+
+  const atlas = new GlyphAtlas();
+  opened = {
+    key,
+    generation,
+    owner,
+    cells,
+    rasters,
+    builder: new CellSceneBuilder(head, blockRecords, { glyphs: atlas }),
+    atlas,
+    cache,
+  };
+  atlasPosted = 0;
+  post(
+    {
+      type: 'opened',
+      name: index.name,
+      generation,
+      cells: viewCells,
+      rasters: [...rasters.keys()],
+      linetypes,
+      capPx: atlas.capPx,
+      stats: {
+        indexMs: Math.round(indexMs),
+        indexBytes,
+        headMs: Math.round(headMs),
+        blockCells: blocks.length,
+        blockMs: Math.round(blockMs),
+        cacheMs: Math.round(cacheMs),
+        cacheBytes: cache?.bytes ?? 0,
+      },
+    },
+    [linetypes.buffer],
+  );
+}
+
+async function loadRaster(view: Opened, key: string): Promise<void> {
+  const raster = view.rasters.get(key);
+  if (raster === undefined) return;
+  rastersInFlight.add(key);
+  try {
+    const started = performance.now();
+    const { bytes, cached } = await fetchBytes(
+      view.cache,
+      cacheName(view.key, view.generation, `r_${raster.name}`, raster.version),
+      `/api/mercator/drawings/${encodeURIComponent(view.key)}/rasters/${view.generation}/${encodeURIComponent(raster.name)}/colour`,
+      raster.type,
+    );
+    // Premultiplied, as the renderer blends, and with the colours as drawn.
+    const image = await createImageBitmap(new Blob([bytes], { type: raster.type }), { premultiplyAlpha: 'premultiply', colorSpaceConversion: 'none' });
+    post({ type: 'raster', key, image, cached, ms: Math.round(performance.now() - started) }, [image]);
+  } finally {
+    rastersInFlight.delete(key);
+  }
+}
+
+async function loadCells(view: Opened, batch: number[]): Promise<void> {
+  for (const cell of batch) cellsInFlight.add(cell);
+  try {
+    const stats: ViewBatchStats = { cells: batch.length, primitives: 0, cached: 0, fetchMs: 0, parseMs: 0, sceneMs: 0, openMs: 0, blocksMs: 0, cellsMs: 0, drawMs: 0 };
+    let at = performance.now();
+    const bodies = await Promise.all(
+      batch.map((index) => {
+        const cell = view.cells[index];
+        stats.primitives += cell.primitives;
+        return fetchBytes(
+          view.cache,
+          cacheName(view.key, view.generation, cell.name, cell.version),
+          `/api/mercator/drawings/${encodeURIComponent(view.key)}/cells/${view.generation}/${encodeURIComponent(cell.name)}`,
+          'application/gzip',
+        );
+      }),
+    );
+    stats.cached = bodies.filter((b) => b.cached).length;
+    stats.fetchMs = performance.now() - at;
+    at = performance.now();
+    const records = await Promise.all(bodies.map((b) => readCellRecords(b.bytes)));
+    stats.parseMs = performance.now() - at;
+    at = performance.now();
+    const scenes = view.builder.build(records.map((cellRecords, i) => ({ key: view.cells[batch[i]].name, records: cellRecords })));
+    stats.sceneMs = performance.now() - at;
+    // The glyphs the batch drew first: its tiles name their cells in the atlas.
+    if (view.atlas.version !== atlasPosted) {
+      atlasPosted = view.atlas.version;
+      const pixels = view.atlas.pixels.slice();
+      post({ type: 'atlas', pixels, version: atlasPosted }, [pixels.buffer]);
+    }
+    const transfer = new Set<ArrayBuffer>();
+    for (const scene of scenes) for (const tile of scene.tiles) for (const buffer of buffersOf(tile)) transfer.add(buffer);
+    Object.assign(stats, view.builder.timings);
+    for (const key of ['fetchMs', 'parseMs', 'sceneMs', 'openMs', 'blocksMs', 'cellsMs', 'drawMs'] as const) stats[key] = Math.round(stats[key]);
+    post({ type: 'cells', cells: batch.map((cell, i) => ({ cell, tiles: scenes[i].tiles })), stats }, [...transfer]);
+  } finally {
+    for (const cell of batch) cellsInFlight.delete(cell);
+  }
+}
+
+function buffersOf(tile: Tile): ArrayBuffer[] {
+  const buffers: ArrayBuffer[] = [];
+  for (const value of Object.values(tile)) if (ArrayBuffer.isView(value)) buffers.push(value.buffer as ArrayBuffer);
+  return buffers;
+}
+
+// Fetches what the page wants, rasters first (a few at once), then cells in batches, until the page wants no more.
+async function pump(): Promise<void> {
+  if (pumping) return;
+  pumping = true;
+  try {
+    while (opened !== null && (wantRasters.length > 0 || wantCells.length > 0)) {
+      const view = opened;
+      if (wantRasters.length > 0) {
+        const batch = wantRasters.splice(0, RASTERS_AT_ONCE);
+        await Promise.all(batch.map((key) => loadRaster(view, key)));
+        continue;
+      }
+      const batch: number[] = [];
+      let primitives = 0;
+      while (wantCells.length > 0) {
+        const next = view.cells[wantCells[0]].primitives;
+        if (batch.length > 0 && primitives + next > BATCH_PRIMITIVES) break;
+        batch.push(wantCells.shift()!);
+        primitives += next;
+      }
+      await loadCells(view, batch);
+    }
+  } catch (error) {
+    // What was still wanted goes too: the page's retry sends its whole list again.
+    wantCells = [];
+    wantRasters = [];
+    post({ type: 'failed', message: error instanceof Error ? error.message : String(error), fatal: false });
+  } finally {
+    pumping = false;
+  }
+}
+
+addEventListener('message', async ({ data }: MessageEvent<ViewRequest>) => {
+  if (data.type === 'open') {
+    try {
+      await open(data.key, data.cache);
+    } catch (error) {
+      post({ type: 'failed', message: error instanceof Error ? error.message : String(error), fatal: true });
+    }
+    return;
+  }
+  // The page's list replaces the last one: what it no longer wants is not fetched.
+  wantCells = data.cells.filter((cell) => !cellsInFlight.has(cell) && opened !== null && cell < opened.cells.length);
+  wantRasters = data.rasters.filter((key) => !rastersInFlight.has(key));
+  void pump();
+});

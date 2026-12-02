@@ -879,9 +879,26 @@ on master: #730 (Stage 0), then #732 (Stage 1); a later stage joins it on top (P
     sends the parts, and the import draws with the chosen limits.
     - Mercator.Tests: 39 of 39 pass.
     - The server's tests were written before its code, but not run red: the running host locked the build.
+- **2026-12-03, S17's viewer built and measured (PRD §5.17):**
+  - The tile plan, the page's tiled view, the renderer's tile sets and rasters under the stencil, the worker's cell
+    scenes, the OPFS cache and the gestures are in the render library (22 tests: view tiles 8, tiled view 5, cell
+    scenes 5, cache 4). The worker and the viewer component are the app's; `/d/:key` shows the drawing.
+  - The server answers a cell as stored for `Accept: application/gzip`: its test went red (`Vary` missing), then
+    Mercator.Tests' DrawingServiceTests passed 38 of 38.
+  - Two design points changed, with their evidence in PRD §5.17:
+    - the stencil marks the vector tiles' squares;
+    - the worker keeps one document, since loading the blocks per batch cost 177–450 ms on the DWG.
+  - The largest DWG was imported (222,509 entities, 45.4 s) and kept beside the DXF.
+  - At 1080p, the first complete frame takes 630–1,200 ms and the frame interval's p95 is 8.4–12.4 ms, both gates
+    held (PRD §5.17's table).
+  - One iframe run timed out uncaptured. A failed batch now retries (before, the view would have waited forever), and
+    the bench reports the viewer's state when a wait runs out.
+  - TDD slip: the tiled view's and the cache's tests were written first but not run red, since their modules did not
+    exist yet. The builder's kept document did go red first.
 - **NEXT:**
-  - Me: S16's redraw after a save, then S17's viewer. The drawing list's upload comes with the drawing list (Stage 1,
-    below).
+  - Me: the rest of Stage 1, in the plan's order: point symbols, the frame gate, the lab routes in dev builds only,
+    the layers panel. S17's open points (PRD §5.17) come with the frame gate. The drawing list's upload comes with the
+    drawing list (Stage 1, below).
   - The owner: S13 and S14 on a phone, when they're ready.
 
 - **NEXT (2026-12-02, before D33):**
@@ -1129,7 +1146,7 @@ on master: #730 (Stage 0), then #732 (Stage 1); a later stage joins it on top (P
   - [x] the draw order (`SortEntitiesTable`) out of the head, which grew with the entities: each entity holds its sorter
         (`$d`), as it holds its place (`$k`); records schema 3 with its migration (PRD §5.15, "The draw order"). The
         corpus DWG's head: 15.6 MB to 1.36 MB;
-  - [ ] **S16**, the rasters: colour and layer, drawn in a worker at import and after a save. Design in PRD §5.16:
+  - [x] **S16**, the rasters: colour and layer, drawn in a worker at import and after a save. Design in PRD §5.16:
     - [x] the render library: a layer mode in the tile builder (index and ByLayer flag in place of the colour), a
           hard-edged shader mode with no blending, and reading a frame back;
     - [x] the raster pass in the import worker: counts per node, batches of at most B entities on a partial document,
@@ -1148,8 +1165,29 @@ on master: #730 (Stage 0), then #732 (Stage 1); a later stage joins it on top (P
           with its two images by generation, the index in the load, `GET …/rasters/{generation}/{raster}/{image}`,
           the cells' primitives on the server; the import draws at T = 4,096, R = 65,536, B = 262,144 with a
           progress phase of its own (PRD §5.16, "The server's side");
-    - [ ] the redraw after a save: the rasters of the nodes a save touched, drawn again and saved with it;
-  - [ ] **S17**, the viewer by tiles: a raster or vectors per tile, cells loaded for the view, and the OPFS cache.
+    - [x] ~~the redraw after a save~~: moved to Stage 2's "Save as operations" (PRD §5.16, decision of 2026-12-02).
+          Stage 1 is the viewer and saves nothing, so the redraw would have no caller to build or test it against;
+  - [x] **S17**, the viewer by tiles: a raster or vectors per tile, cells loaded for the view, and the OPFS cache.
+        Design in PRD §5.17, what was built and measured in its "What was built (2026-12-03)":
+    - [x] the end-to-end import of the corpus DXF with its rasters, kept as the drawing S17 opens (PRD §5.17, "The
+          drawing it opens": 5,411 parts, 255 MB in 15.4 s, read back whole);
+    - [x] the tile plan (render library, tested without a GPU): the level for a view, each tile a raster or its
+          vectors, the cells a vector tile needs, the ancestor that stands in (`view-tiles.ts`, 8 tests);
+    - [x] the renderer: tile sets by cell, raster tiles as textured quads with a crop, vectors masked by the stencil
+          ~~outside them~~ inside the vector tiles' squares (PRD §5.17, changed 2026-12-03); a GPU tile keeps no arrays;
+    - [x] the page's tiled view: frames, what is missing, stand-ins, eviction within the budgets (`tiled-view.ts`,
+          5 tests);
+    - [x] the viewer's worker: the index, cells fetched and built in batches into one kept document (PRD §5.17,
+          changed when measured: the blocks loaded once, 177–450 ms a batch before), rasters decoded, the OPFS cache
+          (`cell-scenes.ts`, 5 tests; `byte-cache.ts`, 4 tests); the server answers a cell as stored for
+          `Accept: application/gzip` (test red first, then green);
+    - [x] the page: the editor route opens a drawing with the viewer (wheel, drag, pinch, "Whole drawing"), within its
+          budgets; the gestures moved into the render library;
+    - [x] measured on the kept DXF and the corpus's largest DWG at 1080p: the first frame cold and cached, the frame
+          times over a scripted zoom and pan, what the page holds (`/lab/view`). The worker's memory cannot be read
+          (PRD §5.17).
+    - [ ] Open after S17 (PRD §5.17): a single large cell's upload hitches one frame; a stand-in only looks up;
+          every block cell loads at open.
 - [ ] Point symbols at a fixed screen size, 0.25rem by default and set per style (D16, Q24). Seen on `/lab/render`
       (2026-11-29): the whole 1M drawing read as one solid field. At 0.25rem it is still dense, and that is accepted.
 - [ ] Frame gate: p95 ≤ 16.7 ms at every zoom on desktop, at any size (D16, Q25, D33).
@@ -1179,6 +1217,11 @@ on master: #730 (Stage 0), then #732 (Stage 1); a later stage joins it on top (P
 - [ ] Undo and redo (D12).
 - [ ] Nodes (D11): linked/free mode toggle, Alt override, Detach, Connect coincident vertices, Detach all.
 - [ ] Save as operations, lease across one user's tabs and devices (D4), snapshots.
+  - [ ] The rasters after a save (D33, from S16, PRD §5.16):
+    - the editor redraws the rasters over what changed, at the entities' old and new boxes, and their ancestors;
+    - a node that fell to T or under loses its raster, and one that rose over T gains one;
+    - the server takes them at the content's version, never over a newer one, and the viewer never shows a raster
+      older than its cells.
 - [ ] DWG and DXF export in the browser, through our library (D9).
 
 ## Stage 3: surveying and coordinates (PR 4; before annotation, grill Q10)

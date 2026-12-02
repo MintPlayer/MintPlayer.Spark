@@ -2645,6 +2645,11 @@ The composition the decisions keep (four pixels laid over each other) is set bes
       green.
     - *Not chosen:* composing such a node from its children. In the DXF, that goes about 17 levels down before the
       margin stops reaching the drawing. And a single cell over R would split all the way to the floor level.
+- **The redraw after a save comes with the saves, in Stage 2** (mine, 2026-12-02).
+  - Stage 1 is the viewer: its editor saves nothing. D2 has each stage build only on the stages before it, and a redraw
+    with no save to follow would have no caller to build or test it against.
+  - D33 stands: the editor redraws the rasters over what a save changed, and their ancestors. Stage 2's "Saving as
+    operations" carries it (plan, Stage 2), with what the server does about a raster a save left behind.
 - **Open:** the loading's 48 s. Batches in parallel workers would divide it; that waits for S17's numbers.
 
 **Counted in primitives, measured (2026-12-02, the corpus's largest DWG, 222,509 entities).** The import counted
@@ -2687,6 +2692,201 @@ first table's row is the same limits counted in entities, before the margin.
 - The margin is the extra loading. A cell near a seam now loads into both batches.
 - The whole worker: 271.6 s. Reading took 105 s, the cells 63 s and the rasters 103 s.
 - Memory still follows B. The entities and the cells peaked at 50 MB, the pass at 112 MB.
+
+### 5.17 S17: opening at any size (Stage 1, design of 2026-12-02)
+
+S17 answers how soon the 6.85M-entity drawing shows its first frame, cold and from the cache, and whether panning and
+zooming over all of it holds D16's gate (§3: a first frame within 2 s on desktop, cold; p95 ≤ 16.7 ms). This is the
+design it measures. The viewer built here is Stage 1's viewer, not a lab page.
+
+**What there is** (read on 2026-12-02):
+- **The renderer** draws one scene. A scene is a list of 512 m tiles of instance arrays with Float64 origins, and
+  `setScene` replaces all of them.
+  - Its overview rasters (S1's impostors) are made at runtime, from 1 m per pixel up.
+- **The server** serves:
+  - the head, its chunks, and the index (cells: node, entities, primitives, box, version; rasters: node, count, type,
+    version);
+  - each cell's records, gzip'd, with an ETag;
+  - each raster's images, with an ETag.
+- **`PartialDocument`** opens the head and loads cells.
+  - Nothing unloads.
+  - Each load merges into the whole of the block record's entity list. The DXF's hang in S16 showed what that costs:
+    the 4,005 cells loaded one by one into one document took over 30 minutes.
+- **The editor's route** is a stub.
+
+**The design:**
+- **The level a view draws.** A view at p units per device pixel draws the nodes of level ℓ = ⌈log₂(256 p)⌉, clamped to
+  the floor level.
+  - A raster's pixel then spans one to two of the screen's.
+  - A 1080p screen shows about 40 tiles, the count that §5.16 set T by: a frame draws at most about 40T primitives
+    from the vectors.
+  - Above the top node, the view shows the top node's raster, scaled down.
+- **Each node in view is a tile:**
+  - **a raster** when the index has one: its colour image, drawn as one textured quad;
+  - **otherwise its vectors**: the cells whose box comes within `rasterMargin` pixels of its square, as the raster pass
+    draws them (§5.16). Its own count is at most T.
+  - **While its data loads**, the nearest ancestor's raster stands in, cropped to the tile. Without one, the tile stays
+    empty.
+- **Vectors only where no raster is.** A cell loaded for a vector tile can also reach a raster tile beside it, and that
+  raster already holds it. ~~The frame marks the raster tiles in the stencil buffer, so vectors draw only outside
+  them.~~ The frame marks the **vector** tiles' squares in the stencil buffer, and the vectors draw only inside them
+  (built 2026-12-03). Then it draws the rasters.
+  - Why the other way round: a cell also reaches tiles that show a stand-in while their own cells load, or nothing.
+    Masking out the raster tiles alone would let it draw over those. Marking the squares that draw vectors keeps every
+    cell to the tiles that asked for it.
+- **A cell's scene.**
+  - The viewer's worker builds each cell's scene once per version, as its own 512 m tiles. It transfers the arrays to
+    the page. The renderer keeps them as a tile set per cell, and draws the sets of the cells its vector tiles need.
+  - The worker builds in batches, as the raster pass does. ~~Per batch:~~
+    - ~~a partial document is opened from the head;~~
+    - ~~the block cells are loaded, their records parsed once;~~
+    - ~~the batch's cells are loaded and their scenes built;~~
+    - ~~the document is let go.~~
+
+    **Changed when measured (2026-12-03): the worker keeps one document** with the head, the blocks and the cells its
+    batches loaded. A cell it holds is drawn again without loading it twice. Past 200,000 loaded records
+    (`MAX_LOADED_RECORDS`, about what a batch of B primitives loads), the next batch opens a new one.
+    - The evidence, on the corpus's largest DWG (46 block cells), timed per batch in `CellSceneBuilder.timings`:
+
+      | Per batch | Opening the head | Loading the blocks | Loading its cells | Drawing |
+      |---|---|---|---|---|
+      | A document per batch | 8–47 ms | 177–450 ms | 0–30 ms | 5–129 ms |
+      | One document kept | 23 ms, once | 277 ms, once | 0–68 ms | 0–133 ms |
+
+      The view settled 266 ms after the scripted path instead of 1,410 ms, and 141 of its 300 frames lacked nothing
+      instead of 84.
+    - The worker's memory follows the record limit, not what the user has seen. The limit also bounds the merge of
+      each load into model space's list, which grows with the list (§5.16's hang). The page holds the GPU's copy within a
+      budget.
+- **The page's budgets**, least recently drawn first out:
+  - the cells' tile sets: 256 MB of vertex data;
+  - the rasters' textures: 128 MB, 512 colour images.
+- **The cache** (D5, D33): OPFS, per drawing.
+  - It holds the cells' gzip'd records and the rasters' images, by generation and version, so a cached copy is current
+    when the index says so, without a request.
+  - It is least recently used first out, within 1 GB across drawings.
+- **The layer images** come with the layers panel (Stage 1, below). S17 draws the colour.
+- **S1's runtime impostors are off** in this view. A vector tile is bounded by T, and the stored rasters are the
+  overview.
+- **The measurement** (`/lab/view`, D31): the kept DXF and the corpus's largest DWG.
+  - The first frame, cold (cache emptied) and from the cache.
+  - The frame times over a scripted pan and zoom across the whole drawing, at 1080p on desktop.
+  - The page's and the worker's memory.
+
+**The drawing it opens (2026-12-03): the corpus DXF imported end to end, its rasters included**, through
+`/lab/import?keep=1`. That is the production import, at T = 4,096, R = 65,536, B = 262,144.
+- **The upload:** 5,411 parts (16 head chunks, 4,005 cells, 1,390 rasters), 255 MB in 15.4 s. The commit took 342 ms.
+- **The worker:** 449 s, its raster pass 185 s, the heap at 111 MB. The bench run before it (§5.16) took 272 s and
+  103 s on the same file. The difference is not explained yet. S17 times the import again on its way.
+- **Read back:**
+  - the load gives an index of 998 KB in 190 ms, marked `complete`;
+  - its cells' primitives add up to the drawing's 6,848,191;
+  - a raster's colour image is 2.4 KB of WebP that decodes to 256 × 256, and revalidating it answers 304.
+
+**What was built (2026-12-03).** Each part is in a library, tested without a GPU, unless it is the app's own wiring:
+- **The tile plan** (`view-tiles.ts`, 8 tests): `viewLevel`, `planView` (the tiles in view nearest the centre first, each
+  a raster or the cells that reach it within the margin) and `standIn`. `standIn` takes a predicate, so the page asks
+  for the nearest *held* ancestor, not merely a stored one.
+- **The page's tiled view** (`tiled-view.ts`, 5 tests): `TiledView` turns a plan into the renderer's frame and lists
+  what it lacks.
+  - A vector tile draws once all its cells have loaded. Until then it shows its held ancestor's crop, and a cell it
+    waits with counts as drawn, so it is not evicted before its neighbours arrive.
+  - Over a budget, it evicts what was drawn longest ago, then what loaded earliest; never what the frame draws.
+- **The renderer** (`renderer.ts`):
+  - tile sets by key, each with its own GPU buffers, so a cell goes alone;
+  - raster textures by key, and `renderTiles(frame)`: the vector squares into the stencil, the sets' vectors inside
+    them, then the rasters as quads with a crop (`u_crop` in the impostor shader). The context asks for a stencil.
+  - **No mipmaps on the rasters.** A view draws a raster at one to two screen pixels per raster pixel, so only a view
+    above the top node shrinks one, and the drawing is small there. A texture is then 256 KB, and the 128 MB budget is
+    the design's 512 images.
+  - **A GPU tile keeps only what drawing reads** (key, bounds, origin, tallest text). Its arrays are on the GPU and go
+    with the caller's tile, so the page does not hold the vertex data twice.
+  - The renderer takes the glyph atlas as `GlyphPixels` (pixels, version, cap height): the page mirrors the worker's
+    atlas, which the worker posts before the cells that use its new glyphs.
+- **The worker's cell scenes** (`cell-scenes.ts`, 5 tests): `CellSceneBuilder`, as decided above, and
+  `readCellRecords`, which inflates a cell's stored body.
+- **The cache** (`byte-cache.ts`, 4 tests): `ByteCache` over an OPFS directory (`opfsDirectory`), 1 GB.
+  - A name holds the drawing, its generation, the item and its version. A name that is there is current, and a save's
+    new version is a new name.
+  - Opening a drawing removes its other generations.
+  - What was used longest ago goes first: this session's reads and writes in order, and before them a past session's
+    files by when they were written. OPFS keeps no read times.
+- **The server:** a cell asked for as `Accept: application/gzip` comes back as its stored bytes, `application/gzip`
+  with no `Content-Encoding`, and every cell answer says `Vary: Accept`. The cache keeps the bytes as stored and
+  inflates them when it reads them; without `Accept` the browser still inflates as before. Its test went red first
+  (`Vary` missing), then green.
+- **The gestures** (`gestures.ts`): the bench's wheel, drag and pinch, moved into the library for the bench and the
+  viewer. They are typed structurally, since the worker imports the package whole and has no DOM types.
+- **The app:**
+  - `viewer/view.worker.ts` fetches the index, opens the head for model space's handle, the layouts and the
+    linetypes, and loads every block cell once. Then it serves the page's `want` lists: rasters first, eight at once;
+    then cells in batches of up to R primitives. Each `want` replaces the last, so what the view no longer needs is
+    not fetched.
+  - `DrawingViewerComponent` plans each frame, uploads what arrives, and asks for what is missing whenever that
+    changes.
+  - The editor route `/d/:key` shows it (wheel, drag, pinch; a double click or "Whole drawing" zooms to the extents).
+  - `/lab/view` measures it.
+- **Checked in the browser:**
+  - The rasters' orientation, on a synthetic image: a 2 × 2 WebP whose top-left pixel alone is red, decoded as the
+    worker decodes it, draws red in the square's top-left quarter only, and its crop fills the square.
+  - The same check on the corpus could not decide it: the lowest rasters are so dense that their vectors cover 57–60%
+    of the square and the magnified raster 99%, either way up.
+  - The editor route opens the DXF to a complete frame at the extents.
+
+**Measured, at 1920 × 1080 in Chromium on this desktop** (`/lab/view`; the server warm; a cold open fetches with
+`no-store` and the cache off; "cached" is the second open with the cache on):
+
+| | DXF, cold | DXF, cached | DWG, cold | DWG, cached |
+|---|---|---|---|---|
+| Entities | 6,848,191 | | 222,509 | |
+| Index (head and cells' index) | 180 ms | 195 ms | 67 ms | 59 ms |
+| Block cells at open | none | none | 46 in 485 ms | 46 in 365 ms |
+| **First complete frame** (D16: ≤ 2 s) | **630 ms** | **873 ms** | **1,200 ms** | **1,148 ms** |
+| Cells, of them from the cache | 31 | 42, 41 | 25 | 27, 27 |
+| Rasters, of them from the cache | 44 | 36, 34 | 19 | 17, 16 |
+| **Frame interval** p50 / p95 / max (D16: p95 ≤ 16.7 ms) | 4.2 / **8.6** / 16.7 ms | 4.2 / **8.8** / 16.7 ms | 4.2 / **12.4** / 37.6 ms | 4.2 / **8.4** / 29.1 ms |
+| The frame's own work p95 / max | 1.2 / 3.2 ms | 0.9 / 3.2 ms | 1.0 / 15.6 ms | 0.8 / 2.0 ms |
+| Path frames that lacked nothing, of 300 | 57 | 62 | 78 | 79 |
+| Settled after the path | 85 ms | 40 ms | 312 ms | 71 ms |
+| Held: vertex data / rasters / GPU in all | 0.5 / 10.2 / 10.7 MB | 0.7 / 9.4 / 10.2 MB | 10.2 / 5.0 / 16.2 MB | 10.3 / 4.5 / 15.8 MB |
+
+- **The path:** 150 frames zooming from the whole drawing into its densest cell, down to 1 cm per pixel or 4,096 times
+  closer, then 150 frames panning a circle around it, one view per animation frame. Chromium's frames here come every
+  4.2 ms, so the interval is the work, not vsync.
+- **Both gates hold on this desktop at 1080p:**
+  - the first complete frame is within 2 s, cold and cached;
+  - the frame interval's p95 is at most 12.4 ms.
+
+  A frame that waits for data draws what it holds and the stand-ins: most of the path's frames lack something, and
+  none of them waits.
+- **The cache does not beat a warm local server.** The index (always fetched) and the parse dominate. It is there for a
+  real network and a server far away, which this desktop does not measure.
+- **One of four runs in an iframe timed out** at 240 s, the DWG cold. Its state was not captured. The same run passed
+  directly (above) and in an iframe again (1,180 ms). Two changes followed:
+  - The bench now reports the viewer's state when a wait runs out (`diagnose()`).
+  - A failed batch no longer ends the view: before, the page's unchanged `want` list was never sent again, and the view
+    would wait forever. The worker now marks only an open's failure as fatal. The page asks again after 0.5 to 16 s,
+    up to six times.
+
+- **The page's heap** reads 170–175 MB, and an idle lab page reads 170 MB: that is the dev build's own, not the
+  viewer's. The viewer's data is on the GPU (the `gpuMB` column).
+- **The worker's memory is not measured:** a worker has no `performance.memory`, and
+  `measureUserAgentSpecificMemory` needs a cross-origin-isolated page. The record limit above bounds it.
+- **The first open of a session** took 2,067 ms to a complete frame on the DXF (index 610 ms), against 650 ms warm:
+  the server's first requests and the dev server's first build of the worker.
+
+**Open, after S17:**
+- **One cell of 227,161 primitives** uploads in one go on the page: one frame interval of 25–88 ms in the DWG's runs.
+  Splitting an upload across frames would smooth it.
+- **A stand-in only looks up.** Zooming out shows a tile empty until its raster loads, though its children's rasters
+  are held.
+- **Every block cell loads at open** (46 cells on the DWG, 372–590 ms), as the raster pass does. A drawing whose
+  blocks are large pays that before its first frame.
+- **The head is fetched whole at every open** (1.0 MB on the DXF, 1.7 MB on the DWG; 90–190 ms here). It is not
+  cached, so the index is always current.
+- **Model space only.** Paper-space layouts come with the layouts (Stage 1, below).
+- **The DXF import's 449 s** against the bench's 272 s (above) is still unexplained. S17 imported the DWG (222,509
+  entities, 45.4 s end to end) but did not time the DXF again.
 
 
 ## 6. Scope by stage

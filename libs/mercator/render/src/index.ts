@@ -1,8 +1,11 @@
 export * from './bench';
 export * from './buffers';
+export * from './byte-cache';
+export * from './cell-scenes';
 export * from './cells';
 export * from './chunks';
 export * from './draw';
+export * from './gestures';
 export * from './glyph-atlas';
 export * from './hatch';
 export * from './linetypes';
@@ -12,3 +15,5 @@ export * from './renderer';
 export * from './scene';
 export * from './shaders';
 export * from './text';
+export * from './tiled-view';
+export * from './view-tiles';

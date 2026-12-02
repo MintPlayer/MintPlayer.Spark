@@ -1,0 +1,65 @@
+import { ByteCache, type CacheDirectory } from './byte-cache';
+
+// A directory in memory; `written` counts up, as a file's last-modified time does.
+function directory(initial: [name: string, size: number][] = []) {
+  const files = new Map<string, { bytes: ArrayBuffer; written: number }>();
+  let clock = 0;
+  for (const [name, size] of initial) files.set(name, { bytes: new ArrayBuffer(size), written: ++clock });
+  const dir: CacheDirectory = {
+    entries: async () => [...files].map(([name, f]) => ({ name, size: f.bytes.byteLength, written: f.written })),
+    read: async (name) => files.get(name)?.bytes ?? null,
+    write: async (name, bytes) => void files.set(name, { bytes, written: ++clock }),
+    remove: async (name) => void files.delete(name),
+  };
+  return { dir, names: () => [...files.keys()].sort() };
+}
+
+describe('the viewer\'s cache (D33, PRD §5.17)', () => {
+  it('gives back what it was given', async () => {
+    const { dir } = directory();
+    const cache = await ByteCache.open(dir, 1000);
+    expect(await cache.get('a')).toBeNull();
+    await cache.put('a', new Uint8Array([1, 2, 3]).buffer);
+    expect(new Uint8Array((await cache.get('a'))!)).toEqual(new Uint8Array([1, 2, 3]));
+    expect(cache.bytes).toBe(3);
+  });
+
+  it('lets what was used longest ago go once over its budget', async () => {
+    const { dir, names } = directory();
+    const cache = await ByteCache.open(dir, 250);
+    await cache.put('a', new ArrayBuffer(100));
+    await cache.put('b', new ArrayBuffer(100));
+    // Reading a makes b the one used longest ago.
+    await cache.get('a');
+    await cache.put('c', new ArrayBuffer(100));
+    expect(names()).toEqual(['a', 'c']);
+    expect(cache.bytes).toBe(200);
+  });
+
+  it('takes up a past session\'s files, oldest written first, within its budget', async () => {
+    const { dir, names } = directory([
+      ['old', 100],
+      ['middle', 100],
+      ['new', 100],
+    ]);
+    const cache = await ByteCache.open(dir, 250);
+    expect(names()).toEqual(['middle', 'new']);
+    expect(cache.has('old')).toBe(false);
+    expect(cache.bytes).toBe(200);
+  });
+
+  it('removes what a test picks, and forgets a file gone from under it', async () => {
+    const { dir, names } = directory([
+      ['d1~g1~x', 10],
+      ['d1~g2~x', 10],
+      ['d2~g1~x', 10],
+    ]);
+    const cache = await ByteCache.open(dir);
+    await cache.removeWhere((name) => name.startsWith('d1~') && !name.startsWith('d1~g2~'));
+    expect(names()).toEqual(['d1~g2~x', 'd2~g1~x']);
+    await dir.remove('d2~g1~x');
+    expect(await cache.get('d2~g1~x')).toBeNull();
+    expect(cache.has('d2~g1~x')).toBe(false);
+    expect(cache.bytes).toBe(10);
+  });
+});

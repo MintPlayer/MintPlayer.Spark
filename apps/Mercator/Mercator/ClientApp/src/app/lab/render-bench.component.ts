@@ -1,7 +1,7 @@
 import { afterNextRender, ChangeDetectionStrategy, Component, DestroyRef, ElementRef, inject, signal, viewChild } from '@angular/core';
 import { ActivatedRoute } from '@angular/router';
 import { syntheticSurvey } from '@mintplayer/mercator-cad';
-import { benchRender, GlyphAtlas, Renderer, withHatches, type RenderBenchResult, type View } from '@mintplayer/mercator-render';
+import { attachViewGestures, benchRender, GlyphAtlas, Renderer, withHatches, type RenderBenchResult } from '@mintplayer/mercator-render';
 import { Color } from '@mintplayer/ng-bootstrap';
 import { BsButtonTypeDirective } from '@mintplayer/ng-bootstrap/button-type';
 
@@ -61,7 +61,7 @@ export default class RenderBenchComponent {
         this.draw();
       });
       observer.observe(canvas);
-      const detach = this.attachGestures(canvas);
+      const detach = attachViewGestures(canvas, this.renderer, () => this.draw());
       destroyRef.onDestroy(() => {
         observer.disconnect();
         detach();
@@ -115,68 +115,5 @@ export default class RenderBenchComponent {
     this.frame = requestAnimationFrame(() => {
       if (!this.running()) this.renderer?.render();
     });
-  }
-
-  /** Wheel zooms about the cursor, one pointer pans, two pointers pinch: the world point under them stays put. */
-  private attachGestures(canvas: HTMLCanvasElement): () => void {
-    const pointers = new Map<number, { x: number; y: number }>();
-    const world = (view: View, px: number, py: number): [number, number] => [
-      view.x + (px * devicePixelRatio - canvas.width / 2) * view.pixel,
-      view.y - (py * devicePixelRatio - canvas.height / 2) * view.pixel,
-    ];
-    const zoomAbout = (px: number, py: number, factor: number): void => {
-      const renderer = this.renderer;
-      if (!renderer) return;
-      const view = renderer.getView();
-      const [wx, wy] = world(view, px, py);
-      const pixel = Math.min(1000, Math.max(1e-5, view.pixel * factor));
-      renderer.setView({ x: wx - (px * devicePixelRatio - canvas.width / 2) * pixel, y: wy + (py * devicePixelRatio - canvas.height / 2) * pixel, pixel });
-    };
-    const local = (e: PointerEvent | WheelEvent): { x: number; y: number } => {
-      const rect = canvas.getBoundingClientRect();
-      return { x: e.clientX - rect.left, y: e.clientY - rect.top };
-    };
-    const wheel = (e: WheelEvent): void => {
-      e.preventDefault();
-      const p = local(e);
-      zoomAbout(p.x, p.y, Math.exp(e.deltaY * 0.0015));
-      this.draw();
-    };
-    const down = (e: PointerEvent): void => {
-      canvas.setPointerCapture(e.pointerId);
-      pointers.set(e.pointerId, local(e));
-    };
-    const move = (e: PointerEvent): void => {
-      const previous = pointers.get(e.pointerId);
-      const renderer = this.renderer;
-      if (!previous || !renderer) return;
-      const next = local(e);
-      if (pointers.size === 1) {
-        const view = renderer.getView();
-        renderer.setView({ ...view, x: view.x - (next.x - previous.x) * devicePixelRatio * view.pixel, y: view.y + (next.y - previous.y) * devicePixelRatio * view.pixel });
-      } else if (pointers.size === 2) {
-        const other = [...pointers.entries()].find(([id]) => id !== e.pointerId)![1];
-        const before = Math.hypot(previous.x - other.x, previous.y - other.y);
-        const after = Math.hypot(next.x - other.x, next.y - other.y);
-        if (before > 0 && after > 0) zoomAbout((next.x + other.x) / 2, (next.y + other.y) / 2, before / after);
-      }
-      pointers.set(e.pointerId, next);
-      this.draw();
-    };
-    const up = (e: PointerEvent): void => {
-      pointers.delete(e.pointerId);
-    };
-    canvas.addEventListener('wheel', wheel, { passive: false });
-    canvas.addEventListener('pointerdown', down);
-    canvas.addEventListener('pointermove', move);
-    canvas.addEventListener('pointerup', up);
-    canvas.addEventListener('pointercancel', up);
-    return () => {
-      canvas.removeEventListener('wheel', wheel);
-      canvas.removeEventListener('pointerdown', down);
-      canvas.removeEventListener('pointermove', move);
-      canvas.removeEventListener('pointerup', up);
-      canvas.removeEventListener('pointercancel', up);
-    };
   }
 }

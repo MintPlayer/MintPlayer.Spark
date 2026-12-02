@@ -120,13 +120,16 @@ internal sealed class DrawingContentResult(IDocumentStore store, string key, Dra
 
 /// <summary>
 /// A cell's records, as stored (D33): gzip'd lines, sent with <c>Content-Encoding: gzip</c> so the browser inflates them,
-/// and an ETag of the cell's generation and version. Response compression leaves an encoded body alone.
+/// and an ETag of the cell's generation and version. Response compression leaves an encoded body alone. Asked for as
+/// <c>application/gzip</c>, the gzip'd bytes are the body itself: the viewer's cache keeps them as stored and inflates
+/// them when it reads them (§5.17).
 /// </summary>
 internal sealed class CellRecordsResult(IDocumentStore store, string cellId, string etag) : IResult
 {
     public async Task ExecuteAsync(HttpContext httpContext)
     {
         var ct = httpContext.RequestAborted;
+        httpContext.Response.Headers.Vary = "Accept";
         if (httpContext.Request.Headers.IfNoneMatch == etag)
         {
             httpContext.Response.StatusCode = StatusCodes.Status304NotModified;
@@ -139,8 +142,13 @@ internal sealed class CellRecordsResult(IDocumentStore store, string cellId, str
             httpContext.Response.StatusCode = StatusCodes.Status404NotFound;
             return;
         }
-        httpContext.Response.ContentType = "application/x-ndjson";
-        httpContext.Response.Headers.ContentEncoding = "gzip";
+        var asStored = httpContext.Request.Headers.Accept.ToString().Contains("application/gzip", StringComparison.OrdinalIgnoreCase);
+        if (asStored) httpContext.Response.ContentType = "application/gzip";
+        else
+        {
+            httpContext.Response.ContentType = "application/x-ndjson";
+            httpContext.Response.Headers.ContentEncoding = "gzip";
+        }
         httpContext.Response.Headers.ETag = etag;
         // Private: a drawing is its owner's; the ETag lets the browser revalidate.
         httpContext.Response.Headers.CacheControl = "private, no-cache";

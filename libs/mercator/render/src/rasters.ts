@@ -61,7 +61,8 @@ export interface RasterLimits {
   b?: number;
 }
 
-const reaches = (box: RasterCell['box'], square: readonly number[], pad: number): boolean =>
+/** Whether a cell's box comes within `pad` units of a square: what a raster or a view's tile draws it for. */
+export const reaches = (box: RasterCell['box'], square: readonly number[], pad: number): boolean =>
   box !== null && box[0] <= square[2] + pad && box[2] >= square[0] - pad && box[1] <= square[3] + pad && box[3] >= square[1] - pad;
 
 /**

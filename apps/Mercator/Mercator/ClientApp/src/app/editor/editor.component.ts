@@ -1,21 +1,26 @@
-import { ChangeDetectionStrategy, Component, inject } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, inject } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
-import { ActivatedRoute, RouterLink } from '@angular/router';
-import { TranslateKeyPipe } from '@mintplayer/ng-spark/pipes';
+import { ActivatedRoute } from '@angular/router';
 import { map } from 'rxjs';
+import { DrawingViewerComponent } from '../viewer/drawing-viewer.component';
 
-/** The editor's route, `/d/:key` (plan, Stage 0). Stage 1 puts the viewer here. */
+/** The editor's route, `/d/:key` (plan, Stage 1): the drawing, drawn by tiles (S17). Editing comes with Stage 2. */
 @Component({
   selector: 'app-editor',
-  imports: [RouterLink, TranslateKeyPipe],
+  imports: [DrawingViewerComponent],
   template: `
-    <main class="p-4" [attr.data-drawing]="key()">
-      <p>{{ 'app.editorComingSoon' | t }}</p>
-      <a routerLink="/home">{{ 'app.title' | t }}</a>
-    </main>
+    <!-- One viewer per drawing: another key opens a viewer of its own. -->
+    @for (key of keys(); track key) {
+      <app-drawing-viewer [key]="key" [attr.data-drawing]="key" />
+    }
   `,
-  changeDetection: ChangeDetectionStrategy.OnPush
+  styleUrl: './editor.component.scss',
+  changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export default class EditorComponent {
-  protected readonly key = toSignal(inject(ActivatedRoute).paramMap.pipe(map((p) => p.get('key'))));
+  private readonly key = toSignal(inject(ActivatedRoute).paramMap.pipe(map((p) => p.get('key'))));
+  protected readonly keys = computed(() => {
+    const key = this.key();
+    return key ? [key] : [];
+  });
 }

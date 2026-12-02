@@ -7,7 +7,7 @@ import { sparkRoutes } from '@mintplayer/ng-spark/routes';
 import { ShellComponent } from './shell/shell.component';
 
 export const routes: Routes = [
-  // The editor fills the whole window, so it sits outside the shell. Stage 0 has the route only (plan, Stage 0).
+  // The editor fills the whole window, so it sits outside the shell. Stage 1 draws the drawing there by tiles (S17).
   { path: 'd/:key', loadComponent: () => import('./editor/editor.component') },
   // The spike benches (PRD §5): the renderer (S1, S7) and snapping (S2) at 1M entities, generated in the browser.
   { path: 'lab/render', loadComponent: () => import('./lab/render-bench.component') },
@@ -18,6 +18,8 @@ export const routes: Routes = [
   { path: 'lab/import', loadComponent: () => import('./lab/import-bench.component') },
   // S16: a raster beside the vectors it stands for, at the zoom where the view switches (PRD §5.16).
   { path: 'lab/rasters', loadComponent: () => import('./lab/raster-bench.component') },
+  // S17: a stored drawing opened by tiles, cold or from the viewer's cache, then a scripted zoom and pan (PRD §5.17).
+  { path: 'lab/view', loadComponent: () => import('./lab/view-bench.component') },
   // At the top level, not among the shell's children: the shell's own path is '', so an empty-path child redirect
   // beside it never runs (SeoTester's and CodeCoverage's app.routes.ts have the same note).
   { path: '', redirectTo: 'home', pathMatch: 'full' },

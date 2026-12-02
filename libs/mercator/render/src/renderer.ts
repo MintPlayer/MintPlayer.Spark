@@ -1,4 +1,5 @@
 import { ATLAS_SIZE, CELL, CELL_ORIGIN, CELLS_PER_ROW, type GlyphAtlas } from './glyph-atlas';
+import { LinetypeTable } from './linetypes';
 import { ARC_FLOATS, GLYPH_FLOATS, HATCH_FLOATS, POINT_FLOATS, SEGMENT_FLOATS, type Scene, type Tile } from './scene';
 import { ARC_FS, ARC_VS, GLYPH_FS, GLYPH_VS, HATCH_FS, HATCH_VS, IMPOSTOR_FS, IMPOSTOR_VS, POINT_FS, POINT_VS, SEGMENT_FS, SEGMENT_VS } from './shaders';
 
@@ -88,13 +89,49 @@ export interface GpuInfo {
   maxTextureSize: number;
 }
 
+/**
+ * What the renderer reads of a glyph atlas: a worker's atlas mirrored on the page (D33, §5.17) serves as well as the
+ * atlas itself.
+ */
+export type GlyphPixels = Pick<GlyphAtlas, 'pixels' | 'version' | 'capPx'>;
+
+/**
+ * A frame of a tiled view (D33, PRD §5.17): squares drawn from stored rasters, and squares drawn from the vectors of
+ * the tile sets named, which show only inside those squares.
+ */
+export interface TiledFrame {
+  /**
+   * The raster tiles: the raster's key (`setRaster`), its square in drawing units, and the part of the raster the square
+   * shows, from 0 to 1 with y up (the whole raster when left out; a part when an ancestor's stands in).
+   */
+  rasters: readonly { key: string; square: readonly [number, number, number, number]; crop?: readonly [number, number, number, number] }[];
+  /** The vector tiles' squares, and the tile sets (`setTileSet`) drawn in them. */
+  vectors: { squares: readonly (readonly [number, number, number, number])[]; sets: readonly string[] };
+}
+
 interface Batch {
   vao: WebGLVertexArrayObject;
   count: number;
 }
 
+/** GPU buffers uploaded together, released together: the scene's, or one tile set's. */
+interface GpuAccount {
+  buffers: WebGLBuffer[];
+  bytes: number;
+}
+
+interface TileSet {
+  tiles: GpuTile[];
+  account: GpuAccount;
+}
+
+interface RasterTexture {
+  texture: WebGLTexture;
+  bytes: number;
+}
+
 interface GpuTile {
-  tile: Tile;
+  tile: Pick<Tile, 'key' | 'bounds' | 'ox' | 'oy' | 'maxTextHeight'>;
   segments?: Batch;
   /** One batch per radius class; its largest radius sets how many steps its strips need at the current zoom. */
   arcs: (Batch & { maxRadius: number })[];
@@ -128,11 +165,18 @@ export class Renderer {
   private readonly glyphPass: Pass;
   private readonly hatchPass: Pass;
   private readonly atlasTexture: WebGLTexture;
-  private readonly buffers: WebGLBuffer[] = [];
+  private readonly sceneAccount: GpuAccount = { buffers: [], bytes: 0 };
+  /** Where `buffer` records what it uploads: the scene's account, or a tile set's while it is uploaded. */
+  private account = this.sceneAccount;
   private tiles: GpuTile[] = [];
   private scene?: Scene;
+  /** The dash patterns: the scene's, or the document's that a tiled view's sets were built from. */
+  private linetypes: { readonly data: Float32Array } = new LinetypeTable();
+  private readonly sets = new Map<string, TileSet>();
+  private setBytes = 0;
+  private readonly rasters = new Map<string, RasterTexture>();
+  private rasterBytes = 0;
   private view: View = { x: 0, y: 0, pixel: 1 };
-  private gpuBytes = 0;
   private atlasBytes = 0;
   private atlasVersion = 0;
   private readonly impostorPass: Pass;
@@ -154,14 +198,15 @@ export class Renderer {
 
   constructor(
     readonly canvas: RenderCanvas,
-    private readonly atlas: GlyphAtlas,
+    private readonly atlas: GlyphPixels,
     private readonly options: RendererOptions = {},
   ) {
     const gl = canvas.getContext('webgl2', {
       alpha: options.transparent ?? false,
       antialias: false,
       depth: false,
-      stencil: false,
+      // A tiled view masks its vectors to their squares (§5.17).
+      stencil: true,
       premultipliedAlpha: true,
       powerPreference: 'high-performance',
     });
@@ -187,7 +232,162 @@ export class Renderer {
   setScene(scene: Scene): void {
     this.releaseTiles();
     this.scene = scene;
+    this.linetypes = scene.linetypes;
     this.tiles = scene.tiles.map((tile) => this.upload(tile));
+  }
+
+  /** The dash patterns a tiled view's sets were built with: the document's (`DrawContext.linetypes`), or its data. */
+  setLinetypes(linetypes: { readonly data: Float32Array }): void {
+    this.linetypes = linetypes;
+  }
+
+  /** Uploads one set of tiles under a key (a cell's scene, §5.17), replacing what the key held. */
+  setTileSet(key: string, tiles: readonly Tile[]): void {
+    this.deleteTileSet(key);
+    const account: GpuAccount = { buffers: [], bytes: 0 };
+    this.account = account;
+    try {
+      this.sets.set(key, { tiles: tiles.map((tile) => this.upload(tile)), account });
+    } finally {
+      this.account = this.sceneAccount;
+    }
+    this.setBytes += account.bytes;
+  }
+
+  deleteTileSet(key: string): void {
+    const set = this.sets.get(key);
+    if (set === undefined) return;
+    this.setBytes -= set.account.bytes;
+    this.release(set.tiles, set.account);
+    this.sets.delete(key);
+  }
+
+  hasTileSet(key: string): boolean {
+    return this.sets.has(key);
+  }
+
+  /** The vertex bytes of a set, what it holds on the GPU; 0 when the key holds none. */
+  tileSetBytes(key: string): number {
+    return this.sets.get(key)?.account.bytes ?? 0;
+  }
+
+  /**
+   * Uploads a stored raster's colour image under a key (§5.17). The image is premultiplied, rows from the top, as
+   * `createImageBitmap(blob, { premultiplyAlpha: 'premultiply' })` gives it. No mipmaps: a view draws a raster at one to
+   * two screen pixels per raster pixel, so only a view above the top node shrinks one, and the drawing is small there.
+   */
+  setRaster(key: string, image: TexImageSource & { width: number; height: number }): void {
+    this.deleteRaster(key);
+    const gl = this.gl;
+    const texture = gl.createTexture()!;
+    gl.bindTexture(gl.TEXTURE_2D, texture);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, image);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+    const bytes = image.width * image.height * 4;
+    this.rasters.set(key, { texture, bytes });
+    this.rasterBytes += bytes;
+  }
+
+  /** The bytes of a raster's texture; 0 when the key holds none. */
+  rasterBytesOf(key: string): number {
+    return this.rasters.get(key)?.bytes ?? 0;
+  }
+
+  deleteRaster(key: string): void {
+    const raster = this.rasters.get(key);
+    if (raster === undefined) return;
+    this.gl.deleteTexture(raster.texture);
+    this.rasterBytes -= raster.bytes;
+    this.rasters.delete(key);
+  }
+
+  hasRaster(key: string): boolean {
+    return this.rasters.has(key);
+  }
+
+  /**
+   * Draws a tiled view's frame (D33, PRD §5.17) at the current view. The vector squares are marked in the stencil, so
+   * the sets' vectors show only there and never over a raster that already holds them; then the rasters are drawn.
+   */
+  renderTiles(frame: TiledFrame): FrameStats {
+    const started = performance.now();
+    const gl = this.gl;
+    const { x, y, pixel } = this.view;
+    const width = gl.drawingBufferWidth;
+    const height = gl.drawingBufferHeight;
+    const stats: FrameStats = { tiles: 0, drawCalls: 0, instances: 0, cpuMs: 0, impostorsDrawn: 0, impostorsRendered: 0 };
+    const background = BACKGROUND[this.options.background ?? 'dark'];
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    gl.viewport(0, 0, width, height);
+    if (this.options.transparent) gl.clearColor(0, 0, 0, 0);
+    else gl.clearColor(background[0], background[1], background[2], 1);
+    gl.clearStencil(0);
+    gl.clear(gl.COLOR_BUFFER_BIT | gl.STENCIL_BUFFER_BIT);
+    gl.enable(gl.BLEND);
+    gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+
+    const p = this.impostorPass;
+    const quad = (square: readonly number[], crop: readonly number[]): void => {
+      gl.uniform2f(p.uniform('u_origin'), square[0] - x, square[1] - y);
+      gl.uniform2f(p.uniform('u_size'), square[2] - square[0], square[3] - square[1]);
+      gl.uniform4f(p.uniform('u_crop'), crop[0], crop[1], crop[2], crop[3]);
+      gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+      stats.drawCalls++;
+    };
+    const quads = (): void => {
+      gl.useProgram(p.program);
+      gl.uniform2f(p.uniform('u_scale'), 2 / (width * pixel), 2 / (height * pixel));
+      gl.uniform1i(p.uniform('u_image'), 1);
+      gl.activeTexture(gl.TEXTURE1);
+      gl.bindVertexArray(this.emptyVao);
+    };
+
+    const { squares, sets } = frame.vectors;
+    if (squares.length > 0 && sets.length > 0) {
+      gl.enable(gl.STENCIL_TEST);
+      gl.stencilFunc(gl.ALWAYS, 1, 0xff);
+      gl.stencilOp(gl.KEEP, gl.KEEP, gl.REPLACE);
+      gl.colorMask(false, false, false, false);
+      quads();
+      for (const square of squares) quad(square, [0, 0, 1, 1]);
+      gl.activeTexture(gl.TEXTURE0);
+      gl.colorMask(true, true, true, true);
+      gl.stencilFunc(gl.EQUAL, 1, 0xff);
+      gl.stencilOp(gl.KEEP, gl.KEEP, gl.KEEP);
+      const margin = ((this.options.lineWidth ?? 1) + (this.options.pointSize ?? 9)) * pixel;
+      const halfW = (width * pixel) / 2 + margin;
+      const halfH = (height * pixel) / 2 + margin;
+      const visible: GpuTile[] = [];
+      for (const key of sets) {
+        for (const t of this.sets.get(key)?.tiles ?? []) {
+          const b = t.tile.bounds;
+          if (b[0] <= x + halfW && b[2] >= x - halfW && b[1] <= y + halfH && b[3] >= y - halfH) visible.push(t);
+        }
+      }
+      stats.tiles = visible.length;
+      if (visible.length > 0) this.drawTiles(visible, x, y, pixel, width, height, stats);
+      gl.disable(gl.STENCIL_TEST);
+    }
+
+    if (frame.rasters.length > 0) {
+      quads();
+      for (const raster of frame.rasters) {
+        const texture = this.rasters.get(raster.key);
+        if (texture === undefined) continue;
+        gl.bindTexture(gl.TEXTURE_2D, texture.texture);
+        // The image's rows run from the top, so v runs down: y up becomes 1 - v.
+        const c = raster.crop ?? [0, 0, 1, 1];
+        quad(raster.square, [c[0], 1 - c[1], c[2], 1 - c[3]]);
+        stats.impostorsDrawn++;
+      }
+      gl.activeTexture(gl.TEXTURE0);
+    }
+    gl.bindVertexArray(null);
+    stats.cpuMs = performance.now() - started;
+    return stats;
   }
 
   setView(view: View): void {
@@ -286,6 +486,7 @@ export class Renderer {
     gl.useProgram(p.program);
     gl.uniform2f(p.uniform('u_scale'), 2 / (gl.drawingBufferWidth * pixel), 2 / (gl.drawingBufferHeight * pixel));
     gl.uniform1i(p.uniform('u_image'), 1);
+    gl.uniform4f(p.uniform('u_crop'), 0, 0, 1, 1);
     gl.activeTexture(gl.TEXTURE1);
     gl.bindVertexArray(this.emptyVao);
     for (const impostor of drawn) {
@@ -383,7 +584,7 @@ export class Renderer {
       gl.uniform1f(p.uniform('u_hard'), this.layerPass ? 1 : 0);
     };
     const dashes = (p: Pass): void => {
-      gl.uniform1fv(p.uniform('u_dash'), this.scene!.linetypes.data);
+      gl.uniform1fv(p.uniform('u_dash'), this.linetypes.data);
       gl.uniform1f(p.uniform('u_ltscale'), this.options.linetypeScale ?? 1);
     };
     // The tile origin minus the view centre, in Float64: the one subtraction that must not happen on the GPU (D10).
@@ -496,7 +697,7 @@ export class Renderer {
     return {
       vendor: String(debug ? gl.getParameter(debug.UNMASKED_VENDOR_WEBGL) : gl.getParameter(gl.VENDOR)),
       renderer: String(debug ? gl.getParameter(debug.UNMASKED_RENDERER_WEBGL) : gl.getParameter(gl.RENDERER)),
-      gpuBytes: this.gpuBytes + this.atlasBytes + this.impostorBytes,
+      gpuBytes: this.sceneAccount.bytes + this.setBytes + this.rasterBytes + this.atlasBytes + this.impostorBytes,
       maxTextureSize: gl.getParameter(gl.MAX_TEXTURE_SIZE) as number,
     };
   }
@@ -504,6 +705,8 @@ export class Renderer {
   dispose(): void {
     const gl = this.gl;
     this.releaseTiles();
+    for (const key of [...this.sets.keys()]) this.deleteTileSet(key);
+    for (const key of [...this.rasters.keys()]) this.deleteRaster(key);
     gl.deleteTexture(this.atlasTexture);
     gl.deleteFramebuffer(this.framebuffer);
     gl.deleteVertexArray(this.emptyVao);
@@ -524,15 +727,20 @@ export class Renderer {
   }
 
   private releaseTiles(): void {
+    this.release(this.tiles, this.sceneAccount);
+    for (const key of [...this.impostors.keys()]) this.releaseImpostor(key);
+    this.tiles = [];
+  }
+
+  /** Deletes tiles' VAOs and the account's buffers, and empties the account. */
+  private release(tiles: readonly GpuTile[], account: GpuAccount): void {
     const gl = this.gl;
-    for (const t of this.tiles) {
+    for (const t of tiles) {
       for (const batch of [t.segments, ...t.arcs, t.points, t.glyphs, t.hatch]) if (batch) gl.deleteVertexArray(batch.vao);
     }
-    for (const b of this.buffers) gl.deleteBuffer(b);
-    for (const key of [...this.impostors.keys()]) this.releaseImpostor(key);
-    this.buffers.length = 0;
-    this.tiles = [];
-    this.gpuBytes = 0;
+    for (const b of account.buffers) gl.deleteBuffer(b);
+    account.buffers.length = 0;
+    account.bytes = 0;
   }
 
   private buffer(target: number, data: ArrayBufferView): WebGLBuffer {
@@ -540,8 +748,8 @@ export class Renderer {
     const buffer = gl.createBuffer()!;
     gl.bindBuffer(target, buffer);
     gl.bufferData(target, data, gl.STATIC_DRAW);
-    this.buffers.push(buffer);
-    this.gpuBytes += data.byteLength;
+    this.account.buffers.push(buffer);
+    this.account.bytes += data.byteLength;
     return buffer;
   }
 
@@ -585,7 +793,8 @@ export class Renderer {
     const gl = this.gl;
     const arcs = this.instanced(tile.arcs, tile.arcBytes, ARC_FLOATS, [[0, 2], [1, 1], [2, 1], [3, 1], [4, 1]], 5, tile.arcClasses);
     const gpu: GpuTile = {
-      tile,
+      // What drawing reads of the tile: not its arrays, which are on the GPU now and go with the caller's tile.
+      tile: { key: tile.key, bounds: tile.bounds, ox: tile.ox, oy: tile.oy, maxTextHeight: tile.maxTextHeight },
       segments: this.instanced(tile.segments, tile.segmentBytes, SEGMENT_FLOATS, [[0, 2], [1, 2], [2, 1]], 3)[0],
       arcs: arcs.map((batch, i) => ({ ...batch, maxRadius: tile.arcClasses[i].maxRadius })),
       points: this.instanced(tile.points, tile.pointBytes, POINT_FLOATS, [[0, 2]], 1)[0],

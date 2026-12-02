@@ -1,0 +1,20 @@
+<canvas #canvas data-viewer-canvas></canvas>
+<div class="viewer-bar">
+  @switch (state()) {
+    @case ('opening') {
+      <span data-viewer-status="opening">
+        {{ 'app.viewerOpening' | t }}
+        @if (progress(); as p) {
+          ({{ p.done }} / {{ p.total }})
+        }
+      </span>
+    }
+    @case ('failed') {
+      <span class="failed" data-viewer-status="failed">{{ 'app.viewerFailed' | t }} {{ error() }}</span>
+    }
+    @case ('ready') {
+      <span class="name" data-viewer-status="ready">{{ name() }}</span>
+      <button type="button" [color]="colors.secondary" (click)="zoomExtents()" data-viewer-extents>{{ 'app.zoomExtents' | t }}</button>
+    }
+  }
+</div>

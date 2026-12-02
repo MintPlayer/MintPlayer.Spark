@@ -1,11 +1,6 @@
 {
   "$schema": "../../../../schemas/translations.schema.json",
   "app": {
-    "editorComingSoon": {
-      "en": "The editor arrives in Stage 1.",
-      "fr": "L'éditeur arrive à l'étape 1.",
-      "nl": "De editor komt in fase 1."
-    },
     "lead": {
       "en": "CAD for land surveyors, in the browser. Mercator is being built: drawings open in the editor from Stage 1.",
       "fr": "La DAO pour géomètres, dans le navigateur. Mercator est en construction : les dessins s'ouvrent dans l'éditeur à partir de l'étape 1.",
@@ -15,6 +10,21 @@
       "en": "Mercator",
       "fr": "Mercator",
       "nl": "Mercator"
+    },
+    "viewerFailed": {
+      "en": "The drawing could not be opened:",
+      "fr": "Le dessin n'a pas pu être ouvert :",
+      "nl": "De tekening kon niet geopend worden:"
+    },
+    "viewerOpening": {
+      "en": "Opening the drawing",
+      "fr": "Ouverture du dessin",
+      "nl": "De tekening wordt geopend"
+    },
+    "zoomExtents": {
+      "en": "Whole drawing",
+      "fr": "Dessin entier",
+      "nl": "Hele tekening"
     }
   },
   "model": {

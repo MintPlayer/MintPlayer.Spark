@@ -176,17 +176,28 @@ public sealed class DrawingServiceTests : RavenSparkTestDriver
         return (body.ToArray(), context.Response.ContentType);
     }
 
-    /// <summary>A cell's records as the editor fetches them: the cell result's gzip'd body, inflated, by handle.</summary>
-    private static async Task<Dictionary<string, JsonElement>> CellRecordsAsync(ServiceProvider sp, string key, string generation, string cell)
+    /// <summary>
+    /// A cell's records as the editor fetches them: the cell result's gzip'd body, inflated, by handle. With
+    /// <paramref name="asStored"/>, as the viewer's cache asks for them (§5.17): the gzip'd bytes as the body, not as an
+    /// encoding the browser takes off.
+    /// </summary>
+    private static async Task<Dictionary<string, JsonElement>> CellRecordsAsync(ServiceProvider sp, string key, string generation, string cell, bool asStored = false)
     {
         using var scope = sp.CreateScope();
         var result = await scope.ServiceProvider.GetRequiredService<DrawingService>().GetCellAsync(key, generation, cell, default);
         Status(result).Should().Be(200);
         var context = new DefaultHttpContext { RequestServices = scope.ServiceProvider };
+        if (asStored) context.Request.Headers.Accept = "application/gzip";
         using var body = new AsyncOnlyStream();
         context.Response.Body = body;
         await result.ExecuteAsync(context);
-        context.Response.Headers.ContentEncoding.ToString().Should().Be("gzip");
+        context.Response.Headers.Vary.ToString().Should().Be("Accept");
+        if (asStored)
+        {
+            context.Response.ContentType.Should().Be("application/gzip");
+            context.Response.Headers.ContentEncoding.ToString().Should().BeEmpty();
+        }
+        else context.Response.Headers.ContentEncoding.ToString().Should().Be("gzip");
         body.Position = 0;
         using var reader = new StreamReader(new GZipStream(body, CompressionMode.Decompress));
         var records = new Dictionary<string, JsonElement>();
@@ -634,6 +645,8 @@ public sealed class DrawingServiceTests : RavenSparkTestDriver
         read.GetProperty("entityCount").GetInt64().Should().Be(3);
         read.GetProperty("cells").EnumerateArray().Select(x => x.GetProperty("cell").GetString()).Should().BeEquivalentTo(["1F:0:0:0", "pack:0"]);
         (await CellRecordsAsync(sp, key, import.State!, "1F:0:0:0")).Keys.Should().BeEquivalentTo(["A1", "A2"]);
+        // The viewer's cache takes the bytes as stored, and inflates them itself (§5.17).
+        (await CellRecordsAsync(sp, key, import.State!, "1F:0:0:0", asStored: true)).Keys.Should().BeEquivalentTo(["A1", "A2"]);
         // The old generation is gone, and the totals match what is stored.
         (await ChunkKeysAsync(key)).Should().BeEquivalentTo(["b", "c"]);
         using (var session = Store.OpenAsyncSession())

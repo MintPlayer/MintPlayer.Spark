@@ -287,12 +287,14 @@ precision highp float;
 uniform vec2 u_origin;
 uniform vec2 u_scale;
 uniform vec2 u_size;
+// The texture's part the quad shows: its corners' coordinates (u0, v0) and (u1, v1), from the quad's bottom left.
+uniform vec4 u_crop;
 out vec2 v_uv;
 
 void main() {
   vec2 corner = vec2(float(gl_VertexID & 1), float(gl_VertexID >> 1));
   gl_Position = vec4((u_origin + corner * u_size) * u_scale, 0.0, 1.0);
-  v_uv = corner;
+  v_uv = mix(u_crop.xy, u_crop.zw, corner);
 }`;
 
 export const IMPOSTOR_FS = /* glsl */ `#version 300 es
