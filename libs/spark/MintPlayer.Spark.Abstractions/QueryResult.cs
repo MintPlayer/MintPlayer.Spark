@@ -43,6 +43,13 @@ public sealed class QueryResult
     /// </para>
     /// </summary>
     public IReadOnlyList<string>? DisabledActions { get; init; }
+
+    /// <summary>
+    /// What the entity's <c>OnDisableActionsAsync</c> hook said about this query for its page (#735), beside what it
+    /// withheld: each is drawn as a <c>&lt;bs-alert&gt;</c> above the grid. Omitted when there are none.
+    /// </summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public IReadOnlyList<PageNotification>? Notifications { get; init; }
 }
 
 /// <summary>

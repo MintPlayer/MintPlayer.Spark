@@ -353,8 +353,11 @@ internal partial class QueryExecutor : IQueryExecutor
         // The query-execute half of D13 (#460): the same actions class, asked about a Query target
         // before any row exists — so the answer cannot depend on what this page happened to return,
         // and the submit path, which re-asks it, gets the same answer.
-        var disabledActions = await DisabledActionsEvaluator.EvaluateQueryCoreAsync(
+        // What the hook said beside it travels on the result too (#735).
+        var queryTarget = await DisabledActionsEvaluator.EvaluateQueryTargetAsync(
             queryActions, query, parent, queryContext.ParentType);
+        var disabledActions = queryTarget is { Names.Count: > 0 } ? queryTarget.Names : null;
+        var notifications = queryTarget?.Notifications;
         EnsureQueryNotDisabled(query, disabledActions);
 
         var source = isCustom
@@ -409,6 +412,7 @@ internal partial class QueryExecutor : IQueryExecutor
                 Skip = skip,
                 Take = take,
                 DisabledActions = disabledActions,
+                Notifications = notifications,
             };
         }
 
@@ -453,6 +457,7 @@ internal partial class QueryExecutor : IQueryExecutor
             Skip = skip,
             Take = take,
             DisabledActions = disabledActions,
+            Notifications = notifications,
         };
     }
 
