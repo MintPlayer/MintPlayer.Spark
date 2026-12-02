@@ -2,7 +2,8 @@
 
 The PRD is [mercator_PRD.md](mercator_PRD.md). **Each stage is its own pull request** (D2, owner 2026-11-29). Stage *n* is
 on the branch `feat/mercator-stage-<n>`. Each milestone ends type-checked and demoable. The tests run once, at the end of
-the stage (D25).
+the stage (D25). The stage pull requests form the GitHub stack [#737](https://github.com/MintPlayer/MintPlayer.Spark/stack/737)
+on master: #730 (Stage 0), then #732 (Stage 1); a later stage joins it on top (PRD §6).
 
 ### Log
 
@@ -796,6 +797,8 @@ the stage (D25).
     position jumps and says little: it has one reading phase, counting entities, indeterminate. The plan had said
     "bytes of the file, both passes" for both.
   - One pre-existing type error fixed in the worker (`window` typed `Uint8Array`; `tsc -p tsconfig.worker.json`).
+  - The owner made the stage pull requests a GitHub stack, [#737](https://github.com/MintPlayer/MintPlayer.Spark/stack/737):
+    "I created a pull-request stack". On master: #730 (Stage 0), then #732 (Stage 1).
 - **NEXT:**
   - Me: the import measured end to end on the corpus (PRD §5.14), then S16's rasters and S17's viewer. The drawing
     list's upload comes with the drawing list (Stage 1, below).

@@ -2351,6 +2351,9 @@ bar. Then come the cells (entities written into them, of the total), the upload 
 
 **One pull request per stage** (D2). Each stage merges to master once it is complete, and from Stage 1 on it deploys
 (D26). Stage *n* builds on stage *n−1*; nothing in a stage waits for a later one.
+- **The stages are a GitHub pull-request stack**, [#737](https://github.com/MintPlayer/MintPlayer.Spark/stack/737)
+  (the owner made it on 2026-12-02), based on master: Stage 0 is #730 (`feat/mercator-stage-0`), and Stage 1 is #732
+  (`feat/mercator-stage-1`, based on Stage 0's branch). A later stage joins the stack on top of the one before it.
 - The Editor blocks (D28) are a separate piece of work with their own PR, from master. Stage 0 rebases onto them, and
   Stage 1 needs them merged.
 - Stage 1 also waited for Polyglot's blockers (MintPlayer/MintPlayer.Polyglot#83, items 1–3), because it holds our
