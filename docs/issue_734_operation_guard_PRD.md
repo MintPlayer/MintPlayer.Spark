@@ -117,6 +117,18 @@ production uses outside the framework core:
     notification. Both call `DrawingQuotaRefusalAsync`, which returns the reason or null, so the rule is written once.
   - Rejected: a toast (§2.4: the query response has no envelope, and it would repeat on every page and search).
   - Trap: two hooks, so the count runs twice per list load. If that matters, the actions class caches it per request.
+  - **How it would be built** (spike S1, 2026-12-02; all paths already exist, so it is small):
+    - Server: `OnQueryAsync` runs in `QueryExecutor.InvokeQueryHookAsync` (`Services/QueryExecutor.cs:496-541`), which
+      hands the context back to `ExecuteQueryAsync` (`:351`). The result is built at `:404` and `:448`, where
+      `DisabledActions` is already set; `Notification` goes beside it on `QueryResult`
+      (`MintPlayer.Spark.Abstractions/QueryResult.cs:45`). The distinct-values path also runs the hook
+      (`LoadSecuredRowsAsync`, `:295`) but returns no result to carry it, which is right.
+    - Client: the grid reads `disabledActions` off every result in `toPage`/`applyPage`
+      (`ng-spark/grid/src/spark-query-grid.component.ts:1418-1439`), and passes it through a server render's
+      transferred first page (`PageExtra`, `:827`, `:1421`). The notification takes the same three steps, and the grid
+      draws the `<bs-alert>` above the table, so every page, search and sub-query card shows it.
+    - Still to check in M1: whether a live update builds its result through `ExecuteQueryAsync` too
+      (`Live/LiveQueryCollections.cs`).
 - **P2 The pages refuse up front and say so** (G2, G4, G5): `/po/new` asks the disabled-actions gate, so a typed
   `/po/drawing/new` gets 403 and the create page (M0) shows the refusal with no form. The create page shows a 403's
   or 429's message, not Angular's. The edit page draws no form when `/po/load` says Edit is disabled.

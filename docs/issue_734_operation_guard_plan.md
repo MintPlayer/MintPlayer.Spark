@@ -8,10 +8,10 @@ request. Red test first for every behaviour change; the full suite runs once at 
 - [x] **M0** Client: a refused New shows its reason and a Back button, and no form (`f823793a6`). The test that
   pinned the old fallback ("keeps the blank form usable") now pins the opposite.
 - [ ] **Owner gate:** Q1–Q3 (PRD §5).
-- [ ] **Spike S1** (before M1): a notification on a query result, end to end, on a scratch branch.
-  - Where `QueryResult` is built (`QueryExecutor`), and how the client's query page receives it.
-  - Which component draws the alert (the query list page, the grid, a sub-query card), and whether a live update
-    or a page change keeps it.
+- [x] **Spike S1**: a notification on a query result, end to end (PRD P1, "How it would be built"). The server
+  hands the hook's context back to where the result is built, beside `DisabledActions`. The grid reads every result
+  in `toPage`/`applyPage`, so it draws the alert, on every page, search and sub-query card. Open for M1: the live
+  update's path.
 - [ ] **M1** Server (P1): `SparkQueryContext.Notification` → `QueryResult.Notification`.
 - [ ] **M2** Client (P1): the query page shows the notification as a `<bs-alert>` above the grid.
 - [ ] **M3** (P2, if Q2 agrees): `/po/new` asks the disabled-actions gate; the create page shows a 403/429 message;
@@ -33,3 +33,4 @@ request. Red test first for every behaviour change; the full suite runs once at 
 - 2026-12-02: the owner preferred keeping the framework as it is: disable the action, and explain it with a
   notification on the query (D1). `IsAllowedAsync` ruled out (D2). Query results carry no notification today, and a
   toast is dropped because the query response has no envelope (PRD §2.4).
+- 2026-12-02: S1 (read-only, while Q1–Q3 wait): P1 takes the path `DisabledActions` already takes, server to grid.
