@@ -31,3 +31,7 @@ request. Red test first for every behaviour change; the full suite runs once at 
 - 2026-12-02: the owner settled it: `poOrQuery.DisableActions(...)` along with `poOrQuery.AddNotification(...)`,
   drawn as a `<bs-alert>` on the page, not the bell (D1, D2). Every other idea is recorded as rejected in favour of it
   (PRD §4).
+- 2026-12-02: **parked** (owner): one pull request for all of it would be too large. `AddNotification` on the
+  PersistentObject and the query goes first, in its own pull request with its own PRD; Mercator's quota then uses it.
+  #734 (M1–M5 above, less the notification) resumes later from this branch. No draft pull request yet: CI runs on
+  drafts too, and this branch is not finished.

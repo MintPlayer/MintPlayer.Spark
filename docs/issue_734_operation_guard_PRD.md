@@ -1,7 +1,9 @@
 # #734: a refused New, and telling the user why
 
-Status: **decided (owner, 2026-12-02): `DisableActions` with `AddNotification` is the pattern.** Plan:
-[issue_734_operation_guard_plan.md](issue_734_operation_guard_plan.md).
+Status: **parked (owner, 2026-12-02).** `DisableActions` with `AddNotification` is the pattern (D1). The owner:
+"refused-new (throwing exceptions) is currently out-of-scope, you can keep the issue - we'll look at it later". The
+notification itself gets its own pull request and PRD; #734 resumes later from this branch, which holds M0 and this
+record. Plan: [issue_734_operation_guard_plan.md](issue_734_operation_guard_plan.md).
 
 ## 1. Problem
 
