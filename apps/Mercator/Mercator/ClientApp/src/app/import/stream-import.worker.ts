@@ -7,7 +7,6 @@ import {
   Notification,
   NotificationType,
   PartEncoder,
-  gzipText,
   streamDwg,
   streamDxf,
   type ByteSource,
@@ -27,6 +26,7 @@ import {
   buildCells,
   cellKey,
   childNode,
+  chunkHead,
   childOf,
   descend,
   importBounds,
@@ -34,19 +34,41 @@ import {
   type CellNode,
   type PendingBlock,
 } from '@mintplayer/mercator-render';
-import type { StreamImportRequest, StreamImportResponse } from './import.protocol';
+import type {
+  ImportManifest,
+  ImportManifestCell,
+  ImportManifestChunk,
+  StreamImportProgress,
+  StreamImportRequest,
+  StreamImportResponse,
+} from './import.protocol';
 
 // The streaming import (docs/mercator_PRD.md D33, S14). The file is read in slices; the head is built in memory, and
 // each entity is encoded as the reader hands it on, into a spool in the browser's private file system (OPFS), with an
 // index entry: its box, where its records lie, and its block record. The trees are built from the index: in memory up
 // to a million entries, else split on disk first. Each cell's records are then read from the spool, gzip'd and written
-// to the cells file. Memory follows neither the file's size nor its entities', except for the stubs' class table.
+// to the cells file. Memory follows neither the file's size nor its entities', except for the stubs' class table. The
+// head's records are chunked as the server stores them, and a manifest tells the upload where each part lies (§5.14).
+// The worker reports its progress as it goes (D34).
 
 const WINDOW = 4 * 1024 * 1024;
 const SPOOL_BUFFER = 4 * 1024 * 1024;
 // 1M entries are 56 MB in memory.
 const IN_MEMORY_ENTRIES = 1 << 20;
 const CHUNK_ENTRIES = 16_384;
+const REPORT_MS = 200;
+
+/** Progress to the page (D34), at most every {@link REPORT_MS}; a phase's last report always goes. */
+class Reporter {
+  private last = 0;
+
+  report(progress: StreamImportProgress['progress'], done: number, total: number | null, last = false): void {
+    const now = performance.now();
+    if (!last && now - this.last < REPORT_MS) return;
+    this.last = now;
+    postMessage({ progress, done, total } satisfies StreamImportProgress);
+  }
+}
 
 /**
  * A file read in slices (D33): a DXF front to back in windows, a DWG's object pages as its objects need them. A small
@@ -55,8 +77,12 @@ const CHUNK_ENTRIES = 16_384;
  */
 class BlobSource implements ByteSource {
   private readonly reader = new FileReaderSync();
-  private window = new Uint8Array(0);
+  private window: Uint8Array = new Uint8Array(0);
   private windowStart = 0;
+  /** The furthest byte read from the file since it was last reset: a DXF's position in its pass. */
+  furthest = 0;
+  /** Called after each read from the file, which is a window's worth for a DXF. */
+  onRead: (() => void) | null = null;
 
   constructor(private readonly blob: Blob) {}
 
@@ -77,7 +103,10 @@ class BlobSource implements ByteSource {
   }
 
   private slice(start: number, end: number): Uint8Array {
-    return new Uint8Array(this.reader.readAsArrayBuffer(this.blob.slice(start, end)));
+    const bytes = new Uint8Array(this.reader.readAsArrayBuffer(this.blob.slice(start, end)));
+    this.furthest = Math.max(this.furthest, end);
+    this.onRead?.();
+    return bytes;
   }
 }
 
@@ -228,28 +257,18 @@ interface Fixup {
   done: boolean;
 }
 
-/** A cell in the cells file. */
-interface StoredCell {
-  owner: string | null;
-  pack: number | null;
-  key: string;
-  entities: number;
-  bytes: number;
-  gzipBytes: number;
-  at: number;
-  box: [number, number, number, number] | null;
-}
-
 /**
  * Writes each cell: its entities' records from the spool, in spool order, gzip'd. Up to four cells are gzip'd at once,
  * and written in order.
  */
 class CellWriter {
-  readonly cells: StoredCell[] = [];
+  readonly cells: ImportManifestCell[] = [];
   readMs = 0;
-  private readonly inFlight: { cell: StoredCell; packed: Promise<Uint8Array<ArrayBuffer>> }[] = [];
+  /** The entities written into cells so far. */
+  entities = 0;
+  private readonly inFlight: { cell: ImportManifestCell; packed: Promise<Uint8Array<ArrayBuffer>> }[] = [];
 
-  constructor(readonly out: Appender, private readonly spool: OpenFile) {}
+  constructor(readonly out: Appender, private readonly spool: OpenFile, private readonly onWrite: () => void) {}
 
   async write(owner: string | null, pack: number | null, key: string, entries: Float64Array, items: ArrayLike<number>): Promise<void> {
     const started = performance.now();
@@ -281,7 +300,9 @@ class CellWriter {
     }
     if (runStart >= 0) readFully(this.spool.handle, bytes.subarray(runAt, runAt + runLength), runStart);
     this.readMs += performance.now() - started;
-    const cell: StoredCell = { owner, pack, key, entities: order.length, bytes: total, gzipBytes: 0, at: 0, box: box.bounds() };
+    const cell: ImportManifestCell = { owner, pack, key, entities: order.length, bytes: total, gzipBytes: 0, at: 0, box: box.bounds() };
+    this.entities += order.length;
+    this.onWrite();
     this.inFlight.push({ cell, packed: gzip(bytes) });
     if (this.inFlight.length >= 4) await this.next();
   }
@@ -307,8 +328,10 @@ class StreamingImport {
   private readonly blocks = new BlockBoxes();
   private readonly encoder = new PartEncoder();
   private readonly entry = new Float64Array(ENTRY);
+  private readonly reporter = new Reporter();
   private context: DrawContext | null = null;
   private headPassEnded = 0;
+  private head: { depth: number; records: number; bytes: number; chunks: ImportManifestChunk[] } | null = null;
   private files = 0;
   private external = false;
   private readonly opened = new Set<OpenFile>();
@@ -346,19 +369,28 @@ class StreamingImport {
     const source = new BlobSource(file);
     this.spool = new Appender(await this.open('spool'), SPOOL_BUFFER);
     this.index = new EntryWriter(await this.open('index'));
+    const dwg = /^AC\d{4}/.test(new TextDecoder('latin1').decode(source.read(0, 32)));
+    // The reading's progress: a DXF's position in each pass, a DWG's entities.
+    let pass: 'head' | 'entities' = 'head';
+    if (!dwg) source.onRead = () => this.reporter.report(pass, source.furthest, file.size);
     const stream = new ImportStream({
       begin: (document) => {
         this.headPassEnded = performance.now();
         this.context = new DrawContext(document);
+        if (!dwg) this.reporter.report('head', file.size, file.size, true);
+        pass = 'entities';
+        source.furthest = 0;
       },
-      entity: (entity, record, place) => this.add(entity, record, place),
+      entity: (entity, record, place) => {
+        this.add(entity, record, place);
+        if (dwg && (this.index.count & 1023) === 0) this.reporter.report('entities', this.index.count, null);
+      },
     });
 
-    const head = new TextDecoder('latin1').decode(source.read(0, 32));
     let format: 'dwg' | 'dxf';
     let document: CadDocument;
     let notifications: Notification[];
-    if (/^AC\d{4}/.test(head)) {
+    if (dwg) {
       // A DWG is read in slices too: its objects page by page, through a bounded cache.
       format = 'dwg';
       ({ document, notifications } = streamDwg(source, stream));
@@ -368,17 +400,24 @@ class StreamingImport {
     }
     this.spool.flush();
     this.index.flush();
+    source.onRead = null;
+    if (dwg) this.reporter.report('entities', this.index.count, this.index.count, true);
+    else this.reporter.report('entities', file.size, file.size, true);
     const readMs = Math.round(performance.now() - started);
 
     let at = performance.now();
-    const headBytes = await this.writeHead(document);
+    const head = await this.writeHead(document);
     const headMs = Math.round(performance.now() - at);
 
     at = performance.now();
     this.resolveFixups();
-    this.cells = new CellWriter(new Appender(await this.open('cells'), SPOOL_BUFFER), this.spool.file);
+    const entities = this.index.count;
+    this.cells = new CellWriter(new Appender(await this.open('cells'), SPOOL_BUFFER), this.spool.file, () =>
+      this.reporter.report('cells', this.cells.entities, entities),
+    );
     await this.buildTrees();
     await this.cells.finish();
+    this.reporter.report('cells', entities, entities, true);
     this.cells.out.flush();
     this.close(this.cells.out.file);
     const spoolBytes = this.spool.position;
@@ -403,7 +442,10 @@ class StreamingImport {
       largestCellBytes: Math.max(0, ...cells.map((c) => c.bytes)),
       cellsGzipBytes: cells.reduce((sum, c) => sum + c.gzipBytes, 0),
       spoolBytes,
-      headGzipBytes: headBytes,
+      headRecords: head.records,
+      headChunks: head.chunks.length,
+      headBytes: head.bytes,
+      chunkDepth: head.depth,
       fixups: this.fixups.length,
       external: this.external,
       errors: notifications.filter((n) => n.type === NotificationType.Error).length,
@@ -452,18 +494,25 @@ class StreamingImport {
     this.index.push(entry, 0);
   }
 
-  // The head: the document's own members, then its records, one per line, gzip'd.
-  private async writeHead(document: CadDocument): Promise<number> {
+  // The head (§5.14): its own members, which the commit carries, and its records in chunks as the server stores them,
+  // which the upload sends as parts.
+  private async writeHead(document: CadDocument): Promise<NonNullable<StreamingImport['head']>> {
     const head = this.encoder.head(document);
-    function* lines(): Generator<string> {
-      yield `${JSON.stringify({ schema: head.schema, document: head.document })}\n`;
-      for (const [key, record] of head.records) yield `${JSON.stringify([key, record])}\n`;
+    const encoder = new TextEncoder();
+    const own = await this.open('head.json');
+    writeFully(own.handle, encoder.encode(JSON.stringify({ schema: head.schema, document: head.document })), 0);
+    this.close(own);
+    const chunked = chunkHead(head.records);
+    const out = new Appender(await this.open('chunks'), SPOOL_BUFFER);
+    const chunks: ImportManifestChunk[] = [];
+    for (const [key, json] of chunked.chunks) {
+      const bytes = encoder.encode(json);
+      chunks.push({ key, at: out.append(bytes), bytes: bytes.length });
     }
-    const bytes = new Uint8Array(await new Response(gzipText(lines())).arrayBuffer());
-    const file = await this.open('head.gz');
-    writeFully(file.handle, bytes, 0);
-    this.close(file);
-    return bytes.length;
+    out.flush();
+    this.close(out.file);
+    this.head = { depth: chunked.depth, records: chunked.records, bytes: out.position, chunks };
+    return this.head;
   }
 
   // The boxes that waited for blocks defined after them, now that every block's box is known. A block's own waiting
@@ -625,12 +674,15 @@ class StreamingImport {
     }
   }
 
-  // What the upload will read: the block records with their trees and packs, and each cell's place in the cells file.
+  // What the upload will read: the block records with their trees and packs, each cell's place in the cells file, and
+  // each head chunk's in the chunks file.
   private async writeManifest(format: 'dwg' | 'dxf'): Promise<void> {
-    const manifest = {
+    const manifest: ImportManifest = {
       format,
       owners: this.owners.map((o) => ({ handle: o.handle, entities: o.count, bytes: o.bytes, tree: this.hasTree(o) })),
       cells: this.cells.cells,
+      chunkDepth: this.head!.depth,
+      chunks: this.head!.chunks,
     };
     const file = await this.open('manifest.json');
     writeFully(file.handle, new TextEncoder().encode(JSON.stringify(manifest)), 0);
@@ -640,7 +692,7 @@ class StreamingImport {
 
 addEventListener('message', async ({ data }: MessageEvent<StreamImportRequest>) => {
   const root = await navigator.storage.getDirectory();
-  const name = `import-${crypto.randomUUID()}`;
+  const name = data.directory;
   const directory = await root.getDirectoryHandle(name, { create: true });
   const importing = new StreamingImport(directory);
   let kept = false;

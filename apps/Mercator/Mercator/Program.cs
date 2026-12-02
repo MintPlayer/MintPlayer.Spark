@@ -10,6 +10,7 @@ using MintPlayer.Spark.Authorization.Configuration;
 using MintPlayer.Spark.Authorization.Extensions;
 using MintPlayer.Spark.Authorization.Identity;
 using MintPlayer.Spark.Extensions;
+using MintPlayer.Spark.Files.Sessions;
 using MintPlayer.Spark.History;
 using MintPlayer.Spark.MailManager;
 using MintPlayer.Spark.Messaging;
@@ -40,6 +41,9 @@ builder.Services.AddSpark(builder.Configuration, spark =>
     spark.AddMessaging();
     spark.AddMailManager();
     spark.AddHistory();
+
+    // D34: an import is an upload session; batches of cells and head chunks, then one commit (§5.14, §5.15).
+    spark.AddUploadSessions(sessions => sessions.AddHandler<DrawingUploadHandler>());
 });
 
 builder.Services.AddScoped<MercatorAccess>();
@@ -64,9 +68,6 @@ builder.Services.AddResponseCompression(options =>
 builder.Services.Configure<BrotliCompressionProviderOptions>(options => options.Level = System.IO.Compression.CompressionLevel.Fastest);
 builder.Services.Configure<GzipCompressionProviderOptions>(options => options.Level = System.IO.Compression.CompressionLevel.Fastest);
 builder.Services.AddHsts(options => options.MaxAge = TimeSpan.FromDays(365));
-// An import arrives gzip'd (D13, D32). The middleware holds the decompressed body to the endpoint's size limit, so a
-// small gzip cannot unpack into more than MercatorQuotas.MaxImportBytes.
-builder.Services.AddRequestDecompression();
 
 var app = builder.Build();
 
@@ -102,8 +103,6 @@ app.UseSpaStaticFiles(new StaticFileOptions
 });
 
 app.UseRouting();
-// After routing, so it reads the endpoint's size limit.
-app.UseRequestDecompression();
 app.UseSpark();
 
 app.UseEndpoints(endpoints =>

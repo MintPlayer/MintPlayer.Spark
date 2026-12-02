@@ -2,8 +2,8 @@ GET /api/mercator/drawings
 POST /api/mercator/drawings | antiforgery=required | rate-limit=policy:mercator-save
 DELETE /api/mercator/drawings/{key} | antiforgery=required | rate-limit=policy:mercator-save
 GET /api/mercator/drawings/{key}
+GET /api/mercator/drawings/{key}/cells/{generation}/{cell}
 PATCH /api/mercator/drawings/{key}/content | antiforgery=required | rate-limit=policy:mercator-save | request-size-limit=33554432
-PUT /api/mercator/drawings/{key}/content | antiforgery=required | rate-limit=policy:mercator-save | request-size-limit=536870912
 GET /api/mercator/drawings/{key}/live
 PUT /api/mercator/drawings/{key}/meta | antiforgery=required | rate-limit=policy:mercator-save
 * /health | allow-anonymous
@@ -40,6 +40,10 @@ POST /spark/auth/register | antiforgery=required
 POST /spark/auth/resendConfirmationEmail | antiforgery=required
 POST /spark/auth/resetPassword | antiforgery=required
 GET /spark/culture
+POST /spark/files/sessions | antiforgery=required
+DELETE /spark/files/sessions/{session} | antiforgery=required
+POST /spark/files/sessions/{session}/commit | antiforgery=required
+POST /spark/files/sessions/{session}/parts | antiforgery=required | request-size-limit=69206016
 CONNECT,GET /spark/live
 GET /spark/lookupref
 GET /spark/lookupref/{name}

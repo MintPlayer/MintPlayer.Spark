@@ -1,3 +1,4 @@
+using System.IO.Compression;
 using System.Reflection;
 using System.Text;
 using System.Text.Json;
@@ -12,6 +13,7 @@ using MintPlayer.Spark.Abstractions.Authentication;
 using MintPlayer.Spark.Abstractions.Authorization;
 using MintPlayer.Spark.Abstractions.ClientOperations;
 using MintPlayer.Spark.Actions;
+using MintPlayer.Spark.Files.Sessions;
 using MintPlayer.Spark.Services;
 using MintPlayer.Spark.Testing;
 using Raven.Client.Documents;
@@ -20,8 +22,9 @@ using Raven.Client.Documents.Session;
 namespace Mercator.Tests;
 
 /// <summary>
-/// The drawing API at the service level (docs/mercator_PRD.md Stage 0, S3, D32): ownership, saves of records by handle,
-/// version conflicts, chunk splitting, quotas and the streamed import, against a real RavenDB.
+/// The drawing API at the service level (docs/mercator_PRD.md Stage 0, S3, D32, D33, D34): ownership, saves of records by
+/// handle into head chunks and cells, version conflicts, chunk splitting, the storage quota, and the import as an upload
+/// session (its handler: parts under a generation, the commit's swap, the abort), against a real RavenDB.
 /// </summary>
 public sealed class DrawingServiceTests : RavenSparkTestDriver
 {
@@ -45,6 +48,7 @@ public sealed class DrawingServiceTests : RavenSparkTestDriver
         services.AddSingleton<DrawingChannels>();
         services.AddScoped<MercatorAccess>();
         services.AddScoped<DrawingService>();
+        services.AddScoped<DrawingUploadHandler>();
         // DrawingActions' base takes a mapper; the quota hook never uses it.
         services.AddScoped(_ => DispatchProxy.Create<IEntityMapper, Unused>());
         return services.BuildServiceProvider();
@@ -77,8 +81,12 @@ public sealed class DrawingServiceTests : RavenSparkTestDriver
         }
     }
 
-    private static DrawingOp Upsert(string handle, string json = """{"$t":"Point","location":{"$t":"XYZ","x":1,"y":2,"z":0}}""")
-        => new("upsert", handle, Json(json));
+    private const string PointJson = """{"$t":"Point","location":{"$t":"XYZ","x":1,"y":2,"z":0}}""";
+
+    private static DrawingOp Upsert(string handle, string json = PointJson) => new("upsert", handle, null, Json(json));
+
+    /// <summary>An upsert of an entity into the cell <paramref name="cell"/>.</summary>
+    private static DrawingOp UpsertIn(string cell, string handle, string json = PointJson) => new("upsert", handle, cell, Json(json));
 
     private async Task<string> CreateAsync(ServiceProvider sp)
     {
@@ -88,18 +96,84 @@ public sealed class DrawingServiceTests : RavenSparkTestDriver
     }
 
     private static async Task<IResult> ApplyAsync(ServiceProvider sp, string key, long version, params DrawingOp[] ops)
-        => await Call(sp, s => s.ApplyAsync(key, new ApplyOpsRequest(version, [.. ops], null, null), default));
+        => await Call(sp, s => s.ApplyAsync(key, new ApplyOpsRequest(version, [.. ops], null, null, null), default));
 
-    /// <summary>An import's body: the header, then each record as [handle, record], one value per line as the editor writes it.</summary>
-    private static MemoryStream Import(long version, long entityCount, string head, params (string Handle, string Json)[] records)
+    // ---- the import as an upload session (D34): the handler, called as the library calls it -------------------
+
+    private static async Task<T> Upload<T>(ServiceProvider sp, Func<DrawingUploadHandler, Task<T>> call)
     {
-        var body = new StringBuilder($$"""{"version":{{version}},"entityCount":{{entityCount}},"head":{{head}}}""").Append('\n');
-        foreach (var (handle, json) in records) body.Append($"[\"{handle}\",{json}]\n");
-        return new MemoryStream(Encoding.UTF8.GetBytes(body.ToString()));
+        using var scope = sp.CreateScope();
+        return await call(scope.ServiceProvider.GetRequiredService<DrawingUploadHandler>());
     }
 
-    private static async Task<IResult> ReplaceAsync(ServiceProvider sp, string key, Stream body)
-        => await Call(sp, s => s.ReplaceAsync(key, body, default));
+    private static SparkUploadSessionInfo Session(string user, string key, string? generation = null)
+        => new("t", DrawingUploadHandler.DrawingKind, key, user, generation, DateTime.UtcNow);
+
+    private static Task<SparkUploadResult> OpenImportAsync(ServiceProvider sp, string user, string key, long baseVersion)
+        => Upload(sp, h => h.OpenAsync(Session(user, key), Json($$"""{"baseVersion":{{baseVersion}}}"""), default));
+
+    /// <summary>An open import, its generation in its state.</summary>
+    private static async Task<SparkUploadSessionInfo> ImportAsync(ServiceProvider sp, string user, string key, long baseVersion)
+    {
+        var opened = await OpenImportAsync(sp, user, key, baseVersion);
+        opened.Succeeded.Should().BeTrue(opened.Error);
+        return Session(user, key, opened.State);
+    }
+
+    /// <summary>One batch: each part, then the flush; the first refusal, or the flush's answer.</summary>
+    private static Task<SparkUploadResult?> SendAsync(ServiceProvider sp, SparkUploadSessionInfo import, params SparkUploadPart[] parts)
+        => Upload(sp, async h =>
+        {
+            foreach (var part in parts)
+            {
+                if (await h.ReceivePartAsync(import, part, default) is { Succeeded: false } refused) return refused;
+            }
+            return await h.FlushAsync(import, default);
+        });
+
+    private static Task<SparkUploadResult> CommitImportAsync(ServiceProvider sp, SparkUploadSessionInfo import, string head = """{"schema":1}""")
+        => Upload(sp, h => h.CommitAsync(import, Json($$"""{"head":{{head}}}"""), default));
+
+    /// <summary>Records as a cell stores them: one <c>[handle, record]</c> per line, gzip'd.</summary>
+    private static byte[] Gzip(params (string Handle, string Json)[] records)
+    {
+        using var buffer = new MemoryStream();
+        using (var gzip = new GZipStream(buffer, CompressionLevel.Fastest, leaveOpen: true))
+        {
+            foreach (var (handle, json) in records) gzip.Write(Encoding.UTF8.GetBytes($"[\"{handle}\",{json}]\n"));
+        }
+        return buffer.ToArray();
+    }
+
+    private static SparkUploadPart CellPart(string cell, long entities, double[]? box, params (string Handle, string Json)[] records)
+        => Part($"cell:{cell}", Gzip(records), JsonSerializer.SerializeToElement(new { entities, box }, JsonSerializerOptions.Web));
+
+    private static SparkUploadPart ChunkPart(string chunk, params (string Handle, string Json)[] records)
+        => Part($"chunk:{chunk}", Encoding.UTF8.GetBytes("{" + string.Join(",", records.Select(r => $"\"{r.Handle}\":{r.Json}")) + "}"), null);
+
+    private static SparkUploadPart Part(string name, byte[] bytes, JsonElement? meta) => new(name, bytes.Length, meta, new MemoryStream(bytes));
+
+    /// <summary>A cell's records as the editor fetches them: the cell result's gzip'd body, inflated, by handle.</summary>
+    private static async Task<Dictionary<string, JsonElement>> CellRecordsAsync(ServiceProvider sp, string key, string generation, string cell)
+    {
+        using var scope = sp.CreateScope();
+        var result = await scope.ServiceProvider.GetRequiredService<DrawingService>().GetCellAsync(key, generation, cell, default);
+        Status(result).Should().Be(200);
+        var context = new DefaultHttpContext { RequestServices = scope.ServiceProvider };
+        using var body = new MemoryStream();
+        context.Response.Body = body;
+        await result.ExecuteAsync(context);
+        context.Response.Headers.ContentEncoding.ToString().Should().Be("gzip");
+        body.Position = 0;
+        using var reader = new StreamReader(new GZipStream(body, CompressionMode.Decompress));
+        var records = new Dictionary<string, JsonElement>();
+        while (await reader.ReadLineAsync() is { } line)
+        {
+            var record = Json(line);
+            records.Add(record[0].GetString()!, record[1]);
+        }
+        return records;
+    }
 
     /// <summary>The drawing as the editor receives it: the content result written into a response body.</summary>
     private static async Task<JsonElement> ReadAsync(ServiceProvider sp, string key)
@@ -132,14 +206,20 @@ public sealed class DrawingServiceTests : RavenSparkTestDriver
     /// <summary>The content's version: 1 while nothing has stored it.</summary>
     private async Task<long> VersionAsync(string key) => (await StoredHeadAsync(key))?.Version ?? 1;
 
-    /// <summary>The keys of the chunk documents that exist, checked against the head's totals and each record's chunk.</summary>
+    /// <summary>
+    /// The keys of the content generation's chunk documents, checked against the head's totals (its bytes with its cells'
+    /// gzip) and each record's chunk. No other generation is left.
+    /// </summary>
     private async Task<IReadOnlyList<string>> ChunkKeysAsync(string key)
     {
         using var session = Store.OpenAsyncSession();
-        var chunks = await session.Advanced.LoadStartingWithAsync<DrawingChunk>($"DrawingChunks/{key}/", pageSize: 4096);
         var head = (await session.LoadAsync<DrawingContent>($"DrawingContents/{key}"))!;
-        chunks.Sum(c => c.Count).Should().Be(head.RecordCount);
-        (head.Head.Length + chunks.Sum(c => (long)c.Json.Length)).Should().Be(head.Bytes);
+        var chunks = await session.Advanced.LoadStartingWithAsync<DrawingChunk>($"DrawingChunks/{key}/", pageSize: 4096);
+        var cells = await session.Advanced.LoadStartingWithAsync<DrawingCell>($"DrawingCells/{key}/", pageSize: 4096);
+        chunks.Concat<object>(cells).Should().AllSatisfy(d => (d is DrawingChunk c ? c.Generation : ((DrawingCell)d).Generation).Should().Be(head.Generation));
+        chunks.Sum(c => c.Count).Should().Be(head.HeadRecords);
+        cells.LongCount().Should().Be(head.Cells);
+        (head.Head.Length + chunks.Sum(c => (long)c.Json.Length) + cells.Sum(c => c.GzipBytes)).Should().Be(head.Bytes);
         chunks.Should().AllSatisfy(c => c.Key.Length.Should().Be(head.ChunkDepth));
         foreach (var chunk in chunks)
         {
@@ -193,7 +273,7 @@ public sealed class DrawingServiceTests : RavenSparkTestDriver
         (await HeadAsync(key)).Version.Should().Be(2);
         Records(await ReadAsync(sp, key)).Keys.Should().BeEquivalentTo(["1F"]);
         (await ChunkKeysAsync(key)).Should().HaveCount(1);
-        Status(await ReplaceAsync(Services(new User("users/2")), key, Import(2, 0, "{}"))).Should().Be(404);
+        (await OpenImportAsync(Services(new User("users/2")), "users/2", key, 2)).Status.Should().Be(404);
     }
 
     [Fact]
@@ -282,7 +362,7 @@ public sealed class DrawingServiceTests : RavenSparkTestDriver
         var other = Services(new User("users/2"));
         Status(await Call(other, s => s.GetAsync(key, default))).Should().Be(404);
         Status(await ApplyAsync(other, key, 1, Upsert("1F"))).Should().Be(404);
-        Status(await ReplaceAsync(other, key, Import(1, 0, "{}"))).Should().Be(404);
+        Status(await Call(other, s => s.GetCellAsync(key, "0", "pack:0", default))).Should().Be(404);
         Status(await Call(other, s => s.DeleteAsync(key, default))).Should().Be(404);
         Status(await Call(other, s => s.GetAsync("not-a-key", default))).Should().Be(404);
     }
@@ -302,16 +382,16 @@ public sealed class DrawingServiceTests : RavenSparkTestDriver
         var key = await CreateAsync(sp);
         string a1 = Handle("a", 0), b2 = Handle("b", 0), b3 = Handle("b", 1);
 
-        var saved = await Call(sp, s => s.ApplyAsync(key, new ApplyOpsRequest(1, [Upsert(a1), Upsert(b2), Upsert(b3)], 3, null), default));
+        var saved = await Call(sp, s => s.ApplyAsync(key, new ApplyOpsRequest(1, [Upsert(a1), Upsert(b2), Upsert(b3)], null, 3, null), default));
         Status(saved).Should().Be(200);
         Body(saved).GetProperty("version").GetInt64().Should().Be(2);
 
         var head = await HeadAsync(key);
         head.ChunkDepth.Should().Be(1);
         (await ChunkKeysAsync(key)).Should().BeEquivalentTo(["a", "b"]);
-        head.RecordCount.Should().Be(3);
+        head.HeadRecords.Should().Be(3);
 
-        var deleted = new ApplyOpsRequest(2, [new DrawingOp("delete", a1, null), Upsert(b2, """{"$t":"Point","thickness":5}""")], 2, null);
+        var deleted = new ApplyOpsRequest(2, [new DrawingOp("delete", a1, null, null), Upsert(b2, """{"$t":"Point","thickness":5}""")], null, 2, null);
         Status(await Call(sp, s => s.ApplyAsync(key, deleted, default))).Should().Be(200);
 
         var read = await ReadAsync(sp, key);
@@ -322,10 +402,10 @@ public sealed class DrawingServiceTests : RavenSparkTestDriver
         (await ChunkKeysAsync(key)).Should().BeEquivalentTo(["b"]);
 
         using var session = Store.OpenAsyncSession();
-        (await session.LoadAsync<DrawingChunk>($"DrawingChunks/{key}/a")).Should().BeNull();
-        // The entity count is the editor's, for the drawing list; the quota counts records.
+        (await session.LoadAsync<DrawingChunk>($"DrawingChunks/{key}/0/a")).Should().BeNull();
+        // The entity count is the editor's, for the drawing list.
         (await session.LoadAsync<Drawing>($"Drawings/{key}"))!.EntityCount.Should().Be(2);
-        read.GetProperty("recordCount").GetInt64().Should().Be(2);
+        read.GetProperty("headRecords").GetInt64().Should().Be(2);
     }
 
     [Fact]
@@ -346,7 +426,7 @@ public sealed class DrawingServiceTests : RavenSparkTestDriver
     {
         var sp = Services(new User("users/1"));
         var key = await CreateAsync(sp);
-        Status(await ApplyAsync(sp, key, 1, new DrawingOp("head", null, Json("""{"schema":1,"document":{"$t":"CadDocument","layers":{"$h":"2"}}}""")))).Should().Be(200);
+        Status(await ApplyAsync(sp, key, 1, new DrawingOp("head", null, null, Json("""{"schema":1,"document":{"$t":"CadDocument","layers":{"$h":"2"}}}""")))).Should().Be(200);
 
         var read = await ReadAsync(sp, key);
         read.GetProperty("head").GetProperty("document").GetProperty("layers").GetProperty("$h").GetString().Should().Be("2");
@@ -362,6 +442,8 @@ public sealed class DrawingServiceTests : RavenSparkTestDriver
     [InlineData("""{"op":"delete"}""")]
     [InlineData("""{"op":"head","value":[1]}""")]
     [InlineData("""{"op":"move","handle":"1F"}""")]
+    [InlineData("""{"op":"upsert","handle":"1F","cell":"nowhere","value":{}}""")]
+    [InlineData("""{"op":"upsert","handle":"1F","cell":"1F:0:0","value":{}}""")]
     public async Task Invalid_operations_answer_400(string op)
     {
         var sp = Services(new User("users/1"));
@@ -388,155 +470,240 @@ public sealed class DrawingServiceTests : RavenSparkTestDriver
         var head = await HeadAsync(key);
         head.ChunkDepth.Should().Be(2);
         (await ChunkKeysAsync(key)).Should().BeEquivalentTo(["a0", "a1", "a2", "a3"]);
-        head.RecordCount.Should().Be(16);
+        head.HeadRecords.Should().Be(16);
         var read = await ReadAsync(sp, key);
         read.GetProperty("complete").GetBoolean().Should().BeTrue();
         Records(read).Count.Should().Be(16);
 
         using var session = Store.OpenAsyncSession();
-        (await session.LoadAsync<DrawingChunk>($"DrawingChunks/{key}/a")).Should().BeNull();
+        (await session.LoadAsync<DrawingChunk>($"DrawingChunks/{key}/0/a")).Should().BeNull();
     }
 
     [Fact]
-    public async Task A_chunk_too_big_at_the_deepest_level_answers_413()
+    public async Task A_head_chunk_has_no_cap_at_the_deepest_level()
     {
-        var sp = Services(new User("users/1"), q =>
-        {
-            q.ChunkSplitBytes = 100;
-            q.MaxChunkBytes = 150;
-        });
+        // D33: no part of a drawing is capped; the split size only spreads the head over more chunks.
+        var sp = Services(new User("users/1"), q => q.ChunkSplitBytes = 100);
         var key = await CreateAsync(sp);
-        var big = Upsert("1F", $$"""{"$t":"TextEntity","value":"{{new string('x', 200)}}"}""");
-        var result = await ApplyAsync(sp, key, 1, big);
-        Status(result).Should().Be(413);
-        Body(result).GetProperty("code").GetString().Should().Be("content.chunk");
-        (await StoredHeadAsync(key)).Should().BeNull();
+        var big = Upsert("1F", $$"""{"$t":"TextEntity","value":"{{new string('x', 2_000)}}"}""");
+
+        Status(await ApplyAsync(sp, key, 1, big)).Should().Be(200);
+
+        (await HeadAsync(key)).ChunkDepth.Should().Be(DrawingService.MaxChunkDepth);
+        Records(await ReadAsync(sp, key))["1F"].GetProperty("value").GetString().Should().HaveLength(2_000);
     }
 
     [Fact]
-    public async Task The_record_and_storage_quotas_answer_413()
+    public async Task The_storage_quota_answers_413()
     {
-        var records = Services(new User("users/1"), q => q.MaxRecords = 2);
-        var key = await CreateAsync(records);
-        var result = await ApplyAsync(records, key, 1, Upsert("1"), Upsert("2"), Upsert("3"));
-        Status(result).Should().Be(413);
-        Body(result).GetProperty("code").GetString().Should().Be("quota.records");
-        result = await ReplaceAsync(records, key, Import(1, 3, "{}", ("1", "{}"), ("2", "{}"), ("3", "{}")));
-        Status(result).Should().Be(413);
-        Body(result).GetProperty("code").GetString().Should().Be("quota.records");
-
         var storage = Services(new User("users/2"), q => q.MaxStorageBytes = 100);
-        var other = await CreateAsync(storage);
-        result = await ApplyAsync(storage, other, 1, Upsert("1", $$"""{"t":"{{new string('x', 120)}}"}"""));
+        var key = await CreateAsync(storage);
+        var result = await ApplyAsync(storage, key, 1, Upsert("1", $$"""{"t":"{{new string('x', 120)}}"}"""));
         Status(result).Should().Be(413);
         Body(result).GetProperty("code").GetString().Should().Be("quota.storage");
-        (await VersionAsync(other)).Should().Be(1);
+        (await VersionAsync(key)).Should().Be(1);
     }
 
     [Fact]
-    public async Task An_import_replaces_the_whole_content_and_removes_the_old_chunks()
+    public async Task A_save_by_cell_merges_the_cells_records_and_states_its_count_and_box()
+    {
+        var sp = Services(new User("users/1"));
+        var key = await CreateAsync(sp);
+        const string cell = "1F:0:0:0";
+
+        var first = new ApplyOpsRequest(1, [UpsertIn(cell, "A1"), UpsertIn(cell, "A2"), Upsert("2")], [new DrawingCellState(cell, 2, [0, 0, 10, 5])], 2, null);
+        Status(await Call(sp, s => s.ApplyAsync(key, first, default))).Should().Be(200);
+
+        var read = await ReadAsync(sp, key);
+        var index = read.GetProperty("cells").EnumerateArray().Should().ContainSingle().Which;
+        index.GetProperty("cell").GetString().Should().Be(cell);
+        index.GetProperty("entities").GetInt64().Should().Be(2);
+        index.GetProperty("records").GetInt64().Should().Be(2);
+        index.GetProperty("version").GetInt64().Should().Be(2);
+        index.GetProperty("box").EnumerateArray().Select(v => v.GetDouble()).Should().Equal(0, 0, 10, 5);
+        Records(read).Keys.Should().BeEquivalentTo(["2"]);
+        (await CellRecordsAsync(sp, key, "0", cell)).Keys.Should().BeEquivalentTo(["A1", "A2"]);
+
+        // A record the save leaves alone is copied as stored; a change replaces its line; a delete drops it.
+        var second = new ApplyOpsRequest(2, [UpsertIn(cell, "A2", """{"$t":"Point","thickness":5}"""), new DrawingOp("delete", "A1", cell, null)], [new DrawingCellState(cell, 1, [1, 1, 2, 2])], 2, null);
+        Status(await Call(sp, s => s.ApplyAsync(key, second, default))).Should().Be(200);
+        var records = await CellRecordsAsync(sp, key, "0", cell);
+        records.Keys.Should().BeEquivalentTo(["A2"]);
+        records["A2"].GetProperty("thickness").GetInt32().Should().Be(5);
+        (await ChunkKeysAsync(key)).Should().HaveCount(1);
+
+        // A cell left without records goes.
+        Status(await ApplyAsync(sp, key, 3, new DrawingOp("delete", "A2", cell, null))).Should().Be(200);
+        (await ReadAsync(sp, key)).GetProperty("cells").GetArrayLength().Should().Be(0);
+        Status(await Call(sp, s => s.GetCellAsync(key, "0", cell, default))).Should().Be(404);
+        (await ChunkKeysAsync(key)).Should().HaveCount(1);
+    }
+
+    [Fact]
+    public async Task A_save_states_only_cells_that_exist()
+    {
+        var sp = Services(new User("users/1"));
+        var key = await CreateAsync(sp);
+        var request = new ApplyOpsRequest(1, [Upsert("2")], [new DrawingCellState("1F:0:0:0", 3, null)], 1, null);
+        var result = await Call(sp, s => s.ApplyAsync(key, request, default));
+        Status(result).Should().Be(400);
+        Body(result).GetProperty("code").GetString().Should().Be("cells.unknown");
+        (await VersionAsync(key)).Should().Be(1);
+    }
+
+    [Fact]
+    public async Task An_import_stores_its_parts_apart_until_the_commit_swaps_them_in()
     {
         var sp = Services(new User("users/1"));
         var key = await CreateAsync(sp);
         string a = Handle("a", 0), f = Handle("f", 0), b = Handle("b", 0), c = Handle("c", 0);
         Status(await ApplyAsync(sp, key, 1, Upsert(a), Upsert(f))).Should().Be(200);
 
-        var records = new[] { (b, """{"$t":"Line"}"""), (c, """{"$t":"Arc"}""") };
-        Status(await ReplaceAsync(sp, key, Import(1, 2, "{}", records))).Should().Be(409);
+        (await OpenImportAsync(sp, "users/1", key, 1)).Status.Should().Be(409);
+        var import = await ImportAsync(sp, "users/1", key, 2);
+        import.State.Should().MatchRegex("^[0-9a-f]{16}$");
 
-        var replaced = await ReplaceAsync(sp, key, Import(2, 2, """{"schema":1,"document":{"$t":"CadDocument"}}""", records));
-        Status(replaced).Should().Be(200);
-        Body(replaced).GetProperty("version").GetInt64().Should().Be(3);
+        (await SendAsync(sp, import, ChunkPart("b", (b, """{"$t":"Layer"}""")), CellPart("1F:0:0:0", 2, [0, 0, 4, 4], ("A1", """{"$t":"Line"}"""), ("A2", """{"$t":"Arc"}""")))).Should().BeNull();
+        // A retried batch stores the same parts again, and counts them once.
+        (await SendAsync(sp, import, ChunkPart("b", (b, """{"$t":"Layer"}""")))).Should().BeNull();
+        (await SendAsync(sp, import, ChunkPart("c", (c, """{"$t":"Layer"}""")), CellPart("pack:0", 1, null, ("B1", """{"$t":"Point"}""")))).Should().BeNull();
+
+        // Before the commit, a load still reads the content the import replaces.
+        Records(await ReadAsync(sp, key)).Keys.Should().BeEquivalentTo([a, f]);
+
+        var committed = await CommitImportAsync(sp, import, """{"schema":1,"document":{"$t":"CadDocument"}}""");
+        committed.Succeeded.Should().BeTrue(committed.Error);
+        var answer = JsonSerializer.SerializeToElement(committed.Body, JsonSerializerOptions.Web);
+        answer.GetProperty("version").GetInt64().Should().Be(3);
+        answer.GetProperty("generation").GetString().Should().Be(import.State);
 
         var read = await ReadAsync(sp, key);
+        read.GetProperty("complete").GetBoolean().Should().BeTrue();
+        read.GetProperty("generation").GetString().Should().Be(import.State);
         Records(read).Keys.Should().BeEquivalentTo([b, c]);
-        Records(read)[c].GetProperty("$t").GetString().Should().Be("Arc");
         read.GetProperty("head").GetProperty("schema").GetInt32().Should().Be(1);
-        read.GetProperty("entityCount").GetInt64().Should().Be(2);
+        read.GetProperty("entityCount").GetInt64().Should().Be(3);
+        read.GetProperty("cells").EnumerateArray().Select(x => x.GetProperty("cell").GetString()).Should().BeEquivalentTo(["1F:0:0:0", "pack:0"]);
+        (await CellRecordsAsync(sp, key, import.State!, "1F:0:0:0")).Keys.Should().BeEquivalentTo(["A1", "A2"]);
+        // The old generation is gone, and the totals match what is stored.
         (await ChunkKeysAsync(key)).Should().BeEquivalentTo(["b", "c"]);
-        using var session = Store.OpenAsyncSession();
-        (await session.LoadAsync<DrawingChunk>($"DrawingChunks/{key}/a")).Should().BeNull();
-        (await session.LoadAsync<DrawingChunk>($"DrawingChunks/{key}/f")).Should().BeNull();
+        using (var session = Store.OpenAsyncSession())
+            (await session.Advanced.LoadStartingWithAsync<DrawingImport>($"DrawingImports/{key}/")).Should().BeEmpty();
+
+        // A commit whose answer was lost answers the same; a save goes on from the import's version.
+        var again = await CommitImportAsync(sp, import);
+        JsonSerializer.SerializeToElement(again.Body, JsonSerializerOptions.Web).GetProperty("version").GetInt64().Should().Be(3);
+        Status(await ApplyAsync(sp, key, 3, UpsertIn("pack:0", "B2"))).Should().Be(200);
+        (await CellRecordsAsync(sp, key, import.State!, "pack:0")).Keys.Should().BeEquivalentTo(["B1", "B2"]);
     }
 
     [Fact]
-    public async Task A_large_import_chooses_its_depth_from_its_size()
-    {
-        var sp = Services(new User("users/1"), q => q.ChunkSplitBytes = 2_000);
-        var key = await CreateAsync(sp);
-        var records = Enumerable.Range(1, 600).Select(i => (i.ToString("X"), $$"""{"$t":"Point","value":"{{new string('x', 40)}}"}""")).ToArray();
-        Status(await ReplaceAsync(sp, key, Import(1, 600, "{}", records))).Should().Be(200);
-
-        // 600 records of ~70 characters: 16 chunks of ~2,600 pass the split size, 256 of ~160 do not.
-        (await HeadAsync(key)).ChunkDepth.Should().Be(2);
-        (await ChunkKeysAsync(key)).Count.Should().BeGreaterThan(200);
-        Records(await ReadAsync(sp, key)).Count.Should().Be(600);
-    }
-
-    [Theory]
-    [InlineData("""["1F",{}]""")]
-    [InlineData("""{"version":1,"head":[]}""")]
-    [InlineData("""{"version":1,"head":{}} ["1f",{}]""")]
-    [InlineData("""{"version":1,"head":{}} ["1F",{}] ["1F",{}]""")]
-    [InlineData("""{"version":1,"head":{}} ["1F",3]""")]
-    [InlineData("""{"version":1,"head":{}} ["1F",{}""")]
-    [InlineData("")]
-    public async Task An_invalid_import_answers_400(string body)
+    public async Task An_import_refuses_parts_that_are_not_what_they_say()
     {
         var sp = Services(new User("users/1"));
         var key = await CreateAsync(sp);
-        Status(await ReplaceAsync(sp, key, new MemoryStream(Encoding.UTF8.GetBytes(body)))).Should().Be(400);
-        (await VersionAsync(key)).Should().Be(1);
+        var import = await ImportAsync(sp, "users/1", key, 1);
+        string a = Handle("a", 0), b = Handle("b", 0);
+
+        async Task<string?> Refusal(params SparkUploadPart[] parts) => (await SendAsync(sp, import, parts))?.Code;
+
+        (await Refusal(ChunkPart("a", (b, "{}")))).Should().Be("import.part");
+        (await Refusal(ChunkPart("ab", (Handle("ab", 0), "{}")), ChunkPart("c", (Handle("c", 0), "{}")))).Should().Be("import.part");
+        (await Refusal(ChunkPart("a", (a, "3")))).Should().Be("import.part");
+        (await Refusal(Part("cell:1F:0:0:0", Encoding.UTF8.GetBytes("[\"1\",{}]\n"), JsonSerializer.SerializeToElement(new { entities = 1 })))).Should().Be("import.part");
+        (await Refusal(CellPart("1F:0:0:0", 2, null, ("1", "{}"), ("1", "{}")))).Should().Be("import.cell");
+        (await Refusal(CellPart("1F:0:0:0", 1, null, ("1f", "{}")))).Should().Be("import.cell");
+        (await Refusal(CellPart("1F:0:0:0", 1, [5, 0, 1, 1], ("1", "{}")))).Should().Be("import.part");
+        (await Refusal(CellPart("nowhere", 1, null, ("1", "{}")))).Should().Be("import.part");
+        (await Refusal(Part("rasters:0", [1, 2, 3], null))).Should().Be("import.part");
+
+        // Chunks of another depth than the import's first are refused at its flush.
+        (await Refusal(ChunkPart("a", (a, "{}")))).Should().BeNull();
+        (await Refusal(ChunkPart("ab", (Handle("ab", 0), "{}")))).Should().Be("import.part");
     }
 
-    /// <summary>A body that stops as the request decompression does past the endpoint's size limit.</summary>
-    private sealed class TooLarge(Stream inner, long limit) : Stream
+    [Fact]
+    public async Task An_abort_drops_the_generation_but_never_the_committed_one()
     {
-        private long read;
-        public override int Read(byte[] buffer, int offset, int count) => Check(inner.Read(buffer, offset, count));
-        public override async ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken cancellationToken = default)
-            => Check(await inner.ReadAsync(buffer, cancellationToken));
-        private int Check(int count)
+        var sp = Services(new User("users/1"));
+        var key = await CreateAsync(sp);
+        var import = await ImportAsync(sp, "users/1", key, 1);
+        (await SendAsync(sp, import, CellPart("pack:0", 1, null, ("1", "{}")))).Should().BeNull();
+
+        await Upload(sp, async h =>
         {
-            read += count;
-            if (read > limit) throw new BadHttpRequestException("The decompressed request body is larger than the request body size limit.", StatusCodes.Status413PayloadTooLarge);
-            return count;
+            await h.AbortAsync(import, default);
+            return 0;
+        });
+        using (var session = Store.OpenAsyncSession())
+        {
+            (await session.Advanced.LoadStartingWithAsync<DrawingCell>($"DrawingCells/{key}/")).Should().BeEmpty();
+            (await session.Advanced.LoadStartingWithAsync<DrawingImport>($"DrawingImports/{key}/")).Should().BeEmpty();
         }
-        public override bool CanRead => true;
-        public override bool CanSeek => false;
-        public override bool CanWrite => false;
-        public override long Length => throw new NotSupportedException();
-        public override long Position { get => read; set => throw new NotSupportedException(); }
-        public override void Flush() { }
-        public override long Seek(long offset, SeekOrigin origin) => throw new NotSupportedException();
-        public override void SetLength(long value) => throw new NotSupportedException();
-        public override void Write(byte[] buffer, int offset, int count) => throw new NotSupportedException();
+
+        // A commit that succeeded before its session recorded it: a later abort of that session leaves it.
+        var second = await ImportAsync(sp, "users/1", key, 1);
+        (await SendAsync(sp, second, CellPart("pack:0", 1, null, ("1", "{}")))).Should().BeNull();
+        (await CommitImportAsync(sp, second)).Succeeded.Should().BeTrue();
+        await Upload(sp, async h =>
+        {
+            await h.AbortAsync(second, default);
+            return 0;
+        });
+        (await CellRecordsAsync(sp, key, second.State!, "pack:0")).Keys.Should().BeEquivalentTo(["1"]);
     }
 
     [Fact]
-    public async Task An_import_past_the_size_limit_answers_413_and_changes_nothing()
+    public async Task The_storage_quota_refuses_an_import_batch_and_its_commit()
     {
-        var sp = Services(new User("users/1"));
+        var sp = Services(new User("users/1"), q => q.MaxStorageBytes = 400);
         var key = await CreateAsync(sp);
-        var records = Enumerable.Range(1, 2_000).Select(i => (i.ToString("X"), """{"$t":"Point"}""")).ToArray();
-        var result = await ReplaceAsync(sp, key, new TooLarge(Import(1, 2_000, "{}", records), 10_000));
-        Status(result).Should().Be(413);
-        Body(result).GetProperty("code").GetString().Should().Be("content.size");
+        var import = await ImportAsync(sp, "users/1", key, 1);
+        var big = Enumerable.Range(1, 40).Select(i => (i.ToString("X"), $$"""{"v":"{{Guid.NewGuid():N}}"}""")).ToArray();
+
+        var refused = await SendAsync(sp, import, CellPart("pack:0", 40, null, big));
+
+        refused!.Status.Should().Be(413);
+        refused.Code.Should().Be("quota.storage");
+        var commit = await CommitImportAsync(sp, import, $$"""{"t":"{{new string('x', 500)}}"}""");
+        commit.Code.Should().Be("quota.storage");
         (await VersionAsync(key)).Should().Be(1);
     }
 
     [Fact]
-    public async Task Delete_removes_the_content_and_its_chunks()
+    public void The_head_chunk_hash_matches_the_browsers_golden()
+    {
+        // The same handles and hashes are asserted in libs/mercator/render/src/chunks.test.ts: an import's head chunks are
+        // made in the browser, and the server checks every record against them (§5.14).
+        string[][] golden =
+        [
+            ["1", "551f758f"],
+            ["1F", "65b502e3"],
+            ["2A0", "8d9763b8"],
+            ["FFFF", "59a7b0a3"],
+            ["7FFFFFFFFFFFFFFF", "369d24a0"],
+            ["10000000", "fea5dd4d"],
+        ];
+        foreach (var pair in golden)
+            DrawingService.HashOf(pair[0]).Should().Be(pair[1]);
+    }
+
+    [Fact]
+    public async Task Delete_removes_the_content_its_chunks_cells_and_imports()
     {
         var sp = Services(new User("users/1"));
         var key = await CreateAsync(sp);
-        Status(await ApplyAsync(sp, key, 1, Upsert(Handle("a", 0)), Upsert(Handle("b", 0)))).Should().Be(200);
+        Status(await ApplyAsync(sp, key, 1, Upsert(Handle("a", 0)), Upsert(Handle("b", 0)), UpsertIn("pack:0", "C1"))).Should().Be(200);
+        var open = await ImportAsync(sp, "users/1", key, 2);
+        (await SendAsync(sp, open, CellPart("pack:1", 1, null, ("D1", "{}")))).Should().BeNull();
 
         Status(await Call(sp, s => s.DeleteAsync(key, default))).Should().Be(204);
 
         using var session = Store.OpenAsyncSession();
         (await session.LoadAsync<DrawingContent>($"DrawingContents/{key}")).Should().BeNull();
         (await session.Advanced.LoadStartingWithAsync<DrawingChunk>($"DrawingChunks/{key}/")).Should().BeEmpty();
+        (await session.Advanced.LoadStartingWithAsync<DrawingCell>($"DrawingCells/{key}/")).Should().BeEmpty();
+        (await session.Advanced.LoadStartingWithAsync<DrawingImport>($"DrawingImports/{key}/")).Should().BeEmpty();
     }
 
     [Theory]

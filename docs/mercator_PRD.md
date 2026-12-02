@@ -2203,8 +2203,8 @@ browser's private file system (OPFS).
 
 ### 5.14 The server: cells, the index and the upload (Stage 1, design of 2026-12-02)
 
-Designed, not built yet. It replaces the server of §5.9: hash chunks for every record, one gzip'd `PUT` for an import,
-and its caps.
+Built on 2026-12-02 (§5.15, "As built"); the end-to-end measurement on the corpus is next. It replaces the server of
+§5.9: hash chunks for every record, one gzip'd `PUT` for an import, and its caps.
 
 - **Where the content lives:**
   - The head's own members stay in `DrawingContents/{key}`.
@@ -2235,7 +2235,7 @@ and its caps.
   its parts arrive, and the commit counts it again exactly.
   - There are no caps on a drawing: no record quota, no import cap and no chunk cap.
   - Per request: 64 MB for a batch of parts, and 1 GB decompressed per cell. A save keeps its 32 MB.
-- **The upload is D34's session.** Mercator's handler takes two kinds of part: a batch of head chunks, and a cell. The
+- **The upload is D34's session.** Mercator's handler takes two kinds of part: a head chunk, and a cell. The
   commit carries the head's own members, and the server sums the cells' entities. With the per-IP limiter's 150
   requests per 10 s, cells go in batches of about 8 MB. The corpus's largest DXF then takes about 30 requests for its
   219 MB, rather than 4,005.
@@ -2280,8 +2280,9 @@ follows what they found. Not built yet.
 
 **The server (`MintPlayer.Spark.Files`, opt-in):**
 
-- **Registration:** `spark.AddUploadSessions(o => …)` and `services.AddSparkUploadSessionHandler<THandler>()`. A handler
-  names its kind, such as `mercator.drawing`.
+- **Registration:** `spark.AddUploadSessions(sessions => sessions.AddHandler<THandler>().ConfigureOptions(…))`, as
+  built (the design had a separate `services.AddSparkUploadSessionHandler<THandler>()`). A handler names its kind, such
+  as `mercator.drawing`.
 - **Routes**, each with antiforgery, each for a signed-in user only, and a session answers 404 to anyone but its user:
   - `POST /spark/files/sessions` opens a session: `{ kind, target, data }`. The handler checks the request and answers
     with its own state for the session.
@@ -2319,7 +2320,8 @@ follows what they found. Not built yet.
 
 **Mercator's handler (`mercator.drawing`):**
 
-- **Open:** `{ key, baseVersion }`. The drawing must be the caller's. A new generation is chosen, and the drawing's
+- **Open:** the session's target is the drawing's key, its data `{ baseVersion }`, and the handler's state is the
+  import's generation (16 hex digits). The drawing must be the caller's. A new generation is chosen, and the drawing's
   other generations go, except the current one. Its own `DrawingImport` document counts the bytes stored, with a patch
   increment, so the storage quota can be checked per batch. Batches in flight can overshoot it by at most that many
   batches.
@@ -2330,7 +2332,19 @@ follows what they found. Not built yet.
 - **Commit:** `{ head }`. It sums the generation's cells and chunks exactly, checks the quota and the base version,
   swaps the generation and deletes the old one. It answers the version and the usage, and tells the live channel that
   the content was replaced.
-- **Abort** deletes the generation and its `DrawingImport`.
+- **Abort** deletes the generation and its `DrawingImport`, never the content's current generation: a commit that went
+  through before its session recorded it stays.
+
+**As built (2026-12-02).** The library: 22 server tests, 33 client specs. Mercator: `DrawingServiceTests`, 38 green
+with the route snapshot. In the browser, the worker writes `head.json` (the head's own members), `chunks` (the head's
+chunks, made by `chunkHead`), `cells` and `manifest.json` into an OPFS directory the page names, so an abort can remove
+it. `DrawingImportService.import` sends each part as a slice of those files and commits `{ head }`; a failure aborts the
+session.
+
+Progress differs from the design in one point. A DXF is read front to back twice, so each pass is a phase counting bytes
+of the file ("tables and blocks", "entities"). A DWG is read by pages on demand through a bounded cache: its furthest
+position jumps and says little about what is left. Its reading is one phase that counts entities, on an indeterminate
+bar. Then come the cells (entities written into them, of the total), the upload (bytes acknowledged) and the commit.
 
 
 ## 6. Scope by stage

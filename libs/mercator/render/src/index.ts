@@ -1,6 +1,7 @@
 export * from './bench';
 export * from './buffers';
 export * from './cells';
+export * from './chunks';
 export * from './draw';
 export * from './glyph-atlas';
 export * from './hatch';

@@ -144,3 +144,74 @@ stores keep no copy per revision, so deleting the object is enough there; a hist
 The native-dependency table per base image, a Garage storage service and a ClamAV service are in
 [guide-docker-deployment.md](guide-docker-deployment.md#file-uploads). CodeCoverage's production setup is in
 [code-coverage/hosting.md](code-coverage/hosting.md) ("File storage (Garage) and the upload scanner").
+
+## 11. Upload sessions
+
+A file attribute takes one file per request. An upload of many parts that become one thing (Mercator's drawing import:
+thousands of cells and chunks, hundreds of megabytes) goes through an upload session instead. It is a separate opt-in,
+and needs neither `AddFiles` nor a scanner, because the parts are the app's own data, not files a user downloads.
+
+```csharp
+spark.AddUploadSessions(sessions => sessions
+    .AddHandler<DrawingUploadHandler>()
+    .ConfigureOptions(o => o.MaxBatchBytes = 64 * 1024 * 1024));
+```
+
+The options bind from `Spark:Files:Sessions`, and the code wins over the configuration:
+
+| Option | Default | |
+|---|---|---|
+| `MaxBatchBytes` | 64 MB | A batch's parts together. The route's request limit is this plus 2 MB. |
+| `MaxPartsPerBatch` | 1,000 | |
+| `MaxOpenSessionsPerUser` | 8 | One more answers 429 `session.limit`. |
+| `IdleTimeout` | 1 hour | A session with no batch for this long is aborted. |
+| `SweepInterval` | 5 minutes | How often the sweeper looks. |
+
+### The handler
+
+An `ISparkUploadSessionHandler` (scoped, so it shares the request's session) stores the parts; the library keeps only the
+session document (`sparkuploadsessions/…`, which expires).
+
+- `Kind` names it; the client opens a session for a kind and a target, such as `mercator.drawing` and the drawing's key.
+- `OpenAsync` checks the target and the user's rights, and may answer a `State`, which every later call gets back in
+  `SparkUploadSessionInfo.State` (Mercator's is the import's generation).
+- `ReceivePartAsync` gets each part of a batch as it streams: its name, size, metadata and bytes. It answers null to
+  accept the part, or a refusal, which ends the batch.
+- `FlushAsync` runs after a batch's last part: write what the batch kept, check a quota.
+- `CommitAsync` makes the parts the target's content. Its body is the client's answer, and is kept, so a retried commit
+  gets it again. A refusal leaves the session open.
+- `AbortAsync` drops what the parts stored. The sweeper calls it outside any request, so it may not rely on the current
+  user.
+
+A failed batch is sent again whole, so store each part under its name and count only what a part replaces. A refusal is
+`SparkUploadResult.Refused(status, code, error)`, which the client gets as `{ error, code }`.
+
+### The routes
+
+| Route | |
+|---|---|
+| `POST /spark/files/sessions` | `{ kind, target, data }`; answers `{ id, data }`. |
+| `POST /spark/files/sessions/{id}/parts` | Multipart: a `parts` field (each part's name, size and metadata), then each part's bytes. |
+| `POST /spark/files/sessions/{id}/commit` | `{ data }`; answers the handler's body. |
+| `DELETE /spark/files/sessions/{id}` | Aborts. |
+
+All four need the antiforgery token and a signed-in user. Another user's session, an unknown one and an idle one answer
+404 `session.gone`. Opening a session for the same kind and target aborts the user's earlier one.
+
+### The client
+
+`SparkUploadSessionsService` from `@mintplayer/ng-spark/files`:
+
+```ts
+const session = await sessions.open('mercator.drawing', key, { baseVersion }, signal);
+await sessions.upload(session, parts, { signal, onProgress: (p) => progress.report('upload', p.bytesDone, p.bytesTotal) });
+const answer = await sessions.commit(session, { head }, { signal });
+```
+
+A part's `blob` can be a slice of a file in the browser's private file system: it is read only as its batch is sent.
+`upload` packs the parts into batches of about 8 MB, sends three at once, and retries a batch on a lost connection, 408,
+429 (after its `Retry-After`) or 5xx, up to six tries with a growing wait. Aborting the signal sends the `DELETE`.
+Progress counts what the server acknowledged, batch by batch: Angular's default Fetch backend reports no upload progress.
+
+`SparkProgress` holds a long task's phases (a label, bytes or items, done and total) and `<spark-progress [progress]>` shows
+them, one bar each; a phase with no total shows an indeterminate bar.

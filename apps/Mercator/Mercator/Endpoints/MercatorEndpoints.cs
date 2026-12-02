@@ -30,13 +30,6 @@ internal static class MercatorEndpoint
 
     /// <summary>A content save: up to 10,000 operations, each a whole entity.</summary>
     public static RouteHandlerBuilder ContentSave(RouteHandlerBuilder builder) => Save(builder).WithMetadata(new RequestSizeLimitAttribute(32L * 1024 * 1024));
-
-    /// <summary>
-    /// A whole content (an import): the request decompression holds the decompressed body to this limit, and Kestrel the
-    /// body as sent (D13, D32).
-    /// </summary>
-    public static RouteHandlerBuilder ContentReplace(RouteHandlerBuilder builder, IServiceProvider services)
-        => Save(builder).WithMetadata(new RequestSizeLimitAttribute(services.GetRequiredService<IOptions<MercatorQuotas>>().Value.MaxImportBytes));
 }
 
 /// <summary><c>POST /api/mercator/drawings</c>: a new, empty drawing for the caller.</summary>
@@ -111,19 +104,19 @@ internal sealed partial class ApplyOpsEndpoint : IPatchEndpoint<ApplyOpsRequest>
 }
 
 /// <summary>
-/// <c>PUT /api/mercator/drawings/{key}/content</c>: the whole content (an import), at a version. The body is read as it
-/// streams (<see cref="DrawingService.ReplaceAsync"/>), gzip'd with <c>Content-Encoding: gzip</c>.
+/// <c>GET /api/mercator/drawings/{key}/cells/{generation}/{cell}</c>: a cell's records, gzip'd as stored (D33, §5.14). An
+/// import is no endpoint here: it is an upload session of kind <c>mercator.drawing</c> (D34, <see cref="DrawingUploadHandler"/>).
 /// </summary>
 [MemberOf<MercatorDrawingsGroup>]
-internal sealed partial class ReplaceContentEndpoint : IPutEndpoint
+internal sealed partial class GetCellEndpoint : IGetEndpoint
 {
-    public static string Path => "/{key}/content";
-    static void IEndpointBase.Configure(RouteHandlerBuilder builder, IServiceProvider services) => MercatorEndpoint.ContentReplace(builder, services);
+    public static string Path => "/{key}/cells/{generation}/{cell}";
     [RouteParam] public string Key { get; set; } = "";
+    [RouteParam] public string Generation { get; set; } = "";
+    [RouteParam] public string Cell { get; set; } = "";
     [Inject] private readonly DrawingService drawings;
 
-    public Task<IResult> HandleAsync(HttpContext httpContext)
-        => drawings.ReplaceAsync(Key, httpContext.Request.Body, httpContext.RequestAborted);
+    public Task<IResult> HandleAsync(HttpContext httpContext) => drawings.GetCellAsync(Key, Generation, Cell, httpContext.RequestAborted);
 }
 
 /// <summary>

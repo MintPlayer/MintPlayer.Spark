@@ -5,9 +5,15 @@ using System.Text.RegularExpressions;
 using Mercator.Entities;
 using Microsoft.Extensions.Options;
 using MintPlayer.SourceGenerators.Attributes;
+using MintPlayer.Spark.Abstractions;
+using Raven.Client;
 using Raven.Client.Documents;
+using Raven.Client.Documents.Attachments;
 using Raven.Client.Documents.Commands.Batches;
 using Raven.Client.Documents.Linq;
+using Raven.Client.Documents.Operations;
+using Raven.Client.Documents.Operations.Attachments;
+using Raven.Client.Documents.Queries;
 using Raven.Client.Documents.Session;
 using Raven.Client.Exceptions;
 using Sparrow.Json.Parsing;
@@ -18,25 +24,30 @@ public sealed record CreateDrawingRequest(string? Name, string? Crs, string? Ver
 public sealed record UpdateDrawingRequest(string? Name, string? Crs, string? VerticalDatum, [property: JsonConverter(typeof(JsonStringEnumConverter<LineworkMode>))] LineworkMode? Linework);
 
 /// <summary>
-/// One change to a drawing's content (D12, D13, D32): <c>upsert</c> or <c>delete</c> a record by its
-/// <see cref="Handle"/>, or <c>head</c>, the records' head as <see cref="Value"/>.
+/// One change to a drawing's content (D12, D13, D32, D33): <c>upsert</c> or <c>delete</c> a record by its
+/// <see cref="Handle"/>, in the cell <see cref="Cell"/> names, or in the head when it names none; or <c>head</c>, the
+/// document's own members as <see cref="Value"/>.
 /// </summary>
-public sealed record DrawingOp(string? Op, string? Handle, JsonElement? Value);
+public sealed record DrawingOp(string? Op, string? Handle, string? Cell, JsonElement? Value);
 
 /// <summary>
-/// A save: the operations since the version the editor started from, and the number of entities after them, which the
-/// drawing list shows. <see cref="Origin"/> names the editor's tab, so it skips its own echo on the live channel.
+/// A cell a save touched, as the editor counts it afterwards: its entities and their box (<c>[minX, minY, maxX, maxY]</c>,
+/// or empty when none has one). The server never parses a record, so it takes both from the editor (D33).
 /// </summary>
-public sealed record ApplyOpsRequest(long Version, List<DrawingOp>? Ops, long? EntityCount, string? Origin);
-
-/// <summary>The first value of an import's body (<see cref="DrawingService.ReplaceAsync"/>); the records follow it.</summary>
-public sealed record ReplaceContentHeader(long Version, long? EntityCount, JsonElement? Head);
+public sealed record DrawingCellState(string? Cell, long? Entities, double[]? Box);
 
 /// <summary>
-/// The editor's server side (docs/mercator_PRD.md D13, D14, D29, D32, S3): drawings, their records in chunks, saves as
-/// operations, and the live channel. The server never parses a record: it stores each as the editor's JSON, keyed by
-/// handle. Every value reaches RavenDB as a parameter or a patch argument; nothing is spliced into a query or a script
-/// (CLAUDE.md, "RavenDB queries").
+/// A save: the operations since the version the editor started from, the touched cells' counts and boxes, and the number
+/// of entities after them, which the drawing list shows. <see cref="Origin"/> names the editor's tab, so it skips its own
+/// echo on the live channel.
+/// </summary>
+public sealed record ApplyOpsRequest(long Version, List<DrawingOp>? Ops, List<DrawingCellState>? Cells, long? EntityCount, string? Origin);
+
+/// <summary>
+/// The editor's server side (docs/mercator_PRD.md D13, D14, D29, D32, D33, §5.14): drawings, their content (the head's
+/// records in chunks, the entities in cells, both under the content's generation), saves as operations, and the live
+/// channel. The server never parses a record: it stores each as the editor's JSON, keyed by handle. Every value reaches
+/// RavenDB as a parameter or a patch argument; nothing is spliced into a query or a script (CLAUDE.md, "RavenDB queries").
 /// </summary>
 public sealed partial class DrawingService
 {
@@ -53,20 +64,28 @@ public sealed partial class DrawingService
     /// gives every document (<c>SparkDocumentStoreConventions</c>), for Spark's New and this API's create alike.
     /// </summary>
     [GeneratedRegex(@"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$")]
-    private static partial Regex DrawingKey();
+    internal static partial Regex DrawingKey();
 
     /// <summary>A record's handle, as the library writes it (D32): upper-case hex without leading zeros, at most 64 bits.</summary>
     [GeneratedRegex(@"^[1-9A-F][0-9A-F]{0,15}$")]
     internal static partial Regex Handle();
 
+    /// <summary>A cell's name (D33): <c>{owner}:{level}:{ix}:{iy}</c> for a tree node, <c>pack:{n}</c> for a pack.</summary>
+    [GeneratedRegex(@"^(?:[1-9A-F][0-9A-F]{0,15}:-?[0-9]{1,4}:-?[0-9]{1,16}:-?[0-9]{1,16}|pack:[0-9]{1,9})$")]
+    internal static partial Regex CellName();
+
+    /// <summary>A content generation: <see cref="DrawingContent.EmptyGeneration"/>, or an import's 16 hex digits.</summary>
+    [GeneratedRegex(@"^(?:0|[0-9a-f]{16})$")]
+    internal static partial Regex GenerationName();
+
     /// <summary>A coordinate reference system as an EPSG code (D6).</summary>
     [GeneratedRegex(@"^EPSG:[0-9]{4,6}$")]
     private static partial Regex EpsgCode();
 
-    /// <summary>Depth 1 gives up to 16 chunks, 3 up to 4,096: about 250 records per chunk at the 1M quota.</summary>
+    /// <summary>Depth 1 gives up to 16 chunks, 3 up to 4,096.</summary>
     internal const int MaxChunkDepth = 3;
 
-    /// <summary>The chunk size a whole content aims for: a save rewrites each chunk it touches, so small chunks keep saves fast (S3).</summary>
+    /// <summary>The chunk size a whole head aims for: a save rewrites each chunk it touches, so small chunks keep saves fast (S3).</summary>
     private const long TargetChunkBytes = 64 * 1024;
 
     /// <summary>The shallowest depth whose chunks average at most <see cref="TargetChunkBytes"/>.</summary>
@@ -78,16 +97,21 @@ public sealed partial class DrawingService
     }
 
     /// <summary>
-    /// A record's chunk: the first <paramref name="depth"/> hex digits of a 32-bit hash of its handle (D32). Handles count
-    /// up from 1, so their own leading digits would crowd the records into a few chunks; the hash spreads them as evenly
-    /// as D13's random ids did. A chunk of one depth is the union of the deeper chunks it prefixes.
+    /// A head record's chunk: the first <paramref name="depth"/> hex digits of a 32-bit hash of its handle (D32). Handles
+    /// count up from 1, so their own leading digits would crowd the records into a few chunks; the hash spreads them as
+    /// evenly as D13's random ids did. A chunk of one depth is the union of the deeper chunks it prefixes. The browser
+    /// computes the same (<c>libs/mercator/render/src/chunks.ts</c>, with a shared golden), as an upload sends the head
+    /// chunked (§5.14).
     /// </summary>
     /// <remarks>
     /// FNV-1a, then MurmurHash3's finalizer: FNV-1a alone mixes the top bits of short, similar strings poorly, and the
     /// leading digits are those bits. For handles 1 to n, χ²/df over the chunks was 10.0 at depth 1 (n = 16,000), 2.1 at
     /// depth 2 (n = 600) and 1.5 at depth 3 (n = 1M); with the finalizer 1.04, 1.02 and 0.99, as random ids give.
     /// </remarks>
-    internal static string ChunkKeyOf(string handle, int depth)
+    internal static string ChunkKeyOf(string handle, int depth) => HashOf(handle)[..depth];
+
+    /// <summary>The whole 32-bit hash of <see cref="ChunkKeyOf"/>, as eight hex digits.</summary>
+    internal static string HashOf(string handle)
     {
         var hash = 2166136261u;
         foreach (var c in handle)
@@ -100,13 +124,16 @@ public sealed partial class DrawingService
         hash ^= hash >> 13;
         hash *= 0xc2b2ae35u;
         hash ^= hash >> 16;
-        return hash.ToString("x8")[..depth];
+        return hash.ToString("x8");
     }
 
     internal static string DrawingId(string key) => $"Drawings/{key}";
     internal static string ContentId(string key) => $"DrawingContents/{key}";
-    internal static string ChunkPrefix(string key) => $"DrawingChunks/{key}/";
-    internal static string ChunkId(string key, string chunk) => $"DrawingChunks/{key}/{chunk}";
+    internal static string ChunkPrefix(string key, string generation) => $"DrawingChunks/{key}/{generation}/";
+    internal static string ChunkId(string key, string generation, string chunk) => $"{ChunkPrefix(key, generation)}{chunk}";
+    internal static string CellPrefix(string key, string generation) => $"DrawingCells/{key}/{generation}/";
+    internal static string CellId(string key, string generation, string cell) => $"{CellPrefix(key, generation)}{cell}";
+    internal static string ImportId(string key, string generation) => $"DrawingImports/{key}/{generation}";
     private static string KeyOf(string drawingId) => drawingId["Drawings/".Length..];
 
     // ---------------------------------------------------------------- drawings
@@ -135,7 +162,7 @@ public sealed partial class DrawingService
         };
         await session.StoreAsync(drawing, ct);
         await session.SaveChangesAsync(ct);
-        // The content is made by the first save (EmptyContent), as for a drawing Spark's New stored.
+        // The content is made by the first save or import (EmptyContent), as for a drawing Spark's New stored.
         return TypedResults.Ok(new { key = KeyOf(drawing.Id!), id = drawing.Id, version = 1L });
     }
 
@@ -210,24 +237,74 @@ public sealed partial class DrawingService
         return TypedResults.NoContent();
     }
 
-    /// <summary>The content head and every chunk of a drawing that is gone (also after a delete through the Spark page).</summary>
+    /// <summary>
+    /// The content of a drawing that is gone (also after a delete through the Spark page): its head, and every generation
+    /// of its chunks and cells, an open import's included. Each cell's records go with its document.
+    /// </summary>
     public async Task DeleteContentAsync(string drawingId, CancellationToken ct)
     {
         var key = KeyOf(drawingId);
-        using var s = store.OpenAsyncSession();
-        var content = await s.LoadAsync<DrawingContent>(ContentId(key), ct);
-        if (content is null) return;
-        s.Delete(content);
-        foreach (var id in PossibleChunkIds(key, content.ChunkDepth)) s.Advanced.Defer(new DeleteCommandData(id, null));
-        await s.SaveChangesAsync(ct);
+        using (var s = store.OpenAsyncSession())
+        {
+            s.Advanced.Defer(new DeleteCommandData(ContentId(key), null));
+            await s.SaveChangesAsync(ct);
+        }
+        await DeletePrefixAsync("DrawingChunks", $"DrawingChunks/{key}/", ct);
+        await DeletePrefixAsync("DrawingCells", $"DrawingCells/{key}/", ct);
+        await DeletePrefixAsync("DrawingImports", $"DrawingImports/{key}/", ct);
+    }
+
+    /// <summary>Every import document of the drawing: a new import replaces whatever import was open before it.</summary>
+    internal Task DeleteImportsAsync(string key, CancellationToken ct) => DeletePrefixAsync("DrawingImports", $"DrawingImports/{key}/", ct);
+
+    /// <summary>One generation's chunks and cells: an old one after a commit, or an import that was given up.</summary>
+    internal async Task DeleteGenerationAsync(string key, string generation, CancellationToken ct)
+    {
+        await DeletePrefixAsync("DrawingChunks", ChunkPrefix(key, generation), ct);
+        await DeletePrefixAsync("DrawingCells", CellPrefix(key, generation), ct);
+    }
+
+    /// <summary>
+    /// Every generation of a drawing's cells and chunks but <paramref name="keep"/>'s and <paramref name="open"/>'s: an
+    /// abandoned import's, or an old one a crash left behind between a commit and its cleanup.
+    /// </summary>
+    internal async Task DeleteOtherGenerationsAsync(string key, string keep, string? open, CancellationToken ct)
+    {
+        var stale = new HashSet<string>(StringComparer.Ordinal);
+        using (var s = store.OpenAsyncSession())
+        {
+            await using (var cells = await s.Advanced.StreamAsync<DrawingCell>($"DrawingCells/{key}/", token: ct))
+            {
+                while (await cells.MoveNextAsync()) stale.Add(cells.Current.Document.Generation);
+            }
+            await using (var chunks = await s.Advanced.StreamAsync<DrawingChunk>($"DrawingChunks/{key}/", token: ct))
+            {
+                while (await chunks.MoveNextAsync()) stale.Add(chunks.Current.Document.Generation);
+            }
+        }
+        stale.Remove(keep);
+        if (open is not null) stale.Remove(open);
+        foreach (var generation in stale) await DeleteGenerationAsync(key, generation, ct);
+    }
+
+    /// <summary>Deletes every document of <paramref name="collection"/> whose id starts with <paramref name="prefix"/>, its attachments with it.</summary>
+    private async Task DeletePrefixAsync(string collection, string prefix, CancellationToken ct)
+    {
+        var operation = await store.Operations.SendAsync(new DeleteByQueryOperation(new IndexQuery
+        {
+            Query = $"from {RqlIdentifier.Collection(collection)} where startsWith(id(), $prefix)",
+            QueryParameters = new Parameters { ["prefix"] = prefix },
+        }), token: ct);
+        await operation.WaitForCompletionAsync(TimeSpan.FromMinutes(10));
     }
 
     // ---------------------------------------------------------------- content
 
     /// <summary>
-    /// The drawing with its whole content, written as it streams from the database (S3). The head is read first and the
-    /// chunks after it, so a save in between leaves the editor at an older version than its content: its next save
-    /// answers 409 and it reloads. The reverse order could hide a lost update.
+    /// The drawing with its head and its index (D33), written as it streams from the database: the head's members and
+    /// chunks, then each cell's line. The cells' records are fetched one cell at a time (<see cref="GetCellAsync"/>). The
+    /// head is read first and the rest after it, so a save in between leaves the editor at an older version than what it
+    /// read: its next save answers 409 and it reloads. The reverse order could hide a lost update.
     /// </summary>
     public async Task<IResult> GetAsync(string key, CancellationToken ct)
     {
@@ -235,15 +312,30 @@ public sealed partial class DrawingService
         if (drawing is null) return error!;
         var content = await session.LoadAsync<DrawingContent>(ContentId(key), ct) ?? EmptyContent(drawing, key);
         var storage = await StorageBytesAsync(drawing.CreatedBy!, ct);
-        return new DrawingContentResult(store, key, drawing, content, Usage(drawing, content.RecordCount, storage));
+        return new DrawingContentResult(store, key, drawing, content, Usage(drawing, storage));
     }
 
     /// <summary>
-    /// Applies the editor's operations since <see cref="ApplyOpsRequest.Version"/> (D12, D13, S3). The head and the chunks
-    /// the operations touch are read, merged in memory without parsing the records they leave alone, and written in one
-    /// transaction with optimistic concurrency: every save changes the head, so two saves of the same version cannot
-    /// both commit. A chunk that outgrows <see cref="MercatorQuotas.ChunkSplitBytes"/> splits the whole content one
-    /// level deeper in the same transaction.
+    /// A cell's records as stored: one <c>[handle, record]</c> per line, gzip'd, sent with <c>Content-Encoding: gzip</c> so
+    /// the browser inflates it. The ETag is the generation and the cell's version, which a cache keeps it by (S17).
+    /// </summary>
+    public async Task<IResult> GetCellAsync(string key, string generation, string cell, CancellationToken ct)
+    {
+        var (drawing, error) = await LoadOwnedAsync(key, ct);
+        if (drawing is null) return error!;
+        if (!GenerationName().IsMatch(generation) || !CellName().IsMatch(cell)) return TypedResults.NotFound();
+        var id = CellId(key, generation, cell);
+        var stored = await session.LoadAsync<DrawingCell>(id, ct);
+        if (stored is null) return TypedResults.NotFound();
+        return new CellRecordsResult(store, id, $"\"{generation}.{stored.Version}\"");
+    }
+
+    /// <summary>
+    /// Applies the editor's operations since <see cref="ApplyOpsRequest.Version"/> (D12, D13, D33). A head record's chunk
+    /// and a cell's records are read, merged without parsing the records they leave alone, and written in one transaction
+    /// with optimistic concurrency: every save changes the content document, so two saves of the same version cannot both
+    /// commit. A head chunk that outgrows <see cref="MercatorQuotas.ChunkSplitBytes"/> splits the head's chunks one level
+    /// deeper in the same transaction.
     /// </summary>
     /// <remarks>
     /// S3 measured the alternative, one patch script doing the same inside RavenDB: a 100-entity save took 320 ms at
@@ -254,94 +346,117 @@ public sealed partial class DrawingService
         var (drawing, error) = await LoadOwnedAsync(key, ct);
         if (drawing is null) return error!;
         var ops = request.Ops ?? [];
+        var states = request.Cells ?? [];
         if (ops.Count == 0) return Problem(400, "ops.empty", "No changes to apply.");
         if (ops.Count > Q.MaxOpsPerSave) return Problem(400, "ops.large", $"At most {Q.MaxOpsPerSave} changes in one save.");
         foreach (var op in ops)
         {
             if (Validate(op) is { } invalid) return invalid;
         }
+        foreach (var state in states)
+        {
+            if (Validate(state) is { } invalid) return invalid;
+        }
         if (request.EntityCount is < 0) return Problem(400, "content.entityCount", "The entity count is a number of entities.");
 
         var otherDrawings = await StorageBytesAsync(drawing.CreatedBy!, ct) - drawing.ContentBytes;
-        using var s = store.OpenAsyncSession();
-        s.Advanced.OptimisticConcurrencyMode = OptimisticConcurrencyMode.Writes;
-        var content = await s.LoadAsync<DrawingContent>(ContentId(key), ct) ?? await StoreEmptyContentAsync(s, drawing, key, ct);
-        if (content.Version != request.Version) return VersionConflict(content.Version);
-
-        var headBefore = content.Head.Length;
-        if (ops.LastOrDefault(o => o.Op == "head") is { Value: { } head }) content.Head = head.GetRawText();
-
-        // The last operation on a record wins; null deletes it.
-        var changes = new Dictionary<string, Dictionary<string, JsonElement?>>();
-        foreach (var op in ops.Where(o => o.Op is "upsert" or "delete"))
+        var streams = new List<Stream>();
+        try
         {
-            var chunkKey = ChunkKeyOf(op.Handle!, content.ChunkDepth);
-            if (!changes.TryGetValue(chunkKey, out var chunkChanges)) changes[chunkKey] = chunkChanges = [];
-            chunkChanges[op.Handle!] = op.Op == "upsert" ? op.Value : null;
-        }
+            using var s = store.OpenAsyncSession();
+            s.Advanced.OptimisticConcurrencyMode = OptimisticConcurrencyMode.Writes;
+            var content = await s.LoadAsync<DrawingContent>(ContentId(key), ct) ?? await StoreEmptyContentAsync(s, drawing, key, ct);
+            if (content.Version != request.Version) return VersionConflict(content.Version);
+            var version = content.Version + 1;
 
-        var stored = await s.LoadAsync<DrawingChunk>(changes.Keys.Select(k => ChunkId(key, k)), ct);
-        var merged = changes.ToDictionary(c => c.Key, c => Merge(stored[ChunkId(key, c.Key)]?.Json, c.Value));
+            var headBefore = content.Head.Length;
+            if (ops.LastOrDefault(o => o.Op == "head") is { Value: { } head }) content.Head = head.GetRawText();
+            content.Bytes += content.Head.Length - headBefore;
+
+            // The last operation on a record wins; null deletes it.
+            var headChanges = new Dictionary<string, Dictionary<string, JsonElement?>>(StringComparer.Ordinal);
+            var cellChanges = new Dictionary<string, Dictionary<string, JsonElement?>>(StringComparer.Ordinal);
+            foreach (var op in ops.Where(o => o.Op is "upsert" or "delete"))
+            {
+                var (changes, group) = op.Cell is { } cell ? (cellChanges, cell) : (headChanges, ChunkKeyOf(op.Handle!, content.ChunkDepth));
+                if (!changes.TryGetValue(group, out var groupChanges)) changes[group] = groupChanges = [];
+                groupChanges[op.Handle!] = op.Op == "upsert" ? op.Value : null;
+            }
+
+            if (headChanges.Count > 0) await SaveHeadRecordsAsync(s, key, content, headChanges, ct);
+            if ((cellChanges.Count > 0 || states.Count > 0)
+                && await SaveCellsAsync(s, key, content, cellChanges, states, version, streams, ct) is { } refused)
+                return refused;
+
+            if (otherDrawings + content.Bytes > Q.MaxStorageBytes) return StorageQuota();
+            content.Version = version;
+            try
+            {
+                await s.SaveChangesAsync(ct);
+            }
+            catch (ConcurrencyException)
+            {
+                return VersionConflict(await CurrentVersionAsync(key, ct));
+            }
+
+            if (request.EntityCount is { } entities) drawing.EntityCount = entities;
+            drawing.ContentBytes = content.Bytes;
+            Touch(drawing);
+            await session.SaveChangesAsync(ct);
+
+            channels.Publish(key, content.Version, request.Origin, JsonSerializer.Serialize(ops.Select(o => new { op = o.Op, handle = o.Handle, cell = o.Cell, value = o.Value })));
+            return TypedResults.Ok(new { version = content.Version, usage = Usage(drawing, otherDrawings + content.Bytes) });
+        }
+        finally
+        {
+            foreach (var stream in streams) await stream.DisposeAsync();
+        }
+    }
+
+    /// <summary>The head records a save changes, chunk by chunk, splitting the chunks deeper when one outgrows the split size.</summary>
+    private async Task SaveHeadRecordsAsync(IAsyncDocumentSession s, string key, DrawingContent content, Dictionary<string, Dictionary<string, JsonElement?>> changes, CancellationToken ct)
+    {
+        var generation = content.Generation;
+        var stored = await s.LoadAsync<DrawingChunk>(changes.Keys.Select(k => ChunkId(key, generation, k)), ct);
+        var merged = changes.ToDictionary(c => c.Key, c => Merge(stored[ChunkId(key, generation, c.Key)]?.Json, c.Value));
 
         if (content.ChunkDepth < MaxChunkDepth && merged.Values.Any(m => m.Json.Length > Q.ChunkSplitBytes))
         {
-            if (await SplitDeeperAsync(s, key, content, merged, ct) is { } tooBig) return tooBig;
+            await SplitDeeperAsync(s, key, content, merged, ct);
+            return;
         }
-        else
+        // The totals move by what each touched chunk gained or lost; the others are not read.
+        foreach (var (chunkKey, chunk) in merged)
         {
-            if (merged.Values.Any(m => m.Json.Length > Q.MaxChunkBytes)) return ChunkFull();
-            // The head's totals move by what each touched chunk gained or lost; the others are not read.
-            content.Bytes += content.Head.Length - headBefore;
-            foreach (var (chunkKey, chunk) in merged)
+            var existing = stored[ChunkId(key, generation, chunkKey)];
+            content.HeadRecords += chunk.Count - (existing?.Count ?? 0);
+            content.Bytes += (chunk.Count == 0 ? 0 : chunk.Json.Length) - (existing?.Json.Length ?? 0);
+            if (chunk.Count == 0)
             {
-                var existing = stored[ChunkId(key, chunkKey)];
-                content.RecordCount += chunk.Count - (existing?.Count ?? 0);
-                content.Bytes += (chunk.Count == 0 ? 0 : chunk.Json.Length) - (existing?.Json.Length ?? 0);
-                if (chunk.Count == 0)
-                {
-                    if (existing is not null) s.Delete(existing);
-                }
-                else if (existing is null)
-                {
-                    await s.StoreAsync(new DrawingChunk { Id = ChunkId(key, chunkKey), DrawingId = content.DrawingId, Key = chunkKey, Count = chunk.Count, Json = chunk.Json }, ChunkId(key, chunkKey), ct);
-                }
-                else
-                {
-                    existing.Count = chunk.Count;
-                    existing.Json = chunk.Json;
-                }
+                if (existing is not null) s.Delete(existing);
+            }
+            else if (existing is null)
+            {
+                var id = ChunkId(key, generation, chunkKey);
+                await s.StoreAsync(new DrawingChunk { Id = id, DrawingId = content.DrawingId, Generation = generation, Key = chunkKey, Count = chunk.Count, Json = chunk.Json }, id, ct);
+            }
+            else
+            {
+                existing.Count = chunk.Count;
+                existing.Json = chunk.Json;
             }
         }
-
-        if (content.RecordCount > Q.MaxRecords) return RecordsQuota();
-        if (otherDrawings + content.Bytes > Q.MaxStorageBytes) return StorageQuota();
-        content.Version++;
-        try
-        {
-            await s.SaveChangesAsync(ct);
-        }
-        catch (ConcurrencyException)
-        {
-            return VersionConflict(await CurrentVersionAsync(key, ct));
-        }
-
-        if (request.EntityCount is { } entities) drawing.EntityCount = entities;
-        drawing.ContentBytes = content.Bytes;
-        Touch(drawing);
-        await session.SaveChangesAsync(ct);
-
-        channels.Publish(key, content.Version, request.Origin, JsonSerializer.Serialize(ops.Select(o => new { op = o.Op, handle = o.Handle, value = o.Value })));
-        return TypedResults.Ok(new { version = content.Version, usage = Usage(drawing, content.RecordCount, otherDrawings + content.Bytes) });
     }
 
     /// <summary>
-    /// Moves every record one level deeper, or more, until each chunk is under the split size or the depth is the
-    /// deepest, and recounts the head's totals: the chunks this save changed come from <paramref name="merged"/>, the
-    /// others from the database. Only a depth of 1 or 2 splits, so this reads at most 256 chunks.
+    /// Moves every head record one level deeper, or more, until each chunk is under the split size or the depth is the
+    /// deepest, and recounts the totals: the chunks this save changed come from <paramref name="merged"/>, the others from
+    /// the database. Only a depth of 1 or 2 splits, so this reads at most 256 chunks.
     /// </summary>
-    private async Task<IResult?> SplitDeeperAsync(IAsyncDocumentSession s, string key, DrawingContent content, Dictionary<string, (string Json, long Count)> merged, CancellationToken ct)
+    private async Task SplitDeeperAsync(IAsyncDocumentSession s, string key, DrawingContent content, Dictionary<string, (string Json, long Count)> merged, CancellationToken ct)
     {
-        var current = (await s.Advanced.LoadStartingWithAsync<DrawingChunk>(ChunkPrefix(key), pageSize: 4096, token: ct))
+        var generation = content.Generation;
+        var current = (await s.Advanced.LoadStartingWithAsync<DrawingChunk>(ChunkPrefix(key, generation), pageSize: 4096, token: ct))
             .Where(c => c.Key.Length == content.ChunkDepth)
             .ToList();
         var documents = merged.Values.Select(m => m.Json)
@@ -355,22 +470,100 @@ public sealed partial class DrawingService
             Dictionary<string, (string Json, long Count)> chunks;
             do chunks = Split(All(), ++depth);
             while (depth < MaxChunkDepth && chunks.Values.Any(c => c.Json.Length > Q.ChunkSplitBytes));
-            if (chunks.Values.Any(c => c.Json.Length > Q.MaxChunkBytes)) return ChunkFull();
 
             // The keys of different depths differ in length, so no new chunk reuses an old chunk's id.
             foreach (var old in current)
                 s.Advanced.Defer(new DeleteCommandData(old.Id!, null));
             foreach (var (chunkKey, chunk) in chunks)
-                s.Advanced.Defer(new PutCommandData(ChunkId(key, chunkKey), null, ChunkDocument(content.DrawingId, chunkKey, chunk.Json, chunk.Count)));
+                s.Advanced.Defer(new PutCommandData(ChunkId(key, generation, chunkKey), null, ChunkDocument(content.DrawingId, generation, chunkKey, chunk.Json, chunk.Count)));
             content.ChunkDepth = depth;
-            content.RecordCount = chunks.Values.Sum(c => c.Count);
-            content.Bytes = content.Head.Length + chunks.Values.Sum(c => (long)c.Json.Length);
-            return null;
+            content.HeadRecords = chunks.Values.Sum(c => c.Count);
+            content.Bytes += chunks.Values.Sum(c => (long)c.Json.Length) - current.Sum(c => (long)c.Json.Length);
         }
         finally
         {
             foreach (var document in documents) document.Dispose();
         }
+    }
+
+    /// <summary>
+    /// The cells a save touches (D33, saves by cell): each one's records merged as they stream and gzip'd again, its
+    /// version raised, and its entity count and box as the editor states them. A cell left with no records goes; a cell
+    /// an operation names that doesn't exist yet is made. The gzip'd streams stay open until the transaction is saved.
+    /// </summary>
+    private async Task<IResult?> SaveCellsAsync(IAsyncDocumentSession s, string key, DrawingContent content, Dictionary<string, Dictionary<string, JsonElement?>> changes,
+        List<DrawingCellState> states, long version, List<Stream> streams, CancellationToken ct)
+    {
+        var names = changes.Keys.Concat(states.Select(state => state.Cell!)).Distinct(StringComparer.Ordinal).ToList();
+        var ids = names.ToDictionary(name => name, name => CellId(key, content.Generation, name), StringComparer.Ordinal);
+        var loaded = await s.LoadAsync<DrawingCell>(ids.Values, ct);
+        var cells = ids.ToDictionary(pair => pair.Key, pair => loaded.GetValueOrDefault(pair.Value), StringComparer.Ordinal);
+        var gone = new HashSet<string>(StringComparer.Ordinal);
+
+        foreach (var (name, cellChanges) in changes)
+        {
+            var id = ids[name];
+            var cell = cells[name];
+            MemoryStream gzip;
+            long records, bytes;
+            try
+            {
+                if (cell is null)
+                {
+                    (gzip, records, bytes) = await CellRecords.MergeAsync(null, cellChanges, Q.MaxCellBytes, ct);
+                }
+                else
+                {
+                    // Outside the session, so a save that touches many cells stays within its request budget.
+                    using var attachment = await store.Operations.SendAsync(new GetAttachmentOperation(id, DrawingCell.RecordsAttachment, AttachmentType.Document, null), token: ct);
+                    (gzip, records, bytes) = await CellRecords.MergeAsync(attachment?.Stream, cellChanges, Q.MaxCellBytes, ct);
+                }
+            }
+            catch (CellRecords.InvalidCellException invalid)
+            {
+                return Problem(413, "content.cell", invalid.Message);
+            }
+            streams.Add(gzip);
+
+            if (records == 0)
+            {
+                if (cell is not null)
+                {
+                    s.Delete(cell);
+                    content.Cells--;
+                    content.Bytes -= cell.GzipBytes;
+                }
+                gone.Add(name);
+                continue;
+            }
+            if (cell is null)
+            {
+                cell = new DrawingCell { Id = id, DrawingId = content.DrawingId, Generation = content.Generation, Cell = name };
+                await s.StoreAsync(cell, id, ct);
+                cells[name] = cell;
+                content.Cells++;
+            }
+            else
+            {
+                content.Bytes -= cell.GzipBytes;
+            }
+            cell.Records = records;
+            cell.Bytes = bytes;
+            cell.GzipBytes = gzip.Length;
+            cell.Version = version;
+            content.Bytes += cell.GzipBytes;
+            s.Advanced.Attachments.Store(id, DrawingCell.RecordsAttachment, gzip, "application/gzip");
+        }
+
+        foreach (var state in states)
+        {
+            if (gone.Contains(state.Cell!)) continue;
+            if (cells[state.Cell!] is not { } cell) return Problem(400, "cells.unknown", $"The drawing has no cell {state.Cell}.");
+            if (state.Entities is { } entities) cell.Entities = entities;
+            if (state.Box is { } box) cell.Box = box.Length == 0 ? null : box;
+            cell.Version = version;
+        }
+        return null;
     }
 
     /// <summary>Writes <paramref name="json"/>'s records with <paramref name="changes"/> applied, copying the others as they are.</summary>
@@ -409,161 +602,10 @@ public sealed partial class DrawingService
         return (System.Text.Encoding.UTF8.GetString(buffer.WrittenSpan), count);
     }
 
-    /// <summary>
-    /// Replaces the whole content (an import, D13, D32), read as it streams: <paramref name="body"/> is a sequence of
-    /// JSON values, a <see cref="ReplaceContentHeader"/> and then each record as <c>[handle, record]</c>. The editor
-    /// sends it gzip'd, and the request decompression stops a body past the endpoint's size limit once decompressed
-    /// (<see cref="MercatorQuotas.MaxImportBytes"/>). The records are grouped by their deepest chunk as they arrive, the
-    /// depth is chosen once the size is known, and everything is written in one transaction with the head, whose
-    /// version is checked with optimistic concurrency.
-    /// </summary>
-    public async Task<IResult> ReplaceAsync(string key, Stream body, CancellationToken ct)
-    {
-        var (drawing, error) = await LoadOwnedAsync(key, ct);
-        if (drawing is null) return error!;
-
-        ReplaceContentHeader? header = null;
-        var groups = new RecordGroups();
-        try
-        {
-            await foreach (var value in JsonSerializer.DeserializeAsyncEnumerable<JsonElement>(body, topLevelValues: true, JsonSerializerOptions.Web, ct))
-            {
-                if (header is null)
-                {
-                    header = value.ValueKind == JsonValueKind.Object ? value.Deserialize<ReplaceContentHeader>(JsonSerializerOptions.Web) : null;
-                    if (header is not { Head.ValueKind: JsonValueKind.Object } || header.EntityCount is < 0)
-                        return Problem(400, "content.header", "An import starts with its version, entity count and head.");
-                    continue;
-                }
-                if (value.ValueKind != JsonValueKind.Array || value.GetArrayLength() != 2
-                    || value[0].GetString() is not { } handle || !Handle().IsMatch(handle) || value[1].ValueKind != JsonValueKind.Object)
-                    return Problem(400, "content.record", "Each record is [handle, record], its handle upper-case hex.");
-                if (!groups.Add(handle, value[1])) return Problem(400, "content.duplicate", $"Two records have handle {handle}.");
-                if (groups.Count > Q.MaxRecords) return RecordsQuota();
-            }
-        }
-        catch (JsonException)
-        {
-            return Problem(400, "content.json", "The import is not a sequence of JSON values.");
-        }
-        catch (BadHttpRequestException tooLarge) when (tooLarge.StatusCode == StatusCodes.Status413PayloadTooLarge)
-        {
-            return Problem(413, "content.size", $"An import holds at most {Q.MaxImportBytes / (1024 * 1024)} MB of records.");
-        }
-        if (header is null) return Problem(400, "content.header", "An import starts with its version, entity count and head.");
-
-        var headJson = header.Head!.Value.GetRawText();
-        var depth = DepthFor(groups.Bytes);
-        while (depth < MaxChunkDepth && groups.LargestChunkBytes(depth) > Q.ChunkSplitBytes) depth++;
-        if (groups.LargestChunkBytes(depth) > Q.MaxChunkBytes) return ChunkFull();
-        var chunks = groups.Chunks(depth);
-        var bytes = headJson.Length + chunks.Values.Sum(c => (long)c.Json.Length);
-        var otherDrawings = await StorageBytesAsync(drawing.CreatedBy!, ct) - drawing.ContentBytes;
-        if (otherDrawings + bytes > Q.MaxStorageBytes) return StorageQuota();
-
-        using (var s = store.OpenAsyncSession())
-        {
-            s.Advanced.OptimisticConcurrencyMode = OptimisticConcurrencyMode.Writes;
-            var content = await s.LoadAsync<DrawingContent>(ContentId(key), ct) ?? await StoreEmptyContentAsync(s, drawing, key, ct);
-            if (content.Version != header.Version) return VersionConflict(content.Version);
-            // Deferred puts overwrite a chunk without loading it first; they commit in one transaction with the head.
-            var newIds = chunks.Keys.Select(k => ChunkId(key, k)).ToHashSet();
-            foreach (var old in PossibleChunkIds(key, content.ChunkDepth).Where(id => !newIds.Contains(id)))
-                s.Advanced.Defer(new DeleteCommandData(old, null));
-            foreach (var (chunkKey, chunk) in chunks)
-                s.Advanced.Defer(new PutCommandData(ChunkId(key, chunkKey), null, ChunkDocument(drawing.Id!, chunkKey, chunk.Json, chunk.Count)));
-            content.ChunkDepth = depth;
-            content.Head = headJson;
-            content.RecordCount = groups.Count;
-            content.Bytes = bytes;
-            content.Version++;
-            try
-            {
-                await s.SaveChangesAsync(ct);
-            }
-            catch (ConcurrencyException)
-            {
-                return VersionConflict(await CurrentVersionAsync(key, ct));
-            }
-            if (header.EntityCount is { } entities) drawing.EntityCount = entities;
-            drawing.ContentBytes = bytes;
-            Touch(drawing);
-            await session.SaveChangesAsync(ct);
-            return TypedResults.Ok(new { version = content.Version, usage = Usage(drawing, content.RecordCount, otherDrawings + bytes) });
-        }
-    }
-
-    /// <summary>
-    /// An import's records as they arrive, grouped by their chunk at the deepest depth, each group as the members of a
-    /// JSON object (<c>"1F":{…},"20":{…}</c>). A chunk of a shallower depth joins the groups it prefixes.
-    /// </summary>
-    internal sealed class RecordGroups
-    {
-        private readonly Dictionary<string, (ArrayBufferWriter<byte> Buffer, long Count)> groups = [];
-        private readonly HashSet<string> handles = new(StringComparer.Ordinal);
-        private readonly Utf8JsonWriter writer = new(new ArrayBufferWriter<byte>(), new JsonWriterOptions { SkipValidation = true });
-
-        public long Count { get; private set; }
-
-        /// <summary>Every group's members, in UTF-8 bytes.</summary>
-        public long Bytes { get; private set; }
-
-        /// <summary>Adds a record; false when a record with its handle came before.</summary>
-        public bool Add(string handle, JsonElement record)
-        {
-            if (!handles.Add(handle)) return false;
-            var key = ChunkKeyOf(handle, MaxChunkDepth);
-            var (buffer, count) = groups.TryGetValue(key, out var group) ? group : (new ArrayBufferWriter<byte>(), 0);
-            var before = buffer.WrittenCount;
-            if (count > 0) buffer.Write(","u8);
-            writer.Reset(buffer);
-            writer.WritePropertyName(handle);
-            record.WriteTo(writer);
-            writer.Flush();
-            groups[key] = (buffer, count + 1);
-            Count++;
-            Bytes += buffer.WrittenCount - before;
-            return true;
-        }
-
-        /// <summary>The largest chunk's JSON at <paramref name="depth"/>, in UTF-8 bytes, with its braces and commas.</summary>
-        public long LargestChunkBytes(int depth)
-            => groups.GroupBy(g => g.Key[..depth]).Select(c => 2 + c.Sum(g => (long)g.Value.Buffer.WrittenCount) + c.Count() - 1).DefaultIfEmpty(0).Max();
-
-        /// <summary>The chunks at <paramref name="depth"/>, each a JSON object keyed by handle.</summary>
-        public Dictionary<string, (string Json, long Count)> Chunks(int depth)
-        {
-            var result = new Dictionary<string, (string Json, long Count)>();
-            foreach (var chunk in groups.GroupBy(g => g.Key[..depth]))
-            {
-                var buffer = new ArrayBufferWriter<byte>();
-                buffer.Write("{"u8);
-                var first = true;
-                foreach (var (_, group) in chunk.OrderBy(g => g.Key, StringComparer.Ordinal))
-                {
-                    if (!first) buffer.Write(","u8);
-                    buffer.Write(group.Buffer.WrittenSpan);
-                    first = false;
-                }
-                buffer.Write("}"u8);
-                result[chunk.Key] = (System.Text.Encoding.UTF8.GetString(buffer.WrittenSpan), chunk.Sum(g => g.Value.Count));
-            }
-            return result;
-        }
-    }
-
-    /// <summary>
-    /// Every chunk id a content of <paramref name="depth"/> can have (16, 256 or 4,096), without reading any: a split
-    /// replaces all chunks in one transaction, so no chunk of another depth exists. Deleting one that is absent is a no-op.
-    /// </summary>
-    internal static IEnumerable<string> PossibleChunkIds(string key, int depth)
-    {
-        for (var i = 0; i < 1 << (4 * depth); i++) yield return ChunkId(key, i.ToString($"x{depth}"));
-    }
-
-    private static DynamicJsonValue ChunkDocument(string drawingId, string chunkKey, string json, long count) => new()
+    internal static DynamicJsonValue ChunkDocument(string drawingId, string generation, string chunkKey, string json, long count) => new()
     {
         [nameof(DrawingChunk.DrawingId)] = drawingId,
+        [nameof(DrawingChunk.Generation)] = generation,
         [nameof(DrawingChunk.Key)] = chunkKey,
         [nameof(DrawingChunk.Count)] = count,
         [nameof(DrawingChunk.Json)] = json,
@@ -604,6 +646,7 @@ public sealed partial class DrawingService
 
     private IResult? Validate(DrawingOp op)
     {
+        if (op.Cell is { } cell && !CellName().IsMatch(cell)) return Problem(400, "ops.cell", "A cell is named {owner}:{level}:{ix}:{iy} or pack:{n}.");
         switch (op.Op)
         {
             case "upsert":
@@ -619,6 +662,18 @@ public sealed partial class DrawingService
         }
     }
 
+    private IResult? Validate(DrawingCellState state)
+    {
+        if (state.Cell is null || !CellName().IsMatch(state.Cell)) return Problem(400, "cells.cell", "A cell is named {owner}:{level}:{ix}:{iy} or pack:{n}.");
+        if (state.Entities is < 0) return Problem(400, "cells.entities", "A cell's entity count is a number of entities.");
+        if (state.Box is { Length: > 0 } box && !IsBox(box)) return Problem(400, "cells.box", "A cell's box is [minX, minY, maxX, maxY], or empty.");
+        return null;
+    }
+
+    /// <summary>Four finite numbers, each minimum at most its maximum.</summary>
+    internal static bool IsBox(double[] box)
+        => box.Length == 4 && box.All(double.IsFinite) && box[0] <= box[2] && box[1] <= box[3];
+
     // ---------------------------------------------------------------- helpers
 
     internal async Task<(Drawing? Drawing, IResult? Error)> LoadOwnedAsync(string key, CancellationToken ct)
@@ -631,36 +686,33 @@ public sealed partial class DrawingService
         return (drawing, null);
     }
 
-    private async Task<DrawingContent?> HeadAsync(string key, CancellationToken ct)
+    private async Task<long> CurrentVersionAsync(string key, CancellationToken ct)
     {
-        // The patch ran outside this session: a fresh one reads the result.
         using var fresh = store.OpenAsyncSession();
-        return await fresh.LoadAsync<DrawingContent>(ContentId(key), ct);
+        return (await fresh.LoadAsync<DrawingContent>(ContentId(key), ct))?.Version ?? 1;
     }
 
-    private async Task<long> CurrentVersionAsync(string key, CancellationToken ct) => (await HeadAsync(key, ct))?.Version ?? 1;
-
     /// <summary>
-    /// The content of a drawing nothing has saved yet: version 1 and an empty head. A drawing is made without one (this
-    /// API's create, Spark's New); its first save stores it.
+    /// The content of a drawing nothing has saved or imported yet: version 1, the empty generation and an empty head. A
+    /// drawing is made without one (this API's create, Spark's New); its first save or import stores it.
     /// </summary>
-    private static DrawingContent EmptyContent(Drawing drawing, string key) => new() { Id = ContentId(key), DrawingId = drawing.Id!, Version = 1, Bytes = 2 };
+    internal static DrawingContent EmptyContent(Drawing drawing, string key) => new() { Id = ContentId(key), DrawingId = drawing.Id!, Version = 1, Bytes = 2 };
 
     /// <summary>
     /// Stores <see cref="EmptyContent"/> in <paramref name="s"/> for the save to fill. Under the session's optimistic
     /// concurrency it is stored as new, so two first saves at once conflict (409) instead of one overwriting the other.
     /// </summary>
-    private static async Task<DrawingContent> StoreEmptyContentAsync(IAsyncDocumentSession s, Drawing drawing, string key, CancellationToken ct)
+    internal static async Task<DrawingContent> StoreEmptyContentAsync(IAsyncDocumentSession s, Drawing drawing, string key, CancellationToken ct)
     {
         var content = EmptyContent(drawing, key);
         await s.StoreAsync(content, content.Id, ct);
         return content;
     }
 
-    private async Task<long> StorageBytesAsync(string ownerId, CancellationToken ct)
+    internal async Task<long> StorageBytesAsync(string ownerId, CancellationToken ct)
         => (await session.Query<Drawing>().Where(d => d.CreatedBy == ownerId).Select(d => d.ContentBytes).ToListAsync(ct)).Sum();
 
-    private void Touch(Drawing drawing)
+    internal void Touch(Drawing drawing)
     {
         drawing.ModifiedAt = DateTimeOffset.UtcNow;
         drawing.ModifiedBy = access.UserId;
@@ -669,31 +721,23 @@ public sealed partial class DrawingService
     private static string CleanName(string? name)
         => string.IsNullOrWhiteSpace(name) ? "Untitled" : name.Trim()[..Math.Min(name.Trim().Length, 200)];
 
-    private object Usage(Drawing drawing, long recordCount, long storageBytes) => new
+    internal object Usage(Drawing drawing, long storageBytes) => new
     {
         entityCount = drawing.EntityCount,
-        recordCount,
-        maxRecords = Q.MaxRecords,
         contentBytes = drawing.ContentBytes,
         storageBytes,
         maxStorageBytes = Q.MaxStorageBytes,
         maxDrawings = Q.MaxDrawings,
         maxOpsPerSave = Q.MaxOpsPerSave,
-        maxImportBytes = Q.MaxImportBytes,
     };
 
-    private static IResult VersionConflict(long current)
+    internal static IResult VersionConflict(long current)
         => TypedResults.Json(new { code = "content.version", message = "The drawing changed elsewhere (another tab?). Reload to continue.", version = current }, statusCode: 409);
 
-    private static IResult Problem(int status, string code, string message)
+    internal static IResult Problem(int status, string code, string message)
         => TypedResults.Json(new { code, message }, statusCode: status);
 
-    private IResult RecordsQuota()
-        => Problem(413, "quota.records", $"A drawing holds at most {Q.MaxRecords:N0} objects.");
+    internal string StorageQuotaMessage => $"Your drawings may use at most {Q.MaxStorageBytes / (1024 * 1024)} MB together. Delete something first.";
 
-    private IResult StorageQuota()
-        => Problem(413, "quota.storage", $"Your drawings may use at most {Q.MaxStorageBytes / (1024 * 1024)} MB together. Delete something first.");
-
-    private static IResult ChunkFull()
-        => Problem(413, "content.chunk", "Too much content shares one storage chunk; split the largest entities (hatches, polylines) into smaller ones.");
+    internal IResult StorageQuota() => Problem(413, "quota.storage", StorageQuotaMessage);
 }

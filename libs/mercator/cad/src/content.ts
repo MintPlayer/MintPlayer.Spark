@@ -2,10 +2,10 @@ import { CadDocument } from './generated/document';
 import { readDwg } from './generated/io/dwg/dwgreader';
 import { readDxf } from './generated/io/dxf/dxfreader';
 import { Notification } from './generated/io/notification';
-import { CadRecords, RecordObject, encodeRecords } from './records';
+import { CadRecords, RecordObject } from './records';
 
-// The Mercator content on the wire (docs/mercator_PRD.md D13, D32): an import goes up as one gzip'd body
-// (`PUT /api/mercator/drawings/{key}/content`), and a drawing comes back with its records in chunks
+// The Mercator content on the wire (docs/mercator_PRD.md D13, D32, D33): an import goes up as the parts of an upload
+// session (the app's streaming worker makes them, §5.14), and a drawing comes back with its head's records in chunks
 // (`GET /api/mercator/drawings/{key}`). The server never parses a record; it keys each by its handle.
 
 /** A file the import read: which format it was, the document, and what the reader noted. */
@@ -50,44 +50,6 @@ export interface ContentHead {
 export interface DrawingContent {
   head: ContentHead;
   chunks: Record<string, Record<string, RecordObject>>;
-}
-
-/**
- * The import body, line by line: first `{ version, entityCount, head }`, then each record as `[handle, record]`, every
- * value on its own line. The records are encoded as the lines are taken, so a caller that writes them out (gzip,
- * {@link gzipText}) never holds them all (D13).
- */
-export function* importLines(document: CadDocument, version: number): Generator<string> {
-  const entityCount = countEntities(document);
-  const encoded = encodeRecords(document);
-  const head: ContentHead = { schema: encoded.schema, document: encoded.document };
-  yield `${JSON.stringify({ version, entityCount, head })}\n`;
-  for (const [handle, record] of encoded.records) yield `${JSON.stringify([handle, record])}\n`;
-}
-
-/**
- * The text gzip'd as it is pulled: the pieces are taken about 64 K characters at a time, so a body of hundreds of
- * megabytes never exists uncompressed. Read it with `new Response(stream).blob()` and send it with
- * `Content-Encoding: gzip`.
- */
-export function gzipText(pieces: Iterable<string>): ReadableStream<Uint8Array> {
-  const iterator = pieces[Symbol.iterator]();
-  const encoder = new TextEncoder();
-  return new ReadableStream<Uint8Array<ArrayBuffer>>({
-    pull(controller) {
-      let batch = '';
-      while (batch.length < 65536) {
-        const next = iterator.next();
-        if (next.done) {
-          if (batch.length > 0) controller.enqueue(encoder.encode(batch));
-          controller.close();
-          return;
-        }
-        batch += next.value;
-      }
-      controller.enqueue(encoder.encode(batch));
-    },
-  }).pipeThrough(new CompressionStream('gzip')) as ReadableStream<Uint8Array>;
 }
 
 /** The records of a drawing as GET answers them, for {@link fromRecords}. The chunks' grouping is the server's. */

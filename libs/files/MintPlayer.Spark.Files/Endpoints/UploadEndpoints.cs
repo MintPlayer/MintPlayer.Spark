@@ -14,6 +14,9 @@ namespace MintPlayer.Spark.Files.Endpoints;
 internal sealed class FilesGroup : IEndpointGroup
 {
     public static string Prefix => "/spark/files";
+
+    /// <summary>Mapped with <c>AddFiles()</c>; an app on upload sessions alone gets none of these routes.</summary>
+    static bool IEndpointGroup.IsEnabled(IServiceProvider services) => services.GetService<SparkFilesExtensions.FilesMarker>() is not null;
 }
 
 internal static class FilesHttp

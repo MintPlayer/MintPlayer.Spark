@@ -37,8 +37,8 @@ public partial class Drawing : IAuditable
     public LineworkMode Linework { get; set; } = LineworkMode.Linked;
 
     /// <summary>The number of entities.</summary>
-    // As the editor counts them, for the list: the server cannot tell an entity's record from another's, so the 1M quota
-    // (D29) counts the content's records (DrawingContent.RecordCount, D32).
+    // As the editor counts them, for the list: the server never parses a record (D32), so an import's cells state their
+    // entities and a save states the new total. Nothing caps it (D33).
     public long EntityCount { get; set; }
 
     /// <summary>The stored size of the tables and entities in bytes, against the storage quota (D29).</summary>

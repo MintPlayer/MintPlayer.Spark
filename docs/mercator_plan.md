@@ -778,10 +778,27 @@ the stage (D25).
   - Mercator's side, written and not built: `DrawingService` with generations, cells and saves by cell (the replace,
     the record quota and the chunk cap are gone), and the head chunks' TypeScript port with a golden
     (`libs/mercator/render/src/chunks.ts`).
+- 2026-12-02: D34 built, and Mercator's import on it.
+  - `MintPlayer.Spark.Files`' upload sessions: 22 server tests and 33 client specs green, the README and the guide's
+    section 11 (PRD §5.15).
+  - Mercator's server: `DrawingUploadHandler` (`mercator.drawing`) stores chunk and cell parts under the import's
+    generation, and the commit swaps it in. The cell `GET` serves a cell's gzip'd records with an ETag. The `PUT`
+    replace is gone. `DrawingServiceTests`: 38 green with the route snapshot, in three runs: two compile fixes (a
+    `using` each), then the old replace tests, still in the file, were removed.
+  - The browser: the worker chunks the head (`chunkHead`, golden-equal to the server's hash, both sides tested) into an
+    OPFS `chunks` file beside `head.json`, `cells` and `manifest.json`; the page names the directory, so an abort can
+    remove it. `DrawingImportService.import` streams, uploads each part as an OPFS slice, and commits `{ head }`; a
+    failure aborts the session. The old `import.worker.ts`, its protocol, and `importLines`/`gzipText` are gone;
+    `content.test.ts` keeps its round trip on the records themselves. The bench runs the whole import with
+    `<spark-progress>` and a Stop button; `?stream=1` still runs the worker alone.
+  - Progress, as built: a DXF is read front to back twice, so its two passes are two phases in bytes of the file
+    ("tables and blocks", "entities"). A DWG is read by pages on demand through a bounded cache, so its furthest
+    position jumps and says little: it has one reading phase, counting entities, indeterminate. The plan had said
+    "bytes of the file, both passes" for both.
+  - One pre-existing type error fixed in the worker (`window` typed `Uint8Array`; `tsc -p tsconfig.worker.json`).
 - **NEXT:**
-  - Me, in the Stage 1 order below: D34's upload sessions in `MintPlayer.Spark.Files` (server, then client, with
-    progress), then Mercator's server on them (cells, index, saves by cell, the caps' code goes), then S16's rasters
-    and S17's viewer.
+  - Me: the import measured end to end on the corpus (PRD §5.14), then S16's rasters and S17's viewer. The drawing
+    list's upload comes with the drawing list (Stage 1, below).
   - The owner: S13 and S14 on a phone, when they're ready.
 
 - **NEXT (2026-12-02, before D33):**
@@ -1002,22 +1019,29 @@ the stage (D25).
         tree and cells in OPFS. Done for DXF and DWG on desktop, within both gates (PRD §5.13: 138.5 s and 51 MB, and
         33.6 s and 106 MB, the DWG through slices with a bounded page cache and a sorted handle map). Left: the phone
         (owner);
-  - [ ] **Upload sessions in `MintPlayer.Spark.Files` (D34, PRD §5.15)**, generic:
-    - [ ] the server: `AddUploadSessions` with its own gated group, so `AddFiles` alone keeps its routes; a session bound to
+  - [x] **Upload sessions in `MintPlayer.Spark.Files` (D34, PRD §5.15)**, generic:
+    - [x] the server: `AddUploadSessions` with its own gated group, so `AddFiles` alone keeps its routes; a session bound to
           its user, kind and target; parts in multipart batches streamed to the app's handler, then its flush; a commit
           whose answer a retry gets again; an abort; a sweeper that aborts idle sessions through the handler; tests in
-          `MintPlayer.Spark.Tests/Files`, a `files-sessions` route snapshot, the README and the guide;
-    - [ ] the client in `@mintplayer/ng-spark/files`: batches up to a target size, a few in flight, retries of a failed
-          or throttled batch (`Retry-After`), progress in acknowledged bytes and parts, abort; specs;
-    - [ ] found along the way: the file field's upload bar never moves under Angular 22's Fetch backend (no upload
+          `MintPlayer.Spark.Tests/Files` (10, with the route snapshots: 22 green), a `files-sessions` route snapshot, the
+          README and the guide's section 11;
+    - [x] the client in `@mintplayer/ng-spark/files`: batches up to a target size, a few in flight, retries of a failed
+          or throttled batch (`Retry-After`), progress in acknowledged bytes and parts, abort; specs (33 green);
+    - [x] found along the way: the file field's upload bar never moves under Angular 22's Fetch backend (no upload
           progress). It shows an indeterminate bar until a first progress event;
   - [ ] **Progress reporting (D34):** a progress model and a component of phases in `@mintplayer/ng-spark/files`. The
-        import worker reports reading (bytes of the file, both passes) and the cells; the upload reports bytes sent;
-        then the commit. Shown on the import bench now, and in the drawing list's upload (below);
-  - [ ] the server: cells as gzip'd attachments, the index, saves by cell, and Mercator's import handler on the upload
-        sessions (a part is a cell or a batch of head chunks; the commit swaps the generation). The caps on a drawing
-        and their code go: the record quota, the import cap, the chunk cap, the one-`PUT` replace and the import
-        worker that fed it;
+        import worker reports reading and the cells; the upload reports bytes acknowledged; then the commit. Shown on the
+        import bench now, and in the drawing list's upload (below). Done but the drawing list: the model, the component,
+        the worker's phases and the bench. A DXF's two passes each count its bytes; a DWG is read by pages on demand, so
+        a position says little, and its reading counts entities on an indeterminate bar (log 2026-12-02);
+  - [x] the server: cells as gzip'd attachments, the index, saves by cell, and Mercator's import handler on the upload
+        sessions (a part is a cell or a head chunk; the commit swaps the generation). The caps on a drawing and their
+        code went: the record quota, the import cap, the chunk cap, the one-`PUT` replace, the import worker that fed it,
+        and the cad library's one-body helpers (`importLines`, `gzipText`). `DrawingServiceTests` rewritten for cells,
+        generations and the handler (38 green with the route snapshot, which loses the `PUT` and gains the cell `GET`
+        and the four session routes). The browser: the worker chunks the head as the server stores it and writes a
+        manifest; `DrawingImportService.import` streams, uploads the OPFS slices as parts and commits;
+  - [ ] the import measured end to end on the corpus (worker, upload, commit), PRD §5.14;
   - [ ] **S16**, the rasters: colour and layer, drawn in a worker at import and after a save;
   - [ ] **S17**, the viewer by tiles: a raster or vectors per tile, cells loaded for the view, and the OPFS cache.
 - [ ] Point symbols at a fixed screen size, 0.25rem by default and set per style (D16, Q24). Seen on `/lab/render`

@@ -9,6 +9,7 @@ using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using MintPlayer.Spark.Abstractions.Authentication;
 using MintPlayer.Spark.Abstractions.Authorization;
+using MintPlayer.Spark.Files.Sessions;
 using MintPlayer.Spark.Testing;
 using Raven.Client.Documents;
 using Raven.Client.Documents.Session;
@@ -54,6 +55,7 @@ public sealed class StorageBenchmark(ITestOutputHelper output) : RavenSparkTestD
         services.AddSingleton<DrawingChannels>();
         services.AddScoped<MercatorAccess>();
         services.AddScoped<DrawingService>();
+        services.AddScoped<DrawingUploadHandler>();
         return services.BuildServiceProvider();
     }
 
@@ -98,6 +100,45 @@ public sealed class StorageBenchmark(ITestOutputHelper output) : RavenSparkTestD
 
     private static int Status(IResult result) => ((IStatusCodeHttpResult)result).StatusCode ?? 200;
 
+    /// <summary>The records as head chunks at <paramref name="depth"/>, through the import's handler: open, batches, commit.</summary>
+    private static async Task ImportAsChunksAsync(ServiceProvider sp, string key, List<(string Id, string Json)> records, int depth)
+    {
+        async Task<T> Upload<T>(Func<DrawingUploadHandler, Task<T>> call)
+        {
+            using var scope = sp.CreateScope();
+            return await call(scope.ServiceProvider.GetRequiredService<DrawingUploadHandler>());
+        }
+
+        var session = new SparkUploadSessionInfo("bench", DrawingUploadHandler.DrawingKind, key, "users/bench", null, DateTime.UtcNow);
+        var opened = await Upload(h => h.OpenAsync(session, JsonDocument.Parse("""{"baseVersion":1}""").RootElement, default));
+        opened.Succeeded.Should().BeTrue(opened.Error);
+        session = session with { State = opened.State };
+
+        var chunks = records.GroupBy(r => DrawingService.ChunkKeyOf(r.Id, depth))
+            .Select(g => (Key: g.Key, Bytes: Encoding.UTF8.GetBytes("{" + string.Join(",", g.Select(r => $"\"{r.Id}\":{r.Json}")) + "}")))
+            .ToList();
+        var batch = new List<(string Key, byte[] Bytes)>();
+        async Task SendAsync()
+        {
+            var refused = await Upload(async h =>
+            {
+                foreach (var (chunk, bytes) in batch)
+                    (await h.ReceivePartAsync(session, new SparkUploadPart($"chunk:{chunk}", bytes.Length, null, new MemoryStream(bytes)), default)).Should().BeNull();
+                return await h.FlushAsync(session, default);
+            });
+            refused.Should().BeNull();
+            batch.Clear();
+        }
+        foreach (var chunk in chunks)
+        {
+            if (batch.Count > 0 && batch.Sum(b => b.Bytes.Length) + chunk.Bytes.Length > 8 * 1024 * 1024) await SendAsync();
+            batch.Add(chunk);
+        }
+        if (batch.Count > 0) await SendAsync();
+        var committed = await Upload(h => h.CommitAsync(session, JsonDocument.Parse("""{"head":{}}""").RootElement, default));
+        committed.Succeeded.Should().BeTrue(committed.Error);
+    }
+
     [BenchmarkFact]
     public Task At_100_000_entities() => RunAsync(100_000);
 
@@ -110,31 +151,25 @@ public sealed class StorageBenchmark(ITestOutputHelper output) : RavenSparkTestD
         var layers = new[] { "PUNTEN", "GEBOUW", "PERCEEL", "WEG", "TEKST" };
         var ids = new List<string>(count);
         var next = 1L;
-        // An import's body: the header, then each record as [handle, record] (DrawingService.ReplaceAsync).
-        var entities = new StringBuilder("{\"version\":1,\"entityCount\":").Append(count).Append(",\"head\":{}}\n");
+        var records = new List<(string Id, string Json)>(count);
         for (var i = 0; i < count; i++)
         {
             var id = NewHandle(ref next);
             ids.Add(id);
-            entities.Append("[\"").Append(id).Append("\",").Append(Entity(random, layers[i % layers.Length])).Append("]\n");
+            records.Add((id, Entity(random, layers[i % layers.Length])));
         }
-        var json = entities.ToString();
-        output.WriteLine($"{count:N0} entities: {json.Length:N0} characters of JSON, {json.Length / (double)count:0} per entity");
+        var characters = records.Sum(r => (long)r.Id.Length + r.Json.Length + 4);
+        output.WriteLine($"{count:N0} entities: {characters:N0} characters of JSON, {characters / (double)count:0} per entity");
 
         var sp = Services();
         var created = await Call(sp, s => s.CreateAsync(new CreateDrawingRequest("Bench", null, null, null), default));
         var key = JsonSerializer.SerializeToElement(((IValueHttpResult)created).Value, JsonSerializerOptions.Web).GetProperty("key").GetString()!;
 
-        // Import: the whole content at once.
+        // Import: S3 keeps every record in the head's chunks, sent as an upload session (D34) in batches of about 8 MB.
         var clock = Stopwatch.StartNew();
-        using (var body = new MemoryStream(Encoding.UTF8.GetBytes(json)))
-        {
-            var result = await Call(sp, s => s.ReplaceAsync(key, body, default));
-            Status(result).Should().Be(200);
-        }
-        output.WriteLine($"replace (import): {clock.ElapsedMilliseconds:N0} ms");
-        json = null;
-        entities.Clear();
+        await ImportAsChunksAsync(sp, key, records, DrawingService.DepthFor(characters));
+        output.WriteLine($"import: {clock.ElapsedMilliseconds:N0} ms");
+        records.Clear();
 
         DrawingContent head;
         using (var session = Store.OpenAsyncSession()) head = (await session.LoadAsync<DrawingContent>($"DrawingContents/{key}"))!;
@@ -164,10 +199,10 @@ public sealed class StorageBenchmark(ITestOutputHelper output) : RavenSparkTestD
             for (var save = 0; save < 20; save++)
             {
                 var ops = Enumerable.Range(0, size)
-                    .Select(_ => new DrawingOp("upsert", ids[random.Next(ids.Count)], JsonDocument.Parse(Entity(random, "PUNTEN")).RootElement))
+                    .Select(_ => new DrawingOp("upsert", ids[random.Next(ids.Count)], null, JsonDocument.Parse(Entity(random, "PUNTEN")).RootElement))
                     .ToList();
                 clock.Restart();
-                var result = await Call(sp, s => s.ApplyAsync(key, new ApplyOpsRequest(version, ops, null, null), default));
+                var result = await Call(sp, s => s.ApplyAsync(key, new ApplyOpsRequest(version, ops, null, null, null), default));
                 times.Add(clock.Elapsed.TotalMilliseconds);
                 Status(result).Should().Be(200);
                 version++;
@@ -182,14 +217,14 @@ public sealed class StorageBenchmark(ITestOutputHelper output) : RavenSparkTestD
         clock.Restart();
         for (var save = 0; save < 20; save++)
         {
-            var ops = Enumerable.Range(0, 500).Select(_ => new DrawingOp("upsert", NewHandle(ref next), JsonDocument.Parse(Entity(random, "PUNTEN")).RootElement)).ToList();
-            var result = await Call(sp, s => s.ApplyAsync(grownKey, new ApplyOpsRequest(save + 1, ops, null, null), default));
+            var ops = Enumerable.Range(0, 500).Select(_ => new DrawingOp("upsert", NewHandle(ref next), null, JsonDocument.Parse(Entity(random, "PUNTEN")).RootElement)).ToList();
+            var result = await Call(sp, s => s.ApplyAsync(grownKey, new ApplyOpsRequest(save + 1, ops, null, null, null), default));
             Status(result).Should().Be(200);
         }
         using (var session = Store.OpenAsyncSession())
         {
             var grownHead = (await session.LoadAsync<DrawingContent>($"DrawingContents/{grownKey}"))!;
-            output.WriteLine($"grown by 20 saves of 500: {clock.ElapsedMilliseconds:N0} ms, depth {grownHead.ChunkDepth}, {grownHead.RecordCount:N0} records");
+            output.WriteLine($"grown by 20 saves of 500: {clock.ElapsedMilliseconds:N0} ms, depth {grownHead.ChunkDepth}, {grownHead.HeadRecords:N0} records");
         }
     }
 

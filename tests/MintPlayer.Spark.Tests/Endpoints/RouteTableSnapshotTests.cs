@@ -74,6 +74,9 @@ public class RouteTableSnapshotTests(RavenSparkSharedDatabase database)
         },
         // #700: the upload steps, each antiforgery-protected; the upload route carries its request size limit.
         ["files"] = spark => MintPlayer.Spark.Files.SparkFilesExtensions.AddFiles(spark),
+        // D34 of docs/mercator_PRD.md: the upload sessions alone, each step antiforgery-protected; the parts route carries
+        // its request size limit, and none of the file attributes' routes is mapped.
+        ["files-sessions"] = spark => MintPlayer.Spark.Files.Sessions.SparkUploadSessionsExtensions.AddUploadSessions(spark),
         ["webhooks"] = spark => spark.AddMessaging().AddGithubWebhooks(o => o.WebhookSecret = "route-snapshot"),
         ["webhooks-dev-app"] = spark => spark.AddMessaging().AddGithubWebhooks(o =>
         {
