@@ -698,8 +698,12 @@ the stage (D25).
     form when the page is opened by its address. Its Save gets the 403.
   - Red, then green: `DrawingServiceTests.Past_the_drawing_quota_the_list_withholds_New_and_says_why_and_a_create_is_refused`
     (38 of 38 in the class). `OnNewAsync` isn't unit-tested: `SparkNewArgs` can't be built outside Spark.
-  - The commit waits for #736 on master; the branch is rebased onto it then (owner, earlier: "rebase it onto the master
-    branch").
+  - Built and tested on a local scratch branch (stage-1 with #736 merged in, never pushed) until #736 was on master
+    (55f56c146). Then, per the owner ("rebase the current branch onto the master branch again"), stage-0 was rebased
+    onto master and stage-1 onto stage-0, and the commit was cherry-picked. Each branch differs from its old tip by
+    exactly #736's diff (compared byte for byte); `DrawingServiceTests` 38 of 38 on the rebased branch.
+  - In the browser (dev, account `demo`, 6 drawings, quota 5): "My drawings" shows the warning alert and no New;
+    `/po/drawing/new` by its address shows the same warning above the form.
 - **NEXT:**
   - ~~Me: decide the header repair from the counts (above), with the owner.~~ Repair on import (owner). The written
     files' golden regenerated (231 lines); `.gitattributes`/`.editorconfig` give `libs/mercator/cad/conformance` its
