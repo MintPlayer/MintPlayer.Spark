@@ -8,7 +8,7 @@
 //   them); the objects DICTIONARY, ACDBDICTIONARYWDFLT, MLINESTYLE, MLEADERSTYLE, LAYOUT, PLOTSETTINGS, GROUP,
 //   XRECORD, ACDBPLACEHOLDER, DICTIONARYVAR, SCALE, SORTENTSTABLE, DBCOLOR, IMAGEDEF, IMAGEDEF_REACTOR,
 //   RASTERVARIABLES, PDFDEFINITION and TABLESTYLE; and the entities TEXT, ATTRIB, ATTDEF, BLOCK, ENDBLK, SEQEND,
-//   INSERT, MINSERT, ARC, CIRCLE, LINE, POINT, MTEXT, LWPOLYLINE, ELLIPSE, SPLINE, SOLID (and TRACE, read as a SOLID),
+//   INSERT, MINSERT, ARC, CIRCLE, LINE, POINT, MTEXT, LWPOLYLINE, ELLIPSE, SPLINE, SOLID, TRACE (a Solid's subclass),
 //   3DFACE, RAY, XLINE, the heavy POLYLINEs (2D, 3D, polyface and polygon mesh) and their VERTEXes, the seven
 //   DIMENSIONs and ARC_DIMENSION, LEADER, TOLERANCE, SHAPE, MLINE, VIEWPORT, HATCH, IMAGE, WIPEOUT, PDFUNDERLAY, MESH,
 //   REGION, 3DSOLID, BODY, MULTILEADER (with its own context) and ACAD_TABLE (with its table content from R2010; a
@@ -131,7 +131,7 @@ import { Insert, Seqend } from "../../entities/insert"
 import { Arc, Circle, Line, Point } from "../../entities/line"
 import { LwPolyline, LwPolylineVertex } from "../../entities/lwpolyline"
 import { Ellipse, KnotParametrization, Ray, Spline, SplineFlags, SplineFlags1, XLine } from "../../entities/curves"
-import { Face3D, InvisibleEdgeFlags, Solid } from "../../entities/solid"
+import { Face3D, InvisibleEdgeFlags, Solid, Trace } from "../../entities/solid"
 import {
   PolyfaceMesh, PolygonMesh, PolygonMeshVertex, Polyline2D, Polyline3D, PolylineFlags, SmoothSurfaceType, Vertex,
   Vertex2D, Vertex3D, VertexFaceMesh, VertexFaceRecord, VertexFlags
@@ -467,7 +467,7 @@ class DwgObjectReader {
     } else if type == ObjectType.SPLINE {
       return this.readSpline()
     } else if type == ObjectType.SOLID || type == ObjectType.TRACE {
-      return this.readSolid()
+      return this.readSolid(type == ObjectType.TRACE)
     } else if type == ObjectType.FACE3D {
       return this.read3dFace()
     } else if type == ObjectType.RAY {
@@ -2228,9 +2228,12 @@ class DwgObjectReader {
     return template
   }
 
-  // readSolid: a SOLID, and a TRACE, which ACadSharp reads as a SOLID too.
-  private fn readSolid(): CadTemplate {
-    let solid = Solid()
+  // readSolid: a SOLID, and a TRACE, whose data are the same (ACadSharp reads it as a SOLID).
+  private fn readSolid(trace: bool): CadTemplate {
+    var solid: Solid = Solid()
+    if trace {
+      solid = Trace()
+    }
     let template = CadEntityTemplate(solid)
     this.readCommonEntityData(template)
     solid.thickness = this.objectReader.readBitThickness()

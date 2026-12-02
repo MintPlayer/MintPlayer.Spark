@@ -2121,7 +2121,7 @@ class DwgObjectWriter {
     }
   }
 
-  // SOLID (and a TRACE read as one): the corners' x and y, at the first corner's elevation.
+  // SOLID and TRACE (its type from the entity): the corners' x and y, at the first corner's elevation.
   private fn writeSolid(solid: Solid) {
     let w = this.writer
     w.writeBitThickness(solid.thickness)

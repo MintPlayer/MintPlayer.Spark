@@ -15,8 +15,9 @@
 // - An uncompressed section is one page, its size rounded up to the caller's granularity (0x80, the preview's 0x400),
 //   as AutoCAD's are. ACadSharp cuts the summary info and the app info into pages of 0x100 and 0x80, and sizes the
 //   preview's page by `length % 0x400` where it means `/`.
-// - The metadata's section page amount is the data pages, without the two system pages (AutoCAD's 56 of 58);
-//   ACadSharp counts the section map too.
+// - The metadata's section page amount is every page the page map lists, the two system pages included, as in all
+//   334 R2004+ DWGs of the real-survey corpus (AutoCAD's twins: 56 pages, ids to 58 with 55 and 56 unused); LibreDWG
+//   checks it. ACadSharp counts the data pages and the section map, without the page map.
 // - The page map's own size in the page map is the bytes it takes, and the last section's end address follows it.
 //   ACadSharp records its entries' padded size, which can be shorter than the page.
 import { Bytes, BinaryWriter } from "std.binary"
@@ -274,7 +275,8 @@ class DwgFileWriterAC18 {
     let pageMap = this.writePageMap()
 
     let secondHeaderAddr = this.out.position
-    let metadata = this.metadata(pageMap, pageMapId, sectionMapId, dataPages, secondHeaderAddr)
+    // The page map lists every page: the data pages and the two system pages.
+    let metadata = this.metadata(pageMap, pageMapId, sectionMapId, dataPages + 2, secondHeaderAddr)
     this.out.writeBytes(metadata)
     let end = this.out.position
 
@@ -461,7 +463,7 @@ class DwgFileWriterAC18 {
 
   // writeFileHeader: the 0x6C bytes of metadata, their CRC32 (seed 0, over all of them with the CRC as 0), then XORed
   // with the magic sequence.
-  private fn metadata(pageMap: WrittenPage, pageMapId: i32, sectionMapId: i32, dataPages: i32,
+  private fn metadata(pageMap: WrittenPage, pageMapId: i32, sectionMapId: i32, listedPages: i32,
       secondHeaderAddr: i32): Bytes {
     let meta = BinaryWriter(0x6C)
     meta.writeBytes(cp1252().encode(fileIdWriterAC18))
@@ -480,7 +482,7 @@ class DwgFileWriterAC18 {
     meta.writeU64((u64)secondHeaderAddr)
     // The gap amount and the section page amount.
     meta.writeU32(0u32)
-    meta.writeU32((u32)dataPages)
+    meta.writeU32((u32)listedPages)
     meta.writeI32(0x20)
     meta.writeI32(0x80)
     meta.writeI32(0x40)

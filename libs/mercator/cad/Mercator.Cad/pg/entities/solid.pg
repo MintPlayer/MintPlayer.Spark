@@ -1,7 +1,9 @@
 // ACadSharp's Solid and Face3D (Entities/Solid.cs, Entities/Face3D.cs, Entities/InvisibleEdgeFlags.cs @4ef6c6a, MIT;
 // see libs/mercator/cad/NOTICE.md).
 //
-// Where ACadSharp differs: nothing. A TRACE reads as a SOLID, as in ACadSharp (S4 saw it come back as SOLID).
+// Where ACadSharp differs: a TRACE is a Trace, a Solid of its own type and name, where ACadSharp reads it as a SOLID
+// and writes it back as one. Both formats give the two the same data (DWG types 0x1F and 0x20, DXF's AcDbTrace), so
+// only the name was lost; ezdxf's audit of our written S4 samples found it (Mercator PRD §5.8).
 import { ObjectType } from "../types"
 import { XYZ, axisZ, xyzZero } from "../math/points"
 import { Entity } from "./entity"
@@ -21,7 +23,7 @@ enum InvisibleEdgeFlags {
 
 // A filled triangle or quadrilateral.
 [DxfSubClass("AcDbTrace")]
-class Solid : Entity {
+open class Solid : Entity {
   [DxfCodeValue([10, 20, 30])]
   var firstCorner: XYZ = xyzZero
   [DxfCodeValue([11, 21, 31])]
@@ -38,6 +40,12 @@ class Solid : Entity {
 
   override fn objectType(): ObjectType => ObjectType.SOLID
   override fn objectName(): string => "SOLID"
+}
+
+// A TRACE: a SOLID by another name, which older drawings have (TRACE command).
+class Trace : Solid {
+  override fn objectType(): ObjectType => ObjectType.TRACE
+  override fn objectName(): string => "TRACE"
 }
 
 [DxfSubClass("AcDbFace")]

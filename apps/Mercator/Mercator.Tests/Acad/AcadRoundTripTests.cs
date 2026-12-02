@@ -37,7 +37,7 @@ public sealed class PublicSamplesFactAttribute : FactAttribute
 public sealed class AcadRoundTripTests(ITestOutputHelper output)
 {
     // The targets D9 offers: DWG R2000, 2004, 2010, 2013 and 2018, and DXF; DWG 2007 is not written.
-    private static readonly Target[] Targets =
+    internal static readonly Target[] Targets =
     [
         new("DWG R2000", ACadVersion.AC1015, Dwg: true),
         new("DWG 2004", ACadVersion.AC1018, Dwg: true),
@@ -48,7 +48,7 @@ public sealed class AcadRoundTripTests(ITestOutputHelper output)
         new("DXF 2018", ACadVersion.AC1032, Dwg: false),
     ];
 
-    private sealed record Target(string Name, ACadVersion Version, bool Dwg);
+    internal sealed record Target(string Name, ACadVersion Version, bool Dwg);
 
     [Fact]
     public void Generated_samples_round_trip_as_the_coverage_table_says()
@@ -80,7 +80,7 @@ public sealed class AcadRoundTripTests(ITestOutputHelper output)
         File.WriteAllText(Path.Combine(OutDirectory ?? directory, "public-coverage.txt"), table);
     }
 
-    private static List<(string Name, byte[] Bytes)> GeneratedSamples()
+    internal static List<(string Name, byte[] Bytes)> GeneratedSamples()
     {
         using var archive = ZipFile.OpenRead(RepoFile("libs", "mercator", "cad", "conformance", "s4-samples.zip"));
         return archive.Entries
@@ -178,24 +178,10 @@ public sealed class AcadRoundTripTests(ITestOutputHelper output)
         StringBuilder writtenHashes)
     {
         var notices = new List<string>();
-        // A fresh read per target: a writer may change the document it writes.
-        var doc = Read(name, bytes, []);
-        doc.header.version = target.Version;
         byte[] written;
         try
         {
-            if (target.Dwg)
-            {
-                var result = DwgwriterModule.writeDwg(doc, new DwgWriterConfiguration());
-                Notice(notices, result.notifications);
-                written = result.data;
-            }
-            else
-            {
-                var result = DxfwriterModule.writeDxf(doc, false, new DxfWriterConfiguration());
-                Notice(notices, result.notifications);
-                written = result.data;
-            }
+            written = Write(name, bytes, target, notices);
         }
         catch (Exception exception)
         {
@@ -206,8 +192,7 @@ public sealed class AcadRoundTripTests(ITestOutputHelper output)
         if (OutDirectory is { } directory)
         {
             Directory.CreateDirectory(directory);
-            var file = $"{Path.GetFileNameWithoutExtension(name).Replace('/', '_')}.{target.Name.Replace(' ', '-')}.{(target.Dwg ? "dwg" : "dxf")}";
-            File.WriteAllBytes(Path.Combine(directory, file), written);
+            File.WriteAllBytes(Path.Combine(directory, WrittenFileName(name, target)), written);
         }
         CadDocument back;
         try
@@ -223,6 +208,26 @@ public sealed class AcadRoundTripTests(ITestOutputHelper output)
             File.WriteAllLines(Path.Combine(diffs, $"{Path.GetFileNameWithoutExtension(name).Replace('/', '_')}.{target.Name.Replace(' ', '-')}.diff.txt"), details);
         return new Outcome(null, lost, changed, added, notices);
     }
+
+    /// <summary>Reads a sample afresh (a writer may change the document it writes) and writes it to a target.</summary>
+    internal static byte[] Write(string name, byte[] bytes, Target target, List<string> notices)
+    {
+        var doc = Read(name, bytes, []);
+        doc.header.version = target.Version;
+        if (target.Dwg)
+        {
+            var result = DwgwriterModule.writeDwg(doc, new DwgWriterConfiguration());
+            Notice(notices, result.notifications);
+            return result.data;
+        }
+        var dxf = DxfwriterModule.writeDxf(doc, false, new DxfWriterConfiguration());
+        Notice(notices, dxf.notifications);
+        return dxf.data;
+    }
+
+    /// <summary>A written file's name: <c>&lt;sample&gt;.&lt;target&gt;.dwg|dxf</c>, e.g. <c>line.DWG-2018.dwg</c>.</summary>
+    internal static string WrittenFileName(string name, Target target)
+        => $"{Path.GetFileNameWithoutExtension(name).Replace('/', '_')}.{target.Name.Replace(' ', '-')}.{(target.Dwg ? "dwg" : "dxf")}";
 
     private static CadDocument Read(string name, byte[] bytes, List<string> notices)
     {
@@ -268,7 +273,7 @@ public sealed class AcadRoundTripTests(ITestOutputHelper output)
         }
     }
 
-    private static string RepoFile(params string[] parts)
+    internal static string RepoFile(params string[] parts)
     {
         var directory = new DirectoryInfo(AppContext.BaseDirectory);
         while (directory is not null && !File.Exists(Path.Combine(directory.FullName, "MintPlayer.Spark.slnx")))

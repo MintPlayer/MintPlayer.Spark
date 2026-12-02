@@ -91,7 +91,7 @@ import {
   VertexFaceMesh, VertexFaceRecord
 } from "../../entities/polyline"
 import { Shape } from "../../entities/shape"
-import { Face3D, Solid } from "../../entities/solid"
+import { Face3D, Solid, Trace } from "../../entities/solid"
 import { AttributeBase, AttributeDefinition, AttributeEntity, MText, TextEntity } from "../../entities/text"
 import { ColumnType, TextVerticalAlignmentType } from "../../entities/entityenums"
 import { PdfUnderlay } from "../../entities/underlay"
@@ -370,7 +370,10 @@ abstract class DxfEntityReaderBase : DxfSectionReaderBase {
         () => this.tryAssign(seqend, seqendDxfMap))
     }
     if name == "TRACE" || name == "SOLID" {
-      let solid = Solid()
+      var solid: Solid = Solid()
+      if name == "TRACE" {
+        solid = Trace()
+      }
       return this.readEntityCodes(CadEntityTemplate(solid), solid, solidDxfMap, () => this.tryAssign(solid, solidDxfMap))
     }
     if name == "TEXT" {

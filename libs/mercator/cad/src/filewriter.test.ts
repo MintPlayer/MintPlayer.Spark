@@ -165,7 +165,7 @@ describe('DWG file writer (filewriter.pg, TypeScript build)', () => {
         'AcDb:AcDbObjects:7', 'AcDb:ObjFreeSpace:6', 'AcDb:Template:5', 'AcDb:Handles:4', 'AcDb:Classes:3',
         'AcDb:AuxHeader:2', 'AcDb:Header:1']);
       expect([header.sectionMapId, header.sectionPageMapId, header.sectionArrayPageSize, header.sectionAmount, header.lastPageId])
-        .toEqual([13, 14, 14, 12, 14]);
+        .toEqual([13, 14, 14, 14, 14]);
       expect(header.descriptors.get(sectionTemplate)!.pageCount).toBe(0);
       expect(header.descriptors.get(sectionAcDbObjects)!.pageCount).toBe(2);
       expect(header.descriptors.get(sectionPreview)!.maxPageSize).toBe(2048);

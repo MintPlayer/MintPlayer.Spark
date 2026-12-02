@@ -9,7 +9,7 @@ pinned versions are the ones that wrote the committed files:
 
 | Tool | Version | Licence | Used by |
 |---|---|---|---|
-| ezdxf | 1.4.3 | MIT | `s4/generate.py`, `s4/audit.py` |
+| ezdxf | 1.4.3 | MIT | `s4/generate.py`, and `Mercator.Tests/Acad/audit.py` since Stage 1 |
 | pyproj (PROJ 9.5.1) | 3.7.2 | MIT | `s6/reference.py` |
 | proj4 | 2.23.0 | MIT | `s6/grid-check.mjs` (the app's own copy is `libs/mercator/core`'s dependency) |
 | geotiff | 3.0.5 | MIT | `s6/grid-check.mjs` |
@@ -30,9 +30,11 @@ Run Python with `-I` (isolated), so a file next to the script or in the current 
    SPARK_UPDATE_GOLDEN=1 dotnet test apps/Mercator/Mercator.Tests --filter FullyQualifiedName~AcadRoundTripTests
    ```
    With `MERCATOR_S4_OUT=<dir>` the test also keeps every written file, plus a `.diff.txt` per file.
-3. **Independent audit.** `python -I s4/audit.py <s4-samples.zip> <MERCATOR_S4_OUT dir>` reads every written DXF with
-   ezdxf's `recover`. For each file it reports the auditor's errors and fixes, and the entities lost or added against
-   the original sample.
+3. **Independent audit.** Since Stage 1 a test on CI (PRD §5.8): `Mercator.Tests/Acad/IndependentAuditTests.cs` writes
+   every sample to every target and runs `Mercator.Tests/Acad/audit.py`. ezdxf's `recover` audits each DXF, and
+   LibreDWG's `dwgread` reads each DWG. For each file it reports the errors, fixes or warnings, and the entities lost or
+   added against the original sample. By hand:
+   `python -I ../Mercator.Tests/Acad/audit.py <s4-samples.zip> <MERCATOR_S4_OUT dir> [--dwgread <dwgread>]`.
 4. **Public samples.** `Public_samples_round_trip` runs only with `MERCATOR_S4_SAMPLES=<dir>`, a folder of DXF and DWG
    files that are not committed. The ones S4 used are ACadSharp's own (MIT), from
    `https://github.com/DomCR/ACadSharp/tree/master/samples` (AutoCAD-written, R14–2018). It writes

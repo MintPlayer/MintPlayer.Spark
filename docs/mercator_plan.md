@@ -611,6 +611,30 @@ the stage (D25).
     - The library's suite and C#'s round trip with the public samples: all passed.
   - The corpus: 382 DWGs, 10,298 links; 353 written in their own version and read back, none lost or gained, no new
     report. 168 s, DWGs only.
+- 2026-12-02: independent audits. PRD §5.8.
+  - `IndependentAuditTests` (Mercator.Tests) writes every S4 sample to every target. `Acad/audit.py`, moved from
+    `spikes/s4`, then checks each file:
+    - each DXF: ezdxf's recover and auditor;
+    - each DWG: `dwgread`, twice. Without `-O` for the read's error bits, since with `-O` it reports the dump writer's
+      code. With `-O JSON` to count the entities against the sample.
+  - It skips without `MERCATOR_AUDIT_PYTHON` and `MERCATOR_DWGREAD`.
+  - CI's App suites job sets both, with no new job:
+    - ezdxf 1.4.3 in a venv;
+    - `dwgread` from `tools/ci/build-libredwg.sh`: GNU 0.15, pinned by SHA-256, static and read-only, the library and
+      `dwgread` only, cached by the script's hash. 292 s on 4 cores, against 15 min on 8 for the full default build.
+  - The Nx inputs carry both variables and the script.
+  - Fixed, our defects:
+    - a TRACE read as a SOLID (`Trace` is a `Solid` of its own type and name);
+    - the R2004+ metadata's section page amount, which is every page in the page map. All 334 R2004+ corpus DWGs say
+      so, and §5.6 had it 2 short.
+  - Known and open: dwgread's silent 0x40 on the PDF underlay, in every version (AutoCAD's twins have it too).
+  - Results: 294 files audited in 6 s, all passing, 5 of them as known. Before the fixes, 171 failed.
+  - Tests:
+    - `filewriter` (the amount, 14);
+    - goldens: `s4-written` (171 lines: every R2004+ DWG, and TRACE's R2000 and DXF files); `RoundTripCoverage`
+      unchanged.
+    - The library's suite: 156 passed. The C# round trip and the audit's DXF half pass; the DWG half ran in the
+      container.
 - **NEXT:**
   - ~~Me: decide the header repair from the counts (above), with the owner.~~ Repair on import (owner). The written
     files' golden regenerated (231 lines); `.gitattributes`/`.editorconfig` give `libs/mercator/cad/conformance` its
@@ -648,8 +672,10 @@ the stage (D25).
   - ~~Me, next: **the references to unknown objects**~~ Done (log 2026-12-02, "links to unknown objects"; PRD §5.7).
     MATERIAL and VISUALSTYLE stay opaque, not types (Stage 1 list).
   - ~~The Polyglot gaps~~: done in 0.10.11 (log 2026-12-01); the Stage 1 list had not been ticked.
-  - Me, next: **the CI audits**: ezdxf audits our DXF and LibreDWG's `dwgread` reads our DWG, as separate test tools
-    (D9, D1).
+  - ~~Me, next: **the CI audits**~~ Done (log 2026-12-02, "independent audits"; PRD §5.8). They found two defects of
+    ours, both fixed.
+  - Me, next: **the import worker** (Stage 1 list): a large import in a Web Worker, going up as one gzip'd replace,
+    with the speed and memory gate. A 780 MB DXF takes ~100 s and several GB at today's 7–9 MB/s.
   - ~~Me: commit and push the conformance batch.~~ Done, `e1656b600`. ~~The corpus DXFs' longest binary line.~~ 254 hexadecimal digits in
     all 2,381, as in the twins (PRD §5.6). ~~The #733 comment (113 files).~~ Posted (issuecomment-7338337137): the table style's
     CELLSTYLEMAP, which AutoCAD's R2010 DXF names from the style's extension dictionary
@@ -795,7 +821,10 @@ the stage (D25).
   - [x] ACadSharp's defects reported upstream: DomCR/ACadSharp#1434–#1439 and a comment on #1255 (PRD §5.3).
 - [x] Conformance: both builds read the S4 corpus to the same model and write it back identically. `AcadRoundTripTests`
       and its golden move onto our library, and the ACadSharp package reference goes (PRD §5.6, "Conformance").
-- [ ] CI: ezdxf audits our DXF and LibreDWG's `dwgread` reads our DWG, as separate test tools (D9, D1).
+- [x] CI: ezdxf audits our DXF and LibreDWG's `dwgread` reads our DWG, as separate test tools (D9, D1). In
+      `IndependentAuditTests` and `audit.py`, which run in the App suites job with no new job. They found TRACE read as
+      SOLID and the R2004+ section page amount 2 short, both fixed. The PDF underlay's silent 0x40 is known and open
+      (PRD §5.8).
 - [ ] Import in the browser (a Web Worker); a large import goes up as one gzip'd replace, and the server caps the
       decompressed size (D13).
 - [ ] Render every common entity type (PRD §6, Stage 1).

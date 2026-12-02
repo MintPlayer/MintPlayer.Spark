@@ -168,6 +168,29 @@ jobs:
         npm install -g pnpm@10.18.0 --ignore-scripts
         pipx install uv==0.13.1
 
+    # Mercator's independent audit (docs/mercator_PRD.md §5.8): Mercator.Tests' IndependentAuditTests write every S4
+    # sample to every target; ezdxf then audits the DXF files and LibreDWG's dwgread reads the DWG files. Without the two
+    # variables those tests skip. dwgread is built from the pinned GNU release, which ships source only (no distribution
+    # packages it), and cached by its build script. LibreDWG is GPL-3.0: a test tool, never linked or shipped.
+    - name: Mercator audit tools cache
+      id: libredwg
+      if: matrix.artifact == 'apps'
+      uses: actions/cache@v6
+      with:
+        path: ~/.mercator-audit/libredwg
+        key: libredwg-${{ runner.os }}-${{ hashFiles('tools/ci/build-libredwg.sh') }}
+
+    - name: Mercator audit tools
+      if: matrix.artifact == 'apps'
+      run: |
+        if [ "${{ steps.libredwg.outputs.cache-hit }}" != true ]; then
+          bash tools/ci/build-libredwg.sh "$HOME/.mercator-audit/libredwg"
+        fi
+        python3 -m venv "$RUNNER_TEMP/mercator-audit"
+        "$RUNNER_TEMP/mercator-audit/bin/pip" install -q -r apps/Mercator/Mercator.Tests/Acad/audit-requirements.txt
+        echo "MERCATOR_AUDIT_PYTHON=$RUNNER_TEMP/mercator-audit/bin/python" >> "$GITHUB_ENV"
+        echo "MERCATOR_DWGREAD=$HOME/.mercator-audit/libredwg/bin/dwgread" >> "$GITHUB_ENV"
+
     # Maven's own plugins come from Maven Central on a fresh runner (jvm.integration.test.ts's header); the artifacts
     # under test come from a file:// repository. A download that stalls hung the Maven test at vitest's 300 s on PR #694
     # (run 44337506945) and PR #704 (run 45091276261), so the plugins are cached. The key follows the jvm tests, which
