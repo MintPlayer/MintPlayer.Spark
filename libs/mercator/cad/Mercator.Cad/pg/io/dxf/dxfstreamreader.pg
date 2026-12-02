@@ -3,7 +3,9 @@
 // group (a code and its value) at a time; the group codes' value types are in objects/xrecord.pg.
 //
 // Where ACadSharp differs:
-// - The whole file is one Bytes buffer. The text reader finds each line in it and parses a code without decoding it.
+// - The file is a ByteSource, read a window at a time (D33): a line, a string or a value the window cuts is read again
+//   from its start, so it is always whole in one buffer. Offsets and the line count are 53-bit, so a file can pass
+//   2 GiB. The text reader finds each line in the window and parses a code without decoding it.
 // - The value is kept in a slot of its type, not boxed. The accessors convert as .NET's Convert does, except that a
 //   handle past 53 bits, which no handle of this library holds, throws, where ACadSharp reads it.
 // - Text before the first group: a UTF-8 byte order mark is skipped and the file is still read in the encoding given,
@@ -18,6 +20,7 @@ import { Encoding } from "std.encoding"
 import { Math } from "std.math"
 import "std.strings"
 import { GroupCodeValueType, groupCodeValueType } from "../../objects/xrecord"
+import { ByteSource } from "../bytesource"
 
 // DxfCode.Invalid, what a line that is not a number reads as.
 let dxfCodeInvalid: i32 = -9999
@@ -48,9 +51,10 @@ fn dxfByte(value: i32): u8 {
   return (u8)value
 }
 
-// DxfReader.IsBinary: whether the data start with the binary sentinel.
-fn isBinaryDxf(data: Bytes): bool {
+// DxfReader.IsBinary: whether the file starts with the binary sentinel.
+fn isBinaryDxf(source: ByteSource): bool {
   let length = dxfBinarySentinel.len()
+  let data = source.read(0, length)
   if data.length < length {
     return false
   }
@@ -75,18 +79,25 @@ fn joinChunks(chunks: List<Bytes>): Bytes {
 }
 
 // Where a reader is: the current group, and where the next one starts.
-record DxfReaderMark(next: i32, position: i32, code: i32, valueType: GroupCodeValueType, valueRaw: string,
+record DxfReaderMark(next: i53, position: i53, code: i32, valueType: GroupCodeValueType, valueRaw: string,
   kind: DxfValueKind, text: string, number: f64, integer: i32, long: i64, handle: i53, flag: bool, chunk: Bytes?)
 
 // DxfStreamReaderBase: the current group, and the conversions of its value.
 abstract class DxfStreamReader {
-  let data: Bytes
+  let source: ByteSource
+  // The file's length.
+  let size: i53
+  // How much to read at a time; more when one line is longer.
+  let window: i32
+  // The window: the file's bytes from dataStart.
+  var data: Bytes = Bytes(0)
+  var dataStart: i53 = 0
   let encoding: Encoding
   // DxfCode: the current group's code.
   var code: i32 = dxfCodeInvalid
   var valueType: GroupCodeValueType = GroupCodeValueType.None
   // The text reader's line count, the binary reader's byte position: where an error says it is.
-  var position: i32 = 0
+  var position: i53 = 0
   // The line the value was read from (ValueRaw); the binary reader's strings only.
   var valueRaw: string = ""
   // The value, in the slot of its kind.
@@ -98,13 +109,22 @@ abstract class DxfStreamReader {
   var handle: i53 = 0
   var flag: bool = false
   var chunk: Bytes? = null
-  // Where the next group starts in data.
-  var cursor: i32 = 0
+  // Where the next group starts in the file: the text reader's.
+  var cursor: i53 = 0
   private var shownText: string? = null
 
-  constructor(data: Bytes, encoding: Encoding) {
-    this.data = data
+  constructor(source: ByteSource, encoding: Encoding, window: i32) {
+    this.source = source
+    this.size = source.size()
+    this.window = window
     this.encoding = encoding
+  }
+
+  // The window from `offset`, with at least `need` bytes where the file has them.
+  fn fill(offset: i53, need: i32) {
+    let count = Math.min(this.size - offset, (i53)Math.max(this.window, need))
+    this.data = this.source.read(offset, (i32)count)
+    this.dataStart = offset
   }
 
   // Start: back to the first group.
@@ -141,10 +161,10 @@ abstract class DxfStreamReader {
     return this.valueAsString() == entry
   }
 
-  // Where the next group starts: the text reader's cursor, the binary reader's position.
-  open fn nextOffset(): i32 => this.cursor
+  // Where the next group starts in the file: the text reader's cursor, the binary reader's position.
+  open fn nextOffset(): i53 => this.cursor
 
-  open fn seekNext(offset: i32) {
+  open fn seekNext(offset: i53) {
     this.cursor = offset
   }
 
@@ -401,15 +421,18 @@ abstract class DxfStreamReader {
 
 // DxfTextReader: a code line, then a value line.
 class DxfTextReader : DxfStreamReader {
-  constructor(data: Bytes, encoding: Encoding) {
-    super(data, encoding)
-    this.cursor = dxfTextStart(data)
+  // Where the line lineEnd found starts in the window.
+  private var lineStart: i32 = 0
+
+  constructor(source: ByteSource, encoding: Encoding, window: i32) {
+    super(source, encoding, window)
+    this.cursor = dxfTextStart(source)
   }
 
   // Start, past a UTF-8 byte order mark.
   override fn start() {
     super.start()
-    this.cursor = dxfTextStart(this.data)
+    this.cursor = dxfTextStart(this.source)
   }
 
   override fn readNext() {
@@ -419,9 +442,8 @@ class DxfTextReader : DxfStreamReader {
 
   // A code: the line as an integer, with white space around it; anything else is Invalid.
   override fn readCode(): i32 {
-    let start = this.cursor
-    let end = this.lineEnd(start)
-    let parsed = parseDxfInteger(this.data, start, end)
+    let end = this.lineEnd()
+    let parsed = parseDxfInteger(this.data, this.lineStart, end)
     if parsed == null {
       this.position += 1
       return dxfCodeInvalid
@@ -430,9 +452,8 @@ class DxfTextReader : DxfStreamReader {
   }
 
   override fn readStringLine(): string {
-    let start = this.cursor
-    let end = this.lineEnd(start)
-    this.valueRaw = this.encoding.decodeRange(this.data, start, end - start)
+    let end = this.lineEnd()
+    this.valueRaw = this.encoding.decodeRange(this.data, this.lineStart, end - this.lineStart)
     return this.valueRaw
   }
 
@@ -474,31 +495,48 @@ class DxfTextReader : DxfStreamReader {
     return bytes
   }
 
-  // StreamReader.ReadLine: the line runs to a CR, an LF or a CRLF, which the next line starts after. Past the end of
-  // the data there is no line, where StreamReader returns null and ACadSharp throws reading on.
-  private fn lineEnd(start: i32): i32 {
-    let length = this.data.length
-    if start >= length {
+  // StreamReader.ReadLine: the line at the cursor runs to a CR, an LF or a CRLF, which the next line starts after. Past
+  // the end of the file there is no line, where StreamReader returns null and ACadSharp throws reading on. The line's
+  // end in the window is returned and its start is in lineStart; a line the window cuts, or whose CR it cuts from an
+  // LF, is read again from its start into a window with room for it.
+  private fn lineEnd(): i32 {
+    let start = this.cursor
+    if start >= this.size {
       throw Error("The DXF file ends before its EOF, at line ${this.position}.")
     }
-    var end = start
-    while end < length {
-      let b = this.data[end]
-      if b == 10u8 || b == 13u8 {
-        break
+    var need = 0
+    while true {
+      if start < this.dataStart || start - this.dataStart + (i53)need > (i53)this.data.length ||
+        start - this.dataStart >= (i53)this.data.length {
+        this.fill(start, need)
       }
-      end += 1
-    }
-    var next = end
-    if next < length {
-      if this.data[next] == 13u8 && next + 1 < length && this.data[next + 1] == 10u8 {
-        next += 2
-      } else {
-        next += 1
+      let from = (i32)(start - this.dataStart)
+      let length = this.data.length
+      let whole = this.dataStart + (i53)length >= this.size
+      var end = from
+      while end < length {
+        let b = this.data[end]
+        if b == 10u8 || b == 13u8 {
+          break
+        }
+        end += 1
       }
+      if !whole && (end >= length - 1) {
+        need = Math.max(2 * (length - from), 64)
+        continue
+      }
+      var next = end
+      if next < length {
+        if this.data[next] == 13u8 && next + 1 < length && this.data[next + 1] == 10u8 {
+          next += 2
+        } else {
+          next += 1
+        }
+      }
+      this.lineStart = from
+      this.cursor = this.dataStart + (i53)next
+      return end
     }
-    this.cursor = next
-    return end
   }
 }
 
@@ -548,82 +586,132 @@ fn parseDxfInteger(data: Bytes, start: i32, end: i32): i32? {
 fn isDxfWhiteSpace(b: u8): bool => b == 32u8 || (b >= 9u8 && b <= 13u8)
 
 // Where a text DXF's first group starts: past a UTF-8 byte order mark.
-fn dxfTextStart(data: Bytes): i32 {
+fn dxfTextStart(source: ByteSource): i53 {
+  let data = source.read(0, 3)
   if data.length >= 3 && data[0] == 0xEFu8 && data[1] == 0xBBu8 && data[2] == 0xBFu8 {
     return 3
   }
   return 0
 }
 
-// DxfBinaryReader: little-endian codes and values after the 22-byte sentinel.
+// DxfBinaryReader: little-endian codes and values after the 22-byte sentinel. The reader runs over the window, so the
+// file offset is dataStart plus its position.
 open class DxfBinaryReader : DxfStreamReader {
-  let reader: BinaryReader
+  var reader: BinaryReader = BinaryReader(Bytes(0))
 
-  constructor(data: Bytes, encoding: Encoding) {
-    super(data, encoding)
-    this.reader = BinaryReader(data)
-    this.reader.position = 22
+  constructor(source: ByteSource, encoding: Encoding, window: i32) {
+    super(source, encoding, window)
+    this.dataStart = 22
     this.position = 22
   }
 
   // Start, past the sentinel.
   override fn start() {
     super.start()
-    this.reader.position = 22
+    this.seekNext(22)
     this.position = 22
   }
 
   override fn readNext() {
     super.readNext()
-    this.position = this.reader.position
+    this.position = this.nextOffset()
   }
 
-  override fn nextOffset(): i32 => this.reader.position
+  override fn nextOffset(): i53 => this.dataStart + (i53)this.reader.position
 
-  override fn seekNext(offset: i32) {
-    this.reader.position = offset
+  override fn seekNext(offset: i53) {
+    if offset >= this.dataStart && offset <= this.dataStart + (i53)this.data.length {
+      this.reader.position = (i32)(offset - this.dataStart)
+      return
+    }
+    this.data = Bytes(0)
+    this.dataStart = offset
+    this.reader = BinaryReader(this.data)
   }
 
-  override fn readCode(): i32 => (i32)this.reader.readI16()
+  // `count` bytes at the position, in the window: read again from the position when the window cuts them. Where the
+  // file ends first, the read that follows throws, as it did on the whole file.
+  fn ensure(count: i32) {
+    if this.reader.position + count > this.data.length {
+      this.fill(this.nextOffset(), count)
+      this.reader = BinaryReader(this.data)
+    }
+  }
+
+  override fn readCode(): i32 {
+    this.ensure(2)
+    return (i32)this.reader.readI16()
+  }
 
   // A NUL-terminated string in the file's encoding.
   override fn readStringLine(): string {
-    let start = this.reader.position
-    var end = start
-    while this.data[end] != 0u8 {
-      end += 1
+    var need = 0
+    while true {
+      if need > 0 {
+        this.ensure(need)
+      }
+      let start = this.reader.position
+      var end = start
+      while end < this.data.length && this.data[end] != 0u8 {
+        end += 1
+      }
+      if end < this.data.length {
+        this.valueRaw = this.encoding.decodeRange(this.data, start, end - start)
+        this.reader.position = end + 1
+        return this.valueRaw
+      }
+      if this.dataStart + (i53)this.data.length >= this.size {
+        throw Error("Index was outside the bounds of the array.")
+      }
+      need = Math.max(2 * (end - start), 64)
     }
-    this.valueRaw = this.encoding.decodeRange(this.data, start, end - start)
-    this.reader.position = end + 1
-    return this.valueRaw
   }
 
-  override fn lineAsBool(): bool => this.reader.readU8() > 0u8
+  override fn lineAsBool(): bool {
+    this.ensure(1)
+    return this.reader.readU8() > 0u8
+  }
 
-  override fn lineAsDouble(): f64 => this.reader.readF64()
+  override fn lineAsDouble(): f64 {
+    this.ensure(8)
+    return this.reader.readF64()
+  }
 
-  override fn lineAsShort(): i32 => (i32)this.reader.readI16()
+  override fn lineAsShort(): i32 {
+    this.ensure(2)
+    return (i32)this.reader.readI16()
+  }
 
-  override fn lineAsInt(): i32 => this.reader.readI32()
+  override fn lineAsInt(): i32 {
+    this.ensure(4)
+    return this.reader.readI32()
+  }
 
-  override fn lineAsLong(): i64 => this.reader.readI64()
+  override fn lineAsLong(): i64 {
+    this.ensure(8)
+    return this.reader.readI64()
+  }
 
   // A length byte, then that many bytes.
   override fn lineAsBinaryChunk(): Bytes {
+    this.ensure(1)
     let length = (i32)this.reader.readU8()
+    this.ensure(length)
     return this.reader.readBytes(length)
   }
 }
 
 // DxfBinaryReaderAC1009: R12's binary DXF, whose codes are a byte, or 255 and a short.
 class DxfBinaryReaderAC1009 : DxfBinaryReader {
-  constructor(data: Bytes, encoding: Encoding) {
-    super(data, encoding)
+  constructor(source: ByteSource, encoding: Encoding, window: i32) {
+    super(source, encoding, window)
   }
 
   override fn readCode(): i32 {
+    this.ensure(1)
     let code = (i32)this.reader.readU8()
     if code == 255 {
+      this.ensure(2)
       return (i32)this.reader.readI16()
     }
     return code

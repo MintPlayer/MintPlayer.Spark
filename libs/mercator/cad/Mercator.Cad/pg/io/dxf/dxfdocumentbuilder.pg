@@ -13,6 +13,7 @@ import { List } from "std.collections"
 import { ACadVersion } from "../../types"
 import { CadDictionary } from "../../cadobject"
 import { Entity } from "../../entities/entity"
+import { TableEntity } from "../../entities/tableentity"
 import { Seqend } from "../../entities/insert"
 import { AttributeEntity } from "../../entities/text"
 import { Vertex } from "../../entities/polyline"
@@ -41,6 +42,18 @@ class DxfDocumentBuilder : CadDocumentBuilder {
 
   // BuildDocument: a *Model_Space record when the file has none, then the shared steps.
   override fn buildDocument() {
+    this.buildHead()
+    this.finishHead()
+  }
+
+  // Up to the objects' build. An import's head pass (D33) stops here: its entities pass builds the entities, which
+  // the whole read builds with the objects, before finishHead.
+  fn buildHead() {
+    this.buildObjects()
+    this.ownByStubs()
+  }
+
+  private fn buildObjects() {
     let modelSpace = this.modelSpaceTemplate ?? this.addModelSpace()
     this.createMissingHandles()
     for entity in this.modelSpaceEntities {
@@ -53,11 +66,35 @@ class DxfDocumentBuilder : CadDocumentBuilder {
       this.assignOwner(template)
     }
     super.buildDocument()
+  }
+
+  // What follows the entities' build: the header's names and the missing tables, which take the handles after any
+  // layer or line type an entity made.
+  fn finishHead() {
     this.repairHeaderNames()
     this.handleMissingTables()
     if (i32)this.version >= (i32)ACadVersion.AC1024 {
       this.applyRoundTripTables()
     }
+  }
+
+  // The entities pass (D33): a table's round-trip content as buildDocument applies it, from R2010.
+  override fn finishEntity(entity: Entity) {
+    super.finishEntity(entity)
+    if entity is TableEntity table {
+      if (i32)this.version >= (i32)ACadVersion.AC1024 {
+        this.applyRoundTripTable(table)
+      }
+    }
+  }
+
+  // The record of the ENTITIES section's entities that name no owner, once the head pass has built the document.
+  fn modelSpaceRecord(): BlockRecord? {
+    let template = this.modelSpaceTemplate
+    if template == null {
+      return null
+    }
+    return template.blockRecord
   }
 
   // BlockRecord.ModelSpace, for a file without one; its layout is not kept (see blockrecord.pg).

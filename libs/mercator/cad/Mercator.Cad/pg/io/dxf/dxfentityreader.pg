@@ -111,7 +111,7 @@ import {
   CadEntityTemplate, CadHatchTemplate,
   CadInsertTemplate, CadLeaderTemplate, CadMLeaderLineTemplate, CadMLeaderTemplate, CadMLineTemplate,
   CadModelerGeometryTemplate, CadPolyLineTemplate, CadShapeTemplate, CadTableEntityTemplate, CadTextEntityTemplate,
-  CadToleranceTemplate, CadUnderlayTemplate, CadViewportTemplate, CadWipeoutBaseTemplate
+  CadToleranceTemplate, CadUnderlayTemplate, CadViewportTemplate, CadWipeoutBaseTemplate, EntityPass, streamedEntity
 } from "../documentbuilder"
 import { DxfClassMap, DxfMap, DxfValue, dxfClassMap } from "./dxfmap"
 import {
@@ -252,8 +252,22 @@ abstract class DxfEntityReaderBase : DxfSectionReaderBase {
     super(reader, builder)
   }
 
-  // readEntity: the entity at the reader's 0 group, up to the next 0 group; null for one that is dropped.
+  // readEntity: the entity at the reader's 0 group, up to the next 0 group; null for one that is dropped. The head pass
+  // of an import (D33) finds its class and handle and passes the rest over, with what it would report: the entities
+  // pass reads it.
   fn readEntity(): CadEntityTemplate? {
+    if this.builder.pass != EntityPass.Head {
+      return this.readEntityOfName()
+    }
+    this.builder.muted = true
+    try {
+      return this.readEntityOfName()
+    } finally {
+      this.builder.muted = false
+    }
+  }
+
+  private fn readEntityOfName(): CadEntityTemplate? {
     this.currentSubclass = ""
     let name = this.reader.valueAsString()
     if name == "ATTRIB" {
@@ -440,7 +454,10 @@ abstract class DxfEntityReaderBase : DxfSectionReaderBase {
     if name == tableDxfName {
       let table = TableEntity()
       let template = CadTableEntityTemplate(table)
-      this.builder.tableEntities.add(table)
+      // An import applies a table's round trip as it builds it (D33).
+      if this.builder.pass == EntityPass.All {
+        this.builder.tableEntities.add(table)
+      }
       return this.readEntityCodes(template, table, tableEntityDxfMap, () => this.readTableCodes(template, table))
     }
     return this.readUnknownEntity(name)
@@ -740,6 +757,17 @@ abstract class DxfEntityReaderBase : DxfSectionReaderBase {
   // every entity has. A reader that sets lockPointer has read on to the group to take next.
   fn readEntityCodes<T: Entity>(template: CadEntityTemplate, entity: T, map: DxfMap<T>,
     readCode: () => bool): CadEntityTemplate {
+    if this.builder.pass == EntityPass.Head && streamedEntity(entity) {
+      // The head pass (D33) takes the handle only.
+      this.reader.readNext()
+      while this.reader.code != 0 {
+        if this.reader.code == 5 {
+          entity.handle = this.reader.valueAsHandle()
+        }
+        this.reader.readNext()
+      }
+      return template
+    }
     this.reader.readNext()
     while this.reader.code != 0 {
       if !readCode() {

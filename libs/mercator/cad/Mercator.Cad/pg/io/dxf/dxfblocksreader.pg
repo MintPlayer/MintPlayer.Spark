@@ -7,7 +7,7 @@
 import "std.strings"
 import { NotificationType } from "../notification"
 import { Block, BlockEnd, BlockRecord, blockModelSpaceName, blockPaperSpaceName } from "../../blocks/blockrecord"
-import { CadBlockEntityTemplate, CadBlockRecordTemplate, CadEntityTemplate } from "../documentbuilder"
+import { CadBlockEntityTemplate, CadBlockRecordTemplate, CadEntityTemplate, EntityPass } from "../documentbuilder"
 import { blockDxfMap, blockEndDxfMap } from "./dxfmaps"
 import { DxfDocumentBuilder } from "./dxfdocumentbuilder"
 import { DxfStreamReader } from "./dxfstreamreader"
@@ -29,8 +29,13 @@ class DxfBlockSectionReader : DxfEntityReaderBase {
           throw Error("Unexpected token at the BLOCKS table: ${this.reader.valueAsString()}")
         }
       } catch (e: Error) {
-        this.builder.notify(NotificationType.Error,
-          "Error while reading a block at line ${this.reader.position}: ${e.message}")
+        // The entities pass reads a block's BLOCK quietly: the head pass reported what fails in it.
+        if this.builder.pass == EntityPass.Entities {
+          this.builder.muted = false
+        } else {
+          this.builder.notify(NotificationType.Error,
+            "Error while reading a block at line ${this.reader.position}: ${e.message}")
+        }
         while !(this.reader.code == 0
           && (this.reader.valueAsString() == "ENDSEC" || this.reader.valueAsString() == "BLOCK")) {
           this.reader.readNext()
@@ -40,7 +45,13 @@ class DxfBlockSectionReader : DxfEntityReaderBase {
   }
 
   // readBlock: the BLOCK, its record by name or handle (one is made when there is none), its entities, its ENDBLK.
+  // An import's passes (D33) send the entities to the stream: the head pass reads the rest, and the entities pass reads
+  // the BLOCK only to find its record again, quietly and changing nothing, and passes the ENDBLK over.
   private fn readBlock() {
+    let pass = this.builder.pass
+    if pass == EntityPass.Entities {
+      this.builder.muted = true
+    }
     this.reader.readNext()
     let block = Block(null)
     let template = CadBlockEntityTemplate(block)
@@ -58,7 +69,9 @@ class DxfBlockSectionReader : DxfEntityReaderBase {
         if blockRecord == null {
           let found = this.builder.blockRecords.get(name)
           if found != null {
-            found.blockEntity = block
+            if pass != EntityPass.Entities {
+              found.blockEntity = block
+            }
             blockRecord = found
           } else {
             this.builder.notify(NotificationType.Warning,
@@ -69,7 +82,9 @@ class DxfBlockSectionReader : DxfEntityReaderBase {
         if blockRecord == null {
           let found = this.builder.cadObject(this.reader.valueAsHandle()) as BlockRecord
           if found != null {
-            found.blockEntity = block
+            if pass != EntityPass.Entities {
+              found.blockEntity = block
+            }
             blockRecord = found
           } else {
             this.builder.notify(NotificationType.Warning,
@@ -84,8 +99,12 @@ class DxfBlockSectionReader : DxfEntityReaderBase {
       this.reader.readNext()
     }
     var recordTemplate: CadBlockRecordTemplate? = null
+    // The entities pass finds the record the head pass found or made; without one, the block's entities are orphans.
+    let section = blockRecord
     let known = blockRecord
-    if known == null {
+    if known == null && pass == EntityPass.Entities {
+      recordTemplate = null
+    } else if known == null {
       let created = BlockRecord(name)
       created.blockEntity = block
       let createdTemplate = CadBlockRecordTemplate(created)
@@ -102,14 +121,21 @@ class DxfBlockSectionReader : DxfEntityReaderBase {
     }
     let target = blockRecord ?? BlockRecord(name)
     let owner = recordTemplate ?? CadBlockRecordTemplate(target)
-    owner.blockEntityTemplate = template
+    if pass == EntityPass.Entities {
+      this.builder.muted = false
+    } else {
+      owner.blockEntityTemplate = template
+    }
     while this.reader.valueAsString() != "ENDBLK" {
+      let mark = this.builder.pendingCount()
       var entityTemplate: CadEntityTemplate? = null
       try {
         entityTemplate = this.readEntity()
       } catch (e: Error) {
-        this.builder.notify(NotificationType.Error,
-          "Error while reading a block with name ${target.name} at line ${this.reader.position}: ${e.message}")
+        if pass != EntityPass.Head {
+          this.builder.notify(NotificationType.Error,
+            "Error while reading a block with name ${target.name} at line ${this.reader.position}: ${e.message}")
+        }
         while this.reader.code != 0 {
           this.reader.readNext()
         }
@@ -118,12 +144,30 @@ class DxfBlockSectionReader : DxfEntityReaderBase {
       if read == null {
         continue
       }
+      if pass == EntityPass.Head {
+        this.builder.addTemplate(read)
+        continue
+      }
+      if pass == EntityPass.Entities {
+        this.builder.streamEntity(read, section, mark)
+        continue
+      }
       this.builder.addTemplate(read)
       if read.ownerHandle == null {
         owner.referenceTemplates.add(read)
       } else if !this.addToOwner(read) {
         this.builder.orphanTemplates.add(read)
       }
+    }
+    if pass == EntityPass.Entities {
+      // The head pass read the ENDBLK.
+      if this.reader.code == 0 {
+        this.reader.readNext()
+      }
+      while this.reader.code != 0 {
+        this.reader.readNext()
+      }
+      return
     }
     this.readBlockEnd(target.blockEnd)
     this.builder.addTemplate(template)

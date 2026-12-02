@@ -23,6 +23,7 @@
 //   style finds its data, header and title cell styles by name through toUpper, where ACadSharp ignores case by
 //   OrdinalIgnoreCase.
 import "std.strings"
+import { Bytes } from "std.binary"
 import { List, Map, Set } from "std.collections"
 import { ObjectType } from "../types"
 import { CadFileDataStorage, acdsAsmDataColumn, acdsIdColumn } from "../datastorage"
@@ -76,6 +77,34 @@ import { ImageDefinition, ImageDefinitionReactor } from "../objects/imagedefinit
 import { UnderlayDefinition } from "../objects/underlaydefinition"
 import { Block, BlockEnd, BlockRecord, blockAnonymousPrefix, blockModelSpaceName, blockPaperSpaceName } from "../blocks/blockrecord"
 import { CadDocument } from "../document"
+
+// How a reader takes the entities (docs/mercator_PRD.md D33; not in ACadSharp). All reads every entity into the
+// document. An import reads the file twice instead, so that it holds the head and one entity at a time, never the
+// drawing:
+// - Head: everything but the entities, whose groups the reader passes over. Each is told to the stream as an empty
+//   object of the class it would have, with its handle, so that a stub of that class can stand in for it.
+// - Entities: only the entities, each built against the head with what it owns, then handed to the stream with its
+//   block record and its place in that record's list, and let go. A reference to another entity is a stub.
+enum EntityPass {
+  All = 0,
+  Head = 1,
+  Entities = 2
+}
+
+// Where an import's two passes send the entities (D33).
+interface EntityStream {
+  // The head pass passed over this entity: an empty object of its class, with its handle.
+  fn skipped(entity: Entity);
+  // An object of the entity's class with its handle, standing in for an entity read in the other pass; null for a
+  // handle the head pass found no entity with.
+  fn stub(handle: i53): CadObject?;
+  // The entities pass built this entity, with what it owns. It joins `owner`'s list at `place`, which the stream sets:
+  // the entity is not added to the list.
+  fn entity(entity: Entity, owner: BlockRecord, place: i32);
+}
+
+// Whether a pass streams the entity: every entity but a block's BLOCK and ENDBLK, which are its record's, in the head.
+fn streamedEntity(entity: Entity): bool => !(entity is Block) && !(entity is BlockEnd)
 
 // The subclass marker of every table (DxfSubclassMarker.Table), which a duplicate entry's error names.
 let tableSubclassMarker: string = "AcDbSymbolTable"
@@ -1934,6 +1963,13 @@ class CadGroupTemplate : CadTemplate {
     for handle in this.handles {
       let template = builder.entityTemplate(handle)
       if template == null {
+        // An import's head pass (D33): the entity's stub, which the entities pass's entity stands for.
+        let stub = if builder.pass == EntityPass.Head { builder.cadObject(handle) } else { null }
+        if stub is Entity streamed {
+          this.group.entities.add(streamed)
+          builder.reactAfterBuild(handle, this.group)
+          continue
+        }
         builder.notify(NotificationType.Warning,
           "Entity with handle ${handle} not found for group ${this.group.handle}")
         continue
@@ -2109,6 +2145,33 @@ open class CadDocumentBuilder {
   private let tableEntryTemplates: List<CadTemplate> = List<CadTemplate>()
   private let objectTemplates: List<CadTemplate> = List<CadTemplate>()
   private let unassignedTemplates: List<CadTemplate> = List<CadTemplate>()
+  // The pass (D33) and where it sends the entities; All reads them into the document, as ACadSharp does.
+  var pass: EntityPass = EntityPass.All
+  var stream: EntityStream? = null
+  // While the head pass reads an entity, its notifications are dropped: the entities pass reads it and raises them.
+  var muted: bool = false
+  // The entities pass: the templates read since the last group was handed on, in the order read, and the group's top
+  // entity with the block record whose list it joins.
+  private var pending: List<CadTemplate> = List<CadTemplate>()
+  private var pendingTop: CadEntityTemplate? = null
+  private var pendingOwner: BlockRecord? = null
+  // The next place in each block record's list, by the record's handle.
+  private let places: Map<i53, i32> = Map<i53, i32>()
+  // The data storage's ACIS data by the modeler geometry's handle, made when the entities pass first needs it.
+  private var acisData: Map<i53, Bytes>? = null
+  // Handles for what has none (createMissingHandles). The head pass counts the entities without one that it passes
+  // over, and notes, for each object without one, how many it had passed; the entities pass hands out the handles left
+  // between them.
+  private var unassignedAfter: List<i53> = List<i53>()
+  private var skippedWithoutHandle: i53 = 0
+  private var missingBase: i53 = 0
+  private var missingAfter: List<i53> = List<i53>()
+  private var missingPassed: i32 = 0
+  private var streamedWithoutHandle: i53 = 0
+  // What the head pass gave a stub as owner (ownByStubs), by the stub's handle, and the groups each entity is to take
+  // as reactors.
+  private let stubOwned: Map<i53, List<CadTemplate>> = Map<i53, List<CadTemplate>>()
+  private var groupReactors: Map<i53, List<CadObject>> = Map<i53, List<CadObject>>()
 
   constructor(document: CadDocument, notifications: List<Notification>) {
     this.document = document
@@ -2116,11 +2179,23 @@ open class CadDocumentBuilder {
   }
 
   fn notify(type: NotificationType, message: string) {
+    if this.muted {
+      return
+    }
     this.notifications.add(Notification(type, message))
   }
 
   // AddTemplate: a template read; one without a handle, or with a handle read before, waits for createMissingHandles.
+  // A pass of an import (D33) takes the entities itself.
   fn addTemplate(template: CadTemplate) {
+    if this.pass != EntityPass.All {
+      if template is CadEntityTemplate entityTemplate {
+        if streamedEntity(entityTemplate.entity) {
+          this.addStreamed(entityTemplate)
+          return
+        }
+      }
+    }
     if this.addToMap(template) == false {
       return
     }
@@ -2139,6 +2214,7 @@ open class CadDocumentBuilder {
 
   // TryGetCadObject: the object with the handle; null for none and for 0. An unknown entity or object is found too, as
   // it is kept (opaque.pg); ACadSharp's returns null for it.
+  // In a pass of an import (D33), an entity the other pass reads is the stream's stub of it.
   fn cadObject(handle: i53?): CadObject? {
     let key = handle ?? 0
     if key == 0 {
@@ -2146,9 +2222,266 @@ open class CadDocumentBuilder {
     }
     let template = this.templates.get(key)
     if template == null {
+      let stream = this.stream
+      if stream != null && this.pass != EntityPass.All {
+        return stream.stub(key)
+      }
       return null
     }
     return template.cadObject
+  }
+
+  // A pass of an import (D33) takes an entity. The head pass tells the stream its class and handle, and moves the seed
+  // past the handle as addToMap would. The entities pass holds it, findable by its handle, until its group is handed
+  // on. One without a handle gets the one the whole read gives it (createMissingHandles); one with a handle read before
+  // gets the next.
+  private fn addStreamed(template: CadEntityTemplate) {
+    let handle = template.entity.handle
+    if this.pass == EntityPass.Head {
+      let stream = this.stream
+      if handle == 0 {
+        this.skippedWithoutHandle += 1
+      } else if stream != null {
+        stream.skipped(template.entity)
+      }
+      if handle > this.initialHandSeed {
+        this.initialHandSeed = handle
+      }
+      return
+    }
+    if handle != 0 && this.templates.has(handle) {
+      this.notify(NotificationType.Warning, "Repeated handle found ${handle}.")
+      template.entity.handle = this.nextHandle()
+    } else if handle == 0 {
+      template.entity.handle = this.nextMissingHandle()
+    }
+    this.templates.set(template.entity.handle, template)
+    this.pending.add(template)
+  }
+
+  // The entities pass (D33): where the entity the section read goes. One that names no owner joins `section`'s list
+  // (model space for the ENTITIES section, the block's record for a block's). One that names a block record, or a
+  // block's BLOCK, joins that record's. One that names the insert or polyline before it is that one's attribute or
+  // vertex. Anything else is an orphan, as ACadSharp's builder leaves it: in no list. `mark` is how many templates were
+  // pending before the section read this entity: those are the group before it, which is built and handed on when
+  // this entity starts a group of its own.
+  fn streamEntity(template: CadEntityTemplate, section: BlockRecord?, mark: i32) {
+    let ownerHandle = template.ownerHandle
+    var owner: BlockRecord? = section
+    if ownerHandle != null {
+      owner = null
+      let found = this.template(ownerHandle)
+      if found is CadBlockRecordTemplate recordTemplate {
+        owner = recordTemplate.blockRecord
+      } else if found is CadBlockEntityTemplate block {
+        owner = this.recordOfBlock(block.cadObject)
+      } else if found is CadInsertTemplate insert {
+        this.addTemplate(template)
+        insert.addOwnedHandle(template.entity.handle)
+        return
+      } else if found is CadPolyLineTemplate polyline {
+        this.addTemplate(template)
+        polyline.addOwnedHandle(template.entity.handle)
+        return
+      } else if found == null {
+        this.notify(NotificationType.Warning,
+          "Owner ${ownerHandle} not found for ${template.entity.objectName()} with handle ${template.entity.handle}")
+      }
+    }
+    let joins = owner
+    if joins == null {
+      // An orphan: its templates go with the group before it, which drops it.
+      this.addTemplate(template)
+      return
+    }
+    this.handOn(mark)
+    this.addTemplate(template)
+    this.pendingTop = template
+    this.pendingOwner = joins
+  }
+
+  // The entities pass (D33): how many templates are pending, the mark streamEntity takes.
+  fn pendingCount(): i32 => this.pending.count
+
+  // The entities pass (D33): the last group built and handed on, at the end of a section.
+  fn finishEntities() {
+    this.handOn(this.pending.count)
+    // What names an entity the entities pass never built as its owner is left without one, as the whole read leaves it.
+    let left = List<i53>()
+    for handle in this.stubOwned.keys() {
+      left.add(handle)
+    }
+    for handle in left {
+      this.releaseStubOwned(handle)
+    }
+    this.groupReactors = Map<i53, List<CadObject>>()
+  }
+
+  // The head pass (D33), after the head's build: what names an entity as its owner (an extension dictionary) is owned
+  // by the entity's stub until the entities pass builds the entity. The import encodes the entities as they come, and
+  // a record's cell follows its owners.
+  fn ownByStubs() {
+    let stream = this.stream
+    if stream == null {
+      return
+    }
+    for handle in this.templates.keys() {
+      let template = this.templates.get(handle)
+      if template == null {
+        continue
+      }
+      let ownerHandle = template.ownerHandle ?? 0
+      if template.cadObject.owner != null || ownerHandle == 0 || this.templates.has(ownerHandle) {
+        continue
+      }
+      let stub = stream.stub(ownerHandle)
+      if stub != null {
+        template.cadObject.owner = stub
+        let known = this.stubOwned.get(ownerHandle)
+        if known != null {
+          known.add(template)
+        } else {
+          let owned = List<CadTemplate>()
+          owned.add(template)
+          this.stubOwned.set(ownerHandle, owned)
+        }
+      }
+    }
+  }
+
+  // Just before the entity is built: what its stub owns is ownerless again, so the entity claims it as the whole read's
+  // does, and what it doesn't claim stays ownerless.
+  private fn releaseStubOwned(handle: i53) {
+    let owned = this.stubOwned.get(handle)
+    if owned == null {
+      return
+    }
+    for template in owned {
+      let owner = template.cadObject.owner
+      if owner != null && owner.handle == handle {
+        template.cadObject.owner = null
+      }
+    }
+    this.stubOwned.remove(handle)
+  }
+
+  // The head pass (D33): a head object that adds itself to an entity's reactors (a group) does so once the entities
+  // pass has built the entity.
+  fn reactAfterBuild(handle: i53, reactor: CadObject) {
+    let known = this.groupReactors.get(handle)
+    if known != null {
+      known.add(reactor)
+    } else {
+      let reactors = List<CadObject>()
+      reactors.add(reactor)
+      this.groupReactors.set(handle, reactors)
+    }
+  }
+
+  // The entities pass (D33), at its end: what buildDataStorage warns about, the data whose geometry none of the
+  // entities was.
+  fn finishDataStorage() {
+    let data = this.acisDataByHandle()
+    for handle in data.keys() {
+      this.notify(NotificationType.Warning, "ModelerGeometry with handle ${handle} not found in the document")
+    }
+  }
+
+  // The group of the templates before `end`: each built in the order read, as buildDocument builds them, then its top
+  // entity handed to the stream at its record's next place, and the group let go.
+  private fn handOn(end: i32) {
+    if end == 0 {
+      return
+    }
+    let group = List<CadTemplate>()
+    let rest = List<CadTemplate>()
+    for i in 0..this.pending.count {
+      if i < end {
+        group.add(this.pending[i])
+      } else {
+        rest.add(this.pending[i])
+      }
+    }
+    this.pending = rest
+    for template in group {
+      this.releaseStubOwned(template.cadObject.handle)
+    }
+    for template in group {
+      template.build(this)
+    }
+    for template in group {
+      if template is CadEntityTemplate entityTemplate {
+        this.finishEntity(entityTemplate.entity)
+      }
+    }
+    let top = this.pendingTop
+    let owner = this.pendingOwner
+    this.pendingTop = null
+    this.pendingOwner = null
+    let stream = this.stream
+    if top != null && owner != null && stream != null {
+      let place = this.places.get(owner.handle) ?? 0
+      this.places.set(owner.handle, place + 1)
+      top.entity.owner = owner
+      stream.entity(top.entity, owner, place)
+    }
+    for template in group {
+      this.templates.remove(template.cadObject.handle)
+    }
+  }
+
+  // What buildDocument's later steps do for each entity, done as the entities pass builds it (D33): a modeler
+  // geometry's ACIS data from the data storage (buildDataStorage). A format's builder adds its own.
+  open fn finishEntity(entity: Entity) {
+    let reactors = this.groupReactors.get(entity.handle)
+    if reactors != null {
+      for reactor in reactors {
+        entity.addReactor(reactor)
+      }
+      this.groupReactors.remove(entity.handle)
+    }
+    if entity is ModelerGeometry geometry {
+      let byHandle = this.acisDataByHandle()
+      let data = byHandle.get(geometry.handle)
+      if data != null {
+        geometry.acisData = data
+        byHandle.remove(geometry.handle)
+      }
+    }
+  }
+
+  private fn acisDataByHandle(): Map<i53, Bytes> {
+    let known = this.acisData
+    if known != null {
+      return known
+    }
+    let created = Map<i53, Bytes>()
+    let storage = this.dataStorage
+    if storage != null {
+      for item in storage.records {
+        let idColumn = item.columns.get(acdsIdColumn)
+        let dataColumn = item.columns.get(acdsAsmDataColumn)
+        if idColumn == null || dataColumn == null {
+          continue
+        }
+        let data = dataColumn.data
+        if data != null {
+          created.set(idColumn.handle, data)
+        }
+      }
+    }
+    this.acisData = created
+    return created
+  }
+
+  // The block record whose BLOCK this is.
+  private fn recordOfBlock(block: CadObject): BlockRecord? {
+    for entry in this.blockRecords.entries() {
+      if entry.blockEntity == block {
+        return entry
+      }
+    }
+    return null
   }
 
   // TryGetObjectTemplate<CadTemplate>: the template with the handle; null for none and for 0.
@@ -2303,7 +2636,7 @@ open class CadDocumentBuilder {
     }
   }
 
-  private fn applyRoundTripTable(table: TableEntity) {
+  fn applyRoundTripTable(table: TableEntity) {
     let content = tableRoundTripReference(table, 360) as TableContent
     let geometry = tableRoundTripReference(table, 361) as TableGeometry
     if content == null {
@@ -2366,12 +2699,14 @@ open class CadDocumentBuilder {
     let handle = template.cadObject.handle
     if handle == 0 {
       this.unassignedTemplates.add(template)
+      this.unassignedAfter.add(this.skippedWithoutHandle)
       return false
     }
     if this.templates.has(handle) {
       this.notify(NotificationType.Warning, "Repeated handle found ${handle}.")
       template.cadObject.handle = 0
       this.unassignedTemplates.add(template)
+      this.unassignedAfter.add(this.skippedWithoutHandle)
       return false
     }
     if handle > this.initialHandSeed {
@@ -2503,13 +2838,35 @@ open class CadDocumentBuilder {
     return handle
   }
 
-  // createMissingHandles: each object without a handle gets the one after the highest.
+  // createMissingHandles: each object without a handle gets the one after the highest, in the order read. An import's
+  // head pass (D33) leaves a handle between them for each entity without one that it passed over, which the entities
+  // pass gives that entity (nextMissingHandle), so the handles are the whole read's.
   fn createMissingHandles() {
-    for template in this.unassignedTemplates {
-      template.cadObject.handle = this.initialHandSeed + 1
+    let base = this.initialHandSeed
+    var assigned: i53 = 0
+    for i in 0..this.unassignedTemplates.count {
+      let template = this.unassignedTemplates[i]
+      template.cadObject.handle = base + 1 + assigned + this.unassignedAfter[i]
+      assigned += 1
       this.addTemplate(template)
     }
+    this.missingBase = base
+    this.missingAfter = this.unassignedAfter
+    if this.skippedWithoutHandle > 0 && base + assigned + this.skippedWithoutHandle > this.initialHandSeed {
+      this.initialHandSeed = base + assigned + this.skippedWithoutHandle
+    }
     this.unassignedTemplates.clear()
+    this.unassignedAfter = List<i53>()
+  }
+
+  // The entities pass (D33): the handle createMissingHandles left for the next entity without one.
+  private fn nextMissingHandle(): i53 {
+    let index = this.streamedWithoutHandle
+    while this.missingPassed < this.missingAfter.count && this.missingAfter[this.missingPassed] <= index {
+      this.missingPassed += 1
+    }
+    this.streamedWithoutHandle += 1
+    return this.missingBase + 1 + index + (i53)this.missingPassed
   }
 
   // RegisterTables: the document takes the tables read.

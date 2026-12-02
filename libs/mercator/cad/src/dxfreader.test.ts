@@ -2,18 +2,23 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import {
   ACadVersion,
+  ByteSource,
+  CadDocument,
   CadHeader,
   DwgFileReader,
   DxfClassCollection,
   DxfValue,
   Notification,
   NotificationType,
+  encodeRecords,
   headerVariable,
   headerVariableNames,
   readDxf,
+  readDxfFrom,
 } from './index';
 
 const text = (lines: string[]) => new TextEncoder().encode(lines.join('\r\n') + '\r\n');
+const acadHeader = ['  0', 'SECTION', '  2', 'HEADER', '  9', '$ACADVER', '  1', 'AC1015', '  0', 'ENDSEC'];
 
 // The HEADER section of an ASCII DXF: each $VARIABLE's group values, numbers parsed (handles from hex).
 function readDxfHeader(source: string): Map<string, (number | string)[]> {
@@ -386,5 +391,87 @@ describe('DXF reader (dxfreader.pg, TypeScript build)', () => {
       expect(fromDxf, twin).toEqual(fromDwg);
     }
     expect(mismatches).toEqual([]);
+  });
+
+  // D33: the import reads a file a window at a time (bytesource.pg). A window as small as a byte cuts every line, CRLF
+  // and binary value somewhere, and the reader must read them again whole.
+  describe('through a window', () => {
+    // A source that counts its reads, giving copies, as a Blob's slices are.
+    class Slices implements ByteSource {
+      reads = 0;
+      constructor(private readonly bytes: Uint8Array) {}
+      size(): number {
+        return this.bytes.length;
+      }
+      read(offset: number, count: number): Uint8Array {
+        this.reads++;
+        return this.bytes.slice(offset, offset + count);
+      }
+    }
+    const read = (bytes: Uint8Array, window: number) => {
+      const source = new Slices(bytes);
+      return { ...readDxfFrom(source, window), reads: source.reads };
+    };
+    const recordsOf = (document: CadDocument): string => {
+      const encoded = encodeRecords(document);
+      return JSON.stringify([encoded.document, [...encoded.records]]);
+    };
+    const same = (bytes: Uint8Array, windows: number[]) => {
+      const whole = readDxf(bytes);
+      for (const window of windows) {
+        const cut = read(bytes, window);
+        expect(recordsOf(cut.document), `window ${window}`).toBe(recordsOf(whole.document));
+        expect(messages(cut.notifications), `window ${window}`).toEqual(messages(whole.notifications));
+      }
+    };
+
+    it('reads every line whole, whatever the window cuts', () => {
+      const long = 'x'.repeat(300);
+      const bytes = new Uint8Array([
+        // A byte order mark, then CRLF lines, one of them longer than every window below, and a lone LF and CR.
+        0xef, 0xbb, 0xbf,
+        ...text([
+          ...acadHeader,
+          '  0', 'SECTION', '  2', 'TABLES',
+          '  0', 'TABLE', '  2', 'LAYER', '  5', '2', '330', '0', '100', 'AcDbSymbolTable', ' 70', '1',
+          '  0', 'LAYER', '  5', '10', '330', '2', '100', 'AcDbSymbolTableRecord', '100', 'AcDbLayerTableRecord',
+          '  2', `Walls${long}`, ' 70', '0', ' 62', '3',
+          '  0', 'ENDTAB',
+          '  0', 'ENDSEC',
+        ]),
+        ...new TextEncoder().encode('  0\nSECTION\r  2\r\nENTITIES\r\n'),
+        ...text([
+          '  0', 'LINE', '  5', '20', '330', '1F', '100', 'AcDbEntity', '  8', `Walls${long}`,
+          '100', 'AcDbLine', ' 10', '1.5', ' 20', '2.5', ' 30', '0', ' 11', '3', ' 21', '4', ' 31', '0',
+          '  0', 'ENDSEC',
+          '  0', 'EOF',
+        ]),
+      ]);
+      same(bytes, [1, 2, 3, 5, 7, 64, 4096]);
+      expect(readDxf(bytes).document.layers.get(`Walls${long}`)?.color.index).toBe(3);
+    });
+
+    it('reads a window at a time, not the file at once', () => {
+      const lines: string[] = [...acadHeader, '  0', 'SECTION', '  2', 'ENTITIES'];
+      for (let i = 0; i < 2000; i++) {
+        lines.push('  0', 'POINT', '  5', (0x100 + i).toString(16), '100', 'AcDbEntity', '  8', '0');
+        lines.push('100', 'AcDbPoint', ' 10', `${i}`, ' 20', `${-i}`, ' 30', '0');
+      }
+      lines.push('  0', 'ENDSEC', '  0', 'EOF');
+      const bytes = text(lines);
+      const { document, reads } = read(bytes, 4096);
+      expect(document.modelSpace()!.entities.length).toBe(2000);
+      // The header is looked for from the start twice (the encoding, then the section), then the file is read once.
+      expect(reads).toBeLessThan((3 * bytes.length) / 4096 + 10);
+    });
+
+    it.skipIf(!samples)('reads the samples, ASCII and binary, as from the whole file', () => {
+      for (const twin of twins) {
+        for (const kind of ['ascii', 'binary']) {
+          // A plain Uint8Array: a Buffer's slices are Buffers, which the records do not store.
+          same(new Uint8Array(readFileSync(join(samples!, `sample_${twin}_${kind}.dxf`))), [7, 1000]);
+        }
+      }
+    });
   });
 });

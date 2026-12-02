@@ -2,14 +2,15 @@
 // binary, into a document.
 //
 // Where ACadSharp differs:
-// - The whole file is one Bytes buffer, and the notifications come back with the document, in the order they were
-//   raised; ACadSharp reads a stream and raises them as events.
+// - The file is a ByteSource, read a window at a time (bytesource.pg), and the notifications come back with the
+//   document, in the order they were raised; ACadSharp reads a stream and raises them as events.
 // - A header variable whose values the next variable cuts short keeps its value, with the warning. ACadSharp sets a
 //   one-value variable to 0, false or null there, and warns for a point.
 // - The unsupported-version error names the version as ACadSharp's enum prints it, AC1009.
 // - A date or a duration is rounded to the millisecond, where ACadSharp truncates (wholeDaysAndMilliseconds).
 import { Bytes } from "std.binary"
 import { List } from "std.collections"
+import { ByteSource, BytesSource } from "../bytesource"
 import { Encoding } from "std.encoding"
 import { cp1252 } from "std.encoding.cp1252"
 import { MetaMember } from "std.meta"
@@ -27,13 +28,15 @@ import { CodePage, codePageFromName, findEncoding } from "../../text/codepages"
 import { Notification, NotificationType } from "../notification"
 import { DxfValue, headerVariable } from "./dxfmap"
 import { DxfDocumentBuilder } from "./dxfdocumentbuilder"
+import { EntityPass, EntityStream } from "../documentbuilder"
 import { DxfTablesSectionReader } from "./dxftablesreader"
 import { DxfBlockSectionReader } from "./dxfblocksreader"
 import { DxfEntitiesSectionReader } from "./dxfentitiesreader"
 import { DxfObjectsSectionReader } from "./dxfobjectsreader"
 import { DxfAcdsDataSectionReader } from "./dxfacdsdatareader"
 import {
-  DxfBinaryReader, DxfBinaryReaderAC1009, DxfStreamReader, DxfTextReader, DxfValueKind, dxfByte, isBinaryDxf
+  DxfBinaryReader, DxfBinaryReaderAC1009, DxfReaderMark, DxfStreamReader, DxfTextReader, DxfValueKind, dxfByte,
+  isBinaryDxf
 } from "./dxfstreamreader"
 
 // What readDxf gives: the document, and what was reported while reading it.
@@ -41,25 +44,38 @@ record DxfReadResult(document: CadDocument, notifications: List<Notification>)
 
 // readDxf: the drawing in `data`. Throws for a file it cannot read at all: an unsupported version, a group that is
 // not one.
-fn readDxf(data: Bytes): DxfReadResult {
-  let reader = DxfReader(data)
+fn readDxf(data: Bytes): DxfReadResult => readDxfFrom(BytesSource(data), data.length)
+
+// readDxfFrom: the drawing in `source`, read `window` bytes at a time.
+fn readDxfFrom(source: ByteSource, window: i32): DxfReadResult {
+  let reader = DxfReader(source, window)
   let document = reader.read()
   return DxfReadResult(document, reader.notifications)
 }
 
+// streamDxf: an import's read of the drawing in `source` (D33): the document without its entities, which go to
+// `stream` one at a time (DxfReader.readStreaming).
+fn streamDxf(source: ByteSource, window: i32, stream: EntityStream): DxfReadResult {
+  let reader = DxfReader(source, window)
+  let document = reader.readStreaming(stream)
+  return DxfReadResult(document, reader.notifications)
+}
+
 class DxfReader {
-  let data: Bytes
+  let source: ByteSource
+  let window: i32
   let notifications: List<Notification> = List<Notification>()
   private var stream: DxfStreamReader? = null
   private var version: ACadVersion = ACadVersion.Unknown
   private var encoding: Encoding? = null
 
-  constructor(data: Bytes) {
-    this.data = data
+  constructor(source: ByteSource, window: i32) {
+    this.source = source
+    this.window = window
   }
 
   // IsBinary.
-  fn isBinary(): bool => isBinaryDxf(this.data)
+  fn isBinary(): bool => isBinaryDxf(this.source)
 
   // Read: the sections in the order the file has them, up to EOF, then the document built from what they held. A
   // TABLE outside the TABLES section (a non-standard file) is read where it is.
@@ -67,6 +83,43 @@ class DxfReader {
     let document = CadDocument()
     let reader = this.streamReader()
     let builder = DxfDocumentBuilder(this.version, document, this.notifications)
+    this.readSections(document, builder)
+    builder.buildDocument()
+    builder.buildDataStorage()
+    return document
+  }
+
+  // An import's two passes (D33): the head pass reads every section, passing the entities over, and builds the
+  // document without them; the entities pass reads the BLOCKS and ENTITIES sections again and sends each entity to
+  // the stream, built against the head. The document returned holds no entity of a block record's list.
+  fn readStreaming(stream: EntityStream): CadDocument {
+    let document = CadDocument()
+    let reader = this.streamReader()
+    let builder = DxfDocumentBuilder(this.version, document, this.notifications)
+    builder.stream = stream
+    builder.pass = EntityPass.Head
+    let sections = this.readSections(document, builder)
+    builder.buildHead()
+    builder.pass = EntityPass.Entities
+    for section in sections {
+      reader.reset(section)
+      if reader.valueAsString() == "BLOCKS" {
+        DxfBlockSectionReader(reader, builder).read()
+      } else {
+        DxfEntitiesSectionReader(reader, builder).read()
+      }
+    }
+    builder.finishEntities()
+    builder.finishHead()
+    builder.finishDataStorage()
+    return document
+  }
+
+  // The sections in the order the file has them, up to EOF. A TABLE outside the TABLES section (a non-standard file)
+  // is read where it is. The BLOCKS and ENTITIES sections are marked at their names, for the entities pass.
+  private fn readSections(document: CadDocument, builder: DxfDocumentBuilder): List<DxfReaderMark> {
+    let reader = this.streamReader()
+    let marks = List<DxfReaderMark>()
     let orphanTables = List<DxfTablesSectionReader>()
     while reader.valueAsString() != "EOF" {
       if reader.valueAsString() == "TABLE" {
@@ -97,9 +150,13 @@ class DxfReader {
       } else if section == "TABLES" {
         DxfTablesSectionReader(this.goToSection("TABLES"), builder).read()
       } else if section == "BLOCKS" {
-        DxfBlockSectionReader(this.goToSection("BLOCKS"), builder).read()
+        let blocks = this.goToSection("BLOCKS")
+        marks.add(blocks.mark())
+        DxfBlockSectionReader(blocks, builder).read()
       } else if section == "ENTITIES" {
-        DxfEntitiesSectionReader(this.goToSection("ENTITIES"), builder).read()
+        let entities = this.goToSection("ENTITIES")
+        marks.add(entities.mark())
+        DxfEntitiesSectionReader(entities, builder).read()
       } else if section == "OBJECTS" {
         DxfObjectsSectionReader(this.goToSection("OBJECTS"), builder).read()
       } else if section == "ACDSDATA" {
@@ -109,9 +166,7 @@ class DxfReader {
       }
       reader.readNext()
     }
-    builder.buildDocument()
-    builder.buildDataStorage()
-    return document
+    return marks
   }
 
   // ReadHeader: each variable the header holds; the others are skipped.
@@ -245,9 +300,10 @@ class DxfReader {
   // later are UTF-8; before them $DWGCODEPAGE names the code page.
   private fn getReader(): DxfStreamReader {
     this.version = ACadVersion.Unknown
-    let binary = isBinaryDxf(this.data)
+    let binary = isBinaryDxf(this.source)
     // Past the sentinel, R13 and later start with a two-byte code 0; R12 and earlier with a one-byte code, then text.
-    let ac1009 = binary && this.data.length > 23 && this.data[23] != 0u8
+    let first = this.source.read(0, 24)
+    let ac1009 = binary && first.length > 23 && first[23] != 0u8
     let probe = this.createReader(binary, ac1009)
     if !probe.find("HEADER") {
       this.notify("Header section not found, using a generic reader.", NotificationType.Warning)
@@ -285,11 +341,11 @@ class DxfReader {
     let encoding = this.encoding ?? Encoding.ascii()
     if binary {
       if ac1009 {
-        return DxfBinaryReaderAC1009(this.data, encoding)
+        return DxfBinaryReaderAC1009(this.source, encoding, this.window)
       }
-      return DxfBinaryReader(this.data, encoding)
+      return DxfBinaryReader(this.source, encoding, this.window)
     }
-    return DxfTextReader(this.data, encoding)
+    return DxfTextReader(this.source, encoding, this.window)
   }
 
   // getListedEncoding, with its warning when there is no such encoding.

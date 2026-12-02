@@ -5,7 +5,7 @@
 // message (a notification has no exception attached), and the reader goes on from the next 0 group, as ACadSharp's
 // Failsafe default does.
 import { NotificationType } from "../notification"
-import { CadEntityTemplate } from "../documentbuilder"
+import { CadEntityTemplate, EntityPass } from "../documentbuilder"
 import { DxfDocumentBuilder } from "./dxfdocumentbuilder"
 import { DxfStreamReader } from "./dxfstreamreader"
 import { DxfEntityReaderBase } from "./dxfentityreader"
@@ -15,22 +15,35 @@ class DxfEntitiesSectionReader : DxfEntityReaderBase {
     super(reader, builder)
   }
 
-  // Read: each entity until ENDSEC, into its owner, model space, or the orphans the builder places.
+  // Read: each entity until ENDSEC, into its owner, model space, or the orphans the builder places. An import's passes
+  // (D33) send them to the stream instead: the head pass tells it each entity's class, the entities pass each entity.
   override fn read() {
+    let pass = this.builder.pass
     this.reader.readNext()
     while this.reader.valueAsString() != "ENDSEC" {
+      let mark = this.builder.pendingCount()
       var template: CadEntityTemplate? = null
       try {
         template = this.readEntity()
       } catch (e: Error) {
-        this.builder.notify(NotificationType.Error,
-          "Error while reading an entity at line ${this.reader.position}: ${e.message}")
+        if pass != EntityPass.Head {
+          this.builder.notify(NotificationType.Error,
+            "Error while reading an entity at line ${this.reader.position}: ${e.message}")
+        }
         while this.reader.code != 0 {
           this.reader.readNext()
         }
       }
       let read = template
       if read == null {
+        continue
+      }
+      if pass == EntityPass.Head {
+        this.builder.addTemplate(read)
+        continue
+      }
+      if pass == EntityPass.Entities {
+        this.builder.streamEntity(read, this.builder.modelSpaceRecord(), mark)
         continue
       }
       this.builder.addTemplate(read)

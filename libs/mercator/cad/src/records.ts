@@ -29,7 +29,7 @@
 //   upgrades older records on load. conformance/records-schema.golden.txt lists every stored class's members and
 //   defaults and every variant stored, and the test fails on a change that comes without both.
 import * as library from './index';
-import { BlockRecord } from './generated/blocks/blockrecord';
+import { Block, BlockEnd, BlockRecord } from './generated/blocks/blockrecord';
 import { CadObject } from './generated/cadobject';
 import { CadDocument } from './generated/document';
 import { Entity } from './generated/entities/entity';
@@ -454,6 +454,100 @@ function isAbstract(stored: StoredClass): boolean {
 
 const handleKey = (handle: number): string => handle.toString(16).toUpperCase();
 
+// A part of a document that an import encodes on its own (D33): which referred objects are its records, where its
+// entity stands, and what it refers to outside itself.
+interface Part {
+  admits(object: CadObject): boolean;
+  placeOf(object: CadObject): number | undefined;
+  outside(object: CadObject): void;
+}
+
+// Whether two references name one object: the same object, or the same handle. An import's head pass builds what an
+// entity owns before the entity, owned by the entity's stub, which the entities pass's entity then stands for.
+const sameObject = (a: CadObject | null, b: CadObject | null): boolean =>
+  a === b || (a !== null && b !== null && a.handle !== 0 && a.handle === b.handle);
+
+// Whether an object is the head's (D33): no entity of a block record owns it, through whatever owns it in between. A
+// block's BLOCK and ENDBLK are its record's.
+function inHead(object: CadObject): boolean {
+  let at: CadObject | null = object;
+  for (let hops = 0; at !== null && hops < 64; hops++, at = at.owner) {
+    if (at instanceof BlockRecord) return true;
+    if (at instanceof Entity && !(at instanceof Block) && !(at instanceof BlockEnd)) return false;
+  }
+  return true;
+}
+
+/**
+ * An import's records, part by part (D33): each entity as the entities pass hands it on, with what travels with it,
+ * then the head, once every entity has gone by. Together they are the records {@link encodeRecords} gives for the
+ * whole document, with the same places.
+ */
+export class PartEncoder {
+  // The head's objects that entities referred to, which the head stores even where no head member reaches them.
+  private readonly reached = new Map<string, CadObject>();
+
+  constructor(private readonly shapes?: RecordShapes) {}
+
+  /** An entity's records: the entity at its place, and every record that travels with it. */
+  entity(entity: Entity, place: number): [handle: string, record: RecordObject][] {
+    // The part's objects by handle. What the head pass built (an extension dictionary, an unknown object's references)
+    // may hold a stub of one of them, which stands for it: a reference, not a record of its own.
+    const members = new Map<number, CadObject>([[entity.handle, entity]]);
+    const context = new Encoding(true, this.shapes, {
+      // What the entity owns, through whatever owns it in between, and the entities it owns (an insert's attributes).
+      admits: (object) => {
+        const member = members.get(object.handle);
+        if (member !== undefined) return member === object;
+        for (let at: CadObject | null = object, hops = 0; at !== null && hops < 64; hops++, at = at.owner) {
+          if (members.has(at.handle)) {
+            members.set(object.handle, object);
+            return true;
+          }
+          if (at instanceof BlockRecord) return false;
+        }
+        return false;
+      },
+      placeOf: (object) => (object === entity ? place : undefined),
+      outside: (object) => {
+        if (object.handle !== 0 && inHead(object)) this.reached.set(handleKey(object.handle), object);
+      },
+    });
+    context.root(entity);
+    const records: [string, RecordObject][] = [];
+    for (let i = 0; i < context.queue.length; i++) {
+      const object = context.queue[i];
+      records.push([handleKey(object.handle), context.encodeObject(object, true)]);
+    }
+    return records;
+  }
+
+  /** The head: the document's own members, and every record of the head that they or the entities reach. */
+  head(document: CadDocument): EncodedRecords {
+    const context = new Encoding(true, this.shapes, { admits: inHead, placeOf: () => undefined, outside: () => undefined });
+    const head = context.encode(document) as RecordObject;
+    // Checked again: an entity may have referred to an object before the object's owner, an entity met later, was
+    // built (an extension dictionary takes its owner from the entity's build).
+    for (const object of this.reached.values()) if (inHead(object)) context.root(object);
+    function* records(): Generator<[string, RecordObject]> {
+      for (let i = 0; i < context.queue.length; i++) {
+        const object = context.queue[i];
+        yield [handleKey(object.handle), context.encodeObject(object, true)];
+      }
+    }
+    return { schema: recordSchema, document: head, records: records() };
+  }
+}
+
+/** A stub (D33): an object of the stored class, with only its handle, standing in for one stored elsewhere. */
+export function stubOf(className: string, handle: number): CadObject {
+  const stored = storedClassNamed(className);
+  if (!stored.isObject) throw new Error(`A ${className} has no handle: it cannot stand in for a record.`);
+  const stub = stored.create() as CadObject;
+  stub.handle = handle;
+  return stub;
+}
+
 class Encoding {
   readonly queue: CadObject[] = [];
   private readonly objects = new Map<string, CadObject>();
@@ -468,7 +562,20 @@ class Encoding {
   // collect: an object with a handle becomes a record, and one without is stored in place. Defaults are encoded without
   // it: their objects are new ones, with handle 0, which no document holds, and each stands as {"$h": "0"}. A stored
   // object never equals that, so it is never left out for one.
-  constructor(private readonly collect: boolean, private readonly shapes?: RecordShapes) {}
+  // part: an import's part (D33); without one, every object reached is a record.
+  constructor(private readonly collect: boolean, private readonly shapes?: RecordShapes, private readonly part?: Part) {}
+
+  // A record to encode, as though a member referred to it.
+  root(object: CadObject): void {
+    const key = handleKey(object.handle);
+    const known = this.objects.get(key);
+    if (known === undefined) {
+      this.objects.set(key, object);
+      this.queue.push(object);
+    } else if (known !== object) {
+      throw new Error(`A ${storedClassOf(known).name} and a ${storedClassOf(object).name} both have handle ${key}.`);
+    }
+  }
 
   encode(value: unknown): RecordValue {
     switch (typeof value) {
@@ -524,7 +631,7 @@ class Encoding {
     const result: RecordObject = { $t: stored.name };
     if (isRecord) {
       this.holder = value as CadObject;
-      const place = this.placeOf(value as CadObject);
+      const place = this.part !== undefined ? this.part.placeOf(value as CadObject) : this.placeOf(value as CadObject);
       if (place !== undefined) result['$k'] = place;
     }
     const members = value as Record<string, unknown>;
@@ -563,12 +670,10 @@ class Encoding {
   private reference(object: CadObject): RecordValue {
     const key = handleKey(object.handle);
     if (this.collect) {
-      const known = this.objects.get(key);
-      if (known === undefined) {
-        this.objects.set(key, object);
-        this.queue.push(object);
-      } else if (known !== object) {
-        throw new Error(`A ${storedClassOf(known).name} and a ${storedClassOf(object).name} both have handle ${key}.`);
+      if (this.part !== undefined && !this.part.admits(object)) {
+        this.part.outside(object);
+      } else {
+        this.root(object);
       }
       if (this.member !== 'owner' && this.mayLeaveCell(object)) return { $h: key, $t: storedClassOf(object).name };
     }
@@ -579,7 +684,7 @@ class Encoding {
   // entity owns, and it neither owns the holder nor is owned by it.
   private mayLeaveCell(target: CadObject): boolean {
     const holder = this.holder;
-    if (holder !== null && (target.owner === holder || holder.owner === target)) return false;
+    if (holder !== null && (sameObject(target.owner, holder) || sameObject(holder.owner, target))) return false;
     let at: CadObject | null = target;
     for (let hops = 0; at !== null && hops < 64; hops++, at = at.owner) {
       if (at instanceof Entity) return true;
