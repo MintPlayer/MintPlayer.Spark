@@ -1187,6 +1187,26 @@ ACadSharp recorded at the code:
 - **The classes.** Written whole, each twin's classes are AutoCAD's in its order, each counting the objects of its name
   in the written file (R2000 has no count); no twin needs a class added.
 
+**ACDSDATA.** `io/dxf/dxfacdsdatawriter.pg` writes the data storage from R2013, when some entity has ACIS data. The
+document keeps no data storage, so the section is made from the block records' 3D solids, regions and bodies, as
+ACadSharp's `CreateDataStorage` makes it. Decisions, each a departure from ACadSharp recorded at the code:
+- **The schemas are AutoCAD's.** The thumbnails' schema is 0 and the ACIS data's 1, then the four attribute schemas
+  2 to 5. Each data schema has its four attribute records (101 ACDSRECORD: treated as object data and legacy, naming
+  the schema in 95; indexable and handle, naming the ID property in 1), and the handle attribute's schema has flags 1
+  and 284 1. ACadSharp numbers the ACIS data's schema 5, after the attribute schemas, and writes no attribute records:
+  its writer throws for one.
+- **The records come in the order of the block records' entities.** AutoCAD's twins have them in an order the model
+  does not keep (D65, D6A, D69, where the entities come D65, D69, D6A). The reader keys them by handle.
+- **The thumbnails' records are not written.** The model does not keep them (sample_AC1032's, of handle 22).
+
+**Evidence:**
+- **Group by group.** In the R2013 and R2018 twins, our schemas equal AutoCAD's (93 groups), and each solid's and
+  region's record equals AutoCAD's record of its handle (`dxfwriter.test.ts`).
+- **Read back the same document.** The splice test now splices ACDSDATA as well in those two twins, and finds no
+  differences: the three geometries' ACIS data read back from our section.
+- **Left out where it does not belong.** A new document has no ACIS data, so no section in R2010 or R2018; the R2010
+  twin, whose solids hold their data in the entity, gets none either.
+
 
 ## 6. Scope by stage
 

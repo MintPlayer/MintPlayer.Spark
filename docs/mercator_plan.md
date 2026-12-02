@@ -408,6 +408,12 @@ the stage (D25).
     table objects with AutoCAD's group for group; the classes test checks each class's count against the file.
   - Checks: pass: the writer, document, objects, DWG object reader, entities, reader, tables and map tests; `tsc`;
     `dotnet build`. The splice probe finds no differences in all six versions.
+- 2026-12-02: the DXF writer's ACDSDATA. PRD §5.5, "ACDSDATA".
+  - `dxfacdsdatawriter.pg`: from R2013, the ACIS data of the solids, regions and bodies, in AutoCAD's schemas.
+    ACadSharp numbers them otherwise and writes no attribute records.
+  - Tests (`dxfwriter.test.ts`, 14 tests): the splice test splices ACDSDATA too; a new test compares the section with
+    AutoCAD's group for group.
+  - Checks: pass: the writer tests; `tsc`; `dotnet build`.
 - **NEXT:**
   - Me: the DXF reader's remaining sections, in ACadSharp's order (`DxfReader.read`, `DxfSectionReaderBase` and its
     subclasses, `DxfDocumentBuilder`):
@@ -433,7 +439,7 @@ the stage (D25).
        - b. ~~The MULTILEADER's context data (`CONTEXT_DATA{`, `LEADER{`, `LEADER_LINE{`) in AutoCAD's order.~~ Done
          (log above).
        - c. ~~The ACAD_TABLE's cells; then the splice test compares both again.~~ Done (log above); the rest is #733.
-    4. ~~OBJECTS, with `UpdateDxfClasses` and `UpdateImageReactors`.~~ Done (log above). Then ACDSDATA.
+    4. ~~OBJECTS, with `UpdateDxfClasses` and `UpdateImageReactors`; then ACDSDATA.~~ Done (log above).
     5. Each twin written whole and read back to the same model.
     Then the DWG writer.
   - The owner: S13 on a phone (PRD §9 item 8), when they are ready.

@@ -395,11 +395,11 @@ describe('DXF writer (dxfwriter.pg, TypeScript build)', () => {
       const original = readDxf(file);
       const written = writeDxf(original.document);
       expect(written.notifications, twin).toEqual([]);
-      // AutoCAD's file with our TABLES, BLOCKS, ENTITIES and OBJECTS in place of its own.
+      // AutoCAD's file with our TABLES, BLOCKS, ENTITIES, OBJECTS and, from R2013, ACDSDATA in place of its own.
       let spliced: Uint8Array = file;
-      for (const name of ['TABLES', 'BLOCKS', 'ENTITIES', 'OBJECTS']) {
-        spliced = spliceSection(spliced, written.data, name);
-      }
+      const sections = ['TABLES', 'BLOCKS', 'ENTITIES', 'OBJECTS'];
+      if (twin === 'AC1027' || twin === 'AC1032') sections.push('ACDSDATA');
+      for (const name of sections) spliced = spliceSection(spliced, written.data, name);
       const back = readDxf(spliced);
       const ours = shownNotifications(back.notifications);
       const theirs = shownNotifications(original.notifications);
@@ -457,6 +457,48 @@ describe('DXF writer (dxfwriter.pg, TypeScript build)', () => {
         '92 0']);
       expect(ours[1], twin).toEqual([...theirs[1].slice(0, flagged), '91 0', ...theirs[1].slice(flagged + 6)]);
     }
+  });
+
+  // The R2013 and R2018 twins' data storage: AutoCAD's schemas group for group, and each solid's or region's record as
+  // AutoCAD's of its handle. AutoCAD's also has a thumbnail's record (handle 22), which the model does not keep.
+  it.skipIf(!samples)('writes the ACIS data storage as AutoCAD does', () => {
+    const acdsData = (data: Uint8Array) => {
+      const lines = decode(data).split('\r\n');
+      const groups: string[] = [];
+      let inside = false;
+      for (let i = 0; i + 1 < lines.length; i += 2) {
+        const code = lines[i].trim();
+        const value = lines[i + 1].trim();
+        if (code === '2' && value === 'ACDSDATA') inside = true;
+        else if (inside && code === '0' && value === 'ENDSEC') break;
+        else if (inside) groups.push(`${code} ${/^-?\d+$/.test(value) && code !== '320' ? Number(value) : value}`);
+      }
+      const first = groups.indexOf('0 ACDSRECORD');
+      const records = new Map<string, string[]>();
+      for (const record of groups.slice(first + 1).join('\n').split('\n0 ACDSRECORD\n')) {
+        const lines = record.split('\n');
+        records.set(lines.find(g => g.startsWith('320 '))!, lines);
+      }
+      return { schemas: groups.slice(0, first), records };
+    };
+    for (const twin of ['AC1027', 'AC1032']) {
+      const file = readFileSync(join(samples!, `sample_${twin}_ascii.dxf`));
+      const theirs = acdsData(file);
+      const ours = acdsData(writeDxf(readDxf(file).document).data);
+      expect(ours.schemas, twin).toEqual(theirs.schemas);
+      expect(ours.schemas.length, twin).toBe(93);
+      expect([...ours.records.keys()], twin).toEqual(['320 D65', '320 D69', '320 D6A']);
+      expect([...theirs.records.keys()], twin).toEqual(['320 22', '320 D65', '320 D6A', '320 D69']);
+      for (const [handle, record] of ours.records) expect(record, `${twin} ${handle}`).toEqual(theirs.records.get(handle));
+    }
+    // No ACIS data, no section; before R2013 the entity holds it.
+    for (const version of [ACadVersion.AC1024, ACadVersion.AC1032]) {
+      const document = new CadDocument();
+      document.header.version = version;
+      expect(decode(writeDxf(document).data).includes('ACDSDATA'), String(version)).toBe(false);
+    }
+    const document = readDxf(readFileSync(join(samples!, 'sample_AC1024_ascii.dxf'))).document;
+    expect(decode(writeDxf(document).data).includes('ACDSDATA')).toBe(false);
   });
 
   // What the twins' multileaders do not have: AutoCAD's layout from the DXF reference, the readers' as the DWG's.

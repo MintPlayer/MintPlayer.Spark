@@ -1,0 +1,130 @@
+// ACadSharp's DxfAcdsDataSectionWriter, with CadDocument.CreateDataStorage and CadFileDataStorage's schemas
+// (IO/DXF/DxfStreamWriter/DxfAcdsDataSectionWriter.cs, CadDocument.cs and DataStorage/CadFileDataStorage.cs @4ef6c6a,
+// MIT; see libs/mercator/cad/NOTICE.md): the ACDSDATA section from R2013 (AC1027), the inverse of its reader
+// (dxfacdsdatareader.pg). It holds the ACIS data of the 3D solids, regions and bodies, one record each, keyed by the
+// entity's handle. The document keeps no data storage (../../datastorage.pg), so the section is made from the entities,
+// and it is left out when no entity has ACIS data.
+//
+// Where ACadSharp differs:
+// - The schemas are AutoCAD's, as the R2013 and R2018 twins have them: in AutoCAD's order (the thumbnails' 0 and the
+//   ACIS data's 1, then the attribute schemas 2 to 5), each data schema with its four attribute records (101
+//   ACDSRECORD), and the handle attribute's flags 1 and 284 1. ACadSharp numbers the ACIS data's schema 5 after the
+//   attribute schemas, and writes no attribute records: its writer throws for one.
+// - The records come in the order of the block records' entities. AutoCAD's twins have them in an order the model does
+//   not keep (D65, D6A, D69, where the entities come D65, D69, D6A); the reader keys them by handle.
+// - The thumbnails' records are not written: the model does not keep them (sample_AC1032's of handle 22).
+import { List } from "std.collections"
+import "std.strings"
+import { CadDocument } from "../../document"
+import { ModelerGeometry } from "../../entities/modelergeometry"
+import { Notification } from "../notification"
+import { DxfWriterConfiguration } from "../writerconfiguration"
+import { DxfStreamWriter } from "./dxfstreamwriter"
+import { DxfObjectHolder, DxfSectionWriterBase } from "./dxfsectionwriter"
+
+// The schema of the ACIS data, as AutoCAD numbers it.
+let acdsAsmDataSchemaIndex: i32 = 1
+
+class DxfAcdsDataSectionWriter : DxfSectionWriterBase {
+  let geometries: List<ModelerGeometry>
+
+  constructor(writer: DxfStreamWriter, document: CadDocument, holder: DxfObjectHolder,
+    configuration: DxfWriterConfiguration, notifications: List<Notification>, geometries: List<ModelerGeometry>) {
+    super(writer, document, holder, configuration, notifications)
+    this.geometries = geometries
+  }
+
+  override fn sectionName(): string => "ACDSDATA"
+
+  // The section's versions (70, 71), the schemas, then a record of each geometry's ACIS data.
+  override fn writeSection() {
+    let writer = this.writer
+    writer.writeShort(70, 2i16)
+    writer.writeShort(71, 8i16)
+    this.writeDataSchema(0, "AcDb_Thumbnail_Schema", "Thumbnail_Data")
+    this.writeDataSchema(acdsAsmDataSchemaIndex, "AcDb3DSolid_ASM_Data", "ASM_Data")
+    this.writeAttributeSchema(2, "AcDbDs::TreatedAsObjectDataSchema", "AcDbDs::TreatedAsObjectData", 1, 0)
+    this.writeAttributeSchema(3, "AcDbDs::LegacySchema", "AcDbDs::Legacy", 1, 0)
+    this.writeAttributeSchema(4, "AcDbDs::IndexedPropertySchema", "AcDs:Indexable", 1, 0)
+    this.writeAttributeSchema(5, "AcDbDs::HandleAttributeSchema", "AcDbDs::HandleAttribute", 7, 1)
+    writer.writeShort(284, 1i16)
+    for geometry in this.geometries {
+      writer.writeString(0, "ACDSRECORD")
+      writer.writeInt(90, acdsAsmDataSchemaIndex)
+      writer.writeString(2, "AcDbDs::ID")
+      writer.writeShort(280, 10i16)
+      writer.writeHandle(320, geometry.handle)
+      writer.writeString(2, "ASM_Data")
+      writer.writeShort(280, 15i16)
+      let data = geometry.acisData
+      writer.writeInt(94, if data != null { data.length } else { 0 })
+      this.writeChunks(310, data)
+    }
+  }
+
+  // A schema of records: an object's handle (AcDbDs::ID, type 10, flags 8) and its data (type 15), then the attributes
+  // its records have: treated as object data and legacy (each naming the schema, 95), and the handle's indexable and
+  // handle attributes (each naming the ID property, 1).
+  private fn writeDataSchema(index: i32, name: string, data: string) {
+    let writer = this.writer
+    this.writeSchemaHead(index, name)
+    this.writeProperty("AcDbDs::ID", 10, 8)
+    this.writeProperty(data, 15, 0)
+    for attribute in 2..4 {
+      writer.writeString(101, "ACDSRECORD")
+      writer.writeInt(95, index)
+      writer.writeInt(90, attribute)
+      writer.writeString(2, if attribute == 2 { "AcDbDs::TreatedAsObjectData" } else { "AcDbDs::Legacy" })
+      writer.writeShort(280, 1i16)
+      writer.writeShort(291, 1i16)
+    }
+    writer.writeString(101, "ACDSRECORD")
+    writer.writeString(1, "AcDbDs::ID")
+    writer.writeInt(90, 4)
+    writer.writeString(2, "AcDs:Indexable")
+    writer.writeShort(280, 1i16)
+    writer.writeShort(291, 1i16)
+    writer.writeString(101, "ACDSRECORD")
+    writer.writeString(1, "AcDbDs::ID")
+    writer.writeInt(90, 5)
+    writer.writeString(2, "AcDbDs::HandleAttribute")
+    writer.writeShort(280, 7i16)
+    writer.writeShort(282, 1i16)
+  }
+
+  // A schema of one attribute: its property's type and flags.
+  private fn writeAttributeSchema(index: i32, name: string, property: string, type: i32, flags: i32) {
+    this.writeSchemaHead(index, name)
+    this.writeProperty(property, type, flags)
+  }
+
+  private fn writeSchemaHead(index: i32, name: string) {
+    this.writer.writeString(0, "ACDSSCHEMA")
+    this.writer.writeInt(90, index)
+    this.writer.writeString(1, name)
+  }
+
+  private fn writeProperty(name: string, type: i32, flags: i32) {
+    this.writer.writeString(2, name)
+    this.writer.writeShort(280, (i16)type)
+    this.writer.writeInt(91, flags)
+  }
+}
+
+// CreateDataStorage's geometries: the block records' 3D solids, regions and bodies that have ACIS data, in their
+// entities' order.
+fn acdsGeometries(document: CadDocument): List<ModelerGeometry> {
+  let found = List<ModelerGeometry>()
+  let blockRecords = document.blockRecords
+  for i in 0..blockRecords.count {
+    for entity in blockRecords.at(i).entities {
+      if entity is ModelerGeometry geometry {
+        let data = geometry.acisData
+        if data != null && data.length > 0 {
+          found.add(geometry)
+        }
+      }
+    }
+  }
+  return found
+}
