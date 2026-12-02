@@ -52,12 +52,13 @@ let entryCommonCodes: List<i32> = [2, 70]
 // AutoCAD's order of a viewport's groups (each member by its first code), and the ones from R2007.
 let vPortOrder: List<i32> = [
   10, 11, 12, 13, 14, 15, 16, 17, 40, 41, 42, 43, 44, 50, 51, 71, 72, 73, 74, 75, 76, 77, 78, 281, 65, 110, 111, 112,
-  79, 146, 345, 346, 60, 61, 292, 282, 141, 142, 63
+  79, 146, 345, 346, 332, 348, 60, 61, 292, 282, 141, 142, 63, 361
 ]
-let vPortFromR2007: List<i32> = [60, 61, 292, 282, 141, 142, 63]
-// AutoCAD's order of a view's groups, and the one from R2007.
-let viewOrder: List<i32> = [40, 10, 41, 11, 12, 42, 43, 44, 50, 71, 281, 72, 110, 111, 112, 79, 146, 73]
-let viewFromR2007: List<i32> = [73]
+// The ones from R2007, the links to the background, visual style and sun (links.pg) among them.
+let vPortFromR2007: List<i32> = [332, 348, 60, 61, 292, 282, 141, 142, 63, 361]
+// AutoCAD's order of a view's groups, and the ones from R2007.
+let viewOrder: List<i32> = [40, 10, 41, 11, 12, 42, 43, 44, 50, 71, 281, 72, 110, 111, 112, 79, 146, 73, 332, 348, 361]
+let viewFromR2007: List<i32> = [73, 332, 348, 361]
 // AutoCAD's order of a UCS's groups.
 let ucsOrder: List<i32> = [10, 11, 12, 79, 146, 71]
 // AutoCAD's order of a text style's groups.
@@ -236,7 +237,7 @@ class DxfTablesSectionWriter : DxfSectionWriterBase {
   }
 
   // writeLayer: the color's index, negative when the layer is off, and a true color's RGB; the line type by name; the
-  // plot flag, the line weight and the plot style.
+  // plot flag, the line weight and the plot style; from R2007 the material (links.pg).
   private fn writeLayer(layer: Layer) {
     let color = layer.color
     let index = color.getApproxIndex()
@@ -251,6 +252,9 @@ class DxfTablesSectionWriter : DxfSectionWriterBase {
     this.writer.writeBool(290, layer.plotFlag)
     this.writer.writeShort(370, (i16)(i32)layer.lineWeight)
     this.writer.writeHandle(390, layer.plotStyleName)
+    if this.isR2007() {
+      this.writeLink(347, layer.material)
+    }
   }
 
   // writeLineType: the description, the alignment, the count and the total length, then each segment.

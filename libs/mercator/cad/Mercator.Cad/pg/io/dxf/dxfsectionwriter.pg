@@ -28,7 +28,7 @@ import {
   CadObject, ExtendedDataBinaryChunk, ExtendedDataControlString, ExtendedDataCoordinate, ExtendedDataDirection,
   ExtendedDataDisplacement, ExtendedDataDistance, ExtendedDataHandle, ExtendedDataInteger16, ExtendedDataInteger32,
   ExtendedDataLayer, ExtendedDataReal, ExtendedDataScale, ExtendedDataString, ExtendedDataWorldCoordinate,
-  NonGraphicalObject, TableEntry
+  NonGraphicalObject, TableEntry, UnknownNonGraphicalObject
 } from "../../cadobject"
 import { CadDocument } from "../../document"
 import { Entity } from "../../entities/entity"
@@ -50,6 +50,8 @@ let dxfWriterDegreesToRadians: f64 = 3.141592653589793 / 180.0
 class DxfObjectHolder {
   let entities: List<Entity> = List<Entity>()
   let objects: List<CadObject> = List<CadObject>()
+  // The unknown objects a known object's reference leads to (links.pg), written after the rest.
+  let linked: List<CadObject> = List<CadObject>()
   // The types of the unknown objects and entities left out (opaquewriting.pg), reported once each.
   let opaqueLeftOut: Set<string> = Set<string>()
 
@@ -341,6 +343,11 @@ abstract class DxfSectionWriterBase {
     }
   }
 
+  // A link (links.pg) written by hand: as a reference by handle.
+  fn writeLink(code: i32, target: NonGraphicalObject?) {
+    this.writeReference(code, target, false)
+  }
+
   // One group of a member: the inverse of the readers' assignedValue.
   private fn writeMemberGroup(code: i32, value: DxfValue, reference: i32) {
     let isAngle = (reference & (i32)DxfReferenceType.IsAngle) != 0
@@ -363,12 +370,19 @@ abstract class DxfSectionWriterBase {
     }
   }
 
-  // A reference: by name, or by handle; nothing for none.
+  // A reference: by name, or by handle; nothing for none. An unknown object (a link, links.pg) is written in the
+  // OBJECTS section after the rest, and its handle is not written when the file will not hold it.
   private fn writeReference(code: i32, found: CadObject?, byName: bool) {
     if found == null {
       return
     }
     if !byName {
+      if found is UnknownNonGraphicalObject unknown {
+        if this.leavesOut(unknown) {
+          return
+        }
+        this.holder.linked.add(unknown)
+      }
       this.writer.writeHandle(code, found.handle)
     } else if found is TableEntry entry {
       this.writer.writeString(code, entry.name)

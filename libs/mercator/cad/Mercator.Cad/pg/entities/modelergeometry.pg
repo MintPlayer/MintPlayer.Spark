@@ -22,7 +22,8 @@ import { ObjectType } from "../types"
 import { XYZ, xyzZero } from "../math/points"
 import { Color, colorByBlock } from "../color"
 import { Entity } from "./entity"
-import { DxfCodeValue, DxfSubClass } from "../attributes"
+import { NonGraphicalObject } from "../cadobject"
+import { DxfCodeValue, DxfReferenceType, DxfSubClass } from "../attributes"
 
 // The GUID of a modeler geometry that has none.
 let emptyGuid: string = "00000000-0000-0000-0000-000000000000"
@@ -225,9 +226,14 @@ class Region : ModelerGeometry {
   override fn objectName(): string => "REGION"
 }
 
-// A 3DSOLID. Its history object (DXF 350, R2007+) is not kept, as in ACadSharp.
+// A 3DSOLID.
 [DxfSubClass("AcDb3dSolid")]
 class Solid3D : ModelerGeometry {
+  // R2007+: its history (DXF 350), an object it owns, which the model reads as an unknown one (ACSH_HISTORY_CLASS,
+  // opaque.pg) and ACadSharp drops; lost with the link (links.pg).
+  [DxfCodeValue([350], DxfReferenceType.Handle)]
+  var history: NonGraphicalObject? = null
+
   override fn objectType(): ObjectType => ObjectType.SOLID3D
   override fn objectName(): string => "3DSOLID"
 }

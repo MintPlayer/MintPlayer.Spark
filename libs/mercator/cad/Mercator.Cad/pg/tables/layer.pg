@@ -7,7 +7,7 @@ import "std.strings"
 import { ObjectType } from "../types"
 import { Color, colorDefault } from "../color"
 import { LineWeightType } from "../lineweight"
-import { StandardFlags, TableEntry } from "../cadobject"
+import { NonGraphicalObject, StandardFlags, TableEntry } from "../cadobject"
 import { LineType } from "./linetype"
 import { DxfCodeValue, DxfReferenceType, DxfSubClass } from "../attributes"
 
@@ -36,6 +36,9 @@ class Layer : TableEntry {
   // The handle of the plot style, the PLACEHOLDER object 0xF by default (DXF 390).
   [DxfCodeValue([390], DxfReferenceType.Unprocess)]
   var plotStyleName: i53 = 0
+  // The material (ACadSharp's Material), an object the model reads as an unknown one (opaque.pg). DXF 347.
+  [DxfCodeValue([347], DxfReferenceType.Handle)]
+  var material: NonGraphicalObject? = null
   private var plot: bool = true
 
   constructor(name: string = "") {

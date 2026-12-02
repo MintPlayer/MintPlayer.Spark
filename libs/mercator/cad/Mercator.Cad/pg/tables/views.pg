@@ -4,13 +4,15 @@
 // @4ef6c6a, MIT; see libs/mercator/cad/NOTICE.md).
 //
 // Where ACadSharp differs:
-// - The visual style of a view and of a viewport is not kept, as the library reads no visual styles yet.
+// - The visual style of a view and of a viewport is the object, which the model reads as an unknown one (opaque.pg);
+//   ACadSharp's is its VisualStyle. Their background and sun are kept as well, which ACadSharp drops: the sun is
+//   theirs (hard owner), and lost with the link (links.pg).
 // - ShadePlotMode is here, where plot settings and the viewport entity can both import it; ACadSharp keeps it with
 //   the plot settings.
 import { ObjectType } from "../types"
 import { XY, XYZ, axisX, axisY, axisZ, xyZero, xyzZero } from "../math/points"
 import { Color } from "../color"
-import { TableEntry } from "../cadobject"
+import { NonGraphicalObject, TableEntry } from "../cadobject"
 import { DxfCodeValue, DxfReferenceType, DxfSubClass } from "../attributes"
 
 // The name of the active viewport.
@@ -120,6 +122,13 @@ class View : TableEntry {
   var viewMode: ViewModeType = ViewModeType.Off
   [DxfCodeValue([41])]
   var width: f64 = 0.0
+  // R2007+: the background, visual style and sun objects (DXF 332, 348, 361), read as unknown ones.
+  [DxfCodeValue([332], DxfReferenceType.Handle)]
+  var background: NonGraphicalObject? = null
+  [DxfCodeValue([348], DxfReferenceType.Handle)]
+  var visualStyle: NonGraphicalObject? = null
+  [DxfCodeValue([361], DxfReferenceType.Handle)]
+  var sun: NonGraphicalObject? = null
 
   constructor(name: string = "") {
     super(name)
@@ -159,6 +168,13 @@ class UCS : TableEntry {
 class VPort : TableEntry {
   [DxfCodeValue([63, 421, 431])]
   var ambientColor: Color = Color(250u32)
+  // R2007+: the background, visual style and sun objects (DXF 332, 348, 361), read as unknown ones.
+  [DxfCodeValue([332], DxfReferenceType.Handle)]
+  var background: NonGraphicalObject? = null
+  [DxfCodeValue([348], DxfReferenceType.Handle)]
+  var visualStyle: NonGraphicalObject? = null
+  [DxfCodeValue([361], DxfReferenceType.Handle)]
+  var sun: NonGraphicalObject? = null
   // DXF 41: the width over the height.
   [DxfCodeValue([41])]
   var aspectRatio: f64 = 1.0

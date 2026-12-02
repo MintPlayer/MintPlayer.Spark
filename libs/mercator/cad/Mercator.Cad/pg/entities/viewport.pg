@@ -2,7 +2,9 @@
 // Entities/LightingType.cs @4ef6c6a, MIT; see libs/mercator/cad/NOTICE.md).
 //
 // Where ACadSharp differs:
-// - The visual style, the scale and the annotation scales are not kept; the library reads no visual styles yet.
+// - The scale and the annotation scales are not kept. The visual style is the object, which the model reads as an
+//   unknown one (opaque.pg); ACadSharp's is its VisualStyle. The background, shade plot and sun objects are kept as
+//   well, which ACadSharp drops: the sun is the viewport's (hard owner), and lost with the link (links.pg).
 // - The lighting type is the views' DefaultLightingType, which has the same members as ACadSharp's LightingType.
 // - The status flags have a None, as Polyglot's enums need a member for 0.
 // - The named and base UCS are kept, as a VPORT's are; ACadSharp reports them as not implemented.
@@ -14,6 +16,7 @@ import { DefaultLightingType, OrthographicType, RenderMode, ShadePlotMode, UCS }
 import { Layer } from "../tables/layer"
 import { BlockRecord } from "../blocks/blockrecord"
 import { Entity } from "./entity"
+import { NonGraphicalObject } from "../cadobject"
 import { DxfCodeValue, DxfReferenceType, DxfSubClass } from "../attributes"
 
 // The id of the viewport that shows a paper space's sheet.
@@ -93,6 +96,15 @@ class Viewport : Entity {
   var renderMode: RenderMode = RenderMode.Optimized2D
   [DxfCodeValue([170])]
   var shadePlotMode: ShadePlotMode = ShadePlotMode.AsDisplayed
+  // R2007+: the background, shade plot, visual style and sun objects (DXF 332, 333, 348, 361), read as unknown ones.
+  [DxfCodeValue([332], DxfReferenceType.Handle)]
+  var background: NonGraphicalObject? = null
+  [DxfCodeValue([333], DxfReferenceType.Handle)]
+  var shadePlot: NonGraphicalObject? = null
+  [DxfCodeValue([348], DxfReferenceType.Handle)]
+  var visualStyle: NonGraphicalObject? = null
+  [DxfCodeValue([361], DxfReferenceType.Handle)]
+  var sun: NonGraphicalObject? = null
   // In radians (DXF 50).
   [DxfCodeValue([50], DxfReferenceType.IsAngle)]
   var snapAngle: f64 = 0.0

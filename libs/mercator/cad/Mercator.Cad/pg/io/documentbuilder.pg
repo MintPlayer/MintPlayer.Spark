@@ -62,6 +62,7 @@ import { Insert, Seqend } from "../entities/insert"
 import { PolyfaceMesh, Polyline, Vertex, VertexFaceMesh, VertexFaceRecord } from "../entities/polyline"
 import { UnknownEntity } from "../entities/unknownentity"
 import { OpaqueDwgData, OpaqueDxfData, opaqueHandle } from "../objects/opaque"
+import { LinkKind, PendingLink, applyLink, namedMaterial } from "./links"
 import { Dimension } from "../entities/dimension"
 import { Leader, Tolerance } from "../entities/leader"
 import { Shape } from "../entities/shape"
@@ -135,10 +136,27 @@ open class CadTemplate {
   // a second); null while there is none.
   var extendedDataByName: List<ExtendedDataByNameTemplate>? = null
   var hasDsBinaryData: bool = false
+  // The handles of the object's links to objects read as unknown ones (links.pg); null while there are none.
+  var links: List<PendingLink>? = null
   private var built: bool = false
 
   constructor(cadObject: CadObject) {
     this.cadObject = cadObject
+  }
+
+  // A link's handle; 0 (none) is not noted.
+  fn link(handle: i53?, kind: LinkKind) {
+    if handle == null || handle == 0 {
+      return
+    }
+    let known = this.links
+    if known != null {
+      known.add(PendingLink(handle, kind))
+      return
+    }
+    let created = List<PendingLink>()
+    created.add(PendingLink(handle, kind))
+    this.links = created
   }
 
   // ReactorsHandles is a set in ACadSharp: a handle read twice is kept once.
@@ -223,6 +241,23 @@ open class CadTemplate {
         } else {
           // ACadSharp's message, which says handle where it prints the name.
           builder.notify(NotificationType.Warning, "AppId in extended data with handle ${item.appName} not found")
+        }
+      }
+    }
+    let links = this.links
+    if links != null {
+      for link in links {
+        let target = builder.cadObject(link.handle)
+        if target is NonGraphicalObject found {
+          applyLink(this.cadObject, link.kind, found)
+          // An object it owns (a sun, a history) that nothing else in the model owns.
+          if found.owner == null && builder.template(link.handle)?.ownerHandle == this.cadObject.handle {
+            found.owner = this.cadObject
+          }
+        } else {
+          let holder = this.cadObject
+          builder.notify(NotificationType.Warning,
+            "Object with handle ${link.handle} that ${holder.objectName()} ${holder.handle} refers to not found")
         }
       }
     }
@@ -805,7 +840,6 @@ class CadViewportTemplate : CadEntityTemplate {
   var boundaryHandle: i53? = null
   var namedUcsHandle: i53? = null
   var baseUcsHandle: i53? = null
-  var visualStyleHandle: i53? = null
   let frozenLayerHandles: List<i53> = List<i53>()
 
   constructor(viewport: Viewport) {
@@ -2066,6 +2100,9 @@ open class CadDocumentBuilder {
   var dataStorage: CadFileDataStorage? = null
   // The tables read, for their round-trip content (applyRoundTripTables).
   let tableEntities: List<TableEntity> = List<TableEntity>()
+  // The entities whose DWG material is ByBlock (flags 01), which get the drawing's ByBlock material once the
+  // dictionaries are built (applyMaterialsByBlock).
+  let materialsByBlock: List<Entity> = List<Entity>()
   private let templates: Map<i53, CadTemplate> = Map<i53, CadTemplate>()
   private let dictionaryTemplates: List<CadDictionaryTemplate> = List<CadDictionaryTemplate>()
   private let tableTemplates: Map<i53, CadTableTemplate> = Map<i53, CadTableTemplate>()
@@ -2489,6 +2526,23 @@ open class CadDocumentBuilder {
       template.build(this)
     } else {
       this.notify(NotificationType.Warning, "Table ${table.objectName()} not found in the document")
+    }
+  }
+
+  // The drawing's ByBlock material for the entities whose DWG flags say ByBlock (links.pg). A drawing without one
+  // leaves them ByLayer, with a warning.
+  fn applyMaterialsByBlock() {
+    if this.materialsByBlock.count == 0 {
+      return
+    }
+    let material = namedMaterial(this.document, "ByBlock")
+    if material == null {
+      this.notify(NotificationType.Warning,
+        "${this.materialsByBlock.count} entities have the material ByBlock, which the drawing does not hold")
+      return
+    }
+    for entity in this.materialsByBlock {
+      entity.material = material
     }
   }
 

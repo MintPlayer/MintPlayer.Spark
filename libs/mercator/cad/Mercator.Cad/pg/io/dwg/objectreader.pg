@@ -53,9 +53,12 @@
 // - An XRECORD handle written as hexadecimal text fails past 53 bits, where ACadSharp's takes 64.
 // - A layout's list of viewport handles is read and not kept yet (its last active viewport is), nor are the plot view
 //   and visual style of plot settings.
-// - Proxy graphics are read past. Book colors, materials, plot styles, visual styles, the layer's control handle, a
-//   block's insert handles and the multileader data of an attribute are read and dropped, as are the model and paper
-//   space lists of the entities (which ACadSharp's DWG builder does not use either).
+// - The links to objects read as unknown ones are kept (links.pg): an entity's and a layer's material (ByBlock too,
+//   which ACadSharp drops), the background, visual style and sun of a VPORT, VIEW and viewport, a viewport's shade
+//   plot and a 3D solid's history, which ACadSharp reads and does not follow.
+// - Proxy graphics are read past. Book colors, an entity's own visual styles and shadow flags, plot styles, the
+//   layer's control handle, a block's insert handles and the multileader data of an attribute are read and dropped,
+//   as are the model and paper space lists of the entities (which ACadSharp's DWG builder does not use either).
 // - A layer's plot style handle is its PlotStyleName, as ACadSharp's DXF reader sets it from DXF 390; ACadSharp's DWG
 //   reader drops it. The DXF twins give the DWG's handle.
 // - An object that fails gets an Error notification ending with the exception's message, since a notification has
@@ -193,6 +196,7 @@ import {
   CadWipeoutBaseTemplate, CadXRecordTemplate, LineTypeSegmentTemplate, MLineStyleElementTemplate, SortEntryTemplate
 } from "../documentbuilder"
 import { DwgDocumentBuilder } from "./dwgdocumentbuilder"
+import { LinkKind } from "../links"
 
 // CSMath's MathHelper.Epsilon: the radius of a circle or arc read as 0 or less.
 let dwgRadiusEpsilon: f64 = 0.000000000001
@@ -884,9 +888,14 @@ class DwgObjectReader {
       template.lineTypeHandle = this.handleReference()
     }
     if this.r2007Plus {
-      if this.objectReader.read2Bits() == 3u8 {
-        this.handleReference()
+      // The material: 0 ByLayer (none), 1 ByBlock (the drawing's, once the dictionaries are built), 3 by handle.
+      let materialFlags = this.objectReader.read2Bits()
+      if materialFlags == 3u8 {
+        template.link(this.handleReference(), LinkKind.Material)
+      } else if materialFlags == 1u8 {
+        this.builder.materialsByBlock.add(entity)
       }
+      // The shadow flags.
       this.objectReader.readByte()
     }
     if this.objectReader.read2Bits() == 3u8 {
@@ -1119,8 +1128,7 @@ class DwgObjectReader {
       layer.plotStyleName = this.handleReference()
     }
     if this.r2007Plus {
-      // The material.
-      this.handleReference()
+      template.link(this.handleReference(), LinkKind.Material)
     }
     template.lineTypeHandle = this.handleReference()
     if this.r2013Plus {
@@ -1429,10 +1437,9 @@ class DwgObjectReader {
     this.handleReference()
     if this.r2007Plus {
       view.isPlottable = reader.readBit()
-      // The background, the visual style and the sun.
-      this.handleReference()
-      this.handleReference()
-      this.handleReference()
+      template.link(this.handleReference(), LinkKind.Background)
+      template.link(this.handleReference(), LinkKind.VisualStyle)
+      template.link(this.handleReference(), LinkKind.Sun)
     }
     if this.r2000Plus && view.isUcsAssociated {
       // The base and the named UCS.
@@ -1532,10 +1539,9 @@ class DwgObjectReader {
     // The viewport control object.
     this.handleReference()
     if this.r2007Plus {
-      // The background, the visual style and the sun.
-      this.handleReference()
-      this.handleReference()
-      this.handleReference()
+      template.link(this.handleReference(), LinkKind.Background)
+      template.link(this.handleReference(), LinkKind.VisualStyle)
+      template.link(this.handleReference(), LinkKind.Sun)
     }
     if this.r2000Plus {
       template.namedUcsHandle = this.handleReference()
@@ -3049,11 +3055,10 @@ class DwgObjectReader {
       template.baseUcsHandle = this.handleReference()
     }
     if this.r2007Plus {
-      // The background, the visual style, the shade plot object and the sun.
-      this.handleReference()
-      template.visualStyleHandle = this.handleReference()
-      this.handleReference()
-      this.handleReference()
+      template.link(this.handleReference(), LinkKind.Background)
+      template.link(this.handleReference(), LinkKind.VisualStyle)
+      template.link(this.handleReference(), LinkKind.ShadePlot)
+      template.link(this.handleReference(), LinkKind.Sun)
     }
     return template
   }
@@ -3485,11 +3490,11 @@ class DwgObjectReader {
     return text
   }
 
-  // readSolid3D: a 3DSOLID, then its history handle (R2007+), which is read and not followed, as in ACadSharp.
+  // readSolid3D: a 3DSOLID, then its history (R2007+), which ACadSharp reads and does not follow (links.pg).
   private fn readSolid3D(): CadTemplate {
     let template = this.readModelerGeometry(Solid3D())
     if this.r2007Plus {
-      this.handlesReader.handleReference(0)
+      template.link(this.handleReference(), LinkKind.History)
     }
     return template
   }

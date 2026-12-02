@@ -30,8 +30,8 @@ describe('DxfMap', () => {
     expect(members(lineDxfMap.properties)).toEqual({ 5: 'handle', 330: 'owner' });
     expect(subClassNames(lineDxfMap)).toEqual(['AcDbEntity', 'AcDbLine']);
     expect(members(lineDxfMap.subClass('AcDbEntity'))).toEqual({
-      6: 'lineType', 8: 'layer', 48: 'lineTypeScale', 60: 'isInvisible', 62: 'color', 370: 'lineWeight', 420: 'color',
-      440: 'transparency',
+      6: 'lineType', 8: 'layer', 48: 'lineTypeScale', 60: 'isInvisible', 62: 'color', 347: 'material',
+      370: 'lineWeight', 420: 'color', 440: 'transparency',
     });
     expect(members(lineDxfMap.subClass('AcDbLine'))).toEqual({
       10: 'startPoint', 11: 'endPoint', 20: 'startPoint', 21: 'endPoint', 30: 'startPoint', 31: 'endPoint',
@@ -43,8 +43,8 @@ describe('DxfMap', () => {
     expect(subClassNames(layerDxfMap)).toEqual(['AcDbSymbolTableRecord', 'AcDbLayerTableRecord']);
     expect(members(layerDxfMap.subClass('AcDbSymbolTableRecord'))).toEqual({});
     expect(members(layerDxfMap.subClass('AcDbLayerTableRecord'))).toEqual({
-      2: 'name', 6: 'lineType', 62: 'color', 70: 'flags', 290: 'plotFlag', 370: 'lineWeight', 390: 'plotStyleName',
-      420: 'color', 430: 'color',
+      2: 'name', 6: 'lineType', 62: 'color', 70: 'flags', 290: 'plotFlag', 347: 'material', 370: 'lineWeight',
+      390: 'plotStyleName', 420: 'color', 430: 'color',
     });
     expect(subClassNames(vertex2DDxfMap)).toEqual(['AcDbEntity', 'AcDbVertex', 'AcDb2dVertex']);
     expect(members(vertex2DDxfMap.subClass('AcDb2dVertex'))).toEqual({

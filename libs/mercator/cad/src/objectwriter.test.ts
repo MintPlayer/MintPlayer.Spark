@@ -15,7 +15,6 @@ import {
   MultiLeader,
   UnknownEntity,
   UscIconType,
-  Viewport,
   readDwg,
   vportActiveName,
 } from './index';
@@ -181,13 +180,11 @@ function departures(twin: ReturnType<typeof open>, name: string): Map<number, st
   add('MTEXT: its extents (from R2018 both pairs) are not kept and are written 0',
     // (An attribute's embedded MTEXT, handle 0, is part of the attribute.)
     [...original.values()].filter(v => v instanceof MText && v.handle !== 0 && !unwritten(v)).map(v => v.handle));
-  if (version >= 1021) {
-    add('entities with a material (347 in the DXF twins): the model keeps the MATERIAL objects (as unknown ones), not'
-      + ' an entity\'s reference to one', [664, 3584, 3585, 3586, 3587]);
-  }
+  // (Since the links to unknown objects are kept (links.pg), an entity's and a layer's material, a view's and a
+  // viewport's visual style and a 3D solid's history are AutoCAD's, bit for bit.)
   if (version >= 1032) {
-    add('multiline attributes: AutoCAD gives their MTEXT\'s line type and material as handles to the ByLayer entries,'
-      + ' and the ATTRIB\'s MTEXT extents are not kept', [1942, 1949]);
+    add('multiline attributes: AutoCAD gives their MTEXT\'s line type as a handle to the ByLayer entry, and the'
+      + ' ATTRIB\'s MTEXT extents are not kept', [1942, 1949]);
   }
   add('MESH, WIPEOUT, IMAGE, PDFUNDERLAY, MULTILEADER and ACAD_TABLE: AutoCAD stores their graphics, which the model'
     + ' does not keep (before R2010 the rest is AutoCAD\'s, bit for bit)',
@@ -204,17 +201,6 @@ function departures(twin: ReturnType<typeof open>, name: string): Map<number, st
       [roundTrip.entries.find((e: any) => e.code === 360).value.handle]);
   }
   if (version === 1015) add('viewports: their VP_ENT_HDR, which no document keeps', [615, 619]);
-  if (version >= 1021) {
-    add('viewports: their visual style, which the model does not keep',
-      [...original.values()].filter(v => v instanceof Viewport).map(v => v.handle));
-    add('3D solids: their history, which the model does not keep', [3429, 3434]);
-  }
-  if (version >= 1021) {
-    add('layers: their material is not written',
-      [16, 629, 632, 633, 634, 635, 636, 637, 641, 642, 643, 644, 645, 646, 1234, 1235, 1889, 2293, 2548,
-        ...(version === 1021 ? [3836, 3842] : [])]);
-    add('a view and a viewport: their visual style is not written', [148, 770]);
-  }
   if (version >= 1027) add('layouts and a view: their thumbnail in the data store is not kept', [34, 89, 94, 602, 770]);
   return expected;
 }

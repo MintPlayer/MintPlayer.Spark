@@ -586,7 +586,31 @@ the stage (D25).
     - The library's 25 files (148 tests) with the twins, and C#'s round trip and S13: all passed.
   - The corpus: 353 DWGs written in their own version and read back, 19,710 unknown objects, none lost; 4 files' 6,216
     objects differ only in their type number (their CLASSES have gaps). 150 s, DWGs only.
-  - Open: a known object's references to unknown ones (Stage 1 list, PRD §5.7 "Open").
+  - ~~Open: a known object's references to unknown ones~~ Done, the next entry.
+- 2026-12-02: links to unknown objects. PRD §5.7, "Links to unknown objects".
+  - The model: `Entity.material`, `Layer.material`, `VPort`/`View`/`Viewport` `background`, `visualStyle`, `sun`,
+    `Viewport.shadePlot`, `Solid3D.history`, each a `NonGraphicalObject` (`io/links.pg`).
+  - Read from the DWG (R2007+; an entity's material flags 01 ByBlock become the drawing's ByBlock material, which
+    ACadSharp drops) and the DXF (347, 332, 333, 348, 361, a solid's 350). The builder owns a history or sun that
+    nothing else owns.
+  - Written when the target is: the DWG writer's handles and an entity's material flags, the DXF writer's groups in
+    AutoCAD's order; else 0 (DWG, a solid's 350) or nothing. Their objects go after the rest, so the dictionaries keep
+    their order; the class counts visit them.
+  - MATERIAL and VISUALSTYLE stay opaque (Stage 1 list).
+  - Fixed on the way:
+    - an R2018 multiline attribute's MTEXT names the ByLayer material by handle, so that material is flags 3, not 0;
+    - a ByBlock material the target file does not hold is written ByLayer (flags 01 would name a missing material).
+  - Tests:
+    - `links.test.ts` (8);
+    - `objectwriter`: the departures for materials, visual styles and histories are gone;
+    - `dxfwriter`: the four ACSH reports come both ways;
+    - `dxfdocument`: the solid's history is a root, and the MTEXT's ByLayer material a known twin difference (2);
+    - `dxfmap`: the 347 members;
+    - goldens: `s4-written` (84 DXF 2018 lines), `RoundTripCoverage` (`Layer.material` changed where the materials are
+      left out).
+    - The library's suite and C#'s round trip with the public samples: all passed.
+  - The corpus: 382 DWGs, 10,298 links; 353 written in their own version and read back, none lost or gained, no new
+    report. 168 s, DWGs only.
 - **NEXT:**
   - ~~Me: decide the header repair from the counts (above), with the owner.~~ Repair on import (owner). The written
     files' golden regenerated (231 lines); `.gitattributes`/`.editorconfig` give `libs/mercator/cad/conformance` its
@@ -621,9 +645,11 @@ the stage (D25).
     DXF reader keeps its groups. Both writers write them back into the same format and version, the DWG one with the
     class number re-encoded; any other target leaves them out with one notification per type, as today.
     Then the Polyglot gaps, then the CI audits (ezdxf, LibreDWG).
-  - Me, next: **the references to unknown objects** (Stage 1 list): a 3D solid's history, the SUN, background and
-    visual style of a VPORT, VIEW and viewport, a layer's and an entity's material, with MATERIAL and VISUALSTYLE as
-    types as ACadSharp has them. Then the Polyglot gaps, then the CI audits (ezdxf, LibreDWG).
+  - ~~Me, next: **the references to unknown objects**~~ Done (log 2026-12-02, "links to unknown objects"; PRD §5.7).
+    MATERIAL and VISUALSTYLE stay opaque, not types (Stage 1 list).
+  - ~~The Polyglot gaps~~: done in 0.10.11 (log 2026-12-01); the Stage 1 list had not been ticked.
+  - Me, next: **the CI audits**: ezdxf audits our DXF and LibreDWG's `dwgread` reads our DWG, as separate test tools
+    (D9, D1).
   - ~~Me: commit and push the conformance batch.~~ Done, `e1656b600`. ~~The corpus DXFs' longest binary line.~~ 254 hexadecimal digits in
     all 2,381, as in the twins (PRD §5.6). ~~The #733 comment (113 files).~~ Posted (issuecomment-7338337137): the table style's
     CELLSTYLEMAP, which AutoCAD's R2010 DXF names from the style's extension dictionary
@@ -757,13 +783,15 @@ the stage (D25).
           ACadSharp's writers that ours don't need (PRD §5.6, "S4's export findings");
   - [x] opaque round-tripping: unknown objects and entities kept and written back into their own format and version
         (PRD §5.7; log 2026-12-02);
-    - [ ] the references to unknown objects that known ones hold: a 3D solid's history (350), the SUN, background
-          and visual style of a VPORT, VIEW and viewport, a layer's and an entity's material. Owned objects (the
-          history's ACSH_* objects, the SUN) are lost without them; MATERIAL and VISUALSTYLE as types, as ACadSharp
-          has them, belong here too (PRD §5.7, "Open");
-  - [ ] every Polyglot gap filed as an issue there: #89–#99 are fixed in 0.10.9, #101–#104 and #106–#108 in 0.10.11,
-    and their workarounds are gone;
-        #101–#103, #106 and #107 are open, and #101, #102 and #106 are worked around.
+    - [x] the references to unknown objects that known ones hold: a 3D solid's history (350), the SUN, background
+          and visual style of a VPORT, VIEW and viewport, a viewport's shade plot, a layer's and an entity's material
+          (PRD §5.7, "Links to unknown objects"; log 2026-12-02);
+      - [x] ~~MATERIAL and VISUALSTYLE as types, as ACadSharp has them~~: not needed, kept opaque (mine, 2026-12-02).
+            D9 asks only that they go back into their own format and version, which they now do, links and all, bit
+            for bit. Typed, they would also cross versions and formats, and Mercator renders neither (PRD §5.7);
+  - [x] every Polyglot gap filed as an issue there: #89–#99 are fixed in 0.10.9, #101–#104 and #106–#108 in 0.10.11,
+    and their workarounds are gone (log 2026-12-01, "Polyglot 0.10.11"; checked 2026-12-02: all closed before
+    0.10.11's release, which the library pins).
   - [x] ACadSharp's defects reported upstream: DomCR/ACadSharp#1434–#1439 and a comment on #1255 (PRD §5.3).
 - [x] Conformance: both builds read the S4 corpus to the same model and write it back identically. `AcadRoundTripTests`
       and its golden move onto our library, and the ACadSharp package reference goes (PRD §5.6, "Conformance").

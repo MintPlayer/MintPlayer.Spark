@@ -7,7 +7,8 @@
 //   the document's.
 // - The objects counted are the ones the writers write: what the tables, the block records and the root dictionary reach,
 //   with their extension dictionaries, each image's reactor, a table's round-trip content and an unknown object written
-//   as its file held it, with the objects it names (opaquewriting.pg). ACadSharp counts its map of every object, which
+//   as its file held it, with the objects it names (opaquewriting.pg), and from R2007 the objects a known one links to
+//   (links.pg). ACadSharp counts its map of every object, which
 //   the model does not keep (document.pg), and writes no unknown object.
 // - A class the drawing lacks is added only in a version that keeps its type as a class: LAYOUT and ACDBPLACEHOLDER
 //   before R2004 (AC1018). The samples' CLASSES list both in sample_AC1015 and neither in AC1018 to AC1032, where they
@@ -28,6 +29,7 @@ import {
 } from "../cadobject"
 import { UnknownEntity } from "../entities/unknownentity"
 import { isOpaqueLeftOut } from "./opaquewriting"
+import { linksOf } from "./links"
 import { CadDocument } from "../document"
 import { DxfClass, DxfClassCollection, ProxyFlags } from "../classes/dxfclass"
 import { Entity } from "../entities/entity"
@@ -236,6 +238,7 @@ class DocumentObjectWalk {
     this.visitExtensionDictionary(table)
     for i in 0..table.count {
       this.visitExtensionDictionary(table.at(i))
+      this.visitLinks(table.at(i))
     }
   }
 
@@ -284,6 +287,7 @@ class DocumentObjectWalk {
     let name = item.objectName().toUpperAscii()
     this.counts.set(name, (this.counts.get(name) ?? 0) + 1)
     this.visitExtensionDictionary(item)
+    this.visitLinks(item)
     if item is UnknownNonGraphicalObject unknown {
       this.visitReferences(unknown.references)
     } else if item is UnknownEntity unknownEntity {
@@ -325,6 +329,16 @@ class DocumentObjectWalk {
     let dictionary = item.xDictionary
     if dictionary != null {
       this.visit(dictionary)
+    }
+  }
+
+  // The objects a known one links to (links.pg), which the writers write with it from R2007.
+  private fn visitLinks(item: CadObject) {
+    if (i32)this.version < (i32)ACadVersion.AC1021 {
+      return
+    }
+    for target in linksOf(item) {
+      this.visit(target)
     }
   }
 }

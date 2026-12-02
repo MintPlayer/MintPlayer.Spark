@@ -3,10 +3,14 @@
 //
 // Where ACadSharp differs: the layer and the line type are null until a reader or the caller sets them, where
 // ACadSharp creates a layer "0" and a line type ByLayer for every new entity. A drawing read from a file has both
-// set on every entity; the readers resolve them. The material, the book color and the plot style are not kept yet.
+// set on every entity; the readers resolve them. The book color and the plot style are not kept yet.
+// - The material is the object (ACadSharp's Material), which the model reads as an unknown one (opaque.pg); null is
+//   ByLayer. A DWG's ByBlock flag (01), which ACadSharp drops, is the drawing's ByBlock material (links.pg).
+// - An entity's full, face and edge visual styles (DWG, R2010+), which no DXF group holds, are not kept, as in
+//   ACadSharp.
 import { Color, Transparency, colorByLayer, transparencyByLayer } from "../color"
 import { LineWeightType } from "../lineweight"
-import { CadObject } from "../cadobject"
+import { CadObject, NonGraphicalObject } from "../cadobject"
 import { Layer } from "../tables/layer"
 import { LineType } from "../tables/linetype"
 import { DxfCodeValue, DxfReferenceType, DxfSubClass } from "../attributes"
@@ -30,4 +34,6 @@ abstract class Entity : CadObject {
   var lineWeight: LineWeightType = LineWeightType.ByLayer
   [DxfCodeValue([440])]
   var transparency: Transparency = transparencyByLayer
+  [DxfCodeValue([347], DxfReferenceType.Handle)]
+  var material: NonGraphicalObject? = null
 }

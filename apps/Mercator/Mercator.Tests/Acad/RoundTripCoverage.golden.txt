@@ -1,6 +1,9 @@
-(every sample) | DWG R2000 | changed object/Layout.shadePlotResolutionMode, object/MLeaderStyle.textBottomAttachment, object/MLeaderStyle.textTopAttachment, table/DimensionStyle.fixedExtensionLineLength
-(every sample) | DWG 2004 | changed object/MLeaderStyle.textBottomAttachment, object/MLeaderStyle.textTopAttachment, table/DimensionStyle.fixedExtensionLineLength
-(every sample) | DXF R2000 | changed object/Layout.shadePlotResolutionMode, object/MLeaderStyle.textBottomAttachment, object/MLeaderStyle.textTopAttachment
+(every sample) | DWG R2000 | changed object/Layout.shadePlotResolutionMode, object/MLeaderStyle.textBottomAttachment, object/MLeaderStyle.textTopAttachment, table/DimensionStyle.fixedExtensionLineLength, table/Layer.material
+(every sample) | DWG 2004 | changed object/MLeaderStyle.textBottomAttachment, object/MLeaderStyle.textTopAttachment, table/DimensionStyle.fixedExtensionLineLength, table/Layer.material
+(every sample) | DWG 2010 | changed table/Layer.material
+(every sample) | DWG 2013 | changed table/Layer.material
+(every sample) | DWG 2018 | changed table/Layer.material
+(every sample) | DXF R2000 | changed object/Layout.shadePlotResolutionMode, object/MLeaderStyle.textBottomAttachment, object/MLeaderStyle.textTopAttachment, table/Layer.material
 arc.dxf | read | 20 items [NotImplemented: NonGraphicalObject not supported read as an UnknownNonGraphicalObject: MATERIAL ×3]
 arc.dxf | DWG R2000 | ok
 arc.dxf | DWG 2004 | ok

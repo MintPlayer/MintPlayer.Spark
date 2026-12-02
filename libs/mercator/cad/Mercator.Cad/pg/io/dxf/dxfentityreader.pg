@@ -126,6 +126,7 @@ import {
   vertexFaceMeshDxfMap, vertexFaceRecordDxfMap, viewportDxfMap, wipeoutDxfMap, xLineDxfMap
 } from "./dxfmaps"
 import { DxfDocumentBuilder } from "./dxfdocumentbuilder"
+import { LinkKind, viewLinkKind } from "../links"
 import { DxfStreamReader, dxfDegreesToRadians } from "./dxfstreamreader"
 import { DxfSectionReaderBase } from "./dxfsectionreader"
 import {
@@ -766,8 +767,10 @@ abstract class DxfEntityReaderBase : DxfSectionReaderBase {
     } else if code == 92 || code == 160 {
       // The proxy graphics, which the model does not keep.
       this.readByteEntries(310)
-    } else if code == 310 || code == 347 || code == 430 {
-      // Proxy graphics, the material and the book color, which the model does not keep.
+    } else if code == 347 {
+      template.link(this.reader.valueAsHandle(), LinkKind.Material)
+    } else if code == 310 || code == 430 {
+      // Proxy graphics and the book color, which the model does not keep.
     } else if !this.tryAssignCurrentValue(entity, this.classMapOf(map, entityMarker)) {
       return this.readCommonCodes(template, map)
     }
@@ -1768,9 +1771,10 @@ abstract class DxfEntityReaderBase : DxfSectionReaderBase {
     return this.tryAssignCurrentValue(geometry, this.classMapOf(map, name))
   }
 
-  // readSolid3d: its history (350) is passed over, the model does not keep it.
+  // readSolid3d: its history (350), an object read as an unknown one (links.pg).
   private fn readSolid3DCodes(template: CadModelerGeometryTemplate, solid: Solid3D): bool {
     if this.reader.code == 350 {
+      template.link(this.reader.valueAsHandle(), LinkKind.History)
       return true
     }
     return this.readModelerGeometryCodes(template, solid, solid3DDxfMap, modelerGeometryMarker)
@@ -2113,12 +2117,18 @@ abstract class DxfEntityReaderBase : DxfSectionReaderBase {
     return this.tryAssign(vertex, map)
   }
 
-  // readViewport: the frozen layers and the clipping boundary (340) by handle; the ID and the visual style are passed
-  // over. ACadSharp's passes the boundary over ("Unhandled dxf code 340"), which our DXF writer writes, as AutoCAD's
-  // does: 27 of the owner's real-survey DWGs lost a viewport's boundary through our DXF.
+  // readViewport: the frozen layers and the clipping boundary (340) by handle, and the links to the background (332),
+  // shade plot (333), visual style (348) and sun (361) objects (links.pg); the ID is passed over. ACadSharp's passes
+  // the boundary over ("Unhandled dxf code 340"), which our DXF writer writes, as AutoCAD's does: 27 of the owner's
+  // real-survey DWGs lost a viewport's boundary through our DXF.
   private fn readViewportCodes(template: CadViewportTemplate, viewport: Viewport): bool {
     let code = this.reader.code
-    if code == 67 || code == 68 || code == 69 || code == 348 {
+    if code == 67 || code == 68 || code == 69 {
+      return true
+    }
+    let kind = viewLinkKind(code)
+    if kind != null {
+      template.link(this.reader.valueAsHandle(), kind)
       return true
     }
     if code == 331 {

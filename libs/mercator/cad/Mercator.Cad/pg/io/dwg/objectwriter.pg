@@ -17,8 +17,10 @@
 // entity or object is not written, and nothing names it.
 //
 // Where ACadSharp differs:
-// - The model keeps neither materials nor visual styles, so they are not written (their objects are read as unknown
-//   ones), and a layer's material is 0. The DXF writer does the same.
+// - Materials, visual styles, suns, backgrounds and solid histories are read as unknown objects (opaque.pg), and the
+//   links to them are written when the file holds them (links.pg), else 0; ACadSharp's writes a layer's material 0
+//   and drops an entity's ByBlock. An entity's own visual styles and shadow flags are not kept. The DXF writer does
+//   the same.
 // - A layer's frozen flag sets bit 1 only; ACadSharp's sets bit 4 (frozen in new viewports) with it.
 // - A layout writes its maximum limits; ACadSharp's writes the minimum limits twice. Its viewports are the paper space
 //   block's, its UCS and base UCS the layout's; ACadSharp's writes one of the two by the orthographic type.
@@ -68,8 +70,7 @@
 // entries, and a viewport's handle to its own; a layer's color book names; an entity's reactors to its DIMASSOC
 // objects; an entity's book color, written as its DBCOLOR's true color; an MTEXT's extents, written 0 (twice from
 // R2018), as the DXF writer leaves them out; the graphics AutoCAD stores with a MESH, WIPEOUT, IMAGE, PDFUNDERLAY,
-// MULTILEADER and ACAD_TABLE; from R2007 a layer's and an entity's material, a view's and viewport's visual style and a
-// 3D solid's history; from R2010 a table's own content, which the model takes from its round-trip content (528's
+// MULTILEADER and ACAD_TABLE; from R2010 a table's own content, which the model takes from its round-trip content (528's
 // merged cells keep an empty value in AutoCAD's, and a cell of several contents is the anonymous block AutoCAD makes of
 // them, #733 item 5, which also sets that cell's flag in AutoCAD's round-trip TABLECONTENT); from R2013 the data store
 // bit of a view or layout with a thumbnail; from R2018 a multiline attribute's MTEXT, whose line type and material
@@ -164,6 +165,7 @@ import { DwgBitReader } from "./bitreader"
 import { Crc8 } from "./crc"
 import { OpaqueDwgData } from "../../objects/opaque"
 import { isOpaqueLeftOut, opaqueDwgFor, opaqueLeftOutMessage } from "../opaquewriting"
+import { materialFlags } from "../links"
 
 class DwgObjectWriter {
   // Each handle written, to the offset of its object in the stream.
@@ -182,6 +184,8 @@ class DwgObjectWriter {
   private let objects: List<NonGraphicalObject> = List<NonGraphicalObject>()
   private var objectsHead: i32 = 0
   private let met: Set<i53> = Set<i53>()
+  // The objects the links lead to (linkReference), written after the rest.
+  private let linked: List<NonGraphicalObject> = List<NonGraphicalObject>()
   // The tables' round-trip objects their records name, written under the records' handles.
   private let roundTrips: List<TableRoundTripObject> = List<TableRoundTripObject>()
   // The types reported as not written, once each.
@@ -256,6 +260,17 @@ class DwgObjectWriter {
     if this.met.add(item.handle) {
       this.objects.add(item)
     }
+  }
+
+  // A link to an object read as an unknown one (links.pg): its handle, and the object written after the rest
+  // (writeObjects); 0 for none and for an object this file does not hold.
+  private fn linkReference(type: DwgReferenceType, target: NonGraphicalObject?) {
+    var handle: i53 = 0
+    if target != null && this.isWritten(target) {
+      this.linked.add(target)
+      handle = target.handle
+    }
+    this.writer.handleReference(type, handle)
   }
 
   // registerObject: the object's size, from R2010 its handles' size in bits, its bytes and their CRC, into the stream.
@@ -522,8 +537,17 @@ class DwgObjectWriter {
       w.handleReference(DwgReferenceType.HardPointer, lineType.handle)
     }
     if this.r2007Plus {
-      // The material ByLayer, and no shadow flags.
-      w.write2Bits(0)
+      // The material: ByLayer, ByBlock or by handle (links.pg); one this file does not hold (ByBlock's too) is
+      // ByLayer. No shadow flags.
+      let material = entity.material
+      var materialBits = materialFlags(this.document, material)
+      if materialBits != 0 && (material == null || !this.isWritten(material)) {
+        materialBits = 0
+      }
+      w.write2Bits(materialBits)
+      if materialBits == 3 {
+        this.linkReference(DwgReferenceType.HardPointer, material)
+      }
       w.writeByte(0u8)
     }
     // The plot style ByLayer.
@@ -844,8 +868,7 @@ class DwgObjectWriter {
     w.handleReference(DwgReferenceType.HardPointer, 0)
     w.handleReference(DwgReferenceType.HardPointer, layer.plotStyleName)
     if this.r2007Plus {
-      // The material.
-      w.handleReference(DwgReferenceType.HardPointer, 0)
+      this.linkReference(DwgReferenceType.HardPointer, layer.material)
     }
     let lineType = layer.lineType
     w.handleReference(DwgReferenceType.HardPointer, if lineType != null { lineType.handle } else { 0 })
@@ -1130,10 +1153,9 @@ class DwgObjectWriter {
     w.handleReference(DwgReferenceType.HardPointer, 0)
     if this.r2007Plus {
       w.writeBit(view.isPlottable)
-      // The background, the visual style and the sun.
-      w.handleReference(DwgReferenceType.SoftPointer, 0)
-      w.handleReference(DwgReferenceType.HardPointer, 0)
-      w.handleReference(DwgReferenceType.HardOwnership, 0)
+      this.linkReference(DwgReferenceType.SoftPointer, view.background)
+      this.linkReference(DwgReferenceType.HardPointer, view.visualStyle)
+      this.linkReference(DwgReferenceType.HardOwnership, view.sun)
     }
     if view.isUcsAssociated {
       // The base and the named UCS.
@@ -1205,10 +1227,9 @@ class DwgObjectWriter {
     // The external reference block.
     w.handleReference(DwgReferenceType.HardPointer, 0)
     if this.r2007Plus {
-      // The background, the visual style and the sun.
-      w.handleReference(DwgReferenceType.SoftPointer, 0)
-      w.handleReference(DwgReferenceType.HardPointer, 0)
-      w.handleReference(DwgReferenceType.HardOwnership, 0)
+      this.linkReference(DwgReferenceType.SoftPointer, vport.background)
+      this.linkReference(DwgReferenceType.HardPointer, vport.visualStyle)
+      this.linkReference(DwgReferenceType.HardOwnership, vport.sun)
     }
     w.handleReference(DwgReferenceType.HardPointer, handleOf(vport.namedUcs))
     w.handleReference(DwgReferenceType.HardPointer, handleOf(vport.baseUcs))
@@ -1388,15 +1409,14 @@ class DwgObjectWriter {
       this.writeMultiLeader(mLeader)
     } else if entity is ModelerGeometry geometry {
       this.writeModelerGeometry(geometry)
-      if entity is Solid3D && this.r2007Plus {
-        // The history, which the model does not keep.
-        this.writer.handleReference(DwgReferenceType.HardOwnership, 0)
+      if entity is Solid3D solid && this.r2007Plus {
+        this.linkReference(DwgReferenceType.HardOwnership, solid.history)
       }
     }
   }
 
-  // VIEWPORT: its place in paper space, the view it shows, its frozen layers, its clip boundary and its UCSs. The R2000
-  // VP_ENT_HDR, the background, the visual style, the shade plot object and the sun are not kept (0).
+  // VIEWPORT: its place in paper space, the view it shows, its frozen layers, its clip boundary and its UCSs, then from
+  // R2007 its background, visual style, shade plot and sun (links.pg). The R2000 VP_ENT_HDR is not kept (0).
   private fn writeViewport(viewport: Viewport) {
     let w = this.writer
     w.write3BitDouble(viewport.center)
@@ -1450,10 +1470,10 @@ class DwgObjectWriter {
     w.handleReference(DwgReferenceType.HardPointer, handleOf(viewport.namedUcs))
     w.handleReference(DwgReferenceType.HardPointer, handleOf(viewport.baseUcs))
     if this.r2007Plus {
-      w.handleReference(DwgReferenceType.SoftPointer, 0)
-      w.handleReference(DwgReferenceType.HardPointer, 0)
-      w.handleReference(DwgReferenceType.SoftPointer, 0)
-      w.handleReference(DwgReferenceType.HardOwnership, 0)
+      this.linkReference(DwgReferenceType.SoftPointer, viewport.background)
+      this.linkReference(DwgReferenceType.HardPointer, viewport.visualStyle)
+      this.linkReference(DwgReferenceType.SoftPointer, viewport.shadePlot)
+      this.linkReference(DwgReferenceType.HardOwnership, viewport.sun)
     }
   }
 
@@ -2680,7 +2700,14 @@ class DwgObjectWriter {
 
   // The objects met, in order; each adds the ones it owns at the end.
   private fn writeObjects() {
-    while this.objectsHead < this.objects.count {
+    var linkedHead = 0
+    while this.objectsHead < this.objects.count || linkedHead < this.linked.count {
+      if this.objectsHead == this.objects.count {
+        // An object a link leads to, after the ones the dictionaries hold (links.pg): most are theirs as well.
+        this.enqueue(this.linked[linkedHead])
+        linkedHead += 1
+        continue
+      }
       let item = this.objects[this.objectsHead]
       this.objectsHead += 1
       let roundTrip = this.roundTripOf(item)

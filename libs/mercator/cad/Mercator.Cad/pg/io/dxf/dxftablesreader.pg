@@ -50,6 +50,7 @@ import {
 } from "./dxfmaps"
 import { DxfDocumentBuilder } from "./dxfdocumentbuilder"
 import { DxfStreamReader } from "./dxfstreamreader"
+import { LinkKind, viewLinkKind } from "../links"
 import { DxfSectionReaderBase, appendBytes } from "./dxfsectionreader"
 
 class DxfTablesSectionReader : DxfSectionReaderBase {
@@ -504,8 +505,12 @@ class DxfTablesSectionReader : DxfSectionReaderBase {
       }
       return true
     }
-    if code == 347 || code == 348 || code == 430 {
-      // The material, an undocumented 0 and the true color's name.
+    if code == 347 {
+      template.link(this.reader.valueAsHandle(), LinkKind.Material)
+      return true
+    }
+    if code == 348 || code == 430 {
+      // An undocumented 0 and the true color's name.
       return true
     }
     if code == 390 {
@@ -603,29 +608,41 @@ class DxfTablesSectionReader : DxfSectionReaderBase {
   private fn readView(table: Table<View>) {
     let view = View()
     let template = CadTableEntryTemplate(view)
-    this.readTableEntry(template, view, viewDxfMap, map => this.readViewCodes(view, map))
+    this.readTableEntry(template, view, viewDxfMap, map => this.readViewCodes(template, view, map))
     this.addEntry(table, template, view)
   }
 
-  // readView: the visual style (348), which the model does not keep.
-  private fn readViewCodes(view: View, map: DxfClassMap<View>): bool {
-    if this.reader.code == 348 {
+  // readView: the links to the background (332), visual style (348) and sun (361) objects (links.pg).
+  private fn readViewCodes(template: CadTemplate, view: View, map: DxfClassMap<View>): bool {
+    if this.readViewLink(template) {
       return true
     }
     return this.tryAssignCurrentValue(view, map)
   }
 
+  // A VPORT's or VIEW's link (332, 348, 361); false for another code.
+  private fn readViewLink(template: CadTemplate): bool {
+    let code = this.reader.code
+    let kind = viewLinkKind(code)
+    if kind == null || code == 333 {
+      return false
+    }
+    template.link(this.reader.valueAsHandle(), kind)
+    return true
+  }
+
   private fn readVPort(table: Table<VPort>) {
     let vport = VPort()
     let template = CadVPortTemplate(vport)
-    this.readTableEntry(template, vport, vPortDxfMap, map => this.readVPortCodes(vport, map))
+    this.readTableEntry(template, vport, vPortDxfMap, map => this.readVPortCodes(template, vport, map))
     this.addEntry(table, template, vport)
   }
 
-  // readVPort: two undocumented codes (65, 73) and the visual style (348), passed over.
-  private fn readVPortCodes(vport: VPort, map: DxfClassMap<VPort>): bool {
+  // readVPort: two undocumented codes (65, 73), passed over, and the links to the background (332), visual style (348)
+  // and sun (361) objects (links.pg).
+  private fn readVPortCodes(template: CadTemplate, vport: VPort, map: DxfClassMap<VPort>): bool {
     let code = this.reader.code
-    if code == 65 || code == 73 || code == 348 {
+    if code == 65 || code == 73 || this.readViewLink(template) {
       return true
     }
     return this.tryAssignCurrentValue(vport, map)

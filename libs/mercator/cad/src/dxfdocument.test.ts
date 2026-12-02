@@ -187,6 +187,11 @@ function embeddedDifference(twin: string, path: string, dxf: any, dwg: any): str
   }
   // - Before R2007 a cell's override flags are a DXF 177 of their low 16 bits.
   if (twin < 'AC1021' && path.endsWith('.styleOverride.overrideFlags') && (dwg & 0xffff) === dxf) return 'format: r2004 cell flags';
+  // - From R2018 the DWG gives a multiline attribute's MTEXT the ByLayer material by handle (flags 3), where the DXF
+  //   leaves ByLayer out (links.pg keeps each as read, so the DWG writes back bit for bit).
+  if (twin >= 'AC1032' && path.endsWith('.mText.material') && dxf === null && dwg === '@ByLayer') {
+    return 'format: r2018 mtext ByLayer material';
+  }
   return null;
 }
 
@@ -244,9 +249,11 @@ describe('DXF document (dxfreader.pg, TypeScript build)', () => {
       // TABLEGEOMETRY, which its round-trip record names (its TABLECONTENT is the table's content).
       // Since the unknown objects are kept (opaque.pg): the objects an unknown one names, and before R2010 the table's
       // TABLECONTENT, TABLEGEOMETRY and DATATABLE its round-trip record names, which read as unknown objects then.
+      // From R2007, a 3D solid's history (links.pg), which only the solid leads to.
       const expected = [
         ...(twin === 'AC1032' ? ['AttributeDefinition.mText', 'AttributeEntity.mText'] : []),
-        'BlockRecord.begin', 'BlockRecord.end', 'MultiLeader.contextData', 'RasterImage.reactor', 'TableEntity.content',
+        'BlockRecord.begin', 'BlockRecord.end', 'MultiLeader.contextData', 'RasterImage.reactor',
+        ...(twin >= 'AC1021' ? ['Solid3D.history'] : []), 'TableEntity.content',
         'UnknownNonGraphicalObject.references', 'XRecord.entries',
       ];
       expect(roots(dxf), `${twin} dxf`).toEqual(expected);
@@ -295,6 +302,7 @@ describe('DXF document (dxfreader.pg, TypeScript build)', () => {
       'format: dynamic block name': 3,
       'format: r2000 true color': 3,
       'format: r2004 cell flags': 54,
+      'format: r2018 mtext ByLayer material': 2,
     });
   });
 });

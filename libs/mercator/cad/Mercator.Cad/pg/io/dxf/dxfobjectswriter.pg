@@ -74,8 +74,16 @@ class DxfObjectsSectionWriter : DxfSectionWriterBase {
   // writeSection: the objects the holder has, in order; each object adds the ones it owns at the end.
   override fn writeSection() {
     let queue = this.holder.objects
+    let linked = this.holder.linked
     var next = 0
-    while next < queue.count {
+    var linkedNext = 0
+    while next < queue.count || linkedNext < linked.count {
+      if next == queue.count {
+        // An object a link leads to, after the ones the dictionaries hold (links.pg): most are theirs as well.
+        queue.add(linked[linkedNext])
+        linkedNext += 1
+        continue
+      }
       let item = queue[next]
       next += 1
       let roundTrip = this.roundTripOf(item)

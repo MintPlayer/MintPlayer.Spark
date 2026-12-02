@@ -37,12 +37,14 @@
 //   polyface mesh's faces after them) and its SEQEND, each after the owner's own extended data (PRD D9, S4's two
 //   defects in ACadSharp's writer).
 // - A shape is written by default (D9; CadWriterConfiguration.writeShapes).
-// - The common entity groups are AutoCAD's, in its order (67 8 6 62 420 440 60 370 48): the layer always (ACadSharp
-//   leaves out "0"), no color for ByLayer (ACadSharp writes 62 256), a true color as its nearest index and its RGB
-//   (ACadSharp writes the RGB only), a paper space entity's 67 only (ACadSharp writes 67 0 for a model space one).
-// - Not written, as the model does not keep them: an entity's material (347), a viewport's visual style (348), a
-//   multileader's arrowheads (94, 345), and the reactors to objects of types the model does not have (AutoCAD's
-//   DIMASSOC).
+// - The common entity groups are AutoCAD's, in its order (67 8 6 347 62 420 440 60 370 48): the layer always
+//   (ACadSharp leaves out "0"), no color for ByLayer (ACadSharp writes 62 256), a true color as its nearest index and
+//   its RGB (ACadSharp writes the RGB only), a paper space entity's 67 only (ACadSharp writes 67 0 for a model space
+//   one).
+// - The links to objects read as unknown ones (an entity's material, a viewport's background, shade plot, visual style
+//   and sun, a 3D solid's history) are written when the file holds them (links.pg), and the objects with them.
+// - Not written, as the model does not keep them: a multileader's arrowheads (94, 345), and the reactors to objects of
+//   types the model does not have (AutoCAD's DIMASSOC).
 // - An image's or wipeout's clip boundary is written as the model holds it, its closing vertex included, as the reader
 //   reads it; ACadSharp adds the first vertex again to a polygon, which grows it by one at each round trip (D9).
 // - A leader's hook line flag (75), which the model does not keep, is 1 when its last segment lies along its horizontal
@@ -334,7 +336,7 @@ abstract class DxfEntityWriterBase : DxfSectionWriterBase {
   }
 
   // writeCommonEntityData: AcDbEntity's groups in AutoCAD's order: 67 in paper space, the layer, the line type unless
-  // ByLayer, the color unless ByLayer (a true color's nearest index and RGB), the transparency unless ByLayer, the
+  // ByLayer, from R2007 the material unless ByLayer (links.pg), the color unless ByLayer (a true color's nearest index and RGB), the transparency unless ByLayer, the
   // visibility when invisible, the line weight unless ByLayer (from R2000), the line type scale unless 1.
   fn writeCommonEntityData(entity: Entity) {
     this.writer.writeString(100, "AcDbEntity")
@@ -346,6 +348,9 @@ abstract class DxfEntityWriterBase : DxfSectionWriterBase {
     let lineType = entity.lineType
     if lineType != null && lineType.name.toUpperAscii() != "BYLAYER" {
       this.writer.writeString(6, lineType.name)
+    }
+    if this.versionFrom(ACadVersion.AC1021) {
+      this.writeLink(347, entity.material)
     }
     let color = entity.color
     if color.isTrueColor {
@@ -924,7 +929,7 @@ abstract class DxfEntityWriterBase : DxfSectionWriterBase {
   }
 
   // AcDbViewport in AutoCAD's order: its ID (its place among its layout's viewports, from 1), the frozen layers, the
-  // shade plot mode from R2004, the grid, lighting and ambient color from R2007. Its visual style (348) is not kept.
+  // shade plot mode from R2004, the grid, links (links.pg), lighting and ambient color from R2007, then the sun.
   private fn writeViewportSubclass(viewport: Viewport, marker: string): bool {
     let writer = this.writer
     let defaults = Viewport()
@@ -941,7 +946,12 @@ abstract class DxfEntityWriterBase : DxfSectionWriterBase {
       this.writeLayout(viewport, defaults, classMap, [170], [])
     }
     if this.versionFrom(ACadVersion.AC1021) {
-      this.writeLayout(viewport, defaults, classMap, [61, 292, 282, 141, 142, 63], [])
+      this.writeLayout(viewport, defaults, classMap, [61], [])
+      this.writeLink(332, viewport.background)
+      this.writeLink(333, viewport.shadePlot)
+      this.writeLink(348, viewport.visualStyle)
+      this.writeLayout(viewport, defaults, classMap, [292, 282, 141, 142, 63], [])
+      this.writeLink(361, viewport.sun)
     }
     return true
   }
@@ -1358,13 +1368,22 @@ abstract class DxfEntityWriterBase : DxfSectionWriterBase {
   }
 
   // AcDbModelerGeometry: before R2013 the format version and the SAT text, encoded, a line in each 1 (its first parts
-  // in 3s); from R2013 the GUID, as the ACIS data go to the ACDSDATA section. AcDb3dSolid from R2007, with no history.
+  // in 3s); from R2013 the GUID, as the ACIS data go to the ACDSDATA section. AcDb3dSolid from R2007, with its history
+  // (links.pg), 0 for none, as AutoCAD writes it.
   private fn writeModelerSubclass<T: ModelerGeometry>(geometry: T, marker: string): bool {
     let writer = this.writer
     if marker == "AcDb3dSolid" {
       if this.versionFrom(ACadVersion.AC1021) {
         writer.writeString(100, marker)
-        writer.writeHandle(350, 0)
+        var history: NonGraphicalObject? = null
+        if geometry is Solid3D solid {
+          history = solid.history
+        }
+        if history != null && !this.leavesOut(history) {
+          this.writeLink(350, history)
+        } else {
+          writer.writeHandle(350, 0)
+        }
       }
       return true
     }

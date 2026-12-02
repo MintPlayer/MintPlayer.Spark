@@ -29,6 +29,7 @@ class DwgDocumentBuilder : CadDocumentBuilder {
     this.buildTables()
     this.buildDictionaries()
     super.buildDocument()
+    this.applyMaterialsByBlock()
     this.updateHeader()
     this.repairHeaderNames()
     // The reader reads the tables' round-trip objects from R2010 only (objectreader.pg).
