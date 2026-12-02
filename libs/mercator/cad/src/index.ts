@@ -15,6 +15,7 @@ export * from './generated/io/dwg/crc';
 export * from './generated/io/dwg/lz77ac18';
 export * from './generated/io/dwg/lz77ac21';
 export * from './generated/io/dwg/bitreader';
+export * from './generated/io/dwg/bitwriter';
 export * from './generated/io/notification';
 export * from './generated/classes/dxfclass';
 export * from './generated/io/dwg/sections';

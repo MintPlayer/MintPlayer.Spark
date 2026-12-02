@@ -82,9 +82,11 @@ record Color(value: u32) {
 
   fn getApproxIndex(): i16 => if this.isTrueColor { (i16)Color.approxIndex(this.r, this.g, this.b) } else { this.index }
 
-  // The full value, the inverse of fromCmValue: ByLayer 0xC0000000, None 0xC8000000, a true color 0xC2 with its RGB
-  // bytes, any other index 0xC1 with the index (ByBlock 0xC1000000). ACadSharp's writers put the index's low byte
-  // under 0xC1 for every index, which reads ByLayer (256) back as ByBlock and None (257) as index 1.
+  // The full value, the inverse of fromCmValue, in AutoCAD's color methods: ByLayer 0xC0000000, ByBlock 0xC1000000, a
+  // true color 0xC2 with its RGB bytes, an index 0xC3 with the index, None 0xC8000000. The DWG twins hold exactly
+  // these (sample_AC1018 to AC1032: 0xC3 with 1, 4, 6, 7, 0x0A, 0x3F, 0x41, 0x50 and 0xA5; never 0xC1 with an index).
+  // ACadSharp's DXF writer puts every index under 0xC1, which reads ByLayer (256) back as ByBlock and None (257) as
+  // index 1; its DWG writer puts ByBlock and None under 0xC3.
   fn toCmValue(): u32 {
     if this.isTrueColor {
       return 0xC2000000u32 | ((u32)this.r << 16) | ((u32)this.g << 8) | (u32)this.b
@@ -92,10 +94,13 @@ record Color(value: u32) {
     if this.isByLayer {
       return 0xC0000000u32
     }
+    if this.isByBlock {
+      return 0xC1000000u32
+    }
     if this.value == 257u32 {
       return 0xC8000000u32
     }
-    return 0xC1000000u32 | this.value
+    return 0xC3000000u32 | this.value
   }
 }
 

@@ -25,6 +25,19 @@ fn codePageIndex(code: CodePage): i32 {
   return -1
 }
 
+// The DWG code page index of an encoding, the inverse of encodingForDwgIndex; 0 (Unknown, which reads back as
+// Windows-1252) for an encoding DWG has no index for, such as UTF-8.
+fn dwgIndexOfEncoding(encoding: Encoding): i32 {
+  var i = 0
+  while i < dwgPageCodes.count {
+    if dwgPageCodes[i] != CodePage.Unknown && (i32)dwgPageCodes[i] == encoding.codePage {
+      return i
+    }
+    i += 1
+  }
+  return 0
+}
+
 // CadUtils.GetCodePage(string): the code page a DXF $DWGCODEPAGE name stands for (ASCII case-insensitive).
 fn codePageFromName(name: string): CodePage {
   let key = name.toLowerAscii()

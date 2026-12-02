@@ -536,7 +536,7 @@ its local $TDCREATE. `cadheader.pg` says so where the dates are declared.
   Color has no None, reads RGB 0,0,0. The DXF twins write it so: the R2010+ round-trip cell styles' 62 = 257 where
   their DWG holds C8000000 (126 table backgrounds over the three twins). R2010+ table styles use it for a fill of no
   colour (above); their fill-on flag is not read from R2010, so a renderer that fills only when the flag is on draws
-  no fill. The DWG writer, still to come, has to write 257 back as 0xC8.
+  no fill. The writers write 257 back as 0xC8 (§5.6, "Batch W1").
 
 **Polyglot gaps** filed in MintPlayer/MintPlayer.Polyglot while porting, #89–#99, are fixed in Polyglot 0.10.9
 (MintPlayer/MintPlayer.Polyglot#100, P43). The library builds on it, and the workarounds are gone:
@@ -1220,6 +1220,34 @@ AutoCAD's file does not give as well. Three things differ by design, and the tes
 With the default configuration, the header variables outside ACadSharp's default set are not written (ACadSharp's
 `DxfWriterConfiguration.Variables`), so a file read back has their defaults: 41 of sample_AC1015's, from the
 dimension variables to the drawing's extents.
+
+### 5.6 Our DWG writer (Stage 1, 2026-12-02)
+
+Ported from ACadSharp's `IO/DWG` writers @4ef6c6a in batches, each checked by reading back with our DWG reader:
+W1 the bit writers, W2 the file headers and sections, W3 the tables and objects, W4 the entities, W5 each twin written
+whole.
+
+**Batch W1: the bit writers** (`io/dwg/bitwriter.pg`): `DwgStreamWriterBase`, the AC12 to AC24 writers and the two
+merged writers. A merged writer is the main writer holding a handle writer and, from R2007, a text writer; its
+`writeSpearShift` joins them as ACadSharp's do. Every code round-trips through our reader in each version
+(`bitwriter.test.ts`). Where ours departs, with the evidence:
+- **The colour methods.** AutoCAD writes ByLayer 0xC0, ByBlock 0xC1000000, an RGB 0xC2, an index 0xC3 with the index,
+  None 0xC8. The DWG twins hold exactly these (a probe of `Color.fromCmValue` over sample_AC1018 to AC1032: 0xC3 with
+  1, 4, 6, 7, 0x0A, 0x3F, 0x41, 0x50 and 0xA5, never 0xC1 with an index), and so do the DXF twins' CMC groups (102
+  values 0xC1000000, 12 values 0xC3000007, none other). `Color.toCmValue` wrote every index under 0xC1, as ACadSharp's
+  DXF writer does; it now writes AutoCAD's, which fixes the DXF writer's 90–94 groups too. ACadSharp's DWG writer puts
+  ByBlock and None under 0xC3, which reads back as index 0 and index 1.
+- **The entity colour (ENC).** The twins' flags carry an index with a true colour (0x80C1, 0x8052, 0x80E6, 0xA056) and
+  a book colour is 0xC000 with an index and no RGB after it (0xC02A, 18 bits in all). ACadSharp writes a true colour
+  without an index and a book colour's RGB, which its reader does not read. Ours writes the colour's approximate index,
+  as the DXF writer's 62; AutoCAD's mapping is not reproduced (§5.3, "CECOLOR's nearest index").
+- **A bit double with a default** writes the value's bytes. ACadSharp's writes the default's, so a value that differs
+  from its default reads back as the default.
+- **A text (TU) before R2007** is a raw short byte count, the code page's DWG index and the bytes, as both readers read
+  it. ACadSharp's writer puts the count plus one, the bytes and a 0, one byte off from its own reader.
+- **A bit long long of 8 bytes** (any negative value) throws, as its 3-bit count holds 0 to 7. ACadSharp's writes the
+  count 0 and the 8 bytes after it, which shifts every value that follows.
+- **The default code page** is Windows-1252, a new drawing's $DWGCODEPAGE (ANSI_1252).
 
 
 ## 6. Scope by stage

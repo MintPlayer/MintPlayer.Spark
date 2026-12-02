@@ -421,6 +421,15 @@ the stage (D25).
   - A new document has no default entries (`document.pg`), so its OBJECTS is empty. Exporting a drawing made in
     Mercator needs them: Stage 2's export (D9).
   - Tests (`dxfwriter.test.ts`, 15 tests).
+- 2026-12-02: the DWG writer, batch W1: the bit writers (`io/dwg/bitwriter.pg`). PRD §5.6, "Batch W1".
+  - The AC12 to AC24 writers and the merged writers, the inverse of `bitreader.pg`.
+  - `Color.toCmValue` writes AutoCAD's colour methods (an index under 0xC3, ByBlock 0xC1000000), as both twins hold
+    them; the DXF writer's 90–94 groups change with it.
+  - Four ACadSharp writer defects not ported: the bit double with a default, the TU before R2007, the 8-byte BLL and
+    the ENC's true and book colours.
+  - Tests (`bitwriter.test.ts`, 10 tests): every code read back by our reader in R14, R2000, R2004, R2007 and R2010;
+    the colours' bytes as AutoCAD's; a merged object's size, text and handles where the readers find them.
+  - Checks: pass: the bit writer and DXF writer tests (25); `tsc`; `dotnet build`.
 - **NEXT:**
   - Me: the DXF reader's remaining sections, in ACadSharp's order (`DxfReader.read`, `DxfSectionReaderBase` and its
     subclasses, `DxfDocumentBuilder`):
@@ -448,7 +457,13 @@ the stage (D25).
        - c. ~~The ACAD_TABLE's cells; then the splice test compares both again.~~ Done (log above); the rest is #733.
     4. ~~OBJECTS, with `UpdateDxfClasses` and `UpdateImageReactors`; then ACDSDATA.~~ Done (log above).
     5. ~~Each twin written whole and read back to the same model.~~ Done (log above).
-    Then the DWG writer.
+    Then the DWG writer (PRD §5.6), in batches:
+    - W1. ~~The bit writers.~~ Done (log above).
+    - W2. The file headers (AC15, AC18, AC21), the LZ77 compressors, Reed-Solomon and the CRCs; the header, classes,
+      handles, aux header, app info, preview and AcDsPrototype_1b sections.
+    - W3. The object writer: the tables and objects.
+    - W4. The object writer: the entities.
+    - W5. Each twin's DWG written whole and read back to the same model.
   - The owner: S13 on a phone (PRD §9 item 8), when they are ready.
 
 ## Stage 0: foundations and spikes (PR 1, `feat/mercator-stage-0`)

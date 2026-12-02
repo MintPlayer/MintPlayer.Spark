@@ -178,9 +178,10 @@ describe('DXF writer (dxfwriter.pg, TypeScript build)', () => {
       '160', '1234567890123',
       '  5', '2A1F',
       '330', '0',
-      // A true color under an Int16 code is its nearest index; under an Int32 code a CmColor value.
+      // A true color under an Int16 code is its nearest index; under an Int32 code a CmColor value, an index under
+      // AutoCAD's 0xC3 (the samples' MLEADERSTYLE and TABLESTYLE hold 0xC3000007, and 0xC1 only for ByBlock).
       ' 62', '1',
-      '420', String(0xc1000005 | 0),
+      '420', String(0xc3000005 | 0),
       '421', String(0xc2010203 | 0),
       '420', String(0x010203),
       // 130 bytes: 127 on the first line, the other 3 on a second under the code again.
