@@ -222,6 +222,7 @@ and must be checked before anything depends on them.
 | D31 | **The lab pages (`/lab/render`, `/lab/snap`) exist in dev builds only.**<ul><li>Production leaves their routes out.</li><li>Phone measurements run against the dev host, reached from the phone over the LAN or through a tunnel.</li><li>S13 runs there too.</li></ul> | Owner, grill Q26 (2026-11-29). Rejected: production behind the admin role (my recommendation); public; deleting them after Stage 1. |
 | D32 | **Mercator's model is the CAD library's model, and the Mercator format is its records.**<ul><li>**The editor holds the library's `CadDocument`** (its TypeScript build): every entity, table entry, block and object the library reads, typed. What the library doesn't model stays an opaque record with its source format and version (§5.7). Render, snaps, measuring and editing work on the library's classes. `libs/mercator/core` keeps what isn't CAD (CRS, angles, geometry, transforms); its hand-written `model.ts`, `ops.ts` and `synthetic.ts` go, and so do whatever depends on them.</li><li>**Records.** Every object with a handle is one JSON record: its type, its handle and its members. A reference to another object is stored as that object's handle. The document's header and version go in the head document.<ul><li>`libs/mercator/cad` writes and reads the records by reflection over its generated classes. Every member is therefore kept, with no per-type code, and a member added to the library is stored at once.</li><li>This code is TypeScript only: the server never parses records, and the C# build serves the conformance tests and file conversion.</li></ul></li><li>**Schema.** The head document records a schema number.<ul><li>A golden lists every type's stored members, so a change to the library's members fails a test until the golden is regenerated.</li><li>A rename or removal comes with a migration that upgrades older records on load.</li></ul></li><li>**Ids are handles.** An object's stable id (§3) is its handle: unique per drawing and kept by DWG and DXF. A new object takes the next handle from the header's HANDSEED, which is safe under the edit lease (D4). The server chunks records by the leading hex digits of a hash of the handle, so the spread stays as even as D13's random ids, and it never needs to know the types.</li><li>**Import** reads a file into a `CadDocument` in a Web Worker and uploads its records as one gzip'd replace (D13). **Export** writes the `CadDocument` with the library's writers, and an export into the source format and version keeps the opaque records (D9).</li><li>*Revised by D33 (2026-12-02):* the editor holds the head and the loaded cells, not every entity. Import and export stream, and the hash chunks hold the head only. A block record's entity list isn't stored: each entity carries its owner and an order key. A reference that can lead out of its cell carries its target's type. The record quota is gone.</li><li>**Proof:** the twins, the S4 corpus and the real-survey corpus go from document to records to document. The DWG and DXF files written from both must be byte-identical.</li><li>**As built (§5.9):** the proof passes on all of them. An object without a handle (some sub-objects have none in the formats) is stored in place, inside the one object that holds it. The chunk hash is FNV-1a with MurmurHash3's finalizer, and the quota counts records.</li></ul> | Owner, 2026-12-02: "Mercator's model needs to be modified/adjusted so that it can hold all relevant information. You don't need to look after backward compatibility." Asked about its shape: "you don't need to look after any form of compatibility whatsoever. Everything can be done from scratch, as long as it's done properly and doesn't choke us in the future on incompatibilities." The shape is mine. Rejected:<ul><li>keeping the original file with each entity's handle (my first recommendation): it doubles storage, and the model still couldn't hold an edit to what it doesn't model;</li><li>opaque DXF groups beside the hand-written model: DWG-only data is lost, and there are two models;</li><li>growing `model.ts` by hand: a second model of some 40 entity types, kept in step with the library forever, with two mappings per type;</li><li>the DXF group stream as the record format: DXF refers to a layer or style by name, so renaming one would rewrite every entity that uses it;</li><li>a per-type JSON serializer in `.pg`: a third writer/reader pair the size of the DXF one, for a C# parity that nothing needs.</li></ul> |
 | D33 | **Drawings of any size: no drawing is capped, and memory follows the view, not the drawing.**<ul><li>**Nothing caps a drawing:** not its entities, its records, its file size or any one part of it. What stays is per user (D29: drawings, and storage counted compressed), the server's free-disk guard, and per-request sizes, which a large drawing spreads over more requests.</li><li>**Memory is bounded by the view:** in the browser for import, opening, viewing, editing and export, on desktop and on a phone, and on the server for every request. The time to a drawing's first frame doesn't grow with its size. Import and export grow linearly.</li><li>**Cells.** The entities of each block record (model space, each layout, each block definition) live in the cells of a loose quadtree over a fixed grid in drawing units.<ul><li>A node at level ℓ covers 2^ℓ units from a multiple of 2^ℓ, so a cell's key needs no extents and an import knows it at once.</li><li>An entity sits in the deepest node whose bounds, grown by half the node on each side, hold its box. A node splits past C = 4,096 entities or 2 MB of records (S15, §5.11).</li><li>A block whose records fit in 64 KB has no tree: small blocks are packed, in definition order, into pack cells of up to 1 MB (S15).</li><li>What an entity owns goes with it: its extension dictionary and what that holds, an INSERT's attributes, a POLYLINE's vertices, an IMAGE's reactor.</li><li>Everything else is the **head**: the header, classes, tables, block records, layouts, dictionaries and styles. It is chunked by the handle's hash (D32) and loaded whole. S15 measures how much of it is per entity (a dimension's anonymous block, say).</li><li>A block record no longer lists its entities. Each entity carries its owner and an order key, and a load rebuilds each list from what is loaded, in order.</li><li>A reference that can lead out of the head and the cell carries its target's type, `{ $h, $t }`. A partial document then holds a typed stub, filled in place when its cell loads.</li><li>A cell is stored gzip'd, as an attachment of its own document, with a version. An index lists the nodes with their counts, boxes and versions.</li></ul></li><li>**Rasters.** A node whose subtree draws more than T entities (S16) has a stored raster of it, 256 px square. The browser draws it with the renderer itself (D16), in a worker on an OffscreenCanvas.<ul><li>A raster is two images: colour with coverage, and each pixel's layer with a ByLayer flag. The shader hides a layer that is off or frozen and recolours a ByLayer pixel, so the layers panel works on rasters too.</li><li>Only the topmost layer survives in a pixel: a hidden line leaves a one-pixel gap where it crossed a shown one.</li><li>A raster over at most R entities is drawn from the vectors, and a bigger one is its four children's, scaled down.</li><li>An INSERT counts the entities its block brings into the node, through the block's own tree.</li><li>The import draws them all. After a save, the editor redraws those over what changed, and their ancestors.</li></ul></li><li>**Viewing.** The tiles of a view come from the level whose raster pixel matches the screen's.<ul><li>A tile over more than T entities shows its raster, and any other its vectors, loaded from the cells that reach it. A frame draws at most T entities per tile in view, whatever the drawing's size.</li><li>Snapping, picking and editing work on the loaded cells. The editor holds a partial `CadDocument`: the head and the loaded cells (D32 revised).</li><li>The cache (D5) holds cells and rasters by key and version, within a budget, in the browser's private file system (OPFS).</li></ul></li><li>**The import streams** (D13 and D32 revised).<ul><li>The worker reads the file in slices (`FileReaderSync` on `Blob.slice`): a DXF front to back, a DWG through its object map. The library's readers take a slice source, and their positions are 53-bit, so a file can pass 2 GiB.</li><li>The head is built in memory. Entities are encoded as they are read, with their boxes, into a spool in OPFS. The tree is built from the spool, then the rasters from the cells, and then everything is uploaded.</li><li>The import reads in two passes (§5.13). The head pass builds everything but the entities: a DXF's are passed over, and a DWG's are read and let go. Each entity is noted by class and handle, in 5 bytes. The entities pass then builds each entity against the head, encodes it with what it owns, and lets it go. A reference to another entity is a typed stub. An object that names an entity as its owner belongs to the entity's stub until the entity is built. <em>Revised 2026-12-02 (mine, from S14):</em> this replaces stubs for objects read later plus a table of 4 bytes per handle. The DXF's OBJECTS section comes after its entities, so one pass would have built entities against a head without its objects.</li><li>The upload is a session: the head, the index, each cell and each raster in its own request, retried on failure. A commit then swaps the content in one step. The server stores each part as it arrives and holds no import in memory.</li></ul></li><li>**Export streams too** (Stage 2): the writers take the head and then the cells one at a time, and a DWG's handle map grows by 8 bytes per object. How the draw order crosses cells is decided there.</li></ul> | Owner, 2026-12-02. The import gate (§5.10) refused a real 818 MB survey DXF, 6.85M entities, at D29's 1M. The owner: "drawing size should actually not become a hard-limit for us. Isn't there a way to resolve this problem?", "and open drawings no matter what size they are?", then "the user should be able to upload and view large drawings too. the rendered data can be rasterized to only render the data that's actually on the viewport. But capping the drawing size is a no-go". Asked, the owner chose out-of-core over the whole document in memory (Q29) and compressed storage with no cap per drawing (Q30). The shape is mine; S14–S17 measure it. Rejected:<ul><li>raising the caps (V8 gives a worker at most 4 GB of heap [U], and the 818 MB DXF peaked at 2.7 GB; a phone holds far less);</li><li>rasters made on the server (a second renderer, in .NET, kept in step with the browser's);</li><li>large files parsed on the server by the C# build (D9 keeps DWG and DXF out of the server, and its memory would grow with the file);</li><li>vector tiles simplified per level (every entity type needs its own simplification, and a dense area still overflows the frame);</li><li>the handle-hash chunks for entities too (a view would read every chunk).</li></ul> |
+| D34 | **Uploads go through Spark's upload sessions, and every long step reports its progress.**<ul><li>**The generic half of D33's upload session is Spark's**, not Mercator's. `MintPlayer.Spark.Files` gets upload sessions as an opt-in feature (`spark.AddUploadSessions(…)`), and `@mintplayer/ng-spark/files` gets their client. Registering sessions doesn't bring in the file attributes' scanner requirement.</li><li>**The library** owns the session: it is bound to its user and to a kind, which names the app's handler. Its parts arrive in multipart batches, each part streamed to the handler; then come a commit or an abort. A sweeper aborts an idle session through the handler, and every request has a size limit.</li><li>**The client** batches the parts up to a target size and sends a few batches at once. It retries a batch that failed or was throttled (`429`, `Retry-After`), since a part is idempotent, and it reports the bytes and parts sent.</li><li>**The app implements a handler:** what a part is and what the commit does. For Mercator, a part is a cell or a batch of head chunks, and the commit is D33's swap to the new generation.</li><li>**Progress:** an import reports each phase as it goes. These are reading (the file's bytes, both passes), the cells (entries placed), the upload (bytes sent) and the commit. A progress model and a component that shows the phases are in `@mintplayer/ng-spark/files`, so any long upload shows its phases the same way. S17's loading of cells reports through the same model.</li></ul> | Owner, 2026-12-02: "Can we also include progress-reporting into the plan? Try to ship as much generic code as possible into the libraries (Spark core or a new file-uploads specific library)". Asked where the sessions go, the owner chose to extend `MintPlayer.Spark.Files` over a new package or Spark's core. It already is the file-uploads library: prepare, send and commit, magic-byte sniffing, the stores, and the client's upload progress. |
 
 ## 5. Spikes
 
@@ -2199,6 +2200,137 @@ browser's private file system (OPFS).
   512 MB budget at about 40M objects, a DWG of several GB. If a drawing ever does, the step is to spill the map to OPFS
   in sorted runs. A DXF has no handle map.
 - **The phone** (S14's third gate) is the owner's step, after that.
+
+### 5.14 The server: cells, the index and the upload (Stage 1, design of 2026-12-02)
+
+Designed, not built yet. It replaces the server of §5.9: hash chunks for every record, one gzip'd `PUT` for an import,
+and its caps.
+
+- **Where the content lives:**
+  - The head's own members stay in `DrawingContents/{key}`.
+  - The head's records stay in hash chunks (D32), `DrawingChunks/{key}/{generation}/{chunk}`.
+  - Each cell is `DrawingCells/{key}/{generation}/{cell}`. Its records are an attachment, `records.gz`, one
+    `[handle, record]` per line, gzip'd as the browser made it. The document is the cell's line in the index: entities,
+    lines, bytes, gzip'd bytes, box and version.
+  - A cell is named `{owner}:{level}:{ix}:{iy}` for a tree node, or `pack:{n}`.
+- **The swap is one write.** The content names its generation, and an import stores its parts under a new one. The
+  commit, guarded by the content's version, then writes the new generation into the content. The old generation's
+  parts are deleted afterwards. Opening an import also deletes any generation the content doesn't name: an abandoned
+  import's, or an old one a crash left behind.
+- **The index isn't stored as a list.** A load streams the generation's cell documents, without their attachments,
+  after the head and its chunks. A stored list would be rewritten by every save (S3: a 4,096-entry list cost 110 ms
+  per save).
+- **A cell is served as stored**, with `Content-Encoding: gzip` and an ETag of its generation and version. The browser
+  decompresses it, and S17's cache keeps it by those two.
+- **The browser makes the head's chunks.** It uses the server's hash (FNV-1a with MurmurHash3's finalizer, ported with
+  a shared golden) and its rule for the depth. The server checks that each record is in its chunk. So no request
+  holds the whole head.
+- **The server checks a cell as it streams.** Each cell is a gzip member, and each line starts with an upper-case hex
+  handle, no handle twice. The size decompressed must equal the size sent. Nothing past a line's handle is parsed
+  (D32).
+- **Saves by cell.** An operation names its record's cell, or none for a head record. The server merges a touched
+  cell's lines as they stream (`CellRecords`) and stores the gzip again, in the transaction that raises the version. A
+  save may also state a touched cell's entity count and box.
+- **Quotas (D29, D33).** The cells count gzip'd, and the head and its chunks as JSON. An open import counts too, as
+  its parts arrive, and the commit counts it again exactly.
+  - There are no caps on a drawing: no record quota, no import cap and no chunk cap.
+  - Per request: 64 MB for a batch of parts, and 1 GB decompressed per cell. A save keeps its 32 MB.
+- **The upload is D34's session.** Mercator's handler takes two kinds of part: a batch of head chunks, and a cell. The
+  commit carries the head's own members, and the server sums the cells' entities. With the per-IP limiter's 150
+  requests per 10 s, cells go in batches of about 8 MB. The corpus's largest DXF then takes about 30 requests for its
+  219 MB, rather than 4,005.
+
+### 5.15 Upload sessions in Spark.Files (D34, design of 2026-12-02)
+
+Two read-only investigations of `MintPlayer.Spark.Files` and `@mintplayer/ng-spark/files` came first, and the design
+follows what they found. Not built yet.
+
+**What the libraries already have, and what that decides:**
+
+- **Mapping.** Files' endpoints are mapped only by `AddFiles()`, through the one generated `MapSparkFilesEndpoints`
+  (`AssemblyInfo.cs:6`, `SparkFilesExtensions.cs:82`). A group can be gated with `IEndpointGroup.IsEnabled`, which is
+  evaluated once, when the routes are mapped (`Endpoints/Oidc/Groups.cs:28`).
+  - So the sessions get their own group, `/spark/files/sessions`, gated on a marker that `AddUploadSessions` registers.
+    `FilesGroup` is gated on `AddFiles`' marker the same way.
+  - Both registrations add the mapping once between them. An app with sessions alone gets no prepare or upload route,
+    and no scanner requirement.
+  - Apps on `AddFiles` alone keep their route snapshots (Fleet, CodeCoverage, `files.txt`). A new `files-sessions`
+    configuration in `RouteTableSnapshotTests` pins the new routes.
+- **No hook runs when a document expires** (`IExpiring.cs:27-31`): RavenDB deletes it on the server, and the relational
+  providers on a timer, up to 36 h late. An idle session's parts belong to the app, so the sweeper is a hosted service
+  of its own: it waits for the store's readiness, then ticks on a `PeriodicTimer` (as `DeferredFileScanService` does),
+  and aborts through the handler. A session is also `IExpiring`, with a day's grace, so a sweeper that never ran still
+  doesn't leave its document behind.
+- **Sessions in library code:** the newer code injects the scope's `ISparkSession` (#536 D50,
+  `relational_providers_PRD.md:804`). The user comes from `ISparkCurrentPrincipal.Id`, as Files' uploads take it.
+- **The client's upload progress doesn't fire today.** Angular 22's default backend is `FetchBackend` (`withFetch()` is
+  deprecated as "not required anymore"), and Angular's own doc says "The Fetch API doesn't support progress report on
+  uploads" (`@angular/common` http.d.ts:2212). No app opts back into XHR. So `SparkFilesService.upload`'s `onProgress`
+  never fires, and the file field's bar stays empty until the file is done.
+  - The session client therefore counts progress as the bytes the server has acknowledged, batch by batch. That is the
+    honest number anyway: what is stored, not what left the browser.
+  - The file field shows an indeterminate bar until a first progress event arrives. It is fixed in this pull request,
+    as a defect found along the way.
+- **The XSRF header** comes from Angular's own interceptor, configured by `withSparkAuth()` (`provide-spark-auth.ts:35`).
+  It adds the header to any same-origin POST, a `FormData` body included. So a batch goes through the app's
+  `HttpClient`, never the bare one.
+- **Retries:** `sparkRetryAfterSeconds` reads a 429's `Retry-After` (`services/src/spark-error.ts:21`). The only backoff is
+  private to the live service (`spark-live.service.ts:350`), so the session client keeps its own: doubling, with
+  jitter.
+
+**The server (`MintPlayer.Spark.Files`, opt-in):**
+
+- **Registration:** `spark.AddUploadSessions(o => …)` and `services.AddSparkUploadSessionHandler<THandler>()`. A handler
+  names its kind, such as `mercator.drawing`.
+- **Routes**, each with antiforgery, each for a signed-in user only, and a session answers 404 to anyone but its user:
+  - `POST /spark/files/sessions` opens a session: `{ kind, target, data }`. The handler checks the request and answers
+    with its own state for the session.
+  - `POST /spark/files/sessions/{id}/parts` takes a batch as multipart. A `parts` field comes first:
+    `[{ name, size, meta }]`. Then the parts follow in that order, each streamed to the handler with a length check
+    against its declared size. A batch ends with the handler's flush, so it can store the batch in one transaction.
+  - `POST /spark/files/sessions/{id}/commit` passes `{ data }` to the handler's commit. A commit that succeeded keeps
+    its answer for an hour, so a retried commit gets the same answer instead of a 404.
+  - `DELETE /spark/files/sessions/{id}` aborts.
+- **The handler** has `OpenAsync`, `ReceivePartAsync`, `FlushAsync`, `CommitAsync` and `AbortAsync`. A refusal is a status, a
+  code and a message, answered as `{ error, code }`, Files' shape.
+- **One open session per user, kind and target.** Opening another aborts the earlier one: the user started over. The user
+  may have at most `MaxOpenSessionsPerUser` (8) sessions open in all.
+- **A part is idempotent:** a retried batch stores the same bytes under the same names. The session document isn't
+  written by a batch, so batches in flight at once never conflict. Only the idle mark is written, at most once a
+  minute, and with the version it was read at, so it never undoes a commit.
+- **Options:**
+  - `MaxBatchBytes` (64 MB), the request's size limit;
+  - `MaxPartsPerBatch` (1,000);
+  - `IdleTimeout` (1 h);
+  - `SweepInterval` (5 min).
+
+**The client (`@mintplayer/ng-spark/files`):**
+
+- **`SparkUploadSessionsService`:** `open(kind, target, data)` gives a session. `upload(session, parts, options)` takes
+  the parts, each a name, a `Blob` (an OPFS file's slice is never read into memory) and its meta.
+  - It packs them into batches of `batchBytes` (8 MB) and keeps `concurrency` (3) in flight.
+  - It retries a status of 0, 408, 429 or 5xx up to `attempts` (6) times. The wait doubles from 1 s, with jitter, up to
+    30 s; a 429 waits its `Retry-After` instead.
+  - It reports `{ bytesDone, bytesTotal, partsDone, partsTotal }`, then `commit(session, data)`. An `AbortSignal` sends
+    the abort.
+- **Progress:** `SparkProgress` holds the phases, each a label, a unit (bytes or items), done, total (null while
+  unknown) and a state. `<spark-progress>` shows each phase as an ng-bootstrap progress bar, with a figure like
+  "12.3 MB / 219 MB". The caller translates the labels, so the library adds no keys and moves no golden.
+
+**Mercator's handler (`mercator.drawing`):**
+
+- **Open:** `{ key, baseVersion }`. The drawing must be the caller's. A new generation is chosen, and the drawing's
+  other generations go, except the current one. Its own `DrawingImport` document counts the bytes stored, with a patch
+  increment, so the storage quota can be checked per batch. Batches in flight can overshoot it by at most that many
+  batches.
+- **Parts:**
+  - `chunk:{key}` is a head chunk's JSON object. Every record in it must hash into the chunk, and all the chunks must
+    have one depth.
+  - `cell:{name}` is a cell's gzip, checked as it streams (§5.14). Its meta carries the cell's entities and box.
+- **Commit:** `{ head }`. It sums the generation's cells and chunks exactly, checks the quota and the base version,
+  swaps the generation and deletes the old one. It answers the version and the usage, and tells the live channel that
+  the content was replaced.
+- **Abort** deletes the generation and its `DrawingImport`.
 
 
 ## 6. Scope by stage

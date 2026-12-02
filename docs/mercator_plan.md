@@ -761,9 +761,27 @@ the stage (D25).
   - Every library test passes (175), with `entitystream.test.ts` reading the DWG samples through a cache of two pages.
   - What still grows: the handle map, about 12 bytes per object (calculated), which reaches 512 MB at about 40M
     objects.
+- 2026-12-02: the server's cells and sessions, designed (PRD §5.14), and D34.
+  - The owner, mid-way: "Can we also include progress-reporting into the plan? Try to ship as much generic code as
+    possible into the libraries (Spark core or a new file-uploads specific library)". Asked where, they chose to extend
+    `MintPlayer.Spark.Files` (D34). Then: "Keep the PRD/Plan files up-to-date (first) - if necessary, launch a team to
+    investigate next".
+  - Mercator's half is begun and not built yet: the entities (`DrawingContent` with a generation, `DrawingChunk`,
+    `DrawingCell`, `DrawingImport`), the quotas without the caps, and `CellRecords`, which reads and merges a cell's
+    gzip'd lines as they stream. `DrawingImport` and Mercator's own session endpoints give way to D34's sessions.
+  - Two read-only investigators looked at `MintPlayer.Spark.Files`, server and client. Their findings, and the design
+    that follows from them, are PRD §5.15:
+    - Files' routes are mapped only by `AddFiles`, so the sessions get a group of their own, gated.
+    - Nothing runs when a document expires, so the sweeper is a hosted service of its own.
+    - Angular 22's Fetch backend reports no upload progress, so progress counts acknowledged batches, and the file
+      field's bar, which never moved, gets an indeterminate state.
+  - Mercator's side, written and not built: `DrawingService` with generations, cells and saves by cell (the replace,
+    the record quota and the chunk cap are gone), and the head chunks' TypeScript port with a golden
+    (`libs/mercator/render/src/chunks.ts`).
 - **NEXT:**
-  - Me, in the Stage 1 order below: the server's cells and sessions (the caps' code goes), S16's rasters and S17's
-    viewer.
+  - Me, in the Stage 1 order below: D34's upload sessions in `MintPlayer.Spark.Files` (server, then client, with
+    progress), then Mercator's server on them (cells, index, saves by cell, the caps' code goes), then S16's rasters
+    and S17's viewer.
   - The owner: S13 and S14 on a phone, when they're ready.
 
 - **NEXT (2026-12-02, before D33):**
@@ -984,8 +1002,22 @@ the stage (D25).
         tree and cells in OPFS. Done for DXF and DWG on desktop, within both gates (PRD §5.13: 138.5 s and 51 MB, and
         33.6 s and 106 MB, the DWG through slices with a bounded page cache and a sorted handle map). Left: the phone
         (owner);
-  - [ ] the server: cells as gzip'd attachments, the index, import sessions with a commit, saves by cell. The caps
-        on a drawing and their code go: the record quota, the import cap, the chunk cap, and the one-`PUT` replace;
+  - [ ] **Upload sessions in `MintPlayer.Spark.Files` (D34, PRD §5.15)**, generic:
+    - [ ] the server: `AddUploadSessions` with its own gated group, so `AddFiles` alone keeps its routes; a session bound to
+          its user, kind and target; parts in multipart batches streamed to the app's handler, then its flush; a commit
+          whose answer a retry gets again; an abort; a sweeper that aborts idle sessions through the handler; tests in
+          `MintPlayer.Spark.Tests/Files`, a `files-sessions` route snapshot, the README and the guide;
+    - [ ] the client in `@mintplayer/ng-spark/files`: batches up to a target size, a few in flight, retries of a failed
+          or throttled batch (`Retry-After`), progress in acknowledged bytes and parts, abort; specs;
+    - [ ] found along the way: the file field's upload bar never moves under Angular 22's Fetch backend (no upload
+          progress). It shows an indeterminate bar until a first progress event;
+  - [ ] **Progress reporting (D34):** a progress model and a component of phases in `@mintplayer/ng-spark/files`. The
+        import worker reports reading (bytes of the file, both passes) and the cells; the upload reports bytes sent;
+        then the commit. Shown on the import bench now, and in the drawing list's upload (below);
+  - [ ] the server: cells as gzip'd attachments, the index, saves by cell, and Mercator's import handler on the upload
+        sessions (a part is a cell or a batch of head chunks; the commit swaps the generation). The caps on a drawing
+        and their code go: the record quota, the import cap, the chunk cap, the one-`PUT` replace and the import
+        worker that fed it;
   - [ ] **S16**, the rasters: colour and layer, drawn in a worker at import and after a save;
   - [ ] **S17**, the viewer by tiles: a raster or vectors per tile, cells loaded for the view, and the OPFS cache.
 - [ ] Point symbols at a fixed screen size, 0.25rem by default and set per style (D16, Q24). Seen on `/lab/render`
