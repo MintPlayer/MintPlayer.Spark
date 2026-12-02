@@ -718,10 +718,19 @@ the stage (D25).
     spikes are S14–S17, and the Stage 1 list below now follows it.
   - A culture defect in the quota message ("1.000.000", the machine's culture in an English sentence) goes away with
     the quota, so its fix was dropped before it ran.
+- 2026-12-02: records schema 2 (D33; `376de5f47`).
+  - A block record no longer stores its entities; each entity holds its place (`$k`). A reference that can lead out
+    of its cell names its target's class, `{ $h, $t }`. `PartialDocument` opens a head and loads cells in any order,
+    filling typed stubs in place. The migration 1 → 2 builds the places from the lists.
+  - Red, then green (`records.test.ts`, 4 new): S4 split into two cells loads in both orders and writes the same DWG
+    2018 bytes as a whole load.
+- 2026-12-02: S15, cells on the corpus (PRD §5.11). 21 files, 19 read; one is a PDF under a `.dwg` name and one DXF is
+  cut off mid-entity, and both are refused. C = 4,096: model-space cells at most 2.1 MB of records. A byte bound
+  (2 MB) is added for blocks of huge hatches (one cell was 27 MB), and blocks under 64 KB are packed (one drawing had
+  1,606 blocks and 1,622 cells). The head is at most 2 MB gzip'd, with at most 1,666 crossing references.
 - **NEXT:**
-  - Me: D33, in the Stage 1 order below: S15 on the corpus, the records' changes, rendering the library's classes
-    (with entity boxes), S14's streaming import, the server's cells and sessions (and the caps' code goes), S16's
-    rasters, and S17's viewer.
+  - Me: D33, in the Stage 1 order below: rendering the library's classes (with entity boxes; in progress), S14's
+    streaming import, the server's cells and sessions (and the caps' code goes), S16's rasters, and S17's viewer.
   - The owner: S13 and S14 on a phone, when they're ready.
 
 - **NEXT (2026-12-02, before D33):**
@@ -929,10 +938,11 @@ the stage (D25).
         PRD §5.10): fast enough, but its memory grows with the file and the caps refused the large drawings, so D33
         replaces it below;
 - [ ] **Drawings of any size (D33; owner, Q29–Q30)**, in this order:
-  - [ ] **S15**, cells on the corpus: C, the tree's shape, the head and how much of it is per entity, the references
-        that cross cells;
-  - [ ] the records: no entity list in a block record (each entity has its owner and an order key), typed references
-        out of a cell, and partial documents with stubs filled in place;
+  - [x] **S15**, cells on the corpus: C, the tree's shape, the head and how much of it is per entity, the references
+        that cross cells. Done (PRD §5.11): C = 4,096 or 2 MB of records, small blocks packed, the head at most 2 MB
+        gzip'd, at most 1,666 crossing references;
+  - [x] the records: no entity list in a block record (each entity has its owner and an order key), typed references
+        out of a cell, and partial documents with stubs filled in place. Done (schema 2, log 2026-12-02);
   - [ ] `libs/mercator/core`'s `model.ts`, `ops.ts` and `synthetic.ts` go. The render and snap libraries and the lab
         pages move onto the library's classes, and every common entity type renders (PRD §6, Stage 1), with its box;
   - [ ] **S14**, the streaming import: the readers on a slice source with 53-bit positions, and the worker's spool,
