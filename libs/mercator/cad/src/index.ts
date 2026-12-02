@@ -24,6 +24,7 @@ export * from './generated/io/dwg/classesreader';
 export * from './generated/io/dwg/headerhandles';
 export * from './generated/io/dwg/headerreader';
 export * from './generated/io/dwg/filereader';
+export * from './generated/io/dwg/filewriter';
 export * from './generated/cadobject';
 export * from './generated/tables/table';
 export * from './generated/tables/layer';

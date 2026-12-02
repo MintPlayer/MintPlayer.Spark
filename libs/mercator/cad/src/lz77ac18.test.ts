@@ -1,4 +1,6 @@
-import { Lz77Ac18Decompressor } from './index';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { Lz77Ac18Compressor, Lz77Ac18Decompressor } from './index';
 
 const ascii = (text: string) => Uint8Array.from(text, c => c.charCodeAt(0));
 const text = (bytes: Uint8Array) => String.fromCharCode(...bytes);
@@ -53,5 +55,70 @@ describe('AC18 LZ77 decompressor (lz77ac18.pg, TypeScript build)', () => {
   it('throws when a page writes past its buffer', () => {
     const page = Uint8Array.of(0x14, ...ascii('abc'), 0x11);
     expect(() => Lz77Ac18Decompressor.decompress(page, 0, 2)).toThrow();
+  });
+});
+
+describe('AC18 LZ77 compressor (lz77ac18.pg, TypeScript build)', () => {
+  // A fixed pseudo-random sequence, so a failure repeats.
+  const noise = (length: number, seed: number, range = 256) => {
+    const out = new Uint8Array(length);
+    let state = seed >>> 0;
+    for (let i = 0; i < length; i++) {
+      state = (Math.imul(state, 1664525) + 1013904223) >>> 0;
+      out[i] = (state >>> 24) % range;
+    }
+    return out;
+  };
+  const roundTrip = (data: Uint8Array, label: string, offset = 0, size = data.length - offset) => {
+    const compressed = Lz77Ac18Compressor.compress(data, offset, size);
+    expect(Lz77Ac18Decompressor.decompress(compressed, 0, size), label).toEqual(data.subarray(offset, offset + size));
+    return compressed.length;
+  };
+
+  it('writes every short input so that it decompresses back, from empty to past the first match window', () => {
+    for (let size = 0; size <= 40; size++) {
+      roundTrip(noise(size, size, 4), `size ${size}`);
+      roundTrip(new Uint8Array(size), `zeros ${size}`);
+    }
+  });
+
+  it('writes a page of each kind of data so that it decompresses back, and compresses the repetitive ones', () => {
+    const page = 0x7400;
+    expect(roundTrip(new Uint8Array(page), 'zeros')).toBeLessThan(200);
+    roundTrip(noise(page, 1), 'noise');
+    roundTrip(noise(page, 2, 3), 'three symbols');
+    const words = ascii('LINE 0 CIRCLE 8 Muur 62 7 10 0.0 20 0.0 '.repeat(800)).subarray(0, page);
+    expect(roundTrip(words, 'text')).toBeLessThan(page / 10);
+    // A block that comes back past 0x4000 (the far copy form) and past 0xBFFF (out of reach).
+    const far = new Uint8Array(page);
+    far.set(noise(0x100, 3), 0);
+    far.set(noise(0x2000, 4), 0x100);
+    far.set(noise(0x100, 3), 0x4800);
+    far.set(noise(0x100, 3), 0x7200);
+    roundTrip(far, 'far copies');
+    // Runs of every length around the opcodes' limits: literal runs 1-3 go in the copy before them.
+    const mixed = new Uint8Array(page);
+    let at = 0;
+    for (let run = 1; at < page - 600; run = run % 300 + 1) {
+      mixed.set(noise(run, run), at);
+      at += run;
+      mixed.set(mixed.subarray(at - run, at).slice(0, Math.min(run, page - at)), at);
+      at += run;
+    }
+    roundTrip(mixed, 'mixed runs');
+  });
+
+  it('compresses a slice of a larger buffer, as the file writer does with a section\'s pages', () => {
+    const data = noise(0x10000, 9, 16);
+    roundTrip(data, 'second page', 0x7400, 0x7400);
+  });
+
+  it('writes AutoCAD\'s own file bytes so that they decompress back', () => {
+    const samples = process.env['MERCATOR_S4_SAMPLES'];
+    if (!samples) return;
+    const file = new Uint8Array(readFileSync(join(samples, 'sample_AC1032.dwg')));
+    for (let offset = 0; offset + 0x7400 <= file.length && offset < 0x7400 * 6; offset += 0x7400) {
+      roundTrip(file, `sample_AC1032 at ${offset}`, offset, 0x7400);
+    }
   });
 });

@@ -1249,6 +1249,32 @@ merged writers. A merged writer is the main writer holding a handle writer and, 
   count 0 and the 8 bytes after it, which shifts every value that follows.
 - **The default code page** is Windows-1252, a new drawing's $DWGCODEPAGE (ANSI_1252).
 
+**Batch W2a: the compressor and the file containers** (`io/dwg/lz77ac18.pg`, `io/dwg/filewriter.pg`). R2007 is not
+written: its container is the one S4 found ACadSharp's files fail in, and D9 does not offer it, so its LZ77 variant,
+Reed-Solomon coding and check data are not ported. R14 is not written either (D9 offers R2000 and later). The tests
+(`lz77ac18.test.ts`, `filewriter.test.ts`) check every CRC and page checksum with a checker that first passes on
+AutoCAD's own twins (R2000, R2004, R2010, R2013, R2018), and the writer reproduces the R2004 twin's summary info page
+byte for byte. Where ours departs from ACadSharp, after the twins:
+- **Section ids.** AutoCAD numbers the R2004+ sections Header 1, AuxHeader 2, Classes 3, Handles 4, Template 5,
+  ObjFreeSpace 6, AcDbObjects 7, RevHistory 8, SummaryInfo 9, Preview 10, AppInfo 11, AppInfoHistory 12 and
+  AcDsPrototype_1b 13, each page's header repeats its section's id, and the section map lists an empty section 0
+  first, then the sections from the highest id. ACadSharp numbers every section 0 and lists no empty section.
+- **Page order.** AutoCAD's pages run SummaryInfo, Preview, AppInfo, AppInfoHistory, AcDsPrototype_1b, RevHistory,
+  AcDbObjects, ObjFreeSpace, Template, Handles, Classes, AuxHeader, Header; the writer takes the order from its caller.
+- **Stored sections in one page.** AutoCAD stores the summary info, app info and preview uncompressed in one page,
+  sized to 0x80 (63 and 76 bytes in 128; 718 in 768) and the preview to 0x400 (13343 in 14336, 1548 in 2048).
+  ACadSharp cuts the summary info and app info into pages of 0x100 and 0x80, and sizes the preview by
+  `(length % 0x400) * 0x400 + 0x400`, which is too small for a preview of 2048 bytes.
+- **The section page amount** in the metadata counts the data pages (AutoCAD: 56 of 58 pages, in both the R2004 and
+  R2018 twins); ACadSharp counts the section map as well.
+- **The page map's own size** is the size it reserves and pads to, a multiple of 32 bytes (AutoCAD reserves 2208);
+  ACadSharp records the padded size of its entries, which can be shorter than the page it writes.
+- **No FileDepList.** None of the twins has one; ACadSharp writes an empty one, and leaves it out of R2007 because "it
+  breaks the files".
+- **A whole input of 1 to 3 bytes** is compressed as the literal run the decompressor reads from a first opcode above
+  0x11; ACadSharp's compressor writes those bytes without a count.
+- **R2000's ObjFreeSpace** is left out, as in AutoCAD's twin (its record at 0, size 0).
+
 
 ## 6. Scope by stage
 

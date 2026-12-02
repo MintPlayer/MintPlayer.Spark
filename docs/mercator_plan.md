@@ -430,6 +430,14 @@ the stage (D25).
   - Tests (`bitwriter.test.ts`, 10 tests): every code read back by our reader in R14, R2000, R2004, R2007 and R2010;
     the colours' bytes as AutoCAD's; a merged object's size, text and handles where the readers find them.
   - Checks: pass: the bit writer and DXF writer tests (25); `tsc`; `dotnet build`.
+- 2026-12-02: the DWG writer, batch W2a: the AC18 compressor and the file containers. PRD §5.6, "Batch W2a".
+  - `lz77ac18.pg`: the compressor, next to its decompressor. `filewriter.pg`: R2000's locator file, and R2004+'s pages,
+    section map, page map and metadata, laid out as AutoCAD's twins are (section ids, one stored page per section).
+  - R2007 and R14 are not written (D9); the AC21 compressor, Reed-Solomon and the CRC64 check data are not ported.
+  - Tests (`lz77ac18.test.ts`, 12 tests; `filewriter.test.ts`, 6 tests): every input round-trips through the
+    decompressor, AutoCAD's bytes among them; every CRC and page checksum passes a checker that first passes on the
+    twins; the R2004 twin's summary info page comes out byte for byte.
+  - Checks: pass: those two test files; `tsc`; `dotnet build`.
 - **NEXT:**
   - Me: the DXF reader's remaining sections, in ACadSharp's order (`DxfReader.read`, `DxfSectionReaderBase` and its
     subclasses, `DxfDocumentBuilder`):
@@ -459,8 +467,9 @@ the stage (D25).
     5. ~~Each twin written whole and read back to the same model.~~ Done (log above).
     Then the DWG writer (PRD §5.6), in batches:
     - W1. ~~The bit writers.~~ Done (log above).
-    - W2. The file headers (AC15, AC18, AC21), the LZ77 compressors, Reed-Solomon and the CRCs; the header, classes,
-      handles, aux header, app info, preview and AcDsPrototype_1b sections.
+    - W2a. ~~The AC18 compressor and the file containers (R2000, R2004+; not R2007, D9).~~ Done (log above).
+    - W2b. The sections: header, classes, handles, aux header, summary info, app info, preview, rev history, template,
+      object free space and AcDsPrototype_1b.
     - W3. The object writer: the tables and objects.
     - W4. The object writer: the entities.
     - W5. Each twin's DWG written whole and read back to the same model.
