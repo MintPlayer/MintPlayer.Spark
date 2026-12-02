@@ -644,6 +644,48 @@ the stage (D25).
   - Mine: the library's `CadDocument` is the model, stored as one JSON record per handle, written and read by
     reflection, with a schema golden and migrations. References are handles, and ids are handles. The rejected
     shapes are in D32.
+- 2026-12-02: the records (D32, PRD §5.9).
+  - `records.ts` stores a `CadDocument` as one JSON record per handle and loads it back, by reflection over the
+    library's exported classes. A record holds only the members that differ from a fresh object's. An object without
+    a handle is stored in place, in its one holder.
+  - The schema golden (162 classes, 37 union variants) comes from the generated declarations. A changed line needs a
+    new `recordSchema` and a migration.
+  - Two library defects found and fixed in the `.pg`: an R12 DXF's missing tables now get handles, and the
+    round-trip TABLECONTENT keeps its handle. One reader test followed: a header-only DXF's seed now moves past
+    the 11 handles the reader numbers.
+  - Proof, byte for byte: S4 (42 × 7 targets), the 21 twins, and all 382 corpus DWGs. The other 2 `.dwg` files are
+    a PDF and a Mac rich-text file.
+  - The corpus DXFs, every 20th: all 118 read pass (5.1M entities, 197 B of JSON and 23 B gzip'd per entity; the
+    largest, 499,831 entities, 94.6 MB and 13.3 MB). 2 over 100 MB were left out.
+  - The server: chunks by FNV-1a plus MurmurHash3's finalizer of the handle, after FNV-1a alone crowded the
+    chunks (χ²/df 10 at depth 1). Saves of `upsert`/`delete` by handle plus `head`. A streamed, gzip'd import
+    under the request decompression's cap. A record quota of 1M. `DrawingServiceTests`: 35 passed.
+  - Sizes: 480 B of JSON and 43 B gzip'd per entity over the corpus; 310 and 31 in drawings past 100,000
+    entities. The largest: 85 MB of JSON and 8 MB gzip'd, read 3.0 s, encoded 3.9 s, loaded 3.2 s.
+- 2026-12-02: New on the drawing list (owner).
+  - The owner asked for something to try in the app. The list had no New: `security.json` left creating to the
+    editor's `/api/mercator`, which has no UI yet.
+  - The owner: "We just grant the New right to Everyone, we override the DrawingActions.OnNew, we check the quota
+    [...] If exceeded => throw [...] Which should already properly render as a <bs-alert>", and "The framework already
+    supports all of that, there's no need for other mechanics".
+  - Done that way. `New/Drawing` is granted to signed-in users. `OnNewAsync` throws `SparkValidationException` past
+    the quota, and `spark-po-create` shows it in its alert, as checked in the browser.
+  - My first cut added a before-save (owner, key, empty content). It went:
+    - **Owner:** History's `CreatedBy`. `Drawing.OwnerId` and its PO attribute are removed (owner: "you can just
+      remove the OwnerId property and PO-attribute everywhere").
+    - **Key:** the GUID Spark's id convention gives (`SparkDocumentStoreConventions`).
+    - **Content:** stored by the first save; until then the drawing reads as version 1, empty.
+  - The development quota is 5 drawings (`appsettings.Development.json`); production keeps D29's 100.
+  - Found on the way:
+    - The quota's count read a stale index, so quick creates passed it (6 of 5). It now waits for non-stale
+      results.
+    - The account `demo` had 6 drawings: one came from my API call that the owner had rejected, which had run.
+  - **Open, asked the owner:**
+    - After a refused New, `spark-po-create` still renders the form under the alert, so Save would store the
+      drawing.
+    - `/po/create` checks the New right but not `OnNewAsync`.
+    - My proposal: fix it in ng-spark (no form after a refused New), and optionally have the create endpoint call
+      `OnNewAsync` too.
 - **NEXT:**
   - ~~Me: decide the header repair from the counts (above), with the owner.~~ Repair on import (owner). The written
     files' golden regenerated (231 lines); `.gitattributes`/`.editorconfig` give `libs/mercator/cad/conformance` its
@@ -683,9 +725,10 @@ the stage (D25).
   - ~~The Polyglot gaps~~: done in 0.10.11 (log 2026-12-01); the Stage 1 list had not been ticked.
   - ~~Me, next: **the CI audits**~~ Done (log 2026-12-02, "independent audits"; PRD §5.8). They found two defects of
     ours, both fixed.
-  - The import worker (Stage 1 list) turned into D32 (log 2026-12-02, "the model is the library's"). Me, next: **the
-    records** (`records.ts`, its schema golden, and the byte-for-byte proof), then the server, the worker, and
-    removing the old model.
+  - The import worker (Stage 1 list) turned into D32 (log 2026-12-02, "the model is the library's"). ~~Me, next: **the
+    records**, then the server~~ Done (log 2026-12-02, "the records"; PRD §5.9). Me, next: **the import worker**
+    (a file to a `CadDocument`, to records, to one gzip'd PUT, with its speed and memory gate), then removing the old
+    model together with "render every common entity type".
   - ~~Me: commit and push the conformance batch.~~ Done, `e1656b600`. ~~The corpus DXFs' longest binary line.~~ 254 hexadecimal digits in
     all 2,381, as in the twins (PRD §5.6). ~~The #733 comment (113 files).~~ Posted (issuecomment-7338337137): the table style's
     CELLSTYLEMAP, which AutoCAD's R2010 DXF names from the style's extension dictionary
@@ -837,10 +880,11 @@ the stage (D25).
       (PRD §5.8).
 - [ ] Import in the browser (a Web Worker); a large import goes up as one gzip'd replace, and the server caps the
       decompressed size (D13). Since D32 (owner, 2026-12-02) the model is the CAD library's:
-  - [ ] the records (`libs/mercator/cad/src/records.ts`): the document to records and back by reflection, with the
-        schema golden. Proof: the twins, S4 and the real-survey corpus written from both, byte for byte (D32);
-  - [ ] the server: content on records, keyed by handle, chunked by the handle's hash; a replace streams through gzip
-        and stops past the decompressed cap (D13, D29);
+  - [x] the records (`libs/mercator/cad/src/records.ts`): the document to records and back by reflection, with the
+        schema golden. Proof: the twins, S4 and the real-survey corpus written from both, byte for byte (D32). Done
+        (log 2026-12-02, "the records"; PRD §5.9);
+  - [x] the server: content on records, keyed by handle, chunked by the handle's hash; a replace streams through gzip
+        and stops past the decompressed cap (D13, D29). Done (log 2026-12-02, "the records"; PRD §5.9);
   - [ ] the import worker: a file to a `CadDocument`, to records, to one gzip'd PUT. The speed and memory gate: DXF
         reads at 7–9 MB/s today, so a 780 MB DXF takes ~100 s and several GB;
   - [ ] `libs/mercator/core`'s `model.ts`, `ops.ts` and `synthetic.ts` go. The render and snap libraries and the lab

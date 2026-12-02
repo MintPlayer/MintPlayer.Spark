@@ -416,7 +416,7 @@ class DxfObjectsSectionWriter : DxfSectionWriterBase {
     }
     // The table objects a table's round-trip record names come after the objects met before them, under the handles
     // the record writes and with the record as their owner, as AutoCAD writes them (sample_AC1024's 747 and 748 under
-    // 1311). The table's content keeps no handle of its own (documentbuilder.pg, applyRoundTripTable).
+    // 1311). The handle is the record's, as the content's own is (documentbuilder.pg, applyRoundTripTable).
     for entry in xRecord.entries {
       let reference = entry.reference
       if reference != null && (reference is TableContent || reference is TableGeometry) {

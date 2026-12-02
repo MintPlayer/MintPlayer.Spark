@@ -3,7 +3,7 @@ POST /api/mercator/drawings | antiforgery=required | rate-limit=policy:mercator-
 DELETE /api/mercator/drawings/{key} | antiforgery=required | rate-limit=policy:mercator-save
 GET /api/mercator/drawings/{key}
 PATCH /api/mercator/drawings/{key}/content | antiforgery=required | rate-limit=policy:mercator-save | request-size-limit=33554432
-PUT /api/mercator/drawings/{key}/content | antiforgery=required | rate-limit=policy:mercator-save | request-size-limit=104857600
+PUT /api/mercator/drawings/{key}/content | antiforgery=required | rate-limit=policy:mercator-save | request-size-limit=536870912
 GET /api/mercator/drawings/{key}/live
 PUT /api/mercator/drawings/{key}/meta | antiforgery=required | rate-limit=policy:mercator-save
 * /health | allow-anonymous

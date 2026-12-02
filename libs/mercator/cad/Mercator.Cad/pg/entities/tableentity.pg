@@ -405,7 +405,7 @@ fn tableRoundTripReference(table: TableEntity, code: i32): CadObject? {
 }
 
 // A table's round-trip TABLECONTENT or TABLEGEOMETRY, and the handle and owner the writers write it under: the handle
-// its ACAD_XREC_ROUNDTRIP record names, the record its owner (the content keeps no handle of its own; see
+// its ACAD_XREC_ROUNDTRIP record names, the record its owner (the content's owner is its table; see
 // documentbuilder.pg, applyRoundTripTable).
 class TableRoundTripObject {
   let item: CadObject
@@ -420,7 +420,7 @@ class TableRoundTripObject {
 }
 
 // A table: a block reference whose block draws the table, and the table content it was drawn from. The content is the
-// table's own: from R2010 a DXF's is its round-trip TABLECONTENT object, which the table then embeds (no handle).
+// table's own: from R2010 a DXF's is its round-trip TABLECONTENT object, which the table then holds, with its handle.
 [DxfSubClass("AcDbTable")]
 class TableEntity : Insert {
   let breakData: TableBreakData = TableBreakData()

@@ -240,7 +240,9 @@ describe('DXF reader (dxfreader.pg, TypeScript build)', () => {
     // A name variable left empty keeps its value.
     expect(header.currentLineTypeName).toBe('ByLayer');
     expect(header.currentEntityColor.index).toBe(5);
-    expect(header.handleSeed).toBe(0x2a1);
+    // $HANDSEED reads 0x2A1. The file has no TABLES section, so the reader numbers what it creates after it: the nine
+    // tables (handleMissingTables, D32) and two objects. The seed moves past them, as ACadSharp's does.
+    expect(header.handleSeed).toBe(0x2ac);
     expect(header.displayLineWeight).toBe(true);
     expect(header.insUnits).toBe(6);
     // A day and 18 hours; the Julian date's quarter day is 6 hours.

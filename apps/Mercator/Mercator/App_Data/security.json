@@ -1,10 +1,10 @@
 {
   "$schema": "../../../../schemas/security.schema.json",
   "_comment": [
-    "A drawing is its owner's (docs/mercator_PRD.md D26): DrawingActions.GetRowFilterAsync narrows every right below to",
-    "the caller's own drawings (an administrator sees all). New is not granted: the editor creates drawings through",
-    "/api/mercator, which applies the drawing quota (D29). Anonymous visitors get nothing from the model; they draw",
-    "with a draft in IndexedDB (D15)."
+    "A drawing is its creator's (docs/mercator_PRD.md D26; CreatedBy, stamped by History): DrawingActions.GetRowFilterAsync",
+    "narrows every right below to the caller's own drawings (an administrator sees all). New is granted to signed-in users;",
+    "DrawingActions.OnNewAsync refuses it past the drawing quota (D29), which the create page shows.",
+    "Anonymous visitors get nothing from the model; they draw with a draft in IndexedDB (D15)."
   ],
   "wellKnown": {
     "anonymous": "00000000-0000-0000-0000-000000000000",
@@ -37,6 +37,12 @@
     {
       "key": "3e01ffff-0000-4000-8000-000000000011",
       "resource": "Delete/Drawing",
+      "groupId": "3e010000-0000-4000-8000-00000000000f",
+      "isDenied": false
+    },
+    {
+      "key": "3e01ffff-0000-4000-8000-000000000012",
+      "resource": "New/Drawing",
       "groupId": "3e010000-0000-4000-8000-00000000000f",
       "isDenied": false
     },

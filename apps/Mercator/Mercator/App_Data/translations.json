@@ -1,20 +1,20 @@
 {
   "$schema": "../../../../schemas/translations.schema.json",
   "app": {
-    "title": {
-      "en": "Mercator",
-      "fr": "Mercator",
-      "nl": "Mercator"
+    "editorComingSoon": {
+      "en": "The editor arrives in Stage 1.",
+      "fr": "L'éditeur arrive à l'étape 1.",
+      "nl": "De editor komt in fase 1."
     },
     "lead": {
       "en": "CAD for land surveyors, in the browser. Mercator is being built: drawings open in the editor from Stage 1.",
       "fr": "La DAO pour géomètres, dans le navigateur. Mercator est en construction : les dessins s'ouvrent dans l'éditeur à partir de l'étape 1.",
       "nl": "CAD voor landmeters, in de browser. Mercator wordt gebouwd: tekeningen openen in de editor vanaf fase 1."
     },
-    "editorComingSoon": {
-      "en": "The editor arrives in Stage 1.",
-      "fr": "L'éditeur arrive à l'étape 1.",
-      "nl": "De editor komt in fase 1."
+    "title": {
+      "en": "Mercator",
+      "fr": "Mercator",
+      "nl": "Mercator"
     }
   },
   "model": {
@@ -56,7 +56,7 @@
         },
         "EntityCount": {
           "description": {
-            "en": "The number of entities, against the 1M quota (D29)."
+            "en": "The number of entities."
           },
           "label": {
             "en": "Entities",
@@ -93,16 +93,6 @@
             "en": "Name",
             "fr": "Nom",
             "nl": "Naam"
-          }
-        },
-        "OwnerId": {
-          "description": {
-            "en": "The owner's SparkUser id, stamped on create and never edited. Only the owner opens it until Stage 4 (D26)."
-          },
-          "label": {
-            "en": "Owner",
-            "fr": "Propriétaire",
-            "nl": "Eigenaar"
           }
         },
         "VerticalDatum": {

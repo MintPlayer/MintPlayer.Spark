@@ -54,6 +54,7 @@ class DxfDocumentBuilder : CadDocumentBuilder {
     }
     super.buildDocument()
     this.repairHeaderNames()
+    this.handleMissingTables()
     if (i32)this.version >= (i32)ACadVersion.AC1024 {
       this.applyRoundTripTables()
     }

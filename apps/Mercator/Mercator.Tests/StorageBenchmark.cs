@@ -27,7 +27,8 @@ public sealed class BenchmarkFactAttribute : FactAttribute
 
 /// <summary>
 /// Spike S3 (docs/mercator_PRD.md §5.1): what a drawing costs in storage, to import, to load and to save, at 100,000
-/// and 1,000,000 entities, with entities shaped like a survey drawing's. Run it with
+/// and 1,000,000 entities, with entities shaped like a survey drawing's (S3's own shapes, smaller than D32's records,
+/// whose sizes PRD §5.9 measures on the real-survey corpus). Run it with
 /// <c>MERCATOR_BENCH=1 dotnet test --filter FullyQualifiedName~StorageBenchmark --logger "console;verbosity=detailed"</c>.
 /// </summary>
 public sealed class StorageBenchmark(ITestOutputHelper output) : RavenSparkTestDriver
@@ -92,13 +93,8 @@ public sealed class StorageBenchmark(ITestOutputHelper output) : RavenSparkTestD
         return $$"""{"t":"text","l":"{{layer}}","p":[{{C(x)}},{{C(y)}}],"h":0.25,"r":0,"s":"Perceel {{random.Next(1, 999)}}/{{random.Next(1, 99)}}"}""";
     }
 
-    /// <summary>64 random bits, as the editor makes them: every leading hex digit equally likely, so the chunks fill evenly.</summary>
-    private static string NewId(Random random)
-    {
-        Span<byte> bytes = stackalloc byte[8];
-        random.NextBytes(bytes);
-        return Convert.ToHexStringLower(bytes);
-    }
+    /// <summary>A handle, as the library numbers objects (D32): counting up, the chunks spread by its hash.</summary>
+    private static string NewHandle(ref long next) => (next++).ToString("X");
 
     private static int Status(IResult result) => ((IStatusCodeHttpResult)result).StatusCode ?? 200;
 
@@ -113,15 +109,15 @@ public sealed class StorageBenchmark(ITestOutputHelper output) : RavenSparkTestD
         var random = new Random(31370);
         var layers = new[] { "PUNTEN", "GEBOUW", "PERCEEL", "WEG", "TEKST" };
         var ids = new List<string>(count);
-        var entities = new StringBuilder("{");
+        var next = 1L;
+        // An import's body: the header, then each record as [handle, record] (DrawingService.ReplaceAsync).
+        var entities = new StringBuilder("{\"version\":1,\"entityCount\":").Append(count).Append(",\"head\":{}}\n");
         for (var i = 0; i < count; i++)
         {
-            var id = NewId(random);
+            var id = NewHandle(ref next);
             ids.Add(id);
-            if (i > 0) entities.Append(',');
-            entities.Append('"').Append(id).Append("\":").Append(Entity(random, layers[i % layers.Length]));
+            entities.Append("[\"").Append(id).Append("\",").Append(Entity(random, layers[i % layers.Length])).Append("]\n");
         }
-        entities.Append('}');
         var json = entities.ToString();
         output.WriteLine($"{count:N0} entities: {json.Length:N0} characters of JSON, {json.Length / (double)count:0} per entity");
 
@@ -131,9 +127,9 @@ public sealed class StorageBenchmark(ITestOutputHelper output) : RavenSparkTestD
 
         // Import: the whole content at once.
         var clock = Stopwatch.StartNew();
-        using (var document = JsonDocument.Parse(json))
+        using (var body = new MemoryStream(Encoding.UTF8.GetBytes(json)))
         {
-            var result = await Call(sp, s => s.ReplaceAsync(key, new ReplaceContentRequest(1, JsonDocument.Parse("{}").RootElement, document.RootElement), default));
+            var result = await Call(sp, s => s.ReplaceAsync(key, body, default));
             Status(result).Should().Be(200);
         }
         output.WriteLine($"replace (import): {clock.ElapsedMilliseconds:N0} ms");
@@ -168,10 +164,10 @@ public sealed class StorageBenchmark(ITestOutputHelper output) : RavenSparkTestD
             for (var save = 0; save < 20; save++)
             {
                 var ops = Enumerable.Range(0, size)
-                    .Select(_ => new DrawingOp("upsert", ids[random.Next(ids.Count)], null, JsonDocument.Parse(Entity(random, "PUNTEN")).RootElement))
+                    .Select(_ => new DrawingOp("upsert", ids[random.Next(ids.Count)], JsonDocument.Parse(Entity(random, "PUNTEN")).RootElement))
                     .ToList();
                 clock.Restart();
-                var result = await Call(sp, s => s.ApplyAsync(key, new ApplyOpsRequest(version, ops, null), default));
+                var result = await Call(sp, s => s.ApplyAsync(key, new ApplyOpsRequest(version, ops, null, null), default));
                 times.Add(clock.Elapsed.TotalMilliseconds);
                 Status(result).Should().Be(200);
                 version++;
@@ -186,14 +182,14 @@ public sealed class StorageBenchmark(ITestOutputHelper output) : RavenSparkTestD
         clock.Restart();
         for (var save = 0; save < 20; save++)
         {
-            var ops = Enumerable.Range(0, 500).Select(_ => new DrawingOp("upsert", NewId(random), null, JsonDocument.Parse(Entity(random, "PUNTEN")).RootElement)).ToList();
-            var result = await Call(sp, s => s.ApplyAsync(grownKey, new ApplyOpsRequest(save + 1, ops, null), default));
+            var ops = Enumerable.Range(0, 500).Select(_ => new DrawingOp("upsert", NewHandle(ref next), JsonDocument.Parse(Entity(random, "PUNTEN")).RootElement)).ToList();
+            var result = await Call(sp, s => s.ApplyAsync(grownKey, new ApplyOpsRequest(save + 1, ops, null, null), default));
             Status(result).Should().Be(200);
         }
         using (var session = Store.OpenAsyncSession())
         {
             var grownHead = (await session.LoadAsync<DrawingContent>($"DrawingContents/{grownKey}"))!;
-            output.WriteLine($"grown by 20 saves of 500: {clock.ElapsedMilliseconds:N0} ms, depth {grownHead.ChunkDepth}, {grownHead.EntityCount:N0} entities");
+            output.WriteLine($"grown by 20 saves of 500: {clock.ElapsedMilliseconds:N0} ms, depth {grownHead.ChunkDepth}, {grownHead.RecordCount:N0} records");
         }
     }
 

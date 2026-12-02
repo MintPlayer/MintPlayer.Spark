@@ -1,6 +1,7 @@
 using Mercator.Services;
 using Microsoft.AspNetCore.Antiforgery;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.Extensions.Options;
 using MintPlayer.AspNetCore.Endpoints;
 using MintPlayer.SourceGenerators.Attributes;
 
@@ -30,8 +31,12 @@ internal static class MercatorEndpoint
     /// <summary>A content save: up to 10,000 operations, each a whole entity.</summary>
     public static RouteHandlerBuilder ContentSave(RouteHandlerBuilder builder) => Save(builder).WithMetadata(new RequestSizeLimitAttribute(32L * 1024 * 1024));
 
-    /// <summary>A whole content: the 100 MB upload limit (D29).</summary>
-    public static RouteHandlerBuilder ContentReplace(RouteHandlerBuilder builder) => Save(builder).WithMetadata(new RequestSizeLimitAttribute(100L * 1024 * 1024));
+    /// <summary>
+    /// A whole content (an import): the request decompression holds the decompressed body to this limit, and Kestrel the
+    /// body as sent (D13, D32).
+    /// </summary>
+    public static RouteHandlerBuilder ContentReplace(RouteHandlerBuilder builder, IServiceProvider services)
+        => Save(builder).WithMetadata(new RequestSizeLimitAttribute(services.GetRequiredService<IOptions<MercatorQuotas>>().Value.MaxImportBytes));
 }
 
 /// <summary><c>POST /api/mercator/drawings</c>: a new, empty drawing for the caller.</summary>
@@ -105,17 +110,20 @@ internal sealed partial class ApplyOpsEndpoint : IPatchEndpoint<ApplyOpsRequest>
         => drawings.ApplyAsync(Key, request, cancellationToken);
 }
 
-/// <summary><c>PUT /api/mercator/drawings/{key}/content</c>: the whole content (an import), at a version.</summary>
+/// <summary>
+/// <c>PUT /api/mercator/drawings/{key}/content</c>: the whole content (an import), at a version. The body is read as it
+/// streams (<see cref="DrawingService.ReplaceAsync"/>), gzip'd with <c>Content-Encoding: gzip</c>.
+/// </summary>
 [MemberOf<MercatorDrawingsGroup>]
-internal sealed partial class ReplaceContentEndpoint : IPutEndpoint<ReplaceContentRequest>
+internal sealed partial class ReplaceContentEndpoint : IPutEndpoint
 {
     public static string Path => "/{key}/content";
-    static void IEndpointBase.Configure(RouteHandlerBuilder builder, IServiceProvider services) => MercatorEndpoint.ContentReplace(builder);
+    static void IEndpointBase.Configure(RouteHandlerBuilder builder, IServiceProvider services) => MercatorEndpoint.ContentReplace(builder, services);
     [RouteParam] public string Key { get; set; } = "";
     [Inject] private readonly DrawingService drawings;
 
-    public override Task<IResult> HandleAsync(ReplaceContentRequest request, CancellationToken cancellationToken)
-        => drawings.ReplaceAsync(Key, request, cancellationToken);
+    public Task<IResult> HandleAsync(HttpContext httpContext)
+        => drawings.ReplaceAsync(Key, httpContext.Request.Body, httpContext.RequestAborted);
 }
 
 /// <summary>

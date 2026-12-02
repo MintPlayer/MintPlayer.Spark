@@ -2291,10 +2291,12 @@ open class CadDocumentBuilder {
   // an ACAD_XREC_ROUNDTRIP record whose ACAD_ROUNDTRIP_2008_TABLE_ENTITY names its TABLECONTENT (360) and TABLEGEOMETRY
   // (361). The DXF writes only the older format's groups beside it; the DWG's table holds its own content, in which a
   // cell with several contents is one anonymous block (sample_AC1024's *U25: the two blocks and the text of the
-  // round-trip's cell) and a merged cell keeps an empty content. The content becomes the table's, embedded (no handle,
-  // the table its owner), and each cell takes its first content's geometry, the cells row by row. ACadSharp reads
-  // neither object, but the DXF's TABLECONTENT, which it builds as an orphan. Before R2010 both formats hold the older
-  // format, which the tables' own data give, so the round-trip objects are not read.
+  // round-trip's cell) and a merged cell keeps an empty content. The content becomes the table's (the table its owner),
+  // and each cell takes its first content's geometry, the cells row by row. ACadSharp reads neither object, but the
+  // DXF's TABLECONTENT, which it builds as an orphan. Before R2010 both formats hold the older format, which the tables'
+  // own data give, so the round-trip objects are not read.
+  // The content keeps its handle: the table and the record both hold it, and Mercator's records (D32) store an object
+  // held twice by its handle. It had none until then; the writers take the handle from the record either way.
   fn applyRoundTripTables() {
     for table in this.tableEntities {
       this.applyRoundTripTable(table)
@@ -2307,7 +2309,6 @@ open class CadDocumentBuilder {
     if content == null {
       return
     }
-    content.handle = 0
     content.owner = table
     table.content = content
     if geometry != null {
@@ -2474,6 +2475,23 @@ open class CadDocumentBuilder {
   private fn notifyHeaderRepair(variable: string, name: string, fallback: string) {
     this.notify(NotificationType.Warning,
       "The header's ${variable} names ${name}, which the drawing does not have: ${fallback} instead")
+  }
+
+  // A table the file does not have gets the next handle: an R12 DXF has no BLOCK_RECORD table and may lack others (the
+  // AC1009 twins lack it and UCS). ACadSharp's document gives each table a handle when it makes it; the model's keeps
+  // handle 0 (document.pg), so a DXF written from an R12 one named those tables by handle 0, and Mercator's records,
+  // which key every object by its handle (D32), could not hold them. In the document's order.
+  fn handleMissingTables() {
+    let document = this.document
+    if document.appIds.handle == 0 { document.appIds.handle = this.nextHandle() }
+    if document.blockRecords.handle == 0 { document.blockRecords.handle = this.nextHandle() }
+    if document.layers.handle == 0 { document.layers.handle = this.nextHandle() }
+    if document.lineTypes.handle == 0 { document.lineTypes.handle = this.nextHandle() }
+    if document.textStyles.handle == 0 { document.textStyles.handle = this.nextHandle() }
+    if document.dimensionStyles.handle == 0 { document.dimensionStyles.handle = this.nextHandle() }
+    if document.ucss.handle == 0 { document.ucss.handle = this.nextHandle() }
+    if document.views.handle == 0 { document.views.handle = this.nextHandle() }
+    if document.vports.handle == 0 { document.vports.handle = this.nextHandle() }
   }
 
   // The header's next handle, past every handle read; the header's seed moves past it, as ACadSharp's does.

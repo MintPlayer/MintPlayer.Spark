@@ -214,13 +214,13 @@ and must be checked before anything depends on them.
 | D23 | **GIS formats on the server.** NetTopologySuite (BSD-3 [U]) and its Shapefile and GeoPackage readers and writers handle those formats; GeoJSON and GML are parsed in the browser. Attributes become entity data fields (§3). | Mine |
 | D24 | **The GRB as-built export comes with its validator.**<ul><li>A GRB-basis 3.0.0 template sets the layers and blocks.</li><li>The validator applies the published rules before the upload (§2.2): `AC1015`, 4 decimals, the layer list, closed `GRZ3`/`KNW`, no bulges on `WEGSEGMENT2`, block points except `ZPT`, snapping and no crossings, and `GRB_achtergrond`.</li><li>Errors show on the drawing and as a list, so the surveyor fixes them before Digitaal Vlaanderen's control does.</li></ul> | Mine, from §2.2 |
 | D25 | **Each stage PR is built in milestones.** Every milestone ends type-checked and demoable. The tests run once, at the end of the stage (global rule 6). Mercator gets an E2E host from Stage 1, unlike Iconic. | Mine, global rules |
-| D26 | **Public from Stage 1.**<ul><li>The first deploy is the viewer, with open sign-up, on the VPS beside the other apps, through the Iconic/mintplayer.com pipeline.</li><li>**Until sharing lands in Stage 4, a drawing is visible only to the account that owns it.**</li><li>Live from the first deploy: a privacy policy (uploaded drawings carry personal data such as parcel owners' names), terms with a liability disclaimer, and deletion of an account together with all its drawings.</li><li>When Mercator deploys, CLAUDE.md gets an entry marking it as production.</li></ul> | Owner, grill Q11 (2026-11-29): "public from stage 1 - drawings are private by default and only accessible from the owner login. In a later stage we can implement sharing". Placing sharing in Stage 4 is mine. Rejected: a closed beta until Stage 3 (Spark has no invite-only sign-up, §2.5); no deploy until Stage 3. |
+| D26 | **Public from Stage 1.**<ul><li>The first deploy is the viewer, with open sign-up, on the VPS beside the other apps, through the Iconic/mintplayer.com pipeline.</li><li>**Until sharing lands in Stage 4, a drawing is visible only to the account that owns it.** (*Revised 2026-12-02, owner:* the owner is the drawing's CreatedBy, which History stamps; there is no OwnerId. Spark's New makes a drawing on the list, and DrawingActions.OnNewAsync refuses it past D29's quota. Plan log, "New on the drawing list".)</li><li>Live from the first deploy: a privacy policy (uploaded drawings carry personal data such as parcel owners' names), terms with a liability disclaimer, and deletion of an account together with all its drawings.</li><li>When Mercator deploys, CLAUDE.md gets an entry marking it as production.</li></ul> | Owner, grill Q11 (2026-11-29): "public from stage 1 - drawings are private by default and only accessible from the owner login. In a later stage we can implement sharing". Placing sharing in Stage 4 is mine. Rejected: a closed beta until Stage 3 (Spark has no invite-only sign-up, §2.5); no deploy until Stage 3. |
 | D27 | **Scripting (Stage 9).** A TypeScript/JavaScript API over commands and the model runs in a sandboxed Worker with no network access, plus a macro recorder that records commands. AutoLISP and VBA compatibility are not offered. | Mine |
 | D29 | **Quotas start small, enforced on the server.**<ul><li>500 MB of storage per user and 100 drawings.</li><li>1M entities per drawing, the S1 target.</li><li>100 MB per upload.</li><li>A server-wide guard refuses uploads and new drawings while free disk is below 20 %.</li><li>The editor shows usage live. A save over a limit fails with a clear message, and the work stays in the editor and in IndexedDB (as Iconic D21).</li><li>Point-cloud storage is decided at S10.</li></ul>Raising a quota later is painless; lowering one strands users who are already over it. | Owner, grill Q12 (2026-11-29). The basis is mine: the VPS disk has filled up before, and rescaling the VPS loses its grandfathered rate. ~150 bytes per entity is an estimate that S3 measures. Rejected: 1 GB / 2M entities / 200 MB (my first proposal); 5 GB / 5M entities (needs more disk, which costs money, D1). |
 | D30 | **One command registry with three views.**<ul><li>Every tool is one command. It has an English id, AutoCAD-compatible aliases (`L`, `PL`, `TR`, `O`, …) and names in NL, FR and EN.</li><li>The registry is shown three ways: a toolbar grouped by task (draw, modify, survey, annotate, …); the command line with aliases and dynamic input; and a searchable command palette (Ctrl+K) that matches the localized names too.</li><li>On touch, the palette and tool sheets stand in for the command line (D5).</li><li>Both selection orders work: command then objects, or objects then command.</li><li>Mercator has its own visual design. The aliases are a functional convention other CADs share; the look of AutoCAD or Pythagoras is not copied.</li></ul> | Owner, grill Q14 (2026-11-29). Rejected: AutoCAD-style only (Pythagoras users would have to learn typed commands); toolbar only (AutoCAD users lose speed). |
 | D28 | **What overlaps with Iconic becomes its own piece of work: "Editor blocks" (SC), with its own PR (§6).**<ul><li>**It branches from master and is written anew** (Q16, Q17). #699 is not merged, so the reference is Iconic's code on `feat/iconic`: `ProjectService.cs:287-563` and `editor-canvas.component.ts`.</li><li>**It holds all of the overlap** (Q18), and Mercator uses each piece in the stage that needs it.<ul><li>Server: attachments with magic-byte checks, quotas, snapshots, share tokens with Remix, report and takedown.</li><li>Client: the pointer path, pinch, pan, long press and the loupe.</li></ul></li><li>**#699 adopts SC** after SC merges. It rebases onto master and replaces its own copies, with no change in behaviour: `Iconic.Tests/ProjectServiceTests.cs` and its route snapshot stay as they are.</li><li>**Stage 0 rebases onto SC.** After SC merges, `feat/mercator-stage-0` is rebased onto master, which needs a force-push and the owner's word. Its own quota code then switches to SC's.</li></ul>**Only what both apps need in the same shape goes in.** The app supplies what is specific to it through an interface: the snapshot content, the copy for Remix, and the drawing into the loupe. Scene saving and the engine stay in each app (§2.5).<br>*Superseded:* starting once #699 merges, and moving Iconic's code out of it. | Owner, 2026-11-29: "If you find a large overlap between the not-yet-implemented iconic and mercator, you can split off all that work into a seperate piece of work". Then grill Q16: "First create a new pull-request from the master branch, containing the shared code (SC). Then I want to rebase the current branch onto that work (SC), after it (SC) got merged into master". Q17 and Q18 followed. The extent is mine, measured in §2.5. Rejected:<ul><li>copying the code into Mercator (two copies of security-relevant checks: magic bytes, share tokens, takedown);</li><li>sharing the engine too (different scale and model, §2.5);</li><li>stacking SC on `feat/iconic`;</li><li>waiting for #699.</li></ul> |
 | D31 | **The lab pages (`/lab/render`, `/lab/snap`) exist in dev builds only.**<ul><li>Production leaves their routes out.</li><li>Phone measurements run against the dev host, reached from the phone over the LAN or through a tunnel.</li><li>S13 runs there too.</li></ul> | Owner, grill Q26 (2026-11-29). Rejected: production behind the admin role (my recommendation); public; deleting them after Stage 1. |
-| D32 | **Mercator's model is the CAD library's model, and the Mercator format is its records.**<ul><li>**The editor holds the library's `CadDocument`** (its TypeScript build): every entity, table entry, block and object the library reads, typed. What the library doesn't model stays an opaque record with its source format and version (§5.7). Render, snaps, measuring and editing work on the library's classes. `libs/mercator/core` keeps what isn't CAD (CRS, angles, geometry, transforms); its hand-written `model.ts`, `ops.ts` and `synthetic.ts` go, and so do whatever depends on them.</li><li>**Records.** Every object with a handle is one JSON record: its type, its handle and its members. A reference to another object is stored as that object's handle. The document's header and version go in the head document.<ul><li>`libs/mercator/cad` writes and reads the records by reflection over its generated classes. Every member is therefore kept, with no per-type code, and a member added to the library is stored at once.</li><li>This code is TypeScript only: the server never parses records, and the C# build serves the conformance tests and file conversion.</li></ul></li><li>**Schema.** The head document records a schema number.<ul><li>A golden lists every type's stored members, so a change to the library's members fails a test until the golden is regenerated.</li><li>A rename or removal comes with a migration that upgrades older records on load.</li></ul></li><li>**Ids are handles.** An object's stable id (§3) is its handle: unique per drawing and kept by DWG and DXF. A new object takes the next handle from the header's HANDSEED, which is safe under the edit lease (D4). The server chunks records by the leading hex digits of a hash of the handle, so the spread stays as even as D13's random ids, and it never needs to know the types.</li><li>**Import** reads a file into a `CadDocument` in a Web Worker and uploads its records as one gzip'd replace (D13). **Export** writes the `CadDocument` with the library's writers, and an export into the source format and version keeps the opaque records (D9).</li><li>**Proof:** the twins, the S4 corpus and the real-survey corpus go from document to records to document. The DWG and DXF files written from both must be byte-identical.</li></ul> | Owner, 2026-12-02: "Mercator's model needs to be modified/adjusted so that it can hold all relevant information. You don't need to look after backward compatibility." Asked about its shape: "you don't need to look after any form of compatibility whatsoever. Everything can be done from scratch, as long as it's done properly and doesn't choke us in the future on incompatibilities." The shape is mine. Rejected:<ul><li>keeping the original file with each entity's handle (my first recommendation): it doubles storage, and the model still couldn't hold an edit to what it doesn't model;</li><li>opaque DXF groups beside the hand-written model: DWG-only data is lost, and there are two models;</li><li>growing `model.ts` by hand: a second model of some 40 entity types, kept in step with the library forever, with two mappings per type;</li><li>the DXF group stream as the record format: DXF refers to a layer or style by name, so renaming one would rewrite every entity that uses it;</li><li>a per-type JSON serializer in `.pg`: a third writer/reader pair the size of the DXF one, for a C# parity that nothing needs.</li></ul> |
+| D32 | **Mercator's model is the CAD library's model, and the Mercator format is its records.**<ul><li>**The editor holds the library's `CadDocument`** (its TypeScript build): every entity, table entry, block and object the library reads, typed. What the library doesn't model stays an opaque record with its source format and version (§5.7). Render, snaps, measuring and editing work on the library's classes. `libs/mercator/core` keeps what isn't CAD (CRS, angles, geometry, transforms); its hand-written `model.ts`, `ops.ts` and `synthetic.ts` go, and so do whatever depends on them.</li><li>**Records.** Every object with a handle is one JSON record: its type, its handle and its members. A reference to another object is stored as that object's handle. The document's header and version go in the head document.<ul><li>`libs/mercator/cad` writes and reads the records by reflection over its generated classes. Every member is therefore kept, with no per-type code, and a member added to the library is stored at once.</li><li>This code is TypeScript only: the server never parses records, and the C# build serves the conformance tests and file conversion.</li></ul></li><li>**Schema.** The head document records a schema number.<ul><li>A golden lists every type's stored members, so a change to the library's members fails a test until the golden is regenerated.</li><li>A rename or removal comes with a migration that upgrades older records on load.</li></ul></li><li>**Ids are handles.** An object's stable id (§3) is its handle: unique per drawing and kept by DWG and DXF. A new object takes the next handle from the header's HANDSEED, which is safe under the edit lease (D4). The server chunks records by the leading hex digits of a hash of the handle, so the spread stays as even as D13's random ids, and it never needs to know the types.</li><li>**Import** reads a file into a `CadDocument` in a Web Worker and uploads its records as one gzip'd replace (D13). **Export** writes the `CadDocument` with the library's writers, and an export into the source format and version keeps the opaque records (D9).</li><li>**Proof:** the twins, the S4 corpus and the real-survey corpus go from document to records to document. The DWG and DXF files written from both must be byte-identical.</li><li>**As built (§5.9):** the proof passes on all of them. An object without a handle (some sub-objects have none in the formats) is stored in place, inside the one object that holds it. The chunk hash is FNV-1a with MurmurHash3's finalizer, and the quota counts records.</li></ul> | Owner, 2026-12-02: "Mercator's model needs to be modified/adjusted so that it can hold all relevant information. You don't need to look after backward compatibility." Asked about its shape: "you don't need to look after any form of compatibility whatsoever. Everything can be done from scratch, as long as it's done properly and doesn't choke us in the future on incompatibilities." The shape is mine. Rejected:<ul><li>keeping the original file with each entity's handle (my first recommendation): it doubles storage, and the model still couldn't hold an edit to what it doesn't model;</li><li>opaque DXF groups beside the hand-written model: DWG-only data is lost, and there are two models;</li><li>growing `model.ts` by hand: a second model of some 40 entity types, kept in step with the library forever, with two mappings per type;</li><li>the DXF group stream as the record format: DXF refers to a layer or style by name, so renaming one would rewrite every entity that uses it;</li><li>a per-type JSON serializer in `.pg`: a third writer/reader pair the size of the DXF one, for a C# parity that nothing needs.</li></ul> |
 
 ## 5. Spikes
 
@@ -1881,6 +1881,117 @@ D9 asks that readers sharing no code with ours read what we write. Two now run o
   container.
 - The goldens: `s4-written` changes for every R2004+ DWG (the page amount) and for TRACE's R2000 and DXF files.
   `RoundTripCoverage` is unchanged, and both builds still write the same bytes.
+
+### 5.9 Records (Stage 1, 2026-12-02)
+
+D32's format, as built, and its proof. The code is `libs/mercator/cad/src/records.ts`; the tests are `records.test.ts`.
+
+**The format:**
+- `toRecords(document)` gives `{ schema, document, records }`:
+  - `document` is the `CadDocument` itself, with every object that has a handle taken out as a reference.
+  - `records` holds one record per handle, keyed by the handle in upper-case hex. The key is the handle, so the
+    record leaves it out.
+- **A record** is `{ $t: <class>, ...members }`. It holds only the members that differ from a freshly built object
+  of that class.
+  - Each class is built twice with no arguments.
+  - A member equal in both builds is left out when it still has that default.
+  - A member that varies between the two builds (a new id, say) is always written.
+- **Values:**
+  - Numbers, strings and booleans are plain JSON.
+  - A reference to an object with a handle is `{ $h }`.
+  - A number JSON cannot hold (non-finite, −0) is `{ $n }`; a bigint `{ $i }`; undefined `{ $u }`.
+  - Bytes are base64 `{ $b }`; a Map is `{ $m }` and a Set `{ $s }`.
+  - A Polyglot tagged union (a plain object, such as an extended data value) is `{ $o }`.
+  - Any other class instance is `{ $t, ... }`, in place.
+- **Objects without a handle** are stored in place, inside the one object that holds them.
+  - The formats give some sub-objects no handle: a multileader's context data, a table style's override, a
+    pre-R2010 table's content.
+  - A second holder throws ("held twice"), so the format never duplicates an object silently.
+- **Load** builds every record as an empty object first, so references resolve in any order, and fills them after.
+  A member the class doesn't have throws: a migration is missing.
+- **Reflection** works over the library's exports, finding classes by name.
+  - The index exports 87 of the 152 generated modules.
+  - The rest are the Polyglot runtime and the readers' and writers' internals, which no stored class reaches.
+
+**The schema** (`recordSchema`, `conformance/records-schema.golden.txt`):
+- The golden lists every class that can be stored, 162, with each member's default, and every union variant, 37.
+- It is built from the generated declarations, not from samples. It takes the closure from `CadDocument` and every
+  `CadObject` subclass, through member types, subclasses and union variants. A class the samples never hold is
+  therefore covered too.
+  - The test checks that every class and variant the S4 samples hold lies within that closure.
+- A changed or removed line fails the test unless `recordSchema` moves and a migration is added. `migrations[n - 1]`
+  upgrades the records schema n − 1 wrote. Added lines pass.
+- `SPARK_UPDATE_GOLDEN=1` rewrites it.
+
+**Two library defects the proof found** (both fixed in the `.pg`, so both builds):
+- **R12 tables without handles.** An R12 DXF has no BLOCK_RECORD or UCS table (the twins), and our reader left the
+  tables it created at handle 0.
+  - ACadSharp's document gives every table it creates a handle.
+  - `handleMissingTables` (`documentbuilder.pg`) now numbers them from the header's seed, and the seed moves past
+    them.
+  - The reader test's header-only DXF now ends with its seed at 0x2AC: 0x2A1 as read, past the 11 handles the reader
+    numbers (9 tables and 2 objects).
+- **The round-trip TABLECONTENT lost its handle.** A TableEntity's kept TABLECONTENT (§5.7) was set to handle 0, so
+  its record lost its identity, and both the table and its XRecord held it.
+  - It now keeps its handle.
+  - The writers already wrote the XRecord entry's handle, so the bytes are unchanged (the goldens agree).
+
+**Proof:** each drawing is read, stored as records, put through JSON, and loaded. The DWG and DXF written from the
+loaded drawing must be byte-identical to those written from a fresh read, and encoding the loaded drawing again must
+give the same JSON.
+- **S4:** 42 samples × 7 targets (DWG R2000, 2004, 2010, 2013 and 2018; DXF R2000 and 2018): all pass.
+- **The twins:** 21, each to its own version (2018 when the writer doesn't offer it) and to DXF 2018: all pass.
+- **The real-survey corpus, DWGs:** all 382 drawings pass all three checks.
+  - The corpus has 384 `.dwg` files. The reader refuses 2 as "not a DWG drawing of a known version", correctly:
+    one is a PDF and one a Mac rich-text file.
+- **The real-survey corpus, DXFs** (every 20th of 2,383, the 21 GB being ~45 minutes of reading alone): all 118
+  drawings read pass all three checks; 2 more were left out as over 100 MB.
+  - 5.1M entities and 5.1M records (1.00 per entity): 197 B of JSON and 23 B gzip'd per entity.
+  - The largest, 499,831 entities: 94.6 MB of JSON and 13.3 MB gzip'd; read 7.7 s, encoded 4.8 s, loaded 3.4 s.
+
+**Sizes** (corpus DWGs, the records as the proof stores them, gzip at its default level):
+
+| Drawings | Files | Entities | Records per entity (max) | JSON per entity | gzip per entity |
+|-|-|-|-|-|-|
+| under 1,000 entities | 203 | 104,451 | 1.89 (19.5) | 876 B | 66 B |
+| 1,000–10,000 | 145 | 316,353 | 1.97 (4.78) | 861 B | 69 B |
+| 10,000–100,000 | 27 | 830,873 | 1.42 (3.34) | 582 B | 51 B |
+| 100,000 and more | 7 | 1,451,315 | 1.01 (1.02) | 310 B | 31 B |
+| all | 382 | 2,702,992 | 1.28 | 480 B (375 per record) | 43 B (11.1×) |
+
+- A small drawing's records are mostly its tables, blocks and objects. An old-style polyline also keeps each vertex
+  as a record. In the large drawings, the entities are nearly all of it.
+- The largest drawing (383,687 entities, 384,896 records) is 85 MB of JSON and 8.0 MB gzip'd. The densest (222,509
+  entities, 227,846 records) is 129 MB and 12.8 MB.
+- Times on this desktop, in Node, for those two, on a quiet machine: read 3.0 and 3.6 s, records to JSON 3.9 and
+  4.5 s, JSON to the document 3.2 and 4.0 s. Over the whole corpus, under the probe's own load: 16 µs a record to
+  encode and 12 µs to load.
+
+**The server** (`DrawingService`, D13 revised):
+- **A chunk is the first hex digits of a hash of the handle.** The hash is FNV-1a followed by MurmurHash3's
+  finalizer.
+  - Handles count up from 1, so their own leading digits would crowd the records into a few chunks.
+  - FNV-1a alone mixes the top bits of short, similar strings poorly. For handles 1 to n, χ²/df over the chunks
+    was 10.0 at depth 1 (n = 16,000), 2.1 at depth 2 (n = 600) and 1.5 at depth 3 (n = 1M). A 600-record import
+    at depth 2 filled 197 chunks where random ids fill 232.
+  - With the finalizer it is 1.04, 1.02 and 0.99, as random ids give. A test holds it under 2.
+- **A save** is `upsert` and `delete` operations by handle, plus `head` (the `document` above).
+  - A handle is upper-case hex without leading zeros, 1 to 16 digits; anything else answers 400.
+  - The server never reads a record's members.
+- **An import** is one `PUT` of a stream of JSON values: a header `{ version, entityCount, head }`, then
+  `[handle, record]` per record.
+  - The editor sends it gzip'd. ASP.NET Core's request decompression unpacks it and stops at the endpoint's size
+    limit, `MaxImportBytes` (512 MB), with a 413.
+  - The server reads it value by value (`DeserializeAsyncEnumerable` with `topLevelValues`) and writes the whole
+    content in one transaction.
+  - It holds the decompressed records in memory until then, so the limit also bounds the server's memory per
+    import.
+  - The storage quota (500 MB of a user's JSON, D29) binds before that limit does. The densest drawing needs
+    129 MB, and 1M records at the large drawings' 307 B a record need 307 MB.
+- **The record quota.** D29's 1M entities becomes 1M records, because the server cannot tell an entity's record from
+  any other.
+  - Past 100,000 entities the corpus has 1.01 records per entity, so where the quota binds it is D29's.
+  - `Drawing.EntityCount` is the count the editor reports, for the drawing list.
 
 
 ## 6. Scope by stage

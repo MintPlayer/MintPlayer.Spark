@@ -108,17 +108,6 @@
         "rules": []
       },
       {
-        "id": "37e5fdd9-1be7-444a-89b3-53063f180c1f",
-        "name": "OwnerId",
-        "dataType": "string",
-        "isRequired": false,
-        "isReadOnly": true,
-        "order": 2,
-        "isArray": false,
-        "showedOn": "None",
-        "rules": []
-      },
-      {
         "id": "bd1a5b0e-9ae8-4711-8d63-e3efc0219eeb",
         "name": "VerticalDatum",
         "dataType": "string",

@@ -16,6 +16,7 @@ Administrator | grant | Delete/Drawing | 3e01ffff-0000-4000-8000-000000000010 | 
 Administrator | grant | History/Drawing | 3e01ffff-0000-4000-8000-000000000003 | app
 Administrator | grant | QueryReadEdit/Drawing | 3e01ffff-0000-4000-8000-000000000002 | app
 Signed-in users | grant | Delete/Drawing | 3e01ffff-0000-4000-8000-000000000011 | app
+Signed-in users | grant | New/Drawing | 3e01ffff-0000-4000-8000-000000000012 | app
 Signed-in users | grant | QueryReadEdit/Drawing | 3e01ffff-0000-4000-8000-000000000001 | app
 Signed-in users (@authenticated) | grant | AddPasskey/Passkeys | authorization:passkeys-add | authorization
 Signed-in users (@authenticated) | grant | Query/PasskeyRow | authorization:passkey-rows-query | authorization

@@ -1,5 +1,8 @@
 import { Routes } from '@angular/router';
-import { githubProvider, googleProvider, microsoftProvider, sparkAuthRoutes, withAccount, withExternalLogin } from '@mintplayer/ng-spark/auth/routes';
+import {
+  githubProvider, googleProvider, microsoftProvider, sparkAuthRoutes, withAccount, withExternalLogin, withLocalLogin, withPasskeys,
+  withRegistration,
+} from '@mintplayer/ng-spark/auth/routes';
 import { sparkRoutes } from '@mintplayer/ng-spark/routes';
 import { ShellComponent } from './shell/shell.component';
 
@@ -19,8 +22,15 @@ export const routes: Routes = [
     component: ShellComponent,
     children: [
       // Own accounts plus Microsoft, GitHub and Google (D15); the sign-in page shows only the providers the server
-      // registered.
-      ...sparkAuthRoutes(withExternalLogin(microsoftProvider(), githubProvider(), googleProvider()), withAccount()),
+      // registered. Program.cs runs SparkLocalCredentials.Full with passkeys, so the password pages are mounted too:
+      // the auth bar's button goes to loginUrl, /login by default (it had no route before).
+      ...sparkAuthRoutes(
+        withLocalLogin(),
+        withRegistration(),
+        withPasskeys(),
+        withExternalLogin(microsoftProvider(), githubProvider(), googleProvider()),
+        withAccount(),
+      ),
       { path: 'home', loadComponent: () => import('./pages/home/home.component') },
       // Last: sparkRoutes() has parameterised first segments that would shadow anything after them.
       ...sparkRoutes(),
