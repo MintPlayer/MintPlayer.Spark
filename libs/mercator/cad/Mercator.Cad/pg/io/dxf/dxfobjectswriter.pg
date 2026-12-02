@@ -1,0 +1,413 @@
+// ACadSharp's DxfObjectsSectionWriter (IO/DXF/DxfStreamWriter/DxfObjectsSectionWriter.cs @4ef6c6a, MIT; see
+// libs/mercator/cad/NOTICE.md): the OBJECTS section, the inverse of its reader (dxfobjectsreader.pg). The objects come in
+// the order they were met: the root dictionary, the extension dictionaries and image reactors of the earlier sections,
+// then each dictionary's entries after it, as AutoCAD writes them.
+//
+// Where ACadSharp differs:
+// - The types are the model's (dxfobjectsreader.pg); the dynamic block data, fields, geographic data, spatial filters,
+//   wipeout variables and annotation context data are objects the model does not keep.
+// - Each object's groups come in AutoCAD's order, as the six sample twins have them (writeLayout over the class maps),
+//   with AutoCAD's version rules:
+//   - a book color's 62, 420 and 430 from R2004 (AC1018); the R2000 twin's DBCOLOR has none;
+//   - a plot setting's shade plot mode, resolution and DPI (76–78) from R2004;
+//   - a multileader style's version (179) and text attachments (271–273) from R2010 (AC1024), its 298 from R2013
+//     (AC1027); ACadSharp writes them in every version;
+//   - a table style's version (280) from R2010, and each row's value data type, unit type and format (90, 91, 1) from
+//     R2007 (AC1021); ACadSharp writes 90 and 91 as the row's cell style type and class, and no 1.
+// - AutoCAD's groups that ACadSharp writes otherwise or not at all:
+//   - a dictionary's hard owner flag (280) only when set, as AutoCAD writes it; ACadSharp writes it always;
+//   - an image definition's default pixel size (11), which ACadSharp leaves out;
+//   - a layout's UCS (345) and base UCS (346) when it has them;
+//   - a multiline style element's line type (6) only when it has one; ACadSharp's throws for none;
+//   - a table style row's text color (62), which ACadSharp writes from the content format's color, and its borders'
+//     visibility (284–289, 1 for visible), which ACadSharp writes as their invisibility.
+// - An empty dictionary is written: the model keeps it, as AutoCAD writes it (sample_AC1032's E6). ACadSharp leaves an
+//   empty dictionary out of its owner's entries, and the ACAD_MATERIAL dictionary too.
+// - A dictionary's keys are the ones its entries were added under (cadobject.pg, CadDictionary).
+import { List, Set } from "std.collections"
+import "std.strings"
+import { ACadVersion } from "../../types"
+import { CadDictionary, CadDictionaryWithDefault, CadObject, UnknownNonGraphicalObject } from "../../cadobject"
+import { CadDocument } from "../../document"
+import { Group } from "../../objects/group"
+import { ImageDefinition, ImageDefinitionReactor, RasterVariables } from "../../objects/imagedefinition"
+import { Layout, PlotSettings } from "../../objects/layout"
+import { MLineStyle } from "../../objects/mlinestyle"
+import { MultiLeaderStyle } from "../../objects/multileaderstyle"
+import { AcdbPlaceHolder, BookColor, DictionaryVariable, Scale, SortEntitiesTable } from "../../objects/smallobjects"
+import { TableContent, TableGeometry } from "../../entities/tableentity"
+import { CellStyleMap, TableCellBorder, TableCellStyle, TableStyle } from "../../objects/tablestyle"
+import { PdfUnderlayDefinition } from "../../objects/underlaydefinition"
+import {
+  XRecord, XRecordBool, XRecordByte, XRecordChunk, XRecordHandle, XRecordInt16, XRecordInt32, XRecordInt64,
+  XRecordPoint, XRecordReal, XRecordString
+} from "../../objects/xrecord"
+import { Notification } from "../notification"
+import { DxfWriterConfiguration } from "../writerconfiguration"
+import { DxfMap } from "./dxfmap"
+import {
+  imageDefinitionDxfMap, layoutDxfMap, multiLeaderStyleDxfMap, plotSettingsDxfMap, rasterVariablesDxfMap
+} from "./dxfmaps"
+import { DxfStreamWriter } from "./dxfstreamwriter"
+import { DxfObjectHolder, DxfSectionWriterBase, dxfWriterDegreesToRadians } from "./dxfsectionwriter"
+import { classMapOf, colorIndexOf, shortOf } from "./dxfentitywriter"
+import { DxfTableContentWriter } from "./dxftablecontentwriter"
+
+class DxfObjectsSectionWriter : DxfSectionWriterBase {
+  // The handles written, as an object can be met more than once.
+  private let written: Set<i53> = Set<i53>()
+  // The round-trip table objects the tables' ACAD_XREC_ROUNDTRIP records name, met so far.
+  private let roundTrips: List<DxfRoundTripObject> = List<DxfRoundTripObject>()
+
+  constructor(writer: DxfStreamWriter, document: CadDocument, holder: DxfObjectHolder,
+    configuration: DxfWriterConfiguration, notifications: List<Notification>) {
+    super(writer, document, holder, configuration, notifications)
+  }
+
+  override fn sectionName(): string => "OBJECTS"
+
+  private fn versionFrom(version: ACadVersion): bool => (i32)this.document.header.version >= (i32)version
+
+  // writeSection: the objects the holder has, in order; each object adds the ones it owns at the end.
+  override fn writeSection() {
+    let queue = this.holder.objects
+    var next = 0
+    while next < queue.count {
+      let item = queue[next]
+      next += 1
+      let roundTrip = this.roundTripOf(item)
+      if roundTrip != null {
+        if this.written.add(roundTrip.handle) {
+          this.writeRoundTrip(roundTrip)
+        }
+      } else if this.written.add(item.handle) {
+        this.writeObject(item)
+      }
+    }
+  }
+
+  private fn roundTripOf(item: CadObject): DxfRoundTripObject? {
+    for found in this.roundTrips {
+      if found.item == item {
+        return found
+      }
+    }
+    return null
+  }
+
+  // A table's round-trip TABLECONTENT or TABLEGEOMETRY, under the handle and owner its record gives it.
+  private fn writeRoundTrip(roundTrip: DxfRoundTripObject) {
+    let tables = DxfTableContentWriter(this)
+    let item = roundTrip.item
+    if item is TableContent content {
+      tables.writeTableContent(content, roundTrip.handle, roundTrip.owner)
+    } else if item is TableGeometry geometry {
+      tables.writeTableGeometry(geometry, roundTrip.handle, roundTrip.owner)
+    }
+  }
+
+  // writeObject: the object's name and common groups, its subclasses, then its extended data.
+  private fn writeObject(item: CadObject) {
+    if item is UnknownNonGraphicalObject unknown {
+      return
+    }
+    if item is XRecord skipped && !this.configuration.writeXRecords {
+      return
+    }
+    this.writer.writeString(0, item.objectName())
+    this.writeCommonObjectData(item)
+    if item is CadDictionaryWithDefault withDefault {
+      this.writeDictionary(withDefault)
+      this.writer.writeString(100, "AcDbDictionaryWithDefault")
+      let entry = withDefault.defaultEntry
+      if entry != null {
+        this.writer.writeHandle(340, entry.handle)
+      }
+    } else if item is CadDictionary dictionary {
+      this.writeDictionary(dictionary)
+    } else if item is AcdbPlaceHolder placeHolder {
+      // No subclass, as AutoCAD writes it.
+    } else if item is BookColor bookColor {
+      this.writeBookColor(bookColor)
+    } else if item is DictionaryVariable variable {
+      this.writer.writeString(100, "DictionaryVariables")
+      this.writer.writeShort(280, (i16)variable.objectSchemaNumber)
+      this.writer.writeString(1, variable.value)
+    } else if item is Group group {
+      this.writeGroup(group)
+    } else if item is ImageDefinition definition {
+      this.writer.writeString(100, "AcDbRasterImageDef")
+      this.writeLayout(definition, ImageDefinition(), classMapOf(imageDefinitionDxfMap, "AcDbRasterImageDef"),
+        [90, 1, 10, 11, 280, 281], [])
+    } else if item is ImageDefinitionReactor reactor {
+      this.writer.writeString(100, "AcDbRasterImageDefReactor")
+      this.writer.writeInt(90, reactor.classVersion)
+      let image = reactor.owner
+      this.writer.writeHandle(330, if image != null { image.handle } else { 0 })
+    } else if item is Layout layout {
+      this.writePlotSettings(layout, Layout(), layoutDxfMap)
+      this.writeLayoutSubclass(layout)
+    } else if item is PlotSettings settings {
+      this.writePlotSettings(settings, PlotSettings(), plotSettingsDxfMap)
+    } else if item is MultiLeaderStyle leaderStyle {
+      this.writeMultiLeaderStyle(leaderStyle)
+    } else if item is MLineStyle lineStyle {
+      this.writeMLineStyle(lineStyle)
+    } else if item is PdfUnderlayDefinition underlay {
+      this.writer.writeString(100, "AcDbUnderlayDefinition")
+      this.writer.writeString(1, underlay.file)
+      this.writer.writeString(2, underlay.page)
+    } else if item is RasterVariables variables {
+      this.writer.writeString(100, "AcDbRasterVariables")
+      this.writeLayout(variables, RasterVariables(), classMapOf(rasterVariablesDxfMap, "AcDbRasterVariables"),
+        [90, 70, 71, 72], [])
+    } else if item is Scale scale {
+      this.writer.writeString(100, "AcDbScale")
+      this.writer.writeShort(70, 0i16)
+      this.writer.writeString(300, scale.name)
+      this.writer.writeDouble(140, scale.paperUnits)
+      this.writer.writeDouble(141, scale.drawingUnits)
+      this.writer.writeBool(290, scale.isUnitScale)
+    } else if item is SortEntitiesTable sortTable {
+      this.writeSortEntitiesTable(sortTable)
+    } else if item is TableStyle tableStyle {
+      this.writeTableStyle(tableStyle)
+    } else if item is CellStyleMap cellStyleMap {
+      DxfTableContentWriter(this).writeCellStyleMap(cellStyleMap)
+    } else if item is XRecord xRecord {
+      this.writeXRecord(xRecord)
+    }
+    this.writeExtendedData(item)
+  }
+
+  // writeDictionary: the hard owner flag when set, the cloning flags, then each entry's key and handle (360 owned hard,
+  // 350 soft). Each entry is written after the objects met before it.
+  private fn writeDictionary(dictionary: CadDictionary) {
+    this.writer.writeString(100, "AcDbDictionary")
+    if dictionary.hardOwnerFlag {
+      this.writer.writeBool(280, true)
+    }
+    this.writer.writeShort(281, (i16)(i32)dictionary.cloningFlags)
+    let names = dictionary.entryNames()
+    let entries = dictionary.entries()
+    for i in 0..entries.count {
+      let entry = entries[i]
+      if entry is UnknownNonGraphicalObject unknown {
+        continue
+      }
+      if entry is XRecord skipped && !this.configuration.writeXRecords {
+        continue
+      }
+      this.writer.writeString(3, names[i])
+      this.writer.writeHandle(if dictionary.hardOwnerFlag { 360 } else { 350 }, entry.handle)
+      this.holder.objects.add(entry)
+    }
+  }
+
+  // AcDbColor: from R2004 the nearest index, the RGB of a true color and the name ("book$color").
+  private fn writeBookColor(color: BookColor) {
+    this.writer.writeString(100, "AcDbColor")
+    if !this.versionFrom(ACadVersion.AC1018) {
+      return
+    }
+    this.writer.writeShort(62, color.color.getApproxIndex())
+    if color.color.isTrueColor {
+      this.writer.writeTrueColor(420, color.color)
+    }
+    if !color.name.isEmpty() {
+      this.writer.writeString(430, color.name)
+    }
+  }
+
+  // AcDbGroup: the description, whether it is unnamed and selectable, then each entity.
+  private fn writeGroup(group: Group) {
+    this.writer.writeString(100, "AcDbGroup")
+    this.writer.writeString(300, group.description)
+    this.writer.writeShort(70, shortOf(group.isUnnamed()))
+    this.writer.writeShort(71, shortOf(group.selectable))
+    for entity in group.entities {
+      this.writer.writeHandle(340, entity.handle)
+    }
+  }
+
+  // AcDbPlotSettings, in AutoCAD's order; the shade plot groups (76–78) from R2004, and the paper image origin.
+  private fn writePlotSettings<T: PlotSettings>(settings: T, defaults: T, map: DxfMap<T>) {
+    this.writer.writeString(100, "AcDbPlotSettings")
+    let codes: List<i32> = [1, 2, 4, 6, 40, 44, 45, 46, 47, 48, 49, 140, 141, 142, 143, 70, 72, 73, 74, 7, 75, 147]
+    if this.versionFrom(ACadVersion.AC1018) {
+      codes.add(76)
+      codes.add(77)
+      codes.add(78)
+    }
+    this.writeLayout(settings, defaults, classMapOf(map, "AcDbPlotSettings"), codes, [])
+    this.writer.writeDouble(148, settings.paperImageOrigin.x)
+    this.writer.writeDouble(149, settings.paperImageOrigin.y)
+  }
+
+  // AcDbLayout: the name, then the map's groups in AutoCAD's order, the block record and the last active viewport
+  // after them, and the UCSs when set.
+  private fn writeLayoutSubclass(layout: Layout) {
+    this.writer.writeString(100, "AcDbLayout")
+    this.writer.writeString(1, layout.name)
+    this.writeLayout(layout, Layout(), classMapOf(layoutDxfMap, "AcDbLayout"),
+      [70, 71, 10, 11, 12, 14, 15, 146, 13, 16, 17, 76, 330, 331, 345, 346], [])
+  }
+
+  // AcDbMLeaderStyle in AutoCAD's order: its version (179) from R2010, the block's scale as three groups (47, 49, 140),
+  // the text attachments (271–273) from R2010 and the 298 from R2013.
+  private fn writeMultiLeaderStyle(style: MultiLeaderStyle) {
+    let writer = this.writer
+    let classMap = classMapOf(multiLeaderStyleDxfMap, "AcDbMLeaderStyle")
+    let defaults = MultiLeaderStyle()
+    writer.writeString(100, "AcDbMLeaderStyle")
+    if this.versionFrom(ACadVersion.AC1024) {
+      writer.writeShort(179, 2i16)
+    }
+    this.writeLayout(style, defaults, classMap,
+      [170, 171, 172, 90, 40, 41, 173, 91, 340, 92, 290, 42, 291, 43, 3, 341, 44, 300, 342, 174, 178, 175, 176, 93, 45,
+        292, 297, 46, 343, 94], [])
+    writer.writeDouble(47, style.blockContentScale.x)
+    writer.writeDouble(49, style.blockContentScale.y)
+    writer.writeDouble(140, style.blockContentScale.z)
+    this.writeLayout(style, defaults, classMap, [293, 141, 294, 177, 142, 295, 296, 143], [])
+    if this.versionFrom(ACadVersion.AC1024) {
+      this.writeLayout(style, defaults, classMap, [271, 272, 273], [])
+    }
+    if this.versionFrom(ACadVersion.AC1027) {
+      writer.writeBool(298, style.unknownFlag298)
+    }
+  }
+
+  // AcDbMlineStyle: the name, flags, description, fill color and angles, then each element's offset, color and line
+  // type.
+  private fn writeMLineStyle(style: MLineStyle) {
+    let writer = this.writer
+    writer.writeString(100, "AcDbMlineStyle")
+    writer.writeString(2, style.name)
+    writer.writeShort(70, (i16)(i32)style.flags)
+    writer.writeString(3, style.description)
+    writer.writeShort(62, colorIndexOf(style.fillColor))
+    writer.writeDouble(51, style.startAngle / dxfWriterDegreesToRadians)
+    writer.writeDouble(52, style.endAngle / dxfWriterDegreesToRadians)
+    writer.writeShort(71, (i16)style.elements.count)
+    for element in style.elements {
+      writer.writeDouble(49, element.offset)
+      writer.writeShort(62, colorIndexOf(element.color))
+      let lineType = element.lineType
+      if lineType != null {
+        writer.writeString(6, lineType.name)
+      }
+    }
+  }
+
+  // AcDbSortentsTable: the block record, then each entity and its sort handle.
+  private fn writeSortEntitiesTable(table: SortEntitiesTable) {
+    this.writer.writeString(100, "AcDbSortentsTable")
+    let block = table.blockOwner
+    if block != null {
+      this.writer.writeHandle(330, block.handle)
+    }
+    for sorter in table.sorters {
+      this.writer.writeHandle(331, sorter.entity.handle)
+      this.writer.writeHandle(5, sorter.sortHandle)
+    }
+  }
+
+  // AcDbTableStyle: its version from R2010, its own groups, then the older format's rows: data, title and header.
+  private fn writeTableStyle(style: TableStyle) {
+    let writer = this.writer
+    writer.writeString(100, "AcDbTableStyle")
+    if this.versionFrom(ACadVersion.AC1024) {
+      writer.writeShort(280, 0i16)
+    }
+    writer.writeString(3, style.description)
+    writer.writeShort(70, (i16)(i32)style.flowDirection)
+    writer.writeShort(71, style.flags)
+    writer.writeDouble(40, style.horizontalCellMargin)
+    writer.writeDouble(41, style.verticalCellMargin)
+    writer.writeShort(280, shortOf(style.suppressTitle))
+    writer.writeShort(281, shortOf(style.suppressHeaderRow))
+    this.writeTableStyleRow(style.dataCellStyle)
+    this.writeTableStyleRow(style.titleCellStyle)
+    this.writeTableStyleRow(style.headerCellStyle)
+  }
+
+  // A row: its text style's name, text height, alignment, colors and fill, from R2007 its value's data type, unit type
+  // and format, then each border's line weight, visibility (1 visible) and color.
+  private fn writeTableStyleRow(row: TableCellStyle) {
+    let writer = this.writer
+    let textStyle = row.textStyle
+    writer.writeString(7, if textStyle != null { textStyle.name } else { "" })
+    writer.writeDouble(140, row.textHeight)
+    writer.writeShort(170, (i16)(i32)row.cellAlignment)
+    writer.writeShort(62, colorIndexOf(row.textColor))
+    writer.writeShort(63, colorIndexOf(row.backgroundColor))
+    writer.writeShort(283, shortOf(row.isFillColorOn))
+    if this.versionFrom(ACadVersion.AC1021) {
+      writer.writeInt(90, row.valueDataType)
+      writer.writeInt(91, row.valueUnitType)
+      writer.writeString(1, row.valueFormatString)
+    }
+    this.writeTableStyleBorder(row.topBorder, 274, 284, 64)
+    this.writeTableStyleBorder(row.horizontalInsideBorder, 275, 285, 65)
+    this.writeTableStyleBorder(row.bottomBorder, 276, 286, 66)
+    this.writeTableStyleBorder(row.leftBorder, 277, 287, 67)
+    this.writeTableStyleBorder(row.verticalInsideBorder, 278, 288, 68)
+    this.writeTableStyleBorder(row.rightBorder, 279, 289, 69)
+  }
+
+  private fn writeTableStyleBorder(border: TableCellBorder, weightCode: i32, visibilityCode: i32, colorCode: i32) {
+    this.writer.writeShort(weightCode, (i16)(i32)border.lineWeight)
+    this.writer.writeShort(visibilityCode, shortOf(!border.isInvisible))
+    this.writer.writeShort(colorCode, colorIndexOf(border.color))
+  }
+
+  // AcDbXrecord: the cloning flags, then each entry under its code, as its reader read it.
+  private fn writeXRecord(xRecord: XRecord) {
+    let writer = this.writer
+    writer.writeString(100, "AcDbXrecord")
+    writer.writeShort(280, (i16)(i32)xRecord.cloningFlags)
+    for entry in xRecord.entries {
+      let code = entry.code
+      match entry.value {
+        XRecordString(value) => writer.writeString(code, value),
+        XRecordPoint(value) => writer.writeXYZ(code, value),
+        XRecordReal(value) => writer.writeDouble(code, value),
+        XRecordByte(value) => writer.writeByte(code, value),
+        XRecordInt16(value) => writer.writeShort(code, value),
+        XRecordInt32(value) => writer.writeInt(code, value),
+        XRecordInt64(value) => writer.writeLong(code, (i64)value),
+        XRecordBool(value) => writer.writeBool(code, value),
+        XRecordChunk(value) => writer.writeChunk(code, value),
+        XRecordHandle(handle) => writer.writeHandle(code, handle)
+      }
+    }
+    // The table objects a table's round-trip record names come after the objects met before them, under the handles
+    // the record writes and with the record as their owner, as AutoCAD writes them (sample_AC1024's 747 and 748 under
+    // 1311). The table's content keeps no handle of its own (documentbuilder.pg, applyRoundTripTable).
+    for entry in xRecord.entries {
+      let reference = entry.reference
+      if reference != null && (reference is TableContent || reference is TableGeometry) {
+        let handle = match entry.value {
+          XRecordHandle(value) => value,
+          _ => reference.handle
+        }
+        this.roundTrips.add(DxfRoundTripObject(reference, handle, xRecord.handle))
+        this.holder.objects.add(reference)
+      }
+    }
+  }
+}
+
+// A round-trip table object, and the handle and owner it is written under.
+class DxfRoundTripObject {
+  let item: CadObject
+  let handle: i53
+  let owner: i53
+
+  constructor(item: CadObject, handle: i53, owner: i53) {
+    this.item = item
+    this.handle = handle
+    this.owner = owner
+  }
+}

@@ -173,21 +173,39 @@ class UnknownNonGraphicalObject : NonGraphicalObject {
   override fn objectName(): string => this.dxfClassName
 }
 
+// An entry of a dictionary: its key, as given, and its object.
+class CadDictionaryEntry {
+  let key: string
+  let value: NonGraphicalObject
+
+  constructor(key: string, value: NonGraphicalObject) {
+    this.key = key
+    this.value = value
+  }
+}
+
 // CadDictionary: named entries, each an object the dictionary owns.
+//
+// Where ACadSharp differs: an entry keeps the key it was added under, which the file names it by (DXF 3). ACadSharp's
+// readers add each entry under its object's own name, so a key that differs from it is lost and the writers write the
+// name: AutoCAD's scales under A0, A1, … come back keyed 1:1, 1:2, …, and its multiline style STANDARD under Standard as
+// STANDARD (every sample twin).
 [DxfSubClass("AcDbDictionary")]
 open class CadDictionary : NonGraphicalObject {
   var cloningFlags: DictionaryCloningFlags = DictionaryCloningFlags.NotApplicable
   // When set, the dictionary owns its entries hard (DXF 280).
   [DxfCodeValue([280])]
   var hardOwnerFlag: bool = false
-  private let byName: Map<string, NonGraphicalObject> = Map<string, NonGraphicalObject>()
+  // The entries by their keys' upper case: a key is looked up ignoring case.
+  private let byName: Map<string, CadDictionaryEntry> = Map<string, CadDictionaryEntry>()
 
   override fn objectType(): ObjectType => ObjectType.DICTIONARY
   override fn objectName(): string => "DICTIONARY"
 
   let count: i32 => this.byName.count
 
-  // Adds the entry under `key`, owned by this dictionary; false, and nothing added, when the key is taken.
+  // Adds the entry under `key`, owned by this dictionary; false, and nothing added, when the key is taken. An entry
+  // without a name takes the key as its name.
   fn add(key: string, value: NonGraphicalObject): bool {
     let upper = key.toUpper()
     if this.byName.has(upper) {
@@ -197,22 +215,34 @@ open class CadDictionary : NonGraphicalObject {
       value.name = key
     }
     value.owner = this
-    this.byName.set(upper, value)
+    this.byName.set(upper, CadDictionaryEntry(key, value))
     return true
   }
 
-  fn get(key: string): NonGraphicalObject? => this.byName.get(key.toUpper())
+  fn get(key: string): NonGraphicalObject? {
+    let found = this.byName.get(key.toUpper())
+    if found == null {
+      return null
+    }
+    return found.value
+  }
 
   fn containsKey(key: string): bool => this.byName.has(key.toUpper())
 
   // The entries, in the order added.
-  fn entries(): List<NonGraphicalObject> => this.byName.values()
+  fn entries(): List<NonGraphicalObject> {
+    let values = List<NonGraphicalObject>()
+    for entry in this.byName.values() {
+      values.add(entry.value)
+    }
+    return values
+  }
 
-  // The entry names, in the order added.
+  // The keys, as given, in the order added.
   fn entryNames(): List<string> {
     let names = List<string>()
     for entry in this.byName.values() {
-      names.add(entry.name)
+      names.add(entry.key)
     }
     return names
   }

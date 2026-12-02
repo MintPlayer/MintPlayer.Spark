@@ -515,7 +515,7 @@ class DxfTableContentReader {
       } else if code == 170 {
         style.hasData = this.reader.valueAsShort() != 0i16
       } else if code == 91 {
-        style.propertyOverrideFlags = (CellStylePropertyFlags)this.reader.valueAsInt()
+        style.cellPropertyOverrideFlags = (CellStylePropertyFlags)this.reader.valueAsInt()
       } else if code == 92 {
         style.tableCellStylePropertyFlags = (CellStylePropertyFlags)this.reader.valueAsInt()
       } else if code == 62 {

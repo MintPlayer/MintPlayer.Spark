@@ -1134,6 +1134,59 @@ parts, but probably create an issue to track the table progress and problems", #
 - **The R2010 content against the R2007 cells.** The scratch dumps of the cells and of the table and row styles are
   how the derivation was found; they were not committed.
 
+**Batch 4: OBJECTS.** `io/dxf/dxfobjectswriter.pg` writes the section in AutoCAD's order: the root dictionary, then the
+extension dictionaries and image reactors in the order the earlier sections meet them, then each dictionary's entries
+after it (breadth first, as the twins have it). Before the sections, `io/writerupdates.pg` gives the classes to write
+and the images' reactors (ACadSharp's `UpdateDxfClasses` and `UpdateImageReactors`). Decisions, each a departure from
+ACadSharp recorded at the code:
+- **Each object in AutoCAD's layout and version rules**, as the six twins have them:
+  - a book colour's 62, 420 and 430 from R2004; a plot setting's 76–78 from R2004;
+  - a multileader style's 179 and 271–273 from R2010, its 298 from R2013 (ACadSharp writes them in every version);
+  - a table style's 280 from R2010, each row's 90, 91 and 1 from R2007 (ACadSharp writes 90 and 91 as the row's style
+    type and class, and no 1);
+  - a dictionary's 280 only when it owns its entries hard (ACadSharp writes it always);
+  - an image definition's default pixel size (11) and a layout's UCS (345, 346), which ACadSharp leaves out;
+  - a multiline style element's line type only when it has one (ACadSharp's throws for none);
+  - a table style row's text colour (62) from its text colour, not its content format's colour, and its borders'
+    visibility (284–289) as 1 for visible, not their invisibility.
+- **An empty dictionary is written**, as AutoCAD writes it (sample_AC1032's E6). ACadSharp leaves it out of its owner,
+  and the ACAD_MATERIAL dictionary too.
+- **A dictionary keeps the keys its entries were added under** (`CadDictionary`). ACadSharp's readers add each entry
+  under the object's own name, so the twins' scales A0, A1, … came back as 1:1, …, and STANDARD under Standard as
+  STANDARD. The DXF and DWG builders now add each entry under the file's key.
+- **The classes are copies, counted from what the writers write.** `updatedDxfClasses` leaves the document's classes as
+  they are. Each copy keeps AutoCAD's names and flags, is numbered from 500 in order, and counts the objects written
+  under its name. ACadSharp updates the document's own and counts a map of every object, which the model does not keep.
+  A class the drawing lacks is added with AutoCAD's proxy flags and application names (0 for ACDBDICTIONARYWDFLT, 2175
+  for IMAGE and WIPEOUT, ACDB_MLEADER_CLASS, ACDB_MLEADERSTYLE_CLASS); LAYOUT and ACDBPLACEHOLDER only before R2004,
+  where the twins have them as classes.
+- **An image gets a reactor only when it has none**, with the header's next handle. ACadSharp makes every image's anew
+  at each write, so a drawing read and written back changed its handles.
+- **The R2010 table objects are written** (`io/dxf/dxftablecontentwriter.pg`, the inverse of their reader): a table's
+  TABLECONTENT and TABLEGEOMETRY, which its ACAD_XREC_ROUNDTRIP record names, and a table style's CELLSTYLEMAP.
+  ACadSharp writes none of them, so its round-trip record names objects its file does not have. They come after the
+  objects met before the record, under the handles it writes and with the record as their owner (sample_AC1024's 747
+  and 748 under 1311). The table's content keeps no handle of its own, so the record's is used.
+- **A cell style keeps its own override flags apart from its content format's** (`TableCellStyle`
+  `cellPropertyOverrideFlags`, a TABLEFORMAT's 91, the DWG cell style's first flags). ACadSharp's cell style extends its
+  content format and has one field for both, so both readers overwrote the style's flags with the format's
+  (sample_AC1024's first cell: 408576 against 0). This was the cause #733 items 1 and 2 name; deriving the table's
+  overrides from it is still open there.
+- **A new document has no root dictionary yet**, so its OBJECTS section is empty and reading it back reports the
+  missing root dictionary, as before. Making a new drawing that AutoCAD opens is step 5's.
+
+**Evidence:**
+- **Read back the same document.** Each twin with our TABLES, BLOCKS, ENTITIES and OBJECTS spliced in reads back with
+  no differences in all six versions (`dxfwriter.test.ts`). Reading ours reports nothing that reading AutoCAD's file
+  does not; what it no longer reports is the objects the model does not keep (69–70 unknown objects per twin, the
+  dictionary entries that name them, and the reactors to them). Before the R2010 table objects were written, the
+  R2010 to R2018 twins had 1479 differences each, all in the tables' round-trip content.
+- **Group by group.** Against AutoCAD's own, each R2010+ twin's TABLEGEOMETRY and CELLSTYLEMAP are equal group for
+  group (626 and 323 groups). TABLECONTENT is equal but for one cell of A35: AutoCAD's TABLECELL sets its flag and
+  names the block it makes for a cell of several contents (1318), which the model does not keep (#733 item 5).
+- **The classes.** Written whole, each twin's classes are AutoCAD's in its order, each counting the objects of its name
+  in the written file (R2000 has no count); no twin needs a class added.
+
 
 ## 6. Scope by stage
 

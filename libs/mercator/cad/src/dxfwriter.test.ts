@@ -8,7 +8,6 @@ import {
   Color,
   DxfAsciiWriter,
   DxfBinaryWriter,
-  DxfClassCollection,
   DxfReferenceType,
   DxfWriterConfiguration,
   JulianDate,
@@ -51,18 +50,6 @@ function differences(actual: Map<string, string>, expected: Map<string, string>)
     }
   }
   return found;
-}
-
-function classRows(classes: DxfClassCollection): string[] {
-  const rows: string[] = [];
-  for (let i = 0; i < classes.count; i++) {
-    const c = classes.at(i);
-    rows.push(
-      [c.classNumber, c.dxfName, c.cppClassName, c.applicationName, c.proxyFlags, c.instanceCount, c.wasZombie,
-        c.isAnEntity].join('|'),
-    );
-  }
-  return rows;
 }
 
 // The ASCII DXF's HEADER variable names, in order.
@@ -252,9 +239,13 @@ describe('DXF writer (dxfwriter.pg, TypeScript build)', () => {
     const source = decode(out.data);
     expect(source.startsWith('  0\r\nSECTION\r\n  2\r\nHEADER\r\n  9\r\n$ACADVER\r\n  1\r\nAC1032\r\n')).toBe(true);
     const sections = [...source.matchAll(/ {2}0\r\nSECTION\r\n {2}2\r\n([A-Z]+)\r\n/g)].map(m => m[1]);
-    expect(sections).toEqual(['HEADER', 'CLASSES', 'TABLES', 'BLOCKS', 'ENTITIES']);
+    expect(sections).toEqual(['HEADER', 'CLASSES', 'TABLES', 'BLOCKS', 'ENTITIES', 'OBJECTS']);
     // A new document has no entities.
-    expect(source.endsWith('  0\r\nSECTION\r\n  2\r\nENTITIES\r\n  0\r\nENDSEC\r\n  0\r\nEOF\r\n')).toBe(true);
+    expect(source.includes('  0\r\nSECTION\r\n  2\r\nENTITIES\r\n  0\r\nENDSEC\r\n')).toBe(true);
+    // Nor a root dictionary, so no objects.
+    expect(source.slice(source.lastIndexOf('  0\r\nSECTION\r\n'))).toBe(
+      '  0\r\nSECTION\r\n  2\r\nOBJECTS\r\n  0\r\nENDSEC\r\n  0\r\nEOF\r\n',
+    );
     expect(out.notifications).toEqual([]);
   });
 
@@ -390,6 +381,84 @@ describe('DXF writer (dxfwriter.pg, TypeScript build)', () => {
     expect(found).toEqual(Object.fromEntries(twins.map(twin => [twin, []])));
   });
 
+  it.skipIf(!samples)('writes the samples\' objects so that the drawing reads back the same', () => {
+    // What reading AutoCAD's file reports and ours does not: the objects the model does not keep, which are not
+    // written (an unknown object, the dictionary entries that name one, the reactors to one).
+    const dropped = [
+      /^-1 NonGraphicalObject not supported read as an UnknownNonGraphicalObject/,
+      /^2 Entry not found .* for dictionary /,
+      /^2 Reactor with handle [0-9A-F]+ not found$/,
+    ];
+    const found: Record<string, string[]> = {};
+    for (const twin of twins) {
+      const file = readFileSync(join(samples!, `sample_${twin}_ascii.dxf`));
+      const original = readDxf(file);
+      const written = writeDxf(original.document);
+      expect(written.notifications, twin).toEqual([]);
+      // AutoCAD's file with our TABLES, BLOCKS, ENTITIES and OBJECTS in place of its own.
+      let spliced: Uint8Array = file;
+      for (const name of ['TABLES', 'BLOCKS', 'ENTITIES', 'OBJECTS']) {
+        spliced = spliceSection(spliced, written.data, name);
+      }
+      const back = readDxf(spliced);
+      const ours = shownNotifications(back.notifications);
+      const theirs = shownNotifications(original.notifications);
+      expect(ours.filter(n => !theirs.includes(n)), twin).toEqual([]);
+      const missing = theirs.filter(n => !ours.includes(n));
+      expect(missing.filter(n => !dropped.some(pattern => pattern.test(n))), twin).toEqual([]);
+      expect(missing.length, twin).toBeGreaterThan(0);
+      const before = leavesCompared;
+      found[twin] = documentDifferences(original.document, back.document);
+      expect(leavesCompared - before, twin).toBeGreaterThan(20_000);
+      // The control: a changed scale of the scale list is found.
+      const scales: any = back.document.rootDictionary!.get('ACAD_SCALELIST');
+      const scale: any = scales.entries()[0];
+      scale.paperUnits += 1;
+      expect(documentDifferences(original.document, back.document).some(d => d.includes('.paperUnits')), twin)
+        .toBe(true);
+      scale.paperUnits -= 1;
+    }
+    expect(found).toEqual(Object.fromEntries(twins.map(twin => [twin, []])));
+  });
+
+  // The R2010 twins' tables: the round-trip content AutoCAD writes for a table (TABLECONTENT, TABLEGEOMETRY) and its
+  // style's cell style map (CELLSTYLEMAP), group for group but the one the model does not keep (issue #733 item 5:
+  // the DWG's block of a cell of several contents, 1318 in sample_AC1024).
+  it.skipIf(!samples)('writes a table\'s round-trip content and cell style map as AutoCAD does', () => {
+    const groups = (data: Uint8Array, type: string): string[][] => {
+      const lines = decode(data).split('\r\n');
+      const objects: string[][] = [];
+      let current: string[] | null = null;
+      for (let i = 0; i + 1 < lines.length; i += 2) {
+        const code = lines[i].trim();
+        if (code === '0') current = lines[i + 1] === type ? [] : null;
+        if (current && code === '0') objects.push(current);
+        if (current && code !== '0') {
+          const value = lines[i + 1].trim();
+          const number = Number(value);
+          current.push(`${code} ${value !== '' && !Number.isNaN(number) ? number : value}`);
+        }
+      }
+      return objects;
+    };
+    for (const twin of ['AC1024', 'AC1027', 'AC1032']) {
+      const file = readFileSync(join(samples!, `sample_${twin}_ascii.dxf`));
+      const written = writeDxf(readDxf(file).document).data;
+      for (const type of ['TABLEGEOMETRY', 'CELLSTYLEMAP']) {
+        expect(groups(written, type), `${twin} ${type}`).toEqual(groups(file, type));
+      }
+      const theirs = groups(file, 'TABLECONTENT');
+      const ours = groups(written, 'TABLECONTENT');
+      expect(ours.length, twin).toBe(2);
+      expect(ours[0], twin).toEqual(theirs[0]);
+      // The cell's TABLECELL: its flag set and the DWG's values, a handle and a count, where ours has the flag clear.
+      const flagged = theirs[1].findIndex((g, i) => g === '91 1' && theirs[1][i - 2] === '1 TABLECELL_BEGIN');
+      expect(theirs[1].slice(flagged, flagged + 6), twin).toEqual(['91 1', '91 0', '40 0', '41 0', expect.any(String),
+        '92 0']);
+      expect(ours[1], twin).toEqual([...theirs[1].slice(0, flagged), '91 0', ...theirs[1].slice(flagged + 6)]);
+    }
+  });
+
   // What the twins' multileaders do not have: AutoCAD's layout from the DXF reference, the readers' as the DWG's.
   it.skipIf(!samples)('writes a multileader\'s block, attributes, breaks, column sizes and line properties', () => {
     for (const twin of ['AC1015', 'AC1032']) {
@@ -468,22 +537,46 @@ describe('DXF writer (dxfwriter.pg, TypeScript build)', () => {
   it.skipIf(!samples)('writes the samples\' header and classes so that they read back the same', () => {
     const all = new DxfWriterConfiguration();
     all.writeAllHeaderVariables = true;
+    const added: Record<string, string[]> = {};
     for (const twin of twins) {
-      const original = readDxf(readFileSync(join(samples!, `sample_${twin}_ascii.dxf`))).document;
+      const read = readDxf(readFileSync(join(samples!, `sample_${twin}_ascii.dxf`)));
+      const original = read.document;
       const expected = headerValues(original.header);
+      const kept = (c: any) => [c.dxfName, c.cppClassName, c.applicationName, c.proxyFlags, c.wasZombie, c.isAnEntity];
       for (const binary of [false, true]) {
         const label = `${twin} ${binary ? 'binary' : 'ASCII'}`;
-        const back = readDxf(writeDxf(original, binary, all).data);
-        // Besides the root dictionary: the objects of the OBJECTS section, not written yet (a reactor, a table's
-        // style, an underlay's definition), and the shape files' nameless styles, which reading AutoCAD's own file
-        // reports too.
-        const others = back.notifications.filter(
-          n => !/ not found( for .*)?$/.test(n.message) && !n.message.startsWith('Entry without a name found in STYLE'),
-        );
-        expect(others.map(n => [n.type, n.message]), label).toEqual(withoutObjects);
+        const written = writeDxf(original, binary, all);
+        const back = readDxf(written.data);
+        // Nothing that reading AutoCAD's own file does not report as well.
+        const known = shownNotifications(read.notifications);
+        expect(shownNotifications(back.notifications).filter(n => !known.includes(n)), label).toEqual([]);
         expect(differences(headerValues(back.document.header), expected), label).toEqual([]);
-        expect(classRows(back.document.classes), label).toEqual(classRows(original.classes));
+        // The classes (writerupdates.pg, updatedDxfClasses): AutoCAD's in its order, numbered from 500, each
+        // counting the objects written under its name; then a class for each name written that has none.
+        const classes = back.document.classes;
+        const source = binary ? '' : decode(written.data);
+        const names: string[] = [];
+        for (let i = 0; i < classes.count; i++) {
+          const c = classes.at(i);
+          names.push(c.dxfName);
+          expect(c.classNumber, `${label} ${c.dxfName}`).toBe(500 + i);
+          if (i < original.classes.count) expect(kept(c), label).toEqual(kept(original.classes.at(i)));
+          // R2000's CLASS has no count (91), as AutoCAD's sample_AC1015 has none.
+          if (!binary) {
+            const count = twin === 'AC1015' ? 0 : source.split(`  0\r\n${c.dxfName}\r\n`).length - 1;
+            expect(c.instanceCount, `${label} ${c.dxfName}`).toBe(count);
+          }
+        }
+        if (!binary) added[twin] = names.slice(original.classes.count);
       }
     }
+    expect(added).toEqual({
+      AC1015: [],
+      AC1018: [],
+      AC1021: [],
+      AC1024: [],
+      AC1027: [],
+      AC1032: [],
+    });
   });
 });

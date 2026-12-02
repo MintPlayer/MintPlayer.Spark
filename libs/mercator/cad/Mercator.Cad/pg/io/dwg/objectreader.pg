@@ -4194,7 +4194,7 @@ class DwgObjectReader {
     if !cellStyle.hasData {
       return
     }
-    cellStyle.propertyOverrideFlags = (CellStylePropertyFlags)reader.readBitLong()
+    cellStyle.cellPropertyOverrideFlags = (CellStylePropertyFlags)reader.readBitLong()
     cellStyle.tableCellStylePropertyFlags = (CellStylePropertyFlags)reader.readBitLong()
     cellStyle.backgroundColor = this.readTableColor()
     cellStyle.contentLayoutFlags = (CellContentLayoutFlags)reader.readBitLong()

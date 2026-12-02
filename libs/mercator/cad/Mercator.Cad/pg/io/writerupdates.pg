@@ -1,0 +1,314 @@
+// ACadSharp's CadDocument.UpdateDxfClasses and UpdateImageReactors, which CadWriterBase runs before every write, with
+// the classes of IDxfClassDefined's GetDxfClass (CadDocument.cs, IO/CadWriterBase.cs, Classes/DxfClassCollection.cs and
+// each class's GetDxfClass @4ef6c6a, MIT; see libs/mercator/cad/NOTICE.md).
+//
+// Where ACadSharp differs:
+// - updatedDxfClasses gives the classes to write, copies, and leaves the document's own as they are; ACadSharp updates
+//   the document's.
+// - The objects counted are the ones the writers write: what the tables, the block records and the root dictionary reach,
+//   with their extension dictionaries, each image's reactor and a table's round-trip content. ACadSharp counts its map of
+//   every object, which the model does not keep (document.pg).
+// - A class the drawing lacks is added only in a version that keeps its type as a class: LAYOUT and ACDBPLACEHOLDER
+//   before R2004 (AC1018). The samples' CLASSES list both in sample_AC1015 and neither in AC1018 to AC1032, where they
+//   are types of their own. ACadSharp adds them in every version.
+// - A class added has AutoCAD's proxy flags and application name where the samples' CLASSES show them: 0 for
+//   ACDBDICTIONARYWDFLT (ACadSharp's 32768), 2175 for IMAGE and WIPEOUT (ACadSharp's 32895), ACDB_MLEADER_CLASS for
+//   MULTILEADER, ACDB_MLEADERSTYLE_CLASS for MLEADERSTYLE and WIPEOUT's product text (ACadSharp's "ObjectDBX Classes" and
+//   "WipeOut"). CELLSTYLEMAP's is ACadSharp's DxfClassCollection.UpdateDefaults; TABLEGEOMETRY, which ACadSharp has
+//   none of, is the samples' with TABLECONTENT's versions.
+// - updateImageReactors makes a reactor only for an image that has a definition and no reactor, with the header's next
+//   handle. ACadSharp makes every image's anew at each write, with new handles, and drops the old ones, so a drawing read
+//   and written back changes its handles.
+import { List, Map, Set } from "std.collections"
+import "std.strings"
+import { ACadVersion } from "../types"
+import { CadDictionary, CadObject, TableEntry } from "../cadobject"
+import { CadDocument } from "../document"
+import { DxfClass, DxfClassCollection, ProxyFlags } from "../classes/dxfclass"
+import { Entity } from "../entities/entity"
+import { RasterImage } from "../entities/image"
+import { Insert } from "../entities/insert"
+import { PolyfaceMesh, Polyline } from "../entities/polyline"
+import { TableContent, TableGeometry } from "../entities/tableentity"
+import { XRecord } from "../objects/xrecord"
+import { ImageDefinitionReactor } from "../objects/imagedefinition"
+import { Table } from "../tables/table"
+
+// WIPEOUT's application name in AutoCAD's CLASSES (every sample).
+let wipeoutApplicationName: string =
+  "WipeOut|Product Desc: Object Enabler for WipeOut entity | Company: Autodesk, Inc. | WEB Address: www.autodesk.com"
+
+// UpdateDxfClasses: the document's classes, each with the count of its objects, then a class for each type of object
+// the document has that none names; numbered from 500 in that order (ResetClassNumbers). With `reset`, only the latter.
+fn updatedDxfClasses(document: CadDocument, reset: bool): DxfClassCollection {
+  let version = document.header.version
+  let walk = DocumentObjectWalk()
+  walk.walkDocument(document)
+  let classes = DxfClassCollection()
+  if !reset {
+    let own = document.classes
+    for i in 0..own.count {
+      let copy = copyDxfClass(own.at(i))
+      copy.instanceCount = walk.countOf(copy.dxfName)
+      copy.classNumber = (i16)(500 + classes.count)
+      classes.tryAdd(copy)
+    }
+  }
+  for name in walk.names() {
+    if classes.contains(name) {
+      continue
+    }
+    let made = definedDxfClass(name, version)
+    if made != null {
+      made.instanceCount = walk.countOf(name)
+      made.classNumber = (i16)(500 + classes.count)
+      classes.tryAdd(made)
+    }
+  }
+  return classes
+}
+
+fn copyDxfClass(item: DxfClass): DxfClass {
+  let copy = DxfClass()
+  copy.applicationName = item.applicationName
+  copy.classNumber = item.classNumber
+  copy.cppClassName = item.cppClassName
+  copy.dwgVersion = item.dwgVersion
+  copy.dxfName = item.dxfName
+  copy.instanceCount = item.instanceCount
+  copy.itemClassId = item.itemClassId
+  copy.maintenanceVersion = item.maintenanceVersion
+  copy.proxyFlags = item.proxyFlags
+  copy.wasZombie = item.wasZombie
+  return copy
+}
+
+// GetDxfClass: the class of the objects named `name`, for the types that have one in `version`; null for the others.
+fn definedDxfClass(name: string, version: ACadVersion): DxfClass? {
+  let beforeR2004 = (i32)version < (i32)ACadVersion.AC1018
+  let eraseNoWarning = (i32)ProxyFlags.EraseAllowed | (i32)ProxyFlags.DisablesProxyWarningDialog
+  let cloneNoWarning = (i32)ProxyFlags.CloningAllowed | (i32)ProxyFlags.DisablesProxyWarningDialog
+  // Entities.
+  if name == "ARC_DIMENSION" {
+    return madeDxfClass(name, "AcDbArcDimension", "", eraseNoWarning, true, (i32)ACadVersion.AC1018, 0)
+  }
+  if name == "MESH" {
+    return madeDxfClass(name, "AcDbSubDMesh", "", 0, true, 0, 0)
+  }
+  if name == "MULTILEADER" {
+    return madeDxfClass(name, "AcDbMLeader", "ACDB_MLEADER_CLASS", eraseNoWarning, true, 0, 0)
+  }
+  if name == "PDFUNDERLAY" {
+    return madeDxfClass(name, "AcDbPdfReference", "", 4095, true, 26, 0)
+  }
+  if name == "IMAGE" {
+    return madeDxfClass(name, "AcDbRasterImage", "ISM", 2175, true, 20, 0)
+  }
+  if name == "ACAD_TABLE" {
+    return madeDxfClass(name, "AcDbTable", "", eraseNoWarning, true, (i32)ACadVersion.AC1018, 0)
+  }
+  if name == "WIPEOUT" {
+    return madeDxfClass(name, "AcDbWipeout", wipeoutApplicationName, 2175, true, (i32)ACadVersion.AC1015, 0)
+  }
+  // Objects.
+  if name == "ACDBPLACEHOLDER" && beforeR2004 {
+    return madeDxfClass(name, "AcDbPlaceHolder", "", 0, false, 0, 0)
+  }
+  if name == "LAYOUT" && beforeR2004 {
+    return madeDxfClass(name, "AcDbLayout", "", 0, false, 0, 0)
+  }
+  if name == "DBCOLOR" {
+    return madeDxfClass(name, "AcDbColor", "", 0, false, (i32)ACadVersion.AC1015, 14)
+  }
+  if name == "ACDBDICTIONARYWDFLT" {
+    return madeDxfClass(name, "AcDbDictionaryWithDefault", "", 0, false, 22, 42)
+  }
+  if name == "DICTIONARYVAR" {
+    return madeDxfClass(name, "AcDbDictionaryVar", "", 0, false, 20, 0)
+  }
+  if name == "IMAGEDEF" {
+    return madeDxfClass(name, "AcDbRasterImageDef", "ISM", 0, false, 20, 0)
+  }
+  if name == "IMAGEDEF_REACTOR" {
+    return madeDxfClass(name, "AcDbRasterImageDefReactor", "ISM", (i32)ProxyFlags.EraseAllowed, false, 20, 0)
+  }
+  if name == "MLEADERSTYLE" {
+    return madeDxfClass(name, "AcDbMLeaderStyle", "ACDB_MLEADERSTYLE_CLASS", 4095, false, (i32)ACadVersion.AC1021, 25)
+  }
+  if name == "PDFDEFINITION" {
+    return madeDxfClass(name, "AcDbPdfDefinition", "", eraseNoWarning | (i32)ProxyFlags.CloningAllowed, false, 26, 0)
+  }
+  if name == "PLOTSETTINGS" {
+    return madeDxfClass(name, "AcDbPlotSettings", "", 0, false, (i32)ACadVersion.AC1015, 42)
+  }
+  if name == "RASTERVARIABLES" {
+    return madeDxfClass(name, "AcDbRasterVariables", "ISM", 0, false, 20, 0)
+  }
+  if name == "SCALE" {
+    return madeDxfClass(name, "AcDbScale", "", eraseNoWarning | (i32)ProxyFlags.CloningAllowed, false,
+      (i32)ACadVersion.AC1021, 1)
+  }
+  if name == "SORTENTSTABLE" {
+    return madeDxfClass(name, "AcDbSortentsTable", "", 0, false, (i32)ACadVersion.AC1014, 0)
+  }
+  if name == "TABLECONTENT" {
+    return madeDxfClass(name, "AcDbTableContent", "", cloneNoWarning, false, (i32)ACadVersion.AC1018, 21)
+  }
+  if name == "TABLEGEOMETRY" {
+    return madeDxfClass(name, "AcDbTableGeometry", "", cloneNoWarning, false, (i32)ACadVersion.AC1018, 21)
+  }
+  if name == "TABLESTYLE" {
+    return madeDxfClass(name, "AcDbTableStyle", "", 4095, false, (i32)ACadVersion.AC1018, 0)
+  }
+  if name == "CELLSTYLEMAP" {
+    return madeDxfClass(name, "AcDbCellStyleMap", "", cloneNoWarning, false, (i32)ACadVersion.AC1021, 25)
+  }
+  return null
+}
+
+// A class: an entity's (item class 0x1F2) or an object's (0x1F3); an empty application name is the default one.
+fn madeDxfClass(name: string, cppClassName: string, applicationName: string, proxyFlags: i32, isEntity: bool,
+  dwgVersion: i32, maintenanceVersion: i32): DxfClass {
+  let made = DxfClass()
+  made.dxfName = name
+  made.cppClassName = cppClassName
+  if !applicationName.isEmpty() {
+    made.applicationName = applicationName
+  }
+  made.proxyFlags = (ProxyFlags)proxyFlags
+  made.itemClassId = if isEntity { 0x1F2i16 } else { 0x1F3i16 }
+  made.dwgVersion = (ACadVersion)dwgVersion
+  made.maintenanceVersion = (i16)maintenanceVersion
+  return made
+}
+
+// The objects a writer writes, counted by their DXF names: the tables and their entries, the block records with their
+// entities (an insert's attributes, a polyline's vertices and faces), the root dictionary's entries, and each one's
+// extension dictionary, a dictionary's entries and an image's reactor. An object is counted once.
+class DocumentObjectWalk {
+  private let counts: Map<string, i32> = Map<string, i32>()
+  private let seen: Set<i53> = Set<i53>()
+
+  constructor() {
+  }
+
+  fn countOf(name: string): i32 => this.counts.get(name.toUpperAscii()) ?? 0
+
+  // The names counted, in the order first met.
+  fn names(): List<string> => this.counts.keys()
+
+  fn walkDocument(document: CadDocument) {
+    this.walkTable(document.appIds)
+    this.walkTable(document.blockRecords)
+    this.walkTable(document.layers)
+    this.walkTable(document.lineTypes)
+    this.walkTable(document.textStyles)
+    this.walkTable(document.dimensionStyles)
+    this.walkTable(document.ucss)
+    this.walkTable(document.views)
+    this.walkTable(document.vports)
+    let blockRecords = document.blockRecords
+    for i in 0..blockRecords.count {
+      let blockRecord = blockRecords.at(i)
+      this.visit(blockRecord.blockEntity)
+      for entity in blockRecord.entities {
+        this.visitEntity(entity)
+      }
+      this.visit(blockRecord.blockEnd)
+    }
+    let root = document.rootDictionary
+    if root != null {
+      this.visit(root)
+    }
+  }
+
+  private fn walkTable<T: TableEntry>(table: Table<T>) {
+    this.visitExtensionDictionary(table)
+    for i in 0..table.count {
+      this.visitExtensionDictionary(table.at(i))
+    }
+  }
+
+  private fn visitEntity(entity: Entity) {
+    this.visit(entity)
+    if entity is RasterImage image {
+      let reactor = image.definitionReactor
+      if reactor != null {
+        this.visit(reactor)
+      }
+    }
+    if entity is Insert insert {
+      for attribute in insert.attributes {
+        this.visit(attribute)
+      }
+      let seqend = insert.seqend
+      if seqend != null {
+        this.visit(seqend)
+      }
+    }
+    if entity is Polyline polyline {
+      for vertex in polyline.vertices {
+        this.visit(vertex)
+      }
+      if entity is PolyfaceMesh mesh {
+        for face in mesh.faces {
+          this.visit(face)
+        }
+      }
+      let seqend = polyline.seqend
+      if seqend != null {
+        this.visit(seqend)
+      }
+    }
+  }
+
+  // An object: counted, then its extension dictionary and, for a dictionary, its entries.
+  fn visit(item: CadObject) {
+    if item.handle != 0 && !this.seen.add(item.handle) {
+      return
+    }
+    let name = item.objectName().toUpperAscii()
+    this.counts.set(name, (this.counts.get(name) ?? 0) + 1)
+    this.visitExtensionDictionary(item)
+    if item is CadDictionary dictionary {
+      for entry in dictionary.entries() {
+        this.visit(entry)
+      }
+    } else if item is XRecord xRecord {
+      // A table's round-trip TABLECONTENT and TABLEGEOMETRY, which the objects writer writes after the record.
+      for entry in xRecord.entries {
+        let reference = entry.reference
+        if reference != null && (reference is TableContent || reference is TableGeometry) {
+          this.visit(reference)
+        }
+      }
+    }
+  }
+
+  private fn visitExtensionDictionary(item: CadObject) {
+    let dictionary = item.xDictionary
+    if dictionary != null {
+      this.visit(dictionary)
+    }
+  }
+}
+
+// UpdateImageReactors: a reactor for each image of the block records that has a definition and none, with the header's
+// next handle, in the definition's reactors.
+fn updateImageReactors(document: CadDocument) {
+  let blockRecords = document.blockRecords
+  for i in 0..blockRecords.count {
+    for entity in blockRecords.at(i).entities {
+      if entity is RasterImage image {
+        let definition = image.definition
+        if definition != null && image.definitionReactor == null {
+          let reactor = ImageDefinitionReactor()
+          reactor.handle = document.header.handleSeed
+          document.header.handleSeed = reactor.handle + 1
+          image.definitionReactor = reactor
+          definition.addReactor(reactor)
+        }
+      }
+    }
+  }
+}

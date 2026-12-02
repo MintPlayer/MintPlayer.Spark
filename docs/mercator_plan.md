@@ -397,6 +397,17 @@ the stage (D25).
     sample, and the TrueView check.
   - Checks: pass: the writer, entities, document, reader, objects, tables, map and DWG object reader tests (34); `tsc`;
     `dotnet build`. The probe (each twin written whole and read back) finds no differences in all six versions.
+- 2026-12-02: the DXF writer, batch 4: OBJECTS. PRD §5.5, "Batch 4".
+  - `dxfobjectswriter.pg`: every object type the model keeps, in AutoCAD's order and layout.
+  - `writerupdates.pg`: the classes, copied and counted from what the writers write, and the images' reactors.
+  - `dxftablecontentwriter.pg`: the R2010 TABLECONTENT, TABLEGEOMETRY and CELLSTYLEMAP. ACadSharp writes none of them.
+  - Two reader defects fixed on the way:
+    - a dictionary's entries keep the file's keys (the twins' scales A0, … came back as 1:1, …);
+    - a cell style keeps its own override flags apart from its content format's: the cause of #733 items 1 and 2.
+  - Tests (`dxfwriter.test.ts`, 13 tests): a new splice test with OBJECTS spliced too; a new test compares the R2010
+    table objects with AutoCAD's group for group; the classes test checks each class's count against the file.
+  - Checks: pass: the writer, document, objects, DWG object reader, entities, reader, tables and map tests; `tsc`;
+    `dotnet build`. The splice probe finds no differences in all six versions.
 - **NEXT:**
   - Me: the DXF reader's remaining sections, in ACadSharp's order (`DxfReader.read`, `DxfSectionReaderBase` and its
     subclasses, `DxfDocumentBuilder`):
@@ -422,7 +433,7 @@ the stage (D25).
        - b. ~~The MULTILEADER's context data (`CONTEXT_DATA{`, `LEADER{`, `LEADER_LINE{`) in AutoCAD's order.~~ Done
          (log above).
        - c. ~~The ACAD_TABLE's cells; then the splice test compares both again.~~ Done (log above); the rest is #733.
-    4. OBJECTS, with `UpdateDxfClasses` and `UpdateImageReactors`; then ACDSDATA.
+    4. ~~OBJECTS, with `UpdateDxfClasses` and `UpdateImageReactors`.~~ Done (log above). Then ACDSDATA.
     5. Each twin written whole and read back to the same model.
     Then the DWG writer.
   - The owner: S13 on a phone (PRD §9 item 8), when they are ready.

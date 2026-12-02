@@ -20,6 +20,11 @@ import "std.strings"
 import { DxfCodeValue, DxfReferenceType } from "../../attributes"
 import { Color } from "../../color"
 import {
+  CadDateTime, CadValue, CadValueDate, CadValueDouble, CadValueLong, CadValueObject, CadValuePoint2D, CadValuePoint3D,
+  CadValueString, cadDateTimeToSystemTime
+} from "../../cadvalue"
+import { XY } from "../../math/points"
+import {
   CadObject, ExtendedDataBinaryChunk, ExtendedDataControlString, ExtendedDataCoordinate, ExtendedDataDirection,
   ExtendedDataDisplacement, ExtendedDataDistance, ExtendedDataHandle, ExtendedDataInteger16, ExtendedDataInteger32,
   ExtendedDataLayer, ExtendedDataReal, ExtendedDataScale, ExtendedDataString, ExtendedDataWorldCoordinate,
@@ -176,6 +181,42 @@ abstract class DxfSectionWriterBase {
       this.writer.writeChunk(code, chunk)
       start = end
     }
+  }
+
+  // A value, from after the group that names it to its 304 (readCadValue's inverse): its flags and type, the value by
+  // its type, its units, format and formatted text.
+  fn writeCadValue(value: CadValue) {
+    let writer = this.writer
+    writer.writeInt(93, value.flags)
+    writer.writeInt(90, (i32)value.valueType)
+    let data = value.value
+    if data != null {
+      match data {
+        CadValueLong(number) => writer.writeInt(91, number),
+        CadValueDouble(number) => writer.writeDouble(140, number),
+        CadValueString(text) => writer.writeString(1, text),
+        CadValueDate(date) => this.writeCadDate(date),
+        CadValuePoint2D(point) => this.writeCadPoint2D(point),
+        CadValuePoint3D(point) => writer.writeXYZ(11, point),
+        CadValueObject(found) => writer.writeHandle(330, found.handle)
+      }
+    }
+    writer.writeInt(94, (i32)value.units)
+    writer.writeString(300, value.format)
+    writer.writeString(302, value.formattedValue)
+    writer.writeString(304, "ACVALUE_END")
+  }
+
+  // A date value: the size of its bytes (92), then its SYSTEMTIME (310), as AutoCAD writes it.
+  private fn writeCadDate(date: CadDateTime) {
+    let bytes = cadDateTimeToSystemTime(date)
+    this.writer.writeInt(92, bytes.length)
+    this.writeChunks(310, bytes)
+  }
+
+  private fn writeCadPoint2D(point: XY) {
+    this.writer.writeDouble(11, point.x)
+    this.writer.writeDouble(21, point.y)
   }
 
   // writeMap: the members of one subclass's map but the codes in `skip`, its codes as the map has them. The members

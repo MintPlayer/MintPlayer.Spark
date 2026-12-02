@@ -105,10 +105,7 @@ import {
 import {
   BorderPropertyFlags, CellAlignmentType, CellStylePropertyFlags, TableCellBorder, TableContentFormat
 } from "../../objects/tablestyle"
-import {
-  CadDateTime, CadValue, CadValueDate, CadValueDouble, CadValueLong, CadValueObject, CadValuePoint2D, CadValuePoint3D,
-  CadValueString, CadValueType, cadDateTimeToSystemTime, cadValueText
-} from "../../cadvalue"
+import { CadValue, CadValueObject, CadValueType, cadValueText } from "../../cadvalue"
 import { Color } from "../../color"
 import { AttributeBase, AttributeDefinition, AttributeEntity, MText, TextEntity } from "../../entities/text"
 import { PdfUnderlay } from "../../entities/underlay"
@@ -794,42 +791,6 @@ abstract class DxfEntityWriterBase : DxfSectionWriterBase {
     if (flags & visibilityBit) != 0 && border.isInvisible {
       this.writer.writeShort(visibilityCode, 1i16)
     }
-  }
-
-  // A value, from after its 301 to its 304 (readCadValue's inverse): its flags and type, the value by its type, its
-  // units, format and formatted text.
-  private fn writeCadValue(value: CadValue) {
-    let writer = this.writer
-    writer.writeInt(93, value.flags)
-    writer.writeInt(90, (i32)value.valueType)
-    let data = value.value
-    if data != null {
-      match data {
-        CadValueLong(number) => writer.writeInt(91, number),
-        CadValueDouble(number) => writer.writeDouble(140, number),
-        CadValueString(text) => writer.writeString(1, text),
-        CadValueDate(date) => this.writeCadDate(date),
-        CadValuePoint2D(point) => this.writeCadPoint2D(point),
-        CadValuePoint3D(point) => writer.writeXYZ(11, point),
-        CadValueObject(found) => writer.writeHandle(330, found.handle)
-      }
-    }
-    writer.writeInt(94, (i32)value.units)
-    writer.writeString(300, value.format)
-    writer.writeString(302, value.formattedValue)
-    writer.writeString(304, "ACVALUE_END")
-  }
-
-  // A date value: the size of its bytes (92), then its SYSTEMTIME (310), as AutoCAD writes it.
-  private fn writeCadDate(date: CadDateTime) {
-    let bytes = cadDateTimeToSystemTime(date)
-    this.writer.writeInt(92, bytes.length)
-    this.writeChunks(310, bytes)
-  }
-
-  private fn writeCadPoint2D(point: XY) {
-    this.writer.writeDouble(11, point.x)
-    this.writer.writeDouble(21, point.y)
   }
 
   // AcDbMLeader in AutoCAD's order: the version (270) from R2010, the context, then the multileader's own groups, its

@@ -8,9 +8,9 @@
 //   writes to a stream and raises them as events.
 // - A version before R13 (AC1012) is refused: the sections are written in the R13 layout, which an R12 reader does
 //   not read. ACadSharp writes them anyway, under the older version's name.
-// - The sections written so far are HEADER, CLASSES, TABLES, BLOCKS and ENTITIES (batches 1 to 3 of the writer,
-//   mercator_plan.md; a table's cells come in 3c); OBJECTS and ACDSDATA follow, in ACadSharp's order. The classes are the document's own: ACadSharp's UpdateDxfClasses and
-//   UpdateImageReactors come with the OBJECTS section, which walks the objects they count.
+// - The sections written so far are HEADER, CLASSES, TABLES, BLOCKS, ENTITIES and OBJECTS (batches 1 to 4 of the
+//   writer, mercator_plan.md); ACDSDATA follows, in ACadSharp's order. The classes are the document's own with the
+//   counts of what is written, and a class for each type the document has and they lack (writerupdates.pg).
 // - A header color other than $CECOLOR is written as its nearest index too, as $CECOLOR is. ACadSharp writes its
 //   index, which is -1 for a true color, and the reader refuses it.
 // - A date is its Julian day and a duration its days, each with its milliseconds as a fraction of a day: the inverse of
@@ -30,6 +30,9 @@ import { DxfAsciiWriter, DxfBinaryWriter, DxfStreamWriter } from "./dxfstreamwri
 import { DxfObjectHolder } from "./dxfsectionwriter"
 import { DxfTablesSectionWriter } from "./dxftableswriter"
 import { DxfBlocksSectionWriter, DxfEntitiesSectionWriter } from "./dxfentitywriter"
+import { DxfObjectsSectionWriter } from "./dxfobjectswriter"
+import { DxfClassCollection } from "../../classes/dxfclass"
+import { updateImageReactors, updatedDxfClasses } from "../writerupdates"
 
 // What writeDxf gives: the file, and what was reported while writing it.
 record DxfWriteResult(data: Bytes, notifications: List<Notification>)
@@ -60,13 +63,21 @@ class DxfWriter {
       let shown = versionName(version)
       throw Error("File version not supported for writing: ${shown}")
     }
+    // CadWriterBase.Write: the image reactors, then the classes of what is written.
+    updateImageReactors(this.document)
+    let classes = updatedDxfClasses(this.document, this.configuration.resetDxfClasses)
     let writer = this.createStreamWriter()
     let holder = DxfObjectHolder()
+    let root = this.document.rootDictionary
+    if root != null {
+      holder.objects.add(root)
+    }
     this.writeHeader(writer)
-    this.writeClasses(writer)
+    this.writeClasses(writer, classes)
     DxfTablesSectionWriter(writer, this.document, holder, this.configuration, this.notifications).write()
     DxfBlocksSectionWriter(writer, this.document, holder, this.configuration, this.notifications).write()
     DxfEntitiesSectionWriter(writer, this.document, holder, this.configuration, this.notifications).write()
+    DxfObjectsSectionWriter(writer, this.document, holder, this.configuration, this.notifications).write()
     writer.writeString(0, "EOF")
     return writer.toBytes()
   }
@@ -129,11 +140,10 @@ class DxfWriter {
   }
 
   // DxfClassesSectionWriter: each class, its count of instances from R2004.
-  private fn writeClasses(writer: DxfStreamWriter) {
+  private fn writeClasses(writer: DxfStreamWriter, classes: DxfClassCollection) {
     let version = this.document.header.version
     writer.writeString(0, "SECTION")
     writer.writeString(2, "CLASSES")
-    let classes = this.document.classes
     for i in 0..classes.count {
       let item = classes.at(i)
       writer.writeString(0, "CLASS")

@@ -1726,6 +1726,8 @@ open class CadDictionaryTemplate : CadTemplate {
 
   // The first dictionary without an owner becomes the root. ACadSharp tests for the named object dictionary's handle
   // first, and then takes the dictionary either way.
+  // Each entry is added under the key the file names it by, which an entry without a name takes as its name.
+  // ACadSharp adds it under its own name, which loses a key that differs from it (cadobject.pg, CadDictionary).
   override fn buildCore(builder: CadDocumentBuilder) {
     super.buildCore(builder)
     if (this.ownerHandle ?? -1) == 0 && builder.document.rootDictionary == null {
@@ -1736,12 +1738,9 @@ open class CadDictionaryTemplate : CadTemplate {
       let handle = this.entryHandles[i]
       let entry = builder.cadObject(handle) as NonGraphicalObject
       if entry != null {
-        if entry.name.isEmpty() {
-          entry.name = name
-        }
-        if this.dictionary.add(entry.name, entry) == false {
+        if this.dictionary.add(name, entry) == false {
           builder.notify(NotificationType.Error,
-            "Error when trying to add the entry ${entry.name} to ${this.dictionary.name}|${this.dictionary.handle}")
+            "Error when trying to add the entry ${name} to ${this.dictionary.name}|${this.dictionary.handle}")
         }
       } else {
         builder.notify(NotificationType.Warning,

@@ -214,6 +214,10 @@ class TableCellStyle : TableContentFormat {
   var bottomMargin: f64 = 0.0
   [DxfCodeValue([170])]
   var cellAlignment: CellAlignmentType = CellAlignmentType.None
+  // Which of the style's properties it overrides: a TABLEFORMAT's 91, the DWG cell style's first override flags. Its
+  // content format's are propertyOverrideFlags (a CONTENTFORMAT's 90). ACadSharp's cell style has one field for both,
+  // so its readers overwrite the style's with the content format's (sample_AC1024's first cell: 408576 against 0).
+  var cellPropertyOverrideFlags: CellStylePropertyFlags = CellStylePropertyFlags.None
   [DxfCodeValue([64])]
   var contentColor: Color = colorByBlock
   var contentLayoutFlags: CellContentLayoutFlags = CellContentLayoutFlags.None
