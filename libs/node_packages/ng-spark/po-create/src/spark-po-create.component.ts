@@ -5,6 +5,7 @@ import { ActivatedRoute, Router } from '@angular/router';
 import { HttpErrorResponse } from '@angular/common/http';
 import { Color } from '@mintplayer/ng-bootstrap';
 import { BsAlertComponent } from '@mintplayer/ng-bootstrap/alert';
+import { BsButtonTypeDirective } from '@mintplayer/ng-bootstrap/button-type';
 import { BsGridComponent } from '@mintplayer/ng-bootstrap/grid';
 import { BsSpinnerComponent } from '@mintplayer/ng-bootstrap/spinner';
 import { SparkSeoService, SparkService } from '@mintplayer/ng-spark/services';
@@ -30,7 +31,7 @@ import {
 
 @Component({
   selector: 'spark-po-create',
-  imports: [CommonModule, BsAlertComponent, BsGridComponent, BsSpinnerComponent, SparkPoFormComponent, ResolveTranslationPipe, TranslateKeyPipe],
+  imports: [CommonModule, BsAlertComponent, BsButtonTypeDirective, BsGridComponent, BsSpinnerComponent, SparkPoFormComponent, ResolveTranslationPipe, TranslateKeyPipe],
   templateUrl: './spark-po-create.component.html',
   changeDetection: ChangeDetectionStrategy.OnPush
 })
@@ -49,6 +50,8 @@ export class SparkPoCreateComponent {
   /** Bound two-way to the form. See {@link getEditableAttributes}. */
   refreshOverlay = signal<RefreshOverlay>({});
   validationErrors = signal<ValidationError[]>([]);
+  /** `/po/new` refused (#734): the page shows why and a way back, and no form that could save. */
+  newRefused = signal(false);
   isSaving = signal(false);
   private allEntityTypes = signal<EntityType[]>([]);
   /**
@@ -98,10 +101,12 @@ export class SparkPoCreateComponent {
    * base hook fills — reaches the form. The sub-query card passes the parent as query parameters
    * (`parentId`, `parentType`, `queryId`), so it survives the navigation and a reload of this page.
    *
-   * A refusal (the parent is gone, or not the caller's to see) is shown and the client-side blank
-   * form stays usable, exactly as it was before the round-trip existed.
+   * A refusal (the hook threw, the parent is gone or not the caller's to see) is shown with no form
+   * (#734): there is no blank object to fill in, and a save from a form drawn from the model alone would
+   * get past what the hook refused.
    */
   private async applyServerDefaults(entityType: EntityType): Promise<void> {
+    this.newRefused.set(false);
     const query = this.route.snapshot.queryParamMap;
     const parentId = query.get('parentId');
     const parentType = query.get('parentType');
@@ -131,6 +136,7 @@ export class SparkPoCreateComponent {
     } catch (e) {
       const error = e as HttpErrorResponse;
       const errors = error.error?.result?.errors ?? error.error?.errors;
+      this.newRefused.set(true);
       this.validationErrors.set(errors ?? [{
         attributeName: '',
         errorMessage: { en: error.message || 'The new item could not be prepared.' },

@@ -307,17 +307,45 @@ describe('SparkPoCreateComponent', () => {
       expect(newObject).toHaveBeenCalledWith('person', undefined);
     });
 
-    it('shows a refused New and keeps the blank form usable', async () => {
+    // #734: without the server's blank object there is nothing to fill in. The create the form would post is
+    // refused the same way (/po/create resolves the sub-query parent as /po/new did), so no form is drawn.
+    it('shows a refused New without the form', async () => {
       const newObject = vi.fn().mockRejectedValue(new HttpErrorResponse({ status: 404, statusText: 'Not Found' }));
       const { harness } = await setup({ newObject } as any);
 
       const c = await harness.navigateByUrl(
         '/po/person/new?parentId=companies%2Fgone&parentType=Company&queryId=company-people', SparkPoCreateComponent);
       await harness.fixture.whenStable();
+      harness.fixture.detectChanges();
+      await harness.fixture.whenStable();
 
-      expect(c.entityType()?.name).toBe('Person');
-      expect(c.formData()['FirstName']).toBe('');
+      const page = harness.routeNativeElement as HTMLElement;
       expect(c.generalErrors()).toHaveLength(1);
+      expect(page.querySelector('spark-po-form')).toBeNull();
+    });
+
+    // #734: OnNewAsync refusing (a quota, say) shows its reason and a way back, and nothing that could save.
+    it('shows the reason OnNewAsync refused and a way back, without the form', async () => {
+      const newObject = vi.fn().mockRejectedValue(new HttpErrorResponse({
+        status: 400,
+        error: { errors: [{ attributeName: '', errorMessage: { en: 'You have 5 drawings, the most allowed is 5.' }, ruleType: 'error' }] },
+      }));
+      const { harness } = await setup({ newObject } as any);
+      const back = vi.spyOn(window.history, 'back').mockImplementation(() => {});
+
+      await harness.navigateByUrl('/po/person/new', SparkPoCreateComponent);
+      await harness.fixture.whenStable();
+      harness.fixture.detectChanges();
+      await harness.fixture.whenStable();
+
+      const page = harness.routeNativeElement as HTMLElement;
+      expect(page.querySelector('bs-alert')?.textContent).toContain('You have 5 drawings, the most allowed is 5.');
+      expect(page.querySelector('spark-po-form')).toBeNull();
+      const buttons = Array.from(page.querySelectorAll('button'));
+      expect(buttons.map(b => b.textContent?.trim())).toEqual(['common.back']);
+      buttons[0].click();
+      expect(back).toHaveBeenCalled();
+      back.mockRestore();
     });
   });
 });

@@ -8,20 +8,25 @@
       </bs-alert>
     }
 
-    <spark-po-form
-      [entityType]="et"
-      [(formData)]="formData"
-      [(refreshOverlay)]="refreshOverlay"
-      [objectTypeId]="type()"
-      [parentType]="type()"
-      [referenceParentId]="subQueryParent()?.parentId"
-      [referenceParentType]="subQueryParent()?.parentType"
-      [validationErrors]="validationErrors()"
-      [showButtons]="true"
-      [isSaving]="isSaving()"
-      (save)="onSave()"
-      (cancel)="onCancel()">
-    </spark-po-form>
+    <!-- A refused New (#734) has no blank object to fill in: the reason above, a way back, and no form. -->
+    @if (newRefused()) {
+      <button type="button" [color]="colors.secondary" (click)="onCancel()">{{ 'common.back' | t }}</button>
+    } @else {
+      <spark-po-form
+        [entityType]="et"
+        [(formData)]="formData"
+        [(refreshOverlay)]="refreshOverlay"
+        [objectTypeId]="type()"
+        [parentType]="type()"
+        [referenceParentId]="subQueryParent()?.parentId"
+        [referenceParentType]="subQueryParent()?.parentType"
+        [validationErrors]="validationErrors()"
+        [showButtons]="true"
+        [isSaving]="isSaving()"
+        (save)="onSave()"
+        (cancel)="onCancel()">
+      </spark-po-form>
+    }
   } @else {
     <div class="text-center p-5">
       <bs-spinner />
