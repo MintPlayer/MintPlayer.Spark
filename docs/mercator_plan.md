@@ -749,10 +749,21 @@ the stage (D25).
   - The owner, 2026-12-02: "You're losing too much time by doing typechecks and test-runs all the time. Can you reduce
     these runs by a factor of 5 please." Since then, one regenerate and one targeted test or type-check per milestone,
     with at most one rerun.
+- 2026-12-02: S14's DWG through slices (PRD §5.13).
+  - The file reader reads a byte source. The objects section is read through pages, decompressed on demand into a
+    cache of 512, and an object is read in place in its page. The handle map is three sorted lists.
+  - S13's 1M DWG: 33.6 s against 35.3 s, heap peak 106 MB (was 226 MB). The first run took 51.2 s. Four changes
+    brought it under:
+    - objects read in place;
+    - the worker's 4 MB read-ahead, which brought the head pass from 12.7 s to 6.3 s;
+    - LZ77's short copies as byte loops, since the second pass decompresses all 120 MB again;
+    - the page served last kept.
+  - Every library test passes (175), with `entitystream.test.ts` reading the DWG samples through a cache of two pages.
+  - What still grows: the handle map, about 12 bytes per object (calculated), which reaches 512 MB at about 40M
+    objects.
 - **NEXT:**
-  - Me: S14's DWG through slices (pages decompressed on demand into a bounded cache, the handle map in sorted arrays),
-    measured again on S13's 1M DWG. Then, in the Stage 1 order below: the server's cells and sessions (the caps' code
-    goes), S16's rasters and S17's viewer.
+  - Me, in the Stage 1 order below: the server's cells and sessions (the caps' code goes), S16's rasters and S17's
+    viewer.
   - The owner: S13 and S14 on a phone, when they're ready.
 
 - **NEXT (2026-12-02, before D33):**
@@ -971,8 +982,8 @@ the stage (D25).
         pixels, MLINE elements and underlays (Stage 4), and the per-entity linetype scale (S17);
   - [ ] **S14**, the streaming import: the readers on a slice source with 53-bit positions, and the worker's spool,
         tree and cells in OPFS. Done for DXF and DWG on desktop, within both gates (PRD §5.13: 138.5 s and 51 MB, and
-        34.7 s and 226 MB). Left: the DWG through slices with a bounded page cache and a compact handle map, since
-        its heap still grows with the drawing; then the phone (owner);
+        33.6 s and 106 MB, the DWG through slices with a bounded page cache and a sorted handle map). Left: the phone
+        (owner);
   - [ ] the server: cells as gzip'd attachments, the index, import sessions with a commit, saves by cell. The caps
         on a drawing and their code go: the record quota, the import cap, the chunk cap, and the one-`PUT` replace;
   - [ ] **S16**, the rasters: colour and layer, drawn in a worker at import and after a save;

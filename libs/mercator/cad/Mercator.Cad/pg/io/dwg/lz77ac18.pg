@@ -7,6 +7,9 @@
 import { Bytes, BinaryWriter } from "std.binary"
 import { List } from "std.collections"
 
+// Copies shorter than this are copied byte by byte.
+let shortCopy: i32 = 32
+
 class Lz77Ac18Decompressor {
   private let src: Bytes
   private var srcPos: i32
@@ -83,10 +86,15 @@ class Lz77Ac18Decompressor {
   }
 
   // ACadSharp copies min(count, offset) bytes through a buffer and writes them again until `count` are out, so an
-  // overlapping copy repeats the last `offset` bytes. A forward byte-by-byte copy writes the same bytes.
+  // overlapping copy repeats the last `offset` bytes. A forward byte-by-byte copy writes the same bytes. Most copies
+  // are a few bytes, which a loop copies faster than a block copy is set up (D33: a DWG's pages are decompressed in
+  // both passes of an import).
   private fn copyBack(offset: i32, count: i32) {
     var from = this.dstPos - offset
-    if count <= offset {
+    if from < 0 || count > this.dst.length - this.dstPos {
+      throw Error("A copy of ${count} byte(s) from ${offset} back at ${this.dstPos} is outside the page of ${this.dst.length}.")
+    }
+    if count <= offset && count >= shortCopy {
       this.dst.copyTo(this.dst, this.dstPos, from, count)
       this.dstPos += count
       return
@@ -102,9 +110,20 @@ class Lz77Ac18Decompressor {
 
   // copy: `count` literal bytes from the source, then the next opcode.
   private fn copyLiterals(count: i32): i32 {
-    this.src.copyTo(this.dst, this.dstPos, this.srcPos, count)
-    this.srcPos += count
-    this.dstPos += count
+    if count >= shortCopy {
+      this.src.copyTo(this.dst, this.dstPos, this.srcPos, count)
+      this.srcPos += count
+      this.dstPos += count
+    } else {
+      if count > this.dst.length - this.dstPos || count > this.src.length - this.srcPos {
+        throw Error("${count} literal byte(s) at ${this.srcPos} to ${this.dstPos} are outside the page.")
+      }
+      for i in 0..count {
+        this.dst[this.dstPos + i] = this.src[this.srcPos + i]
+      }
+      this.srcPos += count
+      this.dstPos += count
+    }
     return this.nextByte()
   }
 

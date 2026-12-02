@@ -22,7 +22,7 @@ let unicodeText: Encoding = Encoding.utf16le()
 
 // DwgStreamReaderBase, with DwgStreamReaderAC12 (R13/R14), which adds nothing.
 open class DwgBitReader {
-  let data: Bytes
+  var data: Bytes
   var bitShift: i32 = 0
   var isEmpty: bool = false
   // StreamIO.Encoding: the text of R2004 and earlier. ACadSharp starts from Encoding.Default (UTF-8 on .NET) and
@@ -67,6 +67,16 @@ open class DwgBitReader {
       return DwgBitReaderAC24(data)
     }
     throw Error("File version not supported: ${(i32)version}")
+  }
+
+  // Over another buffer, from its start: the object reader moves its readers from object to object, each object in a
+  // buffer of its own (D33).
+  fn reset(data: Bytes) {
+    this.data = data
+    this.pos = 0
+    this.bitShift = 0
+    this.lastByte = 0
+    this.isEmpty = false
   }
 
   // Position: setting it drops a partly read byte.

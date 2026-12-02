@@ -3,6 +3,7 @@ import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import {
   ACadVersion,
+  BytesSource,
   Crc32,
   Crc8,
   DwgCheckSumCalculator,
@@ -51,7 +52,7 @@ function checkContainerAC18(data: Uint8Array, label: string) {
   const stored = u32(metadata, 0x68);
   metadata.fill(0, 0x68, 0x6c);
   expect(Crc32.finish(Crc32.update(Crc32.start(0), metadata, 0, 0x6c)), `${label} metadata CRC`).toBe(stored);
-  const header = new DwgFileReader(data).fileHeader() as DwgFileHeaderAC18;
+  const header = new DwgFileReader(new BytesSource(data)).fileHeader() as DwgFileHeaderAC18;
   let pages = 0;
   for (const [number, record] of header.records.entries()) {
     const at = record.seeker;
@@ -117,7 +118,7 @@ describe('DWG file writer (filewriter.pg, TypeScript build)', () => {
     ];
     const data = writeFileAC15(ACadVersion.AC1015, 30, sections);
     checkContainerAC15(data, 'ours');
-    const reader = new DwgFileReader(data);
+    const reader = new DwgFileReader(new BytesSource(data));
     const header = reader.fileHeader() as DwgFileHeaderAC15;
     expect(header.version).toBe(ACadVersion.AC1015);
     // AuxHeader and the preview come right after the 0x61 bytes of header, as in AutoCAD's twin.
@@ -154,7 +155,7 @@ describe('DWG file writer (filewriter.pg, TypeScript build)', () => {
       const data = DwgFileWriterAC18.write(version, 104, 30, sections);
       // 12 data pages: the objects' all-zero third page and the template's zeros are left for the reader to fill in.
       expect(checkContainerAC18(data, 'ours')).toBe(12);
-      const reader = new DwgFileReader(data);
+      const reader = new DwgFileReader(new BytesSource(data));
       const header = reader.fileHeader() as DwgFileHeaderAC18;
       expect(header.version).toBe(version);
       expect(reader.notifications.length).toBe(0);

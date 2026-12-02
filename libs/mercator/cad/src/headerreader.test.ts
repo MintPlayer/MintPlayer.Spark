@@ -1,6 +1,6 @@
 import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { ACadVersion, CadHeader, Color, DwgFileReader, ElapsedTime, JulianDate, XY, XYZ } from './index';
+import { ACadVersion, BytesSource, CadHeader, Color, DwgFileReader, ElapsedTime, JulianDate, XY, XYZ } from './index';
 
 // The HEADER section of an ASCII DXF: each $VARIABLE's group values, numbers parsed (handles from hex).
 function readDxfHeader(text: string): Map<string, (number | string)[]> {
@@ -286,7 +286,7 @@ describe('DWG header section (headerreader.pg, TypeScript build)', () => {
   it.skipIf(!samples)('reads the header of every public sample DWG to its end sentinel', () => {
     expect(dwgs.length).toBeGreaterThan(0);
     for (const name of dwgs) {
-      const reader = new DwgFileReader(readFileSync(join(samples!, name)));
+      const reader = new DwgFileReader(new BytesSource(readFileSync(join(samples!, name))));
       const header = new CadHeader();
       const handles = reader.readHeader(header);
       expect(header.version, name).toBe(reader.fileHeader().version);
@@ -294,7 +294,7 @@ describe('DWG header section (headerreader.pg, TypeScript build)', () => {
 
       // The control objects, the named object dictionary, the two spaces' block records and the three standard
       // linetypes are objects of the drawing; the handle seed is past every handle.
-      const objects = reader.readHandles();
+      const objects = reader.readHandles().toMap();
       const required = {
         blockControlObject: handles.blockControlObject,
         layerControlObject: handles.layerControlObject,
@@ -328,7 +328,7 @@ describe('DWG header section (headerreader.pg, TypeScript build)', () => {
     const mismatches: string[] = [];
     let compared = 0;
     for (const twin of twins) {
-      const reader = new DwgFileReader(readFileSync(join(samples!, `sample_${twin}.dwg`)));
+      const reader = new DwgFileReader(new BytesSource(readFileSync(join(samples!, `sample_${twin}.dwg`))));
       const header = new CadHeader();
       reader.readHeader(header);
       const dxf = readDxfHeader(readFileSync(join(samples!, `sample_${twin}_ascii.dxf`), 'latin1'));

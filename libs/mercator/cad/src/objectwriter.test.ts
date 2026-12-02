@@ -3,11 +3,14 @@ import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import {
   ACadVersion,
+  BytesSource,
   CadDocument,
   Crc8,
   DwgBitReader,
   DwgDocumentBuilder,
   DwgFileReader,
+  DwgObjectBytes,
+  DwgObjectMap,
   DwgObjectReader,
   DwgObjectWriter,
   DwgWriterConfiguration,
@@ -131,7 +134,7 @@ function dataBits(version: ACadVersion, data: Uint8Array, parsed: Parsed): strin
 function open(twin: string) {
   const file = new Uint8Array(readFileSync(join(samples!, `sample_${twin}.dwg`)));
   const { document, notifications } = readDwg(file);
-  const reader = new DwgFileReader(file);
+  const reader = new DwgFileReader(new BytesSource(file));
   const version = reader.fileHeader().version;
   const headerHandles = reader.readHeader(new CadDocument().header);
   return { document, notifications, reader, version, headerHandles };
@@ -151,8 +154,8 @@ function readBack(twin: ReturnType<typeof open>, bytes: Uint8Array, map: Map<num
   copy.classes = twin.document.classes;
   const notifications: any[] = [];
   const builder = new DwgDocumentBuilder(copy, twin.headerHandles, notifications);
-  new DwgObjectReader(twin.version, builder, DwgBitReader.create(twin.version, bytes, twin.reader.encoding),
-    twin.headerHandles.handles(), new Map(map), twin.document.classes).read();
+  new DwgObjectReader(twin.version, builder, DwgObjectBytes.over(bytes), twin.reader.encoding,
+    twin.headerHandles.handles(), DwgObjectMap.fromMap(map), twin.document.classes).read();
   builder.buildDocument();
   return { copy, notifications };
 }
@@ -234,8 +237,11 @@ describe('DWG object writer (objectwriter.pg, TypeScript build): the tables, obj
     for (const name of twins) {
       const twin = open(name);
       const { writer, bytes } = write(twin);
-      const theirMap = twin.reader.readHandles();
-      const theirs: Uint8Array = (twin.reader.objectsReader() as any).data;
+      const theirMap = twin.reader.readHandles().toMap();
+      // AutoCAD's objects: the AcDbObjects section from R2004, the file before.
+      const theirs: Uint8Array = twin.version >= ACadVersion.AC1018
+        ? (twin.reader.sectionReader('AcDb:AcDbObjects') as any).data
+        : (twin.reader.source as BytesSource).data;
       if (twin.version >= ACadVersion.AC1018) {
         expect(new DataView(bytes.buffer, bytes.byteOffset).getInt32(0, true), name).toBe(0x0dca);
       }

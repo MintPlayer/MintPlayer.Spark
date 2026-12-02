@@ -3,6 +3,7 @@ import { join } from 'node:path';
 import {
   ACadVersion,
   ByteSource,
+  BytesSource,
   CadDocument,
   CadHeader,
   DwgFileReader,
@@ -373,7 +374,7 @@ describe('DXF reader (dxfreader.pg, TypeScript build)', () => {
           mismatches.push(`${twin} ${name}: ascii ${a} binary ${b}`);
         }
       }
-      const dwg = new DwgFileReader(readFileSync(join(samples!, `sample_${twin}.dwg`)));
+      const dwg = new DwgFileReader(new BytesSource(readFileSync(join(samples!, `sample_${twin}.dwg`))));
       dwg.readHeader(new CadHeader());
       expect(classRows(binary.document.classes), twin).toEqual(classRows(ascii.document.classes));
       // What AutoCAD's DXF writes otherwise than its DWG, the other classes in the same order:

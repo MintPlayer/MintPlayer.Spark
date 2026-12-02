@@ -73,7 +73,8 @@ function streamed(bytes: Uint8Array, window: number, format: Format) {
     },
   });
   const { document, notifications } =
-    format === 'dwg' ? streamDwg(bytes, stream) : streamDxf(new BytesSource(bytes), window, stream);
+    // A DWG's objects through a cache of two pages, so that pages are let go and read again, and objects span two.
+    format === 'dwg' ? streamDwg(new BytesSource(bytes), stream, 2) : streamDxf(new BytesSource(bytes), window, stream);
   expect(begun).toBe(1);
   expect(document.blockRecords.entries().every((record) => record.entities.length === 0)).toBe(true);
   const head = encoder.head(document);

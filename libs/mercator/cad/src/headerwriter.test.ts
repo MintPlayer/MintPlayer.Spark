@@ -3,6 +3,7 @@ import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import {
   ACadVersion,
+  BytesSource,
   CadDocument,
   CadHeader,
   Crc8,
@@ -48,7 +49,7 @@ describe('DWG header writer (headerwriter.pg, TypeScript build)', () => {
     if (!samples) return;
     for (const twin of ['AC1015', 'AC1018', 'AC1024', 'AC1027', 'AC1032']) {
       const file = new Uint8Array(readFileSync(join(samples, `sample_${twin}.dwg`)));
-      const fileReader = new DwgFileReader(file);
+      const fileReader = new DwgFileReader(new BytesSource(file));
       const fileHeader = fileReader.fileHeader();
       const original = new CadHeader();
       const originalHandles = fileReader.readHeader(original);

@@ -3,6 +3,7 @@ import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import {
   ACadVersion,
+  BytesSource,
   CadDictionary,
   CadDocument,
   Crc8,
@@ -41,7 +42,7 @@ const twins = ['AC1015', 'AC1018', 'AC1024', 'AC1027', 'AC1032'];
 
 function open(twin: string) {
   const file = new Uint8Array(readFileSync(join(samples!, `sample_${twin}.dwg`)));
-  const reader = new DwgFileReader(file);
+  const reader = new DwgFileReader(new BytesSource(file));
   return { file, reader, fileHeader: reader.fileHeader() };
 }
 
@@ -107,9 +108,9 @@ describe('DWG section writers (sectionwriters.pg, TypeScript build)', () => {
     if (!samples) return;
     for (const twin of twins) {
       const { reader } = open(twin);
-      const map = reader.readHandles();
+      const map = reader.readHandles().toMap();
       const bytes = writeHandlesSection(map, 0);
-      const back = readHandleMap(DwgBitReader.create(ACadVersion.AC1018, bytes), [] as any);
+      const back = readHandleMap(DwgBitReader.create(ACadVersion.AC1018, bytes), [] as any).toMap();
       expect([...back.entries()].sort((a, b) => a[0] - b[0]), twin).toEqual([...map.entries()].sort((a, b) => a[0] - b[0]));
       expect([...bytes], twin).toEqual([...sectionBytes(reader, sectionHandles, bytes.length)]);
     }
@@ -118,11 +119,12 @@ describe('DWG section writers (sectionwriters.pg, TypeScript build)', () => {
   it('writes the handles in ascending order whatever order the map holds them in, with negative offsets', () => {
     const map = new Map<number, number>();
     for (let i = 0; i < 3000; i++) map.set(((i * 7919) % 3000) + 1, 100000 - i * 13);
-    const back = readHandleMap(DwgBitReader.create(ACadVersion.AC1018, writeHandlesSection(map, 0)), [] as any);
+    const back = readHandleMap(DwgBitReader.create(ACadVersion.AC1018, writeHandlesSection(map, 0)), [] as any).toMap();
     expect(back.size).toBe(3000);
     for (const [handle, offset] of map) expect(back.get(handle)).toBe(offset);
     // An R2000 map counts from the objects' place in the file.
-    const shifted = readHandleMap(DwgBitReader.create(ACadVersion.AC1015, writeHandlesSection(map, 0x1234)), [] as any);
+    const shifted = readHandleMap(DwgBitReader.create(ACadVersion.AC1015, writeHandlesSection(map, 0x1234)), [] as any)
+      .toMap();
     for (const [handle, offset] of map) expect(shifted.get(handle)).toBe(offset + 0x1234);
   });
 
@@ -206,7 +208,7 @@ describe('DWG section writers (sectionwriters.pg, TypeScript build)', () => {
       const bytes = writeAuxHeaderSection(document.header, fileHeader.maintenanceVersion);
       const r2018 = fileHeader.version >= ACadVersion.AC1032;
       expect(bytes.length, twin).toBe(r2018 ? 135 : 123);
-      const theirs = new DwgFileReader(file).sectionReader('AcDb:AuxHeader')!;
+      const theirs = new DwgFileReader(new BytesSource(file)).sectionReader('AcDb:AuxHeader')!;
       const data: Uint8Array = (theirs as any).data;
       const at = (r2018 ? 69 : 63);
       expect([...bytes.subarray(0, 3)]).toEqual([0xff, 0x77, 0x01]);

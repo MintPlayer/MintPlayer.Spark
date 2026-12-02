@@ -3,6 +3,7 @@ import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import {
   ACadVersion,
+  BytesSource,
   CadDocument,
   DwgFileReader,
   DwgWriterConfiguration,
@@ -113,8 +114,8 @@ describe('DWG writer (dwgwriter.pg, TypeScript build)', () => {
       const written = writeDwg(original.document);
       expect(shownNotifications(written.notifications), twin).toEqual([]);
       // The file header: the version, AutoCAD's maintenance version of it and the code page, as the twin's.
-      const theirs: any = new DwgFileReader(file).fileHeader();
-      const ours: any = new DwgFileReader(written.data).fileHeader();
+      const theirs: any = new DwgFileReader(new BytesSource(file)).fileHeader();
+      const ours: any = new DwgFileReader(new BytesSource(written.data)).fileHeader();
       expect([ours.version, ours.maintenanceVersion, ours.drawingCodePage], twin)
         .toEqual([theirs.version, theirs.maintenanceVersion, theirs.drawingCodePage]);
       const back = readDwg(written.data);
@@ -171,7 +172,8 @@ describe('DWG writer (dwgwriter.pg, TypeScript build)', () => {
       expect(entities(back.document), twin).toBe(entities(original.document) - shapes);
       // From R2013 the ACIS data are in the data storage, which is not written; before, in the objects.
       const r2013 = twin === 'AC1032';
-      expect(new DwgFileReader(written.data).sectionReader('AcDb:AcDsPrototype_1b') !== null, twin).toBe(false);
+      expect(new DwgFileReader(new BytesSource(written.data)).sectionReader('AcDb:AcDsPrototype_1b') !== null, twin)
+        .toBe(false);
       const kept = after.filter(o => o instanceof ModelerGeometry && o.acisData).length;
       expect(kept, twin).toBe(r2013 ? 0 : solids.length);
     }

@@ -2141,10 +2141,10 @@ browser's private file system (OPFS).
   | | The corpus's largest DXF (818 MB) | S13's 1M DWG (R2018, 86.4 MB) |
   |-|-|-|
   | Entities | 6,848,191 | 1,000,005 |
-  | Total (gate: today's read plus encoding) | **138.5 s** (145 s) | **34.7 s** (35.3 s) |
-  | Reading, both passes, with each entity's encoding and spool write | 84.1 s (head pass 9.6 s) | 25.5 s (head pass 5.9 s) |
-  | Trees and cells (of which reading the spool) | 54.3 s (24.5 s), split on disk | 9.2 s (1.3 s), in memory |
-  | Worker heap peak, used / reserved (gate 512 MB) | **51 / 85 MB** (before: 2.7 GB) | **226 / 266 MB** (before: 1.25 GB) |
+  | Total (gate: today's read plus encoding) | **138.5 s** (145 s) | **33.6 s** (35.3 s) |
+  | Reading, both passes, with each entity's encoding and spool write | 84.1 s (head pass 9.6 s) | 24.8 s (head pass 5.6 s) |
+  | Trees and cells (of which reading the spool) | 54.3 s (24.5 s), split on disk | 8.8 s (1.3 s), in memory |
+  | Worker heap peak, used / reserved (gate 512 MB) | **51 / 85 MB** (before: 2.7 GB) | **106 / 147 MB** (before: 1.25 GB) |
   | Cells; the largest | 4,005; 4,088 entities, 0.81 MB | 439 (2 trees, 1 pack); 3,918 entities, 2.07 MB |
   | Spool, and the cells gzip'd | 1.36 GB, 219 MB | 530 MB, 81 MB |
   | The head gzip'd | 1.8 KB | 2.8 KB |
@@ -2171,13 +2171,33 @@ browser's private file system (OPFS).
   - A DXF orphan whose owner is a block defined later in the file is accepted.
   - A DWG's notifications come head first, then the entities'. The set is the same.
   - A DWG entity in no block record's list isn't read again, so whatever names it holds its stub.
-- **Not bounded yet: a DWG's bytes and its handle map.** The DWG reader still takes the file whole and decompresses its
-  objects section whole. It also keeps every handle in a JS `Map`, twice: the object map, and the entities' places for
-  the second pass. Its heap therefore grows with the drawing, 226 MB at 1M entities, and a DWG of a few million
-  entities would pass 512 MB. The next step of S14:
-  - read the DWG through slices;
-  - decompress the objects section's pages on demand into a bounded cache;
-  - keep the handle map in two sorted arrays of 4 to 8 bytes per object.
+- **A DWG through slices.** The first measurement (34.7 s, 226 / 266 MB) still took the file whole, decompressed its
+  objects section whole, and kept every handle in a JS `Map` twice. Now:
+  - `DwgFileReader` reads a `ByteSource`, as the DXF reader does. Its offsets are 53-bit, so an objects section may
+    pass 2 GiB.
+  - The objects section is read page by page (`objectbytes.pg`). A page is decompressed when an object in it is first
+    read, and kept in a cache of 512 pages (15 MB at R2018's 29.7 KB pages) that lets the least recently used go.
+  - An object is read in place in its page, and copied only where it crosses into the next.
+  - The handle map is three sorted lists: handle, offset, and a state that also marks the entities kept for the second
+    pass. A `Map` is built only for a file whose handles don't ascend.
+  - The worker's source reads 4 MB ahead, so the pages, a few KB each, cost one file read per 4 MB.
+  - The whole read takes the same path, with a cache that keeps every page. `entitystream.test.ts` reads the DWG
+    samples through a cache of two pages, so that pages are let go and read again, and objects cross pages.
+- **How the DWG came under the gate.** These are the measurements on S13's 1M DWG; the last is the table's:
+
+  | Step | Total | Head pass |
+  |-|-|-|
+  | Each object copied out of its pages twice; one file read per page | 51.2 s | 14.3 s |
+  | Objects read in place | 47.6 s | 12.7 s |
+  | 4 MB read-ahead | 36.1 s | 6.3 s |
+  | LZ77's short copies as byte loops; the page served last kept | 33.6 s | 5.6 s |
+
+  The second pass decompresses every page again: 4,252 pages, 120 MB, at R2018. In Node, one full decompression took
+  1.3–1.5 s with every copy a block copy, and 0.8–1.0 s with copies under 32 bytes as loops.
+- **What still grows with a DWG: the handle map**, three arrays of small integers. That is about 12 bytes per object
+  as V8 holds them, or 12 MB at 1M objects. This is calculated from the layout, not measured. It would reach the
+  512 MB budget at about 40M objects, a DWG of several GB. If a drawing ever does, the step is to spill the map to OPFS
+  in sorted runs. A DXF has no handle map.
 - **The phone** (S14's third gate) is the owner's step, after that.
 
 

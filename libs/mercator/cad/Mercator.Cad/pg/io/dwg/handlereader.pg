@@ -1,5 +1,7 @@
 // ACadSharp's DwgHandleReader (IO/DWG/DwgStreamReaders/DwgHandleReader.cs @4ef6c6a, MIT; see
 // libs/mercator/cad/NOTICE.md).
+//
+// Where ACadSharp differs: the map is DwgObjectMap, not a dictionary (D33, S14).
 import { List, Map } from "std.collections"
 import { Notification, NotificationType } from "../notification"
 import { DwgBitReader } from "./bitreader"
@@ -7,8 +9,8 @@ import { DwgBitReader } from "./bitreader"
 // DwgHandleReader.Read: the object map, each handle to where its object starts (in the AcDbObjects section from
 // R2004, in the file before). The map comes in blocks: a big-endian short size, which is 2 for the last, empty one;
 // pairs of a handle delta and a signed offset delta, both modular chars, to at most 2032 bytes; a big-endian CRC.
-fn readHandleMap(reader: DwgBitReader, notifications: List<Notification>): Map<i53, i53> {
-  let objectMap = Map<i53, i53>()
+fn readHandleMap(reader: DwgBitReader, notifications: List<Notification>): DwgObjectMap {
+  let objectMap = DwgObjectMap()
   while true {
     var lastHandle: i53 = 0
     var lastLocation: i53 = 0
@@ -28,7 +30,7 @@ fn readHandleMap(reader: DwgBitReader, notifications: List<Notification>): Map<i
       lastHandle = lastHandle + offset
       lastLocation = lastLocation + reader.readSignedModularChar()
       if offset > 0 {
-        objectMap.set(lastHandle, lastLocation)
+        objectMap.add(lastHandle, lastLocation)
       } else {
         notifications.add(Notification(NotificationType.Warning,
           "Negative offset: ${offset} for the handle: ${lastHandle}"))
@@ -38,5 +40,120 @@ fn readHandleMap(reader: DwgBitReader, notifications: List<Notification>): Map<i
     reader.readByte()
     reader.readByte()
   }
+  objectMap.seal()
   return objectMap
+}
+
+// The object map as the object reader uses it: each handle's offset, and whether its object was read. The handles
+// ascend in every file seen, so they are two lists searched in halves, 4 to 8 bytes each per object, where a Map
+// takes several times that. A map whose handles don't ascend, or repeat, is looked up through a Map instead; a
+// repeated handle has its last offset, as ACadSharp's dictionary keeps it.
+class DwgObjectMap {
+  private let handles: List<i53> = List<i53>()
+  private let offsets: List<i53> = List<i53>()
+  // 0 not read; 1 read; 2 an entity an import's head pass read, which its entities pass reads again (D33).
+  private let states: List<i32> = List<i32>()
+  private var byHandle: Map<i53, i32>? = null
+  private var ascending: bool = true
+
+  // A map's handles and offsets, in its order (the writers' tests read their maps back so).
+  static fn fromMap(map: Map<i53, i53>): DwgObjectMap {
+    let objectMap = DwgObjectMap()
+    for handle in map.keys() {
+      objectMap.add(handle, map.get(handle) ?? 0)
+    }
+    objectMap.seal()
+    return objectMap
+  }
+
+  // The handles and offsets as a Map, which the object map writer takes.
+  fn toMap(): Map<i53, i53> {
+    let map = Map<i53, i53>()
+    for i in 0..this.handles.count {
+      map.set(this.handles[i], this.offsets[i])
+    }
+    return map
+  }
+
+  // The objects listed, a repeated handle counted each time.
+  let count: i32 => this.handles.count
+
+  fn has(handle: i53): bool => this.find(handle) >= 0
+
+  fn add(handle: i53, offset: i53) {
+    let count = this.handles.count
+    if count > 0 && handle <= this.handles[count - 1] {
+      this.ascending = false
+    }
+    this.handles.add(handle)
+    this.offsets.add(offset)
+    this.states.add(0)
+  }
+
+  // After the last add.
+  fn seal() {
+    if this.ascending {
+      return
+    }
+    let map = Map<i53, i32>()
+    for i in 0..this.handles.count {
+      map.set(this.handles[i], i)
+    }
+    this.byHandle = map
+  }
+
+  // Whether the handle has an object not read yet.
+  fn unread(handle: i53): bool {
+    let index = this.find(handle)
+    return index >= 0 && this.states[index] == 0
+  }
+
+  // The offset of the handle's object, which is read now; null for a handle without one, or read already.
+  fn take(handle: i53): i53? {
+    let index = this.find(handle)
+    if index < 0 || this.states[index] != 0 {
+      return null
+    }
+    this.states[index] = 1
+    return this.offsets[index]
+  }
+
+  // An import's head pass read the handle's entity, which its entities pass reads again (takeEntity).
+  fn keepEntity(handle: i53) {
+    let index = this.find(handle)
+    if index >= 0 {
+      this.states[index] = 2
+    }
+  }
+
+  // The offset of an entity the head pass kept, which is read now; null for any other handle.
+  fn takeEntity(handle: i53): i53? {
+    let index = this.find(handle)
+    if index < 0 || this.states[index] != 2 {
+      return null
+    }
+    this.states[index] = 1
+    return this.offsets[index]
+  }
+
+  private fn find(handle: i53): i32 {
+    let map = this.byHandle
+    if map != null {
+      return map.get(handle) ?? -1
+    }
+    var low = 0
+    var high = this.handles.count - 1
+    while low <= high {
+      let middle = (low + high) / 2
+      let at = this.handles[middle]
+      if at < handle {
+        low = middle + 1
+      } else if at > handle {
+        high = middle - 1
+      } else {
+        return middle
+      }
+    }
+    return -1
+  }
 }

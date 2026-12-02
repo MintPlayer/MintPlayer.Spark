@@ -2,6 +2,7 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import {
   ACadVersion,
+  BytesSource,
   DwgFileHeaderAC15,
   DwgFileHeaderAC18,
   DwgFileReader,
@@ -19,7 +20,7 @@ const ascii = (text: string) => Uint8Array.from(text, c => c.charCodeAt(0));
 const file = (version: string, length = 0x100) => {
   const data = new Uint8Array(length);
   data.set(ascii(version), 0);
-  return data;
+  return new BytesSource(data);
 };
 
 describe('DWG file reader (filereader.pg, TypeScript build)', () => {
@@ -48,11 +49,12 @@ describe('DWG file reader (filereader.pg, TypeScript build)', () => {
   const dwgs = samples
     ? (readdirSync(samples, { recursive: true }) as string[]).filter(f => f.toLowerCase().endsWith('.dwg')).sort()
     : [];
+  const sample = (name: string) => new DwgFileReader(new BytesSource(readFileSync(join(samples!, name))));
 
   it.skipIf(!samples)('finds the sections of every public sample DWG', () => {
     expect(dwgs.length).toBeGreaterThan(0);
     for (const name of dwgs) {
-      const reader = new DwgFileReader(readFileSync(join(samples!, name)));
+      const reader = sample(name);
       const header = reader.fileHeader();
       expect(header, name).toBeInstanceOf(DwgFileHeaderAC15);
       for (const [section, sentinel] of [
@@ -73,7 +75,7 @@ describe('DWG file reader (filereader.pg, TypeScript build)', () => {
 
   it.skipIf(!samples)('reads the classes and the object map of every public sample DWG', () => {
     for (const name of dwgs) {
-      const reader = new DwgFileReader(readFileSync(join(samples!, name)));
+      const reader = sample(name);
       const header = reader.fileHeader();
 
       // Every drawing since R14 has custom classes: the ones of its objects (DICTIONARYVAR, XRECORD, LAYOUT, ...).
@@ -89,11 +91,11 @@ describe('DWG file reader (filereader.pg, TypeScript build)', () => {
       expect(classes.getByName('dictionaryvar'), name).not.toBeNull();
 
       // The object map: handle 1 is the block control object; every object starts inside the objects' bytes.
-      const handles = reader.readHandles();
+      const handles = reader.readHandles().toMap();
       expect(handles.size, name).toBeGreaterThan(10);
       expect(handles.has(1), name).toBe(true);
       const objectsLength =
-        header instanceof DwgFileHeaderAC18 ? reader.sectionReader(sectionAcDbObjects)!.length : reader.data.length;
+        header instanceof DwgFileHeaderAC18 ? reader.sectionReader(sectionAcDbObjects)!.length : reader.source.size();
       for (const [handle, location] of handles) {
         expect(location >= 0 && location < objectsLength, `${name} handle ${handle} at ${location}`).toBe(true);
       }

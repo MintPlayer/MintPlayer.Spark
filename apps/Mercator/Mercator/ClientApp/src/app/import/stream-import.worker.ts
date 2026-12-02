@@ -48,9 +48,15 @@ const SPOOL_BUFFER = 4 * 1024 * 1024;
 const IN_MEMORY_ENTRIES = 1 << 20;
 const CHUNK_ENTRIES = 16_384;
 
-/** A file read in slices: a DXF front to back (D33). */
+/**
+ * A file read in slices (D33): a DXF front to back in windows, a DWG's object pages as its objects need them. A small
+ * read outside the last window reads a window from there, so a DWG's pages, a few KB each, cost one file read per
+ * window rather than one each. Each read is a copy: a page kept in the DWG's cache doesn't hold a window.
+ */
 class BlobSource implements ByteSource {
   private readonly reader = new FileReaderSync();
+  private window = new Uint8Array(0);
+  private windowStart = 0;
 
   constructor(private readonly blob: Blob) {}
 
@@ -60,7 +66,18 @@ class BlobSource implements ByteSource {
 
   read(offset: number, count: number): Uint8Array {
     if (offset < 0 || offset > this.blob.size || count < 0) throw new RangeError(`No ${count} bytes at ${offset} in the file.`);
-    return new Uint8Array(this.reader.readAsArrayBuffer(this.blob.slice(offset, Math.min(this.blob.size, offset + count))));
+    const end = Math.min(this.blob.size, offset + count);
+    if (offset >= this.windowStart && end <= this.windowStart + this.window.length) {
+      return this.window.slice(offset - this.windowStart, end - this.windowStart);
+    }
+    if (end - offset >= WINDOW) return this.slice(offset, end);
+    this.window = this.slice(offset, Math.min(this.blob.size, offset + WINDOW));
+    this.windowStart = offset;
+    return this.window.slice(0, end - offset);
+  }
+
+  private slice(start: number, end: number): Uint8Array {
+    return new Uint8Array(this.reader.readAsArrayBuffer(this.blob.slice(start, end)));
   }
 }
 
@@ -342,9 +359,9 @@ class StreamingImport {
     let document: CadDocument;
     let notifications: Notification[];
     if (/^AC\d{4}/.test(head)) {
-      // A DWG's objects are found through the handles each one names, so its bytes are read whole; its entities stream.
+      // A DWG is read in slices too: its objects page by page, through a bounded cache.
       format = 'dwg';
-      ({ document, notifications } = streamDwg(source.read(0, source.size()), stream));
+      ({ document, notifications } = streamDwg(source, stream));
     } else {
       format = 'dxf';
       ({ document, notifications } = streamDxf(source, WINDOW, stream));

@@ -197,6 +197,8 @@ import {
   EntityPass, streamedEntity
 } from "../documentbuilder"
 import { DwgDocumentBuilder } from "./dwgdocumentbuilder"
+import { DwgObjectBytes } from "./objectbytes"
+import { DwgObjectMap } from "./handlereader"
 import { LinkKind } from "../links"
 
 // CSMath's MathHelper.Epsilon: the radius of a circle or arc read as 0 or less.
@@ -280,12 +282,17 @@ fn isBuiltInType(value: i32): bool {
   return (value >= 1 && value <= 0x52) || value == 0x1F2 || value == 0x1F3
 }
 
+// What an object's buffer holds past the object and its CRC: the bytes after it, as the whole section gave its readers.
+let objectMargin: i32 = 256
+
 class DwgObjectReader {
   private let version: ACadVersion
   private let builder: DwgDocumentBuilder
   private let classes: DxfClassCollection
-  // Each handle to where its object starts; a handle is taken out once its object is read.
-  private let map: Map<i53, i53>
+  // The objects by their pages; each object is copied out into a buffer of its own, which the readers read.
+  private let objects: DwgObjectBytes
+  // Each handle to where its object starts, and whether it was read.
+  private let map: DwgObjectMap
   // The handles to read, from queueHead on.
   private var queue: List<i53> = List<i53>()
   private var queueHead: i32 = 0
@@ -306,9 +313,7 @@ class DwgObjectReader {
   private var objectHandleBits: i53 = 0
   // The types already reported as not implemented.
   private var unimplemented: Set<i32> = Set<i32>()
-  // An import's head pass (D33): where each entity it read starts, for the entities pass, which reads it again and
-  // takes it out. The entities pass reads each entity's children itself and follows no other handle (listing).
-  private let entityOffsets: Map<i53, i53> = Map<i53, i53>()
+  // An import's entities pass (D33) reads each entity's children itself and follows no other handle.
   private var listing: bool = false
   private let r13_14Only: bool
   private let r13_15Only: bool
@@ -319,18 +324,20 @@ class DwgObjectReader {
   private let r2013Plus: bool
   private let r2018Plus: bool
 
-  // `reader` is over the objects: the whole file before R2004, the AcDbObjects section from R2004 on.
-  constructor(version: ACadVersion, builder: DwgDocumentBuilder, reader: DwgBitReader, handles: List<i53>,
-      map: Map<i53, i53>, classes: DxfClassCollection) {
+  // `objects` are the file's before R2004, the AcDbObjects section's from R2004 on; `encoding` is the drawing's.
+  constructor(version: ACadVersion, builder: DwgDocumentBuilder, objects: DwgObjectBytes, encoding: Encoding,
+      handles: List<i53>, map: DwgObjectMap, classes: DxfClassCollection) {
     this.version = version
     this.builder = builder
     this.classes = classes
+    this.objects = objects
     this.map = map
-    this.encoding = reader.encoding
-    this.crcReader = DwgBitReader.create(version, reader.data)
-    this.objectReader = DwgBitReader.create(version, reader.data, reader.encoding)
-    this.handlesReader = DwgBitReader.create(version, reader.data, reader.encoding)
-    this.stringReader = DwgBitReader.create(version, reader.data, reader.encoding)
+    this.encoding = encoding
+    let none = Bytes(0)
+    this.crcReader = DwgBitReader.create(version, none)
+    this.objectReader = DwgBitReader.create(version, none, encoding)
+    this.handlesReader = DwgBitReader.create(version, none, encoding)
+    this.stringReader = DwgBitReader.create(version, none, encoding)
     this.textReader = this.objectReader
     for handle in handles {
       this.queue.add(handle)
@@ -355,11 +362,13 @@ class DwgObjectReader {
         this.queue = List<i53>()
         this.queueHead = 0
       }
-      let offset = this.map.get(handle)
-      if offset == null || this.builder.hasTemplate(handle) {
+      if this.builder.hasTemplate(handle) {
         continue
       }
-      this.map.remove(handle)
+      let offset = this.map.take(handle)
+      if offset == null {
+        continue
+      }
       this.readAt(handle, offset)
     }
   }
@@ -389,7 +398,7 @@ class DwgObjectReader {
     if this.builder.pass == EntityPass.Head {
       if read is CadEntityTemplate entityTemplate {
         if streamedEntity(entityTemplate.entity) {
-          this.entityOffsets.set(handle, offset)
+          this.map.keepEntity(handle)
           this.builder.dropNotificationsFrom(reported)
         }
       }
@@ -453,11 +462,10 @@ class DwgObjectReader {
   // An entity of `owner`'s list, then its children, which go with it; null for one the head pass did not read, or read
   // already.
   private fn readListed(handle: i53, owner: BlockRecord): CadEntityTemplate? {
-    let offset = this.entityOffsets.get(handle)
+    let offset = this.map.takeEntity(handle)
     if offset == null {
       return null
     }
-    this.entityOffsets.remove(handle)
     let mark = this.builder.pendingCount()
     let template = this.readAt(handle, offset) as CadEntityTemplate
     if template == null {
@@ -516,11 +524,10 @@ class DwgObjectReader {
   }
 
   private fn readChild(handle: i53): CadEntityTemplate? {
-    let offset = this.entityOffsets.get(handle)
+    let offset = this.map.takeEntity(handle)
     if offset == null {
       return null
     }
-    this.entityOffsets.remove(handle)
     return this.readAt(handle, offset) as CadEntityTemplate
   }
 
@@ -530,14 +537,31 @@ class DwgObjectReader {
 
   // A handle still to be read goes into the queue; the entities pass reads what it reads itself.
   private fn enqueue(handle: i53) {
-    if !this.listing && this.map.has(handle) {
+    if !this.listing && this.map.unread(handle) {
       this.queue.add(handle)
     }
   }
 
-  // getEntityType: moves the readers to the object at `offset` and reads its type; INVALID for an empty object.
+  // getEntityType: moves the readers to the object at `offset` and reads its type; INVALID for an empty object. The
+  // readers read the object in its page (D33), or a copy where it crosses into the next: its size first, then the
+  // object with its CRC and a margin.
   private fn getEntityType(offset: i53): ObjectType {
-    this.crcReader.position = (i32)offset
+    let head = this.objects.span(offset, 16)
+    this.crcReader.reset(head)
+    this.crcReader.position = this.objects.spanStart
+    let objectBytes = this.crcReader.readModularShort()
+    if objectBytes > 0 {
+      if this.r2010Plus {
+        this.crcReader.readModularChar()
+      }
+      let length = this.crcReader.position - this.objects.spanStart + (i32)objectBytes + 2 + objectMargin
+      let bytes = this.objects.span(offset, length)
+      this.crcReader.reset(bytes)
+      this.objectReader.reset(bytes)
+      this.handlesReader.reset(bytes)
+      this.stringReader.reset(bytes)
+    }
+    this.crcReader.position = this.objects.spanStart
     let size = this.crcReader.readModularShort()
     if size <= 0 {
       return ObjectType.INVALID

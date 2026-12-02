@@ -1,8 +1,8 @@
 // The file-structure half of ACadSharp's DwgReader (IO/DwgReader.cs @4ef6c6a, MIT; see libs/mercator/cad/NOTICE.md):
 // the file header, the R2004+ page map and section map (R2007's in its own layout), the section buffers, the classes
-// and handles sections, and the template's MEASUREMENT and the summary info's LastSavedBy. The whole file is one Bytes
-// buffer, so an R13-R2000 section is read where it lies and an R2004+ section is decompressed once into a buffer of
-// its own.
+// and handles sections, and the template's MEASUREMENT and the summary info's LastSavedBy. The file is a ByteSource
+// (D33), read where each part lies: an R13-R2000 section is read from its place, an R2004+ section is decompressed
+// into a buffer of its own, and the objects are read page by page (objectBytes), never whole.
 //
 // Where ACadSharp differs, all in malformed files: it reads past the end of the file as zeros, and so does this port
 // (fileBytes), but a buffer it would size past 2 GB (its uint and int casts wrap) is refused here; and an R2007 section
@@ -25,6 +25,9 @@ import { CadHeader } from "../../header/cadheader"
 import { MeasurementUnits } from "../../header/headerenums"
 import { DwgHeaderHandles } from "./headerhandles"
 import { DwgHeaderReader } from "./headerreader"
+import { ByteSource } from "../bytesource"
+import { DwgObjectBytes, ObjectPage, ObjectPageReader } from "./objectbytes"
+import { DwgObjectMap } from "./handlereader"
 import {
   Dwg21CompressedMetadata, DwgFileHeader, DwgFileHeaderAC15, DwgFileHeaderAC18, DwgFileHeaderAC21, SectionDescriptor,
   SectionDescriptor21, SectionLocatorRecord, SectionPage, SectionPage21, sectionAcDbObjects, sectionClasses,
@@ -37,15 +40,23 @@ record SystemPage(data: Bytes, length: i32)
 // The file id at the start of the R2004+ metadata.
 let fileIdAC18: string = "AcFssFcAJMB\0"
 
-class DwgFileReader {
-  let data: Bytes
+// Before R2004 the objects are read from the file in blocks of this size.
+let fileObjectBlock: i32 = 65536
+
+// The bytes read past a compressed page's own, as the whole file gave the decompressor.
+let compressedMargin: i53 = 64
+
+class DwgFileReader : ObjectPageReader {
+  let source: ByteSource
   let notifications: List<Notification>
   // The drawing's text encoding (ACadSharp's _encoding), from the code page in the file header.
   var encoding: Encoding
   private var header: DwgFileHeader? = null
+  // R2007: the objects section's encoding, which says whether its pages are interleaved (4).
+  private var objectsEncoding21: i53 = 0
 
-  constructor(data: Bytes) {
-    this.data = data
+  constructor(source: ByteSource) {
+    this.source = source
     this.notifications = List<Notification>()
     this.encoding = cp1252()
   }
@@ -88,9 +99,9 @@ class DwgFileReader {
       if located == null {
         return null
       }
-      let reader = DwgBitReader.create(header.version, this.data, this.encoding)
-      reader.position = this.fileOffset(located.seeker)
-      return reader
+      // The section where it lies, with a margin past its recorded size, as the whole file gave its readers.
+      let bytes = this.fileBytes(this.fileOffset(located.seeker), this.bufferSize(located.size + 256, "section"))
+      return DwgBitReader.create(header.version, bytes, this.encoding)
     }
     return null
   }
@@ -103,7 +114,7 @@ class DwgFileReader {
   }
 
   // readHandles: the object map, each handle to where its object starts.
-  fn readHandles(): Map<i53, i53> => readHandleMap(this.requiredSection(sectionHandles), this.notifications)
+  fn readHandles(): DwgObjectMap => readHandleMap(this.requiredSection(sectionHandles), this.notifications)
 
   // readHeader: the header section's variables into `header`; returns the handles it points at.
   fn readHeader(header: CadHeader): DwgHeaderHandles {
@@ -114,14 +125,94 @@ class DwgFileReader {
     return handles
   }
 
-  // The reader the objects are read with (readObjects): before R2004 the whole file, whose handle map holds file
-  // offsets; from R2004 on the AcDbObjects section, whose map holds offsets into it.
-  fn objectsReader(): DwgBitReader {
+  // The objects (readObjects), page by page (D33): before R2004 the file itself, whose handle map holds file offsets,
+  // in blocks; from R2004 on the AcDbObjects section's pages, whose map holds offsets into the section. `capacity`
+  // pages are kept at once; 0 keeps them all.
+  fn objectBytes(capacity: i32): DwgObjectBytes {
     let header = this.fileHeader()
-    if (i32)header.version <= (i32)ACadVersion.AC1015 {
-      return DwgBitReader.create(header.version, this.data, this.encoding)
+    let pages = List<ObjectPage>()
+    var start: i53 = 0
+    if header is DwgFileHeaderAC21 header21 {
+      let section = header21.sections21.get(sectionAcDbObjects)
+      if section == null {
+        throw Error("The DWG file has no ${sectionAcDbObjects} section.")
+      }
+      this.objectsEncoding21 = section.encoding
+      for page in section.pages {
+        let size = this.bufferSize(page.decompressedSize, "page")
+        if page.isEmpty {
+          pages.add(ObjectPage(start, size, 0, 0, 0))
+        } else {
+          pages.add(ObjectPage(start, size, 3, (i53)page.pageNumber, page.compressedSize))
+        }
+        start = start + (i53)size
+      }
+    } else if header is DwgFileHeaderAC18 header18 {
+      let descriptor = header18.descriptors.get(sectionAcDbObjects)
+      if descriptor == null {
+        throw Error("The DWG file has no ${sectionAcDbObjects} section.")
+      }
+      // As sectionBuffer18 appends them: a written page decompresses to the page size.
+      for page in descriptor.pages {
+        if page.isEmpty {
+          let size = this.bufferSize(page.decompressedSize, "page")
+          pages.add(ObjectPage(start, size, 0, 0, 0))
+          start = start + (i53)size
+        } else if descriptor.isCompressed {
+          let size = this.bufferSize(descriptor.maxPageSize, "page")
+          pages.add(ObjectPage(start, size, 2, this.fileOffset(page.seeker), page.compressedSize))
+          start = start + (i53)size
+        } else {
+          let seeker = this.fileOffset(page.seeker)
+          let size = this.dataPageSize(seeker)
+          pages.add(ObjectPage(start, size, 1, seeker + 32, 0))
+          start = start + (i53)size
+        }
+      }
+    } else {
+      let fileSize = this.source.size()
+      while start < fileSize {
+        var size = fileObjectBlock
+        if fileSize - start < (i53)size {
+          size = (i32)(fileSize - start)
+        }
+        pages.add(ObjectPage(start, size, 1, start, 0))
+        start = start + (i53)size
+      }
     }
-    return this.requiredSection(sectionAcDbObjects)
+    return DwgObjectBytes(this, pages, capacity)
+  }
+
+  // A page of the objects (DwgObjectBytes), read and decompressed; past what it gives, zeros.
+  fn objectPageBytes(page: ObjectPage): Bytes {
+    if page.kind == 1 {
+      return this.fileBytes(page.at, page.size)
+    }
+    let bytes = Bytes(page.size)
+    if page.kind == 2 {
+      let compressed = this.fileBytes(page.at + 32, this.bufferSize(page.compressed + compressedMargin, "page"))
+      Lz77Ac18Decompressor.decompressInto(compressed, 0, bytes, 0)
+    } else if page.kind == 3 {
+      // As sectionBuffer21 reads a page.
+      let header = this.fileHeader() as DwgFileHeaderAC21
+      if header == null {
+        throw Error("An R2007 page in a file of another version.")
+      }
+      let located = this.pageRecord(header, (i32)page.at)
+      var pageBytes = this.fileBytes(located.seeker + 0x480, this.bufferSize(located.size, "page"))
+      if this.objectsEncoding21 == 4 {
+        let blocks = this.bufferSize((alignedTo8(page.compressed) + 250) / 251, "page")
+        let decoded = Bytes(this.bufferSize((i53)blocks * 251, "page"))
+        reedSolomonDeinterleave(pageBytes, decoded, blocks, 251)
+        pageBytes = decoded
+      }
+      if page.compressed != (i53)page.size {
+        Lz77Ac21Decompressor.decompress(pageBytes, 0, (i32)page.compressed, bytes)
+      } else {
+        pageBytes.copyTo(bytes, 0, 0, page.size)
+      }
+    }
+    return bytes
   }
 
   // readTemplate: the template section's MEASUREMENT; null when the file has no such section, or one too short to
@@ -194,14 +285,16 @@ class DwgFileReader {
 
   private fn readFileHeader(): DwgFileHeader {
     // 0x00, 6: the "ACXXXX" version string.
-    let version = versionFromName(Encoding.ascii().decodeRange(this.data, 0, 6))
+    // Every version's file header lies in the first 0x480 bytes (R2007's ends there).
+    let start = this.fileBytes(0, 0x480)
+    let version = versionFromName(Encoding.ascii().decodeRange(start, 0, 6))
     if version == ACadVersion.Unknown {
       throw Error("The file is not a DWG drawing of a known version.")
     }
     if (i32)version < (i32)ACadVersion.AC1012 {
       throw Error("File version not supported: ${(i32)version}")
     }
-    let reader = DwgBitReader.create(version, this.data)
+    let reader = DwgBitReader.create(version, start)
     reader.position = 6
     if version == ACadVersion.AC1012 || version == ACadVersion.AC1014 || version == ACadVersion.AC1015 {
       let header15 = DwgFileHeaderAC15(version)
@@ -439,14 +532,16 @@ class DwgFileReader {
 
   // `count` bytes of the file from `offset`; past its end they are zeros, as a stream reads them.
   private fn fileBytes(offset: i53, count: i32): Bytes {
+    let fileSize = this.source.size()
     if offset < 0 {
-      throw Error("The DWG offset ${offset} is outside the file (${this.data.length} bytes).")
+      throw Error("The DWG offset ${offset} is outside the file (${fileSize} bytes).")
     }
     let bytes = Bytes(count)
-    if offset < (i53)this.data.length {
-      let available = (i53)this.data.length - offset
-      let copied = (if available < (i53)count { (i32)available } else { count })
-      this.data.copyTo(bytes, 0, (i32)offset, copied)
+    if offset < fileSize {
+      let available = fileSize - offset
+      let wanted = (if available < (i53)count { (i32)available } else { count })
+      let read = this.source.read(offset, wanted)
+      read.copyTo(bytes, 0, 0, read.length)
     }
     return bytes
   }
@@ -603,10 +698,12 @@ class DwgFileReader {
       } else {
         let seeker = this.fileOffset(page.seeker)
         if descriptor.isCompressed {
-          end = Lz77Ac18Decompressor.decompressInto(this.data, seeker + 32, buffer, end)
+          let compressed = this.fileBytes(seeker + 32,
+            this.bufferSize(page.compressedSize + compressedMargin, "section '${name}'"))
+          end = Lz77Ac18Decompressor.decompressInto(compressed, 0, buffer, end)
         } else {
           let dataSize = this.dataPageSize(seeker)
-          this.data.copyTo(buffer, end, seeker + 32, dataSize)
+          this.fileBytes(seeker + 32, dataSize).copyTo(buffer, end, 0, dataSize)
           end += dataSize
         }
       }
@@ -620,10 +717,10 @@ class DwgFileReader {
 
   // decryptDataSection: a data page's 32-byte header, each long xor'ed with 0x4164536B ^ the page's position. Only the
   // data size (0x08) is needed; the rest is page type, section number, page size, start offset and checksums.
-  private fn dataPageSize(position: i32): i32 {
-    let mask = 0x4164536B ^ position
-    let page = BinaryReader(this.data)
-    page.position = position + 8
+  private fn dataPageSize(position: i53): i32 {
+    let mask = 0x4164536B ^ (i32)position
+    let page = BinaryReader(this.fileBytes(position, 32))
+    page.position = 8
     let size = page.readI32() ^ mask
     if size < 0 {
       throw Error("Invalid data size ${size} in the DWG page at ${position}.")
@@ -633,12 +730,15 @@ class DwgFileReader {
 
   // getPageHeaderData and the decompression of a system page (the page map or the section map): page type,
   // decompressed size, compressed size, compression type and checksum, then the compressed data.
-  private fn readSystemPage(position: i32): SystemPage {
-    let page = BinaryReader(this.data)
-    page.position = position + 4
+  private fn readSystemPage(position: i53): SystemPage {
+    let page = BinaryReader(this.fileBytes(position, 20))
+    page.position = 4
     let decompressedSize = page.readI32()
+    let compressedSize = page.readI32()
     let buffer = Bytes(decompressedSize)
-    let end = Lz77Ac18Decompressor.decompressInto(this.data, position + 20, buffer, 0)
+    let compressed = this.fileBytes(position + 20,
+      this.bufferSize((i53)compressedSize + compressedMargin, "system page"))
+    let end = Lz77Ac18Decompressor.decompressInto(compressed, 0, buffer, 0)
     return SystemPage(buffer, end)
   }
 
@@ -669,11 +769,13 @@ class DwgFileReader {
     return cp1252()
   }
 
-  private fn fileOffset(value: i53): i32 {
-    if value < 0 || value > (i53)this.data.length {
-      throw Error("The DWG offset ${value} is outside the file (${this.data.length} bytes).")
+  // A file offset, 53-bit: a file may pass 2 GiB (D33).
+  private fn fileOffset(value: i53): i53 {
+    let fileSize = this.source.size()
+    if value < 0 || value > fileSize {
+      throw Error("The DWG offset ${value} is outside the file (${fileSize} bytes).")
     }
-    return (i32)value
+    return value
   }
 
   private fn notify(message: string, type: NotificationType) {
