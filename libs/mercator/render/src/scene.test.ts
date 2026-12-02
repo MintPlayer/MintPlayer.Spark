@@ -1,13 +1,14 @@
 import {
-  BlockRecord, blockModelSpaceName, CadDocument, Circle, Entity, Hatch, HatchBoundaryPath, HatchPattern, HatchPolylineEdge, Layer,
-  Line, LineType, LwPolyline, LwPolylineFlags, LwPolylineVertex, Point, TextEntity, XY, XYZ,
+  BlockRecord, blockModelSpaceName, CadDocument, Circle, Color, Entity, Hatch, HatchBoundaryPath, HatchPattern, HatchPolylineEdge,
+  Layer, Line, LineType, LwPolyline, LwPolylineFlags, LwPolylineVertex, Point, TextEntity, XY, XYZ,
 } from '@mintplayer/mercator-cad';
+import { DrawContext } from './draw';
 import { arcSteps } from './renderer';
 import { percentiles, withHatches } from './bench';
 import { signedDistance } from './glyph-atlas';
 import { triangulateFill } from './hatch';
 import { LinetypeTable } from './linetypes';
-import { ARC_FLOATS, buildScene, GLYPH_FLOATS, SEGMENT_FLOATS, TILE_SIZE } from './scene';
+import { ARC_FLOATS, buildScene, GLYPH_FLOATS, LAYER_BY_LAYER, LAYER_OWN_COLOUR, SEGMENT_FLOATS, TILE_SIZE } from './scene';
 import { layoutLine, type GlyphSource } from './text';
 
 /** Every glyph half a text height wide, cells in the order asked. */
@@ -168,6 +169,26 @@ describe('buildScene', () => {
   it('draws the given entities instead of the model space when asked', () => {
     const document = documentOf(circle(1));
     expect(buildScene(document, { glyphs }, [line(X, Y, X + 1, Y)]).stats).toMatchObject({ entities: 1, segments: 1, arcs: 0 });
+  });
+
+  // D33, PRD §5.16: a raster's layer image holds each pixel's layer, and whether its colour is the layer's.
+  it('writes each primitive\'s layer and ByLayer flag in place of its colour for a raster\'s layer image', () => {
+    const walls = new Layer('Walls');
+    const byLayer = line(X, Y, X + 1, Y);
+    byLayer.layer = walls;
+    const own = circle(1);
+    own.color = Color.fromIndex(1);
+    const document = documentOf(byLayer, own);
+    document.layers.add(walls);
+    const context = new DrawContext(document, { glyphs });
+    const ids = buildScene(document, { glyphs, colours: 'layer' }).tiles[0];
+    const index = (layer: Layer) => [context.indexOf(layer) & 0xff, context.indexOf(layer) >> 8];
+    expect([...ids.segmentBytes.subarray(0, 3)]).toEqual([...index(walls), LAYER_BY_LAYER]);
+    expect([...ids.arcBytes.subarray(0, 3)]).toEqual([...index(own.layer!), LAYER_OWN_COLOUR]);
+    expect(context.indexOf(walls)).not.toBe(context.indexOf(own.layer!));
+    // Without it, the colours.
+    const colours = buildScene(document, { glyphs }).tiles[0];
+    expect([...colours.arcBytes.subarray(0, 3)]).toEqual([...context.rgbOf(own.color)!]);
   });
 });
 

@@ -1,0 +1,21 @@
+.raster-bench {
+  padding: 1rem;
+}
+
+.raster-bench-images {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 1rem;
+
+  figure {
+    margin: 0;
+  }
+
+  // Twice the raster's size, each pixel kept square, so a line's width can be judged.
+  canvas {
+    width: 512px;
+    height: 512px;
+    image-rendering: pixelated;
+    border: 1px solid #555;
+  }
+}

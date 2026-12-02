@@ -824,8 +824,28 @@ on master: #730 (Stage 0), then #732 (Stage 1); a later stage joins it on top (P
     No S4 sample has a draw order, so `testing/draworder.ts` gives one to the first that can hold it.
   - The corpus DWG again: head 15.6 MB to 1.36 MB (252 chunks, depth 2), its open 16.0 MB in 444 ms to 1.7 MB in
     58 ms; cells 11.16 to 12.55 MB gzip'd (the sorters); upload 26.8 to 13.9 MB.
+- **2026-12-02, S16's rasters built and measured (PRD §5.16):**
+  - Built:
+    - the render library's layer mode, hard shader, read-back and `RasterDrawer`;
+    - the plan, batches and composition in `rasters.ts`, tested without a GPU;
+    - the import worker's `raster-pass.ts`;
+    - `/lab/rasters` for the comparison;
+    - the import bench's `?rasters=`, with several candidates on one read.
+  - One defect on the way: the dev server dropped the worker's bundle after two rebuilds that did not touch it (the
+    page asked for `worker-5KPVMHXE.js`, which answered 404). The documented stale-watcher case; restarting the host
+    fixed it.
+  - The 818 MB DXF:
+    - all four candidates measured;
+    - the pass takes 59–97 s, 48 s of it loading cells;
+    - the heap peaked at 94–109 MB;
+    - lossless WebP is 39 % under PNG.
+  - The DWG draws 18.1 primitives per entity, so the counts move to primitives (D33 amended).
+  - The comparison: a composed raster halves line widths and point symbols (37 % of pixels off), so a child drawn for
+    composition gets doubled pixel sizes.
+  - Chosen: T = 4,096, R = 16T, B = 262,144, lossless WebP.
 - **NEXT:**
-  - Me: S16's rasters, then S17's viewer. The drawing list's upload comes with the drawing list (Stage 1, below).
+  - Me: S16's counts in primitives and the doubled pixel sizes, measured again; then the raster parts on the server;
+    then S17's viewer. The drawing list's upload comes with the drawing list (Stage 1, below).
   - The owner: S13 and S14 on a phone, when they're ready.
 
 - **NEXT (2026-12-02, before D33):**
@@ -1073,7 +1093,20 @@ on master: #730 (Stage 0), then #732 (Stage 1); a later stage joins it on top (P
   - [x] the draw order (`SortEntitiesTable`) out of the head, which grew with the entities: each entity holds its sorter
         (`$d`), as it holds its place (`$k`); records schema 3 with its migration (PRD §5.15, "The draw order"). The
         corpus DWG's head: 15.6 MB to 1.36 MB;
-  - [ ] **S16**, the rasters: colour and layer, drawn in a worker at import and after a save;
+  - [ ] **S16**, the rasters: colour and layer, drawn in a worker at import and after a save. Design in PRD §5.16:
+    - [x] the render library: a layer mode in the tile builder (index and ByLayer flag in place of the colour), a
+          hard-edged shader mode with no blending, and reading a frame back;
+    - [x] the raster pass in the import worker: counts per node, batches of at most B entities on a partial document,
+          rasters over T from the vectors up to R and composed above, two images each, encoded into OPFS;
+    - [x] measured on the corpus's 818 MB DXF: count, time, bytes and memory for each T and R; T and R chosen
+          (PRD §5.16: T = 4,096, R = 16T, B = 262,144, lossless WebP);
+    - [x] a synthetic drawing's raster and vectors side by side at the switch zoom, with their pixel difference
+          (`/lab/rasters`: from the vectors 0 % off, composed 37 % off);
+    - [ ] counts in primitives, not entities: counted at import with each entity's box, an INSERT adding its block's;
+          the cells carry them, and the plan, the batches and the manifest use them (D33 amended);
+    - [ ] a child drawn for its parent's composition with its pixel sizes doubled (×2^k under k composed levels); the
+          comparison run again, at a density a raster has (just over T, and near R);
+    - [ ] the upload parts, the server's storage and the redraw after a save;
   - [ ] **S17**, the viewer by tiles: a raster or vectors per tile, cells loaded for the view, and the OPFS cache.
 - [ ] Point symbols at a fixed screen size, 0.25rem by default and set per style (D16, Q24). Seen on `/lab/render`
       (2026-11-29): the whole 1M drawing read as one solid field. At 0.25rem it is still dense, and that is accepted.

@@ -20,7 +20,8 @@ export class GlyphAtlas implements GlyphSource {
   /** One byte per pixel: 0.5 (128) on the outline, more inside. */
   readonly pixels = new Uint8Array(ATLAS_SIZE * ATLAS_SIZE);
   readonly capPx: number;
-  dirty = true;
+  /** Moves with every glyph added: each renderer drawing from the atlas uploads it again when it has moved. */
+  version = 1;
   private readonly glyphs = new Map<string, GlyphInfo>();
   private readonly context: OffscreenCanvasRenderingContext2D;
   private readonly fallback: GlyphInfo;
@@ -54,7 +55,7 @@ export class GlyphAtlas implements GlyphSource {
     const cx = (index % CELLS_PER_ROW) * CELL;
     const cy = Math.floor(index / CELLS_PER_ROW) * CELL;
     for (let y = 0; y < CELL; y++) this.pixels.set(sdf.subarray(y * CELL, (y + 1) * CELL), (cy + y) * ATLAS_SIZE + cx);
-    this.dirty = true;
+    this.version++;
     return { index, advance: ctx.measureText(char).width / this.capPx };
   }
 }

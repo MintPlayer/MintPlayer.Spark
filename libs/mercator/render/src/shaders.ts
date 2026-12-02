@@ -51,6 +51,26 @@ float coverage(float sidePx) {
 }
 `;
 
+/**
+ * A fragment's colour at coverage `c`, premultiplied. The layer pass of a raster (D33, PRD §5.16) sets `u_hard`: the
+ * colour then carries a layer's id, so a fragment past half coverage writes it whole, with blending off, and any other is
+ * dropped. A wash (a fill's translucent colour) writes it whole there too. Fragment shaders only: a vertex shader cannot
+ * discard.
+ */
+const SHADE = /* glsl */ `
+uniform float u_hard;
+vec4 shade(vec3 rgb, float c) {
+  if (u_hard > 0.5) {
+    if (c < 0.5) discard;
+    return vec4(rgb, 1.0);
+  }
+  return vec4(rgb * c, c);
+}
+vec4 wash(vec3 rgb, float alpha) {
+  return u_hard > 0.5 ? vec4(rgb, 1.0) : vec4(rgb * alpha, alpha);
+}
+`;
+
 export const SEGMENT_VS = /* glsl */ `#version 300 es
 precision highp float;
 ${VIEW}
@@ -91,6 +111,7 @@ precision highp float;
 ${VIEW}
 ${DASH}
 ${COVERAGE}
+${SHADE}
 in float v_side;
 in float v_dist;
 flat in vec4 v_color;
@@ -100,7 +121,7 @@ void main() {
   if (inGap(int(v_color.a * 255.0 + 0.5), v_dist)) discard;
   float c = coverage(v_side);
   if (c <= 0.0) discard;
-  o_color = vec4(v_color.rgb * c, c);
+  o_color = shade(v_color.rgb, c);
 }`;
 
 /**
@@ -150,6 +171,7 @@ precision highp float;
 ${VIEW}
 ${DASH}
 ${COVERAGE}
+${SHADE}
 in vec2 v_local;
 in float v_dist;
 flat in float v_radius;
@@ -160,7 +182,7 @@ void main() {
   if (inGap(int(v_color.a * 255.0 + 0.5), v_dist)) discard;
   float c = coverage((length(v_local) - v_radius) / u_pixel);
   if (c <= 0.0) discard;
-  o_color = vec4(v_color.rgb * c, c);
+  o_color = shade(v_color.rgb, c);
 }`;
 
 /** A survey point: a cross in a circle of `u_pointSize` pixels (point styles come with Stage 4). */
@@ -184,6 +206,7 @@ void main() {
 export const POINT_FS = /* glsl */ `#version 300 es
 precision highp float;
 ${VIEW}
+${SHADE}
 uniform float u_pointSize;
 in vec2 v_px;
 flat in vec4 v_color;
@@ -196,7 +219,7 @@ void main() {
   float d = min(ring, max(crossD, length(v_px) > r ? 1e9 : 0.0));
   float c = clamp(1.0 - d, 0.0, 1.0);
   if (c <= 0.0) discard;
-  o_color = vec4(v_color.rgb * c, c);
+  o_color = shade(v_color.rgb, c);
 }`;
 
 /**
@@ -241,6 +264,7 @@ void main() {
 
 export const GLYPH_FS = /* glsl */ `#version 300 es
 precision highp float;
+${SHADE}
 uniform sampler2D u_atlas;
 in vec2 v_uv;
 flat in vec4 v_color;
@@ -251,7 +275,7 @@ void main() {
   float w = max(fwidth(d) * 0.75, 1e-4);
   float c = smoothstep(0.5 - w, 0.5 + w, d);
   if (c <= 0.0) discard;
-  o_color = vec4(v_color.rgb * c, c);
+  o_color = shade(v_color.rgb, c);
 }`;
 
 /**
@@ -305,6 +329,7 @@ void main() {
 export const HATCH_FS = /* glsl */ `#version 300 es
 precision highp float;
 ${VIEW}
+${SHADE}
 in float v_phase;
 flat in float v_spacing;
 flat in vec4 v_color;
@@ -312,16 +337,16 @@ out vec4 o_color;
 
 void main() {
   if (v_spacing <= 0.0) {
-    o_color = vec4(v_color.rgb * 0.35, 0.35);
+    o_color = wash(v_color.rgb, 0.35);
     return;
   }
   // Lines closer than three pixels would be a grey wash: draw them as a light fill instead.
   if (v_spacing < 3.0 * u_pixel) {
-    o_color = vec4(v_color.rgb * 0.2, 0.2);
+    o_color = wash(v_color.rgb, 0.2);
     return;
   }
   float px = abs(fract(v_phase + 0.5) - 0.5) * v_spacing / u_pixel;
   float c = clamp(u_width * 0.5 + 0.5 - px, 0.0, 1.0);
   if (c <= 0.0) discard;
-  o_color = vec4(v_color.rgb * c, c);
+  o_color = shade(v_color.rgb, c);
 }`;

@@ -75,7 +75,19 @@ export interface Scene {
   linetypes: LinetypeTable;
 }
 
-export type SceneOptions = DrawOptions;
+export interface SceneOptions extends DrawOptions {
+  /**
+   * What a primitive's colour bytes hold: its colour (the default), or its layer for a raster's layer image (D33, PRD
+   * §5.16): the layer's index in the draw context, low byte then high, and 255 for a colour the layer sets or 128 for
+   * one of its own. Black is no layer. The renderer draws such a scene with `layerPass`.
+   */
+  colours?: 'rgb' | 'layer';
+}
+
+/** The third byte of a layer image's pixel: the primitive's colour is its layer's. */
+export const LAYER_BY_LAYER = 255;
+/** The third byte of a layer image's pixel: the primitive has a colour of its own. */
+export const LAYER_OWN_COLOUR = 128;
 
 class TileBuilder {
   readonly segments = new FloatBuilder();
@@ -100,7 +112,17 @@ class TileBuilder {
     readonly key: string,
     readonly ox: number,
     readonly oy: number,
+    private readonly layers: boolean,
   ) {}
+
+  // A primitive's colour bytes: its colour, or its layer (SceneOptions.colours), then the pass's own byte.
+  private colour(bytes: ByteBuilder, style: DrawStyle, fourth: number): void {
+    if (this.layers) {
+      bytes.push4(style.layer & 0xff, (style.layer >> 8) & 0xff, style.byLayer ? LAYER_BY_LAYER : LAYER_OWN_COLOUR, fourth);
+    } else {
+      bytes.push4(style.rgb[0], style.rgb[1], style.rgb[2], fourth);
+    }
+  }
 
   extend(x0: number, y0: number, x1: number, y1: number): void {
     this.minX = Math.min(this.minX, x0);
@@ -111,13 +133,13 @@ class TileBuilder {
 
   segment(a: Vec2, b: Vec2, dist: number, style: DrawStyle): void {
     this.segments.push(a[0] - this.ox, a[1] - this.oy, b[0] - this.ox, b[1] - this.oy, dist);
-    this.segmentBytes.push4(style.rgb[0], style.rgb[1], style.rgb[2], style.linetype);
+    this.colour(this.segmentBytes, style, style.linetype);
     this.extend(Math.min(a[0], b[0]), Math.min(a[1], b[1]), Math.max(a[0], b[0]), Math.max(a[1], b[1]));
   }
 
   arc(center: Vec2, radius: number, start: number, sweep: number, dist: number, style: DrawStyle): void {
     this.arcs.push(center[0] - this.ox, center[1] - this.oy, radius, start, sweep, dist);
-    this.arcBytes.push4(style.rgb[0], style.rgb[1], style.rgb[2], style.linetype);
+    this.colour(this.arcBytes, style, style.linetype);
     const box = new BoundsSink();
     box.arc(center, radius, start, sweep);
     this.extend(box.minX, box.minY, box.maxX, box.maxY);
@@ -125,13 +147,13 @@ class TileBuilder {
 
   point(at: Vec2, style: DrawStyle): void {
     this.points.push(at[0] - this.ox, at[1] - this.oy);
-    this.pointBytes.push4(style.rgb[0], style.rgb[1], style.rgb[2], 0);
+    this.colour(this.pointBytes, style, 0);
     this.extend(at[0], at[1], at[0], at[1]);
   }
 
   glyph(at: Vec2, height: number, rotation: number, width: number, index: number, style: DrawStyle): void {
     this.glyphs.push(at[0] - this.ox, at[1] - this.oy, height, rotation, width, index);
-    this.glyphBytes.push4(style.rgb[0], style.rgb[1], style.rgb[2], 0);
+    this.colour(this.glyphBytes, style, 0);
     const reach = height * 1.5 * Math.max(1, width);
     this.extend(at[0] - reach, at[1] - reach, at[0] + reach, at[1] + reach);
     this.maxTextHeight = Math.max(this.maxTextHeight, height);
@@ -149,7 +171,7 @@ class TileBuilder {
     const phase = spacing ? (((this.ox * nx + this.oy * ny) / spacing) % 1 + 1) % 1 : 0;
     for (let i = 0; i < coords.length; i += 2) {
       this.hatchVertices.push(coords[i], coords[i + 1], angle, phase);
-      this.hatchBytes.push4(style.rgb[0], style.rgb[1], style.rgb[2], spacing ? 1 : 0);
+      this.colour(this.hatchBytes, style, spacing ? 1 : 0);
       this.hatchSpacing.push(spacing);
       this.extend(coords[i] + this.ox, coords[i + 1] + this.oy, coords[i] + this.ox, coords[i + 1] + this.oy);
     }
@@ -229,7 +251,7 @@ export function buildScene(document: CadDocument, options: SceneOptions, entitie
     const ty = Math.floor(y / TILE_SIZE);
     const key = `${tx},${ty}`;
     let tile = tiles.get(key);
-    if (!tile) tiles.set(key, (tile = new TileBuilder(key, tx * TILE_SIZE, ty * TILE_SIZE)));
+    if (!tile) tiles.set(key, (tile = new TileBuilder(key, tx * TILE_SIZE, ty * TILE_SIZE, options.colours === 'layer')));
     return tile;
   };
   const hatchSpacing = options.hatchSpacing ?? 0.125;

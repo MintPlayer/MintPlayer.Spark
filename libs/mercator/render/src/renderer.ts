@@ -27,6 +27,11 @@ export interface RendererOptions {
   pointSize?: number;
   /** Linetype scale: metres per linetype unit. */
   linetypeScale?: number;
+  /**
+   * A stored raster's colour image (D33): the frame keeps an alpha channel and clears to transparent, so what is read
+   * back is the drawing's colour, premultiplied, with its coverage.
+   */
+  transparent?: boolean;
 }
 
 export interface FrameStats {
@@ -103,7 +108,8 @@ interface Pass {
   uniform(name: string): WebGLUniformLocation | null;
 }
 
-const BACKGROUND = {
+/** The background a frame clears to, per theme, as GL colour (0 to 1). */
+export const BACKGROUND = {
   dark: [0.118, 0.118, 0.118],
   light: [1, 1, 1],
 } as const;
@@ -128,6 +134,7 @@ export class Renderer {
   private view: View = { x: 0, y: 0, pixel: 1 };
   private gpuBytes = 0;
   private atlasBytes = 0;
+  private atlasVersion = 0;
   private readonly impostorPass: Pass;
   private readonly framebuffer: WebGLFramebuffer;
   private readonly emptyVao: WebGLVertexArrayObject;
@@ -138,6 +145,12 @@ export class Renderer {
   readonly passes = { hatch: true, segment: true, arc: true, point: true, glyph: true };
   /** Whether the overview draws tiles from their rasters (on by default; the bench compares both). */
   impostorsEnabled = true;
+  /**
+   * The layer pass of a stored raster (D33, PRD §5.16): the scene was built with `colours: 'layer'`, so each colour is a
+   * layer's id. The frame clears to black (no layer), draws with hard edges and no blending, so each pixel keeps the
+   * topmost primitive's id whole.
+   */
+  layerPass = false;
 
   constructor(
     readonly canvas: RenderCanvas,
@@ -145,7 +158,7 @@ export class Renderer {
     private readonly options: RendererOptions = {},
   ) {
     const gl = canvas.getContext('webgl2', {
-      alpha: false,
+      alpha: options.transparent ?? false,
       antialias: false,
       depth: false,
       stencil: false,
@@ -196,10 +209,17 @@ export class Renderer {
     const background = BACKGROUND[this.options.background ?? 'dark'];
     gl.bindFramebuffer(gl.FRAMEBUFFER, null);
     gl.viewport(0, 0, width, height);
-    gl.clearColor(background[0], background[1], background[2], 1);
-    gl.clear(gl.COLOR_BUFFER_BIT);
-    gl.enable(gl.BLEND);
-    gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+    if (this.layerPass) {
+      gl.clearColor(0, 0, 0, 1);
+      gl.clear(gl.COLOR_BUFFER_BIT);
+      gl.disable(gl.BLEND);
+    } else {
+      if (this.options.transparent) gl.clearColor(0, 0, 0, 0);
+      else gl.clearColor(background[0], background[1], background[2], 1);
+      gl.clear(gl.COLOR_BUFFER_BIT);
+      gl.enable(gl.BLEND);
+      gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+    }
 
     const margin = ((this.options.lineWidth ?? 1) + (this.options.pointSize ?? 9)) * pixel;
     const halfW = (width * pixel) / 2 + margin;
@@ -360,6 +380,7 @@ export class Renderer {
       gl.uniform2f(p.uniform('u_scale'), scaleX, scaleY);
       gl.uniform1f(p.uniform('u_pixel'), pixel);
       gl.uniform1f(p.uniform('u_width'), lineWidth);
+      gl.uniform1f(p.uniform('u_hard'), this.layerPass ? 1 : 0);
     };
     const dashes = (p: Pass): void => {
       gl.uniform1fv(p.uniform('u_dash'), this.scene!.linetypes.data);
@@ -440,6 +461,19 @@ export class Renderer {
     this.gl.readPixels(0, 0, 1, 1, this.gl.RGBA, this.gl.UNSIGNED_BYTE, new Uint8Array(4));
   }
 
+  /** Reads the whole drawing buffer, RGBA, its rows from the top down as an image holds them (a raster, D33). */
+  readFrame(): Uint8Array {
+    const gl = this.gl;
+    const width = gl.drawingBufferWidth;
+    const height = gl.drawingBufferHeight;
+    const bottomUp = new Uint8Array(width * height * 4);
+    gl.readPixels(0, 0, width, height, gl.RGBA, gl.UNSIGNED_BYTE, bottomUp);
+    const out = new Uint8Array(bottomUp.length);
+    const row = width * 4;
+    for (let y = 0; y < height; y++) out.set(bottomUp.subarray((height - 1 - y) * row, (height - y) * row), y * row);
+    return out;
+  }
+
   /** Reads one row of the drawing buffer (row 0 is the bottom), to measure where lines land. */
   readRow(row: number): Uint8Array {
     const gl = this.gl;
@@ -480,10 +514,11 @@ export class Renderer {
     const gl = this.gl;
     gl.activeTexture(gl.TEXTURE0);
     gl.bindTexture(gl.TEXTURE_2D, this.atlasTexture);
-    if (this.atlas.dirty) {
+    // The atlas may be shared (a raster's colour and layer renderers): each uploads the version it has not seen.
+    if (this.atlas.version !== this.atlasVersion) {
       gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
       gl.texImage2D(gl.TEXTURE_2D, 0, gl.R8, ATLAS_SIZE, ATLAS_SIZE, 0, gl.RED, gl.UNSIGNED_BYTE, this.atlas.pixels);
-      this.atlas.dirty = false;
+      this.atlasVersion = this.atlas.version;
       this.atlasBytes = this.atlas.pixels.byteLength;
     }
   }

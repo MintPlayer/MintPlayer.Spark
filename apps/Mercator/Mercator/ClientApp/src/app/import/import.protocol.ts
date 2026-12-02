@@ -11,6 +11,60 @@ export interface StreamImportRequest {
   file: Blob;
   directory: string;
   keep: boolean;
+  /**
+   * Draws the layouts' rasters after the cells (D33, S16) with T, R and B (PRD §5.16); left out or empty, none are
+   * drawn. The first limits' rasters are kept; each further one is a candidate the spike measures on the same cells,
+   * drawn into a file of its own and removed.
+   */
+  rasters?: RasterLimits[];
+}
+
+/**
+ * A raster over `t` entities is kept, one over `r` is composed from its children, a batch holds at most `b` (§5.16).
+ * `verify` decodes the first few kept rasters again and compares them with what was drawn.
+ */
+export interface RasterLimits {
+  t: number;
+  r: number;
+  b: number;
+  verify?: boolean;
+}
+
+/** What the raster pass drew and took (S16). */
+export interface RasterStats {
+  layouts: number;
+  /** Rasters kept, those drawn from the vectors and those composed, and children drawn only to compose a parent. */
+  stored: number;
+  fromVectors: number;
+  composed: number;
+  forComposition: number;
+  batches: number;
+  largestBatchEntities: number;
+  /** The entities the batches loaded together: a cell that reaches several batches' squares loads with each. */
+  loadedEntities: number;
+  /** The blocks' cells, loaded with every batch (an INSERT draws its block). */
+  blockCells: number;
+  blockEntities: number;
+  /** The kept rasters' images, and their type: image/webp, or image/png where the browser writes no WebP. */
+  colourBytes: number;
+  layerBytes: number;
+  type: string | null;
+  /** What the batches' scenes held: segments, arcs, points, glyphs and fill triangles (an INSERT brings its block's). */
+  primitives: number;
+  /** Each batch's primitives per entity, to see whether entities measure a raster's cost fairly. */
+  primitivesPerEntity: { p50: number; p90: number; max: number } | null;
+  /**
+   * With `verify`, the first `checked` kept rasters decoded again: the layer images compared byte for byte, the colour
+   * images (stored unpremultiplied) once premultiplied again.
+   */
+  verify: { checked: number; layerExact: boolean; colourMismatches: number; colourMaxDiff: number } | null;
+  planMs: number;
+  loadMs: number;
+  sceneMs: number;
+  drawMs: number;
+  composeMs: number;
+  encodeMs: number;
+  totalMs: number;
 }
 
 /**
@@ -19,9 +73,11 @@ export interface StreamImportRequest {
  * reports only `entities`, as a count with no total. The cells count the entities written into them.
  */
 export interface StreamImportProgress {
-  progress: 'head' | 'entities' | 'cells';
+  progress: 'head' | 'entities' | 'cells' | 'rasters';
   done: number;
   total: number | null;
+  /** The rasters: which of the request's limits are being drawn. */
+  candidate?: number;
 }
 
 /** What a streaming import made and took. Counts and sizes only: a real survey's names stay out of it. */
@@ -59,8 +115,23 @@ export type StreamImportResponse =
       treeMs: number;
       cellReadMs: number;
       totalMs: number;
+      // Each of the request's raster limits, in order: the first kept, the rest measured.
+      rasters: (RasterStats & { limits: RasterLimits })[] | null;
     }
   | { ok: false; error: string };
+
+/** A raster in the rasters file: its layout, its node's key, its count, and where its two images lie, and their type. */
+export interface ImportManifestRaster {
+  owner: string;
+  key: string;
+  count: number;
+  fromVectors: boolean;
+  type: string;
+  colourAt: number;
+  colourBytes: number;
+  layerAt: number;
+  layerBytes: number;
+}
 
 /** A cell in the cells file: its block record (or its pack of small blocks), its key in the tree, and its place. */
 export interface ImportManifestCell {
@@ -91,4 +162,5 @@ export interface ImportManifest {
   cells: ImportManifestCell[];
   chunkDepth: number;
   chunks: ImportManifestChunk[];
+  rasters: ImportManifestRaster[];
 }

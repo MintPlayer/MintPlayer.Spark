@@ -16,6 +16,8 @@ export const routes: Routes = [
   { path: 'lab/dwg', loadComponent: () => import('./lab/dwg-bench.component') },
   // The import's speed and memory gate: a file into a new drawing through the streaming worker and an upload session.
   { path: 'lab/import', loadComponent: () => import('./lab/import-bench.component') },
+  // S16: a raster beside the vectors it stands for, at the zoom where the view switches (PRD §5.16).
+  { path: 'lab/rasters', loadComponent: () => import('./lab/raster-bench.component') },
   // At the top level, not among the shell's children: the shell's own path is '', so an empty-path child redirect
   // beside it never runs (SeoTester's and CodeCoverage's app.routes.ts have the same note).
   { path: '', redirectTo: 'home', pathMatch: 'full' },

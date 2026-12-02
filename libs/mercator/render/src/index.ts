@@ -6,6 +6,8 @@ export * from './draw';
 export * from './glyph-atlas';
 export * from './hatch';
 export * from './linetypes';
+export * from './raster-drawer';
+export * from './rasters';
 export * from './renderer';
 export * from './scene';
 export * from './shaders';

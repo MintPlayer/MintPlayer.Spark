@@ -10,6 +10,7 @@ import {
 import type {
   ImportManifest,
   ImportManifestCell,
+  RasterLimits,
   StreamImportProgress,
   StreamImportRequest,
   StreamImportResponse,
@@ -117,7 +118,7 @@ export class DrawingImportService {
 
   /**
    * Reads the file in a worker. With `keep`, what it made stays in the OPFS directory `directory` (the caller removes
-   * it); otherwise the worker removes it.
+   * it); otherwise the worker removes it. With `rasters`, the worker draws the layouts' rasters after the cells (S16).
    */
   async stream(
     file: Blob,
@@ -125,6 +126,7 @@ export class DrawingImportService {
     keep: boolean,
     onProgress?: (progress: StreamImportProgress) => void,
     signal?: AbortSignal,
+    rasters?: RasterLimits[],
   ): Promise<StreamedImport> {
     const worker = new Worker(new URL('./stream-import.worker', import.meta.url), { type: 'module' });
     let rejectAbort: ((reason: unknown) => void) | null = null;
@@ -140,7 +142,7 @@ export class DrawingImportService {
         };
         // The worker dies on running out of memory; say so rather than wait forever.
         worker.onerror = (event) => resolve({ ok: false, error: event.message || 'The import ran out of memory.' });
-        worker.postMessage({ file, directory, keep } satisfies StreamImportRequest);
+        worker.postMessage({ file, directory, keep, rasters } satisfies StreamImportRequest);
       });
       if (!response.ok) throw new Error(response.error);
       return response;

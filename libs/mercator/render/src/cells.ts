@@ -34,6 +34,12 @@ export function cellKey(node: CellNode): string {
   return `${node.level}/${node.ix}/${node.iy}`;
 }
 
+/** The node a key names. */
+export function cellNodeOf(key: string): CellNode {
+  const [level, ix, iy] = key.split('/').map(Number);
+  return { level, ix, iy };
+}
+
 /** The node's bounds, not grown: [minX, minY, maxX, maxY]. */
 export function cellBounds(node: CellNode): [number, number, number, number] {
   const side = 2 ** node.level;

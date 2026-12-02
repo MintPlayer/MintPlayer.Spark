@@ -2,6 +2,7 @@
 import {
   BlockRecord,
   CadDocument,
+  type CadRecords,
   Entity,
   ImportStream,
   Notification,
@@ -38,10 +39,14 @@ import type {
   ImportManifest,
   ImportManifestCell,
   ImportManifestChunk,
+  ImportManifestRaster,
+  RasterLimits,
+  RasterStats,
   StreamImportProgress,
   StreamImportRequest,
   StreamImportResponse,
 } from './import.protocol';
+import { RasterPass } from './raster-pass';
 
 // The streaming import (docs/mercator_PRD.md D33, S14). The file is read in slices; the head is built in memory, and
 // each entity is encoded as the reader hands it on, into a spool in the browser's private file system (OPFS), with an
@@ -62,11 +67,11 @@ const REPORT_MS = 200;
 class Reporter {
   private last = 0;
 
-  report(progress: StreamImportProgress['progress'], done: number, total: number | null, last = false): void {
+  report(progress: StreamImportProgress['progress'], done: number, total: number | null, last = false, candidate?: number): void {
     const now = performance.now();
     if (!last && now - this.last < REPORT_MS) return;
     this.last = now;
-    postMessage({ progress, done, total } satisfies StreamImportProgress);
+    postMessage({ progress, done, total, candidate } satisfies StreamImportProgress);
   }
 }
 
@@ -332,6 +337,8 @@ class StreamingImport {
   private context: DrawContext | null = null;
   private headPassEnded = 0;
   private head: { depth: number; records: number; bytes: number; chunks: ImportManifestChunk[] } | null = null;
+  private headRecords: CadRecords | null = null;
+  private rasters: ImportManifestRaster[] = [];
   private files = 0;
   private external = false;
   private readonly opened = new Set<OpenFile>();
@@ -364,7 +371,7 @@ class StreamingImport {
     this.opened.clear();
   }
 
-  async run(file: Blob, keep: boolean): Promise<Extract<StreamImportResponse, { ok: true }>> {
+  async run(file: Blob, keep: boolean, limits: RasterLimits[] | undefined): Promise<Extract<StreamImportResponse, { ok: true }>> {
     const started = performance.now();
     const source = new BlobSource(file);
     this.spool = new Appender(await this.open('spool'), SPOOL_BUFFER);
@@ -406,7 +413,7 @@ class StreamingImport {
     const readMs = Math.round(performance.now() - started);
 
     let at = performance.now();
-    const head = await this.writeHead(document);
+    const head = await this.writeHead(document, limits !== undefined && limits.length > 0);
     const headMs = Math.round(performance.now() - at);
 
     at = performance.now();
@@ -419,13 +426,14 @@ class StreamingImport {
     await this.cells.finish();
     this.reporter.report('cells', entities, entities, true);
     this.cells.out.flush();
-    this.close(this.cells.out.file);
     const spoolBytes = this.spool.position;
-    // The spool and the index were the import's own; the cells, the head and the manifest are what it made.
+    // The spool and the index were the import's own; the cells, the head, the rasters and the manifest are what it made.
     await this.release(this.spool.file);
     if (this.opened.has(this.index.file)) await this.release(this.index.file);
-    if (keep) await this.writeManifest(format);
     const treeMs = Math.round(performance.now() - at);
+    const rasters = limits === undefined || limits.length === 0 ? null : await this.drawRasters(limits);
+    this.close(this.cells.out.file);
+    if (keep) await this.writeManifest(format);
 
     const cells = this.cells.cells;
     return {
@@ -456,7 +464,49 @@ class StreamingImport {
       treeMs,
       cellReadMs: Math.round(this.cells.readMs),
       totalMs: Math.round(performance.now() - started),
+      rasters,
     };
+  }
+
+  // The layouts' rasters (§5.16), from the cells file while it is open, into the rasters file. Each further limits are a
+  // candidate measured on the same cells: drawn into a file of their own, which goes afterwards.
+  private async drawRasters(candidates: RasterLimits[]): Promise<(RasterStats & { limits: RasterLimits })[]> {
+    const cells = this.cells.cells;
+    const owners = new Map(this.owners.map((o) => [o.handle, o]));
+    const layouts = this.owners
+      .filter((o) => o.layout)
+      .map((o) => ({ handle: o.handle, cells: cells.filter((c) => c.owner === o.handle) }));
+    const blocks = cells.filter((c) => c.owner === null || !owners.get(c.owner)!.layout);
+    const cellsFile = this.cells.out.file;
+    const results: (RasterStats & { limits: RasterLimits })[] = [];
+    for (const [candidate, limits] of candidates.entries()) {
+      const out = new Appender(await this.open(candidate === 0 ? 'rasters' : `rasters-${candidate}`), SPOOL_BUFFER);
+      const pass = new RasterPass(
+        {
+          readCells: (at, length) => {
+            const bytes = new Uint8Array(length);
+            readFully(cellsFile.handle, bytes, at);
+            return bytes;
+          },
+          appendRaster: (bytes) => out.append(bytes),
+        },
+        this.headRecords!,
+        limits,
+        (done, total) => this.reporter.report('rasters', done, total, false, candidate),
+      );
+      const stats = await pass.run(layouts, blocks);
+      this.reporter.report('rasters', pass.rasters.length, pass.rasters.length, true, candidate);
+      out.flush();
+      if (candidate === 0) {
+        this.close(out.file);
+        this.rasters = pass.rasters;
+      } else {
+        await this.release(out.file);
+      }
+      results.push({ ...stats, limits });
+    }
+    this.headRecords = null;
+    return results;
   }
 
   // An entity the reader handed on: its records into the spool, its box and owner into the index.
@@ -496,13 +546,16 @@ class StreamingImport {
 
   // The head (§5.14): its own members, which the commit carries, and its records in chunks as the server stores them,
   // which the upload sends as parts.
-  private async writeHead(document: CadDocument): Promise<NonNullable<StreamingImport['head']>> {
+  private async writeHead(document: CadDocument, keepRecords: boolean): Promise<NonNullable<StreamingImport['head']>> {
     const head = this.encoder.head(document);
     const encoder = new TextEncoder();
     const own = await this.open('head.json');
     writeFully(own.handle, encoder.encode(JSON.stringify({ schema: head.schema, document: head.document })), 0);
     this.close(own);
-    const chunked = chunkHead(head.records);
+    const records = [...head.records];
+    // The raster pass opens the head again for each batch.
+    if (keepRecords) this.headRecords = { schema: head.schema, document: head.document, records: new Map(records) };
+    const chunked = chunkHead(records);
     const out = new Appender(await this.open('chunks'), SPOOL_BUFFER);
     const chunks: ImportManifestChunk[] = [];
     for (const [key, json] of chunked.chunks) {
@@ -683,6 +736,7 @@ class StreamingImport {
       cells: this.cells.cells,
       chunkDepth: this.head!.depth,
       chunks: this.head!.chunks,
+      rasters: this.rasters,
     };
     const file = await this.open('manifest.json');
     writeFully(file.handle, new TextEncoder().encode(JSON.stringify(manifest)), 0);
@@ -697,7 +751,7 @@ addEventListener('message', async ({ data }: MessageEvent<StreamImportRequest>) 
   const importing = new StreamingImport(directory);
   let kept = false;
   try {
-    const result = await importing.run(data.file, data.keep);
+    const result = await importing.run(data.file, data.keep, data.rasters);
     kept = data.keep;
     postMessage(result satisfies StreamImportResponse);
   } catch (error) {
