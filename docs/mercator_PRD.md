@@ -1490,6 +1490,52 @@ Where ours departs from ACadSharp (W4b), each at the twins:
   is 1 for an invisible border, as the reader keeps it. ACadSharp's writes the title's suppression only and inverts the
   visibility.
 
+**Batch W5: the whole file** (`io/dwg/dwgwriter.pg`, 2026-12-02): `writeDwg(document, configuration)` gives the file
+and the notifications, as `writeDxf` does. It runs `CadWriterBase`'s updates (the image reactors, the classes of what
+is written) and writes each section with W2b's writers and the objects with W3/W4's. W2a's containers then lay the
+sections out: R2000 back to back, R2004+ in AutoCAD's page order. The summary info, preview and app info are stored,
+the rest compressed, as in the twins (their section maps: compressed code 1 for those three, 2 for the others,
+AcDsPrototype_1b included). The object writer now takes the configuration.
+
+Each twin it writes (R2000, R2004, R2010, R2013, R2018) reads back through `readDwg` to the same document, member for
+member (`dwgwriter.test.ts`, over 20,000 leaves each, with a control). There are no notifications while writing, and
+none on reading back that AutoCAD's file does not give too. That includes the R2013+ ACIS data, which now go through
+the data storage section. One thing differs by design: R2000's HANDSEED (4343 → 4344; below). The file header has the
+twin's version, maintenance version and code page. Another test writes R2000 and R2018 with `writeShapes`,
+`writeXData`, `writeXRecords` and `writeAcisData` false. The file then has none of them: the shapes are gone from the
+blocks and nothing else is, and there are no notifications. A new document is not written yet: it has no default
+entries, which come with Stage 2's export, as for the DXF writer (§5.5).
+
+Our files are a tenth of AutoCAD's (R2000: 130,668 bytes against 1,297,511). AutoCAD's object stream holds 1,276,348
+bytes of live objects in R2000, ours 123,960. Most of the difference is eight XRecords of 84 to 150 KB each (#3501 to
+#3573, 1.08 MB) under the materials' extension dictionaries: the model keeps no materials (W3), so neither those nor
+their dictionaries are written. The rest is the objects W3/W4 list as not kept (VP_ENT_HDR entries, visual styles,
+DIMASSOC, the stored graphics and the preview image).
+
+Decided with the evidence:
+- **The maintenance version** in the file header is the one AutoCAD's twin of each version has: 104 (R2004), 226
+  (R2010), 125 (R2013) and 0 (R2018), read from the twins' byte 0x0B. R2000's file header has none (W2a writes its 15
+  and 1). The model keeps none: its ACADMAINTVER is the DXF's (W2b). ACadSharp writes the header's
+  `MaintenanceVersion`. From R2010 a value above 3 adds the header section's second RL, and the twins' header sections
+  read back with ours.
+- **R2000's viewport entity header control object** has no place in the model. The writer gives it the handle seed's
+  handle (4343 in the twin, whose own was 3653), and HANDSEED moves one past it (`headerwriter.pg`). ACadSharp adds a
+  `ViewportEntityControl` to the document instead, which changes the document being written.
+- **The code page** is the header's `$DWGCODEPAGE`. It falls back to Windows-1252 with a warning, as the DXF writer
+  does, and the file header's index follows the encoding used (30 for ANSI_1252, as in every twin).
+- **The app info** names the configuration's application (`DwgWriterConfiguration.applicationName`, "Mercator", and
+  `applicationVersion`, which the caller sets to its build). ACadSharp's names itself with its assembly version.
+- **R2007 and R14 are refused** ("File version not supported for writing"), as D9 decides. ACadSharp writes R2007.
+- **The data storage bit** (R2013+): an object says the data storage holds its data only when that section is
+  written (`writeAcisData`). ACadSharp's sets it for every modeler geometry, so its file without the section names
+  data it does not have.
+- **AcDsPrototype_1b** is written from R2013 when an entity has ACIS data, as the DXF writer's ACDSDATA is.
+
+Still open for W5: opening our files in a real reader. Pythagoras (driven through Windows-MCP) needs the owner's
+session unlocked, and it was locked when the files were ready. The files are `mercator_whole_<version>.dwg` beside
+`autocad_original_<version>.dwg` in the session scratchpad. TrueView waits on the owner (§9 item 8). The real-survey
+corpus (read, written, read back) follows.
+
 
 ## 6. Scope by stage
 

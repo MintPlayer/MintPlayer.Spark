@@ -18,6 +18,8 @@
 //   dictionary's).
 // - The maintenance version that adds the size's second RL is the caller's (the file header's), as the readers take
 //   it; the model's ACADMAINTVER is not the DWG's.
+// - Before R2004 HANDSEED moves past the viewport entity header control object, which the DWG writer gives the seed's
+//   own handle (dwgwriter.pg); ACadSharp adds that object to the document instead.
 // - The tail keeps ACadSharp's BS -1 four times and, from R2004, BL 0, BL 0, B 0. AutoCAD's from R2007 is another
 //   shape that differs between twins; the readers skip it.
 import { Bytes } from "std.binary"
@@ -198,7 +200,10 @@ class DwgHeaderWriter {
     w.writeTimeSpan(header.totalEditingTime)
     w.writeTimeSpan(header.userElapsedTimeSpan)
     w.writeCmColor(header.currentEntityColor)
-    w.mainHandleReference(DwgReferenceType.Undefined, header.handleSeed)
+    // HANDSEED: past the viewport entity header control object, which a writer may give the seed's own handle.
+    let seed = if this.r2004Pre && this.viewportEntityControl >= header.handleSeed { this.viewportEntityControl + 1 }
+      else { header.handleSeed }
+    w.mainHandleReference(DwgReferenceType.Undefined, seed)
 
     let document = this.document
     this.handle(DwgReferenceType.HardPointer, entryHandle(document.layers, header.currentLayerName))

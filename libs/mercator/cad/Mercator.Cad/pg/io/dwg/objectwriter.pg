@@ -39,6 +39,10 @@
 //   and the knot parameterization say which data follow. ACadSharp's stores 2 for fit data and sets the spline's own
 //   flags while writing it.
 // - A true color's index is AutoCAD's nearest palette entry (Color.approxIndex), as the twins hold it.
+// - The configuration (CadWriterConfiguration) is ACadSharp's: writeShapes (true by default, where ACadSharp's is
+//   false: D9), writeXData and writeXRecords. From R2013 an object's data storage bit is set only when the data storage
+//   is written (writeAcisData); ACadSharp's sets it for every modeler geometry, so with WriteACISData false its file
+//   names data it does not hold. writeDynamicBlockData has nothing to leave out: the model keeps no dynamic block data.
 // - A VIEWPORT writes its style sheet and its named and base UCS; ACadSharp's writes "" and null handles.
 // - ACIS data go out as the data are: SAT text (version 1, mirrored, in blocks of 4096 bytes) or SAB (version 2), as
 //   AutoCAD writes the twins' SAT up to R2010; ACadSharp's writes version 2 from R2004 whatever the data.
@@ -149,6 +153,7 @@ import {
   XRecordInt64, XRecordPoint, XRecordReal, XRecordString, groupCodeValueType
 } from "../../objects/xrecord"
 import { Notification, NotificationType } from "../notification"
+import { CadWriterConfiguration } from "../writerconfiguration"
 import { upperHex } from "../dxf/dxfstreamwriter"
 import { DwgBitWriter } from "./bitwriter"
 import { Crc8 } from "./crc"
@@ -163,6 +168,7 @@ class DwgObjectWriter {
   private let encoding: Encoding
   // Before R2004: the viewport entity header control object's handle, which the document does not keep.
   private let viewportEntityControl: i53
+  private let configuration: CadWriterConfiguration
   private let out: BinaryWriter = BinaryWriter(65536)
   private let writer: DwgBitWriter
   // The objects still to write, from objectsHead on, and the handles met.
@@ -187,12 +193,13 @@ class DwgObjectWriter {
   private let r2018Plus: bool
 
   constructor(document: CadDocument, classes: DxfClassCollection, encoding: Encoding, viewportEntityControl: i53,
-      notifications: List<Notification>) {
+      configuration: CadWriterConfiguration, notifications: List<Notification>) {
     this.document = document
     this.classes = classes
     this.version = document.header.version
     this.encoding = encoding
     this.viewportEntityControl = viewportEntityControl
+    this.configuration = configuration
     this.notifications = notifications
     let v = (i32)this.version
     if v < (i32)ACadVersion.AC1015 {
@@ -304,11 +311,12 @@ class DwgObjectWriter {
     w.mainHandleReference(DwgReferenceType.Undefined, handle)
   }
 
-  // The extended data: for each application its size, its handle and its records, then a size of 0.
+  // The extended data: for each application its size, its handle and its records, then a size of 0. None when the
+  // configuration says so (writeXData).
   private fn writeExtendedData(item: CadObject) {
     let w = this.writer
     let data = item.extendedData
-    if data != null {
+    if data != null && this.configuration.writeXData {
       for entry in data {
         let records = this.extendedDataBytes(entry)
         w.writeBitShort((i16)records.length)
@@ -464,7 +472,8 @@ class DwgObjectWriter {
       w.handleReference(DwgReferenceType.HardOwnership, if dictionary != null { dictionary.handle } else { 0 })
     }
     if this.r2013Plus {
-      w.writeBit(hasStoredData(item))
+      // Only when the data storage is written (writeAcisData); ACadSharp's sets it for every modeler geometry.
+      w.writeBit(this.configuration.writeAcisData && hasStoredData(item))
     }
     if dictionary != null {
       this.enqueue(dictionary)
@@ -1106,8 +1115,9 @@ class DwgObjectWriter {
     for i in 0..records.count {
       let blockRecord =records.at(i)
       this.writeBlockBegin(blockRecord.blockEntity)
+      // A shape the configuration leaves out is left out silently, as in ACadSharp.
       for entity in blockRecord.entities {
-        if !(entity is UnknownEntity) && !this.isEntityWritten(entity) {
+        if !(entity is UnknownEntity) && !(entity is Shape) && !this.isEntityWritten(entity) {
           this.notifyUnwritten(entity.objectName())
         }
       }
@@ -1163,13 +1173,15 @@ class DwgObjectWriter {
     }
   }
 
-  // The types the writer writes: every entity type the model has but an unknown one.
+  // The types the writer writes: every entity type the model has but an unknown one, and a shape only when the
+  // configuration says so (writeShapes, true by default where ACadSharp's is false: D9).
   private fn isEntityWritten(entity: Entity): bool {
     return entity is Line || entity is Point || entity is Arc || entity is Circle || entity is Ellipse
       || entity is Spline || entity is Solid || entity is Face3D || entity is Ray || entity is XLine
       || entity is Polyline || entity is Vertex || entity is LwPolyline || entity is TextEntity || entity is MText
       || entity is Insert || entity is Seqend || entity is Dimension || entity is Leader || entity is Tolerance
-      || entity is Shape || entity is MLine || entity is Viewport || entity is Hatch || entity is CadWipeoutBase
+      || (entity is Shape && this.configuration.writeShapes) || entity is MLine || entity is Viewport || entity is Hatch
+      || entity is CadWipeoutBase
       || entity is UnderlayEntity || entity is Mesh || entity is ModelerGeometry || entity is MultiLeader
       || entity is TableEntity
   }
@@ -2571,18 +2583,20 @@ class DwgObjectWriter {
     return null
   }
 
-  // Whether an object is one the writer writes: not an unknown object, and of a type it has a writer for.
+  // Whether an object is one the writer writes: not an unknown object, of a type it has a writer for, and an XRecord
+  // only when the configuration says so (writeXRecords).
   private fn isWritten(item: NonGraphicalObject): bool {
     return !(item is UnknownNonGraphicalObject) && (item is CadDictionary || item is AcdbPlaceHolder
       || item is BookColor || item is DictionaryVariable || item is Group || item is ImageDefinition
       || item is ImageDefinitionReactor || item is PlotSettings || item is MultiLeaderStyle || item is MLineStyle
       || item is PdfUnderlayDefinition || item is RasterVariables || item is Scale || item is SortEntitiesTable
-      || item is TableStyle || item is XRecord)
+      || item is TableStyle || (item is XRecord && this.configuration.writeXRecords))
   }
 
   private fn writeObject(item: NonGraphicalObject) {
     if !this.isWritten(item) {
-      if !(item is UnknownNonGraphicalObject) {
+      // An XRecord the configuration leaves out is left out silently, as in ACadSharp.
+      if !(item is UnknownNonGraphicalObject) && !(item is XRecord) {
         this.notifyUnwritten(item.objectName())
       }
       return

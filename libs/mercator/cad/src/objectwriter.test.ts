@@ -10,6 +10,7 @@ import {
   DwgFileReader,
   DwgObjectReader,
   DwgObjectWriter,
+  DwgWriterConfiguration,
   MText,
   MultiLeader,
   UnknownEntity,
@@ -140,7 +141,7 @@ function open(twin: string) {
 function write(twin: ReturnType<typeof open>) {
   const notifications: any[] = [];
   const writer = new DwgObjectWriter(twin.document, twin.document.classes, twin.reader.encoding,
-    twin.headerHandles.viewportEntityHeaderControlObject ?? 0, notifications);
+    twin.headerHandles.viewportEntityHeaderControlObject ?? 0, new DwgWriterConfiguration(), notifications);
   const bytes = writer.write();
   return { writer, bytes, notifications };
 }

@@ -514,6 +514,21 @@ the stage (D25).
   - Probes (scratchpad, not the repo): `zz-entity-probe.test.ts` gained `PROBE_GRAPHICS` (strips AutoCAD's graphics),
     `PROBE_OWN` (keeps AutoCAD's own table content), `PROBE_POSITIONS` (writer methods' bit ranges), the identical
     count; `zz-table-probe.test.ts` dumps the tables (`PROBE_FORMATS`, `PROBE_GEOM`).
+- 2026-12-02: the DWG writer, batch W5: the whole file. PRD §5.6, "Batch W5".
+  - `io/dwg/dwgwriter.pg`: `writeDwg(document, configuration)` → `DwgWriteResult(data, notifications)`; the image
+    reactors and classes updated, each section written, laid out by `writeFileAC15` / `DwgFileWriterAC18`.
+    `DwgWriterConfiguration` (`writerconfiguration.pg`) adds the app info's application name and version. The object
+    writer takes the configuration: `writeShapes`, `writeXData`, `writeXRecords`, and `writeAcisData` gates the R2013+
+    data storage bit. The header writer moves R2000's HANDSEED past the VP_ENT_HDR control the writer adds at the seed.
+  - Decided (PRD §5.6): the maintenance version per version as AutoCAD's twins have it (104, 226, 125, 0); R2007
+    refused (D9); a new document waits for Stage 2's default entries.
+  - Tests (`dwgwriter.test.ts`, 3): each twin (R2000, R2004, R2010, R2013, R2018) written whole reads back to the same
+    document, R2000's HANDSEED aside, its file header as the twin's; the configuration's omissions; R14, R12 and R2007
+    refused. `objectwriter.test.ts` passes the configuration.
+  - Measured: our files are a tenth of AutoCAD's; 1.08 MB of AutoCAD's R2000 objects are eight XRecords under the
+    materials' dictionaries (#3501–#3573), which the model does not keep.
+  - Pythagoras: the session was locked when the files were ready (not circumvented). The files wait in the scratchpad
+    (`pythagoras/mercator_whole_<version>.dwg` beside `autocad_original_<version>.dwg`).
 - **NEXT:**
   - Me: the DXF reader's remaining sections, in ACadSharp's order (`DxfReader.read`, `DxfSectionReaderBase` and its
     subclasses, `DxfDocumentBuilder`):
@@ -550,9 +565,10 @@ the stage (D25).
     - W4. ~~The object writer: the entities. W4a: every type but W4b's. W4b: VIEWPORT, HATCH, IMAGE/WIPEOUT +
       IMAGEDEF_REACTOR, PDFUNDERLAY, MESH, REGION/3DSOLID/BODY, MULTILEADER, ACAD_TABLE (+ its TableContent/
       TableGeometry objects).~~ Done (log above).
-    - W5. Each twin's DWG written whole and read back to the same model. The object writer takes the writer
-      configuration (`writeShapes` false leaves shapes out). Then open our DWGs in Pythagoras (driven through
-      Windows-MCP) beside AutoCAD's originals, and try the real-survey corpus (read, written, reopened).
+    - W5. ~~Each twin's DWG written whole and read back to the same model. The object writer takes the writer
+      configuration (`writeShapes` false leaves shapes out).~~ Done (log above). Left: open our DWGs in Pythagoras
+      (driven through Windows-MCP, when the owner's session is unlocked) beside AutoCAD's originals, and the
+      real-survey corpus (read, written, read back).
   - The owner: S13 on a phone (PRD §9 item 8), when they are ready.
 
 ## Stage 0: foundations and spikes (PR 1, `feat/mercator-stage-0`)

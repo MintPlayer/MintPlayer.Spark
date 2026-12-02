@@ -29,6 +29,7 @@ export * from './generated/io/dwg/prototype1bwriter';
 export * from './generated/io/dwg/objectwriter';
 export * from './generated/io/dwg/filereader';
 export * from './generated/io/dwg/filewriter';
+export * from './generated/io/dwg/dwgwriter';
 export * from './generated/cadobject';
 export * from './generated/tables/table';
 export * from './generated/tables/layer';

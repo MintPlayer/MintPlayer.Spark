@@ -35,6 +35,18 @@ let dxfDefaultHeaderVariables: List<string> = [
   "$SURFV", "$TDCREATE", "$TDUCREATE", "$TDUPDATE", "$TDUUPDATE", "$TDINDWG"
 ]
 
+// DwgWriterConfiguration: ACadSharp's adds nothing to CadWriterConfiguration. Ours names the application the app info
+// section names, where ACadSharp's writer names itself with its assembly's version.
+class DwgWriterConfiguration : CadWriterConfiguration {
+  // The application the app info section names, and its version (the caller's build; Mercator has none of its own).
+  var applicationName: string = "Mercator"
+  var applicationVersion: string = "0.0.0"
+
+  constructor() {
+    super()
+  }
+}
+
 class DxfWriterConfiguration : CadWriterConfiguration {
   // The decimals a double is rounded to in an ASCII DXF; null writes every digit.
   var decimalPrecision: i32? = null
