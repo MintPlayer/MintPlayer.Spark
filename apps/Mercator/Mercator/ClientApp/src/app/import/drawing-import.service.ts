@@ -19,6 +19,12 @@ import type {
 /** The upload session's kind: Mercator's import handler (`DrawingUploadHandler`). */
 const DRAWING_KIND = 'mercator.drawing';
 
+/**
+ * The rasters an import draws (docs/mercator_PRD.md §5.16, measured on the corpus): a node over 4,096 primitives has one,
+ * one over 65,536 is composed from its children, and a batch loads at most 262,144.
+ */
+export const IMPORT_RASTERS: RasterLimits = { t: 4096, r: 65_536, b: 262_144 };
+
 /** A streaming import's answer. */
 export type StreamedImport = Extract<StreamImportResponse, { ok: true }>;
 
@@ -56,6 +62,7 @@ export function importPhases(format: 'dwg' | 'dxf', fileBytes: number): SparkPro
   return [
     ...reading,
     { key: 'cells', label: 'Sorting the entities into cells', unit: 'items' },
+    { key: 'rasters', label: 'Drawing the overview', unit: 'items' },
     { key: 'upload', label: 'Uploading', unit: 'bytes' },
     { key: 'commit', label: 'Saving the drawing', unit: 'none' },
   ];
@@ -183,8 +190,11 @@ export class DrawingImportService {
           progress.report(report.progress, report.done, report.total);
         },
         signal,
+        [IMPORT_RASTERS],
       );
+      // A drawing with nothing over T draws no raster: its phase ends without a report.
       progress.finish('cells');
+      progress.finish('rasters');
       const workerMs = Math.round(performance.now() - started);
 
       const folder = await (await navigator.storage.getDirectory()).getDirectoryHandle(directory);
@@ -226,8 +236,10 @@ export class DrawingImportService {
 }
 
 /**
- * The parts a kept import left in OPFS (§5.14): the head's chunks (`chunk:{key}`), then each cell (`cell:{name}`, its
- * gzip'd records, with its entities and box). Each is a slice of an OPFS file, read only as its batch is sent.
+ * The parts a kept import left in OPFS (§5.14): the head's chunks (`chunk:{key}`), each cell (`cell:{name}`, its gzip'd
+ * records, with its entities, primitives and box), then each raster (`raster:{name}`, its colour and layer images back to
+ * back, with its count, where the colour ends and their type, §5.16). Each is a slice of an OPFS file, read only as its
+ * batch is sent.
  */
 async function importParts(folder: FileSystemDirectoryHandle): Promise<{ parts: SparkUploadPart[]; head: unknown }> {
   const read = async (name: string) => await (await folder.getFileHandle(name)).getFile();
@@ -243,7 +255,25 @@ async function importParts(folder: FileSystemDirectoryHandle): Promise<{ parts: 
     parts.push({
       name: `cell:${importCellName(cell)}`,
       blob: cells.slice(cell.at, cell.at + cell.gzipBytes),
-      meta: { entities: cell.entities, box: cell.box },
+      meta: {
+        entities: cell.entities,
+        primitives: cell.primitives,
+        box: cell.box,
+      },
+    });
+  }
+  // A drawing with nothing over T has no rasters file.
+  const rasters = manifest.rasters.length > 0 ? await read('rasters') : null;
+  for (const raster of manifest.rasters) {
+    parts.push({
+      name: `raster:${raster.owner}:${raster.key.split('/').join(':')}`,
+      // Two slices in one Blob: neither is read until the batch is sent.
+      blob: new Blob([rasters!.slice(raster.colourAt, raster.colourAt + raster.colourBytes), rasters!.slice(raster.layerAt, raster.layerAt + raster.layerBytes)]),
+      meta: {
+        count: raster.count,
+        colourBytes: raster.colourBytes,
+        type: raster.type,
+      },
     });
   }
   return { parts, head };

@@ -5,6 +5,14 @@ import { RASTER_SIZE, unpremultiply, type RasterImages } from './rasters';
 import { Renderer, type RendererOptions } from './renderer';
 import { buildScene, type SceneStats } from './scene';
 
+/**
+ * How far past an entity's box a renderer with these options draws, in pixels (§5.16): half a point symbol and half a
+ * line, and a pixel of anti-aliasing. The raster plan draws a cell into every square it comes this close to.
+ */
+export function rasterMargin(options: RendererOptions = {}): number {
+  return Math.max(options.pointSize ?? 9, options.lineWidth ?? 1) / 2 + 1;
+}
+
 /** A raster as drawn, with what its colour pass drew: primitives, an INSERT's block's included. */
 export interface DrawnRaster extends RasterImages {
   primitives: number;

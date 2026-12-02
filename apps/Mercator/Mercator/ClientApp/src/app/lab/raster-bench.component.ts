@@ -14,6 +14,7 @@ import {
   compositeRaster,
   withHatches,
   type CellNode,
+  type RasterImages,
 } from '@mintplayer/mercator-render';
 
 /** How far two opaque images are apart, over their RGB channels. */
@@ -42,9 +43,70 @@ function difference(a: Uint8Array, b: Uint8Array): Difference {
   return { maxDiff: max, meanDiff: Math.round((sum / (pixels * 3)) * 100) / 100, differing: Math.round((differing / pixels) * 10_000) / 10_000 };
 }
 
+const share = (n: number, of: number) => Math.round((n / of) * 10_000) / 10_000;
+
+/**
+ * Where two opaque images over the same background are covered (a channel more than 16 from the background), and the
+ * share of pixels where they disagree: a dense mix of colours differs pixel by pixel even where both cover the same.
+ */
+function coverage(a: Uint8Array, b: Uint8Array, background: readonly number[]): { a: number; b: number; disagree: number } {
+  const bg = background.map((c) => Math.round(c * 255));
+  const covered = (image: Uint8Array, i: number) => [0, 1, 2].some((c) => Math.abs(image[i + c] - bg[c]) > 16);
+  let inA = 0;
+  let inB = 0;
+  let disagree = 0;
+  for (let i = 0; i < a.length; i += 4) {
+    const ca = covered(a, i);
+    const cb = covered(b, i);
+    if (ca) inA++;
+    if (cb) inB++;
+    if (ca !== cb) disagree++;
+  }
+  const pixels = a.length / 4;
+  return { a: share(inA, pixels), b: share(inB, pixels), disagree: share(disagree, pixels) };
+}
+
+/** The difference of two images once each 4 × 4 block is averaged: their colour as the eye takes it in from afar. */
+function blockDifference(a: Uint8Array, b: Uint8Array, block = 4): Difference {
+  const blocks = RASTER_SIZE / block;
+  const mean = (image: Uint8Array) => {
+    const out = new Uint8Array(blocks * blocks * 4);
+    for (let by = 0; by < blocks; by++) {
+      for (let bx = 0; bx < blocks; bx++) {
+        for (let c = 0; c < 4; c++) {
+          let sum = 0;
+          for (let y = 0; y < block; y++) for (let x = 0; x < block; x++) sum += image[((by * block + y) * RASTER_SIZE + bx * block + x) * 4 + c];
+          out[(by * blocks + bx) * 4 + c] = Math.round(sum / (block * block));
+        }
+      }
+    }
+    return out;
+  };
+  return difference(mean(a), mean(b));
+}
+
+/** The composition S16 first had (§5.16), for the record: each 2 × 2 block averaged, premultiplied. */
+function averaged(children: readonly RasterImages[]): Uint8Array {
+  const size = RASTER_SIZE;
+  const half = size / 2;
+  const colour = new Uint8Array(size * size * 4);
+  children.forEach((images, child) => {
+    const left = (child & 1) * half;
+    const top = (child >> 1) === 1 ? 0 : half;
+    for (let y = 0; y < half; y++) {
+      for (let x = 0; x < half; x++) {
+        const a = (2 * y * size + 2 * x) * 4;
+        const quad = [a, a + 4, a + size * 4, a + size * 4 + 4];
+        for (let c = 0; c < 4; c++) colour[((top + y) * size + left + x) * 4 + c] = (quad.reduce((sum, at) => sum + images.colour[at + c], 0) + 2) >> 2;
+      }
+    }
+  });
+  return colour;
+}
+
 /**
  * S16's comparison (PRD §5.16): a synthetic survey filling one node's square (`?n=` entities, default 100,000, at
- * `?level=`, default 11), drawn three ways at the zoom where the view switches between a raster and what lies under
+ * `?level=`, default 11; `?pointSize=` for the point symbols), drawn three ways at the zoom where the view switches between a raster and what lies under
  * it: from the vectors directly, as its raster drawn from the vectors, and as its raster composed from its four
  * children. Each raster is laid over the background as the view would. The differences, and the layer image's
  * coverage, are on `window.__rasterResult`.
@@ -86,6 +148,8 @@ export default class RasterBenchComponent {
     try {
       const count = Number(this.params.get('n') ?? 100_000);
       const level = Number(this.params.get('level') ?? 11);
+      // `?pointSize=` draws the point symbols at that many pixels (9 by default), to tell their share of a difference.
+      const options = this.params.has('pointSize') ? { pointSize: Number(this.params.get('pointSize')) } : {};
       const side = 2 ** level;
       // A node's square, near the synthetic survey's usual place: the index counts from -2^39.
       const node: CellNode = { level, ix: Math.floor((150_000 + 2 ** 39) / side), iy: Math.floor((170_000 + 2 ** 39) / side) };
@@ -98,7 +162,7 @@ export default class RasterBenchComponent {
       this.status.set('Drawing');
       const view = { x: (minX + maxX) / 2, y: (minY + maxY) / 2, pixel: side / RASTER_SIZE };
       const atlas = new GlyphAtlas();
-      const vectorRenderer = new Renderer(new OffscreenCanvas(RASTER_SIZE, RASTER_SIZE), atlas);
+      const vectorRenderer = new Renderer(new OffscreenCanvas(RASTER_SIZE, RASTER_SIZE), atlas, options);
       vectorRenderer.impostorsEnabled = false;
       vectorRenderer.setScene(buildScene(document, { glyphs: atlas }, entities));
       vectorRenderer.setView(view);
@@ -106,7 +170,7 @@ export default class RasterBenchComponent {
       const vectors = vectorRenderer.readFrame();
       vectorRenderer.dispose();
 
-      const drawer = new RasterDrawer();
+      const drawer = new RasterDrawer(options);
       drawer.setEntities(document, entities);
       const fromVectors = drawer.draw(node);
       const children = [0, 1, 2, 3].map((child) => drawer.draw(childNode(node, child)));
@@ -116,6 +180,7 @@ export default class RasterBenchComponent {
       const background = BACKGROUND.dark;
       const shownFromVectors = compositeRaster(fromVectors.colour, background);
       const shownComposed = compositeRaster(composed.colour, background);
+      const shownAveraged = compositeRaster(averaged(children), background);
       const diffImage = new Uint8Array(vectors.length);
       for (let i = 0; i < vectors.length; i += 4) {
         const d = Math.max(...[0, 1, 2].map((c) => Math.abs(shownComposed[i + c] - vectors[i + c])));
@@ -150,6 +215,17 @@ export default class RasterBenchComponent {
         primitives: fromVectors.primitives,
         fromVectorsVersusVectors: difference(shownFromVectors, vectors),
         composedVersusVectors: difference(shownComposed, vectors),
+        // Where each covers, against the vectors; and the colour over 4 × 4 blocks. The averaged composition is the one
+        // S16 first had, for the record.
+        coverage: {
+          composed: coverage(vectors, shownComposed, background),
+          averaged: coverage(vectors, shownAveraged, background),
+        },
+        blocks: {
+          fromVectors: blockDifference(shownFromVectors, vectors),
+          composed: blockDifference(shownComposed, vectors),
+          averaged: blockDifference(shownAveraged, vectors),
+        },
         // Of the pixels at least half covered in colour, the share the layer image names a layer for.
         layerCoverage: covered === 0 ? null : Math.round((withLayer / covered) * 10_000) / 10_000,
       };

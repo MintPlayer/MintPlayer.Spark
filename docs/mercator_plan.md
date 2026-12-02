@@ -843,9 +843,45 @@ on master: #730 (Stage 0), then #732 (Stage 1); a later stage joins it on top (P
   - The comparison: a composed raster halves line widths and point symbols (37 % of pixels off), so a child drawn for
     composition gets doubled pixel sizes.
   - Chosen: T = 4,096, R = 16T, B = 262,144, lossless WebP.
+- **2026-12-02, S16's counts in primitives and its composition (PRD §5.16):**
+  - My "doubled pixel sizes" answer was wrong. The synthetic node's children are kept rasters, drawn at their own
+    size, so the doubling could not reach them. Reverted before it was committed.
+  - Composition: each 2×2 block's pixels are laid over each other instead of averaged, so a one-pixel line stays one
+    pixel at every composed level.
+    - TDD: 3 tests red first (a line kept whole, the coverage and colour of the laying over, the margin), then green.
+    - The comparison page gained coverage and 4×4-block measures, and the averaged composition beside the new one.
+      Laying over is closer on every measure; the point symbols are most of what remains.
+  - The margin: a cell is drawn into every square it comes within `rasterMargin` pixels of.
+  - Counts in primitives:
+    - `importMeasure` counts in the walk that takes the box;
+    - `BlockBoxes` keeps each block's count;
+    - the index entry has `ENTRY_PRIMITIVES`, the manifest's cell `primitives`, and the plan counts them;
+    - the raster stats set `countedPrimitives` beside the scenes' own count.
+    - The two counting tests were written after the code, not red first.
+  - A defect found on the way: a block whose own entity waited for a later block gave the INSERTs met meanwhile a box
+    that was not whole. It now waits as well (`BlockBoxes.wait`/`settled`).
+  - The dev server served a 404 for the worker's bundle again after a rebuild, this time with the worker changed too.
+    Restarting the host fixed it.
+- **2026-12-02, S16's batching measured, a hang found and fixed, and the server's side (PRD §5.16):**
+  - On the DWG, counting primitives turned one batch into 106 (47.6 s). Packing consecutive subtrees by what they
+    load brought it to 29 batches (23.1 s), the largest a single unit of 395,779.
+  - The DXF hung after the cells.
+    - Paused over CDP, its worker was loading one batch of the whole drawing into a partial document: a 1,370 MB heap,
+      still loading after 30 minutes.
+    - The cause: a stray entity across the origin made the top node the root. At level 39 the margin is 10¹⁰ units,
+      so the stray quadrant's node drew every cell.
+    - Fixed: a node whose margin would load more than B draws what its box reaches. Its test went red first.
+    - The DXF again: 49 batches, the pass 102.7 s, the heap at 112 MB.
+  - The first DXF attempt was lost to my own client edits: the dev server reloaded the page mid-run. Since then I make
+    no client edit while a bench runs.
+  - The server's side: `DrawingRaster`, the `raster:` parts and their refusals, the index in the load, the image
+    endpoint, deletes by generation and with the drawing, the cells' primitives, and the route snapshot. The client
+    sends the parts, and the import draws with the chosen limits.
+    - Mercator.Tests: 39 of 39 pass.
+    - The server's tests were written before its code, but not run red: the running host locked the build.
 - **NEXT:**
-  - Me: S16's counts in primitives and the doubled pixel sizes, measured again; then the raster parts on the server;
-    then S17's viewer. The drawing list's upload comes with the drawing list (Stage 1, below).
+  - Me: S16's redraw after a save, then S17's viewer. The drawing list's upload comes with the drawing list (Stage 1,
+    below).
   - The owner: S13 and S14 on a phone, when they're ready.
 
 - **NEXT (2026-12-02, before D33):**
@@ -1102,11 +1138,17 @@ on master: #730 (Stage 0), then #732 (Stage 1); a later stage joins it on top (P
           (PRD §5.16: T = 4,096, R = 16T, B = 262,144, lossless WebP);
     - [x] a synthetic drawing's raster and vectors side by side at the switch zoom, with their pixel difference
           (`/lab/rasters`: from the vectors 0 % off, composed 37 % off);
-    - [ ] counts in primitives, not entities: counted at import with each entity's box, an INSERT adding its block's;
-          the cells carry them, and the plan, the batches and the manifest use them (D33 amended);
-    - [ ] a child drawn for its parent's composition with its pixel sizes doubled (×2^k under k composed levels); the
-          comparison run again, at a density a raster has (just over T, and near R);
-    - [ ] the upload parts, the server's storage and the redraw after a save;
+    - [x] counts in primitives, not entities: counted at import with each entity's box, an INSERT adding its block's;
+          the cells carry them, and the plan, the batches and the manifest use them (D33 amended); batches packed
+          by what they load; a node whose margin would load more than B draws what its box reaches (PRD §5.16);
+    - [x] a composed pixel lays its four over each other, so a line keeps its pixel (averaging faded it by half per
+          level); a cell drawn into every square within `rasterMargin` pixels; the comparison run again, with coverage
+          and 4×4-block measures, at 100,000 and at 40,000 entities (just over R) (PRD §5.16);
+    - [x] the upload parts and the server's storage: `raster:` parts checked by their magic bytes, `DrawingRaster`
+          with its two images by generation, the index in the load, `GET …/rasters/{generation}/{raster}/{image}`,
+          the cells' primitives on the server; the import draws at T = 4,096, R = 65,536, B = 262,144 with a
+          progress phase of its own (PRD §5.16, "The server's side");
+    - [ ] the redraw after a save: the rasters of the nodes a save touched, drawn again and saved with it;
   - [ ] **S17**, the viewer by tiles: a raster or vectors per tile, cells loaded for the view, and the OPFS cache.
 - [ ] Point symbols at a fixed screen size, 0.25rem by default and set per style (D16, Q24). Seen on `/lab/render`
       (2026-11-29): the whole 1M drawing read as one solid field. At 0.25rem it is still dense, and that is accepted.

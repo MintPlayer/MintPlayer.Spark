@@ -20,7 +20,7 @@ export interface StreamImportRequest {
 }
 
 /**
- * A raster over `t` entities is kept, one over `r` is composed from its children, a batch holds at most `b` (§5.16).
+ * A raster over `t` primitives is kept, one over `r` is composed from its children, a batch holds at most `b` (§5.16).
  * `verify` decodes the first few kept rasters again and compares them with what was drawn.
  */
 export interface RasterLimits {
@@ -39,9 +39,15 @@ export interface RasterStats {
   composed: number;
   forComposition: number;
   batches: number;
-  largestBatchEntities: number;
+  /** The primitives of the largest batch's cells, as the import counted them. */
+  largestBatchPrimitives: number;
   /** The entities the batches loaded together: a cell that reaches several batches' squares loads with each. */
   loadedEntities: number;
+  /**
+   * The primitives of the batches' cells as the import counted them, to set beside `primitives`, what their scenes held
+   * (a fill counts its vertices here and its triangles there).
+   */
+  countedPrimitives: number;
   /** The blocks' cells, loaded with every batch (an INSERT draws its block). */
   blockCells: number;
   blockEntities: number;
@@ -102,7 +108,7 @@ export type StreamImportResponse =
       headChunks: number;
       headBytes: number;
       chunkDepth: number;
-      // Entities whose box waited for a block defined after them.
+      // Entities whose box and count waited for a block defined after them, or for one whose own entities waited.
       fixups: number;
       external: boolean;
       errors: number;
@@ -139,6 +145,8 @@ export interface ImportManifestCell {
   pack: number | null;
   key: string;
   entities: number;
+  /** What its entities draw (§5.16): segments, arcs, points, glyphs and fill vertices, an INSERT's block's included. */
+  primitives: number;
   bytes: number;
   gzipBytes: number;
   at: number;
@@ -154,7 +162,8 @@ export interface ImportManifestChunk {
 
 /**
  * What a kept import left in OPFS for the upload (`manifest.json`): beside it, `head.json` (the head's own members),
- * `chunks` (the head's chunks, one after another) and `cells` (each cell's records, gzip'd, one after another).
+ * `chunks` (the head's chunks, one after another), `cells` (each cell's records, gzip'd, one after another) and, when
+ * any node draws over T primitives, `rasters` (each raster's two images, one after another, §5.16).
  */
 export interface ImportManifest {
   format: 'dwg' | 'dxf';

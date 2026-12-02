@@ -2,27 +2,35 @@ import { cellBounds, childNode, FLOOR_LEVEL, ROOT, type CellNode } from './cells
 
 /**
  * The rasters of a layout's tree (D33, PRD §5.16, S16). A raster is its node's square, 2^ℓ units from a multiple of
- * 2^ℓ, at RASTER_SIZE pixels. A node's count is the entities of the cells in its subtree. A node over T has a stored
- * raster. One over at most R is drawn from the vectors: every cell whose box reaches its square, its subtree's, its
- * ancestors' and any loose neighbour's. A bigger one is its four children's images, each scaled to half; a child at or
- * under T is then drawn for that only.
+ * 2^ℓ, at RASTER_SIZE pixels. A node's count is the primitives of the cells in its subtree: what a frame draws, an
+ * INSERT's block included. A node over T has a stored raster. One over at most R is drawn from the vectors: every cell
+ * whose box reaches its square, its subtree's, its ancestors' and any loose neighbour's. A bigger one is its four
+ * children's images, each scaled to half; a child at or under T is then drawn for that only.
  */
 export const RASTER_SIZE = 256;
 
-/** A cell as the raster pass sees it: its node, its entities and the box they reach (null for none). */
+/** A cell as the raster pass sees it: its node, the primitives its entities draw and the box they reach (null for none). */
 export interface RasterCell {
   node: CellNode;
-  entities: number;
+  primitives: number;
   box: readonly [number, number, number, number] | null;
 }
 
 /** A node of the plan. */
 export interface RasterPlan {
   node: CellNode;
-  /** The entities of the cells in the node's subtree. */
+  /** The primitives of the cells in the node's subtree. */
   count: number;
-  /** The cells whose box reaches the node's square, as indices of the planner's input: what drawing it loads. */
+  /**
+   * The cells whose box comes within the margin of the node's square, as indices of the planner's input: what drawing
+   * it loads. Those its box reaches alone when the margin would load more than B.
+   */
   cells: number[];
+  /**
+   * The primitives of those cells: what drawing it from the vectors loads, the cells that reach in from its ancestors
+   * and neighbours included. A batch is bounded by it.
+   */
+  loaded: number;
   /** Over T: its raster is kept. At or under T, it is drawn only for its parent's composition. */
   stored: boolean;
   /** At most R: drawn from the vectors. Over R: composed from its children. */
@@ -35,14 +43,26 @@ export interface RasterPlan {
 }
 
 export interface RasterLimits {
-  /** A node over T entities has a raster. */
+  /** A node over T primitives has a raster. */
   t: number;
-  /** A raster over R entities is composed from its children. */
+  /** A raster over R primitives is composed from its children. */
   r: number;
+  /**
+   * How far past its box, in the raster's pixels, a cell draws: what is drawn in pixels (line widths, point symbols)
+   * reaches past an entity's box. A cell that comes this close to a square is drawn into it, so a point symbol on a
+   * seam shows on both sides. 0 when left out.
+   */
+  margin?: number;
+  /**
+   * The most a node loads through its margin (B, §5.16). Over it, the node draws only the cells its box reaches. The
+   * margin can bring in far more than the node's own: a square much larger than the cells beside it comes within a
+   * few of its pixels of all of them. There, what crosses its seam is a pixel or two. Unbounded when left out.
+   */
+  b?: number;
 }
 
-const reaches = (box: RasterCell['box'], square: readonly number[]): boolean =>
-  box !== null && box[0] <= square[2] && box[2] >= square[0] && box[1] <= square[3] && box[3] >= square[1];
+const reaches = (box: RasterCell['box'], square: readonly number[], pad: number): boolean =>
+  box !== null && box[0] <= square[2] + pad && box[2] >= square[0] - pad && box[1] <= square[3] + pad && box[3] >= square[1] - pad;
 
 /**
  * The smallest node whose square holds every cell's box: the level a view of the whole drawing shows. Rasters start
@@ -93,10 +113,20 @@ function planNode(
   forParent: boolean,
 ): RasterPlan | null {
   const square = cellBounds(node);
-  const reaching = candidates.filter((i) => reaches(cells[i].box, square));
+  const pad = ((limits.margin ?? 0) * (square[2] - square[0])) / RASTER_SIZE;
+  // What reaches with the margin is what its children choose from: their squares lie within it, and their margins are
+  // half of it.
+  const reaching = candidates.filter((i) => reaches(cells[i].box, square, pad));
+  const sum = (list: readonly number[]) => list.reduce((total, i) => total + cells[i].primitives, 0);
+  let drawn = reaching;
+  let loaded = sum(reaching);
+  if (limits.b !== undefined && loaded > limits.b && pad > 0) {
+    drawn = reaching.filter((i) => reaches(cells[i].box, square, 0));
+    loaded = sum(drawn);
+  }
   // Nothing reaches: blank. A child with no entities of its own may still show a neighbour's.
-  if (reaching.length === 0) return null;
-  const count = reaching.reduce((sum, i) => sum + (inSubtree(nodes[i], node) ? cells[i].entities : 0), 0);
+  if (drawn.length === 0) return null;
+  const count = reaching.reduce((total, i) => total + (inSubtree(nodes[i], node) ? cells[i].primitives : 0), 0);
   const stored = count > limits.t;
   if (!stored && !forParent) return null;
   const fromVectors = count <= limits.r || node.level <= FLOOR_LEVEL;
@@ -107,7 +137,7 @@ function planNode(
       children.push(plan);
     }
   }
-  return { node, count, cells: reaching, stored, fromVectors, children };
+  return { node, count, cells: drawn, loaded, stored, fromVectors, children };
 }
 
 /** Every stored raster of a plan, parents before children. */
@@ -124,33 +154,54 @@ export interface RasterImages {
 }
 
 /**
- * A batch of the pass: the subtree of `root`, which holds at most B entities (or is drawn from the vectors anyway).
- * `drawn` are its nodes drawn from the vectors, children before parents; `cells` every cell that reaches one of them.
+ * A batch of the pass: consecutive subtrees, depth first, that load at most B primitives together (or one drawn from
+ * the vectors, which is drawn whole anyway). `drawn` are their nodes drawn from the vectors, children before parents;
+ * `cells` every cell that reaches one of them.
  */
 export interface RasterBatch {
-  root: RasterPlan;
+  roots: RasterPlan[];
   drawn: RasterPlan[];
   cells: number[];
 }
 
-/** The batches of a plan, depth first: memory follows B, not the drawing. Above them the pass only composes. */
+/**
+ * The batches of a plan, depth first: memory follows B, not the drawing. Above them the pass only composes. A batch is
+ * bounded by what it loads (`loaded`, which counts a cell that reaches several of its subtrees more than once, so it
+ * errs high). The subtrees under a node that loads more than B are packed into batches up to B, so each batch, which
+ * opens the head and loads every block again, carries as much as it may: the corpus's DWG drew 106 batches of a
+ * subtree each, 27 s of loading.
+ */
 export function rasterBatches(plan: RasterPlan, b: number): RasterBatch[] {
-  const batches: RasterBatch[] = [];
+  // The subtrees a batch can take whole, depth first.
+  const units: RasterPlan[] = [];
   const visit = (node: RasterPlan): void => {
-    if (node.fromVectors || node.count <= b) {
-      const drawn: RasterPlan[] = [];
-      const collect = (at: RasterPlan): void => {
-        for (const child of at.children) if (child !== null) collect(child);
-        if (at.fromVectors) drawn.push(at);
-      };
-      collect(node);
-      const cells = [...new Set(drawn.flatMap((at) => at.cells))].sort((x, y) => x - y);
-      batches.push({ root: node, drawn, cells });
-      return;
-    }
-    for (const child of node.children) if (child !== null) visit(child);
+    if (node.fromVectors || node.loaded <= b) units.push(node);
+    else for (const child of node.children) if (child !== null) visit(child);
   };
   visit(plan);
+
+  const batches: RasterBatch[] = [];
+  let roots: RasterPlan[] = [];
+  let count = 0;
+  const close = (): void => {
+    if (roots.length === 0) return;
+    const drawn: RasterPlan[] = [];
+    const collect = (at: RasterPlan): void => {
+      for (const child of at.children) if (child !== null) collect(child);
+      if (at.fromVectors) drawn.push(at);
+    };
+    for (const root of roots) collect(root);
+    const cells = [...new Set(drawn.flatMap((at) => at.cells))].sort((x, y) => x - y);
+    batches.push({ roots, drawn, cells });
+    roots = [];
+    count = 0;
+  };
+  for (const unit of units) {
+    if (count + unit.loaded > b) close();
+    roots.push(unit);
+    count += unit.loaded;
+  }
+  close();
   return batches;
 }
 
@@ -224,8 +275,14 @@ export async function runRasterPlan(plan: RasterPlan, b: number, host: RasterHos
 
 /**
  * A composed raster: each child's image scaled to half into its quadrant (child bit 0 east, bit 1 north; rows run from
- * the top, so the north children fill the top half). Colour averages each 2×2 block, premultiplied. A layer pixel takes
- * the first of its four that holds a layer: an id cannot be averaged.
+ * the top, so the north children fill the top half). A layer pixel takes the first of its four that holds a layer: an
+ * id cannot be averaged.
+ *
+ * The colour lays each 2×2 block's four pixels over each other, as four spots of the parent's pixel size (§5.16): the
+ * pixel is covered 1 − Π(1 − aᵢ), in the mean colour of what covers it. A line one pixel wide covers half of each block
+ * it crosses, so it stays a whole pixel, as the parent drawn from the vectors draws it; averaging would halve it at each
+ * composed level, and a large drawing's top would fade to nothing. What is drawn at a size in pixels and is larger
+ * than one (a point symbol) still comes out at half its size.
  */
 export function composeRaster(children: readonly (RasterImages | null)[], size = RASTER_SIZE): RasterImages {
   const colour = new Uint8Array(size * size * 4);
@@ -241,8 +298,19 @@ export function composeRaster(children: readonly (RasterImages | null)[], size =
         const out = ((top + y) * size + left + x) * 4;
         const a = ((2 * y) * size + 2 * x) * 4;
         const quad = [a, a + 4, a + size * 4, a + size * 4 + 4];
-        for (let c = 0; c < 4; c++) {
-          colour[out + c] = (images.colour[quad[0] + c] + images.colour[quad[1] + c] + images.colour[quad[2] + c] + images.colour[quad[3] + c] + 2) >> 2;
+        let uncovered = 1;
+        let alphas = 0;
+        for (const at of quad) {
+          uncovered *= 1 - images.colour[at + 3] / 255;
+          alphas += images.colour[at + 3];
+        }
+        if (alphas !== 0) {
+          const alpha = (1 - uncovered) * 255;
+          for (let c = 0; c < 3; c++) {
+            const sum = images.colour[quad[0] + c] + images.colour[quad[1] + c] + images.colour[quad[2] + c] + images.colour[quad[3] + c];
+            colour[out + c] = Math.round((sum / alphas) * alpha);
+          }
+          colour[out + 3] = Math.round(alpha);
         }
         const taken = quad.find((at) => images.layer[at + 2] !== 0);
         if (taken !== undefined) layer.set(images.layer.subarray(taken, taken + 4), out);

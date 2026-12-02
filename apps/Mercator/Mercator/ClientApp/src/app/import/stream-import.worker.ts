@@ -20,6 +20,7 @@ import {
   ENTRY_LENGTH,
   ENTRY_OFFSET,
   ENTRY_OWNER,
+  ENTRY_PRIMITIVES,
   EntryStats,
   PACKED_BLOCK_BYTES,
   ROOT,
@@ -30,7 +31,7 @@ import {
   chunkHead,
   childOf,
   descend,
-  importBounds,
+  importMeasure,
   packBlocks,
   type CellNode,
   type PendingBlock,
@@ -253,11 +254,12 @@ interface Owner {
 
 const isLayout = (record: BlockRecord) => /^\*(model|paper)_space/i.test(record.name);
 
-/** An entity whose box waited for blocks defined after it. */
+/** An entity whose box and count waited for blocks defined after it, or not yet whole. */
 interface Fixup {
   entry: number;
   owner: Owner;
   box: [number, number, number, number] | null;
+  primitives: number;
   pending: PendingBlock[];
   done: boolean;
 }
@@ -282,6 +284,7 @@ class CellWriter {
     for (const i of order) total += entries[i * ENTRY + ENTRY_LENGTH];
     const bytes = new Uint8Array(total);
     const box = new BoundsSink();
+    let primitives = 0;
     let position = 0;
     // Runs of records that lie together in the spool are read at once.
     let runStart = -1;
@@ -291,6 +294,7 @@ class CellWriter {
       const e = i * ENTRY;
       box.add(entries[e], entries[e + 1]);
       box.add(entries[e + 2], entries[e + 3]);
+      primitives += entries[e + ENTRY_PRIMITIVES];
       const offset = entries[e + ENTRY_OFFSET];
       const length = entries[e + ENTRY_LENGTH];
       if (runStart >= 0 && runStart + runLength === offset) {
@@ -305,7 +309,17 @@ class CellWriter {
     }
     if (runStart >= 0) readFully(this.spool.handle, bytes.subarray(runAt, runAt + runLength), runStart);
     this.readMs += performance.now() - started;
-    const cell: ImportManifestCell = { owner, pack, key, entities: order.length, bytes: total, gzipBytes: 0, at: 0, box: box.bounds() };
+    const cell: ImportManifestCell = {
+      owner,
+      pack,
+      key,
+      entities: order.length,
+      primitives,
+      bytes: total,
+      gzipBytes: 0,
+      at: 0,
+      box: box.bounds(),
+    };
     this.entities += order.length;
     this.onWrite();
     this.inFlight.push({ cell, packed: gzip(bytes) });
@@ -515,7 +529,7 @@ class StreamingImport {
     for (const [key, value] of this.encoder.entity(entity, place)) text += `${JSON.stringify([key, value])}\n`;
     const [offset, length] = this.spool.appendText(text);
     const pending: PendingBlock[] = [];
-    const box = importBounds(entity, this.context!, this.blocks, pending);
+    const { box, primitives } = importMeasure(entity, this.context!, this.blocks, pending);
     let owner = this.ownerOf.get(record);
     if (owner === undefined) {
       owner = {
@@ -531,7 +545,11 @@ class StreamingImport {
     }
     owner.count++;
     owner.bytes += length;
-    if (!owner.layout) this.blocks.add(record, box);
+    if (!owner.layout) {
+      this.blocks.add(record, box, primitives);
+      // Until this entity is settled, the block's box and count are not whole: an INSERT of it waits as well.
+      if (pending.length > 0) this.blocks.wait(record);
+    }
     const entry = this.entry;
     entry[0] = box?.[0] ?? NaN;
     entry[1] = box?.[1] ?? NaN;
@@ -540,7 +558,8 @@ class StreamingImport {
     entry[ENTRY_OFFSET] = offset;
     entry[ENTRY_LENGTH] = length;
     entry[ENTRY_OWNER] = owner.number;
-    if (pending.length > 0) this.fixups.push({ entry: this.index.count, owner, box, pending, done: false });
+    entry[ENTRY_PRIMITIVES] = primitives;
+    if (pending.length > 0) this.fixups.push({ entry: this.index.count, owner, box, primitives, pending, done: false });
     this.index.push(entry, 0);
   }
 
@@ -568,8 +587,9 @@ class StreamingImport {
     return this.head;
   }
 
-  // The boxes that waited for blocks defined after them, now that every block's box is known. A block's own waiting
-  // entities are settled before its box is used; a block that reaches itself is cut where it does.
+  // The boxes and counts that waited for blocks defined after them, or not whole yet, now that every block is known. A
+  // block's own waiting entities are settled before its box and count are used; a block that reaches itself is cut where
+  // it does.
   private resolveFixups(): void {
     if (this.fixups.length === 0) return;
     const byOwner = new Map<BlockRecord, Fixup[]>();
@@ -583,6 +603,7 @@ class StreamingImport {
       if (visited.has(record)) return;
       visited.add(record);
       for (const fixup of byOwner.get(record) ?? []) settle(fixup);
+      this.blocks.settled(record);
     };
     const settle = (fixup: Fixup) => {
       if (fixup.done) return;
@@ -592,15 +613,19 @@ class StreamingImport {
         sink.add(fixup.box[0], fixup.box[1]);
         sink.add(fixup.box[2], fixup.box[3]);
       }
+      // The pending blocks' primitives: the entity's own were counted, and added to its block, when it was met.
+      let added = 0;
       for (const pending of fixup.pending) {
         settleBlock(pending.record);
         const box = this.blocks.boxOf(pending.record);
         if (box !== undefined) addBoxThrough(sink, box, pending.matrix);
+        added += this.blocks.primitivesOf(pending.record);
       }
       const box = sink.bounds();
-      if (!fixup.owner.layout) this.blocks.add(fixup.owner.record, box);
+      if (!fixup.owner.layout) this.blocks.add(fixup.owner.record, box, added);
       const values = new Float64Array(box ?? [NaN, NaN, NaN, NaN]);
       writeFully(this.index.file.handle, new Uint8Array(values.buffer), fixup.entry * ENTRY * 8);
+      writeFully(this.index.file.handle, new Uint8Array(new Float64Array([fixup.primitives + added]).buffer), (fixup.entry * ENTRY + ENTRY_PRIMITIVES) * 8);
     };
     for (const fixup of this.fixups) settle(fixup);
     this.index.restat();

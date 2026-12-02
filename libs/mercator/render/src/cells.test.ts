@@ -16,7 +16,7 @@ import {
   cellKey,
   childNode,
   childOf,
-  importBounds,
+  importMeasure,
   packBlocks,
 } from './cells';
 import { DrawContext, entityBounds } from './draw';
@@ -188,7 +188,7 @@ describe('an import\'s boxes', () => {
     const blocks = new BlockBoxes();
     blocks.add(d.block, entityBounds(d.line, d.context));
     const pending: PendingBlock[] = [];
-    const box = importBounds(d.insert, d.context, blocks, pending)!;
+    const box = importMeasure(d.insert, d.context, blocks, pending).box!;
     expect(pending).toEqual([]);
     // The block's box [1, 0]–[3, 1], from its base point (1, 0), scaled by 2 and turned a quarter: [X - 2, Y]–[X, Y + 4].
     expect(box[0]).toBeCloseTo(X - 2, 9);
@@ -206,7 +206,33 @@ describe('an import\'s boxes', () => {
   it('note a block not met yet', () => {
     const d = drawing();
     const pending: PendingBlock[] = [];
-    expect(importBounds(d.insert, d.context, new BlockBoxes(), pending)).toBeNull();
+    expect(importMeasure(d.insert, d.context, new BlockBoxes(), pending)).toEqual({ box: null, primitives: 0 });
     expect(pending.map((p) => p.record)).toEqual([d.block]);
+  });
+
+  it('count what an entity draws, an INSERT its block\'s count once per row and column (§5.16)', () => {
+    const d = drawing();
+    const blocks = new BlockBoxes();
+    const line = importMeasure(d.line, d.context, blocks, []);
+    expect(line.primitives).toBe(1);
+    blocks.add(d.block, line.box, line.primitives);
+    blocks.add(d.block, line.box, line.primitives);
+    expect(importMeasure(d.insert, d.context, blocks, []).primitives).toBe(2);
+    d.insert.rowCount = 2;
+    d.insert.columnCount = 3;
+    expect(importMeasure(d.insert, d.context, blocks, []).primitives).toBe(12);
+  });
+
+  it('make an INSERT wait for a block whose own entities wait for another, until it is settled', () => {
+    const d = drawing();
+    const blocks = new BlockBoxes();
+    blocks.add(d.block, entityBounds(d.line, d.context), 1);
+    // One of the block's entities waits for a block defined after it: its box and count are not whole yet.
+    blocks.wait(d.block);
+    const pending: PendingBlock[] = [];
+    expect(importMeasure(d.insert, d.context, blocks, pending).box).toBeNull();
+    expect(pending.map((p) => p.record)).toEqual([d.block]);
+    blocks.settled(d.block);
+    expect(importMeasure(d.insert, d.context, blocks, []).primitives).toBe(1);
   });
 });

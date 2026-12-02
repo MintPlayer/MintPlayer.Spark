@@ -120,6 +120,23 @@ internal sealed partial class GetCellEndpoint : IGetEndpoint
 }
 
 /// <summary>
+/// <c>GET /api/mercator/drawings/{key}/rasters/{generation}/{raster}/{image}</c>: one of a raster's images, <c>colour</c>
+/// or <c>layer</c>, as stored (D33, §5.16).
+/// </summary>
+[MemberOf<MercatorDrawingsGroup>]
+internal sealed partial class GetRasterEndpoint : IGetEndpoint
+{
+    public static string Path => "/{key}/rasters/{generation}/{raster}/{image}";
+    [RouteParam] public string Key { get; set; } = "";
+    [RouteParam] public string Generation { get; set; } = "";
+    [RouteParam] public string Raster { get; set; } = "";
+    [RouteParam] public string Image { get; set; } = "";
+    [Inject] private readonly DrawingService drawings;
+
+    public Task<IResult> HandleAsync(HttpContext httpContext) => drawings.GetRasterAsync(Key, Generation, Raster, Image, httpContext.RequestAborted);
+}
+
+/// <summary>
 /// <c>GET /api/mercator/drawings/{key}/live</c>: a WebSocket that receives every saved batch of operations on the
 /// drawing (D4, S3). Spark's middleware refuses a cross-origin upgrade; the owner check is the same as for a load.
 /// </summary>

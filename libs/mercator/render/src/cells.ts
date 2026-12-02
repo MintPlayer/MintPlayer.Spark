@@ -1,5 +1,5 @@
 import type { BlockRecord, Entity } from '@mintplayer/mercator-cad';
-import { BoundsSink, type DrawContext, type Matrix, entityBounds } from './draw';
+import { BoundsSink, type DrawContext, type Matrix, type Vec2, entityBounds } from './draw';
 
 // D33's cells (docs/mercator_PRD.md §5.11): the entities of each block record live in the cells of a loose quadtree
 // over a fixed grid in drawing units. A node at level ℓ covers 2^ℓ units from a multiple of 2^ℓ, so a cell's key needs
@@ -67,12 +67,13 @@ export function childOf(minX: number, minY: number, maxX: number, maxY: number, 
 
 /**
  * An entry of the import's index, ENTRY numbers: the entity's box (minX, minY, maxX, maxY; NaN for none), then where its
- * records lie in the spool, their length in bytes, and its block record's number.
+ * records lie in the spool, their length in bytes, its block record's number, and the primitives it draws (§5.16).
  */
-export const ENTRY = 7;
+export const ENTRY = 8;
 export const ENTRY_OFFSET = 4;
 export const ENTRY_LENGTH = 5;
 export const ENTRY_OWNER = 6;
+export const ENTRY_PRIMITIVES = 7;
 
 /** What a split needs to know of a node's entries, gathered as they go by. */
 export class EntryStats {
@@ -186,15 +187,19 @@ export function packBlocks(blocks: readonly { block: number; bytes: number }[]):
 }
 
 /**
- * The boxes of the block records whose entities an import has met, in each block's own units. An INSERT's box takes its
- * block's box through its transform (draw.ts's `DrawSink.block`); a block not met yet is noted, and the import works
- * the box out again once every block is known.
+ * The boxes of the block records whose entities an import has met, in each block's own units, and the primitives each
+ * draws. An INSERT's box takes its block's box through its transform (draw.ts's `DrawSink.block`), and its count adds
+ * the block's; a block not met yet is noted, and the import works both out again once every block is known. So is a
+ * block one of whose entities itself waits for a block: its box and count are not whole yet.
  */
 export class BlockBoxes {
   private readonly boxes = new Map<BlockRecord, [number, number, number, number]>();
+  private readonly primitives = new Map<BlockRecord, number>();
+  private readonly waiting = new Set<BlockRecord>();
 
-  /** Grows the block's box by an entity's. */
-  add(record: BlockRecord, box: readonly [number, number, number, number] | null): void {
+  /** Grows the block's box by an entity's, and its count by what the entity draws. */
+  add(record: BlockRecord, box: readonly [number, number, number, number] | null, primitives = 0): void {
+    if (primitives !== 0) this.primitives.set(record, (this.primitives.get(record) ?? 0) + primitives);
     if (box === null) return;
     const known = this.boxes.get(record);
     if (known === undefined) {
@@ -211,6 +216,26 @@ export class BlockBoxes {
   boxOf(record: BlockRecord): readonly [number, number, number, number] | undefined {
     return this.boxes.get(record);
   }
+
+  /** The primitives the block draws, its own INSERTs' blocks included. */
+  primitivesOf(record: BlockRecord): number {
+    return this.primitives.get(record) ?? 0;
+  }
+
+  /** One of the block's entities waits for a block: an INSERT of it waits too, until `settled`. */
+  wait(record: BlockRecord): void {
+    this.waiting.add(record);
+  }
+
+  /** The block's waiting entities are settled: its box and count are whole. */
+  settled(record: BlockRecord): void {
+    this.waiting.delete(record);
+  }
+
+  /** Whether an INSERT can take the block's box and count now. */
+  known(record: BlockRecord): boolean {
+    return this.boxes.has(record) && !this.waiting.has(record);
+  }
 }
 
 /** A block an entity draws through a matrix, whose box was not known when the entity's was taken. */
@@ -219,9 +244,21 @@ export interface PendingBlock {
   matrix: Matrix;
 }
 
-/** An entity's box during an import, its blocks taken by their boxes (D33). `pending` gets the blocks not met yet. */
-export function importBounds(entity: Entity, context: DrawContext, blocks: BlockBoxes, pending: PendingBlock[]): [number, number, number, number] | null {
-  return entityBounds(entity, context, new BlockBoundsSink(blocks, pending));
+/** An entity as the import measures it (D33): its box, and the primitives it draws, which the raster counts add up (§5.16). */
+export interface ImportMeasure {
+  box: [number, number, number, number] | null;
+  /** Segments, arcs, points, glyphs and fill vertices, a known block's included; a pending block's come later. */
+  primitives: number;
+}
+
+/**
+ * An entity's box and count during an import, its blocks taken by their boxes and counts (D33). `pending` gets the
+ * blocks not known yet.
+ */
+export function importMeasure(entity: Entity, context: DrawContext, blocks: BlockBoxes, pending: PendingBlock[]): ImportMeasure {
+  const sink = new BlockBoundsSink(blocks, pending);
+  const box = entityBounds(entity, context, sink);
+  return { box, primitives: sink.primitives };
 }
 
 /** Grows a box by another's, through a matrix: its four corners. */
@@ -231,15 +268,46 @@ export function addBoxThrough(sink: BoundsSink, box: readonly [number, number, n
   }
 }
 
+/** Takes the box and counts what is drawn, as the scene would draw it (a fill counts its vertices). */
 class BlockBoundsSink extends BoundsSink {
+  primitives = 0;
+
   constructor(private readonly blocks: BlockBoxes, private readonly pending: PendingBlock[]) {
     super();
   }
 
+  override segment(a: Vec2, b: Vec2): void {
+    this.primitives++;
+    super.segment(a, b);
+  }
+
+  override arc(center: Vec2, radius: number, start: number, sweep: number): void {
+    this.primitives++;
+    super.arc(center, radius, start, sweep);
+  }
+
+  override point(at: Vec2): void {
+    this.primitives++;
+    super.point(at);
+  }
+
+  override glyph(at: Vec2, height: number): void {
+    this.primitives++;
+    super.glyph(at, height);
+  }
+
+  override fill(loops: number[][]): void {
+    for (const loop of loops) this.primitives += loop.length / 2;
+    super.fill(loops);
+  }
+
   block(record: BlockRecord, matrix: Matrix): boolean {
-    const box = this.blocks.boxOf(record);
-    if (box === undefined) this.pending.push({ record, matrix });
-    else addBoxThrough(this, box, matrix);
+    if (!this.blocks.known(record)) {
+      this.pending.push({ record, matrix });
+    } else {
+      addBoxThrough(this, this.blocks.boxOf(record)!, matrix);
+      this.primitives += this.blocks.primitivesOf(record);
+    }
     return true;
   }
 }

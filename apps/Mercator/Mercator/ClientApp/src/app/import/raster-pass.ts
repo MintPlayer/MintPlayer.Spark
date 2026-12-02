@@ -7,6 +7,7 @@ import {
   cellNodeOf,
   planRasters,
   premultiply,
+  rasterMargin,
   runRasterPlan,
   storedRasters,
   type EncodedRaster,
@@ -17,7 +18,7 @@ import {
 import type { ImportManifestCell, ImportManifestRaster, RasterLimits, RasterStats } from './import.protocol';
 
 // The raster pass of the import (docs/mercator_PRD.md D33, §5.16, S16). After the cells, each layout's tree is planned
-// from the manifest's cells, and drawn in batches of at most B entities: each batch opens the head again as a partial
+// from the manifest's cells, and drawn in batches of at most B primitives: each batch opens the head again as a partial
 // document, loads every block's cells (an INSERT draws its block) and the batch's own, and draws its nodes on two
 // offscreen renderers. Composed rasters are put together from their children. Each kept raster's two images go into the
 // `rasters` file as lossless WebP (PNG where the browser writes no WebP).
@@ -76,8 +77,9 @@ export class RasterPass {
     composed: 0,
     forComposition: 0,
     batches: 0,
-    largestBatchEntities: 0,
+    largestBatchPrimitives: 0,
     loadedEntities: 0,
+    countedPrimitives: 0,
     blockCells: 0,
     blockEntities: 0,
     colourBytes: 0,
@@ -115,8 +117,8 @@ export class RasterPass {
     let at = performance.now();
     const plans = layouts
       .map((layout) => {
-        const cells: RasterCell[] = layout.cells.map((cell) => ({ node: cellNodeOf(cell.key), entities: cell.entities, box: cell.box }));
-        return { layout, plan: planRasters(cells, this.limits) };
+        const cells: RasterCell[] = layout.cells.map((cell) => ({ node: cellNodeOf(cell.key), primitives: cell.primitives, box: cell.box }));
+        return { layout, plan: planRasters(cells, { t: this.limits.t, r: this.limits.r, margin: rasterMargin(), b: this.limits.b }) };
       })
       .filter((p): p is { layout: RasterLayout; plan: RasterPlan } => p.plan !== null);
     stats.planMs = performance.now() - at;
@@ -146,14 +148,14 @@ export class RasterPass {
             at = performance.now();
             const partial = PartialDocument.open(this.head);
             partial.load(blockRecords);
-            let entities = 0;
+            let primitives = 0;
             for (const index of batch.cells) {
               const cell = layout.cells[index];
               partial.load(await this.readCell(cell));
-              entities += cell.entities;
+              primitives += cell.primitives;
+              stats.loadedEntities += cell.entities;
             }
-            stats.largestBatchEntities = Math.max(stats.largestBatchEntities, entities);
-            stats.loadedEntities += entities;
+            stats.largestBatchPrimitives = Math.max(stats.largestBatchPrimitives, primitives);
             const record = partial.document.blockRecords.entries().find((r) => r.handle === owner);
             if (!(record instanceof BlockRecord)) throw new Error(`The layout ${layout.handle} is not in the head.`);
             stats.loadMs += performance.now() - at;
@@ -161,9 +163,10 @@ export class RasterPass {
             const scene = drawer.setEntities(partial.document, record.entities);
             stats.sceneMs += performance.now() - at;
             // The scene's own counts: a frame draws whole 512 m tiles, so its count for a small square is not its own.
-            const primitives = scene.segments + scene.arcs + scene.points + scene.glyphs + scene.hatchTriangles;
-            stats.primitives += primitives;
-            if (scene.entities > 0) this.ratios.push(primitives / scene.entities);
+            const drawn = scene.segments + scene.arcs + scene.points + scene.glyphs + scene.hatchTriangles;
+            stats.primitives += drawn;
+            stats.countedPrimitives += primitives;
+            if (scene.entities > 0) this.ratios.push(drawn / scene.entities);
             return (node) => {
               const drawStarted = performance.now();
               const drawn = drawer.draw(node.node);

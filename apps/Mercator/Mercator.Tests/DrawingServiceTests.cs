@@ -145,13 +145,36 @@ public sealed class DrawingServiceTests : RavenSparkTestDriver
         return buffer.ToArray();
     }
 
+    /// <summary>A cell part; its primitives (§5.16) are three per entity, so a test can tell them from the entities.</summary>
     private static SparkUploadPart CellPart(string cell, long entities, double[]? box, params (string Handle, string Json)[] records)
-        => Part($"cell:{cell}", Gzip(records), JsonSerializer.SerializeToElement(new { entities, box }, JsonSerializerOptions.Web));
+        => Part($"cell:{cell}", Gzip(records), JsonSerializer.SerializeToElement(new { entities, primitives = 3 * entities, box }, JsonSerializerOptions.Web));
 
     private static SparkUploadPart ChunkPart(string chunk, params (string Handle, string Json)[] records)
         => Part($"chunk:{chunk}", Encoding.UTF8.GetBytes("{" + string.Join(",", records.Select(r => $"\"{r.Handle}\":{r.Json}")) + "}"), null);
 
     private static SparkUploadPart Part(string name, byte[] bytes, JsonElement? meta) => new(name, bytes.Length, meta, new MemoryStream(bytes));
+
+    /// <summary>The start of a WebP file (RIFF, its size, WEBP), then a byte to tell images apart: the server reads no further.</summary>
+    private static byte[] Webp(byte tag) => [.. "RIFF"u8, 6, 0, 0, 0, .. "WEBP"u8, tag, tag];
+
+    private static byte[] Png(byte tag) => [0x89, .. "PNG"u8, 0x0D, 0x0A, 0x1A, 0x0A, tag, tag];
+
+    /// <summary>A raster as an import sends it (§5.16): its colour image, then its layer image, back to back.</summary>
+    private static SparkUploadPart RasterPart(string raster, long count, byte[] colour, byte[] layer, string type = "image/webp")
+        => Part($"raster:{raster}", [.. colour, .. layer], JsonSerializer.SerializeToElement(new { count, colourBytes = colour.Length, type }, JsonSerializerOptions.Web));
+
+    /// <summary>One of a raster's images as the viewer fetches it: its bytes and its type.</summary>
+    private static async Task<(byte[] Bytes, string? Type)> RasterImageAsync(ServiceProvider sp, string key, string generation, string raster, string image)
+    {
+        using var scope = sp.CreateScope();
+        var result = await scope.ServiceProvider.GetRequiredService<DrawingService>().GetRasterAsync(key, generation, raster, image, default);
+        Status(result).Should().Be(200);
+        var context = new DefaultHttpContext { RequestServices = scope.ServiceProvider };
+        using var body = new AsyncOnlyStream();
+        context.Response.Body = body;
+        await result.ExecuteAsync(context);
+        return (body.ToArray(), context.Response.ContentType);
+    }
 
     /// <summary>A cell's records as the editor fetches them: the cell result's gzip'd body, inflated, by handle.</summary>
     private static async Task<Dictionary<string, JsonElement>> CellRecordsAsync(ServiceProvider sp, string key, string generation, string cell)
@@ -239,10 +262,13 @@ public sealed class DrawingServiceTests : RavenSparkTestDriver
         var head = (await session.LoadAsync<DrawingContent>($"DrawingContents/{key}"))!;
         var chunks = await session.Advanced.LoadStartingWithAsync<DrawingChunk>($"DrawingChunks/{key}/", pageSize: 4096);
         var cells = await session.Advanced.LoadStartingWithAsync<DrawingCell>($"DrawingCells/{key}/", pageSize: 4096);
+        var rasters = await session.Advanced.LoadStartingWithAsync<DrawingRaster>($"DrawingRasters/{key}/", pageSize: 4096);
         chunks.Concat<object>(cells).Should().AllSatisfy(d => (d is DrawingChunk c ? c.Generation : ((DrawingCell)d).Generation).Should().Be(head.Generation));
+        rasters.Should().AllSatisfy(r => r.Generation.Should().Be(head.Generation));
         chunks.Sum(c => c.Count).Should().Be(head.HeadRecords);
         cells.LongCount().Should().Be(head.Cells);
-        (head.Head.Length + chunks.Sum(c => (long)c.Json.Length) + cells.Sum(c => c.GzipBytes)).Should().Be(head.Bytes);
+        rasters.LongCount().Should().Be(head.Rasters);
+        (head.Head.Length + chunks.Sum(c => (long)c.Json.Length) + cells.Sum(c => c.GzipBytes) + rasters.Sum(r => r.ColourBytes + r.LayerBytes)).Should().Be(head.Bytes);
         chunks.Should().AllSatisfy(c => c.Key.Length.Should().Be(head.ChunkDepth));
         foreach (var chunk in chunks)
         {
@@ -621,6 +647,42 @@ public sealed class DrawingServiceTests : RavenSparkTestDriver
     }
 
     [Fact]
+    public async Task An_import_stores_its_rasters_and_cell_counts_and_the_drawing_lists_them()
+    {
+        var sp = Services(new User("users/1"));
+        var key = await CreateAsync(sp);
+        var import = await ImportAsync(sp, "users/1", key, 1);
+        const string low = "1F:12:134217728:134217728", high = "1F:13:67108864:67108864";
+
+        (await SendAsync(sp, import,
+            CellPart(low, 2, [0, 0, 4, 4], ("A1", """{"$t":"Line"}"""), ("A2", """{"$t":"Arc"}""")),
+            RasterPart(low, 5000, Webp(1), Webp(2)),
+            RasterPart(high, 20_000, Png(3), Png(4), "image/png"))).Should().BeNull();
+        // A retried batch stores the same raster again, and counts it once.
+        (await SendAsync(sp, import, RasterPart(low, 5000, Webp(1), Webp(2)))).Should().BeNull();
+        (await CommitImportAsync(sp, import)).Succeeded.Should().BeTrue();
+
+        var read = await ReadAsync(sp, key);
+        read.GetProperty("complete").GetBoolean().Should().BeTrue();
+        read.GetProperty("cells")[0].GetProperty("primitives").GetInt64().Should().Be(6);
+        var rasters = read.GetProperty("rasters").EnumerateArray().ToDictionary(r => r.GetProperty("raster").GetString()!);
+        rasters.Keys.Should().BeEquivalentTo([low, high]);
+        rasters[low].GetProperty("count").GetInt64().Should().Be(5000);
+        rasters[low].GetProperty("type").GetString().Should().Be("image/webp");
+        rasters[high].GetProperty("type").GetString().Should().Be("image/png");
+
+        var colour = await RasterImageAsync(sp, key, import.State!, low, "colour");
+        colour.Bytes.Should().Equal(Webp(1));
+        colour.Type.Should().Be("image/webp");
+        (await RasterImageAsync(sp, key, import.State!, low, "layer")).Bytes.Should().Equal(Webp(2));
+        (await RasterImageAsync(sp, key, import.State!, high, "layer")).Bytes.Should().Equal(Png(4));
+        Status(await Call(sp, s => s.GetRasterAsync(key, import.State!, low, "depth", default))).Should().Be(404);
+        Status(await Call(sp, s => s.GetRasterAsync(key, import.State!, "pack:0", "colour", default))).Should().Be(404);
+        // The totals count the rasters' bytes, and nothing of another generation is left.
+        await ChunkKeysAsync(key);
+    }
+
+    [Fact]
     public async Task An_import_refuses_parts_that_are_not_what_they_say()
     {
         var sp = Services(new User("users/1"));
@@ -633,12 +695,22 @@ public sealed class DrawingServiceTests : RavenSparkTestDriver
         (await Refusal(ChunkPart("a", (b, "{}")))).Should().Be("import.part");
         (await Refusal(ChunkPart("ab", (Handle("ab", 0), "{}")), ChunkPart("c", (Handle("c", 0), "{}")))).Should().Be("import.part");
         (await Refusal(ChunkPart("a", (a, "3")))).Should().Be("import.part");
-        (await Refusal(Part("cell:1F:0:0:0", Encoding.UTF8.GetBytes("[\"1\",{}]\n"), JsonSerializer.SerializeToElement(new { entities = 1 })))).Should().Be("import.part");
+        (await Refusal(Part("cell:1F:0:0:0", Encoding.UTF8.GetBytes("[\"1\",{}]\n"), JsonSerializer.SerializeToElement(new { entities = 1, primitives = 1 })))).Should().Be("import.part");
         (await Refusal(CellPart("1F:0:0:0", 2, null, ("1", "{}"), ("1", "{}")))).Should().Be("import.cell");
         (await Refusal(CellPart("1F:0:0:0", 1, null, ("1f", "{}")))).Should().Be("import.cell");
         (await Refusal(CellPart("1F:0:0:0", 1, [5, 0, 1, 1], ("1", "{}")))).Should().Be("import.part");
         (await Refusal(CellPart("nowhere", 1, null, ("1", "{}")))).Should().Be("import.part");
         (await Refusal(Part("rasters:0", [1, 2, 3], null))).Should().Be("import.part");
+        // A cell states its primitives (§5.16).
+        (await Refusal(Part("cell:1F:0:0:0", Gzip(("1", "{}")), JsonSerializer.SerializeToElement(new { entities = 1 })))).Should().Be("import.part");
+        // A raster is a tree node's, states its count, where its colour image ends and its type, and its images are that type.
+        (await Refusal(RasterPart("pack:0", 1, Webp(1), Webp(2)))).Should().Be("import.part");
+        (await Refusal(Part("raster:1F:0:0:0", [.. Webp(1), .. Webp(2)], null))).Should().Be("import.part");
+        (await Refusal(RasterPart("1F:0:0:0", -1, Webp(1), Webp(2)))).Should().Be("import.part");
+        (await Refusal(RasterPart("1F:0:0:0", 1, Webp(1), Webp(2), "image/gif"))).Should().Be("import.part");
+        (await Refusal(RasterPart("1F:0:0:0", 1, Png(1), Png(2)))).Should().Be("import.part");
+        (await Refusal(RasterPart("1F:0:0:0", 1, Webp(1), [1, 2, 3]))).Should().Be("import.part");
+        (await Refusal(Part("raster:1F:0:0:0", Webp(1), JsonSerializer.SerializeToElement(new { count = 1, colourBytes = 100, type = "image/webp" })))).Should().Be("import.part");
 
         // Chunks of another depth than the import's first are refused at its flush.
         (await Refusal(ChunkPart("a", (a, "{}")))).Should().BeNull();
@@ -651,7 +723,7 @@ public sealed class DrawingServiceTests : RavenSparkTestDriver
         var sp = Services(new User("users/1"));
         var key = await CreateAsync(sp);
         var import = await ImportAsync(sp, "users/1", key, 1);
-        (await SendAsync(sp, import, CellPart("pack:0", 1, null, ("1", "{}")))).Should().BeNull();
+        (await SendAsync(sp, import, CellPart("pack:0", 1, null, ("1", "{}")), RasterPart("1F:12:0:0", 5000, Webp(1), Webp(2)))).Should().BeNull();
 
         await Upload(sp, async h =>
         {
@@ -661,6 +733,7 @@ public sealed class DrawingServiceTests : RavenSparkTestDriver
         using (var session = Store.OpenAsyncSession())
         {
             (await session.Advanced.LoadStartingWithAsync<DrawingCell>($"DrawingCells/{key}/")).Should().BeEmpty();
+            (await session.Advanced.LoadStartingWithAsync<DrawingRaster>($"DrawingRasters/{key}/")).Should().BeEmpty();
             (await session.Advanced.LoadStartingWithAsync<DrawingImport>($"DrawingImports/{key}/")).Should().BeEmpty();
         }
 
@@ -718,7 +791,7 @@ public sealed class DrawingServiceTests : RavenSparkTestDriver
         var key = await CreateAsync(sp);
         Status(await ApplyAsync(sp, key, 1, Upsert(Handle("a", 0)), Upsert(Handle("b", 0)), UpsertIn("pack:0", "C1"))).Should().Be(200);
         var open = await ImportAsync(sp, "users/1", key, 2);
-        (await SendAsync(sp, open, CellPart("pack:1", 1, null, ("D1", "{}")))).Should().BeNull();
+        (await SendAsync(sp, open, CellPart("pack:1", 1, null, ("D1", "{}")), RasterPart("1F:12:0:0", 5000, Webp(1), Webp(2)))).Should().BeNull();
 
         Status(await Call(sp, s => s.DeleteAsync(key, default))).Should().Be(204);
 
@@ -726,6 +799,7 @@ public sealed class DrawingServiceTests : RavenSparkTestDriver
         (await session.LoadAsync<DrawingContent>($"DrawingContents/{key}")).Should().BeNull();
         (await session.Advanced.LoadStartingWithAsync<DrawingChunk>($"DrawingChunks/{key}/")).Should().BeEmpty();
         (await session.Advanced.LoadStartingWithAsync<DrawingCell>($"DrawingCells/{key}/")).Should().BeEmpty();
+        (await session.Advanced.LoadStartingWithAsync<DrawingRaster>($"DrawingRasters/{key}/")).Should().BeEmpty();
         (await session.Advanced.LoadStartingWithAsync<DrawingImport>($"DrawingImports/{key}/")).Should().BeEmpty();
     }
 

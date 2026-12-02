@@ -31,10 +31,11 @@ public sealed record UpdateDrawingRequest(string? Name, string? Crs, string? Ver
 public sealed record DrawingOp(string? Op, string? Handle, string? Cell, JsonElement? Value);
 
 /// <summary>
-/// A cell a save touched, as the editor counts it afterwards: its entities and their box (<c>[minX, minY, maxX, maxY]</c>,
-/// or empty when none has one). The server never parses a record, so it takes both from the editor (D33).
+/// A cell a save touched, as the editor counts it afterwards: its entities, what they draw (§5.16) and their box
+/// (<c>[minX, minY, maxX, maxY]</c>, or empty when none has one). The server never parses a record, so it takes them from
+/// the editor (D33).
 /// </summary>
-public sealed record DrawingCellState(string? Cell, long? Entities, double[]? Box);
+public sealed record DrawingCellState(string? Cell, long? Entities, double[]? Box, long? Primitives = null);
 
 /// <summary>
 /// A save: the operations since the version the editor started from, the touched cells' counts and boxes, and the number
@@ -73,6 +74,10 @@ public sealed partial class DrawingService
     /// <summary>A cell's name (D33): <c>{owner}:{level}:{ix}:{iy}</c> for a tree node, <c>pack:{n}</c> for a pack.</summary>
     [GeneratedRegex(@"^(?:[1-9A-F][0-9A-F]{0,15}:-?[0-9]{1,4}:-?[0-9]{1,16}:-?[0-9]{1,16}|pack:[0-9]{1,9})$")]
     internal static partial Regex CellName();
+
+    /// <summary>A raster's name (§5.16): its tree node's, <c>{owner}:{level}:{ix}:{iy}</c>; a pack has none.</summary>
+    [GeneratedRegex(@"^[1-9A-F][0-9A-F]{0,15}:-?[0-9]{1,4}:-?[0-9]{1,16}:-?[0-9]{1,16}$")]
+    internal static partial Regex RasterName();
 
     /// <summary>A content generation: <see cref="DrawingContent.EmptyGeneration"/>, or an import's 16 hex digits.</summary>
     [GeneratedRegex(@"^(?:0|[0-9a-f]{16})$")]
@@ -133,6 +138,8 @@ public sealed partial class DrawingService
     internal static string ChunkId(string key, string generation, string chunk) => $"{ChunkPrefix(key, generation)}{chunk}";
     internal static string CellPrefix(string key, string generation) => $"DrawingCells/{key}/{generation}/";
     internal static string CellId(string key, string generation, string cell) => $"{CellPrefix(key, generation)}{cell}";
+    internal static string RasterPrefix(string key, string generation) => $"DrawingRasters/{key}/{generation}/";
+    internal static string RasterId(string key, string generation, string raster) => $"{RasterPrefix(key, generation)}{raster}";
     internal static string ImportId(string key, string generation) => $"DrawingImports/{key}/{generation}";
     private static string KeyOf(string drawingId) => drawingId["Drawings/".Length..];
 
@@ -239,7 +246,8 @@ public sealed partial class DrawingService
 
     /// <summary>
     /// The content of a drawing that is gone (also after a delete through the Spark page): its head, and every generation
-    /// of its chunks and cells, an open import's included. Each cell's records go with its document.
+    /// of its chunks, cells and rasters, an open import's included. Each cell's records and each raster's images go with
+    /// its document.
     /// </summary>
     public async Task DeleteContentAsync(string drawingId, CancellationToken ct)
     {
@@ -251,17 +259,19 @@ public sealed partial class DrawingService
         }
         await DeletePrefixAsync("DrawingChunks", $"DrawingChunks/{key}/", ct);
         await DeletePrefixAsync("DrawingCells", $"DrawingCells/{key}/", ct);
+        await DeletePrefixAsync("DrawingRasters", $"DrawingRasters/{key}/", ct);
         await DeletePrefixAsync("DrawingImports", $"DrawingImports/{key}/", ct);
     }
 
     /// <summary>Every import document of the drawing: a new import replaces whatever import was open before it.</summary>
     internal Task DeleteImportsAsync(string key, CancellationToken ct) => DeletePrefixAsync("DrawingImports", $"DrawingImports/{key}/", ct);
 
-    /// <summary>One generation's chunks and cells: an old one after a commit, or an import that was given up.</summary>
+    /// <summary>One generation's chunks, cells and rasters: an old one after a commit, or an import that was given up.</summary>
     internal async Task DeleteGenerationAsync(string key, string generation, CancellationToken ct)
     {
         await DeletePrefixAsync("DrawingChunks", ChunkPrefix(key, generation), ct);
         await DeletePrefixAsync("DrawingCells", CellPrefix(key, generation), ct);
+        await DeletePrefixAsync("DrawingRasters", RasterPrefix(key, generation), ct);
     }
 
     /// <summary>
@@ -280,6 +290,10 @@ public sealed partial class DrawingService
             await using (var chunks = await s.Advanced.StreamAsync<DrawingChunk>($"DrawingChunks/{key}/", token: ct))
             {
                 while (await chunks.MoveNextAsync()) stale.Add(chunks.Current.Document.Generation);
+            }
+            await using (var rasters = await s.Advanced.StreamAsync<DrawingRaster>($"DrawingRasters/{key}/", token: ct))
+            {
+                while (await rasters.MoveNextAsync()) stale.Add(rasters.Current.Document.Generation);
             }
         }
         stale.Remove(keep);
@@ -328,6 +342,22 @@ public sealed partial class DrawingService
         var stored = await session.LoadAsync<DrawingCell>(id, ct);
         if (stored is null) return TypedResults.NotFound();
         return new CellRecordsResult(store, id, $"\"{generation}.{stored.Version}\"");
+    }
+
+    /// <summary>
+    /// One of a raster's images as stored (§5.16): <c>colour</c> or <c>layer</c>, in its type, with an ETag of the
+    /// generation and the raster's version, which a cache keeps it by (S17).
+    /// </summary>
+    public async Task<IResult> GetRasterAsync(string key, string generation, string raster, string image, CancellationToken ct)
+    {
+        var (drawing, error) = await LoadOwnedAsync(key, ct);
+        if (drawing is null) return error!;
+        if (!GenerationName().IsMatch(generation) || !RasterName().IsMatch(raster)) return TypedResults.NotFound();
+        if (image is not (DrawingRaster.ColourAttachment or DrawingRaster.LayerAttachment)) return TypedResults.NotFound();
+        var id = RasterId(key, generation, raster);
+        var stored = await session.LoadAsync<DrawingRaster>(id, ct);
+        if (stored is null) return TypedResults.NotFound();
+        return new RasterImageResult(store, id, image, stored.Type, $"\"{generation}.{stored.Version}\"");
     }
 
     /// <summary>
@@ -560,6 +590,7 @@ public sealed partial class DrawingService
             if (gone.Contains(state.Cell!)) continue;
             if (cells[state.Cell!] is not { } cell) return Problem(400, "cells.unknown", $"The drawing has no cell {state.Cell}.");
             if (state.Entities is { } entities) cell.Entities = entities;
+            if (state.Primitives is { } primitives) cell.Primitives = primitives;
             if (state.Box is { } box) cell.Box = box.Length == 0 ? null : box;
             cell.Version = version;
         }
@@ -666,6 +697,7 @@ public sealed partial class DrawingService
     {
         if (state.Cell is null || !CellName().IsMatch(state.Cell)) return Problem(400, "cells.cell", "A cell is named {owner}:{level}:{ix}:{iy} or pack:{n}.");
         if (state.Entities is < 0) return Problem(400, "cells.entities", "A cell's entity count is a number of entities.");
+        if (state.Primitives is < 0) return Problem(400, "cells.primitives", "A cell's primitives are a count.");
         if (state.Box is { Length: > 0 } box && !IsBox(box)) return Problem(400, "cells.box", "A cell's box is [minX, minY, maxX, maxY], or empty.");
         return null;
     }
