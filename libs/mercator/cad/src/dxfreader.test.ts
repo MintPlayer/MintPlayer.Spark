@@ -216,7 +216,8 @@ describe('DXF reader (dxfreader.pg, TypeScript build)', () => {
         '  9', '$NOSUCHVARIABLE', ' 70', '5',
         '  9', '$EXTMIN', ' 10', '1.0', ' 20', '2.5', ' 30', '-3',
         '  9', '$LIMMAX', ' 10', '420.0', ' 20', '297.0',
-        '  9', '$CLAYER', '  8', 'Walls',
+        // Free text: a layer name the drawing lacks would be repaired (headerrepair.test.ts).
+        '  9', '$PROJECTNAME', '  1', 'Walls',
         '  9', '$CELTYPE', '  6', '',
         '  9', '$CECOLOR', ' 62', '5',
         '  9', '$HANDSEED', '  5', '2A1',
@@ -235,7 +236,7 @@ describe('DXF reader (dxfreader.pg, TypeScript build)', () => {
     expect(header.angleBase).toBe(0.5);
     expect([header.modelSpaceExtMin.x, header.modelSpaceExtMin.y, header.modelSpaceExtMin.z]).toEqual([1, 2.5, -3]);
     expect([header.modelSpaceLimitsMax.x, header.modelSpaceLimitsMax.y]).toEqual([420, 297]);
-    expect(header.currentLayerName).toBe('Walls');
+    expect(header.projectName).toBe('Walls');
     // A name variable left empty keeps its value.
     expect(header.currentLineTypeName).toBe('ByLayer');
     expect(header.currentEntityColor.index).toBe(5);

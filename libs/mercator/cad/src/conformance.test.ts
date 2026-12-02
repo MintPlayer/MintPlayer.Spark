@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { inflateRawSync } from 'node:zlib';
 import { describe, expect, it } from 'vitest';
-import { ACadVersion, DwgWriterConfiguration, DxfWriterConfiguration, readDxf, writeDwg, writeDxf } from './index';
+import { ACadVersion, DwgWriterConfiguration, DxfWriterConfiguration, readDwg, readDxf, writeDwg, writeDxf } from './index';
 
 // S4's conformance check (docs/mercator_PRD.md D9): the TypeScript build writes every sample of the S4 corpus, as each
 // target D9 offers, to the same bytes as the C# build. AcadRoundTripTests (apps/Mercator/Mercator.Tests) writes the
@@ -66,5 +66,21 @@ describe('S4 conformance (TypeScript build)', () => {
     const golden = readFileSync(join(conformance, 's4-written.golden.txt'), 'utf8').replace(/\r\n/g, '\n');
     // Line by line, so a failure names the files that differ.
     expect(lines).toEqual(golden.trimEnd().split('\n'));
+  });
+
+  it('repairs the samples whose header names a missing entry, so that their DWG keeps every name', () => {
+    // 33 of the 42 name $DIMSTYLE ISO-25 without the style (ezdxf's minimal setup); the owner's real files name none
+    // (headerrepair.test.ts, PRD §5.6). Before the repair our DWG writer wrote a null handle for it.
+    const names = (h: any) => [h.currentLayerName, h.currentLineTypeName, h.currentTextStyleName,
+      h.currentDimensionStyleName, h.dimensionTextStyleName].map((n: string) => n.toUpperCase());
+    let repaired = 0;
+    for (const [name, bytes] of unzip(readFileSync(join(conformance, 's4-samples.zip')))) {
+      const read = readDxf(new Uint8Array(bytes));
+      if (read.notifications.some(n => n.message.startsWith("The header's"))) repaired++;
+      const back = readDwg(writeDwg(read.document, new DwgWriterConfiguration()).data);
+      expect([name, ...names(back.document.header)]).toEqual([name, ...names(read.document.header)]);
+      expect([name, back.notifications.some(n => n.message.startsWith("The header's"))]).toEqual([name, false]);
+    }
+    expect(repaired).toBe(33);
   });
 });

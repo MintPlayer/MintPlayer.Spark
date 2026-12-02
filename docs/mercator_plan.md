@@ -550,8 +550,39 @@ the stage (D25).
     change §6, so it is the owner's call. No answer yet.
   - Rerun 5 (dictionaries compared): DWG clean; DXF 113 files with #733's table-style cell styles, and two format
     limits (an R2000 DBCOLOR holds no colour; an XRecord binary entry over 127 bytes splits). PRD §5.6.
+  - Committed and pushed: `e1656b600`.
+  - Header repairs started (TDD: `headerrepair.test.ts` red, then `repairHeaderNames()` in the shared builder, green).
+    Held back until measured: the owner asked (2026-12-02) whether the headers are really wrong: "we started with an
+    dwg/dxf interpretation of our own, so the files we created from that code may not be correct. The files I provided
+    [their real surveys] should be accurate". The requirement came from S4's samples, which the spike's own
+    script made with ezdxf (`ezdxf.new(..., setup=False)`), not from real drawings. Measured (2026-12-02):
+    - the owner's corpus: no file names a missing entry. The repair fired on none of the 382 real DWGs. Of the 2,381
+      DXFs, 405 carry the five header variables, each naming an entry its table has; the other 1,976 have none of them;
+    - S4: 33 of the 42 samples name `$DIMSTYLE` ISO-25 without the style, which is ezdxf's minimal setup.
+
+    So the owner is right: the "broken header" is an ezdxf artefact that came in through our own sample generator,
+    and no AutoCAD-made file has it. What remains is our DWG writer: for a name without an entry it writes a null
+    handle (`entryHandle`), which a real reader may refuse.
+  - **Decided (owner, 2026-12-02): repair on import**, as written. Offered with it: a writer-side fallback (the reader
+    keeps the file's name, the DWG writer writes the default's handle), which I recommended, and dropping it. The repair
+    never fires on the owner's files and gives every name an entry before any writer runs.
 - **NEXT:**
-  - Me: commit and push the conformance batch. ~~The corpus DXFs' longest binary line.~~ 254 hexadecimal digits in
+  - ~~Me: decide the header repair from the counts (above), with the owner.~~ Repair on import (owner). The written
+    files' golden regenerated (231 lines); `.gitattributes`/`.editorconfig` give `libs/mercator/cad/conformance` its
+    LF and binary rules (the zip's had stayed on its old folder). The export-side S4 findings are superseded (PRD
+    §5.6). The repair leaves a header that names the default alone (the first cut failed four reader and writer
+    tests on table-less DXFs); two older tests moved from `$CLAYER` to the free-text `$PROJECTNAME`. The library's
+    tests with the twins: 137 passed; the C# goldens unchanged. Committed and pushed with this entry.
+  - Me, next: **opaque round-tripping** (D9: what Mercator doesn't model is kept and written back). Today both writers
+    drop unknown entities and objects (`objectwriter.pg` skips `UnknownEntity`/`UnknownNonGraphicalObject`, as
+    ACadSharp does). Measured on the corpus's 384 DWGs (rerun 5's read errors): 378 lose dictionary entries on
+    reading, because the objects behind them aren't modelled:
+    - ACAD_MATERIAL in 368 files (ByBlock, ByLayer, Global);
+    - ACAD_VISUALSTYLE in 361 (Flat, FlatWithEdges, 2dWireframe, …);
+    - the named-object dictionary in 15 (ACAD_WIPEOUT_VARS, ACAD_FIELDLIST, render settings, …);
+    - ACAD_DETAILVIEWSTYLE in 10, ACAD_SECTIONVIEWSTYLE in 5, ACAD_ASSOCNETWORK in 1.
+    Then the Polyglot gaps, then the CI audits (ezdxf, LibreDWG).
+  - ~~Me: commit and push the conformance batch.~~ Done, `e1656b600`. ~~The corpus DXFs' longest binary line.~~ 254 hexadecimal digits in
     all 2,381, as in the twins (PRD §5.6). ~~The #733 comment (113 files).~~ Posted (issuecomment-7338337137): the table style's
     CELLSTYLEMAP, which AutoCAD's R2010 DXF names from the style's extension dictionary
     (`ACAD_ROUNDTRIP_2008_TABLESTYLE_CELLSTYLEMAP`), is read but not yet written.
@@ -646,7 +677,7 @@ the stage (D25).
       memory, `bigint` against 53-bit handles). A no-go reopens Q21. Result in PRD §5.2: go on desktop, handles are
       `i53`. Phone: owner step, at `/lab/dwg`.
 - [ ] **Our DWG/DXF library** `libs/mercator/cad` in `.pg`, built into TS and C# (D9):
-  - [ ] a rewrite of ACadSharp at `4ef6c6a`, with its MIT notice kept. State in PRD §5.3:
+  - [x] a rewrite of ACadSharp at `4ef6c6a`, with its MIT notice kept. State in PRD §5.3:
     - [x] scaffold, CRCs, the AC18 LZ77 decompressor, types, colour, code pages and the bit reader;
     - [x] DWG sections: file header, page and section maps, classes, handles, header (the samples' AC1014–AC1018 and AC1024–AC1032);
     - [x] DWG objects, first slice: the document model, the tables, DICTIONARY and the common entities;
@@ -668,7 +699,7 @@ the stage (D25).
       - [x] **before the squash:** the R2010+ table content's round-trip objects (TABLECONTENT, TABLEGEOMETRY,
             CELLSTYLEMAP) read into the table and the table style, so `dxf: r2010 table content` and
             `format: r2010 cell styles` are gone (owner, 2026-12-01; log);
-    - [ ] the DWG and DXF writers (the DWG writer writes index 257 as CMC 0xC8, PRD §5.4):
+    - [x] the DWG and DXF writers (the DWG writer writes index 257 as CMC 0xC8, PRD §5.4):
       - [x] the DXF stream writers, the configuration, HEADER and CLASSES (PRD §5.5);
       - [x] the DXF TABLES section (PRD §5.5);
       - [x] the DXF BLOCKS, ENTITIES, OBJECTS and ACDSDATA sections, and each twin written whole (PRD §5.5);
@@ -676,7 +707,12 @@ the stage (D25).
             session, TrueView in §9 item 8);
     - [x] the ACI palette's index 250 (51,51,51), before the renderer uses it: AutoCAD's table and nearest index
           (PRD §5.3, "The ACI palette"; log 2026-12-02);
-  - [ ] S4's findings as requirements, attributes with 66 and SEQEND included;
+  - [x] S4's findings as requirements, attributes with 66 and SEQEND included:
+    - [x] an INSERT's attributes with 66 and SEQEND, a POLYLINE's xdata on the POLYLINE, colour-book colours;
+    - [x] header repairs on import (owner's decision, 2026-12-02; PRD §5.6, "S4's header repair");
+    - [x] ~~the export side: shapes, 2D polylines as LWPOLYLINE, a wipeout's closing vertex, tables exploded for DXF
+          and DWG R2000/2004, multileaders for R2000/2004~~: superseded in D9, since they were workarounds for
+          ACadSharp's writers that ours don't need (PRD §5.6, "S4's export findings");
   - [ ] opaque round-tripping;
   - [ ] every Polyglot gap filed as an issue there: #89–#99 are fixed in 0.10.9, #101–#104 and #106–#108 in 0.10.11,
     and their workarounds are gone;

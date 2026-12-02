@@ -589,6 +589,9 @@ class CadToleranceTemplate : CadEntityTemplate {
 
 // The document's dimension style Standard, added when it has none: the style ACadSharp gives a new dimension, leader
 // and tolerance, which the document swaps for its own entry (CadObject.updateTable).
+// Whether a table entry's name is another than `fallback`; names are compared as the tables do, case aside.
+fn isOtherName(name: string, fallback: string): bool => name.toUpper() != fallback.toUpper()
+
 fn defaultDimensionStyle(builder: CadDocumentBuilder): DimensionStyle =>
   builder.madeDimensionStyle(dimensionStyleDefaultName)
 
@@ -2344,6 +2347,49 @@ open class CadDocumentBuilder {
     style.handle = this.nextHandle()
     this.dimensionStyles.add(style)
     return style
+  }
+
+  // S4's finding, a requirement of D9: a header name whose entry the drawing does not have falls back to the default
+  // entry, made when the drawing lacks that too, with a warning. ezdxf's samples name $DIMSTYLE ISO-25 without the
+  // style; ACadSharp's DWG writer threw on it, and ours wrote a null handle there (headerwriter.pg, entryHandle). The
+  // five are the spike's (AcadRoundTripTests' Repair at the spike): DIMSTYLE, TEXTSTYLE and DIMTXSTY to Standard, CLAYER
+  // to 0, CELTYPE to ByLayer.
+  // A header that names the default itself is left alone, though the drawing lack that entry: a DXF without its tables
+  // (an R12 DXF of entities alone) names the defaults, as do the 1,976 of the owner's 2,381 DXFs that hold none of the
+  // five variables, and reading makes no default entries for it. A DWG names the five by handle and keeps the default
+  // name for a handle without an entry (updateHeader), so there this does not fire: it did on none of the owner's 382
+  // real DWGs.
+  fn repairHeaderNames() {
+    let header = this.document.header
+    if this.layers.get(header.currentLayerName) == null && isOtherName(header.currentLayerName, layerDefaultName) {
+      this.notifyHeaderRepair("$CLAYER", header.currentLayerName, layerDefaultName)
+      header.currentLayerName = this.madeLayer(layerDefaultName).name
+    }
+    if this.lineTypes.get(header.currentLineTypeName) == null
+      && isOtherName(header.currentLineTypeName, lineTypeByLayerName) {
+      this.notifyHeaderRepair("$CELTYPE", header.currentLineTypeName, lineTypeByLayerName)
+      header.currentLineTypeName = this.madeLineType(lineTypeByLayerName).name
+    }
+    if this.textStyles.get(header.currentTextStyleName) == null
+      && isOtherName(header.currentTextStyleName, textStyleDefaultName) {
+      this.notifyHeaderRepair("$TEXTSTYLE", header.currentTextStyleName, textStyleDefaultName)
+      header.currentTextStyleName = this.madeTextStyle(textStyleDefaultName).name
+    }
+    if this.dimensionStyles.get(header.currentDimensionStyleName) == null
+      && isOtherName(header.currentDimensionStyleName, dimensionStyleDefaultName) {
+      this.notifyHeaderRepair("$DIMSTYLE", header.currentDimensionStyleName, dimensionStyleDefaultName)
+      header.currentDimensionStyleName = this.madeDimensionStyle(dimensionStyleDefaultName).name
+    }
+    if this.textStyles.get(header.dimensionTextStyleName) == null
+      && isOtherName(header.dimensionTextStyleName, textStyleDefaultName) {
+      this.notifyHeaderRepair("$DIMTXSTY", header.dimensionTextStyleName, textStyleDefaultName)
+      header.dimensionTextStyleName = this.madeTextStyle(textStyleDefaultName).name
+    }
+  }
+
+  private fn notifyHeaderRepair(variable: string, name: string, fallback: string) {
+    this.notify(NotificationType.Warning,
+      "The header's ${variable} names ${name}, which the drawing does not have: ${fallback} instead")
   }
 
   // The header's next handle, past every handle read; the header's seed moves past it, as ACadSharp's does.

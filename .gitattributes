@@ -105,9 +105,11 @@ tests/MintPlayer.Spark.Tests/Apps/Generated/*.g.cs text eol=lf
 libs/node_packages/webhooks-receiver/src/testing/*.ts text eol=lf
 # Mercator's spikes (docs/mercator_PRD.md §5.1): the S4 round-trip coverage table (SPARK_UPDATE_GOLDEN) and the S6
 # grid fixture (apps/Mercator/spikes/s6/reference.py). The S4 samples (spikes/s4/generate.py) are a zip: exact bytes.
+# Since Stage 1 the zip and the written files' golden (SPARK_UPDATE_GOLDEN, PRD §5.6) are in the library's conformance.
 apps/Mercator/Mercator.Tests/Acad/*.golden.txt text eol=lf
+libs/mercator/cad/conformance/*.golden.txt text eol=lf
 libs/mercator/core/src/fixtures/*.json text eol=lf
-apps/Mercator/Mercator.Tests/Acad/*.zip binary
+libs/mercator/cad/conformance/*.zip binary
 
 # #700 file fixtures: exact bytes, never normalised (a sniffer test reads them as uploaded).
 tests/MintPlayer.Spark.Tests/Files/Fixtures/** binary

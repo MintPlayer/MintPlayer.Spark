@@ -15,8 +15,8 @@ end_of_line = lf
 [{tests/MintPlayer.Spark.Tests/Apps/Generated/*.g.cs,libs/node_packages/webhooks-receiver/src/testing/*.ts}]
 end_of_line = lf
 
-# Mercator's spike outputs: the S4 round-trip coverage table and the S6 grid fixture.
-[{apps/Mercator/Mercator.Tests/Acad/*.golden.txt,libs/mercator/core/src/fixtures/*.json}]
+# Mercator's spike outputs: the S4 round-trip coverage table, the written files' golden and the S6 grid fixture.
+[{apps/Mercator/Mercator.Tests/Acad/*.golden.txt,libs/mercator/cad/conformance/*.golden.txt,libs/mercator/core/src/fixtures/*.json}]
 end_of_line = lf
 
 # Mercator's DWG/DXF library: the TypeScript Polyglot writes from Mercator.Cad/pg (`build --check` compares bytes).

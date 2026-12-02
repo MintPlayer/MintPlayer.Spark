@@ -53,6 +53,7 @@ class DxfDocumentBuilder : CadDocumentBuilder {
       this.assignOwner(template)
     }
     super.buildDocument()
+    this.repairHeaderNames()
     if (i32)this.version >= (i32)ACadVersion.AC1024 {
       this.applyRoundTripTables()
     }

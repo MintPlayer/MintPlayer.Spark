@@ -288,7 +288,8 @@ describe('DXF writer (dxfwriter.pg, TypeScript build)', () => {
     const document = new CadDocument();
     document.header.version = ACadVersion.AC1018;
     document.header.angleBase = 0.1 + 0.2;
-    document.header.currentLayerName = 'Muur^1\tA';
+    // Free text: a layer name the drawing lacks would be repaired on reading (headerrepair.test.ts).
+    document.header.projectName = 'Muur^1\tA';
     document.header.handleSeed = 0x2a1f;
     const all = new DxfWriterConfiguration();
     all.writeAllHeaderVariables = true;
