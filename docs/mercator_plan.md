@@ -635,6 +635,15 @@ the stage (D25).
       unchanged.
     - The library's suite: 156 passed. The C# round trip and the audit's DXF half pass; the DWG half ran in the
       container.
+- 2026-12-02: the model is the library's (D32).
+  - Asked how an import keeps what the model doesn't hold, the owner answered: "Mercator's model needs to be
+    modified/adjusted so that it can hold all relevant information", with no backward compatibility, since nothing of
+    the Mercator PR is merged and it will be squashed.
+  - Asked which shape, the owner left it to me: "as long as it's done properly and doesn't choke us in the future on
+    incompatibilities".
+  - Mine: the library's `CadDocument` is the model, stored as one JSON record per handle, written and read by
+    reflection, with a schema golden and migrations. References are handles, and ids are handles. The rejected
+    shapes are in D32.
 - **NEXT:**
   - ~~Me: decide the header repair from the counts (above), with the owner.~~ Repair on import (owner). The written
     files' golden regenerated (231 lines); `.gitattributes`/`.editorconfig` give `libs/mercator/cad/conformance` its
@@ -674,8 +683,9 @@ the stage (D25).
   - ~~The Polyglot gaps~~: done in 0.10.11 (log 2026-12-01); the Stage 1 list had not been ticked.
   - ~~Me, next: **the CI audits**~~ Done (log 2026-12-02, "independent audits"; PRD §5.8). They found two defects of
     ours, both fixed.
-  - Me, next: **the import worker** (Stage 1 list): a large import in a Web Worker, going up as one gzip'd replace,
-    with the speed and memory gate. A 780 MB DXF takes ~100 s and several GB at today's 7–9 MB/s.
+  - The import worker (Stage 1 list) turned into D32 (log 2026-12-02, "the model is the library's"). Me, next: **the
+    records** (`records.ts`, its schema golden, and the byte-for-byte proof), then the server, the worker, and
+    removing the old model.
   - ~~Me: commit and push the conformance batch.~~ Done, `e1656b600`. ~~The corpus DXFs' longest binary line.~~ 254 hexadecimal digits in
     all 2,381, as in the twins (PRD §5.6). ~~The #733 comment (113 files).~~ Posted (issuecomment-7338337137): the table style's
     CELLSTYLEMAP, which AutoCAD's R2010 DXF names from the style's extension dictionary
@@ -826,7 +836,15 @@ the stage (D25).
       SOLID and the R2004+ section page amount 2 short, both fixed. The PDF underlay's silent 0x40 is known and open
       (PRD §5.8).
 - [ ] Import in the browser (a Web Worker); a large import goes up as one gzip'd replace, and the server caps the
-      decompressed size (D13).
+      decompressed size (D13). Since D32 (owner, 2026-12-02) the model is the CAD library's:
+  - [ ] the records (`libs/mercator/cad/src/records.ts`): the document to records and back by reflection, with the
+        schema golden. Proof: the twins, S4 and the real-survey corpus written from both, byte for byte (D32);
+  - [ ] the server: content on records, keyed by handle, chunked by the handle's hash; a replace streams through gzip
+        and stops past the decompressed cap (D13, D29);
+  - [ ] the import worker: a file to a `CadDocument`, to records, to one gzip'd PUT. The speed and memory gate: DXF
+        reads at 7–9 MB/s today, so a 780 MB DXF takes ~100 s and several GB;
+  - [ ] `libs/mercator/core`'s `model.ts`, `ops.ts` and `synthetic.ts` go. The render and snap libraries and the lab
+        pages move onto the library's classes.
 - [ ] Render every common entity type (PRD §6, Stage 1).
 - [ ] Point symbols at a fixed screen size, 0.25rem by default and set per style (D16, Q24). Seen on `/lab/render`
       (2026-11-29): the whole 1M drawing read as one solid field. At 0.25rem it is still dense, and that is accepted.
