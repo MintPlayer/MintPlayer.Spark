@@ -1,5 +1,8 @@
 // ACadSharp's DwgClassesReader (IO/DWG/DwgStreamReaders/DwgClassesReader.cs @4ef6c6a, MIT; see
 // libs/mercator/cad/NOTICE.md).
+//
+// Where ACadSharp differs: from R2007 the section starts with the R2004 fields (BS, RC, RC, B), as AutoCAD's twins
+// have them; ACadSharp reads a BL and a B (PRD §5.6, "Batch W2b").
 import { List } from "std.collections"
 import { ACadVersion } from "../../types"
 import { DxfClass, DxfClassCollection, ProxyFlags } from "../../classes/dxfclass"
@@ -38,13 +41,11 @@ fn readClassesSection(reader: DwgBitReader, header: DwgFileHeader, classes: DxfC
     reader.setPositionInBits(savedOffset)
     text = DwgBitReader.create(header.version, reader.data, reader.encoding)
     text.setPositionInBits(endSection)
-    // BL: 0; B: the string stream flag.
-    reader.readBitLong()
-    reader.readBit()
   }
 
-  if header.version == ACadVersion.AC1018 {
-    // BS: the largest class number; RC, RC: 0; B: true.
+  if r2004Plus {
+    // BS: the largest class number; RC, RC: 0; B: true. ACadSharp reads a BL and a B from R2007, which take the same
+    // 35 bits only while the largest number is above 255 (AutoCAD's twins: BS 549, RC 0, RC 0, B 1 in R2010 and R2018).
     reader.readBitShort()
     reader.readByte()
     reader.readByte()

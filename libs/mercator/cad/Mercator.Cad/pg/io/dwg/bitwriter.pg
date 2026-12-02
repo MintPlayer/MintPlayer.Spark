@@ -28,6 +28,9 @@
 // - A bit long long (BLL) of 8 bytes, any negative value, throws: its 3-bit count holds 0 to 7. ACadSharp's writes the
 //   count 0 and then the 8 bytes, which the reader does not read, and every value after it is shifted.
 // - The default encoding is Windows-1252, the code page of a new drawing ($DWGCODEPAGE ANSI_1252).
+// - A text (TV) before R2007 counts and ends with a terminating 0, as AutoCAD's twins hold every one (the header's
+//   "m", "." and GUIDs: 26 bits for "m"), and counts bytes. ACadSharp's writes no terminator and counts characters,
+//   which is short for a multi-byte code page.
 import { Bytes } from "std.binary"
 import { Encoding } from "std.encoding"
 import { cp1252 } from "std.encoding.cp1252"
@@ -537,7 +540,8 @@ open class DwgBitWriter {
     this.writeBitLong(value.milliseconds)
   }
 
-  // WriteVariableText: TV, a BS byte count and the drawing's code page's bytes before R2007.
+  // WriteVariableText: TV before R2007, a BS byte count and the drawing's code page's bytes with a terminating 0, as
+  // AutoCAD writes them; an empty text is the count 0 alone.
   open fn writeVariableText(value: string) {
     let text = this.textWriter
     if text != null {
@@ -549,8 +553,9 @@ open class DwgBitWriter {
       return
     }
     let bytes = this.encoding.encode(value)
-    this.writeBitShort((i16)bytes.length)
+    this.writeBitShort((i16)(bytes.length + 1))
     this.writeBytes(bytes)
+    this.writeByte(0u8)
   }
 
   // HandleReference: H, |CODE (4 bits)|COUNTER (4 bits)|HANDLE|, the handle's bytes most significant first; a merged
@@ -561,6 +566,11 @@ open class DwgBitWriter {
       handles.handleReference(type, handle)
       return
     }
+    this.mainHandleReference(type, handle)
+  }
+
+  // Main.HandleReference: a handle in the data itself, as the header's handle seed is in every version.
+  fn mainHandleReference(type: DwgReferenceType, handle: i53) {
     var count = 0
     var hold = handle
     while hold > 0 {

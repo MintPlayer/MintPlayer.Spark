@@ -1275,6 +1275,54 @@ byte for byte. Where ours departs from ACadSharp, after the twins:
   0x11; ACadSharp's compressor writes those bytes without a count.
 - **R2000's ObjFreeSpace** is left out, as in AutoCAD's twin (its record at 0, size 0).
 
+**Batch W2b: the sections** (`io/dwg/headerwriter.pg`, `io/dwg/sectionwriters.pg`, `io/dwg/prototype1bwriter.pg`).
+Each is read back by our readers, and compared with AutoCAD's own section in the twins (sample_AC1015 to AC1032)
+wherever the content is the drawing's (`headerwriter.test.ts`, `sectionwriters.test.ts`, `prototype1bwriter.test.ts`).
+Every twin's header reads back to the same header, member for member, and the same handles; the object map comes out
+as AutoCAD's byte for byte in all five twins; the classes do up to the last byte's unused bits; the R2004+ summary info
+and the template do byte for byte. Where ours departs from ACadSharp, with the evidence:
+- **A text (TV) before R2007** counts its bytes with a terminating 0 and ends with it: the twins' header texts take 26
+  bits for "m" (BS 2, 'm', 0), and every GUID and "." likewise. ACadSharp's counts characters and writes no 0.
+- **The header's unknowns** are AutoCAD's, as a trace of both sections through our reader shows: the BL after the four
+  texts is 0 in every twin (ACadSharp 24); from R2007 the BL, BL, BD after CAMERADISPLAY are 0, 10, 1.0 and the RC and
+  B after LIGHTGLYPHDISPLAY are 1 and 1 (ACadSharp 0, 0, 0.0 and 0x30, 0).
+- **The R2013+ handle after the dimension variables** is 0, as the R2013 and R2018 twins have it. ACadSharp's reader
+  stores it over the visual style dictionary's handle, which loses that one; our reader now drops it.
+- **The header's tail from R2007** keeps ACadSharp's four BS -1, BL 0, BL 0, B 0. AutoCAD's tail is not that shape and
+  differs between twins (1, 180, -28662, -32693 when read so in R2010), and the readers skip it.
+- **The maintenance version** of the extra RL comes from the caller (the file header's), as the readers take it; the
+  model's `$ACADMAINTVER` is not the DWG's.
+- **CMATERIAL, INTERFEREOBJVS and INTERFEREVPVS** are found by name (the material ByLayer, the visual styles Realistic
+  and Wireframe); the model keeps neither materials nor visual styles, so they are 0 in an R2007+ drawing for now.
+  W3 decides whether the object writer writes those objects (they are AutoCAD's 0x96, 0xA3, 0xA0 in the R2010+ twins).
+- **The classes from R2007** start with the R2004 fields (BS the largest class number, RC 0, RC 0, B 1), as the twins
+  have them (BS 549 in R2010 and R2018). ACadSharp's reader reads a BL and a B there, the same 35 bits only while the
+  largest number is above 255; ours now reads the R2004 fields. A class whose DWG version is unknown (from a DXF) has
+  version 0, as one of AutoCAD's classes has; ACadSharp writes the enum's -1.
+- **The last byte's unused bits** are 0 in ours and 1 in AutoCAD's (the R2000 classes end 0x03 for our 0x02, the
+  R2010+ 0x7F for 0x40). The readers skip them, and the merged writer writes over padding, so ours stay 0.
+- **The object map's blocks** hold 2032 bytes after their size, as AutoCAD's do (the first block's size is 0x07F2 in
+  the R2000 twin); ACadSharp's hold 2030.
+- **The summary info** takes its strings from the DWGPROPS XRecord (title 2, subject 3, author 4, keywords 7,
+  comments 6, revision 9, hyperlink base the second 1, custom properties 300–309) and LASTSAVEDBY, and its editing time
+  from TDINDWG (AutoCAD's 34767000 ms in both). ACadSharp writes its own summary info object and an editing time of 0.
+  Before R2007 a string counts its bytes with the terminator, as the R2004 twin's do.
+- **The app info's strings** are UTF-16 with a count of characters in every version, as the R2004 twin's are;
+  ACadSharp's R2004 strings count UTF-16 bytes and end in one 0. It names Mercator, never AutoCAD's "Trusted DWG".
+- **The template from R2007** has an empty UTF-16 description with its terminator (count 1, 00 00), as the R2010+
+  twins have; ACadSharp writes a count of 0.
+- **The object free space from R2010** is AutoCAD's 89 bytes (an Int64 0 and the object count, the date, the four
+  values as 128-bit numbers, no objects' offset); ACadSharp writes R2004's 53 bytes in every version.
+- **The data storage** (AcDsPrototype_1b, R2013+) has AutoCAD's schemas as its DWG numbers them: the thumbnails' 0,
+  the attribute schemas 1 to 4, the ACIS data's 5 (the DXF numbers it 1), with the attribute instances AutoCAD's
+  twins hold (the data schemas' treated-as-object-data and legacy, their ID's indexed property and handle attribute;
+  the handle attribute a byte with flags 8 and one value 0). ACadSharp writes the schemas of a data storage the
+  document keeps, which ours does not, so the section is made from the entities as ACDSDATA is. AutoCAD's own store is
+  incremental (previous saves, free space, 658 segments); ours is ACadSharp's compact one, with AutoCAD's file header
+  values 0x10080 and 8 (ACadSharp 0x80 and 2). Data past 256 KiB goes to a blob segment, which the reader joins.
+- **Not written:** the file dependency list (none of the twins has one), the app info history and a preview image (the
+  preview section has no image).
+
 
 ## 6. Scope by stage
 

@@ -1,0 +1,512 @@
+// The DWG writer's smaller sections: ACadSharp's DwgClassesWriter, DwgHandleWriter, DwgAuxHeaderWriter,
+// DwgAppInfoWriter and DwgPreviewWriter (IO/DWG/DwgStreamWriters @4ef6c6a, MIT; see libs/mercator/cad/NOTICE.md), and
+// the summary info, rev history, template and object free space DwgWriter writes itself. Each gives the section's
+// bytes; filewriter.pg lays them out in the file.
+//
+// Where ACadSharp differs, after AutoCAD's twins (sample_AC1015 to AC1032; PRD §5.6, "Batch W2b"):
+// - A class whose DWG version is not known (one from a DXF) has DWG version 0, as one of the twins' classes has;
+//   ACadSharp writes the enum's -1.
+// - The summary info's strings are the DWGPROPS XRecord's (title 2, subject 3, author 4, keywords 7, comments 6,
+//   revision 9, hyperlink base the second 1, custom properties 300–309 as "name=value"), and LASTSAVEDBY; its editing
+//   time is TDINDWG, as AutoCAD's twins hold 34767000 ms in both. ACadSharp writes its own summary info object and an
+//   editing time of 0.
+// - The summary info's strings before R2007 are counted in bytes, with the terminating 0, as the R2004 twin's are.
+// - The app info's strings are UTF-16 with a count of characters in every version, as AutoCAD's R2004 twin has them;
+//   ACadSharp's R2004 strings count UTF-16 bytes and end in one 0. The app info names Mercator.
+// - The template's description from R2007 is an empty UTF-16 string with its terminator (count 1, 00 00), as the
+//   R2010+ twins have it; ACadSharp writes a count of 0.
+// - The object free space from R2010 is AutoCAD's 89 bytes: an Int64 0 and the object count, the date, and the four
+//   values as 128-bit numbers, without the objects' offset. ACadSharp writes the R2004 layout of 53 bytes.
+// - No file dependency list is written: AutoCAD writes none in a drawing without external references (none of the
+//   twins has one); ACadSharp writes an empty one.
+import { Bytes, BinaryWriter } from "std.binary"
+import { List, Map } from "std.collections"
+import { Encoding } from "std.encoding"
+import { cp1252 } from "std.encoding.cp1252"
+import "std.strings"
+import { ACadVersion } from "../../types"
+import { CadDocument } from "../../document"
+import { CadHeader } from "../../header/cadheader"
+import { DxfClassCollection } from "../../classes/dxfclass"
+import { XRecord, xRecordText } from "../../objects/xrecord"
+import { Crc8 } from "./crc"
+import { DwgBitWriter } from "./bitwriter"
+import { classesEndSentinel, classesStartSentinel, previewEndSentinel, previewStartSentinel } from "./sections"
+
+let utf16Text: Encoding = Encoding.utf16le()
+
+// The frame of the header and classes sections: the start sentinel, the RL size of the data (from R2010 with the
+// maintenance version past 3, and from R2018, an RL 0 after it), the data, the RS CRC8 of the sizes and data (seed
+// 0xC0C1), and the end sentinel.
+fn frameSection(start: u8[], end: u8[], data: Bytes, version: ACadVersion, maintenanceVersion: i32): Bytes {
+  let sized = BinaryWriter(data.length + 8)
+  sized.writeI32(data.length)
+  let v = (i32)version
+  if v >= (i32)ACadVersion.AC1024 && maintenanceVersion > 3 || v >= (i32)ACadVersion.AC1032 {
+    sized.writeI32(0)
+  }
+  sized.writeBytes(data)
+  let crcd = sized.toBytes()
+
+  let out = BinaryWriter(crcd.length + 34)
+  for b in start {
+    out.writeU8(b)
+  }
+  out.writeBytes(crcd)
+  out.writeU16(Crc8.getCrcValue(0xC0C1u16, crcd, 0, crcd.length))
+  for b in end {
+    out.writeU8(b)
+  }
+  return out.toBytes()
+}
+
+// DwgClassesWriter: the classes, the inverse of classesreader.pg. From R2004 the largest class number, two zeros and a
+// set bit come first, and each class has its instance count and versions; from R2007 the names go to the string
+// stream. From R2004 eight zeros follow the end sentinel.
+fn writeClassesSection(classes: DxfClassCollection, version: ACadVersion, encoding: Encoding,
+    maintenanceVersion: i32): Bytes {
+  let r2004Plus = (i32)version >= (i32)ACadVersion.AC1018
+  let r2007Plus = (i32)version >= (i32)ACadVersion.AC1021
+  let writer = if r2007Plus { DwgBitWriter.merged(version, encoding) } else { DwgBitWriter.forVersion(version, encoding) }
+  if r2007Plus {
+    writer.savePositionForSize()
+  }
+  if r2004Plus {
+    var maxClassNumber: i32 = 0
+    for i in 0..classes.count {
+      let number = (i32)classes.at(i).classNumber
+      if number > maxClassNumber {
+        maxClassNumber = number
+      }
+    }
+    writer.writeBitShort((i16)maxClassNumber)
+    writer.writeByte(0u8)
+    writer.writeByte(0u8)
+    writer.writeBit(true)
+  }
+  for i in 0..classes.count {
+    let dxfClass = classes.at(i)
+    writer.writeBitShort(dxfClass.classNumber)
+    writer.writeBitShort((i16)(i32)dxfClass.proxyFlags)
+    writer.writeVariableText(dxfClass.applicationName)
+    writer.writeVariableText(dxfClass.cppClassName)
+    writer.writeVariableText(dxfClass.dxfName)
+    writer.writeBit(dxfClass.wasZombie)
+    writer.writeBitShort(dxfClass.itemClassId)
+    if r2004Plus {
+      writer.writeBitLong(dxfClass.instanceCount)
+      writer.writeBitLong(if dxfClass.dwgVersion == ACadVersion.Unknown { 0 } else { (i32)dxfClass.dwgVersion })
+      writer.writeBitLong((i32)dxfClass.maintenanceVersion)
+      writer.writeBitLong(0)
+      writer.writeBitLong(0)
+    }
+  }
+  writer.writeSpearShift()
+  let framed = frameSection(classesStartSentinel, classesEndSentinel, writer.toBytes(), version, maintenanceVersion)
+  if r2004Plus == false {
+    return framed
+  }
+  let out = BinaryWriter(framed.length + 8)
+  out.writeBytes(framed)
+  out.writeI32(0)
+  out.writeI32(0)
+  return out.toBytes()
+}
+
+// DwgHandleWriter: the object map, the inverse of handlereader.pg. The handles in ascending order, each as the
+// difference to the one before and its offset's difference, both modular chars, in blocks of at most 2032 bytes after
+// their size, as AutoCAD fills them (ACadSharp's hold 2030); each block's size (big-endian, the size bytes included)
+// and CRC8 (seed 0xC0C1, big-endian), and an empty last block. The offsets count from `sectionOffset`: the objects' place in an R2000 file, 0 from R2004.
+fn writeHandlesSection(map: Map<i53, i53>, sectionOffset: i53): Bytes {
+  let handles = sortedHandles(map.keys())
+  let out = BinaryWriter(handles.count * 4 + 64)
+  let offsetBytes = List<i32>()
+  let locationBytes = List<i32>()
+  var blockStart: i32 = 0
+  var lastHandle: i53 = 0
+  var lastLocation: i53 = 0
+  out.writeU16(0u16)
+  for handle in handles {
+    let location = map.get(handle)! + sectionOffset
+    modularChar(handle - lastHandle, offsetBytes)
+    signedModularChar(location - lastLocation, locationBytes)
+    if out.position - blockStart - 2 + offsetBytes.count + locationBytes.count > 2032 {
+      closeHandleBlock(out, blockStart)
+      blockStart = out.position
+      out.writeU16(0u16)
+      lastHandle = 0
+      lastLocation = 0
+      modularChar(handle, offsetBytes)
+      signedModularChar(location, locationBytes)
+    }
+    for b in offsetBytes {
+      out.writeU8((u8)b)
+    }
+    for b in locationBytes {
+      out.writeU8((u8)b)
+    }
+    lastHandle = handle
+    lastLocation = location
+  }
+  closeHandleBlock(out, blockStart)
+  let lastStart = out.position
+  out.writeU16(0u16)
+  closeHandleBlock(out, lastStart)
+  return out.toBytes()
+}
+
+// processPosition: the block's size, from its start to here, over its first two bytes, then its CRC.
+fn closeHandleBlock(out: BinaryWriter, blockStart: i32) {
+  let end = out.position
+  let size = end - blockStart
+  out.position = blockStart
+  out.writeU8((u8)((size >> 8) & 0xFF))
+  out.writeU8((u8)(size & 0xFF))
+  out.position = end
+  let crc = (i32)Crc8.getCrcValue(0xC0C1u16, out.toBytes(), blockStart, size)
+  out.writeU8((u8)((crc >> 8) & 0xFF))
+  out.writeU8((u8)(crc & 0xFF))
+}
+
+// A modular char: seven bits a byte, low first, the high bit set on all but the last.
+fn modularChar(value: i53, into: List<i32>) {
+  into.clear()
+  var rest = (i64)value
+  while rest >= 0x80i64 {
+    into.add((i32)(rest & 0x7Fi64) | 0x80)
+    rest = rest >> 7
+  }
+  into.add((i32)rest)
+}
+
+// A signed modular char: as a modular char, with the last byte's 0x40 the sign.
+fn signedModularChar(value: i53, into: List<i32>) {
+  into.clear()
+  if value < 0 {
+    var rest = (i64)(0 - value)
+    while rest >= 64i64 {
+      into.add((i32)(rest & 0x7Fi64) | 0x80)
+      rest = rest >> 7
+    }
+    into.add((i32)rest | 0x40)
+    return
+  }
+  var rest = (i64)value
+  while rest >= 64i64 {
+    into.add((i32)(rest & 0x7Fi64) | 0x80)
+    rest = rest >> 7
+  }
+  into.add((i32)rest)
+}
+
+// The handles in ascending order: a bottom-up merge sort.
+fn sortedHandles(handles: List<i53>): List<i53> {
+  var source = List<i53>()
+  var target = List<i53>()
+  for handle in handles {
+    source.add(handle)
+    target.add(handle)
+  }
+  let count = source.count
+  var width = 1
+  while width < count {
+    var left = 0
+    while left < count {
+      let middle = if left + width < count { left + width } else { count }
+      let right = if left + 2 * width < count { left + 2 * width } else { count }
+      var i = left
+      var j = middle
+      var k = left
+      while k < right {
+        if i < middle && (j >= right || source[i] <= source[j]) {
+          target[k] = source[i]
+          i += 1
+        } else {
+          target[k] = source[j]
+          j += 1
+        }
+        k += 1
+      }
+      left = right
+    }
+    let swap = source
+    source = target
+    target = swap
+    width = width * 2
+  }
+  return source
+}
+
+// DwgAuxHeaderWriter: the auxiliary header, raw values (ODA specification §27). From R2018 the maintenance versions
+// are longs.
+fn writeAuxHeaderSection(header: CadHeader, maintenanceVersion: i32): Bytes {
+  let version = (i32)header.version
+  let r2018Plus = version >= (i32)ACadVersion.AC1032
+  let out = BinaryWriter(160)
+  out.writeU8(0xFFu8)
+  out.writeU8(0x77u8)
+  out.writeU8(0x01u8)
+  out.writeI16((i16)version)
+  writeAuxMaintenance(out, maintenanceVersion, r2018Plus)
+  // The number of saves, -1, the saves in two parts, 0.
+  out.writeI32(1)
+  out.writeI32(-1)
+  out.writeI16(1i16)
+  out.writeI16(0i16)
+  out.writeI32(0)
+  // The version and maintenance version twice.
+  out.writeI16((i16)version)
+  writeAuxMaintenance(out, maintenanceVersion, r2018Plus)
+  out.writeI16((i16)version)
+  writeAuxMaintenance(out, maintenanceVersion, r2018Plus)
+  out.writeI16(0x5i16)
+  out.writeI16(0x893i16)
+  out.writeI16(0x5i16)
+  out.writeI16(0x893i16)
+  out.writeI16(0i16)
+  out.writeI16(1i16)
+  for i in 0..5 {
+    out.writeI32(0)
+  }
+  // TDCREATE and TDUPDATE, as Julian day and milliseconds.
+  out.writeI32(header.createDateTime.day)
+  out.writeI32(header.createDateTime.milliseconds)
+  out.writeI32(header.updateDateTime.day)
+  out.writeI32(header.updateDateTime.milliseconds)
+  // HANDSEED when it fits in 31 bits, otherwise -1.
+  out.writeI32(if header.handleSeed <= 0x7FFFFFFF { (i32)header.handleSeed } else { -1 })
+  // The educational plot stamp, 0, the saves' parts' difference, then 0, 0, 0, the number of saves and four zeros.
+  out.writeI32(0)
+  out.writeI16(0i16)
+  out.writeI16(1i16)
+  out.writeI32(0)
+  out.writeI32(0)
+  out.writeI32(0)
+  out.writeI32(1)
+  for i in 0..4 {
+    out.writeI32(0)
+  }
+  if r2018Plus {
+    out.writeI16(0i16)
+    out.writeI16(0i16)
+    out.writeI16(0i16)
+  }
+  return out.toBytes()
+}
+
+fn writeAuxMaintenance(out: BinaryWriter, maintenanceVersion: i32, r2018Plus: bool) {
+  if r2018Plus {
+    out.writeI32(maintenanceVersion)
+  } else {
+    out.writeI16((i16)maintenanceVersion)
+  }
+}
+
+// The summary info (R2004+): eight strings, the editing time, the creation and update dates, the custom properties
+// and two zeros.
+fn writeSummaryInfoSection(document: CadDocument): Bytes {
+  let header = document.header
+  let unicode = (i32)header.version >= (i32)ACadVersion.AC1021
+  let props = dwgProps(document)
+  let out = BinaryWriter(256)
+  writeSummaryString(out, propsText(props, 2), unicode)
+  writeSummaryString(out, propsText(props, 3), unicode)
+  writeSummaryString(out, propsText(props, 4), unicode)
+  writeSummaryString(out, propsText(props, 7), unicode)
+  writeSummaryString(out, propsText(props, 6), unicode)
+  writeSummaryString(out, header.lastSavedBy, unicode)
+  writeSummaryString(out, propsText(props, 9), unicode)
+  writeSummaryString(out, propsHyperlinkBase(props), unicode)
+  out.writeI32(header.totalEditingTime.days)
+  out.writeI32(header.totalEditingTime.milliseconds)
+  out.writeI32(header.createDateTime.day)
+  out.writeI32(header.createDateTime.milliseconds)
+  out.writeI32(header.updateDateTime.day)
+  out.writeI32(header.updateDateTime.milliseconds)
+  let names = List<string>()
+  let values = List<string>()
+  if props != null {
+    for entry in props.entries {
+      if entry.code < 300 || entry.code > 309 {
+        continue
+      }
+      let text = xRecordText(entry.value)
+      if text == null {
+        continue
+      }
+      let separator = text.indexOf("=")
+      if separator <= 0 {
+        continue
+      }
+      names.add(text.substring(0, separator))
+      values.add(text.substring(separator + 1, text.len()))
+    }
+  }
+  out.writeU16((u16)names.count)
+  for i in 0..names.count {
+    writeSummaryString(out, names[i], unicode)
+    writeSummaryString(out, values[i], unicode)
+  }
+  out.writeI32(0)
+  out.writeI32(0)
+  return out.toBytes()
+}
+
+// A summary info string: before R2007 the count of bytes with the terminator, the Windows-1252 bytes and a 0; from
+// R2007 the count of UTF-16 characters with the terminator, the characters and a 0 character.
+fn writeSummaryString(out: BinaryWriter, value: string, unicode: bool) {
+  if unicode {
+    writeUnicodeString(out, value)
+    return
+  }
+  let bytes = cp1252().encode(value)
+  out.writeU16((u16)(bytes.length + 1))
+  out.writeBytes(bytes)
+  out.writeU8(0u8)
+}
+
+// The count of UTF-16 characters with the terminator, the characters and a 0 character.
+fn writeUnicodeString(out: BinaryWriter, value: string) {
+  let bytes = utf16Text.encode(value)
+  out.writeU16((u16)(bytes.length / 2 + 1))
+  out.writeBytes(bytes)
+  out.writeU16(0u16)
+}
+
+// The DWGPROPS XRecord of the root dictionary; null when the drawing has none.
+fn dwgProps(document: CadDocument): XRecord? {
+  let root = document.rootDictionary
+  if root == null {
+    return null
+  }
+  let found = root.get("DWGPROPS")
+  if found is XRecord props {
+    return props
+  }
+  return null
+}
+
+// The first string with `code`; empty when there is none.
+fn propsText(props: XRecord?, code: i32): string {
+  if props == null {
+    return ""
+  }
+  for entry in props.entries {
+    if entry.code == code {
+      let text = xRecordText(entry.value)
+      if text != null {
+        return text
+      }
+    }
+  }
+  return ""
+}
+
+// The hyperlink base: the second string with code 1, after the cookie.
+fn propsHyperlinkBase(props: XRecord?): string {
+  if props == null {
+    return ""
+  }
+  var seen = 0
+  for entry in props.entries {
+    if entry.code == 1 {
+      seen += 1
+      if seen == 2 {
+        let text = xRecordText(entry.value)
+        if text != null {
+          return text
+        }
+      }
+    }
+  }
+  return ""
+}
+
+// DwgAppInfoWriter (R2004+): the class version 3, "AppInfoDataList", three strings each after a 16-byte checksum
+// (zeros, as the ODA writes them): the version, a comment and the product.
+fn writeAppInfoSection(productName: string, productVersion: string): Bytes {
+  let out = BinaryWriter(512)
+  out.writeI32(3)
+  writeUnicodeString(out, "AppInfoDataList")
+  out.writeI32(3)
+  writeZeros(out, 16)
+  writeUnicodeString(out, productVersion)
+  writeZeros(out, 16)
+  writeUnicodeString(out, "Written by ${productName}")
+  writeZeros(out, 16)
+  writeUnicodeString(out, "<ProductInformation name =\"${productName}\" build_version=\"${productVersion}\" registry_version=\"${productVersion}\" install_id_string=\"${productName}\" registry_localeID=\"1033\"/>")
+  return out.toBytes()
+}
+
+fn writeZeros(out: BinaryWriter, count: i32) {
+  for i in 0..count {
+    out.writeU8(0u8)
+  }
+}
+
+// DwgPreviewWriter, without an image: the sentinels around the image area's size, 1, and its count of images, 0.
+fn writePreviewSection(): Bytes {
+  let out = BinaryWriter(37)
+  for b in previewStartSentinel {
+    out.writeU8(b)
+  }
+  out.writeI32(1)
+  out.writeU8(0u8)
+  for b in previewEndSentinel {
+    out.writeU8(b)
+  }
+  return out.toBytes()
+}
+
+// The rev history (R2004+): 0, 0, 1, 0.
+fn writeRevHistorySection(): Bytes {
+  let out = BinaryWriter(16)
+  out.writeI32(0)
+  out.writeI32(0)
+  out.writeI32(1)
+  out.writeI32(0)
+  return out.toBytes()
+}
+
+// The template: its description, empty, and MEASUREMENT. Before R2007 the description is a count of 0; from R2007 the
+// count 1 and the terminating 0 character.
+fn writeTemplateSection(header: CadHeader): Bytes {
+  let out = BinaryWriter(8)
+  if (i32)header.version >= (i32)ACadVersion.AC1021 {
+    out.writeI16(1i16)
+    out.writeU16(0u16)
+  } else {
+    out.writeI16(0i16)
+  }
+  out.writeU16((u16)(i32)header.measurementUnits)
+  return out.toBytes()
+}
+
+// The object free space: the object count, TDUUPDATE, and the four values the ODA writes (0x32, 0x64, 0x200 and
+// 0xFFFFFFFF). Before R2010 (ODA specification §29) longs, the objects' offset 0, and 64-bit values; from R2010 an
+// Int64 0 and the count, no offset, and 128-bit values.
+fn writeObjFreeSpaceSection(header: CadHeader, objectCount: i32): Bytes {
+  let r2010Plus = (i32)header.version >= (i32)ACadVersion.AC1024
+  let out = BinaryWriter(89)
+  if r2010Plus {
+    out.writeI64(0i64)
+    out.writeI64((i64)objectCount)
+  } else {
+    out.writeI32(0)
+    out.writeI32(objectCount)
+  }
+  out.writeI32(header.universalUpdateDateTime.day)
+  out.writeI32(header.universalUpdateDateTime.milliseconds)
+  if r2010Plus == false {
+    out.writeI32(0)
+  }
+  out.writeU8(4u8)
+  let values: i64[] = [0x32i64, 0x64i64, 0x200i64, 0xFFFFFFFFi64]
+  for value in values {
+    out.writeI64(value)
+    if r2010Plus {
+      out.writeI64(0i64)
+    }
+  }
+  return out.toBytes()
+}

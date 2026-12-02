@@ -438,6 +438,17 @@ the stage (D25).
     decompressor, AutoCAD's bytes among them; every CRC and page checksum passes a checker that first passes on the
     twins; the R2004 twin's summary info page comes out byte for byte.
   - Checks: pass: those two test files; `tsc`; `dotnet build`.
+- 2026-12-02: the DWG writer, batch W2b: the sections. PRD §5.6, "Batch W2b".
+  - `headerwriter.pg`: the header section, variable for variable against `headerreader.pg`, with AutoCAD's unknowns.
+    `sectionwriters.pg`: the shared sentinel frame, the classes, the object map, the aux header, summary info, app
+    info, preview, rev history, template and object free space. `prototype1bwriter.pg`: the R2013+ data storage.
+  - The bit writer's TV before R2007 ends with a 0 and counts bytes; the classes reader reads the R2004 fields from
+    R2007; the header reader drops the R2013+ unknown handle.
+  - Tests (`headerwriter.test.ts` 3, `sectionwriters.test.ts` 10, `prototype1bwriter.test.ts` 3): each twin's header
+    and handles read back the same; the object map is AutoCAD's byte for byte; the classes, summary info and template
+    are AutoCAD's; the data storage's records and schemas read back, a blob among them.
+  - Open for W3: CMATERIAL and the two INTERFERE visual styles are 0 while the model keeps no materials or visual styles.
+  - Checks: pass: those three test files, `bitwriter`, `headerreader` and `filereader` tests; `tsc`; `dotnet build`.
 - **NEXT:**
   - Me: the DXF reader's remaining sections, in ACadSharp's order (`DxfReader.read`, `DxfSectionReaderBase` and its
     subclasses, `DxfDocumentBuilder`):
@@ -468,8 +479,8 @@ the stage (D25).
     Then the DWG writer (PRD §5.6), in batches:
     - W1. ~~The bit writers.~~ Done (log above).
     - W2a. ~~The AC18 compressor and the file containers (R2000, R2004+; not R2007, D9).~~ Done (log above).
-    - W2b. The sections: header, classes, handles, aux header, summary info, app info, preview, rev history, template,
-      object free space and AcDsPrototype_1b.
+    - W2b. ~~The sections: header, classes, handles, aux header, summary info, app info, preview, rev history,
+      template, object free space and AcDsPrototype_1b.~~ Done (log above).
     - W3. The object writer: the tables and objects.
     - W4. The object writer: the entities.
     - W5. Each twin's DWG written whole and read back to the same model.

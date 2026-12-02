@@ -565,8 +565,9 @@ class DwgHeaderReader {
     if this.r2007Plus {
       handles.dictionaryVisualstyle = this.handle()
       if this.r2013Plus {
-        // H: undocumented; ACadSharp stores it over the visual style dictionary.
-        handles.dictionaryVisualstyle = this.handle()
+        // H: undocumented, 0 in the R2013 and R2018 twins. ACadSharp stores it over the visual style dictionary,
+        // which loses that one's handle.
+        this.handle()
       }
     }
 

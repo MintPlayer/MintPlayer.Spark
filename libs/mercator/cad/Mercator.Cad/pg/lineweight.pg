@@ -42,6 +42,23 @@ let indexedLineWeights: LineWeightType[] = [
   LineWeightType.W140, LineWeightType.W158, LineWeightType.W200, LineWeightType.W211
 ]
 
+// CadUtils.ToIndex: the DWG index of a lineweight, the inverse of lineWeightFromIndex. ByLayer is 29, ByBlock 30, and
+// Default and a weight with no index 31.
+fn lineWeightToIndex(value: LineWeightType): i32 {
+  if value == LineWeightType.ByLayer {
+    return 29
+  }
+  if value == LineWeightType.ByBlock {
+    return 30
+  }
+  for i in 0..indexedLineWeights.count {
+    if indexedLineWeights[i] == value {
+      return i
+    }
+  }
+  return 31
+}
+
 // CadUtils.ToValue: the lineweight a DWG index stands for. 28 and 29 are ByLayer, 30 ByBlock, 31 Default, and an
 // index with no weight is Default too.
 fn lineWeightFromIndex(index: i32): LineWeightType {
