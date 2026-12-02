@@ -64,7 +64,9 @@ public sealed class S13Drawing(ITestOutputHelper output)
         {
             document.header.version = version;
             var written = DwgwriterModule.writeDwg(document, new DwgWriterConfiguration());
-            written.notifications.Should().BeEmpty();
+            // The template's materials are unknown objects read from a DXF, which a DWG leaves out (opaquewriting.pg).
+            written.notifications.Select(n => n.message).Should().Equal(
+                "MATERIAL was read from a DXF AC1032 and is written only to that format and version; left out");
             var back = DwgreaderModule.readDwg(written.data);
             back.notifications.Where(n => n.type is NotificationType.Error or NotificationType.Warning).Should().BeEmpty();
             back.document.modelSpace()!.entities.Count.Should().Be(entities);

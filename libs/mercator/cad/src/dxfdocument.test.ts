@@ -104,8 +104,8 @@ function embedded(document: any): Map<string, number> {
   const roots = new Map<string, number>();
   const seen = new Set<any>();
   const queue: [any, string][] = [[document, 'CadDocument']];
-  while (queue.length > 0) {
-    const [value, root] = queue.shift()!;
+  for (let at = 0; at < queue.length; at++) {
+    const [value, root] = queue[at];
     if (value === null || typeof value !== 'object' || seen.has(value) || value instanceof Uint8Array) continue;
     seen.add(value);
     const isKnown = isCadObject(value) && known.has(value.handle) && value.handle !== 0;
@@ -242,10 +242,12 @@ describe('DXF document (dxfreader.pg, TypeScript build)', () => {
       const roots = (document: any) => [...embedded(document).keys()].sort();
       // An R2018 attribute's and attribute definition's multiline text too, and from R2010 a table's round-trip
       // TABLEGEOMETRY, which its round-trip record names (its TABLECONTENT is the table's content).
+      // Since the unknown objects are kept (opaque.pg): the objects an unknown one names, and before R2010 the table's
+      // TABLECONTENT, TABLEGEOMETRY and DATATABLE its round-trip record names, which read as unknown objects then.
       const expected = [
         ...(twin === 'AC1032' ? ['AttributeDefinition.mText', 'AttributeEntity.mText'] : []),
         'BlockRecord.begin', 'BlockRecord.end', 'MultiLeader.contextData', 'RasterImage.reactor', 'TableEntity.content',
-        ...(twin >= 'AC1024' ? ['XRecord.entries'] : []),
+        'UnknownNonGraphicalObject.references', 'XRecord.entries',
       ];
       expect(roots(dxf), `${twin} dxf`).toEqual(expected);
       expect(roots(dwg), `${twin} dwg`).toEqual(expected);

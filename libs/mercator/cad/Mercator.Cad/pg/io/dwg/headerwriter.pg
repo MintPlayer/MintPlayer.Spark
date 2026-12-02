@@ -11,7 +11,9 @@
 //   DIMSD1 and DIMSD2 are the dimension lines.
 // - The handles ACadSharp leaves null are the drawing's: the UCS bases and the dimension blocks and line types by
 //   name, the plot settings and plot style dictionaries, CMATERIAL (the material ByLayer, as the R2007+ twins hold it),
-//   and INTERFEREOBJVS and INTERFEREVPVS (the visual styles Realistic and Wireframe). 0 when the drawing has none.
+//   and INTERFEREOBJVS and INTERFEREVPVS (the visual styles Realistic and Wireframe). 0 when the drawing has none, or
+//   when the file will not hold it: the materials and visual styles are unknown objects, written only into the format
+//   and version they were read from (opaquewriting.pg).
 // - The unknowns are AutoCAD's, as every twin has them: the BL after the four texts is 0 (ACadSharp 24); from R2007
 //   the BL, BL, BD after CAMERADISPLAY are 0, 10, 1.0 and the RC and B after LIGHTGLYPHDISPLAY 1 and 1 (ACadSharp 0,
 //   0, 0.0, 0x30 and 0); the R2013+ handle after the dimension variables is 0 (ACadSharp the visual style
@@ -33,6 +35,7 @@ import { EntityPlotStyleType, PlotStyleMode, SpaceLineTypeScaling } from "../../
 import { TextDirection } from "../../tables/dimensionenums"
 import { lineWeightToIndex } from "../../lineweight"
 import { Table } from "../../tables/table"
+import { isOpaqueLeftOut } from "../opaquewriting"
 import { DwgBitWriter } from "./bitwriter"
 import { headerEndSentinel, headerStartSentinel } from "./sections"
 import { frameSection } from "./sectionwriters"
@@ -528,7 +531,9 @@ class DwgHeaderWriter {
     }
     if found is CadDictionary dictionary {
       let item = dictionary.get(entry)
-      if item != null {
+      // Not an unknown object the file will not hold (opaquewriting.pg): a material or visual style read from a DXF,
+      // or from a DWG of another version.
+      if item != null && !isOpaqueLeftOut(item, true, this.document.header.version) {
         return item.handle
       }
     }

@@ -42,6 +42,7 @@ export * from './generated/objects/mlinestyle';
 export * from './generated/objects/layout';
 export * from './generated/objects/group';
 export * from './generated/objects/xrecord';
+export * from './generated/objects/opaque';
 export * from './generated/objects/multileaderstyle';
 export * from './generated/objects/imagedefinition';
 export * from './generated/objects/smallobjects';

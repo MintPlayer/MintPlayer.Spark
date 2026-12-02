@@ -26,7 +26,8 @@
 //   rows' text heights (140, in the DXF's order data, title, header: tableDxfHeightBit), in the content's style
 //   override, as the DWG reader keeps them. ACadSharp reads the 40 into a margin it leaves unused and reports the 41.
 //   From R2010 they are passed over, as the DWG has none (tableentity.pg).
-// - Unknown entities are not kept (KeepUnknownEntities), so their groups are passed over.
+// - Unknown entities are kept with their groups (D9's opaque round-tripping, opaque.pg), where ACadSharp's passes the
+//   groups over and drops the entity (KeepUnknownEntities).
 // - What the model does not keep is passed over: an entity's proxy graphics, material and book color, a 3D solid's
 //   history, a viewport's ID and visual style.
 // - A modeler geometry's GUID (DXF 2) is kept as text in "D" format, as the model holds it.
@@ -95,6 +96,7 @@ import { AttributeBase, AttributeDefinition, AttributeEntity, MText, TextEntity 
 import { ColumnType, TextVerticalAlignmentType } from "../../entities/entityenums"
 import { PdfUnderlay } from "../../entities/underlay"
 import { UnknownEntity } from "../../entities/unknownentity"
+import { OpaqueDxfData } from "../../objects/opaque"
 import { Viewport, ViewportStatusFlags } from "../../entities/viewport"
 import {
   CellType, TableCell, TableCellContent, TableColumn, TableEntity, TableRow, tableDxfHeightBit, tableDxfName,
@@ -678,26 +680,31 @@ abstract class DxfEntityReaderBase : DxfSectionReaderBase {
     }
   }
 
-  // readEntity's default: an entity of a type the reader does not have. A type the CLASSES section lists gets a
-  // template, which the builder drops; its groups are passed over either way.
+  // readEntity's default: an entity of a type the reader does not have, kept as an unknown entity with its groups for a
+  // writer of this version (D9's opaque round-tripping, opaque.pg): from its first subclass marker (AcDbEntity) on,
+  // proxy graphics included, which other programs draw it by. Its layer is read into it as well. ACadSharp's reader
+  // passes the groups over, and its builder drops the entity; a type without a class (OLE2FRAME, ACAD_PROXY_ENTITY) is
+  // kept here too, under its own name.
   private fn readUnknownEntity(name: string): CadEntityTemplate? {
-    var template: CadEntityTemplate? = null
     let dxfClass = this.builder.document.classes.getByName(name)
     if dxfClass != null {
       this.builder.notify(NotificationType.NotImplemented, "Entity not supported read as an UnknownEntity: ${name}")
-      template = CadEntityTemplate(UnknownEntity(dxfClass.dxfName))
     } else {
       this.builder.notify(NotificationType.NotImplemented, "Entity not supported: ${name}")
     }
-    // ACadSharp's do-while reads at least one group past the first.
-    this.reader.readNext()
-    while true {
-      this.reader.readNext()
-      if this.reader.code == 0 {
-        break
-      }
+    let entity = UnknownEntity(if dxfClass != null { dxfClass.dxfName } else { name })
+    let opaque = OpaqueDxfData(this.builder.version)
+    entity.dxf = opaque
+    let template = CadEntityTemplate(entity)
+    return this.readEntityCodes(template, entity, unknownEntityDxfMap, () => this.readOpaqueEntityGroup(template, opaque))
+  }
+
+  // An unknown entity's group (readOpaqueGroup), its layer (8) read into the template too.
+  private fn readOpaqueEntityGroup(template: CadEntityTemplate, opaque: OpaqueDxfData): bool {
+    if this.reader.code == 8 && template.layerName == "" {
+      template.layerName = this.reader.valueAsString()
     }
-    return template
+    return this.readOpaqueGroup(opaque)
   }
 
   // The entity's handle into its owner's template, when the owner is one that keeps its entities by handle

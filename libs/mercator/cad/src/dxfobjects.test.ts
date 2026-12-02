@@ -125,6 +125,11 @@ function knownDifference(path: string, member: string, dxf: any, dwg: any, dxfOb
   if (path === '/ACDB_RECOMPOSE_DATA') return 'format: recompose data';
   // - An R2000 DXF's DBCOLOR has no color (62, 420) or name (430); the DWG has the color's index.
   if (member === 'BookColor.color' && dxfObject.colorName === '') return 'format: r2000 book color';
+  // - An unknown object keeps what its own file held (opaque.pg): the DWG's bytes, the DXF's groups. Its references
+  //   come from those, and the two forms of a dynamic block's objects name other blocks: a purge preventer names its
+  //   block in the DWG only, a representation's data the anonymous block in the DXF and the dynamic block in the DWG.
+  if (member === 'UnknownNonGraphicalObject.dwg' || member === 'UnknownNonGraphicalObject.dxf'
+    || member === 'UnknownNonGraphicalObject.references') return 'format: opaque data';
   return null;
 }
 
@@ -199,9 +204,11 @@ describe('DXF objects (dxfobjectsreader.pg, TypeScript build)', () => {
     }
     expect(unpaired).toEqual([]);
     expect(mismatches).toEqual([]);
-    expect(compared).toBe(1102);
+    // 1,102 before the unknown objects were kept (opaque.pg); each now pairs with its twin's.
+    expect(compared).toBe(2169);
     // The known differences, member by member over the six twins; a change here is a change in the reader.
     expect(Object.fromEntries([...known].sort())).toEqual({
+      'format: opaque data': 630,
       'format: r2000 book color': 1,
       'format: r2010 table cell style': 3,
       'format: recompose data': 3,

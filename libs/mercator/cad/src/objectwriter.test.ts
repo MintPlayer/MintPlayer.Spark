@@ -89,8 +89,8 @@ function objectsByHandle(document: CadDocument): Map<number, any> {
   const index = new Map<number, any>();
   const seen = new Set<any>();
   const queue: any[] = [document];
-  while (queue.length) {
-    const v = queue.shift();
+  for (let at = 0; at < queue.length; at++) {
+    const v = queue[at];
     if (!v || typeof v !== 'object' || seen.has(v) || v instanceof Uint8Array) continue;
     seen.add(v);
     if (isCadObject(v) && !index.has(v.handle)) index.set(v.handle, v);
@@ -168,26 +168,22 @@ function departures(twin: ReturnType<typeof open>, name: string): Map<number, st
   };
   add('control objects: AutoCAD lists null entries, and the DIMSTYLE control the handles of its RC count', [1, 5, 6, 10]);
   add('a block header: AutoCAD lists inserts that no block holds', [2571]);
-  add('dictionaries: entries of the types not written (materials, visual styles, section view styles, …)',
-    [12, 114, 153, 424, 427, 2687, ...(version < 1024 ? [260] : [])]);
-  add('extension dictionaries of entities: their DIMASSOC, ACDB_BLOCKREPRESENTATION_DATA and SPATIAL_FILTER entries,'
-    + ' types not written', [1312, 1315, 2511, 2748, 2759, 3377]);
-  if (version >= 1024) {
-    add('extension dictionaries of annotative texts: their ACDB_TEXTOBJECTCONTEXTDATA_CLASS entry, a type not written',
-      [965, 1882]);
-  }
+  // (Since the unknown objects are kept and written as the file held them (opaque.pg), the dictionaries that name
+  // materials, visual styles and the like, the extension dictionaries with DIMASSOC, ACDB_BLOCKREPRESENTATION_DATA and
+  // SPATIAL_FILTER entries, and the entities' reactors to DIMASSOC objects are AutoCAD's, bit for bit: 19 objects in
+  // each twin before R2010.)
   if (version === 1015) add('the VX control: AutoCAD lists VP_ENT_HDR entries that no document keeps', [3653]);
   if (version >= 1018) {
     add('a layer: its color book names are not kept', [646]);
     add('a circle: its book color\'s DBCOLOR is not kept, so it is written as its true color', [2463]);
   }
-  add('entities: their reactors to DIMASSOC objects, which the model does not keep', [1309, 1310, 1311, 1314, 2509, 2510]);
   const original = objectsByHandle(twin.document);
   add('MTEXT: its extents (from R2018 both pairs) are not kept and are written 0',
     // (An attribute's embedded MTEXT, handle 0, is part of the attribute.)
     [...original.values()].filter(v => v instanceof MText && v.handle !== 0 && !unwritten(v)).map(v => v.handle));
   if (version >= 1021) {
-    add('entities with a material (347 in the DXF twins): the model keeps no materials', [664, 3584, 3585, 3586, 3587]);
+    add('entities with a material (347 in the DXF twins): the model keeps the MATERIAL objects (as unknown ones), not'
+      + ' an entity\'s reference to one', [664, 3584, 3585, 3586, 3587]);
   }
   if (version >= 1032) {
     add('multiline attributes: AutoCAD gives their MTEXT\'s line type and material as handles to the ByLayer entries,'

@@ -160,7 +160,10 @@ import { Notification, NotificationType } from "../notification"
 import { CadWriterConfiguration } from "../writerconfiguration"
 import { upperHex } from "../dxf/dxfstreamwriter"
 import { DwgBitWriter } from "./bitwriter"
+import { DwgBitReader } from "./bitreader"
 import { Crc8 } from "./crc"
+import { OpaqueDwgData } from "../../objects/opaque"
+import { isOpaqueLeftOut, opaqueDwgFor, opaqueLeftOutMessage } from "../opaquewriting"
 
 class DwgObjectWriter {
   // Each handle written, to the offset of its object in the stream.
@@ -260,10 +263,15 @@ class DwgObjectWriter {
     let w = this.writer
     w.writeSpearShift()
     let data = w.toBytes()
+    this.registerBytes(handle, data, (i53)data.length * 8 - w.savedPositionInBits)
+  }
+
+  // An object's bytes into the stream: their size, from R2010 the handle stream's size in bits, the bytes and the CRC.
+  private fn registerBytes(handle: i53, data: Bytes, handleBits: i53) {
     let size = BinaryWriter(8)
     writeModularShort(size, data.length)
     if this.r2010Plus {
-      writeModularChar(size, (i53)data.length * 8 - w.savedPositionInBits)
+      writeModularChar(size, handleBits)
     }
     let prefix = size.toBytes()
     var crc = Crc8.getCrcValue(0xC0C1u16, prefix, 0, prefix.length)
@@ -272,6 +280,82 @@ class DwgObjectWriter {
     this.out.writeBytes(prefix)
     this.out.writeBytes(data)
     this.out.writeU16(crc)
+  }
+
+  // An unknown object or entity from the bytes its DWG held (opaque.pg; opaqueDwgFor gives them only for this version),
+  // its size and CRC made anew. A type of a class takes the class's number here, by its DXF name. Its extension
+  // dictionary and the objects its handles name are written with it: an object only an unknown one names (a viewport
+  // table entry's SUN, say) has nothing else that leads the writer to it.
+  private fn writeOpaque(item: CadObject, opaque: OpaqueDwgData, references: List<CadObject>) {
+    var type = opaque.typeNumber
+    if (i32)type >= 500 {
+      let found = this.classes.getByName(item.objectName())
+      if found == null {
+        this.notify(NotificationType.Warning, "Dxf Class not found for ${item.objectName()} with handle ${item.handle}")
+        return
+      }
+      type = found.classNumber
+    }
+    this.registerBytes(item.handle, this.rebuilt(item, opaque, type), opaque.handleBits)
+    let dictionary = item.xDictionary
+    if dictionary != null {
+      this.enqueue(dictionary)
+    }
+    for reference in references {
+      if reference is NonGraphicalObject found && this.isWritten(found) {
+        this.enqueue(found)
+      }
+    }
+  }
+
+  // The bytes as written: the type under its number here, and the model's extended data (writeExtendedData, which the
+  // configuration may leave empty, as the DXF writer writes an unknown object's); every other bit as the file held it,
+  // so the same bytes when neither changed. The data's size in bits changes with them: before R2010 the RL after the type
+  // says it; from R2010 the handle stream ends the bytes, with the text stream, its size and its flag before it, so
+  // zero bits before the text stream (or the flag) keep the bytes whole (DwgBitReader.setPositionByFlag).
+  private fn rebuilt(item: CadObject, opaque: OpaqueDwgData, type: i16): Bytes {
+    let reader = DwgBitReader.create(this.version, opaque.data)
+    reader.readObjectType()
+    var sizeInBits: i53 = 0
+    if !this.r2010Plus {
+      sizeInBits = (i53)reader.readRawLong()
+    }
+    let handleStart = reader.positionInBits()
+    reader.handleReference()
+    let extendedStart = reader.positionInBits()
+    var size = (i32)reader.readBitShort()
+    while size != 0 {
+      reader.handleReference()
+      reader.readBytes(size)
+      size = (i32)reader.readBitShort()
+    }
+    let extendedEnd = reader.positionInBits()
+    let extended = DwgBitWriter.forVersion(this.version, this.encoding)
+    this.writeExtendedData(item, extended)
+    let extendedBits = extended.positionInBits()
+    extended.writeSpearShift()
+    let w = DwgBitWriter.forVersion(this.version, this.encoding)
+    w.writeObjectType(type)
+    let typeChange = w.positionInBits() - (if this.r2010Plus { handleStart } else { handleStart - 32 })
+    let change = typeChange + extendedBits - (extendedEnd - extendedStart)
+    if !this.r2010Plus {
+      w.writeRawLong((i32)(sizeInBits + change))
+    }
+    let total = (i53)opaque.data.length * 8
+    copyOpaqueBits(reader, w, handleStart, extendedStart)
+    copyOpaqueBits(DwgBitReader.create(this.version, extended.toBytes()), w, 0, extendedBits)
+    if !this.r2010Plus {
+      copyOpaqueBits(reader, w, extendedEnd, total)
+    } else {
+      let tail = reader.setPositionByFlag(total - opaque.handleBits - 1)
+      copyOpaqueBits(reader, w, extendedEnd, tail)
+      while (w.positionInBits() + total - tail) % 8 != 0 {
+        w.writeBit(false)
+      }
+      copyOpaqueBits(reader, w, tail, total)
+    }
+    w.writeSpearShift()
+    return w.toBytes()
   }
 
   // The type an object is written under: a class's number for an object of a class, and for a layout or a
@@ -316,9 +400,9 @@ class DwgObjectWriter {
   }
 
   // The extended data: for each application its size, its handle and its records, then a size of 0. None when the
-  // configuration says so (writeXData).
-  private fn writeExtendedData(item: CadObject) {
-    let w = this.writer
+  // configuration says so (writeXData). Into the object's writer, or another (rebuilt).
+  private fn writeExtendedData(item: CadObject, into: DwgBitWriter? = null) {
+    let w = into ?? this.writer
     let data = item.extendedData
     if data != null && this.configuration.writeXData {
       for entry in data {
@@ -457,14 +541,19 @@ class DwgObjectWriter {
   // The reactors, the extension dictionary, and from R2013 whether the data storage holds data of the object's.
   private fn writeReactorsAndDictionaryHandle(item: CadObject) {
     let w = this.writer
+    // Not an unknown object left out (opaquewriting.pg), which the file would not hold.
+    let written = List<CadObject>()
     let reactors = item.reactors
     if reactors != null {
-      w.writeBitLong(reactors.count)
       for reactor in reactors {
-        w.handleReference(DwgReferenceType.SoftPointer, reactor.handle)
+        if !isOpaqueLeftOut(reactor, true, this.version) {
+          written.add(reactor)
+        }
       }
-    } else {
-      w.writeBitLong(0)
+    }
+    w.writeBitLong(written.count)
+    for reactor in written {
+      w.handleReference(DwgReferenceType.SoftPointer, reactor.handle)
     }
     let dictionary = item.xDictionary
     if this.r2004Plus {
@@ -617,17 +706,24 @@ class DwgObjectWriter {
     }
   }
 
-  // The entities a block writes: all but the unknown ones and the types not written. The block header's owned list
-  // (its first and last before R2004) and the R2000 links between entities name only these, so a reader never
-  // follows a handle to an object the file does not hold.
+  // The entities a block writes: all but the types not written and the unknown ones without data of this version
+  // (opaquewriting.pg). The block header's owned list (its first and last before R2004) and the R2000 links between
+  // entities name only these, so a reader never follows a handle to an object the file does not hold.
   private fn entitiesOf(blockRecord: BlockRecord): List<Entity> {
     let found = List<Entity>()
     for entity in blockRecord.entities {
-      if !(entity is UnknownEntity) && this.isEntityWritten(entity) {
+      if this.isEntityWritten(entity) {
         found.add(entity)
       }
     }
     return found
+  }
+
+  // An unknown object or entity left out, reported once per type.
+  private fn notifyOpaqueLeftOut(item: CadObject) {
+    if this.unwritten.add("opaque ${item.objectName()}") {
+      this.notify(NotificationType.Warning, opaqueLeftOutMessage(item, this.version))
+    }
   }
 
   // The inserts of a block record, in any block.
@@ -1127,7 +1223,11 @@ class DwgObjectWriter {
       this.writeBlockBegin(blockRecord.blockEntity)
       // A shape the configuration leaves out is left out silently, as in ACadSharp.
       for entity in blockRecord.entities {
-        if !(entity is UnknownEntity) && !(entity is Shape) && !this.isEntityWritten(entity) {
+        if entity is UnknownEntity {
+          if !this.isEntityWritten(entity) {
+            this.notifyOpaqueLeftOut(entity)
+          }
+        } else if !(entity is Shape) && !this.isEntityWritten(entity) {
           this.notifyUnwritten(entity.objectName())
         }
       }
@@ -1162,7 +1262,15 @@ class DwgObjectWriter {
   // vertices) and their SEQEND.
   private fn writeEntity(entity: Entity) {
     if !this.isEntityWritten(entity) {
-      this.notifyUnwritten(entity.objectName())
+      if entity is UnknownEntity {
+        this.notifyOpaqueLeftOut(entity)
+      } else {
+        this.notifyUnwritten(entity.objectName())
+      }
+      return
+    }
+    if entity is UnknownEntity unknown {
+      this.writeOpaque(unknown, opaqueDwgFor(unknown, this.version)!, unknown.references)
       return
     }
     if !this.writeCommonEntityData(entity) {
@@ -1193,7 +1301,7 @@ class DwgObjectWriter {
       || (entity is Shape && this.configuration.writeShapes) || entity is MLine || entity is Viewport || entity is Hatch
       || entity is CadWipeoutBase
       || entity is UnderlayEntity || entity is Mesh || entity is ModelerGeometry || entity is MultiLeader
-      || entity is TableEntity
+      || entity is TableEntity || (entity is UnknownEntity && opaqueDwgFor(entity, this.version) != null)
   }
 
   // The children of an entity, linked to each other before R2004 as a block's entities are, then the SEQEND, linked
@@ -2593,10 +2701,13 @@ class DwgObjectWriter {
     return null
   }
 
-  // Whether an object is one the writer writes: not an unknown object, of a type it has a writer for, and an XRecord
-  // only when the configuration says so (writeXRecords).
+  // Whether an object is one the writer writes: of a type it has a writer for, an XRecord only when the configuration
+  // says so (writeXRecords), and an unknown object when it has data of this version (opaquewriting.pg).
   private fn isWritten(item: NonGraphicalObject): bool {
-    return !(item is UnknownNonGraphicalObject) && (item is CadDictionary || item is AcdbPlaceHolder
+    if item is UnknownNonGraphicalObject {
+      return opaqueDwgFor(item, this.version) != null
+    }
+    return (item is CadDictionary || item is AcdbPlaceHolder
       || item is BookColor || item is DictionaryVariable || item is Group || item is ImageDefinition
       || item is ImageDefinitionReactor || item is PlotSettings || item is MultiLeaderStyle || item is MLineStyle
       || item is PdfUnderlayDefinition || item is RasterVariables || item is Scale || item is SortEntitiesTable
@@ -2606,9 +2717,15 @@ class DwgObjectWriter {
   private fn writeObject(item: NonGraphicalObject) {
     if !this.isWritten(item) {
       // An XRecord the configuration leaves out is left out silently, as in ACadSharp.
-      if !(item is UnknownNonGraphicalObject) && !(item is XRecord) {
+      if item is UnknownNonGraphicalObject {
+        this.notifyOpaqueLeftOut(item)
+      } else if !(item is XRecord) {
         this.notifyUnwritten(item.objectName())
       }
+      return
+    }
+    if item is UnknownNonGraphicalObject unknown {
+      this.writeOpaque(unknown, opaqueDwgFor(unknown, this.version)!, unknown.references)
       return
     }
     if !this.writeCommonNonEntityData(item) {
@@ -2676,6 +2793,8 @@ class DwgObjectWriter {
       if this.isWritten(entries[i]) {
         keys.add(names[i])
         written.add(entries[i])
+      } else if entries[i] is UnknownNonGraphicalObject {
+        this.notifyOpaqueLeftOut(entries[i])
       }
     }
     w.writeBitLong(written.count)
@@ -2721,8 +2840,15 @@ class DwgObjectWriter {
     w.writeVariableText(group.description)
     w.writeBitShort(if group.isUnnamed() { 1i16 } else { 0i16 })
     w.writeBitShort(if group.selectable { 1i16 } else { 0i16 })
-    w.writeBitLong(group.entities.count)
+    // Not an unknown entity left out (opaquewriting.pg).
+    let members = List<Entity>()
     for entity in group.entities {
+      if !isOpaqueLeftOut(entity, true, this.version) {
+        members.add(entity)
+      }
+    }
+    w.writeBitLong(members.count)
+    for entity in members {
       w.handleReference(DwgReferenceType.HardPointer, entity.handle)
     }
   }
@@ -3595,6 +3721,10 @@ class DwgObjectWriter {
         if this.met.add(handle) {
           this.objects.add(item)
         }
+      } else if reference is UnknownNonGraphicalObject unknown && this.isWritten(unknown) {
+        // An unknown object only the record names (opaque.pg): before R2010 a table's TABLECONTENT, TABLEGEOMETRY
+        // and DATATABLE, which nothing else leads the writer to.
+        this.enqueue(unknown)
       }
     }
   }
@@ -3847,6 +3977,19 @@ fn writeRawULong(b: DwgBitWriter, value: u64) {
 fn writeChunk(b: DwgBitWriter, value: Bytes) {
   b.writeByte((u8)value.length)
   b.writeBytes(value)
+}
+
+// The bits from `from` to `to` of an unknown object's bytes, unchanged (rebuilt).
+fn copyOpaqueBits(reader: DwgBitReader, w: DwgBitWriter, from: i53, to: i53) {
+  if from >= to {
+    return
+  }
+  reader.setPositionInBits(from)
+  var left = to - from
+  while left > 0 {
+    w.writeBit(reader.readBit())
+    left -= 1
+  }
 }
 
 // MS: 15 bits per two bytes, the second byte's high bit set while more follow.

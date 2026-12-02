@@ -384,13 +384,6 @@ describe('DXF writer (dxfwriter.pg, TypeScript build)', () => {
   });
 
   it.skipIf(!samples)('writes the samples\' objects so that the drawing reads back the same', () => {
-    // What reading AutoCAD's file reports and ours does not: the objects the model does not keep, which are not
-    // written (an unknown object, the dictionary entries that name one, the reactors to one).
-    const dropped = [
-      /^-1 NonGraphicalObject not supported read as an UnknownNonGraphicalObject/,
-      /^2 Entry not found .* for dictionary /,
-      /^2 Reactor with handle [0-9A-F]+ not found$/,
-    ];
     const found: Record<string, string[]> = {};
     for (const twin of twins) {
       const file = readFileSync(join(samples!, `sample_${twin}_ascii.dxf`));
@@ -405,10 +398,17 @@ describe('DXF writer (dxfwriter.pg, TypeScript build)', () => {
       const back = readDxf(spliced);
       const ours = shownNotifications(back.notifications);
       const theirs = shownNotifications(original.notifications);
+      // The same reports both ways: since the unknown objects are written with their groups (opaque.pg), the
+      // reading of ours reports each as AutoCAD's does, and no dictionary entry or reactor names one left out. But for
+      // the 3D solid history objects (from R2007), which only a solid's history (350) leads to, a reference the model
+      // does not keep yet (Mercator plan, "references to unknown objects").
       expect(ours.filter(n => !theirs.includes(n)), twin).toEqual([]);
-      const missing = theirs.filter(n => !ours.includes(n));
-      expect(missing.filter(n => !dropped.some(pattern => pattern.test(n))), twin).toEqual([]);
-      expect(missing.length, twin).toBeGreaterThan(0);
+      expect(theirs.filter(n => !ours.includes(n)), twin).toEqual(twin < 'AC1021' ? [] : [
+        '-1 NonGraphicalObject not supported read as an UnknownNonGraphicalObject: ACSH_BOX_CLASS',
+        '-1 NonGraphicalObject not supported read as an UnknownNonGraphicalObject: ACSH_EXTRUSION_CLASS',
+        '-1 NonGraphicalObject not supported read as an UnknownNonGraphicalObject: ACSH_HISTORY_CLASS',
+        '-1 NonGraphicalObject not supported read as an UnknownNonGraphicalObject: ACSH_HISTORY_CLASS',
+      ]);
       const before = leavesCompared;
       found[twin] = documentDifferences(original.document, back.document);
       expect(leavesCompared - before, twin).toBeGreaterThan(20_000);

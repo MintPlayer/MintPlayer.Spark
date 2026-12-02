@@ -66,7 +66,7 @@ class DxfWriter {
     }
     // CadWriterBase.Write: the image reactors, then the classes of what is written.
     updateImageReactors(this.document)
-    let classes = updatedDxfClasses(this.document, this.configuration.resetDxfClasses)
+    let classes = updatedDxfClasses(this.document, this.configuration.resetDxfClasses, false)
     let writer = this.createStreamWriter()
     let holder = DxfObjectHolder()
     let root = this.document.rootDictionary

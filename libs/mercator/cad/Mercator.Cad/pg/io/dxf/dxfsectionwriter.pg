@@ -35,8 +35,12 @@ import { Entity } from "../../entities/entity"
 import { DimensionStyle } from "../../tables/dimensionstyle"
 import { Notification, NotificationType } from "../notification"
 import { DxfWriterConfiguration } from "../writerconfiguration"
-import { DxfClassMap, DxfValue } from "./dxfmap"
+import { DxfClassMap, DxfLong, DxfValue } from "./dxfmap"
 import { DxfStreamWriter } from "./dxfstreamwriter"
+import {
+  OpaqueBool, OpaqueChunk, OpaqueDxfData, OpaqueHandle, OpaqueInteger, OpaqueReal, OpaqueText
+} from "../../objects/opaque"
+import { isOpaqueLeftOut, opaqueLeftOutMessage } from "../opaquewriting"
 
 // The radians in a degree, as the readers convert an angle (dxfSectionDegreesToRadians).
 let dxfWriterDegreesToRadians: f64 = 3.141592653589793 / 180.0
@@ -46,6 +50,8 @@ let dxfWriterDegreesToRadians: f64 = 3.141592653589793 / 180.0
 class DxfObjectHolder {
   let entities: List<Entity> = List<Entity>()
   let objects: List<CadObject> = List<CadObject>()
+  // The types of the unknown objects and entities left out (opaquewriting.pg), reported once each.
+  let opaqueLeftOut: Set<string> = Set<string>()
 
   constructor() {
   }
@@ -84,6 +90,33 @@ abstract class DxfSectionWriterBase {
     this.notifications.add(Notification(type, message))
   }
 
+  // Whether the writer leaves the object out: an unknown object or entity without DXF data of this version
+  // (opaquewriting.pg), which is reported once per type.
+  fn leavesOut(item: CadObject): bool {
+    if !isOpaqueLeftOut(item, false, this.document.header.version) {
+      return false
+    }
+    if this.holder.opaqueLeftOut.add(item.objectName()) {
+      this.notify(opaqueLeftOutMessage(item, this.document.header.version), NotificationType.Warning)
+    }
+    return true
+  }
+
+  // An unknown object's or entity's groups as its DXF held them (opaque.pg), each written at its code's type.
+  fn writeOpaqueGroups(opaque: OpaqueDxfData) {
+    for group in opaque.groups {
+      let code = group.code
+      match group.value {
+        OpaqueText(value) => this.writer.writeString(code, value),
+        OpaqueReal(value) => this.writer.writeDouble(code, value),
+        OpaqueInteger(value) => this.writer.writeValue(code, DxfLong(value)),
+        OpaqueBool(value) => this.writer.writeBool(code, value),
+        OpaqueHandle(handle) => this.writer.writeHandle(code, handle),
+        OpaqueChunk(value) => this.writer.writeChunk(code, value)
+      }
+    }
+  }
+
   // writeCommonObjectData: the handle (105 for a dimension style), the extension dictionary, which the OBJECTS section
   // then writes, the reactors and the owner.
   fn writeCommonObjectData(cadObject: CadObject) {
@@ -99,8 +132,17 @@ abstract class DxfSectionWriterBase {
       this.writer.writeString(102, "}")
       this.holder.objects.add(xDictionary)
     }
-    let reactors = cadObject.reactors
-    if reactors != null && reactors.count > 0 {
+    // Not an unknown object left out (opaquewriting.pg), which the file would not hold.
+    let reactors = List<CadObject>()
+    let found = cadObject.reactors
+    if found != null {
+      for reactor in found {
+        if !isOpaqueLeftOut(reactor, false, this.document.header.version) {
+          reactors.add(reactor)
+        }
+      }
+    }
+    if reactors.count > 0 {
       this.writer.writeString(102, "{ACAD_REACTORS")
       for reactor in reactors {
         this.writer.writeHandle(330, reactor.handle)

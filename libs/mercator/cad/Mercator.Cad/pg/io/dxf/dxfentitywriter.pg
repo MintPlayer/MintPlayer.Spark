@@ -66,7 +66,9 @@ import { List } from "std.collections"
 import { Encoding } from "std.encoding"
 import "std.strings"
 import { ACadVersion } from "../../types"
-import { CadObject } from "../../cadobject"
+import { CadObject, NonGraphicalObject, TableEntry } from "../../cadobject"
+import { UnknownEntity } from "../../entities/unknownentity"
+import { opaqueDxfFor } from "../opaquewriting"
 import { CadDocument } from "../../document"
 import { XY, XYZ } from "../../math/points"
 import { Block, BlockEnd, BlockRecord, blockModelSpaceName, blockPaperSpaceName } from "../../blocks/blockrecord"
@@ -142,6 +144,22 @@ abstract class DxfEntityWriterBase : DxfSectionWriterBase {
   // shape only when the configuration says so.
   fn writeEntity(entity: Entity) {
     if entity is Seqend {
+      return
+    }
+    // An unknown entity: its groups as its DXF held them (opaque.pg), only into that version; and the objects they name.
+    if entity is UnknownEntity unknown {
+      if this.leavesOut(unknown) {
+        return
+      }
+      this.writer.writeString(0, unknown.objectName())
+      this.writeCommonObjectData(unknown)
+      this.writeOpaqueGroups(opaqueDxfFor(unknown, this.document.header.version)!)
+      this.writeExtendedData(unknown)
+      for reference in unknown.references {
+        if reference is NonGraphicalObject && !(reference is TableEntry) {
+          this.holder.objects.add(reference)
+        }
+      }
       return
     }
     if entity is Shape shape {
@@ -270,7 +288,7 @@ abstract class DxfEntityWriterBase : DxfSectionWriterBase {
     } else if entity is Viewport viewport {
       this.writeWith(viewport, viewportDxfMap, marker => this.writeViewportSubclass(viewport, marker))
     } else {
-      // An unknown entity: the model keeps none of its groups (dxfentityreader.pg), so there is nothing to write.
+      // A type the writer has nothing for (an unknown entity is written above).
       let shown = entity.objectName()
       this.notify("Entity type not written: ${shown} with handle ${entity.handle}", NotificationType.NotImplemented)
     }

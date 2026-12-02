@@ -13,8 +13,10 @@
 //   are not resolved, nor are the visual styles, backgrounds and suns of views and viewports, nor a layout's list
 //   of viewports (its last active viewport is). A view's UCSs are not assigned either, as in ACadSharp.
 // - A warning names an object's type by its DXF name, where ACadSharp prints the .NET type's full name.
-// - Unknown entities and objects are never kept, as with ACadSharp's default KeepUnknownEntities and
-//   KeepUnknownNonGraphicalObjects (false).
+// - Unknown entities and objects are kept, with what their file held (D9's opaque round-tripping, opaque.pg): in a
+//   dictionary, a block, a group, as a reactor. ACadSharp's default KeepUnknownEntities and
+//   KeepUnknownNonGraphicalObjects (false) drop them, so 378 of the owner's 382 real DWGs lost their materials'
+//   and visual styles' dictionary entries (PRD §5.7).
 // - A notification has no exception attached, and a failure ACadSharp throws from the build is a notification here.
 // - A table's templates build what ACadSharp's readers drop (its value templates, a cell's style override, a content's
 //   format and block); a content's attributes have none, where ACadSharp's throws NotImplementedException. A table
@@ -59,6 +61,7 @@ import { MultiLeader, MultiLeaderLeaderLine } from "../entities/multileader"
 import { Insert, Seqend } from "../entities/insert"
 import { PolyfaceMesh, Polyline, Vertex, VertexFaceMesh, VertexFaceRecord } from "../entities/polyline"
 import { UnknownEntity } from "../entities/unknownentity"
+import { OpaqueDwgData, OpaqueDxfData, opaqueHandle } from "../objects/opaque"
 import { Dimension } from "../entities/dimension"
 import { Leader, Tolerance } from "../entities/leader"
 import { Shape } from "../entities/shape"
@@ -221,6 +224,59 @@ open class CadTemplate {
           // ACadSharp's message, which says handle where it prints the name.
           builder.notify(NotificationType.Warning, "AppId in extended data with handle ${item.appName} not found")
         }
+      }
+    }
+    resolveOpaqueReferences(builder, this.cadObject)
+  }
+}
+
+// An unknown object's or entity's references (opaque.pg): the objects the handles in its data name, which a writer
+// writes with it. A handle the drawing does not hold is left out, as the reactors' are.
+fn resolveOpaqueReferences(builder: CadDocumentBuilder, item: CadObject) {
+  var references: List<CadObject>? = null
+  var dwg: OpaqueDwgData? = null
+  var dxf: OpaqueDxfData? = null
+  if item is UnknownNonGraphicalObject unknownObject {
+    references = unknownObject.references
+    dwg = unknownObject.dwg
+    dxf = unknownObject.dxf
+  } else if item is UnknownEntity unknownEntity {
+    references = unknownEntity.references
+    dwg = unknownEntity.dwg
+    dxf = unknownEntity.dxf
+  }
+  let found = references
+  if found == null {
+    return
+  }
+  let handles = List<i53>()
+  let fromDwg = dwg
+  if fromDwg != null {
+    for handle in fromDwg.referenceHandles {
+      handles.add(handle)
+    }
+  }
+  let fromDxf = dxf
+  if fromDxf != null {
+    for group in fromDxf.groups {
+      let handle = opaqueHandle(group.value)
+      if handle != null {
+        handles.add(handle)
+      }
+    }
+  }
+  let seen = Set<i53>()
+  seen.add(item.handle)
+  for handle in handles {
+    if !seen.add(handle) {
+      continue
+    }
+    let reference = builder.cadObject(handle)
+    if reference != null {
+      found.add(reference)
+      // An object the unknown one owns (a DATATABLE's cells, say), which no structure of the model makes its owner.
+      if reference.owner == null && builder.template(handle)?.ownerHandle == item.handle {
+        reference.owner = item
       }
     }
   }
@@ -460,7 +516,8 @@ class CadPolyLineTemplate : CadEntityTemplate {
     for handle in this.ownedHandles {
       let found = builder.cadObject(handle)
       if mesh != null {
-        if found is Entity entity {
+        // Not an unknown entity, which cadObject finds since unknowns are kept (opaque.pg).
+        if found is Entity entity && !(found is UnknownEntity) {
           this.addVertex(builder, entity)
         }
       } else if found is Vertex vertex {
@@ -1489,11 +1546,9 @@ class CadBlockRecordTemplate : CadTableEntryTemplate {
     }
   }
 
-  // An unknown entity is left out. An entity the record has already is too: ACadSharp's owned handles are a set.
+  // An entity the record has already is left out: ACadSharp's owned handles are a set. An unknown entity is kept
+  // (opaque.pg), where ACadSharp's leaves it out.
   private fn addEntity(entity: Entity) {
-    if entity is UnknownEntity unknown {
-      return
-    }
     if entity.owner == this.blockRecord {
       return
     }
@@ -1850,10 +1905,8 @@ class CadGroupTemplate : CadTemplate {
         continue
       }
       template.build(builder)
+      // An unknown entity stays a member (opaque.pg), where ACadSharp's leaves it out.
       let entity = template.entity
-      if entity is UnknownEntity unknown {
-        continue
-      }
       this.group.entities.add(entity)
       entity.addReactor(this.group)
     }
@@ -2047,7 +2100,8 @@ open class CadDocumentBuilder {
 
   fn hasTemplate(handle: i53): bool => this.templates.has(handle)
 
-  // TryGetCadObject: the object with the handle; null for none, for 0, and for an unknown entity or object.
+  // TryGetCadObject: the object with the handle; null for none and for 0. An unknown entity or object is found too, as
+  // it is kept (opaque.pg); ACadSharp's returns null for it.
   fn cadObject(handle: i53?): CadObject? {
     let key = handle ?? 0
     if key == 0 {
@@ -2057,14 +2111,7 @@ open class CadDocumentBuilder {
     if template == null {
       return null
     }
-    let found = template.cadObject
-    if found is UnknownEntity unknownEntity {
-      return null
-    }
-    if found is UnknownNonGraphicalObject unknownObject {
-      return null
-    }
-    return found
+    return template.cadObject
   }
 
   // TryGetObjectTemplate<CadTemplate>: the template with the handle; null for none and for 0.

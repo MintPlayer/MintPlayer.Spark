@@ -40,6 +40,10 @@ import { CadTemplate, CadValueTemplate, ExtendedDataByNameTemplate } from "../do
 import { DxfClassMap, DxfMap, DxfValue, dxfClassMap } from "./dxfmap"
 import { DxfDocumentBuilder } from "./dxfdocumentbuilder"
 import { DxfStreamReader, DxfValueKind, dxfByte, joinChunks } from "./dxfstreamreader"
+import {
+  OpaqueBool, OpaqueChunk, OpaqueDxfData, OpaqueGroup, OpaqueHandle, OpaqueInteger, OpaqueReal, OpaqueText, OpaqueValue
+} from "../../objects/opaque"
+import { GroupCodeValueType } from "../../objects/xrecord"
 
 // MathHelper.DegToRadFactor.
 let dxfSectionDegreesToRadians: f64 = 3.141592653589793 / 180.0
@@ -91,6 +95,48 @@ abstract class DxfSectionReaderBase {
   }
 
   abstract fn read()
+
+  // One group of an unknown object or entity (D9's opaque round-tripping, opaque.pg): kept, and true, from its first
+  // subclass marker on. False for extended data (1001), and for the common groups before the marker (handle, reactors
+  // and extension dictionary, owner), which readCommonCodes reads into the object as for any other. A group before the
+  // marker that is none of those is kept too, as an object without a marker has its data there.
+  fn readOpaqueGroup(opaque: OpaqueDxfData): bool {
+    let code = this.reader.code
+    if code == 1001 {
+      return false
+    }
+    if opaque.groups.count == 0 && (code == 5 || code == 102 || code == 330) {
+      return false
+    }
+    opaque.groups.add(OpaqueGroup(code, this.opaqueValue()))
+    return true
+  }
+
+  // The group's value by the kind the reader read it as; a handle group's as a handle.
+  private fn opaqueValue(): OpaqueValue {
+    let type = this.reader.valueType
+    if type == GroupCodeValueType.Handle || type == GroupCodeValueType.ObjectId
+      || type == GroupCodeValueType.ExtendedDataHandle {
+      return OpaqueHandle(this.reader.valueAsHandle())
+    }
+    let kind = this.reader.kind
+    if kind == DxfValueKind.Double {
+      return OpaqueReal(this.reader.valueAsDouble())
+    }
+    if kind == DxfValueKind.Short || kind == DxfValueKind.Int || kind == DxfValueKind.Long {
+      return OpaqueInteger(this.reader.valueAsLong())
+    }
+    if kind == DxfValueKind.Bool {
+      return OpaqueBool(this.reader.valueAsBool())
+    }
+    if kind == DxfValueKind.Chunk {
+      return OpaqueChunk(this.reader.chunk ?? Bytes(0))
+    }
+    if kind == DxfValueKind.Handle {
+      return OpaqueHandle(this.reader.valueAsHandle())
+    }
+    return OpaqueText(this.reader.valueAsString())
+  }
 
   // readCommonCodes: the groups every object has. True for extended data, which leaves the reader on the group after
   // it.

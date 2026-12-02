@@ -134,6 +134,7 @@ import {
   Vertex2D, Vertex3D, VertexFaceMesh, VertexFaceRecord, VertexFlags
 } from "../../entities/polyline"
 import { UnknownEntity } from "../../entities/unknownentity"
+import { OpaqueDwgData } from "../../objects/opaque"
 import {
   Dimension, DimensionAligned, DimensionAngular2Line, DimensionAngular3Pt, DimensionArc, DimensionDiameter,
   DimensionLinear, DimensionOrdinate, DimensionRadius, DimensionType
@@ -295,6 +296,9 @@ class DwgObjectReader {
   private var objectInitialPos: i53 = 0
   // The size of the object's data in bytes, from its start (objectInitialPos).
   private var objectSize: i53 = 0
+  // The object's type as read, and from R2010 its handle stream's size in bits: an unknown object's opaque data.
+  private var objectTypeNumber: i16 = 0i16
+  private var objectHandleBits: i53 = 0
   // The types already reported as not implemented.
   private let unimplemented: Set<i32> = Set<i32>()
   private let r13_14Only: bool
@@ -390,10 +394,12 @@ class DwgObjectReader {
     let sizeInBits = (i53)size * 8
     if this.r2010Plus {
       let handleSize = this.crcReader.readModularChar()
+      this.objectHandleBits = handleSize
       let handleSectionOffset = this.crcReader.positionInBits() + sizeInBits - handleSize
       this.objectReader.setPositionInBits(this.crcReader.positionInBits())
       this.objectInitialPos = this.objectReader.positionInBits()
       let type = this.objectReader.readObjectType()
+      this.objectTypeNumber = (i16)(i32)type
       this.handlesReader.setPositionInBits(handleSectionOffset)
       this.stringReader.setPositionByFlag(handleSectionOffset - 1)
       this.textReader = this.stringReader
@@ -402,7 +408,10 @@ class DwgObjectReader {
     this.objectReader.setPositionInBits(this.crcReader.positionInBits())
     this.textReader = this.objectReader
     this.objectInitialPos = this.objectReader.positionInBits()
-    return this.objectReader.readObjectType()
+    this.objectHandleBits = 0
+    let type = this.objectReader.readObjectType()
+    this.objectTypeNumber = (i16)(i32)type
+    return type
   }
 
   // handleReference: a handle from the handle stream; an object not read yet goes into the queue.
@@ -712,16 +721,42 @@ class DwgObjectReader {
     return template
   }
 
+  // An unknown entity or object keeps its bytes for a writer of this version (D9's opaque round-tripping, opaque.pg),
+  // and the handles past its common data, whose objects are read too; ACadSharp's keeps the common data only.
   private fn readUnknownEntity(dxfClassName: string): CadTemplate {
-    let template = CadEntityTemplate(UnknownEntity(dxfClassName))
+    let entity = UnknownEntity(dxfClassName)
+    let template = CadEntityTemplate(entity)
     this.readCommonEntityData(template)
+    entity.dwg = this.opaqueData(entity.handle)
     return template
   }
 
   private fn readUnknownNonGraphicalObject(dxfClassName: string): CadTemplate {
-    let template = CadTemplate(UnknownNonGraphicalObject(dxfClassName))
+    let item = UnknownNonGraphicalObject(dxfClassName)
+    let template = CadTemplate(item)
     this.readCommonNonEntityData(template)
+    item.dwg = this.opaqueData(item.handle)
     return template
+  }
+
+  // The object's bytes from its type on (objectInitialPos is at a byte), and the handles from the handle reader's
+  // position to the object's end, where its padding reads as handle 0. A handle that cannot be read ends the list.
+  private fn opaqueData(handle: i53): OpaqueDwgData {
+    let start = (i32)(this.objectInitialPos / 8)
+    let data = this.objectReader.data.slice(start, start + (i32)this.objectSize)
+    let opaque = OpaqueDwgData(this.version, this.objectTypeNumber, data, this.objectHandleBits)
+    let end = this.objectInitialPos + this.objectSize * 8 - 7
+    try {
+      while this.handlesReader.positionInBits() < end {
+        let found = this.handleReference(handle)
+        if found != 0 && found != handle {
+          opaque.referenceHandles.add(found)
+        }
+      }
+    } catch (e: Error) {
+      // Past the object's end: the handles read so far stand.
+    }
+    return opaque
   }
 
   // readCommonData: the handle and the extended data.

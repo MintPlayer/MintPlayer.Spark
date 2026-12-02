@@ -18,8 +18,9 @@
 //   objects after it, which its document then lacks (sample_AC1018: dictionaries 75A, 760, ABE and AC9, which its DWG
 //   read has), with over 3,000 "Unhandled" notifications per file. Nothing reads its object: ACadSharp's template
 //   builds it as an orphan.
-// - Unknown objects are not kept (KeepUnknownEntities, which ACadSharp's reader tests here in place of
-//   KeepUnknownNonGraphicalObjects), so their groups are passed over.
+// - Unknown objects are kept with their groups (D9's opaque round-tripping, opaque.pg), where ACadSharp's reader passes
+//   the groups over and its builder drops the object (KeepUnknownEntities, which its reader tests here in place of
+//   KeepUnknownNonGraphicalObjects).
 // - A plot settings scale (DXF 142, 143) of 0 or less and a shade plot DPI (78) under 100 are refused with
 //   ACadSharp's error notification, and the default is kept: the model's fields are plain, where ACadSharp's setters
 //   throw.
@@ -71,8 +72,9 @@ import {
   dictionaryVariableDxfMap,
   groupDxfMap, imageDefinitionDxfMap, imageDefinitionReactorDxfMap, layoutDxfMap, mLineStyleDxfMap,
   multiLeaderStyleDxfMap, pdfUnderlayDefinitionDxfMap, plotSettingsDxfMap, rasterVariablesDxfMap, scaleDxfMap,
-  tableContentDxfMap, tableGeometryDxfMap, tableStyleDxfMap, xRecordDxfMap
+  tableContentDxfMap, tableGeometryDxfMap, tableStyleDxfMap, unknownNonGraphicalObjectDxfMap, xRecordDxfMap
 } from "./dxfmaps"
+import { OpaqueDxfData } from "../../objects/opaque"
 import { DxfTableContentReader } from "./dxftablecontentreader"
 import { DxfDocumentBuilder } from "./dxfdocumentbuilder"
 import { DxfStreamReader, DxfValueKind } from "./dxfstreamreader"
@@ -253,27 +255,22 @@ class DxfObjectsSectionReader : DxfSectionReaderBase {
     return this.readUnknownObject(name)
   }
 
-  // The default case: an object of a class the file declares is read as an unknown object, which is not kept;
-  // without a class, nothing is. Either way its groups are passed over.
+  // The default case: an object of a type the model lacks is kept as an unknown object with its groups, for a writer of
+  // this version (D9's opaque round-tripping, opaque.pg). Its common groups and extended data are read into it as for
+  // any other object. ACadSharp's reader passes its groups over, keeps the object only for a class the file declares,
+  // and its builder drops it; a type without a class (a proxy object) is kept here too, under its own name.
   private fn readUnknownObject(name: string): CadTemplate? {
-    var template: CadTemplate? = null
     let dxfClass = this.builder.document.classes.getByName(name)
     if dxfClass != null {
       this.builder.notify(NotificationType.NotImplemented,
         "NonGraphicalObject not supported read as an UnknownNonGraphicalObject: ${name}")
-      template = CadTemplate(UnknownNonGraphicalObject(dxfClass.dxfName))
     } else {
       this.builder.notify(NotificationType.NotImplemented, "UnknownNonGraphicalObject not supported: ${name}")
     }
-    // ACadSharp's do-while reads at least one group past the first.
-    this.reader.readNext()
-    while true {
-      this.reader.readNext()
-      if this.reader.code == 0 {
-        break
-      }
-    }
-    return template
+    let item = UnknownNonGraphicalObject(if dxfClass != null { dxfClass.dxfName } else { name })
+    let opaque = OpaqueDxfData(this.builder.version)
+    item.dxf = opaque
+    return this.readObjectCodes(CadTemplate(item), unknownNonGraphicalObjectDxfMap, () => this.readOpaqueGroup(opaque))
   }
 
   // readBookColor: the name (430), "book$color".

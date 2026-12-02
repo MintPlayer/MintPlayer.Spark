@@ -27,7 +27,10 @@
 import { List, Set } from "std.collections"
 import "std.strings"
 import { ACadVersion } from "../../types"
-import { CadDictionary, CadDictionaryWithDefault, CadObject, UnknownNonGraphicalObject } from "../../cadobject"
+import {
+  CadDictionary, CadDictionaryWithDefault, CadObject, NonGraphicalObject, TableEntry, UnknownNonGraphicalObject
+} from "../../cadobject"
+import { isOpaqueLeftOut, opaqueDxfFor } from "../opaquewriting"
 import { CadDocument } from "../../document"
 import { Group } from "../../objects/group"
 import { ImageDefinition, ImageDefinitionReactor, RasterVariables } from "../../objects/imagedefinition"
@@ -108,7 +111,7 @@ class DxfObjectsSectionWriter : DxfSectionWriterBase {
 
   // writeObject: the object's name and common groups, its subclasses, then its extended data.
   private fn writeObject(item: CadObject) {
-    if item is UnknownNonGraphicalObject unknown {
+    if this.leavesOut(item) {
       return
     }
     if item is XRecord skipped && !this.configuration.writeXRecords {
@@ -116,6 +119,18 @@ class DxfObjectsSectionWriter : DxfSectionWriterBase {
     }
     this.writer.writeString(0, item.objectName())
     this.writeCommonObjectData(item)
+    // An unknown object: its groups as its DXF held them (opaque.pg), and the objects they name.
+    let opaque = opaqueDxfFor(item, this.document.header.version)
+    if item is UnknownNonGraphicalObject unknown && opaque != null {
+      this.writeOpaqueGroups(opaque)
+      this.writeExtendedData(item)
+      for reference in unknown.references {
+        if reference is NonGraphicalObject && !(reference is TableEntry) {
+          this.holder.objects.add(reference)
+        }
+      }
+      return
+    }
     if item is CadDictionaryWithDefault withDefault {
       this.writeDictionary(withDefault)
       this.writer.writeString(100, "AcDbDictionaryWithDefault")
@@ -124,7 +139,7 @@ class DxfObjectsSectionWriter : DxfSectionWriterBase {
         this.writer.writeHandle(340, entry.handle)
         // The default entry is written too when it is none of the entries: the ACAD_PLOTSTYLENAME of 4 of the
         // owner's real-survey R14 DWGs has its placeholder outside its entries, which ACadSharp's writer leaves out.
-        if !(entry is UnknownNonGraphicalObject) {
+        if !isOpaqueLeftOut(entry, false, this.document.header.version) {
           this.holder.objects.add(entry)
         }
       }
@@ -197,7 +212,7 @@ class DxfObjectsSectionWriter : DxfSectionWriterBase {
     let entries = dictionary.entries()
     for i in 0..entries.count {
       let entry = entries[i]
-      if entry is UnknownNonGraphicalObject unknown {
+      if this.leavesOut(entry) {
         continue
       }
       if entry is XRecord skipped && !this.configuration.writeXRecords {
@@ -231,6 +246,10 @@ class DxfObjectsSectionWriter : DxfSectionWriterBase {
     this.writer.writeShort(70, shortOf(group.isUnnamed()))
     this.writer.writeShort(71, shortOf(group.selectable))
     for entity in group.entities {
+      // Not an unknown entity left out (opaquewriting.pg).
+      if isOpaqueLeftOut(entity, false, this.document.header.version) {
+        continue
+      }
       this.writer.writeHandle(340, entity.handle)
     }
   }
@@ -399,6 +418,11 @@ class DxfObjectsSectionWriter : DxfSectionWriterBase {
         }
         this.roundTrips.add(TableRoundTripObject(reference, handle, xRecord.handle))
         this.holder.objects.add(reference)
+      } else if reference is UnknownNonGraphicalObject unknown
+        && !isOpaqueLeftOut(unknown, false, this.document.header.version) {
+        // An unknown object only the record names (opaque.pg): before R2010 a table's TABLECONTENT, TABLEGEOMETRY
+        // and DATATABLE, which nothing else leads the writer to.
+        this.holder.objects.add(unknown)
       }
     }
   }

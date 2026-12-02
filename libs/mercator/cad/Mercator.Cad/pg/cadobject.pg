@@ -17,6 +17,7 @@ import { List, Map } from "std.collections"
 import { Bytes } from "std.binary"
 import { ObjectType } from "./types"
 import { XYZ } from "./math/points"
+import { OpaqueDwgData, OpaqueDxfData } from "./objects/opaque"
 import { DxfCodeValue, DxfReferenceType, DxfSubClass } from "./attributes"
 
 // StandardFlags: the flags of a table entry (DXF 70).
@@ -163,6 +164,12 @@ abstract class NonGraphicalObject : CadObject {
 class UnknownNonGraphicalObject : NonGraphicalObject {
   // The DXF name of the object's custom class, or of its type when it has no class.
   let dxfClassName: string
+  // What its file held, which a writer of the same format and version writes back (opaque.pg); ACadSharp keeps
+  // neither, nor the object itself.
+  var dwg: OpaqueDwgData? = null
+  var dxf: OpaqueDxfData? = null
+  // The objects its data names past its common data, which a writer writes with it.
+  let references: List<CadObject> = List<CadObject>()
 
   constructor(dxfClassName: string) {
     super()

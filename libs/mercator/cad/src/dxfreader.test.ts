@@ -329,18 +329,15 @@ describe('DXF reader (dxfreader.pg, TypeScript build)', () => {
     }
     expect(compared).toBeGreaterThan(1200);
     expect(mismatches).toEqual([]);
-    // The object families' counts:
-    // - the 6 reactors are the three DIMASSOC objects', twice each, which ACadSharp reads. ACadSharp's own 6 before
-    //   R2007 name the dictionaries ABE and AC9, which its TABLECONTENT reader runs over; ours find them;
-    // - before R2010 the XRecord references name each table's TABLECONTENT and TABLEGEOMETRY, and before R2007 its
-    //   DATATABLE. ACadSharp finds its own TABLECONTENT objects, and not the others. From R2010 ours read them, and the
-    //   table style's CELLSTYLEMAP, which its extension dictionary names.
-    const families2000 = { 'dictionary entry': 51, 'nameless style': 2, reactor: 6, 'unknown object': 69, 'xrecord reference': 6 };
-    const families2010 = { 'dictionary entry': 52, 'nameless style': 2, reactor: 6, 'unknown object': 70 };
+    // The object families' counts. Since the unknown objects are kept (opaque.pg), no dictionary entry, reactor or
+    // XRecord reference names one that is missing: before, 51 or 52 entries, the three DIMASSOC objects' 6 reactors and
+    // before R2010 the XRecord references to each table's TABLECONTENT, TABLEGEOMETRY and DATATABLE did.
+    const families2000 = { 'nameless style': 2, 'unknown object': 69 };
+    const families2010 = { 'nameless style': 2, 'unknown object': 70 };
     expect(families).toEqual({
       AC1015: families2000,
       AC1018: families2000,
-      AC1021: { 'dictionary entry': 51, 'nameless style': 2, reactor: 6, 'unknown object': 73, 'xrecord reference': 4 },
+      AC1021: { 'nameless style': 2, 'unknown object': 73 },
       AC1024: families2010,
       AC1027: families2010,
       AC1032: families2010,

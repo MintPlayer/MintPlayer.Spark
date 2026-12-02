@@ -6,8 +6,9 @@
 // - updatedDxfClasses gives the classes to write, copies, and leaves the document's own as they are; ACadSharp updates
 //   the document's.
 // - The objects counted are the ones the writers write: what the tables, the block records and the root dictionary reach,
-//   with their extension dictionaries, each image's reactor and a table's round-trip content. ACadSharp counts its map of
-//   every object, which the model does not keep (document.pg).
+//   with their extension dictionaries, each image's reactor, a table's round-trip content and an unknown object written
+//   as its file held it, with the objects it names (opaquewriting.pg). ACadSharp counts its map of every object, which
+//   the model does not keep (document.pg), and writes no unknown object.
 // - A class the drawing lacks is added only in a version that keeps its type as a class: LAYOUT and ACDBPLACEHOLDER
 //   before R2004 (AC1018). The samples' CLASSES list both in sample_AC1015 and neither in AC1018 to AC1032, where they
 //   are types of their own. ACadSharp adds them in every version.
@@ -22,7 +23,11 @@
 import { List, Map, Set } from "std.collections"
 import "std.strings"
 import { ACadVersion } from "../types"
-import { CadDictionary, CadDictionaryWithDefault, CadObject, TableEntry } from "../cadobject"
+import {
+  CadDictionary, CadDictionaryWithDefault, CadObject, NonGraphicalObject, TableEntry, UnknownNonGraphicalObject
+} from "../cadobject"
+import { UnknownEntity } from "../entities/unknownentity"
+import { isOpaqueLeftOut } from "./opaquewriting"
 import { CadDocument } from "../document"
 import { DxfClass, DxfClassCollection, ProxyFlags } from "../classes/dxfclass"
 import { Entity } from "../entities/entity"
@@ -40,9 +45,10 @@ let wipeoutApplicationName: string =
 
 // UpdateDxfClasses: the document's classes, each with the count of its objects, then a class for each type of object
 // the document has that none names; numbered from 500 in that order (ResetClassNumbers). With `reset`, only the latter.
-fn updatedDxfClasses(document: CadDocument, reset: bool): DxfClassCollection {
+// `dwg` names the format written, which an unknown object's data must be of to be written (opaquewriting.pg).
+fn updatedDxfClasses(document: CadDocument, reset: bool, dwg: bool): DxfClassCollection {
   let version = document.header.version
-  let walk = DocumentObjectWalk()
+  let walk = DocumentObjectWalk(dwg, version)
   walk.walkDocument(document)
   let classes = DxfClassCollection()
   if !reset {
@@ -188,8 +194,12 @@ fn madeDxfClass(name: string, cppClassName: string, applicationName: string, pro
 class DocumentObjectWalk {
   private let counts: Map<string, i32> = Map<string, i32>()
   private let seen: Set<i53> = Set<i53>()
+  private let dwg: bool
+  private let version: ACadVersion
 
-  constructor() {
+  constructor(dwg: bool, version: ACadVersion) {
+    this.dwg = dwg
+    this.version = version
   }
 
   fn countOf(name: string): i32 => this.counts.get(name.toUpperAscii()) ?? 0
@@ -262,14 +272,23 @@ class DocumentObjectWalk {
     }
   }
 
-  // An object: counted, then its extension dictionary and, for a dictionary, its entries.
+  // An object: counted, then its extension dictionary and, for a dictionary, its entries. Not an unknown object or
+  // entity the writer leaves out (opaquewriting.pg); one it writes, with the objects it names, as the writers do.
   fn visit(item: CadObject) {
+    if isOpaqueLeftOut(item, this.dwg, this.version) {
+      return
+    }
     if item.handle != 0 && !this.seen.add(item.handle) {
       return
     }
     let name = item.objectName().toUpperAscii()
     this.counts.set(name, (this.counts.get(name) ?? 0) + 1)
     this.visitExtensionDictionary(item)
+    if item is UnknownNonGraphicalObject unknown {
+      this.visitReferences(unknown.references)
+    } else if item is UnknownEntity unknownEntity {
+      this.visitReferences(unknownEntity.references)
+    }
     if item is CadDictionary dictionary {
       for entry in dictionary.entries() {
         this.visit(entry)
@@ -285,9 +304,19 @@ class DocumentObjectWalk {
       // A table's round-trip TABLECONTENT and TABLEGEOMETRY, which the objects writer writes after the record.
       for entry in xRecord.entries {
         let reference = entry.reference
-        if reference != null && (reference is TableContent || reference is TableGeometry) {
+        if reference != null
+          && (reference is TableContent || reference is TableGeometry || reference is UnknownNonGraphicalObject) {
           this.visit(reference)
         }
+      }
+    }
+  }
+
+  // The objects an unknown one names that the writers write with it: the objects that are not table entries.
+  private fn visitReferences(references: List<CadObject>) {
+    for reference in references {
+      if reference is NonGraphicalObject && !(reference is TableEntry) {
+        this.visit(reference)
       }
     }
   }

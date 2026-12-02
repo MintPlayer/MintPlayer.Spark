@@ -566,6 +566,27 @@ the stage (D25).
   - **Decided (owner, 2026-12-02): repair on import**, as written. Offered with it: a writer-side fallback (the reader
     keeps the file's name, the DWG writer writes the default's handle), which I recommended, and dropping it. The repair
     never fires on the owner's files and gives every name an entry before any writer runs.
+- 2026-12-02: opaque round-tripping. PRD §5.7.
+  - Kept: a DWG's bytes from the type on, its type number, handle-stream size and handles; a DXF's groups after the
+    first subclass marker. The builder keeps the unknown objects in dictionaries, groups and blocks, with the objects
+    they name, and owns an orphan they own (a DATATABLE's cells).
+  - Written into the format and version they came from; anywhere else left out, with one warning per type. The DWG
+    writer rebuilds the type number (by DXF name) and the extended data (the model's), so `writeXData` applies.
+  - Fixed on the way:
+    - the DXF reader gave unknown objects new handles (it never read their 5);
+    - the DWG header's CMATERIAL and INTERFERE* would have named materials and visual styles left out of the file;
+    - two test walks used `queue.shift()`, quadratic, and timed out once the unknown objects were kept.
+  - Tests:
+    - `opaque.test.ts` (11);
+    - the twin tests moved with it: `dxfobjects` (1,102 → 2,169 pairs), `dxfreader` (no missing entries, reactors or
+      references), `dxfwriter` (the same reports both ways but the ACSH history), `dwgwriter` (no extended data with
+      `writeXData` off), `objectwriter` (19 departures gone per twin);
+    - C#: S13 expects the MATERIAL warning its DXF template gives; goldens: `s4-written` 48 lines, `RoundTripCoverage`
+      42.
+    - The library's 25 files (148 tests) with the twins, and C#'s round trip and S13: all passed.
+  - The corpus: 353 DWGs written in their own version and read back, 19,710 unknown objects, none lost; 4 files' 6,216
+    objects differ only in their type number (their CLASSES have gaps). 150 s, DWGs only.
+  - Open: a known object's references to unknown ones (Stage 1 list, PRD §5.7 "Open").
 - **NEXT:**
   - ~~Me: decide the header repair from the counts (above), with the owner.~~ Repair on import (owner). The written
     files' golden regenerated (231 lines); `.gitattributes`/`.editorconfig` give `libs/mercator/cad/conformance` its
@@ -573,7 +594,8 @@ the stage (D25).
     §5.6). The repair leaves a header that names the default alone (the first cut failed four reader and writer
     tests on table-less DXFs); two older tests moved from `$CLAYER` to the free-text `$PROJECTNAME`. The library's
     tests with the twins: 137 passed; the C# goldens unchanged. Committed and pushed with this entry.
-  - Me, next: **opaque round-tripping** (D9: what Mercator doesn't model is kept and written back). Today both writers
+  - ~~Me, next: **opaque round-tripping**~~ Done (log 2026-12-02, PRD §5.7). What led to it (D9: what Mercator
+    doesn't model is kept and written back). Before it, both writers
     drop unknown entities and objects (`objectwriter.pg` skips `UnknownEntity`/`UnknownNonGraphicalObject`, as
     ACadSharp does). Measured on the corpus's 384 DWGs (rerun 5's read errors): 378 lose dictionary entries on
     reading, because the objects behind them aren't modelled:
@@ -581,7 +603,27 @@ the stage (D25).
     - ACAD_VISUALSTYLE in 361 (Flat, FlatWithEdges, 2dWireframe, …);
     - the named-object dictionary in 15 (ACAD_WIPEOUT_VARS, ACAD_FIELDLIST, render settings, …);
     - ACAD_DETAILVIEWSTYLE in 10, ACAD_SECTIONVIEWSTYLE in 5, ACAD_ASSOCNETWORK in 1.
+
+    The unknown types themselves (probe over the 382 readable DWGs, 36 s in all, the slowest file 2.4 s):
+    - objects: MATERIAL and VISUALSTYLE in 378 files, SUN in 353, CELLSTYLEMAP in 41 (before R2010), the detail- and
+      section-view styles in 35, DIMASSOC in 15, the proxy object (type 499) in 10, and 458 object types in all, most of
+      them AEC/Civil 3D display objects in 2–8 files each;
+    - entities: only OLE2FRAME (type 74), in 6 files, all R2007 or later. None in an R2000 DWG, whose entities are
+      chained by handle (a raw copy would carry stale links): that stays a limit, not handled.
+
+    Read speed, measured on the way (the owner found a 35-minute probe "waaaaaaaaay too long"): the corpus's 382
+    DWGs, 146 MB, read in 25 s (5.8 MB/s; the largest, 13 MB, in 2.4 s). Its 2,383 DXFs are 21 GB (440 over 10 MB hold
+    18 GB; the largest is 780 MB), read at 7–9 MB/s: about 45 minutes in all, 3–4 s for a 25 MB DXF. The probe should
+    have stopped at the DWGs. The DXF read speed is for the import-worker item below, which needs a speed and memory
+    gate (a 780 MB DXF would take ~100 s and several GB at today's rate).
+
+    Plan: the DWG reader keeps an unknown object's or entity's bytes (from its type on) and its handle-stream size; the
+    DXF reader keeps its groups. Both writers write them back into the same format and version, the DWG one with the
+    class number re-encoded; any other target leaves them out with one notification per type, as today.
     Then the Polyglot gaps, then the CI audits (ezdxf, LibreDWG).
+  - Me, next: **the references to unknown objects** (Stage 1 list): a 3D solid's history, the SUN, background and
+    visual style of a VPORT, VIEW and viewport, a layer's and an entity's material, with MATERIAL and VISUALSTYLE as
+    types as ACadSharp has them. Then the Polyglot gaps, then the CI audits (ezdxf, LibreDWG).
   - ~~Me: commit and push the conformance batch.~~ Done, `e1656b600`. ~~The corpus DXFs' longest binary line.~~ 254 hexadecimal digits in
     all 2,381, as in the twins (PRD §5.6). ~~The #733 comment (113 files).~~ Posted (issuecomment-7338337137): the table style's
     CELLSTYLEMAP, which AutoCAD's R2010 DXF names from the style's extension dictionary
@@ -713,7 +755,12 @@ the stage (D25).
     - [x] ~~the export side: shapes, 2D polylines as LWPOLYLINE, a wipeout's closing vertex, tables exploded for DXF
           and DWG R2000/2004, multileaders for R2000/2004~~: superseded in D9, since they were workarounds for
           ACadSharp's writers that ours don't need (PRD §5.6, "S4's export findings");
-  - [ ] opaque round-tripping;
+  - [x] opaque round-tripping: unknown objects and entities kept and written back into their own format and version
+        (PRD §5.7; log 2026-12-02);
+    - [ ] the references to unknown objects that known ones hold: a 3D solid's history (350), the SUN, background
+          and visual style of a VPORT, VIEW and viewport, a layer's and an entity's material. Owned objects (the
+          history's ACSH_* objects, the SUN) are lost without them; MATERIAL and VISUALSTYLE as types, as ACadSharp
+          has them, belong here too (PRD §5.7, "Open");
   - [ ] every Polyglot gap filed as an issue there: #89–#99 are fixed in 0.10.9, #101–#104 and #106–#108 in 0.10.11,
     and their workarounds are gone;
         #101–#103, #106 and #107 are open, and #101, #102 and #106 are worked around.
