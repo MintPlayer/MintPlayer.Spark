@@ -26,12 +26,12 @@ function readDxfHeader(text: string): Map<string, (number | string)[]> {
 
 type Value = number | boolean | string | Color | XY | XYZ | JulianDate | ElapsedTime;
 // A header value as the DXF writes it: booleans as 0/1, colors as their index, points per coordinate, dates and
-// durations in (Julian) days; null for a true color. The DXF header writes only AutoCAD's nearest index of a true
-// color (group 62), which this library cannot reproduce (see Color.approxIndex).
+// durations in (Julian) days. The DXF header writes a true color as AutoCAD's nearest index alone (group 62), which
+// Color.getApproxIndex gives.
 function dxfValues(value: Value): (number | string)[] | null {
   if (typeof value === 'boolean') return [value ? 1 : 0];
   if (typeof value === 'number' || typeof value === 'string') return [value];
-  if (value instanceof Color) return value.isTrueColor ? null : [value.index];
+  if (value instanceof Color) return [value.isTrueColor ? value.getApproxIndex() : value.index];
   if (value instanceof XYZ) return [value.x, value.y, value.z];
   if (value instanceof XY) return [value.x, value.y];
   if (value instanceof JulianDate) return [value.day + value.milliseconds / 86_400_000];

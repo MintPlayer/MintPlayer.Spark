@@ -12,7 +12,9 @@
 // viewport entity header control object; each block's BLOCK, entities and ENDBLK; then the objects, the root
 // dictionary first and each object's extension dictionary and dictionary entries after it, in the order met.
 //
-// Batch W3 writes the tables, the blocks' BLOCK and ENDBLK and the objects; the entities are batch W4's.
+// Batch W3 writes the tables, the blocks' BLOCK and ENDBLK and the objects; batch W4a the entities, an insert's
+// attributes and a polyline's vertices with their SEQEND, but W4b's types (isEntityWritten), which notify "not written"
+// and which no block header, R2000 link or owner names.
 //
 // Where ACadSharp differs:
 // - The model keeps neither materials nor visual styles, so they are not written (their objects are read as unknown
@@ -33,13 +35,20 @@
 // - A DBCOLOR from R2004 writes the index 0 before its RGB and names, as AutoCAD does; ACadSharp's the approximate one.
 // - A view's R2007+ ambient color is AutoCAD's RGB 51, 51, 51; ACadSharp's writes index 250.
 // - A table style's second unknown BL after its description (R2010+) is 101, as in every twin; ACadSharp's writes 0.
+// - A SPLINE from R2013 stores the scenario 1, as each twin's splines do, with control points or fit data; the flags
+//   and the knot parameterization say which data follow. ACadSharp's stores 2 for fit data and sets the spline's own
+//   flags while writing it.
+// - A true color's index is AutoCAD's nearest palette entry (Color.approxIndex), as the twins hold it.
 //
 // The twins' objects are AutoCAD's bit for bit and handle for handle (objectwriter.test.ts), but for these, each of
 // which the model does not keep: the null entries of the control objects and the handles the DIMSTYLE control lists
-// after its RC; the inserts of a block that no block holds; the dictionary entries of types not written; R2000's
-// VP_ENT_HDR entries; a layer's color book names; the index of a true color (color.pg, approxIndex); from R2007 a
-// layer's material and a view's and viewport's visual style; from R2013 the data store bit of a view or layout with a
-// thumbnail.
+// after its RC; the inserts of a block that no block holds; the dictionary entries of types not written (an entity's
+// DIMASSOC, block representation data, spatial filter, from R2010 annotative text context data); R2000's VP_ENT_HDR
+// entries; a layer's color book names; an entity's reactors to its DIMASSOC objects; an entity's book color, written
+// as its DBCOLOR's true color; an MTEXT's extents, written 0 (twice from R2018), as the DXF writer leaves them out; from
+// R2007 a layer's and an entity's material and a view's and viewport's visual style; from R2013 the data store bit of
+// a view or layout with a thumbnail; from R2018 a multiline attribute's MTEXT, whose line type and material AutoCAD
+// gives as handles to the ByLayer entries where ours says ByLayer by its flags.
 import { Bytes, BinaryWriter } from "std.binary"
 import { List, Map, Set } from "std.collections"
 import { Encoding } from "std.encoding"
@@ -56,10 +65,30 @@ import { CadDocument } from "../../document"
 import { DxfClassCollection } from "../../classes/dxfclass"
 import { Color } from "../../color"
 import { lineWeightToIndex } from "../../lineweight"
-import { XY, XYZ } from "../../math/points"
+import { XY, XYZ, xyzZero } from "../../math/points"
 import { Block, BlockEnd, BlockRecord, BlockTypeFlags, blockModelSpaceName, blockPaperSpaceName } from "../../blocks/blockrecord"
 import { Entity } from "../../entities/entity"
-import { Insert } from "../../entities/insert"
+import {
+  AttributeType, ColumnType, LwPolylineFlags, TextHorizontalAlignment, TextMirrorFlag, TextVerticalAlignmentType
+} from "../../entities/entityenums"
+import { Ellipse, KnotParametrization, Ray, Spline, SplineFlags, SplineFlags1, XLine } from "../../entities/curves"
+import {
+  Dimension, DimensionAligned, DimensionAngular2Line, DimensionAngular3Pt, DimensionArc, DimensionDiameter,
+  DimensionLinear, DimensionOrdinate, DimensionRadius, DimensionType
+} from "../../entities/dimension"
+import { HookLineDirection, Leader, Tolerance } from "../../entities/leader"
+import { Arc, Circle, Line, Point } from "../../entities/line"
+import { LwPolyline } from "../../entities/lwpolyline"
+import { MLine } from "../../entities/mline"
+import {
+  PolyfaceMesh, PolygonMesh, Polyline, Polyline2D, Polyline3D, PolylineFlags, SmoothSurfaceType, Vertex, Vertex2D,
+  VertexFaceRecord
+} from "../../entities/polyline"
+import { Shape } from "../../entities/shape"
+import { TableEntity } from "../../entities/tableentity"
+import { Face3D, InvisibleEdgeFlags, Solid } from "../../entities/solid"
+import { AttributeBase, AttributeDefinition, MText, TextEntity } from "../../entities/text"
+import { Insert, Seqend } from "../../entities/insert"
 import { ModelerGeometry } from "../../entities/modelergeometry"
 import { UnknownEntity } from "../../entities/unknownentity"
 import { Viewport } from "../../entities/viewport"
@@ -536,11 +565,13 @@ class DwgObjectWriter {
     }
   }
 
-  // The entities a block writes: all but the unknown ones.
+  // The entities a block writes: all but the unknown ones and the types not written. The block header's owned list
+  // (its first and last before R2004) and the R2000 links between entities name only these, so a reader never
+  // follows a handle to an object the file does not hold.
   private fn entitiesOf(blockRecord: BlockRecord): List<Entity> {
     let found = List<Entity>()
     for entity in blockRecord.entities {
-      if !(entity is UnknownEntity) {
+      if !(entity is UnknownEntity) && this.isEntityWritten(entity) {
         found.add(entity)
       }
     }
@@ -1036,6 +1067,11 @@ class DwgObjectWriter {
     for i in 0..records.count {
       let blockRecord =records.at(i)
       this.writeBlockBegin(blockRecord.blockEntity)
+      for entity in blockRecord.entities {
+        if !(entity is UnknownEntity) && !this.isEntityWritten(entity) {
+          this.notifyUnwritten(entity.objectName())
+        }
+      }
       let entities = this.entitiesOf(blockRecord)
       for j in 0..entities.count {
         this.previous = if j > 0 { entities[j - 1] } else { null }
@@ -1063,9 +1099,782 @@ class DwgObjectWriter {
     this.registerObject(end.handle)
   }
 
-  // The entities are batch W4's.
+  // writeEntity: the common data, the type's own, then the entities it owns (an insert's attributes, a polyline's
+  // vertices) and their SEQEND.
   private fn writeEntity(entity: Entity) {
-    this.notifyUnwritten(entity.objectName())
+    if !this.isEntityWritten(entity) {
+      this.notifyUnwritten(entity.objectName())
+      return
+    }
+    if !this.writeCommonEntityData(entity) {
+      return
+    }
+    this.writeEntityData(entity)
+    this.registerObject(entity.handle)
+    if entity is Insert insert {
+      if insert.hasAttributes() {
+        let children = List<Entity>()
+        for attribute in insert.attributes {
+          children.add(attribute)
+        }
+        this.writeChildEntities(children, insert.seqend)
+      }
+    } else if entity is Polyline polyline {
+      this.writeChildEntities(polylineChildren(polyline), polyline.seqend)
+    }
+  }
+
+  // The types W4a writes; the others are W4b's.
+  private fn isEntityWritten(entity: Entity): bool {
+    if entity is TableEntity {
+      return false
+    }
+    return entity is Line || entity is Point || entity is Arc || entity is Circle || entity is Ellipse
+      || entity is Spline || entity is Solid || entity is Face3D || entity is Ray || entity is XLine
+      || entity is Polyline || entity is Vertex || entity is LwPolyline || entity is TextEntity || entity is MText
+      || entity is Insert || entity is Seqend || entity is Dimension || entity is Leader || entity is Tolerance
+      || entity is Shape || entity is MLine
+  }
+
+  // The children of an entity, linked to each other before R2004 as a block's entities are, then the SEQEND, linked
+  // to none.
+  private fn writeChildEntities(children: List<Entity>, seqend: Seqend?) {
+    let previous = this.previous
+    let following = this.following
+    for i in 0..children.count {
+      this.previous = if i > 0 { children[i - 1] } else { null }
+      this.following = if i + 1 < children.count { children[i + 1] } else { null }
+      this.writeEntity(children[i])
+    }
+    this.previous = null
+    this.following = null
+    if seqend != null && this.writeCommonEntityData(seqend) {
+      this.registerObject(seqend.handle)
+    }
+    this.previous = previous
+    this.following = following
+  }
+
+  private fn writeEntityData(entity: Entity) {
+    if entity is Arc arc {
+      this.writeCircleData(arc)
+      this.writer.writeBitDouble(arc.startAngle)
+      this.writer.writeBitDouble(arc.endAngle)
+    } else if entity is Circle circle {
+      this.writeCircleData(circle)
+    } else if entity is Line line {
+      this.writeLine(line)
+    } else if entity is Point point {
+      this.writePoint(point)
+    } else if entity is Ellipse ellipse {
+      this.writeEllipse(ellipse)
+    } else if entity is Spline spline {
+      this.writeSpline(spline)
+    } else if entity is Solid solid {
+      this.writeSolid(solid)
+    } else if entity is Face3D face {
+      this.writeFace3D(face)
+    } else if entity is Ray ray {
+      this.writer.write3BitDouble(ray.startPoint)
+      this.writer.write3BitDouble(ray.direction)
+    } else if entity is XLine xline {
+      this.writer.write3BitDouble(xline.firstPoint)
+      this.writer.write3BitDouble(xline.direction)
+    } else if entity is Polyline polyline {
+      this.writePolyline(polyline)
+    } else if entity is Vertex vertex {
+      this.writeVertex(vertex)
+    } else if entity is LwPolyline lwPolyline {
+      this.writeLwPolyline(lwPolyline)
+    } else if entity is AttributeBase attribute {
+      this.writeAttribute(attribute)
+    } else if entity is TextEntity text {
+      this.writeTextData(text)
+    } else if entity is MText mText {
+      this.writeMTextData(mText)
+    } else if entity is Insert insert {
+      this.writeInsert(insert)
+    } else if entity is Dimension dimension {
+      this.writeDimension(dimension)
+    } else if entity is Leader leader {
+      this.writeLeader(leader)
+    } else if entity is Tolerance tolerance {
+      this.writeTolerance(tolerance)
+    } else if entity is Shape shape {
+      this.writeShape(shape)
+    } else if entity is MLine mLine {
+      this.writeMLine(mLine)
+    }
+  }
+
+  private fn writeCircleData(circle: Circle) {
+    let w = this.writer
+    w.write3BitDouble(circle.center)
+    w.writeBitDouble(circle.radius)
+    w.writeBitThickness(circle.thickness)
+    w.writeBitExtrusion(circle.normal)
+  }
+
+  // LINE: whether both points lie at z = 0, then each coordinate of the start as an RD and of the end as a DD on it.
+  private fn writeLine(line: Line) {
+    let w = this.writer
+    let start = line.startPoint
+    let end = line.endPoint
+    let flat = start.z == 0.0 && end.z == 0.0
+    w.writeBit(flat)
+    w.writeRawDouble(start.x)
+    w.writeBitDoubleWithDefault(start.x, end.x)
+    w.writeRawDouble(start.y)
+    w.writeBitDoubleWithDefault(start.y, end.y)
+    if !flat {
+      w.writeRawDouble(start.z)
+      w.writeBitDoubleWithDefault(start.z, end.z)
+    }
+    w.writeBitThickness(line.thickness)
+    w.writeBitExtrusion(line.normal)
+  }
+
+  private fn writePoint(point: Point) {
+    let w = this.writer
+    w.write3BitDouble(point.location)
+    w.writeBitThickness(point.thickness)
+    w.writeBitExtrusion(point.normal)
+    w.writeBitDouble(point.rotation)
+  }
+
+  private fn writeEllipse(ellipse: Ellipse) {
+    let w = this.writer
+    w.write3BitDouble(ellipse.center)
+    w.write3BitDouble(ellipse.majorAxisEndPoint)
+    w.write3BitDouble(ellipse.normal)
+    w.writeBitDouble(ellipse.radiusRatio)
+    w.writeBitDouble(ellipse.startParameter)
+    w.writeBitDouble(ellipse.endParameter)
+  }
+
+  // SPLINE: 1 for control points and knots, 2 for fit data. From R2013 the flags and the knot parameterization say
+  // which, as the reader takes them, and the stored scenario is 1 whichever it is: AutoCAD's twins store 1 for each
+  // spline, with control points (1075) or fit data (1076, and sample_AC1027's 434). Before, the fit points method.
+  private fn writeSpline(spline: Spline) {
+    let w = this.writer
+    var scenario = 1
+    if this.r2013Plus {
+      let custom = spline.knotParametrization == KnotParametrization.Custom
+      scenario = if custom || ((i32)spline.flags1 & (i32)SplineFlags1.UseKnotParameter) == 0 { 1 } else { 2 }
+      w.writeBitLong(1)
+      w.writeBitLong((i32)spline.flags1)
+      w.writeBitLong((i32)spline.knotParametrization)
+    } else {
+      scenario = if ((i32)spline.flags1 & (i32)SplineFlags1.MethodFitPoints) != 0 { 2 } else { 1 }
+      w.writeBitLong(scenario)
+    }
+    w.writeBitLong(spline.degree)
+    if scenario == 1 {
+      let flags = (i32)spline.flags
+      let weighted = spline.weights.count > 0
+      w.writeBit((flags & (i32)SplineFlags.Rational) != 0)
+      w.writeBit((flags & (i32)SplineFlags.Closed) != 0)
+      w.writeBit((flags & (i32)SplineFlags.Periodic) != 0)
+      w.writeBitDouble(spline.knotTolerance)
+      w.writeBitDouble(spline.controlPointTolerance)
+      w.writeBitLong(spline.knots.count)
+      w.writeBitLong(spline.controlPoints.count)
+      w.writeBit(weighted)
+      for knot in spline.knots {
+        w.writeBitDouble(knot)
+      }
+      for i in 0..spline.controlPoints.count {
+        w.write3BitDouble(spline.controlPoints[i])
+        if weighted {
+          w.writeBitDouble(if i < spline.weights.count { spline.weights[i] } else { 1.0 })
+        }
+      }
+      return
+    }
+    w.writeBitDouble(spline.fitTolerance)
+    w.write3BitDouble(spline.startTangent)
+    w.write3BitDouble(spline.endTangent)
+    w.writeBitLong(spline.fitPoints.count)
+    for point in spline.fitPoints {
+      w.write3BitDouble(point)
+    }
+  }
+
+  // SOLID (and a TRACE read as one): the corners' x and y, at the first corner's elevation.
+  private fn writeSolid(solid: Solid) {
+    let w = this.writer
+    w.writeBitThickness(solid.thickness)
+    w.writeBitDouble(solid.firstCorner.z)
+    w.write2RawDouble(XY(solid.firstCorner.x, solid.firstCorner.y))
+    w.write2RawDouble(XY(solid.secondCorner.x, solid.secondCorner.y))
+    w.write2RawDouble(XY(solid.thirdCorner.x, solid.thirdCorner.y))
+    w.write2RawDouble(XY(solid.fourthCorner.x, solid.fourthCorner.y))
+    w.writeBitExtrusion(solid.normal)
+  }
+
+  private fn writeFace3D(face: Face3D) {
+    let w = this.writer
+    let noFlags = face.flags == InvisibleEdgeFlags.None
+    let first = face.firstCorner
+    let zIsZero = first.z == 0.0
+    w.writeBit(noFlags)
+    w.writeBit(zIsZero)
+    w.writeRawDouble(first.x)
+    w.writeRawDouble(first.y)
+    if !zIsZero {
+      w.writeRawDouble(first.z)
+    }
+    w.write3BitDoubleWithDefault(first, face.secondCorner)
+    w.write3BitDoubleWithDefault(face.secondCorner, face.thirdCorner)
+    w.write3BitDoubleWithDefault(face.thirdCorner, face.fourthCorner)
+    if !noFlags {
+      w.writeBitShort((i16)(i32)face.flags)
+    }
+  }
+
+  // The heavy polylines: each kind's data, then the vertices (from R2004 their count and handles, before it the first
+  // and the last) and the SEQEND.
+  private fn writePolyline(polyline: Polyline) {
+    let w = this.writer
+    if polyline is Polyline2D {
+      w.writeBitShort((i16)(i32)polyline.flags)
+      w.writeBitShort((i16)(i32)polyline.smoothSurface)
+      w.writeBitDouble(polyline.startWidth)
+      w.writeBitDouble(polyline.endWidth)
+      w.writeBitThickness(polyline.thickness)
+      w.writeBitDouble(polyline.elevation)
+      w.writeBitExtrusion(polyline.normal)
+    } else if polyline is Polyline3D {
+      // Bit 0 a quadratic, bit 1 a cubic spline fit; then bit 0 of the next byte closes it.
+      var splineFlags = 0
+      if polyline.smoothSurface == SmoothSurfaceType.Quadratic {
+        splineFlags = 1
+      } else if polyline.smoothSurface == SmoothSurfaceType.Cubic {
+        splineFlags = 2
+      }
+      w.writeByte((u8)splineFlags)
+      let closed = ((i32)polyline.flags & (i32)PolylineFlags.ClosedPolylineOrClosedPolygonMeshInM) != 0
+      w.writeByte(if closed { 1u8 } else { 0u8 })
+    } else if polyline is PolyfaceMesh mesh {
+      w.writeBitShort((i16)mesh.vertices.count)
+      w.writeBitShort((i16)mesh.faces.count)
+    } else if polyline is PolygonMesh mesh {
+      w.writeBitShort((i16)(i32)mesh.flags)
+      w.writeBitShort((i16)(i32)mesh.smoothSurface)
+      w.writeBitShort(mesh.mVertexCount)
+      w.writeBitShort(mesh.nVertexCount)
+      w.writeBitShort(mesh.mSmoothSurfaceDensity)
+      w.writeBitShort(mesh.nSmoothSurfaceDensity)
+    }
+    let children = polylineChildren(polyline)
+    if this.r2004Plus {
+      w.writeBitLong(children.count)
+      for child in children {
+        w.handleReference(DwgReferenceType.HardOwnership, child.handle)
+      }
+    } else {
+      w.handleReference(DwgReferenceType.SoftPointer, if children.count > 0 { children[0].handle } else { 0 })
+      w.handleReference(DwgReferenceType.SoftPointer,
+        if children.count > 0 { children[children.count - 1].handle } else { 0 })
+    }
+    w.handleReference(DwgReferenceType.HardOwnership, handleOf(polyline.seqend))
+  }
+
+  private fn writeVertex(vertex: Vertex) {
+    let w = this.writer
+    if vertex is VertexFaceRecord face {
+      w.writeBitShort(face.index1)
+      w.writeBitShort(face.index2)
+      w.writeBitShort(face.index3)
+      w.writeBitShort(face.index4)
+      return
+    }
+    w.writeByte((u8)(i32)vertex.flags)
+    w.write3BitDouble(vertex.location)
+    if !(vertex is Vertex2D) {
+      return
+    }
+    // Equal widths are one negative width.
+    if vertex.startWidth != 0.0 && vertex.endWidth == vertex.startWidth {
+      w.writeBitDouble(-vertex.startWidth)
+    } else {
+      w.writeBitDouble(vertex.startWidth)
+      w.writeBitDouble(vertex.endWidth)
+    }
+    w.writeBitDouble(vertex.bulge)
+    if this.r2010Plus {
+      w.writeBitLong(vertex.id)
+    }
+    w.writeBitDouble(vertex.curveTangent)
+  }
+
+  // LWPOLYLINE: the flags say which values follow; the vertices' ids, which ACadSharp's writer drops, too.
+  private fn writeLwPolyline(polyline: LwPolyline) {
+    let w = this.writer
+    var bulges = false
+    var widths = false
+    var ids = false
+    for vertex in polyline.vertices {
+      bulges = bulges || vertex.bulge != 0.0
+      widths = widths || vertex.startWidth != 0.0 || vertex.endWidth != 0.0
+      ids = ids || vertex.id != 0
+    }
+    let normal = polyline.normal
+    let tilted = normal.x != 0.0 || normal.y != 0.0 || normal.z != 1.0
+    var flags = 0
+    if ((i32)polyline.flags & (i32)LwPolylineFlags.Plinegen) != 0 {
+      flags = flags | 0x100
+    }
+    if ((i32)polyline.flags & (i32)LwPolylineFlags.Closed) != 0 {
+      flags = flags | 0x200
+    }
+    if polyline.constantWidth != 0.0 {
+      flags = flags | 4
+    }
+    if polyline.elevation != 0.0 {
+      flags = flags | 8
+    }
+    if polyline.thickness != 0.0 {
+      flags = flags | 2
+    }
+    if tilted {
+      flags = flags | 1
+    }
+    if bulges {
+      flags = flags | 0x10
+    }
+    if ids {
+      flags = flags | 0x400
+    }
+    if widths {
+      flags = flags | 0x20
+    }
+    w.writeBitShort((i16)flags)
+    if polyline.constantWidth != 0.0 {
+      w.writeBitDouble(polyline.constantWidth)
+    }
+    if polyline.elevation != 0.0 {
+      w.writeBitDouble(polyline.elevation)
+    }
+    if polyline.thickness != 0.0 {
+      w.writeBitDouble(polyline.thickness)
+    }
+    if tilted {
+      w.write3BitDouble(normal)
+    }
+    let count = polyline.vertices.count
+    w.writeBitLong(count)
+    if bulges {
+      w.writeBitLong(count)
+    }
+    if ids {
+      w.writeBitLong(count)
+    }
+    if widths {
+      w.writeBitLong(count)
+    }
+    if count > 0 {
+      var last = polyline.vertices[0].location
+      w.write2RawDouble(last)
+      for i in 1..count {
+        let location = polyline.vertices[i].location
+        w.write2BitDoubleWithDefault(last, location)
+        last = location
+      }
+    }
+    if bulges {
+      for vertex in polyline.vertices {
+        w.writeBitDouble(vertex.bulge)
+      }
+    }
+    if ids {
+      for vertex in polyline.vertices {
+        w.writeBitLong(vertex.id)
+      }
+    }
+    if widths {
+      for vertex in polyline.vertices {
+        w.writeBitDouble(vertex.startWidth)
+        w.writeBitDouble(vertex.endWidth)
+      }
+    }
+  }
+
+  // TEXT, and the text of an ATTRIB or ATTDEF: the data flags say which values are their defaults and left out.
+  private fn writeTextData(text: TextEntity) {
+    let w = this.writer
+    let insert = text.insertPoint
+    let alignment = text.alignmentPoint
+    var flags = 0
+    if insert.z == 0.0 {
+      flags = flags | 1
+    }
+    if alignment.x == 0.0 && alignment.y == 0.0 && alignment.z == 0.0 {
+      flags = flags | 2
+    }
+    if text.obliqueAngle == 0.0 {
+      flags = flags | 4
+    }
+    if text.rotation == 0.0 {
+      flags = flags | 8
+    }
+    if text.widthFactor == 1.0 {
+      flags = flags | 0x10
+    }
+    if text.mirror == TextMirrorFlag.None {
+      flags = flags | 0x20
+    }
+    if text.horizontalAlignment == TextHorizontalAlignment.Left {
+      flags = flags | 0x40
+    }
+    if text.verticalAlignment == TextVerticalAlignmentType.Baseline {
+      flags = flags | 0x80
+    }
+    w.writeByte((u8)flags)
+    if (flags & 1) == 0 {
+      w.writeRawDouble(insert.z)
+    }
+    w.writeRawDouble(insert.x)
+    w.writeRawDouble(insert.y)
+    if (flags & 2) == 0 {
+      w.writeBitDoubleWithDefault(insert.x, alignment.x)
+      w.writeBitDoubleWithDefault(insert.y, alignment.y)
+    }
+    w.writeBitExtrusion(text.normal)
+    w.writeBitThickness(text.thickness)
+    if (flags & 4) == 0 {
+      w.writeRawDouble(text.obliqueAngle)
+    }
+    if (flags & 8) == 0 {
+      w.writeRawDouble(text.rotation)
+    }
+    w.writeRawDouble(text.height)
+    if (flags & 0x10) == 0 {
+      w.writeRawDouble(text.widthFactor)
+    }
+    w.writeVariableText(text.value)
+    if (flags & 0x20) == 0 {
+      w.writeBitShort((i16)(i32)text.mirror)
+    }
+    if (flags & 0x40) == 0 {
+      w.writeBitShort((i16)(i32)text.horizontalAlignment)
+    }
+    if (flags & 0x80) == 0 {
+      w.writeBitShort((i16)(i32)text.verticalAlignment)
+    }
+    w.handleReference(DwgReferenceType.HardPointer, handleOf(text.style))
+  }
+
+  // ATTRIB and ATTDEF: the text, the attribute's own data, and a definition's prompt.
+  private fn writeAttribute(attribute: AttributeBase) {
+    let w = this.writer
+    this.writeTextData(attribute)
+    if this.r2010Plus {
+      w.writeByte(attribute.version)
+    }
+    if this.r2018Plus {
+      let mText = attribute.mText
+      let multiLine = mText != null && (attribute.attributeType == AttributeType.MultiLine
+        || attribute.attributeType == AttributeType.ConstantMultiLine)
+      w.writeByte((u8)(i32)(if mText == null { AttributeType.SingleLine } else { attribute.attributeType }))
+      if multiLine && mText != null {
+        this.writeEntityMode(mText)
+        this.writeMTextData(mText)
+        // No annotative data.
+        w.writeBitShort(0i16)
+      }
+    }
+    w.writeVariableText(attribute.tagName)
+    // The field length, unused.
+    w.writeBitShort(0i16)
+    w.writeByte((u8)(i32)attribute.flags)
+    if this.r2007Plus {
+      w.writeBit(attribute.isLocked)
+    }
+    if attribute is AttributeDefinition definition {
+      if this.r2010Plus {
+        w.writeByte(definition.version)
+      }
+      w.writeVariableText(definition.prompt)
+    }
+  }
+
+  // MTEXT: the extents, which the model does not keep, are 0 as in ACadSharp; from R2018 the text is not annotative
+  // or has its context.
+  private fn writeMTextData(mText: MText) {
+    let w = this.writer
+    w.write3BitDouble(mText.insertPoint)
+    w.write3BitDouble(mText.normal)
+    w.write3BitDouble(mText.alignmentPoint)
+    w.writeBitDouble(mText.rectangleWidth)
+    if this.r2007Plus {
+      w.writeBitDouble(mText.rectangleHeight)
+    }
+    w.writeBitDouble(mText.height)
+    w.writeBitShort((i16)(i32)mText.attachmentPoint)
+    w.writeBitShort((i16)(i32)mText.drawingDirection)
+    w.writeBitDouble(0.0)
+    w.writeBitDouble(0.0)
+    w.writeVariableText(mText.value)
+    w.handleReference(DwgReferenceType.HardPointer, handleOf(mText.style))
+    w.writeBitShort((i16)(i32)mText.lineSpacingStyle)
+    w.writeBitDouble(mText.lineSpacing)
+    w.writeBit(false)
+    if this.r2004Plus {
+      let fill = (i32)mText.backgroundFillFlags
+      w.writeBitLong(fill)
+      if (fill & 1) != 0 || (this.r2018Plus && (fill & 16) != 0) {
+        w.writeBitDouble(mText.backgroundScale)
+        w.writeCmColor(mText.backgroundColor)
+        w.writeBitLong((i32)mText.backgroundTransparency.value)
+      }
+    }
+    if !this.r2018Plus {
+      return
+    }
+    w.writeBit(!mText.isAnnotative)
+    if mText.isAnnotative {
+      return
+    }
+    // The annotative context, with the redundant fields.
+    w.writeBitShort(4i16)
+    w.writeBit(true)
+    w.handleReference(DwgReferenceType.HardPointer, 0)
+    w.writeBitLong((i32)mText.attachmentPoint)
+    w.write3BitDouble(mText.alignmentPoint)
+    w.write3BitDouble(mText.insertPoint)
+    w.writeBitDouble(mText.rectangleWidth)
+    w.writeBitDouble(mText.rectangleHeight)
+    w.writeBitDouble(0.0)
+    w.writeBitDouble(0.0)
+    let columns = mText.columnData
+    w.writeBitShort((i16)(i32)columns.columnType)
+    if columns.columnType == ColumnType.NoColumns {
+      return
+    }
+    w.writeBitLong(columns.columnCount)
+    w.writeBitDouble(columns.width)
+    w.writeBitDouble(columns.gutter)
+    w.writeBit(columns.autoHeight)
+    w.writeBit(columns.flowReversed)
+    if !columns.autoHeight && columns.columnType == ColumnType.DynamicColumns {
+      for height in columns.heights {
+        w.writeBitDouble(height)
+      }
+    }
+  }
+
+  // INSERT and MINSERT: the scale as compactly as it goes, the array's counts and spacing, the block, and the
+  // attributes (from R2004 their count and handles, before it the first and the last) with their SEQEND.
+  private fn writeInsert(insert: Insert) {
+    let w = this.writer
+    w.write3BitDouble(insert.insertPoint)
+    let x = if insert.xScale == 0.0 { 1.0 } else { insert.xScale }
+    let y = if insert.yScale == 0.0 { 1.0 } else { insert.yScale }
+    let z = if insert.zScale == 0.0 { 1.0 } else { insert.zScale }
+    if x == 1.0 && y == 1.0 && z == 1.0 {
+      w.write2Bits(3)
+    } else if x == y && x == z {
+      w.write2Bits(2)
+      w.writeRawDouble(x)
+    } else if x == 1.0 {
+      w.write2Bits(1)
+      w.writeBitDoubleWithDefault(1.0, y)
+      w.writeBitDoubleWithDefault(1.0, z)
+    } else {
+      w.write2Bits(0)
+      w.writeRawDouble(x)
+      w.writeBitDoubleWithDefault(x, y)
+      w.writeBitDoubleWithDefault(x, z)
+    }
+    w.writeBitDouble(insert.rotation)
+    w.write3BitDouble(insert.normal)
+    let hasAttributes = insert.hasAttributes()
+    w.writeBit(hasAttributes)
+    if this.r2004Plus && hasAttributes {
+      w.writeBitLong(insert.attributes.count)
+    }
+    if insert.isMultiple() {
+      w.writeBitShort((i16)insert.columnCount)
+      w.writeBitShort((i16)insert.rowCount)
+      w.writeBitDouble(insert.columnSpacing)
+      w.writeBitDouble(insert.rowSpacing)
+    }
+    w.handleReference(DwgReferenceType.HardPointer, handleOf(insert.block))
+    if !hasAttributes {
+      return
+    }
+    if this.r2004Plus {
+      for attribute in insert.attributes {
+        w.handleReference(DwgReferenceType.HardOwnership, attribute.handle)
+      }
+    } else {
+      w.handleReference(DwgReferenceType.SoftPointer, insert.attributes[0].handle)
+      w.handleReference(DwgReferenceType.SoftPointer, insert.attributes[insert.attributes.count - 1].handle)
+    }
+    w.handleReference(DwgReferenceType.HardOwnership, handleOf(insert.seqend))
+  }
+
+  // The DIMENSIONs: the common data, the kind's points, then the style and the block. The scale and rotation of the
+  // block's insert, which the model does not keep, are 1 and 0, as in ACadSharp.
+  private fn writeDimension(dimension: Dimension) {
+    let w = this.writer
+    if this.r2010Plus {
+      w.writeByte(dimension.version)
+    }
+    w.write3BitDouble(dimension.normal)
+    let middle = dimension.textMiddlePoint
+    w.write2RawDouble(XY(middle.x, middle.y))
+    w.writeBitDouble(middle.z)
+    // Bit 0 the text at its default place, bit 1 the block reference; bit 3 is set in every dimension of the twins
+    // (its meaning is not documented; ACadSharp leaves it commented out).
+    var flags = if dimension.isTextUserDefinedLocation { 8 } else { 9 }
+    if ((i32)dimension.flags & (i32)DimensionType.BlockReference) != 0 {
+      flags = flags | 2
+    }
+    w.writeByte((u8)flags)
+    w.writeVariableText(dimension.text)
+    w.writeBitDouble(dimension.textRotation)
+    w.writeBitDouble(dimension.horizontalDirection)
+    w.writeBitDouble(1.0)
+    w.writeBitDouble(1.0)
+    w.writeBitDouble(1.0)
+    w.writeBitDouble(0.0)
+    w.writeBitShort((i16)(i32)dimension.attachmentPoint)
+    w.writeBitShort((i16)(i32)dimension.lineSpacingStyle)
+    w.writeBitDouble(dimension.lineSpacingFactor)
+    w.writeBitDouble(dimension.measurement)
+    if this.r2007Plus {
+      w.writeBit(false)
+      w.writeBit(dimension.flipArrow1)
+      w.writeBit(dimension.flipArrow2)
+    }
+    w.write2RawDouble(XY(dimension.insertionPoint.x, dimension.insertionPoint.y))
+    if dimension is DimensionAligned aligned {
+      w.write3BitDouble(aligned.firstPoint)
+      w.write3BitDouble(aligned.secondPoint)
+      w.write3BitDouble(aligned.definitionPoint)
+      w.writeBitDouble(aligned.extLineRotation)
+      if dimension is DimensionLinear linear {
+        w.writeBitDouble(linear.rotation)
+      }
+    } else if dimension is DimensionAngular3Pt angular3 {
+      w.write3BitDouble(angular3.definitionPoint)
+      w.write3BitDouble(angular3.firstPoint)
+      w.write3BitDouble(angular3.secondPoint)
+      w.write3BitDouble(angular3.angleVertex)
+    } else if dimension is DimensionAngular2Line angular2 {
+      w.write2RawDouble(XY(angular2.dimensionArc.x, angular2.dimensionArc.y))
+      w.write3BitDouble(angular2.firstPoint)
+      w.write3BitDouble(angular2.secondPoint)
+      w.write3BitDouble(angular2.angleVertex)
+      w.write3BitDouble(angular2.definitionPoint)
+    } else if dimension is DimensionArc arcLength {
+      w.write3BitDouble(arcLength.definitionPoint)
+      w.write3BitDouble(arcLength.firstPoint)
+      w.write3BitDouble(arcLength.secondPoint)
+      w.write3BitDouble(arcLength.center)
+      w.writeBit(arcLength.isPartial)
+      w.writeBitDouble(arcLength.startAngle)
+      w.writeBitDouble(arcLength.endAngle)
+      w.writeBit(arcLength.hasLeader)
+      w.write3BitDouble(arcLength.leaderPoint1)
+      w.write3BitDouble(arcLength.leaderPoint2)
+    } else if dimension is DimensionDiameter diameter {
+      w.write3BitDouble(diameter.angleVertex)
+      w.write3BitDouble(diameter.definitionPoint)
+      w.writeBitDouble(diameter.leaderLength)
+    } else if dimension is DimensionRadius radius {
+      w.write3BitDouble(radius.definitionPoint)
+      w.write3BitDouble(radius.angleVertex)
+      w.writeBitDouble(radius.leaderLength)
+    } else if dimension is DimensionOrdinate ordinate {
+      w.write3BitDouble(ordinate.definitionPoint)
+      w.write3BitDouble(ordinate.featureLocation)
+      w.write3BitDouble(ordinate.leaderEndpoint)
+      w.writeByte(if ordinate.isOrdinateTypeX { 1u8 } else { 0u8 })
+    }
+    w.handleReference(DwgReferenceType.HardPointer, handleOf(dimension.style))
+    w.handleReference(DwgReferenceType.HardPointer, handleOf(dimension.block))
+  }
+
+  // LEADER: the plane's origin is the first vertex; the box of the annotation up to R2007; the unknowns are 0.
+  private fn writeLeader(leader: Leader) {
+    let w = this.writer
+    w.writeBit(false)
+    w.writeBitShort((i16)(i32)leader.creationType)
+    w.writeBitShort((i16)(i32)leader.pathType)
+    w.writeBitLong(leader.vertices.count)
+    for vertex in leader.vertices {
+      w.write3BitDouble(vertex)
+    }
+    w.write3BitDouble(if leader.vertices.count > 0 { leader.vertices[0] } else { xyzZero })
+    w.write3BitDouble(leader.normal)
+    w.write3BitDouble(leader.horizontalDirection)
+    w.write3BitDouble(leader.blockOffset)
+    w.write3BitDouble(leader.annotationOffset)
+    if (i32)this.version <= (i32)ACadVersion.AC1021 {
+      w.writeBitDouble(leader.textHeight)
+      w.writeBitDouble(leader.textWidth)
+    }
+    w.writeBit(leader.hookLineDirection == HookLineDirection.Same)
+    w.writeBit(leader.arrowHeadEnabled)
+    w.writeBitShort(0i16)
+    w.writeBit(false)
+    w.writeBit(false)
+    w.handleReference(DwgReferenceType.HardPointer, handleOf(leader.associatedAnnotation))
+    w.handleReference(DwgReferenceType.HardPointer, handleOf(leader.style))
+  }
+
+  private fn writeTolerance(tolerance: Tolerance) {
+    let w = this.writer
+    w.write3BitDouble(tolerance.insertionPoint)
+    w.write3BitDouble(tolerance.direction)
+    w.write3BitDouble(tolerance.normal)
+    w.writeVariableText(tolerance.text)
+    w.handleReference(DwgReferenceType.HardPointer, handleOf(tolerance.style))
+  }
+
+  private fn writeShape(shape: Shape) {
+    let w = this.writer
+    w.write3BitDouble(shape.insertionPoint)
+    w.writeBitDouble(shape.size)
+    w.writeBitDouble(shape.rotation)
+    w.writeBitDouble(shape.relativeXScale)
+    w.writeBitDouble(shape.obliqueAngle)
+    w.writeBitDouble(shape.thickness)
+    w.writeBitShort((i16)shape.shapeIndex)
+    w.write3BitDouble(shape.normal)
+    w.handleReference(DwgReferenceType.HardPointer, handleOf(shape.shapeStyle))
+  }
+
+  // MLINE: each vertex has a segment per line of the style.
+  private fn writeMLine(mLine: MLine) {
+    let w = this.writer
+    w.writeBitDouble(mLine.scaleFactor)
+    w.writeByte((u8)(i32)mLine.justification)
+    w.write3BitDouble(mLine.startPoint)
+    w.write3BitDouble(mLine.normal)
+    w.writeBitShort((i16)(i32)mLine.flags)
+    let lineCount = if mLine.vertices.count > 0 { mLine.vertices[0].segments.count } else { 0 }
+    w.writeByte((u8)lineCount)
+    w.writeBitShort((i16)mLine.vertices.count)
+    for vertex in mLine.vertices {
+      w.write3BitDouble(vertex.position)
+      w.write3BitDouble(vertex.direction)
+      w.write3BitDouble(vertex.miter)
+      for segment in vertex.segments {
+        w.writeBitShort((i16)segment.parameters.count)
+        for parameter in segment.parameters {
+          w.writeBitDouble(parameter)
+        }
+        w.writeBitShort((i16)segment.areaFillParameters.count)
+        for parameter in segment.areaFillParameters {
+          w.writeBitDouble(parameter)
+        }
+      }
+    }
+    w.handleReference(DwgReferenceType.HardPointer, handleOf(mLine.style))
   }
 
   // The objects met, in order; each adds the ones it owns at the end.
@@ -1696,6 +2505,20 @@ fn hasStoredData(item: CadObject): bool {
     return geometry.acisData != null
   }
   return false
+}
+
+// A polyline's vertices, and a polyface mesh's faces after them, in the order AutoCAD's files hold them.
+fn polylineChildren(polyline: Polyline): List<Entity> {
+  let children = List<Entity>()
+  for vertex in polyline.vertices {
+    children.add(vertex)
+  }
+  if polyline is PolyfaceMesh mesh {
+    for face in mesh.faces {
+      children.add(face)
+    }
+  }
+  return children
 }
 
 fn handleOf(item: CadObject?): i53 {

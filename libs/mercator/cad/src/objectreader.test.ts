@@ -1474,12 +1474,14 @@ function comparer(dxf: DxfEntity, diffs: string[]) {
   const text = (label: string, actual: string, code: number) => {
     if (dxf.codes.has(code) && actual !== str(dxf, code)) diffs.push(`${label} ${shown(actual)} != ${shown(str(dxf, code))}`);
   };
-  // An index color against the index code; a true color against the RGB code when the twin has one. AutoCAD writes a
-  // true color's nearest index too, and alone for a dimension style's colors, but by a palette and metric the library
-  // does not have (ACadSharp's palette, which it ports, has 0,0,0 at 250 where AutoCAD's 250 is 51,51,51).
+  // An index color against the index code; a true color against the RGB code when the twin has one, and its nearest
+  // index (Color.getApproxIndex) against the index code, which AutoCAD writes too (alone for a dimension style's colors).
   const color = (label: string, actual: Color, indexCode: number, rgbCode: number, index = 0) => {
     if (!actual.isTrueColor) value(label, actual.index, indexCode, index);
-    else value(`${label} RGB`, rgbOf(actual), rgbCode, index);
+    else {
+      value(`${label} RGB`, rgbOf(actual), rgbCode, index);
+      value(`${label} index`, actual.getApproxIndex(), indexCode, index);
+    }
   };
   const reference = (label: string, actual: CadObject | null, code: number) => {
     if (dxf.codes.has(code) && (actual?.handle ?? 0) !== handleOf(dxf, code)) {

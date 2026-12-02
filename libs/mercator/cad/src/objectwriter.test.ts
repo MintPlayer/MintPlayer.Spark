@@ -13,6 +13,8 @@ import {
   DwgObjectReader,
   DwgObjectWriter,
   Entity,
+  MText,
+  UnknownEntity,
   UscIconType,
   readDwg,
   vportActiveName,
@@ -21,9 +23,12 @@ import {
 const samples = process.env['MERCATOR_S4_SAMPLES'];
 const twins = ['AC1015', 'AC1018', 'AC1021', 'AC1024', 'AC1027', 'AC1032'];
 
-// An entity the object writer does not write yet (W4): every one but a block's BLOCK and ENDBLK.
-const unwritten = (v: unknown) => v instanceof Entity && !(v instanceof Block) && !(v instanceof BlockEnd);
-// What waits with them: an object an entity owns (an image's IMAGEDEF_REACTOR) and a sort table's entry for one.
+// The entity types the object writer does not write yet (batch W4b), and an unknown entity, which it never writes.
+const waiting = new Set(['VIEWPORT', 'HATCH', 'IMAGE', 'WIPEOUT', 'PDFUNDERLAY', 'MESH', 'REGION', '3DSOLID', 'BODY',
+  'MULTILEADER', 'ACAD_TABLE']);
+const unwritten = (v: unknown) => v instanceof UnknownEntity
+  || (v instanceof Entity && !(v instanceof Block) && !(v instanceof BlockEnd) && waiting.has(v.objectName()));
+// What waits with them: an object one owns (an image's IMAGEDEF_REACTOR) and a sort table's entry for one.
 const missed = (v: any) => unwritten(v) || unwritten(v?.owner) || unwritten(v?.entity);
 const isCadObject = (v: any) => v && typeof v === 'object' && typeof v.handle === 'number'
   && typeof v.objectName === 'function';
@@ -156,9 +161,10 @@ function readBack(twin: ReturnType<typeof open>, bytes: Uint8Array, map: Map<num
   return { copy, notifications };
 }
 
-// The objects whose bits or handles differ from AutoCAD's in the twins, and why (Mercator PRD §5.6, "Batch W3").
-function departures(twin: string): Map<number, string> {
-  const version = Number(twin.slice(2));
+// The objects whose bits or handles differ from AutoCAD's in the twins, and why (Mercator PRD §5.6, "Batch W3" and
+// "Batch W4").
+function departures(twin: ReturnType<typeof open>, name: string): Map<number, string> {
+  const version = Number(name.slice(2));
   const expected = new Map<number, string>();
   const add = (reason: string, handles: number[]) => {
     for (const handle of handles) expected.set(handle, expected.has(handle) ? `${expected.get(handle)}; ${reason}` : reason);
@@ -167,15 +173,45 @@ function departures(twin: string): Map<number, string> {
   add('a block header: AutoCAD lists inserts that no block holds', [2571]);
   add('dictionaries: entries of the types not written (materials, visual styles, section view styles, …)',
     [12, 114, 153, 424, 427, 2687, ...(version < 1024 ? [260] : [])]);
+  add('extension dictionaries of entities: their DIMASSOC, ACDB_BLOCKREPRESENTATION_DATA and SPATIAL_FILTER entries,'
+    + ' types not written', [1312, 1315, 2511, 2748, 2759, 3377]);
+  if (version >= 1024) {
+    add('extension dictionaries of annotative texts: their ACDB_TEXTOBJECTCONTEXTDATA_CLASS entry, a type not written',
+      [965, 1882]);
+  }
   if (version === 1015) add('the VX control: AutoCAD lists VP_ENT_HDR entries that no document keeps', [3653]);
   if (version >= 1018) {
     add('a layer: its color book names are not kept', [646]);
-    // *U25's BLOCK and ENDBLK have other handles in each twin.
-    const u25: Record<string, number[]> = {
-      AC1018: [3957, 3958], AC1021: [3852, 3853], AC1024: [3743, 3744], AC1027: [3700, 3701], AC1032: [3674, 3675],
-    };
-    add('BLOCK and ENDBLK: AutoCAD\'s index of a true color is not reproduced (PRD §5.3)',
-      [2514, 2515, 2642, 2643, 3198, 3199, 3206, 3207, 3224, 3225, 3238, 3239, ...u25[twin]]);
+    add('a circle: its book color\'s DBCOLOR is not kept, so it is written as its true color', [2463]);
+  }
+  add('entities: their reactors to DIMASSOC objects, which the model does not keep', [1309, 1310, 1311, 1314, 2509, 2510]);
+  const original = objectsByHandle(twin.document);
+  add('MTEXT: its extents (from R2018 both pairs) are not kept and are written 0',
+    // (An attribute's embedded MTEXT, handle 0, is part of the attribute.)
+    [...original.values()].filter(v => v instanceof MText && v.handle !== 0 && !unwritten(v)).map(v => v.handle));
+  if (version >= 1021) {
+    add('entities with a material (347 in the DXF twins): the model keeps no materials', [664, 3584, 3585, 3586, 3587]);
+  }
+  if (version >= 1032) {
+    add('multiline attributes: AutoCAD gives their MTEXT\'s line type and material as handles to the ByLayer entries,'
+      + ' and the ATTRIB\'s MTEXT extents are not kept', [1942, 1949]);
+  }
+  // Until W4b: a block header lists only the entities written (before R2004 its first and last), and before R2004 an
+  // entity next to one not written links past it.
+  const records = twin.document.blockRecords;
+  for (let i = 0; i < records.count; i++) {
+    const record = records.at(i);
+    const all: Entity[] = [...record.entities];
+    if (!all.some(unwritten)) continue;
+    if (version >= 1018 || unwritten(all[0]) || unwritten(all[all.length - 1])) {
+      add('a block header: it lists only the entities written until W4b', [record.handle]);
+    }
+    if (version >= 1018) continue;
+    all.forEach((entity, j) => {
+      if (!unwritten(entity) && (unwritten(all[j - 1]) || unwritten(all[j + 1]))) {
+        add('R2000: its links skip an entity not written until W4b', [entity.handle]);
+      }
+    });
   }
   if (version >= 1021) {
     add('layers: their material is not written',
@@ -187,14 +223,16 @@ function departures(twin: string): Map<number, string> {
   return expected;
 }
 
-describe('DWG object writer (objectwriter.pg, TypeScript build): the tables and objects', () => {
-  it('writes each twin\'s tables and objects so that they read back the same', () => {
+describe('DWG object writer (objectwriter.pg, TypeScript build): the tables, objects and entities', () => {
+  it('writes each twin\'s tables, objects and entities so that they read back the same', () => {
     if (!samples) return;
     for (const name of twins) {
       const twin = open(name);
       const { writer, bytes, notifications } = write(twin);
-      // The entities wait for W4, one notification per type.
-      for (const n of notifications) expect(n.message, name).toMatch(/^Object type not written: /);
+      // W4b's entity types wait, one notification per type.
+      for (const n of notifications) {
+        expect(waiting.has(n.message.replace(/^Object type not written: /, '')), `${name}: ${n.message}`).toBe(true);
+      }
 
       const { copy, notifications: readNotes } = readBack(twin, bytes, writer.map);
       // What the reader misses are the entities, and what it missed in AutoCAD's own file.
@@ -235,8 +273,8 @@ describe('DWG object writer (objectwriter.pg, TypeScript build): the tables and 
         }
       }
       expect(differing.sort((a, b) => a - b), name)
-        .toEqual([...departures(name).keys()].sort((a, b) => a - b));
-      expect(writer.map.size - differing.length, name).toBeGreaterThan(200);
+        .toEqual([...departures(twin, name).keys()].sort((a, b) => a - b));
+      expect(writer.map.size - differing.length, name).toBeGreaterThan(500);
     }
   });
 

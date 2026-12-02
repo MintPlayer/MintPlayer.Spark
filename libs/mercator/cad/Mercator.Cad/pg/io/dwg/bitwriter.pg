@@ -18,9 +18,8 @@
 // - An entity color (ENC, from R2004) is AutoCAD's: a true color's flags carry an index too (0x8000 with it), and a
 //   book color's are 0xC000 with an index and no RGB after them, as the DWG twins hold them (0x80C1, 0xC02A).
 //   ACadSharp writes a true color's flags without an index, and a book color's RGB, which its reader does not read. The
-//   index is the color's approximate index (Color.getApproxIndex), as the DXF writer's 62; AutoCAD's is the index the
-//   drawing had, which the model does not keep (the twins' RGB 155, 66, 236 is 193, which no RGB distance gives: PRD
-//   §5.3, "CECOLOR's nearest index").
+//   index is AutoCAD's nearest palette entry (Color.getApproxIndex), as the DXF writer's 62: the twins' RGB 155,66,236
+//   is 193 (PRD §5.3, "The ACI palette").
 // - The byte past the end, which writeShiftValue merges with, is 0; ACadSharp's reads -1 there and merges 0xFF.
 // - A text (TU) before R2007 is a raw short byte count, the code page's DWG index and the bytes, as the reader reads it
 //   (ACadSharp's DwgStreamReaderBase too). ACadSharp's writer puts the count plus one, the bytes and a 0, which its own

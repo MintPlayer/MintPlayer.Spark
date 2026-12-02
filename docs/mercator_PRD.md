@@ -523,11 +523,28 @@ section and page map rows overlap the open #1343 and were not filed.
 The DWG keeps TDCREATE and TDUPDATE in universal time: the DWG's TDCREATE is the twin's $TDUCREATE, an hour before
 its local $TDCREATE. `cadheader.pg` says so where the dates are declared.
 
+**The ACI palette (decided 2026-12-02).** `indexRgb` is AutoCAD's own table, and a true color's index
+(`Color.approxIndex`) is the nearest of its entries 1–255 by RGB distance, the lowest index on a tie.
+- **Evidence.** The six DXF twins write 11 true colors with an index (420 with 62) over 217 objects: layers, lines,
+  points, circles, a DBCOLOR, MTEXT, inserts, dimensions, a PDF underlay, an XRECORD. Each RGB has the same index in
+  every twin, and the 26 DXFs in ACadSharp's samples hold no other pair but VISUALSTYLE's 0,0,255 with 62 = 256, which
+  is not a color's index (the model keeps no visual styles). With this table the nearest entry
+  is AutoCAD's index for all 11, each by a clear margin over the runner-up (e.g. 155,66,236 → 193, 128,61,194 → 183,
+  125,33,79 → 247, 226,144,0 → 42, 44,136,27 → 86); a tie picks the lowest index (0,255,255 → 4, not 130). Scratchpad
+  scripts `aci-conflicts.mjs` and `aci-classic.mjs` reproduce it.
+- **The table** is the classic one: per hue the levels 255, 204, 152, 127, 76 of a full and a pastel color, the grays
+  51, 91, 132, 173, 214, 255 at 250–255 (51,51,51 at 250, as the PRD noted AutoCAD has). It is generated
+  (`tools/gen-color-palette.mjs`) from dxf-parser's `AutoCadColorIndex.ts` at `0df7a37a` (MIT, `NOTICE.md`). ObjectARX
+  keeps one table (`AcCmEntityColor`) for both directions, index to RGB and RGB to index, so the palette that gives
+  AutoCAD's indices is its palette.
+- **Not verified:** the third level is 152 in that source where 0.6 × 255 is 153; no twin color tells them apart.
+- **ACadSharp** ports ezdxf's palette, which ezdxf documents as AutoCAD 2020's model-space *display* colors against its
+  dark background (levels 255/165/127/76/38, 0,0,0 at 250, typos such as 88,19,28 at 239). Nearest over it gives 6 of
+  the 11 indices; ACadSharp's ApproxIndex (the first entry whose summed channel difference is 0) gives 155,66,236 → 2.
+- **What it changes:** the DXF writer's 62 and the DWG writer's CMC and ENC indices of a true color are AutoCAD's; the
+  header test now compares $CECOLOR's 62, and the object reader test a true color's 62.
+
 **Known differences, still open:**
-- **The ACI palette.** Ours is generated from ACadSharp's table, which has 0,0,0 at index 250 where AutoCAD has
-  51,51,51. To fix before the renderer uses the palette (Stage 1).
-- **CECOLOR's nearest index.** From R2004 the samples' CECOLOR is RGB (155, 66, 236), and the R2000 sample keeps index
-  193. ACadSharp's approximation gives 2 and a nearest-RGB search 181, so AutoCAD's own mapping is not reproduced.
 - **A spline kept as fit data alone** is read so. AutoCAD computes control points from it and writes them to DXF:
   sample_AC1027's SPLINE 434 has 2 fit points in the DWG and 4 control points in the twin. The test checks it through
   the end points and the tangent directions.
@@ -1239,8 +1256,8 @@ merged writers. A merged writer is the main writer holding a handle writer and, 
   ByBlock and None under 0xC3, which reads back as index 0 and index 1.
 - **The entity colour (ENC).** The twins' flags carry an index with a true colour (0x80C1, 0x8052, 0x80E6, 0xA056) and
   a book colour is 0xC000 with an index and no RGB after it (0xC02A, 18 bits in all). ACadSharp writes a true colour
-  without an index and a book colour's RGB, which its reader does not read. Ours writes the colour's approximate index,
-  as the DXF writer's 62; AutoCAD's mapping is not reproduced (§5.3, "CECOLOR's nearest index").
+  without an index and a book colour's RGB, which its reader does not read. Ours writes the colour's index as the DXF
+  writer's 62: AutoCAD's nearest palette entry (§5.3, "The ACI palette").
 - **A bit double with a default** writes the value's bytes. ACadSharp's writes the default's, so a value that differs
   from its default reads back as the default.
 - **A text (TU) before R2007** is a raw short byte count, the code page's DWG index and the bytes, as both readers read
@@ -1337,9 +1354,9 @@ are compared with AutoCAD's in the twin, data bits (the R2000–R2007 size RL as
   colour book names (its CMC flags 3 and the two names, which the reader drops); from R2007 the layers' material
   handle and the view's and *Active viewport's visual style; from R2013 the data store bit that AutoCAD sets on the
   layouts and the named view (their thumbnails, AcDb_Thumbnail_Schema records, which the model does not keep).
-- **The index of a true colour** in a BLOCK's or ENDBLK's ENC: AutoCAD writes 193 for (155, 66, 236), ours 2 (seven
-  pairs in R2004+). No metric reproduces it: the nearest entry by Euclidean, Manhattan, weighted, redmean, Lab and HSV
-  distance is 181, 181, 213, 213, 202 and 191 (§5.3, "CECOLOR's nearest index").
+- ~~**The index of a true colour** in a BLOCK's or ENDBLK's ENC: AutoCAD writes 193 for (155, 66, 236), ours 2.~~
+  Fixed in W4a: those metrics searched ACadSharp's palette; over AutoCAD's own table the Euclidean nearest is 193
+  (§5.3, "The ACI palette").
 - **Materials and visual styles are not written**, as the DXF writer does not write them, so the R2007+ header's
   CMATERIAL, INTERFEREOBJVS and INTERFEREVPVS stay 0 (W2b). S4's conformance check with TrueView and ODA decides
   whether AutoCAD needs them.
@@ -1363,6 +1380,47 @@ Where ours departs from ACadSharp, each found at the twins (the objects now matc
 - **Our reader's UCS icon** (a VPORT's two bits, on and at the origin) is now the two bits, as DXF 74 holds them.
   It kept its default (on at the origin) when both were clear, and read the origin bit alone as on at the origin, as
   ACadSharp's reader does. The twins hold only 3, so the test writes and reads back all four values.
+
+**Batch W4a: the entities** (`io/dwg/objectwriter.pg`, 2026-12-02): LINE, POINT, ARC, CIRCLE, ELLIPSE, SPLINE, SOLID,
+3DFACE, RAY, XLINE, the 2D and 3D polylines, polyface and polygon meshes with their vertices and faces, LWPOLYLINE,
+TEXT, ATTRIB, ATTDEF, MTEXT, INSERT, SEQEND, the seven dimensions, LEADER, TOLERANCE, SHAPE and MLINE. An insert's
+attributes and a polyline's vertices follow their owner, linked to each other before R2004, then their SEQEND. W4b's
+types (VIEWPORT, HATCH, IMAGE, WIPEOUT, PDFUNDERLAY, MESH, REGION, 3DSOLID, BODY, MULTILEADER, ACAD_TABLE) notify
+"not written", and nothing names them: a block header's owned list (before R2004 its first and last) and the R2000
+links between entities skip them, so a reader never follows a handle the file lacks. Each twin reads back to the same
+document but for W4b's entities (`objectwriter.test.ts`), and its objects match AutoCAD's: identical 612 of 702 in
+R2000, 610 of 676 in R2004, 558 of 651 in R2007, 558 of 650 in R2010, 544 of 640 in R2013, 527 of 625 in R2018. Every
+other one differs for a reason the test lists by handle (each block header and R2000 neighbour of a W4b entity is
+computed):
+- **What the model does not keep**, decided before W4 (§5.4: an entity's material and book colour are passed over):
+  - an entity's reactors to its DIMASSOC objects (three dimensions, #1311, #1314 and #2510, and the circles and the line
+    they measure, #1309, #1310 and #2509), 8 bits each;
+  - from R2007 an entity's material (the POINT #664 and the four "Materials" circles #3584–#3587, which hold 347 in the
+    DXF twins), 2 bits and a handle;
+  - CIRCLE #2463's book colour (R2004+), whose ENC AutoCAD writes as 0xC000 with the DBCOLOR's handle: ours writes
+    the DBCOLOR's true colour;
+  - the extension dictionaries' entries of types not written: DIMASSOC, ACDB_BLOCKREPRESENTATION_DATA, SPATIAL_FILTER,
+    and from R2010 ACDB_TEXTOBJECTCONTEXTDATA_CLASS (#965, #1882, annotative text).
+- **An MTEXT's extents** (36 per twin): AutoCAD writes the text's height and width, ours 0 (128 bits shorter, 256 from
+  R2018, whose context holds a second pair). The model does not keep them, as the DXF writer leaves out 42 and 43
+  (§5.5). Whether AutoCAD accepts 0 there is for S4's conformance check (TrueView); our reader and the twins' read-back
+  do.
+- **An R2018 multiline attribute's MTEXT** (ATTDEF #1942, ATTRIB #1949): AutoCAD gives its line type and material as
+  handles to the ByLayer entries (flags 3 with handle 21, flags 3 with material 150); ours ByLayer by its flags, the
+  same line type, and no material. The ATTRIB's MTEXT extents differ as above; AutoCAD's ATTDEF has none.
+
+Where ours departs from ACadSharp, found at the twins:
+- **A SPLINE from R2013** stores the scenario 1, as all three of the R2013+ twins' splines do: 1075 with control points,
+  1076 and 434 with fit data only (flags1 9, knot parameter 2). The flags and knot parameterization say which data
+  follow, as both readers take them. ACadSharp's writer stores 2 for fit data, and sets `UseKnotParameter` and
+  `MethodFitPoints` on the spline's own flags while it writes.
+- **A true colour's index** is AutoCAD's (§5.3, "The ACI palette"), the change that made the twins' BLOCK and ENDBLK
+  identical.
+- **A SHAPE is written**, as the DXF writer does by default (D9, `CadWriterConfiguration.writeShapes`); ACadSharp's
+  skips shapes unless `WriteShapes` is set (its default false). The object writer takes no configuration yet: W5 passes
+  it, and `writeShapes` false leaves shapes out as W4b's types are.
+- An entity the writer does not write is left out of its block's lists and links, as ACadSharp's
+  `_blockCompatibleEntities` does for the types it does not support.
 
 
 ## 6. Scope by stage
