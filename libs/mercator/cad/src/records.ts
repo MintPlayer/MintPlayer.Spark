@@ -146,14 +146,32 @@ function prepared(stored: StoredClass): StoredClass {
 
 /** The document as records, every object it reaches by its handle. `shapes` receives what was stored. */
 export function toRecords(document: CadDocument, shapes?: RecordShapes): CadRecords {
+  const encoded = encodeRecords(document, shapes);
+  return { schema: encoded.schema, document: encoded.document, records: new Map(encoded.records) };
+}
+
+/** The records as {@link toRecords} gives them, but each encoded only when the iteration reaches it. */
+export interface EncodedRecords {
+  schema: number;
+  document: RecordObject;
+  records: Iterable<[handle: string, record: RecordObject]>;
+}
+
+/**
+ * The document as records, encoded as they are iterated, so a caller that writes each one out holds one record at a
+ * time rather than all of them (the import, D13). The head is encoded at once; the records iterate once.
+ */
+export function encodeRecords(document: CadDocument, shapes?: RecordShapes): EncodedRecords {
   const context = new Encoding(true, shapes);
   const head = context.encode(document) as RecordObject;
-  const records = new Map<string, RecordObject>();
-  for (let i = 0; i < context.queue.length; i++) {
-    const object = context.queue[i];
-    records.set(handleKey(object.handle), context.encodeObject(object, true));
+  function* records(): Generator<[string, RecordObject]> {
+    // The queue grows while it is walked: an object's members reach further objects.
+    for (let i = 0; i < context.queue.length; i++) {
+      const object = context.queue[i];
+      yield [handleKey(object.handle), context.encodeObject(object, true)];
+    }
   }
-  return { schema: recordSchema, document: head, records };
+  return { schema: recordSchema, document: head, records: records() };
 }
 
 /** The document the records hold. Records of an older schema are upgraded first, in place. */
