@@ -459,6 +459,40 @@ describe('DXF writer (dxfwriter.pg, TypeScript build)', () => {
     }
   });
 
+  // Step 5: each twin written whole, ASCII and binary, every header variable included, reads back to the same document.
+  // Three things differ by design, and are put back before comparing:
+  // - $ACADMAINTVER and $LASTSAVEDBY, the saving program's own, which are not written (ignored members, as ACadSharp's);
+  // - the classes' counts, which count what is written (the header and classes test checks them).
+  it.skipIf(!samples)('writes each twin whole so that it reads back the same', () => {
+    const all = new DxfWriterConfiguration();
+    all.writeAllHeaderVariables = true;
+    const found: Record<string, string[]> = {};
+    for (const twin of twins) {
+      const original = readDxf(readFileSync(join(samples!, `sample_${twin}_ascii.dxf`)));
+      const known = shownNotifications(original.notifications);
+      for (const binary of [false, true]) {
+        const label = `${twin} ${binary ? 'binary' : 'ASCII'}`;
+        const written = writeDxf(original.document, binary, all);
+        expect(written.notifications, label).toEqual([]);
+        const back = readDxf(written.data);
+        expect(shownNotifications(back.notifications).filter(n => !known.includes(n)), label).toEqual([]);
+        expect(back.document.header.lastSavedBy, label).toBe('Mercator');
+        back.document.header.maintenanceVersion = original.document.header.maintenanceVersion;
+        back.document.header.lastSavedBy = original.document.header.lastSavedBy;
+        expect(back.document.classes.count, label).toBe(original.document.classes.count);
+        for (let i = 0; i < back.document.classes.count; i++) {
+          back.document.classes.at(i).instanceCount = original.document.classes.at(i).instanceCount;
+        }
+        const before = leavesCompared;
+        found[label] = documentDifferences(original.document, back.document);
+        expect(leavesCompared - before, label).toBeGreaterThan(20_000);
+      }
+    }
+    expect(found).toEqual(
+      Object.fromEntries(twins.flatMap(twin => [[`${twin} ASCII`, []], [`${twin} binary`, []]])),
+    );
+  });
+
   // The R2013 and R2018 twins' data storage: AutoCAD's schemas group for group, and each solid's or region's record as
   // AutoCAD's of its handle. AutoCAD's also has a thumbnail's record (handle 22), which the model does not keep.
   it.skipIf(!samples)('writes the ACIS data storage as AutoCAD does', () => {

@@ -414,6 +414,13 @@ the stage (D25).
   - Tests (`dxfwriter.test.ts`, 14 tests): the splice test splices ACDSDATA too; a new test compares the section with
     AutoCAD's group for group.
   - Checks: pass: the writer tests; `tsc`; `dotnet build`.
+- 2026-12-02: the DXF writer, step 5: each twin written whole, ASCII and binary, reads back to the same document. PRD
+  §5.5, "Step 5". The DXF writer is complete.
+  - By design, three things differ and the test puts them back: $ACADMAINTVER and $LASTSAVEDBY (the saving
+    program's, not written) and the classes' counts (counted from what is written).
+  - A new document has no default entries (`document.pg`), so its OBJECTS is empty. Exporting a drawing made in
+    Mercator needs them: Stage 2's export (D9).
+  - Tests (`dxfwriter.test.ts`, 15 tests).
 - **NEXT:**
   - Me: the DXF reader's remaining sections, in ACadSharp's order (`DxfReader.read`, `DxfSectionReaderBase` and its
     subclasses, `DxfDocumentBuilder`):
@@ -440,7 +447,7 @@ the stage (D25).
          (log above).
        - c. ~~The ACAD_TABLE's cells; then the splice test compares both again.~~ Done (log above); the rest is #733.
     4. ~~OBJECTS, with `UpdateDxfClasses` and `UpdateImageReactors`; then ACDSDATA.~~ Done (log above).
-    5. Each twin written whole and read back to the same model.
+    5. ~~Each twin written whole and read back to the same model.~~ Done (log above).
     Then the DWG writer.
   - The owner: S13 on a phone (PRD §9 item 8), when they are ready.
 
@@ -507,7 +514,7 @@ the stage (D25).
     - [ ] the DWG and DXF writers (the DWG writer writes index 257 as CMC 0xC8, PRD §5.4):
       - [x] the DXF stream writers, the configuration, HEADER and CLASSES (PRD §5.5);
       - [x] the DXF TABLES section (PRD §5.5);
-      - [ ] the DXF BLOCKS, ENTITIES, OBJECTS and ACDSDATA sections;
+      - [x] the DXF BLOCKS, ENTITIES, OBJECTS and ACDSDATA sections, and each twin written whole (PRD §5.5);
       - [ ] the DWG writer;
     - [ ] the ACI palette's index 250 (51,51,51), before the renderer uses it (PRD §5.3);
   - [ ] S4's findings as requirements, attributes with 66 and SEQEND included;

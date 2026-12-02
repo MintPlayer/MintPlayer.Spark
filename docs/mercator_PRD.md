@@ -1173,7 +1173,9 @@ ACadSharp recorded at the code:
   (sample_AC1024's first cell: 408576 against 0). This was the cause #733 items 1 and 2 name; deriving the table's
   overrides from it is still open there.
 - **A new document has no root dictionary yet**, so its OBJECTS section is empty and reading it back reports the
-  missing root dictionary, as before. Making a new drawing that AutoCAD opens is step 5's.
+  missing root dictionary, as before. A new document has no default entries at all (`document.pg`; ACadSharp creates
+  layer 0, the Standard styles, the root dictionary and the rest). Exporting a drawing made in Mercator needs them,
+  so they come with the export (Stage 2, D9).
 
 **Evidence:**
 - **Read back the same document.** Each twin with our TABLES, BLOCKS, ENTITIES and OBJECTS spliced in reads back with
@@ -1206,6 +1208,18 @@ ACadSharp's `CreateDataStorage` makes it. Decisions, each a departure from ACadS
   differences: the three geometries' ACIS data read back from our section.
 - **Left out where it does not belong.** A new document has no ACIS data, so no section in R2010 or R2018; the R2010
   twin, whose solids hold their data in the entity, gets none either.
+
+**Step 5: each twin written whole.** Each of the six twins, written whole in ASCII and in binary with every header
+variable, reads back to the same document (`dxfwriter.test.ts`): no differences, and no notification that reading
+AutoCAD's file does not give as well. Three things differ by design, and the test puts them back before comparing:
+- $ACADMAINTVER and $LASTSAVEDBY are the saving program's own. They are ignored members, as ACadSharp's, so they are
+  not written; a file read back says it was last saved by Mercator.
+- The classes count what is written (Batch 4). AutoCAD's counts differ from its own DXF's objects: the twins' second
+  class says 28, 26 and 25 (R2004, R2007, R2010+) where the file holds 14, 12 and 11.
+
+With the default configuration, the header variables outside ACadSharp's default set are not written (ACadSharp's
+`DxfWriterConfiguration.Variables`), so a file read back has their defaults: 41 of sample_AC1015's, from the
+dimension variables to the drawing's extents.
 
 
 ## 6. Scope by stage
