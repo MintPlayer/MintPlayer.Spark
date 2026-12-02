@@ -29,6 +29,8 @@ public class DeleteDataActionTests : CoverageRavenTest
     {
         public List<string> Names { get; } = [];
         public void DisableActions(params string[] actionNames) => Names.AddRange(actionNames);
+        public void AddNotification(MintPlayer.Spark.Abstractions.TranslatedString message, MintPlayer.Spark.Abstractions.ClientOperations.NotificationKind kind = default) { }
+        public void AddNotification(string message, MintPlayer.Spark.Abstractions.ClientOperations.NotificationKind kind = default) { }
     }
 
     /// <summary>

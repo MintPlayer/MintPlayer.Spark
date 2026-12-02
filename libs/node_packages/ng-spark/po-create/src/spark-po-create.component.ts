@@ -9,9 +9,11 @@ import { BsGridComponent } from '@mintplayer/ng-bootstrap/grid';
 import { BsSpinnerComponent } from '@mintplayer/ng-bootstrap/spinner';
 import { SparkSeoService, SparkService } from '@mintplayer/ng-spark/services';
 import { SparkPoFormComponent } from '@mintplayer/ng-spark/po-form';
+import { SparkPageNotificationsComponent } from '@mintplayer/ng-spark/page-notifications';
 import { TranslateKeyPipe, ResolveTranslationPipe } from '@mintplayer/ng-spark/pipes';
 import {
   EntityType,
+  PageNotification,
   PersistentObject,
   PersistentObjectAttribute,
   ValidationError,
@@ -30,7 +32,7 @@ import {
 
 @Component({
   selector: 'spark-po-create',
-  imports: [CommonModule, BsAlertComponent, BsGridComponent, BsSpinnerComponent, SparkPoFormComponent, ResolveTranslationPipe, TranslateKeyPipe],
+  imports: [CommonModule, BsAlertComponent, BsGridComponent, BsSpinnerComponent, SparkPageNotificationsComponent, SparkPoFormComponent, ResolveTranslationPipe, TranslateKeyPipe],
   templateUrl: './spark-po-create.component.html',
   changeDetection: ChangeDetectionStrategy.OnPush
 })
@@ -49,6 +51,8 @@ export class SparkPoCreateComponent {
   /** Bound two-way to the form. See {@link getEditableAttributes}. */
   refreshOverlay = signal<RefreshOverlay>({});
   validationErrors = signal<ValidationError[]>([]);
+  /** The notifications `/po/new`'s object carried (#735), drawn above the form. */
+  notifications = signal<PageNotification[]>([]);
   isSaving = signal(false);
   private allEntityTypes = signal<EntityType[]>([]);
   /**
@@ -108,9 +112,12 @@ export class SparkPoCreateComponent {
     const queryId = query.get('queryId');
     const subQueryParent = parentId && parentType && queryId ? { parentId, parentType, queryId } : null;
     this.subQueryParent.set(subQueryParent);
+    this.notifications.set([]);
 
     try {
       const po = await this.sparkService.newObject(this.type(), subQueryParent ?? undefined);
+      // What OnNewAsync said about the blank object, for this page (#735).
+      this.notifications.set(po?.notifications ?? []);
       // What OnNewAsync decided about the form — the runtime showedOn, isRequired, isReadOnly — applies from
       // the first render, exactly as a refresh's would (#264, G5/G7). Re-initialised, so an attribute the
       // hook revealed gets its slot.

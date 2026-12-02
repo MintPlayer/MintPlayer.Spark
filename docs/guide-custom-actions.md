@@ -656,6 +656,41 @@ Names at submit: an update is refused when `Edit` or `Save` is disabled, a creat
 `Save` is, a delete when `Delete` is, a custom action when its own name is — on **any** evaluated
 target (the union).
 
+### Saying why: `AddNotification` (#735)
+
+A withheld action is simply gone. To tell the user why, say it on the same target: `AddNotification(message, kind)`
+beside `DisableActions(...)`. The default front-end draws each notification as a `<bs-alert>` at the top of the
+page: above a query's grid (the query list and a detail page's sub-query cards), and above the create, detail and edit
+pages for an object.
+
+```csharp
+public override async Task OnDisableActionsAsync(IDisablable target, DisableActionsContext context)
+{
+    // A quota: decided on the user and stored state, so the submit gets the same answer (403).
+    if (await QuotaReachedAsync())
+    {
+        target.DisableActions("New");
+        if (context.TargetKind == DisableActionsTargetKind.Query)
+            target.AddNotification("You have 5 drawings, the most allowed is 5. Delete one first.", NotificationKind.Warning);
+    }
+}
+```
+
+- The message is a `TranslatedString` (`TranslatedString.Create(en, fr, nl)`, or a translation key); the `string`
+  overload is one text shown in every language. The kind is `NotificationKind`: Info, Success, Warning or Error
+  (info, success, warning and danger alerts).
+- `PersistentObject` has `AddNotification` publicly, so `OnLoadAsync`, `OnNewAsync` and `OnRefreshAsync` can say
+  something on the object they hold too; `OnNewAsync`'s shows above the create form.
+- It is the page's state, said each time the page is answered. An event ("the import finished") is
+  `IClientAccessor.Notify`, which the notification bell shows.
+- On the wire it is `notifications: [{ message, kind }]` on the object and the query result, omitted when there are
+  none; output only.
+- Not shown, in this version: a notification added at submit (the answer is the 403), by a save hook (a create or
+  update answers with the object reloaded), or by `OnRefreshAsync` (the form takes only the attribute overlay from a
+  refresh). MCP tools drop notifications, as they drop `disabledActions`.
+- A quota counted this way is a soft limit: two creates at the same moment can both pass the count. A hard limit
+  reserves its slot in the write itself.
+
 ⚠️ **403 only after the row gate.** A row the caller may not see is still a 404 — the hook is never
 asked about it, so a 403 never confirms that a hidden row exists.
 

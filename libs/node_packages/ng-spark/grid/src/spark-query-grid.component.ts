@@ -6,6 +6,7 @@ import { NavigationEnd, Router, RouterModule, UrlTree } from '@angular/router';
 import { filter, map } from 'rxjs';
 import { Color } from '@mintplayer/ng-bootstrap';
 import { BsAlertComponent } from '@mintplayer/ng-bootstrap/alert';
+import { SparkPageNotificationsComponent } from '@mintplayer/ng-spark/page-notifications';
 import { BsDatatableComponent, BsDatatableFilterDirective, BsDatatableHeaderDirective, BsDatatableRowDirective, type DatatableColumnDef, type DatatableDistincts, type DatatableFetch, type DatatableFetchRequest, type DatatableFetchResponse, type DatatableFilters, type RowEventDetail, type SelectionChangeEventDetail, type SortColumn } from '@mintplayer/ng-bootstrap/datatable';
 import { BsSpinnerComponent } from '@mintplayer/ng-bootstrap/spinner';
 import { BsBadgeComponent } from '@mintplayer/ng-bootstrap/badge';
@@ -32,6 +33,7 @@ import {
   LookupReference,
   QueryColumn,
   QueryColumnFilter,
+  PageNotification,
   QueryResult,
   QueryResultItem,
   LiveErrorEvent,
@@ -62,6 +64,7 @@ const LIVE_ERROR_STATUS: Record<string, number> = { unavailable: 404, invalid: 4
 interface PageExtra {
   columns: QueryColumn[];
   disabledActions: string[];
+  notifications: PageNotification[];
 }
 
 /**
@@ -94,7 +97,7 @@ interface PageExtra {
  */
 @Component({
   selector: 'spark-query-grid',
-  imports: [CommonModule, RouterModule, BsAlertComponent, BsDatatableComponent, BsDatatableHeaderDirective, BsDatatableFilterDirective, BsDatatableRowDirective, BsSpinnerComponent, SparkGridCellComponent, ResolveTranslationPipe, QueryCellValuePipe, QueryReferenceChipsPipe, TranslateKeyPipe, SparkAttributeDescriptionComponent, SparkColumnFilterPanelComponent, BsBadgeComponent, CdkOverlayOrigin, CdkConnectedOverlay, BsDropdownMenuComponent, BsDropdownItemComponent, SparkIconComponent],
+  imports: [CommonModule, RouterModule, BsAlertComponent, SparkPageNotificationsComponent,BsDatatableComponent, BsDatatableHeaderDirective, BsDatatableFilterDirective, BsDatatableRowDirective, BsSpinnerComponent, SparkGridCellComponent, ResolveTranslationPipe, QueryCellValuePipe, QueryReferenceChipsPipe, TranslateKeyPipe, SparkAttributeDescriptionComponent, SparkColumnFilterPanelComponent, BsBadgeComponent, CdkOverlayOrigin, CdkConnectedOverlay, BsDropdownMenuComponent, BsDropdownItemComponent, SparkIconComponent],
   templateUrl: './spark-query-grid.component.html',
   styleUrl: './spark-query-grid.component.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -409,6 +412,8 @@ export class SparkQueryGridComponent {
 
   /** Names the server withheld for this RESULT; see QueryResult.disabledActions. */
   private readonly disabledActions = signal<string[]>([]);
+  /** What the query's hook said for this page (#735: `AddNotification` beside `DisableActions`); drawn above the table. */
+  readonly notifications = signal<PageNotification[]>([]);
 
   /**
    * The actions actually offered for this result.
@@ -824,7 +829,7 @@ export class SparkQueryGridComponent {
   protected onPageLoad(event: { seeded: boolean; result: { data: unknown[]; totalRecords: number; extra?: unknown } }): void {
     if (!event.seeded) return;
     const extra = (event.result.extra ?? {}) as Partial<PageExtra>;
-    this.applyPage(event.result.data as QueryResultItem[], event.result.totalRecords, extra.columns, extra.disabledActions);
+    this.applyPage(event.result.data as QueryResultItem[], event.result.totalRecords, extra.columns, extra.disabledActions, extra.notifications);
   }
 
   /**
@@ -1416,9 +1421,9 @@ export class SparkQueryGridComponent {
    * the result's withheld actions, the ids on screen.
    */
   private toPage(r: QueryResult) {
-    this.applyPage(r.items ?? [], r.totalItems, r.columns, r.disabledActions);
+    this.applyPage(r.items ?? [], r.totalItems, r.columns, r.disabledActions, r.notifications);
     // What a server render's seeded page 1 hands to the client's `onPageLoad`; JSON, as it is transferred.
-    const extra: PageExtra = { columns: r.columns ?? [], disabledActions: r.disabledActions ?? [] };
+    const extra: PageExtra = { columns: r.columns ?? [], disabledActions: r.disabledActions ?? [], notifications: r.notifications ?? [] };
     return {
       data: r.items ?? [],
       totalRecords: r.totalItems,
@@ -1426,7 +1431,13 @@ export class SparkQueryGridComponent {
     };
   }
 
-  private applyPage(items: QueryResultItem[], totalItems: number, columns: QueryColumn[] | undefined, disabledActions: string[] | undefined): void {
+  private applyPage(
+    items: QueryResultItem[],
+    totalItems: number,
+    columns: QueryColumn[] | undefined,
+    disabledActions: string[] | undefined,
+    notifications: PageNotification[] | undefined,
+  ): void {
     this.errorMessage.set(null);
     this.resultCount.set(totalItems);
     // Columns come from the server, not from the entity type: it decides the query surface
@@ -1437,6 +1448,8 @@ export class SparkQueryGridComponent {
     this.setFetchedColumns(columns ?? []);
     // Per-result, so it is re-read on every page rather than latched from the first.
     this.disabledActions.set(disabledActions ?? []);
+    // What the hook said beside it (#735), re-read per result too.
+    this.notifications.set(notifications ?? []);
     // Paged: the page shown. Virtual scroll keeps every block it fetched reachable by scrolling.
     const ids = items.map(item => item.id);
     this.loadedIds.set(this.isVirtualScrolling() ? new Set([...this.loadedIds(), ...ids]) : new Set(ids));

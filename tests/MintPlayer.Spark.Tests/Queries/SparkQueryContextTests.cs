@@ -77,14 +77,15 @@ public class DisabledActionSetTests
     }
 
     /// <summary>
-    /// There is no way to add an action back, and this test exists to keep it that way.
+    /// There is no way to add an action back, and this test exists to keep it that way. Besides withholding, a target
+    /// can only say why (<c>AddNotification</c>, #735), which adds nothing back.
     /// </summary>
     [Fact]
     public void There_is_no_way_to_enable_an_action()
     {
-        var surface = typeof(IDisablable).GetMethods().Select(m => m.Name).ToArray();
+        var surface = typeof(IDisablable).GetMethods().Select(m => m.Name).Distinct().ToArray();
 
-        surface.Should().Equal("DisableActions");
+        surface.Should().BeEquivalentTo(["DisableActions", "AddNotification"]);
     }
 
     /// <summary>The query-hook context lost its withhold members with D13.</summary>

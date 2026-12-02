@@ -297,6 +297,23 @@ describe('SparkPoCreateComponent', () => {
       expect(c.getEditableAttributes().map(a => a.name)).not.toContain('PoliceReport');
     });
 
+    it('draws the notifications OnNewAsync put on the blank object (#735)', async () => {
+      const newObject = vi.fn().mockResolvedValue({
+        name: 'Person',
+        attributes: [],
+        notifications: [{ message: { en: 'Pick a name nobody uses yet.' }, kind: 0 }],
+      });
+      const { harness } = await setup({ newObject } as any);
+
+      await harness.navigateByUrl('/po/person/new', SparkPoCreateComponent);
+      await harness.fixture.whenStable();
+      harness.fixture.detectChanges();
+      await harness.fixture.whenStable();
+
+      const page = harness.routeNativeElement as HTMLElement;
+      expect(page.querySelector('spark-page-notifications bs-alert')?.textContent).toContain('Pick a name nobody uses yet.');
+    });
+
     it('asks /po/new without a parent for a standalone New', async () => {
       const newObject = vi.fn().mockResolvedValue({ name: 'Person', attributes: [] });
       const { harness } = await setup({ newObject } as any);

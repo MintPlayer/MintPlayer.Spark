@@ -1,4 +1,5 @@
 import { PersistentObjectAttribute } from './persistent-object-attribute';
+import { PageNotification } from './page-notification';
 
 /**
  * Per-row action affordances (#236 G5). Present only when the entity type has a row-level rule;
@@ -55,6 +56,8 @@ export interface PersistentObject {
    * hook again at submit and refuses a disabled action with 403.
    */
   disabledActions?: string[];
+  /** What the hooks said about this object for its page (#735), drawn as a `<bs-alert>` each. Server-written. */
+  notifications?: PageNotification[];
   /**
    * Read-side facts an add-on attached to this object on load, keyed by the add-on (e.g.
    * `{ contribution: { own: true } }` on a contribution row). Server-written; never sent back.

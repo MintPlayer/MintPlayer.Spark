@@ -1,5 +1,6 @@
 import { TranslatedString } from './translated-string';
 import { PersistentObject } from './persistent-object';
+import { PageNotification } from './page-notification';
 import { AS_DETAIL_BREADCRUMBS_KEY } from './as-detail-conversions';
 
 /**
@@ -28,6 +29,11 @@ export interface QueryResult {
    * an action is submitted from this query and refuses a disabled one with 403.
    */
   disabledActions?: string[];
+  /**
+   * What the same hook said about the query for its page (#735), beside what it withheld: the grid draws each as a
+   * `<bs-alert>` above the table.
+   */
+  notifications?: PageNotification[];
 }
 
 /**

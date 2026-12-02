@@ -11,6 +11,7 @@ import { BsSpinnerComponent } from '@mintplayer/ng-bootstrap/spinner';
 import { SPARK_CONFIG } from '@mintplayer/ng-spark';
 import { SparkService, SparkLanguageService, SparkLiveService, SparkSeoService, canonicalJson } from '@mintplayer/ng-spark/services';
 import { SparkPoFormComponent } from '@mintplayer/ng-spark/po-form';
+import { SparkPageNotificationsComponent } from '@mintplayer/ng-spark/page-notifications';
 import { TranslateKeyPipe, ResolveTranslationPipe } from '@mintplayer/ng-spark/pipes';
 import {
   EntityType,
@@ -47,7 +48,7 @@ interface PendingConflict {
 
 @Component({
   selector: 'spark-po-edit',
-  imports: [CommonModule, BsAlertComponent, BsGridComponent, BsSpinnerComponent, SparkPoFormComponent, SparkPoConflictDialogComponent, ResolveTranslationPipe, TranslateKeyPipe],
+  imports: [CommonModule, BsAlertComponent, BsGridComponent, BsSpinnerComponent, SparkPageNotificationsComponent, SparkPoFormComponent,SparkPoConflictDialogComponent, ResolveTranslationPipe, TranslateKeyPipe],
   templateUrl: './spark-po-edit.component.html',
   changeDetection: ChangeDetectionStrategy.OnPush
 })

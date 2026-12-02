@@ -4,6 +4,7 @@ import { Router, RouterModule } from '@angular/router';
 import { HttpErrorResponse } from '@angular/common/http';
 import { Color } from '@mintplayer/ng-bootstrap';
 import { BsAlertComponent } from '@mintplayer/ng-bootstrap/alert';
+import { SparkPageNotificationsComponent } from '@mintplayer/ng-spark/page-notifications';
 import { BsBadgeComponent } from '@mintplayer/ng-bootstrap/badge';
 import { BsGridComponent } from '@mintplayer/ng-bootstrap/grid';
 import { BsModalComponent } from '@mintplayer/ng-bootstrap/modal';
@@ -38,7 +39,7 @@ import { SparkPoPresenterComponent } from './spark-po-presenter.component';
 
 @Component({
   selector: 'spark-po-detail',
-  imports: [CommonModule, NgTemplateOutlet, NgComponentOutlet, RouterModule, BsAlertComponent, BsBadgeComponent, BsGridComponent, BsPriorityNavComponent, BsPriorityNavItemTemplateDirective, SparkPriorityNavItemDirective, BsSpinnerComponent, SparkIconComponent, SparkQueryCardComponent, SparkPoPresenterComponent, ResolveTranslationPipe, TranslateKeyPipe],
+  imports: [CommonModule, NgTemplateOutlet, NgComponentOutlet, RouterModule, BsAlertComponent, SparkPageNotificationsComponent,BsBadgeComponent, BsGridComponent, BsPriorityNavComponent, BsPriorityNavItemTemplateDirective, SparkPriorityNavItemDirective, BsSpinnerComponent, SparkIconComponent, SparkQueryCardComponent, SparkPoPresenterComponent, ResolveTranslationPipe, TranslateKeyPipe],
   templateUrl: './spark-po-detail.component.html',
   styleUrl: './spark-po-detail.component.scss',
   changeDetection: ChangeDetectionStrategy.OnPush
