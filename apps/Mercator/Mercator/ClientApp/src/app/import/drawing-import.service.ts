@@ -1,7 +1,7 @@
 import { HttpClient, HttpErrorResponse } from '@angular/common/http';
 import { Injectable, inject } from '@angular/core';
 import { firstValueFrom } from 'rxjs';
-import type { ImportRequest, ImportResponse } from './import.protocol';
+import type { ImportRequest, ImportResponse, StreamImportRequest, StreamImportResponse } from './import.protocol';
 
 /** A prepared import: the worker's answer. */
 export type PreparedImport = Extract<ImportResponse, { ok: true }>;
@@ -31,6 +31,25 @@ export class DrawingImportService {
         // The worker dies on running out of memory; say so rather than wait forever.
         worker.onerror = (event) => resolve({ ok: false, error: event.message || 'The import ran out of memory.' });
         worker.postMessage({ bytes, version } satisfies ImportRequest, [bytes]);
+      });
+      if (!response.ok) throw new Error(response.error);
+      return response;
+    } finally {
+      worker.terminate();
+    }
+  }
+
+  /**
+   * The streaming import (D33, S14): a worker reads the file in slices into cells in OPFS. Nothing is sent yet: the
+   * upload session comes with the server's cells.
+   */
+  async stream(file: Blob, keep: boolean): Promise<Extract<StreamImportResponse, { ok: true }>> {
+    const worker = new Worker(new URL('./stream-import.worker', import.meta.url), { type: 'module' });
+    try {
+      const response = await new Promise<StreamImportResponse>((resolve) => {
+        worker.onmessage = (event: MessageEvent<StreamImportResponse>) => resolve(event.data);
+        worker.onerror = (event) => resolve({ ok: false, error: event.message || 'The import ran out of memory.' });
+        worker.postMessage({ file, keep } satisfies StreamImportRequest);
       });
       if (!response.ok) throw new Error(response.error);
       return response;

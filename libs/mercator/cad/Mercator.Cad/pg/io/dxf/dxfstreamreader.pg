@@ -148,6 +148,28 @@ abstract class DxfStreamReader {
     }
   }
 
+  // The head pass (D33), passing an entity over: the next group, its value read only when it is a name (0) or a handle
+  // (5). Any other value is passed over undecoded where the format allows, and reads as empty text.
+  open fn skipNext() {
+    while true {
+      this.code = this.readCode()
+      this.valueType = groupCodeValueType(this.code)
+      this.shownText = null
+      if this.code == 0 || this.code == 5 {
+        this.readValue(this.valueType)
+      } else {
+        this.skipValue(this.valueType)
+      }
+      if this.code != 999 {
+        break
+      }
+    }
+  }
+
+  open fn skipValue(type: GroupCodeValueType) {
+    this.readValue(type)
+  }
+
   // Find: from the start, the first group whose value is `entry`, or the end of the file.
   fn find(entry: string): bool {
     this.start()
@@ -440,6 +462,17 @@ class DxfTextReader : DxfStreamReader {
     this.position += 2
   }
 
+  override fn skipNext() {
+    super.skipNext()
+    this.position += 2
+  }
+
+  // The value line, found and not decoded.
+  override fn skipValue(type: GroupCodeValueType) {
+    this.lineEnd()
+    this.setText("")
+  }
+
   // A code: the line as an integer, with white space around it; anything else is Invalid.
   override fn readCode(): i32 {
     let end = this.lineEnd()
@@ -615,6 +648,41 @@ open class DxfBinaryReader : DxfStreamReader {
   override fn readNext() {
     super.readNext()
     this.position = this.nextOffset()
+  }
+
+  override fn skipNext() {
+    super.skipNext()
+    this.position = this.nextOffset()
+  }
+
+  // A string's bytes up to its NUL, not decoded; any other value is read.
+  override fn skipValue(type: GroupCodeValueType) {
+    if type != GroupCodeValueType.String && type != GroupCodeValueType.Comment
+      && type != GroupCodeValueType.ExtendedDataString && type != GroupCodeValueType.Handle
+      && type != GroupCodeValueType.ObjectId && type != GroupCodeValueType.ExtendedDataHandle {
+      this.readValue(type)
+      return
+    }
+    var need = 0
+    while true {
+      if need > 0 {
+        this.ensure(need)
+      }
+      let start = this.reader.position
+      var end = start
+      while end < this.data.length && this.data[end] != 0u8 {
+        end += 1
+      }
+      if end < this.data.length {
+        this.reader.position = end + 1
+        this.setText("")
+        return
+      }
+      if this.dataStart + (i53)this.data.length >= this.size {
+        throw Error("Index was outside the bounds of the array.")
+      }
+      need = Math.max(2 * (end - start), 64)
+    }
   }
 
   override fn nextOffset(): i53 => this.dataStart + (i53)this.reader.position

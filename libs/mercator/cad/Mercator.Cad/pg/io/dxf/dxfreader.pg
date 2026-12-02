@@ -100,6 +100,7 @@ class DxfReader {
     builder.pass = EntityPass.Head
     let sections = this.readSections(document, builder)
     builder.buildHead()
+    stream.begin(document)
     builder.pass = EntityPass.Entities
     for section in sections {
       reader.reset(section)

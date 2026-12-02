@@ -81,8 +81,9 @@ import { CadDocument } from "../document"
 // How a reader takes the entities (docs/mercator_PRD.md D33; not in ACadSharp). All reads every entity into the
 // document. An import reads the file twice instead, so that it holds the head and one entity at a time, never the
 // drawing:
-// - Head: everything but the entities, whose groups the reader passes over. Each is told to the stream as an empty
-//   object of the class it would have, with its handle, so that a stub of that class can stand in for it.
+// - Head: everything but the entities, whose groups the DXF reader passes over and the DWG reader reads and lets go
+//   (an entity can be the only one to name an object). Each is told to the stream as an object of its class, with its
+//   handle, so that a stub of that class can stand in for it.
 // - Entities: only the entities, each built against the head with what it owns, then handed to the stream with its
 //   block record and its place in that record's list, and let go. A reference to another entity is a stub.
 enum EntityPass {
@@ -95,6 +96,8 @@ enum EntityPass {
 interface EntityStream {
   // The head pass passed over this entity: an empty object of its class, with its handle.
   fn skipped(entity: Entity);
+  // The head is built and the entities pass begins: the document has its tables, blocks and objects, and no entities.
+  fn begin(document: CadDocument);
   // An object of the entity's class with its handle, standing in for an entity read in the other pass; null for a
   // handle the head pass found no entity with.
   fn stub(handle: i53): CadObject?;
@@ -1578,6 +1581,10 @@ class CadBlockRecordTemplate : CadTableEntryTemplate {
 
   override fn buildCore(builder: CadDocumentBuilder) {
     super.buildCore(builder)
+    // An import's entities pass (D33) hands each entity on itself, at its place in the list.
+    if builder.pass != EntityPass.All {
+      return
+    }
     let first = this.firstEntityHandle ?? 0
     if first != 0 {
       for entity in builder.entityChain(first, this.lastEntityHandle ?? 0) {
@@ -2172,6 +2179,11 @@ open class CadDocumentBuilder {
   // as reactors.
   private let stubOwned: Map<i53, List<CadTemplate>> = Map<i53, List<CadTemplate>>()
   private var groupReactors: Map<i53, List<CadObject>> = Map<i53, List<CadObject>>()
+  // The entities pass: the entities read with the material ByBlock, until built, and how many there were.
+  private let byBlockPending: Set<i53> = Set<i53>()
+  private var byBlockCount: i32 = 0
+  private var byBlockLooked: bool = false
+  private var byBlockMaterial: NonGraphicalObject? = null
 
   constructor(document: CadDocument, notifications: List<Notification>) {
     this.document = document
@@ -2302,6 +2314,41 @@ open class CadDocumentBuilder {
 
   // The entities pass (D33): how many templates are pending, the mark streamEntity takes.
   fn pendingCount(): i32 => this.pending.count
+
+  // A table entity read (DWG): the whole read gives it its round-trip content once the objects are built
+  // (applyRoundTripTables); an import's entities pass as it builds the table (DwgDocumentBuilder.finishEntity).
+  fn tableRead(table: TableEntity) {
+    if this.pass == EntityPass.All {
+      this.tableEntities.add(table)
+    }
+  }
+
+  // The DWG's entities pass (D33): the entity read just before its children, at `mark`, joins `record`'s list, which
+  // the DWG names by its own list rather than by the entity's owner. The group read before it is handed on.
+  fn streamListed(template: CadEntityTemplate, listOwner: BlockRecord, mark: i32) {
+    this.handOn(mark)
+    this.pendingTop = template
+    this.pendingOwner = listOwner
+  }
+
+  // An entity whose material is ByBlock (DWG, R2007+): the whole read gives it the drawing's ByBlock material once
+  // the dictionaries are built (applyMaterialsByBlock); an import's entities pass does as it builds the entity.
+  fn materialByBlock(entity: Entity) {
+    if this.pass == EntityPass.All {
+      this.materialsByBlock.add(entity)
+    } else if this.pass == EntityPass.Entities {
+      this.byBlockPending.add(entity.handle)
+    }
+  }
+
+  // The head pass (D33) read an entity, which the entities pass reads again: what its read reported goes.
+  fn dropNotificationsFrom(count: i32) {
+    while this.notifications.count > count {
+      this.notifications.removeAt(this.notifications.count - 1)
+    }
+  }
+
+  fn notificationCount(): i32 => this.notifications.count
 
   // The entities pass (D33): the last group built and handed on, at the end of a section.
   fn finishEntities() {
@@ -2439,6 +2486,18 @@ open class CadDocumentBuilder {
         entity.addReactor(reactor)
       }
       this.groupReactors.remove(entity.handle)
+    }
+    if this.byBlockPending.has(entity.handle) {
+      this.byBlockPending.remove(entity.handle)
+      this.byBlockCount += 1
+      if !this.byBlockLooked {
+        this.byBlockMaterial = namedMaterial(this.document, "ByBlock")
+        this.byBlockLooked = true
+      }
+      let material = this.byBlockMaterial
+      if material != null {
+        entity.material = material
+      }
     }
     if entity is ModelerGeometry geometry {
       let byHandle = this.acisDataByHandle()
@@ -2907,6 +2966,11 @@ open class CadDocumentBuilder {
   // The drawing's ByBlock material for the entities whose DWG flags say ByBlock (links.pg). A drawing without one
   // leaves them ByLayer, with a warning.
   fn applyMaterialsByBlock() {
+    // An import's entities pass gave the entities the material as it built them (finishEntity).
+    if this.byBlockCount > 0 && this.byBlockMaterial == null {
+      this.notify(NotificationType.Warning,
+        "${this.byBlockCount} entities have the material ByBlock, which the drawing does not hold")
+    }
     if this.materialsByBlock.count == 0 {
       return
     }

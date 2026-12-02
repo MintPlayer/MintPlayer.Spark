@@ -193,7 +193,8 @@ import {
   CadMLineTemplate, CadShapeTemplate,
   CadSortEntitiesTableTemplate, CadTableEntryTemplate, CadTableTemplate, CadTemplate, CadTextEntityTemplate,
   CadToleranceTemplate, CadPolyLineTemplate, CadUnderlayTemplate, CadViewportTemplate, CadVPortTemplate,
-  CadWipeoutBaseTemplate, CadXRecordTemplate, LineTypeSegmentTemplate, MLineStyleElementTemplate, SortEntryTemplate
+  CadWipeoutBaseTemplate, CadXRecordTemplate, LineTypeSegmentTemplate, MLineStyleElementTemplate, SortEntryTemplate,
+  EntityPass, streamedEntity
 } from "../documentbuilder"
 import { DwgDocumentBuilder } from "./dwgdocumentbuilder"
 import { LinkKind } from "../links"
@@ -304,7 +305,11 @@ class DwgObjectReader {
   private var objectTypeNumber: i16 = 0i16
   private var objectHandleBits: i53 = 0
   // The types already reported as not implemented.
-  private let unimplemented: Set<i32> = Set<i32>()
+  private var unimplemented: Set<i32> = Set<i32>()
+  // An import's head pass (D33): where each entity it read starts, for the entities pass, which reads it again and
+  // takes it out. The entities pass reads each entity's children itself and follows no other handle (listing).
+  private let entityOffsets: Map<i53, i53> = Map<i53, i53>()
+  private var listing: bool = false
   private let r13_14Only: bool
   private let r13_15Only: bool
   private let r2000Plus: bool
@@ -354,35 +359,178 @@ class DwgObjectReader {
       if offset == null || this.builder.hasTemplate(handle) {
         continue
       }
-      let type = this.getEntityType(offset)
       this.map.remove(handle)
-      var template: CadTemplate? = null
-      try {
-        template = this.readObject(type)
-      } catch (e: Error) {
-        let dxf = this.classes.getByClassNumber((i16)(i32)type)
-        if dxf != null {
-          this.notify(NotificationType.Error,
-            "Could not read ${dxf.dxfName} number ${dxf.classNumber} with handle: ${handle}: ${e.message}")
-        } else {
-          this.notify(NotificationType.Error, "Could not read ${(i32)type} with handle: ${handle}: ${e.message}")
-        }
-        continue
+      this.readAt(handle, offset)
+    }
+  }
+
+  // The object at `offset` into the builder; null when it could not be read. An import's head pass keeps where an
+  // entity starts and drops what its read reported: the entities pass reads it again, and reports it then.
+  private fn readAt(handle: i53, offset: i53): CadTemplate? {
+    let type = this.getEntityType(offset)
+    let reported = this.builder.notificationCount()
+    var template: CadTemplate? = null
+    try {
+      template = this.readObject(type)
+    } catch (e: Error) {
+      let dxf = this.classes.getByClassNumber((i16)(i32)type)
+      if dxf != null {
+        this.notify(NotificationType.Error,
+          "Could not read ${dxf.dxfName} number ${dxf.classNumber} with handle: ${handle}: ${e.message}")
+      } else {
+        this.notify(NotificationType.Error, "Could not read ${(i32)type} with handle: ${handle}: ${e.message}")
       }
-      let read = template
-      if read != null {
-        this.builder.addTemplate(read)
+      return null
+    }
+    let read = template
+    if read == null {
+      return null
+    }
+    if this.builder.pass == EntityPass.Head {
+      if read is CadEntityTemplate entityTemplate {
+        if streamedEntity(entityTemplate.entity) {
+          this.entityOffsets.set(handle, offset)
+          this.builder.dropNotificationsFrom(reported)
+        }
       }
     }
+    this.builder.addTemplate(read)
+    return read
+  }
+
+  // An import's entities pass (D33): each block record's entities, the blocks' before the layouts', read again where
+  // the head pass found them, each with its attributes or vertices and its SEQEND, and handed on in the record's order.
+  // The whole read's lists (CadBlockRecordTemplate) are the same: a record's chain before R2004, its handles after.
+  fn readEntities() {
+    this.listing = true
+    this.queue = List<i53>()
+    this.queueHead = 0
+    // The head pass dropped what its entities reported, a type not implemented among it.
+    this.unimplemented = Set<i32>()
+    let layouts = List<CadBlockRecordTemplate>()
+    for template in this.builder.blockRecordTemplates {
+      let name = template.blockRecord.name.toUpperAscii()
+      if name.startsWith(blockModelSpaceName.toUpperAscii()) || name.startsWith(blockPaperSpaceName.toUpperAscii()) {
+        layouts.add(template)
+      } else {
+        this.readList(template)
+      }
+    }
+    for template in layouts {
+      this.readList(template)
+    }
+  }
+
+  private fn readList(listing: CadBlockRecordTemplate) {
+    let owner = listing.blockRecord
+    let first = listing.firstEntityHandle ?? 0
+    if first == 0 {
+      for handle in listing.ownedHandles {
+        this.readListed(handle, owner)
+      }
+      return
+    }
+    // builder.entityChain's walk.
+    let end = listing.lastEntityHandle ?? 0
+    var current = this.readListed(first, owner)
+    if current == null {
+      this.notify(NotificationType.Warning, "Leading entity with handle ${first} not found.")
+      current = this.readListed(end, owner)
+    }
+    while true {
+      let template = current
+      if template == null {
+        break
+      }
+      let entity = template.entity
+      if entity.handle == end {
+        break
+      }
+      current = this.readListed(template.nextEntity ?? entity.handle + 1, owner)
+    }
+  }
+
+  // An entity of `owner`'s list, then its children, which go with it; null for one the head pass did not read, or read
+  // already.
+  private fn readListed(handle: i53, owner: BlockRecord): CadEntityTemplate? {
+    let offset = this.entityOffsets.get(handle)
+    if offset == null {
+      return null
+    }
+    this.entityOffsets.remove(handle)
+    let mark = this.builder.pendingCount()
+    let template = this.readAt(handle, offset) as CadEntityTemplate
+    if template == null {
+      return null
+    }
+    this.builder.streamListed(template, owner, mark)
+    this.readChildren(template)
+    return template
+  }
+
+  // An insert's attributes and a polyline's vertices, and their SEQEND, as their templates name them.
+  private fn readChildren(template: CadEntityTemplate) {
+    if template is CadInsertTemplate insert {
+      let first = insert.firstAttributeHandle
+      if first != null {
+        this.readChain(first, insert.endAttributeHandle ?? 0)
+      } else {
+        let owned = insert.ownedHandles
+        if owned != null {
+          for handle in owned {
+            this.readChild(handle)
+          }
+        }
+      }
+      this.readChild(insert.seqendHandle ?? 0)
+    } else if template is CadPolyLineTemplate polyline {
+      let first = polyline.firstVertexHandle
+      if first != null {
+        this.readChain(first, polyline.lastVertexHandle ?? 0)
+      } else {
+        for handle in polyline.ownedHandles {
+          this.readChild(handle)
+        }
+      }
+      this.readChild(polyline.seqendHandle ?? 0)
+    }
+  }
+
+  // The entities builder.entityChain finds from `first` to `end`, read.
+  private fn readChain(first: i53, end: i53) {
+    var current = this.readChild(first)
+    if current == null {
+      current = this.readChild(end)
+    }
+    while true {
+      let template = current
+      if template == null {
+        break
+      }
+      let entity = template.entity
+      if entity.handle == end {
+        break
+      }
+      current = this.readChild(template.nextEntity ?? entity.handle + 1)
+    }
+  }
+
+  private fn readChild(handle: i53): CadEntityTemplate? {
+    let offset = this.entityOffsets.get(handle)
+    if offset == null {
+      return null
+    }
+    this.entityOffsets.remove(handle)
+    return this.readAt(handle, offset) as CadEntityTemplate
   }
 
   private fn notify(type: NotificationType, message: string) {
     this.builder.notify(type, message)
   }
 
-  // A handle still to be read goes into the queue.
+  // A handle still to be read goes into the queue; the entities pass reads what it reads itself.
   private fn enqueue(handle: i53) {
-    if this.map.has(handle) {
+    if !this.listing && this.map.has(handle) {
       this.queue.add(handle)
     }
   }
@@ -893,7 +1041,7 @@ class DwgObjectReader {
       if materialFlags == 3u8 {
         template.link(this.handleReference(), LinkKind.Material)
       } else if materialFlags == 1u8 {
-        this.builder.materialsByBlock.add(entity)
+        this.builder.materialByBlock(entity)
       }
       // The shadow flags.
       this.objectReader.readByte()
@@ -3760,7 +3908,7 @@ class DwgObjectReader {
   private fn readTableEntity(): CadTemplate {
     let table = TableEntity()
     let template = CadTableEntityTemplate(table)
-    this.builder.tableEntities.add(table)
+    this.builder.tableRead(table)
     this.readInsertCommonData(template, table)
     this.readInsertCommonHandles(template)
     let reader = this.objectReader

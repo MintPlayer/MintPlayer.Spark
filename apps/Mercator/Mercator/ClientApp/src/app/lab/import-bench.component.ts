@@ -53,6 +53,7 @@ export default class ImportBenchComponent {
   }
 
   protected async run(): Promise<void> {
+    if (this.params.get('stream') === '1') return this.runStreaming();
     const source = this.source();
     if (this.running() || !source) return;
     this.running.set(true);
@@ -92,6 +93,35 @@ export default class ImportBenchComponent {
       this.status.set('Failed');
     } finally {
       if (key && !this.keep) await firstValueFrom(this.http.delete(`/api/mercator/drawings/${encodeURIComponent(key)}`)).catch(() => undefined);
+      this.running.set(false);
+    }
+  }
+
+  // S14 (`?stream=1`): the streaming import into cells in OPFS. The file stays a Blob, so neither the page nor the
+  // worker holds it; the cells are removed afterwards unless `?keep=1`.
+  private async runStreaming(): Promise<void> {
+    const source = this.source();
+    if (this.running() || !source) return;
+    this.running.set(true);
+    this.result.set(undefined);
+    try {
+      this.status.set('Loading the file');
+      let started = performance.now();
+      const file = typeof source === 'string' ? await (await fetch(source)).blob() : source;
+      const loadMs = Math.round(performance.now() - started);
+      this.status.set(`Streaming ${(file.size / 1e6).toFixed(1)} MB into cells`);
+      started = performance.now();
+      const streamed = await this.imports.stream(file, this.keep);
+      const result = { fileBytes: file.size, loadMs, ...streamed, workerMs: Math.round(performance.now() - started), userAgent: navigator.userAgent };
+      this.result.set(result);
+      (window as unknown as { __importResult?: unknown }).__importResult = result;
+      this.status.set('Done');
+    } catch (error) {
+      const result = { ok: false, error: error instanceof Error ? error.message : String(error) };
+      this.result.set(result);
+      (window as unknown as { __importResult?: unknown }).__importResult = result;
+      this.status.set('Failed');
+    } finally {
       this.running.set(false);
     }
   }

@@ -9,6 +9,16 @@ export interface View {
   pixel: number;
 }
 
+/**
+ * What the renderer draws on: a page's canvas, or an OffscreenCanvas in a worker (D33's rasters). Named by what it
+ * needs, so the package also compiles for a worker, which has no HTMLCanvasElement.
+ */
+export interface RenderCanvas {
+  width: number;
+  height: number;
+  getContext(contextId: 'webgl2', options?: WebGLContextAttributes): WebGL2RenderingContext | null;
+}
+
 export interface RendererOptions {
   background?: 'dark' | 'light';
   /** Line width in device pixels. */
@@ -130,11 +140,11 @@ export class Renderer {
   impostorsEnabled = true;
 
   constructor(
-    readonly canvas: HTMLCanvasElement | OffscreenCanvas,
+    readonly canvas: RenderCanvas,
     private readonly atlas: GlyphAtlas,
     private readonly options: RendererOptions = {},
   ) {
-    const gl = (canvas as HTMLCanvasElement).getContext('webgl2', {
+    const gl = canvas.getContext('webgl2', {
       alpha: false,
       antialias: false,
       depth: false,

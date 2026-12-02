@@ -14,6 +14,7 @@ import { List } from "std.collections"
 import { Notification } from "../notification"
 import { CadDocument } from "../../document"
 import { DwgFileReader } from "./filereader"
+import { EntityPass, EntityStream } from "../documentbuilder"
 import { DwgDocumentBuilder } from "./dwgdocumentbuilder"
 import { DwgObjectReader } from "./objectreader"
 import { DwgPrototype1bReader } from "./prototype1breader"
@@ -49,5 +50,45 @@ fn readDwg(data: Bytes): DwgReadResult {
   }
   builder.buildDocument()
   builder.buildDataStorage()
+  return DwgReadResult(document, reader.notifications)
+}
+
+// streamDwg: an import's read of the drawing in `data` (D33), in two passes over its objects. The head pass reads every
+// object, as readDwg does, keeps the entities' places and lets them go, and builds the document without them; the
+// entities pass reads each block record's entities again and sends each to `stream`, built against the head. The
+// document returned holds no entity of a block record's list.
+fn streamDwg(data: Bytes, stream: EntityStream): DwgReadResult {
+  let reader = DwgFileReader(data)
+  let fileHeader = reader.fileHeader()
+  let document = CadDocument()
+  let headerHandles = reader.readHeader(document.header)
+  let measurement = reader.readMeasurement()
+  if measurement != null {
+    document.header.measurementUnits = measurement
+  }
+  let lastSavedBy = reader.readLastSavedBy()
+  if lastSavedBy != null {
+    document.header.lastSavedBy = lastSavedBy
+  }
+  let builder = DwgDocumentBuilder(document, headerHandles, reader.notifications)
+  builder.stream = stream
+  builder.pass = EntityPass.Head
+  document.classes = reader.readClasses()
+  let handles = reader.readHandles()
+  let objects = DwgObjectReader(fileHeader.version, builder, reader.objectsReader(), headerHandles.handles(), handles,
+    document.classes)
+  objects.read()
+  // The data storage before the entities: the entities pass gives each modeler geometry its data as it builds it.
+  let prototype = reader.sectionReader(sectionAcDsPrototype)
+  if prototype != null {
+    DwgPrototype1bReader(builder, prototype).read()
+  }
+  builder.buildHead()
+  stream.begin(document)
+  builder.pass = EntityPass.Entities
+  objects.readEntities()
+  builder.finishEntities()
+  builder.finishHead()
+  builder.finishDataStorage()
   return DwgReadResult(document, reader.notifications)
 }

@@ -2,15 +2,20 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import {
   BytesSource,
+  EntityClasses,
   ImportStream,
   Notification,
   PartEncoder,
   RecordObject,
   encodeRecords,
+  readDwg,
   readDxf,
+  streamDwg,
   streamDxf,
   travelsWith,
 } from './index';
+
+type Format = 'dxf' | 'dwg';
 
 // D33: an import reads a drawing in two passes, the head and then the entities one at a time, and encodes each part on
 // its own. Together the parts must be the records of the drawing read whole: the same records, places included.
@@ -32,8 +37,8 @@ const sortedMessages = (notifications: Notification[]) =>
     .map((n) => `${n.type} ${n.message}`.replace(/^(.* table.*) for \S+ with handle \d+$/, '$1 for …'))
     .sort();
 
-function whole(bytes: Uint8Array): Encoded & { parsed: Map<string, RecordObject> } {
-  const { document, notifications } = readDxf(bytes);
+function whole(bytes: Uint8Array, format: Format): Encoded & { parsed: Map<string, RecordObject> } {
+  const { document, notifications } = format === 'dwg' ? readDwg(bytes) : readDxf(bytes);
   const encoded = encodeRecords(document);
   const records = new Map<string, string>();
   const parsed = new Map<string, RecordObject>();
@@ -44,7 +49,7 @@ function whole(bytes: Uint8Array): Encoded & { parsed: Map<string, RecordObject>
   return { document: JSON.stringify(encoded.document), records, parsed, notifications: sortedMessages(notifications) };
 }
 
-function streamed(bytes: Uint8Array, window: number) {
+function streamed(bytes: Uint8Array, window: number, format: Format) {
   const encoder = new PartEncoder();
   const records = new Map<string, string>();
   // The part each record came in: its entity's handle, or null for the head.
@@ -55,12 +60,21 @@ function streamed(bytes: Uint8Array, window: number) {
     parts.set(key, part);
   };
   let entities = 0;
-  const stream = new ImportStream((entity, _owner, place) => {
-    entities++;
-    const part = entity.handle.toString(16).toUpperCase();
-    for (const [key, record] of encoder.entity(entity, place)) add(key, record, part);
+  let begun = 0;
+  const stream = new ImportStream({
+    begin: (document) => {
+      begun++;
+      expect(document.blockRecords.entries().every((record) => record.entities.length === 0)).toBe(true);
+    },
+    entity: (entity, _owner, place) => {
+      entities++;
+      const part = entity.handle.toString(16).toUpperCase();
+      for (const [key, record] of encoder.entity(entity, place)) add(key, record, part);
+    },
   });
-  const { document, notifications } = streamDxf(new BytesSource(bytes), window, stream);
+  const { document, notifications } =
+    format === 'dwg' ? streamDwg(bytes, stream) : streamDxf(new BytesSource(bytes), window, stream);
+  expect(begun).toBe(1);
   expect(document.blockRecords.entries().every((record) => record.entities.length === 0)).toBe(true);
   const head = encoder.head(document);
   for (const [key, record] of head.records) add(key, record, null);
@@ -74,9 +88,9 @@ function streamed(bytes: Uint8Array, window: number) {
   };
 }
 
-function expectSame(bytes: Uint8Array, window = bytes.length) {
-  const expected = whole(bytes);
-  const actual = streamed(bytes, window);
+function expectSame(bytes: Uint8Array, window = bytes.length, format: Format = 'dxf') {
+  const expected = whole(bytes, format);
+  const actual = streamed(bytes, window, format);
   expect(actual.document).toBe(expected.document);
   const keys = (map: Map<string, string>) => [...map.keys()].sort();
   expect(keys(actual.records)).toEqual(keys(expected.records));
@@ -86,6 +100,24 @@ function expectSame(bytes: Uint8Array, window = bytes.length) {
   expect(actual.notifications).toEqual(expected.notifications);
   return actual;
 }
+
+describe('the stubs\' class table', () => {
+  it('finds each class by handle, in any order, widening for large handles and many classes', () => {
+    const classes = new EntityClasses();
+    const expected = new Map<number, string>();
+    for (let i = 0; i < 5000; i++) {
+      const handle = ((i * 7919) % 5000) + 1;
+      const name = `Class${i % 300}`;
+      classes.add(handle, name);
+      expected.set(handle, name);
+    }
+    classes.add(2 ** 40 + 3, 'Large');
+    expected.set(2 ** 40 + 3, 'Large');
+    expect(classes.size).toBe(5001);
+    for (const [handle, name] of expected) expect(classes.classOf(handle)).toBe(name);
+    expect(classes.classOf(6000)).toBeUndefined();
+  });
+});
 
 describe('an import in two passes (D33)', () => {
   it('reads model space and a block, one entity at a time, at their places', () => {
@@ -145,6 +177,14 @@ describe('an import in two passes (D33)', () => {
         const result = expectSame(bytes, 4096);
         expect(result.entities, `${twin} ${kind}`).toBeGreaterThan(0);
       }
+    }
+  });
+
+  it.skipIf(!samples)('reads the DWG samples as the whole read does, R14 chains and R2004+ lists alike', () => {
+    for (const version of ['AC1014', ...twins]) {
+      const bytes = new Uint8Array(readFileSync(join(samples!, `sample_${version}.dwg`)));
+      const result = expectSame(bytes, bytes.length, 'dwg');
+      expect(result.entities, version).toBeGreaterThan(0);
     }
   });
 });

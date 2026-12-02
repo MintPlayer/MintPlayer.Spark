@@ -49,6 +49,12 @@ export interface DrawSink {
   glyph(at: Vec2, height: number, rotation: number, width: number, index: number, style: DrawStyle): void;
   /** A filled area: the first loop is its boundary, the others holes, as flat x, y pairs. Null pattern: solid. */
   fill(loops: number[][], style: DrawStyle, pattern: FillPattern | null): void;
+  /**
+   * A block drawn through `matrix` (an INSERT's, a dimension's), offered whole before its entities: true when the sink
+   * took it, and its entities are not drawn. An import's boxes take a block's box this way, its entities being out of
+   * memory (D33).
+   */
+  block?(record: BlockRecord, matrix: Matrix): boolean;
 }
 
 /** A 2D affine transform: x' = a·x + c·y + e, y' = b·x + d·y + f. */
@@ -161,8 +167,7 @@ export function drawEntity(entity: Entity, sink: DrawSink, context: DrawContext)
 }
 
 /** An entity's box, from what it draws, or null when it draws nothing. Hidden layers count: a box is geometry. */
-export function entityBounds(entity: Entity, context: DrawContext): [number, number, number, number] | null {
-  const box = new BoundsSink();
+export function entityBounds(entity: Entity, context: DrawContext, box = new BoundsSink()): [number, number, number, number] | null {
   draw(entity, box, context, TOP, true);
   return box.bounds();
 }
@@ -339,6 +344,7 @@ function block(record: BlockRecord, matrix: Matrix, sink: DrawSink, context: Dra
     depth: parent.depth + 1,
     blocks: [...parent.blocks, record],
   };
+  if (sink.block?.(record, inner.matrix)) return;
   for (const entity of record.entities) draw(entity, sink, context, inner, all);
 }
 

@@ -1,5 +1,6 @@
 import { BlockRecord } from './generated/blocks/blockrecord';
 import { CadObject } from './generated/cadobject';
+import { CadDocument } from './generated/document';
 import { Entity } from './generated/entities/entity';
 import { EntityStream } from './generated/io/documentbuilder';
 import { storedClassName, stubOf } from './records';
@@ -8,12 +9,13 @@ import { storedClassName, stubOf } from './records';
 // each entity's class, which the stubs take; the entities pass hands each entity on, built, to the import.
 
 /**
- * Each entity's class by its handle, as the head pass found them. Millions of entities cost 10 bytes each: the handles
- * and class numbers are typed arrays, sorted by handle when first looked up.
+ * Each entity's class by its handle, as the head pass found them. Millions of entities cost 5 bytes each: the handles
+ * and class numbers are typed arrays (32 and 8 bits, wider only when a drawing needs it), sorted by handle when first
+ * looked up.
  */
 export class EntityClasses {
-  private handles = new Float64Array(1024);
-  private numbers = new Uint16Array(1024);
+  private handles: Uint32Array | Float64Array = new Uint32Array(1024);
+  private numbers: Uint8Array | Uint16Array = new Uint8Array(1024);
   private count = 0;
   private sorted = true;
   private readonly names: string[] = [];
@@ -30,12 +32,14 @@ export class EntityClasses {
       if (number > 0xffff) throw new Error('More than 65,536 entity classes.');
       this.names.push(className);
       this.numbered.set(className, number);
+      if (number > 0xff && this.numbers instanceof Uint8Array) this.numbers = Uint16Array.from(this.numbers);
     }
+    if (handle > 0xffffffff && this.handles instanceof Uint32Array) this.handles = Float64Array.from(this.handles);
     if (this.count === this.handles.length) {
-      const handles = new Float64Array(this.count * 2);
+      const handles = this.handles instanceof Uint32Array ? new Uint32Array(this.count * 2) : new Float64Array(this.count * 2);
       handles.set(this.handles);
       this.handles = handles;
-      const numbers = new Uint16Array(this.count * 2);
+      const numbers = this.numbers instanceof Uint8Array ? new Uint8Array(this.count * 2) : new Uint16Array(this.count * 2);
       numbers.set(this.numbers);
       this.numbers = numbers;
     }
@@ -77,8 +81,8 @@ export class EntityClasses {
       }
     } else {
       const order = Array.from({ length: this.count }, (_, i) => i).sort((a, b) => handles[a] - handles[b]);
-      const sortedHandles = Float64Array.from(order, (i) => handles[i]);
-      const sortedNumbers = Uint16Array.from(order, (i) => numbers[i]);
+      const sortedHandles = order.map((i) => handles[i]);
+      const sortedNumbers = order.map((i) => numbers[i]);
       handles.set(sortedHandles);
       numbers.set(sortedNumbers);
     }
@@ -86,14 +90,27 @@ export class EntityClasses {
   }
 }
 
-/** The stream an import gives the readers (`streamDxf`): the classes for the stubs, and the entities to `onEntity`. */
+/** What an import does with the entities pass: the head once it is built, then each entity with its owner and place. */
+export interface ImportSink {
+  begin?(document: CadDocument): void;
+  entity(entity: Entity, owner: BlockRecord, place: number): void;
+}
+
+/**
+ * The stream an import gives the readers (`streamDxf`, `streamDwg`): the classes for the stubs, and the entities to its
+ * sink.
+ */
 export class ImportStream implements EntityStream {
   readonly classes = new EntityClasses();
 
-  constructor(private readonly onEntity: (entity: Entity, owner: BlockRecord, place: number) => void) {}
+  constructor(private readonly sink: ImportSink) {}
 
   skipped(entity: Entity): void {
     this.classes.add(entity.handle, storedClassName(entity));
+  }
+
+  begin(document: CadDocument): void {
+    this.sink.begin?.(document);
   }
 
   stub(handle: number): CadObject | null {
@@ -102,6 +119,6 @@ export class ImportStream implements EntityStream {
   }
 
   entity(entity: Entity, owner: BlockRecord, place: number): void {
-    this.onEntity(entity, owner, place);
+    this.sink.entity(entity, owner, place);
   }
 }

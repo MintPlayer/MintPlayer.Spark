@@ -1,0 +1,239 @@
+import type { BlockRecord, Entity } from '@mintplayer/mercator-cad';
+import { BoundsSink, type DrawContext, type Matrix, entityBounds } from './draw';
+
+// D33's cells (docs/mercator_PRD.md §5.11): the entities of each block record live in the cells of a loose quadtree
+// over a fixed grid in drawing units. A node at level ℓ covers 2^ℓ units from a multiple of 2^ℓ, so a cell's key needs
+// no extents. An entity sits in the deepest node whose bounds, grown by half the node on each side, hold its box, and a
+// node splits past CELL_ENTITIES entities or CELL_BYTES of records. A block definition whose records fit in
+// PACKED_BLOCK_BYTES has no tree: it is packed, in definition order, into a pack of up to PACK_BYTES.
+
+export const CELL_ENTITIES = 4096;
+export const CELL_BYTES = 2 * 1024 * 1024;
+export const PACKED_BLOCK_BYTES = 64 * 1024;
+export const PACK_BYTES = 1024 * 1024;
+/** The root covers 2^40 units, from -2^39. */
+export const ROOT_LEVEL = 40;
+/**
+ * No node splits below 2^-12 units (a quarter millimetre in metres): a centre shifted by 2^39 keeps only 13 bits of
+ * fraction, so a finer grid would not tell entities apart.
+ */
+export const FLOOR_LEVEL = -12;
+const SHIFT = 2 ** 39;
+
+/** A node of a block record's tree. */
+export interface CellNode {
+  level: number;
+  ix: number;
+  iy: number;
+}
+
+export const ROOT: CellNode = { level: ROOT_LEVEL, ix: 0, iy: 0 };
+
+/** A node's key, unique within its block record. */
+export function cellKey(node: CellNode): string {
+  return `${node.level}/${node.ix}/${node.iy}`;
+}
+
+/** The node's bounds, not grown: [minX, minY, maxX, maxY]. */
+export function cellBounds(node: CellNode): [number, number, number, number] {
+  const side = 2 ** node.level;
+  return [node.ix * side - SHIFT, node.iy * side - SHIFT, (node.ix + 1) * side - SHIFT, (node.iy + 1) * side - SHIFT];
+}
+
+/** A child of a node: 0 to 3, bit 0 east and bit 1 north. */
+export function childNode(node: CellNode, child: number): CellNode {
+  return { level: node.level - 1, ix: 2 * node.ix + (child & 1), iy: 2 * node.iy + (child >> 1) };
+}
+
+/**
+ * The child of the node that a box goes to, or -1 when it stays: no box (NaN), larger than a child, outside the node,
+ * or the node is on the floor.
+ */
+export function childOf(minX: number, minY: number, maxX: number, maxY: number, node: CellNode): number {
+  if (node.level <= FLOOR_LEVEL || !(maxX >= minX && maxY >= minY)) return -1;
+  const side = 2 ** (node.level - 1);
+  if (Math.max(maxX - minX, maxY - minY) > side) return -1;
+  const qx = Math.floor(((minX + maxX) / 2 + SHIFT) / side) - 2 * node.ix;
+  const qy = Math.floor(((minY + maxY) / 2 + SHIFT) / side) - 2 * node.iy;
+  if (qx < 0 || qx > 1 || qy < 0 || qy > 1) return -1;
+  return qx + 2 * qy;
+}
+
+/**
+ * An entry of the import's index, ENTRY numbers: the entity's box (minX, minY, maxX, maxY; NaN for none), then where its
+ * records lie in the spool, their length in bytes, and its block record's number.
+ */
+export const ENTRY = 7;
+export const ENTRY_OFFSET = 4;
+export const ENTRY_LENGTH = 5;
+export const ENTRY_OWNER = 6;
+
+/** What a split needs to know of a node's entries, gathered as they go by. */
+export class EntryStats {
+  count = 0;
+  bytes = 0;
+  // Of the boxed entries: their centres' bounds and their largest side. An entry without a box stays wherever it is.
+  boxed = 0;
+  unboxed = 0;
+  minCx = Infinity;
+  minCy = Infinity;
+  maxCx = -Infinity;
+  maxCy = -Infinity;
+  largest = 0;
+
+  add(minX: number, minY: number, maxX: number, maxY: number, length: number): void {
+    this.count++;
+    this.bytes += length;
+    if (!(maxX >= minX && maxY >= minY)) {
+      this.unboxed++;
+      return;
+    }
+    this.boxed++;
+    const cx = (minX + maxX) / 2;
+    const cy = (minY + maxY) / 2;
+    if (cx < this.minCx) this.minCx = cx;
+    if (cy < this.minCy) this.minCy = cy;
+    if (cx > this.maxCx) this.maxCx = cx;
+    if (cy > this.maxCy) this.maxCy = cy;
+    this.largest = Math.max(this.largest, maxX - minX, maxY - minY);
+  }
+
+  /** Whether the node holding these entries is a cell: few enough, small enough, or one entity. */
+  get fits(): boolean {
+    return this.count <= 1 || (this.count <= CELL_ENTITIES && this.bytes <= CELL_BYTES);
+  }
+}
+
+/**
+ * The node a split of `node` reaches first that keeps an entry or sends entries to two children: the levels above it,
+ * where every entry goes to one child, hold nothing.
+ */
+export function descend(node: CellNode, stats: EntryStats): CellNode {
+  if (stats.unboxed > 0 || stats.boxed === 0) return node;
+  let at = node;
+  while (at.level > FLOOR_LEVEL) {
+    const side = 2 ** (at.level - 1);
+    if (stats.largest > side) break;
+    const low = childOf(stats.minCx, stats.minCy, stats.minCx, stats.minCy, at);
+    const high = childOf(stats.maxCx, stats.maxCy, stats.maxCx, stats.maxCy, at);
+    if (low < 0 || low !== high) break;
+    at = childNode(at, low);
+  }
+  return at;
+}
+
+/**
+ * Builds a node's subtree from entries in memory: each cell is handed to `emit` with its entries' indices, a node that
+ * keeps entries included. `entries` holds ENTRY numbers per entry.
+ */
+export function buildCells(entries: Float64Array, items: Uint32Array, node: CellNode, emit: (node: CellNode, items: Uint32Array) => void): void {
+  const stack: [CellNode, Uint32Array][] = [[node, items]];
+  while (stack.length > 0) {
+    const [top, list] = stack.pop()!;
+    const stats = new EntryStats();
+    for (const i of list) {
+      const at = i * ENTRY;
+      stats.add(entries[at], entries[at + 1], entries[at + 2], entries[at + 3], entries[at + ENTRY_LENGTH]);
+    }
+    if (stats.fits) {
+      emit(top, list);
+      continue;
+    }
+    const at = descend(top, stats);
+    const kinds = new Int8Array(list.length);
+    const counts = [0, 0, 0, 0, 0];
+    for (let j = 0; j < list.length; j++) {
+      const e = list[j] * ENTRY;
+      const kind = childOf(entries[e], entries[e + 1], entries[e + 2], entries[e + 3], at);
+      kinds[j] = kind;
+      counts[kind + 1]++;
+    }
+    const parts = counts.map((count) => new Uint32Array(count));
+    const filled = [0, 0, 0, 0, 0];
+    for (let j = 0; j < list.length; j++) {
+      const part = kinds[j] + 1;
+      parts[part][filled[part]++] = list[j];
+    }
+    if (parts[0].length > 0) emit(at, parts[0]);
+    for (let child = 3; child >= 0; child--) {
+      if (parts[child + 1].length > 0) stack.push([childNode(at, child), parts[child + 1]]);
+    }
+  }
+}
+
+/** The packs of small blocks: each block's number, in definition order, grouped while a pack stays within PACK_BYTES. */
+export function packBlocks(blocks: readonly { block: number; bytes: number }[]): number[][] {
+  const packs: number[][] = [];
+  let pack: number[] = [];
+  let bytes = 0;
+  for (const block of blocks) {
+    if (pack.length > 0 && bytes + block.bytes > PACK_BYTES) {
+      packs.push(pack);
+      pack = [];
+      bytes = 0;
+    }
+    pack.push(block.block);
+    bytes += block.bytes;
+  }
+  if (pack.length > 0) packs.push(pack);
+  return packs;
+}
+
+/**
+ * The boxes of the block records whose entities an import has met, in each block's own units. An INSERT's box takes its
+ * block's box through its transform (draw.ts's `DrawSink.block`); a block not met yet is noted, and the import works
+ * the box out again once every block is known.
+ */
+export class BlockBoxes {
+  private readonly boxes = new Map<BlockRecord, [number, number, number, number]>();
+
+  /** Grows the block's box by an entity's. */
+  add(record: BlockRecord, box: readonly [number, number, number, number] | null): void {
+    if (box === null) return;
+    const known = this.boxes.get(record);
+    if (known === undefined) {
+      this.boxes.set(record, [box[0], box[1], box[2], box[3]]);
+      return;
+    }
+    known[0] = Math.min(known[0], box[0]);
+    known[1] = Math.min(known[1], box[1]);
+    known[2] = Math.max(known[2], box[2]);
+    known[3] = Math.max(known[3], box[3]);
+  }
+
+  /** The block's box; undefined when none of its entities has a box (yet). */
+  boxOf(record: BlockRecord): readonly [number, number, number, number] | undefined {
+    return this.boxes.get(record);
+  }
+}
+
+/** A block an entity draws through a matrix, whose box was not known when the entity's was taken. */
+export interface PendingBlock {
+  record: BlockRecord;
+  matrix: Matrix;
+}
+
+/** An entity's box during an import, its blocks taken by their boxes (D33). `pending` gets the blocks not met yet. */
+export function importBounds(entity: Entity, context: DrawContext, blocks: BlockBoxes, pending: PendingBlock[]): [number, number, number, number] | null {
+  return entityBounds(entity, context, new BlockBoundsSink(blocks, pending));
+}
+
+/** Grows a box by another's, through a matrix: its four corners. */
+export function addBoxThrough(sink: BoundsSink, box: readonly [number, number, number, number], m: Matrix): void {
+  for (const [x, y] of [[box[0], box[1]], [box[2], box[1]], [box[0], box[3]], [box[2], box[3]]] as const) {
+    sink.add(m[0] * x + m[2] * y + m[4], m[1] * x + m[3] * y + m[5]);
+  }
+}
+
+class BlockBoundsSink extends BoundsSink {
+  constructor(private readonly blocks: BlockBoxes, private readonly pending: PendingBlock[]) {
+    super();
+  }
+
+  block(record: BlockRecord, matrix: Matrix): boolean {
+    const box = this.blocks.boxOf(record);
+    if (box === undefined) this.pending.push({ record, matrix });
+    else addBoxThrough(this, box, matrix);
+    return true;
+  }
+}

@@ -758,13 +758,13 @@ abstract class DxfEntityReaderBase : DxfSectionReaderBase {
   fn readEntityCodes<T: Entity>(template: CadEntityTemplate, entity: T, map: DxfMap<T>,
     readCode: () => bool): CadEntityTemplate {
     if this.builder.pass == EntityPass.Head && streamedEntity(entity) {
-      // The head pass (D33) takes the handle only.
-      this.reader.readNext()
+      // The head pass (D33) takes the handle only, and passes the other values over undecoded.
+      this.reader.skipNext()
       while this.reader.code != 0 {
         if this.reader.code == 5 {
           entity.handle = this.reader.valueAsHandle()
         }
-        this.reader.readNext()
+        this.reader.skipNext()
       }
       return template
     }
