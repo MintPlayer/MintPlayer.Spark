@@ -1,6 +1,6 @@
 # #734: a refused New, and telling the user why
 
-Status: **D1 decided (owner, 2026-12-02); Q1–Q3 open.** Plan: [issue_734_operation_guard_plan.md](issue_734_operation_guard_plan.md).
+Status: **D1–D3 decided (owner, 2026-12-02); Q2–Q4 open.** Plan: [issue_734_operation_guard_plan.md](issue_734_operation_guard_plan.md).
 
 ## 1. Problem
 
@@ -107,6 +107,7 @@ production uses outside the framework core:
 |---|---|---|
 | D1 | **The guard stays as it is.** An app refuses an operation it may not do now by disabling it in `OnDisableActionsAsync`, which hides it and refuses its submit (403). The list says why with a notification. No new interface, no reason on a disabled action, no hidden-or-greyed choice. | Owner, 2026-12-02: "keep the current framework functionality as-is, but use DisableActions [...] and just show a notification on the SparkQuery [...] I like this better really". §2.1: the hook already runs at both moments. |
 | D2 | **Not `IsAllowedAsync`.** | §2.3: the list keeps offering New, the save gets a reasonless 404, and a "not now" rule would sit in the rights layer. |
+| D3 | **A query result carries a notification, and the list renders it** (P1). | Owner, 2026-12-02: "A SparkQuery should certainly be able to render a notification, similar to how a PersistentObject does it. Vidyano supports it and it makes sense". Found on checking: Spark's `PersistentObject` has no notification either (`MintPlayer.Spark.Abstractions/PersistentObject.cs`, no such property; nothing in `ng-spark/po-detail`, `po-edit` or `models`). The create page's `<bs-alert>` shows validation errors. The toast's `NotificationKind` (Info, Success, Warning, Error; `ClientOperations/NotificationKind.cs`) gives both one shape. Whether the PersistentObject gets one in this pull request is Q4. |
 
 ## 4. Proposal for what remains (awaiting the owner)
 
@@ -138,7 +139,11 @@ production uses outside the framework core:
 
 ## 5. Open questions for the owner
 
-1. **Q1** P1: a notification on the query result, set in `OnQueryAsync` (recommended), or something else?
+1. ~~**Q1** P1: a notification on the query result~~ (D3, owner: yes).
 2. **Q2** P2: the up-front refusal on `/po/new`, the 403 message on the create page, and the edit page's
    disabled Edit, in this pull request (recommended: they are the same defect as M0), or not?
 3. **Q3** P3: file the overlap audit as its own issue (recommended), or drop it?
+4. **Q4** D3: the PersistentObject has no notification either. Give it the same one in this pull request
+   (recommended: one shape, `{ message: TranslatedString, kind: NotificationKind }`, on `QueryResult` and
+   `PersistentObject`; a hook sets it on the object it returns from `OnLoadAsync`, `OnNewAsync` or `OnRefreshAsync`,
+   and the detail, create and edit pages draw it as a `<bs-alert>`), or only the query now?

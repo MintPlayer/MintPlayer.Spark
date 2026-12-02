@@ -7,7 +7,7 @@ request. Red test first for every behaviour change; the full suite runs once at 
 
 - [x] **M0** Client: a refused New shows its reason and a Back button, and no form (`f823793a6`). The test that
   pinned the old fallback ("keeps the blank form usable") now pins the opposite.
-- [ ] **Owner gate:** Q1–Q3 (PRD §5).
+- [ ] **Owner gate:** Q2–Q4 (PRD §5). Q1 answered: D3.
 - [x] **Spike S1**: a notification on a query result, end to end (PRD P1, "How it would be built"). The server
   hands the hook's context back to where the result is built, beside `DisabledActions`. The grid reads every result
   in `toPage`/`applyPage`, so it draws the alert, on every page, search and sub-query card. Open for M1: the live
@@ -34,3 +34,5 @@ request. Red test first for every behaviour change; the full suite runs once at 
   notification on the query (D1). `IsAllowedAsync` ruled out (D2). Query results carry no notification today, and a
   toast is dropped because the query response has no envelope (PRD §2.4).
 - 2026-12-02: S1 (read-only, while Q1–Q3 wait): P1 takes the path `DisabledActions` already takes, server to grid.
+- 2026-12-02: Q1 answered (D3): a query renders a notification, as in Vidyano. Spark's PersistentObject has none
+  either, so Q4 asks whether it gets the same one here.
