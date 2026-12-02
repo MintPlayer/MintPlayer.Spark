@@ -1,12 +1,18 @@
+using System.Reflection;
 using System.Text;
 using System.Text.Json;
+using Mercator.Actions;
 using Mercator.Entities;
 using Mercator.Services;
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using MintPlayer.Spark.Abstractions;
 using MintPlayer.Spark.Abstractions.Authentication;
 using MintPlayer.Spark.Abstractions.Authorization;
+using MintPlayer.Spark.Abstractions.ClientOperations;
+using MintPlayer.Spark.Actions;
+using MintPlayer.Spark.Services;
 using MintPlayer.Spark.Testing;
 using Raven.Client.Documents;
 using Raven.Client.Documents.Session;
@@ -39,6 +45,8 @@ public sealed class DrawingServiceTests : RavenSparkTestDriver
         services.AddSingleton<DrawingChannels>();
         services.AddScoped<MercatorAccess>();
         services.AddScoped<DrawingService>();
+        // DrawingActions' base takes a mapper; the quota hook never uses it.
+        services.AddScoped(_ => DispatchProxy.Create<IEntityMapper, Unused>());
         return services.BuildServiceProvider();
     }
 
@@ -208,6 +216,61 @@ public sealed class DrawingServiceTests : RavenSparkTestDriver
 
     private static Task<string?> DrawingQuotaRefusalAsync(ServiceProvider sp)
         => Call(sp, s => s.DrawingQuotaRefusalAsync("users/1", default));
+
+    /// <summary>A dependency the code under test must not call.</summary>
+    public class Unused : DispatchProxy
+    {
+        protected override object? Invoke(MethodInfo? targetMethod, object?[]? args)
+            => throw new NotSupportedException($"{targetMethod?.Name} was not expected to be called.");
+    }
+
+    /// <summary>What <c>OnDisableActionsAsync</c> withheld and said, as the query result or object would carry it.</summary>
+    private sealed class Target : IDisablable
+    {
+        public List<string> Disabled { get; } = [];
+        public List<PageNotification> Notifications { get; } = [];
+        public void DisableActions(params string[] actionNames) => Disabled.AddRange(actionNames);
+        public void AddNotification(TranslatedString message, NotificationKind kind = NotificationKind.Info) => Notifications.Add(new(message, kind));
+        public void AddNotification(string message, NotificationKind kind = NotificationKind.Info) => AddNotification(TranslatedString.Create(message), kind);
+    }
+
+    private static async Task<Target> AskAsync(ServiceProvider sp, DisableActionsPhase phase, DisableActionsTargetKind kind, string? actionName)
+    {
+        using var scope = sp.CreateScope();
+        var actions = ActivatorUtilities.CreateInstance<DrawingActions>(scope.ServiceProvider);
+        var target = new Target();
+        await actions.OnDisableActionsAsync(target, new DisableActionsContext
+        {
+            Phase = phase,
+            TargetKind = kind,
+            ActionName = actionName,
+        });
+        return target;
+    }
+
+    [Fact]
+    public async Task Past_the_drawing_quota_the_list_withholds_New_and_says_why_and_a_create_is_refused()
+    {
+        var sp = Services(new User("users/1"), q => q.MaxDrawings = 1);
+        var list = await AskAsync(sp, DisableActionsPhase.Load, DisableActionsTargetKind.Query, null);
+        list.Disabled.Should().BeEmpty();
+        list.Notifications.Should().BeEmpty();
+
+        await CreateAsync(sp);
+
+        list = await AskAsync(sp, DisableActionsPhase.Load, DisableActionsTargetKind.Query, null);
+        list.Disabled.Should().BeEquivalentTo(["New"]);
+        var notice = list.Notifications.Should().ContainSingle().Which;
+        notice.Kind.Should().Be(NotificationKind.Warning);
+        notice.Message.GetValue("en").Should().Be("You have 1 drawings, the most allowed is 1. Delete one first.");
+
+        var create = await AskAsync(sp, DisableActionsPhase.Submit, DisableActionsTargetKind.PersistentObject, "New");
+        create.Disabled.Should().BeEquivalentTo(["New"]);
+
+        // The quota is about New alone: a drawing's own page and its other actions are not asked about it.
+        (await AskAsync(sp, DisableActionsPhase.Load, DisableActionsTargetKind.PersistentObject, null)).Disabled.Should().BeEmpty();
+        (await AskAsync(sp, DisableActionsPhase.Submit, DisableActionsTargetKind.PersistentObject, "Delete")).Disabled.Should().BeEmpty();
+    }
 
     [Fact]
     public async Task Anonymous_callers_get_401_and_other_users_404()

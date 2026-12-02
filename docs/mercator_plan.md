@@ -686,6 +686,20 @@ the stage (D25).
     - `/po/create` checks the New right but not `OnNewAsync`.
     - My proposal: fix it in ng-spark (no form after a refused New), and optionally have the create endpoint call
       `OnNewAsync` too.
+- 2026-12-02: the quota as withheld New plus a notification (owner; Spark #735, PR #736).
+  - The two findings above are Spark #734, parked (owner: "refused-new (throwing exceptions) is currently
+    out-of-scope"). Instead, the owner: "handle the quota like this: more than 5 ? => disableActions and
+    AddNotification()".
+  - `DrawingActions.OnDisableActionsAsync` asks the quota for New alone:
+    - at load, on a query target: past it, New is withheld and the reason is added as a Warning notification, which
+      the grid draws as a `<bs-alert>` above "My drawings";
+    - at submit, for a create: New is withheld, so `/po/create` answers 403 (which closes the second finding).
+  - `OnNewAsync` no longer throws: past the quota it adds the same reason to the blank object, shown above the create
+    form when the page is opened by its address. Its Save gets the 403.
+  - Red, then green: `DrawingServiceTests.Past_the_drawing_quota_the_list_withholds_New_and_says_why_and_a_create_is_refused`
+    (38 of 38 in the class). `OnNewAsync` isn't unit-tested: `SparkNewArgs` can't be built outside Spark.
+  - The commit waits for #736 on master; the branch is rebased onto it then (owner, earlier: "rebase it onto the master
+    branch").
 - **NEXT:**
   - ~~Me: decide the header repair from the counts (above), with the owner.~~ Repair on import (owner). The written
     files' golden regenerated (231 lines); `.gitattributes`/`.editorconfig` give `libs/mercator/cad/conformance` its

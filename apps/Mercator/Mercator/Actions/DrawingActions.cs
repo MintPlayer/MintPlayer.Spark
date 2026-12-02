@@ -3,6 +3,7 @@ using Mercator.Entities;
 using Mercator.Services;
 using MintPlayer.SourceGenerators.Attributes;
 using MintPlayer.Spark.Abstractions;
+using MintPlayer.Spark.Abstractions.ClientOperations;
 using MintPlayer.Spark.Abstractions.Interceptors;
 using MintPlayer.Spark.Actions;
 using MintPlayer.Spark.Queries;
@@ -28,11 +29,31 @@ public partial class DrawingActions : DefaultPersistentObjectActions<Drawing>, I
         return userId is null ? d => false : d => d.CreatedBy == userId;
     }
 
-    /// <summary>Past the drawing quota (D29) New is refused: the create page shows the reason in its alert.</summary>
+    /// <summary>
+    /// Past the drawing quota (D29) New is withheld (#735): the list no longer offers it and says why above the grid, and
+    /// a create is refused with 403. Only New is asked about it: the list at load, and a create at submit.
+    /// </summary>
+    public override async Task OnDisableActionsAsync(IDisablable target, DisableActionsContext context)
+    {
+        var asksNew = context.Phase == DisableActionsPhase.Load
+            ? context.TargetKind == DisableActionsTargetKind.Query
+            : context.ActionName == "New";
+        if (!asksNew || access.UserId is not { } userId) return;
+        if (await drawings.DrawingQuotaRefusalAsync(userId, CancellationToken.None) is not { } refusal) return;
+
+        target.DisableActions("New");
+        if (context.Phase == DisableActionsPhase.Load)
+            target.AddNotification(refusal, NotificationKind.Warning);
+    }
+
+    /// <summary>
+    /// The create page, opened past the quota by its address: it says why above the form, and the save is refused
+    /// (<see cref="OnDisableActionsAsync"/>).
+    /// </summary>
     public override async Task OnNewAsync(SparkNewArgs args)
     {
         if (access.UserId is { } userId && await drawings.DrawingQuotaRefusalAsync(userId, args.CancellationToken) is { } refusal)
-            throw new SparkValidationException(refusal);
+            args.PersistentObject.AddNotification(refusal, NotificationKind.Warning);
         // No base call: a hook owns the new object (D1), and the base only fills a sub-query parent's reference.
     }
 
