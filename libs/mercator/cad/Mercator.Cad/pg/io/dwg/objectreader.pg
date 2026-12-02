@@ -27,6 +27,8 @@
 // - A view's and a viewport's mode has 16 when the fourth mode bit is clear, as the ODA specification and the DXF twins
 //   have it; ACadSharp sets 16 when the bit is set, and a viewport keeps the 16 of its default mode either way.
 // - A UCS, VIEW or VPORT with a blank name is not read, as ACadSharp's name setter throws; a VP_ENT_HDR's is kept.
+// - A VPORT's UCSICON is its two bits, on (1) and at the origin (2), as DXF 74 holds them; ACadSharp keeps its
+//   default (on at the origin) when both are clear and reads the origin bit alone as on at the origin.
 // - A multileader style's R2010+ attachments go top (DXF 273) first, then bottom (272), as the ODA specification and
 //   ACadSharp's own comments have them; ACadSharp reads the first into bottom. The samples have the same value in
 //   both. Its annotative bit (296) comes before the property changed bit (295): the S4 samples'
@@ -1452,12 +1454,10 @@ class DwgObjectReader {
     vport.circleZoomPercent = reader.readBitShort()
     // Fast zoom.
     reader.readBit()
-    if reader.readBit() {
-      vport.ucsIconDisplay = UscIconType.OnLower
-    }
-    if reader.readBit() {
-      vport.ucsIconDisplay = UscIconType.OnOrigin
-    }
+    // UCSICON (DXF 74): bit 0 shown, bit 1 at the origin.
+    let iconOn = reader.readBit()
+    let iconAtOrigin = reader.readBit()
+    vport.ucsIconDisplay = (UscIconType)((if iconOn { 1 } else { 0 }) + (if iconAtOrigin { 2 } else { 0 }))
     vport.showGrid = reader.readBit()
     vport.gridSpacing = reader.read2RawDouble()
     vport.snapOn = reader.readBit()

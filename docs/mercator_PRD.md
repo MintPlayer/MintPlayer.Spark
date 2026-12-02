@@ -1323,6 +1323,47 @@ and the template do byte for byte. Where ours departs from ACadSharp, with the e
 - **Not written:** the file dependency list (none of the twins has one), the app info history and a preview image (the
   preview section has no image).
 
+**Batch W3: the tables and objects** (`io/dwg/objectwriter.pg`): the control objects and their entries, each block's
+BLOCK and ENDBLK, and every object the model keeps, in ACadSharp's order; the entities are W4's. Each twin's stream
+reads back through our object reader to the same document, entities aside (`objectwriter.test.ts`), and its objects
+are compared with AutoCAD's in the twin, data bits (the R2000–R2007 size RL aside) and absolute handles. Identical:
+314 of 327 objects in R2000, 284 of 311 in R2004, 239 of 288 in R2007, 241 of 287 in R2010, 227 of 277 in R2013,
+218 of 268 in R2018. Every other one differs for a reason the test lists by handle:
+- **What the model does not keep:** the control objects' null entries (BLOCK_CONTROL, LTYPE_CONTROL, VIEW_CONTROL);
+  the handles the DIMSTYLE control lists after its undocumented RC, which AutoCAD sets to their count (4 in the
+  twins: custom_dim_style, custom_style_ltypes, Standard, Annotative, not ISO-25 or Beschriftung; their meaning is
+  unknown, so ours writes 0 as ACadSharp does); a block header's inserts that no block holds (my_block lists 10, 6
+  of them in no block); the dictionary entries of the types not written; R2000's three VP_ENT_HDR entries; a layer's
+  colour book names (its CMC flags 3 and the two names, which the reader drops); from R2007 the layers' material
+  handle and the view's and *Active viewport's visual style; from R2013 the data store bit that AutoCAD sets on the
+  layouts and the named view (their thumbnails, AcDb_Thumbnail_Schema records, which the model does not keep).
+- **The index of a true colour** in a BLOCK's or ENDBLK's ENC: AutoCAD writes 193 for (155, 66, 236), ours 2 (seven
+  pairs in R2004+). No metric reproduces it: the nearest entry by Euclidean, Manhattan, weighted, redmean, Lab and HSV
+  distance is 181, 181, 213, 213, 202 and 191 (§5.3, "CECOLOR's nearest index").
+- **Materials and visual styles are not written**, as the DXF writer does not write them, so the R2007+ header's
+  CMATERIAL, INTERFEREOBJVS and INTERFEREVPVS stay 0 (W2b). S4's conformance check with TrueView and ODA decides
+  whether AutoCAD needs them.
+
+Where ours departs from ACadSharp, each found at the twins (the objects now match AutoCAD's):
+- **A layer's frozen flag** sets bit 1 only; ACadSharp's sets bit 4 (frozen in new viewports) with it.
+- **A layout** writes its maximum limits (ACadSharp's the minimum twice), the paper space block's viewports, and both
+  its UCS and base UCS (ACadSharp's one of the two, by the orthographic type). The model layout's last active viewport
+  is the *Active VPORT, handle 148 in every twin (ACadSharp's 0): the model's `lastActiveViewport` is an entity.
+- **A block header** writes its preview and every insert of the block in any block; ACadSharp's writes no preview and
+  only model space's inserts. An anonymous block whose name has no * (my-dynamic-block, R2000 to R2007) is written as
+  *U, as AutoCAD's text holds; ACadSharp's writes its first two characters.
+- **A string in an XRecord or the extended data from R2007** is the count of characters and the UTF-16 characters, as
+  AutoCAD writes them (the R2007 twin's XRecords #421, #773, #774 and #3337 were 16 bits per string longer);
+  ACadSharp's counts one more and adds a terminator.
+- **A DBCOLOR from R2004** writes the index 0 before its RGB, as AutoCAD does; ACadSharp's the approximate index.
+- **A view's R2007+ ambient colour** is AutoCAD's RGB 51, 51, 51 (CMC 0xC2333333); ACadSharp's is index 250.
+- **A table style's second BL after its description** (R2010+) is 101 in every twin; ACadSharp's writes 0.
+- **The plot view** of a layout or plot settings (R2004+) is the view its plot view name names; an XRecord's handles
+  are the ones it holds (ACadSharp's writes 0 for an object it does not find).
+- **Our reader's UCS icon** (a VPORT's two bits, on and at the origin) is now the two bits, as DXF 74 holds them.
+  It kept its default (on at the origin) when both were clear, and read the origin bit alone as on at the origin, as
+  ACadSharp's reader does. The twins hold only 3, so the test writes and reads back all four values.
+
 
 ## 6. Scope by stage
 

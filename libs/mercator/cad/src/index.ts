@@ -26,6 +26,7 @@ export * from './generated/io/dwg/headerreader';
 export * from './generated/io/dwg/headerwriter';
 export * from './generated/io/dwg/sectionwriters';
 export * from './generated/io/dwg/prototype1bwriter';
+export * from './generated/io/dwg/objectwriter';
 export * from './generated/io/dwg/filereader';
 export * from './generated/io/dwg/filewriter';
 export * from './generated/cadobject';

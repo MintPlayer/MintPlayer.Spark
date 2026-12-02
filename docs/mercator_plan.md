@@ -449,6 +449,19 @@ the stage (D25).
     are AutoCAD's; the data storage's records and schemas read back, a blob among them.
   - Open for W3: CMATERIAL and the two INTERFERE visual styles are 0 while the model keeps no materials or visual styles.
   - Checks: pass: those three test files, `bitwriter`, `headerreader` and `filereader` tests; `tsc`; `dotnet build`.
+- 2026-12-02: the DWG writer, batch W3: the tables and objects. PRD §5.6, "Batch W3".
+  - `objectwriter.pg`: the control objects and their entries, BLOCK and ENDBLK, and every object the model keeps, the
+    inverse of `objectreader.pg`; the entities notify "not written" until W4.
+  - Materials and visual styles are not written (decided for W2b's open item): the model keeps neither, as in the DXF
+    writer. CMATERIAL and INTERFERE* stay 0 until S4's conformance says otherwise.
+  - Found at the twins and fixed: an XRecord's and the extended data's R2007+ strings without a terminator, the model
+    layout's *Active viewport, *U for an anonymous block without a *, DBCOLOR's index 0, a view's ambient colour, a
+    table style's BL 101, a shape file style's empty name. The object reader's UCS icon is now its two bits.
+  - Tests (`objectwriter.test.ts`, 3 tests): each twin (R2000 to R2018, R2007 among them) reads back the same, entities
+    aside; every object's CRC; each object's bits and handles are AutoCAD's but for the departures it lists by handle
+    (218 to 314 identical per twin); the four UCS icon values read back.
+  - Checks: pass: `objectwriter`, `objectreader`, `bitwriter`, `sectionwriters`, `headerwriter` and `dxfwriter` tests
+    (44); `tsc`; `dotnet build`.
 - **NEXT:**
   - Me: the DXF reader's remaining sections, in ACadSharp's order (`DxfReader.read`, `DxfSectionReaderBase` and its
     subclasses, `DxfDocumentBuilder`):
@@ -481,7 +494,7 @@ the stage (D25).
     - W2a. ~~The AC18 compressor and the file containers (R2000, R2004+; not R2007, D9).~~ Done (log above).
     - W2b. ~~The sections: header, classes, handles, aux header, summary info, app info, preview, rev history,
       template, object free space and AcDsPrototype_1b.~~ Done (log above).
-    - W3. The object writer: the tables and objects.
+    - W3. ~~The object writer: the tables and objects.~~ Done (log above).
     - W4. The object writer: the entities.
     - W5. Each twin's DWG written whole and read back to the same model.
   - The owner: S13 on a phone (PRD §9 item 8), when they are ready.
