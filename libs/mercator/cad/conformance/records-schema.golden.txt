@@ -1,4 +1,4 @@
-schema 1
+schema 2
 AcdbPlaceHolder
   handle = 0
   owner = null
@@ -177,7 +177,7 @@ BlockRecord
   name = ""
   flags = 0
   canScale = true
-  entities = []
+  entities (not stored: each entity holds its place, $k)
   isExplodable = false
   layoutHandle = 0
   preview = null

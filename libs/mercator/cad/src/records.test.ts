@@ -7,7 +7,8 @@ import {
   writeDxf,
 } from './index';
 import {
-  CadRecords, RecordObject, RecordShapes, describeRecordSchema, fromRecords, recordMigrationCount, recordSchema, toRecords,
+  CadRecords, PartialDocument, RecordObject, RecordShapes, RecordValue, describeRecordSchema, fromRecords,
+  recordMigrationCount, recordSchema, storedClassName, toRecords, travelsWith,
 } from './records';
 import { unzip } from './testing/zip';
 
@@ -75,6 +76,22 @@ function prove(name: string, read: () => CadDocument, with_: Target[]): string[]
 
 const s4 = () => [...unzip(readFileSync(join(conformance, 's4-samples.zip')))].sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0));
 
+const key = (handle: number): string => handle.toString(16).toUpperCase();
+
+// Every { $h } a stored value holds.
+function* referencesIn(value: RecordValue): Generator<{ [key: string]: RecordValue }> {
+  if (value === null || typeof value !== 'object') return;
+  if (Array.isArray(value)) {
+    for (const item of value) yield* referencesIn(item);
+    return;
+  }
+  if ('$h' in value) {
+    yield value;
+    return;
+  }
+  for (const item of Object.values(value)) yield* referencesIn(item);
+}
+
 describe('records (D32)', () => {
   it('round-trips every S4 sample, so that every target writes the same bytes', () => {
     const failures: string[] = [];
@@ -96,6 +113,106 @@ describe('records (D32)', () => {
     expect(failures).toEqual([]);
     // 21 drawings, each read, stored, loaded and written four times: 16 to 30 s.
   }, 120_000);
+
+  // D33: a block record's entities are spread over cells, so no record lists them.
+  it('stores no entity list in a block record: each entity holds its owner and its place', () => {
+    let listed = 0;
+    for (const [, bytes] of s4()) {
+      const document = readDxf(new Uint8Array(bytes)).document;
+      const records = toRecords(document).records;
+      for (const block of document.blockRecords.entries()) {
+        expect(records.get(key(block.handle))!['entities']).toBeUndefined();
+        block.entities.forEach((entity, i) => expect(records.get(key(entity.handle))!['$k']).toBe(i));
+        listed += block.entities.length;
+      }
+    }
+    expect(listed).toBeGreaterThan(100);
+  });
+
+  // D33: a reference that can lead from one cell into another names its target's class, so a partial document can
+  // hold a stub of the right class until the target's cell loads.
+  it('names the class of every reference that can lead out of its cell', () => {
+    let crossing = 0;
+    for (const [, bytes] of s4()) {
+      const records = toRecords(readDxf(new Uint8Array(bytes)).document).records;
+      for (const [handle, record] of records) {
+        const from = travelsWith(records, handle);
+        for (const [member, value] of Object.entries(record)) {
+          if (member === 'owner') continue;
+          for (const reference of referencesIn(value)) {
+            const to = travelsWith(records, reference.$h as string);
+            if (to === null || to === from) continue;
+            crossing++;
+            expect(reference['$t'], `${record.$t}.${member} > ${reference.$h}`).toBe(records.get(reference.$h as string)!.$t);
+          }
+        }
+      }
+    }
+    expect(crossing).toBeGreaterThan(0);
+  });
+
+  // D33: a view loads the head, then the cells it shows, one at a time. Here every sample's entities go into two cells,
+  // by their place; whatever order they load in, the document ends up as a whole load gives it.
+  it('loads a head and then cells, holding a stub for what is not loaded yet, and ends as a whole load', () => {
+    const failures: string[] = [];
+    let stubbed = 0;
+    for (const [name, bytes] of s4()) {
+      const records = fromJson(toJson(toRecords(readDxf(new Uint8Array(bytes)).document)));
+      const cellOf = (handle: string): number => {
+        const entity = travelsWith(records.records, handle);
+        return entity === null ? -1 : (records.records.get(entity)!['$k'] as number) % 2;
+      };
+      const cells: [string, RecordObject][][] = [[], [], []];
+      for (const [handle, record] of records.records) cells[cellOf(handle) + 1].push([handle, record]);
+      for (const order of [[0, 1], [1, 0]]) {
+        const partial = PartialDocument.open({ schema: records.schema, document: records.document, records: new Map(cells[0]) });
+        partial.load(cells[order[0] + 1]);
+        for (const [handle, record] of cells[order[1] + 1]) {
+          if (partial.isLoaded(handle)) failures.push(`${name}: ${handle} loaded before its cell`);
+          const stub = partial.stub(handle);
+          if (stub !== undefined) {
+            stubbed++;
+            if (storedClassName(stub) !== record.$t) failures.push(`${name}: ${handle}'s stub is a ${storedClassName(stub)}`);
+          }
+        }
+        const stubs = cells[order[1] + 1].map(([handle]) => partial.stub(handle));
+        partial.load(cells[order[1] + 1]);
+        cells[order[1] + 1].forEach(([handle], i) => {
+          if (stubs[i] !== undefined && partial.object(handle) !== stubs[i]) failures.push(`${name}: ${handle}'s stub was replaced`);
+        });
+        const loaded = toJson(toRecords(partial.document));
+        if (loaded !== toJson(records)) failures.push(`${name}: cells ${order.join(', ')} end as other records`);
+        const different = difference(write(partial.document, targets[4]), write(fromRecords(fromJson(toJson(records))), targets[4]));
+        if (different !== null) failures.push(`${name}, cells ${order.join(', ')}, as DWG 2018: ${different}`);
+      }
+    }
+    expect(failures).toEqual([]);
+    expect(stubbed).toBeGreaterThan(0);
+  });
+
+  // Schema 1 (D32) listed each block record's entities and named no reference's class: its records load the same.
+  it('upgrades schema 1 records: block records listed their entities, and references named no class', () => {
+    const failures: string[] = [];
+    for (const [name, bytes] of s4()) {
+      const current = toJson(toRecords(readDxf(new Uint8Array(bytes)).document));
+      const old = fromJson(current);
+      old.schema = 1;
+      const lists = new Map<string, [number, string][]>();
+      for (const [handle, record] of old.records) {
+        for (const reference of referencesIn(record)) delete reference['$t'];
+        if (typeof record['$k'] !== 'number') continue;
+        const block = (record['owner'] as { $h: string }).$h;
+        if (!lists.has(block)) lists.set(block, []);
+        lists.get(block)!.push([record['$k'] as number, handle]);
+        delete record['$k'];
+      }
+      for (const [handle, record] of old.records) {
+        if (record.$t === 'BlockRecord') record['entities'] = (lists.get(handle) ?? []).sort(([a], [b]) => a - b).map(([, h]) => ({ $h: h }));
+      }
+      if (toJson(toRecords(fromRecords(old))) !== current) failures.push(name);
+    }
+    expect(failures).toEqual([]);
+  });
 
   // A rename or removal, or a changed default, needs a new schema and a migration (records.ts).
   it('lists every stored class\'s members and defaults, and refuses a breaking change without a migration', () => {

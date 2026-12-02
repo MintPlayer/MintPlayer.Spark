@@ -9,6 +9,12 @@
 //   multileader's context data, a table entity's content and its style override), and it is held once.
 // - A plain object, a variant of one of Polyglot's tagged unions (an extended data record), is stored in place as
 //   {"$o": members}.
+// - A block record stores no list of its entities (D33: they are spread over cells). Each entity in it holds its place
+//   in that list as "$k", and a load rebuilds the list from the entities it has, in that order.
+// - A reference that can lead out of the cell of the record holding it (D33) names its target's class too:
+//   {"$h", "$t"}. That is a reference to an entity or to what an entity owns, unless the holder owns the target or the
+//   target owns the holder; an owner member never names it. A partial document holds a stub of that class until the
+//   target's record loads, and the load fills the stub in place.
 // - A member equal to its class's default (what the constructor sets) is left out. Loading starts from a constructed
 //   instance, so it comes back.
 // - JSON has no form for some values, so they are tagged:
@@ -23,11 +29,13 @@
 //   upgrades older records on load. conformance/records-schema.golden.txt lists every stored class's members and
 //   defaults and every variant stored, and the test fails on a change that comes without both.
 import * as library from './index';
+import { BlockRecord } from './generated/blocks/blockrecord';
 import { CadObject } from './generated/cadobject';
 import { CadDocument } from './generated/document';
+import { Entity } from './generated/entities/entity';
 
 /** The records' schema; see the migrations below. */
-export const recordSchema = 1;
+export const recordSchema = 2;
 
 /** A JSON value in a record. */
 export type RecordValue = null | boolean | number | string | RecordValue[] | { [key: string]: RecordValue };
@@ -55,7 +63,58 @@ export interface CadRecords {
  * migrations[n - 1] upgrades records of schema n to n + 1, in place. A rename or removal of a stored class or member,
  * or a changed default, adds one (see the header).
  */
-const migrations: ((records: CadRecords) => void)[] = [];
+const migrations: ((records: CadRecords) => void)[] = [
+  // 1 → 2 (D33): a block record no longer lists its entities, which hold their places instead, and a reference that
+  // can lead out of its cell names its target's class.
+  (records) => {
+    const all = records.records;
+    for (const record of all.values()) {
+      const list = record['entities'];
+      if (record.$t !== 'BlockRecord' || !Array.isArray(list)) continue;
+      list.forEach((reference, place) => {
+        const entity = all.get(referenceKey(reference) ?? '');
+        if (entity !== undefined) entity['$k'] = place;
+      });
+      delete record['entities'];
+    }
+    const entityClasses = new Map<string, boolean>();
+    const isEntity = (record: RecordObject | undefined): boolean => {
+      if (record === undefined) return false;
+      let known = entityClasses.get(record.$t);
+      if (known === undefined) entityClasses.set(record.$t, (known = storedClassNamed(record.$t).create() instanceof Entity));
+      return known;
+    };
+    const ownedByEntity = (key: string): boolean => {
+      let at: string | undefined = key;
+      for (let hops = 0; at !== undefined && hops < 64; hops++) {
+        const record = all.get(at);
+        if (record === undefined || record.$t === 'BlockRecord') return false;
+        if (isEntity(record)) return true;
+        at = referenceKey(record['owner']);
+      }
+      return false;
+    };
+    const name = (holder: string, value: RecordValue): void => {
+      if (value === null || typeof value !== 'object') return;
+      if (Array.isArray(value)) {
+        for (const item of value) name(holder, item);
+        return;
+      }
+      const key = referenceKey(value);
+      if (key === undefined) {
+        for (const item of Object.values(value)) name(holder, item);
+        return;
+      }
+      const target = all.get(key);
+      if (target === undefined || !ownedByEntity(key)) return;
+      if (referenceKey(target['owner']) === holder || referenceKey(all.get(holder)!['owner']) === key) return;
+      value['$t'] = target.$t;
+    };
+    for (const [key, record] of all) {
+      for (const [member, value] of Object.entries(record)) if (member !== 'owner') name(key, value);
+    }
+  },
+];
 
 /** The number of migrations; the schema test checks there is one for every move of recordSchema. */
 export const recordMigrationCount = (): number => migrations.length;
@@ -176,6 +235,15 @@ export function encodeRecords(document: CadDocument, shapes?: RecordShapes): Enc
 
 /** The document the records hold. Records of an older schema are upgraded first, in place. */
 export function fromRecords(records: CadRecords): CadDocument {
+  const partial = PartialDocument.open(records);
+  const missing = partial.stubbed();
+  if (missing !== undefined) throw new Error(`Record ${missing} is referred to, but missing.`);
+  return partial.document;
+}
+
+// Upgrades records of an older schema in place. A migration sees every record it is given, so a partial set (a head
+// without its cells) must already be of the current schema.
+function upgrade(records: CadRecords): void {
   if (records.schema > recordSchema) {
     throw new Error(`The records are of schema ${records.schema}, newer than this library's ${recordSchema}.`);
   }
@@ -183,21 +251,139 @@ export function fromRecords(records: CadRecords): CadDocument {
     migrations[schema - 1](records);
     records.schema = schema + 1;
   }
-  const objects = new Map<string, CadObject>();
-  for (const [key, record] of records.records) {
-    const stored = storedClassNamed(record.$t);
-    if (!stored.isObject) throw new Error(`Record ${key} is a ${stored.name}, which has no handle.`);
-    const object = stored.create() as CadObject;
-    object.handle = parseInt(key, 16);
-    objects.set(key, object);
+}
+
+/**
+ * A document loaded in parts (D33): the head first, then cells, in any order. A reference into a cell that hasn't
+ * loaded holds a stub of the target's class, with its handle; the cell's load fills that stub in place, so whatever
+ * held it holds the loaded object. Each entity joins its block record's list at its place, so the lists hold what is
+ * loaded, in order.
+ */
+export class PartialDocument {
+  private readonly objects = new Map<string, CadObject>();
+  private readonly stubs = new Set<string>();
+  private readonly places = new WeakMap<CadObject, number>();
+  private readonly decoding = new Decoding(this.objects, this.stubs);
+  private loadedDocument: CadDocument | null = null;
+
+  private constructor() {}
+
+  /**
+   * Opens the head: the document's own members and the records that travel with no entity (or every record, which is
+   * a whole load). An older schema is upgraded first, which needs every record.
+   */
+  static open(head: CadRecords): PartialDocument {
+    upgrade(head);
+    const partial = new PartialDocument();
+    partial.load(head.records);
+    const document = partial.decoding.decode(head.document);
+    if (!(document instanceof CadDocument)) throw new Error('The records\' head is not a document.');
+    partial.loadedDocument = document;
+    return partial;
   }
-  const decoding = new Decoding(objects);
-  for (const [key, record] of records.records) {
-    decoding.fill(objects.get(key)!, record, true);
+
+  get document(): CadDocument {
+    return this.loadedDocument!;
   }
-  const document = decoding.decode(records.document);
-  if (!(document instanceof CadDocument)) throw new Error('The records\' head is not a document.');
-  return document;
+
+  /** Loads records of the current schema: a cell's, say. A record already loaded throws. */
+  load(records: Iterable<[handle: string, record: RecordObject]>): void {
+    const loaded: [CadObject, RecordObject][] = [];
+    for (const [key, record] of records) {
+      const stored = storedClassNamed(record.$t);
+      if (!stored.isObject) throw new Error(`Record ${key} is a ${stored.name}, which has no handle.`);
+      let object = this.objects.get(key);
+      if (object === undefined) {
+        object = stored.create() as CadObject;
+        object.handle = parseInt(key, 16);
+        this.objects.set(key, object);
+      } else if (!this.stubs.delete(key)) {
+        throw new Error(`Record ${key} is loaded twice.`);
+      } else if (storedClassOf(object) !== stored) {
+        throw new Error(`Record ${key} is a ${stored.name}, but a reference to it names a ${storedClassOf(object).name}.`);
+      }
+      loaded.push([object, record]);
+    }
+    for (const [object, record] of loaded) this.decoding.fill(object, record, true);
+    this.place(loaded);
+  }
+
+  // Adds each loaded entity to its block record's list, at its place, merging with what is there.
+  private place(loaded: [CadObject, RecordObject][]): void {
+    const joining = new Map<BlockRecord, Entity[]>();
+    for (const [object, record] of loaded) {
+      const place = record['$k'];
+      if (place === undefined) continue;
+      const block = object.owner;
+      if (typeof place !== 'number' || !(object instanceof Entity) || !(block instanceof BlockRecord)) {
+        throw new Error(`Record ${handleKey(object.handle)} has a place, but is no entity of a block record.`);
+      }
+      this.places.set(object, place);
+      let joined = joining.get(block);
+      if (joined === undefined) joining.set(block, (joined = []));
+      joined.push(object);
+    }
+    const placeOf = (entity: Entity): number => this.places.get(entity) ?? -1;
+    for (const [block, joined] of joining) {
+      joined.sort((a, b) => placeOf(a) - placeOf(b));
+      const current = block.entities;
+      const merged: Entity[] = new Array(current.length + joined.length);
+      let i = 0;
+      let j = 0;
+      let k = 0;
+      while (i < current.length && j < joined.length) merged[k++] = placeOf(current[i]) <= placeOf(joined[j]) ? current[i++] : joined[j++];
+      while (i < current.length) merged[k++] = current[i++];
+      while (j < joined.length) merged[k++] = joined[j++];
+      block.entities = merged;
+    }
+  }
+
+  /** Whether the handle's record has loaded. */
+  isLoaded(handle: string): boolean {
+    return this.objects.has(handle) && !this.stubs.has(handle);
+  }
+
+  /** The stub standing in for a handle whose record hasn't loaded, if a reference made one. */
+  stub(handle: string): CadObject | undefined {
+    return this.stubs.has(handle) ? this.objects.get(handle) : undefined;
+  }
+
+  /** The object for a handle: loaded, or a stub. */
+  object(handle: string): CadObject | undefined {
+    return this.objects.get(handle);
+  }
+
+  /** A handle that is referred to but hasn't loaded, if there is one. */
+  stubbed(): string | undefined {
+    return this.stubs.values().next().value;
+  }
+}
+
+/**
+ * The entity a record travels with (D33): the record itself when it is an entity of a block record (it has a place),
+ * else the entity that owns it, through whatever owns it in between. Null for the head: a record no such entity owns.
+ */
+export function travelsWith(records: ReadonlyMap<string, RecordObject>, handle: string): string | null {
+  let at: string | undefined = handle;
+  for (let hops = 0; at !== undefined && hops < 64; hops++) {
+    const record = records.get(at);
+    if (record === undefined) return null;
+    if (typeof record['$k'] === 'number') return at;
+    at = referenceKey(record['owner']);
+  }
+  return null;
+}
+
+/** The class an object is stored as. */
+export function storedClassName(object: object): string {
+  return storedClassOf(object).name;
+}
+
+// The handle a stored reference holds, if the value is one.
+function referenceKey(value: RecordValue | undefined): string | undefined {
+  if (value === null || value === undefined || typeof value !== 'object' || Array.isArray(value)) return undefined;
+  const key = value['$h'];
+  return typeof key === 'string' ? key : undefined;
 }
 
 /**
@@ -233,6 +419,10 @@ export function describeRecordSchema(others: Iterable<string>, variants: Iterabl
     }
     lines.push(name);
     for (const member of type.members!) {
+      if (name === 'BlockRecord' && member === 'entities') {
+        lines.push('  entities (not stored: each entity holds its place, $k)');
+        continue;
+      }
       const value = type.defaults.get(member)!;
       lines.push(`  ${member}${value === varies ? ' (varies)' : ` = ${JSON.stringify(value)}`}`);
     }
@@ -269,6 +459,11 @@ class Encoding {
   private readonly objects = new Map<string, CadObject>();
   private readonly open = new Set<object>();
   private readonly embedded = new Set<CadObject>();
+  // The record being encoded and its member: a reference's class is named by where it stands (see the header).
+  private holder: CadObject | null = null;
+  private member = '';
+  // Each block record's entities by their place, built when the first of them is encoded.
+  private readonly places = new Map<BlockRecord, Map<CadObject, number>>();
 
   // collect: an object with a handle becomes a record, and one without is stored in place. Defaults are encoded without
   // it: their objects are new ones, with handle 0, which no document holds, and each stands as {"$h": "0"}. A stored
@@ -327,9 +522,21 @@ class Encoding {
     const stored = storedClassOf(value);
     this.shapes?.classes.add(stored.name);
     const result: RecordObject = { $t: stored.name };
+    if (isRecord) {
+      this.holder = value as CadObject;
+      const place = this.placeOf(value as CadObject);
+      if (place !== undefined) result['$k'] = place;
+    }
     const members = value as Record<string, unknown>;
+    const isBlock = value instanceof BlockRecord;
     for (const member of Object.keys(value)) {
       if (isRecord && member === 'handle') continue;
+      // A block record's entities are records of their own, each with its place, but no record lists them.
+      if (isBlock && member === 'entities') {
+        if (this.collect) for (const entity of (value as BlockRecord).entities) this.reference(entity);
+        continue;
+      }
+      if (isRecord) this.member = member;
       const fallback = stored.defaults.get(member);
       if (fallback === undefined && !stored.members!.has(member)) {
         throw new Error(`A ${stored.name} has a member its constructor does not set: ${member}.`);
@@ -363,27 +570,67 @@ class Encoding {
       } else if (known !== object) {
         throw new Error(`A ${storedClassOf(known).name} and a ${storedClassOf(object).name} both have handle ${key}.`);
       }
+      if (this.member !== 'owner' && this.mayLeaveCell(object)) return { $h: key, $t: storedClassOf(object).name };
     }
     return { $h: key };
+  }
+
+  // Whether the target can lie in another cell than the record holding it (D33): it is an entity or something an
+  // entity owns, and it neither owns the holder nor is owned by it.
+  private mayLeaveCell(target: CadObject): boolean {
+    const holder = this.holder;
+    if (holder !== null && (target.owner === holder || holder.owner === target)) return false;
+    let at: CadObject | null = target;
+    for (let hops = 0; at !== null && hops < 64; hops++, at = at.owner) {
+      if (at instanceof Entity) return true;
+      if (at instanceof BlockRecord) return false;
+    }
+    return false;
+  }
+
+  // An entity's place in its block record's list, or undefined for anything else (a block's BLOCK and ENDBLK entities
+  // stand outside the list).
+  private placeOf(object: CadObject): number | undefined {
+    const block = object.owner;
+    if (!(object instanceof Entity) || !(block instanceof BlockRecord)) return undefined;
+    let places = this.places.get(block);
+    if (places === undefined) {
+      places = new Map();
+      block.entities.forEach((entity, i) => places!.set(entity, i));
+      this.places.set(block, places);
+    }
+    return places.get(object);
   }
 }
 
 class Decoding {
-  constructor(private readonly objects: Map<string, CadObject>) {}
+  // stubs: the handles in objects whose records haven't loaded, each held by a typed reference (D33).
+  constructor(private readonly objects: Map<string, CadObject>, private readonly stubs: Set<string>) {}
 
   decode(value: RecordValue): unknown {
     if (value === null || typeof value !== 'object') return value;
     if (Array.isArray(value)) return value.map((item) => this.decode(item));
+    // A reference first: one that can lead out of its cell names its target's class as "$t" too (D33).
+    if ('$h' in value) {
+      const key = value.$h as string;
+      let object = this.objects.get(key);
+      if (object === undefined && typeof value.$t === 'string') {
+        // The target's cell hasn't loaded: a stub of its class stands in, and its record fills it.
+        const stored = storedClassNamed(value.$t);
+        if (!stored.isObject) throw new Error(`A reference to ${key} names a ${stored.name}, which has no handle.`);
+        object = stored.create() as CadObject;
+        object.handle = parseInt(key, 16);
+        this.objects.set(key, object);
+        this.stubs.add(key);
+      }
+      if (object === undefined) throw new Error(`Record ${key} is referred to, but missing.`);
+      return object;
+    }
     if ('$t' in value) {
       // An object without a handle, or any other class instance.
       const stored = storedClassNamed(value.$t as string);
       const object = stored.create();
       this.fill(object, value as RecordObject, false);
-      return object;
-    }
-    if ('$h' in value) {
-      const object = this.objects.get(value.$h as string);
-      if (object === undefined) throw new Error(`Record ${value.$h} is referred to, but missing.`);
       return object;
     }
     if ('$o' in value) {
@@ -404,7 +651,7 @@ class Decoding {
     const stored = storedClassOf(object);
     const members = object as Record<string, unknown>;
     for (const member of Object.keys(record)) {
-      if (member === '$t') continue;
+      if (member === '$t' || (isRecord && member === '$k')) continue;
       if (!stored.members!.has(member) || (isRecord && member === 'handle')) {
         throw new Error(`A stored ${stored.name} has a member the library does not: ${member}. A migration is missing.`);
       }
