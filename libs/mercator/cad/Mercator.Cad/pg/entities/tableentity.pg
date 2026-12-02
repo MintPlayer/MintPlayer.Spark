@@ -19,9 +19,10 @@
 import { List } from "std.collections"
 import { ObjectType } from "../types"
 import { XYZ, xyzZero } from "../math/points"
-import { NonGraphicalObject } from "../cadobject"
+import { CadObject, NonGraphicalObject } from "../cadobject"
 import { CadValue, CadValueObject } from "../cadvalue"
 import { BlockRecord } from "../blocks/blockrecord"
+import { XRecord, xRecordText } from "../objects/xrecord"
 import { TableCellBorder, TableContentFormat, TableCellStyle, TableStyle, defaultTableStyle } from "../objects/tablestyle"
 import { Insert } from "./insert"
 import { DxfCodeValue, DxfReferenceType, DxfSubClass } from "../attributes"
@@ -380,6 +381,44 @@ class TableGeometry : NonGraphicalObject {
   override fn objectName(): string => "TABLEGEOMETRY"
 }
 
+// What a table's ACAD_XREC_ROUNDTRIP record names under its ACAD_ROUNDTRIP_2008_TABLE_ENTITY with the code: its
+// TABLECONTENT (360) or TABLEGEOMETRY (361), the last one named; null when the table has no such record or entry.
+fn tableRoundTripReference(table: TableEntity, code: i32): CadObject? {
+  let dictionary = table.xDictionary
+  if dictionary == null {
+    return null
+  }
+  let roundTrip = dictionary.get("ACAD_XREC_ROUNDTRIP") as XRecord
+  if roundTrip == null {
+    return null
+  }
+  var inTable = false
+  var found: CadObject? = null
+  for entry in roundTrip.entries {
+    if entry.code == 102 {
+      inTable = xRecordText(entry.value) == "ACAD_ROUNDTRIP_2008_TABLE_ENTITY"
+    } else if inTable && entry.code == code && entry.reference != null {
+      found = entry.reference
+    }
+  }
+  return found
+}
+
+// A table's round-trip TABLECONTENT or TABLEGEOMETRY, and the handle and owner the writers write it under: the handle
+// its ACAD_XREC_ROUNDTRIP record names, the record its owner (the content keeps no handle of its own; see
+// documentbuilder.pg, applyRoundTripTable).
+class TableRoundTripObject {
+  let item: CadObject
+  let handle: i53
+  let owner: i53
+
+  constructor(item: CadObject, handle: i53, owner: i53) {
+    this.item = item
+    this.handle = handle
+    this.owner = owner
+  }
+}
+
 // A table: a block reference whose block draws the table, and the table content it was drawn from. The content is the
 // table's own: from R2010 a DXF's is its round-trip TABLECONTENT object, which the table then embeds (no handle).
 [DxfSubClass("AcDbTable")]
@@ -401,6 +440,10 @@ class TableEntity : Insert {
   var overrideFlag: TableOverrideFlags = TableOverrideFlags.None
   [DxfCodeValue([90])]
   var valueFlag: i32 = 0
+  // The BS after the own content of an R2010+ DWG's table, which the ODA's specification and ACadSharp call unknown
+  // (default 38): 22 in the twins' table 528 and 6 in A35 (R2010, R2013, R2018), whose DXFs' 90, the value flag, is
+  // 22 for both. The DXF does not hold it.
+  var unknownFlags: i16 = 38i16
   [DxfCodeValue([280])]
   var version: i16 = 0i16
 

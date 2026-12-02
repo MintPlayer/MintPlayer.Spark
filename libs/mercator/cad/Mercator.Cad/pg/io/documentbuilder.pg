@@ -41,7 +41,7 @@ import { UCS, VPort, View } from "../tables/views"
 import { MLineStyle, MLineStyleElement } from "../objects/mlinestyle"
 import { Layout } from "../objects/layout"
 import { Group } from "../objects/group"
-import { XRecord, XRecordEntry, xRecordHandle, xRecordText } from "../objects/xrecord"
+import { XRecord, XRecordEntry, xRecordHandle } from "../objects/xrecord"
 import { MultiLeaderStyle } from "../objects/multileaderstyle"
 import {
   TableCellBorder, TableCellStyle, TableContentFormat, TableStyle, tableDataCellStyleName, tableHeaderCellStyleName,
@@ -50,7 +50,7 @@ import {
 import { CadValue, CadValueType, CadValueObject } from "../cadvalue"
 import {
   CellType, TableCell, TableCellContent, TableCellRange, TableComponent, TableContent, TableEntity, TableGeometry,
-  makeBlockCellContent
+  makeBlockCellContent, tableRoundTripReference
 } from "../entities/tableentity"
 import { BookColor, SortEntitiesTable } from "../objects/smallobjects"
 import { Entity } from "../entities/entity"
@@ -2199,32 +2199,8 @@ open class CadDocumentBuilder {
   }
 
   private fn applyRoundTripTable(table: TableEntity) {
-    let dictionary = table.xDictionary
-    if dictionary == null {
-      return
-    }
-    let roundTrip = dictionary.get("ACAD_XREC_ROUNDTRIP") as XRecord
-    if roundTrip == null {
-      return
-    }
-    var inTable = false
-    var content: TableContent? = null
-    var geometry: TableGeometry? = null
-    for entry in roundTrip.entries {
-      if entry.code == 102 {
-        inTable = xRecordText(entry.value) == "ACAD_ROUNDTRIP_2008_TABLE_ENTITY"
-        continue
-      }
-      if !inTable {
-        continue
-      }
-      let reference = entry.reference
-      if entry.code == 360 && reference is TableContent found {
-        content = found
-      } else if entry.code == 361 && reference is TableGeometry found {
-        geometry = found
-      }
-    }
+    let content = tableRoundTripReference(table, 360) as TableContent
+    let geometry = tableRoundTripReference(table, 361) as TableGeometry
     if content == null {
       return
     }

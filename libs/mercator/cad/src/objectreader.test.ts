@@ -703,6 +703,7 @@ function tableEntityDifferences(
     value('style', t.style.handle, parseInt(head.text(342).trim(), 16));
     value('block', t.block?.handle ?? 0, parseInt(head.text(343).trim(), 16));
     point('horizontal direction', t.horizontalDirection, head.xyz(11));
+    // From R2010 the DWG holds no value flag; its unknown BS there (unknownFlags) is not the DXF's 90 (A35's is 6).
     const valueFlag = head.num(90);
     if (!content) value('value flag', t.valueFlag, valueFlag);
     const rows = head.num(91);

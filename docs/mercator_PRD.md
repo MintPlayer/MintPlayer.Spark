@@ -1422,6 +1422,74 @@ Where ours departs from ACadSharp, found at the twins:
 - An entity the writer does not write is left out of its block's lists and links, as ACadSharp's
   `_blockCompatibleEntities` does for the types it does not support.
 
+**Batch W4b: the remaining entities** (`io/dwg/objectwriter.pg`, 2026-12-02): VIEWPORT, HATCH, IMAGE and WIPEOUT
+(with the image's IMAGEDEF_REACTOR), PDFUNDERLAY, MESH, REGION, 3DSOLID, BODY, MULTILEADER and ACAD_TABLE, with a
+table's round-trip TABLECONTENT and TABLEGEOMETRY from R2010. Every entity type the model has is now written; an unknown
+entity is not, and nothing names it. Each twin reads back to the same document (`objectwriter.test.ts`; from R2013 but
+for the ACIS data, which live in the data storage section, W5's to read back). Its objects match AutoCAD's: identical
+692 of 777 in R2000, 663 of 747 in R2004, 593 of 712 in R2007, 594 of 713 in R2010, 580 of 703 in R2013, 563 of 688 in
+R2018. The test lists every other one by handle with its reason. The new types against the twins:
+- **HATCH**: all 8 identical in every twin.
+- **VIEWPORT**: identical in R2004 (6 of 6). R2000's #615 and #619 differ only by their VP_ENT_HDR handles (3655, 3656),
+  which no document keeps. From R2007 all six differ only by their visual style handle (159), which the model does not
+  keep.
+- **REGION #3433, 3DSOLID #3429 and #3434**: identical in every twin once the model keeps the wireframe's isolines
+  (below). From R2007 the solids differ only by their history handles (3430, 3435). Up to R2010 the ACIS data are
+  SAT, version 1, in blocks of 4096 bytes, as AutoCAD writes them.
+- **MESH #835 and #896, WIPEOUT #1101, IMAGE #2246, PDFUNDERLAY #3335 and the 15 MULTILEADERs**: identical in data and
+  handles once AutoCAD's stored graphics are taken out. Those are the graphics-present bit after the extended data, a
+  size (an RL before R2010, a BLL from R2010) and the bytes: in R2000 MESH 76128 and 73824 bits, IMAGE and WIPEOUT
+  1152, PDFUNDERLAY 96, multileaders #2842, #1976 and #2843 5024, 6272 and 7488. The model keeps no graphics, and the
+  writer writes the bit clear, as ACadSharp's does. The image's IMAGEDEF_REACTOR follows it, identical. A
+  multileader's arrowhead count before R2010 is 0, as AutoCAD's.
+- **ACAD_TABLE before R2010** (R2000, R2004, R2007): both tables (#1320, the DXF's 528; #2613, A35) are identical once
+  their graphics are taken out (32384 and 44512 bits in R2000). That includes the older format's cells and the table's
+  overrides with their values (528's 0x700018: both margins and the three rows' text heights), which ACadSharp's writer
+  leaves out. The round-trip objects (TABLECONTENT, TABLEGEOMETRY, and in R2000 and R2004 the ones after the record's
+  ACAD_ROUNDTRIP_PRE2007_TABLECELL group) are not read before R2010 (§5.5), so they are not written; the table's
+  ACAD_XREC_ROUNDTRIP record still names them (an XRecord's handles are the ones it holds, W3). Whether AutoCAD minds
+  that is for W5's check (TrueView, Pythagoras). ACadSharp's XRecord writer writes 0 for a handle whose object it has
+  not read.
+- **ACAD_TABLE from R2010**: both TABLEGEOMETRY objects are identical in each twin, and so is 528's TABLECONTENT. A35's
+  differs at cell (1, 4) only, as the DXF's does (§5.5, batch 4): AutoCAD's sets the cell's flag and names the block it
+  makes of the cell's two blocks and text (#3742, `*U25`), which the model does not keep (#733 item 5).
+  - The table's own content (inline in the entity) is AutoCAD's second copy, and the model keeps the round-trip one
+    (§5.5). Written from AutoCAD's own content instead (the probe turns off `applyRoundTripTables`), 528 is AutoCAD's
+    bit for bit and handle for handle but for its graphics, and A35 differs only from cell (1, 4) on. So the writer
+    is right, and two differences come from the model:
+    - 528's five cells merged into (4, 0) keep an empty value content in AutoCAD's own copy (value flags 7, format text
+      height 0.18), where the round-trip content has none. Both tables' merged title cells have none in either copy, so
+      this is the cells' history; one sample cannot give a rule.
+    - A35's cell (1, 4), #733 item 5.
+  - **Each cell of the own content holds its geometry** behind a flag. ACadSharp's writer writes the flag 0, and its
+    reader reads the rest into unknowns. The flag is 1, then the cell's TABLEGEOMETRY entry: its flags, width, height
+    and contents' count, a handle, and its first content's geometry. In both tables every cell's equals its
+    TABLEGEOMETRY cell's, but A35's (1, 4) (flags 4, three contents in the round-trip copy, one block in the own). The
+    writer writes it from the round-trip TABLEGEOMETRY when that has the content's shape, else the flag 0.
+  - **The BS after the content is kept** (`TableEntity.unknownFlags`, default 38). The ODA's specification calls it
+    "BS Unknown (default 38)", and ACadSharp reads it and drops it, and writes 38. AutoCAD's twins hold 22 in 528 and
+    6 in A35 (R2010, R2013, R2018). It is not the value flag (DXF 90), as it first looked from 528: both tables' DXF
+    90 is 22, and so is both tables' value flag in the older twins' DWGs. A35's 6 disproved it (`objectreader.test.ts`,
+    "value flag 6 != 22"). The DXF does not hold it, so `dxfentities.test.ts` lists it with the value flag, which an
+    R2010+ DWG does not hold, and the break row ranges ('format: table' 12 → 18). Written back as read, 528's table is
+    AutoCAD's bit for bit but for its graphics (from AutoCAD's own content, above).
+  - **A region's or solid's isolines** have no DXF group, like the DWG's point: `dxfentities.test.ts` lists them under
+    'format: acis' (30 → 48: the three, in six twins).
+
+Where ours departs from ACadSharp (W4b), each at the twins:
+- **A VIEWPORT** writes its style sheet and its named and base UCS; ACadSharp's writes "" and null handles.
+- **ACIS data** go out as they are: SAT as version 1 (mirrored, in 4096-byte blocks), SAB as version 2. ACadSharp's
+  writes version 2 from R2004 whatever the data, where AutoCAD's twins hold SAT up to R2010.
+- **A region's or solid's wireframe**: ACadSharp's reader reads the isolines count as the wires' count again and drops
+  it, so its writer writes no wireframe for the twins' regions and solids, which hold a point and 4 isolines and no
+  wires. The model keeps the isolines (`ModelerGeometry.isolines`), and a point or isolines make a wireframe.
+- **ACAD_TABLE**: the unknown BS and the cells' geometry, above. A block content names its block (ACadSharp's a null
+  handle). The round-trip TABLECONTENT and TABLEGEOMETRY are written under the handles their record names, with the
+  record as their owner, as the DXF writer writes them. ACadSharp's writes neither, and its record names them by 0 when
+  it has not read them. Before R2010 the table's overrides go out with their values, and a border visibility override
+  is 1 for an invisible border, as the reader keeps it. ACadSharp's writes the title's suppression only and inverts the
+  visibility.
+
 
 ## 6. Scope by stage
 

@@ -43,6 +43,8 @@
 //   R2010 the table's overrides of its style and borders, with their flags (tableentity.pg). A content's
 //   attributes are read and not kept: ACadSharp's template for them throws NotImplementedException when built. A
 //   table's colors are full CMCs in every version, as ACadSharp reads them (ReadCmColor(useTextStream: R2004Pre)).
+//   From R2010 the unknown BS after the content is kept (unknownFlags), where ACadSharp drops it.
+// - A modeler geometry's wireframe keeps its isolines, which ACadSharp's reads as its wires' count again and drops.
 // - A table's value of an empty 2D or 3D point is null, where ACadSharp's SetValue throws; an R2007+ string value of
 //   fewer than 2 bytes is "", where its GetString throws; a date's parts are kept as read, where its DateTime throws
 //   on parts out of range.
@@ -3292,8 +3294,8 @@ class DwgObjectReader {
       if reader.readBit() {
         geometry.point = reader.read3BitDouble()
       }
-      // The number of isolines, which the wires say again.
-      reader.readBitLong()
+      // The number of isolines: 4 in the twins, whose isolines list no wires. ACadSharp's reader drops it.
+      geometry.isolines = reader.readBitLong()
       if reader.readBit() {
         let wireCount = reader.readBitLong()
         for i in 0..wireCount {
@@ -3717,7 +3719,8 @@ class DwgObjectReader {
       template.contentTemplate = contentTemplate
       this.readTableContent(table.content, contentTemplate)
       template.styleHandle = contentTemplate.styleHandle
-      reader.readBitShort()
+      // An unknown BS (tableentity.pg, unknownFlags), which ACadSharp reads and drops, and its writer writes 38.
+      table.unknownFlags = reader.readBitShort()
       table.horizontalDirection = reader.read3BitDouble()
       table.hasBreakData = reader.readBitLong() == 1
       if table.hasBreakData {

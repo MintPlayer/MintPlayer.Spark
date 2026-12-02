@@ -113,17 +113,18 @@ function knownDifference(type: string, key: string, dxf: any, dwg: any): string 
     return 'save: sab header';
   }
   // - The ACIS data before R2013: the DXF's SAT text has LF line ends and no save date; the DWG's has CRLF and the date,
-  //   from R2010 in SAB. The DWG's point has no DXF group.
-  if ((type === 'Region' || type === 'Solid3D') && (key === 'acisData' || key === 'point')) return 'format: acis';
+  //   from R2010 in SAB. The DWG's point and isolines have no DXF group.
+  const acisFormat = ['acisData', 'point', 'isolines'];
+  if ((type === 'Region' || type === 'Solid3D') && acisFormat.includes(key)) return 'format: acis';
   // - A spline defined by fit points: the DWG keeps the fit data only, the DXF the control points and knots too; the
   //   DWG has no planar flag (8) and its own parametrization.
   const splineFormat = ['controlPoints', 'controlPointTolerance', 'endTangent', 'fitPoints', 'flags', 'flags1',
     'knotParametrization', 'knots', 'knotTolerance', 'startTangent'];
   if (type === 'Spline' && splineFormat.includes(key)) return 'format: spline';
-  // - A table's break data and value flags, which a DWG from R2010 keeps otherwise.
-  if (member === 'TableEntity.breakRowRanges' || member === 'TableEntity.valueFlag') {
-    return 'format: table';
-  }
+  // - A table's break data, which a DWG from R2010 keeps otherwise; its value flag, which a DWG from R2010 does not
+  //   hold; and that DWG's unknown BS after the content, which the DXF does not (22 in 528, 6 in A35).
+  const tableFormat = ['TableEntity.breakRowRanges', 'TableEntity.valueFlag', 'TableEntity.unknownFlags'];
+  if (tableFormat.includes(member)) return 'format: table';
   // - A wipeout's clip boundary: the DXF repeats the first vertex at the end.
   if (member === 'Wipeout.clipBoundaryVertices') return 'format: wipeout';
   return null;
@@ -177,13 +178,13 @@ describe('DXF entities (dxfentityreader.pg, TypeScript build)', () => {
       'dxf: no 11': 18,
       'dxf: no 71': 6,
       'dxf: no 72': 66,
-      'format: acis': 30,
+      'format: acis': 48,
       'format: column height': 4,
       'format: gradient': 30,
       'format: leader': 12,
       'format: shape': 18,
       'format: spline': 40,
-      'format: table': 12,
+      'format: table': 18,
       'format: wipeout': 6,
       'save: sab header': 6,
     });

@@ -3,8 +3,6 @@ import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import {
   ACadVersion,
-  Block,
-  BlockEnd,
   CadDocument,
   Crc8,
   DwgBitReader,
@@ -12,10 +10,11 @@ import {
   DwgFileReader,
   DwgObjectReader,
   DwgObjectWriter,
-  Entity,
   MText,
+  MultiLeader,
   UnknownEntity,
   UscIconType,
+  Viewport,
   readDwg,
   vportActiveName,
 } from './index';
@@ -23,12 +22,9 @@ import {
 const samples = process.env['MERCATOR_S4_SAMPLES'];
 const twins = ['AC1015', 'AC1018', 'AC1021', 'AC1024', 'AC1027', 'AC1032'];
 
-// The entity types the object writer does not write yet (batch W4b), and an unknown entity, which it never writes.
-const waiting = new Set(['VIEWPORT', 'HATCH', 'IMAGE', 'WIPEOUT', 'PDFUNDERLAY', 'MESH', 'REGION', '3DSOLID', 'BODY',
-  'MULTILEADER', 'ACAD_TABLE']);
-const unwritten = (v: unknown) => v instanceof UnknownEntity
-  || (v instanceof Entity && !(v instanceof Block) && !(v instanceof BlockEnd) && waiting.has(v.objectName()));
-// What waits with them: an object one owns (an image's IMAGEDEF_REACTOR) and a sort table's entry for one.
+// An unknown entity, which the object writer never writes.
+const unwritten = (v: unknown) => v instanceof UnknownEntity;
+// What goes with one: an object it owns and a sort table's entry for it.
 const missed = (v: any) => unwritten(v) || unwritten(v?.owner) || unwritten(v?.entity);
 const isCadObject = (v: any) => v && typeof v === 'object' && typeof v.handle === 'number'
   && typeof v.objectName === 'function';
@@ -196,22 +192,25 @@ function departures(twin: ReturnType<typeof open>, name: string): Map<number, st
     add('multiline attributes: AutoCAD gives their MTEXT\'s line type and material as handles to the ByLayer entries,'
       + ' and the ATTRIB\'s MTEXT extents are not kept', [1942, 1949]);
   }
-  // Until W4b: a block header lists only the entities written (before R2004 its first and last), and before R2004 an
-  // entity next to one not written links past it.
-  const records = twin.document.blockRecords;
-  for (let i = 0; i < records.count; i++) {
-    const record = records.at(i);
-    const all: Entity[] = [...record.entities];
-    if (!all.some(unwritten)) continue;
-    if (version >= 1018 || unwritten(all[0]) || unwritten(all[all.length - 1])) {
-      add('a block header: it lists only the entities written until W4b', [record.handle]);
-    }
-    if (version >= 1018) continue;
-    all.forEach((entity, j) => {
-      if (!unwritten(entity) && (unwritten(all[j - 1]) || unwritten(all[j + 1]))) {
-        add('R2000: its links skip an entity not written until W4b', [entity.handle]);
-      }
-    });
+  add('MESH, WIPEOUT, IMAGE, PDFUNDERLAY, MULTILEADER and ACAD_TABLE: AutoCAD stores their graphics, which the model'
+    + ' does not keep (before R2010 the rest is AutoCAD\'s, bit for bit)',
+    [835, 896, 1101, 1320, 2246, 2613, 3335,
+      ...[...original.values()].filter(v => v instanceof MultiLeader).map(v => v.handle)]);
+  if (version >= 1024) {
+    // The model keeps a table's round-trip content, which differs from the table's own in AutoCAD's: 528's cells merged
+    // into (4, 0) keep an empty value there, and A35's cell (1, 4) of two blocks and a text is the anonymous block
+    // AutoCAD makes of them (#733 item 5); written from the model's own, each is AutoCAD's bit for bit but for A35's
+    // cell (1, 4).
+    add('tables: their own content is the round-trip one (merged cells\' empty values, #733 item 5)', [1320, 2613]);
+    const roundTrip = (original.get(2613) as any).xDictionary.get('ACAD_XREC_ROUNDTRIP');
+    add('A35\'s TABLECONTENT: AutoCAD\'s cell (1, 4) sets its flag and names its anonymous block (#733 item 5)',
+      [roundTrip.entries.find((e: any) => e.code === 360).value.handle]);
+  }
+  if (version === 1015) add('viewports: their VP_ENT_HDR, which no document keeps', [615, 619]);
+  if (version >= 1021) {
+    add('viewports: their visual style, which the model does not keep',
+      [...original.values()].filter(v => v instanceof Viewport).map(v => v.handle));
+    add('3D solids: their history, which the model does not keep', [3429, 3434]);
   }
   if (version >= 1021) {
     add('layers: their material is not written',
@@ -229,10 +228,7 @@ describe('DWG object writer (objectwriter.pg, TypeScript build): the tables, obj
     for (const name of twins) {
       const twin = open(name);
       const { writer, bytes, notifications } = write(twin);
-      // W4b's entity types wait, one notification per type.
-      for (const n of notifications) {
-        expect(waiting.has(n.message.replace(/^Object type not written: /, '')), `${name}: ${n.message}`).toBe(true);
-      }
+      expect(notifications.map(n => n.message), name).toEqual([]);
 
       const { copy, notifications: readNotes } = readBack(twin, bytes, writer.map);
       // What the reader misses are the entities, and what it missed in AutoCAD's own file.
@@ -243,7 +239,10 @@ describe('DWG object writer (objectwriter.pg, TypeScript build): the tables, obj
         const handles: number[] = (n.message.match(/\d+/g) ?? []).map(Number);
         expect(handles.some(h => missed(original.get(h))), `${name}: ${n.message}`).toBe(true);
       }
-      expect(documentDifferences(twin.document, copy), name).toEqual([]);
+      // From R2013 the ACIS data are in the data storage section, not the objects (W2b writes it, W5 reads it back).
+      const differences = documentDifferences(twin.document, copy)
+        .filter(d => !(twin.version >= ACadVersion.AC1027 && /\.acisData: "[0-9a-f]+" → null$/.test(d)));
+      expect(differences, name).toEqual([]);
     }
   });
 

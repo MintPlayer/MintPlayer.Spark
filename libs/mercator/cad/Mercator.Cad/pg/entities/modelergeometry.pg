@@ -9,6 +9,9 @@
 // - A wire and a silhouette are classes nested by name (ModelerWire, ModelerSilhouette), as Polyglot nests none.
 // - BODY's class is Body, ACadSharp's CadBody.
 // - No ACIS data is null, where ACadSharp's is an empty array.
+// - The wireframe's isolines are kept (isolines), and a point or isolines make a wireframe (hasWireframeData):
+//   ACadSharp's reader drops the count as the wires' again, and its writer then writes no wireframe for the twins'
+//   regions and solids, which hold a point and 4 isolines but no wires (Mercator PRD §5.6, "Batch W4b").
 // - No transform (ApplyTransform) yet: the library does not write. SetAcisText is acisTextData, which the DXF reader's
 //   template uses.
 import "std.strings"
@@ -186,6 +189,9 @@ abstract class ModelerGeometry : Entity {
   var guid: string = emptyGuid
   [DxfCodeValue([70])]
   var modelerFormatVersion: i16 = 1i16
+  // The wireframe's number of isolines (a DWG's "Num IsoLines"): 4 in each twin's regions and solids, which list no
+  // wires; 0 when the DWG has no wireframe.
+  var isolines: i32 = 0
   // The wireframe's point (0,0,0 when the DWG has none).
   var point: XYZ = xyzZero
   let silhouettes: List<ModelerSilhouette> = List<ModelerSilhouette>()
@@ -193,9 +199,12 @@ abstract class ModelerGeometry : Entity {
   var wireframeAcisData: Bytes? = null
   let wires: List<ModelerWire> = List<ModelerWire>()
 
+  // Whether a DWG holds a wireframe for the geometry: its wires, silhouettes or ACIS data, and also its point or its
+  // isolines, which ACadSharp's leaves out.
   fn hasWireframeData(): bool {
     let wireframe = this.wireframeAcisData
     return this.wires.count > 0 || this.silhouettes.count > 0 || (wireframe != null && wireframe.length > 0)
+      || this.isolines > 0 || this.point.x != 0.0 || this.point.y != 0.0 || this.point.z != 0.0
   }
 
   fn isBinaryAcisData(): bool => isBinaryAcis(this.acisData)

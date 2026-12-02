@@ -35,7 +35,7 @@ import { Layout, PlotSettings } from "../../objects/layout"
 import { MLineStyle } from "../../objects/mlinestyle"
 import { MultiLeaderStyle } from "../../objects/multileaderstyle"
 import { AcdbPlaceHolder, BookColor, DictionaryVariable, Scale, SortEntitiesTable } from "../../objects/smallobjects"
-import { TableContent, TableGeometry } from "../../entities/tableentity"
+import { TableContent, TableGeometry, TableRoundTripObject } from "../../entities/tableentity"
 import { CellStyleMap, TableCellBorder, TableCellStyle, TableStyle } from "../../objects/tablestyle"
 import { PdfUnderlayDefinition } from "../../objects/underlaydefinition"
 import {
@@ -57,7 +57,7 @@ class DxfObjectsSectionWriter : DxfSectionWriterBase {
   // The handles written, as an object can be met more than once.
   private let written: Set<i53> = Set<i53>()
   // The round-trip table objects the tables' ACAD_XREC_ROUNDTRIP records name, met so far.
-  private let roundTrips: List<DxfRoundTripObject> = List<DxfRoundTripObject>()
+  private let roundTrips: List<TableRoundTripObject> = List<TableRoundTripObject>()
 
   constructor(writer: DxfStreamWriter, document: CadDocument, holder: DxfObjectHolder,
     configuration: DxfWriterConfiguration, notifications: List<Notification>) {
@@ -86,7 +86,7 @@ class DxfObjectsSectionWriter : DxfSectionWriterBase {
     }
   }
 
-  private fn roundTripOf(item: CadObject): DxfRoundTripObject? {
+  private fn roundTripOf(item: CadObject): TableRoundTripObject? {
     for found in this.roundTrips {
       if found.item == item {
         return found
@@ -96,7 +96,7 @@ class DxfObjectsSectionWriter : DxfSectionWriterBase {
   }
 
   // A table's round-trip TABLECONTENT or TABLEGEOMETRY, under the handle and owner its record gives it.
-  private fn writeRoundTrip(roundTrip: DxfRoundTripObject) {
+  private fn writeRoundTrip(roundTrip: TableRoundTripObject) {
     let tables = DxfTableContentWriter(this)
     let item = roundTrip.item
     if item is TableContent content {
@@ -392,22 +392,9 @@ class DxfObjectsSectionWriter : DxfSectionWriterBase {
           XRecordHandle(value) => value,
           _ => reference.handle
         }
-        this.roundTrips.add(DxfRoundTripObject(reference, handle, xRecord.handle))
+        this.roundTrips.add(TableRoundTripObject(reference, handle, xRecord.handle))
         this.holder.objects.add(reference)
       }
     }
-  }
-}
-
-// A round-trip table object, and the handle and owner it is written under.
-class DxfRoundTripObject {
-  let item: CadObject
-  let handle: i53
-  let owner: i53
-
-  constructor(item: CadObject, handle: i53, owner: i53) {
-    this.item = item
-    this.handle = handle
-    this.owner = owner
   }
 }

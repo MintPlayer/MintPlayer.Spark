@@ -490,6 +490,30 @@ the stage (D25).
     `dxfdocument`, `sectionwriters`, `headerwriter`, `filewriter` tests (78); `tsc`; `dotnet build`.
   - The probe scripts stay in the session scratchpad (`zz-entity-probe.test.ts`: `PROBE_TWINS`, `PROBE_DUMP`,
     `PROBE_BITS`, `PROBE_BITS_TYPES`, `PROBE_FULL`; `bitdiff.mjs`, `decode-spline.mjs`), not in the repo.
+- 2026-12-02: the DWG writer, batch W4b: the remaining entities. PRD §5.6, "Batch W4b".
+  - `objectwriter.pg`: VIEWPORT, HATCH, IMAGE/WIPEOUT (with the IMAGEDEF_REACTOR), PDFUNDERLAY, MESH,
+    REGION/3DSOLID/BODY, MULTILEADER, ACAD_TABLE (the older format before R2010, the inline content from R2010) and the
+    table's round-trip TABLECONTENT/TABLEGEOMETRY, which an ACAD_XREC_ROUNDTRIP record queues (`roundTrips`) and which
+    are written under the record's handles. `isEntityWritten` is now "not unknown". The writer's table round-trip
+    helpers moved to `tableentity.pg` (`tableRoundTripReference`, `TableRoundTripObject`), shared with the DXF writer
+    and `documentbuilder.pg`.
+  - Decoded at the twins and fixed in the reader: a modeler geometry's isolines (`ModelerGeometry.isolines`, which
+    ACadSharp reads as the wires' count again); the R2010+ table's unknown BS after its content
+    (`TableEntity.unknownFlags`: 22 in 528, 6 in A35; ACadSharp drops it and writes 38). It is not the value flag, as
+    it first looked: A35's DXF 90 is 22. The reader's and writer's "Where ACadSharp differs" lists name both.
+  - Tests: `objectwriter.test.ts`: no notification; each twin reads back the same; objects identical to AutoCAD's
+    692/777 (R2000), 663/747, 593/712, 594/713, 580/703, 563/688 (R2018); the new departures: the graphics of MESH,
+    WIPEOUT, IMAGE, PDFUNDERLAY, MULTILEADER and ACAD_TABLE, R2000's viewports' VP_ENT_HDR, R2007+ viewports' visual
+    style and solids' history, R2010+ tables' own content (the model's is the round-trip one) and A35's round-trip
+    TABLECONTENT (#733 item 5). The W4b-computed departures (block headers, R2000 neighbours) are gone.
+    `dxfentities.test.ts`: `unknownFlags` joins 'format: table' (12 → 18) and the isolines 'format: acis' (30 → 48),
+    neither having a DXF group.
+  - Checks: pass: `objectwriter`, `objectreader`, `headerreader`, `bitwriter`, `bitreader`, `dxfwriter`,
+    `dxfdocument`, `dxfentities`, `dxfreader`, `sectionwriters`, `headerwriter`, `filewriter` tests (86); `tsc`;
+    `dotnet build`.
+  - Probes (scratchpad, not the repo): `zz-entity-probe.test.ts` gained `PROBE_GRAPHICS` (strips AutoCAD's graphics),
+    `PROBE_OWN` (keeps AutoCAD's own table content), `PROBE_POSITIONS` (writer methods' bit ranges), the identical
+    count; `zz-table-probe.test.ts` dumps the tables (`PROBE_FORMATS`, `PROBE_GEOM`).
 - **NEXT:**
   - Me: the DXF reader's remaining sections, in ACadSharp's order (`DxfReader.read`, `DxfSectionReaderBase` and its
     subclasses, `DxfDocumentBuilder`):
@@ -523,10 +547,9 @@ the stage (D25).
     - W2b. ~~The sections: header, classes, handles, aux header, summary info, app info, preview, rev history,
       template, object free space and AcDsPrototype_1b.~~ Done (log above).
     - W3. ~~The object writer: the tables and objects.~~ Done (log above).
-    - W4. The object writer: the entities. ~~W4a: every type but W4b's.~~ Done (log above). W4b: VIEWPORT, HATCH,
-      IMAGE/WIPEOUT + IMAGEDEF_REACTOR, PDFUNDERLAY, MESH, REGION/3DSOLID/BODY, MULTILEADER, ACAD_TABLE (+ its
-      TableContent/TableGeometry objects); then `objectwriter.test.ts`'s `waiting` set empties and the W4b-computed
-      departures go.
+    - W4. ~~The object writer: the entities. W4a: every type but W4b's. W4b: VIEWPORT, HATCH, IMAGE/WIPEOUT +
+      IMAGEDEF_REACTOR, PDFUNDERLAY, MESH, REGION/3DSOLID/BODY, MULTILEADER, ACAD_TABLE (+ its TableContent/
+      TableGeometry objects).~~ Done (log above).
     - W5. Each twin's DWG written whole and read back to the same model. The object writer takes the writer
       configuration (`writeShapes` false leaves shapes out). Then open our DWGs in Pythagoras (driven through
       Windows-MCP) beside AutoCAD's originals, and try the real-survey corpus (read, written, reopened).
