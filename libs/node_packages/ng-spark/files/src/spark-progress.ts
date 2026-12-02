@@ -1,7 +1,7 @@
 import { computed, signal } from '@angular/core';
 
-/** What a phase counts: bytes are shown as a size, items as a count. */
-export type SparkProgressUnit = 'bytes' | 'items';
+/** What a phase counts: bytes are shown as a size, items as a count; `none` counts nothing (a commit), so has no figure. */
+export type SparkProgressUnit = 'bytes' | 'items' | 'none';
 
 export type SparkProgressState = 'pending' | 'active' | 'done' | 'failed';
 

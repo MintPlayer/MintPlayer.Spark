@@ -799,8 +799,23 @@ on master: #730 (Stage 0), then #732 (Stage 1); a later stage joins it on top (P
   - One pre-existing type error fixed in the worker (`window` typed `Uint8Array`; `tsc -p tsconfig.worker.json`).
   - The owner made the stage pull requests a GitHub stack, [#737](https://github.com/MintPlayer/MintPlayer.Spark/stack/737):
     "I created a pull-request stack". On master: #730 (Stage 0), then #732 (Stage 1).
+- 2026-12-02: the import measured end to end (PRD §5.15, "Measured end to end").
+  - The corpus's largest DWG (14.1 MB, 222,509 entities): worker 23.9 s, upload 26.8 MB in 4.5 s, commit 0.87 s, open
+    16.0 MB in 444 ms. Its largest DXF (817.9 MB, 6,848,191 entities): worker 181.9 s, upload 219.2 MB in 4,021 parts
+    in 7.5 s, commit 0.25 s, open 824 KB in 132 ms, the largest cell 11 ms. Each drawing read back, then deleted.
+  - Two defects found, both fixed:
+    - Opening a drawing failed in the browser: the usage was written with a synchronous flush. It predated this work.
+      The tests' body now refuses synchronous writes; red at that line, then 37 green.
+    - A tab closed or reloaded mid-import left its OPFS directory behind. Imports now hold a Web Lock per directory and
+      sweep the unheld ones first. Checked in the browser: two stale directories swept, none left after.
+  - The commit phase showed "0 / 0": `SparkProgressUnit` gained `none` (Spark.Files' client).
+  - Open: 91% of the DWG's 15.6 MB head is one `SortEntitiesTable` (the draw order, an entry per entity), so the head
+    grows with the entities, against D33.
+  - Not checked: Stop during the worker's reading (not run). Stop during the upload: checked, the session aborted.
+  - The DXF worker took 181.9 s against S14's 138.5 s; the cause is not measured.
+  - The owner: "Update the PRD/Plan files".
 - **NEXT:**
-  - Me: the import measured end to end on the corpus (PRD §5.14), then S16's rasters and S17's viewer. The drawing
+  - Me: move the draw order out of the head (PRD §5.15, "Open"), then S16's rasters and S17's viewer. The drawing
     list's upload comes with the drawing list (Stage 1, below).
   - The owner: S13 and S14 on a phone, when they're ready.
 
@@ -1044,7 +1059,9 @@ on master: #730 (Stage 0), then #732 (Stage 1); a later stage joins it on top (P
         generations and the handler (38 green with the route snapshot, which loses the `PUT` and gains the cell `GET`
         and the four session routes). The browser: the worker chunks the head as the server stores it and writes a
         manifest; `DrawingImportService.import` streams, uploads the OPFS slices as parts and commits;
-  - [ ] the import measured end to end on the corpus (worker, upload, commit), PRD §5.14;
+  - [x] the import measured end to end on the corpus (worker, upload, commit), PRD §5.15: the largest DWG and DXF, read
+        back; two defects fixed (the open's synchronous write, OPFS leftovers after a closed tab);
+  - [ ] the draw order (`SortEntitiesTable`) out of the head, which grows with the entities (PRD §5.15, "Open");
   - [ ] **S16**, the rasters: colour and layer, drawn in a worker at import and after a save;
   - [ ] **S17**, the viewer by tiles: a raster or vectors per tile, cells loaded for the view, and the OPFS cache.
 - [ ] Point symbols at a fixed screen size, 0.25rem by default and set per style (D16, Q24). Seen on `/lab/render`

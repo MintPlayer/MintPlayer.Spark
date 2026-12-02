@@ -5,7 +5,7 @@ import { Color } from '@mintplayer/ng-bootstrap';
 import { BsButtonTypeDirective } from '@mintplayer/ng-bootstrap/button-type';
 import { SparkProgress, SparkProgressComponent } from '@mintplayer/ng-spark/files';
 import { firstValueFrom } from 'rxjs';
-import { DrawingImportService } from '../import/drawing-import.service';
+import { DrawingImportService, withImportDirectory } from '../import/drawing-import.service';
 
 /**
  * The import's speed and memory gate (plan, Stage 1): a DWG or DXF, picked here or fetched from `?src=`, goes into a new
@@ -83,7 +83,7 @@ export default class ImportBenchComponent {
         // S14 alone: the worker's cells in OPFS, removed afterwards.
         this.status.set(`Streaming ${(file.size / 1e6).toFixed(1)} MB into cells`);
         const at = performance.now();
-        const streamed = await this.imports.stream(file, `import-${crypto.randomUUID()}`, false, undefined, abort.signal);
+        const streamed = await withImportDirectory((directory) => this.imports.stream(file, directory, false, undefined, abort.signal));
         result = { fileBytes: file.size, loadMs, ...streamed, workerMs: Math.round(performance.now() - at), userAgent: navigator.userAgent };
       } else {
         // A fixed name: the file's own name stays out of the database and the result (real surveys are measured here).

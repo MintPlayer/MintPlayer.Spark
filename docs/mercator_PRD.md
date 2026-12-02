@@ -2203,8 +2203,9 @@ browser's private file system (OPFS).
 
 ### 5.14 The server: cells, the index and the upload (Stage 1, design of 2026-12-02)
 
-Built on 2026-12-02 (§5.15, "As built"); the end-to-end measurement on the corpus is next. It replaces the server of
-§5.9: hash chunks for every record, one gzip'd `PUT` for an import, and its caps.
+Built and measured end to end on 2026-12-02 (§5.15, "As built" and "Measured end to end"). It replaces the server of
+§5.9: hash chunks for every record, one gzip'd `PUT` for an import, and its caps. Open: the draw order
+(`SortEntitiesTable`) makes the head grow with the entities (§5.15).
 
 - **Where the content lives:**
   - The head's own members stay in `DrawingContents/{key}`.
@@ -2345,6 +2346,51 @@ Progress differs from the design in one point. A DXF is read front to back twice
 of the file ("tables and blocks", "entities"). A DWG is read by pages on demand through a bounded cache: its furthest
 position jumps and says little about what is left. Its reading is one phase that counts entities, on an indeterminate
 bar. Then come the cells (entities written into them, of the total), the upload (bytes acknowledged) and the commit.
+The commit counts nothing. Its first run showed "0 / 0", so `SparkProgressUnit` got a third value, `none`: a phase with
+no figure, only its bar and state.
+
+#### Measured end to end (2026-12-02)
+
+`/lab/import` on desktop Chromium, against the local Mercator host and RavenDB, with the corpus files served by a local
+file server under no name (`?src=`). Each drawing was read back, then deleted.
+
+| | The corpus's largest DWG | The corpus's largest DXF |
+|---|---|---|
+| File | 14.1 MB | 817.9 MB |
+| Entities | 222,509 | 6,848,191 |
+| Worker (reading; of that the head pass) | 23.9 s (16.5 s) | 181.9 s (117.1 s; 12.8 s) |
+| Cells, gzip'd | 234, 11.2 MB | 4,005, 219.2 MB; the largest 810 KB raw |
+| Head records, as chunks | 1,356, 15.6 MB in 1,159 chunks, depth 3 | 40, 6.3 KB in 16 chunks, depth 1 |
+| Upload | 26.8 MB, 1,393 parts, 4.5 s | 219.2 MB, 4,021 parts, 7.5 s |
+| Commit | 0.87 s | 0.25 s |
+| Opening it (`GET`) | 16.0 MB in 444 ms | 824 KB in 132 ms |
+| A cell (`GET`, inflated by the browser) | 35 entities; 304 with its ETag | the largest: 135 KB gzip'd, 787 KB, 3,971 records, 11 ms |
+
+- **Storage:** the DXF's drawing counts 219.2 MB of the 500 MB quota, as S14's cells measured (219 MB, §5.13).
+- **The first upload after a start is slow:** 2.5 s for a 36 KB sample, then 81 ms warm (a cold host).
+- **The DXF worker took 181.9 s here, against S14's 138.5 s** (§5.13). This run had the upload's changes (the head's
+  chunks, the progress messages) and the host and its dev server running beside it. Which of those, if any, costs the
+  43 s is not measured yet.
+- **Stop during the upload** ends the import as "Stopped", the upload phase failed, and the server's storage reads 0:
+  the session was aborted. Stop during the worker's reading is not checked yet.
+
+Found by these runs:
+
+- **Opening a drawing failed in the browser** (`ERR_CONTENT_DECODING_FAILED`). `DrawingContentResult` wrote the usage
+  with `JsonSerializer.Serialize(writer, …)`, which flushes the writer synchronously, and Kestrel refuses synchronous
+  writes. It predates this work (§5.9's result had the same line); the tests missed it because their response body was a
+  `MemoryStream`. Fixed by writing the usage as raw bytes. The tests' body now refuses synchronous writes as Kestrel does
+  (`AsyncOnlyStream`); red before the fix, at that line, and 37 green after it.
+- **A tab closed or reloaded mid-import left its OPFS directory behind** (27 MB each), because its cleanup never ran. A
+  live reload of the bench with `?auto=1` did it three times. Each import now holds a Web Lock named for its directory,
+  which the browser releases with the tab, and every import first removes the import directories no lock holds
+  (`withImportDirectory`). Checked: two stale directories went at the next import's start, and none and no lock were
+  left after it.
+- **Open: the head grows with the entities, against D33.** The DWG's head is 15.6 MB, and 13.9 MB of it (91%) is one
+  `SortEntitiesTable`, the draw order of a block record, with an entry per entity. The head is loaded whole on every open,
+  so a drawing with a draw order over millions of entities would load a head that size. The DXF had no such table. The
+  draw order has to leave the head: kept with the cells' entities, or as a part of its own loaded with the cells. This is
+  to be decided before S17's viewer.
 
 
 ## 6. Scope by stage

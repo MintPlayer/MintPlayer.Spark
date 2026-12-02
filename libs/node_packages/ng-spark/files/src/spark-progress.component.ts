@@ -32,7 +32,7 @@ export class SparkProgressComponent {
 
   protected figure(phase: SparkProgressPhase): string {
     const format = phase.unit === 'bytes' ? (n: number) => formatFileSize(n) : (n: number) => n.toLocaleString();
-    if (phase.state === 'pending') return '';
+    if (phase.state === 'pending' || phase.unit === 'none') return '';
     return phase.total === null ? format(phase.done) : `${format(phase.done)} / ${format(phase.total)}`;
   }
 }

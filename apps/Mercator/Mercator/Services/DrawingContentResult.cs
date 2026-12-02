@@ -31,8 +31,9 @@ internal sealed class DrawingContentResult(IDocumentStore store, string key, Dra
         writer.WriteNumber("entityCount", drawing.EntityCount);
         writer.WriteNumber("headRecords", content.HeadRecords);
         writer.WriteNumber("cellCount", content.Cells);
+        // As raw bytes: JsonSerializer.Serialize into the writer flushes it synchronously, which Kestrel refuses.
         writer.WritePropertyName("usage");
-        JsonSerializer.Serialize(writer, usage, usage.GetType(), JsonSerializerOptions.Web);
+        writer.WriteRawValue(JsonSerializer.SerializeToUtf8Bytes(usage, usage.GetType(), JsonSerializerOptions.Web), skipInputValidation: true);
         writer.WritePropertyName("head");
         writer.WriteRawValue(content.Head, skipInputValidation: true);
 

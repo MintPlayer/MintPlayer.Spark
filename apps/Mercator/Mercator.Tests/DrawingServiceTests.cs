@@ -160,7 +160,7 @@ public sealed class DrawingServiceTests : RavenSparkTestDriver
         var result = await scope.ServiceProvider.GetRequiredService<DrawingService>().GetCellAsync(key, generation, cell, default);
         Status(result).Should().Be(200);
         var context = new DefaultHttpContext { RequestServices = scope.ServiceProvider };
-        using var body = new MemoryStream();
+        using var body = new AsyncOnlyStream();
         context.Response.Body = body;
         await result.ExecuteAsync(context);
         context.Response.Headers.ContentEncoding.ToString().Should().Be("gzip");
@@ -182,10 +182,33 @@ public sealed class DrawingServiceTests : RavenSparkTestDriver
         var result = await scope.ServiceProvider.GetRequiredService<DrawingService>().GetAsync(key, default);
         Status(result).Should().Be(200);
         var context = new DefaultHttpContext { RequestServices = scope.ServiceProvider };
-        using var body = new MemoryStream();
+        using var body = new AsyncOnlyStream();
         context.Response.Body = body;
         await result.ExecuteAsync(context);
         return JsonDocument.Parse(body.ToArray()).RootElement.Clone();
+    }
+
+    /// <summary>
+    /// A response body that refuses synchronous writes, as Kestrel does: a result that wrote synchronously passed with a
+    /// plain <see cref="MemoryStream"/> and failed in the browser (<c>ERR_CONTENT_DECODING_FAILED</c>, 2026-12-02).
+    /// </summary>
+    private sealed class AsyncOnlyStream : MemoryStream
+    {
+        private const string Refusal = "Synchronous operations are disallowed.";
+        public override void Write(byte[] buffer, int offset, int count) => throw new InvalidOperationException(Refusal);
+        public override void Write(ReadOnlySpan<byte> buffer) => throw new InvalidOperationException(Refusal);
+        public override void WriteByte(byte value) => throw new InvalidOperationException(Refusal);
+        public override void Flush() => throw new InvalidOperationException(Refusal);
+        public override Task WriteAsync(byte[] buffer, int offset, int count, CancellationToken cancellationToken)
+            => WriteAsync(buffer.AsMemory(offset, count), cancellationToken).AsTask();
+        public override ValueTask WriteAsync(ReadOnlyMemory<byte> buffer, CancellationToken cancellationToken = default)
+        {
+            // MemoryStream's span overload calls back into the array overload for a subclass, so the array one, directly.
+            var bytes = buffer.ToArray();
+            base.Write(bytes, 0, bytes.Length);
+            return ValueTask.CompletedTask;
+        }
+        public override Task FlushAsync(CancellationToken cancellationToken) => Task.CompletedTask;
     }
 
     /// <summary>Every record of a read drawing, by handle, from all its chunks.</summary>

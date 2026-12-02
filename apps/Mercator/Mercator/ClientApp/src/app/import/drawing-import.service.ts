@@ -56,7 +56,7 @@ export function importPhases(format: 'dwg' | 'dxf', fileBytes: number): SparkPro
     ...reading,
     { key: 'cells', label: 'Sorting the entities into cells', unit: 'items' },
     { key: 'upload', label: 'Uploading', unit: 'bytes' },
-    { key: 'commit', label: 'Saving the drawing' },
+    { key: 'commit', label: 'Saving the drawing', unit: 'none' },
   ];
 }
 
@@ -64,6 +64,40 @@ export function importPhases(format: 'dwg' | 'dxf', fileBytes: number): SparkPro
 export async function importFormatOf(file: Blob): Promise<'dwg' | 'dxf'> {
   const head = new TextDecoder('latin1').decode(await file.slice(0, 6).arrayBuffer());
   return /^AC\d{4}/.test(head) ? 'dwg' : 'dxf';
+}
+
+/** The Web Lock an import holds on its OPFS directory while it uses it; the browser releases it when the tab closes. */
+const LOCK_PREFIX = 'mercator-import:';
+
+/**
+ * Runs `use` with an OPFS directory of its own, under a Web Lock, and removes the directory afterwards. First it removes
+ * every import directory that no lock holds: a tab closed or reloaded mid-import cannot remove its own (seen
+ * 2026-12-02, a live reload during an import left 27 MB behind).
+ */
+export async function withImportDirectory<T>(use: (directory: string) => Promise<T>): Promise<T> {
+  const root = await navigator.storage.getDirectory();
+  const directory = `import-${crypto.randomUUID()}`;
+  return await navigator.locks.request(LOCK_PREFIX + directory, async () => {
+    await sweepImports(root);
+    try {
+      return await use(directory);
+    } finally {
+      // A worker stopped mid-way may still hold its files a moment; the directory then goes with the next sweep.
+      await root.removeEntry(directory, { recursive: true }).catch(() => undefined);
+    }
+  });
+}
+
+/** Removes the import directories no tab holds a lock on. */
+async function sweepImports(root: FileSystemDirectoryHandle): Promise<void> {
+  const held = new Set(((await navigator.locks.query()).held ?? []).map((lock) => lock.name));
+  // OPFS directory iteration, typed here: the app's libs may leave out lib.dom.asynciterable.
+  const entries = (root as unknown as { entries(): AsyncIterable<[string, FileSystemHandle]> }).entries();
+  const stale: string[] = [];
+  for await (const [name, handle] of entries) {
+    if (handle.kind === 'directory' && name.startsWith('import-') && !held.has(LOCK_PREFIX + name)) stale.push(name);
+  }
+  for (const name of stale) await root.removeEntry(name, { recursive: true }).catch(() => undefined);
 }
 
 /** A cell's part name, as the server's handler reads it: a block record's tree node, or a pack of small blocks. */
@@ -121,8 +155,17 @@ export class DrawingImportService {
     const { signal } = options;
     const progress = new SparkProgress(importPhases(await importFormatOf(file), file.size));
     options.progress?.(progress);
-    const root = await navigator.storage.getDirectory();
-    const directory = `import-${crypto.randomUUID()}`;
+    return await withImportDirectory((directory) => this.run(key, version, file, directory, progress, signal));
+  }
+
+  private async run(
+    key: string,
+    version: number,
+    file: Blob,
+    directory: string,
+    progress: SparkProgress,
+    signal: AbortSignal | undefined,
+  ): Promise<ImportOutcome> {
     let session: SparkUploadSession<{ generation: string }> | null = null;
     try {
       let started = performance.now();
@@ -142,7 +185,7 @@ export class DrawingImportService {
       progress.finish('cells');
       const workerMs = Math.round(performance.now() - started);
 
-      const folder = await root.getDirectoryHandle(directory);
+      const folder = await (await navigator.storage.getDirectory()).getDirectoryHandle(directory);
       const { parts, head } = await importParts(folder);
       const uploadBytes = parts.reduce((sum, part) => sum + part.blob.size, 0);
 
@@ -176,9 +219,6 @@ export class DrawingImportService {
       // The server drops the parts; a commit that went through before its answer was lost stays (§5.15).
       if (session !== null) await this.sessions.abort(session).catch(() => undefined);
       throw new Error(refusalOf(error));
-    } finally {
-      // A worker stopped mid-way may still hold its files a moment; the directory then goes with the next removal.
-      await root.removeEntry(directory, { recursive: true }).catch(() => undefined);
     }
   }
 }
