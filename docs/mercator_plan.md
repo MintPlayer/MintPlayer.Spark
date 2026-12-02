@@ -814,9 +814,18 @@ on master: #730 (Stage 0), then #732 (Stage 1); a later stage joins it on top (P
   - Not checked: Stop during the worker's reading (not run). Stop during the upload: checked, the session aborted.
   - The DXF worker took 181.9 s against S14's 138.5 s; the cause is not measured.
   - The owner: "Update the PRD/Plan files".
+- 2026-12-02: Stop during the worker's reading, checked on the corpus DWG: "Stopped" 114 ms after the click, nothing on
+  the server, the lock released. The directory stays until the next import sweeps it: the worker still held its files.
+- 2026-12-02: the draw order travels with the entities (PRD §5.15, "The draw order"), records schema 3.
+  - Each entity its block record's draw order names holds its sorter, `$d`: [position, sort handle]. The table keeps
+    only the sorters that cannot travel, at their positions (`$p`). A load merges them by position, as it merges `$k`.
+  - TDD: 5 tests red first (the format, odd sorters, loading by cells, the schema 2 upgrade, the import's parts equal
+    to the whole read); then 14 green in `records.test.ts` and `entitystream.test.ts`, and the schema golden moves to 3.
+    No S4 sample has a draw order, so `testing/draworder.ts` gives one to the first that can hold it.
+  - The corpus DWG again: head 15.6 MB to 1.36 MB (252 chunks, depth 2), its open 16.0 MB in 444 ms to 1.7 MB in
+    58 ms; cells 11.16 to 12.55 MB gzip'd (the sorters); upload 26.8 to 13.9 MB.
 - **NEXT:**
-  - Me: move the draw order out of the head (PRD §5.15, "Open"), then S16's rasters and S17's viewer. The drawing
-    list's upload comes with the drawing list (Stage 1, below).
+  - Me: S16's rasters, then S17's viewer. The drawing list's upload comes with the drawing list (Stage 1, below).
   - The owner: S13 and S14 on a phone, when they're ready.
 
 - **NEXT (2026-12-02, before D33):**
@@ -1061,7 +1070,9 @@ on master: #730 (Stage 0), then #732 (Stage 1); a later stage joins it on top (P
         manifest; `DrawingImportService.import` streams, uploads the OPFS slices as parts and commits;
   - [x] the import measured end to end on the corpus (worker, upload, commit), PRD §5.15: the largest DWG and DXF, read
         back; two defects fixed (the open's synchronous write, OPFS leftovers after a closed tab);
-  - [ ] the draw order (`SortEntitiesTable`) out of the head, which grows with the entities (PRD §5.15, "Open");
+  - [x] the draw order (`SortEntitiesTable`) out of the head, which grew with the entities: each entity holds its sorter
+        (`$d`), as it holds its place (`$k`); records schema 3 with its migration (PRD §5.15, "The draw order"). The
+        corpus DWG's head: 15.6 MB to 1.36 MB;
   - [ ] **S16**, the rasters: colour and layer, drawn in a worker at import and after a save;
   - [ ] **S17**, the viewer by tiles: a raster or vectors per tile, cells loaded for the view, and the OPFS cache.
 - [ ] Point symbols at a fixed screen size, 0.25rem by default and set per style (D16, Q24). Seen on `/lab/render`

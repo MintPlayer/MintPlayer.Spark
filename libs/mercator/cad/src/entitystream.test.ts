@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import {
   BytesSource,
+  DxfWriterConfiguration,
   EntityClasses,
   ImportStream,
   Notification,
@@ -13,7 +14,10 @@ import {
   streamDwg,
   streamDxf,
   travelsWith,
+  writeDxf,
 } from './index';
+import { addDrawOrder } from './testing/draworder';
+import { unzip } from './testing/zip';
 
 type Format = 'dxf' | 'dwg';
 
@@ -102,6 +106,17 @@ function expectSame(bytes: Uint8Array, window = bytes.length, format: Format = '
   return actual;
 }
 
+// The first S4 sample that can hold a draw order (testing/draworder.ts), given one and written as DXF.
+function drawOrderedDxf(odd: boolean): Uint8Array {
+  for (const [, bytes] of [...unzip(readFileSync(join(__dirname, '..', 'conformance', 's4-samples.zip')))].sort(([a], [b]) => (a < b ? -1 : 1))) {
+    const document = readDxf(new Uint8Array(bytes)).document;
+    if (addDrawOrder(document, odd) === null) continue;
+    const written = writeDxf(document, false, new DxfWriterConfiguration()).data;
+    return typeof written === 'string' ? new TextEncoder().encode(written) : written;
+  }
+  throw new Error('No S4 sample has model space entities and a block with entities.');
+}
+
 describe('the stubs\' class table', () => {
   it('finds each class by handle, in any order, widening for large handles and many classes', () => {
     const classes = new EntityClasses();
@@ -166,6 +181,19 @@ describe('an import in two passes (D33)', () => {
       '  0', 'EOF',
     ]);
     expectSame(bytes, 16);
+  });
+
+  // The draw order travels with the entities (D33): each brings its sorter, which the entities pass knows only as it
+  // goes by, and the head's table keeps the rest at their positions.
+  it('reads a draw order: each entity brings its sorter, and the table keeps what cannot travel', () => {
+    for (const odd of [false, true]) {
+      const bytes = drawOrderedDxf(odd);
+      const result = expectSame(bytes, 4096);
+      const travelled = [...result.records.values()].filter((record) => record.includes('"$d"')).length;
+      expect(travelled, odd ? 'odd' : 'plain').toBeGreaterThanOrEqual(3);
+      const table = [...result.records.values()].find((record) => record.includes('"$t":"SortEntitiesTable"'))!;
+      expect(table.includes('"$p"'), odd ? 'odd' : 'plain').toBe(odd);
+    }
   });
 
   const samples = process.env['MERCATOR_S4_SAMPLES'];

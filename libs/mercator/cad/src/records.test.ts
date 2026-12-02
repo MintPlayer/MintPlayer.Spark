@@ -3,13 +3,14 @@ import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import * as library from './index';
 import {
-  ACadVersion, CadDocument, CadObject, DwgWriterConfiguration, DxfWriterConfiguration, readDwg, readDxf, writeDwg,
-  writeDxf,
+  ACadVersion, CadDocument, CadObject, DwgWriterConfiguration, DxfWriterConfiguration, SortEntitiesTable, readDwg, readDxf,
+  writeDwg, writeDxf,
 } from './index';
 import {
   CadRecords, PartialDocument, RecordObject, RecordShapes, RecordValue, describeRecordSchema, fromRecords,
   recordMigrationCount, recordSchema, storedClassName, toRecords, travelsWith,
 } from './records';
+import { addDrawOrder } from './testing/draworder';
 import { unzip } from './testing/zip';
 
 // The Mercator format (docs/mercator_PRD.md D32). The proof: a document goes to records, through JSON, and back, and
@@ -75,6 +76,51 @@ function prove(name: string, read: () => CadDocument, with_: Target[]): string[]
 }
 
 const s4 = () => [...unzip(readFileSync(join(conformance, 's4-samples.zip')))].sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0));
+
+// The first S4 sample that can hold a draw order (testing/draworder.ts), read anew, with one.
+function drawOrdered(odd: boolean): { document: CadDocument; table: SortEntitiesTable } {
+  for (const [, bytes] of s4()) {
+    const document = readDxf(new Uint8Array(bytes)).document;
+    const table = addDrawOrder(document, odd);
+    if (table !== null) return { document, table };
+  }
+  throw new Error('No S4 sample has model space entities and a block with entities.');
+}
+
+// D33: a view loads the head, then the cells it shows, one at a time. Here the drawing's entities go into two cells, by
+// their place; whatever order they load in, the document ends up as a whole load gives it. Returns the stubs it met.
+function loadInCells(name: string, document: CadDocument, failures: string[]): number {
+  let stubbed = 0;
+  const records = fromJson(toJson(toRecords(document)));
+  const cellOf = (handle: string): number => {
+    const entity = travelsWith(records.records, handle);
+    return entity === null ? -1 : (records.records.get(entity)!['$k'] as number) % 2;
+  };
+  const cells: [string, RecordObject][][] = [[], [], []];
+  for (const [handle, record] of records.records) cells[cellOf(handle) + 1].push([handle, record]);
+  for (const order of [[0, 1], [1, 0]]) {
+    const partial = PartialDocument.open({ schema: records.schema, document: records.document, records: new Map(cells[0]) });
+    partial.load(cells[order[0] + 1]);
+    for (const [handle, record] of cells[order[1] + 1]) {
+      if (partial.isLoaded(handle)) failures.push(`${name}: ${handle} loaded before its cell`);
+      const stub = partial.stub(handle);
+      if (stub !== undefined) {
+        stubbed++;
+        if (storedClassName(stub) !== record.$t) failures.push(`${name}: ${handle}'s stub is a ${storedClassName(stub)}`);
+      }
+    }
+    const stubs = cells[order[1] + 1].map(([handle]) => partial.stub(handle));
+    partial.load(cells[order[1] + 1]);
+    cells[order[1] + 1].forEach(([handle], i) => {
+      if (stubs[i] !== undefined && partial.object(handle) !== stubs[i]) failures.push(`${name}: ${handle}'s stub was replaced`);
+    });
+    const loaded = toJson(toRecords(partial.document));
+    if (loaded !== toJson(records)) failures.push(`${name}: cells ${order.join(', ')} end as other records`);
+    const different = difference(write(partial.document, targets[4]), write(fromRecords(fromJson(toJson(records))), targets[4]));
+    if (different !== null) failures.push(`${name}, cells ${order.join(', ')}, as DWG 2018: ${different}`);
+  }
+  return stubbed;
+}
 
 const key = (handle: number): string => handle.toString(16).toUpperCase();
 
@@ -151,43 +197,63 @@ describe('records (D32)', () => {
     expect(crossing).toBeGreaterThan(0);
   });
 
-  // D33: a view loads the head, then the cells it shows, one at a time. Here every sample's entities go into two cells,
-  // by their place; whatever order they load in, the document ends up as a whole load gives it.
+  // D33: every sample, loaded by cells (loadInCells).
   it('loads a head and then cells, holding a stub for what is not loaded yet, and ends as a whole load', () => {
     const failures: string[] = [];
     let stubbed = 0;
-    for (const [name, bytes] of s4()) {
-      const records = fromJson(toJson(toRecords(readDxf(new Uint8Array(bytes)).document)));
-      const cellOf = (handle: string): number => {
-        const entity = travelsWith(records.records, handle);
-        return entity === null ? -1 : (records.records.get(entity)!['$k'] as number) % 2;
-      };
-      const cells: [string, RecordObject][][] = [[], [], []];
-      for (const [handle, record] of records.records) cells[cellOf(handle) + 1].push([handle, record]);
-      for (const order of [[0, 1], [1, 0]]) {
-        const partial = PartialDocument.open({ schema: records.schema, document: records.document, records: new Map(cells[0]) });
-        partial.load(cells[order[0] + 1]);
-        for (const [handle, record] of cells[order[1] + 1]) {
-          if (partial.isLoaded(handle)) failures.push(`${name}: ${handle} loaded before its cell`);
-          const stub = partial.stub(handle);
-          if (stub !== undefined) {
-            stubbed++;
-            if (storedClassName(stub) !== record.$t) failures.push(`${name}: ${handle}'s stub is a ${storedClassName(stub)}`);
-          }
-        }
-        const stubs = cells[order[1] + 1].map(([handle]) => partial.stub(handle));
-        partial.load(cells[order[1] + 1]);
-        cells[order[1] + 1].forEach(([handle], i) => {
-          if (stubs[i] !== undefined && partial.object(handle) !== stubs[i]) failures.push(`${name}: ${handle}'s stub was replaced`);
-        });
-        const loaded = toJson(toRecords(partial.document));
-        if (loaded !== toJson(records)) failures.push(`${name}: cells ${order.join(', ')} end as other records`);
-        const different = difference(write(partial.document, targets[4]), write(fromRecords(fromJson(toJson(records))), targets[4]));
-        if (different !== null) failures.push(`${name}, cells ${order.join(', ')}, as DWG 2018: ${different}`);
-      }
-    }
+    for (const [name, bytes] of s4()) stubbed += loadInCells(name, readDxf(new Uint8Array(bytes)).document, failures);
     expect(failures).toEqual([]);
     expect(stubbed).toBeGreaterThan(0);
+  });
+
+  // D33: a block's draw order (its SORTENTSTABLE) names each of its entities, so in the head it would grow with them.
+  // Each entity holds its sorter instead, as "$d": its position in the table's list and its sort handle.
+  it('stores a block\'s draw order with its entities: each holds its sorter, and the table none', () => {
+    const { document, table } = drawOrdered(false);
+    const records = toRecords(document).records;
+    expect(records.get(key(table.handle))!['sorters']).toBeUndefined();
+    expect(records.get(key(table.handle))!['$p']).toBeUndefined();
+    table.sorters.forEach((sorter, i) => expect(records.get(key(sorter.entity.handle))!['$d']).toEqual([i, sorter.sortHandle]));
+    expect(prove('a draw order', () => drawOrdered(false).document, targets)).toEqual([]);
+  });
+
+  it('keeps the sorters that cannot travel in the table, at their positions', () => {
+    const { document, table } = drawOrdered(true);
+    const stored = toRecords(document).records.get(key(table.handle))!;
+    // The second sorter naming model space's first entity, and the one naming another block's entity.
+    expect((stored['sorters'] as RecordValue[]).length).toBe(2);
+    expect(stored['$p']).toEqual([3, table.sorters.length - 1]);
+    expect(prove('an odd draw order', () => drawOrdered(true).document, targets)).toEqual([]);
+  });
+
+  it('loads a draw order cell by cell, each sorter at its position', () => {
+    const failures: string[] = [];
+    for (const odd of [false, true]) loadInCells(odd ? 'an odd draw order' : 'a draw order', drawOrdered(odd).document, failures);
+    expect(failures).toEqual([]);
+  });
+
+  // Schema 2 kept every sorter in the table: its records load the same.
+  it('upgrades schema 2 records: a draw order listed every sorter', () => {
+    const failures: string[] = [];
+    for (const odd of [false, true]) {
+      const current = toJson(toRecords(drawOrdered(odd).document));
+      const old = fromJson(current);
+      old.schema = 2;
+      const table = [...old.records.values()].find((record) => record.$t === 'SortEntitiesTable')!;
+      const stayed = (table['sorters'] as RecordValue[] | undefined) ?? [];
+      const positions = (table['$p'] as number[] | undefined) ?? stayed.map((_, i) => i);
+      const sorters: [number, RecordValue][] = stayed.map((sorter, i) => [positions[i], sorter]);
+      for (const [handle, record] of old.records) {
+        const travelled = record['$d'] as [number, number] | undefined;
+        if (travelled === undefined) continue;
+        sorters.push([travelled[0], { $t: 'Sorter', entity: { $h: handle, $t: record.$t }, sortHandle: travelled[1] }]);
+        delete record['$d'];
+      }
+      table['sorters'] = sorters.sort(([a], [b]) => a - b).map(([, sorter]) => sorter);
+      delete table['$p'];
+      if (toJson(toRecords(fromRecords(old))) !== current) failures.push(odd ? 'odd' : 'plain');
+    }
+    expect(failures).toEqual([]);
   });
 
   // Schema 1 (D32) listed each block record's entities and named no reference's class: its records load the same.

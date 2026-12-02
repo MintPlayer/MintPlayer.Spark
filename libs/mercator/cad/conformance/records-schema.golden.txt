@@ -1,4 +1,4 @@
-schema 2
+schema 3
 AcdbPlaceHolder
   handle = 0
   owner = null
@@ -2155,7 +2155,7 @@ SortEntitiesTable
   extendedData = null
   name = "ACAD_SORTENTS"
   blockOwner = null
-  sorters = []
+  sorters (of a block's draw order, only those that cannot travel, at $p: each entity holds its own, $d)
 Sorter
   entity = {"$u":true}
   sortHandle = {"$u":true}

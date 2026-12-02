@@ -11,6 +11,11 @@
 //   {"$o": members}.
 // - A block record stores no list of its entities (D33: they are spread over cells). Each entity in it holds its place
 //   in that list as "$k", and a load rebuilds the list from the entities it has, in that order.
+// - A block record's draw order (the SORTENTSTABLE its extension dictionary holds as ACAD_SORTENTS, whose block is that
+//   record) names its entities, so it travels with them too (D33): each entity it names holds its sorter as
+//   "$d": [position in the table's list, sort handle], and a load rebuilds the list in that order. The table keeps the
+//   sorters that cannot travel: a second one naming an entity, and one naming no entity of its block. When any sorter
+//   travels, "$p" lists the positions of those it keeps.
 // - A reference that can lead out of the cell of the record holding it (D33) names its target's class too:
 //   {"$h", "$t"}. That is a reference to an entity or to what an entity owns, unless the holder owns the target or the
 //   target owns the holder; an owner member never names it. A partial document holds a stub of that class until the
@@ -33,9 +38,10 @@ import { Block, BlockEnd, BlockRecord } from './generated/blocks/blockrecord';
 import { CadObject } from './generated/cadobject';
 import { CadDocument } from './generated/document';
 import { Entity } from './generated/entities/entity';
+import { SortEntitiesTable, Sorter, sortEntitiesTableEntryName } from './generated/objects/smallobjects';
 
 /** The records' schema; see the migrations below. */
-export const recordSchema = 2;
+export const recordSchema = 3;
 
 /** A JSON value in a record. */
 export type RecordValue = null | boolean | number | string | RecordValue[] | { [key: string]: RecordValue };
@@ -114,7 +120,53 @@ const migrations: ((records: CadRecords) => void)[] = [
       for (const [member, value] of Object.entries(record)) if (member !== 'owner') name(key, value);
     }
   },
+  // 2 → 3 (D33): a block record's draw order travels with its entities, each holding its sorter as "$d".
+  (records) => {
+    const all = records.records;
+    for (const [blockKey, block] of all) {
+      if (block.$t !== 'BlockRecord') continue;
+      const tableKey = dictionaryEntry(all.get(referenceKey(block['xDictionary']) ?? ''), sortEntitiesTableEntryName);
+      const table = all.get(tableKey ?? '');
+      const sorters = table?.['sorters'];
+      if (table?.$t !== 'SortEntitiesTable' || referenceKey(table['blockOwner']) !== blockKey || !Array.isArray(sorters)) continue;
+      const named = new Set<string>();
+      const stayed: RecordValue[] = [];
+      const positions: number[] = [];
+      sorters.forEach((sorter, position) => {
+        const members = sorter as { [key: string]: RecordValue };
+        const entityKey = referenceKey(members['entity']) ?? '';
+        const entity = all.get(entityKey);
+        const first = !named.has(entityKey);
+        named.add(entityKey);
+        if (first && entityKey !== '0' && entity !== undefined && typeof entity['$k'] === 'number'
+          && referenceKey(entity['owner']) === blockKey) {
+          entity['$d'] = [position, members['sortHandle']];
+        } else {
+          stayed.push(sorter);
+          positions.push(position);
+        }
+      });
+      if (stayed.length === sorters.length) continue;
+      if (stayed.length === 0) {
+        delete table['sorters'];
+      } else {
+        table['sorters'] = stayed;
+        table['$p'] = positions;
+      }
+    }
+  },
 ];
+
+// The handle a stored dictionary holds under a name, if it holds one.
+function dictionaryEntry(dictionary: RecordObject | undefined, name: string): string | undefined {
+  const entries = dictionary?.['byName'];
+  if (entries === null || typeof entries !== 'object' || Array.isArray(entries) || !Array.isArray(entries['$m'])) return undefined;
+  for (const pair of entries['$m']) {
+    const [key, entry] = pair as [RecordValue, { [key: string]: RecordValue }];
+    if (typeof key === 'string' && key.toUpperCase() === name.toUpperCase()) return referenceKey(entry?.['value']);
+  }
+  return undefined;
+}
 
 /** The number of migrations; the schema test checks there is one for every move of recordSchema. */
 export const recordMigrationCount = (): number => migrations.length;
@@ -263,6 +315,7 @@ export class PartialDocument {
   private readonly objects = new Map<string, CadObject>();
   private readonly stubs = new Set<string>();
   private readonly places = new WeakMap<CadObject, number>();
+  private readonly sorterPlaces = new WeakMap<Sorter, number>();
   private readonly decoding = new Decoding(this.objects, this.stubs);
   private loadedDocument: CadDocument | null = null;
 
@@ -306,6 +359,7 @@ export class PartialDocument {
     }
     for (const [object, record] of loaded) this.decoding.fill(object, record, true);
     this.place(loaded);
+    this.order(loaded);
   }
 
   // Adds each loaded entity to its block record's list, at its place, merging with what is there.
@@ -324,18 +378,34 @@ export class PartialDocument {
       joined.push(object);
     }
     const placeOf = (entity: Entity): number => this.places.get(entity) ?? -1;
-    for (const [block, joined] of joining) {
-      joined.sort((a, b) => placeOf(a) - placeOf(b));
-      const current = block.entities;
-      const merged: Entity[] = new Array(current.length + joined.length);
-      let i = 0;
-      let j = 0;
-      let k = 0;
-      while (i < current.length && j < joined.length) merged[k++] = placeOf(current[i]) <= placeOf(joined[j]) ? current[i++] : joined[j++];
-      while (i < current.length) merged[k++] = current[i++];
-      while (j < joined.length) merged[k++] = joined[j++];
-      block.entities = merged;
+    for (const [block, joined] of joining) block.entities = merge(block.entities, joined, placeOf);
+  }
+
+  // Adds each loaded entity's sorter to its block record's draw order, at its position, merging with what is there. A
+  // draw order's own sorters, the ones that could not travel, stand where its "$p" says, or in list order.
+  private order(loaded: [CadObject, RecordObject][]): void {
+    for (const [object, record] of loaded) {
+      if (!(object instanceof SortEntitiesTable)) continue;
+      const positions = record['$p'];
+      object.sorters.forEach((sorter, i) => this.sorterPlaces.set(sorter, Array.isArray(positions) ? (positions[i] as number) : i));
     }
+    const joining = new Map<SortEntitiesTable, Sorter[]>();
+    for (const [object, record] of loaded) {
+      const stored = record['$d'];
+      if (stored === undefined) continue;
+      const block = object.owner;
+      const table = object instanceof Entity && block instanceof BlockRecord ? drawOrderOf(block) : null;
+      if (table === null || !Array.isArray(stored) || typeof stored[0] !== 'number' || typeof stored[1] !== 'number') {
+        throw new Error(`Record ${handleKey(object.handle)} has a sorter, but its block record has no draw order.`);
+      }
+      const sorter = new Sorter(object as Entity, stored[1]);
+      this.sorterPlaces.set(sorter, stored[0]);
+      let joined = joining.get(table);
+      if (joined === undefined) joining.set(table, (joined = []));
+      joined.push(sorter);
+    }
+    const placeOf = (sorter: Sorter): number => this.sorterPlaces.get(sorter) ?? -1;
+    for (const [table, joined] of joining) table.sorters = merge(table.sorters, joined, placeOf);
   }
 
   /** Whether the handle's record has loaded. */
@@ -357,6 +427,19 @@ export class PartialDocument {
   stubbed(): string | undefined {
     return this.stubs.values().next().value;
   }
+}
+
+// A list in place order with `joined` merged in, sorted first. Equal places keep the list's item first.
+function merge<T>(current: T[], joined: T[], placeOf: (item: T) => number): T[] {
+  joined.sort((a, b) => placeOf(a) - placeOf(b));
+  const merged: T[] = new Array(current.length + joined.length);
+  let i = 0;
+  let j = 0;
+  let k = 0;
+  while (i < current.length && j < joined.length) merged[k++] = placeOf(current[i]) <= placeOf(joined[j]) ? current[i++] : joined[j++];
+  while (i < current.length) merged[k++] = current[i++];
+  while (j < joined.length) merged[k++] = joined[j++];
+  return merged;
 }
 
 /**
@@ -423,6 +506,10 @@ export function describeRecordSchema(others: Iterable<string>, variants: Iterabl
         lines.push('  entities (not stored: each entity holds its place, $k)');
         continue;
       }
+      if (name === 'SortEntitiesTable' && member === 'sorters') {
+        lines.push('  sorters (of a block\'s draw order, only those that cannot travel, at $p: each entity holds its own, $d)');
+        continue;
+      }
       const value = type.defaults.get(member)!;
       lines.push(`  ${member}${value === varies ? ' (varies)' : ` = ${JSON.stringify(value)}`}`);
     }
@@ -455,11 +542,52 @@ function isAbstract(stored: StoredClass): boolean {
 const handleKey = (handle: number): string => handle.toString(16).toUpperCase();
 
 // A part of a document that an import encodes on its own (D33): which referred objects are its records, where its
-// entity stands, and what it refers to outside itself.
+// entity stands and the sorter it holds, which sorters of a draw order travelled, and what it refers to outside itself.
 interface Part {
   admits(object: CadObject): boolean;
   placeOf(object: CadObject): number | undefined;
+  sorterOf(object: CadObject): [position: number, sortHandle: number] | undefined;
+  travelled(table: SortEntitiesTable): ReadonlySet<number>;
   outside(object: CadObject): void;
+}
+
+const nothingTravelled: ReadonlySet<number> = new Set();
+
+/** A block record's draw order: the SORTENTSTABLE its extension dictionary holds, if that table is the record's. */
+function drawOrderOf(block: BlockRecord): SortEntitiesTable | null {
+  const table = block.xDictionary?.get(sortEntitiesTableEntryName) ?? null;
+  return table instanceof SortEntitiesTable && sameObject(table.blockOwner, block) ? table : null;
+}
+
+/**
+ * Each table's first sorter by its entity's handle, built when first asked for. Only the first sorter naming an entity
+ * travels with it; a handle of 0 (an object no document has numbered yet) travels with none.
+ */
+class FirstSorters {
+  private readonly byTable = new WeakMap<SortEntitiesTable, Map<number, number>>();
+
+  of(table: SortEntitiesTable): Map<number, number> {
+    let first = this.byTable.get(table);
+    if (first === undefined) {
+      first = new Map();
+      table.sorters.forEach((sorter, position) => {
+        const handle = sorter.entity?.handle ?? 0;
+        if (handle !== 0 && !first!.has(handle)) first!.set(handle, position);
+      });
+      this.byTable.set(table, first);
+    }
+    return first;
+  }
+
+  /** The sorter an entity at a place in its block record holds: the first naming it in the record's draw order. */
+  sorterOf(entity: Entity, hasPlace: boolean): [position: number, sortHandle: number] | undefined {
+    const block = entity.owner;
+    if (!hasPlace || !(block instanceof BlockRecord)) return undefined;
+    const table = drawOrderOf(block);
+    if (table === null) return undefined;
+    const position = this.of(table).get(entity.handle);
+    return position === undefined ? undefined : [position, table.sorters[position].sortHandle];
+  }
 }
 
 // Whether two references name one object: the same object, or the same handle. An import's head pass builds what an
@@ -486,6 +614,9 @@ function inHead(object: CadObject): boolean {
 export class PartEncoder {
   // The head's objects that entities referred to, which the head stores even where no head member reaches them.
   private readonly reached = new Map<string, CadObject>();
+  private readonly firsts = new FirstSorters();
+  // Each draw order's sorters that went by with their entities, by position: the head's table keeps the rest.
+  private readonly claimed = new Map<SortEntitiesTable, Set<number>>();
 
   constructor(private readonly shapes?: RecordShapes) {}
 
@@ -509,6 +640,18 @@ export class PartEncoder {
         return false;
       },
       placeOf: (object) => (object === entity ? place : undefined),
+      sorterOf: (object) => {
+        if (object !== entity) return undefined;
+        const sorter = this.firsts.sorterOf(entity, true);
+        if (sorter !== undefined) {
+          const table = drawOrderOf(entity.owner as BlockRecord)!;
+          let claimed = this.claimed.get(table);
+          if (claimed === undefined) this.claimed.set(table, (claimed = new Set()));
+          claimed.add(sorter[0]);
+        }
+        return sorter;
+      },
+      travelled: () => nothingTravelled,
       outside: (object) => {
         if (object.handle !== 0 && inHead(object)) this.reached.set(handleKey(object.handle), object);
       },
@@ -524,7 +667,13 @@ export class PartEncoder {
 
   /** The head: the document's own members, and every record of the head that they or the entities reach. */
   head(document: CadDocument): EncodedRecords {
-    const context = new Encoding(true, this.shapes, { admits: inHead, placeOf: () => undefined, outside: () => undefined });
+    const context = new Encoding(true, this.shapes, {
+      admits: inHead,
+      placeOf: () => undefined,
+      sorterOf: () => undefined,
+      travelled: (table) => this.claimed.get(table) ?? nothingTravelled,
+      outside: () => undefined,
+    });
     const head = context.encode(document) as RecordObject;
     // Checked again: an entity may have referred to an object before the object's owner, an entity met later, was
     // built (an extension dictionary takes its owner from the entity's build).
@@ -558,6 +707,9 @@ class Encoding {
   private member = '';
   // Each block record's entities by their place, built when the first of them is encoded.
   private readonly places = new Map<BlockRecord, Map<CadObject, number>>();
+  private readonly firsts = new FirstSorters();
+  // Each draw order's sorters that travel with their entities, by position.
+  private readonly travelledBy = new Map<SortEntitiesTable, ReadonlySet<number>>();
 
   // collect: an object with a handle becomes a record, and one without is stored in place. Defaults are encoded without
   // it: their objects are new ones, with handle 0, which no document holds, and each stands as {"$h": "0"}. A stored
@@ -633,9 +785,12 @@ class Encoding {
       this.holder = value as CadObject;
       const place = this.part !== undefined ? this.part.placeOf(value as CadObject) : this.placeOf(value as CadObject);
       if (place !== undefined) result['$k'] = place;
+      const sorter = this.part !== undefined ? this.part.sorterOf(value as CadObject) : this.sorterOf(value as CadObject);
+      if (sorter !== undefined) result['$d'] = sorter;
     }
     const members = value as Record<string, unknown>;
     const isBlock = value instanceof BlockRecord;
+    const isDrawOrder = isRecord && value instanceof SortEntitiesTable;
     for (const member of Object.keys(value)) {
       if (isRecord && member === 'handle') continue;
       // A block record's entities are records of their own, each with its place, but no record lists them.
@@ -644,6 +799,20 @@ class Encoding {
         continue;
       }
       if (isRecord) this.member = member;
+      // A draw order keeps the sorters that did not travel with their entities, and where they stand.
+      if (isDrawOrder && member === 'sorters') {
+        const table = value as SortEntitiesTable;
+        const travelled = this.part !== undefined ? this.part.travelled(table) : this.travelled(table);
+        if (travelled.size > 0) {
+          const positions: number[] = [];
+          const stayed = table.sorters.filter((_, position) => !travelled.has(position) && positions.push(position) > 0);
+          if (stayed.length > 0) {
+            result['sorters'] = this.encode(stayed);
+            result['$p'] = positions;
+          }
+          continue;
+        }
+      }
       const fallback = stored.defaults.get(member);
       if (fallback === undefined && !stored.members!.has(member)) {
         throw new Error(`A ${stored.name} has a member its constructor does not set: ${member}.`);
@@ -706,6 +875,26 @@ class Encoding {
     }
     return places.get(object);
   }
+
+  // The sorter an entity at its place holds: the first its block record's draw order has for it.
+  private sorterOf(object: CadObject): [position: number, sortHandle: number] | undefined {
+    return object instanceof Entity ? this.firsts.sorterOf(object, this.placeOf(object) !== undefined) : undefined;
+  }
+
+  // The positions of a draw order's sorters that travel: each the one its entity holds, its block record's own.
+  private travelled(table: SortEntitiesTable): ReadonlySet<number> {
+    let travelled = this.travelledBy.get(table);
+    if (travelled === undefined) {
+      const positions = new Set<number>();
+      for (const position of this.firsts.of(table).values()) {
+        const entity = table.sorters[position].entity;
+        const block = entity.owner;
+        if (block instanceof BlockRecord && drawOrderOf(block) === table && this.sorterOf(entity)?.[0] === position) positions.add(position);
+      }
+      this.travelledBy.set(table, (travelled = positions));
+    }
+    return travelled;
+  }
 }
 
 class Decoding {
@@ -757,7 +946,7 @@ class Decoding {
     const stored = storedClassOf(object);
     const members = object as Record<string, unknown>;
     for (const member of Object.keys(record)) {
-      if (member === '$t' || (isRecord && member === '$k')) continue;
+      if (member === '$t' || (isRecord && (member === '$k' || member === '$d' || member === '$p'))) continue;
       if (!stored.members!.has(member) || (isRecord && member === 'handle')) {
         throw new Error(`A stored ${stored.name} has a member the library does not: ${member}. A migration is missing.`);
       }
