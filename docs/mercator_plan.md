@@ -704,7 +704,27 @@ the stage (D25).
     exactly #736's diff (compared byte for byte); `DrawingServiceTests` 38 of 38 on the rebased branch.
   - In the browser (dev, account `demo`, 6 drawings, quota 5): "My drawings" shows the warning alert and no New;
     `/po/drawing/new` by its address shows the same warning above the form.
+- 2026-12-02: the import worker, its gate, and drawings of any size (D33; PRD §5.10).
+  - Built (`2f0d2a92d`): `content.ts` in the library (format detection, the import body's lines, gzip as a stream,
+    GET's chunks back to records), the app's `import.worker.ts` and `DrawingImportService`, and `/lab/import`, which
+    measures an import into a new drawing. `content.test.ts`: every S4 sample through the body and back writes the
+    same bytes.
+  - The gate, measured (PRD §5.10): S13's 100k DWG imports in 7 s with a 127 MB heap. S13's 1M DWG peaks at 1.25 GB,
+    and the corpus's largest DXF (818 MB, 6.85M entities) at 2.7 GB. Both were refused by the 1M-record quota. A
+    103 MB DXF was refused because its model space's block record lists every entity: one record of 12.9 MB.
+    `/lab/import` now reports a refusal beside the worker's numbers.
+  - The owner: no cap on a drawing at all; large drawings upload and open, and the view rasterizes what it can't
+    draw (Q29, Q30). That is D33: cells, stored rasters, a streaming import, a view that loads what it shows. Its
+    spikes are S14–S17, and the Stage 1 list below now follows it.
+  - A culture defect in the quota message ("1.000.000", the machine's culture in an English sentence) goes away with
+    the quota, so its fix was dropped before it ran.
 - **NEXT:**
+  - Me: D33, in the Stage 1 order below: S15 on the corpus, the records' changes, rendering the library's classes
+    (with entity boxes), S14's streaming import, the server's cells and sessions (and the caps' code goes), S16's
+    rasters, and S17's viewer.
+  - The owner: S13 and S14 on a phone, when they're ready.
+
+- **NEXT (2026-12-02, before D33):**
   - ~~Me: decide the header repair from the counts (above), with the owner.~~ Repair on import (owner). The written
     files' golden regenerated (231 lines); `.gitattributes`/`.editorconfig` give `libs/mercator/cad/conformance` its
     LF and binary rules (the zip's had stayed on its old folder). The export-side S4 findings are superseded (PRD
@@ -896,28 +916,41 @@ the stage (D25).
       `IndependentAuditTests` and `audit.py`, which run in the App suites job with no new job. They found TRACE read as
       SOLID and the R2004+ section page amount 2 short, both fixed. The PDF underlay's silent 0x40 is known and open
       (PRD §5.8).
-- [ ] Import in the browser (a Web Worker); a large import goes up as one gzip'd replace, and the server caps the
-      decompressed size (D13). Since D32 (owner, 2026-12-02) the model is the CAD library's:
+- [x] Import in the browser (a Web Worker); a large import goes up as one gzip'd replace, and the server caps the
+      decompressed size (D13). Since D32 (owner, 2026-12-02) the model is the CAD library's. *Replaced by D33's
+      streaming import below; the steps that led to it:*
   - [x] the records (`libs/mercator/cad/src/records.ts`): the document to records and back by reflection, with the
         schema golden. Proof: the twins, S4 and the real-survey corpus written from both, byte for byte (D32). Done
         (log 2026-12-02, "the records"; PRD §5.9);
   - [x] the server: content on records, keyed by handle, chunked by the handle's hash; a replace streams through gzip
         and stops past the decompressed cap (D13, D29). Done (log 2026-12-02, "the records"; PRD §5.9);
-  - [ ] the import worker: a file to a `CadDocument`, to records, to one gzip'd PUT. The speed and memory gate: DXF
-        reads at 7–9 MB/s today, so a 780 MB DXF takes ~100 s and several GB;
+  - [x] the import worker: a file to a `CadDocument`, to records, to one gzip'd PUT. The speed and memory gate: DXF
+        reads at 7–9 MB/s today, so a 780 MB DXF takes ~100 s and several GB. Built and measured (log 2026-12-02;
+        PRD §5.10): fast enough, but its memory grows with the file and the caps refused the large drawings, so D33
+        replaces it below;
+- [ ] **Drawings of any size (D33; owner, Q29–Q30)**, in this order:
+  - [ ] **S15**, cells on the corpus: C, the tree's shape, the head and how much of it is per entity, the references
+        that cross cells;
+  - [ ] the records: no entity list in a block record (each entity has its owner and an order key), typed references
+        out of a cell, and partial documents with stubs filled in place;
   - [ ] `libs/mercator/core`'s `model.ts`, `ops.ts` and `synthetic.ts` go. The render and snap libraries and the lab
-        pages move onto the library's classes.
-- [ ] Render every common entity type (PRD §6, Stage 1).
+        pages move onto the library's classes, and every common entity type renders (PRD §6, Stage 1), with its box;
+  - [ ] **S14**, the streaming import: the readers on a slice source with 53-bit positions, and the worker's spool,
+        tree and cells in OPFS;
+  - [ ] the server: cells as gzip'd attachments, the index, import sessions with a commit, saves by cell. The caps
+        on a drawing and their code go: the record quota, the import cap, the chunk cap, and the one-`PUT` replace;
+  - [ ] **S16**, the rasters: colour and layer, drawn in a worker at import and after a save;
+  - [ ] **S17**, the viewer by tiles: a raster or vectors per tile, cells loaded for the view, and the OPFS cache.
 - [ ] Point symbols at a fixed screen size, 0.25rem by default and set per style (D16, Q24). Seen on `/lab/render`
       (2026-11-29): the whole 1M drawing read as one solid field. At 0.25rem it is still dense, and that is accepted.
-- [ ] Frame gate: p95 ≤ 16.7 ms at every zoom for a 100k-entity drawing on desktop; 1M best-effort (D16, Q25).
+- [ ] Frame gate: p95 ≤ 16.7 ms at every zoom on desktop, at any size (D16, Q25, D33).
 - [ ] The lab routes only in dev builds, with a test that the production build leaves them out (D31).
 - [ ] Layers panel, navigation, named views, model space and layouts.
 - [ ] Measuring tools and object snaps.
 - [ ] CRS display and live coordinate readout (D20).
-- [ ] Drawing list, upload, quotas, IndexedDB cache; only the owner opens a drawing (D26).
-- [ ] S3 carry-over: the load time from IndexedDB (target under 5 s on desktop), and a 1M-entity replace through the
-      gzip'd upload (D13).
+- [ ] Drawing list, upload, quotas, the cache of cells and rasters; only the owner opens a drawing (D26, D33).
+- [x] ~~S3 carry-over: the load time from IndexedDB (target under 5 s on desktop), and a 1M-entity replace through the
+      gzip'd upload (D13).~~ Superseded by S14 and S17 (D33).
 - [ ] Privacy policy, terms with a liability disclaimer, deletion of an account with its drawings (D26).
 - [ ] Opt-in "this file didn't open right" report: consent, deleted after 30 days, admin only (Q13).
 - [ ] Touch navigation and the loupe (D5).

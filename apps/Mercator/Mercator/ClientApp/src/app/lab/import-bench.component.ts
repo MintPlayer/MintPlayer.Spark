@@ -73,14 +73,18 @@ export default class ImportBenchComponent {
       const prepared = await this.imports.prepare(bytes, created.version);
       this.status.set(`Uploading ${(prepared.bodyBytes / 1e6).toFixed(1)} MB`);
       started = performance.now();
-      const version = await this.imports.upload(key, prepared.body);
+      // A refusal (a quota) still leaves the worker's measurements worth reporting.
+      const upload = await this.imports.upload(key, prepared.body).then(
+        (version) => ({ version, uploadError: null }),
+        (error: unknown) => ({ version: null, uploadError: error instanceof Error ? error.message : String(error) }),
+      );
       const uploadMs = Math.round(performance.now() - started);
 
       const { body: _body, ...measured } = prepared;
-      const result = { fileBytes, loadMs, ...measured, uploadMs, version, kept: this.keep ? key : null, userAgent: navigator.userAgent };
+      const result = { fileBytes, loadMs, ...measured, uploadMs, ...upload, kept: this.keep ? key : null, userAgent: navigator.userAgent };
       this.result.set(result);
       (window as unknown as { __importResult?: unknown }).__importResult = result;
-      this.status.set('Done');
+      this.status.set(upload.uploadError ? 'Refused' : 'Done');
     } catch (error) {
       const result = { ok: false, error: error instanceof Error ? error.message : String(error) };
       this.result.set(result);
