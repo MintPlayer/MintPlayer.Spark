@@ -1,7 +1,9 @@
 import type { Draft, Similarity } from '@mintplayer/mercator-cad';
 import { angleOf, distance, ellipseOutline, GEOMETRY_TOLERANCE, normalize, parsePointEntry, polar, splineOutline, sub, type Segment, type TangentCurve, type Vec2 } from '@mintplayer/mercator-core';
+import type { GripMove } from './grips';
 import type { KernelOp } from './kernel-edits';
 import type { MeasureContext, MeasureCursor } from './measure-tool';
+import type { PropertyChange, QuickSelectQuery } from './properties';
 import type { SelectedEntity, SelectionSet } from './selection';
 import type { SnapKind, SnapOptions } from './snap-index';
 import { resolveCursor, snapOverride, type ResolvedCursor } from './tracking';
@@ -97,19 +99,45 @@ export interface PickedObject {
 /** A command's request for the objects it changes (§5.37): picks, windows and crossings until Enter. */
 export interface SelectRequest {
   readonly prompt: string;
+  /** One entity, picked (MATCHPROP's source): a click answers at once, and a window does nothing (§5.38). */
+  readonly single?: boolean;
+  /** Ignores the selection made before the command, and lets go of it (MATCHPROP's prompts). */
+  readonly fresh?: boolean;
+}
+
+/** A command's request for a form the page shows (QSELECT's dialog): answered by `submit`, null when it is dismissed. */
+export interface DialogRequest {
+  readonly prompt: string;
+  /** Which form: the page names it. */
+  readonly dialog: string;
+}
+
+/** How a quick select's result joins the selection (§5.38). */
+export type QuickSelectMode = 'replace' | 'add' | 'exclude';
+
+/** What a quick select asks of the page: the query, and how its result joins the selection. */
+export interface QuickSelectRequest {
+  readonly query: QuickSelectQuery;
+  readonly mode: QuickSelectMode;
 }
 
 /**
  * What a modify command does to the entities it took (§5.37): erase them, or transform them by a similarity (M5b), in
- * place or, with `copy`, as copies beside them; or a kernel tool (M5c: offset, trim, extend, fillet, break, join, explode).
+ * place or, with `copy`, as copies beside them; or a kernel tool (M5c: offset, trim, extend, fillet, break, join,
+ * explode). A grip edit (§5.38) moves grips of the entities to points, each grip found by where it is; `copy` leaves
+ * the entities and stretches copies. `properties` sets the panel's rows on each; `match` gives each the general
+ * properties of the source entity.
  */
 export type Modification =
   | { readonly kind: 'erase' }
   | { readonly kind: 'transform'; readonly matrix: Similarity; readonly copy: boolean }
-  | { readonly kind: 'kernel'; readonly op: KernelOp };
+  | { readonly kind: 'kernel'; readonly op: KernelOp }
+  | { readonly kind: 'grip'; readonly grips: readonly GripMove[]; readonly copy: boolean }
+  | { readonly kind: 'properties'; readonly changes: readonly PropertyChange[] }
+  | { readonly kind: 'match'; readonly source: SelectedEntity };
 
 /** What a prompt asks for: the request the page shows and answers, whichever `CommandIo` method made it. */
-export type RequestKind = 'point' | 'distance' | 'angle' | 'count' | 'choice' | 'object' | 'select';
+export type RequestKind = 'point' | 'distance' | 'angle' | 'count' | 'choice' | 'object' | 'select' | 'dialog';
 
 export interface CommandRequest {
   readonly kind: RequestKind;
@@ -124,6 +152,10 @@ export interface CommandRequest {
   readonly preview?: (cursor: Vec2) => readonly Draft[];
   readonly constrain?: (point: Vec2) => Vec2;
   readonly turn?: boolean;
+  /** A select prompt: see {@link SelectRequest}. */
+  readonly single?: boolean;
+  /** A dialog prompt: the form's name. */
+  readonly dialog?: string;
 }
 
 /** A point (picked at the snap, or typed), an option chosen, or null for Enter. */
@@ -167,6 +199,10 @@ export interface CommandIo {
    * windowed and crossed at the prompt until Enter, empty when nothing was. The selection is let go either way.
    */
   select(request: SelectRequest): Promise<SelectedEntity[]>;
+  /** A form the page shows (§5.38): its answer, or null when it is dismissed. */
+  dialog<T>(request: DialogRequest): Promise<T | null>;
+  /** Selects by a query over the entities drawn as vectors (§5.38); how many it found. */
+  quickSelect(request: QuickSelectRequest): Promise<number>;
   /**
    * Adds entities as one undoable command (D12, §5.33). `end` is where the next continuation starts; by default the
    * last draft's end, which a clockwise arc (drawn as its counter-clockwise draft) has to give itself.
@@ -199,6 +235,8 @@ export interface CommandHost {
   outlines?(entities: readonly SelectedEntity[]): readonly Draft[];
   /** The curves near an entity as kernel segments (M5c); none without it. */
   edgesNear?(entity: SelectedEntity): readonly Segment[];
+  /** Quick select (§5.38): the page asks the worker, changes its selection, and says how many it found; 0 without it. */
+  quickSelect?(request: QuickSelectRequest): Promise<number>;
   undo(): void;
   changed(): void;
   last: DraftEnd | null;
@@ -275,14 +313,18 @@ export class CommandSession {
       choice: (request) => ask({ ...request, kind: 'choice' }),
       object: (request) => ask({ ...request, kind: 'object' }),
       select: (request) => {
+        // A source or a fresh gathering ignores what was selected before, and lets go of it (§5.38).
+        if (request.single === true || request.fresh === true) host.selection.clear();
         // Noun-verb: what was selected before the command.
-        if (host.selection.size > 0 && !this.done) {
+        else if (host.selection.size > 0 && !this.done) {
           const entities = host.selection.entities();
           host.selection.clear();
           return Promise.resolve(entities);
         }
         return ask({ ...request, kind: 'select', enter: true });
       },
+      dialog: <T>(request: DialogRequest) => ask<T | null>({ ...request, kind: 'dialog' }),
+      quickSelect: (request) => host.quickSelect?.(request) ?? Promise.resolve(0),
       draw: (name, drafts, end) => {
         host.draw(name, drafts);
         const last = drafts.length === 0 ? null : draftEnd(drafts[drafts.length - 1]);
@@ -340,12 +382,20 @@ export class CommandSession {
         if (picked !== null) this.respond({ ...picked, shift: remove });
         return;
       }
-      case 'select':
+      case 'select': {
+        if (request.single === true) {
+          // One entity, at once; a click on nothing waits (§5.38).
+          const picked = context.snaps.pickEntity(world, context.radius, context.drawn, context.hidden, context.edits);
+          if (picked !== null) this.respond([picked]);
+          return;
+        }
         this.host.selection.click(world, context, remove);
         this.host.changed();
         return;
+      }
       case 'count':
       case 'choice':
+      case 'dialog':
         return;
       default:
         this.respondPoint(request, this.locate(world, context).point);
@@ -358,6 +408,8 @@ export class CommandSession {
    */
   drag(from: Vec2, to: Vec2, context: MeasureContext, remove = false): boolean {
     if (this.request?.kind !== 'select') return false;
+    // A source is picked, not windowed (§5.38).
+    if (this.request.single === true) return true;
     this.host.selection.drag(from, to, context, remove);
     this.host.changed();
     return true;
@@ -368,11 +420,13 @@ export class CommandSession {
     const request = this.request;
     if (request === null) return false;
     if (request.kind === 'select') {
-      const entities = this.host.selection.entities();
+      const entities = request.single === true ? [] : this.host.selection.entities();
       this.host.selection.clear();
       this.respond(entities);
       return true;
     }
+    // A form is answered by its own buttons, not by Enter on the command line (§5.38).
+    if (request.kind === 'dialog') return false;
     if (request.default !== undefined) {
       this.respond(request.default);
       return true;
@@ -410,6 +464,7 @@ export class CommandSession {
       case 'choice':
       case 'object':
       case 'select':
+      case 'dialog':
         return false;
       case 'count': {
         const n = /^\d+$/.test(t) ? Number(t) : NaN;
@@ -438,6 +493,13 @@ export class CommandSession {
     const point = parsePointEntry(t, { last: request.from ?? null, cursor: this.cursor?.point ?? null, angle });
     if (point === null) return false;
     this.respondPoint(request, point);
+    return true;
+  }
+
+  /** The form's answer (§5.38), or null when it is dismissed; false when no form is asked. */
+  submit(value: unknown): boolean {
+    if (this.request?.kind !== 'dialog') return false;
+    this.respond(value);
     return true;
   }
 
