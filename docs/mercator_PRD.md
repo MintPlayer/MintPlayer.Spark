@@ -4062,6 +4062,13 @@ CI with the rest.
 - **Checked:** the Mercator E2E classes, 8 of 8 green locally (41 s once the host had built the bundle).
 - **Not red first.** These tests check behaviour that already exists and that the specs cover. Each absence is guarded
   by its existence control instead.
+- **CI (run 47048741810): three of the four green; the legal-pages test failed.**
+  - The footer's link reached `/privacy`, but its load event did not come within 60 s.
+  - Locally it passes in seconds, whether or not the service worker controls the page: an experiment waited until
+    `navigator.serviceWorker.ready` and the controller was set before clicking.
+  - No cause is located yet, so the test now reports what the page was doing on such a timeout: Playwright's URL,
+    `document.readyState`, the `<h1>`, whether a worker controls the page, unfinished resources, and the host's log.
+    The next CI run names the cause.
 
 ### 5.31 Deployment: mercator.mintplayer.com (Stage 1, built 2026-12-03)
 
