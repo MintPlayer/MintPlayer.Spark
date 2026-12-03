@@ -1194,6 +1194,9 @@ on master: #730 (Stage 0), then #732 (Stage 1); a later stage joins it on top (P
   "Built, M7". M5e started as an agent from `880a26179`, with its own `stretchEntity` instead of M6's `gripEdit`
   (STRETCH moves the defining points inside the window, which is not a grip edit), and told to write tests red first:
   M5c's and M7's agents wrote theirs after the code.
+- **2026-12-03, M11 merged** (`6b51726ec` → `b46a7f450`; the page's toolbar conflicted with M7's removal of the old
+  snaps toggle: the Export button kept, the toggle gone; the imports kept all three components). PRD §5.43 "Built,
+  M11". Its worktree started on master too.
 - **2026-12-03:** M10 (snapshots, from `1219efc4b`) and M8 (draw order, groups, isolate, in its own
   `organise-commands.ts`) started as agents too, while the owner is away for an hour.
 - **NEXT:**

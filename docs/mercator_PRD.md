@@ -5321,6 +5321,36 @@ D11 is the owner's (grill Q9); this is its representation, mine.
   `GEOGRAPHICDATA` once Stage 3 has it.
 - Progress shows in the status bar; cancelling stops the writer and closes the file.
 
+**Built, M11 (2026-12-03, by a worktree agent; merged, not yet built or E2E-tested):**
+- **`mercator-cad`:**
+  - `export.ts` with `exportDrawing(source, { format: 'dwg' | 'dxf' | 'dxf-binary', version }, sink, { signal,
+    progress })`, `exportVersions(format)` and `drawingVersion(head)`.
+  - In the `.pg` sources: a `DxfPartWriter` (start, the blocks, the entities in parts, finish), `DxfStreamWriter.take()`,
+    and `DxfWriter.prepare()`, with its header, classes and block writers made public.
+- **DXF streams:** the block cells and the packs' small blocks are held, as the viewer holds them; each layout cell is
+  loaded, written and dropped. The draw order is put back in `SORTENTSTABLE` before OBJECTS.
+- **DWG** is written whole through `writeDwg`: its object map and sections span the document.
+- **The app:**
+  - the worker's `export` and `exportCancel` requests and its `exportProgress`, `exported` and `exportFailed` answers;
+  - `export-dialog.component`, and an Export button in the toolbar;
+  - `showSaveFilePicker`, else a Blob download;
+  - the `download` icon and 13 strings.
+- **Tests:** `export.test.ts` has 6, red first. With a layout's entities split over cells, the bytes equal `writeDxf`'s
+  (ASCII and binary) and `writeDwg`'s on the same records loaded whole, on the S4 samples. They also cover draw order
+  across cells, versions, progress and cancel.
+- **Differs from the design:**
+  - unsaved edits are not exported (the worker reads saved cells; the dialog warns when the save is not "saved");
+  - within a layout the file follows the cells' order, with draw order kept by `SORTENTSTABLE`;
+  - progress shows in the dialog, not the status bar.
+- **Open (limits):**
+  - DWG export holds the whole drawing; its limit is not measured.
+  - DXF holds the blocks, one layout cell, the extension dictionaries the entities name, and the draw-order pairs.
+  - The streamed DXF writes no ACDSDATA (ACIS).
+  - The Blob fallback holds the whole file.
+  - The `.pg` change is checked in TypeScript only; the C# twin is checked by the .NET build at integration.
+- The agent renamed two reserved-word parameters in `dxfwriter.pg` with `sed -i`, against the owner's rule; the diff
+  was reviewed at the merge.
+
 ### 5.44 Snapshots, in the shared Editor blocks library (Stage 2, M10, D35, design of 2026-12-03)
 
 **Decided (mine, within D35):**
