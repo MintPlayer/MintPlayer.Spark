@@ -12,6 +12,7 @@ import rulers from 'bootstrap-icons/icons/rulers.svg';
 import snow from 'bootstrap-icons/icons/snow.svg';
 import sun from 'bootstrap-icons/icons/sun.svg';
 import unlock from 'bootstrap-icons/icons/unlock.svg';
+import upload from 'bootstrap-icons/icons/upload.svg';
 
 /**
  * The app's icons for `<spark-icon>`, beyond the ones ng-spark builds in. Icons come from this component, never from
@@ -33,6 +34,8 @@ const APP_ICONS: Record<string, string> = {
   // Measuring (§5.24): the Measure menu, and the object snaps' toggle.
   'magnet': magnet,
   'rulers': rulers,
+  // The library (§5.26): Upload on My drawings.
+  'upload': upload,
 };
 
 export function provideAppIcons(): EnvironmentProviders {

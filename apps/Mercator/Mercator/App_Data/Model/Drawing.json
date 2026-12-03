@@ -4,6 +4,8 @@
     "id": "68820240-8fd4-47e2-bf01-109ea57a4490",
     "name": "Drawing",
     "clrType": "Mercator.Entities.Drawing",
+    "slug": false,
+    "route": "d/{id}",
     "breadcrumb": "{Name}",
     "tabs": [],
     "groups": [],

@@ -3,6 +3,7 @@ using System.Reflection;
 using System.Text;
 using System.Text.Json;
 using Mercator.Actions;
+using Mercator.CustomActions;
 using Mercator.Entities;
 using Mercator.Services;
 using Microsoft.AspNetCore.Http;
@@ -11,7 +12,9 @@ using Microsoft.Extensions.DependencyInjection;
 using MintPlayer.Spark.Abstractions;
 using MintPlayer.Spark.Abstractions.Authentication;
 using MintPlayer.Spark.Abstractions.Authorization;
+using MintPlayer.Spark.Abstractions.Actions;
 using MintPlayer.Spark.Abstractions.ClientOperations;
+using MintPlayer.Spark.Abstractions.Retry;
 using MintPlayer.Spark.Actions;
 using MintPlayer.Spark.Files.Sessions;
 using MintPlayer.Spark.Services;
@@ -399,17 +402,178 @@ public sealed class DrawingServiceTests : RavenSparkTestDriver
         await CreateAsync(sp);
 
         list = await AskAsync(sp, DisableActionsPhase.Load, DisableActionsTargetKind.Query, null);
-        list.Disabled.Should().BeEquivalentTo(["New"]);
+        // Upload makes a drawing too (PRD §5.26).
+        list.Disabled.Should().BeEquivalentTo(["New", "UploadDrawing"]);
         var notice = list.Notifications.Should().ContainSingle().Which;
         notice.Kind.Should().Be(NotificationKind.Warning);
         notice.Message.GetValue("en").Should().Be("You have 1 drawings, the most allowed is 1. Delete one first.");
 
         var create = await AskAsync(sp, DisableActionsPhase.Submit, DisableActionsTargetKind.PersistentObject, "New");
-        create.Disabled.Should().BeEquivalentTo(["New"]);
+        create.Disabled.Should().BeEquivalentTo(["New", "UploadDrawing"]);
+        // Upload makes nothing itself: the browser's create does, and the API refuses it past the quota. Asked at submit,
+        // the hook would refuse the browser's answer whenever the drawing it just made reached the quota (seen
+        // 2026-12-03: the fifth drawing of five was made, and opening it was refused with 403).
+        var upload = await AskAsync(sp, DisableActionsPhase.Submit, DisableActionsTargetKind.Query, "UploadDrawing");
+        upload.Disabled.Should().BeEmpty();
 
-        // The quota is about New alone: a drawing's own page and its other actions are not asked about it.
+        // The quota is about New and Upload alone: a drawing's own page and its other actions are not asked about it.
         (await AskAsync(sp, DisableActionsPhase.Load, DisableActionsTargetKind.PersistentObject, null)).Disabled.Should().BeEmpty();
         (await AskAsync(sp, DisableActionsPhase.Submit, DisableActionsTargetKind.PersistentObject, "Delete")).Disabled.Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task Past_the_storage_quota_the_list_withholds_New_and_Upload_and_says_why()
+    {
+        var sp = Services(new User("users/1"));
+        var key = await CreateAsync(sp);
+        Status(await ApplyAsync(sp, key, 1, Upsert(Handle("a", 0)))).Should().Be(200);
+        (await AskAsync(sp, DisableActionsPhase.Load, DisableActionsTargetKind.Query, null)).Disabled.Should().BeEmpty();
+
+        // A save over the quota is refused, so storage stands past it only once the quota is lowered (or batches in
+        // flight overshoot it, §5.15).
+        var lowered = Services(new User("users/1"), q => q.MaxStorageBytes = 1);
+        var list = await AskAsync(lowered, DisableActionsPhase.Load, DisableActionsTargetKind.Query, null);
+        list.Disabled.Should().BeEquivalentTo(["New", "UploadDrawing"]);
+        var notice = list.Notifications.Should().ContainSingle().Which;
+        notice.Kind.Should().Be(NotificationKind.Warning);
+        notice.Message.GetValue("en").Should().StartWith("Your drawings may use at most");
+        (await AskAsync(lowered, DisableActionsPhase.Submit, DisableActionsTargetKind.PersistentObject, "New")).Disabled.Should().BeEquivalentTo(["New", "UploadDrawing"]);
+
+        // The API's create refuses as well: it is what refuses an upload.
+        Status(await Call(lowered, s => s.CreateAsync(new CreateDrawingRequest("x", null, null, null), default))).Should().Be(413);
+    }
+
+    [Fact]
+    public async Task Upload_asks_the_browser_for_a_file_with_the_storage_used_and_allowed()
+    {
+        var sp = Services(new User("users/1"), q => q.MaxStorageBytes = 1000);
+        var retry = new RecordingRetry(null);
+        var client = new RecordingClient();
+
+        var act = () => UploadAsync(sp, retry, client);
+
+        await act.Should().ThrowAsync<RecordingRetry.Unanswered>();
+        retry.Invoked.Should().Be("mercator.uploadDrawing");
+        var arguments = JsonSerializer.SerializeToElement(retry.Arguments, JsonSerializerOptions.Web);
+        arguments.GetProperty("storageBytes").GetInt64().Should().Be(0);
+        arguments.GetProperty("maxStorageBytes").GetInt64().Should().Be(1000);
+        client.Operations.Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task Upload_opens_the_drawing_the_browser_made_if_it_is_the_callers()
+    {
+        var sp = Services(new User("users/1"));
+        var key = await CreateAsync(sp);
+        var made = Answer("OK", $$"""{"key":"{{key}}"}""");
+
+        var client = new RecordingClient();
+        await UploadAsync(sp, new RecordingRetry(made), client);
+        client.Operations.OfType<NavigateOperation>().Should().ContainSingle().Which.RouteName.Should().Be($"/d/Drawings%2F{key}");
+
+        // The browser's answer is its word, not proof: someone else's drawing is not opened.
+        client = new RecordingClient();
+        await UploadAsync(Services(new User("users/2")), new RecordingRetry(made), client);
+        client.Operations.OfType<NavigateOperation>().Should().BeEmpty();
+        client.Operations.OfType<NotifyOperation>().Should().ContainSingle().Which.Kind.Should().Be(NotificationKind.Error);
+
+        // A cancel ends the action quietly.
+        client = new RecordingClient();
+        await UploadAsync(sp, new RecordingRetry(Answer(RetryResult.CancelOption)), client);
+        client.Operations.Should().BeEmpty();
+    }
+
+    [Fact]
+    public void The_viewer_path_is_the_drawing_types_route()
+    {
+        // Upload navigates to the path Spark's links give a drawing (PRD §5.26): the model's route, without a slug.
+        using var model = JsonDocument.Parse(File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "App_Data", "Model", "Drawing.json")));
+        var type = model.RootElement.GetProperty("persistentObject");
+        type.GetProperty("route").GetString().Should().Be("d/{id}");
+        type.GetProperty("slug").GetBoolean().Should().BeFalse();
+        DrawingService.ViewerPath("0d9f7c4e-1a2b-4c3d-8e9f-001122334455").Should().Be("/d/Drawings%2F0d9f7c4e-1a2b-4c3d-8e9f-001122334455");
+    }
+
+    private static RetryResult Answer(string option, string? valueJson = null) => new()
+    {
+        Option = option,
+        Value = valueJson is null ? null : Json(valueJson),
+    };
+
+    private static async Task UploadAsync(ServiceProvider sp, RecordingRetry retry, RecordingClient client)
+    {
+        using var scope = sp.CreateScope();
+        var manager = DispatchProxy.Create<IManager, ManagerProxy>();
+        ((ManagerProxy)(object)manager).Use(retry, client);
+        var action = ActivatorUtilities.CreateInstance<UploadDrawingAction>(scope.ServiceProvider, manager);
+        await action.ExecuteAsync(new CustomActionArgs());
+    }
+
+    /// <summary>The manager's retry and client, the only parts an action asks for here.</summary>
+    public class ManagerProxy : DispatchProxy
+    {
+        private IRetryAccessor? retry;
+        private IClientAccessor? client;
+
+        public void Use(IRetryAccessor retry, IClientAccessor client)
+        {
+            this.retry = retry;
+            this.client = client;
+        }
+
+        protected override object? Invoke(MethodInfo? targetMethod, object?[]? args) => targetMethod?.Name switch
+        {
+            "get_Retry" => retry,
+            "get_Client" => client,
+            _ => throw new NotSupportedException($"{targetMethod?.Name} was not expected to be called."),
+        };
+    }
+
+    /// <summary>
+    /// One pass of a retry conversation: an unanswered step throws, as Spark's does, after recording what it asked; an
+    /// answered one returns, with the answer in <see cref="Result"/>.
+    /// </summary>
+    private sealed class RecordingRetry(RetryResult? answer) : IRetryAccessor
+    {
+        public sealed class Unanswered : Exception;
+
+        public string? Invoked { get; private set; }
+        public object? Arguments { get; private set; }
+        public RetryResult? Result { get; private set; }
+        public bool IsWaiting { get; private set; }
+
+        public void Action(string title, string[] options, string? defaultOption = null, PersistentObject? persistentObject = null, string? message = null, bool cancellable = false)
+            => throw new NotSupportedException();
+
+        public async Task Invoke(string clientMethod, Func<Task<object?>> arguments)
+        {
+            if (answer is not null)
+            {
+                Result = answer;
+                return;
+            }
+            Invoked = clientMethod;
+            Arguments = await arguments();
+            IsWaiting = true;
+            throw new Unanswered();
+        }
+    }
+
+    private sealed class RecordingClient : IClientAccessor
+    {
+        private readonly List<ClientOperation> operations = [];
+        public IReadOnlyList<ClientOperation> Operations => operations;
+        public void Navigate(PersistentObject po) => throw new NotSupportedException();
+        public void Navigate(Guid objectTypeId, string id) => throw new NotSupportedException();
+        public void Navigate(string routeName) => operations.Add(new NavigateOperation { RouteName = routeName });
+        public void Notify(string message, NotificationKind kind = NotificationKind.Info, TimeSpan? duration = null)
+            => operations.Add(new NotifyOperation { Message = message, Kind = kind });
+        public void Notify(TranslatedString message, NotificationKind kind = NotificationKind.Info, TimeSpan? duration = null)
+            => operations.Add(new NotifyOperation { Message = message.GetValue("en") ?? "", TranslatedMessage = message, Kind = kind });
+        public void RefreshAttribute(PersistentObject po, string attributeName) => throw new NotSupportedException();
+        public void RefreshAttribute(Guid objectTypeId, string id, string attributeName, object? value) => throw new NotSupportedException();
+        public void RefreshQuery(string queryId) => throw new NotSupportedException();
+        public void ShowSecret(string title, string message, string value) => throw new NotSupportedException();
     }
 
     [Fact]

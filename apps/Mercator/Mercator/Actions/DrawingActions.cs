@@ -1,4 +1,5 @@
 using System.Linq.Expressions;
+using Mercator.CustomActions;
 using Mercator.Entities;
 using Mercator.Services;
 using MintPlayer.SourceGenerators.Attributes;
@@ -30,18 +31,24 @@ public partial class DrawingActions : DefaultPersistentObjectActions<Drawing>, I
     }
 
     /// <summary>
-    /// Past the drawing quota (D29) New is withheld (#735): the list no longer offers it and says why above the grid, and
-    /// a create is refused with 403. Only New is asked about it: the list at load, and a create at submit.
+    /// Past the drawing quota or the storage quota (D29), New and Upload are withheld (#735, PRD §5.26): the list no
+    /// longer offers them and says why above the grid. The list is asked at load, and New at submit, which a create past
+    /// the quota then fails with 403.
+    /// <para>
+    /// Upload is not asked at submit: it makes nothing itself. The browser's create does, and the API refuses that past
+    /// either quota. Asked at submit, the hook would refuse the browser's answer whenever the drawing it had just made
+    /// reached the quota (seen 2026-12-03: the fifth drawing of five was made, and opening it was refused with 403).
+    /// </para>
     /// </summary>
     public override async Task OnDisableActionsAsync(IDisablable target, DisableActionsContext context)
     {
-        var asksNew = context.Phase == DisableActionsPhase.Load
+        var asks = context.Phase == DisableActionsPhase.Load
             ? context.TargetKind == DisableActionsTargetKind.Query
             : context.ActionName == "New";
-        if (!asksNew || access.UserId is not { } userId) return;
-        if (await drawings.DrawingQuotaRefusalAsync(userId, CancellationToken.None) is not { } refusal) return;
+        if (!asks || access.UserId is not { } userId) return;
+        if (await drawings.NewDrawingRefusalAsync(userId, CancellationToken.None) is not { } refusal) return;
 
-        target.DisableActions("New");
+        target.DisableActions("New", UploadDrawingAction.Name);
         if (context.Phase == DisableActionsPhase.Load)
             target.AddNotification(refusal, NotificationKind.Warning);
     }
@@ -52,7 +59,7 @@ public partial class DrawingActions : DefaultPersistentObjectActions<Drawing>, I
     /// </summary>
     public override async Task OnNewAsync(SparkNewArgs args)
     {
-        if (access.UserId is { } userId && await drawings.DrawingQuotaRefusalAsync(userId, args.CancellationToken) is { } refusal)
+        if (access.UserId is { } userId && await drawings.NewDrawingRefusalAsync(userId, args.CancellationToken) is { } refusal)
             args.PersistentObject.AddNotification(refusal, NotificationKind.Warning);
         // No base call: a hook owns the new object (D1), and the base only fills a sub-query parent's reference.
     }

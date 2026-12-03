@@ -1,5 +1,14 @@
 {
   "$schema": "../../../../schemas/translations.schema.json",
+  "actions": {
+    "UploadDrawing": {
+      "label": {
+        "en": "Upload",
+        "fr": "Importer",
+        "nl": "Uploaden"
+      }
+    }
+  },
   "app": {
     "bearing": {
       "en": "Bearing",
@@ -50,6 +59,11 @@
       "en": "Changes here last until the drawing is closed.",
       "fr": "Ces changements durent jusqu'à la fermeture du dessin.",
       "nl": "Wijzigingen hier gelden tot de tekening gesloten wordt."
+    },
+    "lead": {
+      "en": "CAD for land surveyors, in the browser. Mercator is being built: drawings open in the editor from Stage 1.",
+      "fr": "La DAO pour géomètres, dans le navigateur. Mercator est en construction : les dessins s'ouvrent dans l'éditeur à partir de l'étape 1.",
+      "nl": "CAD voor landmeters, in de browser. Mercator wordt gebouwd: tekeningen openen in de editor vanaf fase 1."
     },
     "measure": {
       "en": "Measure",
@@ -186,15 +200,20 @@
       "fr": "Tangente",
       "nl": "Raakpunt"
     },
-    "lead": {
-      "en": "CAD for land surveyors, in the browser. Mercator is being built: drawings open in the editor from Stage 1.",
-      "fr": "La DAO pour géomètres, dans le navigateur. Mercator est en construction : les dessins s'ouvrent dans l'éditeur à partir de l'étape 1.",
-      "nl": "CAD voor landmeters, in de browser. Mercator wordt gebouwd: tekeningen openen in de editor vanaf fase 1."
-    },
     "title": {
       "en": "Mercator",
       "fr": "Mercator",
       "nl": "Mercator"
+    },
+    "uploadStorage": {
+      "en": "Your drawings use",
+      "fr": "Vos dessins utilisent",
+      "nl": "Je tekeningen gebruiken"
+    },
+    "uploadTitle": {
+      "en": "Upload a DWG or DXF drawing",
+      "fr": "Importer un dessin DWG ou DXF",
+      "nl": "Een DWG- of DXF-tekening uploaden"
     },
     "viewerFailed": {
       "en": "The drawing could not be opened:",

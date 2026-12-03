@@ -20,6 +20,7 @@ import {
 } from '@mintplayer/mercator-render';
 import { EntityGeometry, packSnaps, type PackedSnaps } from '@mintplayer/mercator-snap';
 import type { DrawingIndex, OpenedLayout, ViewBatchStats, ViewRequest, ViewResponse } from './view.protocol';
+import { VIEW_CACHE_DIRECTORY } from './view.protocol';
 
 // The viewer's worker (D33, PRD §5.17, S17): see view.protocol.ts.
 
@@ -97,7 +98,7 @@ async function inBatches<T>(items: readonly T[], size: number, each: (item: T) =
 async function open(key: string, useCache: boolean): Promise<void> {
   let at = performance.now();
   const cacheStarted = at;
-  const directory = useCache ? await opfsDirectory('mercator-view') : null;
+  const directory = useCache ? await opfsDirectory(VIEW_CACHE_DIRECTORY) : null;
   const cache = directory === null ? null : await ByteCache.open(directory);
   const cacheMs = performance.now() - cacheStarted;
 

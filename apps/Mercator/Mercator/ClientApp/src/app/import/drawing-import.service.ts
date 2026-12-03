@@ -97,7 +97,7 @@ export async function withImportDirectory<T>(use: (directory: string) => Promise
 }
 
 /** Removes the import directories no tab holds a lock on. */
-async function sweepImports(root: FileSystemDirectoryHandle): Promise<void> {
+export async function sweepImports(root: FileSystemDirectoryHandle): Promise<void> {
   const held = new Set(((await navigator.locks.query()).held ?? []).map((lock) => lock.name));
   // OPFS directory iteration, typed here: the app's libs may leave out lib.dom.asynciterable.
   const entries = (root as unknown as { entries(): AsyncIterable<[string, FileSystemHandle]> }).entries();

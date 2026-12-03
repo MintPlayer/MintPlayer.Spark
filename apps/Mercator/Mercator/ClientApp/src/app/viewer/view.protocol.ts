@@ -6,6 +6,9 @@ import type { PackedSnaps } from '@mintplayer/mercator-snap';
 // rasters, keeps them in the cache, and draws the cells into scenes; the page plans each view, holds what it shows
 // within its budgets, and asks for what it lacks.
 
+/** The OPFS directory of the viewer's cache (§5.17); a change of account empties it (§5.26). */
+export const VIEW_CACHE_DIRECTORY = 'mercator-view';
+
 /** `GET /api/mercator/drawings/{key}`: the content, the cells' index and the rasters' index. */
 export interface DrawingIndex extends DrawingContent {
   key: string;

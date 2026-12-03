@@ -3,6 +3,7 @@ export * from './spark-files.service';
 export * from './spark-upload-sessions.service';
 export * from './spark-progress';
 export * from './spark-progress.component';
+export * from './spark-file-task-dialog';
 export * from './spark-file-rows';
 export * from './spark-file-download-url';
 export * from './spark-file-edit.component';

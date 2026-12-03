@@ -972,6 +972,25 @@ on master: #730 (Stage 0), then #732 (Stage 1); a later stage joins it on top (P
     tools and object snaps~~, ~~the CRS display and the live coordinate readout~~ (all done), then the drawing list,
     upload, quotas and the cache (D26, D33).
   - The owner: S13 and S14 on a phone, when they're ready.
+- **2026-12-03, the library: the drawing list, upload, quotas and the cache (PRD §5.26):**
+  - A row of My drawings opens the viewer: Drawing's model route `d/{id}`, without a slug.
+  - Upload, beside New: the server's `UploadDrawing` action asks the browser through `mercator.uploadDrawing`. The
+    browser makes the drawing, imports it with its progress, and answers its key, and the action opens it.
+  - Both quotas withhold New and Upload on the list, and the API's create refuses past either.
+  - The drawing caches belong to the signed-in account.
+  - Generic parts went into ng-spark:
+    - `SparkFileTaskDialogService` (files): choose a file, run a task with its progress, cancel;
+    - `provideSparkAccountScope` (auth/core), with `SparkAuthService.settled`.
+  - Tests: Mercator's `DrawingServiceTests` 42 green; ng-spark's dialog (6) and scope (2) specs.
+  - In the browser: open from the list; a 1.15 MB synthetic DXF uploaded in 3.4 s and opened; the quota's notice.
+    - Found there: the upload that reached the quota was refused at the end (403), because Spark asks the disable hook
+      again for the browser's answer. Upload is now withheld on the list only; the API's create is its gate.
+    - Not yet in the browser: Cancel and the cache's emptying (the Playwright server disconnected).
+- **NEXT:**
+  - Me: the rest of Stage 1: privacy policy, terms and account deletion (with the About page's credits); the "didn't
+    open right" report; touch and the loupe; the E2E host; deployment.
+  - The browser checks still open: Cancel mid-import, the caches emptied on an account change.
+  - The owner: S13 and S14 on a phone, when they're ready.
 
 - **NEXT (2026-12-02, before D33):**
   - ~~Me: decide the header repair from the counts (above), with the owner.~~ Repair on import (owner). The written
@@ -1330,7 +1349,24 @@ on master: #730 (Stage 0), then #732 (Stage 1); a later stage joins it on top (P
     "≈" until the grid loads, the credit; one bottom bar with the layouts' tabs.
   - [x] Checked in the browser on the DWG: the readout follows the cursor and the snap, the second CRS matches PROJ to
     the rounding, and a paper tab shows paper coordinates.
-- [ ] Drawing list, upload, quotas, the cache of cells and rasters; only the owner opens a drawing (D26, D33).
+- [ ] Drawing list, upload, quotas, the cache of cells and rasters; only the owner opens a drawing (D26, D33, PRD
+      §5.26).
+  - [x] Only the owner opens a drawing: the row filter and the API's 404, tested (Stage 0).
+  - [x] A row opens the viewer: Drawing's `route` `d/{id}`, no slug; `sparkObjectRoute` mounts the viewer.
+  - [x] Upload on My drawings: the `UploadDrawing` custom action ("Upload"), the `mercator.uploadDrawing` client
+    method on ng-spark's new `SparkFileTaskDialogService` (file, progress, Cancel); the browser makes and imports the
+    drawing, the action opens it. Test first.
+  - [x] Both quotas (drawings, storage) withhold New and Upload, saying why; the API's create refuses past either.
+    Test first.
+  - [x] The cache belongs to one account: ng-spark's new `provideSparkAccountScope` (and `SparkAuthService.settled`)
+    empties it when the signed-in account changes. Test first.
+  - [ ] The import's phase labels translated.
+  - [x] Checked in the browser: open from the list, upload a synthetic DXF with its progress, the quota's notice with
+    New and Upload withheld. It found the upload refused at the quota (fixed).
+  - [ ] Checked in the browser: Cancel mid-import, and the caches emptied on an account change (the specs cover both;
+    the Playwright server disconnected).
+  - [ ] Lenient reading of R13+ entities without subclass markers (as ezdxf does)? Seen only in my malformed synthetic
+    file.
 - [x] ~~S3 carry-over: the load time from IndexedDB (target under 5 s on desktop), and a 1M-entity replace through the
       gzip'd upload (D13).~~ Superseded by S14 and S17 (D33).
 - [ ] Privacy policy, terms with a liability disclaimer, deletion of an account with its drawings (D26).
@@ -1373,6 +1409,8 @@ on master: #730 (Stage 0), then #732 (Stage 1); a later stage joins it on top (P
 - [ ] S6 carry-over: NGI's published test points (1 cm horizontal and vertical) and hBG18 through geotiff.js.
 - [ ] The build downloads the NGI grids from `cdn.proj.org` against a pinned SHA-256, and the app serves them; an
       About page carries the CC BY 4.0 credits (D20, Q27).
+      - [x] BD72's grid, with its credit in the coordinate strip (Stage 1, PRD §5.25).
+      - [ ] hBG18, with heights; the About page comes with the legal pages (Stage 1).
 - [ ] Grid and ground distances, angle units and bearings (D10).
 - [ ] Node-aware COGO (D11) and parametric constraints (D19).
 

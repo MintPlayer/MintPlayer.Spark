@@ -1,6 +1,6 @@
 {
   "version": 2,
-  "modelHash": "097e9ae9ba5f35a555443988a6cbfa0f6b571dba36d7d6b9060fb5718501a985",
+  "modelHash": "ec4c7d9e202f15c7797a76e292f2fe88d1e86aa85a51bd867f94686e44718289",
   "contextRoots": "39de4731eedc9da7be9ee003807736c6866f5de81efb741c117ffa63f197f293",
   "modelFiles": "4dd4cd8aa763d2bb80c1958577c12afb35cbe9b028bd6a4c508303e1e871c8f1",
   "files": {
@@ -14,7 +14,7 @@
     "Drawing": "bbb036a4c40d1bf6bc1e542d8f90ca63265d0ec9e7c4c184009c4f38939d7bf3"
   },
   "configFiles": {
-    "actions.json": "32cc41b3dafef21b94b7ca75ac82dfed573e43b1207fe4902a16d9e3e9572b4d"
+    "actions.json": "e03673181f957ff75f646619debf193c18b8d8702f7e95b5acb906af8b8eb80a"
   },
   "libraries": {
     "authorization": "MintPlayer.Spark.Authorization",
@@ -34,6 +34,7 @@
       "authorization": "81d5e4fe403e329fc20404f35c3b9944aa11c17374981df5a4073ddf08fcdb69"
     },
     "actions.json": {
+      "app": "92861dfcd6867bbcc818e5bfd6d38b1922bf26f08e43390e96027c9e09cd78d0",
       "authorization": "fb0d34fa66e732b157e4e222fb9c357e4219cf6d85177473103874e8c1090427",
       "spark": "5974b38c8164cafbfb22c012c52fb46dd27264181d772b9f004de1829d1838e6"
     }

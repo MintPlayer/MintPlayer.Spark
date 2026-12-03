@@ -153,6 +153,9 @@ public sealed partial class DrawingService
 
         if (await DrawingQuotaRefusalAsync(userId, ct) is { } refusal)
             return Problem(409, "quota.drawings", refusal);
+        // As the list withholds New and Upload past it (PRD §5.26).
+        if (await StorageBytesAsync(userId, ct, fresh: true) >= Q.MaxStorageBytes)
+            return StorageQuota();
 
         var now = DateTimeOffset.UtcNow;
         var drawing = new Drawing
@@ -186,6 +189,30 @@ public sealed partial class DrawingService
             .CountAsync(ct);
         return count >= Q.MaxDrawings ? $"You have {count} drawings, the most allowed is {Q.MaxDrawings}. Delete one first." : null;
     }
+
+    /// <summary>
+    /// Why <paramref name="userId"/> may not make or upload another drawing, or null: the drawing quota, then the storage
+    /// quota (D29). New and Upload both make a drawing (PRD §5.26).
+    /// </summary>
+    public async Task<string?> NewDrawingRefusalAsync(string userId, CancellationToken ct)
+        => await DrawingQuotaRefusalAsync(userId, ct)
+            ?? (await StorageBytesAsync(userId, ct, fresh: true) >= Q.MaxStorageBytes ? StorageQuotaMessage : null);
+
+    /// <summary>What the upload dialog shows of the storage quota (PRD §5.26).</summary>
+    internal async Task<object> UploadArgumentsAsync(string userId, CancellationToken ct) => new
+    {
+        storageBytes = await StorageBytesAsync(userId, ct, fresh: true),
+        maxStorageBytes = Q.MaxStorageBytes,
+    };
+
+    /// <summary>
+    /// The viewer's path for a drawing: Spark's link for the type's route, <c>d/{id}</c> without a slug, in
+    /// App_Data/Model/Drawing.json (PRD §5.26). <c>The_viewer_path_is_the_drawing_types_route</c> keeps the two together.
+    /// </summary>
+    internal static string ViewerPath(string key) => $"/d/{Uri.EscapeDataString(DrawingId(key))}";
+
+    /// <summary>Whether <paramref name="key"/> names one of the caller's drawings.</summary>
+    internal async Task<bool> IsOwnedAsync(string key, CancellationToken ct) => (await LoadOwnedAsync(key, ct)).Drawing is not null;
 
     /// <summary>The caller's drawings for the library page, newest change first, with the quota they count against.</summary>
     public async Task<IResult> ListAsync(CancellationToken ct)
@@ -741,8 +768,16 @@ public sealed partial class DrawingService
         return content;
     }
 
-    internal async Task<long> StorageBytesAsync(string ownerId, CancellationToken ct)
-        => (await session.Query<Drawing>().Where(d => d.CreatedBy == ownerId).Select(d => d.ContentBytes).ToListAsync(ct)).Sum();
+    /// <summary>
+    /// What <paramref name="ownerId"/>'s drawings store. <paramref name="fresh"/> waits for the index, so a save a moment
+    /// ago counts; a quota's refusal asks for it, as the drawing count does.
+    /// </summary>
+    internal async Task<long> StorageBytesAsync(string ownerId, CancellationToken ct, bool fresh = false)
+    {
+        var query = session.Query<Drawing>();
+        if (fresh) query = query.Customize(x => x.WaitForNonStaleResults());
+        return (await query.Where(d => d.CreatedBy == ownerId).Select(d => d.ContentBytes).ToListAsync(ct)).Sum();
+    }
 
     internal void Touch(Drawing drawing)
     {

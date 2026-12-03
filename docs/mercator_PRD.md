@@ -3509,6 +3509,122 @@ S6 measured proj4js with NGI's grid, read by geotiff.js, within 0.064 mm of PROJ
 - **The deployment's image** must run the core's `generate` before its Angular build (deployment, Stage 1, below).
 - **On touch,** the readout follows a finger only while it pans; the loupe (D5) comes with touch navigation.
 
+### 5.26 The library: the drawing list, upload, quotas and the cache (Stage 1, built 2026-12-03)
+
+Stage 1's library (§6; D26, D29, D33). Much of it is already in place:
+- the list is Spark's query page "My drawings", with New (D26 revised);
+- the drawing quota withholds New and says why (#735);
+- only the owner can read a drawing: the row filter, and the API's 404 (`Anonymous_callers_get_401_and_other_users_404`);
+- uploads go through Spark.Files' sessions with their progress (§5.15);
+- the viewer's cache keeps cells and rasters in 1 GB, oldest first (§5.17).
+
+What production lacks:
+- **No way to the viewer:** a row opens Spark's detail page, and nothing links to `/d/:key`.
+- **No upload:** it exists only on the lab's import bench, which production leaves out (D31).
+- **Storage:** the storage quota shows only as a refused upload.
+- **The cache outlives the account:** after a sign-out it stays in the browser.
+
+**Decided (mine; the owner was away and asked me to go on):**
+- **A row opens the viewer.** Drawing's model gets `"route": "d/{id}"` (Spark #602), and the client mounts the viewer
+  with `sparkObjectRoute`. The row's link, Spark's redirects and every other link to a drawing then go to the viewer.
+  - Without a slug (`"slug": false`): a drawing's name can hold personal data, such as a parcel owner's name (D26),
+    and a slug would put it in URLs, browser history and logs.
+- **Upload is a query action beside New.** "Upload" is a custom action on My drawings (`showedOn: query`, no
+  selection), granted to signed-in users as New is.
+  - **The flow:** the action asks the browser through a client method, `mercator.uploadDrawing` (Spark's retry
+    `Invoke`). The browser opens a dialog: a file input for a DWG or DXF, then the import's phases in
+    `<spark-progress>`, with Cancel.
+  - **The browser makes the drawing,** named after the file without its extension, through the API's create. It
+    imports into it with `DrawingImportService`, and deletes it if the import fails or is cancelled.
+    - Not the server: the action runs again from the top for each answered step, so a create there would run twice.
+    - The API's create already holds the drawing quota.
+  - **After the import,** the browser answers the drawing's key. The action checks the drawing is the caller's and
+    navigates to it. A cancel ends the action quietly.
+- **Both quotas withhold New and Upload.** Past the drawing quota or the storage quota, the list withholds both and
+  says why. The server still refuses on its own: the create (403), each batch and the commit (§5.15).
+  - The upload dialog shows the storage used of the quota, which the action passes to it.
+- **The cache belongs to one account.**
+  - The page records whose cache it is: a SHA-256 of the user name, never the name itself.
+  - When the signed-in account differs (a sign-out, another account), it empties the viewer's cache and any import's
+    leftover directory before it records the new one.
+  - It acts only once the sign-in state is known: `/me` has answered.
+  - A deleted drawing's files stay until the budget evicts them; only its own account could have reached them.
+
+**Decided while building (2026-12-03):**
+- **The action is `UploadDrawing`, labelled "Upload".** Spark's resolver names a custom action after its class without
+  "Action" (`CustomActionResolver`), so `UploadDrawingAction` is `UploadDrawing` in actions.json, security.json
+  (`UploadDrawing/Drawing`, signed-in users) and the disable hook. The label comes from translations.json.
+  - `requiresClient: "mercator.uploadDrawing"`: a browser without OPFS or workers shows Upload disabled with Spark's
+    reason, instead of a dialog whose import cannot run.
+- **The generic halves went into the libraries** (the owner: "ship as much generic code as possible into the
+  libraries"):
+  - **`SparkFileTaskDialogService`** (`@mintplayer/ng-spark/files`): a modal that asks for one file (ng-bootstrap's
+    `bs-file-upload`), runs a task on it with its phases in `<spark-progress>`, and cancels it. It mounts itself on
+    `document.body`, as the secret dialog does.
+    - A failure keeps the dialog open with the error, so the user can choose another file.
+    - A cancel aborts the task's signal and waits for the task to settle, so whatever it made is removed before the
+      dialog answers. A task that finished as it was cancelled answers its value: what it made is complete.
+    - While a task runs, Escape and the close button are off and the backdrop never closes it: Cancel is the way out.
+  - **`provideSparkAccountScope(key, clear)`** (`@mintplayer/ng-spark/auth/core`): records the account's SHA-256 (or
+    `anonymous`) in `localStorage[key]` and runs `clear` before it records another. A `clear` that throws records
+    nothing, so the next change or visit tries again.
+    - For "the sign-in state is known", `SparkAuthService` gained `settled`: false until `/me` has answered (or failed),
+      or a sign-out or account deletion cleared the user. Before, a null `user()` meant both "not asked yet" and
+      "signed out".
+  - Mercator keeps only its parts: the client method (`import/upload-drawing.ts`: create, import, delete on failure)
+    and the clear (`drawing-cache-scope.ts`: the `mercator-view` directory and the unlocked import directories).
+- **Upload is withheld on the list only, not at submit** (found in the browser, below). The action makes nothing itself:
+  the browser's create does, and the API refuses that past either quota, with its reason in the dialog. New is still
+  asked at submit, because New's save is the create.
+- **The API's create holds the storage quota too** (413 `quota.storage`, after the drawing quota's 409), so the list,
+  the create page and the API refuse alike. `NewDrawingRefusalAsync` is the one refusal for New and Upload; it reads
+  the storage with `WaitForNonStaleResults`, as the drawing count does.
+- **The editor accepts both ids:** Spark's links name a drawing by its document id (`/d/Drawings%2F<key>`); a bare key
+  still opens (`drawingKeyOf`).
+- **The import's phase labels stay English** for now (`importPhases`); translating them is open.
+
+**Checked:**
+- `DrawingServiceTests`, 42 green, among them:
+  - `Past_the_drawing_quota_…` (Upload withheld with New);
+  - `Past_the_storage_quota_the_list_withholds_New_and_Upload_and_says_why` (and the API's 413);
+  - `Upload_asks_the_browser_for_a_file_with_the_storage_used_and_allowed`;
+  - `Upload_opens_the_drawing_the_browser_made_if_it_is_the_callers` (another user's key: an error, no navigation; a
+    cancel: nothing);
+  - `The_viewer_path_is_the_drawing_types_route` (the model's `d/{id}`, no slug, and the path the action navigates to).
+- ng-spark: `spark-file-task-dialog.spec.ts` (6) and `spark-account-scope.spec.ts` (2), with `spark-auth.service.spec.ts`
+  still green.
+- The model synchronized with the route kept; verify-security reported exactly the new grant, recorded in
+  `securityPosture.txt`.
+
+**Checked in the browser (dev account, Chromium):**
+- **A row opens the viewer:** the list's links are `/d/drawings%2F<guid>`. The list carries RavenDB's lower-cased id,
+  while the action navigates to `/d/Drawings%2F<guid>`; the editor takes the key from either.
+- **The account scope** recorded a 64-hex SHA-256 on the first load after sign-in, not the name.
+- **Upload:** the dialog showed its title, "Your drawings use 288 MB / 500 MB" and `accept=".dwg,.dxf"`.
+  - A synthetic DXF (1.15 MB, 18,242 entities) took 3.4 s from the file's choice to the open viewer.
+  - The six phases went pending → active → done in their order, and the dialog closed.
+  - The drawing was named after the file ("Synthetic-grid"). The only console error was Spark's 449, the retry asking
+    the browser.
+- **At the quota (5 of 5):** New and Upload were both gone from the list, under "You have 5 drawings, the most allowed is
+  5. Delete one first."
+- **Not checked in the browser:** the Playwright server disconnected mid-check. The specs cover these two:
+  - Cancel during an import (the drawing deleted, the dialog closing once it is);
+  - the caches emptied on an account change.
+- **The synthetic file was malformed, not the reader:** it declared R2000 but wrote its entities without subclass markers
+  (`100 AcDbLine`, …). The reader then left the LINEs' and CIRCLEs' coordinates at the origin; only the TEXTs kept
+  theirs, so the fit framed the origin and the grid.
+  - R12, which has no markers, is covered: `dxfentities.test.ts` reads AutoCAD's R12 sample entity for entity
+    against the DWG.
+  - Whether to read markerless R13+ entities leniently, as ezdxf does, is open; the "didn't open right" report is
+    where real files like that would show up.
+
+**Defects found in the browser:**
+- **The upload that reached the quota was refused at the end.** The dev account had 4 drawings of 5. The upload made
+  and imported the fifth; then Spark ran the action again for the browser's answer, asked the disable hook at submit,
+  and the hook, now at the quota, refused with 403. The drawing was there, but nothing opened and nothing said why.
+  - Fix: the hook no longer asks about Upload at submit (decision above). `Past_the_drawing_quota_…` now expects Upload
+    not to be withheld at submit past the quota (changed with the fix, not run red on its own).
+
 
 
 
