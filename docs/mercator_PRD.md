@@ -4967,7 +4967,7 @@ scales, mirrors, erases, offsets, trims, extends, fillets, breaks, joins and exp
 - `nx run @spark-apps/mercator:build`: the first run failed on one cast in `transform.ts` (TS2352); green after.
 - E2E, `A_line_is_moved_and_copied_saved_and_undone`: the first run (the class's other 5 green) failed after the
   move: Ctrl+Z went to the command line, which had the focus, and a text field keeps its own Ctrl+Z (§5.34). The test
-  clicks Undo now.
+  clicks Undo now, and passed on its second run (13 s: move, Undo, copy, both saved, both there after a reload).
 
 **M5c's design, the kernel's tools (mine, 2026-12-03):**
 - **The geometry runs in the worker, on the real entity.** The page's snaps lose what a kernel tool needs: an
@@ -5071,6 +5071,86 @@ scales, mirrors, erases, offsets, trims, extends, fillets, breaks, joins and exp
 - M5b: the types a transform refuses (hatches, dimensions, leaders, multileaders, multilines, viewports, wipeouts,
   images, MESH, tables, unknown entities); a moved entity stays in its cell rather than moving to the cell its new box
   belongs in; each COPY placement is its own undo step.
+
+### 5.38 Grips, the properties panel, quick select and match properties (Stage 2, M6, design of 2026-12-03)
+
+The selection (§5.37) gets AutoCAD's direct handles on what it holds. As with the kernel's tools (M5c), the page holds
+only primitives, so the worker answers from the real entities and does the edits; `mercator-snap` holds the pure parts.
+
+**Decided (mine):**
+- **Grips.**
+  - `entityGrips(entity)` in `mercator-snap` (`grips.ts`) gives each grip's point and kind, AutoCAD's per type:
+    - a line's ends and midpoint; an arc's ends, midpoint and centre; a circle's centre and quadrants; an ellipse's
+      centre and axis ends;
+    - an LWPOLYLINE's vertices and each segment's midpoint; a 2D/3D polyline's vertices; a spline's fit points (else
+      its control points);
+    - a text's, an MText's and an insert's insertion point (and a text's alignment point when it has one); a point's
+      position; a hatch's seed points are not grips (refused, as M5b's transforms are).
+  - The worker answers `grips { handles }` (at most 100 entities, AutoCAD's GRIPOBJLIMIT; more show none) with the
+    selection's grips, and the page draws them as squares in the overlay (cold blue, hover green, hot red).
+  - **A hot grip's modes,** as AutoCAD's: a click makes a grip hot; Enter or Space cycles STRETCH → MOVE → ROTATE →
+    SCALE → MIRROR, with the hot grip as the base point; Escape leaves. The command line shows the mode's prompt
+    (`** STRETCH **` …) with its options (`Base point`, `Copy`, `Undo`, `eXit`).
+  - MOVE, ROTATE, SCALE and MIRROR are M5b's transform on the selection. STRETCH is `gripEdit(entity, grip, to)` in
+    `grips.ts`: a line's end moves (its midpoint moves the whole line); an arc's end moves along its circle's new
+    3-point arc through the other end and the midpoint (AutoCAD's), its midpoint changes the bulge, its centre moves
+    it; a circle's quadrant sets its radius; a polyline's vertex moves, a straight segment's midpoint moves the
+    segment, an arc segment's midpoint sets its bulge; a text, an insert or a point moves.
+  - Several hot grips (Shift-click) stretch together.
+  - `Modification` gains `{ kind: 'grip'; grips: { handle; at; to }[] }` (`at` the grip's point, the worker finds the
+    grip by it): one command, `replaceCommand` per entity.
+- **The properties panel** (a side panel like the layers panel, toggled from the toolbar and with Ctrl+1).
+  - The worker answers `properties { handles }` with `selectionProperties(entities)` (`mercator-snap`,
+    `properties.ts`): the general rows (type, layer, colour, linetype, linetype scale, lineweight, transparency,
+    thickness) with one value or *varies*; for one entity, or several of the same type, the geometry rows (a line's
+    start, end, length and angle; a circle's centre, radius, diameter, area; an arc's start and end angles; a
+    polyline's closed flag, global width, elevation, length and area; a text's contents, height, rotation, style,
+    justification; an insert's block, position, scales and rotation).
+  - Editing a row sends `{ kind: 'properties'; changes }`, applied by `applyProperties(entity, changes)`: one command.
+    Derived rows (length, area, diameter) are read-only, except a circle's diameter and area, which set the radius.
+  - The panel follows the selection; without one it shows the drawing's current layer, colour, linetype and
+    lineweight, which new entities take (§5.35's current properties).
+- **Quick select (`QSELECT`)** is a dialog: the entity type (the types present, or *Multiple*), a property, an
+  operator (=, ≠, >, <, *wildcard match*), a value, and whether the result replaces, is added to or is excluded from the
+  selection. The worker evaluates it with `matchesQuery(entity, query)` (`mercator-snap`) over the cells drawn as
+  vectors, as the window does (§5.37's Open: what the page does not draw is not selected), and the command line says
+  how many were found.
+- **Match properties (`MATCHPROP`, `MA`):** pick the source, then destination objects (picks or windows) until Enter;
+  the destinations take the source's general properties (layer, colour, linetype, linetype scale, lineweight,
+  transparency, thickness) through the same `properties` modification. `Settings` (which properties travel) is open.
+
+### 5.39 Input: object-snap settings, polar tracking, ortho, tracking, the grid and dynamic input (Stage 2, M7, design of 2026-12-03)
+
+**Decided (mine):**
+- **The status bar gets AutoCAD's drafting toggles,** each a button with its function key: GRID (F7), SNAP (F9),
+  ORTHO (F8), POLAR (F10), OSNAP (F3), OTRACK (F11) and DYN (F12). A right click (a long press on touch) opens a toggle's
+  settings: the snap kinds (OSNAP), the polar increment (POLAR), the grid and snap spacing (GRID, SNAP).
+  - They are kept per user in the browser (`localStorage`, under the user's id): AutoCAD keeps them in the user's
+    profile, not the drawing. A server-side user setting is open (D11 needs one for the default linework mode).
+  - OSNAP off disables running snaps; Shift + right click (and a typed override such as `END`, `MID`, `INT`, `PER`,
+    `TAN`, `NEA`, `CEN`, `QUA`, `NOD`, `INS`, `EXT`, `PAR`) snaps once to the one kind.
+- **The geometry is pure functions in `mercator-snap` (`tracking.ts`), on world points and a pixel scale:**
+  - `orthoPoint(from, cursor)`: horizontal or vertical from `from`, whichever is nearer. ORTHO and POLAR exclude each
+    other, as AutoCAD's.
+  - `polarTrack(from, cursor, increment, pixels)`: the ray at a multiple of the increment (90, 45, 30, 22.5, 18, 15,
+    10, 5 degrees, and the gon values 100, 50, 25, 10 when the readout is in gon) within 8 pixels of the cursor, with
+    the cursor projected onto it; a typed distance goes along it (direct distance, §5.34).
+  - `extensionSnap(acquired, cursor, pixels)` (EXT): along a line's or arc's extension past an acquired end.
+  - `parallelSnap(acquired, from, cursor, pixels)` (PAR): along the direction of an acquired line from `from`.
+  - `trackingPoint(acquired, cursor, increment, pixels)` (OTRACK): from up to 7 acquired points, horizontal and
+    vertical (or every polar angle when POLAR is on) tracking lines; the cursor near one projects onto it, near two
+    takes their intersection.
+  - Acquiring: the cursor rests on a snap 500 ms (a `+` marks it); resting again releases it.
+  - `gridPoints(view, spacing)` and `gridSnap(cursor, spacing, base)`: the grid thins by powers of 10 (5 in feet) until
+    its lines are at least 12 pixels apart; SNAP rounds the cursor to the snap spacing.
+- **The order** at the cursor: a running or one-off object snap wins; then tracking or extension or parallel; then
+  ORTHO or POLAR; then grid SNAP. The overlay draws the dotted tracking lines and a tooltip naming them (`Polar: 12.3 <
+  45°`, `Endpoint: … Extension`).
+- **Dynamic input (DYN)** shows the prompt and an input box at the cursor. Typing goes there instead of the command
+  line; for a point after the first, two fields (distance, angle) with Tab between them, and a field that was typed is
+  locked while the cursor moves. Enter accepts; the values follow §5.34's rules (relative by default, as AutoCAD's
+  DYNPICOORDS 0, `#` for absolute).
+- **Touch** has no hover: acquiring is a long press on a snap, and the toggles stay where the status bar is.
 
 ## 6. Scope by stage
 

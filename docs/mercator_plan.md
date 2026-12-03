@@ -1647,8 +1647,11 @@ modify tools, then the rest.
 - [ ] Drawing tools, including tangent arcs and the parallel line through a point. M3 built all but the ellipse and the
       spline.
 - [ ] Modify tools.
-- [ ] Grips, properties panel, quick select, match properties.
-- [ ] Full object snaps, polar tracking, ortho, object-snap tracking, grid.
+- [ ] **M6** grips, properties panel, quick select, match properties (PRD §5.38): `grips.ts` (`entityGrips`,
+      `gripEdit`), `properties.ts` (`selectionProperties`, `applyProperties`, `matchesQuery`), the worker's `grips` and
+      `properties` requests and modifications, the hot grip's modes, the panel, the QSELECT dialog, MATCHPROP.
+- [ ] **M7** full object snaps, polar tracking, ortho, object-snap tracking, grid, dynamic input (PRD §5.39):
+      `tracking.ts`, the status bar's toggles and their settings, one-off snaps, the overlay's tracking lines, DYN.
 - [ ] Command registry (D30): task toolbar, command line with aliases and dynamic input, Ctrl+K palette, both
       selection orders. M2 built the registry, the command line with aliases and the palette; dynamic input (values
       typed at the cursor) and the selection orders (with the modify tools, M5) are open.
