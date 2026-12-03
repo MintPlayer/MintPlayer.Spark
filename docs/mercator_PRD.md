@@ -238,7 +238,7 @@ code stays as benchmarks in the library that owns it.
 | S5 | Stage 2 | **Touch CAD UX** (D5) | How does command-driven drafting work on a phone and a tablet: the tool palette, two-step point entry with the loupe, numeric input, osnap choice, grips? | A clickable prototype at phone and tablet widths; the owner decides. |
 | **S6** | Stage 0 | **Coordinate transformations** (D20) | SharpProj in the Linux Docker image with `bd72lb72_etrs89lb08.gsb` and `be_ign_hBG18.tif`; proj4js with the NTv2 grid in the browser. | Both match NGI's published test points within 1 cm horizontally and 1 cm vertically, and the image size is recorded. **No-go:** the server does every transformation. |
 | **S7** | Stage 0 | **Text, linetypes and hatches on the GPU** (D16) | Outline or MSDF text from TTF, stroke text from SHX/Hershey, linetypes with embedded symbols and text along polylines with arcs (continuous pattern), hatches with 10k boundary vertices and islands. | Output side by side with DWG TrueView on the S4 drawings, and 100k text entities at ≥ 30 fps on desktop |
-| S8 | Stage 2 | **Geometry robustness** (D17) | Offset, trim, extend, fillet and intersection on bulge polylines; our arc-aware code against Clipper2 at 0.1 mm; robust predicates. | A corpus of degenerate cases passes: collinear overlaps, tangent arcs, zero-length segments, self-intersecting offsets, nearly parallel lines. |
+| S8 | Stage 2 | **Geometry robustness** (D17) | Offset, trim, extend, fillet and intersection on bulge polylines; our arc-aware code against Clipper2 at 0.1 mm; robust predicates. | A corpus of degenerate cases passes: collinear overlaps, tangent arcs, zero-length segments, self-intersecting offsets, nearly parallel lines.<br>**Done 2026-12-03 (§5.32): our kernel does all five, Clipper2 keeps area booleans.** |
 | S9 | Before Stage 3 | **Belgian deliverables and field formats** (research, no code) | The AAPD precadastration submission format; the FRLE norms for a measurement plan; Brussels UrbIS; the latest Waltopo prescriptions; the GRB-basis 3.0.0 specification and template; which instrument formats Belgian surveyors use; the usual angle unit. | Each answered from a primary source and written into §2.2, and D22, D24 and §9 updated. |
 | S10 | Before Stage 7 | **Point clouds** | Server tiling (COPC; PDAL is BSD [U], or our own) against LAZ decoding in the browser (laz-perf [U licence]); E57 import; streaming 100M points; VPS disk usage. | 100M points browsable at ≥ 30 fps on desktop, and a storage cost per point recorded |
 | S11 | Stage 3 | **Constraints at CAD scale** (D19) | Does `@mintplayer/constraint-solver` hold 2,000 constraints in one group, in metres, at Lambert magnitudes? | Drag frames within 16 ms at p95 on desktop, and no drift at the mm level |
@@ -4242,6 +4242,137 @@ the work went on without reading them. Each is fixed at its cause:
 - **The disk.** Sign-up is open (D26), and each account may store 500 MB (D29). The VPS's disk is shared, and a full
   disk has already left three apps' containers dead (2026-11-25, when the public Nx cache filled it). A cap on the total is not built. Decide one before
   opening sign-up widely: a total quota, a sign-up limit, or disk monitoring.
+
+### 5.32 S8: geometry robustness (Stage 2, built 2026-12-03)
+
+**Question (D17):** offset, trim, extend, fillet and intersection on bulge polylines, against Clipper2 at 0.1 mm, with
+robust predicates. Which part does our code do, and which does Clipper2? **Bar:** a corpus of degenerate cases passes:
+collinear overlaps, tangent arcs, zero-length segments, self-intersecting offsets and nearly parallel lines.
+
+**Answer: our kernel does all five operations and keeps arcs as arcs; Clipper2 stays for area booleans and hatch
+islands (Stage 4).** It is in `libs/mercator/core`, with no framework and no new runtime dependency:
+- `curves.ts`: the segment model, a line or a bulge arc from `a` to `b`, with its parameter, point, tangent and
+  sub-segment.
+- `intersect.ts`: `intersectSegments`, giving crossings and overlaps.
+- `offset.ts`: `offsetPolyline`.
+- `modify.ts`: `trimPolyline`, `extendPolyline` and `filletSegments`.
+
+**Decisions (mine, with the evidence below):**
+- **One tolerance: `GEOMETRY_TOLERANCE` = 10⁻⁶ drawing units** (a micrometre for a drawing in metres). Every decision
+  is taken at it, in local coordinates (relative to a segment's start or a circle's centre):
+  - A segment shorter than the tolerance is a point.
+  - Two lines that part by less than it over their length are parallel; if they also lie on one line, they overlap.
+  - Two arcs on one circle overlap.
+  - An end of one segment within the tolerance of another meets it at that end exactly, so a T-junction drawn a hair
+    short still meets.
+  - A line or circle within the tolerance of touching a circle touches it once, at the foot. On a 100 m circle, a
+    line dipping 10⁻⁷ m into it has roots 2.8 cm apart; to a surveyor that is one tangent point.
+- **"Robust predicates" (D17) means tolerance-aware tests in local coordinates, not exact arithmetic.** The
+  `robust-predicates` package (Shewchuk's adaptive orient2d) is not added.
+  - Exact signs answer whether three points are exactly collinear, which no CAD operation asks. The kernel asks
+    whether a point is within the tolerance of a line, and an exact sign would call a point 10⁻¹⁰ m off the line "left
+    of it".
+  - What survey coordinates do need is local coordinates: at 1.7·10⁵ m a double's spacing is 2.9·10⁻¹¹ m.
+  - Known limit: decisions at a tolerance are not transitive. A can lie on B, and B on C, while A is not on C.
+    - The offset's clean-up is not exposed to this: it keeps or drops whole slices by their distance from the source.
+    - A later operation that chains such decisions (overkill, joining coincident vertices, D11) has to snap to one
+      point per cluster.
+- **The offset is the raw offset plus its clean-up, the method of cavalier_contours** (MIT/Apache-2.0, read as a
+  reference, no code taken):
+  1. Each segment is moved sideways. An arc keeps its centre; one whose radius would reach zero collapses to a line
+     between its moved ends.
+  2. Neighbours are trimmed where they cross (an inside corner) or joined across the gap (an outside corner). The
+     join is `round`, an arc around the corner as Clipper2 and AutoCAD's OFFSETGAPTYPE 1 make it, or `sharp`, the
+     lines extended to meet (OFFSETGAPTYPE 0). An arc's corner is always round.
+  3. The path is cut wherever it crosses itself. An open polyline is also cut where it crosses the circles around its
+     two ends.
+  4. Every slice that comes closer to the source than the offset is dropped.
+  5. The rest are stitched end to start, and pieces of one raw segment merged back into one.
+  - The self-intersection search compares every pair of segments: quadratic. That is fine for a drawn polyline, but
+    not for a contour line of 10⁵ vertices; that needs the snap index's boxes first.
+- **TRIM** removes the stretch around the pick between the nearest cuts on either side.
+  - A tangent touch cuts. The ends of a stretch shared with a collinear edge both cut.
+  - An end that merely touches an edge does not cut.
+  - A closed polyline needs two cuts and becomes one open piece.
+- **EXTEND** carries a line along its direction, or an arc around its circle, to the first boundary. The arc goes in
+  two halves, because a bulge cannot hold a full turn. A boundary lying along the extension stops it at its near
+  end.
+- **FILLET:**
+  - Each centre at the radius from both carriers gives a candidate: the minor arc between its tangent points.
+  - That arc leaves the first segment and joins the second, which fixes which part of each is kept. A candidate
+    whose kept part is empty (the tangent point fell past the segment) is impossible.
+  - Of the rest, the one whose kept parts pass nearest the picks wins. Between equals (two arcs crossing twice) the
+    one whose tangent points are nearest the picks wins.
+  - Radius 0 meets the segments at a corner.
+  - Lines parallel within the tolerance give `parallel`: AutoCAD draws a half circle there, and we don't yet.
+- **Clipper2 is `clipper2-ts` 3.0.0** (BSL-1.0, a pure TypeScript port; its coordinates must stay under 2⁵³).
+  - At 0.1 mm a Lambert coordinate is 1.7·10⁹ units, within that limit.
+  - For now it is a dev dependency of `mercator-core`, used by the comparison corpus only. It becomes a dependency
+    with the first area boolean.
+- **Not in S8:**
+  - chamfer, the tangent constructions, and the ellipse and spline cases of D17 (they come with Stage 2's drawing and
+    modify tools);
+  - offsetting splines, which AutoCAD approximates too.
+
+**Evidence:**
+- **The corpus:** `intersect.test.ts`, `offset.test.ts` and `modify.test.ts`, 65 tests, all at Lambert coordinates
+  (152 000, 168 000), all green.
+  - Collinear overlaps: lines, lines running opposite ways, lines a nanometre apart, arcs on one circle overlapping
+    twice, a clockwise arc with a counter-clockwise one.
+  - Tangent arcs: external, internal, a line tangent to an arc, a line dipping 10⁻⁷ m into a 100 m circle (one
+    point), and a line cutting 1 cm in (two points).
+  - Zero-length segments: on the other segment, off it, both. A zero-length arc segment, a repeated vertex and a
+    closing vertex change no offset.
+  - Self-intersecting offsets:
+    - a dumbbell whose neck is narrower than twice the offset splits into two loops;
+    - a U narrower than twice the offset leaves nothing inside;
+    - rounded corners smaller than the offset collapse into sharp ones (8 × 4 from a 10 × 6 rectangle with 0.5 m
+      corners);
+    - a circle offset past its radius leaves nothing;
+    - a spike (a 180° reversal) turns around in a half circle.
+  - Nearly parallel lines:
+    - Lines parallel within the tolerance give no crossing, no extension, and a `parallel` fillet.
+    - Lines at a microradian cross where they cross, and an extension meets a boundary at 2 microradians, 505 m
+      away.
+    - A fillet of lines a milliradian apart (they meet 1 km away) is tangent to both to 10⁻⁹ m.
+    - Along the lines, such a crossing is only as good as the coordinates' rounding over the angle:
+      1.5·10⁻¹¹ m / 10⁻⁶ = 1.5·10⁻⁵ m. Across them it is exact. The tests bound it at 10⁻⁴ m.
+  - Every offset point keeps the offset from the source to 5·10⁻⁷ m (sampled at five points per segment). Every
+    fillet arc is tangent to both kept parts to 10⁻⁹ m.
+- **Against Clipper2:**
+  - Setup: Clipper2 at 10⁴ units per metre (0.1 mm, D17), on the source flattened to 0.01 mm, with round joins to
+    0.01 mm (arc tolerance 0.1 units).
+  - Cases: 11 offsets of three shapes:
+    - a parcel with an arc side and a V-shaped inside corner (−2, −0.5, 0.5, 2, 3.5 m);
+    - the dumbbell (−1, 0.5, 1.5 m);
+    - a clockwise rounded rectangle (−1, 0.25, 1 m).
+  - **The same number of loops in every case.**
+  - **Agreement:** the widest gap between the two results, both ways (every Clipper2 vertex onto ours, and ours
+    sampled every 0.5 m onto Clipper2's edges), is 0.117 mm. That is within Clipper2's grid: its input and its output
+    are each rounded to it (up to 0.07 mm each, half a unit diagonally), plus 0.01 mm for its arcs and 0.01 mm for
+    the flattening.
+  - **Area:** the two areas differ by at most 7.5·10⁻⁴ m², against perimeters of 24–125 m (under 0.01 mm × the
+    perimeter).
+  - **Vertices:**
+    - Ours keeps its arcs: 8–20 vertices against Clipper2's 318–1 890.
+    - The one result without arcs (the rounded rectangle shrunk by 1 m) has 4 vertices in both.
+  - **Time** (mean of 200 runs on this machine, in vitest): ours 0.12–0.62 ms, Clipper2's 0.22–1.9 ms.
+    - One outlier: 68 ms for Clipper2 on the rounded rectangle shrunk by 1 m, against 0.12 ms for ours. Not looked
+      into; it is not a decision input.
+  - The comparison corpus keeps the first three of these checks (loops, gap under 0.2 mm, area under 0.1 mm × the
+    perimeter) and the vertex count. The measurement itself was a throwaway probe.
+- **Not red first.** The kernel and its corpus were written together: this is a spike, and its question was which
+  cases hold. The first run had two failures, both mistakes in the tests:
+  - the "zero-length arc" input put its bulge on a real side;
+  - a vertex-count bound assumed arcs where the result has none.
+  - `tsc` was clean on the first run.
+
+**Open:**
+- The modify tools of Stage 2 (the command registry, D30) put this kernel behind commands. Each tool's own cases
+  (picking on a polyline's vertex, trimming to a block's edges) come with the tool.
+- The box index for the self-intersection search, before offsetting long contour lines.
+
+## 6. Scope by stage
 
 **One pull request per stage** (D2). Each stage merges to master once it is complete, and from Stage 1 on it deploys
 (D26). Stage *n* builds on stage *n−1*; nothing in a stage waits for a later one.

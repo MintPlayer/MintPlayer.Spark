@@ -1076,9 +1076,26 @@ on master: #730 (Stage 0), then #732 (Stage 1); a later stage joins it on top (P
     §5.30).
   - The progress-reporting item is ticked: the drawing list's upload shows the phases through
     `SparkFileTaskDialogService`.
+- **2026-12-03, Stage 2 begins: S8, geometry robustness (PRD §5.32):**
+  - Stage 2 is branch `feat/mercator-stage-2`, off Stage 1's (D2, the stack #737).
+  - The kernel is in `mercator-core`: `curves.ts` (segments), `intersect.ts`, `offset.ts`, and `modify.ts` (trim,
+    extend, fillet).
+  - The corpus is 65 tests at Lambert coordinates, all green. It covers collinear overlaps, tangent arcs,
+    zero-length segments, self-intersecting offsets, nearly parallel lines, and 11 offsets against Clipper2 at 0.1 mm.
+  - Measured against Clipper2:
+    - the same loops;
+    - within 0.117 mm both ways;
+    - areas within 7.5·10⁻⁴ m²;
+    - 8–20 vertices against 318–1 890;
+    - 0.12–0.62 ms against 0.22–1.9 ms.
+  - Decided:
+    - one tolerance (10⁻⁶ units) in local coordinates, no exact predicates;
+    - Clipper2 (`clipper2-ts` 3.0.0, BSL-1.0) for area booleans and hatch islands only, a dev dependency until then.
+  - Not red first: written with its corpus; the first run's two failures were test mistakes.
+  - Also fixed: §5.31's commit (`19251d481`) had dropped the PRD's "## 6. Scope by stage" heading; it is back.
 - **NEXT:**
-  - Stage 1's checklist is complete except the owner's checks and server steps. Next is Stage 2 (2D drafting), which
-    starts with S5, the touch CAD prototype. The owner decides on S5.
+  - Stage 1's checklist is complete except the owner's checks and server steps. Stage 2 (2D drafting) has begun with
+    S8 (done). S5, the touch CAD prototype, is the owner's decision.
   - ~~The browser checks still open: Cancel mid-import, the caches emptied on an account change, the legal pages,
     "Delete account".~~ All four are E2E tests now (`MercatorAccountTests`, PRD §5.30). So are the report's dialog and
     administrator page, and the loupe.
@@ -1493,7 +1510,12 @@ on master: #730 (Stage 0), then #732 (Stage 1); a later stage joins it on top (P
 ## Stage 2: 2D drafting (PR 3)
 
 - [ ] **S5** touch CAD UX prototype; the owner decides.
-- [ ] **S8** geometry robustness corpus.
+- [x] **S8** geometry robustness corpus (PRD §5.32, 2026-12-03): `curves`, `intersect`, `offset` and `modify` in
+      `mercator-core`, 65 corpus tests at Lambert coordinates, agreeing with Clipper2 to 0.117 mm on 11 offsets.
+  - [x] Decided: our kernel does intersection, offset, trim, extend and fillet with arcs kept; Clipper2 keeps area
+        booleans and hatch islands (a dev dependency until then); one tolerance, 10⁻⁶ units, in local coordinates, no
+        exact predicates.
+  - [ ] The box index for the offset's self-intersection search (long contour lines).
 - [ ] Drawing tools, including tangent arcs and the parallel line through a point.
 - [ ] Modify tools.
 - [ ] Grips, properties panel, quick select, match properties.
