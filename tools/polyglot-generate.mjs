@@ -37,7 +37,31 @@ const cli = path.join(
 );
 
 if (!fs.existsSync(cli)) {
-  execFileSync('dotnet', ['restore', csproj], { cwd: folder, stdio: 'inherit' });
+  // nuget.config maps every MintPlayer.* package to GitHub Packages, which answers 401 without GH_PKG_TOKEN. A build
+  // without it (every app image's Docker build, a fork's CI) restores from nuget.org alone, where the Polyglot package
+  // is published too. Measured 2026-12-03: every image check had failed with NU1301 401 since the twins stopped being
+  // committed (docs/mercator_PRD.md §5.31).
+  const restore = ['restore', csproj];
+  const temporary = process.env.GH_PKG_TOKEN ? null : fs.mkdtempSync(path.join(os.tmpdir(), 'polyglot-nuget-'));
+  if (temporary) {
+    const config = path.join(temporary, 'nuget.config');
+    fs.writeFileSync(config, [
+      '<?xml version="1.0" encoding="utf-8"?>',
+      '<configuration>',
+      '  <packageSources>',
+      '    <clear />',
+      '    <add key="nuget.org" value="https://api.nuget.org/v3/index.json" protocolVersion="3" />',
+      '  </packageSources>',
+      '</configuration>',
+      '',
+    ].join('\n'));
+    restore.push('--configfile', config);
+  }
+  try {
+    execFileSync('dotnet', restore, { cwd: folder, stdio: 'inherit' });
+  } finally {
+    if (temporary) fs.rmSync(temporary, { recursive: true, force: true });
+  }
 }
 // NuGet does not keep the executable bit.
 if (process.platform !== 'win32') {

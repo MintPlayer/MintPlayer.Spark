@@ -1044,7 +1044,11 @@ on master: #730 (Stage 0), then #732 (Stage 1); a later stage joins it on top (P
   - CodeCoverage's deploy registers its certificate, and `raven-cert-renew` renews it.
   - CLAUDE.md marks it as production.
   - Mail is sent as `noreply@mintplayer.com` (the relay already signs the apex).
-  - Guards 22 of 22 green, written with the files. The image is not built yet (the image check builds it on the push).
+  - Guards 22 of 22 green, written with the files.
+  - **Defect found by the image check:** no app image had built on this branch since 2026-12-01. Once the twins were
+    no longer committed, every image's generate restored Polyglot from GitHub Packages, which gives 401 without a token.
+    `tools/polyglot-generate.mjs` now restores from nuget.org alone when there is no token. Red, then green, locally;
+    PRD §5.31.
   - Nothing ran on the VPS: the owner's six steps (DNS, database, certificate, `.env`, merge, package visibility) are in
     the PRD.
   - **Owner, open:** a cap on the total disk before sign-up is opened widely (500 MB per account, on a shared disk).
@@ -1427,7 +1431,7 @@ on master: #730 (Stage 0), then #732 (Stage 1); a later stage joins it on top (P
     Test first.
   - [x] The cache belongs to one account: ng-spark's new `provideSparkAccountScope` (and `SparkAuthService.settled`)
     empties it when the signed-in account changes. Test first.
-  - [ ] The import's phase labels translated.
+  - [x] The import's phase labels translated (the `app.import*` keys, en/fr/nl; 2026-12-03).
   - [x] Checked in the browser: open from the list, upload a synthetic DXF with its progress, the quota's notice with
     New and Upload withheld. It found the upload refused at the quota (fixed).
   - [ ] Checked in the browser: Cancel mid-import, and the caches emptied on an account change (the specs cover both;
@@ -1455,7 +1459,7 @@ on master: #730 (Stage 0), then #732 (Stage 1); a later stage joins it on top (P
   - [ ] Green on CI (Linux, the last E2E shard until the shard weights are regenerated).
 - [x] Deployment (D26): Dockerfile, compose, workflows, certificate; CLAUDE.md entry for production (PRD §5.31,
       2026-12-03).
-  - [ ] The image built by `mercator-image-check` (on the next push).
+  - [ ] The image built by `mercator-image-check` (failed on the first push: the Polyglot restore, fixed; PRD §5.31).
   - [ ] The owner's server steps (PRD §5.31), then the first deploy green, `/health` behind Traefik.
   - [ ] Owner: a cap on the total disk before sign-up is opened widely.
 

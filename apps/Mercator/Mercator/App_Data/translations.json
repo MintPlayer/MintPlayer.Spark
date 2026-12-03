@@ -42,6 +42,36 @@
       "fr": "Grille © 2014-2016 Nicolas SIMON, IGN",
       "nl": "Grid © 2014-2016 Nicolas SIMON, NGI"
     },
+    "importCells": {
+      "en": "Sorting the entities into cells",
+      "fr": "Classement des entités en cellules",
+      "nl": "De entiteiten in cellen indelen"
+    },
+    "importCommit": {
+      "en": "Saving the drawing",
+      "fr": "Enregistrement du dessin",
+      "nl": "De tekening opslaan"
+    },
+    "importEntities": {
+      "en": "Reading the entities",
+      "fr": "Lecture des entités",
+      "nl": "De entiteiten lezen"
+    },
+    "importHead": {
+      "en": "Reading the tables and blocks",
+      "fr": "Lecture des tables et des blocs",
+      "nl": "De tabellen en blokken lezen"
+    },
+    "importRasters": {
+      "en": "Drawing the overview",
+      "fr": "Dessin de la vue d'ensemble",
+      "nl": "Het overzicht tekenen"
+    },
+    "importUpload": {
+      "en": "Uploading",
+      "fr": "Envoi",
+      "nl": "Uploaden"
+    },
     "layerColour": {
       "en": "Colour",
       "fr": "Couleur",

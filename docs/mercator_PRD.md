@@ -3582,7 +3582,10 @@ What production lacks:
   the storage with `WaitForNonStaleResults`, as the drawing count does.
 - **The editor accepts both ids:** Spark's links name a drawing by its document id (`/d/Drawings%2F<key>`); a bare key
   still opens (`drawingKeyOf`).
-- **The import's phase labels stay English** for now (`importPhases`); translating them is open.
+- ~~**The import's phase labels stay English** for now (`importPhases`); translating them is open.~~ Translated
+  (2026-12-03): `importPhases` takes a translator, and the six labels are the `app.import*` keys in English, French and
+  Dutch. `<spark-progress>` shows a label as given, so the caller translates. The client type-checks; it has no unit
+  runner, so this was not done by TDD.
 
 **Checked:**
 - `DrawingServiceTests`, 42 green, among them:
@@ -4117,8 +4120,29 @@ before this pull request reaches master, and the owner's server steps below come
 - `nx run @spark-apps/mercator:build --configuration=production --graph`: the six tasks above.
 
 **Not checked:**
-- The image has not been built yet. `mercator-image-check` builds it on this pull request's next push.
+- ~~The image has not been built yet. `mercator-image-check` builds it on this pull request's next push.~~ It failed;
+  see the defect below.
 - Nothing ran on the VPS.
+
+**Defect found by the image check: no app image had built on this branch since 2026-12-01.**
+- What failed: `mercator-image-check` (run 47041542631) at the Nx build, with NU1301 401 from GitHub Packages. It failed
+  in both generators: `MintPlayer.Spark.Gs1` (ng-spark's) and `Mercator.Cad`.
+  - The image checks of mintplayer.com, CodeCoverage, SeoTester and the demos failed on the same push, and on every push
+    of this branch since its first run (2026-12-01 14:27).
+  - The same checks passed on `feat/mercator-stage-0` and on `feat/735-add-notification` (2026-12-02).
+- **The cause is on this branch.** `ea917de36` and `332c02e6a` stopped committing the two TypeScript twins (the owner's
+  rule, 2026-12-01). Every image's Nx build now runs `tools/polyglot-generate.mjs`.
+  - That script restores the Polyglot CLI with `dotnet restore`.
+  - `nuget.config` maps every `MintPlayer.*` package to GitHub Packages, which needs `GH_PKG_TOKEN`, and a Docker build
+    has none.
+  - The image's main restore escapes this only because it runs before `nuget.config` is copied in.
+- **Fix:** without `GH_PKG_TOKEN`, the script restores from a temporary `nuget.config` that lists nuget.org alone. Both
+  pinned versions, 0.10.3 and 0.10.11, are published there.
+  - Same build, and a fork's CI gets it too. With the token (CI's jobs, the owner's machine), nothing changes.
+- **Red, then green, locally:** an empty `NUGET_PACKAGES` and no token.
+  - Before the fix, the CAD generate failed with the image's 401.
+  - After it, both generates restored from nuget.org and wrote their twins, and the script left no temporary file.
+  - Afterwards the two projects were restored normally again.
 
 **Open (the owner):**
 - **The disk.** Sign-up is open (D26), and each account may store 500 MB (D29). The VPS's disk is shared, and a full

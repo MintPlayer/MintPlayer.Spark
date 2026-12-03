@@ -212,6 +212,8 @@ A file that a build step writes is gitignored and regenerated (owner, 2026-12-01
 
 - **Polyglot's TypeScript twins** (`libs/mercator/cad/src/generated`, ng-spark's `scanning/src/gs1`) each have an Nx
   `generate` target: `node tools/polyglot-generate.mjs <csproj folder>`, which runs the Polyglot CLI the csproj pins.
+  Without `GH_PKG_TOKEN` (every app image's Docker build, a fork) it restores that CLI from nuget.org alone, because
+  `nuget.config` maps `MintPlayer.*` to GitHub Packages, which answers 401 without a token.
   Every target that reads a twin depends on it. Give a new consumer `dependsOn: ["generate"]` in the same project, or
   `["^generate"]` from a dependent.
 - **A twin's `.pg` sources belong to another project's folder.** The twin's project therefore lists that project in

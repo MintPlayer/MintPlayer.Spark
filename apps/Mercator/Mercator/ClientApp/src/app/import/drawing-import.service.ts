@@ -7,6 +7,7 @@ import {
   type SparkUploadPart,
   type SparkUploadSession,
 } from '@mintplayer/ng-spark/files';
+import { SparkLanguageService } from '@mintplayer/ng-spark/services';
 import type {
   ImportManifest,
   ImportManifestCell,
@@ -49,22 +50,23 @@ export interface ImportOptions {
 
 /**
  * The import's phases (D34). A DXF is read front to back twice, so both passes count its bytes; a DWG is read by pages
- * on demand, so its reading counts entities, with no total.
+ * on demand, so its reading counts entities, with no total. `<spark-progress>` shows a label as given, so `t` translates
+ * each one (the `app.import*` keys of translations.json).
  */
-export function importPhases(format: 'dwg' | 'dxf', fileBytes: number): SparkProgressPhaseDefinition[] {
+export function importPhases(format: 'dwg' | 'dxf', fileBytes: number, t: (key: string) => string): SparkProgressPhaseDefinition[] {
   const reading: SparkProgressPhaseDefinition[] =
     format === 'dxf'
       ? [
-          { key: 'head', label: 'Reading the tables and blocks', unit: 'bytes', total: fileBytes },
-          { key: 'entities', label: 'Reading the entities', unit: 'bytes', total: fileBytes },
+          { key: 'head', label: t('app.importHead'), unit: 'bytes', total: fileBytes },
+          { key: 'entities', label: t('app.importEntities'), unit: 'bytes', total: fileBytes },
         ]
-      : [{ key: 'entities', label: 'Reading the entities', unit: 'items' }];
+      : [{ key: 'entities', label: t('app.importEntities'), unit: 'items' }];
   return [
     ...reading,
-    { key: 'cells', label: 'Sorting the entities into cells', unit: 'items' },
-    { key: 'rasters', label: 'Drawing the overview', unit: 'items' },
-    { key: 'upload', label: 'Uploading', unit: 'bytes' },
-    { key: 'commit', label: 'Saving the drawing', unit: 'none' },
+    { key: 'cells', label: t('app.importCells'), unit: 'items' },
+    { key: 'rasters', label: t('app.importRasters'), unit: 'items' },
+    { key: 'upload', label: t('app.importUpload'), unit: 'bytes' },
+    { key: 'commit', label: t('app.importCommit'), unit: 'none' },
   ];
 }
 
@@ -122,6 +124,7 @@ export function importCellName(cell: ImportManifestCell): string {
 @Injectable({ providedIn: 'root' })
 export class DrawingImportService {
   private readonly sessions = inject(SparkUploadSessionsService);
+  private readonly lang = inject(SparkLanguageService);
 
   /**
    * Reads the file in a worker. With `keep`, what it made stays in the OPFS directory `directory` (the caller removes
@@ -162,7 +165,7 @@ export class DrawingImportService {
   /** Reads the file, uploads what it made, and commits it at the drawing's `version`. A refusal throws its message. */
   async import(key: string, version: number, file: Blob, options: ImportOptions = {}): Promise<ImportOutcome> {
     const { signal } = options;
-    const progress = new SparkProgress(importPhases(await importFormatOf(file), file.size));
+    const progress = new SparkProgress(importPhases(await importFormatOf(file), file.size, (key) => this.lang.t(key)));
     options.progress?.(progress);
     return await withImportDirectory((directory) => this.run(key, version, file, directory, progress, signal));
   }
