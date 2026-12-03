@@ -118,6 +118,24 @@ describe('the node commands (§5.42)', () => {
     expect(modified[0][2]).toEqual({ kind: 'node', op: { op: 'detachAll' } });
   });
 
+  it('DETACHALL with nothing selected asks whether to free the whole drawing, and does on Yes', async () => {
+    const { modified } = await drive('detachAll', [
+      (s) => expect(s.enter()).toBe(true),
+      (s) => {
+        expect(s.request).toMatchObject({ kind: 'choice', prompt: 'detachAllDrawing', default: 'no' });
+        expect(s.type('Y', () => null)).toBe(true);
+      },
+    ]);
+    expect(modified).toEqual([['detachAll', [], { kind: 'node', op: { op: 'detachAll', drawing: true } }]]);
+  });
+
+  it('DETACHALL with nothing selected does nothing on No, or on Enter (the default)', async () => {
+    const no = await drive('detachAll', [(s) => s.enter(), (s) => s.type('N', () => null)]);
+    expect(no.modified).toEqual([]);
+    const enter = await drive('detachAll', [(s) => s.enter(), (s) => expect(s.enter()).toBe(true)]);
+    expect(enter.modified).toEqual([]);
+  });
+
   it('CHECKNODES selects the entities with a stale link, and says when there are none', async () => {
     const found = await drive('checkNodes', [], 2);
     expect(found.asked).toHaveLength(1);

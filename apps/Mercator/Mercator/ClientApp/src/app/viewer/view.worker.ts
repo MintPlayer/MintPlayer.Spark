@@ -1,6 +1,7 @@
 /// <reference lib="webworker" />
 import {
   addEntitiesCommand,
+  appIdCommand,
   BlockRecord,
   currentLayer,
   draftEntity,
@@ -13,6 +14,10 @@ import {
   groupsOf,
   HandleSeed,
   headWithSeed,
+  LINK_RECORD,
+  linkModeCommand,
+  linkModeOf,
+  linkModeRecord,
   newEntitiesCommand,
   ownersOf,
   PartEncoder,
@@ -85,15 +90,16 @@ import {
   entityGrips,
   EntityGeometry,
   findGrip,
+  followNodes,
   generalChanges,
   GRIP_OBJECT_LIMIT,
   gripEdit,
   HiddenObjects,
   keepLinks,
+  linkedVertices,
   linkNew,
   linksOf,
   matchesQuery,
-  moveNode,
   nodeAt,
   orderPlaces,
   packSnaps,
@@ -177,6 +183,11 @@ interface Opened {
   groupRecords: Map<string, RecordObject>;
   /** What the session hides: a view state, not saved (§5.41). */
   hidden: HiddenObjects;
+  /** The root (named object) dictionary's handle, which holds the MERCATOR XRecord, and the APPID table's (§5.42). */
+  rootHandle: string;
+  appIdsHandle: string;
+  /** The head's records of the link mode: the XRecord MERCATOR, the APPID table and the application id, by handle. */
+  linkRecords: Map<string, RecordObject>;
 }
 
 let current: Opened | null = null;
@@ -317,6 +328,8 @@ async function open(key: string, useCache: boolean): Promise<void> {
   const blockMs = performance.now() - at;
 
   const atlas = new GlyphAtlas();
+  const rootHandle = document.rootDictionary === null ? '' : document.rootDictionary.handle.toString(16).toUpperCase();
+  const appIdsHandle = document.appIds.handle.toString(16).toUpperCase();
   current = {
     key,
     generation,
@@ -343,6 +356,9 @@ async function open(key: string, useCache: boolean): Promise<void> {
     edits: Promise.resolve(),
     groupRecords: new Map([...head.records].filter(([, record]) => record.$t === 'Group' || record.$t === 'CadDictionary')),
     hidden: new HiddenObjects(),
+    rootHandle,
+    appIdsHandle,
+    linkRecords: new Map([...head.records].filter(([handle, record]) => handle === appIdsHandle || (record.$t === 'XRecord' && record['name'] === LINK_RECORD) || (record.$t === 'AppId' && record['name'] === LINK_RECORD))),
   };
   const hiddenObjects = current.hidden;
   current.builder.hidden = (handle) => hiddenObjects.isHidden(handle);
@@ -360,6 +376,7 @@ async function open(key: string, useCache: boolean): Promise<void> {
       pointSymbol: pointSymbolOf(document.header.pointDisplayMode),
       capPx: atlas.capPx,
       groups: groupsOf(current.groupRecords),
+      linkMode: storedLinkMode(current),
       stats: {
         indexMs: Math.round(indexMs),
         indexBytes,
@@ -502,6 +519,8 @@ async function edit(view: Opened, request: Extract<ViewRequest, { type: 'draw' |
     command = addEntitiesCommand(request.name, entities, owner, currentLayer(document), view.seed);
     placeNew(view, request.owner, document, entities, command.operations);
     if (linked.length > 0) command = withReplaced(command, replaceCommand(request.name, linked));
+    // The first link of a drawing registers its application id (§5.42): in the same command, so undo takes it back.
+    if (linked.length > 0 || entities.some((entity) => linksOf(entity).size > 0)) command = withAppId(view, command);
     view.history.record(command);
     operations = command.operations;
   } else if (request.type === 'undo') {
@@ -538,6 +557,8 @@ async function modify(view: Opened, request: Extract<ViewRequest, { type: 'modif
     if (cell !== null) view.changedCells.set(handle, cell);
   }
   const change = request.change;
+  // DETACHALL with nothing selected (D11): every linked entity of the drawing, from every cell.
+  if (change.kind === 'node' && change.op.op === 'detachAll' && change.op.drawing === true) found.push(...(await linkedEntities(view)));
   const refused: string[] = [];
   const said: string[] = [];
   let command: Command | null = null;
@@ -549,6 +570,8 @@ async function modify(view: Opened, request: Extract<ViewRequest, { type: 'modif
     command = kernelCommand(view, request.name, found, change.op, refused, said);
   } else if (change.kind === 'node') {
     command = nodeCommand(view, request.name, found, change.op, said);
+    // The first link of a drawing registers its application id (§5.42).
+    if (command !== null && change.op.op === 'connect') command = withAppId(view, command);
   } else if (change.kind === 'grip' || change.kind === 'properties' || change.kind === 'match') {
     command = await changeEntities(view, request.name, found, change, refused, request.owner);
   } else {
@@ -700,35 +723,41 @@ async function changeEntities(
   const changed: { records: [string, RecordObject][]; entity: Entity }[] = [];
   // The entities a moved node dragged along (§5.42), by handle: they join the command beside the selection's.
   const neighbours = new Map<string, { records: [string, RecordObject][]; entity: Entity }>();
+  // Each selected entity as a copy to change, and whether a rule changed it; the nodes the grips moved.
+  const items: { records: [string, RecordObject][]; entity: Entity; done: boolean }[] = [];
+  const moves: { node: string; from: Vec2; to: Vec2 }[] = [];
   for (const { entity: live, records } of found) {
     const handles = copy ? new Map(records.map(([key]) => [key, view.seed.take()])) : undefined;
     const entity = view.builder.detached(records, handles)[0] as Entity;
     let done = false;
     if (change.kind === 'grip') {
-      const nodes: { node: string; to: Vec2 }[] = [];
       for (const move of change.grips) {
         const grip = move.handle === records[0][0] ? findGrip(live, move.at) : null;
-        const node = grip === null || copy ? null : nodeAt(entity, move.at, GEOMETRY_TOLERANCE);
+        // Alt detaches the vertex: it moves alone, and `detachMoved` below frees its link (§5.42).
+        const node = grip === null || copy || move.detach === true ? null : nodeAt(entity, move.at, GEOMETRY_TOLERANCE);
         if (grip !== null && gripEdit(entity, grip, move.to)) {
           done = true;
-          if (node !== null) nodes.push({ node, to: move.to });
+          if (node !== null) moves.push({ node, from: move.at, to: move.to });
         }
       }
-      // A linked vertex's grip moves its node (§5.42): the entities that share it move too, in this command.
-      if (done) {
-        if (copy) detachVertices(entity, null);
-        else {
-          for (const { node, to } of nodes) await moveSharedNode(view, owner, entity, found, node, to, neighbours);
-          detachMoved(entity, GEOMETRY_TOLERANCE);
-        }
-      }
+      if (done && copy) detachVertices(entity, null);
     } else {
       const changes = change.kind === 'properties' ? change.changes : matched;
       done = applyProperties(entity, changes, tables).length < changes.length;
       if (done) detachMoved(entity, GEOMETRY_TOLERANCE);
     }
-    if (done) changed.push({ records, entity });
-    else refused.push(entity.objectName());
+    items.push({ records, entity, done });
+  }
+  // A linked vertex's grip moves its node (§5.42): every vertex that names it moves, in this command: the selected
+  // entities' too, whether they hold a hot grip or not, and the unselected ones the node reaches.
+  if (change.kind === 'grip' && !copy && moves.length > 0) {
+    const movedAlong = await moveSharedNodes(view, owner, items, moves, neighbours);
+    for (const item of items) if (movedAlong.has(item.entity)) item.done = true;
+  }
+  for (const item of items) {
+    if (change.kind === 'grip' && !copy && item.done) detachMoved(item.entity, GEOMETRY_TOLERANCE);
+    if (item.done) changed.push({ records: item.records, entity: item.entity });
+    else refused.push(item.entity.objectName());
   }
   if (changed.length === 0) return null;
   changed.push(...neighbours.values());
@@ -998,18 +1027,33 @@ interface Records {
 async function entitiesAt(view: Opened, owner: string, points: readonly Vec2[], exclude: ReadonlySet<string>): Promise<Records[]> {
   const names = new Set<string>();
   for (const point of points) for (const name of cellChainAt(owner, point)) if (view.cellVersions.has(name)) names.add(name);
-  const keyed = await Promise.all([...names].map(async (key) => ({ key, records: await cellRecordsOf(view, key) })));
-  const { document, entities } = view.builder.entities(keyed);
   const near = (entity: Entity) => vertexSlots(entity).some((slot) => points.some((point) => distance(point, slot.at) <= GEOMETRY_TOLERANCE));
+  return collectEntities(view, [...names], [owner], near, exclude);
+}
+
+/** Cells read and held together while a search goes through many: memory follows the batch, not the drawing (D33). */
+const SEARCH_CELLS_AT_ONCE = 8;
+
+/**
+ * The entities the cells named and the owners' edit layers hold that `accept` takes, as copies to change. Cells are read
+ * a batch at a time, so a search over a drawing of any size holds a few cells. Each entity is saved to the cell it came
+ * from, as a selected entity is (see `modify`).
+ */
+async function collectEntities(
+  view: Opened,
+  names: readonly string[],
+  owners: readonly string[],
+  accept: (entity: Entity) => boolean,
+  exclude: ReadonlySet<string>,
+): Promise<Records[]> {
   const seen = new Set(exclude);
   const found: Records[] = [];
-  const take = (handle: string, entity: Entity, cell: { key: string; records: CellRecords } | null) => {
-    if (seen.has(handle) || !near(entity)) return;
+  const take = (handle: string, entity: Entity, cell: { key: string; records: CellRecords } | null, document: CadDocument | null) => {
+    if (seen.has(handle) || !accept(entity)) return;
     seen.add(handle);
     const own = view.builder.entityRecords(handle, cell);
     if (own === null) return;
-    if (cell !== null) {
-      // Saved to the cell it came from, as a selected entity is (see `modify`).
+    if (cell !== null && document !== null) {
       const { box, primitives } = importMeasure(own.entity, measureContextOf(document), new BlockBoxes(), []);
       for (const [key] of own.records) view.saves.loaded(key, key === handle ? { cell: cell.key, entity: true, primitives, box } : { cell: cell.key, entity: false, primitives: 0, box: null });
       const number = view.cells.findIndex((c) => c.name === cell.key);
@@ -1017,9 +1061,18 @@ async function entitiesAt(view: Opened, owner: string, points: readonly Vec2[], 
     }
     found.push({ records: own.records, entity: view.builder.detached(own.records)[0] as Entity });
   };
-  keyed.forEach((cell, i) => entities[i].forEach(([handle, entity]) => take(handle, entity, cell)));
-  for (const [handle, entity] of view.builder.editEntities(owner).entities) take(handle, entity, null);
+  for (let from = 0; from < names.length; from += SEARCH_CELLS_AT_ONCE) {
+    const keyed = await Promise.all(names.slice(from, from + SEARCH_CELLS_AT_ONCE).map(async (key) => ({ key, records: await cellRecordsOf(view, key) })));
+    const { document, entities } = view.builder.entities(keyed);
+    keyed.forEach((cell, i) => entities[i].forEach(([handle, entity]) => take(handle, entity, cell, document)));
+  }
+  for (const owner of owners) for (const [handle, entity] of view.builder.editEntities(owner).entities) take(handle, entity, null, null);
   return found;
+}
+
+/** Every entity of the drawing with a link, in all the layouts' cells and edit layers: what DETACHALL frees with nothing selected (D11). */
+function linkedEntities(view: Opened): Promise<Records[]> {
+  return collectEntities(view, view.cells.map((cell) => cell.name).filter((name) => view.cellVersions.has(name)), view.layoutOwners, (entity) => linksOf(entity).size > 0, new Set());
 }
 
 /** A new junction's id: `J` and a handle from the seed, so ids never collide (§5.42). */
@@ -1031,6 +1084,85 @@ const withReplaced = (command: Command, other: Command): Command => ({
   operations: [...command.operations, ...other.operations],
   inverses: [...other.inverses, ...command.inverses],
 });
+
+/** The head's records that hold the link mode and the application id: the root dictionary's, and the ones the mode adds. */
+const modeRecordsOf = (view: Opened): Map<string, RecordObject> => new Map([...view.groupRecords, ...view.linkRecords]);
+
+/** The mode the drawing stores (§5.42), null when it stores none. */
+const storedLinkMode = (view: Opened): boolean | null => linkModeOf(modeRecordsOf(view), view.rootHandle);
+
+/**
+ * The command with the application id MERCATOR registered in the head's APPID table, when it is not yet (§5.42): the
+ * first link a drawing gets makes it, in the same command, so undo takes both back and a DWG from Mercator is valid.
+ */
+function withAppId(view: Opened, command: Command): Command {
+  const table = view.linkRecords.get(view.appIdsHandle);
+  if (table === undefined || appIdCommand(command.name, [view.appIdsHandle, table], 0) === null) return command;
+  const handle = view.seed.take();
+  const registered = appIdCommand(command.name, [view.appIdsHandle, table], handle)!;
+  view.saves.loaded(view.appIdsHandle, HEAD_PLACE);
+  view.saves.placed(handle.toString(16).toUpperCase(), HEAD_PLACE);
+  return withReplaced(command, registered);
+}
+
+/** The LINK toggle (§5.42): the mode is a record of the head, set by an undoable, saved command as M8's groups are. */
+async function setLinkMode(view: Opened, request: Extract<ViewRequest, { type: 'linkMode' }>): Promise<void> {
+  const started = performance.now();
+  const root = view.groupRecords.get(view.rootHandle);
+  if (root === undefined) {
+    post({ type: 'said', message: 'noLinkRecord' });
+    return;
+  }
+  const existing = linkModeRecord(modeRecordsOf(view), view.rootHandle);
+  const handle = existing === null ? view.seed.take() : 0;
+  view.saves.loaded(view.rootHandle, HEAD_PLACE);
+  if (existing === null) view.saves.placed(handle.toString(16).toUpperCase(), HEAD_PLACE);
+  else view.saves.loaded(existing[0], HEAD_PLACE);
+  const command = linkModeCommand(request.name, [view.rootHandle, root], existing, handle, request.linked);
+  view.history.record(command);
+  await applyEdit(view, command.operations, [], started);
+}
+
+/** The head's link records after operations (a command, an undo, a redo), and the page told when the mode changed. */
+function noteLinks(view: Opened, operations: readonly Operation[]): void {
+  let changed = false;
+  for (const operation of operations) {
+    if (operation.op === 'put') {
+      const record = operation.record;
+      if (record.$t === 'XRecord' && record['name'] === LINK_RECORD) {
+        view.linkRecords.set(operation.handle, record);
+        changed = true;
+      } else if (operation.handle === view.appIdsHandle || (record.$t === 'AppId' && record['name'] === LINK_RECORD)) {
+        view.linkRecords.set(operation.handle, record);
+      } else if (operation.handle === view.rootHandle) {
+        changed = true;
+      }
+    } else if (view.linkRecords.get(operation.handle)?.$t === 'XRecord') {
+      view.linkRecords.delete(operation.handle);
+      changed = true;
+    } else {
+      view.linkRecords.delete(operation.handle);
+    }
+  }
+  if (changed) post({ type: 'linkMode', linked: storedLinkMode(view) });
+}
+
+/**
+ * The linked vertices of the cells the page holds and of the layout's edit layer (§5.42), for the overlay's marks while a
+ * command or grips are active.
+ */
+async function answerLinkMarks(view: Opened, request: Extract<ViewRequest, { type: 'linkMarks' }>): Promise<void> {
+  const points: Vec2[] = [];
+  const names = request.cells.filter((cell) => cell >= 0 && cell < view.cells.length).map((cell) => view.cells[cell].name).filter((name) => view.cellVersions.has(name));
+  const keyed = await Promise.all(names.map(async (key) => ({ key, records: await cellRecordsOf(view, key) })));
+  const { entities } = view.builder.entities(keyed);
+  // An entity the edit layer holds stands for its cell's: the layer's version is the one that counts.
+  const edited = [...view.builder.editEntities(request.owner).entities];
+  const own = new Set(edited.map(([handle]) => handle));
+  const cells = entities.flatMap((list) => list.filter(([handle]) => !own.has(handle)).map(([, entity]) => entity));
+  points.push(...linkedVertices([...cells, ...edited.map(([, entity]) => entity)]));
+  post({ type: 'linkMarks', seq: request.seq, points: points.map((point): [number, number] => [point[0], point[1]]) });
+}
 
 /** Linked mode (§5.42): the entities a new entity's vertices at the snapped points now share a node with. */
 async function linkNewEntities(view: Opened, owner: string, entities: readonly Entity[], links: readonly Vec2[]): Promise<Records[]> {
@@ -1053,23 +1185,23 @@ async function nodesAfterMove(view: Opened, owner: string, moved: readonly Entit
   moved.forEach(syncLinks);
 }
 
-/** A linked vertex's grip moved its node to `to` (§5.42): every entity that names it moves too, as part of the command. */
-async function moveSharedNode(
+/**
+ * Linked vertices' grips moved their nodes (§5.42): every entity that names one moves too, as part of the command. The
+ * selected entities are members like the others: a selected neighbour without a hot grip moves its vertex as well, or it
+ * would show as stale. The neighbours outside the selection join `dragged`. Returns the entities that moved a vertex.
+ */
+async function moveSharedNodes(
   view: Opened,
   owner: string,
-  entity: Entity,
-  selected: readonly { records: [string, RecordObject][] }[],
-  node: string,
-  to: Vec2,
+  selected: readonly { records: [string, RecordObject][]; entity: Entity }[],
+  moves: readonly { node: string; from: Vec2; to: Vec2 }[],
   dragged: Map<string, Records>,
-): Promise<void> {
-  const old = [...linksOf(entity).values()].find((link) => link.node === node)?.at;
-  if (old === undefined) return;
+): Promise<Set<Entity>> {
   const skip = new Set([...selected.map((s) => s.records[0][0]), ...dragged.keys()]);
-  const fresh = await entitiesAt(view, owner, [old], skip);
-  const members = [entity, ...[...dragged.values()].map((d) => d.entity), ...fresh.map((f) => f.entity)];
-  const changed = moveNode(members, node, to);
+  const fresh = await entitiesAt(view, owner, moves.map((m) => m.from), skip);
+  const changed = followNodes([...selected.map((s) => s.entity), ...[...dragged.values()].map((d) => d.entity), ...fresh.map((f) => f.entity)], moves);
   for (const item of fresh) if (changed.has(item.entity)) dragged.set(item.records[0][0], item);
+  return changed;
 }
 
 /**
@@ -1107,6 +1239,7 @@ async function applyEdit(
 ): Promise<void> {
   view.builder.apply(operations);
   noteGroups(view, operations);
+  noteLinks(view, operations);
   // Each entity put is measured again: a transform, or its undo, moved it, and the save redraws the rasters over the
   // box it had and the new one (M5b). A new entity's or an erase's undo's box is the one its place has.
   let context: DrawContext | null = null;
@@ -1509,12 +1642,22 @@ addEventListener('message', async ({ data }: MessageEvent<ViewRequest>) => {
     }
     return;
   }
-  if (data.type === 'draw' || data.type === 'undo' || data.type === 'redo' || data.type === 'remote' || data.type === 'modify' || data.type === 'organise') {
+  if (data.type === 'draw' || data.type === 'undo' || data.type === 'redo' || data.type === 'remote' || data.type === 'modify' || data.type === 'organise' || data.type === 'linkMode') {
     if (current === null) return;
     const view = current;
     // In the order they came: a modify command awaits its cells, and an undo after it undoes it.
     view.edits = view.edits
-      .then(() => (data.type === 'remote' ? applyRemote(view, data.save) : data.type === 'modify' ? modify(view, data) : data.type === 'organise' ? organise(view, data) : edit(view, data)))
+      .then(() =>
+        data.type === 'remote'
+          ? applyRemote(view, data.save)
+          : data.type === 'modify'
+            ? modify(view, data)
+            : data.type === 'organise'
+              ? organise(view, data)
+              : data.type === 'linkMode'
+                ? setLinkMode(view, data)
+                : edit(view, data),
+      )
       .catch((error: unknown) => post({ type: 'failed', message: error instanceof Error ? error.message : String(error), fatal: false, throttled: false }));
     return;
   }
@@ -1530,12 +1673,20 @@ addEventListener('message', async ({ data }: MessageEvent<ViewRequest>) => {
     post({ type: 'rasters', owner, stored: [key], removed: [], error: null });
     return;
   }
-  if (data.type === 'grips' || data.type === 'properties' || data.type === 'quickSelect') {
+  if (data.type === 'grips' || data.type === 'properties' || data.type === 'quickSelect' || data.type === 'linkMarks') {
     if (current === null) return;
     const view = current;
     // After the edits that came before it: it answers for the entities as they stand then (§5.38).
     view.edits = view.edits
-      .then(() => (data.type === 'grips' ? answerGrips(view, data) : data.type === 'properties' ? answerProperties(view, data) : answerQuickSelect(view, data)))
+      .then(() =>
+        data.type === 'grips'
+          ? answerGrips(view, data)
+          : data.type === 'properties'
+            ? answerProperties(view, data)
+            : data.type === 'linkMarks'
+              ? answerLinkMarks(view, data)
+              : answerQuickSelect(view, data),
+      )
       .catch((error: unknown) => post({ type: 'failed', message: error instanceof Error ? error.message : String(error), fatal: false, throttled: false }));
     return;
   }

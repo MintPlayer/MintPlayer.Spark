@@ -159,6 +159,14 @@ canvas.loupe {
     fill: #6ea8fe;
   }
 
+  /* A linked vertex (§5.42): a small filled circle, so the mode shows while a command or grips are active. */
+  .link-dot {
+    fill: #ffc107;
+    stroke: rgb(0 0 0 / 0.6);
+    stroke-width: 0.75;
+    pointer-events: none;
+  }
+
   /* A selection window: blue and solid left to right, green and dashed as a crossing, as AutoCAD draws them. */
   .select-window {
     fill: rgb(13 110 253 / 0.15);

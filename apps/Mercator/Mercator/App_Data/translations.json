@@ -42,6 +42,16 @@
       "fr": "LIER",
       "nl": "LINK"
     },
+    "aidLinkDefault": {
+      "en": "Start my new drawings linked",
+      "fr": "Lier mes nouveaux dessins au départ",
+      "nl": "Mijn nieuwe tekeningen gekoppeld starten"
+    },
+    "aidLinkNote": {
+      "en": "The mode is stored in this drawing. A drawing without one takes your default:",
+      "fr": "Le mode est enregistré dans ce dessin. Un dessin sans mode prend votre valeur par défaut :",
+      "nl": "De modus wordt in deze tekening bewaard. Een tekening zonder modus neemt uw standaard:"
+    },
     "aidOrtho": {
       "en": "ORTHO",
       "fr": "ORTHO",
@@ -286,6 +296,11 @@
       "en": "Line",
       "fr": "Ligne",
       "nl": "Lijn"
+    },
+    "cmdLinkMode": {
+      "en": "Link mode",
+      "fr": "Mode de liaison",
+      "nl": "Koppelmodus"
     },
     "cmdMatchProperties": {
       "en": "Match properties",
@@ -922,6 +937,11 @@
       "fr": "Le dessin n'a pas de dictionnaire de groupes.",
       "nl": "De tekening heeft geen groepenwoordenboek."
     },
+    "messageNoLinkRecord": {
+      "en": "This drawing has no named object dictionary, so it cannot store the link mode.",
+      "fr": "Ce dessin n'a pas de dictionnaire d'objets nommés : il ne peut pas enregistrer le mode de liaison.",
+      "nl": "Deze tekening heeft geen woordenboek met benoemde objecten en kan de koppelmodus dus niet bewaren."
+    },
     "messageNoSpline": {
       "en": "No spline closes there.",
       "fr": "Aucune spline ne se ferme là.",
@@ -1506,6 +1526,11 @@
       "en": "Center of circle",
       "fr": "Centre du cercle",
       "nl": "Middelpunt van de cirkel"
+    },
+    "promptDetachAllDrawing": {
+      "en": "Detach every linked vertex in the whole drawing?",
+      "fr": "Détacher tous les sommets liés de tout le dessin ?",
+      "nl": "Alle gekoppelde hoekpunten in de hele tekening loskoppelen?"
     },
     "promptDetachVertex": {
       "en": "Vertex to detach",

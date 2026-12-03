@@ -109,7 +109,9 @@ import { SparkLanguageService } from '@mintplayer/ng-spark/services';
 import { openReportDialog } from '../import/report-file';
 import { CommandLineComponent, typesItself } from './command-line.component';
 import { CommandPaletteComponent, type PaletteEntry } from './command-palette.component';
-import { AID_KINDS, AID_TOGGLES, inputSettings, loadAids, saveAids, type AidToggle, type DraftingAids } from './drafting-aids';
+import { HttpClient } from '@angular/common/http';
+import { firstValueFrom } from 'rxjs';
+import { AID_KINDS, AID_TOGGLES, LINK_TOGGLE, inputSettings, loadAids, saveAids, type AidToggle, type DraftingAids } from './drafting-aids';
 import { DraftingTogglesComponent } from './drafting-toggles.component';
 import { DynamicInputComponent } from './dynamic-input.component';
 import { DrawingEditSession, xsrfToken, type SaveStatus } from './drawing-edit-session';
@@ -186,7 +188,7 @@ export interface ViewerMetrics {
 const SNAP_APERTURE = 10;
 
 /** The drafting toggles by their function key (§5.39). */
-const AID_KEYS: ReadonlyMap<string, AidToggle> = new Map(AID_TOGGLES.map((toggle) => [toggle.key, toggle.id]));
+const AID_KEYS: ReadonlyMap<string, AidToggle | 'link'> = new Map([...AID_TOGGLES, LINK_TOGGLE].map((toggle): [string, AidToggle | 'link'] => [toggle.key, toggle.id]));
 
 const MEASURE_KINDS: readonly MeasureKind[] = ['distance', 'area', 'angle', 'point'];
 
@@ -258,6 +260,8 @@ interface MeasureOverlay {
   /** The selection (§5.37): its outlines as SVG points, and its lone points. */
   selected: string[];
   selectedDots: [number, number][];
+  /** The linked vertices (§5.42): a small filled circle each, while a command or grips are active. */
+  linkDots: [number, number][];
   /** The selection's grips (§5.38), in CSS pixels: cold (blue), under the cursor (green) or hot (red). */
   grips: { x: number; y: number; state: 'cold' | 'hover' | 'hot' }[];
   /** The window a click on nothing opened, to the cursor: a crossing when it runs right to left. */
@@ -279,6 +283,7 @@ const EMPTY_OVERLAY: MeasureOverlay = {
   highlight: [],
   selected: [],
   selectedDots: [],
+  linkDots: [],
   grips: [],
   window: null,
   guides: [],
@@ -411,6 +416,19 @@ export class DrawingViewerComponent {
   readonly measureKind = signal<MeasureKind | null>(null);
   /** The status bar's drafting toggles and their settings (§5.39), kept in the browser. */
   protected readonly aids = signal<DraftingAids>(loadAids());
+  /**
+   * LINK (D11, §5.42): the mode the drawing stores, null when it stores none; then the user's default applies, which the
+   * server keeps (`MercatorUserSettings`, linked when absent).
+   */
+  private readonly storedLink = signal<boolean | null>(null);
+  protected readonly linkedByDefault = signal(true);
+  protected readonly linkMode = computed(() => this.storedLink() ?? this.linkedByDefault());
+  private readonly http = inject(HttpClient);
+  /** The linked vertices the overlay marks (§5.42), asked of the worker while a command or grips are active. */
+  private linkMarks: Vec2[] = [];
+  private linkMarkSeq = 0;
+  /** The cells the marks were asked for: another set asks again. */
+  private linkMarkKey = '';
   /** Whether object snaps run (F3, OSNAP). */
   readonly snapping = signal(this.aids().osnap);
   /** The grid's lines as one SVG path in CSS pixels (§5.39), drawn under the overlay while GRID is on. */
@@ -745,7 +763,9 @@ export class DrawingViewerComponent {
       return;
     }
     const layout = (this.paper ?? this.model)?.layout;
-    if (!layout || entities.length === 0) return;
+    // DETACHALL with nothing selected names no entity: the worker looks through every cell (D11).
+    const wholeDrawing = change.kind === 'node' && change.op.op === 'detachAll' && change.op.drawing === true;
+    if (!layout || (entities.length === 0 && !wholeDrawing)) return;
     if (!this.editSession.editing) {
       this.log(this.lang.t('app.editElsewhere'));
       return;
@@ -828,6 +848,26 @@ export class DrawingViewerComponent {
       }
     }
     if (this.propertiesOpen()) this.send({ type: 'properties', seq: ++this.propertySeq, entities });
+    this.refreshLinkMarks();
+  }
+
+  /**
+   * Asks the worker for the linked vertices the overlay marks (§5.42), while a command runs or grips are shown; with
+   * neither, the marks go. Asked again when a command ends, an edit lands or the cells drawn as vectors change.
+   */
+  private refreshLinkMarks(): void {
+    const layout = (this.paper ?? this.model)?.layout;
+    const wanted = this.worker !== undefined && layout !== undefined && this.editSession.editing && (this.tool !== undefined || this.selection.size > 0);
+    this.linkMarkKey = wanted ? this.measuredCells.join(',') : '';
+    if (!wanted || layout === undefined) {
+      this.linkMarkSeq++;
+      if (this.linkMarks.length > 0) {
+        this.linkMarks = [];
+        this.scheduleMeasure();
+      }
+      return;
+    }
+    this.send({ type: 'linkMarks', seq: ++this.linkMarkSeq, owner: layout.owner, cells: [...this.measuredCells] });
   }
 
   /** Toggles the properties panel (Ctrl+1, §5.38). */
@@ -992,6 +1032,7 @@ export class DrawingViewerComponent {
     }
     this.drafting.set(null);
     this.commandPrompt.set(null);
+    this.refreshLinkMarks();
     // The drafting aids' state ends with the command (§5.39).
     this.acquisition.clear();
     clearTimeout(this.acquireTimer);
@@ -1115,9 +1156,10 @@ export class DrawingViewerComponent {
       say: (message) => this.log(this.lang.t(keyOf('message', message))),
     });
     session.snapping = this.snapping();
-    session.linkMode = this.aids().link;
+    session.linkMode = this.linkMode();
     this.tool = session;
     this.drafting.set(id);
+    this.refreshLinkMarks();
     this.armToolKeys();
     // A command's own error ends it; the line says why.
     session.ended.catch((error: unknown) => this.log(error instanceof Error ? error.message : String(error)));
@@ -1187,7 +1229,11 @@ export class DrawingViewerComponent {
   }
 
   /** A drafting toggle (§5.39) turned on or off, by its button or its function key; ORTHO and POLAR exclude each other. */
-  protected setAid(id: AidToggle, on: boolean): void {
+  protected setAid(id: AidToggle | 'link', on: boolean): void {
+    if (id === 'link') {
+      this.setLink(on);
+      return;
+    }
     const next: DraftingAids = { ...this.aids(), [id]: on };
     if (on && id === 'ortho') next.polar = false;
     if (on && id === 'polar') next.ortho = false;
@@ -1200,9 +1246,48 @@ export class DrawingViewerComponent {
     saveAids(next);
     this.snapping.set(next.osnap);
     if (this.tool) this.tool.snapping = next.osnap;
-    if (this.tool instanceof CommandSession) this.tool.linkMode = next.link;
     this.updateGrid();
     this.updateMeasure();
+  }
+
+  /**
+   * LINK on or off (§5.42): the mode is stored in the drawing, by a command of the head (undoable, saved), which the
+   * worker answers with the mode it now holds. The tool running takes it at once.
+   */
+  protected setLink(on: boolean): void {
+    if (on === this.linkMode()) return;
+    if (!this.editSession.editing) {
+      this.log(this.lang.t('app.editElsewhere'));
+      return;
+    }
+    this.send({ type: 'linkMode', name: 'linkMode', linked: on });
+  }
+
+  /** The user's default for drawings that store no mode, kept on the server (`MercatorUserSettings`, §5.42). */
+  protected setLinkedByDefault(on: boolean): void {
+    const before = this.linkedByDefault();
+    this.linkedByDefault.set(on);
+    this.applyLinkMode();
+    firstValueFrom(this.http.put('/api/mercator/settings', { linkedByDefault: on })).catch(() => {
+      this.linkedByDefault.set(before);
+      this.applyLinkMode();
+    });
+  }
+
+  /** The user's default, read once the drawing opened; the server answers linked when the user never set one. */
+  private async loadLinkedByDefault(): Promise<void> {
+    try {
+      const settings = await firstValueFrom(this.http.get<{ linkedByDefault: boolean }>('/api/mercator/settings'));
+      this.linkedByDefault.set(settings.linkedByDefault !== false);
+      this.applyLinkMode();
+    } catch {
+      // Without it the default stays linked, D11's own.
+    }
+  }
+
+  /** The running tool takes the mode as it stands now. */
+  private applyLinkMode(): void {
+    if (this.tool instanceof CommandSession) this.tool.linkMode = this.linkMode();
   }
 
   /**
@@ -1341,7 +1426,7 @@ export class DrawingViewerComponent {
     const aid = e.ctrlKey || e.metaKey || e.altKey || e.shiftKey ? undefined : AID_KEYS.get(e.key);
     if (aid !== undefined) {
       e.preventDefault();
-      this.setAid(aid, !this.aids()[aid]);
+      this.setAid(aid, !(aid === 'link' ? this.linkMode() : this.aids()[aid]));
       return;
     }
     if (!(e.ctrlKey || e.metaKey || e.altKey)) {
@@ -1422,6 +1507,8 @@ export class DrawingViewerComponent {
     const wanted = this.snaps.ask(this.measuredCells);
     if (wanted.length > 0) this.send({ type: 'snaps', cells: wanted });
     this.snapsReady.set(this.measuredCells.every((cell) => this.snaps.has(cell)));
+    // The marks follow the cells drawn as vectors (§5.42).
+    if (this.linkMarkKey !== '' && this.linkMarkKey !== this.measuredCells.join(',')) this.refreshLinkMarks();
     this.updateMeasure();
   }
 
@@ -1442,7 +1529,7 @@ export class DrawingViewerComponent {
     const view = renderer.getView();
     const selected = this.selectionOverlay(view, canvas);
     if (!tool) {
-      this.overlay.set(selected.selected.length + selected.selectedDots.length + selected.grips.length === 0 && selected.window === null ? null : { ...EMPTY_OVERLAY, ...selected });
+      this.overlay.set(selected.selected.length + selected.selectedDots.length + selected.linkDots.length + selected.grips.length === 0 && selected.window === null ? null : { ...EMPTY_OVERLAY, ...selected });
       return;
     }
     tool.hover(this.hoverCss === null ? null : worldAt(view, canvas, this.hoverCss), this.measureContext());
@@ -1548,7 +1635,7 @@ export class DrawingViewerComponent {
    * The selection as the overlay draws it (§5.37): the outlines of what is selected among the cells the view draws as
    * vectors and the edit layer, and the window a click on nothing opened, to the cursor.
    */
-  private selectionOverlay(view: View, canvas: HTMLCanvasElement): Pick<MeasureOverlay, 'selected' | 'selectedDots' | 'grips' | 'window'> {
+  private selectionOverlay(view: View, canvas: HTMLCanvasElement): Pick<MeasureOverlay, 'selected' | 'selectedDots' | 'linkDots' | 'grips' | 'window'> {
     const selection = this.selection;
     // A tab that lost the lease selects nothing (§5.36).
     if (!this.editSession.editing) selection.clear();
@@ -1587,7 +1674,9 @@ export class DrawingViewerComponent {
         crossing: to[0] < from[0],
       };
     }
-    return { selected, selectedDots, grips, window };
+    // The linked vertices (§5.42) are marked while a command runs or grips are shown: the mode is then visible.
+    const linkDots: [number, number][] = this.tool !== undefined || grips.length > 0 ? this.linkMarks.map(css) : [];
+    return { selected, selectedDots, linkDots, grips, window };
   }
 
   private fit(box: readonly number[]): void {
@@ -1789,6 +1878,8 @@ export class DrawingViewerComponent {
         renderer.setLayers(message.layers);
         this.layers.set(message.layers);
         this.groups = message.groups;
+        this.storedLink.set(message.linkMode);
+        void this.loadLinkedByDefault();
         this.layouts.set(message.layouts);
         // The worker always gives model space's tab, first.
         const model = message.layouts[0];
@@ -1940,6 +2031,16 @@ export class DrawingViewerComponent {
       }
       case 'groups':
         this.groups = message.groups;
+        return;
+      case 'linkMode':
+        this.storedLink.set(message.linked);
+        this.applyLinkMode();
+        return;
+      case 'linkMarks':
+        if (message.seq === this.linkMarkSeq) {
+          this.linkMarks = message.points;
+          this.scheduleMeasure();
+        }
         return;
       case 'hidden':
         this.hiding.set(HiddenObjects.from(message.state).active);

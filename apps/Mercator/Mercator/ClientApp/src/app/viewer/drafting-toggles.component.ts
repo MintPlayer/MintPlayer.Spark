@@ -8,7 +8,7 @@ import { BsDropdownDirective, BsDropdownItemComponent, BsDropdownMenuComponent }
 import { BsFormComponent } from '@mintplayer/ng-bootstrap/form';
 import { BsOffcanvasComponent, BsOffcanvasHeaderDirective } from '@mintplayer/ng-bootstrap/offcanvas';
 import { TranslateKeyPipe } from '@mintplayer/ng-spark/pipes';
-import { AID_KINDS, AID_TOGGLES, type AidToggle, type DraftingAids } from './drafting-aids';
+import { AID_KINDS, AID_TOGGLES, LINK_TOGGLE, type AidToggle, type DraftingAids } from './drafting-aids';
 
 /** How long a finger holds a toggle to open its settings, as a right click does (§5.29, §5.39). */
 const LONG_PRESS_MS = 500;
@@ -40,12 +40,18 @@ export class DraftingTogglesComponent {
   /** The readout's unit: the polar steps are offered in it. */
   readonly angleUnit = input<AngleUnit | 'dms'>('gon');
   readonly changed = output<DraftingAids>();
+  /** LINK (§5.42) is the drawing's, not the browser's: its mode, and the user's default for drawings without one. */
+  readonly link = input(true);
+  readonly linkedByDefault = input(true);
+  readonly linkChange = output<boolean>();
+  readonly linkedByDefaultChange = output<boolean>();
 
   protected readonly colors = Color;
   protected readonly toggles = AID_TOGGLES;
+  protected readonly linkToggle = LINK_TOGGLE;
   protected readonly kinds = AID_KINDS;
   /** The toggle whose settings are open. */
-  protected readonly settingsFor = signal<AidToggle | null>(null);
+  protected readonly settingsFor = signal<AidToggle | 'link' | null>(null);
   protected readonly open = computed(() => this.settingsFor() !== null);
   protected readonly steps = computed(() => POLAR_INCREMENTS[this.angleUnit() === 'dms' ? 'deg' : (this.angleUnit() as AngleUnit)]);
   private press: ReturnType<typeof setTimeout> | undefined;
@@ -71,12 +77,12 @@ export class DraftingTogglesComponent {
     this.changed.emit(next);
   }
 
-  protected openSettings(e: Event | null, id: AidToggle): void {
+  protected openSettings(e: Event | null, id: AidToggle | 'link'): void {
     e?.preventDefault();
     this.settingsFor.set(id);
   }
 
-  protected holdStart(id: AidToggle, e: PointerEvent): void {
+  protected holdStart(id: AidToggle | 'link', e: PointerEvent): void {
     if (e.pointerType !== 'touch') return;
     this.press = setTimeout(() => this.openSettings(null, id), LONG_PRESS_MS);
   }

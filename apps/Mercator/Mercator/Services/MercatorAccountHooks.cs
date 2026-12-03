@@ -24,6 +24,13 @@ public sealed partial class MercatorAccountDeletionHandler : ISparkAccountDeleti
         // The account's "didn't open right" reports and their files go too (§5.28).
         await ImportReportService.DeleteAllOfAsync(store, account.Id, cancellationToken);
 
+        // The user's settings (D11) go too; a retry finds them gone and deletes nothing.
+        using (var settings = store.OpenAsyncSession())
+        {
+            settings.Delete(MercatorUserSettings.IdOf(account.Id));
+            await settings.SaveChangesAsync(cancellationToken);
+        }
+
         var ids = await MercatorAccountData.DrawingIdsAsync(store, account.Id, cancellationToken);
         foreach (var id in ids)
             await drawings.DeleteContentAsync(id, cancellationToken);

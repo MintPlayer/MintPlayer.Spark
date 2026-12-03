@@ -19,6 +19,8 @@ DELETE /api/mercator/drawings/{key}/snapshots/{id} | antiforgery=required | rate
 PUT /api/mercator/drawings/{key}/snapshots/{id} | antiforgery=required | rate-limit=policy:mercator-save
 POST /api/mercator/drawings/{key}/snapshots/{id}/restore | antiforgery=required | rate-limit=policy:mercator-save
 GET /api/mercator/reports/{key}/file | rate-limit=budget:mercator-content
+GET /api/mercator/settings
+PUT /api/mercator/settings | antiforgery=required
 * /health | allow-anonymous
 GET /privacy
 GET /spark

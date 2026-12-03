@@ -117,6 +117,8 @@ export type StreamImportResponse =
       chunkDepth: number;
       // Entities whose box and count waited for a block defined after them, or for one whose own entities waited.
       fixups: number;
+      // Linked vertices no longer at their node's point (D11's re-import check, §5.42): another CAD moved them. CHECKNODES selects them.
+      staleLinks: number;
       external: boolean;
       errors: number;
       notifications: number;

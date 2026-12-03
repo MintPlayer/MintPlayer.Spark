@@ -27,6 +27,10 @@
     @for (d of o.selectedDots; track $index) {
       <circle class="selected-dot" [attr.cx]="d[0]" [attr.cy]="d[1]" r="3" data-viewer-selected />
     }
+    <!-- The linked vertices (§5.42): a small filled circle each while a command or grips are active. -->
+    @for (d of o.linkDots; track $index) {
+      <circle class="link-dot" [attr.cx]="d[0]" [attr.cy]="d[1]" r="2.5" data-viewer-link-dot />
+    }
     <!-- The grips (§5.38): squares, cold blue, green under the cursor, red when hot. -->
     @for (g of o.grips; track $index) {
       <rect class="grip" [class.hover]="g.state === 'hover'" [class.hot]="g.state === 'hot'" [attr.x]="g.x - 4" [attr.y]="g.y - 4" width="8" height="8" data-viewer-grip [attr.data-grip]="g.state" />
@@ -329,7 +333,15 @@
         }
       </bs-tab-control>
     }
-    <app-drafting-toggles [aids]="aids()" [angleUnit]="angleUnit()" (changed)="changeAids($event)" />
+    <app-drafting-toggles
+      [aids]="aids()"
+      [angleUnit]="angleUnit()"
+      [link]="linkMode()"
+      [linkedByDefault]="linkedByDefault()"
+      (changed)="changeAids($event)"
+      (linkChange)="setLink($event)"
+      (linkedByDefaultChange)="setLinkedByDefault($event)"
+    />
     <!-- The CRS and the cursor's coordinates (§5.25, D20): in the drawing's CRS, then in a second one. -->
     <div class="coordinate-strip" data-viewer-coordinates>
       @if (inPaper()) {

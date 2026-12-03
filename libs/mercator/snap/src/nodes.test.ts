@@ -21,14 +21,17 @@ import {
   detachMoved,
   detachShared,
   detachVertices,
+  followNodes,
   syncLinks,
   hasStaleLinks,
   keepLinks,
+  linkedVertices,
   linkNew,
   linksOf,
   moveNode,
   nodeAt,
   setLinks,
+  staleLinkCount,
   vertexSlots,
   type NodeId,
 } from './nodes';
@@ -347,6 +350,61 @@ describe('links made by a drawing tool', () => {
     const added = line(5, 0, 5, 5);
     linkNew([added], [], [[5, 0]], 0.001, junction);
     expect(linksOf(added).size).toBe(0);
+  });
+});
+
+describe('a grip that moves nodes (M9b)', () => {
+  it('followNodes moves the vertices that name the node in every entity given, hot grip or not', () => {
+    const a = line(0, 0, 5, 0);
+    const b = line(5, 0, 5, 4);
+    const c = line(9, 9, 9, 12);
+    setLinks(a, new Map([[1, { node: 'J1', at: [5, 0] }]]));
+    setLinks(b, new Map([[0, { node: 'J1', at: [5, 0] }]]));
+    const changed = followNodes([a, b, c], [{ node: 'J1', to: [6, 1] }]);
+    expect(at(a)).toEqual([[0, 0], [6, 1]]);
+    expect(at(b)).toEqual([[6, 1], [5, 4]]);
+    expect(at(c)).toEqual([[9, 9], [9, 12]]);
+    expect(changed).toEqual(new Set([a, b]));
+    // The links went along: nothing is stale.
+    expect(hasStaleLinks(a, 0.001) || hasStaleLinks(b, 0.001)).toBe(false);
+  });
+
+  it('followNodes with no moves changes nothing', () => {
+    expect(followNodes([line(0, 0, 1, 1)], []).size).toBe(0);
+  });
+});
+
+describe('the linked vertices, for the overlay', () => {
+  it('are the points of the vertices that name a node, each point once', () => {
+    const a = line(0, 0, 5, 0);
+    const b = line(5, 0, 5, 4);
+    setLinks(a, new Map([[1, { node: 'J1', at: [5, 0] }]]));
+    setLinks(b, new Map([[0, { node: 'J1', at: [5, 0] }]]));
+    expect(linkedVertices([a, b, line(7, 7, 8, 8)])).toEqual([[5, 0]]);
+  });
+
+  it('are the vertices where they are, not where the node was', () => {
+    const a = line(0, 0, 5, 0);
+    setLinks(a, new Map([[1, { node: 'J1', at: [9, 9] }]]));
+    expect(linkedVertices([a])).toEqual([[5, 0]]);
+  });
+});
+
+describe('the import report count (D11)', () => {
+  it('counts the vertices no longer at their node point, across the entities', () => {
+    const a = line(0, 0, 5, 0);
+    const b = polyline([0, 0], [3, 3], [6, 0]);
+    setLinks(a, new Map([[0, { node: 'J1', at: [0, 0] }], [1, { node: 'J2', at: [5, 1] }]]));
+    setLinks(b, new Map([[1, { node: 'J3', at: [3, 4] }], [2, { node: 'J4', at: [6, 0] }]]));
+    expect(staleLinkCount(a, 0.001)).toBe(1);
+    expect(staleLinkCount(b, 0.001)).toBe(1);
+    expect(staleLinkCount(line(0, 0, 1, 1), 0.001)).toBe(0);
+  });
+
+  it('counts a link whose vertex is gone', () => {
+    const a = line(0, 0, 5, 0);
+    setLinks(a, new Map([[4, { node: 'J1', at: [0, 0] }]]));
+    expect(staleLinkCount(a, 0.001)).toBe(1);
   });
 });
 

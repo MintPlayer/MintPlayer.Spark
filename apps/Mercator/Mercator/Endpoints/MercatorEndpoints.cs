@@ -268,6 +268,34 @@ internal sealed partial class LiveDrawingEndpoint : IEndpoint
     }
 }
 
+/// <summary>The caller's settings (docs/mercator_PRD.md D11, §5.42).</summary>
+internal sealed class MercatorSettingsGroup : IEndpointGroup
+{
+    public static string Prefix => "/api/mercator/settings";
+}
+
+/// <summary><c>GET /api/mercator/settings</c>: the caller's settings; the LINK mode a drawing without one takes is linked when never set.</summary>
+[MemberOf<MercatorSettingsGroup>]
+internal sealed partial class GetUserSettingsEndpoint : IGetEndpoint
+{
+    public static string Path => "";
+    [Inject] private readonly MercatorUserSettingsService settings;
+
+    public Task<IResult> HandleAsync(HttpContext httpContext) => settings.GetAsync(httpContext.RequestAborted);
+}
+
+/// <summary><c>PUT /api/mercator/settings</c>: changes the caller's settings; a member left out stays as it is.</summary>
+[MemberOf<MercatorSettingsGroup>]
+internal sealed partial class SetUserSettingsEndpoint : IPutEndpoint<UserSettingsRequest>
+{
+    public static string Path => "";
+    static void IEndpointBase.Configure(RouteHandlerBuilder builder, IServiceProvider services) => MercatorEndpoint.Mutation(builder);
+    [Inject] private readonly MercatorUserSettingsService settings;
+
+    public override Task<IResult> HandleAsync(UserSettingsRequest request, CancellationToken cancellationToken)
+        => settings.SetAsync(request, cancellationToken);
+}
+
 /// <summary>The administrator's reads of "didn't open right" reports (docs/mercator_PRD.md §5.28).</summary>
 internal sealed class MercatorReportsGroup : IEndpointGroup
 {

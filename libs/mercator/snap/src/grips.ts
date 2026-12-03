@@ -47,6 +47,8 @@ export interface GripMove {
   readonly handle: string;
   readonly at: Vec2;
   readonly to: Vec2;
+  /** Alt was held (§5.42): a linked vertex is detached and moves alone, instead of moving its node with the others. */
+  readonly detach?: true;
 }
 
 const grip = (kind: GripKind, index: number, at: Vec2): Grip => ({ kind, index, at });

@@ -67,6 +67,13 @@ export type ViewRequest =
    * (their numbers in the worker's list): the cells that are drawn again after a hide, and where TEXTTOFRONT looks.
    */
   | { type: 'organise'; owner: string; name: string; entities: SelectedEntity[]; change: OrganiseChange; cells: number[] }
+  /** The LINK toggle (§5.42): the mode is stored in the drawing, by an undoable command of the head. */
+  | { type: 'linkMode'; name: string; linked: boolean }
+  /**
+   * The linked vertices of the cells the page holds as vectors (their numbers in the worker's list) and of the layout
+   * `owner`'s edit layer, which the overlay marks while a command or grips are active (§5.42).
+   */
+  | { type: 'linkMarks'; seq: number; owner: string; cells: number[] }
   /** Undoes the last command, or does the last one undone again (D12). */
   | { type: 'undo' }
   | { type: 'redo' }
@@ -144,6 +151,8 @@ export type ViewResponse =
       pointSymbol: PointSymbol;
       /** The drawing's groups (§5.41). */
       groups: GroupInfo[];
+      /** The LINK mode the drawing stores (§5.42); null when it stores none, and the user's default applies. */
+      linkMode: boolean | null;
       capPx: number;
       stats: ViewOpenStats;
     }
@@ -180,6 +189,10 @@ export type ViewResponse =
   | { type: 'quickSelected'; seq: number; entities: SelectedEntity[] }
   /** The drawing's groups after a command, an undo or a redo changed them (§5.41). */
   | { type: 'groups'; groups: GroupInfo[] }
+  /** The LINK mode the drawing stores after a command, an undo or a redo changed it; null when it stores none (§5.42). */
+  | { type: 'linkMode'; linked: boolean | null }
+  /** The linked vertices asked for by `seq`, as points of the drawing (§5.42). */
+  | { type: 'linkMarks'; seq: number; points: [number, number][] }
   /** What the session hides after HIDEOBJECTS, ISOLATEOBJECTS or UNISOLATEOBJECTS (§5.41). */
   | { type: 'hidden'; state: HiddenState }
   /** A command that could do nothing, by its message's key: the command line says why (§5.41). */

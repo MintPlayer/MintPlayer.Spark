@@ -58,6 +58,7 @@ builder.Services.AddSpark(builder.Configuration, spark =>
 builder.Services.AddScoped<MercatorAccess>();
 builder.Services.AddScoped<DrawingService>();
 builder.Services.AddScoped<ImportReportService>();
+builder.Services.AddScoped<MercatorUserSettingsService>();
 // Deleting an account deletes its drawings, and "Download my data" lists them (D26, PRD §5.27).
 builder.Services.AddScoped<ISparkAccountDeletionHandler, MercatorAccountDeletionHandler>();
 builder.Services.AddScoped<ISparkPersonalDataContributor, MercatorPersonalData>();

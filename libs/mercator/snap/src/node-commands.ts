@@ -34,10 +34,21 @@ const connect: ModifyCommand['run'] = async (io) => {
   if (entities.length > 0) io.modify('connect', entities, { kind: 'node', op: { op: 'connect', tolerance: GEOMETRY_TOLERANCE } });
 };
 
-/** DETACHALL: every vertex of the selection is freed. */
+const YES: CommandOption = { key: 'yes', alias: 'Y' };
+const NO: CommandOption = { key: 'no', alias: 'N' };
+
+/**
+ * DETACHALL: every vertex of the selection is freed. With nothing selected it is the whole drawing's, after a
+ * confirmation that defaults to No (D11): the worker goes through every cell.
+ */
 const detachAll: ModifyCommand['run'] = async (io) => {
   const entities = await io.select({ prompt: 'selectObjects' });
-  if (entities.length > 0) io.modify('detachAll', entities, { kind: 'node', op: { op: 'detachAll' } });
+  if (entities.length > 0) {
+    io.modify('detachAll', entities, { kind: 'node', op: { op: 'detachAll' } });
+    return;
+  }
+  const answer = await io.choice({ prompt: 'detachAllDrawing', options: [YES, NO], default: 'no' });
+  if (answer === 'yes') io.modify('detachAll', [], { kind: 'node', op: { op: 'detachAll', drawing: true } });
 };
 
 /** CHECKNODES: selects the entities with a vertex that no longer sits on its node, which another CAD moved. */

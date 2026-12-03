@@ -53,6 +53,16 @@ describe('the hot grip (§5.38)', () => {
     expect(modified).toEqual([['stretch', [one], { kind: 'grip', grips: [{ handle: '1', at: [10, 10], to: [13, 14] }], copy: false }]]);
   });
 
+  it('STRETCH with Alt held at the point detaches the vertex instead of moving its node (§5.42)', async () => {
+    const { modified } = await drive([(s) => s.pick([13, 14], where, false, true)]);
+    expect(modified).toEqual([['stretch', [one], { kind: 'grip', grips: [{ handle: '1', at: [10, 10], to: [13, 14], detach: true }], copy: false }]]);
+  });
+
+  it('STRETCH to a typed point has no Alt: the node moves', async () => {
+    const { modified } = await drive([type('13,14')]);
+    expect((modified[0][2] as unknown as { grips: { detach?: boolean }[] }).grips[0].detach).toBeUndefined();
+  });
+
   it('several hot grips stretch together, by the same displacement', async () => {
     const both: HotGrip[] = [hot[0], { entity: two, at: [20, 10] }, { entity: one, at: [10, 20] }];
     const { modified } = await drive([pick(11, 12)], both);

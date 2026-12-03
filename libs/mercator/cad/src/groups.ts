@@ -184,15 +184,15 @@ export function editGroupCommand(name: string, dictionary: readonly [string, Rec
 const referenceOf = ({ handle, className }: GroupMember): RecordValue => ({ $h: handle, $t: className });
 
 // A dictionary entry as the records store it: keyed by its name in capitals, the entry holding the name as typed.
-const entryOf = (key: string, target: string): [string, RecordValue] => [key.toUpperCase(), { $t: 'CadDictionaryEntry', key, value: { $h: target } }];
+export const entryOf = (key: string, target: string): [string, RecordValue] => [key.toUpperCase(), { $t: 'CadDictionaryEntry', key, value: { $h: target } }];
 
 /** The handle an entry points at. */
-function entryTarget(entry: RecordValue): string | undefined {
+export function entryTarget(entry: RecordValue): string | undefined {
   if (entry === null || typeof entry !== 'object' || Array.isArray(entry)) return undefined;
   return referenceKey(entry['value']);
 }
 
-function pairsOf(dictionary: RecordObject): Pairs {
+export function pairsOf(dictionary: RecordObject): Pairs {
   const byName = dictionary['byName'];
   if (byName === null || typeof byName !== 'object' || Array.isArray(byName)) return [];
   const pairs = byName['$m'];
@@ -200,7 +200,7 @@ function pairsOf(dictionary: RecordObject): Pairs {
 }
 
 // The dictionary's record with other entries; a dictionary of none leaves the member out, as a default is.
-function withPairs(dictionary: RecordObject, pairs: Pairs): RecordObject {
+export function withPairs(dictionary: RecordObject, pairs: Pairs): RecordObject {
   const record: RecordObject = { ...dictionary };
   if (pairs.length === 0) delete record['byName'];
   else record['byName'] = { $m: pairs };

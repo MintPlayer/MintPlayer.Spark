@@ -105,7 +105,9 @@ async function stretch(io: CommandIo, hot: readonly HotGrip[], base: Vec2): Prom
     const dx = at[0] - base[0];
     const dy = at[1] - base[1];
     if (distance(at, base) > 0) {
-      const grips: GripMove[] = hot.map((h) => ({ handle: h.entity.handle, at: h.at, to: [h.at[0] + dx, h.at[1] + dy] }));
+      // Alt at the point detaches the linked vertices instead of moving their nodes (§5.42).
+      const alt = io.altHeld?.() === true;
+      const grips: GripMove[] = hot.map((h) => ({ handle: h.entity.handle, at: h.at, to: [h.at[0] + dx, h.at[1] + dy], ...(alt ? { detach: true as const } : {}) }));
       io.modify('stretch', entities, { kind: 'grip', grips, copy });
     }
     if (!copy) return;

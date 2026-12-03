@@ -29,7 +29,7 @@ export const STALE_NODES_PROPERTY = 'nodesStale';
 export type NodeOp =
   | { readonly op: 'detach'; readonly points: readonly Vec2[] | null }
   | { readonly op: 'connect'; readonly tolerance: number }
-  | { readonly op: 'detachAll' };
+  | { readonly op: 'detachAll'; /** With no selection: every entity of the drawing, after a confirmation (D11). */ readonly drawing?: true };
 
 /** One vertex of an entity that can be linked: where it is, and how to move it. */
 export interface VertexSlot {
@@ -242,6 +242,49 @@ export function moveNode(entities: readonly Entity[], node: NodeId, to: Vec2): S
     setLinks(entity, links);
   }
   return changed;
+}
+
+/**
+ * A grip edit moved nodes (§5.42): every vertex that names one moves, in every entity given. The selected entities
+ * are among them, whether they hold a hot grip or not, so a selected neighbour of the grip's entity does not keep a
+ * vertex at the node's old point. Returns the entities that changed.
+ */
+export function followNodes(entities: readonly Entity[], moves: readonly { readonly node: NodeId; readonly to: Vec2 }[]): Set<Entity> {
+  const changed = new Set<Entity>();
+  for (const { node, to } of moves) for (const entity of moveNode(entities, node, to)) changed.add(entity);
+  return changed;
+}
+
+/** The points of the entities' linked vertices, each once: what the overlay marks while a command or grips are active (§5.42). */
+export function linkedVertices(entities: readonly Entity[]): Vec2[] {
+  const seen = new Set<string>();
+  const points: Vec2[] = [];
+  for (const entity of entities) {
+    if (entity instanceof Point) continue;
+    const links = linksOf(entity);
+    if (links.size === 0) continue;
+    for (const slot of vertexSlots(entity)) {
+      if (!links.has(slot.index)) continue;
+      const key = `${slot.at[0]}/${slot.at[1]}`;
+      if (seen.has(key)) continue;
+      seen.add(key);
+      points.push([slot.at[0], slot.at[1]]);
+    }
+  }
+  return points;
+}
+
+/** How many of the entity's links have lost their node: the vertex is no longer at the node's point, or is gone (D11's re-import check). */
+export function staleLinkCount(entity: Entity, tolerance: number): number {
+  const links = linksOf(entity);
+  if (links.size === 0) return 0;
+  const slots = vertexSlots(entity);
+  let stale = 0;
+  for (const [index, link] of links) {
+    const slot = slots[index];
+    if (slot === undefined || distance(slot.at, link.at) > tolerance) stale++;
+  }
+  return stale;
 }
 
 /** DETACH (§5.42): frees the entity's vertices at the points, or all of them with none. The count freed. */

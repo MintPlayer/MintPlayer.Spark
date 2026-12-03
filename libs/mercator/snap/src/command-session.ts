@@ -223,6 +223,8 @@ export interface CommandIo {
    * last draft's end, which a clockwise arc (drawn as its counter-clockwise draft) has to give itself.
    */
   draw(name: string, drafts: readonly Draft[], end?: DraftEnd): void;
+  /** Whether Alt was held at the point the last prompt was answered with (§5.42); false for a typed one. */
+  altHeld?(): boolean;
   /** Changes entities as one undoable command (§5.37). */
   modify(name: string, entities: readonly SelectedEntity[], change: Modification): void;
   /** The entities' outlines, as their snaps draw them: what a transform's preview moves (M5b). */
@@ -297,6 +299,8 @@ export class CommandSession {
   linkMode = true;
   /** The points this command was answered with at a snapped endpoint, node or insertion point, for linked mode. */
   readonly linked: Vec2[] = [];
+  /** Whether the last point was picked with Alt held: a grip's stretch detaches then (§5.42). Reset by each prompt. */
+  private altAnswered = false;
   /** The one-off object snap for the next point (§5.39), typed or chosen; cleared when a point is answered. */
   once: SnapKind | 'none' | null = null;
   cursor: MeasureCursor | null = null;
@@ -322,6 +326,7 @@ export class CommandSession {
           return;
         }
         this.request = request;
+        this.altAnswered = false;
         this.answer = resolve as (value: unknown) => void;
         this.cancel = reject;
         host.changed();
@@ -353,6 +358,7 @@ export class CommandSession {
         const last = drafts.length === 0 ? null : draftEnd(drafts[drafts.length - 1]);
         host.last = end ?? last ?? host.last;
       },
+      altHeld: () => this.altAnswered,
       modify: (name, entities, change) => host.modify(name, entities, change),
       outlines: (entities) => host.outlines?.(entities) ?? [],
       edgesNear: (entity) => host.edgesNear?.(entity) ?? [],
@@ -423,6 +429,7 @@ export class CommandSession {
         return;
       default: {
         const cursor = this.locate(world, context);
+        this.altAnswered = alt;
         // Linked mode shares a node at a vertex snapped to; Alt does the other mode for this point (§5.42).
         if (cursor.snap !== null && VERTEX_SNAPS.has(cursor.snap.kind) && this.linkMode !== alt) this.linked.push(cursor.point);
         this.respondPoint(request, cursor.point);
