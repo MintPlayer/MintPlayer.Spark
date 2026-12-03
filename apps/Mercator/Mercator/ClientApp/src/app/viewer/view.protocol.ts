@@ -66,5 +66,8 @@ export type ViewResponse =
   | { type: 'atlas'; pixels: Uint8Array; version: number }
   | { type: 'cells'; cells: { cell: number; tiles: Tile[] }[]; stats: ViewBatchStats }
   | { type: 'raster'; key: string; image: ImageBitmap; cached: boolean; ms: number }
-  /** `fatal` when the drawing could not be opened; otherwise a batch failed, and the page asks again. */
-  | { type: 'failed'; message: string; fatal: boolean };
+  /**
+   * `fatal` when the drawing could not be opened; otherwise a batch failed, and the page asks again. `throttled` when the
+   * server answered 429: the page waits, and does not count it as a failure.
+   */
+  | { type: 'failed'; message: string; fatal: boolean; throttled: boolean };

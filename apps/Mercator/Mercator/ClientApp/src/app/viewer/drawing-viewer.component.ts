@@ -1,6 +1,7 @@
 import { afterNextRender, ChangeDetectionStrategy, Component, DestroyRef, ElementRef, inject, input, signal, viewChild } from '@angular/core';
 import {
   ATLAS_SIZE,
+  GpuTimer,
   Renderer,
   TiledView,
   attachViewGestures,
@@ -8,8 +9,11 @@ import {
   planView,
   pointSizeInPixels,
   rasterMargin,
+  tileBytes,
+  UploadQueue,
   viewIndexOf,
   type FrameStats,
+  type Tile,
   type GlyphPixels,
   type View,
   type ViewIndex,
@@ -27,12 +31,15 @@ export interface ViewerMetrics {
   /** From the open to the first frame that lacked nothing. */
   firstCompleteMs: number | null;
   batches: ViewBatchStats[];
-  rasters: { loaded: number; cached: number; ms: number[] };
+  /** `ms` from the worker's fetch to its decode; `uploadMs` on the page, into a texture. */
+  rasters: { loaded: number; cached: number; ms: number[]; uploadMs: number[] };
   /** The batches that failed, and why; each was asked for again. */
   failures: string[];
+  /** Each frame's uploads of the cells that arrived, in milliseconds on the page, for the frames that had any. */
+  uploadMs: number[];
 }
 
-/** Failed batches a view retries before it gives up: 0.5 to 16 s apart. */
+/** Failed batches in a row a view retries before it gives up: 0.5 to 16 s apart. */
 const MAX_RETRIES = 6;
 
 /**
@@ -57,7 +64,24 @@ export class DrawingViewerComponent {
   protected readonly progress = signal<{ done: number; total: number } | null>(null);
   protected readonly error = signal('');
   readonly name = signal('');
-  readonly metrics: ViewerMetrics = { openedMs: null, open: null, firstCompleteMs: null, batches: [], rasters: { loaded: 0, cached: 0, ms: [] }, failures: [] };
+  readonly metrics: ViewerMetrics = {
+    openedMs: null,
+    open: null,
+    firstCompleteMs: null,
+    batches: [],
+    rasters: { loaded: 0, cached: 0, ms: [], uploadMs: [] },
+    failures: [],
+    uploadMs: [],
+  };
+  /** The page's time on what the worker sent, since `takeBusyMs` last read it: between frames, it lengthens one. */
+  private busyMs = 0;
+  /** Failed batches since the last that arrived, apart from the refusals for too many requests. */
+  private failuresInARow = 0;
+  private throttledInARow = 0;
+  private gpuTimer: GpuTimer | null = null;
+  /** The cells that arrived and wait for their frame's upload budget (§5.19). */
+  private readonly uploads = new UploadQueue<{ cell: number; tiles: Tile[] }>();
+  private readonly queuedCells = new Set<number>();
   /** Whether the last frame drew everything its view needs. */
   complete = false;
 
@@ -130,6 +154,20 @@ export class DrawingViewerComponent {
     return new Promise((resolve) => this.completeWaiters.push(resolve));
   }
 
+  /** Times every frame on the GPU from now on, for the lab (§5.19); null where the browser times nothing. */
+  timeGpu(): GpuTimer | null {
+    if (!this.renderer) return null;
+    this.gpuTimer ??= new GpuTimer(this.renderer.gl);
+    return this.gpuTimer.available ? this.gpuTimer : null;
+  }
+
+  /** The page's time on uploads since the last call, in milliseconds: the lab sets it beside each frame. */
+  takeBusyMs(): number {
+    const ms = this.busyMs;
+    this.busyMs = 0;
+    return ms;
+  }
+
   /** Where the viewer stands: for a bench whose wait ran out. */
   diagnose(): Record<string, unknown> {
     return {
@@ -188,35 +226,48 @@ export class DrawingViewerComponent {
           this.atlas.version = message.version;
         }
         return;
-      case 'cells':
+      case 'cells': {
+        this.failuresInARow = 0;
+        this.throttledInARow = 0;
         this.metrics.batches.push(message.stats);
+        // Uploaded a frame's worth at a time (§5.19), not all at once.
         for (const { cell, tiles } of message.cells) {
-          const key = cellSetKey(cell);
-          this.renderer!.setTileSet(key, tiles);
-          this.tiled!.cellLoaded(cell, this.renderer!.tileSetBytes(key));
+          this.uploads.push({ cell, tiles }, tiles.reduce((bytes, tile) => bytes + tileBytes(tile), 0));
+          this.queuedCells.add(cell);
         }
         this.schedule();
         return;
-      case 'raster':
+      }
+      case 'raster': {
+        this.failuresInARow = 0;
+        this.throttledInARow = 0;
+        const at = performance.now();
         this.renderer!.setRaster(message.key, message.image);
         message.image.close();
         this.tiled!.rasterLoaded(message.key, this.renderer!.rasterBytesOf(message.key));
+        const uploadMs = performance.now() - at;
+        this.busyMs += uploadMs;
         this.metrics.rasters.loaded++;
         if (message.cached) this.metrics.rasters.cached++;
         this.metrics.rasters.ms.push(message.ms);
+        this.metrics.rasters.uploadMs.push(Math.round(uploadMs * 10) / 10);
         this.schedule();
         return;
-      case 'failed':
+      }
+      case 'failed': {
         this.metrics.failures.push(message.message);
-        if (message.fatal || this.metrics.failures.length > MAX_RETRIES) {
+        // A refusal for too many requests is waited out, never given up on; another failure counts while in a row.
+        const inARow = message.throttled ? ++this.throttledInARow : ++this.failuresInARow;
+        if (message.fatal || (!message.throttled && inARow > MAX_RETRIES)) {
           this.error.set(message.message);
           this.state.set('failed');
           return;
         }
-        // A batch failed: ask for the whole list again after a pause, longer at each failure.
+        // Ask for the whole list again after a pause, longer at each failure in a row, at most 16 s.
         this.wanted = '';
-        setTimeout(() => this.schedule(), 500 * 2 ** (this.metrics.failures.length - 1));
+        setTimeout(() => this.schedule(), Math.min(16_000, 500 * 2 ** (inARow - 1)));
         return;
+      }
     }
   }
 
@@ -242,18 +293,38 @@ export class DrawingViewerComponent {
     const renderer = this.renderer;
     const tiled = this.tiled;
     if (!renderer || !tiled) return null;
+    // This frame's share of the cells that arrived: the GPU process copies it before the next frame (§5.19).
+    if (this.uploads.length > 0) {
+      const at = performance.now();
+      for (const { cell, tiles } of this.uploads.take()) {
+        const key = cellSetKey(cell);
+        renderer.setTileSet(key, tiles);
+        tiled.cellLoaded(cell, renderer.tileSetBytes(key));
+        this.queuedCells.delete(cell);
+      }
+      const uploadMs = performance.now() - at;
+      this.busyMs += uploadMs;
+      this.metrics.uploadMs.push(Math.round(uploadMs * 10) / 10);
+    }
     const canvas = this.canvas().nativeElement;
     const view = renderer.getView();
     const plan = planView(tiled.index, { ...view, width: canvas.width, height: canvas.height }, this.margin);
-    const { frame, missingCells, missingRasters } = tiled.frame(plan);
+    const frameOf = tiled.frame(plan);
+    const { frame, missingRasters } = frameOf;
+    // A cell waiting to be uploaded has arrived: it is not asked for again.
+    const missingCells = frameOf.missingCells.filter((cell) => !this.queuedCells.has(cell));
+    this.gpuTimer?.begin();
     const stats = renderer.renderTiles(frame);
+    this.gpuTimer?.end();
     // The worker's list is replaced only when it changes: a pan within the same tiles asks for nothing new.
     const wanted = `${missingCells.join(',')}|${missingRasters.join(',')}`;
     if (wanted !== this.wanted) {
       this.wanted = wanted;
       this.send({ type: 'want', cells: missingCells, rasters: missingRasters });
     }
-    this.complete = missingCells.length === 0 && missingRasters.length === 0;
+    this.complete = frameOf.missingCells.length === 0 && missingRasters.length === 0;
+    // What is still queued goes up in the frames that follow.
+    if (this.uploads.length > 0) this.schedule();
     if (this.complete) {
       this.metrics.firstCompleteMs ??= Math.round(performance.now() - this.started);
       for (const resolve of this.completeWaiters.splice(0)) resolve();

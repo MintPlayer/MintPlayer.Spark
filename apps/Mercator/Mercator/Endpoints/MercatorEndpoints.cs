@@ -3,6 +3,7 @@ using Microsoft.AspNetCore.Antiforgery;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.Extensions.Options;
 using MintPlayer.AspNetCore.Endpoints;
+using MintPlayer.Spark.Extensions;
 using MintPlayer.SourceGenerators.Attributes;
 
 namespace Mercator.Endpoints;
@@ -27,6 +28,10 @@ internal static class MercatorEndpoint
 
     /// <summary>A save: antiforgery plus the per-user save rate limit (D29).</summary>
     public static RouteHandlerBuilder Save(RouteHandlerBuilder builder) => Mutation(builder).RequireRateLimiting(MercatorRateLimits.SavePolicy);
+
+    /// <summary>A viewer's read of a drawing's index or parts: the content budget (§5.19), not the shared one.</summary>
+    public static RouteHandlerBuilder ContentRead(RouteHandlerBuilder builder) =>
+        builder.WithMetadata(new SparkRateLimitBudgetAttribute(MercatorRateLimits.ContentBudget));
 
     /// <summary>A content save: up to 10,000 operations, each a whole entity.</summary>
     public static RouteHandlerBuilder ContentSave(RouteHandlerBuilder builder) => Save(builder).WithMetadata(new RequestSizeLimitAttribute(32L * 1024 * 1024));
@@ -59,6 +64,7 @@ internal sealed partial class ListDrawingsEndpoint : IGetEndpoint
 internal sealed partial class GetDrawingEndpoint : IGetEndpoint
 {
     public static string Path => "/{key}";
+    static void IEndpointBase.Configure(RouteHandlerBuilder builder, IServiceProvider services) => MercatorEndpoint.ContentRead(builder);
     [RouteParam] public string Key { get; set; } = "";
     [Inject] private readonly DrawingService drawings;
 
@@ -111,6 +117,7 @@ internal sealed partial class ApplyOpsEndpoint : IPatchEndpoint<ApplyOpsRequest>
 internal sealed partial class GetCellEndpoint : IGetEndpoint
 {
     public static string Path => "/{key}/cells/{generation}/{cell}";
+    static void IEndpointBase.Configure(RouteHandlerBuilder builder, IServiceProvider services) => MercatorEndpoint.ContentRead(builder);
     [RouteParam] public string Key { get; set; } = "";
     [RouteParam] public string Generation { get; set; } = "";
     [RouteParam] public string Cell { get; set; } = "";
@@ -127,6 +134,7 @@ internal sealed partial class GetCellEndpoint : IGetEndpoint
 internal sealed partial class GetRasterEndpoint : IGetEndpoint
 {
     public static string Path => "/{key}/rasters/{generation}/{raster}/{image}";
+    static void IEndpointBase.Configure(RouteHandlerBuilder builder, IServiceProvider services) => MercatorEndpoint.ContentRead(builder);
     [RouteParam] public string Key { get; set; } = "";
     [RouteParam] public string Generation { get; set; } = "";
     [RouteParam] public string Raster { get; set; } = "";

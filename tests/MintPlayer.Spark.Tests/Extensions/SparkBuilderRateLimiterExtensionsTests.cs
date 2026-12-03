@@ -10,6 +10,7 @@ using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Options;
 using MintPlayer.Spark.Abstractions.Builder;
 using MintPlayer.Spark.Extensions;
+using MintPlayer.Spark.Testing;
 
 namespace MintPlayer.Spark.Tests.Extensions;
 
@@ -233,6 +234,138 @@ public class SparkBuilderRateLimiterExtensionsTests
     /// returns the status codes each saw. Path scoping is a per-request decision made inside the
     /// partition factory, so it is not observable from DI — it needs a real pipeline.
     /// </summary>
+    // ── Named budgets ─────────────────────────────────────────────────────────────────────────────
+
+    /// <summary>
+    /// An endpoint that names a budget draws on the caller's bucket of that name, not the shared one: Mercator's viewer
+    /// reads a drawing's cells and rasters one request each, hundreds per zoom, which the shared 150 per 10 s refused
+    /// with 429s (mercator_PRD.md §5.19).
+    /// </summary>
+    [Fact]
+    public async Task An_endpoint_that_names_a_budget_draws_on_that_budget_instead_of_the_shared_one()
+    {
+        var (reads, shared) = await MeasureEndpointsAsync(
+            options =>
+            {
+                options.PathPrefixes = ["/api"];
+                options.PermitLimit = 1;
+                options.Budgets["reads"] = new SparkRateLimitBudget { PermitLimit = 3, Window = TimeSpan.FromMinutes(1) };
+            },
+            budget: "reads");
+
+        reads.Should().Equal(HttpStatusCode.OK, HttpStatusCode.OK, HttpStatusCode.OK, HttpStatusCode.TooManyRequests);
+        shared.Should().Equal([HttpStatusCode.OK, HttpStatusCode.TooManyRequests], "the reads spent nothing of the shared bucket");
+    }
+
+    /// <summary>A name no budget answers to is still metered, by the shared bucket: a misspelling never unthrottles.</summary>
+    [Fact]
+    public async Task An_unknown_budget_name_draws_on_the_shared_bucket()
+    {
+        var (reads, shared) = await MeasureEndpointsAsync(
+            options =>
+            {
+                options.PathPrefixes = ["/api"];
+                options.PermitLimit = 1;
+            },
+            budget: "missing");
+
+        reads.Should().Equal(HttpStatusCode.OK, HttpStatusCode.TooManyRequests, HttpStatusCode.TooManyRequests, HttpStatusCode.TooManyRequests);
+        shared.Should().Equal(HttpStatusCode.TooManyRequests, HttpStatusCode.TooManyRequests);
+    }
+
+    [Fact]
+    public void A_budget_binds_from_configuration()
+    {
+        var captured = new SparkRateLimiterOptions();
+        var builder = new TestBuilder(new Dictionary<string, string?>
+        {
+            ["Spark:RateLimiter:Budgets:reads:PermitLimit"] = "600",
+            ["Spark:RateLimiter:Budgets:reads:Window"] = "00:00:10",
+        });
+
+        builder.AddRateLimiter(captured.CopyFrom);
+
+        captured.Budgets["reads"].PermitLimit.Should().Be(600);
+        captured.Budgets["reads"].Window.Should().Be(TimeSpan.FromSeconds(10));
+    }
+
+    /// <summary>
+    /// A budget loosens what a route may be asked, so the route snapshot shows it: a route that gains or changes one is a
+    /// one-line diff in review, as a policy is.
+    /// </summary>
+    [Fact]
+    public async Task The_route_snapshot_records_an_endpoints_budget()
+    {
+        using var host = new HostBuilder()
+            .ConfigureWebHost(web =>
+            {
+                web.UseTestServer();
+                web.ConfigureServices(s => s.AddRouting());
+                web.Configure(app =>
+                {
+                    app.UseRouting();
+                    app.UseEndpoints(endpoints =>
+                    {
+                        endpoints.MapGet("/api/read", () => "read").WithMetadata(new SparkRateLimitBudgetAttribute("reads"));
+                        endpoints.MapGet("/api/shared", () => "shared");
+                    });
+                });
+            })
+            .Build();
+        await host.StartAsync();
+
+        var lines = RouteTableSnapshot.Capture(host.Services);
+        await host.StopAsync();
+
+        lines.Should().Equal("GET /api/read | rate-limit=budget:reads", "GET /api/shared");
+    }
+
+    /// <summary>Four requests to <c>/api/read</c>, which names <paramref name="budget"/>, then two to <c>/api/shared</c>.</summary>
+    private static async Task<(List<HttpStatusCode> Reads, List<HttpStatusCode> Shared)> MeasureEndpointsAsync(
+        Action<SparkRateLimiterOptions> configure,
+        string budget)
+    {
+        var builder = new TestBuilder();
+        builder.AddRateLimiter(configure);
+
+        using var host = new HostBuilder()
+            .ConfigureWebHost(web =>
+            {
+                web.UseTestServer();
+                web.ConfigureServices(s =>
+                {
+                    s.AddRouting();
+                    foreach (var d in builder.Services) s.Add(d);
+                });
+                web.Configure(app =>
+                {
+                    // Routing first, as in a Spark app: the limiter reads the endpoint's metadata.
+                    app.UseRouting();
+                    builder.Registry.ApplyMiddleware(app, SparkMiddlewareStage.BeforeAuthentication);
+                    builder.Registry.ApplyMiddleware(app, SparkMiddlewareStage.AfterSpark);
+                    app.UseEndpoints(endpoints =>
+                    {
+                        endpoints.MapGet("/api/read", () => "read").WithMetadata(new SparkRateLimitBudgetAttribute(budget));
+                        endpoints.MapGet("/api/shared", () => "shared");
+                    });
+                });
+            })
+            .Build();
+
+        await host.StartAsync();
+        try
+        {
+            var client = host.GetTestClient();
+            var reads = await BurstAsync(client, "/api/read", 4);
+            var shared = await BurstAsync(client, "/api/shared", 2);
+            return (reads, shared);
+        }
+        finally
+        {
+            await host.StopAsync();
+        }
+    }
+
     private static async Task<(List<HttpStatusCode> A, List<HttpStatusCode> B)> MeasureScopeAsync(
         Action<SparkRateLimiterOptions> configure,
         string pathA,
@@ -387,5 +520,6 @@ file static class SparkRateLimiterOptionsTestExtensions
         target.PermitLimit = source.PermitLimit;
         target.Window = source.Window;
         target.PathPrefixes = source.PathPrefixes;
+        foreach (var (name, budget) in source.Budgets) target.Budgets[name] = budget;
     }
 }

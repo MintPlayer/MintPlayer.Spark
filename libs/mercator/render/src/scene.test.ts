@@ -8,7 +8,7 @@ import { percentiles, withHatches } from './bench';
 import { signedDistance } from './glyph-atlas';
 import { triangulateFill } from './hatch';
 import { LinetypeTable } from './linetypes';
-import { ARC_FLOATS, buildScene, GLYPH_FLOATS, LAYER_BY_LAYER, LAYER_OWN_COLOUR, SEGMENT_FLOATS, TILE_SIZE } from './scene';
+import { ARC_FLOATS, buildScene, GLYPH_FLOATS, LAYER_BY_LAYER, LAYER_OWN_COLOUR, SEGMENT_FLOATS, TILE_SIZE, tileBytes } from './scene';
 import { layoutLine, type GlyphSource } from './text';
 
 /** Every glyph half a text height wide, cells in the order asked. */
@@ -90,6 +90,14 @@ describe('buildScene', () => {
     expect(first.bounds[2]).toBeCloseTo(X + 2000, 6);
     expect(scene.bounds[0]).toBeCloseTo(X, 6);
     expect(scene.stats).toMatchObject({ entities: 2, tiles: 2, segments: 1, points: 1 });
+  });
+
+  it('counts a tile’s bytes as the scene counts them', () => {
+    const point = new Point();
+    point.location = new XYZ(X + 2000, Y, 0);
+    const scene = buildScene(documentOf(line(X, Y, X + 2000, Y), circle(3), point), { glyphs });
+    expect(scene.tiles.reduce((sum, tile) => sum + tileBytes(tile), 0)).toBe(scene.stats.bytes);
+    expect(scene.stats.bytes).toBeGreaterThan(0);
   });
 
   it('draws its points with the drawing’s own symbol ($PDMODE)', () => {

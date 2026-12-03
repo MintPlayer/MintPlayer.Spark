@@ -1,12 +1,12 @@
 GET /api/mercator/drawings
 POST /api/mercator/drawings | antiforgery=required | rate-limit=policy:mercator-save
 DELETE /api/mercator/drawings/{key} | antiforgery=required | rate-limit=policy:mercator-save
-GET /api/mercator/drawings/{key}
-GET /api/mercator/drawings/{key}/cells/{generation}/{cell}
+GET /api/mercator/drawings/{key} | rate-limit=budget:mercator-content
+GET /api/mercator/drawings/{key}/cells/{generation}/{cell} | rate-limit=budget:mercator-content
 PATCH /api/mercator/drawings/{key}/content | antiforgery=required | rate-limit=policy:mercator-save | request-size-limit=33554432
 GET /api/mercator/drawings/{key}/live
 PUT /api/mercator/drawings/{key}/meta | antiforgery=required | rate-limit=policy:mercator-save
-GET /api/mercator/drawings/{key}/rasters/{generation}/{raster}/{image}
+GET /api/mercator/drawings/{key}/rasters/{generation}/{raster}/{image} | rate-limit=budget:mercator-content
 * /health | allow-anonymous
 GET /spark
 POST /spark/actions/execute | antiforgery=required

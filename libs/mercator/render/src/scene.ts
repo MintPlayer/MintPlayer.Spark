@@ -208,11 +208,18 @@ class TileBuilder {
     stats.points += tile.points.length / POINT_FLOATS;
     stats.glyphs += tile.glyphs.length / GLYPH_FLOATS;
     stats.hatchTriangles += tile.hatchIndices.length / 3;
-    for (const array of [tile.segments, tile.segmentBytes, tile.arcs, tile.arcBytes, tile.points, tile.pointBytes, tile.glyphs, tile.glyphBytes, tile.hatchVertices, tile.hatchBytes, tile.hatchSpacing, tile.hatchIndices]) {
-      stats.bytes += array.byteLength;
-    }
+    stats.bytes += tileBytes(tile);
     return tile;
   }
+}
+
+/** A tile's vertex data in bytes: what uploading it hands the GPU. */
+export function tileBytes(tile: Tile): number {
+  let bytes = 0;
+  for (const array of [tile.segments, tile.segmentBytes, tile.arcs, tile.arcBytes, tile.points, tile.pointBytes, tile.glyphs, tile.glyphBytes, tile.hatchVertices, tile.hatchBytes, tile.hatchSpacing, tile.hatchIndices]) {
+    bytes += array.byteLength;
+  }
+  return bytes;
 }
 
 /** Reorders a tile's arc instances by radius and finds where each radius class starts. */

@@ -899,10 +899,24 @@ on master: #730 (Stage 0), then #732 (Stage 1); a later stage joins it on top (P
   - A POINT is drawn as the drawing's `$PDMODE` symbol at 0.25rem, and `$PDSIZE` is not used. The kept DXF uses mode
     0 (a dot) and the largest DWG mode 35 (a cross in a circle); both had drawn as one cross in a circle.
   - 5 tests, red first, then green. Each mode was drawn at 21 pixels in the browser and read back.
+- **2026-12-03, the frame gate (PRD §5.19):**
+  - The gate holds at every zoom of both kept drawings by S1's measure: CPU + GPU p95 at most 12.2 ms (DWG, 21 zooms
+    from 1,110 m to 1 mm per pixel) and 6.7 ms (DXF, 7 zooms). The interval as seen is within 16.9 ms at 26 of the
+    28 zooms.
+  - Found and fixed on the way:
+    - the server refused the viewer with 429 (Spark's shared per-IP bucket, 150 per 10 s). Spark gained named
+      budgets; Mercator's content reads have their own, and the viewer waits out a 429. This was S17's unexplained
+      timeout.
+    - uploads stalled frames: the GPU process copied a whole batch before the next frame (Chrome trace). The page now
+      uploads 4 MB per frame. A cold path's worst interval fell from 37.7–146 ms to 25–71 ms.
+    - a stand-in looks down too.
+  - Tests: Spark's limiter 4 new (the separate bucket and the route snapshot's budget red first; 24 of 24 pass;
+    Mercator's route snapshot passes with the budget on its three content routes); render library 7 new (the stand-in, the upload
+    queue's 2 and `tileBytes` red first; `GpuTimer`'s 3 were written with the code, not run red: a TDD slip).
+  - Open: one 170.8 ms stall at 1.09 m per pixel, not located; the phone.
 - **NEXT:**
-  - Me: the rest of Stage 1, in the plan's order: ~~point symbols~~ (done), the frame gate, the lab routes in dev
-    builds only, the layers panel. S17's open points (PRD §5.17) come with the frame gate. The drawing list's upload comes with the
-    drawing list (Stage 1, below).
+  - Me: the rest of Stage 1, in the plan's order: ~~point symbols~~ (done), ~~the frame gate~~ (done), the lab routes
+    in dev builds only, the layers panel. The drawing list's upload comes with the drawing list (Stage 1, below).
   - The owner: S13 and S14 on a phone, when they're ready.
 
 - **NEXT (2026-12-02, before D33):**
@@ -1190,13 +1204,22 @@ on master: #730 (Stage 0), then #732 (Stage 1); a later stage joins it on top (P
     - [x] measured on the kept DXF and the corpus's largest DWG at 1080p: the first frame cold and cached, the frame
           times over a scripted zoom and pan, what the page holds (`/lab/view`). The worker's memory cannot be read
           (PRD §5.17).
-    - [ ] Open after S17 (PRD §5.17): a single large cell's upload hitches one frame; a stand-in only looks up;
-          every block cell loads at open.
+    - [ ] Open after S17 (PRD §5.17): ~~a single large cell's upload hitches one frame~~ (uploads go 4 MB per
+          frame, §5.19; a cell over 4 MB still goes alone); ~~a stand-in only looks up~~ (it looks down too,
+          §5.19); every block cell loads at open.
 - [x] Point symbols at a fixed screen size, 0.25rem by default and set per style (D16, Q24). Seen on `/lab/render`
       (2026-11-29): the whole 1M drawing read as one solid field. At 0.25rem it is still dense, and that is accepted.
       Built 2026-12-03 (PRD §5.18): the drawing's `$PDMODE` symbol at 0.25rem, `$PDSIZE` unused; the per-style size
       and figures come with Stage 3's point styles. The kept drawings' rasters still show the old symbol.
-- [ ] Frame gate: p95 ≤ 16.7 ms at every zoom on desktop, at any size (D16, Q25, D33).
+- [x] Frame gate: p95 ≤ 16.7 ms at every zoom on desktop, at any size (D16, Q25, D33). Held 2026-12-03 (PRD §5.19)
+      by S1's measure, the frame's CPU + GPU at most 12.2 ms at every zoom of both kept drawings, measured with
+      `/lab/view?gate=1`. The interval as seen passes 16.9 ms at two of the DWG's 21 zooms (20.6–20.9 ms). Open: one
+      unlocated 170.8 ms stall, and the phone (the owner's step).
+  - [x] Spark's named rate-limit budgets (`SparkRateLimiterOptions.Budgets`, `[SparkRateLimitBudget]`); the
+        drawing's index, cells and rasters draw on `mercator-content`; the viewer waits out a 429.
+  - [x] Uploads a frame's worth at a time (`UploadQueue`, 4 MB per frame).
+  - [x] A stand-in looks down too: a raster tile shows its children's rasters on a zoom out.
+  - [x] The GPU timer (`GpuTimer`) and the gate's sweep in the bench.
 - [ ] The lab routes only in dev builds, with a test that the production build leaves them out (D31).
 - [ ] Layers panel, navigation, named views, model space and layouts.
 - [ ] Measuring tools and object snaps.

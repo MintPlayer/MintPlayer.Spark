@@ -2937,6 +2937,90 @@ in a circle, 9 device pixels across.
   each, so on a screen of two device pixels per CSS pixel its points show at 2–4 CSS pixels, against the vectors'
   4. This is the same as the one-pixel lines already.
 
+### 5.19 The frame gate (Stage 1, 2026-12-03)
+
+The gate (D16, Q25, D33): a frame's p95 at most 16.7 ms at every zoom, on desktop, at any size.
+
+**How it is measured** (`/lab/view?gate=1`, after S17's path):
+- Every zoom from the whole drawing in, halving, down to a millimetre per pixel. At each zoom the view is loaded
+  first, then a circle of 100 pixels' radius is panned in 60 frames, which brings in what lies beside the view.
+- Each frame gives three numbers:
+  - **its interval**, from one animation frame to the next, as the user sees it;
+  - **its CPU**: planning, culling and submitting;
+  - **its GPU**: `GpuTimer` (render library), over `EXT_disjoint_timer_query_webgl2`.
+- S1 measured a frame's cost as a render plus a one-pixel `readPixels`: the CPU and the GPU to completion (§5.1),
+  because the automation window paces `requestAnimationFrame`. The GPU timer measures the same work without stalling
+  the pipeline. The interval also holds what the browser does: compositing the canvas, and its own pacing.
+- **The desktop:** Intel Iris Xe (integrated) through ANGLE on Direct3D 11, Chrome 158, 1920 × 1080. Here the
+  animation frames come every 4.17 ms, so an interval is a multiple of that.
+
+**Results.** Each column is the worst zoom of the sweep. The path is S17's zoom and pan, measured in the same run.
+
+| Drawing | Zooms | CPU p95 | GPU p95 (max) | CPU + GPU p95 | Interval p95 | Path interval p95 / max |
+|---|---|---|---|---|---|---|
+| Largest DWG, cold | 21, 1,110 m to 1 mm per pixel | 3.2 ms | 11.4 (12.3) ms | 12.2 ms | 4.6–20.9 ms | 12.6 / 71.1 ms |
+| Kept DXF, cold | 7, 9 cm to 1 mm per pixel | 1.8 ms | 5.9 (7.0) ms | 6.7 ms | 8.3–12.9 ms | 8.4 / 29.1 ms |
+
+- The DXF's sweep starts at 9 cm per pixel because its whole extent fits 173 m across the screen.
+- **Verdict: the gate holds at every zoom on both drawings by S1's measure.** The frame's work is at most 12.2 ms
+  (CPU p95 + GPU p95, an upper bound on their sum's p95).
+- **The interval as seen** keeps p95 within 16.9 ms (four ticks) at every zoom of the DXF, and at 19 of the DWG's 21.
+  At 17.4 m and 0.27 m per pixel it is 20.6–20.9 ms, five ticks: there the GPU's 6–9 ms of ours, and the browser
+  compositing a 1080p canvas on the same integrated GPU, pass four ticks.
+- **The GPU's share by pass,** at four of the DWG's zooms, each the median of seven frames with one pass left out:
+
+  | m per pixel | All | Without segments | Without arcs | Without points | Rasters only |
+  |---|---|---|---|---|---|
+  | 8.69 | 3.7 ms | 1.7 ms | 2.5 ms | 2.7 ms | 1.3 ms |
+  | 1.09 | 4.5 ms | 1.6 ms | 4.3 ms | 4.4 ms | 1.3 ms |
+  | 0.272 | 4.4 ms | 2.1 ms | 4.3 ms | 4.4 ms | 1.3 ms |
+  | 0.00424 | 5.2 ms | 1.8 ms | 2.7 ms | 3.2 ms | 1.2 ms |
+
+  Segments are most of it; hatches and glyphs are nothing on this drawing. A frame drew 89,000–312,000 instances.
+
+**What the gate found, and what was fixed:**
+- **The server refused the viewer (429).** Spark's per-IP limiter allows 150 requests per 10 s over `/spark`,
+  `/connect` and `/api/mercator` together. The viewer reads each cell and raster in its own request: a cold open of
+  the DWG asks for about 90 at once, and the gate's sweep for hundreds.
+  - One gate run collected 21 refusals. The viewer counted every failure over its whole life, so after six it gave up,
+    and the view went blank.
+  - S17's one unexplained timeout (§5.17, four runs in a row) was this, before the retry fix.
+  - **Fixed in Spark, generically:** `SparkRateLimiterOptions.Budgets`, named budgets per caller. An endpoint that
+    carries `[SparkRateLimitBudget(name)]` draws on the caller's bucket of that name instead of the shared one.
+    - An ASP.NET policy attached to a route only adds to the global limiter; it cannot loosen it.
+    - A name with no budget draws on the shared bucket, so a misspelling never unthrottles a route.
+    - Three tests: the separate bucket went red first, then green; the unknown name and the binding from
+      configuration.
+    - The route snapshot (`RouteTableSnapshot`) records a route's budget as `rate-limit=budget:<name>`, since a budget
+      loosens what a route may be asked. Its test went red first; Mercator's three content routes show it.
+  - **In Mercator:** the drawing's index, cells and rasters draw on `mercator-content`, 1,000 per 10 s per caller,
+    which `Spark:RateLimiter:Budgets` can override.
+  - **In the viewer:** a 429 is waited out (0.5–16 s) and never counted toward giving up. Only failures in a row are
+    counted, and anything that arrives resets them.
+  - Since then, no refusal in 5 cold opens and 2 sweeps.
+- **Uploads stalled frames.** The page uploaded a batch of cells the moment it arrived.
+  - A Chrome trace of one cold path showed the cause. In its worst gap (33 ms), the page's main thread worked 3 ms
+    and the GPU process 29 ms, executing our WebGL commands. `bufferData` returns at once; the GPU process copies
+    later, and the next frame waits for it.
+  - **Fixed:** `UploadQueue` (render library) hands the GPU at most 4 MB per frame (`UPLOAD_BYTES_PER_FRAME`), in the
+    order the cells arrived, and at least one cell. A queued cell is not asked for again, and the view is not
+    complete until the queue is empty. Its tests went red first.
+  - The worst interval of a cold path fell from 37.7–146 ms (five runs) to 25–71 ms (four runs), and a frame's own
+    uploads stay under 15 ms.
+- **A stand-in looks down too** (§5.17's open point): a raster tile whose raster has not loaded shows its children's
+  rasters, when every one the index has is held. That is a zoom out. Otherwise it shows its nearest held ancestor's
+  crop, and otherwise whatever children it has. Its test went red first.
+
+**Open:**
+- **One stall of 170.8 ms** at 1.09 m per pixel in the DWG's sweep, and the 71 ms path maximum, are not located.
+  Candidates, neither proven:
+  - a cell over the 4 MB budget, which still uploads alone;
+  - the rasters' textures, uploaded on arrival and outside the budget. The trace shows the GPU process creating a
+    shared image for 9–11 ms at a time.
+- **The phone** is the owner's step (§9), as for S1.
+- The gate reads frames on one desktop with an integrated GPU. A discrete GPU would leave more room, a weaker one
+  less.
+
 
 ## 6. Scope by stage
 

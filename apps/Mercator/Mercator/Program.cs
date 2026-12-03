@@ -35,8 +35,8 @@ builder.Services.AddSpark(builder.Configuration, spark =>
     // Google, Microsoft, GitHub, … from Spark:Auth:Providers (D15); the secrets are in user secrets or the .env.
     spark.AddExternalProviders(builder.Configuration);
 
-    // Spark's per-IP budget, also over the editor's API. Assigning replaces the defaults, so they are listed.
-    spark.AddRateLimiter(rateLimiter => rateLimiter.PathPrefixes = ["/spark", "/connect", "/api/mercator"]);
+    // Spark's per-IP budget, also over the editor's API, and the viewer's reads on a budget of their own.
+    spark.AddRateLimiter(MercatorRateLimits.ConfigureSparkLimiter);
 
     spark.AddMessaging();
     spark.AddMailManager();

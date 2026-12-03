@@ -54,8 +54,9 @@ public static class SparkBuilderRateLimiterExtensions
     /// Spark cannot detect this and warn: a manual <c>UseRateLimiter()</c> is a call on the caller's
     /// own <see cref="IApplicationBuilder"/>, invisible at startup, and the middleware leaves no
     /// runtime trace to compare against. To meter additional routes, add them to
-    /// <see cref="SparkRateLimiterOptions.PathPrefixes"/>; for a different budget on one route, attach
-    /// a named ASP.NET policy to that endpoint. Both compose with this limiter; a second
+    /// <see cref="SparkRateLimiterOptions.PathPrefixes"/>; for a stricter limit on one route, attach
+    /// a named ASP.NET policy to that endpoint, and for a budget of its own, name one in
+    /// <see cref="SparkRateLimiterOptions.Budgets"/>. Both compose with this limiter; a second
     /// <c>UseRateLimiter()</c> does not.
     /// </para>
     /// </remarks>
@@ -91,6 +92,11 @@ public static class SparkBuilderRateLimiterExtensions
         // and StartsWithSegments wants a leading slash and no trailing one. Making the caller know
         // that would be a trap, not an interface.
         var prefixes = NormalizePrefixes(options.PathPrefixes);
+        // Fixed at startup, as the prefixes are: copied, so a later change to the options object changes nothing.
+        var budgets = options.Budgets.ToDictionary(
+            entry => entry.Key,
+            entry => (entry.Value.PermitLimit, entry.Value.Window),
+            StringComparer.Ordinal);
 
         builder.Services.AddRateLimiter(rl =>
         {
@@ -105,14 +111,29 @@ public static class SparkBuilderRateLimiterExtensions
                 // opted into the limiter still shipped an unthrottled password endpoint, and lockout
                 // — which is per-account — does nothing against an attacker spreading attempts
                 // across many accounts.
+                // A route that names a budget of its own draws on the caller's bucket of that name, wherever it
+                // lives. A name with no budget falls through to the shared bucket: never unthrottled by a typo.
+                var clientKey = httpContext.Connection.RemoteIpAddress?.ToString() ?? "unknown";
+                var budgetName = httpContext.GetEndpoint()?.Metadata.GetMetadata<SparkRateLimitBudgetAttribute>()?.Name;
+                if (budgetName is not null && budgets.TryGetValue(budgetName, out var budget))
+                {
+                    return RateLimitPartition.GetFixedWindowLimiter(
+                        partitionKey: $"{clientKey}\n{budgetName}",
+                        factory: _ => new FixedWindowRateLimiterOptions
+                        {
+                            PermitLimit = budget.PermitLimit,
+                            Window = budget.Window,
+                            QueueLimit = 0,
+                        });
+                }
+
                 var path = httpContext.Request.Path;
                 if (!MatchesAnyPrefix(path, prefixes))
                     return RateLimitPartition.GetNoLimiter("no-limit");
 
                 // The partition key is the caller alone, so every metered prefix shares one bucket.
                 // The budget is a per-caller allowance rather than a per-route one; a route needing
-                // its own cost declares a named policy instead.
-                var clientKey = httpContext.Connection.RemoteIpAddress?.ToString() ?? "unknown";
+                // a larger one names a budget (SparkRateLimiterOptions.Budgets).
                 return RateLimitPartition.GetFixedWindowLimiter(
                     partitionKey: clientKey,
                     factory: _ => new FixedWindowRateLimiterOptions

@@ -9,6 +9,7 @@ using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.AspNetCore.Routing.Patterns;
 using Microsoft.Extensions.DependencyInjection;
+using MintPlayer.Spark.Extensions;
 
 namespace MintPlayer.Spark.Testing;
 
@@ -25,7 +26,7 @@ namespace MintPlayer.Spark.Testing;
 /// ⚠️ What it records is deliberately narrow. Only metadata whose meaning survives a change of
 /// <em>how</em> an endpoint is declared (a lambda becoming a class, a group moving): authorization
 /// (<see cref="IAuthorizeData"/>, <see cref="AuthorizationPolicy"/>, <see cref="IAllowAnonymous"/>),
-/// antiforgery, rate limiting, CORS, request size limits, response and output caching, and the
+/// antiforgery, rate limiting (ASP.NET's policies and Spark's named budgets), CORS, request size limits, response and output caching, and the
 /// accepted content types. Display names, handler types, endpoint-type markers and order are
 /// excluded on purpose: they legitimately change in such a refactor and would bury the real diff.
 /// </para>
@@ -158,6 +159,10 @@ public static class RouteTableSnapshot
             facts.Add("rate-limit=disabled");
         else if (metadata.GetMetadata<EnableRateLimitingAttribute>() is { } rateLimit)
             facts.Add($"rate-limit=policy:{rateLimit.PolicyName ?? "(inline)"}");
+
+        // Spark's own limiter: the named budget the route draws on instead of the shared one (the last one wins).
+        if (metadata.GetMetadata<SparkRateLimitBudgetAttribute>() is { } budget)
+            facts.Add($"rate-limit=budget:{budget.Name}");
 
         switch (metadata.GetMetadata<ICorsMetadata>())
         {

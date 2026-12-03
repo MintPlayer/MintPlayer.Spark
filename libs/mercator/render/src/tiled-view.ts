@@ -1,4 +1,4 @@
-import { cellBounds, cellKey } from './cells';
+import { cellBounds, cellKey, childNode } from './cells';
 import type { TiledFrame } from './renderer';
 import { standIn, type ViewIndex, type ViewPlan } from './view-tiles';
 
@@ -90,8 +90,9 @@ export class TiledView {
 
   /**
    * The frame of a view's plan. A raster tile draws its raster; a vector tile draws its cells once they have all
-   * loaded. Until then either shows the part of its nearest held ancestor raster that covers it, or nothing. Then, over a
-   * budget, what was drawn longest ago goes, never what this frame draws.
+   * loaded. Until then a raster tile shows its children's rasters if all are held, and either tile the part of its
+   * nearest held ancestor raster that covers it, or what children it has. Then, over a budget, what was drawn longest
+   * ago goes, never what this frame draws.
    */
   frame(plan: ViewPlan): TiledViewFrame {
     const frame = ++this.frames;
@@ -107,9 +108,21 @@ export class TiledView {
       const entry = map.get(key);
       if (entry !== undefined) entry.used = frame;
     };
+    // Sharper first: on a zoom out, the children's rasters, when every one the index has is held; then the nearest held
+    // ancestor's crop; then whichever children are held. A vector tile has no child rasters.
     const standInFor = (tile: ViewPlan['tiles'][number], square: Square) => {
+      const children = [0, 1, 2, 3].map((c) => childNode(tile.node, c)).filter((node) => this.index.rasters.has(cellKey(node)));
+      const heldChildren = children.filter((node) => held(cellKey(node)));
+      const drawChildren = () => {
+        for (const node of heldChildren) {
+          const key = cellKey(node);
+          touch(this.rasters, key);
+          rasters.push({ key, square: cellBounds(node) });
+        }
+      };
+      if (heldChildren.length > 0 && heldChildren.length === children.length) return drawChildren();
       const stand = standIn(tile.node, this.index, held);
-      if (stand === null) return;
+      if (stand === null) return drawChildren();
       const key = cellKey(stand.node);
       touch(this.rasters, key);
       rasters.push({ key, square, crop: stand.crop });

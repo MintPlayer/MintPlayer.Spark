@@ -54,12 +54,22 @@ const rastersInFlight = new Set<string>();
 let pumping = false;
 let atlasPosted = 0;
 
+/** A request the server refused, with its status: a 429 is waited out, not counted as a failure (§5.19). */
+class HttpStatusError extends Error {
+  constructor(
+    message: string,
+    readonly status: number,
+  ) {
+    super(message);
+  }
+}
+
 /** Without the viewer's cache nothing is kept, the browser's HTTP cache included: the lab's cold open (§5.17). */
 async function fetchBytes(cache: ByteCache | null, name: string, url: string, accept: string): Promise<{ bytes: ArrayBuffer; cached: boolean }> {
   const kept = cache === null ? null : await cache.get(name);
   if (kept !== null) return { bytes: kept, cached: true };
   const response = await fetch(url, { headers: { Accept: accept }, cache: cache === null ? 'no-store' : 'default' });
-  if (!response.ok) throw new Error(`${url} answered ${response.status}.`);
+  if (!response.ok) throw new HttpStatusError(`${url} answered ${response.status}.`, response.status);
   const bytes = await response.arrayBuffer();
   // Kept on the side: a cache that fails to write only costs the next open a fetch.
   if (cache !== null) cache.put(name, bytes).catch(() => undefined);
@@ -272,7 +282,12 @@ async function pump(): Promise<void> {
     // What was still wanted goes too: the page's retry sends its whole list again.
     wantCells = [];
     wantRasters = [];
-    post({ type: 'failed', message: error instanceof Error ? error.message : String(error), fatal: false });
+    post({
+      type: 'failed',
+      message: error instanceof Error ? error.message : String(error),
+      fatal: false,
+      throttled: error instanceof HttpStatusError && error.status === 429,
+    });
   } finally {
     pumping = false;
   }
@@ -283,7 +298,7 @@ addEventListener('message', async ({ data }: MessageEvent<ViewRequest>) => {
     try {
       await open(data.key, data.cache);
     } catch (error) {
-      post({ type: 'failed', message: error instanceof Error ? error.message : String(error), fatal: true });
+      post({ type: 'failed', message: error instanceof Error ? error.message : String(error), fatal: true, throttled: false });
     }
     return;
   }

@@ -86,6 +86,35 @@ describe('a tiled view (D33, PRD §5.17)', () => {
     expect(plan(southWest).missingCells.sort()).toEqual([0, 1, 4, 5]);
   });
 
+  it('stands the children\'s rasters in for a raster tile on a zoom out, sharper than an ancestor\'s', () => {
+    // 8 × 8 cells of 2,000 primitives: rasters at levels 13 (the top), 12 and 11.
+    const cells: RasterCell[] = [];
+    for (let j = 0; j < 8; j++) {
+      for (let i = 0; i < 8; i++) cells.push({ node: at(10, i, j), primitives: 2000, box: [i * 1024 + 1, j * 1024 + 1, (i + 1) * 1024 - 1, (j + 1) * 1024 - 1] });
+    }
+    const index = viewIndexOf(cells, [...storedRasters(planRasters(cells, { t: 4096, r: 16_384 })!)].map((p) => cellKey(p.node)));
+    const view = new TiledView(index, { deleteTileSet: () => {}, deleteRaster: () => {} });
+    const southWest = [0, 1, 2, 3].map((c) => at(11, c & 1, c >> 1));
+    for (const node of southWest) view.rasterLoaded(cellKey(node), 100);
+    // The whole drawing at level 12, with no level-12 raster held: the south-west tile shows its four children.
+    let { frame, missingRasters } = view.frame(planView(index, { x: 4096, y: 4096, pixel: 16, width: 512, height: 512 }));
+    expect(missingRasters).toHaveLength(4);
+    expect(frame.rasters).toEqual(expect.arrayContaining(southWest.map((node) => ({ key: cellKey(node), square: cellBounds(node) }))));
+    expect(frame.rasters).toHaveLength(4);
+    // With the top held as well, the south-west tile still shows its children, and the three others the top's quarters.
+    view.rasterLoaded(cellKey(at(13, 0, 0)), 100);
+    ({ frame } = view.frame(planView(index, { x: 4096, y: 4096, pixel: 16, width: 512, height: 512 })));
+    expect(frame.rasters.filter((r) => r.key !== cellKey(at(13, 0, 0)))).toHaveLength(4);
+    expect(frame.rasters.filter((r) => r.key === cellKey(at(13, 0, 0))).map((r) => r.square)).toEqual(
+      expect.arrayContaining([at(12, 1, 0), at(12, 0, 1), at(12, 1, 1)].map(cellBounds)),
+    );
+    // Some children held and no ancestor: what is held is better than nothing.
+    const partial = new TiledView(index, { deleteTileSet: () => {}, deleteRaster: () => {} });
+    partial.rasterLoaded(cellKey(southWest[0]), 100);
+    ({ frame } = partial.frame(planView(index, { x: 4096, y: 4096, pixel: 16, width: 512, height: 512 })));
+    expect(frame.rasters).toEqual([{ key: cellKey(southWest[0]), square: cellBounds(southWest[0]) }]);
+  });
+
   it('evicts rasters on their own budget', () => {
     const { view, deleted, plan } = setUp({ vertexBytes: 1e9, rasterBytes: 250 });
     view.rasterLoaded(cellKey(at(12, 0, 0)), 100);
