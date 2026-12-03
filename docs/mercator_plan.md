@@ -1165,9 +1165,32 @@ on master: #730 (Stage 0), then #732 (Stage 1); a later stage joins it on top (P
     new MOVE/COPY test's Undo now clicks the button (details in the PRD).
 - **The owner's workflow from here (2026-12-03):** sub-agents in git worktrees write the code (Mercator only); the
   build and the tests run once, after all the code is written and merged into this branch.
+- **2026-12-03, wave 1 of worktree agents (owner's workflow):** M5c, M5d, M6, M7 and M11 run as five agents, each in
+  a worktree from this branch; each writes code and unit tests only. The main thread designs ahead (PRD §5.38–§5.44),
+  merges each branch by cherry-pick, then builds and tests once when all are in.
+  - ⚠️ A worktree may start on **master**, not this branch (M5d's did; its agent reset it to `3fd54e86e`). Check each
+    branch's base (`git merge-base --is-ancestor <base> <branch>`) before taking it.
+  - ⚠️ A worktree has no `node_modules` and no `libs/mercator/cad/src/generated` (gitignored): the agents link the five
+    `mercator-*` packages to the worktree by junctions and generate or copy the twin.
+- **2026-12-03, M5d merged** (`ec155913f`, cherry-picked): `interpolateSpline`, `evaluateSpline`, `splineOutline`,
+  `ellipseOutline` in `mercator-core` (`splines.ts`); the `ellipse` and `spline` drafts in `draftEntity` and
+  `transformDraft`; ELLIPSE (`EL`, Arc, Center) and SPLINE (`SPL`, Close, Undo) with previews through
+  `previewOutlines`; 14 strings. Unit tests: cad +5 and snap +9 red first, core's 9 written with the code (green on
+  their first run). `mercator-cad` now imports `mercator-core` (for `interpolateSpline`; no cycle). Not yet built or
+  E2E-tested (with the wave). Its deviations go into PRD §5.37 at integration:
+  - degree 1 for two fit points, 2 for three;
+  - a closed spline is periodic (n+3 control points, n+7 knots);
+  - the other axis may exceed the first (ratio ≤ 1);
+  - arc angles are measured from +x, not from the first axis;
+  - left out: Rotation, Parameter and Included angle, the spline's tangents;
+  - `flags1.Closed` is unverified.
+  - An existing type error in snap's `command-session.test.ts` (M5a's host mock lacks `modify` and `selection`) is
+    fixed at integration.
+- **2026-12-03, D35 (owner, Q31):** snapshots go into the shared Editor blocks library in this PR (§5.44, M10).
 - **NEXT:**
-  - M5c and M5d by two worktree agents, from the designs in PRD §5.37; then the rest of Stage 2's list, designed here
-    first.
+  - Integrate M5c, M6, M7 and M11 as they finish; then wave 2: M5e (after M5c and M6), M8, M9, M10.
+  - When all of the code is in: the Nx app build, the .NET build, the unit tests of the changed libraries, the E2E;
+    fix; update the PRD's Built and Evidence; push.
   - Open from M4: other tabs learn of a redrawn raster only when they open the drawing again; the triangulation test's
     time bound runs under coverage on CI's configuration.
   - Stage 1's checklist is complete except the owner's checks and server steps. S5, the touch CAD prototype, is the
@@ -1663,7 +1686,8 @@ modify tools, then the rest.
       drawing tools with Alt, node moves through grips, links kept by position through transforms and the kernel's
       tools, DETACH, CONNECT, DETACHALL, CHECKNODES, the LINK toggle in the drawing and the user's default.
 - [ ] Save as operations, lease across one user's tabs and devices (D4), snapshots. M4 built the save and the lease;
-      snapshots are open.
+      snapshots are **M10** (D35, PRD §5.44): `MintPlayer.Spark.EditorHosting` (snapshots, endpoints, access and quota
+      interfaces, restore after an automatic snapshot), Mercator's frozen generations, the Snapshots dialog.
   - [x] The rasters after a save (D33, from S16, PRD §5.16), M4c:
     - the editor redraws the rasters over what changed, at the entities' old and new boxes, and their ancestors;
     - a node that fell to T or under loses its raster, and one that rose over T gains one;
