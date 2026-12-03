@@ -6,6 +6,7 @@ import arrowCounterclockwise from 'bootstrap-icons/icons/arrow-counterclockwise.
 import arrowsMove from 'bootstrap-icons/icons/arrows-move.svg';
 import bookmark from 'bootstrap-icons/icons/bookmark.svg';
 import boundingBox from 'bootstrap-icons/icons/bounding-box.svg';
+import clockHistory from 'bootstrap-icons/icons/clock-history.svg';
 import download from 'bootstrap-icons/icons/download.svg';
 import flag from 'bootstrap-icons/icons/flag.svg';
 import folder from 'bootstrap-icons/icons/folder.svg';
@@ -20,6 +21,7 @@ import rulers from 'bootstrap-icons/icons/rulers.svg';
 import sliders from 'bootstrap-icons/icons/sliders.svg';
 import snow from 'bootstrap-icons/icons/snow.svg';
 import sun from 'bootstrap-icons/icons/sun.svg';
+import trash from 'bootstrap-icons/icons/trash.svg';
 import unlock from 'bootstrap-icons/icons/unlock.svg';
 import upload from 'bootstrap-icons/icons/upload.svg';
 
@@ -51,6 +53,9 @@ const APP_ICONS: Record<string, string> = {
   'arrows-move': arrowsMove,
   // The properties panel (§5.38).
   'sliders': sliders,
+  // Snapshots (§5.44): the toolbar's entry and the dialog's delete.
+  'clock-history': clockHistory,
+  'trash': trash,
   // The library (§5.26): Upload on My drawings.
   'upload': upload,
   // The menu (programUnits.json): its group, My drawings, and the administrator's file reports (§5.28).

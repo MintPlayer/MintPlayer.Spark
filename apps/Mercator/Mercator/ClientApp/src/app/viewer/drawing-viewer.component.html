@@ -161,6 +161,13 @@
         <spark-icon name="sliders" />
         {{ 'app.properties' | t }}
       </bs-toggle-button>
+      @if (editable()) {
+        <!-- Snapshots (D35, §5.44): the page saves, then the dialog takes, renames, restores and deletes them. -->
+        <button type="button" [color]="colors.secondary" [disabled]="editSession.lease() !== 'editing'" (click)="openSnapshots()" data-viewer-snapshots>
+          <spark-icon name="clock-history" />
+          {{ 'app.snapshots' | t }}
+        </button>
+      }
       <button type="button" [color]="colors.secondary" data-viewer-measure>
         <spark-icon name="rulers" />
         {{ 'app.measure' | t }}
@@ -348,6 +355,9 @@
   </div>
 }
 <app-layers-panel [(open)]="layersOpen" [layers]="layers()" (changed)="setLayer($event.index, $event.change)" />
+@if (editable()) {
+  <app-snapshots-dialog [(open)]="snapshotsOpen" [key]="key()" [origin]="editSession.origin" (restored)="reopenDrawing()" />
+}
 <app-command-palette [(open)]="paletteOpen" [search]="paletteSearch" (chosen)="runCommand($event)" />
 <app-export-dialog
   [(open)]="exportOpen"

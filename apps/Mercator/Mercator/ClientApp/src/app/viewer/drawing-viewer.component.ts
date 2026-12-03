@@ -1,4 +1,4 @@
-import { afterNextRender, ChangeDetectionStrategy, Component, computed, DestroyRef, effect, ElementRef, inject, input, signal, untracked, viewChild } from '@angular/core';
+import { afterNextRender, ChangeDetectionStrategy, Component, computed, DestroyRef, effect, ElementRef, inject, input, output, signal, untracked, viewChild } from '@angular/core';
 import {
   ATLAS_SIZE,
   GpuTimer,
@@ -111,6 +111,7 @@ import { EXPORT_EXTENSIONS, ExportDialogComponent } from './export-dialog.compon
 import { LayersPanelComponent, type LayerChange } from './layers-panel.component';
 import { PropertiesPanelComponent } from './properties-panel.component';
 import { QuickSelectComponent } from './quick-select.component';
+import { SnapshotsDialogComponent } from './snapshots-dialog.component';
 import type { EditHistoryState, GripPoint, OpenedLayout, ViewBatchStats, ViewOpenStats, ViewRequest, ViewResponse } from './view.protocol';
 
 /** A layout's edit layer's tile set (§5.33), by its block record's handle. */
@@ -326,6 +327,7 @@ function addStats(sum: FrameStats, stats: FrameStats): void {
     LayersPanelComponent,
     PropertiesPanelComponent,
     QuickSelectComponent,
+    SnapshotsDialogComponent,
     SparkIconComponent,
     TranslateKeyPipe,
   ],
@@ -357,6 +359,24 @@ export class DrawingViewerComponent {
   protected readonly exportError = signal<string | null>(null);
   protected readonly exportUnsaved = computed(() => this.editSession.save() !== 'saved');
   private exportName = '';
+
+  /** Saves what waits, then opens the snapshots: a snapshot is taken of the stored drawing (§5.44). A save that does not get through keeps the drawing as it is. */
+  protected async openSnapshots(): Promise<void> {
+    if (await this.editSession.whenSaved()) this.snapshotsOpen.set(true);
+  }
+
+  /** Once: both the live channel's message and the dialog's answer land here. */
+  protected reopenDrawing(): void {
+    if (this.reopening) return;
+    this.reopening = true;
+    this.snapshotsOpen.set(false);
+    this.reopen.emit();
+  }
+  /** The snapshots dialog (D35, §5.44). */
+  protected readonly snapshotsOpen = signal(false);
+  /** A snapshot was restored, here or in another tab: the host opens the drawing again (it is a new generation). */
+  readonly reopen = output<void>();
+  private reopening = false;
   /** The layouts' tabs, model space first (§5.23). */
   readonly layouts = signal<readonly OpenedLayout[]>([]);
   /** The open tab, by its index in `layouts`. */
@@ -588,6 +608,10 @@ export class DrawingViewerComponent {
     // The panel opened (§5.38): it asks for the rows of what is selected.
     effect(() => {
       if (this.propertiesOpen()) untracked(() => this.refreshSelectionData());
+    });
+    // A snapshot was restored (§5.44): every tab of the drawing opens it again. The live channel and the dialog both say so.
+    effect(() => {
+      if (this.editSession.restored() > 0) untracked(() => this.reopenDrawing());
     });
     // The lease changed (§5.36): a frame asks for the snaps a tab that edits selects from, or lets them go (§5.37).
     effect(() => {

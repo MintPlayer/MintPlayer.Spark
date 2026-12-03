@@ -35,7 +35,8 @@ interface LeaseAnswer {
 
 type LiveMessage =
   | { type: 'ops'; version: number; origin: string | null; ops: SaveOp[]; cells: CellNumbers[]; entityCount: number | null }
-  | { type: 'lease'; lease: 'request' | 'released'; origin: string | null };
+  | { type: 'lease'; lease: 'request' | 'released'; origin: string | null }
+  | { type: 'restored'; version: number; origin: string | null };
 
 /**
  * The antiforgery token, from the cookie Angular's `HttpClient` reads, for a request it can't send: a `keepalive` one,
@@ -55,6 +56,8 @@ export class DrawingEditSession {
   /** Another tab asks to edit (D4's prompt). */
   readonly handOverAsked = signal(false);
   readonly save = signal<SaveStatus>('saved');
+  /** A snapshot was restored (D35, §5.44), here or in another tab: counts up, and the viewer opens the drawing again. */
+  readonly restored = signal(0);
 
   private key = '';
   private host: EditSessionHost | null = null;
@@ -276,7 +279,26 @@ export class DrawingEditSession {
     });
   }
 
+  /**
+   * Saves what waits and resolves once everything is saved: a snapshot is taken of the stored drawing, so the page saves
+   * first (§5.44). False when it did not get there within `timeoutMs` (a failed save, a conflict): the caller keeps the
+   * drawing as it is.
+   */
+  async whenSaved(timeoutMs = 10_000): Promise<boolean> {
+    this.saveNow();
+    const until = Date.now() + timeoutMs;
+    while (this.save() !== 'saved') {
+      if (this.save() === 'conflict' || Date.now() > until) return false;
+      await new Promise((resolve) => setTimeout(resolve, 100));
+    }
+    return true;
+  }
+
   private receive(message: LiveMessage): void {
+    if (message.type === 'restored') {
+      this.restored.update((n) => n + 1);
+      return;
+    }
     if (message.origin === this.origin) return;
     if (message.type === 'ops') {
       this.host?.remote({ version: message.version, ops: message.ops, cells: message.cells ?? [], entityCount: message.entityCount ?? null });

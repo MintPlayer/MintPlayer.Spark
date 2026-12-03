@@ -13,6 +13,13 @@ public class DrawingContent
     /// <summary>The generation of a drawing that was never imported: its first saves store their parts under it.</summary>
     public const string EmptyGeneration = "0";
 
+    /// <summary>
+    /// A snapshot's frozen generation starts with this (D35, §5.44): <c>snap-</c> and 16 hex digits. Nothing edits it, and
+    /// it never matches a live generation's name, so an import's cleanup of stale generations and the cell and raster
+    /// endpoints leave it alone. Its head is a <see cref="DrawingContent"/> stored as <c>DrawingContents/{key}/{generation}</c>.
+    /// </summary>
+    public const string FrozenPrefix = "snap-";
+
     public string? Id { get; set; }
     public string DrawingId { get; set; } = string.Empty;
 

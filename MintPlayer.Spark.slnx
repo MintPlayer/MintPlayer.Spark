@@ -168,6 +168,9 @@
   <Folder Name="/libs/apps/">
     <Project Path="libs/apps/MintPlayer.Spark.Apps/MintPlayer.Spark.Apps.csproj" />
   </Folder>
+  <Folder Name="/libs/editor_hosting/">
+    <Project Path="libs/editor_hosting/MintPlayer.Spark.EditorHosting/MintPlayer.Spark.EditorHosting.csproj" />
+  </Folder>
   <Folder Name="/libs/files/">
     <Project Path="libs/files/MintPlayer.Spark.Files/MintPlayer.Spark.Files.csproj" />
     <Project Path="libs/files/MintPlayer.Spark.Files.AzureBlob/MintPlayer.Spark.Files.AzureBlob.csproj" />

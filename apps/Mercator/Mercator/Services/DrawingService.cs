@@ -6,6 +6,7 @@ using Mercator.Entities;
 using Microsoft.Extensions.Options;
 using MintPlayer.SourceGenerators.Attributes;
 using MintPlayer.Spark.Abstractions;
+using MintPlayer.Spark.EditorHosting;
 using Raven.Client;
 using Raven.Client.Documents;
 using Raven.Client.Documents.Attachments;
@@ -298,6 +299,9 @@ public sealed partial class DrawingService
         await DeletePrefixAsync("DrawingCells", $"DrawingCells/{key}/", ct);
         await DeletePrefixAsync("DrawingRasters", $"DrawingRasters/{key}/", ct);
         await DeletePrefixAsync("DrawingImports", $"DrawingImports/{key}/", ct);
+        // The snapshots (§5.44): their frozen generations went with the prefixes above; these are their heads and their documents.
+        await DeletePrefixAsync("DrawingContents", $"DrawingContents/{key}/", ct);
+        await DeletePrefixAsync("EditorSnapshots", $"EditorSnapshots/{key}/", ct);
     }
 
     /// <summary>Every import document of the drawing: a new import replaces whatever import was open before it.</summary>
@@ -335,6 +339,8 @@ public sealed partial class DrawingService
         }
         stale.Remove(keep);
         if (open is not null) stale.Remove(open);
+        // A snapshot's frozen generation is kept until the snapshot is deleted (§5.44).
+        stale.RemoveWhere(generation => generation.StartsWith(DrawingContent.FrozenPrefix, StringComparison.Ordinal));
         foreach (var generation in stale) await DeleteGenerationAsync(key, generation, ct);
     }
 
@@ -975,7 +981,13 @@ public sealed partial class DrawingService
     {
         var query = session.Query<Drawing>();
         if (fresh) query = query.Customize(x => x.WaitForNonStaleResults());
-        return (await query.Where(d => d.CreatedBy == ownerId).Select(d => d.ContentBytes).ToListAsync(ct)).Sum();
+        var drawings = (await query.Where(d => d.CreatedBy == ownerId).Select(d => d.ContentBytes).ToListAsync(ct)).Sum();
+
+        // The snapshots' frozen content is stored too (§5.44), so it counts to the same allowance.
+        var snapshotQuery = session.Query<EditorSnapshot>();
+        if (fresh) snapshotQuery = snapshotQuery.Customize(x => x.WaitForNonStaleResults());
+        var snapshots = (await snapshotQuery.Where(s => s.OwnerId == ownerId).Select(s => s.Bytes).ToListAsync(ct)).Sum();
+        return drawings + snapshots;
     }
 
     internal void Touch(Drawing drawing)

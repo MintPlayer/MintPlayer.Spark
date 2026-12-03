@@ -1727,6 +1727,106 @@
       "fr": "Quadrant",
       "nl": "Kwadrant"
     },
+    "snapshots": {
+      "en": "Snapshots",
+      "fr": "Instantanés",
+      "nl": "Momentopnamen"
+    },
+    "snapshotsAutomatic": {
+      "en": "automatic",
+      "fr": "automatique",
+      "nl": "automatisch"
+    },
+    "snapshotsClose": {
+      "en": "Close",
+      "fr": "Fermer",
+      "nl": "Sluiten"
+    },
+    "snapshotsConfirm": {
+      "en": "Yes",
+      "fr": "Oui",
+      "nl": "Ja"
+    },
+    "snapshotsDate": {
+      "en": "Taken",
+      "fr": "Pris le",
+      "nl": "Genomen"
+    },
+    "snapshotsDelete": {
+      "en": "Delete snapshot",
+      "fr": "Supprimer l'instantané",
+      "nl": "Momentopname verwijderen"
+    },
+    "snapshotsDeleteConfirm": {
+      "en": "Delete this snapshot? It cannot be brought back.",
+      "fr": "Supprimer cet instantané ? Il ne pourra pas être récupéré.",
+      "nl": "Deze momentopname verwijderen? Ze kan niet worden teruggehaald."
+    },
+    "snapshotsEmpty": {
+      "en": "No snapshots yet. Take one to be able to come back to the drawing as it is now.",
+      "fr": "Aucun instantané pour le moment. Prenez-en un pour pouvoir revenir au dessin tel qu'il est maintenant.",
+      "nl": "Nog geen momentopnamen. Neem er een om later naar de tekening zoals ze nu is terug te kunnen keren."
+    },
+    "snapshotsError": {
+      "en": "That did not work. Try again.",
+      "fr": "Cela n'a pas fonctionné. Réessayez.",
+      "nl": "Dat is niet gelukt. Probeer het opnieuw."
+    },
+    "snapshotsErrorCap": {
+      "en": "A drawing keeps a limited number of snapshots. Delete one first.",
+      "fr": "Un dessin conserve un nombre limité d'instantanés. Supprimez-en un d'abord.",
+      "nl": "Een tekening bewaart een beperkt aantal momentopnamen. Verwijder er eerst een."
+    },
+    "snapshotsErrorLease": {
+      "en": "The drawing is open for editing in another tab or on another device.",
+      "fr": "Le dessin est ouvert en modification dans un autre onglet ou sur un autre appareil.",
+      "nl": "De tekening staat open om te bewerken in een ander tabblad of op een ander toestel."
+    },
+    "snapshotsErrorStorage": {
+      "en": "There is no room in your storage for another snapshot. Delete something first.",
+      "fr": "Votre espace de stockage ne peut plus contenir d'instantané. Supprimez d'abord quelque chose.",
+      "nl": "Er is geen ruimte meer in uw opslag voor nog een momentopname. Verwijder eerst iets."
+    },
+    "snapshotsName": {
+      "en": "Name",
+      "fr": "Nom",
+      "nl": "Naam"
+    },
+    "snapshotsNamePlaceholder": {
+      "en": "Name of the new snapshot (optional)",
+      "fr": "Nom du nouvel instantané (facultatif)",
+      "nl": "Naam van de nieuwe momentopname (optioneel)"
+    },
+    "snapshotsRename": {
+      "en": "Rename snapshot",
+      "fr": "Renommer l'instantané",
+      "nl": "Momentopname hernoemen"
+    },
+    "snapshotsRenameSave": {
+      "en": "Save",
+      "fr": "Enregistrer",
+      "nl": "Opslaan"
+    },
+    "snapshotsRestore": {
+      "en": "Restore",
+      "fr": "Restaurer",
+      "nl": "Herstellen"
+    },
+    "snapshotsRestoreConfirm": {
+      "en": "Restore this snapshot? The drawing as it is now is kept as a snapshot first, so you can come back to it.",
+      "fr": "Restaurer cet instantané ? Le dessin actuel est d'abord conservé comme instantané, pour que vous puissiez y revenir.",
+      "nl": "Deze momentopname herstellen? De tekening zoals ze nu is wordt eerst als momentopname bewaard, zodat u erheen kunt terugkeren."
+    },
+    "snapshotsSize": {
+      "en": "Size",
+      "fr": "Taille",
+      "nl": "Grootte"
+    },
+    "snapshotsTake": {
+      "en": "Take snapshot",
+      "fr": "Prendre un instantané",
+      "nl": "Momentopname nemen"
+    },
     "snapTangent": {
       "en": "Tangent",
       "fr": "Tangente",

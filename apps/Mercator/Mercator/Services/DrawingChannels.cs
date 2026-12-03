@@ -87,6 +87,27 @@ public sealed class DrawingChannels
             _ = SendAsync(listener, message);
     }
 
+    /// <summary>
+    /// Tells every socket on the drawing that a snapshot was restored (D35, §5.44): the content is another generation at
+    /// <paramref name="version"/>, so every tab opens the drawing again, the one that restored it too.
+    /// </summary>
+    public void PublishRestored(string key, long version)
+    {
+        if (!drawings.TryGetValue(key, out var listeners) || listeners.IsEmpty) return;
+        using var stream = new MemoryStream();
+        using (var writer = new Utf8JsonWriter(stream))
+        {
+            writer.WriteStartObject();
+            writer.WriteString("type", "restored");
+            writer.WriteNumber("version", version);
+            writer.WriteNull("origin");
+            writer.WriteEndObject();
+        }
+        var message = stream.ToArray();
+        foreach (var listener in listeners.Values)
+            _ = SendAsync(listener, message);
+    }
+
     private static byte[] Message(long version, string? origin, string opsJson, string cellsJson, long? entityCount)
     {
         using var stream = new MemoryStream();
