@@ -1310,7 +1310,16 @@ on master: #730 (Stage 0), then #732 (Stage 1); a later stage joins it on top (P
       This fix is its own pull request, because #738 merged before it could go in.
     - The failed job was re-run once nothing else was deploying. #738's merge then started a newer run (47139236561),
       which cancelled the re-run.
+- **2026-12-03, PR #744: the owner's findings on the live site, and the editor's UI** (one pull request):
+  - A drawing made with New opens, from a DXF template imported into it, and the editor stays inside the shell (PRD
+    §5.49).
+  - The tools come in dockable windows of icons, as Pythagoras has them (§5.50): Navigate + Measure, Draw, and
+    Modify + Organise, through ng-bootstrap's dock. The menus, the command line and Ctrl+K stay.
+  - The toolbar is a dock pane above the drawing, and the status bar stands below the dock. Both use the windows'
+    buttons, and the opening fit follows the canvas until the user chooses a view (§5.51).
 - **NEXT:**
+  - A dock pane per sketch (layout), a live view each, sharing one drawing session: the owner's choice (PRD §5.51).
+    Its design goes into the PRD first, then a pull request of its own, after #744.
   - Stage 2 is complete but for S5 (the owner's touch prototype).
   - Stages 0–2 are merged (#730, #732, #738), and **mercator.mintplayer.com is live** (PRD §5.31: every step done, the
     image public, the startup log at the other apps' baseline).
