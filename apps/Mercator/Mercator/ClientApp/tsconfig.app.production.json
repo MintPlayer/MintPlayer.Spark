@@ -1,0 +1,10 @@
+/* The production build's program: only what src/main.ts reaches (D31, mercator_PRD.md §5.20). The Angular compiler
+   bundles the worker of every component in its program, imported or not, so with tsconfig.app.json's src glob the lab's
+   DWG worker and the import's worker went out unloaded. production-build.test.mjs checks the build. */
+{
+  "extends": "./tsconfig.app.json",
+  "files": [
+    "src/main.ts"
+  ],
+  "include": []
+}

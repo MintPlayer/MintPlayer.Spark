@@ -52,7 +52,14 @@
             }
           ],
           "outputHashing": "all",
-          "serviceWorker": "apps/Mercator/Mercator/ClientApp/ngsw-config.json"
+          "serviceWorker": "apps/Mercator/Mercator/ClientApp/ngsw-config.json",
+          "tsConfig": "apps/Mercator/Mercator/ClientApp/tsconfig.app.production.json",
+          "fileReplacements": [
+            {
+              "replace": "apps/Mercator/Mercator/ClientApp/src/app/lab/lab.routes.ts",
+              "with": "apps/Mercator/Mercator/ClientApp/src/app/lab/lab.routes.production.ts"
+            }
+          ]
         },
         "development": {
           "optimization": false,
@@ -77,6 +84,16 @@
         }
       },
       "defaultConfiguration": "development"
+    },
+    "test": {
+      "executor": "nx:run-commands",
+      "dependsOn": [{ "target": "build", "params": "ignore" }],
+      "options": {
+        "command": "node --test apps/Mercator/Mercator/ClientApp/production-build.test.mjs"
+      },
+      "configurations": {
+        "local": {}
+      }
     }
   }
 }

@@ -914,9 +914,16 @@ on master: #730 (Stage 0), then #732 (Stage 1); a later stage joins it on top (P
     Mercator's route snapshot passes with the budget on its three content routes); render library 7 new (the stand-in, the upload
     queue's 2 and `tileBytes` red first; `GpuTimer`'s 3 were written with the code, not run red: a TDD slip).
   - Open: one 170.8 ms stall at 1.09 m per pixel, not located; the phone.
+- **2026-12-03, the lab routes in dev builds only (PRD §5.20):**
+  - The lab routes live in `lab/lab.routes.ts`, which production replaces with none. The production build compiles
+    only what `main.ts` reaches: the src glob had let the Angular compiler bundle the lab's DWG worker (660 kB) and
+    the import worker (1.46 MB, used by the lab alone so far) with nothing to load them.
+  - `production-build.test.mjs` (the app's new `test` target, after the production build): the lab check went red
+    first (six chunks and `main`), then the orphan check (the two workers); three of three green after.
 - **NEXT:**
-  - Me: the rest of Stage 1, in the plan's order: ~~point symbols~~ (done), ~~the frame gate~~ (done), the lab routes
-    in dev builds only, the layers panel. The drawing list's upload comes with the drawing list (Stage 1, below).
+  - Me: the rest of Stage 1, in the plan's order: ~~point symbols~~, ~~the frame gate~~, ~~the lab routes in dev
+    builds only~~ (all done), then the layers panel, navigation, named views, model space and layouts. The drawing
+    list's upload comes with the drawing list (Stage 1, below).
   - The owner: S13 and S14 on a phone, when they're ready.
 
 - **NEXT (2026-12-02, before D33):**
@@ -1220,7 +1227,10 @@ on master: #730 (Stage 0), then #732 (Stage 1); a later stage joins it on top (P
   - [x] Uploads a frame's worth at a time (`UploadQueue`, 4 MB per frame).
   - [x] A stand-in looks down too: a raster tile shows its children's rasters on a zoom out.
   - [x] The GPU timer (`GpuTimer`) and the gate's sweep in the bench.
-- [ ] The lab routes only in dev builds, with a test that the production build leaves them out (D31).
+- [x] The lab routes only in dev builds, with a test that the production build leaves them out (D31). Built
+      2026-12-03 (PRD §5.20): `lab/lab.routes.ts`, replaced in production by an empty list; the production program is
+      what `main.ts` reaches (`tsconfig.app.production.json`), which also dropped two orphan workers (2.1 MB);
+      `production-build.test.mjs` as the app's `test` target.
 - [ ] Layers panel, navigation, named views, model space and layouts.
 - [ ] Measuring tools and object snaps.
 - [ ] CRS display and live coordinate readout (D20).
