@@ -529,7 +529,7 @@ public class MercatorDraftingTests : MercatorBrowserTest
         await Pw.Expect(save).ToHaveAttributeAsync("data-viewer-save", "saved", new() { Timeout = Timeout });
 
         // On a desktop the tools stand in windows along the drawing's right edge (owner, 2026-12-03, §5.50), clear of its
-        // middle, and the drawing keeps the whole main area under them.
+        // middle, and the drawing keeps the main area's width under them.
         var navigate = page.Locator("[data-tool-window='navigate']");
         var draw = page.Locator("[data-tool-window='draw']");
         var modify = page.Locator("[data-tool-window='modify']");
@@ -545,6 +545,17 @@ public class MercatorDraftingTests : MercatorBrowserTest
             box.X.Should().BeGreaterThan(canvas.X + canvas.Width * 0.7f, "the windows stand at the drawing's right edge");
             (box.X + box.Width).Should().BeLessThanOrEqualTo(canvas.X + canvas.Width, "and inside it");
         }
+
+        // The toolbar is a docked pane of its own above the drawing, as tall as its buttons, and the status bar stands
+        // below the dock (owner, §5.51).
+        var toolbar = (await page.Locator("[data-bar='toolbar']").BoundingBoxAsync())!;
+        var status = (await page.Locator("[data-bar='status']").BoundingBoxAsync())!;
+        (toolbar.Y + toolbar.Height).Should().BeLessThanOrEqualTo(canvas.Y, "the toolbar is docked above the drawing");
+        status.Y.Should().BeGreaterThanOrEqualTo(canvas.Y + canvas.Height, "and the status bar below the dock");
+        var buttons = (await page.Locator("[data-bar='toolbar'] > .pane-bar__content").BoundingBoxAsync())!;
+        Math.Abs(toolbar.Height - buttons.Height).Should().BeLessThanOrEqualTo(1, "the toolbar keeps its buttons' height");
+        await Pw.Expect(page.Locator("[data-bar='toolbar'] [data-viewer-extents]")).ToBeVisibleAsync();
+        await Pw.Expect(page.Locator("[data-bar='status'] [data-viewer-aid='osnap']")).ToBeVisibleAsync();
 
         // A tool's button runs its command, as typing its name does, and shows it running until it ends.
         var line = draw.Locator("[data-tool='line']");

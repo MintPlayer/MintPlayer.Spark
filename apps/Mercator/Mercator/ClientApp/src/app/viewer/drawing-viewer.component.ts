@@ -1,4 +1,5 @@
-import { afterNextRender, ChangeDetectionStrategy, Component, computed, DestroyRef, effect, ElementRef, inject, input, output, signal, untracked, viewChild } from '@angular/core';
+import { afterNextRender, ChangeDetectionStrategy, Component, computed, DestroyRef, effect, ElementRef, inject, input, output, signal, TemplateRef, untracked, viewChild } from '@angular/core';
+import { NgTemplateOutlet } from '@angular/common';
 import {
   ATLAS_SIZE,
   GpuTimer,
@@ -97,7 +98,6 @@ import { Color } from '@mintplayer/ng-bootstrap';
 import { BsAlertComponent } from '@mintplayer/ng-bootstrap/alert';
 import { BsButtonTypeDirective } from '@mintplayer/ng-bootstrap/button-type';
 import { BsCardBodyComponent, BsCardComponent } from '@mintplayer/ng-bootstrap/card';
-import { BsToggleButtonComponent } from '@mintplayer/ng-bootstrap/checkbox';
 import { BsDropdownDirective, BsDropdownItemComponent, BsDropdownMenuComponent } from '@mintplayer/ng-bootstrap/dropdown';
 import { BsTabControlComponent, BsTabPageComponent, BsTabPageHeaderDirective } from '@mintplayer/ng-bootstrap/tab-control';
 import { SparkSessionNotifications } from '@mintplayer/ng-spark/client-operations';
@@ -345,13 +345,13 @@ function addStats(sum: FrameStats, stats: FrameStats): void {
     BsTabControlComponent,
     BsTabPageComponent,
     BsTabPageHeaderDirective,
-    BsToggleButtonComponent,
     CommandLineComponent,
     CommandPaletteComponent,
     DraftingTogglesComponent,
     DynamicInputComponent,
     ExportDialogComponent,
     LayersPanelComponent,
+    NgTemplateOutlet,
     PropertiesPanelComponent,
     QuickSelectComponent,
     SnapshotsDialogComponent,
@@ -362,9 +362,19 @@ function addStats(sum: FrameStats, stats: FrameStats): void {
   styleUrl: './drawing-viewer.component.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
   providers: [DrawingEditSession],
+  host: { '[class.bars-outside]': 'barsOutside()' },
 })
 export class DrawingViewerComponent {
   readonly key = input.required<string>();
+  /**
+   * Whether the page shows the viewer's bars (`topBar`, `statusBar`) itself: the editor docks them in panes of their
+   * own (§5.51). The lab's viewers keep them over the canvas.
+   */
+  readonly barsOutside = input(false);
+  /** The bar over the drawing: its name, its saves and the drawing's buttons and menus. */
+  readonly topBar = viewChild<TemplateRef<unknown>>('topBar');
+  /** The bar under it: the layouts' tabs, the drafting aids and the coordinates. */
+  readonly statusBar = viewChild<TemplateRef<unknown>>('statusBar');
   /** Whether the worker keeps what it fetches (§5.17); the lab turns it off for a cold open. */
   readonly cache = input(true);
   /** Whether this page edits: the lab's viewers only look, and take no lease (§5.36). */
@@ -670,6 +680,11 @@ export class DrawingViewerComponent {
   private readonly tabViews = new Map<number, View>();
   private atlas?: GlyphPixels & { version: number };
   private frameHandle = 0;
+  /**
+   * Whether the drawing still shows its opening fit (§5.51): the canvas settles after the drawing opens (the editor's
+   * status bar fills in below it), and the fit follows its size until the user chooses a view or touches the drawing.
+   */
+  private openingFit = false;
   private detachGestures?: () => void;
   private cancelWindow?: () => void;
   private wanted = '';
@@ -702,6 +717,7 @@ export class DrawingViewerComponent {
       this.resize();
       const observer = new ResizeObserver(() => {
         this.resize();
+        if (this.openingFit) this.zoomExtents();
         this.schedule();
       });
       observer.observe(canvas);
@@ -750,7 +766,13 @@ export class DrawingViewerComponent {
     return this.renderer?.getView() ?? null;
   }
 
+  /** A view the user chose (a gesture, a zoom, a named view): the opening fit stops following the canvas's size. */
   setView(view: View): void {
+    this.openingFit = false;
+    this.applyView(view);
+  }
+
+  private applyView(view: View): void {
     this.renderer?.setView(view);
     this.schedule();
   }
@@ -1750,7 +1772,7 @@ export class DrawingViewerComponent {
 
   private fit(box: readonly number[]): void {
     const canvas = this.canvas().nativeElement;
-    if (this.renderer) this.setView(fitView(box, canvas.width, canvas.height));
+    if (this.renderer) this.applyView(fitView(box, canvas.width, canvas.height));
   }
 
   private attachGestures(): void {
@@ -1981,6 +2003,8 @@ export class DrawingViewerComponent {
         this.progress.set(null);
         this.state.set('ready');
         this.zoomExtents();
+        this.openingFit = true;
+        canvas.addEventListener('pointerdown', () => (this.openingFit = false));
         // The lease and the live channel (D4, §5.36), once the worker holds the drawing to apply another tab's saves to.
         if (this.editable()) {
           this.editSession.start(this.key(), {

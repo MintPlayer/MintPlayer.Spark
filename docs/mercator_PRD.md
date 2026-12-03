@@ -5984,6 +5984,69 @@ Its first run failed at the ×, because the test asked for the palette to be gon
 run alongside it (the New drawing test, refactored to share its opening, and `MercatorViewerTests`, which check the
 canvas's width and the measuring readout that moved) passed.
 
+### 5.51 The toolbar in the dock, the status bar below it, with the windows' buttons (2026-12-03)
+
+The owner, on seeing §5.50: "the top-bar and bottom-bar (grid/snap/...) should also move to a dock-panel", and then:
+"rather than using bootstrap buttons we should probably use buttons similar to the ones rendered in the
+Draw/Modify/Navigate panes".
+
+- **The toolbar is a pane,** docked above the drawing. It moves by a small tab, like any pane.
+- **The status bar stands below the dock,** across the shell's main area, as a CAD program's does. It holds the layouts'
+  tabs, the drafting aids and the coordinates.
+  - It was a docked pane at first. The owner then asked for it "next to the dock (below the dock), inside the
+    spark-shell component".
+  - The command line stays on the canvas.
+- **The viewer declares both bars as templates** (`topBar`, `statusBar`). It renders them over the canvas unless
+  `barsOutside` is set. The editor sets it, and renders the one in the toolbar's pane and the other below the dock. The
+  templates keep the viewer's bindings and styles wherever they are shown. The lab's viewers keep the bars over the
+  canvas.
+- **The drawing and the toolbar are always present:** a layout without one gets it back, docked. A layout saved before
+  this version has an unknown pane or lacks the toolbar, so it is not restored, and the default opens instead. The
+  Windows menu, now the toolbar's last button, lists only the tool windows.
+- **The opening fit follows the canvas** until the user chooses a view (`setView`: a gesture, a zoom, a named view) or
+  touches the drawing.
+  - The bars fill in as the drawing becomes ready, so the canvas shrinks after the drawing was fitted to it. Before the
+    bars left the canvas, its size never changed after the opening.
+  - The first E2E run of this change failed 10 of the 18 Mercator tests on it. The tests place their points by the fit
+    to the canvas's final size. They found no line where they drew one ("0 lit pixels"), and a distance of 4.940 m
+    for 4.000 m.
+  - A user saw the same thing: a drawing fitted to a canvas taller than the one it ended in.
+  - The fits (`fit`) now set the view without ending the opening fit. While it lasts, a resize fits again.
+- **A docked bar keeps its content's height,** as a CAD program's toolbars do, and the drawing takes the rest of the
+  height.
+  - The dock sizes a split by weights. It gives them to the splitter as pixels only when the dock's own DOM changes,
+    not when only the weights change. A fit in TypeScript therefore reached the layout but not the screen: the stacks
+    kept the size of the first fit, made while the drawing was opening (measured: toolbar content 99 px in a 79 px
+    stack, the status bar's 107 px in 34 px).
+  - CSS does it instead (`editor.component.scss`): a bar's splitter pane takes its content's height, and the other panes
+    of that split share the rest. Both rules override the splitter's inline sizes.
+  - `:has()` cannot be nested, and a selector that nests it is dropped whole. The split's condition is wrapped in
+    `:where()`, so that the bar's own rule wins.
+- **The buttons are the windows' buttons** (`_tool-button.scss`, shared by the palettes, the toolbar and the aids):
+  - The toolbar's buttons are icons. Each is named by its tooltip and `aria-label`, and keeps its `data-viewer-*` hook.
+  - A mode that is on (zoom window, properties, group selection) shows a blue frame, as a running tool does, through
+    `aria-pressed`.
+  - A button with a menu (named views, measure, draw, modify, the windows) has a mark in its corner.
+  - GRID, SNAP, ORTHO, POLAR, OSNAP, OTRACK, DYN and LINK are the same buttons, with their names for icons, as AutoCAD's
+    status bar has them. The aids' settings keep their toggles.
+- **The windows' heights got 4 px of slack.** In the dark theme a window's frame took 2 px more than `tool-windows.ts`
+  counted (measured: the Navigate palette 78 px of content in 76). The scrollbar that followed cost the Modify window a
+  column.
+
+**A dock pane per sketch** (owner: "can we perhaps create a dock-panel for each sketch in the dwg/dxf file?") is
+planned, not built here.
+- A sketch is a layout: model space and the paper layouts (`00`, `01`, … in the owner's drawings), now the status
+  bar's tabs.
+- The owner chose a live view per pane, side by side, each pannable and editable. All of them share one drawing session
+  (the worker, the lease, the saves).
+- That splits the viewer into one session and a view per pane. Its design goes into this PRD first, and it lands in a
+  pull request of its own after this one (#744) merges.
+
+**Checked:** in the browser, while the status bar was still a docked pane, the toolbar's pane was 63 px for its 40 px
+row (with its tab), and the status bar's 130 px for its two rows. No pane or window scrolled. The E2E test above now
+also asks that the toolbar stand above the canvas and the status bar below the dock, with the toolbar's pane as tall as
+its buttons.
+
 ## 6. Scope by stage
 
 **One pull request per stage** (D2). Each stage merges to master once it is complete, and from Stage 1 on it deploys

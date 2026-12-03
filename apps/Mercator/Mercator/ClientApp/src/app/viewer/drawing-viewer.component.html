@@ -118,7 +118,11 @@
     </bs-card-body>
   </bs-card>
 }
-<div class="viewer-bar">
+<!-- The bar over the drawing: over the canvas, or in the editor's toolbar pane (§5.51). -->
+@if (!barsOutside()) {
+  <div class="viewer-bar"><ng-container [ngTemplateOutlet]="topBar" /></div>
+}
+<ng-template #topBar>
   @switch (state()) {
     @case ('opening') {
       <span data-viewer-status="opening">
@@ -141,15 +145,25 @@
         <!-- The saves (§5.36): saved, waiting, on their way, failed (tried again), or a conflict. -->
         <span class="save-status" [attr.data-viewer-save]="editSession.save()">{{ saveLabels[editSession.save()] | t }}</span>
       }
-      <button type="button" [color]="colors.secondary" (click)="zoomExtents()" data-viewer-extents>{{ 'app.zoomExtents' | t }}</button>
-      <bs-toggle-button color="outline-light" name="zoom-window" [checked]="windowArmed()" (checkedChange)="zoomWindow($event === true)" data-viewer-zoom-window>
-        <spark-icon name="bounding-box" />
-        {{ 'app.zoomWindow' | t }}
-      </bs-toggle-button>
+      <!-- The drawing's tools as the tool windows' buttons (owner, §5.51): an icon each, named by its tooltip; a mode
+           that is on, or a running tool, in a blue frame. A button with a menu has a corner mark. -->
+      <button type="button" class="tool" [title]="'app.zoomExtents' | t" [attr.aria-label]="'app.zoomExtents' | t" (click)="zoomExtents()" data-viewer-extents>
+        <spark-icon name="tool-zoomExtents" />
+      </button>
+      <button
+        type="button"
+        class="tool"
+        [title]="'app.zoomWindow' | t"
+        [attr.aria-label]="'app.zoomWindow' | t"
+        [attr.aria-pressed]="windowArmed()"
+        (click)="zoomWindow(!windowArmed())"
+        data-viewer-zoom-window
+      >
+        <spark-icon name="tool-zoomWindow" />
+      </button>
       @if (namedViews().length > 0) {
-        <button type="button" [color]="colors.secondary" data-viewer-views>
+        <button type="button" class="tool menu" [title]="'app.namedViews' | t" [attr.aria-label]="'app.namedViews' | t" data-viewer-views>
           <spark-icon name="bookmark" />
-          {{ 'app.namedViews' | t }}
           <bs-dropdown-menu *bsDropdown (itemSelect)="showNamedView($event.value)">
             @for (view of namedViews(); track $index; let i = $index) {
               <bs-dropdown-item [value]="i" [attr.data-named-view]="view.name">{{ view.name }}</bs-dropdown-item>
@@ -157,24 +171,36 @@
           </bs-dropdown-menu>
         </button>
       }
-      <button type="button" [color]="colors.secondary" (click)="layersOpen.set(true)" data-viewer-layers>
-        <spark-icon name="layers" />
-        {{ 'app.layers' | t }}
+      <button type="button" class="tool" [title]="'app.layers' | t" [attr.aria-label]="'app.layers' | t" (click)="layersOpen.set(true)" data-viewer-layers>
+        <spark-icon name="tool-layers" />
       </button>
-      <bs-toggle-button color="outline-light" name="properties" [checked]="propertiesOpen()" (checkedChange)="propertiesOpen.set($event === true)" data-viewer-properties>
-        <spark-icon name="sliders" />
-        {{ 'app.properties' | t }}
-      </bs-toggle-button>
+      <button
+        type="button"
+        class="tool"
+        [title]="'app.properties' | t"
+        [attr.aria-label]="'app.properties' | t"
+        [attr.aria-pressed]="propertiesOpen()"
+        (click)="propertiesOpen.set(!propertiesOpen())"
+        data-viewer-properties
+      >
+        <spark-icon name="tool-properties" />
+      </button>
       @if (editable()) {
         <!-- Snapshots (D35, §5.44): the page saves, then the dialog takes, renames, restores and deletes them. -->
-        <button type="button" [color]="colors.secondary" [disabled]="editSession.lease() !== 'editing'" (click)="openSnapshots()" data-viewer-snapshots>
+        <button
+          type="button"
+          class="tool"
+          [title]="'app.snapshots' | t"
+          [attr.aria-label]="'app.snapshots' | t"
+          [disabled]="editSession.lease() !== 'editing'"
+          (click)="openSnapshots()"
+          data-viewer-snapshots
+        >
           <spark-icon name="clock-history" />
-          {{ 'app.snapshots' | t }}
         </button>
       }
-      <button type="button" [color]="colors.secondary" data-viewer-measure>
+      <button type="button" class="tool menu" [title]="'app.measure' | t" [attr.aria-label]="'app.measure' | t" data-viewer-measure>
         <spark-icon name="rulers" />
-        {{ 'app.measure' | t }}
         <bs-dropdown-menu *bsDropdown (itemSelect)="measure($event.value)">
           @for (kind of measureKinds; track kind) {
             <bs-dropdown-item [value]="kind" [attr.data-measure-tool]="kind">{{ measureLabels[kind] | t }}</bs-dropdown-item>
@@ -182,9 +208,15 @@
         </bs-dropdown-menu>
       </button>
       <!-- The registry's draw group (D30, §5.34), and Undo and Redo (D12). -->
-      <button type="button" [color]="colors.secondary" [disabled]="editSession.lease() !== 'editing'" data-viewer-draw>
+      <button
+        type="button"
+        class="tool menu"
+        [title]="'app.draw' | t"
+        [attr.aria-label]="'app.draw' | t"
+        [disabled]="editSession.lease() !== 'editing'"
+        data-viewer-draw
+      >
         <spark-icon name="pencil" />
-        {{ 'app.draw' | t }}
         <bs-dropdown-menu *bsDropdown (itemSelect)="runCommand($event.value)">
           @for (command of drawCommands; track command.id) {
             <bs-dropdown-item [value]="command.id" [attr.data-draw-command]="command.id">
@@ -195,9 +227,15 @@
         </bs-dropdown-menu>
       </button>
       <!-- The registry's modify group (§5.37). -->
-      <button type="button" [color]="colors.secondary" [disabled]="editSession.lease() !== 'editing'" data-viewer-modify>
+      <button
+        type="button"
+        class="tool menu"
+        [title]="'app.modify' | t"
+        [attr.aria-label]="'app.modify' | t"
+        [disabled]="editSession.lease() !== 'editing'"
+        data-viewer-modify
+      >
         <spark-icon name="arrows-move" />
-        {{ 'app.modify' | t }}
         <bs-dropdown-menu *bsDropdown (itemSelect)="runCommand($event.value)">
           @for (command of modifyCommands; track command.id) {
             <bs-dropdown-item [value]="command.id" [attr.data-modify-command]="command.id">
@@ -209,9 +247,10 @@
       </button>
       <button
         type="button"
-        [color]="colors.secondary"
+        class="tool"
         [disabled]="history().undo === null || editSession.lease() !== 'editing'"
         [title]="'app.cmdUndo' | t"
+        [attr.aria-label]="'app.cmdUndo' | t"
         (click)="undo()"
         data-viewer-undo
       >
@@ -219,46 +258,49 @@
       </button>
       <button
         type="button"
-        [color]="colors.secondary"
+        class="tool"
         [disabled]="history().redo === null || editSession.lease() !== 'editing'"
         [title]="'app.cmdRedo' | t"
+        [attr.aria-label]="'app.cmdRedo' | t"
         (click)="redo()"
         data-viewer-redo
       >
         <spark-icon name="arrow-clockwise" />
       </button>
-      <!-- The page's own controls for the drawing: the editor's Windows menu (§5.50). -->
-      <ng-content select="[viewerBar]" />
-      <button type="button" [color]="colors.secondary" (click)="exportOpen.set(true)" data-viewer-export>
+      <button type="button" class="tool" [title]="'app.export' | t" [attr.aria-label]="'app.export' | t" (click)="exportOpen.set(true)" data-viewer-export>
         <spark-icon name="download" />
-        {{ 'app.export' | t }}
       </button>
       <!-- Groups select whole (Ctrl+Shift+A), and what HIDEOBJECTS and ISOLATEOBJECTS hid shows again (§5.41). -->
-      <bs-toggle-button
-        color="outline-light"
-        name="group-selection"
-        title="Ctrl+Shift+A"
+      <button
+        type="button"
+        class="tool"
+        [title]="('app.groupSelection' | t) + ' (Ctrl+Shift+A)'"
+        [attr.aria-label]="'app.groupSelection' | t"
+        [attr.aria-pressed]="groupSelection()"
         [disabled]="editSession.lease() !== 'editing'"
-        [checked]="groupSelection()"
-        (checkedChange)="toggleGroupSelection($event === true)"
+        (click)="toggleGroupSelection(!groupSelection())"
         data-viewer-group-selection
       >
         <spark-icon name="collection" />
-        {{ 'app.groupSelection' | t }}
-      </bs-toggle-button>
+      </button>
       @if (hiding()) {
-        <button type="button" [color]="colors.secondary" (click)="runCommand('unisolateobjects')" data-viewer-unisolate>
+        <button
+          type="button"
+          class="tool"
+          [title]="'app.cmdUnisolateobjects' | t"
+          [attr.aria-label]="'app.cmdUnisolateobjects' | t"
+          (click)="runCommand('unisolateobjects')"
+          data-viewer-unisolate
+        >
           <spark-icon name="eye-slash" />
-          {{ 'app.cmdUnisolateobjects' | t }}
         </button>
       }
-      <button type="button" [color]="colors.secondary" (click)="reportFile()" data-viewer-report>
+      <button type="button" class="tool" [title]="'app.reportViewer' | t" [attr.aria-label]="'app.reportViewer' | t" (click)="reportFile()" data-viewer-report>
         <spark-icon name="flag" />
-        {{ 'app.reportViewer' | t }}
       </button>
     }
   }
-</div>
+</ng-template>
 <!--
   Under the viewer's bar, on the left: the lease's bars and the measuring readout, one under the other. The right edge
   is the tool windows' (§5.50).
@@ -321,8 +363,17 @@
 </div>
 @if (state() === 'ready') {
   <!-- The canvas's bottom edge: the layouts' tabs on the left, the coordinates on the right, wrapped above on a narrow screen.
-       The command line (§5.34) is the last item, so it wraps onto the top row. -->
+       The command line (§5.34) is the last item, so it wraps onto the top row. In the editor the status bar has a pane
+       of its own (§5.51), and the command line stays on the canvas. -->
   <div class="bottom-bar">
+    @if (!barsOutside()) {
+      <ng-container [ngTemplateOutlet]="statusBar" />
+    }
+    <app-command-line [steer]="dyn() === null" [prompt]="commandPrompt()" [lines]="commandLines()" [awaitingPoint]="commandPrompt() !== null && typingValue()" (submitted)="submitCommand($event)" />
+  </div>
+}
+<ng-template #statusBar>
+  @if (state() === 'ready') {
     @if (layouts().length > 1) {
       <!-- The layouts' tabs (§5.23), at the bottom as AutoCAD has them: model space, then the paper layouts. -->
       <bs-tab-control
@@ -390,9 +441,8 @@
         }
       }
     </div>
-    <app-command-line [steer]="dyn() === null" [prompt]="commandPrompt()" [lines]="commandLines()" [awaitingPoint]="commandPrompt() !== null && typingValue()" (submitted)="submitCommand($event)" />
-  </div>
-}
+  }
+</ng-template>
 <app-layers-panel [(open)]="layersOpen" [layers]="layers()" (changed)="setLayer($event.index, $event.change)" />
 @if (editable()) {
   <app-snapshots-dialog [(open)]="snapshotsOpen" [key]="key()" [origin]="editSession.origin" (restored)="reopenDrawing()" />

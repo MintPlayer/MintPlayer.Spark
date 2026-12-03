@@ -1,8 +1,7 @@
 import { afterNextRender, ChangeDetectionStrategy, Component, computed, effect, inject, signal, untracked, viewChild } from '@angular/core';
+import { NgTemplateOutlet } from '@angular/common';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { ActivatedRoute } from '@angular/router';
-import { Color } from '@mintplayer/ng-bootstrap';
-import { BsButtonTypeDirective } from '@mintplayer/ng-bootstrap/button-type';
 import { BsDockManagerComponent, BsDockManagerPaneDirective, type DockLabels, type DockLayoutInput } from '@mintplayer/ng-bootstrap/dock';
 import { BsDropdownDirective, BsDropdownItemComponent, BsDropdownMenuComponent } from '@mintplayer/ng-bootstrap/dropdown';
 import { SparkIconComponent } from '@mintplayer/ng-spark/icon';
@@ -12,12 +11,15 @@ import { map } from 'rxjs';
 import { DrawingViewerComponent } from '../viewer/drawing-viewer.component';
 import { ToolPaletteComponent } from './tool-palette.component';
 import {
+  BAR_TITLES,
   defaultToolLayout,
   DRAWING_PANE,
   panesOf,
   restoreToolLayout,
   snapshotOf,
   TOOL_PANES,
+  TOOLBAR_PANE,
+  withKeptPanes,
   withoutPane,
   withPane,
 } from './tool-windows';
@@ -39,19 +41,21 @@ const LAYOUT_KEY = 'mercator.toolWindows';
 const RESET = 'reset';
 
 /**
- * The editor's route, Drawing's own (`d/{id}`, Stage 1): the drawing, drawn by tiles (S17), and its tool windows
- * (§5.50) in a dock: they float over the drawing, dock beside it, close, and open again from the Windows menu.
+ * The editor's route, Drawing's own (`d/{id}`, Stage 1): the drawing, drawn by tiles (S17), its tool windows (§5.50)
+ * and its toolbar (§5.51) in a dock, and its status bar below the dock. The windows float over the drawing, dock beside
+ * it, close, and open again from the Windows menu; the toolbar docks above it, at its content's height
+ * (`editor.component.scss`).
  */
 @Component({
   selector: 'app-editor',
   imports: [
-    BsButtonTypeDirective,
     BsDockManagerComponent,
     BsDockManagerPaneDirective,
     BsDropdownDirective,
     BsDropdownItemComponent,
     BsDropdownMenuComponent,
     DrawingViewerComponent,
+    NgTemplateOutlet,
     SparkIconComponent,
     ToolPaletteComponent,
     TranslateKeyPipe,
@@ -70,18 +74,21 @@ export default class EditorComponent {
     return key ? [{ key, id: `${key}#${this.reopened()}` }] : [];
   });
 
-  protected readonly colors = Color;
   protected readonly drawingPane = DRAWING_PANE;
+  protected readonly toolbarPane = TOOLBAR_PANE;
   protected readonly panes = TOOL_PANES;
   protected readonly reset = RESET;
   private readonly dock = viewChild.required(BsDockManagerComponent);
-  /** The viewer in the drawing's pane: the windows run its commands and show its tool. */
+  /** The viewer in the drawing's pane: the windows run its commands and show its tool, the bars' panes show its bars. */
   protected readonly viewer = viewChild(DrawingViewerComponent);
 
   /** The panes' titles, in the page's language: the windows' bars and tabs. */
   private readonly titles = computed(() => {
     this.lang.language();
-    return Object.fromEntries(TOOL_PANES.map((p) => [p.pane, this.lang.t(p.title)]));
+    return Object.fromEntries([
+      ...TOOL_PANES.map((p) => [p.pane, this.lang.t(p.title)]),
+      ...Object.entries(BAR_TITLES).map(([pane, title]) => [pane, this.lang.t(title)]),
+    ]);
   });
   protected readonly labels = computed<Partial<DockLabels>>(() => ({
     dock: this.lang.t('app.windows'),
@@ -113,17 +120,12 @@ export default class EditorComponent {
       const titles = this.titles();
       untracked(() => this.layout.update((layout) => ({ ...snapshotOf(layout), titles })));
     });
-    // The drawing stays: a layout without it (its window closed, after its tab was dragged into one) gets it back, docked.
+    // The drawing and the bars stay: a layout without one (its window closed, after its tab was dragged into one) gets
+    // it back, docked.
     effect(() => {
       const layout = snapshotOf(this.layout());
-      if (panesOf(layout).includes(DRAWING_PANE)) return;
-      const drawing = { kind: 'stack' as const, panes: [DRAWING_PANE] };
-      untracked(() =>
-        this.layout.set({
-          ...layout,
-          root: layout.root === null ? drawing : { kind: 'split', direction: 'horizontal', children: [drawing, layout.root] },
-        }),
-      );
+      const kept = withKeptPanes(layout);
+      if (kept !== layout) untracked(() => this.layout.set(kept));
     });
     // The arrangement is kept as it changes, without its titles: the next visit writes them in its own language.
     effect(() => {

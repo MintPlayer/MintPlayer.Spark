@@ -1,3 +1,5 @@
+@use '../tool-button' as *;
+
 /*
  * The tools as a grid of 32-pixel buttons (§5.50), as many a row as the window is wide: six in a window's default width
  * (tool-windows.ts measures the windows by these numbers).
@@ -13,35 +15,5 @@
 }
 
 .tool {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  padding: 0;
-  border: 1px solid transparent;
-  border-radius: 0.25rem;
-  background: transparent;
-  color: var(--bs-body-color);
-  font-size: 1.125rem;
-  cursor: pointer;
-
-  &:hover:not(:disabled) {
-    border-color: var(--bs-primary-border-subtle);
-    background: var(--bs-primary-bg-subtle);
-  }
-
-  /* The running tool, as Pythagoras marks it: a blue frame. */
-  &[aria-pressed='true'] {
-    border-color: var(--bs-primary);
-    background: var(--bs-primary-bg-subtle);
-  }
-
-  &:focus-visible {
-    outline: 2px solid var(--bs-primary);
-    outline-offset: 1px;
-  }
-
-  &:disabled {
-    opacity: 0.35;
-    cursor: default;
-  }
+  @include tool-button;
 }

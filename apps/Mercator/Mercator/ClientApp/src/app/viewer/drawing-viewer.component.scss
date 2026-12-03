@@ -1,3 +1,5 @@
+@use '../tool-button' as *;
+
 :host {
   position: relative;
   display: block;
@@ -203,6 +205,11 @@ canvas.loupe {
 .side-notes {
   position: absolute;
   top: 3.25rem;
+
+  // Without the bar over the canvas (the editor docks it, §5.51), the notes start at the canvas's top.
+  :host(.bars-outside) & {
+    top: 0.5rem;
+  }
   left: 0.5rem;
   max-width: min(36rem, calc(100% - 1rem));
   display: flex;
@@ -326,6 +333,7 @@ canvas.loupe {
 /* The saves' status beside the drawing's name (§5.36). */
 .save-status {
   opacity: 0.75;
+  margin-right: 0.5rem;
 }
 
 /* The lease's bars (§5.36), above the measuring readout. */
@@ -353,6 +361,11 @@ canvas.loupe {
   background: rgb(0 0 0 / 0.6);
 }
 
+/* The toolbar's buttons (§5.51): the tool windows' (`_tool-button.scss`), wherever the bar is shown. */
+.tool {
+  @include tool-button;
+}
+
 /* The layouts' tabs (§5.23), in the bottom bar. */
 .layout-tabs {
   max-width: 100%;
@@ -364,6 +377,7 @@ canvas.loupe {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+  margin: 0 0.5rem 0 0.25rem;
 }
 
 .failed {

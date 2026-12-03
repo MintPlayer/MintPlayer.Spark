@@ -2602,6 +2602,11 @@
       "fr": "Organiser",
       "nl": "Ordenen"
     },
+    "windowToolbar": {
+      "en": "Toolbar",
+      "fr": "Barre d'outils",
+      "nl": "Werkbalk"
+    },
     "windows": {
       "en": "Windows",
       "fr": "Fenêtres",

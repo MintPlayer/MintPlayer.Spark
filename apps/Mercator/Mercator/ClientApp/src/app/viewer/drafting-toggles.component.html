@@ -1,11 +1,13 @@
+<!-- The aids as the tool windows' buttons (owner, §5.51), with their names for icons, as AutoCAD's status bar has them:
+     an aid that is on stands in a blue frame. -->
 <div class="aid-bar" data-viewer-aids>
   @for (t of toggles; track t.id) {
-    <bs-toggle-button
-      color="outline-light"
-      [name]="'aid-' + t.id"
+    <button
+      type="button"
+      class="tool aid"
       [title]="t.key + ' · ' + ('app.aidSettings' | t)"
-      [checked]="aids()[t.id]"
-      (checkedChange)="toggle(t.id, $event === true)"
+      [attr.aria-pressed]="aids()[t.id]"
+      (click)="toggle(t.id, !aids()[t.id])"
       (contextmenu)="openSettings($event, t.id)"
       (pointerdown)="holdStart(t.id, $event)"
       (pointerup)="holdEnd()"
@@ -13,15 +15,15 @@
       [attr.data-viewer-aid]="t.id"
     >
       {{ t.label | t }}
-    </bs-toggle-button>
+    </button>
   }
   <!-- LINK (§5.42): stored in the drawing, so it is not one of the browser's toggles. -->
-  <bs-toggle-button
-    color="outline-light"
-    name="aid-link"
+  <button
+    type="button"
+    class="tool aid"
     [title]="linkToggle.key + ' · ' + ('app.aidSettings' | t)"
-    [checked]="link()"
-    (checkedChange)="linkChange.emit($event === true)"
+    [attr.aria-pressed]="link()"
+    (click)="linkChange.emit(!link())"
     (contextmenu)="openSettings($event, 'link')"
     (pointerdown)="holdStart('link', $event)"
     (pointerup)="holdEnd()"
@@ -29,7 +31,7 @@
     data-viewer-aid="link"
   >
     {{ linkToggle.label | t }}
-  </bs-toggle-button>
+  </button>
 </div>
 <bs-offcanvas position="end" [open]="open()" (openChange)="!$event && close()">
   <ng-container *bsOffcanvasHeader>{{ 'app.aidSettings' | t }}</ng-container>

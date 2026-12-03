@@ -1,3 +1,5 @@
+@use '../tool-button' as *;
+
 /* The toggles sit in the bottom bar's row, left of the coordinates; the page's bar passes the pointer to its children. */
 :host {
   display: block;
@@ -8,8 +10,18 @@
 .aid-bar {
   display: flex;
   flex-wrap: wrap;
-  gap: 0.25rem;
+  gap: 2px;
   font-size: 0.75rem;
+}
+
+/* A tool button (`_tool-button.scss`) with its name for an icon. */
+.aid {
+  @include tool-button;
+  width: auto;
+  height: 28px;
+  padding: 0 0.5rem;
+  font-size: 0.75rem;
+  font-weight: 600;
 }
 
 .settings {
