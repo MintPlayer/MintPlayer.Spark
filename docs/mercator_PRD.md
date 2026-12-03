@@ -5423,6 +5423,26 @@ D11 is the owner's (grill Q9); this is its representation, mine.
   - the import report's count;
   - a bug: when a grip moves a node, a selected neighbour without a hot grip keeps its vertex.
 
+**Built, M9b (2026-12-03, by a worktree agent; merged, not yet built or tested), closing the gaps above:**
+- **The mode:**
+  - `mercator-cad`'s `link-mode.ts` keeps it in an XRecord `MERCATOR` in the root dictionary, as a head record in the
+    command (M8's path). The worker's `setLinkMode` and `noteLinks` keep it, and `opened` carries it; F4 and the
+    toggle set it.
+  - The user default is `MercatorUserSettings` (outside `MercatorContext`, like `DrawingContent`), with `GET`/`PUT
+    /api/mercator/settings`. The account's deletion removes it. It is set in the LINK toggle's settings.
+  - `link` left `DraftingAids`' storage.
+- **APPID:** `appIdCommand`, joined by `withAppId` in the draw and CONNECT paths, so an undo takes both back. The
+  xdata's own AppId reference to the table entry is export's to write.
+- **DETACHALL without a selection:** a Yes/No choice (default No), then the layout cells, 8 at a time, and the edit
+  layers. Block cells are left out.
+- **Alt at a grip:** `GripMove.detach` and `CommandIo.altHeld()`; the vertex moves alone and `detachMoved` frees it.
+- **The marks:** `linkedVertices`, a `linkMarks` request and `.link-dot` circles while a command runs or grips show.
+- **The import's count:** `staleLinkCount` in the streaming import. It shows only in the import-bench lab's JSON,
+  because the real import shows no summary.
+- **The bug:** `followNodes` and the worker's `moveSharedNodes` move every vertex that names a moved node.
+- **Tests:** red first, `link-mode` 6 (cad) and 9 in snap. The guard "STRETCH to a typed point has no Alt" passed
+  before the code.
+
 ### 5.43 DWG and DXF export (Stage 2, M11, design of 2026-12-03)
 
 **Decided (mine):**

@@ -1223,6 +1223,12 @@ on master: #730 (Stage 0), then #732 (Stage 1); a later stage joins it on top (P
 - **2026-12-03, M9 merged** (`2eac14823`, `6646bab4b`). Resolved by union, except that M5e's local `copy` replaced
   M9's `change.copy`; the worker's function blocks were joined by `join-worker-hunk.mjs … plain`. PRD §5.42 "Built,
   M9" lists the gaps. **M9b** started as an agent to close them.
+- **2026-12-03, M9b merged** (`e6d02232d` → `cf7d01847`, no conflicts): the LINK mode in the drawing (an XRecord
+  `MERCATOR`, `link-mode.ts`) with the user's default (`MercatorUserSettings`, `GET`/`PUT /api/mercator/settings`); the
+  APPID registered with the first link; DETACHALL over the drawing; Alt at a grip; the linked-vertex marks; the
+  import's stale-link count (in the import-bench lab's JSON only); the bug where a selected neighbour kept its vertex.
+  It differs from the design in two ways: DETACHALL covers layout cells and edit layers, not block cells; the real
+  import UI shows no count. **All of Stage 2's code is now written; the build and the tests run next.**
 - **2026-12-03:** M10 (snapshots, from `1219efc4b`) and M8 (draw order, groups, isolate, in its own
   `organise-commands.ts`) started as agents too, while the owner is away for an hour.
 - **NEXT:**
