@@ -1299,11 +1299,24 @@ on master: #730 (Stage 0), then #732 (Stage 1); a later stage joins it on top (P
   - #732 was rebased with `git rebase --onto origin/master fbf263640`: 116 commits, no conflicts. Its tree is
     `a1f5ec84f`, exactly the `git merge-tree --merge-base fbf263640` simulation. It was force-pushed (`3284238a1`),
     then `/queue`.
+  - **#732 merged** at 15:19 (`24cabd0bd`). #738 was rebased the same way from `a51a50ef4`: 48 commits, tree
+    `43a204dd8` as simulated. It was force-pushed (`ffb86c3dd`), then `/queue`. **#738 merged** at 15:29
+    (`1436461c3`). Master's tree is Stage 2's exactly, so Stages 0–2 are on master.
+  - **The first Mercator deploy failed on its image pull** (run 47137211154): containerd's `rename .../ingest/...:
+    no such file or directory`, at 15:27:08.68.
+    - mintplayer-deploy's `docker image prune -f` ran from 15:27:08.4 to 15:27:09.5, outside the pull lock, and
+      deleted the download.
+    - Every deploy's prune now takes the same lock; spark-schemas' pull too. A busy lock skips the prune with a warning.
+      This fix is its own pull request, because #738 merged before it could go in.
+    - The failed job was re-run once nothing else was deploying. #738's merge then started a newer run (47139236561),
+      which cancelled the re-run.
 - **NEXT:**
   - Stage 2 is complete but for S5 (the owner's touch prototype).
-  - The merges:
-    - #732 is in the queue, and its merge is mercator.mintplayer.com's first deploy;
-    - then #738: `git rebase --onto origin/master a51a50ef4 feat/mercator-stage-2`, force-push, `/queue`.
+  - Stages 0–2 are merged (#730, #732, #738), and **mercator.mintplayer.com is live** (PRD §5.31: every step done, the
+    image public, the startup log at the other apps' baseline).
+  - Open:
+    - S5, the owner's touch prototype;
+    - Stage 3 (PR 4): it starts with S9 (research) and S11 (needs #699 on master).
   - The offset at 10⁵ vertices meets "well under a second": 0.58–0.70 s under vitest, 0.43 s cold in plain Node
     (§5.47, D36).
   - M8's, M10's and M12's listed gaps are closed (§5.48); M9b listed none. EditorHosting is on Spark's

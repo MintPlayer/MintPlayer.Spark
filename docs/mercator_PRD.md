@@ -4135,8 +4135,8 @@ before this pull request reaches master, and the owner's server steps below come
 - **The memory limit is 1 GB, as mintplayer.com's.** A drawing passes through the app in chunks of at most 4 MiB
   (`MaxChunkBytes`), never whole (D33).
 
-**Steps 1–4 are done (2026-12-03).** The owner pointed the DNS. I ran 2–4 over SSH at the owner's request, as one
-idempotent script that printed no key or value:
+**All six steps are done (2026-12-03); mercator.mintplayer.com is live.** The owner pointed the DNS. I ran 2–4 over SSH
+at the owner's request, as one idempotent script that printed no key or value:
 - **2:** the database `Mercator` was created on `coverage-raven` (HTTP 201). It now holds Coverage, Mercator,
   MintPlayer and SeoTester.
 - **3:** `mercator.crt`/`.key` were issued from the CA in `/root/raven-ca` with the renewal's parameters (825 days,
@@ -4147,11 +4147,22 @@ idempotent script that printed no key or value:
     re-register it, so the first start does not depend on which deploy runs first.
   - Checked as the app's user: its own database answers 200, `Coverage` answers 403.
 - **4:** `/var/www/mercator/.env` (`0600` root) holds the six `LEGAL_*` lines copied from SeoTester's `.env` (the same
-  operator), with no value printed. Four have values; **`LEGAL_ADDRESS` and `LEGAL_ENTERPRISE_NUMBER` are empty there
-  too**, so those show "[to be completed]" until the owner fills them in. No sign-in provider is set yet (email and
-  passkeys only).
+  operator), with no value printed.
+  - Four have values. `LEGAL_ADDRESS` and `LEGAL_ENTERPRISE_NUMBER` are empty there too.
+  - Both are optional (`SparkLegalOptions`): an empty one is left out of the pages, with no "[to be completed]" and no
+    startup warning. Checked: `/privacy` has no "[to be completed]", and the startup log has no legal warning.
+  - No sign-in provider is set yet (email and passkeys only).
+- **5:** the merges, #730, #732 and #738 (2026-12-03; `docs/mercator_plan.md` has the sequence).
+  - The first `mercator-deploy` failed on its image pull: another deploy's `docker image prune` ran outside the
+    VPS-wide pull lock and deleted the download. Every prune now takes the lock (#743).
+  - #738's deploy (run 47139236561) succeeded.
+  - The app is healthy on `web`, `mercator-raven` and `mercator-mail`.
+  - Over the internet, `/`, `/health`, `/privacy` and `/about` answer 200 with a verified Let's Encrypt certificate.
+  - Its startup log has no `fail` or `crit`. Its three warnings are the baseline mintplayer.com and SeoTester show too:
+    the XSRF cookie on the plain-HTTP health probe, `wwwroot`, and the HTTPS port.
+- **6:** `ghcr.io/mintplayer/mercator` is public (the API's `visibility`, and an anonymous pull token is issued).
 
-**The owner's server steps, in this order** (production; done through 4, above):
+**The owner's server steps, in this order** (production; all done, above):
 1. **DNS:** `mercator.mintplayer.com` pointing at the VPS (the DNS is at Foxxl). Traefik asks Let's Encrypt for the
    certificate at the first request.
 2. **RavenDB:** create the database `Mercator` on `coverage-raven`, as the operator. The app does not create it
