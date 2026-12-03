@@ -1036,8 +1036,21 @@ on master: #730 (Stage 0), then #732 (Stage 1); a later stage joins it on top (P
   - Also: a finger held on the canvas no longer opens the browser's menu or selects text (red first in
     `gestures.test.ts`, now 12).
   - Tests: 4 of 4 E2E green locally; not yet run on CI.
+- ~~**NEXT:**~~
+  - ~~Me: deployment.~~ (done, below)
+- **2026-12-03, deployment (PRD §5.31):** the Dockerfile, compose, deploy and image-check workflows, `.env.example`,
+  and the guards.
+  - Mercator's pair of networks is added to CodeCoverage's and the relay's stacks.
+  - CodeCoverage's deploy registers its certificate, and `raven-cert-renew` renews it.
+  - CLAUDE.md marks it as production.
+  - Mail is sent as `noreply@mintplayer.com` (the relay already signs the apex).
+  - Guards 22 of 22 green, written with the files. The image is not built yet (the image check builds it on the push).
+  - Nothing ran on the VPS: the owner's six steps (DNS, database, certificate, `.env`, merge, package visibility) are in
+    the PRD.
+  - **Owner, open:** a cap on the total disk before sign-up is opened widely (500 MB per account, on a shared disk).
 - **NEXT:**
-  - Me: deployment.
+  - Stage 1's checklist is complete except the owner's checks and server steps. Next is Stage 2 (2D drafting), which
+    starts with S5, the touch CAD prototype. The owner decides on S5.
   - The browser checks still open: Cancel mid-import, the caches emptied on an account change, the legal pages,
     "Delete account". The report's dialog and administrator page, and the loupe, are now covered by the E2E host
     (§5.30).
@@ -1440,7 +1453,11 @@ on master: #730 (Stage 0), then #732 (Stage 1); a later stage joins it on top (P
   - [ ] Checked on a real phone and tablet, and the loupe seen in a browser.
 - [x] E2E host for Mercator with desktop, tablet and phone viewports (PRD §5.30, 2026-12-03).
   - [ ] Green on CI (Linux, the last E2E shard until the shard weights are regenerated).
-- [ ] Deployment (D26): Dockerfile, compose, workflows, certificate; CLAUDE.md entry for production.
+- [x] Deployment (D26): Dockerfile, compose, workflows, certificate; CLAUDE.md entry for production (PRD §5.31,
+      2026-12-03).
+  - [ ] The image built by `mercator-image-check` (on the next push).
+  - [ ] The owner's server steps (PRD §5.31), then the first deploy green, `/health` behind Traefik.
+  - [ ] Owner: a cap on the total disk before sign-up is opened widely.
 
 ## Stage 2: 2D drafting (PR 3)
 

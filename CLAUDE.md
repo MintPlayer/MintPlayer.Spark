@@ -27,6 +27,12 @@ deployed beside CodeCoverage on the same VPS. Treat changes to it as production 
 server, and the users are the legacy site's real accounts. Its plan, decisions and log are in
 `docs/mintplayer_website_PRD.md` and `docs/mintplayer_website_plan.md`.
 
+**`apps/Mercator`** is production too, from its first deploy: the surveyors' DWG/DXF viewer and CAD at
+mercator.mintplayer.com (https 5021), with open sign-up, on the same VPS. Its RavenDB database is `Mercator` on the shared
+server, and the users' drawings are their own (a drawing is visible only to the account that created it, D26). Treat
+changes to it as production changes. Its plan, decisions and log are in `docs/mercator_PRD.md` (deployment: §5.31) and
+`docs/mercator_plan.md`.
+
 - **`apps/SparkId`** is the demo identity provider (https 5011). HR, Fleet and QnA sign in against it,
   and Fleet validates the machine tokens it issues. Identity-provider work lands there, not in HR
   (`docs/identity_provider_platform_PRD.md`).

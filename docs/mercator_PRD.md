@@ -4034,7 +4034,96 @@ Stage 1 asks for an E2E host for Mercator at a desktop's, a tablet's and a phone
 - **CI:** the class runs on Linux in the last E2E shard until `tools/test-shard-weights.json` is regenerated from a run
   that has it. It has not run on CI yet.
 
-## 6. Scope by stage
+### 5.31 Deployment: mercator.mintplayer.com (Stage 1, built 2026-12-03)
+
+D26: Stage 1 deploys publicly, on the VPS beside the other apps, through mintplayer.com's pipeline. Nothing deploys
+before this pull request reaches master, and the owner's server steps below come first.
+
+**What exists:**
+- **`apps/Mercator/Mercator/Dockerfile`**, modelled on mintplayer.com's:
+  - the restore layer copies Mercator's 21 project files;
+  - `npm ci`, then `nx run @spark-apps/mercator:build --configuration=production --skip-nx-cache`;
+  - a ReadyToRun publish, and the `aspnet` runtime with no Node.js.
+- **The image's Nx build runs the generators first.** `nx --graph` for that build lists six tasks:
+  - `mercator-core:generate` (the grids, downloaded from cdn.proj.org and checked against their pinned SHA-256);
+  - `mercator-cad:generate` and `build` (the Polyglot twin; the script restores the CLI that `Mercator.Cad.csproj`
+    pins);
+  - `ng-spark:generate` and `build`;
+  - the app's build.
+
+  None of them is a .NET build, which would fail without a restore inside the image. This is what §5.25's "the image
+  must run the core's `generate`" needed: the client build's `^generate` already does it.
+- **`apps/Mercator/docker-compose.yml`:** one service, `mercator-app`, pulled from `ghcr.io/mintplayer/mercator:master`.
+  - Traefik serves `mercator.mintplayer.com` (hard-coded), with a Let's Encrypt certificate.
+  - RavenDB: CodeCoverage's server over TLS, as the database `Mercator`, with the app's own client certificate.
+  - Mail goes through the shared relay; Data Protection keys are on a volume; the legal operator comes from `.env`.
+  - `/health` is the healthcheck, with a 1 GB memory limit.
+- **Networks:** `mercator-raven` (with `coverage-raven` only) and `mercator-mail` (with `mail-relay` only), both
+  internal. They are created by the deploys that join them: Mercator's, CodeCoverage's and the relay's. They are added
+  to CodeCoverage's and the relay's compose files.
+- **`.github/workflows/mercator-deploy.yml`:** on a push to master that touches the image's inputs, it builds and pushes
+  the image, then deploys over SSH.
+  - The deploy needs `.env` and the three certificate files, and stops without them.
+  - It creates the two networks, and attaches the running `coverage-raven` to `mercator-raven` itself, so the order of
+    the two deploys does not matter.
+  - It waits up to 360 s for `/health`.
+- **`.github/workflows/mercator-image-check.yml`** builds the image, without pushing, on every pull request that touches
+  the same paths.
+- **The certificate:**
+  - CodeCoverage's deploy registers `mercator.crt` for the database `Mercator` (Admin there, nothing elsewhere) when the
+    file is on the server.
+  - The nightly `raven-cert-renew` renews it with the others: it issues it, registers it beside the old one, swaps it,
+    recreates `mercator-app`, and removes the old registration.
+- **Guards:**
+  - `tools/verify-mercator-deploy.test.mjs` (9 tests): the files against each other, the csproj graph and the code.
+  - `tools/verify-backend-networks.test.mjs` now holds five stacks (13 tests). It has a new test: the renewal renews
+    every app certificate CodeCoverage's deploy registers.
+- **CLAUDE.md** marks `apps/Mercator` as production.
+
+**Decided (mine; the owner is away and asked me to go on):**
+- **Mail is sent as `noreply@mintplayer.com`, named "Mercator",** as `appsettings.json` already had. The relay already
+  accepts and DKIM-signs the apex, so Mercator needs no DNS record and no key of its own. The guard checks the relay
+  accepts the sender's domain.
+- **Sign-in providers are optional:** GitHub, Google and Microsoft from `.env`. Without them, the site starts with email
+  and passkeys (D15).
+- **No server-side Node.js:** Mercator renders nothing on the server. The guard checks `Program.cs` has no
+  prerendering, and that the runtime stage installs no Node.js.
+- **Forwarded headers need no setting.** Spark trusts the private ranges by default (`SparkForwardedHeadersOptions`),
+  which is where Traefik is.
+- **The memory limit is 1 GB, as mintplayer.com's.** A drawing passes through the app in chunks of at most 4 MiB
+  (`MaxChunkBytes`), never whole (D33).
+
+**The owner's server steps, in this order** (production; nothing here was done):
+1. **DNS:** `mercator.mintplayer.com` pointing at the VPS (the DNS is at Foxxl). Traefik asks Let's Encrypt for the
+   certificate at the first request.
+2. **RavenDB:** create the database `Mercator` on `coverage-raven`, as the operator. The app does not create it
+   (`EnsureDatabaseCreated=false`).
+3. **The client certificate,** as for mintplayer.com (`docs/code-coverage/raven-tls-migration.md` §3 and §4):
+   - issue `mercator.crt` and `mercator.key` from the private CA into `/var/www/mercator/raven-certs/`;
+   - copy `ca.crt` there;
+   - modes as for mintplayer.com: the key `0400`, owned by uid 1654 (the image's `app`), and the certificates root
+     `0644`.
+4. **`/var/www/mercator/.env`** (`0600`) from `apps/Mercator/.env.example`, with at least the `LEGAL_*` values (§5.27).
+5. **Merge.** CodeCoverage's deploy runs, because its compose file changed. It joins `coverage-raven` to `mercator-raven`
+   and registers the certificate from step 3.
+   - If the certificate was not there yet, re-run that deploy by hand (`workflow_dispatch`).
+   - The relay's deploy runs too and joins `mercator-mail`. Mercator's own deploy runs, and checks all of the above.
+6. **After the first run,** check that the package `ghcr.io/mintplayer/mercator` is public. The workflow tries to make
+   it public, best effort, as mintplayer.com's does.
+
+**Checked:**
+- `node --test` over the two guards: 22 of 22 green. They were written with the files, not red first.
+- `bash -n` on `raven-cert-renew.sh`.
+- `nx run @spark-apps/mercator:build --configuration=production --graph`: the six tasks above.
+
+**Not checked:**
+- The image has not been built yet. `mercator-image-check` builds it on this pull request's next push.
+- Nothing ran on the VPS.
+
+**Open (the owner):**
+- **The disk.** Sign-up is open (D26), and each account may store 500 MB (D29). The VPS's disk is shared, and a full
+  disk has already left three apps' containers dead (2026-11-25, when the public Nx cache filled it). A cap on the total is not built. Decide one before
+  opening sign-up widely: a total quota, a sign-up limit, or disk monitoring.
 
 **One pull request per stage** (D2). Each stage merges to master once it is complete, and from Stage 1 on it deploys
 (D26). Stage *n* builds on stage *n−1*; nothing in a stage waits for a later one.

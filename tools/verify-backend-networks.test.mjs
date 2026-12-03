@@ -1,8 +1,8 @@
-// The backend topology shared by CodeCoverage (production, coverage.mintplayer.com), SeoTester, mintplayer.com and the
-// shared mail relay on one VPS (docs/seo_analyzer_PRD.md §12 D55, D56; docs/code-coverage/raven-tls-migration.md;
-// docs/mintplayer_mail_plan.md). Nothing here runs Docker; it reads the four compose files (apps/CodeCoverage,
-// apps/SeoTester, apps/MintPlayer, apps/MailRelay) and their deploy workflows, and holds them to the owner's "minimal
-// network exposure" decisions:
+// The backend topology shared by CodeCoverage (production, coverage.mintplayer.com), SeoTester, mintplayer.com, Mercator
+// and the shared mail relay on one VPS (docs/seo_analyzer_PRD.md §12 D55, D56; docs/code-coverage/raven-tls-migration.md;
+// docs/mintplayer_mail_plan.md; docs/mercator_PRD.md §5.31). Nothing here runs Docker; it reads the five compose files
+// (apps/CodeCoverage, apps/SeoTester, apps/MintPlayer, apps/Mercator, apps/MailRelay) and their deploy workflows, and holds
+// them to the owner's "minimal network exposure" decisions:
 //
 // - networks are pairwise: each backend service is reachable only by the app container that uses it, and RavenDB and the
 //   mail relay never share a network; every backend network is internal, only the relay has a way out;
@@ -10,7 +10,8 @@
 //   every file that joins it, and every deploy creates its own `--internal` when missing, before compose runs, with the
 //   same block, and refuses one that is not internal;
 // - mintplayer.com (docs/mintplayer_website_PRD.md G3) shares RavenDB and the relay the same way, on its own pair
-//   (mintplayer-raven, mintplayer-mail), never on SeoTester's;
+//   (mintplayer-raven, mintplayer-mail), never on SeoTester's; so does Mercator, on its own (mercator-raven,
+//   mercator-mail), never on another app's;
 // - Chromium is only on seo-browser;
 // - RavenDB is TLS-only (https/tcp URLs, no unsecured-access flag) and every app that reaches it presents a client
 //   certificate and trusts the private CA; a key or certificate is mounted only into the container that needs it, and the
@@ -35,10 +36,19 @@ const MP = 'apps/MintPlayer/docker-compose.yml';
 const MP_DEPLOY = '.github/workflows/mintplayer-deploy.yml';
 const MR = 'apps/MailRelay/docker-compose.yml';
 const MR_DEPLOY = '.github/workflows/mail-relay-deploy.yml';
+const MC = 'apps/Mercator/docker-compose.yml';
+const MC_DEPLOY = '.github/workflows/mercator-deploy.yml';
 const MP_CROSS = ['mintplayer-raven', 'mintplayer-mail'];
-const DEPLOYS = { [CC]: CC_DEPLOY, [SEO]: SEO_DEPLOY, [MP]: MP_DEPLOY, [MR]: MR_DEPLOY };
+const MC_CROSS = ['mercator-raven', 'mercator-mail'];
+const DEPLOYS = { [CC]: CC_DEPLOY, [SEO]: SEO_DEPLOY, [MP]: MP_DEPLOY, [MC]: MC_DEPLOY, [MR]: MR_DEPLOY };
 
-const stacks = { [CC]: YAML.parse(read(CC)), [SEO]: YAML.parse(read(SEO)), [MP]: YAML.parse(read(MP)), [MR]: YAML.parse(read(MR)) };
+const stacks = {
+  [CC]: YAML.parse(read(CC)),
+  [SEO]: YAML.parse(read(SEO)),
+  [MP]: YAML.parse(read(MP)),
+  [MC]: YAML.parse(read(MC)),
+  [MR]: YAML.parse(read(MR)),
+};
 // A new file is LF in a Windows working copy while older ones are CRLF; CI checks both out as LF.
 const readLf = (rel) => read(rel).replaceAll('\r\n', '\n');
 const networksOf = (service) => (Array.isArray(service.networks) ? service.networks : Object.keys(service.networks ?? {}));
@@ -97,12 +107,15 @@ test('each backend network holds exactly the services that need each other', () 
     'mintplayer-mail': ['mail-relay', 'mintplayer-app'],
     // mintplayer.com's search engine (docs/spark_search_PRD.md D13): unauthenticated, so shared with the app alone.
     'mintplayer-search': ['mintplayer-app', 'mintplayer-search'],
+    // Mercator (docs/mercator_PRD.md §5.31): RavenDB and the relay, on a pair of its own.
+    'mercator-raven': ['coverage-raven', 'mercator-app'],
+    'mercator-mail': ['mail-relay', 'mercator-app'],
     'seo-browser': ['seo-chromium', 'seotester-app'],
     'seo-fetch': ['seo-fetcher', 'seotester-app'],
     'seo-egress': ['seo-fetcher'],
   };
   for (const [name, want] of Object.entries(expected)) assert.deepEqual(members(name), want.sort(), `${name} members`);
-  assert.deepEqual(members('web'), ['coverage-app', 'mintplayer-app', 'seotester-app'], 'only the three apps are on Traefik\'s web');
+  assert.deepEqual(members('web'), ['coverage-app', 'mercator-app', 'mintplayer-app', 'seotester-app'], 'only the four apps are on Traefik\'s web');
   assert.ok(!nets.has('coverage-internal') && !nets.has('mintplayer-backend'), 'the old shared networks are gone (D48 superseded)');
 });
 
@@ -118,7 +131,7 @@ test('RavenDB and the mail relay share no network, and neither has a way out exc
   assert.deepEqual(members('coverage-clamav-egress'), ['coverage-clamav'], 'the scanner\'s egress network carries clamd alone');
   assert.deepEqual(networksOf(stacks[CC].services['coverage-clamav']).sort(), ['coverage-clamav', 'coverage-clamav-egress'], 'clamd is on its two networks only (never coverage-db or web)');
   assert.deepEqual(members('mail-relay-egress'), ['mail-relay'], 'the relay\'s egress network carries the relay alone');
-  assert.deepEqual(networksOf(stacks[MR].services['mail-relay']).sort(), ['coverage-mail', 'mail-relay-egress', 'mintplayer-mail', 'seo-mail'], 'the relay is on its mail networks and its way out, nothing else');
+  assert.deepEqual(networksOf(stacks[MR].services['mail-relay']).sort(), ['coverage-mail', 'mail-relay-egress', 'mercator-mail', 'mintplayer-mail', 'seo-mail'], 'the relay is on its mail networks and its way out, nothing else');
   assert.deepEqual(members('coverage-git-writer-egress'), ['coverage-git-writer'], 'the git writer\'s egress network carries the writer alone');
   assert.deepEqual(members('seo-egress'), ['seo-fetcher'], 'the fetcher\'s egress network carries the fetcher alone (no database, no relay)');
   assert.deepEqual(members('coverage-git-egress'), ['coverage-git'], 'the git sidecar\'s egress network carries the sidecar alone (D18)');
@@ -131,7 +144,7 @@ test('RavenDB and the mail relay share no network, and neither has a way out exc
     assert.ok(nets.get(name).decls.every((d) => d.internal === true), `${name} is internal: true`);
   }
   const ravenNets = [...nets].filter(([, n]) => n.members.has('coverage-raven')).map(([name]) => name).sort();
-  assert.deepEqual(ravenNets, ['coverage-db', 'mintplayer-raven', 'seo-raven'], 'RavenDB is only on internal networks (no egress, PRD D55)');
+  assert.deepEqual(ravenNets, ['coverage-db', 'mercator-raven', 'mintplayer-raven', 'seo-raven'], 'RavenDB is only on internal networks (no egress, PRD D55)');
 });
 
 test('RavenDB and the commit-graph sidecar share no network, and the sidecar is only where D24 puts it', () => {
@@ -216,7 +229,7 @@ test('the mail relay deploy refuses to start without a DKIM key for every sender
   assert.equal(relay.container_name, 'mail-relay', 'the apps and raven-cert-renew.sh reach it by that name');
   const defaults = /\$\{MAIL_SENDER_DOMAIN:-([^}]+)\}/.exec(env(relay).ALLOWED_SENDER_DOMAINS);
   assert.ok(defaults && script.includes(`domains="${defaults[1]}"`), 'the deploy\'s default domain list is the compose file\'s');
-  for (const [file, service] of [[CC, 'coverage-app'], [SEO, 'seotester-app'], [MP, 'mintplayer-app']]) {
+  for (const [file, service] of [[CC, 'coverage-app'], [SEO, 'seotester-app'], [MP, 'mintplayer-app'], [MC, 'mercator-app']]) {
     assert.equal(env(stacks[file].services[service]).Spark__Mail__Smtp__Host, '${MAIL_HOST:-mail-relay}', `${service} sends through mail-relay`);
   }
 });
@@ -233,6 +246,33 @@ test('mintplayer.com\'s networks are its own, never SeoTester\'s', () => {
   assert.match(read(CC_DEPLOY), /register_app_cert mintplayer MintPlayer \/var\/www\/mintplayer\/raven-certs\/mintplayer\.crt/, 'the CodeCoverage deploy registers the app\'s certificate for its database');
 });
 
+test('Mercator\'s networks are its own, never another app\'s, and its certificate is registered and renewed', () => {
+  for (const name of MC_CROSS) {
+    for (const file of [SEO, MP]) assert.ok(!stacks[file].networks?.[name], `${file} does not join ${name}`);
+  }
+  for (const name of [...MP_CROSS, 'seo-raven', 'seo-mail']) assert.ok(!stacks[MC].networks?.[name], `Mercator does not join ${name}`);
+  const mc = readLf(MC_DEPLOY);
+  // No deploy order: the Mercator deploy attaches CodeCoverage's running database itself, under the service name.
+  assert.match(mc, /for pair in coverage-raven:mercator-raven; do/);
+  assert.match(mc, /docker network inspect mercator-mail --format '\{\{range \.Containers\}\}\{\{\.Name\}\} \{\{end\}\}' \| grep -qw 'mail-relay' \|\| echo "::warning::/);
+  assert.match(mc, /label=com\.docker\.compose\.project=code-coverage/);
+  assert.match(mc, /docker network connect --alias "\$svc" "\$net" "\$id"/);
+  assert.ok(mc.indexOf('docker network connect') < mc.indexOf('docker compose --env-file .env down'), 'attached before down');
+  assert.match(read(CC_DEPLOY), /register_app_cert mercator Mercator \/var\/www\/mercator\/raven-certs\/mercator\.crt/, 'the CodeCoverage deploy registers the app\'s certificate for its database');
+});
+
+test('the nightly renewal renews every app certificate the CodeCoverage deploy registers', () => {
+  const renew = read('apps/CodeCoverage/ops/raven-cert-renew.sh');
+  const registered = [...read(CC_DEPLOY).matchAll(/register_app_cert (\w+) (\w+) /g)].map((m) => [m[1], m[2]]);
+  assert.ok(registered.length >= 4, 'the deploy registers the apps\' certificates');
+  for (const [name, database] of registered) {
+    assert.match(renew, new RegExp(`issue "\\$new" ${name}`), `the renewal issues ${name}`);
+    assert.match(renew, new RegExp(`"${name}-\\$stamp" ${database} "\\$new/${name}\\.crt"`), `the renewal registers ${name} for ${database}`);
+    assert.match(renew, new RegExp(`replace "\\$new/${name}\\.key"`), `the renewal installs ${name}'s new key`);
+    assert.ok(renew.includes(`"${name}"`), `the cleanup keeps only the installed ${name} registration`);
+  }
+});
+
 test('Chromium is only on seo-browser', () => {
   assert.deepEqual(networksOf(stacks[SEO].services['seo-chromium']), ['seo-browser']);
 });
@@ -246,7 +286,7 @@ test('RavenDB accepts TLS only, and every app that reaches it presents a certifi
   assert.ok(raven.RAVEN_Security_Certificate_Path, 'a server certificate');
   assert.match(raven.RAVEN_Security_WellKnownCertificates_Admin, /^\$\{RAVEN_OPERATOR_THUMBPRINT:\?/, 'the operator is the only well-known admin, required');
 
-  const clients = [[CC, 'coverage-app', 'Coverage'], [SEO, 'seotester-app', 'SeoTester'], [MP, 'mintplayer-app', 'MintPlayer']];
+  const clients = [[CC, 'coverage-app', 'Coverage'], [SEO, 'seotester-app', 'SeoTester'], [MP, 'mintplayer-app', 'MintPlayer'], [MC, 'mercator-app', 'Mercator']];
   for (const [file, name] of clients) {
     const service = stacks[file].services[name];
     const e = env(service);
@@ -260,7 +300,7 @@ test('RavenDB accepts TLS only, and every app that reaches it presents a certifi
   }
   // Every service that joins a network with coverage-raven is RavenDB itself, an app above or the licence one-shot.
   const ravenPeers = new Set([...nets].filter(([, n]) => n.members.has('coverage-raven')).flatMap(([, n]) => [...n.members]));
-  assert.deepEqual([...ravenPeers].sort(), ['coverage-app', 'coverage-raven', 'coverage-raven-license', 'mintplayer-app', 'seotester-app']);
+  assert.deepEqual([...ravenPeers].sort(), ['coverage-app', 'coverage-raven', 'coverage-raven-license', 'mercator-app', 'mintplayer-app', 'seotester-app']);
   const license = stacks[CC].services['coverage-raven-license'].command;
   assert.ok(license.includes('--cert') && license.includes('--key') && license.includes('--cacert'), 'the licence one-shot authenticates and checks the server');
   assert.match(license.at(-1), /^https:\/\/coverage-raven:8080\/admin\/license\/activate$/);
@@ -277,7 +317,9 @@ test('no key or certificate is mounted into a container that does not need it', 
     'seotester.key': ['seotester-app'],
     'mintplayer.crt': ['mintplayer-app'],
     'mintplayer.key': ['mintplayer-app'],
-    'ca.crt': ['coverage-app', 'coverage-raven-license', 'mintplayer-app', 'seotester-app'],
+    'mercator.crt': ['mercator-app'],
+    'mercator.key': ['mercator-app'],
+    'ca.crt': ['coverage-app', 'coverage-raven-license', 'mercator-app', 'mintplayer-app', 'seotester-app'],
   };
   const seen = {};
   for (const compose of Object.values(stacks)) {
@@ -297,7 +339,7 @@ test('no key or certificate is mounted into a container that does not need it', 
 });
 
 test('each deploy checks, before compose, that every certificate file its stack mounts is on the server', () => {
-  for (const [file, workflow] of [[CC, CC_DEPLOY], [SEO, SEO_DEPLOY], [MP, MP_DEPLOY]]) {
+  for (const [file, workflow] of [[CC, CC_DEPLOY], [SEO, SEO_DEPLOY], [MP, MP_DEPLOY], [MC, MC_DEPLOY]]) {
     const script = read(workflow);
     const sources = Object.values(stacks[file].services).flatMap((s) => (s.volumes ?? []).map((v) => v.split(':')[0]))
       .filter((s) => /^\.\/raven-(certs|operator)\//.test(s)).map((s) => s.slice(2));
