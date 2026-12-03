@@ -105,4 +105,45 @@ describe('SparkFileTaskDialogService (docs/mercator_PRD.md §5.26)', () => {
     dialog.cancel();
     await expect(first).rejects.toBeInstanceOf(SparkFileTaskCancelled);
   });
+
+  it('runs no task until the consent it asks for is given, and a new task asks again (§5.28)', async () => {
+    const task = deferredRun<string>();
+    const answer = dialog.open({ title: 'Report', consent: 'I agree to send this file.', run: task.run });
+    expect(dialog.canChoose()).toBe(false);
+
+    await dialog.start(file);
+    expect(task.seen.file).toBeUndefined();
+    expect(dialog.running()).toBe(false);
+
+    dialog.consented.set(true);
+    expect(dialog.canChoose()).toBe(true);
+    void dialog.start(file);
+    expect(task.seen.file).toBe(file);
+    task.resolve('report-1');
+    await expect(answer).resolves.toBe('report-1');
+
+    const again = dialog.open({ title: 'Report', consent: 'I agree to send this file.', run: deferredRun<string>().run });
+    expect(dialog.consented()).toBe(false);
+    expect(dialog.canChoose()).toBe(false);
+    dialog.cancel();
+    await expect(again).rejects.toBeInstanceOf(SparkFileTaskCancelled);
+  });
+
+  it('gives the task the note, trimmed, only when the task has a note box (§5.28)', async () => {
+    let note: string | undefined;
+    const answer = dialog.open({
+      title: 'Report',
+      note: { label: 'What looks wrong?' },
+      run: async (_file, context) => (note = context.note),
+    });
+    dialog.note.set('  The hatches are missing.  ');
+    await dialog.start(file);
+    await expect(answer).resolves.toBe('The hatches are missing.');
+    expect(note).toBe('The hatches are missing.');
+
+    const without = dialog.open({ title: 'Upload', run: async (_file, context) => context.note });
+    dialog.note.set('left over');
+    await dialog.start(file);
+    await expect(without).resolves.toBe('');
+  });
 });

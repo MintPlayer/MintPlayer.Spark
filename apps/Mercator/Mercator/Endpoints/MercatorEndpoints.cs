@@ -166,3 +166,21 @@ internal sealed partial class LiveDrawingEndpoint : IGetEndpoint
         return TypedResults.Empty;
     }
 }
+
+/// <summary>The administrator's reads of "didn't open right" reports (docs/mercator_PRD.md §5.28).</summary>
+internal sealed class MercatorReportsGroup : IEndpointGroup
+{
+    public static string Prefix => "/api/mercator/reports";
+}
+
+/// <summary><c>GET /api/mercator/reports/{key}/file</c>: a report's file, for the administrator only (anyone else: 404).</summary>
+[MemberOf<MercatorReportsGroup>]
+internal sealed partial class DownloadReportEndpoint : IGetEndpoint
+{
+    public static string Path => "/{key}/file";
+    static void IEndpointBase.Configure(RouteHandlerBuilder builder, IServiceProvider services) => MercatorEndpoint.ContentRead(builder);
+    [RouteParam] public string Key { get; set; } = "";
+    [Inject] private readonly ImportReportService reports;
+
+    public Task<IResult> HandleAsync(HttpContext httpContext) => reports.DownloadAsync(Key, httpContext);
+}

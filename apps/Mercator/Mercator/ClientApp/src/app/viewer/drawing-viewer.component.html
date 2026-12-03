@@ -38,6 +38,10 @@
     }
     @case ('failed') {
       <span class="failed" data-viewer-status="failed">{{ 'app.viewerFailed' | t }} {{ error() }}</span>
+      <button type="button" [color]="colors.secondary" (click)="reportFile()" data-viewer-report>
+        <spark-icon name="flag" />
+        {{ 'app.reportViewer' | t }}
+      </button>
     }
     @case ('ready') {
       <span class="name" data-viewer-status="ready">{{ name() }}</span>
@@ -76,6 +80,10 @@
           {{ 'app.objectSnaps' | t }}
         </bs-toggle-button>
       }
+      <button type="button" [color]="colors.secondary" (click)="reportFile()" data-viewer-report>
+        <spark-icon name="flag" />
+        {{ 'app.reportViewer' | t }}
+      </button>
     }
   }
 </div>

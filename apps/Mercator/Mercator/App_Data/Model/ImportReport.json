@@ -1,0 +1,130 @@
+{
+  "$schema": "https://schemas.spark.mintplayer.com/v15/model.schema.json",
+  "persistentObject": {
+    "id": "b2b921c5-c2e0-4a0d-992d-e6eb9d3adafa",
+    "name": "ImportReport",
+    "clrType": "Mercator.Entities.ImportReport",
+    "breadcrumb": "{FileName}",
+    "expiresAfter": "30.00:00:00",
+    "tabs": [],
+    "groups": [],
+    "attributes": [
+      {
+        "id": "5e5d5a0e-05e5-4832-80ce-63b457573f8f",
+        "name": "Complete",
+        "dataType": "boolean",
+        "isRequired": true,
+        "isReadOnly": false,
+        "order": 7,
+        "isArray": false,
+        "showedOn": "Query, PersistentObject",
+        "rules": []
+      },
+      {
+        "id": "71d64c90-ac32-48a8-8721-d6ef528014d7",
+        "name": "Download",
+        "dataType": "string",
+        "isRequired": false,
+        "isReadOnly": false,
+        "order": 8,
+        "isArray": false,
+        "showedOn": "Query, PersistentObject",
+        "rules": [],
+        "renderer": "download-link"
+      },
+      {
+        "id": "d6c63e17-4b7c-4e7f-b373-b7c0e99414f7",
+        "name": "Error",
+        "dataType": "string",
+        "isRequired": false,
+        "isReadOnly": false,
+        "order": 4,
+        "isArray": false,
+        "showedOn": "Query, PersistentObject",
+        "rules": []
+      },
+      {
+        "id": "b98a8db0-4120-47ed-92b9-bfa7e5d13cd7",
+        "name": "ExpiresAtUtc",
+        "dataType": "datetime",
+        "isRequired": false,
+        "isReadOnly": false,
+        "order": 9,
+        "isArray": false,
+        "showedOn": "Query, PersistentObject",
+        "rules": []
+      },
+      {
+        "id": "96d89e63-5841-49b3-9c12-1bc3b2fe3cff",
+        "name": "FileBytes",
+        "dataType": "number",
+        "isRequired": true,
+        "isReadOnly": false,
+        "order": 2,
+        "isArray": false,
+        "showedOn": "Query, PersistentObject",
+        "rules": []
+      },
+      {
+        "id": "f0a2fcf3-2b85-4cd8-97be-84a52db793ab",
+        "name": "FileName",
+        "dataType": "string",
+        "isRequired": false,
+        "isReadOnly": false,
+        "order": 1,
+        "isArray": false,
+        "showedOn": "Query, PersistentObject",
+        "rules": []
+      },
+      {
+        "id": "cb75a0c5-4a8b-47ca-9b1c-faea63c31f21",
+        "name": "Note",
+        "dataType": "string",
+        "isRequired": false,
+        "isReadOnly": false,
+        "order": 3,
+        "isArray": false,
+        "showedOn": "Query, PersistentObject",
+        "rules": []
+      },
+      {
+        "id": "d142e0b1-32ee-439f-9868-601ad066f9b3",
+        "name": "ReportedAtUtc",
+        "dataType": "datetime",
+        "isRequired": true,
+        "isReadOnly": false,
+        "order": 6,
+        "isArray": false,
+        "showedOn": "Query, PersistentObject",
+        "rules": []
+      },
+      {
+        "id": "9eb9429f-5539-42ca-9138-a84fd9727f83",
+        "name": "ReportedBy",
+        "dataType": "string",
+        "isRequired": false,
+        "isReadOnly": false,
+        "order": 5,
+        "isArray": false,
+        "showedOn": "Query, PersistentObject",
+        "rules": []
+      }
+    ],
+    "queries": []
+  },
+  "queries": [
+    {
+      "id": "018766fc-a31e-4d3f-a947-d682cd247ed8",
+      "name": "GetImportReports",
+      "source": "Database.ImportReports",
+      "sortColumns": [
+        {
+          "property": "ReportedAtUtc",
+          "direction": "desc"
+        }
+      ],
+      "renderMode": "Pagination",
+      "entityType": "ImportReport"
+    }
+  ]
+}

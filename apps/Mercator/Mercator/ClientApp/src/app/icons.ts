@@ -3,6 +3,9 @@ import { DomSanitizer } from '@angular/platform-browser';
 import { SparkIconRegistry } from '@mintplayer/ng-spark/services';
 import bookmark from 'bootstrap-icons/icons/bookmark.svg';
 import boundingBox from 'bootstrap-icons/icons/bounding-box.svg';
+import flag from 'bootstrap-icons/icons/flag.svg';
+import folder from 'bootstrap-icons/icons/folder.svg';
+import map from 'bootstrap-icons/icons/map.svg';
 import layers from 'bootstrap-icons/icons/layers.svg';
 import lightbulb from 'bootstrap-icons/icons/lightbulb.svg';
 import lightbulbOff from 'bootstrap-icons/icons/lightbulb-off.svg';
@@ -36,6 +39,10 @@ const APP_ICONS: Record<string, string> = {
   'rulers': rulers,
   // The library (§5.26): Upload on My drawings.
   'upload': upload,
+  // The menu (programUnits.json): its group, My drawings, and the administrator's file reports (§5.28).
+  'map': map,
+  'folder': folder,
+  'flag': flag,
 };
 
 export function provideAppIcons(): EnvironmentProviders {

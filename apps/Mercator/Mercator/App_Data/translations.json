@@ -1,6 +1,13 @@
 {
   "$schema": "../../../../schemas/translations.schema.json",
   "actions": {
+    "ReportFile": {
+      "label": {
+        "en": "Report a file",
+        "fr": "Signaler un fichier",
+        "nl": "Bestand melden"
+      }
+    },
     "UploadDrawing": {
       "label": {
         "en": "Upload",
@@ -10,6 +17,11 @@
     }
   },
   "app": {
+    "about": {
+      "en": "About Mercator",
+      "fr": "À propos de Mercator",
+      "nl": "Over Mercator"
+    },
     "bearing": {
       "en": "Bearing",
       "fr": "Gisement",
@@ -29,21 +41,6 @@
       "en": "Grid © 2014-2016 Nicolas SIMON, NGI",
       "fr": "Grille © 2014-2016 Nicolas SIMON, IGN",
       "nl": "Grid © 2014-2016 Nicolas SIMON, NGI"
-    },
-    "privacy": {
-      "en": "Privacy policy",
-      "fr": "Politique de confidentialité",
-      "nl": "Privacyverklaring"
-    },
-    "terms": {
-      "en": "Terms of use",
-      "fr": "Conditions d'utilisation",
-      "nl": "Gebruiksvoorwaarden"
-    },
-    "about": {
-      "en": "About Mercator",
-      "fr": "À propos de Mercator",
-      "nl": "Over Mercator"
     },
     "layerColour": {
       "en": "Colour",
@@ -155,6 +152,46 @@
       "fr": "Périmètre",
       "nl": "Omtrek"
     },
+    "privacy": {
+      "en": "Privacy policy",
+      "fr": "Politique de confidentialité",
+      "nl": "Privacyverklaring"
+    },
+    "reportConsent": {
+      "en": "I agree to send this file, and I may share it: it may hold personal data of others, such as parcel owners' names.",
+      "fr": "J'accepte d'envoyer ce fichier, et j'ai le droit de le partager : il peut contenir des données personnelles de tiers, comme les noms de propriétaires de parcelles.",
+      "nl": "Ik ga akkoord om dit bestand te versturen, en ik mag het delen: het kan persoonsgegevens van anderen bevatten, zoals namen van perceeleigenaars."
+    },
+    "reportMessage": {
+      "en": "The file goes to Mercator's administrator, who uses it only to find out why it didn't open right and to fix Mercator. Only the administrator can see it, and it is deleted after 30 days.",
+      "fr": "Le fichier est envoyé à l'administrateur de Mercator, qui ne l'utilise que pour comprendre pourquoi il ne s'est pas bien ouvert et pour corriger Mercator. Seul l'administrateur peut le voir, et il est supprimé après 30 jours.",
+      "nl": "Het bestand gaat naar de beheerder van Mercator, die het enkel gebruikt om uit te zoeken waarom het niet goed opende en om Mercator te verbeteren. Enkel de beheerder kan het zien, en het wordt na 30 dagen verwijderd."
+    },
+    "reportNote": {
+      "en": "What looks wrong? (optional)",
+      "fr": "Qu'est-ce qui ne va pas ? (facultatif)",
+      "nl": "Wat ziet er fout uit? (optioneel)"
+    },
+    "reportSending": {
+      "en": "Sending the file",
+      "fr": "Envoi du fichier",
+      "nl": "Bestand versturen"
+    },
+    "reportSent": {
+      "en": "Thank you: the file was sent. It is deleted after 30 days.",
+      "fr": "Merci : le fichier a été envoyé. Il est supprimé après 30 jours.",
+      "nl": "Bedankt: het bestand is verstuurd. Het wordt na 30 dagen verwijderd."
+    },
+    "reportTitle": {
+      "en": "Send a file that didn't open right",
+      "fr": "Envoyer un fichier qui ne s'est pas bien ouvert",
+      "nl": "Een bestand versturen dat niet goed opende"
+    },
+    "reportViewer": {
+      "en": "Didn't open right?",
+      "fr": "Mal ouvert ?",
+      "nl": "Niet goed geopend?"
+    },
     "secondCrs": {
       "en": "Also show the cursor in",
       "fr": "Afficher aussi le curseur en",
@@ -214,6 +251,11 @@
       "en": "Tangent",
       "fr": "Tangente",
       "nl": "Raakpunt"
+    },
+    "terms": {
+      "en": "Terms of use",
+      "fr": "Conditions d'utilisation",
+      "nl": "Gebruiksvoorwaarden"
     },
     "title": {
       "en": "Mercator",
@@ -345,6 +387,105 @@
         "fr": "Dessin",
         "nl": "Tekening"
       }
+    },
+    "ImportReport": {
+      "attributes": {
+        "Complete": {
+          "description": {
+            "en": "Whether the whole file arrived; until then it is partial."
+          },
+          "label": {
+            "en": "Complete",
+            "fr": "Complet",
+            "nl": "Volledig"
+          }
+        },
+        "Download": {
+          "description": {
+            "en": "Downloads the file."
+          },
+          "label": {
+            "en": "Download",
+            "fr": "Télécharger",
+            "nl": "Downloaden"
+          }
+        },
+        "Error": {
+          "description": {
+            "en": "The import's error, when the file failed to import."
+          },
+          "label": {
+            "en": "Import error",
+            "fr": "Erreur d'importation",
+            "nl": "Importfout"
+          }
+        },
+        "ExpiresAtUtc": {
+          "description": {
+            "en": "When the report and its file are deleted: 30 days after it was sent."
+          },
+          "label": {
+            "en": "Deleted on",
+            "fr": "Supprimé le",
+            "nl": "Verwijderd op"
+          }
+        },
+        "FileBytes": {
+          "description": {
+            "en": "The file's size in bytes."
+          },
+          "label": {
+            "en": "Size",
+            "fr": "Taille",
+            "nl": "Grootte"
+          }
+        },
+        "FileName": {
+          "description": {
+            "en": "The file's name as the user's browser gave it."
+          },
+          "label": {
+            "en": "File",
+            "fr": "Fichier",
+            "nl": "Bestand"
+          }
+        },
+        "Note": {
+          "description": {
+            "en": "What the user wrote about the problem."
+          },
+          "label": {
+            "en": "Note",
+            "fr": "Remarque",
+            "nl": "Opmerking"
+          }
+        },
+        "ReportedAtUtc": {
+          "description": {
+            "en": "When it was sent."
+          },
+          "label": {
+            "en": "Sent",
+            "fr": "Envoyé le",
+            "nl": "Verstuurd op"
+          }
+        },
+        "ReportedBy": {
+          "description": {
+            "en": "The user who sent it."
+          },
+          "label": {
+            "en": "Sent by",
+            "fr": "Envoyé par",
+            "nl": "Verstuurd door"
+          }
+        }
+      },
+      "label": {
+        "en": "File report",
+        "fr": "Signalement de fichier",
+        "nl": "Bestandsmelding"
+      }
     }
   },
   "programUnits": {
@@ -359,6 +500,11 @@
       "en": "My drawings",
       "fr": "Mes dessins",
       "nl": "Mijn tekeningen"
+    },
+    "reports": {
+      "en": "File reports",
+      "fr": "Fichiers signalés",
+      "nl": "Bestandsmeldingen"
     }
   },
   "queries": {
@@ -367,6 +513,13 @@
         "en": "Drawings",
         "fr": "Dessins",
         "nl": "Tekeningen"
+      }
+    },
+    "GetImportReports": {
+      "label": {
+        "en": "Files that didn't open right",
+        "fr": "Fichiers qui ne se sont pas bien ouverts",
+        "nl": "Bestanden die niet goed openden"
       }
     },
     "My_Drawings": {

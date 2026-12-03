@@ -52,8 +52,13 @@ import { BsCardBodyComponent, BsCardComponent } from '@mintplayer/ng-bootstrap/c
 import { BsToggleButtonComponent } from '@mintplayer/ng-bootstrap/checkbox';
 import { BsDropdownDirective, BsDropdownItemComponent, BsDropdownMenuComponent } from '@mintplayer/ng-bootstrap/dropdown';
 import { BsTabControlComponent, BsTabPageComponent, BsTabPageHeaderDirective } from '@mintplayer/ng-bootstrap/tab-control';
+import { SparkSessionNotifications } from '@mintplayer/ng-spark/client-operations';
+import { SparkFileTaskCancelled, SparkFileTaskDialogService, SparkUploadSessionsService } from '@mintplayer/ng-spark/files';
 import { SparkIconComponent } from '@mintplayer/ng-spark/icon';
+import { NotificationKind } from '@mintplayer/ng-spark/models';
 import { TranslateKeyPipe } from '@mintplayer/ng-spark/pipes';
+import { SparkLanguageService } from '@mintplayer/ng-spark/services';
+import { openReportDialog } from '../import/report-file';
 import { LayersPanelComponent, type LayerChange } from './layers-panel.component';
 import type { OpenedLayout, ViewBatchStats, ViewOpenStats, ViewRequest, ViewResponse } from './view.protocol';
 
@@ -239,6 +244,23 @@ export class DrawingViewerComponent {
   });
   /** Whether a paper layout is open: its coordinates are paper space's, without a CRS. */
   protected readonly inPaper = computed(() => this.layouts()[this.activeLayout()]?.model === false);
+  private readonly fileTasks = inject(SparkFileTaskDialogService);
+  private readonly uploadSessions = inject(SparkUploadSessionsService);
+  private readonly notifications = inject(SparkSessionNotifications);
+  private readonly lang = inject(SparkLanguageService);
+
+  /**
+   * "Didn't open right?" (PRD §5.28): the report dialog, for a drawing that opened but looks wrong or did not open. The
+   * server keeps no original file, so the dialog asks for it again.
+   */
+  protected async reportFile(): Promise<void> {
+    try {
+      await openReportDialog(this.fileTasks, this.uploadSessions, this.lang, this.error() || null);
+      this.notifications.add(this.lang.t('app.reportSent'), NotificationKind.Success);
+    } catch (error) {
+      if (!(error instanceof SparkFileTaskCancelled)) throw error;
+    }
+  }
   /** The cursor's coordinates, or null while it is off the canvas. */
   readonly coordinates = signal<CursorCoordinates | null>(null, {
     // A frame redraws without the cursor moving: the same numbers change nothing.

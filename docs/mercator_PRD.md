@@ -3748,6 +3748,110 @@ What exists:
 - **In the browser:** the pages and the shell's footer, once the Playwright server is back; "Delete account" on the dev
   account with drawings.
 
+### 5.28 "This file didn't open right": the opt-in report (Stage 1, built 2026-12-03)
+
+Q13 left S4 without real drawings, so real-world quirks (Pythagoras' and others') can only arrive from users. Stage 1
+asks for a report that:
+- sends the file only with the user's explicit consent;
+- deletes it after 30 days;
+- is visible to the app's administrator only.
+
+What exists:
+- **Upload sessions** (D34, §5.15) carry a file of any size in parts, with retries and progress. A handler decides
+  where the parts go.
+- **`IExpiring`** (Spark, SeoTester's X1): Spark stamps `@expires` from the property on every store, hides an expired
+  document from every read path at once, and RavenDB deletes it, attachments included, at its next sweep.
+- **The file-task dialog** (§5.26) chooses a file and runs a task with its progress and Cancel.
+- **The original file is not kept:** an import stores the converted drawing, not the DWG or DXF (§5.27's policy says
+  so). So the report asks for the file again.
+
+**Decided (mine; the owner is away and asked me to go on):**
+- **A report is an `ImportReport` document with the file as its attachments,** one per part (`part-000001`, …), in
+  order. Its fields: the file's name and size, the user's note, the import's error when there was one, who reported it
+  and when, and whether the upload completed.
+  - The parts go through an upload session of kind `mercator.report`, so a report has no size cap, as a drawing has
+    none (D33). Each part is written as an attachment as it streams (`PutAttachmentOperation`), never buffered: a part
+    can be any size.
+  - A retried part replaces its attachment under the same name. The commit checks the parts are `1..n` with the
+    declared total, then marks the report complete.
+  - An abort, or the sweeper after an hour idle, deletes the report and its attachments.
+- **30 days through `IExpiring`:** the open sets `ExpiresAtUtc` to now + 30 days, and the model's `expiresAfter` says
+  the same. From that moment no read path shows it. RavenDB deletes it at its next sweep, which on the Community
+  licence can be up to 36 hours later.
+- **The administrator only:** security.json grants Query, Read and Delete on `ImportReport` to the Administrator group,
+  and no one has New or Edit; a report is made only through its session. "Reports" in the menu is the query page.
+  - The file comes from `GET /api/mercator/reports/{key}/file`, for the Administrator group only (anyone else: 404). It
+    streams the parts in order, as an attachment with the file's name.
+  - The detail page links to it through a generic renderer in ng-spark, `download-link`: a string attribute holding a
+    same-origin path renders as a download link.
+- **Consent is a checkbox the user ticks before choosing the file.** The dialog says what is sent and why, that it may
+  hold others' personal data, that the administrator alone sees it, and that it is deleted after 30 days.
+  - Generic part: the file-task dialog (ng-spark) gains `consent` (a checkbox required before the file can be chosen)
+    and `note` (a text box whose value reaches the task).
+- **Two ways in:**
+  - "Report a file" on My drawings: a query action that asks the browser, like Upload (§5.26). It is for a file whose
+    import failed, as the drawing is then deleted.
+  - "Didn't open right?" in the viewer, for a drawing that opened but looks wrong.
+- **At most 3 reports per user at a time** (`Mercator:Quotas:MaxReports`); a fourth is refused until one expires. That
+  is a count, not a size cap: it stops a user filling the server with copies.
+- **An account's reports go with it:** the deletion handler deletes them, and "Download my data" lists them (name,
+  size, note, when, until when), not the file.
+- **The privacy policy names the report:** what it holds, who sees it, the 30 days, and that consent is the basis
+  (GDPR art. 6(1)(a)). The policy is not live yet, so it stays version 1.
+
+**Decided while building (2026-12-03):**
+- **`ImportReport` lives in the app, not `Mercator.Library`.** `IExpiring` is in Spark's abstractions, which the library
+  does not reference (the first build failed on it). SeoTester keeps its expiring `PageResult` in the app too.
+- **A part goes to a temporary file before its attachment is written.** A part shorter than declared then fails in the
+  handler's own copy, where the library answers it with 400. Inside RavenDB's request it would surface as a client
+  error the library does not know. The file is deleted on close, and no part is held in memory.
+- **The download streams each part through `GetAttachmentOperation`,** not a session: a session allows 30 requests, and
+  a file has any number of parts. It answers `Cache-Control: private, no-store`.
+- **The session's target is `report`:** a user sends one report at a time; opening another aborts the first, as the
+  library does for any kind and target.
+- **The note and the error are clipped to 4,000 characters;** the file's name must be 1–255 characters.
+- **`download-link` is one of ng-spark's core renderers,** so an app registers nothing. It translates its text through
+  the language service, not the `t` pipe: `ng-spark/pipes` imports `ng-spark/renderers`, so the pipe would make a cycle.
+  - It links only a path on this site (one leading `/`, no backslash, no control character). Anything else shows as
+    text.
+- **The viewer passes its own error** when the drawing failed to open, and the button shows both when the drawing is
+  open and when it failed. The list's action passes none: the upload's error is gone by then.
+- **The menu's icons:** "File reports" uses `flag`. Registering it showed that `map` and `folder`, the menu's existing
+  icons, were never registered, so the menu showed none; all three are registered now.
+- **The administrator sees the reporter's user id,** not their name or e-mail: enough to find the account in the user
+  administration, without copying personal data into the report.
+
+**Checked:**
+- `ImportReportTests` (4), against a real RavenDB:
+  - **Upload and download:** parts arrive out of order and one twice, then the commit makes the report complete (6
+    bytes). The fields, the download path and the 30-day expiry are set, and a retried commit gets the same answer.
+    The reporter and an anonymous caller get 404 on the download; the administrator gets the parts in order
+    (`AABBBC`) as an attachment named after the file.
+  - **Bad parts and abort:** the part names `0`, `01`, `x` and `1000000` are refused. A missing part, extra parts and a
+    wrong total are refused at the commit. An incomplete report is not downloadable. An abort deletes the report, and a
+    part after it answers `report.gone`.
+  - **The count:** a third report past `MaxReports = 2` is refused with 409 `quota.reports`; another user's reports do
+    not count; an open without a file name is refused.
+  - **The account:** the export's `reports` section lists the report without its file or link; deleting the account
+    deletes its reports and leaves another user's.
+- Mercator.Tests as a whole (the storage benchmark left out): 55 passed and 4 skipped, the skips being the existing
+  opt-in Acad checks (ezdxf's and LibreDWG's audits, the public samples' round trip, S13's million-entity writer). The
+  route snapshot gained `GET /api/mercator/reports/{key}/file`, on the content budget.
+- ng-spark: the file-task dialog's spec (consent, note; 8 tests) and the download-link renderer's spec (4), 12 green.
+- The model synchronized with `expiresAfter`, the sort and the renderer kept. `--spark-synchronize-security` recorded
+  exactly the three new grants.
+- Against the dev host: the Angular build compiled with no errors, and an anonymous `GET /api/mercator/reports/abc/file`
+  answered 404.
+
+**Not done by TDD:** the server's tests were written after the handler, not red first; I noticed only once the handler
+was written. The ng-spark specs were also written with their code.
+
+**Open:**
+- **In the browser** (the Playwright server is disconnected): the dialog's consent and note, a real DWG sent from the
+  list and from the viewer, and the administrator's page with its download link.
+- Mercator's client has no unit-test runner, so `reportPartsOf` and `sendReport` are covered only by the type check and
+  the server's tests.
+
 
 
 

@@ -13,8 +13,11 @@ import {
   signal,
 } from '@angular/core';
 import { DOCUMENT, isPlatformBrowser } from '@angular/common';
+import { FormsModule } from '@angular/forms';
 import { Color } from '@mintplayer/ng-bootstrap';
 import { BsButtonTypeDirective } from '@mintplayer/ng-bootstrap/button-type';
+import { BsCheckboxComponent } from '@mintplayer/ng-bootstrap/checkbox';
+import { BsFormComponent, BsFormControlDirective } from '@mintplayer/ng-bootstrap/form';
 import { BsFileUploadComponent, FileUpload } from '@mintplayer/ng-bootstrap/file-upload';
 import { BsModalComponent, BsModalFooterDirective, BsModalHeaderDirective } from '@mintplayer/ng-bootstrap/modal';
 import { TranslateKeyPipe } from '@mintplayer/ng-spark/pipes';
@@ -27,6 +30,16 @@ export interface SparkFileTaskContext {
   readonly signal: AbortSignal;
   /** Shows the task's phases in the dialog; call it once with the task's `SparkProgress`. */
   progress(progress: SparkProgress): void;
+  /** What the user wrote in the task's {@link SparkFileTask.note} box, trimmed; empty without one. */
+  readonly note: string;
+}
+
+/** A text box above the file input, whose value reaches the task (`context.note`). */
+export interface SparkFileTaskNote {
+  /** The box's label, translated by the caller. */
+  readonly label: string;
+  /** The most characters it takes. */
+  readonly maxLength?: number;
 }
 
 /** A long task on one file the user chooses, such as importing a drawing (docs/mercator_PRD.md §5.26). */
@@ -37,6 +50,13 @@ export interface SparkFileTask<T> {
   readonly message?: string;
   /** The file input's `accept`, e.g. `.dwg,.dxf`. */
   readonly accept?: string;
+  /** A text box for the user's words about the file, such as what went wrong (docs/mercator_PRD.md §5.28). */
+  readonly note?: SparkFileTaskNote;
+  /**
+   * A checkbox the user ticks before the file can be chosen, translated by the caller: the consent to what the task
+   * does with the file, such as sending it to someone (§5.28). Without it the file is chosen at once.
+   */
+  readonly consent?: string;
   /**
    * Runs on the chosen file. Its value answers {@link SparkFileTaskDialogService.open}. A rejection shows its message in
    * the dialog, which stays open for another file; after a cancel it answers {@link SparkFileTaskCancelled}.
@@ -97,6 +117,12 @@ export class SparkFileTaskDialogService {
   readonly error = this.error$.asReadonly();
   /** The chosen file's name while the task runs. */
   readonly fileName = this.fileName$.asReadonly();
+  /** Whether the user ticked the task's consent; the dialog binds it, and a new task starts unticked. */
+  readonly consented = signal(false);
+  /** The task's note box; the dialog binds it, and a new task starts empty. */
+  readonly note = signal('');
+  /** Whether a file can be chosen: no consent is asked, or it was given. */
+  readonly canChoose = computed(() => !this.task()?.consent || this.consented());
 
   constructor() {
     inject(DestroyRef).onDestroy(() => {
@@ -112,20 +138,23 @@ export class SparkFileTaskDialogService {
     this.mount();
     return new Promise<T>((resolve, reject) => {
       this.reset();
+      this.consented.set(false);
+      this.note.set('');
       this.open$.set({ task, resolve: resolve as (value: unknown) => void, reject });
     });
   }
 
-  /** Runs the open task on `file`. */
+  /** Runs the open task on `file`; nothing happens while a consent it asks for is not given. */
   async start(file: File): Promise<void> {
     const open = this.open$();
-    if (!open || this.abort) return;
+    if (!open || this.abort || !this.canChoose()) return;
     const abort = (this.abort = new AbortController());
     this.error$.set(null);
     this.fileName$.set(file.name);
     this.running$.set(true);
+    const note = open.task.note ? this.note().trim() : '';
     try {
-      const value = await open.task.run(file, { signal: abort.signal, progress: progress => this.progress$.set(progress) });
+      const value = await open.task.run(file, { signal: abort.signal, progress: progress => this.progress$.set(progress), note });
       this.close();
       open.resolve(value);
     } catch (error) {
@@ -181,8 +210,8 @@ export class SparkFileTaskDialogService {
 @Component({
   selector: 'spark-file-task-modal',
   imports: [
-    BsModalComponent, BsModalHeaderDirective, BsModalFooterDirective, BsButtonTypeDirective, BsFileUploadComponent,
-    SparkProgressComponent, TranslateKeyPipe,
+    FormsModule, BsModalComponent, BsModalHeaderDirective, BsModalFooterDirective, BsButtonTypeDirective, BsFileUploadComponent,
+    BsCheckboxComponent, BsFormComponent, BsFormControlDirective, SparkProgressComponent, TranslateKeyPipe,
   ],
   template: `
     <bs-modal [open]="isOpen()" (openChange)="!$event && dialog.cancel()" [closeOnBackdrop]="false"
@@ -199,10 +228,23 @@ export class SparkFileTaskDialogService {
               <spark-progress class="mt-2" [progress]="progress" />
             }
           } @else {
-            <bs-file-upload class="spark-file-task-drop" [(files)]="dropped" [accept]="task.accept ?? null" [multiple]="false"
-                            [dropFilesCaption]="'files.drop' | t" [browseFilesCaption]="'files.choose' | t"
-                            [label]="'files.choose' | t" [inputLabel]="'files.choose' | t"
-                            (filesDropped)="chosen($event)" />
+            @if (task.note; as note) {
+              <bs-form class="spark-file-task-note">
+                <label for="spark-file-task-note">{{ note.label }}</label>
+                <textarea id="spark-file-task-note" rows="3" [attr.maxlength]="note.maxLength ?? null"
+                          [ngModel]="dialog.note()" (ngModelChange)="dialog.note.set($event)"></textarea>
+              </bs-form>
+            }
+            @if (task.consent) {
+              <bs-checkbox class="spark-file-task-consent" [type]="'checkbox'" [name]="'sparkFileTaskConsent'"
+                           [ngModel]="dialog.consented()" (ngModelChange)="dialog.consented.set($event)">{{ task.consent }}</bs-checkbox>
+            }
+            @if (dialog.canChoose()) {
+              <bs-file-upload class="spark-file-task-drop" [(files)]="dropped" [accept]="task.accept ?? null" [multiple]="false"
+                              [dropFilesCaption]="'files.drop' | t" [browseFilesCaption]="'files.choose' | t"
+                              [label]="'files.choose' | t" [inputLabel]="'files.choose' | t"
+                              (filesDropped)="chosen($event)" />
+            }
           }
           @if (dialog.error(); as error) {
             <div class="small text-danger mt-2 spark-file-task-error" role="alert">{{ error }}</div>

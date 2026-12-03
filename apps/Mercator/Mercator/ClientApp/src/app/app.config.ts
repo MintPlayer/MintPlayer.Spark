@@ -11,6 +11,7 @@ import { withServiceWorker } from '@mintplayer/ng-spark/pwa';
 import { routes } from './app.routes';
 import { provideAppIcons } from './icons';
 import { uploadDrawingMethod } from './import/upload-drawing';
+import { reportFileMethod } from './import/report-file';
 import { provideDrawingCacheScope } from './drawing-cache-scope';
 
 export const appConfig: ApplicationConfig = {
@@ -28,8 +29,9 @@ export const appConfig: ApplicationConfig = {
       // Own accounts plus the external logins (D15).
       withAuth(),
       withClientOperations(),
-      // Upload on My drawings (PRD §5.26): the browser makes and imports the drawing.
-      withClientMethods(uploadDrawingMethod()),
+      // Upload on My drawings (PRD §5.26): the browser makes and imports the drawing. Report a file (§5.28): the
+      // browser asks for consent, a note and the file, and sends it.
+      withClientMethods({ ...uploadDrawingMethod(), ...reportFileMethod() }),
     ),
     provideZonelessChangeDetection(),
     provideAppIcons(),

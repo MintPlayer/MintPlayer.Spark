@@ -17,6 +17,12 @@ public sealed class MercatorQuotas
     public long MaxStorageBytes { get; set; } = 500L * 1024 * 1024;
 
     /// <summary>
+    /// "Didn't open right" reports per user at a time (§5.28): a count, not a size cap, so that a user cannot fill the
+    /// server with copies. A report counts until it expires (30 days) or the administrator deletes it.
+    /// </summary>
+    public int MaxReports { get; set; } = 3;
+
+    /// <summary>
     /// One cell's records once decompressed. The server checks each cell's gzip as it streams, and the saves merge a cell
     /// as it streams, so this bounds the work a cell costs, not memory.
     /// </summary>

@@ -1,6 +1,7 @@
 import { inject, InjectionToken, Type } from '@angular/core';
 import { sparkFeature, SparkFeature, SparkFeatureOrder } from '@mintplayer/ng-spark';
 import { SparkParagraphRendererComponent } from './paragraph-renderer.component';
+import { SparkDownloadLinkRendererComponent } from './download-link-renderer.component';
 
 export interface SparkAttributeRendererRegistration {
   /** The renderer name (must match attr.renderer in model JSON) */
@@ -88,6 +89,7 @@ export function resolveAttributeRenderer(
  */
 export const sparkCoreRenderers: readonly SparkAttributeRendererRegistration[] = [
   { name: 'paragraph', detailComponent: SparkParagraphRendererComponent, fullWidth: true },
+  { name: 'download-link', detailComponent: SparkDownloadLinkRendererComponent, columnComponent: SparkDownloadLinkRendererComponent },
 ];
 
 /** Multi-provider: one renderer list per `withAttributeRenderers(...)` (and `withScoreRenderers(...)`) listing. */

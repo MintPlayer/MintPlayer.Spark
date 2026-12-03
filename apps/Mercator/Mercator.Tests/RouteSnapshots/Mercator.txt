@@ -8,6 +8,7 @@ PATCH /api/mercator/drawings/{key}/content | antiforgery=required | rate-limit=p
 GET /api/mercator/drawings/{key}/live
 PUT /api/mercator/drawings/{key}/meta | antiforgery=required | rate-limit=policy:mercator-save
 GET /api/mercator/drawings/{key}/rasters/{generation}/{raster}/{image} | rate-limit=budget:mercator-content
+GET /api/mercator/reports/{key}/file | rate-limit=budget:mercator-content
 * /health | allow-anonymous
 GET /privacy
 GET /spark

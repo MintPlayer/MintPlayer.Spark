@@ -21,6 +21,9 @@ public sealed partial class MercatorAccountDeletionHandler : ISparkAccountDeleti
 
     public async Task OnDeletingAccountAsync(ISparkAccount account, CancellationToken cancellationToken)
     {
+        // The account's "didn't open right" reports and their files go too (§5.28).
+        await ImportReportService.DeleteAllOfAsync(store, account.Id, cancellationToken);
+
         var ids = await MercatorAccountData.DrawingIdsAsync(store, account.Id, cancellationToken);
         foreach (var id in ids)
             await drawings.DeleteContentAsync(id, cancellationToken);
@@ -56,6 +59,28 @@ public sealed partial class MercatorPersonalData : ISparkPersonalDataContributor
                 createdAt = d.CreatedAt,
                 modifiedAt = d.ModifiedAt,
                 link = DrawingService.ViewerPath(d.Id!["Drawings/".Length..]),
+            })
+            .ToList();
+}
+
+/// <summary>The account's "didn't open right" reports in "Download my data" (§5.28): what each is, not the file.</summary>
+public sealed partial class MercatorReportsPersonalData : ISparkPersonalDataContributor
+{
+    [Inject] private readonly IDocumentStore store;
+
+    public string Name => "reports";
+
+    public async Task<object?> GetPersonalDataAsync(ISparkAccount account, CancellationToken cancellationToken)
+        => (await ImportReportService.OfAsync(store, account.Id, cancellationToken))
+            .Select(r => new
+            {
+                fileName = r.FileName,
+                fileBytes = r.FileBytes,
+                note = r.Note,
+                error = r.Error,
+                complete = r.Complete,
+                reportedAt = r.ReportedAtUtc,
+                expiresAt = r.ExpiresAtUtc,
             })
             .ToList();
 }

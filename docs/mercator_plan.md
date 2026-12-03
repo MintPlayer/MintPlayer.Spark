@@ -1000,10 +1000,20 @@ on master: #730 (Stage 0), then #732 (Stage 1); a later stage joins it on top (P
     the `SparkLegalPage` writer with `LanguageFor` and `Result`, the production warning).
   - Tests: `DrawingServiceTests` 44, `MercatorLegalPagesTests` 5, Spark's `SparkLegalPageTests` 3, the route snapshot
     (+3 GETs). The empty-nav defect was caught red.
+- ~~**NEXT:**~~
+  - ~~Me: the "didn't open right" report (Q13);~~ (done, below) touch and the loupe (D5); the E2E host; deployment.
+- **2026-12-03, "This file didn't open right" (PRD §5.28):** an `ImportReport` holds the file as its attachments, one
+  per part, sent through an upload session of kind `mercator.report` (no size cap, D33). It expires after 30 days
+  (`IExpiring`); only the Administrator group queries, reads, deletes and downloads it; at most 3 per user at a time.
+  - Two ways in: "Report a file" on My drawings (a query action asking the browser) and "Didn't open right?" in the
+    viewer. The dialog asks for consent before the file can be chosen, and for a note.
+  - Generic parts into ng-spark: the file-task dialog's `consent` and `note`; the core `download-link` renderer.
+  - An account's reports go with it, and "Download my data" lists them; the privacy policy names them.
+  - Tests: `ImportReportTests` 4, Mercator.Tests 55 green; ng-spark specs 12. Written with the code, not red first.
 - **NEXT:**
-  - Me: the "didn't open right" report (Q13); touch and the loupe (D5); the E2E host; deployment.
-  - The browser checks still open: Cancel mid-import, the caches emptied on an account change, the legal pages and
-    "Delete account" (the Playwright server is disconnected).
+  - Me: touch and the loupe (D5); the E2E host; deployment.
+  - The browser checks still open: Cancel mid-import, the caches emptied on an account change, the legal pages,
+    "Delete account", and the report's dialog and administrator page (the Playwright server is disconnected).
   - The owner: review the legal texts and set `Spark:Legal` on the server; S13 and S14 on a phone.
 
 - **NEXT (2026-12-02, before D33):**
@@ -1389,7 +1399,11 @@ on master: #730 (Stage 0), then #732 (Stage 1); a later stage joins it on top (P
   - [ ] Checked in the browser: the pages, the footer, and "Delete account" with drawings (the Playwright server is
     disconnected).
   - [ ] SeoTester onto `MintPlayer.Spark.Legal` (production; a later step).
-- [ ] Opt-in "this file didn't open right" report: consent, deleted after 30 days, admin only (Q13).
+- [x] Opt-in "this file didn't open right" report: consent, deleted after 30 days, admin only (Q13; PRD §5.28,
+      2026-12-03). Generic parts: the file-task dialog's `consent` and `note`, and the core `download-link` renderer
+      (ng-spark).
+  - [ ] Checked in the browser: the dialog, a real DWG sent from the list and the viewer, the administrator's page
+    (the Playwright server is disconnected).
 - [ ] Touch navigation and the loupe (D5).
 - [ ] E2E host for Mercator with desktop, tablet and phone viewports.
 - [ ] Deployment (D26): Dockerfile, compose, workflows, certificate; CLAUDE.md entry for production.

@@ -47,14 +47,19 @@ builder.Services.AddSpark(builder.Configuration, spark =>
     spark.AddHistory();
 
     // D34: an import is an upload session; batches of cells and head chunks, then one commit (§5.14, §5.15).
-    spark.AddUploadSessions(sessions => sessions.AddHandler<DrawingUploadHandler>());
+    // §5.28: a "didn't open right" report's file arrives the same way, into the report's attachments.
+    spark.AddUploadSessions(sessions => sessions
+        .AddHandler<DrawingUploadHandler>()
+        .AddHandler<ImportReportUploadHandler>());
 });
 
 builder.Services.AddScoped<MercatorAccess>();
 builder.Services.AddScoped<DrawingService>();
+builder.Services.AddScoped<ImportReportService>();
 // Deleting an account deletes its drawings, and "Download my data" lists them (D26, PRD §5.27).
 builder.Services.AddScoped<ISparkAccountDeletionHandler, MercatorAccountDeletionHandler>();
 builder.Services.AddScoped<ISparkPersonalDataContributor, MercatorPersonalData>();
+builder.Services.AddScoped<ISparkPersonalDataContributor, MercatorReportsPersonalData>();
 builder.Services.AddSingleton<DrawingChannels>();
 builder.Services.Configure<MercatorQuotas>(builder.Configuration.GetSection("Mercator:Quotas"));
 builder.Services.AddMercatorRateLimits(builder.Configuration);
