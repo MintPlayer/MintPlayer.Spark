@@ -22,48 +22,21 @@ internal sealed record OpenUploadSessionInput(string? Kind, string? Target, Json
 
 internal sealed record CommitUploadSessionInput(JsonElement Data);
 
-internal static class UploadSessionHttp
-{
-    /// <summary>A JSON body, or the default when it is empty; null when it is not JSON.</summary>
-    public static async Task<(bool Ok, T? Value)> ReadAsync<T>(HttpRequest request, CancellationToken cancellationToken)
-    {
-        if (request.ContentLength == 0) return (true, default);
-        try
-        {
-            return (true, await request.ReadFromJsonAsync<T>(JsonSerializerOptions.Web, cancellationToken));
-        }
-        catch (JsonException)
-        {
-            return (false, default);
-        }
-        catch (InvalidOperationException)
-        {
-            // Not a JSON content type.
-            return (false, default);
-        }
-    }
-
-    public static IResult NotJson() => TypedResults.Json(new { error = "Send the request as JSON.", code = "session.format" }, statusCode: StatusCodes.Status400BadRequest);
-}
-
-/// <summary><c>POST /spark/files/sessions</c>: opens a session for the signed-in user: <c>{ kind, target, data }</c>.</summary>
+/// <summary>
+/// <c>POST /spark/files/sessions</c>: opens a session for the signed-in user: <c>{ kind, target, data }</c>. Typed binding,
+/// as the other Files endpoints; a body it cannot bind gets the framework's 400.
+/// </summary>
 [MemberOf<UploadSessionsGroup>]
-internal sealed partial class OpenUploadSession : IEndpoint
+internal sealed partial class OpenUploadSession : IPostEndpoint<OpenUploadSessionInput>
 {
     public static string Path => "/";
-
-    public static IEnumerable<string> Methods => ["POST"];
 
     static void IEndpointBase.Configure(RouteHandlerBuilder builder, IServiceProvider services) => FilesHttp.RequireAntiforgery(builder);
 
     [Inject] private readonly UploadSessionService sessions;
 
-    public async Task<IResult> HandleAsync(HttpContext httpContext)
-    {
-        var (ok, input) = await UploadSessionHttp.ReadAsync<OpenUploadSessionInput>(httpContext.Request, httpContext.RequestAborted);
-        if (!ok) return UploadSessionHttp.NotJson();
-        return await sessions.OpenAsync(input?.Kind, input?.Target, input?.Data ?? default, httpContext.RequestAborted);
-    }
+    public override Task<IResult> HandleAsync(OpenUploadSessionInput request, CancellationToken cancellationToken)
+        => sessions.OpenAsync(request.Kind, request.Target, request.Data, cancellationToken);
 }
 
 /// <summary>
@@ -97,11 +70,9 @@ internal sealed partial class ReceiveUploadParts : IEndpoint
 
 /// <summary><c>POST /spark/files/sessions/{session}/commit</c>: <c>{ data }</c> to the handler's commit.</summary>
 [MemberOf<UploadSessionsGroup>]
-internal sealed partial class CommitUploadSession : IEndpoint
+internal sealed partial class CommitUploadSession : IPostEndpoint<CommitUploadSessionInput>
 {
     public static string Path => "/{session}/commit";
-
-    public static IEnumerable<string> Methods => ["POST"];
 
     static void IEndpointBase.Configure(RouteHandlerBuilder builder, IServiceProvider services) => FilesHttp.RequireAntiforgery(builder);
 
@@ -109,12 +80,8 @@ internal sealed partial class CommitUploadSession : IEndpoint
 
     [Inject] private readonly UploadSessionService sessions;
 
-    public async Task<IResult> HandleAsync(HttpContext httpContext)
-    {
-        var (ok, input) = await UploadSessionHttp.ReadAsync<CommitUploadSessionInput>(httpContext.Request, httpContext.RequestAborted);
-        if (!ok) return UploadSessionHttp.NotJson();
-        return await sessions.CommitAsync(Session, input?.Data ?? default, httpContext.RequestAborted);
-    }
+    public override Task<IResult> HandleAsync(CommitUploadSessionInput request, CancellationToken cancellationToken)
+        => sessions.CommitAsync(Session, request.Data, cancellationToken);
 }
 
 /// <summary><c>DELETE /spark/files/sessions/{session}</c>: aborts the session; its handler drops what its parts stored.</summary>

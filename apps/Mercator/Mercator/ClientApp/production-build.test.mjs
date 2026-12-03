@@ -16,8 +16,9 @@ function scripts() {
 }
 
 test('the production build keeps its route paths as strings, so the check below can see them', () => {
-  // The control: the editor's route is in the build, written as the lab's would be.
-  assert.ok(scripts().some(({ text }) => /["'`]d\/:key["'`]/.test(text)), 'the editor route "d/:key" is in no script');
+  // The control: the editor's route is in the build, written as the lab's would be. (`d/:id` since §5.26, through
+  // sparkObjectRoute; it was `d/:key`.)
+  assert.ok(scripts().some(({ text }) => /["'`]d\/:id["'`]/.test(text)), 'the editor route "d/:id" is in no script');
 });
 
 test('the production build leaves the lab routes and pages out (D31)', () => {
@@ -32,7 +33,7 @@ test('the production build emits no script that nothing loads', () => {
   // with nothing to load them. tsconfig.app.production.json compiles only what main.ts reaches.
   const all = scripts();
   const index = readFileSync(join(browser, 'index.html'), 'utf8');
-  // Angular's service worker and its fallbacks: a registration loads them, not a script. (Mercator registers none: D5.)
+  // Angular's service worker and its fallbacks: a registration loads them, not a script (withServiceWorker in app.config).
   const unloaded = new Set(['ngsw-worker.js', 'safety-worker.js', 'worker-basic.min.js']);
   const orphans = all
     .filter(({ file }) => !unloaded.has(file))

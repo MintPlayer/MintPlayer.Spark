@@ -37,7 +37,6 @@ import {
   crossesBd72,
   crsKnown,
   crsName,
-  loadBd72Grid,
   measureReadout,
   secondCoordinates,
   secondCrsChoices,
@@ -47,6 +46,7 @@ import {
   type ReadoutRow,
   type Vec2,
 } from '@mintplayer/mercator-core';
+import { loadBd72Grid } from '@mintplayer/mercator-core/bd72-grid';
 import { layerFilter, MeasureTool, SNAP_GLYPHS, SnapCellSet, type MeasureContext, type SnapKind } from '@mintplayer/mercator-snap';
 import { Color } from '@mintplayer/ng-bootstrap';
 import { BsButtonTypeDirective } from '@mintplayer/ng-bootstrap/button-type';

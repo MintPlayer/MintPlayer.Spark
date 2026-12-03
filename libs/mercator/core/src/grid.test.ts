@@ -2,7 +2,8 @@ import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import reference from './fixtures/bd72-etrs89-grid.json';
 import type { Vec2 } from './geometry';
-import { approximate, BD72_GRID_FILE, bd72GridLoaded, crossesBd72, ETRS89, loadBd72Grid, transform, transformPoint } from './transforms';
+import { loadBd72Grid } from './bd72-grid';
+import { approximate, BD72_GRID_FILE, bd72GridLoaded, crossesBd72, ETRS89, transform, transformPoint } from './transforms';
 
 /**
  * D20 with NGI's grid (PRD §5.25): Lambert 72 to Lambert 2008 through `be_ign_bd72lb72_etrs89lb08.tif`, read by

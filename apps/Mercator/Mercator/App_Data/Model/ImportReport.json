@@ -1,5 +1,5 @@
 {
-  "$schema": "https://schemas.spark.mintplayer.com/v15/model.schema.json",
+  "$schema": "../../../../../schemas/model.schema.json",
   "persistentObject": {
     "id": "b2b921c5-c2e0-4a0d-992d-e6eb9d3adafa",
     "name": "ImportReport",

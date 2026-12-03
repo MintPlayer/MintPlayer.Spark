@@ -105,14 +105,12 @@ export function bd72GridLoaded(): boolean {
 }
 
 /**
- * Reads NGI's grid from its GeoTIFF's bytes, through geotiff.js; from then on BD72 ↔ ETRS89 goes through it within its
- * area, as PROJ's transformation does (S6: within 0.064 mm). geotiff.js is imported here, on first use, so a page that
- * never transforms never loads it.
+ * Takes NGI's grid, already opened by geotiff.js; from then on BD72 ↔ ETRS89 goes through it within its area, as PROJ's
+ * transformation does (S6: within 0.064 mm). `loadBd72Grid` (`@mintplayer/mercator-core/bd72-grid`) opens it from the
+ * file's bytes.
  */
-export async function loadBd72Grid(bytes: ArrayBuffer): Promise<void> {
+export async function applyBd72Grid(tiff: Parameters<typeof proj4.nadgrid>[1]): Promise<void> {
   register();
-  const { fromArrayBuffer } = await import('geotiff');
-  const tiff = await fromArrayBuffer(bytes);
   const grid = await proj4.nadgrid(BD72_GRID, tiff).ready;
   // proj4 holds a subgrid's corner in radians with longitude positive westward (its NTv2 convention).
   const toDegrees = 180 / Math.PI;

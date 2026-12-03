@@ -1049,6 +1049,14 @@ on master: #730 (Stage 0), then #732 (Stage 1); a later stage joins it on top (P
     no longer committed, every image's generate restored Polyglot from GitHub Packages, which gives 401 without a token.
     `tools/polyglot-generate.mjs` now restores from nuget.org alone when there is no token. Red, then green, locally;
     PRD §5.31.
+  - **The pull-request run on the same push:** the Mercator E2E class is green on CI. Five other defects had piled up
+    on the branch, unread, and each is fixed at its cause (PRD §5.31):
+    - Mercator registers the service worker and keeps `/connect/**` off it (the repo's PWA guard);
+    - the production-build test's control follows the `d/:id` route;
+    - geotiff's loader is its own entry point, so the viewer's worker no longer emits an orphan chunk;
+    - the upload-session endpoints use typed binding;
+    - `ImportReport.json` points at the local schema;
+    - ng-spark's coverage leaves out the gitignored GS1 twin.
   - Nothing ran on the VPS: the owner's six steps (DNS, database, certificate, `.env`, merge, package visibility) are in
     the PRD.
   - **Owner, open:** a cap on the total disk before sign-up is opened widely (500 MB per account, on a shared disk).
@@ -1456,7 +1464,8 @@ on master: #730 (Stage 0), then #732 (Stage 1); a later stage joins it on top (P
       the loupe, one pointer path in `libs/mercator/render` (SC takes it over; owner to confirm).
   - [ ] Checked on a real phone and tablet, and the loupe seen in a browser.
 - [x] E2E host for Mercator with desktop, tablet and phone viewports (PRD §5.30, 2026-12-03).
-  - [ ] Green on CI (Linux, the last E2E shard until the shard weights are regenerated).
+  - [x] Green on CI (Linux, shard 2 of 2; run 47041542557, 2026-12-03).
+  - [ ] The whole pull-request run green: five other defects found on that run and fixed (PRD §5.31).
 - [x] Deployment (D26): Dockerfile, compose, workflows, certificate; CLAUDE.md entry for production (PRD §5.31,
       2026-12-03).
   - [ ] The image built by `mercator-image-check` (failed on the first push: the Polyglot restore, fixed; PRD §5.31).

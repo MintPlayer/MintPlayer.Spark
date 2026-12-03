@@ -3051,7 +3051,8 @@ D31: the lab pages exist in dev builds only.
 
 **Found on the way:** the production configuration builds Angular's service worker (`serviceWorker`, from the
 template), but nothing registers it, and D5 keeps Mercator online only. It is harmless while unregistered. The test
-exempts its files rather than drop the option, which is not D31's to decide.
+exempts its files rather than drop the option, which is not D31's to decide. *Decided 2026-12-03 (§5.31):* the
+repo's PWA guard requires every app to register it, so Mercator now does, and it still caches no data.
 
 ### 5.21 Layers (Stage 1, built 2026-12-03)
 
@@ -4143,6 +4144,48 @@ before this pull request reaches master, and the owner's server steps below come
   - Before the fix, the CAD generate failed with the image's 401.
   - After it, both generates restored from nuget.org and wrote their twins, and the script left no temporary file.
   - Afterwards the two projects were restored normally again.
+
+**The pull-request run on the same push (47041542557): E2E green, five other defects.** Every pull-request run of
+this branch in the list (15, back to 2026-12-02 23:53) had failed or been cancelled. The defects had piled up because
+the work went on without reading them. Each is fixed at its cause:
+- **The Mercator E2E class is green on CI** (§5.30). It ran in shard 2 (`mercator-host-E2E-…--e2e-2`), and both
+  shards passed.
+- **`verify-ngsw-config` (build + verify): Mercator broke the repo's PWA rule (#464 D8)** in two ways.
+  - Its `navigationUrls` lacked `!/connect/**`.
+  - `app.config.ts` never called `withServiceWorker()`, although the production build emits the worker. §5.20 had
+    noted this and left it.
+  - **Decision (mine):** register the worker, as every other app does. D5's "online only" rules out offline
+    editing, not a registered worker. With no data groups, the worker caches only the app's own files. Drawings and
+    every `/spark` call still go to the network.
+  - It registers in production builds only (`!isDevMode()`), so the dev host and the lab are unchanged.
+  - Checked: the guard passes 61 of 61 locally.
+- **`production-build.test.mjs` (Angular suites)** had two faults.
+  - The control still looked for the editor route `d/:key`. §5.26 renamed it `d/:id` (through `sparkObjectRoute`).
+  - **An orphan chunk, `chunk-EVKOMPGJ.js` (306 kB), was geotiff.js.**
+    - `loadBd72Grid` (§5.25) did `import('geotiff')` inside `transforms.ts`, which the package's index re-exports.
+    - mercator-snap imports that index, and the viewer's worker imports mercator-snap.
+    - The worker's bundle tree-shakes the call away, but the bundler still emits the dynamic import's chunk, with
+      nothing to load it. The test was written for exactly this (§5.20).
+    - **Fix:** the loader is its own entry point, `@mintplayer/mercator-core/bd72-grid` (`bd72-grid.ts`), outside the
+      index. `transforms.ts` keeps the grid state and gets `applyBd72Grid(tiff)`. Only the viewer component imports
+      the loader.
+    - Reproduced locally, with the same chunk name and size as on CI; the control passed once its route was
+      corrected.
+- **`EndpointConventionsTests` (Spark.Tests 4/4):** `UploadSessionHttp` (D34, `b220fc603`) read the open and
+  commit bodies by hand (R1, `ReadFromJsonAsync`) and returned its own 400 from a static class (R2).
+  - CI reported only R2. Locally, exempting the class under R2 exposed R1 as well.
+  - **Fix: typed binding.** Open and commit are `IPostEndpoint<OpenUploadSessionInput>` and
+    `IPostEndpoint<CommitUploadSessionInput>`, as `PrepareFileUploads` and `CommitFileUploads` already are.
+  - The hand-read helper is gone, and with it its `session.format` 400. A body that doesn't bind now gets the
+    framework's 400, as the other Files endpoints do. No client or test used that code: the client always sends
+    JSON.
+  - The paths and methods are unchanged, so the route snapshot and the CSRF surface are too.
+- **`SparkSchemaGeneratorTests` (Spark.Tests 3/4):** `ImportReport.json` (§5.28) pointed at the hosted schema
+  URL. Synchronize writes that URL into a new file, and the repo's rule is the local path
+  (`docs/guide-json-schemas.md`). `$schema` is not part of the model hash, so `modelHashes.json` is unchanged.
+- **The coverage upload:** ng-spark's report named the six files of the GS1 twin. They have been gitignored since
+  `ea917de36`, so `verify-coverage-paths` refused them. ng-spark's vitest coverage now excludes `scanning/src/gs1`;
+  its coverage is the `.pg` source's, measured on the C# side.
 
 **Open (the owner):**
 - **The disk.** Sign-up is open (D26), and each account may store 500 MB (D29). The VPS's disk is shared, and a full
