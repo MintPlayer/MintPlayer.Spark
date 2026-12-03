@@ -5744,8 +5744,16 @@ The margins are twice the tolerance, and the test is plain arithmetic, `arcOf`'s
 | −0.4 (outward) | 0.825 s (0.73–1.26) / 0.695 s | 0.72 s (0.60–1.01) / 0.47 s |
 | +0.4 (inward) | 0.565 s (0.47–0.63) / 0.42 s | 0.505 s (0.49–0.57) / 0.415 s |
 
-**Open:** "well under a second" holds warm, and for a typical cold run (0.6–0.7 s). A cold outward offset still
-reaches a second when the machine is busy. What remains has no single hotspot:
+**Open: the design's own measure, the test's timing under vitest, is not yet "well under a second".**
+- `box-index.test.ts`'s 10⁵ test (outward, cold, in vitest's module runner) logs 0.88, 0.96 and 1.02 s in three runs.
+  It was 1.33 s before the joint test (§5.47 above).
+- In plain Node, a typical cold run takes 0.6–0.7 s and a warm one 0.47 s. Vitest's module runner makes every call
+  across modules in the hot loops slower.
+- The piece count cannot drop without changing results. Each of the 10⁵ corners gets a round join 25 µm long, which is
+  still longer than the tolerance, so the path has 191,168 pieces. Replacing those joins is a change to the results
+  (AutoCAD's OFFSETGAPTYPE 1 keeps arcs), so it is the owner's call, not a speed-up.
+
+What remains has no single hotspot:
 - garbage collection, 18 %;
 - the box grid's build, pairs and queries, 24 % together;
 - the joint test, 6 %;
