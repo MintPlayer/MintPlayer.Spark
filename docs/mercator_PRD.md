@@ -5156,6 +5156,34 @@ only primitives, so the worker answers from the real entities and does the edits
   the destinations take the source's general properties (layer, colour, linetype, linetype scale, lineweight,
   transparency, thickness) through the same `properties` modification. `Settings` (which properties travel) is open.
 
+**Built, M6 (2026-12-03, by a worktree agent; merged, not yet built or E2E-tested):**
+- **`mercator-snap`:**
+  - `grips.ts`: `entityGrips`, `findGrip`, `gripEdit` (STRETCH), `GripMove`, `GRIP_OBJECT_LIMIT`.
+  - `properties.ts`: `selectionProperties`, `currentProperties`, `applyProperties`, `generalChanges`, `matchesQuery`,
+    `quickSelectProperties`, `QUICK_SELECT_TYPES`, and the colour, lineweight and transparency parsers.
+  - `grip-commands.ts`: `gripCommand` runs M5b's MOVE/ROTATE/SCALE/MIRROR unchanged, through an `io` that presets the
+    hot grip as the base point.
+  - `selection-commands.ts`: QSELECT and MATCHPROP (`MA`).
+  - `Modification` gains `grip`, `properties` and `match`. A `dialog` request with `session.submit`, `select`'s `single`
+    and `fresh`, `host.quickSelect`, `SelectionSet.apply`.
+- **The app:**
+  - the worker's `grips`, `properties` and `quickSelect` requests and `changeEntities`;
+  - the grips in the overlay (cold, hover, hot), the hot-grip modes (Shift collects, Space or Enter cycles, `X` exits);
+  - `properties-panel.component` (PR, Ctrl+1, a toolbar toggle) and `quick-select.component`;
+  - the `sliders` icon and 79 strings.
+- **Differs from the design:**
+  - MATCHPROP sends `{ kind: 'match', source }`; the worker reads the source itself.
+  - With nothing selected, the panel's current properties are read-only: changing them changes the header, which has
+    no undoable path yet.
+  - QSELECT lists the supported types, not the types present.
+  - Text style, justification and linetype scale are read-only.
+  - STRETCH's preview is a band from the base point.
+  - The grips and rows are asked for again after every `edited`.
+- **Tests:** `grips.test.ts` 27 and `properties.test.ts` 24, red first. `grip-commands.test.ts` and
+  `selection-commands.test.ts`, 20, not red first. The snap library ran 140 green, 1 skipped.
+- **Open:** the grip prompt's `Undo`, MATCHPROP's `Settings`; the native `<select>` elements in the panel and dialog
+  need checking against the ng-bootstrap rule at the build.
+
 ### 5.39 Input: object-snap settings, polar tracking, ortho, tracking, the grid and dynamic input (Stage 2, M7, design of 2026-12-03)
 
 **Decided (mine):**
@@ -5381,6 +5409,47 @@ D11 is the owner's (grill Q9); this is its representation, mine.
   Take, Rename, Restore (with a confirmation) and Delete. A generic Angular client for the endpoints is open until
   Iconic needs one.
 - Every new endpoint updates Mercator's route snapshot and the CSRF surface test (§5.36's rule).
+
+**Built, M10 (2026-12-03, by a worktree agent; merged, not yet compiled or tested):**
+- **`libs/editor_hosting/MintPlayer.Spark.EditorHosting`** (in `MintPlayer.Spark.slnx`, a placeholder version, a
+  README):
+  - `EditorSnapshot` (`EditorSnapshots/{key}/{guid}`) and `EditorSnapshotService`.
+  - `IEditorSnapshotContent`, `IEditorSnapshotAccess` (Allowed, Unauthenticated, NotFound, Locked) and an optional
+    `IEditorSnapshotQuota`.
+  - `AddEditorSnapshots` and `MapEditorSnapshots(prefix, configure)`, which map GET and POST
+    `{prefix}/{key}/snapshots`, PUT `/{id}`, POST `/{id}/restore` and DELETE `/{id}`. Changes need antiforgery.
+  - A restore first takes `Before restore yyyy-MM-dd HH:mm`.
+  - The cap is 20 per document (409; a restore at the cap is refused).
+  - A take over the quota is a 413, and its capture is deleted again.
+- **Mercator:**
+  - `Services/MercatorSnapshots.cs` (content, access, quota). A capture copies the chunks, cells and rasters into a
+    `snap-{16 hex}` generation, in batches of 50, with server-side attachment copies; its head is
+    `DrawingContents/{key}/{gen}`.
+  - A restore copies back into a new live generation, raises the version, deletes the old one and publishes
+    `restored`.
+  - `DrawingContent.FrozenPrefix` and `DrawingChannels.PublishRestored`.
+  - `DrawingService`: an import's clean-up keeps frozen generations; deleting a drawing removes its snapshots; the
+    storage counts them.
+  - `Program.cs` maps the routes on `/api/mercator/drawings` with the save rate limit; 5 route-snapshot lines are
+    written by hand.
+  - The front end: `snapshots-dialog.component`, a toolbar button while editing, `openSnapshots` saves first. The
+    session's `whenSaved()` and `restored`; the editor recreates the viewer on `reopen` (`key#n`, no page reload). 2
+    icons and 20 strings.
+- **Differs from the design:**
+  - The library takes RavenDB's `IAsyncDocumentSession`, not Spark's storage-agnostic store (#551): open, for the owner.
+  - Its tests are in `MintPlayer.Spark.Tests/EditorHosting`, not their own project.
+  - The list is newest first.
+  - Take and restore are refused only while another tab holds the lease (as saves are).
+  - A restore checks the quota only for its automatic snapshot.
+  - The CSRF surface test covers framework routes only, so it is unchanged.
+- **Tests written, not yet run:** `EditorSnapshotServiceTests` (12) and `MercatorSnapshotContentTests` (6).
+- **Compile risks the agent named:**
+  - `[Inject]` beside `GeneratedRegex`;
+  - the test driver's `Store`;
+  - the `Attachments.Copy` overload and `StreamResult.Id`;
+  - the endpoint lambdas;
+  - the route snapshot's order.
+- **Open:** `StorageBytesAsync` queries `EditorSnapshots` (auto index) on every save.
 
 ## 6. Scope by stage
 

@@ -1197,6 +1197,18 @@ on master: #730 (Stage 0), then #732 (Stage 1); a later stage joins it on top (P
 - **2026-12-03, M11 merged** (`6b51726ec` → `b46a7f450`; the page's toolbar conflicted with M7's removal of the old
   snaps toggle: the Export button kept, the toggle gone; the imports kept all three components). PRD §5.43 "Built,
   M11". Its worktree started on master too.
+- **2026-12-03, M6 merged** (`913c8f1f8`, `825a45e8b`). Conflicts with M5c, M7 and M11 were all additive and
+  were resolved:
+  - the `Modification` union, the imports, the host's `edgesNear` with `quickSelect`, the worker's modify branches;
+  - the aids' and the grips' clean-up on command end;
+  - the page's dialogs.
+  - M6's own palette line had lost a space, so ours was kept.
+  - M6 re-added the old F3 → `setSnapping` handler, which M7 replaced; it was dropped and only M6's Space branch kept.
+  - Translations were merged by `merge-translations.mjs` in the scratchpad (key union, sorted, format checked;
+    no clashes).
+  - PRD §5.38 "Built, M6". M9 (nodes) started as an agent from `825a45e8b`.
+- **2026-12-03, M10 merged** (`4c4500c48` → `587efa04a`): the icons, the toolbar, the imports and the constructor's
+  effects resolved by union. PRD §5.44 "Built, M10". Its C# has never been compiled.
 - **2026-12-03:** M10 (snapshots, from `1219efc4b`) and M8 (draw order, groups, isolate, in its own
   `organise-commands.ts`) started as agents too, while the owner is away for an hour.
 - **NEXT:**
