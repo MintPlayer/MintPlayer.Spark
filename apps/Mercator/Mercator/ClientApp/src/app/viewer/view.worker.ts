@@ -6,16 +6,25 @@ import {
   draftEntity,
   EditHistory,
   entityRecordHandles,
+  editGroupCommand,
   eraseCommand,
+  groupCommand,
+  groupDictionary,
+  groupsOf,
   HandleSeed,
   headWithSeed,
   newEntitiesCommand,
   ownersOf,
   PartEncoder,
   PartialDocument,
+  referenceKey,
+  reorderCommand,
   replaceCommand,
+  storedClassName,
   transformEntity,
   TransformRefused,
+  ungroupCommand,
+  uniqueGroupName,
   Viewport,
   recordsFromContent,
   exportDrawing,
@@ -63,6 +72,7 @@ import {
   type ViewportView,
 } from '@mintplayer/mercator-render';
 import {
+  annotationKind,
   applyProperties,
   copyPlan,
   currentProperties,
@@ -72,14 +82,19 @@ import {
   generalChanges,
   GRIP_OBJECT_LIMIT,
   gripEdit,
+  HiddenObjects,
   matchesQuery,
+  orderPlaces,
   packSnaps,
   runKernel,
   selectionProperties,
   type KernelOp,
   type KernelOutcome,
   type Modification,
+  type OrderMode,
+  type OrganiseChange,
   type PackedSnaps,
+  type Placed,
   type PropertyChange,
   type PropertyTables,
   type SelectedEntity,
@@ -144,6 +159,10 @@ interface Opened {
   changedCells: Map<string, number>;
   /** The edits, one after another: a modify command fetches its cells, and what comes after it waits. */
   edits: Promise<void>;
+  /** The head's records of the groups and their dictionaries, by handle, as the commands leave them (§5.41). */
+  groupRecords: Map<string, RecordObject>;
+  /** What the session hides: a view state, not saved (§5.41). */
+  hidden: HiddenObjects;
 }
 
 let current: Opened | null = null;
@@ -308,7 +327,11 @@ async function open(key: string, useCache: boolean): Promise<void> {
     cellNumbers: new Map(cells.map((cell, number) => [cell.name, number])),
     changedCells: new Map(),
     edits: Promise.resolve(),
+    groupRecords: new Map([...head.records].filter(([, record]) => record.$t === 'Group' || record.$t === 'CadDictionary')),
+    hidden: new HiddenObjects(),
   };
+  const hiddenObjects = current.hidden;
+  current.builder.hidden = (handle) => hiddenObjects.isHidden(handle);
   atlasPosted = 0;
   post(
     {
@@ -322,6 +345,7 @@ async function open(key: string, useCache: boolean): Promise<void> {
       layers,
       pointSymbol: pointSymbolOf(document.header.pointDisplayMode),
       capPx: atlas.capPx,
+      groups: groupsOf(current.groupRecords),
       stats: {
         indexMs: Math.round(indexMs),
         indexBytes,
@@ -723,7 +747,196 @@ async function answerQuickSelect(view: Opened, request: Extract<ViewRequest, { t
   post({ type: 'quickSelected', seq: request.seq, entities: [...matches].map(([handle, cell]) => ({ handle, cell })) });
 }
 
-const handleKeyOf = (object: { handle: number } | null): string =>(object === null ? '' : object.handle.toString(16).toUpperCase());
+/**
+ * An organising command (§5.41): draw order and groups are commands of the history, saved as any; hide and isolate are a
+ * state of the session, which draws the cells it holds again without what is hidden.
+ */
+async function organise(view: Opened, request: Extract<ViewRequest, { type: 'organise' }>): Promise<void> {
+  const started = performance.now();
+  const change = request.change;
+  if (change.kind === 'hide' || change.kind === 'isolate' || change.kind === 'unisolate') {
+    if (change.kind === 'hide') view.hidden.hide(request.entities.map((entity) => entity.handle));
+    else if (change.kind === 'isolate') view.hidden.isolate(request.entities.map((entity) => entity.handle), view.seed.value);
+    else view.hidden.unisolate();
+    post({ type: 'hidden', state: view.hidden.state() });
+    await postEdited(view, [request.owner], started, request.cells);
+    return;
+  }
+  if (change.kind === 'order') {
+    const found = await takeRecords(view, request.entities);
+    if (change.reference !== undefined) await takeRecords(view, [change.reference]);
+    await reorder(view, request, found, change.mode, change.reference, started);
+    return;
+  }
+  if (change.kind === 'textToFront') {
+    const wanted = new Set(change.annotations);
+    const candidates = new Map<string, number | null>();
+    for (const cell of request.cells) {
+      const name = view.cells[cell]?.name;
+      if (name === undefined || !view.cellVersions.has(name)) continue;
+      for (const [handle, record] of await cellRecordsOf(view, name)) {
+        const kind = annotationKind(String(record.$t));
+        if (kind !== null && wanted.has(kind) && typeof record['$k'] === 'number' && referenceKey(record['owner']) === request.owner) candidates.set(handle, cell);
+      }
+    }
+    // What the session put since is in the edit layer.
+    for (const { handle } of view.builder.placesOf(request.owner, null)) {
+      const entity = view.builder.entity(handle);
+      const kind = entity === null ? null : annotationKind(storedClassName(entity));
+      if (kind !== null && wanted.has(kind)) candidates.set(handle, null);
+    }
+    const found = await takeRecords(view, [...candidates].map(([handle, cell]) => ({ handle, cell })));
+    if (found.length === 0) {
+      post({ type: 'said', message: 'nothingToOrder' });
+      return;
+    }
+    await reorder(view, request, found, 'front', undefined, started);
+    return;
+  }
+  await groups(view, request, change, started);
+}
+
+/** A selected entity's records, taken as a modify command takes them (§5.37), with the cell they came from. */
+async function takeRecords(view: Opened, entities: readonly SelectedEntity[]): Promise<{ entity: Entity; records: [string, RecordObject][]; cell: number | null }[]> {
+  const found: { entity: Entity; records: [string, RecordObject][]; cell: number | null }[] = [];
+  for (const { handle, cell } of entities) {
+    const name = cell !== null ? view.cells[cell]?.name : view.saves.cellOf(handle);
+    const stored = typeof name === 'string' && view.cellVersions.has(name);
+    const entity = view.builder.entityRecords(handle, stored ? { key: name, records: await cellRecordsOf(view, name) } : null);
+    if (entity === null) continue;
+    found.push({ ...entity, cell });
+    if (typeof name !== 'string') continue;
+    const { document } = view.builder.entities([]);
+    const { box, primitives } = importMeasure(entity.entity, measureContextOf(document), new BlockBoxes(), []);
+    for (const [key] of entity.records) {
+      view.saves.loaded(key, key === handle ? { cell: name, entity: true, primitives, box } : { cell: name, entity: false, primitives: 0, box: null });
+    }
+    if (cell !== null) view.changedCells.set(handle, cell);
+  }
+  return found;
+}
+
+/**
+ * Gives entities new places in their block (§5.41), among the entities of the cells they come from, the reference's, the
+ * ones the page draws and the edit layer. The places are numbers the block shares, so a cell's entities are put in the
+ * edit layer at their new place and saved there.
+ */
+async function reorder(
+  view: Opened,
+  request: Extract<ViewRequest, { type: 'organise' }>,
+  found: { entity: Entity; records: [string, RecordObject][]; cell: number | null }[],
+  mode: OrderMode,
+  reference: SelectedEntity | undefined,
+  started: number,
+): Promise<void> {
+  const cells = new Set<number>(request.cells);
+  for (const { cell } of found) if (cell !== null) cells.add(cell);
+  if (reference?.cell !== undefined && reference.cell !== null) cells.add(reference.cell);
+  const siblings = new Map<string, number>();
+  for (const cell of cells) {
+    const name = view.cells[cell]?.name;
+    if (name === undefined || !view.cellVersions.has(name)) continue;
+    for (const { handle, place } of view.builder.placesOf(request.owner, await cellRecordsOf(view, name))) siblings.set(handle, place);
+  }
+  for (const { handle, place } of view.builder.placesOf(request.owner, null)) siblings.set(handle, place);
+  const moving = found.map(({ records }) => records[0][0]);
+  const places = orderPlaces(
+    [...siblings].map(([handle, place]): Placed => ({ handle, place })),
+    moving,
+    mode,
+    reference?.handle,
+  );
+  if (places === null) {
+    post({ type: 'said', message: 'orderImpossible' });
+    return;
+  }
+  const command = reorderCommand(
+    request.name,
+    found.map(({ records }) => ({ handle: records[0][0], record: records[0][1], place: places.get(records[0][0]) ?? Number(records[0][1]['$k']) })),
+  );
+  view.history.record(command);
+  await applyEdit(view, command.operations, ownersOf(command), started);
+}
+
+/** Where a record of the head is saved. */
+const HEAD_PLACE = { cell: null, entity: false, primitives: 0, box: null } as const;
+
+/** GROUP, UNGROUP and GROUPEDIT (§5.41): the group's record and the group dictionary's, both of the head. */
+async function groups(view: Opened, request: Extract<ViewRequest, { type: 'organise' }>, change: Extract<OrganiseChange, { kind: 'group' | 'ungroup' | 'groupEdit' }>, started: number): Promise<void> {
+  const dictionary = groupDictionary(view.groupRecords);
+  if (dictionary === null) {
+    post({ type: 'said', message: 'noGroupDictionary' });
+    return;
+  }
+  const known = groupsOf(view.groupRecords);
+  const member = (found: { entity: Entity; records: [string, RecordObject][] }) => ({ handle: found.records[0][0], className: storedClassName(found.entity) });
+  const taken = (name: string) => known.some((group) => group.name.toUpperCase() === name.toUpperCase());
+  let command: Command;
+  if (change.kind === 'group') {
+    const found = await takeRecords(view, request.entities);
+    if (found.length === 0) return;
+    if (change.name !== '' && taken(change.name)) {
+      post({ type: 'said', message: 'groupExists' });
+      return;
+    }
+    const handle = view.seed.take();
+    view.saves.placed(handle.toString(16).toUpperCase(), HEAD_PLACE);
+    view.saves.loaded(dictionary[0], HEAD_PLACE);
+    command = groupCommand(request.name, dictionary, handle, {
+      name: change.name === '' ? uniqueGroupName(known.map((group) => group.name)) : change.name,
+      description: change.description,
+      selectable: change.selectable,
+      members: found.map(member),
+    });
+  } else {
+    const handles = request.entities.map((entity) => entity.handle);
+    const containing = known.filter((group) => group.members.some((handle) => handles.includes(handle)));
+    if (containing.length === 0) {
+      post({ type: 'said', message: 'noGroup' });
+      return;
+    }
+    view.saves.loaded(dictionary[0], HEAD_PLACE);
+    if (change.kind === 'ungroup') {
+      for (const group of containing) view.saves.loaded(group.handle, HEAD_PLACE);
+      command = ungroupCommand(request.name, dictionary, containing.map((group) => [group.handle, view.groupRecords.get(group.handle)!] as const));
+    } else {
+      // The group all the entities picked belong to, else the first of those any belongs to.
+      const group = containing.find((candidate) => handles.every((handle) => candidate.members.includes(handle))) ?? containing[0];
+      if (change.name !== undefined && change.name !== group.name && taken(change.name)) {
+        post({ type: 'said', message: 'groupExists' });
+        return;
+      }
+      view.saves.loaded(group.handle, HEAD_PLACE);
+      const added = change.add === undefined ? [] : (await takeRecords(view, change.add)).map(member);
+      command = editGroupCommand(request.name, dictionary, [group.handle, view.groupRecords.get(group.handle)!], {
+        ...(added.length > 0 ? { add: added } : {}),
+        ...(change.remove === undefined ? {} : { remove: change.remove.map((entity) => entity.handle) }),
+        ...(change.name === undefined ? {} : { name: change.name }),
+        ...(change.description === undefined ? {} : { description: change.description }),
+        ...(change.selectable === undefined ? {} : { selectable: change.selectable }),
+      });
+    }
+  }
+  view.history.record(command);
+  await applyEdit(view, command.operations, [], started);
+}
+
+/** The head's group records after operations (a command, an undo, a redo), and the page told when the groups changed. */
+function noteGroups(view: Opened, operations: readonly Operation[]): void {
+  let changed = false;
+  for (const operation of operations) {
+    if (operation.op === 'put') {
+      if (operation.record.$t !== 'Group' && operation.record.$t !== 'CadDictionary') continue;
+      view.groupRecords.set(operation.handle, operation.record);
+      changed = true;
+    } else if (view.groupRecords.delete(operation.handle)) {
+      changed = true;
+    }
+  }
+  if (changed) post({ type: 'groups', groups: groupsOf(view.groupRecords) });
+}
+
+const handleKeyOf = (object: { handle: number } | null): string => (object === null ? '' : object.handle.toString(16).toUpperCase());
 
 /** Operations a command, an undo or a redo applied: into the edit layer and the saves, then drawn again (§5.33, §5.37). */
 async function applyEdit(
@@ -735,6 +948,7 @@ async function applyEdit(
   said: readonly string[] = [],
 ): Promise<void> {
   view.builder.apply(operations);
+  noteGroups(view, operations);
   // Each entity put is measured again: a transform, or its undo, moved it, and the save redraws the rasters over the
   // box it had and the new one (M5b). A new entity's or an erase's undo's box is the one its place has.
   let context: DrawContext | null = null;
@@ -1137,12 +1351,12 @@ addEventListener('message', async ({ data }: MessageEvent<ViewRequest>) => {
     }
     return;
   }
-  if (data.type === 'draw' || data.type === 'undo' || data.type === 'redo' || data.type === 'remote' || data.type === 'modify') {
+  if (data.type === 'draw' || data.type === 'undo' || data.type === 'redo' || data.type === 'remote' || data.type === 'modify' || data.type === 'organise') {
     if (current === null) return;
     const view = current;
     // In the order they came: a modify command awaits its cells, and an undo after it undoes it.
     view.edits = view.edits
-      .then(() => (data.type === 'remote' ? applyRemote(view, data.save) : data.type === 'modify' ? modify(view, data) : edit(view, data)))
+      .then(() => (data.type === 'remote' ? applyRemote(view, data.save) : data.type === 'modify' ? modify(view, data) : data.type === 'organise' ? organise(view, data) : edit(view, data)))
       .catch((error: unknown) => post({ type: 'failed', message: error instanceof Error ? error.message : String(error), fatal: false, throttled: false }));
     return;
   }

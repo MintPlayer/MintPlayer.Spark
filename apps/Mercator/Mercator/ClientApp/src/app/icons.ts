@@ -7,7 +7,9 @@ import arrowsMove from 'bootstrap-icons/icons/arrows-move.svg';
 import bookmark from 'bootstrap-icons/icons/bookmark.svg';
 import boundingBox from 'bootstrap-icons/icons/bounding-box.svg';
 import clockHistory from 'bootstrap-icons/icons/clock-history.svg';
+import collection from 'bootstrap-icons/icons/collection.svg';
 import download from 'bootstrap-icons/icons/download.svg';
+import eyeSlash from 'bootstrap-icons/icons/eye-slash.svg';
 import flag from 'bootstrap-icons/icons/flag.svg';
 import folder from 'bootstrap-icons/icons/folder.svg';
 import map from 'bootstrap-icons/icons/map.svg';
@@ -56,6 +58,9 @@ const APP_ICONS: Record<string, string> = {
   // Snapshots (§5.44): the toolbar's entry and the dialog's delete.
   'clock-history': clockHistory,
   'trash': trash,
+  // Groups and hidden objects (§5.41): the group selection toggle, and showing what was hidden again.
+  'collection': collection,
+  'eye-slash': eyeSlash,
   // The library (§5.26): Upload on My drawings.
   'upload': upload,
   // The menu (programUnits.json): its group, My drawings, and the administrator's file reports (§5.28).

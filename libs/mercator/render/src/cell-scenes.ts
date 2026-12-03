@@ -90,7 +90,10 @@ export class CellSceneBuilder {
       this.timings.blocksMs = performance.now() - at;
       at = performance.now();
       const edited: [string, RecordObject][] = [];
-      for (const [handle, record] of this.edits) if (record !== null) edited.push([handle, record]);
+      // A head record the session changed (a group, §5.41) is loaded with the head already: drawing needs no other version.
+      for (const [handle, record] of this.edits) {
+        if (record !== null && !(typeof record['$k'] !== 'number' && this.partial.isLoaded(handle))) edited.push([handle, record]);
+      }
       this.partial.load(edited);
     }
     const partial = this.partial;

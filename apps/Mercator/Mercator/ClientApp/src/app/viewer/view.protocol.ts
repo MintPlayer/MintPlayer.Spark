@@ -1,6 +1,6 @@
-import type { Draft, DrawingContent, ExportOptions } from '@mintplayer/mercator-cad';
+import type { Draft, DrawingContent, ExportOptions, GroupInfo } from '@mintplayer/mercator-cad';
 import type { LayerState, LayoutTab, NamedView, PointSymbol, RasterCell, RemoteSave, SaveBatch, Tile, ViewportView } from '@mintplayer/mercator-render';
-import type { Grip, Modification, PackedSnaps, PropertyRow, QuickSelectQuery, SelectedEntity } from '@mintplayer/mercator-snap';
+import type { Grip, HiddenState, Modification, OrganiseChange, PackedSnaps, PropertyRow, QuickSelectQuery, SelectedEntity } from '@mintplayer/mercator-snap';
 
 // The viewer's worker and its page (D33, PRD §5.17, S17). The worker fetches the drawing's index, its cells and its
 // rasters, keeps them in the cache, and draws the cells into scenes; the page plans each view, holds what it shows
@@ -49,7 +49,7 @@ export type ViewRequest =
    * A modify command's change to selected entities, as one undoable command (§5.37): each by its handle and the cell
    * its snaps came from (null for the edit layer's).
    */
-  | { type: 'modify'; owner: string; name: string; entities: SelectedEntity[]; change: Modification }
+  | { type: 'modify'; owner: string; name: string; entities: SelectedEntity[]; change: Exclude<Modification, OrganiseChange> }
   /** The grips of the selected entities, by their handles (§5.38); the worker answers with none past 100 entities. */
   | { type: 'grips'; seq: number; entities: SelectedEntity[] }
   /** The properties panel's rows for the selected entities, or the drawing's current ones with none (§5.38). */
@@ -59,6 +59,11 @@ export type ViewRequest =
    * that answer `query`, leaving out the layers the page hides.
    */
   | { type: 'quickSelect'; seq: number; owner: string; cells: number[]; hidden: string[]; query: QuickSelectQuery }
+  /**
+   * An organising command (§5.41): draw order, groups, hide and isolate. `cells` are the cells the page holds as vectors
+   * (their numbers in the worker's list): the cells that are drawn again after a hide, and where TEXTTOFRONT looks.
+   */
+  | { type: 'organise'; owner: string; name: string; entities: SelectedEntity[]; change: OrganiseChange; cells: number[] }
   /** Undoes the last command, or does the last one undone again (D12). */
   | { type: 'undo' }
   | { type: 'redo' }
@@ -132,6 +137,8 @@ export type ViewResponse =
       layers: LayerState[];
       /** The drawing's `$PDMODE` symbol, as its rasters were drawn with. */
       pointSymbol: PointSymbol;
+      /** The drawing's groups (§5.41). */
+      groups: GroupInfo[];
       capPx: number;
       stats: ViewOpenStats;
     }
@@ -166,6 +173,12 @@ export type ViewResponse =
   | { type: 'properties'; seq: number; rows: PropertyRow[]; selected: number; layers: string[]; linetypes: string[] }
   /** The entities a quick select found (§5.38). */
   | { type: 'quickSelected'; seq: number; entities: SelectedEntity[] }
+  /** The drawing's groups after a command, an undo or a redo changed them (§5.41). */
+  | { type: 'groups'; groups: GroupInfo[] }
+  /** What the session hides after HIDEOBJECTS, ISOLATEOBJECTS or UNISOLATEOBJECTS (§5.41). */
+  | { type: 'hidden'; state: HiddenState }
+  /** A command that could do nothing, by its message's key: the command line says why (§5.41). */
+  | { type: 'said'; message: string }
   /** The next save (§5.36), or null when nothing waits or a save is on its way; `unsaved` is whether edits wait at all. */
   | { type: 'save'; batch: SaveBatch | null; unsaved: boolean }
   /**

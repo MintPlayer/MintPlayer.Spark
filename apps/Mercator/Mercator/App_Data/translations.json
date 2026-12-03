@@ -187,6 +187,11 @@
       "fr": "Diviser",
       "nl": "Verdelen"
     },
+    "cmdDraworder": {
+      "en": "Draw order",
+      "fr": "Ordre d'affichage",
+      "nl": "Tekenvolgorde"
+    },
     "cmdEllipse": {
       "en": "Ellipse",
       "fr": "Ellipse",
@@ -221,6 +226,26 @@
       "en": "Fillet",
       "fr": "Raccord",
       "nl": "Afronden"
+    },
+    "cmdGroup": {
+      "en": "Group",
+      "fr": "Groupe",
+      "nl": "Groeperen"
+    },
+    "cmdGroupedit": {
+      "en": "Edit group",
+      "fr": "Modifier le groupe",
+      "nl": "Groep bewerken"
+    },
+    "cmdHideobjects": {
+      "en": "Hide objects",
+      "fr": "Masquer les objets",
+      "nl": "Objecten verbergen"
+    },
+    "cmdIsolateobjects": {
+      "en": "Isolate objects",
+      "fr": "Isoler les objets",
+      "nl": "Objecten isoleren"
     },
     "cmdJoin": {
       "en": "Join",
@@ -337,6 +362,11 @@
       "fr": "Étirer",
       "nl": "Rekken"
     },
+    "cmdTexttofront": {
+      "en": "Text to front",
+      "fr": "Texte au premier plan",
+      "nl": "Tekst naar voren"
+    },
     "cmdTrim": {
       "en": "Trim",
       "fr": "Ajuster",
@@ -346,6 +376,16 @@
       "en": "Undo",
       "fr": "Annuler",
       "nl": "Ongedaan maken"
+    },
+    "cmdUngroup": {
+      "en": "Ungroup",
+      "fr": "Dissocier",
+      "nl": "Groep opheffen"
+    },
+    "cmdUnisolateobjects": {
+      "en": "Show all objects",
+      "fr": "Afficher tous les objets",
+      "nl": "Alle objecten tonen"
     },
     "cmdXline": {
       "en": "Construction line",
@@ -491,6 +531,11 @@
       "en": "Grid © 2014-2016 Nicolas SIMON, NGI",
       "fr": "Grille © 2014-2016 Nicolas SIMON, IGN",
       "nl": "Grid © 2014-2016 Nicolas SIMON, NGI"
+    },
+    "groupSelection": {
+      "en": "Group selection",
+      "fr": "Sélection de groupe",
+      "nl": "Groepsselectie"
     },
     "guideExtension": {
       "en": "Extension",
@@ -767,6 +812,21 @@
       "fr": "** ÉTIRER **",
       "nl": "** REKKEN **"
     },
+    "messageGroupExists": {
+      "en": "A group with that name exists.",
+      "fr": "Un groupe porte déjà ce nom.",
+      "nl": "Er bestaat al een groep met die naam."
+    },
+    "messageGroupSelectionOff": {
+      "en": "A pick selects one object.",
+      "fr": "Un clic sélectionne un seul objet.",
+      "nl": "Een klik selecteert één object."
+    },
+    "messageGroupSelectionOn": {
+      "en": "A pick selects the whole group.",
+      "fr": "Un clic sélectionne tout le groupe.",
+      "nl": "Een klik selecteert de hele groep."
+    },
     "messageJoinNothing": {
       "en": "Nothing joins: the objects do not meet end to end.",
       "fr": "Rien à joindre : les objets ne se rejoignent pas bout à bout.",
@@ -802,6 +862,16 @@
       "fr": "Aucun cercle ne convient.",
       "nl": "Er past geen cirkel."
     },
+    "messageNoGroup": {
+      "en": "None of these objects is in a group.",
+      "fr": "Aucun de ces objets n'est dans un groupe.",
+      "nl": "Geen van deze objecten zit in een groep."
+    },
+    "messageNoGroupDictionary": {
+      "en": "The drawing has no group dictionary.",
+      "fr": "Le dessin n'a pas de dictionnaire de groupes.",
+      "nl": "De tekening heeft geen groepenwoordenboek."
+    },
     "messageNoSpline": {
       "en": "No spline closes there.",
       "fr": "Aucune spline ne se ferme là.",
@@ -817,6 +887,11 @@
       "fr": "Rien de dessiné à prolonger.",
       "nl": "Nog niets getekend om op verder te gaan."
     },
+    "messageNothingToOrder": {
+      "en": "No such objects among the cells shown.",
+      "fr": "Aucun objet de ce type dans les cellules affichées.",
+      "nl": "Geen zulke objecten in de getoonde cellen."
+    },
     "messageNotPositive": {
       "en": "The value must be above 0.",
       "fr": "La valeur doit être supérieure à 0.",
@@ -826,6 +901,11 @@
       "en": "Nothing is left at that offset.",
       "fr": "Il ne reste rien à ce décalage.",
       "nl": "Bij die verschuiving blijft niets over."
+    },
+    "messageOrderImpossible": {
+      "en": "The draw order cannot be changed there: two objects share a place.",
+      "fr": "L'ordre d'affichage ne peut pas être modifié ici : deux objets partagent une place.",
+      "nl": "De tekenvolgorde kan daar niet worden gewijzigd: twee objecten delen een plaats."
     },
     "messageOverkill": {
       "en": "{0} duplicate objects deleted, {1} overlapping objects merged.",
@@ -892,6 +972,21 @@
       "fr": "Accrochage aux objets",
       "nl": "Objectsnaps"
     },
+    "optionAbove": {
+      "en": "Above objects",
+      "fr": "Au-dessus des objets",
+      "nl": "Boven objecten"
+    },
+    "optionAdd": {
+      "en": "Add objects",
+      "fr": "Ajouter des objets",
+      "nl": "Objecten toevoegen"
+    },
+    "optionAll": {
+      "en": "All",
+      "fr": "Tout",
+      "nl": "Alles"
+    },
     "optionAngle": {
       "en": "Angle",
       "fr": "Angle",
@@ -901,6 +996,11 @@
       "en": "Arc",
       "fr": "Arc",
       "nl": "Boog"
+    },
+    "optionBack": {
+      "en": "Back",
+      "fr": "Arrière-plan",
+      "nl": "Achtergrond"
     },
     "optionBase": {
       "en": "Base point",
@@ -932,10 +1032,20 @@
       "fr": "DElta",
       "nl": "DElta"
     },
+    "optionDescription": {
+      "en": "Description",
+      "fr": "Description",
+      "nl": "Beschrijving"
+    },
     "optionDiameter": {
       "en": "Diameter",
       "fr": "Diamètre",
       "nl": "Diameter"
+    },
+    "optionDimensions": {
+      "en": "Dimensions",
+      "fr": "Cotes",
+      "nl": "Maatlijnen"
     },
     "optionDisplacement": {
       "en": "Displacement",
@@ -972,10 +1082,20 @@
       "fr": "Premier point",
       "nl": "Eerste punt"
     },
+    "optionFront": {
+      "en": "Front",
+      "fr": "Premier plan",
+      "nl": "Voorgrond"
+    },
     "optionInscribed": {
       "en": "Inscribed in circle",
       "fr": "Inscrit dans le cercle",
       "nl": "Ingeschreven in de cirkel"
+    },
+    "optionLeaders": {
+      "en": "Leaders",
+      "fr": "Lignes de repère",
+      "nl": "Leiders"
     },
     "optionLine": {
       "en": "Line",
@@ -1027,10 +1147,30 @@
       "fr": "Référence",
       "nl": "Referentie"
     },
+    "optionRemove": {
+      "en": "Remove objects",
+      "fr": "Retirer des objets",
+      "nl": "Objecten verwijderen"
+    },
+    "optionRename": {
+      "en": "Rename",
+      "fr": "Renommer",
+      "nl": "Hernoemen"
+    },
+    "optionSelectable": {
+      "en": "Selectable",
+      "fr": "Sélectionnable",
+      "nl": "Selecteerbaar"
+    },
     "optionSpacing": {
       "en": "Spacing",
       "fr": "Espacement",
       "nl": "Tussenafstand"
+    },
+    "optionText": {
+      "en": "Text",
+      "fr": "Texte",
+      "nl": "Tekst"
     },
     "optionThreePoint": {
       "en": "3P",
@@ -1061,6 +1201,11 @@
       "en": "2P",
       "fr": "2P",
       "nl": "2P"
+    },
+    "optionUnder": {
+      "en": "Under objects",
+      "fr": "Sous les objets",
+      "nl": "Onder objecten"
     },
     "optionUndo": {
       "en": "Undo",
@@ -1442,6 +1587,26 @@
       "fr": "** ÉTIRER ** Spécifiez le point d'étirement",
       "nl": "** REKKEN ** Geef het uitrekpunt op"
     },
+    "promptGroupDescription": {
+      "en": "Group description, or Enter for none",
+      "fr": "Description du groupe, ou Entrée pour aucune",
+      "nl": "Beschrijving van de groep, of Enter voor geen"
+    },
+    "promptGroupEditOption": {
+      "en": "Edit the group",
+      "fr": "Modifier le groupe",
+      "nl": "De groep bewerken"
+    },
+    "promptGroupName": {
+      "en": "Group name, or Enter for an unnamed group",
+      "fr": "Nom du groupe, ou Entrée pour un groupe sans nom",
+      "nl": "Groepsnaam, of Enter voor een naamloze groep"
+    },
+    "promptGroupSelectable": {
+      "en": "Selectable as a group",
+      "fr": "Sélectionnable comme groupe",
+      "nl": "Selecteerbaar als groep"
+    },
     "promptLengthenDelta": {
       "en": "Delta length (negative shortens) or [Angle]",
       "fr": "Variation de longueur (négatif raccourcit) ou [Angle]",
@@ -1517,6 +1682,11 @@
       "fr": "Nouvel angle",
       "nl": "Nieuwe hoek"
     },
+    "promptNewGroupName": {
+      "en": "New group name",
+      "fr": "Nouveau nom du groupe",
+      "nl": "Nieuwe groepsnaam"
+    },
     "promptNewLength": {
       "en": "New length",
       "fr": "Nouvelle longueur",
@@ -1551,6 +1721,11 @@
       "en": "Point to offset through",
       "fr": "Point par lequel décaler",
       "nl": "Punt waardoor te verschuiven"
+    },
+    "promptOrderOption": {
+      "en": "Object ordering",
+      "fr": "Ordre des objets",
+      "nl": "Volgorde van de objecten"
     },
     "promptOtherCorner": {
       "en": "Other corner",
@@ -1637,6 +1812,11 @@
       "fr": "Sélectionnez les objets de destination",
       "nl": "Selecteer de doelobjecten"
     },
+    "promptSelectGroupMember": {
+      "en": "Select an object of the group",
+      "fr": "Sélectionnez un objet du groupe",
+      "nl": "Selecteer een object van de groep"
+    },
     "promptSelectLine": {
       "en": "Select a line",
       "fr": "Sélectionnez une ligne",
@@ -1651,6 +1831,21 @@
       "en": "Select objects",
       "fr": "Choix des objets",
       "nl": "Selecteer objecten"
+    },
+    "promptSelectObjectsToAdd": {
+      "en": "Select objects to add",
+      "fr": "Sélectionnez les objets à ajouter",
+      "nl": "Selecteer toe te voegen objecten"
+    },
+    "promptSelectObjectsToRemove": {
+      "en": "Select objects to remove",
+      "fr": "Sélectionnez les objets à retirer",
+      "nl": "Selecteer te verwijderen objecten"
+    },
+    "promptSelectReference": {
+      "en": "Select reference objects",
+      "fr": "Sélectionnez les objets de référence",
+      "nl": "Selecteer referentieobjecten"
     },
     "promptSelectSource": {
       "en": "Select source object",
@@ -1696,6 +1891,11 @@
       "en": "Object for the third tangent",
       "fr": "Objet de la troisième tangente",
       "nl": "Object voor het derde raakpunt"
+    },
+    "promptTextToFrontOption": {
+      "en": "Bring to front",
+      "fr": "Mettre au premier plan",
+      "nl": "Naar voren brengen"
     },
     "promptThirdPoint": {
       "en": "Third point",

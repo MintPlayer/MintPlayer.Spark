@@ -1,4 +1,4 @@
-import { BlockRecord, blockModelSpaceName, CadDocument, Layer, Line, toRecords, travelsWith, XYZ, type RecordObject } from '@mintplayer/mercator-cad';
+import { BlockRecord, blockModelSpaceName, CadDictionary, CadDocument, Layer, Line, toRecords, travelsWith, XYZ, type RecordObject } from '@mintplayer/mercator-cad';
 import { describe, expect, it } from 'vitest';
 import { CellSceneBuilder, type CellRecords } from './cell-scenes';
 
@@ -23,6 +23,9 @@ function stored() {
     line.owner = model;
     model.entities.push(line);
   }
+  const root = new CadDictionary();
+  root.handle = 0x50;
+  document.rootDictionary = root;
   const records = toRecords(document);
   const head = new Map<string, RecordObject>();
   const cell: CellRecords = [];
@@ -69,5 +72,16 @@ describe('hidden objects in the cell scenes (§5.41)', () => {
     // A hidden entity keeps its place: a draw order is not a view.
     builder.hidden = () => true;
     expect(builder.placesOf('11', cell)).toHaveLength(4);
+  });
+
+  it('opens a new document with a head record the edit layer changed, as it does with the entities', () => {
+    const { head, cell } = stored();
+    const builder = new CellSceneBuilder(head, [], {}, 0);
+    const cells = [{ key: 'a', records: cell }];
+    builder.build(cells);
+    const root = head.records.get('50')!;
+    builder.apply([{ op: 'put', handle: '50', record: { ...root, name: 'Root' } }]);
+    expect(builder.build(cells)[0].stats.entities).toBe(4);
+    expect(builder.opened).toBe(2);
   });
 });

@@ -54,7 +54,7 @@ import {
   type Vec2,
 } from '@mintplayer/mercator-core';
 import { loadBd72Grid } from '@mintplayer/mercator-core/bd72-grid';
-import type { Draft, ExportOptions } from '@mintplayer/mercator-cad';
+import type { Draft, ExportOptions, GroupInfo } from '@mintplayer/mercator-cad';
 import {
   ACQUIRE_MS,
   acquiredAt,
@@ -65,14 +65,18 @@ import {
   GRIP_OBJECT_LIMIT,
   gripCommand,
   guideSnapKind,
+  HiddenObjects,
+  isOrganiseChange,
   layerFilter,
   MeasureTool,
   MODIFY_COMMANDS,
+  ORGANISE_COMMANDS,
   previewOutlines,
   primitiveDrafts,
   QUICK_SELECT_DIALOG,
   SELECTION_COMMANDS,
   SelectionSet,
+  selectionOfGroups,
   SNAP_GLYPHS,
   SnapCellSet,
   type CommandRequest,
@@ -81,6 +85,7 @@ import {
   type HotGrip,
   type MeasureContext,
   type Modification,
+  type OrganiseChange,
   type PropertyChange,
   type PropertyRow,
   type QuickSelectRequest,
@@ -137,6 +142,7 @@ const VIEWER_COMMANDS: readonly ViewerCommand[] = [
   ...DRAFTING_COMMANDS.map((command) => ({ ...command, name: keyOf('cmd', command.id) })),
   ...MODIFY_COMMANDS.map((command) => ({ ...command, name: keyOf('cmd', command.id) })),
   ...SELECTION_COMMANDS.map((command) => ({ ...command, name: keyOf('cmd', command.id) })),
+  ...ORGANISE_COMMANDS.map((command) => ({ ...command, name: keyOf('cmd', command.id) })),
   { id: 'properties', group: 'view', aliases: ['PR', 'PROPERTIES'], name: 'app.properties' },
   { id: 'undo', group: 'edit', aliases: ['U'], name: 'app.cmdUndo' },
   { id: 'redo', group: 'edit', aliases: [], name: 'app.cmdRedo' },
@@ -415,6 +421,12 @@ export class DrawingViewerComponent {
   /** The points object-snap tracking holds (§5.39), acquired by resting on a snap. */
   private readonly acquisition = new Acquisition();
   private acquireTimer: ReturnType<typeof setTimeout> | undefined;
+  /** Whether a pick of a group's member selects the whole group (Ctrl+Shift+A, PICKSTYLE 1, §5.41). */
+  readonly groupSelection = signal(true);
+  /** Whether anything is hidden or isolated (§5.41): the toolbar then offers to show it all again. */
+  readonly hiding = signal(false);
+  /** The drawing's groups, as the worker states them (§5.41). */
+  private groups: GroupInfo[] = [];
   /** What an undo and a redo would do next (D12, §5.33): the commands' names, or null. */
   readonly history = signal<EditHistoryState>({ undo: null, redo: null });
   /** The toolbar's Draw menu (D30, §5.34). */
@@ -605,6 +617,7 @@ export class DrawingViewerComponent {
   constructor() {
     const destroyRef = inject(DestroyRef);
     this.selection.changed = () => this.selectionChanged();
+    this.applyGroupSelection();
     // The panel opened (§5.38): it asks for the rows of what is selected.
     effect(() => {
       if (this.propertiesOpen()) untracked(() => this.refreshSelectionData());
@@ -725,6 +738,10 @@ export class DrawingViewerComponent {
    * from their cells or the edit layer, and draws again what it changed.
    */
   modify(name: string, entities: readonly SelectedEntity[], change: Modification): void {
+    if (isOrganiseChange(change)) {
+      this.organise(name, entities, change);
+      return;
+    }
     const layout = (this.paper ?? this.model)?.layout;
     if (!layout || entities.length === 0) return;
     if (!this.editSession.editing) {
@@ -732,6 +749,44 @@ export class DrawingViewerComponent {
       return;
     }
     this.send({ type: 'modify', owner: layout.owner, name, entities: [...entities], change });
+  }
+
+  /**
+   * An organising command's change (§5.41): draw order and groups are commands the worker does and saves; hide and isolate
+   * are a view state, which needs no lease. The cells the page holds go along: the ones drawn again, and where TEXTTOFRONT looks.
+   */
+  private organise(name: string, entities: readonly SelectedEntity[], change: OrganiseChange): void {
+    const layout = (this.paper ?? this.model)?.layout;
+    if (!layout) return;
+    const viewState = change.kind === 'hide' || change.kind === 'isolate' || change.kind === 'unisolate';
+    if (!viewState && !this.editSession.editing) {
+      this.log(this.lang.t('app.editElsewhere'));
+      return;
+    }
+    this.send({ type: 'organise', owner: layout.owner, name, entities: [...entities], change, cells: this.heldCells() });
+  }
+
+  /** The cells the views hold as vectors, by their number in the worker's list. */
+  private heldCells(): number[] {
+    const cells: number[] = [];
+    for (const view of [this.model, this.paper]) {
+      if (view === undefined || view === null) continue;
+      for (let local = 0; local < view.layout.cells.length; local++) if (view.tiled.hasCell(local)) cells.push(view.layout.firstCell + local);
+    }
+    return cells;
+  }
+
+  /** Group selection on or off (Ctrl+Shift+A): a pick takes the whole group of the member it picks (§5.41). */
+  toggleGroupSelection(on?: boolean): void {
+    this.groupSelection.set(on ?? !this.groupSelection());
+    this.applyGroupSelection();
+    this.log(this.lang.t(keyOf('message', this.groupSelection() ? 'groupSelectionOn' : 'groupSelectionOff')));
+  }
+
+  private applyGroupSelection(): void {
+    this.selection.expand = this.groupSelection()
+      ? (entity, context) => this.snaps.locate(selectionOfGroups(this.groups, entity.handle), context.drawn, context.edits)
+      : null;
   }
 
   /** The entities' outlines from the snaps the page holds: what a transform's preview moves (§5.37, M5b). */
@@ -1313,6 +1368,9 @@ export class DrawingViewerComponent {
     } else if (key === 'y' || (key === 'z' && e.shiftKey)) {
       e.preventDefault();
       this.redo();
+    } else if (key === 'a' && e.shiftKey) {
+      e.preventDefault();
+      this.toggleGroupSelection();
     }
   }
 
@@ -1712,6 +1770,7 @@ export class DrawingViewerComponent {
         renderer.setPointSymbol(message.pointSymbol);
         renderer.setLayers(message.layers);
         this.layers.set(message.layers);
+        this.groups = message.groups;
         this.layouts.set(message.layouts);
         // The worker always gives model space's tab, first.
         const model = message.layouts[0];
@@ -1860,6 +1919,15 @@ export class DrawingViewerComponent {
         done?.(message.entities);
         return;
       }
+      case 'groups':
+        this.groups = message.groups;
+        return;
+      case 'hidden':
+        this.hiding.set(HiddenObjects.from(message.state).active);
+        return;
+      case 'said':
+        this.log(this.lang.t(keyOf('message', message.message)));
+        return;
       case 'save':
         void this.editSession.send(message.batch, message.unsaved);
         return;

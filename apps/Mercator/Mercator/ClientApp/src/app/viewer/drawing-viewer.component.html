@@ -227,6 +227,25 @@
         <spark-icon name="download" />
         {{ 'app.export' | t }}
       </button>
+      <!-- Groups select whole (Ctrl+Shift+A), and what HIDEOBJECTS and ISOLATEOBJECTS hid shows again (§5.41). -->
+      <bs-toggle-button
+        color="outline-light"
+        name="group-selection"
+        title="Ctrl+Shift+A"
+        [disabled]="editSession.lease() !== 'editing'"
+        [checked]="groupSelection()"
+        (checkedChange)="toggleGroupSelection($event === true)"
+        data-viewer-group-selection
+      >
+        <spark-icon name="collection" />
+        {{ 'app.groupSelection' | t }}
+      </bs-toggle-button>
+      @if (hiding()) {
+        <button type="button" [color]="colors.secondary" (click)="runCommand('unisolateobjects')" data-viewer-unisolate>
+          <spark-icon name="eye-slash" />
+          {{ 'app.cmdUnisolateobjects' | t }}
+        </button>
+      }
       <button type="button" [color]="colors.secondary" (click)="reportFile()" data-viewer-report>
         <spark-icon name="flag" />
         {{ 'app.reportViewer' | t }}
