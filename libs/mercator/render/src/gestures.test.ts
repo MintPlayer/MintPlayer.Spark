@@ -1,9 +1,10 @@
-import { describe, expect, it } from 'vitest';
-import { attachPointPicker, cssAt, worldAt, type GestureCanvas, type PickedPoint } from './gestures';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { attachViewGestures, cssAt, HOLD_MS, loupeBox, worldAt, type GestureCanvas, type GestureOptions, type PickedPoint } from './gestures';
 import type { View } from './renderer';
 
 interface FakeEvent {
   pointerId: number;
+  pointerType: string;
   clientX: number;
   clientY: number;
 }
@@ -19,48 +20,178 @@ function fakeCanvas() {
     addEventListener: (type: string, listener: (e: FakeEvent) => void) => listeners.set(type, [...(listeners.get(type) ?? []), listener]),
     removeEventListener: (type: string, listener: (e: FakeEvent) => void) => listeners.set(type, (listeners.get(type) ?? []).filter((l) => l !== listener)),
   };
-  const fire = (type: string, pointerId: number, clientX: number, clientY: number) => {
-    for (const listener of listeners.get(type) ?? []) listener({ pointerId, clientX, clientY });
-  };
   const count = () => [...listeners.values()].reduce((sum, list) => sum + list.length, 0);
-  return { canvas: canvas as unknown as GestureCanvas, fire, count };
+  return { canvas: canvas as unknown as GestureCanvas, listeners, count };
 }
 
-const view: View = { x: 1000, y: 2000, pixel: 0.5 };
+/** The gestures on a fake canvas, with a view they move and every callback recorded. */
+function attach(options: GestureOptions = {}) {
+  const { canvas, listeners, count } = fakeCanvas();
+  let view: View = { x: 1000, y: 2000, pixel: 0.5 };
+  const picks: PickedPoint[] = [];
+  const hovers: (PickedPoint | null)[] = [];
+  const aims: (PickedPoint | null)[] = [];
+  const detach = attachViewGestures(canvas, { getView: () => view, setView: (v) => (view = v) }, () => undefined, {
+    pick: (p) => picks.push(p),
+    hover: (p) => hovers.push(p),
+    aim: (p) => aims.push(p),
+    ...options,
+  });
+  // Client coordinates: the canvas's own are 10 and 20 less.
+  const fire = (type: string, pointerId: number, clientX: number, clientY: number, pointerType = 'mouse') => {
+    for (const listener of listeners.get(type) ?? []) listener({ pointerId, pointerType, clientX, clientY });
+  };
+  return { view: () => view, picks, hovers, aims, fire, detach, count };
+}
 
-describe('the point picker (PRD §5.24)', () => {
+describe('the view gestures (PRD §5.24, §5.29)', () => {
+  beforeEach(() => vi.useFakeTimers());
+  afterEach(() => vi.useRealTimers());
+
   it('turns CSS pixels into the drawing\'s coordinates and back', () => {
     const { canvas } = fakeCanvas();
+    const view: View = { x: 1000, y: 2000, pixel: 0.5 };
     expect(worldAt(view, canvas, [100, 50])).toEqual([1000, 2000]);
     expect(worldAt(view, canvas, [0, 0])).toEqual([950, 2025]);
     expect(cssAt(view, canvas, [950, 2025])).toEqual([0, 0]);
   });
 
   it('picks on a click, not at the end of a drag, which pans; the cursor follows every move', () => {
-    const { canvas, fire, count } = fakeCanvas();
-    const picks: PickedPoint[] = [];
-    const hovers: (PickedPoint | null)[] = [];
-    const detach = attachPointPicker(canvas, { getView: () => view, setView: () => undefined }, { pick: (p) => picks.push(p), hover: (p) => hovers.push(p) });
-    fire('pointerdown', 1, 60, 70);
-    fire('pointerup', 1, 62, 71);
-    expect(picks).toEqual([{ css: [52, 51], world: [976, 1999.5] }]);
+    const g = attach();
+    g.fire('pointerdown', 1, 60, 70);
+    g.fire('pointerup', 1, 62, 71);
+    expect(g.picks).toEqual([{ css: [52, 51], world: [976, 1999.5] }]);
+    // Within its slop, a click does not move the view.
+    expect(g.view()).toEqual({ x: 1000, y: 2000, pixel: 0.5 });
 
-    fire('pointerdown', 1, 60, 70);
-    fire('pointermove', 1, 80, 70);
-    fire('pointerup', 1, 80, 70);
-    expect(picks).toHaveLength(1);
-    expect(hovers.at(-1)).toEqual({ css: [70, 50], world: [985, 2000] });
+    g.fire('pointerdown', 1, 60, 70);
+    g.fire('pointermove', 1, 80, 70);
+    g.fire('pointerup', 1, 80, 70);
+    expect(g.picks).toHaveLength(1);
+    expect(g.view()).toEqual({ x: 990, y: 2000, pixel: 0.5 });
+    // The cursor is over the drawing's point it was pressed on: the drag carried it along.
+    expect(g.hovers.at(-1)).toEqual({ css: [70, 50], world: [975, 2000] });
 
     // A second finger makes it a pinch: neither finger picks.
-    fire('pointerdown', 1, 60, 70);
-    fire('pointerdown', 2, 90, 70);
-    fire('pointerup', 1, 60, 70);
-    fire('pointerup', 2, 90, 70);
-    expect(picks).toHaveLength(1);
+    g.fire('pointerdown', 1, 60, 70, 'touch');
+    g.fire('pointerdown', 2, 90, 70, 'touch');
+    g.fire('pointerup', 1, 60, 70, 'touch');
+    g.fire('pointerup', 2, 90, 70, 'touch');
+    expect(g.picks).toHaveLength(1);
 
-    fire('pointerleave', 1, 0, 0);
-    expect(hovers.at(-1)).toBeNull();
-    detach();
-    expect(count()).toBe(0);
+    g.fire('pointerleave', 1, 0, 0);
+    expect(g.hovers.at(-1)).toBeNull();
+    g.detach();
+    expect(g.count()).toBe(0);
+  });
+
+  it('pans with two fingers moving together', () => {
+    const g = attach();
+    g.fire('pointerdown', 1, 60, 70, 'touch');
+    g.fire('pointerdown', 2, 110, 70, 'touch');
+    g.fire('pointermove', 1, 80, 80, 'touch');
+    g.fire('pointermove', 2, 130, 80, 'touch');
+    // The drawing's point under the fingers' midpoint at the start, (987.5, 2000), is under their midpoint now.
+    expect(g.view()).toEqual({ x: 990, y: 2005, pixel: 0.5 });
+  });
+
+  it('zooms with two fingers about their midpoint, and the finger left after a pinch pans without a jump', () => {
+    const g = attach();
+    g.fire('pointerdown', 1, 60, 70, 'touch');
+    g.fire('pointerdown', 2, 160, 70, 'touch');
+    g.fire('pointermove', 2, 260, 70, 'touch');
+    // Twice as far apart: twice as close, and (1000, 2000), under the first midpoint, is under the new one.
+    expect(g.view()).toEqual({ x: 987.5, y: 2000, pixel: 0.25 });
+
+    g.fire('pointerup', 2, 260, 70, 'touch');
+    expect(g.view()).toEqual({ x: 987.5, y: 2000, pixel: 0.25 });
+    g.fire('pointermove', 1, 70, 70, 'touch');
+    expect(g.view()).toEqual({ x: 985, y: 2000, pixel: 0.25 });
+    g.fire('pointerup', 1, 70, 70, 'touch');
+    expect(g.picks).toHaveLength(0);
+  });
+
+  it('aims with a finger held still: the view stays, the cursor follows, and lifting the finger picks once', () => {
+    const g = attach();
+    g.fire('pointerdown', 1, 60, 70, 'touch');
+    // A fingertip drifts: within the touch slop, the press is still a hold.
+    g.fire('pointermove', 1, 63, 72, 'touch');
+    expect(g.aims).toHaveLength(0);
+    vi.advanceTimersByTime(HOLD_MS);
+    expect(g.aims).toEqual([{ css: [53, 52], world: [976.5, 1999] }]);
+
+    g.fire('pointermove', 1, 90, 80, 'touch');
+    expect(g.view()).toEqual({ x: 1000, y: 2000, pixel: 0.5 });
+    expect(g.aims.at(-1)).toEqual({ css: [80, 60], world: [990, 1995] });
+    expect(g.hovers.at(-1)).toEqual({ css: [80, 60], world: [990, 1995] });
+
+    g.fire('pointerup', 1, 90, 80, 'touch');
+    expect(g.aims.at(-1)).toBeNull();
+    expect(g.picks).toEqual([{ css: [80, 60], world: [990, 1995] }]);
+  });
+
+  it('a second finger ends the aim without a pick, and pinches', () => {
+    const g = attach();
+    g.fire('pointerdown', 1, 60, 70, 'touch');
+    vi.advanceTimersByTime(HOLD_MS);
+    expect(g.aims).toHaveLength(1);
+    g.fire('pointerdown', 2, 160, 70, 'touch');
+    expect(g.aims.at(-1)).toBeNull();
+    g.fire('pointermove', 2, 260, 70, 'touch');
+    expect(g.view().pixel).toBe(0.25);
+    g.fire('pointerup', 1, 60, 70, 'touch');
+    g.fire('pointerup', 2, 260, 70, 'touch');
+    expect(g.picks).toHaveLength(0);
+  });
+
+  it('a finger that moved on before the hold pans, and never aims', () => {
+    const g = attach();
+    g.fire('pointerdown', 1, 60, 70, 'touch');
+    g.fire('pointermove', 1, 80, 70, 'touch');
+    vi.advanceTimersByTime(HOLD_MS * 2);
+    expect(g.aims).toHaveLength(0);
+    expect(g.view()).toEqual({ x: 990, y: 2000, pixel: 0.5 });
+    g.fire('pointerup', 1, 80, 70, 'touch');
+    expect(g.picks).toHaveLength(0);
+  });
+
+  it('a mouse held still is a click, not an aim; a finger\'s tap allows more drift than a mouse\'s click', () => {
+    const g = attach();
+    g.fire('pointerdown', 1, 60, 70);
+    vi.advanceTimersByTime(HOLD_MS * 2);
+    g.fire('pointerup', 1, 60, 70);
+    expect(g.aims).toHaveLength(0);
+    expect(g.picks).toHaveLength(1);
+
+    g.fire('pointerdown', 1, 60, 70, 'touch');
+    g.fire('pointerup', 1, 68, 70, 'touch');
+    expect(g.picks).toHaveLength(2);
+
+    g.fire('pointerdown', 1, 60, 70);
+    g.fire('pointermove', 1, 66, 70);
+    g.fire('pointerup', 1, 66, 70);
+    expect(g.picks).toHaveLength(2);
+    expect(g.view()).toEqual({ x: 997, y: 2000, pixel: 0.5 });
+  });
+
+  it('without an aim callback, a held finger is a press like any other', () => {
+    const g = attach({ aim: undefined });
+    g.fire('pointerdown', 1, 60, 70, 'touch');
+    vi.advanceTimersByTime(HOLD_MS);
+    g.fire('pointermove', 1, 80, 70, 'touch');
+    expect(g.view()).toEqual({ x: 990, y: 2000, pixel: 0.5 });
+  });
+});
+
+describe('the loupe\'s place (PRD §5.29)', () => {
+  it('sits above the finger, inside the canvas', () => {
+    expect(loupeBox([100, 300], [400, 600])).toEqual({ left: 40, top: 150 });
+    expect(loupeBox([10, 300], [400, 600])).toEqual({ left: 0, top: 150 });
+  });
+
+  it('goes beside the finger where there is no room above, on the side with room', () => {
+    expect(loupeBox([100, 100], [400, 600])).toEqual({ left: 130, top: 40 });
+    expect(loupeBox([350, 100], [400, 600])).toEqual({ left: 200, top: 40 });
+    expect(loupeBox([350, 20], [400, 600])).toEqual({ left: 200, top: 0 });
   });
 });

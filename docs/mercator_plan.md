@@ -1010,11 +1010,26 @@ on master: #730 (Stage 0), then #732 (Stage 1); a later stage joins it on top (P
   - Generic parts into ng-spark: the file-task dialog's `consent` and `note`; the core `download-link` renderer.
   - An account's reports go with it, and "Download my data" lists them; the privacy policy names them.
   - Tests: `ImportReportTests` 4, Mercator.Tests 55 green; ng-spark specs 12. Written with the code, not red first.
+- ~~**NEXT:**~~
+  - ~~Me: touch and the loupe (D5);~~ (done, below) the E2E host; deployment.
+- **2026-12-03, touch: two fingers, the long press and the loupe (PRD §5.29):**
+  - **Defect found:** two fingers moving together did not pan. They now pan and zoom at once, with Iconic's arithmetic.
+  - **One pointer path:** `attachPointPicker` folded into `attachViewGestures`, which takes `pick`, `hover` and `aim`.
+  - **A finger held still for 500 ms** (within 10 px) aims: the view stays, and the cursor, the band, the snap and the
+    coordinates follow it. A 120 px loupe magnifies twice, and lifting the finger picks.
+  - **A press pans once it leaves its slop.**
+  - Built in the render library, framework-free, so SC can take it over. **Owner: confirm, or move it into SC first.**
+  - Tests: `gestures.test.ts` 11, red first (8 failed on the old code).
+  - Open: a real phone and tablet; the loupe in a browser.
 - **NEXT:**
-  - Me: touch and the loupe (D5); the E2E host; deployment.
+  - Me: the E2E host; deployment.
   - The browser checks still open: Cancel mid-import, the caches emptied on an account change, the legal pages,
-    "Delete account", and the report's dialog and administrator page (the Playwright server is disconnected).
-  - The owner: review the legal texts and set `Spark:Legal` on the server; S13 and S14 on a phone.
+    "Delete account", the report's dialog and administrator page, and the loupe (the Playwright server is
+    disconnected).
+  - The owner:
+    - review the legal texts and set `Spark:Legal` on the server;
+    - S13 and S14 on a phone, and the touch gestures on a phone and a tablet;
+    - confirm touch in the render library, or ask for SC first (PRD §5.29).
 
 - **NEXT (2026-12-02, before D33):**
   - ~~Me: decide the header repair from the counts (above), with the owner.~~ Repair on import (owner). The written
@@ -1404,7 +1419,9 @@ on master: #730 (Stage 0), then #732 (Stage 1); a later stage joins it on top (P
       (ng-spark).
   - [ ] Checked in the browser: the dialog, a real DWG sent from the list and the viewer, the administrator's page
     (the Playwright server is disconnected).
-- [ ] Touch navigation and the loupe (D5).
+- [x] Touch navigation and the loupe (D5; PRD §5.29, 2026-12-03): two fingers pan and zoom, a held finger aims with
+      the loupe, one pointer path in `libs/mercator/render` (SC takes it over; owner to confirm).
+  - [ ] Checked on a real phone and tablet, and the loupe seen in a browser.
 - [ ] E2E host for Mercator with desktop, tablet and phone viewports.
 - [ ] Deployment (D26): Dockerfile, compose, workflows, certificate; CLAUDE.md entry for production.
 

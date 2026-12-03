@@ -18,6 +18,22 @@ canvas.measuring {
   cursor: crosshair;
 }
 
+/* The loupe (§5.29): over the canvas, never in the way of its pointer. Its size is LOUPE_SIZE's. */
+canvas.loupe {
+  position: absolute;
+  width: 120px;
+  height: 120px;
+  border-radius: 50%;
+  border: 2px solid rgb(255 255 255 / 0.6);
+  box-shadow: 0 4px 12px rgb(0 0 0 / 0.5);
+  pointer-events: none;
+  display: none;
+
+  &.shown {
+    display: block;
+  }
+}
+
 /* Measuring (§5.24): drawn over the canvas, never in the way of its pointer. */
 .measure-overlay {
   position: absolute;

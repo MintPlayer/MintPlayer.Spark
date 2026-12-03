@@ -13,8 +13,10 @@ import {
   rasterMargin,
   tileBytes,
   UploadQueue,
-  attachPointPicker,
+  LOUPE_SIZE,
+  LOUPE_ZOOM,
   cssAt,
+  loupeBox,
   viewIndexOf,
   viewportPass,
   worldAt,
@@ -293,7 +295,11 @@ export class DrawingViewerComponent {
   private measuredCells: number[] = [];
   /** The cursor over the canvas, in CSS pixels: its point in the drawing follows the view. */
   private hoverCss: [number, number] | null = null;
-  private detachPicker?: () => void;
+  /** Where a held finger aims, in CSS pixels, while it does (§5.29): the loupe shows what is under it. */
+  private aimCss: [number, number] | null = null;
+  /** The loupe's top left in CSS pixels while a finger aims, or null. */
+  protected readonly loupe = signal<{ left: number; top: number } | null>(null);
+  private readonly loupeCanvas = viewChild<ElementRef<HTMLCanvasElement>>('loupe');
   private measureKeys?: (e: KeyboardEvent) => void;
   private measureHandle = 0;
   /** The page's time on what the worker sent, since `takeBusyMs` last read it: between frames, it lengthens one. */
@@ -452,17 +458,8 @@ export class DrawingViewerComponent {
     tool.snapping = this.snapping();
     this.tool = tool;
     this.measureKind.set(known);
-    if (!this.detachPicker) {
-      this.detachPicker = attachPointPicker(this.canvas().nativeElement, renderer, {
-        hover: (point) => {
-          this.hoverCss = point?.css ?? null;
-          this.scheduleMeasure();
-        },
-        pick: (point) => {
-          this.hoverCss = point.css;
-          this.pick(point.world);
-        },
-      });
+    // The view gestures pick and hover for the tool (§5.29: one pointer path).
+    if (!this.measureKeys) {
       const keys = (e: KeyboardEvent): void => this.measureKey(e);
       this.measureKeys = keys;
       document.addEventListener('keydown', keys);
@@ -473,8 +470,6 @@ export class DrawingViewerComponent {
 
   /** Ends the measuring tool, and lets go of the snaps it held. */
   endMeasure(): void {
-    this.detachPicker?.();
-    this.detachPicker = undefined;
     if (this.measureKeys) document.removeEventListener('keydown', this.measureKeys);
     this.measureKeys = undefined;
     cancelAnimationFrame(this.measureHandle);
@@ -641,7 +636,80 @@ export class DrawingViewerComponent {
   }
 
   private attachGestures(): void {
-    if (this.renderer) this.detachGestures = attachViewGestures(this.canvas().nativeElement, this.renderer, () => this.schedule(), { minPixel: 2 ** -20, maxPixel: 2 ** 32 });
+    if (!this.renderer) return;
+    const canvas = this.canvas().nativeElement;
+    this.detachGestures = attachViewGestures(canvas, this.renderer, () => this.schedule(), {
+      minPixel: 2 ** -20,
+      maxPixel: 2 ** 32,
+      // A measuring tool's points and its cursor (§5.24); without a tool, a click picks nothing.
+      pick: (point) => {
+        if (!this.tool) return;
+        this.hoverCss = point.css;
+        this.pick(point.world);
+      },
+      hover: (point) => {
+        if (!this.tool) return;
+        this.hoverCss = point?.css ?? null;
+        this.scheduleMeasure();
+      },
+      // A held finger (§5.29): the loupe follows it, and so do the coordinates; the frame draws the loupe.
+      aim: (point) => {
+        this.aimCss = point?.css ?? null;
+        this.loupe.set(point === null ? null : loupeBox(point.css, [canvas.clientWidth, canvas.clientHeight]));
+        if (point !== null) {
+          this.coordinateCss = point.css;
+          this.scheduleCoordinates();
+        }
+        this.schedule();
+      },
+    });
+  }
+
+  /**
+   * Draws the loupe (§5.29): twice what is under the aiming finger, with a crosshair, and the snap's marker when a
+   * measuring tool has one. It copies the canvas in the frame that drew it, since WebGL keeps no drawing buffer.
+   */
+  private drawLoupe(): void {
+    const at = this.aimCss;
+    const loupe = this.loupeCanvas()?.nativeElement;
+    const renderer = this.renderer;
+    if (at === null || !loupe || !renderer) return;
+    const ratio = window.devicePixelRatio || 1;
+    const size = Math.round(LOUPE_SIZE * ratio);
+    if (loupe.width !== size || loupe.height !== size) {
+      loupe.width = size;
+      loupe.height = size;
+    }
+    const context = loupe.getContext('2d');
+    if (!context) return;
+    const source = this.canvas().nativeElement;
+    const half = (LOUPE_SIZE / LOUPE_ZOOM / 2) * ratio;
+    context.fillStyle = '#1e1e1e';
+    context.fillRect(0, 0, size, size);
+    context.imageSmoothingEnabled = false;
+    // A source square past the canvas's edge is clipped, and the loupe keeps its place: the rest stays background.
+    context.drawImage(source, at[0] * ratio - half, at[1] * ratio - half, 2 * half, 2 * half, 0, 0, size, size);
+    const centre = size / 2;
+    context.lineWidth = ratio;
+    context.strokeStyle = 'rgb(220 53 69 / 0.9)';
+    context.beginPath();
+    context.moveTo(centre, centre - 10 * ratio);
+    context.lineTo(centre, centre + 10 * ratio);
+    context.moveTo(centre - 10 * ratio, centre);
+    context.lineTo(centre + 10 * ratio, centre);
+    context.stroke();
+    const cursor = this.tool?.cursor;
+    const kind = cursor?.snap?.kind ?? null;
+    if (cursor && kind !== null) {
+      const css = cssAt(renderer.getView(), source, cursor.point);
+      context.save();
+      context.translate(centre + (css[0] - at[0]) * LOUPE_ZOOM * ratio, centre + (css[1] - at[1]) * LOUPE_ZOOM * ratio);
+      context.scale(ratio, ratio);
+      context.lineWidth = 2;
+      context.strokeStyle = '#ffd400';
+      context.stroke(new Path2D(SNAP_GLYPHS[kind]));
+      context.restore();
+    }
   }
 
   /**
@@ -922,6 +990,8 @@ export class DrawingViewerComponent {
     if (this.tool) this.measureFrame((paper ?? model).layout, drawn);
     // A still cursor is over another point once the view moved.
     else if (this.coordinateCss !== null) this.updateCoordinates();
+    // In the frame that drew the canvas, after the tool's snap (§5.29).
+    if (this.aimCss !== null) this.drawLoupe();
     // A cell waiting to be uploaded has arrived: it is not asked for again.
     const missingCells = lacking.cells.filter((cell) => !this.queuedCells.has(cell));
     const missingRasters = lacking.rasters;

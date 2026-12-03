@@ -11,6 +11,8 @@ export interface ViewHolder {
 // worker, which imports it whole.
 interface PointerLike {
   pointerId: number;
+  /** `mouse`, `pen` or `touch`: only a touch aims (§5.29). */
+  pointerType?: string;
   clientX: number;
   clientY: number;
 }
@@ -50,145 +52,216 @@ export function cssAt(view: View, canvas: CanvasSize, world: readonly [number, n
   return [((world[0] - view.x) / view.pixel + canvas.width / 2) / ratio, ((view.y - world[1]) / view.pixel + canvas.height / 2) / ratio];
 }
 
-export interface GestureOptions {
-  /** The closest and the farthest a view goes, in units per device pixel. */
-  minPixel?: number;
-  maxPixel?: number;
-}
-
-/**
- * Pans and zooms a canvas's view by hand: the wheel zooms about the cursor, one pointer pans, two pointers pinch, and
- * the world point under them stays put. `changed` follows every move. Returns what takes the gestures off again.
- */
-export function attachViewGestures(canvas: GestureCanvas, holder: ViewHolder, changed: () => void, options: GestureOptions = {}): () => void {
-  const minPixel = options.minPixel ?? 1e-5;
-  const maxPixel = options.maxPixel ?? 1000;
-  const devicePixelRatio = (globalThis as { devicePixelRatio?: number }).devicePixelRatio ?? 1;
-  const pointers = new Map<number, { x: number; y: number }>();
-  const world = (view: View, px: number, py: number): [number, number] => [
-    view.x + (px * devicePixelRatio - canvas.width / 2) * view.pixel,
-    view.y - (py * devicePixelRatio - canvas.height / 2) * view.pixel,
-  ];
-  const zoomAbout = (px: number, py: number, factor: number): void => {
-    const view = holder.getView();
-    const [wx, wy] = world(view, px, py);
-    const pixel = Math.min(maxPixel, Math.max(minPixel, view.pixel * factor));
-    holder.setView({ x: wx - (px * devicePixelRatio - canvas.width / 2) * pixel, y: wy + (py * devicePixelRatio - canvas.height / 2) * pixel, pixel });
-  };
-  const local = (e: PointerLike | WheelLike): { x: number; y: number } => {
-    const rect = canvas.getBoundingClientRect();
-    return { x: e.clientX - rect.left, y: e.clientY - rect.top };
-  };
-  const wheel = (e: WheelLike): void => {
-    e.preventDefault();
-    const p = local(e);
-    zoomAbout(p.x, p.y, Math.exp(e.deltaY * 0.0015));
-    changed();
-  };
-  const down = (e: PointerLike): void => {
-    canvas.setPointerCapture(e.pointerId);
-    pointers.set(e.pointerId, local(e));
-  };
-  const move = (e: PointerLike): void => {
-    const previous = pointers.get(e.pointerId);
-    if (!previous) return;
-    const next = local(e);
-    if (pointers.size === 1) {
-      const view = holder.getView();
-      holder.setView({ ...view, x: view.x - (next.x - previous.x) * devicePixelRatio * view.pixel, y: view.y + (next.y - previous.y) * devicePixelRatio * view.pixel });
-    } else if (pointers.size === 2) {
-      const other = [...pointers.entries()].find(([id]) => id !== e.pointerId)![1];
-      const before = Math.hypot(previous.x - other.x, previous.y - other.y);
-      const after = Math.hypot(next.x - other.x, next.y - other.y);
-      if (before > 0 && after > 0) zoomAbout((next.x + other.x) / 2, (next.y + other.y) / 2, before / after);
-    }
-    pointers.set(e.pointerId, next);
-    changed();
-  };
-  const up = (e: PointerLike): void => {
-    pointers.delete(e.pointerId);
-  };
-  canvas.addEventListener('wheel', wheel, { passive: false });
-  canvas.addEventListener('pointerdown', down);
-  canvas.addEventListener('pointermove', move);
-  canvas.addEventListener('pointerup', up);
-  canvas.addEventListener('pointercancel', up);
-  return () => {
-    canvas.removeEventListener('wheel', wheel);
-    canvas.removeEventListener('pointerdown', down);
-    canvas.removeEventListener('pointermove', move);
-    canvas.removeEventListener('pointerup', up);
-    canvas.removeEventListener('pointercancel', up);
-  };
-}
-
 /** A point on the canvas: in CSS pixels from its top left, and in the drawing. */
 export interface PickedPoint {
   css: [number, number];
   world: [number, number];
 }
 
-export interface PointPickerCallbacks {
-  /** A click: one pointer, pressed and released within `PICK_SLOP`. */
-  pick(point: PickedPoint): void;
-  /** The cursor at every move, in the view as that move left it; null once it leaves the canvas. */
-  hover(point: PickedPoint | null): void;
-}
-
-/** A press that moves further than this, in CSS pixels, is a drag: it pans, and picks nothing (§5.24). */
+/** A mouse or pen press that moves further than this, in CSS pixels, is a drag: it pans, and picks nothing (§5.24). */
 export const PICK_SLOP = 4;
 
+/** A finger's slop, in CSS pixels: about Android's touch slop (8 dp), since a fingertip drifts more (§5.29). */
+export const TOUCH_SLOP = 10;
+
+/** A finger held still this long, in milliseconds, aims: iOS's default long press (§5.29). */
+export const HOLD_MS = 500;
+
+export interface GestureOptions {
+  /** The closest and the farthest a view goes, in units per device pixel. */
+  minPixel?: number;
+  maxPixel?: number;
+  /** A click or a tap: one pointer, pressed and released within its slop. And the end of an aim. */
+  pick?(point: PickedPoint): void;
+  /** The cursor at every move, in the view as that move left it; null once it leaves the canvas. */
+  hover?(point: PickedPoint | null): void;
+  /**
+   * A finger held still aims (§5.29): the aimed point when the aim starts and as the finger moves, and null when it
+   * ends. Lifting the finger also picks the point. Without this callback, a held finger is a press like any other.
+   */
+  aim?(point: PickedPoint | null): void;
+}
+
+interface Press {
+  /** Where it went down, where it last panned from, and where it is: CSS pixels from the canvas's top left. */
+  start: { x: number; y: number };
+  last: { x: number; y: number };
+  at: { x: number; y: number };
+  touch: boolean;
+  /** Whether it left its slop: then it pans, and is neither a click nor a hold. */
+  far: boolean;
+}
+
 /**
- * Picks points on a canvas for the measuring tools (PRD §5.24), beside the view gestures: a click picks, while a drag
- * still pans, a pinch zooms, and the wheel zooms. Attach it after the gestures, so a move reads the view the move left.
- * Returns what takes it off again.
+ * The canvas's one pointer path (PRD §5.24, §5.29; D28): the wheel zooms about the cursor; one pointer pans once it
+ * leaves its slop; two fingers pan and zoom together, keeping the drawing's point under their midpoint; a click picks;
+ * a finger held still aims, and picks where it lifts. `changed` follows every change of the view. Returns what takes
+ * the gestures off again.
  */
-export function attachPointPicker(canvas: GestureCanvas, holder: ViewHolder, callbacks: PointPickerCallbacks): () => void {
-  const pressed = new Map<number, { x: number; y: number; far: boolean }>();
-  // A press is a click while it is the only one, from its start to its end.
+export function attachViewGestures(canvas: GestureCanvas, holder: ViewHolder, changed: () => void, options: GestureOptions = {}): () => void {
+  const minPixel = options.minPixel ?? 1e-5;
+  const maxPixel = options.maxPixel ?? 1000;
+  const presses = new Map<number, Press>();
+  // The two fingers' gesture since the count of fingers last changed: the drawing's point under their midpoint, their
+  // distance, and the zoom then.
+  let pinch: { world: [number, number]; distance: number; pixel: number } | null = null;
+  // Whether this gesture has had two pointers at once: then nothing it ends picks.
   let pinched = false;
-  const at = (e: PointerLike): PickedPoint => {
+  let aiming: number | null = null;
+  let hold: ReturnType<typeof setTimeout> | undefined;
+
+  const clamp = (pixel: number): number => Math.min(maxPixel, Math.max(minPixel, pixel));
+  const local = (e: PointerLike | WheelLike): { x: number; y: number } => {
     const rect = canvas.getBoundingClientRect();
-    const css: [number, number] = [e.clientX - rect.left, e.clientY - rect.top];
-    return { css, world: worldAt(holder.getView(), canvas, css) };
+    return { x: e.clientX - rect.left, y: e.clientY - rect.top };
+  };
+  const pointAt = (p: { x: number; y: number }): PickedPoint => ({ css: [p.x, p.y], world: worldAt(holder.getView(), canvas, [p.x, p.y]) });
+  // The view that puts the drawing's `world` point under the CSS pixel `p`, at `pixel` units per device pixel.
+  const viewWith = (world: readonly [number, number], p: { x: number; y: number }, pixel: number): View => {
+    const ratio = pixelRatio();
+    return { x: world[0] - (p.x * ratio - canvas.width / 2) * pixel, y: world[1] + (p.y * ratio - canvas.height / 2) * pixel, pixel };
+  };
+  const beyond = (press: Press, p: { x: number; y: number }): boolean =>
+    Math.max(Math.abs(p.x - press.start.x), Math.abs(p.y - press.start.y)) > (press.touch ? TOUCH_SLOP : PICK_SLOP);
+  const cancelHold = (): void => {
+    if (hold === undefined) return;
+    clearTimeout(hold);
+    hold = undefined;
+  };
+  const endAim = (): void => {
+    if (aiming === null) return;
+    aiming = null;
+    options.aim?.(null);
+  };
+  const startPinch = (): void => {
+    const [a, b] = [...presses.values()].map((press) => press.at);
+    const view = holder.getView();
+    pinch = { world: worldAt(view, canvas, [(a.x + b.x) / 2, (a.y + b.y) / 2]), distance: Math.hypot(a.x - b.x, a.y - b.y), pixel: view.pixel };
+  };
+  // The count of pointers changed: two start a new pinch from where they are, and one left after a pinch pans on from
+  // where it is.
+  const regroup = (): void => {
+    pinch = null;
+    if (presses.size === 2) startPinch();
+    else if (presses.size === 1) {
+      const [press] = presses.values();
+      press.last = press.at;
+      press.far = true;
+    }
+  };
+
+  const wheel = (e: WheelLike): void => {
+    e.preventDefault();
+    const p = local(e);
+    const view = holder.getView();
+    holder.setView(viewWith(worldAt(view, canvas, [p.x, p.y]), p, clamp(view.pixel * Math.exp(e.deltaY * 0.0015))));
+    changed();
   };
   const down = (e: PointerLike): void => {
-    const { css } = at(e);
-    pressed.set(e.pointerId, { x: css[0], y: css[1], far: false });
-    if (pressed.size > 1) pinched = true;
+    canvas.setPointerCapture(e.pointerId);
+    const p = local(e);
+    presses.set(e.pointerId, { start: p, last: p, at: p, touch: e.pointerType === 'touch', far: false });
+    cancelHold();
+    if (presses.size === 1) {
+      pinched = false;
+      const aim = options.aim;
+      if (aim !== undefined && e.pointerType === 'touch') {
+        hold = setTimeout(() => {
+          hold = undefined;
+          const press = presses.get(e.pointerId);
+          if (press === undefined || presses.size !== 1 || press.far) return;
+          aiming = e.pointerId;
+          aim(pointAt(press.at));
+        }, HOLD_MS);
+      }
+      return;
+    }
+    // A second finger turns whatever started into a pinch; a third holds the view until one lifts.
+    pinched = true;
+    endAim();
+    regroup();
   };
   const move = (e: PointerLike): void => {
-    const point = at(e);
-    const press = pressed.get(e.pointerId);
-    if (press && Math.max(Math.abs(point.css[0] - press.x), Math.abs(point.css[1] - press.y)) > PICK_SLOP) press.far = true;
-    callbacks.hover(point);
+    const next = local(e);
+    const press = presses.get(e.pointerId);
+    if (press !== undefined) {
+      press.at = next;
+      if (aiming === e.pointerId) options.aim?.(pointAt(next));
+      else if (presses.size === 1) {
+        if (!press.far && beyond(press, next)) {
+          press.far = true;
+          cancelHold();
+        }
+        if (press.far) {
+          const view = holder.getView();
+          const ratio = pixelRatio();
+          holder.setView({ ...view, x: view.x - (next.x - press.last.x) * ratio * view.pixel, y: view.y + (next.y - press.last.y) * ratio * view.pixel });
+          press.last = next;
+          changed();
+        }
+      } else if (pinch !== null) {
+        const [a, b] = [...presses.values()].map((p) => p.at);
+        const distance = Math.hypot(a.x - b.x, a.y - b.y);
+        const pixel = distance > 0 ? clamp((pinch.pixel * pinch.distance) / distance) : pinch.pixel;
+        holder.setView(viewWith(pinch.world, { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 }, pixel));
+        changed();
+      }
+    }
+    options.hover?.(pointAt(next));
   };
   const up = (e: PointerLike): void => {
-    const press = pressed.get(e.pointerId);
-    pressed.delete(e.pointerId);
+    const press = presses.get(e.pointerId);
     if (press === undefined) return;
-    const point = at(e);
-    const far = press.far || Math.max(Math.abs(point.css[0] - press.x), Math.abs(point.css[1] - press.y)) > PICK_SLOP;
-    if (!far && !pinched) callbacks.pick(point);
-    if (pressed.size === 0) pinched = false;
+    presses.delete(e.pointerId);
+    cancelHold();
+    const p = local(e);
+    if (aiming === e.pointerId) {
+      endAim();
+      options.pick?.(pointAt(p));
+    } else if (presses.size === 0 && !pinched && !press.far && !beyond(press, p)) options.pick?.(pointAt(p));
+    regroup();
   };
   const cancel = (e: PointerLike): void => {
-    pressed.delete(e.pointerId);
-    if (pressed.size === 0) pinched = false;
+    if (!presses.delete(e.pointerId)) return;
+    cancelHold();
+    if (aiming === e.pointerId) endAim();
+    regroup();
   };
-  const leave = (): void => callbacks.hover(null);
+  const leave = (): void => options.hover?.(null);
+  canvas.addEventListener('wheel', wheel, { passive: false });
   canvas.addEventListener('pointerdown', down);
   canvas.addEventListener('pointermove', move);
   canvas.addEventListener('pointerup', up);
   canvas.addEventListener('pointercancel', cancel);
   canvas.addEventListener('pointerleave', leave);
   return () => {
+    cancelHold();
+    endAim();
+    canvas.removeEventListener('wheel', wheel);
     canvas.removeEventListener('pointerdown', down);
     canvas.removeEventListener('pointermove', move);
     canvas.removeEventListener('pointerup', up);
     canvas.removeEventListener('pointercancel', cancel);
     canvas.removeEventListener('pointerleave', leave);
   };
+}
+
+/** The loupe's diameter in CSS pixels, how much it magnifies, and its distance from the finger (§5.29). */
+export const LOUPE_SIZE = 120;
+export const LOUPE_ZOOM = 2;
+export const LOUPE_GAP = 30;
+
+/**
+ * Where the loupe goes for a finger at `at` on a canvas of `area` CSS pixels, as its top left: above the finger, and
+ * beside it, on the side with room, where there is no room above. Always inside the canvas.
+ */
+export function loupeBox(at: readonly [number, number], area: readonly [number, number]): { left: number; top: number } {
+  const within = (value: number, extent: number): number => Math.min(Math.max(value, 0), Math.max(0, extent - LOUPE_SIZE));
+  const above = at[1] - LOUPE_GAP - LOUPE_SIZE;
+  if (above >= 0) return { left: within(at[0] - LOUPE_SIZE / 2, area[0]), top: above };
+  const right = at[0] + LOUPE_GAP;
+  const left = right + LOUPE_SIZE <= area[0] ? right : at[0] - LOUPE_GAP - LOUPE_SIZE;
+  return { left: within(left, area[0]), top: within(at[1] - LOUPE_SIZE / 2, area[1]) };
 }
 
 /** A zoom window's rectangle in CSS pixels from the canvas's top left, as dragged: [x0, y0, x1, y1]. */

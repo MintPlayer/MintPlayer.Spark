@@ -3363,7 +3363,7 @@ the view shows vectors.
   - `MeasureTool`: the cursor (snapped, or closing an area on its first point), the picks, the rubber band.
   - `SNAP_GLYPHS`: AutoCAD's markers as SVG paths.
 - **Render:**
-  - `attachPointPicker` and `worldAt`/`cssAt`.
+  - `attachPointPicker` and `worldAt`/`cssAt`. (§5.29 folded the picker into `attachViewGestures`.)
   - `TiledViewFrame.drawnCells`, and `CellSceneBuilder.entities(cells)`, which the worker draws snaps from.
   - `DrawContext.indexOf` indexes a layer the document gained after the context was made, so that layer's state
     still hides its entities. A Stage 0 test had failed on HEAD for this, with an off layer added after the context.
@@ -3405,8 +3405,8 @@ the view shows vectors.
   quadrant, node, tangent, insertion and midpoint; neither kept drawing was searched for them.
 - **The snaps take about as much as the vertex data of the same cells** (9.1 MB for 19 dense cells). They are held
   only while a tool is armed, and only for the cells the view holds. No separate budget yet.
-- **Touch:** the picker works with one finger, but no hover means no rubber band until the point is placed. The loupe
-  (D5) comes with touch navigation.
+- ~~**Touch:** the picker works with one finger, but no hover means no rubber band until the point is placed. The loupe
+  (D5) comes with touch navigation.~~ Done in §5.29: a held finger aims, with the band, the snap and the loupe.
 
 ### 5.25 The CRS and the live coordinate readout (Stage 1, built 2026-12-03)
 
@@ -3507,7 +3507,8 @@ S6 measured proj4js with NGI's grid, read by geotiff.js, within 0.064 mm of PROJ
 **Open:**
 - **The About page** with the grid's credit and the third-party licences, with the legal pages.
 - **The deployment's image** must run the core's `generate` before its Angular build (deployment, Stage 1, below).
-- **On touch,** the readout follows a finger only while it pans; the loupe (D5) comes with touch navigation.
+- ~~**On touch,** the readout follows a finger only while it pans; the loupe (D5) comes with touch navigation.~~ Done in
+  §5.29: a held finger shows the coordinates under it, with the loupe.
 
 ### 5.26 The library: the drawing list, upload, quotas and the cache (Stage 1, built 2026-12-03)
 
@@ -3852,8 +3853,88 @@ was written. The ng-spark specs were also written with their code.
 - Mercator's client has no unit-test runner, so `reportPartsOf` and `sendReport` are covered only by the type check and
   the server's tests.
 
+### 5.29 Touch: two fingers, the long press and the loupe (Stage 1, built 2026-12-03)
 
+D5 asks for full use on a phone and a tablet. Stage 1 is a viewer, so touch here means navigating and measuring. Drafting
+on touch (the tool palette, numeric input, grips) is S5's prototype in Stage 2.
 
+**What was there:** `attachViewGestures` in the render library panned with one pointer, zoomed with the wheel and pinched
+with two. `attachPointPicker`, a second set of listeners, turned a click into a point (§5.24).
+
+**Found while reading it:** two fingers moving together did not pan. Each move zoomed about the fingers' new midpoint by
+the change in their distance, so a parallel move changed nothing: the view was stuck until one finger lifted.
+
+**Decisions:**
+- **Two fingers pan and zoom at once,** with Iconic's arithmetic (`editor-canvas.component.ts`, the `pinch` gesture):
+  the drawing's point under the fingers' midpoint at the start stays under their midpoint, and the zoom follows their
+  distance from the start. When the count of fingers changes, the gesture starts again from where they are, so lifting
+  one finger never makes the view jump.
+- **One pointer path** (D28): the point picker folds into `attachViewGestures`, which takes the `pick`, `hover` and
+  `aim` callbacks; `attachPointPicker` goes. With two sets of listeners judging the same press, a long press that ended
+  just as its timer fired would have picked twice or not at all. One state machine decides once.
+- **A long press aims (touch only):**
+  - A finger held still for 500 ms aims. Still means within 10 CSS pixels; a mouse keeps its 4 (`PICK_SLOP`).
+    - 500 ms is iOS's default long press (`UILongPressGestureRecognizer.minimumPressDuration`).
+    - 10 pixels is about Android's touch slop (8 dp), and a fingertip drifts further than a mouse.
+  - While it aims, the view does not pan. The cursor follows the finger: the measuring tool's band and snap, the
+    coordinate readout.
+  - Lifting the finger picks the aimed point (when a measuring tool is armed). A second finger cancels the aim, without a
+    pick, and pinches.
+  - A mouse or pen press held still is still a click: they have a cursor, and need no aim.
+  - Without a measuring tool, a long press shows the loupe and the coordinates under the finger: reading a coordinate
+    precisely on a phone.
+- **The loupe** (Iconic's, D28):
+  - A circle 120 CSS pixels wide that magnifies twice what is under the finger, with a crosshair at the aimed point.
+  - It sits above the finger. Where there is no room above, it goes to the side.
+  - It copies the canvas's pixels in the frame that drew them. The WebGL canvas keeps no drawing buffer
+    (`preserveDrawingBuffer` is off, for speed), so a copy after the frame would be blank. An aim that moves without
+    the view moving draws a frame for it.
+  - The snap marker is drawn in the loupe as well, since the overlay that shows it is SVG, not in the canvas.
+  - The placement and the timing are the library's; drawing it is the app's, through the `aim` callback (D28: "the
+    offset loupe, drawn through a callback").
+- **Where it lives:** `libs/mercator/render/src/gestures.ts`, framework-free, over the viewport interface (`ViewHolder`,
+  `GestureCanvas`), so SC can take the file over as it is.
+  - This is the same choice as the zoom window (§5.22).
+  - SC has not started: its go is open with the owner, and it carries the whole server library too (Q18).
+  - **The owner confirms this or moves it into SC first** (D28 put the pointer path in SC).
+
+**Decided while building:**
+- **A press pans once it leaves its slop,** not from its first pixel. Until then it may be a click or a hold, and the
+  view stays still: before, a click that drifted 2 pixels moved the drawing 2 pixels. When it leaves the slop, it pans
+  by the whole way from where it went down, so no movement is lost.
+- **The finger left after a pinch pans on at once,** from where it is: it is past any click or hold.
+- **A third finger holds the view** until one lifts; two then start a new pinch from where they are.
+- **Taking the gestures off ends an aim,** so the loupe never stays up after the viewer closes.
+- **The loupe's background is the viewer's** (`#1e1e1e`): a square partly off the canvas is clipped and keeps its place,
+  as `drawImage` does, so the rest of the circle shows the background.
+- **The marker in the loupe keeps its screen size** around the magnified snap point, like the overlay's (D16's fixed
+  screen size for symbols).
+
+**Checked:**
+- `gestures.test.ts`, 11 tests, red first: 8 of them failed on the old code. The 3 that passed guard what already
+  worked (the coordinate conversions, a finger that moves on pans, and no aim without the callback).
+  - **The click and the drag carried over:** a click picks at (976, 1999.5) and leaves the view, a drag of 20 pixels
+    pans 10 units, and the cursor stays over the drawing point it was pressed on. A pinch picks nothing; leaving the
+    canvas clears the cursor; taking the gestures off removes every listener.
+  - **Two fingers moving 20 and 10 pixels together** move the view to (990, 2005): the start midpoint's point,
+    (987.5, 2000), is under the new midpoint.
+  - **Two fingers moving twice as far apart** zoom from 0.5 to 0.25 about their midpoint. Lifting one leaves the view,
+    and the other then pans 10 pixels as 2.5 units, with no jump and no pick.
+  - **A finger that drifts 3 pixels and is held 500 ms** aims at (976.5, 1999). Moving it leaves the view, while the
+    aim and the cursor follow to (990, 1995). Lifting it ends the aim and picks there, once.
+  - **A second finger** ends the aim without a pick and pinches.
+  - **A finger that moved 20 pixels before 500 ms** pans and never aims.
+  - **A mouse held 1 s** is a click. A finger that drifts 8 pixels still taps, and a mouse that moves 6 pixels pans 3
+    units.
+  - **The loupe's place:** above the finger and inside the canvas, and beside it, on the side with room, near the top.
+- The render library type-checks. The viewer compiles in the dev server, with only ng-spark's existing NG8102 warning.
+
+**Open:**
+- **On a real phone and tablet** (the owner): the hold's 500 ms and 10 pixels, the loupe's copy of the WebGL canvas,
+  and its place under a thumb. The Playwright server is disconnected, so the loupe is not seen in a browser yet: its
+  copy relies on drawing in the frame that rendered, which no test here covers.
+- **S5 (Stage 2)** decides drafting on touch: whether the aim moves the point under the finger or offsets it, as
+  drafting apps do.
 
 ## 6. Scope by stage
 
