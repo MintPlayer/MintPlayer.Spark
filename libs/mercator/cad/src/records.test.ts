@@ -143,7 +143,10 @@ describe('records (D32)', () => {
     const failures: string[] = [];
     for (const [name, bytes] of s4()) failures.push(...prove(name, () => readDxf(new Uint8Array(bytes)).document, targets));
     expect(failures).toEqual([]);
-  });
+    // Fixed CPU work: every sample read, stored, loaded and written seven times. On CI it took 15.9 s (run 47041542557).
+    // It took 32.7 s (run 47044514951) when ng-spark's suite and Mercator's production build ran beside it: every test
+    // in this file slowed 2-4x. Vitest's default 30 s left under 2x headroom.
+  }, 120_000);
 
   it.skipIf(!twins)('round-trips the twins, so that their own version and DXF 2018 write the same bytes', () => {
     const failures: string[] = [];

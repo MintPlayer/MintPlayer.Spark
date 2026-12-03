@@ -4122,7 +4122,7 @@ before this pull request reaches master, and the owner's server steps below come
 
 **Not checked:**
 - ~~The image has not been built yet. `mercator-image-check` builds it on this pull request's next push.~~ It failed;
-  see the defect below.
+  see the defect below. After the fix, `mercator-image-check` built it (run 47044515133, `56e9296a1`).
 - Nothing ran on the VPS.
 
 **Defect found by the image check: no app image had built on this branch since 2026-12-01.**
@@ -4183,6 +4183,21 @@ the work went on without reading them. Each is fixed at its cause:
 - **`SparkSchemaGeneratorTests` (Spark.Tests 3/4):** `ImportReport.json` (§5.28) pointed at the hosted schema
   URL. Synchronize writes that URL into a new file, and the repo's rule is the local path
   (`docs/guide-json-schemas.md`). `$schema` is not part of the model hash, so `modelHashes.json` is unchanged.
+- **The next run (47044514951, `56e9296a1`): every image built, and two more defects.**
+  - **`DockerfileVersioningSkipTests`** counts the Dockerfiles that skip package versioning, as a control that the scan
+    saw them. Mercator's is the eighth. Count and comment updated.
+  - **A mercator-cad timeout:** `round-trips every S4 sample` took 32.7 s against vitest's default 30 s.
+    - The `tsconfig.base.json` change made every project affected, so the cad suite ran instead of replaying from
+      the cache.
+    - The same test had taken 15.9 s on run 47041542557. The cad code is the same in both runs.
+    - **Every test in the file slowed, by 2–4×:** conformance writes 6.8 → 21.1 s, head-then-cells 2.7 → 11.3 s,
+      the GET round-trip 4.2 → 10.3 s.
+    - The job's timeline shows why: the cad tests (05:43:46 to about 05:44:57) shared a 4-vCPU runner (Nx parallel 3)
+      with ng-spark's 2,996 tests and Mercator's Angular production build (05:44:09).
+    - **The defect is the bound.** The test does fixed CPU work: every sample, read, stored, loaded and written
+      seven times. It had less than 2× headroom under the default 30 s. It now declares 120 s, as its sibling over
+      the twins already does, and the measurements are in a comment.
+    - It passes locally, 10 passed and 1 skipped.
 - **The coverage upload:** ng-spark's report named the six files of the GS1 twin. They have been gitignored since
   `ea917de36`, so `verify-coverage-paths` refused them. ng-spark's vitest coverage now excludes `scanning/src/gs1`;
   its coverage is the `.pg` source's, measured on the C# side.

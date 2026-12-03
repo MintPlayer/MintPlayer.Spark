@@ -1057,6 +1057,11 @@ on master: #730 (Stage 0), then #732 (Stage 1); a later stage joins it on top (P
     - the upload-session endpoints use typed binding;
     - `ImportReport.json` points at the local schema;
     - ng-spark's coverage leaves out the gitignored GS1 twin.
+  - On the next run every image built. Two more defects:
+    - the Dockerfile count control did not yet include Mercator's image;
+    - a cad round-trip test ran on vitest's default 30 s with under 2× headroom over its fixed work, and every test
+      in its file slowed 2–4× beside ng-spark's suite and a production build. It now declares 120 s, like its
+      sibling (PRD §5.31).
   - Nothing ran on the VPS: the owner's six steps (DNS, database, certificate, `.env`, merge, package visibility) are in
     the PRD.
   - **Owner, open:** a cap on the total disk before sign-up is opened widely (500 MB per account, on a shared disk).
@@ -1468,7 +1473,8 @@ on master: #730 (Stage 0), then #732 (Stage 1); a later stage joins it on top (P
   - [ ] The whole pull-request run green: five other defects found on that run and fixed (PRD §5.31).
 - [x] Deployment (D26): Dockerfile, compose, workflows, certificate; CLAUDE.md entry for production (PRD §5.31,
       2026-12-03).
-  - [ ] The image built by `mercator-image-check` (failed on the first push: the Polyglot restore, fixed; PRD §5.31).
+  - [x] The image built by `mercator-image-check` (failed on the first push: the Polyglot restore; green after the
+        fix, run 47044515133).
   - [ ] The owner's server steps (PRD §5.31), then the first deploy green, `/health` behind Traefik.
   - [ ] Owner: a cap on the total disk before sign-up is opened widely.
 
