@@ -6,10 +6,13 @@ import {
   CadDictionary,
   CadDocument,
   Circle,
+  Ellipse,
   Layer,
   Line,
   LwPolyline,
   Point,
+  Spline,
+  SplineFlags,
   Ray,
   SortEntitiesTable,
   XLine,
@@ -303,5 +306,37 @@ describe('editing (D12, PRD §5.33)', () => {
     expect(currentLayer(document)?.name).toBe('Survey');
     document.header.currentLayerName = 'Gone';
     expect(currentLayer(document)?.name).toBe('0');
+  });
+});
+
+describe('an ellipse and a spline from a draft (§5.37, M5d)', () => {
+  it('an ellipse keeps its centre, major axis vector, ratio and parameters', () => {
+    const ellipse = draftEntity({ kind: 'ellipse', center: [1, 2], major: [4, 0], ratio: 0.5, start: 0, end: 2 * Math.PI });
+    expect(ellipse).toBeInstanceOf(Ellipse);
+    const e = ellipse as Ellipse;
+    expect([e.center.x, e.center.y, e.majorAxisEndPoint.x, e.majorAxisEndPoint.y, e.radiusRatio]).toEqual([1, 2, 4, 0, 0.5]);
+    expect([e.startParameter, e.endParameter]).toEqual([0, 2 * Math.PI]);
+  });
+
+  it('a spline keeps its fit points and gets cubic control points and clamped knots, as AutoCAD writes it', () => {
+    const fit: [number, number][] = [[0, 0], [2, 3], [5, 3.5], [7, 1], [10, 2]];
+    const spline = draftEntity({ kind: 'spline', fit, closed: false }) as Spline;
+    expect(spline).toBeInstanceOf(Spline);
+    expect(spline.degree).toBe(3);
+    expect(spline.fitPoints.map((p) => [p.x, p.y])).toEqual(fit);
+    expect(spline.controlPoints).toHaveLength(5);
+    expect(spline.knots).toHaveLength(9);
+    expect(spline.knots.slice(0, 4)).toEqual([0, 0, 0, 0]);
+    expect(spline.controlPoints[0].x).toBe(0);
+    expect(spline.flags & SplineFlags.Planar).toBe(SplineFlags.Planar);
+    expect(spline.flags & SplineFlags.Closed).toBe(0);
+  });
+
+  it('a closed spline is flagged closed and periodic, with its control points wrapped', () => {
+    const spline = draftEntity({ kind: 'spline', fit: [[0, 0], [4, 0], [4, 4], [0, 4]], closed: true }) as Spline;
+    expect(spline.flags & SplineFlags.Closed).toBe(SplineFlags.Closed);
+    expect(spline.flags & SplineFlags.Periodic).toBe(SplineFlags.Periodic);
+    expect(spline.controlPoints).toHaveLength(7);
+    expect(spline.knots).toHaveLength(11);
   });
 });

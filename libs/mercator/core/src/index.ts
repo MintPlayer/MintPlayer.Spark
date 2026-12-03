@@ -10,3 +10,4 @@ export * from './measure';
 export * from './modify';
 export * from './offset';
 export * from './transforms';
+export * from './splines';

@@ -274,4 +274,17 @@ describe('transformDraft (§5.37)', () => {
     const polyline = transformDraft({ kind: 'polyline', vertices: [[0, 0, 0.5], [1, 0, 0]], closed: false }, mirrorY);
     expect(polyline.kind === 'polyline' && polyline.vertices[0][2]).toBe(-0.5);
   });
+
+  it('moves an ellipse, and runs a mirrored one\'s parameters the other way (M5d)', () => {
+    const moved = transformDraft({ kind: 'ellipse', center: [0, 0], major: [2, 0], ratio: 0.5, start: 0, end: 1 }, translation(5, 5));
+    expect(moved).toEqual({ kind: 'ellipse', center: [5, 5], major: [2, 0], ratio: 0.5, start: 0, end: 1 });
+    const mirrored = transformDraft({ kind: 'ellipse', center: [2, 0], major: [2, 1], ratio: 0.5, start: 0.25, end: 1 }, mirrorY);
+    expect(mirrored.kind === 'ellipse' && [mirrored.center[0], mirrored.major[0], mirrored.major[1], mirrored.start, mirrored.end]).toEqual([-2, -2, 1, -1, -0.25]);
+    const full = transformDraft({ kind: 'ellipse', center: [0, 0], major: [1, 0], ratio: 1, start: 0, end: 2 * Math.PI }, mirrorY);
+    expect(full.kind === 'ellipse' && [full.start, full.end]).toEqual([0, 2 * Math.PI]);
+  });
+
+  it('moves the fit points of a spline (M5d)', () => {
+    expect(transformDraft({ kind: 'spline', fit: [[0, 0], [1, 1]], closed: true }, translation(1, 2))).toEqual({ kind: 'spline', fit: [[1, 2], [2, 3]], closed: true });
+  });
 });

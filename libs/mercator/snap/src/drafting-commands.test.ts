@@ -3,7 +3,7 @@ import { angleFromBearing, parseBearing } from '@mintplayer/mercator-core';
 import { DrawContext } from '@mintplayer/mercator-render';
 import { describe, expect, it } from 'vitest';
 import { packSnaps, SnapCellSet } from './cell-snaps';
-import { CommandSession, type CommandHost, type DraftEnd } from './command-session';
+import { CommandSession, previewOutlines, type CommandHost, type DraftEnd } from './command-session';
 import { DRAFTING_COMMANDS } from './drafting-commands';
 import type { MeasureContext } from './measure-tool';
 import { EntityGeometry } from './primitives';
@@ -184,6 +184,66 @@ describe('the drawing tools (PRD §5.35)', () => {
   it('LINE: Enter at its first prompt continues from the last end', async () => {
     const { drawn } = await drive('line', [type(''), type('@0,2'), type('')], { point: [X + 7, Y], direction: [1, 0] });
     expect(drawn).toEqual([[{ kind: 'line', from: [X + 7, Y], to: [X + 7, Y + 2] }]]);
+  });
+
+  it('ELLIPSE: the axis endpoints, then the distance to the other axis', async () => {
+    const { drawn } = await drive('ellipse', [type(at(0, 0)), type(at(4, 0)), type('1')]);
+    expect(drawn).toEqual([[{ kind: 'ellipse', center: [X + 2, Y], major: [2, 0], ratio: 0.5, start: 0, end: 2 * Math.PI }]]);
+  });
+
+  it('ELLIPSE: a distance longer than the first axis makes the other axis the major one', async () => {
+    const { drawn } = await drive('ellipse', [type(at(0, 0)), type(at(2, 0)), type('3')]);
+    const ellipse = drawn[0][0] as Extract<Draft, { kind: 'ellipse' }>;
+    expectNear([...ellipse.center, ...ellipse.major, ellipse.ratio], [X + 1, Y, 0, 3, 1 / 3]);
+  });
+
+  it('ELLIPSE Center: the centre, the end of the half axis, the distance', async () => {
+    const { drawn } = await drive('ellipse', [type('C'), type(at(5, 5)), type(at(5, 8)), type('1,5')]);
+    const ellipse = drawn[0][0] as Extract<Draft, { kind: 'ellipse' }>;
+    expectNear([...ellipse.center, ...ellipse.major, ellipse.ratio, ellipse.start, ellipse.end], [X + 5, Y + 5, 0, 3, 0.5, 0, 2 * Math.PI]);
+  });
+
+  it('ELLIPSE Arc: the start and end angles, counter-clockwise from the axis; a start after the end wraps', async () => {
+    // A turn typed in gon: 0 is along +x, 100 is a quarter turn counter-clockwise.
+    const quarter = await drive('ellipse', [type('A'), type(at(0, 0)), type(at(4, 0)), type('1'), type('0'), type('100')]);
+    const arc = quarter.drawn[0][0] as Extract<Draft, { kind: 'ellipse' }>;
+    expectNear([...arc.center, ...arc.major, arc.ratio, arc.start, arc.end], [X + 2, Y, 2, 0, 0.5, 0, Math.PI / 2]);
+    const wrapped = await drive('ellipse', [type('A'), type(at(0, 0)), type(at(4, 0)), type('1'), type('100'), type('0')]);
+    const around = wrapped.drawn[0][0] as Extract<Draft, { kind: 'ellipse' }>;
+    expectNear([around.start, around.end], [Math.PI / 2, 2 * Math.PI]);
+  });
+
+  it('ELLIPSE Arc: an angle is the real one, so 45° on a flat ellipse is the parameter atan(2)', async () => {
+    const { drawn } = await drive('ellipse', [type('A'), type(at(0, 0)), type(at(4, 0)), type('1'), type('0'), type('50')]);
+    const arc = drawn[0][0] as Extract<Draft, { kind: 'ellipse' }>;
+    expect(arc.end).toBeCloseTo(Math.atan2(1 / 0.5, 1), 9);
+  });
+
+  it('SPLINE: fit points until Enter, one spline', async () => {
+    const { drawn } = await drive('spline', [type(at(0, 0)), type(at(2, 3)), type(at(5, 3)), type(at(7, 0)), type('')]);
+    expect(drawn).toEqual([[{ kind: 'spline', fit: [[X, Y], [X + 2, Y + 3], [X + 5, Y + 3], [X + 7, Y]], closed: false }]]);
+  });
+
+  it('SPLINE: Undo takes the last point back, Close ends it closed', async () => {
+    const undone = await drive('spline', [type(at(0, 0)), type(at(2, 3)), type(at(9, 9)), type('U'), type(at(5, 3)), type('')]);
+    expect((undone.drawn[0][0] as Extract<Draft, { kind: 'spline' }>).fit).toEqual([[X, Y], [X + 2, Y + 3], [X + 5, Y + 3]]);
+    const closed = await drive('spline', [type(at(0, 0)), type(at(2, 3)), type(at(5, 3)), type('C')]);
+    expect(closed.drawn).toEqual([[{ kind: 'spline', fit: [[X, Y], [X + 2, Y + 3], [X + 5, Y + 3]], closed: true }]]);
+  });
+
+  it('SPLINE: one point and Enter draws nothing; so does Escape', async () => {
+    expect((await drive('spline', [type(at(0, 0)), type('')])).drawn).toEqual([]);
+    expect((await drive('spline', [type(at(0, 0)), type(at(1, 1)), (s) => s.escape()])).drawn).toEqual([]);
+  });
+
+  it('the preview draws an ellipse in 64 chords and a spline through its fit points', () => {
+    const [ellipse] = previewOutlines([{ kind: 'ellipse', center: [1, 2], major: [4, 0], ratio: 0.5, start: 0, end: 2 * Math.PI }], 0);
+    expect(ellipse).toHaveLength(65);
+    const fit: [number, number][] = [[0, 0], [2, 3], [5, 3], [7, 0]];
+    const [spline] = previewOutlines([{ kind: 'spline', fit, closed: false }], 0);
+    expectNear(spline[0], fit[0]);
+    expectNear(spline[spline.length - 1], fit[3]);
+    expect(spline.length).toBeGreaterThan(30);
   });
 
   it('every command has a name unlike every other', () => {

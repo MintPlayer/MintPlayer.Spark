@@ -1,6 +1,7 @@
 import { BlockRecord } from './generated/blocks/blockrecord';
 import { CadDocument } from './generated/document';
-import { Ray, XLine } from './generated/entities/curves';
+import { interpolateSpline } from '@mintplayer/mercator-core';
+import { Ellipse, Ray, Spline, SplineFlags, SplineFlags1, XLine } from './generated/entities/curves';
 import { Entity } from './generated/entities/entity';
 import { Arc, Circle, Line, Point } from './generated/entities/line';
 import { LwPolyline, LwPolylineVertex } from './generated/entities/lwpolyline';
@@ -145,7 +146,12 @@ export type Draft =
   | { readonly kind: 'arc'; readonly center: readonly [number, number]; readonly radius: number; readonly start: number; readonly end: number }
   | { readonly kind: 'polyline'; readonly vertices: readonly (readonly [number, number, number])[]; readonly closed: boolean }
   | { readonly kind: 'ray'; readonly from: readonly [number, number]; readonly direction: readonly [number, number] }
-  | { readonly kind: 'xline'; readonly through: readonly [number, number]; readonly direction: readonly [number, number] };
+  | { readonly kind: 'xline'; readonly through: readonly [number, number]; readonly direction: readonly [number, number] }
+  // An ellipse as DXF stores it: `major` is the major axis as a vector from the centre to its end, `ratio` the minor
+  // radius over the major, `start` and `end` the parameters of the arc (0 and 2π: the whole ellipse).
+  | { readonly kind: 'ellipse'; readonly center: readonly [number, number]; readonly major: readonly [number, number]; readonly ratio: number; readonly start: number; readonly end: number }
+  // A cubic spline through its fit points; the control points and knots come from them (`draftEntity`).
+  | { readonly kind: 'spline'; readonly fit: readonly (readonly [number, number])[]; readonly closed: boolean };
 
 /** The library's entity for a draft, without handle, owner or layer. */
 export function draftEntity(draft: Draft): Entity {
@@ -197,6 +203,29 @@ export function draftEntity(draft: Draft): Entity {
       xline.firstPoint = xyz(draft.through);
       xline.direction = unit(draft.direction);
       return xline;
+    }
+    case 'ellipse': {
+      const ellipse = new Ellipse();
+      ellipse.center = xyz(draft.center);
+      ellipse.majorAxisEndPoint = xyz(draft.major);
+      ellipse.radiusRatio = draft.ratio;
+      ellipse.startParameter = draft.start;
+      ellipse.endParameter = draft.end;
+      return ellipse;
+    }
+    case 'spline': {
+      const through = interpolateSpline(draft.fit, draft.closed);
+      const spline = new Spline();
+      spline.degree = through.degree;
+      spline.knots = [...through.knots];
+      spline.controlPoints = through.controlPoints.map((p) => xyz(p as [number, number]));
+      spline.fitPoints = draft.fit.map(xyz);
+      // The flags AutoCAD writes for a planar fit spline; a closed one is periodic, whose first and last control
+      // points wrap (`interpolateSpline` gives it that from three points).
+      const closed = draft.closed && draft.fit.length >= 3;
+      spline.flags = SplineFlags.Planar | (closed ? SplineFlags.Closed | SplineFlags.Periodic : 0);
+      spline.flags1 = SplineFlags1.MethodFitPoints | (closed ? SplineFlags1.Closed : 0);
+      return spline;
     }
   }
 }

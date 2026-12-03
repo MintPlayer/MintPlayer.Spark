@@ -1,5 +1,5 @@
 import type { Draft, Similarity } from '@mintplayer/mercator-cad';
-import { angleOf, distance, GEOMETRY_TOLERANCE, normalize, parsePointEntry, polar, sub, type TangentCurve, type Vec2 } from '@mintplayer/mercator-core';
+import { angleOf, distance, ellipseOutline, GEOMETRY_TOLERANCE, normalize, parsePointEntry, polar, splineOutline, sub, type TangentCurve, type Vec2 } from '@mintplayer/mercator-core';
 import type { MeasureContext, MeasureCursor } from './measure-tool';
 import type { SelectedEntity, SelectionSet } from './selection';
 
@@ -501,7 +501,7 @@ function arcPoints(center: Vec2, radius: number, start: number, sweep: number): 
 }
 
 /**
- * The preview's outlines (§5.34): each draft as polylines in drawing units, arcs in 64 steps a turn. A ray and a
+ * The preview's outlines (§5.34): each draft as polylines in drawing units, arcs and ellipses in 64 steps a turn. A ray and a
  * construction line reach `reach` from their point, past the view when the page gives its size.
  */
 export function previewOutlines(drafts: readonly Draft[], reach: number): Vec2[][] {
@@ -563,9 +563,24 @@ export function previewOutlines(drafts: readonly Draft[], reach: number): Vec2[]
         ]);
         break;
       }
+      case 'ellipse':
+        outlines.push(ellipseOutline(draft.center, draft.major, draft.ratio, draft.start, draft.end));
+        break;
+      case 'spline':
+        outlines.push(splinePreview(draft.fit, draft.closed));
+        break;
     }
   }
   return outlines;
+}
+
+/** A spline's outline; a preview never fails, so fit points no spline goes through (a repeated one) give their polyline. */
+function splinePreview(fit: readonly (readonly [number, number])[], closed: boolean): Vec2[] {
+  try {
+    return splineOutline(fit, closed);
+  } catch {
+    return fit.map((p): Vec2 => [p[0], p[1]]);
+  }
 }
 
 function unit(direction: readonly [number, number]): Vec2 {

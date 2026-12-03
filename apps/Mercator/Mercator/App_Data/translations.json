@@ -82,6 +82,21 @@
       "fr": "Copier",
       "nl": "Kopiëren"
     },
+    "cmdEllipse": {
+      "en": "Ellipse",
+      "fr": "Ellipse",
+      "nl": "Ellips"
+    },
+    "cmdEllipseArc": {
+      "en": "Ellipse: arc",
+      "fr": "Ellipse : arc",
+      "nl": "Ellips: boog"
+    },
+    "cmdEllipseCenter": {
+      "en": "Ellipse: center",
+      "fr": "Ellipse : centre",
+      "nl": "Ellips: middelpunt"
+    },
     "cmdErase": {
       "en": "Erase",
       "fr": "Effacer",
@@ -151,6 +166,11 @@
       "en": "Scale",
       "fr": "Échelle",
       "nl": "Schalen"
+    },
+    "cmdSpline": {
+      "en": "Spline",
+      "fr": "Spline",
+      "nl": "Spline"
     },
     "cmdUndo": {
       "en": "Undo",
@@ -361,6 +381,11 @@
       "en": "No circle fits.",
       "fr": "Aucun cercle ne convient.",
       "nl": "Er past geen cirkel."
+    },
+    "messageNoSpline": {
+      "en": "No spline closes there.",
+      "fr": "Aucune spline ne se ferme là.",
+      "nl": "Daar sluit geen spline."
     },
     "messageNotALine": {
       "en": "That is not a line.",
@@ -602,6 +627,41 @@
       "fr": "Seconde extrémité du côté",
       "nl": "Tweede eindpunt van de zijde"
     },
+    "promptEllipseAxisEnd": {
+      "en": "Endpoint of axis",
+      "fr": "Extrémité de l'axe",
+      "nl": "Eindpunt van de as"
+    },
+    "promptEllipseAxisOther": {
+      "en": "Other endpoint of axis",
+      "fr": "Autre extrémité de l'axe",
+      "nl": "Ander eindpunt van de as"
+    },
+    "promptEllipseAxisStart": {
+      "en": "Axis endpoint of ellipse",
+      "fr": "Extrémité de l'axe de l'ellipse",
+      "nl": "Eindpunt van de as van de ellips"
+    },
+    "promptEllipseCenter": {
+      "en": "Center of ellipse",
+      "fr": "Centre de l'ellipse",
+      "nl": "Middelpunt van de ellips"
+    },
+    "promptEllipseEndAngle": {
+      "en": "End angle",
+      "fr": "Angle de fin",
+      "nl": "Eindhoek"
+    },
+    "promptEllipseOtherAxis": {
+      "en": "Distance to other axis",
+      "fr": "Distance à l'autre axe",
+      "nl": "Afstand tot de andere as"
+    },
+    "promptEllipseStartAngle": {
+      "en": "Start angle",
+      "fr": "Angle de départ",
+      "nl": "Beginhoek"
+    },
     "promptEndPoint": {
       "en": "End point",
       "fr": "Point final",
@@ -731,6 +791,16 @@
       "en": "Select objects",
       "fr": "Choix des objets",
       "nl": "Selecteer objecten"
+    },
+    "promptSplineFirst": {
+      "en": "First point of spline",
+      "fr": "Premier point de la spline",
+      "nl": "Eerste punt van de spline"
+    },
+    "promptSplineNext": {
+      "en": "Next fit point",
+      "fr": "Point d'ajustement suivant",
+      "nl": "Volgend passpunt"
     },
     "promptStartPoint": {
       "en": "Start point",

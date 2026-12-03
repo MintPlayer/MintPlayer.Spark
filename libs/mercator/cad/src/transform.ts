@@ -399,5 +399,13 @@ export function transformDraft(draft: Draft, m: Similarity): Draft {
       return { kind: 'ray', from: at(draft.from), direction: along(draft.direction) };
     case 'xline':
       return { kind: 'xline', through: at(draft.through), direction: along(draft.direction) };
+    case 'ellipse': {
+      // As the entity: a mirrored arc's points at t go to the mirrored ellipse's at −t, so its sweep runs the other way.
+      const full = Math.abs(draft.end - draft.start) >= 2 * Math.PI - 1e-12;
+      const [start, end] = map.parts.mirrored && !full ? [-draft.end, -draft.start] : [draft.start, draft.end];
+      return { kind: 'ellipse', center: at(draft.center), major: along(draft.major), ratio: draft.ratio, start, end };
+    }
+    case 'spline':
+      return { kind: 'spline', fit: draft.fit.map(at), closed: draft.closed };
   }
 }

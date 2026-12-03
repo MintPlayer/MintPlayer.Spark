@@ -1,6 +1,7 @@
 import type { Draft } from '@mintplayer/mercator-cad';
 import {
   add,
+  angleOf,
   arcStartCenterEnd,
   arcStartEndRadius,
   arcThrough,
@@ -13,7 +14,9 @@ import {
   circleTtt,
   distance,
   GEOMETRY_TOLERANCE,
+  midpoint,
   normalize,
+  normalizeAngle,
   perp,
   polar,
   polygonFromEdge,
@@ -429,6 +432,113 @@ const point: CommandRun = async (io) => {
   }
 };
 
+/** An ellipse as the drawing stores it: its centre, its major axis as a vector from the centre, and the minor over the major. */
+interface EllipseShape {
+  readonly center: Vec2;
+  readonly major: Vec2;
+  readonly ratio: number;
+}
+
+/**
+ * The ellipse for a first half axis (a vector from the centre) and the distance to the other axis. When that distance
+ * is longer, the other axis is the major one, a quarter turn counter-clockwise from the first: DXF's ratio is at most 1.
+ */
+function ellipseShape(center: Vec2, axis: Vec2, other: number): EllipseShape | null {
+  const half = Math.hypot(axis[0], axis[1]);
+  if (!(half > GEOMETRY_TOLERANCE) || !(other > GEOMETRY_TOLERANCE)) return null;
+  if (other <= half) return { center, major: axis, ratio: other / half };
+  return { center, major: [(-axis[1] * other) / half, (axis[0] * other) / half], ratio: half / other };
+}
+
+const ellipseDraft = (shape: EllipseShape, start = 0, end = 2 * Math.PI): Draft => ({ kind: 'ellipse', center: shape.center, major: shape.major, ratio: shape.ratio, start, end });
+const ellipseDrafts = (shape: EllipseShape | null, start?: number, end?: number): Draft[] => (shape === null ? [] : [ellipseDraft(shape, start, end)]);
+
+/** The ellipse's parameter at the real angle `direction` (from +x) points the way of from its centre: the angle as AutoCAD asks it. */
+function ellipseParameter(shape: EllipseShape, direction: number): number {
+  const angle = direction - angleOf(shape.major);
+  return normalizeAngle(Math.atan2(Math.sin(angle) / shape.ratio, Math.cos(angle)));
+}
+
+/**
+ * ELLIPSE (EL): the axis endpoints and the distance to the other axis, or [Center] and the end of a half axis, then that
+ * distance; with [Arc] first, the start and end angles of the elliptical arc follow, counter-clockwise from the first
+ * axis's side (a direction picked, or a turn typed from +x), as the real angle at the centre.
+ */
+function ellipseRun(first: 'axis' | 'center' | 'arc'): CommandRun {
+  return async (io) => {
+    let arc = first === 'arc';
+    let answer = await io.point({ prompt: 'ellipseAxisStart', options: first === 'axis' ? [ARC, CENTER] : [CENTER] });
+    if (first === 'axis' && isOption(answer, 'arc')) {
+      arc = true;
+      answer = await io.point({ prompt: 'ellipseAxisStart', options: [CENTER] });
+    }
+    let center: Vec2;
+    let axis: Vec2;
+    if (first === 'center' || isOption(answer, 'center')) {
+      const at = await io.point({ prompt: 'ellipseCenter' });
+      if (!isPoint(at)) return;
+      const end = await io.point({ prompt: 'ellipseAxisEnd', from: at, preview: rubber(at) });
+      if (!isPoint(end)) return;
+      center = at;
+      axis = sub(end, at);
+    } else {
+      if (!isPoint(answer)) return;
+      const end = await io.point({ prompt: 'ellipseAxisOther', from: answer, preview: rubber(answer) });
+      if (!isPoint(end)) return;
+      center = midpoint(answer, end);
+      axis = sub(end, center);
+    }
+    if (Math.hypot(axis[0], axis[1]) <= GEOMETRY_TOLERANCE) return;
+    const other = await io.distance({ prompt: 'ellipseOtherAxis', from: center, preview: (to) => ellipseDrafts(ellipseShape(center, axis, distance(center, to))) });
+    if (typeof other !== 'number') return;
+    const shape = ellipseShape(center, axis, other);
+    if (shape === null) return;
+    if (!arc) {
+      io.draw('ellipse', [ellipseDraft(shape)]);
+      return;
+    }
+    const spoke = (to: Vec2): Draft => ({ kind: 'line', from: center, to });
+    const from = await io.angle({ prompt: 'ellipseStartAngle', from: center, turn: true, preview: (to) => [ellipseDraft(shape), spoke(to)] });
+    if (typeof from !== 'number') return;
+    const start = ellipseParameter(shape, from);
+    // The arc runs counter-clockwise to the end; one that ends where it starts would be the whole ellipse.
+    const sweptTo = (end: number): number => (end <= start ? end + 2 * Math.PI : end);
+    const to = await io.angle({ prompt: 'ellipseEndAngle', from: center, turn: true, preview: (cursor) => [ellipseDraft(shape, start, sweptTo(ellipseParameter(shape, angleOf(sub(cursor, center))))), spoke(cursor)] });
+    if (typeof to !== 'number') return;
+    io.draw('ellipse', [ellipseDraft(shape, start, sweptTo(ellipseParameter(shape, to)))]);
+  };
+}
+
+/**
+ * SPLINE (SPL): fit points until Enter, a cubic spline through them, one undoable step. Close (from the third point on)
+ * ends it closed, with its ends meeting smoothly; Undo takes the last point back; Escape draws nothing. AutoCAD's
+ * tangent prompts after Enter are left out: its default end conditions are what the spline gets.
+ */
+const spline: CommandRun = async (io) => {
+  const first = await io.point({ prompt: 'splineFirst' });
+  if (!isPoint(first)) return;
+  const fit: Vec2[] = [first];
+  const draft = (closed: boolean, to?: Vec2): Draft => ({ kind: 'spline', fit: to === undefined ? fit.map((p): Vec2 => [p[0], p[1]]) : [...fit, to], closed });
+  for (;;) {
+    const from = fit[fit.length - 1];
+    const options = [...(fit.length >= 3 ? [CLOSE] : []), ...(fit.length >= 2 ? [UNDO] : [])];
+    const answer = await io.point({ prompt: 'splineNext', from, options, enter: true, preview: (to) => (same(to, from) ? [] : [draft(false, to)]) });
+    if (answer === null) break;
+    if (isOption(answer, 'undo')) {
+      fit.pop();
+      continue;
+    }
+    if (isOption(answer, 'close')) {
+      // The closing chord back to the first point needs a length.
+      if (same(from, fit[0])) io.say('noSpline');
+      else io.draw('spline', [draft(true)]);
+      return;
+    }
+    if (isPoint(answer) && !same(answer, from)) fit.push(answer);
+  }
+  if (fit.length >= 2) io.draw('spline', [draft(false)]);
+};
+
 /**
  * The drafting commands, in the Draw menu's order, with AutoCAD's aliases where it has them. A variant (CIRCLETTT,
  * ARCSCE) is an entry of its own, so the menu and the palette list it; options switch between them inside a command.
@@ -447,6 +557,10 @@ export const DRAFTING_COMMANDS: readonly DraftingCommand[] = [
   { id: 'arcSce', group: 'draw', aliases: [], run: (io) => arcSce(io) },
   { id: 'arcSer', group: 'draw', aliases: [], run: (io) => arcSer(io) },
   { id: 'arcContinue', group: 'draw', aliases: ['ARCCONT'], run: (io) => arcContinue(io, io.last()) },
+  { id: 'ellipse', group: 'draw', aliases: ['EL'], run: ellipseRun('axis') },
+  { id: 'ellipseCenter', group: 'draw', aliases: [], run: ellipseRun('center') },
+  { id: 'ellipseArc', group: 'draw', aliases: [], run: ellipseRun('arc') },
+  { id: 'spline', group: 'draw', aliases: ['SPL'], run: spline },
   { id: 'xline', group: 'draw', aliases: ['XL'], run: throughLines('xline', 'xlinePoint') },
   { id: 'ray', group: 'draw', aliases: [], run: throughLines('ray', 'rayStart') },
   { id: 'parallel', group: 'draw', aliases: ['PAR'], run: parallel },
