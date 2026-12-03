@@ -124,10 +124,14 @@ export class CellSnaps {
 /**
  * The page's cells' snaps while a measuring tool is armed (§5.24), by the cell's number in the worker's list: which to
  * ask for, the snaps that came, and the snap among the cells a frame draws as vectors.
+ *
+ * It holds each layout's edit layer too (PRD §5.33, D18's dynamic overlay): the entities the session's commands made,
+ * which snap everywhere, where a raster shows too, since no raster holds them yet.
  */
 export class SnapCellSet {
   private readonly cells = new Map<number, CellSnaps>();
   private readonly asked = new Set<number>();
+  private readonly edits = new Map<string, CellSnaps>();
 
   /** The cells of `drawn` it neither holds nor has asked for, now asked for. */
   ask(drawn: Iterable<number>): number[] {
@@ -155,25 +159,40 @@ export class SnapCellSet {
     for (const cell of [...this.cells.keys()]) if (!held(cell)) this.cells.delete(cell);
   }
 
+  /**
+   * The cells' snaps go. The edit layers stay: the worker sends them on each edit, not when asked.
+   */
   clear(): void {
     this.cells.clear();
     this.asked.clear();
+  }
+
+  /** A layout's edit layer (its block record's handle), in place of the one before; null when it has none. */
+  setEdits(owner: string, packed: PackedSnaps | null): void {
+    if (packed === null) this.edits.delete(owner);
+    else this.edits.set(owner, new CellSnaps(packed));
   }
 
   /** What it holds, in bytes. */
   get bytes(): number {
     let bytes = 0;
     for (const cell of this.cells.values()) bytes += cell.bytes;
+    for (const edits of this.edits.values()) bytes += edits.bytes;
     return bytes;
   }
 
-  /** The best snap among the cells of `drawn` it holds: where the view shows rasters, nothing snaps (D18). */
-  snap(cursor: Vec2, radius: number, options: SnapOptions, drawn: Iterable<number>, hidden?: LayerFilter): SnapResult | null {
+  /**
+   * The best snap among the cells of `drawn` it holds, and the edit layer of `edits` (a layout's block record): where
+   * the view shows rasters, only the edit layer snaps (D18).
+   */
+  snap(cursor: Vec2, radius: number, options: SnapOptions, drawn: Iterable<number>, hidden?: LayerFilter, edits?: string): SnapResult | null {
     const cells: CellSnaps[] = [];
     for (const cell of drawn) {
       const snaps = this.cells.get(cell);
       if (snaps !== undefined) cells.push(snaps);
     }
+    const layer = edits === undefined ? undefined : this.edits.get(edits);
+    if (layer !== undefined) cells.push(layer);
     return snapCells(cells, cursor, radius, options, hidden);
   }
 }

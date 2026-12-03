@@ -90,6 +90,7 @@ export * from './generated/io/writerconfiguration';
 export * from './generated/io/dxf/dxfstreamwriter';
 export * from './generated/io/dxf/dxfwriter';
 export * from './records';
+export * from './edits';
 export * from './entitystream';
 export * from './content';
 export * from './synthetic';

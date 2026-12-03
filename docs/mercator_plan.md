@@ -1093,9 +1093,21 @@ on master: #730 (Stage 0), then #732 (Stage 1); a later stage joins it on top (P
     - Clipper2 (`clipper2-ts` 3.0.0, BSL-1.0) for area booleans and hatch islands only, a dev dependency until then.
   - Not red first: written with its corpus; the first run's two failures were test mistakes.
   - Also fixed: §5.31's commit (`19251d481`) had dropped the PRD's "## 6. Scope by stage" heading; it is back.
+- **2026-12-03, Stage 2's order, and M1, the edit foundation (PRD §5.33):**
+  - The order (asked by the owner, "When will we see the tools?"): M1 the edit foundation, M2 the command registry,
+    M3 the drawing tools, M4 saving, M5 the modify tools.
+  - M1 is in the three libraries, with the worker and the page only routing: commands of record operations with their
+    inverses, the history, new handles from HANDSEED at places above everything (2⁴⁰ + handle), and the edit layer
+    (tiles over the rasters, snaps where rasters show).
+  - Tests, all green: 7 in `edits.test.ts`, 3 in `cell-scenes.test.ts` (a new document keeps the edit layer, and an edited
+    record of a cell draws in the edit layer, not its cell) and 1 in `cell-snaps.test.ts`. `records.test.ts` is unchanged
+    and green. The three libraries, the app and the worker type-check.
+  - Red first: the snap test only. The command and builder code came before their tests.
+  - The page's part is checked in the browser with M3's first tool, which draws through the UI.
 - **NEXT:**
-  - Stage 1's checklist is complete except the owner's checks and server steps. Stage 2 (2D drafting) has begun with
-    S8 (done). S5, the touch CAD prototype, is the owner's decision.
+  - Me: M2, the command registry (D30): the toolbar, the command line with aliases, the palette, and point entry.
+  - Stage 1's checklist is complete except the owner's checks and server steps. S5, the touch CAD prototype, is the
+    owner's decision.
   - ~~The browser checks still open: Cancel mid-import, the caches emptied on an account change, the legal pages,
     "Delete account".~~ All four are E2E tests now (`MercatorAccountTests`, PRD §5.30). So are the report's dialog and
     administrator page, and the loupe.
@@ -1509,6 +1521,21 @@ on master: #730 (Stage 0), then #732 (Stage 1); a later stage joins it on top (P
 
 ## Stage 2: 2D drafting (PR 3)
 
+Milestone order (PRD §5.33): M1 the edit foundation, M2 the command registry, M3 the drawing tools, M4 saving, M5 the
+modify tools, then the rest.
+
+- [x] **M1** edit foundation (PRD §5.33, 2026-12-03): operations and their inverses, undo and redo, new handles and
+      places, the edit layer drawn over the rasters, its snaps in the overlay.
+  - [x] `mercator-cad`: `edits.ts` (`Operation`, `Command`, `applyOperations`, `EditHistory`, `HandleSeed`, `Draft`,
+        `draftEntity`, `currentLayer`, `addEntitiesCommand`, `ownersOf`), and `PartialDocument.remove`.
+  - [x] `mercator-render`: the builder's edit layer (`apply`, `editEntities`, `buildEdits`), and the frame's `overlay`
+        sets, drawn after the rasters without the stencil.
+  - [x] `mercator-snap`: `SnapCellSet.setEdits`, the edit layer snapping where rasters show; `MeasureContext.edits`.
+  - [x] The worker's `draw`, `undo` and `redo` and its `edited` answer; the page's `draw()`, `undo()`, `redo()`,
+        Ctrl+Z, Ctrl+Y and Ctrl+Shift+Z, and the edit layers in the model tab, the viewports and paper space.
+  - [ ] Seen in the browser: with M3's first tool, which draws through the UI (an E2E test: draw, see it over a
+        raster, snap to it, undo, redo).
+
 - [ ] **S5** touch CAD UX prototype; the owner decides.
 - [x] **S8** geometry robustness corpus (PRD §5.32, 2026-12-03): `curves`, `intersect`, `offset` and `modify` in
       `mercator-core`, 65 corpus tests at Lambert coordinates, agreeing with Clipper2 to 0.117 mm on 11 offsets.
@@ -1522,7 +1549,7 @@ on master: #730 (Stage 0), then #732 (Stage 1); a later stage joins it on top (P
 - [ ] Full object snaps, polar tracking, ortho, object-snap tracking, grid.
 - [ ] Command registry (D30): task toolbar, command line with aliases and dynamic input, Ctrl+K palette, both
       selection orders.
-- [ ] Undo and redo (D12).
+- [x] Undo and redo (D12): M1 (PRD §5.33). The toolbar's buttons come with M2.
 - [ ] Nodes (D11): linked/free mode toggle, Alt override, Detach, Connect coincident vertices, Detach all.
 - [ ] Save as operations, lease across one user's tabs and devices (D4), snapshots.
   - [ ] The rasters after a save (D33, from S16, PRD §5.16):

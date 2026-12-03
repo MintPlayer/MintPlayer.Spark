@@ -427,6 +427,33 @@ export class PartialDocument {
   stubbed(): string | undefined {
     return this.stubs.values().next().value;
   }
+
+  /**
+   * Forgets records (an edit's remove, D12, PRD §5.33): each object goes, and an entity leaves its block record's list
+   * and draw order. A reference another loaded object holds keeps the removed object: the command removes what refers to
+   * it too. Loading the handle again makes a new object.
+   */
+  remove(handles: Iterable<string>): void {
+    const leaving = new Map<BlockRecord, Set<CadObject>>();
+    for (const key of handles) {
+      const object = this.objects.get(key);
+      if (object === undefined) continue;
+      this.objects.delete(key);
+      this.stubs.delete(key);
+      const block = object.owner;
+      if (object instanceof Entity && block instanceof BlockRecord) {
+        this.places.delete(object);
+        let left = leaving.get(block);
+        if (left === undefined) leaving.set(block, (left = new Set()));
+        left.add(object);
+      }
+    }
+    for (const [block, left] of leaving) {
+      block.entities = block.entities.filter((entity) => !left.has(entity));
+      const table = drawOrderOf(block);
+      if (table !== null) table.sorters = table.sorters.filter((sorter) => !left.has(sorter.entity));
+    }
+  }
 }
 
 // A list in place order with `joined` merged in, sorted first. Equal places keep the list's item first.
@@ -462,8 +489,8 @@ export function storedClassName(object: object): string {
   return storedClassOf(object).name;
 }
 
-// The handle a stored reference holds, if the value is one.
-function referenceKey(value: RecordValue | undefined): string | undefined {
+/** The handle a stored reference holds, if the value is one. */
+export function referenceKey(value: RecordValue | undefined): string | undefined {
   if (value === null || value === undefined || typeof value !== 'object' || Array.isArray(value)) return undefined;
   const key = value['$h'];
   return typeof key === 'string' ? key : undefined;

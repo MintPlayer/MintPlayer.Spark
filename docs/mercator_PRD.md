@@ -4372,6 +4372,112 @@ islands (Stage 4).** It is in `libs/mercator/core`, with no framework and no new
   (picking on a polyline's vertex, trimming to a block's edges) come with the tool.
 - The box index for the self-intersection search, before offsetting long contour lines.
 
+### 5.33 Editing: commands, operations and the edit layer (Stage 2, M1, design of 2026-12-03)
+
+Stage 1 only reads. The viewer's worker holds a partial `CadDocument` (the head, the blocks and the loaded cells, D33),
+draws each cell into tiles, and the page shows a cell's tiles, or a raster where a tile is dense. Stage 2's first
+milestone makes that document editable, without loading the whole drawing.
+
+**The order of Stage 2 (mine, 2026-12-03):**
+1. **M1, the edit foundation:** commands, operations, undo and redo, and the edit layer (this section).
+2. **M2, the command registry** (D30): the toolbar, the command line with aliases, the palette, and point entry with
+   Stage 1's snaps and typed coordinates.
+3. **M3, the drawing tools:** point, line, polyline with arcs, rectangle, polygon, the circles, the arcs (tangent
+   continuation too), the parallel line through a point, the perpendicular, the bisector, the construction line and
+   the ray.
+4. **M4, saving:** the operations to the server, merged into its cells, with the rasters redrawn over what changed, and
+   the lease (D4).
+5. **M5, the modify tools,** on S8's kernel (§5.32).
+6. **Later milestones:** grips, the properties panel, quick select, the input aids (polar, ortho, tracking, grid), the
+   nodes (D11) and export.
+
+The drawing tools come before saving: they only add entities, which the edit layer shows. Until M4, an edit lasts
+until the page is closed.
+
+**Decisions (mine):**
+- **An operation puts or removes one record (D12, D13, D32):** `{ op: 'put', handle, record }` or
+  `{ op: 'remove', handle }`.
+  - A command is a list of operations and their inverses: one undoable step.
+    - The inverse of a new record's put is its remove.
+    - The inverse of a changed record's put is a put of the record before.
+    - The inverse of a remove is a put of the record removed.
+  - Undo applies the inverses in reverse order; redo applies the operations again.
+  - The records are the stored ones, so the same operations go to the server in M4 and to viewers with sharing. The
+    cell an entity's record joins is computed when it is saved (M4): the server never parses records (D32).
+- **A new object takes the next handle from the header's HANDSEED (D32).** Undo does not give a handle back, as in
+  AutoCAD.
+- **A new entity's place is 2⁴⁰ plus its handle.** An import numbers places from 0 in each block, far below 2⁴⁰, so a
+  new entity draws above everything imported, in creation order, and nothing needs a counter.
+- **The edit layer:** the entities a session made or changed, held in the worker's document.
+  - The worker draws them into tiles of their own. The page draws that tile set after the rasters, outside the
+    stencil, so an edit shows at every zoom, over a raster made before it.
+  - Their snaps are packed like a cell's and form the snap index's overlay: D18's dynamic overlay.
+  - When the scene builder opens a new document (past 200,000 records, §5.17), it loads the edit layer's records
+    into it.
+- **A new entity takes the drawing's current layer** (`CLAYER`, or layer 0 when it is missing), with colour, linetype
+  and lineweight ByLayer. The properties panel comes later.
+- **Where the code goes:**
+  - Operations, history and entity creation go in `mercator-cad`, which holds the records.
+  - `PartialDocument` gains `remove`.
+  - The edit layer's drawing goes in `mercator-render`.
+  - The worker only routes messages.
+
+**Built (2026-12-03):**
+- **`mercator-cad`, `edits.ts`:**
+  - `Operation` and `Command`.
+  - `applyOperations`: consecutive puts load together, and a put of a loaded record removes it first.
+  - `EditHistory`: a new command clears the redo list.
+  - `HandleSeed`, `newPlace`, `currentLayer`, and `ownersOf`, the block records whose edit layers a command changes.
+  - `Draft`: point, line, circle, arc, lightweight polyline with bulges, ray and construction line, as plain data a
+    worker message carries. `draftEntity` makes the library's entity from one.
+  - `addEntitiesCommand`: the records come from `PartEncoder.entity`, the import's own encoder, so an entity and what
+    travels with it are stored as an import stores them.
+- **`PartialDocument.remove`:** the object goes, and an entity leaves its block record's list and draw order.
+- **`CellSceneBuilder`:**
+  - `apply`: the edit layer is a map from handle to the record put, or null when removed.
+  - A document the builder opens loads the edit layer after the blocks.
+  - A cell's load leaves out every handle the edit layer holds, so an edited record of a cell draws in the edit layer
+    and not in its cell, in every document.
+  - `editEntities` and `buildEdits`, per block record.
+- **`Renderer`:** `TiledFrame.overlay`, sets drawn after the rasters with the stencil off.
+- **`SnapCellSet`:**
+  - `setEdits`, per block record. `snap` takes the layout whose edit layer snaps; `MeasureContext.edits` names it.
+  - `clear()`, which ends a measuring tool, keeps the edit layers, because the worker sends them on each edit and not
+    on request.
+- **The worker:**
+  - `draw` (a layout's owner, a name and the drafts), `undo` and `redo`.
+  - Each answers `edited`: each changed layout's edit-layer tiles and snaps, the history's next undo and redo by name,
+    and the time it took.
+- **The page:**
+  - `draw(name, drafts)`, `undo()` and `redo()`.
+  - Ctrl+Z, Ctrl+Y and Ctrl+Shift+Z, except in a text field.
+  - Model space's edit layer in the model tab and through each viewport; paper space's in its tab.
+  - `history` for M2's buttons, and `metrics.edits`.
+
+**Evidence:**
+- 11 new tests, all green:
+  - `edits.test.ts` (7):
+    - the handle, the place and the layer;
+    - undo and redo;
+    - creation order, whatever order the commands load in;
+    - a put replacing a loaded record, and its inverse putting the old record back;
+    - removal from the list and the draw order;
+    - the history;
+    - each draft;
+    - the current layer.
+  - `cell-scenes.test.ts` (3): the edit layer apart from the cells, and empty after an undo; kept in a new document,
+    and applied before any document is open; an edited cell record in the edit layer and not in its cell.
+  - `cell-snaps.test.ts` (1): the edit layer snaps over a raster, crosses a cell's line, and stays after `clear()`.
+- `records.test.ts` is unchanged and green. `mercator-cad`, `-render` and `-snap`, the app and the worker type-check.
+
+**Open:**
+- **The browser check comes with M3's first tool,** which draws through the UI. The E2E test will draw, see the entity
+  over a raster, snap to it, undo and redo.
+- **An edited record of a cell (M5) still shows in that cell's tiles and snaps,** which the page drew before the edit.
+  The modify tools redraw the cells they change.
+- **The edit layer is drawn again whole on each edit.** That is cheap for a session's edits; after a save (M4), its
+  entities fold into their cells, as D18's overlay does when idle.
+
 ## 6. Scope by stage
 
 **One pull request per stage** (D2). Each stage merges to master once it is complete, and from Stage 1 on it deploys

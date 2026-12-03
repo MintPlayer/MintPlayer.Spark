@@ -47,6 +47,7 @@ import {
   type Vec2,
 } from '@mintplayer/mercator-core';
 import { loadBd72Grid } from '@mintplayer/mercator-core/bd72-grid';
+import type { Draft } from '@mintplayer/mercator-cad';
 import { layerFilter, MeasureTool, SNAP_GLYPHS, SnapCellSet, type MeasureContext, type SnapKind } from '@mintplayer/mercator-snap';
 import { Color } from '@mintplayer/ng-bootstrap';
 import { BsButtonTypeDirective } from '@mintplayer/ng-bootstrap/button-type';
@@ -62,7 +63,10 @@ import { TranslateKeyPipe } from '@mintplayer/ng-spark/pipes';
 import { SparkLanguageService } from '@mintplayer/ng-spark/services';
 import { openReportDialog } from '../import/report-file';
 import { LayersPanelComponent, type LayerChange } from './layers-panel.component';
-import type { OpenedLayout, ViewBatchStats, ViewOpenStats, ViewRequest, ViewResponse } from './view.protocol';
+import type { EditHistoryState, OpenedLayout, ViewBatchStats, ViewOpenStats, ViewRequest, ViewResponse } from './view.protocol';
+
+/** A layout's edit layer's tile set (§5.33), by its block record's handle. */
+const editLayerKey = (owner: string): string => `edits:${owner}`;
 
 /** What a viewer did, for the lab's measurement (§5.17). */
 export interface ViewerMetrics {
@@ -80,6 +84,8 @@ export interface ViewerMetrics {
   uploadMs: number[];
   /** The cells' snaps that came while a measuring tool was armed (§5.24), and what drawing each batch took the worker. */
   snaps: { cells: number; ms: number[] };
+  /** What each command, undo and redo took the worker, its edit layers redrawn (§5.33), in milliseconds. */
+  edits: number[];
 }
 
 /** The object snaps' aperture, AutoCAD's APERTURE default, in CSS pixels (§5.24). */
@@ -226,6 +232,8 @@ export class DrawingViewerComponent {
   readonly measureKind = signal<MeasureKind | null>(null);
   /** Whether object snaps run (F3). */
   readonly snapping = signal(true);
+  /** What an undo and a redo would do next (D12, §5.33): the commands' names, or null. */
+  readonly history = signal<EditHistoryState>({ undo: null, redo: null });
   readonly angleUnit = signal<ReadoutAngleUnit>('gon');
   protected readonly angleUnitLabel = computed(() => ANGLE_UNITS.find((unit) => unit.unit === this.angleUnit())?.label ?? '');
   /** The live result, each value with its unit. */
@@ -287,6 +295,7 @@ export class DrawingViewerComponent {
     failures: [],
     uploadMs: [],
     snaps: { cells: 0, ms: [] },
+    edits: [],
   };
   /** The armed tool, and the snaps of the cells it measures among (§5.24). */
   private tool?: MeasureTool;
@@ -351,8 +360,11 @@ export class DrawingViewerComponent {
       this.worker = worker;
       worker.addEventListener('message', ({ data }: MessageEvent<ViewResponse>) => this.receive(data));
       this.send({ type: 'open', key: this.key(), cache: this.cache() });
+      const editKeys = (e: KeyboardEvent): void => this.editKey(e);
+      document.addEventListener('keydown', editKeys);
       destroyRef.onDestroy(() => {
         // The window's and the tool's keys are on the document; then the gestures they gave back.
+        document.removeEventListener('keydown', editKeys);
         this.cancelWindow?.();
         this.endMeasure();
         this.detachGestures?.();
@@ -407,6 +419,26 @@ export class DrawingViewerComponent {
     if (view) this.setView(view);
     else this.zoomExtents();
     this.schedule();
+  }
+
+  /**
+   * Adds a drawing tool's entities to the open layout as one command (D12, §5.33): the worker draws them into the
+   * layout's edit layer, over its cells and rasters, until the page is closed (saving is M4).
+   */
+  draw(name: string, drafts: readonly Draft[]): void {
+    const layout = (this.paper ?? this.model)?.layout;
+    if (!layout || drafts.length === 0) return;
+    this.send({ type: 'draw', owner: layout.owner, name, drafts: [...drafts] });
+  }
+
+  /** Undoes the last command (D12). The worker holds the history: with nothing to undo, nothing changes. */
+  undo(): void {
+    this.send({ type: 'undo' });
+  }
+
+  /** Does the last command undone again (D12). */
+  redo(): void {
+    this.send({ type: 'redo' });
   }
 
   /** Shows one of the drawing's named views (§5.22), by its index in `namedViews`. */
@@ -577,9 +609,30 @@ export class DrawingViewerComponent {
     }
   }
 
+  /** Ctrl+Z undoes; Ctrl+Y and Ctrl+Shift+Z redo (D12), unless a text field has the keys. */
+  private editKey(e: KeyboardEvent): void {
+    if (!(e.ctrlKey || e.metaKey) || e.altKey || this.state() !== 'ready') return;
+    const target = e.target instanceof HTMLElement ? e.target : null;
+    if (target !== null && (target.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName))) return;
+    const key = e.key.toLowerCase();
+    if (key === 'z' && !e.shiftKey) {
+      e.preventDefault();
+      this.undo();
+    } else if (key === 'y' || (key === 'z' && e.shiftKey)) {
+      e.preventDefault();
+      this.redo();
+    }
+  }
+
   private measureContext(): MeasureContext {
     const pixel = this.renderer?.getView().pixel ?? 0;
-    return { radius: SNAP_APERTURE * devicePixelRatio * pixel, snaps: this.snaps, drawn: this.measuredCells, hidden: this.hiddenLayers() };
+    return {
+      radius: SNAP_APERTURE * devicePixelRatio * pixel,
+      snaps: this.snaps,
+      drawn: this.measuredCells,
+      hidden: this.hiddenLayers(),
+      edits: (this.paper ?? this.model)?.layout.owner,
+    };
   }
 
   /**
@@ -910,6 +963,19 @@ export class DrawingViewerComponent {
         this.metrics.snaps.cells += message.cells.length;
         this.updateMeasure();
         return;
+      case 'edited':
+        // Each layout the edit changed: its edit layer, drawn over its cells and rasters, and its snaps (§5.33).
+        for (const { owner, tiles, snaps } of message.layers) {
+          const key = editLayerKey(owner);
+          if (tiles.length === 0) this.renderer?.deleteTileSet(key);
+          else this.renderer?.setTileSet(key, tiles);
+          this.snaps.setEdits(owner, snaps.ids.length === 0 ? null : snaps);
+        }
+        this.history.set(message.history);
+        this.metrics.edits.push(message.ms);
+        this.updateMeasure();
+        this.schedule();
+        return;
       case 'failed': {
         this.metrics.failures.push(message.message);
         // A refusal for too many requests is waited out, never given up on; another failure counts while in a row.
@@ -986,7 +1052,7 @@ export class DrawingViewerComponent {
     let drawn: number[];
     if (paper === undefined) {
       const frameOf = model.tiled.frame(planView(model.tiled.index, { ...view, width, height }, this.margin));
-      stats = renderer.renderTiles(frameOf.frame);
+      stats = renderer.renderTiles({ ...frameOf.frame, overlay: [editLayerKey(model.layout.owner)] });
       lack(model, frameOf);
       drawn = frameOf.drawnCells;
     } else {
@@ -1052,11 +1118,13 @@ export class DrawingViewerComponent {
         renderer.setLayers(frozen.length === 0 ? this.layers() : this.layers().map((layer) => (frozen.includes(layer.name) ? { ...layer, frozen: true } : layer)));
         layersChanged = frozen.length > 0;
       }
-      addStats(stats, renderer.renderTiles(frames[i].frame, pass));
+      // Model space's edit layer shows through each viewport too (§5.33).
+      addStats(stats, renderer.renderTiles({ ...frames[i].frame, overlay: [editLayerKey(model.layout.owner)] }, pass));
       lack(model, frames[i]);
     });
     if (layersChanged) renderer.setLayers(this.layers());
-    addStats(stats, renderer.renderTiles(own.frame, { view, scissor: [0, 0, width, height] }));
+    const ownFrame = { ...own.frame, overlay: [editLayerKey(paper.layout.owner)] };
+    addStats(stats, renderer.renderTiles(ownFrame, { view, scissor: [0, 0, width, height] }));
     // A paper tab measures paper space (§5.24).
     return { stats, drawn: own.drawnCells };
   }

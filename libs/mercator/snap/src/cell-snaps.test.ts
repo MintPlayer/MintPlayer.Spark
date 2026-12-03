@@ -140,4 +140,24 @@ describe('the page\'s cells\' snaps (PRD §5.24)', () => {
     set.clear();
     expect(set.bytes).toBe(0);
   });
+
+  it('snaps to the layout\'s edit layer everywhere, over rasters too, and keeps it after the tool (PRD §5.33)', () => {
+    const set = new SnapCellSet();
+    set.add(3, packed('1'));
+    set.setEdits('1F', packed('2'));
+    const cursor: [number, number] = [X + 5.04, Y + 0.03];
+    // Cell 3 shows as a raster: only the edit layer snaps.
+    expect(set.snap(cursor, 0.1, {}, [], undefined, '1F')?.kind).toBe('nearest');
+    expect(set.snap(cursor, 0.1, {}, [], undefined, '22')).toBeNull();
+    expect(set.snap(cursor, 0.1, {}, [])).toBeNull();
+    // Drawn as vectors, the cell's line and the edit's cross.
+    expect(set.snap(cursor, 0.1, {}, [3], undefined, '1F')?.kind).toBe('intersection');
+    // The worker sends the edit layer on each edit, not when asked: ending a tool keeps it.
+    set.clear();
+    expect(set.bytes).toBeGreaterThan(0);
+    expect(set.snap(cursor, 0.1, {}, [], undefined, '1F')?.kind).toBe('nearest');
+    set.setEdits('1F', null);
+    expect(set.bytes).toBe(0);
+    expect(set.snap(cursor, 0.1, {}, [], undefined, '1F')).toBeNull();
+  });
 });

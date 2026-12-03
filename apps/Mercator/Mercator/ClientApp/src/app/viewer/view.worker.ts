@@ -1,5 +1,20 @@
 /// <reference lib="webworker" />
-import { BlockRecord, PartialDocument, Viewport, recordsFromContent, type CadRecords } from '@mintplayer/mercator-cad';
+import {
+  addEntitiesCommand,
+  BlockRecord,
+  currentLayer,
+  draftEntity,
+  EditHistory,
+  HandleSeed,
+  ownersOf,
+  PartialDocument,
+  Viewport,
+  recordsFromContent,
+  type CadDocument,
+  type CadRecords,
+  type Command,
+  type Operation,
+} from '@mintplayer/mercator-cad';
 import {
   ByteCache,
   CellSceneBuilder,
@@ -55,6 +70,9 @@ interface Opened {
   builder: CellSceneBuilder;
   atlas: GlyphAtlas;
   cache: ByteCache | null;
+  /** The session's commands (D12), and the handles new objects take, from the header's HANDSEED (§5.33). */
+  history: EditHistory;
+  seed: HandleSeed;
 }
 
 let current: Opened | null = null;
@@ -196,6 +214,8 @@ async function open(key: string, useCache: boolean): Promise<void> {
     builder: new CellSceneBuilder(head, blockRecords, { glyphs: atlas, layers: 'all' }),
     atlas,
     cache,
+    history: new EditHistory(),
+    seed: new HandleSeed(document.header.handleSeed),
   };
   atlasPosted = 0;
   post(
@@ -252,6 +272,14 @@ async function loadRaster(view: Opened, key: string): Promise<void> {
   }
 }
 
+/** The glyphs a scene drew first, before its tiles: they name their cells in the atlas. */
+function postAtlas(view: Opened): void {
+  if (view.atlas.version === atlasPosted) return;
+  atlasPosted = view.atlas.version;
+  const pixels = view.atlas.pixels.slice();
+  post({ type: 'atlas', pixels, version: atlasPosted }, [pixels.buffer]);
+}
+
 async function loadCells(view: Opened, batch: number[]): Promise<void> {
   for (const cell of batch) cellsInFlight.add(cell);
   try {
@@ -277,12 +305,7 @@ async function loadCells(view: Opened, batch: number[]): Promise<void> {
     at = performance.now();
     const scenes = view.builder.build(records.map((cellRecords, i) => ({ key: view.cells[batch[i]].name, records: cellRecords })));
     stats.sceneMs = performance.now() - at;
-    // The glyphs the batch drew first: its tiles name their cells in the atlas.
-    if (view.atlas.version !== atlasPosted) {
-      atlasPosted = view.atlas.version;
-      const pixels = view.atlas.pixels.slice();
-      post({ type: 'atlas', pixels, version: atlasPosted }, [pixels.buffer]);
-    }
+    postAtlas(view);
     const transfer = new Set<ArrayBuffer>();
     for (const scene of scenes) for (const tile of scene.tiles) for (const buffer of buffersOf(tile)) transfer.add(buffer);
     Object.assign(stats, view.builder.timings);
@@ -326,6 +349,48 @@ async function viewportsOf(view: Opened, owner: string): Promise<ViewportView[]>
 /** The snaps' geometry, every layer drawn (§5.24): one per document the builder opens. */
 let snapGeometry: { document: unknown; geometry: EntityGeometry } | null = null;
 
+function geometryOf(document: CadDocument): EntityGeometry {
+  if (snapGeometry === null || snapGeometry.document !== document) snapGeometry = { document, geometry: new EntityGeometry(new DrawContext(document), 'all') };
+  return snapGeometry.geometry;
+}
+
+/**
+ * A drawing tool's command, an undo or a redo (D12, §5.33): its operations go into the builder's edit layer, and each
+ * layout it changed gets its edit layer's tiles and snaps again.
+ */
+function edit(view: Opened, request: Extract<ViewRequest, { type: 'draw' | 'undo' | 'redo' }>): void {
+  const started = performance.now();
+  let command: Command | null;
+  let operations: readonly Operation[] = [];
+  if (request.type === 'draw') {
+    const { document } = view.builder.entities([]);
+    const owner = document.blockRecords.entries().find((record) => record.handle.toString(16).toUpperCase() === request.owner);
+    if (owner === undefined) throw new Error(`The drawing has no block record ${request.owner}.`);
+    command = addEntitiesCommand(request.name, request.drafts.map(draftEntity), owner, currentLayer(document), view.seed);
+    view.history.record(command);
+    operations = command.operations;
+  } else if (request.type === 'undo') {
+    command = view.history.undo();
+    operations = command?.inverses ?? [];
+  } else {
+    command = view.history.redo();
+    operations = command?.operations ?? [];
+  }
+  view.builder.apply(operations);
+  const layers = (command === null ? [] : ownersOf(command)).map((owner) => {
+    const { tiles } = view.builder.buildEdits(owner);
+    const { document, entities } = view.builder.editEntities(owner);
+    return { owner, tiles, snaps: packSnaps(geometryOf(document), entities) };
+  });
+  postAtlas(view);
+  const transfer = new Set<ArrayBuffer>();
+  for (const layer of layers) {
+    for (const tile of layer.tiles) for (const buffer of buffersOf(tile)) transfer.add(buffer);
+    for (const buffer of buffersOfSnaps(layer.snaps)) transfer.add(buffer);
+  }
+  post({ type: 'edited', layers, history: view.history.names, ms: Math.round(performance.now() - started) }, [...transfer]);
+}
+
 /**
  * The object snaps of cells (§5.24), a few at a time: their records from the cache, loaded into the builder's document
  * as a batch's are, and drawn through `EntityGeometry` into packs of doubles.
@@ -347,8 +412,7 @@ async function loadSnaps(view: Opened, cells: number[]): Promise<void> {
     );
     const records = await Promise.all(bodies.map((body) => readCellRecords(body.bytes)));
     const { document, entities } = view.builder.entities(records.map((cellRecords, j) => ({ key: view.cells[batch[j]].name, records: cellRecords })));
-    if (snapGeometry === null || snapGeometry.document !== document) snapGeometry = { document, geometry: new EntityGeometry(new DrawContext(document), 'all') };
-    const geometry = snapGeometry.geometry;
+    const geometry = geometryOf(document);
     const packed = entities.map((list, j) => ({ cell: batch[j], snaps: packSnaps(geometry, list) }));
     const transfer = packed.flatMap(({ snaps }) => buffersOfSnaps(snaps));
     post({ type: 'snaps', cells: packed, ms: Math.round(performance.now() - started) }, transfer);
@@ -419,6 +483,15 @@ addEventListener('message', async ({ data }: MessageEvent<ViewRequest>) => {
     } catch (error) {
       // The page asks again for what did not come.
       post({ type: 'failed', message: error instanceof Error ? error.message : String(error), fatal: false, throttled: error instanceof HttpStatusError && error.status === 429 });
+    }
+    return;
+  }
+  if (data.type === 'draw' || data.type === 'undo' || data.type === 'redo') {
+    if (current === null) return;
+    try {
+      edit(current, data);
+    } catch (error) {
+      post({ type: 'failed', message: error instanceof Error ? error.message : String(error), fatal: false, throttled: false });
     }
     return;
   }

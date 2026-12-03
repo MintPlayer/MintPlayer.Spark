@@ -1,4 +1,4 @@
-import type { DrawingContent } from '@mintplayer/mercator-cad';
+import type { Draft, DrawingContent } from '@mintplayer/mercator-cad';
 import type { LayerState, LayoutTab, NamedView, PointSymbol, RasterCell, Tile, ViewportView } from '@mintplayer/mercator-render';
 import type { PackedSnaps } from '@mintplayer/mercator-snap';
 
@@ -42,7 +42,18 @@ export type ViewRequest =
   /** A layout's viewports, from all of its cells (§5.23). */
   | { type: 'viewports'; owner: string }
   /** The object snaps of cells the view draws as vectors, while a measuring tool is armed (§5.24). */
-  | { type: 'snaps'; cells: number[] };
+  | { type: 'snaps'; cells: number[] }
+  /** A drawing tool's entities, added to a layout's block record (`owner`) as one undoable command (§5.33). */
+  | { type: 'draw'; owner: string; name: string; drafts: Draft[] }
+  /** Undoes the last command, or does the last one undone again (D12). */
+  | { type: 'undo' }
+  | { type: 'redo' };
+
+/** What the history would undo and redo next, by the commands' names; null when nothing (D12). */
+export interface EditHistoryState {
+  undo: string | null;
+  redo: string | null;
+}
 
 /** What opening took, in milliseconds. */
 export interface ViewOpenStats {
@@ -96,6 +107,11 @@ export type ViewResponse =
   | { type: 'viewports'; owner: string; viewports: ViewportView[] }
   /** Cells' object snaps, packed in doubles (§5.24), and what drawing them took. */
   | { type: 'snaps'; cells: { cell: number; snaps: PackedSnaps }[]; ms: number }
+  /**
+   * After a command, an undo or a redo (§5.33): the edit layer of each layout it changed (its tiles, drawn over the
+   * layout's cells and rasters, and its snaps), what the history holds now, and what the edit took.
+   */
+  | { type: 'edited'; layers: { owner: string; tiles: Tile[]; snaps: PackedSnaps }[]; history: EditHistoryState; ms: number }
   /**
    * `fatal` when the drawing could not be opened; otherwise a batch failed, and the page asks again. `throttled` when the
    * server answered 429: the page waits, and does not count it as a failure.

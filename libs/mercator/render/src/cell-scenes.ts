@@ -1,4 +1,4 @@
-import { Entity, PartialDocument, type CadDocument, type CadRecords, type RecordObject } from '@mintplayer/mercator-cad';
+import { applyOperations, Entity, PartialDocument, type CadDocument, type CadRecords, type Operation, type RecordObject } from '@mintplayer/mercator-cad';
 import { buildScene, type Scene, type SceneOptions } from './scene';
 
 /** A cell's records as its body holds them: one `[handle, record]` per line. */
@@ -23,6 +23,10 @@ export const MAX_LOADED_RECORDS = 200_000;
  * loaded, the next batch opens a new document: what a viewer has seen never piles up, nor does the merge of each load
  * into its block's list, which grows with what the list holds. Each cell's own entities are drawn, in their places'
  * order.
+ *
+ * It holds the edit layer too (PRD §5.33): the records the session's commands put, and the ones they removed. A document
+ * it opens loads them after the blocks, and a cell's load leaves out every record they stand for. Their entities are
+ * drawn apart from the cells', into a scene the page draws over the rasters.
  */
 export class CellSceneBuilder {
   /** What the last batch took, in milliseconds: opening the head, loading the blocks, loading its cells, drawing. */
@@ -32,6 +36,8 @@ export class CellSceneBuilder {
   private partial: PartialDocument | null = null;
   private readonly loaded = new Set<string>();
   private records = 0;
+  // The edit layer by handle: the record a command put, or null for one it removed.
+  private readonly edits = new Map<string, RecordObject | null>();
 
   constructor(
     private readonly head: CadRecords,
@@ -67,17 +73,23 @@ export class CellSceneBuilder {
       this.partial.load(this.blocks);
       this.timings.blocksMs = performance.now() - at;
       at = performance.now();
+      const edited: [string, RecordObject][] = [];
+      for (const [handle, record] of this.edits) if (record !== null) edited.push([handle, record]);
+      this.partial.load(edited);
     }
     const partial = this.partial;
+    const edits = this.edits;
+    // A cell's records without those the edit layer stands for.
+    const own = (records: CellRecords): CellRecords => (edits.size === 0 ? records : records.filter(([handle]) => !edits.has(handle)));
     for (const { key, records } of cells) {
       if (this.loaded.has(key)) continue;
-      partial.load(records);
+      partial.load(own(records));
       this.loaded.add(key);
       this.records += records.length;
     }
     const entities = cells.map(({ records: cell }) => {
       const placed: [string, Entity, number][] = [];
-      for (const [handle, record] of cell) {
+      for (const [handle, record] of own(cell)) {
         const place = record['$k'];
         if (typeof place !== 'number') continue;
         const entity = partial.object(handle);
@@ -88,6 +100,37 @@ export class CellSceneBuilder {
     });
     this.timings.cellsMs = performance.now() - at;
     return { document: partial.document, entities };
+  }
+
+  /** Applies a command's operations, or its inverses, to the edit layer and to the open document (D12). */
+  apply(operations: readonly Operation[]): void {
+    for (const operation of operations) this.edits.set(operation.handle, operation.op === 'put' ? operation.record : null);
+    if (this.partial !== null) applyOperations(this.partial, operations);
+  }
+
+  /**
+   * The edit layer's entities of a block record (its handle, as the records write it) with their handles, in their
+   * places' order, and the document that holds them: the edit layer's snaps (§5.33).
+   */
+  editEntities(owner: string): { document: CadDocument; entities: [string, Entity][] } {
+    const { document } = this.entities([]);
+    const partial = this.partial!;
+    const ownerHandle = parseInt(owner, 16);
+    const placed: [string, Entity, number][] = [];
+    for (const [handle, record] of this.edits) {
+      const place = record?.['$k'];
+      if (typeof place !== 'number') continue;
+      const entity = partial.object(handle);
+      if (entity instanceof Entity && entity.owner?.handle === ownerHandle) placed.push([handle, entity, place]);
+    }
+    placed.sort((a, b) => a[2] - b[2]);
+    return { document, entities: placed.map(([handle, entity]): [string, Entity] => [handle, entity]) };
+  }
+
+  /** The edit layer's scene of a block record: what the page draws over its cells and rasters (§5.33). */
+  buildEdits(owner: string): Scene {
+    const { document, entities } = this.editEntities(owner);
+    return buildScene(document, this.options, entities.map(([, entity]) => entity));
   }
 }
 

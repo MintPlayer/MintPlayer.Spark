@@ -1,0 +1,183 @@
+import { describe, expect, it } from 'vitest';
+import {
+  Arc,
+  BlockRecord,
+  blockModelSpaceName,
+  CadDictionary,
+  CadDocument,
+  Circle,
+  Layer,
+  Line,
+  LwPolyline,
+  Point,
+  Ray,
+  SortEntitiesTable,
+  XLine,
+  XYZ,
+  addEntitiesCommand,
+  applyOperations,
+  currentLayer,
+  draftEntity,
+  EditHistory,
+  HandleSeed,
+  NEW_PLACE_BASE,
+  ownersOf,
+  PartialDocument,
+  toRecords,
+  type Entity,
+  type RecordObject,
+} from './index';
+
+// Model space with three lines on layer 0, and a layer "Survey" the header names as current; every object has a handle,
+// as a read drawing has them. With `ordered`, model space has a draw order that puts the lines back to front.
+function drawing(ordered = false): CadDocument {
+  const document = new CadDocument();
+  const tables = [document.appIds, document.blockRecords, document.layers, document.lineTypes, document.textStyles, document.dimensionStyles, document.ucss, document.views, document.vports];
+  tables.forEach((table, i) => (table.handle = 1 + i));
+  const layer0 = new Layer('0');
+  layer0.handle = 0x10;
+  document.layers.add(layer0);
+  const survey = new Layer('Survey');
+  survey.handle = 0x12;
+  document.layers.add(survey);
+  document.header.currentLayerName = 'Survey';
+  const model = new BlockRecord(blockModelSpaceName);
+  model.handle = 0x11;
+  document.blockRecords.add(model);
+  for (let i = 0; i < 3; i++) {
+    const line = new Line();
+    line.handle = 0x20 + i;
+    line.startPoint = new XYZ(i * 100, 0, 0);
+    line.endPoint = new XYZ(i * 100 + 50, 10, 0);
+    line.layer = layer0;
+    line.owner = model;
+    model.entities.push(line);
+  }
+  if (ordered) {
+    const dictionary = new CadDictionary();
+    dictionary.handle = 0x30;
+    dictionary.owner = model;
+    model.xDictionary = dictionary;
+    const table = new SortEntitiesTable();
+    table.handle = 0x31;
+    table.blockOwner = model;
+    dictionary.add('ACAD_SORTENTS', table);
+    [...model.entities].reverse().forEach((entity, i) => table.add(entity, 0x40 + i));
+  }
+  document.header.handleSeed = 0x100;
+  return document;
+}
+
+const opened = (document: CadDocument) => PartialDocument.open(toRecords(document));
+const handlesOf = (entities: readonly Entity[]) => entities.map((entity) => entity.handle.toString(16).toUpperCase());
+
+describe('editing (D12, PRD §5.33)', () => {
+  it('adds an entity with the next handle, above everything, on the current layer, and undoes and redoes it', () => {
+    const partial = opened(drawing());
+    const model = partial.document.modelSpace()!;
+    const seed = new HandleSeed(partial.document.header.handleSeed);
+    const command = addEntitiesCommand('line', [draftEntity({ kind: 'line', from: [0, 0], to: [10, 20] })], model, currentLayer(partial.document), seed);
+
+    expect(command.operations.map((operation) => [operation.op, operation.handle])).toEqual([['put', '100']]);
+    expect(command.inverses).toEqual([{ op: 'remove', handle: '100' }]);
+    expect(ownersOf(command)).toEqual(['11']);
+    expect(ownersOf({ name: 'undo', operations: command.inverses, inverses: command.operations })).toEqual(['11']);
+    const put = command.operations[0];
+    expect(put.op === 'put' && put.record['$k']).toBe(NEW_PLACE_BASE + 0x100);
+    expect(seed.value).toBe(0x101);
+
+    applyOperations(partial, command.operations);
+    expect(handlesOf(model.entities)).toEqual(['20', '21', '22', '100']);
+    const line = partial.object('100') as Line;
+    expect(line).toBeInstanceOf(Line);
+    expect(line.layer?.name).toBe('Survey');
+    expect(line.owner).toBe(model);
+    expect([line.endPoint.x, line.endPoint.y]).toEqual([10, 20]);
+
+    applyOperations(partial, command.inverses);
+    expect(handlesOf(model.entities)).toEqual(['20', '21', '22']);
+    expect(partial.object('100')).toBeUndefined();
+
+    applyOperations(partial, command.operations);
+    expect(handlesOf(model.entities)).toEqual(['20', '21', '22', '100']);
+  });
+
+  it('keeps new entities in creation order, after the imported ones, whatever order they load in', () => {
+    const partial = opened(drawing());
+    const model = partial.document.modelSpace()!;
+    const seed = new HandleSeed(0x100);
+    const layer = currentLayer(partial.document);
+    const first = addEntitiesCommand('circle', [draftEntity({ kind: 'circle', center: [0, 0], radius: 5 })], model, layer, seed);
+    const second = addEntitiesCommand('point', [draftEntity({ kind: 'point', at: [1, 1] })], model, layer, seed);
+    applyOperations(partial, second.operations);
+    applyOperations(partial, first.operations);
+    expect(handlesOf(model.entities)).toEqual(['20', '21', '22', '100', '101']);
+  });
+
+  it('replaces a loaded record with a put, and the inverse puts the record before back', () => {
+    const records = toRecords(drawing());
+    const partial = PartialDocument.open(records);
+    const before = records.records.get('21')!;
+    const moved = { ...before, endPoint: { ...(before['endPoint'] as RecordObject), x: 999 } };
+    applyOperations(partial, [{ op: 'put', handle: '21', record: moved }]);
+    const model = partial.document.modelSpace()!;
+    expect(handlesOf(model.entities)).toEqual(['20', '21', '22']);
+    expect((partial.object('21') as Line).endPoint.x).toBe(999);
+    applyOperations(partial, [{ op: 'put', handle: '21', record: before }]);
+    expect((partial.object('21') as Line).endPoint.x).toBe(150);
+    expect(model.entities[1]).toBe(partial.object('21'));
+  });
+
+  it('removes an entity from its block record\'s list and from its draw order', () => {
+    const partial = opened(drawing(true));
+    const model = partial.document.modelSpace()!;
+    const table = model.xDictionary!.get('ACAD_SORTENTS') as SortEntitiesTable;
+    expect(table.sorters.map((sorter) => sorter.entity.handle)).toEqual([0x22, 0x21, 0x20]);
+    partial.remove(['21']);
+    expect(handlesOf(model.entities)).toEqual(['20', '22']);
+    expect(table.sorters.map((sorter) => sorter.entity.handle)).toEqual([0x22, 0x20]);
+    expect(partial.isLoaded('21')).toBe(false);
+  });
+
+  it('undoes and redoes in order, and a new command clears what was undone', () => {
+    const history = new EditHistory();
+    const command = (name: string) => ({ name, operations: [], inverses: [] });
+    expect(history.undo()).toBeNull();
+    history.record(command('line'));
+    history.record(command('circle'));
+    expect(history.names).toEqual({ undo: 'circle', redo: null });
+    expect(history.undo()?.name).toBe('circle');
+    expect(history.names).toEqual({ undo: 'line', redo: 'circle' });
+    expect(history.redo()?.name).toBe('circle');
+    expect(history.undo()?.name).toBe('circle');
+    history.record(command('arc'));
+    expect(history.canRedo).toBe(false);
+    expect(history.redo()).toBeNull();
+    expect([history.undo()?.name, history.undo()?.name, history.undo()]).toEqual(['arc', 'line', null]);
+  });
+
+  it('makes each draft\'s entity', () => {
+    const arc = draftEntity({ kind: 'arc', center: [1, 2], radius: 3, start: 0.5, end: 2 }) as Arc;
+    expect(arc).toBeInstanceOf(Arc);
+    expect([arc.center.x, arc.center.y, arc.radius, arc.startAngle, arc.endAngle]).toEqual([1, 2, 3, 0.5, 2]);
+    expect(draftEntity({ kind: 'circle', center: [0, 0], radius: 2 })).toBeInstanceOf(Circle);
+    expect(draftEntity({ kind: 'point', at: [4, 5] })).toBeInstanceOf(Point);
+
+    const polyline = draftEntity({ kind: 'polyline', vertices: [[0, 0, 0], [10, 0, 1], [10, 10, 0]], closed: true }) as LwPolyline;
+    expect(polyline.isClosed).toBe(true);
+    expect(polyline.vertices.map((vertex) => [vertex.location.x, vertex.location.y, vertex.bulge])).toEqual([[0, 0, 0], [10, 0, 1], [10, 10, 0]]);
+
+    const ray = draftEntity({ kind: 'ray', from: [1, 1], direction: [3, 4] }) as Ray;
+    expect([ray.direction.x, ray.direction.y]).toEqual([0.6, 0.8]);
+    const xline = draftEntity({ kind: 'xline', through: [0, 0], direction: [0, -2] }) as XLine;
+    expect([xline.direction.x, xline.direction.y]).toEqual([0, -1]);
+    expect(() => draftEntity({ kind: 'ray', from: [0, 0], direction: [0, 0] })).toThrow();
+  });
+
+  it('takes the current layer, or layer 0 when the header names none the drawing has', () => {
+    const document = drawing();
+    expect(currentLayer(document)?.name).toBe('Survey');
+    document.header.currentLayerName = 'Gone';
+    expect(currentLayer(document)?.name).toBe('0');
+  });
+});

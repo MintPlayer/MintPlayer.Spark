@@ -1,4 +1,18 @@
-import { BlockRecord, blockModelSpaceName, CadDocument, Layer, Line, toRecords, travelsWith, XYZ, type RecordObject } from '@mintplayer/mercator-cad';
+import {
+  addEntitiesCommand,
+  BlockRecord,
+  blockModelSpaceName,
+  CadDocument,
+  currentLayer,
+  draftEntity,
+  HandleSeed,
+  Layer,
+  Line,
+  toRecords,
+  travelsWith,
+  XYZ,
+  type RecordObject,
+} from '@mintplayer/mercator-cad';
 import { CellSceneBuilder, readCellRecords, type CellRecords } from './cell-scenes';
 import { buildScene } from './scene';
 
@@ -94,5 +108,66 @@ describe('the scenes of a layout\'s cells (D33, PRD §5.17)', () => {
       ['20', { $t: 'Line' }],
       ['21', { $t: 'Line' }],
     ]);
+  });
+});
+
+describe('the edit layer (PRD §5.33)', () => {
+  // A command that draws a line in model space ("11"), on the current layer, from the builder's document.
+  const addLine = (builder: CellSceneBuilder, seed: HandleSeed) => {
+    const { document } = builder.entities([]);
+    return addEntitiesCommand('line', [draftEntity({ kind: 'line', from: [0, -50], to: [600, -50] })], document.modelSpace()!, currentLayer(document), seed);
+  };
+
+  it('draws a command\'s entities apart from the cells, and lets them go on undo', () => {
+    const { head, cells } = stored(drawing());
+    const builder = new CellSceneBuilder(head, []);
+    const command = addLine(builder, new HandleSeed(0x100));
+    builder.apply(command.operations);
+    expect(builder.editEntities('11').entities.map(([handle]) => handle)).toEqual(['100']);
+    const edits = builder.buildEdits('11');
+    expect(counts(edits)).toEqual([1, 1]);
+    expect(edits.bounds[1]).toBe(-50);
+    // The cells draw what they drew before.
+    expect(builder.build(cells.map(keyed)).map(counts)).toEqual([
+      [3, 3],
+      [3, 3],
+    ]);
+    // Another block record's edit layer is empty.
+    expect(counts(builder.buildEdits('12'))).toEqual([0, 0]);
+
+    builder.apply(command.inverses);
+    expect(builder.editEntities('11').entities).toEqual([]);
+    expect(counts(builder.buildEdits('11'))).toEqual([0, 0]);
+    builder.apply(command.operations);
+    expect(counts(builder.buildEdits('11'))).toEqual([1, 1]);
+  });
+
+  it('keeps the edit layer in a new document, and applies a command before any document is open', () => {
+    const { head, cells } = stored(drawing());
+    const builder = new CellSceneBuilder(head, [], {}, 4);
+    const command = addLine(new CellSceneBuilder(head, []), new HandleSeed(0x100));
+    // No batch yet: the builder has no document, and the first it opens loads the edit.
+    builder.apply(command.operations);
+    builder.build([keyed(cells[0], 0)]);
+    builder.build([keyed(cells[1], 1)]);
+    builder.build([keyed(cells[0], 0)]);
+    expect(builder.opened).toBe(2);
+    expect(counts(builder.buildEdits('11'))).toEqual([1, 1]);
+  });
+
+  it('draws an edited record of a cell in the edit layer, not in its cell, in every document', () => {
+    const { head, cells } = stored(drawing());
+    const builder = new CellSceneBuilder(head, [], {}, 4);
+    const [handle, before] = cells[0][0];
+    const moved = { ...before, endPoint: { ...(before['endPoint'] as RecordObject), y: 999 } };
+    builder.apply([{ op: 'put', handle, record: moved }]);
+    for (let i = 0; i < 3; i++) {
+      const [even] = builder.build([keyed(cells[i % 2], i % 2)]);
+      if (i % 2 === 0) expect(counts(even)).toEqual([2, 2]);
+      const edits = builder.buildEdits('11');
+      expect(counts(edits)).toEqual([1, 1]);
+      expect(edits.bounds[3]).toBe(999);
+    }
+    expect(builder.opened).toBe(2);
   });
 });
