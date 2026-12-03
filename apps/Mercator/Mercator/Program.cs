@@ -3,6 +3,7 @@ using Mercator;
 using Mercator.Endpoints;
 using Mercator.Services;
 using Microsoft.AspNetCore.ResponseCompression;
+using Microsoft.AspNetCore.StaticFiles;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using MintPlayer.AspNetCore.SpaServices.Extensions;
 using MintPlayer.Spark;
@@ -122,8 +123,13 @@ app.UseResponseCompression();
 if (builder.Configuration.GetValue("Spark:HttpsRedirection", true))
     app.UseHttpsRedirection();
 app.UseStaticFiles();
+// The new-drawing template, /templates/new-drawing.dxf (PRD §5.49). The default map has no .dxf, so the static files
+// skipped it and the SPA answered its index.html, which the viewer then failed to read as a drawing.
+var spaContentTypes = new FileExtensionContentTypeProvider();
+spaContentTypes.Mappings[".dxf"] = "image/vnd.dxf";
 app.UseSpaStaticFiles(new StaticFileOptions
 {
+    ContentTypeProvider = spaContentTypes,
     OnPrepareResponse = context =>
     {
         if (hashedAsset().IsMatch(context.File.Name))

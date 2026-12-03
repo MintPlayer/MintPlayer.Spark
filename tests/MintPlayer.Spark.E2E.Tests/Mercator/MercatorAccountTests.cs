@@ -23,8 +23,7 @@ public class MercatorAccountTests : MercatorBrowserTest
     /// <summary>
     /// How many files the viewer's cache holds (<c>mercator-view</c> in the origin's private file system). A sign-out
     /// removes the directory while this may be counting it: the count then throws <c>NotFoundError</c>, which means no
-    /// files, since a throwing predicate fails <c>WaitForFunctionAsync</c> rather than being asked again (CI run
-    /// 47114020299).
+    /// files, since a throwing count fails the test rather than being asked again (CI run 47114020299).
     /// </summary>
     private const string CachedFiles = """
         async () => {
@@ -45,6 +44,22 @@ public class MercatorAccountTests : MercatorBrowserTest
     private const string CacheOwner = "() => localStorage.getItem('mercator-cache-owner')";
 
     public MercatorAccountTests(MercatorE2ECollectionFixture fixture) : base(fixture) { }
+
+    /// <summary>
+    /// Asks the async <paramref name="predicate"/> again until it is true. Not <c>WaitForFunctionAsync</c>: Playwright
+    /// takes an async predicate's Promise for a truthy answer and settles on its first evaluation, true or false, so it
+    /// never asks twice (its injected <c>next()</c>: <c>if (success) fulfill(success)</c>, Playwright 1.64.1). On PR #744
+    /// the wait for the sign-out returned before the sign-out had happened. <c>EvaluateAsync</c> awaits the Promise.
+    /// </summary>
+    private async Task WaitUntilAsync(IPage page, string predicate, object? arg, string what)
+    {
+        var deadline = DateTime.UtcNow.AddMilliseconds(Timeout);
+        while (!await page.EvaluateAsync<bool>(predicate, arg))
+        {
+            if (DateTime.UtcNow > deadline) throw new Xunit.Sdk.XunitException($"Timed out waiting for {what}.");
+            await Task.Delay(100);
+        }
+    }
 
     [Fact]
     public async Task An_upload_cancelled_mid_import_leaves_no_drawing()
@@ -83,21 +98,22 @@ public class MercatorAccountTests : MercatorBrowserTest
         await WaitForViewerAsync(page);
 
         // The control: opening the drawing kept its cells in the viewer's cache, recorded as this account's.
-        await page.WaitForFunctionAsync($"async () => (await ({CachedFiles})()) > 0", null, new() { Timeout = Timeout });
+        await WaitUntilAsync(page, $"async () => (await ({CachedFiles})()) > 0", null, "the viewer's cache to hold the drawing's cells");
         var owner = await page.EvaluateAsync<string?>(CacheOwner);
         owner.Should().NotBeNull("the cache records whose it is");
 
-        // The editor is a full-screen page; the shell's auth bar signs out.
+        // Away from the drawing, so its viewer lets go of the cache; the shell's auth bar signs out.
         await page.GotoAsync("/home");
         await page.Locator(".spark-auth-bar-logout").ClickAsync();
 
         // The scope empties the caches and only then records the new owner (spark-account-scope.ts: a clear that failed
         // leaves the owner as it was, so it runs again), so the test waits for both (CI run 47115738906 read the owner
         // in between).
-        await page.WaitForFunctionAsync(
+        await WaitUntilAsync(
+            page,
             $"async (owner) => (await ({CachedFiles})()) === 0 && ({CacheOwner})() !== owner",
             owner,
-            new() { Timeout = Timeout });
+            "the caches to be emptied and given to nobody signed in");
         (await page.EvaluateAsync<string?>(CacheOwner)).Should().NotBe(owner, "the caches now belong to nobody signed in");
     }
 

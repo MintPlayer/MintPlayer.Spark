@@ -5898,6 +5898,25 @@ topbar and the menu were gone. The owner wants them in place.
 - **Checked:** the shell's spec (the class follows the route, red first) and the routes spec (`data` on both routes,
   red first). The E2E test above also finds the topbar, the canvas inside `main.spark-main-fill`, and no footer.
 
+**The first CI run of this PR (47150045126) failed seven E2E tests.** Each cause was found:
+- **The template was not served:** the new test failed with "Invalid dxf code with value 0, at line 1", because the
+  viewer had read `index.html`. ASP.NET Core's default content-type map has no `.dxf`, so the static files skipped
+  the template and the SPA's fallback answered it. The Angular dev server serves it, so only a built app shows this,
+  production included. `Program.cs` now maps `.dxf` to `image/vnd.dxf` for the SPA's files.
+- **The drawing is narrower:** on the desktop the menu takes 240 px beside the canvas.
+  - `MercatorViewerTests` checked that the canvas is as wide as the screen. It now checks the shell's main area (and
+    the full width on a phone, whose menu is a drawer).
+  - Two drafting tests picked points that now lay under the command line's panel (40rem at the canvas's bottom left),
+    since the drawing's centre moved from 640 to 520 px.
+  - The tests' desktop is now 1520 by 860, so its drawing area is the 1280 by 800 that their points were chosen for.
+- **The cache sign-out test never waited:** Playwright's `WaitForFunctionAsync` takes an async predicate's Promise for a
+  truthy answer and settles on its first evaluation (its injected `next()`, Playwright 1.64.1). So the wait for the
+  sign-out returned before the sign-out, and the old owner was read. The test now polls with `EvaluateAsync`, which
+  awaits the Promise. The same was true of its control wait for a filled cache.
+- **`HRSectionFragmentTests`** read `#spark-main`'s `scrollTop` once, right after the section was marked revealed. The
+  scroller marks it before it starts the smooth scroll (`outline()` before `hold()`), so the read can see 0. The test
+  now waits for `scrollTop > 0`.
+
 ## 6. Scope by stage
 
 **One pull request per stage** (D2). Each stage merges to master once it is complete, and from Stage 1 on it deploys

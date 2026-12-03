@@ -59,8 +59,10 @@ public class HRSectionFragmentTests : IAsyncLifetime
             await people.WaitForAsync(new() { State = WaitForSelectorState.Visible, Timeout = Timeout });
             await page.Locator("#company-people.spark-section-revealed").WaitForAsync(new() { State = WaitForSelectorState.Attached, Timeout = Timeout });
 
-            var scrolled = await page.EvaluateAsync<double>("() => document.getElementById('spark-main').scrollTop");
-            scrolled.Should().BeGreaterThan(0, "the card starts below the fold of a 400 px viewport, so the shell's scroll container scrolls to it");
+            // The card starts below the fold of a 400 px viewport, so the shell's scroll container scrolls to it. Waited for,
+            // not read once: the scroller marks the section revealed and only then starts a smooth scroll
+            // (spark-viewport-scroller.ts, outline() before hold()), so scrollTop is still 0 when the class appears (PR #744).
+            await page.WaitForFunctionAsync("() => document.getElementById('spark-main').scrollTop > 0", null, new() { Timeout = Timeout });
             await ExpectInViewAsync(page, "company-people");
         });
     }
