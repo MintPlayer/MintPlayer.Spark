@@ -256,6 +256,72 @@ public class MercatorDraftingTests : MercatorBrowserTest
         (await RasterAlphaAsync(page, key, generation, top, x, y)).Should().BeGreaterThan(0, "the saved line is in the raster");
     }
 
+    [Fact]
+    public async Task Lines_picked_or_crossed_are_erased_saved_and_undone()
+    {
+        var (page, _, screen) = await OpenLineDrawingAsync("erasing");
+        var key = (await page.Locator("[data-drawing]").GetAttributeAsync("data-drawing"))!;
+        var save = page.Locator("[data-viewer-save]");
+        var selected = page.Locator("[data-viewer-selected]");
+        // A piece of each of line.dxf's three lines (y = 168000 + 10k + (x − 152000) / 2), where no other line comes near.
+        // The bottom one's is at x = 152009, clear of the command line's panel, which covers its left part.
+        Clip Around(double x, double y)
+        {
+            var (sx, sy) = screen(x, y);
+            return new Clip { X = (float)(sx - 4), Y = (float)(sy - 4), Width = 8, Height = 8 };
+        }
+        var bottom = Around(152009, 168004.5);
+        var middle = Around(152004, 168012);
+        var top = Around(152004, 168022);
+        foreach (var clip in new[] { bottom, middle, top }) (await LitPixelsAsync(page, clip)).Should().BeGreaterThan(0, "line.dxf draws its three lines");
+        var entities = EntitiesOf(await IndexAsync(page, key));
+
+        // A tab that edits selects from its cells' snaps (§5.37): a click on the middle line picks it, and Delete erases it.
+        await Pw.Expect(page.Locator("[data-viewer-canvas]")).ToHaveAttributeAsync("data-viewer-snaps", "ready", new() { Timeout = Timeout });
+        var (mx, my) = screen(152004, 168012);
+        await page.Mouse.ClickAsync((float)mx, (float)my + 2);
+        await Pw.Expect(selected).ToHaveCountAsync(1);
+        await page.Keyboard.PressAsync("Delete");
+        await Pw.Expect(selected).ToHaveCountAsync(0);
+        await WaitForPixelsAsync(page, middle, lit => lit == 0, "the erased line is gone from its cell's tiles");
+        (await LitPixelsAsync(page, bottom)).Should().BeGreaterThan(0, "only the picked line goes");
+        await Pw.Expect(save).ToHaveAttributeAsync("data-viewer-save", "saved", new() { Timeout = Timeout });
+        EntitiesOf(await IndexAsync(page, key)).Should().Be(entities - 1, "the erase is saved to the line's cell");
+
+        // Undo puts it back, and the save with it.
+        await page.Keyboard.PressAsync("Control+z");
+        await WaitForPixelsAsync(page, middle, lit => lit > 0, "the line is back after Undo");
+        await Pw.Expect(save).ToHaveAttributeAsync("data-viewer-save", "saved", new() { Timeout = Timeout });
+        EntitiesOf(await IndexAsync(page, key)).Should().Be(entities);
+
+        // A click on nothing opens a window and the next click closes it: right to left, a crossing, which takes what it
+        // touches: the bottom line's right end and the middle line's. ERASE then erases them at once (noun-verb, D30).
+        var (ax, ay) = screen(152011, 168014.8);
+        var (bx, by) = screen(152008, 168004);
+        await page.Mouse.ClickAsync((float)ax, (float)ay);
+        await Pw.Expect(page.Locator("[data-viewer-select-window]")).ToHaveCountAsync(1);
+        await page.Mouse.ClickAsync((float)bx, (float)by);
+        await Pw.Expect(selected).ToHaveCountAsync(2);
+        await CommandAsync(page, "E");
+        await Pw.Expect(selected).ToHaveCountAsync(0);
+        await WaitForPixelsAsync(page, bottom, lit => lit == 0, "the bottom line is erased");
+        await WaitForPixelsAsync(page, middle, lit => lit == 0, "the middle line is erased");
+        (await LitPixelsAsync(page, top)).Should().BeGreaterThan(0, "the crossing did not reach the top line");
+        await Pw.Expect(save).ToHaveAttributeAsync("data-viewer-save", "saved", new() { Timeout = Timeout });
+        EntitiesOf(await IndexAsync(page, key)).Should().Be(entities - 2);
+
+        // Opened again, the drawing is as saved.
+        await page.ReloadAsync();
+        await Pw.Expect(page.Locator("[data-viewer-status='ready']")).ToBeVisibleAsync(new() { Timeout = Timeout });
+        await WaitForPixelsAsync(page, top, lit => lit > 0, "the top line is drawn after the reload");
+        (await LitPixelsAsync(page, bottom)).Should().Be(0, "the bottom line stays erased");
+        (await LitPixelsAsync(page, middle)).Should().Be(0, "the middle line stays erased");
+    }
+
+    /// <summary>The entities of a drawing's index: its cells' counts together.</summary>
+    private static long EntitiesOf(JsonElement index)
+        => index.GetProperty("cells").EnumerateArray().Sum(cell => cell.GetProperty("entities").GetInt64());
+
     /// <summary>The drawing's index, as the viewer reads it.</summary>
     private static async Task<JsonElement> IndexAsync(IPage page, string key)
         => await page.EvaluateAsync<JsonElement>("""

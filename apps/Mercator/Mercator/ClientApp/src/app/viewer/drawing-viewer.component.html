@@ -1,4 +1,10 @@
-<canvas #canvas data-viewer-canvas [class.windowing]="windowArmed()" [class.measuring]="measureKind() !== null || drafting() !== null"></canvas>
+<canvas
+  #canvas
+  data-viewer-canvas
+  [attr.data-viewer-snaps]="snapsReady() ? 'ready' : 'waiting'"
+  [class.windowing]="windowArmed()"
+  [class.measuring]="measureKind() !== null || drafting() !== null"
+></canvas>
 @if (overlay(); as o) {
   <!-- Measuring (§5.24): the rubber band, the points picked, and the object snap's marker with its name. A drafting
        command's preview too (§5.34). -->
@@ -7,6 +13,24 @@
       <polygon class="band" [attr.points]="o.band" />
     } @else {
       <polyline class="band" [attr.points]="o.band" />
+    }
+    <!-- The selection (§5.37), and the window a click on nothing opened. -->
+    @for (s of o.selected; track $index) {
+      <polyline class="selected" [attr.points]="s" data-viewer-selected />
+    }
+    @for (d of o.selectedDots; track $index) {
+      <circle class="selected-dot" [attr.cx]="d[0]" [attr.cy]="d[1]" r="3" data-viewer-selected />
+    }
+    @if (o.window; as w) {
+      <rect
+        class="select-window"
+        [class.crossing]="w.crossing"
+        [attr.x]="w.x"
+        [attr.y]="w.y"
+        [attr.width]="w.width"
+        [attr.height]="w.height"
+        data-viewer-select-window
+      />
     }
     @for (h of o.highlight; track $index) {
       <polyline class="highlight" [attr.points]="h" data-viewer-highlight />
@@ -105,6 +129,19 @@
         <bs-dropdown-menu *bsDropdown (itemSelect)="runCommand($event.value)">
           @for (command of drawCommands; track command.id) {
             <bs-dropdown-item [value]="command.id" [attr.data-draw-command]="command.id">
+              {{ command.name | t }}
+              <span class="alias">{{ command.aliases.join(', ') }}</span>
+            </bs-dropdown-item>
+          }
+        </bs-dropdown-menu>
+      </button>
+      <!-- The registry's modify group (§5.37). -->
+      <button type="button" [color]="colors.secondary" [disabled]="editSession.lease() !== 'editing'" data-viewer-modify>
+        <spark-icon name="arrows-move" />
+        {{ 'app.modify' | t }}
+        <bs-dropdown-menu *bsDropdown (itemSelect)="runCommand($event.value)">
+          @for (command of modifyCommands; track command.id) {
+            <bs-dropdown-item [value]="command.id" [attr.data-modify-command]="command.id">
               {{ command.name | t }}
               <span class="alias">{{ command.aliases.join(', ') }}</span>
             </bs-dropdown-item>

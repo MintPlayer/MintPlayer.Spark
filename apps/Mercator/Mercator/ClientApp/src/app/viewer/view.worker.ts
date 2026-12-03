@@ -5,6 +5,7 @@ import {
   currentLayer,
   draftEntity,
   EditHistory,
+  eraseCommand,
   HandleSeed,
   headWithSeed,
   ownersOf,
@@ -104,6 +105,15 @@ interface Opened {
   blockRecords: CellRecords;
   /** The redraws after the saves, one after another. */
   redraws: Promise<void>;
+  /** The layouts' cells' numbers in `cells`, by server name. */
+  cellNumbers: Map<string, number>;
+  /**
+   * The cells, by number, of the loaded entities a modify command changed (§5.37), by handle: a command, an undo or a
+   * redo that changes one draws its cell again.
+   */
+  changedCells: Map<string, number>;
+  /** The edits, one after another: a modify command fetches its cells, and what comes after it waits. */
+  edits: Promise<void>;
 }
 
 let current: Opened | null = null;
@@ -265,6 +275,9 @@ async function open(key: string, useCache: boolean): Promise<void> {
     cellVersions: new Map(index.cells.map((cell) => [cell.cell, cell.version])),
     blockRecords,
     redraws: Promise.resolve(),
+    cellNumbers: new Map(cells.map((cell, number) => [cell.name, number])),
+    changedCells: new Map(),
+    edits: Promise.resolve(),
   };
   atlasPosted = 0;
   post(
@@ -407,7 +420,7 @@ function geometryOf(document: CadDocument): EntityGeometry {
  * A drawing tool's command, an undo or a redo (D12, §5.33): its operations go into the builder's edit layer, and each
  * layout it changed gets its edit layer's tiles and snaps again.
  */
-function edit(view: Opened, request: Extract<ViewRequest, { type: 'draw' | 'undo' | 'redo' }>): void {
+async function edit(view: Opened, request: Extract<ViewRequest, { type: 'draw' | 'undo' | 'redo' }>): Promise<void> {
   const started = performance.now();
   let command: Command | null;
   let operations: readonly Operation[] = [];
@@ -427,13 +440,59 @@ function edit(view: Opened, request: Extract<ViewRequest, { type: 'draw' | 'undo
     command = view.history.redo();
     operations = command?.operations ?? [];
   }
-  view.builder.apply(operations);
-  view.saves.note(operations, view.seed.value);
-  postEdited(view, command === null ? [] : ownersOf(command), started);
+  await applyEdit(view, operations, command === null ? [] : ownersOf(command), started);
 }
 
-/** Each changed layout's edit layer again (its tiles and snaps), with the history and whether edits wait (§5.33, §5.36). */
-function postEdited(view: Opened, owners: readonly string[], started: number): void {
+/**
+ * A modify command (§5.37): each selected entity's records as they stand, from the cell its snaps came from or the edit
+ * layer, go into the command. A record loaded from a cell is saved back to it, measured as the import measured it. The
+ * cells whose entities it changed are drawn again without them.
+ */
+async function modify(view: Opened, request: Extract<ViewRequest, { type: 'modify' }>): Promise<void> {
+  const started = performance.now();
+  const groups: [string, RecordObject][][] = [];
+  for (const { handle, cell } of request.entities) {
+    // A new entity's cell, or a saved one's, is the saves' to know; the edit layer holds its records.
+    const name = cell !== null ? view.cells[cell]?.name : view.saves.cellOf(handle);
+    const stored = typeof name === 'string' && view.cellVersions.has(name);
+    const found = view.builder.entityRecords(handle, stored ? { key: name, records: await cellRecordsOf(view, name) } : null);
+    if (found === null) continue;
+    groups.push(found.records);
+    if (typeof name !== 'string') continue;
+    const { document } = view.builder.entities([]);
+    const { box, primitives } = importMeasure(found.entity, measureContextOf(document), new BlockBoxes(), []);
+    for (const [key] of found.records) {
+      view.saves.loaded(key, key === handle ? { cell: name, entity: true, primitives, box } : { cell: name, entity: false, primitives: 0, box: null });
+    }
+    if (cell !== null) view.changedCells.set(handle, cell);
+  }
+  if (groups.length === 0) {
+    await applyEdit(view, [], [], started);
+    return;
+  }
+  const command = eraseCommand(request.name, groups);
+  view.history.record(command);
+  await applyEdit(view, command.operations, ownersOf(command), started);
+}
+
+/** Operations a command, an undo or a redo applied: into the edit layer and the saves, then drawn again (§5.33, §5.37). */
+async function applyEdit(view: Opened, operations: readonly Operation[], owners: readonly string[], started: number): Promise<void> {
+  view.builder.apply(operations);
+  view.saves.note(operations, view.seed.value);
+  const cells = new Set<number>();
+  for (const operation of operations) {
+    const cell = view.changedCells.get(operation.handle);
+    if (cell !== undefined) cells.add(cell);
+  }
+  await postEdited(view, owners, started, [...cells]);
+}
+
+/**
+ * Each changed layout's edit layer again (its tiles and snaps), and each changed cell (§5.37), with the history and
+ * whether edits wait (§5.33, §5.36).
+ */
+async function postEdited(view: Opened, owners: readonly string[], started: number, cells: readonly number[] = []): Promise<void> {
+  const redrawn = await redrawCells(view, cells);
   const layers = owners.map((owner) => {
     const { tiles } = view.builder.buildEdits(owner);
     const { document, entities } = view.builder.editEntities(owner);
@@ -441,11 +500,27 @@ function postEdited(view: Opened, owners: readonly string[], started: number): v
   });
   postAtlas(view);
   const transfer = new Set<ArrayBuffer>();
-  for (const layer of layers) {
-    for (const tile of layer.tiles) for (const buffer of buffersOf(tile)) transfer.add(buffer);
-    for (const buffer of buffersOfSnaps(layer.snaps)) transfer.add(buffer);
+  for (const item of [...layers, ...redrawn]) {
+    for (const tile of item.tiles) for (const buffer of buffersOf(tile)) transfer.add(buffer);
+    for (const buffer of buffersOfSnaps(item.snaps)) transfer.add(buffer);
   }
-  post({ type: 'edited', layers, history: view.history.names, unsaved: view.saves.unsaved, ms: Math.round(performance.now() - started) }, [...transfer]);
+  post(
+    { type: 'edited', layers, cells: redrawn, history: view.history.names, unsaved: view.saves.unsaved, ms: Math.round(performance.now() - started) },
+    [...transfer],
+  );
+}
+
+/**
+ * Cells drawn again after an edit (§5.37), by number: their tiles and snaps, without the records the edit layer stands
+ * for. Their records are the server's now, which the builder reads only for the entities it holds.
+ */
+async function redrawCells(view: Opened, cells: readonly number[]): Promise<{ cell: number; tiles: Tile[]; snaps: PackedSnaps }[]> {
+  if (cells.length === 0) return [];
+  const keyed = await Promise.all(cells.map(async (cell) => ({ key: view.cells[cell].name, records: await cellRecordsOf(view, view.cells[cell].name) })));
+  const scenes = view.builder.build(keyed);
+  const { document, entities } = view.builder.entities(keyed);
+  const geometry = geometryOf(document);
+  return cells.map((cell, i) => ({ cell, tiles: scenes[i].tiles, snaps: packSnaps(geometry, entities[i]) }));
 }
 
 /**
@@ -487,7 +562,7 @@ function takeSave(view: Opened): void {
  * Another tab's save, from the live channel (§5.36): its records go into the edit layer outside the history, its
  * numbers and version into the saves, its handle seed into this tab's.
  */
-function applyRemote(view: Opened, save: RemoteSave): void {
+async function applyRemote(view: Opened, save: RemoteSave): Promise<void> {
   const started = performance.now();
   const operations: Operation[] = [];
   for (const op of save.ops) {
@@ -504,7 +579,14 @@ function applyRemote(view: Opened, save: RemoteSave): void {
   for (const cell of save.cells) view.cellVersions.set(cell.cell, save.version);
   // A removal names no owner: with one, every layout's edit layer is drawn again (a drawing has a few).
   const owners = operations.some((op) => op.op === 'remove') ? view.layoutOwners : ownersOf({ name: '', operations, inverses: [] });
-  postEdited(view, owners, started);
+  // The cells it changed that this tab drew (§5.37): drawn again without the records the edit layer now stands for.
+  const cells = new Set<number>();
+  for (const op of save.ops) {
+    if (op.op === 'head' || op.cell === null || !view.builder.holds(op.cell)) continue;
+    const cell = view.cellNumbers.get(op.cell);
+    if (cell !== undefined) cells.add(cell);
+  }
+  await postEdited(view, owners, started, [...cells]);
 }
 
 /** A save went through (§5.36): its cells take its version, and the rasters over it are drawn again, after any before. */
@@ -720,21 +802,26 @@ addEventListener('message', async ({ data }: MessageEvent<ViewRequest>) => {
     }
     return;
   }
-  if (data.type === 'draw' || data.type === 'undo' || data.type === 'redo' || data.type === 'remote') {
+  if (data.type === 'draw' || data.type === 'undo' || data.type === 'redo' || data.type === 'remote' || data.type === 'modify') {
     if (current === null) return;
-    try {
-      if (data.type === 'remote') applyRemote(current, data.save);
-      else edit(current, data);
-    } catch (error) {
-      post({ type: 'failed', message: error instanceof Error ? error.message : String(error), fatal: false, throttled: false });
-    }
+    const view = current;
+    // In the order they came: a modify command awaits its cells, and an undo after it undoes it.
+    view.edits = view.edits
+      .then(() => (data.type === 'remote' ? applyRemote(view, data.save) : data.type === 'modify' ? modify(view, data) : edit(view, data)))
+      .catch((error: unknown) => post({ type: 'failed', message: error instanceof Error ? error.message : String(error), fatal: false, throttled: false }));
     return;
   }
   if (data.type === 'save' || data.type === 'saved' || data.type === 'saveFailed') {
     if (current === null) return;
-    if (data.type === 'saved') savedChange(current, data.version, data.token);
-    else if (data.type === 'saveFailed') current.saves.failed();
-    else takeSave(current);
+    const view = current;
+    // After the edits that came before it: a save takes what they noted.
+    view.edits = view.edits
+      .then(() => {
+        if (data.type === 'saved') savedChange(view, data.version, data.token);
+        else if (data.type === 'saveFailed') view.saves.failed();
+        else takeSave(view);
+      })
+      .catch((error: unknown) => post({ type: 'failed', message: error instanceof Error ? error.message : String(error), fatal: false, throttled: false }));
     return;
   }
   if (data.type === 'viewports') {

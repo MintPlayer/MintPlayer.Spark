@@ -1,4 +1,13 @@
-import { applyOperations, Entity, PartialDocument, type CadDocument, type CadRecords, type Operation, type RecordObject } from '@mintplayer/mercator-cad';
+import {
+  applyOperations,
+  Entity,
+  entityRecordHandles,
+  PartialDocument,
+  type CadDocument,
+  type CadRecords,
+  type Operation,
+  type RecordObject,
+} from '@mintplayer/mercator-cad';
 import { buildScene, type Scene, type SceneOptions } from './scene';
 
 /** A cell's records as its body holds them: one `[handle, record]` per line. */
@@ -100,6 +109,34 @@ export class CellSceneBuilder {
     });
     this.timings.cellsMs = performance.now() - at;
     return { document: partial.document, entities };
+  }
+
+  /** Whether it holds a cell, by its key: loaded into its document. */
+  holds(key: string): boolean {
+    return this.loaded.has(key);
+  }
+
+  /**
+   * A loaded entity, and its records as they stand (§5.37): its own first, then what travels with it, each from the
+   * edit layer where a command put one, or else from `cell`, the cell it came from (loaded here first if it isn't).
+   * Null when the entity is not there: erased, or in neither.
+   */
+  entityRecords(handle: string, cell: KeyedCellRecords | null): { entity: Entity; records: [string, RecordObject][] } | null {
+    this.entities(cell === null ? [] : [cell]);
+    const entity = this.partial!.object(handle);
+    if (!(entity instanceof Entity) || !this.partial!.isLoaded(handle)) return null;
+    const stored = new Map<string, RecordObject>();
+    if (cell !== null) for (const [key, record] of cell.records) stored.set(key, record);
+    const records: [string, RecordObject][] = [];
+    for (const key of entityRecordHandles(entity)) {
+      const record = this.edits.has(key) ? this.edits.get(key) : stored.get(key);
+      if (record === null || record === undefined) {
+        if (key === handle) return null;
+        continue;
+      }
+      records.push([key, record]);
+    }
+    return { entity, records };
   }
 
   /** Applies a command's operations, or its inverses, to the edit layer and to the open document (D12). */

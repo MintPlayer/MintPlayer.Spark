@@ -19,6 +19,8 @@ import {
   currentLayer,
   draftEntity,
   EditHistory,
+  entityRecordHandles,
+  eraseCommand,
   HandleSeed,
   NEW_PLACE_BASE,
   ownersOf,
@@ -145,6 +147,43 @@ describe('editing (D12, PRD §5.33)', () => {
     expect(handlesOf(model.entities)).toEqual(['20', '22']);
     expect(table.sorters.map((sorter) => sorter.entity.handle)).toEqual([0x22, 0x20]);
     expect(partial.isLoaded('21')).toBe(false);
+  });
+
+  it('erases a loaded entity with what travels with it, and the inverse puts back the records it had (§5.37)', () => {
+    const document = drawing(true);
+    const line = document.modelSpace()!.entities[1];
+    const dictionary = new CadDictionary();
+    dictionary.handle = 0x50;
+    dictionary.owner = line;
+    line.xDictionary = dictionary;
+    const records = toRecords(document);
+    const partial = PartialDocument.open(records);
+    const model = partial.document.modelSpace()!;
+
+    expect(entityRecordHandles(partial.object('21') as Entity)).toEqual(['21', '50']);
+    expect(entityRecordHandles(partial.object('20') as Entity)).toEqual(['20']);
+    const group: [string, RecordObject][] = ['21', '50'].map((handle) => [handle, records.records.get(handle)!]);
+    const command = eraseCommand('erase', [group]);
+    expect(command.name).toBe('erase');
+    expect(command.operations).toEqual([
+      { op: 'remove', handle: '21' },
+      { op: 'remove', handle: '50' },
+    ]);
+    expect(command.inverses.map((operation) => [operation.op, operation.handle])).toEqual([
+      ['put', '21'],
+      ['put', '50'],
+    ]);
+    expect(ownersOf(command)).toEqual(['11']);
+
+    applyOperations(partial, command.operations);
+    expect(handlesOf(model.entities)).toEqual(['20', '22']);
+    expect(partial.isLoaded('50')).toBe(false);
+    applyOperations(partial, command.inverses);
+    expect(handlesOf(model.entities)).toEqual(['20', '21', '22']);
+    expect(partial.object('21')!.xDictionary).toBe(partial.object('50'));
+    // Back in its draw order, at its place.
+    const table = model.xDictionary!.get('ACAD_SORTENTS') as SortEntitiesTable;
+    expect(table.sorters.map((sorter) => sorter.entity.handle)).toEqual([0x22, 0x21, 0x20]);
   });
 
   it('undoes and redoes in order, and a new command clears what was undone', () => {

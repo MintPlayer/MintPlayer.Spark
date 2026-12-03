@@ -7,6 +7,7 @@ import { CommandSession, type CommandHost, type DraftEnd } from './command-sessi
 import { DRAFTING_COMMANDS } from './drafting-commands';
 import type { MeasureContext } from './measure-tool';
 import { EntityGeometry } from './primitives';
+import { SelectionSet } from './selection';
 
 // The drawing tools (PRD §5.35), driven as the page drives them: picks, typed lines and Enter.
 
@@ -51,9 +52,11 @@ async function drive(id: string, steps: ((session: CommandSession) => unknown)[]
   const said: string[] = [];
   const host: CommandHost = {
     draw: (_, drafts) => drawn.push([...drafts]),
+    modify: () => undefined,
     undo: () => drawn.pop(),
     changed: () => undefined,
     last,
+    selection: new SelectionSet(),
     say: (message) => said.push(message),
   };
   const command = DRAFTING_COMMANDS.find((c) => c.id === id);

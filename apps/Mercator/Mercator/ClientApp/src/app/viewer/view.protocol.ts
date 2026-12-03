@@ -1,6 +1,6 @@
 import type { Draft, DrawingContent } from '@mintplayer/mercator-cad';
 import type { LayerState, LayoutTab, NamedView, PointSymbol, RasterCell, RemoteSave, SaveBatch, Tile, ViewportView } from '@mintplayer/mercator-render';
-import type { PackedSnaps } from '@mintplayer/mercator-snap';
+import type { Modification, PackedSnaps, SelectedEntity } from '@mintplayer/mercator-snap';
 
 // The viewer's worker and its page (D33, PRD §5.17, S17). The worker fetches the drawing's index, its cells and its
 // rasters, keeps them in the cache, and draws the cells into scenes; the page plans each view, holds what it shows
@@ -45,6 +45,11 @@ export type ViewRequest =
   | { type: 'snaps'; cells: number[] }
   /** A drawing tool's entities, added to a layout's block record (`owner`) as one undoable command (§5.33). */
   | { type: 'draw'; owner: string; name: string; drafts: Draft[] }
+  /**
+   * A modify command's change to selected entities, as one undoable command (§5.37): each by its handle and the cell
+   * its snaps came from (null for the edit layer's).
+   */
+  | { type: 'modify'; owner: string; name: string; entities: SelectedEntity[]; change: Modification }
   /** Undoes the last command, or does the last one undone again (D12). */
   | { type: 'undo' }
   | { type: 'redo' }
@@ -119,9 +124,17 @@ export type ViewResponse =
   | { type: 'snaps'; cells: { cell: number; snaps: PackedSnaps }[]; ms: number }
   /**
    * After a command, an undo or a redo (§5.33): the edit layer of each layout it changed (its tiles, drawn over the
-   * layout's cells and rasters, and its snaps), what the history holds now, and what the edit took.
+   * layout's cells and rasters, and its snaps), the cells it changed drawn again without what the edit layer stands for
+   * (§5.37), what the history holds now, and what the edit took.
    */
-  | { type: 'edited'; layers: { owner: string; tiles: Tile[]; snaps: PackedSnaps }[]; history: EditHistoryState; unsaved: boolean; ms: number }
+  | {
+      type: 'edited';
+      layers: { owner: string; tiles: Tile[]; snaps: PackedSnaps }[];
+      cells: { cell: number; tiles: Tile[]; snaps: PackedSnaps }[];
+      history: EditHistoryState;
+      unsaved: boolean;
+      ms: number;
+    }
   /** The next save (§5.36), or null when nothing waits or a save is on its way; `unsaved` is whether edits wait at all. */
   | { type: 'save'; batch: SaveBatch | null; unsaved: boolean }
   /**

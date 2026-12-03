@@ -158,5 +158,59 @@ describe('a save (§5.36)', () => {
     expect(batch.version).toBe(4);
     expect(batch.cells).toEqual([{ cell, entities: 2, primitives: 4, box: [5e6, 5e6, 5e6 + 3, 5e6 + 3] }]);
     expect(batch.entityCount).toBe(5002);
+    // Another tab's record is on the server, in the cell its save named.
+    expect(s.cellOf('64')).toBe(made);
+  });
+});
+
+describe('a save of loaded records (§5.37)', () => {
+  it('deletes an erased record from the cell it was loaded from, its count off the cell, and puts it back on undo', () => {
+    const s = saves();
+    expect(s.cellOf('2A')).toBeUndefined();
+    s.loaded('2A', { cell: '1F:40:0:0', entity: true, primitives: 4, box: [1, 1, 2, 2] });
+    s.loaded('2B', { cell: '1F:40:0:0', entity: false, primitives: 0, box: null });
+    expect(s.cellOf('2A')).toBe('1F:40:0:0');
+    s.note([remove('2A'), remove('2B')], 100);
+    const erase = s.take(head)!;
+    expect(erase.ops).toEqual([
+      { op: 'delete', handle: '2A', cell: '1F:40:0:0' },
+      { op: 'delete', handle: '2B', cell: '1F:40:0:0' },
+    ]);
+    expect(erase.cells).toEqual([{ cell: '1F:40:0:0', entities: 1, primitives: 6, box: [0, 0, 10, 10] }]);
+    expect(erase.entityCount).toBe(1);
+    expect(s.saved(4)).toEqual({ version: 4, cells: ['1F:40:0:0'], boxes: [[1, 1, 2, 2]] });
+
+    s.note([put('2A'), put('2B')], 100);
+    const undo = s.take(head)!;
+    expect(undo.ops.map((op) => op.op)).toEqual(['upsert', 'upsert']);
+    expect(undo.cells).toEqual([{ cell: '1F:40:0:0', entities: 2, primitives: 10, box: [0, 0, 10, 10] }]);
+  });
+
+  it('puts a changed loaded record back in its own cell, counted once', () => {
+    const s = saves();
+    s.loaded('2A', { cell: '1F:40:0:0', entity: true, primitives: 4, box: [1, 1, 2, 2] });
+    s.note([put('2A')], 100);
+    const batch = s.take(head)!;
+    expect(batch.ops).toEqual([{ op: 'upsert', handle: '2A', cell: '1F:40:0:0', value: record(1) }]);
+    expect(batch.cells).toEqual([]);
+    expect(batch.entityCount).toBe(2);
+  });
+
+  it('sends at most `max` operations a save, the head with the first, and the rest in the next', () => {
+    const s = saves();
+    for (let i = 0; i < 5; i++) s.placed(`${70 + i}`, { cell: '1F:40:0:0', entity: true, primitives: 1, box: [i, 0, i + 1, 1] });
+    s.note([0, 1, 2, 3, 4].map((i) => put(`${70 + i}`)), 105);
+    const first = s.take(head, 3)!;
+    expect(first.ops.map((op) => (op.op === 'head' ? 'head' : op.handle))).toEqual(['70', '71', 'head']);
+    expect(first.cells).toEqual([{ cell: '1F:40:0:0', entities: 4, primitives: 12, box: [0, 0, 10, 10] }]);
+    expect(s.unsaved).toBe(true);
+    expect(s.take(head, 3)).toBeNull();
+    s.saved(4);
+    const second = s.take(head, 3)!;
+    expect(second.version).toBe(4);
+    expect(second.ops.map((op) => (op.op === 'head' ? 'head' : op.handle))).toEqual(['72', '73', '74']);
+    expect(second.cells).toEqual([{ cell: '1F:40:0:0', entities: 7, primitives: 15, box: [0, 0, 10, 10] }]);
+    s.saved(5);
+    expect(s.unsaved).toBe(false);
   });
 });

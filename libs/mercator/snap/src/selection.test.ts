@@ -1,0 +1,196 @@
+import { Arc, BlockRecord, blockModelSpaceName, CadDocument, Circle, Entity, Insert, Layer, Line, Point, XYZ } from '@mintplayer/mercator-cad';
+import { DrawContext, type LayerState } from '@mintplayer/mercator-render';
+import { layerFilter, packSnaps, SnapCellSet } from './cell-snaps';
+import { EntityGeometry, type Box } from './primitives';
+import { primitiveDrafts, SelectionSet, type SelectedEntity } from './selection';
+
+// Selection (docs/mercator_PRD.md §5.37, M5a): a click picks the entity under the cursor, a drag selects by window or
+// crossing, among the cells the page holds snaps for and the edit layer.
+
+const X = 150_000;
+const Y = 170_000;
+
+function line(x0: number, y0: number, x1: number, y1: number): Line {
+  const line = new Line();
+  line.startPoint = new XYZ(x0, y0, 0);
+  line.endPoint = new XYZ(x1, y1, 0);
+  return line;
+}
+
+/**
+ * Two crossing lines (1, 2), a circle (3), a quarter arc (4) and a survey point (5) on layer 0; a line on "Kadaster" (6)
+ * in one cell; an INSERT of a 2-unit post on "Kader" (7) in another; a line in the edit layer (8).
+ */
+function snaps(): SnapCellSet {
+  const document = new CadDocument();
+  const layers = ['0', 'Kadaster', 'Kader'].map((name) => {
+    const layer = new Layer(name);
+    document.layers.add(layer);
+    return layer;
+  });
+  const model = new BlockRecord(blockModelSpaceName);
+  document.blockRecords.add(model);
+  const block = new BlockRecord('PAAL');
+  document.blockRecords.add(block);
+  const post = line(-1, 0, 1, 0);
+  post.layer = layers[0];
+  post.owner = block;
+  block.entities.push(post);
+
+  const circle = new Circle();
+  circle.center = new XYZ(X + 20, Y, 0);
+  circle.radius = 2;
+  const arc = new Arc();
+  arc.center = new XYZ(X + 30, Y, 0);
+  arc.radius = 3;
+  arc.startAngle = 0;
+  arc.endAngle = Math.PI / 2;
+  const point = new Point();
+  point.location = new XYZ(X + 40, Y, 0);
+  const insert = new Insert();
+  insert.block = block;
+  insert.insertPoint = new XYZ(X + 60, Y, 0);
+  const cells: [string, Entity, Layer][][] = [
+    [
+      ['1', line(X, Y, X + 12, Y), layers[0]],
+      ['2', line(X + 5, Y - 5, X + 5, Y + 3), layers[0]],
+      ['3', circle, layers[0]],
+      ['4', arc, layers[0]],
+      ['5', point, layers[0]],
+      ['6', line(X + 50, Y, X + 52, Y), layers[1]],
+    ],
+    [['7', insert, layers[2]]],
+    [['8', line(X + 70, Y, X + 72, Y), layers[0]]],
+  ];
+  for (const [, entity, layer] of cells.flat()) {
+    entity.layer = layer;
+    entity.owner = model;
+    model.entities.push(entity);
+  }
+  const geometry = new EntityGeometry(new DrawContext(document), 'all');
+  const pack = (cell: [string, Entity, Layer][]) => packSnaps(geometry, cell.map(([id, entity]) => [id, entity] as [string, Entity]));
+  const set = new SnapCellSet();
+  set.add(0, pack(cells[0]));
+  set.add(1, pack(cells[1]));
+  set.setEdits('1F', pack(cells[2]));
+  return set;
+}
+
+const states = (hidden: Partial<Record<number, Partial<LayerState>>> = {}): LayerState[] =>
+  [0, 1, 2].map((i) => ({ name: `${i}`, rgb: [255, 255, 255], on: true, frozen: false, locked: false, ...hidden[i] }));
+
+const box = (minX: number, minY: number, maxX: number, maxY: number): Box => [X + minX, Y + minY, X + maxX, Y + maxY];
+
+const handles = (entities: readonly SelectedEntity[]) => entities.map((e) => e.handle).sort();
+
+describe('selection (§5.37)', () => {
+  const set = snaps();
+  const drawn = [0, 1];
+
+  it('picks the entity under the cursor, whatever it is, nearest first, with the cell it came from', () => {
+    const pick = (dx: number, dy: number, hidden?: ReturnType<typeof layerFilter>) => set.pickEntity([X + dx, Y + dy], 0.5, drawn, hidden, '1F')?.handle ?? null;
+    expect(pick(8, 0.2)).toBe('1');
+    expect(pick(5.1, -3)).toBe('2');
+    expect(pick(22.1, 0)).toBe('3');
+    expect(pick(30.1, 3.05)).toBe('4');
+    expect(pick(40.2, 0)).toBe('5');
+    expect(pick(60.5, 0.1)).toBe('7');
+    expect(pick(71, 0.1)).toBe('8');
+    expect(pick(20, 0)).toBeNull();
+    // A line on a hidden layer is not there to pick.
+    expect(pick(51, 0)).toBe('6');
+    expect(pick(51, 0, layerFilter(states({ 1: { on: false } })))).toBeNull();
+    // Not drawn as vectors: not picked.
+    expect(set.pickEntity([X + 60.5, Y + 0.1], 0.5, [0], undefined, '1F')).toBeNull();
+    // The cell by its number; the edit layer's entities have none.
+    expect(set.pickEntity([X + 60.5, Y + 0.1], 0.5, drawn, undefined, '1F')).toEqual({ handle: '7', cell: 1 });
+    expect(set.pickEntity([X + 71, Y + 0.1], 0.5, drawn, undefined, '1F')).toEqual({ handle: '8', cell: null });
+  });
+
+  it('selects by window what lies wholly inside, and by crossing what it touches', () => {
+    expect(handles(set.select(box(-1, -6, 13, 4), false, drawn, undefined, '1F'))).toEqual(['1', '2']);
+    // A window that cuts line 1 off at x = 11 keeps it out.
+    expect(handles(set.select(box(-1, -6, 11, 4), false, drawn, undefined, '1F'))).toEqual(['2']);
+    expect(handles(set.select(box(4, -1, 6, 1), true, drawn, undefined, '1F'))).toEqual(['1', '2']);
+    expect(set.select(box(55, -5, 75, 5), false, drawn, undefined, '1F')).toEqual([
+      { handle: '7', cell: 1 },
+      { handle: '8', cell: null },
+    ]);
+  });
+
+  it('crosses a curve only where the curve runs, not where its box does', () => {
+    // Inside the circle, clear of its edge.
+    expect(handles(set.select(box(19.5, -0.5, 20.5, 0.5), true, drawn))).toEqual([]);
+    expect(handles(set.select(box(21.5, -0.5, 22.5, 0.5), true, drawn))).toEqual(['3']);
+    // On the quarter arc at 30°, and beside its circle where the arc doesn't run.
+    expect(handles(set.select(box(32.5, 1, 33.5, 2), true, drawn))).toEqual(['4']);
+    expect(handles(set.select(box(27.5, -2.5, 28.5, -1.5), true, drawn))).toEqual([]);
+  });
+
+  it('selects nothing on a hidden layer, and gives a selection\'s primitives to draw it highlighted', () => {
+    expect(handles(set.select(box(49, -1, 53, 1), false, drawn))).toEqual(['6']);
+    expect(handles(set.select(box(49, -1, 53, 1), false, drawn, layerFilter(states({ 1: { on: false } }))))).toEqual([]);
+    const primitives = set.primitivesOf(new Set(['3', '8']), drawn, '1F');
+    expect(primitives.map((p) => p.k).sort()).toEqual(['arc', 'segment']);
+    expect(primitiveDrafts(primitives)).toEqual([
+      { kind: 'circle', center: [X + 20, Y], radius: 2 },
+      { kind: 'line', from: [X + 70, Y], to: [X + 72, Y] },
+    ]);
+  });
+
+  it('keeps a selection set: a click adds, Shift takes out, a drag adds by window or crossing by its direction', () => {
+    const context = { radius: 0.5, snaps: set, drawn, edits: '1F' };
+    const selection = new SelectionSet();
+    expect(selection.pick([X + 8, Y + 0.2], context)).toBe(true);
+    expect(selection.pick([X + 20, Y], context)).toBe(false);
+    expect(selection.pick([X + 22.1, Y], context)).toBe(true);
+    expect([...selection.handles].sort()).toEqual(['1', '3']);
+    // Shift: out again.
+    selection.pick([X + 8, Y + 0.2], context, true);
+    expect([...selection.handles]).toEqual(['3']);
+    // Left to right, a window: line 1 runs out of it.
+    selection.drag([X - 1, Y - 6], [X + 11, Y + 4], context);
+    expect([...selection.handles].sort()).toEqual(['2', '3']);
+    // Right to left, a crossing.
+    selection.drag([X + 11, Y + 4], [X - 1, Y - 6], context);
+    expect([...selection.handles].sort()).toEqual(['1', '2', '3']);
+    selection.drag([X + 55, Y - 5], [X + 75, Y + 5], context);
+    expect(selection.entities().find((e) => e.handle === '8')).toEqual({ handle: '8', cell: null });
+    selection.forget(['1', '8']);
+    expect([...selection.handles].sort()).toEqual(['2', '3', '7']);
+    let changes = 0;
+    selection.changed = () => changes++;
+    selection.clear();
+    expect(selection.size).toBe(0);
+    expect(changes).toBe(1);
+  });
+
+  it('opens a window with a click on nothing, and closes it with the next click, as AutoCAD\'s implied windowing', () => {
+    const context = { radius: 0.5, snaps: set, drawn, edits: '1F' };
+    const selection = new SelectionSet();
+    // On an entity, a click picks it.
+    selection.click([X + 8, Y + 0.2], context);
+    expect([...selection.handles]).toEqual(['1']);
+    // On nothing, it opens a window there.
+    selection.click([X - 1, Y - 6], context);
+    expect(selection.corner).toEqual([X - 1, Y - 6]);
+    expect(selection.size).toBe(1);
+    // The next click closes it, on an entity or not: left to right, a window.
+    selection.click([X + 11, Y + 4], context);
+    expect(selection.corner).toBeNull();
+    expect([...selection.handles].sort()).toEqual(['1', '2']);
+    // Right to left, a crossing, which takes out with Shift.
+    selection.click([X + 6, Y + 1], context);
+    selection.click([X + 4, Y - 1], context, true);
+    expect(selection.size).toBe(0);
+    // Escape lets go of an open window before the selection.
+    selection.click([X + 8, Y + 0.2], context);
+    selection.click([X + 100, Y + 100], context);
+    expect(selection.escape()).toBe(true);
+    expect(selection.corner).toBeNull();
+    expect(selection.size).toBe(1);
+    expect(selection.escape()).toBe(true);
+    expect(selection.size).toBe(0);
+    expect(selection.escape()).toBe(false);
+  });
+});

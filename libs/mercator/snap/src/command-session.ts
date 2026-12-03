@@ -1,6 +1,7 @@
 import type { Draft } from '@mintplayer/mercator-cad';
 import { angleOf, distance, GEOMETRY_TOLERANCE, normalize, parsePointEntry, polar, sub, type TangentCurve, type Vec2 } from '@mintplayer/mercator-core';
 import type { MeasureContext, MeasureCursor } from './measure-tool';
+import type { SelectedEntity, SelectionSet } from './selection';
 
 // Drafting commands (D30, PRD §5.34): a command is an async function that awaits its points from the page, through a
 // session the page drives like its measuring tool: the pointer hovers and picks, the command line types, Enter and
@@ -78,8 +79,16 @@ export interface PickedObject {
   readonly draft: Draft;
 }
 
+/** A command's request for the objects it changes (§5.37): picks, windows and crossings until Enter. */
+export interface SelectRequest {
+  readonly prompt: string;
+}
+
+/** What a modify command does to the entities it took (§5.37). */
+export type Modification = { readonly kind: 'erase' };
+
 /** What a prompt asks for: the request the page shows and answers, whichever `CommandIo` method made it. */
-export type RequestKind = 'point' | 'distance' | 'angle' | 'count' | 'choice' | 'object';
+export type RequestKind = 'point' | 'distance' | 'angle' | 'count' | 'choice' | 'object' | 'select';
 
 export interface CommandRequest {
   readonly kind: RequestKind;
@@ -127,10 +136,17 @@ export interface CommandIo {
   choice(request: ChoiceRequest): Promise<string | null>;
   object(request: ObjectRequest): Promise<ObjectAnswer>;
   /**
+   * The objects to change (§5.37, D30): the selection made before the command, at once; or else what is picked,
+   * windowed and crossed at the prompt until Enter, empty when nothing was. The selection is let go either way.
+   */
+  select(request: SelectRequest): Promise<SelectedEntity[]>;
+  /**
    * Adds entities as one undoable command (D12, §5.33). `end` is where the next continuation starts; by default the
    * last draft's end, which a clockwise arc (drawn as its counter-clockwise draft) has to give itself.
    */
   draw(name: string, drafts: readonly Draft[], end?: DraftEnd): void;
+  /** Changes entities as one undoable command (§5.37). */
+  modify(name: string, entities: readonly SelectedEntity[], change: Modification): void;
   /** Undoes the last command: a command's own Undo option (LINE's U). */
   undo(): void;
   /** The last drawn end, of this command or one before; null when nothing was drawn yet. */
@@ -142,14 +158,16 @@ export interface CommandIo {
 export type CommandRun = (io: CommandIo) => Promise<void>;
 
 /**
- * The page, to a session: where its entities go, that it changed (a new prompt, or the end), and the last drawn end,
- * which outlives the session.
+ * The page, to a session: where its entities go and its changes, that it changed (a new prompt, or the end), the last
+ * drawn end, which outlives the session, and the page's selection (§5.37).
  */
 export interface CommandHost {
   draw(name: string, drafts: readonly Draft[]): void;
+  modify(name: string, entities: readonly SelectedEntity[], change: Modification): void;
   undo(): void;
   changed(): void;
   last: DraftEnd | null;
+  readonly selection: SelectionSet;
   say?(message: string): void;
 }
 
@@ -218,11 +236,21 @@ export class CommandSession {
       count: (request) => ask({ ...request, kind: 'count' }),
       choice: (request) => ask({ ...request, kind: 'choice' }),
       object: (request) => ask({ ...request, kind: 'object' }),
+      select: (request) => {
+        // Noun-verb: what was selected before the command.
+        if (host.selection.size > 0 && !this.done) {
+          const entities = host.selection.entities();
+          host.selection.clear();
+          return Promise.resolve(entities);
+        }
+        return ask({ ...request, kind: 'select', enter: true });
+      },
       draw: (name, drafts, end) => {
         host.draw(name, drafts);
         const last = drafts.length === 0 ? null : draftEnd(drafts[drafts.length - 1]);
         host.last = end ?? last ?? host.last;
       },
+      modify: (name, entities, change) => host.modify(name, entities, change),
       undo: () => host.undo(),
       last: () => host.last,
       say: (message) => host.say?.(message),
@@ -251,15 +279,19 @@ export class CommandSession {
       this.cursor = { point: world, snap: null, closes: false };
       return;
     }
+    if (request.kind === 'select') {
+      this.cursor = { point: world, snap: null, closes: false };
+      return;
+    }
     this.cursor = this.locate(world, context);
   }
 
   /**
    * A click: the point at the snap within the aperture, or where it is; for a distance or an angle, the point's from
-   * the base. An object prompt takes the curve under the cursor, and a click on nothing waits. A count or a choice is
-   * typed only.
+   * the base. An object prompt takes the curve under the cursor, and a click on nothing waits. A select prompt picks as
+   * the selection's `click` does, taking out with `remove` (Shift). A count or a choice is typed only.
    */
-  pick(world: Vec2, context: MeasureContext): void {
+  pick(world: Vec2, context: MeasureContext, remove = false): void {
     const request = this.request;
     if (request === null) return;
     switch (request.kind) {
@@ -268,6 +300,10 @@ export class CommandSession {
         if (picked !== null) this.respond(picked);
         return;
       }
+      case 'select':
+        this.host.selection.click(world, context, remove);
+        this.host.changed();
+        return;
       case 'count':
       case 'choice':
         return;
@@ -276,10 +312,27 @@ export class CommandSession {
     }
   }
 
+  /**
+   * A drag at a select prompt (§5.37): left to right a window, right to left a crossing; its entities go in, or out
+   * with `remove`. False at any other prompt.
+   */
+  drag(from: Vec2, to: Vec2, context: MeasureContext, remove = false): boolean {
+    if (this.request?.kind !== 'select') return false;
+    this.host.selection.drag(from, to, context, remove);
+    this.host.changed();
+    return true;
+  }
+
   /** Enter, or a right click: the prompt's default, or the end of a prompt that allows it. True when it did. */
   enter(): boolean {
     const request = this.request;
     if (request === null) return false;
+    if (request.kind === 'select') {
+      const entities = this.host.selection.entities();
+      this.host.selection.clear();
+      this.respond(entities);
+      return true;
+    }
     if (request.default !== undefined) {
       this.respond(request.default);
       return true;
@@ -308,6 +361,7 @@ export class CommandSession {
     switch (request.kind) {
       case 'choice':
       case 'object':
+      case 'select':
         return false;
       case 'count': {
         const n = /^\d+$/.test(t) ? Number(t) : NaN;
@@ -338,9 +392,10 @@ export class CommandSession {
     return true;
   }
 
-  /** Escape: the command ends. */
+  /** Escape: the command ends; at a select prompt, what it had picked is let go. */
   escape(): void {
     const cancel = this.cancel;
+    if (this.request?.kind === 'select') this.host.selection.clear();
     this.answer = null;
     this.cancel = null;
     this.request = null;

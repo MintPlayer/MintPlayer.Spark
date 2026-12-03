@@ -7,6 +7,7 @@ interface FakeEvent {
   pointerType: string;
   clientX: number;
   clientY: number;
+  shiftKey: boolean;
 }
 
 /** A canvas of 200 × 100 pixels whose top left is at (10, 20) on the page. */
@@ -38,8 +39,8 @@ function attach(options: GestureOptions = {}) {
     ...options,
   });
   // Client coordinates: the canvas's own are 10 and 20 less.
-  const fire = (type: string, pointerId: number, clientX: number, clientY: number, pointerType = 'mouse') => {
-    for (const listener of listeners.get(type) ?? []) listener({ pointerId, pointerType, clientX, clientY });
+  const fire = (type: string, pointerId: number, clientX: number, clientY: number, pointerType = 'mouse', shiftKey = false) => {
+    for (const listener of listeners.get(type) ?? []) listener({ pointerId, pointerType, clientX, clientY, shiftKey });
   };
   return { view: () => view, picks, hovers, aims, fire, detach, count, listeners };
 }
@@ -83,6 +84,13 @@ describe('the view gestures (PRD §5.24, §5.29)', () => {
     expect(g.hovers.at(-1)).toBeNull();
     g.detach();
     expect(g.count()).toBe(0);
+  });
+
+  it('says when a click had Shift held, which takes an entity out of the selection (§5.37)', () => {
+    const g = attach();
+    g.fire('pointerdown', 1, 60, 70, 'mouse', true);
+    g.fire('pointerup', 1, 60, 70, 'mouse', true);
+    expect(g.picks).toEqual([{ css: [50, 50], world: [975, 2000], shift: true }]);
   });
 
   it('pans with two fingers moving together', () => {

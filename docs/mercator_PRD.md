@@ -4826,6 +4826,182 @@ that open, and M4c comes in the same PR.
 - The redraw draws with the head as opened. No M4 tool changes a head record (a new layer would be one).
 - A cell's older versions stay in the viewer's cache until the drawing's generation changes.
 
+### 5.37 Selection and the modify tools (Stage 2, M5, design of 2026-12-03)
+
+M1 to M4 add entities and save them. M5 changes the ones a drawing has: it selects them, and moves, copies, rotates,
+scales, mirrors, erases, offsets, trims, extends, fillets, breaks, joins and explodes them, on S8's kernel (§5.32).
+
+**What is there already (read 2026-12-03):**
+- **The page:**
+  - It holds the snaps of the cells it draws as vectors, and of the edit layer (§5.24). A snap item names its entity
+    by handle (`PackedSnaps.ids`).
+  - `SnapCellSet.pickObject` picks a line, an arc or a circle under the cursor.
+  - It asks for snaps only while a tool is armed.
+- **The worker:**
+  - Its `CellSceneBuilder` keeps one partial document: the head, the blocks, the loaded cells, and the edit layer.
+  - A cell's tiles leave out the records the edit layer stands for, but a cell drawn before an edit keeps its old tiles
+    (§5.33, Open).
+  - `PartEncoder.entity` encodes an entity with the records that travel with it.
+- **`mercator-cad`:**
+  - Edits are `put` and `remove` operations with their inverses (`Command`).
+  - `addEntitiesCommand` adds new entities.
+  - No entity can transform itself: the generated entities have no `applyTransform`.
+- **`mercator-core`:** `trimPolyline`, `extendPolyline`, `filletSegments` and `offsetPolyline` work on `Polyline`s
+  (segments with bulges), with S8's tolerance.
+- **`EditSaves`:** it knows the cell only of the records the session made (§5.36: "the map from a loaded record to its
+  cell comes with" M5). A save sends every pending operation at once; the server refuses more than 10,000.
+
+**The order:**
+- **M5a, selection and ERASE.** ERASE is the simplest tool that changes loaded records, so it carries the
+  loaded-record path: from handle to record and cell, to the cell drawn again, to the save.
+- **M5b, the transforms:** MOVE, COPY, ROTATE, SCALE and MIRROR.
+- **M5c, the kernel's tools:** OFFSET, TRIM, EXTEND, FILLET, BREAK, JOIN and EXPLODE.
+- **M5d, ELLIPSE and SPLINE**, the drawing tools M3 left.
+
+**Decisions (mine, 2026-12-03):**
+- **A selection is a set of handles in the open layout,** held by the page and drawn highlighted (as the object pick's
+  highlight is).
+  - A click picks the entity under the cursor: the nearest snap primitive within the pick radius, of any entity, not
+    only curves.
+  - A click on nothing opens a window, and the next click closes it (AutoCAD's implied windowing). Left to right it
+    selects what lies wholly inside; right to left, a crossing, what it touches, from the snap items' boxes and
+    primitives. **Not a drag** (changed while building M5a): a drag pans the view (§5.24, §5.29), on a mouse and a
+    finger alike, and two clicks work on both.
+  - Shift takes an entity out. Escape closes an open window first, then clears the selection.
+- **What can be selected is what the page holds snaps for:** the cells it draws as vectors, and the edit layer.
+  - While the tab holds the lease, the page asks for the snaps of the cells it draws as vectors, with or without a tool.
+  - A window that reaches a raster tile selects the vector-drawn part. The command line says so, and zooming in reaches
+    the rest.
+  - Selecting more than the page draws (Select All on a large drawing) is open: it needs the worker to walk cells it
+    has not loaded.
+- **Both selection orders (D30):**
+  - A selection made first is what the next modify command takes (noun-verb).
+  - Without one, the command asks "Select objects", and Enter ends the selection (verb-noun).
+  - `CommandIo.select(request)` answers handles.
+  - The Delete key erases the selection.
+- **The worker finds a loaded entity by its handle:**
+  - Loading a cell's snaps notes each handle's cell, so a modify request names handles only.
+  - The record and what travels with it come from the builder's document. A cell not open there any more loads again
+    from the cache.
+- **`mercator-cad` gains the commands, beside `addEntitiesCommand`:**
+  - `eraseCommand`: removes each entity's records, and the inverse puts them back.
+  - `replaceCommand`: puts the changed entities over their records at the same place, and the inverse puts back the
+    records they had.
+  - `transformEntity(entity, similarity)`: moves, rotates, scales uniformly and mirrors the entity types the viewer
+    draws. A type it can't transform is refused by name, and the command changes nothing. A mirrored text stays
+    readable (AutoCAD's `MIRRTEXT` 0).
+- **A changed cell is drawn again:** the worker builds its tiles and snaps anew, without what the edit layer stands for,
+  and sends them as a batch's.
+- **Saving a loaded record:**
+  - It is saved to the cell it came from, and stays there when it moves. Its cell's box grows to its new box.
+  - The changed boxes the rasters are redrawn over are the old and the new.
+  - An erase takes its entity and primitives off its cell.
+  - Moving an entity to the cell its new box belongs in is open: it needs two operations on one handle in a save.
+- **A save sends at most 10,000 operations (`MercatorQuotas.MaxOpsPerSave`).** A larger edit goes in several saves one
+  after another, the head with the first.
+- **The kernel's tools work on lines, arcs, circles and LWPOLYLINEs,** through `Polyline`. Their result replaces the
+  entity: the first piece keeps its handle, and other pieces take new ones.
+
+**M5b's design, the transforms (mine, 2026-12-03):**
+- **A transform is a similarity** `[a, b, c, d, e, f]` (x' = a·x + c·y + e, y' = b·x + d·y + f, the renderer's `Matrix`):
+  a move, a rotation, a uniform scale, a mirror, or a product of them. `similarityParts` gives its scale, its angle and
+  whether it mirrors, and refuses anything else (a shear, a non-uniform scale).
+- **`transformEntity(entity, m)` (`mercator-cad`)** changes an entity and what travels with it (an insert's
+  attributes):
+  - In world coordinates: the points of lines, points, rays, construction lines, ellipses, splines, 3D faces, 3D
+    polylines and polyface and polygon meshes (their vertices), and the multiline text's insertion. Directions, an
+    ellipse's major axis and a spline's tangents go through the linear part.
+  - In the entity's OCS: circles, arcs, LWPOLYLINEs and old-style 2D polylines, solids and traces, text and inserts.
+    Their normal must be ±Z, whose OCS is the world's x mirrored or not, so the similarity stays one there. A tilted
+    entity is refused.
+  - Radii, heights, widths, rectangle sizes, an insert's scales and its MINSERT spacing scale by the scale.
+  - A mirror reverses an arc (its ends swap), an ellipse's parameters and a polyline's bulges. An insert takes a
+    negative X scale, as AutoCAD's MIRROR gives it.
+  - **A mirrored text stays readable** (AutoCAD's `MIRRTEXT` 0). Of the two readable frames in the mirrored box, it takes
+    the one whose rotation is nearer the text's own, and mirrors its justification across the axis that flipped: left
+    and right for a reversed baseline, top and bottom (baseline as bottom) for a reversed up. The text then keeps its
+    mirrored place, up to its descent.
+  - **Refused by its type's name, and the command changes nothing:** hatches, dimensions, leaders, multileaders,
+    multilines, viewports, wipeouts, images, subdivision meshes (MESH), tables and unknown entities. Each needs its own
+    rules (a hatch's pattern, a dimension's block); they are Open.
+- **`PartialDocument.detached(records, handles?)`:** the records decoded into objects of their own, outside the
+  document. References among them resolve to each other, others to the document's objects. With `handles`, the objects
+  take new handles: a copy. The builder offers it over its document.
+- **The commands (`mercator-cad`):**
+  - `replaceCommand(name, pairs)`: each changed entity's records at its old place, which keeps its draw order; the
+    inverse puts the old records back.
+  - `newEntitiesCommand(name, entities)`: entities with their handles, owners and layers already, at the places above
+    everything. `addEntitiesCommand` assigns those, then uses it; COPY's copies use it directly.
+- **The commands (`mercator-snap`), as AutoCAD's prompts:**
+  - MOVE (`M`): select; the base point, or `Displacement`; the second point. Enter at the second point takes the base
+    point as the displacement.
+  - COPY (`CO`, `CP`): as MOVE, then second points until Enter. Each copy is its own undo step; AutoCAD's undoes a COPY
+    whole.
+  - ROTATE (`RO`): select; the base point; the angle (typed in the readout's unit, or picked), or `Copy` or `Reference`.
+  - SCALE (`SC`): select; the base point; the factor (typed, or a pick's distance from the base point), or `Copy` or
+    `Reference`.
+  - MIRROR (`MI`): select; the mirror line's two points; "Erase source objects? [Yes / No] <N>".
+  - The preview is the selection's outlines (its snap primitives, `CommandIo.outlines`) through the cursor's transform.
+  - `Modification` gains `{ kind: 'transform', matrix, copy }`.
+- **The worker and the saves:**
+  - A moved entity keeps its handle, place and cell, and a copy is placed as a new entity is (§5.36).
+  - After any edit, each entity it put is measured again. `EditSaves.reshaped` keeps the box it had, so the next save
+    redraws the rasters over the old box and the new, and the cell's box grows to the new.
+
+**Built, M5a (2026-12-03):**
+- **`mercator-snap`:**
+  - `SelectionSet` (`selection.ts`): the selected handles, each with the cell its snaps came from (null: the edit
+    layer); `click` (pick, or the implied window's corners), `escape`, `forget`, `clear`, and a `changed` callback.
+  - `SnapCellSet.pickEntity`, `select(window, crossing, …)` and `primitivesOf`, over the drawn cells and the edit layer.
+    A window takes an entity only when all of its snap items are inside; a crossing tests segments (Liang–Barsky) and
+    circles and arcs against the rectangle's edges.
+  - `CommandIo.select` and `modify`; the session's select prompt (Enter ends it, Escape clears it); ERASE (`E`) in
+    `MODIFY_COMMANDS`.
+- **`mercator-cad`:** `entityRecordHandles` (the records `PartEncoder.entity` writes for an entity: a cell's line order
+  does not group them after a save merged it) and `eraseCommand`.
+- **`mercator-render`:**
+  - `CellSceneBuilder.entityRecords(handle, cell)`: an entity's records, an edit's over its cell's.
+  - `EditSaves`: `loaded` (a loaded record's cell, unless the session already placed it), `cellOf`, the server's cells
+    from remote saves, and `take(head, max)`, which splits at `MAX_OPS_PER_SAVE` (10,000). The page asks for the next
+    batch after each answered save, so a split save goes on by itself.
+  - `gestures`: a pick carries Shift.
+- **The app:**
+  - The page holds the snaps whenever the tab edits, and draws the selection, its points and the window.
+    `data-viewer-snaps` on the canvas says whether it holds the snaps of every vector-drawn cell.
+  - The Modify menu, Delete erases the selection, Escape as above.
+  - The worker's `modify`: the records from the cell (loaded again from the cache when needed), the command, the
+    history, and the changed cells drawn again (tiles and snaps, in `edited.cells`). Edits and saves run one after
+    another on one promise chain, so a save never takes half an edit.
+- **Changed from the decisions while building:**
+  - The page sends each handle with its cell number, from the snaps it selected from, instead of the worker noting
+    handles as it loads snaps: the page knows it already, and a cell the worker dropped is loaded again by name.
+  - Implied windowing instead of a drag (above).
+
+**Evidence (2026-12-03):**
+- Library tests, each new one red first except two:
+  - `selection.test.ts` 6, `modify-commands.test.ts` 5 (`mercator-snap`, 61 green);
+  - `edits.test.ts` "erases a loaded entity with what travels with it" (`mercator-cad`, the edit and records files 19
+    green);
+  - `cell-scenes.test.ts` "a loaded entity's records" 2, `saves.test.ts` "a save of loaded records" 3 (`mercator-render`,
+    162 green).
+  - Not red first: `cell-scenes.test.ts` "draws a cell again without an entity a command erased" (the builder already did)
+    and the gestures' Shift test (its code came first).
+- `nx run @spark-apps/mercator:build`: green.
+- E2E, `MercatorDraftingTests.Lines_picked_or_crossed_are_erased_saved_and_undone`: a click picks the middle line,
+  Delete erases it and the save takes it off its cell, Ctrl+Z brings it back, then a crossing takes the bottom and middle
+  lines, `E` erases both (noun-verb), and a reload shows them erased.
+  - First run, with the class's other 4 tests (green, after the worker's changes): it failed waiting for the snaps. The
+    page asks for them after a frame, and no frame followed the lease's arrival. An effect on the lease now draws one.
+  - Second: the bottom line's pixels stayed lit after the erase. A screenshot showed the line gone: its clip lay under
+    the command line's panel. The clip moved to the line's right part.
+  - Third: green (12 s).
+
+**Open:**
+- **A raster shows an erased entity until the save's raster redraw** (§5.36) reaches it. A view zoomed out over
+  rasters therefore shows the entity for a moment after the erase.
+- A window that reaches a raster tile selects only the vector-drawn part, and the command line does not say so yet.
+- Select All, and selecting what the page does not draw (above).
+
 ## 6. Scope by stage
 
 **One pull request per stage** (D2). Each stage merges to master once it is complete, and from Stage 1 on it deploys

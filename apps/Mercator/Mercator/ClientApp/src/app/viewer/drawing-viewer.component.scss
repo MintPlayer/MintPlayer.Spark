@@ -82,6 +82,31 @@ canvas.loupe {
     stroke-opacity: 0.8;
   }
 
+  /* The selection (§5.37): AutoCAD draws it dashed and highlighted. */
+  .selected {
+    fill: none;
+    stroke: #6ea8fe;
+    stroke-width: 2;
+    stroke-dasharray: 5 3;
+  }
+
+  .selected-dot {
+    fill: #6ea8fe;
+  }
+
+  /* A selection window: blue and solid left to right, green and dashed as a crossing, as AutoCAD draws them. */
+  .select-window {
+    fill: rgb(13 110 253 / 0.15);
+    stroke: #6ea8fe;
+    stroke-width: 1;
+
+    &.crossing {
+      fill: rgb(25 135 84 / 0.15);
+      stroke: #75b798;
+      stroke-dasharray: 6 4;
+    }
+  }
+
   /* AutoCAD's AutoSnap marker: its glyph, stroked. */
   .marker {
     fill: none;

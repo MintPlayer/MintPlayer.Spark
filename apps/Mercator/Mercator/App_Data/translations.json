@@ -77,6 +77,11 @@
       "fr": "Cercle : tangent, tangent, tangent",
       "nl": "Cirkel: rakend, rakend, rakend"
     },
+    "cmdErase": {
+      "en": "Erase",
+      "fr": "Effacer",
+      "nl": "Wissen"
+    },
     "cmdLine": {
       "en": "Line",
       "fr": "Ligne",
@@ -347,6 +352,11 @@
       "fr": "Objet",
       "nl": "Model"
     },
+    "modify": {
+      "en": "Modify",
+      "fr": "Modifier",
+      "nl": "Wijzigen"
+    },
     "namedViews": {
       "en": "Views",
       "fr": "Vues",
@@ -586,6 +596,11 @@
       "en": "Select a line or curve",
       "fr": "Sélectionnez une ligne ou une courbe",
       "nl": "Selecteer een lijn of boog"
+    },
+    "promptSelectObjects": {
+      "en": "Select objects",
+      "fr": "Choix des objets",
+      "nl": "Selecteer objecten"
     },
     "promptStartPoint": {
       "en": "Start point",

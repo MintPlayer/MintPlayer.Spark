@@ -7,6 +7,9 @@ import { CellPlacement, type CellNode } from './cells';
 
 type Box = [number, number, number, number];
 
+/** The most operations one save sends: the server's `MercatorQuotas.MaxOpsPerSave`. */
+export const MAX_OPS_PER_SAVE = 10_000;
+
 /** A cell's numbers in the drawing's index: what a save states again for each cell it touches. */
 export interface CellNumbers {
   cell: string;
@@ -89,6 +92,8 @@ export class EditSaves {
   private readonly placements = new Map<string, CellPlacement>();
   private readonly places = new Map<string, RecordPlace>();
   private readonly onServer = new Set<string>();
+  // The cells of the records other tabs saved, by handle (§5.37): where this tab finds them when a command changes one.
+  private readonly serverCells = new Map<string, string | null>();
   private pending = new Map<string, Operation>();
   private flight: Flight | null = null;
   private entities = 0;
@@ -117,6 +122,22 @@ export class EditSaves {
     this.places.set(handle, place);
   }
 
+  /**
+   * A record loaded from the server that a command changes (§5.37): it is saved to the cell it came from, and is on
+   * the server, so removing it deletes it. A record the session already places keeps its place.
+   */
+  loaded(handle: string, place: RecordPlace): void {
+    if (this.places.has(handle)) return;
+    this.places.set(handle, place);
+    this.onServer.add(handle);
+  }
+
+  /** The cell a record is saved to, as far as the session knows: null for the head, undefined when it doesn't know. */
+  cellOf(handle: string): string | null | undefined {
+    const place = this.places.get(handle);
+    return place === undefined ? this.serverCells.get(handle) : place.cell;
+  }
+
   /** Operations the session applied (a command, an undo, a redo), and the header's handle seed after them. */
   note(operations: readonly Operation[], seed: number): void {
     for (const operation of operations) {
@@ -139,9 +160,14 @@ export class EditSaves {
   /**
    * The next save, or null when nothing waits or a save is on its way. `head` gives the head's own members with the
    * handle seed, sent when the seed moved. The edits are on their way until `saved` or `failed`.
+   *
+   * A save sends at most `max` operations (the server's `MaxOpsPerSave`, §5.37), the head among them: a larger edit
+   * goes in several saves, one after another, and the head goes with the first.
    */
-  take(head: (seed: number) => unknown): SaveBatch | null {
+  take(head: (seed: number) => unknown, max = MAX_OPS_PER_SAVE): SaveBatch | null {
     if (this.flight !== null || this.pending.size === 0) return null;
+    const room = Math.max(1, this.seed !== this.savedSeed ? max - 1 : max);
+    const taken = new Map<string, Operation>();
     const ops: SaveOp[] = [];
     const numbers = new Map<string, CellNumbers>();
     const numbersOf = (cell: string): CellNumbers => {
@@ -163,6 +189,8 @@ export class EditSaves {
       if (place.box !== null) boxes.push([...place.box]);
     };
     for (const [handle, operation] of this.pending) {
+      if (ops.length >= room) break;
+      taken.set(handle, operation);
       const place = this.places.get(handle);
       if (place === undefined) throw new Error(`The record ${handle} has no place to be saved in.`);
       const counted = place.cell !== null;
@@ -193,13 +221,11 @@ export class EditSaves {
       }
       if (place.entity) entities--;
     }
-    if (ops.length === 0) {
-      this.pending.clear();
-      return null;
-    }
+    for (const handle of taken.keys()) this.pending.delete(handle);
+    // Only removals of records never saved: nothing to send.
+    if (ops.length === 0) return null;
     if (this.seed !== this.savedSeed) ops.push({ op: 'head', value: head(this.seed) });
-    this.flight = { operations: this.pending, numbers, entities, seed: this.seed, added, removed, cells, boxes };
-    this.pending = new Map();
+    this.flight = { operations: taken, numbers, entities, seed: this.seed, added, removed, cells, boxes };
     return { version: this.version, ops, cells: [...numbers.values()], entityCount: entities };
   }
 
@@ -242,7 +268,15 @@ export class EditSaves {
     // A state without a box leaves the cell's box as it was, as the server does.
     for (const cell of save.cells) this.noteCell({ ...cell, box: cell.box ?? this.numbers.get(cell.cell)?.box ?? null });
     for (const op of save.ops) {
-      if (op.op === 'head' || op.cell === null) continue;
+      if (op.op === 'head') continue;
+      if (op.op === 'upsert') {
+        this.onServer.add(op.handle);
+        this.serverCells.set(op.handle, op.cell);
+      } else {
+        this.onServer.delete(op.handle);
+        this.serverCells.delete(op.handle);
+      }
+      if (op.cell === null) continue;
       const named = nodeOfName(op.cell);
       if (named !== null) this.placementOf(named.owner).add(named.node);
     }

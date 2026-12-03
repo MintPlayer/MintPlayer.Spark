@@ -171,3 +171,40 @@ describe('the edit layer (PRD §5.33)', () => {
     expect(builder.opened).toBe(2);
   });
 });
+
+describe('a loaded entity\'s records (PRD §5.37)', () => {
+  it('gives an entity\'s records from its cell, or the edit layer\'s where a command changed one', () => {
+    const { head, cells } = stored(drawing());
+    const builder = new CellSceneBuilder(head, []);
+    const [handle, record] = cells[1][0];
+    const found = builder.entityRecords(handle, keyed(cells[1], 1))!;
+    expect(found.records).toEqual([[handle, record]]);
+    expect(found.entity).toBeInstanceOf(Line);
+    expect(found.entity.handle.toString(16).toUpperCase()).toBe(handle);
+    expect(builder.holds('cell 1')).toBe(true);
+    expect(builder.holds('cell 0')).toBe(false);
+    const moved = { ...record, endPoint: { ...(record['endPoint'] as RecordObject), y: 999 } };
+    builder.apply([{ op: 'put', handle, record: moved }]);
+    expect(builder.entityRecords(handle, keyed(cells[1], 1))?.records).toEqual([[handle, moved]]);
+    expect((builder.entityRecords(handle, null)?.entity as Line).endPoint.y).toBe(999);
+    // An entity of the edit layer needs no cell.
+    expect(builder.entityRecords(handle, null)?.records).toEqual([[handle, moved]]);
+    builder.apply([{ op: 'remove', handle }]);
+    expect(builder.entityRecords(handle, keyed(cells[1], 1))).toBeNull();
+    // Not in the cell given: none.
+    expect(builder.entityRecords(cells[0][0][0], keyed(cells[1], 1))).toBeNull();
+  });
+
+  it('draws a cell again without an entity a command erased, and with it after the undo, in the edit layer', () => {
+    const { head, cells } = stored(drawing());
+    const builder = new CellSceneBuilder(head, []);
+    expect(counts(builder.build([keyed(cells[0], 0)])[0])).toEqual([3, 3]);
+    const [handle, record] = cells[0][1];
+    builder.apply([{ op: 'remove', handle }]);
+    expect(counts(builder.build([keyed(cells[0], 0)])[0])).toEqual([2, 2]);
+    expect(counts(builder.buildEdits('11'))).toEqual([0, 0]);
+    builder.apply([{ op: 'put', handle, record }]);
+    expect(counts(builder.build([keyed(cells[0], 0)])[0])).toEqual([2, 2]);
+    expect(counts(builder.buildEdits('11'))).toEqual([1, 1]);
+  });
+});

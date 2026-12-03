@@ -1148,9 +1148,17 @@ on master: #730 (Stage 0), then #732 (Stage 1); a later stage joins it on top (P
     in the Nx run, which I ran beside an E2E run. Measured alone: 48 ms without coverage and 397 ms with v8 coverage,
     the default configuration's. Its bound mostly measures the instrumentation, about 8× here. M4 doesn't touch it.
     Left as it is; see Open.
+- **2026-12-03, M5a, selection and ERASE (PRD §5.37):**
+  - The selection (pick, implied window and crossing, Shift, Escape) in `mercator-snap`, both orders through
+    `CommandIo.select`, ERASE and the Delete key; the loaded entity's records from its cell, `eraseCommand`, the
+    changed cells drawn again, loaded records saved to their cells, saves of at most 10,000 operations.
+  - Changed from the design: implied windowing instead of a drag (a drag pans), and the page names each handle's cell.
+  - Library tests red first except two (named in the PRD's Evidence); snap 61, render 162, cad's edit and record files
+    19, all green. The app builds through Nx.
+  - E2E: 3 runs to green. The page asked for snaps only after a frame, and none followed the lease; then a clip lay
+    under the command line's panel. Details in the PRD.
 - **NEXT:**
-  - Me: M5, the modify tools (PRD §5.33's order), its PRD section first. They bring the map from a loaded record to its
-    cell (§5.36).
+  - Me: M5b, the transforms (PRD §5.37's design, written), then M5c and M5d.
   - Open from M4: other tabs learn of a redrawn raster only when they open the drawing again; the triangulation test's
     time bound runs under coverage on CI's configuration.
   - Stage 1's checklist is complete except the owner's checks and server steps. S5, the touch CAD prototype, is the
@@ -1606,6 +1614,16 @@ modify tools, then the rest.
         its cells.
   - [x] E2E: `MercatorDraftingTests`, 4 of 4 green locally (the hand-over and the redraw are new).
   - [ ] Other tabs hear of a redrawn raster only at their next open (PRD §5.36, Open).
+- [ ] **M5** selection and the modify tools (PRD §5.37):
+  - [x] M5a: selection (pick, window, crossing, Shift, Escape), both orders, `CommandIo.select`, ERASE and the Delete
+        key; the handle-to-cell map, the changed cells drawn again, loaded records saved to their cells, saves of at
+        most 10,000 operations.
+  - [ ] M5b: `similarityParts` and `transformEntity` (readable mirrored text, the refused types by name),
+        `PartialDocument.detached`, `replaceCommand` and `newEntitiesCommand`; MOVE, COPY, ROTATE, SCALE, MIRROR with
+        previews from `CommandIo.outlines`; the worker's transform, the moved entity measured again
+        (`EditSaves.reshaped`: old and new boxes); an E2E of MOVE and its undo.
+  - [ ] M5c: OFFSET, TRIM, EXTEND, FILLET, BREAK, JOIN, EXPLODE on the kernel.
+  - [ ] M5d: ELLIPSE and SPLINE.
 
 - [ ] **S5** touch CAD UX prototype; the owner decides.
 - [x] **S8** geometry robustness corpus (PRD §5.32, 2026-12-03): `curves`, `intersect`, `offset` and `modify` in

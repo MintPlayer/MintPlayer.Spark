@@ -213,6 +213,31 @@ export function currentLayer(document: CadDocument): Layer | null {
 }
 
 /**
+ * The handles of an entity's records, its own first, then every record that travels with it (an extension dictionary,
+ * an insert's attributes): the records an import stores in the entity's cell, which an erase removes together (§5.37).
+ */
+export function entityRecordHandles(entity: Entity): string[] {
+  return new PartEncoder().entity(entity, 0).map(([handle]) => handle);
+}
+
+/**
+ * The command that erases entities (§5.37): each group is an entity's records as they stand (`entityRecordHandles`),
+ * its own first. Its operations remove them; its inverses put the same records back, each group together, so the
+ * entity returns to its place and its draw order.
+ */
+export function eraseCommand(name: string, groups: readonly (readonly (readonly [string, RecordObject])[])[]): Command {
+  const operations: Operation[] = [];
+  const inverses: Operation[] = [];
+  for (const group of groups) {
+    for (const [handle, record] of group) {
+      operations.push({ op: 'remove', handle });
+      inverses.push({ op: 'put', handle, record });
+    }
+  }
+  return { name, operations, inverses };
+}
+
+/**
  * The command that adds entities to a block record (model space, a layout, a block): each takes the next handle and the
  * place above everything (2⁴⁰ + its handle), on `layer`, colour, linetype and lineweight ByLayer. Its operations put
  * each entity's records (with what travels with it); its inverses remove them.

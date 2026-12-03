@@ -3,6 +3,7 @@ import { DomSanitizer } from '@angular/platform-browser';
 import { SparkIconRegistry } from '@mintplayer/ng-spark/services';
 import arrowClockwise from 'bootstrap-icons/icons/arrow-clockwise.svg';
 import arrowCounterclockwise from 'bootstrap-icons/icons/arrow-counterclockwise.svg';
+import arrowsMove from 'bootstrap-icons/icons/arrows-move.svg';
 import bookmark from 'bootstrap-icons/icons/bookmark.svg';
 import boundingBox from 'bootstrap-icons/icons/bounding-box.svg';
 import flag from 'bootstrap-icons/icons/flag.svg';
@@ -44,6 +45,8 @@ const APP_ICONS: Record<string, string> = {
   'pencil': pencil,
   'arrow-counterclockwise': arrowCounterclockwise,
   'arrow-clockwise': arrowClockwise,
+  // The modify tools (§5.37): the Modify menu.
+  'arrows-move': arrowsMove,
   // The library (§5.26): Upload on My drawings.
   'upload': upload,
   // The menu (programUnits.json): its group, My drawings, and the administrator's file reports (§5.28).

@@ -2,7 +2,8 @@ import Flatbush from 'flatbush';
 import type { Vec2 } from '@mintplayer/mercator-core';
 import type { Entity } from '@mintplayer/mercator-cad';
 import type { LayerState } from '@mintplayer/mercator-render';
-import type { EntityGeometry, Primitive } from './primitives';
+import type { Box, EntityGeometry, Primitive } from './primitives';
+import { boxInside, crossesRect, pickEntityAmong, type PickCandidate, type SelectedEntity } from './selection';
 import { MAX_CANDIDATES, pickAmong, snapAmong, type ObjectPick, type SnapCandidate, type SnapOptions, type SnapResult } from './snap-index';
 
 /**
@@ -119,6 +120,55 @@ export class CellSnaps {
     }
     return found;
   }
+
+  /**
+   * The entities a window selects (§5.37): by window, those whose items all lie inside it; by crossing, those with a
+   * primitive that touches it. What `hidden` hides is not there to select.
+   */
+  select(window: Box, crossing: boolean, hidden?: LayerFilter): string[] {
+    if (this.tree === null) return [];
+    const { ids, itemEntity, boxes, starts, data } = this.packed;
+    const found = new Set<number>();
+    const inside = new Map<number, number>();
+    for (const i of this.tree.search(window[0], window[1], window[2], window[3])) {
+      const entity = itemEntity[i];
+      if (crossing && found.has(entity)) continue;
+      const primitives = decode(data, starts[i], starts[i + 1], hidden);
+      if (primitives.length === 0) continue;
+      const within = boxInside(boxes, window, i * 4);
+      if (crossing) {
+        if (within || primitives.some((p) => crossesRect(p, window))) found.add(entity);
+      } else if (within) {
+        inside.set(entity, (inside.get(entity) ?? 0) + 1);
+      }
+    }
+    if (!crossing) {
+      const counts = this.itemCounts();
+      for (const [entity, count] of inside) if (count === counts[entity]) found.add(entity);
+    }
+    return [...found].map((entity) => ids[entity]);
+  }
+
+  /** The primitives of these entities: what draws a selection highlighted. */
+  primitivesOf(handles: ReadonlySet<string>, hidden?: LayerFilter): Primitive[] {
+    const { ids, itemEntity, starts, data } = this.packed;
+    const primitives: Primitive[] = [];
+    for (let i = 0; i < itemEntity.length; i++) {
+      if (handles.has(ids[itemEntity[i]])) for (const p of decode(data, starts[i], starts[i + 1], hidden)) primitives.push(p);
+    }
+    return primitives;
+  }
+
+  private counts: Int32Array | null = null;
+
+  /** Each entity's items, by its number. */
+  private itemCounts(): Int32Array {
+    if (this.counts === null) {
+      this.counts = new Int32Array(this.packed.ids.length);
+      for (const entity of this.packed.itemEntity) this.counts[entity]++;
+    }
+    return this.counts;
+  }
 }
 
 /**
@@ -147,6 +197,11 @@ export class SnapCellSet {
   add(cell: number, packed: PackedSnaps): void {
     this.asked.delete(cell);
     this.cells.set(cell, new CellSnaps(packed));
+  }
+
+  /** Whether it holds a cell's snaps. */
+  has(cell: number): boolean {
+    return this.cells.has(cell);
   }
 
   /** A request failed: what had not come is asked for again. */
@@ -194,14 +249,53 @@ export class SnapCellSet {
     return pickAmong(cursor, radius, nearIn(this.among(drawn, edits), cursor, radius, hidden));
   }
 
+  /**
+   * The entity under the cursor for a selection (§5.37), among the same cells and edit layer: its handle, and the
+   * cell its snaps came from (null for the edit layer's), where the worker finds its records.
+   */
+  pickEntity(cursor: Vec2, radius: number, drawn: Iterable<number>, hidden?: LayerFilter, edits?: string): SelectedEntity | null {
+    const near: PickCandidate[] = [];
+    const cellOf = new Map<string, number | null>();
+    for (const [number, cell] of this.numbered(drawn, edits)) {
+      for (const candidate of cell.near(cursor, radius, hidden)) {
+        near.push(candidate);
+        if (!cellOf.has(candidate.item.id)) cellOf.set(candidate.item.id, number);
+      }
+    }
+    const handle = pickEntityAmong(cursor, radius, near);
+    return handle === null ? null : { handle, cell: cellOf.get(handle) ?? null };
+  }
+
+  /** The entities a window selects (§5.37), by window or crossing, among the same cells and edit layer. */
+  select(window: Box, crossing: boolean, drawn: Iterable<number>, hidden?: LayerFilter, edits?: string): SelectedEntity[] {
+    const selected = new Map<string, number | null>();
+    for (const [number, cell] of this.numbered(drawn, edits)) {
+      for (const handle of cell.select(window, crossing, hidden)) if (!selected.has(handle)) selected.set(handle, number);
+    }
+    return [...selected].map(([handle, cell]) => ({ handle, cell }));
+  }
+
+  /** The primitives of a selection, to draw it highlighted. */
+  primitivesOf(handles: ReadonlySet<string>, drawn: Iterable<number>, edits?: string, hidden?: LayerFilter): Primitive[] {
+    const primitives: Primitive[] = [];
+    if (handles.size === 0) return primitives;
+    for (const cell of this.among(drawn, edits)) for (const p of cell.primitivesOf(handles, hidden)) primitives.push(p);
+    return primitives;
+  }
+
   private among(drawn: Iterable<number>, edits?: string): CellSnaps[] {
-    const cells: CellSnaps[] = [];
+    return this.numbered(drawn, edits).map(([, cell]) => cell);
+  }
+
+  // The cells of `drawn` it holds, by number, then the edit layer of `edits`, numbered null.
+  private numbered(drawn: Iterable<number>, edits?: string): [number | null, CellSnaps][] {
+    const cells: [number | null, CellSnaps][] = [];
     for (const cell of drawn) {
       const snaps = this.cells.get(cell);
-      if (snaps !== undefined) cells.push(snaps);
+      if (snaps !== undefined) cells.push([cell, snaps]);
     }
     const layer = edits === undefined ? undefined : this.edits.get(edits);
-    if (layer !== undefined) cells.push(layer);
+    if (layer !== undefined) cells.push([null, layer]);
     return cells;
   }
 }
