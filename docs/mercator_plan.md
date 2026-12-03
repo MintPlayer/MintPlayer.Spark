@@ -1262,6 +1262,15 @@ on master: #730 (Stage 0), then #732 (Stage 1); a later stage joins it on top (P
   - The groups and raster code is one agent's, in the main checkout. Its per-session cache versions were replaced,
     since they lost a past session's files.
   - Two E2E timing faults in the sign-out cache test (runs 47114020299, 47115738906) are fixed in the test.
+- **2026-12-03, #730 made green and the stack rebased** (PRD §6, owner's call: GitHub squashes no stack with a red
+  pull request):
+  - Stage 0's fix is `fbf263640`: Stage 1's service-worker lines, and no npm `test` script while the client has no
+    tests.
+  - `feat/mercator-stage-1` was rebased onto it (two import/navigationUrls conflicts, both sides kept), and its npm
+    script came back at its tip (`a51a50ef4`). Its tree is byte-identical to the old tip `af2c4ae87`.
+  - `feat/mercator-stage-2` was rebased onto that, with no conflicts. Its tree is the old one plus this log and the
+    PRD note.
+  - Both branches were force-pushed with a lease.
 - **2026-12-03:** M10 (snapshots, from `1219efc4b`) and M8 (draw order, groups, isolate, in its own
   `organise-commands.ts`) started as agents too, while the owner is away for an hour.
 - **NEXT:**

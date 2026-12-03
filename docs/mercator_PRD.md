@@ -5794,6 +5794,20 @@ of the agent's work, in the main thread.
 - **The stages are a GitHub pull-request stack**, [#737](https://github.com/MintPlayer/MintPlayer.Spark/stack/737)
   (the owner made it on 2026-12-02), based on master: Stage 0 is #730 (`feat/mercator-stage-0`), and Stage 1 is #732
   (`feat/mercator-stage-1`, based on Stage 0's branch). A later stage joins the stack on top of the one before it.
+- **Merging the stack (checked 2026-12-03):**
+  - The queue refuses a pull request whose base is not `master` or a release line (`mergeQueue.branches`).
+  - It merges by a three-way `git merge-tree` of base and head, then one squash commit. After #730 is squashed, #732's
+    common ancestor with master is the old master, and every file Stage 0 made and Stage 1 changed conflicts.
+    Simulated: 76 conflicts (71 add/add). With Stage 0's tip as the ancestor, 0 conflicts, and the result is exactly
+    Stage 1's tree.
+  - So three commits on master need, after each merge, `git rebase --onto master <old lower tip>` of the next branch
+    and a force-push.
+  - #730 was red: Stage 0 lacked two fixes that Stage 1 made in `56e9296a1`. One was the service worker that
+    `verify-ngsw-config` checks; the other was an Nx `test` target that ran itself. Both are fixed on Stage 0 in
+    `fbf263640`.
+  - GitHub does not squash a stack while one of its pull requests is red.
+  - **The owner's call (2026-12-03): make #730 green, then rebase #732 and #738 onto the fixed Stage 0 (force-pushed).**
+    The stages keep D2's shape: one pull request, and one squash commit on master, per stage.
 - The Editor blocks (D28) are a separate piece of work with their own PR, from master. Stage 0 rebases onto them, and
   Stage 1 needs them merged.
 - Stage 1 also waited for Polyglot's blockers (MintPlayer/MintPlayer.Polyglot#83, items 1–3), because it holds our
