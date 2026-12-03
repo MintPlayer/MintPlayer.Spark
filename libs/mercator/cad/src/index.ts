@@ -91,6 +91,7 @@ export * from './generated/io/dxf/dxfstreamwriter';
 export * from './generated/io/dxf/dxfwriter';
 export * from './records';
 export * from './edits';
+export * from './groups';
 export * from './transform';
 export * from './entitystream';
 export * from './content';

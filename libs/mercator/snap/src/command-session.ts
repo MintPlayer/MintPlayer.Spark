@@ -3,6 +3,7 @@ import { angleOf, distance, ellipseOutline, GEOMETRY_TOLERANCE, normalize, parse
 import type { GripMove } from './grips';
 import type { KernelOp } from './kernel-edits';
 import type { MeasureContext, MeasureCursor } from './measure-tool';
+import type { OrganiseChange } from './order-groups';
 import type { PropertyChange, QuickSelectQuery } from './properties';
 import type { SelectedEntity, SelectionSet } from './selection';
 import type { SnapKind, SnapOptions } from './snap-index';
@@ -75,6 +76,11 @@ export interface ChoiceRequest {
   readonly default?: string;
 }
 
+/** A command's request for a line of text, typed only (a group's name, §5.41): Enter answers the empty string. */
+export interface TextRequest {
+  readonly prompt: string;
+}
+
 /** A command's request for a line, an arc or a circle under the cursor (TTR, PARALLEL). */
 export interface ObjectRequest {
   readonly prompt: string;
@@ -134,10 +140,11 @@ export type Modification =
   | { readonly kind: 'kernel'; readonly op: KernelOp }
   | { readonly kind: 'grip'; readonly grips: readonly GripMove[]; readonly copy: boolean }
   | { readonly kind: 'properties'; readonly changes: readonly PropertyChange[] }
-  | { readonly kind: 'match'; readonly source: SelectedEntity };
+  | { readonly kind: 'match'; readonly source: SelectedEntity }
+  | OrganiseChange;
 
 /** What a prompt asks for: the request the page shows and answers, whichever `CommandIo` method made it. */
-export type RequestKind = 'point' | 'distance' | 'angle' | 'count' | 'choice' | 'object' | 'select' | 'dialog';
+export type RequestKind = 'point' | 'distance' | 'angle' | 'count' | 'choice' | 'object' | 'select' | 'dialog' | 'text';
 
 export interface CommandRequest {
   readonly kind: RequestKind;
@@ -193,6 +200,8 @@ export interface CommandIo {
   count(request: CountRequest): Promise<ValueAnswer>;
   /** An option's key, or null on Enter without a default. */
   choice(request: ChoiceRequest): Promise<string | null>;
+  /** What was typed, trimmed; empty on Enter. */
+  text(request: TextRequest): Promise<string>;
   object(request: ObjectRequest): Promise<ObjectAnswer>;
   /**
    * The objects to change (§5.37, D30): the selection made before the command, at once; or else what is picked,
@@ -311,6 +320,7 @@ export class CommandSession {
       angle: (request) => ask({ ...request, kind: 'angle' }),
       count: (request) => ask({ ...request, kind: 'count' }),
       choice: (request) => ask({ ...request, kind: 'choice' }),
+      text: (request) => ask({ ...request, kind: 'text' }),
       object: (request) => ask({ ...request, kind: 'object' }),
       select: (request) => {
         // A source or a fresh gathering ignores what was selected before, and lets go of it (§5.38).
@@ -396,6 +406,7 @@ export class CommandSession {
       case 'count':
       case 'choice':
       case 'dialog':
+      case 'text':
         return;
       default:
         this.respondPoint(request, this.locate(world, context).point);
@@ -427,6 +438,10 @@ export class CommandSession {
     }
     // A form is answered by its own buttons, not by Enter on the command line (§5.38).
     if (request.kind === 'dialog') return false;
+    if (request.kind === 'text') {
+      this.respond('');
+      return true;
+    }
     if (request.default !== undefined) {
       this.respond(request.default);
       return true;
@@ -446,6 +461,10 @@ export class CommandSession {
     if (request === null) return false;
     const t = text.trim();
     if (t === '') return this.enter();
+    if (request.kind === 'text') {
+      this.respond(t);
+      return true;
+    }
     const upper = t.toUpperCase();
     const option = request.options?.find((o) => o.alias.toUpperCase() === upper || o.key.toUpperCase() === upper);
     if (option !== undefined) {

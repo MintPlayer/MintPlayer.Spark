@@ -9,6 +9,8 @@ export * from './kernel-edits';
 export * from './measure-tool';
 export * from './modify-commands';
 export * from './more-modify';
+export * from './order-groups';
+export * from './organise-commands';
 export * from './primitives';
 export * from './properties';
 export * from './selection';

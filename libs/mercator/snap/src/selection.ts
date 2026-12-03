@@ -19,6 +19,11 @@ export interface SelectedEntity {
 export class SelectionSet {
   /** Called when the selection changes, so the page draws it again. */
   changed: () => void = () => undefined;
+  /**
+   * What a pick or a window takes along with an entity (§5.41): its group's members when groups select (PICKSTYLE 1),
+   * from the cells the page draws. Null: the entity alone.
+   */
+  expand: ((entity: SelectedEntity, context: MeasureContext) => readonly SelectedEntity[]) | null = null;
   private readonly entries = new Map<string, number | null>();
   private readonly keys = new Set<string>();
   private open: Vec2 | null = null;
@@ -73,7 +78,7 @@ export class SelectionSet {
   pick(world: Vec2, context: MeasureContext, remove = false): boolean {
     const picked = context.snaps.pickEntity(world, context.radius, context.drawn, context.hidden, context.edits);
     if (picked === null) return false;
-    this.change([picked], remove);
+    this.change([picked], remove, context);
     return true;
   }
 
@@ -84,7 +89,7 @@ export class SelectionSet {
   drag(from: Vec2, to: Vec2, context: MeasureContext, remove = false): number {
     const window: Box = [Math.min(from[0], to[0]), Math.min(from[1], to[1]), Math.max(from[0], to[0]), Math.max(from[1], to[1])];
     const found = context.snaps.select(window, to[0] < from[0], context.drawn, context.hidden, context.edits);
-    if (found.length > 0) this.change(found, remove);
+    if (found.length > 0) this.change(found, remove, context);
     return found.length;
   }
 
@@ -121,8 +126,10 @@ export class SelectionSet {
     this.changed();
   }
 
-  private change(entities: readonly SelectedEntity[], remove: boolean): void {
-    for (const { handle, cell } of entities) {
+  private change(entities: readonly SelectedEntity[], remove: boolean, context: MeasureContext): void {
+    const expand = this.expand;
+    const taken = expand === null ? entities : entities.flatMap((entity) => [entity, ...expand(entity, context)]);
+    for (const { handle, cell } of taken) {
       if (remove) {
         this.entries.delete(handle);
         this.keys.delete(handle);

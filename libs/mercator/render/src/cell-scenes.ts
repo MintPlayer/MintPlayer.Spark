@@ -3,6 +3,7 @@ import {
   Entity,
   entityRecordHandles,
   PartialDocument,
+  referenceKey,
   type CadDocument,
   type CadObject,
   type CadRecords,
@@ -48,6 +49,11 @@ export class CellSceneBuilder {
   private records = 0;
   // The edit layer by handle: the record a command put, or null for one it removed.
   private readonly edits = new Map<string, RecordObject | null>();
+  /**
+   * Whether an entity is hidden (HIDEOBJECTS, §5.41): a view state the worker sets. A hidden entity is loaded as any, but
+   * left out of what is drawn and of the snaps' entities; a cell is drawn again after the state changes.
+   */
+  hidden: (handle: string) => boolean = () => false;
 
   constructor(
     private readonly head: CadRecords,
@@ -103,7 +109,7 @@ export class CellSceneBuilder {
         const place = record['$k'];
         if (typeof place !== 'number') continue;
         const entity = partial.object(handle);
-        if (entity instanceof Entity) placed.push([handle, entity, place]);
+        if (entity instanceof Entity && !this.hidden(handle)) placed.push([handle, entity, place]);
       }
       placed.sort((a, b) => a[2] - b[2]);
       return placed.map(([handle, entity]): [string, Entity] => [handle, entity]);
@@ -174,10 +180,27 @@ export class CellSceneBuilder {
       const place = record?.['$k'];
       if (typeof place !== 'number') continue;
       const entity = partial.object(handle);
-      if (entity instanceof Entity && entity.owner?.handle === ownerHandle) placed.push([handle, entity, place]);
+      if (entity instanceof Entity && entity.owner?.handle === ownerHandle && !this.hidden(handle)) placed.push([handle, entity, place]);
     }
     placed.sort((a, b) => a[2] - b[2]);
     return { document, entities: placed.map(([handle, entity]): [string, Entity] => [handle, entity]) };
+  }
+
+  /**
+   * The places (`$k`) of the entities of a block record that are drawn with a cell's (§5.41), hidden ones too: the cell's
+   * own entities and the edit layer's, the edit layer's record standing for the cell's. What DRAWORDER moves among.
+   */
+  placesOf(owner: string, cell: CellRecords | null): { handle: string; place: number }[] {
+    const places = new Map<string, number>();
+    const ownedBy = (record: RecordObject) => referenceKey(record['owner']) === owner;
+    for (const [handle, record] of cell ?? []) {
+      const edited = this.edits.has(handle) ? this.edits.get(handle) : record;
+      if (edited !== null && edited !== undefined && typeof edited['$k'] === 'number' && ownedBy(edited)) places.set(handle, edited['$k']);
+    }
+    for (const [handle, record] of this.edits) {
+      if (record !== null && typeof record['$k'] === 'number' && ownedBy(record)) places.set(handle, record['$k']);
+    }
+    return [...places].map(([handle, place]) => ({ handle, place }));
   }
 
   /** The edit layer's scene of a block record: what the page draws over its cells and rasters (§5.33). */

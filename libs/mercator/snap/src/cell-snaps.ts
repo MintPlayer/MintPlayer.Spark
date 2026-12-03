@@ -149,6 +149,14 @@ export class CellSnaps {
     return [...found].map((entity) => ids[entity]);
   }
 
+  /** Whether the cell holds an entity with snaps, by its handle. */
+  holds(handle: string): boolean {
+    this.held ??= new Set(this.packed.ids);
+    return this.held.has(handle);
+  }
+
+  private held: Set<string> | null = null;
+
   /** The primitives of these entities: what draws a selection highlighted. */
   primitivesOf(handles: ReadonlySet<string>, hidden?: LayerFilter): Primitive[] {
     const { ids, itemEntity, starts, data } = this.packed;
@@ -326,6 +334,20 @@ export class SnapCellSet {
     const segments: Segment[] = [];
     for (const [, cell] of cells) segments.push(...cell.segmentsIn(window, handle, hidden));
     return segments;
+  }
+
+  /**
+   * The entities of `handles` the page holds snaps for (§5.41), each with the cell its snaps came from (null for the edit
+   * layer's): what a group's members are, among the cells it draws. A handle in no such cell is left out.
+   */
+  locate(handles: Iterable<string>, drawn: Iterable<number>, edits?: string): SelectedEntity[] {
+    const cells = this.numbered(drawn, edits);
+    const found: SelectedEntity[] = [];
+    for (const handle of handles) {
+      const at = cells.find(([, cell]) => cell.holds(handle));
+      if (at !== undefined) found.push({ handle, cell: at[0] });
+    }
+    return found;
   }
 
   /** The primitives of a selection, to draw it highlighted. */
