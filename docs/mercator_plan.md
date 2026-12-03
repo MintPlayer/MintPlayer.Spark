@@ -1312,9 +1312,11 @@ on master: #730 (Stage 0), then #732 (Stage 1); a later stage joins it on top (P
       which cancelled the re-run.
 - **NEXT:**
   - Stage 2 is complete but for S5 (the owner's touch prototype).
-  - Stages 0–2 are merged (#730, #732, #738).
-  - Next, §5.31's step 6: once mercator.mintplayer.com is up, check that the package `ghcr.io/mintplayer/mercator` is
-    public.
+  - Stages 0–2 are merged (#730, #732, #738), and **mercator.mintplayer.com is live** (PRD §5.31: every step done, the
+    image public, the startup log at the other apps' baseline).
+  - Open:
+    - S5, the owner's touch prototype;
+    - Stage 3 (PR 4): it starts with S9 (research) and S11 (needs #699 on master).
   - The offset at 10⁵ vertices meets "well under a second": 0.58–0.70 s under vitest, 0.43 s cold in plain Node
     (§5.47, D36).
   - M8's, M10's and M12's listed gaps are closed (§5.48); M9b listed none. EditorHosting is on Spark's
