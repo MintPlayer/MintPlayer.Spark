@@ -3,7 +3,7 @@ import { angleFromBearing, parseBearing } from '@mintplayer/mercator-core';
 import { DrawContext } from '@mintplayer/mercator-render';
 import { describe, expect, it } from 'vitest';
 import { packSnaps, SnapCellSet } from './cell-snaps';
-import { CommandSession, previewOutlines, type CommandHost, type CommandRun } from './command-session';
+import { CommandSession, draftEnd, previewOutlines, type CommandHost, type CommandIo, type CommandRun } from './command-session';
 import { DRAFTING_COMMANDS } from './drafting-commands';
 import type { MeasureContext } from './measure-tool';
 import { EntityGeometry } from './primitives';
@@ -41,6 +41,7 @@ function host() {
       drawn.pop();
     },
     changed: () => changes++,
+    last: null,
   };
   return { value, drawn, undos: () => undos, changes: () => changes };
 }
@@ -159,6 +160,100 @@ describe('a drafting command (D30, PRD §5.34)', () => {
     }, value);
     await expect(session.ended).rejects.toThrow('broken');
     expect(session.done).toBe(true);
+  });
+});
+
+describe('the requests beyond a point (PRD §5.35)', () => {
+  // A session that asks `ask` four times, and what it was answered.
+  async function answers(ask: (io: CommandIo) => Promise<unknown>, steps: ((session: CommandSession) => unknown)[]) {
+    const { value } = host();
+    const got: unknown[] = [];
+    const session = new CommandSession('test', async (io) => {
+      for (let i = 0; i < steps.length; i++) got.push(await ask(io));
+    }, value);
+    for (const step of steps) {
+      await settle();
+      step(session);
+    }
+    await session.ended;
+    return got;
+  }
+
+  it('a distance from its base: picked, typed with a decimal comma, a point typed, or the default on Enter', async () => {
+    const ctx = context();
+    const got = await answers((io) => io.distance({ prompt: 'radius', from: [X, Y + 10], default: 2 }), [
+      (s) => s.pick([X + 3, Y + 14], ctx),
+      (s) => s.type('2,5', angle),
+      (s) => s.type('@0,7', angle),
+      (s) => s.type('', angle),
+    ]);
+    expect(got).toEqual([5, 2.5, 7, 2]);
+  });
+
+  it('an angle from its base: the direction picked, or a bearing typed in the readout\'s unit', async () => {
+    const ctx = context();
+    const got = (await answers((io) => io.angle({ prompt: 'angle', from: [X, Y + 10] }), [
+      (s) => s.pick([X + 1, Y + 11], ctx),
+      (s) => s.type('100', angle),
+    ])) as number[];
+    expect(got[0]).toBeCloseTo(Math.PI / 4, 12);
+    expect(got[1]).toBeCloseTo(0, 12);
+  });
+
+  it('a count, typed only and within its bounds, and a choice of options with a default', async () => {
+    const ctx = context();
+    const counts = await answers((io) => io.count({ prompt: 'sides', default: 4, min: 3, max: 1024 }), [
+      (s) => {
+        s.pick([X, Y], ctx);
+        expect(s.type('2', angle)).toBe(false);
+        expect(s.type('x', angle)).toBe(false);
+        expect(s.type('6', angle)).toBe(true);
+      },
+      (s) => s.enter(),
+    ]);
+    expect(counts).toEqual([6, 4]);
+    const options = [
+      { key: 'inscribed', alias: 'I' },
+      { key: 'circumscribed', alias: 'C' },
+    ];
+    const choices = await answers((io) => io.choice({ prompt: 'polygonKind', options, default: 'inscribed' }), [
+      (s) => s.type('c', angle),
+      (s) => s.type('', angle),
+    ]);
+    expect(choices).toEqual(['circumscribed', 'inscribed']);
+  });
+
+  it('an object: the curve under the cursor, highlighted while hovered; a pick of nothing waits', async () => {
+    const ctx = context();
+    const got = await answers((io) => io.object({ prompt: 'selectLine' }), [
+      (s) => {
+        s.hover([X + 6, Y + 0.05], ctx);
+        expect(s.highlight).toEqual({ kind: 'line', from: [X, Y], to: [X + 12, Y] });
+        s.hover([X + 6, Y + 1], ctx);
+        expect(s.highlight).toBeNull();
+        s.pick([X + 6, Y + 1], ctx);
+        expect(s.request?.prompt).toBe('selectLine');
+        s.pick([X + 6, Y + 0.05], ctx);
+      },
+    ]);
+    expect(got).toEqual([{ id: '1', curve: { kind: 'line', a: [X, Y], b: [X + 12, Y] }, point: [X + 6, Y], draft: { kind: 'line', from: [X, Y], to: [X + 12, Y] } }]);
+  });
+
+  it('keeps the last drawn end and direction for the next command, a clockwise arc\'s given by its command', async () => {
+    const { value } = host();
+    const ends: unknown[] = [];
+    const session = new CommandSession('test', async (io) => {
+      ends.push(io.last());
+      io.draw('line', [{ kind: 'line', from: [0, 0], to: [0, 3] }]);
+      ends.push(io.last());
+      io.draw('arc', [{ kind: 'arc', center: [1, 0], radius: 1, start: 0, end: Math.PI }], { point: [2, 0], direction: [0, -1] });
+      ends.push(io.last());
+    }, value);
+    await session.ended;
+    expect(ends).toEqual([null, { point: [0, 3], direction: [0, 1] }, { point: [2, 0], direction: [0, -1] }]);
+    expect(value.last).toEqual({ point: [2, 0], direction: [0, -1] });
+    expect(draftEnd({ kind: 'arc', center: [0, 0], radius: 2, start: 0, end: Math.PI / 2 })).toEqual({ point: [expect.closeTo(0, 12), 2], direction: [-1, expect.closeTo(0, 12)] });
+    expect(draftEnd({ kind: 'polyline', vertices: [[0, 0, 0], [4, 0, 1], [6, 0, 0]], closed: false })?.direction).toEqual([expect.closeTo(0, 12), 1]);
   });
 });
 

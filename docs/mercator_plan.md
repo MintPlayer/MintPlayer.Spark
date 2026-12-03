@@ -1115,9 +1115,18 @@ on master: #730 (Stage 0), then #732 (Stage 1); a later stage joins it on top (P
     check too, except over a raster.
   - Also: in the palette and the command line a measuring tool is "Measure: Point", since POINT is "Point" too. A new
     command cancels the running one before its name is logged.
+- **2026-12-03, M3, the drawing tools (PRD §5.35):**
+  - The constructions in `mercator-core`. TTR is closed form; TTT is Newton's method over the eight sign choices. Both
+    solve relative to the first pick.
+  - The session's new requests, the object pick, the last drawn end and the point constraint in `mercator-snap`.
+  - 17 new commands. The page only derives the translation keys and shows defaults and the highlight.
+  - Tests, each red first: 14 constructions, 5 session, 1 pick, 14 commands. Both libraries' Nx targets pass (core
+    134, snap 50).
+  - The first E2E run failed to compile: my helper returned `ElementHandleBoundingBoxResult`, where a locator gives
+    `LocatorBoundingBoxResult`. After the fix, 2 of 2 green (11 s).
 - **NEXT:**
-  - Me: M3, the drawing tools (PRD §5.35): the constructions first, then the session's new requests and the object
-    pick, then the commands.
+  - Me: M4, saving (PRD §5.33's order): the operations to the server, merged into its cells, the rasters redrawn over
+    what changed, and the lease (D4). The PRD section comes first.
   - Stage 1's checklist is complete except the owner's checks and server steps. S5, the touch CAD prototype, is the
     owner's decision.
   - ~~The browser checks still open: Cancel mid-import, the caches emptied on an account change, the legal pages,
@@ -1555,9 +1564,13 @@ modify tools, then the rest.
   - [x] The page: `CommandLineComponent`, `CommandPaletteComponent`, the Draw menu, Undo and Redo, the registry's page
         actions (ZE, LA, DI, AA, ID), the preview in the overlay; the strings in EN, FR and NL.
   - [x] E2E: `MercatorDraftingTests`, green locally.
-- [ ] **M3** the drawing tools (PRD §5.35): the constructions in `mercator-core`; the session's distance, angle, count,
-      choice and object requests, and the object pick, in `mercator-snap`; PLINE, RECTANG, POLYGON, CIRCLE (2P, 3P,
-      TTR, TTT), ARC (3P, SCE, SER, continuation), XLINE, RAY, PARALLEL, PERPENDICULAR, BISECTOR.
+- [x] **M3** the drawing tools (PRD §5.35, 2026-12-03): the constructions in `mercator-core`; the session's distance,
+      angle, count, choice and object requests, and the object pick, in `mercator-snap`; PLINE, RECTANG, POLYGON, CIRCLE
+      (2P, 3P, TTR, TTT), ARC (3P, SCE, SER, continuation), XLINE, RAY, PARALLEL, PERPENDICULAR, BISECTOR.
+  - [x] `constructions.ts` (14 tests), the session's requests (5) and the object pick (1), the commands (14).
+  - [x] The page: derived translation keys, 65 strings, defaults in the prompts, the highlight.
+  - [x] E2E: CIRCLE's quadrants and POLYGON's defaults (`MercatorDraftingTests`, 2 of 2 green locally).
+  - [ ] Ellipse and spline: with M5's curve work.
 
 - [ ] **S5** touch CAD UX prototype; the owner decides.
 - [x] **S8** geometry robustness corpus (PRD §5.32, 2026-12-03): `curves`, `intersect`, `offset` and `modify` in
@@ -1566,7 +1579,8 @@ modify tools, then the rest.
         booleans and hatch islands (a dev dependency until then); one tolerance, 10⁻⁶ units, in local coordinates, no
         exact predicates.
   - [ ] The box index for the offset's self-intersection search (long contour lines).
-- [ ] Drawing tools, including tangent arcs and the parallel line through a point.
+- [ ] Drawing tools, including tangent arcs and the parallel line through a point. M3 built all but the ellipse and the
+      spline.
 - [ ] Modify tools.
 - [ ] Grips, properties panel, quick select, match properties.
 - [ ] Full object snaps, polar tracking, ortho, object-snap tracking, grid.

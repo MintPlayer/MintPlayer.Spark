@@ -74,6 +74,14 @@ canvas.loupe {
     fill: #fff;
   }
 
+  /* The curve an object prompt would pick (§5.35). */
+  .highlight {
+    fill: none;
+    stroke: #4dd0e1;
+    stroke-width: 3;
+    stroke-opacity: 0.8;
+  }
+
   /* AutoCAD's AutoSnap marker: its glyph, stroked. */
   .marker {
     fill: none;

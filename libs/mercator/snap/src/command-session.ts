@@ -1,5 +1,5 @@
 import type { Draft } from '@mintplayer/mercator-cad';
-import { parsePointEntry, type Vec2 } from '@mintplayer/mercator-core';
+import { angleOf, distance, GEOMETRY_TOLERANCE, normalize, parsePointEntry, polar, sub, type TangentCurve, type Vec2 } from '@mintplayer/mercator-core';
 import type { MeasureContext, MeasureCursor } from './measure-tool';
 
 // Drafting commands (D30, PRD §5.34): a command is an async function that awaits its points from the page, through a
@@ -30,34 +30,152 @@ export interface PointRequest {
   readonly enter?: boolean;
   /** What the command would draw with its point at the cursor. */
   readonly preview?: (cursor: Vec2) => readonly Draft[];
+  /**
+   * Holds the point to a line (PARALLEL, PERPENDICULAR, §5.35): picks, the cursor and a typed point follow it, so a
+   * typed direct distance runs along it.
+   */
+  readonly constrain?: (point: Vec2) => Vec2;
+}
+
+/** A command's request for a length or a direction from a base point (§5.35): the radius, the angle. */
+export interface ValueRequest extends PointRequest {
+  readonly from: Vec2;
+  /** What Enter answers; the prompt shows it as `<2.5>`. */
+  readonly default?: number;
+}
+
+/** A command's request for a whole number, typed only (POLYGON's sides). */
+export interface CountRequest {
+  readonly prompt: string;
+  readonly options?: readonly CommandOption[];
+  readonly default?: number;
+  readonly min?: number;
+  readonly max?: number;
+}
+
+/** A command's request for one of its options, typed or Enter for the default (POLYGON's Inscribed or Circumscribed). */
+export interface ChoiceRequest {
+  readonly prompt: string;
+  readonly options: readonly CommandOption[];
+  /** The option's key Enter takes. */
+  readonly default?: string;
+}
+
+/** A command's request for a line, an arc or a circle under the cursor (TTR, PARALLEL). */
+export interface ObjectRequest {
+  readonly prompt: string;
+  readonly options?: readonly CommandOption[];
+  readonly enter?: boolean;
+  readonly preview?: (cursor: Vec2) => readonly Draft[];
+}
+
+/** A curve picked: what a tangent or a parallel is drawn to, where it was picked, and the piece, to highlight. */
+export interface PickedObject {
+  readonly id: string;
+  /** A segment's (infinite) line, or an arc's or circle's circle. */
+  readonly curve: TangentCurve;
+  readonly point: Vec2;
+  readonly draft: Draft;
+}
+
+/** What a prompt asks for: the request the page shows and answers, whichever `CommandIo` method made it. */
+export type RequestKind = 'point' | 'distance' | 'angle' | 'count' | 'choice' | 'object';
+
+export interface CommandRequest {
+  readonly kind: RequestKind;
+  readonly prompt: string;
+  readonly from?: Vec2;
+  readonly options?: readonly CommandOption[];
+  readonly enter?: boolean;
+  /** What Enter answers: a number, or a choice's option key. */
+  readonly default?: number | string;
+  readonly min?: number;
+  readonly max?: number;
+  readonly preview?: (cursor: Vec2) => readonly Draft[];
+  readonly constrain?: (point: Vec2) => Vec2;
 }
 
 /** A point (picked at the snap, or typed), an option chosen, or null for Enter. */
 export type PointAnswer = Vec2 | { readonly option: string } | null;
+/** A number (a distance, an angle in radians from +x, a count), an option chosen, or null for Enter. */
+export type ValueAnswer = number | { readonly option: string } | null;
+export type ObjectAnswer = PickedObject | { readonly option: string } | null;
 
 /** Whether an answer is the option `key`. */
-export const isOption = (answer: PointAnswer, key: string): boolean => answer !== null && !Array.isArray(answer) && (answer as { option: string }).option === key;
+export const isOption = (answer: unknown, key: string): boolean =>
+  typeof answer === 'object' && answer !== null && !Array.isArray(answer) && (answer as { option?: string }).option === key;
 
 /** Whether an answer is a point. */
-export const isPoint = (answer: PointAnswer): answer is Vec2 => Array.isArray(answer);
+export const isPoint = (answer: unknown): answer is Vec2 => Array.isArray(answer);
 
-/** What a command can do. */
+/** The end of the last thing drawn, and the direction it ran there: where ARC and LINE continue (§5.35). */
+export interface DraftEnd {
+  readonly point: Vec2;
+  /** A unit vector. */
+  readonly direction: Vec2;
+}
+
+/** What a command can do. Each request rejects with {@link CommandCancelled} on Escape. */
 export interface CommandIo {
-  /** Waits for a point; rejects with {@link CommandCancelled} on Escape. */
   point(request: PointRequest): Promise<PointAnswer>;
-  /** Adds entities as one undoable command (D12, §5.33). */
-  draw(name: string, drafts: readonly Draft[]): void;
+  /** A length from `from`: a pick's distance, or a number typed (a decimal comma too), or a point typed. */
+  distance(request: ValueRequest): Promise<ValueAnswer>;
+  /** A direction from `from`, in radians from +x: a pick's, or a bearing typed in the readout's unit. */
+  angle(request: ValueRequest): Promise<ValueAnswer>;
+  count(request: CountRequest): Promise<ValueAnswer>;
+  /** An option's key, or null on Enter without a default. */
+  choice(request: ChoiceRequest): Promise<string | null>;
+  object(request: ObjectRequest): Promise<ObjectAnswer>;
+  /**
+   * Adds entities as one undoable command (D12, §5.33). `end` is where the next continuation starts; by default the
+   * last draft's end, which a clockwise arc (drawn as its counter-clockwise draft) has to give itself.
+   */
+  draw(name: string, drafts: readonly Draft[], end?: DraftEnd): void;
   /** Undoes the last command: a command's own Undo option (LINE's U). */
   undo(): void;
+  /** The last drawn end, of this command or one before; null when nothing was drawn yet. */
+  last(): DraftEnd | null;
+  /** A message on the command line, by its key ("No circle fits."). */
+  say(message: string): void;
 }
 
 export type CommandRun = (io: CommandIo) => Promise<void>;
 
-/** The page, to a session: where its entities go, and that it changed (a new prompt, or the end). */
+/**
+ * The page, to a session: where its entities go, that it changed (a new prompt, or the end), and the last drawn end,
+ * which outlives the session.
+ */
 export interface CommandHost {
   draw(name: string, drafts: readonly Draft[]): void;
   undo(): void;
   changed(): void;
+  last: DraftEnd | null;
+  say?(message: string): void;
+}
+
+/** Where a draft ends, and the direction it runs there; null for a point, a circle, a ray or a construction line. */
+export function draftEnd(draft: Draft): DraftEnd | null {
+  switch (draft.kind) {
+    case 'line': {
+      const direction = normalize(sub(draft.to, draft.from));
+      return direction[0] === 0 && direction[1] === 0 ? null : { point: draft.to, direction };
+    }
+    case 'arc':
+      return { point: polar(draft.center, draft.end, draft.radius), direction: [-Math.sin(draft.end), Math.cos(draft.end)] };
+    case 'polyline': {
+      const n = draft.vertices.length;
+      if (n < 2 || draft.closed) return null;
+      const [ax, ay, bulge] = draft.vertices[n - 2];
+      const [bx, by] = draft.vertices[n - 1];
+      const chord = normalize([bx - ax, by - ay]);
+      // An arc segment ends turned from its chord by half its sweep, which is 4·atan(bulge).
+      const turn = 2 * Math.atan(bulge);
+      const direction: Vec2 = [chord[0] * Math.cos(turn) - chord[1] * Math.sin(turn), chord[0] * Math.sin(turn) + chord[1] * Math.cos(turn)];
+      return { point: [bx, by], direction };
+    }
+    default:
+      return null;
+  }
 }
 
 /**
@@ -68,11 +186,13 @@ export class CommandSession {
   snapping = true;
   cursor: MeasureCursor | null = null;
   /** The prompt awaiting an answer; null between prompts and once ended. */
-  request: PointRequest | null = null;
+  request: CommandRequest | null = null;
+  /** The curve an object prompt would pick at the cursor, to highlight. */
+  highlight: Draft | null = null;
   done = false;
   /** Settles when the command ends; rejects only on an error of the command's own, not on Escape. */
   readonly ended: Promise<void>;
-  private answer: ((value: PointAnswer) => void) | null = null;
+  private answer: ((value: unknown) => void) | null = null;
   private cancel: ((error: CommandCancelled) => void) | null = null;
 
   constructor(
@@ -80,20 +200,32 @@ export class CommandSession {
     run: CommandRun,
     private readonly host: CommandHost,
   ) {
+    const ask = <T>(request: CommandRequest) =>
+      new Promise<T>((resolve, reject) => {
+        if (this.done) {
+          reject(new CommandCancelled());
+          return;
+        }
+        this.request = request;
+        this.answer = resolve as (value: unknown) => void;
+        this.cancel = reject;
+        host.changed();
+      });
     const io: CommandIo = {
-      point: (request) =>
-        new Promise<PointAnswer>((resolve, reject) => {
-          if (this.done) {
-            reject(new CommandCancelled());
-            return;
-          }
-          this.request = request;
-          this.answer = resolve;
-          this.cancel = reject;
-          host.changed();
-        }),
-      draw: (name, drafts) => host.draw(name, drafts),
+      point: (request) => ask({ ...request, kind: 'point' }),
+      distance: (request) => ask({ ...request, kind: 'distance' }),
+      angle: (request) => ask({ ...request, kind: 'angle' }),
+      count: (request) => ask({ ...request, kind: 'count' }),
+      choice: (request) => ask({ ...request, kind: 'choice' }),
+      object: (request) => ask({ ...request, kind: 'object' }),
+      draw: (name, drafts, end) => {
+        host.draw(name, drafts);
+        const last = drafts.length === 0 ? null : draftEnd(drafts[drafts.length - 1]);
+        host.last = end ?? last ?? host.last;
+      },
       undo: () => host.undo(),
+      last: () => host.last,
+      say: (message) => host.say?.(message),
     };
     // Started in a microtask, so the caller holds the session before its first prompt.
     this.ended = Promise.resolve()
@@ -108,25 +240,59 @@ export class CommandSession {
   }
 
   hover(world: Vec2 | null, context: MeasureContext): void {
-    this.cursor = world === null || this.request === null ? null : this.locate(world, context);
+    const request = this.request;
+    this.highlight = null;
+    if (world === null || request === null) {
+      this.cursor = null;
+      return;
+    }
+    if (request.kind === 'object') {
+      this.highlight = this.pickObject(world, context)?.draft ?? null;
+      this.cursor = { point: world, snap: null, closes: false };
+      return;
+    }
+    this.cursor = this.locate(world, context);
   }
 
-  /** A click: the point at the snap within the aperture, or where it is. */
+  /**
+   * A click: the point at the snap within the aperture, or where it is; for a distance or an angle, the point's from
+   * the base. An object prompt takes the curve under the cursor, and a click on nothing waits. A count or a choice is
+   * typed only.
+   */
   pick(world: Vec2, context: MeasureContext): void {
-    if (this.request === null) return;
-    this.respond(this.locate(world, context).point);
+    const request = this.request;
+    if (request === null) return;
+    switch (request.kind) {
+      case 'object': {
+        const picked = this.pickObject(world, context);
+        if (picked !== null) this.respond(picked);
+        return;
+      }
+      case 'count':
+      case 'choice':
+        return;
+      default:
+        this.respondPoint(request, this.locate(world, context).point);
+    }
   }
 
-  /** Enter, or a right click: ends a prompt that allows it. True when it did. */
+  /** Enter, or a right click: the prompt's default, or the end of a prompt that allows it. True when it did. */
   enter(): boolean {
-    if (this.request?.enter !== true) return false;
+    const request = this.request;
+    if (request === null) return false;
+    if (request.default !== undefined) {
+      this.respond(request.default);
+      return true;
+    }
+    if (request.enter !== true) return false;
     this.respond(null);
     return true;
   }
 
   /**
-   * A line typed: empty is Enter, then an option's alias or key, then a point (`parsePointEntry`), the angles read by
-   * `angle`. False when it is none of these: the prompt stays.
+   * A line typed: empty is Enter, then an option's alias or key, then what the prompt takes: a point
+   * (`parsePointEntry`); a number, or a point, for a distance; a bearing (read by `angle`), or a point, for an angle; a
+   * whole number within bounds for a count. False when it is none of these: the prompt stays.
    */
   type(text: string, angle: (text: string) => number | null): boolean {
     const request = this.request;
@@ -136,12 +302,39 @@ export class CommandSession {
     const upper = t.toUpperCase();
     const option = request.options?.find((o) => o.alias.toUpperCase() === upper || o.key.toUpperCase() === upper);
     if (option !== undefined) {
-      this.respond({ option: option.key });
+      this.respond(request.kind === 'choice' ? option.key : { option: option.key });
       return true;
+    }
+    switch (request.kind) {
+      case 'choice':
+      case 'object':
+        return false;
+      case 'count': {
+        const n = /^\d+$/.test(t) ? Number(t) : NaN;
+        if (!Number.isInteger(n) || n < (request.min ?? 1) || n > (request.max ?? Number.MAX_SAFE_INTEGER)) return false;
+        this.respond(n);
+        return true;
+      }
+      case 'distance': {
+        const n = typedNumber(t);
+        if (n !== null) {
+          this.respond(n);
+          return true;
+        }
+        break;
+      }
+      case 'angle': {
+        const a = angle(t);
+        if (a !== null) {
+          this.respond(a);
+          return true;
+        }
+        break;
+      }
     }
     const point = parsePointEntry(t, { last: request.from ?? null, cursor: this.cursor?.point ?? null, angle });
     if (point === null) return false;
-    this.respond(point);
+    this.respondPoint(request, point);
     return true;
   }
 
@@ -161,13 +354,23 @@ export class CommandSession {
     return preview === undefined || cursor === null ? [] : preview(cursor.point);
   }
 
-  private respond(value: PointAnswer): void {
+  private respond(value: unknown): void {
     const answer = this.answer;
     if (answer === null) return;
     this.answer = null;
     this.cancel = null;
     this.request = null;
+    this.highlight = null;
     answer(value);
+  }
+
+  /** A point given: itself (held to the request's line), or its distance or direction from the base. */
+  private respondPoint(request: CommandRequest, given: Vec2): void {
+    const point = request.constrain?.(given) ?? given;
+    const from = request.from;
+    if (request.kind === 'distance' && from !== undefined) this.respond(distance(from, point));
+    else if (request.kind === 'angle' && from !== undefined) this.respond(angleOf(sub(point, from)));
+    else this.respond(point);
   }
 
   private finish(): void {
@@ -176,14 +379,41 @@ export class CommandSession {
     this.answer = null;
     this.cancel = null;
     this.cursor = null;
+    this.highlight = null;
     this.host.changed();
   }
 
   private locate(world: Vec2, context: MeasureContext): MeasureCursor {
     const from = this.request?.from;
     const snap = this.snapping ? context.snaps.snap(world, context.radius, from === undefined ? {} : { from }, context.drawn, context.hidden, context.edits) : null;
-    return { point: snap?.point ?? world, snap, closes: false };
+    const point = snap?.point ?? world;
+    const constrain = this.request?.constrain;
+    if (constrain === undefined) return { point, snap, closes: false };
+    // Held to its line, the point keeps its snap only where the snap lies on the line.
+    const held = constrain(point);
+    return { point: held, snap: distance(held, point) <= GEOMETRY_TOLERANCE ? snap : null, closes: false };
   }
+
+  private pickObject(world: Vec2, context: MeasureContext): PickedObject | null {
+    const picked = context.snaps.pickObject(world, context.radius, context.drawn, context.hidden, context.edits);
+    if (picked === null) return null;
+    const p = picked.primitive;
+    if (p.k === 'segment') {
+      return { id: picked.id, curve: { kind: 'line', a: p.a, b: p.b }, point: picked.point, draft: { kind: 'line', from: p.a, to: p.b } };
+    }
+    return {
+      id: picked.id,
+      curve: { kind: 'circle', center: p.c, radius: p.r },
+      point: picked.point,
+      draft: p.full ? { kind: 'circle', center: p.c, radius: p.r } : { kind: 'arc', center: p.c, radius: p.r, start: p.start, end: p.end },
+    };
+  }
+}
+
+/** A number typed at a distance prompt: a decimal point or a decimal comma, since a lone number is no point here. */
+function typedNumber(text: string): number | null {
+  if (!/^[+-]?(\d+([.,]\d*)?|[.,]\d+)$/.test(text)) return null;
+  return Number(text.replace(',', '.'));
 }
 
 /** Steps a full turn takes in a preview's arcs. */

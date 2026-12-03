@@ -4621,6 +4621,59 @@ closes (M4 saves).
   - Each variant is a registry entry of its own, so the Draw menu and the palette list it. Options switch between them
     inside a command.
 
+**Built (2026-12-03):**
+- **`mercator-core`, `constructions.ts`:**
+  - `circle2Points`, `circle3Points`, `circleTtr`, `circleTtt`;
+  - `arcStartCenterEnd`, `arcStartEndRadius`;
+  - `bisector`, `regularPolygon`, `polygonFromEdge`, `rectangle`;
+  - `tangentPoint`, and the `TangentCurve` and `Circle` types.
+  - All of them solve relative to the first point given.
+- **`mercator-snap`:**
+  - `pickAmong` and `SnapCellSet.pickObject`, the object pick.
+  - The session's `distance`, `angle`, `count`, `choice` and `object` requests, with defaults.
+  - `io.last()` and `draftEnd`. A command passes a clockwise arc's end itself.
+  - `io.say` for a message.
+  - A point request's `constrain`: picks, the cursor, its snap and a typed direct distance all follow the line.
+  - The commands in `drafting-commands.ts`. PLINE keeps what was drawn on Escape, as AutoCAD does.
+- **Where the design moved:**
+  - A distance prompt takes a decimal comma ("2,5" is 2.5). A lone number is no point there; `@` and `<` still give
+    points.
+  - POLYGON's radius is a point prompt from the centre, so a typed distance runs towards the cursor and turns the polygon
+    with it.
+- **The page:**
+  - Translation keys come from the libraries' keys: `app.cmd<Id>`, `app.prompt<Key>`, `app.option<Key>`,
+    `app.message<Key>`. 65 strings were added in EN, FR and NL, and a one-off check found all 70 keys the commands use.
+  - A prompt shows its default (`<4>`, or a choice's alias `<I>`). An option named as its alias shows once.
+  - Space is Enter at a count, a choice or an object prompt.
+  - The curve an object prompt would pick is highlighted.
+
+**Evidence:**
+- Tests, red first, then green:
+  - `constructions.test.ts` (14): every construction at Lambert coordinates, including:
+    - TTR against two lines, and against a line and a circle, both outside the circle and beside it;
+    - TTT for the incircle and an excircle of a 3-4-5 triangle, for the inner and outer Soddy circles of three unit
+      circles, and for a line with two circles.
+    - Red on the missing module.
+  - `command-session.test.ts` (5 new): each new request kind, the highlight, and the last end.
+  - `cell-snaps.test.ts` (1 new): picks of a segment, a circle, an arc and the edit layer; a survey point picks nothing.
+  - `drafting-commands.test.ts` (14), driven as the page drives a command:
+    - PLINE with a tangent arc (bulge 1) and Close, and Escape;
+    - RECTANG, POLYGON's defaults, CIRCLE with a decimal comma and Diameter, 3P and collinear points;
+    - TTR and TTT on the triangle;
+    - ARC 3P clockwise, then its continuation; ARCSCE and ARCSER;
+    - PARALLEL with a typed length along the parallel, PERPENDICULAR dropped onto the line;
+    - BISECTOR, XLINE, LINE's continuation, and unique names.
+    - Red: 13 of 14 failed before the commands; the uniqueness test passed already.
+- Both libraries' Nx `test` targets (`tsc`, then vitest) pass: core 134, snap 50 (1 skipped).
+- `MercatorDraftingTests`, 2 of 2 green locally (11 s), on a bundle built after the last edit.
+  - The new test: CIRCLE's options named in its prompt, a typed centre and radius, then DI 4.000 m between its top and
+    bottom quadrants, each picked a few pixels off.
+  - POLYGON's `<4>` and `<I>`, taken with Enter, and no "Not a point" on the command line.
+
+**Open:**
+- The ellipse and the spline: with M5's curve work.
+- TTR, TTT, PARALLEL and PERPENDICULAR are tested in the libraries, not yet in the browser.
+
 ## 6. Scope by stage
 
 **One pull request per stage** (D2). Each stage merges to master once it is complete, and from Stage 1 on it deploys

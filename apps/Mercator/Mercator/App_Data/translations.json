@@ -27,15 +27,95 @@
       "fr": "Gisement",
       "nl": "Richtingshoek"
     },
+    "cmdArc": {
+      "en": "Arc",
+      "fr": "Arc",
+      "nl": "Boog"
+    },
+    "cmdArcContinue": {
+      "en": "Arc: continue",
+      "fr": "Arc : continuer",
+      "nl": "Boog: verder"
+    },
+    "cmdArcSce": {
+      "en": "Arc: start, center, end",
+      "fr": "Arc : début, centre, fin",
+      "nl": "Boog: begin, middelpunt, einde"
+    },
+    "cmdArcSer": {
+      "en": "Arc: start, end, radius",
+      "fr": "Arc : début, fin, rayon",
+      "nl": "Boog: begin, einde, straal"
+    },
+    "cmdBisector": {
+      "en": "Bisector",
+      "fr": "Bissectrice",
+      "nl": "Bissectrice"
+    },
+    "cmdCircle": {
+      "en": "Circle",
+      "fr": "Cercle",
+      "nl": "Cirkel"
+    },
+    "cmdCircle2p": {
+      "en": "Circle: 2 points",
+      "fr": "Cercle : 2 points",
+      "nl": "Cirkel: 2 punten"
+    },
+    "cmdCircle3p": {
+      "en": "Circle: 3 points",
+      "fr": "Cercle : 3 points",
+      "nl": "Cirkel: 3 punten"
+    },
+    "cmdCircleTtr": {
+      "en": "Circle: tangent, tangent, radius",
+      "fr": "Cercle : tangent, tangent, rayon",
+      "nl": "Cirkel: rakend, rakend, straal"
+    },
+    "cmdCircleTtt": {
+      "en": "Circle: tangent, tangent, tangent",
+      "fr": "Cercle : tangent, tangent, tangent",
+      "nl": "Cirkel: rakend, rakend, rakend"
+    },
     "cmdLine": {
       "en": "Line",
       "fr": "Ligne",
       "nl": "Lijn"
     },
+    "cmdParallel": {
+      "en": "Parallel through a point",
+      "fr": "Parallèle par un point",
+      "nl": "Evenwijdige door een punt"
+    },
+    "cmdPerpendicular": {
+      "en": "Perpendicular",
+      "fr": "Perpendiculaire",
+      "nl": "Loodlijn"
+    },
     "cmdPoint": {
       "en": "Point",
       "fr": "Point",
       "nl": "Punt"
+    },
+    "cmdPolygon": {
+      "en": "Polygon",
+      "fr": "Polygone",
+      "nl": "Veelhoek"
+    },
+    "cmdPolyline": {
+      "en": "Polyline",
+      "fr": "Polyligne",
+      "nl": "Polylijn"
+    },
+    "cmdRay": {
+      "en": "Ray",
+      "fr": "Demi-droite",
+      "nl": "Halve rechte"
+    },
+    "cmdRectangle": {
+      "en": "Rectangle",
+      "fr": "Rectangle",
+      "nl": "Rechthoek"
     },
     "cmdRedo": {
       "en": "Redo",
@@ -46,6 +126,11 @@
       "en": "Undo",
       "fr": "Annuler",
       "nl": "Ongedaan maken"
+    },
+    "cmdXline": {
+      "en": "Construction line",
+      "fr": "Droite de construction",
+      "nl": "Constructielijn"
     },
     "commandCancelled": {
       "en": "*Cancelled*",
@@ -62,15 +147,15 @@
       "fr": "Tapez une commande",
       "nl": "Typ een opdracht"
     },
-    "commandUnknown": {
-      "en": "Unknown command:",
-      "fr": "Commande inconnue :",
-      "nl": "Onbekende opdracht:"
-    },
     "commands": {
       "en": "Commands",
       "fr": "Commandes",
       "nl": "Opdrachten"
+    },
+    "commandUnknown": {
+      "en": "Unknown command:",
+      "fr": "Commande inconnue :",
+      "nl": "Onbekende opdracht:"
     },
     "coordinateApproximate": {
       "en": "Approximate: without NGI's grid, Lambert 72 is 10 to 30 cm off",
@@ -207,6 +292,26 @@
       "fr": "Point",
       "nl": "Punt"
     },
+    "messageNoArc": {
+      "en": "No arc fits.",
+      "fr": "Aucun arc ne convient.",
+      "nl": "Er past geen boog."
+    },
+    "messageNoCircle": {
+      "en": "No circle fits.",
+      "fr": "Aucun cercle ne convient.",
+      "nl": "Er past geen cirkel."
+    },
+    "messageNotALine": {
+      "en": "That is not a line.",
+      "fr": "Ce n'est pas une ligne.",
+      "nl": "Dat is geen lijn."
+    },
+    "messageNothingToContinue": {
+      "en": "Nothing drawn yet to continue from.",
+      "fr": "Rien de dessiné à prolonger.",
+      "nl": "Nog niets getekend om op verder te gaan."
+    },
     "modelSpace": {
       "en": "Model",
       "fr": "Objet",
@@ -222,10 +327,70 @@
       "fr": "Accrochage aux objets",
       "nl": "Objectsnaps"
     },
+    "optionArc": {
+      "en": "Arc",
+      "fr": "Arc",
+      "nl": "Boog"
+    },
+    "optionCenter": {
+      "en": "Center",
+      "fr": "Centre",
+      "nl": "Middelpunt"
+    },
+    "optionCircumscribed": {
+      "en": "Circumscribed about circle",
+      "fr": "Circonscrit au cercle",
+      "nl": "Omgeschreven om de cirkel"
+    },
     "optionClose": {
       "en": "Close",
       "fr": "Clore",
       "nl": "Sluiten"
+    },
+    "optionDiameter": {
+      "en": "Diameter",
+      "fr": "Diamètre",
+      "nl": "Diameter"
+    },
+    "optionEdge": {
+      "en": "Edge",
+      "fr": "Côté",
+      "nl": "Zijde"
+    },
+    "optionEnd": {
+      "en": "End",
+      "fr": "Fin",
+      "nl": "Einde"
+    },
+    "optionInscribed": {
+      "en": "Inscribed in circle",
+      "fr": "Inscrit dans le cercle",
+      "nl": "Ingeschreven in de cirkel"
+    },
+    "optionLine": {
+      "en": "Line",
+      "fr": "Ligne",
+      "nl": "Lijn"
+    },
+    "optionThreePoint": {
+      "en": "3P",
+      "fr": "3P",
+      "nl": "3P"
+    },
+    "optionTtr": {
+      "en": "Ttr (tan tan radius)",
+      "fr": "Ttr (tan tan rayon)",
+      "nl": "Ttr (raak raak straal)"
+    },
+    "optionTwoPoint": {
+      "en": "2P",
+      "fr": "2P",
+      "nl": "2P"
+    },
+    "optionUndo": {
+      "en": "Undo",
+      "fr": "Annuler",
+      "nl": "Ongedaan maken"
     },
     "paletteEmpty": {
       "en": "No command found",
@@ -252,6 +417,86 @@
       "fr": "Politique de confidentialité",
       "nl": "Privacyverklaring"
     },
+    "promptAngleEnd": {
+      "en": "Point on the second leg",
+      "fr": "Point sur le second côté",
+      "nl": "Punt op het tweede been"
+    },
+    "promptAngleStart": {
+      "en": "Point on the first leg",
+      "fr": "Point sur le premier côté",
+      "nl": "Punt op het eerste been"
+    },
+    "promptAngleVertex": {
+      "en": "Vertex of the angle",
+      "fr": "Sommet de l'angle",
+      "nl": "Hoekpunt"
+    },
+    "promptArcCenter": {
+      "en": "Center of arc",
+      "fr": "Centre de l'arc",
+      "nl": "Middelpunt van de boog"
+    },
+    "promptArcEnd": {
+      "en": "End point of arc",
+      "fr": "Point final de l'arc",
+      "nl": "Eindpunt van de boog"
+    },
+    "promptArcEndPoint": {
+      "en": "End point of arc",
+      "fr": "Point final de l'arc",
+      "nl": "Eindpunt van de boog"
+    },
+    "promptArcSecond": {
+      "en": "Second point of arc",
+      "fr": "Deuxième point de l'arc",
+      "nl": "Tweede punt van de boog"
+    },
+    "promptArcStart": {
+      "en": "Start point of arc",
+      "fr": "Point de départ de l'arc",
+      "nl": "Beginpunt van de boog"
+    },
+    "promptCircleCenter": {
+      "en": "Center of circle",
+      "fr": "Centre du cercle",
+      "nl": "Middelpunt van de cirkel"
+    },
+    "promptDiameter": {
+      "en": "Diameter",
+      "fr": "Diamètre",
+      "nl": "Diameter"
+    },
+    "promptDiameterFirst": {
+      "en": "First end of diameter",
+      "fr": "Première extrémité du diamètre",
+      "nl": "Eerste eindpunt van de diameter"
+    },
+    "promptDiameterSecond": {
+      "en": "Second end of diameter",
+      "fr": "Seconde extrémité du diamètre",
+      "nl": "Tweede eindpunt van de diameter"
+    },
+    "promptEdgeFirst": {
+      "en": "First end of edge",
+      "fr": "Première extrémité du côté",
+      "nl": "Eerste eindpunt van de zijde"
+    },
+    "promptEdgeSecond": {
+      "en": "Second end of edge",
+      "fr": "Seconde extrémité du côté",
+      "nl": "Tweede eindpunt van de zijde"
+    },
+    "promptEndPoint": {
+      "en": "End point",
+      "fr": "Point final",
+      "nl": "Eindpunt"
+    },
+    "promptFirstCorner": {
+      "en": "First corner",
+      "fr": "Premier coin",
+      "nl": "Eerste hoekpunt"
+    },
     "promptFirstPoint": {
       "en": "First point",
       "fr": "Premier point",
@@ -262,7 +507,87 @@
       "fr": "Point suivant",
       "nl": "Volgend punt"
     },
+    "promptOtherCorner": {
+      "en": "Other corner",
+      "fr": "Coin opposé",
+      "nl": "Tegenoverliggend hoekpunt"
+    },
     "promptPoint": {
+      "en": "Point",
+      "fr": "Point",
+      "nl": "Punt"
+    },
+    "promptPolygonCenter": {
+      "en": "Center of polygon",
+      "fr": "Centre du polygone",
+      "nl": "Middelpunt van de veelhoek"
+    },
+    "promptPolygonKind": {
+      "en": "Inscribed or circumscribed",
+      "fr": "Inscrit ou circonscrit",
+      "nl": "Ingeschreven of omgeschreven"
+    },
+    "promptPolygonSides": {
+      "en": "Number of sides",
+      "fr": "Nombre de côtés",
+      "nl": "Aantal zijden"
+    },
+    "promptRadius": {
+      "en": "Radius",
+      "fr": "Rayon",
+      "nl": "Straal"
+    },
+    "promptRayStart": {
+      "en": "Start point",
+      "fr": "Point de départ",
+      "nl": "Beginpunt"
+    },
+    "promptSecondPoint": {
+      "en": "Second point",
+      "fr": "Deuxième point",
+      "nl": "Tweede punt"
+    },
+    "promptSelectLine": {
+      "en": "Select a line",
+      "fr": "Sélectionnez une ligne",
+      "nl": "Selecteer een lijn"
+    },
+    "promptSelectObject": {
+      "en": "Select a line or curve",
+      "fr": "Sélectionnez une ligne ou une courbe",
+      "nl": "Selecteer een lijn of boog"
+    },
+    "promptStartPoint": {
+      "en": "Start point",
+      "fr": "Point de départ",
+      "nl": "Beginpunt"
+    },
+    "promptTangentFirst": {
+      "en": "Object for the first tangent",
+      "fr": "Objet de la première tangente",
+      "nl": "Object voor het eerste raakpunt"
+    },
+    "promptTangentSecond": {
+      "en": "Object for the second tangent",
+      "fr": "Objet de la deuxième tangente",
+      "nl": "Object voor het tweede raakpunt"
+    },
+    "promptTangentThird": {
+      "en": "Object for the third tangent",
+      "fr": "Objet de la troisième tangente",
+      "nl": "Object voor het derde raakpunt"
+    },
+    "promptThirdPoint": {
+      "en": "Third point",
+      "fr": "Troisième point",
+      "nl": "Derde punt"
+    },
+    "promptThroughPoint": {
+      "en": "Through point",
+      "fr": "Point de passage",
+      "nl": "Doorgangspunt"
+    },
+    "promptXlinePoint": {
       "en": "Point",
       "fr": "Point",
       "nl": "Punt"

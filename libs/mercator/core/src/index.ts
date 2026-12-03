@@ -1,5 +1,6 @@
 export * from './angles';
 export * from './commands';
+export * from './constructions';
 export * from './coordinates';
 export * from './crs';
 export * from './curves';

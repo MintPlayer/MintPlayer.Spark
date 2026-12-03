@@ -8,6 +8,9 @@
     } @else {
       <polyline class="band" [attr.points]="o.band" />
     }
+    @for (h of o.highlight; track $index) {
+      <polyline class="highlight" [attr.points]="h" data-viewer-highlight />
+    }
     @for (p of o.preview; track $index) {
       <polyline class="preview" [attr.points]="p" data-viewer-preview />
     }
@@ -213,7 +216,7 @@
         }
       }
     </div>
-    <app-command-line [prompt]="commandPrompt()" [lines]="commandLines()" [awaitingPoint]="commandPrompt() !== null" (submitted)="submitCommand($event)" />
+    <app-command-line [prompt]="commandPrompt()" [lines]="commandLines()" [awaitingPoint]="commandPrompt() !== null && typingValue()" (submitted)="submitCommand($event)" />
   </div>
 }
 <app-layers-panel [(open)]="layersOpen" [layers]="layers()" (changed)="setLayer($event.index, $event.change)" />

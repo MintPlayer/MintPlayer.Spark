@@ -3,7 +3,7 @@ import type { Vec2 } from '@mintplayer/mercator-core';
 import type { Entity } from '@mintplayer/mercator-cad';
 import type { LayerState } from '@mintplayer/mercator-render';
 import type { EntityGeometry, Primitive } from './primitives';
-import { MAX_CANDIDATES, snapAmong, type SnapCandidate, type SnapOptions, type SnapResult } from './snap-index';
+import { MAX_CANDIDATES, pickAmong, snapAmong, type ObjectPick, type SnapCandidate, type SnapOptions, type SnapResult } from './snap-index';
 
 /**
  * The viewer's object snaps (PRD §5.24, D18 as revised by D33): one index per loaded cell. The worker draws a cell's
@@ -186,6 +186,15 @@ export class SnapCellSet {
    * the view shows rasters, only the edit layer snaps (D18).
    */
   snap(cursor: Vec2, radius: number, options: SnapOptions, drawn: Iterable<number>, hidden?: LayerFilter, edits?: string): SnapResult | null {
+    return snapAmong(cursor, radius, options, nearIn(this.among(drawn, edits), cursor, radius, hidden));
+  }
+
+  /** The curve under the cursor for a command's object prompt (PRD §5.35), among the same cells and edit layer. */
+  pickObject(cursor: Vec2, radius: number, drawn: Iterable<number>, hidden?: LayerFilter, edits?: string): ObjectPick | null {
+    return pickAmong(cursor, radius, nearIn(this.among(drawn, edits), cursor, radius, hidden));
+  }
+
+  private among(drawn: Iterable<number>, edits?: string): CellSnaps[] {
     const cells: CellSnaps[] = [];
     for (const cell of drawn) {
       const snaps = this.cells.get(cell);
@@ -193,16 +202,21 @@ export class SnapCellSet {
     }
     const layer = edits === undefined ? undefined : this.edits.get(edits);
     if (layer !== undefined) cells.push(layer);
-    return snapCells(cells, cursor, radius, options, hidden);
+    return cells;
   }
 }
 
 /** The best snap among the cells near the cursor: their items pooled, nearest box first, into the one ranking. */
 export function snapCells(cells: Iterable<CellSnaps>, cursor: Vec2, radius: number, options: SnapOptions = {}, hidden?: LayerFilter): SnapResult | null {
+  return snapAmong(cursor, radius, options, nearIn(cells, cursor, radius, hidden));
+}
+
+/** The cells' items near the cursor, pooled, nearest box first, at most `MAX_CANDIDATES`. */
+function nearIn(cells: Iterable<CellSnaps>, cursor: Vec2, radius: number, hidden?: LayerFilter): SnapCandidate[] {
   const found: (SnapCandidate & { box: number })[] = [];
   for (const cell of cells) for (const candidate of cell.near(cursor, radius, hidden)) found.push(candidate);
   found.sort((a, b) => a.box - b.box);
-  return snapAmong(cursor, radius, options, found.slice(0, MAX_CANDIDATES));
+  return found.slice(0, MAX_CANDIDATES);
 }
 
 function decode(data: Float64Array, from: number, to: number, hidden?: LayerFilter): Primitive[] {

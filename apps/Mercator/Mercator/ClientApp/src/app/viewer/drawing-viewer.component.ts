@@ -60,9 +60,10 @@ import {
   previewOutlines,
   SNAP_GLYPHS,
   SnapCellSet,
+  type CommandRequest,
   type CommandRun,
+  type DraftEnd,
   type MeasureContext,
-  type PointRequest,
   type SnapKind,
 } from '@mintplayer/mercator-snap';
 import { Color } from '@mintplayer/ng-bootstrap';
@@ -95,14 +96,15 @@ interface ViewerCommand extends CommandInfo {
   readonly run?: CommandRun;
 }
 
-const DRAFTING_NAMES: Record<string, string> = {
-  line: 'app.cmdLine',
-  point: 'app.cmdPoint',
-};
+/**
+ * The libraries' keys as translation keys (§5.35): a command's name is `app.cmd<Id>`, a prompt `app.prompt<Key>`, an
+ * option `app.option<Key>`, a command's message `app.message<Key>`.
+ */
+const keyOf = (prefix: string, key: string): string => `app.${prefix}${key.charAt(0).toUpperCase()}${key.slice(1)}`;
 
 /** The registry: the drafting commands, then the page's own, which the command line and the palette reach too. */
 const VIEWER_COMMANDS: readonly ViewerCommand[] = [
-  ...DRAFTING_COMMANDS.map((command) => ({ ...command, name: DRAFTING_NAMES[command.id] ?? command.id })),
+  ...DRAFTING_COMMANDS.map((command) => ({ ...command, name: keyOf('cmd', command.id) })),
   { id: 'undo', group: 'edit', aliases: ['U'], name: 'app.cmdUndo' },
   { id: 'redo', group: 'edit', aliases: [], name: 'app.cmdRedo' },
   { id: 'zoomExtents', group: 'view', aliases: ['ZE'], name: 'app.zoomExtents' },
@@ -112,17 +114,6 @@ const VIEWER_COMMANDS: readonly ViewerCommand[] = [
   { id: 'measureAngle', group: 'measure', aliases: [], name: 'app.measureAngle' },
   { id: 'measurePoint', group: 'measure', aliases: ['ID'], name: 'app.measurePoint' },
 ];
-
-/** The prompts' and the options' names. */
-const PROMPT_NAMES: Record<string, string> = {
-  firstPoint: 'app.promptFirstPoint',
-  nextPoint: 'app.promptNextPoint',
-  point: 'app.promptPoint',
-};
-const OPTION_NAMES: Record<string, string> = {
-  undo: 'app.cmdUndo',
-  close: 'app.optionClose',
-};
 
 /** The lines the command line keeps. */
 const COMMAND_LINES = 50;
@@ -213,6 +204,8 @@ interface MeasureOverlay {
   /** A drafting command's preview (§5.34): its outlines as SVG points, and its lone points. */
   preview: string[];
   dots: [number, number][];
+  /** The curve an object prompt would pick (§5.35), as SVG points. */
+  highlight: string[];
 }
 
 /** Failed batches in a row a view retries before it gives up: 0.5 to 16 s apart. */
@@ -304,7 +297,11 @@ export class DrawingViewerComponent {
   readonly drafting = signal<string | null>(null);
   /** The command line (§5.34): its prompt, translated with its options, and its lines. */
   protected readonly commandPrompt = signal<string | null>(null);
+  /** Whether the prompt takes a typed point or value, in which a space may belong (§5.34): Space is no Enter then. */
+  protected readonly typingValue = signal(false);
   readonly commandLines = signal<readonly string[]>([]);
+  /** The end and direction of the last thing drawn, kept across commands (§5.35). */
+  private readonly lastDrawn: { end: DraftEnd | null } = { end: null };
   protected readonly paletteOpen = signal(false);
   /** The palette's search: the registry's ranking, over the names in the user's language. */
   protected readonly paletteSearch = (query: string): PaletteEntry[] =>
@@ -674,10 +671,19 @@ export class DrawingViewerComponent {
   private startDrafting(id: string, run: CommandRun): void {
     this.cancelWindow?.();
     this.endMeasure();
+    // The last drawn end outlives the command: ARC and LINE continue from it (§5.35).
+    const lastDrawn = this.lastDrawn;
     const session: CommandSession = new CommandSession(id, run, {
       draw: (name, drafts) => this.draw(name, drafts),
       undo: () => this.undo(),
       changed: () => this.commandChanged(session),
+      get last() {
+        return lastDrawn.end;
+      },
+      set last(end) {
+        lastDrawn.end = end;
+      },
+      say: (message) => this.log(this.lang.t(keyOf('message', message))),
     });
     session.snapping = this.snapping();
     this.tool = session;
@@ -698,6 +704,8 @@ export class DrawingViewerComponent {
     const request = session.request;
     if (request === null) return;
     this.commandPrompt.set(this.promptOf(request));
+    // A point, a distance or an angle may be typed with spaces ("N 45 E"); a count, a choice or an object may not.
+    this.typingValue.set(request.kind === 'point' || request.kind === 'distance' || request.kind === 'angle');
     this.updateMeasure();
   }
 
@@ -707,11 +715,19 @@ export class DrawingViewerComponent {
     return command.group === 'measure' ? `${this.lang.t('app.measure')}: ${name}` : name;
   }
 
-  /** A prompt as the command line shows it: `Next point [Undo (U) / Close (C)]:`. */
-  private promptOf(request: PointRequest): string {
-    const prompt = this.lang.t(PROMPT_NAMES[request.prompt] ?? request.prompt);
-    const options = (request.options ?? []).map((option) => `${this.lang.t(OPTION_NAMES[option.key] ?? option.key)} (${option.alias})`);
-    return options.length === 0 ? `${prompt}:` : `${prompt} [${options.join(' / ')}]:`;
+  /** A prompt as the command line shows it: `Next point [Undo (U) / Close (C)]:`, a default as `<4>` or `<I>`. */
+  private promptOf(request: CommandRequest): string {
+    const prompt = this.lang.t(keyOf('prompt', request.prompt));
+    const options = (request.options ?? []).map((option) => {
+      const name = this.lang.t(keyOf('option', option.key));
+      return name.toUpperCase() === option.alias.toUpperCase() ? name : `${name} (${option.alias})`;
+    });
+    const fallback = request.default;
+    const shown =
+      fallback === undefined
+        ? ''
+        : ` <${typeof fallback === 'number' ? String(fallback) : (request.options?.find((option) => option.key === fallback)?.alias ?? fallback)}>`;
+    return `${prompt}${options.length === 0 ? '' : ` [${options.join(' / ')}]`}${shown}:`;
   }
 
   private log(line: string): void {
@@ -897,14 +913,16 @@ export class DrawingViewerComponent {
       // The preview (§5.34): what the command would draw at the cursor. A ray reaches past the view's corners.
       const reach = 4 * Math.hypot(canvas.width, canvas.height) * view.pixel;
       const outlines = previewOutlines(tool.preview(), reach);
+      const svg = (outline: readonly Vec2[]) => outline.map((point) => css(point).join(',')).join(' ');
       const from = tool.request?.from;
       this.overlay.set({
         band: '',
         closed: false,
         points: from === undefined ? [] : [css(from)],
         marker,
-        preview: outlines.filter((outline) => outline.length > 1).map((outline) => outline.map((point) => css(point).join(',')).join(' ')),
+        preview: outlines.filter((outline) => outline.length > 1).map(svg),
         dots: outlines.filter((outline) => outline.length === 1).map((outline) => css(outline[0])),
+        highlight: tool.highlight === null ? [] : previewOutlines([tool.highlight], reach).map(svg),
       });
       this.updateCoordinates();
       return;
@@ -917,6 +935,7 @@ export class DrawingViewerComponent {
       marker,
       preview: [],
       dots: [],
+      highlight: [],
     });
     const result = tool.result();
     this.readout.set(result === null ? [] : measureReadout(result, this.angleUnit()).map((row) => ({ ...row, ...READOUT_NAMES[row.label] })));
