@@ -5393,6 +5393,36 @@ D11 is the owner's (grill Q9); this is its representation, mine.
 - **Recomputing derived nodes** in dependency order (Iconic's derived points) comes with Stage 3's computed points; in
   M9 every node is moved directly.
 
+**Built, M9 (2026-12-03, by a worktree agent; merged, not yet built or E2E-tested):**
+- **`mercator-snap`:**
+  - `nodes.ts`, with
+    - xdata links: `linksOf`, `setLinks`, `nodeAt`, `vertexSlots`;
+    - editing: `connectVertices`, `linkNew`, `moveNode`, `detachVertices`, `detachShared`, `detachMoved`, `syncLinks`,
+      `keepLinks`;
+    - checking and lookup: `hasStaleLinks`, `cellChainAt`.
+  - `node-commands.ts`: DETACH, CONNECT, DETACHALL, CHECKNODES (through quick select's `STALE_NODES_PROPERTY`).
+  - `Modification` gains `node`; the session has `linkMode`, `linked`, `pick(…, alt)` and `host.draw(name, drafts,
+    links)`. `mercator-render`'s gestures carry Alt.
+- **The app:**
+  - the worker links a drawn vertex at a snapped point, and changes the neighbour in the same command;
+  - a linked vertex's grip moves its node;
+  - a move detaches what it shares with geometry that stays, and a copy has no links;
+  - the kernel's tools keep links by position;
+  - the LINK toggle (F4) and 15 strings.
+- **Differs from the design:**
+  - Each link also stores the node's point (index, node, point), so CHECKNODES checks an entity alone.
+  - `cellChainAt` also takes neighbour cells within half a cell, because an entity's box can reach past its cell.
+  - Only lines, LWPOLYLINEs and points link.
+- **Tests:** all red first. `nodes` 32, `node-commands` 6, `command-session-links` 4, and the gestures' Alt case.
+- **Gaps against D11 and this design, which M9b closes:**
+  - the mode is kept in the browser, not in the drawing's XRecord, and there is no user default (`MercatorUserSettings`);
+  - `MERCATOR` is not registered in the APPID table (the agent thought the head took no puts; M8's groups show it does);
+  - DETACHALL without a selection;
+  - Alt during a grip drag;
+  - the overlay's marks;
+  - the import report's count;
+  - a bug: when a grip moves a node, a selected neighbour without a hot grip keeps its vertex.
+
 ### 5.43 DWG and DXF export (Stage 2, M11, design of 2026-12-03)
 
 **Decided (mine):**
