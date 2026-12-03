@@ -457,8 +457,20 @@
           <span class="coordinate"></span>
           <span class="coordinate"></span>
         }
-        @if (gridCredited()) {
-          <a class="credit" href="/about" target="_blank" rel="noopener" title="CC BY 4.0" data-viewer-grid-credit>{{ 'app.gridCredit' | t }}</a>
+        @if (gridNeeded()) {
+          <!-- Hidden, its place kept, until the grid has loaded (§5.51). -->
+          <a
+            class="credit"
+            [class.pending]="!gridCredited()"
+            [attr.aria-hidden]="gridCredited() ? null : 'true'"
+            [attr.tabindex]="gridCredited() ? null : -1"
+            href="/about"
+            target="_blank"
+            rel="noopener"
+            title="CC BY 4.0"
+            data-viewer-grid-credit
+            >{{ 'app.gridCredit' | t }}</a
+          >
         }
       }
     </div>

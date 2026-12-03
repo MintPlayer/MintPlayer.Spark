@@ -6020,6 +6020,11 @@ Draw/Modify/Navigate panes".
     16.000 m and 4.988 m for 4.000 m, and in the viewer test no snap marker showed on any of the three screens.
   - The coordinates' cells keep their place while the cursor is off the drawing, each as wide as a metric value; only
     ETRS89's degrees are wider. The second CRS's ≈ mark keeps its place when the transformation is exact.
+  - NGI's grid credit keeps its place, hidden, from when the second CRS needs the grid. The grid loads on the cursor's
+    first move, and the credit came with it.
+    - The next run (47189388153) still failed the phone's viewer test, on that credit alone.
+    - The cursor at the test's centre of the drawing read Y 168011.370 for 168012.500, with X exact. The canvas had
+      lost a row at its bottom after the first touch, and the view kept its centre.
   - The save status in the toolbar keeps its place until the lease is ours, at a fixed width. A longer message shows
     in full in its tooltip.
   - The viewer test's check that every toolbar control is on screen still looked for the bar over the canvas. It now

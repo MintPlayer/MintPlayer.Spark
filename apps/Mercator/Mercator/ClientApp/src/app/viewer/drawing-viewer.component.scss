@@ -297,6 +297,10 @@ canvas.loupe {
 
 .credit {
   color: inherit;
+
+  &.pending {
+    visibility: hidden;
+  }
 }
 
 /*

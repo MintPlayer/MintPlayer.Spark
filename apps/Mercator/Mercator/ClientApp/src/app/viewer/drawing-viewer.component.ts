@@ -623,11 +623,16 @@ export class DrawingViewerComponent {
   });
   /** NGI's grid (D20): loaded on first use, from the app's `/grids/`. */
   readonly grid = signal<'none' | 'loading' | 'loaded' | 'failed'>('none');
-  /** Whether the strip shows NGI's grid's numbers, so its credit (CC BY 4.0). */
-  protected readonly gridCredited = computed(() => {
+  /**
+   * Whether the strip shows NGI's grid's numbers, so its credit (CC BY 4.0). Its place is kept from when the second CRS
+   * needs the grid (`gridNeeded`), before the grid loads on the cursor's first move: the status bar keeps its rows
+   * (§5.51).
+   */
+  protected readonly gridNeeded = computed(() => {
     const second = this.secondCrs();
-    return this.grid() === 'loaded' && !this.inPaper() && second !== null && crossesBd72(this.crs(), second);
+    return !this.inPaper() && second !== null && crossesBd72(this.crs(), second);
   });
+  protected readonly gridCredited = computed(() => this.gridNeeded() && this.grid() === 'loaded');
   /** The cursor over the canvas for the readout, in CSS pixels. */
   private coordinateCss: [number, number] | null = null;
   private coordinateHandle = 0;
