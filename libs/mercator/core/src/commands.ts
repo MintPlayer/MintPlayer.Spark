@@ -37,12 +37,16 @@ function inOrder(text: string, query: string): boolean {
 export class CommandRegistry<T extends CommandInfo> {
   private readonly typed = new Map<string, T>();
 
-  /** Throws when two commands answer to one name: an alias can never shadow another command. */
+  /**
+   * Throws when two commands answer to one name: an alias can never shadow another command. An alias that repeats its
+   * own command's id (case ignored) shadows nothing, and is taken.
+   */
   constructor(readonly commands: readonly T[]) {
     for (const command of commands) {
       for (const name of [command.id, ...command.aliases]) {
         const key = name.toUpperCase();
         const other = this.typed.get(key);
+        if (other === command) continue;
         if (other !== undefined) throw new Error(`"${name}" names both ${other.id} and ${command.id}.`);
         this.typed.set(key, command);
       }

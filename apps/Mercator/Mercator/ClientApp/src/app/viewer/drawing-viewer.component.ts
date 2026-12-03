@@ -147,7 +147,7 @@ const VIEWER_COMMANDS: readonly ViewerCommand[] = [
   ...SELECTION_COMMANDS.map((command) => ({ ...command, name: keyOf('cmd', command.id) })),
   ...ORGANISE_COMMANDS.map((command) => ({ ...command, name: keyOf('cmd', command.id) })),
   ...NODE_COMMANDS.map((command) => ({ ...command, name: keyOf('cmd', command.id) })),
-  { id: 'properties', group: 'view', aliases: ['PR', 'PROPERTIES'], name: 'app.properties' },
+  { id: 'properties', group: 'view', aliases: ['PR'], name: 'app.properties' },
   { id: 'undo', group: 'edit', aliases: ['U'], name: 'app.cmdUndo' },
   { id: 'redo', group: 'edit', aliases: [], name: 'app.cmdRedo' },
   { id: 'zoomExtents', group: 'view', aliases: ['ZE'], name: 'app.zoomExtents' },

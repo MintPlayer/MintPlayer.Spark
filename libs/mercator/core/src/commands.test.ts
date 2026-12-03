@@ -38,6 +38,12 @@ describe('the command registry (D30, PRD §5.34)', () => {
     expect(() => new CommandRegistry([...commands, { id: 'copy', group: 'modify', aliases: ['c'] }])).toThrow(/"c" names both circle and copy/);
   });
 
+  it('takes an alias that repeats its own command id, which shadows nothing', () => {
+    const registry = new CommandRegistry([...commands, { id: 'properties', group: 'view', aliases: ['PR', 'PROPERTIES'] }]);
+    expect(registry.find('properties')?.id).toBe('properties');
+    expect(registry.find('PR')?.id).toBe('properties');
+  });
+
   it('ranks the palette\'s matches: an alias, a name\'s start, an id\'s start, a word\'s start, a part, the letters in order', () => {
     expect(ids(registry.search('tr', nameOf))).toEqual(['trim']);
     expect(ids(registry.search('ce', nameOf))).toEqual(['circle']);
