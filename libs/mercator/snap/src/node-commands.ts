@@ -57,10 +57,13 @@ const checkNodes: ModifyCommand['run'] = async (io) => {
   io.say(found === 0 ? 'nodesSettled' : 'nodesStale');
 };
 
-/** The node commands: the first three change links, CHECKNODES only selects. */
+/**
+ * The node commands: the first three change links, CHECKNODES only selects. Each is typed by its id (the registry
+ * ignores case), so none needs an alias.
+ */
 export const NODE_COMMANDS: readonly ModifyCommand[] = [
-  { id: 'detach', group: 'modify', aliases: ['DETACH'], run: detach },
-  { id: 'connect', group: 'modify', aliases: ['CONNECT'], run: connect },
-  { id: 'detachAll', group: 'modify', aliases: ['DETACHALL'], run: detachAll },
-  { id: 'checkNodes', group: 'edit', aliases: ['CHECKNODES'], run: checkNodes },
+  { id: 'detach', group: 'modify', aliases: [], run: detach },
+  { id: 'connect', group: 'modify', aliases: [], run: connect },
+  { id: 'detachAll', group: 'modify', aliases: [], run: detachAll },
+  { id: 'checkNodes', group: 'edit', aliases: [], run: checkNodes },
 ];

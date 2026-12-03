@@ -663,6 +663,13 @@ export class DrawingViewerComponent {
       const worker = new Worker(new URL('./view.worker', import.meta.url), { type: 'module' });
       this.worker = worker;
       worker.addEventListener('message', ({ data }: MessageEvent<ViewResponse>) => this.receive(data));
+      // A worker that could not load, or threw where nothing caught it: the drawing fails to open, not waits for ever.
+      worker.addEventListener('error', (e) => {
+        console.error('The drawing worker failed:', e.message);
+        if (this.state() !== 'opening') return;
+        this.error.set(e.message);
+        this.state.set('failed');
+      });
       this.send({ type: 'open', key: this.key(), cache: this.cache() });
       const editKeys = (e: KeyboardEvent): void => this.editKey(e);
       document.addEventListener('keydown', editKeys);

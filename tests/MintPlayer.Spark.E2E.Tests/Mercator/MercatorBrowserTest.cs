@@ -3,6 +3,7 @@ using System.Text;
 using System.Text.RegularExpressions;
 using Microsoft.Playwright;
 using MintPlayer.Spark.E2E.Tests._Infrastructure;
+using Pw = Microsoft.Playwright.Assertions;
 
 namespace MintPlayer.Spark.E2E.Tests.Mercator;
 
@@ -29,6 +30,9 @@ public abstract class MercatorBrowserTest : IAsyncLifetime
     protected sealed record SignedIn(IPage Page, string UserId, string Email, string Password);
 
     private readonly List<IBrowserContext> _contexts = [];
+
+    // Each page's console errors and uncaught errors, its workers' included: what a failed wait for the viewer reports.
+    private readonly Dictionary<IPage, List<string>> _errors = [];
 
     protected MercatorBrowserTest(MercatorE2ECollectionFixture fixture) => Fixture = fixture;
 
@@ -103,7 +107,52 @@ public abstract class MercatorBrowserTest : IAsyncLifetime
             IsMobile = device.Touch,
         });
         _contexts.Add(context);
-        return await context.NewPageAsync();
+        var page = await context.NewPageAsync();
+        var errors = new List<string>();
+        _errors[page] = errors;
+        // A web worker's console messages come through the page too.
+        page.Console += (_, message) =>
+        {
+            if (message.Type == "error") lock (errors) errors.Add(message.Worker is null ? message.Text : $"worker: {message.Text}");
+        };
+        page.PageError += (_, error) =>
+        {
+            lock (errors) errors.Add(error);
+        };
+        return page;
+    }
+
+    /// <summary>
+    /// Waits for the viewer on <paramref name="page"/> to have opened its drawing. A drawing that failed, or a viewer
+    /// that never got there, fails the test with what the page showed and the errors it logged.
+    /// </summary>
+    protected async Task WaitForViewerAsync(IPage page)
+    {
+        var status = page.Locator("[data-viewer-status='ready'], [data-viewer-status='failed']");
+        try
+        {
+            await Pw.Expect(status).ToBeVisibleAsync(new() { Timeout = Timeout });
+        }
+        catch (PlaywrightException exception)
+        {
+            throw new Xunit.Sdk.XunitException($"The viewer did not open its drawing. {exception.Message}{Environment.NewLine}{ErrorsOf(page)}");
+        }
+        var state = await status.GetAttributeAsync("data-viewer-status");
+        if (state != "ready")
+        {
+            throw new Xunit.Sdk.XunitException($"The drawing failed to open: {await status.InnerTextAsync()}{Environment.NewLine}{ErrorsOf(page)}");
+        }
+    }
+
+    private string ErrorsOf(IPage page)
+    {
+        if (!_errors.TryGetValue(page, out var errors)) return "The page logged no errors.";
+        lock (errors)
+        {
+            return errors.Count == 0
+                ? "The page logged no errors."
+                : $"The page logged:{Environment.NewLine}{string.Join(Environment.NewLine, errors)}";
+        }
     }
 
     /// <summary>A page signed in as a new user of its own, so each test starts with an empty list.</summary>

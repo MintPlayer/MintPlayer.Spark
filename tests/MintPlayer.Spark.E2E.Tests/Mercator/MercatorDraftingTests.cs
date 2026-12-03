@@ -30,7 +30,7 @@ public class MercatorDraftingTests : MercatorBrowserTest
         await RunActionAsync(page, "UploadDrawing");
         await page.Locator(".spark-file-task input[type='file']").SetInputFilesAsync(LineFile());
         await page.WaitForURLAsync(new Regex("/d/"), new() { Timeout = Timeout });
-        await Pw.Expect(page.Locator("[data-viewer-status='ready']")).ToBeVisibleAsync(new() { Timeout = Timeout });
+        await WaitForViewerAsync(page);
         await Pw.Expect(page.Locator("[data-viewer-undo]")).ToBeDisabledAsync();
         // An edit needs the lease (§5.36): with it, the saves' status shows.
         await Pw.Expect(page.Locator("[data-viewer-save]")).ToHaveAttributeAsync("data-viewer-save", "saved", new() { Timeout = Timeout });
@@ -199,7 +199,7 @@ public class MercatorDraftingTests : MercatorBrowserTest
         var second = await page.Context.NewPageAsync();
         await second.SetViewportSizeAsync(page.ViewportSize!.Width, page.ViewportSize.Height);
         await second.GotoAsync(page.Url);
-        await Pw.Expect(second.Locator("[data-viewer-status='ready']")).ToBeVisibleAsync(new() { Timeout = Timeout });
+        await WaitForViewerAsync(second);
         await Pw.Expect(second.Locator("[data-viewer-lease='elsewhere']")).ToBeVisibleAsync(new() { Timeout = Timeout });
         await Pw.Expect(second.Locator("[data-viewer-draw]")).ToBeDisabledAsync();
         await WaitForPixelsAsync(second, EmptyStrip(screen, 152008, 168016, 168020), lit => lit > 0, "the saved line is in the drawing");
@@ -228,7 +228,7 @@ public class MercatorDraftingTests : MercatorBrowserTest
         await RunActionAsync(page, "UploadDrawing");
         await page.Locator(".spark-file-task input[type='file']").SetInputFilesAsync(ManyLinesFile(6000));
         await page.WaitForURLAsync(new Regex("/d/"), new() { Timeout = Timeout });
-        await Pw.Expect(page.Locator("[data-viewer-status='ready']")).ToBeVisibleAsync(new() { Timeout = Timeout });
+        await WaitForViewerAsync(page);
         await Pw.Expect(page.Locator("[data-viewer-save]")).ToHaveAttributeAsync("data-viewer-save", "saved", new() { Timeout = Timeout });
         // The route names the document (`d/Drawings%2F{key}`); the viewer names its key.
         var key = (await page.Locator("[data-drawing]").GetAttributeAsync("data-drawing"))!;
@@ -307,7 +307,7 @@ public class MercatorDraftingTests : MercatorBrowserTest
 
         // Opened again, the drawing is as saved.
         await page.ReloadAsync();
-        await Pw.Expect(page.Locator("[data-viewer-status='ready']")).ToBeVisibleAsync(new() { Timeout = Timeout });
+        await WaitForViewerAsync(page);
         await WaitForPixelsAsync(page, top, lit => lit > 0, "the top line is drawn after the reload");
         (await LitPixelsAsync(page, bottom)).Should().Be(0, "the bottom line stays erased");
         (await LitPixelsAsync(page, middle)).Should().Be(0, "the middle line stays erased");
@@ -367,7 +367,7 @@ public class MercatorDraftingTests : MercatorBrowserTest
 
         // Opened again, both are there.
         await page.ReloadAsync();
-        await Pw.Expect(page.Locator("[data-viewer-status='ready']")).ToBeVisibleAsync(new() { Timeout = Timeout });
+        await WaitForViewerAsync(page);
         await WaitForPixelsAsync(page, below, lit => lit > 0, "the copy is drawn after the reload");
         (await LitPixelsAsync(page, middle)).Should().BeGreaterThan(0, "and the source");
     }

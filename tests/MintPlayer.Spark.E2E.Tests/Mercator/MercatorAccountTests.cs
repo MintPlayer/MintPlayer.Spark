@@ -75,7 +75,7 @@ public class MercatorAccountTests : MercatorBrowserTest
         await RunActionAsync(page, "UploadDrawing");
         await page.Locator(".spark-file-task input[type='file']").SetInputFilesAsync(LineFile());
         await page.WaitForURLAsync(new Regex("/d/"), new() { Timeout = Timeout });
-        await Pw.Expect(page.Locator("[data-viewer-status='ready']")).ToBeVisibleAsync(new() { Timeout = Timeout });
+        await WaitForViewerAsync(page);
 
         // The control: opening the drawing kept its cells in the viewer's cache, recorded as this account's.
         await page.WaitForFunctionAsync($"async () => (await ({CachedFiles})()) > 0", null, new() { Timeout = Timeout });
