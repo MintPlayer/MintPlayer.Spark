@@ -1,0 +1,27 @@
+import { Routes } from '@angular/router';
+import { githubProvider, googleProvider, microsoftProvider, sparkAuthRoutes, withAccount, withExternalLogin } from '@mintplayer/ng-spark/auth/routes';
+import { sparkRoutes } from '@mintplayer/ng-spark/routes';
+import { ShellComponent } from './shell/shell.component';
+
+export const routes: Routes = [
+  // The editor fills the whole window, so it sits outside the shell. Stage 0 has the route only (plan, Stage 0).
+  { path: 'd/:key', loadComponent: () => import('./editor/editor.component') },
+  // The spike benches (PRD §5): the renderer (S1, S7) and snapping (S2) at 1M entities, generated in the browser.
+  { path: 'lab/render', loadComponent: () => import('./lab/render-bench.component') },
+  { path: 'lab/snap', loadComponent: () => import('./lab/snap-bench.component') },
+  // At the top level, not among the shell's children: the shell's own path is '', so an empty-path child redirect
+  // beside it never runs (SeoTester's and CodeCoverage's app.routes.ts have the same note).
+  { path: '', redirectTo: 'home', pathMatch: 'full' },
+  {
+    path: '',
+    component: ShellComponent,
+    children: [
+      // Own accounts plus Microsoft, GitHub and Google (D15); the sign-in page shows only the providers the server
+      // registered.
+      ...sparkAuthRoutes(withExternalLogin(microsoftProvider(), githubProvider(), googleProvider()), withAccount()),
+      { path: 'home', loadComponent: () => import('./pages/home/home.component') },
+      // Last: sparkRoutes() has parameterised first segments that would shadow anything after them.
+      ...sparkRoutes(),
+    ],
+  },
+];

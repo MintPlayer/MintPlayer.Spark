@@ -1,0 +1,214 @@
+# Mercator: plan
+
+The PRD is [mercator_PRD.md](mercator_PRD.md). **Each stage is its own pull request** (D2, owner 2026-11-29). Stage *n* is
+on the branch `feat/mercator-stage-<n>`. Each milestone ends type-checked and demoable. The tests run once, at the end of
+the stage (D25).
+
+### Log
+
+- 2026-11-29:
+  - Research by three agents: Pythagoras and the Belgian deliverables, file formats and licences, and web CAD
+    engines (PRD §2).
+  - Grill Q1–Q8 (PRD §8), giving D1–D8.
+  - Mine: D9–D27, spikes S1–S12, stages 0–9.
+  - PRD and plan written on `feat/mercator-stage-0`.
+  - Owner: overlap with Iconic may be split off. Measured on `feat/iconic` (PRD §2.5): document hosting and touch
+    interaction overlap, and the engine does not. That became D28 and the "Editor blocks" piece of work below.
+  - ~~**NEXT:** the owner answers PRD §9.~~ Superseded by the grill round below.
+- 2026-11-29, grill round 2 (Q9–Q15, PRD §8):
+  - D11: linked (Pythagoras, the default) or free (AutoCAD) linework, per drawing.
+  - §6: surveying moves before annotation.
+  - D26: public from Stage 1, drawings owner-only, sharing in Stage 4.
+  - D29: small quotas.
+  - S4: public and generated samples.
+  - D30: one command registry with three views.
+  - D10: the default angle unit follows the regional pack.
+  - D15: organisations come from `MintPlayer.Spark.Organizations`.
+  - ~~**NEXT:** Stage 0 starts with S1 and S4. The only open item in §9 is the trademark and domain check.~~
+    Superseded by the rename below.
+- 2026-11-29, rename (owner): Jalon becomes **Mercator**, always hosted at `mercator.mintplayer.com` (D8). The docs,
+  libraries (`libs/mercator/*`, `@mintplayer/mercator-*`), the xdata name and the branch (`feat/mercator-stage-0`)
+  follow.
+  - ~~**NEXT:** Stage 0 starts with S1 and S4, the two spikes that can change D7 and D9. §9 has no open questions.~~
+- 2026-11-29, Stage 0 built (owner: "Run the spikes and implement all milestones"):
+  - App skeleton, drawing service, live channel, the four libraries and the lab pages.
+  - Spikes S1, S2, S3, S4, S6 and S7 run. The results are in PRD §5.1, and all six are a go. D9, D13, D16, D18 and
+    D20 were revised from them:
+    - S3 replaced spatial chunks and patch scripts with id-prefix chunks and an in-memory merge.
+    - S6 rejected SharpProj, so transformations move to the browser (proj4js with geotiff.js and NGI's grid,
+      0.064 mm from PROJ).
+    - S4 found ACadSharp's DXF attribute and SEQEND gap (PRD §9 item 7).
+  - Moved out of Stage 0, each into the stage where its feature lands:
+    - **S3:** the load from IndexedDB → Stage 1; viewer latency → Stage 4.
+    - **S6:** NGI's own test points and hBG18 → Stage 3.
+    - **S7:** stroke and outline text, linetypes with shapes, hatch patterns → Stage 4.
+  - ~~**NEXT:** the owner's steps and the upstream question; me: the Editor blocks once #699 merges, then Stage 1.~~
+    Superseded by the grill round below.
+- 2026-11-29, grill round 3 (Q16–Q28, PRD §8):
+  - **D28, the Editor blocks (SC):**
+    - SC is its own PR from master, written anew with Iconic's code as the reference, and it holds all of D28.
+    - #699 adopts SC by rebasing onto master.
+    - After SC merges, this branch is rebased onto master. That is a force-push, so it needs the owner's word.
+  - **D9, our own DWG/DXF library** in Polyglot (`.pg` → TS + C#), in Stage 1's PR:
+    - Import and export run in the browser only.
+    - ACadSharp is the reference and no longer a dependency.
+    - It waits for MintPlayer/MintPlayer.Polyglot#83 (filed 2026-11-29); items 1–3 block the first module.
+    - CI checks what we write with ezdxf and LibreDWG; the owner checks it in TrueView/ODA once per stage.
+  - **D13:** a full replace is sent gzip'd, with a cap on the decompressed size.
+  - **D16:**
+    - Point symbols have a fixed screen size (0.25rem) and a fixed paper size in print.
+    - Stage 1's frame gate is at 100k entities; 1M is best-effort, with the raster worker in Stage 5.
+  - **D20:** the NGI grids are downloaded at build time against a pinned SHA-256.
+  - **D31:** the lab pages exist in dev builds only.
+  - **S13:** our TS DWG reader on a phone, first in Stage 1.
+  - **NEXT:**
+    - Me: the SC PR from master (below).
+    - Polyglot: #83's blockers, worked in that repository.
+    - Then: rebase this branch onto master once SC merges (the owner's word for the force-push), then Stage 1.
+    - The owner: the phone measurements and TrueView/ODA (PRD §9 item 8).
+
+## Stage 0: foundations and spikes (PR 1, `feat/mercator-stage-0`)
+
+- [x] PRD and plan.
+- [x] **S1** renderer at scale and precision (`libs/mercator/render`, bench). Result in PRD §5.1. Phone: owner step.
+- [x] **S2** snapping and picking at 1M entities (`libs/mercator/snap`, bench). Phone: owner step.
+- [x] **S3** storage of large drawings: chunk shape, load time, operation size, the version check. IndexedDB moved to
+      Stage 1 and viewer latency to Stage 4.
+- [x] **S4** ACadSharp round trip on generated (ezdxf) and public samples, audited with ezdxf; the generator script and
+      the coverage golden committed. Owner step: the DWG TrueView/ODA audit and ODA's conversion into DWG.
+- [x] **S6** proj4js with NGI's grid against PROJ; SharpProj is a no-go. NGI's test points and hBG18 moved to Stage 3.
+- [x] **S7** SDF text, shader linetypes and earcut hatches. Stroke and outline text, linetype shapes, hatch patterns and
+      the side-by-side with DWG TrueView moved to Stage 4.
+- [x] `apps/Mercator/{Mercator,Mercator.Library,Mercator.Tests}`, ports https 5021 and http 5022, database `Mercator`.
+- [x] Nx: the `project.json` files, `@spark-apps/mercator`, and the root `package.json` `workspaces`. CI: `Mercator.Tests`
+      joins "App suites", `@mintplayer/mercator-*` joins "Angular suites".
+- [x] `libs/mercator/{core,render,snap,formats}` scaffolds with vitest.
+- [x] Accounts (D15): `LocalCredentials.Full` plus the external providers.
+- [x] The `Drawing` persistent object, its query page, row security, the model and security synchronized.
+- [x] An empty editor route (`/d/:key`), plus the lab pages `/lab/render` and `/lab/snap`.
+
+## Editor blocks (SC), shared with Iconic (own PR from master; D28, grill Q16–Q18)
+
+- [ ] Server library, written anew with `ProjectService.cs:287-563` on `feat/iconic` as the reference: attachments with
+      magic-byte checks, quotas, snapshots, share tokens and Remix, report and takedown, behind an app interface. Its
+      tests carry over `ProjectServiceTests`' expectations.
+- [ ] Client package, written anew with `editor-canvas.component.ts` as the reference: pointer path, pinch, pan, long
+      press, loupe, over a viewport interface.
+- [ ] After SC merges, #699 adopts both by rebasing onto master; `ProjectServiceTests` and the route snapshot stay
+      unchanged and green. That lands in #699.
+- [ ] After SC merges, rebase `feat/mercator-stage-0` onto master (a force-push, with the owner's word). Stage 0's quota
+      code switches to SC's.
+
+## Stage 1: viewer (PR 2; waits for SC and for MintPlayer/MintPlayer.Polyglot#83 items 1–3)
+
+- [ ] **S13** first: the TS build of the reader on a 1M-entity DWG in a Web Worker, desktop and phone (parse time, peak
+      memory, `bigint` against 53-bit handles). A no-go reopens Q21.
+- [ ] **Our DWG/DXF library** `libs/mercator/cad` in `.pg`, built into TS and C# (D9):
+  - [ ] a rewrite of ACadSharp at `4ef6c6a`, with its MIT notice kept;
+  - [ ] S4's findings as requirements, attributes with 66 and SEQEND included;
+  - [ ] opaque round-tripping;
+  - [ ] every Polyglot gap filed as an issue there.
+- [ ] Conformance: both builds read the S4 corpus to the same model and write it back identically. `AcadRoundTripTests`
+      and its golden move onto our library, and the ACadSharp package reference goes.
+- [ ] CI: ezdxf audits our DXF and LibreDWG's `dwgread` reads our DWG, as separate test tools (D9, D1).
+- [ ] Import in the browser (a Web Worker); a large import goes up as one gzip'd replace, and the server caps the
+      decompressed size (D13).
+- [ ] Render every common entity type (PRD §6, Stage 1).
+- [ ] Point symbols at a fixed screen size, 0.25rem by default and set per style (D16, Q24). Seen on `/lab/render`
+      (2026-11-29): the whole 1M drawing read as one solid field. At 0.25rem it is still dense, and that is accepted.
+- [ ] Frame gate: p95 ≤ 16.7 ms at every zoom for a 100k-entity drawing on desktop; 1M best-effort (D16, Q25).
+- [ ] The lab routes only in dev builds, with a test that the production build leaves them out (D31).
+- [ ] Layers panel, navigation, named views, model space and layouts.
+- [ ] Measuring tools and object snaps.
+- [ ] CRS display and live coordinate readout (D20).
+- [ ] Drawing list, upload, quotas, IndexedDB cache; only the owner opens a drawing (D26).
+- [ ] S3 carry-over: the load time from IndexedDB (target under 5 s on desktop), and a 1M-entity replace through the
+      gzip'd upload (D13).
+- [ ] Privacy policy, terms with a liability disclaimer, deletion of an account with its drawings (D26).
+- [ ] Opt-in "this file didn't open right" report: consent, deleted after 30 days, admin only (Q13).
+- [ ] Touch navigation and the loupe (D5).
+- [ ] E2E host for Mercator with desktop, tablet and phone viewports.
+- [ ] Deployment (D26): Dockerfile, compose, workflows, certificate; CLAUDE.md entry for production.
+
+## Stage 2: 2D drafting (PR 3)
+
+- [ ] **S5** touch CAD UX prototype; the owner decides.
+- [ ] **S8** geometry robustness corpus.
+- [ ] Drawing tools, including tangent arcs and the parallel line through a point.
+- [ ] Modify tools.
+- [ ] Grips, properties panel, quick select, match properties.
+- [ ] Full object snaps, polar tracking, ortho, object-snap tracking, grid.
+- [ ] Command registry (D30): task toolbar, command line with aliases and dynamic input, Ctrl+K palette, both
+      selection orders.
+- [ ] Undo and redo (D12).
+- [ ] Nodes (D11): linked/free mode toggle, Alt override, Detach, Connect coincident vertices, Detach all.
+- [ ] Save as operations, lease across one user's tabs and devices (D4), snapshots.
+- [ ] DWG and DXF export in the browser, through our library (D9).
+
+## Stage 3: surveying and coordinates (PR 4; before annotation, grill Q10)
+
+- [ ] **S9** research: Belgian deliverables, field formats, angle unit.
+- [ ] **S11** constraint solver at CAD scale (needs #699 on master).
+- [ ] Survey points, the points grid, renumbering, duplicate checks.
+- [ ] Point styles and labels (number, code, Z), label placement.
+- [ ] Field-data import (D22) and code tables with automatic linework.
+- [ ] COGO tools (PRD §6, Stage 3).
+- [ ] Helmert and affine transformations with residuals.
+- [ ] Parcel division by area, area reports.
+- [ ] CRS per drawing, re-projection, Lambert 72 ↔ 2008, TAW/hBG18 (D6, D20).
+- [ ] S6 carry-over: NGI's published test points (1 cm horizontal and vertical) and hBG18 through geotiff.js.
+- [ ] The build downloads the NGI grids from `cdn.proj.org` against a pinned SHA-256, and the app serves them; an
+      About page carries the CC BY 4.0 credits (D20, Q27).
+- [ ] Grid and ground distances, angle units and bearings (D10).
+- [ ] Node-aware COGO (D11) and parametric constraints (D19).
+
+## Stage 4: styles, annotation and plotting (PR 5)
+
+- [ ] Linetypes with symbols (`.lin`), hatch patterns (`.pat`).
+- [ ] S7 carry-over: SHX/Hershey stroke text, TTF outlines (opentype.js), linetypes with shapes and text, hatch
+      patterns, side by side with DWG TrueView.
+- [ ] S3 carry-over: a viewer's latency on the live channel under 500 ms.
+- [ ] Text styles (TTF/OTF/SHX), multiline text, dimensions and dimension styles, leaders.
+- [ ] Tables and the coordinate table.
+- [ ] Blocks with attributes, external references.
+- [ ] Raster images and PDF underlays.
+- [ ] Layouts, viewports, plot styles, title blocks, north arrow, scale bar, legend.
+- [ ] PDF plot (D21), batch plot, SVG/PNG export.
+- [ ] Sharing (D26): organisations with roles, share links with Remix, report and takedown, live viewers.
+
+## Stage 5: Belgian deliverables and GIS (PR 6)
+
+- [ ] GRB as-built template, export and validator (D24).
+- [ ] Waltopo/PICC, UrbIS and precadastration exports, as S9 finds them.
+- [ ] WMS/WMTS backgrounds.
+- [ ] Overview rasters built in a worker (OffscreenCanvas), before GRB import (D16, Q25).
+- [ ] GRB, CadGIS and KLIP import.
+- [ ] Shapefile, GeoPackage, GeoJSON and GML, with attribute tables (D23).
+- [ ] Vector PDF import.
+
+## Stage 6: terrain (PR 7)
+
+- [ ] **S12** constrained Delaunay with breaklines.
+- [ ] TIN, contours, spot heights.
+- [ ] Profiles and cross sections.
+- [ ] Volumes, slope analysis, 3D view.
+- [ ] LandXML surface and DXF 3DFACE export.
+
+## Stage 7: point clouds (PR 8)
+
+- [ ] **S10** point-cloud pipeline and storage cost.
+- [ ] LAS/LAZ/COPC/E57 import into a tiled store.
+- [ ] Plan and 3D views, slices, sections, snapping to points.
+- [ ] Ground filter, points to TIN.
+
+## Stage 8: design (PR 9)
+
+- [ ] Road design: alignments with clothoids, vertical profiles, templates, cross sections.
+- [ ] Sewer design: manholes, pipes, gradients, profile drawing.
+- [ ] Stake-out export to instruments.
+
+## Stage 9: automation and more regions (PR 10)
+
+- [ ] Scripting API in a sandboxed Worker, macro recorder, batch conversion (D27).
+- [ ] Netherlands pack: RD New, NAP, RDNAPTRANS.
+- [ ] Publish `@mintplayer/mercator-*` to npm (D7).

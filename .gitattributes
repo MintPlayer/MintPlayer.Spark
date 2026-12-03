@@ -101,6 +101,11 @@ tests/MintPlayer.Spark.Tests/Layering/Golden/*.txt text eol=lf
 # `spark webhooks generate` output, rewritten by WebhookReceiverRoundTripTests under SPARK_UPDATE_GOLDEN (#691).
 tests/MintPlayer.Spark.Tests/Apps/Generated/*.g.cs text eol=lf
 libs/node_packages/webhooks-receiver/src/testing/*.ts text eol=lf
+# Mercator's spikes (docs/mercator_PRD.md §5.1): the S4 round-trip coverage table (SPARK_UPDATE_GOLDEN) and the S6
+# grid fixture (apps/Mercator/spikes/s6/reference.py). The S4 samples (spikes/s4/generate.py) are a zip: exact bytes.
+apps/Mercator/Mercator.Tests/Acad/*.golden.txt text eol=lf
+libs/mercator/core/src/fixtures/*.json text eol=lf
+apps/Mercator/Mercator.Tests/Acad/*.zip binary
 
 # #700 file fixtures: exact bytes, never normalised (a sniffer test reads them as uploaded).
 tests/MintPlayer.Spark.Tests/Files/Fixtures/** binary

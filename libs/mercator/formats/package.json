@@ -1,0 +1,20 @@
+{
+  "name": "@mintplayer/mercator-formats",
+  "version": "0.0.0-PLACEHOLDER",
+  "private": true,
+  "description": "Mercator's client-side parsers: coordinate lists first, then the instrument formats (D22).",
+  "keywords": ["cad", "survey", "csv", "gsi", "mintplayer"],
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/MintPlayer/MintPlayer.Spark",
+    "directory": "libs/mercator/formats"
+  },
+  "license": "Apache-2.0",
+  "type": "module",
+  "sideEffects": false,
+  "main": "src/index.ts",
+  "types": "src/index.ts",
+  "scripts": {
+    "test": "vitest run"
+  }
+}

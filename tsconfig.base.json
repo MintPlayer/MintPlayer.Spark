@@ -3,7 +3,11 @@
   "compilerOptions": {
     "paths": {
       "@mintplayer/ng-spark": ["./libs/node_packages/ng-spark/src/public-api.ts"],
-      "@mintplayer/ng-spark/*": ["./libs/node_packages/ng-spark/*/index.ts"]
+      "@mintplayer/ng-spark/*": ["./libs/node_packages/ng-spark/*/index.ts"],
+      "@mintplayer/mercator-core": ["./libs/mercator/core/src/index.ts"],
+      "@mintplayer/mercator-render": ["./libs/mercator/render/src/index.ts"],
+      "@mintplayer/mercator-snap": ["./libs/mercator/snap/src/index.ts"],
+      "@mintplayer/mercator-formats": ["./libs/mercator/formats/src/index.ts"]
     }
   }
 }

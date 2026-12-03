@@ -1,0 +1,156 @@
+{
+  "$schema": "../../../../schemas/translations.schema.json",
+  "app": {
+    "title": {
+      "en": "Mercator",
+      "fr": "Mercator",
+      "nl": "Mercator"
+    },
+    "lead": {
+      "en": "CAD for land surveyors, in the browser. Mercator is being built: drawings open in the editor from Stage 1.",
+      "fr": "La DAO pour géomètres, dans le navigateur. Mercator est en construction : les dessins s'ouvrent dans l'éditeur à partir de l'étape 1.",
+      "nl": "CAD voor landmeters, in de browser. Mercator wordt gebouwd: tekeningen openen in de editor vanaf fase 1."
+    },
+    "editorComingSoon": {
+      "en": "The editor arrives in Stage 1.",
+      "fr": "L'éditeur arrive à l'étape 1.",
+      "nl": "De editor komt in fase 1."
+    }
+  },
+  "model": {
+    "Drawing": {
+      "attributes": {
+        "ContentBytes": {
+          "description": {
+            "en": "The stored size of the tables and entities in bytes, against the storage quota (D29)."
+          },
+          "label": {
+            "en": "Size",
+            "fr": "Taille",
+            "nl": "Grootte"
+          }
+        },
+        "CreatedAt": {
+          "label": {
+            "en": "Created",
+            "fr": "Créé",
+            "nl": "Aangemaakt"
+          }
+        },
+        "CreatedBy": {
+          "label": {
+            "en": "Created by",
+            "fr": "Créé par",
+            "nl": "Aangemaakt door"
+          }
+        },
+        "Crs": {
+          "description": {
+            "en": "The horizontal coordinate system as an EPSG code (D6). New drawings use Lambert 72 (EPSG:31370)."
+          },
+          "label": {
+            "en": "Coordinate system",
+            "fr": "Système de coordonnées",
+            "nl": "Coördinatenstelsel"
+          }
+        },
+        "EntityCount": {
+          "description": {
+            "en": "The number of entities, against the 1M quota (D29)."
+          },
+          "label": {
+            "en": "Entities",
+            "fr": "Entités",
+            "nl": "Entiteiten"
+          }
+        },
+        "Linework": {
+          "description": {
+            "en": "Linked (Pythagoras) or free (AutoCAD) linework (D11)."
+          },
+          "label": {
+            "en": "Linework",
+            "fr": "Mode de tracé",
+            "nl": "Lijnwerkmodus"
+          }
+        },
+        "ModifiedAt": {
+          "label": {
+            "en": "Modified",
+            "fr": "Modifié",
+            "nl": "Gewijzigd"
+          }
+        },
+        "ModifiedBy": {
+          "label": {
+            "en": "Modified by",
+            "fr": "Modifié par",
+            "nl": "Gewijzigd door"
+          }
+        },
+        "Name": {
+          "label": {
+            "en": "Name",
+            "fr": "Nom",
+            "nl": "Naam"
+          }
+        },
+        "OwnerId": {
+          "description": {
+            "en": "The owner's SparkUser id, stamped on create and never edited. Only the owner opens it until Stage 4 (D26)."
+          },
+          "label": {
+            "en": "Owner",
+            "fr": "Propriétaire",
+            "nl": "Eigenaar"
+          }
+        },
+        "VerticalDatum": {
+          "description": {
+            "en": "The vertical datum as an EPSG code, such as EPSG:5710 (Ostend height, TAW/DNG); empty when there is none."
+          },
+          "label": {
+            "en": "Vertical datum",
+            "fr": "Référence altimétrique",
+            "nl": "Hoogtereferentie"
+          }
+        }
+      },
+      "label": {
+        "en": "Drawing",
+        "fr": "Dessin",
+        "nl": "Tekening"
+      }
+    }
+  },
+  "programUnits": {
+    "groups": {
+      "drawings": {
+        "en": "Drawings",
+        "fr": "Dessins",
+        "nl": "Tekeningen"
+      }
+    },
+    "myDrawings": {
+      "en": "My drawings",
+      "fr": "Mes dessins",
+      "nl": "Mijn tekeningen"
+    }
+  },
+  "queries": {
+    "GetDrawings": {
+      "label": {
+        "en": "Drawings",
+        "fr": "Dessins",
+        "nl": "Tekeningen"
+      }
+    },
+    "My_Drawings": {
+      "label": {
+        "en": "My drawings",
+        "fr": "Mes dessins",
+        "nl": "Mijn tekeningen"
+      }
+    }
+  }
+}

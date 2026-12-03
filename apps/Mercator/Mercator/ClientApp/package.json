@@ -1,0 +1,24 @@
+{
+  "name": "@spark-apps/mercator",
+  "version": "0.0.0",
+  "scripts": {
+    "start": "nx run @spark-apps/mercator:serve",
+    "build": "nx run @spark-apps/mercator:build"
+  },
+  "prettier": {
+    "printWidth": 120,
+    "singleQuote": true,
+    "overrides": [
+      {
+        "files": "*.html",
+        "options": {
+          "parser": "angular"
+        }
+      }
+    ]
+  },
+  "private": true,
+  "dependencies": {
+    "@mintplayer/ng-spark": "^22.34.0"
+  }
+}

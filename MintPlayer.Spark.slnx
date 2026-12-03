@@ -38,6 +38,11 @@
     <Project Path="apps/HR/HR.Tests/HR.Tests.csproj" />
     <Project Path="apps/HR/HR/HR.csproj" />
   </Folder>
+  <Folder Name="/apps/Mercator/">
+    <Project Path="apps/Mercator/Mercator.Library/Mercator.Library.csproj" />
+    <Project Path="apps/Mercator/Mercator.Tests/Mercator.Tests.csproj" />
+    <Project Path="apps/Mercator/Mercator/Mercator.csproj" />
+  </Folder>
   <Folder Name="/apps/MintPlayer/">
     <Project Path="apps/MintPlayer/MintPlayer.Library/MintPlayer.Library.csproj" />
     <Project Path="apps/MintPlayer/MintPlayer.Migration.Tests/MintPlayer.Migration.Tests.csproj" />
