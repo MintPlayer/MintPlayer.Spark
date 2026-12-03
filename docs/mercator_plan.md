@@ -1258,8 +1258,8 @@ on master: #730 (Stage 0), then #732 (Stage 1); a later stage joins it on top (P
 - **NEXT:**
   - Stage 2 is complete but for S5 (the owner's touch prototype). PR #738 waits for #732 and #730 to merge.
   - Open, from the "Built" sections: the offset at 10⁵ vertices, now 0.9 s cold and 0.7 s warm outward (§5.47; "well
-    under a second" cold would need a provably exact neighbour test); EditorHosting on RavenDB's session rather than
-    a storage-agnostic store (the owner's call); M8's, M9b's and M12's listed gaps.
+    under a second" cold would need a provably exact neighbour test); M8's, M9b's and M12's listed gaps.
+    EditorHosting is on Spark's `ISparkSession` now (§5.44), no longer RavenDB's own session.
   - Open from M4: the triangulation test's time bound runs under coverage on CI's configuration. (Other tabs now
     learn of a redrawn raster live: M12.)
   - Stage 1's checklist is complete except the owner's checks and server steps. S5, the touch CAD prototype, is the

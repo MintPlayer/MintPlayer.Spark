@@ -1,8 +1,11 @@
 using System.Text.Json;
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.DependencyInjection;
+using MintPlayer.Spark.Abstractions.Storage;
 using MintPlayer.Spark.EditorHosting;
+using MintPlayer.Spark.Storage.Raven;
 using MintPlayer.Spark.Testing;
+using Raven.Client.Documents.Session;
 
 namespace MintPlayer.Spark.Tests.EditorHosting;
 
@@ -83,6 +86,8 @@ public sealed class EditorSnapshotServiceTests : RavenSparkTestDriver
     {
         var services = new ServiceCollection();
         services.AddScoped(_ => Store.OpenAsyncSession());
+        // Spark's session over it, as AddSpark registers it on RavenDB: the library knows only ISparkSession.
+        services.AddScoped<ISparkSession>(sp => new RavenSparkSession(sp.GetRequiredService<IAsyncDocumentSession>()));
         services.AddSingleton<IEditorSnapshotContent>(content);
         services.AddSingleton<IEditorSnapshotAccess>(access);
         if (withQuota) services.AddSingleton<IEditorSnapshotQuota>(quota);

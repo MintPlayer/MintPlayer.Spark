@@ -10,6 +10,9 @@ The library knows nothing of drawings or icons. The application plugs in three i
   "editing lease" mean).
 - `IEditorSnapshotQuota` (optional): whether the owner has room for more bytes.
 
+The snapshot documents are kept through Spark's `ISparkSession`, so the library runs on any store Spark runs on; on
+RavenDB that is the request's own session, shared with the application's content.
+
 ```csharp
 builder.Services.AddEditorSnapshots(options =>
 {

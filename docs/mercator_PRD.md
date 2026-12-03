@@ -5552,7 +5552,12 @@ D11 is the owner's (grill Q9); this is its representation, mine.
     session's `whenSaved()` and `restored`; the editor recreates the viewer on `reopen` (`key#n`, no page reload). 2
     icons and 20 strings.
 - **Differs from the design:**
-  - The library takes RavenDB's `IAsyncDocumentSession`, not Spark's storage-agnostic store (#551): open, for the owner.
+  - ~~The library takes RavenDB's `IAsyncDocumentSession`, not Spark's storage-agnostic store (#551): open, for the
+    owner.~~ It takes Spark's `ISparkSession` now (2026-12-03), which has every operation it used (load, load by id
+    prefix, store with an id, delete, save), and drops its `RavenDB.Client` reference. On RavenDB, Spark's session
+    wraps the request's own `IAsyncDocumentSession`, the one Mercator's content writes through, so the two still share
+    one unit of work. The tests wrap the session as `AddSpark` does. Mercator's content stays RavenDB's (frozen
+    generations, attachment copies), as the app is.
   - Its tests are in `MintPlayer.Spark.Tests/EditorHosting`, not their own project.
   - The list is newest first.
   - Take and restore are refused only while another tab holds the lease (as saves are).

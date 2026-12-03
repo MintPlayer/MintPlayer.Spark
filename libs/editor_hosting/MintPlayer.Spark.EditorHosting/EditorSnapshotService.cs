@@ -4,7 +4,7 @@ using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Options;
 using MintPlayer.SourceGenerators.Attributes;
-using Raven.Client.Documents.Session;
+using MintPlayer.Spark.Abstractions.Storage;
 
 namespace MintPlayer.Spark.EditorHosting;
 
@@ -14,9 +14,14 @@ namespace MintPlayer.Spark.EditorHosting;
 /// order of a restore. Every call asks <see cref="IEditorSnapshotAccess"/> first, so the application's ownership and
 /// lease rules decide, and someone else's document answers 404.
 /// </summary>
+/// <remarks>
+/// The snapshot documents go through Spark's <see cref="ISparkSession"/>, not a provider's own session, so the library
+/// runs on any store Spark runs on. On RavenDB that is the request's own session, the one the application's content
+/// writes through, so they share one unit of work.
+/// </remarks>
 public sealed partial class EditorSnapshotService
 {
-    [Inject] private readonly IAsyncDocumentSession session;
+    [Inject] private readonly ISparkSession session;
     [Inject] private readonly IEditorSnapshotContent content;
     [Inject] private readonly IEditorSnapshotAccess access;
     [Inject] private readonly IOptions<EditorSnapshotOptions> options;
@@ -176,7 +181,7 @@ public sealed partial class EditorSnapshotService
         => SnapshotKey().IsMatch(id) ? await session.LoadAsync<EditorSnapshot>(IdOf(key, id), ct) : null;
 
     private async Task<List<EditorSnapshot>> LoadAllAsync(string key, CancellationToken ct)
-        => (await session.Advanced.LoadStartingWithAsync<EditorSnapshot>(Prefix(key), start: 0, pageSize: 1024, token: ct))
+        => (await session.LoadStartingWithAsync<EditorSnapshot>(Prefix(key), start: 0, pageSize: 1024, cancellationToken: ct))
             .OrderByDescending(s => s.CreatedAt)
             .ToList();
 
