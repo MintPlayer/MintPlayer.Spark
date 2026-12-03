@@ -31,9 +31,7 @@ public class MercatorViewerTests : MercatorBrowserTest
         await page.Locator(".spark-file-task input[type='file']").SetInputFilesAsync(LineFile());
 
         await page.WaitForURLAsync(new Regex("/d/"), new() { Timeout = Timeout });
-        var status = page.Locator("[data-viewer-status='ready'], [data-viewer-status='failed']");
-        await Pw.Expect(status).ToBeVisibleAsync(new() { Timeout = Timeout });
-        (await status.GetAttributeAsync("data-viewer-status")).Should().Be("ready", "the drawing opens: {0}", await status.InnerTextAsync());
+        await WaitForViewerAsync(page);
 
         // It fits the screen: no sideways scrolling, and every control of the toolbar is on screen.
         (await page.EvaluateAsync<int>("() => document.documentElement.scrollWidth - window.innerWidth")).Should().BeLessThanOrEqualTo(0);

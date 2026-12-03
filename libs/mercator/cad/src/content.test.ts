@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest';
 import {
   ACadVersion, CadDocument, DwgWriterConfiguration, DxfWriterConfiguration, readDxf, writeDwg, writeDxf,
 } from './index';
-import { DrawingContent, countEntities, readCadFile, recordsFromContent } from './content';
+import { DrawingContent, countEntities, headWithSeed, readCadFile, recordsFromContent } from './content';
 import { CadRecords, RecordObject, fromRecords, toRecords } from './records';
 import { unzip } from './testing/zip';
 
@@ -59,5 +59,21 @@ describe('the import (D13, D32)', () => {
       }
     }
     expect(failures).toEqual([]);
+  });
+});
+
+describe('a save\'s head (§5.36)', () => {
+  it('is the stored head with the header\'s handle seed raised, and nothing else changed', () => {
+    const [, bytes] = s4()[0];
+    const records = toRecords(readDxf(new Uint8Array(bytes)).document);
+    const content = store(records);
+    const before = fromRecords(recordsFromContent(content)).header.handleSeed;
+
+    const raised = headWithSeed(content.head, before + 7);
+    expect(fromRecords(recordsFromContent({ ...content, head: raised })).header.handleSeed).toBe(before + 7);
+    // The stored head is not touched, and the rest of the raised one is the stored one's.
+    expect(fromRecords(recordsFromContent(content)).header.handleSeed).toBe(before);
+    const strip = (head: DrawingContent['head']) => JSON.stringify({ ...head, document: { ...head.document, header: { ...(head.document['header'] as RecordObject), handleSeed: 0 } } });
+    expect(strip(raised)).toBe(strip(content.head));
   });
 });

@@ -36,6 +36,8 @@ import {
   type CellNode,
   type PendingBlock,
 } from '@mintplayer/mercator-render';
+import { GEOMETRY_TOLERANCE } from '@mintplayer/mercator-core';
+import { staleLinkCount } from '@mintplayer/mercator-snap';
 import type {
   ImportManifest,
   ImportManifestCell,
@@ -344,6 +346,8 @@ class StreamingImport {
   private readonly owners: Owner[] = [];
   private readonly ownerOf = new Map<BlockRecord, Owner>();
   private readonly fixups: Fixup[] = [];
+  /** The links whose vertex is no longer at its node's point: another CAD moved it (D11's re-import check, §5.42). */
+  private staleLinks = 0;
   private readonly blocks = new BlockBoxes();
   private readonly encoder = new PartEncoder();
   private readonly entry = new Float64Array(ENTRY);
@@ -469,6 +473,7 @@ class StreamingImport {
       headBytes: head.bytes,
       chunkDepth: head.depth,
       fixups: this.fixups.length,
+      staleLinks: this.staleLinks,
       external: this.external,
       errors: notifications.filter((n) => n.type === NotificationType.Error).length,
       notifications: notifications.length,
@@ -525,6 +530,7 @@ class StreamingImport {
 
   // An entity the reader handed on: its records into the spool, its box and owner into the index.
   private add(entity: Entity, record: BlockRecord, place: number): void {
+    this.staleLinks += staleLinkCount(entity, GEOMETRY_TOLERANCE);
     let text = '';
     for (const [key, value] of this.encoder.entity(entity, place)) text += `${JSON.stringify([key, value])}\n`;
     const [offset, length] = this.spool.appendText(text);

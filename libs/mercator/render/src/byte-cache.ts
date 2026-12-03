@@ -14,6 +14,32 @@ export interface CacheDirectory {
   remove(name: string): Promise<void>;
 }
 
+/** What a file is a version of: the item it belongs to and its version (§5.45). */
+export interface CacheVersion {
+  readonly item: string;
+  readonly version: number;
+}
+
+/**
+ * The name of an item's file at a version (§5.45): `<item>~<version>`, the one format the cache reads versions from.
+ * A caller whose files have versions makes their names here, so the cache and its callers cannot disagree about it.
+ */
+export function cacheFileName(item: string, version: number): string {
+  if (!Number.isSafeInteger(version) || version < 0) throw new RangeError(`A cache version is a whole number, not ${version}.`);
+  return `${item}~${version}`;
+}
+
+/**
+ * The item and version of a name {@link cacheFileName} made, or null for a name without a version. A name that ends in
+ * `~` and digits is read as one, so a caller that keeps plain files names them otherwise.
+ */
+export function cacheFileVersion(name: string): CacheVersion | null {
+  const at = name.lastIndexOf('~');
+  if (at < 0) return null;
+  const digits = name.slice(at + 1);
+  return /^\d+$/.test(digits) ? { item: name.slice(0, at), version: Number(digits) } : null;
+}
+
 /** 1 GB. */
 export const CACHE_BUDGET = 2 ** 30;
 
@@ -104,11 +130,22 @@ export class ByteCache {
     return bytes;
   }
 
+  /**
+   * Keeps a file. One named by {@link cacheFileName} drops the files of the same item at a lower version, a past
+   * session's too: a save's new version of a cell is a new name, and the old one is never asked for again (M12, §5.45).
+   */
   async put(name: string, bytes: ArrayBuffer): Promise<void> {
     await this.directory.write(name, bytes);
     this.total += bytes.byteLength - (this.files.get(name) ?? 0);
     this.files.delete(name);
     this.files.set(name, bytes.byteLength);
+    const stored = cacheFileVersion(name);
+    if (stored !== null) {
+      await this.removeWhere((other) => {
+        const known = other === name ? null : cacheFileVersion(other);
+        return known !== null && known.item === stored.item && known.version < stored.version;
+      });
+    }
     await this.trim();
   }
 

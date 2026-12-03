@@ -1,0 +1,269 @@
+import type { Draft } from '@mintplayer/mercator-cad';
+import { angleOf, angleOnArc, closestOnSegment, distance, polar, sub, type Vec2 } from '@mintplayer/mercator-core';
+import type { MeasureContext } from './measure-tool';
+import type { Box, Primitive } from './primitives';
+
+// Selection (docs/mercator_PRD.md §5.37, M5a): what a click picks and what a window or a crossing selects, from the
+// snaps' primitives.
+
+/** An entity selected: its handle, and the cell its snaps came from by its number in the worker's list (null for the edit layer's). */
+export interface SelectedEntity {
+  readonly handle: string;
+  readonly cell: number | null;
+}
+
+/**
+ * The entities selected in the open layout (§5.37), by handle: what the page draws highlighted, and what the next
+ * modify command takes (noun-verb, D30) or a command's "Select objects" prompt gathers.
+ */
+export class SelectionSet {
+  /** Called when the selection changes, so the page draws it again. */
+  changed: () => void = () => undefined;
+  /**
+   * What a pick or a window takes along with an entity (§5.41): its group's members when groups select (PICKSTYLE 1),
+   * from the cells the page draws. Null: the entity alone.
+   */
+  expand: ((entity: SelectedEntity, context: MeasureContext) => readonly SelectedEntity[]) | null = null;
+  private readonly entries = new Map<string, number | null>();
+  private readonly keys = new Set<string>();
+  private open: Vec2 | null = null;
+
+  get size(): number {
+    return this.entries.size;
+  }
+
+  /** The first corner of a window a click on nothing opened, until the next click closes it; null with none open. */
+  get corner(): Vec2 | null {
+    return this.open;
+  }
+
+  /**
+   * A click, as AutoCAD's implied windowing goes (§5.37): with a window open, it closes the window there; on an
+   * entity, it picks it; on nothing, it opens a window there. `remove` (Shift) takes out instead of adding.
+   */
+  click(world: Vec2, context: MeasureContext, remove = false): void {
+    const corner = this.open;
+    if (corner !== null) {
+      this.open = null;
+      if (this.drag(corner, world, context, remove) === 0) this.changed();
+      return;
+    }
+    if (this.pick(world, context, remove)) return;
+    this.open = world;
+    this.changed();
+  }
+
+  /** Escape: an open window goes first, then the selection. False when there was neither. */
+  escape(): boolean {
+    if (this.open !== null) {
+      this.open = null;
+      this.changed();
+      return true;
+    }
+    if (this.entries.size === 0) return false;
+    this.clear();
+    return true;
+  }
+
+  /** The handles selected, as a live view. */
+  get handles(): ReadonlySet<string> {
+    return this.keys;
+  }
+
+  entities(): SelectedEntity[] {
+    return [...this.entries].map(([handle, cell]) => ({ handle, cell }));
+  }
+
+  /** A click: the entity under the cursor goes in, or out with `remove` (Shift). True when there was one. */
+  pick(world: Vec2, context: MeasureContext, remove = false): boolean {
+    const picked = context.snaps.pickEntity(world, context.radius, context.drawn, context.hidden, context.edits);
+    if (picked === null) return false;
+    this.change([picked], remove, context);
+    return true;
+  }
+
+  /**
+   * A drag from `from` to `to`: left to right, a window (what lies wholly inside); right to left, a crossing (what it
+   * touches), as AutoCAD selects. Its entities go in, or out with `remove`; how many it found.
+   */
+  drag(from: Vec2, to: Vec2, context: MeasureContext, remove = false): number {
+    const window: Box = [Math.min(from[0], to[0]), Math.min(from[1], to[1]), Math.max(from[0], to[0]), Math.max(from[1], to[1])];
+    const found = context.snaps.select(window, to[0] < from[0], context.drawn, context.hidden, context.edits);
+    if (found.length > 0) this.change(found, remove, context);
+    return found.length;
+  }
+
+  /**
+   * Select All (§5.45): every entity of the cells drawn as vectors and of the edit layer, as a window over the whole
+   * plane selects them; out again with `remove`. How many it found. A drawing larger than the view therefore selects
+   * what is drawn.
+   */
+  all(context: MeasureContext, remove = false): number {
+    const everything: Box = [-Number.MAX_VALUE, -Number.MAX_VALUE, Number.MAX_VALUE, Number.MAX_VALUE];
+    const found = context.snaps.select(everything, false, context.drawn, context.hidden, context.edits);
+    this.open = null;
+    if (found.length > 0) this.change(found, remove, context);
+    return found.length;
+  }
+
+  /**
+   * A quick select's result (§5.38): it replaces the selection, joins it, or is taken out of it. An open window is
+   * let go. It takes the entities that answer the query, not their groups (as QSELECT ignores PICKSTYLE).
+   */
+  apply(entities: readonly SelectedEntity[], mode: 'replace' | 'add' | 'exclude'): void {
+    this.open = null;
+    if (mode === 'replace') {
+      this.entries.clear();
+      this.keys.clear();
+    }
+    this.change(entities, mode === 'exclude', null);
+  }
+
+  /** Entities that are gone, or not where they were (a command changed them): out of the selection. */
+  forget(handles: Iterable<string>): void {
+    let changed = false;
+    for (const handle of handles) {
+      if (!this.entries.delete(handle)) continue;
+      this.keys.delete(handle);
+      changed = true;
+    }
+    if (changed) this.changed();
+  }
+
+  /** Lets go of the selection, and of an open window. */
+  clear(): void {
+    if (this.entries.size === 0 && this.open === null) return;
+    this.entries.clear();
+    this.keys.clear();
+    this.open = null;
+    this.changed();
+  }
+
+  /** `context` null: the entities alone, without their groups. */
+  private change(entities: readonly SelectedEntity[], remove: boolean, context: MeasureContext | null): void {
+    const expand = this.expand;
+    const taken = expand === null || context === null ? entities : entities.flatMap((entity) => [entity, ...expand(entity, context)]);
+    for (const { handle, cell } of taken) {
+      if (remove) {
+        this.entries.delete(handle);
+        this.keys.delete(handle);
+      } else if (!this.entries.has(handle)) {
+        this.entries.set(handle, cell);
+        this.keys.add(handle);
+      }
+    }
+    this.changed();
+  }
+}
+
+/** An item near the cursor: its entity's handle, its primitives, and how far its box is (0 inside it). */
+export interface PickCandidate {
+  item: { id: string; primitives: Primitive[] };
+  box?: number;
+}
+
+/**
+ * The entity under the cursor within `radius`: the one with the nearest primitive, a point included (a survey point
+ * picks too). An item drawn with points only (a text, by its insertion point) also picks from inside its box, at the
+ * radius, so a curve through the text still wins.
+ */
+export function pickEntityAmong(cursor: Vec2, radius: number, near: readonly PickCandidate[]): string | null {
+  let best: { id: string; distance: number } | null = null;
+  for (const candidate of near) {
+    let d = Infinity;
+    for (const p of candidate.item.primitives) d = Math.min(d, distanceTo(cursor, p));
+    if (d > radius && candidate.box === 0 && candidate.item.primitives.every((p) => p.k === 'point')) d = radius;
+    if (d <= radius && (best === null || d < best.distance)) best = { id: candidate.item.id, distance: d };
+  }
+  return best?.id ?? null;
+}
+
+/** How far a primitive is from the cursor: a curve's centre is no part of it. */
+function distanceTo(cursor: Vec2, p: Primitive): number {
+  if (p.k === 'point') return distance(cursor, p.p);
+  if (p.k === 'segment') return distance(cursor, closestOnSegment(cursor, p.a, p.b));
+  if (p.full || angleOnArc(angleOf(sub(cursor, p.c)), p.start, p.end)) return Math.abs(distance(cursor, p.c) - p.r);
+  return Math.min(distance(cursor, polar(p.c, p.start, p.r)), distance(cursor, polar(p.c, p.end, p.r)));
+}
+
+/**
+ * The drafts that draw a selection highlighted (§5.37), as a command's preview draws: a segment as a line, an arc or a
+ * circle as itself, a point as a point.
+ */
+export function primitiveDrafts(primitives: readonly Primitive[]): Draft[] {
+  return primitives.map((p): Draft => {
+    if (p.k === 'point') return { kind: 'point', at: p.p };
+    if (p.k === 'segment') return { kind: 'line', from: p.a, to: p.b };
+    return p.full ? { kind: 'circle', center: p.c, radius: p.r } : { kind: 'arc', center: p.c, radius: p.r, start: p.start, end: p.end };
+  });
+}
+
+/** Whether a box lies wholly inside a window. */
+export function boxInside(box: Box | Float64Array, window: Box, at = 0): boolean {
+  return box[at] >= window[0] && box[at + 1] >= window[1] && box[at + 2] <= window[2] && box[at + 3] <= window[3];
+}
+
+const inRect = (p: Vec2, w: Box): boolean => p[0] >= w[0] && p[0] <= w[2] && p[1] >= w[1] && p[1] <= w[3];
+
+/** Whether a primitive touches a window: a crossing selects its entity. */
+export function crossesRect(p: Primitive, w: Box): boolean {
+  if (p.k === 'point') return inRect(p.p, w);
+  if (p.k === 'segment') return segmentTouchesRect(p.a, p.b, w);
+  if (!p.full && (inRect(polar(p.c, p.start, p.r), w) || inRect(polar(p.c, p.end, p.r), w))) return true;
+  // A whole circle inside the window: any of its points is.
+  if (p.full && inRect([p.c[0] + p.r, p.c[1]], w)) return true;
+  const corners: Vec2[] = [
+    [w[0], w[1]],
+    [w[2], w[1]],
+    [w[2], w[3]],
+    [w[0], w[3]],
+  ];
+  for (let i = 0; i < 4; i++) {
+    for (const hit of segmentCircle(corners[i], corners[(i + 1) % 4], p.c, p.r)) {
+      if (p.full || angleOnArc(angleOf(sub(hit, p.c)), p.start, p.end)) return true;
+    }
+  }
+  return false;
+}
+
+/** Liang–Barsky: whether the segment from `a` to `b` has a part inside the window. */
+function segmentTouchesRect(a: Vec2, b: Vec2, w: Box): boolean {
+  const dx = b[0] - a[0];
+  const dy = b[1] - a[1];
+  let t0 = 0;
+  let t1 = 1;
+  const edges: [number, number][] = [
+    [-dx, a[0] - w[0]],
+    [dx, w[2] - a[0]],
+    [-dy, a[1] - w[1]],
+    [dy, w[3] - a[1]],
+  ];
+  for (const [p, q] of edges) {
+    if (p === 0) {
+      if (q < 0) return false;
+      continue;
+    }
+    const t = q / p;
+    if (p < 0) t0 = Math.max(t0, t);
+    else t1 = Math.min(t1, t);
+    if (t0 > t1) return false;
+  }
+  return true;
+}
+
+/** Where the segment from `a` to `b` meets the circle. */
+function segmentCircle(a: Vec2, b: Vec2, c: Vec2, r: number): Vec2[] {
+  const d: Vec2 = [b[0] - a[0], b[1] - a[1]];
+  const f: Vec2 = [a[0] - c[0], a[1] - c[1]];
+  const qa = d[0] * d[0] + d[1] * d[1];
+  const qb = 2 * (f[0] * d[0] + f[1] * d[1]);
+  const qc = f[0] * f[0] + f[1] * f[1] - r * r;
+  const disc = qb * qb - 4 * qa * qc;
+  if (qa === 0 || disc < 0) return [];
+  const root = Math.sqrt(disc);
+  const hits: Vec2[] = [];
+  for (const t of [(-qb - root) / (2 * qa), (-qb + root) / (2 * qa)]) {
+    if (t >= 0 && t <= 1) hits.push([a[0] + t * d[0], a[1] + t * d[1]]);
+  }
+  return hits;
+}

@@ -115,6 +115,10 @@ export interface TiledFrame {
   rasters: readonly { key: string; square: readonly [number, number, number, number]; crop?: readonly [number, number, number, number] }[];
   /** The vector tiles' squares, and the tile sets (`setTileSet`) drawn in them. */
   vectors: { squares: readonly (readonly [number, number, number, number])[]; sets: readonly string[] };
+  /**
+   * Tile sets drawn last, everywhere, over the rasters too: the edit layer (PRD §5.33), which no raster holds yet.
+   */
+  overlay?: readonly string[];
 }
 
 /**
@@ -427,16 +431,7 @@ export class Renderer {
       gl.colorMask(true, true, true, true);
       gl.stencilFunc(gl.EQUAL, 1, 0xff);
       gl.stencilOp(gl.KEEP, gl.KEEP, gl.KEEP);
-      const margin = ((this.options.lineWidth ?? 1) + this.pointSize) * pixel;
-      const halfW = (width * pixel) / 2 + margin;
-      const halfH = (height * pixel) / 2 + margin;
-      const visible: GpuTile[] = [];
-      for (const key of sets) {
-        for (const t of this.sets.get(key)?.tiles ?? []) {
-          const b = t.tile.bounds;
-          if (b[0] <= x + halfW && b[2] >= x - halfW && b[1] <= y + halfH && b[3] >= y - halfH) visible.push(t);
-        }
-      }
+      const visible = this.visibleTiles(sets, x, y, pixel, width, height);
       stats.tiles = visible.length;
       if (visible.length > 0) this.drawTiles(visible, x, y, pixel, width, height, stats);
       gl.disable(gl.STENCIL_TEST);
@@ -474,6 +469,13 @@ export class Renderer {
         stats.impostorsDrawn++;
       }
       gl.activeTexture(gl.TEXTURE0);
+    }
+
+    // The edit layer over everything, with no stencil: a raster drawn before the edit does not hold it (§5.33).
+    if (frame.overlay !== undefined && frame.overlay.length > 0) {
+      const visible = this.visibleTiles(frame.overlay, x, y, pixel, width, height);
+      stats.tiles += visible.length;
+      if (visible.length > 0) this.drawTiles(visible, x, y, pixel, width, height, stats);
     }
     gl.bindVertexArray(null);
     gl.disable(gl.SCISSOR_TEST);
@@ -671,6 +673,21 @@ export class Renderer {
       if (this.impostorBytes <= IMPOSTOR_BUDGET_BYTES) break;
       this.releaseImpostor(key);
     }
+  }
+
+  /** The tiles of these sets that reach into the view, with a margin for the widest line and point. */
+  private visibleTiles(sets: readonly string[], x: number, y: number, pixel: number, width: number, height: number): GpuTile[] {
+    const margin = ((this.options.lineWidth ?? 1) + this.pointSize) * pixel;
+    const halfW = (width * pixel) / 2 + margin;
+    const halfH = (height * pixel) / 2 + margin;
+    const visible: GpuTile[] = [];
+    for (const key of sets) {
+      for (const t of this.sets.get(key)?.tiles ?? []) {
+        const b = t.tile.bounds;
+        if (b[0] <= x + halfW && b[2] >= x - halfW && b[1] <= y + halfH && b[3] >= y - halfH) visible.push(t);
+      }
+    }
+    return visible;
   }
 
   /** Draws tiles as vectors into the bound framebuffer, `width` × `height` pixels, centred on (x, y). */

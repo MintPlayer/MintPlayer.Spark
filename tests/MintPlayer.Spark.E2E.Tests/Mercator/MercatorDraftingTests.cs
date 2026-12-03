@@ -1,0 +1,559 @@
+using System.Globalization;
+using System.Text.Json;
+using System.Text.RegularExpressions;
+using Microsoft.Playwright;
+using MintPlayer.Spark.E2E.Tests._Infrastructure;
+// Playwright's web-first assertions; `Assertions` alone is MintPlayer.Assertions' namespace here.
+using Pw = Microsoft.Playwright.Assertions;
+
+namespace MintPlayer.Spark.E2E.Tests.Mercator;
+
+/// <summary>
+/// Mercator's drafting end to end (<c>docs/mercator_PRD.md</c> §5.33 to §5.36, Stage 2): a command typed into the command
+/// line draws into the edit layer (M1), which the canvas shows and the object snaps find; Undo and Redo take it away and
+/// back; the palette (Ctrl+K) runs a command by its name; an edit is saved, and one tab at a time edits (M4).
+/// </summary>
+[Collection(MercatorE2ECollection.Name)]
+public class MercatorDraftingTests : MercatorBrowserTest
+{
+    public MercatorDraftingTests(MercatorE2ECollectionFixture fixture) : base(fixture) { }
+
+    /// <summary>
+    /// line.dxf, uploaded and open on a desktop's screen; and where a drawing point is on the screen. Its lines run from
+    /// (152000, 168000 + 10k) by (10, 5): zoom extents puts (152005, 168012.5) at the canvas's centre (see
+    /// MercatorViewerTests).
+    /// </summary>
+    private async Task<(IPage Page, LocatorBoundingBoxResult Canvas, Func<double, double, (double X, double Y)> Screen)> OpenLineDrawingAsync(string name)
+    {
+        var page = await SignedInPageAsync(Devices["desktop"], name);
+        await page.GotoAsync("/query/my-drawings");
+        await RunActionAsync(page, "UploadDrawing");
+        await page.Locator(".spark-file-task input[type='file']").SetInputFilesAsync(LineFile());
+        await page.WaitForURLAsync(new Regex("/d/"), new() { Timeout = Timeout });
+        await WaitForViewerAsync(page);
+        await Pw.Expect(page.Locator("[data-viewer-undo]")).ToBeDisabledAsync();
+        // An edit needs the lease (§5.36): with it, the saves' status shows.
+        await Pw.Expect(page.Locator("[data-viewer-save]")).ToHaveAttributeAsync("data-viewer-save", "saved", new() { Timeout = Timeout });
+        var canvas = (await page.Locator("[data-viewer-canvas]").BoundingBoxAsync())!;
+        var unitsPerPixel = Math.Max(10.0 / canvas.Width, 25.0 / canvas.Height) * 1.05;
+        return (page, canvas, (x, y) =>
+            (canvas.X + canvas.Width / 2.0 + (x - 152005) / unitsPerPixel, canvas.Y + canvas.Height / 2.0 - (y - 168012.5) / unitsPerPixel));
+    }
+
+    /// <summary>Types a line into the command line and presses Enter.</summary>
+    private static async Task CommandAsync(IPage page, string text)
+    {
+        var input = page.Locator("[data-viewer-command-input]");
+        await input.FillAsync(text);
+        await input.PressAsync("Enter");
+    }
+
+    [Fact]
+    public async Task A_line_typed_into_the_command_line_shows_snaps_and_goes_with_undo()
+    {
+        var (page, canvas, screen) = await OpenLineDrawingAsync("drafting");
+
+        // A vertical line at x = 152008 from y = 168006 to 168022 crosses the middle one and stays 2 units (60 pixels)
+        // from every other line's points.
+        var start = screen(152008, 168006);
+        var end = screen(152008, 168022);
+        // A strip around the line where nothing else is drawn: between the middle line and the top one.
+        var strip = new Clip
+        {
+            X = (float)(start.X - 4),
+            Y = (float)screen(0, 168020).Y,
+            Width = 8,
+            Height = (float)(screen(0, 168016).Y - screen(0, 168020).Y),
+        };
+        (await LitPixelsAsync(page, strip)).Should().Be(0, "nothing is drawn there before the line");
+
+        // Typing on the page goes into the command line (§5.34).
+        await page.Locator("[data-viewer-canvas]").ClickAsync(new() { Position = new() { X = 5, Y = canvas.Height / 2 } });
+        await page.Keyboard.TypeAsync("L");
+        var input = page.Locator("[data-viewer-command-input]");
+        await Pw.Expect(input).ToHaveValueAsync("L");
+        await page.Keyboard.PressAsync("Enter");
+        var prompt = page.Locator("[data-viewer-command-prompt]");
+        await Pw.Expect(prompt).ToContainTextAsync("First point");
+        await input.FillAsync("152008,168006");
+        await input.PressAsync("Enter");
+        await Pw.Expect(prompt).ToContainTextAsync("Next point");
+        await input.FillAsync("@0,16");
+        await input.PressAsync("Enter");
+        await Pw.Expect(prompt).ToContainTextAsync("Undo (U)");
+        // Enter on an empty line ends LINE.
+        await input.PressAsync("Enter");
+        await Pw.Expect(prompt).ToHaveTextAsync("›");
+        await Pw.Expect(page.Locator("[data-viewer-undo]")).ToBeEnabledAsync();
+
+        // The edit layer is drawn (§5.33).
+        await WaitForPixelsAsync(page, strip, lit => lit > 0, "the line drawn into the edit layer shows");
+
+        // It snaps: DI measures between its endpoints, picked a few pixels off them.
+        await input.FillAsync("DI");
+        await input.PressAsync("Enter");
+        await page.Mouse.ClickAsync((float)start.X + 4, (float)start.Y + 3);
+        await page.Mouse.ClickAsync((float)end.X - 3, (float)end.Y - 4);
+        await Pw.Expect(page.Locator("[data-viewer-readout] [data-readout='distance']")).ToContainTextAsync("16.000 m", new() { Timeout = Timeout });
+        await page.Keyboard.PressAsync("Escape");
+
+        // Undo takes it away; Ctrl+Y brings it back.
+        await page.Locator("[data-viewer-undo]").ClickAsync();
+        await Pw.Expect(page.Locator("[data-viewer-redo]")).ToBeEnabledAsync();
+        await Pw.Expect(page.Locator("[data-viewer-undo]")).ToBeDisabledAsync();
+        await WaitForPixelsAsync(page, strip, lit => lit == 0, "the line is gone after Undo");
+        await page.Keyboard.PressAsync("Control+y");
+        await Pw.Expect(page.Locator("[data-viewer-undo]")).ToBeEnabledAsync();
+        await WaitForPixelsAsync(page, strip, lit => lit > 0, "the line is back after Redo");
+
+        // The palette runs a command by its name.
+        await page.Keyboard.PressAsync("Control+k");
+        var search = page.Locator("[data-palette-search]");
+        await Pw.Expect(search).ToBeFocusedAsync();
+        await search.FillAsync("poin");
+        await Pw.Expect(page.Locator("[data-palette-command]").First).ToHaveAttributeAsync("data-palette-command", "point");
+        await search.PressAsync("Enter");
+        await Pw.Expect(prompt).ToContainTextAsync("Point");
+        await page.Keyboard.PressAsync("Escape");
+        await Pw.Expect(prompt).ToHaveTextAsync("›");
+        await Pw.Expect(page.Locator("[data-viewer-command-lines]")).ToContainTextAsync("*Cancelled*");
+    }
+
+    [Fact]
+    public async Task A_circle_and_a_polygon_take_typed_values_and_their_defaults()
+    {
+        var (page, _, screen) = await OpenLineDrawingAsync("drawing-tools");
+        var prompt = page.Locator("[data-viewer-command-prompt]");
+
+        // CIRCLE (§5.35): its options named, the centre typed, then the radius at a distance prompt.
+        await CommandAsync(page, "C");
+        await Pw.Expect(prompt).ToContainTextAsync("Center of circle [3P / 2P / Ttr (tan tan radius) (T)]");
+        await CommandAsync(page, "152008,168014");
+        await Pw.Expect(prompt).ToContainTextAsync("Radius");
+        await CommandAsync(page, "2");
+        await Pw.Expect(prompt).ToHaveTextAsync("›");
+        await Pw.Expect(page.Locator("[data-viewer-undo]")).ToBeEnabledAsync();
+
+        // Its quadrants snap: DI from the top one to the bottom one, each picked a few pixels off.
+        await CommandAsync(page, "DI");
+        var top = screen(152008, 168016);
+        var bottom = screen(152008, 168012);
+        await page.Mouse.ClickAsync((float)top.X + 3, (float)top.Y - 2);
+        await page.Mouse.ClickAsync((float)bottom.X - 2, (float)bottom.Y + 3);
+        await Pw.Expect(page.Locator("[data-viewer-readout] [data-readout='distance']")).ToContainTextAsync("4.000 m", new() { Timeout = Timeout });
+        await page.Keyboard.PressAsync("Escape");
+
+        // POLYGON: Enter takes the defaults the prompts show, a count's and a choice's.
+        await CommandAsync(page, "POL");
+        await Pw.Expect(prompt).ToContainTextAsync("Number of sides <4>");
+        await CommandAsync(page, "");
+        await Pw.Expect(prompt).ToContainTextAsync("Center of polygon");
+        await CommandAsync(page, "152003,168003");
+        await Pw.Expect(prompt).ToContainTextAsync("<I>");
+        await CommandAsync(page, "");
+        await Pw.Expect(prompt).ToContainTextAsync("Radius");
+        await CommandAsync(page, "@1,0");
+        await Pw.Expect(prompt).ToHaveTextAsync("›");
+        await Pw.Expect(page.Locator("[data-viewer-command-lines]")).Not.ToContainTextAsync("Not a point");
+    }
+
+    /// <summary>A vertical strip around x where line.dxf draws nothing, between its middle line and its top one.</summary>
+    private static Clip EmptyStrip(Func<double, double, (double X, double Y)> screen, double x, double from, double to)
+    {
+        var (sx, _) = screen(x, 0);
+        return new Clip
+        {
+            X = (float)(sx - 4),
+            Y = (float)screen(0, to).Y,
+            Width = 8,
+            Height = (float)(screen(0, from).Y - screen(0, to).Y),
+        };
+    }
+
+    /// <summary>LINE through the command line, from a point by a relative offset, ended with Enter.</summary>
+    private static async Task LineAsync(IPage page, string from, string by)
+    {
+        var prompt = page.Locator("[data-viewer-command-prompt]");
+        await CommandAsync(page, "L");
+        await Pw.Expect(prompt).ToContainTextAsync("First point");
+        await CommandAsync(page, from);
+        await Pw.Expect(prompt).ToContainTextAsync("Next point");
+        await CommandAsync(page, by);
+        await Pw.Expect(prompt).ToContainTextAsync("Undo (U)");
+        await CommandAsync(page, "");
+        await Pw.Expect(prompt).ToHaveTextAsync("›");
+    }
+
+    [Fact]
+    public async Task A_line_is_saved_another_tab_waits_for_the_lease_and_sees_the_holders_lines_live()
+    {
+        // The first tab takes the lease (D4, §5.36) as it opens.
+        var (page, _, screen) = await OpenLineDrawingAsync("saving");
+        var save = page.Locator("[data-viewer-save]");
+
+        await LineAsync(page, "152008,168006", "@0,16");
+        await Pw.Expect(save).ToHaveAttributeAsync("data-viewer-save", "saved", new() { Timeout = Timeout });
+
+        // A second tab opens the drawing from the server: the line is in its cell. The first tab holds the lease, so the
+        // second only looks.
+        var second = await page.Context.NewPageAsync();
+        await second.SetViewportSizeAsync(page.ViewportSize!.Width, page.ViewportSize.Height);
+        await second.GotoAsync(page.Url);
+        await WaitForViewerAsync(second);
+        await Pw.Expect(second.Locator("[data-viewer-lease='elsewhere']")).ToBeVisibleAsync(new() { Timeout = Timeout });
+        await Pw.Expect(second.Locator("[data-viewer-draw]")).ToBeDisabledAsync();
+        await WaitForPixelsAsync(second, EmptyStrip(screen, 152008, 168016, 168020), lit => lit > 0, "the saved line is in the drawing");
+
+        // "Edit here" asks the holder, which hands it over.
+        await second.Locator("[data-viewer-edit-here]").ClickAsync();
+        await page.Locator("[data-viewer-hand-over-yes]").ClickAsync(new() { Timeout = Timeout });
+        await Pw.Expect(page.Locator("[data-viewer-lease='elsewhere']")).ToBeVisibleAsync(new() { Timeout = Timeout });
+        await Pw.Expect(second.Locator("[data-viewer-save]")).ToHaveAttributeAsync("data-viewer-save", "saved", new() { Timeout = Timeout });
+
+        // The second tab's line shows in the first as soon as it is saved: the live channel.
+        var strip = EmptyStrip(screen, 152002, 168013, 168019);
+        (await LitPixelsAsync(page, strip)).Should().Be(0, "nothing is drawn there yet");
+        await LineAsync(second, "152002,168006", "@0,16");
+        await Pw.Expect(second.Locator("[data-viewer-save]")).ToHaveAttributeAsync("data-viewer-save", "saved", new() { Timeout = Timeout });
+        await WaitForPixelsAsync(page, strip, lit => lit > 0, "the other tab's saved line shows live");
+        await Pw.Expect(page.Locator("[data-viewer-undo]")).ToBeDisabledAsync();
+    }
+
+    [Fact]
+    public async Task A_saved_line_is_drawn_into_the_rasters_over_it()
+    {
+        // 6,000 lines: the import keeps a raster over their top node (over T = 4,096 primitives, §5.16).
+        var page = await SignedInPageAsync(Devices["desktop"], "rasters");
+        await page.GotoAsync("/query/my-drawings");
+        await RunActionAsync(page, "UploadDrawing");
+        await page.Locator(".spark-file-task input[type='file']").SetInputFilesAsync(ManyLinesFile(6000));
+        await page.WaitForURLAsync(new Regex("/d/"), new() { Timeout = Timeout });
+        await WaitForViewerAsync(page);
+        await Pw.Expect(page.Locator("[data-viewer-save]")).ToHaveAttributeAsync("data-viewer-save", "saved", new() { Timeout = Timeout });
+        // The route names the document (`d/Drawings%2F{key}`); the viewer names its key.
+        var key = (await page.Locator("[data-drawing]").GetAttributeAsync("data-drawing"))!;
+
+        var index = await IndexAsync(page, key);
+        var version = index.GetProperty("version").GetInt64();
+        var generation = index.GetProperty("generation").GetString()!;
+        var top = index.GetProperty("rasters").EnumerateArray()
+            .Select(r => r.GetProperty("raster").GetString()!)
+            .MaxBy(name => int.Parse(name.Split(':')[1], CultureInfo.InvariantCulture))!;
+        // 1,000 units below every line of the file, in the same level-14 top node (64 units a pixel): nothing there yet.
+        const double x = 154_000, y = 167_000;
+        (await RasterAlphaAsync(page, key, generation, top, x, y)).Should().Be(0, "nothing is drawn at ({0}, {1}) yet", x, y);
+
+        // A line there, saved: the editor draws the rasters over it again (§5.36) and stores them at the save's version.
+        await LineAsync(page, "154000,166900", "@0,200");
+        await Pw.Expect(page.Locator("[data-viewer-save]")).ToHaveAttributeAsync("data-viewer-save", "saved", new() { Timeout = Timeout });
+        var deadline = DateTime.UtcNow.AddMilliseconds(Timeout);
+        long topVersion;
+        while ((topVersion = RasterVersion(index = await IndexAsync(page, key), top)) <= version && DateTime.UtcNow < deadline)
+            await page.WaitForTimeoutAsync(250);
+        topVersion.Should().Be(version + 1, "the top raster is drawn again at the save's version");
+        index.GetProperty("version").GetInt64().Should().Be(version + 1);
+        index.GetProperty("complete").GetBoolean().Should().BeTrue();
+        (await RasterAlphaAsync(page, key, generation, top, x, y)).Should().BeGreaterThan(0, "the saved line is in the raster");
+    }
+
+    [Fact]
+    public async Task Lines_picked_or_crossed_are_erased_saved_and_undone()
+    {
+        var (page, _, screen) = await OpenLineDrawingAsync("erasing");
+        var key = (await page.Locator("[data-drawing]").GetAttributeAsync("data-drawing"))!;
+        var save = page.Locator("[data-viewer-save]");
+        var selected = page.Locator("[data-viewer-selected]");
+        // A piece of each of line.dxf's three lines (y = 168000 + 10k + (x − 152000) / 2), where no other line comes near.
+        // The bottom one's is at x = 152009, clear of the command line's panel, which covers its left part.
+        var bottom = Around(screen, 152009, 168004.5);
+        var middle = Around(screen, 152004, 168012);
+        var top = Around(screen, 152004, 168022);
+        foreach (var clip in new[] { bottom, middle, top }) (await LitPixelsAsync(page, clip)).Should().BeGreaterThan(0, "line.dxf draws its three lines");
+        var entities = EntitiesOf(await IndexAsync(page, key));
+
+        // A tab that edits selects from its cells' snaps (§5.37): a click on the middle line picks it, and Delete erases it.
+        await Pw.Expect(page.Locator("[data-viewer-canvas]")).ToHaveAttributeAsync("data-viewer-snaps", "ready", new() { Timeout = Timeout });
+        var (mx, my) = screen(152004, 168012);
+        await page.Mouse.ClickAsync((float)mx, (float)my + 2);
+        await Pw.Expect(selected).ToHaveCountAsync(1);
+        await page.Keyboard.PressAsync("Delete");
+        await Pw.Expect(selected).ToHaveCountAsync(0);
+        await WaitForPixelsAsync(page, middle, lit => lit == 0, "the erased line is gone from its cell's tiles");
+        (await LitPixelsAsync(page, bottom)).Should().BeGreaterThan(0, "only the picked line goes");
+        await Pw.Expect(save).ToHaveAttributeAsync("data-viewer-save", "saved", new() { Timeout = Timeout });
+        EntitiesOf(await IndexAsync(page, key)).Should().Be(entities - 1, "the erase is saved to the line's cell");
+
+        // Undo puts it back, and the save with it.
+        await page.Keyboard.PressAsync("Control+z");
+        await WaitForPixelsAsync(page, middle, lit => lit > 0, "the line is back after Undo");
+        await Pw.Expect(save).ToHaveAttributeAsync("data-viewer-save", "saved", new() { Timeout = Timeout });
+        EntitiesOf(await IndexAsync(page, key)).Should().Be(entities);
+
+        // A click on nothing opens a window and the next click closes it: right to left, a crossing, which takes what it
+        // touches: the bottom line's right end and the middle line's. ERASE then erases them at once (noun-verb, D30).
+        var (ax, ay) = screen(152011, 168014.8);
+        var (bx, by) = screen(152008, 168004);
+        await page.Mouse.ClickAsync((float)ax, (float)ay);
+        await Pw.Expect(page.Locator("[data-viewer-select-window]")).ToHaveCountAsync(1);
+        await page.Mouse.ClickAsync((float)bx, (float)by);
+        await Pw.Expect(selected).ToHaveCountAsync(2);
+        await CommandAsync(page, "E");
+        await Pw.Expect(selected).ToHaveCountAsync(0);
+        await WaitForPixelsAsync(page, bottom, lit => lit == 0, "the bottom line is erased");
+        await WaitForPixelsAsync(page, middle, lit => lit == 0, "the middle line is erased");
+        (await LitPixelsAsync(page, top)).Should().BeGreaterThan(0, "the crossing did not reach the top line");
+        await Pw.Expect(save).ToHaveAttributeAsync("data-viewer-save", "saved", new() { Timeout = Timeout });
+        EntitiesOf(await IndexAsync(page, key)).Should().Be(entities - 2);
+
+        // Opened again, the drawing is as saved.
+        await page.ReloadAsync();
+        await WaitForViewerAsync(page);
+        await WaitForPixelsAsync(page, top, lit => lit > 0, "the top line is drawn after the reload");
+        (await LitPixelsAsync(page, bottom)).Should().Be(0, "the bottom line stays erased");
+        (await LitPixelsAsync(page, middle)).Should().Be(0, "the middle line stays erased");
+    }
+
+    [Fact]
+    public async Task A_line_is_moved_and_copied_saved_and_undone()
+    {
+        var (page, _, screen) = await OpenLineDrawingAsync("transforms");
+        var key = (await page.Locator("[data-drawing]").GetAttributeAsync("data-drawing"))!;
+        var save = page.Locator("[data-viewer-save]");
+        var prompt = page.Locator("[data-viewer-command-prompt]");
+        // The middle line (y = 168010 + (x − 152000) / 2) at x = 152004, and 3 units under it, where nothing is drawn.
+        var middle = Around(screen, 152004, 168012);
+        var below = Around(screen, 152004, 168009);
+        (await LitPixelsAsync(page, below)).Should().Be(0, "nothing is drawn under the middle line yet");
+        var entities = EntitiesOf(await IndexAsync(page, key));
+
+        // MOVE (§5.37, M5b), noun-verb: the line picked, then its base point and a second point typed.
+        await Pw.Expect(page.Locator("[data-viewer-canvas]")).ToHaveAttributeAsync("data-viewer-snaps", "ready", new() { Timeout = Timeout });
+        var (mx, my) = screen(152004, 168012);
+        await page.Mouse.ClickAsync((float)mx, (float)my + 2);
+        await Pw.Expect(page.Locator("[data-viewer-selected]")).ToHaveCountAsync(1);
+        await CommandAsync(page, "M");
+        await Pw.Expect(prompt).ToContainTextAsync("Base point");
+        await CommandAsync(page, "152004,168012");
+        await Pw.Expect(prompt).ToContainTextAsync("Second point");
+        await CommandAsync(page, "@0,-3");
+        await Pw.Expect(prompt).ToHaveTextAsync("›");
+        await WaitForPixelsAsync(page, below, lit => lit > 0, "the moved line shows 3 units lower");
+        await WaitForPixelsAsync(page, middle, lit => lit == 0, "the line left its old place");
+        await Pw.Expect(save).ToHaveAttributeAsync("data-viewer-save", "saved", new() { Timeout = Timeout });
+        EntitiesOf(await IndexAsync(page, key)).Should().Be(entities, "a move keeps the line, in its cell");
+
+        // Undo puts it back. (The command line has the focus, and Ctrl+Z in a text field is the field's own.)
+        await page.Locator("[data-viewer-undo]").ClickAsync();
+        await WaitForPixelsAsync(page, middle, lit => lit > 0, "the line is back after Undo");
+        await WaitForPixelsAsync(page, below, lit => lit == 0, "and gone from where it was moved");
+        await Pw.Expect(save).ToHaveAttributeAsync("data-viewer-save", "saved", new() { Timeout = Timeout });
+
+        // COPY, verb-noun: "Select objects", a pick and Enter, then a copy 3 units lower, and Enter ends it.
+        await CommandAsync(page, "CO");
+        await Pw.Expect(prompt).ToContainTextAsync("Select objects");
+        await page.Mouse.ClickAsync((float)mx, (float)my + 2);
+        await Pw.Expect(page.Locator("[data-viewer-selected]")).ToHaveCountAsync(1);
+        await CommandAsync(page, "");
+        await Pw.Expect(prompt).ToContainTextAsync("Base point");
+        await CommandAsync(page, "152004,168012");
+        await CommandAsync(page, "@0,-3");
+        await Pw.Expect(prompt).ToContainTextAsync("exit");
+        await CommandAsync(page, "");
+        await Pw.Expect(prompt).ToHaveTextAsync("›");
+        await WaitForPixelsAsync(page, below, lit => lit > 0, "the copy shows 3 units lower");
+        (await LitPixelsAsync(page, middle)).Should().BeGreaterThan(0, "the source stays");
+        await Pw.Expect(save).ToHaveAttributeAsync("data-viewer-save", "saved", new() { Timeout = Timeout });
+        EntitiesOf(await IndexAsync(page, key)).Should().Be(entities + 1, "the copy is a new entity");
+
+        // Opened again, both are there.
+        await page.ReloadAsync();
+        await WaitForViewerAsync(page);
+        await WaitForPixelsAsync(page, below, lit => lit > 0, "the copy is drawn after the reload");
+        (await LitPixelsAsync(page, middle)).Should().BeGreaterThan(0, "and the source");
+    }
+
+    [Fact]
+    public async Task A_line_is_trimmed_and_another_offset_saved_and_undone()
+    {
+        var (page, _, screen) = await OpenLineDrawingAsync("kernel-tools");
+        var key = (await page.Locator("[data-drawing]").GetAttributeAsync("data-drawing"))!;
+        var save = page.Locator("[data-viewer-save]");
+        var prompt = page.Locator("[data-viewer-command-prompt]");
+        var entities = EntitiesOf(await IndexAsync(page, key));
+        await Pw.Expect(page.Locator("[data-viewer-canvas]")).ToHaveAttributeAsync("data-viewer-snaps", "ready", new() { Timeout = Timeout });
+
+        // A vertical line at x = 152008 from y = 168006 to 168022 crosses the middle line (at y = 168014) alone.
+        await LineAsync(page, "152008,168006", "@0,16");
+        var above = Around(screen, 152008, 168018);
+        var under = Around(screen, 152008, 168010);
+        await WaitForPixelsAsync(page, above, lit => lit > 0, "the new line shows above the middle line");
+
+        // TRIM (§5.37, M5c), Quick mode: every drawn curve cuts, so the part picked above the middle line goes.
+        await CommandAsync(page, "TR");
+        await Pw.Expect(prompt).ToContainTextAsync("Object to trim");
+        var (ax, ay) = screen(152008, 168018);
+        await page.Mouse.ClickAsync((float)ax + 2, (float)ay);
+        await WaitForPixelsAsync(page, above, lit => lit == 0, "the part above the middle line is trimmed");
+        (await LitPixelsAsync(page, under)).Should().BeGreaterThan(0, "the part under the middle line stays");
+        await CommandAsync(page, "");
+        await Pw.Expect(prompt).ToHaveTextAsync("›");
+
+        // Undo brings the cut part back; Redo cuts it again.
+        await page.Locator("[data-viewer-undo]").ClickAsync();
+        await WaitForPixelsAsync(page, above, lit => lit > 0, "the trimmed part is back after Undo");
+        await page.Locator("[data-viewer-redo]").ClickAsync();
+        await WaitForPixelsAsync(page, above, lit => lit == 0, "and trimmed again after Redo");
+
+        // OFFSET: the trimmed line (x = 152008, y = 168006 to 168014), 1 unit towards x = 152006, where nothing is drawn.
+        // A vertical line's offset stays inside the drawing's extents, so the reload's zoom to them frames it the same.
+        var offsetAt = Around(screen, 152007, 168010);
+        (await LitPixelsAsync(page, offsetAt)).Should().Be(0, "nothing is drawn where the offset goes");
+        await CommandAsync(page, "O");
+        await Pw.Expect(prompt).ToContainTextAsync("Offset distance");
+        await CommandAsync(page, "1");
+        await Pw.Expect(prompt).ToContainTextAsync("Object to offset");
+        var (ux, uy) = screen(152008, 168010);
+        await page.Mouse.ClickAsync((float)ux + 2, (float)uy);
+        await Pw.Expect(prompt).ToContainTextAsync("Point on the side to offset to");
+        await CommandAsync(page, "152006,168010");
+        await Pw.Expect(prompt).ToContainTextAsync("Object to offset");
+        await CommandAsync(page, "");
+        await Pw.Expect(prompt).ToHaveTextAsync("›");
+        await WaitForPixelsAsync(page, offsetAt, lit => lit > 0, "the offset line shows 1 unit beside the trimmed one");
+        await Pw.Expect(save).ToHaveAttributeAsync("data-viewer-save", "saved", new() { Timeout = Timeout });
+        EntitiesOf(await IndexAsync(page, key)).Should().Be(entities + 2, "the trimmed line keeps its entity, and the offset is a new one");
+
+        // Opened again, both are as saved.
+        await page.ReloadAsync();
+        await WaitForViewerAsync(page);
+        await WaitForPixelsAsync(page, offsetAt, lit => lit > 0, "the offset line is drawn after the reload");
+        (await LitPixelsAsync(page, under)).Should().BeGreaterThan(0, "and the trimmed line's kept part");
+        (await LitPixelsAsync(page, above)).Should().Be(0, "and not its cut part");
+    }
+
+    [Fact]
+    public async Task An_ellipse_and_a_spline_are_drawn_saved_and_opened_again()
+    {
+        var (page, _, screen) = await OpenLineDrawingAsync("curves");
+        var key = (await page.Locator("[data-drawing]").GetAttributeAsync("data-drawing"))!;
+        var save = page.Locator("[data-viewer-save]");
+        var prompt = page.Locator("[data-viewer-command-prompt]");
+        var entities = EntitiesOf(await IndexAsync(page, key));
+
+        // ELLIPSE (§5.37, M5d) by its axis's ends, (152003, 168016) and (152007, 168016), and the other half-axis 1:
+        // between the middle line and the top one, where nothing is drawn.
+        var ellipseTop = Around(screen, 152005, 168017);
+        var ellipseCentre = Around(screen, 152005, 168016);
+        (await LitPixelsAsync(page, ellipseTop)).Should().Be(0, "nothing is drawn where the ellipse goes");
+        await CommandAsync(page, "EL");
+        await Pw.Expect(prompt).ToContainTextAsync("Axis endpoint of ellipse");
+        await CommandAsync(page, "152003,168016");
+        await Pw.Expect(prompt).ToContainTextAsync("Other endpoint of axis");
+        await CommandAsync(page, "152007,168016");
+        await Pw.Expect(prompt).ToContainTextAsync("Distance to other axis");
+        await CommandAsync(page, "1");
+        await Pw.Expect(prompt).ToHaveTextAsync("›");
+        await WaitForPixelsAsync(page, ellipseTop, lit => lit > 0, "the ellipse passes through the end of its other axis");
+        (await LitPixelsAsync(page, ellipseCentre)).Should().Be(0, "an ellipse, not a filled shape");
+
+        // SPLINE through three fit points, ended with Enter: it passes through the middle one.
+        var fitPoint = Around(screen, 152004, 168008);
+        (await LitPixelsAsync(page, fitPoint)).Should().Be(0, "nothing is drawn where the spline goes");
+        await CommandAsync(page, "SPL");
+        await Pw.Expect(prompt).ToContainTextAsync("First point of spline");
+        await CommandAsync(page, "152002,168006");
+        await Pw.Expect(prompt).ToContainTextAsync("Next fit point");
+        await CommandAsync(page, "152004,168008");
+        await CommandAsync(page, "152006,168006");
+        await CommandAsync(page, "");
+        await Pw.Expect(prompt).ToHaveTextAsync("›");
+        await WaitForPixelsAsync(page, fitPoint, lit => lit > 0, "the spline passes through its middle fit point");
+        await Pw.Expect(save).ToHaveAttributeAsync("data-viewer-save", "saved", new() { Timeout = Timeout });
+        EntitiesOf(await IndexAsync(page, key)).Should().Be(entities + 2, "an ellipse and a spline");
+
+        // Opened again from the server's cells, both are drawn.
+        await page.ReloadAsync();
+        await WaitForViewerAsync(page);
+        await WaitForPixelsAsync(page, ellipseTop, lit => lit > 0, "the ellipse is drawn after the reload");
+        await WaitForPixelsAsync(page, fitPoint, lit => lit > 0, "and the spline");
+    }
+
+    /// <summary>An 8-pixel square of the page around a drawing point.</summary>
+    private static Clip Around(Func<double, double, (double X, double Y)> screen, double x, double y)
+    {
+        var (sx, sy) = screen(x, y);
+        return new Clip { X = (float)(sx - 4), Y = (float)(sy - 4), Width = 8, Height = 8 };
+    }
+
+    /// <summary>The entities of a drawing's index: its cells' counts together.</summary>
+    private static long EntitiesOf(JsonElement index)
+        => index.GetProperty("cells").EnumerateArray().Sum(cell => cell.GetProperty("entities").GetInt64());
+
+    /// <summary>The drawing's index, as the viewer reads it.</summary>
+    private static async Task<JsonElement> IndexAsync(IPage page, string key)
+        => await page.EvaluateAsync<JsonElement>("""
+            async (url) => {
+              const response = await fetch(url);
+              if (!response.ok) throw new Error(`${url} answered ${response.status}.`);
+              return response.json();
+            }
+            """, $"/api/mercator/drawings/{key}");
+
+    private static long RasterVersion(JsonElement index, string raster)
+        => index.GetProperty("rasters").EnumerateArray().First(r => r.GetProperty("raster").GetString() == raster).GetProperty("version").GetInt64();
+
+    /// <summary>
+    /// The most coverage a raster's colour image has within two pixels of a drawing point: its node's square
+    /// (<c>owner:level:ix:iy</c>, indices offset by 2^39) at 256 pixels, rows from the top.
+    /// </summary>
+    private static async Task<int> RasterAlphaAsync(IPage page, string key, string generation, string raster, double x, double y)
+    {
+        var parts = raster.Split(':');
+        var side = Math.Pow(2, int.Parse(parts[1], CultureInfo.InvariantCulture));
+        var minX = double.Parse(parts[2], CultureInfo.InvariantCulture) * side - Math.Pow(2, 39);
+        var maxY = (double.Parse(parts[3], CultureInfo.InvariantCulture) + 1) * side - Math.Pow(2, 39);
+        var px = (int)Math.Floor((x - minX) / side * 256);
+        var py = (int)Math.Floor((maxY - y) / side * 256);
+        return await page.EvaluateAsync<int>("""
+            async ([url, px, py]) => {
+              const response = await fetch(url, { cache: 'no-store' });
+              const image = await createImageBitmap(await response.blob());
+              const canvas = new OffscreenCanvas(image.width, image.height);
+              const context = canvas.getContext('2d');
+              context.drawImage(image, 0, 0);
+              const data = context.getImageData(Math.max(0, px - 2), Math.max(0, py - 2), 5, 5).data;
+              let alpha = 0;
+              for (let i = 3; i < data.length; i += 4) alpha = Math.max(alpha, data[i]);
+              return alpha;
+            }
+            """, new object[] { $"/api/mercator/drawings/{key}/rasters/{generation}/{Uri.EscapeDataString(raster)}/colour", px, py });
+    }
+
+    /// <summary>The pixels of a clip of the page brighter than the canvas's background (#1e1e1e).</summary>
+    private static async Task<int> LitPixelsAsync(IPage page, Clip clip)
+    {
+        var png = await page.ScreenshotAsync(new() { Clip = clip });
+        return await page.EvaluateAsync<int>("""
+            async (base64) => {
+              const bytes = Uint8Array.from(atob(base64), (c) => c.charCodeAt(0));
+              const image = await createImageBitmap(new Blob([bytes], { type: 'image/png' }));
+              const canvas = new OffscreenCanvas(image.width, image.height);
+              const context = canvas.getContext('2d');
+              context.drawImage(image, 0, 0);
+              const data = context.getImageData(0, 0, image.width, image.height).data;
+              let lit = 0;
+              for (let i = 0; i < data.length; i += 4) if (data[i] + data[i + 1] + data[i + 2] > 3 * 30 + 90) lit++;
+              return lit;
+            }
+            """, Convert.ToBase64String(png));
+    }
+
+    /// <summary>Waits until the clip's lit pixels meet the condition: the frame after an edit draws it.</summary>
+    private static async Task WaitForPixelsAsync(IPage page, Clip clip, Func<int, bool> condition, string because)
+    {
+        var deadline = DateTime.UtcNow.AddMilliseconds(Timeout);
+        int lit;
+        while (!condition(lit = await LitPixelsAsync(page, clip)) && DateTime.UtcNow < deadline) await page.WaitForTimeoutAsync(100);
+        condition(lit).Should().BeTrue("{0}: {1} lit pixels", because, lit);
+    }
+}

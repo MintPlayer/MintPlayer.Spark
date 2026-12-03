@@ -18,6 +18,9 @@
     "geotiff": "3.0.5",
     "proj4": "2.23.0"
   },
+  "devDependencies": {
+    "clipper2-ts": "3.0.0"
+  },
   "scripts": {
     "test": "vitest run"
   }

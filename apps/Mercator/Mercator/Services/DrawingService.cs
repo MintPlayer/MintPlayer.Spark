@@ -3,6 +3,7 @@ using System.Text.Json;
 using System.Text.Json.Serialization;
 using System.Text.RegularExpressions;
 using Mercator.Entities;
+using Mercator.Indexes;
 using Microsoft.Extensions.Options;
 using MintPlayer.SourceGenerators.Attributes;
 using MintPlayer.Spark.Abstractions;
@@ -44,6 +45,15 @@ public sealed record DrawingCellState(string? Cell, long? Entities, double[]? Bo
 /// </summary>
 public sealed record ApplyOpsRequest(long Version, List<DrawingOp>? Ops, List<DrawingCellState>? Cells, long? EntityCount, string? Origin);
 
+/// <summary>A call about the editing lease (D4, §5.36): <see cref="Origin"/> names the tab, as a save's does.</summary>
+public sealed record LeaseRequest(string? Origin);
+
+/// <summary>
+/// A raster the editor drew again after a save (D33, §5.36): the content version it was drawn at, the primitives under it,
+/// where its colour image ends and its layer image starts in the body, and the images' type.
+/// </summary>
+public sealed record RasterPut(long? Version, long? Count, long? ColourBytes, string? Type);
+
 /// <summary>
 /// The editor's server side (docs/mercator_PRD.md D13, D14, D29, D32, D33, §5.14): drawings, their content (the head's
 /// records in chunks, the entities in cells, both under the content's generation), saves as operations, and the live
@@ -57,6 +67,7 @@ public sealed partial class DrawingService
     [Inject] private readonly MercatorAccess access;
     [Inject] private readonly IOptions<MercatorQuotas> quotas;
     [Inject] private readonly DrawingChannels channels;
+    [Inject] private readonly DrawingLeases leases;
 
     private MercatorQuotas Q => quotas.Value;
 
@@ -288,6 +299,9 @@ public sealed partial class DrawingService
         await DeletePrefixAsync("DrawingCells", $"DrawingCells/{key}/", ct);
         await DeletePrefixAsync("DrawingRasters", $"DrawingRasters/{key}/", ct);
         await DeletePrefixAsync("DrawingImports", $"DrawingImports/{key}/", ct);
+        // The snapshots (§5.44): their frozen generations went with the prefixes above; these are their heads and their documents.
+        await DeletePrefixAsync("DrawingContents", $"DrawingContents/{key}/", ct);
+        await DeletePrefixAsync("EditorSnapshots", $"EditorSnapshots/{key}/", ct);
     }
 
     /// <summary>Every import document of the drawing: a new import replaces whatever import was open before it.</summary>
@@ -325,6 +339,8 @@ public sealed partial class DrawingService
         }
         stale.Remove(keep);
         if (open is not null) stale.Remove(open);
+        // A snapshot's frozen generation is kept until the snapshot is deleted (§5.44).
+        stale.RemoveWhere(generation => generation.StartsWith(DrawingContent.FrozenPrefix, StringComparison.Ordinal));
         foreach (var generation in stale) await DeleteGenerationAsync(key, generation, ct);
     }
 
@@ -415,60 +431,250 @@ public sealed partial class DrawingService
             if (Validate(state) is { } invalid) return invalid;
         }
         if (request.EntityCount is < 0) return Problem(400, "content.entityCount", "The entity count is a number of entities.");
+        // D4: while a tab holds the lease, only that tab saves. A free lease leaves the version as the only guard.
+        if (leases.HeldByAnother(key, request.Origin))
+            return TypedResults.Json(new { code = "lease", message = LeaseHeldMessage, held = false, expires = leases.Expiry(key) }, statusCode: 409);
 
         var otherDrawings = await StorageBytesAsync(drawing.CreatedBy!, ct) - drawing.ContentBytes;
         var streams = new List<Stream>();
         try
         {
-            using var s = store.OpenAsyncSession();
-            s.Advanced.OptimisticConcurrencyMode = OptimisticConcurrencyMode.Writes;
-            var content = await s.LoadAsync<DrawingContent>(ContentId(key), ct) ?? await StoreEmptyContentAsync(s, drawing, key, ct);
-            if (content.Version != request.Version) return VersionConflict(content.Version);
-            var version = content.Version + 1;
-
-            var headBefore = content.Head.Length;
-            if (ops.LastOrDefault(o => o.Op == "head") is { Value: { } head }) content.Head = head.GetRawText();
-            content.Bytes += content.Head.Length - headBefore;
-
-            // The last operation on a record wins; null deletes it.
-            var headChanges = new Dictionary<string, Dictionary<string, JsonElement?>>(StringComparer.Ordinal);
-            var cellChanges = new Dictionary<string, Dictionary<string, JsonElement?>>(StringComparer.Ordinal);
-            foreach (var op in ops.Where(o => o.Op is "upsert" or "delete"))
+            // A raster stored or removed after a save (§5.36) writes the content document without moving its version: a
+            // save that loaded it before then fails its concurrency check at the same version, and tries again.
+            for (var attempt = 1; ; attempt++)
             {
-                var (changes, group) = op.Cell is { } cell ? (cellChanges, cell) : (headChanges, ChunkKeyOf(op.Handle!, content.ChunkDepth));
-                if (!changes.TryGetValue(group, out var groupChanges)) changes[group] = groupChanges = [];
-                groupChanges[op.Handle!] = op.Op == "upsert" ? op.Value : null;
+                using var s = store.OpenAsyncSession();
+                s.Advanced.OptimisticConcurrencyMode = OptimisticConcurrencyMode.Writes;
+                var content = await s.LoadAsync<DrawingContent>(ContentId(key), ct) ?? await StoreEmptyContentAsync(s, drawing, key, ct);
+                if (content.Version != request.Version) return VersionConflict(content.Version);
+                var version = content.Version + 1;
+
+                var headBefore = content.Head.Length;
+                if (ops.LastOrDefault(o => o.Op == "head") is { Value: { } head }) content.Head = head.GetRawText();
+                content.Bytes += content.Head.Length - headBefore;
+
+                // The last operation on a record wins; null deletes it.
+                var headChanges = new Dictionary<string, Dictionary<string, JsonElement?>>(StringComparer.Ordinal);
+                var cellChanges = new Dictionary<string, Dictionary<string, JsonElement?>>(StringComparer.Ordinal);
+                foreach (var op in ops.Where(o => o.Op is "upsert" or "delete"))
+                {
+                    var (changes, group) = op.Cell is { } cell ? (cellChanges, cell) : (headChanges, ChunkKeyOf(op.Handle!, content.ChunkDepth));
+                    if (!changes.TryGetValue(group, out var groupChanges)) changes[group] = groupChanges = [];
+                    groupChanges[op.Handle!] = op.Op == "upsert" ? op.Value : null;
+                }
+
+                if (headChanges.Count > 0) await SaveHeadRecordsAsync(s, key, content, headChanges, ct);
+                if ((cellChanges.Count > 0 || states.Count > 0)
+                    && await SaveCellsAsync(s, key, content, cellChanges, states, version, streams, ct) is { } refused)
+                    return refused;
+
+                if (otherDrawings + content.Bytes > Q.MaxStorageBytes) return StorageQuota();
+                content.Version = version;
+                try
+                {
+                    await s.SaveChangesAsync(ct);
+                }
+                catch (ConcurrencyException)
+                {
+                    var current = await CurrentVersionAsync(key, ct);
+                    if (current == request.Version && attempt < 3) continue;
+                    return VersionConflict(current);
+                }
+
+                if (request.EntityCount is { } entities) drawing.EntityCount = entities;
+                drawing.ContentBytes = content.Bytes;
+                Touch(drawing);
+                await session.SaveChangesAsync(ct);
+
+                channels.Publish(
+                    key,
+                    content.Version,
+                    request.Origin,
+                    JsonSerializer.Serialize(ops.Select(o => new { op = o.Op, handle = o.Handle, cell = o.Cell, value = o.Value })),
+                    JsonSerializer.Serialize(states.Select(c => new { cell = c.Cell, entities = c.Entities, primitives = c.Primitives, box = c.Box })),
+                    request.EntityCount);
+                return TypedResults.Ok(new { version = content.Version, usage = Usage(drawing, otherDrawings + content.Bytes) });
             }
-
-            if (headChanges.Count > 0) await SaveHeadRecordsAsync(s, key, content, headChanges, ct);
-            if ((cellChanges.Count > 0 || states.Count > 0)
-                && await SaveCellsAsync(s, key, content, cellChanges, states, version, streams, ct) is { } refused)
-                return refused;
-
-            if (otherDrawings + content.Bytes > Q.MaxStorageBytes) return StorageQuota();
-            content.Version = version;
-            try
-            {
-                await s.SaveChangesAsync(ct);
-            }
-            catch (ConcurrencyException)
-            {
-                return VersionConflict(await CurrentVersionAsync(key, ct));
-            }
-
-            if (request.EntityCount is { } entities) drawing.EntityCount = entities;
-            drawing.ContentBytes = content.Bytes;
-            Touch(drawing);
-            await session.SaveChangesAsync(ct);
-
-            channels.Publish(key, content.Version, request.Origin, JsonSerializer.Serialize(ops.Select(o => new { op = o.Op, handle = o.Handle, cell = o.Cell, value = o.Value })));
-            return TypedResults.Ok(new { version = content.Version, usage = Usage(drawing, otherDrawings + content.Bytes) });
         }
         finally
         {
             foreach (var stream in streams) await stream.DisposeAsync();
         }
     }
+
+    // ---------------------------------------------------------------- the rasters after a save (D33, §5.36)
+
+    /// <summary>
+    /// Stores a raster the editor drew again after a save (D33, §5.36): its two images, joined in the body, colour first.
+    /// It is taken at the content version it was drawn at, never at one the content hasn't reached and never over a raster
+    /// drawn at a newer one (409). Its bytes count to the drawing's, in the content document, so a save that loaded the
+    /// content before it retries (see <see cref="ApplyAsync"/>).
+    /// </summary>
+    public async Task<IResult> PutRasterAsync(string key, string generation, string raster, RasterPut put, Stream body, CancellationToken ct)
+    {
+        var (drawing, error) = await LoadOwnedAsync(key, ct);
+        if (drawing is null) return error!;
+        if (!GenerationName().IsMatch(generation)) return TypedResults.NotFound();
+        if (!RasterName().IsMatch(raster)) return Problem(400, "raster.name", "A raster is named {owner}:{level}:{ix}:{iy}.");
+        if (put.Version is not { } version || version < 1) return Problem(400, "raster.version", "A raster states the content version it was drawn at.");
+        if (put.Count is not { } count || count < 0) return Problem(400, "raster.count", "A raster states its count.");
+        if (put.Type is not ({ } type and ("image/webp" or "image/png"))) return Problem(400, "raster.type", "A raster's images are image/webp or image/png.");
+        var bytes = await ReadAtMostAsync(body, DrawingUploadHandler.MaxRasterBytes, ct);
+        if (bytes is null) return Problem(400, "raster.size", $"A raster is at most {DrawingUploadHandler.MaxRasterBytes} bytes.");
+        if (put.ColourBytes is not { } colourBytes || colourBytes <= 0 || colourBytes >= bytes.Length)
+            return Problem(400, "raster.colourBytes", "A raster states where its colour image ends and its layer image starts.");
+        var colour = bytes[..(int)colourBytes];
+        var layer = bytes[(int)colourBytes..];
+        if (!DrawingUploadHandler.IsImage(colour, type) || !DrawingUploadHandler.IsImage(layer, type))
+            return Problem(400, "raster.image", $"A raster's images are {type}, as it says.");
+
+        var otherDrawings = await StorageBytesAsync(drawing.CreatedBy!, ct) - drawing.ContentBytes;
+        using var s = store.OpenAsyncSession();
+        s.Advanced.OptimisticConcurrencyMode = OptimisticConcurrencyMode.Writes;
+        var content = await s.LoadAsync<DrawingContent>(ContentId(key), ct);
+        if (content is null || content.Generation != generation) return TypedResults.NotFound();
+        if (version > content.Version) return VersionConflict(content.Version);
+        var id = RasterId(key, generation, raster);
+        var stored = await s.LoadAsync<DrawingRaster>(id, ct);
+        if (stored is not null && stored.Version > version) return RasterConflict(stored.Version);
+        if (stored is null)
+        {
+            stored = new DrawingRaster
+            {
+                Id = id,
+                DrawingId = drawing.Id!,
+                Generation = generation,
+                Raster = raster,
+            };
+            await s.StoreAsync(stored, id, ct);
+            content.Rasters++;
+        }
+        else
+        {
+            content.Bytes -= stored.ColourBytes + stored.LayerBytes;
+        }
+        content.Bytes += colour.Length + layer.Length;
+        if (otherDrawings + content.Bytes > Q.MaxStorageBytes) return StorageQuota();
+        stored.Count = count;
+        stored.Type = type;
+        stored.ColourBytes = colour.Length;
+        stored.LayerBytes = layer.Length;
+        stored.Version = version;
+        using var colourStream = new MemoryStream(colour);
+        using var layerStream = new MemoryStream(layer);
+        s.Advanced.Attachments.Store(id, DrawingRaster.ColourAttachment, colourStream, type);
+        s.Advanced.Attachments.Store(id, DrawingRaster.LayerAttachment, layerStream, type);
+        try
+        {
+            await s.SaveChangesAsync(ct);
+        }
+        catch (ConcurrencyException)
+        {
+            return VersionConflict(await CurrentVersionAsync(key, ct));
+        }
+        drawing.ContentBytes = content.Bytes;
+        await session.SaveChangesAsync(ct);
+        channels.PublishRaster(key, raster, version, type);
+        return TypedResults.Ok(new { version, usage = Usage(drawing, otherDrawings + content.Bytes) });
+    }
+
+    /// <summary>
+    /// Removes a raster whose node fell to T or under after a save (D33, §5.36), as of the content version
+    /// <paramref name="version"/>: never one drawn at a newer version (409). A raster that is gone already answers 204.
+    /// </summary>
+    public async Task<IResult> DeleteRasterAsync(string key, string generation, string raster, long? version, CancellationToken ct)
+    {
+        var (drawing, error) = await LoadOwnedAsync(key, ct);
+        if (drawing is null) return error!;
+        if (!GenerationName().IsMatch(generation)) return TypedResults.NotFound();
+        if (!RasterName().IsMatch(raster)) return Problem(400, "raster.name", "A raster is named {owner}:{level}:{ix}:{iy}.");
+        if (version is not { } at || at < 1) return Problem(400, "raster.version", "A raster's removal states the content version it is of.");
+
+        using var s = store.OpenAsyncSession();
+        s.Advanced.OptimisticConcurrencyMode = OptimisticConcurrencyMode.Writes;
+        var content = await s.LoadAsync<DrawingContent>(ContentId(key), ct);
+        if (content is null || content.Generation != generation) return TypedResults.NotFound();
+        if (at > content.Version) return VersionConflict(content.Version);
+        var stored = await s.LoadAsync<DrawingRaster>(RasterId(key, generation, raster), ct);
+        if (stored is null) return TypedResults.NoContent();
+        if (stored.Version > at) return RasterConflict(stored.Version);
+        s.Delete(stored);
+        content.Rasters--;
+        content.Bytes -= stored.ColourBytes + stored.LayerBytes;
+        try
+        {
+            await s.SaveChangesAsync(ct);
+        }
+        catch (ConcurrencyException)
+        {
+            return VersionConflict(await CurrentVersionAsync(key, ct));
+        }
+        drawing.ContentBytes = content.Bytes;
+        await session.SaveChangesAsync(ct);
+        return TypedResults.NoContent();
+    }
+
+    private static IResult RasterConflict(long version)
+        => TypedResults.Json(new { code = "raster.version", message = "This raster was drawn again at a newer version.", version }, statusCode: 409);
+
+    /// <summary>The body's bytes, or null when it holds more than <paramref name="limit"/>.</summary>
+    private static async Task<byte[]?> ReadAtMostAsync(Stream body, long limit, CancellationToken ct)
+    {
+        using var buffer = new MemoryStream();
+        var chunk = new byte[81920];
+        int read;
+        while ((read = await body.ReadAsync(chunk, ct)) > 0)
+        {
+            if (buffer.Length + read > limit) return null;
+            buffer.Write(chunk, 0, read);
+        }
+        return buffer.ToArray();
+    }
+
+    // ---------------------------------------------------------------- the editing lease (D4, §5.36)
+
+    /// <summary>Takes or renews the lease for the caller's tab: 200 with its expiry, or 409 <c>lease</c> with the holder's.</summary>
+    public async Task<IResult> TakeLeaseAsync(string key, LeaseRequest request, CancellationToken ct)
+    {
+        var (drawing, error) = await LoadOwnedAsync(key, ct);
+        if (drawing is null) return error!;
+        if (InvalidOrigin(request.Origin) is { } invalid) return invalid;
+        return LeaseResult(leases.Take(key, request.Origin!));
+    }
+
+    /// <summary>Lets the caller's tab's lease go, and tells the drawing's other tabs: 204.</summary>
+    public async Task<IResult> ReleaseLeaseAsync(string key, LeaseRequest request, CancellationToken ct)
+    {
+        var (drawing, error) = await LoadOwnedAsync(key, ct);
+        if (drawing is null) return error!;
+        if (InvalidOrigin(request.Origin) is { } invalid) return invalid;
+        if (leases.Release(key, request.Origin!)) channels.PublishLease(key, "released", request.Origin);
+        return TypedResults.NoContent();
+    }
+
+    /// <summary>
+    /// Asks for the lease: a free one is taken (200). One another tab holds is asked of its holder on the live channel
+    /// (202, with the holder's expiry); the holder's page asks its user and lets it go.
+    /// </summary>
+    public async Task<IResult> RequestLeaseAsync(string key, LeaseRequest request, CancellationToken ct)
+    {
+        var (drawing, error) = await LoadOwnedAsync(key, ct);
+        if (drawing is null) return error!;
+        if (InvalidOrigin(request.Origin) is { } invalid) return invalid;
+        var state = leases.Take(key, request.Origin!);
+        if (state.Held) return LeaseResult(state);
+        channels.PublishLease(key, "request", request.Origin);
+        return TypedResults.Json(new { held = false, expires = state.Expires }, statusCode: 202);
+    }
+
+    private static IResult? InvalidOrigin(string? origin)
+        => origin is { Length: > 0 and <= 64 } ? null : Problem(400, "lease.origin", "A lease names its tab in at most 64 characters.");
+
+    private static IResult LeaseResult(LeaseState state) => state.Held
+        ? TypedResults.Ok(new { held = true, expires = state.Expires })
+        : TypedResults.Json(new { code = "lease", message = LeaseHeldMessage, held = false, expires = state.Expires }, statusCode: 409);
+
+    private const string LeaseHeldMessage = "The drawing is open for editing in another tab or on another device.";
 
     /// <summary>The head records a save changes, chunk by chunk, splitting the chunks deeper when one outgrows the split size.</summary>
     private async Task SaveHeadRecordsAsync(IAsyncDocumentSession s, string key, DrawingContent content, Dictionary<string, Dictionary<string, JsonElement?>> changes, CancellationToken ct)
@@ -769,14 +975,16 @@ public sealed partial class DrawingService
     }
 
     /// <summary>
-    /// What <paramref name="ownerId"/>'s drawings store. <paramref name="fresh"/> waits for the index, so a save a moment
-    /// ago counts; a quota's refusal asks for it, as the drawing count does.
+    /// What <paramref name="ownerId"/>'s drawings and their snapshots' frozen content store (§5.44): one row of
+    /// <see cref="Storage_ByOwner"/>. <paramref name="fresh"/> waits for the index, so a save a moment ago counts; a
+    /// quota's refusal asks for it, as the drawing count does.
     /// </summary>
     internal async Task<long> StorageBytesAsync(string ownerId, CancellationToken ct, bool fresh = false)
     {
-        var query = session.Query<Drawing>();
+        var query = session.Query<StorageByOwner, Storage_ByOwner>();
         if (fresh) query = query.Customize(x => x.WaitForNonStaleResults());
-        return (await query.Where(d => d.CreatedBy == ownerId).Select(d => d.ContentBytes).ToListAsync(ct)).Sum();
+        var row = await query.Where(r => r.OwnerId == ownerId).FirstOrDefaultAsync(ct);
+        return row?.Bytes ?? 0;
     }
 
     internal void Touch(Drawing drawing)

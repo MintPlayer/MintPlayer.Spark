@@ -408,6 +408,33 @@ export class PartialDocument {
     for (const [table, joined] of joining) table.sorters = merge(table.sorters, joined, placeOf);
   }
 
+  /**
+   * Records decoded into objects of their own, outside the document (§5.37): what a transform changes, or copies. A
+   * reference among them resolves to its copy, any other to the document's object (a stub where it hasn't loaded, which
+   * the document does not keep). With `handles`, each takes its new handle by its old one: a copy that needs its own.
+   * The objects come in the records' order.
+   */
+  detached(records: readonly (readonly [string, RecordObject])[], handles?: ReadonlyMap<string, number>): CadObject[] {
+    const own = new Map<string, CadObject>();
+    const objects: [CadObject, RecordObject][] = [];
+    for (const [key, record] of records) {
+      const stored = storedClassNamed(record.$t);
+      if (!stored.isObject) throw new Error(`Record ${key} is a ${stored.name}, which has no handle.`);
+      const object = stored.create() as CadObject;
+      object.handle = handles?.get(key) ?? parseInt(key, 16);
+      own.set(key, object);
+      objects.push([object, record]);
+    }
+    const document = this.objects;
+    const lookup = {
+      get: (key: string) => own.get(key) ?? document.get(key),
+      set: (key: string, object: CadObject) => own.set(key, object),
+    } as unknown as Map<string, CadObject>;
+    const decoding = new Decoding(lookup, new Set());
+    for (const [object, record] of objects) decoding.fill(object, record, true);
+    return objects.map(([object]) => object);
+  }
+
   /** Whether the handle's record has loaded. */
   isLoaded(handle: string): boolean {
     return this.objects.has(handle) && !this.stubs.has(handle);
@@ -426,6 +453,33 @@ export class PartialDocument {
   /** A handle that is referred to but hasn't loaded, if there is one. */
   stubbed(): string | undefined {
     return this.stubs.values().next().value;
+  }
+
+  /**
+   * Forgets records (an edit's remove, D12, PRD §5.33): each object goes, and an entity leaves its block record's list
+   * and draw order. A reference another loaded object holds keeps the removed object: the command removes what refers to
+   * it too. Loading the handle again makes a new object.
+   */
+  remove(handles: Iterable<string>): void {
+    const leaving = new Map<BlockRecord, Set<CadObject>>();
+    for (const key of handles) {
+      const object = this.objects.get(key);
+      if (object === undefined) continue;
+      this.objects.delete(key);
+      this.stubs.delete(key);
+      const block = object.owner;
+      if (object instanceof Entity && block instanceof BlockRecord) {
+        this.places.delete(object);
+        let left = leaving.get(block);
+        if (left === undefined) leaving.set(block, (left = new Set()));
+        left.add(object);
+      }
+    }
+    for (const [block, left] of leaving) {
+      block.entities = block.entities.filter((entity) => !left.has(entity));
+      const table = drawOrderOf(block);
+      if (table !== null) table.sorters = table.sorters.filter((sorter) => !left.has(sorter.entity));
+    }
   }
 }
 
@@ -462,8 +516,8 @@ export function storedClassName(object: object): string {
   return storedClassOf(object).name;
 }
 
-// The handle a stored reference holds, if the value is one.
-function referenceKey(value: RecordValue | undefined): string | undefined {
+/** The handle a stored reference holds, if the value is one. */
+export function referenceKey(value: RecordValue | undefined): string | undefined {
   if (value === null || value === undefined || typeof value !== 'object' || Array.isArray(value)) return undefined;
   const key = value['$h'];
   return typeof key === 'string' ? key : undefined;

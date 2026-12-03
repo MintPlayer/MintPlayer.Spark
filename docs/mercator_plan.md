@@ -1076,9 +1076,242 @@ on master: #730 (Stage 0), then #732 (Stage 1); a later stage joins it on top (P
     §5.30).
   - The progress-reporting item is ticked: the drawing list's upload shows the phases through
     `SparkFileTaskDialogService`.
+- **2026-12-03, Stage 2 begins: S8, geometry robustness (PRD §5.32):**
+  - Stage 2 is branch `feat/mercator-stage-2`, off Stage 1's (D2, the stack #737).
+  - The kernel is in `mercator-core`: `curves.ts` (segments), `intersect.ts`, `offset.ts`, and `modify.ts` (trim,
+    extend, fillet).
+  - The corpus is 65 tests at Lambert coordinates, all green. It covers collinear overlaps, tangent arcs,
+    zero-length segments, self-intersecting offsets, nearly parallel lines, and 11 offsets against Clipper2 at 0.1 mm.
+  - Measured against Clipper2:
+    - the same loops;
+    - within 0.117 mm both ways;
+    - areas within 7.5·10⁻⁴ m²;
+    - 8–20 vertices against 318–1 890;
+    - 0.12–0.62 ms against 0.22–1.9 ms.
+  - Decided:
+    - one tolerance (10⁻⁶ units) in local coordinates, no exact predicates;
+    - Clipper2 (`clipper2-ts` 3.0.0, BSL-1.0) for area booleans and hatch islands only, a dev dependency until then.
+  - Not red first: written with its corpus; the first run's two failures were test mistakes.
+  - Also fixed: §5.31's commit (`19251d481`) had dropped the PRD's "## 6. Scope by stage" heading; it is back.
+- **2026-12-03, Stage 2's order, and M1, the edit foundation (PRD §5.33):**
+  - The order (asked by the owner, "When will we see the tools?"): M1 the edit foundation, M2 the command registry,
+    M3 the drawing tools, M4 saving, M5 the modify tools.
+  - M1 is in the three libraries, with the worker and the page only routing: commands of record operations with their
+    inverses, the history, new handles from HANDSEED at places above everything (2⁴⁰ + handle), and the edit layer
+    (tiles over the rasters, snaps where rasters show).
+  - Tests, all green: 7 in `edits.test.ts`, 3 in `cell-scenes.test.ts` (a new document keeps the edit layer, and an edited
+    record of a cell draws in the edit layer, not its cell) and 1 in `cell-snaps.test.ts`. `records.test.ts` is unchanged
+    and green. The three libraries, the app and the worker type-check.
+  - Red first: the snap test only. The command and builder code came before their tests.
+  - The page's part is checked in the browser with M3's first tool, which draws through the UI. (It came with M2's
+    LINE, below.)
+- **2026-12-03, M2, the command registry (PRD §5.34):**
+  - The registry, typed points and the palette's ranking in `mercator-core`; the command session, LINE and POINT in
+    `mercator-snap`; the page only names the commands and shows the prompts.
+  - Tests: 8 in `commands.test.ts` and 7 in `command-session.test.ts`, red first on their missing modules, then green.
+    The app builds through `nx run @spark-apps/mercator:build` (templates included).
+  - `MercatorDraftingTests` (E2E) green locally on its first run: LINE typed into the command line draws, the canvas
+    shows it, DI snaps to its ends (16.000 m), Undo and Ctrl+Y, Ctrl+K runs POINT, Escape cancels it. It is M1's browser
+    check too, except over a raster.
+  - Also: in the palette and the command line a measuring tool is "Measure: Point", since POINT is "Point" too. A new
+    command cancels the running one before its name is logged.
+- **2026-12-03, M3, the drawing tools (PRD §5.35):**
+  - The constructions in `mercator-core`. TTR is closed form; TTT is Newton's method over the eight sign choices. Both
+    solve relative to the first pick.
+  - The session's new requests, the object pick, the last drawn end and the point constraint in `mercator-snap`.
+  - 17 new commands. The page only derives the translation keys and shows defaults and the highlight.
+  - Tests, each red first: 14 constructions, 5 session, 1 pick, 14 commands. Both libraries' Nx targets pass (core
+    134, snap 50).
+  - The first E2E run failed to compile: my helper returned `ElementHandleBoundingBoxResult`, where a locator gives
+    `LocatorBoundingBoxResult`. After the fix, 2 of 2 green (11 s).
+- **2026-12-03, M4, saving (PRD §5.36):**
+  - M4a, the lease: `DrawingLeases`, its three endpoints, the save's refusal, and the page's bars ("Edit here", the
+    hand-over).
+  - M4b, the save: the cell placement, `EditSaves`, autosave with its status, and another tab's saves applied live.
+  - M4c, the rasters: the redraw after a save, the raster `PUT` and `DELETE`, and the rule against a raster older than
+    its cells.
+  - Server tests: 10 of 10 green in one filtered run (the leases, the save's refusal, the raster endpoints and the
+    route snapshot). The raster test was red first.
+  - Library tests:
+    - red first: `redrawRasters` (3), `TiledView.rasterChanged` (1), `EditSaves.saved` and `cellsOf` (1);
+    - written with their code and never run red: `staleRasters` (2), M4b's placement (3) and saves (5);
+    - the render library's Nx target: `tsc`, then 16 of 17 files green (see the triangulation note below).
+  - The app builds through `nx run @spark-apps/mercator:build`.
+  - E2E (`MercatorDraftingTests`):
+    - The first run: 2 of 3. The hand-over test never saw the holder's prompt, because the live socket refused HTTP/2's
+      `CONNECT` with a 405. The endpoint takes `GET` and `CONNECT` now, as `/spark/live` does.
+    - The second: 3 of 4. The hand-over passed. The new raster test failed on its own key: the route names the document
+      (`d/Drawings%2F{key}`), so it reads the viewer's `data-drawing` now.
+    - The third, the raster test alone: green (11 s). After a save of 6,000 imported lines plus one, the top raster
+      comes back at the save's version, with the new line's pixels in its colour image.
+  - The triangulation note: `scene.test.ts`'s "10,000-vertex boundary … quickly" failed its 1,000 ms bound at 1,053 ms
+    in the Nx run, which I ran beside an E2E run. Measured alone: 48 ms without coverage and 397 ms with v8 coverage,
+    the default configuration's. Its bound mostly measures the instrumentation, about 8× here. M4 doesn't touch it.
+    Left as it is; see Open.
+- **2026-12-03, M5a, selection and ERASE (PRD §5.37):**
+  - The selection (pick, implied window and crossing, Shift, Escape) in `mercator-snap`, both orders through
+    `CommandIo.select`, ERASE and the Delete key; the loaded entity's records from its cell, `eraseCommand`, the
+    changed cells drawn again, loaded records saved to their cells, saves of at most 10,000 operations.
+  - Changed from the design: implied windowing instead of a drag (a drag pans), and the page names each handle's cell.
+  - Library tests red first except two (named in the PRD's Evidence); snap 61, render 162, cad's edit and record files
+    19, all green. The app builds through Nx.
+  - E2E: 3 runs to green. The page asked for snaps only after a frame, and none followed the lease; then a clip lay
+    under the command line's panel. Details in the PRD.
+- **2026-12-03, M5b, the transforms (PRD §5.37):**
+  - `transformEntity` and the similarities in `mercator-cad`, `PartialDocument.detached`, `replaceCommand`,
+    `newEntitiesCommand`; `EditSaves.reshaped`; MOVE, COPY, ROTATE, SCALE and MIRROR with previews; the worker's
+    transform.
+  - Library tests red first, then green; the app builds through Nx after one cast. E2E: the class's other 5 green; the
+    new MOVE/COPY test's Undo now clicks the button (details in the PRD).
+- **The owner's workflow from here (2026-12-03):** sub-agents in git worktrees write the code (Mercator only); the
+  build and the tests run once, after all the code is written and merged into this branch.
+- **2026-12-03, wave 1 of worktree agents (owner's workflow):** M5c, M5d, M6, M7 and M11 run as five agents, each in
+  a worktree from this branch; each writes code and unit tests only. The main thread designs ahead (PRD §5.38–§5.44),
+  merges each branch by cherry-pick, then builds and tests once when all are in.
+  - ⚠️ A worktree may start on **master**, not this branch (M5d's did; its agent reset it to `3fd54e86e`). Check each
+    branch's base (`git merge-base --is-ancestor <base> <branch>`) before taking it.
+  - ⚠️ A worktree has no `node_modules` and no `libs/mercator/cad/src/generated` (gitignored): the agents link the five
+    `mercator-*` packages to the worktree by junctions and generate or copy the twin.
+- **2026-12-03, M5d merged** (`ec155913f`, cherry-picked): `interpolateSpline`, `evaluateSpline`, `splineOutline`,
+  `ellipseOutline` in `mercator-core` (`splines.ts`); the `ellipse` and `spline` drafts in `draftEntity` and
+  `transformDraft`; ELLIPSE (`EL`, Arc, Center) and SPLINE (`SPL`, Close, Undo) with previews through
+  `previewOutlines`; 14 strings. Unit tests: cad +5 and snap +9 red first, core's 9 written with the code (green on
+  their first run). `mercator-cad` now imports `mercator-core` (for `interpolateSpline`; no cycle). Not yet built or
+  E2E-tested (with the wave). Its deviations go into PRD §5.37 at integration:
+  - degree 1 for two fit points, 2 for three;
+  - a closed spline is periodic (n+3 control points, n+7 knots);
+  - the other axis may exceed the first (ratio ≤ 1);
+  - arc angles are measured from +x, not from the first axis;
+  - left out: Rotation, Parameter and Included angle, the spline's tangents;
+  - `flags1.Closed` is unverified.
+  - An existing type error in snap's `command-session.test.ts` (M5a's host mock lacks `modify` and `selection`) is
+    fixed at integration.
+- **2026-12-03, D35 (owner, Q31):** snapshots go into the shared Editor blocks library in this PR (§5.44, M10).
+- **2026-12-03, M5c merged** (`21db5d741` → `7959eae61`, two additive conflicts with M5d: the core import line and
+  `cmdSpline`/`cmdTrim`, both kept). Built and deviations in PRD §5.37 ("Built, M5c and M5d"). Its worktree also
+  started on master.
+- **2026-12-03, M7 merged** (`b68da70ca`, `ca7952d71`, no conflicts; its worktree started on master too). PRD §5.39
+  "Built, M7". M5e started as an agent from `880a26179`, with its own `stretchEntity` instead of M6's `gripEdit`
+  (STRETCH moves the defining points inside the window, which is not a grip edit), and told to write tests red first:
+  M5c's and M7's agents wrote theirs after the code.
+- **2026-12-03, M11 merged** (`6b51726ec` → `b46a7f450`; the page's toolbar conflicted with M7's removal of the old
+  snaps toggle: the Export button kept, the toggle gone; the imports kept all three components). PRD §5.43 "Built,
+  M11". Its worktree started on master too.
+- **2026-12-03, M6 merged** (`913c8f1f8`, `825a45e8b`). Conflicts with M5c, M7 and M11 were all additive and
+  were resolved:
+  - the `Modification` union, the imports, the host's `edgesNear` with `quickSelect`, the worker's modify branches;
+  - the aids' and the grips' clean-up on command end;
+  - the page's dialogs.
+  - M6's own palette line had lost a space, so ours was kept.
+  - M6 re-added the old F3 → `setSnapping` handler, which M7 replaced; it was dropped and only M6's Space branch kept.
+  - Translations were merged by `merge-translations.mjs` in the scratchpad (key union, sorted, format checked;
+    no clashes).
+  - PRD §5.38 "Built, M6". M9 (nodes) started as an agent from `825a45e8b`.
+- **2026-12-03, M10 merged** (`4c4500c48` → `587efa04a`): the icons, the toolbar, the imports and the constructor's
+  effects resolved by union. PRD §5.44 "Built, M10". Its C# has never been compiled.
+- **2026-12-03, M5e merged** (`836958441` → `3d0d5e066`; the worker's import list joined, the translations by the
+  script). PRD §5.40 "Built, M5e". M12 (Stage 2's loose ends, PRD §5.45) designed and started as an agent.
+- **2026-12-03, M8 merged** (`fd741dcb8`, `f218fd56f`; from the oldest base, so the most conflicts). All were
+  resolved by union, with these exceptions:
+  - M8's copy of the old snaps toggle and its `snapping = signal(true)` were dropped (M7 replaced them);
+  - the protocol's `modify` takes `Exclude<Modification, OrganiseChange>`;
+  - the worker's two blocks of new functions (M5c/M6's and M8's) were joined by `join-worker-hunk.mjs`, keeping one
+    `handleKeyOf`.
+  - PRD §5.41 "Built, M8".
+- **2026-12-03, M12 merged** (`a068ba7c5`, no conflicts). PRD §5.45 "Built, M12". The offset at 10⁵ vertices
+  takes 2.5 s; the design aimed under 1 s, so it is open.
+- **2026-12-03, M9 merged** (`2eac14823`, `6646bab4b`). Resolved by union, except that M5e's local `copy` replaced
+  M9's `change.copy`; the worker's function blocks were joined by `join-worker-hunk.mjs … plain`. PRD §5.42 "Built,
+  M9" lists the gaps. **M9b** started as an agent to close them.
+- **2026-12-03, M9b merged** (`e6d02232d` → `cf7d01847`, no conflicts): the LINK mode in the drawing (an XRecord
+  `MERCATOR`, `link-mode.ts`) with the user's default (`MercatorUserSettings`, `GET`/`PUT /api/mercator/settings`); the
+  APPID registered with the first link; DETACHALL over the drawing; Alt at a grip; the linked-vertex marks; the
+  import's stale-link count (in the import-bench lab's JSON only); the bug where a selected neighbour kept its vertex.
+  It differs from the design in two ways: DETACHALL covers layout cells and edit layers, not block cells; the real
+  import UI shows no count. **All of Stage 2's code is now written; the build and the tests run next.**
+- **2026-12-03, the integration (PRD §5.46).** One build and one test pass over everything:
+  - **Build fixes:** three where milestones meet (M8's selection context against M6's quick select and M12's Select
+    All; the Export dialog's dropdown value).
+  - **Rule fix:** quick select's native selects became `<bs-select>`.
+  - **Test files:** two that did not type-check.
+  - **E2E, 4 runs:**
+    - M9's and M6's aliases that repeated their ids made the command registry throw, so no viewer opened. The
+      registry takes such an alias now, and `command-lists.test.ts` guards the lists together.
+    - The E2E base reports the page's errors.
+    - The viewer fails instead of hanging on a dead worker.
+    - M5c's and M5d's promised E2Es were missing and are written. The offset's first version left the drawing's
+      extents, so the reload framed it differently; the index dump and a screenshot showed the save was right.
+  - **Result:** the 14 existing Mercator E2E tests green in one run, and the two new ones each green in their own.
+  - **Pushed** to PR #738, stacked on #732 (the owner's choice). The full pull-request workflow runs on it all the same,
+    E2E included (as on #732).
+  - **CI, run 47103837713:** E2E and the images green; four repository guards red, all Stage 2's (PRD §5.46, "CI on
+    PR #738"). Fixed: EditorHosting in the Mercator Dockerfile, its workflows and `features.json`; its endpoints are
+    generator classes under the app's prefix (`GetPath`); `DeleteRasterEndpoint`'s `version` is a `[QueryParam]`; six
+    components import `BsFormControlDirective`.
+  - **CI, run 47109098089** (`d45eaadf6`): all green, 32 checks.
+- **2026-12-03, the offset at 10⁵ vertices profiled** (PRD §5.47): 98 % of the self-intersection search's pairs were
+  neighbours; `BoxGrid` allocated per cell and per query; `arcOf` ran a dozen times per intersection; `Math.hypot`
+  took an eighth. Fixed without changing a result: a typed-array grid, arcs passed down, `Math.sqrt`. Outward
+  1.45–1.90 s → 0.89–0.93 s cold (0.66–0.71 s warm); vitest 2.5 s → 1.33 s. The five libraries' tests green.
+- **2026-12-03, EditorHosting on `ISparkSession`** (`c45830c5d`, PRD §5.44): no RavenDB reference left in the library.
+- **2026-12-03, Stage 2's last open items** (PRD §5.48), closed:
+  - groups: the dictionary a drawing lacks, erased members, another tab's changes (and its link mode);
+  - the storage total, now one map-reduce row (`Storage_ByOwner`);
+  - live rasters: a raster new to a tab, with `imageType` on the message; the cache owns its version format;
+    the channel push tested.
+  - The groups and raster code is one agent's, in the main checkout. Its per-session cache versions were replaced,
+    since they lost a past session's files.
+  - Two E2E timing faults in the sign-out cache test (runs 47114020299, 47115738906) are fixed in the test.
+- **2026-12-03, #730 made green and the stack rebased** (PRD §6, owner's call: GitHub squashes no stack with a red
+  pull request):
+  - Stage 0's fix is `fbf263640`: Stage 1's service-worker lines, and no npm `test` script while the client has no
+    tests.
+  - `feat/mercator-stage-1` was rebased onto it (two import/navigationUrls conflicts, both sides kept), and its npm
+    script came back at its tip (`a51a50ef4`). Its tree is byte-identical to the old tip `af2c4ae87`.
+  - `feat/mercator-stage-2` was rebased onto that, with no conflicts. Its tree is the old one plus this log and the
+    PRD note.
+  - Both branches were force-pushed with a lease.
+  - Runs: 47124554057 (#730), 47124887690 (#732) and 47124891466 (#738), all green, 22 of 22 jobs each.
+- **2026-12-03, the offset's neighbours that meet only at their joint are passed by** (`joint.ts`, PRD §5.47):
+  - The outputs are bit for bit unchanged.
+  - Cold outward 0.825 → 0.72 s (median), warm 0.695 → 0.47 s.
+  - Core: tsc clean; joint, offset, box-index and intersect tests 61/61.
+- **2026-12-03, flat corners (D36, the owner's call; PRD §5.47):** a round join within the tolerance of its sharp
+  corner is that corner.
+  - The 10⁵ contour's outward offset: 100,000 vertices (was 191,168).
+  - Under vitest 0.58–0.70 s (was 0.88–1.02 s); plain Node cold median 0.43 s.
+  - "Well under a second" holds. Core 65/65 and snap 43/43 on the offset tests; both type-check clean.
+- **2026-12-03:** M10 (snapshots, from `1219efc4b`) and M8 (draw order, groups, isolate, in its own
+  `organise-commands.ts`) started as agents too, while the owner is away for an hour.
+- **2026-12-03, the server steps and the merges:**
+  - §5.31's steps 2–4 were done over SSH (PRD §5.31): the database, the certificate and `.env`.
+  - **GitHub's stack "Squash and merge" can't merge on Spark.** The "merge-queue: restrict updates" ruleset lets
+    only the queue App update master ("Cannot update this protected ref"). The owner unstacked the PRs; each goes
+    through `/queue`.
+  - **#730 merged** at 15:04 (`588ced69f`).
+  - **The App then deleted `feat/mercator-stage-0`, which closed #732.** `DeleteHeadBranchIfEnabledAsync` deletes
+    through the API, and that closes the pull requests based on the branch, where GitHub's own deletion retargets them.
+    Filed as #742.
+  - Recovery:
+    - the branch was pushed back at `fbf263640`;
+    - #732 was reopened and retargeted to master;
+    - #738 was retargeted to master *before* #732's merge, against the same close.
+  - #732 was rebased with `git rebase --onto origin/master fbf263640`: 116 commits, no conflicts. Its tree is
+    `a1f5ec84f`, exactly the `git merge-tree --merge-base fbf263640` simulation. It was force-pushed (`3284238a1`),
+    then `/queue`.
 - **NEXT:**
-  - Stage 1's checklist is complete except the owner's checks and server steps. Next is Stage 2 (2D drafting), which
-    starts with S5, the touch CAD prototype. The owner decides on S5.
+  - Stage 2 is complete but for S5 (the owner's touch prototype).
+  - The merges:
+    - #732 is in the queue, and its merge is mercator.mintplayer.com's first deploy;
+    - then #738: `git rebase --onto origin/master a51a50ef4 feat/mercator-stage-2`, force-push, `/queue`.
+  - The offset at 10⁵ vertices meets "well under a second": 0.58–0.70 s under vitest, 0.43 s cold in plain Node
+    (§5.47, D36).
+  - M8's, M10's and M12's listed gaps are closed (§5.48); M9b listed none. EditorHosting is on Spark's
+    `ISparkSession` now (§5.44), no longer RavenDB's own session.
+  - Open from M4: the triangulation test's time bound runs under coverage on CI's configuration. (Other tabs now
+    learn of a redrawn raster live: M12.)
+  - Stage 1's checklist is complete except the owner's checks and server steps. S5, the touch CAD prototype, is the
+    owner's decision.
   - ~~The browser checks still open: Cancel mid-import, the caches emptied on an account change, the legal pages,
     "Delete account".~~ All four are E2E tests now (`MercatorAccountTests`, PRD §5.30). So are the report's dialog and
     administrator page, and the loupe.
@@ -1492,23 +1725,99 @@ on master: #730 (Stage 0), then #732 (Stage 1); a later stage joins it on top (P
 
 ## Stage 2: 2D drafting (PR 3)
 
+Milestone order (PRD §5.33): M1 the edit foundation, M2 the command registry, M3 the drawing tools, M4 saving, M5 the
+modify tools, then the rest.
+
+- [x] **M1** edit foundation (PRD §5.33, 2026-12-03): operations and their inverses, undo and redo, new handles and
+      places, the edit layer drawn over the rasters, its snaps in the overlay.
+  - [x] `mercator-cad`: `edits.ts` (`Operation`, `Command`, `applyOperations`, `EditHistory`, `HandleSeed`, `Draft`,
+        `draftEntity`, `currentLayer`, `addEntitiesCommand`, `ownersOf`), and `PartialDocument.remove`.
+  - [x] `mercator-render`: the builder's edit layer (`apply`, `editEntities`, `buildEdits`), and the frame's `overlay`
+        sets, drawn after the rasters without the stencil.
+  - [x] `mercator-snap`: `SnapCellSet.setEdits`, the edit layer snapping where rasters show; `MeasureContext.edits`.
+  - [x] The worker's `draw`, `undo` and `redo` and its `edited` answer; the page's `draw()`, `undo()`, `redo()`,
+        Ctrl+Z, Ctrl+Y and Ctrl+Shift+Z, and the edit layers in the model tab, the viewports and paper space.
+  - [x] Seen in the browser: with M2's LINE (`MercatorDraftingTests`): draw, see it, snap to it, undo, redo.
+  - [ ] Over a raster: `line.dxf` is too small for rasters; a dense drawing is the check.
+- [x] **M2** the command registry (D30, PRD §5.34, 2026-12-03): the registry and typed points in `mercator-core`; the
+      command session, LINE and POINT in `mercator-snap`; the toolbar's Draw menu with Undo and Redo, the command line,
+      the Ctrl+K palette, the preview.
+  - [x] `mercator-core`: `CommandRegistry`, `parsePointEntry` (8 tests).
+  - [x] `mercator-snap`: `CommandSession`, `previewOutlines`, LINE and POINT (7 tests).
+  - [x] The page: `CommandLineComponent`, `CommandPaletteComponent`, the Draw menu, Undo and Redo, the registry's page
+        actions (ZE, LA, DI, AA, ID), the preview in the overlay; the strings in EN, FR and NL.
+  - [x] E2E: `MercatorDraftingTests`, green locally.
+- [x] **M3** the drawing tools (PRD §5.35, 2026-12-03): the constructions in `mercator-core`; the session's distance,
+      angle, count, choice and object requests, and the object pick, in `mercator-snap`; PLINE, RECTANG, POLYGON, CIRCLE
+      (2P, 3P, TTR, TTT), ARC (3P, SCE, SER, continuation), XLINE, RAY, PARALLEL, PERPENDICULAR, BISECTOR.
+  - [x] `constructions.ts` (14 tests), the session's requests (5) and the object pick (1), the commands (14).
+  - [x] The page: derived translation keys, 65 strings, defaults in the prompts, the highlight.
+  - [x] E2E: CIRCLE's quadrants and POLYGON's defaults (`MercatorDraftingTests`, 2 of 2 green locally).
+  - [x] Ellipse and spline: M5d (below).
+- [x] **M4** saving (PRD §5.36, 2026-12-03): M4a the lease, M4b the save, M4c the rasters after a save.
+  - [x] M4a: `DrawingLeases`, take, renew, release and request; the save refuses a tab without the lease; the page's
+        read-only bar and "Edit here".
+  - [x] M4b: the cell placement in `cells.ts`; the worker's unsaved operations, cell states and version; autosave and
+        its status; the live channel applied in other tabs.
+  - [x] M4c: the rasters redrawn over a save, the raster endpoints, and the viewer's rule against a raster older than
+        its cells.
+  - [x] E2E: `MercatorDraftingTests`, 4 of 4 green locally (the hand-over and the redraw are new).
+  - [x] Other tabs heard of a redrawn raster only at their next open (PRD §5.36, Open): live on the drawing's channel
+        since M12 (PRD §5.45, `raster { name, version }`).
+- [x] **M5** selection and the modify tools (PRD §5.37):
+  - [x] M5a: selection (pick, window, crossing, Shift, Escape), both orders, `CommandIo.select`, ERASE and the Delete
+        key; the handle-to-cell map, the changed cells drawn again, loaded records saved to their cells, saves of at
+        most 10,000 operations.
+  - [x] M5b: `similarityParts` and `transformEntity` (readable mirrored text, the refused types by name),
+        `PartialDocument.detached`, `replaceCommand` and `newEntitiesCommand`; MOVE, COPY, ROTATE, SCALE, MIRROR with
+        previews from `CommandIo.outlines`; the worker's transform, the moved entity measured again
+        (`EditSaves.reshaped`: old and new boxes); an E2E of MOVE and its undo.
+  - [x] M5c: OFFSET, TRIM, EXTEND, FILLET, BREAK, JOIN, EXPLODE on the kernel (PRD §5.37, M5c's design):
+        `kernel-edits.ts` in `mercator-snap` (`entityPolyline`, `polylineEntities`, the ops), `{ kind: 'kernel' }`,
+        the worker's part, `edited.said`, the commands; the E2E
+        `A_line_is_trimmed_and_another_offset_saved_and_undone` (green, PRD §5.46).
+  - [x] M5d: ELLIPSE and SPLINE (PRD §5.37, M5d's design): the drafts, `interpolateSpline` in `mercator-core`, the
+        commands and their previews; the E2E `An_ellipse_and_a_spline_are_drawn_saved_and_opened_again` (green).
+
 - [ ] **S5** touch CAD UX prototype; the owner decides.
-- [ ] **S8** geometry robustness corpus.
-- [ ] Drawing tools, including tangent arcs and the parallel line through a point.
-- [ ] Modify tools.
-- [ ] Grips, properties panel, quick select, match properties.
-- [ ] Full object snaps, polar tracking, ortho, object-snap tracking, grid.
-- [ ] Command registry (D30): task toolbar, command line with aliases and dynamic input, Ctrl+K palette, both
-      selection orders.
-- [ ] Undo and redo (D12).
-- [ ] Nodes (D11): linked/free mode toggle, Alt override, Detach, Connect coincident vertices, Detach all.
-- [ ] Save as operations, lease across one user's tabs and devices (D4), snapshots.
-  - [ ] The rasters after a save (D33, from S16, PRD §5.16):
+- [x] **S8** geometry robustness corpus (PRD §5.32, 2026-12-03): `curves`, `intersect`, `offset` and `modify` in
+      `mercator-core`, 65 corpus tests at Lambert coordinates, agreeing with Clipper2 to 0.117 mm on 11 offsets.
+  - [x] Decided: our kernel does intersection, offset, trim, extend and fillet with arcs kept; Clipper2 keeps area
+        booleans and hatch islands (a dev dependency until then); one tolerance, 10⁻⁶ units, in local coordinates, no
+        exact predicates.
+  - [x] The box index for the offset's self-intersection search (long contour lines): M12 (PRD §5.45). 10⁵ vertices
+        took 2.5 s then. The joint test and the flat corners (D36, PRD §5.47) bring it to 0.58–0.70 s under vitest and
+        0.43 s cold in plain Node, so the design's "under a second" holds.
+- [x] Drawing tools, including tangent arcs and the parallel line through a point: M3, and M5d's ellipse and spline.
+- [x] Modify tools: M5a–M5d, then **M5e** (PRD §5.40): ARRAY (not associative), CHAMFER, STRETCH, LENGTHEN, REVERSE,
+      ALIGN, DIVIDE, MEASURE, OVERKILL.
+- [x] **M8** draw order, groups, hide and isolate (PRD §5.41): DRAWORDER and TEXTTOFRONT by places, `ACAD_GROUP`
+      groups with group selection, HIDEOBJECTS/ISOLATEOBJECTS as a session view state.
+- [x] **M6** grips, properties panel, quick select, match properties (PRD §5.38): `grips.ts` (`entityGrips`,
+      `gripEdit`), `properties.ts` (`selectionProperties`, `applyProperties`, `matchesQuery`), the worker's `grips` and
+      `properties` requests and modifications, the hot grip's modes, the panel, the QSELECT dialog, MATCHPROP.
+- [x] **M7** full object snaps, polar tracking, ortho, object-snap tracking, grid, dynamic input (PRD §5.39):
+      `tracking.ts`, the status bar's toggles and their settings, one-off snaps, the overlay's tracking lines, DYN.
+- [x] Command registry (D30): task toolbar, command line with aliases and dynamic input, Ctrl+K palette, both
+      selection orders: M2 (the registry, the command line, the palette), M5 (the selection orders), M7 (dynamic
+      input).
+- [x] Undo and redo (D12): M1 (PRD §5.33), with the toolbar's buttons in M2.
+- [x] **M9** and **M9b** nodes (D11, PRD §5.42): `MERCATOR` xdata links, the cell chain at a node's point, linked mode
+      in the drawing tools with Alt, node moves through grips, links kept by position through transforms and the
+      kernel's tools, DETACH, CONNECT, DETACHALL, CHECKNODES, the LINK toggle in the drawing and the user's default.
+- [x] Save as operations, lease across one user's tabs and devices (D4), snapshots. M4 built the save and the lease;
+      snapshots are **M10** (D35, PRD §5.44): `MintPlayer.Spark.EditorHosting` (snapshots, endpoints, access and quota
+      interfaces, restore after an automatic snapshot), Mercator's frozen generations, the Snapshots dialog.
+  - [x] The rasters after a save (D33, from S16, PRD §5.16), M4c:
     - the editor redraws the rasters over what changed, at the entities' old and new boxes, and their ancestors;
     - a node that fell to T or under loses its raster, and one that rose over T gains one;
     - the server takes them at the content's version, never over a newer one, and the viewer never shows a raster
       older than its cells.
-- [ ] DWG and DXF export in the browser, through our library (D9).
+- [x] **M12** Stage 2's loose ends (PRD §5.45): Select All (Ctrl+A, `ALL`), live raster updates on the live
+      channel, the offset's box index, older cell versions dropped from the cache.
+- [x] **M11** DWG and DXF export in the browser, through our library (D9, PRD §5.43): the Export dialog, writing to
+      disk as it goes, any size by writing the cells in turn.
+- [x] **The integration** (PRD §5.46): every milestone merged, then built and tested once; PR #738, stacked on #732.
 
 ## Stage 3: surveying and coordinates (PR 4; before annotation, grill Q10)
 

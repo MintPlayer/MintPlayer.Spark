@@ -223,6 +223,8 @@ and must be checked before anything depends on them.
 | D32 | **Mercator's model is the CAD library's model, and the Mercator format is its records.**<ul><li>**The editor holds the library's `CadDocument`** (its TypeScript build): every entity, table entry, block and object the library reads, typed. What the library doesn't model stays an opaque record with its source format and version (§5.7). Render, snaps, measuring and editing work on the library's classes. `libs/mercator/core` keeps what isn't CAD (CRS, angles, geometry, transforms); its hand-written `model.ts`, `ops.ts` and `synthetic.ts` go, and so do whatever depends on them.</li><li>**Records.** Every object with a handle is one JSON record: its type, its handle and its members. A reference to another object is stored as that object's handle. The document's header and version go in the head document.<ul><li>`libs/mercator/cad` writes and reads the records by reflection over its generated classes. Every member is therefore kept, with no per-type code, and a member added to the library is stored at once.</li><li>This code is TypeScript only: the server never parses records, and the C# build serves the conformance tests and file conversion.</li></ul></li><li>**Schema.** The head document records a schema number.<ul><li>A golden lists every type's stored members, so a change to the library's members fails a test until the golden is regenerated.</li><li>A rename or removal comes with a migration that upgrades older records on load.</li></ul></li><li>**Ids are handles.** An object's stable id (§3) is its handle: unique per drawing and kept by DWG and DXF. A new object takes the next handle from the header's HANDSEED, which is safe under the edit lease (D4). The server chunks records by the leading hex digits of a hash of the handle, so the spread stays as even as D13's random ids, and it never needs to know the types.</li><li>**Import** reads a file into a `CadDocument` in a Web Worker and uploads its records as one gzip'd replace (D13). **Export** writes the `CadDocument` with the library's writers, and an export into the source format and version keeps the opaque records (D9).</li><li>*Revised by D33 (2026-12-02):* the editor holds the head and the loaded cells, not every entity. Import and export stream, and the hash chunks hold the head only. A block record's entity list isn't stored: each entity carries its owner and an order key. A reference that can lead out of its cell carries its target's type. The record quota is gone.</li><li>**Proof:** the twins, the S4 corpus and the real-survey corpus go from document to records to document. The DWG and DXF files written from both must be byte-identical.</li><li>**As built (§5.9):** the proof passes on all of them. An object without a handle (some sub-objects have none in the formats) is stored in place, inside the one object that holds it. The chunk hash is FNV-1a with MurmurHash3's finalizer, and the quota counts records.</li></ul> | Owner, 2026-12-02: "Mercator's model needs to be modified/adjusted so that it can hold all relevant information. You don't need to look after backward compatibility." Asked about its shape: "you don't need to look after any form of compatibility whatsoever. Everything can be done from scratch, as long as it's done properly and doesn't choke us in the future on incompatibilities." The shape is mine. Rejected:<ul><li>keeping the original file with each entity's handle (my first recommendation): it doubles storage, and the model still couldn't hold an edit to what it doesn't model;</li><li>opaque DXF groups beside the hand-written model: DWG-only data is lost, and there are two models;</li><li>growing `model.ts` by hand: a second model of some 40 entity types, kept in step with the library forever, with two mappings per type;</li><li>the DXF group stream as the record format: DXF refers to a layer or style by name, so renaming one would rewrite every entity that uses it;</li><li>a per-type JSON serializer in `.pg`: a third writer/reader pair the size of the DXF one, for a C# parity that nothing needs.</li></ul> |
 | D33 | **Drawings of any size: no drawing is capped, and memory follows the view, not the drawing.**<ul><li>**Nothing caps a drawing:** not its entities, its records, its file size or any one part of it. What stays is per user (D29: drawings, and storage counted compressed), the server's free-disk guard, and per-request sizes, which a large drawing spreads over more requests.</li><li>**Memory is bounded by the view:** in the browser for import, opening, viewing, editing and export, on desktop and on a phone, and on the server for every request. The time to a drawing's first frame doesn't grow with its size. Import and export grow linearly.</li><li>**Cells.** The entities of each block record (model space, each layout, each block definition) live in the cells of a loose quadtree over a fixed grid in drawing units.<ul><li>A node at level ℓ covers 2^ℓ units from a multiple of 2^ℓ, so a cell's key needs no extents and an import knows it at once.</li><li>An entity sits in the deepest node whose bounds, grown by half the node on each side, hold its box. A node splits past C = 4,096 entities or 2 MB of records (S15, §5.11).</li><li>A block whose records fit in 64 KB has no tree: small blocks are packed, in definition order, into pack cells of up to 1 MB (S15).</li><li>What an entity owns goes with it: its extension dictionary and what that holds, an INSERT's attributes, a POLYLINE's vertices, an IMAGE's reactor.</li><li>Everything else is the **head**: the header, classes, tables, block records, layouts, dictionaries and styles. It is chunked by the handle's hash (D32) and loaded whole. S15 measures how much of it is per entity (a dimension's anonymous block, say).</li><li>A block record no longer lists its entities. Each entity carries its owner and an order key, and a load rebuilds each list from what is loaded, in order. <em>Added 2026-12-02 (mine, from the corpus, §5.15):</em> a block record's draw order likewise; each entity it names carries its sorter.</li><li>A reference that can lead out of the head and the cell carries its target's type, `{ $h, $t }`. A partial document then holds a typed stub, filled in place when its cell loads.</li><li>A cell is stored gzip'd, as an attachment of its own document, with a version. An index lists the nodes with their counts, boxes and versions.</li></ul></li><li>**Rasters.** A node whose subtree draws more than T primitives (S16) has a stored raster of it, 256 px square. The browser draws it with the renderer itself (D16), in a worker on an OffscreenCanvas.<ul><li>A raster is two images: colour with coverage, and each pixel's layer with a ByLayer flag. The shader hides a layer that is off or frozen and recolours a ByLayer pixel, so the layers panel works on rasters too.</li><li>Only the topmost layer survives in a pixel: a hidden line leaves a one-pixel gap where it crossed a shown one.</li><li>A raster over at most R primitives is drawn from the vectors, and a bigger one is its four children's, scaled down: each 2×2 block's four pixels laid over each other, so a line keeps its one pixel. A point symbol comes out at half its size.</li><li>A cell is drawn into every square it comes within a few pixels of, so a point symbol on a seam shows on both sides.</li><li>Counts are primitives, what a frame draws: segments, arcs, points, glyphs and fill vertices. The import counts them in the walk that takes each entity's box, and an INSERT adds its block's. <em>Amended 2026-12-02 (mine, S16 measured, §5.16):</em> counted in entities, the corpus's DWG drew 18.1 primitives per entity and its DXF 1.0.</li><li>Stored as lossless WebP, or PNG where the browser writes no WebP: the colour unpremultiplied, back within one level; the layer image exact.</li><li>The import draws them all. After a save, the editor redraws those over what changed, and their ancestors.</li></ul></li><li>**Viewing.** The tiles of a view come from the level whose raster pixel matches the screen's.<ul><li>A tile over more than T entities shows its raster, and any other its vectors, loaded from the cells that reach it. A frame draws at most T entities per tile in view, whatever the drawing's size.</li><li>Snapping, picking and editing work on the loaded cells. The editor holds a partial `CadDocument`: the head and the loaded cells (D32 revised).</li><li>The cache (D5) holds cells and rasters by key and version, within a budget, in the browser's private file system (OPFS).</li></ul></li><li>**The import streams** (D13 and D32 revised).<ul><li>The worker reads the file in slices (`FileReaderSync` on `Blob.slice`): a DXF front to back, a DWG through its object map. The library's readers take a slice source, and their positions are 53-bit, so a file can pass 2 GiB.</li><li>The head is built in memory. Entities are encoded as they are read, with their boxes, into a spool in OPFS. The tree is built from the spool, then the rasters from the cells, and then everything is uploaded.</li><li>The import reads in two passes (§5.13). The head pass builds everything but the entities: a DXF's are passed over, and a DWG's are read and let go. Each entity is noted by class and handle, in 5 bytes. The entities pass then builds each entity against the head, encodes it with what it owns, and lets it go. A reference to another entity is a typed stub. An object that names an entity as its owner belongs to the entity's stub until the entity is built. <em>Revised 2026-12-02 (mine, from S14):</em> this replaces stubs for objects read later plus a table of 4 bytes per handle. The DXF's OBJECTS section comes after its entities, so one pass would have built entities against a head without its objects.</li><li>The upload is a session: the head, the index, each cell and each raster in its own request, retried on failure. A commit then swaps the content in one step. The server stores each part as it arrives and holds no import in memory.</li></ul></li><li>**Export streams too** (Stage 2): the writers take the head and then the cells one at a time, and a DWG's handle map grows by 8 bytes per object. How the draw order crosses cells is decided there.</li></ul> | Owner, 2026-12-02. The import gate (§5.10) refused a real 818 MB survey DXF, 6.85M entities, at D29's 1M. The owner: "drawing size should actually not become a hard-limit for us. Isn't there a way to resolve this problem?", "and open drawings no matter what size they are?", then "the user should be able to upload and view large drawings too. the rendered data can be rasterized to only render the data that's actually on the viewport. But capping the drawing size is a no-go". Asked, the owner chose out-of-core over the whole document in memory (Q29) and compressed storage with no cap per drawing (Q30). The shape is mine; S14–S17 measure it. Rejected:<ul><li>raising the caps (V8 gives a worker at most 4 GB of heap [U], and the 818 MB DXF peaked at 2.7 GB; a phone holds far less);</li><li>rasters made on the server (a second renderer, in .NET, kept in step with the browser's);</li><li>large files parsed on the server by the C# build (D9 keeps DWG and DXF out of the server, and its memory would grow with the file);</li><li>vector tiles simplified per level (every entity type needs its own simplification, and a dense area still overflows the frame);</li><li>the handle-hash chunks for entities too (a view would read every chunk).</li></ul> |
 | D34 | **Uploads go through Spark's upload sessions, and every long step reports its progress.**<ul><li>**The generic half of D33's upload session is Spark's**, not Mercator's. `MintPlayer.Spark.Files` gets upload sessions as an opt-in feature (`spark.AddUploadSessions(…)`), and `@mintplayer/ng-spark/files` gets their client. Registering sessions doesn't bring in the file attributes' scanner requirement.</li><li>**The library** owns the session: it is bound to its user and to a kind, which names the app's handler. Its parts arrive in multipart batches, each part streamed to the handler; then come a commit or an abort. A sweeper aborts an idle session through the handler, and every request has a size limit.</li><li>**The client** batches the parts up to a target size and sends a few batches at once. It retries a batch that failed or was throttled (`429`, `Retry-After`), since a part is idempotent, and it reports the bytes and parts sent.</li><li>**The app implements a handler:** what a part is and what the commit does. For Mercator, a part is a cell or a batch of head chunks, and the commit is D33's swap to the new generation.</li><li>**Progress:** an import reports each phase as it goes. These are reading (the file's bytes, both passes), the cells (entries placed), the upload (bytes sent) and the commit. A progress model and a component that shows the phases are in `@mintplayer/ng-spark/files`, so any long upload shows its phases the same way. S17's loading of cells reports through the same model.</li></ul> | Owner, 2026-12-02: "Can we also include progress-reporting into the plan? Try to ship as much generic code as possible into the libraries (Spark core or a new file-uploads specific library)". Asked where the sessions go, the owner chose to extend `MintPlayer.Spark.Files` over a new package or Spark's core. It already is the file-uploads library: prepare, send and commit, magic-byte sniffing, the stores, and the client's upload progress. |
+| D35 | **Snapshots go into the shared Editor blocks library, built in Stage 2's pull request** (changes D28's "own PR from master" for this block).<ul><li>The library holds the generic part: the snapshot documents, their endpoints and access, the restore flow and the quota. The app plugs in its content through an interface: capture, restore and delete.</li><li>Iconic's editor is built on it later; `ProjectService.cs` on `feat/iconic` is the reference for the behaviour.</li><li>D28's other blocks (attachments, quotas, share tokens and Remix, report and takedown, the client package) join the library in the stage that needs them.</li></ul>Design: §5.44. | Owner, Q31 (2026-12-03): "Shared library, but simply in this pull-request - IconEditor doesn't exist yet, but will have to be built on top of that code". Rejected: snapshots in Mercator only; deferring them. |
+| D36 | **A round offset join within the tolerance of its sharp corner is that corner.** OFFSET's round join (AutoCAD's OFFSETGAPTYPE 1) puts an arc around each outside corner between two lines. When that arc would depart from the sharp corner by no more than the kernel's tolerance, the lines are extended to meet instead.<ul><li>The geometry is the same at the tolerance; the output loses the microscopic arcs.</li><li>A 10⁵-vertex contour offset outward by 0.4 m gives 100,000 vertices instead of 191,168. Its round joins were 25 µm long and 2·10⁻¹⁰ m off their corners.</li><li>Corners with an arc, inside corners and the sharp join are unchanged.</li></ul>Design and measurements: §5.47. | Owner (2026-12-03), choosing "Sharp below tolerance" over accepting the timings or leaving §5.47 open. Rejected: keeping every round join an arc (AutoCAD's literal output) at the cost of half the path. |
 
 ## 5. Spikes
 
@@ -238,7 +240,7 @@ code stays as benchmarks in the library that owns it.
 | S5 | Stage 2 | **Touch CAD UX** (D5) | How does command-driven drafting work on a phone and a tablet: the tool palette, two-step point entry with the loupe, numeric input, osnap choice, grips? | A clickable prototype at phone and tablet widths; the owner decides. |
 | **S6** | Stage 0 | **Coordinate transformations** (D20) | SharpProj in the Linux Docker image with `bd72lb72_etrs89lb08.gsb` and `be_ign_hBG18.tif`; proj4js with the NTv2 grid in the browser. | Both match NGI's published test points within 1 cm horizontally and 1 cm vertically, and the image size is recorded. **No-go:** the server does every transformation. |
 | **S7** | Stage 0 | **Text, linetypes and hatches on the GPU** (D16) | Outline or MSDF text from TTF, stroke text from SHX/Hershey, linetypes with embedded symbols and text along polylines with arcs (continuous pattern), hatches with 10k boundary vertices and islands. | Output side by side with DWG TrueView on the S4 drawings, and 100k text entities at ≥ 30 fps on desktop |
-| S8 | Stage 2 | **Geometry robustness** (D17) | Offset, trim, extend, fillet and intersection on bulge polylines; our arc-aware code against Clipper2 at 0.1 mm; robust predicates. | A corpus of degenerate cases passes: collinear overlaps, tangent arcs, zero-length segments, self-intersecting offsets, nearly parallel lines. |
+| S8 | Stage 2 | **Geometry robustness** (D17) | Offset, trim, extend, fillet and intersection on bulge polylines; our arc-aware code against Clipper2 at 0.1 mm; robust predicates. | A corpus of degenerate cases passes: collinear overlaps, tangent arcs, zero-length segments, self-intersecting offsets, nearly parallel lines.<br>**Done 2026-12-03 (§5.32): our kernel does all five, Clipper2 keeps area booleans.** |
 | S9 | Before Stage 3 | **Belgian deliverables and field formats** (research, no code) | The AAPD precadastration submission format; the FRLE norms for a measurement plan; Brussels UrbIS; the latest Waltopo prescriptions; the GRB-basis 3.0.0 specification and template; which instrument formats Belgian surveyors use; the usual angle unit. | Each answered from a primary source and written into §2.2, and D22, D24 and §9 updated. |
 | S10 | Before Stage 7 | **Point clouds** | Server tiling (COPC; PDAL is BSD [U], or our own) against LAZ decoding in the browser (laz-perf [U licence]); E57 import; streaming 100M points; VPS disk usage. | 100M points browsable at ≥ 30 fps on desktop, and a storage cost per point recorded |
 | S11 | Stage 3 | **Constraints at CAD scale** (D19) | Does `@mintplayer/constraint-solver` hold 2,000 constraints in one group, in metres, at Lambert magnitudes? | Drag frames within 16 ms at p95 on desktop, and no drift at the mm level |
@@ -4133,7 +4135,23 @@ before this pull request reaches master, and the owner's server steps below come
 - **The memory limit is 1 GB, as mintplayer.com's.** A drawing passes through the app in chunks of at most 4 MiB
   (`MaxChunkBytes`), never whole (D33).
 
-**The owner's server steps, in this order** (production; nothing here was done):
+**Steps 1–4 are done (2026-12-03).** The owner pointed the DNS. I ran 2–4 over SSH at the owner's request, as one
+idempotent script that printed no key or value:
+- **2:** the database `Mercator` was created on `coverage-raven` (HTTP 201). It now holds Coverage, Mercator,
+  MintPlayer and SeoTester.
+- **3:** `mercator.crt`/`.key` were issued from the CA in `/root/raven-ca` with the renewal's parameters (825 days,
+  `CN=mercator`, clientAuth, until 2029-03-07). `ca.crt` is CodeCoverage's copy.
+  - Modes are as for mintplayer.com: the directories `0750` root, the key `0400` owned by 1654, the certificates `0644`
+    root.
+  - The certificate was also registered already (Mercator: Admin, HTTP 201), exactly as CodeCoverage's deploy will
+    re-register it, so the first start does not depend on which deploy runs first.
+  - Checked as the app's user: its own database answers 200, `Coverage` answers 403.
+- **4:** `/var/www/mercator/.env` (`0600` root) holds the six `LEGAL_*` lines copied from SeoTester's `.env` (the same
+  operator), with no value printed. Four have values; **`LEGAL_ADDRESS` and `LEGAL_ENTERPRISE_NUMBER` are empty there
+  too**, so those show "[to be completed]" until the owner fills them in. No sign-in provider is set yet (email and
+  passkeys only).
+
+**The owner's server steps, in this order** (production; done through 4, above):
 1. **DNS:** `mercator.mintplayer.com` pointing at the VPS (the DNS is at Foxxl). Traefik asks Let's Encrypt for the
    certificate at the first request.
 2. **RavenDB:** create the database `Mercator` on `coverage-raven`, as the operator. The app does not create it
@@ -4243,11 +4261,1618 @@ the work went on without reading them. Each is fixed at its cause:
   disk has already left three apps' containers dead (2026-11-25, when the public Nx cache filled it). A cap on the total is not built. Decide one before
   opening sign-up widely: a total quota, a sign-up limit, or disk monitoring.
 
+### 5.32 S8: geometry robustness (Stage 2, built 2026-12-03)
+
+**Question (D17):** offset, trim, extend, fillet and intersection on bulge polylines, against Clipper2 at 0.1 mm, with
+robust predicates. Which part does our code do, and which does Clipper2? **Bar:** a corpus of degenerate cases passes:
+collinear overlaps, tangent arcs, zero-length segments, self-intersecting offsets and nearly parallel lines.
+
+**Answer: our kernel does all five operations and keeps arcs as arcs; Clipper2 stays for area booleans and hatch
+islands (Stage 4).** It is in `libs/mercator/core`, with no framework and no new runtime dependency:
+- `curves.ts`: the segment model, a line or a bulge arc from `a` to `b`, with its parameter, point, tangent and
+  sub-segment.
+- `intersect.ts`: `intersectSegments`, giving crossings and overlaps.
+- `offset.ts`: `offsetPolyline`.
+- `modify.ts`: `trimPolyline`, `extendPolyline` and `filletSegments`.
+
+**Decisions (mine, with the evidence below):**
+- **One tolerance: `GEOMETRY_TOLERANCE` = 10⁻⁶ drawing units** (a micrometre for a drawing in metres). Every decision
+  is taken at it, in local coordinates (relative to a segment's start or a circle's centre):
+  - A segment shorter than the tolerance is a point.
+  - Two lines that part by less than it over their length are parallel; if they also lie on one line, they overlap.
+  - Two arcs on one circle overlap.
+  - An end of one segment within the tolerance of another meets it at that end exactly, so a T-junction drawn a hair
+    short still meets.
+  - A line or circle within the tolerance of touching a circle touches it once, at the foot. On a 100 m circle, a
+    line dipping 10⁻⁷ m into it has roots 2.8 cm apart; to a surveyor that is one tangent point.
+- **"Robust predicates" (D17) means tolerance-aware tests in local coordinates, not exact arithmetic.** The
+  `robust-predicates` package (Shewchuk's adaptive orient2d) is not added.
+  - Exact signs answer whether three points are exactly collinear, which no CAD operation asks. The kernel asks
+    whether a point is within the tolerance of a line, and an exact sign would call a point 10⁻¹⁰ m off the line "left
+    of it".
+  - What survey coordinates do need is local coordinates: at 1.7·10⁵ m a double's spacing is 2.9·10⁻¹¹ m.
+  - Known limit: decisions at a tolerance are not transitive. A can lie on B, and B on C, while A is not on C.
+    - The offset's clean-up is not exposed to this: it keeps or drops whole slices by their distance from the source.
+    - A later operation that chains such decisions (overkill, joining coincident vertices, D11) has to snap to one
+      point per cluster.
+- **The offset is the raw offset plus its clean-up, the method of cavalier_contours** (MIT/Apache-2.0, read as a
+  reference, no code taken):
+  1. Each segment is moved sideways. An arc keeps its centre; one whose radius would reach zero collapses to a line
+     between its moved ends.
+  2. Neighbours are trimmed where they cross (an inside corner) or joined across the gap (an outside corner). The
+     join is `round`, an arc around the corner as Clipper2 and AutoCAD's OFFSETGAPTYPE 1 make it, or `sharp`, the
+     lines extended to meet (OFFSETGAPTYPE 0). An arc's corner is always round.
+  3. The path is cut wherever it crosses itself. An open polyline is also cut where it crosses the circles around its
+     two ends.
+  4. Every slice that comes closer to the source than the offset is dropped.
+  5. The rest are stitched end to start, and pieces of one raw segment merged back into one.
+  - The self-intersection search compares every pair of segments: quadratic. That is fine for a drawn polyline, but
+    not for a contour line of 10⁵ vertices; that needs the snap index's boxes first.
+- **TRIM** removes the stretch around the pick between the nearest cuts on either side.
+  - A tangent touch cuts. The ends of a stretch shared with a collinear edge both cut.
+  - An end that merely touches an edge does not cut.
+  - A closed polyline needs two cuts and becomes one open piece.
+- **EXTEND** carries a line along its direction, or an arc around its circle, to the first boundary. The arc goes in
+  two halves, because a bulge cannot hold a full turn. A boundary lying along the extension stops it at its near
+  end.
+- **FILLET:**
+  - Each centre at the radius from both carriers gives a candidate: the minor arc between its tangent points.
+  - That arc leaves the first segment and joins the second, which fixes which part of each is kept. A candidate
+    whose kept part is empty (the tangent point fell past the segment) is impossible.
+  - Of the rest, the one whose kept parts pass nearest the picks wins. Between equals (two arcs crossing twice) the
+    one whose tangent points are nearest the picks wins.
+  - Radius 0 meets the segments at a corner.
+  - Lines parallel within the tolerance give `parallel`: AutoCAD draws a half circle there, and we don't yet.
+- **Clipper2 is `clipper2-ts` 3.0.0** (BSL-1.0, a pure TypeScript port; its coordinates must stay under 2⁵³).
+  - At 0.1 mm a Lambert coordinate is 1.7·10⁹ units, within that limit.
+  - For now it is a dev dependency of `mercator-core`, used by the comparison corpus only. It becomes a dependency
+    with the first area boolean.
+- **Not in S8:**
+  - chamfer, the tangent constructions, and the ellipse and spline cases of D17 (they come with Stage 2's drawing and
+    modify tools);
+  - offsetting splines, which AutoCAD approximates too.
+
+**Evidence:**
+- **The corpus:** `intersect.test.ts`, `offset.test.ts` and `modify.test.ts`, 65 tests, all at Lambert coordinates
+  (152 000, 168 000), all green.
+  - Collinear overlaps: lines, lines running opposite ways, lines a nanometre apart, arcs on one circle overlapping
+    twice, a clockwise arc with a counter-clockwise one.
+  - Tangent arcs: external, internal, a line tangent to an arc, a line dipping 10⁻⁷ m into a 100 m circle (one
+    point), and a line cutting 1 cm in (two points).
+  - Zero-length segments: on the other segment, off it, both. A zero-length arc segment, a repeated vertex and a
+    closing vertex change no offset.
+  - Self-intersecting offsets:
+    - a dumbbell whose neck is narrower than twice the offset splits into two loops;
+    - a U narrower than twice the offset leaves nothing inside;
+    - rounded corners smaller than the offset collapse into sharp ones (8 × 4 from a 10 × 6 rectangle with 0.5 m
+      corners);
+    - a circle offset past its radius leaves nothing;
+    - a spike (a 180° reversal) turns around in a half circle.
+  - Nearly parallel lines:
+    - Lines parallel within the tolerance give no crossing, no extension, and a `parallel` fillet.
+    - Lines at a microradian cross where they cross, and an extension meets a boundary at 2 microradians, 505 m
+      away.
+    - A fillet of lines a milliradian apart (they meet 1 km away) is tangent to both to 10⁻⁹ m.
+    - Along the lines, such a crossing is only as good as the coordinates' rounding over the angle:
+      1.5·10⁻¹¹ m / 10⁻⁶ = 1.5·10⁻⁵ m. Across them it is exact. The tests bound it at 10⁻⁴ m.
+  - Every offset point keeps the offset from the source to 5·10⁻⁷ m (sampled at five points per segment). Every
+    fillet arc is tangent to both kept parts to 10⁻⁹ m.
+- **Against Clipper2:**
+  - Setup: Clipper2 at 10⁴ units per metre (0.1 mm, D17), on the source flattened to 0.01 mm, with round joins to
+    0.01 mm (arc tolerance 0.1 units).
+  - Cases: 11 offsets of three shapes:
+    - a parcel with an arc side and a V-shaped inside corner (−2, −0.5, 0.5, 2, 3.5 m);
+    - the dumbbell (−1, 0.5, 1.5 m);
+    - a clockwise rounded rectangle (−1, 0.25, 1 m).
+  - **The same number of loops in every case.**
+  - **Agreement:** the widest gap between the two results, both ways (every Clipper2 vertex onto ours, and ours
+    sampled every 0.5 m onto Clipper2's edges), is 0.117 mm. That is within Clipper2's grid: its input and its output
+    are each rounded to it (up to 0.07 mm each, half a unit diagonally), plus 0.01 mm for its arcs and 0.01 mm for
+    the flattening.
+  - **Area:** the two areas differ by at most 7.5·10⁻⁴ m², against perimeters of 24–125 m (under 0.01 mm × the
+    perimeter).
+  - **Vertices:**
+    - Ours keeps its arcs: 8–20 vertices against Clipper2's 318–1 890.
+    - The one result without arcs (the rounded rectangle shrunk by 1 m) has 4 vertices in both.
+  - **Time** (mean of 200 runs on this machine, in vitest): ours 0.12–0.62 ms, Clipper2's 0.22–1.9 ms.
+    - One outlier: 68 ms for Clipper2 on the rounded rectangle shrunk by 1 m, against 0.12 ms for ours. Not looked
+      into; it is not a decision input.
+  - The comparison corpus keeps the first three of these checks (loops, gap under 0.2 mm, area under 0.1 mm × the
+    perimeter) and the vertex count. The measurement itself was a throwaway probe.
+- **Not red first.** The kernel and its corpus were written together: this is a spike, and its question was which
+  cases hold. The first run had two failures, both mistakes in the tests:
+  - the "zero-length arc" input put its bulge on a real side;
+  - a vertex-count bound assumed arcs where the result has none.
+  - `tsc` was clean on the first run.
+
+**Open:**
+- The modify tools of Stage 2 (the command registry, D30) put this kernel behind commands. Each tool's own cases
+  (picking on a polyline's vertex, trimming to a block's edges) come with the tool.
+- The box index for the self-intersection search, before offsetting long contour lines.
+
+### 5.33 Editing: commands, operations and the edit layer (Stage 2, M1, design of 2026-12-03)
+
+Stage 1 only reads. The viewer's worker holds a partial `CadDocument` (the head, the blocks and the loaded cells, D33),
+draws each cell into tiles, and the page shows a cell's tiles, or a raster where a tile is dense. Stage 2's first
+milestone makes that document editable, without loading the whole drawing.
+
+**The order of Stage 2 (mine, 2026-12-03):**
+1. **M1, the edit foundation:** commands, operations, undo and redo, and the edit layer (this section).
+2. **M2, the command registry** (D30): the toolbar, the command line with aliases, the palette, and point entry with
+   Stage 1's snaps and typed coordinates.
+3. **M3, the drawing tools:** point, line, polyline with arcs, rectangle, polygon, the circles, the arcs (tangent
+   continuation too), the parallel line through a point, the perpendicular, the bisector, the construction line and
+   the ray.
+4. **M4, saving:** the operations to the server, merged into its cells, with the rasters redrawn over what changed, and
+   the lease (D4).
+5. **M5, the modify tools,** on S8's kernel (§5.32).
+6. **Later milestones:** grips, the properties panel, quick select, the input aids (polar, ortho, tracking, grid), the
+   nodes (D11) and export.
+
+The drawing tools come before saving: they only add entities, which the edit layer shows. Until M4, an edit lasts
+until the page is closed.
+
+**Decisions (mine):**
+- **An operation puts or removes one record (D12, D13, D32):** `{ op: 'put', handle, record }` or
+  `{ op: 'remove', handle }`.
+  - A command is a list of operations and their inverses: one undoable step.
+    - The inverse of a new record's put is its remove.
+    - The inverse of a changed record's put is a put of the record before.
+    - The inverse of a remove is a put of the record removed.
+  - Undo applies the inverses in reverse order; redo applies the operations again.
+  - The records are the stored ones, so the same operations go to the server in M4 and to viewers with sharing. The
+    cell an entity's record joins is computed when it is saved (M4): the server never parses records (D32).
+- **A new object takes the next handle from the header's HANDSEED (D32).** Undo does not give a handle back, as in
+  AutoCAD.
+- **A new entity's place is 2⁴⁰ plus its handle.** An import numbers places from 0 in each block, far below 2⁴⁰, so a
+  new entity draws above everything imported, in creation order, and nothing needs a counter.
+- **The edit layer:** the entities a session made or changed, held in the worker's document.
+  - The worker draws them into tiles of their own. The page draws that tile set after the rasters, outside the
+    stencil, so an edit shows at every zoom, over a raster made before it.
+  - Their snaps are packed like a cell's and form the snap index's overlay: D18's dynamic overlay.
+  - When the scene builder opens a new document (past 200,000 records, §5.17), it loads the edit layer's records
+    into it.
+- **A new entity takes the drawing's current layer** (`CLAYER`, or layer 0 when it is missing), with colour, linetype
+  and lineweight ByLayer. The properties panel comes later.
+- **Where the code goes:**
+  - Operations, history and entity creation go in `mercator-cad`, which holds the records.
+  - `PartialDocument` gains `remove`.
+  - The edit layer's drawing goes in `mercator-render`.
+  - The worker only routes messages.
+
+**Built (2026-12-03):**
+- **`mercator-cad`, `edits.ts`:**
+  - `Operation` and `Command`.
+  - `applyOperations`: consecutive puts load together, and a put of a loaded record removes it first.
+  - `EditHistory`: a new command clears the redo list.
+  - `HandleSeed`, `newPlace`, `currentLayer`, and `ownersOf`, the block records whose edit layers a command changes.
+  - `Draft`: point, line, circle, arc, lightweight polyline with bulges, ray and construction line, as plain data a
+    worker message carries. `draftEntity` makes the library's entity from one.
+  - `addEntitiesCommand`: the records come from `PartEncoder.entity`, the import's own encoder, so an entity and what
+    travels with it are stored as an import stores them.
+- **`PartialDocument.remove`:** the object goes, and an entity leaves its block record's list and draw order.
+- **`CellSceneBuilder`:**
+  - `apply`: the edit layer is a map from handle to the record put, or null when removed.
+  - A document the builder opens loads the edit layer after the blocks.
+  - A cell's load leaves out every handle the edit layer holds, so an edited record of a cell draws in the edit layer
+    and not in its cell, in every document.
+  - `editEntities` and `buildEdits`, per block record.
+- **`Renderer`:** `TiledFrame.overlay`, sets drawn after the rasters with the stencil off.
+- **`SnapCellSet`:**
+  - `setEdits`, per block record. `snap` takes the layout whose edit layer snaps; `MeasureContext.edits` names it.
+  - `clear()`, which ends a measuring tool, keeps the edit layers, because the worker sends them on each edit and not
+    on request.
+- **The worker:**
+  - `draw` (a layout's owner, a name and the drafts), `undo` and `redo`.
+  - Each answers `edited`: each changed layout's edit-layer tiles and snaps, the history's next undo and redo by name,
+    and the time it took.
+- **The page:**
+  - `draw(name, drafts)`, `undo()` and `redo()`.
+  - Ctrl+Z, Ctrl+Y and Ctrl+Shift+Z, except in a text field.
+  - Model space's edit layer in the model tab and through each viewport; paper space's in its tab.
+  - `history` for M2's buttons, and `metrics.edits`.
+
+**Evidence:**
+- 11 new tests, all green:
+  - `edits.test.ts` (7):
+    - the handle, the place and the layer;
+    - undo and redo;
+    - creation order, whatever order the commands load in;
+    - a put replacing a loaded record, and its inverse putting the old record back;
+    - removal from the list and the draw order;
+    - the history;
+    - each draft;
+    - the current layer.
+  - `cell-scenes.test.ts` (3): the edit layer apart from the cells, and empty after an undo; kept in a new document,
+    and applied before any document is open; an edited cell record in the edit layer and not in its cell.
+  - `cell-snaps.test.ts` (1): the edit layer snaps over a raster, crosses a cell's line, and stays after `clear()`.
+- `records.test.ts` is unchanged and green. `mercator-cad`, `-render` and `-snap`, the app and the worker type-check.
+
+**Open:**
+- ~~**The browser check comes with M3's first tool.**~~ It came with M2's LINE (`MercatorDraftingTests`, §5.34): draw,
+  see it on the canvas, snap to it, undo, redo. **Not covered: the edit layer over a raster.** `line.dxf` is too small
+  for rasters. A drawing dense enough for them is the check, by hand or in a later E2E test.
+- **An edited record of a cell (M5) still shows in that cell's tiles and snaps,** which the page drew before the edit.
+  The modify tools redraw the cells they change.
+- **The edit layer is drawn again whole on each edit.** That is cheap for a session's edits; after a save (M4), its
+  entities fold into their cells, as D18's overlay does when idle.
+
+### 5.34 The command registry, the command line and point entry (Stage 2, M2, design of 2026-12-03)
+
+D30 asks for one registry shown three ways: the toolbar, the command line and the Ctrl+K palette. M2 builds the three,
+and the point entry every drafting command uses. LINE and POINT come with it, as the first commands and as the browser
+check of M1. M3 adds the other drawing tools.
+
+**Decisions (mine):**
+- **The registry is in `mercator-core`:** each command's id, group and AutoCAD aliases.
+  - `find` matches an id or an alias, case ignored. A name given twice throws, so an alias can never shadow another.
+  - `search` is the palette's ranking, in this order:
+    1. an exact id or alias;
+    2. a localized name starting with the query;
+    3. an id starting with it;
+    4. a word of the name starting with it;
+    5. a name containing it;
+    6. the query's letters in order.
+  - Accents are ignored ("decaler" finds "Décaler"). The page gives the names, so the registry knows no language.
+- **Typed points are AutoCAD's forms, in `mercator-core`:**
+  - `x,y`, and `@dx,dy` relative to the last point;
+  - `d<a` polar, and `@d<a` polar from the last point;
+  - a lone `d`: the distance towards the cursor (direct distance entry), or along +x without a cursor.
+  - Decimals take a point. With a semicolon between the coordinates (`12,5;3,25`), they take a comma, as users in
+    Belgium and the Netherlands write them.
+  - **A typed angle is a bearing,** clockwise from north, in the readout's unit (gon by default, D10). It is read
+    with `parseBearing`, so `N 45 E` works too. The measuring readout shows bearings, and typed input answers in the
+    same terms.
+- **A drafting command is an async function in `mercator-snap`,** beside the measuring tool.
+  - It awaits `io.point(request)`. The request has a prompt, the point a rubber band starts from, keyword options,
+    whether Enter ends it, and a preview of what the command would draw at the cursor.
+  - The answer is a point (picked, at the snap, or typed), an option, or null for Enter. Escape rejects with
+    `CommandCancelled`, which ends the command quietly.
+  - `io.draw(name, drafts)` is one undoable command (M1). `io.undo()` is AutoCAD's Undo option inside a command.
+  - The `CommandSession` holds the request and the cursor. Its `hover` and `pick` have the measuring tool's shape, so
+    the page's pointer path, the snaps it asks for, the loupe and F3 serve both.
+  - A test drives a command with no browser: pick, type, Enter, Escape.
+- **The page shows the registry three ways:**
+  - **The toolbar:** a Draw menu with the draw group, and Undo and Redo, disabled when the history is empty.
+  - **The command line** at the bottom:
+    - Its prompt names the command and its options (`[Undo/Close]`), and the last lines stay above it.
+    - Typing on the canvas goes into it.
+    - Enter submits. Space does too, unless a command awaits a point (a DMS angle has spaces).
+    - Enter on an empty line repeats the last command, or ends a prompt that allows it. Escape cancels.
+  - **The palette (Ctrl+K):** a modal with a search box and the matches.
+  - Undo, Redo, the measuring tools and Zoom extents are in the registry too, as page actions, so the command line and
+    the palette reach them.
+- **The preview** is drawn in the measuring overlay's SVG, in CSS pixels:
+  - each draft's outline is sampled in drawing units (arcs in 64 steps a turn) and mapped through the view;
+  - a ray or construction line reaches past the view.
+
+**Built (2026-12-03):**
+- **`mercator-core`, `commands.ts`:** `CommandRegistry` (`find`, `group`, `search`) and `parsePointEntry`.
+- **`mercator-snap`:**
+  - `command-session.ts`: `CommandSession`, `CommandIo`, `CommandCancelled`, `isOption`, `isPoint` and
+    `previewOutlines`.
+  - `drafting-commands.ts`: LINE (L) with Undo and Close, and POINT (PO), which places points until Enter.
+- **The page:**
+  - `CommandLineComponent`. Typing steers into it, Space works as above, and a ↵ button gives touch an Enter.
+  - `CommandPaletteComponent`: `bs-modal`, `bs-input-group` and `bs-table`; the arrows and Enter choose.
+  - The Draw menu with each command's aliases, and Undo and Redo with icons.
+  - The registry holds LINE and POINT, Undo (U), Redo, Zoom extents (ZE), Layers (LA), and the four measuring tools
+    (DI/DIST, AA/AREA, ID).
+  - In the palette and the command line, a measuring tool is named "Measure: Point", since POINT is "Point" too.
+  - The page's `tool` is a `MeasureTool` or a `CommandSession`: Escape, Enter and F3, the snaps asked for, the loupe and
+    the overlay serve both.
+- **The strings:** the commands, prompts, options and messages in EN, FR and NL. Mercator has no translations golden.
+
+**Evidence:**
+- 15 new tests, all green:
+  - `commands.test.ts` (8): the lookup, a name given twice, the palette's ranking with French names and accents, and
+    every typed form, including the refused ones.
+  - `command-session.test.ts` (7): LINE picked and typed with Close; Undo and Enter; a pick at the snap; Escape; POINT;
+    a command's own error; the preview's outlines.
+  - Red first: the registry and the session tests failed on their missing modules, before the code.
+- `MercatorDraftingTests` (E2E, desktop): green locally on its first run (1 of 1, 7 s), on a bundle built after the last
+  edit. It is §5.33's browser check too.
+  - L typed on the page lands in the command line, and two typed points draw the line;
+  - the canvas's pixels show it in a strip where nothing else is drawn;
+  - DI measures 16.000 m between its endpoints, picked a few pixels off;
+  - Undo clears the strip and Ctrl+Y brings it back;
+  - Ctrl+K, then "poin" and Enter, starts POINT, and Escape cancels it.
+
+### 5.35 The drawing tools (Stage 2, M3)
+
+M3 adds the drawing tools of §6's Stage 2 list on M2's session, except the ellipse and the spline, which come with the
+modify tools' curve work (M5). They only add entities, so the edit layer shows them, and they last until the page
+closes (M4 saves).
+
+**Decisions (mine, 2026-12-03):**
+- **The constructions go in `mercator-core`, `constructions.ts`:** pure geometry, no entities, each tested on its own.
+  - circle through 2 points (diameter) and 3 points;
+  - tangent-tangent-radius and tangent-tangent-tangent;
+  - an arc from start, centre and end, and from start, end and radius;
+  - the bisector;
+  - a regular polygon from its centre, or from an edge;
+  - a rectangle.
+  - Lines and circles are their curves; an arc counts as its circle, as in AutoCAD.
+- **TTR is closed form:** the centre lies on both curves' offsets by the radius (a line's two parallels, a circle's
+  radius ± r). The offsets are intersected pairwise, and the solution nearest the two picks wins.
+- **TTT (Apollonius) is solved numerically:**
+  - Each curve gives one equation in the centre and the radius:
+    - a line: the signed distance is ± r;
+    - a circle: the distance between centres is r₀ ± r.
+  - All 8 sign choices are solved by Newton's method, started from the circle through the three picks.
+  - Of the solutions with r > 0 that touch all three, the one whose tangent points are nearest the picks wins. That is
+    AutoCAD's rule: the pick says which circle.
+  - Three lines give the incircle and excircles exactly, since their equations are linear.
+- **The session gets more kinds of request,** each its own `CommandIo` method so a command reads plainly:
+  - `point` (M2);
+  - `distance` from a base: a pick gives its distance, a typed line gives a number;
+  - `angle` from a base: a pick gives its direction, a typed line gives a bearing in the readout's unit (§5.34);
+  - `count`: an integer, typed only;
+  - `choice`: options and Enter only, for a prompt like "Inscribed or Circumscribed <I>";
+  - `object`: a pick of a line, an arc or a circle under the cursor. It answers the curve, the point picked, and the
+    entity's id.
+  - A request may have a default, which Enter takes; the prompt shows it as `<4>`.
+- **An object pick is the nearest curve primitive within the aperture,** with `pickAmong` beside `snapAmong` in
+  `mercator-snap`, over the cells and the edit layer (`SnapCellSet.pickObject`).
+  - A chord of an ellipse or a spline is picked as its segment: a tangent to it is good to the chord tolerance.
+  - A polyline's segment is picked by itself: its line, or its arc.
+  - The curve under the cursor is highlighted while the object prompt waits.
+- **The last drawn end (AutoCAD's "last point and direction"):**
+  - The page keeps the end and the direction of the last line, arc or polyline drawn, through `io.last()`.
+  - ARC's continuation starts there, tangent to it; so does an Enter at LINE's first prompt.
+- **The commands, with AutoCAD's aliases where it has them:**
+  - **PLINE (PL)**, with Arc and Line modes, Close and Undo. Arc segments continue tangent to the previous segment, as
+    bulges (`tangentArc`, `bulgeOf`).
+  - **RECTANG (REC):** two corners, so a typed `@dx,dy` gives the size.
+  - **POLYGON (POL):** number of sides <4>, then the centre or [Edge], then Inscribed or Circumscribed, then the radius.
+    A picked radius also turns the polygon (a vertex, or an edge's middle, at the pick).
+  - **CIRCLE (C):** centre and radius [Diameter], with the options 3P, 2P and Ttr. TTT has its own entry (CIRCLETTT),
+    as on AutoCAD's ribbon.
+  - **ARC (A):** 3 points, with the options Centre and End at the second prompt. Enter at the first prompt continues
+    tangent from the last end. Its variants have their own entries: ARCSCE, ARCSER and ARCCONT.
+  - **XLINE (XL)** and **RAY:** a point, then through points until Enter.
+  - **PARALLEL (PAR):** pick a line, then the through point, then the end, held parallel. A typed number is the length
+    towards the cursor.
+  - **PERPENDICULAR (PERP):** pick a line or curve, then the start, then the end, held perpendicular to the curve at the
+    start's foot. Snapping the end to the curve drops the perpendicular.
+  - **BISECTOR (BIS):** vertex, then a point on each leg; it draws a construction line.
+  - Each variant is a registry entry of its own, so the Draw menu and the palette list it. Options switch between them
+    inside a command.
+
+**Built (2026-12-03):**
+- **`mercator-core`, `constructions.ts`:**
+  - `circle2Points`, `circle3Points`, `circleTtr`, `circleTtt`;
+  - `arcStartCenterEnd`, `arcStartEndRadius`;
+  - `bisector`, `regularPolygon`, `polygonFromEdge`, `rectangle`;
+  - `tangentPoint`, and the `TangentCurve` and `Circle` types.
+  - All of them solve relative to the first point given.
+- **`mercator-snap`:**
+  - `pickAmong` and `SnapCellSet.pickObject`, the object pick.
+  - The session's `distance`, `angle`, `count`, `choice` and `object` requests, with defaults.
+  - `io.last()` and `draftEnd`. A command passes a clockwise arc's end itself.
+  - `io.say` for a message.
+  - A point request's `constrain`: picks, the cursor, its snap and a typed direct distance all follow the line.
+  - The commands in `drafting-commands.ts`. PLINE keeps what was drawn on Escape, as AutoCAD does.
+- **Where the design moved:**
+  - A distance prompt takes a decimal comma ("2,5" is 2.5). A lone number is no point there; `@` and `<` still give
+    points.
+  - POLYGON's radius is a point prompt from the centre, so a typed distance runs towards the cursor and turns the polygon
+    with it.
+- **The page:**
+  - Translation keys come from the libraries' keys: `app.cmd<Id>`, `app.prompt<Key>`, `app.option<Key>`,
+    `app.message<Key>`. 65 strings were added in EN, FR and NL, and a one-off check found all 70 keys the commands use.
+  - A prompt shows its default (`<4>`, or a choice's alias `<I>`). An option named as its alias shows once.
+  - Space is Enter at a count, a choice or an object prompt.
+  - The curve an object prompt would pick is highlighted.
+
+**Evidence:**
+- Tests, red first, then green:
+  - `constructions.test.ts` (14): every construction at Lambert coordinates, including:
+    - TTR against two lines, and against a line and a circle, both outside the circle and beside it;
+    - TTT for the incircle and an excircle of a 3-4-5 triangle, for the inner and outer Soddy circles of three unit
+      circles, and for a line with two circles.
+    - Red on the missing module.
+  - `command-session.test.ts` (5 new): each new request kind, the highlight, and the last end.
+  - `cell-snaps.test.ts` (1 new): picks of a segment, a circle, an arc and the edit layer; a survey point picks nothing.
+  - `drafting-commands.test.ts` (14), driven as the page drives a command:
+    - PLINE with a tangent arc (bulge 1) and Close, and Escape;
+    - RECTANG, POLYGON's defaults, CIRCLE with a decimal comma and Diameter, 3P and collinear points;
+    - TTR and TTT on the triangle;
+    - ARC 3P clockwise, then its continuation; ARCSCE and ARCSER;
+    - PARALLEL with a typed length along the parallel, PERPENDICULAR dropped onto the line;
+    - BISECTOR, XLINE, LINE's continuation, and unique names.
+    - Red: 13 of 14 failed before the commands; the uniqueness test passed already.
+- Both libraries' Nx `test` targets (`tsc`, then vitest) pass: core 134, snap 50 (1 skipped).
+- `MercatorDraftingTests`, 2 of 2 green locally (11 s), on a bundle built after the last edit.
+  - The new test: CIRCLE's options named in its prompt, a typed centre and radius, then DI 4.000 m between its top and
+    bottom quadrants, each picked a few pixels off.
+  - POLYGON's `<4>` and `<I>`, taken with Enter, and no "Not a point" on the command line.
+
+**Open:**
+- The ellipse and the spline: with M5's curve work.
+- TTR, TTT, PARALLEL and PERPENDICULAR are tested in the libraries, not yet in the browser.
+
+### 5.36 Saving, the lease and the rasters after a save (Stage 2, M4, design of 2026-12-03)
+
+Until M4, an edit lasts until the page closes (§5.33). M4 saves it.
+
+**What is there already (read 2026-12-03):**
+- **The save, `PATCH …/{key}/content` (`DrawingService.ApplyAsync`, §5.14):**
+  - It takes operations at a content version (409 on another version) and merges a cell's lines.
+  - It makes a cell an operation names and deletes a cell left empty; it checks the cell's name.
+  - It sets a named cell's entities, primitives and box from the editor's state. A state for a cell that is neither
+    stored nor made is refused.
+  - A `head` operation replaces the head's own members.
+  - It publishes each saved batch on the live channel, with the editor's tab as `origin`.
+- **The live channel, `GET …/{key}/live` (`DrawingChannels`):** in memory, one-way, every socket on the drawing.
+- **Rasters:**
+  - They are made only by the import (`RasterPass`), as upload-session parts `raster:{owner}:{level}:{ix}:{iy}`, stored
+    as `DrawingRasters/{key}/{generation}/{raster}` with `Version = 0`.
+  - The viewer shows a node's raster whenever one is stored (`planView`). A save never touches one.
+- **Missing:**
+  - nothing places a new entity in a cell (§5.33: "computed when it is saved");
+  - the worker keeps no cell's entity count or box;
+  - there is no lease.
+
+**The order: M4a the lease, M4b the save, M4c the rasters.** The save checks the lease, so the lease comes first.
+Without M4c, a saved edit in a region that shows as a raster is missing there after a reopen, until M4c; the plan keeps
+that open, and M4c comes in the same PR.
+
+**Decisions (mine, 2026-12-03):**
+- **M4a, the lease (D4), in memory beside the live channel.** Mercator runs as one instance, which the channel already
+  relies on.
+  - It is held by a tab, named by the `origin` id the save already carries. It lasts 2 minutes and is renewed every
+    30 s.
+  - `POST …/{key}/lease` takes or renews it. A tab that holds it, or finds it free or expired, gets it; any other tab
+    gets 409 with the holder's expiry.
+  - `POST …/{key}/lease/release` lets it go, sent with `keepalive` when the page hides.
+  - `POST …/{key}/lease/request` asks the holder to hand it over (D4's prompt): the live channel tells the holder's
+    page, which asks its user, and releases on yes. A holder that is gone loses it at expiry.
+  - The save refuses a tab while another holds the lease: 409, `lease`. With the lease free, a save goes through as
+    before, guarded by the version.
+  - A tab without the lease is read-only. The drawing tools, Undo and Redo are off, and a bar says the drawing is open
+    for editing elsewhere, with "Edit here", which asks for it.
+- **M4b, the save:**
+  - **The worker keeps what it has not saved:** the last operation per handle, and whether the head changed (new
+    handles raise HANDSEED). A save sends them as `upsert` and `delete` with their cells, plus a `head` operation with
+    the head's own members (`PartEncoder.head`).
+  - **The cell of a record loaded from a cell is that cell.** Only M5's modify tools change a loaded record, so the
+    map from a loaded record to its cell comes with them. Until then, every record a save sends is one the session
+    made, and its cell is noted when it is made.
+  - **A new entity's cell is placed as the import's tree would:**
+    - Walk down from the root along `childOf` until the box straddles the children (that node keeps it), or the walk
+      reaches a stored leaf cell (it joins that cell), or the next node has no stored cell under it (a new leaf cell
+      there).
+    - An entity with no box stays at the root.
+    - The function goes in `mercator-render`'s `cells.ts`, beside `buildCells`, with the stored cells as its index.
+  - **Autosave:** a second after the last edit, and when the page hides. One save is in flight at a time; edits made
+    meanwhile go in the next one.
+    - The toolbar shows "Saved", "Saving…", or "Not saved" with a retry.
+    - Leaving with unsaved edits asks first (`beforeunload`).
+  - **A touched cell's state:**
+    - The entities and primitives are counted from the index's numbers plus and minus the save's own.
+    - The box is the old box joined with the new entities' boxes. A removal doesn't shrink it, since the worker may not
+      hold the whole cell. A box too large only costs a cell load.
+  - **The worker keeps the index's numbers per cell:** entities, primitives, box and version, and the content's
+    version. A save's answer raises the version.
+  - **A conflict (409, version)** cannot come from this user's other tab while the lease holds. If one comes anyway,
+    the page says the drawing changed elsewhere and stops saving. It offers no reload button (the app never reloads a
+    page whole); the user opens the drawing again from the list, and the unsaved edits are lost then.
+  - **The page sends the save, the worker makes it.** The antiforgery token is a cookie Angular's `HttpClient` reads, and
+    a worker can't read cookies. The worker answers the page's `save` with the batch; the page sends it and tells the
+    worker `saved` or `saveFailed`.
+  - **The lab's viewers take no lease** (`editable` off): they only look.
+  - **Another tab's saves arrive on the live channel.** They are applied to that tab's edit layer as they come, outside
+    its history, and raise its version. Its own echo (`origin`) is skipped.
+    - The message carries the save's cell states and entity count too, so the tab's own next save, once it holds the
+      lease, counts from them. A head operation raises its handle seed.
+    - A removal names no owner, so with one in the batch every layout's edit layer is drawn again.
+  - The edit layer keeps the saved edits for the rest of the session; they fold into their cells at the next open. (§5.33's open item,
+    folding while idle, stays open.)
+- **M4c, the rasters after a save (D33, plan Stage 2, §5.16):**
+  - The editor redraws the rasters over what a save changed, at the entities' old and new boxes, and their ancestors.
+    `RasterDrawer` draws them with the same limits as the import.
+  - A node that fell to T or under loses its raster; one that rose over T gains one.
+  - `PUT …/{key}/rasters/{generation}/{raster}` takes a raster at the content version it was drawn at. It is refused
+    over a newer one, or over a version the content hasn't reached. `DELETE` removes one that fell under.
+  - **The viewer never shows a raster older than its cells.** A raster's version travels in the index. A node whose
+    subtree holds a cell newer than its raster draws its cells instead, until the redraw lands.
+  - Each new endpoint updates Mercator's route snapshot and the CSRF surface test.
+
+**Built (2026-12-03):**
+- **M4a, the lease:**
+  - `DrawingLeases`, a singleton over `TimeProvider`, sweeps expired leases at most once per lease length.
+  - `DrawingService`: `TakeLeaseAsync`, `ReleaseLeaseAsync` and `RequestLeaseAsync`, and the save's refusal.
+  - Three `POST` endpoints. The live channel carries `{type: 'lease', lease: 'request' | 'released'}`.
+  - The page's `DrawingEditSession` (one per viewer) holds the lease, the save status and the live socket. The bars use
+    `bs-alert`.
+- **M4b, the save:**
+  - `CellPlacement` in `cells.ts`, `EditSaves` in `saves.ts`, `headWithSeed` in `mercator-cad`, `HandleSeed.raise`.
+  - The worker places each new entity (`importMeasure` gives its box and primitives) and answers `save` with the batch.
+- **M4c, the rasters:**
+  - `redrawRasters` in `rasters.ts` walks the plan of the cells after the save:
+    - a stored raster whose square, grown by the margin, reaches a changed box is drawn again, its ancestors with it;
+    - so is one not stored before;
+    - a composed raster loads its clean children as stored, and draws one it cannot load;
+    - what is no longer stored is removed.
+    - Nothing under a clean node is visited: a changed box that reaches a node reaches its ancestors too.
+  - `staleRasters`: a raster is stale when a cell in its subtree is newer than it, or a cell above it whose box reaches
+    its square. Without the box check, a change to a large entity kept high in the tree would hide every raster under
+    its cell.
+  - At open, the worker leaves a stale raster out of the layout's rasters: the page draws its cells, and the next
+    redraw of its layout draws it again, since it was not stored before.
+  - The worker draws each raster the redraw asks for from a `PartialDocument`: the head, the blocks and the node's
+    cells, each fetched at its version (the cache name carries it). It uses the import's limits (`IMPORT_RASTERS`, moved
+    to `import.protocol.ts`) and margin, so its plan is the import's.
+  - The page passes the antiforgery token with `saved`, and the worker uploads with it. One redraw runs at a time, after
+    any before it.
+  - An upload that fails stops its layout's redraw. That raster counts as not stored, so the page draws its cells.
+  - `PUT` and `DELETE …/{key}/rasters/{generation}/{raster}`, under the content budget rather than the save limit, since
+    one save redraws a raster and its ancestors. A raster is at most 1 MiB, as in an import.
+  - A raster's bytes and count go into the content document, so the index's `complete` still holds and the quota counts
+    them. That write moves no version. A save that loaded the content before it then fails its concurrency check at the
+    same version, so the save now tries again, up to three times, while the version is unchanged.
+  - The page's `TiledView.rasterChanged` lets go of a held raster and updates the index's set (`ViewIndex.rasters` is a
+    `Set` now), so the next frame asks for the new one or draws the cells.
+- **Found by the E2E:** the live socket refused the browser's HTTP/2 WebSocket. Chromium opens it the RFC 8441 way
+  (`CONNECT`), and the endpoint routed `GET` only, so routing answered 405. The holder never heard "Edit here".
+  `LiveDrawingEndpoint` takes `GET` and `CONNECT` now, as Spark's own `/spark/live` does.
+
+**Evidence:**
+- Server (`Mercator.Tests`), 10 of 10 green in one filtered run, of these classes and tests:
+  - `DrawingLeasesTests`, and the lease and save tests in `DrawingServiceTests`;
+  - `A_redrawn_raster_is_taken_at_the_version_it_was_drawn_at_and_never_over_a_newer_one`, red first
+    (`NotImplementedException`). It covers both images, the version in the index, a version not reached, a newer
+    raster, bytes and count in the content, a wrong name, image or generation, the removal, and another user;
+  - the route snapshot, regenerated with `SPARK_UPDATE_ROUTE_SNAPSHOT`: the three lease routes, `CONNECT,GET` on the
+    live socket, and the raster `PUT` and `DELETE`.
+- `mercator-render`, green:
+  - `redrawRasters` (3), red first;
+  - `TiledView.rasterChanged` (1), red first;
+  - `EditSaves.saved` and `cellsOf` (1), red first;
+  - `staleRasters` (2), written with the code and not run red.
+  - M4b's tests (placement 3, saves 5) were written with the code too.
+- The app builds through `nx run @spark-apps/mercator:build`.
+- E2E (`MercatorDraftingTests`): 4 of 4 green locally, over three runs (the plan's log has each).
+  - The hand-over test passed after the `CONNECT` fix.
+  - The redraw test: after a save, the top raster of 6,000 imported lines comes back at the save's version, with the new
+    line's pixels in it.
+
+**Open:**
+- Other tabs hear of a redrawn raster only when they open the drawing again. Their edit layer shows the edits, but an
+  entity removed from a raster still shows there.
+- The redraw draws with the head as opened. No M4 tool changes a head record (a new layer would be one).
+- A cell's older versions stay in the viewer's cache until the drawing's generation changes.
+
+### 5.37 Selection and the modify tools (Stage 2, M5, design of 2026-12-03)
+
+M1 to M4 add entities and save them. M5 changes the ones a drawing has: it selects them, and moves, copies, rotates,
+scales, mirrors, erases, offsets, trims, extends, fillets, breaks, joins and explodes them, on S8's kernel (§5.32).
+
+**What is there already (read 2026-12-03):**
+- **The page:**
+  - It holds the snaps of the cells it draws as vectors, and of the edit layer (§5.24). A snap item names its entity
+    by handle (`PackedSnaps.ids`).
+  - `SnapCellSet.pickObject` picks a line, an arc or a circle under the cursor.
+  - It asks for snaps only while a tool is armed.
+- **The worker:**
+  - Its `CellSceneBuilder` keeps one partial document: the head, the blocks, the loaded cells, and the edit layer.
+  - A cell's tiles leave out the records the edit layer stands for, but a cell drawn before an edit keeps its old tiles
+    (§5.33, Open).
+  - `PartEncoder.entity` encodes an entity with the records that travel with it.
+- **`mercator-cad`:**
+  - Edits are `put` and `remove` operations with their inverses (`Command`).
+  - `addEntitiesCommand` adds new entities.
+  - No entity can transform itself: the generated entities have no `applyTransform`.
+- **`mercator-core`:** `trimPolyline`, `extendPolyline`, `filletSegments` and `offsetPolyline` work on `Polyline`s
+  (segments with bulges), with S8's tolerance.
+- **`EditSaves`:** it knows the cell only of the records the session made (§5.36: "the map from a loaded record to its
+  cell comes with" M5). A save sends every pending operation at once; the server refuses more than 10,000.
+
+**The order:**
+- **M5a, selection and ERASE.** ERASE is the simplest tool that changes loaded records, so it carries the
+  loaded-record path: from handle to record and cell, to the cell drawn again, to the save.
+- **M5b, the transforms:** MOVE, COPY, ROTATE, SCALE and MIRROR.
+- **M5c, the kernel's tools:** OFFSET, TRIM, EXTEND, FILLET, BREAK, JOIN and EXPLODE.
+- **M5d, ELLIPSE and SPLINE**, the drawing tools M3 left.
+
+**Decisions (mine, 2026-12-03):**
+- **A selection is a set of handles in the open layout,** held by the page and drawn highlighted (as the object pick's
+  highlight is).
+  - A click picks the entity under the cursor: the nearest snap primitive within the pick radius, of any entity, not
+    only curves.
+  - A click on nothing opens a window, and the next click closes it (AutoCAD's implied windowing). Left to right it
+    selects what lies wholly inside; right to left, a crossing, what it touches, from the snap items' boxes and
+    primitives. **Not a drag** (changed while building M5a): a drag pans the view (§5.24, §5.29), on a mouse and a
+    finger alike, and two clicks work on both.
+  - Shift takes an entity out. Escape closes an open window first, then clears the selection.
+- **What can be selected is what the page holds snaps for:** the cells it draws as vectors, and the edit layer.
+  - While the tab holds the lease, the page asks for the snaps of the cells it draws as vectors, with or without a tool.
+  - A window that reaches a raster tile selects the vector-drawn part. The command line says so, and zooming in reaches
+    the rest.
+  - Selecting more than the page draws (Select All on a large drawing) is open: it needs the worker to walk cells it
+    has not loaded.
+- **Both selection orders (D30):**
+  - A selection made first is what the next modify command takes (noun-verb).
+  - Without one, the command asks "Select objects", and Enter ends the selection (verb-noun).
+  - `CommandIo.select(request)` answers handles.
+  - The Delete key erases the selection.
+- **The worker finds a loaded entity by its handle:**
+  - Loading a cell's snaps notes each handle's cell, so a modify request names handles only.
+  - The record and what travels with it come from the builder's document. A cell not open there any more loads again
+    from the cache.
+- **`mercator-cad` gains the commands, beside `addEntitiesCommand`:**
+  - `eraseCommand`: removes each entity's records, and the inverse puts them back.
+  - `replaceCommand`: puts the changed entities over their records at the same place, and the inverse puts back the
+    records they had.
+  - `transformEntity(entity, similarity)`: moves, rotates, scales uniformly and mirrors the entity types the viewer
+    draws. A type it can't transform is refused by name, and the command changes nothing. A mirrored text stays
+    readable (AutoCAD's `MIRRTEXT` 0).
+- **A changed cell is drawn again:** the worker builds its tiles and snaps anew, without what the edit layer stands for,
+  and sends them as a batch's.
+- **Saving a loaded record:**
+  - It is saved to the cell it came from, and stays there when it moves. Its cell's box grows to its new box.
+  - The changed boxes the rasters are redrawn over are the old and the new.
+  - An erase takes its entity and primitives off its cell.
+  - Moving an entity to the cell its new box belongs in is open: it needs two operations on one handle in a save.
+- **A save sends at most 10,000 operations (`MercatorQuotas.MaxOpsPerSave`).** A larger edit goes in several saves one
+  after another, the head with the first.
+- **The kernel's tools work on lines, arcs, circles and LWPOLYLINEs,** through `Polyline`. Their result replaces the
+  entity: the first piece keeps its handle, and other pieces take new ones.
+
+**M5b's design, the transforms (mine, 2026-12-03):**
+- **A transform is a similarity** `[a, b, c, d, e, f]` (x' = a·x + c·y + e, y' = b·x + d·y + f, the renderer's `Matrix`):
+  a move, a rotation, a uniform scale, a mirror, or a product of them. `similarityParts` gives its scale, its angle and
+  whether it mirrors, and refuses anything else (a shear, a non-uniform scale).
+- **`transformEntity(entity, m)` (`mercator-cad`)** changes an entity and what travels with it (an insert's
+  attributes):
+  - In world coordinates: the points of lines, points, rays, construction lines, ellipses, splines, 3D faces, 3D
+    polylines and polyface and polygon meshes (their vertices), and the multiline text's insertion. Directions, an
+    ellipse's major axis and a spline's tangents go through the linear part.
+  - In the entity's OCS: circles, arcs, LWPOLYLINEs and old-style 2D polylines, solids and traces, text and inserts.
+    Their normal must be ±Z, whose OCS is the world's x mirrored or not, so the similarity stays one there. A tilted
+    entity is refused.
+  - Radii, heights, widths, rectangle sizes, an insert's scales and its MINSERT spacing scale by the scale.
+  - A mirror reverses an arc (its ends swap), an ellipse's parameters and a polyline's bulges. An insert takes a
+    negative X scale, as AutoCAD's MIRROR gives it.
+  - **A mirrored text stays readable** (AutoCAD's `MIRRTEXT` 0). Of the two readable frames in the mirrored box, it takes
+    the one whose rotation is nearer the text's own, and mirrors its justification across the axis that flipped: left
+    and right for a reversed baseline, top and bottom (baseline as bottom) for a reversed up. The text then keeps its
+    mirrored place, up to its descent.
+  - **Refused by its type's name, and the command changes nothing:** hatches, dimensions, leaders, multileaders,
+    multilines, viewports, wipeouts, images, subdivision meshes (MESH), tables and unknown entities. Each needs its own
+    rules (a hatch's pattern, a dimension's block); they are Open.
+- **`PartialDocument.detached(records, handles?)`:** the records decoded into objects of their own, outside the
+  document. References among them resolve to each other, others to the document's objects. With `handles`, the objects
+  take new handles: a copy. The builder offers it over its document.
+- **The commands (`mercator-cad`):**
+  - `replaceCommand(name, pairs)`: each changed entity's records at its old place, which keeps its draw order; the
+    inverse puts the old records back.
+  - `newEntitiesCommand(name, entities)`: entities with their handles, owners and layers already, at the places above
+    everything. `addEntitiesCommand` assigns those, then uses it; COPY's copies use it directly.
+- **The commands (`mercator-snap`), as AutoCAD's prompts:**
+  - MOVE (`M`): select; the base point, or `Displacement`; the second point. Enter at the second point takes the base
+    point as the displacement.
+  - COPY (`CO`, `CP`): as MOVE, then second points until Enter. Each copy is its own undo step; AutoCAD's undoes a COPY
+    whole.
+  - ROTATE (`RO`): select; the base point; the angle (typed in the readout's unit, or picked), or `Copy` or `Reference`.
+  - SCALE (`SC`): select; the base point; the factor (typed, or a pick's distance from the base point), or `Copy` or
+    `Reference`.
+  - MIRROR (`MI`): select; the mirror line's two points; "Erase source objects? [Yes / No] <N>".
+  - The preview is the selection's outlines (its snap primitives, `CommandIo.outlines`) through the cursor's transform.
+  - `Modification` gains `{ kind: 'transform', matrix, copy }`.
+- **The worker and the saves:**
+  - A moved entity keeps its handle, place and cell, and a copy is placed as a new entity is (§5.36).
+  - After any edit, each entity it put is measured again. `EditSaves.reshaped` keeps the box it had, so the next save
+    redraws the rasters over the old box and the new, and the cell's box grows to the new.
+
+**Built, M5b (2026-12-03):**
+- **`mercator-cad`:** `transform.ts` (`Similarity`, `translation`, `rotationAbout`, `scalingAbout`, `mirrorAcross`,
+  `composeSimilarity`, `similarityParts`, `transformEntity`, `TransformRefused`, `transformDraft`);
+  `PartialDocument.detached`; `replaceCommand` and `newEntitiesCommand` (which `addEntitiesCommand` now uses).
+- **`mercator-render`:** `CellSceneBuilder.detached` and `entity`; `EditSaves.reshaped`, whose former boxes go with the
+  next save (and back to waiting when it fails), and a server record moved out of its cell's box grows the box.
+- **`mercator-snap`:** MOVE, COPY, ROTATE, SCALE and MIRROR; `CommandIo.outlines` for their previews; a typed turn
+  (`ValueRequest.turn`) is counter-clockwise in the readout's unit, from the page's bearing parser (π/2 − bearing).
+- **The app:** the worker's transform (copies under new handles from the seed, placed as new; a refused type left as
+  it was and named on the command line through `edited.refused`); every entity a command puts is measured again; the
+  page's `outlines`; 26 strings.
+
+**Evidence, M5b (2026-12-03):**
+- Library tests, red first on their missing functions, then green: `transform.test.ts` 15 and `edits.test.ts` 2
+  (`mercator-cad`, 26 with the file's others), `saves.test.ts` 1 and `cell-scenes.test.ts` 1 (`mercator-render`, 21 in
+  the two files), `modify-commands.test.ts` 8 (`mercator-snap`, 25 with the session's).
+- `nx run @spark-apps/mercator:build`: the first run failed on one cast in `transform.ts` (TS2352); green after.
+- E2E, `A_line_is_moved_and_copied_saved_and_undone`: the first run (the class's other 5 green) failed after the
+  move: Ctrl+Z went to the command line, which had the focus, and a text field keeps its own Ctrl+Z (§5.34). The test
+  clicks Undo now, and passed on its second run (13 s: move, Undo, copy, both saved, both there after a reload).
+
+**Built, M5c and M5d (2026-12-03, by worktree agents; merged; built and tested at the integration, §5.46):**
+- **M5c, `mercator-snap`:**
+  - `kernel-edits.ts`: `entityPolyline` and `polylineEntities` (LINE, ARC, CIRCLE, LWPOLYLINE and 2D polyline, in the
+    world's plan, a −Z normal mirrored); `KernelOp`, `KernelOutcome` (`replaced`, `added`, `said`, `refused`) and
+    `runKernel` for the seven tools.
+  - `SnapCellSet.edgesNear` (the picked entity left out), `cellOf`, `primitiveSegments`.
+  - `Modification` gains `kernel`; `PickedObject` gains `cell` and `shift`; `CommandIo.edgesNear` and
+    `CommandIo.length` (a number, or a picked first point measured to a second).
+  - The commands OFFSET (`O`), TRIM (`TR`), EXTEND (`EX`), FILLET (`F`), BREAK (`BR`), JOIN (`J`), EXPLODE (`X`).
+- **M5c, the app:** the worker's `kernelCommand` (detached copies; the first piece keeps its handle through
+  `replaceCommand`, vanished entities go through `eraseCommand`, the others are placed as new; one command);
+  `edited.said`; the page wires `edgesNear` and logs `said`; 37 strings.
+- **M5c differs from the design:**
+  - TRIM's and EXTEND's edges leave out the picked entity, so a polyline never cuts itself (no self-trim).
+  - A fillet's arc between two lines is an ARC.
+  - FILLET takes single lines and arcs and ends after one pair; circles and polylines are refused by name.
+  - OFFSET's `Through` takes the side point as the distance too.
+  - BREAK at a point is typed `@0,0`, because `parsePointEntry` takes no bare `@`.
+  - A refusal reuses `messageRefused` ("no transform for"), which reads oddly for these tools.
+- **M5d** (`mercator-core`'s `splines.ts`, the `ellipse` and `spline` drafts, ELLIPSE and SPLINE): see the plan's log of
+  2026-12-03. It differs from the design in these ways:
+  - degree 1 or 2 for two or three fit points;
+  - a closed spline is periodic;
+  - the other axis may exceed the first;
+  - arc angles are measured from +x;
+  - no Rotation, Parameter, Included angle or tangents.
+- **Tests:**
+  - M5c's `kernel-edits.test.ts` (22) and 8 commands were written after the code, not red first.
+  - M5d's cad (+5) and snap (+9) tests were red first. Its core tests (9) were written with the code.
+- **Open (M5c, M5d):**
+  - MINSERT, non-uniform and tilted inserts don't explode;
+  - an exploded block's ByBlock and layer-0 inheritance isn't applied;
+  - vertex widths are lost at a cut;
+  - a second pick before the worker's answer uses the old edges;
+  - `flags1.Closed` on a closed spline is unverified.
+
+**M5c's design, the kernel's tools (mine, 2026-12-03):**
+- **The geometry runs in the worker, on the real entity.** The page's snaps lose what a kernel tool needs: an
+  LWPOLYLINE's order, its bulges' direction and its widths. So the page sends what was picked and the tool's numbers,
+  and the worker converts the entity, runs S8's kernel (`trimPolyline`, `extendPolyline`, `offsetPolyline`,
+  `filletSegments`) and converts the result back.
+- **`mercator-snap` gains `kernel-edits.ts`,** pure functions over `mercator-cad`'s entities and `mercator-core`'s
+  polylines, which the worker calls:
+  - `entityPolyline(entity)`: a line, an arc (bulge tan(sweep/4)), a circle (two half circles, closed) or an LWPOLYLINE
+    in its OCS (normal ±Z); null for any other type, which the command line names, as M5b's transforms do.
+  - `polylineEntities(original, polylines)`: the result as entities like the original (layer, colour, linetype,
+    lineweight, linetype scale, transparency, thickness, normal, elevation). One straight segment from a line is a
+    LINE; one arc from an arc or a circle is an ARC; a whole circle stays a CIRCLE; anything else is an LWPOLYLINE.
+    Vertex widths are lost where a vertex is cut (noted).
+  - The edges and boundaries are the snap primitives the page holds (every drawn entity, AutoCAD's Quick mode), as
+    kernel segments: a segment, an arc with its bulge, a circle as two half circles.
+- **`Modification` gains `{ kind: 'kernel', op }`,** `op` being one of:
+  - `trim { pick, edges }`, `extend { pick, boundaries }`: the picked entity replaced by the result. An open polyline's
+    end nearest the pick extends.
+  - `offset { distance, side }`: a new entity like the picked one, on the side of `side`.
+  - `fillet { picks: [p1, p2], radius }`: two lines or arcs (two entities) trimmed or extended to their tangent points,
+    and the arc added, like the first. Radius 0 meets them at a corner. The kernel's `parallel` and `too-large` are
+    said on the command line.
+  - `break { first, second }`: the stretch between the two points removed (a circle becomes an arc,
+    counter-clockwise from the first point, as AutoCAD's). `first === second` breaks at a point.
+  - `join`: the selected lines, arcs and LWPOLYLINEs chained end to end (within the tolerance) into the first's
+    entity: one LWPOLYLINE, or a LINE when they are collinear lines. Pieces that don't chain stay.
+  - `explode`: an LWPOLYLINE or a 2D polyline into lines and arcs; an insert with a uniform scale into copies of its
+    block's entities through its similarity (attributes become text). A non-uniform insert is refused, by name.
+  - The worker answers what it could not do in `edited.said` (message keys), beside `refused`.
+- **The commands (AutoCAD's prompts and aliases):** OFFSET (`O`): distance or `Through`, then pick and side until
+  Enter. TRIM (`TR`) and EXTEND (`EX`): Quick mode, a pick per object until Enter, Shift-pick does the other.
+  FILLET (`F`): `Radius`, then the two objects. BREAK (`BR`): the object (its pick is the first point, or `First`),
+  then the second point. JOIN (`J`) and EXPLODE (`X`): select, Enter.
+- **A result is one command:** the first piece keeps the entity's handle and place; other pieces and new entities take
+  new handles and are placed as new (§5.36).
+
+**M5d's design, ELLIPSE and SPLINE (mine, 2026-12-03):**
+- `Draft` gains `ellipse { center, major, ratio, start, end }` (parameters, AutoCAD's) and
+  `spline { fit, closed }`; `draftEntity`, `transformDraft` and the page's preview drawing take them (the preview
+  draws them as polylines of 64 chords).
+- **A fit-point spline gets its control points and knots** (`mercator-core`, `interpolateSpline`): cubic, chord-length
+  parameters, AutoCAD's default end conditions; Piegl and Tiller's global interpolation. The renderer draws a spline
+  with only fit points as straight chords, so the entity stores both, as AutoCAD writes it.
+- ELLIPSE (`EL`): axis endpoint, the other endpoint, the distance to the other axis, or `Center`, or `Arc` (then the
+  start and end angles). SPLINE (`SPL`): fit points until Enter, `Close`, `Undo`.
+
+**Built, M5a (2026-12-03):**
+- **`mercator-snap`:**
+  - `SelectionSet` (`selection.ts`): the selected handles, each with the cell its snaps came from (null: the edit
+    layer); `click` (pick, or the implied window's corners), `escape`, `forget`, `clear`, and a `changed` callback.
+  - `SnapCellSet.pickEntity`, `select(window, crossing, …)` and `primitivesOf`, over the drawn cells and the edit layer.
+    A window takes an entity only when all of its snap items are inside; a crossing tests segments (Liang–Barsky) and
+    circles and arcs against the rectangle's edges.
+  - `CommandIo.select` and `modify`; the session's select prompt (Enter ends it, Escape clears it); ERASE (`E`) in
+    `MODIFY_COMMANDS`.
+- **`mercator-cad`:** `entityRecordHandles` (the records `PartEncoder.entity` writes for an entity: a cell's line order
+  does not group them after a save merged it) and `eraseCommand`.
+- **`mercator-render`:**
+  - `CellSceneBuilder.entityRecords(handle, cell)`: an entity's records, an edit's over its cell's.
+  - `EditSaves`: `loaded` (a loaded record's cell, unless the session already placed it), `cellOf`, the server's cells
+    from remote saves, and `take(head, max)`, which splits at `MAX_OPS_PER_SAVE` (10,000). The page asks for the next
+    batch after each answered save, so a split save goes on by itself.
+  - `gestures`: a pick carries Shift.
+- **The app:**
+  - The page holds the snaps whenever the tab edits, and draws the selection, its points and the window.
+    `data-viewer-snaps` on the canvas says whether it holds the snaps of every vector-drawn cell.
+  - The Modify menu, Delete erases the selection, Escape as above.
+  - The worker's `modify`: the records from the cell (loaded again from the cache when needed), the command, the
+    history, and the changed cells drawn again (tiles and snaps, in `edited.cells`). Edits and saves run one after
+    another on one promise chain, so a save never takes half an edit.
+- **Changed from the decisions while building:**
+  - The page sends each handle with its cell number, from the snaps it selected from, instead of the worker noting
+    handles as it loads snaps: the page knows it already, and a cell the worker dropped is loaded again by name.
+  - Implied windowing instead of a drag (above).
+
+**Evidence (2026-12-03):**
+- Library tests, each new one red first except two:
+  - `selection.test.ts` 6, `modify-commands.test.ts` 5 (`mercator-snap`, 61 green);
+  - `edits.test.ts` "erases a loaded entity with what travels with it" (`mercator-cad`, the edit and records files 19
+    green);
+  - `cell-scenes.test.ts` "a loaded entity's records" 2, `saves.test.ts` "a save of loaded records" 3 (`mercator-render`,
+    162 green).
+  - Not red first: `cell-scenes.test.ts` "draws a cell again without an entity a command erased" (the builder already did)
+    and the gestures' Shift test (its code came first).
+- `nx run @spark-apps/mercator:build`: green.
+- E2E, `MercatorDraftingTests.Lines_picked_or_crossed_are_erased_saved_and_undone`: a click picks the middle line,
+  Delete erases it and the save takes it off its cell, Ctrl+Z brings it back, then a crossing takes the bottom and middle
+  lines, `E` erases both (noun-verb), and a reload shows them erased.
+  - First run, with the class's other 4 tests (green, after the worker's changes): it failed waiting for the snaps. The
+    page asks for them after a frame, and no frame followed the lease's arrival. An effect on the lease now draws one.
+  - Second: the bottom line's pixels stayed lit after the erase. A screenshot showed the line gone: its clip lay under
+    the command line's panel. The clip moved to the line's right part.
+  - Third: green (12 s).
+
+**Open:**
+- **A raster shows an erased entity until the save's raster redraw** (§5.36) reaches it. A view zoomed out over
+  rasters therefore shows the entity for a moment after the erase.
+- A window that reaches a raster tile selects only the vector-drawn part, and the command line does not say so yet.
+- Select All, and selecting what the page does not draw (above).
+- M5b: the types a transform refuses (hatches, dimensions, leaders, multileaders, multilines, viewports, wipeouts,
+  images, MESH, tables, unknown entities); a moved entity stays in its cell rather than moving to the cell its new box
+  belongs in; each COPY placement is its own undo step.
+
+### 5.38 Grips, the properties panel, quick select and match properties (Stage 2, M6, design of 2026-12-03)
+
+The selection (§5.37) gets AutoCAD's direct handles on what it holds. As with the kernel's tools (M5c), the page holds
+only primitives, so the worker answers from the real entities and does the edits; `mercator-snap` holds the pure parts.
+
+**Decided (mine):**
+- **Grips.**
+  - `entityGrips(entity)` in `mercator-snap` (`grips.ts`) gives each grip's point and kind, AutoCAD's per type:
+    - a line's ends and midpoint; an arc's ends, midpoint and centre; a circle's centre and quadrants; an ellipse's
+      centre and axis ends;
+    - an LWPOLYLINE's vertices and each segment's midpoint; a 2D/3D polyline's vertices; a spline's fit points (else
+      its control points);
+    - a text's, an MText's and an insert's insertion point (and a text's alignment point when it has one); a point's
+      position; a hatch's seed points are not grips (refused, as M5b's transforms are).
+  - The worker answers `grips { handles }` (at most 100 entities, AutoCAD's GRIPOBJLIMIT; more show none) with the
+    selection's grips, and the page draws them as squares in the overlay (cold blue, hover green, hot red).
+  - **A hot grip's modes,** as AutoCAD's: a click makes a grip hot; Enter or Space cycles STRETCH → MOVE → ROTATE →
+    SCALE → MIRROR, with the hot grip as the base point; Escape leaves. The command line shows the mode's prompt
+    (`** STRETCH **` …) with its options (`Base point`, `Copy`, `Undo`, `eXit`).
+  - MOVE, ROTATE, SCALE and MIRROR are M5b's transform on the selection. STRETCH is `gripEdit(entity, grip, to)` in
+    `grips.ts`: a line's end moves (its midpoint moves the whole line); an arc's end moves along its circle's new
+    3-point arc through the other end and the midpoint (AutoCAD's), its midpoint changes the bulge, its centre moves
+    it; a circle's quadrant sets its radius; a polyline's vertex moves, a straight segment's midpoint moves the
+    segment, an arc segment's midpoint sets its bulge; a text, an insert or a point moves.
+  - Several hot grips (Shift-click) stretch together.
+  - `Modification` gains `{ kind: 'grip'; grips: { handle; at; to }[] }` (`at` the grip's point, the worker finds the
+    grip by it): one command, `replaceCommand` per entity.
+- **The properties panel** (a side panel like the layers panel, toggled from the toolbar and with Ctrl+1).
+  - The worker answers `properties { handles }` with `selectionProperties(entities)` (`mercator-snap`,
+    `properties.ts`): the general rows (type, layer, colour, linetype, linetype scale, lineweight, transparency,
+    thickness) with one value or *varies*; for one entity, or several of the same type, the geometry rows (a line's
+    start, end, length and angle; a circle's centre, radius, diameter, area; an arc's start and end angles; a
+    polyline's closed flag, global width, elevation, length and area; a text's contents, height, rotation, style,
+    justification; an insert's block, position, scales and rotation).
+  - Editing a row sends `{ kind: 'properties'; changes }`, applied by `applyProperties(entity, changes)`: one command.
+    Derived rows (length, area, diameter) are read-only, except a circle's diameter and area, which set the radius.
+  - The panel follows the selection; without one it shows the drawing's current layer, colour, linetype and
+    lineweight, which new entities take (§5.35's current properties).
+- **Quick select (`QSELECT`)** is a dialog: the entity type (the types present, or *Multiple*), a property, an
+  operator (=, ≠, >, <, *wildcard match*), a value, and whether the result replaces, is added to or is excluded from the
+  selection. The worker evaluates it with `matchesQuery(entity, query)` (`mercator-snap`) over the cells drawn as
+  vectors, as the window does (§5.37's Open: what the page does not draw is not selected), and the command line says
+  how many were found.
+- **Match properties (`MATCHPROP`, `MA`):** pick the source, then destination objects (picks or windows) until Enter;
+  the destinations take the source's general properties (layer, colour, linetype, linetype scale, lineweight,
+  transparency, thickness) through the same `properties` modification. `Settings` (which properties travel) is open.
+
+**Built, M6 (2026-12-03, by a worktree agent; merged; built and tested at the integration, §5.46):**
+- **`mercator-snap`:**
+  - `grips.ts`: `entityGrips`, `findGrip`, `gripEdit` (STRETCH), `GripMove`, `GRIP_OBJECT_LIMIT`.
+  - `properties.ts`: `selectionProperties`, `currentProperties`, `applyProperties`, `generalChanges`, `matchesQuery`,
+    `quickSelectProperties`, `QUICK_SELECT_TYPES`, and the colour, lineweight and transparency parsers.
+  - `grip-commands.ts`: `gripCommand` runs M5b's MOVE/ROTATE/SCALE/MIRROR unchanged, through an `io` that presets the
+    hot grip as the base point.
+  - `selection-commands.ts`: QSELECT and MATCHPROP (`MA`).
+  - `Modification` gains `grip`, `properties` and `match`. A `dialog` request with `session.submit`, `select`'s `single`
+    and `fresh`, `host.quickSelect`, `SelectionSet.apply`.
+- **The app:**
+  - the worker's `grips`, `properties` and `quickSelect` requests and `changeEntities`;
+  - the grips in the overlay (cold, hover, hot), the hot-grip modes (Shift collects, Space or Enter cycles, `X` exits);
+  - `properties-panel.component` (PR, Ctrl+1, a toolbar toggle) and `quick-select.component`;
+  - the `sliders` icon and 79 strings.
+- **Differs from the design:**
+  - MATCHPROP sends `{ kind: 'match', source }`; the worker reads the source itself.
+  - With nothing selected, the panel's current properties are read-only: changing them changes the header, which has
+    no undoable path yet.
+  - QSELECT lists the supported types, not the types present.
+  - Text style, justification and linetype scale are read-only.
+  - STRETCH's preview is a band from the base point.
+  - The grips and rows are asked for again after every `edited`.
+- **Tests:** `grips.test.ts` 27 and `properties.test.ts` 24, red first. `grip-commands.test.ts` and
+  `selection-commands.test.ts`, 20, not red first. The snap library ran 140 green, 1 skipped.
+- **Open:** the grip prompt's `Undo`, MATCHPROP's `Settings`; the native `<select>` elements in the panel and dialog
+  need checking against the ng-bootstrap rule at the build.
+
+### 5.39 Input: object-snap settings, polar tracking, ortho, tracking, the grid and dynamic input (Stage 2, M7, design of 2026-12-03)
+
+**Decided (mine):**
+- **The status bar gets AutoCAD's drafting toggles,** each a button with its function key: GRID (F7), SNAP (F9),
+  ORTHO (F8), POLAR (F10), OSNAP (F3), OTRACK (F11) and DYN (F12). A right click (a long press on touch) opens a toggle's
+  settings: the snap kinds (OSNAP), the polar increment (POLAR), the grid and snap spacing (GRID, SNAP).
+  - They are kept per user in the browser (`localStorage`, under the user's id): AutoCAD keeps them in the user's
+    profile, not the drawing. A server-side user setting is open (D11 needs one for the default linework mode).
+  - OSNAP off disables running snaps; Shift + right click (and a typed override such as `END`, `MID`, `INT`, `PER`,
+    `TAN`, `NEA`, `CEN`, `QUA`, `NOD`, `INS`, `EXT`, `PAR`) snaps once to the one kind.
+- **The geometry is pure functions in `mercator-snap` (`tracking.ts`), on world points and a pixel scale:**
+  - `orthoPoint(from, cursor)`: horizontal or vertical from `from`, whichever is nearer. ORTHO and POLAR exclude each
+    other, as AutoCAD's.
+  - `polarTrack(from, cursor, increment, pixels)`: the ray at a multiple of the increment (90, 45, 30, 22.5, 18, 15,
+    10, 5 degrees, and the gon values 100, 50, 25, 10 when the readout is in gon) within 8 pixels of the cursor, with
+    the cursor projected onto it; a typed distance goes along it (direct distance, §5.34).
+  - `extensionSnap(acquired, cursor, pixels)` (EXT): along a line's or arc's extension past an acquired end.
+  - `parallelSnap(acquired, from, cursor, pixels)` (PAR): along the direction of an acquired line from `from`.
+  - `trackingPoint(acquired, cursor, increment, pixels)` (OTRACK): from up to 7 acquired points, horizontal and
+    vertical (or every polar angle when POLAR is on) tracking lines; the cursor near one projects onto it, near two
+    takes their intersection.
+  - Acquiring: the cursor rests on a snap 500 ms (a `+` marks it); resting again releases it.
+  - `gridPoints(view, spacing)` and `gridSnap(cursor, spacing, base)`: the grid thins by powers of 10 (5 in feet) until
+    its lines are at least 12 pixels apart; SNAP rounds the cursor to the snap spacing.
+- **The order** at the cursor: a running or one-off object snap wins; then tracking or extension or parallel; then
+  ORTHO or POLAR; then grid SNAP. The overlay draws the dotted tracking lines and a tooltip naming them (`Polar: 12.3 <
+  45°`, `Endpoint: … Extension`).
+- **Dynamic input (DYN)** shows the prompt and an input box at the cursor. Typing goes there instead of the command
+  line; for a point after the first, two fields (distance, angle) with Tab between them, and a field that was typed is
+  locked while the cursor moves. Enter accepts; the values follow §5.34's rules (relative by default, as AutoCAD's
+  DYNPICOORDS 0, `#` for absolute).
+- **Touch** has no hover: acquiring is a long press on a snap, and the toggles stay where the status bar is.
+
+**Built, M7 (2026-12-03, by a worktree agent; merged; built and tested at the integration, §5.46):**
+- **`mercator-snap`:**
+  - `tracking.ts` with `orthoPoint`, `polarTrack`, `extensionSnap`, `parallelSnap`, `trackingPoint`, `gridPoints`,
+    `gridSnap`, `Acquisition` (500 ms rest, 7 points at most, resting again releases), `acquiredAt`, `snapOverride`
+    (the `END`, `MID` … aliases) and `resolveCursor` (the order above).
+  - `SnapKind` gains `extension` and `parallel` (not in `ALL_SNAPS`, which the index finds), with two glyphs.
+  - `MeasureContext.input`, `MeasureCursor.guide`; `CommandSession.once` and `setOnce()`.
+- **The app:**
+  - `drafting-aids.ts`, `drafting-toggles.component` (a right click or a long press opens the settings in an
+    offcanvas) and `dynamic-input.component`.
+  - The page draws the grid, the guides, the `+` marks and the tooltip, and has the Shift + right click snap menu and
+    F3 and F7–F12.
+  - The command line has a `steer` input, so DYN takes the typing. 25 strings.
+  - The old toolbar toggle "Object snaps" is replaced by OSNAP.
+- **Differs from the design:**
+  - Settings are per browser (`localStorage` key `mercator.drafting`), not per user: the client has no user id.
+  - DYN's angle field and the tooltip show the bearing in the readout's unit (what typed input reads, §5.34).
+  - A typed `x,y` in DYN is relative (`@` added); `#` makes it absolute.
+  - PAR takes the line the acquired snap lies on.
+- **Tests:** `tracking.test.ts` (33) and `command-session-input.test.ts` (6), written after the code, not red first.
+- **Open:**
+  - no touch way to pick a one-off snap;
+  - no feet factor for the grid;
+  - no grid in paper layouts;
+  - Firefox on Windows may show its own menu on Shift + right click.
+
+### 5.40 The rest of the modify set (Stage 2, M5e, design of 2026-12-03)
+
+Stage 2's list (§6) after M5a–M5d: ARRAY, CHAMFER, STRETCH, LENGTHEN, REVERSE, ALIGN, DIVIDE, MEASURE and OVERKILL. They
+build on M5b's transforms, M5c's kernel bridge (`entityPolyline`, `polylineEntities`, the `kernel` modification) and
+M6's `gripEdit`, so they come after those are merged.
+
+**Decided (mine):**
+- **ARRAY (`AR`), not associative.** `ARRAYRECT` (rows, columns, their spacing, the base point), `ARRAYPOLAR` (centre,
+  count, fill angle, whether the items rotate) and `ARRAYPATH` (along an object, by count or by spacing, items aligned
+  to the path's tangent or not). AutoCAD's default is an associative array (an anonymous block with ACAD's own array
+  object data); ours writes plain copies, AutoCAD's `ARRAYASSOCIATIVITY 0`, because the array object's data is
+  undocumented. The copies are M5b's transform under new handles, one command.
+- **CHAMFER (`CHA`):** `Distance` (two distances), `Angle` (a distance and an angle), `Polyline` (every vertex of a
+  2D polyline), `Trim` mode. On two lines or a polyline's two straight segments; arcs are refused, as AutoCAD's. The
+  kernel gains `chamferSegments(first, pick1, second, pick2, d1, d2)` beside `filletSegments`.
+- **STRETCH (`S`):** a crossing window or polygon (required, as AutoCAD's), a base point and a second point. An entity
+  wholly inside moves (M5b); one crossing has the grips inside moved by `gripEdit` (M6) and its others kept.
+- **LENGTHEN (`LEN`):** `DElta` (a length or an angle for arcs), `Percent`, `Total`, `DYnamic`, on the picked end of a
+  line, an arc, or an open polyline's end segment.
+- **REVERSE:** a line's, an arc's (its ends swap, through a negative normal it keeps its look), a polyline's and a
+  spline's direction.
+- **ALIGN (`AL`):** one, two or three point pairs; with two pairs, `Scale objects based on alignment points?` (no by
+  default). The result is a similarity (M5b); a third pair is for 3D and is ignored in plan.
+- **DIVIDE (`DIV`) and MEASURE (`ME`):** points (or an insert of a block, with `Block`, aligned or not) at equal parts
+  or at a given length along an object, from its start (MEASURE: from the end nearest the pick, as AutoCAD's). The
+  kernel gives the points by arc length on the entity's polyline (M5c).
+- **OVERKILL:** within the selection, deletes duplicates (same type, geometry within the tolerance, same general
+  properties unless `Ignore` names them) and merges overlapping or touching collinear lines and concentric arcs; the
+  command line says how many were deleted and merged. Polylines' overlaps with other entities are open.
+- Pure functions in `mercator-snap` (`more-modify.ts` or beside the M5c ones), the commands in `modify-commands.ts`,
+  the worker's parts as new `kernel` operations.
+
+**Built, M5e (2026-12-03, by a worktree agent; merged; built and tested at the integration, §5.46):**
+- **`mercator-core`:** `chamferSegments` beside `filletSegments` (lines only: the cut segments and the joining one).
+- **`mercator-snap`:** `more-modify.ts`, whose `MoreOp` kinds `runKernel` reaches through a `default` case:
+  - the array plans (`rectangularMatrices`, `polarMatrices`, `pathMatrices`, `copyPlan`);
+  - `alignSimilarity`, `stretchEntity`, `insideWindow`, `reverseEntity`;
+  - `runMore` for chamfer (polylines too), stretch, lengthen, reverse, divide, measure and overkill.
+  - The commands, after M5c's: ARRAY (`AR`), ARRAYRECT, ARRAYPOLAR, ARRAYPATH, CHAMFER (`CHA`), STRETCH (`S`),
+    LENGTHEN (`LEN`), REVERSE, ALIGN (`AL`), DIVIDE (`DIV`), MEASURE (`ME`), OVERKILL.
+- **The app:**
+  - the worker's arrays reuse the transform's copies, once per matrix (a path array leaves the path out);
+  - the other ops go through `kernelCommand`;
+  - a `said` key may carry numbers (`key:3:2`, `{0}`, `{1}`);
+  - 120 strings.
+- **Differs from the design:**
+  - STRETCH asks for its window's two corners after the selection (`io.select` gives no window), with its own
+    `stretchEntity` (the main thread's call: STRETCH moves the defining points, which is not a grip edit).
+  - An arc stretched at one end keeps its included angle (not checked against AutoCAD).
+  - DIVIDE and MEASURE place points only: `Block` is open.
+  - OVERKILL's `Ignore` is all or nothing, and it merges lines and arcs only.
+  - CHAMFER's method is chosen by its `Distance` and `Angle` options.
+  - LENGTHEN needs its mode first, and a polyline's end segment loses its widths.
+  - A path array skips an item on the original.
+  - ALIGN ignores a third pair.
+- **Tests:**
+  - `more-modify-commands.test.ts` (16) was red first.
+  - `more-modify.test.ts` (36) and core's chamfer tests (5) were written after the code.
+  - The snap library ran 160 green, 1 skipped; core's `modify.test.ts` 26.
+
+### 5.41 Draw order, groups, hide and isolate (Stage 2, M8, design of 2026-12-03)
+
+**Decided (mine):**
+- **DRAWORDER (`DR`):** `Above objects`, `Under objects`, `Front`, `Back`, and `TEXTTOFRONT`. A record's place (`$k`,
+  §5.33) is its draw order within its cell and block; a reordered entity takes a place before or after the reference
+  ones, and the block's sort table (`SORTENTSTABLE`) is written as AutoCAD's when export needs one. Across cells, draw
+  order follows the cells' order (§5.16); an entity moved to the front of the whole drawing is open.
+- **Groups:** `GROUP` (`G`, named or unnamed `*A…`, a description, selectable), `UNGROUP`, `GROUPEDIT` (add, remove,
+  rename) and Ctrl+Shift+A toggling group selection (`PICKSTYLE` 1). The groups are DWG's `GROUP` objects in the named
+  object dictionary `ACAD_GROUP`, so they round-trip; they live in the head, which the page reads at open. Picking a
+  member of a selectable group selects every member, in the cells the page draws.
+- **Hide and isolate:** `HIDEOBJECTS`, `ISOLATEOBJECTS` and `UNISOLATEOBJECTS`, a status-bar button. A view state of
+  the session, not saved (AutoCAD's `OBJECTISOLATIONMODE 0`): the worker draws cells again without the hidden entities,
+  as it does for an erase (§5.37), and snaps leave them out.
+
+**Built, M8 (2026-12-03, by a worktree agent; merged; built and tested at the integration, §5.46):**
+- **`mercator-cad`:** `groups.ts`: `groupsOf`, `groupDictionary`, `uniqueGroupName`, `groupCommand`,
+  `ungroupCommand`, `editGroupCommand` and `reorderCommand`. A group is a head record of class `Group`, plus its entry
+  in `ACAD_GROUP`'s record.
+- **`mercator-snap`:**
+  - `order-groups.ts`: `orderPlaces`, `annotationKind`, `HiddenObjects` (hide, isolate, unisolate),
+    `selectionOfGroups`, `OrganiseChange`, `isOrganiseChange`.
+  - `organise-commands.ts`: DRAWORDER, TEXTTOFRONT, GROUP, UNGROUP, GROUPEDIT, HIDEOBJECTS, ISOLATEOBJECTS,
+    UNISOLATEOBJECTS.
+  - `Modification` includes `OrganiseChange`; `CommandIo.text()` and a `text` request; `SelectionSet.expand`;
+    `SnapCellSet.locate`, `CellSnaps.holds`.
+- **`mercator-render`:** `CellSceneBuilder.hidden` and `placesOf`. A fix: a head record that the edit layer changed (the
+  group dictionary) is no longer loaded twice when the builder opens a new document. A test failed on it first.
+- **The app:**
+  - the worker's `organise` request and `groups`, `hidden` and `said` answers; `opened` carries `groups`;
+  - the commands in the registry, and the group-selection toggle (Ctrl+Shift+A and a toolbar button);
+  - "Show all objects" while anything is hidden;
+  - 2 icons and 40 strings.
+- **Differs from the design:**
+  - TEXTTOFRONT looks in the cells held as vectors (`Text`, `Dimensions`, `Leaders`, `All`).
+  - A reordered entity moves into the edit layer, which draws above every cell, so after `Back` it may still draw over
+    unedited entities until the drawing is opened again. The saved places are right, and §5.37's transforms share this
+    limit.
+  - Places are compared among the cells involved, not the whole block.
+  - Hidden entities still show in rasters.
+  - ISOLATE leaves what is made afterwards visible (a handle-seed cut-off, beyond the design).
+  - `SORTENTSTABLE` is left to export (M11 writes it).
+- **Tests:** all red first, 43 new tests (`groups` 8, `order-groups` 15, `organise-commands` 11, `group-selection` 5,
+  `hidden-cells` 4) among 82 run.
+- **Open:** none since §5.48. These three were open, and §5.48 closes each one:
+  - a drawing without `ACAD_GROUP` could not make groups (creating the dictionary was open);
+  - erasing a group's member left its reference in the group;
+  - another tab's group changes didn't reach this tab's groups.
+
+### 5.42 Nodes: linked and free linework (Stage 2, M9, D11, design of 2026-12-03)
+
+D11 is the owner's (grill Q9); this is its representation, mine.
+
+**Decided (mine):**
+- **The link lives on the entity, in the export's own form.** A vertex keeps its coordinate, always. An entity with
+  linked vertices carries `MERCATOR` xdata: per linked vertex, its index and its node. A node is either a point entity's
+  handle (1005, a survey point; Stage 3 gives points their number, code and Z) or a junction id (1000, `J` and a handle
+  taken from the seed, so ids never collide). The application id `MERCATOR` is registered in the head's APPID table.
+  There is no node object: a junction is the set of vertices that name it. So D11's export form is the model itself,
+  and a DWG from Mercator opens unchanged in AutoCAD.
+- **Finding a node's vertices without an index.** All of a node's vertices sit on one point P, so every entity that
+  uses it has P in its box, and lives in a cell whose region contains P (§5.11): one cell per level of its owner's
+  tree, plus the packs. The worker loads that chain (from its cache) and reads the entities' xdata. Links stay within
+  one owner (model space, a layout or a block); a link across owners is refused.
+- **Linked mode** (the default): a drawing tool's point that snaps to an endpoint, a node or an insertion point of a
+  point entity or another entity's vertex shares the node: the snapped vertex's node, or a new junction that both
+  vertices take (the other entity's xdata changes in the same command). The draft carries, per vertex, the snapped
+  entity's handle; the worker finds the vertex at that point. **Free mode** copies the coordinate. **Alt** held while
+  snapping does the other mode for that point.
+- **The mode** is a status-bar toggle (LINK) stored in the drawing, in an XRecord `MERCATOR` in the named object
+  dictionary, so it travels with the file. A drawing without one takes the user's default, a server-side user setting
+  (`MercatorUserSettings`, linked by default), which §5.39's toggles may later move to.
+- **Moving a node:** a linked vertex's grip (M6) moves the node: every vertex that names it, and the point entity
+  when it is one, in one command. Alt while dragging detaches that vertex instead.
+- **Transforms and the kernel's tools** (M5b, M5c, M5e) move what was selected and never move unselected geometry: a
+  node goes along when its point entity is selected or all of its vertices are; a selected entity's vertex whose node
+  is shared with an unselected entity is detached, and the command line says how many. A tool that rebuilds an entity
+  (trim, extend, fillet, break, join, offset) keeps the links of the vertices that stayed at their point, matched by
+  position; new vertices are free.
+- **Commands:** `DETACH` (pick vertices on selected entities, or all of the selection's), `CONNECT` (Connect coincident
+  vertices: within the selection, vertices within the tolerance share a node; a point entity there becomes the node),
+  `DETACHALL` (the whole selection, or the drawing when nothing is selected, with a confirmation).
+- **The overlay marks linked vertices** while a command or grips are active (a small filled circle), so the mode is
+  visible.
+- **Re-import (D11):** the import checks each link: a vertex no longer at its node's point (another CAD moved it) is
+  counted in the import report, and `CHECKNODES` selects those entities; their links are kept until the user decides
+  (`DETACH` or a move).
+- **Recomputing derived nodes** in dependency order (Iconic's derived points) comes with Stage 3's computed points; in
+  M9 every node is moved directly.
+
+**Built, M9 (2026-12-03, by a worktree agent; merged; built and tested at the integration, §5.46):**
+- **`mercator-snap`:**
+  - `nodes.ts`, with
+    - xdata links: `linksOf`, `setLinks`, `nodeAt`, `vertexSlots`;
+    - editing: `connectVertices`, `linkNew`, `moveNode`, `detachVertices`, `detachShared`, `detachMoved`, `syncLinks`,
+      `keepLinks`;
+    - checking and lookup: `hasStaleLinks`, `cellChainAt`.
+  - `node-commands.ts`: DETACH, CONNECT, DETACHALL, CHECKNODES (through quick select's `STALE_NODES_PROPERTY`).
+  - `Modification` gains `node`; the session has `linkMode`, `linked`, `pick(…, alt)` and `host.draw(name, drafts,
+    links)`. `mercator-render`'s gestures carry Alt.
+- **The app:**
+  - the worker links a drawn vertex at a snapped point, and changes the neighbour in the same command;
+  - a linked vertex's grip moves its node;
+  - a move detaches what it shares with geometry that stays, and a copy has no links;
+  - the kernel's tools keep links by position;
+  - the LINK toggle (F4) and 15 strings.
+- **Differs from the design:**
+  - Each link also stores the node's point (index, node, point), so CHECKNODES checks an entity alone.
+  - `cellChainAt` also takes neighbour cells within half a cell, because an entity's box can reach past its cell.
+  - Only lines, LWPOLYLINEs and points link.
+- **Tests:** all red first. `nodes` 32, `node-commands` 6, `command-session-links` 4, and the gestures' Alt case.
+- **Gaps against D11 and this design, which M9b closes:**
+  - the mode is kept in the browser, not in the drawing's XRecord, and there is no user default (`MercatorUserSettings`);
+  - `MERCATOR` is not registered in the APPID table (the agent thought the head took no puts; M8's groups show it does);
+  - DETACHALL without a selection;
+  - Alt during a grip drag;
+  - the overlay's marks;
+  - the import report's count;
+  - a bug: when a grip moves a node, a selected neighbour without a hot grip keeps its vertex.
+
+**Built, M9b (2026-12-03, by a worktree agent; merged; built and tested at the integration, §5.46), closing the gaps above:**
+- **The mode:**
+  - `mercator-cad`'s `link-mode.ts` keeps it in an XRecord `MERCATOR` in the root dictionary, as a head record in the
+    command (M8's path). The worker's `setLinkMode` and `noteLinks` keep it, and `opened` carries it; F4 and the
+    toggle set it.
+  - The user default is `MercatorUserSettings` (outside `MercatorContext`, like `DrawingContent`), with `GET`/`PUT
+    /api/mercator/settings`. The account's deletion removes it. It is set in the LINK toggle's settings.
+  - `link` left `DraftingAids`' storage.
+- **APPID:** `appIdCommand`, joined by `withAppId` in the draw and CONNECT paths, so an undo takes both back. The
+  xdata's own AppId reference to the table entry is export's to write.
+- **DETACHALL without a selection:** a Yes/No choice (default No), then the layout cells, 8 at a time, and the edit
+  layers. Block cells are left out.
+- **Alt at a grip:** `GripMove.detach` and `CommandIo.altHeld()`; the vertex moves alone and `detachMoved` frees it.
+- **The marks:** `linkedVertices`, a `linkMarks` request and `.link-dot` circles while a command runs or grips show.
+- **The import's count:** `staleLinkCount` in the streaming import. It shows only in the import-bench lab's JSON,
+  because the real import shows no summary.
+- **The bug:** `followNodes` and the worker's `moveSharedNodes` move every vertex that names a moved node.
+- **Tests:** red first, `link-mode` 6 (cad) and 9 in snap. The guard "STRETCH to a typed point has no Alt" passed
+  before the code.
+
+### 5.43 DWG and DXF export (Stage 2, M11, design of 2026-12-03)
+
+**Decided (mine):**
+- **In the browser, in the worker, through our library (D9):** the head and every cell, from the cache or the server,
+  decoded into one `CadDocument`, then `writeDxf` (ASCII or binary) or `writeDwg`, in the versions our writers support
+  (§5.5, §5.6), chosen in an Export dialog (format, version; the default is the version the drawing was imported
+  from, else AutoCAD 2018).
+- **Saved to disk as it is written:** through `showSaveFilePicker` (Chrome, Edge) the writer's output goes to the
+  file; elsewhere it is a Blob download, which holds the file in memory.
+- **Any size (D33).** A drawing too big for one `CadDocument` in the worker must still export. DXF is sequential: the
+  head's sections are written from a document without entities, then each cell's entities are decoded, written and
+  dropped, then the objects. DWG's object map and handle offsets are built while writing, so the same split works if
+  our writer can take its objects in turns; if not, DWG export of a drawing beyond memory is open with the measured
+  limit.
+- Nodes (D11) need nothing more: their `MERCATOR` xdata is already on the entities (§5.42). The CRS (D6) writes
+  `GEOGRAPHICDATA` once Stage 3 has it.
+- Progress shows in the status bar; cancelling stops the writer and closes the file.
+
+**Built, M11 (2026-12-03, by a worktree agent; merged; built and tested at the integration, §5.46):**
+- **`mercator-cad`:**
+  - `export.ts` with `exportDrawing(source, { format: 'dwg' | 'dxf' | 'dxf-binary', version }, sink, { signal,
+    progress })`, `exportVersions(format)` and `drawingVersion(head)`.
+  - In the `.pg` sources: a `DxfPartWriter` (start, the blocks, the entities in parts, finish), `DxfStreamWriter.take()`,
+    and `DxfWriter.prepare()`, with its header, classes and block writers made public.
+- **DXF streams:** the block cells and the packs' small blocks are held, as the viewer holds them; each layout cell is
+  loaded, written and dropped. The draw order is put back in `SORTENTSTABLE` before OBJECTS.
+- **DWG** is written whole through `writeDwg`: its object map and sections span the document.
+- **The app:**
+  - the worker's `export` and `exportCancel` requests and its `exportProgress`, `exported` and `exportFailed` answers;
+  - `export-dialog.component`, and an Export button in the toolbar;
+  - `showSaveFilePicker`, else a Blob download;
+  - the `download` icon and 13 strings.
+- **Tests:** `export.test.ts` has 6, red first. With a layout's entities split over cells, the bytes equal `writeDxf`'s
+  (ASCII and binary) and `writeDwg`'s on the same records loaded whole, on the S4 samples. They also cover draw order
+  across cells, versions, progress and cancel.
+- **Differs from the design:**
+  - unsaved edits are not exported (the worker reads saved cells; the dialog warns when the save is not "saved");
+  - within a layout the file follows the cells' order, with draw order kept by `SORTENTSTABLE`;
+  - progress shows in the dialog, not the status bar.
+- **Open (limits):**
+  - DWG export holds the whole drawing; its limit is not measured.
+  - DXF holds the blocks, one layout cell, the extension dictionaries the entities name, and the draw-order pairs.
+  - The streamed DXF writes no ACDSDATA (ACIS).
+  - The Blob fallback holds the whole file.
+  - The `.pg` change is checked in TypeScript only; the C# twin is checked by the .NET build at integration.
+- The agent renamed two reserved-word parameters in `dxfwriter.pg` with `sed -i`, against the owner's rule; the diff
+  was reviewed at the merge.
+
+### 5.44 Snapshots, in the shared Editor blocks library (Stage 2, M10, D35, design of 2026-12-03)
+
+**Decided (mine, within D35):**
+- **The library is `MintPlayer.Spark.EditorHosting`** (`libs/editor_hosting/`, D28's working name), a NuGet package
+  like the other feature packages, with its own test project. It knows nothing of drawings or icons.
+- **What it owns:**
+  - `EditorSnapshot` documents: the edited document's key, the owner, a name, when it was taken, by whom, whether it
+    was taken automatically, its size in bytes, and the app's content reference (an opaque string).
+  - Endpoints under the app's document route: list, take (a name), rename, restore and delete. Access goes through
+    an app interface (who may read, who may edit), so each app keeps its own rules (Mercator: the owner only, D26;
+    restore and take need the lease, D4).
+  - **Restore takes a snapshot of the current state first** (automatic, named `Before restore` and the date), so a
+    restore can itself be undone. Iconic's `ProjectService` is the reference for the rest of the behaviour (limits,
+    names, ordering); where it and this list differ, the reference's tests win unless D35 says otherwise.
+  - A cap on snapshots per document (Iconic's) and their bytes counted in the owner's storage through an interface the
+    app's quota implements (Mercator's §5.26).
+- **What the app plugs in** (`IEditorSnapshotContent`): `CaptureAsync(documentKey)` → a content reference and its
+  bytes; `RestoreAsync(documentKey, reference)`; `DeleteAsync(documentKey, reference)`.
+- **Mercator's content** is a frozen generation:
+  - Capture copies the content's current generation (its head chunks, cells and rasters) into a new generation that
+    nothing edits. RavenDB keeps attachments by their hash, so a copied cell's records cost a document, not their bytes
+    again. The copy runs in batches (the session's 30-request cap) and needs the drawing saved: the page saves first.
+  - Restore copies the frozen generation into a new current one, raises the content's version, deletes the old
+    generation, and publishes `restored` on the live channel: every tab of the drawing opens it again, and the
+    editor's undo history is cleared (a restore is not undoable by Ctrl+Z; its automatic snapshot is the way back).
+  - Delete removes the frozen generation.
+- **The Snapshots dialog** is Mercator's (ng-bootstrap components): the list (name, date, size, automatic or not),
+  Take, Rename, Restore (with a confirmation) and Delete. A generic Angular client for the endpoints is open until
+  Iconic needs one.
+- Every new endpoint updates Mercator's route snapshot and the CSRF surface test (§5.36's rule).
+
+**Built, M10 (2026-12-03, by a worktree agent; merged; built and tested at the integration, §5.46):**
+- **`libs/editor_hosting/MintPlayer.Spark.EditorHosting`** (in `MintPlayer.Spark.slnx`, a placeholder version, a
+  README):
+  - `EditorSnapshot` (`EditorSnapshots/{key}/{guid}`) and `EditorSnapshotService`.
+  - `IEditorSnapshotContent`, `IEditorSnapshotAccess` (Allowed, Unauthenticated, NotFound, Locked) and an optional
+    `IEditorSnapshotQuota`.
+  - `AddEditorSnapshots` and `MapEditorSnapshots()`, which map GET and POST `{RoutePrefix}/{key}/snapshots`, PUT
+    `/{id}`, POST `/{id}/restore` and DELETE `/{id}`. Changes need antiforgery.
+  - The endpoints are generator endpoint classes (`EditorSnapshotEndpoints.cs`), as the endpoint conventions require
+    (§5.46, CI). Each reads its route in `GetPath` from `EditorSnapshotOptions.RoutePrefix` (default
+    `/spark/editor/documents`), so they still sit under the app's document route; `ConfigureEndpoint` adds the app's
+    rate limit. The bodies are bound as typed JSON.
+  - A restore first takes `Before restore yyyy-MM-dd HH:mm`.
+  - The cap is 20 per document (409; a restore at the cap is refused).
+  - A take over the quota is a 413, and its capture is deleted again.
+- **Mercator:**
+  - `Services/MercatorSnapshots.cs` (content, access, quota). A capture copies the chunks, cells and rasters into a
+    `snap-{16 hex}` generation, in batches of 50, with server-side attachment copies; its head is
+    `DrawingContents/{key}/{gen}`.
+  - A restore copies back into a new live generation, raises the version, deletes the old one and publishes
+    `restored`.
+  - `DrawingContent.FrozenPrefix` and `DrawingChannels.PublishRestored`.
+  - `DrawingService`: an import's clean-up keeps frozen generations; deleting a drawing removes its snapshots; the
+    storage counts them.
+  - `Program.cs` sets the route prefix `/api/mercator/drawings` and the save rate limit in `AddEditorSnapshots`; 5
+    route-snapshot lines are written by hand.
+  - The front end: `snapshots-dialog.component`, a toolbar button while editing, `openSnapshots` saves first. The
+    session's `whenSaved()` and `restored`; the editor recreates the viewer on `reopen` (`key#n`, no page reload). 2
+    icons and 20 strings.
+- **Differs from the design:**
+  - ~~The library takes RavenDB's `IAsyncDocumentSession`, not Spark's storage-agnostic store (#551): open, for the
+    owner.~~ It takes Spark's `ISparkSession` now (2026-12-03), which has every operation it used (load, load by id
+    prefix, store with an id, delete, save), and drops its `RavenDB.Client` reference. On RavenDB, Spark's session
+    wraps the request's own `IAsyncDocumentSession`, the one Mercator's content writes through, so the two still share
+    one unit of work. The tests wrap the session as `AddSpark` does. Mercator's content stays RavenDB's (frozen
+    generations, attachment copies), as the app is.
+  - Its tests are in `MintPlayer.Spark.Tests/EditorHosting`, not their own project.
+  - The list is newest first.
+  - Take and restore are refused only while another tab holds the lease (as saves are).
+  - A restore checks the quota only for its automatic snapshot.
+  - The CSRF surface test covers framework routes only, so it is unchanged.
+- **Tests:** `EditorSnapshotServiceTests` (12) and `MercatorSnapshotContentTests` (6) are green at the integration
+  run (§5.46). The compile risks the agent named (`[Inject]` beside `GeneratedRegex`, the driver's `Store`,
+  `Attachments.Copy`, `StreamResult.Id`, the endpoint lambdas) compiled as written. The hand-written route snapshot
+  lines match.
+- **Open:** none since §5.48. `StorageBytesAsync` queried `EditorSnapshots` (auto index) on every save; it reads one
+  row of a map-reduce index now.
+
+### 5.45 Stage 2's loose ends (M12, design of 2026-12-03)
+
+The open items of §5.32, §5.36 and §5.37 that Stage 2 should close, in one milestone.
+
+**Decided (mine):**
+- **Select All:** Ctrl+A (when the command line is empty), and `ALL` at `Select objects`. It selects every entity in the
+  cells drawn as vectors (as a window does, §5.37), and the command line says how many were selected. A drawing larger
+  than the view therefore selects what is drawn; the worker-side "every entity of the drawing" waits for a need.
+- **Live rasters (§5.36):** a raster the editor puts is published on the drawing's live channel (`raster { name,
+  version }`), and a tab that shows that raster drops its cached copy and fetches it again. Today the other tab
+  learns only at its next open.
+- **The offset's box index (§5.32):** the self-intersection search goes through a box index over the raw offset's
+  segments (a flat R-tree or a uniform grid, whichever the measurement favours), so a contour line of 10⁵ vertices
+  offsets in well under a second. The measurement goes in the tests' timings, not as a fixed bound.
+- **The cache's older cell versions** (§5.36) are dropped when a newer version of the cell is stored.
+
+**Built, M12 (2026-12-03, by a worktree agent; merged; built and tested at the integration, §5.46):**
+- **The box index:** `mercator-core`'s `box-index.ts` (`segmentBox`, arc-aware, and `BoxGrid`, a uniform grid, since the
+  offset's segments share one scale). The offset's self-intersection search and its keep-or-drop distance check use it
+  from 64 pieces (`boxIndexFrom`: `Infinity` forces the quadratic path, 0 the grid).
+- **The measurement** (offset of a contour, outward and inward):
+
+  | Vertices | Quadratic | Grid |
+  |---|---|---|
+  | 1,000 | 9.2 s / 0.9 s | 0.03 s / 0.01 s |
+  | 3,000 | 81 s / 8.6 s | 0.10 s / 0.03 s |
+  | 100,000 | over 3 min, unfinished | 2.5 s |
+
+  The design's "well under a second" at 10⁵ is not met. What is left is probably the segment intersections
+  themselves (not profiled): open. Profiled and made faster in §5.47 (2.5 s → 1.33 s under vitest; 0.9 s cold and
+  0.7 s warm in a plain bundle).
+- **Select All:** `SelectionSet.all`; `ALL` at a selection prompt through `CommandHost.selectAll`; Ctrl+A with no tool
+  and no text field. The count reuses the quick-select messages.
+- **The cache:** `ByteCache.put` drops the same item's lower `~<version>` files, and an older version stored late does
+  not displace a newer one.
+- **Live rasters:** `DrawingChannels.PublishRaster` after `PutRasterAsync`; the session's `raster` message; the
+  worker's `rasterStored`, so a tab holding a raster at a lower version fetches it again.
+- **Tests:** red first: `selection` 1, `command-session-input` 1, `byte-cache` 1, and `box-index` 8 (red without the
+  grid). The grid's and the quadratic path's offsets are equal on contours of 1,000 and 400 vertices.
+- **Open:** none since §5.48. These three were open, and §5.48 closes each one:
+  - a raster new to a tab wasn't fetched from the live message;
+  - the cache's version match assumed names end in `~<version>`;
+  - the channel push had no test.
+
+### 5.46 Stage 2's integration (2026-12-03): every milestone merged, then built and tested once
+
+Evidence, all on this machine at `29b94c203` (and `06ae41f8d` for the E2E reruns):
+- **Builds:**
+  - `nx run @spark-apps/mercator:build`: 3 errors where milestones meet, then clean (below).
+  - `dotnet build` of `Mercator.Tests` and `MintPlayer.Spark.Tests`: 0 errors. M9b's settings endpoints, M10's
+    EditorHosting and M12's raster push compiled as written.
+- **Unit tests** (`nx run-many -t test -c local`, the five libraries): core 156, cad 183 (48 skipped without the
+  sample drawings), formats 5, render 170, snap 357 (1 skipped), all green. Then core's new registry test and snap's
+  `command-lists.test.ts` were each run on their own, red and then green.
+  - Two test files failed to type-check first: M9's fake pointer event lacked `altKey`, and `command-session.test`'s
+    host (a pre-existing gap) lacked `modify` and `selection`.
+- **.NET tests:** `Mercator.Tests` 68 passed, 6 skipped (the storage benchmark, gated by `MERCATOR_BENCH`), with the
+  route snapshot. EditorHosting 12 of 12.
+- **E2E** (the 14 Mercator classes' tests, then the two new ones below):
+  - **First run:** every test that opens a drawing hung at "opening".
+    - M9's node commands had aliases equal to their ids (`DETACH` for `detach`). The command registry adds a command's
+      id and aliases under one upper-cased name, so each clashed with itself.
+    - The registry threw in the viewer's constructor.
+    - Found by adding console capture to the E2E base (`WaitForViewerAsync`).
+  - **Second run:** the same clash in the page's own list: M6's `properties` with the alias `PROPERTIES`.
+  - **Third run:** 14 of 14 green.
+  - **The two new tests** (below), each in its own run:
+    - The ellipse and spline test was green at once.
+    - The trim and offset test failed once, after the reload, on its own fault. The first offset (the middle line, 3
+      units down) ended past the drawing's extents, so the reload's zoom framed the view differently and the fixed
+      screen mapping missed the line. The index (one cell, 5 entities, its box out to x = 152011.34) and a screenshot
+      showed the save and the reload were right.
+    - Offsetting the trimmed vertical line instead keeps inside the extents; green.
+
+**Fixes made at the integration:**
+- `SelectionSet.change` takes a context (M8's groups): Select All (M12) passes it. A quick select's result (M6) takes
+  the entities alone, as QSELECT ignores PICKSTYLE.
+- The Export dialog narrows the dropdown's `unknown` value.
+- Quick select (M6) used native `<select>` elements, against the ng-bootstrap rule; they are `<bs-select>` now.
+- The registry:
+  - `CommandRegistry` takes an alias that repeats its own command's id, which shadows nothing. Core test red first.
+  - `NODE_COMMANDS` have no aliases.
+  - `command-lists.test.ts` builds one registry from every library list the viewer registers, so an alias that is
+    another command's name fails a unit test. It was red on the four node commands.
+- The viewer fails, instead of waiting for ever, when its worker cannot load or throws where nothing caught it.
+- The Mercator E2E base keeps each page's console errors and page errors, and reports them when a drawing does not
+  open.
+- **The plan's promised E2Es for M5c and M5d did not exist** and are written now:
+  - `A_line_is_trimmed_and_another_offset_saved_and_undone`;
+  - `An_ellipse_and_a_spline_are_drawn_saved_and_opened_again`.
+
+**CI on PR #738 (run 47103837713, at `5676fb872`):** E2E, the Spark shards' tests of Stage 2 and the images were
+green. Four repository guards failed, each on Stage 2's code, none of which the local runs above cover:
+- `tools/verify-mercator-deploy.test.mjs`: the Dockerfile and both workflows must name exactly the app's csproj graph,
+  and M10 added EditorHosting to it. It is now in the Dockerfile's restore COPYs and both workflows' path filters.
+- `FeatureManifestTests` (Templates): a new library must be in `features.json`. EditorHosting is excluded as
+  `unreleased`, as Files is.
+- `EndpointConventionsTests` (Spark.Tests 3/4):
+  - EditorHosting mapped its routes by hand and read the body itself. They are generator endpoint classes now (§5.44).
+  - Mercator's `DeleteRasterEndpoint` read `Request.Query` by hand; `version` is a `[QueryParam]` now.
+- `form-control-directive-imports.spec.ts` (ng-spark, Angular suites): six Mercator components put inputs in a
+  `<bs-form>` without importing `BsFormControlDirective`, so the inputs rendered without `.form-control`. The command
+  line, palette, drafting aids, dynamic input, properties panel and Snapshots dialog import it now.
+- The coverage upload failed only because ng-spark's suite wrote no report.
+
+### 5.47 The offset at 10⁵ vertices, profiled (2026-12-03)
+
+§5.45 left the offset of a 10⁵-vertex contour at 2.5 s, against the design's "well under a second", with the cause not
+profiled. It is profiled now: `node --cpu-prof` on an esbuild bundle of the kernel, with the test's contour offset by
+±0.4.
+
+**Where the time went:**
+- **Neighbour pairs.** The self-intersection search compares every pair whose boxes touch, and a piece's box always
+  touches its neighbours', since they share an end.
+  - Outward, 191,168 of the 195,255 pairs were neighbours; inward, all 100,000 were.
+  - No neighbour pair crossed outward. Inward, 130 did, all tolerance artefacts: nearly collinear neighbours 8e-7
+    apart, with a "crossing" 1.8e-6 before the end. The stitching merges their cut again.
+  - Skipping neighbours would change what the search records, so it isn't done. Each comparison is made cheaper
+    instead.
+- **`BoxGrid`:** a `Map` of arrays, under keys too large for small integers, and a `Set` per query. It had the largest
+  self time and made much of the garbage.
+- **`arcOf`:** recomputed about a dozen times per `intersectSegments` call, with five temporary arrays each time.
+- **`Math.hypot`** in `distance` and `length`: about an eighth of the time.
+
+**Changed:**
+- **`BoxGrid`** (`box-index.ts`), with the same API and the same pairs:
+  - open addressing over typed arrays;
+  - each cell a contiguous run of box indices, laid out by counting;
+  - the coordinates in one `Float64Array`, and a stamp per box for queries;
+  - the cell twice the mean box size (1.58 s → 1.21 s on its own; the microscopic round joins halve the mean).
+  - A new test asks the same query three times.
+- **`segmentLength`, `pointAt`, `parameterOf` and `closestParameter`** take the segment's arc when the caller has it.
+  `intersectSegments` computes each arc once and allocates no arrays for its end checks. The results are identical,
+  bit for bit.
+- **`arcOf`** is written out without the vector helpers' arrays: the same operations, in the same order.
+- **`distance` and `length`** use `Math.sqrt` of the sum of squares. It can differ from `Math.hypot` in the last bit;
+  all five libraries' tests are green on it.
+- **Callbacks:** three callers passed `segmentLength` to `.map`, which would now hand it the index as the arc. They call
+  it in a lambda now: `modify.ts`, and snap's `kernel-edits.ts` and `more-modify.ts` (TypeScript refused the two in
+  snap).
+
+**Measured** (plain Node on this machine, while in use; each direction's first run and the best of three):
+
+| Offset of the 10⁵ contour | Before: first / best | After: first / best |
+|---|---|---|
+| −0.4 (outward, 191,168 vertices) | 1.45–1.90 s / 1.16–1.45 s | 0.89–0.93 s / 0.66–0.71 s |
+| +0.4 (inward, 100,001 vertices) | 0.78–0.94 s / 0.74–0.75 s | 0.42–0.63 s / 0.42–0.46 s |
+
+Under vitest (the test's own log), 2.5 s became 1.33 s. The quadratic path at 1,000 vertices went from 9.2 s to 2.2 s.
+Tests: core 158 and snap 358 (1 skipped); cad, formats and render green.
+
+**Then (2026-12-03): neighbours that meet only at their joint are passed by.** `meetOnlyAtJoint` (`joint.ts`) answers
+"yes" only where `intersectSegments` could find nothing but the joint, which the search ignores anyway. It applies to:
+- two lines turning by less than a right angle;
+- two lines folding back, when each far end lies off the other's line;
+- a line and the arc it touches, when the far ends lie off the circle and off the segment.
+
+The margins are twice the tolerance, and the test is plain arithmetic, `arcOf`'s centre formula without its angles.
+- **The first version measured to the line, not the segment, and saved nothing.** A round join on this contour turns
+  6·10⁻⁵ rad, so the arc's far end lies 10⁻⁹ m off the line's extension. `intersectSegments` measures to the segment
+  (`closestParameter` clamps a line), where the end is 2.5·10⁻⁵ m away.
+- **Same results:** the outputs hash bit for bit the same as before for the 10⁵ contour, a wobbly 10⁴ contour and an
+  open 2,000-vertex zigzag with arcs, each at ±0.4 and ±2.
+- **Tests:** `joint.test.ts` checks the promise on 60,000 seeded pairs at survey coordinates. Whenever the answer is
+  "yes", `intersectSegments` finds only the joint, by the search's own test. The file also has cases where the answer
+  must be "no": a line through the arc, a short line, a fold-back, an inexact joint, two arcs.
+- **Measured:** each direction alone in a fresh process, 8 processes per build, alternating, the machine in use; medians
+  (range):
+
+| Offset of the 10⁵ contour | Before: first / best of 3 | After: first / best of 3 |
+|---|---|---|
+| −0.4 (outward) | 0.825 s (0.73–1.26) / 0.695 s | 0.72 s (0.60–1.01) / 0.47 s |
+| +0.4 (inward) | 0.565 s (0.47–0.63) / 0.42 s | 0.505 s (0.49–0.57) / 0.415 s |
+
+**After the joint test, the design's own measure was still short.** `box-index.test.ts`'s 10⁵ test (outward, cold,
+under vitest) logged 0.88, 0.96 and 1.02 s; it had been 1.33 s.
+- What remained had no single hotspot: garbage collection 18 %, the box grid 24 %, the joint test 6 %.
+- The path itself was the size: each of the 10⁵ corners had a round join 25 µm long, so the path held 191,168
+  pieces. Removing them changes the results, so it went to the owner.
+
+**Then (2026-12-03, D36, the owner's call): flat corners.** A round join between two lines that would depart from
+the sharp corner by no more than the tolerance is drawn as that corner (`flatCorner` in `offset.ts`).
+- **No intersection of lines:** two lines 6·10⁻⁵ rad apart meet badly conditioned (2.5·10⁻⁷ m along them at survey
+  coordinates). The corner comes from the half-turn instead: tan(σ/2) = |u × v| / (1 + u · v). The arc departs from the
+  corner by r (√(1 + tan²(σ/2)) − 1).
+- **The corner is the mean of the two extended ends,** so the polyline run backwards gives the same corners, bit for
+  bit (tested). Both neighbouring pieces end on that exact point, so the joint test passes them by.
+- **Only outside corners between two lines.** Inside corners, corners with an arc, and the sharp join are as before.
+- **Results:** the 10⁵ contour at −0.4 gives 100,000 vertices (was 191,168), and at −2, 100,000 (was 196,171). The
+  wobbly 10⁴ contour at +0.4 gives 11,219 (was 13,125); its concave stretches have outside corners too. The zigzag with
+  arcs is unchanged, bit for bit.
+- **Tests:**
+  - a 4000-vertex polygon at 0.4 m gets sharp corners within the tolerance of the distance;
+  - at 10 m its corners depart 3.1·10⁻⁶ m and stay arcs;
+  - the reversed polygon gives the same corners;
+  - the square keeps its four arcs;
+  - the Clipper2 comparison at 0.1 mm passes;
+  - core: the offset, box-index, joint and intersect tests 65/65; snap's offset users 43/43; both type-check clean.
+- **Measured:** under vitest, the 10⁵ test logs **0.58, 0.60 and 0.70 s**. In plain Node, the outward offset alone in
+  a fresh process: cold median **0.43 s** (0.40–0.48), best of three 0.29 s.
+
+"Well under a second" now holds by the design's measure, and in plain Node.
+
+### 5.48 Stage 2's last open items (2026-12-03)
+
+The Open lists of §5.41, §5.44 and §5.45, closed. The groups and live-raster code was written by one agent in the
+main checkout (its five items all touch the worker, so parallel agents would have collided); the rest, and the review
+of the agent's work, in the main thread.
+
+**Groups (§5.41):**
+- **A drawing without `ACAD_GROUP`:** its first GROUP makes the dictionary (`firstGroupCommand`, `groups.ts`). One
+  command puts the group, a `CadDictionary` named ACAD_GROUP owned by the root dictionary, with the group's entry
+  already in it, and the root's record with its ACAD_GROUP entry. One undo takes all three back. The dictionary is put
+  once, because `applyOperations` keeps a stale reference when one handle is put twice in a batch. UNGROUP and
+  GROUPEDIT on such a drawing still say "no groups", as before.
+- **Erased members:** a command that removes entities also drops them from the groups that hold them
+  (`dropMembers`), in the same command. The worker does it in one place, `recorded`, which every drawing and modify
+  command now goes through on its way into the history. A group left with no members keeps its record.
+- **Another tab's group changes:** `applyRemote` passes another tab's save through `noteGroups`, as an edit does.
+  It now passes it through `noteLinks` too: the link mode had the same gap (another tab's LINKMODE didn't reach this
+  tab), and the agent named it.
+
+**The storage total (§5.44):**
+- `StorageBytesAsync` read every drawing's and every snapshot's size through two automatic indexes, on every
+  create, open, save, upload and snapshot.
+- It now reads one row of `Storage_ByOwner`, a map-reduce over `Drawing.ContentBytes` and `EditorSnapshot.Bytes`
+  per owner, in the app (indexes live in the application).
+- The checks that waited for non-stale results still do.
+- `--spark-verify-model` says the model is in sync. The index has no view and claims no default, so it is not
+  in the model.
+- The four test classes that reach the total deploy it (`IndexAssemblies`). A new test pins it: per owner, the
+  drawings plus the snapshots, nobody else's (`The_storage_total_is_the_owners_drawings_and_snapshots`).
+
+**Live rasters (§5.45):**
+- **A raster new to a tab:** the live message now carries the images' type (`imageType`), so a tab that has no copy
+  of a raster for one of the drawing's layouts takes it up, as an opened drawing's raster is, and the page fetches it.
+  The agent had borrowed another raster's type, since the message lacked one; the server sends it now instead.
+- **The cache's version format:** the cache owns it. `cacheFileName(item, version)` makes `<item>~<version>` and
+  `cacheFileVersion(name)` reads it back; the worker names its files through the first. The stored names are
+  unchanged.
+  - The agent's first version took the version beside the name, in memory. It was not kept: a past session's files
+    were then never matched to their item, so a newer version no longer dropped them.
+  - The cache still drops a past session's older version (a new test).
+- **The channel push:** `DrawingChannelsTests` (a raster goes to every tab on its drawing and no other, with its
+  version and type; a closed tab leaves the channel) and `A_stored_raster_is_published_on_the_drawings_live_channel`
+  (a put publishes; a refused one doesn't), through an in-memory socket (`LiveSocket`).
+
+**CI on PR #738:** runs 47114020299 and 47115738906 each failed one E2E,
+`The_drawing_caches_are_emptied_when_the_account_signs_out`, on the test's timing, not the app's.
+- Run 1: the probe opened `mercator-view` just before sign-out removed it, then counted it. The count threw
+  `NotFoundError`, and `WaitForFunctionAsync` fails on a throwing predicate rather than asking again. A directory gone
+  mid-count now counts as empty.
+- Run 2: the count reached zero and the test read the cache owner at once. The account scope empties the caches first
+  and only then records the new owner (`spark-account-scope.ts`, so a failed clear runs again). The test now waits
+  for both together.
+
+**Tests:**
+- `groups` 10 (the agent's two new tests, red first);
+- `byte-cache` 7 (the past session's older version, and the name format's round trip, new);
+- Mercator: `DrawingChannelsTests`, `DrawingServiceTests`, `ImportReportTests` and `MercatorSnapshotContentTests`, 60,
+  then again after `imageType`;
+- the Nx Mercator build: 6 of 6, covering the worker, the session, the protocol and the page.
+- The worker's wiring (`recorded`, the remote notes, the new raster) has no spec harness, so it is type-checked only;
+  the E2E run on CI covers the app.
+
+## 6. Scope by stage
+
 **One pull request per stage** (D2). Each stage merges to master once it is complete, and from Stage 1 on it deploys
 (D26). Stage *n* builds on stage *n−1*; nothing in a stage waits for a later one.
 - **The stages are a GitHub pull-request stack**, [#737](https://github.com/MintPlayer/MintPlayer.Spark/stack/737)
   (the owner made it on 2026-12-02), based on master: Stage 0 is #730 (`feat/mercator-stage-0`), and Stage 1 is #732
   (`feat/mercator-stage-1`, based on Stage 0's branch). A later stage joins the stack on top of the one before it.
+- **Merging the stack (checked 2026-12-03):**
+  - The queue refuses a pull request whose base is not `master` or a release line (`mergeQueue.branches`).
+  - It merges by a three-way `git merge-tree` of base and head, then one squash commit. After #730 is squashed, #732's
+    common ancestor with master is the old master, and every file Stage 0 made and Stage 1 changed conflicts.
+    Simulated: 76 conflicts (71 add/add). With Stage 0's tip as the ancestor, 0 conflicts, and the result is exactly
+    Stage 1's tree.
+  - So three commits on master need, after each merge, `git rebase --onto master <old lower tip>` of the next branch
+    and a force-push.
+  - #730 was red: Stage 0 lacked two fixes that Stage 1 made in `56e9296a1`. One was the service worker that
+    `verify-ngsw-config` checks; the other was an Nx `test` target that ran itself. Both are fixed on Stage 0 in
+    `fbf263640`.
+  - GitHub does not squash a stack while one of its pull requests is red.
+  - **The owner's call (2026-12-03): make #730 green, then rebase #732 and #738 onto the fixed Stage 0 (force-pushed).**
+    The stages keep D2's shape: one pull request, and one squash commit on master, per stage.
 - The Editor blocks (D28) are a separate piece of work with their own PR, from master. Stage 0 rebases onto them, and
   Stage 1 needs them merged.
 - Stage 1 also waited for Polyglot's blockers (MintPlayer/MintPlayer.Polyglot#83, items 1–3), because it holds our
@@ -4512,6 +6137,7 @@ Surveying comes before annotation (owner, grill Q10). Until Stage 4, finished pl
 | Q28 | Where does the `.pg` library land? | Inside Stage 1's PR | §6 Stage 1 |
 | Q29 | (2026-12-02) A worker's heap tops out near a 1.2 GB DXF. How far should Mercator go? | Out-of-core too, then "the user should be able to upload and view large drawings too. the rendered data can be rasterized to only render the data that's actually on the viewport. But capping the drawing size is a no-go" | D33 |
 | Q30 | (2026-12-02) D29's quotas: 1M records per drawing, 512 MB per import, 500 MB per user? | Compress; no cap per drawing; keep the storage quota per user | D29, D33 |
+| Q31 | (2026-12-03) Snapshots: D28 puts them in the shared Editor blocks (SC), its own PR from master, never built. In Mercator, in SC first, or later? | "Shared library, but simply in this pull-request - IconEditor doesn't exist yet, but will have to be built on top of that code" | D35 |
 
 ## 9. Open questions for the owner
 

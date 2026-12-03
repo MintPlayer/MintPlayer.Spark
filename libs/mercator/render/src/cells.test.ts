@@ -1,6 +1,7 @@
 import { BlockRecord, blockModelSpaceName, CadDocument, Insert, Layer, Line, XYZ } from '@mintplayer/mercator-cad';
 import {
   BlockBoxes,
+  CellPlacement,
   CELL_BYTES,
   CELL_ENTITIES,
   type CellNode,
@@ -141,6 +142,60 @@ describe('a block record\'s tree', () => {
       expect(items.length === 1 || bytes <= CELL_BYTES).toBe(true);
     }
     expect([...built.values()].some((items) => items.length === 1 && items[0] === 12)).toBe(true);
+  });
+});
+
+describe('a new entity\'s cell (§5.36)', () => {
+  it('is the root while the tree is empty or one cell', () => {
+    expect(new CellPlacement([]).place(X, Y, X + 1, Y + 1)).toEqual(ROOT);
+    const one = new CellPlacement([ROOT]);
+    expect(one.place(X, Y, X + 1, Y + 1)).toEqual(ROOT);
+    expect(one.place(NaN, NaN, NaN, NaN)).toEqual(ROOT);
+  });
+
+  it('is the cell the import put an entity with that box in', () => {
+    // The tree of the test above: dense points, long lines across them, two entities without a box.
+    const boxes: [number, number, number, number, number][] = [];
+    let seed = 11;
+    const random = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
+    for (let i = 0; i < 20_000; i++) {
+      const x = X + random() * 500;
+      const y = Y + random() * 300;
+      boxes.push([x, y, x + random() * 0.5, y + random() * 0.5, 120]);
+    }
+    for (let i = 0; i < 50; i++) boxes.push([X, Y + i, X + 500, Y + i + 1, 300]);
+    boxes.push([NaN, NaN, NaN, NaN, 50]);
+    const built = cells(entries(boxes));
+    expect(built.size).toBeGreaterThan(4);
+
+    const placement = new CellPlacement([...built.keys()].map(nodeOf));
+    for (const [key, items] of built) {
+      for (const i of items) expect(cellKey(placement.place(boxes[i][0], boxes[i][1], boxes[i][2], boxes[i][3])), `${i}`).toBe(key);
+    }
+  });
+
+  it('is a new cell where the tree has none, and the next entity there joins it', () => {
+    const boxes: [number, number, number, number, number][] = [];
+    for (let i = 0; i < 2 * CELL_ENTITIES; i++) boxes.push([X + (i % 100), Y + Math.floor(i / 100), X + (i % 100) + 0.5, Y + Math.floor(i / 100) + 0.5, 100]);
+    const built = cells(entries(boxes));
+    const placement = new CellPlacement([...built.keys()].map(nodeOf));
+
+    const far = [X + 5000, Y + 5000, X + 5001, Y + 5001];
+    const node = placement.place(far[0], far[1], far[2], far[3]);
+    expect(built.has(cellKey(node))).toBe(false);
+    expect(inLooseBounds(far, node)).toBe(true);
+    // It is not inside a stored cell's node, nor above one: no import cell overlaps it.
+    for (const key of built.keys()) {
+      const other = nodeOf(key);
+      const [a0, b0, a1, b1] = cellBounds(other);
+      const [c0, d0, c1, d1] = cellBounds(node);
+      expect(a1 <= c0 || c1 <= a0 || b1 <= d0 || d1 <= b0, key).toBe(true);
+    }
+
+    placement.add(node);
+    expect(placement.place(far[0] + 2, far[1] + 2, far[2] + 2, far[3] + 2)).toEqual(node);
+    // The import's cells still take their own.
+    expect(cellKey(placement.place(boxes[0][0], boxes[0][1], boxes[0][2], boxes[0][3]))).not.toBe(cellKey(node));
   });
 });
 

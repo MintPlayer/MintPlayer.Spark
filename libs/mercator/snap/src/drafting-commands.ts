@@ -1,0 +1,570 @@
+import type { Draft } from '@mintplayer/mercator-cad';
+import {
+  add,
+  angleOf,
+  arcStartCenterEnd,
+  arcStartEndRadius,
+  arcThrough,
+  bisector,
+  bulgeOf,
+  ccwSweep,
+  circle2Points,
+  circle3Points,
+  circleTtr,
+  circleTtt,
+  distance,
+  GEOMETRY_TOLERANCE,
+  midpoint,
+  normalize,
+  normalizeAngle,
+  perp,
+  polar,
+  polygonFromEdge,
+  projectOnLine,
+  rectangle,
+  regularPolygon,
+  sub,
+  tangentArc,
+  type Circle,
+  type CommandInfo,
+  type DirectedArc,
+  type Vec2,
+} from '@mintplayer/mercator-core';
+import {
+  CommandCancelled,
+  draftEnd,
+  isOption,
+  isPoint,
+  type CommandIo,
+  type CommandOption,
+  type CommandRun,
+  type DraftEnd,
+  type PickedObject,
+} from './command-session';
+
+// The drafting commands (D30, PRD §5.34, §5.35): each awaits its input through the session and draws drafts, one
+// undoable step at a time, as AutoCAD's prompts and options go. The constructions are `mercator-core`'s.
+
+/** A drafting command in the registry: its id, group and aliases, and what it runs. */
+export interface DraftingCommand extends CommandInfo {
+  readonly run: CommandRun;
+}
+
+const option = (key: string, alias: string): CommandOption => ({ key, alias });
+const UNDO = option('undo', 'U');
+const CLOSE = option('close', 'C');
+const ARC = option('arc', 'A');
+const LINE = option('line', 'L');
+const CENTER = option('center', 'C');
+const END = option('end', 'E');
+const EDGE = option('edge', 'E');
+const THREE_POINT = option('threePoint', '3P');
+const TWO_POINT = option('twoPoint', '2P');
+const TTR = option('ttr', 'T');
+const DIAMETER = option('diameter', 'D');
+const INSCRIBED = option('inscribed', 'I');
+const CIRCUMSCRIBED = option('circumscribed', 'C');
+
+const same = (a: Vec2, b: Vec2): boolean => distance(a, b) <= GEOMETRY_TOLERANCE;
+const isPicked = (answer: unknown): answer is PickedObject => typeof answer === 'object' && answer !== null && 'curve' in answer;
+
+const closedPolyline = (points: readonly Vec2[]): Draft => ({ kind: 'polyline', vertices: points.map((p) => [p[0], p[1], 0]), closed: true });
+const circleDrafts = (circle: Circle | null): Draft[] => (circle === null || !(circle.radius > GEOMETRY_TOLERANCE) ? [] : [{ kind: 'circle', center: circle.center, radius: circle.radius }]);
+const rubber = (from: Vec2) => (to: Vec2): Draft[] => [{ kind: 'line', from, to }];
+
+/** A directed arc's draft, and where it was drawn to: a clockwise arc runs to its draft's start angle. */
+function arcDraft(arc: DirectedArc): { draft: Draft; end: DraftEnd } {
+  const draft: Draft = { kind: 'arc', center: arc.center, radius: arc.radius, start: arc.start, end: arc.end };
+  const end: DraftEnd = arc.ccw
+    ? { point: polar(arc.center, arc.end, arc.radius), direction: [-Math.sin(arc.end), Math.cos(arc.end)] }
+    : { point: polar(arc.center, arc.start, arc.radius), direction: [Math.sin(arc.start), -Math.cos(arc.start)] };
+  return { draft, end };
+}
+
+const arcDrafts = (arc: DirectedArc | null): Draft[] => (arc === null ? [] : [arcDraft(arc).draft]);
+
+function drawArc(io: CommandIo, arc: DirectedArc | null): void {
+  if (arc === null) {
+    io.say('noArc');
+    return;
+  }
+  const { draft, end } = arcDraft(arc);
+  io.draw('arc', [draft], end);
+}
+
+function drawCircle(io: CommandIo, circle: Circle | null): void {
+  const drafts = circleDrafts(circle);
+  if (drafts.length === 0) io.say('noCircle');
+  else io.draw('circle', drafts);
+}
+
+/**
+ * LINE (L): segments from point to point, each a line and one undoable step, as AutoCAD draws them. Enter at the first
+ * prompt continues from the last end. Undo takes the last segment back; Close draws back to the first point and ends;
+ * Enter ends.
+ */
+const line: CommandRun = async (io) => {
+  const last = io.last();
+  const first = await io.point({ prompt: 'firstPoint', enter: last !== null });
+  const start = isPoint(first) ? first : first === null && last !== null ? last.point : null;
+  if (start === null) return;
+  const points: Vec2[] = [start];
+  for (;;) {
+    const from = points[points.length - 1];
+    const options = [...(points.length > 1 ? [UNDO] : []), ...(points.length > 2 ? [CLOSE] : [])];
+    const answer = await io.point({ prompt: 'nextPoint', from, options, enter: true, preview: rubber(from) });
+    if (answer === null) return;
+    if (isOption(answer, 'undo')) {
+      io.undo();
+      points.pop();
+      continue;
+    }
+    if (isOption(answer, 'close')) {
+      io.draw('line', [{ kind: 'line', from, to: points[0] }]);
+      return;
+    }
+    // A point on the last one draws nothing.
+    if (!isPoint(answer) || same(answer, from)) continue;
+    io.draw('line', [{ kind: 'line', from, to: answer }]);
+    points.push(answer);
+  }
+};
+
+/**
+ * PLINE (PL): one polyline of lines and arcs. An arc segment leaves tangent to the segment before (the first one to
+ * the last drawn end, if it ends there, else along +x), as a bulge. Close ends it closed, Undo takes the last segment
+ * back, Enter ends; Escape keeps what was drawn, as AutoCAD does.
+ */
+const polyline: CommandRun = async (io) => {
+  const first = await io.point({ prompt: 'startPoint' });
+  if (!isPoint(first)) return;
+  const vertices: [number, number, number][] = [[first[0], first[1], 0]];
+  const last = io.last();
+  const startDirection: Vec2 = last !== null && same(last.point, first) ? last.direction : [1, 0];
+  let arcs = false;
+  const direction = (): Vec2 =>
+    vertices.length < 2 ? startDirection : (draftEnd({ kind: 'polyline', vertices: vertices.slice(-2), closed: false })?.direction ?? startDirection);
+  // The bulge of the next segment, from the last vertex to `to`.
+  const bulgeTo = (to: Vec2): number => {
+    if (!arcs) return 0;
+    const [x, y] = vertices[vertices.length - 1];
+    const arc = tangentArc([x, y], direction(), to);
+    return arc === null ? 0 : bulgeOf(ccwSweep(arc.start, arc.end), arc.ccw);
+  };
+  const draft = (closed: boolean, to?: Vec2): Draft => {
+    const copy = vertices.map((v): [number, number, number] => [v[0], v[1], v[2]]);
+    if (to !== undefined) {
+      copy[copy.length - 1][2] = bulgeTo(to);
+      copy.push([to[0], to[1], 0]);
+    }
+    return { kind: 'polyline', vertices: copy, closed };
+  };
+  const done = (closed: boolean): void => {
+    if (vertices.length > 1) io.draw('polyline', [draft(closed)]);
+  };
+  try {
+    for (;;) {
+      const [x, y] = vertices[vertices.length - 1];
+      const from: Vec2 = [x, y];
+      const segments = vertices.length - 1;
+      const options = [arcs ? LINE : ARC, ...(segments >= 2 ? [CLOSE] : []), ...(segments >= 1 ? [UNDO] : [])];
+      const answer = await io.point({ prompt: arcs ? 'arcEndPoint' : 'nextPoint', from, options, enter: true, preview: (to) => (same(to, from) ? [] : [draft(false, to)]) });
+      if (answer === null) break;
+      if (isOption(answer, 'arc') || isOption(answer, 'line')) {
+        arcs = isOption(answer, 'arc');
+        continue;
+      }
+      if (isOption(answer, 'undo')) {
+        vertices.pop();
+        vertices[vertices.length - 1][2] = 0;
+        continue;
+      }
+      if (isOption(answer, 'close')) {
+        vertices[vertices.length - 1][2] = bulgeTo(first);
+        done(true);
+        return;
+      }
+      if (!isPoint(answer) || same(answer, from)) continue;
+      vertices[vertices.length - 1][2] = bulgeTo(answer);
+      vertices.push([answer[0], answer[1], 0]);
+    }
+  } catch (error) {
+    if (error instanceof CommandCancelled) done(false);
+    throw error;
+  }
+  done(false);
+};
+
+/** RECTANG (REC): two opposite corners, so a typed `@dx,dy` gives the size; a closed polyline. */
+const rectangleRun: CommandRun = async (io) => {
+  const a = await io.point({ prompt: 'firstCorner' });
+  if (!isPoint(a)) return;
+  const b = await io.point({ prompt: 'otherCorner', from: a, preview: (to) => [closedPolyline(rectangle(a, to))] });
+  if (!isPoint(b) || Math.abs(b[0] - a[0]) <= GEOMETRY_TOLERANCE || Math.abs(b[1] - a[1]) <= GEOMETRY_TOLERANCE) return;
+  io.draw('rectangle', [closedPolyline(rectangle(a, b))]);
+};
+
+/**
+ * POLYGON (POL): the number of sides <4>, then the centre or [Edge], then Inscribed or Circumscribed <I>, then the
+ * radius as a point, which turns the polygon too (a vertex, or an edge's middle, at it). A typed distance runs towards
+ * the cursor.
+ */
+const polygon: CommandRun = async (io) => {
+  const sides = await io.count({ prompt: 'polygonSides', default: 4, min: 3, max: 1024 });
+  if (typeof sides !== 'number') return;
+  const center = await io.point({ prompt: 'polygonCenter', options: [EDGE] });
+  if (isOption(center, 'edge')) {
+    const a = await io.point({ prompt: 'edgeFirst' });
+    if (!isPoint(a)) return;
+    const onEdge = (to: Vec2): Draft[] => (same(a, to) ? [] : [closedPolyline(polygonFromEdge(a, to, sides))]);
+    const b = await io.point({ prompt: 'edgeSecond', from: a, preview: onEdge });
+    if (isPoint(b) && !same(a, b)) io.draw('polygon', onEdge(b));
+    return;
+  }
+  if (!isPoint(center)) return;
+  const kind = await io.choice({ prompt: 'polygonKind', options: [INSCRIBED, CIRCUMSCRIBED], default: 'inscribed' });
+  if (kind === null) return;
+  const shape = (at: Vec2): Draft[] => (same(center, at) ? [] : [closedPolyline(regularPolygon(center, at, sides, kind === 'inscribed'))]);
+  const at = await io.point({ prompt: 'radius', from: center, preview: shape });
+  if (isPoint(at) && !same(center, at)) io.draw('polygon', shape(at));
+};
+
+/** CIRCLE's centre and radius [Diameter]. */
+async function circleByCenter(io: CommandIo, center: Vec2): Promise<void> {
+  const around = (radius: number) => circleDrafts({ center, radius });
+  const radius = await io.distance({ prompt: 'radius', from: center, options: [DIAMETER], preview: (to) => around(distance(center, to)) });
+  if (isOption(radius, 'diameter')) {
+    const diameter = await io.distance({ prompt: 'diameter', from: center, preview: (to) => around(distance(center, to) / 2) });
+    if (typeof diameter === 'number') drawCircle(io, { center, radius: diameter / 2 });
+    return;
+  }
+  if (typeof radius === 'number') drawCircle(io, { center, radius });
+}
+
+/** CIRCLE 2P: the ends of a diameter. */
+const circle2p: CommandRun = async (io) => {
+  const a = await io.point({ prompt: 'diameterFirst' });
+  if (!isPoint(a)) return;
+  const b = await io.point({ prompt: 'diameterSecond', from: a, preview: (to) => circleDrafts(circle2Points(a, to)) });
+  if (isPoint(b)) drawCircle(io, circle2Points(a, b));
+};
+
+/** CIRCLE 3P: three points on the circle. */
+const circle3p: CommandRun = async (io) => {
+  const a = await io.point({ prompt: 'firstPoint' });
+  if (!isPoint(a)) return;
+  const b = await io.point({ prompt: 'secondPoint', from: a, preview: rubber(a) });
+  if (!isPoint(b)) return;
+  const c = await io.point({ prompt: 'thirdPoint', from: b, preview: (to) => circleDrafts(circle3Points(a, b, to)) });
+  if (isPoint(c)) drawCircle(io, circle3Points(a, b, c));
+};
+
+/** CIRCLE Ttr: two curves picked where the circle should touch them, then the radius. */
+const circleTtrRun: CommandRun = async (io) => {
+  const first = await io.object({ prompt: 'tangentFirst' });
+  if (!isPicked(first)) return;
+  const second = await io.object({ prompt: 'tangentSecond' });
+  if (!isPicked(second)) return;
+  const touching = (radius: number) => circleTtr(first.curve, first.point, second.curve, second.point, radius);
+  const radius = await io.distance({ prompt: 'radius', from: second.point, preview: (to) => circleDrafts(touching(distance(second.point, to))) });
+  if (typeof radius === 'number') drawCircle(io, touching(radius));
+};
+
+/** CIRCLETTT: three curves picked where the circle should touch them (AutoCAD's ribbon's tan, tan, tan). */
+const circleTttRun: CommandRun = async (io) => {
+  const picked: PickedObject[] = [];
+  for (const prompt of ['tangentFirst', 'tangentSecond', 'tangentThird']) {
+    const answer = await io.object({ prompt });
+    if (!isPicked(answer)) return;
+    picked.push(answer);
+  }
+  const [a, b, c] = picked;
+  drawCircle(io, circleTtt(a.curve, a.point, b.curve, b.point, c.curve, c.point));
+};
+
+/** CIRCLE (C): the centre, or [3P/2P/Ttr]. */
+const circle: CommandRun = async (io) => {
+  const answer = await io.point({ prompt: 'circleCenter', options: [THREE_POINT, TWO_POINT, TTR] });
+  if (isOption(answer, 'threePoint')) return circle3p(io);
+  if (isOption(answer, 'twoPoint')) return circle2p(io);
+  if (isOption(answer, 'ttr')) return circleTtrRun(io);
+  if (isPoint(answer)) return circleByCenter(io, answer);
+};
+
+/** ARC's end from a start and a centre: counter-clockwise to the end's direction. */
+async function arcFromStartCenter(io: CommandIo, start: Vec2, center: Vec2): Promise<void> {
+  const end = await io.point({ prompt: 'arcEnd', from: center, preview: (to) => arcDrafts(arcStartCenterEnd(start, center, to)) });
+  if (isPoint(end)) drawArc(io, arcStartCenterEnd(start, center, end));
+}
+
+/** ARC start, centre, end (ARCSCE). */
+const arcSce = async (io: CommandIo, given?: Vec2): Promise<void> => {
+  const start = given ?? (await io.point({ prompt: 'arcStart' }));
+  if (!isPoint(start)) return;
+  const center = await io.point({ prompt: 'arcCenter', from: start, preview: rubber(start) });
+  if (isPoint(center)) await arcFromStartCenter(io, start, center);
+};
+
+/** ARC start, end, radius (ARCSER): the minor arc counter-clockwise, the major one with a negative radius. */
+const arcSer = async (io: CommandIo, given?: Vec2): Promise<void> => {
+  const start = given ?? (await io.point({ prompt: 'arcStart' }));
+  if (!isPoint(start)) return;
+  const end = await io.point({ prompt: 'arcEnd', from: start, preview: rubber(start) });
+  if (!isPoint(end)) return;
+  const radius = await io.distance({ prompt: 'radius', from: end, preview: (to) => arcDrafts(arcStartEndRadius(start, end, distance(end, to))) });
+  if (typeof radius === 'number') drawArc(io, arcStartEndRadius(start, end, radius));
+};
+
+/** ARC's continuation (ARCCONT): from the last drawn end, tangent to it. */
+async function arcContinue(io: CommandIo, from: DraftEnd | null): Promise<void> {
+  if (from === null) {
+    io.say('nothingToContinue');
+    return;
+  }
+  const end = await io.point({ prompt: 'arcEnd', from: from.point, preview: (to) => arcDrafts(tangentArc(from.point, from.direction, to)) });
+  if (isPoint(end) && !same(end, from.point)) drawArc(io, tangentArc(from.point, from.direction, end));
+}
+
+/**
+ * ARC (A): three points, with Centre and End at the second prompt; Centre at the first; Enter at the first continues
+ * tangent from the last drawn end.
+ */
+const arc: CommandRun = async (io) => {
+  const last = io.last();
+  const first = await io.point({ prompt: 'arcStart', options: [CENTER], enter: last !== null });
+  if (first === null) return arcContinue(io, last);
+  if (isOption(first, 'center')) {
+    const center = await io.point({ prompt: 'arcCenter' });
+    if (!isPoint(center)) return;
+    const start = await io.point({ prompt: 'arcStart', from: center, preview: rubber(center) });
+    if (isPoint(start)) await arcFromStartCenter(io, start, center);
+    return;
+  }
+  if (!isPoint(first)) return;
+  const second = await io.point({ prompt: 'arcSecond', from: first, options: [CENTER, END], preview: rubber(first) });
+  if (isOption(second, 'center')) return arcSce(io, first);
+  if (isOption(second, 'end')) return arcSer(io, first);
+  if (!isPoint(second)) return;
+  const end = await io.point({ prompt: 'arcEnd', from: second, preview: (to) => arcDrafts(arcThrough(first, second, to)) });
+  if (isPoint(end)) drawArc(io, arcThrough(first, second, end));
+};
+
+/** XLINE (XL) and RAY: a point, then through points until Enter, each line one undoable step. */
+function throughLines(kind: 'xline' | 'ray', prompt: string): CommandRun {
+  const draftOf = (at: Vec2, to: Vec2): Draft[] => {
+    if (same(at, to)) return [];
+    const direction = normalize(sub(to, at));
+    return [kind === 'xline' ? { kind, through: at, direction } : { kind, from: at, direction }];
+  };
+  return async (io) => {
+    const at = await io.point({ prompt });
+    if (!isPoint(at)) return;
+    for (;;) {
+      const through = await io.point({ prompt: 'throughPoint', from: at, enter: true, preview: (to) => draftOf(at, to) });
+      if (!isPoint(through)) return;
+      if (!same(through, at)) io.draw(kind, draftOf(at, through));
+    }
+  };
+}
+
+/**
+ * PARALLEL (PAR): a line picked, a point the parallel goes through, then its end, held to it; a typed length runs
+ * towards the cursor along it.
+ */
+const parallel: CommandRun = async (io) => {
+  let direction: Vec2 | null = null;
+  while (direction === null) {
+    const picked = await io.object({ prompt: 'selectLine' });
+    if (!isPicked(picked)) return;
+    if (picked.curve.kind === 'line') direction = normalize(sub(picked.curve.b, picked.curve.a));
+    else io.say('notALine');
+  }
+  const along = direction;
+  const through = await io.point({ prompt: 'throughPoint', preview: (to) => [{ kind: 'xline', through: to, direction: along }] });
+  if (!isPoint(through)) return;
+  const end = await io.point({ prompt: 'endPoint', from: through, constrain: (p) => projectOnLine(p, through, add(through, along)), preview: rubber(through) });
+  if (isPoint(end) && !same(end, through)) io.draw('parallel', [{ kind: 'line', from: through, to: end }]);
+};
+
+/**
+ * PERPENDICULAR (PERP): a line or a curve picked, a start, then the end held perpendicular to the curve at the start's
+ * foot (a circle's radius through the start). Snapping the end onto the curve drops the perpendicular.
+ */
+const perpendicular: CommandRun = async (io) => {
+  const picked = await io.object({ prompt: 'selectObject' });
+  if (!isPicked(picked)) return;
+  const curve = picked.curve;
+  const normalAt = (p: Vec2): Vec2 | null => {
+    const n = curve.kind === 'line' ? perp(normalize(sub(curve.b, curve.a))) : normalize(sub(p, curve.center));
+    return n[0] === 0 && n[1] === 0 ? null : n;
+  };
+  const start = await io.point({
+    prompt: 'startPoint',
+    preview: (to) => {
+      const n = normalAt(to);
+      return n === null ? [] : [{ kind: 'xline', through: to, direction: n }];
+    },
+  });
+  if (!isPoint(start)) return;
+  const n = normalAt(start);
+  if (n === null) return;
+  const end = await io.point({ prompt: 'endPoint', from: start, constrain: (p) => projectOnLine(p, start, add(start, n)), preview: rubber(start) });
+  if (isPoint(end) && !same(end, start)) io.draw('perpendicular', [{ kind: 'line', from: start, to: end }]);
+};
+
+/** BISECTOR (BIS): the angle's vertex, then a point on each leg; a construction line halving it. */
+const bisectorRun: CommandRun = async (io) => {
+  const vertex = await io.point({ prompt: 'angleVertex' });
+  if (!isPoint(vertex)) return;
+  const a = await io.point({ prompt: 'angleStart', from: vertex, preview: rubber(vertex) });
+  if (!isPoint(a) || same(a, vertex)) return;
+  const halving = (b: Vec2): Draft[] => (same(b, vertex) ? [] : [{ kind: 'xline', through: vertex, direction: bisector(vertex, a, b) }]);
+  const b = await io.point({ prompt: 'angleEnd', from: vertex, preview: (to) => [{ kind: 'line', from: vertex, to: a }, ...halving(to)] });
+  if (isPoint(b) && !same(b, vertex)) io.draw('bisector', halving(b));
+};
+
+/** POINT (PO): a survey point at each point given, one undoable step each, until Enter. */
+const point: CommandRun = async (io) => {
+  for (;;) {
+    const answer = await io.point({ prompt: 'point', enter: true, preview: (at) => [{ kind: 'point', at }] });
+    if (!isPoint(answer)) return;
+    io.draw('point', [{ kind: 'point', at: answer }]);
+  }
+};
+
+/** An ellipse as the drawing stores it: its centre, its major axis as a vector from the centre, and the minor over the major. */
+interface EllipseShape {
+  readonly center: Vec2;
+  readonly major: Vec2;
+  readonly ratio: number;
+}
+
+/**
+ * The ellipse for a first half axis (a vector from the centre) and the distance to the other axis. When that distance
+ * is longer, the other axis is the major one, a quarter turn counter-clockwise from the first: DXF's ratio is at most 1.
+ */
+function ellipseShape(center: Vec2, axis: Vec2, other: number): EllipseShape | null {
+  const half = Math.hypot(axis[0], axis[1]);
+  if (!(half > GEOMETRY_TOLERANCE) || !(other > GEOMETRY_TOLERANCE)) return null;
+  if (other <= half) return { center, major: axis, ratio: other / half };
+  return { center, major: [(-axis[1] * other) / half, (axis[0] * other) / half], ratio: half / other };
+}
+
+const ellipseDraft = (shape: EllipseShape, start = 0, end = 2 * Math.PI): Draft => ({ kind: 'ellipse', center: shape.center, major: shape.major, ratio: shape.ratio, start, end });
+const ellipseDrafts = (shape: EllipseShape | null, start?: number, end?: number): Draft[] => (shape === null ? [] : [ellipseDraft(shape, start, end)]);
+
+/** The ellipse's parameter at the real angle `direction` (from +x) points the way of from its centre: the angle as AutoCAD asks it. */
+function ellipseParameter(shape: EllipseShape, direction: number): number {
+  const angle = direction - angleOf(shape.major);
+  return normalizeAngle(Math.atan2(Math.sin(angle) / shape.ratio, Math.cos(angle)));
+}
+
+/**
+ * ELLIPSE (EL): the axis endpoints and the distance to the other axis, or [Center] and the end of a half axis, then that
+ * distance; with [Arc] first, the start and end angles of the elliptical arc follow, counter-clockwise from the first
+ * axis's side (a direction picked, or a turn typed from +x), as the real angle at the centre.
+ */
+function ellipseRun(first: 'axis' | 'center' | 'arc'): CommandRun {
+  return async (io) => {
+    let arc = first === 'arc';
+    let answer = await io.point({ prompt: 'ellipseAxisStart', options: first === 'axis' ? [ARC, CENTER] : [CENTER] });
+    if (first === 'axis' && isOption(answer, 'arc')) {
+      arc = true;
+      answer = await io.point({ prompt: 'ellipseAxisStart', options: [CENTER] });
+    }
+    let center: Vec2;
+    let axis: Vec2;
+    if (first === 'center' || isOption(answer, 'center')) {
+      const at = await io.point({ prompt: 'ellipseCenter' });
+      if (!isPoint(at)) return;
+      const end = await io.point({ prompt: 'ellipseAxisEnd', from: at, preview: rubber(at) });
+      if (!isPoint(end)) return;
+      center = at;
+      axis = sub(end, at);
+    } else {
+      if (!isPoint(answer)) return;
+      const end = await io.point({ prompt: 'ellipseAxisOther', from: answer, preview: rubber(answer) });
+      if (!isPoint(end)) return;
+      center = midpoint(answer, end);
+      axis = sub(end, center);
+    }
+    if (Math.hypot(axis[0], axis[1]) <= GEOMETRY_TOLERANCE) return;
+    const other = await io.distance({ prompt: 'ellipseOtherAxis', from: center, preview: (to) => ellipseDrafts(ellipseShape(center, axis, distance(center, to))) });
+    if (typeof other !== 'number') return;
+    const shape = ellipseShape(center, axis, other);
+    if (shape === null) return;
+    if (!arc) {
+      io.draw('ellipse', [ellipseDraft(shape)]);
+      return;
+    }
+    const spoke = (to: Vec2): Draft => ({ kind: 'line', from: center, to });
+    const from = await io.angle({ prompt: 'ellipseStartAngle', from: center, turn: true, preview: (to) => [ellipseDraft(shape), spoke(to)] });
+    if (typeof from !== 'number') return;
+    const start = ellipseParameter(shape, from);
+    // The arc runs counter-clockwise to the end; one that ends where it starts would be the whole ellipse.
+    const sweptTo = (end: number): number => (end <= start ? end + 2 * Math.PI : end);
+    const to = await io.angle({ prompt: 'ellipseEndAngle', from: center, turn: true, preview: (cursor) => [ellipseDraft(shape, start, sweptTo(ellipseParameter(shape, angleOf(sub(cursor, center))))), spoke(cursor)] });
+    if (typeof to !== 'number') return;
+    io.draw('ellipse', [ellipseDraft(shape, start, sweptTo(ellipseParameter(shape, to)))]);
+  };
+}
+
+/**
+ * SPLINE (SPL): fit points until Enter, a cubic spline through them, one undoable step. Close (from the third point on)
+ * ends it closed, with its ends meeting smoothly; Undo takes the last point back; Escape draws nothing. AutoCAD's
+ * tangent prompts after Enter are left out: its default end conditions are what the spline gets.
+ */
+const spline: CommandRun = async (io) => {
+  const first = await io.point({ prompt: 'splineFirst' });
+  if (!isPoint(first)) return;
+  const fit: Vec2[] = [first];
+  const draft = (closed: boolean, to?: Vec2): Draft => ({ kind: 'spline', fit: to === undefined ? fit.map((p): Vec2 => [p[0], p[1]]) : [...fit, to], closed });
+  for (;;) {
+    const from = fit[fit.length - 1];
+    const options = [...(fit.length >= 3 ? [CLOSE] : []), ...(fit.length >= 2 ? [UNDO] : [])];
+    const answer = await io.point({ prompt: 'splineNext', from, options, enter: true, preview: (to) => (same(to, from) ? [] : [draft(false, to)]) });
+    if (answer === null) break;
+    if (isOption(answer, 'undo')) {
+      fit.pop();
+      continue;
+    }
+    if (isOption(answer, 'close')) {
+      // The closing chord back to the first point needs a length.
+      if (same(from, fit[0])) io.say('noSpline');
+      else io.draw('spline', [draft(true)]);
+      return;
+    }
+    if (isPoint(answer) && !same(answer, from)) fit.push(answer);
+  }
+  if (fit.length >= 2) io.draw('spline', [draft(false)]);
+};
+
+/**
+ * The drafting commands, in the Draw menu's order, with AutoCAD's aliases where it has them. A variant (CIRCLETTT,
+ * ARCSCE) is an entry of its own, so the menu and the palette list it; options switch between them inside a command.
+ */
+export const DRAFTING_COMMANDS: readonly DraftingCommand[] = [
+  { id: 'line', group: 'draw', aliases: ['L'], run: line },
+  { id: 'polyline', group: 'draw', aliases: ['PL', 'PLINE'], run: polyline },
+  { id: 'rectangle', group: 'draw', aliases: ['REC', 'RECTANG'], run: rectangleRun },
+  { id: 'polygon', group: 'draw', aliases: ['POL'], run: polygon },
+  { id: 'circle', group: 'draw', aliases: ['C'], run: circle },
+  { id: 'circle2p', group: 'draw', aliases: [], run: circle2p },
+  { id: 'circle3p', group: 'draw', aliases: [], run: circle3p },
+  { id: 'circleTtr', group: 'draw', aliases: [], run: circleTtrRun },
+  { id: 'circleTtt', group: 'draw', aliases: [], run: circleTttRun },
+  { id: 'arc', group: 'draw', aliases: ['A'], run: arc },
+  { id: 'arcSce', group: 'draw', aliases: [], run: (io) => arcSce(io) },
+  { id: 'arcSer', group: 'draw', aliases: [], run: (io) => arcSer(io) },
+  { id: 'arcContinue', group: 'draw', aliases: ['ARCCONT'], run: (io) => arcContinue(io, io.last()) },
+  { id: 'ellipse', group: 'draw', aliases: ['EL'], run: ellipseRun('axis') },
+  { id: 'ellipseCenter', group: 'draw', aliases: [], run: ellipseRun('center') },
+  { id: 'ellipseArc', group: 'draw', aliases: [], run: ellipseRun('arc') },
+  { id: 'spline', group: 'draw', aliases: ['SPL'], run: spline },
+  { id: 'xline', group: 'draw', aliases: ['XL'], run: throughLines('xline', 'xlinePoint') },
+  { id: 'ray', group: 'draw', aliases: [], run: throughLines('ray', 'rayStart') },
+  { id: 'parallel', group: 'draw', aliases: ['PAR'], run: parallel },
+  { id: 'perpendicular', group: 'draw', aliases: ['PERP'], run: perpendicular },
+  { id: 'bisector', group: 'draw', aliases: ['BIS'], run: bisectorRun },
+  { id: 'point', group: 'draw', aliases: ['PO'], run: point },
+];

@@ -1,4 +1,15 @@
-import { Entity, PartialDocument, type CadDocument, type CadRecords, type RecordObject } from '@mintplayer/mercator-cad';
+import {
+  applyOperations,
+  Entity,
+  entityRecordHandles,
+  PartialDocument,
+  referenceKey,
+  type CadDocument,
+  type CadObject,
+  type CadRecords,
+  type Operation,
+  type RecordObject,
+} from '@mintplayer/mercator-cad';
 import { buildScene, type Scene, type SceneOptions } from './scene';
 
 /** A cell's records as its body holds them: one `[handle, record]` per line. */
@@ -23,6 +34,10 @@ export const MAX_LOADED_RECORDS = 200_000;
  * loaded, the next batch opens a new document: what a viewer has seen never piles up, nor does the merge of each load
  * into its block's list, which grows with what the list holds. Each cell's own entities are drawn, in their places'
  * order.
+ *
+ * It holds the edit layer too (PRD §5.33): the records the session's commands put, and the ones they removed. A document
+ * it opens loads them after the blocks, and a cell's load leaves out every record they stand for. Their entities are
+ * drawn apart from the cells', into a scene the page draws over the rasters.
  */
 export class CellSceneBuilder {
   /** What the last batch took, in milliseconds: opening the head, loading the blocks, loading its cells, drawing. */
@@ -32,6 +47,13 @@ export class CellSceneBuilder {
   private partial: PartialDocument | null = null;
   private readonly loaded = new Set<string>();
   private records = 0;
+  // The edit layer by handle: the record a command put, or null for one it removed.
+  private readonly edits = new Map<string, RecordObject | null>();
+  /**
+   * Whether an entity is hidden (HIDEOBJECTS, §5.41): a view state the worker sets. A hidden entity is loaded as any, but
+   * left out of what is drawn and of the snaps' entities; a cell is drawn again after the state changes.
+   */
+  hidden: (handle: string) => boolean = () => false;
 
   constructor(
     private readonly head: CadRecords,
@@ -67,27 +89,127 @@ export class CellSceneBuilder {
       this.partial.load(this.blocks);
       this.timings.blocksMs = performance.now() - at;
       at = performance.now();
+      const edited: [string, RecordObject][] = [];
+      // A head record the session changed (a group, §5.41) is loaded with the head already: drawing needs no other version.
+      for (const [handle, record] of this.edits) {
+        if (record !== null && !(typeof record['$k'] !== 'number' && this.partial.isLoaded(handle))) edited.push([handle, record]);
+      }
+      this.partial.load(edited);
     }
     const partial = this.partial;
+    const edits = this.edits;
+    // A cell's records without those the edit layer stands for.
+    const own = (records: CellRecords): CellRecords => (edits.size === 0 ? records : records.filter(([handle]) => !edits.has(handle)));
     for (const { key, records } of cells) {
       if (this.loaded.has(key)) continue;
-      partial.load(records);
+      partial.load(own(records));
       this.loaded.add(key);
       this.records += records.length;
     }
     const entities = cells.map(({ records: cell }) => {
       const placed: [string, Entity, number][] = [];
-      for (const [handle, record] of cell) {
+      for (const [handle, record] of own(cell)) {
         const place = record['$k'];
         if (typeof place !== 'number') continue;
         const entity = partial.object(handle);
-        if (entity instanceof Entity) placed.push([handle, entity, place]);
+        if (entity instanceof Entity && !this.hidden(handle)) placed.push([handle, entity, place]);
       }
       placed.sort((a, b) => a[2] - b[2]);
       return placed.map(([handle, entity]): [string, Entity] => [handle, entity]);
     });
     this.timings.cellsMs = performance.now() - at;
     return { document: partial.document, entities };
+  }
+
+  /** Whether it holds a cell, by its key: loaded into its document. */
+  holds(key: string): boolean {
+    return this.loaded.has(key);
+  }
+
+  /**
+   * A loaded entity, and its records as they stand (§5.37): its own first, then what travels with it, each from the
+   * edit layer where a command put one, or else from `cell`, the cell it came from (loaded here first if it isn't).
+   * Null when the entity is not there: erased, or in neither.
+   */
+  entityRecords(handle: string, cell: KeyedCellRecords | null): { entity: Entity; records: [string, RecordObject][] } | null {
+    this.entities(cell === null ? [] : [cell]);
+    const entity = this.partial!.object(handle);
+    if (!(entity instanceof Entity) || !this.partial!.isLoaded(handle)) return null;
+    const stored = new Map<string, RecordObject>();
+    if (cell !== null) for (const [key, record] of cell.records) stored.set(key, record);
+    const records: [string, RecordObject][] = [];
+    for (const key of entityRecordHandles(entity)) {
+      const record = this.edits.has(key) ? this.edits.get(key) : stored.get(key);
+      if (record === null || record === undefined) {
+        if (key === handle) return null;
+        continue;
+      }
+      records.push([key, record]);
+    }
+    return { entity, records };
+  }
+
+  /**
+   * Records copied out of the document (§5.37, M5b): objects of their own that refer to the document's, for a transform
+   * to change; with `handles`, under new handles (a copy). See `PartialDocument.detached`.
+   */
+  detached(records: readonly (readonly [string, RecordObject])[], handles?: ReadonlyMap<string, number>): CadObject[] {
+    this.entities([]);
+    return this.partial!.detached(records, handles);
+  }
+
+  /** A loaded entity by its handle, as the document holds it now; null when it isn't loaded. */
+  entity(handle: string): Entity | null {
+    const object = this.partial?.object(handle);
+    return object instanceof Entity && this.partial!.isLoaded(handle) ? object : null;
+  }
+
+  /** Applies a command's operations, or its inverses, to the edit layer and to the open document (D12). */
+  apply(operations: readonly Operation[]): void {
+    for (const operation of operations) this.edits.set(operation.handle, operation.op === 'put' ? operation.record : null);
+    if (this.partial !== null) applyOperations(this.partial, operations);
+  }
+
+  /**
+   * The edit layer's entities of a block record (its handle, as the records write it) with their handles, in their
+   * places' order, and the document that holds them: the edit layer's snaps (§5.33).
+   */
+  editEntities(owner: string): { document: CadDocument; entities: [string, Entity][] } {
+    const { document } = this.entities([]);
+    const partial = this.partial!;
+    const ownerHandle = parseInt(owner, 16);
+    const placed: [string, Entity, number][] = [];
+    for (const [handle, record] of this.edits) {
+      const place = record?.['$k'];
+      if (typeof place !== 'number') continue;
+      const entity = partial.object(handle);
+      if (entity instanceof Entity && entity.owner?.handle === ownerHandle && !this.hidden(handle)) placed.push([handle, entity, place]);
+    }
+    placed.sort((a, b) => a[2] - b[2]);
+    return { document, entities: placed.map(([handle, entity]): [string, Entity] => [handle, entity]) };
+  }
+
+  /**
+   * The places (`$k`) of the entities of a block record that are drawn with a cell's (§5.41), hidden ones too: the cell's
+   * own entities and the edit layer's, the edit layer's record standing for the cell's. What DRAWORDER moves among.
+   */
+  placesOf(owner: string, cell: CellRecords | null): { handle: string; place: number }[] {
+    const places = new Map<string, number>();
+    const ownedBy = (record: RecordObject) => referenceKey(record['owner']) === owner;
+    for (const [handle, record] of cell ?? []) {
+      const edited = this.edits.has(handle) ? this.edits.get(handle) : record;
+      if (edited !== null && edited !== undefined && typeof edited['$k'] === 'number' && ownedBy(edited)) places.set(handle, edited['$k']);
+    }
+    for (const [handle, record] of this.edits) {
+      if (record !== null && typeof record['$k'] === 'number' && ownedBy(record)) places.set(handle, record['$k']);
+    }
+    return [...places].map(([handle, place]) => ({ handle, place }));
+  }
+
+  /** The edit layer's scene of a block record: what the page draws over its cells and rasters (§5.33). */
+  buildEdits(owner: string): Scene {
+    const { document, entities } = this.editEntities(owner);
+    return buildScene(document, this.options, entities.map(([, entity]) => entity));
   }
 }
 

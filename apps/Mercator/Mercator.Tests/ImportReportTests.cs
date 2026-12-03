@@ -1,6 +1,8 @@
+using System.Reflection;
 using System.Text;
 using System.Text.Json;
 using Mercator.Entities;
+using Mercator.Indexes;
 using Mercator.Services;
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.Configuration;
@@ -19,6 +21,9 @@ namespace Mercator.Tests;
 /// </summary>
 public sealed class ImportReportTests : RavenSparkTestDriver
 {
+    /// <summary>The storage total the upload's quota check reads (<see cref="Storage_ByOwner"/>).</summary>
+    protected override IEnumerable<Assembly> IndexAssemblies => [typeof(Storage_ByOwner).Assembly];
+
     private sealed class User(string? id, params string[] groups) : ISparkCurrentPrincipal, IGroupMembershipProvider
     {
         public string? Id { get; } = id;
@@ -46,6 +51,8 @@ public sealed class ImportReportTests : RavenSparkTestDriver
         services.AddSingleton<IConfiguration>(new ConfigurationBuilder().Build());
         services.Configure<MercatorQuotas>(q => quotas?.Invoke(q));
         services.AddSingleton<DrawingChannels>();
+        services.AddSingleton(TimeProvider.System);
+        services.AddSingleton<DrawingLeases>();
         services.AddScoped<MercatorAccess>();
         services.AddScoped<DrawingService>();
         services.AddScoped<ImportReportService>();

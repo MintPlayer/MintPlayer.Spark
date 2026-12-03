@@ -1,6 +1,6 @@
-import type { DrawingContent } from '@mintplayer/mercator-cad';
-import type { LayerState, LayoutTab, NamedView, PointSymbol, RasterCell, Tile, ViewportView } from '@mintplayer/mercator-render';
-import type { PackedSnaps } from '@mintplayer/mercator-snap';
+import type { Draft, DrawingContent, ExportOptions, GroupInfo } from '@mintplayer/mercator-cad';
+import type { LayerState, LayoutTab, NamedView, PointSymbol, RasterCell, RemoteSave, SaveBatch, Tile, ViewportView } from '@mintplayer/mercator-render';
+import type { Grip, HiddenState, Modification, OrganiseChange, PackedSnaps, PropertyRow, QuickSelectQuery, SelectedEntity } from '@mintplayer/mercator-snap';
 
 // The viewer's worker and its page (D33, PRD §5.17, S17). The worker fetches the drawing's index, its cells and its
 // rasters, keeps them in the cache, and draws the cells into scenes; the page plans each view, holds what it shows
@@ -42,7 +42,74 @@ export type ViewRequest =
   /** A layout's viewports, from all of its cells (§5.23). */
   | { type: 'viewports'; owner: string }
   /** The object snaps of cells the view draws as vectors, while a measuring tool is armed (§5.24). */
-  | { type: 'snaps'; cells: number[] };
+  | { type: 'snaps'; cells: number[] }
+  /**
+   * A drawing tool's entities, added to a layout's block record (`owner`) as one undoable command (§5.33). `links` are
+   * the points the tool snapped to a vertex in linked mode: a new vertex there shares a node (§5.42).
+   */
+  | { type: 'draw'; owner: string; name: string; drafts: Draft[]; links?: [number, number][] }
+  /**
+   * A modify command's change to selected entities, as one undoable command (§5.37): each by its handle and the cell
+   * its snaps came from (null for the edit layer's).
+   */
+  | { type: 'modify'; owner: string; name: string; entities: SelectedEntity[]; change: Exclude<Modification, OrganiseChange> }
+  /** The grips of the selected entities, by their handles (§5.38); the worker answers with none past 100 entities. */
+  | { type: 'grips'; seq: number; entities: SelectedEntity[] }
+  /** The properties panel's rows for the selected entities, or the drawing's current ones with none (§5.38). */
+  | { type: 'properties'; seq: number; entities: SelectedEntity[] }
+  /**
+   * Quick select (§5.38): the entities of the cells the page draws as vectors (and of the layout `owner`'s edit layer)
+   * that answer `query`, leaving out the layers the page hides.
+   */
+  | { type: 'quickSelect'; seq: number; owner: string; cells: number[]; hidden: string[]; query: QuickSelectQuery }
+  /**
+   * An organising command (§5.41): draw order, groups, hide and isolate. `cells` are the cells the page holds as vectors
+   * (their numbers in the worker's list): the cells that are drawn again after a hide, and where TEXTTOFRONT looks.
+   */
+  | { type: 'organise'; owner: string; name: string; entities: SelectedEntity[]; change: OrganiseChange; cells: number[] }
+  /** The LINK toggle (§5.42): the mode is stored in the drawing, by an undoable command of the head. */
+  | { type: 'linkMode'; name: string; linked: boolean }
+  /**
+   * The linked vertices of the cells the page holds as vectors (their numbers in the worker's list) and of the layout
+   * `owner`'s edit layer, which the overlay marks while a command or grips are active (§5.42).
+   */
+  | { type: 'linkMarks'; seq: number; owner: string; cells: number[] }
+  /** Undoes the last command, or does the last one undone again (D12). */
+  | { type: 'undo' }
+  | { type: 'redo' }
+  /** The next save's batch, if one waits and none is on its way (§5.36). */
+  | { type: 'save' }
+  /**
+   * The save on its way went through, giving the content `version`; or it failed, and its edits wait again. Saved, the
+   * worker draws the rasters over it again and uploads them with `token`, the antiforgery token it can't read (§5.36).
+   */
+  | { type: 'saved'; version: number; token: string | null }
+  | { type: 'saveFailed' }
+  /** Another tab's save, from the live channel: applied to the edit layer, outside the history (§5.36). */
+  | { type: 'remote'; save: RemoteSave }
+  /**
+   * Another tab stored a raster (§5.45), its images of `imageType`: a raster this tab shows at an older version is
+   * fetched again, and one it has none of is taken up.
+   */
+  | { type: 'rasterStored'; name: string; version: number; imageType: string }
+  /**
+   * Exports the saved drawing as a DWG or DXF (§5.43). With a `handle` (the file the page's save picker made) the worker
+   * writes the file as it goes; without one it answers with the whole file as a Blob.
+   */
+  | { type: 'export'; options: ExportOptions; handle: FileSystemFileHandle | null }
+  /** Stops the export that is running; its file is closed with what was written. */
+  | { type: 'exportCancel' };
+
+/** A grip, and the entity it belongs to (§5.38). */
+export interface GripPoint extends Grip {
+  handle: string;
+}
+
+/** What the history would undo and redo next, by the commands' names; null when nothing (D12). */
+export interface EditHistoryState {
+  undo: string | null;
+  redo: string | null;
+}
 
 /** What opening took, in milliseconds. */
 export interface ViewOpenStats {
@@ -85,6 +152,10 @@ export type ViewResponse =
       layers: LayerState[];
       /** The drawing's `$PDMODE` symbol, as its rasters were drawn with. */
       pointSymbol: PointSymbol;
+      /** The drawing's groups (§5.41). */
+      groups: GroupInfo[];
+      /** The LINK mode the drawing stores (§5.42); null when it stores none, and the user's default applies. */
+      linkMode: boolean | null;
       capPx: number;
       stats: ViewOpenStats;
     }
@@ -97,7 +168,53 @@ export type ViewResponse =
   /** Cells' object snaps, packed in doubles (§5.24), and what drawing them took. */
   | { type: 'snaps'; cells: { cell: number; snaps: PackedSnaps }[]; ms: number }
   /**
+   * After a command, an undo or a redo (§5.33): the edit layer of each layout it changed (its tiles, drawn over the
+   * layout's cells and rasters, and its snaps), the cells it changed drawn again without what the edit layer stands for
+   * (§5.37), what the history holds now, and what the edit took.
+   */
+  | {
+      type: 'edited';
+      layers: { owner: string; tiles: Tile[]; snaps: PackedSnaps }[];
+      cells: { cell: number; tiles: Tile[]; snaps: PackedSnaps }[];
+      /** The type names of entities a transform has no rules for, left as they were (§5.37, M5b). */
+      refused: string[];
+      /** What the kernel tools said (§5.37, M5c): message keys for the command line, in order. */
+      said: string[];
+      history: EditHistoryState;
+      unsaved: boolean;
+      ms: number;
+    }
+  /** The grips asked for by `seq` (§5.38). */
+  | { type: 'grips'; seq: number; grips: GripPoint[] }
+  /** The panel's rows (§5.38), how many entities they are of, and the names the drawing's layers and linetypes offer. */
+  | { type: 'properties'; seq: number; rows: PropertyRow[]; selected: number; layers: string[]; linetypes: string[] }
+  /** The entities a quick select found (§5.38). */
+  | { type: 'quickSelected'; seq: number; entities: SelectedEntity[] }
+  /** The drawing's groups after a command, an undo or a redo changed them (§5.41). */
+  | { type: 'groups'; groups: GroupInfo[] }
+  /** The LINK mode the drawing stores after a command, an undo or a redo changed it; null when it stores none (§5.42). */
+  | { type: 'linkMode'; linked: boolean | null }
+  /** The linked vertices asked for by `seq`, as points of the drawing (§5.42). */
+  | { type: 'linkMarks'; seq: number; points: [number, number][] }
+  /** What the session hides after HIDEOBJECTS, ISOLATEOBJECTS or UNISOLATEOBJECTS (§5.41). */
+  | { type: 'hidden'; state: HiddenState }
+  /** A command that could do nothing, by its message's key: the command line says why (§5.41). */
+  | { type: 'said'; message: string }
+  /** The next save (§5.36), or null when nothing waits or a save is on its way; `unsaved` is whether edits wait at all. */
+  | { type: 'save'; batch: SaveBatch | null; unsaved: boolean }
+  /**
+   * A layout's rasters after a save's redraw (§5.36), by `cellKey`: those stored anew, which the page fetches again, and
+   * those removed, whose cells it draws instead; `error` when the redraw stopped early.
+   */
+  | { type: 'rasters'; owner: string; stored: string[]; removed: string[]; error: string | null }
+  /**
    * `fatal` when the drawing could not be opened; otherwise a batch failed, and the page asks again. `throttled` when the
    * server answered 429: the page waits, and does not count it as a failure.
    */
-  | { type: 'failed'; message: string; fatal: boolean; throttled: boolean };
+  | { type: 'failed'; message: string; fatal: boolean; throttled: boolean }
+  /** An export's progress: layout cells read so far, of all (§5.43). */
+  | { type: 'exportProgress'; done: number; total: number }
+  /** The export is done: its file as a Blob when the worker had no file to write to. */
+  | { type: 'exported'; bytes: number; blob: Blob | null; notes: number }
+  /** The export stopped: `cancelled` when the user did it, else with the reason. */
+  | { type: 'exportFailed'; message: string; cancelled: boolean };

@@ -1,0 +1,29 @@
+.take-row {
+  margin-bottom: 0.75rem;
+}
+
+.size {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.actions {
+  text-align: right;
+  white-space: nowrap;
+}
+
+.automatic {
+  margin-left: 0.5rem;
+  opacity: 0.7;
+  font-size: 0.85em;
+}
+
+.question td {
+  border-top: 0;
+}
+
+.empty {
+  text-align: center;
+  opacity: 0.7;
+}

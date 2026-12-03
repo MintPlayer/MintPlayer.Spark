@@ -1,0 +1,45 @@
+<div class="dyn-box" data-bs-theme="dark" [style.left.px]="x() + 18" [style.top.px]="y() + 18" data-viewer-dyn>
+  <div class="dyn-prompt">{{ prompt() }}</div>
+  <bs-form>
+    @if (polar()) {
+      <div class="dyn-fields">
+        <input
+          #first
+          type="text"
+          autocomplete="off"
+          spellcheck="false"
+          [value]="distance()"
+          [placeholder]="liveDistance()"
+          [attr.aria-label]="'app.dynDistance' | t"
+          (input)="typed('distance', $event)"
+          (keydown)="key($event)"
+          data-viewer-dyn-distance
+        />
+        <input
+          type="text"
+          autocomplete="off"
+          spellcheck="false"
+          [value]="angle()"
+          [placeholder]="liveAngle()"
+          [attr.aria-label]="'app.dynAngle' | t"
+          (input)="typed('angle', $event)"
+          (keydown)="key($event)"
+          data-viewer-dyn-angle
+        />
+      </div>
+    } @else {
+      <input
+        #first
+        type="text"
+        autocomplete="off"
+        spellcheck="false"
+        [value]="value()"
+        [placeholder]="liveDistance()"
+        [attr.aria-label]="'app.dynValue' | t"
+        (input)="typed('value', $event)"
+        (keydown)="key($event)"
+        data-viewer-dyn-value
+      />
+    }
+  </bs-form>
+</div>

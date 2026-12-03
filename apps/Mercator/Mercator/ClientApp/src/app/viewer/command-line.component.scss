@@ -1,0 +1,33 @@
+/* A row of its own in the viewer's bottom bar, above the tabs and the coordinates; only its box takes the pointer. */
+:host {
+  flex-basis: 100%;
+  display: block;
+  pointer-events: none !important;
+}
+
+.command-box {
+  pointer-events: auto;
+  width: min(40rem, 100%);
+  padding: 0.25rem;
+  font-size: 0.8125rem;
+  color: #eee;
+  background: rgb(0 0 0 / 0.6);
+}
+
+.command-lines {
+  padding: 0 0.25rem 0.25rem;
+  opacity: 0.8;
+}
+
+.command-line-text {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.prompt {
+  max-width: 60%;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}

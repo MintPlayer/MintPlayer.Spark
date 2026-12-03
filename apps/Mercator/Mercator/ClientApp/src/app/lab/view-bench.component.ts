@@ -42,7 +42,7 @@ interface ViewBenchResult {
   imports: [DrawingViewerComponent],
   template: `
     <div class="lab">
-      <app-drawing-viewer [key]="key" [cache]="cache" />
+      <app-drawing-viewer [key]="key" [cache]="cache" [editable]="false" />
       <aside class="lab-panel" data-bench-status>
         {{ status() }}
         @if (result(); as r) {

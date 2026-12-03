@@ -25,8 +25,12 @@ export type SnapKind =
   | 'intersection'
   | 'perpendicular'
   | 'tangent'
-  | 'nearest';
+  | 'nearest'
+  // Tracked, not found in the index: along an acquired end's extension, or parallel to an acquired line (§5.39).
+  | 'extension'
+  | 'parallel';
 
+/** The kinds the index finds; `extension` and `parallel` come from `tracking.ts`. */
 export const ALL_SNAPS: ReadonlySet<SnapKind> = new Set<SnapKind>([
   'endpoint', 'midpoint', 'center', 'quadrant', 'node', 'insertion', 'intersection', 'perpendicular', 'tangent', 'nearest',
 ]);
@@ -299,6 +303,43 @@ export function snapAmong(cursor: Vec2, radius: number, options: SnapOptions, ne
   }
 
   return best ?? nearest;
+}
+
+/** A curve picked under the cursor (PRD §5.35): a segment, or an arc or circle, of an entity. */
+export interface ObjectPick {
+  id: string;
+  primitive: Extract<Primitive, { k: 'segment' | 'arc' }>;
+  /** The point of the curve nearest the cursor. */
+  point: Vec2;
+  /** How far the cursor is from it, in drawing units. */
+  distance: number;
+}
+
+/**
+ * The curve nearest the cursor within `radius` among index items, for a command's object prompt: a segment (a chord
+ * of an ellipse or a spline included) or an arc. Points and centres are no curves, so they pick nothing.
+ */
+export function pickAmong(cursor: Vec2, radius: number, near: readonly SnapCandidate[]): ObjectPick | null {
+  let best: ObjectPick | null = null;
+  for (const { item } of near) {
+    for (const p of item.primitives) {
+      if (p.k === 'point') continue;
+      let point: Vec2;
+      if (p.k === 'segment') point = closestOnSegment(cursor, p.a, p.b);
+      else {
+        const angle = angleOf(sub(cursor, p.c));
+        if (p.full || angleOnArc(angle, p.start, p.end)) point = polar(p.c, angle, p.r);
+        else {
+          const start = polar(p.c, p.start, p.r);
+          const end = polar(p.c, p.end, p.r);
+          point = distance(cursor, start) <= distance(cursor, end) ? start : end;
+        }
+      }
+      const d = distance(cursor, point);
+      if (d <= radius && (best === null || d < best.distance)) best = { id: item.id, primitive: p, point, distance: d };
+    }
+  }
+  return best;
 }
 
 /**

@@ -3,6 +3,7 @@ using Mercator;
 using Mercator.Endpoints;
 using Mercator.Services;
 using Microsoft.AspNetCore.ResponseCompression;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 using MintPlayer.AspNetCore.SpaServices.Extensions;
 using MintPlayer.Spark;
 using MintPlayer.Spark.Abstractions.Authentication;
@@ -10,6 +11,7 @@ using MintPlayer.Spark.Commands;
 using MintPlayer.Spark.Authorization.Configuration;
 using MintPlayer.Spark.Authorization.Extensions;
 using MintPlayer.Spark.Authorization.Identity;
+using MintPlayer.Spark.EditorHosting;
 using MintPlayer.Spark.Extensions;
 using MintPlayer.Spark.Files.Sessions;
 using MintPlayer.Spark.History;
@@ -56,11 +58,26 @@ builder.Services.AddSpark(builder.Configuration, spark =>
 builder.Services.AddScoped<MercatorAccess>();
 builder.Services.AddScoped<DrawingService>();
 builder.Services.AddScoped<ImportReportService>();
+builder.Services.AddScoped<MercatorUserSettingsService>();
 // Deleting an account deletes its drawings, and "Download my data" lists them (D26, PRD §5.27).
 builder.Services.AddScoped<ISparkAccountDeletionHandler, MercatorAccountDeletionHandler>();
 builder.Services.AddScoped<ISparkPersonalDataContributor, MercatorPersonalData>();
 builder.Services.AddScoped<ISparkPersonalDataContributor, MercatorReportsPersonalData>();
 builder.Services.AddSingleton<DrawingChannels>();
+// D35, §5.44: named snapshots with restore, from the shared editor-hosting library; the drawing is Mercator's side of it.
+// The endpoints sit under the drawings' route; taking and restoring a snapshot copies a drawing's content, so every
+// call is limited as a save is (D29).
+builder.Services.AddEditorSnapshots(options =>
+{
+    options.RoutePrefix = "/api/mercator/drawings";
+    options.ConfigureEndpoint = route => route.RequireRateLimiting(MercatorRateLimits.SavePolicy);
+});
+builder.Services.AddScoped<IEditorSnapshotContent, MercatorSnapshotContent>();
+builder.Services.AddScoped<IEditorSnapshotAccess, MercatorSnapshotAccess>();
+builder.Services.AddScoped<IEditorSnapshotQuota, MercatorSnapshotQuota>();
+// The editing lease (D4, PRD §5.36), in memory beside the live channel.
+builder.Services.TryAddSingleton(TimeProvider.System);
+builder.Services.AddSingleton<DrawingLeases>();
 builder.Services.Configure<MercatorQuotas>(builder.Configuration.GetSection("Mercator:Quotas"));
 builder.Services.AddMercatorRateLimits(builder.Configuration);
 builder.Services.AddHealthChecks();
@@ -121,6 +138,7 @@ app.UseEndpoints(endpoints =>
 {
     endpoints.MapSpark();
     endpoints.MapMercatorEndpoints();
+    endpoints.MapEditorSnapshots();
     endpoints.MapHealthChecks("/health").AllowAnonymous();
 });
 

@@ -26,7 +26,7 @@ import { DxfValue } from "./dxfmap"
 abstract class DxfStreamWriter {
   // Whether a member the map marks optional is written (DxfReferenceType.Optional).
   var writeOptional: bool = false
-  let output: BinaryWriter = BinaryWriter()
+  var output: BinaryWriter = BinaryWriter()
   let encoding: Encoding
 
   constructor(encoding: Encoding) {
@@ -35,6 +35,14 @@ abstract class DxfStreamWriter {
 
   // The bytes written so far.
   fn toBytes(): Bytes => this.output.toBytes()
+
+  // The bytes written since the last take, which the writer then forgets: a file written in parts (DxfPartWriter)
+  // holds one part at a time.
+  fn take(): Bytes {
+    let bytes = this.output.toBytes()
+    this.output = BinaryWriter()
+    return bytes
+  }
 
   // Write(int code, object value): the code, then the value as its group's type. A text has its control characters
   // and carets escaped: "^" as "^ ", then line feed, carriage return and tab as ^J, ^M and ^I.

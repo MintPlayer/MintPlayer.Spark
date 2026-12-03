@@ -1,11 +1,69 @@
-<canvas #canvas data-viewer-canvas [class.windowing]="windowArmed()" [class.measuring]="measureKind() !== null"></canvas>
+<canvas
+  #canvas
+  data-viewer-canvas
+  [attr.data-viewer-snaps]="snapsReady() ? 'ready' : 'waiting'"
+  [class.windowing]="windowArmed()"
+  [class.measuring]="measureKind() !== null || drafting() !== null"
+></canvas>
+@if (gridPath()) {
+  <!-- The grid (§5.39): its lines, thinned by powers of ten until they are twelve pixels apart. -->
+  <svg class="grid-overlay" data-viewer-grid>
+    <path [attr.d]="gridPath()" />
+  </svg>
+}
 @if (overlay(); as o) {
-  <!-- Measuring (§5.24): the rubber band, the points picked, and the object snap's marker with its name. -->
+  <!-- Measuring (§5.24): the rubber band, the points picked, and the object snap's marker with its name. A drafting
+       command's preview too (§5.34). -->
   <svg class="measure-overlay" data-viewer-measure-overlay>
     @if (o.closed) {
       <polygon class="band" [attr.points]="o.band" />
     } @else {
       <polyline class="band" [attr.points]="o.band" />
+    }
+    <!-- The selection (§5.37), and the window a click on nothing opened. -->
+    @for (s of o.selected; track $index) {
+      <polyline class="selected" [attr.points]="s" data-viewer-selected />
+    }
+    @for (d of o.selectedDots; track $index) {
+      <circle class="selected-dot" [attr.cx]="d[0]" [attr.cy]="d[1]" r="3" data-viewer-selected />
+    }
+    <!-- The linked vertices (§5.42): a small filled circle each while a command or grips are active. -->
+    @for (d of o.linkDots; track $index) {
+      <circle class="link-dot" [attr.cx]="d[0]" [attr.cy]="d[1]" r="2.5" data-viewer-link-dot />
+    }
+    <!-- The grips (§5.38): squares, cold blue, green under the cursor, red when hot. -->
+    @for (g of o.grips; track $index) {
+      <rect class="grip" [class.hover]="g.state === 'hover'" [class.hot]="g.state === 'hot'" [attr.x]="g.x - 4" [attr.y]="g.y - 4" width="8" height="8" data-viewer-grip [attr.data-grip]="g.state" />
+    }
+    @if (o.window; as w) {
+      <rect
+        class="select-window"
+        [class.crossing]="w.crossing"
+        [attr.x]="w.x"
+        [attr.y]="w.y"
+        [attr.width]="w.width"
+        [attr.height]="w.height"
+        data-viewer-select-window
+      />
+    }
+    <!-- The tracking, polar and ortho lines, and the points tracking holds (§5.39). -->
+    @for (g of o.guides; track $index) {
+      <polyline class="guide" [attr.points]="g" data-viewer-guide />
+    }
+    @for (p of o.acquired; track $index) {
+      <path class="acquired" [attr.d]="'M' + (p[0] - 4) + ',' + p[1] + 'h8M' + p[0] + ',' + (p[1] - 4) + 'v8'" data-viewer-acquired />
+    }
+    @if (o.tip; as t) {
+      <text class="marker-name tip" [attr.x]="t.x" [attr.y]="t.y" data-viewer-tip>{{ t.text }}</text>
+    }
+    @for (h of o.highlight; track $index) {
+      <polyline class="highlight" [attr.points]="h" data-viewer-highlight />
+    }
+    @for (p of o.preview; track $index) {
+      <polyline class="preview" [attr.points]="p" data-viewer-preview />
+    }
+    @for (d of o.dots; track $index) {
+      <circle class="preview-dot" [attr.cx]="d[0]" [attr.cy]="d[1]" r="2.5" data-viewer-preview />
     }
     @for (p of o.points; track $index) {
       <circle class="picked" [attr.cx]="p[0]" [attr.cy]="p[1]" r="3" />
@@ -36,6 +94,30 @@
     [style.height.px]="r[3] > r[1] ? r[3] - r[1] : r[1] - r[3]"
   ></div>
 }
+@if (dyn(); as d) {
+  <!-- Dynamic input (§5.39): the prompt and the fields at the cursor; typing goes here and not to the command line. -->
+  <app-dynamic-input
+    [x]="d.x"
+    [y]="d.y"
+    [prompt]="commandPrompt() ?? ''"
+    [polar]="d.polar"
+    [relative]="d.relative"
+    [liveDistance]="d.distance"
+    [liveAngle]="d.angle"
+    (submitted)="submitCommand($event)"
+  />
+}
+@if (snapMenu(); as m) {
+  <!-- Shift + right click (§5.39): the object snap for the next point only. -->
+  <bs-card class="snap-menu" data-bs-theme="dark" [style.left.px]="m.x" [style.top.px]="m.y" data-viewer-snap-menu>
+    <bs-card-body>
+      @for (kind of onceKinds; track kind) {
+        <button type="button" [color]="colors.secondary" (click)="chooseOnce(kind)" [attr.data-snap-once]="kind">{{ snapLabels[kind] | t }}</button>
+      }
+      <button type="button" [color]="colors.secondary" (click)="chooseOnce('none')" data-snap-once="none">{{ 'app.snapOnceNone' | t }}</button>
+    </bs-card-body>
+  </bs-card>
+}
 <div class="viewer-bar">
   @switch (state()) {
     @case ('opening') {
@@ -55,6 +137,10 @@
     }
     @case ('ready') {
       <span class="name" data-viewer-status="ready">{{ name() }}</span>
+      @if (editable() && editSession.lease() === 'editing') {
+        <!-- The saves (§5.36): saved, waiting, on their way, failed (tried again), or a conflict. -->
+        <span class="save-status" [attr.data-viewer-save]="editSession.save()">{{ saveLabels[editSession.save()] | t }}</span>
+      }
       <button type="button" [color]="colors.secondary" (click)="zoomExtents()" data-viewer-extents>{{ 'app.zoomExtents' | t }}</button>
       <bs-toggle-button color="outline-light" name="zoom-window" [checked]="windowArmed()" (checkedChange)="zoomWindow($event === true)" data-viewer-zoom-window>
         <spark-icon name="bounding-box" />
@@ -75,6 +161,17 @@
         <spark-icon name="layers" />
         {{ 'app.layers' | t }}
       </button>
+      <bs-toggle-button color="outline-light" name="properties" [checked]="propertiesOpen()" (checkedChange)="propertiesOpen.set($event === true)" data-viewer-properties>
+        <spark-icon name="sliders" />
+        {{ 'app.properties' | t }}
+      </bs-toggle-button>
+      @if (editable()) {
+        <!-- Snapshots (D35, §5.44): the page saves, then the dialog takes, renames, restores and deletes them. -->
+        <button type="button" [color]="colors.secondary" [disabled]="editSession.lease() !== 'editing'" (click)="openSnapshots()" data-viewer-snapshots>
+          <spark-icon name="clock-history" />
+          {{ 'app.snapshots' | t }}
+        </button>
+      }
       <button type="button" [color]="colors.secondary" data-viewer-measure>
         <spark-icon name="rulers" />
         {{ 'app.measure' | t }}
@@ -84,11 +181,74 @@
           }
         </bs-dropdown-menu>
       </button>
-      @if (measureKind() !== null) {
-        <bs-toggle-button color="outline-light" name="object-snaps" title="F3" [checked]="snapping()" (checkedChange)="setSnapping($event === true)" data-viewer-snaps>
-          <spark-icon name="magnet" />
-          {{ 'app.objectSnaps' | t }}
-        </bs-toggle-button>
+      <!-- The registry's draw group (D30, §5.34), and Undo and Redo (D12). -->
+      <button type="button" [color]="colors.secondary" [disabled]="editSession.lease() !== 'editing'" data-viewer-draw>
+        <spark-icon name="pencil" />
+        {{ 'app.draw' | t }}
+        <bs-dropdown-menu *bsDropdown (itemSelect)="runCommand($event.value)">
+          @for (command of drawCommands; track command.id) {
+            <bs-dropdown-item [value]="command.id" [attr.data-draw-command]="command.id">
+              {{ command.name | t }}
+              <span class="alias">{{ command.aliases.join(', ') }}</span>
+            </bs-dropdown-item>
+          }
+        </bs-dropdown-menu>
+      </button>
+      <!-- The registry's modify group (§5.37). -->
+      <button type="button" [color]="colors.secondary" [disabled]="editSession.lease() !== 'editing'" data-viewer-modify>
+        <spark-icon name="arrows-move" />
+        {{ 'app.modify' | t }}
+        <bs-dropdown-menu *bsDropdown (itemSelect)="runCommand($event.value)">
+          @for (command of modifyCommands; track command.id) {
+            <bs-dropdown-item [value]="command.id" [attr.data-modify-command]="command.id">
+              {{ command.name | t }}
+              <span class="alias">{{ command.aliases.join(', ') }}</span>
+            </bs-dropdown-item>
+          }
+        </bs-dropdown-menu>
+      </button>
+      <button
+        type="button"
+        [color]="colors.secondary"
+        [disabled]="history().undo === null || editSession.lease() !== 'editing'"
+        [title]="'app.cmdUndo' | t"
+        (click)="undo()"
+        data-viewer-undo
+      >
+        <spark-icon name="arrow-counterclockwise" />
+      </button>
+      <button
+        type="button"
+        [color]="colors.secondary"
+        [disabled]="history().redo === null || editSession.lease() !== 'editing'"
+        [title]="'app.cmdRedo' | t"
+        (click)="redo()"
+        data-viewer-redo
+      >
+        <spark-icon name="arrow-clockwise" />
+      </button>
+      <button type="button" [color]="colors.secondary" (click)="exportOpen.set(true)" data-viewer-export>
+        <spark-icon name="download" />
+        {{ 'app.export' | t }}
+      </button>
+      <!-- Groups select whole (Ctrl+Shift+A), and what HIDEOBJECTS and ISOLATEOBJECTS hid shows again (§5.41). -->
+      <bs-toggle-button
+        color="outline-light"
+        name="group-selection"
+        title="Ctrl+Shift+A"
+        [disabled]="editSession.lease() !== 'editing'"
+        [checked]="groupSelection()"
+        (checkedChange)="toggleGroupSelection($event === true)"
+        data-viewer-group-selection
+      >
+        <spark-icon name="collection" />
+        {{ 'app.groupSelection' | t }}
+      </bs-toggle-button>
+      @if (hiding()) {
+        <button type="button" [color]="colors.secondary" (click)="runCommand('unisolateobjects')" data-viewer-unisolate>
+          <spark-icon name="eye-slash" />
+          {{ 'app.cmdUnisolateobjects' | t }}
+        </button>
       }
       <button type="button" [color]="colors.secondary" (click)="reportFile()" data-viewer-report>
         <spark-icon name="flag" />
@@ -97,6 +257,32 @@
     }
   }
 </div>
+@if (state() === 'ready' && editable()) {
+  <!-- The editing lease (D4, §5.36): one tab edits a drawing; another sees its edits live and can ask for it. -->
+  <div class="lease-bars">
+    @switch (editSession.lease()) {
+      @case ('elsewhere') {
+        <bs-alert color="warning" data-viewer-lease="elsewhere">
+          {{ 'app.editElsewhere' | t }}
+          <button type="button" [color]="colors.primary" (click)="editSession.askToEdit()" data-viewer-edit-here>{{ 'app.editHere' | t }}</button>
+        </bs-alert>
+      }
+      @case ('asking') {
+        <bs-alert color="info" data-viewer-lease="asking">{{ 'app.editAsked' | t }}</bs-alert>
+      }
+    }
+    @if (editSession.handOverAsked()) {
+      <bs-alert color="info" data-viewer-hand-over>
+        {{ 'app.handOverAsked' | t }}
+        <button type="button" [color]="colors.primary" (click)="editSession.handOver()" data-viewer-hand-over-yes>{{ 'app.handOver' | t }}</button>
+        <button type="button" [color]="colors.secondary" (click)="editSession.keepEditing()" data-viewer-hand-over-no>{{ 'app.keepEditing' | t }}</button>
+      </bs-alert>
+    }
+    @if (editSession.save() === 'conflict') {
+      <bs-alert color="danger" data-viewer-conflict>{{ 'app.saveConflictMessage' | t }}</bs-alert>
+    }
+  </div>
+}
 @if (measureKind(); as kind) {
   <!-- The measuring tool's readout (§5.24): its live result, each value with its unit (D10). -->
   <bs-card class="measure-readout" data-bs-theme="dark" data-viewer-readout [attr.data-measure]="kind">
@@ -126,7 +312,8 @@
   </bs-card>
 }
 @if (state() === 'ready') {
-  <!-- The canvas's bottom edge: the layouts' tabs on the left, the coordinates on the right, wrapped above on a narrow screen. -->
+  <!-- The canvas's bottom edge: the layouts' tabs on the left, the coordinates on the right, wrapped above on a narrow screen.
+       The command line (§5.34) is the last item, so it wraps onto the top row. -->
   <div class="bottom-bar">
     @if (layouts().length > 1) {
       <!-- The layouts' tabs (§5.23), at the bottom as AutoCAD has them: model space, then the paper layouts. -->
@@ -146,6 +333,15 @@
         }
       </bs-tab-control>
     }
+    <app-drafting-toggles
+      [aids]="aids()"
+      [angleUnit]="angleUnit()"
+      [link]="linkMode()"
+      [linkedByDefault]="linkedByDefault()"
+      (changed)="changeAids($event)"
+      (linkChange)="setLink($event)"
+      (linkedByDefaultChange)="setLinkedByDefault($event)"
+    />
     <!-- The CRS and the cursor's coordinates (§5.25, D20): in the drawing's CRS, then in a second one. -->
     <div class="coordinate-strip" data-viewer-coordinates>
       @if (inPaper()) {
@@ -186,6 +382,29 @@
         }
       }
     </div>
+    <app-command-line [steer]="dyn() === null" [prompt]="commandPrompt()" [lines]="commandLines()" [awaitingPoint]="commandPrompt() !== null && typingValue()" (submitted)="submitCommand($event)" />
   </div>
 }
 <app-layers-panel [(open)]="layersOpen" [layers]="layers()" (changed)="setLayer($event.index, $event.change)" />
+@if (editable()) {
+  <app-snapshots-dialog [(open)]="snapshotsOpen" [key]="key()" [origin]="editSession.origin" (restored)="reopenDrawing()" />
+}
+<app-command-palette [(open)]="paletteOpen" [search]="paletteSearch" (chosen)="runCommand($event)" />
+<app-export-dialog
+  [(open)]="exportOpen"
+  [unsaved]="exportUnsaved()"
+  [progress]="exportProgress()"
+  [error]="exportError()"
+  (start)="startExport($event)"
+  (cancel)="cancelExport()"
+/>
+<app-properties-panel
+  [(open)]="propertiesOpen"
+  [rows]="propertyRows()"
+  [selected]="propertySelected()"
+  [layers]="propertyLayers()"
+  [linetypes]="propertyLinetypes()"
+  [angleUnit]="angleUnit()"
+  (edited)="editProperty($event)"
+/>
+<app-quick-select [open]="dialog() === quickSelectDialog" (submitted)="answerDialog($event)" (dismissed)="answerDialog(null)" />

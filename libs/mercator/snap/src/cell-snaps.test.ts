@@ -140,4 +140,41 @@ describe('the page\'s cells\' snaps (PRD §5.24)', () => {
     set.clear();
     expect(set.bytes).toBe(0);
   });
+
+  it('snaps to the layout\'s edit layer everywhere, over rasters too, and keeps it after the tool (PRD §5.33)', () => {
+    const set = new SnapCellSet();
+    set.add(3, packed('1'));
+    set.setEdits('1F', packed('2'));
+    const cursor: [number, number] = [X + 5.04, Y + 0.03];
+    // Cell 3 shows as a raster: only the edit layer snaps.
+    expect(set.snap(cursor, 0.1, {}, [], undefined, '1F')?.kind).toBe('nearest');
+    expect(set.snap(cursor, 0.1, {}, [], undefined, '22')).toBeNull();
+    expect(set.snap(cursor, 0.1, {}, [])).toBeNull();
+    // Drawn as vectors, the cell's line and the edit's cross.
+    expect(set.snap(cursor, 0.1, {}, [3], undefined, '1F')?.kind).toBe('intersection');
+    // The worker sends the edit layer on each edit, not when asked: ending a tool keeps it.
+    set.clear();
+    expect(set.bytes).toBeGreaterThan(0);
+    expect(set.snap(cursor, 0.1, {}, [], undefined, '1F')?.kind).toBe('nearest');
+    set.setEdits('1F', null);
+    expect(set.bytes).toBe(0);
+    expect(set.snap(cursor, 0.1, {}, [], undefined, '1F')).toBeNull();
+  });
+
+  it('picks the curve under the cursor: a segment, a circle, an arc, the edit layer\'s too (PRD §5.35)', () => {
+    const set = new SnapCellSet();
+    set.add(3, packed('1', '3', '4', '5'));
+    set.setEdits('1F', packed('2'));
+    // Line 1, away from its ends: its segment, and the point on it.
+    expect(set.pickObject([X + 8, Y + 0.05], 0.1, [3])).toMatchObject({ id: '1', primitive: { k: 'segment', a: [X, Y], b: [X + 12, Y] }, point: [X + 8, Y] });
+    // The circle at its right, and the arc at 45°, outside it.
+    expect(set.pickObject([X + 22.05, Y], 0.1, [3])).toMatchObject({ id: '3', primitive: { k: 'arc', c: [X + 20, Y], r: 2, full: true } });
+    const out = 3.05 * Math.SQRT1_2;
+    expect(set.pickObject([X + 30 + out, Y + out], 0.1, [3])).toMatchObject({ id: '4', primitive: { k: 'arc', c: [X + 30, Y], r: 3, full: false } });
+    // A survey point is no curve; nothing within the aperture is nothing.
+    expect(set.pickObject([X + 40.01, Y], 0.1, [3])).toBeNull();
+    expect(set.pickObject([X + 8, Y + 0.5], 0.1, [3])).toBeNull();
+    // The edit layer's line, where the cell shows as a raster.
+    expect(set.pickObject([X + 5.03, Y - 3], 0.1, [], undefined, '1F')?.id).toBe('2');
+  });
 });

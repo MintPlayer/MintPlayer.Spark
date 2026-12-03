@@ -1,5 +1,9 @@
+using System.Globalization;
+using System.Text;
+using System.Text.RegularExpressions;
 using Microsoft.Playwright;
 using MintPlayer.Spark.E2E.Tests._Infrastructure;
+using Pw = Microsoft.Playwright.Assertions;
 
 namespace MintPlayer.Spark.E2E.Tests.Mercator;
 
@@ -27,6 +31,9 @@ public abstract class MercatorBrowserTest : IAsyncLifetime
 
     private readonly List<IBrowserContext> _contexts = [];
 
+    // Each page's console errors and uncaught errors, its workers' included: what a failed wait for the viewer reports.
+    private readonly Dictionary<IPage, List<string>> _errors = [];
+
     protected MercatorBrowserTest(MercatorE2ECollectionFixture fixture) => Fixture = fixture;
 
     protected MercatorE2ECollectionFixture Fixture { get; }
@@ -45,6 +52,45 @@ public abstract class MercatorBrowserTest : IAsyncLifetime
         Buffer = MercatorTestHost.LineDrawing(),
     };
 
+    /// <summary>
+    /// <c>line.dxf</c> with <paramref name="count"/> more lines in model space, each with a handle of its own (about 120
+    /// bytes a line): line <c>i</c> runs from (152000 + 5 (i mod 1000), 168100 + 5 (i div 1000)) by (3, 3).
+    /// </summary>
+    protected static FilePayload ManyLinesFile(int count)
+    {
+        var text = Encoding.Latin1.GetString(MercatorTestHost.LineDrawing());
+        var newline = text.Contains("\r\n", StringComparison.Ordinal) ? "\r\n" : "\n";
+        const int firstHandle = 0x1000;
+
+        // The ENTITIES section ends with "  0 / ENDSEC"; the new lines go just before it.
+        var entities = text.IndexOf($"{newline}ENTITIES{newline}", StringComparison.Ordinal);
+        var end = text.IndexOf($"{newline}  0{newline}ENDSEC", entities, StringComparison.Ordinal) + newline.Length;
+        var lines = new StringBuilder(count * 130);
+        for (var i = 0; i < count; i++)
+        {
+            var x = (152_000 + i % 1000 * 5.0).ToString("0.0", CultureInfo.InvariantCulture);
+            var y = (168_100 + i / 1000 * 5.0).ToString("0.0", CultureInfo.InvariantCulture);
+            var x2 = (152_003 + i % 1000 * 5.0).ToString("0.0", CultureInfo.InvariantCulture);
+            var y2 = (168_103 + i / 1000 * 5.0).ToString("0.0", CultureInfo.InvariantCulture);
+            lines.Append(string.Join(newline,
+                "  0", "LINE", "  5", (firstHandle + i).ToString("X", CultureInfo.InvariantCulture), "330", "17",
+                "100", "AcDbEntity", "  8", "SURVEY", "100", "AcDbLine",
+                " 10", x, " 20", y, " 30", "0.0", " 11", x2, " 21", y2, " 31", "0.0")).Append(newline);
+        }
+        text = text.Insert(end, lines.ToString());
+
+        // The handle seed stays past every handle in the file.
+        var seed = (firstHandle + count).ToString("X", CultureInfo.InvariantCulture);
+        text = Regex.Replace(text, @"(\$HANDSEED\r?\n  5\r?\n)[0-9A-Fa-f]+", $"${{1}}{seed}");
+
+        return new FilePayload
+        {
+            Name = "many-lines.dxf",
+            MimeType = "application/dxf",
+            Buffer = Encoding.Latin1.GetBytes(text),
+        };
+    }
+
     protected async Task<IPage> NewPageAsync(Device device)
     {
         var context = await Fixture.Browser.NewContextAsync(new BrowserNewContextOptions
@@ -61,7 +107,52 @@ public abstract class MercatorBrowserTest : IAsyncLifetime
             IsMobile = device.Touch,
         });
         _contexts.Add(context);
-        return await context.NewPageAsync();
+        var page = await context.NewPageAsync();
+        var errors = new List<string>();
+        _errors[page] = errors;
+        // A web worker's console messages come through the page too.
+        page.Console += (_, message) =>
+        {
+            if (message.Type == "error") lock (errors) errors.Add(message.Worker is null ? message.Text : $"worker: {message.Text}");
+        };
+        page.PageError += (_, error) =>
+        {
+            lock (errors) errors.Add(error);
+        };
+        return page;
+    }
+
+    /// <summary>
+    /// Waits for the viewer on <paramref name="page"/> to have opened its drawing. A drawing that failed, or a viewer
+    /// that never got there, fails the test with what the page showed and the errors it logged.
+    /// </summary>
+    protected async Task WaitForViewerAsync(IPage page)
+    {
+        var status = page.Locator("[data-viewer-status='ready'], [data-viewer-status='failed']");
+        try
+        {
+            await Pw.Expect(status).ToBeVisibleAsync(new() { Timeout = Timeout });
+        }
+        catch (PlaywrightException exception)
+        {
+            throw new Xunit.Sdk.XunitException($"The viewer did not open its drawing. {exception.Message}{Environment.NewLine}{ErrorsOf(page)}");
+        }
+        var state = await status.GetAttributeAsync("data-viewer-status");
+        if (state != "ready")
+        {
+            throw new Xunit.Sdk.XunitException($"The drawing failed to open: {await status.InnerTextAsync()}{Environment.NewLine}{ErrorsOf(page)}");
+        }
+    }
+
+    private string ErrorsOf(IPage page)
+    {
+        if (!_errors.TryGetValue(page, out var errors)) return "The page logged no errors.";
+        lock (errors)
+        {
+            return errors.Count == 0
+                ? "The page logged no errors."
+                : $"The page logged:{Environment.NewLine}{string.Join(Environment.NewLine, errors)}";
+        }
     }
 
     /// <summary>A page signed in as a new user of its own, so each test starts with an empty list.</summary>

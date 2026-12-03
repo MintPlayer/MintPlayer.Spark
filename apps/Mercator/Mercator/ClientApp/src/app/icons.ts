@@ -1,19 +1,29 @@
 import { EnvironmentProviders, inject, provideAppInitializer } from '@angular/core';
 import { DomSanitizer } from '@angular/platform-browser';
 import { SparkIconRegistry } from '@mintplayer/ng-spark/services';
+import arrowClockwise from 'bootstrap-icons/icons/arrow-clockwise.svg';
+import arrowCounterclockwise from 'bootstrap-icons/icons/arrow-counterclockwise.svg';
+import arrowsMove from 'bootstrap-icons/icons/arrows-move.svg';
 import bookmark from 'bootstrap-icons/icons/bookmark.svg';
 import boundingBox from 'bootstrap-icons/icons/bounding-box.svg';
+import clockHistory from 'bootstrap-icons/icons/clock-history.svg';
+import collection from 'bootstrap-icons/icons/collection.svg';
+import download from 'bootstrap-icons/icons/download.svg';
+import eyeSlash from 'bootstrap-icons/icons/eye-slash.svg';
 import flag from 'bootstrap-icons/icons/flag.svg';
 import folder from 'bootstrap-icons/icons/folder.svg';
 import map from 'bootstrap-icons/icons/map.svg';
+import pencil from 'bootstrap-icons/icons/pencil.svg';
 import layers from 'bootstrap-icons/icons/layers.svg';
 import lightbulb from 'bootstrap-icons/icons/lightbulb.svg';
 import lightbulbOff from 'bootstrap-icons/icons/lightbulb-off.svg';
 import lock from 'bootstrap-icons/icons/lock.svg';
 import magnet from 'bootstrap-icons/icons/magnet.svg';
 import rulers from 'bootstrap-icons/icons/rulers.svg';
+import sliders from 'bootstrap-icons/icons/sliders.svg';
 import snow from 'bootstrap-icons/icons/snow.svg';
 import sun from 'bootstrap-icons/icons/sun.svg';
+import trash from 'bootstrap-icons/icons/trash.svg';
 import unlock from 'bootstrap-icons/icons/unlock.svg';
 import upload from 'bootstrap-icons/icons/upload.svg';
 
@@ -37,11 +47,26 @@ const APP_ICONS: Record<string, string> = {
   // Measuring (§5.24): the Measure menu, and the object snaps' toggle.
   'magnet': magnet,
   'rulers': rulers,
+  // Drafting (§5.34): the Draw menu, Undo and Redo.
+  'pencil': pencil,
+  'arrow-counterclockwise': arrowCounterclockwise,
+  'arrow-clockwise': arrowClockwise,
+  // The modify tools (§5.37): the Modify menu.
+  'arrows-move': arrowsMove,
+  // The properties panel (§5.38).
+  'sliders': sliders,
+  // Snapshots (§5.44): the toolbar's entry and the dialog's delete.
+  'clock-history': clockHistory,
+  'trash': trash,
+  // Groups and hidden objects (§5.41): the group selection toggle, and showing what was hidden again.
+  'collection': collection,
+  'eye-slash': eyeSlash,
   // The library (§5.26): Upload on My drawings.
   'upload': upload,
   // The menu (programUnits.json): its group, My drawings, and the administrator's file reports (§5.28).
   'map': map,
   'folder': folder,
+  'download': download,
   'flag': flag,
 };
 

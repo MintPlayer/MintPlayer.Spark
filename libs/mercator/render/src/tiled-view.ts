@@ -116,6 +116,21 @@ export class TiledView {
   }
 
   /**
+   * A raster drawn again after a save, or removed (§5.36), by its `cellKey`: the one held goes, so the next frame asks
+   * for it anew, and the index says whether one is stored. Without one, its tile draws from its cells.
+   */
+  rasterChanged(key: string, stored: boolean): void {
+    const held = this.rasters.get(key);
+    if (held !== undefined) {
+      this.evictor.deleteRaster(this.rasterKey(key));
+      this.imageBytes -= held.bytes;
+      this.rasters.delete(key);
+    }
+    if (stored) this.index.rasters.add(key);
+    else this.index.rasters.delete(key);
+  }
+
+  /**
    * The frame of a view's plan. A raster tile draws its raster; a vector tile draws its cells once they have all
    * loaded. Until then a raster tile shows its children's rasters if all are held, and either tile the part of its
    * nearest held ancestor raster that covers it, or what children it has. Then, over a budget, what was drawn longest

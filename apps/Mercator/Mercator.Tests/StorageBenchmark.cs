@@ -1,8 +1,10 @@
 using System.Diagnostics;
 using System.Globalization;
+using System.Reflection;
 using System.Text;
 using System.Text.Json;
 using Mercator.Entities;
+using Mercator.Indexes;
 using Mercator.Services;
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.Configuration;
@@ -34,6 +36,9 @@ public sealed class BenchmarkFactAttribute : FactAttribute
 /// </summary>
 public sealed class StorageBenchmark(ITestOutputHelper output) : RavenSparkTestDriver
 {
+    /// <summary>The storage total every save reads (<see cref="Storage_ByOwner"/>).</summary>
+    protected override IEnumerable<Assembly> IndexAssemblies => [typeof(Storage_ByOwner).Assembly];
+
     private sealed class User(string id) : ISparkCurrentPrincipal, IGroupMembershipProvider
     {
         public string? Id { get; } = id;
@@ -53,6 +58,8 @@ public sealed class StorageBenchmark(ITestOutputHelper output) : RavenSparkTestD
         services.AddSingleton<IConfiguration>(new ConfigurationBuilder().Build());
         services.Configure<MercatorQuotas>(q => q.MaxStorageBytes = long.MaxValue);
         services.AddSingleton<DrawingChannels>();
+        services.AddSingleton(TimeProvider.System);
+        services.AddSingleton<DrawingLeases>();
         services.AddScoped<MercatorAccess>();
         services.AddScoped<DrawingService>();
         services.AddScoped<DrawingUploadHandler>();

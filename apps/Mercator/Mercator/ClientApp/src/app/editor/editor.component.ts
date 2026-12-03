@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, computed, inject } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { ActivatedRoute } from '@angular/router';
 import { map } from 'rxjs';
@@ -20,8 +20,8 @@ export function drawingKeyOf(id: string | null): string | null {
   imports: [DrawingViewerComponent],
   template: `
     <!-- One viewer per drawing: another key opens a viewer of its own. -->
-    @for (key of keys(); track key) {
-      <app-drawing-viewer [key]="key" [attr.data-drawing]="key" />
+    @for (entry of keys(); track entry.id) {
+      <app-drawing-viewer [key]="entry.key" [attr.data-drawing]="entry.key" (reopen)="reopened.update((n) => n + 1)" />
     }
   `,
   styleUrl: './editor.component.scss',
@@ -29,8 +29,10 @@ export function drawingKeyOf(id: string | null): string | null {
 })
 export default class EditorComponent {
   private readonly key = toSignal(inject(ActivatedRoute).paramMap.pipe(map((p) => drawingKeyOf(p.get('id')))));
+  /** Counts the restores of a snapshot (§5.44): a restored drawing is another generation, so its viewer is made again. */
+  protected readonly reopened = signal(0);
   protected readonly keys = computed(() => {
     const key = this.key();
-    return key ? [key] : [];
+    return key ? [{ key, id: `${key}#${this.reopened()}` }] : [];
   });
 }

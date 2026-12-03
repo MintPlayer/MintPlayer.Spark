@@ -1,13 +1,20 @@
 import { Measurement, type MeasureKind, type MeasureResult, type Vec2 } from '@mintplayer/mercator-core';
 import type { LayerFilter, SnapCellSet } from './cell-snaps';
 import type { SnapResult } from './snap-index';
+import type { Guide, InputContext } from './tracking';
 
-/** Where the page's tool looks for snaps: the aperture in drawing units, the cells' snaps and those drawn as vectors. */
+/**
+ * Where the page's tool looks for snaps: the aperture in drawing units, the cells' snaps and those drawn as vectors,
+ * and the layout whose edit layer snaps too (its block record's handle, PRD §5.33).
+ */
 export interface MeasureContext {
   radius: number;
   snaps: SnapCellSet;
   drawn: Iterable<number>;
   hidden?: LayerFilter;
+  edits?: string;
+  /** The drafting aids (§5.39): ortho, polar, tracking and the grid snap; a command session applies them. */
+  input?: InputContext;
 }
 
 /** Where a click would pick: at a snap, at an area's first point (which closes it), or where the cursor is. */
@@ -15,6 +22,8 @@ export interface MeasureCursor {
   point: Vec2;
   snap: SnapResult | null;
   closes: boolean;
+  /** The tracking line, ortho or polar ray the point lies on, which the overlay draws dotted (§5.39). */
+  guide?: Guide | null;
 }
 
 /**
@@ -76,7 +85,7 @@ export class MeasureTool {
       return { point: picked[0], snap: null, closes: true };
     }
     const options = picked.length > 0 ? { from: picked[picked.length - 1] } : {};
-    const snap = this.snapping ? context.snaps.snap(world, context.radius, options, context.drawn, context.hidden) : null;
+    const snap = this.snapping ? context.snaps.snap(world, context.radius, options, context.drawn, context.hidden, context.edits) : null;
     return { point: snap?.point ?? world, snap, closes: false };
   }
 }

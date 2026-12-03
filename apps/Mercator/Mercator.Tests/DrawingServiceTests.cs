@@ -5,6 +5,7 @@ using System.Text.Json;
 using Mercator.Actions;
 using Mercator.CustomActions;
 using Mercator.Entities;
+using Mercator.Indexes;
 using Mercator.Services;
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.Configuration;
@@ -16,6 +17,7 @@ using MintPlayer.Spark.Abstractions.Actions;
 using MintPlayer.Spark.Abstractions.ClientOperations;
 using MintPlayer.Spark.Abstractions.Retry;
 using MintPlayer.Spark.Actions;
+using MintPlayer.Spark.EditorHosting;
 using MintPlayer.Spark.Files.Sessions;
 using MintPlayer.Spark.Services;
 using MintPlayer.Spark.Testing;
@@ -31,6 +33,9 @@ namespace Mercator.Tests;
 /// </summary>
 public sealed class DrawingServiceTests : RavenSparkTestDriver
 {
+    /// <summary>The storage total every create, open and save reads (<see cref="Storage_ByOwner"/>).</summary>
+    protected override IEnumerable<Assembly> IndexAssemblies => [typeof(Storage_ByOwner).Assembly];
+
     private sealed class User(string? id) : ISparkCurrentPrincipal, IGroupMembershipProvider
     {
         public string? Id { get; } = id;
@@ -49,6 +54,8 @@ public sealed class DrawingServiceTests : RavenSparkTestDriver
         services.AddSingleton<IConfiguration>(new ConfigurationBuilder().Build());
         services.Configure<MercatorQuotas>(q => quotas?.Invoke(q));
         services.AddSingleton<DrawingChannels>();
+        services.AddSingleton(TimeProvider.System);
+        services.AddSingleton<DrawingLeases>();
         services.AddScoped<MercatorAccess>();
         services.AddScoped<DrawingService>();
         services.AddScoped<DrawingUploadHandler>();
@@ -650,6 +657,138 @@ public sealed class DrawingServiceTests : RavenSparkTestDriver
         Status(await Call(other, s => s.GetCellAsync(key, "0", "pack:0", default))).Should().Be(404);
         Status(await Call(other, s => s.DeleteAsync(key, default))).Should().Be(404);
         Status(await Call(other, s => s.GetAsync("not-a-key", default))).Should().Be(404);
+        Status(await Call(other, s => s.TakeLeaseAsync(key, new LeaseRequest("tab"), default))).Should().Be(404);
+        Status(await Call(other, s => s.ReleaseLeaseAsync(key, new LeaseRequest("tab"), default))).Should().Be(404);
+        Status(await Call(other, s => s.RequestLeaseAsync(key, new LeaseRequest("tab"), default))).Should().Be(404);
+    }
+
+    private static async Task<IResult> ApplyFromAsync(ServiceProvider sp, string key, long version, string origin, params DrawingOp[] ops)
+        => await Call(sp, s => s.ApplyAsync(key, new ApplyOpsRequest(version, [.. ops], null, null, origin), default));
+
+    [Fact]
+    public async Task A_save_is_refused_while_another_tab_holds_the_lease()
+    {
+        var sp = Services(new User("users/1"));
+        var key = await CreateAsync(sp);
+
+        // With the lease free, a save goes through, guarded by the version alone.
+        Status(await ApplyFromAsync(sp, key, 1, "tab-b", Upsert("1F"))).Should().Be(200);
+
+        var taken = await Call(sp, s => s.TakeLeaseAsync(key, new LeaseRequest("tab-a"), default));
+        Status(taken).Should().Be(200);
+        Body(taken).GetProperty("held").GetBoolean().Should().BeTrue();
+
+        var refused = await Call(sp, s => s.TakeLeaseAsync(key, new LeaseRequest("tab-b"), default));
+        Status(refused).Should().Be(409);
+        Body(refused).GetProperty("code").GetString().Should().Be("lease");
+        Body(refused).GetProperty("expires").GetDateTimeOffset().Should().Be(Body(taken).GetProperty("expires").GetDateTimeOffset());
+
+        var save = await ApplyFromAsync(sp, key, 2, "tab-b", Upsert("20"));
+        Status(save).Should().Be(409);
+        Body(save).GetProperty("code").GetString().Should().Be("lease");
+        Status(await ApplyFromAsync(sp, key, 2, "tab-a", Upsert("20"))).Should().Be(200);
+
+        // Asking while it is held: accepted, and the holder is told on the live channel.
+        Status(await Call(sp, s => s.RequestLeaseAsync(key, new LeaseRequest("tab-b"), default))).Should().Be(202);
+
+        // Released, the other tab takes it; asking for a free lease takes it at once.
+        Status(await Call(sp, s => s.ReleaseLeaseAsync(key, new LeaseRequest("tab-a"), default))).Should().Be(204);
+        Status(await Call(sp, s => s.RequestLeaseAsync(key, new LeaseRequest("tab-b"), default))).Should().Be(200);
+        Status(await ApplyFromAsync(sp, key, 3, "tab-b", Upsert("21"))).Should().Be(200);
+    }
+
+    /// <summary>A redrawn raster (§5.36): its images joined, colour first, and drawn at the content version <paramref name="version"/>.</summary>
+    private static async Task<IResult> PutRasterAsync(ServiceProvider sp, string key, string raster, long version, byte[] colour, byte[] layer, string type = "image/webp", string generation = "0")
+    {
+        using var body = new MemoryStream([.. colour, .. layer]);
+        return await Call(sp, s => s.PutRasterAsync(key, generation, raster, new RasterPut(version, 5000, colour.Length, type), body, default));
+    }
+
+    [Fact]
+    public async Task A_redrawn_raster_is_taken_at_the_version_it_was_drawn_at_and_never_over_a_newer_one()
+    {
+        var sp = Services(new User("users/1"));
+        var key = await CreateAsync(sp);
+        const string raster = "1F:12:134217728:134217728";
+        Status(await ApplyAsync(sp, key, 1, UpsertIn(raster, "20"))).Should().Be(200);
+        var bytes = (await HeadAsync(key)).Bytes;
+
+        // Drawn at version 2, the content's.
+        Status(await PutRasterAsync(sp, key, raster, 2, Webp(1), Webp(2))).Should().Be(200);
+        (await RasterImageAsync(sp, key, "0", raster, "colour")).Bytes.Should().Equal(Webp(1));
+        (await RasterImageAsync(sp, key, "0", raster, "layer")).Bytes.Should().Equal(Webp(2));
+        var content = await HeadAsync(key);
+        content.Rasters.Should().Be(1);
+        content.Bytes.Should().Be(bytes + Webp(1).Length + Webp(2).Length);
+        var index = await ReadAsync(sp, key);
+        index.GetProperty("rasters")[0].GetProperty("version").GetInt64().Should().Be(2);
+
+        // A version the content hasn't reached is refused.
+        Status(await PutRasterAsync(sp, key, raster, 3, Webp(3), Webp(4))).Should().Be(409);
+
+        // After the next save, one drawn at it replaces the raster, and one drawn before it is refused.
+        Status(await ApplyAsync(sp, key, 2, UpsertIn(raster, "21"))).Should().Be(200);
+        // The cell's bytes after the save, without the raster's.
+        bytes = (await HeadAsync(key)).Bytes - Webp(1).Length - Webp(2).Length;
+        Status(await PutRasterAsync(sp, key, raster, 3, Png(5), Png(6), "image/png")).Should().Be(200);
+        Status(await PutRasterAsync(sp, key, raster, 2, Webp(1), Webp(2))).Should().Be(409);
+        (await RasterImageAsync(sp, key, "0", raster, "colour")).Bytes.Should().Equal(Png(5));
+        (await HeadAsync(key)).Bytes.Should().Be(bytes + Png(5).Length + Png(6).Length);
+        (await HeadAsync(key)).Rasters.Should().Be(1);
+
+        // What is not a raster is refused: a wrong name, an image not of its type, another generation.
+        Status(await PutRasterAsync(sp, key, "pack:1", 3, Webp(1), Webp(2))).Should().Be(400);
+        Status(await PutRasterAsync(sp, key, raster, 3, Png(1), Webp(2))).Should().Be(400);
+        Status(await PutRasterAsync(sp, key, raster, 3, Webp(1), Webp(2), generation: "00000000000000aa")).Should().Be(404);
+
+        // A raster that fell under T goes, but not by a redraw older than it.
+        Status(await Call(sp, s => s.DeleteRasterAsync(key, "0", raster, 2, default))).Should().Be(409);
+        Status(await Call(sp, s => s.DeleteRasterAsync(key, "0", raster, 3, default))).Should().Be(204);
+        content = await HeadAsync(key);
+        content.Rasters.Should().Be(0);
+        content.Bytes.Should().Be(bytes);
+        Status(await Call(sp, s => s.DeleteRasterAsync(key, "0", raster, 3, default))).Should().Be(204);
+
+        Status(await PutRasterAsync(Services(new User("users/2")), key, raster, 3, Webp(1), Webp(2))).Should().Be(404);
+    }
+
+    [Fact]
+    public async Task A_stored_raster_is_published_on_the_drawings_live_channel()
+    {
+        var sp = Services(new User("users/1"));
+        var key = await CreateAsync(sp);
+        const string raster = "1F:12:134217728:134217728";
+        Status(await ApplyAsync(sp, key, 1, UpsertIn(raster, "20"))).Should().Be(200);
+        var tab = new LiveSocket();
+        var run = sp.GetRequiredService<DrawingChannels>().RunAsync(key, tab, default);
+
+        // Another tab that shows the raster fetches it again at this version (§5.45).
+        Status(await PutRasterAsync(sp, key, raster, 2, Webp(1), Webp(2))).Should().Be(200);
+        using (var message = JsonDocument.Parse(await tab.NextAsync()))
+        {
+            message.RootElement.GetProperty("type").GetString().Should().Be("raster");
+            message.RootElement.GetProperty("name").GetString().Should().Be(raster);
+            message.RootElement.GetProperty("version").GetInt64().Should().Be(2);
+            message.RootElement.GetProperty("imageType").GetString().Should().Be("image/webp");
+        }
+
+        // A refused put stores nothing, so it says nothing.
+        Status(await PutRasterAsync(sp, key, raster, 3, Webp(3), Webp(4))).Should().Be(409);
+        tab.HasMessage.Should().BeFalse();
+
+        tab.Close();
+        await run;
+    }
+
+    [Fact]
+    public async Task A_lease_needs_a_tab_name_of_at_most_64_characters()
+    {
+        var sp = Services(new User("users/1"));
+        var key = await CreateAsync(sp);
+
+        Status(await Call(sp, s => s.TakeLeaseAsync(key, new LeaseRequest(null), default))).Should().Be(400);
+        Status(await Call(sp, s => s.TakeLeaseAsync(key, new LeaseRequest(new string('a', 65)), default))).Should().Be(400);
+        Status(await Call(sp, s => s.TakeLeaseAsync(key, new LeaseRequest(new string('a', 64)), default))).Should().Be(200);
     }
 
     [Fact]
@@ -1002,6 +1141,54 @@ public sealed class DrawingServiceTests : RavenSparkTestDriver
         var commit = await CommitImportAsync(sp, import, $$"""{"t":"{{new string('x', 500)}}"}""");
         commit.Code.Should().Be("quota.storage");
         (await VersionAsync(key)).Should().Be(1);
+    }
+
+    [Fact]
+    public async Task The_storage_total_is_the_owners_drawings_and_snapshots()
+    {
+        // One row per owner (Storage_ByOwner): the drawings' content and the snapshots' frozen content (§5.44), and
+        // nobody else's.
+        using (var s = Store.OpenAsyncSession())
+        {
+            await s.StoreAsync(new Drawing
+            {
+                Name = "a",
+                CreatedBy = "users/1",
+                ContentBytes = 100,
+            });
+            await s.StoreAsync(new Drawing
+            {
+                Name = "b",
+                CreatedBy = "users/1",
+                ContentBytes = 250,
+            });
+            await s.StoreAsync(new Drawing
+            {
+                Name = "c",
+                CreatedBy = "users/2",
+                ContentBytes = 999,
+            });
+            await s.StoreAsync(new EditorSnapshot
+            {
+                Id = "EditorSnapshots/a/00000000000000000000000000000001",
+                DocumentKey = "a",
+                OwnerId = "users/1",
+                Bytes = 40,
+            });
+            await s.StoreAsync(new EditorSnapshot
+            {
+                Id = "EditorSnapshots/c/00000000000000000000000000000002",
+                DocumentKey = "c",
+                OwnerId = "users/2",
+                Bytes = 7,
+            });
+            await s.SaveChangesAsync();
+        }
+
+        var sp = Services(new User("users/1"));
+        (await Call(sp, s => s.StorageBytesAsync("users/1", default, fresh: true))).Should().Be(390);
+        (await Call(sp, s => s.StorageBytesAsync("users/2", default, fresh: true))).Should().Be(1006);
+        (await Call(sp, s => s.StorageBytesAsync("users/3", default, fresh: true))).Should().Be(0);
     }
 
     [Fact]

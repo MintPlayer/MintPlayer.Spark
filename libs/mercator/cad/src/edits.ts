@@ -1,0 +1,323 @@
+import { BlockRecord } from './generated/blocks/blockrecord';
+import { CadDocument } from './generated/document';
+import { interpolateSpline } from '@mintplayer/mercator-core';
+import { Ellipse, Ray, Spline, SplineFlags, SplineFlags1, XLine } from './generated/entities/curves';
+import { Entity } from './generated/entities/entity';
+import { Arc, Circle, Line, Point } from './generated/entities/line';
+import { LwPolyline, LwPolylineVertex } from './generated/entities/lwpolyline';
+import { XY, XYZ } from './generated/math/points';
+import { Layer } from './generated/tables/layer';
+import { PartEncoder, PartialDocument, referenceKey, type RecordObject } from './records';
+
+// Editing (D12, PRD §5.33): a command is a list of operations on records, with their inverses, so one command is one
+// undoable step. The same operations are what a save sends (M4).
+
+/** An edit of one record: put it (new, or in place of the one there), or remove it. */
+export type Operation =
+  | { readonly op: 'put'; readonly handle: string; readonly record: RecordObject }
+  | { readonly op: 'remove'; readonly handle: string };
+
+/** One undoable step: its name, its operations, and the operations that undo them. */
+export interface Command {
+  readonly name: string;
+  readonly operations: readonly Operation[];
+  readonly inverses: readonly Operation[];
+}
+
+/**
+ * Where a new entity stands in its block's order: 2⁴⁰ plus its handle. An import numbers places from 0 in each block,
+ * far below, so a new entity draws above everything imported, in creation order, with no counter to keep.
+ */
+export const NEW_PLACE_BASE = 2 ** 40;
+
+/** The place of a new entity with this handle. */
+export const newPlace = (handle: number): number => NEW_PLACE_BASE + handle;
+
+/**
+ * Applies operations to a partial document, in order. A put of a record already loaded replaces it (its object is
+ * made again); consecutive puts load together, so an entity and the records that travel with it resolve each other.
+ */
+export function applyOperations(partial: PartialDocument, operations: readonly Operation[]): void {
+  let puts: [string, RecordObject][] = [];
+  const flush = () => {
+    if (puts.length === 0) return;
+    partial.load(puts);
+    puts = [];
+  };
+  for (const operation of operations) {
+    if (operation.op === 'remove') {
+      flush();
+      partial.remove([operation.handle]);
+      continue;
+    }
+    if (partial.isLoaded(operation.handle) || puts.some(([handle]) => handle === operation.handle)) {
+      flush();
+      partial.remove([operation.handle]);
+    }
+    puts.push([operation.handle, operation.record]);
+  }
+  flush();
+}
+
+/**
+ * The block records whose entities a command puts, removes or puts back, by handle: the edit layers it changes (PRD
+ * §5.33). A remove names no owner, but its inverse, or the put it undoes, does.
+ */
+export function ownersOf(command: Command): string[] {
+  const owners = new Set<string>();
+  for (const operation of [...command.operations, ...command.inverses]) {
+    if (operation.op !== 'put' || typeof operation.record['$k'] !== 'number') continue;
+    const owner = referenceKey(operation.record['owner']);
+    if (owner !== undefined) owners.add(owner);
+  }
+  return [...owners];
+}
+
+/** The commands done and undone (D12): a new command clears what was undone. */
+export class EditHistory {
+  private readonly done: Command[] = [];
+  private readonly undone: Command[] = [];
+
+  /** A command just done. */
+  record(command: Command): void {
+    this.done.push(command);
+    this.undone.length = 0;
+  }
+
+  /** The command to undo (apply its inverses), now undone; null when there is none. */
+  undo(): Command | null {
+    const command = this.done.pop();
+    if (command === undefined) return null;
+    this.undone.push(command);
+    return command;
+  }
+
+  /** The command to redo (apply its operations), now done again; null when there is none. */
+  redo(): Command | null {
+    const command = this.undone.pop();
+    if (command === undefined) return null;
+    this.done.push(command);
+    return command;
+  }
+
+  get canUndo(): boolean {
+    return this.done.length > 0;
+  }
+
+  get canRedo(): boolean {
+    return this.undone.length > 0;
+  }
+
+  /** The name of the command an undo would undo, and of the one a redo would redo. */
+  get names(): { undo: string | null; redo: string | null } {
+    return { undo: this.done.at(-1)?.name ?? null, redo: this.undone.at(-1)?.name ?? null };
+  }
+}
+
+/** New handles from the header's HANDSEED (D32): never given back, as in AutoCAD. */
+export class HandleSeed {
+  constructor(private next: number) {}
+
+  /** The next handle, which the seed then passes. */
+  take(): number {
+    return this.next++;
+  }
+
+  /** The seed as the header stores it: the next handle to give. */
+  get value(): number {
+    return this.next;
+  }
+
+  /** Raises the seed to another tab's, whose save took the handles below it (§5.36); a lower one changes nothing. */
+  raise(seed: number): void {
+    if (seed > this.next) this.next = seed;
+  }
+}
+
+/**
+ * What a drawing tool makes, in drawing units and radians (counter-clockwise from +x), as plain data a worker message
+ * carries. An arc runs counter-clockwise from `start` to `end`, as DXF stores one; a polyline's vertex holds the bulge
+ * of the segment that starts there.
+ */
+export type Draft =
+  | { readonly kind: 'point'; readonly at: readonly [number, number] }
+  | { readonly kind: 'line'; readonly from: readonly [number, number]; readonly to: readonly [number, number] }
+  | { readonly kind: 'circle'; readonly center: readonly [number, number]; readonly radius: number }
+  | { readonly kind: 'arc'; readonly center: readonly [number, number]; readonly radius: number; readonly start: number; readonly end: number }
+  | { readonly kind: 'polyline'; readonly vertices: readonly (readonly [number, number, number])[]; readonly closed: boolean }
+  | { readonly kind: 'ray'; readonly from: readonly [number, number]; readonly direction: readonly [number, number] }
+  | { readonly kind: 'xline'; readonly through: readonly [number, number]; readonly direction: readonly [number, number] }
+  // An ellipse as DXF stores it: `major` is the major axis as a vector from the centre to its end, `ratio` the minor
+  // radius over the major, `start` and `end` the parameters of the arc (0 and 2π: the whole ellipse).
+  | { readonly kind: 'ellipse'; readonly center: readonly [number, number]; readonly major: readonly [number, number]; readonly ratio: number; readonly start: number; readonly end: number }
+  // A cubic spline through its fit points; the control points and knots come from them (`draftEntity`).
+  | { readonly kind: 'spline'; readonly fit: readonly (readonly [number, number])[]; readonly closed: boolean };
+
+/** The library's entity for a draft, without handle, owner or layer. */
+export function draftEntity(draft: Draft): Entity {
+  const xyz = (p: readonly [number, number]) => new XYZ(p[0], p[1], 0);
+  switch (draft.kind) {
+    case 'point': {
+      const point = new Point();
+      point.location = xyz(draft.at);
+      return point;
+    }
+    case 'line': {
+      const line = new Line();
+      line.startPoint = xyz(draft.from);
+      line.endPoint = xyz(draft.to);
+      return line;
+    }
+    case 'circle': {
+      const circle = new Circle();
+      circle.center = xyz(draft.center);
+      circle.radius = draft.radius;
+      return circle;
+    }
+    case 'arc': {
+      const arc = new Arc();
+      arc.center = xyz(draft.center);
+      arc.radius = draft.radius;
+      arc.startAngle = draft.start;
+      arc.endAngle = draft.end;
+      return arc;
+    }
+    case 'polyline': {
+      const polyline = new LwPolyline();
+      polyline.vertices = draft.vertices.map(([x, y, bulge]) => {
+        const vertex = new LwPolylineVertex(new XY(x, y));
+        vertex.bulge = bulge;
+        return vertex;
+      });
+      polyline.isClosed = draft.closed;
+      return polyline;
+    }
+    case 'ray': {
+      const ray = new Ray();
+      ray.startPoint = xyz(draft.from);
+      ray.direction = unit(draft.direction);
+      return ray;
+    }
+    case 'xline': {
+      const xline = new XLine();
+      xline.firstPoint = xyz(draft.through);
+      xline.direction = unit(draft.direction);
+      return xline;
+    }
+    case 'ellipse': {
+      const ellipse = new Ellipse();
+      ellipse.center = xyz(draft.center);
+      ellipse.majorAxisEndPoint = xyz(draft.major);
+      ellipse.radiusRatio = draft.ratio;
+      ellipse.startParameter = draft.start;
+      ellipse.endParameter = draft.end;
+      return ellipse;
+    }
+    case 'spline': {
+      const through = interpolateSpline(draft.fit, draft.closed);
+      const spline = new Spline();
+      spline.degree = through.degree;
+      spline.knots = [...through.knots];
+      spline.controlPoints = through.controlPoints.map((p) => xyz(p as [number, number]));
+      spline.fitPoints = draft.fit.map(xyz);
+      // The flags AutoCAD writes for a planar fit spline; a closed one is periodic, whose first and last control
+      // points wrap (`interpolateSpline` gives it that from three points).
+      const closed = draft.closed && draft.fit.length >= 3;
+      spline.flags = SplineFlags.Planar | (closed ? SplineFlags.Closed | SplineFlags.Periodic : 0);
+      spline.flags1 = SplineFlags1.MethodFitPoints | (closed ? SplineFlags1.Closed : 0);
+      return spline;
+    }
+  }
+}
+
+function unit(direction: readonly [number, number]): XYZ {
+  const length = Math.hypot(direction[0], direction[1]);
+  if (!(length > 0)) throw new Error('A direction needs a length.');
+  return new XYZ(direction[0] / length, direction[1] / length, 0);
+}
+
+/** The drawing's current layer (`CLAYER`), or layer 0 when the header names none it has. */
+export function currentLayer(document: CadDocument): Layer | null {
+  return document.layers.get(document.header.currentLayerName) ?? document.layers.get('0');
+}
+
+/**
+ * The handles of an entity's records, its own first, then every record that travels with it (an extension dictionary,
+ * an insert's attributes): the records an import stores in the entity's cell, which an erase removes together (§5.37).
+ */
+export function entityRecordHandles(entity: Entity): string[] {
+  return new PartEncoder().entity(entity, 0).map(([handle]) => handle);
+}
+
+/**
+ * The command that erases entities (§5.37): each group is an entity's records as they stand (`entityRecordHandles`),
+ * its own first. Its operations remove them; its inverses put the same records back, each group together, so the
+ * entity returns to its place and its draw order.
+ */
+export function eraseCommand(name: string, groups: readonly (readonly (readonly [string, RecordObject])[])[]): Command {
+  const operations: Operation[] = [];
+  const inverses: Operation[] = [];
+  for (const group of groups) {
+    for (const [handle, record] of group) {
+      operations.push({ op: 'remove', handle });
+      inverses.push({ op: 'put', handle, record });
+    }
+  }
+  return { name, operations, inverses };
+}
+
+/**
+ * The command that changes entities in place (§5.37): each pair is an entity's records as they stand (its own first)
+ * and the entity changed, a detached copy with the same handle (`PartialDocument.detached`). Its operations put the
+ * changed entity's records at the old place, which keeps its draw order, and remove any old record it no longer has;
+ * its inverses take away what it added and put the old records back.
+ */
+export function replaceCommand(name: string, pairs: readonly { readonly records: readonly (readonly [string, RecordObject])[]; readonly entity: Entity }[]): Command {
+  const encoder = new PartEncoder();
+  const operations: Operation[] = [];
+  const inverses: Operation[] = [];
+  for (const { records, entity } of pairs) {
+    const place = records[0]?.[1]['$k'];
+    if (typeof place !== 'number') throw new Error(`The record ${records[0]?.[0]} is no entity at a place.`);
+    const changed = encoder.entity(entity, place);
+    const now = new Set(changed.map(([handle]) => handle));
+    const before = new Set(records.map(([handle]) => handle));
+    for (const [handle, record] of changed) operations.push({ op: 'put', handle, record });
+    for (const [handle] of records) if (!now.has(handle)) operations.push({ op: 'remove', handle });
+    for (const [handle] of changed) if (!before.has(handle)) inverses.push({ op: 'remove', handle });
+    for (const [handle, record] of records) inverses.push({ op: 'put', handle, record });
+  }
+  return { name, operations, inverses };
+}
+
+/**
+ * The command that adds entities which have their handles, owners and layers already (COPY's copies, §5.37), each at
+ * the place above everything (2⁴⁰ + its handle). Its operations put each entity's records (with what travels with
+ * it); its inverses remove them.
+ */
+export function newEntitiesCommand(name: string, entities: readonly Entity[]): Command {
+  const encoder = new PartEncoder();
+  const operations: Operation[] = [];
+  const inverses: Operation[] = [];
+  for (const entity of entities) {
+    for (const [handle, record] of encoder.entity(entity, newPlace(entity.handle))) {
+      operations.push({ op: 'put', handle, record });
+      inverses.unshift({ op: 'remove', handle });
+    }
+  }
+  return { name, operations, inverses };
+}
+
+/**
+ * The command that adds entities to a block record (model space, a layout, a block): each takes the next handle and the
+ * place above everything (2⁴⁰ + its handle), on `layer`, colour, linetype and lineweight ByLayer. Its operations put
+ * each entity's records (with what travels with it); its inverses remove them.
+ */
+export function addEntitiesCommand(name: string, entities: readonly Entity[], owner: BlockRecord, layer: Layer | null, seed: HandleSeed): Command {
+  for (const entity of entities) {
+    entity.handle = seed.take();
+    entity.owner = owner;
+    entity.layer = layer;
+  }
+  return newEntitiesCommand(name, entities);
+}

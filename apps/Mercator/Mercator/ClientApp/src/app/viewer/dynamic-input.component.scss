@@ -1,0 +1,27 @@
+/* Over the canvas at the cursor; only its box takes the pointer. */
+:host {
+  display: contents;
+}
+
+.dyn-box {
+  position: absolute;
+  z-index: 3;
+  width: 11rem;
+  padding: 0.25rem;
+  font-size: 0.75rem;
+  color: #eee;
+  background: rgb(0 0 0 / 0.7);
+  pointer-events: auto;
+}
+
+.dyn-prompt {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  padding-bottom: 0.125rem;
+}
+
+.dyn-fields {
+  display: flex;
+  gap: 0.25rem;
+}

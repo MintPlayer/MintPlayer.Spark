@@ -22,6 +22,8 @@ import { cp1252 } from "std.encoding.cp1252"
 import "std.strings"
 import { ACadVersion, versionName } from "../../types"
 import { CadDocument } from "../../document"
+import { BlockRecord } from "../../blocks/blockrecord"
+import { Entity } from "../../entities/entity"
 import { CodePage, codePageFromName, findEncoding } from "../../text/codepages"
 import { Notification, NotificationType } from "../notification"
 import { DxfWriterConfiguration } from "../writerconfiguration"
@@ -60,13 +62,7 @@ class DxfWriter {
   // Write: the sections, then EOF.
   fn write(): Bytes {
     let version = this.document.header.version
-    if (i32)version < (i32)ACadVersion.AC1012 {
-      let shown = versionName(version)
-      throw Error("File version not supported for writing: ${shown}")
-    }
-    // CadWriterBase.Write: the image reactors, then the classes of what is written.
-    updateImageReactors(this.document)
-    let classes = updatedDxfClasses(this.document, this.configuration.resetDxfClasses, false)
+    let classes = this.prepare()
     let writer = this.createStreamWriter()
     let holder = DxfObjectHolder()
     let root = this.document.rootDictionary
@@ -91,8 +87,19 @@ class DxfWriter {
     return writer.toBytes()
   }
 
+  // The version check, then CadWriterBase.Write's updates: the image reactors, and the classes of what is written.
+  fn prepare(): DxfClassCollection {
+    let version = this.document.header.version
+    if (i32)version < (i32)ACadVersion.AC1012 {
+      let shown = versionName(version)
+      throw Error("File version not supported for writing: ${shown}")
+    }
+    updateImageReactors(this.document)
+    return updatedDxfClasses(this.document, this.configuration.resetDxfClasses, false)
+  }
+
   // createStreamWriter: before R2007 in the header's code page, from it in UTF-8 (without a byte order mark).
-  private fn createStreamWriter(): DxfStreamWriter {
+  fn createStreamWriter(): DxfStreamWriter {
     let header = this.document.header
     let encoding = if (i32)header.version < (i32)ACadVersion.AC1021 {
       this.listedEncoding(header.codePage)
@@ -124,7 +131,7 @@ class DxfWriter {
   // DxfHeaderSectionWriter: each variable the configuration names (every one, with writeAllHeaderVariables) that is
   // not ignored and has a value, in the header's declaration order ($ACADVER first): its name (9), then its value
   // under each of its codes.
-  private fn writeHeader(writer: DxfStreamWriter) {
+  fn writeHeader(writer: DxfStreamWriter) {
     let header = this.document.header
     writer.writeString(0, "SECTION")
     writer.writeString(2, "HEADER")
@@ -149,7 +156,7 @@ class DxfWriter {
   }
 
   // DxfClassesSectionWriter: each class, its count of instances from R2004.
-  private fn writeClasses(writer: DxfStreamWriter, classes: DxfClassCollection) {
+  fn writeClasses(writer: DxfStreamWriter, classes: DxfClassCollection) {
     let version = this.document.header.version
     writer.writeString(0, "SECTION")
     writer.writeString(2, "CLASSES")
@@ -171,6 +178,89 @@ class DxfWriter {
 
   private fn notify(message: string, type: NotificationType) {
     this.notifications.add(Notification(type, message))
+  }
+}
+
+// A DXF file written in parts, so that a drawing too big to hold at once still exports (Mercator PRD §5.43): the same
+// sections as writeDxf, in the same order, each call giving the bytes written since the one before. The caller walks
+// the file: start, then for each block record blockStart, its entities (blockEntities, none for model space and paper
+// space) and blockEnd, then blocksEnd, entitiesStart, the entities of model space and paper space, entitiesEnd and
+// finish. Each entity is written as it is handed in, so the caller may drop it; the extension dictionaries it named are
+// kept for OBJECTS, and an ACDSDATA section (ACIS data) is not written, as it needs every entity at once.
+class DxfPartWriter {
+  let notifications: List<Notification> = List<Notification>()
+  private let base: DxfWriter
+  private let document: CadDocument
+  private let holder: DxfObjectHolder = DxfObjectHolder()
+  private let configuration: DxfWriterConfiguration
+  private let writer: DxfStreamWriter
+  private let classes: DxfClassCollection
+  private let blocks: DxfBlocksSectionWriter
+
+  constructor(document: CadDocument, binary: bool, configuration: DxfWriterConfiguration?) {
+    let used = configuration ?? DxfWriterConfiguration()
+    this.document = document
+    this.configuration = used
+    this.base = DxfWriter(document, binary, used)
+    this.classes = this.base.prepare()
+    this.writer = this.base.createStreamWriter()
+    this.blocks = DxfBlocksSectionWriter(this.writer, document, this.holder, used, this.notifications)
+  }
+
+  // HEADER, CLASSES and TABLES, then the BLOCKS section's opening.
+  fn start(): Bytes {
+    let root = this.document.rootDictionary
+    if root != null {
+      this.holder.objects.add(root)
+    }
+    this.base.writeHeader(this.writer)
+    this.base.writeClasses(this.writer, this.classes)
+    DxfTablesSectionWriter(this.writer, this.document, this.holder, this.configuration, this.notifications).write()
+    this.writer.writeString(0, "SECTION")
+    this.writer.writeString(2, "BLOCKS")
+    return this.writer.take()
+  }
+
+  fn blockStart(block: BlockRecord): Bytes {
+    this.blocks.writeBlock(block.blockEntity)
+    return this.writer.take()
+  }
+
+  fn blockEntities(entities: List<Entity>): Bytes {
+    for entity in entities {
+      this.blocks.writeEntity(entity)
+    }
+    return this.writer.take()
+  }
+
+  fn blockEnd(block: BlockRecord): Bytes {
+    this.blocks.writeBlockEnd(block.blockEnd)
+    return this.writer.take()
+  }
+
+  fn blocksEnd(): Bytes {
+    this.writer.writeString(0, "ENDSEC")
+    return this.writer.take()
+  }
+
+  fn entitiesStart(): Bytes {
+    this.writer.writeString(0, "SECTION")
+    this.writer.writeString(2, "ENTITIES")
+    return this.writer.take()
+  }
+
+  fn entities(entities: List<Entity>): Bytes => this.blockEntities(entities)
+
+  fn entitiesEnd(): Bytes {
+    this.writer.writeString(0, "ENDSEC")
+    return this.writer.take()
+  }
+
+  // OBJECTS, then EOF.
+  fn finish(): Bytes {
+    DxfObjectsSectionWriter(this.writer, this.document, this.holder, this.configuration, this.notifications).write()
+    this.writer.writeString(0, "EOF")
+    return this.writer.take()
   }
 }
 
