@@ -47,16 +47,41 @@ type Square = readonly [number, number, number, number];
 export class TiledView {
   private readonly cells = new Map<number, Held>();
   private readonly rasters = new Map<string, Held>();
-  private frames = 0;
+  private frameCount = 0;
   private loads = 0;
   private cellBytes = 0;
   private imageBytes = 0;
 
+  /**
+   * `prefix` goes before every key the renderer sees (the frame's and the evictor's), so the views of two layouts can
+   * share one renderer (§5.23). The worker's names, `missingRasters` and the keys given to `rasterLoaded`, go without.
+   */
   constructor(
     readonly index: ViewIndex,
     private readonly evictor: ViewEvictor,
     readonly budgets: ViewBudgets = VIEW_BUDGETS,
+    readonly prefix = '',
   ) {}
+
+  /** A cell's tile set, as the renderer holds it. */
+  setKey(cell: number): string {
+    return this.prefix + cellSetKey(cell);
+  }
+
+  /** A raster, as the renderer holds it, from its `cellKey`. */
+  rasterKey(key: string): string {
+    return this.prefix + key;
+  }
+
+  /** Lets go of everything it holds: its layout's tab closed (§5.23). */
+  release(): void {
+    for (const cell of this.cells.keys()) this.evictor.deleteTileSet(this.setKey(cell));
+    for (const key of this.rasters.keys()) this.evictor.deleteRaster(this.rasterKey(key));
+    this.cells.clear();
+    this.rasters.clear();
+    this.cellBytes = 0;
+    this.imageBytes = 0;
+  }
 
   /** The vertex data held. */
   get vertexBytes(): number {
@@ -79,13 +104,13 @@ export class TiledView {
   /** A cell's scene is held, as `cellSetKey(cell)`. */
   cellLoaded(cell: number, bytes: number): void {
     this.cellBytes += bytes - (this.cells.get(cell)?.bytes ?? 0);
-    this.cells.set(cell, { bytes, used: this.frames, loaded: this.loads++ });
+    this.cells.set(cell, { bytes, used: this.frameCount, loaded: this.loads++ });
   }
 
   /** A raster is held, by its `cellKey`. */
   rasterLoaded(key: string, bytes: number): void {
     this.imageBytes += bytes - (this.rasters.get(key)?.bytes ?? 0);
-    this.rasters.set(key, { bytes, used: this.frames, loaded: this.loads++ });
+    this.rasters.set(key, { bytes, used: this.frameCount, loaded: this.loads++ });
   }
 
   /**
@@ -95,7 +120,22 @@ export class TiledView {
    * ago goes, never what this frame draws.
    */
   frame(plan: ViewPlan): TiledViewFrame {
-    const frame = ++this.frames;
+    return this.frames([plan])[0];
+  }
+
+  /**
+   * The frames of several plans drawn in one frame, as a layout's viewports show model space (§5.23): nothing any of
+   * them draws goes, and what goes, goes once, after all of them.
+   */
+  frames(plans: readonly ViewPlan[]): TiledViewFrame[] {
+    const frame = ++this.frameCount;
+    const frames = plans.map((plan) => this.planned(plan, frame));
+    this.cellBytes = this.evict(this.cells, this.cellBytes, this.budgets.vertexBytes, frame, (cell) => this.evictor.deleteTileSet(this.setKey(cell)));
+    this.imageBytes = this.evict(this.rasters, this.imageBytes, this.budgets.rasterBytes, frame, (key) => this.evictor.deleteRaster(this.rasterKey(key)));
+    return frames;
+  }
+
+  private planned(plan: ViewPlan, frame: number): TiledViewFrame {
     const rasters: TiledFrame['rasters'][number][] = [];
     const squares: Square[] = [];
     const sets: string[] = [];
@@ -117,7 +157,7 @@ export class TiledView {
         for (const node of heldChildren) {
           const key = cellKey(node);
           touch(this.rasters, key);
-          rasters.push({ key, square: cellBounds(node) });
+          rasters.push({ key: this.rasterKey(key), square: cellBounds(node) });
         }
       };
       if (heldChildren.length > 0 && heldChildren.length === children.length) return drawChildren();
@@ -125,7 +165,7 @@ export class TiledView {
       if (stand === null) return drawChildren();
       const key = cellKey(stand.node);
       touch(this.rasters, key);
-      rasters.push({ key, square, crop: stand.crop });
+      rasters.push({ key: this.rasterKey(key), square, crop: stand.crop });
     };
 
     for (const tile of plan.tiles) {
@@ -134,7 +174,7 @@ export class TiledView {
         const key = cellKey(tile.node);
         if (this.rasters.has(key)) {
           touch(this.rasters, key);
-          rasters.push({ key, square });
+          rasters.push({ key: this.rasterKey(key), square });
         } else {
           missingRasters.push(key);
           standInFor(tile, square);
@@ -148,7 +188,7 @@ export class TiledView {
           touch(this.cells, cell);
           if (drawnCells.has(cell)) continue;
           drawnCells.add(cell);
-          sets.push(cellSetKey(cell));
+          sets.push(this.setKey(cell));
         }
         continue;
       }
@@ -161,9 +201,6 @@ export class TiledView {
       for (const cell of tile.cells) touch(this.cells, cell);
       standInFor(tile, square);
     }
-
-    this.cellBytes = this.evict(this.cells, this.cellBytes, this.budgets.vertexBytes, frame, (cell) => this.evictor.deleteTileSet(cellSetKey(cell)));
-    this.imageBytes = this.evict(this.rasters, this.imageBytes, this.budgets.rasterBytes, frame, (key) => this.evictor.deleteRaster(key));
     return { frame: { rasters, vectors: { squares, sets } }, missingCells, missingRasters };
   }
 

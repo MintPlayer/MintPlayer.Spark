@@ -31,6 +31,11 @@
       "fr": "Ces changements durent jusqu'à la fermeture du dessin.",
       "nl": "Wijzigingen hier gelden tot de tekening gesloten wordt."
     },
+    "modelSpace": {
+      "en": "Model",
+      "fr": "Objet",
+      "nl": "Model"
+    },
     "namedViews": {
       "en": "Views",
       "fr": "Vues",

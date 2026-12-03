@@ -1,5 +1,5 @@
 /// <reference lib="webworker" />
-import { BlockRecord, PartialDocument, recordsFromContent } from '@mintplayer/mercator-cad';
+import { BlockRecord, PartialDocument, Viewport, recordsFromContent, type CadRecords } from '@mintplayer/mercator-cad';
 import {
   ByteCache,
   CellSceneBuilder,
@@ -7,15 +7,18 @@ import {
   GlyphAtlas,
   cellKey,
   layerStatesOf,
+  layoutTabsOf,
   namedViewsOf,
   opfsDirectory,
   pointSymbolOf,
   readCellRecords,
+  viewportViewOf,
   type CellRecords,
-  type RasterCell,
+  type LayoutTab,
   type Tile,
+  type ViewportView,
 } from '@mintplayer/mercator-render';
-import type { DrawingIndex, ViewBatchStats, ViewRequest, ViewResponse } from './view.protocol';
+import type { DrawingIndex, OpenedLayout, ViewBatchStats, ViewRequest, ViewResponse } from './view.protocol';
 
 // The viewer's worker (D33, PRD §5.17, S17): see view.protocol.ts.
 
@@ -39,16 +42,18 @@ const nodeOf = (name: string) => {
 interface Opened {
   key: string;
   generation: string;
-  /** Model space's handle, as the server names its cells and rasters. */
-  owner: string;
-  cells: { name: string; version: number; primitives: number }[];
+  /** The layouts' cells, each layout's from its `firstCell` (§5.23). */
+  cells: { name: string; version: number; primitives: number; owner: string }[];
+  /** The layouts' rasters, by `owner/cellKey`. */
   rasters: Map<string, { name: string; version: number; type: string }>;
+  /** The head's records: a layout's viewports are read against them (§5.23). */
+  head: CadRecords;
   builder: CellSceneBuilder;
   atlas: GlyphAtlas;
   cache: ByteCache | null;
 }
 
-let opened: Opened | null = null;
+let current: Opened | null = null;
 let wantCells: number[] = [];
 let wantRasters: string[] = [];
 const cellsInFlight = new Set<number>();
@@ -113,8 +118,13 @@ async function open(key: string, useCache: boolean): Promise<void> {
   const document = PartialDocument.open(head).document;
   const model = document.modelSpace();
   if (model === null) throw new Error('The drawing has no model space.');
-  const owner = model.handle.toString(16).toUpperCase();
+  const modelOwner = model.handle.toString(16).toUpperCase();
   const layouts = new Set(document.blockRecords.entries().filter(isLayout).map((r) => r.handle.toString(16).toUpperCase()));
+  // The tabs (§5.23): a drawing without a model layout (an R12 DXF) still has model space's.
+  const tabs: LayoutTab[] = layoutTabsOf(document.layouts(), document.blockRecords.entries());
+  if (!tabs.some((tab) => tab.model)) tabs.unshift({ name: 'Model', owner: modelOwner, model: true });
+  const modelViews = namedViewsOf(document);
+  const paperViews = namedViewsOf(document, 'paper');
   const context = new DrawContext(document);
   const linetypes = context.linetypes.data.slice();
   // In the head's order, as the cells' primitives and the rasters' layer images carry them (§5.21).
@@ -125,20 +135,33 @@ async function open(key: string, useCache: boolean): Promise<void> {
   const generation = index.generation;
   if (cache !== null) await cache.removeWhere((name) => name.startsWith(`${key}~`) && !name.startsWith(`${key}~${generation}~`));
 
-  const cells: Opened['cells'] = [];
-  const viewCells: RasterCell[] = [];
+  const opened: OpenedLayout[] = tabs.map((tab) => ({ ...tab, firstCell: 0, cells: [], rasters: [], views: tab.model ? modelViews : paperViews }));
+  const byOwner = new Map(opened.map((layout) => [layout.owner, layout]));
+  const layoutCells = new Map<string, DrawingIndex['cells']>();
   const blocks: DrawingIndex['cells'] = [];
   for (const cell of index.cells) {
     const cellOwner = cell.cell.split(':')[0];
-    if (cellOwner === owner) {
-      cells.push({ name: cell.cell, version: cell.version, primitives: cell.primitives });
-      viewCells.push({ node: nodeOf(cell.cell), primitives: cell.primitives, box: cell.box });
+    if (byOwner.has(cellOwner)) {
+      if (!layoutCells.has(cellOwner)) layoutCells.set(cellOwner, []);
+      layoutCells.get(cellOwner)!.push(cell);
     } else if (cellOwner === 'pack' || !layouts.has(cellOwner)) blocks.push(cell);
+  }
+  // One list, each layout's cells from its first: the page names a cell by its number in it.
+  const cells: Opened['cells'] = [];
+  for (const layout of opened) {
+    layout.firstCell = cells.length;
+    for (const cell of layoutCells.get(layout.owner) ?? []) {
+      cells.push({ name: cell.cell, version: cell.version, primitives: cell.primitives, owner: layout.owner });
+      layout.cells.push({ node: nodeOf(cell.cell), primitives: cell.primitives, box: cell.box });
+    }
   }
   const rasters: Opened['rasters'] = new Map();
   for (const raster of index.rasters) {
-    if (raster.raster.split(':')[0] !== owner) continue;
-    rasters.set(cellKey(nodeOf(raster.raster)), { name: raster.raster, version: raster.version, type: raster.type });
+    const layout = byOwner.get(raster.raster.split(':')[0]);
+    if (layout === undefined) continue;
+    const key = cellKey(nodeOf(raster.raster));
+    layout.rasters.push(key);
+    rasters.set(`${layout.owner}/${key}`, { name: raster.raster, version: raster.version, type: raster.type });
   }
 
   // The blocks' records, parsed once: every batch loads them.
@@ -159,12 +182,12 @@ async function open(key: string, useCache: boolean): Promise<void> {
   const blockMs = performance.now() - at;
 
   const atlas = new GlyphAtlas();
-  opened = {
+  current = {
     key,
     generation,
-    owner,
     cells,
     rasters,
+    head,
     // Every layer, the hidden ones too: the page's layer state hides them on the GPU, and shows them again (§5.21).
     builder: new CellSceneBuilder(head, blockRecords, { glyphs: atlas, layers: 'all' }),
     atlas,
@@ -176,11 +199,9 @@ async function open(key: string, useCache: boolean): Promise<void> {
       type: 'opened',
       name: index.name,
       generation,
-      cells: viewCells,
-      rasters: [...rasters.keys()],
+      layouts: opened,
       linetypes,
       layers,
-      views: namedViewsOf(document),
       pointSymbol: pointSymbolOf(document.header.pointDisplayMode),
       capPx: atlas.capPx,
       stats: {
@@ -266,6 +287,36 @@ async function loadCells(view: Opened, batch: number[]): Promise<void> {
   }
 }
 
+/**
+ * A layout's viewports that show model space (§5.23): all of its cells are read into a document of their own, so each
+ * viewport stands at its place in its paper space and knows its ID. A layout is a few cells (1 to 4 on the kept DWG).
+ */
+async function viewportsOf(view: Opened, owner: string): Promise<ViewportView[]> {
+  const cells = view.cells.filter((cell) => cell.owner === owner);
+  const bodies = await Promise.all(
+    cells.map((cell) =>
+      fetchBytes(
+        view.cache,
+        cacheName(view.key, view.generation, cell.name, cell.version),
+        `/api/mercator/drawings/${encodeURIComponent(view.key)}/cells/${view.generation}/${encodeURIComponent(cell.name)}`,
+        'application/gzip',
+      ),
+    ),
+  );
+  const partial = PartialDocument.open(view.head);
+  const records = await Promise.all(bodies.map((body) => readCellRecords(body.bytes)));
+  for (const cellRecords of records) partial.load(cellRecords);
+  const viewports: ViewportView[] = [];
+  for (const cellRecords of records) {
+    for (const [handle] of cellRecords) {
+      const entity = partial.object(handle);
+      const shown = entity instanceof Viewport ? viewportViewOf(entity) : null;
+      if (shown !== null) viewports.push(shown);
+    }
+  }
+  return viewports;
+}
+
 function buffersOf(tile: Tile): ArrayBuffer[] {
   const buffers: ArrayBuffer[] = [];
   for (const value of Object.values(tile)) if (ArrayBuffer.isView(value)) buffers.push(value.buffer as ArrayBuffer);
@@ -277,8 +328,8 @@ async function pump(): Promise<void> {
   if (pumping) return;
   pumping = true;
   try {
-    while (opened !== null && (wantRasters.length > 0 || wantCells.length > 0)) {
-      const view = opened;
+    while (current !== null && (wantRasters.length > 0 || wantCells.length > 0)) {
+      const view = current;
       if (wantRasters.length > 0) {
         const batch = wantRasters.splice(0, RASTERS_AT_ONCE);
         await Promise.all(batch.map((key) => loadRaster(view, key)));
@@ -318,8 +369,18 @@ addEventListener('message', async ({ data }: MessageEvent<ViewRequest>) => {
     }
     return;
   }
+  if (data.type === 'viewports') {
+    if (current === null) return;
+    try {
+      post({ type: 'viewports', owner: data.owner, viewports: await viewportsOf(current, data.owner) });
+    } catch (error) {
+      // The page asks again, with its next list.
+      post({ type: 'failed', message: error instanceof Error ? error.message : String(error), fatal: false, throttled: error instanceof HttpStatusError && error.status === 429 });
+    }
+    return;
+  }
   // The page's list replaces the last one: what it no longer wants is not fetched.
-  wantCells = data.cells.filter((cell) => !cellsInFlight.has(cell) && opened !== null && cell < opened.cells.length);
+  wantCells = data.cells.filter((cell) => !cellsInFlight.has(cell) && current !== null && cell < current.cells.length);
   wantRasters = data.rasters.filter((key) => !rastersInFlight.has(key));
   void pump();
 });

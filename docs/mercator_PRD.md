@@ -2884,7 +2884,7 @@ design it measures. The viewer built here is Stage 1's viewer, not a lab page.
   blocks are large pays that before its first frame.
 - **The head is fetched whole at every open** (1.0 MB on the DXF, 1.7 MB on the DWG; 90–190 ms here). It is not
   cached, so the index is always current.
-- **Model space only.** Paper-space layouts come with the layouts (Stage 1, below).
+- **Model space only.** Paper-space layouts came with the layouts (§5.23).
 - **The DXF import's 449 s** against the bench's 272 s (above) is still unexplained. S17 imported the DWG (222,509
   entities, 45.4 s end to end) but did not time the DXF again.
 
@@ -3187,8 +3187,8 @@ Navigation (§6, Stage 1): zoom, pan, zoom extents and window, named views. Whee
     the centre.
   - Its twist is not shown: the viewer does not rotate (D10's views have none). A twisted view shows its centre and
     size, unrotated.
-  - Not listed: paper-space views, which come with the layouts (next item), and views that look another way, which a
-    2D viewer cannot show.
+  - Not listed: paper-space views, which the layouts' tabs list (§5.23), and views that look another way, which a 2D
+    viewer cannot show.
   - The worker sends them in `opened`, from the head, so no cell is needed.
 
 **Built (2026-12-03):**
@@ -3210,6 +3210,94 @@ Navigation (§6, Stage 1): zoom, pan, zoom extents and window, named views. Whee
 - **The named views:** the DWG has 3 model-space plan views, none twisted. The menu lists 3, and picking one centres
   the view on its box, within 0.0005 m (the probe's rounding).
 - The icons (`bounding-box`, `bookmark`) render as `<svg>`.
+
+### 5.23 Model space and layouts (Stage 1, built 2026-12-03)
+
+A tab per layout, its paper space and its viewports (§6, Stage 1). Plotting them is D21's, a later stage; this is
+viewing. The import already cuts every layout's block into cells and rasters (§5.16), and the viewer opened model
+space alone.
+
+**What the kept drawings hold** (their indexes, 2026-12-03):
+- The DWG has 9 layouts, 153 block records and 51 owners of cells. Model space is 180 cells; every other owner is 1 to
+  4 cells.
+- The DXF has 3 layouts, and its two paper spaces are empty.
+
+**Decided (mine):**
+- **Tabs, as AutoCAD's:** "Model", then each paper layout in its tab order (`Layout.tabOrder`), by its name. An empty
+  paper space still gets its tab.
+- **A paper space is drawn as model space is:** its own index (its owner's cells and rasters) and its own `TiledView`.
+  - Model space's view is kept while a layout is open, because its viewports show it.
+  - A layout's view is released when another tab opens.
+  - Each tab keeps its own view, and a tab opened for the first time starts at its extents.
+- **Viewports show model space,** clipped to their rectangle.
+  - Which: a layout's VIEWPORT entities that are on (`activeStatus` above 0, no `ViewportOff` flag), other than its
+    first (ID 1), which is the paper space itself. Their borders are drawn already.
+  - Where: the rectangle at `center` with `width` and `height`, in paper units.
+  - What: model space centred on `viewTarget` plus `viewCenter`, at `viewHeight` model units over the viewport's
+    height.
+  - How: model space's `TiledView` plans and draws that view in the viewport's pixels, under a scissor and on its own
+    stencil, after the paper space.
+  - Per-viewport frozen layers (`frozenLayers`, VPFREEZE) are applied with the layer state of §5.21: one texture
+    upload per viewport.
+- **Not shown in Stage 1:**
+  - a viewport's twist (the viewer does not rotate, §5.22);
+  - a clip boundary that is not its rectangle (drawn as the rectangle);
+  - a viewport that looks other than straight down (left empty);
+  - the paper sheet and its margins. The background stays dark, as the rasters were drawn on it.
+- **The worker finds a layout's viewports** by reading all of its cells' records when its tab opens: viewports are
+  entities, in the cells, not in the head. The kept drawings' layouts are 1 to 4 cells.
+- **Paper space is drawn over its viewports,** as AutoCAD draws it: the stored rasters are transparent (§5.16), so its
+  rasters cover nothing. Its own lacks go to the worker first: few cells, and they show where the viewports are.
+- **The viewports' plans share one frame** of model space's `TiledView` (`frames`): one view's frame would let go of
+  what another viewport draws, over the budget.
+- **A paper tab's Views menu** lists the paper-space views (`flags & 1`); the model tab keeps model space's (§5.22).
+  A paper view names no layout, so every paper tab lists them all.
+
+**Built:**
+- `@mintplayer/mercator-render` (`layouts.ts`):
+  - `layoutTabsOf(layouts, blocks)`: the tabs, each by its block record's handle, as the server names its cells. A
+    layout's block is its `associatedBlock`, or else the block record whose `layoutHandle` names it.
+  - `viewportViewOf(viewport)`: a viewport's rectangle on paper, the model point at its centre, its scale (model units
+    per paper unit), its frozen layers by name and whether it is twisted; null for one not shown (above).
+  - `viewportPass(view, paper, width, height)`: the part of the viewport on screen to plan, and the pass (the model
+    view for the whole canvas and the scissor). The canvas's GL viewport is never resized, so a viewport larger than
+    the GPU's largest viewport still draws.
+- `Renderer`: `renderTiles(frame, pass?)` draws a `TiledPass` within its scissor on a stencil of its own, without
+  clearing; `clearFrame()` clears for a frame drawn in passes.
+- `TiledView`: a key `prefix` (the layout's owner and a slash) before every key the renderer sees, so the views of two
+  layouts share one renderer; `frames(plans)`; `release()`, when a tab closes.
+- `namedViewsOf(document, 'model' | 'paper')`.
+- The worker: every layout's cells and rasters in `opened`, in one list where each layout's cells start at its
+  `firstCell`; rasters by `owner/cellKey`; a `viewports` request, read into a document of its own.
+- The viewer: a `bs-tab-control` at the bottom, one `bs-tab-page` per layout with an empty pane; model space's view kept
+  and the open paper layout's; each tab's view kept; `viewports()` for the lab.
+
+**Checked (2026-12-03, on the kept drawings; DOM and pixel counts, no screenshots):**
+- The DWG has 9 tabs. The tab strip sits on the canvas's bottom edge, and its panes are 0 px high.
+- 7 of its 8 paper layouts show model space through one viewport each, at scales 30, 50, 50, 150, 150, 500 and 500.
+  Each is complete 76–259 ms after its tab opens (cached), with 53,877–209,462 lit pixels inside the viewport.
+- The eighth has only its sheet's own viewport (ID 1), read from its record, and shows paper space alone.
+- Clipping, on a 1:500 layout: 18,213 lit pixels outside the viewport with it and without it; inside, 150,024 with and
+  1,360 without (the paper-space lines over it).
+- VPFREEZE, forced: every layer frozen in that viewport leaves 1,360 inside (paper space's alone) and 18,213 outside
+  (paper space keeps the drawing's state); restored, 150,024 again.
+- The viewport half off screen (−502 to 502 px): its visible half draws (101,681 lit), complete.
+- Each tab keeps its view: model space zoomed ×4 and the paper view both come back as left.
+- The DXF has 3 tabs; its two empty paper spaces open complete, with no viewport and no extent. No failures, no console
+  warnings.
+
+**Defects found and fixed:**
+- **A tab reported itself complete before its first frame:** `complete` stayed true from the tab left, so
+  `whenComplete()` resolved at once (`waitedMs` 0, nothing drawn). Opening a tab now clears it.
+- **The DXF's layouts keep no block:** its three Layout records store no `associatedBlock`, and its block records each
+  name their layout (`layoutHandle`: 0x22 for model space). Its paper tabs were missing; `layoutTabsOf` follows the
+  block records too (test written red first).
+
+**Open:**
+- Neither kept drawing has a viewport that freezes layers: the path is checked by forcing it, not on a real one.
+- Paper space's held cells are few, but model space's grow with each layout's viewports: 15.1 MB of vertex data after
+  the DWG's 8 layouts, within the 256 MB budget, which evicts as for one view.
+
 
 
 

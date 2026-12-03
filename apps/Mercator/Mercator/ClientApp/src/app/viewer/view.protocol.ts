@@ -1,5 +1,5 @@
 import type { DrawingContent } from '@mintplayer/mercator-cad';
-import type { LayerState, NamedView, PointSymbol, RasterCell, Tile } from '@mintplayer/mercator-render';
+import type { LayerState, LayoutTab, NamedView, PointSymbol, RasterCell, Tile, ViewportView } from '@mintplayer/mercator-render';
 
 // The viewer's worker and its page (D33, PRD §5.17, S17). The worker fetches the drawing's index, its cells and its
 // rasters, keeps them in the cache, and draws the cells into scenes; the page plans each view, holds what it shows
@@ -16,10 +16,24 @@ export interface DrawingIndex extends DrawingContent {
   rasters: { raster: string; count: number; type: string; version: number }[];
 }
 
+/**
+ * A layout's tab and its index (§5.23). Its cells are numbered from `firstCell` in the worker's list, after the layouts
+ * before it; its rasters are `cellKey`s, and the worker names them `${owner}/${cellKey}`.
+ */
+export interface OpenedLayout extends LayoutTab {
+  firstCell: number;
+  cells: RasterCell[];
+  rasters: string[];
+  /** Its named views: model space's for the model tab, paper space's for the others (§5.22, §5.23). */
+  views: NamedView[];
+}
+
 export type ViewRequest =
   | { type: 'open'; key: string; cache: boolean }
-  /** What the view lacks, nearest first: the cells by their index in `opened.cells`, the rasters by `cellKey`. */
-  | { type: 'want'; cells: number[]; rasters: string[] };
+  /** What the views lack, nearest first: the cells by their number in the worker's list, the rasters by `owner/cellKey`. */
+  | { type: 'want'; cells: number[]; rasters: string[] }
+  /** A layout's viewports, from all of its cells (§5.23). */
+  | { type: 'viewports'; owner: string };
 
 /** What opening took, in milliseconds. */
 export interface ViewOpenStats {
@@ -53,15 +67,11 @@ export type ViewResponse =
       type: 'opened';
       name: string;
       generation: string;
-      /** Model space's cells. */
-      cells: RasterCell[];
-      /** Model space's rasters, by `cellKey`. */
-      rasters: string[];
+      /** The layouts' tabs, model space first (§5.23). */
+      layouts: OpenedLayout[];
       linetypes: Float32Array;
       /** The drawing's layers as it has them, by the index primitives and raster pixels carry (§5.21). */
       layers: LayerState[];
-      /** Model space's named views that a 2D view can show (§5.22). */
-      views: NamedView[];
       /** The drawing's `$PDMODE` symbol, as its rasters were drawn with. */
       pointSymbol: PointSymbol;
       capPx: number;
@@ -69,8 +79,10 @@ export type ViewResponse =
     }
   | { type: 'atlas'; pixels: Uint8Array; version: number }
   | { type: 'cells'; cells: { cell: number; tiles: Tile[] }[]; stats: ViewBatchStats }
-  /** A raster's images: its colours, and its layer ids (§5.21). */
+  /** A raster's images, by `owner/cellKey`: its colours, and its layer ids (§5.21). */
   | { type: 'raster'; key: string; image: ImageBitmap; layer: ImageBitmap; cached: boolean; ms: number }
+  /** A layout's viewports that show model space (§5.23). */
+  | { type: 'viewports'; owner: string; viewports: ViewportView[] }
   /**
    * `fatal` when the drawing could not be opened; otherwise a batch failed, and the page asks again. `throttled` when the
    * server answered 429: the page waits, and does not count it as a failure.

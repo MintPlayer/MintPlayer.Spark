@@ -39,6 +39,16 @@ canvas.windowing {
   background: rgb(0 0 0 / 0.6);
 }
 
+/* The layouts' tabs (§5.23), over the canvas's bottom edge. */
+.layout-tabs {
+  position: absolute;
+  left: 0;
+  bottom: 0;
+  max-width: 100%;
+  font-size: 0.875rem;
+  background: rgb(0 0 0 / 0.6);
+}
+
 .name {
   overflow: hidden;
   text-overflow: ellipsis;

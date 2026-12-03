@@ -25,14 +25,14 @@ export interface NamedView {
 const PAPER_SPACE_VIEW = 1;
 
 /**
- * The drawing's named views of model space that look straight down (§5.22), in the table's order. A view's centre is in
- * its display coordinates, whose origin is its target. Paper-space views belong to the layouts; a view that looks
- * another way cannot be shown in 2D.
+ * The drawing's named views of model space, or of paper space for the layouts' tabs (§5.23), that look straight down
+ * (§5.22), in the table's order. A view's centre is in its display coordinates, whose origin is its target. A view that
+ * looks another way cannot be shown in 2D.
  */
-export function namedViewsOf(document: CadDocument): NamedView[] {
+export function namedViewsOf(document: CadDocument, space: 'model' | 'paper' = 'model'): NamedView[] {
   const views: NamedView[] = [];
   for (const view of document.views.entries()) {
-    if ((view.flags & PAPER_SPACE_VIEW) !== 0) continue;
+    if (((view.flags & PAPER_SPACE_VIEW) !== 0) !== (space === 'paper')) continue;
     const { x, y, z } = view.direction;
     // Straight down is along +Z; a direction left at zero was never set, and is a plan view too.
     if (x !== 0 || y !== 0 || z < 0) continue;

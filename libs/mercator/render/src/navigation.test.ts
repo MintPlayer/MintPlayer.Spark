@@ -58,6 +58,13 @@ describe('namedViewsOf', () => {
       { name: 'GEDRAAID', box: [-4, -2, 4, 2], twisted: true },
     ]);
   });
+
+  it('lists the paper-space views for the layouts (§5.23)', () => {
+    const document = new CadDocument();
+    document.views.add(cadView('PERCEEL', [10, 20], 30, 15));
+    document.views.add(cadView('PAPIER', [5, 5], 10, 10, (v) => (v.flags = 1)));
+    expect(namedViewsOf(document, 'paper')).toEqual([{ name: 'PAPIER', box: [0, 0, 10, 10], twisted: false }]);
+  });
 });
 
 describe('attachZoomWindow', () => {

@@ -1,12 +1,12 @@
-import { afterNextRender, ChangeDetectionStrategy, Component, DestroyRef, ElementRef, inject, input, signal, viewChild } from '@angular/core';
+import { afterNextRender, ChangeDetectionStrategy, Component, computed, DestroyRef, ElementRef, inject, input, signal, viewChild } from '@angular/core';
 import {
   ATLAS_SIZE,
   GpuTimer,
   Renderer,
   TiledView,
+  VIEW_BUDGETS,
   attachViewGestures,
   attachZoomWindow,
-  cellSetKey,
   fitView,
   planView,
   pointSizeInPixels,
@@ -14,6 +14,7 @@ import {
   tileBytes,
   UploadQueue,
   viewIndexOf,
+  viewportPass,
   type FrameStats,
   type LayerState,
   type NamedView,
@@ -22,15 +23,17 @@ import {
   type GlyphPixels,
   type View,
   type ViewIndex,
+  type ViewportView,
 } from '@mintplayer/mercator-render';
 import { Color } from '@mintplayer/ng-bootstrap';
 import { BsButtonTypeDirective } from '@mintplayer/ng-bootstrap/button-type';
 import { BsToggleButtonComponent } from '@mintplayer/ng-bootstrap/checkbox';
 import { BsDropdownDirective, BsDropdownItemComponent, BsDropdownMenuComponent } from '@mintplayer/ng-bootstrap/dropdown';
+import { BsTabControlComponent, BsTabPageComponent, BsTabPageHeaderDirective } from '@mintplayer/ng-bootstrap/tab-control';
 import { SparkIconComponent } from '@mintplayer/ng-spark/icon';
 import { TranslateKeyPipe } from '@mintplayer/ng-spark/pipes';
 import { LayersPanelComponent, type LayerChange } from './layers-panel.component';
-import type { ViewBatchStats, ViewOpenStats, ViewRequest, ViewResponse } from './view.protocol';
+import type { OpenedLayout, ViewBatchStats, ViewOpenStats, ViewRequest, ViewResponse } from './view.protocol';
 
 /** What a viewer did, for the lab's measurement (§5.17). */
 export interface ViewerMetrics {
@@ -51,10 +54,29 @@ export interface ViewerMetrics {
 /** Failed batches in a row a view retries before it gives up: 0.5 to 16 s apart. */
 const MAX_RETRIES = 6;
 
+/** A layout's view: its tiles, by its offset in the worker's list of cells (§5.23). */
+interface LayoutView {
+  layout: OpenedLayout;
+  tiled: TiledView;
+}
+
+/** The open paper layout: its view, and its viewports once the worker has read them. */
+interface PaperView extends LayoutView {
+  viewports: ViewportView[] | null;
+  asked: boolean;
+}
+
+const noStats = (): FrameStats => ({ tiles: 0, drawCalls: 0, instances: 0, cpuMs: 0, impostorsDrawn: 0, impostorsRendered: 0 });
+
+function addStats(sum: FrameStats, stats: FrameStats): void {
+  for (const key of Object.keys(sum) as (keyof FrameStats)[]) sum[key] += stats[key];
+}
+
 /**
- * A drawing's model space, drawn by tiles (D33, PRD §5.17, S17): each view draws the nodes of one level, from their
- * rasters or from the vectors of the cells that reach them, and the page holds what it shows within its budgets. Wheel,
- * drag and pinch move the view; a double click, or the button, shows the whole drawing.
+ * A drawing's layouts, drawn by tiles (D33, PRD §5.17, S17): each view draws the nodes of one level, from their rasters
+ * or from the vectors of the cells that reach them, and the page holds what it shows within its budgets. Wheel, drag and
+ * pinch move the view; a double click, or the button, shows the whole layout. A paper layout shows model space through
+ * its viewports (§5.23).
  */
 @Component({
   selector: 'app-drawing-viewer',
@@ -63,6 +85,9 @@ const MAX_RETRIES = 6;
     BsDropdownDirective,
     BsDropdownItemComponent,
     BsDropdownMenuComponent,
+    BsTabControlComponent,
+    BsTabPageComponent,
+    BsTabPageHeaderDirective,
     BsToggleButtonComponent,
     LayersPanelComponent,
     SparkIconComponent,
@@ -85,8 +110,12 @@ export class DrawingViewerComponent {
   /** The drawing's layers as the session has them (§5.21): the panel changes them, the GPU applies them. */
   readonly layers = signal<readonly LayerState[]>([]);
   protected readonly layersOpen = signal(false);
-  /** Model space's named views (§5.22), for the Views menu. */
-  readonly namedViews = signal<readonly NamedView[]>([]);
+  /** The layouts' tabs, model space first (§5.23). */
+  readonly layouts = signal<readonly OpenedLayout[]>([]);
+  /** The open tab, by its index in `layouts`. */
+  readonly activeLayout = signal(0);
+  /** The open layout's named views (§5.22, §5.23), for the Views menu. */
+  readonly namedViews = computed<readonly NamedView[]>(() => this.layouts()[this.activeLayout()]?.views ?? []);
   protected readonly windowArmed = signal(false);
   /** The zoom window while it is dragged, in CSS pixels: drawn over the canvas. */
   protected readonly windowRectangle = signal<ZoomWindowRectangle | null>(null);
@@ -114,7 +143,12 @@ export class DrawingViewerComponent {
   private readonly canvas = viewChild.required<ElementRef<HTMLCanvasElement>>('canvas');
   private worker?: Worker;
   private renderer?: Renderer;
-  private tiled?: TiledView;
+  /** Model space's view: kept while a paper layout is open, as its viewports show it. */
+  private model?: LayoutView;
+  /** The open paper layout's view; released when another tab opens. */
+  private paper?: PaperView;
+  /** Each tab's view when it was left, by its index in `layouts`. */
+  private readonly tabViews = new Map<number, View>();
   private atlas?: GlyphPixels & { version: number };
   private frameHandle = 0;
   private detachGestures?: () => void;
@@ -163,10 +197,37 @@ export class DrawingViewerComponent {
     this.schedule();
   }
 
-  /** Shows the whole drawing. */
+  /** Shows the whole of the open layout. */
   zoomExtents(): void {
-    const extent = this.tiled?.index.extent;
+    const extent = (this.paper ?? this.model)?.tiled.index.extent;
     if (extent) this.fit(extent);
+  }
+
+  /**
+   * Opens a layout's tab (§5.23), by its owner (the tab control's `tabId`). The tab left keeps its view; a paper layout
+   * left lets go of what it held, and one opened for the first time shows its extents.
+   */
+  openLayout(owner: unknown): void {
+    const renderer = this.renderer;
+    const index = this.layouts().findIndex((layout) => layout.owner === owner);
+    if (!renderer || index < 0 || index === this.activeLayout()) return;
+    this.cancelWindow?.();
+    this.tabViews.set(this.activeLayout(), renderer.getView());
+    this.paper?.tiled.release();
+    this.paper = undefined;
+    const layout = this.layouts()[index];
+    if (!layout.model) {
+      const tiled = new TiledView(viewIndexOf(layout.cells, layout.rasters), renderer, VIEW_BUDGETS, `${layout.owner}/`);
+      this.paper = { layout, tiled, viewports: null, asked: false };
+    }
+    this.activeLayout.set(index);
+    // The worker's list is the new layout's, and nothing of it is drawn yet: `whenComplete` waits for it.
+    this.wanted = '';
+    this.complete = false;
+    const view = this.tabViews.get(index);
+    if (view) this.setView(view);
+    else this.zoomExtents();
+    this.schedule();
   }
 
   /** Shows one of the drawing's named views (§5.22), by its index in `namedViews`. */
@@ -266,9 +327,14 @@ export class DrawingViewerComponent {
     };
   }
 
-  /** The layout's index, once the worker has opened the drawing. */
+  /** The open layout's index, once the worker has opened the drawing. */
   index(): ViewIndex | null {
-    return this.tiled?.index ?? null;
+    return (this.paper ?? this.model)?.tiled.index ?? null;
+  }
+
+  /** The open paper layout's viewports that show model space, once the worker has read them (§5.23). */
+  viewports(): readonly ViewportView[] | null {
+    return this.paper?.viewports ?? null;
   }
 
   /** What the renderer holds on the GPU, in bytes. */
@@ -278,7 +344,29 @@ export class DrawingViewerComponent {
 
   /** What the page holds: the cells' vertex data and the rasters, in bytes. */
   held(): { vertexBytes: number; rasterBytes: number } {
-    return { vertexBytes: this.tiled?.vertexBytes ?? 0, rasterBytes: this.tiled?.rasterBytes ?? 0 };
+    const views = [this.model, this.paper].filter((view) => view !== undefined);
+    return {
+      vertexBytes: views.reduce((sum, view) => sum + view.tiled.vertexBytes, 0),
+      rasterBytes: views.reduce((sum, view) => sum + view.tiled.rasterBytes, 0),
+    };
+  }
+
+  /** The layout's view a cell of the worker's list belongs to, while it is open, and the cell's number in it. */
+  private viewOfCell(cell: number): { view: LayoutView; local: number } | null {
+    for (const view of [this.model, this.paper]) {
+      if (view === undefined) continue;
+      const local = cell - view.layout.firstCell;
+      if (local >= 0 && local < view.layout.cells.length) return { view, local };
+    }
+    return null;
+  }
+
+  /** The layout's view a raster (`owner/cellKey`) belongs to, while it is open, and the raster's `cellKey`. */
+  private viewOfRaster(key: string): { view: LayoutView; local: string } | null {
+    const slash = key.indexOf('/');
+    const owner = key.slice(0, slash);
+    const view = [this.model, this.paper].find((v) => v?.layout.owner === owner);
+    return view === undefined ? null : { view, local: key.slice(slash + 1) };
   }
 
   private receive(message: ViewResponse): void {
@@ -290,16 +378,18 @@ export class DrawingViewerComponent {
         this.metrics.openedMs = Math.round(performance.now() - this.started);
         this.metrics.open = message.stats;
         this.name.set(message.name);
-        const index: ViewIndex = viewIndexOf(message.cells, message.rasters);
         this.atlas = { pixels: new Uint8Array(ATLAS_SIZE * ATLAS_SIZE), version: 0, capPx: message.capPx };
         const renderer = new Renderer(this.canvas().nativeElement, this.atlas, { pointSize: this.pointSize });
         renderer.setLinetypes({ data: message.linetypes });
         renderer.setPointSymbol(message.pointSymbol);
         renderer.setLayers(message.layers);
         this.layers.set(message.layers);
-        this.namedViews.set(message.views);
+        this.layouts.set(message.layouts);
+        // The worker always gives model space's tab, first.
+        const model = message.layouts[0];
+        this.activeLayout.set(0);
         this.renderer = renderer;
-        this.tiled = new TiledView(index, renderer);
+        this.model = { layout: model, tiled: new TiledView(viewIndexOf(model.cells, model.rasters), renderer, VIEW_BUDGETS, `${model.owner}/`) };
         this.attachGestures();
         this.canvas().nativeElement.addEventListener('dblclick', () => this.zoomExtents());
         this.progress.set(null);
@@ -329,10 +419,15 @@ export class DrawingViewerComponent {
         this.failuresInARow = 0;
         this.throttledInARow = 0;
         const at = performance.now();
-        this.renderer!.setRaster(message.key, message.image, message.layer);
+        // A raster of a layout closed meanwhile is not kept.
+        const target = this.viewOfRaster(message.key);
+        if (target !== null) {
+          const key = target.view.tiled.rasterKey(target.local);
+          this.renderer!.setRaster(key, message.image, message.layer);
+          target.view.tiled.rasterLoaded(target.local, this.renderer!.rasterBytesOf(key));
+        }
         message.image.close();
         message.layer.close();
-        this.tiled!.rasterLoaded(message.key, this.renderer!.rasterBytesOf(message.key));
         const uploadMs = performance.now() - at;
         this.busyMs += uploadMs;
         this.metrics.rasters.loaded++;
@@ -342,6 +437,12 @@ export class DrawingViewerComponent {
         this.schedule();
         return;
       }
+      case 'viewports':
+        if (this.paper?.layout.owner === message.owner) {
+          this.paper.viewports = message.viewports;
+          this.schedule();
+        }
+        return;
       case 'failed': {
         this.metrics.failures.push(message.message);
         // A refusal for too many requests is waited out, never given up on; another failure counts while in a row.
@@ -353,7 +454,11 @@ export class DrawingViewerComponent {
         }
         // Ask for the whole list again after a pause, longer at each failure in a row, at most 16 s.
         this.wanted = '';
-        setTimeout(() => this.schedule(), Math.min(16_000, 500 * 2 ** (inARow - 1)));
+        setTimeout(() => {
+          // The open layout's viewports are asked for again too, if they had not come.
+          if (this.paper !== undefined && this.paper.viewports === null) this.paper.asked = false;
+          this.schedule();
+        }, Math.min(16_000, 500 * 2 ** (inARow - 1)));
         return;
       }
     }
@@ -379,44 +484,102 @@ export class DrawingViewerComponent {
 
   private drawFrame(): FrameStats | null {
     const renderer = this.renderer;
-    const tiled = this.tiled;
-    if (!renderer || !tiled) return null;
+    const model = this.model;
+    if (!renderer || !model) return null;
     // This frame's share of the cells that arrived: the GPU process copies it before the next frame (§5.19).
     if (this.uploads.length > 0) {
       const at = performance.now();
       for (const { cell, tiles } of this.uploads.take()) {
-        const key = cellSetKey(cell);
-        renderer.setTileSet(key, tiles);
-        tiled.cellLoaded(cell, renderer.tileSetBytes(key));
         this.queuedCells.delete(cell);
+        // A cell of a layout closed meanwhile is not kept.
+        const target = this.viewOfCell(cell);
+        if (target === null) continue;
+        const key = target.view.tiled.setKey(target.local);
+        renderer.setTileSet(key, tiles);
+        target.view.tiled.cellLoaded(target.local, renderer.tileSetBytes(key));
       }
       const uploadMs = performance.now() - at;
       this.busyMs += uploadMs;
       this.metrics.uploadMs.push(Math.round(uploadMs * 10) / 10);
     }
-    const canvas = this.canvas().nativeElement;
+    const { width, height } = this.canvas().nativeElement;
     const view = renderer.getView();
-    const plan = planView(tiled.index, { ...view, width: canvas.width, height: canvas.height }, this.margin);
-    const frameOf = tiled.frame(plan);
-    const { frame, missingRasters } = frameOf;
-    // A cell waiting to be uploaded has arrived: it is not asked for again.
-    const missingCells = frameOf.missingCells.filter((cell) => !this.queuedCells.has(cell));
+    // What the frame lacks, in the worker's names: the cells by their number in its list, the rasters by owner.
+    const lacking = { cells: [] as number[], rasters: [] as string[] };
+    const lack = (of: LayoutView, frame: { missingCells: number[]; missingRasters: string[] }) => {
+      for (const cell of frame.missingCells) lacking.cells.push(of.layout.firstCell + cell);
+      for (const key of frame.missingRasters) lacking.rasters.push(`${of.layout.owner}/${key}`);
+    };
+    let stats: FrameStats;
     this.gpuTimer?.begin();
-    const stats = renderer.renderTiles(frame);
+    const paper = this.paper;
+    if (paper === undefined) {
+      const frameOf = model.tiled.frame(planView(model.tiled.index, { ...view, width, height }, this.margin));
+      stats = renderer.renderTiles(frameOf.frame);
+      lack(model, frameOf);
+    } else {
+      stats = this.drawPaper(renderer, model, paper, view, width, height, lack);
+    }
     this.gpuTimer?.end();
+    // A cell waiting to be uploaded has arrived: it is not asked for again.
+    const missingCells = lacking.cells.filter((cell) => !this.queuedCells.has(cell));
+    const missingRasters = lacking.rasters;
     // The worker's list is replaced only when it changes: a pan within the same tiles asks for nothing new.
     const wanted = `${missingCells.join(',')}|${missingRasters.join(',')}`;
     if (wanted !== this.wanted) {
       this.wanted = wanted;
       this.send({ type: 'want', cells: missingCells, rasters: missingRasters });
     }
-    this.complete = frameOf.missingCells.length === 0 && missingRasters.length === 0;
+    this.complete = lacking.cells.length === 0 && missingRasters.length === 0 && (paper === undefined || paper.viewports !== null);
     // What is still queued goes up in the frames that follow.
     if (this.uploads.length > 0) this.schedule();
     if (this.complete) {
       this.metrics.firstCompleteMs ??= Math.round(performance.now() - this.started);
       for (const resolve of this.completeWaiters.splice(0)) resolve();
     }
+    return stats;
+  }
+
+  /**
+   * A paper layout's frame (§5.23): model space through each viewport, in its rectangle and with its own frozen layers,
+   * planned together so none lets go of what another draws; then paper space over them, as AutoCAD draws it.
+   */
+  private drawPaper(
+    renderer: Renderer,
+    model: LayoutView,
+    paper: PaperView,
+    view: View,
+    width: number,
+    height: number,
+    lack: (of: LayoutView, frame: { missingCells: number[]; missingRasters: string[] }) => void,
+  ): FrameStats {
+    if (paper.viewports === null && !paper.asked) {
+      paper.asked = true;
+      this.send({ type: 'viewports', owner: paper.layout.owner });
+    }
+    const stats = noStats();
+    renderer.clearFrame();
+    // Paper space's own lacks first: it is few cells, and it shows where the viewports are. It is drawn last.
+    const own = paper.tiled.frame(planView(paper.tiled.index, { ...view, width, height }, this.margin));
+    lack(paper, own);
+    const passes = (paper.viewports ?? []).flatMap((viewport) => {
+      const pass = viewportPass(viewport, view, width, height);
+      return pass === null ? [] : [{ viewport, ...pass }];
+    });
+    const frames = model.tiled.frames(passes.map(({ plan }) => planView(model.tiled.index, plan, this.margin)));
+    // A viewport that freezes layers (VPFREEZE) draws under its own layer state, one upload; the next goes back.
+    let layersChanged = false;
+    passes.forEach(({ viewport, pass }, i) => {
+      const frozen = viewport.frozenLayers;
+      if (frozen.length > 0 || layersChanged) {
+        renderer.setLayers(frozen.length === 0 ? this.layers() : this.layers().map((layer) => (frozen.includes(layer.name) ? { ...layer, frozen: true } : layer)));
+        layersChanged = frozen.length > 0;
+      }
+      addStats(stats, renderer.renderTiles(frames[i].frame, pass));
+      lack(model, frames[i]);
+    });
+    if (layersChanged) renderer.setLayers(this.layers());
+    addStats(stats, renderer.renderTiles(own.frame, { view, scissor: [0, 0, width, height] }));
     return stats;
   }
 }

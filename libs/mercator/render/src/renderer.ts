@@ -117,6 +117,15 @@ export interface TiledFrame {
   vectors: { squares: readonly (readonly [number, number, number, number])[]; sets: readonly string[] };
 }
 
+/**
+ * One pass of a frame drawn in passes (§5.23): a layout's viewport, or its paper space over them. Its view is for the
+ * whole canvas, and only its scissor (device pixels, from the bottom left) is drawn; nothing is cleared but the stencil.
+ */
+export interface TiledPass {
+  view: View;
+  scissor: readonly [x: number, y: number, width: number, height: number];
+}
+
 interface Batch {
   vao: WebGLVertexArrayObject;
   count: number;
@@ -369,20 +378,24 @@ export class Renderer {
    * Draws a tiled view's frame (D33, PRD §5.17) at the current view. The vector squares are marked in the stencil, so
    * the sets' vectors show only there and never over a raster that already holds them; then the rasters are drawn.
    */
-  renderTiles(frame: TiledFrame): FrameStats {
+  renderTiles(frame: TiledFrame, pass?: TiledPass): FrameStats {
     const started = performance.now();
     const gl = this.gl;
-    const { x, y, pixel } = this.view;
+    const { x, y, pixel } = pass?.view ?? this.view;
     const width = gl.drawingBufferWidth;
     const height = gl.drawingBufferHeight;
     const stats: FrameStats = { tiles: 0, drawCalls: 0, instances: 0, cpuMs: 0, impostorsDrawn: 0, impostorsRendered: 0 };
-    const background = BACKGROUND[this.options.background ?? 'dark'];
     gl.bindFramebuffer(gl.FRAMEBUFFER, null);
     gl.viewport(0, 0, width, height);
-    if (this.options.transparent) gl.clearColor(0, 0, 0, 0);
-    else gl.clearColor(background[0], background[1], background[2], 1);
     gl.clearStencil(0);
-    gl.clear(gl.COLOR_BUFFER_BIT | gl.STENCIL_BUFFER_BIT);
+    if (pass === undefined) {
+      this.clearFrame();
+    } else {
+      // A pass draws over what is there, within its scissor, on a stencil of its own (§5.23).
+      gl.enable(gl.SCISSOR_TEST);
+      gl.scissor(pass.scissor[0], pass.scissor[1], pass.scissor[2], pass.scissor[3]);
+      gl.clear(gl.STENCIL_BUFFER_BIT);
+    }
     gl.enable(gl.BLEND);
     gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
 
@@ -463,8 +476,21 @@ export class Renderer {
       gl.activeTexture(gl.TEXTURE0);
     }
     gl.bindVertexArray(null);
+    gl.disable(gl.SCISSOR_TEST);
     stats.cpuMs = performance.now() - started;
     return stats;
+  }
+
+  /** Clears the canvas to the background, for a frame drawn in passes (§5.23). */
+  clearFrame(): void {
+    const gl = this.gl;
+    const background = BACKGROUND[this.options.background ?? 'dark'];
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    gl.viewport(0, 0, gl.drawingBufferWidth, gl.drawingBufferHeight);
+    if (this.options.transparent) gl.clearColor(0, 0, 0, 0);
+    else gl.clearColor(background[0], background[1], background[2], 1);
+    gl.clearStencil(0);
+    gl.clear(gl.COLOR_BUFFER_BIT | gl.STENCIL_BUFFER_BIT);
   }
 
   setView(view: View): void {

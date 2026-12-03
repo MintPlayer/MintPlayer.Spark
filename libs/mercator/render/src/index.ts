@@ -10,6 +10,7 @@ export * from './glyph-atlas';
 export * from './gpu-timer';
 export * from './hatch';
 export * from './layers';
+export * from './layouts';
 export * from './linetypes';
 export * from './navigation';
 export * from './points';

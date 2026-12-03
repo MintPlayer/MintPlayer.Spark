@@ -130,4 +130,35 @@ describe('a tiled view (D33, PRD §5.17)', () => {
     expect(deleted).toEqual([cellKey(at(12, 0, 0))]);
     expect(view.rasterBytes).toBe(200);
   });
+
+  it('plans several views in one frame, as a layout\'s viewports, and evicts nothing any of them draws (§5.23)', () => {
+    const { view, deleted } = setUp({ vertexBytes: 250, rasterBytes: 1e9 });
+    for (const i of [0, 1, 4, 5, 10, 11, 14, 15]) view.cellLoaded(i, 100);
+    const [south, north] = view.frames([planView(view.index, southWest), planView(view.index, northEast)]);
+    // Both quarters draw, over the budget: nothing goes, as one view's frame would have let the other's go.
+    expect(deleted).toEqual([]);
+    expect(south.frame.vectors.sets).toHaveLength(4);
+    expect(north.frame.vectors.sets).toHaveLength(4);
+    // The next frame draws the south-west alone: the north-east goes.
+    view.frame(planView(view.index, southWest));
+    expect(deleted.sort()).toEqual([10, 11, 14, 15].map(cellSetKey).sort());
+  });
+
+  it('keys what it draws and lets go by its prefix, so two layouts share a renderer, and releases it all (§5.23)', () => {
+    const deleted: string[] = [];
+    const view = new TiledView(index(), { deleteTileSet: (key) => deleted.push(key), deleteRaster: (key) => deleted.push(key) }, { vertexBytes: 1e9, rasterBytes: 1e9 }, '6DAA45/');
+    expect(view.setKey(5)).toBe(`6DAA45/${cellSetKey(5)}`);
+    expect(view.rasterKey(cellKey(at(11, 0, 0)))).toBe(`6DAA45/${cellKey(at(11, 0, 0))}`);
+    view.rasterLoaded(cellKey(at(11, 0, 0)), 100);
+    view.cellLoaded(5, 100);
+    view.cellLoaded(4, 100);
+    const { frame, missingRasters } = view.frame(planView(view.index, southWest));
+    expect(frame.vectors.sets).toEqual([`6DAA45/${cellSetKey(5)}`, `6DAA45/${cellSetKey(4)}`]);
+    expect(frame.rasters.map((r) => r.key)).toEqual([`6DAA45/${cellKey(at(11, 0, 0))}`, `6DAA45/${cellKey(at(11, 0, 0))}`]);
+    // The worker's names stay its own.
+    expect(missingRasters.every((key) => !key.startsWith('6DAA45/'))).toBe(true);
+    view.release();
+    expect(deleted.sort()).toEqual([`6DAA45/${cellKey(at(11, 0, 0))}`, `6DAA45/${cellSetKey(4)}`, `6DAA45/${cellSetKey(5)}`].sort());
+    expect([view.vertexBytes, view.rasterBytes, view.hasCell(5)]).toEqual([0, 0, false]);
+  });
 });

@@ -47,4 +47,22 @@
     }
   }
 </div>
+@if (state() === 'ready' && layouts().length > 1) {
+  <!-- The layouts' tabs (§5.23), at the bottom as AutoCAD has them: model space, then the paper layouts. -->
+  <bs-tab-control
+    class="layout-tabs"
+    data-bs-theme="dark"
+    tabsPosition="bottom"
+    [border]="false"
+    [activeTab]="layouts()[activeLayout()].owner"
+    (activeTabChange)="openLayout($event)"
+    data-viewer-layouts
+  >
+    @for (layout of layouts(); track layout.owner) {
+      <bs-tab-page [tabId]="layout.owner" [attr.data-layout]="layout.owner">
+        <ng-container *bsTabPageHeader>{{ layout.model ? ('app.modelSpace' | t) : layout.name }}</ng-container>
+      </bs-tab-page>
+    }
+  </bs-tab-control>
+}
 <app-layers-panel [(open)]="layersOpen" [layers]="layers()" (changed)="setLayer($event.index, $event.change)" />

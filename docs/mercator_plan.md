@@ -933,10 +933,18 @@ on master: #730 (Stage 0), then #732 (Stage 1); a later stage joins it on top (P
   - Render tests: 116 of 116 green, the 6 new ones red first.
   - In the browser on the DWG: a quarter-canvas window zooms ×3.81 (4 / 1.05) about its centre; 3 named views, each
     centred when picked.
+- **2026-12-03, model space and layouts (PRD §5.23):** a tab per layout; a paper layout shows model space through its
+  viewports.
+  - Render tests: 126 of 126 green, the 10 new ones red first.
+  - On the DWG: 9 tabs. 7 of the 8 paper layouts show model space through their one viewport (scales 30 to 500),
+    complete 76–259 ms after their tab opens. The eighth has only its sheet's own viewport, and shows paper space alone.
+    No model pixel outside a viewport; every layer frozen in a viewport leaves its paper-space pixels alone.
+  - Found in the browser: a tab reported itself complete before its first frame (fixed: opening a tab clears
+    `complete`); the DXF's layouts keep no block (fixed: the block record's `layoutHandle` names it).
 - **NEXT:**
   - Me: the rest of Stage 1, in the plan's order: ~~point symbols~~, ~~the frame gate~~, ~~the lab routes in dev
-    builds only~~, ~~the layers panel~~, ~~navigation and named views~~ (all done), then model space and layouts.
-    The drawing list's upload comes with the drawing list (Stage 1, below).
+    builds only~~, ~~the layers panel~~, ~~navigation and named views~~, ~~model space and layouts~~ (all done), then
+    measuring tools and object snaps. The drawing list's upload comes with the drawing list (Stage 1, below).
   - The owner: S13 and S14 on a phone, when they're ready.
 
 - **NEXT (2026-12-02, before D33):**
@@ -1259,7 +1267,18 @@ on master: #730 (Stage 0), then #732 (Stage 1); a later stage joins it on top (P
     - [x] `attachZoomWindow` beside the view gestures, test first; the viewer's button and rectangle.
     - [x] The worker sends the named views; the viewer's "Views" menu.
     - [x] Checked in the browser on the DWG: the window zooms 4 / 1.05 for a quarter, 3 named views.
-  - [ ] Model space and layouts: a tab per layout, its paper space and viewports.
+  - [x] Model space and layouts (PRD §5.23): a tab per layout, its paper space and viewports.
+    - [x] `layoutTabsOf(layouts, blocks)`, `viewportViewOf(viewport)` and `viewportPass(...)`, test first (7 tests).
+    - [x] The renderer draws a tiled frame into a rectangle of the canvas (`TiledPass`: scissor, no clear);
+      `TiledView` keys what it draws by a prefix (the layout's owner), plans several views in one frame (`frames`),
+      and lets it all go with `release()` (2 tests).
+    - [x] `namedViewsOf(document, 'paper')`: a paper tab's Views menu (1 test).
+    - [x] The worker: every layout's cells and rasters in `opened` (one list, by each layout's first cell; rasters
+      by `owner/cellKey`), and a layout's viewports on request.
+    - [x] The viewer: the tabs (`bs-tab-control`, at the bottom), model space's view kept and the open paper
+      layout's, model space through each viewport, each tab's view kept.
+    - [x] Checked in the browser on the DWG's 8 paper layouts and the DXF's 2 empty ones.
+    - [ ] A viewport that freezes layers, in a real drawing: neither kept drawing has one (forced in the browser).
 - [ ] Measuring tools and object snaps.
 - [ ] CRS display and live coordinate readout (D20).
 - [ ] Drawing list, upload, quotas, the cache of cells and rasters; only the owner opens a drawing (D26, D33).
