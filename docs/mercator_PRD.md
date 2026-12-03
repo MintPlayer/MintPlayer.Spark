@@ -4970,6 +4970,42 @@ scales, mirrors, erases, offsets, trims, extends, fillets, breaks, joins and exp
   move: Ctrl+Z went to the command line, which had the focus, and a text field keeps its own Ctrl+Z (§5.34). The test
   clicks Undo now, and passed on its second run (13 s: move, Undo, copy, both saved, both there after a reload).
 
+**Built, M5c and M5d (2026-12-03, by worktree agents; merged, not yet built or E2E-tested):**
+- **M5c, `mercator-snap`:**
+  - `kernel-edits.ts`: `entityPolyline` and `polylineEntities` (LINE, ARC, CIRCLE, LWPOLYLINE and 2D polyline, in the
+    world's plan, a −Z normal mirrored); `KernelOp`, `KernelOutcome` (`replaced`, `added`, `said`, `refused`) and
+    `runKernel` for the seven tools.
+  - `SnapCellSet.edgesNear` (the picked entity left out), `cellOf`, `primitiveSegments`.
+  - `Modification` gains `kernel`; `PickedObject` gains `cell` and `shift`; `CommandIo.edgesNear` and
+    `CommandIo.length` (a number, or a picked first point measured to a second).
+  - The commands OFFSET (`O`), TRIM (`TR`), EXTEND (`EX`), FILLET (`F`), BREAK (`BR`), JOIN (`J`), EXPLODE (`X`).
+- **M5c, the app:** the worker's `kernelCommand` (detached copies; the first piece keeps its handle through
+  `replaceCommand`, vanished entities go through `eraseCommand`, the others are placed as new; one command);
+  `edited.said`; the page wires `edgesNear` and logs `said`; 37 strings.
+- **M5c differs from the design:**
+  - TRIM's and EXTEND's edges leave out the picked entity, so a polyline never cuts itself (no self-trim).
+  - A fillet's arc between two lines is an ARC.
+  - FILLET takes single lines and arcs and ends after one pair; circles and polylines are refused by name.
+  - OFFSET's `Through` takes the side point as the distance too.
+  - BREAK at a point is typed `@0,0`, because `parsePointEntry` takes no bare `@`.
+  - A refusal reuses `messageRefused` ("no transform for"), which reads oddly for these tools.
+- **M5d** (`mercator-core`'s `splines.ts`, the `ellipse` and `spline` drafts, ELLIPSE and SPLINE): see the plan's log of
+  2026-12-03. It differs from the design in these ways:
+  - degree 1 or 2 for two or three fit points;
+  - a closed spline is periodic;
+  - the other axis may exceed the first;
+  - arc angles are measured from +x;
+  - no Rotation, Parameter, Included angle or tangents.
+- **Tests:**
+  - M5c's `kernel-edits.test.ts` (22) and 8 commands were written after the code, not red first.
+  - M5d's cad (+5) and snap (+9) tests were red first. Its core tests (9) were written with the code.
+- **Open (M5c, M5d):**
+  - MINSERT, non-uniform and tilted inserts don't explode;
+  - an exploded block's ByBlock and layer-0 inheritance isn't applied;
+  - vertex widths are lost at a cut;
+  - a second pick before the worker's answer uses the old edges;
+  - `flags1.Closed` on a closed spline is unverified.
+
 **M5c's design, the kernel's tools (mine, 2026-12-03):**
 - **The geometry runs in the worker, on the real entity.** The page's snaps lose what a kernel tool needs: an
   LWPOLYLINE's order, its bulges' direction and its widths. So the page sends what was picked and the tool's numbers,

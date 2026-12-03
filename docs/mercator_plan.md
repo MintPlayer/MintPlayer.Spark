@@ -1187,8 +1187,13 @@ on master: #730 (Stage 0), then #732 (Stage 1); a later stage joins it on top (P
   - An existing type error in snap's `command-session.test.ts` (M5a's host mock lacks `modify` and `selection`) is
     fixed at integration.
 - **2026-12-03, D35 (owner, Q31):** snapshots go into the shared Editor blocks library in this PR (§5.44, M10).
+- **2026-12-03, M5c merged** (`21db5d741` → `7959eae61`, two additive conflicts with M5d: the core import line and
+  `cmdSpline`/`cmdTrim`, both kept). Built and deviations in PRD §5.37 ("Built, M5c and M5d"). Its worktree also
+  started on master.
+- **2026-12-03:** M10 (snapshots, from `1219efc4b`) and M8 (draw order, groups, isolate, in its own
+  `organise-commands.ts`) started as agents too, while the owner is away for an hour.
 - **NEXT:**
-  - Integrate M5c, M6, M7 and M11 as they finish; then wave 2: M5e (after M5c and M6), M8, M9, M10.
+  - Integrate M5c, M6, M7, M8, M10 and M11 as they finish; then M5e (after M5c and M6) and M9 (after M6 and M5c).
   - When all of the code is in: the Nx app build, the .NET build, the unit tests of the changed libraries, the E2E;
     fix; update the PRD's Built and Evidence; push.
   - Open from M4: other tabs learn of a redrawn raster only when they open the drawing again; the triangulation test's
@@ -1654,10 +1659,10 @@ modify tools, then the rest.
         `PartialDocument.detached`, `replaceCommand` and `newEntitiesCommand`; MOVE, COPY, ROTATE, SCALE, MIRROR with
         previews from `CommandIo.outlines`; the worker's transform, the moved entity measured again
         (`EditSaves.reshaped`: old and new boxes); an E2E of MOVE and its undo.
-  - [ ] M5c: OFFSET, TRIM, EXTEND, FILLET, BREAK, JOIN, EXPLODE on the kernel (PRD §5.37, M5c's design):
+  - [ ] M5c (merged `7959eae61`, waits for the build and the E2E): OFFSET, TRIM, EXTEND, FILLET, BREAK, JOIN, EXPLODE on the kernel (PRD §5.37, M5c's design):
         `kernel-edits.ts` in `mercator-snap` (`entityPolyline`, `polylineEntities`, the ops), `{ kind: 'kernel' }`,
         the worker's part, `edited.said`, the commands; an E2E of TRIM and OFFSET.
-  - [ ] M5d: ELLIPSE and SPLINE (PRD §5.37, M5d's design): the drafts, `interpolateSpline` in `mercator-core`, the
+  - [ ] M5d (merged `21ee36464`, waits for the build and the E2E): ELLIPSE and SPLINE (PRD §5.37, M5d's design): the drafts, `interpolateSpline` in `mercator-core`, the
         commands and their previews; an E2E of each.
 
 - [ ] **S5** touch CAD UX prototype; the owner decides.
