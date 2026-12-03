@@ -167,6 +167,48 @@ describe('S8 corpus: offset', () => {
       expect(offsetPolyline(at([[3, 3], [3, 3]], false), 1)).toEqual([]);
     });
   });
+
+  describe('flat corners: a round join within the tolerance of its corner is the corner (PRD §5.47)', () => {
+    /**
+     * A regular polygon of 4000 vertices, radius 50 m: each corner turns σ = 2π/4000. A round join of radius r departs
+     * r (1/cos(σ/2) − 1) from the sharp corner: 1.2·10⁻⁷ m at 0.4 m, under the tolerance; 3.1·10⁻⁶ m at 10 m, over it.
+     */
+    const n = 4000;
+    const polygon: Polyline = at(
+      Array.from({ length: n }, (_, i) => [50 * Math.cos((2 * Math.PI * i) / n), 50 * Math.sin((2 * Math.PI * i) / n)] as [number, number]),
+      true,
+    );
+    const edges = segmentsOf(polygon.vertices, true);
+
+    it('grows a fine polygon with sharp corners, one per vertex, each within the tolerance of the distance', () => {
+      const out = offsetPolyline(polygon, -0.4);
+      expect(out).toHaveLength(1);
+      expect(out[0].vertices).toHaveLength(n);
+      expect(arcs(out[0])).toBe(0);
+      // Each corner lies r / cos(σ/2) from its vertex, past both of the vertex's edges: within the tolerance of r.
+      for (const [x, y] of out[0].vertices) {
+        const i = (Math.round(Math.atan2(y - N, x - E) / ((2 * Math.PI) / n)) + n) % n;
+        const nearest = Math.min(distanceToSegment(edges[(i + n - 1) % n], [x, y]), distanceToSegment(edges[i], [x, y]));
+        expect(Math.abs(nearest - 0.4)).toBeLessThanOrEqual(1e-6);
+      }
+    });
+
+    it('keeps the round joins where they would depart further than the tolerance', () => {
+      expect(arcs(offsetPolyline(polygon, -10)[0])).toBe(n);
+    });
+
+    it('gives the same corners for the polyline run the other way', () => {
+      const fine = polygon;
+      const forward = offsetPolyline(fine, -0.4)[0];
+      const backward = offsetPolyline(reversePolyline(fine), 0.4)[0];
+      const key = (v: readonly number[]) => `${v[0]},${v[1]}`;
+      expect(new Set(backward.vertices.map(key))).toEqual(new Set(forward.vertices.map(key)));
+    });
+
+    it('leaves the round joins of a square as they were', () => {
+      expect(arcs(offsetPolyline(square, -1)[0])).toBe(4);
+    });
+  });
 });
 
 /**

@@ -1276,13 +1276,21 @@ on master: #730 (Stage 0), then #732 (Stage 1); a later stage joins it on top (P
   - The outputs are bit for bit unchanged.
   - Cold outward 0.825 → 0.72 s (median), warm 0.695 → 0.47 s.
   - Core: tsc clean; joint, offset, box-index and intersect tests 61/61.
+- **2026-12-03, flat corners (D36, the owner's call; PRD §5.47):** a round join within the tolerance of its sharp
+  corner is that corner.
+  - The 10⁵ contour's outward offset: 100,000 vertices (was 191,168).
+  - Under vitest 0.58–0.70 s (was 0.88–1.02 s); plain Node cold median 0.43 s.
+  - "Well under a second" holds. Core 65/65 and snap 43/43 on the offset tests; both type-check clean.
 - **2026-12-03:** M10 (snapshots, from `1219efc4b`) and M8 (draw order, groups, isolate, in its own
   `organise-commands.ts`) started as agents too, while the owner is away for an hour.
 - **NEXT:**
-  - Stage 2 is complete but for S5 (the owner's touch prototype). PR #738 waits for #732 and #730 to merge.
-  - Open, from the "Built" sections: the offset at 10⁵ vertices, now 0.9 s cold and 0.7 s warm outward (§5.47; "well
-    under a second" cold would need a provably exact neighbour test). M8's, M10's and M12's listed gaps are closed
-    (§5.48); M9b listed none. EditorHosting is on Spark's `ISparkSession` now (§5.44), no longer RavenDB's own session.
+  - Stage 2 is complete but for S5 (the owner's touch prototype).
+  - The stack (#730 → #732 → #738) is green and waits for the owner's squash. The squash waits for §5.31's server steps
+    2–4, because #732 brings the first deploy.
+  - The offset at 10⁵ vertices meets "well under a second": 0.58–0.70 s under vitest, 0.43 s cold in plain Node
+    (§5.47, D36).
+  - M8's, M10's and M12's listed gaps are closed (§5.48); M9b listed none. EditorHosting is on Spark's
+    `ISparkSession` now (§5.44), no longer RavenDB's own session.
   - Open from M4: the triangulation test's time bound runs under coverage on CI's configuration. (Other tabs now
     learn of a redrawn raster live: M12.)
   - Stage 1's checklist is complete except the owner's checks and server steps. S5, the touch CAD prototype, is the

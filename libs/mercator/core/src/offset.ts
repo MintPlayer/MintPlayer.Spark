@@ -13,14 +13,15 @@ import {
   type Segment,
 } from './curves';
 import { BoxGrid, segmentBox } from './box-index';
-import { add, angleOf, distance, dot, lineIntersection, normalize, normalizeAngle, perp, scale, sub, TAU, type Vec2 } from './geometry';
+import { add, angleOf, cross, distance, dot, lineIntersection, normalize, normalizeAngle, perp, scale, sub, TAU, type Vec2 } from './geometry';
 import { intersectSegments } from './intersect';
 import { meetOnlyAtJoint } from './joint';
 
 /**
  * How OFFSET fills the gap at an outside corner: `round` with an arc around the corner (Clipper2's round join, and
  * AutoCAD's OFFSETGAPTYPE 1); `sharp` by extending two lines to meet (OFFSETGAPTYPE 0). A corner where an arc meets
- * is always round.
+ * is always round. A round join that would depart from the sharp corner by no more than the tolerance is that corner
+ * (PRD §5.47).
  */
 export type OffsetJoin = 'round' | 'sharp';
 
@@ -100,6 +101,8 @@ function joined(source: Segment[], raw: Segment[], closed: boolean, offset: numb
   const start = raw.map(() => 0);
   const end = raw.map(() => 1);
   const connectors: (Segment | null)[] = raw.map(() => null);
+  // The point raw j and its successor share, where a flat corner joins them: both pieces end on it exactly.
+  const corners: (Vec2 | null)[] = raw.map(() => null);
   for (let j = 0; j < (closed ? n : n - 1); j++) {
     const k = (j + 1) % n;
     const p = raw[j];
@@ -112,6 +115,13 @@ function joined(source: Segment[], raw: Segment[], closed: boolean, offset: numb
       const nearest = crossings.reduce((x, y) => ((1 - y.t1) * lp + y.t2 * lq < (1 - x.t1) * lp + x.t2 * lq ? y : x));
       end[j] = nearest.t1;
       start[k] = nearest.t2;
+      continue;
+    }
+    const flat = join === 'round' && !arcOf(p) && !arcOf(q) ? flatCorner(p, q, offset, tolerance) : null;
+    if (flat) {
+      end[j] = parameterOf(p, flat);
+      start[k] = parameterOf(q, flat);
+      corners[j] = flat;
       continue;
     }
     if (join === 'sharp' && !arcOf(p) && !arcOf(q)) {
@@ -127,12 +137,40 @@ function joined(source: Segment[], raw: Segment[], closed: boolean, offset: numb
 
   const path: Piece[] = [];
   for (let j = 0; j < n; j++) {
-    const segment = subSegment(raw[j], start[j], end[j]);
+    let segment = subSegment(raw[j], start[j], end[j]);
+    const before = j > 0 ? corners[j - 1] : closed ? corners[n - 1] : null;
+    const after = corners[j];
+    if (before || after) segment = { a: before ?? segment.a, b: after ?? segment.b, bulge: segment.bulge };
     if (segmentLength(segment) > tolerance) path.push({ segment, source: j, t0: start[j], t1: end[j], cut: false });
     const connector = connectors[j];
     if (connector) path.push({ segment: connector, source: -1, t0: 0, t1: 1, cut: false });
   }
   return path;
+}
+
+/**
+ * The corner where two lines' raw offsets meet, extended, when the round join between them would depart from it by
+ * no more than the tolerance; null otherwise, and at an inside corner (PRD §5.47). On a contour of 10⁵ vertices the
+ * joins were half the path, each 25 µm long and 2·10⁻¹⁰ m off its corner: the owner's call (2026-12-03) was to draw
+ * such a join sharp.
+ *
+ * From the half-turn σ/2, not by intersecting the lines. Two lines 6·10⁻⁵ rad apart meet badly conditioned (2.5·10⁻⁷ m
+ * along them at survey coordinates), while tan(σ/2) = |u × v| / (1 + u · v) is exact to rounding. The arc around the
+ * vertex, radius r, departs from the corner by r (1/cos(σ/2) − 1) = r (√(1 + tan²(σ/2)) − 1). The corner is the mean of
+ * the two ends moved along their lines, so it does not depend on the direction the polyline runs.
+ */
+function flatCorner(p: Segment, q: Segment, offset: number, tolerance: number): Vec2 | null {
+  const u = normalize(sub(p.b, p.a));
+  const v = normalize(sub(q.b, q.a));
+  // The path turns away from the offset's side at an outside corner: right for a left (positive) offset.
+  const turn = cross(u, v);
+  const along = 1 + dot(u, v);
+  if (turn * offset >= 0 || along <= 0) return null;
+  const half = Math.abs(turn) / along;
+  const r = Math.abs(offset);
+  if (r * (Math.sqrt(1 + half * half) - 1) > tolerance) return null;
+  const e = r * half;
+  return scale(add(add(p.b, scale(u, e)), sub(q.a, scale(v, e))), 0.5);
 }
 
 /** The arc around `vertex` from `from` to `to`, on the outside of the corner: clockwise for a left offset. */
