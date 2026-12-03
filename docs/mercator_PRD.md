@@ -5528,8 +5528,12 @@ D11 is the owner's (grill Q9); this is its representation, mine.
   - `EditorSnapshot` (`EditorSnapshots/{key}/{guid}`) and `EditorSnapshotService`.
   - `IEditorSnapshotContent`, `IEditorSnapshotAccess` (Allowed, Unauthenticated, NotFound, Locked) and an optional
     `IEditorSnapshotQuota`.
-  - `AddEditorSnapshots` and `MapEditorSnapshots(prefix, configure)`, which map GET and POST
-    `{prefix}/{key}/snapshots`, PUT `/{id}`, POST `/{id}/restore` and DELETE `/{id}`. Changes need antiforgery.
+  - `AddEditorSnapshots` and `MapEditorSnapshots()`, which map GET and POST `{RoutePrefix}/{key}/snapshots`, PUT
+    `/{id}`, POST `/{id}/restore` and DELETE `/{id}`. Changes need antiforgery.
+  - The endpoints are generator endpoint classes (`EditorSnapshotEndpoints.cs`), as the endpoint conventions require
+    (§5.46, CI). Each reads its route in `GetPath` from `EditorSnapshotOptions.RoutePrefix` (default
+    `/spark/editor/documents`), so they still sit under the app's document route; `ConfigureEndpoint` adds the app's
+    rate limit. The bodies are bound as typed JSON.
   - A restore first takes `Before restore yyyy-MM-dd HH:mm`.
   - The cap is 20 per document (409; a restore at the cap is refused).
   - A take over the quota is a 413, and its capture is deleted again.
@@ -5542,8 +5546,8 @@ D11 is the owner's (grill Q9); this is its representation, mine.
   - `DrawingContent.FrozenPrefix` and `DrawingChannels.PublishRestored`.
   - `DrawingService`: an import's clean-up keeps frozen generations; deleting a drawing removes its snapshots; the
     storage counts them.
-  - `Program.cs` maps the routes on `/api/mercator/drawings` with the save rate limit; 5 route-snapshot lines are
-    written by hand.
+  - `Program.cs` sets the route prefix `/api/mercator/drawings` and the save rate limit in `AddEditorSnapshots`; 5
+    route-snapshot lines are written by hand.
   - The front end: `snapshots-dialog.component`, a toolbar button while editing, `openSnapshots` saves first. The
     session's `whenSaved()` and `restored`; the editor recreates the viewer on `reopen` (`key#n`, no page reload). 2
     icons and 20 strings.
@@ -5649,6 +5653,20 @@ Evidence, all on this machine at `29b94c203` (and `06ae41f8d` for the E2E reruns
 - **The plan's promised E2Es for M5c and M5d did not exist** and are written now:
   - `A_line_is_trimmed_and_another_offset_saved_and_undone`;
   - `An_ellipse_and_a_spline_are_drawn_saved_and_opened_again`.
+
+**CI on PR #738 (run 47103837713, at `5676fb872`):** E2E, the Spark shards' tests of Stage 2 and the images were
+green. Four repository guards failed, each on Stage 2's code, none of which the local runs above cover:
+- `tools/verify-mercator-deploy.test.mjs`: the Dockerfile and both workflows must name exactly the app's csproj graph,
+  and M10 added EditorHosting to it. It is now in the Dockerfile's restore COPYs and both workflows' path filters.
+- `FeatureManifestTests` (Templates): a new library must be in `features.json`. EditorHosting is excluded as
+  `unreleased`, as Files is.
+- `EndpointConventionsTests` (Spark.Tests 3/4):
+  - EditorHosting mapped its routes by hand and read the body itself. They are generator endpoint classes now (§5.44).
+  - Mercator's `DeleteRasterEndpoint` read `Request.Query` by hand; `version` is a `[QueryParam]` now.
+- `form-control-directive-imports.spec.ts` (ng-spark, Angular suites): six Mercator components put inputs in a
+  `<bs-form>` without importing `BsFormControlDirective`, so the inputs rendered without `.form-control`. The command
+  line, palette, drafting aids, dynamic input, properties panel and Snapshots dialog import it now.
+- The coverage upload failed only because ng-spark's suite wrote no report.
 
 ## 6. Scope by stage
 

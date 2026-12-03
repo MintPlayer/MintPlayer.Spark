@@ -4,7 +4,7 @@ import { DatePipe } from '@angular/common';
 import { Color } from '@mintplayer/ng-bootstrap';
 import { BsAlertComponent } from '@mintplayer/ng-bootstrap/alert';
 import { BsButtonTypeDirective } from '@mintplayer/ng-bootstrap/button-type';
-import { BsFormComponent } from '@mintplayer/ng-bootstrap/form';
+import { BsFormComponent, BsFormControlDirective } from '@mintplayer/ng-bootstrap/form';
 import { BsInputGroupComponent } from '@mintplayer/ng-bootstrap/input-group';
 import { BsModalComponent, BsModalFooterDirective, BsModalHeaderDirective } from '@mintplayer/ng-bootstrap/modal';
 import { BsTableComponent } from '@mintplayer/ng-bootstrap/table';
@@ -47,7 +47,7 @@ export function sizeLabel(bytes: number): string {
   imports: [
     BsAlertComponent,
     BsButtonTypeDirective,
-    BsFormComponent,
+    BsFormComponent, BsFormControlDirective,
     BsInputGroupComponent,
     BsModalComponent,
     BsModalFooterDirective,

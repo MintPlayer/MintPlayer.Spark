@@ -1242,7 +1242,12 @@ on master: #730 (Stage 0), then #732 (Stage 1); a later stage joins it on top (P
     - M5c's and M5d's promised E2Es were missing and are written. The offset's first version left the drawing's
       extents, so the reload framed it differently; the index dump and a screenshot showed the save was right.
   - **Result:** the 14 existing Mercator E2E tests green in one run, and the two new ones each green in their own.
-  - **Pushed** to PR #738. It is stacked on #732, so CI runs only the image checks; the owner chose that.
+  - **Pushed** to PR #738, stacked on #732 (the owner's choice). The full pull-request workflow runs on it all the same,
+    E2E included (as on #732).
+  - **CI, run 47103837713:** E2E and the images green; four repository guards red, all Stage 2's (PRD §5.46, "CI on
+    PR #738"). Fixed: EditorHosting in the Mercator Dockerfile, its workflows and `features.json`; its endpoints are
+    generator classes under the app's prefix (`GetPath`); `DeleteRasterEndpoint`'s `version` is a `[QueryParam]`; six
+    components import `BsFormControlDirective`.
 - **2026-12-03:** M10 (snapshots, from `1219efc4b`) and M8 (draw order, groups, isolate, in its own
   `organise-commands.ts`) started as agents too, while the owner is away for an hour.
 - **NEXT:**

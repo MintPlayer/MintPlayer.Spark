@@ -1,5 +1,5 @@
 import { afterNextRender, ChangeDetectionStrategy, Component, DestroyRef, effect, ElementRef, inject, input, output, signal, untracked, viewChild } from '@angular/core';
-import { BsFormComponent } from '@mintplayer/ng-bootstrap/form';
+import { BsFormComponent, BsFormControlDirective } from '@mintplayer/ng-bootstrap/form';
 import { TranslateKeyPipe } from '@mintplayer/ng-spark/pipes';
 import { typesItself } from './command-line.component';
 
@@ -11,7 +11,7 @@ import { typesItself } from './command-line.component';
  */
 @Component({
   selector: 'app-dynamic-input',
-  imports: [BsFormComponent, TranslateKeyPipe],
+  imports: [BsFormComponent, BsFormControlDirective, TranslateKeyPipe],
   templateUrl: './dynamic-input.component.html',
   styleUrl: './dynamic-input.component.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,

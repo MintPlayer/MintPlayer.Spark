@@ -232,10 +232,11 @@ internal sealed partial class DeleteRasterEndpoint : IDeleteEndpoint
     [RouteParam] public string Key { get; set; } = "";
     [RouteParam] public string Generation { get; set; } = "";
     [RouteParam] public string Raster { get; set; } = "";
+    [QueryParam("version")] public string? Version { get; set; }
     [Inject] private readonly DrawingService drawings;
 
     public Task<IResult> HandleAsync(HttpContext httpContext)
-        => drawings.DeleteRasterAsync(Key, Generation, Raster, PutRasterEndpoint.Number(httpContext.Request.Query["version"]), httpContext.RequestAborted);
+        => drawings.DeleteRasterAsync(Key, Generation, Raster, PutRasterEndpoint.Number(Version), httpContext.RequestAborted);
 }
 
 /// <summary>

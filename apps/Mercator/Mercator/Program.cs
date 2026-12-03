@@ -65,7 +65,13 @@ builder.Services.AddScoped<ISparkPersonalDataContributor, MercatorPersonalData>(
 builder.Services.AddScoped<ISparkPersonalDataContributor, MercatorReportsPersonalData>();
 builder.Services.AddSingleton<DrawingChannels>();
 // D35, §5.44: named snapshots with restore, from the shared editor-hosting library; the drawing is Mercator's side of it.
-builder.Services.AddEditorSnapshots();
+// The endpoints sit under the drawings' route; taking and restoring a snapshot copies a drawing's content, so every
+// call is limited as a save is (D29).
+builder.Services.AddEditorSnapshots(options =>
+{
+    options.RoutePrefix = "/api/mercator/drawings";
+    options.ConfigureEndpoint = route => route.RequireRateLimiting(MercatorRateLimits.SavePolicy);
+});
 builder.Services.AddScoped<IEditorSnapshotContent, MercatorSnapshotContent>();
 builder.Services.AddScoped<IEditorSnapshotAccess, MercatorSnapshotAccess>();
 builder.Services.AddScoped<IEditorSnapshotQuota, MercatorSnapshotQuota>();
@@ -132,8 +138,7 @@ app.UseEndpoints(endpoints =>
 {
     endpoints.MapSpark();
     endpoints.MapMercatorEndpoints();
-    // Taking and restoring a snapshot copies a drawing's content, so every call is limited as a save is (D29).
-    endpoints.MapEditorSnapshots("/api/mercator/drawings", route => route.RequireRateLimiting(MercatorRateLimits.SavePolicy));
+    endpoints.MapEditorSnapshots();
     endpoints.MapHealthChecks("/health").AllowAnonymous();
 });
 

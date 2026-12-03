@@ -75,6 +75,18 @@ public sealed class EditorSnapshotOptions
 
     /// <summary>A name is cut to this many characters.</summary>
     public int MaxNameLength { get; set; } = 100;
+
+    /// <summary>The route the endpoints use when the application names none.</summary>
+    public const string DefaultRoutePrefix = "/spark/editor/documents";
+
+    /// <summary>
+    /// The application's document route; the endpoints sit under <c>{RoutePrefix}/{key}/snapshots</c>. Read once, when the
+    /// routes are mapped.
+    /// </summary>
+    public string RoutePrefix { get; set; } = DefaultRoutePrefix;
+
+    /// <summary>Runs for every snapshot endpoint when the routes are mapped: the application's rate limits.</summary>
+    public Action<Microsoft.AspNetCore.Builder.RouteHandlerBuilder>? ConfigureEndpoint { get; set; }
 }
 
 public sealed record TakeSnapshotRequest(string? Name, string? Origin);

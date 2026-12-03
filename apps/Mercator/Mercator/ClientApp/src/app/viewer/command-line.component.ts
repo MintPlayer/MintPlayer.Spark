@@ -1,6 +1,6 @@
 import { afterNextRender, ChangeDetectionStrategy, Component, DestroyRef, ElementRef, inject, input, output, viewChild } from '@angular/core';
 import { BsButtonTypeDirective } from '@mintplayer/ng-bootstrap/button-type';
-import { BsFormComponent } from '@mintplayer/ng-bootstrap/form';
+import { BsFormComponent, BsFormControlDirective } from '@mintplayer/ng-bootstrap/form';
 import { BsInputGroupComponent } from '@mintplayer/ng-bootstrap/input-group';
 import { Color } from '@mintplayer/ng-bootstrap';
 import { TranslateKeyPipe } from '@mintplayer/ng-spark/pipes';
@@ -19,7 +19,7 @@ export const typesItself = (target: EventTarget | null): boolean =>
  */
 @Component({
   selector: 'app-command-line',
-  imports: [BsButtonTypeDirective, BsFormComponent, BsInputGroupComponent, TranslateKeyPipe],
+  imports: [BsButtonTypeDirective, BsFormComponent, BsFormControlDirective, BsInputGroupComponent, TranslateKeyPipe],
   templateUrl: './command-line.component.html',
   styleUrl: './command-line.component.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,

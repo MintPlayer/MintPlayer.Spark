@@ -5,7 +5,7 @@ import { Color } from '@mintplayer/ng-bootstrap';
 import { BsButtonTypeDirective } from '@mintplayer/ng-bootstrap/button-type';
 import { BsToggleButtonComponent } from '@mintplayer/ng-bootstrap/checkbox';
 import { BsDropdownDirective, BsDropdownItemComponent, BsDropdownMenuComponent } from '@mintplayer/ng-bootstrap/dropdown';
-import { BsFormComponent } from '@mintplayer/ng-bootstrap/form';
+import { BsFormComponent, BsFormControlDirective } from '@mintplayer/ng-bootstrap/form';
 import { BsOffcanvasComponent, BsOffcanvasHeaderDirective } from '@mintplayer/ng-bootstrap/offcanvas';
 import { TranslateKeyPipe } from '@mintplayer/ng-spark/pipes';
 import { AID_KINDS, AID_TOGGLES, LINK_TOGGLE, type AidToggle, type DraftingAids } from './drafting-aids';
@@ -25,7 +25,7 @@ const LONG_PRESS_MS = 500;
     BsDropdownDirective,
     BsDropdownItemComponent,
     BsDropdownMenuComponent,
-    BsFormComponent,
+    BsFormComponent, BsFormControlDirective,
     BsOffcanvasComponent,
     BsOffcanvasHeaderDirective,
     BsToggleButtonComponent,

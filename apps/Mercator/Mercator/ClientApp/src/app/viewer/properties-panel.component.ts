@@ -2,7 +2,7 @@ import { ChangeDetectionStrategy, Component, computed, input, model, output } fr
 import { fromRadians, toRadians } from '@mintplayer/mercator-core';
 import { formatColor, formatLineWeight, formatTransparency, parseColor, parseLineWeight, parseTransparency, type PropertyChange, type PropertyRow } from '@mintplayer/mercator-snap';
 import { BsToggleButtonComponent } from '@mintplayer/ng-bootstrap/checkbox';
-import { BsFormComponent } from '@mintplayer/ng-bootstrap/form';
+import { BsFormComponent, BsFormControlDirective } from '@mintplayer/ng-bootstrap/form';
 import { BsOffcanvasComponent, BsOffcanvasHeaderDirective } from '@mintplayer/ng-bootstrap/offcanvas';
 import { TranslateKeyPipe } from '@mintplayer/ng-spark/pipes';
 
@@ -19,7 +19,7 @@ const typedNumber = (text: string): number | null => (/^[+-]?(\d+([.,]\d*)?|[.,]
  */
 @Component({
   selector: 'app-properties-panel',
-  imports: [BsOffcanvasComponent, BsOffcanvasHeaderDirective, BsFormComponent, BsToggleButtonComponent, TranslateKeyPipe],
+  imports: [BsOffcanvasComponent, BsOffcanvasHeaderDirective, BsFormComponent, BsFormControlDirective, BsToggleButtonComponent, TranslateKeyPipe],
   templateUrl: './properties-panel.component.html',
   styleUrl: './properties-panel.component.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,

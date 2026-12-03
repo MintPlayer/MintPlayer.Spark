@@ -292,6 +292,7 @@
     { "project": "webhooks/MintPlayer.Webhooks.Receiver/MintPlayer.Webhooks.Receiver.csproj", "reason": "unreleased" },
     { "project": "webhooks/MintPlayer.Webhooks.Receiver.AspNetCore/MintPlayer.Webhooks.Receiver.AspNetCore.csproj", "reason": "unreleased" },
     { "project": "webhooks/MintPlayer.Webhooks.Ed25519/MintPlayer.Webhooks.Ed25519.csproj", "reason": "unreleased" },
+    { "project": "editor_hosting/MintPlayer.Spark.EditorHosting/MintPlayer.Spark.EditorHosting.csproj", "reason": "unreleased" },
     { "project": "files/MintPlayer.Spark.Files/MintPlayer.Spark.Files.csproj", "reason": "unreleased" },
     { "project": "files/MintPlayer.Spark.Files.AzureBlob/MintPlayer.Spark.Files.AzureBlob.csproj", "reason": "unreleased" },
     { "project": "files/MintPlayer.Spark.Files.ClamAV/MintPlayer.Spark.Files.ClamAV.csproj", "reason": "unreleased" },
