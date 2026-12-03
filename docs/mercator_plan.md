@@ -1283,10 +1283,27 @@ on master: #730 (Stage 0), then #732 (Stage 1); a later stage joins it on top (P
   - "Well under a second" holds. Core 65/65 and snap 43/43 on the offset tests; both type-check clean.
 - **2026-12-03:** M10 (snapshots, from `1219efc4b`) and M8 (draw order, groups, isolate, in its own
   `organise-commands.ts`) started as agents too, while the owner is away for an hour.
+- **2026-12-03, the server steps and the merges:**
+  - §5.31's steps 2–4 were done over SSH (PRD §5.31): the database, the certificate and `.env`.
+  - **GitHub's stack "Squash and merge" can't merge on Spark.** The "merge-queue: restrict updates" ruleset lets
+    only the queue App update master ("Cannot update this protected ref"). The owner unstacked the PRs; each goes
+    through `/queue`.
+  - **#730 merged** at 15:04 (`588ced69f`).
+  - **The App then deleted `feat/mercator-stage-0`, which closed #732.** `DeleteHeadBranchIfEnabledAsync` deletes
+    through the API, and that closes the pull requests based on the branch, where GitHub's own deletion retargets them.
+    Filed as #742.
+  - Recovery:
+    - the branch was pushed back at `fbf263640`;
+    - #732 was reopened and retargeted to master;
+    - #738 was retargeted to master *before* #732's merge, against the same close.
+  - #732 was rebased with `git rebase --onto origin/master fbf263640`: 116 commits, no conflicts. Its tree is
+    `a1f5ec84f`, exactly the `git merge-tree --merge-base fbf263640` simulation. It was force-pushed (`3284238a1`),
+    then `/queue`.
 - **NEXT:**
   - Stage 2 is complete but for S5 (the owner's touch prototype).
-  - The stack (#730 → #732 → #738) is green and waits for the owner's squash. The squash waits for §5.31's server steps
-    2–4, because #732 brings the first deploy.
+  - The merges:
+    - #732 is in the queue, and its merge is mercator.mintplayer.com's first deploy;
+    - then #738: `git rebase --onto origin/master a51a50ef4 feat/mercator-stage-2`, force-push, `/queue`.
   - The offset at 10⁵ vertices meets "well under a second": 0.58–0.70 s under vitest, 0.43 s cold in plain Node
     (§5.47, D36).
   - M8's, M10's and M12's listed gaps are closed (§5.48); M9b listed none. EditorHosting is on Spark's
@@ -1736,7 +1753,7 @@ modify tools, then the rest.
   - [x] `constructions.ts` (14 tests), the session's requests (5) and the object pick (1), the commands (14).
   - [x] The page: derived translation keys, 65 strings, defaults in the prompts, the highlight.
   - [x] E2E: CIRCLE's quadrants and POLYGON's defaults (`MercatorDraftingTests`, 2 of 2 green locally).
-  - [ ] Ellipse and spline: with M5's curve work.
+  - [x] Ellipse and spline: M5d (below).
 - [x] **M4** saving (PRD §5.36, 2026-12-03): M4a the lease, M4b the save, M4c the rasters after a save.
   - [x] M4a: `DrawingLeases`, take, renew, release and request; the save refuses a tab without the lease; the page's
         read-only bar and "Edit here".
@@ -1745,8 +1762,9 @@ modify tools, then the rest.
   - [x] M4c: the rasters redrawn over a save, the raster endpoints, and the viewer's rule against a raster older than
         its cells.
   - [x] E2E: `MercatorDraftingTests`, 4 of 4 green locally (the hand-over and the redraw are new).
-  - [ ] Other tabs hear of a redrawn raster only at their next open (PRD §5.36, Open).
-- [ ] **M5** selection and the modify tools (PRD §5.37):
+  - [x] Other tabs heard of a redrawn raster only at their next open (PRD §5.36, Open): live on the drawing's channel
+        since M12 (PRD §5.45, `raster { name, version }`).
+- [x] **M5** selection and the modify tools (PRD §5.37):
   - [x] M5a: selection (pick, window, crossing, Shift, Escape), both orders, `CommandIo.select`, ERASE and the Delete
         key; the handle-to-cell map, the changed cells drawn again, loaded records saved to their cells, saves of at
         most 10,000 operations.
@@ -1768,7 +1786,8 @@ modify tools, then the rest.
         booleans and hatch islands (a dev dependency until then); one tolerance, 10⁻⁶ units, in local coordinates, no
         exact predicates.
   - [x] The box index for the offset's self-intersection search (long contour lines): M12 (PRD §5.45). 10⁵ vertices
-        take 2.5 s, short of the design's "under a second", which stays open.
+        took 2.5 s then. The joint test and the flat corners (D36, PRD §5.47) bring it to 0.58–0.70 s under vitest and
+        0.43 s cold in plain Node, so the design's "under a second" holds.
 - [x] Drawing tools, including tangent arcs and the parallel line through a point: M3, and M5d's ellipse and spline.
 - [x] Modify tools: M5a–M5d, then **M5e** (PRD §5.40): ARRAY (not associative), CHAMFER, STRETCH, LENGTHEN, REVERSE,
       ALIGN, DIVIDE, MEASURE, OVERKILL.
