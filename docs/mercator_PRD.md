@@ -5318,6 +5318,40 @@ M6's `gripEdit`, so they come after those are merged.
   the session, not saved (AutoCAD's `OBJECTISOLATIONMODE 0`): the worker draws cells again without the hidden entities,
   as it does for an erase (§5.37), and snaps leave them out.
 
+**Built, M8 (2026-12-03, by a worktree agent; merged, not yet built or E2E-tested):**
+- **`mercator-cad`:** `groups.ts`: `groupsOf`, `groupDictionary`, `uniqueGroupName`, `groupCommand`,
+  `ungroupCommand`, `editGroupCommand` and `reorderCommand`. A group is a head record of class `Group`, plus its entry
+  in `ACAD_GROUP`'s record.
+- **`mercator-snap`:**
+  - `order-groups.ts`: `orderPlaces`, `annotationKind`, `HiddenObjects` (hide, isolate, unisolate),
+    `selectionOfGroups`, `OrganiseChange`, `isOrganiseChange`.
+  - `organise-commands.ts`: DRAWORDER, TEXTTOFRONT, GROUP, UNGROUP, GROUPEDIT, HIDEOBJECTS, ISOLATEOBJECTS,
+    UNISOLATEOBJECTS.
+  - `Modification` includes `OrganiseChange`; `CommandIo.text()` and a `text` request; `SelectionSet.expand`;
+    `SnapCellSet.locate`, `CellSnaps.holds`.
+- **`mercator-render`:** `CellSceneBuilder.hidden` and `placesOf`. A fix: a head record that the edit layer changed (the
+  group dictionary) is no longer loaded twice when the builder opens a new document. A test failed on it first.
+- **The app:**
+  - the worker's `organise` request and `groups`, `hidden` and `said` answers; `opened` carries `groups`;
+  - the commands in the registry, and the group-selection toggle (Ctrl+Shift+A and a toolbar button);
+  - "Show all objects" while anything is hidden;
+  - 2 icons and 40 strings.
+- **Differs from the design:**
+  - TEXTTOFRONT looks in the cells held as vectors (`Text`, `Dimensions`, `Leaders`, `All`).
+  - A reordered entity moves into the edit layer, which draws above every cell, so after `Back` it may still draw over
+    unedited entities until the drawing is opened again. The saved places are right, and §5.37's transforms share this
+    limit.
+  - Places are compared among the cells involved, not the whole block.
+  - Hidden entities still show in rasters.
+  - ISOLATE leaves what is made afterwards visible (a handle-seed cut-off, beyond the design).
+  - `SORTENTSTABLE` is left to export (M11 writes it).
+- **Tests:** all red first, 43 new tests (`groups` 8, `order-groups` 15, `organise-commands` 11, `group-selection` 5,
+  `hidden-cells` 4) among 82 run.
+- **Open:**
+  - a drawing without `ACAD_GROUP` cannot make groups yet (creating the dictionary is open);
+  - erasing a group's member leaves its reference in the group;
+  - another tab's group changes don't reach this tab's groups.
+
 ### 5.42 Nodes: linked and free linework (Stage 2, M9, D11, design of 2026-12-03)
 
 D11 is the owner's (grill Q9); this is its representation, mine.

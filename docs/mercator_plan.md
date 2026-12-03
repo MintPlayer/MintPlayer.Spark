@@ -1211,6 +1211,13 @@ on master: #730 (Stage 0), then #732 (Stage 1); a later stage joins it on top (P
   effects resolved by union. PRD §5.44 "Built, M10". Its C# has never been compiled.
 - **2026-12-03, M5e merged** (`836958441` → `3d0d5e066`; the worker's import list joined, the translations by the
   script). PRD §5.40 "Built, M5e". M12 (Stage 2's loose ends, PRD §5.45) designed and started as an agent.
+- **2026-12-03, M8 merged** (`fd741dcb8`, `f218fd56f`; from the oldest base, so the most conflicts). All were
+  resolved by union, with these exceptions:
+  - M8's copy of the old snaps toggle and its `snapping = signal(true)` were dropped (M7 replaced them);
+  - the protocol's `modify` takes `Exclude<Modification, OrganiseChange>`;
+  - the worker's two blocks of new functions (M5c/M6's and M8's) were joined by `join-worker-hunk.mjs`, keeping one
+    `handleKeyOf`.
+  - PRD §5.41 "Built, M8".
 - **2026-12-03:** M10 (snapshots, from `1219efc4b`) and M8 (draw order, groups, isolate, in its own
   `organise-commands.ts`) started as agents too, while the owner is away for an hour.
 - **NEXT:**
