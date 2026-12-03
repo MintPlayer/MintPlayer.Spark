@@ -8,23 +8,18 @@ import {
   type SparkUploadSession,
 } from '@mintplayer/ng-spark/files';
 import { SparkLanguageService } from '@mintplayer/ng-spark/services';
-import type {
-  ImportManifest,
-  ImportManifestCell,
-  RasterLimits,
-  StreamImportProgress,
-  StreamImportRequest,
-  StreamImportResponse,
+import {
+  IMPORT_RASTERS,
+  type ImportManifest,
+  type ImportManifestCell,
+  type RasterLimits,
+  type StreamImportProgress,
+  type StreamImportRequest,
+  type StreamImportResponse,
 } from './import.protocol';
 
 /** The upload session's kind: Mercator's import handler (`DrawingUploadHandler`). */
 const DRAWING_KIND = 'mercator.drawing';
-
-/**
- * The rasters an import draws (docs/mercator_PRD.md §5.16, measured on the corpus): a node over 4,096 primitives has one,
- * one over 65,536 is composed from its children, and a batch loads at most 262,144.
- */
-export const IMPORT_RASTERS: RasterLimits = { t: 4096, r: 65_536, b: 262_144 };
 
 /** A streaming import's answer. */
 export type StreamedImport = Extract<StreamImportResponse, { ok: true }>;

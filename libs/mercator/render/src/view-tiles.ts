@@ -13,8 +13,8 @@ const SHIFT = 2 ** 39;
 /** A layout's index as a view reads it: its cells, the nodes with a stored raster, its top node and its extent. */
 export interface ViewIndex {
   cells: readonly RasterCell[];
-  /** The nodes with a stored raster, by `cellKey`. */
-  rasters: ReadonlySet<string>;
+  /** The nodes with a stored raster, by `cellKey`; a save's redraw adds and removes them (§5.36). */
+  rasters: Set<string>;
   /** The smallest node that holds every box; null when no cell has a box. */
   top: CellNode | null;
   /** The cells' boxes together; null when no cell has one. */

@@ -17,6 +17,7 @@ export * from './points';
 export * from './raster-drawer';
 export * from './rasters';
 export * from './renderer';
+export * from './saves';
 export * from './scene';
 export * from './shaders';
 export * from './text';

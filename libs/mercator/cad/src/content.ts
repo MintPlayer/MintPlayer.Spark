@@ -52,6 +52,13 @@ export interface DrawingContent {
   chunks: Record<string, Record<string, RecordObject>>;
 }
 
+/** The head a save sends when new handles were taken (§5.36): the stored one, with the header's HANDSEED at `seed`. */
+export function headWithSeed(head: ContentHead, seed: number): ContentHead {
+  const header = head.document['header'];
+  if (header === null || typeof header !== 'object' || Array.isArray(header)) throw new Error('The head has no header to raise the handle seed in.');
+  return { ...head, document: { ...head.document, header: { ...(header as RecordObject), handleSeed: seed } } };
+}
+
 /** The records of a drawing as GET answers them, for {@link fromRecords}. The chunks' grouping is the server's. */
 export function recordsFromContent(content: DrawingContent): CadRecords {
   const records = new Map<string, RecordObject>();

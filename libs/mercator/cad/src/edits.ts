@@ -126,6 +126,11 @@ export class HandleSeed {
   get value(): number {
     return this.next;
   }
+
+  /** Raises the seed to another tab's, whose save took the handles below it (§5.36); a lower one changes nothing. */
+  raise(seed: number): void {
+    if (seed > this.next) this.next = seed;
+  }
 }
 
 /**

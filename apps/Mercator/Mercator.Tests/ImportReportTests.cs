@@ -46,6 +46,8 @@ public sealed class ImportReportTests : RavenSparkTestDriver
         services.AddSingleton<IConfiguration>(new ConfigurationBuilder().Build());
         services.Configure<MercatorQuotas>(q => quotas?.Invoke(q));
         services.AddSingleton<DrawingChannels>();
+        services.AddSingleton(TimeProvider.System);
+        services.AddSingleton<DrawingLeases>();
         services.AddScoped<MercatorAccess>();
         services.AddScoped<DrawingService>();
         services.AddScoped<ImportReportService>();

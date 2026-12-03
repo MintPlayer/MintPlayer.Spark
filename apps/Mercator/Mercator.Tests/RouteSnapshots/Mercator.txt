@@ -5,8 +5,13 @@ DELETE /api/mercator/drawings/{key} | antiforgery=required | rate-limit=policy:m
 GET /api/mercator/drawings/{key} | rate-limit=budget:mercator-content
 GET /api/mercator/drawings/{key}/cells/{generation}/{cell} | rate-limit=budget:mercator-content
 PATCH /api/mercator/drawings/{key}/content | antiforgery=required | rate-limit=policy:mercator-save | request-size-limit=33554432
-GET /api/mercator/drawings/{key}/live
+POST /api/mercator/drawings/{key}/lease | antiforgery=required
+POST /api/mercator/drawings/{key}/lease/release | antiforgery=required
+POST /api/mercator/drawings/{key}/lease/request | antiforgery=required
+CONNECT,GET /api/mercator/drawings/{key}/live
 PUT /api/mercator/drawings/{key}/meta | antiforgery=required | rate-limit=policy:mercator-save
+DELETE /api/mercator/drawings/{key}/rasters/{generation}/{raster} | antiforgery=required | rate-limit=budget:mercator-content | request-size-limit=1048577
+PUT /api/mercator/drawings/{key}/rasters/{generation}/{raster} | antiforgery=required | rate-limit=budget:mercator-content | request-size-limit=1048577
 GET /api/mercator/drawings/{key}/rasters/{generation}/{raster}/{image} | rate-limit=budget:mercator-content
 GET /api/mercator/reports/{key}/file | rate-limit=budget:mercator-content
 * /health | allow-anonymous

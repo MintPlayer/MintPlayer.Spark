@@ -172,10 +172,35 @@
       "fr": "Dessiner",
       "nl": "Tekenen"
     },
+    "editAsked": {
+      "en": "Asked the other tab to hand the drawing over.",
+      "fr": "L'autre onglet a été invité à céder le dessin.",
+      "nl": "Het andere tabblad is gevraagd de tekening af te staan."
+    },
+    "editElsewhere": {
+      "en": "This drawing is open for editing in another tab or on another device.",
+      "fr": "Ce dessin est ouvert en modification dans un autre onglet ou sur un autre appareil.",
+      "nl": "Deze tekening is geopend om te bewerken in een ander tabblad of op een ander toestel."
+    },
+    "editHere": {
+      "en": "Edit here",
+      "fr": "Modifier ici",
+      "nl": "Hier bewerken"
+    },
     "gridCredit": {
       "en": "Grid © 2014-2016 Nicolas SIMON, NGI",
       "fr": "Grille © 2014-2016 Nicolas SIMON, IGN",
       "nl": "Grid © 2014-2016 Nicolas SIMON, NGI"
+    },
+    "handOver": {
+      "en": "Hand over",
+      "fr": "Céder",
+      "nl": "Afstaan"
+    },
+    "handOverAsked": {
+      "en": "Another tab or device asks to edit this drawing.",
+      "fr": "Un autre onglet ou appareil demande à modifier ce dessin.",
+      "nl": "Een ander tabblad of toestel vraagt om deze tekening te bewerken."
     },
     "importCells": {
       "en": "Sorting the entities into cells",
@@ -206,6 +231,11 @@
       "en": "Uploading",
       "fr": "Envoi",
       "nl": "Uploaden"
+    },
+    "keepEditing": {
+      "en": "Keep editing",
+      "fr": "Continuer à modifier",
+      "nl": "Verder bewerken"
     },
     "layerColour": {
       "en": "Colour",
@@ -626,6 +656,36 @@
       "en": "Didn't open right?",
       "fr": "Mal ouvert ?",
       "nl": "Niet goed geopend?"
+    },
+    "saveConflict": {
+      "en": "Changed elsewhere",
+      "fr": "Modifié ailleurs",
+      "nl": "Elders gewijzigd"
+    },
+    "saveConflictMessage": {
+      "en": "The drawing changed elsewhere, so your last changes were not saved. Open it again from your drawings to continue.",
+      "fr": "Le dessin a été modifié ailleurs : vos dernières modifications n'ont pas été enregistrées. Rouvrez-le depuis vos dessins pour continuer.",
+      "nl": "De tekening is elders gewijzigd, dus uw laatste wijzigingen zijn niet opgeslagen. Open ze opnieuw vanuit uw tekeningen om verder te gaan."
+    },
+    "saveFailed": {
+      "en": "Not saved, trying again",
+      "fr": "Non enregistré, nouvel essai",
+      "nl": "Niet opgeslagen, opnieuw proberen"
+    },
+    "saveSaved": {
+      "en": "Saved",
+      "fr": "Enregistré",
+      "nl": "Opgeslagen"
+    },
+    "saveSaving": {
+      "en": "Saving…",
+      "fr": "Enregistrement…",
+      "nl": "Opslaan…"
+    },
+    "saveUnsaved": {
+      "en": "Not saved yet",
+      "fr": "Pas encore enregistré",
+      "nl": "Nog niet opgeslagen"
     },
     "secondCrs": {
       "en": "Also show the cursor in",

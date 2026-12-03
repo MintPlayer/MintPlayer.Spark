@@ -3,6 +3,7 @@ using Mercator;
 using Mercator.Endpoints;
 using Mercator.Services;
 using Microsoft.AspNetCore.ResponseCompression;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 using MintPlayer.AspNetCore.SpaServices.Extensions;
 using MintPlayer.Spark;
 using MintPlayer.Spark.Abstractions.Authentication;
@@ -61,6 +62,9 @@ builder.Services.AddScoped<ISparkAccountDeletionHandler, MercatorAccountDeletion
 builder.Services.AddScoped<ISparkPersonalDataContributor, MercatorPersonalData>();
 builder.Services.AddScoped<ISparkPersonalDataContributor, MercatorReportsPersonalData>();
 builder.Services.AddSingleton<DrawingChannels>();
+// The editing lease (D4, PRD §5.36), in memory beside the live channel.
+builder.Services.TryAddSingleton(TimeProvider.System);
+builder.Services.AddSingleton<DrawingLeases>();
 builder.Services.Configure<MercatorQuotas>(builder.Configuration.GetSection("Mercator:Quotas"));
 builder.Services.AddMercatorRateLimits(builder.Configuration);
 builder.Services.AddHealthChecks();

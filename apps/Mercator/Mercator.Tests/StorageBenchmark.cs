@@ -53,6 +53,8 @@ public sealed class StorageBenchmark(ITestOutputHelper output) : RavenSparkTestD
         services.AddSingleton<IConfiguration>(new ConfigurationBuilder().Build());
         services.Configure<MercatorQuotas>(q => q.MaxStorageBytes = long.MaxValue);
         services.AddSingleton<DrawingChannels>();
+        services.AddSingleton(TimeProvider.System);
+        services.AddSingleton<DrawingLeases>();
         services.AddScoped<MercatorAccess>();
         services.AddScoped<DrawingService>();
         services.AddScoped<DrawingUploadHandler>();

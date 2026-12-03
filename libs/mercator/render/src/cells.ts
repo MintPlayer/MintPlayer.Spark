@@ -168,6 +168,46 @@ export function buildCells(entries: Float64Array, items: Uint32Array, node: Cell
   }
 }
 
+/**
+ * Where a new entity's records go in a layout's tree when it is saved (§5.36), given the tree's stored cells. The walk
+ * is buildCells' own: from the root down along `childOf`, while a stored cell lies below. It ends at a stored leaf
+ * (the entity joins it), at the node it straddles (the keeper there, stored or new), or at a node with nothing stored
+ * under it (a new leaf). So an entity the import placed is placed in the same cell again. A save doesn't split a cell:
+ * a cell grows past CELL_ENTITIES until the next import.
+ */
+export class CellPlacement {
+  private readonly cells = new Set<string>();
+  /** The nodes strictly above a stored cell. */
+  private readonly above = new Set<string>();
+
+  constructor(nodes: Iterable<CellNode>) {
+    for (const node of nodes) this.add(node);
+  }
+
+  /** Notes a stored cell: one the tree had, or one a save made. */
+  add(node: CellNode): void {
+    this.cells.add(cellKey(node));
+    let at = node;
+    while (at.level < ROOT_LEVEL) {
+      at = { level: at.level + 1, ix: Math.floor(at.ix / 2), iy: Math.floor(at.iy / 2) };
+      const key = cellKey(at);
+      if (this.above.has(key)) return;
+      this.above.add(key);
+    }
+  }
+
+  /** The cell node for an entity with this box (NaN for none). */
+  place(minX: number, minY: number, maxX: number, maxY: number): CellNode {
+    let at = ROOT;
+    for (;;) {
+      if (!this.above.has(cellKey(at))) return at;
+      const child = childOf(minX, minY, maxX, maxY, at);
+      if (child < 0) return at;
+      at = childNode(at, child);
+    }
+  }
+}
+
 /** The packs of small blocks: each block's number, in definition order, grouped while a pack stays within PACK_BYTES. */
 export function packBlocks(blocks: readonly { block: number; bytes: number }[]): number[][] {
   const packs: number[][] = [];

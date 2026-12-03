@@ -174,7 +174,7 @@ public sealed partial class DrawingUploadHandler : ISparkUploadSessionHandler
     }
 
     /// <summary>Whether the bytes start as an image of the type does: a WebP's RIFF header, a PNG's signature. Nothing decodes them here.</summary>
-    private static bool IsImage(ReadOnlySpan<byte> bytes, string type) => type switch
+    internal static bool IsImage(ReadOnlySpan<byte> bytes, string type) => type switch
     {
         "image/webp" => bytes.Length >= 12 && bytes[..4].SequenceEqual("RIFF"u8) && bytes[8..12].SequenceEqual("WEBP"u8),
         "image/png" => bytes.Length >= 8 && bytes[..8].SequenceEqual((ReadOnlySpan<byte>)[0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A]),

@@ -71,6 +71,24 @@ describe('a tiled view (D33, PRD §5.17)', () => {
     expect(frame.rasters.filter((r) => r.key === cellKey(at(12, 0, 0))).map((r) => r.crop)).toHaveLength(3);
   });
 
+  it('lets go of a raster drawn again after a save and asks for it anew, and draws a removed one\'s cells (§5.36)', () => {
+    const { view, deleted, plan } = setUp();
+    const ne = cellKey(at(11, 1, 1));
+    view.rasterLoaded(ne, 100);
+    view.rasterChanged(ne, true);
+    expect(deleted).toEqual([ne]);
+    expect(view.rasterBytes).toBe(0);
+    expect(plan(whole).missingRasters).toContain(ne);
+
+    // Removed: its quarter draws from its cells.
+    view.rasterChanged(ne, false);
+    const { missingRasters, missingCells } = plan(northEast);
+    expect(missingRasters).toEqual([]);
+    expect(missingCells.sort((a, b) => a - b)).toEqual([10, 11, 14, 15]);
+    view.rasterChanged(ne, true);
+    expect(plan(whole).missingRasters).toContain(ne);
+  });
+
   it('evicts what was drawn longest ago once over its budget, never what the frame draws', () => {
     const { view, deleted, plan } = setUp({ vertexBytes: 250, rasterBytes: 1e9 });
     for (const i of [0, 1, 4, 5]) view.cellLoaded(i, 100);

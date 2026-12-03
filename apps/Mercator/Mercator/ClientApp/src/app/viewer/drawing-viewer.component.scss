@@ -208,6 +208,24 @@ canvas.loupe {
   opacity: 0.6;
 }
 
+/* The saves' status beside the drawing's name (§5.36). */
+.save-status {
+  opacity: 0.75;
+}
+
+/* The lease's bars (§5.36), under the viewer's bar, clear of the measuring readout on the right. */
+.lease-bars {
+  position: absolute;
+  top: 3.25rem;
+  left: 0.5rem;
+  max-width: min(36rem, calc(100% - 1rem));
+  font-size: 0.875rem;
+
+  button {
+    margin-left: 0.5rem;
+  }
+}
+
 .viewer-bar {
   position: absolute;
   top: 0;

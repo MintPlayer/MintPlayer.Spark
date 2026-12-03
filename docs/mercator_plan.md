@@ -1124,9 +1124,35 @@ on master: #730 (Stage 0), then #732 (Stage 1); a later stage joins it on top (P
     134, snap 50).
   - The first E2E run failed to compile: my helper returned `ElementHandleBoundingBoxResult`, where a locator gives
     `LocatorBoundingBoxResult`. After the fix, 2 of 2 green (11 s).
+- **2026-12-03, M4, saving (PRD §5.36):**
+  - M4a, the lease: `DrawingLeases`, its three endpoints, the save's refusal, and the page's bars ("Edit here", the
+    hand-over).
+  - M4b, the save: the cell placement, `EditSaves`, autosave with its status, and another tab's saves applied live.
+  - M4c, the rasters: the redraw after a save, the raster `PUT` and `DELETE`, and the rule against a raster older than
+    its cells.
+  - Server tests: 10 of 10 green in one filtered run (the leases, the save's refusal, the raster endpoints and the
+    route snapshot). The raster test was red first.
+  - Library tests:
+    - red first: `redrawRasters` (3), `TiledView.rasterChanged` (1), `EditSaves.saved` and `cellsOf` (1);
+    - written with their code and never run red: `staleRasters` (2), M4b's placement (3) and saves (5);
+    - the render library's Nx target: `tsc`, then 16 of 17 files green (see the triangulation note below).
+  - The app builds through `nx run @spark-apps/mercator:build`.
+  - E2E (`MercatorDraftingTests`):
+    - The first run: 2 of 3. The hand-over test never saw the holder's prompt, because the live socket refused HTTP/2's
+      `CONNECT` with a 405. The endpoint takes `GET` and `CONNECT` now, as `/spark/live` does.
+    - The second: 3 of 4. The hand-over passed. The new raster test failed on its own key: the route names the document
+      (`d/Drawings%2F{key}`), so it reads the viewer's `data-drawing` now.
+    - The third, the raster test alone: green (11 s). After a save of 6,000 imported lines plus one, the top raster
+      comes back at the save's version, with the new line's pixels in its colour image.
+  - The triangulation note: `scene.test.ts`'s "10,000-vertex boundary … quickly" failed its 1,000 ms bound at 1,053 ms
+    in the Nx run, which I ran beside an E2E run. Measured alone: 48 ms without coverage and 397 ms with v8 coverage,
+    the default configuration's. Its bound mostly measures the instrumentation, about 8× here. M4 doesn't touch it.
+    Left as it is; see Open.
 - **NEXT:**
-  - Me: M4, saving (PRD §5.33's order): the operations to the server, merged into its cells, the rasters redrawn over
-    what changed, and the lease (D4). The PRD section comes first.
+  - Me: M5, the modify tools (PRD §5.33's order), its PRD section first. They bring the map from a loaded record to its
+    cell (§5.36).
+  - Open from M4: other tabs learn of a redrawn raster only when they open the drawing again; the triangulation test's
+    time bound runs under coverage on CI's configuration.
   - Stage 1's checklist is complete except the owner's checks and server steps. S5, the touch CAD prototype, is the
     owner's decision.
   - ~~The browser checks still open: Cancel mid-import, the caches emptied on an account change, the legal pages,
@@ -1571,6 +1597,15 @@ modify tools, then the rest.
   - [x] The page: derived translation keys, 65 strings, defaults in the prompts, the highlight.
   - [x] E2E: CIRCLE's quadrants and POLYGON's defaults (`MercatorDraftingTests`, 2 of 2 green locally).
   - [ ] Ellipse and spline: with M5's curve work.
+- [x] **M4** saving (PRD §5.36, 2026-12-03): M4a the lease, M4b the save, M4c the rasters after a save.
+  - [x] M4a: `DrawingLeases`, take, renew, release and request; the save refuses a tab without the lease; the page's
+        read-only bar and "Edit here".
+  - [x] M4b: the cell placement in `cells.ts`; the worker's unsaved operations, cell states and version; autosave and
+        its status; the live channel applied in other tabs.
+  - [x] M4c: the rasters redrawn over a save, the raster endpoints, and the viewer's rule against a raster older than
+        its cells.
+  - [x] E2E: `MercatorDraftingTests`, 4 of 4 green locally (the hand-over and the redraw are new).
+  - [ ] Other tabs hear of a redrawn raster only at their next open (PRD §5.36, Open).
 
 - [ ] **S5** touch CAD UX prototype; the owner decides.
 - [x] **S8** geometry robustness corpus (PRD §5.32, 2026-12-03): `curves`, `intersect`, `offset` and `modify` in
@@ -1589,8 +1624,9 @@ modify tools, then the rest.
       typed at the cursor) and the selection orders (with the modify tools, M5) are open.
 - [x] Undo and redo (D12): M1 (PRD §5.33), with the toolbar's buttons in M2.
 - [ ] Nodes (D11): linked/free mode toggle, Alt override, Detach, Connect coincident vertices, Detach all.
-- [ ] Save as operations, lease across one user's tabs and devices (D4), snapshots.
-  - [ ] The rasters after a save (D33, from S16, PRD §5.16):
+- [ ] Save as operations, lease across one user's tabs and devices (D4), snapshots. M4 built the save and the lease;
+      snapshots are open.
+  - [x] The rasters after a save (D33, from S16, PRD §5.16), M4c:
     - the editor redraws the rasters over what changed, at the entities' old and new boxes, and their ancestors;
     - a node that fell to T or under loses its raster, and one that rose over T gains one;
     - the server takes them at the content's version, never over a newer one, and the viewer never shows a raster

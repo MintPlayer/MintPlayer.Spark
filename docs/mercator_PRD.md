@@ -4674,6 +4674,158 @@ closes (M4 saves).
 - The ellipse and the spline: with M5's curve work.
 - TTR, TTT, PARALLEL and PERPENDICULAR are tested in the libraries, not yet in the browser.
 
+### 5.36 Saving, the lease and the rasters after a save (Stage 2, M4, design of 2026-12-03)
+
+Until M4, an edit lasts until the page closes (§5.33). M4 saves it.
+
+**What is there already (read 2026-12-03):**
+- **The save, `PATCH …/{key}/content` (`DrawingService.ApplyAsync`, §5.14):**
+  - It takes operations at a content version (409 on another version) and merges a cell's lines.
+  - It makes a cell an operation names and deletes a cell left empty; it checks the cell's name.
+  - It sets a named cell's entities, primitives and box from the editor's state. A state for a cell that is neither
+    stored nor made is refused.
+  - A `head` operation replaces the head's own members.
+  - It publishes each saved batch on the live channel, with the editor's tab as `origin`.
+- **The live channel, `GET …/{key}/live` (`DrawingChannels`):** in memory, one-way, every socket on the drawing.
+- **Rasters:**
+  - They are made only by the import (`RasterPass`), as upload-session parts `raster:{owner}:{level}:{ix}:{iy}`, stored
+    as `DrawingRasters/{key}/{generation}/{raster}` with `Version = 0`.
+  - The viewer shows a node's raster whenever one is stored (`planView`). A save never touches one.
+- **Missing:**
+  - nothing places a new entity in a cell (§5.33: "computed when it is saved");
+  - the worker keeps no cell's entity count or box;
+  - there is no lease.
+
+**The order: M4a the lease, M4b the save, M4c the rasters.** The save checks the lease, so the lease comes first.
+Without M4c, a saved edit in a region that shows as a raster is missing there after a reopen, until M4c; the plan keeps
+that open, and M4c comes in the same PR.
+
+**Decisions (mine, 2026-12-03):**
+- **M4a, the lease (D4), in memory beside the live channel.** Mercator runs as one instance, which the channel already
+  relies on.
+  - It is held by a tab, named by the `origin` id the save already carries. It lasts 2 minutes and is renewed every
+    30 s.
+  - `POST …/{key}/lease` takes or renews it. A tab that holds it, or finds it free or expired, gets it; any other tab
+    gets 409 with the holder's expiry.
+  - `POST …/{key}/lease/release` lets it go, sent with `keepalive` when the page hides.
+  - `POST …/{key}/lease/request` asks the holder to hand it over (D4's prompt): the live channel tells the holder's
+    page, which asks its user, and releases on yes. A holder that is gone loses it at expiry.
+  - The save refuses a tab while another holds the lease: 409, `lease`. With the lease free, a save goes through as
+    before, guarded by the version.
+  - A tab without the lease is read-only. The drawing tools, Undo and Redo are off, and a bar says the drawing is open
+    for editing elsewhere, with "Edit here", which asks for it.
+- **M4b, the save:**
+  - **The worker keeps what it has not saved:** the last operation per handle, and whether the head changed (new
+    handles raise HANDSEED). A save sends them as `upsert` and `delete` with their cells, plus a `head` operation with
+    the head's own members (`PartEncoder.head`).
+  - **The cell of a record loaded from a cell is that cell.** Only M5's modify tools change a loaded record, so the
+    map from a loaded record to its cell comes with them. Until then, every record a save sends is one the session
+    made, and its cell is noted when it is made.
+  - **A new entity's cell is placed as the import's tree would:**
+    - Walk down from the root along `childOf` until the box straddles the children (that node keeps it), or the walk
+      reaches a stored leaf cell (it joins that cell), or the next node has no stored cell under it (a new leaf cell
+      there).
+    - An entity with no box stays at the root.
+    - The function goes in `mercator-render`'s `cells.ts`, beside `buildCells`, with the stored cells as its index.
+  - **Autosave:** a second after the last edit, and when the page hides. One save is in flight at a time; edits made
+    meanwhile go in the next one.
+    - The toolbar shows "Saved", "Saving…", or "Not saved" with a retry.
+    - Leaving with unsaved edits asks first (`beforeunload`).
+  - **A touched cell's state:**
+    - The entities and primitives are counted from the index's numbers plus and minus the save's own.
+    - The box is the old box joined with the new entities' boxes. A removal doesn't shrink it, since the worker may not
+      hold the whole cell. A box too large only costs a cell load.
+  - **The worker keeps the index's numbers per cell:** entities, primitives, box and version, and the content's
+    version. A save's answer raises the version.
+  - **A conflict (409, version)** cannot come from this user's other tab while the lease holds. If one comes anyway,
+    the page says the drawing changed elsewhere and stops saving. It offers no reload button (the app never reloads a
+    page whole); the user opens the drawing again from the list, and the unsaved edits are lost then.
+  - **The page sends the save, the worker makes it.** The antiforgery token is a cookie Angular's `HttpClient` reads, and
+    a worker can't read cookies. The worker answers the page's `save` with the batch; the page sends it and tells the
+    worker `saved` or `saveFailed`.
+  - **The lab's viewers take no lease** (`editable` off): they only look.
+  - **Another tab's saves arrive on the live channel.** They are applied to that tab's edit layer as they come, outside
+    its history, and raise its version. Its own echo (`origin`) is skipped.
+    - The message carries the save's cell states and entity count too, so the tab's own next save, once it holds the
+      lease, counts from them. A head operation raises its handle seed.
+    - A removal names no owner, so with one in the batch every layout's edit layer is drawn again.
+  - The edit layer keeps the saved edits for the rest of the session; they fold into their cells at the next open. (§5.33's open item,
+    folding while idle, stays open.)
+- **M4c, the rasters after a save (D33, plan Stage 2, §5.16):**
+  - The editor redraws the rasters over what a save changed, at the entities' old and new boxes, and their ancestors.
+    `RasterDrawer` draws them with the same limits as the import.
+  - A node that fell to T or under loses its raster; one that rose over T gains one.
+  - `PUT …/{key}/rasters/{generation}/{raster}` takes a raster at the content version it was drawn at. It is refused
+    over a newer one, or over a version the content hasn't reached. `DELETE` removes one that fell under.
+  - **The viewer never shows a raster older than its cells.** A raster's version travels in the index. A node whose
+    subtree holds a cell newer than its raster draws its cells instead, until the redraw lands.
+  - Each new endpoint updates Mercator's route snapshot and the CSRF surface test.
+
+**Built (2026-12-03):**
+- **M4a, the lease:**
+  - `DrawingLeases`, a singleton over `TimeProvider`, sweeps expired leases at most once per lease length.
+  - `DrawingService`: `TakeLeaseAsync`, `ReleaseLeaseAsync` and `RequestLeaseAsync`, and the save's refusal.
+  - Three `POST` endpoints. The live channel carries `{type: 'lease', lease: 'request' | 'released'}`.
+  - The page's `DrawingEditSession` (one per viewer) holds the lease, the save status and the live socket. The bars use
+    `bs-alert`.
+- **M4b, the save:**
+  - `CellPlacement` in `cells.ts`, `EditSaves` in `saves.ts`, `headWithSeed` in `mercator-cad`, `HandleSeed.raise`.
+  - The worker places each new entity (`importMeasure` gives its box and primitives) and answers `save` with the batch.
+- **M4c, the rasters:**
+  - `redrawRasters` in `rasters.ts` walks the plan of the cells after the save:
+    - a stored raster whose square, grown by the margin, reaches a changed box is drawn again, its ancestors with it;
+    - so is one not stored before;
+    - a composed raster loads its clean children as stored, and draws one it cannot load;
+    - what is no longer stored is removed.
+    - Nothing under a clean node is visited: a changed box that reaches a node reaches its ancestors too.
+  - `staleRasters`: a raster is stale when a cell in its subtree is newer than it, or a cell above it whose box reaches
+    its square. Without the box check, a change to a large entity kept high in the tree would hide every raster under
+    its cell.
+  - At open, the worker leaves a stale raster out of the layout's rasters: the page draws its cells, and the next
+    redraw of its layout draws it again, since it was not stored before.
+  - The worker draws each raster the redraw asks for from a `PartialDocument`: the head, the blocks and the node's
+    cells, each fetched at its version (the cache name carries it). It uses the import's limits (`IMPORT_RASTERS`, moved
+    to `import.protocol.ts`) and margin, so its plan is the import's.
+  - The page passes the antiforgery token with `saved`, and the worker uploads with it. One redraw runs at a time, after
+    any before it.
+  - An upload that fails stops its layout's redraw. That raster counts as not stored, so the page draws its cells.
+  - `PUT` and `DELETE …/{key}/rasters/{generation}/{raster}`, under the content budget rather than the save limit, since
+    one save redraws a raster and its ancestors. A raster is at most 1 MiB, as in an import.
+  - A raster's bytes and count go into the content document, so the index's `complete` still holds and the quota counts
+    them. That write moves no version. A save that loaded the content before it then fails its concurrency check at the
+    same version, so the save now tries again, up to three times, while the version is unchanged.
+  - The page's `TiledView.rasterChanged` lets go of a held raster and updates the index's set (`ViewIndex.rasters` is a
+    `Set` now), so the next frame asks for the new one or draws the cells.
+- **Found by the E2E:** the live socket refused the browser's HTTP/2 WebSocket. Chromium opens it the RFC 8441 way
+  (`CONNECT`), and the endpoint routed `GET` only, so routing answered 405. The holder never heard "Edit here".
+  `LiveDrawingEndpoint` takes `GET` and `CONNECT` now, as Spark's own `/spark/live` does.
+
+**Evidence:**
+- Server (`Mercator.Tests`), 10 of 10 green in one filtered run, of these classes and tests:
+  - `DrawingLeasesTests`, and the lease and save tests in `DrawingServiceTests`;
+  - `A_redrawn_raster_is_taken_at_the_version_it_was_drawn_at_and_never_over_a_newer_one`, red first
+    (`NotImplementedException`). It covers both images, the version in the index, a version not reached, a newer
+    raster, bytes and count in the content, a wrong name, image or generation, the removal, and another user;
+  - the route snapshot, regenerated with `SPARK_UPDATE_ROUTE_SNAPSHOT`: the three lease routes, `CONNECT,GET` on the
+    live socket, and the raster `PUT` and `DELETE`.
+- `mercator-render`, green:
+  - `redrawRasters` (3), red first;
+  - `TiledView.rasterChanged` (1), red first;
+  - `EditSaves.saved` and `cellsOf` (1), red first;
+  - `staleRasters` (2), written with the code and not run red.
+  - M4b's tests (placement 3, saves 5) were written with the code too.
+- The app builds through `nx run @spark-apps/mercator:build`.
+- E2E (`MercatorDraftingTests`): 4 of 4 green locally, over three runs (the plan's log has each).
+  - The hand-over test passed after the `CONNECT` fix.
+  - The redraw test: after a save, the top raster of 6,000 imported lines comes back at the save's version, with the new
+    line's pixels in it.
+
+**Open:**
+- Other tabs hear of a redrawn raster only when they open the drawing again. Their edit layer shows the edits, but an
+  entity removed from a raster still shows there.
+- The redraw draws with the head as opened. No M4 tool changes a head record (a new layer would be one).
+- A cell's older versions stay in the viewer's cache until the drawing's generation changes.
+
 ## 6. Scope by stage
 
 **One pull request per stage** (D2). Each stage merges to master once it is complete, and from Stage 1 on it deploys

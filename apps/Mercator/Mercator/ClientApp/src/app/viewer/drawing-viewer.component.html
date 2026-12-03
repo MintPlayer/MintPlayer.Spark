@@ -65,6 +65,10 @@
     }
     @case ('ready') {
       <span class="name" data-viewer-status="ready">{{ name() }}</span>
+      @if (editable() && editSession.lease() === 'editing') {
+        <!-- The saves (§5.36): saved, waiting, on their way, failed (tried again), or a conflict. -->
+        <span class="save-status" [attr.data-viewer-save]="editSession.save()">{{ saveLabels[editSession.save()] | t }}</span>
+      }
       <button type="button" [color]="colors.secondary" (click)="zoomExtents()" data-viewer-extents>{{ 'app.zoomExtents' | t }}</button>
       <bs-toggle-button color="outline-light" name="zoom-window" [checked]="windowArmed()" (checkedChange)="zoomWindow($event === true)" data-viewer-zoom-window>
         <spark-icon name="bounding-box" />
@@ -95,7 +99,7 @@
         </bs-dropdown-menu>
       </button>
       <!-- The registry's draw group (D30, §5.34), and Undo and Redo (D12). -->
-      <button type="button" [color]="colors.secondary" data-viewer-draw>
+      <button type="button" [color]="colors.secondary" [disabled]="editSession.lease() !== 'editing'" data-viewer-draw>
         <spark-icon name="pencil" />
         {{ 'app.draw' | t }}
         <bs-dropdown-menu *bsDropdown (itemSelect)="runCommand($event.value)">
@@ -107,10 +111,24 @@
           }
         </bs-dropdown-menu>
       </button>
-      <button type="button" [color]="colors.secondary" [disabled]="history().undo === null" [title]="'app.cmdUndo' | t" (click)="undo()" data-viewer-undo>
+      <button
+        type="button"
+        [color]="colors.secondary"
+        [disabled]="history().undo === null || editSession.lease() !== 'editing'"
+        [title]="'app.cmdUndo' | t"
+        (click)="undo()"
+        data-viewer-undo
+      >
         <spark-icon name="arrow-counterclockwise" />
       </button>
-      <button type="button" [color]="colors.secondary" [disabled]="history().redo === null" [title]="'app.cmdRedo' | t" (click)="redo()" data-viewer-redo>
+      <button
+        type="button"
+        [color]="colors.secondary"
+        [disabled]="history().redo === null || editSession.lease() !== 'editing'"
+        [title]="'app.cmdRedo' | t"
+        (click)="redo()"
+        data-viewer-redo
+      >
         <spark-icon name="arrow-clockwise" />
       </button>
       @if (measureKind() !== null || drafting() !== null) {
@@ -126,6 +144,32 @@
     }
   }
 </div>
+@if (state() === 'ready' && editable()) {
+  <!-- The editing lease (D4, §5.36): one tab edits a drawing; another sees its edits live and can ask for it. -->
+  <div class="lease-bars">
+    @switch (editSession.lease()) {
+      @case ('elsewhere') {
+        <bs-alert color="warning" data-viewer-lease="elsewhere">
+          {{ 'app.editElsewhere' | t }}
+          <button type="button" [color]="colors.primary" (click)="editSession.askToEdit()" data-viewer-edit-here>{{ 'app.editHere' | t }}</button>
+        </bs-alert>
+      }
+      @case ('asking') {
+        <bs-alert color="info" data-viewer-lease="asking">{{ 'app.editAsked' | t }}</bs-alert>
+      }
+    }
+    @if (editSession.handOverAsked()) {
+      <bs-alert color="info" data-viewer-hand-over>
+        {{ 'app.handOverAsked' | t }}
+        <button type="button" [color]="colors.primary" (click)="editSession.handOver()" data-viewer-hand-over-yes>{{ 'app.handOver' | t }}</button>
+        <button type="button" [color]="colors.secondary" (click)="editSession.keepEditing()" data-viewer-hand-over-no>{{ 'app.keepEditing' | t }}</button>
+      </bs-alert>
+    }
+    @if (editSession.save() === 'conflict') {
+      <bs-alert color="danger" data-viewer-conflict>{{ 'app.saveConflictMessage' | t }}</bs-alert>
+    }
+  </div>
+}
 @if (measureKind(); as kind) {
   <!-- The measuring tool's readout (§5.24): its live result, each value with its unit (D10). -->
   <bs-card class="measure-readout" data-bs-theme="dark" data-viewer-readout [attr.data-measure]="kind">

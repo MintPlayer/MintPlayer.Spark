@@ -1,0 +1,162 @@
+import type { Operation, RecordObject } from '@mintplayer/mercator-cad';
+import { EditSaves, type CellNumbers } from './saves';
+
+// Saving edits (docs/mercator_PRD.md §5.36, M4b): what goes in a save, its cells' numbers, and the save that failed.
+
+const record = (n: number): RecordObject => ({ $t: 'Line', $k: n });
+const put = (handle: string): Operation => ({ op: 'put', handle, record: record(1) });
+const remove = (handle: string): Operation => ({ op: 'remove', handle });
+const head = (seed: number) => ({ header: { handleSeed: seed } });
+
+/** A drawing with one cell at its model space's root, two lines in it. */
+function saves(cells: CellNumbers[] = [{ cell: '1F:40:0:0', entities: 2, primitives: 10, box: [0, 0, 10, 10] }]): EditSaves {
+  return new EditSaves({ version: 3, cells }, 100);
+}
+
+/** Draws an entity (and a record that travels with it) as a drawing tool's command does. */
+function draw(s: EditSaves, handle: number, box: [number, number, number, number] | null, primitives = 1): string {
+  const cell = s.cellFor('1F', box);
+  s.placed(handle.toString(16).toUpperCase(), { cell, entity: true, primitives, box });
+  s.placed((handle + 1).toString(16).toUpperCase(), { cell, entity: false, primitives: 0, box: null });
+  return cell;
+}
+
+describe('a save (§5.36)', () => {
+  it('sends a drawn entity\'s records to its cell, the cell\'s numbers grown, and the header\'s seed', () => {
+    const s = saves();
+    expect(s.unsaved).toBe(false);
+    expect(s.take(head)).toBeNull();
+
+    const cell = draw(s, 100, [20, 20, 30, 25], 4);
+    expect(cell).toBe('1F:40:0:0');
+    s.note([put('64'), put('65')], 102);
+    expect(s.unsaved).toBe(true);
+
+    const batch = s.take(head)!;
+    expect(batch.version).toBe(3);
+    expect(batch.ops).toEqual([
+      { op: 'upsert', handle: '64', cell, value: record(1) },
+      { op: 'upsert', handle: '65', cell, value: record(1) },
+      { op: 'head', value: head(102) },
+    ]);
+    expect(batch.cells).toEqual([{ cell, entities: 3, primitives: 14, box: [0, 0, 30, 25] }]);
+    expect(batch.entityCount).toBe(3);
+    // One save at a time.
+    expect(s.take(head)).toBeNull();
+
+    s.saved(4);
+    expect(s.version).toBe(4);
+    expect(s.unsaved).toBe(false);
+
+    // The next save starts from the saved numbers, and sends the header again only when the seed moved.
+    draw(s, 102, [1, 1, 2, 2]);
+    s.note([put('66')], 104);
+    const next = s.take(head)!;
+    expect(next.version).toBe(4);
+    expect(next.cells).toEqual([{ cell, entities: 4, primitives: 15, box: [0, 0, 30, 25] }]);
+    expect(next.entityCount).toBe(4);
+    s.saved(5);
+    s.note([remove('66')], 104);
+    expect(s.take(head)!.ops.some((op) => op.op === 'head')).toBe(false);
+  });
+
+  it('sends nothing for an entity undone before it was saved, and deletes one undone after', () => {
+    const s = saves();
+    const cell = draw(s, 100, [20, 20, 30, 25], 4);
+    s.note([put('64'), put('65')], 102);
+    s.note([remove('65'), remove('64')], 102);
+    expect(s.take(head)).toBeNull();
+    expect(s.unsaved).toBe(false);
+
+    // Redone, saved, then undone: the cell's numbers go back; its box stays, as the editor may not hold all of it.
+    s.note([put('64'), put('65')], 102);
+    s.take(head);
+    s.saved(4);
+    s.note([remove('65'), remove('64')], 102);
+    const batch = s.take(head)!;
+    expect(batch.ops).toEqual([
+      { op: 'delete', handle: '65', cell },
+      { op: 'delete', handle: '64', cell },
+    ]);
+    expect(batch.cells).toEqual([{ cell, entities: 2, primitives: 10, box: [0, 0, 30, 25] }]);
+    expect(batch.entityCount).toBe(2);
+  });
+
+  it('takes a failed save again, under the edits made while it was on its way', () => {
+    const s = saves();
+    draw(s, 100, [20, 20, 30, 25]);
+    s.note([put('64'), put('65')], 102);
+    s.take(head);
+    draw(s, 102, [1, 1, 2, 2]);
+    s.note([put('66'), put('67')], 104);
+    s.note([remove('65')], 104);
+    s.failed();
+
+    const batch = s.take(head)!;
+    expect(batch.version).toBe(3);
+    expect(batch.ops.map((op) => (op.op === 'head' ? 'head' : `${op.op} ${op.handle}`))).toEqual(['upsert 64', 'upsert 66', 'upsert 67', 'head']);
+    expect(batch.cells[0].entities).toBe(4);
+  });
+
+  // A split tree: one cell of 2^20 units from the origin (it covers [0, 1048576) twice), nothing elsewhere.
+  const deep: CellNumbers = { cell: '1F:20:524288:524288', entities: 5000, primitives: 5000, box: [0, 0, 100, 100] };
+  const far: [number, number, number, number] = [5e6, 5e6, 5e6 + 1, 5e6 + 1];
+
+  it('puts a new entity where the tree has no cell in a new cell, which starts from nothing', () => {
+    const s = saves([deep]);
+    // Inside the cell's node, an entity joins it.
+    expect(s.cellFor('1F', [5000, 5000, 5001, 5001])).toBe(deep.cell);
+
+    const cell = draw(s, 100, far, 2);
+    expect(cell).not.toBe(deep.cell);
+    s.note([put('64'), put('65')], 102);
+    const batch = s.take(head)!;
+    expect(batch.cells).toEqual([{ cell, entities: 1, primitives: 2, box: far }]);
+    expect(batch.entityCount).toBe(5001);
+    // The next one nearby joins it.
+    expect(s.cellFor('1F', [5e6 + 2, 5e6 + 2, 5e6 + 3, 5e6 + 3])).toBe(cell);
+  });
+
+  it('says what a save changed, for the rasters over it: its cells and the boxes of what it added or removed', () => {
+    const s = saves([deep]);
+    const cell = draw(s, 100, far, 2);
+    s.note([put('64'), put('65')], 102);
+    s.take(head);
+    expect(s.saved(4)).toEqual({ version: 4, cells: [cell], boxes: [far] });
+    expect(s.cellsOf('1F').map((c) => c.cell)).toEqual([deep.cell, cell]);
+    expect(s.cellsOf('2A')).toEqual([]);
+
+    // Undone and saved: its box again, and the cell it leaves empty is no longer the layout's.
+    s.note([remove('65'), remove('64')], 102);
+    s.take(head);
+    expect(s.saved(5)).toEqual({ version: 5, cells: [cell], boxes: [far] });
+    expect(s.cellsOf('1F').map((c) => c.cell)).toEqual([deep.cell]);
+    // Nothing on its way, nothing saved.
+    expect(s.saved(6)).toBeNull();
+  });
+
+  it('takes another tab\'s save from the live channel: its version, its cells\' numbers and its new cells', () => {
+    const s = saves([deep]);
+    // The cell the other tab made, where this one would have made it too.
+    const made = saves([deep]).cellFor('1F', far);
+    s.remote({
+      version: 4,
+      ops: [{ op: 'upsert', handle: '64', cell: made, value: record(1) }],
+      cells: [{ cell: made, entities: 1, primitives: 3, box: far }],
+      entityCount: 5001,
+    });
+    expect(s.version).toBe(4);
+    expect(s.unsaved).toBe(false);
+
+    // Its cell is the tree's now; the entity after it in this tab counts from its numbers.
+    const near: [number, number, number, number] = [5e6 + 2, 5e6 + 2, 5e6 + 3, 5e6 + 3];
+    const cell = s.cellFor('1F', near);
+    expect(cell).toBe(made);
+    s.placed('70', { cell, entity: true, primitives: 1, box: near });
+    s.note([put('70')], 113);
+    const batch = s.take(head)!;
+    expect(batch.version).toBe(4);
+    expect(batch.cells).toEqual([{ cell, entities: 2, primitives: 4, box: [5e6, 5e6, 5e6 + 3, 5e6 + 3] }]);
+    expect(batch.entityCount).toBe(5002);
+  });
+});

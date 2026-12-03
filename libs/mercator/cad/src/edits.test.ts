@@ -114,6 +114,14 @@ describe('editing (D12, PRD §5.33)', () => {
     expect(handlesOf(model.entities)).toEqual(['20', '21', '22', '100', '101']);
   });
 
+  it('raises the handle seed past another tab\'s saved handles, and never lowers it (§5.36)', () => {
+    const seed = new HandleSeed(0x100);
+    seed.raise(0x180);
+    expect(seed.take()).toBe(0x180);
+    seed.raise(0x120);
+    expect(seed.value).toBe(0x181);
+  });
+
   it('replaces a loaded record with a put, and the inverse puts the record before back', () => {
     const records = toRecords(drawing());
     const partial = PartialDocument.open(records);

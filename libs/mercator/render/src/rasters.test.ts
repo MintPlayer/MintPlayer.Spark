@@ -1,6 +1,7 @@
 import { cellBounds, cellKey, type CellNode } from './cells';
 import {
-  composeRaster, planRasters, premultiply, rasterBatches, runRasterPlan, storedRasters, topNode, unpremultiply, type RasterCell,
+  composeRaster, planRasters, premultiply, rasterBatches, redrawRasters, runRasterPlan, staleRasters, storedRasters, topNode, unpremultiply,
+  type RasterCell,
   type RasterImages, type RasterPlan,
 } from './rasters';
 
@@ -163,6 +164,98 @@ describe('runRasterPlan', () => {
     expect(counts.batches).toBe(1);
     expect(opened).toEqual([Array.from({ length: 16 }, (_, i) => i)]);
     expect(rasterBatches(planRasters(grid(), { t: 4096, r: 16_384 })!, 32_000)[0].drawn).toHaveLength(4);
+  });
+});
+
+describe('staleRasters (§5.36)', () => {
+  const versioned = (version: number, changed: number[] = []) => grid().map((cell, i) => ({ ...cell, version: changed.includes(i) ? version : 0 }));
+  const rasters = (version: number) => [at(12, 0, 0), at(11, 0, 0), at(11, 1, 0), at(11, 0, 1), at(11, 1, 1)].map((node) => ({ node, version }));
+  const keys = (set: Set<string>) => [...set].sort();
+
+  it('finds a raster older than a cell in its subtree', () => {
+    expect(keys(staleRasters(versioned(3, [0]), rasters(0)))).toEqual([cellKey(at(11, 0, 0)), cellKey(at(12, 0, 0))].sort());
+    expect(staleRasters(versioned(3, [0]), rasters(3)).size).toBe(0);
+  });
+
+  it('finds one older than a cell above it whose box reaches its square, and only that one', () => {
+    const above = [...versioned(0), { node: at(13, 0, 0), primitives: 1, box: [0, 0, 10, 10] as const, version: 5 }];
+    expect(keys(staleRasters(above, rasters(0)))).toEqual([cellKey(at(11, 0, 0)), cellKey(at(12, 0, 0))].sort());
+  });
+});
+
+describe('redrawRasters, after a save (§5.36)', () => {
+  const image = (value: number): RasterImages => ({
+    colour: Uint8Array.from({ length: 256 * 256 * 4 }, (_, i) => (i % 4 === 3 ? 255 : value)),
+    layer: new Uint8Array(256 * 256 * 4),
+  });
+
+  async function redraw(cells: RasterCell[], before: string[], changed: [number, number, number, number][]) {
+    const plan = planRasters(cells, { t: 4096, r: 16_384 });
+    const log: string[] = [];
+    const counts = await redrawRasters(plan, new Set(before), changed, { t: 4096, r: 16_384 }, {
+      draw: async (node) => {
+        log.push(`draw ${cellKey(node.node)}`);
+        return image(20);
+      },
+      load: async (node) => {
+        log.push(`load ${cellKey(node.node)}`);
+        return image(10);
+      },
+      // Its bottom-left pixel: the south-west child's in a composed raster.
+      store: async (node, images) => {
+        log.push(`store ${cellKey(node.node)} ${images.colour[255 * 256 * 4]}`);
+      },
+      remove: async (node) => {
+        log.push(`remove ${cellKey(node)}`);
+      },
+    });
+    return { plan: plan!, log, counts };
+  }
+
+  const keys = (plan: RasterPlan) => [...storedRasters(plan)].map((p) => cellKey(p.node));
+
+  it('draws again the rasters a change reaches, the composed ones above it from their clean children as stored', async () => {
+    const all = keys(planRasters(grid(), { t: 4096, r: 16_384 })!);
+    // A line in the south-west child.
+    const { plan, log, counts } = await redraw(grid(), all, [[100, 100, 200, 100]]);
+    const [sw, se, nw, ne] = plan.children.map((c) => cellKey(c!.node));
+    expect(log).toEqual([`draw ${sw}`, `store ${sw} 20`, `load ${se}`, `load ${nw}`, `load ${ne}`, `store ${cellKey(plan.node)} 20`]);
+    expect(counts).toMatchObject({ drawn: 1, loaded: 3, composed: 1, stored: 2, removed: 0 });
+  });
+
+  it('removes a raster that fell to T or under, and draws one that rose over it', async () => {
+    const all = keys(planRasters(grid(), { t: 4096, r: 16_384 })!);
+    // The north-east child's cells lost most of their entities: 4,000 in all, under T.
+    const fewer = grid().map((cell, i) => ([10, 11, 14, 15].includes(i) ? { ...cell, primitives: 1000 } : cell));
+    const { plan, log } = await redraw(fewer, all, [[3000, 3000, 3001, 3001]]);
+    const ne = cellKey(plan.children[3]!.node);
+    expect(log).toContain(`remove ${ne}`);
+    // Composed again, it is drawn for its parent only.
+    expect(log).toContain(`draw ${ne}`);
+    expect(log.some((line) => line.startsWith(`store ${ne}`))).toBe(false);
+
+    // The other way: a child that had no raster gains one.
+    const { log: rose } = await redraw(grid(), all.filter((key) => key !== ne), [[3000, 3000, 3001, 3001]]);
+    expect(rose).toContain(`store ${ne} 20`);
+  });
+
+  it('leaves everything alone when no change reaches a raster, and draws a clean child that cannot be loaded', async () => {
+    const all = keys(planRasters(grid(), { t: 4096, r: 16_384 })!);
+    const { log } = await redraw(grid(), all, [[1e6, 1e6, 1e6 + 1, 1e6 + 1]]);
+    expect(log).toEqual([]);
+
+    const plan = planRasters(grid(), { t: 4096, r: 16_384 })!;
+    const missing: string[] = [];
+    await redrawRasters(plan, new Set(all), [[100, 100, 200, 100]], { t: 4096, r: 16_384 }, {
+      draw: async (node) => {
+        missing.push(cellKey(node.node));
+        return image(20);
+      },
+      load: async () => null,
+      store: async () => undefined,
+      remove: async () => undefined,
+    });
+    expect(missing).toHaveLength(4);
   });
 });
 

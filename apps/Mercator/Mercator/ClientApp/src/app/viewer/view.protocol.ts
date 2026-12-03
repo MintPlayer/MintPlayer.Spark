@@ -1,5 +1,5 @@
 import type { Draft, DrawingContent } from '@mintplayer/mercator-cad';
-import type { LayerState, LayoutTab, NamedView, PointSymbol, RasterCell, Tile, ViewportView } from '@mintplayer/mercator-render';
+import type { LayerState, LayoutTab, NamedView, PointSymbol, RasterCell, RemoteSave, SaveBatch, Tile, ViewportView } from '@mintplayer/mercator-render';
 import type { PackedSnaps } from '@mintplayer/mercator-snap';
 
 // The viewer's worker and its page (D33, PRD §5.17, S17). The worker fetches the drawing's index, its cells and its
@@ -47,7 +47,17 @@ export type ViewRequest =
   | { type: 'draw'; owner: string; name: string; drafts: Draft[] }
   /** Undoes the last command, or does the last one undone again (D12). */
   | { type: 'undo' }
-  | { type: 'redo' };
+  | { type: 'redo' }
+  /** The next save's batch, if one waits and none is on its way (§5.36). */
+  | { type: 'save' }
+  /**
+   * The save on its way went through, giving the content `version`; or it failed, and its edits wait again. Saved, the
+   * worker draws the rasters over it again and uploads them with `token`, the antiforgery token it can't read (§5.36).
+   */
+  | { type: 'saved'; version: number; token: string | null }
+  | { type: 'saveFailed' }
+  /** Another tab's save, from the live channel: applied to the edit layer, outside the history (§5.36). */
+  | { type: 'remote'; save: RemoteSave };
 
 /** What the history would undo and redo next, by the commands' names; null when nothing (D12). */
 export interface EditHistoryState {
@@ -111,7 +121,14 @@ export type ViewResponse =
    * After a command, an undo or a redo (§5.33): the edit layer of each layout it changed (its tiles, drawn over the
    * layout's cells and rasters, and its snaps), what the history holds now, and what the edit took.
    */
-  | { type: 'edited'; layers: { owner: string; tiles: Tile[]; snaps: PackedSnaps }[]; history: EditHistoryState; ms: number }
+  | { type: 'edited'; layers: { owner: string; tiles: Tile[]; snaps: PackedSnaps }[]; history: EditHistoryState; unsaved: boolean; ms: number }
+  /** The next save (§5.36), or null when nothing waits or a save is on its way; `unsaved` is whether edits wait at all. */
+  | { type: 'save'; batch: SaveBatch | null; unsaved: boolean }
+  /**
+   * A layout's rasters after a save's redraw (§5.36), by `cellKey`: those stored anew, which the page fetches again, and
+   * those removed, whose cells it draws instead; `error` when the redraw stopped early.
+   */
+  | { type: 'rasters'; owner: string; stored: string[]; removed: string[]; error: string | null }
   /**
    * `fatal` when the drawing could not be opened; otherwise a batch failed, and the page asks again. `throttled` when the
    * server answered 429: the page waits, and does not count it as a failure.

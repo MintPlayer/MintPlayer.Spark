@@ -1,3 +1,6 @@
+using System.Globalization;
+using System.Text;
+using System.Text.RegularExpressions;
 using Microsoft.Playwright;
 using MintPlayer.Spark.E2E.Tests._Infrastructure;
 
@@ -44,6 +47,45 @@ public abstract class MercatorBrowserTest : IAsyncLifetime
         MimeType = "application/dxf",
         Buffer = MercatorTestHost.LineDrawing(),
     };
+
+    /// <summary>
+    /// <c>line.dxf</c> with <paramref name="count"/> more lines in model space, each with a handle of its own (about 120
+    /// bytes a line): line <c>i</c> runs from (152000 + 5 (i mod 1000), 168100 + 5 (i div 1000)) by (3, 3).
+    /// </summary>
+    protected static FilePayload ManyLinesFile(int count)
+    {
+        var text = Encoding.Latin1.GetString(MercatorTestHost.LineDrawing());
+        var newline = text.Contains("\r\n", StringComparison.Ordinal) ? "\r\n" : "\n";
+        const int firstHandle = 0x1000;
+
+        // The ENTITIES section ends with "  0 / ENDSEC"; the new lines go just before it.
+        var entities = text.IndexOf($"{newline}ENTITIES{newline}", StringComparison.Ordinal);
+        var end = text.IndexOf($"{newline}  0{newline}ENDSEC", entities, StringComparison.Ordinal) + newline.Length;
+        var lines = new StringBuilder(count * 130);
+        for (var i = 0; i < count; i++)
+        {
+            var x = (152_000 + i % 1000 * 5.0).ToString("0.0", CultureInfo.InvariantCulture);
+            var y = (168_100 + i / 1000 * 5.0).ToString("0.0", CultureInfo.InvariantCulture);
+            var x2 = (152_003 + i % 1000 * 5.0).ToString("0.0", CultureInfo.InvariantCulture);
+            var y2 = (168_103 + i / 1000 * 5.0).ToString("0.0", CultureInfo.InvariantCulture);
+            lines.Append(string.Join(newline,
+                "  0", "LINE", "  5", (firstHandle + i).ToString("X", CultureInfo.InvariantCulture), "330", "17",
+                "100", "AcDbEntity", "  8", "SURVEY", "100", "AcDbLine",
+                " 10", x, " 20", y, " 30", "0.0", " 11", x2, " 21", y2, " 31", "0.0")).Append(newline);
+        }
+        text = text.Insert(end, lines.ToString());
+
+        // The handle seed stays past every handle in the file.
+        var seed = (firstHandle + count).ToString("X", CultureInfo.InvariantCulture);
+        text = Regex.Replace(text, @"(\$HANDSEED\r?\n  5\r?\n)[0-9A-Fa-f]+", $"${{1}}{seed}");
+
+        return new FilePayload
+        {
+            Name = "many-lines.dxf",
+            MimeType = "application/dxf",
+            Buffer = Encoding.Latin1.GetBytes(text),
+        };
+    }
 
     protected async Task<IPage> NewPageAsync(Device device)
     {

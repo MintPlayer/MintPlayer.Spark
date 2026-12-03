@@ -67,6 +67,7 @@ import {
   type SnapKind,
 } from '@mintplayer/mercator-snap';
 import { Color } from '@mintplayer/ng-bootstrap';
+import { BsAlertComponent } from '@mintplayer/ng-bootstrap/alert';
 import { BsButtonTypeDirective } from '@mintplayer/ng-bootstrap/button-type';
 import { BsCardBodyComponent, BsCardComponent } from '@mintplayer/ng-bootstrap/card';
 import { BsToggleButtonComponent } from '@mintplayer/ng-bootstrap/checkbox';
@@ -81,6 +82,7 @@ import { SparkLanguageService } from '@mintplayer/ng-spark/services';
 import { openReportDialog } from '../import/report-file';
 import { CommandLineComponent, typesItself } from './command-line.component';
 import { CommandPaletteComponent, type PaletteEntry } from './command-palette.component';
+import { DrawingEditSession, xsrfToken, type SaveStatus } from './drawing-edit-session';
 import { LayersPanelComponent, type LayerChange } from './layers-panel.component';
 import type { EditHistoryState, OpenedLayout, ViewBatchStats, ViewOpenStats, ViewRequest, ViewResponse } from './view.protocol';
 
@@ -238,6 +240,7 @@ function addStats(sum: FrameStats, stats: FrameStats): void {
 @Component({
   selector: 'app-drawing-viewer',
   imports: [
+    BsAlertComponent,
     BsButtonTypeDirective,
     BsCardBodyComponent,
     BsCardComponent,
@@ -257,11 +260,16 @@ function addStats(sum: FrameStats, stats: FrameStats): void {
   templateUrl: './drawing-viewer.component.html',
   styleUrl: './drawing-viewer.component.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
+  providers: [DrawingEditSession],
 })
 export class DrawingViewerComponent {
   readonly key = input.required<string>();
   /** Whether the worker keeps what it fetches (§5.17); the lab turns it off for a cold open. */
   readonly cache = input(true);
+  /** Whether this page edits: the lab's viewers only look, and take no lease (§5.36). */
+  readonly editable = input(true);
+  /** The lease, the live channel and the saves (D4, §5.36). */
+  protected readonly editSession = inject(DrawingEditSession);
 
   protected readonly colors = Color;
   protected readonly state = signal<'opening' | 'ready' | 'failed'>('opening');
@@ -282,6 +290,14 @@ export class DrawingViewerComponent {
   protected readonly windowRectangle = signal<ZoomWindowRectangle | null>(null);
   protected readonly measureKinds = MEASURE_KINDS;
   protected readonly measureLabels = MEASURE_LABELS;
+  /** The saves' status (§5.36), as the bar says it. */
+  protected readonly saveLabels: Record<SaveStatus, string> = {
+    saved: 'app.saveSaved',
+    unsaved: 'app.saveUnsaved',
+    saving: 'app.saveSaving',
+    failed: 'app.saveFailed',
+    conflict: 'app.saveConflict',
+  };
   protected readonly measureHints = MEASURE_HINTS;
   protected readonly snapLabels = SNAP_LABELS;
   protected readonly angleUnits = ANGLE_UNITS;
@@ -437,7 +453,19 @@ export class DrawingViewerComponent {
       this.send({ type: 'open', key: this.key(), cache: this.cache() });
       const editKeys = (e: KeyboardEvent): void => this.editKey(e);
       document.addEventListener('keydown', editKeys);
+      // Leaving with edits not saved asks first (§5.36); a hidden page saves at once.
+      const unload = (e: BeforeUnloadEvent): void => {
+        if (this.editSession.save() !== 'saved') e.preventDefault();
+      };
+      const hidden = (): void => {
+        if (document.visibilityState === 'hidden') this.editSession.saveNow();
+      };
+      addEventListener('beforeunload', unload);
+      document.addEventListener('visibilitychange', hidden);
       destroyRef.onDestroy(() => {
+        removeEventListener('beforeunload', unload);
+        document.removeEventListener('visibilitychange', hidden);
+        this.editSession.stop();
         // The window's and the tool's keys are on the document; then the gestures they gave back.
         document.removeEventListener('keydown', editKeys);
         this.cancelWindow?.();
@@ -503,17 +531,22 @@ export class DrawingViewerComponent {
   draw(name: string, drafts: readonly Draft[]): void {
     const layout = (this.paper ?? this.model)?.layout;
     if (!layout || drafts.length === 0) return;
+    // A command still running when the lease went draws nothing (§5.36).
+    if (!this.editSession.editing) {
+      this.log(this.lang.t('app.editElsewhere'));
+      return;
+    }
     this.send({ type: 'draw', owner: layout.owner, name, drafts: [...drafts] });
   }
 
   /** Undoes the last command (D12). The worker holds the history: with nothing to undo, nothing changes. */
   undo(): void {
-    this.send({ type: 'undo' });
+    if (this.editSession.editing) this.send({ type: 'undo' });
   }
 
   /** Does the last command undone again (D12). */
   redo(): void {
-    this.send({ type: 'redo' });
+    if (this.editSession.editing) this.send({ type: 'redo' });
   }
 
   /** Shows one of the drawing's named views (§5.22), by its index in `namedViews`. */
@@ -610,6 +643,11 @@ export class DrawingViewerComponent {
     if ((command.run !== undefined || command.group === 'measure') && this.tool instanceof CommandSession) this.endMeasure();
     this.lastCommand = command.id;
     this.log(this.commandName(command));
+    // An edit needs the lease (D4, §5.36): without it the drawing is open for editing elsewhere.
+    if ((command.run !== undefined || command.group === 'edit') && !this.editSession.editing) {
+      this.log(this.lang.t('app.editElsewhere'));
+      return;
+    }
     if (command.run !== undefined) {
       this.startDrafting(command.id, command.run);
       return;
@@ -1166,6 +1204,15 @@ export class DrawingViewerComponent {
         this.progress.set(null);
         this.state.set('ready');
         this.zoomExtents();
+        // The lease and the live channel (D4, §5.36), once the worker holds the drawing to apply another tab's saves to.
+        if (this.editable()) {
+          this.editSession.start(this.key(), {
+            takeSave: () => this.send({ type: 'save' }),
+            saved: (version) => this.send({ type: 'saved', version, token: xsrfToken() }),
+            saveFailed: () => this.send({ type: 'saveFailed' }),
+            remote: (save) => this.send({ type: 'remote', save }),
+          });
+        }
         return;
       }
       case 'atlas':
@@ -1232,9 +1279,33 @@ export class DrawingViewerComponent {
         }
         this.history.set(message.history);
         this.metrics.edits.push(message.ms);
+        this.editSession.edited(message.unsaved);
         this.updateMeasure();
         this.schedule();
         return;
+      case 'save':
+        void this.editSession.send(message.batch, message.unsaved);
+        return;
+      case 'rasters': {
+        // A save's redraw (§5.36): a raster stored anew is fetched again, a removed one's cells draw instead. The layout
+        // keeps the list for when its tab opens again.
+        if (message.error !== null) this.metrics.failures.push(message.error);
+        const layout = this.layouts().find((l) => l.owner === message.owner);
+        if (layout === undefined) return;
+        const view = [this.model, this.paper].find((v) => v?.layout.owner === message.owner);
+        for (const key of message.stored) {
+          view?.tiled.rasterChanged(key, true);
+          if (!layout.rasters.includes(key)) layout.rasters.push(key);
+        }
+        for (const key of message.removed) {
+          view?.tiled.rasterChanged(key, false);
+          const at = layout.rasters.indexOf(key);
+          if (at >= 0) layout.rasters.splice(at, 1);
+        }
+        this.wanted = '';
+        this.schedule();
+        return;
+      }
       case 'failed': {
         this.metrics.failures.push(message.message);
         // A refusal for too many requests is waited out, never given up on; another failure counts while in a row.

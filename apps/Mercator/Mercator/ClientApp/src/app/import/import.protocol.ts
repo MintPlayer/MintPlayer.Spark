@@ -30,6 +30,13 @@ export interface RasterLimits {
   verify?: boolean;
 }
 
+/**
+ * The rasters an import draws (docs/mercator_PRD.md §5.16, measured on the corpus): a node over 4,096 primitives has one,
+ * one over 65,536 is composed from its children, and a batch loads at most 262,144. The viewer's redraw after a save
+ * draws with the same (§5.36), so its plan is the import's.
+ */
+export const IMPORT_RASTERS: RasterLimits = { t: 4096, r: 65_536, b: 262_144 };
+
 /** What the raster pass drew and took (S16). */
 export interface RasterStats {
   layouts: number;

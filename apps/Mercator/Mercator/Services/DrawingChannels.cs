@@ -53,16 +53,41 @@ public sealed class DrawingChannels
     /// <summary>The number of open sockets on a drawing.</summary>
     public int Count(string key) => drawings.TryGetValue(key, out var listeners) ? listeners.Count : 0;
 
-    /// <summary>Sends a saved batch to every socket on the drawing. <paramref name="opsJson"/> is the validated operations array.</summary>
-    public void Publish(string key, long version, string? origin, string opsJson)
+    /// <summary>
+    /// Sends a saved batch to every socket on the drawing. <paramref name="opsJson"/> is the validated operations array,
+    /// <paramref name="cellsJson"/> the touched cells' states as the save stated them, so another tab's next save counts
+    /// from them (§5.36).
+    /// </summary>
+    public void Publish(string key, long version, string? origin, string opsJson, string cellsJson = "[]", long? entityCount = null)
     {
         if (!drawings.TryGetValue(key, out var listeners) || listeners.IsEmpty) return;
-        var message = Message(version, origin, opsJson);
+        var message = Message(version, origin, opsJson, cellsJson, entityCount);
         foreach (var listener in listeners.Values)
             _ = SendAsync(listener, message);
     }
 
-    private static byte[] Message(long version, string? origin, string opsJson)
+    /// <summary>
+    /// Tells every socket on the drawing about its editing lease (D4, §5.36): <c>request</c>, a tab named
+    /// <paramref name="origin"/> asks the holder to hand it over; <c>released</c>, the holder let it go.
+    /// </summary>
+    public void PublishLease(string key, string lease, string? origin)
+    {
+        if (!drawings.TryGetValue(key, out var listeners) || listeners.IsEmpty) return;
+        using var stream = new MemoryStream();
+        using (var writer = new Utf8JsonWriter(stream))
+        {
+            writer.WriteStartObject();
+            writer.WriteString("type", "lease");
+            writer.WriteString("lease", lease);
+            writer.WriteString("origin", origin is { Length: <= 64 } ? origin : null);
+            writer.WriteEndObject();
+        }
+        var message = stream.ToArray();
+        foreach (var listener in listeners.Values)
+            _ = SendAsync(listener, message);
+    }
+
+    private static byte[] Message(long version, string? origin, string opsJson, string cellsJson, long? entityCount)
     {
         using var stream = new MemoryStream();
         using (var writer = new Utf8JsonWriter(stream))
@@ -73,6 +98,10 @@ public sealed class DrawingChannels
             writer.WriteString("origin", origin is { Length: <= 64 } ? origin : null);
             writer.WritePropertyName("ops");
             writer.WriteRawValue(opsJson, skipInputValidation: true);
+            writer.WritePropertyName("cells");
+            writer.WriteRawValue(cellsJson, skipInputValidation: true);
+            if (entityCount is { } count) writer.WriteNumber("entityCount", count);
+            else writer.WriteNull("entityCount");
             writer.WriteEndObject();
         }
         return stream.ToArray();

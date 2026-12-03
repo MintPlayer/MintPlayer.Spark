@@ -1,4 +1,4 @@
-import { cellBounds, childNode, FLOOR_LEVEL, ROOT, type CellNode } from './cells';
+import { cellBounds, cellKey, cellNodeOf, childNode, FLOOR_LEVEL, ROOT, type CellNode } from './cells';
 
 /**
  * The rasters of a layout's tree (D33, PRD §5.16, S16). A raster is its node's square, 2^ℓ units from a multiple of
@@ -271,6 +271,124 @@ export async function runRasterPlan(plan: RasterPlan, b: number, host: RasterHos
     }
   }
   if (waiting.size > 0) throw new Error(`${waiting.size} composed rasters were never completed.`);
+  return counts;
+}
+
+/**
+ * The rasters a viewer must not show (§5.36), by `cellKey`: those older than a cell in their subtree, or than a cell
+ * above them whose box reaches their square. Their cells are drawn instead until a redraw lands. One layout's cells and
+ * rasters, with the content versions they were saved or drawn at.
+ */
+export function staleRasters(
+  cells: readonly (RasterCell & { version: number })[],
+  rasters: readonly { node: CellNode; version: number }[],
+): Set<string> {
+  const stale = new Set<string>();
+  if (rasters.length === 0) return stale;
+  const oldest = Math.min(...rasters.map((raster) => raster.version));
+  const newer = cells.filter((cell) => cell.version > oldest);
+  for (const raster of rasters) {
+    const square = cellBounds(raster.node);
+    const older = newer.some(
+      (cell) =>
+        cell.version > raster.version &&
+        (contains(raster.node, cell.node) || (contains(cell.node, raster.node) && reaches(cell.box, square, 0))),
+    );
+    if (older) stale.add(cellKey(raster.node));
+  }
+  return stale;
+}
+
+/** Whether node `b` is `a` or under it. Indices pass 2^31, so no shifts. */
+function contains(a: CellNode, b: CellNode): boolean {
+  if (b.level > a.level) return false;
+  const side = 2 ** (a.level - b.level);
+  return Math.floor(b.ix / side) === a.ix && Math.floor(b.iy / side) === a.iy;
+}
+
+/** What the redraw after a save asks of its host (§5.36). */
+export interface RedrawHost {
+  /** Draws a node from the vectors: the cells its plan names. */
+  draw(node: RasterPlan): Promise<RasterImages>;
+  /** A stored raster's images as they are, for a parent composed again; null when they can't be had. */
+  load(node: RasterPlan): Promise<RasterImages | null>;
+  store(node: RasterPlan, images: RasterImages): Promise<void>;
+  /** Removes a raster whose node fell to T or under. */
+  remove(node: CellNode): Promise<void>;
+}
+
+export interface RedrawCounts {
+  drawn: number;
+  loaded: number;
+  composed: number;
+  stored: number;
+  removed: number;
+}
+
+/**
+ * Draws a layout's rasters again after a save (D33, §5.36). `plan` is the plan of the cells after it, `before` the
+ * rasters stored before it (by `cellKey`), `changed` the boxes of what the save added or removed. A stored raster whose
+ * square comes within the margin of a changed box is drawn again, its ancestors with it; one that rose over T is drawn;
+ * one that fell to T or under is removed. A composed raster takes its clean children as stored.
+ */
+export async function redrawRasters(
+  plan: RasterPlan | null,
+  before: ReadonlySet<string>,
+  changed: readonly (readonly [number, number, number, number])[],
+  limits: RasterLimits,
+  host: RedrawHost,
+): Promise<RedrawCounts> {
+  const counts: RedrawCounts = { drawn: 0, loaded: 0, composed: 0, stored: 0, removed: 0 };
+  const now = new Set([...storedRasters(plan)].map((node) => cellKey(node.node)));
+  for (const key of before) {
+    if (now.has(key)) continue;
+    await host.remove(cellNodeOf(key));
+    counts.removed++;
+  }
+  if (plan === null) return counts;
+
+  // A child's padded square lies within its parent's: a clean node has no dirty node under it.
+  const dirty = (node: RasterPlan): boolean => {
+    const square = cellBounds(node.node);
+    const pad = ((limits.margin ?? 0) * (square[2] - square[0])) / RASTER_SIZE;
+    return changed.some((box) => reaches(box, square, pad));
+  };
+  const clean = (node: RasterPlan): boolean => before.has(cellKey(node.node)) && !dirty(node);
+
+  // Draws a node (and keeps it if stored), then the stored children a node drawn from the vectors leaves to themselves.
+  const redraw = async (node: RasterPlan): Promise<RasterImages> => {
+    let images: RasterImages;
+    if (node.fromVectors) {
+      counts.drawn++;
+      images = await host.draw(node);
+    } else {
+      const children: (RasterImages | null)[] = [];
+      for (const child of node.children) children.push(child === null ? null : await childImages(child));
+      counts.composed++;
+      images = composeRaster(children);
+    }
+    if (node.stored) {
+      await host.store(node, images);
+      counts.stored++;
+    }
+    if (node.fromVectors) for (const child of node.children) if (child !== null) await walk(child);
+    return images;
+  };
+  const childImages = async (child: RasterPlan): Promise<RasterImages> => {
+    if (child.stored && clean(child)) {
+      const loaded = await host.load(child);
+      if (loaded !== null) {
+        counts.loaded++;
+        return loaded;
+      }
+    }
+    return redraw(child);
+  };
+  const walk = async (node: RasterPlan): Promise<void> => {
+    if (!node.stored || clean(node)) return;
+    await redraw(node);
+  };
+  await walk(plan);
   return counts;
 }
 

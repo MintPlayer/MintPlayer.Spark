@@ -6,6 +6,7 @@ import {
   draftEntity,
   EditHistory,
   HandleSeed,
+  headWithSeed,
   ownersOf,
   PartialDocument,
   Viewport,
@@ -13,27 +14,46 @@ import {
   type CadDocument,
   type CadRecords,
   type Command,
+  type ContentHead,
+  type Entity,
   type Operation,
+  type RecordObject,
 } from '@mintplayer/mercator-cad';
 import {
+  BlockBoxes,
   ByteCache,
   CellSceneBuilder,
   DrawContext,
+  EditSaves,
   GlyphAtlas,
+  RasterDrawer,
+  RasterEncoder,
   cellKey,
+  importMeasure,
   layerStatesOf,
   layoutTabsOf,
   namedViewsOf,
   opfsDirectory,
+  planRasters,
   pointSymbolOf,
+  premultiply,
+  rasterMargin,
   readCellRecords,
+  redrawRasters,
+  staleRasters,
   viewportViewOf,
+  type CellNode,
   type CellRecords,
   type LayoutTab,
+  type RasterCell,
+  type RasterImages,
+  type RemoteSave,
+  type SavedChange,
   type Tile,
   type ViewportView,
 } from '@mintplayer/mercator-render';
 import { EntityGeometry, packSnaps, type PackedSnaps } from '@mintplayer/mercator-snap';
+import { IMPORT_RASTERS } from '../import/import.protocol';
 import type { DrawingIndex, OpenedLayout, ViewBatchStats, ViewRequest, ViewResponse } from './view.protocol';
 import { VIEW_CACHE_DIRECTORY } from './view.protocol';
 
@@ -73,6 +93,17 @@ interface Opened {
   /** The session's commands (D12), and the handles new objects take, from the header's HANDSEED (§5.33). */
   history: EditHistory;
   seed: HandleSeed;
+  /** What is not saved yet, and the cells' numbers a save states (§5.36); the head's own members, as stored. */
+  saves: EditSaves;
+  contentHead: ContentHead;
+  /** The layouts' block records, by handle. */
+  layoutOwners: string[];
+  /** Each cell's content version, by its server name: the index's, moved by the saves since (§5.36). */
+  cellVersions: Map<string, number>;
+  /** The blocks' records: a raster drawn again after a save loads them, as the import's batches do. */
+  blockRecords: CellRecords;
+  /** The redraws after the saves, one after another. */
+  redraws: Promise<void>;
 }
 
 let current: Opened | null = null;
@@ -177,11 +208,20 @@ async function open(key: string, useCache: boolean): Promise<void> {
       layout.cells.push({ node: nodeOf(cell.cell), primitives: cell.primitives, box: cell.box });
     }
   }
+  // A raster older than its cells is not shown, nor taken as stored: its cells draw instead, and the next redraw of its
+  // layout draws it again (§5.36).
+  const stale = new Map<string, Set<string>>();
+  for (const layout of opened) {
+    const ownRasters = index.rasters.filter((raster) => raster.raster.split(':')[0] === layout.owner);
+    const ownCells = (layoutCells.get(layout.owner) ?? []).map((cell) => ({ node: nodeOf(cell.cell), primitives: cell.primitives, box: cell.box, version: cell.version }));
+    stale.set(layout.owner, staleRasters(ownCells, ownRasters.map((raster) => ({ node: nodeOf(raster.raster), version: raster.version }))));
+  }
   const rasters: Opened['rasters'] = new Map();
   for (const raster of index.rasters) {
     const layout = byOwner.get(raster.raster.split(':')[0]);
     if (layout === undefined) continue;
     const key = cellKey(nodeOf(raster.raster));
+    if (stale.get(layout.owner)!.has(key)) continue;
     layout.rasters.push(key);
     rasters.set(`${layout.owner}/${key}`, { name: raster.raster, version: raster.version, type: raster.type });
   }
@@ -216,6 +256,15 @@ async function open(key: string, useCache: boolean): Promise<void> {
     cache,
     history: new EditHistory(),
     seed: new HandleSeed(document.header.handleSeed),
+    saves: new EditSaves(
+      { version: index.version, cells: index.cells.map((c) => ({ cell: c.cell, entities: c.entities, primitives: c.primitives, box: c.box })) },
+      document.header.handleSeed,
+    ),
+    contentHead: index.head,
+    layoutOwners: opened.map((layout) => layout.owner),
+    cellVersions: new Map(index.cells.map((cell) => [cell.cell, cell.version])),
+    blockRecords,
+    redraws: Promise.resolve(),
   };
   atlasPosted = 0;
   post(
@@ -366,7 +415,9 @@ function edit(view: Opened, request: Extract<ViewRequest, { type: 'draw' | 'undo
     const { document } = view.builder.entities([]);
     const owner = document.blockRecords.entries().find((record) => record.handle.toString(16).toUpperCase() === request.owner);
     if (owner === undefined) throw new Error(`The drawing has no block record ${request.owner}.`);
-    command = addEntitiesCommand(request.name, request.drafts.map(draftEntity), owner, currentLayer(document), view.seed);
+    const entities = request.drafts.map(draftEntity);
+    command = addEntitiesCommand(request.name, entities, owner, currentLayer(document), view.seed);
+    placeNew(view, request.owner, document, entities, command.operations);
     view.history.record(command);
     operations = command.operations;
   } else if (request.type === 'undo') {
@@ -377,7 +428,13 @@ function edit(view: Opened, request: Extract<ViewRequest, { type: 'draw' | 'undo
     operations = command?.operations ?? [];
   }
   view.builder.apply(operations);
-  const layers = (command === null ? [] : ownersOf(command)).map((owner) => {
+  view.saves.note(operations, view.seed.value);
+  postEdited(view, command === null ? [] : ownersOf(command), started);
+}
+
+/** Each changed layout's edit layer again (its tiles and snaps), with the history and whether edits wait (§5.33, §5.36). */
+function postEdited(view: Opened, owners: readonly string[], started: number): void {
+  const layers = owners.map((owner) => {
     const { tiles } = view.builder.buildEdits(owner);
     const { document, entities } = view.builder.editEntities(owner);
     return { owner, tiles, snaps: packSnaps(geometryOf(document), entities) };
@@ -388,7 +445,184 @@ function edit(view: Opened, request: Extract<ViewRequest, { type: 'draw' | 'undo
     for (const tile of layer.tiles) for (const buffer of buffersOf(tile)) transfer.add(buffer);
     for (const buffer of buffersOfSnaps(layer.snaps)) transfer.add(buffer);
   }
-  post({ type: 'edited', layers, history: view.history.names, ms: Math.round(performance.now() - started) }, [...transfer]);
+  post({ type: 'edited', layers, history: view.history.names, unsaved: view.saves.unsaved, ms: Math.round(performance.now() - started) }, [...transfer]);
+}
+
+/**
+ * Where a command's new entities are saved (§5.36): each one's cell, placed by its box as the import's tree would, with
+ * what it draws; the records that travel with it go to its cell. The measure is the import's (`importMeasure`).
+ */
+function placeNew(view: Opened, owner: string, document: CadDocument, entities: readonly Entity[], operations: readonly Operation[]): void {
+  const context = measureContextOf(document);
+  const byHandle = new Map(entities.map((entity) => [entity.handle.toString(16).toUpperCase(), entity]));
+  let cell: string | null = null;
+  for (const operation of operations) {
+    const entity = byHandle.get(operation.handle);
+    if (entity !== undefined) {
+      const { box, primitives } = importMeasure(entity, context, new BlockBoxes(), []);
+      cell = view.saves.cellFor(owner, box);
+      view.saves.placed(operation.handle, { cell, entity: true, primitives, box });
+    } else {
+      if (cell === null) throw new Error(`The record ${operation.handle} comes before its entity.`);
+      view.saves.placed(operation.handle, { cell, entity: false, primitives: 0, box: null });
+    }
+  }
+}
+
+/** The context entities are measured in for a save: one per document the builder opens. */
+let measureContext: { document: unknown; context: DrawContext } | null = null;
+
+function measureContextOf(document: CadDocument): DrawContext {
+  if (measureContext === null || measureContext.document !== document) measureContext = { document, context: new DrawContext(document) };
+  return measureContext.context;
+}
+
+/** The next save's batch (§5.36): the head goes with it when the session took new handles. */
+function takeSave(view: Opened): void {
+  const batch = view.saves.take((seed) => headWithSeed(view.contentHead, seed));
+  post({ type: 'save', batch, unsaved: view.saves.unsaved });
+}
+
+/**
+ * Another tab's save, from the live channel (§5.36): its records go into the edit layer outside the history, its
+ * numbers and version into the saves, its handle seed into this tab's.
+ */
+function applyRemote(view: Opened, save: RemoteSave): void {
+  const started = performance.now();
+  const operations: Operation[] = [];
+  for (const op of save.ops) {
+    if (op.op === 'head') {
+      const header = (op.value as { document?: { header?: { handleSeed?: unknown } } }).document?.header;
+      if (typeof header?.handleSeed === 'number') view.seed.raise(header.handleSeed);
+      continue;
+    }
+    operations.push(op.op === 'upsert' ? { op: 'put', handle: op.handle, record: op.value as RecordObject } : { op: 'remove', handle: op.handle });
+  }
+  view.builder.apply(operations);
+  view.saves.remote(save);
+  for (const op of save.ops) if (op.op !== 'head' && op.cell !== null) view.cellVersions.set(op.cell, save.version);
+  for (const cell of save.cells) view.cellVersions.set(cell.cell, save.version);
+  // A removal names no owner: with one, every layout's edit layer is drawn again (a drawing has a few).
+  const owners = operations.some((op) => op.op === 'remove') ? view.layoutOwners : ownersOf({ name: '', operations, inverses: [] });
+  postEdited(view, owners, started);
+}
+
+/** A save went through (§5.36): its cells take its version, and the rasters over it are drawn again, after any before. */
+function savedChange(view: Opened, version: number, token: string | null): void {
+  const change = view.saves.saved(version);
+  if (change === null) return;
+  for (const cell of change.cells) view.cellVersions.set(cell, change.version);
+  view.redraws = view.redraws
+    .then(() => redrawAfter(view, change, token))
+    .catch((failure: unknown) => post({ type: 'rasters', owner: '', stored: [], removed: [], error: failure instanceof Error ? failure.message : String(failure) }));
+}
+
+/** A cell's records as the server has them now: its cache name carries its version, so a saved cell is fetched again. */
+async function cellRecordsOf(view: Opened, name: string): Promise<CellRecords> {
+  const { bytes } = await fetchBytes(
+    view.cache,
+    cacheName(view.key, view.generation, name, view.cellVersions.get(name) ?? 0),
+    `/api/mercator/drawings/${encodeURIComponent(view.key)}/cells/${view.generation}/${encodeURIComponent(name)}`,
+    'application/gzip',
+  );
+  return readCellRecords(bytes);
+}
+
+/**
+ * Draws the rasters over a save again (D33, §5.36), layout by layout: the plan of its cells after the save, the rasters
+ * it had, and the boxes of what the save added or removed (`redrawRasters`). A raster drawn from the vectors loads the
+ * head, the blocks and its cells, as the import's batches do; a composed one takes its clean children as stored. Each is
+ * uploaded at the save's version, and the page told what changed. A failure stops the layout's redraw: what it did not
+ * store stays as it was, and the open's rule keeps a raster older than its cells from showing.
+ */
+async function redrawAfter(view: Opened, change: SavedChange, token: string | null): Promise<void> {
+  if (change.boxes.length === 0) return;
+  const owners = view.layoutOwners.filter((owner) => change.cells.some((cell) => cell.startsWith(`${owner}:`)));
+  if (owners.length === 0) return;
+  const limits = { t: IMPORT_RASTERS.t, r: IMPORT_RASTERS.r, b: IMPORT_RASTERS.b, margin: rasterMargin() };
+  const url = `/api/mercator/drawings/${encodeURIComponent(view.key)}/rasters/${view.generation}`;
+  const headers = token === null ? {} : { 'X-XSRF-TOKEN': token };
+  const drawer = new RasterDrawer();
+  const encoder = new RasterEncoder();
+  try {
+    for (const owner of owners) {
+      const numbers = view.saves.cellsOf(owner);
+      const cells: RasterCell[] = numbers.map((n) => ({ node: nodeOf(n.cell), primitives: n.primitives, box: n.box }));
+      const plan = planRasters(cells, limits);
+      const prefix = `${owner}/`;
+      const before = new Set([...view.rasters.keys()].filter((key) => key.startsWith(prefix)).map((key) => key.slice(prefix.length)));
+      const nameOf = (node: CellNode) => `${owner}:${node.level}:${node.ix}:${node.iy}`;
+      const stored: string[] = [];
+      const removed: string[] = [];
+      let error: string | null = null;
+      try {
+        await redrawRasters(plan, before, change.boxes, limits, {
+          draw: async (node) => {
+            const partial = PartialDocument.open(view.head);
+            partial.load(view.blockRecords);
+            for (const records of await Promise.all(node.cells.map((i) => cellRecordsOf(view, numbers[i].cell)))) partial.load(records);
+            const record = partial.document.blockRecords.entries().find((r) => r.handle === parseInt(owner, 16));
+            if (!(record instanceof BlockRecord)) throw new Error(`The layout ${owner} is not in the head.`);
+            drawer.setEntities(partial.document, record.entities);
+            return drawer.draw(node.node);
+          },
+          load: async (node) => {
+            const raster = view.rasters.get(prefix + cellKey(node.node));
+            if (raster === undefined) return null;
+            try {
+              const image = async (image: 'colour' | 'layer', short: string) => {
+                const { bytes } = await fetchBytes(
+                  view.cache,
+                  cacheName(view.key, view.generation, `${short}${raster.name}`, raster.version),
+                  `${url}/${encodeURIComponent(raster.name)}/${image}`,
+                  raster.type,
+                );
+                return encoder.decode(new Blob([bytes], { type: raster.type }));
+              };
+              const [colour, layer] = await Promise.all([image('colour', 'r_'), image('layer', 'l_')]);
+              // As drawn: the colours premultiplied, the layer ids byte for byte.
+              return { colour: premultiply(colour), layer: new Uint8Array(layer.buffer, layer.byteOffset, layer.length) } satisfies RasterImages;
+            } catch {
+              return null;
+            }
+          },
+          store: async (node, images) => {
+            const key = cellKey(node.node);
+            const name = nameOf(node.node);
+            const encoded = await encoder.encode(images);
+            const type = encoded.colour.type;
+            const query = `version=${change.version}&count=${node.count}&colourBytes=${encoded.colour.size}`;
+            const response = await fetch(`${url}/${encodeURIComponent(name)}?${query}`, {
+              method: 'PUT',
+              headers: { 'Content-Type': type, ...headers },
+              body: new Blob([encoded.colour, encoded.layer], { type }),
+            });
+            if (!response.ok) {
+              // Not stored: the server's raster is older than its cells now, so it is not shown.
+              view.rasters.delete(prefix + key);
+              removed.push(key);
+              throw new HttpStatusError(`The raster ${name} answered ${response.status}.`, response.status);
+            }
+            view.rasters.set(prefix + key, { name, version: change.version, type });
+            stored.push(key);
+          },
+          remove: async (node) => {
+            const key = cellKey(node);
+            const name = nameOf(node);
+            const response = await fetch(`${url}/${encodeURIComponent(name)}?version=${change.version}`, { method: 'DELETE', headers });
+            view.rasters.delete(prefix + key);
+            removed.push(key);
+            if (!response.ok) throw new HttpStatusError(`The raster ${name} answered ${response.status}.`, response.status);
+          },
+        });
+      } catch (failure) {
+        error = failure instanceof Error ? failure.message : String(failure);
+      }
+      post({ type: 'rasters', owner, stored, removed, error });
+    }
+  } finally {
+    drawer.dispose();
+  }
 }
 
 /**
@@ -486,13 +720,21 @@ addEventListener('message', async ({ data }: MessageEvent<ViewRequest>) => {
     }
     return;
   }
-  if (data.type === 'draw' || data.type === 'undo' || data.type === 'redo') {
+  if (data.type === 'draw' || data.type === 'undo' || data.type === 'redo' || data.type === 'remote') {
     if (current === null) return;
     try {
-      edit(current, data);
+      if (data.type === 'remote') applyRemote(current, data.save);
+      else edit(current, data);
     } catch (error) {
       post({ type: 'failed', message: error instanceof Error ? error.message : String(error), fatal: false, throttled: false });
     }
+    return;
+  }
+  if (data.type === 'save' || data.type === 'saved' || data.type === 'saveFailed') {
+    if (current === null) return;
+    if (data.type === 'saved') savedChange(current, data.version, data.token);
+    else if (data.type === 'saveFailed') current.saves.failed();
+    else takeSave(current);
     return;
   }
   if (data.type === 'viewports') {
