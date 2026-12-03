@@ -6012,6 +6012,18 @@ Draw/Modify/Navigate panes".
     for 4.000 m.
   - A user saw the same thing: a drawing fitted to a canvas taller than the one it ended in.
   - The fits (`fit`) now set the view without ending the opening fit. While it lasts, a resize fits again.
+- **The bars keep their size as their content comes and goes.** Below the dock and above the drawing, a bar that gains
+  a row takes it from the canvas, and the drawing moves under the cursor.
+  - CI found it after the status bar left the dock: 7 Mercator E2E tests failed (run 47184190357, E2E 2/2). Each test
+    reads the canvas once, then aims at the drawing. Aiming showed the cursor's coordinates. On a status bar that
+    wraps, they added a row, so the canvas shrank between the aim and the click. The readings were 16.272 m for
+    16.000 m and 4.988 m for 4.000 m, and in the viewer test no snap marker showed on any of the three screens.
+  - The coordinates' cells keep their place while the cursor is off the drawing, each as wide as a metric value; only
+    ETRS89's degrees are wider. The second CRS's ≈ mark keeps its place when the transformation is exact.
+  - The save status in the toolbar keeps its place until the lease is ours, at a fixed width. A longer message shows
+    in full in its tooltip.
+  - The viewer test's check that every toolbar control is on screen still looked for the bar over the canvas. It now
+    looks in the toolbar's pane.
 - **A docked bar keeps its content's height,** as a CAD program's toolbars do, and the drawing takes the rest of the
   height.
   - The dock sizes a split by weights. It gives them to the splitter as pixels only when the dock's own DOM changes,

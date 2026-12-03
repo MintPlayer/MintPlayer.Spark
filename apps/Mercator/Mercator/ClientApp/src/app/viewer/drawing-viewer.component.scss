@@ -299,8 +299,14 @@ canvas.loupe {
   color: inherit;
 }
 
+/*
+ * As wide empty as with a metric value (`X 152 345.678 m`): the status bar keeps its rows as the cursor comes and goes
+ * (§5.51). Only ETRS89's degrees are wider.
+ */
 .coordinate {
-  min-width: 13ch;
+  flex: 0 0 auto;
+  min-width: 16ch;
+  white-space: nowrap;
   text-align: right;
   font-variant-numeric: tabular-nums;
 }
@@ -313,6 +319,10 @@ canvas.loupe {
 .approximate {
   cursor: help;
   color: #fc6;
+
+  &.exact {
+    visibility: hidden;
+  }
 }
 
 /* The zoom window while it is dragged (§5.22). */
@@ -330,8 +340,15 @@ canvas.loupe {
   opacity: 0.6;
 }
 
-/* The saves' status beside the drawing's name (§5.36). */
+/*
+ * The saves' status beside the drawing's name (§5.36), as wide whatever it says: the toolbar keeps its rows (§5.51). A
+ * longer message shows in full in its tooltip.
+ */
 .save-status {
+  flex: 0 0 8rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
   opacity: 0.75;
   margin-right: 0.5rem;
 }

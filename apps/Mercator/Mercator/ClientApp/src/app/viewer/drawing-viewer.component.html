@@ -141,9 +141,16 @@
     }
     @case ('ready') {
       <span class="name" data-viewer-status="ready">{{ name() }}</span>
-      @if (editable() && editSession.lease() === 'editing') {
-        <!-- The saves (§5.36): saved, waiting, on their way, failed (tried again), or a conflict. -->
-        <span class="save-status" [attr.data-viewer-save]="editSession.save()">{{ saveLabels[editSession.save()] | t }}</span>
+      @if (editable()) {
+        <!-- The saves (§5.36): saved, waiting, on their way, failed (tried again), or a conflict. Its place is kept, empty
+             until the lease is ours, and its width fixed: the toolbar keeps its rows as the saves come and go (§5.51). -->
+        @let editing = editSession.lease() === 'editing';
+        <span
+          class="save-status"
+          [title]="editing ? (saveLabels[editSession.save()] | t) : ''"
+          [attr.data-viewer-save]="editing ? editSession.save() : null"
+          >{{ editing ? (saveLabels[editSession.save()] | t) : '' }}</span
+        >
       }
       <!-- The drawing's tools as the tool windows' buttons (owner, §5.51): an icon each, named by its tooltip; a mode
            that is on, or a running tool, in a blue frame. A button with a menu has a corner mark. -->
@@ -417,6 +424,11 @@
         @for (row of at.own; track row.label) {
           <span class="coordinate" [attr.data-coordinate]="row.label"><span class="axis">{{ row.label }}</span>{{ row.value }}</span>
         }
+      } @else {
+        <!-- The cells keep their place while the cursor is off the drawing, each as wide as when it shows a value: the
+             bar keeps its rows as the cursor comes and goes, so the canvas above it does not move (§5.51). -->
+        <span class="coordinate"></span>
+        <span class="coordinate"></span>
       }
       @if (!inPaper() && secondChoices().length > 0) {
         <button type="button" [color]="colors.secondary" [title]="'app.secondCrs' | t" data-viewer-second-crs>
@@ -429,12 +441,21 @@
           </bs-dropdown-menu>
         </button>
         @if (coordinates()?.second; as second) {
-          @if (second.approximate) {
-            <span class="approximate" [title]="'app.coordinateApproximate' | t" data-viewer-approximate>≈</span>
-          }
+          <!-- The mark keeps its place when the transformation is exact, as the cells do (above). -->
+          <span
+            class="approximate"
+            [class.exact]="!second.approximate"
+            [title]="second.approximate ? ('app.coordinateApproximate' | t) : ''"
+            [attr.data-viewer-approximate]="second.approximate ? '' : null"
+            >≈</span
+          >
           @for (row of second.rows; track row.label) {
             <span class="coordinate" [attr.data-second-coordinate]="row.label"><span class="axis">{{ row.label }}</span>{{ row.value }}</span>
           }
+        } @else if (secondName()) {
+          <span class="approximate exact">≈</span>
+          <span class="coordinate"></span>
+          <span class="coordinate"></span>
         }
         @if (gridCredited()) {
           <a class="credit" href="/about" target="_blank" rel="noopener" title="CC BY 4.0" data-viewer-grid-credit>{{ 'app.gridCredit' | t }}</a>
