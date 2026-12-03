@@ -12,6 +12,7 @@ import {
   type Polyline,
   type Segment,
 } from './curves';
+import { BoxGrid, segmentBox } from './box-index';
 import { add, angleOf, distance, dot, lineIntersection, normalize, normalizeAngle, perp, scale, sub, TAU, type Vec2 } from './geometry';
 import { intersectSegments } from './intersect';
 
@@ -25,7 +26,14 @@ export type OffsetJoin = 'round' | 'sharp';
 export interface OffsetOptions {
   readonly join?: OffsetJoin;
   readonly tolerance?: number;
+  /**
+   * From how many path pieces on the searches go through a box index instead of comparing every pair (default 64).
+   * `Infinity` forces the quadratic search, which the tests compare the index against.
+   */
+  readonly boxIndexFrom?: number;
 }
+
+const BOX_INDEX_FROM = 64;
 
 /** A stretch of the offset path, and where it came from: raw segment `source` from `t0` to `t1`, or -1 for a join. */
 interface Piece {
@@ -48,8 +56,8 @@ interface Piece {
  *    polyline's ends);
  * 4. every slice between cuts that comes closer to the polyline than `offset` dropped;
  * 5. the rest stitched end to start.
- * The self-intersection search compares every pair: quadratic, fine for a drawn polyline, not for a contour line of
- * 10⁵ vertices (that needs the snap index's boxes first).
+ * The self-intersection search and the distance check go through a box grid (`BoxGrid`), so a contour line of 10⁵
+ * vertices offsets in seconds, not hours (M12, PRD §5.45); a short path compares every pair, as before.
  */
 export function offsetPolyline(polyline: Polyline, offset: number, options: OffsetOptions = {}): Polyline[] {
   const tolerance = options.tolerance ?? GEOMETRY_TOLERANCE;
@@ -60,12 +68,12 @@ export function offsetPolyline(polyline: Polyline, offset: number, options: Offs
 
   const raw = source.map((s) => rawOffset(s, offset, tolerance));
   const path = joined(source, raw, closed, offset, options.join ?? 'round', tolerance);
-  const pieces = cutAtCrossings(path, closed, source, offset, tolerance);
+  const indexFrom = options.boxIndexFrom ?? BOX_INDEX_FROM;
+  const pieces = cutAtCrossings(path, closed, source, offset, tolerance, indexFrom);
   const slices = sliced(pieces, closed);
   const limit = Math.abs(offset) - tolerance;
-  const kept = slices.filter((slice) =>
-    slice.every((piece) => nearest(source, pointAt(piece.segment, 0.5)) >= limit),
-  );
+  const closeTo = source.length >= indexFrom ? nearSource(source, limit) : (p: Vec2) => nearest(source, p) < limit;
+  const kept = slices.filter((slice) => slice.every((piece) => !closeTo(pointAt(piece.segment, 0.5))));
   return stitched(kept, closed, raw, tolerance * 10).map((chain) => polylineOf(chain.segments, chain.closed));
 }
 
@@ -136,7 +144,14 @@ function roundJoin(from: Vec2, to: Vec2, vertex: Vec2, offset: number, tolerance
 }
 
 /** The path split at every point where it crosses itself, each piece marked where the path is cut. */
-function cutAtCrossings(path: Piece[], closed: boolean, source: Segment[], offset: number, tolerance: number): Piece[] {
+function cutAtCrossings(
+  path: Piece[],
+  closed: boolean,
+  source: Segment[],
+  offset: number,
+  tolerance: number,
+  indexFrom: number,
+): Piece[] {
   const m = path.length;
   const lengths = path.map((p) => segmentLength(p.segment));
   const splits: number[][] = path.map(() => []);
@@ -154,20 +169,26 @@ function cutAtCrossings(path: Piece[], closed: boolean, source: Segment[], offse
     return (j === i + 1 && atEndOfI) || (closed && i === 0 && j === m - 1 && atEndOfJ);
   };
 
-  for (let i = 0; i < m; i++) {
-    for (let j = i + 1; j < m; j++) {
-      const found = intersectSegments(path[i].segment, path[j].segment, tolerance);
-      for (const c of found.points) {
-        if (shared(i, j, c.t1, c.t2)) continue;
-        record(i, c.t1);
-        record(j, c.t2);
-      }
-      for (const o of found.overlaps) {
-        record(i, o.t1[0]);
-        record(i, o.t1[1]);
-        record(j, o.t2[0]);
-        record(j, o.t2[1]);
-      }
+  const compare = (i: number, j: number) => {
+    const found = intersectSegments(path[i].segment, path[j].segment, tolerance);
+    for (const c of found.points) {
+      if (shared(i, j, c.t1, c.t2)) continue;
+      record(i, c.t1);
+      record(j, c.t2);
+    }
+    for (const o of found.overlaps) {
+      record(i, o.t1[0]);
+      record(i, o.t1[1]);
+      record(j, o.t2[0]);
+      record(j, o.t2[1]);
+    }
+  };
+  if (m >= indexFrom) {
+    // Only segments whose boxes (a tolerance apart at most) touch can cross.
+    new BoxGrid(path.map((p) => segmentBox(p.segment)), tolerance).pairs(compare);
+  } else {
+    for (let i = 0; i < m; i++) {
+      for (let j = i + 1; j < m; j++) compare(i, j);
     }
   }
   if (!closed) {
@@ -238,6 +259,18 @@ function nearest(source: Segment[], p: Vec2): number {
   let best = Infinity;
   for (const s of source) best = Math.min(best, distanceToSegment(s, p));
   return best;
+}
+
+/** Whether a point is nearer than `limit` to the polyline, asking only the segments whose boxes reach it. */
+function nearSource(source: Segment[], limit: number): (p: Vec2) => boolean {
+  const grid = new BoxGrid(source.map(segmentBox), limit);
+  return (p) => {
+    let near = false;
+    grid.query([p[0], p[1], p[0], p[1]], (i) => {
+      if (!near && distanceToSegment(source[i], p) < limit) near = true;
+    });
+    return near;
+  };
 }
 
 /** The kept slices joined end to start into chains, a piece and its neighbour from one raw segment merged again. */

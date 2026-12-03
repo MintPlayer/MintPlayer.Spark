@@ -6,6 +6,7 @@ import { packSnaps, SnapCellSet } from './cell-snaps';
 import { CommandSession, type CommandHost } from './command-session';
 import type { MeasureContext } from './measure-tool';
 import { EntityGeometry } from './primitives';
+import { SelectionSet } from './selection';
 import { DEFAULT_INPUT, type InputContext, type InputSettings } from './tracking';
 
 // A cell with one line from (0, 0) to (100, 0).
@@ -46,6 +47,38 @@ function twoPoints() {
   );
   return { session, got };
 }
+
+describe('ALL at a select prompt (PRD §5.45)', () => {
+  it('asks the page to select everything drawn, and the prompt stays until Enter', async () => {
+    let asked = 0;
+    const selection = new SelectionSet();
+    const h = { ...host(), selection, selectAll: () => (asked++, selection.apply([{ handle: '1', cell: 0 }], 'add'), 1) } as unknown as CommandHost;
+    let got: unknown = null;
+    const session = new CommandSession('test', async (io) => {
+      got = await io.select({ prompt: 'selectObjects' });
+    }, h);
+    await settle();
+    expect(session.type('all', angle)).toBe(true);
+    expect(asked).toBe(1);
+    expect(session.request?.kind).toBe('select');
+    expect(session.enter()).toBe(true);
+    await settle();
+    expect(got).toEqual([{ handle: '1', cell: 0 }]);
+  });
+
+  it('is not taken at a source prompt, nor without a page that can', async () => {
+    const selection = new SelectionSet();
+    let asked = 0;
+    const h = { ...host(), selection, selectAll: () => (asked++, 0) } as unknown as CommandHost;
+    const single = new CommandSession('test', async (io) => void (await io.select({ prompt: 'source', single: true })), h);
+    await settle();
+    expect(single.type('ALL', angle)).toBe(false);
+    expect(asked).toBe(0);
+    const bare = new CommandSession('test', async (io) => void (await io.select({ prompt: 'selectObjects' })), { ...host(), selection } as unknown as CommandHost);
+    await settle();
+    expect(bare.type('ALL', angle)).toBe(false);
+  });
+});
 
 describe('the session\'s drafting aids (PRD §5.39)', () => {
   it('runs ortho from the previous point', async () => {

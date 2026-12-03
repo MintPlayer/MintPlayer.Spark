@@ -77,6 +77,8 @@ export type ViewRequest =
   | { type: 'saveFailed' }
   /** Another tab's save, from the live channel: applied to the edit layer, outside the history (§5.36). */
   | { type: 'remote'; save: RemoteSave }
+  /** Another tab stored a raster (§5.45): a raster this tab shows at an older version is fetched again. */
+  | { type: 'rasterStored'; name: string; version: number }
   /**
    * Exports the saved drawing as a DWG or DXF (§5.43). With a `handle` (the file the page's save picker made) the worker
    * writes the file as it goes; without one it answers with the whole file as a Blob.

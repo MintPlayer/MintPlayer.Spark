@@ -1100,6 +1100,7 @@ export class DrawingViewerComponent {
       outlines: (entities) => this.outlines(entities),
       edgesNear: (entity) => this.edgesNear(entity),
       quickSelect: (request) => this.quickSelect(request),
+      selectAll: () => this.selectAll(),
       selection: this.selection,
       undo: () => this.undo(),
       changed: () => this.commandChanged(session),
@@ -1362,6 +1363,12 @@ export class DrawingViewerComponent {
       return;
     }
     if (typesItself(e.target)) return;
+    // Select All (§5.45), as in AutoCAD; at a command's own prompt the line takes ALL.
+    if (key === 'a' && !e.shiftKey && this.tool === undefined && !this.windowArmed()) {
+      e.preventDefault();
+      this.selectAll();
+      return;
+    }
     if (key === 'z' && !e.shiftKey) {
       e.preventDefault();
       this.undo();
@@ -1372,6 +1379,13 @@ export class DrawingViewerComponent {
       e.preventDefault();
       this.toggleGroupSelection();
     }
+  }
+
+  /** Select All (§5.45): everything drawn as vectors in the open layout; the command line says how many. */
+  private selectAll(): number {
+    const found = this.selection.all(this.measureContext());
+    this.log(found > 0 ? `${found} ${this.lang.t(keyOf('message', 'quickSelectFound'))}` : this.lang.t(keyOf('message', 'quickSelectNone')));
+    return found;
   }
 
   private measureContext(): MeasureContext {
@@ -1810,6 +1824,7 @@ export class DrawingViewerComponent {
             saved: (version) => this.send({ type: 'saved', version, token: xsrfToken() }),
             saveFailed: () => this.send({ type: 'saveFailed' }),
             remote: (save) => this.send({ type: 'remote', save }),
+            rasterStored: (name, version) => this.send({ type: 'rasterStored', name, version }),
           });
         }
         return;

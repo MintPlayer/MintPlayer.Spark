@@ -574,6 +574,7 @@ public sealed partial class DrawingService
         }
         drawing.ContentBytes = content.Bytes;
         await session.SaveChangesAsync(ct);
+        channels.PublishRaster(key, raster, version);
         return TypedResults.Ok(new { version, usage = Usage(drawing, otherDrawings + content.Bytes) });
     }
 

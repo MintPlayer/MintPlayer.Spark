@@ -165,6 +165,23 @@ describe('selection (§5.37)', () => {
     expect(changes).toBe(1);
   });
 
+  it('selects all: every entity of the cells drawn as vectors and the edit layer, and not those on a hidden layer (M12)', () => {
+    const context = { radius: 0.5, snaps: set, drawn, edits: '1F' };
+    const selection = new SelectionSet();
+    expect(selection.all(context)).toBe(8);
+    expect([...selection.handles].sort()).toEqual(['1', '2', '3', '4', '5', '6', '7', '8']);
+    // Not drawn as vectors: not there.
+    const some = new SelectionSet();
+    expect(some.all({ ...context, drawn: [0] })).toBe(7);
+    expect(some.handles.has('7')).toBe(false);
+    // A hidden layer's entity is not selected; Shift (remove) takes everything out again.
+    const visible = new SelectionSet();
+    expect(visible.all({ ...context, hidden: layerFilter(states({ 1: { on: false } })) })).toBe(7);
+    expect(visible.handles.has('6')).toBe(false);
+    visible.all(context, true);
+    expect(visible.size).toBe(0);
+  });
+
   it('opens a window with a click on nothing, and closes it with the next click, as AutoCAD\'s implied windowing', () => {
     const context = { radius: 0.5, snaps: set, drawn, edits: '1F' };
     const selection = new SelectionSet();

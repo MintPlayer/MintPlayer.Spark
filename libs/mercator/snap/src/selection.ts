@@ -94,6 +94,19 @@ export class SelectionSet {
   }
 
   /**
+   * Select All (§5.45): every entity of the cells drawn as vectors and of the edit layer, as a window over the whole
+   * plane selects them; out again with `remove`. How many it found. A drawing larger than the view therefore selects
+   * what is drawn.
+   */
+  all(context: MeasureContext, remove = false): number {
+    const everything: Box = [-Number.MAX_VALUE, -Number.MAX_VALUE, Number.MAX_VALUE, Number.MAX_VALUE];
+    const found = context.snaps.select(everything, false, context.drawn, context.hidden, context.edits);
+    this.open = null;
+    if (found.length > 0) this.change(found, remove);
+    return found.length;
+  }
+
+  /**
    * A quick select's result (§5.38): it replaces the selection, joins it, or is taken out of it. An open window is
    * let go.
    */

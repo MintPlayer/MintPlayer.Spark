@@ -246,6 +246,8 @@ export interface CommandHost {
   edgesNear?(entity: SelectedEntity): readonly Segment[];
   /** Quick select (§5.38): the page asks the worker, changes its selection, and says how many it found; 0 without it. */
   quickSelect?(request: QuickSelectRequest): Promise<number>;
+  /** `ALL` at a select prompt (§5.45): the page selects every entity drawn as a vector, and says how many; none without it. */
+  selectAll?(): number;
   undo(): void;
   changed(): void;
   last: DraftEnd | null;
@@ -469,6 +471,12 @@ export class CommandSession {
     const option = request.options?.find((o) => o.alias.toUpperCase() === upper || o.key.toUpperCase() === upper);
     if (option !== undefined) {
       this.respond(request.kind === 'choice' ? option.key : { option: option.key });
+      return true;
+    }
+    // ALL at a select prompt: everything drawn; the prompt stays, so a window or a click can still take some out.
+    if (request.kind === 'select' && request.single !== true && upper === 'ALL' && this.host.selectAll !== undefined) {
+      this.host.selectAll();
+      this.host.changed();
       return true;
     }
     // A snap named (END, MID, ...) applies to the point that follows (§5.39), at a prompt for a point or a length.

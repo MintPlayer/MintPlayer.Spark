@@ -109,7 +109,23 @@ export class ByteCache {
     this.total += bytes.byteLength - (this.files.get(name) ?? 0);
     this.files.delete(name);
     this.files.set(name, bytes.byteLength);
+    // A save's new version of a cell is a new name; the old one is never asked for again (M12, §5.45).
+    await this.removeOlderVersions(name);
     await this.trim();
+  }
+
+  /** Removes the files of the same item (a name up to its last `~`) whose version, the number after it, is lower. */
+  private async removeOlderVersions(name: string): Promise<void> {
+    const at = name.lastIndexOf('~');
+    const version = at < 0 ? NaN : Number(name.slice(at + 1));
+    if (!Number.isInteger(version)) return;
+    const item = name.slice(0, at + 1);
+    await this.removeWhere((other) => {
+      if (other === name || !other.startsWith(item)) return false;
+      const older = other.slice(item.length);
+      // A longer rest is another item whose name begins with this one's.
+      return /^\d+$/.test(older) && Number(older) < version;
+    });
   }
 
   /** Removes every file a test picks: a drawing's other generations, say. */

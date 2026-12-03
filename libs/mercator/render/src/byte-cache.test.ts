@@ -48,6 +48,23 @@ describe('the viewer\'s cache (D33, PRD §5.17)', () => {
     expect(cache.bytes).toBe(200);
   });
 
+  it('drops the older versions of an item when a newer one is stored (M12, §5.45)', async () => {
+    const { dir, names } = directory();
+    const cache = await ByteCache.open(dir, 1000);
+    await cache.put('k~g~5~2', new ArrayBuffer(10));
+    await cache.put('k~g~5~3', new ArrayBuffer(10));
+    await cache.put('k~g~50~1', new ArrayBuffer(10));
+    await cache.put('k~g~r_x~1', new ArrayBuffer(10));
+    expect(names()).toEqual(['k~g~50~1', 'k~g~5~3', 'k~g~r_x~1']);
+    await cache.put('k~g~5~10', new ArrayBuffer(10));
+    // 3 is older than 10 (numerically, not as text); item 50 and the raster are other items.
+    expect(names()).toEqual(['k~g~50~1', 'k~g~5~10', 'k~g~r_x~1']);
+    expect(cache.bytes).toBe(30);
+    // An older version stored late (a tab on an old save) does not displace the newer one.
+    await cache.put('k~g~5~4', new ArrayBuffer(10));
+    expect(names()).toEqual(['k~g~50~1', 'k~g~5~10', 'k~g~5~4', 'k~g~r_x~1']);
+  });
+
   it('removes what a test picks, and forgets a file gone from under it', async () => {
     const { dir, names } = directory([
       ['d1~g1~x', 10],

@@ -108,6 +108,29 @@ public sealed class DrawingChannels
             _ = SendAsync(listener, message);
     }
 
+    /// <summary>
+    /// Tells every socket on the drawing that a raster was stored (§5.45): <paramref name="raster"/> is now at
+    /// <paramref name="version"/>, so a tab that shows it drops its copy and fetches it again. The tab that put it
+    /// knows already and ignores the news.
+    /// </summary>
+    public void PublishRaster(string key, string raster, long version)
+    {
+        if (!drawings.TryGetValue(key, out var listeners) || listeners.IsEmpty) return;
+        using var stream = new MemoryStream();
+        using (var writer = new Utf8JsonWriter(stream))
+        {
+            writer.WriteStartObject();
+            writer.WriteString("type", "raster");
+            writer.WriteString("name", raster);
+            writer.WriteNumber("version", version);
+            writer.WriteNull("origin");
+            writer.WriteEndObject();
+        }
+        var message = stream.ToArray();
+        foreach (var listener in listeners.Values)
+            _ = SendAsync(listener, message);
+    }
+
     private static byte[] Message(long version, string? origin, string opsJson, string cellsJson, long? entityCount)
     {
         using var stream = new MemoryStream();

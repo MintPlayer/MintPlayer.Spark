@@ -1360,6 +1360,18 @@ addEventListener('message', async ({ data }: MessageEvent<ViewRequest>) => {
       .catch((error: unknown) => post({ type: 'failed', message: error instanceof Error ? error.message : String(error), fatal: false, throttled: false }));
     return;
   }
+  if (data.type === 'rasterStored') {
+    if (current === null) return;
+    // Another tab drew this raster again (§5.45): one held at an older version is fetched anew, under its new name in
+    // the cache (which drops the old version when it stores it). One not held, or held at this version, is left.
+    const owner = data.name.split(':')[0];
+    const key = cellKey(nodeOf(data.name));
+    const held = current.rasters.get(`${owner}/${key}`);
+    if (held === undefined || held.version >= data.version) return;
+    current.rasters.set(`${owner}/${key}`, { ...held, name: data.name, version: data.version });
+    post({ type: 'rasters', owner, stored: [key], removed: [], error: null });
+    return;
+  }
   if (data.type === 'grips' || data.type === 'properties' || data.type === 'quickSelect') {
     if (current === null) return;
     const view = current;

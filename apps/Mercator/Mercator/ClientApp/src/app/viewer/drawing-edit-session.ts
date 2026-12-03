@@ -19,6 +19,8 @@ export interface EditSessionHost {
   saved(version: number): void;
   saveFailed(): void;
   remote(save: RemoteSave): void;
+  /** Another tab stored a raster (§5.45). */
+  rasterStored(name: string, version: number): void;
 }
 
 /** The lease is renewed every 30 s and lasts 2 minutes (D4). */
@@ -36,7 +38,8 @@ interface LeaseAnswer {
 type LiveMessage =
   | { type: 'ops'; version: number; origin: string | null; ops: SaveOp[]; cells: CellNumbers[]; entityCount: number | null }
   | { type: 'lease'; lease: 'request' | 'released'; origin: string | null }
-  | { type: 'restored'; version: number; origin: string | null };
+  | { type: 'restored'; version: number; origin: string | null }
+  | { type: 'raster'; name: string; version: number; origin: string | null };
 
 /**
  * The antiforgery token, from the cookie Angular's `HttpClient` reads, for a request it can't send: a `keepalive` one,
@@ -297,6 +300,11 @@ export class DrawingEditSession {
   private receive(message: LiveMessage): void {
     if (message.type === 'restored') {
       this.restored.update((n) => n + 1);
+      return;
+    }
+    if (message.type === 'raster') {
+      // The tab that put it knows its version already; the worker ignores a version it holds.
+      this.host?.rasterStored(message.name, message.version);
       return;
     }
     if (message.origin === this.origin) return;
