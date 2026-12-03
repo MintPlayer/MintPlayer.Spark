@@ -3,6 +3,8 @@ import { angleOf, distance, ellipseOutline, GEOMETRY_TOLERANCE, normalize, parse
 import type { KernelOp } from './kernel-edits';
 import type { MeasureContext, MeasureCursor } from './measure-tool';
 import type { SelectedEntity, SelectionSet } from './selection';
+import type { SnapKind, SnapOptions } from './snap-index';
+import { resolveCursor, snapOverride, type ResolvedCursor } from './tracking';
 
 // Drafting commands (D30, PRD §5.34): a command is an async function that awaits its points from the page, through a
 // session the page drives like its measuring tool: the pointer hovers and picks, the command line types, Enter and
@@ -235,6 +237,8 @@ export function draftEnd(draft: Draft): DraftEnd | null {
  */
 export class CommandSession {
   snapping = true;
+  /** The one-off object snap for the next point (§5.39), typed or chosen; cleared when a point is answered. */
+  once: SnapKind | 'none' | null = null;
   cursor: MeasureCursor | null = null;
   /** The prompt awaiting an answer; null between prompts and once ended. */
   request: CommandRequest | null = null;
@@ -394,6 +398,14 @@ export class CommandSession {
       this.respond(request.kind === 'choice' ? option.key : { option: option.key });
       return true;
     }
+    // A snap named (END, MID, ...) applies to the point that follows (§5.39), at a prompt for a point or a length.
+    if (request.kind === 'point' || request.kind === 'distance' || request.kind === 'angle') {
+      const override = snapOverride(t);
+      if (override !== null) {
+        this.setOnce(override);
+        return true;
+      }
+    }
     switch (request.kind) {
       case 'choice':
       case 'object':
@@ -453,6 +465,8 @@ export class CommandSession {
     this.cancel = null;
     this.request = null;
     this.highlight = null;
+    // A one-off snap serves the one point (§5.39); an option or an Enter answer is no point, but ends it too.
+    this.once = null;
     answer(value);
   }
 
@@ -477,13 +491,47 @@ export class CommandSession {
 
   private locate(world: Vec2, context: MeasureContext): MeasureCursor {
     const from = this.request?.from;
-    const snap = this.snapping ? context.snaps.snap(world, context.radius, from === undefined ? {} : { from }, context.drawn, context.hidden, context.edits) : null;
-    const point = snap?.point ?? world;
+    const once = this.once;
+    // A one-off snap (§5.39) runs even with OSNAP off, and is the only one that runs; `none` suppresses them once.
+    const found = once === null ? this.snapping : once !== 'none';
+    const index = once === 'extension' || once === 'parallel' || once === 'none' ? null : once !== null ? new Set<SnapKind>([once]) : (context.input?.kinds ?? null);
+    const options: SnapOptions = { ...(from === undefined ? {} : { from }), ...(index === null ? {} : { kinds: index }) };
+    const snap = found && !(once === 'extension' || once === 'parallel') ? context.snaps.snap(world, context.radius, options, context.drawn, context.hidden, context.edits) : null;
+    let point = snap?.point ?? world;
+    let resolved: ResolvedCursor | null = null;
+    if (context.input !== undefined) {
+      const { settings } = context.input;
+      resolved = resolveCursor({
+        cursor: world,
+        ...(from === undefined ? {} : { from }),
+        snap,
+        settings: {
+          ...settings,
+          // EXT and PAR are object snaps: off with OSNAP, unless typed for this point.
+          extension: once === 'extension' || (once === null && this.snapping && settings.extension),
+          parallel: once === 'parallel' || (once === null && this.snapping && settings.parallel),
+          otrack: once === null && settings.otrack,
+        },
+        acquired: context.input.acquired,
+        pixels: context.input.pixels,
+      });
+      point = resolved.point;
+    }
+    const guide = resolved?.guide ?? null;
     const constrain = this.request?.constrain;
-    if (constrain === undefined) return { point, snap, closes: false };
+    if (constrain === undefined) return { point, snap, closes: false, guide };
     // Held to its line, the point keeps its snap only where the snap lies on the line.
     const held = constrain(point);
-    return { point: held, snap: distance(held, point) <= GEOMETRY_TOLERANCE ? snap : null, closes: false };
+    return { point: held, snap: distance(held, point) <= GEOMETRY_TOLERANCE ? snap : null, closes: false, guide };
+  }
+
+  /**
+   * A one-off object snap for the next point (§5.39): typed (`END`) or chosen from Shift + right click. It lasts until
+   * a point is answered; `none` turns the running snaps off for that point.
+   */
+  setOnce(kind: SnapKind | 'none' | null): void {
+    this.once = kind;
+    this.host.changed();
   }
 
   private pickObject(world: Vec2, context: MeasureContext): PickedObject | null {

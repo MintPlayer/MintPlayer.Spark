@@ -1,6 +1,7 @@
 import { Measurement, type MeasureKind, type MeasureResult, type Vec2 } from '@mintplayer/mercator-core';
 import type { LayerFilter, SnapCellSet } from './cell-snaps';
 import type { SnapResult } from './snap-index';
+import type { Guide, InputContext } from './tracking';
 
 /**
  * Where the page's tool looks for snaps: the aperture in drawing units, the cells' snaps and those drawn as vectors,
@@ -12,6 +13,8 @@ export interface MeasureContext {
   drawn: Iterable<number>;
   hidden?: LayerFilter;
   edits?: string;
+  /** The drafting aids (§5.39): ortho, polar, tracking and the grid snap; a command session applies them. */
+  input?: InputContext;
 }
 
 /** Where a click would pick: at a snap, at an area's first point (which closes it), or where the cursor is. */
@@ -19,6 +22,8 @@ export interface MeasureCursor {
   point: Vec2;
   snap: SnapResult | null;
   closes: boolean;
+  /** The tracking line, ortho or polar ray the point lies on, which the overlay draws dotted (§5.39). */
+  guide?: Guide | null;
 }
 
 /**

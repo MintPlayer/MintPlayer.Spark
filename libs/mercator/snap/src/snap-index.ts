@@ -25,8 +25,12 @@ export type SnapKind =
   | 'intersection'
   | 'perpendicular'
   | 'tangent'
-  | 'nearest';
+  | 'nearest'
+  // Tracked, not found in the index: along an acquired end's extension, or parallel to an acquired line (§5.39).
+  | 'extension'
+  | 'parallel';
 
+/** The kinds the index finds; `extension` and `parallel` come from `tracking.ts`. */
 export const ALL_SNAPS: ReadonlySet<SnapKind> = new Set<SnapKind>([
   'endpoint', 'midpoint', 'center', 'quadrant', 'node', 'insertion', 'intersection', 'perpendicular', 'tangent', 'nearest',
 ]);

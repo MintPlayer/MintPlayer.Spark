@@ -9,3 +9,4 @@ export * from './modify-commands';
 export * from './primitives';
 export * from './selection';
 export * from './snap-index';
+export * from './tracking';

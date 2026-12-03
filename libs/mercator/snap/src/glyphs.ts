@@ -17,4 +17,7 @@ export const SNAP_GLYPHS: Readonly<Record<SnapKind, string>> = {
   perpendicular: 'M-6,-6V6H6M-6,0H0V6',
   tangent: `${CIRCLE}M-6,-6H6`,
   nearest: 'M-6,-6H6L-6,6H6Z',
+  // A dotted-line cross with a dash through it, and two parallel strokes.
+  extension: 'M-6,0H-2M2,0H6M0,-3V3',
+  parallel: 'M-6,2L2,-6M-2,6L6,-2',
 };
