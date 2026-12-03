@@ -5,6 +5,12 @@
   [class.windowing]="windowArmed()"
   [class.measuring]="measureKind() !== null || drafting() !== null"
 ></canvas>
+@if (gridPath()) {
+  <!-- The grid (§5.39): its lines, thinned by powers of ten until they are twelve pixels apart. -->
+  <svg class="grid-overlay" data-viewer-grid>
+    <path [attr.d]="gridPath()" />
+  </svg>
+}
 @if (overlay(); as o) {
   <!-- Measuring (§5.24): the rubber band, the points picked, and the object snap's marker with its name. A drafting
        command's preview too (§5.34). -->
@@ -31,6 +37,16 @@
         [attr.height]="w.height"
         data-viewer-select-window
       />
+    }
+    <!-- The tracking, polar and ortho lines, and the points tracking holds (§5.39). -->
+    @for (g of o.guides; track $index) {
+      <polyline class="guide" [attr.points]="g" data-viewer-guide />
+    }
+    @for (p of o.acquired; track $index) {
+      <path class="acquired" [attr.d]="'M' + (p[0] - 4) + ',' + p[1] + 'h8M' + p[0] + ',' + (p[1] - 4) + 'v8'" data-viewer-acquired />
+    }
+    @if (o.tip; as t) {
+      <text class="marker-name tip" [attr.x]="t.x" [attr.y]="t.y" data-viewer-tip>{{ t.text }}</text>
     }
     @for (h of o.highlight; track $index) {
       <polyline class="highlight" [attr.points]="h" data-viewer-highlight />
@@ -69,6 +85,30 @@
     [style.width.px]="r[2] > r[0] ? r[2] - r[0] : r[0] - r[2]"
     [style.height.px]="r[3] > r[1] ? r[3] - r[1] : r[1] - r[3]"
   ></div>
+}
+@if (dyn(); as d) {
+  <!-- Dynamic input (§5.39): the prompt and the fields at the cursor; typing goes here and not to the command line. -->
+  <app-dynamic-input
+    [x]="d.x"
+    [y]="d.y"
+    [prompt]="commandPrompt() ?? ''"
+    [polar]="d.polar"
+    [relative]="d.relative"
+    [liveDistance]="d.distance"
+    [liveAngle]="d.angle"
+    (submitted)="submitCommand($event)"
+  />
+}
+@if (snapMenu(); as m) {
+  <!-- Shift + right click (§5.39): the object snap for the next point only. -->
+  <bs-card class="snap-menu" data-bs-theme="dark" [style.left.px]="m.x" [style.top.px]="m.y" data-viewer-snap-menu>
+    <bs-card-body>
+      @for (kind of onceKinds; track kind) {
+        <button type="button" [color]="colors.secondary" (click)="chooseOnce(kind)" [attr.data-snap-once]="kind">{{ snapLabels[kind] | t }}</button>
+      }
+      <button type="button" [color]="colors.secondary" (click)="chooseOnce('none')" data-snap-once="none">{{ 'app.snapOnceNone' | t }}</button>
+    </bs-card-body>
+  </bs-card>
 }
 <div class="viewer-bar">
   @switch (state()) {
@@ -168,12 +208,6 @@
       >
         <spark-icon name="arrow-clockwise" />
       </button>
-      @if (measureKind() !== null || drafting() !== null) {
-        <bs-toggle-button color="outline-light" name="object-snaps" title="F3" [checked]="snapping()" (checkedChange)="setSnapping($event === true)" data-viewer-snaps>
-          <spark-icon name="magnet" />
-          {{ 'app.objectSnaps' | t }}
-        </bs-toggle-button>
-      }
       <button type="button" [color]="colors.secondary" (click)="reportFile()" data-viewer-report>
         <spark-icon name="flag" />
         {{ 'app.reportViewer' | t }}
@@ -257,6 +291,7 @@
         }
       </bs-tab-control>
     }
+    <app-drafting-toggles [aids]="aids()" [angleUnit]="angleUnit()" (changed)="changeAids($event)" />
     <!-- The CRS and the cursor's coordinates (§5.25, D20): in the drawing's CRS, then in a second one. -->
     <div class="coordinate-strip" data-viewer-coordinates>
       @if (inPaper()) {
@@ -297,7 +332,7 @@
         }
       }
     </div>
-    <app-command-line [prompt]="commandPrompt()" [lines]="commandLines()" [awaitingPoint]="commandPrompt() !== null && typingValue()" (submitted)="submitCommand($event)" />
+    <app-command-line [steer]="dyn() === null" [prompt]="commandPrompt()" [lines]="commandLines()" [awaitingPoint]="commandPrompt() !== null && typingValue()" (submitted)="submitCommand($event)" />
   </div>
 }
 <app-layers-panel [(open)]="layersOpen" [layers]="layers()" (changed)="setLayer($event.index, $event.change)" />

@@ -1,0 +1,26 @@
+/* The toggles sit in the bottom bar's row, left of the coordinates; the page's bar passes the pointer to its children. */
+:host {
+  display: block;
+  padding: 0.25rem 0.5rem;
+  pointer-events: auto;
+}
+
+.aid-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem;
+  font-size: 0.75rem;
+}
+
+.settings {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  align-items: center;
+}
+
+.note {
+  flex-basis: 100%;
+  margin: 0;
+  opacity: 0.8;
+}

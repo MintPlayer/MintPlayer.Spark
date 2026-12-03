@@ -1,0 +1,67 @@
+<div class="aid-bar" data-viewer-aids>
+  @for (t of toggles; track t.id) {
+    <bs-toggle-button
+      color="outline-light"
+      [name]="'aid-' + t.id"
+      [title]="t.key + ' · ' + ('app.aidSettings' | t)"
+      [checked]="aids()[t.id]"
+      (checkedChange)="toggle(t.id, $event === true)"
+      (contextmenu)="openSettings($event, t.id)"
+      (pointerdown)="holdStart(t.id, $event)"
+      (pointerup)="holdEnd()"
+      (pointercancel)="holdEnd()"
+      [attr.data-viewer-aid]="t.id"
+    >
+      {{ t.label | t }}
+    </bs-toggle-button>
+  }
+</div>
+<bs-offcanvas position="end" [open]="open()" (openChange)="!$event && close()">
+  <ng-container *bsOffcanvasHeader>{{ 'app.aidSettings' | t }}</ng-container>
+  @if (settingsFor(); as which) {
+    <div class="settings" [attr.data-viewer-aid-settings]="which">
+      @switch (which) {
+        @case ('osnap') {
+          <p class="note">{{ 'app.aidSnapKinds' | t }}</p>
+          @for (kind of kinds; track kind) {
+            <bs-toggle-button
+              color="outline-secondary"
+              [name]="'aid-kind-' + kind"
+              [checked]="aids().kinds.includes(kind)"
+              (checkedChange)="setKind(kind, $event === true)"
+              [attr.data-viewer-aid-kind]="kind"
+            >
+              {{ labelOf(kind) | t }}
+            </bs-toggle-button>
+          }
+        }
+        @case ('polar') {
+          <p class="note">{{ 'app.aidPolarIncrement' | t }}</p>
+          <button type="button" [color]="colors.secondary" data-viewer-aid-step>
+            {{ aids().polarStep }}
+            <bs-dropdown-menu *bsDropdown (itemSelect)="setStep($event.value)">
+              @for (step of steps(); track step) {
+                <bs-dropdown-item [value]="step">{{ step }}</bs-dropdown-item>
+              }
+            </bs-dropdown-menu>
+          </button>
+        }
+        @case ('grid') {
+          <p class="note">{{ 'app.aidGridSpacing' | t }}</p>
+          <bs-form>
+            <input type="number" min="0" step="any" [value]="aids().gridSpacing" (change)="setNumber('gridSpacing', $any($event.target).value)" data-viewer-aid-spacing="grid" />
+          </bs-form>
+        }
+        @case ('snap') {
+          <p class="note">{{ 'app.aidSnapSpacing' | t }}</p>
+          <bs-form>
+            <input type="number" min="0" step="any" [value]="aids().snapSpacing" (change)="setNumber('snapSpacing', $any($event.target).value)" data-viewer-aid-spacing="snap" />
+          </bs-form>
+        }
+        @default {
+          <p class="note">{{ 'app.aidSettings' | t }}</p>
+        }
+      }
+    </div>
+  }
+</bs-offcanvas>

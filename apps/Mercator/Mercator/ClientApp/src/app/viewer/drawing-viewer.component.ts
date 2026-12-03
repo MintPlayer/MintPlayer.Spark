@@ -33,12 +33,14 @@ import {
 import {
   angleFromBearing,
   approximate,
+  bearingFromAngle,
   BD72_GRID_FILE,
   CommandRegistry,
   coordinateRows,
   crossesBd72,
   crsKnown,
   crsName,
+  formatAngle,
   measureReadout,
   parseBearing,
   secondCoordinates,
@@ -54,8 +56,13 @@ import {
 import { loadBd72Grid } from '@mintplayer/mercator-core/bd72-grid';
 import type { Draft } from '@mintplayer/mercator-cad';
 import {
+  ACQUIRE_MS,
+  acquiredAt,
+  Acquisition,
   CommandSession,
   DRAFTING_COMMANDS,
+  gridPoints,
+  guideSnapKind,
   layerFilter,
   MeasureTool,
   MODIFY_COMMANDS,
@@ -88,6 +95,9 @@ import { SparkLanguageService } from '@mintplayer/ng-spark/services';
 import { openReportDialog } from '../import/report-file';
 import { CommandLineComponent, typesItself } from './command-line.component';
 import { CommandPaletteComponent, type PaletteEntry } from './command-palette.component';
+import { AID_KINDS, AID_TOGGLES, inputSettings, loadAids, saveAids, type AidToggle, type DraftingAids } from './drafting-aids';
+import { DraftingTogglesComponent } from './drafting-toggles.component';
+import { DynamicInputComponent } from './dynamic-input.component';
 import { DrawingEditSession, xsrfToken, type SaveStatus } from './drawing-edit-session';
 import { LayersPanelComponent, type LayerChange } from './layers-panel.component';
 import type { EditHistoryState, OpenedLayout, ViewBatchStats, ViewOpenStats, ViewRequest, ViewResponse } from './view.protocol';
@@ -150,6 +160,9 @@ export interface ViewerMetrics {
 /** The object snaps' aperture, AutoCAD's APERTURE default, in CSS pixels (§5.24). */
 const SNAP_APERTURE = 10;
 
+/** The drafting toggles by their function key (§5.39). */
+const AID_KEYS: ReadonlyMap<string, AidToggle> = new Map(AID_TOGGLES.map((toggle) => [toggle.key, toggle.id]));
+
 const MEASURE_KINDS: readonly MeasureKind[] = ['distance', 'area', 'angle', 'point'];
 
 const MEASURE_LABELS: Readonly<Record<MeasureKind, string>> = {
@@ -177,6 +190,8 @@ const SNAP_LABELS: Readonly<Record<SnapKind, string>> = {
   perpendicular: 'app.snapPerpendicular',
   tangent: 'app.snapTangent',
   nearest: 'app.snapNearest',
+  extension: 'app.snapExtension',
+  parallel: 'app.snapParallel',
 };
 
 /** A readout row's name: a translation key, or the symbol itself. */
@@ -220,6 +235,10 @@ interface MeasureOverlay {
   selectedDots: [number, number][];
   /** The window a click on nothing opened, to the cursor: a crossing when it runs right to left. */
   window: { x: number; y: number; width: number; height: number; crossing: boolean } | null;
+  /** The dotted tracking, polar and ortho lines (§5.39) as SVG points, the acquired points' `+`, and the tooltip. */
+  guides: string[];
+  acquired: [number, number][];
+  tip: { x: number; y: number; text: string } | null;
 }
 
 /** An overlay that draws nothing, which each overlay starts from. */
@@ -234,6 +253,9 @@ const EMPTY_OVERLAY: MeasureOverlay = {
   selected: [],
   selectedDots: [],
   window: null,
+  guides: [],
+  acquired: [],
+  tip: null,
 };
 
 /** Failed batches in a row a view retries before it gives up: 0.5 to 16 s apart. */
@@ -279,6 +301,8 @@ function addStats(sum: FrameStats, stats: FrameStats): void {
     BsToggleButtonComponent,
     CommandLineComponent,
     CommandPaletteComponent,
+    DraftingTogglesComponent,
+    DynamicInputComponent,
     LayersPanelComponent,
     SparkIconComponent,
     TranslateKeyPipe,
@@ -329,8 +353,20 @@ export class DrawingViewerComponent {
   protected readonly angleUnits = ANGLE_UNITS;
   /** The armed measuring tool (§5.24), or null. */
   readonly measureKind = signal<MeasureKind | null>(null);
-  /** Whether object snaps run (F3). */
-  readonly snapping = signal(true);
+  /** The status bar's drafting toggles and their settings (§5.39), kept in the browser. */
+  protected readonly aids = signal<DraftingAids>(loadAids());
+  /** Whether object snaps run (F3, OSNAP). */
+  readonly snapping = signal(this.aids().osnap);
+  /** The grid's lines as one SVG path in CSS pixels (§5.39), drawn under the overlay while GRID is on. */
+  protected readonly gridPath = signal('');
+  /** Dynamic input at the cursor (DYN): where it is and what the cursor says. */
+  protected readonly dyn = signal<{ x: number; y: number; polar: boolean; relative: boolean; distance: string; angle: string } | null>(null);
+  /** Shift + right click: the one-off snap menu, at the click. */
+  protected readonly snapMenu = signal<{ x: number; y: number } | null>(null);
+  protected readonly onceKinds = AID_KINDS;
+  /** The points object-snap tracking holds (§5.39), acquired by resting on a snap. */
+  private readonly acquisition = new Acquisition();
+  private acquireTimer: ReturnType<typeof setTimeout> | undefined;
   /** What an undo and a redo would do next (D12, §5.33): the commands' names, or null. */
   readonly history = signal<EditHistoryState>({ undo: null, redo: null });
   /** The toolbar's Draw menu (D30, §5.34). */
@@ -688,6 +724,11 @@ export class DrawingViewerComponent {
     }
     this.drafting.set(null);
     this.commandPrompt.set(null);
+    // The drafting aids' state ends with the command (§5.39).
+    this.acquisition.clear();
+    clearTimeout(this.acquireTimer);
+    this.dyn.set(null);
+    this.snapMenu.set(null);
     // A tab that edits keeps the snaps: they are what it selects from (§5.37).
     if (!this.editSession.editing) {
       this.snaps.clear();
@@ -855,11 +896,61 @@ export class DrawingViewerComponent {
     document.addEventListener('keydown', keys);
   }
 
-  /** Turns the object snaps on or off (F3). */
-  setSnapping(on: boolean): void {
-    this.snapping.set(on);
-    if (this.tool) this.tool.snapping = on;
+  /** A kind chosen from the Shift + right click menu: it snaps the next point only (§5.39). */
+  protected chooseOnce(kind: SnapKind | 'none'): void {
+    this.snapMenu.set(null);
+    if (this.tool instanceof CommandSession) this.tool.setOnce(kind);
     this.updateMeasure();
+  }
+
+  /** Turns the object snaps on or off (F3, OSNAP). */
+  setSnapping(on: boolean): void {
+    this.setAid('osnap', on);
+  }
+
+  /** A drafting toggle (§5.39) turned on or off, by its button or its function key; ORTHO and POLAR exclude each other. */
+  protected setAid(id: AidToggle, on: boolean): void {
+    const next: DraftingAids = { ...this.aids(), [id]: on };
+    if (on && id === 'ortho') next.polar = false;
+    if (on && id === 'polar') next.ortho = false;
+    this.changeAids(next);
+  }
+
+  /** The toggles or their settings changed: kept in the browser, and applied to the tool and the grid. */
+  protected changeAids(next: DraftingAids): void {
+    this.aids.set(next);
+    saveAids(next);
+    this.snapping.set(next.osnap);
+    if (this.tool) this.tool.snapping = next.osnap;
+    this.updateGrid();
+    this.updateMeasure();
+  }
+
+  /**
+   * The grid as one path (§5.39): lines at the grid's spacing, thinned by powers of ten until they are twelve pixels
+   * apart. In the canvas's CSS pixels, redrawn with the view.
+   */
+  private updateGrid(): void {
+    const renderer = this.renderer;
+    const aids = this.aids();
+    if (!renderer || !aids.grid || this.state() !== 'ready') {
+      if (this.gridPath() !== '') this.gridPath.set('');
+      return;
+    }
+    const canvas = this.canvas().nativeElement;
+    const view = renderer.getView();
+    const css = (point: Vec2) => cssAt(view, canvas, point);
+    const a = worldAt(view, canvas, [0, canvas.clientHeight]);
+    const b = worldAt(view, canvas, [canvas.clientWidth, 0]);
+    const grid = gridPoints([Math.min(a[0], b[0]), Math.min(a[1], b[1])], [Math.max(a[0], b[0]), Math.max(a[1], b[1])], aids.gridSpacing, devicePixelRatio * view.pixel);
+    let path = '';
+    if (grid !== null) {
+      const [left, top] = css([Math.min(a[0], b[0]), Math.max(a[1], b[1])]);
+      const [right, bottom] = css([Math.max(a[0], b[0]), Math.min(a[1], b[1])]);
+      for (const x of grid.xs) path += `M${css([x, 0])[0].toFixed(1)},${top.toFixed(1)}V${bottom.toFixed(1)}`;
+      for (const y of grid.ys) path += `M${left.toFixed(1)},${css([0, y])[1].toFixed(1)}H${right.toFixed(1)}`;
+    }
+    if (path !== this.gridPath()) this.gridPath.set(path);
   }
 
   /** Shows angles in gon, degrees or DMS (D10). */
@@ -933,6 +1024,7 @@ export class DrawingViewerComponent {
   private pick(world: Vec2, shift: boolean): void {
     // The click that ends a zoom window is no point.
     if (!this.renderer || this.windowArmed()) return;
+    this.snapMenu.set(null);
     const tool = this.tool;
     if (tool instanceof CommandSession) tool.pick(world, this.measureContext(), shift);
     else if (tool !== undefined) tool.pick(world, this.measureContext());
@@ -952,10 +1044,6 @@ export class DrawingViewerComponent {
       const tool = this.tool;
       if (tool instanceof CommandSession) tool.enter();
       else if (tool?.finish()) this.updateMeasure();
-    } else if (e.key === 'F3') {
-      // F3 is the browser's Find otherwise.
-      e.preventDefault();
-      this.setSnapping(!this.snapping());
     }
   }
 
@@ -966,6 +1054,13 @@ export class DrawingViewerComponent {
    */
   private editKey(e: KeyboardEvent): void {
     if (this.state() !== 'ready') return;
+    // The drafting toggles' function keys (§5.39): F3 is the browser's Find, F7 and F10 its caret browsing and menu.
+    const aid = e.ctrlKey || e.metaKey || e.altKey || e.shiftKey ? undefined : AID_KEYS.get(e.key);
+    if (aid !== undefined) {
+      e.preventDefault();
+      this.setAid(aid, !this.aids()[aid]);
+      return;
+    }
     if (!(e.ctrlKey || e.metaKey || e.altKey)) {
       if (this.tool !== undefined || this.paletteOpen() || this.windowArmed() || typesItself(e.target)) return;
       if (e.key === 'Escape') this.selection.escape();
@@ -1000,6 +1095,12 @@ export class DrawingViewerComponent {
       drawn: this.measuredCells,
       hidden: this.hiddenLayers(),
       edits: (this.paper ?? this.model)?.layout.owner,
+      input: {
+        settings: inputSettings(this.aids(), this.angleUnit()),
+        acquired: this.acquisition.points,
+        pixels: devicePixelRatio * pixel,
+        kinds: new Set(this.aids().kinds),
+      },
     };
   }
 
@@ -1043,7 +1144,7 @@ export class DrawingViewerComponent {
     const css = (point: readonly [number, number]) => cssAt(view, canvas, point);
     const cursor = tool.cursor;
     // The first point of an area closes it: its marker is an endpoint's.
-    const kind: SnapKind | null = cursor?.snap?.kind ?? (cursor?.closes ? 'endpoint' : null);
+    const kind: SnapKind | null = cursor?.snap?.kind ?? (cursor?.closes ? 'endpoint' : null) ?? (cursor?.guide ? guideSnapKind(cursor.guide) : null);
     const at = cursor !== null && kind !== null ? css(cursor.point) : null;
     const marker = at !== null && kind !== null ? { x: at[0], y: at[1], d: SNAP_GLYPHS[kind], kind } : null;
     if (tool instanceof CommandSession) {
@@ -1060,6 +1161,7 @@ export class DrawingViewerComponent {
         preview: outlines.filter((outline) => outline.length > 1).map(svg),
         dots: outlines.filter((outline) => outline.length === 1).map((outline) => css(outline[0])),
         highlight: tool.highlight === null ? [] : previewOutlines([tool.highlight], reach).map(svg),
+        ...this.aidsOverlay(tool, view, canvas),
         ...selected,
       });
       this.updateCoordinates();
@@ -1077,6 +1179,64 @@ export class DrawingViewerComponent {
     this.readout.set(result === null ? [] : measureReadout(result, this.angleUnit()).map((row) => ({ ...row, ...READOUT_NAMES[row.label] })));
     // The coordinate readout shows the snapped point.
     this.updateCoordinates();
+  }
+
+  /**
+   * The drafting aids at the cursor (§5.39): the dotted guide lines and the tooltip naming them, the `+` of each acquired
+   * point, and dynamic input's box. Resting the cursor on a snap acquires it, and resting again releases it.
+   */
+  private aidsOverlay(tool: CommandSession, view: View, canvas: HTMLCanvasElement): Pick<MeasureOverlay, 'guides' | 'acquired' | 'tip'> {
+    const css = (point: readonly [number, number]) => cssAt(view, canvas, point);
+    const aids = this.aids();
+    const cursor = tool.cursor;
+    const request = tool.request;
+    // Acquiring: a snap the cursor rests on for half a second. A timer re-checks, since a rest has no pointer moves.
+    clearTimeout(this.acquireTimer);
+    const tracking = aids.otrack || aids.kinds.includes('extension') || aids.kinds.includes('parallel');
+    if (tracking && cursor?.snap && request !== null) {
+      const context = this.measureContext();
+      const primitive = context.snaps.pickObject(cursor.snap.point, context.radius, context.drawn, context.hidden, context.edits)?.primitive ?? null;
+      const found = this.acquisition.rest(acquiredAt(cursor.snap.point, primitive), performance.now());
+      if (found) this.scheduleMeasure();
+      else this.acquireTimer = setTimeout(() => this.scheduleMeasure(), ACQUIRE_MS + 20);
+    } else {
+      this.acquisition.rest(null, performance.now());
+    }
+    const guide = cursor?.guide ?? null;
+    const unit = this.angleUnit();
+    let tip: MeasureOverlay['tip'] = null;
+    const at = cursor === null ? null : css(cursor.point);
+    if (guide !== null && at !== null) {
+      const label = this.lang.t(`app.guide${guide.kind[0].toUpperCase()}${guide.kind.slice(1)}`);
+      const text =
+        guide.distance !== undefined && guide.angle !== undefined
+          ? `${label}: ${guide.distance.toFixed(3)} < ${formatAngle(bearingFromAngle(guide.angle), unit, 2)}`
+          : cursor!.snap !== null
+            ? `${this.lang.t(SNAP_LABELS[cursor!.snap.kind])}: ${label}`
+            : label;
+      tip = { x: at[0] + 14, y: at[1] + 28, text };
+    }
+    // Dynamic input: the live distance and bearing from the base point, in the readout's unit.
+    const from = request?.from;
+    if (aids.dyn && request !== null && cursor !== null && this.hoverCss !== null && (request.kind === 'point' || request.kind === 'distance' || request.kind === 'angle')) {
+      const dx = cursor.point[0] - (from?.[0] ?? cursor.point[0]);
+      const dy = cursor.point[1] - (from?.[1] ?? cursor.point[1]);
+      this.dyn.set({
+        x: this.hoverCss[0],
+        y: this.hoverCss[1],
+        polar: request.kind === 'point' && from !== undefined,
+        relative: request.kind === 'point' && from !== undefined,
+        distance: from === undefined ? '' : Math.hypot(dx, dy).toFixed(3),
+        angle: from === undefined ? '' : formatAngle(bearingFromAngle(Math.atan2(dy, dx)), unit, 2),
+      });
+    } else if (this.dyn() !== null) {
+      this.dyn.set(null);
+    }
+    return {
+      guides: guide === null ? [] : guide.lines.map((line) => line.map((point) => css(point).join(',')).join(' ')),
+      acquired: this.acquisition.points.map((a) => css(a.point)),
+      tip,
+    };
   }
 
   /**
@@ -1323,6 +1483,13 @@ export class DrawingViewerComponent {
         canvas.addEventListener('dblclick', () => {
           if (this.tool === undefined) this.zoomExtents();
         });
+        // Shift + right click picks a one-off object snap for the next point (§5.39).
+        canvas.addEventListener('contextmenu', (e) => {
+          if (!e.shiftKey || !(this.tool instanceof CommandSession) || this.tool.request === null) return;
+          e.preventDefault();
+          const rect = canvas.getBoundingClientRect();
+          this.snapMenu.set({ x: e.clientX - rect.left, y: e.clientY - rect.top });
+        });
         // The coordinate readout follows the cursor (§5.25).
         canvas.addEventListener('pointermove', (e) => {
           const rect = canvas.getBoundingClientRect();
@@ -1536,6 +1703,8 @@ export class DrawingViewerComponent {
     if (this.tool || this.editSession.editing) this.measureFrame((paper ?? model).layout, drawn);
     // A still cursor is over another point once the view moved.
     else if (this.coordinateCss !== null) this.updateCoordinates();
+    // The grid follows the view (§5.39).
+    if (this.aids().grid || this.gridPath() !== '') this.updateGrid();
     // In the frame that drew the canvas, after the tool's snap (§5.29).
     if (this.aimCss !== null) this.drawLoupe();
     // A cell waiting to be uploaded has arrived: it is not asked for again.

@@ -22,6 +22,71 @@
       "fr": "À propos de Mercator",
       "nl": "Over Mercator"
     },
+    "aidDyn": {
+      "en": "DYN",
+      "fr": "DYN",
+      "nl": "DYN"
+    },
+    "aidGrid": {
+      "en": "GRID",
+      "fr": "GRILLE",
+      "nl": "RASTER"
+    },
+    "aidGridSpacing": {
+      "en": "Grid spacing",
+      "fr": "Pas de la grille",
+      "nl": "Rasterafstand"
+    },
+    "aidOrtho": {
+      "en": "ORTHO",
+      "fr": "ORTHO",
+      "nl": "ORTHO"
+    },
+    "aidOsnap": {
+      "en": "OSNAP",
+      "fr": "ACCRO",
+      "nl": "OSNAP"
+    },
+    "aidOtrack": {
+      "en": "OTRACK",
+      "fr": "REPÉRAGE",
+      "nl": "OTRACK"
+    },
+    "aidPolar": {
+      "en": "POLAR",
+      "fr": "POLAIRE",
+      "nl": "POLAIR"
+    },
+    "aidPolarIncrement": {
+      "en": "Polar increment",
+      "fr": "Incrément polaire",
+      "nl": "Poolstap"
+    },
+    "aidSettings": {
+      "en": "Settings (right click)",
+      "fr": "Paramètres (clic droit)",
+      "nl": "Instellingen (rechtsklik)"
+    },
+    "aidSettingsClose": {
+      "en": "Close",
+      "fr": "Fermer",
+      "nl": "Sluiten"
+    },
+    "aidSnap": {
+      "en": "SNAP",
+      "fr": "PAS",
+      "nl": "STAP"
+    },
+    "aidSnapKinds": {
+      "en": "Object snap modes",
+      "fr": "Modes d'accrochage",
+      "nl": "Objectvangmodi"
+    },
+    "aidSnapSpacing": {
+      "en": "Snap spacing",
+      "fr": "Pas du magnétisme",
+      "nl": "Stapafstand"
+    },
     "bearing": {
       "en": "Bearing",
       "fr": "Gisement",
@@ -257,6 +322,21 @@
       "fr": "Dessiner",
       "nl": "Tekenen"
     },
+    "dynAngle": {
+      "en": "Angle",
+      "fr": "Angle",
+      "nl": "Hoek"
+    },
+    "dynDistance": {
+      "en": "Distance",
+      "fr": "Distance",
+      "nl": "Afstand"
+    },
+    "dynValue": {
+      "en": "Value",
+      "fr": "Valeur",
+      "nl": "Waarde"
+    },
     "editAsked": {
       "en": "Asked the other tab to hand the drawing over.",
       "fr": "L'autre onglet a été invité à céder le dessin.",
@@ -276,6 +356,31 @@
       "en": "Grid © 2014-2016 Nicolas SIMON, NGI",
       "fr": "Grille © 2014-2016 Nicolas SIMON, IGN",
       "nl": "Grid © 2014-2016 Nicolas SIMON, NGI"
+    },
+    "guideExtension": {
+      "en": "Extension",
+      "fr": "Prolongement",
+      "nl": "Verlenging"
+    },
+    "guideOrtho": {
+      "en": "Ortho",
+      "fr": "Ortho",
+      "nl": "Ortho"
+    },
+    "guideParallel": {
+      "en": "Parallel",
+      "fr": "Parallèle",
+      "nl": "Evenwijdig"
+    },
+    "guidePolar": {
+      "en": "Polar",
+      "fr": "Polaire",
+      "nl": "Polair"
+    },
+    "guideTracking": {
+      "en": "Tracking",
+      "fr": "Repérage",
+      "nl": "Tracking"
     },
     "handOver": {
       "en": "Hand over",
@@ -1107,6 +1212,11 @@
       "fr": "Extrémité",
       "nl": "Eindpunt"
     },
+    "snapExtension": {
+      "en": "Extension",
+      "fr": "Prolongement",
+      "nl": "Verlenging"
+    },
     "snapInsertion": {
       "en": "Insertion",
       "fr": "Insertion",
@@ -1131,6 +1241,21 @@
       "en": "Node",
       "fr": "Nodal",
       "nl": "Knooppunt"
+    },
+    "snapOnce": {
+      "en": "Snap once",
+      "fr": "Accrochage unique",
+      "nl": "Eenmalig vangen"
+    },
+    "snapOnceNone": {
+      "en": "None",
+      "fr": "Aucun",
+      "nl": "Geen"
+    },
+    "snapParallel": {
+      "en": "Parallel",
+      "fr": "Parallèle",
+      "nl": "Evenwijdig"
     },
     "snapPerpendicular": {
       "en": "Perpendicular",

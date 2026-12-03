@@ -1,0 +1,106 @@
+import { ChangeDetectionStrategy, Component, computed, input, model, output, signal } from '@angular/core';
+import { POLAR_INCREMENTS, type SnapKind } from '@mintplayer/mercator-snap';
+import type { AngleUnit } from '@mintplayer/mercator-core';
+import { Color } from '@mintplayer/ng-bootstrap';
+import { BsButtonTypeDirective } from '@mintplayer/ng-bootstrap/button-type';
+import { BsToggleButtonComponent } from '@mintplayer/ng-bootstrap/checkbox';
+import { BsDropdownDirective, BsDropdownItemComponent, BsDropdownMenuComponent } from '@mintplayer/ng-bootstrap/dropdown';
+import { BsFormComponent } from '@mintplayer/ng-bootstrap/form';
+import { BsOffcanvasComponent, BsOffcanvasHeaderDirective } from '@mintplayer/ng-bootstrap/offcanvas';
+import { TranslateKeyPipe } from '@mintplayer/ng-spark/pipes';
+import { AID_KINDS, AID_TOGGLES, type AidToggle, type DraftingAids } from './drafting-aids';
+
+/** How long a finger holds a toggle to open its settings, as a right click does (§5.29, §5.39). */
+const LONG_PRESS_MS = 500;
+
+/**
+ * The status bar's drafting toggles (PRD §5.39): GRID, SNAP, ORTHO, POLAR, OSNAP, OTRACK and DYN, each with its function
+ * key. A right click (or a long press) opens the toggle's settings: the snap kinds, the polar step, the spacings. ORTHO
+ * and POLAR turn each other off, as in AutoCAD.
+ */
+@Component({
+  selector: 'app-drafting-toggles',
+  imports: [
+    BsButtonTypeDirective,
+    BsDropdownDirective,
+    BsDropdownItemComponent,
+    BsDropdownMenuComponent,
+    BsFormComponent,
+    BsOffcanvasComponent,
+    BsOffcanvasHeaderDirective,
+    BsToggleButtonComponent,
+    TranslateKeyPipe,
+  ],
+  templateUrl: './drafting-toggles.component.html',
+  styleUrl: './drafting-toggles.component.scss',
+  changeDetection: ChangeDetectionStrategy.OnPush,
+})
+export class DraftingTogglesComponent {
+  readonly aids = model.required<DraftingAids>();
+  /** The readout's unit: the polar steps are offered in it. */
+  readonly angleUnit = input<AngleUnit | 'dms'>('gon');
+  readonly changed = output<DraftingAids>();
+
+  protected readonly colors = Color;
+  protected readonly toggles = AID_TOGGLES;
+  protected readonly kinds = AID_KINDS;
+  /** The toggle whose settings are open. */
+  protected readonly settingsFor = signal<AidToggle | null>(null);
+  protected readonly open = computed(() => this.settingsFor() !== null);
+  protected readonly steps = computed(() => POLAR_INCREMENTS[this.angleUnit() === 'dms' ? 'deg' : (this.angleUnit() as AngleUnit)]);
+  private press: ReturnType<typeof setTimeout> | undefined;
+
+  protected labelOf(kind: SnapKind): string {
+    return `app.snap${kind[0].toUpperCase()}${kind.slice(1)}`;
+  }
+
+  protected toggle(id: AidToggle, on: boolean): void {
+    this.set(id, on);
+  }
+
+  /** Sets a toggle; ORTHO and POLAR exclude each other. Also what the function keys call. */
+  set(id: AidToggle, on: boolean): void {
+    const next: DraftingAids = { ...this.aids(), [id]: on };
+    if (on && id === 'ortho') next.polar = false;
+    if (on && id === 'polar') next.ortho = false;
+    this.update(next);
+  }
+
+  protected update(next: DraftingAids): void {
+    this.aids.set(next);
+    this.changed.emit(next);
+  }
+
+  protected openSettings(e: Event | null, id: AidToggle): void {
+    e?.preventDefault();
+    this.settingsFor.set(id);
+  }
+
+  protected holdStart(id: AidToggle, e: PointerEvent): void {
+    if (e.pointerType !== 'touch') return;
+    this.press = setTimeout(() => this.openSettings(null, id), LONG_PRESS_MS);
+  }
+
+  protected holdEnd(): void {
+    clearTimeout(this.press);
+  }
+
+  protected setKind(kind: SnapKind, on: boolean): void {
+    const kinds = this.aids().kinds.filter((k) => k !== kind);
+    if (on) kinds.push(kind);
+    this.update({ ...this.aids(), kinds });
+  }
+
+  protected setNumber(key: 'gridSpacing' | 'snapSpacing', text: string): void {
+    const value = Number(text.replace(',', '.'));
+    if (value > 0) this.update({ ...this.aids(), [key]: value });
+  }
+
+  protected setStep(step: unknown): void {
+    if (typeof step === 'number') this.update({ ...this.aids(), polarStep: step });
+  }
+
+  protected close(): void {
+    this.settingsFor.set(null);
+  }
+}
