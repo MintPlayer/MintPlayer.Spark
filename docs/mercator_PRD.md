@@ -4970,7 +4970,7 @@ scales, mirrors, erases, offsets, trims, extends, fillets, breaks, joins and exp
   move: Ctrl+Z went to the command line, which had the focus, and a text field keeps its own Ctrl+Z (§5.34). The test
   clicks Undo now, and passed on its second run (13 s: move, Undo, copy, both saved, both there after a reload).
 
-**Built, M5c and M5d (2026-12-03, by worktree agents; merged, not yet built or E2E-tested):**
+**Built, M5c and M5d (2026-12-03, by worktree agents; merged; built and tested at the integration, §5.46):**
 - **M5c, `mercator-snap`:**
   - `kernel-edits.ts`: `entityPolyline` and `polylineEntities` (LINE, ARC, CIRCLE, LWPOLYLINE and 2D polyline, in the
     world's plan, a −Z normal mirrored); `KernelOp`, `KernelOutcome` (`replaced`, `added`, `said`, `refused`) and
@@ -5156,7 +5156,7 @@ only primitives, so the worker answers from the real entities and does the edits
   the destinations take the source's general properties (layer, colour, linetype, linetype scale, lineweight,
   transparency, thickness) through the same `properties` modification. `Settings` (which properties travel) is open.
 
-**Built, M6 (2026-12-03, by a worktree agent; merged, not yet built or E2E-tested):**
+**Built, M6 (2026-12-03, by a worktree agent; merged; built and tested at the integration, §5.46):**
 - **`mercator-snap`:**
   - `grips.ts`: `entityGrips`, `findGrip`, `gripEdit` (STRETCH), `GripMove`, `GRIP_OBJECT_LIMIT`.
   - `properties.ts`: `selectionProperties`, `currentProperties`, `applyProperties`, `generalChanges`, `matchesQuery`,
@@ -5217,7 +5217,7 @@ only primitives, so the worker answers from the real entities and does the edits
   DYNPICOORDS 0, `#` for absolute).
 - **Touch** has no hover: acquiring is a long press on a snap, and the toggles stay where the status bar is.
 
-**Built, M7 (2026-12-03, by a worktree agent; merged, not yet built or E2E-tested):**
+**Built, M7 (2026-12-03, by a worktree agent; merged; built and tested at the integration, §5.46):**
 - **`mercator-snap`:**
   - `tracking.ts` with `orthoPoint`, `polarTrack`, `extensionSnap`, `parallelSnap`, `trackingPoint`, `gridPoints`,
     `gridSnap`, `Acquisition` (500 ms rest, 7 points at most, resting again releases), `acquiredAt`, `snapOverride`
@@ -5275,7 +5275,7 @@ M6's `gripEdit`, so they come after those are merged.
 - Pure functions in `mercator-snap` (`more-modify.ts` or beside the M5c ones), the commands in `modify-commands.ts`,
   the worker's parts as new `kernel` operations.
 
-**Built, M5e (2026-12-03, by a worktree agent; merged, not yet built or E2E-tested):**
+**Built, M5e (2026-12-03, by a worktree agent; merged; built and tested at the integration, §5.46):**
 - **`mercator-core`:** `chamferSegments` beside `filletSegments` (lines only: the cut segments and the joining one).
 - **`mercator-snap`:** `more-modify.ts`, whose `MoreOp` kinds `runKernel` reaches through a `default` case:
   - the array plans (`rectangularMatrices`, `polarMatrices`, `pathMatrices`, `copyPlan`);
@@ -5318,7 +5318,7 @@ M6's `gripEdit`, so they come after those are merged.
   the session, not saved (AutoCAD's `OBJECTISOLATIONMODE 0`): the worker draws cells again without the hidden entities,
   as it does for an erase (§5.37), and snaps leave them out.
 
-**Built, M8 (2026-12-03, by a worktree agent; merged, not yet built or E2E-tested):**
+**Built, M8 (2026-12-03, by a worktree agent; merged; built and tested at the integration, §5.46):**
 - **`mercator-cad`:** `groups.ts`: `groupsOf`, `groupDictionary`, `uniqueGroupName`, `groupCommand`,
   `ungroupCommand`, `editGroupCommand` and `reorderCommand`. A group is a head record of class `Group`, plus its entry
   in `ACAD_GROUP`'s record.
@@ -5393,7 +5393,7 @@ D11 is the owner's (grill Q9); this is its representation, mine.
 - **Recomputing derived nodes** in dependency order (Iconic's derived points) comes with Stage 3's computed points; in
   M9 every node is moved directly.
 
-**Built, M9 (2026-12-03, by a worktree agent; merged, not yet built or E2E-tested):**
+**Built, M9 (2026-12-03, by a worktree agent; merged; built and tested at the integration, §5.46):**
 - **`mercator-snap`:**
   - `nodes.ts`, with
     - xdata links: `linksOf`, `setLinks`, `nodeAt`, `vertexSlots`;
@@ -5423,7 +5423,7 @@ D11 is the owner's (grill Q9); this is its representation, mine.
   - the import report's count;
   - a bug: when a grip moves a node, a selected neighbour without a hot grip keeps its vertex.
 
-**Built, M9b (2026-12-03, by a worktree agent; merged, not yet built or tested), closing the gaps above:**
+**Built, M9b (2026-12-03, by a worktree agent; merged; built and tested at the integration, §5.46), closing the gaps above:**
 - **The mode:**
   - `mercator-cad`'s `link-mode.ts` keeps it in an XRecord `MERCATOR` in the root dictionary, as a head record in the
     command (M8's path). The worker's `setLinkMode` and `noteLinks` keep it, and `opened` carries it; F4 and the
@@ -5461,7 +5461,7 @@ D11 is the owner's (grill Q9); this is its representation, mine.
   `GEOGRAPHICDATA` once Stage 3 has it.
 - Progress shows in the status bar; cancelling stops the writer and closes the file.
 
-**Built, M11 (2026-12-03, by a worktree agent; merged, not yet built or E2E-tested):**
+**Built, M11 (2026-12-03, by a worktree agent; merged; built and tested at the integration, §5.46):**
 - **`mercator-cad`:**
   - `export.ts` with `exportDrawing(source, { format: 'dwg' | 'dxf' | 'dxf-binary', version }, sink, { signal,
     progress })`, `exportVersions(format)` and `drawingVersion(head)`.
@@ -5522,51 +5522,7 @@ D11 is the owner's (grill Q9); this is its representation, mine.
   Iconic needs one.
 - Every new endpoint updates Mercator's route snapshot and the CSRF surface test (§5.36's rule).
 
-### 5.45 Stage 2's loose ends (M12, design of 2026-12-03)
-
-The open items of §5.32, §5.36 and §5.37 that Stage 2 should close, in one milestone.
-
-**Decided (mine):**
-- **Select All:** Ctrl+A (when the command line is empty), and `ALL` at `Select objects`. It selects every entity in the
-  cells drawn as vectors (as a window does, §5.37), and the command line says how many were selected. A drawing larger
-  than the view therefore selects what is drawn; the worker-side "every entity of the drawing" waits for a need.
-- **Live rasters (§5.36):** a raster the editor puts is published on the drawing's live channel (`raster { name,
-  version }`), and a tab that shows that raster drops its cached copy and fetches it again. Today the other tab
-  learns only at its next open.
-- **The offset's box index (§5.32):** the self-intersection search goes through a box index over the raw offset's
-  segments (a flat R-tree or a uniform grid, whichever the measurement favours), so a contour line of 10⁵ vertices
-  offsets in well under a second. The measurement goes in the tests' timings, not as a fixed bound.
-- **The cache's older cell versions** (§5.36) are dropped when a newer version of the cell is stored.
-
-**Built, M12 (2026-12-03, by a worktree agent; merged, not yet built or E2E-tested):**
-- **The box index:** `mercator-core`'s `box-index.ts` (`segmentBox`, arc-aware, and `BoxGrid`, a uniform grid, since the
-  offset's segments share one scale). The offset's self-intersection search and its keep-or-drop distance check use it
-  from 64 pieces (`boxIndexFrom`: `Infinity` forces the quadratic path, 0 the grid).
-- **The measurement** (offset of a contour, outward and inward):
-
-  | Vertices | Quadratic | Grid |
-  |---|---|---|
-  | 1,000 | 9.2 s / 0.9 s | 0.03 s / 0.01 s |
-  | 3,000 | 81 s / 8.6 s | 0.10 s / 0.03 s |
-  | 100,000 | over 3 min, unfinished | 2.5 s |
-
-  The design's "well under a second" at 10⁵ is not met. What is left is probably the segment intersections
-  themselves (not profiled): open.
-- **Select All:** `SelectionSet.all`; `ALL` at a selection prompt through `CommandHost.selectAll`; Ctrl+A with no tool
-  and no text field. The count reuses the quick-select messages.
-- **The cache:** `ByteCache.put` drops the same item's lower `~<version>` files, and an older version stored late does
-  not displace a newer one.
-- **Live rasters:** `DrawingChannels.PublishRaster` after `PutRasterAsync`; the session's `raster` message; the
-  worker's `rasterStored`, so a tab holding a raster at a lower version fetches it again.
-- **Tests:** red first: `selection` 1, `command-session-input` 1, `byte-cache` 1, and `box-index` 8 (red without the
-  grid). The grid's and the quadratic path's offsets are equal on contours of 1,000 and 400 vertices.
-- **Open:**
-  - a raster new to a tab isn't fetched from the live message;
-  - the cache's version match assumes names end in `~<version>`;
-  - the channel push has no test;
-  - the C# is not yet compiled.
-
-**Built, M10 (2026-12-03, by a worktree agent; merged, not yet compiled or tested):**
+**Built, M10 (2026-12-03, by a worktree agent; merged; built and tested at the integration, §5.46):**
 - **`libs/editor_hosting/MintPlayer.Spark.EditorHosting`** (in `MintPlayer.Spark.slnx`, a placeholder version, a
   README):
   - `EditorSnapshot` (`EditorSnapshots/{key}/{guid}`) and `EditorSnapshotService`.
@@ -5598,14 +5554,101 @@ The open items of §5.32, §5.36 and §5.37 that Stage 2 should close, in one mi
   - Take and restore are refused only while another tab holds the lease (as saves are).
   - A restore checks the quota only for its automatic snapshot.
   - The CSRF surface test covers framework routes only, so it is unchanged.
-- **Tests written, not yet run:** `EditorSnapshotServiceTests` (12) and `MercatorSnapshotContentTests` (6).
-- **Compile risks the agent named:**
-  - `[Inject]` beside `GeneratedRegex`;
-  - the test driver's `Store`;
-  - the `Attachments.Copy` overload and `StreamResult.Id`;
-  - the endpoint lambdas;
-  - the route snapshot's order.
+- **Tests:** `EditorSnapshotServiceTests` (12) and `MercatorSnapshotContentTests` (6) are green at the integration
+  run (§5.46). The compile risks the agent named (`[Inject]` beside `GeneratedRegex`, the driver's `Store`,
+  `Attachments.Copy`, `StreamResult.Id`, the endpoint lambdas) compiled as written. The hand-written route snapshot
+  lines match.
 - **Open:** `StorageBytesAsync` queries `EditorSnapshots` (auto index) on every save.
+
+### 5.45 Stage 2's loose ends (M12, design of 2026-12-03)
+
+The open items of §5.32, §5.36 and §5.37 that Stage 2 should close, in one milestone.
+
+**Decided (mine):**
+- **Select All:** Ctrl+A (when the command line is empty), and `ALL` at `Select objects`. It selects every entity in the
+  cells drawn as vectors (as a window does, §5.37), and the command line says how many were selected. A drawing larger
+  than the view therefore selects what is drawn; the worker-side "every entity of the drawing" waits for a need.
+- **Live rasters (§5.36):** a raster the editor puts is published on the drawing's live channel (`raster { name,
+  version }`), and a tab that shows that raster drops its cached copy and fetches it again. Today the other tab
+  learns only at its next open.
+- **The offset's box index (§5.32):** the self-intersection search goes through a box index over the raw offset's
+  segments (a flat R-tree or a uniform grid, whichever the measurement favours), so a contour line of 10⁵ vertices
+  offsets in well under a second. The measurement goes in the tests' timings, not as a fixed bound.
+- **The cache's older cell versions** (§5.36) are dropped when a newer version of the cell is stored.
+
+**Built, M12 (2026-12-03, by a worktree agent; merged; built and tested at the integration, §5.46):**
+- **The box index:** `mercator-core`'s `box-index.ts` (`segmentBox`, arc-aware, and `BoxGrid`, a uniform grid, since the
+  offset's segments share one scale). The offset's self-intersection search and its keep-or-drop distance check use it
+  from 64 pieces (`boxIndexFrom`: `Infinity` forces the quadratic path, 0 the grid).
+- **The measurement** (offset of a contour, outward and inward):
+
+  | Vertices | Quadratic | Grid |
+  |---|---|---|
+  | 1,000 | 9.2 s / 0.9 s | 0.03 s / 0.01 s |
+  | 3,000 | 81 s / 8.6 s | 0.10 s / 0.03 s |
+  | 100,000 | over 3 min, unfinished | 2.5 s |
+
+  The design's "well under a second" at 10⁵ is not met. What is left is probably the segment intersections
+  themselves (not profiled): open.
+- **Select All:** `SelectionSet.all`; `ALL` at a selection prompt through `CommandHost.selectAll`; Ctrl+A with no tool
+  and no text field. The count reuses the quick-select messages.
+- **The cache:** `ByteCache.put` drops the same item's lower `~<version>` files, and an older version stored late does
+  not displace a newer one.
+- **Live rasters:** `DrawingChannels.PublishRaster` after `PutRasterAsync`; the session's `raster` message; the
+  worker's `rasterStored`, so a tab holding a raster at a lower version fetches it again.
+- **Tests:** red first: `selection` 1, `command-session-input` 1, `byte-cache` 1, and `box-index` 8 (red without the
+  grid). The grid's and the quadratic path's offsets are equal on contours of 1,000 and 400 vertices.
+- **Open:**
+  - a raster new to a tab isn't fetched from the live message;
+  - the cache's version match assumes names end in `~<version>`;
+  - the channel push has no test.
+
+### 5.46 Stage 2's integration (2026-12-03): every milestone merged, then built and tested once
+
+Evidence, all on this machine at `29b94c203` (and `06ae41f8d` for the E2E reruns):
+- **Builds:**
+  - `nx run @spark-apps/mercator:build`: 3 errors where milestones meet, then clean (below).
+  - `dotnet build` of `Mercator.Tests` and `MintPlayer.Spark.Tests`: 0 errors. M9b's settings endpoints, M10's
+    EditorHosting and M12's raster push compiled as written.
+- **Unit tests** (`nx run-many -t test -c local`, the five libraries): core 156, cad 183 (48 skipped without the
+  sample drawings), formats 5, render 170, snap 357 (1 skipped), all green. Then core's new registry test and snap's
+  `command-lists.test.ts` were each run on their own, red and then green.
+  - Two test files failed to type-check first: M9's fake pointer event lacked `altKey`, and `command-session.test`'s
+    host (a pre-existing gap) lacked `modify` and `selection`.
+- **.NET tests:** `Mercator.Tests` 68 passed, 6 skipped (the storage benchmark, gated by `MERCATOR_BENCH`), with the
+  route snapshot. EditorHosting 12 of 12.
+- **E2E** (the 14 Mercator classes' tests, then the two new ones below):
+  - **First run:** every test that opens a drawing hung at "opening".
+    - M9's node commands had aliases equal to their ids (`DETACH` for `detach`). The command registry adds a command's
+      id and aliases under one upper-cased name, so each clashed with itself.
+    - The registry threw in the viewer's constructor.
+    - Found by adding console capture to the E2E base (`WaitForViewerAsync`).
+  - **Second run:** the same clash in the page's own list: M6's `properties` with the alias `PROPERTIES`.
+  - **Third run:** 14 of 14 green.
+  - **The two new tests** (below), each in its own run:
+    - The ellipse and spline test was green at once.
+    - The trim and offset test failed once, after the reload, on its own fault. The first offset (the middle line, 3
+      units down) ended past the drawing's extents, so the reload's zoom framed the view differently and the fixed
+      screen mapping missed the line. The index (one cell, 5 entities, its box out to x = 152011.34) and a screenshot
+      showed the save and the reload were right.
+    - Offsetting the trimmed vertical line instead keeps inside the extents; green.
+
+**Fixes made at the integration:**
+- `SelectionSet.change` takes a context (M8's groups): Select All (M12) passes it. A quick select's result (M6) takes
+  the entities alone, as QSELECT ignores PICKSTYLE.
+- The Export dialog narrows the dropdown's `unknown` value.
+- Quick select (M6) used native `<select>` elements, against the ng-bootstrap rule; they are `<bs-select>` now.
+- The registry:
+  - `CommandRegistry` takes an alias that repeats its own command's id, which shadows nothing. Core test red first.
+  - `NODE_COMMANDS` have no aliases.
+  - `command-lists.test.ts` builds one registry from every library list the viewer registers, so an alias that is
+    another command's name fails a unit test. It was red on the four node commands.
+- The viewer fails, instead of waiting for ever, when its worker cannot load or throws where nothing caught it.
+- The Mercator E2E base keeps each page's console errors and page errors, and reports them when a drawing does not
+  open.
+- **The plan's promised E2Es for M5c and M5d did not exist** and are written now:
+  - `A_line_is_trimmed_and_another_offset_saved_and_undone`;
+  - `An_ellipse_and_a_spline_are_drawn_saved_and_opened_again`.
 
 ## 6. Scope by stage
 

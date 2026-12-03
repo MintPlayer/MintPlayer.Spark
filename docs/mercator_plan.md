@@ -1229,14 +1229,28 @@ on master: #730 (Stage 0), then #732 (Stage 1); a later stage joins it on top (P
   import's stale-link count (in the import-bench lab's JSON only); the bug where a selected neighbour kept its vertex.
   It differs from the design in two ways: DETACHALL covers layout cells and edit layers, not block cells; the real
   import UI shows no count. **All of Stage 2's code is now written; the build and the tests run next.**
+- **2026-12-03, the integration (PRD §5.46).** One build and one test pass over everything:
+  - **Build fixes:** three where milestones meet (M8's selection context against M6's quick select and M12's Select
+    All; the Export dialog's dropdown value).
+  - **Rule fix:** quick select's native selects became `<bs-select>`.
+  - **Test files:** two that did not type-check.
+  - **E2E, 4 runs:**
+    - M9's and M6's aliases that repeated their ids made the command registry throw, so no viewer opened. The
+      registry takes such an alias now, and `command-lists.test.ts` guards the lists together.
+    - The E2E base reports the page's errors.
+    - The viewer fails instead of hanging on a dead worker.
+    - M5c's and M5d's promised E2Es were missing and are written. The offset's first version left the drawing's
+      extents, so the reload framed it differently; the index dump and a screenshot showed the save was right.
+  - **Result:** the 14 existing Mercator E2E tests green in one run, and the two new ones each green in their own.
+  - **Pushed** to PR #738. It is stacked on #732, so CI runs only the image checks; the owner chose that.
 - **2026-12-03:** M10 (snapshots, from `1219efc4b`) and M8 (draw order, groups, isolate, in its own
   `organise-commands.ts`) started as agents too, while the owner is away for an hour.
 - **NEXT:**
-  - Integrate M5c, M6, M7, M8, M10 and M11 as they finish; then M5e (after M5c and M6) and M9 (after M6 and M5c).
-  - When all of the code is in: the Nx app build, the .NET build, the unit tests of the changed libraries, the E2E;
-    fix; update the PRD's Built and Evidence; push.
-  - Open from M4: other tabs learn of a redrawn raster only when they open the drawing again; the triangulation test's
-    time bound runs under coverage on CI's configuration.
+  - Stage 2 is complete but for S5 (the owner's touch prototype). PR #738 waits for #732 and #730 to merge.
+  - Open, from the "Built" sections: the offset at 10⁵ vertices (2.5 s); EditorHosting on RavenDB's session rather
+    than a storage-agnostic store (the owner's call); M8's, M9b's and M12's listed gaps.
+  - Open from M4: the triangulation test's time bound runs under coverage on CI's configuration. (Other tabs now
+    learn of a redrawn raster live: M12.)
   - Stage 1's checklist is complete except the owner's checks and server steps. S5, the touch CAD prototype, is the
     owner's decision.
   - ~~The browser checks still open: Cancel mid-import, the caches emptied on an account change, the legal pages,
@@ -1698,11 +1712,12 @@ modify tools, then the rest.
         `PartialDocument.detached`, `replaceCommand` and `newEntitiesCommand`; MOVE, COPY, ROTATE, SCALE, MIRROR with
         previews from `CommandIo.outlines`; the worker's transform, the moved entity measured again
         (`EditSaves.reshaped`: old and new boxes); an E2E of MOVE and its undo.
-  - [ ] M5c (merged `7959eae61`, waits for the build and the E2E): OFFSET, TRIM, EXTEND, FILLET, BREAK, JOIN, EXPLODE on the kernel (PRD §5.37, M5c's design):
+  - [x] M5c: OFFSET, TRIM, EXTEND, FILLET, BREAK, JOIN, EXPLODE on the kernel (PRD §5.37, M5c's design):
         `kernel-edits.ts` in `mercator-snap` (`entityPolyline`, `polylineEntities`, the ops), `{ kind: 'kernel' }`,
-        the worker's part, `edited.said`, the commands; an E2E of TRIM and OFFSET.
-  - [ ] M5d (merged `21ee36464`, waits for the build and the E2E): ELLIPSE and SPLINE (PRD §5.37, M5d's design): the drafts, `interpolateSpline` in `mercator-core`, the
-        commands and their previews; an E2E of each.
+        the worker's part, `edited.said`, the commands; the E2E
+        `A_line_is_trimmed_and_another_offset_saved_and_undone` (green, PRD §5.46).
+  - [x] M5d: ELLIPSE and SPLINE (PRD §5.37, M5d's design): the drafts, `interpolateSpline` in `mercator-core`, the
+        commands and their previews; the E2E `An_ellipse_and_a_spline_are_drawn_saved_and_opened_again` (green).
 
 - [ ] **S5** touch CAD UX prototype; the owner decides.
 - [x] **S8** geometry robustness corpus (PRD §5.32, 2026-12-03): `curves`, `intersect`, `offset` and `modify` in
@@ -1710,26 +1725,26 @@ modify tools, then the rest.
   - [x] Decided: our kernel does intersection, offset, trim, extend and fillet with arcs kept; Clipper2 keeps area
         booleans and hatch islands (a dev dependency until then); one tolerance, 10⁻⁶ units, in local coordinates, no
         exact predicates.
-  - [ ] The box index for the offset's self-intersection search (long contour lines).
-- [ ] Drawing tools, including tangent arcs and the parallel line through a point. M3 built all but the ellipse and the
-      spline.
-- [ ] Modify tools: M5a–M5d, then **M5e** (PRD §5.40): ARRAY (not associative), CHAMFER, STRETCH, LENGTHEN, REVERSE,
-      ALIGN, DIVIDE, MEASURE, OVERKILL, after M5c and M6 are merged.
-- [ ] **M8** draw order, groups, hide and isolate (PRD §5.41): DRAWORDER and TEXTTOFRONT by places, `ACAD_GROUP`
+  - [x] The box index for the offset's self-intersection search (long contour lines): M12 (PRD §5.45). 10⁵ vertices
+        take 2.5 s, short of the design's "under a second", which stays open.
+- [x] Drawing tools, including tangent arcs and the parallel line through a point: M3, and M5d's ellipse and spline.
+- [x] Modify tools: M5a–M5d, then **M5e** (PRD §5.40): ARRAY (not associative), CHAMFER, STRETCH, LENGTHEN, REVERSE,
+      ALIGN, DIVIDE, MEASURE, OVERKILL.
+- [x] **M8** draw order, groups, hide and isolate (PRD §5.41): DRAWORDER and TEXTTOFRONT by places, `ACAD_GROUP`
       groups with group selection, HIDEOBJECTS/ISOLATEOBJECTS as a session view state.
-- [ ] **M6** grips, properties panel, quick select, match properties (PRD §5.38): `grips.ts` (`entityGrips`,
+- [x] **M6** grips, properties panel, quick select, match properties (PRD §5.38): `grips.ts` (`entityGrips`,
       `gripEdit`), `properties.ts` (`selectionProperties`, `applyProperties`, `matchesQuery`), the worker's `grips` and
       `properties` requests and modifications, the hot grip's modes, the panel, the QSELECT dialog, MATCHPROP.
-- [ ] **M7** full object snaps, polar tracking, ortho, object-snap tracking, grid, dynamic input (PRD §5.39):
+- [x] **M7** full object snaps, polar tracking, ortho, object-snap tracking, grid, dynamic input (PRD §5.39):
       `tracking.ts`, the status bar's toggles and their settings, one-off snaps, the overlay's tracking lines, DYN.
-- [ ] Command registry (D30): task toolbar, command line with aliases and dynamic input, Ctrl+K palette, both
-      selection orders. M2 built the registry, the command line with aliases and the palette; dynamic input (values
-      typed at the cursor) and the selection orders (with the modify tools, M5) are open.
+- [x] Command registry (D30): task toolbar, command line with aliases and dynamic input, Ctrl+K palette, both
+      selection orders: M2 (the registry, the command line, the palette), M5 (the selection orders), M7 (dynamic
+      input).
 - [x] Undo and redo (D12): M1 (PRD §5.33), with the toolbar's buttons in M2.
-- [ ] **M9** nodes (D11, PRD §5.42): `MERCATOR` xdata links, the cell chain at a node's point, linked mode in the
-      drawing tools with Alt, node moves through grips, links kept by position through transforms and the kernel's
-      tools, DETACH, CONNECT, DETACHALL, CHECKNODES, the LINK toggle in the drawing and the user's default.
-- [ ] Save as operations, lease across one user's tabs and devices (D4), snapshots. M4 built the save and the lease;
+- [x] **M9** and **M9b** nodes (D11, PRD §5.42): `MERCATOR` xdata links, the cell chain at a node's point, linked mode
+      in the drawing tools with Alt, node moves through grips, links kept by position through transforms and the
+      kernel's tools, DETACH, CONNECT, DETACHALL, CHECKNODES, the LINK toggle in the drawing and the user's default.
+- [x] Save as operations, lease across one user's tabs and devices (D4), snapshots. M4 built the save and the lease;
       snapshots are **M10** (D35, PRD §5.44): `MintPlayer.Spark.EditorHosting` (snapshots, endpoints, access and quota
       interfaces, restore after an automatic snapshot), Mercator's frozen generations, the Snapshots dialog.
   - [x] The rasters after a save (D33, from S16, PRD §5.16), M4c:
@@ -1737,10 +1752,11 @@ modify tools, then the rest.
     - a node that fell to T or under loses its raster, and one that rose over T gains one;
     - the server takes them at the content's version, never over a newer one, and the viewer never shows a raster
       older than its cells.
-- [ ] **M12** Stage 2's loose ends (PRD §5.45): Select All (Ctrl+A, `ALL`), live raster updates on the live
+- [x] **M12** Stage 2's loose ends (PRD §5.45): Select All (Ctrl+A, `ALL`), live raster updates on the live
       channel, the offset's box index, older cell versions dropped from the cache.
-- [ ] **M11** DWG and DXF export in the browser, through our library (D9, PRD §5.43): the Export dialog, writing to
+- [x] **M11** DWG and DXF export in the browser, through our library (D9, PRD §5.43): the Export dialog, writing to
       disk as it goes, any size by writing the cells in turn.
+- [x] **The integration** (PRD §5.46): every milestone merged, then built and tested once; PR #738, stacked on #732.
 
 ## Stage 3: surveying and coordinates (PR 4; before annotation, grill Q10)
 

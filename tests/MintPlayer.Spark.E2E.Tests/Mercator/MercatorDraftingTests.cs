@@ -372,6 +372,112 @@ public class MercatorDraftingTests : MercatorBrowserTest
         (await LitPixelsAsync(page, middle)).Should().BeGreaterThan(0, "and the source");
     }
 
+    [Fact]
+    public async Task A_line_is_trimmed_and_another_offset_saved_and_undone()
+    {
+        var (page, _, screen) = await OpenLineDrawingAsync("kernel-tools");
+        var key = (await page.Locator("[data-drawing]").GetAttributeAsync("data-drawing"))!;
+        var save = page.Locator("[data-viewer-save]");
+        var prompt = page.Locator("[data-viewer-command-prompt]");
+        var entities = EntitiesOf(await IndexAsync(page, key));
+        await Pw.Expect(page.Locator("[data-viewer-canvas]")).ToHaveAttributeAsync("data-viewer-snaps", "ready", new() { Timeout = Timeout });
+
+        // A vertical line at x = 152008 from y = 168006 to 168022 crosses the middle line (at y = 168014) alone.
+        await LineAsync(page, "152008,168006", "@0,16");
+        var above = Around(screen, 152008, 168018);
+        var under = Around(screen, 152008, 168010);
+        await WaitForPixelsAsync(page, above, lit => lit > 0, "the new line shows above the middle line");
+
+        // TRIM (§5.37, M5c), Quick mode: every drawn curve cuts, so the part picked above the middle line goes.
+        await CommandAsync(page, "TR");
+        await Pw.Expect(prompt).ToContainTextAsync("Object to trim");
+        var (ax, ay) = screen(152008, 168018);
+        await page.Mouse.ClickAsync((float)ax + 2, (float)ay);
+        await WaitForPixelsAsync(page, above, lit => lit == 0, "the part above the middle line is trimmed");
+        (await LitPixelsAsync(page, under)).Should().BeGreaterThan(0, "the part under the middle line stays");
+        await CommandAsync(page, "");
+        await Pw.Expect(prompt).ToHaveTextAsync("›");
+
+        // Undo brings the cut part back; Redo cuts it again.
+        await page.Locator("[data-viewer-undo]").ClickAsync();
+        await WaitForPixelsAsync(page, above, lit => lit > 0, "the trimmed part is back after Undo");
+        await page.Locator("[data-viewer-redo]").ClickAsync();
+        await WaitForPixelsAsync(page, above, lit => lit == 0, "and trimmed again after Redo");
+
+        // OFFSET: the trimmed line (x = 152008, y = 168006 to 168014), 1 unit towards x = 152006, where nothing is drawn.
+        // A vertical line's offset stays inside the drawing's extents, so the reload's zoom to them frames it the same.
+        var offsetAt = Around(screen, 152007, 168010);
+        (await LitPixelsAsync(page, offsetAt)).Should().Be(0, "nothing is drawn where the offset goes");
+        await CommandAsync(page, "O");
+        await Pw.Expect(prompt).ToContainTextAsync("Offset distance");
+        await CommandAsync(page, "1");
+        await Pw.Expect(prompt).ToContainTextAsync("Object to offset");
+        var (ux, uy) = screen(152008, 168010);
+        await page.Mouse.ClickAsync((float)ux + 2, (float)uy);
+        await Pw.Expect(prompt).ToContainTextAsync("Point on the side to offset to");
+        await CommandAsync(page, "152006,168010");
+        await Pw.Expect(prompt).ToContainTextAsync("Object to offset");
+        await CommandAsync(page, "");
+        await Pw.Expect(prompt).ToHaveTextAsync("›");
+        await WaitForPixelsAsync(page, offsetAt, lit => lit > 0, "the offset line shows 1 unit beside the trimmed one");
+        await Pw.Expect(save).ToHaveAttributeAsync("data-viewer-save", "saved", new() { Timeout = Timeout });
+        EntitiesOf(await IndexAsync(page, key)).Should().Be(entities + 2, "the trimmed line keeps its entity, and the offset is a new one");
+
+        // Opened again, both are as saved.
+        await page.ReloadAsync();
+        await WaitForViewerAsync(page);
+        await WaitForPixelsAsync(page, offsetAt, lit => lit > 0, "the offset line is drawn after the reload");
+        (await LitPixelsAsync(page, under)).Should().BeGreaterThan(0, "and the trimmed line's kept part");
+        (await LitPixelsAsync(page, above)).Should().Be(0, "and not its cut part");
+    }
+
+    [Fact]
+    public async Task An_ellipse_and_a_spline_are_drawn_saved_and_opened_again()
+    {
+        var (page, _, screen) = await OpenLineDrawingAsync("curves");
+        var key = (await page.Locator("[data-drawing]").GetAttributeAsync("data-drawing"))!;
+        var save = page.Locator("[data-viewer-save]");
+        var prompt = page.Locator("[data-viewer-command-prompt]");
+        var entities = EntitiesOf(await IndexAsync(page, key));
+
+        // ELLIPSE (§5.37, M5d) by its axis's ends, (152003, 168016) and (152007, 168016), and the other half-axis 1:
+        // between the middle line and the top one, where nothing is drawn.
+        var ellipseTop = Around(screen, 152005, 168017);
+        var ellipseCentre = Around(screen, 152005, 168016);
+        (await LitPixelsAsync(page, ellipseTop)).Should().Be(0, "nothing is drawn where the ellipse goes");
+        await CommandAsync(page, "EL");
+        await Pw.Expect(prompt).ToContainTextAsync("Axis endpoint of ellipse");
+        await CommandAsync(page, "152003,168016");
+        await Pw.Expect(prompt).ToContainTextAsync("Other endpoint of axis");
+        await CommandAsync(page, "152007,168016");
+        await Pw.Expect(prompt).ToContainTextAsync("Distance to other axis");
+        await CommandAsync(page, "1");
+        await Pw.Expect(prompt).ToHaveTextAsync("›");
+        await WaitForPixelsAsync(page, ellipseTop, lit => lit > 0, "the ellipse passes through the end of its other axis");
+        (await LitPixelsAsync(page, ellipseCentre)).Should().Be(0, "an ellipse, not a filled shape");
+
+        // SPLINE through three fit points, ended with Enter: it passes through the middle one.
+        var fitPoint = Around(screen, 152004, 168008);
+        (await LitPixelsAsync(page, fitPoint)).Should().Be(0, "nothing is drawn where the spline goes");
+        await CommandAsync(page, "SPL");
+        await Pw.Expect(prompt).ToContainTextAsync("First point of spline");
+        await CommandAsync(page, "152002,168006");
+        await Pw.Expect(prompt).ToContainTextAsync("Next fit point");
+        await CommandAsync(page, "152004,168008");
+        await CommandAsync(page, "152006,168006");
+        await CommandAsync(page, "");
+        await Pw.Expect(prompt).ToHaveTextAsync("›");
+        await WaitForPixelsAsync(page, fitPoint, lit => lit > 0, "the spline passes through its middle fit point");
+        await Pw.Expect(save).ToHaveAttributeAsync("data-viewer-save", "saved", new() { Timeout = Timeout });
+        EntitiesOf(await IndexAsync(page, key)).Should().Be(entities + 2, "an ellipse and a spline");
+
+        // Opened again from the server's cells, both are drawn.
+        await page.ReloadAsync();
+        await WaitForViewerAsync(page);
+        await WaitForPixelsAsync(page, ellipseTop, lit => lit > 0, "the ellipse is drawn after the reload");
+        await WaitForPixelsAsync(page, fitPoint, lit => lit > 0, "and the spline");
+    }
+
     /// <summary>An 8-pixel square of the page around a drawing point.</summary>
     private static Clip Around(Func<double, double, (double X, double Y)> screen, double x, double y)
     {
