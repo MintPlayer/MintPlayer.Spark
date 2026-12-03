@@ -62,20 +62,28 @@ import {
   CommandSession,
   DRAFTING_COMMANDS,
   gridPoints,
+  GRIP_OBJECT_LIMIT,
+  gripCommand,
   guideSnapKind,
   layerFilter,
   MeasureTool,
   MODIFY_COMMANDS,
   previewOutlines,
   primitiveDrafts,
+  QUICK_SELECT_DIALOG,
+  SELECTION_COMMANDS,
   SelectionSet,
   SNAP_GLYPHS,
   SnapCellSet,
   type CommandRequest,
   type CommandRun,
   type DraftEnd,
+  type HotGrip,
   type MeasureContext,
   type Modification,
+  type PropertyChange,
+  type PropertyRow,
+  type QuickSelectRequest,
   type SelectedEntity,
   type SnapKind,
 } from '@mintplayer/mercator-snap';
@@ -101,7 +109,9 @@ import { DynamicInputComponent } from './dynamic-input.component';
 import { DrawingEditSession, xsrfToken, type SaveStatus } from './drawing-edit-session';
 import { EXPORT_EXTENSIONS, ExportDialogComponent } from './export-dialog.component';
 import { LayersPanelComponent, type LayerChange } from './layers-panel.component';
-import type { EditHistoryState, OpenedLayout, ViewBatchStats, ViewOpenStats, ViewRequest, ViewResponse } from './view.protocol';
+import { PropertiesPanelComponent } from './properties-panel.component';
+import { QuickSelectComponent } from './quick-select.component';
+import type { EditHistoryState, GripPoint, OpenedLayout, ViewBatchStats, ViewOpenStats, ViewRequest, ViewResponse } from './view.protocol';
 
 /** A layout's edit layer's tile set (§5.33), by its block record's handle. */
 const editLayerKey = (owner: string): string => `edits:${owner}`;
@@ -125,6 +135,8 @@ const keyOf = (prefix: string, key: string): string => `app.${prefix}${key.charA
 const VIEWER_COMMANDS: readonly ViewerCommand[] = [
   ...DRAFTING_COMMANDS.map((command) => ({ ...command, name: keyOf('cmd', command.id) })),
   ...MODIFY_COMMANDS.map((command) => ({ ...command, name: keyOf('cmd', command.id) })),
+  ...SELECTION_COMMANDS.map((command) => ({ ...command, name: keyOf('cmd', command.id) })),
+  { id: 'properties', group: 'view', aliases: ['PR', 'PROPERTIES'], name: 'app.properties' },
   { id: 'undo', group: 'edit', aliases: ['U'], name: 'app.cmdUndo' },
   { id: 'redo', group: 'edit', aliases: [], name: 'app.cmdRedo' },
   { id: 'zoomExtents', group: 'view', aliases: ['ZE'], name: 'app.zoomExtents' },
@@ -134,6 +146,9 @@ const VIEWER_COMMANDS: readonly ViewerCommand[] = [
   { id: 'measureAngle', group: 'measure', aliases: [], name: 'app.measureAngle' },
   { id: 'measurePoint', group: 'measure', aliases: ['ID'], name: 'app.measurePoint' },
 ];
+
+/** How far from a grip's centre, in CSS pixels, a click or the cursor still takes it (§5.38). */
+const GRIP_HIT = 7;
 
 /** The lines the command line keeps. */
 const COMMAND_LINES = 50;
@@ -234,6 +249,8 @@ interface MeasureOverlay {
   /** The selection (§5.37): its outlines as SVG points, and its lone points. */
   selected: string[];
   selectedDots: [number, number][];
+  /** The selection's grips (§5.38), in CSS pixels: cold (blue), under the cursor (green) or hot (red). */
+  grips: { x: number; y: number; state: 'cold' | 'hover' | 'hot' }[];
   /** The window a click on nothing opened, to the cursor: a crossing when it runs right to left. */
   window: { x: number; y: number; width: number; height: number; crossing: boolean } | null;
   /** The dotted tracking, polar and ortho lines (§5.39) as SVG points, the acquired points' `+`, and the tooltip. */
@@ -253,6 +270,7 @@ const EMPTY_OVERLAY: MeasureOverlay = {
   highlight: [],
   selected: [],
   selectedDots: [],
+  grips: [],
   window: null,
   guides: [],
   acquired: [],
@@ -306,6 +324,8 @@ function addStats(sum: FrameStats, stats: FrameStats): void {
     DynamicInputComponent,
     ExportDialogComponent,
     LayersPanelComponent,
+    PropertiesPanelComponent,
+    QuickSelectComponent,
     SparkIconComponent,
     TranslateKeyPipe,
   ],
@@ -385,6 +405,26 @@ export class DrawingViewerComponent {
    * the next modify command (noun-verb, D30) or gathered at a command's "Select objects".
    */
   private readonly selection = new SelectionSet();
+  /** The properties panel (§5.38): open or not, its rows, how many entities they are of, and the names it offers. */
+  protected readonly propertiesOpen = signal(false);
+  protected readonly propertyRows = signal<readonly PropertyRow[]>([]);
+  protected readonly propertySelected = signal(0);
+  protected readonly propertyLayers = signal<readonly string[]>([]);
+  protected readonly propertyLinetypes = signal<readonly string[]>([]);
+  /** The form the running command shows (QSELECT, §5.38), by its name, or null. */
+  protected readonly dialog = signal<string | null>(null);
+  protected readonly quickSelectDialog = QUICK_SELECT_DIALOG;
+  /** The selection's grips from the worker (§5.38), those a Shift-click collected, and those the running mode holds hot. */
+  private grips: GripPoint[] = [];
+  private pendingHot: GripPoint[] = [];
+  private activeHot: GripPoint[] = [];
+  /** The handles the grips and rows were asked for: another set asks again. */
+  private selectionKey = '';
+  /** The answers wanted: the newest grips and rows, and the quick selects waiting. */
+  private gripSeq = 0;
+  private propertySeq = 0;
+  private quickSeq = 0;
+  private readonly quickSelects = new Map<number, (found: SelectedEntity[]) => void>();
   /** The running drafting command's id, or null. */
   readonly drafting = signal<string | null>(null);
   /** Whether the page holds the snaps of every cell the last frame drew as vectors: what a click selects from (§5.37). */
@@ -544,7 +584,11 @@ export class DrawingViewerComponent {
 
   constructor() {
     const destroyRef = inject(DestroyRef);
-    this.selection.changed = () => this.scheduleMeasure();
+    this.selection.changed = () => this.selectionChanged();
+    // The panel opened (§5.38): it asks for the rows of what is selected.
+    effect(() => {
+      if (this.propertiesOpen()) untracked(() => this.refreshSelectionData());
+    });
     // The lease changed (§5.36): a frame asks for the snaps a tab that edits selects from, or lets them go (§5.37).
     effect(() => {
       this.editSession.lease();
@@ -678,6 +722,113 @@ export class DrawingViewerComponent {
     return this.snaps.edgesNear(entity.handle, context.drawn, context.hidden, context.edits);
   }
 
+  /** The selection changed: the grips and the rows are asked for again when the entities are other ones (§5.38). */
+  private selectionChanged(): void {
+    this.scheduleMeasure();
+    const key = [...this.selection.handles].sort().join(',');
+    if (key === this.selectionKey) return;
+    this.selectionKey = key;
+    this.pendingHot = [];
+    this.refreshSelectionData();
+  }
+
+  /** Asks the worker for the grips and the properties of the selection as it stands now (§5.38). */
+  private refreshSelectionData(): void {
+    if (!this.worker) return;
+    const entities = this.selection.entities();
+    if (this.editSession.editing && entities.length > 0 && entities.length <= GRIP_OBJECT_LIMIT) {
+      this.send({ type: 'grips', seq: ++this.gripSeq, entities });
+    } else {
+      // More than AutoCAD's limit, or nothing: no grips, and an answer on its way is no longer wanted.
+      this.gripSeq++;
+      if (this.grips.length > 0) {
+        this.grips = [];
+        this.scheduleMeasure();
+      }
+    }
+    if (this.propertiesOpen()) this.send({ type: 'properties', seq: ++this.propertySeq, entities });
+  }
+
+  /** Toggles the properties panel (Ctrl+1, §5.38). */
+  toggleProperties(): void {
+    this.propertiesOpen.update((open) => !open);
+  }
+
+  /** A row of the panel edited: one command for the selection (§5.38). */
+  protected editProperty(change: PropertyChange): void {
+    const entities = this.selection.entities();
+    if (entities.length > 0) this.modify('properties', entities, { kind: 'properties', changes: [change] });
+  }
+
+  /**
+   * Quick select (§5.38): the worker looks through the cells drawn as vectors and the edit layer for what answers the
+   * query, and the result replaces the selection, joins it or leaves it. Resolves with how many it found.
+   */
+  private quickSelect(request: QuickSelectRequest): Promise<number> {
+    const layout = (this.paper ?? this.model)?.layout;
+    if (!layout) return Promise.resolve(0);
+    const hidden = this.layers().filter((layer) => !layer.on || layer.frozen).map((layer) => layer.name);
+    return new Promise((resolve) => {
+      const seq = ++this.quickSeq;
+      this.quickSelects.set(seq, (found) => {
+        this.selection.apply(found, request.mode);
+        if (found.length > 0) this.log(`${found.length} ${this.lang.t(keyOf('message', 'quickSelectFound'))}`);
+        resolve(found.length);
+      });
+      this.send({ type: 'quickSelect', seq, owner: layout.owner, cells: [...this.measuredCells], hidden, query: request.query });
+    });
+  }
+
+  /** The form of a command answered, or dismissed with null (§5.38). */
+  protected answerDialog(answer: QuickSelectRequest | null): void {
+    const tool = this.tool;
+    if (tool instanceof CommandSession) tool.submit(answer);
+  }
+
+  /** The grip under a point in CSS pixels, within a few pixels of its square's centre; null when there is none. */
+  private gripAt(css: readonly [number, number] | null, view: View, canvas: HTMLCanvasElement): GripPoint | null {
+    if (css === null) return null;
+    let best: { grip: GripPoint; d: number } | null = null;
+    for (const grip of this.grips) {
+      if (!this.selection.handles.has(grip.handle)) continue;
+      const at = cssAt(view, canvas, grip.at);
+      const d = Math.max(Math.abs(at[0] - css[0]), Math.abs(at[1] - css[1]));
+      if (d <= GRIP_HIT && (best === null || d < best.d)) best = { grip, d };
+    }
+    return best?.grip ?? null;
+  }
+
+  /**
+   * A click that lands on a grip (§5.38): with Shift it joins the grips that will be hot together; without, it is hot,
+   * and the hot-grip modes start (STRETCH, then Enter for MOVE, ROTATE, SCALE and MIRROR). False when no grip is there.
+   */
+  private gripClick(shift: boolean): boolean {
+    const renderer = this.renderer;
+    if (!renderer || this.grips.length === 0) return false;
+    const hit = this.gripAt(this.hoverCss, renderer.getView(), this.canvas().nativeElement);
+    if (hit === null) return false;
+    const same = (a: GripPoint, b: GripPoint) => a.handle === b.handle && a.kind === b.kind && a.index === b.index;
+    if (shift) {
+      this.pendingHot = this.pendingHot.some((g) => same(g, hit)) ? this.pendingHot.filter((g) => !same(g, hit)) : [...this.pendingHot, hit];
+      this.scheduleMeasure();
+      return true;
+    }
+    const hot = this.pendingHot.some((g) => same(g, hit)) ? this.pendingHot : [...this.pendingHot, hit];
+    this.pendingHot = [];
+    const entities = this.selection.entities();
+    const grips: HotGrip[] = [];
+    for (const g of hot) {
+      const entity = entities.find((e) => e.handle === g.handle);
+      if (entity !== undefined) grips.push({ entity, at: g.at });
+    }
+    if (grips.length === 0) return false;
+    this.startDrafting('grip', gripCommand(grips, entities));
+    // Started in a microtask: the hot grips are drawn red from the first frame.
+    this.activeHot = hot;
+    this.scheduleMeasure();
+    return true;
+  }
+
   /** Undoes the last command (D12). The worker holds the history: with nothing to undo, nothing changes. */
   undo(): void {
     if (this.editSession.editing) this.send({ type: 'undo' });
@@ -765,6 +916,8 @@ export class DrawingViewerComponent {
     clearTimeout(this.acquireTimer);
     this.dyn.set(null);
     this.snapMenu.set(null);
+    this.dialog.set(null);
+    this.activeHot = [];
     // A tab that edits keeps the snaps: they are what it selects from (§5.37).
     if (!this.editSession.editing) {
       this.snaps.clear();
@@ -812,6 +965,9 @@ export class DrawingViewerComponent {
         return;
       case 'layers':
         this.layersOpen.set(true);
+        return;
+      case 'properties':
+        this.propertiesOpen.set(true);
         return;
       case 'measureDistance':
       case 'measureArea':
@@ -864,6 +1020,7 @@ export class DrawingViewerComponent {
       modify: (name, entities, change) => this.modify(name, entities, change),
       outlines: (entities) => this.outlines(entities),
       edgesNear: (entity) => this.edgesNear(entity),
+      quickSelect: (request) => this.quickSelect(request),
       selection: this.selection,
       undo: () => this.undo(),
       changed: () => this.commandChanged(session),
@@ -895,7 +1052,9 @@ export class DrawingViewerComponent {
     if (request === null) return;
     this.commandPrompt.set(this.promptOf(request));
     // A point, a distance or an angle may be typed with spaces ("N 45 E"); a count, a choice or an object may not.
-    this.typingValue.set(request.kind === 'point' || request.kind === 'distance' || request.kind === 'angle');
+    // A hot grip's prompts take Space as Enter, which cycles its modes (§5.38). A form is shown, not typed at (QSELECT).
+    this.typingValue.set((request.kind === 'point' || request.kind === 'distance' || request.kind === 'angle') && this.drafting() !== 'grip');
+    this.dialog.set(request.kind === 'dialog' ? (request.dialog ?? null) : null);
     this.updateMeasure();
   }
 
@@ -1064,7 +1223,7 @@ export class DrawingViewerComponent {
     const tool = this.tool;
     if (tool instanceof CommandSession) tool.pick(world, this.measureContext(), shift);
     else if (tool !== undefined) tool.pick(world, this.measureContext());
-    else if (this.editSession.editing) this.selection.click(world, this.measureContext(), shift);
+    else if (this.editSession.editing && !this.gripClick(shift)) this.selection.click(world, this.measureContext(), shift);
     this.updateMeasure();
   }
 
@@ -1080,6 +1239,10 @@ export class DrawingViewerComponent {
       const tool = this.tool;
       if (tool instanceof CommandSession) tool.enter();
       else if (tool?.finish()) this.updateMeasure();
+    } else if (e.key === ' ' && this.drafting() === 'grip' && !typesItself(e.target)) {
+      // Space cycles a hot grip's modes as Enter does (§5.38).
+      e.preventDefault();
+      if (this.tool instanceof CommandSession) this.tool.enter();
     }
   }
 
@@ -1111,6 +1274,12 @@ export class DrawingViewerComponent {
     if (key === 'k' && !e.shiftKey) {
       e.preventDefault();
       this.paletteOpen.set(true);
+      return;
+    }
+    // Ctrl+1 is the properties panel (§5.38), as in AutoCAD, from a text field too.
+    if (key === '1' && !e.shiftKey) {
+      e.preventDefault();
+      this.toggleProperties();
       return;
     }
     if (typesItself(e.target)) return;
@@ -1173,7 +1342,7 @@ export class DrawingViewerComponent {
     const view = renderer.getView();
     const selected = this.selectionOverlay(view, canvas);
     if (!tool) {
-      this.overlay.set(selected.selected.length + selected.selectedDots.length === 0 && selected.window === null ? null : { ...EMPTY_OVERLAY, ...selected });
+      this.overlay.set(selected.selected.length + selected.selectedDots.length + selected.grips.length === 0 && selected.window === null ? null : { ...EMPTY_OVERLAY, ...selected });
       return;
     }
     tool.hover(this.hoverCss === null ? null : worldAt(view, canvas, this.hoverCss), this.measureContext());
@@ -1279,7 +1448,7 @@ export class DrawingViewerComponent {
    * The selection as the overlay draws it (§5.37): the outlines of what is selected among the cells the view draws as
    * vectors and the edit layer, and the window a click on nothing opened, to the cursor.
    */
-  private selectionOverlay(view: View, canvas: HTMLCanvasElement): Pick<MeasureOverlay, 'selected' | 'selectedDots' | 'window'> {
+  private selectionOverlay(view: View, canvas: HTMLCanvasElement): Pick<MeasureOverlay, 'selected' | 'selectedDots' | 'grips' | 'window'> {
     const selection = this.selection;
     // A tab that lost the lease selects nothing (§5.36).
     if (!this.editSession.editing) selection.clear();
@@ -1294,6 +1463,18 @@ export class DrawingViewerComponent {
       selected = outlines.filter((outline) => outline.length > 1).map((outline) => outline.map((point) => css(point).join(',')).join(' '));
       selectedDots = outlines.filter((outline) => outline.length === 1).map((outline) => css(outline[0]));
     }
+    // The grips (§5.38): shown with no command running, and while a hot grip's modes do; cold, under the cursor, or hot.
+    const grips: MeasureOverlay['grips'] = [];
+    if (selection.size > 0 && (this.tool === undefined || this.drafting() === 'grip')) {
+      const under = this.tool === undefined ? this.gripAt(this.hoverCss, view, canvas) : null;
+      const hot = [...this.pendingHot, ...this.activeHot];
+      const is = (a: GripPoint | null, b: GripPoint) => a !== null && a.handle === b.handle && a.kind === b.kind && a.index === b.index;
+      for (const grip of this.grips) {
+        if (!selection.handles.has(grip.handle)) continue;
+        const [x, y] = css(grip.at);
+        grips.push({ x, y, state: hot.some((h) => is(h, grip)) ? 'hot' : is(under, grip) ? 'hover' : 'cold' });
+      }
+    }
     let window: MeasureOverlay['window'] = null;
     const to = this.hoverCss;
     if (corner !== null && to !== null) {
@@ -1306,7 +1487,7 @@ export class DrawingViewerComponent {
         crossing: to[0] < from[0],
       };
     }
-    return { selected, selectedDots, window };
+    return { selected, selectedDots, grips, window };
   }
 
   private fit(box: readonly number[]): void {
@@ -1626,9 +1807,31 @@ export class DrawingViewerComponent {
         this.history.set(message.history);
         this.metrics.edits.push(message.ms);
         this.editSession.edited(message.unsaved);
+        // What is selected may have moved or changed (§5.38): its grips and rows are asked for again.
+        this.refreshSelectionData();
         this.updateMeasure();
         this.schedule();
         return;
+      case 'grips':
+        if (message.seq === this.gripSeq) {
+          this.grips = message.grips;
+          this.scheduleMeasure();
+        }
+        return;
+      case 'properties':
+        if (message.seq === this.propertySeq) {
+          this.propertyRows.set(message.rows);
+          this.propertySelected.set(message.selected);
+          this.propertyLayers.set(message.layers);
+          this.propertyLinetypes.set(message.linetypes);
+        }
+        return;
+      case 'quickSelected': {
+        const done = this.quickSelects.get(message.seq);
+        this.quickSelects.delete(message.seq);
+        done?.(message.entities);
+        return;
+      }
       case 'save':
         void this.editSession.send(message.batch, message.unsaved);
         return;

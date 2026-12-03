@@ -197,6 +197,11 @@
       "fr": "Ligne",
       "nl": "Lijn"
     },
+    "cmdMatchProperties": {
+      "en": "Match properties",
+      "fr": "Copier les propriétés",
+      "nl": "Eigenschappen overnemen"
+    },
     "cmdMirror": {
       "en": "Mirror",
       "fr": "Miroir",
@@ -236,6 +241,11 @@
       "en": "Polyline",
       "fr": "Polyligne",
       "nl": "Polylijn"
+    },
+    "cmdQuickSelect": {
+      "en": "Quick select",
+      "fr": "Sélection rapide",
+      "nl": "Snelle selectie"
     },
     "cmdRay": {
       "en": "Ray",
@@ -627,6 +637,31 @@
       "fr": "Le raccord demande deux objets différents.",
       "nl": "Afronden vraagt twee verschillende objecten."
     },
+    "messageGripMirror": {
+      "en": "** MIRROR **",
+      "fr": "** SYMÉTRIE **",
+      "nl": "** SPIEGELEN **"
+    },
+    "messageGripMove": {
+      "en": "** MOVE **",
+      "fr": "** DÉPLACER **",
+      "nl": "** VERPLAATSEN **"
+    },
+    "messageGripRotate": {
+      "en": "** ROTATE **",
+      "fr": "** ROTATION **",
+      "nl": "** DRAAIEN **"
+    },
+    "messageGripScale": {
+      "en": "** SCALE **",
+      "fr": "** ÉCHELLE **",
+      "nl": "** SCHAAL **"
+    },
+    "messageGripStretch": {
+      "en": "** STRETCH **",
+      "fr": "** ÉTIRER **",
+      "nl": "** REKKEN **"
+    },
     "messageJoinNothing": {
       "en": "Nothing joins: the objects do not meet end to end.",
       "fr": "Rien à joindre : les objets ne se rejoignent pas bout à bout.",
@@ -666,6 +701,16 @@
       "en": "Nothing is left at that offset.",
       "fr": "Il ne reste rien à ce décalage.",
       "nl": "Bij die verschuiving blijft niets over."
+    },
+    "messageQuickSelectFound": {
+      "en": "objects selected.",
+      "fr": "objets sélectionnés.",
+      "nl": "objecten geselecteerd."
+    },
+    "messageQuickSelectNone": {
+      "en": "No objects found.",
+      "fr": "Aucun objet trouvé.",
+      "nl": "Geen objecten gevonden."
     },
     "messageRefused": {
       "en": "Not changed, no transform for:",
@@ -707,6 +752,11 @@
       "fr": "Arc",
       "nl": "Boog"
     },
+    "optionBase": {
+      "en": "Base point",
+      "fr": "Point de base",
+      "nl": "Basispunt"
+    },
     "optionCenter": {
       "en": "Center",
       "fr": "Centre",
@@ -746,6 +796,11 @@
       "en": "End",
       "fr": "Fin",
       "nl": "Einde"
+    },
+    "optionExit": {
+      "en": "Exit",
+      "fr": "Quitter",
+      "nl": "Afsluiten"
     },
     "optionFirst": {
       "en": "First point",
@@ -1007,6 +1062,16 @@
       "fr": "Premier point",
       "nl": "Eerste punt"
     },
+    "promptGripBase": {
+      "en": "Specify base point",
+      "fr": "Spécifiez le point de base",
+      "nl": "Geef het basispunt op"
+    },
+    "promptGripStretch": {
+      "en": "** STRETCH ** Specify stretch point",
+      "fr": "** ÉTIRER ** Spécifiez le point d'étirement",
+      "nl": "** REKKEN ** Geef het uitrekpunt op"
+    },
     "promptMirrorFirst": {
       "en": "First point of mirror line",
       "fr": "Premier point de l'axe de symétrie",
@@ -1082,6 +1147,11 @@
       "fr": "Nombre de côtés",
       "nl": "Aantal zijden"
     },
+    "promptQuickSelect": {
+      "en": "Quick select",
+      "fr": "Sélection rapide",
+      "nl": "Snelle selectie"
+    },
     "promptRadius": {
       "en": "Radius",
       "fr": "Rayon",
@@ -1127,6 +1197,11 @@
       "fr": "Deuxième point ou <quitter>",
       "nl": "Tweede punt of <stoppen>"
     },
+    "promptSelectDestination": {
+      "en": "Select destination objects",
+      "fr": "Sélectionnez les objets de destination",
+      "nl": "Selecteer de doelobjecten"
+    },
     "promptSelectLine": {
       "en": "Select a line",
       "fr": "Sélectionnez une ligne",
@@ -1141,6 +1216,11 @@
       "en": "Select objects",
       "fr": "Choix des objets",
       "nl": "Selecteer objecten"
+    },
+    "promptSelectSource": {
+      "en": "Select source object",
+      "fr": "Sélectionnez l'objet source",
+      "nl": "Selecteer het bronobject"
     },
     "promptSplineFirst": {
       "en": "First point of spline",
@@ -1191,6 +1271,321 @@
       "en": "Point",
       "fr": "Point",
       "nl": "Punt"
+    },
+    "propAngle": {
+      "en": "Angle",
+      "fr": "Angle",
+      "nl": "Hoek"
+    },
+    "propArcLength": {
+      "en": "Arc length",
+      "fr": "Longueur d'arc",
+      "nl": "Booglengte"
+    },
+    "propArea": {
+      "en": "Area",
+      "fr": "Aire",
+      "nl": "Oppervlakte"
+    },
+    "propBlock": {
+      "en": "Block",
+      "fr": "Bloc",
+      "nl": "Blok"
+    },
+    "propCenterX": {
+      "en": "Centre X",
+      "fr": "Centre X",
+      "nl": "Middelpunt X"
+    },
+    "propCenterY": {
+      "en": "Centre Y",
+      "fr": "Centre Y",
+      "nl": "Middelpunt Y"
+    },
+    "propCircumference": {
+      "en": "Circumference",
+      "fr": "Circonférence",
+      "nl": "Omtrek"
+    },
+    "propClosed": {
+      "en": "Closed",
+      "fr": "Fermée",
+      "nl": "Gesloten"
+    },
+    "propColor": {
+      "en": "Colour",
+      "fr": "Couleur",
+      "nl": "Kleur"
+    },
+    "propContents": {
+      "en": "Contents",
+      "fr": "Contenu",
+      "nl": "Inhoud"
+    },
+    "propDiameter": {
+      "en": "Diameter",
+      "fr": "Diamètre",
+      "nl": "Diameter"
+    },
+    "propElevation": {
+      "en": "Elevation",
+      "fr": "Élévation",
+      "nl": "Hoogteligging"
+    },
+    "propEndAngle": {
+      "en": "End angle",
+      "fr": "Angle de fin",
+      "nl": "Eindhoek"
+    },
+    "propEndX": {
+      "en": "End X",
+      "fr": "Fin X",
+      "nl": "Eind X"
+    },
+    "propEndY": {
+      "en": "End Y",
+      "fr": "Fin Y",
+      "nl": "Eind Y"
+    },
+    "properties": {
+      "en": "Properties",
+      "fr": "Propriétés",
+      "nl": "Eigenschappen"
+    },
+    "propertiesCurrent": {
+      "en": "Nothing selected: the current properties of new objects",
+      "fr": "Aucune sélection : propriétés courantes des nouveaux objets",
+      "nl": "Niets geselecteerd: de huidige eigenschappen van nieuwe objecten"
+    },
+    "propertiesNo": {
+      "en": "No",
+      "fr": "Non",
+      "nl": "Nee"
+    },
+    "propertiesSelected": {
+      "en": "Selected objects",
+      "fr": "Objets sélectionnés",
+      "nl": "Geselecteerde objecten"
+    },
+    "propertiesVaries": {
+      "en": "*Varies*",
+      "fr": "*Varie*",
+      "nl": "*Varieert*"
+    },
+    "propertiesYes": {
+      "en": "Yes",
+      "fr": "Oui",
+      "nl": "Ja"
+    },
+    "propGlobalWidth": {
+      "en": "Global width",
+      "fr": "Largeur globale",
+      "nl": "Globale breedte"
+    },
+    "propHeight": {
+      "en": "Height",
+      "fr": "Hauteur",
+      "nl": "Hoogte"
+    },
+    "propJustification": {
+      "en": "Justification",
+      "fr": "Justification",
+      "nl": "Uitlijning"
+    },
+    "propLayer": {
+      "en": "Layer",
+      "fr": "Calque",
+      "nl": "Laag"
+    },
+    "propLength": {
+      "en": "Length",
+      "fr": "Longueur",
+      "nl": "Lengte"
+    },
+    "propLinetype": {
+      "en": "Linetype",
+      "fr": "Type de ligne",
+      "nl": "Lijntype"
+    },
+    "propLinetypeScale": {
+      "en": "Linetype scale",
+      "fr": "Échelle du type de ligne",
+      "nl": "Lijntypeschaal"
+    },
+    "propLineweight": {
+      "en": "Lineweight",
+      "fr": "Épaisseur de ligne",
+      "nl": "Lijndikte"
+    },
+    "propMajorRadius": {
+      "en": "Major radius",
+      "fr": "Rayon majeur",
+      "nl": "Grote straal"
+    },
+    "propMinorRadius": {
+      "en": "Minor radius",
+      "fr": "Rayon mineur",
+      "nl": "Kleine straal"
+    },
+    "propPositionX": {
+      "en": "Position X",
+      "fr": "Position X",
+      "nl": "Positie X"
+    },
+    "propPositionY": {
+      "en": "Position Y",
+      "fr": "Position Y",
+      "nl": "Positie Y"
+    },
+    "propRadius": {
+      "en": "Radius",
+      "fr": "Rayon",
+      "nl": "Straal"
+    },
+    "propRadiusRatio": {
+      "en": "Radius ratio",
+      "fr": "Rapport des rayons",
+      "nl": "Stralenverhouding"
+    },
+    "propRotation": {
+      "en": "Rotation",
+      "fr": "Rotation",
+      "nl": "Rotatie"
+    },
+    "propStartAngle": {
+      "en": "Start angle",
+      "fr": "Angle de début",
+      "nl": "Beginhoek"
+    },
+    "propStartX": {
+      "en": "Start X",
+      "fr": "Début X",
+      "nl": "Begin X"
+    },
+    "propStartY": {
+      "en": "Start Y",
+      "fr": "Début Y",
+      "nl": "Begin Y"
+    },
+    "propStyle": {
+      "en": "Style",
+      "fr": "Style",
+      "nl": "Stijl"
+    },
+    "propThickness": {
+      "en": "Thickness",
+      "fr": "Épaisseur",
+      "nl": "Dikte"
+    },
+    "propTransparency": {
+      "en": "Transparency",
+      "fr": "Transparence",
+      "nl": "Transparantie"
+    },
+    "propType": {
+      "en": "Type",
+      "fr": "Type",
+      "nl": "Type"
+    },
+    "propXScale": {
+      "en": "X scale",
+      "fr": "Échelle X",
+      "nl": "Schaal X"
+    },
+    "propYScale": {
+      "en": "Y scale",
+      "fr": "Échelle Y",
+      "nl": "Schaal Y"
+    },
+    "propZScale": {
+      "en": "Z scale",
+      "fr": "Échelle Z",
+      "nl": "Schaal Z"
+    },
+    "quickSelectAdd": {
+      "en": "Add to the current selection",
+      "fr": "Ajouter à la sélection actuelle",
+      "nl": "Aan de huidige selectie toevoegen"
+    },
+    "quickSelectApply": {
+      "en": "Select",
+      "fr": "Sélectionner",
+      "nl": "Selecteren"
+    },
+    "quickSelectExclude": {
+      "en": "Exclude from the selection",
+      "fr": "Exclure de la sélection",
+      "nl": "Uit de selectie uitsluiten"
+    },
+    "quickSelectHow": {
+      "en": "Apply to",
+      "fr": "Appliquer à",
+      "nl": "Toepassen op"
+    },
+    "quickSelectMultiple": {
+      "en": "Multiple",
+      "fr": "Multiple",
+      "nl": "Meerdere"
+    },
+    "quickSelectNoProperty": {
+      "en": "None, by type only",
+      "fr": "Aucune, par type seulement",
+      "nl": "Geen, alleen op type"
+    },
+    "quickSelectOpEquals": {
+      "en": "Equals",
+      "fr": "Égal à",
+      "nl": "Gelijk aan"
+    },
+    "quickSelectOperator": {
+      "en": "Operator",
+      "fr": "Opérateur",
+      "nl": "Operator"
+    },
+    "quickSelectOpGreater": {
+      "en": "Greater than",
+      "fr": "Supérieur à",
+      "nl": "Groter dan"
+    },
+    "quickSelectOpLess": {
+      "en": "Less than",
+      "fr": "Inférieur à",
+      "nl": "Kleiner dan"
+    },
+    "quickSelectOpNotEquals": {
+      "en": "Not equal to",
+      "fr": "Différent de",
+      "nl": "Niet gelijk aan"
+    },
+    "quickSelectOpWildcard": {
+      "en": "Wildcard match",
+      "fr": "Correspondance avec caractères génériques",
+      "nl": "Overeenkomst met jokertekens"
+    },
+    "quickSelectProperty": {
+      "en": "Property",
+      "fr": "Propriété",
+      "nl": "Eigenschap"
+    },
+    "quickSelectReplace": {
+      "en": "Replace the current selection",
+      "fr": "Remplacer la sélection actuelle",
+      "nl": "De huidige selectie vervangen"
+    },
+    "quickSelectTitle": {
+      "en": "Quick select",
+      "fr": "Sélection rapide",
+      "nl": "Snelle selectie"
+    },
+    "quickSelectType": {
+      "en": "Object type",
+      "fr": "Type d'objet",
+      "nl": "Objecttype"
+    },
+    "quickSelectValue": {
+      "en": "Value",
+      "fr": "Valeur",
+      "nl": "Waarde"
     },
     "reportConsent": {
       "en": "I agree to send this file, and I may share it: it may hold personal data of others, such as parcel owners' names.",

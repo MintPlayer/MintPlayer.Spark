@@ -140,6 +140,21 @@ canvas.loupe {
     stroke-dasharray: 5 3;
   }
 
+  /* Grips (§5.38), as AutoCAD colours them: cold blue, green under the cursor, red when hot. */
+  .grip {
+    fill: #2f6fed;
+    stroke: #ffffff;
+    stroke-width: 1;
+
+    &.hover {
+      fill: #2fb344;
+    }
+
+    &.hot {
+      fill: #e03131;
+    }
+  }
+
   .selected-dot {
     fill: #6ea8fe;
   }

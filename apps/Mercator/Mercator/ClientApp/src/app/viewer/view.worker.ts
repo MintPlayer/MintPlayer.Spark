@@ -62,9 +62,29 @@ import {
   type Tile,
   type ViewportView,
 } from '@mintplayer/mercator-render';
-import { EntityGeometry, packSnaps, runKernel, type KernelOp, type KernelOutcome, type PackedSnaps } from '@mintplayer/mercator-snap';
+import {
+  applyProperties,
+  currentProperties,
+  entityGrips,
+  EntityGeometry,
+  findGrip,
+  generalChanges,
+  GRIP_OBJECT_LIMIT,
+  gripEdit,
+  matchesQuery,
+  packSnaps,
+  runKernel,
+  selectionProperties,
+  type KernelOp,
+  type KernelOutcome,
+  type Modification,
+  type PackedSnaps,
+  type PropertyChange,
+  type PropertyTables,
+  type SelectedEntity,
+} from '@mintplayer/mercator-snap';
 import { IMPORT_RASTERS } from '../import/import.protocol';
-import type { DrawingIndex, OpenedLayout, ViewBatchStats, ViewRequest, ViewResponse } from './view.protocol';
+import type { DrawingIndex, GripPoint, OpenedLayout, ViewBatchStats, ViewRequest, ViewResponse } from './view.protocol';
 import { VIEW_CACHE_DIRECTORY } from './view.protocol';
 
 // The viewer's worker (D33, PRD §5.17, S17): see view.protocol.ts.
@@ -483,6 +503,8 @@ async function modify(view: Opened, request: Extract<ViewRequest, { type: 'modif
     if (found.length > 0) command = eraseCommand(request.name, found.map((f) => f.records));
   } else if (change.kind === 'kernel') {
     command = kernelCommand(view, request.name, found, change.op, refused, said);
+  } else if (change.kind === 'grip' || change.kind === 'properties' || change.kind === 'match') {
+    command = await changeEntities(view, request.name, found, change, refused);
   } else {
     // A transform (M5b): each entity's records copied out of the document and changed; a type without rules is left as
     // it was, and the command line names it.
@@ -576,7 +598,124 @@ function kernelCommand(
   };
 }
 
-const handleKeyOf = (object: { handle: number } | null): string => (object === null ? '' : object.handle.toString(16).toUpperCase());
+/**
+ * A selected entity as it stands now (§5.38): its records from the edit layer where a command put one, or else from its
+ * cell, which `loaded` keeps for the request so a selection in one cell reads it once. Null when it is gone.
+ */
+async function liveEntity(view: Opened, { handle, cell }: SelectedEntity, loaded: Map<string, Promise<CellRecords>>): Promise<{ entity: Entity; records: [string, RecordObject][] } | null> {
+  const name = cell !== null ? view.cells[cell]?.name : view.saves.cellOf(handle);
+  if (typeof name !== 'string' || !view.cellVersions.has(name)) return view.builder.entityRecords(handle, null);
+  let records = loaded.get(name);
+  if (records === undefined) {
+    records = cellRecordsOf(view, name);
+    loaded.set(name, records);
+  }
+  return view.builder.entityRecords(handle, { key: name, records: await records });
+}
+
+/**
+ * A grip edit, the panel's rows or match properties (§5.38): each entity's records copied out of the document and changed
+ * (with `copy`, a stretched copy under new handles), then put in place of the old ones as one command. An entity the
+ * change does nothing to (a grip it has no rule for, rows it refuses, every one) is left as it was, and the command line
+ * names its type.
+ */
+async function changeEntities(
+  view: Opened,
+  name: string,
+  found: readonly { entity: Entity; records: [string, RecordObject][] }[],
+  change: Extract<Modification, { kind: 'grip' | 'properties' | 'match' }>,
+  refused: string[],
+): Promise<Command | null> {
+  const { document } = view.builder.entities([]);
+  const tables: PropertyTables = { layer: (layer) => document.layers.get(layer), lineType: (lineType) => document.lineTypes.get(lineType) };
+  let matched: PropertyChange[] = [];
+  if (change.kind === 'match') {
+    const source = await liveEntity(view, change.source, new Map());
+    if (source === null) return null;
+    matched = generalChanges(source.entity);
+  }
+  const copy = change.kind === 'grip' && change.copy;
+  const changed: { records: [string, RecordObject][]; entity: Entity }[] = [];
+  for (const { entity: live, records } of found) {
+    const handles = copy ? new Map(records.map(([key]) => [key, view.seed.take()])) : undefined;
+    const entity = view.builder.detached(records, handles)[0] as Entity;
+    let done = false;
+    if (change.kind === 'grip') {
+      for (const move of change.grips) {
+        const grip = move.handle === records[0][0] ? findGrip(live, move.at) : null;
+        if (grip !== null && gripEdit(entity, grip, move.to)) done = true;
+      }
+    } else {
+      const changes = change.kind === 'properties' ? change.changes : matched;
+      done = applyProperties(entity, changes, tables).length < changes.length;
+    }
+    if (done) changed.push({ records, entity });
+    else refused.push(entity.objectName());
+  }
+  if (changed.length === 0) return null;
+  if (!copy) return replaceCommand(name, changed);
+  const copies = changed.map((c) => c.entity);
+  const command = newEntitiesCommand(name, copies);
+  for (const owner of new Set(copies.map((c) => handleKeyOf(c.owner)))) {
+    const own = copies.filter((c) => handleKeyOf(c.owner) === owner);
+    const keys = new Set(own.flatMap((c) => entityRecordHandles(c)));
+    placeNew(view, owner, document, own, command.operations.filter((operation) => keys.has(operation.handle)));
+  }
+  return command;
+}
+
+/** The grips of the selected entities (§5.38), none for a selection past AutoCAD's limit of 100. */
+async function answerGrips(view: Opened, request: Extract<ViewRequest, { type: 'grips' }>): Promise<void> {
+  const grips: GripPoint[] = [];
+  if (request.entities.length <= GRIP_OBJECT_LIMIT) {
+    const loaded = new Map<string, Promise<CellRecords>>();
+    for (const selected of request.entities) {
+      const found = await liveEntity(view, selected, loaded);
+      if (found !== null) for (const grip of entityGrips(found.entity)) grips.push({ ...grip, handle: selected.handle });
+    }
+  }
+  post({ type: 'grips', seq: request.seq, grips });
+}
+
+/** The properties panel's rows for the selected entities, or the drawing's current ones with none (§5.38). */
+async function answerProperties(view: Opened, request: Extract<ViewRequest, { type: 'properties' }>): Promise<void> {
+  const { document } = view.builder.entities([]);
+  const loaded = new Map<string, Promise<CellRecords>>();
+  const entities: Entity[] = [];
+  for (const selected of request.entities) {
+    const found = await liveEntity(view, selected, loaded);
+    if (found !== null) entities.push(found.entity);
+  }
+  post({
+    type: 'properties',
+    seq: request.seq,
+    rows: entities.length === 0 ? currentProperties(document.header) : selectionProperties(entities),
+    selected: entities.length,
+    layers: document.layers.entries().map((layer) => layer.name),
+    linetypes: document.lineTypes.entries().map((lineType) => lineType.name),
+  });
+}
+
+/**
+ * Quick select (§5.38): the entities of the cells the page draws as vectors, and of the layout's edit layer, that answer
+ * the query, leaving out those on a layer the page hides.
+ */
+async function answerQuickSelect(view: Opened, request: Extract<ViewRequest, { type: 'quickSelect' }>): Promise<void> {
+  const cells = request.cells.filter((cell) => cell >= 0 && cell < view.cells.length);
+  const keyed = await Promise.all(cells.map(async (cell) => ({ key: view.cells[cell].name, records: await cellRecordsOf(view, view.cells[cell].name) })));
+  const { entities } = view.builder.entities(keyed);
+  const hidden = new Set(request.hidden);
+  const matches = new Map<string, number | null>();
+  const take = (handle: string, entity: Entity, cell: number | null) => {
+    if (!hidden.has(entity.layer?.name ?? '0') && matchesQuery(entity, request.query)) matches.set(handle, cell);
+  };
+  entities.forEach((own, i) => own.forEach(([handle, entity]) => take(handle, entity, cells[i])));
+  // An entity a command changed is the edit layer's now, whichever cell it began in.
+  for (const [handle, entity] of view.builder.editEntities(request.owner).entities) take(handle, entity, null);
+  post({ type: 'quickSelected', seq: request.seq, entities: [...matches].map(([handle, cell]) => ({ handle, cell })) });
+}
+
+const handleKeyOf = (object: { handle: number } | null): string =>(object === null ? '' : object.handle.toString(16).toUpperCase());
 
 /** Operations a command, an undo or a redo applied: into the edit layer and the saves, then drawn again (§5.33, §5.37). */
 async function applyEdit(
@@ -996,6 +1135,15 @@ addEventListener('message', async ({ data }: MessageEvent<ViewRequest>) => {
     // In the order they came: a modify command awaits its cells, and an undo after it undoes it.
     view.edits = view.edits
       .then(() => (data.type === 'remote' ? applyRemote(view, data.save) : data.type === 'modify' ? modify(view, data) : edit(view, data)))
+      .catch((error: unknown) => post({ type: 'failed', message: error instanceof Error ? error.message : String(error), fatal: false, throttled: false }));
+    return;
+  }
+  if (data.type === 'grips' || data.type === 'properties' || data.type === 'quickSelect') {
+    if (current === null) return;
+    const view = current;
+    // After the edits that came before it: it answers for the entities as they stand then (§5.38).
+    view.edits = view.edits
+      .then(() => (data.type === 'grips' ? answerGrips(view, data) : data.type === 'properties' ? answerProperties(view, data) : answerQuickSelect(view, data)))
       .catch((error: unknown) => post({ type: 'failed', message: error instanceof Error ? error.message : String(error), fatal: false, throttled: false }));
     return;
   }

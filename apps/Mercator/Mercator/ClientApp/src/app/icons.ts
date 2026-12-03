@@ -17,6 +17,7 @@ import lightbulbOff from 'bootstrap-icons/icons/lightbulb-off.svg';
 import lock from 'bootstrap-icons/icons/lock.svg';
 import magnet from 'bootstrap-icons/icons/magnet.svg';
 import rulers from 'bootstrap-icons/icons/rulers.svg';
+import sliders from 'bootstrap-icons/icons/sliders.svg';
 import snow from 'bootstrap-icons/icons/snow.svg';
 import sun from 'bootstrap-icons/icons/sun.svg';
 import unlock from 'bootstrap-icons/icons/unlock.svg';
@@ -48,6 +49,8 @@ const APP_ICONS: Record<string, string> = {
   'arrow-clockwise': arrowClockwise,
   // The modify tools (§5.37): the Modify menu.
   'arrows-move': arrowsMove,
+  // The properties panel (§5.38).
+  'sliders': sliders,
   // The library (§5.26): Upload on My drawings.
   'upload': upload,
   // The menu (programUnits.json): its group, My drawings, and the administrator's file reports (§5.28).

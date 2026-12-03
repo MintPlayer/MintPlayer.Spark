@@ -27,6 +27,10 @@
     @for (d of o.selectedDots; track $index) {
       <circle class="selected-dot" [attr.cx]="d[0]" [attr.cy]="d[1]" r="3" data-viewer-selected />
     }
+    <!-- The grips (§5.38): squares, cold blue, green under the cursor, red when hot. -->
+    @for (g of o.grips; track $index) {
+      <rect class="grip" [class.hover]="g.state === 'hover'" [class.hot]="g.state === 'hot'" [attr.x]="g.x - 4" [attr.y]="g.y - 4" width="8" height="8" data-viewer-grip [attr.data-grip]="g.state" />
+    }
     @if (o.window; as w) {
       <rect
         class="select-window"
@@ -153,6 +157,10 @@
         <spark-icon name="layers" />
         {{ 'app.layers' | t }}
       </button>
+      <bs-toggle-button color="outline-light" name="properties" [checked]="propertiesOpen()" (checkedChange)="propertiesOpen.set($event === true)" data-viewer-properties>
+        <spark-icon name="sliders" />
+        {{ 'app.properties' | t }}
+      </bs-toggle-button>
       <button type="button" [color]="colors.secondary" data-viewer-measure>
         <spark-icon name="rulers" />
         {{ 'app.measure' | t }}
@@ -349,3 +357,13 @@
   (start)="startExport($event)"
   (cancel)="cancelExport()"
 />
+<app-properties-panel
+  [(open)]="propertiesOpen"
+  [rows]="propertyRows()"
+  [selected]="propertySelected()"
+  [layers]="propertyLayers()"
+  [linetypes]="propertyLinetypes()"
+  [angleUnit]="angleUnit()"
+  (edited)="editProperty($event)"
+/>
+<app-quick-select [open]="dialog() === quickSelectDialog" (submitted)="answerDialog($event)" (dismissed)="answerDialog(null)" />

@@ -105,6 +105,26 @@ describe('QSELECT (§5.38)', () => {
   });
 });
 
+describe('a quick select result joins the selection (§5.38)', () => {
+  const found = (...handles: string[]): SelectedEntity[] => handles.map((handle) => ({ handle, cell: 4 }));
+
+  it('replaces it, adds to it, or is taken out of it', () => {
+    const selection = new SelectionSet();
+    let changes = 0;
+    selection.changed = () => changes++;
+    selection.apply(found('1', '2'), 'replace');
+    expect([...selection.handles]).toEqual(['1', '2']);
+    selection.apply(found('3'), 'add');
+    expect([...selection.handles]).toEqual(['1', '2', '3']);
+    selection.apply(found('2', '9'), 'exclude');
+    expect([...selection.handles]).toEqual(['1', '3']);
+    selection.apply(found('7'), 'replace');
+    expect([...selection.handles]).toEqual(['7']);
+    expect(selection.size).toBe(1);
+    expect(changes).toBe(4);
+  });
+});
+
 describe('MATCHPROP (§5.38)', () => {
   const where = context();
 

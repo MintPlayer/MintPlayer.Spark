@@ -402,6 +402,9 @@ export interface QuickSelectQuery {
   readonly value: string;
 }
 
+/** The entity types a quick select can look for (their `objectName`s), besides any type. */
+export const QUICK_SELECT_TYPES: readonly string[] = GEOMETRY.map((g) => g.name);
+
 /** The properties a query can compare for a type (or for any type, null): the general ones, then the type's own. */
 export function quickSelectProperties(type: string | null): { key: string; kind: PropertyKind }[] {
   const defs = [...GENERAL.filter((d) => d.key !== 'type'), ...(type === null ? [] : (GEOMETRY.find((g) => g.name === type)?.defs ?? []))];

@@ -1,6 +1,6 @@
 import type { Draft, DrawingContent, ExportOptions } from '@mintplayer/mercator-cad';
 import type { LayerState, LayoutTab, NamedView, PointSymbol, RasterCell, RemoteSave, SaveBatch, Tile, ViewportView } from '@mintplayer/mercator-render';
-import type { Modification, PackedSnaps, SelectedEntity } from '@mintplayer/mercator-snap';
+import type { Grip, Modification, PackedSnaps, PropertyRow, QuickSelectQuery, SelectedEntity } from '@mintplayer/mercator-snap';
 
 // The viewer's worker and its page (D33, PRD §5.17, S17). The worker fetches the drawing's index, its cells and its
 // rasters, keeps them in the cache, and draws the cells into scenes; the page plans each view, holds what it shows
@@ -50,6 +50,15 @@ export type ViewRequest =
    * its snaps came from (null for the edit layer's).
    */
   | { type: 'modify'; owner: string; name: string; entities: SelectedEntity[]; change: Modification }
+  /** The grips of the selected entities, by their handles (§5.38); the worker answers with none past 100 entities. */
+  | { type: 'grips'; seq: number; entities: SelectedEntity[] }
+  /** The properties panel's rows for the selected entities, or the drawing's current ones with none (§5.38). */
+  | { type: 'properties'; seq: number; entities: SelectedEntity[] }
+  /**
+   * Quick select (§5.38): the entities of the cells the page draws as vectors (and of the layout `owner`'s edit layer)
+   * that answer `query`, leaving out the layers the page hides.
+   */
+  | { type: 'quickSelect'; seq: number; owner: string; cells: number[]; hidden: string[]; query: QuickSelectQuery }
   /** Undoes the last command, or does the last one undone again (D12). */
   | { type: 'undo' }
   | { type: 'redo' }
@@ -70,6 +79,11 @@ export type ViewRequest =
   | { type: 'export'; options: ExportOptions; handle: FileSystemFileHandle | null }
   /** Stops the export that is running; its file is closed with what was written. */
   | { type: 'exportCancel' };
+
+/** A grip, and the entity it belongs to (§5.38). */
+export interface GripPoint extends Grip {
+  handle: string;
+}
 
 /** What the history would undo and redo next, by the commands' names; null when nothing (D12). */
 export interface EditHistoryState {
@@ -146,6 +160,12 @@ export type ViewResponse =
       unsaved: boolean;
       ms: number;
     }
+  /** The grips asked for by `seq` (§5.38). */
+  | { type: 'grips'; seq: number; grips: GripPoint[] }
+  /** The panel's rows (§5.38), how many entities they are of, and the names the drawing's layers and linetypes offer. */
+  | { type: 'properties'; seq: number; rows: PropertyRow[]; selected: number; layers: string[]; linetypes: string[] }
+  /** The entities a quick select found (§5.38). */
+  | { type: 'quickSelected'; seq: number; entities: SelectedEntity[] }
   /** The next save (§5.36), or null when nothing waits or a save is on its way; `unsaved` is whether edits wait at all. */
   | { type: 'save'; batch: SaveBatch | null; unsaved: boolean }
   /**

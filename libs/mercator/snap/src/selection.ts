@@ -88,6 +88,19 @@ export class SelectionSet {
     return found.length;
   }
 
+  /**
+   * A quick select's result (§5.38): it replaces the selection, joins it, or is taken out of it. An open window is
+   * let go.
+   */
+  apply(entities: readonly SelectedEntity[], mode: 'replace' | 'add' | 'exclude'): void {
+    this.open = null;
+    if (mode === 'replace') {
+      this.entries.clear();
+      this.keys.clear();
+    }
+    this.change(entities, mode === 'exclude');
+  }
+
   /** Entities that are gone, or not where they were (a command changed them): out of the selection. */
   forget(handles: Iterable<string>): void {
     let changed = false;
