@@ -3625,6 +3625,129 @@ What production lacks:
   - Fix: the hook no longer asks about Upload at submit (decision above). `Past_the_drawing_quota_…` now expects Upload
     not to be withheld at submit past the quota (changed with the fix, not run red on its own).
 
+### 5.27 Legal: privacy policy, terms, account deletion and the About page (Stage 1, built 2026-12-03)
+
+D26 asks for these at the first deploy:
+- a privacy policy (uploaded drawings carry personal data, such as parcel owners' names);
+- terms with a liability disclaimer (§7, "Liability");
+- deleting an account together with all its drawings.
+
+The About page carries the NGI grid's CC BY 4.0 credit (D20, §5.25).
+
+What exists:
+- **Spark's account page** (`withAccount()`, mounted in Mercator) has "Delete account" and "Download my data". On the
+  server, `ISparkAccountDeletionHandler` runs before the account is deleted: it must be idempotent, and a throw stops
+  the deletion with the account intact. `ISparkPersonalDataContributor` adds a section to the export.
+- **SeoTester's legal pages** (its PRD D47, `apps/SeoTester/SeoTester/Legal/`) are the pattern:
+  - server-rendered, no script, English and Dutch, with a version and an effective date;
+  - the operator's identity comes from configuration, never the repository;
+  - a missing value shows as "[to be completed]", and production logs a warning at startup;
+  - the texts describe what the code does.
+
+**Decided (mine; the owner is away and asked me to go on):**
+- **Deleting an account deletes its drawings.** `MercatorAccountDeletionHandler` deletes each drawing's content, then
+  the drawing documents.
+  - Content first: a retry after a failure still finds the drawings whose content is left, so nothing is orphaned.
+  - Drawings keep no revisions (no `revisions` block, no `Spark:History` settings), so a deleted drawing leaves no copy.
+- **The personal-data export lists the drawings,** in a `drawings` section: name, CRS, vertical datum, linework, entity
+  count, size, created and modified. The content is not in the export.
+  - It can be any size (D33), and the user uploaded it. Its export as DWG/DXF comes with Stage 2's export.
+- **The legal pages are server pages, like SeoTester's,** with SeoTester's generic half in Spark's core
+  (`MintPlayer.Spark.Legal`):
+  - `SparkLegalOptions`: the operator's identity, bound from `Spark:Legal`;
+  - `SparkLegalPage`: the writer, with English, French and Dutch built in, the page's own languages and the
+    placeholders;
+  - `SparkLegalPage.LanguageFor`: `?lang=`, then Spark's `spark-lang` cookie, then the browser's languages;
+  - `SparkLegalConfigurationCheck`: the warning at startup.
+
+  Mercator writes only its texts and its endpoints.
+  - Not SeoTester's copy as it stands: it is app-internal (`ServerPage`, `SeoLegalOptions`), and the owner wants
+    generic code in the libraries.
+  - SeoTester is not moved onto the shared block here: it is production and outside this stage. Moving it is a
+    separate step (open).
+- **Mercator's pages:** `/privacy`, `/terms` and `/about`, in English, French and Dutch. Belgian surveyors work in Dutch
+  and French. The French and Dutch texts are mine, for the owner to review, like the English ones: a draft, not legal
+  advice.
+  - **The privacy policy** states what the code keeps:
+    - the account;
+    - the drawings, with the personal data they may hold of others (the user decides what to upload; Mercator stores
+      it only to show it to them);
+    - the upload sessions, while they last;
+    - the browser's cache of the user's drawings, emptied on a sign-out (§5.26);
+    - the cookies;
+    - the sign-in providers actually configured, the host and the mail;
+    - the rights, through "Download my data" and "Delete account".
+  - **The terms** include the liability disclaimer: coordinates, measurements and transformations are computed and can
+    be wrong, so check anything a legal document rests on.
+  - **The About page:** the grid's credit with its licence and source, and the open-source libraries the viewer
+    ships: proj4js and geotiff.js (MIT), earcut and flatbush (ISC), Bootstrap Icons (MIT).
+  - Linked from the shell, and from the viewer's grid credit to `/about`.
+
+**Decided while building (2026-12-03):**
+- **The account's drawings are read a page of 1,024 at a time, non-stale, in one session,** for the deletion and the
+  export alike (`MercatorAccountData.DrawingsAsync`). Not a stream: whether RavenDB's stream honours
+  `WaitForNonStaleResults` is not something I checked, and a deletion that misses a drawing created a moment before
+  would orphan it. A page holds far more than the drawing quota (100 by default), so the 30-request cap is not near.
+- **The content goes through `DrawingService.DeleteContentAsync`**, the same delete as the drawing's own Delete action,
+  each in its own session. Then one session deletes the drawing documents.
+- **The export names each drawing's link** (`/d/Drawings%2F<key>`, the viewer's path) beside its fields, so a user can
+  find it from the file.
+- **The pages say which sign-in providers there are from configuration** (`Spark:Auth:Providers:{Key}:ClientId`, as
+  `AddExternalProviders` registers only those), and the terms state the quotas from `Mercator:Quotas`.
+- **The links' language comes from the `spark-lang` cookie,** which ng-spark writes on every choice and on a `?lang`
+  (#604 D3). So the shell's links are plain `/privacy`, `/terms` and `/about`. The service worker leaves the three
+  paths to the server (`ngsw-config.json`).
+- **The grid credit in the viewer now opens `/about`** in a new tab (the viewer's state stays), not the licence's page:
+  the About page names the licence, the source and the authors in full.
+- **`SparkLegalPage.Result`** gives the page with `Cache-Control: public, max-age=300` and
+  `Vary: Accept-Language, Cookie`, since the language comes from both.
+- **The footer is styled in the shell's sibling `.scss`,** not with Bootstrap's utility classes (as SeoTester's is). The
+  editor is `position: fixed` and covers it.
+
+**Checked:**
+- `DrawingServiceTests` (44):
+  - `Deleting_an_account_deletes_its_drawings_with_their_content_and_no_one_elses`: two drawings with content
+    (chunks, cells) of one user go, another user's drawing and content stay, and a second run changes nothing.
+  - `The_personal_data_export_lists_the_users_drawings_without_their_content`: one entry, its fields and link, no
+    content.
+- `MercatorLegalPagesTests` (5): every page in every language has no unfilled placeholder, no marker and no script, and
+  links the three pages; the configured facts (the providers, the quotas, the contact, the host) appear; a missing
+  operator reads "[nog in te vullen]".
+- `SparkLegalPageTests` (Spark's core, 3): the language order (`?lang`, cookie, `Accept-Language` by quality, the
+  default, an unknown language skipped at each step); encoding and placeholders; the markers in French and the English
+  fallback.
+- The route snapshot gained `GET /about`, `GET /privacy` and `GET /terms`. They are reads, so the CSRF surface is
+  unchanged.
+- **Against the dev host, with curl** (the Playwright server is disconnected):
+  - all three answered 200 `text/html; charset=utf-8` (privacy 5,102 B, terms 3,932 B, about 1,715 B);
+  - `Accept-Language: fr-BE,fr;q=0.9,en;q=0.5` gave French, `Cookie: spark-lang=nl` gave Dutch, and `?lang=en` was
+    honoured;
+  - the nav links back to the app and to the three pages, and the About page carries the CC BY 4.0 link;
+  - the privacy page showed three "[à compléter]" markers, as the dev configuration has no `Spark:Legal`;
+  - the Angular dev build compiled, and the served bundle holds the shell's `data-legal-links` footer.
+- **The cache header arrives as `max-age=300, private`,** not the `public` the writer sets. The same response sets
+  the antiforgery cookies (`.AspNetCore.Antiforgery.*`, `XSRF-TOKEN`), and something in the pipeline marked it private;
+  I did not trace what. Browsers still keep the page five minutes, and a shared cache must not keep a response that sets
+  a cookie anyway, so it stays as it is.
+
+**Defect found by the tests:**
+- **The pages had an empty nav.** Mercator's helper was an extension named `Nav()`, and the writer's own
+  `Nav(params TranslatedString[])` applies with no arguments, so it won and wrote `<nav></nav>`.
+  `Every_page_fills_every_placeholder_in_every_language` failed in all three languages (red), and passed once the
+  helper was renamed `PageLinks()`.
+- **Every accented letter became an entity.** `WebUtility.HtmlEncode` writes non-ASCII as numeric entities
+  (`[&#224; compl&#233;ter]`, `&#183;`): valid HTML, but it bloats every French and Dutch page. Both of
+  `SparkLegalPageTests`' text tests failed on it (red). The writer now escapes with
+  `HtmlEncoder.Create(UnicodeRanges.All)`, which escapes markup only; the page is UTF-8.
+
+**Open:**
+- **The owner reviews the texts** (all three languages) and sets `Spark:Legal` on the server: `OperatorName`,
+  `ContactEmail` and `HostingProvider` are required; `Address`, `EnterpriseNumber` and `Court` are optional.
+- **SeoTester onto `MintPlayer.Spark.Legal`:** its own `ServerPage` and `SeoLegalOptions` do the same. It is production;
+  a later step.
+- **In the browser:** the pages and the shell's footer, once the Playwright server is back; "Delete account" on the dev
+  account with drawings.
+
 
 
 

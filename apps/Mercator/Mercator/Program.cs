@@ -5,6 +5,7 @@ using Mercator.Services;
 using Microsoft.AspNetCore.ResponseCompression;
 using MintPlayer.AspNetCore.SpaServices.Extensions;
 using MintPlayer.Spark;
+using MintPlayer.Spark.Abstractions.Authentication;
 using MintPlayer.Spark.Commands;
 using MintPlayer.Spark.Authorization.Configuration;
 using MintPlayer.Spark.Authorization.Extensions;
@@ -12,6 +13,7 @@ using MintPlayer.Spark.Authorization.Identity;
 using MintPlayer.Spark.Extensions;
 using MintPlayer.Spark.Files.Sessions;
 using MintPlayer.Spark.History;
+using MintPlayer.Spark.Legal;
 using MintPlayer.Spark.MailManager;
 using MintPlayer.Spark.Messaging;
 
@@ -34,6 +36,8 @@ builder.Services.AddSpark(builder.Configuration, spark =>
     });
     // Google, Microsoft, GitHub, … from Spark:Auth:Providers (D15); the secrets are in user secrets or the .env.
     spark.AddExternalProviders(builder.Configuration);
+    // Who operates Mercator, for /privacy, /terms and /about (D26, PRD §5.27): Spark:Legal, from the server's .env.
+    spark.AddLegal();
 
     // Spark's per-IP budget, also over the editor's API, and the viewer's reads on a budget of their own.
     spark.AddRateLimiter(MercatorRateLimits.ConfigureSparkLimiter);
@@ -48,6 +52,9 @@ builder.Services.AddSpark(builder.Configuration, spark =>
 
 builder.Services.AddScoped<MercatorAccess>();
 builder.Services.AddScoped<DrawingService>();
+// Deleting an account deletes its drawings, and "Download my data" lists them (D26, PRD §5.27).
+builder.Services.AddScoped<ISparkAccountDeletionHandler, MercatorAccountDeletionHandler>();
+builder.Services.AddScoped<ISparkPersonalDataContributor, MercatorPersonalData>();
 builder.Services.AddSingleton<DrawingChannels>();
 builder.Services.Configure<MercatorQuotas>(builder.Configuration.GetSection("Mercator:Quotas"));
 builder.Services.AddMercatorRateLimits(builder.Configuration);

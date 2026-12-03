@@ -30,6 +30,21 @@
       "fr": "Grille © 2014-2016 Nicolas SIMON, IGN",
       "nl": "Grid © 2014-2016 Nicolas SIMON, NGI"
     },
+    "privacy": {
+      "en": "Privacy policy",
+      "fr": "Politique de confidentialité",
+      "nl": "Privacyverklaring"
+    },
+    "terms": {
+      "en": "Terms of use",
+      "fr": "Conditions d'utilisation",
+      "nl": "Gebruiksvoorwaarden"
+    },
+    "about": {
+      "en": "About Mercator",
+      "fr": "À propos de Mercator",
+      "nl": "Over Mercator"
+    },
     "layerColour": {
       "en": "Colour",
       "fr": "Couleur",

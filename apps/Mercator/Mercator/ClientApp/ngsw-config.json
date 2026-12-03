@@ -44,6 +44,9 @@
     "!/signin-*",
     "!/signout-*",
     "!/connect/**",
-    "!/.well-known/**"
+    "!/.well-known/**",
+    "!/privacy",
+    "!/terms",
+    "!/about"
   ]
 }

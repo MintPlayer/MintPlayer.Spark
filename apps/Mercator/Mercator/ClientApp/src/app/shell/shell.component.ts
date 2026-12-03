@@ -4,11 +4,14 @@ import { SparkShellComponent } from '@mintplayer/ng-spark/layout/shell';
 import { SparkLayoutEndDirective } from '@mintplayer/ng-spark/layout/slots';
 import { SparkLanguageSelectorComponent } from '@mintplayer/ng-spark/layout/language-selector';
 import { SparkAuthBarComponent } from '@mintplayer/ng-spark/auth/auth-bar';
+import { TranslateKeyPipe } from '@mintplayer/ng-spark/pipes';
 
 @Component({
   selector: 'app-shell',
-  imports: [RouterOutlet, SparkShellComponent, SparkLayoutEndDirective, SparkLanguageSelectorComponent, SparkAuthBarComponent],
+  imports: [RouterOutlet, SparkShellComponent, SparkLayoutEndDirective, SparkLanguageSelectorComponent, SparkAuthBarComponent, TranslateKeyPipe],
   // The menu is server-driven (App_Data/programUnits.json): "My drawings" is the Drawing query page.
+  // The footer's links are the server's pages (Legal/, PRD §5.27), not routes: the service worker leaves them to the
+  // server (ngsw-config.json), and they read the language from the spark-lang cookie. The editor covers the footer.
   template: `
     <spark-shell title="Mercator">
       <ng-container *sparkLayoutEnd>
@@ -16,8 +19,12 @@ import { SparkAuthBarComponent } from '@mintplayer/ng-spark/auth/auth-bar';
         <spark-auth-bar />
       </ng-container>
       <router-outlet />
+      <footer data-legal-links>
+        <a href="/privacy">{{ 'app.privacy' | t }}</a> · <a href="/terms">{{ 'app.terms' | t }}</a> · <a href="/about">{{ 'app.about' | t }}</a>
+      </footer>
     </spark-shell>
   `,
+  styleUrl: './shell.component.scss',
   changeDetection: ChangeDetectionStrategy.OnPush
 })
 export class ShellComponent {}

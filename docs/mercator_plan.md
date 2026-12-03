@@ -986,11 +986,25 @@ on master: #730 (Stage 0), then #732 (Stage 1); a later stage joins it on top (P
     - Found there: the upload that reached the quota was refused at the end (403), because Spark asks the disable hook
       again for the browser's answer. Upload is now withheld on the list only; the API's create is its gate.
     - Not yet in the browser: Cancel and the cache's emptying (the Playwright server disconnected).
-- **NEXT:**
-  - Me: the rest of Stage 1: privacy policy, terms and account deletion (with the About page's credits); the "didn't
-    open right" report; touch and the loupe; the E2E host; deployment.
+- ~~**NEXT:**~~
+  - ~~Me: the rest of Stage 1: privacy policy, terms and account deletion (with the About page's credits);~~ (done,
+    below) the "didn't open right" report; touch and the loupe; the E2E host; deployment.
   - The browser checks still open: Cancel mid-import, the caches emptied on an account change.
   - The owner: S13 and S14 on a phone, when they're ready.
+- **2026-12-03, legal: privacy policy, terms, account deletion and the About page (PRD §5.27):**
+  - Deleting an account deletes its drawings, content first (`MercatorAccountDeletionHandler`); "Download my data"
+    lists them without their content (`MercatorPersonalData`).
+  - `/privacy`, `/terms` (with the liability disclaimer) and `/about` (NGI's grid, CC BY 4.0, and the libraries), in
+    English, French and Dutch: server pages, linked from the shell's footer and the viewer's grid credit.
+  - Generic part into Spark's core: `MintPlayer.Spark.Legal` (`AddLegal()`, `SparkLegalOptions` from `Spark:Legal`,
+    the `SparkLegalPage` writer with `LanguageFor` and `Result`, the production warning).
+  - Tests: `DrawingServiceTests` 44, `MercatorLegalPagesTests` 5, Spark's `SparkLegalPageTests` 3, the route snapshot
+    (+3 GETs). The empty-nav defect was caught red.
+- **NEXT:**
+  - Me: the "didn't open right" report (Q13); touch and the loupe (D5); the E2E host; deployment.
+  - The browser checks still open: Cancel mid-import, the caches emptied on an account change, the legal pages and
+    "Delete account" (the Playwright server is disconnected).
+  - The owner: review the legal texts and set `Spark:Legal` on the server; S13 and S14 on a phone.
 
 - **NEXT (2026-12-02, before D33):**
   - ~~Me: decide the header repair from the counts (above), with the owner.~~ Repair on import (owner). The written
@@ -1369,7 +1383,12 @@ on master: #730 (Stage 0), then #732 (Stage 1); a later stage joins it on top (P
     file.
 - [x] ~~S3 carry-over: the load time from IndexedDB (target under 5 s on desktop), and a 1M-entity replace through the
       gzip'd upload (D13).~~ Superseded by S14 and S17 (D33).
-- [ ] Privacy policy, terms with a liability disclaimer, deletion of an account with its drawings (D26).
+- [x] Privacy policy, terms with a liability disclaimer, deletion of an account with its drawings (D26; PRD §5.27,
+      2026-12-03), with the About page (D20). Generic part: `MintPlayer.Spark.Legal` in Spark's core.
+  - [ ] The owner reviews the texts (en, fr, nl) and sets `Spark:Legal` on the server.
+  - [ ] Checked in the browser: the pages, the footer, and "Delete account" with drawings (the Playwright server is
+    disconnected).
+  - [ ] SeoTester onto `MintPlayer.Spark.Legal` (production; a later step).
 - [ ] Opt-in "this file didn't open right" report: consent, deleted after 30 days, admin only (Q13).
 - [ ] Touch navigation and the loupe (D5).
 - [ ] E2E host for Mercator with desktop, tablet and phone viewports.
@@ -1410,7 +1429,8 @@ on master: #730 (Stage 0), then #732 (Stage 1); a later stage joins it on top (P
 - [ ] The build downloads the NGI grids from `cdn.proj.org` against a pinned SHA-256, and the app serves them; an
       About page carries the CC BY 4.0 credits (D20, Q27).
       - [x] BD72's grid, with its credit in the coordinate strip (Stage 1, PRD §5.25).
-      - [ ] hBG18, with heights; the About page comes with the legal pages (Stage 1).
+      - [ ] hBG18, with heights.
+      - [x] The About page, with the BD72 grid's credit, licence and source (Stage 1, PRD §5.27).
 - [ ] Grid and ground distances, angle units and bearings (D10).
 - [ ] Node-aware COGO (D11) and parametric constraints (D19).
 

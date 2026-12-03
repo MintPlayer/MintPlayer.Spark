@@ -1,3 +1,4 @@
+GET /about
 GET /api/mercator/drawings
 POST /api/mercator/drawings | antiforgery=required | rate-limit=policy:mercator-save
 DELETE /api/mercator/drawings/{key} | antiforgery=required | rate-limit=policy:mercator-save
@@ -8,6 +9,7 @@ GET /api/mercator/drawings/{key}/live
 PUT /api/mercator/drawings/{key}/meta | antiforgery=required | rate-limit=policy:mercator-save
 GET /api/mercator/drawings/{key}/rasters/{generation}/{raster}/{image} | rate-limit=budget:mercator-content
 * /health | allow-anonymous
+GET /privacy
 GET /spark
 POST /spark/actions/execute | antiforgery=required
 POST /spark/actions/list | antiforgery=not-required
@@ -75,3 +77,4 @@ POST /spark/share/query | allow-anonymous | antiforgery=not-required
 GET /spark/translations
 GET /spark/types
 GET /spark/types/{id}
+GET /terms

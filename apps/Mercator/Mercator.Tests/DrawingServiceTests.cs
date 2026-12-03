@@ -576,6 +576,67 @@ public sealed class DrawingServiceTests : RavenSparkTestDriver
         public void ShowSecret(string title, string message, string value) => throw new NotSupportedException();
     }
 
+    private sealed record Account(string Id) : ISparkAccount
+    {
+        public string? UserName => null;
+        public string? Email => null;
+        public bool EmailConfirmed => false;
+        public string? PreferredCulture => null;
+    }
+
+    [Fact]
+    public async Task Deleting_an_account_deletes_its_drawings_with_their_content_and_no_one_elses()
+    {
+        var mine = Services(new User("users/1"));
+        var first = await CreateAsync(mine);
+        Status(await ApplyAsync(mine, first, 1, Upsert(Handle("a", 0)))).Should().Be(200);
+        var second = await CreateAsync(mine);
+        var theirs = Services(new User("users/2"));
+        var other = await CreateAsync(theirs);
+        Status(await ApplyAsync(theirs, other, 1, Upsert(Handle("a", 0)))).Should().Be(200);
+
+        using (var scope = mine.CreateScope())
+            await ActivatorUtilities.CreateInstance<MercatorAccountDeletionHandler>(scope.ServiceProvider).OnDeletingAccountAsync(new Account("users/1"), default);
+
+        using (var session = Store.OpenAsyncSession())
+        {
+            foreach (var key in new[] { first, second })
+            {
+                (await session.LoadAsync<Drawing>(DrawingService.DrawingId(key))).Should().BeNull();
+                (await session.LoadAsync<object>(DrawingService.ContentId(key))).Should().BeNull();
+                (await session.Advanced.LoadStartingWithAsync<DrawingChunk>($"DrawingChunks/{key}/")).Should().BeEmpty();
+                (await session.Advanced.LoadStartingWithAsync<DrawingCell>($"DrawingCells/{key}/")).Should().BeEmpty();
+            }
+            (await session.LoadAsync<Drawing>(DrawingService.DrawingId(other))).Should().NotBeNull();
+            (await session.LoadAsync<object>(DrawingService.ContentId(other))).Should().NotBeNull();
+        }
+
+        // Spark runs the handlers again when a deletion is retried: a second run finds nothing and does nothing.
+        using (var scope = mine.CreateScope())
+            await ActivatorUtilities.CreateInstance<MercatorAccountDeletionHandler>(scope.ServiceProvider).OnDeletingAccountAsync(new Account("users/1"), default);
+        using (var session = Store.OpenAsyncSession())
+            (await session.LoadAsync<Drawing>(DrawingService.DrawingId(other))).Should().NotBeNull();
+    }
+
+    [Fact]
+    public async Task The_personal_data_export_lists_the_users_drawings_without_their_content()
+    {
+        var mine = Services(new User("users/1"));
+        var key = await CreateAsync(mine);
+        await CreateAsync(Services(new User("users/2")));
+
+        using var scope = mine.CreateScope();
+        var contributor = ActivatorUtilities.CreateInstance<MercatorPersonalData>(scope.ServiceProvider);
+        contributor.Name.Should().Be("drawings");
+        var export = JsonSerializer.SerializeToElement(await contributor.GetPersonalDataAsync(new Account("users/1"), default), JsonSerializerOptions.Web);
+
+        var drawing = export.EnumerateArray().Should().ContainSingle().Which;
+        drawing.GetProperty("name").GetString().Should().Be("Plan");
+        drawing.GetProperty("crs").GetString().Should().Be("EPSG:31370");
+        drawing.GetProperty("link").GetString().Should().Be(DrawingService.ViewerPath(key));
+        drawing.TryGetProperty("content", out _).Should().BeFalse();
+    }
+
     [Fact]
     public async Task Anonymous_callers_get_401_and_other_users_404()
     {

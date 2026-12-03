@@ -251,7 +251,6 @@ export class DrawingViewerComponent {
     const second = this.secondCrs();
     return this.grid() === 'loaded' && !this.inPaper() && second !== null && crossesBd72(this.crs(), second);
   });
-  protected readonly gridLicence = 'https://creativecommons.org/licenses/by/4.0/';
   /** The cursor over the canvas for the readout, in CSS pixels. */
   private coordinateCss: [number, number] | null = null;
   private coordinateHandle = 0;
