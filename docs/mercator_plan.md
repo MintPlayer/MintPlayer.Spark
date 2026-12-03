@@ -929,10 +929,14 @@ on master: #730 (Stage 0), then #732 (Stage 1); a later stage joins it on top (P
     is under 0.01 ms plus an ordinary frame.
   - Found in the browser: hidden lines left a faint fringe in the rasters (1,548 pixels with every layer off). The
     raster shader now takes a neighbour's layer there: 0 after.
+- **2026-12-03, navigation (PRD §5.22):** zoom window and named views, on one `fitView`.
+  - Render tests: 116 of 116 green, the 6 new ones red first.
+  - In the browser on the DWG: a quarter-canvas window zooms ×3.81 (4 / 1.05) about its centre; 3 named views, each
+    centred when picked.
 - **NEXT:**
   - Me: the rest of Stage 1, in the plan's order: ~~point symbols~~, ~~the frame gate~~, ~~the lab routes in dev
-    builds only~~, ~~the layers panel~~ (all done), then navigation, named views, model space and layouts. The
-    drawing list's upload comes with the drawing list (Stage 1, below).
+    builds only~~, ~~the layers panel~~, ~~navigation and named views~~ (all done), then model space and layouts.
+    The drawing list's upload comes with the drawing list (Stage 1, below).
   - The owner: S13 and S14 on a phone, when they're ready.
 
 - **NEXT (2026-12-02, before D33):**
@@ -1250,7 +1254,11 @@ on master: #730 (Stage 0), then #732 (Stage 1); a later stage joins it on top (P
     - [x] Measured on the DWG: +16.1 % vertex bytes at 1/8 of extents, rasters twice the bytes, a toggle under
           0.01 ms plus a frame.
     - [ ] A drawing whose layer starts off or frozen, through the import: neither kept drawing has one.
-  - [ ] Navigation: zoom window, zoom extents, named views (the VIEW table).
+  - [x] Navigation (PRD §5.22): zoom window, zoom extents, named views (the VIEW table). Built 2026-12-03.
+    - [x] `fitView`, and the named views from the head (`namedViewsOf`), test first.
+    - [x] `attachZoomWindow` beside the view gestures, test first; the viewer's button and rectangle.
+    - [x] The worker sends the named views; the viewer's "Views" menu.
+    - [x] Checked in the browser on the DWG: the window zooms 4 / 1.05 for a quarter, 3 named views.
   - [ ] Model space and layouts: a tab per layout, its paper space and viewports.
 - [ ] Measuring tools and object snaps.
 - [ ] CRS display and live coordinate readout (D20).

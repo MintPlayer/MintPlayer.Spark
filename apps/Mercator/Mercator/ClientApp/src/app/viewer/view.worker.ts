@@ -7,6 +7,7 @@ import {
   GlyphAtlas,
   cellKey,
   layerStatesOf,
+  namedViewsOf,
   opfsDirectory,
   pointSymbolOf,
   readCellRecords,
@@ -179,6 +180,7 @@ async function open(key: string, useCache: boolean): Promise<void> {
       rasters: [...rasters.keys()],
       linetypes,
       layers,
+      views: namedViewsOf(document),
       pointSymbol: pointSymbolOf(document.header.pointDisplayMode),
       capPx: atlas.capPx,
       stats: {

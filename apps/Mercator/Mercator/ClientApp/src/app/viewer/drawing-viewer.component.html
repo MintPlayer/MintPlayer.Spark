@@ -1,4 +1,14 @@
-<canvas #canvas data-viewer-canvas></canvas>
+<canvas #canvas data-viewer-canvas [class.windowing]="windowArmed()"></canvas>
+@if (windowRectangle(); as r) {
+  <div
+    class="zoom-window"
+    data-viewer-window
+    [style.left.px]="r[0] < r[2] ? r[0] : r[2]"
+    [style.top.px]="r[1] < r[3] ? r[1] : r[3]"
+    [style.width.px]="r[2] > r[0] ? r[2] - r[0] : r[0] - r[2]"
+    [style.height.px]="r[3] > r[1] ? r[3] - r[1] : r[1] - r[3]"
+  ></div>
+}
 <div class="viewer-bar">
   @switch (state()) {
     @case ('opening') {
@@ -15,6 +25,21 @@
     @case ('ready') {
       <span class="name" data-viewer-status="ready">{{ name() }}</span>
       <button type="button" [color]="colors.secondary" (click)="zoomExtents()" data-viewer-extents>{{ 'app.zoomExtents' | t }}</button>
+      <bs-toggle-button color="outline-light" name="zoom-window" [checked]="windowArmed()" (checkedChange)="zoomWindow($event === true)" data-viewer-zoom-window>
+        <spark-icon name="bounding-box" />
+        {{ 'app.zoomWindow' | t }}
+      </bs-toggle-button>
+      @if (namedViews().length > 0) {
+        <button type="button" [color]="colors.secondary" data-viewer-views>
+          <spark-icon name="bookmark" />
+          {{ 'app.namedViews' | t }}
+          <bs-dropdown-menu *bsDropdown (itemSelect)="showNamedView($event.value)">
+            @for (view of namedViews(); track $index; let i = $index) {
+              <bs-dropdown-item [value]="i" [attr.data-named-view]="view.name">{{ view.name }}</bs-dropdown-item>
+            }
+          </bs-dropdown-menu>
+        </button>
+      }
       <button type="button" [color]="colors.secondary" (click)="layersOpen.set(true)" data-viewer-layers>
         <spark-icon name="layers" />
         {{ 'app.layers' | t }}

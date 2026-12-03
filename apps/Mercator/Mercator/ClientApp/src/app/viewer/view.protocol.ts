@@ -1,5 +1,5 @@
 import type { DrawingContent } from '@mintplayer/mercator-cad';
-import type { LayerState, PointSymbol, RasterCell, Tile } from '@mintplayer/mercator-render';
+import type { LayerState, NamedView, PointSymbol, RasterCell, Tile } from '@mintplayer/mercator-render';
 
 // The viewer's worker and its page (D33, PRD §5.17, S17). The worker fetches the drawing's index, its cells and its
 // rasters, keeps them in the cache, and draws the cells into scenes; the page plans each view, holds what it shows
@@ -60,6 +60,8 @@ export type ViewResponse =
       linetypes: Float32Array;
       /** The drawing's layers as it has them, by the index primitives and raster pixels carry (§5.21). */
       layers: LayerState[];
+      /** Model space's named views that a 2D view can show (§5.22). */
+      views: NamedView[];
       /** The drawing's `$PDMODE` symbol, as its rasters were drawn with. */
       pointSymbol: PointSymbol;
       capPx: number;

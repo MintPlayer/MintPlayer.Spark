@@ -11,6 +11,7 @@ export * from './gpu-timer';
 export * from './hatch';
 export * from './layers';
 export * from './linetypes';
+export * from './navigation';
 export * from './points';
 export * from './raster-drawer';
 export * from './rasters';

@@ -1,6 +1,8 @@
 import { EnvironmentProviders, inject, provideAppInitializer } from '@angular/core';
 import { DomSanitizer } from '@angular/platform-browser';
 import { SparkIconRegistry } from '@mintplayer/ng-spark/services';
+import bookmark from 'bootstrap-icons/icons/bookmark.svg';
+import boundingBox from 'bootstrap-icons/icons/bounding-box.svg';
 import layers from 'bootstrap-icons/icons/layers.svg';
 import lightbulb from 'bootstrap-icons/icons/lightbulb.svg';
 import lightbulbOff from 'bootstrap-icons/icons/lightbulb-off.svg';
@@ -23,6 +25,9 @@ const APP_ICONS: Record<string, string> = {
   'snow': snow,
   'sun': sun,
   'unlock': unlock,
+  // Navigation (§5.22): the zoom window and the named views.
+  'bookmark': bookmark,
+  'bounding-box': boundingBox,
 };
 
 export function provideAppIcons(): EnvironmentProviders {

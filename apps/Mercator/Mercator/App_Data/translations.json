@@ -31,6 +31,11 @@
       "fr": "Ces changements durent jusqu'à la fermeture du dessin.",
       "nl": "Wijzigingen hier gelden tot de tekening gesloten wordt."
     },
+    "namedViews": {
+      "en": "Views",
+      "fr": "Vues",
+      "nl": "Aanzichten"
+    },
     "lead": {
       "en": "CAD for land surveyors, in the browser. Mercator is being built: drawings open in the editor from Stage 1.",
       "fr": "La DAO pour géomètres, dans le navigateur. Mercator est en construction : les dessins s'ouvrent dans l'éditeur à partir de l'étape 1.",
@@ -55,6 +60,11 @@
       "en": "Whole drawing",
       "fr": "Dessin entier",
       "nl": "Hele tekening"
+    },
+    "zoomWindow": {
+      "en": "Zoom window",
+      "fr": "Zoom fenêtre",
+      "nl": "Zoomvenster"
     }
   },
   "model": {

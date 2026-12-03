@@ -3166,6 +3166,51 @@ rest.
   layer is covered by the scene tests only, until a drawing with one is imported.
 - Saving the state is Stage 2.
 
+### 5.22 Navigation (Stage 1, built 2026-12-03)
+
+Navigation (§6, Stage 1): zoom, pan, zoom extents and window, named views. Wheel, drag and pinch, and zoom extents
+(the button and a double click), came with S17's viewer. What follows decides the rest.
+
+**Decided (mine):**
+- **One fit for every target.** `fitView(box, width, height)` gives the view that shows a box whole in a canvas, with
+  5 % to spare. Zoom extents, the window and a named view all use it.
+- **Zoom window, as AutoCAD's `ZOOM W`:**
+  - A button arms it, and the next drag draws the window: a rectangle over the canvas while the pointer moves.
+  - Releasing the pointer fits the window, and the viewer goes back to panning: one window per arming.
+  - A drag under 4 CSS pixels, Escape, or the button again, cancels it.
+  - It is `attachZoomWindow` in the render library, beside `attachViewGestures`, so that SC's pointer path (D28) can
+    take it over. While it is armed, the view gestures are off, the wheel too: one gesture owns the pointer at a time.
+- **Named views are the drawing's VIEW table,** in a "Views" menu (`bsDropdown`).
+  - Listed: the model-space views (flag bit 1 clear; the DWG reader sets it from the "pspace" bit) that look straight
+    down (direction along +Z).
+  - A view's centre is in its display coordinates, whose origin is its target, so its world centre is the target plus
+    the centre.
+  - Its twist is not shown: the viewer does not rotate (D10's views have none). A twisted view shows its centre and
+    size, unrotated.
+  - Not listed: paper-space views, which come with the layouts (next item), and views that look another way, which a
+    2D viewer cannot show.
+  - The worker sends them in `opened`, from the head, so no cell is needed.
+
+**Built (2026-12-03):**
+- `navigation.ts` (render library): `fitView`, `FIT_MARGIN`, `NamedView` and `namedViewsOf(document)`.
+- `gestures.ts`: `attachZoomWindow(canvas, holder, { rectangle, done })`, which returns its cancel.
+- The viewer:
+  - a "Zoom window" `bs-toggle-button`, the dashed rectangle over the canvas, and a crosshair cursor while it is armed;
+  - Escape cancels it;
+  - a "Views" button with a `bs-dropdown-menu` (`*bsDropdown`), shown when the drawing has named views.
+- Tests: `navigation.test.ts`, 6, red first (the module was missing): the fit and its degenerate box; the views'
+  filter and world boxes; the window's fit, its y axis, a short drag, and cancelling.
+
+**Checked on the DWG, in the browser (2026-12-03):**
+- **The zoom window:** dragging the middle quarter of the canvas zoomed ×3.81, which is 4 / 1.05 exactly, and moved
+  the centre by 0.00002 pixels.
+  - The rectangle showed while dragging and went after, and the viewer was back to panning: a 50-pixel drag panned 50
+    pixels.
+  - Escape disarmed it.
+- **The named views:** the DWG has 3 model-space plan views, none twisted. The menu lists 3, and picking one centres
+  the view on its box, within 0.0005 m (the probe's rounding).
+- The icons (`bounding-box`, `bookmark`) render as `<svg>`.
+
 
 
 ## 6. Scope by stage

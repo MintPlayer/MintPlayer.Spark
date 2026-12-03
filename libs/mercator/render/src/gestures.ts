@@ -1,3 +1,4 @@
+import { fitView } from './navigation';
 import type { View } from './renderer';
 
 /** Where a canvas's view is kept: the renderer's, or a page's own. */
@@ -102,4 +103,75 @@ export function attachViewGestures(canvas: GestureCanvas, holder: ViewHolder, ch
     canvas.removeEventListener('pointerup', up);
     canvas.removeEventListener('pointercancel', up);
   };
+}
+
+/** A zoom window's rectangle in CSS pixels from the canvas's top left, as dragged: [x0, y0, x1, y1]. */
+export type ZoomWindowRectangle = readonly [x0: number, y0: number, x1: number, y1: number];
+
+export interface ZoomWindowCallbacks {
+  /** The window while it is dragged, for the page to draw; null once it ends. */
+  rectangle(rectangle: ZoomWindowRectangle | null): void;
+  /** The window ended: fitted, too small, or cancelled. Its listeners are gone by then. */
+  done(): void;
+}
+
+/** A drag shorter than this, in CSS pixels, is no window (§5.22). */
+export const ZOOM_WINDOW_MIN_DRAG = 4;
+
+/**
+ * Zoom window, as AutoCAD's `ZOOM W` (PRD §5.22): the next drag draws a window, and releasing it fits the view to the
+ * window. One window per call; the page turns its view gestures off meanwhile. Returns what cancels it.
+ */
+export function attachZoomWindow(canvas: GestureCanvas, holder: ViewHolder, callbacks: ZoomWindowCallbacks): () => void {
+  const devicePixelRatio = (globalThis as { devicePixelRatio?: number }).devicePixelRatio ?? 1;
+  let start: { x: number; y: number; pointerId: number } | null = null;
+  let attached = true;
+  const local = (e: PointerLike): { x: number; y: number } => {
+    const rect = canvas.getBoundingClientRect();
+    return { x: e.clientX - rect.left, y: e.clientY - rect.top };
+  };
+  const world = (view: View, p: { x: number; y: number }): [number, number] => [
+    view.x + (p.x * devicePixelRatio - canvas.width / 2) * view.pixel,
+    view.y - (p.y * devicePixelRatio - canvas.height / 2) * view.pixel,
+  ];
+  const end = (window: [{ x: number; y: number }, { x: number; y: number }] | null): void => {
+    if (!attached) return;
+    attached = false;
+    canvas.removeEventListener('pointerdown', down);
+    canvas.removeEventListener('pointermove', move);
+    canvas.removeEventListener('pointerup', up);
+    canvas.removeEventListener('pointercancel', cancel);
+    if (window !== null) {
+      const view = holder.getView();
+      const [ax, ay] = world(view, window[0]);
+      const [bx, by] = world(view, window[1]);
+      holder.setView(fitView([Math.min(ax, bx), Math.min(ay, by), Math.max(ax, bx), Math.max(ay, by)], canvas.width, canvas.height));
+    }
+    callbacks.rectangle(null);
+    callbacks.done();
+  };
+  const down = (e: PointerLike): void => {
+    if (start !== null) return;
+    canvas.setPointerCapture(e.pointerId);
+    const p = local(e);
+    start = { ...p, pointerId: e.pointerId };
+    callbacks.rectangle([p.x, p.y, p.x, p.y]);
+  };
+  const move = (e: PointerLike): void => {
+    if (start === null || e.pointerId !== start.pointerId) return;
+    const p = local(e);
+    callbacks.rectangle([start.x, start.y, p.x, p.y]);
+  };
+  const up = (e: PointerLike): void => {
+    if (start === null || e.pointerId !== start.pointerId) return;
+    const p = local(e);
+    const far = Math.max(Math.abs(p.x - start.x), Math.abs(p.y - start.y)) >= ZOOM_WINDOW_MIN_DRAG;
+    end(far ? [start, p] : null);
+  };
+  const cancel = (): void => end(null);
+  canvas.addEventListener('pointerdown', down);
+  canvas.addEventListener('pointermove', move);
+  canvas.addEventListener('pointerup', up);
+  canvas.addEventListener('pointercancel', cancel);
+  return cancel;
 }

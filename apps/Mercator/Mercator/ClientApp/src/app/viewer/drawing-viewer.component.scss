@@ -13,6 +13,18 @@ canvas {
   touch-action: none;
 }
 
+canvas.windowing {
+  cursor: crosshair;
+}
+
+/* The zoom window while it is dragged (§5.22). */
+.zoom-window {
+  position: absolute;
+  pointer-events: none;
+  border: 1px dashed #eee;
+  background: rgb(255 255 255 / 0.08);
+}
+
 .viewer-bar {
   position: absolute;
   top: 0;

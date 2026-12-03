@@ -5,7 +5,9 @@ import {
   Renderer,
   TiledView,
   attachViewGestures,
+  attachZoomWindow,
   cellSetKey,
+  fitView,
   planView,
   pointSizeInPixels,
   rasterMargin,
@@ -14,13 +16,17 @@ import {
   viewIndexOf,
   type FrameStats,
   type LayerState,
+  type NamedView,
   type Tile,
+  type ZoomWindowRectangle,
   type GlyphPixels,
   type View,
   type ViewIndex,
 } from '@mintplayer/mercator-render';
 import { Color } from '@mintplayer/ng-bootstrap';
 import { BsButtonTypeDirective } from '@mintplayer/ng-bootstrap/button-type';
+import { BsToggleButtonComponent } from '@mintplayer/ng-bootstrap/checkbox';
+import { BsDropdownDirective, BsDropdownItemComponent, BsDropdownMenuComponent } from '@mintplayer/ng-bootstrap/dropdown';
 import { SparkIconComponent } from '@mintplayer/ng-spark/icon';
 import { TranslateKeyPipe } from '@mintplayer/ng-spark/pipes';
 import { LayersPanelComponent, type LayerChange } from './layers-panel.component';
@@ -52,7 +58,16 @@ const MAX_RETRIES = 6;
  */
 @Component({
   selector: 'app-drawing-viewer',
-  imports: [BsButtonTypeDirective, LayersPanelComponent, SparkIconComponent, TranslateKeyPipe],
+  imports: [
+    BsButtonTypeDirective,
+    BsDropdownDirective,
+    BsDropdownItemComponent,
+    BsDropdownMenuComponent,
+    BsToggleButtonComponent,
+    LayersPanelComponent,
+    SparkIconComponent,
+    TranslateKeyPipe,
+  ],
   templateUrl: './drawing-viewer.component.html',
   styleUrl: './drawing-viewer.component.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -70,6 +85,11 @@ export class DrawingViewerComponent {
   /** The drawing's layers as the session has them (§5.21): the panel changes them, the GPU applies them. */
   readonly layers = signal<readonly LayerState[]>([]);
   protected readonly layersOpen = signal(false);
+  /** Model space's named views (§5.22), for the Views menu. */
+  readonly namedViews = signal<readonly NamedView[]>([]);
+  protected readonly windowArmed = signal(false);
+  /** The zoom window while it is dragged, in CSS pixels: drawn over the canvas. */
+  protected readonly windowRectangle = signal<ZoomWindowRectangle | null>(null);
   readonly metrics: ViewerMetrics = {
     openedMs: null,
     open: null,
@@ -97,6 +117,8 @@ export class DrawingViewerComponent {
   private tiled?: TiledView;
   private atlas?: GlyphPixels & { version: number };
   private frameHandle = 0;
+  private detachGestures?: () => void;
+  private cancelWindow?: () => void;
   private wanted = '';
   private started = 0;
   private readonly completeWaiters: (() => void)[] = [];
@@ -121,6 +143,9 @@ export class DrawingViewerComponent {
       worker.addEventListener('message', ({ data }: MessageEvent<ViewResponse>) => this.receive(data));
       this.send({ type: 'open', key: this.key(), cache: this.cache() });
       destroyRef.onDestroy(() => {
+        // The window's Escape listener is on the document; then the gestures it gave back.
+        this.cancelWindow?.();
+        this.detachGestures?.();
         observer.disconnect();
         cancelAnimationFrame(this.frameHandle);
         worker.terminate();
@@ -141,10 +166,52 @@ export class DrawingViewerComponent {
   /** Shows the whole drawing. */
   zoomExtents(): void {
     const extent = this.tiled?.index.extent;
+    if (extent) this.fit(extent);
+  }
+
+  /** Shows one of the drawing's named views (§5.22), by its index in `namedViews`. */
+  showNamedView(index: unknown): void {
+    const view = typeof index === 'number' ? this.namedViews()[index] : undefined;
+    if (view) this.fit(view.box);
+  }
+
+  /**
+   * Arms the zoom window (§5.22), or cancels it: the next drag draws a window and the view fits it. The view gestures
+   * are off meanwhile.
+   */
+  zoomWindow(armed: boolean): void {
+    if (!armed) {
+      this.cancelWindow?.();
+      return;
+    }
     const canvas = this.canvas().nativeElement;
-    if (!this.renderer || !extent) return;
-    const pixel = Math.max((extent[2] - extent[0]) / canvas.width, (extent[3] - extent[1]) / canvas.height, 1e-6) * 1.05;
-    this.setView({ x: (extent[0] + extent[2]) / 2, y: (extent[1] + extent[3]) / 2, pixel });
+    if (!this.renderer || this.cancelWindow) return;
+    this.detachGestures?.();
+    this.detachGestures = undefined;
+    this.windowArmed.set(true);
+    const escape = (e: KeyboardEvent): void => {
+      if (e.key === 'Escape') this.cancelWindow?.();
+    };
+    document.addEventListener('keydown', escape);
+    this.cancelWindow = attachZoomWindow(canvas, this.renderer, {
+      rectangle: (rectangle) => this.windowRectangle.set(rectangle),
+      done: () => {
+        document.removeEventListener('keydown', escape);
+        this.cancelWindow = undefined;
+        this.windowArmed.set(false);
+        this.attachGestures();
+        this.schedule();
+      },
+    });
+  }
+
+  private fit(box: readonly number[]): void {
+    const canvas = this.canvas().nativeElement;
+    if (this.renderer) this.setView(fitView(box, canvas.width, canvas.height));
+  }
+
+  private attachGestures(): void {
+    if (this.renderer) this.detachGestures = attachViewGestures(this.canvas().nativeElement, this.renderer, () => this.schedule(), { minPixel: 2 ** -20, maxPixel: 2 ** 32 });
   }
 
   /**
@@ -230,9 +297,10 @@ export class DrawingViewerComponent {
         renderer.setPointSymbol(message.pointSymbol);
         renderer.setLayers(message.layers);
         this.layers.set(message.layers);
+        this.namedViews.set(message.views);
         this.renderer = renderer;
         this.tiled = new TiledView(index, renderer);
-        attachViewGestures(this.canvas().nativeElement, renderer, () => this.schedule(), { minPixel: 2 ** -20, maxPixel: 2 ** 32 });
+        this.attachGestures();
         this.canvas().nativeElement.addEventListener('dblclick', () => this.zoomExtents());
         this.progress.set(null);
         this.state.set('ready');
