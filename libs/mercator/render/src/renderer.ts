@@ -1,8 +1,9 @@
 import { ATLAS_SIZE, CELL, CELL_ORIGIN, CELLS_PER_ROW, type GlyphAtlas } from './glyph-atlas';
+import { LAYER_TEXTURE_WIDTH, layerStatePixels, type LayerState } from './layers';
 import { LinetypeTable } from './linetypes';
 import { DEFAULT_POINT_SIZE, DOT, type PointSymbol } from './points';
-import { ARC_FLOATS, GLYPH_FLOATS, HATCH_FLOATS, POINT_FLOATS, SEGMENT_FLOATS, type Scene, type Tile } from './scene';
-import { ARC_FS, ARC_VS, GLYPH_FS, GLYPH_VS, HATCH_FS, HATCH_VS, IMPOSTOR_FS, IMPOSTOR_VS, POINT_FS, POINT_VS, SEGMENT_FS, SEGMENT_VS } from './shaders';
+import { ARC_FLOATS, GLYPH_FLOATS, HATCH_FLOATS, POINT_FLOATS, PRIMITIVE_BYTES, SEGMENT_FLOATS, type Scene, type Tile } from './scene';
+import { ARC_FS, ARC_VS, GLYPH_FS, GLYPH_VS, HATCH_FS, HATCH_VS, IMPOSTOR_FS, IMPOSTOR_VS, POINT_FS, POINT_VS, RASTER_FS, SEGMENT_FS, SEGMENT_VS } from './shaders';
 
 /** What the view shows: its centre in drawing metres (Float64) and the metres per device pixel. */
 export interface View {
@@ -65,6 +66,9 @@ interface Impostor {
 }
 
 /** Tiles are drawn from rasters from one metre per pixel up: a 512 m tile then spans 512 pixels or fewer. */
+/** The texture unit of the layer state (§5.21): 0 is the glyph atlas, 1 an image, 2 a raster's layer image. */
+const LAYER_STATE_UNIT = 3;
+
 const IMPOSTOR_PIXEL = 1;
 /**
  * The rasters rendered in one frame, in instances drawn: the GPU does that work after the calls return, so a CPU clock
@@ -131,6 +135,8 @@ interface TileSet {
 
 interface RasterTexture {
   texture: WebGLTexture;
+  /** Its layer image (§5.21), when given: without one, the raster shows as drawn. */
+  layer: WebGLTexture | null;
   bytes: number;
 }
 
@@ -185,6 +191,7 @@ export class Renderer {
   private atlasBytes = 0;
   private atlasVersion = 0;
   private readonly impostorPass: Pass;
+  private readonly rasterPass: Pass;
   private readonly framebuffer: WebGLFramebuffer;
   private readonly emptyVao: WebGLVertexArrayObject;
   private readonly impostors = new Map<string, Impostor>();
@@ -200,6 +207,12 @@ export class Renderer {
    * topmost primitive's id whole.
    */
   layerPass = false;
+  /**
+   * Whether the layer state (`setLayers`, §5.21) hides and recolours what is drawn. A raster's colour pass turns it off:
+   * it draws the hidden layers on purpose, under the shown ones.
+   */
+  applyLayers = true;
+  private layerTexture: WebGLTexture | null = null;
 
   constructor(
     readonly canvas: RenderCanvas,
@@ -223,6 +236,7 @@ export class Renderer {
     this.glyphPass = pass(gl, GLYPH_VS, GLYPH_FS);
     this.hatchPass = pass(gl, HATCH_VS, HATCH_FS);
     this.impostorPass = pass(gl, IMPOSTOR_VS, IMPOSTOR_FS);
+    this.rasterPass = pass(gl, IMPOSTOR_VS, RASTER_FS);
     this.framebuffer = gl.createFramebuffer()!;
     this.emptyVao = gl.createVertexArray()!;
     this.atlasTexture = gl.createTexture()!;
@@ -239,7 +253,25 @@ export class Renderer {
     this.scene = scene;
     this.linetypes = scene.linetypes;
     this.pointSymbol = scene.pointSymbol;
+    this.setLayers(scene.layers);
     this.tiles = scene.tiles.map((tile) => this.upload(tile));
+  }
+
+  /**
+   * The layer state (§5.21): each layer's colour and whether it is shown, off or frozen, by the index primitives and
+   * raster pixels carry. One small upload: a toggle redraws at once, at any size.
+   */
+  setLayers(states: readonly LayerState[]): void {
+    const gl = this.gl;
+    const pixels = layerStatePixels(states);
+    this.layerTexture ??= gl.createTexture()!;
+    gl.bindTexture(gl.TEXTURE_2D, this.layerTexture);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, LAYER_TEXTURE_WIDTH, pixels.length / 4 / LAYER_TEXTURE_WIDTH, 0, gl.RGBA, gl.UNSIGNED_BYTE, pixels);
+    // Texels are read by index (texelFetch), never filtered.
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
+    // The overview's impostors were drawn under the old state.
+    for (const key of [...this.impostors.keys()]) this.releaseImpostor(key);
   }
 
   /** The drawing's point symbol (`Scene.pointSymbol`), for a tiled view whose sets come without their scene. */
@@ -292,19 +324,27 @@ export class Renderer {
    * `createImageBitmap(blob, { premultiplyAlpha: 'premultiply' })` gives it. No mipmaps: a view draws a raster at one to
    * two screen pixels per raster pixel, so only a view above the top node shrinks one, and the drawing is small there.
    */
-  setRaster(key: string, image: TexImageSource & { width: number; height: number }): void {
+  setRaster(key: string, image: TexImageSource & { width: number; height: number }, layer?: TexImageSource & { width: number; height: number }): void {
     this.deleteRaster(key);
+    const gl = this.gl;
+    const texture = this.rasterTexture(image, gl.LINEAR);
+    // The layer image's ids are read whole: never filtered, never blended (§5.21).
+    const layerTexture = layer === undefined ? null : this.rasterTexture(layer, gl.NEAREST);
+    const bytes = image.width * image.height * 4 + (layer === undefined ? 0 : layer.width * layer.height * 4);
+    this.rasters.set(key, { texture, layer: layerTexture, bytes });
+    this.rasterBytes += bytes;
+  }
+
+  private rasterTexture(image: TexImageSource, filter: number): WebGLTexture {
     const gl = this.gl;
     const texture = gl.createTexture()!;
     gl.bindTexture(gl.TEXTURE_2D, texture);
     gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, image);
-    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
-    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, filter);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, filter);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
-    const bytes = image.width * image.height * 4;
-    this.rasters.set(key, { texture, bytes });
-    this.rasterBytes += bytes;
+    return texture;
   }
 
   /** The bytes of a raster's texture; 0 when the key holds none. */
@@ -316,6 +356,7 @@ export class Renderer {
     const raster = this.rasters.get(key);
     if (raster === undefined) return;
     this.gl.deleteTexture(raster.texture);
+    if (raster.layer !== null) this.gl.deleteTexture(raster.layer);
     this.rasterBytes -= raster.bytes;
     this.rasters.delete(key);
   }
@@ -389,14 +430,34 @@ export class Renderer {
     }
 
     if (frame.rasters.length > 0) {
-      quads();
+      // The stored rasters' own pass: the impostor's quad, and a fragment shader that applies the layer state (§5.21).
+      const r = this.rasterPass;
+      const layered = this.applyLayers && this.layerTexture !== null;
+      gl.useProgram(r.program);
+      gl.uniform2f(r.uniform('u_scale'), 2 / (width * pixel), 2 / (height * pixel));
+      gl.uniform1i(r.uniform('u_image'), 1);
+      gl.uniform1i(r.uniform('u_rasterLayer'), 2);
+      gl.uniform1i(r.uniform('u_layers'), LAYER_STATE_UNIT);
+      if (layered) {
+        gl.activeTexture(gl.TEXTURE0 + LAYER_STATE_UNIT);
+        gl.bindTexture(gl.TEXTURE_2D, this.layerTexture);
+      }
+      gl.bindVertexArray(this.emptyVao);
       for (const raster of frame.rasters) {
         const texture = this.rasters.get(raster.key);
         if (texture === undefined) continue;
+        gl.activeTexture(gl.TEXTURE1);
         gl.bindTexture(gl.TEXTURE_2D, texture.texture);
+        gl.activeTexture(gl.TEXTURE2);
+        gl.bindTexture(gl.TEXTURE_2D, texture.layer);
+        gl.uniform1i(r.uniform('u_layerState'), layered && texture.layer !== null ? 1 : 0);
         // The image's rows run from the top, so v runs down: y up becomes 1 - v.
         const c = raster.crop ?? [0, 0, 1, 1];
-        quad(raster.square, [c[0], 1 - c[1], c[2], 1 - c[3]]);
+        gl.uniform2f(r.uniform('u_origin'), raster.square[0] - x, raster.square[1] - y);
+        gl.uniform2f(r.uniform('u_size'), raster.square[2] - raster.square[0], raster.square[3] - raster.square[1]);
+        gl.uniform4f(r.uniform('u_crop'), c[0], 1 - c[1], c[2], 1 - c[3]);
+        gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+        stats.drawCalls++;
         stats.impostorsDrawn++;
       }
       gl.activeTexture(gl.TEXTURE0);
@@ -592,12 +653,21 @@ export class Renderer {
     const lineWidth = this.options.lineWidth ?? 1;
     const scaleX = 2 / (width * pixel);
     const scaleY = 2 / (height * pixel);
+    // The layer state (§5.21), on its own texture unit: applied unless this is a raster's pass, or there is none.
+    const layered = this.applyLayers && !this.layerPass && this.layerTexture !== null;
+    if (layered) {
+      gl.activeTexture(gl.TEXTURE0 + LAYER_STATE_UNIT);
+      gl.bindTexture(gl.TEXTURE_2D, this.layerTexture);
+      gl.activeTexture(gl.TEXTURE0);
+    }
     const view = (p: Pass): void => {
       gl.useProgram(p.program);
       gl.uniform2f(p.uniform('u_scale'), scaleX, scaleY);
       gl.uniform1f(p.uniform('u_pixel'), pixel);
       gl.uniform1f(p.uniform('u_width'), lineWidth);
       gl.uniform1f(p.uniform('u_hard'), this.layerPass ? 1 : 0);
+      gl.uniform1i(p.uniform('u_layerState'), layered ? 1 : 0);
+      gl.uniform1i(p.uniform('u_layers'), LAYER_STATE_UNIT);
     };
     const dashes = (p: Pass): void => {
       gl.uniform1fv(p.uniform('u_dash'), this.linetypes.data);
@@ -803,8 +873,12 @@ export class Renderer {
       }
       gl.bindBuffer(gl.ARRAY_BUFFER, byteBuffer);
       gl.enableVertexAttribArray(colorLocation);
-      gl.vertexAttribPointer(colorLocation, 4, gl.UNSIGNED_BYTE, true, 4, start * 4);
+      gl.vertexAttribPointer(colorLocation, 4, gl.UNSIGNED_BYTE, true, PRIMITIVE_BYTES, start * PRIMITIVE_BYTES);
       gl.vertexAttribDivisor(colorLocation, 1);
+      // The layers (§5.21), as integers, right after the colour.
+      gl.enableVertexAttribArray(colorLocation + 1);
+      gl.vertexAttribIPointer(colorLocation + 1, 4, gl.UNSIGNED_BYTE, PRIMITIVE_BYTES, start * PRIMITIVE_BYTES + 4);
+      gl.vertexAttribDivisor(colorLocation + 1, 1);
       gl.bindVertexArray(null);
       return { vao, count };
     });
@@ -836,7 +910,9 @@ export class Renderer {
       gl.vertexAttribPointer(3, 1, gl.FLOAT, false, 4, 0);
       this.buffer(gl.ARRAY_BUFFER, tile.hatchBytes);
       gl.enableVertexAttribArray(4);
-      gl.vertexAttribPointer(4, 4, gl.UNSIGNED_BYTE, true, 4, 0);
+      gl.vertexAttribPointer(4, 4, gl.UNSIGNED_BYTE, true, PRIMITIVE_BYTES, 0);
+      gl.enableVertexAttribArray(5);
+      gl.vertexAttribIPointer(5, 4, gl.UNSIGNED_BYTE, PRIMITIVE_BYTES, 4);
       this.buffer(gl.ELEMENT_ARRAY_BUFFER, tile.hatchIndices);
       gl.bindVertexArray(null);
       gpu.hatch = { vao, count: tile.hatchIndices.length };

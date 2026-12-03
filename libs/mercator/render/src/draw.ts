@@ -24,13 +24,25 @@ import { FIXED_GLYPHS, type GlyphSource, layoutLine } from './text';
 export type Rgb = readonly [r: number, g: number, b: number];
 export type Vec2 = readonly [x: number, y: number];
 
-/** What a primitive is drawn with. `layer` indexes {@link DrawContext.layers}; `byLayer` marks a colour the layer sets. */
+/**
+ * What a primitive is drawn with. `layer` indexes {@link DrawContext.layers}, -1 for none; `byLayer` marks a colour the
+ * layer sets. `top` is the layer of the model-space entity it comes from, the INSERT's for a block's content: freezing
+ * that layer hides it too (PRD §5.21).
+ */
 export interface DrawStyle {
   rgb: Rgb;
   linetype: number;
   layer: number;
   byLayer: boolean;
+  top: number;
 }
+
+/**
+ * Which primitives a drawing sends, by the drawing's own layer state (PRD §5.21): the shown ones (the default), all of
+ * them (boxes, and the viewer's scenes, whose layer state the GPU applies), or the hidden ones alone (a raster draws them
+ * first, under the shown ones).
+ */
+export type LayerMode = 'shown' | 'all' | 'hidden';
 
 /** A hatch pattern's lines, as the shader draws them: an angle in world radians and a spacing in world units. */
 export interface FillPattern {
@@ -132,7 +144,22 @@ export class DrawContext {
 
   /** Whether a layer hides what is on it: off or frozen. */
   hidden(layer: Layer | null): boolean {
-    return layer !== null && (!layer.isOn || (layer.layerFlags & LayerFlags.Frozen) !== 0);
+    return layer !== null && (!layer.isOn || this.frozen(layer));
+  }
+
+  /** Whether a layer is frozen, which hides a block's whole content when it is its INSERT's. */
+  frozen(layer: Layer | null): boolean {
+    return layer !== null && (layer.layerFlags & LayerFlags.Frozen) !== 0;
+  }
+
+  /** Whether a layer is locked. */
+  locked(layer: Layer | null): boolean {
+    return layer !== null && (layer.layerFlags & LayerFlags.Locked) !== 0;
+  }
+
+  /** Whether the drawing's own layer state hides a primitive: its layer off or frozen, or its top-level layer frozen. */
+  hides(style: DrawStyle): boolean {
+    return this.hidden(this.layers[style.layer] ?? null) || this.frozen(this.layers[style.top] ?? null);
   }
 
   /** A colour as RGB, ACI 7 following the background as in AutoCAD. Null for ByLayer and ByBlock. */
@@ -148,28 +175,63 @@ export class DrawContext {
   }
 }
 
-// What an INSERT passes to the entities of its block: its transform and what ByBlock and layer 0 resolve to.
+// What an INSERT passes to the entities of its block: its transform, what ByBlock and layer 0 resolve to, and the
+// top-level entity's layer.
 interface Parent {
   matrix: Matrix;
   layer: Layer | null;
   style: DrawStyle | null;
   linetype: LineType | null;
+  top: Layer | null;
   depth: number;
   // The blocks being drawn, outermost first: a block that inserts itself is drawn once.
   blocks: BlockRecord[];
 }
 
-const TOP: Parent = { matrix: IDENTITY, layer: null, style: null, linetype: null, depth: 0, blocks: [] };
+const TOP: Parent = { matrix: IDENTITY, layer: null, style: null, linetype: null, top: null, depth: 0, blocks: [] };
 
 /** Draws one entity of a block record (model space, a layout, a block definition) into the sink. */
-export function drawEntity(entity: Entity, sink: DrawSink, context: DrawContext): void {
-  draw(entity, sink, context, TOP);
+export function drawEntity(entity: Entity, sink: DrawSink, context: DrawContext, mode: LayerMode = 'shown'): void {
+  draw(entity, mode === 'all' ? sink : new LayerFilter(sink, context, mode === 'hidden'), context, TOP);
 }
 
 /** An entity's box, from what it draws, or null when it draws nothing. Hidden layers count: a box is geometry. */
 export function entityBounds(entity: Entity, context: DrawContext, box = new BoundsSink()): [number, number, number, number] | null {
-  draw(entity, box, context, TOP, true);
+  draw(entity, box, context, TOP);
   return box.bounds();
+}
+
+/** Passes on the primitives the drawing's layer state shows, or those it hides (PRD §5.21). */
+class LayerFilter implements DrawSink {
+  readonly block?: (record: BlockRecord, matrix: Matrix) => boolean;
+
+  constructor(private readonly sink: DrawSink, private readonly context: DrawContext, private readonly hidden: boolean) {
+    if (sink.block) this.block = (record, matrix) => sink.block!(record, matrix);
+  }
+
+  private passes(style: DrawStyle): boolean {
+    return this.context.hides(style) === this.hidden;
+  }
+
+  segment(a: Vec2, b: Vec2, dist: number, style: DrawStyle, chord?: boolean): void {
+    if (this.passes(style)) this.sink.segment(a, b, dist, style, chord);
+  }
+
+  arc(center: Vec2, radius: number, start: number, sweep: number, dist: number, style: DrawStyle): void {
+    if (this.passes(style)) this.sink.arc(center, radius, start, sweep, dist, style);
+  }
+
+  point(at: Vec2, style: DrawStyle): void {
+    if (this.passes(style)) this.sink.point(at, style);
+  }
+
+  glyph(at: Vec2, height: number, rotation: number, width: number, index: number, style: DrawStyle): void {
+    if (this.passes(style)) this.sink.glyph(at, height, rotation, width, index, style);
+  }
+
+  fill(loops: number[][], style: DrawStyle, pattern: FillPattern | null): void {
+    if (this.passes(style)) this.sink.fill(loops, style, pattern);
+  }
 }
 
 /** A sink that only grows a box. A glyph counts as a square of 1.5 heights around its origin. */
@@ -223,10 +285,11 @@ export class BoundsSink implements DrawSink {
 // The deepest nesting of blocks drawn; deeper inserts are left out.
 const MAX_DEPTH = 16;
 
-function draw(entity: Entity, sink: DrawSink, context: DrawContext, parent: Parent, all = false): void {
+// Which primitives go out is the sink's to decide (`LayerFilter`, by each primitive's style): an INSERT on a layer that is
+// merely off still draws what its block has on other layers.
+function draw(entity: Entity, sink: DrawSink, context: DrawContext, parent: Parent): void {
   if (entity.isInvisible) return;
   const layer = entity.layer === null || (entity.layer === context.layerZero && parent.layer !== null) ? parent.layer ?? entity.layer : entity.layer;
-  if (!all && context.hidden(layer)) return;
   const name = entity.lineType?.name.toUpperCase();
   const linetypeOf = name === 'BYBLOCK' ? parent.linetype : name === 'BYLAYER' || name === undefined ? layer?.lineType ?? null : entity.lineType;
   const style = styleOf(entity, layer, linetypeOf, context, parent);
@@ -234,12 +297,12 @@ function draw(entity: Entity, sink: DrawSink, context: DrawContext, parent: Pare
 
   if (entity instanceof Insert) {
     // A table is an INSERT of its own anonymous block, so it draws here too.
-    for (const attribute of entity.attributes) draw(attribute, sink, context, parent, all);
-    if (entity.block !== null) insert(entity, entity.block, sink, context, parent, layer, style, linetypeOf, all);
+    for (const attribute of entity.attributes) draw(attribute, sink, context, parent);
+    if (entity.block !== null) insert(entity, entity.block, sink, context, parent, layer, style, linetypeOf);
     return;
   }
   if (entity instanceof Dimension) {
-    if (entity.block !== null) block(entity.block, IDENTITY, sink, context, parent, layer, style, linetypeOf, all);
+    if (entity.block !== null) block(entity.block, IDENTITY, sink, context, parent, layer, style, linetypeOf);
     return;
   }
   if (entity instanceof Line) {
@@ -280,7 +343,7 @@ function draw(entity: Entity, sink: DrawSink, context: DrawContext, parent: Pare
   } else if (entity instanceof Leader) {
     leader(entity, sink, m, style);
   } else if (entity instanceof MultiLeader) {
-    multiLeader(entity, sink, context, parent, layer, style, linetypeOf, all);
+    multiLeader(entity, sink, context, parent, layer, style, linetypeOf);
   } else if (entity instanceof CadWipeoutBase) {
     image(entity, sink, m, style, context);
   } else if (entity instanceof Viewport) {
@@ -305,21 +368,23 @@ function draw(entity: Entity, sink: DrawSink, context: DrawContext, parent: Pare
 function styleOf(entity: Entity, layer: Layer | null, lineType: LineType | null, context: DrawContext, parent: Parent): DrawStyle {
   const linetype = context.linetypes.index(lineType?.name);
   const index = context.indexOf(layer);
+  // The model-space entity's layer: this entity's own at the top, its INSERT's inside a block.
+  const top = context.indexOf(parent.top ?? layer);
   if (entity.color.isByBlock) {
     // The INSERT's colour; it still follows a layer only when that layer is this entity's own.
     return parent.style !== null
-      ? { rgb: parent.style.rgb, linetype, layer: index, byLayer: parent.style.byLayer && parent.style.layer === index }
-      : { rgb: context.rgbOf(Color.fromIndex(7))!, linetype, layer: index, byLayer: false };
+      ? { rgb: parent.style.rgb, linetype, layer: index, byLayer: parent.style.byLayer && parent.style.layer === index, top }
+      : { rgb: context.rgbOf(Color.fromIndex(7))!, linetype, layer: index, byLayer: false, top };
   }
   const own = context.rgbOf(entity.color);
-  if (own !== null) return { rgb: own, linetype, layer: index, byLayer: false };
+  if (own !== null) return { rgb: own, linetype, layer: index, byLayer: false, top };
   const fromLayer = layer === null ? null : context.rgbOf(layer.color);
-  return { rgb: fromLayer ?? context.rgbOf(Color.fromIndex(7))!, linetype, layer: index, byLayer: true };
+  return { rgb: fromLayer ?? context.rgbOf(Color.fromIndex(7))!, linetype, layer: index, byLayer: true, top };
 }
 
 // An INSERT: its block through its transform, once per row and column.
 function insert(entity: Insert, record: BlockRecord, sink: DrawSink, context: DrawContext, parent: Parent,
-  layer: Layer | null, style: DrawStyle, linetype: LineType | null, all: boolean): void {
+  layer: Layer | null, style: DrawStyle, linetype: LineType | null): void {
   const base = record.begin.basePoint;
   const place = multiply(ocs(entity.normal), multiply(translate(entity.insertPoint.x, entity.insertPoint.y), rotate(entity.rotation)));
   const shape = multiply(scale(entity.xScale, entity.yScale), translate(-base.x, -base.y));
@@ -328,24 +393,25 @@ function insert(entity: Insert, record: BlockRecord, sink: DrawSink, context: Dr
   for (let r = 0; r < rows; r++) {
     for (let c = 0; c < columns; c++) {
       const cell = multiply(place, multiply(translate(c * entity.columnSpacing, r * entity.rowSpacing), shape));
-      block(record, cell, sink, context, parent, layer, style, linetype, all);
+      block(record, cell, sink, context, parent, layer, style, linetype);
     }
   }
 }
 
 function block(record: BlockRecord, matrix: Matrix, sink: DrawSink, context: DrawContext, parent: Parent,
-  layer: Layer | null, style: DrawStyle, linetype: LineType | null, all: boolean): void {
+  layer: Layer | null, style: DrawStyle, linetype: LineType | null): void {
   if (parent.depth >= MAX_DEPTH || parent.blocks.includes(record)) return;
   const inner: Parent = {
     matrix: multiply(parent.matrix, matrix),
     layer,
     style,
     linetype,
+    top: parent.top ?? layer,
     depth: parent.depth + 1,
     blocks: [...parent.blocks, record],
   };
   if (sink.block?.(record, inner.matrix)) return;
-  for (const entity of record.entities) draw(entity, sink, context, inner, all);
+  for (const entity of record.entities) draw(entity, sink, context, inner);
 }
 
 /** The counter-clockwise sweep from one angle to another, in (0, 2π]. */
@@ -727,7 +793,7 @@ function arrowhead(sink: DrawSink, m: Matrix, tx: number, ty: number, fx: number
 }
 
 function multiLeader(entity: MultiLeader, sink: DrawSink, context: DrawContext, parent: Parent, layer: Layer | null,
-  style: DrawStyle, linetype: LineType | null, all: boolean): void {
+  style: DrawStyle, linetype: LineType | null): void {
   const m = parent.matrix;
   const data = entity.contextData;
   for (const root of data.leaderRoots) {
@@ -746,7 +812,7 @@ function multiLeader(entity: MultiLeader, sink: DrawSink, context: DrawContext, 
     const s = data.blockContentScale;
     const placement = multiply(translate(data.blockContentLocation.x, data.blockContentLocation.y),
       multiply(rotate(data.blockContentRotation), multiply(scale(s.x || 1, s.y || 1), translate(-base.x, -base.y))));
-    block(data.blockContent, placement, sink, context, parent, layer, style, linetype, all);
+    block(data.blockContent, placement, sink, context, parent, layer, style, linetype);
   }
 }
 

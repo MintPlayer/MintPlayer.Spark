@@ -1,6 +1,36 @@
 {
   "$schema": "../../../../schemas/translations.schema.json",
   "app": {
+    "layerColour": {
+      "en": "Colour",
+      "fr": "Couleur",
+      "nl": "Kleur"
+    },
+    "layerFrozen": {
+      "en": "Frozen",
+      "fr": "Gelé",
+      "nl": "Bevroren"
+    },
+    "layerLocked": {
+      "en": "Locked",
+      "fr": "Verrouillé",
+      "nl": "Vergrendeld"
+    },
+    "layerOn": {
+      "en": "On",
+      "fr": "Activé",
+      "nl": "Aan"
+    },
+    "layers": {
+      "en": "Layers",
+      "fr": "Calques",
+      "nl": "Lagen"
+    },
+    "layersSession": {
+      "en": "Changes here last until the drawing is closed.",
+      "fr": "Ces changements durent jusqu'à la fermeture du dessin.",
+      "nl": "Wijzigingen hier gelden tot de tekening gesloten wordt."
+    },
     "lead": {
       "en": "CAD for land surveyors, in the browser. Mercator is being built: drawings open in the editor from Stage 1.",
       "fr": "La DAO pour géomètres, dans le navigateur. Mercator est en construction : les dessins s'ouvrent dans l'éditeur à partir de l'étape 1.",

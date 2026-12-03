@@ -3053,6 +3053,120 @@ D31: the lab pages exist in dev builds only.
 template), but nothing registers it, and D5 keeps Mercator online only. It is harmless while unregistered. The test
 exempts its files rather than drop the option, which is not D31's to decide.
 
+### 5.21 Layers (Stage 1, built 2026-12-03)
+
+The layers panel (§6, Stage 1): on/off, freeze, lock, colour. D33 already set how rasters take part: a raster's layer
+image holds each pixel's layer and a ByLayer flag, and the shader hides and recolours by it. What follows decides the
+rest.
+
+**Where things stood:**
+- The layer image is drawn and stored with every raster (S16), but the viewer loads only the colour image.
+- A vector primitive carries its RGB, not its layer. Toggling a layer would mean building every held cell's scene
+  again: up to the 256 MB budget, re-uploaded at 4 MB per frame (§5.19).
+- Off and frozen layers are left out when drawing (`DrawContext.hidden`), so they are in neither the vectors nor the
+  rasters. A layer that starts off could not be turned on.
+
+**Decided (mine):**
+- **Layer state is applied on the GPU, for vectors and rasters alike.**
+  - Every primitive carries 4 more bytes: its layers and the ByLayer flag (the layout is under "Two layers per
+    primitive", below).
+  - A layer-state texture holds each layer's visibility and current colour.
+  - The vector shaders drop a primitive whose layer is hidden, and give a ByLayer one its layer's colour. The raster
+    shader does the same through the layer image.
+  - A toggle is then one texture upload, at once, at any size.
+  - The cost is 4 bytes per instance: a segment goes from 24 to 28 bytes, an arc 28 to 32, a point 12 to 16 (to be
+    measured on the DWG, below).
+  - Rejected: building the scenes again on each toggle (seconds of re-upload); a palette packed into the colour
+    bytes (lossy past 1,024 colours).
+- **Off and frozen layers are drawn,** into the scenes and the rasters (`draw`'s `all`), and hidden by the state. A
+  layer that starts off can be turned on. Their primitives count toward the budgets and the raster thresholds: that
+  is the price of an instant toggle.
+- **Two layers per primitive,** as AutoCAD decides visibility:
+  - its own layer: a block's entity on layer 0 takes its INSERT's, as now. It gives the colour, and its off and its
+    freeze hide the primitive;
+  - its top-level entity's layer: freezing it hides the whole block, while turning it off hides only what is on it.
+  - The 4 bytes: the own layer in 15 bits with the ByLayer flag in the 16th, then the top-level layer.
+  - An INSERT nested between them is not represented: freezing its layer does not hide its content. This is accepted.
+  - Today's drawing hides a whole INSERT when its layer is merely off. That was wrong, and it goes.
+- **A raster keeps one layer per pixel (D33):** the layer that decides the pixel, which is its own layer unless its
+  top-level layer is frozen.
+  - The hidden layers are drawn first and the shown ones over them. A layer that starts hidden can never punch a hole
+    in a shown one, so the first view is exact.
+  - A layer turned on later shows under the shown ones until the view reaches vectors.
+- **The state belongs to the session in Stage 1.** The viewer does not save it; Stage 2 saves it with the drawing.
+  - Off and freeze both hide.
+  - Lock is shown and toggled; it means something once editing does (Stage 2).
+  - A colour change recolours ByLayer primitives only, as in AutoCAD.
+
+**Built (2026-12-03):**
+- **The render library** (`@mintplayer/mercator-render`):
+  - `draw.ts`: `drawEntity(entity, sink, context, mode)`, where the mode is `shown`, `all` or `hidden`. Every style
+    carries `top`, its top-level layer, and `DrawContext.hides(style)` decides as above.
+  - `scene.ts`: `PRIMITIVE_BYTES = 8` and `SceneOptions.layers`.
+    - A layer image's scene writes the deciding layer: the frozen top-level layer, with its own-colour flag.
+    - `hidden-first` draws every layer, the hidden ones first. It is the raster's order.
+  - `layers.ts`: `LayerState`, `layerStatesOf(context)` and `layerStatePixels(states)`, a 256-wide RGBA texture whose
+    alpha is 255 shown, 128 off, 0 frozen.
+  - `shaders.ts`: a shared `LAYERS` block in the five vector shaders (`uvec4 a_layer`, `texelFetch`), and `RASTER_FS`,
+    the stored rasters' own pass.
+  - `renderer.ts`: `setLayers(states)`, `applyLayers`, and `setRaster(key, colour, layer)`. The layer image is a
+    second texture with NEAREST filtering.
+- **The viewer:** the worker builds the cells' scenes with `layers: 'all'`, sends the layer table in `opened`, and
+  fetches each raster's `/layer` image beside `/colour`. The page's `setLayer(index, change)` uploads the texture and
+  draws a frame.
+- **The panel** (`layers-panel.component`): a `bs-offcanvas` with a row per layer.
+  - Each row has a colour swatch that opens a `bs-color-picker`, and three `bs-toggle-button`s for on, freeze and
+    lock, each with its `<spark-icon>`.
+  - The icons are registered in `icons.ts`, the app's first: `layers`, `lightbulb(-off)`, `snow`/`sun`,
+    `lock`/`unlock`.
+
+**Measured on the DWG (26 layers, all on), 2026-12-03:**
+
+| View | Held instances | Vertex bytes | Of which layer bytes | Before (computed) |
+|---|---|---|---|---|
+| Extents (2 rasters) | 4 | 2,092 | 280 | 1,812 |
+| 1/8 of extents (1,517 tiles drawn) | 236,854 | 7.28 MB | 1.01 MB (13.9 %) | 6.27 MB (+16.1 %) |
+
+- **How it was measured:**
+  - The layer bytes were read from the GPU itself: each pass's byte buffer through `VERTEX_ATTRIB_ARRAY_BUFFER_BINDING`
+    and `BUFFER_SIZE`. Half of every byte buffer is layer bytes.
+  - "Before" subtracts them. It is not a run of the old code.
+- **The rasters:** a raster now holds two textures, 512 KB instead of 256 KB at 256², so the 128 MB budget holds half as
+  many. Kept as it is: a view draws few rasters (2 at extents, 1 at 1/8).
+- **A toggle:** `setLayer` takes under 0.01 ms (the median of 21), and the frame after it is an ordinary one: 4.1 ms of
+  CPU at 1,517 tiles.
+- **Turning layers off, at extents, by pixel counts on the canvas** (`readPixels`, every pixel more than 24 levels from
+  the background):
+  - 9,649 pixels are drawn. With every layer off, 1,548 were left, and with every layer frozen the same.
+  - All 1,548 were faint, the anti-aliased fringe. The layer image is drawn with hard edges, so a fringe pixel has
+    colour but no layer.
+  - Fixed in `RASTER_FS`: a pixel with colour but no layer takes a neighbouring texel's layer. After the fix, 0 pixels
+    are left; with the layers back on, 9,643.
+- **Up close, on vectors:** with every layer off, 0 pixels are drawn.
+- **ByLayer recolour:** turning every layer magenta changed 97,911 pixels where the drawing is ByLayer (334 tiles). The
+  first view tried had only entities with a colour of their own, and changed none, which is correct.
+- **The panel**, checked through the DOM (its layer names are real data, so no screenshot):
+  - 26 rows of 3 toggles;
+  - all 79 icons hold an `<svg>`, none the `bi` fallback;
+  - on, freeze and lock change the viewer's state, the row dims, and the colour picker opens.
+
+**Defects found while building:**
+- **The arc sort reordered a raster's layers.** `sortArcs` sorts a tile's arcs by radius, so a hidden arc could follow
+  a shown one and take a shared pixel of the layer image. A hole would then open in the shown arc whenever the hidden
+  layer stayed hidden.
+  - Fixed: a tile records where its shown arcs start (`shownArcsFrom`), the sort keeps the two groups apart, and each
+    keeps its own radius classes.
+  - Test: `keeps a raster scene's shown arcs after its hidden ones`. It was written after the fix, so it never ran red:
+    a TDD slip.
+- **Impostors kept the old state.** `setLayers` now releases them; the tiled viewer has none, but a scene's overview
+  does.
+
+**Open:**
+- Neither kept drawing has a layer that starts off or frozen (26 and 2 layers, all on). The raster path for such a
+  layer is covered by the scene tests only, until a drawing with one is imported.
+- Saving the state is Stage 2.
+
+
 
 ## 6. Scope by stage
 

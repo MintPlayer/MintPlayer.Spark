@@ -4,7 +4,8 @@
 {
   "extends": "./tsconfig.app.json",
   "files": [
-    "src/main.ts"
+    "src/main.ts",
+    "src/svg.d.ts"
   ],
   "include": []
 }

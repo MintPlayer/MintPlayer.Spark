@@ -9,6 +9,7 @@ import { withClientOperations } from '@mintplayer/ng-spark/client-operations';
 import { withServiceWorker } from '@mintplayer/ng-spark/pwa';
 
 import { routes } from './app.routes';
+import { provideAppIcons } from './icons';
 
 export const appConfig: ApplicationConfig = {
   providers: [
@@ -27,5 +28,6 @@ export const appConfig: ApplicationConfig = {
       withClientOperations(),
     ),
     provideZonelessChangeDetection(),
+    provideAppIcons(),
   ]
 };

@@ -209,6 +209,54 @@ describe('styles', () => {
     expect(entityBounds(off, new DrawContext(d.document, { glyphs }))).toEqual([0, 0, 1, 0]);
   });
 
+  /** An INSERT on a layer, with a block that draws one line on layer 0 and one on a layer of its own (§5.21). */
+  function layeredInsert(insertLayer: Layer): { d: Drawing; insert: Insert; own: Layer; context: () => DrawContext } {
+    const d = drawing();
+    d.document.layers.add(insertLayer);
+    const own = new Layer('EIGEN');
+    d.document.layers.add(own);
+    const b = block(d, 'B');
+    add(b, line(0, 0, 1, 0), d.layer0);
+    add(b, line(0, 1, 1, 1), own);
+    const insert = add(d.model, new Insert(), insertLayer);
+    insert.block = b;
+    return { d, insert, own, context: () => new DrawContext(d.document, { glyphs }) };
+  }
+
+  function drawn(entity: Entity, context: DrawContext, mode?: 'shown' | 'all' | 'hidden'): string[] {
+    const sink = new Recorder();
+    drawEntity(entity, sink, context, mode);
+    return sink.segments.map((s) => `${context.layers[s.style.layer].name}/${context.layers[s.style.top].name}`);
+  }
+
+  it('hides only what is on an INSERT’s layer when that layer is off, as AutoCAD does (§5.21)', () => {
+    const off = new Layer('UIT');
+    off.isOn = false;
+    const { insert, context } = layeredInsert(off);
+    // The block's layer-0 line takes the INSERT's layer, which is off; its own layer's line still shows.
+    expect(drawn(insert, context())).toEqual(['EIGEN/UIT']);
+  });
+
+  it('hides a whole block when its INSERT’s layer is frozen (§5.21)', () => {
+    const frozen = new Layer('BEVROREN');
+    frozen.layerFlags = LayerFlags.Frozen;
+    const { insert, context } = layeredInsert(frozen);
+    expect(drawn(insert, context())).toEqual([]);
+  });
+
+  it('gives each primitive its own layer and its top-level entity’s, and draws hidden ones apart (§5.21)', () => {
+    const frozen = new Layer('BEVROREN');
+    frozen.layerFlags = LayerFlags.Frozen;
+    const { insert, context } = layeredInsert(frozen);
+    // All of it, with both layers: what the viewer's scenes hold, the state deciding on the GPU.
+    expect(drawn(insert, context(), 'all')).toEqual(['BEVROREN/BEVROREN', 'EIGEN/BEVROREN']);
+    // What the shown pass leaves out, and only that: a raster draws it first, under the shown layers.
+    expect(drawn(insert, context(), 'hidden')).toEqual(['BEVROREN/BEVROREN', 'EIGEN/BEVROREN']);
+    insert.layer = context().layers[0];
+    expect(drawn(insert, context(), 'hidden')).toEqual([]);
+    expect(drawn(insert, context(), 'shown')).toEqual(['0/0', 'EIGEN/0']);
+  });
+
   it('shows ACI 7 as white on a dark background and black on a light one', () => {
     const d = drawing();
     expect(new DrawContext(d.document, { glyphs }).rgbOf(Color.fromIndex(7))).toEqual([255, 255, 255]);

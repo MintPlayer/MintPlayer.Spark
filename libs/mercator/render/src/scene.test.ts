@@ -1,6 +1,6 @@
 import {
   BlockRecord, blockModelSpaceName, CadDocument, Circle, Color, Entity, Hatch, HatchBoundaryPath, HatchPattern, HatchPolylineEdge,
-  Layer, Line, LineType, LwPolyline, LwPolylineFlags, LwPolylineVertex, Point, TextEntity, XY, XYZ,
+  Insert, Layer, LayerFlags, Line, LineType, LwPolyline, LwPolylineFlags, LwPolylineVertex, Point, TextEntity, XY, XYZ,
 } from '@mintplayer/mercator-cad';
 import { DrawContext } from './draw';
 import { arcSteps } from './renderer';
@@ -8,7 +8,7 @@ import { percentiles, withHatches } from './bench';
 import { signedDistance } from './glyph-atlas';
 import { triangulateFill } from './hatch';
 import { LinetypeTable } from './linetypes';
-import { ARC_FLOATS, buildScene, GLYPH_FLOATS, LAYER_BY_LAYER, LAYER_OWN_COLOUR, SEGMENT_FLOATS, TILE_SIZE, tileBytes } from './scene';
+import { ARC_FLOATS, buildScene, GLYPH_FLOATS, LAYER_BY_LAYER, LAYER_OWN_COLOUR, PRIMITIVE_BYTES, SEGMENT_FLOATS, TILE_SIZE, tileBytes } from './scene';
 import { layoutLine, type GlyphSource } from './text';
 
 /** Every glyph half a text height wide, cells in the order asked. */
@@ -206,6 +206,72 @@ describe('buildScene', () => {
     // Without it, the colours.
     const colours = buildScene(document, { glyphs }).tiles[0];
     expect([...colours.arcBytes.subarray(0, 3)]).toEqual([...context.rgbOf(own.color)!]);
+  });
+
+  // PRD §5.21: the GPU applies the layer state, so each primitive says which layers decide it.
+  it('gives each primitive its layer, ByLayer flag and top-level layer after its colour, and draws hidden layers when asked', () => {
+    const off = new Layer('Uit');
+    off.isOn = false;
+    const shown = line(X, Y, X + 1, Y);
+    const hidden = line(X, Y + 1, X + 1, Y + 1);
+    hidden.layer = off;
+    hidden.color = Color.fromIndex(1);
+    const document = documentOf(shown, hidden);
+    document.layers.add(off);
+    const context = new DrawContext(document, { glyphs });
+    expect(buildScene(document, { glyphs }).stats.segments).toBe(1);
+    const tile = buildScene(document, { glyphs, layers: 'all' }).tiles[0];
+    expect(tile.segmentBytes).toHaveLength(2 * PRIMITIVE_BYTES);
+    const layerBytes = (i: number) => [...tile.segmentBytes.subarray(i * PRIMITIVE_BYTES + 4, (i + 1) * PRIMITIVE_BYTES)];
+    const zero = context.indexOf(shown.layer!);
+    const uit = context.indexOf(off);
+    expect(layerBytes(0)).toEqual([zero & 0xff, (zero >> 8) | 0x80, zero & 0xff, zero >> 8]);
+    expect(layerBytes(1)).toEqual([uit & 0xff, uit >> 8, uit & 0xff, uit >> 8]);
+    expect([...tile.segmentBytes.subarray(PRIMITIVE_BYTES, PRIMITIVE_BYTES + 3)]).toEqual([255, 0, 0]);
+    expect(buildScene(document, { glyphs, layers: 'hidden' }).stats.segments).toBe(1);
+    // A raster's order: the hidden line first, under the shown one.
+    const raster = buildScene(document, { glyphs, layers: 'hidden-first' }).tiles[0];
+    expect([...raster.segmentBytes.subarray(0, 3)]).toEqual([255, 0, 0]);
+    expect(raster.segments[1]).toBeCloseTo(Y + 1 - raster.oy, 3);
+  });
+
+  it('keeps a raster scene\'s shown arcs after its hidden ones through the radius sort (§5.21)', () => {
+    const off = new Layer('Uit');
+    off.isOn = false;
+    const big = circle(10);
+    big.layer = off;
+    big.color = Color.fromIndex(1);
+    const small = circle(1);
+    const document = documentOf(big, small);
+    document.layers.add(off);
+    const tile = buildScene(document, { glyphs, layers: 'hidden-first' }).tiles[0];
+    // The hidden circle first, whatever its radius; each layer's state keeps its own radius classes.
+    expect(tile.arcs[2]).toBe(10);
+    expect(tile.arcs[ARC_FLOATS + 2]).toBe(1);
+    expect(tile.arcClasses.map((c) => c.start)).toEqual([0, 1]);
+    // A view's scene sorts by radius alone.
+    expect(buildScene(document, { glyphs, layers: 'all' }).tiles[0].arcs[2]).toBe(1);
+  });
+
+  it('writes the frozen top-level layer in a layer image, which decides the pixel (§5.21)', () => {
+    const frozen = new Layer('Bevroren');
+    frozen.layerFlags = LayerFlags.Frozen;
+    const inner = new Layer('Binnen');
+    const block = new BlockRecord('B');
+    const content = line(0, 0, 1, 0);
+    content.layer = inner;
+    content.owner = block;
+    block.entities.push(content);
+    const insert = new Insert();
+    insert.block = block;
+    insert.layer = frozen;
+    const document = documentOf(insert);
+    document.blockRecords.add(block);
+    document.layers.add(frozen);
+    document.layers.add(inner);
+    const context = new DrawContext(document, { glyphs });
+    const ids = buildScene(document, { glyphs, colours: 'layer', layers: 'hidden' }).tiles[0];
+    expect([...ids.segmentBytes.subarray(0, 3)]).toEqual([context.indexOf(frozen) & 0xff, context.indexOf(frozen) >> 8, LAYER_OWN_COLOUR]);
   });
 });
 

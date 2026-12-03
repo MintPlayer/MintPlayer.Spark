@@ -1,5 +1,5 @@
 import type { DrawingContent } from '@mintplayer/mercator-cad';
-import type { PointSymbol, RasterCell, Tile } from '@mintplayer/mercator-render';
+import type { LayerState, PointSymbol, RasterCell, Tile } from '@mintplayer/mercator-render';
 
 // The viewer's worker and its page (D33, PRD §5.17, S17). The worker fetches the drawing's index, its cells and its
 // rasters, keeps them in the cache, and draws the cells into scenes; the page plans each view, holds what it shows
@@ -58,6 +58,8 @@ export type ViewResponse =
       /** Model space's rasters, by `cellKey`. */
       rasters: string[];
       linetypes: Float32Array;
+      /** The drawing's layers as it has them, by the index primitives and raster pixels carry (§5.21). */
+      layers: LayerState[];
       /** The drawing's `$PDMODE` symbol, as its rasters were drawn with. */
       pointSymbol: PointSymbol;
       capPx: number;
@@ -65,7 +67,8 @@ export type ViewResponse =
     }
   | { type: 'atlas'; pixels: Uint8Array; version: number }
   | { type: 'cells'; cells: { cell: number; tiles: Tile[] }[]; stats: ViewBatchStats }
-  | { type: 'raster'; key: string; image: ImageBitmap; cached: boolean; ms: number }
+  /** A raster's images: its colours, and its layer ids (§5.21). */
+  | { type: 'raster'; key: string; image: ImageBitmap; layer: ImageBitmap; cached: boolean; ms: number }
   /**
    * `fatal` when the drawing could not be opened; otherwise a batch failed, and the page asks again. `throttled` when the
    * server answered 429: the page waits, and does not count it as a failure.

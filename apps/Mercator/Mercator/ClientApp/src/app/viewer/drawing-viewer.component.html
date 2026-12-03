@@ -15,6 +15,11 @@
     @case ('ready') {
       <span class="name" data-viewer-status="ready">{{ name() }}</span>
       <button type="button" [color]="colors.secondary" (click)="zoomExtents()" data-viewer-extents>{{ 'app.zoomExtents' | t }}</button>
+      <button type="button" [color]="colors.secondary" (click)="layersOpen.set(true)" data-viewer-layers>
+        <spark-icon name="layers" />
+        {{ 'app.layers' | t }}
+      </button>
     }
   }
 </div>
+<app-layers-panel [(open)]="layersOpen" [layers]="layers()" (changed)="setLayer($event.index, $event.change)" />

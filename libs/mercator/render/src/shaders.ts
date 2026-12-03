@@ -1,3 +1,4 @@
+import { NO_LAYER } from './layers';
 import { MAX_ELEMENTS, MAX_LINETYPES } from './linetypes';
 
 /**
@@ -71,19 +72,53 @@ vec4 wash(vec3 rgb, float alpha) {
 }
 `;
 
+/**
+ * The layer state (§5.21): a texel per layer, its colour and in alpha 1 shown, 0.5 off, 0 frozen. `a_layer` is a
+ * primitive's own layer in 15 bits with the ByLayer flag in the 16th, then its top-level layer. A vertex shader drops a
+ * primitive its layers hide: its own layer off or frozen, or its top-level layer frozen. A ByLayer one takes its layer's
+ * colour. `u_layerState` is off for a raster's passes, which draw what they are given.
+ */
+const LAYERS = /* glsl */ `
+uniform highp sampler2D u_layers;
+uniform bool u_layerState;
+
+vec4 layerTexel(uint index) {
+  return texelFetch(u_layers, ivec2(int(index & 255u), int(index >> 8u)), 0);
+}
+
+// The colour under the layer state, or alpha -1 when the primitive is hidden.
+vec4 layered(vec4 color, uvec4 layer) {
+  if (!u_layerState) return color;
+  uint own = layer.x | ((layer.y & 127u) << 8u);
+  uint top = layer.z | (layer.w << 8u);
+  if (top != ${NO_LAYER}u && layerTexel(top).a < 0.25) return vec4(0.0, 0.0, 0.0, -1.0);
+  if (own == ${NO_LAYER}u) return color;
+  vec4 state = layerTexel(own);
+  if (state.a < 0.75) return vec4(0.0, 0.0, 0.0, -1.0);
+  return (layer.y & 128u) != 0u ? vec4(state.rgb, color.a) : color;
+}
+`;
+
 export const SEGMENT_VS = /* glsl */ `#version 300 es
 precision highp float;
 ${VIEW}
 ${CULL}
+${LAYERS}
 layout(location = 0) in vec2 a_a;
 layout(location = 1) in vec2 a_b;
 layout(location = 2) in float a_dist;
 layout(location = 3) in vec4 a_color;
+layout(location = 4) in uvec4 a_layer;
 out float v_side;
 out float v_dist;
 flat out vec4 v_color;
 
 void main() {
+  vec4 color = layered(a_color, a_layer);
+  if (color.a < 0.0) {
+    gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
+    return;
+  }
   vec2 a = a_a + u_origin;
   vec2 b = a_b + u_origin;
   float halfPx = u_width * 0.5 + 1.0;
@@ -103,7 +138,7 @@ void main() {
   gl_Position = vec4(p * u_scale, 0.0, 1.0);
   v_side = side * halfPx;
   v_dist = a_dist + t * len + along;
-  v_color = a_color;
+  v_color = color;
 }`;
 
 export const SEGMENT_FS = /* glsl */ `#version 300 es
@@ -132,6 +167,7 @@ export const ARC_VS = /* glsl */ `#version 300 es
 precision highp float;
 ${VIEW}
 ${CULL}
+${LAYERS}
 uniform int u_steps;
 layout(location = 0) in vec2 a_center;
 layout(location = 1) in float a_radius;
@@ -139,12 +175,18 @@ layout(location = 2) in float a_start;
 layout(location = 3) in float a_sweep;
 layout(location = 4) in float a_dist;
 layout(location = 5) in vec4 a_color;
+layout(location = 6) in uvec4 a_layer;
 out vec2 v_local;
 out float v_dist;
 flat out float v_radius;
 flat out vec4 v_color;
 
 void main() {
+  vec4 color = layered(a_color, a_layer);
+  if (color.a < 0.0) {
+    gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
+    return;
+  }
   vec2 center = a_center + u_origin;
   float halfW = (u_width * 0.5 + 1.0) * u_pixel;
   float dTheta = abs(a_sweep) / float(u_steps);
@@ -163,7 +205,7 @@ void main() {
   v_local = local;
   v_dist = a_dist + a_radius * abs(a_sweep) * t;
   v_radius = a_radius;
-  v_color = a_color;
+  v_color = color;
 }`;
 
 export const ARC_FS = /* glsl */ `#version 300 es
@@ -192,18 +234,25 @@ void main() {
 export const POINT_VS = /* glsl */ `#version 300 es
 precision highp float;
 ${VIEW}
+${LAYERS}
 uniform float u_pointSize;
 layout(location = 0) in vec2 a_at;
 layout(location = 1) in vec4 a_color;
+layout(location = 2) in uvec4 a_layer;
 out vec2 v_px;
 flat out vec4 v_color;
 
 void main() {
+  vec4 color = layered(a_color, a_layer);
+  if (color.a < 0.0) {
+    gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
+    return;
+  }
   vec2 corner = vec2(float(gl_VertexID & 1), float(gl_VertexID >> 1)) * 2.0 - 1.0;
   float halfPx = u_pointSize * 0.5 + 1.0;
   gl_Position = vec4((a_at + u_origin + corner * halfPx * u_pixel) * u_scale, 0.0, 1.0);
   v_px = corner * halfPx;
-  v_color = a_color;
+  v_color = color;
 }`;
 
 export const POINT_FS = /* glsl */ `#version 300 es
@@ -263,20 +312,23 @@ uniform vec2 u_cell;
 uniform vec2 u_cellOrigin;
 uniform float u_cap;
 uniform vec2 u_atlasCells;
+${LAYERS}
 layout(location = 0) in vec2 a_at;
 layout(location = 1) in float a_height;
 layout(location = 2) in float a_rotation;
 layout(location = 3) in float a_width;
 layout(location = 4) in float a_cell;
 layout(location = 5) in vec4 a_color;
+layout(location = 6) in uvec4 a_layer;
 out vec2 v_uv;
 flat out vec4 v_color;
 
 void main() {
   vec2 corner = vec2(float(gl_VertexID & 1), float(gl_VertexID >> 1));
-  // Below a pixel the glyph is not drawn: the vertices collapse and the quad has no area.
+  // Below a pixel the glyph is not drawn: the vertices collapse and the quad has no area. Nor when its layers hide it.
   float scale = a_height / u_cap;
-  if (a_height < u_pixel) {
+  vec4 color = layered(a_color, a_layer);
+  if (a_height < u_pixel || color.a < 0.0) {
     gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
     return;
   }
@@ -289,7 +341,7 @@ void main() {
   float column = mod(a_cell, u_atlasCells.x);
   float row = floor(a_cell / u_atlasCells.x);
   v_uv = (vec2(column, row) + vec2(corner.x, 1.0 - corner.y)) / u_atlasCells;
-  v_color = a_color;
+  v_color = color;
 }`;
 
 export const GLYPH_FS = /* glsl */ `#version 300 es
@@ -337,25 +389,76 @@ void main() {
   o_color = texture(u_image, v_uv);
 }`;
 
+/**
+ * A stored raster (D33, §5.17), under the layer state (§5.21): its layer image holds each pixel's deciding layer (low
+ * byte, high byte) and a flag (255 ByLayer, 128 a colour of its own, 0 no layer), read unfiltered. A pixel whose layer is
+ * hidden is dropped, and a ByLayer one takes its layer's colour, keeping its coverage.
+ *
+ * The layer image is drawn with hard edges and the colour image anti-aliased, so a line's fringe has colour but no layer.
+ * Such a pixel takes a neighbouring texel's layer: without it, every hidden line left a faint outline (measured on the
+ * DWG, §5.21).
+ */
+export const RASTER_FS = /* glsl */ `#version 300 es
+precision highp float;
+uniform sampler2D u_image;
+uniform highp sampler2D u_rasterLayer;
+uniform highp sampler2D u_layers;
+uniform bool u_layerState;
+in vec2 v_uv;
+out vec4 o_color;
+
+const vec2 NEIGHBOURS[8] = vec2[8](
+  vec2(1.0, 0.0), vec2(-1.0, 0.0), vec2(0.0, 1.0), vec2(0.0, -1.0),
+  vec2(1.0, 1.0), vec2(-1.0, 1.0), vec2(1.0, -1.0), vec2(-1.0, -1.0)
+);
+
+uvec4 layerAt(vec2 uv) {
+  return uvec4(texture(u_rasterLayer, uv) * 255.0 + 0.5);
+}
+
+void main() {
+  vec4 color = texture(u_image, v_uv);
+  if (u_layerState && color.a > 0.0) {
+    uvec4 id = layerAt(v_uv);
+    vec2 texel = 1.0 / vec2(textureSize(u_rasterLayer, 0));
+    for (int k = 0; k < 8 && id.b == 0u; k++) id = layerAt(v_uv + NEIGHBOURS[k] * texel);
+    if (id.b != 0u) {
+      uint index = id.r | (id.g << 8u);
+      vec4 state = texelFetch(u_layers, ivec2(int(index & 255u), int(index >> 8u)), 0);
+      if (state.a < 0.75) discard;
+      if (id.b == 255u) color.rgb = state.rgb * color.a;
+    }
+  }
+  o_color = color;
+}`;
+
 /** Hatches: earcut's triangles, solid or with the pattern's parallel lines drawn in the shader (D16). */
 export const HATCH_VS = /* glsl */ `#version 300 es
 precision highp float;
 ${VIEW}
+${LAYERS}
 layout(location = 0) in vec2 a_pos;
 layout(location = 1) in float a_angle;
 layout(location = 2) in float a_phase;
 layout(location = 3) in float a_spacing;
 layout(location = 4) in vec4 a_color;
+layout(location = 5) in uvec4 a_layer;
 out float v_phase;
 flat out float v_spacing;
 flat out vec4 v_color;
 
 void main() {
+  // A hidden fill's vertices all leave the clip volume, so its triangles draw nothing.
+  vec4 color = layered(a_color, a_layer);
+  if (color.a < 0.0) {
+    gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
+    return;
+  }
   gl_Position = vec4((a_pos + u_origin) * u_scale, 0.0, 1.0);
   vec2 n = vec2(-sin(a_angle), cos(a_angle));
   v_phase = a_spacing > 0.0 ? a_phase + dot(a_pos, n) / a_spacing : 0.0;
   v_spacing = a_spacing;
-  v_color = a_color;
+  v_color = color;
 }`;
 
 export const HATCH_FS = /* glsl */ `#version 300 es

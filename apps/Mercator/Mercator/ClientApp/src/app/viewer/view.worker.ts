@@ -6,6 +6,7 @@ import {
   DrawContext,
   GlyphAtlas,
   cellKey,
+  layerStatesOf,
   opfsDirectory,
   pointSymbolOf,
   readCellRecords,
@@ -113,7 +114,10 @@ async function open(key: string, useCache: boolean): Promise<void> {
   if (model === null) throw new Error('The drawing has no model space.');
   const owner = model.handle.toString(16).toUpperCase();
   const layouts = new Set(document.blockRecords.entries().filter(isLayout).map((r) => r.handle.toString(16).toUpperCase()));
-  const linetypes = new DrawContext(document).linetypes.data.slice();
+  const context = new DrawContext(document);
+  const linetypes = context.linetypes.data.slice();
+  // In the head's order, as the cells' primitives and the rasters' layer images carry them (§5.21).
+  const layers = layerStatesOf(context);
   const headMs = performance.now() - at;
 
   // Another generation's cells and rasters are no use any more.
@@ -160,7 +164,8 @@ async function open(key: string, useCache: boolean): Promise<void> {
     owner,
     cells,
     rasters,
-    builder: new CellSceneBuilder(head, blockRecords, { glyphs: atlas }),
+    // Every layer, the hidden ones too: the page's layer state hides them on the GPU, and shows them again (§5.21).
+    builder: new CellSceneBuilder(head, blockRecords, { glyphs: atlas, layers: 'all' }),
     atlas,
     cache,
   };
@@ -173,6 +178,7 @@ async function open(key: string, useCache: boolean): Promise<void> {
       cells: viewCells,
       rasters: [...rasters.keys()],
       linetypes,
+      layers,
       pointSymbol: pointSymbolOf(document.header.pointDisplayMode),
       capPx: atlas.capPx,
       stats: {
@@ -195,15 +201,23 @@ async function loadRaster(view: Opened, key: string): Promise<void> {
   rastersInFlight.add(key);
   try {
     const started = performance.now();
-    const { bytes, cached } = await fetchBytes(
-      view.cache,
-      cacheName(view.key, view.generation, `r_${raster.name}`, raster.version),
-      `/api/mercator/drawings/${encodeURIComponent(view.key)}/rasters/${view.generation}/${encodeURIComponent(raster.name)}/colour`,
-      raster.type,
+    const fetchImage = (image: 'colour' | 'layer', prefix: string) =>
+      fetchBytes(
+        view.cache,
+        cacheName(view.key, view.generation, `${prefix}${raster.name}`, raster.version),
+        `/api/mercator/drawings/${encodeURIComponent(view.key)}/rasters/${view.generation}/${encodeURIComponent(raster.name)}/${image}`,
+        raster.type,
+      );
+    const [colour, layer] = await Promise.all([fetchImage('colour', 'r_'), fetchImage('layer', 'l_')]);
+    // The colours premultiplied, as the renderer blends, and as drawn; the layer ids byte for byte (§5.21).
+    const [image, layerImage] = await Promise.all([
+      createImageBitmap(new Blob([colour.bytes], { type: raster.type }), { premultiplyAlpha: 'premultiply', colorSpaceConversion: 'none' }),
+      createImageBitmap(new Blob([layer.bytes], { type: raster.type }), { premultiplyAlpha: 'none', colorSpaceConversion: 'none' }),
+    ]);
+    post(
+      { type: 'raster', key, image, layer: layerImage, cached: colour.cached && layer.cached, ms: Math.round(performance.now() - started) },
+      [image, layerImage],
     );
-    // Premultiplied, as the renderer blends, and with the colours as drawn.
-    const image = await createImageBitmap(new Blob([bytes], { type: raster.type }), { premultiplyAlpha: 'premultiply', colorSpaceConversion: 'none' });
-    post({ type: 'raster', key, image, cached, ms: Math.round(performance.now() - started) }, [image]);
   } finally {
     rastersInFlight.delete(key);
   }

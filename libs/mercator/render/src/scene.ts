@@ -1,7 +1,8 @@
 import type { CadDocument, Entity } from '@mintplayer/mercator-cad';
 import { ByteBuilder, FloatBuilder, IndexBuilder } from './buffers';
-import { BoundsSink, DrawContext, drawEntity, type DrawOptions, type DrawSink, type DrawStyle, type FillPattern, type Vec2 } from './draw';
+import { BoundsSink, DrawContext, drawEntity, type DrawOptions, type DrawSink, type DrawStyle, type FillPattern, type LayerMode, type Vec2 } from './draw';
 import { triangulateFill } from './hatch';
+import { layerIndexBits, layerStatesOf, type LayerState } from './layers';
 import type { LinetypeTable } from './linetypes';
 import { pointSymbolOf, type PointSymbol } from './points';
 
@@ -11,7 +12,14 @@ import { pointSymbolOf, type PointSymbol } from './points';
  */
 export const TILE_SIZE = 512;
 
-/** Floats per instance of each pass, and the byte attributes that go with them (RGB plus a linetype or style byte). */
+/**
+ * Bytes per primitive, beside its floats (PRD §5.21): its colour (RGB plus a linetype or style byte), then its layers:
+ * its own layer's index in 15 bits with the ByLayer flag in the 16th, then its top-level layer's index, little-endian.
+ * {@link NO_LAYER} for none.
+ */
+export const PRIMITIVE_BYTES = 8;
+
+/** Floats per instance of each pass, and the byte attributes that go with them ({@link PRIMITIVE_BYTES}). */
 export const SEGMENT_FLOATS = 5; // ax, ay, bx, by, distance along the line at a
 export const ARC_FLOATS = 6; // cx, cy, radius, start angle, signed sweep, distance at the start
 export const POINT_FLOATS = 2; // x, y
@@ -76,6 +84,8 @@ export interface Scene {
   linetypes: LinetypeTable;
   /** How the drawing shows its points (`$PDMODE`). */
   pointSymbol: PointSymbol;
+  /** The drawing's layers as it has them, by the index primitives carry (§5.21). */
+  layers: LayerState[];
 }
 
 export interface SceneOptions extends DrawOptions {
@@ -85,6 +95,11 @@ export interface SceneOptions extends DrawOptions {
    * one of its own. Black is no layer. The renderer draws such a scene with `layerPass`.
    */
   colours?: 'rgb' | 'layer';
+  /**
+   * Which layers to draw, by the drawing's own state (§5.21): the shown ones by default. `hidden-first` draws all of them,
+   * the hidden ones first in each pass, so in a raster a shown layer always wins the pixel over a hidden one.
+   */
+  layers?: LayerMode | 'hidden-first';
 }
 
 /** The third byte of a layer image's pixel: the primitive's colour is its layer's. */
@@ -110,21 +125,33 @@ class TileBuilder {
   maxX = -Infinity;
   maxY = -Infinity;
   maxTextHeight = 0;
+  /** Where the shown layers' arcs start (`hidden-first`): the radius sort keeps them after the hidden ones. */
+  shownArcsFrom = 0;
 
   constructor(
     readonly key: string,
     readonly ox: number,
     readonly oy: number,
+    private readonly context: DrawContext,
     private readonly layers: boolean,
   ) {}
 
-  // A primitive's colour bytes: its colour, or its layer (SceneOptions.colours), then the pass's own byte.
+  // A primitive's bytes (PRIMITIVE_BYTES): its colour, or its layer (SceneOptions.colours), then the pass's own byte;
+  // then its layers.
   private colour(bytes: ByteBuilder, style: DrawStyle, fourth: number): void {
     if (this.layers) {
-      bytes.push4(style.layer & 0xff, (style.layer >> 8) & 0xff, style.byLayer ? LAYER_BY_LAYER : LAYER_OWN_COLOUR, fourth);
+      // The layer that decides the pixel: the top-level one when the drawing has it frozen, which hides the block's
+      // whole content (§5.21).
+      const top = this.context.layers[style.top] ?? null;
+      const decides = style.top !== style.layer && this.context.frozen(top);
+      const index = decides ? style.top : style.layer;
+      bytes.push4(index & 0xff, (index >> 8) & 0xff, style.byLayer && !decides ? LAYER_BY_LAYER : LAYER_OWN_COLOUR, fourth);
     } else {
       bytes.push4(style.rgb[0], style.rgb[1], style.rgb[2], fourth);
     }
+    const own = layerIndexBits(style.layer);
+    const top = layerIndexBits(style.top);
+    bytes.push4(own & 0xff, (own >> 8) | (style.byLayer ? 0x80 : 0), top & 0xff, top >> 8);
   }
 
   extend(x0: number, y0: number, x1: number, y1: number): void {
@@ -182,7 +209,7 @@ class TileBuilder {
   }
 
   finish(stats: SceneStats): Tile {
-    const { arcs, arcBytes, arcClasses } = sortArcs(this.arcs.finish(), this.arcBytes.finish());
+    const { arcs, arcBytes, arcClasses } = sortArcs(this.arcs.finish(), this.arcBytes.finish(), this.shownArcsFrom);
     const tile: Tile = {
       key: this.key,
       ox: this.ox,
@@ -222,21 +249,25 @@ export function tileBytes(tile: Tile): number {
   return bytes;
 }
 
-/** Reorders a tile's arc instances by radius and finds where each radius class starts. */
-function sortArcs(arcs: Float32Array, bytes: Uint8Array): { arcs: Float32Array; arcBytes: Uint8Array; arcClasses: ArcClass[] } {
+/**
+ * Reorders a tile's arc instances by radius and finds where each radius class starts. The arcs from `shownFrom` on stay
+ * after the ones before it, which are the hidden layers' in a raster's scene (§5.21): their classes follow.
+ */
+function sortArcs(arcs: Float32Array, bytes: Uint8Array, shownFrom = 0): { arcs: Float32Array; arcBytes: Uint8Array; arcClasses: ArcClass[] } {
   const n = arcs.length / ARC_FLOATS;
   if (!n) return { arcs, arcBytes: bytes, arcClasses: [] };
-  const order = Array.from({ length: n }, (_, i) => i).sort((a, b) => arcs[a * ARC_FLOATS + 2] - arcs[b * ARC_FLOATS + 2]);
+  const phase = (i: number): number => (i < shownFrom ? 0 : 1);
+  const order = Array.from({ length: n }, (_, i) => i).sort((a, b) => phase(a) - phase(b) || arcs[a * ARC_FLOATS + 2] - arcs[b * ARC_FLOATS + 2]);
   const sorted = new Float32Array(arcs.length);
   const sortedBytes = new Uint8Array(bytes.length);
   const classes: ArcClass[] = [];
   const classOf = (r: number): number => Math.max(0, Math.ceil(Math.log2(r / ARC_CLASS_BASE)));
   order.forEach((from, to) => {
     sorted.set(arcs.subarray(from * ARC_FLOATS, (from + 1) * ARC_FLOATS), to * ARC_FLOATS);
-    sortedBytes.set(bytes.subarray(from * 4, from * 4 + 4), to * 4);
+    sortedBytes.set(bytes.subarray(from * PRIMITIVE_BYTES, (from + 1) * PRIMITIVE_BYTES), to * PRIMITIVE_BYTES);
     const r = arcs[from * ARC_FLOATS + 2];
     const last = classes[classes.length - 1];
-    if (last && classOf(last.maxRadius) === classOf(r)) {
+    if (last && classOf(last.maxRadius) === classOf(r) && phase(order[last.start]) === phase(from)) {
       last.count++;
       last.maxRadius = r;
     } else {
@@ -261,7 +292,7 @@ export function buildScene(document: CadDocument, options: SceneOptions, entitie
     const ty = Math.floor(y / TILE_SIZE);
     const key = `${tx},${ty}`;
     let tile = tiles.get(key);
-    if (!tile) tiles.set(key, (tile = new TileBuilder(key, tx * TILE_SIZE, ty * TILE_SIZE, options.colours === 'layer')));
+    if (!tile) tiles.set(key, (tile = new TileBuilder(key, tx * TILE_SIZE, ty * TILE_SIZE, context, options.colours === 'layer')));
     return tile;
   };
   const hatchSpacing = options.hatchSpacing ?? 0.125;
@@ -274,9 +305,18 @@ export function buildScene(document: CadDocument, options: SceneOptions, entitie
       if (loops.length && loops[0].length >= 6) tileFor(loops[0][0], loops[0][1]).fill(loops, style, pattern, hatchSpacing);
     },
   };
-  for (const entity of entities ?? document.modelSpace()?.entities ?? []) {
-    stats.entities++;
-    drawEntity(entity, sink, context);
+  const list = entities ?? document.modelSpace()?.entities ?? [];
+  if (options.layers === 'hidden-first') {
+    const all = [...list];
+    for (const entity of all) drawEntity(entity, sink, context, 'hidden');
+    for (const tile of tiles.values()) tile.shownArcsFrom = tile.arcs.length / ARC_FLOATS;
+    for (const entity of all) drawEntity(entity, sink, context, 'shown');
+    stats.entities = all.length;
+  } else {
+    for (const entity of list) {
+      stats.entities++;
+      drawEntity(entity, sink, context, options.layers);
+    }
   }
 
   const built = [...tiles.values()].map((t) => t.finish(stats));
@@ -288,5 +328,12 @@ export function buildScene(document: CadDocument, options: SceneOptions, entitie
     bounds[2] = Math.max(bounds[2], t.bounds[2]);
     bounds[3] = Math.max(bounds[3], t.bounds[3]);
   }
-  return { tiles: built, bounds, stats, linetypes: context.linetypes, pointSymbol: pointSymbolOf(document.header.pointDisplayMode) };
+  return {
+    tiles: built,
+    bounds,
+    stats,
+    linetypes: context.linetypes,
+    pointSymbol: pointSymbolOf(document.header.pointDisplayMode),
+    layers: layerStatesOf(context),
+  };
 }

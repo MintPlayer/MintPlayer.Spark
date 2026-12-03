@@ -33,6 +33,8 @@ export class RasterDrawer {
     this.colour = new Renderer(new OffscreenCanvas(RASTER_SIZE, RASTER_SIZE), this.atlas, { ...options, transparent: true });
     this.layer = new Renderer(new OffscreenCanvas(RASTER_SIZE, RASTER_SIZE), this.atlas, { ...options, transparent: false });
     this.layer.layerPass = true;
+    // A raster holds the hidden layers too, under the shown ones, so a viewer can show them (§5.21).
+    this.colour.applyLayers = false;
     // A raster is drawn from the vectors, never from a tile's impostor.
     this.colour.impostorsEnabled = false;
     this.layer.impostorsEnabled = false;
@@ -42,9 +44,10 @@ export class RasterDrawer {
   setEntities(document: CadDocument, entities: Iterable<Entity>): SceneStats {
     const list = [...entities];
     const background = this.options.background;
-    const colour = buildScene(document, { glyphs: this.atlas, background }, list);
+    // Every layer, the hidden ones first in each pass: where they overlap, a shown layer wins the pixel (§5.21).
+    const colour = buildScene(document, { glyphs: this.atlas, background, layers: 'hidden-first' }, list);
     this.colour.setScene(colour);
-    this.layer.setScene(buildScene(document, { glyphs: this.atlas, background, colours: 'layer' }, list));
+    this.layer.setScene(buildScene(document, { glyphs: this.atlas, background, colours: 'layer', layers: 'hidden-first' }, list));
     return colour.stats;
   }
 

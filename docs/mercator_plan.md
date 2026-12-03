@@ -920,10 +920,19 @@ on master: #730 (Stage 0), then #732 (Stage 1); a later stage joins it on top (P
     the import worker (1.46 MB, used by the lab alone so far) with nothing to load them.
   - `production-build.test.mjs` (the app's new `test` target, after the production build): the lab check went red
     first (six chunks and `main`), then the orphan check (the two workers); three of three green after.
+- **2026-12-03, layers (PRD §5.21):** the layer state on the GPU, for vectors and rasters, and the panel.
+  - Every primitive carries 8 bytes, its colour and then its layers. Off and frozen layers are drawn and hidden in the
+    shaders; a raster draws them under the shown ones.
+  - Render tests: 110 of 110 green. Red first: the draw modes (3), the layer bytes (2), and `layers.test.ts`; the
+    arc-order test was written after its fix (a TDD slip, recorded in the PRD).
+  - On the DWG: the layer bytes are 13.9 % of the vertex data held at 1/8 of extents (+16.1 % over before). A toggle
+    is under 0.01 ms plus an ordinary frame.
+  - Found in the browser: hidden lines left a faint fringe in the rasters (1,548 pixels with every layer off). The
+    raster shader now takes a neighbour's layer there: 0 after.
 - **NEXT:**
   - Me: the rest of Stage 1, in the plan's order: ~~point symbols~~, ~~the frame gate~~, ~~the lab routes in dev
-    builds only~~ (all done), then the layers panel, navigation, named views, model space and layouts. The drawing
-    list's upload comes with the drawing list (Stage 1, below).
+    builds only~~, ~~the layers panel~~ (all done), then navigation, named views, model space and layouts. The
+    drawing list's upload comes with the drawing list (Stage 1, below).
   - The owner: S13 and S14 on a phone, when they're ready.
 
 - **NEXT (2026-12-02, before D33):**
@@ -1232,6 +1241,17 @@ on master: #730 (Stage 0), then #732 (Stage 1); a later stage joins it on top (P
       what `main.ts` reaches (`tsconfig.app.production.json`), which also dropped two orphan workers (2.1 MB);
       `production-build.test.mjs` as the app's `test` target.
 - [ ] Layers panel, navigation, named views, model space and layouts.
+  - [x] Layers (PRD §5.21): the layer state on the GPU. Built 2026-12-03.
+    - [x] Every primitive carries its layers (4 bytes); the vector shaders read a layer-state texture.
+    - [x] Off and frozen layers drawn into the scenes and the rasters, the hidden ones first in a raster.
+    - [x] The viewer loads each raster's layer image, and the raster shader hides and recolours by it, the
+          anti-aliased fringe included.
+    - [x] The worker sends the layer table; the panel: on/off, freeze, lock, colour, for the session.
+    - [x] Measured on the DWG: +16.1 % vertex bytes at 1/8 of extents, rasters twice the bytes, a toggle under
+          0.01 ms plus a frame.
+    - [ ] A drawing whose layer starts off or frozen, through the import: neither kept drawing has one.
+  - [ ] Navigation: zoom window, zoom extents, named views (the VIEW table).
+  - [ ] Model space and layouts: a tab per layout, its paper space and viewports.
 - [ ] Measuring tools and object snaps.
 - [ ] CRS display and live coordinate readout (D20).
 - [ ] Drawing list, upload, quotas, the cache of cells and rasters; only the owner opens a drawing (D26, D33).

@@ -13,6 +13,7 @@ import {
   UploadQueue,
   viewIndexOf,
   type FrameStats,
+  type LayerState,
   type Tile,
   type GlyphPixels,
   type View,
@@ -20,7 +21,9 @@ import {
 } from '@mintplayer/mercator-render';
 import { Color } from '@mintplayer/ng-bootstrap';
 import { BsButtonTypeDirective } from '@mintplayer/ng-bootstrap/button-type';
+import { SparkIconComponent } from '@mintplayer/ng-spark/icon';
 import { TranslateKeyPipe } from '@mintplayer/ng-spark/pipes';
+import { LayersPanelComponent, type LayerChange } from './layers-panel.component';
 import type { ViewBatchStats, ViewOpenStats, ViewRequest, ViewResponse } from './view.protocol';
 
 /** What a viewer did, for the lab's measurement (§5.17). */
@@ -49,7 +52,7 @@ const MAX_RETRIES = 6;
  */
 @Component({
   selector: 'app-drawing-viewer',
-  imports: [BsButtonTypeDirective, TranslateKeyPipe],
+  imports: [BsButtonTypeDirective, LayersPanelComponent, SparkIconComponent, TranslateKeyPipe],
   templateUrl: './drawing-viewer.component.html',
   styleUrl: './drawing-viewer.component.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -64,6 +67,9 @@ export class DrawingViewerComponent {
   protected readonly progress = signal<{ done: number; total: number } | null>(null);
   protected readonly error = signal('');
   readonly name = signal('');
+  /** The drawing's layers as the session has them (§5.21): the panel changes them, the GPU applies them. */
+  readonly layers = signal<readonly LayerState[]>([]);
+  protected readonly layersOpen = signal(false);
   readonly metrics: ViewerMetrics = {
     openedMs: null,
     open: null,
@@ -141,6 +147,17 @@ export class DrawingViewerComponent {
     this.setView({ x: (extent[0] + extent[2]) / 2, y: (extent[1] + extent[3]) / 2, pixel });
   }
 
+  /**
+   * Changes a layer's state for this session (§5.21): one upload of the layer-state texture, and the next frame shows
+   * it, at any drawing size.
+   */
+  setLayer(index: number, change: LayerChange): void {
+    const layers = this.layers().map((layer, i) => (i === index ? { ...layer, ...change } : layer));
+    this.layers.set(layers);
+    this.renderer?.setLayers(layers);
+    this.schedule();
+  }
+
   /** Draws the current view now, not at the next animation frame: the lab times it. */
   frameNow(): FrameStats | null {
     cancelAnimationFrame(this.frameHandle);
@@ -211,6 +228,8 @@ export class DrawingViewerComponent {
         const renderer = new Renderer(this.canvas().nativeElement, this.atlas, { pointSize: this.pointSize });
         renderer.setLinetypes({ data: message.linetypes });
         renderer.setPointSymbol(message.pointSymbol);
+        renderer.setLayers(message.layers);
+        this.layers.set(message.layers);
         this.renderer = renderer;
         this.tiled = new TiledView(index, renderer);
         attachViewGestures(this.canvas().nativeElement, renderer, () => this.schedule(), { minPixel: 2 ** -20, maxPixel: 2 ** 32 });
@@ -242,8 +261,9 @@ export class DrawingViewerComponent {
         this.failuresInARow = 0;
         this.throttledInARow = 0;
         const at = performance.now();
-        this.renderer!.setRaster(message.key, message.image);
+        this.renderer!.setRaster(message.key, message.image, message.layer);
         message.image.close();
+        message.layer.close();
         this.tiled!.rasterLoaded(message.key, this.renderer!.rasterBytesOf(message.key));
         const uploadMs = performance.now() - at;
         this.busyMs += uploadMs;

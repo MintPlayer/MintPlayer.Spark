@@ -1,0 +1,36 @@
+import { EnvironmentProviders, inject, provideAppInitializer } from '@angular/core';
+import { DomSanitizer } from '@angular/platform-browser';
+import { SparkIconRegistry } from '@mintplayer/ng-spark/services';
+import layers from 'bootstrap-icons/icons/layers.svg';
+import lightbulb from 'bootstrap-icons/icons/lightbulb.svg';
+import lightbulbOff from 'bootstrap-icons/icons/lightbulb-off.svg';
+import lock from 'bootstrap-icons/icons/lock.svg';
+import snow from 'bootstrap-icons/icons/snow.svg';
+import sun from 'bootstrap-icons/icons/sun.svg';
+import unlock from 'bootstrap-icons/icons/unlock.svg';
+
+/**
+ * The app's icons for `<spark-icon>`, beyond the ones ng-spark builds in. Icons come from this component, never from
+ * `bi` classes in markup. These are build-time files from bootstrap-icons (the `.svg` loader is text), so trusting them
+ * is safe.
+ */
+const APP_ICONS: Record<string, string> = {
+  // The layers panel (PRD §5.21): on and off, frozen and thawed, locked and unlocked.
+  'layers': layers,
+  'lightbulb': lightbulb,
+  'lightbulb-off': lightbulbOff,
+  'lock': lock,
+  'snow': snow,
+  'sun': sun,
+  'unlock': unlock,
+};
+
+export function provideAppIcons(): EnvironmentProviders {
+  return provideAppInitializer(() => {
+    const registry = inject(SparkIconRegistry);
+    const sanitizer = inject(DomSanitizer);
+    for (const [name, svg] of Object.entries(APP_ICONS)) {
+      registry.register(name, sanitizer.bypassSecurityTrustHtml(svg));
+    }
+  });
+}
