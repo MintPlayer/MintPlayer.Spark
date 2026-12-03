@@ -27,6 +27,51 @@
       "fr": "Gisement",
       "nl": "Richtingshoek"
     },
+    "cmdLine": {
+      "en": "Line",
+      "fr": "Ligne",
+      "nl": "Lijn"
+    },
+    "cmdPoint": {
+      "en": "Point",
+      "fr": "Point",
+      "nl": "Punt"
+    },
+    "cmdRedo": {
+      "en": "Redo",
+      "fr": "Rétablir",
+      "nl": "Opnieuw"
+    },
+    "cmdUndo": {
+      "en": "Undo",
+      "fr": "Annuler",
+      "nl": "Ongedaan maken"
+    },
+    "commandCancelled": {
+      "en": "*Cancelled*",
+      "fr": "*Annulé*",
+      "nl": "*Geannuleerd*"
+    },
+    "commandInvalid": {
+      "en": "Not a point or an option:",
+      "fr": "Ni un point, ni une option :",
+      "nl": "Geen punt of optie:"
+    },
+    "commandPlaceholder": {
+      "en": "Type a command",
+      "fr": "Tapez une commande",
+      "nl": "Typ een opdracht"
+    },
+    "commandUnknown": {
+      "en": "Unknown command:",
+      "fr": "Commande inconnue :",
+      "nl": "Onbekende opdracht:"
+    },
+    "commands": {
+      "en": "Commands",
+      "fr": "Commandes",
+      "nl": "Opdrachten"
+    },
     "coordinateApproximate": {
       "en": "Approximate: without NGI's grid, Lambert 72 is 10 to 30 cm off",
       "fr": "Approximatif : sans la grille de l'IGN, Lambert 72 s'écarte de 10 à 30 cm",
@@ -36,6 +81,11 @@
       "en": "unverified",
       "fr": "non vérifié",
       "nl": "niet geverifieerd"
+    },
+    "draw": {
+      "en": "Draw",
+      "fr": "Dessiner",
+      "nl": "Tekenen"
     },
     "gridCredit": {
       "en": "Grid © 2014-2016 Nicolas SIMON, NGI",
@@ -172,6 +222,21 @@
       "fr": "Accrochage aux objets",
       "nl": "Objectsnaps"
     },
+    "optionClose": {
+      "en": "Close",
+      "fr": "Clore",
+      "nl": "Sluiten"
+    },
+    "paletteEmpty": {
+      "en": "No command found",
+      "fr": "Aucune commande trouvée",
+      "nl": "Geen opdracht gevonden"
+    },
+    "paletteSearch": {
+      "en": "Search commands",
+      "fr": "Rechercher une commande",
+      "nl": "Zoek een opdracht"
+    },
     "paperSpace": {
       "en": "Paper",
       "fr": "Papier",
@@ -186,6 +251,21 @@
       "en": "Privacy policy",
       "fr": "Politique de confidentialité",
       "nl": "Privacyverklaring"
+    },
+    "promptFirstPoint": {
+      "en": "First point",
+      "fr": "Premier point",
+      "nl": "Eerste punt"
+    },
+    "promptNextPoint": {
+      "en": "Next point",
+      "fr": "Point suivant",
+      "nl": "Volgend punt"
+    },
+    "promptPoint": {
+      "en": "Point",
+      "fr": "Point",
+      "nl": "Punt"
     },
     "reportConsent": {
       "en": "I agree to send this file, and I may share it: it may hold personal data of others, such as parcel owners' names.",

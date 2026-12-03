@@ -1,0 +1,23 @@
+<div class="command-box" data-bs-theme="dark" data-viewer-command-line>
+  <div class="command-lines" data-viewer-command-lines>
+    @for (line of lines().slice(-shownLines); track $index) {
+      <div class="command-line-text">{{ line }}</div>
+    }
+  </div>
+  <bs-form>
+    <bs-input-group>
+      <span class="addon prompt" data-viewer-command-prompt>{{ prompt() ?? '›' }}</span>
+      <input
+        #field
+        type="text"
+        autocomplete="off"
+        autocapitalize="off"
+        spellcheck="false"
+        [placeholder]="prompt() === null ? ('app.commandPlaceholder' | t) : ''"
+        (keydown)="key($event)"
+        data-viewer-command-input
+      />
+      <button type="button" [color]="colors.secondary" (click)="submit()" title="Enter" data-viewer-command-enter>↵</button>
+    </bs-input-group>
+  </bs-form>
+</div>

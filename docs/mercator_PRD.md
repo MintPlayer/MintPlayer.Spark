@@ -4471,12 +4471,155 @@ until the page is closed.
 - `records.test.ts` is unchanged and green. `mercator-cad`, `-render` and `-snap`, the app and the worker type-check.
 
 **Open:**
-- **The browser check comes with M3's first tool,** which draws through the UI. The E2E test will draw, see the entity
-  over a raster, snap to it, undo and redo.
+- ~~**The browser check comes with M3's first tool.**~~ It came with M2's LINE (`MercatorDraftingTests`, §5.34): draw,
+  see it on the canvas, snap to it, undo, redo. **Not covered: the edit layer over a raster.** `line.dxf` is too small
+  for rasters. A drawing dense enough for them is the check, by hand or in a later E2E test.
 - **An edited record of a cell (M5) still shows in that cell's tiles and snaps,** which the page drew before the edit.
   The modify tools redraw the cells they change.
 - **The edit layer is drawn again whole on each edit.** That is cheap for a session's edits; after a save (M4), its
   entities fold into their cells, as D18's overlay does when idle.
+
+### 5.34 The command registry, the command line and point entry (Stage 2, M2, design of 2026-12-03)
+
+D30 asks for one registry shown three ways: the toolbar, the command line and the Ctrl+K palette. M2 builds the three,
+and the point entry every drafting command uses. LINE and POINT come with it, as the first commands and as the browser
+check of M1. M3 adds the other drawing tools.
+
+**Decisions (mine):**
+- **The registry is in `mercator-core`:** each command's id, group and AutoCAD aliases.
+  - `find` matches an id or an alias, case ignored. A name given twice throws, so an alias can never shadow another.
+  - `search` is the palette's ranking, in this order:
+    1. an exact id or alias;
+    2. a localized name starting with the query;
+    3. an id starting with it;
+    4. a word of the name starting with it;
+    5. a name containing it;
+    6. the query's letters in order.
+  - Accents are ignored ("decaler" finds "Décaler"). The page gives the names, so the registry knows no language.
+- **Typed points are AutoCAD's forms, in `mercator-core`:**
+  - `x,y`, and `@dx,dy` relative to the last point;
+  - `d<a` polar, and `@d<a` polar from the last point;
+  - a lone `d`: the distance towards the cursor (direct distance entry), or along +x without a cursor.
+  - Decimals take a point. With a semicolon between the coordinates (`12,5;3,25`), they take a comma, as users in
+    Belgium and the Netherlands write them.
+  - **A typed angle is a bearing,** clockwise from north, in the readout's unit (gon by default, D10). It is read
+    with `parseBearing`, so `N 45 E` works too. The measuring readout shows bearings, and typed input answers in the
+    same terms.
+- **A drafting command is an async function in `mercator-snap`,** beside the measuring tool.
+  - It awaits `io.point(request)`. The request has a prompt, the point a rubber band starts from, keyword options,
+    whether Enter ends it, and a preview of what the command would draw at the cursor.
+  - The answer is a point (picked, at the snap, or typed), an option, or null for Enter. Escape rejects with
+    `CommandCancelled`, which ends the command quietly.
+  - `io.draw(name, drafts)` is one undoable command (M1). `io.undo()` is AutoCAD's Undo option inside a command.
+  - The `CommandSession` holds the request and the cursor. Its `hover` and `pick` have the measuring tool's shape, so
+    the page's pointer path, the snaps it asks for, the loupe and F3 serve both.
+  - A test drives a command with no browser: pick, type, Enter, Escape.
+- **The page shows the registry three ways:**
+  - **The toolbar:** a Draw menu with the draw group, and Undo and Redo, disabled when the history is empty.
+  - **The command line** at the bottom:
+    - Its prompt names the command and its options (`[Undo/Close]`), and the last lines stay above it.
+    - Typing on the canvas goes into it.
+    - Enter submits. Space does too, unless a command awaits a point (a DMS angle has spaces).
+    - Enter on an empty line repeats the last command, or ends a prompt that allows it. Escape cancels.
+  - **The palette (Ctrl+K):** a modal with a search box and the matches.
+  - Undo, Redo, the measuring tools and Zoom extents are in the registry too, as page actions, so the command line and
+    the palette reach them.
+- **The preview** is drawn in the measuring overlay's SVG, in CSS pixels:
+  - each draft's outline is sampled in drawing units (arcs in 64 steps a turn) and mapped through the view;
+  - a ray or construction line reaches past the view.
+
+**Built (2026-12-03):**
+- **`mercator-core`, `commands.ts`:** `CommandRegistry` (`find`, `group`, `search`) and `parsePointEntry`.
+- **`mercator-snap`:**
+  - `command-session.ts`: `CommandSession`, `CommandIo`, `CommandCancelled`, `isOption`, `isPoint` and
+    `previewOutlines`.
+  - `drafting-commands.ts`: LINE (L) with Undo and Close, and POINT (PO), which places points until Enter.
+- **The page:**
+  - `CommandLineComponent`. Typing steers into it, Space works as above, and a ↵ button gives touch an Enter.
+  - `CommandPaletteComponent`: `bs-modal`, `bs-input-group` and `bs-table`; the arrows and Enter choose.
+  - The Draw menu with each command's aliases, and Undo and Redo with icons.
+  - The registry holds LINE and POINT, Undo (U), Redo, Zoom extents (ZE), Layers (LA), and the four measuring tools
+    (DI/DIST, AA/AREA, ID).
+  - In the palette and the command line, a measuring tool is named "Measure: Point", since POINT is "Point" too.
+  - The page's `tool` is a `MeasureTool` or a `CommandSession`: Escape, Enter and F3, the snaps asked for, the loupe and
+    the overlay serve both.
+- **The strings:** the commands, prompts, options and messages in EN, FR and NL. Mercator has no translations golden.
+
+**Evidence:**
+- 15 new tests, all green:
+  - `commands.test.ts` (8): the lookup, a name given twice, the palette's ranking with French names and accents, and
+    every typed form, including the refused ones.
+  - `command-session.test.ts` (7): LINE picked and typed with Close; Undo and Enter; a pick at the snap; Escape; POINT;
+    a command's own error; the preview's outlines.
+  - Red first: the registry and the session tests failed on their missing modules, before the code.
+- `MercatorDraftingTests` (E2E, desktop): green locally on its first run (1 of 1, 7 s), on a bundle built after the last
+  edit. It is §5.33's browser check too.
+  - L typed on the page lands in the command line, and two typed points draw the line;
+  - the canvas's pixels show it in a strip where nothing else is drawn;
+  - DI measures 16.000 m between its endpoints, picked a few pixels off;
+  - Undo clears the strip and Ctrl+Y brings it back;
+  - Ctrl+K, then "poin" and Enter, starts POINT, and Escape cancels it.
+
+### 5.35 The drawing tools (Stage 2, M3)
+
+M3 adds the drawing tools of §6's Stage 2 list on M2's session, except the ellipse and the spline, which come with the
+modify tools' curve work (M5). They only add entities, so the edit layer shows them, and they last until the page
+closes (M4 saves).
+
+**Decisions (mine, 2026-12-03):**
+- **The constructions go in `mercator-core`, `constructions.ts`:** pure geometry, no entities, each tested on its own.
+  - circle through 2 points (diameter) and 3 points;
+  - tangent-tangent-radius and tangent-tangent-tangent;
+  - an arc from start, centre and end, and from start, end and radius;
+  - the bisector;
+  - a regular polygon from its centre, or from an edge;
+  - a rectangle.
+  - Lines and circles are their curves; an arc counts as its circle, as in AutoCAD.
+- **TTR is closed form:** the centre lies on both curves' offsets by the radius (a line's two parallels, a circle's
+  radius ± r). The offsets are intersected pairwise, and the solution nearest the two picks wins.
+- **TTT (Apollonius) is solved numerically:**
+  - Each curve gives one equation in the centre and the radius:
+    - a line: the signed distance is ± r;
+    - a circle: the distance between centres is r₀ ± r.
+  - All 8 sign choices are solved by Newton's method, started from the circle through the three picks.
+  - Of the solutions with r > 0 that touch all three, the one whose tangent points are nearest the picks wins. That is
+    AutoCAD's rule: the pick says which circle.
+  - Three lines give the incircle and excircles exactly, since their equations are linear.
+- **The session gets more kinds of request,** each its own `CommandIo` method so a command reads plainly:
+  - `point` (M2);
+  - `distance` from a base: a pick gives its distance, a typed line gives a number;
+  - `angle` from a base: a pick gives its direction, a typed line gives a bearing in the readout's unit (§5.34);
+  - `count`: an integer, typed only;
+  - `choice`: options and Enter only, for a prompt like "Inscribed or Circumscribed <I>";
+  - `object`: a pick of a line, an arc or a circle under the cursor. It answers the curve, the point picked, and the
+    entity's id.
+  - A request may have a default, which Enter takes; the prompt shows it as `<4>`.
+- **An object pick is the nearest curve primitive within the aperture,** with `pickAmong` beside `snapAmong` in
+  `mercator-snap`, over the cells and the edit layer (`SnapCellSet.pickObject`).
+  - A chord of an ellipse or a spline is picked as its segment: a tangent to it is good to the chord tolerance.
+  - A polyline's segment is picked by itself: its line, or its arc.
+  - The curve under the cursor is highlighted while the object prompt waits.
+- **The last drawn end (AutoCAD's "last point and direction"):**
+  - The page keeps the end and the direction of the last line, arc or polyline drawn, through `io.last()`.
+  - ARC's continuation starts there, tangent to it; so does an Enter at LINE's first prompt.
+- **The commands, with AutoCAD's aliases where it has them:**
+  - **PLINE (PL)**, with Arc and Line modes, Close and Undo. Arc segments continue tangent to the previous segment, as
+    bulges (`tangentArc`, `bulgeOf`).
+  - **RECTANG (REC):** two corners, so a typed `@dx,dy` gives the size.
+  - **POLYGON (POL):** number of sides <4>, then the centre or [Edge], then Inscribed or Circumscribed, then the radius.
+    A picked radius also turns the polygon (a vertex, or an edge's middle, at the pick).
+  - **CIRCLE (C):** centre and radius [Diameter], with the options 3P, 2P and Ttr. TTT has its own entry (CIRCLETTT),
+    as on AutoCAD's ribbon.
+  - **ARC (A):** 3 points, with the options Centre and End at the second prompt. Enter at the first prompt continues
+    tangent from the last end. Its variants have their own entries: ARCSCE, ARCSER and ARCCONT.
+  - **XLINE (XL)** and **RAY:** a point, then through points until Enter.
+  - **PARALLEL (PAR):** pick a line, then the through point, then the end, held parallel. A typed number is the length
+    towards the cursor.
+  - **PERPENDICULAR (PERP):** pick a line or curve, then the start, then the end, held perpendicular to the curve at the
+    start's foot. Snapping the end to the curve drops the perpendicular.
+  - **BISECTOR (BIS):** vertex, then a point on each leg; it draws a construction line.
+  - Each variant is a registry entry of its own, so the Draw menu and the palette list it. Options switch between them
+    inside a command.
 
 ## 6. Scope by stage
 

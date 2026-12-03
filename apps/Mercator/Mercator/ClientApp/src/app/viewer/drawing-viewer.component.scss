@@ -62,6 +62,18 @@ canvas.loupe {
     fill: #fff;
   }
 
+  /* A drafting command's preview (§5.34): what it would draw at the cursor. */
+  .preview {
+    fill: none;
+    stroke: #fff;
+    stroke-width: 1;
+    stroke-dasharray: 4 3;
+  }
+
+  .preview-dot {
+    fill: #fff;
+  }
+
   /* AutoCAD's AutoSnap marker: its glyph, stroked. */
   .marker {
     fill: none;
@@ -179,6 +191,13 @@ canvas.loupe {
   pointer-events: none;
   border: 1px dashed #eee;
   background: rgb(255 255 255 / 0.08);
+}
+
+/* A command's aliases beside its name in the Draw menu (§5.34). */
+.alias {
+  margin-left: 1.5rem;
+  float: right;
+  opacity: 0.6;
 }
 
 .viewer-bar {

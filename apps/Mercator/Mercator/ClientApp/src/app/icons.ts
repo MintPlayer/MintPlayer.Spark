@@ -1,11 +1,14 @@
 import { EnvironmentProviders, inject, provideAppInitializer } from '@angular/core';
 import { DomSanitizer } from '@angular/platform-browser';
 import { SparkIconRegistry } from '@mintplayer/ng-spark/services';
+import arrowClockwise from 'bootstrap-icons/icons/arrow-clockwise.svg';
+import arrowCounterclockwise from 'bootstrap-icons/icons/arrow-counterclockwise.svg';
 import bookmark from 'bootstrap-icons/icons/bookmark.svg';
 import boundingBox from 'bootstrap-icons/icons/bounding-box.svg';
 import flag from 'bootstrap-icons/icons/flag.svg';
 import folder from 'bootstrap-icons/icons/folder.svg';
 import map from 'bootstrap-icons/icons/map.svg';
+import pencil from 'bootstrap-icons/icons/pencil.svg';
 import layers from 'bootstrap-icons/icons/layers.svg';
 import lightbulb from 'bootstrap-icons/icons/lightbulb.svg';
 import lightbulbOff from 'bootstrap-icons/icons/lightbulb-off.svg';
@@ -37,6 +40,10 @@ const APP_ICONS: Record<string, string> = {
   // Measuring (§5.24): the Measure menu, and the object snaps' toggle.
   'magnet': magnet,
   'rulers': rulers,
+  // Drafting (§5.34): the Draw menu, Undo and Redo.
+  'pencil': pencil,
+  'arrow-counterclockwise': arrowCounterclockwise,
+  'arrow-clockwise': arrowClockwise,
   // The library (§5.26): Upload on My drawings.
   'upload': upload,
   // The menu (programUnits.json): its group, My drawings, and the administrator's file reports (§5.28).

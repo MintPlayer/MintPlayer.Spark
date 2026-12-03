@@ -1,11 +1,18 @@
-<canvas #canvas data-viewer-canvas [class.windowing]="windowArmed()" [class.measuring]="measureKind() !== null"></canvas>
+<canvas #canvas data-viewer-canvas [class.windowing]="windowArmed()" [class.measuring]="measureKind() !== null || drafting() !== null"></canvas>
 @if (overlay(); as o) {
-  <!-- Measuring (§5.24): the rubber band, the points picked, and the object snap's marker with its name. -->
+  <!-- Measuring (§5.24): the rubber band, the points picked, and the object snap's marker with its name. A drafting
+       command's preview too (§5.34). -->
   <svg class="measure-overlay" data-viewer-measure-overlay>
     @if (o.closed) {
       <polygon class="band" [attr.points]="o.band" />
     } @else {
       <polyline class="band" [attr.points]="o.band" />
+    }
+    @for (p of o.preview; track $index) {
+      <polyline class="preview" [attr.points]="p" data-viewer-preview />
+    }
+    @for (d of o.dots; track $index) {
+      <circle class="preview-dot" [attr.cx]="d[0]" [attr.cy]="d[1]" r="2.5" data-viewer-preview />
     }
     @for (p of o.points; track $index) {
       <circle class="picked" [attr.cx]="p[0]" [attr.cy]="p[1]" r="3" />
@@ -84,7 +91,26 @@
           }
         </bs-dropdown-menu>
       </button>
-      @if (measureKind() !== null) {
+      <!-- The registry's draw group (D30, §5.34), and Undo and Redo (D12). -->
+      <button type="button" [color]="colors.secondary" data-viewer-draw>
+        <spark-icon name="pencil" />
+        {{ 'app.draw' | t }}
+        <bs-dropdown-menu *bsDropdown (itemSelect)="runCommand($event.value)">
+          @for (command of drawCommands; track command.id) {
+            <bs-dropdown-item [value]="command.id" [attr.data-draw-command]="command.id">
+              {{ command.name | t }}
+              <span class="alias">{{ command.aliases.join(', ') }}</span>
+            </bs-dropdown-item>
+          }
+        </bs-dropdown-menu>
+      </button>
+      <button type="button" [color]="colors.secondary" [disabled]="history().undo === null" [title]="'app.cmdUndo' | t" (click)="undo()" data-viewer-undo>
+        <spark-icon name="arrow-counterclockwise" />
+      </button>
+      <button type="button" [color]="colors.secondary" [disabled]="history().redo === null" [title]="'app.cmdRedo' | t" (click)="redo()" data-viewer-redo>
+        <spark-icon name="arrow-clockwise" />
+      </button>
+      @if (measureKind() !== null || drafting() !== null) {
         <bs-toggle-button color="outline-light" name="object-snaps" title="F3" [checked]="snapping()" (checkedChange)="setSnapping($event === true)" data-viewer-snaps>
           <spark-icon name="magnet" />
           {{ 'app.objectSnaps' | t }}
@@ -126,7 +152,8 @@
   </bs-card>
 }
 @if (state() === 'ready') {
-  <!-- The canvas's bottom edge: the layouts' tabs on the left, the coordinates on the right, wrapped above on a narrow screen. -->
+  <!-- The canvas's bottom edge: the layouts' tabs on the left, the coordinates on the right, wrapped above on a narrow screen.
+       The command line (§5.34) is the last item, so it wraps onto the top row. -->
   <div class="bottom-bar">
     @if (layouts().length > 1) {
       <!-- The layouts' tabs (§5.23), at the bottom as AutoCAD has them: model space, then the paper layouts. -->
@@ -186,6 +213,8 @@
         }
       }
     </div>
+    <app-command-line [prompt]="commandPrompt()" [lines]="commandLines()" [awaitingPoint]="commandPrompt() !== null" (submitted)="submitCommand($event)" />
   </div>
 }
 <app-layers-panel [(open)]="layersOpen" [layers]="layers()" (changed)="setLayer($event.index, $event.change)" />
+<app-command-palette [(open)]="paletteOpen" [search]="paletteSearch" (chosen)="runCommand($event)" />

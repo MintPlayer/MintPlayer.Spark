@@ -31,15 +31,19 @@ import {
   type ViewportView,
 } from '@mintplayer/mercator-render';
 import {
+  angleFromBearing,
   approximate,
   BD72_GRID_FILE,
+  CommandRegistry,
   coordinateRows,
   crossesBd72,
   crsKnown,
   crsName,
   measureReadout,
+  parseBearing,
   secondCoordinates,
   secondCrsChoices,
+  type CommandInfo,
   type CoordinateRow,
   type MeasureKind,
   type ReadoutAngleUnit,
@@ -48,7 +52,19 @@ import {
 } from '@mintplayer/mercator-core';
 import { loadBd72Grid } from '@mintplayer/mercator-core/bd72-grid';
 import type { Draft } from '@mintplayer/mercator-cad';
-import { layerFilter, MeasureTool, SNAP_GLYPHS, SnapCellSet, type MeasureContext, type SnapKind } from '@mintplayer/mercator-snap';
+import {
+  CommandSession,
+  DRAFTING_COMMANDS,
+  layerFilter,
+  MeasureTool,
+  previewOutlines,
+  SNAP_GLYPHS,
+  SnapCellSet,
+  type CommandRun,
+  type MeasureContext,
+  type PointRequest,
+  type SnapKind,
+} from '@mintplayer/mercator-snap';
 import { Color } from '@mintplayer/ng-bootstrap';
 import { BsButtonTypeDirective } from '@mintplayer/ng-bootstrap/button-type';
 import { BsCardBodyComponent, BsCardComponent } from '@mintplayer/ng-bootstrap/card';
@@ -62,11 +78,54 @@ import { NotificationKind } from '@mintplayer/ng-spark/models';
 import { TranslateKeyPipe } from '@mintplayer/ng-spark/pipes';
 import { SparkLanguageService } from '@mintplayer/ng-spark/services';
 import { openReportDialog } from '../import/report-file';
+import { CommandLineComponent, typesItself } from './command-line.component';
+import { CommandPaletteComponent, type PaletteEntry } from './command-palette.component';
 import { LayersPanelComponent, type LayerChange } from './layers-panel.component';
 import type { EditHistoryState, OpenedLayout, ViewBatchStats, ViewOpenStats, ViewRequest, ViewResponse } from './view.protocol';
 
 /** A layout's edit layer's tile set (§5.33), by its block record's handle. */
 const editLayerKey = (owner: string): string => `edits:${owner}`;
+
+/**
+ * A command of the viewer's registry (D30, §5.34): its name's translation key, and either a drafting command's run or
+ * one of the page's own actions.
+ */
+interface ViewerCommand extends CommandInfo {
+  readonly name: string;
+  readonly run?: CommandRun;
+}
+
+const DRAFTING_NAMES: Record<string, string> = {
+  line: 'app.cmdLine',
+  point: 'app.cmdPoint',
+};
+
+/** The registry: the drafting commands, then the page's own, which the command line and the palette reach too. */
+const VIEWER_COMMANDS: readonly ViewerCommand[] = [
+  ...DRAFTING_COMMANDS.map((command) => ({ ...command, name: DRAFTING_NAMES[command.id] ?? command.id })),
+  { id: 'undo', group: 'edit', aliases: ['U'], name: 'app.cmdUndo' },
+  { id: 'redo', group: 'edit', aliases: [], name: 'app.cmdRedo' },
+  { id: 'zoomExtents', group: 'view', aliases: ['ZE'], name: 'app.zoomExtents' },
+  { id: 'layers', group: 'view', aliases: ['LA'], name: 'app.layers' },
+  { id: 'measureDistance', group: 'measure', aliases: ['DI', 'DIST'], name: 'app.measureDistance' },
+  { id: 'measureArea', group: 'measure', aliases: ['AA', 'AREA'], name: 'app.measureArea' },
+  { id: 'measureAngle', group: 'measure', aliases: [], name: 'app.measureAngle' },
+  { id: 'measurePoint', group: 'measure', aliases: ['ID'], name: 'app.measurePoint' },
+];
+
+/** The prompts' and the options' names. */
+const PROMPT_NAMES: Record<string, string> = {
+  firstPoint: 'app.promptFirstPoint',
+  nextPoint: 'app.promptNextPoint',
+  point: 'app.promptPoint',
+};
+const OPTION_NAMES: Record<string, string> = {
+  undo: 'app.cmdUndo',
+  close: 'app.optionClose',
+};
+
+/** The lines the command line keeps. */
+const COMMAND_LINES = 50;
 
 /** What a viewer did, for the lab's measurement (§5.17). */
 export interface ViewerMetrics {
@@ -151,6 +210,9 @@ interface MeasureOverlay {
   closed: boolean;
   points: [number, number][];
   marker: { x: number; y: number; d: string; kind: SnapKind } | null;
+  /** A drafting command's preview (§5.34): its outlines as SVG points, and its lone points. */
+  preview: string[];
+  dots: [number, number][];
 }
 
 /** Failed batches in a row a view retries before it gives up: 0.5 to 16 s apart. */
@@ -193,6 +255,8 @@ function addStats(sum: FrameStats, stats: FrameStats): void {
     BsTabPageComponent,
     BsTabPageHeaderDirective,
     BsToggleButtonComponent,
+    CommandLineComponent,
+    CommandPaletteComponent,
     LayersPanelComponent,
     SparkIconComponent,
     TranslateKeyPipe,
@@ -234,6 +298,20 @@ export class DrawingViewerComponent {
   readonly snapping = signal(true);
   /** What an undo and a redo would do next (D12, §5.33): the commands' names, or null. */
   readonly history = signal<EditHistoryState>({ undo: null, redo: null });
+  /** The toolbar's Draw menu (D30, §5.34). */
+  protected readonly drawCommands = VIEWER_COMMANDS.filter((command) => command.group === 'draw');
+  /** The running drafting command's id, or null. */
+  readonly drafting = signal<string | null>(null);
+  /** The command line (§5.34): its prompt, translated with its options, and its lines. */
+  protected readonly commandPrompt = signal<string | null>(null);
+  readonly commandLines = signal<readonly string[]>([]);
+  protected readonly paletteOpen = signal(false);
+  /** The palette's search: the registry's ranking, over the names in the user's language. */
+  protected readonly paletteSearch = (query: string): PaletteEntry[] =>
+    this.registry.search(query, (command) => this.commandName(command)).map((command) => ({ id: command.id, name: this.commandName(command), aliases: command.aliases }));
+  private readonly registry = new CommandRegistry(VIEWER_COMMANDS);
+  /** The last command run: Enter on an empty command line runs it again. */
+  private lastCommand: string | null = null;
   readonly angleUnit = signal<ReadoutAngleUnit>('gon');
   protected readonly angleUnitLabel = computed(() => ANGLE_UNITS.find((unit) => unit.unit === this.angleUnit())?.label ?? '');
   /** The live result, each value with its unit. */
@@ -297,8 +375,8 @@ export class DrawingViewerComponent {
     snaps: { cells: 0, ms: [] },
     edits: [],
   };
-  /** The armed tool, and the snaps of the cells it measures among (§5.24). */
-  private tool?: MeasureTool;
+  /** The armed tool, a measuring one or a drafting command (§5.34), and the snaps of the cells it picks among (§5.24). */
+  private tool?: MeasureTool | CommandSession;
   private readonly snaps = new SnapCellSet();
   /** The cells the last frame drew as vectors in the measured layout, by their number in the worker's list. */
   private measuredCells: number[] = [];
@@ -487,27 +565,32 @@ export class DrawingViewerComponent {
     const known = MEASURE_KINDS.find((k) => k === kind);
     if (!renderer || known === undefined) return;
     this.cancelWindow?.();
+    // A drafting command ends first.
+    if (this.tool instanceof CommandSession) this.endMeasure();
     const tool = new MeasureTool(known);
     tool.snapping = this.snapping();
     this.tool = tool;
     this.measureKind.set(known);
-    // The view gestures pick and hover for the tool (§5.29: one pointer path).
-    if (!this.measureKeys) {
-      const keys = (e: KeyboardEvent): void => this.measureKey(e);
-      this.measureKeys = keys;
-      document.addEventListener('keydown', keys);
-    }
+    this.armToolKeys();
     this.updateMeasure();
     this.schedule();
   }
 
-  /** Ends the measuring tool, and lets go of the snaps it held. */
+  /** Ends the tool, a measuring one or a drafting command (Escape), and lets go of the snaps it held. */
   endMeasure(): void {
     if (this.measureKeys) document.removeEventListener('keydown', this.measureKeys);
     this.measureKeys = undefined;
     cancelAnimationFrame(this.measureHandle);
     this.measureHandle = 0;
+    const tool = this.tool;
     this.tool = undefined;
+    // Its ending comes back through `commandChanged`, which no longer finds it the tool.
+    if (tool instanceof CommandSession && !tool.done) {
+      tool.escape();
+      this.log(this.lang.t('app.commandCancelled'));
+    }
+    this.drafting.set(null);
+    this.commandPrompt.set(null);
     this.snaps.clear();
     this.measuredCells = [];
     this.hoverCss = null;
@@ -516,6 +599,131 @@ export class DrawingViewerComponent {
     this.readout.set([]);
     // The readout goes back to the cursor itself.
     this.updateCoordinates();
+  }
+
+  /**
+   * Runs a command of the registry (D30, §5.34), by its id: a drafting command arms its session, which the pointer and
+   * the command line answer; a page action runs at once.
+   */
+  runCommand(id: unknown): void {
+    const command = this.registry.commands.find((c) => c.id === id);
+    if (command === undefined || !this.renderer) return;
+    // A drafting command or a measuring tool takes the running command's place: it is cancelled first, so the line
+    // reads "*Cancelled*", then the new command's name.
+    if ((command.run !== undefined || command.group === 'measure') && this.tool instanceof CommandSession) this.endMeasure();
+    this.lastCommand = command.id;
+    this.log(this.commandName(command));
+    if (command.run !== undefined) {
+      this.startDrafting(command.id, command.run);
+      return;
+    }
+    switch (command.id) {
+      case 'undo':
+        this.undo();
+        return;
+      case 'redo':
+        this.redo();
+        return;
+      case 'zoomExtents':
+        this.zoomExtents();
+        return;
+      case 'layers':
+        this.layersOpen.set(true);
+        return;
+      case 'measureDistance':
+      case 'measureArea':
+      case 'measureAngle':
+      case 'measurePoint':
+        this.measure(command.id.slice('measure'.length).toLowerCase());
+        return;
+    }
+  }
+
+  /**
+   * A line from the command line (§5.34): while a drafting command awaits, a point or an option for it; otherwise a
+   * command's id or alias, and an empty line runs the last command again.
+   */
+  protected submitCommand(text: string): void {
+    const typed = text.trim();
+    const tool = this.tool;
+    if (tool instanceof CommandSession && tool.request !== null) {
+      // An empty line is Enter, which a prompt without an Enter ignores.
+      if (typed === '') {
+        tool.enter();
+        return;
+      }
+      this.log(typed);
+      if (!tool.type(text, this.typedAngle)) this.log(`${this.lang.t('app.commandInvalid')} ${typed}`);
+      return;
+    }
+    if (typed === '') {
+      if (this.lastCommand !== null) this.runCommand(this.lastCommand);
+      return;
+    }
+    const command = this.registry.find(typed);
+    if (command === null) this.log(`${this.lang.t('app.commandUnknown')} ${typed}`);
+    else this.runCommand(command.id);
+  }
+
+  /** A typed angle (§5.34): a bearing, clockwise from north, in the readout's unit (D10), as radians from +x. */
+  private readonly typedAngle = (text: string): number | null => {
+    const bearing = parseBearing(text, this.angleUnit() === 'gon' ? 'gon' : 'deg');
+    return bearing === null ? null : angleFromBearing(bearing);
+  };
+
+  private startDrafting(id: string, run: CommandRun): void {
+    this.cancelWindow?.();
+    this.endMeasure();
+    const session: CommandSession = new CommandSession(id, run, {
+      draw: (name, drafts) => this.draw(name, drafts),
+      undo: () => this.undo(),
+      changed: () => this.commandChanged(session),
+    });
+    session.snapping = this.snapping();
+    this.tool = session;
+    this.drafting.set(id);
+    this.armToolKeys();
+    // A command's own error ends it; the line says why.
+    session.ended.catch((error: unknown) => this.log(error instanceof Error ? error.message : String(error)));
+    this.schedule();
+  }
+
+  /** A drafting command asks anew, or has ended (§5.34). */
+  private commandChanged(session: CommandSession): void {
+    if (this.tool !== session) return;
+    if (session.done) {
+      this.endMeasure();
+      return;
+    }
+    const request = session.request;
+    if (request === null) return;
+    this.commandPrompt.set(this.promptOf(request));
+    this.updateMeasure();
+  }
+
+  /** A command's name in the user's language; a measuring tool's with its menu's ("Measure: Point"), as Point draws. */
+  private commandName(command: ViewerCommand): string {
+    const name = this.lang.t(command.name);
+    return command.group === 'measure' ? `${this.lang.t('app.measure')}: ${name}` : name;
+  }
+
+  /** A prompt as the command line shows it: `Next point [Undo (U) / Close (C)]:`. */
+  private promptOf(request: PointRequest): string {
+    const prompt = this.lang.t(PROMPT_NAMES[request.prompt] ?? request.prompt);
+    const options = (request.options ?? []).map((option) => `${this.lang.t(OPTION_NAMES[option.key] ?? option.key)} (${option.alias})`);
+    return options.length === 0 ? `${prompt}:` : `${prompt} [${options.join(' / ')}]:`;
+  }
+
+  private log(line: string): void {
+    this.commandLines.update((lines) => [...lines, line].slice(-COMMAND_LINES));
+  }
+
+  /** The tool's keys, on the document while a tool is armed: Escape, Enter and F3. */
+  private armToolKeys(): void {
+    if (this.measureKeys) return;
+    const keys = (e: KeyboardEvent): void => this.measureKey(e);
+    this.measureKeys = keys;
+    document.addEventListener('keydown', keys);
   }
 
   /** Turns the object snaps on or off (F3). */
@@ -597,11 +805,17 @@ export class DrawingViewerComponent {
   }
 
   private measureKey(e: KeyboardEvent): void {
+    // The palette's Escape closes the palette, and nothing else.
+    if (this.paletteOpen()) return;
     if (e.key === 'Escape') {
       // Escape ends an armed zoom window first.
       if (!this.windowArmed()) this.endMeasure();
     } else if (e.key === 'Enter') {
-      if (this.tool?.finish()) this.updateMeasure();
+      // The command line's Enter is its own (§5.34).
+      if (typesItself(e.target)) return;
+      const tool = this.tool;
+      if (tool instanceof CommandSession) tool.enter();
+      else if (tool?.finish()) this.updateMeasure();
     } else if (e.key === 'F3') {
       // F3 is the browser's Find otherwise.
       e.preventDefault();
@@ -609,12 +823,19 @@ export class DrawingViewerComponent {
     }
   }
 
-  /** Ctrl+Z undoes; Ctrl+Y and Ctrl+Shift+Z redo (D12), unless a text field has the keys. */
+  /**
+   * Ctrl+K opens the command palette (D30, §5.34), from anywhere. Ctrl+Z undoes; Ctrl+Y and Ctrl+Shift+Z redo (D12),
+   * unless a text field has the keys.
+   */
   private editKey(e: KeyboardEvent): void {
     if (!(e.ctrlKey || e.metaKey) || e.altKey || this.state() !== 'ready') return;
-    const target = e.target instanceof HTMLElement ? e.target : null;
-    if (target !== null && (target.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName))) return;
     const key = e.key.toLowerCase();
+    if (key === 'k' && !e.shiftKey) {
+      e.preventDefault();
+      this.paletteOpen.set(true);
+      return;
+    }
+    if (typesItself(e.target)) return;
     if (key === 'z' && !e.shiftKey) {
       e.preventDefault();
       this.undo();
@@ -667,16 +888,35 @@ export class DrawingViewerComponent {
     const view = renderer.getView();
     tool.hover(this.hoverCss === null ? null : worldAt(view, canvas, this.hoverCss), this.measureContext());
     const css = (point: readonly [number, number]) => cssAt(view, canvas, point);
-    const outline = tool.outline();
     const cursor = tool.cursor;
     // The first point of an area closes it: its marker is an endpoint's.
     const kind: SnapKind | null = cursor?.snap?.kind ?? (cursor?.closes ? 'endpoint' : null);
     const at = cursor !== null && kind !== null ? css(cursor.point) : null;
+    const marker = at !== null && kind !== null ? { x: at[0], y: at[1], d: SNAP_GLYPHS[kind], kind } : null;
+    if (tool instanceof CommandSession) {
+      // The preview (§5.34): what the command would draw at the cursor. A ray reaches past the view's corners.
+      const reach = 4 * Math.hypot(canvas.width, canvas.height) * view.pixel;
+      const outlines = previewOutlines(tool.preview(), reach);
+      const from = tool.request?.from;
+      this.overlay.set({
+        band: '',
+        closed: false,
+        points: from === undefined ? [] : [css(from)],
+        marker,
+        preview: outlines.filter((outline) => outline.length > 1).map((outline) => outline.map((point) => css(point).join(',')).join(' ')),
+        dots: outlines.filter((outline) => outline.length === 1).map((outline) => css(outline[0])),
+      });
+      this.updateCoordinates();
+      return;
+    }
+    const outline = tool.outline();
     this.overlay.set({
       band: outline.points.map((point) => css(point).join(',')).join(' '),
       closed: outline.closed,
       points: tool.measurement.points.map(css),
-      marker: at !== null && kind !== null ? { x: at[0], y: at[1], d: SNAP_GLYPHS[kind], kind } : null,
+      marker,
+      preview: [],
+      dots: [],
     });
     const result = tool.result();
     this.readout.set(result === null ? [] : measureReadout(result, this.angleUnit()).map((row) => ({ ...row, ...READOUT_NAMES[row.label] })));

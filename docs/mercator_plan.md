@@ -1103,9 +1103,21 @@ on master: #730 (Stage 0), then #732 (Stage 1); a later stage joins it on top (P
     record of a cell draws in the edit layer, not its cell) and 1 in `cell-snaps.test.ts`. `records.test.ts` is unchanged
     and green. The three libraries, the app and the worker type-check.
   - Red first: the snap test only. The command and builder code came before their tests.
-  - The page's part is checked in the browser with M3's first tool, which draws through the UI.
+  - The page's part is checked in the browser with M3's first tool, which draws through the UI. (It came with M2's
+    LINE, below.)
+- **2026-12-03, M2, the command registry (PRD §5.34):**
+  - The registry, typed points and the palette's ranking in `mercator-core`; the command session, LINE and POINT in
+    `mercator-snap`; the page only names the commands and shows the prompts.
+  - Tests: 8 in `commands.test.ts` and 7 in `command-session.test.ts`, red first on their missing modules, then green.
+    The app builds through `nx run @spark-apps/mercator:build` (templates included).
+  - `MercatorDraftingTests` (E2E) green locally on its first run: LINE typed into the command line draws, the canvas
+    shows it, DI snaps to its ends (16.000 m), Undo and Ctrl+Y, Ctrl+K runs POINT, Escape cancels it. It is M1's browser
+    check too, except over a raster.
+  - Also: in the palette and the command line a measuring tool is "Measure: Point", since POINT is "Point" too. A new
+    command cancels the running one before its name is logged.
 - **NEXT:**
-  - Me: M2, the command registry (D30): the toolbar, the command line with aliases, the palette, and point entry.
+  - Me: M3, the drawing tools (PRD §5.35): the constructions first, then the session's new requests and the object
+    pick, then the commands.
   - Stage 1's checklist is complete except the owner's checks and server steps. S5, the touch CAD prototype, is the
     owner's decision.
   - ~~The browser checks still open: Cancel mid-import, the caches emptied on an account change, the legal pages,
@@ -1533,8 +1545,19 @@ modify tools, then the rest.
   - [x] `mercator-snap`: `SnapCellSet.setEdits`, the edit layer snapping where rasters show; `MeasureContext.edits`.
   - [x] The worker's `draw`, `undo` and `redo` and its `edited` answer; the page's `draw()`, `undo()`, `redo()`,
         Ctrl+Z, Ctrl+Y and Ctrl+Shift+Z, and the edit layers in the model tab, the viewports and paper space.
-  - [ ] Seen in the browser: with M3's first tool, which draws through the UI (an E2E test: draw, see it over a
-        raster, snap to it, undo, redo).
+  - [x] Seen in the browser: with M2's LINE (`MercatorDraftingTests`): draw, see it, snap to it, undo, redo.
+  - [ ] Over a raster: `line.dxf` is too small for rasters; a dense drawing is the check.
+- [x] **M2** the command registry (D30, PRD §5.34, 2026-12-03): the registry and typed points in `mercator-core`; the
+      command session, LINE and POINT in `mercator-snap`; the toolbar's Draw menu with Undo and Redo, the command line,
+      the Ctrl+K palette, the preview.
+  - [x] `mercator-core`: `CommandRegistry`, `parsePointEntry` (8 tests).
+  - [x] `mercator-snap`: `CommandSession`, `previewOutlines`, LINE and POINT (7 tests).
+  - [x] The page: `CommandLineComponent`, `CommandPaletteComponent`, the Draw menu, Undo and Redo, the registry's page
+        actions (ZE, LA, DI, AA, ID), the preview in the overlay; the strings in EN, FR and NL.
+  - [x] E2E: `MercatorDraftingTests`, green locally.
+- [ ] **M3** the drawing tools (PRD §5.35): the constructions in `mercator-core`; the session's distance, angle, count,
+      choice and object requests, and the object pick, in `mercator-snap`; PLINE, RECTANG, POLYGON, CIRCLE (2P, 3P,
+      TTR, TTT), ARC (3P, SCE, SER, continuation), XLINE, RAY, PARALLEL, PERPENDICULAR, BISECTOR.
 
 - [ ] **S5** touch CAD UX prototype; the owner decides.
 - [x] **S8** geometry robustness corpus (PRD §5.32, 2026-12-03): `curves`, `intersect`, `offset` and `modify` in
@@ -1548,8 +1571,9 @@ modify tools, then the rest.
 - [ ] Grips, properties panel, quick select, match properties.
 - [ ] Full object snaps, polar tracking, ortho, object-snap tracking, grid.
 - [ ] Command registry (D30): task toolbar, command line with aliases and dynamic input, Ctrl+K palette, both
-      selection orders.
-- [x] Undo and redo (D12): M1 (PRD §5.33). The toolbar's buttons come with M2.
+      selection orders. M2 built the registry, the command line with aliases and the palette; dynamic input (values
+      typed at the cursor) and the selection orders (with the modify tools, M5) are open.
+- [x] Undo and redo (D12): M1 (PRD §5.33), with the toolbar's buttons in M2.
 - [ ] Nodes (D11): linked/free mode toggle, Alt override, Detach, Connect coincident vertices, Detach all.
 - [ ] Save as operations, lease across one user's tabs and devices (D4), snapshots.
   - [ ] The rasters after a save (D33, from S16, PRD §5.16):
