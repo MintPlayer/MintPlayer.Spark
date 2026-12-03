@@ -18,6 +18,8 @@ import {
   TransformRefused,
   Viewport,
   recordsFromContent,
+  exportDrawing,
+  type ExportOptions,
   type CadDocument,
   type CadRecords,
   type Command,
@@ -907,7 +909,68 @@ async function pump(): Promise<void> {
   }
 }
 
+let exporting: AbortController | null = null;
+
+/**
+ * Exports the saved drawing (§5.43): the head, the block cells and each layout's cells, through the library's writers.
+ * Unsaved edits are not in it. With a file handle the parts go to the file as they are written; without one they are
+ * kept as the parts of a Blob, which holds the file in memory.
+ */
+async function exportFile(view: Opened, options: ExportOptions, handle: FileSystemFileHandle | null): Promise<void> {
+  if (exporting !== null) throw new Error('An export is already running.');
+  const controller = (exporting = new AbortController());
+  const layouts = new Map<string, string[]>();
+  for (const cell of view.cells) {
+    let names = layouts.get(cell.owner);
+    if (names === undefined) layouts.set(cell.owner, (names = []));
+    names.push(cell.name);
+  }
+  const writable = handle === null ? null : await handle.createWritable();
+  const parts: Uint8Array<ArrayBuffer>[] = [];
+  try {
+    const result = await exportDrawing(
+      {
+        head: view.head,
+        blocks: view.blockRecords,
+        layouts,
+        handleSeed: view.seed.value,
+        cell: (name) => cellRecordsOf(view, name),
+      },
+      options,
+      {
+        write: async (chunk) => {
+          if (writable !== null) await writable.write(chunk.slice());
+          else parts.push(chunk.slice());
+        },
+      },
+      { signal: controller.signal, progress: (done, total) => post({ type: 'exportProgress', done, total }) },
+    );
+    if (writable !== null) await writable.close();
+    post({ type: 'exported', bytes: result.bytes, blob: writable === null ? new Blob(parts) : null, notes: result.notifications.length });
+  } catch (error) {
+    // A stopped export leaves no half file: abort() drops what the writer held.
+    if (writable !== null) await writable.abort().catch(() => undefined);
+    const cancelled = error instanceof Error && error.name === 'AbortError';
+    post({ type: 'exportFailed', message: error instanceof Error ? error.message : String(error), cancelled });
+  } finally {
+    exporting = null;
+  }
+}
+
 addEventListener('message', async ({ data }: MessageEvent<ViewRequest>) => {
+  if (data.type === 'exportCancel') {
+    exporting?.abort();
+    return;
+  }
+  if (data.type === 'export') {
+    if (current === null) return;
+    try {
+      await exportFile(current, data.options, data.handle);
+    } catch (error) {
+      post({ type: 'exportFailed', message: error instanceof Error ? error.message : String(error), cancelled: false });
+    }
+    return;
+  }
   if (data.type === 'open') {
     try {
       await open(data.key, data.cache);

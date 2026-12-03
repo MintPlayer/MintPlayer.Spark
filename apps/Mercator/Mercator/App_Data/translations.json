@@ -352,6 +352,71 @@
       "fr": "Modifier ici",
       "nl": "Hier bewerken"
     },
+    "export": {
+      "en": "Export",
+      "fr": "Exporter",
+      "nl": "Exporteren"
+    },
+    "exportDone": {
+      "en": "The file was saved.",
+      "fr": "Le fichier a été enregistré.",
+      "nl": "Het bestand is opgeslagen."
+    },
+    "exportDwg": {
+      "en": "DWG",
+      "fr": "DWG",
+      "nl": "DWG"
+    },
+    "exportDwgNote": {
+      "en": "A DWG is built in memory: a very large drawing may not fit. Use DXF for those.",
+      "fr": "Un DWG est construit en mémoire : un très grand dessin peut ne pas y tenir. Utilisez DXF dans ce cas.",
+      "nl": "Een DWG wordt in het geheugen opgebouwd: een zeer grote tekening past misschien niet. Gebruik dan DXF."
+    },
+    "exportDxf": {
+      "en": "DXF",
+      "fr": "DXF",
+      "nl": "DXF"
+    },
+    "exportDxfBinary": {
+      "en": "DXF (binary)",
+      "fr": "DXF (binaire)",
+      "nl": "DXF (binair)"
+    },
+    "exportDxfNote": {
+      "en": "A DXF is written as it goes, so a drawing of any size can be exported.",
+      "fr": "Un DXF est écrit au fur et à mesure : un dessin de toute taille peut être exporté.",
+      "nl": "Een DXF wordt tijdens het schrijven opgeslagen, dus een tekening van elke grootte kan geëxporteerd worden."
+    },
+    "exportFormat": {
+      "en": "Format",
+      "fr": "Format",
+      "nl": "Formaat"
+    },
+    "exportStart": {
+      "en": "Export",
+      "fr": "Exporter",
+      "nl": "Exporteren"
+    },
+    "exportUnsaved": {
+      "en": "Changes that are not saved yet are not in the file.",
+      "fr": "Les modifications non enregistrées ne sont pas dans le fichier.",
+      "nl": "Wijzigingen die nog niet opgeslagen zijn, staan niet in het bestand."
+    },
+    "exportVersion": {
+      "en": "Version",
+      "fr": "Version",
+      "nl": "Versie"
+    },
+    "exportVersionOwn": {
+      "en": "As the drawing came (else AutoCAD 2018)",
+      "fr": "Comme le dessin (sinon AutoCAD 2018)",
+      "nl": "Zoals de tekening (anders AutoCAD 2018)"
+    },
+    "exportWriting": {
+      "en": "Reading cells",
+      "fr": "Lecture des cellules",
+      "nl": "Cellen lezen"
+    },
     "gridCredit": {
       "en": "Grid © 2014-2016 Nicolas SIMON, NGI",
       "fr": "Grille © 2014-2016 Nicolas SIMON, IGN",

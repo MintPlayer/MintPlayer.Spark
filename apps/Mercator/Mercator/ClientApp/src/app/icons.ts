@@ -6,6 +6,7 @@ import arrowCounterclockwise from 'bootstrap-icons/icons/arrow-counterclockwise.
 import arrowsMove from 'bootstrap-icons/icons/arrows-move.svg';
 import bookmark from 'bootstrap-icons/icons/bookmark.svg';
 import boundingBox from 'bootstrap-icons/icons/bounding-box.svg';
+import download from 'bootstrap-icons/icons/download.svg';
 import flag from 'bootstrap-icons/icons/flag.svg';
 import folder from 'bootstrap-icons/icons/folder.svg';
 import map from 'bootstrap-icons/icons/map.svg';
@@ -52,6 +53,7 @@ const APP_ICONS: Record<string, string> = {
   // The menu (programUnits.json): its group, My drawings, and the administrator's file reports (§5.28).
   'map': map,
   'folder': folder,
+  'download': download,
   'flag': flag,
 };
 

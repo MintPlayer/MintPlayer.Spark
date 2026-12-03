@@ -208,6 +208,10 @@
       >
         <spark-icon name="arrow-clockwise" />
       </button>
+      <button type="button" [color]="colors.secondary" (click)="exportOpen.set(true)" data-viewer-export>
+        <spark-icon name="download" />
+        {{ 'app.export' | t }}
+      </button>
       <button type="button" [color]="colors.secondary" (click)="reportFile()" data-viewer-report>
         <spark-icon name="flag" />
         {{ 'app.reportViewer' | t }}
@@ -337,3 +341,11 @@
 }
 <app-layers-panel [(open)]="layersOpen" [layers]="layers()" (changed)="setLayer($event.index, $event.change)" />
 <app-command-palette [(open)]="paletteOpen" [search]="paletteSearch" (chosen)="runCommand($event)" />
+<app-export-dialog
+  [(open)]="exportOpen"
+  [unsaved]="exportUnsaved()"
+  [progress]="exportProgress()"
+  [error]="exportError()"
+  (start)="startExport($event)"
+  (cancel)="cancelExport()"
+/>

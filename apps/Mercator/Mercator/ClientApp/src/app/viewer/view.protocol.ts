@@ -1,4 +1,4 @@
-import type { Draft, DrawingContent } from '@mintplayer/mercator-cad';
+import type { Draft, DrawingContent, ExportOptions } from '@mintplayer/mercator-cad';
 import type { LayerState, LayoutTab, NamedView, PointSymbol, RasterCell, RemoteSave, SaveBatch, Tile, ViewportView } from '@mintplayer/mercator-render';
 import type { Modification, PackedSnaps, SelectedEntity } from '@mintplayer/mercator-snap';
 
@@ -62,7 +62,14 @@ export type ViewRequest =
   | { type: 'saved'; version: number; token: string | null }
   | { type: 'saveFailed' }
   /** Another tab's save, from the live channel: applied to the edit layer, outside the history (§5.36). */
-  | { type: 'remote'; save: RemoteSave };
+  | { type: 'remote'; save: RemoteSave }
+  /**
+   * Exports the saved drawing as a DWG or DXF (§5.43). With a `handle` (the file the page's save picker made) the worker
+   * writes the file as it goes; without one it answers with the whole file as a Blob.
+   */
+  | { type: 'export'; options: ExportOptions; handle: FileSystemFileHandle | null }
+  /** Stops the export that is running; its file is closed with what was written. */
+  | { type: 'exportCancel' };
 
 /** What the history would undo and redo next, by the commands' names; null when nothing (D12). */
 export interface EditHistoryState {
@@ -150,4 +157,10 @@ export type ViewResponse =
    * `fatal` when the drawing could not be opened; otherwise a batch failed, and the page asks again. `throttled` when the
    * server answered 429: the page waits, and does not count it as a failure.
    */
-  | { type: 'failed'; message: string; fatal: boolean; throttled: boolean };
+  | { type: 'failed'; message: string; fatal: boolean; throttled: boolean }
+  /** An export's progress: layout cells read so far, of all (§5.43). */
+  | { type: 'exportProgress'; done: number; total: number }
+  /** The export is done: its file as a Blob when the worker had no file to write to. */
+  | { type: 'exported'; bytes: number; blob: Blob | null; notes: number }
+  /** The export stopped: `cancelled` when the user did it, else with the reason. */
+  | { type: 'exportFailed'; message: string; cancelled: boolean };

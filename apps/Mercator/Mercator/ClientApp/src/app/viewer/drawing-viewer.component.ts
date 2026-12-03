@@ -54,7 +54,7 @@ import {
   type Vec2,
 } from '@mintplayer/mercator-core';
 import { loadBd72Grid } from '@mintplayer/mercator-core/bd72-grid';
-import type { Draft } from '@mintplayer/mercator-cad';
+import type { Draft, ExportOptions } from '@mintplayer/mercator-cad';
 import {
   ACQUIRE_MS,
   acquiredAt,
@@ -99,6 +99,7 @@ import { AID_KINDS, AID_TOGGLES, inputSettings, loadAids, saveAids, type AidTogg
 import { DraftingTogglesComponent } from './drafting-toggles.component';
 import { DynamicInputComponent } from './dynamic-input.component';
 import { DrawingEditSession, xsrfToken, type SaveStatus } from './drawing-edit-session';
+import { EXPORT_EXTENSIONS, ExportDialogComponent } from './export-dialog.component';
 import { LayersPanelComponent, type LayerChange } from './layers-panel.component';
 import type { EditHistoryState, OpenedLayout, ViewBatchStats, ViewOpenStats, ViewRequest, ViewResponse } from './view.protocol';
 
@@ -303,6 +304,7 @@ function addStats(sum: FrameStats, stats: FrameStats): void {
     CommandPaletteComponent,
     DraftingTogglesComponent,
     DynamicInputComponent,
+    ExportDialogComponent,
     LayersPanelComponent,
     SparkIconComponent,
     TranslateKeyPipe,
@@ -329,6 +331,12 @@ export class DrawingViewerComponent {
   /** The drawing's layers as the session has them (§5.21): the panel changes them, the GPU applies them. */
   readonly layers = signal<readonly LayerState[]>([]);
   protected readonly layersOpen = signal(false);
+  /** The Export dialog (§5.43), the running export's progress, and the last one's failure. */
+  protected readonly exportOpen = signal(false);
+  protected readonly exportProgress = signal<{ done: number; total: number } | null>(null);
+  protected readonly exportError = signal<string | null>(null);
+  protected readonly exportUnsaved = computed(() => this.editSession.save() !== 'saved');
+  private exportName = '';
   /** The layouts' tabs, model space first (§5.23). */
   readonly layouts = signal<readonly OpenedLayout[]>([]);
   /** The open tab, by its index in `layouts`. */
@@ -419,6 +427,34 @@ export class DrawingViewerComponent {
   private readonly uploadSessions = inject(SparkUploadSessionsService);
   private readonly notifications = inject(SparkSessionNotifications);
   private readonly lang = inject(SparkLanguageService);
+
+  /**
+   * Starts an export (§5.43). Where the browser has `showSaveFilePicker` the file is chosen here, in the click's
+   * gesture, and the worker writes into it as it goes; elsewhere the worker answers with the file and the page
+   * downloads it.
+   */
+  protected async startExport(options: ExportOptions): Promise<void> {
+    this.exportError.set(null);
+    const base = (this.name() || 'drawing').replace(/\.(dwg|dxf)$/i, '').replace(/[\\/:*?"<>|]/g, '_');
+    this.exportName = base + EXPORT_EXTENSIONS[options.format];
+    let handle: FileSystemFileHandle | null = null;
+    const picker = (window as unknown as { showSaveFilePicker?: (o: unknown) => Promise<FileSystemFileHandle> }).showSaveFilePicker;
+    if (picker !== undefined) {
+      try {
+        handle = await picker.call(window, { suggestedName: this.exportName });
+      } catch (error) {
+        // Closing the picker is a cancel, not a failure.
+        if (error instanceof DOMException && error.name === 'AbortError') return;
+        throw error;
+      }
+    }
+    this.exportProgress.set({ done: 0, total: 0 });
+    this.send({ type: 'export', options, handle });
+  }
+
+  protected cancelExport(): void {
+    this.send({ type: 'exportCancel' });
+  }
 
   /**
    * "Didn't open right?" (PRD §5.28): the report dialog, for a drawing that opened but looks wrong or did not open. The
@@ -1616,6 +1652,27 @@ export class DrawingViewerComponent {
         this.schedule();
         return;
       }
+      case 'exportProgress':
+        this.exportProgress.set({ done: message.done, total: message.total });
+        return;
+      case 'exported': {
+        this.exportProgress.set(null);
+        this.exportOpen.set(false);
+        if (message.blob !== null) {
+          const url = URL.createObjectURL(message.blob);
+          const link = document.createElement('a');
+          link.href = url;
+          link.download = this.exportName;
+          link.click();
+          setTimeout(() => URL.revokeObjectURL(url), 60_000);
+        }
+        this.notifications.add(this.lang.t('app.exportDone'), NotificationKind.Success);
+        return;
+      }
+      case 'exportFailed':
+        this.exportProgress.set(null);
+        if (!message.cancelled) this.exportError.set(message.message);
+        return;
       case 'failed': {
         this.metrics.failures.push(message.message);
         // A refusal for too many requests is waited out, never given up on; another failure counts while in a row.

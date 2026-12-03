@@ -94,4 +94,5 @@ export * from './edits';
 export * from './transform';
 export * from './entitystream';
 export * from './content';
+export * from './export';
 export * from './synthetic';

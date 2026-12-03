@@ -1708,7 +1708,7 @@ class DxfBlocksSectionWriter : DxfEntityWriterBase {
   // writeBlock: the BLOCK's common groups, its name, flags, unloaded flag (from R2000), base point, name again, xref
   // path (empty for none) and comments (none when empty), as AutoCAD writes them. ACadSharp writes the xref path first
   // and only when there is one, and the comments always.
-  private fn writeBlock(block: Block) {
+  fn writeBlock(block: Block) {
     this.writer.writeString(0, "BLOCK")
     this.writeCommonObjectData(block)
     this.writeCommonEntityData(block)
@@ -1728,7 +1728,7 @@ class DxfBlocksSectionWriter : DxfEntityWriterBase {
   }
 
   // writeBlockEnd: the ENDBLK's common groups and its layer.
-  private fn writeBlockEnd(blockEnd: BlockEnd) {
+  fn writeBlockEnd(blockEnd: BlockEnd) {
     this.writer.writeString(0, "ENDBLK")
     this.writeCommonObjectData(blockEnd)
     this.writeCommonEntityData(blockEnd)
