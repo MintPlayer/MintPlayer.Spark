@@ -1,4 +1,4 @@
-import { Entity, PartialDocument, type CadRecords, type RecordObject } from '@mintplayer/mercator-cad';
+import { Entity, PartialDocument, type CadDocument, type CadRecords, type RecordObject } from '@mintplayer/mercator-cad';
 import { buildScene, type Scene, type SceneOptions } from './scene';
 
 /** A cell's records as its body holds them: one `[handle, record]` per line. */
@@ -42,6 +42,18 @@ export class CellSceneBuilder {
 
   /** One scene per cell, in the order given. */
   build(cells: readonly KeyedCellRecords[]): Scene[] {
+    const { document, entities } = this.entities(cells);
+    const at = performance.now();
+    const scenes = entities.map((placed) => buildScene(document, this.options, placed.map(([, entity]) => entity)));
+    this.timings.drawMs = performance.now() - at;
+    return scenes;
+  }
+
+  /**
+   * Each cell's own entities with their handles, in their places' order, and the document that holds them: what the
+   * viewer's snaps are drawn from (§5.24). The cells are loaded as `build` loads them.
+   */
+  entities(cells: readonly KeyedCellRecords[]): { document: CadDocument; entities: [string, Entity][][] } {
     this.timings.openMs = 0;
     this.timings.blocksMs = 0;
     let at = performance.now();
@@ -63,22 +75,19 @@ export class CellSceneBuilder {
       this.loaded.add(key);
       this.records += records.length;
     }
-    this.timings.cellsMs = performance.now() - at;
-    at = performance.now();
-    const document = partial.document;
-    const scenes = cells.map(({ records: cell }) => {
-      const placed: [Entity, number][] = [];
+    const entities = cells.map(({ records: cell }) => {
+      const placed: [string, Entity, number][] = [];
       for (const [handle, record] of cell) {
         const place = record['$k'];
         if (typeof place !== 'number') continue;
         const entity = partial.object(handle);
-        if (entity instanceof Entity) placed.push([entity, place]);
+        if (entity instanceof Entity) placed.push([handle, entity, place]);
       }
-      placed.sort((a, b) => a[1] - b[1]);
-      return buildScene(document, this.options, placed.map(([entity]) => entity));
+      placed.sort((a, b) => a[2] - b[2]);
+      return placed.map(([handle, entity]): [string, Entity] => [handle, entity]);
     });
-    this.timings.drawMs = performance.now() - at;
-    return scenes;
+    this.timings.cellsMs = performance.now() - at;
+    return { document: partial.document, entities };
   }
 }
 

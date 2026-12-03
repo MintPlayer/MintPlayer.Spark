@@ -13,8 +13,11 @@ import {
   rasterMargin,
   tileBytes,
   UploadQueue,
+  attachPointPicker,
+  cssAt,
   viewIndexOf,
   viewportPass,
+  worldAt,
   type FrameStats,
   type LayerState,
   type NamedView,
@@ -25,8 +28,11 @@ import {
   type ViewIndex,
   type ViewportView,
 } from '@mintplayer/mercator-render';
+import { measureReadout, type MeasureKind, type ReadoutAngleUnit, type ReadoutRow, type Vec2 } from '@mintplayer/mercator-core';
+import { layerFilter, MeasureTool, SNAP_GLYPHS, SnapCellSet, type MeasureContext, type SnapKind } from '@mintplayer/mercator-snap';
 import { Color } from '@mintplayer/ng-bootstrap';
 import { BsButtonTypeDirective } from '@mintplayer/ng-bootstrap/button-type';
+import { BsCardBodyComponent, BsCardComponent } from '@mintplayer/ng-bootstrap/card';
 import { BsToggleButtonComponent } from '@mintplayer/ng-bootstrap/checkbox';
 import { BsDropdownDirective, BsDropdownItemComponent, BsDropdownMenuComponent } from '@mintplayer/ng-bootstrap/dropdown';
 import { BsTabControlComponent, BsTabPageComponent, BsTabPageHeaderDirective } from '@mintplayer/ng-bootstrap/tab-control';
@@ -49,6 +55,67 @@ export interface ViewerMetrics {
   failures: string[];
   /** Each frame's uploads of the cells that arrived, in milliseconds on the page, for the frames that had any. */
   uploadMs: number[];
+  /** The cells' snaps that came while a measuring tool was armed (§5.24), and what drawing each batch took the worker. */
+  snaps: { cells: number; ms: number[] };
+}
+
+/** The object snaps' aperture, AutoCAD's APERTURE default, in CSS pixels (§5.24). */
+const SNAP_APERTURE = 10;
+
+const MEASURE_KINDS: readonly MeasureKind[] = ['distance', 'area', 'angle', 'point'];
+
+const MEASURE_LABELS: Readonly<Record<MeasureKind, string>> = {
+  distance: 'app.measureDistance',
+  area: 'app.measureArea',
+  angle: 'app.measureAngle',
+  point: 'app.measurePoint',
+};
+
+const MEASURE_HINTS: Readonly<Record<MeasureKind, string>> = {
+  distance: 'app.measureHintDistance',
+  area: 'app.measureHintArea',
+  angle: 'app.measureHintAngle',
+  point: 'app.measureHintPoint',
+};
+
+const SNAP_LABELS: Readonly<Record<SnapKind, string>> = {
+  endpoint: 'app.snapEndpoint',
+  midpoint: 'app.snapMidpoint',
+  center: 'app.snapCenter',
+  node: 'app.snapNode',
+  quadrant: 'app.snapQuadrant',
+  intersection: 'app.snapIntersection',
+  insertion: 'app.snapInsertion',
+  perpendicular: 'app.snapPerpendicular',
+  tangent: 'app.snapTangent',
+  nearest: 'app.snapNearest',
+};
+
+/** A readout row's name: a translation key, or the symbol itself. */
+const READOUT_NAMES: Readonly<Record<ReadoutRow['label'], { name: string; translate: boolean }>> = {
+  distance: { name: 'app.measureDistance', translate: true },
+  dx: { name: 'ΔX', translate: false },
+  dy: { name: 'ΔY', translate: false },
+  bearing: { name: 'app.bearing', translate: true },
+  area: { name: 'app.measureArea', translate: true },
+  perimeter: { name: 'app.perimeter', translate: true },
+  angle: { name: 'app.measureAngle', translate: true },
+  x: { name: 'X', translate: false },
+  y: { name: 'Y', translate: false },
+};
+
+const ANGLE_UNITS: readonly { unit: ReadoutAngleUnit; label: string }[] = [
+  { unit: 'gon', label: 'gon' },
+  { unit: 'deg', label: 'deg' },
+  { unit: 'dms', label: 'DMS' },
+];
+
+/** What the overlay draws over the canvas while measuring, in CSS pixels: the rubber band, the points, the marker. */
+interface MeasureOverlay {
+  band: string;
+  closed: boolean;
+  points: [number, number][];
+  marker: { x: number; y: number; d: string; kind: SnapKind } | null;
 }
 
 /** Failed batches in a row a view retries before it gives up: 0.5 to 16 s apart. */
@@ -82,6 +149,8 @@ function addStats(sum: FrameStats, stats: FrameStats): void {
   selector: 'app-drawing-viewer',
   imports: [
     BsButtonTypeDirective,
+    BsCardBodyComponent,
+    BsCardComponent,
     BsDropdownDirective,
     BsDropdownItemComponent,
     BsDropdownMenuComponent,
@@ -119,6 +188,22 @@ export class DrawingViewerComponent {
   protected readonly windowArmed = signal(false);
   /** The zoom window while it is dragged, in CSS pixels: drawn over the canvas. */
   protected readonly windowRectangle = signal<ZoomWindowRectangle | null>(null);
+  protected readonly measureKinds = MEASURE_KINDS;
+  protected readonly measureLabels = MEASURE_LABELS;
+  protected readonly measureHints = MEASURE_HINTS;
+  protected readonly snapLabels = SNAP_LABELS;
+  protected readonly angleUnits = ANGLE_UNITS;
+  /** The armed measuring tool (§5.24), or null. */
+  readonly measureKind = signal<MeasureKind | null>(null);
+  /** Whether object snaps run (F3). */
+  readonly snapping = signal(true);
+  readonly angleUnit = signal<ReadoutAngleUnit>('gon');
+  protected readonly angleUnitLabel = computed(() => ANGLE_UNITS.find((unit) => unit.unit === this.angleUnit())?.label ?? '');
+  /** The live result, each value with its unit. */
+  readonly readout = signal<readonly (ReadoutRow & { name: string; translate: boolean })[]>([]);
+  protected readonly overlay = signal<MeasureOverlay | null>(null);
+  /** What the session's layer state hides, as the snaps test it (§5.21). */
+  private readonly hiddenLayers = computed(() => layerFilter(this.layers()));
   readonly metrics: ViewerMetrics = {
     openedMs: null,
     open: null,
@@ -127,7 +212,18 @@ export class DrawingViewerComponent {
     rasters: { loaded: 0, cached: 0, ms: [], uploadMs: [] },
     failures: [],
     uploadMs: [],
+    snaps: { cells: 0, ms: [] },
   };
+  /** The armed tool, and the snaps of the cells it measures among (§5.24). */
+  private tool?: MeasureTool;
+  private readonly snaps = new SnapCellSet();
+  /** The cells the last frame drew as vectors in the measured layout, by their number in the worker's list. */
+  private measuredCells: number[] = [];
+  /** The cursor over the canvas, in CSS pixels: its point in the drawing follows the view. */
+  private hoverCss: [number, number] | null = null;
+  private detachPicker?: () => void;
+  private measureKeys?: (e: KeyboardEvent) => void;
+  private measureHandle = 0;
   /** The page's time on what the worker sent, since `takeBusyMs` last read it: between frames, it lengthens one. */
   private busyMs = 0;
   /** Failed batches since the last that arrived, apart from the refusals for too many requests. */
@@ -177,8 +273,9 @@ export class DrawingViewerComponent {
       worker.addEventListener('message', ({ data }: MessageEvent<ViewResponse>) => this.receive(data));
       this.send({ type: 'open', key: this.key(), cache: this.cache() });
       destroyRef.onDestroy(() => {
-        // The window's Escape listener is on the document; then the gestures it gave back.
+        // The window's and the tool's keys are on the document; then the gestures they gave back.
         this.cancelWindow?.();
+        this.endMeasure();
         this.detachGestures?.();
         observer.disconnect();
         cancelAnimationFrame(this.frameHandle);
@@ -212,6 +309,8 @@ export class DrawingViewerComponent {
     const index = this.layouts().findIndex((layout) => layout.owner === owner);
     if (!renderer || index < 0 || index === this.activeLayout()) return;
     this.cancelWindow?.();
+    // A tool measures the layout it was armed in: model space, or a paper space (§5.24).
+    this.endMeasure();
     this.tabViews.set(this.activeLayout(), renderer.getView());
     this.paper?.tiled.release();
     this.paper = undefined;
@@ -264,6 +363,148 @@ export class DrawingViewerComponent {
         this.schedule();
       },
     });
+  }
+
+  /**
+   * Arms a measuring tool (§5.24), or starts it again: a click picks a point, at the object snap within the aperture
+   * when there is one, while a drag still pans and the wheel zooms. The frames ask the worker for the snaps of the cells
+   * they draw as vectors; Escape ends the tool, Enter closes an area, F3 turns the snaps off and on.
+   */
+  measure(kind: unknown): void {
+    const renderer = this.renderer;
+    const known = MEASURE_KINDS.find((k) => k === kind);
+    if (!renderer || known === undefined) return;
+    this.cancelWindow?.();
+    const tool = new MeasureTool(known);
+    tool.snapping = this.snapping();
+    this.tool = tool;
+    this.measureKind.set(known);
+    if (!this.detachPicker) {
+      this.detachPicker = attachPointPicker(this.canvas().nativeElement, renderer, {
+        hover: (point) => {
+          this.hoverCss = point?.css ?? null;
+          this.scheduleMeasure();
+        },
+        pick: (point) => {
+          this.hoverCss = point.css;
+          this.pick(point.world);
+        },
+      });
+      const keys = (e: KeyboardEvent): void => this.measureKey(e);
+      this.measureKeys = keys;
+      document.addEventListener('keydown', keys);
+    }
+    this.updateMeasure();
+    this.schedule();
+  }
+
+  /** Ends the measuring tool, and lets go of the snaps it held. */
+  endMeasure(): void {
+    this.detachPicker?.();
+    this.detachPicker = undefined;
+    if (this.measureKeys) document.removeEventListener('keydown', this.measureKeys);
+    this.measureKeys = undefined;
+    cancelAnimationFrame(this.measureHandle);
+    this.measureHandle = 0;
+    this.tool = undefined;
+    this.snaps.clear();
+    this.measuredCells = [];
+    this.hoverCss = null;
+    this.measureKind.set(null);
+    this.overlay.set(null);
+    this.readout.set([]);
+  }
+
+  /** Turns the object snaps on or off (F3). */
+  setSnapping(on: boolean): void {
+    this.snapping.set(on);
+    if (this.tool) this.tool.snapping = on;
+    this.updateMeasure();
+  }
+
+  /** Shows angles in gon, degrees or DMS (D10). */
+  setAngleUnit(unit: unknown): void {
+    const known = ANGLE_UNITS.find((u) => u.unit === unit);
+    if (known === undefined) return;
+    this.angleUnit.set(known.unit);
+    this.updateMeasure();
+  }
+
+  /** What the snaps the page holds take, in bytes. */
+  snapBytes(): number {
+    return this.snaps.bytes;
+  }
+
+  private pick(world: Vec2): void {
+    // The click that ends a zoom window is no point.
+    if (!this.tool || !this.renderer || this.windowArmed()) return;
+    this.tool.pick(world, this.measureContext());
+    this.updateMeasure();
+  }
+
+  private measureKey(e: KeyboardEvent): void {
+    if (e.key === 'Escape') {
+      // Escape ends an armed zoom window first.
+      if (!this.windowArmed()) this.endMeasure();
+    } else if (e.key === 'Enter') {
+      if (this.tool?.finish()) this.updateMeasure();
+    } else if (e.key === 'F3') {
+      // F3 is the browser's Find otherwise.
+      e.preventDefault();
+      this.setSnapping(!this.snapping());
+    }
+  }
+
+  private measureContext(): MeasureContext {
+    const pixel = this.renderer?.getView().pixel ?? 0;
+    return { radius: SNAP_APERTURE * devicePixelRatio * pixel, snaps: this.snaps, drawn: this.measuredCells, hidden: this.hiddenLayers() };
+  }
+
+  /**
+   * After a frame (§5.24): the cells it drew as vectors in the measured layout are where the tool snaps; their snaps
+   * that are lacking are asked for, and those of the cells the view let go of go too.
+   */
+  private measureFrame(layout: OpenedLayout, drawn: readonly number[]): void {
+    this.measuredCells = drawn.map((cell) => layout.firstCell + cell);
+    this.snaps.retain((cell) => {
+      const target = this.viewOfCell(cell);
+      return target !== null && target.view.tiled.hasCell(target.local);
+    });
+    const wanted = this.snaps.ask(this.measuredCells);
+    if (wanted.length > 0) this.send({ type: 'snaps', cells: wanted });
+    this.updateMeasure();
+  }
+
+  private scheduleMeasure(): void {
+    if (this.measureHandle !== 0) return;
+    this.measureHandle = requestAnimationFrame(() => {
+      this.measureHandle = 0;
+      this.updateMeasure();
+    });
+  }
+
+  /** The cursor snapped in the current view, the overlay and the readout. */
+  private updateMeasure(): void {
+    const tool = this.tool;
+    const renderer = this.renderer;
+    if (!tool || !renderer) return;
+    const canvas = this.canvas().nativeElement;
+    const view = renderer.getView();
+    tool.hover(this.hoverCss === null ? null : worldAt(view, canvas, this.hoverCss), this.measureContext());
+    const css = (point: readonly [number, number]) => cssAt(view, canvas, point);
+    const outline = tool.outline();
+    const cursor = tool.cursor;
+    // The first point of an area closes it: its marker is an endpoint's.
+    const kind: SnapKind | null = cursor?.snap?.kind ?? (cursor?.closes ? 'endpoint' : null);
+    const at = cursor !== null && kind !== null ? css(cursor.point) : null;
+    this.overlay.set({
+      band: outline.points.map((point) => css(point).join(',')).join(' '),
+      closed: outline.closed,
+      points: tool.measurement.points.map(css),
+      marker: at !== null && kind !== null ? { x: at[0], y: at[1], d: SNAP_GLYPHS[kind], kind } : null,
+    });
+    const result = tool.result();
+    this.readout.set(result === null ? [] : measureReadout(result, this.angleUnit()).map((row) => ({ ...row, ...READOUT_NAMES[row.label] })));
   }
 
   private fit(box: readonly number[]): void {
@@ -391,7 +632,10 @@ export class DrawingViewerComponent {
         this.renderer = renderer;
         this.model = { layout: model, tiled: new TiledView(viewIndexOf(model.cells, model.rasters), renderer, VIEW_BUDGETS, `${model.owner}/`) };
         this.attachGestures();
-        this.canvas().nativeElement.addEventListener('dblclick', () => this.zoomExtents());
+        // While a tool measures, a double click is two picks.
+        this.canvas().nativeElement.addEventListener('dblclick', () => {
+          if (this.tool === undefined) this.zoomExtents();
+        });
         this.progress.set(null);
         this.state.set('ready');
         this.zoomExtents();
@@ -443,6 +687,14 @@ export class DrawingViewerComponent {
           this.schedule();
         }
         return;
+      case 'snaps':
+        this.metrics.snaps.ms.push(message.ms);
+        // The snaps of a tool ended meanwhile are not kept.
+        if (this.tool === undefined) return;
+        for (const { cell, snaps } of message.cells) this.snaps.add(cell, snaps);
+        this.metrics.snaps.cells += message.cells.length;
+        this.updateMeasure();
+        return;
       case 'failed': {
         this.metrics.failures.push(message.message);
         // A refusal for too many requests is waited out, never given up on; another failure counts while in a row.
@@ -457,6 +709,8 @@ export class DrawingViewerComponent {
         setTimeout(() => {
           // The open layout's viewports are asked for again too, if they had not come.
           if (this.paper !== undefined && this.paper.viewports === null) this.paper.asked = false;
+          // So are the snaps that had not come.
+          this.snaps.failed();
           this.schedule();
         }, Math.min(16_000, 500 * 2 ** (inARow - 1)));
         return;
@@ -513,14 +767,18 @@ export class DrawingViewerComponent {
     let stats: FrameStats;
     this.gpuTimer?.begin();
     const paper = this.paper;
+    // The cells the open layout draws as vectors: where a measuring tool snaps (§5.24).
+    let drawn: number[];
     if (paper === undefined) {
       const frameOf = model.tiled.frame(planView(model.tiled.index, { ...view, width, height }, this.margin));
       stats = renderer.renderTiles(frameOf.frame);
       lack(model, frameOf);
+      drawn = frameOf.drawnCells;
     } else {
-      stats = this.drawPaper(renderer, model, paper, view, width, height, lack);
+      ({ stats, drawn } = this.drawPaper(renderer, model, paper, view, width, height, lack));
     }
     this.gpuTimer?.end();
+    if (this.tool) this.measureFrame((paper ?? model).layout, drawn);
     // A cell waiting to be uploaded has arrived: it is not asked for again.
     const missingCells = lacking.cells.filter((cell) => !this.queuedCells.has(cell));
     const missingRasters = lacking.rasters;
@@ -552,7 +810,7 @@ export class DrawingViewerComponent {
     width: number,
     height: number,
     lack: (of: LayoutView, frame: { missingCells: number[]; missingRasters: string[] }) => void,
-  ): FrameStats {
+  ): { stats: FrameStats; drawn: number[] } {
     if (paper.viewports === null && !paper.asked) {
       paper.asked = true;
       this.send({ type: 'viewports', owner: paper.layout.owner });
@@ -580,6 +838,7 @@ export class DrawingViewerComponent {
     });
     if (layersChanged) renderer.setLayers(this.layers());
     addStats(stats, renderer.renderTiles(own.frame, { view, scissor: [0, 0, width, height] }));
-    return stats;
+    // A paper tab measures paper space (§5.24).
+    return { stats, drawn: own.drawnCells };
   }
 }

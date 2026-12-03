@@ -1,0 +1,213 @@
+import Flatbush from 'flatbush';
+import type { Vec2 } from '@mintplayer/mercator-core';
+import type { Entity } from '@mintplayer/mercator-cad';
+import type { LayerState } from '@mintplayer/mercator-render';
+import type { EntityGeometry, Primitive } from './primitives';
+import { MAX_CANDIDATES, snapAmong, type SnapCandidate, type SnapOptions, type SnapResult } from './snap-index';
+
+/**
+ * The viewer's object snaps (PRD §5.24, D18 as revised by D33): one index per loaded cell. The worker draws a cell's
+ * entities into snap primitives and packs them in doubles, each with its layers; the page indexes each cell's pack and
+ * pools the cells near the cursor into the one ranking (`snapAmong`).
+ */
+
+/** A cell's snaps as the worker sends them: transferable arrays, the primitives in doubles (D10). */
+export interface PackedSnaps {
+  /** The entities' ids (handles), by their number. */
+  ids: string[];
+  /** Each index item's entity, by its number in `ids`. */
+  itemEntity: Int32Array;
+  /** Each index item's box: four doubles. */
+  boxes: Float64Array;
+  /** Where each item's primitives start in `data`, and where the last ends. */
+  starts: Int32Array;
+  /** The primitives: a tag, the own and top-level layers (-1 for none), then the numbers. */
+  data: Float64Array;
+}
+
+// The tags: a point is its kind's index in POINT_KINDS (0 to 2); then a segment, a chord, an arc and a circle.
+const ENDPOINT = 2;
+const SEGMENT = 3;
+const CHORD = 4;
+const ARC = 5;
+const CIRCLE = 6;
+const POINT_KINDS = ['node', 'insertion', 'endpoint'] as const;
+
+/** Whether a primitive on these layers is hidden: by the layers' index in the drawing. */
+export type LayerFilter = (layer: number, top: number) => boolean;
+
+/** The session's layer state as a filter, as the GPU hides (§5.21): own layer off or frozen, top-level layer frozen. */
+export function layerFilter(states: readonly LayerState[]): LayerFilter {
+  return (layer, top) => {
+    const own = states[layer];
+    const parent = states[top];
+    return (own !== undefined && (!own.on || own.frozen)) || (parent !== undefined && parent.frozen);
+  };
+}
+
+/** Packs the snaps of a cell's entities, drawn by `geometry` (whose `layers` should be `'all'`). */
+export function packSnaps(geometry: EntityGeometry, entities: Iterable<readonly [string, Entity]>): PackedSnaps {
+  const ids: string[] = [];
+  const itemEntity: number[] = [];
+  const boxes: number[] = [];
+  const starts: number[] = [];
+  const data: number[] = [];
+  for (const [id, entity] of entities) {
+    const items = geometry.items(entity);
+    if (items.length === 0) continue;
+    const index = ids.length;
+    ids.push(id);
+    for (const { sub, box } of items) {
+      itemEntity.push(index);
+      boxes.push(box[0], box[1], box[2], box[3]);
+      starts.push(data.length);
+      for (const p of geometry.primitives(entity, sub)) {
+        const layers = [p.layer ?? -1, p.top ?? -1];
+        if (p.k === 'point') data.push(POINT_KINDS.indexOf(p.kind), ...layers, p.p[0], p.p[1]);
+        else if (p.k === 'segment') data.push(p.chord ? CHORD : SEGMENT, ...layers, p.a[0], p.a[1], p.b[0], p.b[1]);
+        else data.push(p.full ? CIRCLE : ARC, ...layers, p.c[0], p.c[1], p.r, p.start, p.end);
+      }
+    }
+  }
+  starts.push(data.length);
+  return {
+    ids,
+    itemEntity: Int32Array.from(itemEntity),
+    boxes: Float64Array.from(boxes),
+    starts: Int32Array.from(starts),
+    data: Float64Array.from(data),
+  };
+}
+
+/** A cell's snaps on the page: its pack, indexed by a Flatbush of its items' boxes in doubles. */
+export class CellSnaps {
+  private readonly tree: Flatbush | null;
+
+  constructor(readonly packed: PackedSnaps) {
+    const count = packed.itemEntity.length;
+    if (count === 0) {
+      this.tree = null;
+      return;
+    }
+    const tree = new Flatbush(count, 16, Float64Array);
+    const b = packed.boxes;
+    for (let i = 0; i < count; i++) tree.add(b[i * 4], b[i * 4 + 1], b[i * 4 + 2], b[i * 4 + 3]);
+    tree.finish();
+    this.tree = tree;
+  }
+
+  /** What it holds, in bytes: the pack, its index, and the ids at two bytes a character. */
+  get bytes(): number {
+    const { itemEntity, boxes, starts, data, ids } = this.packed;
+    const idBytes = ids.reduce((sum, id) => sum + id.length * 2, 0);
+    return itemEntity.byteLength + boxes.byteLength + starts.byteLength + data.byteLength + idBytes + (this.tree?.data.byteLength ?? 0);
+  }
+
+  /** The items within `radius` of the cursor, nearest box first, with what `hidden` hides left out. */
+  near(cursor: Vec2, radius: number, hidden?: LayerFilter): (SnapCandidate & { box: number })[] {
+    if (this.tree === null) return [];
+    const { ids, itemEntity, boxes, starts, data } = this.packed;
+    const found: (SnapCandidate & { box: number })[] = [];
+    for (const i of this.tree.neighbors(cursor[0], cursor[1], MAX_CANDIDATES, radius)) {
+      const primitives = decode(data, starts[i], starts[i + 1], hidden);
+      if (primitives.length === 0) continue;
+      const box = Math.hypot(
+        Math.max(boxes[i * 4] - cursor[0], 0, cursor[0] - boxes[i * 4 + 2]),
+        Math.max(boxes[i * 4 + 1] - cursor[1], 0, cursor[1] - boxes[i * 4 + 3]),
+      );
+      found.push({ box, item: { id: ids[itemEntity[i]], primitives } });
+    }
+    return found;
+  }
+}
+
+/**
+ * The page's cells' snaps while a measuring tool is armed (§5.24), by the cell's number in the worker's list: which to
+ * ask for, the snaps that came, and the snap among the cells a frame draws as vectors.
+ */
+export class SnapCellSet {
+  private readonly cells = new Map<number, CellSnaps>();
+  private readonly asked = new Set<number>();
+
+  /** The cells of `drawn` it neither holds nor has asked for, now asked for. */
+  ask(drawn: Iterable<number>): number[] {
+    const wanted: number[] = [];
+    for (const cell of drawn) {
+      if (this.cells.has(cell) || this.asked.has(cell)) continue;
+      this.asked.add(cell);
+      wanted.push(cell);
+    }
+    return wanted;
+  }
+
+  add(cell: number, packed: PackedSnaps): void {
+    this.asked.delete(cell);
+    this.cells.set(cell, new CellSnaps(packed));
+  }
+
+  /** A request failed: what had not come is asked for again. */
+  failed(): void {
+    this.asked.clear();
+  }
+
+  /** Keeps the snaps of the cells the view still holds, and lets go of the others. */
+  retain(held: (cell: number) => boolean): void {
+    for (const cell of [...this.cells.keys()]) if (!held(cell)) this.cells.delete(cell);
+  }
+
+  clear(): void {
+    this.cells.clear();
+    this.asked.clear();
+  }
+
+  /** What it holds, in bytes. */
+  get bytes(): number {
+    let bytes = 0;
+    for (const cell of this.cells.values()) bytes += cell.bytes;
+    return bytes;
+  }
+
+  /** The best snap among the cells of `drawn` it holds: where the view shows rasters, nothing snaps (D18). */
+  snap(cursor: Vec2, radius: number, options: SnapOptions, drawn: Iterable<number>, hidden?: LayerFilter): SnapResult | null {
+    const cells: CellSnaps[] = [];
+    for (const cell of drawn) {
+      const snaps = this.cells.get(cell);
+      if (snaps !== undefined) cells.push(snaps);
+    }
+    return snapCells(cells, cursor, radius, options, hidden);
+  }
+}
+
+/** The best snap among the cells near the cursor: their items pooled, nearest box first, into the one ranking. */
+export function snapCells(cells: Iterable<CellSnaps>, cursor: Vec2, radius: number, options: SnapOptions = {}, hidden?: LayerFilter): SnapResult | null {
+  const found: (SnapCandidate & { box: number })[] = [];
+  for (const cell of cells) for (const candidate of cell.near(cursor, radius, hidden)) found.push(candidate);
+  found.sort((a, b) => a.box - b.box);
+  return snapAmong(cursor, radius, options, found.slice(0, MAX_CANDIDATES));
+}
+
+function decode(data: Float64Array, from: number, to: number, hidden?: LayerFilter): Primitive[] {
+  const primitives: Primitive[] = [];
+  let i = from;
+  while (i < to) {
+    const tag = data[i];
+    const layer = data[i + 1];
+    const top = data[i + 2];
+    i += 3;
+    const keep = hidden === undefined || layer < 0 || !hidden(layer, top);
+    if (tag <= ENDPOINT) {
+      if (keep) primitives.push({ k: 'point', p: [data[i], data[i + 1]], kind: POINT_KINDS[tag] });
+      i += 2;
+    } else if (tag === SEGMENT || tag === CHORD) {
+      if (keep) {
+        const segment: Primitive = { k: 'segment', a: [data[i], data[i + 1]], b: [data[i + 2], data[i + 3]] };
+        primitives.push(tag === CHORD ? { ...segment, chord: true } : segment);
+      }
+      i += 4;
+    } else {
+      if (keep) primitives.push({ k: 'arc', c: [data[i], data[i + 1]], r: data[i + 2], start: data[i + 3], end: data[i + 4], full: tag === CIRCLE });
+      i += 5;
+    }
+  }
+  return primitives;
+}

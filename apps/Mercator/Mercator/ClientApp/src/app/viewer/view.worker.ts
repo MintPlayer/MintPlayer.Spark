@@ -18,6 +18,7 @@ import {
   type Tile,
   type ViewportView,
 } from '@mintplayer/mercator-render';
+import { EntityGeometry, packSnaps, type PackedSnaps } from '@mintplayer/mercator-snap';
 import type { DrawingIndex, OpenedLayout, ViewBatchStats, ViewRequest, ViewResponse } from './view.protocol';
 
 // The viewer's worker (D33, PRD §5.17, S17): see view.protocol.ts.
@@ -28,6 +29,8 @@ const BATCH_PRIMITIVES = 65_536;
 const RASTERS_AT_ONCE = 8;
 /** Block cells fetched at once while opening. */
 const FETCHES_AT_ONCE = 6;
+/** Cells whose snaps are drawn and sent together (§5.24): the nearest show before the rest. */
+const SNAP_CELLS_AT_ONCE = 8;
 
 const post = (message: ViewResponse, transfer: Transferable[] = []): void => postMessage(message, transfer);
 
@@ -317,6 +320,42 @@ async function viewportsOf(view: Opened, owner: string): Promise<ViewportView[]>
   return viewports;
 }
 
+/** The snaps' geometry, every layer drawn (§5.24): one per document the builder opens. */
+let snapGeometry: { document: unknown; geometry: EntityGeometry } | null = null;
+
+/**
+ * The object snaps of cells (§5.24), a few at a time: their records from the cache, loaded into the builder's document
+ * as a batch's are, and drawn through `EntityGeometry` into packs of doubles.
+ */
+async function loadSnaps(view: Opened, cells: number[]): Promise<void> {
+  for (let i = 0; i < cells.length; i += SNAP_CELLS_AT_ONCE) {
+    const batch = cells.slice(i, i + SNAP_CELLS_AT_ONCE);
+    const started = performance.now();
+    const bodies = await Promise.all(
+      batch.map((index) => {
+        const cell = view.cells[index];
+        return fetchBytes(
+          view.cache,
+          cacheName(view.key, view.generation, cell.name, cell.version),
+          `/api/mercator/drawings/${encodeURIComponent(view.key)}/cells/${view.generation}/${encodeURIComponent(cell.name)}`,
+          'application/gzip',
+        );
+      }),
+    );
+    const records = await Promise.all(bodies.map((body) => readCellRecords(body.bytes)));
+    const { document, entities } = view.builder.entities(records.map((cellRecords, j) => ({ key: view.cells[batch[j]].name, records: cellRecords })));
+    if (snapGeometry === null || snapGeometry.document !== document) snapGeometry = { document, geometry: new EntityGeometry(new DrawContext(document), 'all') };
+    const geometry = snapGeometry.geometry;
+    const packed = entities.map((list, j) => ({ cell: batch[j], snaps: packSnaps(geometry, list) }));
+    const transfer = packed.flatMap(({ snaps }) => buffersOfSnaps(snaps));
+    post({ type: 'snaps', cells: packed, ms: Math.round(performance.now() - started) }, transfer);
+  }
+}
+
+function buffersOfSnaps(snaps: PackedSnaps): ArrayBuffer[] {
+  return [snaps.itemEntity, snaps.boxes, snaps.starts, snaps.data].map((array) => array.buffer as ArrayBuffer);
+}
+
 function buffersOf(tile: Tile): ArrayBuffer[] {
   const buffers: ArrayBuffer[] = [];
   for (const value of Object.values(tile)) if (ArrayBuffer.isView(value)) buffers.push(value.buffer as ArrayBuffer);
@@ -366,6 +405,17 @@ addEventListener('message', async ({ data }: MessageEvent<ViewRequest>) => {
       await open(data.key, data.cache);
     } catch (error) {
       post({ type: 'failed', message: error instanceof Error ? error.message : String(error), fatal: true, throttled: false });
+    }
+    return;
+  }
+  if (data.type === 'snaps') {
+    if (current === null) return;
+    const view = current;
+    try {
+      await loadSnaps(view, data.cells.filter((cell) => cell >= 0 && cell < view.cells.length));
+    } catch (error) {
+      // The page asks again for what did not come.
+      post({ type: 'failed', message: error instanceof Error ? error.message : String(error), fatal: false, throttled: error instanceof HttpStatusError && error.status === 429 });
     }
     return;
   }

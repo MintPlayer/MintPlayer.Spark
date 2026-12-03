@@ -137,9 +137,19 @@ export class DrawContext {
     this.linetypes = new LinetypeTable(Object.fromEntries(document.lineTypes.entries().map((t) => [t.name, t.segments.map((s) => s.length)])));
   }
 
-  /** The layer's index, or -1 for none. */
+  /**
+   * The layer's index, or -1 for none. A layer the document gained after this context was made is indexed when first
+   * met, after the others, so its state still hides what it holds (§5.24).
+   */
   indexOf(layer: Layer | null): number {
-    return layer === null ? -1 : this.layerIndex.get(layer) ?? -1;
+    if (layer === null) return -1;
+    let index = this.layerIndex.get(layer);
+    if (index === undefined) {
+      index = this.layers.length;
+      this.layerIndex.set(layer, index);
+      this.layers.push(layer);
+    }
+    return index;
   }
 
   /** Whether a layer hides what is on it: off or frozen. */

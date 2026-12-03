@@ -1,6 +1,11 @@
 {
   "$schema": "../../../../schemas/translations.schema.json",
   "app": {
+    "bearing": {
+      "en": "Bearing",
+      "fr": "Gisement",
+      "nl": "Richtingshoek"
+    },
     "layerColour": {
       "en": "Colour",
       "fr": "Couleur",
@@ -31,6 +36,56 @@
       "fr": "Ces changements durent jusqu'à la fermeture du dessin.",
       "nl": "Wijzigingen hier gelden tot de tekening gesloten wordt."
     },
+    "measure": {
+      "en": "Measure",
+      "fr": "Mesurer",
+      "nl": "Meten"
+    },
+    "measureAngle": {
+      "en": "Angle",
+      "fr": "Angle",
+      "nl": "Hoek"
+    },
+    "measureArea": {
+      "en": "Area",
+      "fr": "Surface",
+      "nl": "Oppervlakte"
+    },
+    "measureDistance": {
+      "en": "Distance",
+      "fr": "Distance",
+      "nl": "Afstand"
+    },
+    "measureEnd": {
+      "en": "End",
+      "fr": "Terminer",
+      "nl": "Stoppen"
+    },
+    "measureHintAngle": {
+      "en": "Click the vertex, then a point on each arm.",
+      "fr": "Cliquez sur le sommet, puis sur un point de chaque côté.",
+      "nl": "Klik op het hoekpunt en daarna op een punt van elk been."
+    },
+    "measureHintArea": {
+      "en": "Click the corners; Enter or the first point closes the area.",
+      "fr": "Cliquez sur les sommets ; Entrée ou le premier point ferme la surface.",
+      "nl": "Klik op de hoekpunten; Enter of het eerste punt sluit de oppervlakte."
+    },
+    "measureHintDistance": {
+      "en": "Click two points.",
+      "fr": "Cliquez sur deux points.",
+      "nl": "Klik op twee punten."
+    },
+    "measureHintPoint": {
+      "en": "Click a point.",
+      "fr": "Cliquez sur un point.",
+      "nl": "Klik op een punt."
+    },
+    "measurePoint": {
+      "en": "Point",
+      "fr": "Point",
+      "nl": "Punt"
+    },
     "modelSpace": {
       "en": "Model",
       "fr": "Objet",
@@ -40,6 +95,66 @@
       "en": "Views",
       "fr": "Vues",
       "nl": "Aanzichten"
+    },
+    "objectSnaps": {
+      "en": "Object snaps",
+      "fr": "Accrochage aux objets",
+      "nl": "Objectsnaps"
+    },
+    "perimeter": {
+      "en": "Perimeter",
+      "fr": "Périmètre",
+      "nl": "Omtrek"
+    },
+    "snapCenter": {
+      "en": "Center",
+      "fr": "Centre",
+      "nl": "Centrum"
+    },
+    "snapEndpoint": {
+      "en": "Endpoint",
+      "fr": "Extrémité",
+      "nl": "Eindpunt"
+    },
+    "snapInsertion": {
+      "en": "Insertion",
+      "fr": "Insertion",
+      "nl": "Invoegpunt"
+    },
+    "snapIntersection": {
+      "en": "Intersection",
+      "fr": "Intersection",
+      "nl": "Snijpunt"
+    },
+    "snapMidpoint": {
+      "en": "Midpoint",
+      "fr": "Milieu",
+      "nl": "Middelpunt"
+    },
+    "snapNearest": {
+      "en": "Nearest",
+      "fr": "Proche",
+      "nl": "Dichtstbijzijnde"
+    },
+    "snapNode": {
+      "en": "Node",
+      "fr": "Nodal",
+      "nl": "Knooppunt"
+    },
+    "snapPerpendicular": {
+      "en": "Perpendicular",
+      "fr": "Perpendiculaire",
+      "nl": "Loodrecht"
+    },
+    "snapQuadrant": {
+      "en": "Quadrant",
+      "fr": "Quadrant",
+      "nl": "Kwadrant"
+    },
+    "snapTangent": {
+      "en": "Tangent",
+      "fr": "Tangente",
+      "nl": "Raakpunt"
     },
     "lead": {
       "en": "CAD for land surveyors, in the browser. Mercator is being built: drawings open in the editor from Stage 1.",

@@ -1,5 +1,6 @@
 import type { DrawingContent } from '@mintplayer/mercator-cad';
 import type { LayerState, LayoutTab, NamedView, PointSymbol, RasterCell, Tile, ViewportView } from '@mintplayer/mercator-render';
+import type { PackedSnaps } from '@mintplayer/mercator-snap';
 
 // The viewer's worker and its page (D33, PRD §5.17, S17). The worker fetches the drawing's index, its cells and its
 // rasters, keeps them in the cache, and draws the cells into scenes; the page plans each view, holds what it shows
@@ -33,7 +34,9 @@ export type ViewRequest =
   /** What the views lack, nearest first: the cells by their number in the worker's list, the rasters by `owner/cellKey`. */
   | { type: 'want'; cells: number[]; rasters: string[] }
   /** A layout's viewports, from all of its cells (§5.23). */
-  | { type: 'viewports'; owner: string };
+  | { type: 'viewports'; owner: string }
+  /** The object snaps of cells the view draws as vectors, while a measuring tool is armed (§5.24). */
+  | { type: 'snaps'; cells: number[] };
 
 /** What opening took, in milliseconds. */
 export interface ViewOpenStats {
@@ -83,6 +86,8 @@ export type ViewResponse =
   | { type: 'raster'; key: string; image: ImageBitmap; layer: ImageBitmap; cached: boolean; ms: number }
   /** A layout's viewports that show model space (§5.23). */
   | { type: 'viewports'; owner: string; viewports: ViewportView[] }
+  /** Cells' object snaps, packed in doubles (§5.24), and what drawing them took. */
+  | { type: 'snaps'; cells: { cell: number; snaps: PackedSnaps }[]; ms: number }
   /**
    * `fatal` when the drawing could not be opened; otherwise a batch failed, and the page asks again. `throttled` when the
    * server answered 429: the page waits, and does not count it as a failure.

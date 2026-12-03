@@ -1,4 +1,21 @@
-<canvas #canvas data-viewer-canvas [class.windowing]="windowArmed()"></canvas>
+<canvas #canvas data-viewer-canvas [class.windowing]="windowArmed()" [class.measuring]="measureKind() !== null"></canvas>
+@if (overlay(); as o) {
+  <!-- Measuring (§5.24): the rubber band, the points picked, and the object snap's marker with its name. -->
+  <svg class="measure-overlay" data-viewer-measure-overlay>
+    @if (o.closed) {
+      <polygon class="band" [attr.points]="o.band" />
+    } @else {
+      <polyline class="band" [attr.points]="o.band" />
+    }
+    @for (p of o.points; track $index) {
+      <circle class="picked" [attr.cx]="p[0]" [attr.cy]="p[1]" r="3" />
+    }
+    @if (o.marker; as m) {
+      <path class="marker" [attr.d]="m.d" [attr.transform]="'translate(' + m.x + ' ' + m.y + ')'" [attr.data-snap]="m.kind" />
+      <text class="marker-name" [attr.x]="m.x + 12" [attr.y]="m.y - 12">{{ snapLabels[m.kind] | t }}</text>
+    }
+  </svg>
+}
 @if (windowRectangle(); as r) {
   <div
     class="zoom-window"
@@ -44,9 +61,52 @@
         <spark-icon name="layers" />
         {{ 'app.layers' | t }}
       </button>
+      <button type="button" [color]="colors.secondary" data-viewer-measure>
+        <spark-icon name="rulers" />
+        {{ 'app.measure' | t }}
+        <bs-dropdown-menu *bsDropdown (itemSelect)="measure($event.value)">
+          @for (kind of measureKinds; track kind) {
+            <bs-dropdown-item [value]="kind" [attr.data-measure-tool]="kind">{{ measureLabels[kind] | t }}</bs-dropdown-item>
+          }
+        </bs-dropdown-menu>
+      </button>
+      @if (measureKind() !== null) {
+        <bs-toggle-button color="outline-light" name="object-snaps" title="F3" [checked]="snapping()" (checkedChange)="setSnapping($event === true)" data-viewer-snaps>
+          <spark-icon name="magnet" />
+          {{ 'app.objectSnaps' | t }}
+        </bs-toggle-button>
+      }
     }
   }
 </div>
+@if (measureKind(); as kind) {
+  <!-- The measuring tool's readout (§5.24): its live result, each value with its unit (D10). -->
+  <bs-card class="measure-readout" data-bs-theme="dark" data-viewer-readout [attr.data-measure]="kind">
+    <bs-card-body>
+      <div class="measure-head">
+        <strong>{{ measureLabels[kind] | t }}</strong>
+        <button type="button" [color]="colors.secondary" (click)="endMeasure()" data-viewer-measure-end>{{ 'app.measureEnd' | t }}</button>
+      </div>
+      <div class="measure-hint">{{ measureHints[kind] | t }}</div>
+      @for (row of readout(); track row.label) {
+        <div class="readout-row" [attr.data-readout]="row.label">
+          <span>{{ row.translate ? (row.name | t) : row.name }}</span>
+          <span class="readout-value">{{ row.value }}</span>
+        </div>
+      }
+      @if (kind === 'distance' || kind === 'angle') {
+        <button type="button" [color]="colors.secondary" data-viewer-angle-unit>
+          {{ angleUnitLabel() }}
+          <bs-dropdown-menu *bsDropdown (itemSelect)="setAngleUnit($event.value)">
+            @for (unit of angleUnits; track unit.unit) {
+              <bs-dropdown-item [value]="unit.unit" [attr.data-angle-unit]="unit.unit">{{ unit.label }}</bs-dropdown-item>
+            }
+          </bs-dropdown-menu>
+        </button>
+      }
+    </bs-card-body>
+  </bs-card>
+}
 @if (state() === 'ready' && layouts().length > 1) {
   <!-- The layouts' tabs (§5.23), at the bottom as AutoCAD has them: model space, then the paper layouts. -->
   <bs-tab-control

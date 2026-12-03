@@ -52,15 +52,22 @@ export interface SnapResult {
  * rounds by up to 1.6 cm, so every query box grows by this much to keep the rounding from losing a candidate.
  */
 const FLOAT32_SLACK = 0.05;
-/** How many index items a snap query considers, nearest first, and how many of them it intersects pairwise. */
-const MAX_ITEMS = 48;
+/**
+ * How many index items within the aperture a snap query takes, nearest box first; then `snapAmong` ranks them by their
+ * geometry, and intersects the nearest pairwise. A box is a poor rank: around a survey point, 59 of 65 boxes held the
+ * cursor (long lines, big polylines), and a cap of 48 by box left out the line ending there (§5.24, Defects).
+ */
+export const MAX_CANDIDATES = 256;
 const MAX_INTERSECTING = 16;
 /** A centre snap is offered from the curve, as in AutoCAD, but ranks behind a real point at the same distance. */
 const CENTER_PENALTY = 0.5;
 
-interface Candidate {
+/** An index item near the cursor: its entity's id and its primitives. */
+export interface SnapCandidate {
   item: { id: string; primitives: Primitive[] };
 }
+
+type Candidate = SnapCandidate;
 
 /**
  * Object snaps and picking over a whole drawing (D18, S2). A static Flatbush index holds the drawing as it was opened;
@@ -119,92 +126,8 @@ export class SnapIndex {
    * The radius is in drawing units: the caller converts its pixel tolerance (Iconic D18) at the current zoom.
    */
   snap(cursor: Vec2, radius: number, options: SnapOptions = {}): SnapResult | null {
-    const kinds = options.kinds ?? ALL_SNAPS;
-    const candidates = this.near(cursor, radius);
-    let best: SnapResult | null = null;
-    let bestScore = Infinity;
-    let nearest: SnapResult | null = null;
-    const offer = (kind: SnapKind, point: Vec2, ids: string[], penalty = 0, measured?: number) => {
-      if (!kinds.has(kind)) return;
-      const d = measured ?? distance(cursor, point);
-      if (d > radius) return;
-      if (kind === 'nearest') {
-        if (!nearest || d < nearest.distance) nearest = { kind, point, ids, distance: d };
-        return;
-      }
-      if (d + penalty < bestScore) {
-        bestScore = d + penalty;
-        best = { kind, point, ids, distance: distance(cursor, point) };
-      }
-    };
-
-    for (const { item } of candidates) {
-      const ids = [item.id];
-      for (const p of item.primitives) {
-        if (p.k === 'point') {
-          offer(p.kind, p.p, ids);
-          continue;
-        }
-        if (p.k === 'segment') {
-          // A chord's ends and middle are not the curve's.
-          if (!p.chord) {
-            offer('endpoint', p.a, ids);
-            offer('endpoint', p.b, ids);
-            offer('midpoint', [(p.a[0] + p.b[0]) / 2, (p.a[1] + p.b[1]) / 2], ids);
-          }
-          offer('nearest', closestOnSegment(cursor, p.a, p.b), ids);
-          if (options.from) {
-            const foot = projectOnLine(options.from, p.a, p.b);
-            if (distance(closestOnSegment(foot, p.a, p.b), foot) < 1e-9) offer('perpendicular', foot, ids);
-          }
-          continue;
-        }
-        // An arc or a circle.
-        const toCurve = Math.abs(distance(cursor, p.c) - p.r);
-        const onArc = (angle: number) => p.full || angleOnArc(angle, p.start, p.end);
-        if (!p.full) {
-          offer('endpoint', polar(p.c, p.start, p.r), ids);
-          offer('endpoint', polar(p.c, p.end, p.r), ids);
-          offer('midpoint', polar(p.c, arcMiddle(p.start, p.end), p.r), ids);
-        }
-        if (onArc(angleOf(sub(cursor, p.c)))) {
-          offer('center', p.c, ids, CENTER_PENALTY * radius, Math.min(toCurve, distance(cursor, p.c)));
-          offer('nearest', polar(p.c, angleOf(sub(cursor, p.c)), p.r), ids);
-        }
-        for (let q = 0; q < 4; q++) if (onArc((q * Math.PI) / 2)) offer('quadrant', polar(p.c, (q * Math.PI) / 2, p.r), ids);
-        if (options.from) {
-          const toFrom = sub(options.from, p.c);
-          const d = Math.hypot(toFrom[0], toFrom[1]);
-          const a = angleOf(toFrom);
-          for (const angle of [a, a + Math.PI]) if (onArc(angle)) offer('perpendicular', polar(p.c, angle, p.r), ids);
-          if (d > p.r) {
-            const beta = Math.acos(p.r / d);
-            for (const angle of [a + beta, a - beta]) if (onArc(angle)) offer('tangent', polar(p.c, angle, p.r), ids);
-          }
-        }
-      }
-    }
-
-    if (kinds.has('intersection')) {
-      const near = candidates.slice(0, MAX_INTERSECTING);
-      for (let i = 0; i < near.length; i++) {
-        for (let j = i; j < near.length; j++) {
-          const a = near[i].item;
-          const b = near[j].item;
-          for (let s = 0; s < a.primitives.length; s++) {
-            // Within one item, only different primitives: consecutive segments meet at their shared vertex, which is
-            // an endpoint already.
-            for (let t = i === j ? s + 2 : 0; t < b.primitives.length; t++) {
-              for (const point of intersect(a.primitives[s], b.primitives[t])) offer('intersection', point, i === j ? [a.id] : [a.id, b.id]);
-            }
-          }
-        }
-      }
-    }
-
-    return best ?? nearest;
+    return snapAmong(cursor, radius, options, this.near(cursor, radius));
   }
-
   /** The entity closest to the cursor within `tolerance`, for selection. */
   pick(cursor: Vec2, tolerance: number): string | null {
     let bestId: string | null = null;
@@ -258,13 +181,13 @@ export class SnapIndex {
     this.tree = tree;
   }
 
-  /** The index items within `radius` of the cursor, nearest box first, at most MAX_ITEMS. */
+  /** The index items within `radius` of the cursor, nearest box first, at most MAX_CANDIDATES. */
   private near(cursor: Vec2, radius: number): Candidate[] {
     const found: { box: number; item: Candidate['item'] }[] = [];
     if (this.tree) {
       const keep = this.stale.size === 0 ? undefined : (i: number) => !this.stale.has(this.ids[this.itemEntity[i]]);
       // Flatbush measures box distance from a point; the Float32 boxes are padded by the slack.
-      for (const i of this.tree.neighbors(cursor[0], cursor[1], MAX_ITEMS, radius + FLOAT32_SLACK, keep)) {
+      for (const i of this.tree.neighbors(cursor[0], cursor[1], MAX_CANDIDATES, radius + FLOAT32_SLACK, keep)) {
         const entity = this.entities[this.itemEntity[i]];
         const b = this.itemBoxes.subarray(i * 4, i * 4 + 4);
         const box: Box = [b[0], b[1], b[2], b[3]];
@@ -278,11 +201,132 @@ export class SnapIndex {
       }
     }
     found.sort((a, b) => a.box - b.box);
-    return found.slice(0, MAX_ITEMS);
+    return found.slice(0, MAX_CANDIDATES);
   }
 }
 
-function boxDistance(cursor: Vec2, box: readonly [number, number, number, number]): number {
+/**
+ * The best object snap within `radius` of the cursor among index items: the closest point snap, else the nearest point
+ * on an entity. The items rank by how near their geometry comes, not their boxes; those that come no nearer than
+ * `radius` offer nothing. The ranking of every index (D18): the whole drawing's (`SnapIndex`) and the viewer's cells'
+ * (`snapCells`, §5.24).
+ */
+export function snapAmong(cursor: Vec2, radius: number, options: SnapOptions, near: readonly SnapCandidate[]): SnapResult | null {
+  const candidates = near
+    .map((candidate) => ({ item: candidate.item, reach: reach(cursor, candidate.item.primitives) }))
+    .filter((candidate) => candidate.reach <= radius)
+    .sort((a, b) => a.reach - b.reach);
+  const kinds = options.kinds ?? ALL_SNAPS;
+  let best: SnapResult | null = null;
+  let bestScore = Infinity;
+  let nearest: SnapResult | null = null;
+  const offer = (kind: SnapKind, point: Vec2, ids: string[], penalty = 0, measured?: number) => {
+    if (!kinds.has(kind)) return;
+    const d = measured ?? distance(cursor, point);
+    if (d > radius) return;
+    if (kind === 'nearest') {
+      if (!nearest || d < nearest.distance) nearest = { kind, point, ids, distance: d };
+      return;
+    }
+    if (d + penalty < bestScore) {
+      bestScore = d + penalty;
+      best = { kind, point, ids, distance: distance(cursor, point) };
+    }
+  };
+
+  for (const { item } of candidates) {
+    const ids = [item.id];
+    for (const p of item.primitives) {
+      if (p.k === 'point') {
+        offer(p.kind, p.p, ids);
+        continue;
+      }
+      if (p.k === 'segment') {
+        // A chord's ends and middle are not the curve's.
+        if (!p.chord) {
+          offer('endpoint', p.a, ids);
+          offer('endpoint', p.b, ids);
+          offer('midpoint', [(p.a[0] + p.b[0]) / 2, (p.a[1] + p.b[1]) / 2], ids);
+        }
+        offer('nearest', closestOnSegment(cursor, p.a, p.b), ids);
+        if (options.from) {
+          const foot = projectOnLine(options.from, p.a, p.b);
+          if (distance(closestOnSegment(foot, p.a, p.b), foot) < 1e-9) offer('perpendicular', foot, ids);
+        }
+        continue;
+      }
+      // An arc or a circle.
+      const toCurve = Math.abs(distance(cursor, p.c) - p.r);
+      const onArc = (angle: number) => p.full || angleOnArc(angle, p.start, p.end);
+      if (!p.full) {
+        offer('endpoint', polar(p.c, p.start, p.r), ids);
+        offer('endpoint', polar(p.c, p.end, p.r), ids);
+        offer('midpoint', polar(p.c, arcMiddle(p.start, p.end), p.r), ids);
+      }
+      if (onArc(angleOf(sub(cursor, p.c)))) {
+        offer('center', p.c, ids, CENTER_PENALTY * radius, Math.min(toCurve, distance(cursor, p.c)));
+        offer('nearest', polar(p.c, angleOf(sub(cursor, p.c)), p.r), ids);
+      }
+      for (let q = 0; q < 4; q++) if (onArc((q * Math.PI) / 2)) offer('quadrant', polar(p.c, (q * Math.PI) / 2, p.r), ids);
+      if (options.from) {
+        const toFrom = sub(options.from, p.c);
+        const d = Math.hypot(toFrom[0], toFrom[1]);
+        const a = angleOf(toFrom);
+        for (const angle of [a, a + Math.PI]) if (onArc(angle)) offer('perpendicular', polar(p.c, angle, p.r), ids);
+        if (d > p.r) {
+          const beta = Math.acos(p.r / d);
+          for (const angle of [a + beta, a - beta]) if (onArc(angle)) offer('tangent', polar(p.c, angle, p.r), ids);
+        }
+      }
+    }
+  }
+
+  if (kinds.has('intersection')) {
+    const near = candidates.slice(0, MAX_INTERSECTING);
+    for (let i = 0; i < near.length; i++) {
+      for (let j = i; j < near.length; j++) {
+        const a = near[i].item;
+        const b = near[j].item;
+        for (let s = 0; s < a.primitives.length; s++) {
+          // Within one item, only different primitives: consecutive segments meet at their shared vertex, which is an
+          // endpoint already.
+          for (let t = i === j ? s + 2 : 0; t < b.primitives.length; t++) {
+            for (const point of intersect(a.primitives[s], b.primitives[t])) offer('intersection', point, i === j ? [a.id] : [a.id, b.id]);
+          }
+        }
+      }
+    }
+  }
+
+  return best ?? nearest;
+}
+
+/**
+ * How near an item's geometry comes to the cursor: its points, its segments, its curves, and a curve's centre (which
+ * snaps too). Every snap an item offers lies on its geometry or at a centre, so an item no nearer than the aperture
+ * offers none.
+ */
+function reach(cursor: Vec2, primitives: readonly Primitive[]): number {
+  let best = Infinity;
+  for (const p of primitives) {
+    let d: number;
+    if (p.k === 'point') d = distance(cursor, p.p);
+    else if (p.k === 'segment') d = distance(cursor, closestOnSegment(cursor, p.a, p.b));
+    else {
+      const toCentre = distance(cursor, p.c);
+      const onCurve =
+        p.full || angleOnArc(angleOf(sub(cursor, p.c)), p.start, p.end)
+          ? Math.abs(toCentre - p.r)
+          : Math.min(distance(cursor, polar(p.c, p.start, p.r)), distance(cursor, polar(p.c, p.end, p.r)));
+      d = Math.min(onCurve, toCentre);
+    }
+    if (d < best) best = d;
+  }
+  return best;
+}
+
+/** How far the cursor is from a box: 0 inside it. */
+export function boxDistance(cursor: Vec2, box: readonly [number, number, number, number]): number {
   return Math.hypot(Math.max(box[0] - cursor[0], 0, cursor[0] - box[2]), Math.max(box[1] - cursor[1], 0, cursor[1] - box[3]));
 }
 

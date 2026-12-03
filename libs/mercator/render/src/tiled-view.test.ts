@@ -152,8 +152,10 @@ describe('a tiled view (D33, PRD §5.17)', () => {
     view.rasterLoaded(cellKey(at(11, 0, 0)), 100);
     view.cellLoaded(5, 100);
     view.cellLoaded(4, 100);
-    const { frame, missingRasters } = view.frame(planView(view.index, southWest));
+    const { frame, missingRasters, drawnCells } = view.frame(planView(view.index, southWest));
     expect(frame.vectors.sets).toEqual([`6DAA45/${cellSetKey(5)}`, `6DAA45/${cellSetKey(4)}`]);
+    // The cells it draws as vectors, by their number: what the page asks snaps for (§5.24).
+    expect(drawnCells).toEqual([5, 4]);
     expect(frame.rasters.map((r) => r.key)).toEqual([`6DAA45/${cellKey(at(11, 0, 0))}`, `6DAA45/${cellKey(at(11, 0, 0))}`]);
     // The worker's names stay its own.
     expect(missingRasters.every((key) => !key.startsWith('6DAA45/'))).toBe(true);

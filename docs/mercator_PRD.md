@@ -3298,6 +3298,116 @@ space alone.
 - Paper space's held cells are few, but model space's grow with each layout's viewports: 15.1 MB of vertex data after
   the DWG's 8 layouts, within the 256 MB budget, which evicts as for one view.
 
+### 5.24 Measuring and object snaps (Stage 1, built 2026-12-03)
+
+Distance, area, angle, point coordinates and the inverse, on object snaps: endpoint, midpoint, centre, node,
+quadrant, intersection, perpendicular, tangent, nearest, and insertion (§6, Stage 1). Stage 0 built the snapping
+(`SnapIndex`, S2, §5.1) over a whole loaded document. Since D33 the page holds no entities, only the GPU's tiles: Float32
+offsets, with no entity, no chord flag and no insertion point. D18 as revised: one index per loaded cell, snapping where
+the view shows vectors.
+
+**Decided (mine):**
+- **Snaps are built in the worker, on demand, while a measuring tool is armed.**
+  - The page asks for the snaps of the cells its frame draws as vectors.
+  - The worker loads those cells into its builder's document, from its cache, and draws each cell's entities through
+    `EntityGeometry`, every layer included.
+  - It packs each cell's primitives in doubles, D10's precision, each with its own and its top-level layer.
+  - Built with every scene instead, a viewer who never measures would pay for them: a second drawing pass per batch, and
+    their memory.
+  - The page keeps a cell's snaps while the tool is armed and the cell is held. Disarming drops them all.
+- **The page filters by the session's layer state**, as the GPU hides (§5.21): a primitive whose own layer is off or
+  frozen, or whose top-level layer is frozen, does not snap.
+- **One scorer.** `SnapIndex.snap`'s ranking becomes `snapAmong(cursor, radius, options, candidates)`, which the
+  Stage 0 index and the cells' snaps both call. The cells' candidates are pooled first, nearest box first, so an
+  intersection of two entities in different cells is found.
+- **Where the view shows rasters, nothing snaps** (D18): the cursor gives a free point, and zooming in gives snaps.
+- **The aperture is 10 CSS pixels,** AutoCAD's APERTURE default. Every snap runs; a button (and F3) turns them off.
+- **The marker is AutoCAD's glyph for each kind,** in an SVG overlay over the canvas, with the kind's name beside it.
+- **The tools, from a Measure menu:**
+  - **Distance:** two points. The readout gives the distance, ΔX, ΔY and the bearing. That is the inverse (COGO), so
+    the inverse is this tool, not a fifth one.
+  - **Area:** points until Enter, or a click on the first point. It gives the area and the perimeter, the polygon closed.
+  - **Angle:** the vertex, then a point on each arm. It gives the angle from the first arm to the second, at most
+    a half turn.
+  - **Point:** one point. It gives X (east) and Y (north).
+  - A click picks a point, at the snap when there is one. A drag still pans, and the wheel zooms. Escape ends the tool,
+    and a second click on the same menu item starts it again.
+- **Units (D10):** metres, to 3 decimals; areas in m², to 2 decimals. Angles in gon by default, as a bearing from north;
+  degrees and DMS are the other choices. The unit is always shown with the value. Until the regional pack comes with the
+  CRS display (the next item), the default is the Belgian one: every kept drawing is in Belgian Lambert. Grid and ground
+  distances side by side come with the CRS, which gives the scale factor.
+- **The arithmetic is framework-free** (`libs/mercator/core`, `measure.ts`): the page only picks points and shows the
+  result.
+- **Paper tabs measure paper space;** measuring through a viewport waits for the editor. Changing tabs ends the tool,
+  so its snaps are always the open layout's.
+- **Snaps rank by their geometry, not their boxes** (added after the browser check, below). An index query takes the
+  items whose boxes are within the aperture, at most 256, nearest box first. `snapAmong` then measures how near each
+  item's geometry comes (its points, segments, curves and a curve's centre), drops those beyond the aperture, and ranks
+  the rest by it. Intersections are tried among the nearest 16.
+- **Picking:** a click within 4 CSS pixels of where it pressed picks; further, it was a drag, and panned. A second
+  pointer makes it a pinch, which picks nothing. A double click no longer zooms to the extents while a tool is armed.
+  The tool has an End button besides Escape, for touch.
+- **A zero distance shows no bearing** ("–"): with the cursor on the first point, `atan2` of signed zeros reads 0g or
+  200g.
+
+**Built:**
+- **Core** (`measure.ts`): `inverse`, `polygonMeasure`, `angleAt`, the `Measurement` (its points, `add`, `finish`, the
+  live `result(cursor)`), and `measureReadout(result, unit)`: the rows with their units (gon and degrees to 4 decimals,
+  DMS seconds to 1).
+- **Snap:**
+  - `snapAmong`, the one ranking; `EntityGeometry(context, 'all')` keeps each primitive's own and top-level layer.
+  - `packSnaps` packs a cell's primitives in doubles with their layers; `CellSnaps` indexes a pack (Flatbush in
+    doubles).
+  - `snapCells` pools the cells; `layerFilter(states)` hides as the GPU does.
+  - `SnapCellSet` on the page: what to ask for, what to keep, the snap among the drawn cells.
+  - `MeasureTool`: the cursor (snapped, or closing an area on its first point), the picks, the rubber band.
+  - `SNAP_GLYPHS`: AutoCAD's markers as SVG paths.
+- **Render:**
+  - `attachPointPicker` and `worldAt`/`cssAt`.
+  - `TiledViewFrame.drawnCells`, and `CellSceneBuilder.entities(cells)`, which the worker draws snaps from.
+  - `DrawContext.indexOf` indexes a layer the document gained after the context was made, so that layer's state
+    still hides its entities. A Stage 0 test had failed on HEAD for this, with an off layer added after the context.
+- **Worker:** a `snaps` request, 8 cells a batch, from the cache through its builder's document.
+- **Viewer:**
+  - The Measure menu, the Object snaps toggle (and F3), the SVG overlay with the marker and its name, and the readout
+    card with its angle unit (gon, deg, DMS).
+  - 23 translation keys; the `rulers` and `magnet` icons.
+
+**Checked** (in the browser on the kept DWG, real mouse events, numbers only):
+- **Distance:** 1 px from a 3.280 m segment's end and then from its other end, the readout said 3.280 m. The
+  markers were Intersection at the first end (another line crosses there) and Endpoint, the segment's, at the second.
+- **Picking and snaps:**
+  - A 60 px drag panned and picked nothing.
+  - F3 removed the marker and brought it back.
+  - With the segment's layer off, the segment did not snap.
+- **Units and area:**
+  - The unit menu turned the bearing to degrees.
+  - Three picks and Enter closed an area of 2.26 m², the shoelace of the picked points, drawn as a polygon.
+- **Ending and paper:**
+  - Escape ended the tool: no overlay, no readout, 0 bytes of snaps.
+  - In a paper tab, Point gave X and Y, and snapped among that layout's cells only.
+  - Going back to model space ended the tool.
+- **Cost:**
+  - Zoomed in to vectors, 19 cells were drawn. Their snaps (9.1 MB) came in batches of up to 8, 8–174 ms each in
+    the worker, all within 275 ms of the frame.
+  - At the extents, 2 small cells were vectors; the rest were rasters, and do not snap.
+- **Console:** no errors, no warnings.
+
+**Defects found:**
+- **3 px from a line's end, the marker said Nearest.** The aperture held 65 index items, and 59 of their boxes held
+  the cursor: long lines and big polylines. The cap of 48, by box distance, left the line out (it ranked 61st).
+  - Stage 0's `SnapIndex` had the same cap, so it had the same defect.
+  - Fixed by the ranking above, with a red test first: 80 long diagonals around the cursor, and a short line's end
+    0.05 from it.
+
+**Open:**
+- **Snap kinds seen in the probe:** endpoint, intersection, perpendicular and nearest. The unit tests cover centre,
+  quadrant, node, tangent, insertion and midpoint; neither kept drawing was searched for them.
+- **The snaps take about as much as the vertex data of the same cells** (9.1 MB for 19 dense cells). They are held
+  only while a tool is armed, and only for the cells the view holds. No separate budget yet.
+- **Touch:** the picker works with one finger, but no hover means no rubber band until the point is placed. The loupe
+  (D5) comes with touch navigation.
+
 
 
 

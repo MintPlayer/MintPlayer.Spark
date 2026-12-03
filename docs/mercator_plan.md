@@ -941,10 +941,21 @@ on master: #730 (Stage 0), then #732 (Stage 1); a later stage joins it on top (P
     No model pixel outside a viewport; every layer frozen in a viewport leaves its paper-space pixels alone.
   - Found in the browser: a tab reported itself complete before its first frame (fixed: opening a tab clears
     `complete`); the DXF's layouts keep no block (fixed: the block record's `layoutHandle` names it).
+- **2026-12-03, measuring and object snaps (PRD §5.24):** Distance (the inverse), Area, Angle and Point, on the
+  object snaps of the cells the view draws as vectors.
+  - Tests: core 12, snap 22, render's new and touched files 42, all green; each new test red first.
+  - In the browser on the DWG, with real mouse events: a segment measured end to end reads 3.280 m, its length;
+    a drag pans and picks nothing; F3 drops the marker and brings it back; with the segment's layer off it no longer
+    snaps; the area of three picks reads 2.26 m², the shoelace of the points; a paper tab measures its own cells;
+    Escape and a tab change let go of the snaps (9.1 MB for 19 cells, 0 after). No console errors or warnings.
+  - The snaps of 18 cells came in 5 batches of up to 8, 8–174 ms each in the worker, all within 275 ms of the frame.
+  - Found in the browser: 3 px from a line's end the marker said Nearest. 59 of the 65 boxes in the aperture held the
+    cursor, and the cap of 48 by box left the line out. Snaps now rank by their geometry (red test first).
 - **NEXT:**
   - Me: the rest of Stage 1, in the plan's order: ~~point symbols~~, ~~the frame gate~~, ~~the lab routes in dev
-    builds only~~, ~~the layers panel~~, ~~navigation and named views~~, ~~model space and layouts~~ (all done), then
-    measuring tools and object snaps. The drawing list's upload comes with the drawing list (Stage 1, below).
+    builds only~~, ~~the layers panel~~, ~~navigation and named views~~, ~~model space and layouts~~, ~~measuring
+    tools and object snaps~~ (all done), then the CRS display and the live coordinate readout (D20). The drawing
+    list's upload comes with the drawing list (Stage 1, below).
   - The owner: S13 and S14 on a phone, when they're ready.
 
 - **NEXT (2026-12-02, before D33):**
@@ -1279,7 +1290,22 @@ on master: #730 (Stage 0), then #732 (Stage 1); a later stage joins it on top (P
       layout's, model space through each viewport, each tab's view kept.
     - [x] Checked in the browser on the DWG's 8 paper layouts and the DXF's 2 empty ones.
     - [ ] A viewport that freezes layers, in a real drawing: neither kept drawing has one (forced in the browser).
-- [ ] Measuring tools and object snaps.
+- [x] Measuring tools and object snaps (PRD §5.24). Built 2026-12-03.
+  - [x] `measure.ts` in core: the inverse, a polygon's area and perimeter, the angle at a vertex, the `Measurement`,
+    and `measureReadout` (D10's units); test first (12 tests).
+  - [x] Snap: `snapAmong` shared by `SnapIndex` and the cells; `EntityGeometry` keeps each primitive's layers;
+    `packSnaps` and `CellSnaps`; `snapCells` pools the cells; `SnapCellSet` (what to ask, what to keep);
+    `MeasureTool` (the cursor, the picks, the rubber band); `SNAP_GLYPHS`. Test first.
+  - [x] Snaps rank by their geometry's distance, not their boxes' (found in the browser, red test first).
+  - [x] Render: `attachPointPicker` (a click picks, a drag pans), `worldAt`/`cssAt`, `TiledViewFrame.drawnCells`,
+    `CellSceneBuilder.entities`; test first.
+  - [x] The worker: a `snaps` request, from its builder's document, 8 cells a batch.
+  - [x] The viewer: the Measure menu, the snap toggle (and F3), the marker and the rubber band in an SVG overlay, the
+    readout with its angle unit, Escape and Enter, the End button.
+  - [x] Checked in the browser on the DWG: each tool, the endpoint, intersection and perpendicular snaps, F3, the
+    layer filter, a paper tab, Escape.
+  - [ ] Every snap kind on a real drawing: the probe met endpoint, intersection, perpendicular and nearest; the unit
+    tests cover the rest (centre, quadrant, node, tangent, insertion, midpoint).
 - [ ] CRS display and live coordinate readout (D20).
 - [ ] Drawing list, upload, quotas, the cache of cells and rasters; only the owner opens a drawing (D26, D33).
 - [x] ~~S3 carry-over: the load time from IndexedDB (target under 5 s on desktop), and a 1M-entity replace through the

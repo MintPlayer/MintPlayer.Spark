@@ -28,9 +28,26 @@ export interface GestureCanvas {
   getBoundingClientRect(): { left: number; top: number };
   setPointerCapture(pointerId: number): void;
   addEventListener(type: 'wheel', listener: (e: WheelLike) => void, options?: { passive: boolean }): void;
-  addEventListener(type: 'pointerdown' | 'pointermove' | 'pointerup' | 'pointercancel', listener: (e: PointerLike) => void): void;
+  addEventListener(type: 'pointerdown' | 'pointermove' | 'pointerup' | 'pointercancel' | 'pointerleave', listener: (e: PointerLike) => void): void;
   removeEventListener(type: 'wheel', listener: (e: WheelLike) => void): void;
-  removeEventListener(type: 'pointerdown' | 'pointermove' | 'pointerup' | 'pointercancel', listener: (e: PointerLike) => void): void;
+  removeEventListener(type: 'pointerdown' | 'pointermove' | 'pointerup' | 'pointercancel' | 'pointerleave', listener: (e: PointerLike) => void): void;
+}
+
+/** A canvas's size in device pixels: what turns its CSS pixels into the drawing's coordinates. */
+type CanvasSize = Pick<GestureCanvas, 'width' | 'height'>;
+
+const pixelRatio = (): number => (globalThis as { devicePixelRatio?: number }).devicePixelRatio ?? 1;
+
+/** The drawing's point under a CSS pixel of the canvas, from its top left. */
+export function worldAt(view: View, canvas: CanvasSize, css: readonly [number, number]): [number, number] {
+  const ratio = pixelRatio();
+  return [view.x + (css[0] * ratio - canvas.width / 2) * view.pixel, view.y - (css[1] * ratio - canvas.height / 2) * view.pixel];
+}
+
+/** Where a point of the drawing is on the canvas, in CSS pixels from its top left. */
+export function cssAt(view: View, canvas: CanvasSize, world: readonly [number, number]): [number, number] {
+  const ratio = pixelRatio();
+  return [((world[0] - view.x) / view.pixel + canvas.width / 2) / ratio, ((view.y - world[1]) / view.pixel + canvas.height / 2) / ratio];
 }
 
 export interface GestureOptions {
@@ -102,6 +119,75 @@ export function attachViewGestures(canvas: GestureCanvas, holder: ViewHolder, ch
     canvas.removeEventListener('pointermove', move);
     canvas.removeEventListener('pointerup', up);
     canvas.removeEventListener('pointercancel', up);
+  };
+}
+
+/** A point on the canvas: in CSS pixels from its top left, and in the drawing. */
+export interface PickedPoint {
+  css: [number, number];
+  world: [number, number];
+}
+
+export interface PointPickerCallbacks {
+  /** A click: one pointer, pressed and released within `PICK_SLOP`. */
+  pick(point: PickedPoint): void;
+  /** The cursor at every move, in the view as that move left it; null once it leaves the canvas. */
+  hover(point: PickedPoint | null): void;
+}
+
+/** A press that moves further than this, in CSS pixels, is a drag: it pans, and picks nothing (§5.24). */
+export const PICK_SLOP = 4;
+
+/**
+ * Picks points on a canvas for the measuring tools (PRD §5.24), beside the view gestures: a click picks, while a drag
+ * still pans, a pinch zooms, and the wheel zooms. Attach it after the gestures, so a move reads the view the move left.
+ * Returns what takes it off again.
+ */
+export function attachPointPicker(canvas: GestureCanvas, holder: ViewHolder, callbacks: PointPickerCallbacks): () => void {
+  const pressed = new Map<number, { x: number; y: number; far: boolean }>();
+  // A press is a click while it is the only one, from its start to its end.
+  let pinched = false;
+  const at = (e: PointerLike): PickedPoint => {
+    const rect = canvas.getBoundingClientRect();
+    const css: [number, number] = [e.clientX - rect.left, e.clientY - rect.top];
+    return { css, world: worldAt(holder.getView(), canvas, css) };
+  };
+  const down = (e: PointerLike): void => {
+    const { css } = at(e);
+    pressed.set(e.pointerId, { x: css[0], y: css[1], far: false });
+    if (pressed.size > 1) pinched = true;
+  };
+  const move = (e: PointerLike): void => {
+    const point = at(e);
+    const press = pressed.get(e.pointerId);
+    if (press && Math.max(Math.abs(point.css[0] - press.x), Math.abs(point.css[1] - press.y)) > PICK_SLOP) press.far = true;
+    callbacks.hover(point);
+  };
+  const up = (e: PointerLike): void => {
+    const press = pressed.get(e.pointerId);
+    pressed.delete(e.pointerId);
+    if (press === undefined) return;
+    const point = at(e);
+    const far = press.far || Math.max(Math.abs(point.css[0] - press.x), Math.abs(point.css[1] - press.y)) > PICK_SLOP;
+    if (!far && !pinched) callbacks.pick(point);
+    if (pressed.size === 0) pinched = false;
+  };
+  const cancel = (e: PointerLike): void => {
+    pressed.delete(e.pointerId);
+    if (pressed.size === 0) pinched = false;
+  };
+  const leave = (): void => callbacks.hover(null);
+  canvas.addEventListener('pointerdown', down);
+  canvas.addEventListener('pointermove', move);
+  canvas.addEventListener('pointerup', up);
+  canvas.addEventListener('pointercancel', cancel);
+  canvas.addEventListener('pointerleave', leave);
+  return () => {
+    canvas.removeEventListener('pointerdown', down);
+    canvas.removeEventListener('pointermove', move);
+    canvas.removeEventListener('pointerup', up);
+    canvas.removeEventListener('pointercancel', cancel);
+    canvas.removeEventListener('pointerleave', leave);
   };
 }
 

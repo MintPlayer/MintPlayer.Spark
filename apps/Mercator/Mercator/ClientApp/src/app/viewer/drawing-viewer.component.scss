@@ -13,8 +13,79 @@ canvas {
   touch-action: none;
 }
 
-canvas.windowing {
+canvas.windowing,
+canvas.measuring {
   cursor: crosshair;
+}
+
+/* Measuring (§5.24): drawn over the canvas, never in the way of its pointer. */
+.measure-overlay {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+  pointer-events: none;
+
+  .band {
+    fill: rgb(77 208 225 / 0.12);
+    stroke: #4dd0e1;
+    stroke-width: 1.5;
+    stroke-dasharray: 6 4;
+  }
+
+  polyline.band {
+    fill: none;
+  }
+
+  .picked {
+    fill: #fff;
+  }
+
+  /* AutoCAD's AutoSnap marker: its glyph, stroked. */
+  .marker {
+    fill: none;
+    stroke: #ffd400;
+    stroke-width: 2;
+  }
+
+  .marker-name {
+    font-size: 0.75rem;
+    fill: #ffd400;
+    stroke: rgb(0 0 0 / 0.8);
+    stroke-width: 3;
+    paint-order: stroke;
+  }
+}
+
+.measure-readout {
+  position: absolute;
+  top: 3.25rem;
+  right: 0.5rem;
+  min-width: 15rem;
+  font-size: 0.875rem;
+}
+
+.measure-head {
+  display: flex;
+  gap: 0.5rem;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.measure-hint {
+  margin: 0.25rem 0 0.5rem;
+  opacity: 0.75;
+}
+
+.readout-row {
+  display: flex;
+  gap: 1rem;
+  justify-content: space-between;
+}
+
+.readout-value {
+  font-variant-numeric: tabular-nums;
 }
 
 /* The zoom window while it is dragged (§5.22). */

@@ -7,6 +7,8 @@ import layers from 'bootstrap-icons/icons/layers.svg';
 import lightbulb from 'bootstrap-icons/icons/lightbulb.svg';
 import lightbulbOff from 'bootstrap-icons/icons/lightbulb-off.svg';
 import lock from 'bootstrap-icons/icons/lock.svg';
+import magnet from 'bootstrap-icons/icons/magnet.svg';
+import rulers from 'bootstrap-icons/icons/rulers.svg';
 import snow from 'bootstrap-icons/icons/snow.svg';
 import sun from 'bootstrap-icons/icons/sun.svg';
 import unlock from 'bootstrap-icons/icons/unlock.svg';
@@ -28,6 +30,9 @@ const APP_ICONS: Record<string, string> = {
   // Navigation (§5.22): the zoom window and the named views.
   'bookmark': bookmark,
   'bounding-box': boundingBox,
+  // Measuring (§5.24): the Measure menu, and the object snaps' toggle.
+  'magnet': magnet,
+  'rulers': rulers,
 };
 
 export function provideAppIcons(): EnvironmentProviders {

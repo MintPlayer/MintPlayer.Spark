@@ -29,6 +29,8 @@ export const cellSetKey = (cell: number): string => `c${cell}`;
 /** A view's frame, and what it lacks, nearest the view's centre first. */
 export interface TiledViewFrame {
   frame: TiledFrame;
+  /** The cells the frame draws as vectors, by their number in the index: what the page asks snaps for (§5.24). */
+  drawnCells: number[];
   missingCells: number[];
   /** The rasters by `cellKey`. */
   missingRasters: string[];
@@ -201,7 +203,7 @@ export class TiledView {
       for (const cell of tile.cells) touch(this.cells, cell);
       standInFor(tile, square);
     }
-    return { frame: { rasters, vectors: { squares, sets } }, missingCells, missingRasters };
+    return { frame: { rasters, vectors: { squares, sets } }, drawnCells: [...drawnCells], missingCells, missingRasters };
   }
 
   // Lets go of what was drawn longest ago, then loaded earliest, until within the budget; never what `frame` drew.

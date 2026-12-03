@@ -4,6 +4,7 @@ import {
 } from '@mintplayer/mercator-cad';
 import { DrawContext } from '@mintplayer/mercator-render';
 import { benchSnap } from './bench';
+import { CellSnaps, packSnaps, snapCells } from './cell-snaps';
 import { EntityGeometry } from './primitives';
 import { SnapIndex, type SnapKind } from './snap-index';
 
@@ -106,6 +107,31 @@ describe('object snaps', () => {
     expect(index.pick([X + 5.05, Y + 3], 0.1)).toBe('2');
     expect(index.pick([X + 18.05, Y], 0.1)).toBe('3');
     expect(index.pick([X + 100, Y + 100], 0.1)).toBeNull();
+  });
+});
+
+describe('a crowded place (PRD §5.24)', () => {
+  it('ranks entities by their geometry, not their boxes: an end among many boxes that hold the cursor still snaps', () => {
+    const document = new CadDocument();
+    const layer0 = new Layer('0');
+    document.layers.add(layer0);
+    const model = new BlockRecord(blockModelSpaceName);
+    document.blockRecords.add(model);
+    // 80 long diagonals whose boxes all hold the cursor at (X, Y), each at least 0.7 from it; and a short line whose end is
+    // 0.05 from it. A real survey drawing had 59 such boxes around a point (§5.24, Defects).
+    const entities: [string, Entity][] = [];
+    for (let i = 1; i <= 80; i++) entities.push([`L${i}`, line(X - 100, Y - 100 - i, X + 100, Y + 100 - i)]);
+    entities.push(['S', line(X + 0.05, Y, X + 3, Y + 2)]);
+    for (const [, entity] of entities) {
+      entity.layer = layer0;
+      entity.owner = model;
+      model.entities.push(entity);
+    }
+    const context = new DrawContext(document);
+    const index = new SnapIndex(new EntityGeometry(context), entities);
+    expect(index.snap([X, Y], 0.1)).toMatchObject({ kind: 'endpoint', point: [X + 0.05, Y], ids: ['S'] });
+    const cell = new CellSnaps(packSnaps(new EntityGeometry(context, 'all'), entities));
+    expect(snapCells([cell], [X, Y], 0.1)).toMatchObject({ kind: 'endpoint', point: [X + 0.05, Y], ids: ['S'] });
   });
 });
 

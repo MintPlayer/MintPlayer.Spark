@@ -1,15 +1,26 @@
 import { ccwSweep, type Vec2 } from '@mintplayer/mercator-core';
 import { Insert, MText, TextEntity, type Entity } from '@mintplayer/mercator-cad';
-import { BoundsSink, drawEntity, type DrawContext, type DrawSink } from '@mintplayer/mercator-render';
+import { BoundsSink, drawEntity, type DrawContext, type DrawSink, type DrawStyle, type LayerMode } from '@mintplayer/mercator-render';
+
+/**
+ * Where a primitive stands, for the viewer's layer state (§5.21, §5.24): its own layer and its top-level entity's, by
+ * their index in the drawing's layers. Left out where the drawing's own state already hid what is hidden.
+ */
+export interface PrimitiveLayers {
+  layer?: number;
+  top?: number;
+}
 
 /** What an entity is made of, as far as snapping and picking are concerned. */
-export type Primitive =
-  /** A point to snap to: a POINT entity (node), a text's or INSERT's insertion point, an end of a curve drawn as chords. */
-  | { k: 'point'; p: Vec2; kind: 'node' | 'insertion' | 'endpoint' }
-  /** `chord`: a piece of a curve (an ellipse, a spline, a fill's edge), whose ends and middle are not the curve's. */
-  | { k: 'segment'; a: Vec2; b: Vec2; chord?: true }
-  /** A counter-clockwise arc; `full` for a circle, which has no ends. */
-  | { k: 'arc'; c: Vec2; r: number; start: number; end: number; full: boolean };
+export type Primitive = PrimitiveLayers &
+  (
+    /** A point to snap to: a POINT entity (node), a text's or INSERT's insertion point, an end of a curve drawn as chords. */
+    | { k: 'point'; p: Vec2; kind: 'node' | 'insertion' | 'endpoint' }
+    /** `chord`: a piece of a curve (an ellipse, a spline, a fill's edge), whose ends and middle are not the curve's. */
+    | { k: 'segment'; a: Vec2; b: Vec2; chord?: true }
+    /** A counter-clockwise arc; `full` for a circle, which has no ends. */
+    | { k: 'arc'; c: Vec2; r: number; start: number; end: number; full: boolean }
+  );
 
 export type Box = [number, number, number, number];
 
@@ -22,13 +33,17 @@ export const RUN = 32;
 /**
  * An entity's snap geometry, from the drawing code (`draw.ts`): what it draws, the contents of an INSERT's block
  * included, so snapping, picking, rendering and the cells' boxes share one geometry (D33). What a hidden layer holds
- * draws nothing, so it doesn't snap either.
+ * draws nothing, so it doesn't snap either; with `layers: 'all'` everything draws, each primitive with its layers, and
+ * the viewer hides by its session's state (§5.24).
  */
 export class EntityGeometry {
   // The primitives of entities that span more than one run, so a query doesn't redraw a 10k-vertex hatch per run.
   private readonly runs = new WeakMap<Entity, Primitive[]>();
 
-  constructor(readonly context: DrawContext) {}
+  constructor(
+    readonly context: DrawContext,
+    readonly layers: LayerMode = 'shown',
+  ) {}
 
   /** The entity's index items, each a run of up to RUN primitives, with its box; none when it has nothing to snap. */
   items(entity: Entity): { sub: number; box: Box }[] {
@@ -63,12 +78,12 @@ export class EntityGeometry {
   }
 
   private collect(entity: Entity): { primitives: Primitive[]; extra: BoundsSink } {
-    const sink = new PrimitiveSink();
-    drawEntity(entity, sink, this.context);
+    const sink = new PrimitiveSink(this.layers === 'all');
+    drawEntity(entity, sink, this.context, this.layers);
     sink.endChain();
-    // The insertion point of what has one, where it stands itself (not inside an INSERT's block).
+    // The insertion point of what has one, where it stands itself (not inside an INSERT's block): on its top-level layer.
     const at = entity instanceof Insert || entity instanceof TextEntity || entity instanceof MText ? entity.insertPoint : null;
-    if (at !== null && sink.drew) sink.primitives.push({ k: 'point', p: [at.x, at.y], kind: 'insertion' });
+    if (at !== null && sink.drew) sink.primitives.push({ k: 'point', p: [at.x, at.y], kind: 'insertion', ...sink.topLayers() });
     return { primitives: sink.primitives, extra: sink.extra };
   }
 }
@@ -82,48 +97,69 @@ class PrimitiveSink implements DrawSink {
   drew = false;
   private chainStart: Vec2 | null = null;
   private chainEnd: Vec2 | null = null;
+  private chainLayers: PrimitiveLayers = {};
+  /** The top-level layer, from the first primitive drawn. */
+  private top: number | null = null;
 
-  segment(a: Vec2, b: Vec2, _dist: number, _style: unknown, chord?: boolean): void {
+  /** `keepLayers`: each primitive carries its layers (§5.24). */
+  constructor(private readonly keepLayers = false) {}
+
+  /** The entity's own layer where it stands, for its insertion point. */
+  topLayers(): PrimitiveLayers {
+    return this.top === null ? {} : { layer: this.top, top: this.top };
+  }
+
+  private layersOf(style: DrawStyle): PrimitiveLayers {
+    if (!this.keepLayers) return {};
+    this.top ??= style.top;
+    return { layer: style.layer, top: style.top };
+  }
+
+  segment(a: Vec2, b: Vec2, _dist: number, style: DrawStyle, chord?: boolean): void {
     this.drew = true;
+    const layers = this.layersOf(style);
     if (!chord) {
       this.endChain();
-      this.primitives.push({ k: 'segment', a, b });
+      this.primitives.push({ k: 'segment', a, b, ...layers });
       return;
     }
     if (this.chainEnd === null || this.chainEnd[0] !== a[0] || this.chainEnd[1] !== a[1]) {
       this.endChain();
       this.chainStart = a;
+      this.chainLayers = layers;
     }
     this.chainEnd = b;
-    this.primitives.push({ k: 'segment', a, b, chord: true });
+    this.primitives.push({ k: 'segment', a, b, chord: true, ...layers });
   }
 
-  arc(center: Vec2, radius: number, start: number, sweep: number): void {
+  arc(center: Vec2, radius: number, start: number, sweep: number, _dist: number, style: DrawStyle): void {
     this.drew = true;
     this.endChain();
     const full = Math.abs(sweep) >= 2 * Math.PI - 1e-12;
     const from = sweep >= 0 ? start : start + sweep;
-    this.primitives.push({ k: 'arc', c: center, r: radius, start: normalize(from), end: normalize(from + Math.abs(sweep)), full });
+    this.primitives.push({ k: 'arc', c: center, r: radius, start: normalize(from), end: normalize(from + Math.abs(sweep)), full, ...this.layersOf(style) });
   }
 
-  point(at: Vec2): void {
+  point(at: Vec2, style: DrawStyle): void {
     this.drew = true;
     this.endChain();
-    this.primitives.push({ k: 'point', p: at, kind: 'node' });
+    this.primitives.push({ k: 'point', p: at, kind: 'node', ...this.layersOf(style) });
   }
 
-  glyph(at: Vec2, height: number): void {
+  glyph(at: Vec2, height: number, _rotation: number, _width: number, _index: number, style: DrawStyle): void {
     this.drew = true;
+    this.layersOf(style);
     this.extra.glyph(at, height);
   }
 
-  fill(loops: number[][]): void {
+  fill(loops: number[][], style: DrawStyle): void {
     this.drew = true;
     this.endChain();
+    const layers = this.layersOf(style);
     for (const loop of loops) {
       for (let i = 0; i < loop.length; i += 2) {
         const j = (i + 2) % loop.length;
-        this.primitives.push({ k: 'segment', a: [loop[i], loop[i + 1]], b: [loop[j], loop[j + 1]], chord: true });
+        this.primitives.push({ k: 'segment', a: [loop[i], loop[i + 1]], b: [loop[j], loop[j + 1]], chord: true, ...layers });
       }
     }
   }
@@ -134,12 +170,13 @@ class PrimitiveSink implements DrawSink {
       const scale = 1 + Math.abs(this.chainStart[0]) + Math.abs(this.chainStart[1]);
       const closed = Math.hypot(this.chainStart[0] - this.chainEnd[0], this.chainStart[1] - this.chainEnd[1]) <= 1e-12 * scale;
       if (!closed) {
-        this.primitives.push({ k: 'point', p: this.chainStart, kind: 'endpoint' });
-        this.primitives.push({ k: 'point', p: this.chainEnd, kind: 'endpoint' });
+        this.primitives.push({ k: 'point', p: this.chainStart, kind: 'endpoint', ...this.chainLayers });
+        this.primitives.push({ k: 'point', p: this.chainEnd, kind: 'endpoint', ...this.chainLayers });
       }
     }
     this.chainStart = null;
     this.chainEnd = null;
+    this.chainLayers = {};
   }
 }
 
