@@ -7,6 +7,7 @@ import { CommandSession, draftEnd, previewOutlines, type CommandHost, type Comma
 import { DRAFTING_COMMANDS } from './drafting-commands';
 import type { MeasureContext } from './measure-tool';
 import { EntityGeometry } from './primitives';
+import { SelectionSet } from './selection';
 
 const X = 150_000;
 const Y = 170_000;
@@ -35,13 +36,19 @@ function host() {
   let undos = 0;
   let changes = 0;
   const value: CommandHost = {
-    draw: (name, drafts) => drawn.push({ name, drafts }),
+    draw: (name, drafts) => {
+      drawn.push({ name, drafts });
+    },
+    modify: () => undefined,
     undo: () => {
       undos++;
       drawn.pop();
     },
-    changed: () => changes++,
+    changed: () => {
+      changes++;
+    },
     last: null,
+    selection: new SelectionSet(),
   };
   return { value, drawn, undos: () => undos, changes: () => changes };
 }

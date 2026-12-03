@@ -5,30 +5,30 @@
     <bs-form data-quick-select>
       <div class="field">
         <label for="quick-select-type">{{ 'app.quickSelectType' | t }}</label>
-        <select id="quick-select-type" (change)="chooseType($any($event.target).value)" data-quick-select-type>
-          <option value="" [selected]="type() === null">{{ 'app.quickSelectMultiple' | t }}</option>
+        <bs-select id="quick-select-type" [ngModel]="type()" (ngModelChange)="chooseType($event)" data-quick-select-type>
+          <option [ngValue]="null">{{ 'app.quickSelectMultiple' | t }}</option>
           @for (name of types; track name) {
-            <option [value]="name" [selected]="type() === name">{{ name }}</option>
+            <option [ngValue]="name">{{ name }}</option>
           }
-        </select>
+        </bs-select>
       </div>
       <div class="field">
         <label for="quick-select-property">{{ 'app.quickSelectProperty' | t }}</label>
-        <select id="quick-select-property" (change)="chooseProperty($any($event.target).value)" data-quick-select-property>
-          <option value="" [selected]="property() === null">{{ 'app.quickSelectNoProperty' | t }}</option>
+        <bs-select id="quick-select-property" [ngModel]="property()" (ngModelChange)="chooseProperty($event)" data-quick-select-property>
+          <option [ngValue]="null">{{ 'app.quickSelectNoProperty' | t }}</option>
           @for (p of properties(); track p.key) {
-            <option [value]="p.key" [selected]="property() === p.key">{{ label(p.key) | t }}</option>
+            <option [ngValue]="p.key">{{ label(p.key) | t }}</option>
           }
-        </select>
+        </bs-select>
       </div>
       @if (property() !== null) {
         <div class="field">
           <label for="quick-select-operator">{{ 'app.quickSelectOperator' | t }}</label>
-          <select id="quick-select-operator" (change)="operator.set($any($event.target).value)" data-quick-select-operator>
+          <bs-select id="quick-select-operator" [ngModel]="operator()" (ngModelChange)="operator.set($event)" data-quick-select-operator>
             @for (o of operators; track o.operator) {
-              <option [value]="o.operator" [selected]="operator() === o.operator">{{ o.name | t }}</option>
+              <option [ngValue]="o.operator">{{ o.name | t }}</option>
             }
-          </select>
+          </bs-select>
         </div>
         <div class="field">
           <label for="quick-select-value">{{ 'app.quickSelectValue' | t }}</label>
@@ -46,11 +46,11 @@
       }
       <div class="field">
         <label for="quick-select-mode">{{ 'app.quickSelectHow' | t }}</label>
-        <select id="quick-select-mode" (change)="mode.set($any($event.target).value)" data-quick-select-mode>
+        <bs-select id="quick-select-mode" [ngModel]="mode()" (ngModelChange)="mode.set($event)" data-quick-select-mode>
           @for (m of modes; track m.mode) {
-            <option [value]="m.mode" [selected]="mode() === m.mode">{{ m.name | t }}</option>
+            <option [ngValue]="m.mode">{{ m.name | t }}</option>
           }
-        </select>
+        </bs-select>
       </div>
     </bs-form>
   }

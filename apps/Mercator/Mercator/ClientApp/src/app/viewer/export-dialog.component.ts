@@ -63,6 +63,11 @@ export class ExportDialogComponent {
     if (!exportVersions(format).some((v) => v.version === this.version())) this.version.set(null);
   }
 
+  /** The version the dropdown chose: a number, or null for the drawing's own. */
+  protected chooseVersion(value: unknown): void {
+    this.version.set(typeof value === 'number' ? value : null);
+  }
+
   protected go(): void {
     this.start.emit({ format: this.format(), version: this.version() });
   }

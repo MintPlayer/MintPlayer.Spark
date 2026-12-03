@@ -8,6 +8,7 @@ interface FakeEvent {
   clientX: number;
   clientY: number;
   shiftKey: boolean;
+  altKey?: boolean;
 }
 
 /** A canvas of 200 × 100 pixels whose top left is at (10, 20) on the page. */

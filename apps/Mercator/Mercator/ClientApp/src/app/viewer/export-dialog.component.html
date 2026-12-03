@@ -17,7 +17,7 @@
       <p class="export-heading">{{ 'app.exportVersion' | t }}</p>
       <button type="button" [color]="colors.secondary" [disabled]="running()" data-export-version>
         {{ versionLabel() ?? ('app.exportVersionOwn' | t) }}
-        <bs-dropdown-menu *bsDropdown (itemSelect)="version.set($event.value)">
+        <bs-dropdown-menu *bsDropdown (itemSelect)="chooseVersion($event.value)">
           <bs-dropdown-item [value]="null" data-export-version-option="own">{{ 'app.exportVersionOwn' | t }}</bs-dropdown-item>
           @for (item of versions(); track item.version) {
             <bs-dropdown-item [value]="item.version" [attr.data-export-version-option]="item.version">{{ item.label }}</bs-dropdown-item>

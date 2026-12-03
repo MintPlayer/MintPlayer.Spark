@@ -102,13 +102,13 @@ export class SelectionSet {
     const everything: Box = [-Number.MAX_VALUE, -Number.MAX_VALUE, Number.MAX_VALUE, Number.MAX_VALUE];
     const found = context.snaps.select(everything, false, context.drawn, context.hidden, context.edits);
     this.open = null;
-    if (found.length > 0) this.change(found, remove);
+    if (found.length > 0) this.change(found, remove, context);
     return found.length;
   }
 
   /**
    * A quick select's result (§5.38): it replaces the selection, joins it, or is taken out of it. An open window is
-   * let go.
+   * let go. It takes the entities that answer the query, not their groups (as QSELECT ignores PICKSTYLE).
    */
   apply(entities: readonly SelectedEntity[], mode: 'replace' | 'add' | 'exclude'): void {
     this.open = null;
@@ -116,7 +116,7 @@ export class SelectionSet {
       this.entries.clear();
       this.keys.clear();
     }
-    this.change(entities, mode === 'exclude');
+    this.change(entities, mode === 'exclude', null);
   }
 
   /** Entities that are gone, or not where they were (a command changed them): out of the selection. */
@@ -139,9 +139,10 @@ export class SelectionSet {
     this.changed();
   }
 
-  private change(entities: readonly SelectedEntity[], remove: boolean, context: MeasureContext): void {
+  /** `context` null: the entities alone, without their groups. */
+  private change(entities: readonly SelectedEntity[], remove: boolean, context: MeasureContext | null): void {
     const expand = this.expand;
-    const taken = expand === null ? entities : entities.flatMap((entity) => [entity, ...expand(entity, context)]);
+    const taken = expand === null || context === null ? entities : entities.flatMap((entity) => [entity, ...expand(entity, context)]);
     for (const { handle, cell } of taken) {
       if (remove) {
         this.entries.delete(handle);

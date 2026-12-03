@@ -1,8 +1,10 @@
 import { ChangeDetectionStrategy, Component, computed, input, output, signal } from '@angular/core';
+import { FormsModule } from '@angular/forms';
 import { Color } from '@mintplayer/ng-bootstrap';
 import { BsButtonTypeDirective } from '@mintplayer/ng-bootstrap/button-type';
-import { BsFormComponent } from '@mintplayer/ng-bootstrap/form';
+import { BsFormComponent, BsFormControlDirective } from '@mintplayer/ng-bootstrap/form';
 import { BsModalComponent, BsModalFooterDirective, BsModalHeaderDirective } from '@mintplayer/ng-bootstrap/modal';
+import { BsSelectComponent, BsSelectOption } from '@mintplayer/ng-bootstrap/select';
 import { QUICK_SELECT_TYPES, quickSelectProperties, type QueryOperator, type QuickSelectMode, type QuickSelectRequest } from '@mintplayer/mercator-snap';
 import { TranslateKeyPipe } from '@mintplayer/ng-spark/pipes';
 
@@ -27,7 +29,18 @@ const MODES: readonly { mode: QuickSelectMode; name: string }[] = [
  */
 @Component({
   selector: 'app-quick-select',
-  imports: [BsButtonTypeDirective, BsFormComponent, BsModalComponent, BsModalFooterDirective, BsModalHeaderDirective, TranslateKeyPipe],
+  imports: [
+    BsButtonTypeDirective,
+    BsFormComponent,
+    BsFormControlDirective,
+    BsModalComponent,
+    BsModalFooterDirective,
+    BsModalHeaderDirective,
+    BsSelectComponent,
+    BsSelectOption,
+    FormsModule,
+    TranslateKeyPipe,
+  ],
   templateUrl: './quick-select.component.html',
   styleUrl: './quick-select.component.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -50,14 +63,14 @@ export class QuickSelectComponent {
   protected readonly mode = signal<QuickSelectMode>('replace');
   protected readonly properties = computed(() => quickSelectProperties(this.type()));
 
-  protected chooseType(text: string): void {
-    this.type.set(text === '' ? null : text);
+  protected chooseType(name: string | null): void {
+    this.type.set(name);
     // A property the new type lacks is let go.
     if (this.property() !== null && !this.properties().some((p) => p.key === this.property())) this.property.set(null);
   }
 
-  protected chooseProperty(text: string): void {
-    this.property.set(text === '' ? null : text);
+  protected chooseProperty(key: string | null): void {
+    this.property.set(key);
   }
 
   protected label(key: string): string {
