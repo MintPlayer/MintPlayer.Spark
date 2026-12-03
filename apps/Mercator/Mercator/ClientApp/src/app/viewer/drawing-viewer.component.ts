@@ -48,6 +48,7 @@ import {
   type MeasureKind,
   type ReadoutAngleUnit,
   type ReadoutRow,
+  type Segment,
   type Vec2,
 } from '@mintplayer/mercator-core';
 import { loadBd72Grid } from '@mintplayer/mercator-core/bd72-grid';
@@ -599,6 +600,12 @@ export class DrawingViewerComponent {
     return primitiveDrafts(this.snaps.primitivesOf(new Set(entities.map((e) => e.handle)), context.drawn, context.edits, context.hidden));
   }
 
+  /** The drawn curves that meet an entity's box, as kernel segments: what TRIM cuts at and EXTEND reaches (§5.37, M5c). */
+  private edgesNear(entity: SelectedEntity): Segment[] {
+    const context = this.measureContext();
+    return this.snaps.edgesNear(entity.handle, context.drawn, context.hidden, context.edits);
+  }
+
   /** Undoes the last command (D12). The worker holds the history: with nothing to undo, nothing changes. */
   undo(): void {
     if (this.editSession.editing) this.send({ type: 'undo' });
@@ -779,6 +786,7 @@ export class DrawingViewerComponent {
       draw: (name, drafts) => this.draw(name, drafts),
       modify: (name, entities, change) => this.modify(name, entities, change),
       outlines: (entities) => this.outlines(entities),
+      edgesNear: (entity) => this.edgesNear(entity),
       selection: this.selection,
       undo: () => this.undo(),
       changed: () => this.commandChanged(session),
@@ -1410,6 +1418,8 @@ export class DrawingViewerComponent {
         }
         // A transform leaves the types it has no rules for as they were (M5b): the line names them.
         if (message.refused.length > 0) this.log(`${this.lang.t(keyOf('message', 'refused'))} ${[...new Set(message.refused)].join(', ')}`);
+        // What a kernel tool could not do (M5c): trim found nothing to cut, a fillet's radius is too large.
+        for (const key of message.said) this.log(this.lang.t(keyOf('message', key)));
         this.history.set(message.history);
         this.metrics.edits.push(message.ms);
         this.editSession.edited(message.unsaved);

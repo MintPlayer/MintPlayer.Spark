@@ -11,6 +11,7 @@ import {
   headWithSeed,
   newEntitiesCommand,
   ownersOf,
+  PartEncoder,
   PartialDocument,
   replaceCommand,
   transformEntity,
@@ -22,6 +23,7 @@ import {
   type Command,
   type ContentHead,
   type Entity,
+  type Insert,
   type Operation,
   type RecordObject,
 } from '@mintplayer/mercator-cad';
@@ -58,7 +60,7 @@ import {
   type Tile,
   type ViewportView,
 } from '@mintplayer/mercator-render';
-import { EntityGeometry, packSnaps, type PackedSnaps } from '@mintplayer/mercator-snap';
+import { EntityGeometry, packSnaps, runKernel, type KernelOp, type KernelOutcome, type PackedSnaps } from '@mintplayer/mercator-snap';
 import { IMPORT_RASTERS } from '../import/import.protocol';
 import type { DrawingIndex, OpenedLayout, ViewBatchStats, ViewRequest, ViewResponse } from './view.protocol';
 import { VIEW_CACHE_DIRECTORY } from './view.protocol';
@@ -473,9 +475,12 @@ async function modify(view: Opened, request: Extract<ViewRequest, { type: 'modif
   }
   const change = request.change;
   const refused: string[] = [];
+  const said: string[] = [];
   let command: Command | null = null;
   if (change.kind === 'erase') {
     if (found.length > 0) command = eraseCommand(request.name, found.map((f) => f.records));
+  } else if (change.kind === 'kernel') {
+    command = kernelCommand(view, request.name, found, change.op, refused, said);
   } else {
     // A transform (M5b): each entity's records copied out of the document and changed; a type without rules is left as
     // it was, and the command line names it.
@@ -505,17 +510,81 @@ async function modify(view: Opened, request: Extract<ViewRequest, { type: 'modif
     }
   }
   if (command === null) {
-    await applyEdit(view, [], [], started, refused);
+    await applyEdit(view, [], [], started, refused, said);
     return;
   }
   view.history.record(command);
-  await applyEdit(view, command.operations, ownersOf(command), started, refused);
+  await applyEdit(view, command.operations, ownersOf(command), started, refused, said);
+}
+
+/**
+ * A kernel tool's command (§5.37, M5c): S8's kernel runs on detached copies of the entities, and what it made replaces
+ * each (the first piece keeps the entity's handle and place, even as another type) or is added (new handles from the
+ * seed, placed as new entities are). One command: the operations in order, the inverses in reverse. Null when it changed
+ * nothing; what it could not do goes to `refused` and `said`.
+ */
+function kernelCommand(
+  view: Opened,
+  name: string,
+  found: readonly { entity: Entity; records: [string, RecordObject][] }[],
+  op: KernelOp,
+  refused: string[],
+  said: string[],
+): Command | null {
+  const copies = found.map(({ records }) => ({ records, entity: view.builder.detached(records)[0] as Entity }));
+  if (copies.length === 0) return null;
+  // A block's entities as copies under new handles, for the insert EXPLODE takes apart.
+  const contents = (insert: Insert): Entity[] =>
+    (insert.block?.entities ?? []).map((source) => {
+      const records = new PartEncoder().entity(source, 0);
+      return view.builder.detached(records, new Map(records.map(([key]) => [key, view.seed.take()])))[0] as Entity;
+    });
+  const outcome: KernelOutcome = runKernel(copies.map((c) => c.entity), op, contents);
+  refused.push(...outcome.refused);
+  said.push(...outcome.said);
+
+  const commands: Command[] = [];
+  const added: Entity[] = [...outcome.added];
+  for (const { original, pieces } of outcome.replaced) {
+    const { records } = copies.find((c) => c.entity === original)!;
+    if (pieces.length === 0) {
+      commands.push(eraseCommand(name, [records]));
+      continue;
+    }
+    pieces[0].handle = original.handle;
+    commands.push(replaceCommand(name, [{ records, entity: pieces[0] }]));
+    added.push(...pieces.slice(1));
+  }
+  if (added.length > 0) {
+    for (const entity of added) entity.handle = view.seed.take();
+    const adding = newEntitiesCommand(name, added);
+    commands.push(adding);
+    const { document } = view.builder.entities([]);
+    for (const owner of new Set(added.map((entity) => handleKeyOf(entity.owner)))) {
+      const own = added.filter((entity) => handleKeyOf(entity.owner) === owner);
+      const handles = new Set(own.flatMap((entity) => entityRecordHandles(entity)));
+      placeNew(view, owner, document, own, adding.operations.filter((operation) => handles.has(operation.handle)));
+    }
+  }
+  if (commands.length === 0) return null;
+  return {
+    name,
+    operations: commands.flatMap((c) => c.operations),
+    inverses: commands.slice().reverse().flatMap((c) => c.inverses),
+  };
 }
 
 const handleKeyOf = (object: { handle: number } | null): string => (object === null ? '' : object.handle.toString(16).toUpperCase());
 
 /** Operations a command, an undo or a redo applied: into the edit layer and the saves, then drawn again (§5.33, §5.37). */
-async function applyEdit(view: Opened, operations: readonly Operation[], owners: readonly string[], started: number, refused: readonly string[] = []): Promise<void> {
+async function applyEdit(
+  view: Opened,
+  operations: readonly Operation[],
+  owners: readonly string[],
+  started: number,
+  refused: readonly string[] = [],
+  said: readonly string[] = [],
+): Promise<void> {
   view.builder.apply(operations);
   // Each entity put is measured again: a transform, or its undo, moved it, and the save redraws the rasters over the
   // box it had and the new one (M5b). A new entity's or an erase's undo's box is the one its place has.
@@ -533,14 +602,21 @@ async function applyEdit(view: Opened, operations: readonly Operation[], owners:
     const cell = view.changedCells.get(operation.handle);
     if (cell !== undefined) cells.add(cell);
   }
-  await postEdited(view, owners, started, [...cells], refused);
+  await postEdited(view, owners, started, [...cells], refused, said);
 }
 
 /**
  * Each changed layout's edit layer again (its tiles and snaps), and each changed cell (§5.37), with the history and
  * whether edits wait (§5.33, §5.36).
  */
-async function postEdited(view: Opened, owners: readonly string[], started: number, cells: readonly number[] = [], refused: readonly string[] = []): Promise<void> {
+async function postEdited(
+  view: Opened,
+  owners: readonly string[],
+  started: number,
+  cells: readonly number[] = [],
+  refused: readonly string[] = [],
+  said: readonly string[] = [],
+): Promise<void> {
   const redrawn = await redrawCells(view, cells);
   const layers = owners.map((owner) => {
     const { tiles } = view.builder.buildEdits(owner);
@@ -554,7 +630,7 @@ async function postEdited(view: Opened, owners: readonly string[], started: numb
     for (const buffer of buffersOfSnaps(item.snaps)) transfer.add(buffer);
   }
   post(
-    { type: 'edited', layers, cells: redrawn, refused: [...refused], history: view.history.names, unsaved: view.saves.unsaved, ms: Math.round(performance.now() - started) },
+    { type: 'edited', layers, cells: redrawn, refused: [...refused], said: [...said], history: view.history.names, unsaved: view.saves.unsaved, ms: Math.round(performance.now() - started) },
     [...transfer],
   );
 }

@@ -12,6 +12,7 @@ import {
   type Draft,
   type Similarity,
 } from '@mintplayer/mercator-cad';
+import type { Segment, Vec2 } from '@mintplayer/mercator-core';
 import { DrawContext } from '@mintplayer/mercator-render';
 import { describe, expect, it } from 'vitest';
 import { packSnaps, SnapCellSet } from './cell-snaps';
@@ -59,6 +60,7 @@ async function drive(
   steps: ((session: CommandSession) => unknown)[],
   selection = new SelectionSet(),
   outlines?: (entities: readonly SelectedEntity[]) => readonly Draft[],
+  edgesNear?: (entity: SelectedEntity) => readonly Segment[],
 ) {
   const modified: [string, SelectedEntity[], Modification][] = [];
   const host: CommandHost = {
@@ -69,6 +71,7 @@ async function drive(
     last: null,
     selection,
     outlines,
+    edgesNear,
   };
   const command = MODIFY_COMMANDS.find((c) => c.id === id);
   expect(command, id).toBeDefined();
@@ -271,5 +274,89 @@ describe('the transforms (PRD §5.37, M5b)', () => {
       s.enter();
     }]);
     expect(modified).toEqual([]);
+  });
+});
+
+describe("the kernel's tools (PRD §5.37, M5c)", () => {
+  const where = context();
+  const kernelOf = (modified: [string, SelectedEntity[], Modification][]) =>
+    modified.map(([name, entities, change]) => [name, entities.map((e) => `${e.handle}@${e.cell}`), change.kind === 'kernel' ? change.op : change]);
+
+  it('its snaps give the cell of an entity and the curves near it, itself left out, as kernel segments', () => {
+    expect(where.snaps.cellOf('1', [4])).toBe(4);
+    expect(where.snaps.cellOf('9', [4])).toBeUndefined();
+    const edges = where.snaps.edgesNear('1', [4]);
+    expect(edges).toHaveLength(2);
+    expect(edges).toContainEqual({ a: [X, Y], b: [X, Y + 3], bulge: 0 });
+    expect(where.snaps.edgesNear('9', [4])).toEqual([]);
+  });
+
+  it('OFFSET: a typed distance, then an object and a side until Enter, each its own step', async () => {
+    const { modified } = await drive('offset', [
+      (s) => s.type('2,5', () => null),
+      (s) => s.pick([X + 1, Y], where),
+      (s) => s.pick([X + 1, Y + 5], where),
+      (s) => s.pick([X + 1, Y], where),
+      (s) => s.pick([X + 1, Y - 5], where),
+      (s) => s.enter(),
+    ]);
+    expect(kernelOf(modified)).toEqual([
+      ['offset', ['1@4'], { op: 'offset', side: [X + 1, Y + 5], distance: 2.5 }],
+      ['offset', ['1@4'], { op: 'offset', side: [X + 1, Y - 5], distance: 2.5 }],
+    ]);
+  });
+
+  it('OFFSET: two points make the distance, and Through takes it from the point', async () => {
+    const two = await drive('offset', [(s) => s.pick([X, Y + 10], where), (s) => s.pick([X + 3, Y + 10], where), (s) => s.pick([X + 1, Y], where), (s) => s.pick([X + 1, Y + 5], where), (s) => s.enter()]);
+    expect(kernelOf(two.modified)).toEqual([['offset', ['1@4'], { op: 'offset', side: [X + 1, Y + 5], distance: 3 }]]);
+    const through = await drive('offset', [(s) => s.type('T', () => null), (s) => s.pick([X + 1, Y], where), (s) => {
+      expect(s.request?.prompt).toBe('offsetThrough');
+      s.pick([X + 1, Y + 5], where);
+    }, (s) => s.enter()]);
+    expect(kernelOf(through.modified)).toEqual([['offset', ['1@4'], { op: 'offset', side: [X + 1, Y + 5], distance: null }]]);
+  });
+
+  it('TRIM and EXTEND: a pick per object with the edges near it; Shift does the other', async () => {
+    const near = (entity: SelectedEntity) => where.snaps.edgesNear(entity.handle, [4]);
+    const trim = await drive('trim', [(s) => s.pick([X + 1, Y], where), (s) => s.pick([X + 1, Y], where, true), (s) => s.enter()], new SelectionSet(), undefined, near);
+    expect(trim.modified.map(([name]) => name)).toEqual(['trim', 'extend']);
+    const [first, second] = kernelOf(trim.modified).map(([, , op]) => op) as { op: string; pick: Vec2; edges?: Segment[]; boundaries?: Segment[] }[];
+    expect(first.op).toBe('trim');
+    expect(first.pick).toEqual([X + 1, Y]);
+    expect(first.edges).toHaveLength(2);
+    expect(second.op).toBe('extend');
+    expect(second.boundaries).toHaveLength(2);
+    const extend = await drive('extend', [(s) => s.pick([X + 1, Y], where), (s) => s.enter()], new SelectionSet(), undefined, near);
+    expect(extend.modified.map(([name]) => name)).toEqual(['extend']);
+  });
+
+  it('FILLET: Radius sets it, then the two objects; the same object twice is said and ends', async () => {
+    const { modified } = await drive('fillet', [(s) => s.type('R', () => null), (s) => s.type('1,5', () => null), (s) => s.pick([X + 2, Y], where), (s) => s.pick([X, Y + 1.5], where)]);
+    expect(kernelOf(modified)).toEqual([['fillet', ['1@4', '2@4'], { op: 'fillet', picks: [[X + 2, Y], [X, Y + 1.5]], radius: 1.5 }]]);
+    const same = await drive('fillet', [(s) => s.pick([X + 1, Y], where), (s) => s.pick([X + 2, Y], where)]);
+    expect(same.modified).toEqual([]);
+  });
+
+  it('BREAK: the pick is the first point, `First` picks it again, `@0,0` breaks at the point', async () => {
+    const plain = await drive('break', [(s) => s.pick([X + 1, Y], where), (s) => s.pick([X + 3, Y], where)]);
+    expect(kernelOf(plain.modified)).toEqual([['break', ['1@4'], { op: 'break', first: [X + 1, Y], second: [X + 3, Y] }]]);
+    const first = await drive('break', [(s) => s.pick([X + 1, Y], where), (s) => s.type('F', () => null), (s) => s.pick([X + 0.5, Y], where), (s) => s.pick([X + 3, Y], where)]);
+    expect(kernelOf(first.modified)).toEqual([['break', ['1@4'], { op: 'break', first: [X + 0.5, Y], second: [X + 3, Y] }]]);
+    const point = await drive('break', [(s) => s.pick([X + 1, Y], where), (s) => s.type('@0,0', () => null)]);
+    expect(kernelOf(point.modified)).toEqual([['break', ['1@4'], { op: 'break', first: [X + 1, Y], second: [X + 1, Y] }]]);
+  });
+
+  it('JOIN and EXPLODE: select, Enter; a join of one object says there is nothing to join', async () => {
+    const join = await drive('join', [(s) => s.pick([X + 1, Y], where), (s) => s.pick([X, Y + 1], where), (s) => s.enter()]);
+    expect(kernelOf(join.modified)).toEqual([['join', ['1@4', '2@4'], { op: 'join' }]]);
+    const explode = await drive('explode', [(s) => s.pick([X + 1, Y], where), (s) => s.enter()]);
+    expect(kernelOf(explode.modified)).toEqual([['explode', ['1@4'], { op: 'explode' }]]);
+    const one = await drive('join', [(s) => s.pick([X + 1, Y], where), (s) => s.enter()]);
+    expect(one.modified).toEqual([]);
+  });
+
+  it('has the kernel tools, with AutoCAD\'s aliases', () => {
+    const commands = MODIFY_COMMANDS.map((c) => [c.id, c.aliases]);
+    for (const entry of [['offset', ['O']], ['trim', ['TR']], ['extend', ['EX']], ['fillet', ['F']], ['break', ['BR']], ['join', ['J']], ['explode', ['X']]]) expect(commands).toContainEqual(entry);
   });
 });

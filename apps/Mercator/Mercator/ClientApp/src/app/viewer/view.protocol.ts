@@ -133,6 +133,8 @@ export type ViewResponse =
       cells: { cell: number; tiles: Tile[]; snaps: PackedSnaps }[];
       /** The type names of entities a transform has no rules for, left as they were (§5.37, M5b). */
       refused: string[];
+      /** What the kernel tools said (§5.37, M5c): message keys for the command line, in order. */
+      said: string[];
       history: EditHistoryState;
       unsaved: boolean;
       ms: number;

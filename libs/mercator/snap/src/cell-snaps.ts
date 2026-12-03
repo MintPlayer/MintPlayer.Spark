@@ -1,5 +1,5 @@
 import Flatbush from 'flatbush';
-import type { Vec2 } from '@mintplayer/mercator-core';
+import { arcSegment, ccwSweep, type Segment, type Vec2 } from '@mintplayer/mercator-core';
 import type { Entity } from '@mintplayer/mercator-cad';
 import type { LayerState } from '@mintplayer/mercator-render';
 import type { Box, EntityGeometry, Primitive } from './primitives';
@@ -159,6 +159,35 @@ export class CellSnaps {
     return primitives;
   }
 
+  /** The box of an entity's items together; null when this cell holds none of it. */
+  boxOf(handle: string): Box | null {
+    const { itemEntity, boxes } = this.packed;
+    const number = this.packed.ids.indexOf(handle);
+    if (number < 0) return null;
+    let box: Box | null = null;
+    for (let i = 0; i < itemEntity.length; i++) {
+      if (itemEntity[i] !== number) continue;
+      const b = boxes.subarray(i * 4, i * 4 + 4);
+      box = box === null ? [b[0], b[1], b[2], b[3]] : [Math.min(box[0], b[0]), Math.min(box[1], b[1]), Math.max(box[2], b[2]), Math.max(box[3], b[3])];
+    }
+    return box;
+  }
+
+  /**
+   * The curves of the entities whose items meet `window`, as kernel segments (§5.37, M5c): what TRIM and EXTEND cut and
+   * extend to. The entity `except` and what `hidden` hides are left out.
+   */
+  segmentsIn(window: Box, except: string, hidden?: LayerFilter): Segment[] {
+    if (this.tree === null) return [];
+    const { ids, itemEntity, starts, data } = this.packed;
+    const segments: Segment[] = [];
+    for (const i of this.tree.search(window[0], window[1], window[2], window[3])) {
+      if (ids[itemEntity[i]] === except) continue;
+      for (const p of decode(data, starts[i], starts[i + 1], hidden)) segments.push(...primitiveSegments(p));
+    }
+    return segments;
+  }
+
   private counts: Int32Array | null = null;
 
   /** Each entity's items, by its number. */
@@ -275,6 +304,30 @@ export class SnapCellSet {
     return [...selected].map(([handle, cell]) => ({ handle, cell }));
   }
 
+  /** The cell an entity's snaps are in, by its number (null for the edit layer's); undefined when no cell holds it. */
+  cellOf(handle: string, drawn: Iterable<number>, edits?: string): number | null | undefined {
+    for (const [number, cell] of this.numbered(drawn, edits)) if (cell.boxOf(handle) !== null) return number;
+    return undefined;
+  }
+
+  /**
+   * The curves of every entity near an entity, as kernel segments (§5.37, M5c): those whose items meet the box of the
+   * entity's own, the entity itself left out. They are what TRIM cuts at and EXTEND reaches (AutoCAD's Quick mode).
+   */
+  edgesNear(handle: string, drawn: Iterable<number>, hidden?: LayerFilter, edits?: string): Segment[] {
+    const cells = this.numbered(drawn, edits);
+    let window: Box | null = null;
+    for (const [, cell] of cells) {
+      const box = cell.boxOf(handle);
+      if (box === null) continue;
+      window = window === null ? box : [Math.min(window[0], box[0]), Math.min(window[1], box[1]), Math.max(window[2], box[2]), Math.max(window[3], box[3])];
+    }
+    if (window === null) return [];
+    const segments: Segment[] = [];
+    for (const [, cell] of cells) segments.push(...cell.segmentsIn(window, handle, hidden));
+    return segments;
+  }
+
   /** The primitives of a selection, to draw it highlighted. */
   primitivesOf(handles: ReadonlySet<string>, drawn: Iterable<number>, edits?: string, hidden?: LayerFilter): Primitive[] {
     const primitives: Primitive[] = [];
@@ -311,6 +364,18 @@ function nearIn(cells: Iterable<CellSnaps>, cursor: Vec2, radius: number, hidden
   for (const cell of cells) for (const candidate of cell.near(cursor, radius, hidden)) found.push(candidate);
   found.sort((a, b) => a.box - b.box);
   return found.slice(0, MAX_CANDIDATES);
+}
+
+/**
+ * A primitive as kernel segments: a straight one (a chord too), an arc (two when it sweeps over half a turn, since a
+ * bulge loses precision near a turn), a circle as two half circles. A point is no curve.
+ */
+export function primitiveSegments(p: Primitive): Segment[] {
+  if (p.k === 'point') return [];
+  if (p.k === 'segment') return [{ a: p.a, b: p.b, bulge: 0 }];
+  const sweep = p.full ? 2 * Math.PI : ccwSweep(p.start, p.end);
+  const parts = sweep > Math.PI + 1e-9 ? 2 : 1;
+  return [...Array(parts).keys()].map((i) => arcSegment(p.c, p.r, p.start + (sweep * i) / parts, sweep / parts));
 }
 
 function decode(data: Float64Array, from: number, to: number, hidden?: LayerFilter): Primitive[] {

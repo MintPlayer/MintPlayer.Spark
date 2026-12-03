@@ -1,5 +1,6 @@
 import type { Draft, Similarity } from '@mintplayer/mercator-cad';
-import { angleOf, distance, ellipseOutline, GEOMETRY_TOLERANCE, normalize, parsePointEntry, polar, splineOutline, sub, type TangentCurve, type Vec2 } from '@mintplayer/mercator-core';
+import { angleOf, distance, ellipseOutline, GEOMETRY_TOLERANCE, normalize, parsePointEntry, polar, splineOutline, sub, type Segment, type TangentCurve, type Vec2 } from '@mintplayer/mercator-core';
+import type { KernelOp } from './kernel-edits';
 import type { MeasureContext, MeasureCursor } from './measure-tool';
 import type { SelectedEntity, SelectionSet } from './selection';
 
@@ -50,6 +51,9 @@ export interface ValueRequest extends PointRequest {
   readonly turn?: boolean;
 }
 
+/** A command's request for a length that has no base point yet: typed, or a first point picked. */
+export type LengthRequest = Omit<ValueRequest, 'from'>;
+
 /** A command's request for a whole number, typed only (POLYGON's sides). */
 export interface CountRequest {
   readonly prompt: string;
@@ -82,6 +86,10 @@ export interface PickedObject {
   readonly curve: TangentCurve;
   readonly point: Vec2;
   readonly draft: Draft;
+  /** The cell its snaps came from by number (null for the edit layer's), where the worker finds its records (§5.37). */
+  readonly cell: number | null;
+  /** Whether Shift was held at the pick: TRIM and EXTEND do the other when it is. */
+  readonly shift: boolean;
 }
 
 /** A command's request for the objects it changes (§5.37): picks, windows and crossings until Enter. */
@@ -91,9 +99,12 @@ export interface SelectRequest {
 
 /**
  * What a modify command does to the entities it took (§5.37): erase them, or transform them by a similarity (M5b), in
- * place or, with `copy`, as copies beside them.
+ * place or, with `copy`, as copies beside them; or a kernel tool (M5c: offset, trim, extend, fillet, break, join, explode).
  */
-export type Modification = { readonly kind: 'erase' } | { readonly kind: 'transform'; readonly matrix: Similarity; readonly copy: boolean };
+export type Modification =
+  | { readonly kind: 'erase' }
+  | { readonly kind: 'transform'; readonly matrix: Similarity; readonly copy: boolean }
+  | { readonly kind: 'kernel'; readonly op: KernelOp };
 
 /** What a prompt asks for: the request the page shows and answers, whichever `CommandIo` method made it. */
 export type RequestKind = 'point' | 'distance' | 'angle' | 'count' | 'choice' | 'object' | 'select';
@@ -138,6 +149,11 @@ export interface CommandIo {
   point(request: PointRequest): Promise<PointAnswer>;
   /** A length from `from`: a pick's distance, or a number typed (a decimal comma too), or a point typed. */
   distance(request: ValueRequest): Promise<ValueAnswer>;
+  /**
+   * A length with no base point yet (OFFSET's distance, FILLET's radius): a number typed, or a point picked, which the
+   * command measures from a second one.
+   */
+  length(request: LengthRequest): Promise<number | Vec2 | { readonly option: string } | null>;
   /** A direction from `from`, in radians from +x: a pick's, or a bearing typed in the readout's unit. */
   angle(request: ValueRequest): Promise<ValueAnswer>;
   count(request: CountRequest): Promise<ValueAnswer>;
@@ -158,6 +174,8 @@ export interface CommandIo {
   modify(name: string, entities: readonly SelectedEntity[], change: Modification): void;
   /** The entities' outlines, as their snaps draw them: what a transform's preview moves (M5b). */
   outlines(entities: readonly SelectedEntity[]): readonly Draft[];
+  /** The curves of the drawing that meet an entity's box, as kernel segments: what TRIM cuts at and EXTEND reaches (M5c). */
+  edgesNear(entity: SelectedEntity): readonly Segment[];
   /** Undoes the last command: a command's own Undo option (LINE's U). */
   undo(): void;
   /** The last drawn end, of this command or one before; null when nothing was drawn yet. */
@@ -177,6 +195,8 @@ export interface CommandHost {
   modify(name: string, entities: readonly SelectedEntity[], change: Modification): void;
   /** The entities' outlines (M5b); none without it. */
   outlines?(entities: readonly SelectedEntity[]): readonly Draft[];
+  /** The curves near an entity as kernel segments (M5c); none without it. */
+  edgesNear?(entity: SelectedEntity): readonly Segment[];
   undo(): void;
   changed(): void;
   last: DraftEnd | null;
@@ -245,6 +265,7 @@ export class CommandSession {
     const io: CommandIo = {
       point: (request) => ask({ ...request, kind: 'point' }),
       distance: (request) => ask({ ...request, kind: 'distance' }),
+      length: (request) => ask({ ...request, kind: 'distance' }),
       angle: (request) => ask({ ...request, kind: 'angle' }),
       count: (request) => ask({ ...request, kind: 'count' }),
       choice: (request) => ask({ ...request, kind: 'choice' }),
@@ -265,6 +286,7 @@ export class CommandSession {
       },
       modify: (name, entities, change) => host.modify(name, entities, change),
       outlines: (entities) => host.outlines?.(entities) ?? [],
+      edgesNear: (entity) => host.edgesNear?.(entity) ?? [],
       undo: () => host.undo(),
       last: () => host.last,
       say: (message) => host.say?.(message),
@@ -311,7 +333,7 @@ export class CommandSession {
     switch (request.kind) {
       case 'object': {
         const picked = this.pickObject(world, context);
-        if (picked !== null) this.respond(picked);
+        if (picked !== null) this.respond({ ...picked, shift: remove });
         return;
       }
       case 'select':
@@ -468,14 +490,17 @@ export class CommandSession {
     const picked = context.snaps.pickObject(world, context.radius, context.drawn, context.hidden, context.edits);
     if (picked === null) return null;
     const p = picked.primitive;
+    const cell = context.snaps.cellOf(picked.id, context.drawn, context.edits) ?? null;
     if (p.k === 'segment') {
-      return { id: picked.id, curve: { kind: 'line', a: p.a, b: p.b }, point: picked.point, draft: { kind: 'line', from: p.a, to: p.b } };
+      return { id: picked.id, curve: { kind: 'line', a: p.a, b: p.b }, point: picked.point, draft: { kind: 'line', from: p.a, to: p.b }, cell, shift: false };
     }
     return {
       id: picked.id,
       curve: { kind: 'circle', center: p.c, radius: p.r },
       point: picked.point,
       draft: p.full ? { kind: 'circle', center: p.c, radius: p.r } : { kind: 'arc', center: p.c, radius: p.r, start: p.start, end: p.end },
+      cell,
+      shift: false,
     };
   }
 }

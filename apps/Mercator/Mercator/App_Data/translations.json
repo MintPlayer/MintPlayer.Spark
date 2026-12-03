@@ -52,6 +52,11 @@
       "fr": "Bissectrice",
       "nl": "Bissectrice"
     },
+    "cmdBreak": {
+      "en": "Break",
+      "fr": "Coupure",
+      "nl": "Onderbreken"
+    },
     "cmdCircle": {
       "en": "Circle",
       "fr": "Cercle",
@@ -102,6 +107,26 @@
       "fr": "Effacer",
       "nl": "Wissen"
     },
+    "cmdExplode": {
+      "en": "Explode",
+      "fr": "Décomposer",
+      "nl": "Ontbinden"
+    },
+    "cmdExtend": {
+      "en": "Extend",
+      "fr": "Prolonger",
+      "nl": "Verlengen"
+    },
+    "cmdFillet": {
+      "en": "Fillet",
+      "fr": "Raccord",
+      "nl": "Afronden"
+    },
+    "cmdJoin": {
+      "en": "Join",
+      "fr": "Joindre",
+      "nl": "Samenvoegen"
+    },
     "cmdLine": {
       "en": "Line",
       "fr": "Ligne",
@@ -116,6 +141,11 @@
       "en": "Move",
       "fr": "Déplacer",
       "nl": "Verplaatsen"
+    },
+    "cmdOffset": {
+      "en": "Offset",
+      "fr": "Décaler",
+      "nl": "Verschuiven"
     },
     "cmdParallel": {
       "en": "Parallel through a point",
@@ -171,6 +201,11 @@
       "en": "Spline",
       "fr": "Spline",
       "nl": "Spline"
+    },
+    "cmdTrim": {
+      "en": "Trim",
+      "fr": "Ajuster",
+      "nl": "Bijsnijden"
     },
     "cmdUndo": {
       "en": "Undo",
@@ -372,6 +407,61 @@
       "fr": "Point",
       "nl": "Punt"
     },
+    "messageBreakNothing": {
+      "en": "Nothing to break there.",
+      "fr": "Rien à couper ici.",
+      "nl": "Hier valt niets te onderbreken."
+    },
+    "messageBreakTwoPoints": {
+      "en": "A closed object needs two different break points.",
+      "fr": "Un objet fermé demande deux points de coupure différents.",
+      "nl": "Een gesloten object vraagt twee verschillende onderbrekingspunten."
+    },
+    "messageExplodeNothing": {
+      "en": "Nothing to explode.",
+      "fr": "Rien à décomposer.",
+      "nl": "Niets om te ontbinden."
+    },
+    "messageExtendClosed": {
+      "en": "A closed object has no end to extend.",
+      "fr": "Un objet fermé n’a pas d’extrémité à prolonger.",
+      "nl": "Een gesloten object heeft geen uiteinde om te verlengen."
+    },
+    "messageExtendNothing": {
+      "en": "Nothing to extend to: no boundary lies ahead of that end.",
+      "fr": "Rien à atteindre : aucune limite devant cette extrémité.",
+      "nl": "Niets om tot te verlengen: geen grens voor dit uiteinde."
+    },
+    "messageFilletNoSolution": {
+      "en": "No fillet fits these objects.",
+      "fr": "Aucun raccord ne convient à ces objets.",
+      "nl": "Geen afronding past bij deze objecten."
+    },
+    "messageFilletParallel": {
+      "en": "The lines are parallel: no fillet fits.",
+      "fr": "Les lignes sont parallèles : aucun raccord ne convient.",
+      "nl": "De lijnen zijn evenwijdig: er past geen afronding."
+    },
+    "messageFilletSame": {
+      "en": "Pick a second object, not the first again.",
+      "fr": "Choisissez un deuxième objet, pas le premier.",
+      "nl": "Kies een tweede object, niet opnieuw het eerste."
+    },
+    "messageFilletTooLarge": {
+      "en": "The radius is too large for these objects.",
+      "fr": "Le rayon est trop grand pour ces objets.",
+      "nl": "De straal is te groot voor deze objecten."
+    },
+    "messageFilletTwo": {
+      "en": "Fillet needs two different objects.",
+      "fr": "Le raccord demande deux objets différents.",
+      "nl": "Afronden vraagt twee verschillende objecten."
+    },
+    "messageJoinNothing": {
+      "en": "Nothing joins: the objects do not meet end to end.",
+      "fr": "Rien à joindre : les objets ne se rejoignent pas bout à bout.",
+      "nl": "Niets om samen te voegen: de objecten sluiten niet op elkaar aan."
+    },
     "messageNoArc": {
       "en": "No arc fits.",
       "fr": "Aucun arc ne convient.",
@@ -402,6 +492,11 @@
       "fr": "La valeur doit être supérieure à 0.",
       "nl": "De waarde moet groter zijn dan 0."
     },
+    "messageOffsetNothing": {
+      "en": "Nothing is left at that offset.",
+      "fr": "Il ne reste rien à ce décalage.",
+      "nl": "Bij die verschuiving blijft niets over."
+    },
     "messageRefused": {
       "en": "Not changed, no transform for:",
       "fr": "Inchangé, pas de transformation pour :",
@@ -411,6 +506,11 @@
       "en": "The two points are the same.",
       "fr": "Les deux points sont identiques.",
       "nl": "De twee punten zijn dezelfde."
+    },
+    "messageTrimNothing": {
+      "en": "Nothing to trim there: no edge cuts that stretch.",
+      "fr": "Rien à ajuster ici : aucun bord ne coupe ce tronçon.",
+      "nl": "Hier valt niets bij te snijden: geen rand snijdt dit stuk."
     },
     "modelSpace": {
       "en": "Model",
@@ -477,6 +577,11 @@
       "fr": "Fin",
       "nl": "Einde"
     },
+    "optionFirst": {
+      "en": "First point",
+      "fr": "Premier point",
+      "nl": "Eerste punt"
+    },
     "optionInscribed": {
       "en": "Inscribed in circle",
       "fr": "Inscrit dans le cercle",
@@ -492,6 +597,11 @@
       "fr": "Non",
       "nl": "Nee"
     },
+    "optionRadius": {
+      "en": "Radius",
+      "fr": "Rayon",
+      "nl": "Straal"
+    },
     "optionReference": {
       "en": "Reference",
       "fr": "Référence",
@@ -501,6 +611,11 @@
       "en": "3P",
       "fr": "3P",
       "nl": "3P"
+    },
+    "optionThrough": {
+      "en": "Through",
+      "fr": "Par",
+      "nl": "Door"
     },
     "optionTtr": {
       "en": "Ttr (tan tan radius)",
@@ -592,6 +707,21 @@
       "fr": "Point de base",
       "nl": "Basispunt"
     },
+    "promptBreakFirst": {
+      "en": "First break point",
+      "fr": "Premier point de coupure",
+      "nl": "Eerste onderbrekingspunt"
+    },
+    "promptBreakObject": {
+      "en": "Object to break (the pick is the first point)",
+      "fr": "Objet à couper (le choix est le premier point)",
+      "nl": "Te onderbreken object (de keuze is het eerste punt)"
+    },
+    "promptBreakSecond": {
+      "en": "Second break point (@0,0 breaks at the first)",
+      "fr": "Deuxième point de coupure (@0,0 coupe au premier)",
+      "nl": "Tweede onderbrekingspunt (@0,0 onderbreekt in het eerste)"
+    },
     "promptCircleCenter": {
       "en": "Center of circle",
       "fr": "Centre du cercle",
@@ -672,6 +802,31 @@
       "fr": "Effacer les objets source ?",
       "nl": "Bronobjecten wissen?"
     },
+    "promptExtendObject": {
+      "en": "Object to extend (Shift trims) or <exit>",
+      "fr": "Objet à prolonger (Maj ajuste) ou <quitter>",
+      "nl": "Te verlengen object (Shift snijdt bij) of <stoppen>"
+    },
+    "promptFilletFirst": {
+      "en": "First object or <exit>",
+      "fr": "Premier objet ou <quitter>",
+      "nl": "Eerste object of <stoppen>"
+    },
+    "promptFilletRadius": {
+      "en": "Fillet radius (or two points)",
+      "fr": "Rayon du raccord (ou deux points)",
+      "nl": "Afrondingsstraal (of twee punten)"
+    },
+    "promptFilletRadiusSecond": {
+      "en": "Second point of the radius",
+      "fr": "Deuxième point du rayon",
+      "nl": "Tweede punt van de straal"
+    },
+    "promptFilletSecond": {
+      "en": "Second object",
+      "fr": "Deuxième objet",
+      "nl": "Tweede object"
+    },
     "promptFirstCorner": {
       "en": "First corner",
       "fr": "Premier coin",
@@ -706,6 +861,31 @@
       "en": "Next point",
       "fr": "Point suivant",
       "nl": "Volgend punt"
+    },
+    "promptOffsetDistance": {
+      "en": "Offset distance (or two points)",
+      "fr": "Distance de décalage (ou deux points)",
+      "nl": "Verschuivingsafstand (of twee punten)"
+    },
+    "promptOffsetDistanceSecond": {
+      "en": "Second point of the distance",
+      "fr": "Deuxième point de la distance",
+      "nl": "Tweede punt van de afstand"
+    },
+    "promptOffsetObject": {
+      "en": "Object to offset or <exit>",
+      "fr": "Objet à décaler ou <quitter>",
+      "nl": "Te verschuiven object of <stoppen>"
+    },
+    "promptOffsetSide": {
+      "en": "Point on the side to offset to",
+      "fr": "Point du côté du décalage",
+      "nl": "Punt aan de kant van de verschuiving"
+    },
+    "promptOffsetThrough": {
+      "en": "Point to offset through",
+      "fr": "Point par lequel décaler",
+      "nl": "Punt waardoor te verschuiven"
     },
     "promptOtherCorner": {
       "en": "Other corner",
@@ -831,6 +1011,11 @@
       "en": "Through point",
       "fr": "Point de passage",
       "nl": "Doorgangspunt"
+    },
+    "promptTrimObject": {
+      "en": "Object to trim (Shift extends) or <exit>",
+      "fr": "Objet à ajuster (Maj prolonge) ou <quitter>",
+      "nl": "Bij te snijden object (Shift verlengt) of <stoppen>"
     },
     "promptXlinePoint": {
       "en": "Point",

@@ -1,6 +1,6 @@
 import { mirrorAcross, rotationAbout, scalingAbout, transformDraft, translation, type Draft, type Similarity } from '@mintplayer/mercator-cad';
 import { distance, GEOMETRY_TOLERANCE, type CommandInfo, type Vec2 } from '@mintplayer/mercator-core';
-import { isOption, isPoint, type CommandIo, type CommandOption, type CommandRun } from './command-session';
+import { isOption, isPoint, type CommandIo, type CommandOption, type CommandRun, type PickedObject } from './command-session';
 import type { SelectedEntity } from './selection';
 
 // The modify tools (docs/mercator_PRD.md §5.37): each takes the selection made before it, or asks for one, and changes
@@ -17,6 +17,9 @@ const COPY = option('copy', 'C');
 const REFERENCE = option('reference', 'R');
 const YES = option('yes', 'Y');
 const NO = option('no', 'N');
+const THROUGH = option('through', 'T');
+const RADIUS = option('radius', 'R');
+const FIRST = option('first', 'F');
 
 /** ERASE: the selection goes. */
 async function erase(io: CommandIo): Promise<void> {
@@ -181,6 +184,126 @@ async function mirror(io: CommandIo): Promise<void> {
   io.modify('mirror', entities, { kind: 'transform', matrix: mirrorAcross(first, second), copy: erase !== 'yes' });
 }
 
+// The kernel's tools (M5c): each names the entities it works on, and the worker runs S8's kernel on the real entities.
+
+const isPicked = (answer: unknown): answer is PickedObject => typeof answer === 'object' && answer !== null && 'curve' in answer;
+const entityOf = (picked: PickedObject): SelectedEntity => ({ handle: picked.id, cell: picked.cell });
+
+/**
+ * A length: typed, or the distance between two points picked (a first point, then a second); null when the prompt ends
+ * otherwise. Asked again while it is not above 0. `through` is the option's key when the prompt offers one.
+ */
+async function lengthOf(io: CommandIo, prompt: string, second: string, options: readonly CommandOption[] = [], fallback?: number): Promise<number | { option: string } | null> {
+  for (;;) {
+    const answer = await io.length({ prompt, options, default: fallback });
+    if (typeof answer === 'number') {
+      if (answer > GEOMETRY_TOLERANCE) return answer;
+      io.say('notPositive');
+    } else if (isPoint(answer)) {
+      const to = await io.distance({ prompt: second, from: answer });
+      if (typeof to === 'number' && to > GEOMETRY_TOLERANCE) return to;
+      if (typeof to === 'number') io.say('notPositive');
+      else return null;
+    } else if (answer !== null && 'option' in answer) return answer;
+    else return null;
+  }
+}
+
+/**
+ * OFFSET: a distance (typed, or two points), or `Through`; then an object and the side, until Enter. Each is its own step.
+ */
+async function offset(io: CommandIo): Promise<void> {
+  const by = await lengthOf(io, 'offsetDistance', 'offsetDistanceSecond', [THROUGH]);
+  if (by === null) return;
+  const through = typeof by !== 'number';
+  for (;;) {
+    const picked = await io.object({ prompt: 'offsetObject', enter: true });
+    if (!isPicked(picked)) return;
+    const side = await io.point({ prompt: through ? 'offsetThrough' : 'offsetSide' });
+    if (!isPoint(side)) return;
+    io.modify('offset', [entityOf(picked)], { kind: 'kernel', op: { op: 'offset', side, distance: typeof by === 'number' ? by : null } });
+  }
+}
+
+/**
+ * TRIM and EXTEND, in AutoCAD's Quick mode: every drawn curve cuts or bounds, so there are no edges to select first. A
+ * pick trims or extends the object where it was picked, until Enter; Shift at the pick does the other.
+ */
+function trimOrExtend(trim: boolean): CommandRun {
+  return async (io) => {
+    for (;;) {
+      const picked = await io.object({ prompt: trim ? 'trimObject' : 'extendObject', enter: true });
+      if (!isPicked(picked)) return;
+      const entity = entityOf(picked);
+      const trims = trim !== picked.shift;
+      const edges = [...io.edgesNear(entity)];
+      io.modify(trims ? 'trim' : 'extend', [entity], {
+        kind: 'kernel',
+        op: trims ? { op: 'trim', pick: picked.point, edges } : { op: 'extend', pick: picked.point, boundaries: edges },
+      });
+    }
+  };
+}
+
+/** FILLET: two lines or arcs, rounded with the radius (`Radius` sets it; 0 meets them at a corner). */
+async function fillet(io: CommandIo): Promise<void> {
+  let radius = 0;
+  for (;;) {
+    const first = await io.object({ prompt: 'filletFirst', options: [RADIUS], enter: true });
+    if (isOption(first, 'radius')) {
+      const r = await lengthOf(io, 'filletRadius', 'filletRadiusSecond', [], radius);
+      if (typeof r === 'number') radius = r;
+      continue;
+    }
+    if (!isPicked(first)) return;
+    const second = await io.object({ prompt: 'filletSecond' });
+    if (!isPicked(second)) return;
+    if (second.id === first.id) {
+      io.say('filletSame');
+      return;
+    }
+    io.modify('fillet', [entityOf(first), entityOf(second)], { kind: 'kernel', op: { op: 'fillet', picks: [first.point, second.point], radius } });
+    return;
+  }
+}
+
+/**
+ * BREAK: the object, whose pick is the first point (`First` picks it again), then the second point. The stretch between
+ * them goes; the same point (typed `@0,0`) breaks the object in two there.
+ */
+async function breakObject(io: CommandIo): Promise<void> {
+  const picked = await io.object({ prompt: 'breakObject' });
+  if (!isPicked(picked)) return;
+  let first = picked.point;
+  for (;;) {
+    const second = await io.point({ prompt: 'breakSecond', from: first, options: [FIRST] });
+    if (isOption(second, 'first')) {
+      const again = await io.point({ prompt: 'breakFirst' });
+      if (!isPoint(again)) return;
+      first = again;
+      continue;
+    }
+    if (isPoint(second)) io.modify('break', [entityOf(picked)], { kind: 'kernel', op: { op: 'break', first, second } });
+    return;
+  }
+}
+
+/** JOIN: the selected lines, arcs and polylines chained end to end into the first. */
+async function join(io: CommandIo): Promise<void> {
+  const entities = await io.select({ prompt: 'selectObjects' });
+  if (entities.length < 2) {
+    if (entities.length === 1) io.say('joinNothing');
+    return;
+  }
+  io.modify('join', entities, { kind: 'kernel', op: { op: 'join' } });
+}
+
+/** EXPLODE: each selected polyline into its lines and arcs, each insert into its block's entities. */
+async function explode(io: CommandIo): Promise<void> {
+  const entities = await io.select({ prompt: 'selectObjects' });
+  if (entities.length > 0) io.modify('explode', entities, { kind: 'kernel', op: { op: 'explode' } });
+}
+
 /** The modify commands, in the Modify menu's order, with AutoCAD's aliases. */
 export const MODIFY_COMMANDS: readonly ModifyCommand[] = [
   { id: 'erase', group: 'modify', aliases: ['E'], run: erase },
@@ -189,4 +312,11 @@ export const MODIFY_COMMANDS: readonly ModifyCommand[] = [
   { id: 'rotate', group: 'modify', aliases: ['RO'], run: rotate },
   { id: 'scale', group: 'modify', aliases: ['SC'], run: scale },
   { id: 'mirror', group: 'modify', aliases: ['MI'], run: mirror },
+  { id: 'offset', group: 'modify', aliases: ['O'], run: offset },
+  { id: 'trim', group: 'modify', aliases: ['TR'], run: trimOrExtend(true) },
+  { id: 'extend', group: 'modify', aliases: ['EX'], run: trimOrExtend(false) },
+  { id: 'fillet', group: 'modify', aliases: ['F'], run: fillet },
+  { id: 'break', group: 'modify', aliases: ['BR'], run: breakObject },
+  { id: 'join', group: 'modify', aliases: ['J'], run: join },
+  { id: 'explode', group: 'modify', aliases: ['X'], run: explode },
 ];
