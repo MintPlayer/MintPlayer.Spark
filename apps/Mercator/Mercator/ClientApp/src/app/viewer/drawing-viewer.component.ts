@@ -6,6 +6,7 @@ import {
   attachViewGestures,
   cellSetKey,
   planView,
+  pointSizeInPixels,
   rasterMargin,
   viewIndexOf,
   type FrameStats,
@@ -69,8 +70,10 @@ export class DrawingViewerComponent {
   private wanted = '';
   private started = 0;
   private readonly completeWaiters: (() => void)[] = [];
-  /** As the rasters were drawn (§5.16): one-pixel lines, nine-pixel points. */
-  private readonly margin = rasterMargin();
+  /** A point symbol is 0.25rem on screen (D16, Q24): in device pixels, at this page's root font size. */
+  private readonly pointSize = pointSizeInPixels(parseFloat(getComputedStyle(document.documentElement).fontSize) || 16, devicePixelRatio);
+  /** How far past its box a cell draws here: one-pixel lines and the point symbols. */
+  private readonly margin = rasterMargin({ pointSize: this.pointSize });
 
   constructor() {
     const destroyRef = inject(DestroyRef);
@@ -167,8 +170,9 @@ export class DrawingViewerComponent {
         this.name.set(message.name);
         const index: ViewIndex = viewIndexOf(message.cells, message.rasters);
         this.atlas = { pixels: new Uint8Array(ATLAS_SIZE * ATLAS_SIZE), version: 0, capPx: message.capPx };
-        const renderer = new Renderer(this.canvas().nativeElement, this.atlas);
+        const renderer = new Renderer(this.canvas().nativeElement, this.atlas, { pointSize: this.pointSize });
         renderer.setLinetypes({ data: message.linetypes });
+        renderer.setPointSymbol(message.pointSymbol);
         this.renderer = renderer;
         this.tiled = new TiledView(index, renderer);
         attachViewGestures(this.canvas().nativeElement, renderer, () => this.schedule(), { minPixel: 2 ** -20, maxPixel: 2 ** 32 });

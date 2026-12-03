@@ -185,7 +185,10 @@ void main() {
   o_color = shade(v_color.rgb, c);
 }`;
 
-/** A survey point: a cross in a circle of `u_pointSize` pixels (point styles come with Stage 4). */
+/**
+ * A point (D16): the drawing's `$PDMODE` symbol (`PointSymbol`), `u_pointSize` pixels across whatever the scale. Survey
+ * point styles, with their own figures and sizes, come with Stage 3.
+ */
 export const POINT_VS = /* glsl */ `#version 300 es
 precision highp float;
 ${VIEW}
@@ -208,15 +211,42 @@ precision highp float;
 ${VIEW}
 ${SHADE}
 uniform float u_pointSize;
+/** 0 a dot, 1 nothing, 2 a plus, 3 a cross, 4 a tick upward. */
+uniform int u_pointFigure;
+/** A circle (x) and a square (y) around the figure, each 0 or 1. */
+uniform vec2 u_pointFrame;
 in vec2 v_px;
 flat in vec4 v_color;
 out vec4 o_color;
 
+/** From p to the segment from -a to a along x: a plus's arm, or a cross's turned by 45°. */
+float arm(vec2 p, float a) {
+  return length(vec2(max(abs(p.x) - a, 0.0), p.y));
+}
+
 void main() {
   float r = u_pointSize * 0.5;
-  float ring = abs(length(v_px) - r * 0.7);
-  float crossD = min(abs(v_px.x), abs(v_px.y));
-  float d = min(ring, max(crossD, length(v_px) > r ? 1e9 : 0.0));
+  vec2 p = v_px;
+  bool framed = u_pointFrame.x > 0.5 || u_pointFrame.y > 0.5;
+  // Each part gives its distance from a one-pixel stroke's centre, or for the dot from a disc's edge plus half a pixel.
+  float d = 1e9;
+  if (u_pointFigure == 0) {
+    // A dot: the whole symbol alone, the centre inside a frame.
+    float dot = framed ? max(0.5, r * 0.2) : r;
+    d = max(length(p) - dot + 0.5, 0.0);
+  } else if (u_pointFigure == 2) {
+    d = min(arm(p, r), arm(p.yx, r));
+  } else if (u_pointFigure == 3) {
+    vec2 q = vec2(p.x + p.y, p.x - p.y) * 0.70710678;
+    d = min(arm(q, r), arm(q.yx, r));
+  } else if (u_pointFigure == 4) {
+    d = length(p - vec2(0.0, clamp(p.y, 0.0, r)));
+  }
+  if (u_pointFrame.x > 0.5) d = min(d, abs(length(p) - r));
+  if (u_pointFrame.y > 0.5) {
+    vec2 q = abs(p) - vec2(r);
+    d = min(d, abs(length(max(q, 0.0)) + min(max(q.x, q.y), 0.0)));
+  }
   float c = clamp(1.0 - d, 0.0, 1.0);
   if (c <= 0.0) discard;
   o_color = shade(v_color.rgb, c);

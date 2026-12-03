@@ -9,6 +9,7 @@ export * from './gestures';
 export * from './glyph-atlas';
 export * from './hatch';
 export * from './linetypes';
+export * from './points';
 export * from './raster-drawer';
 export * from './rasters';
 export * from './renderer';

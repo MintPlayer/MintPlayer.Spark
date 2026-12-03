@@ -1,5 +1,6 @@
 import { ATLAS_SIZE, CELL, CELL_ORIGIN, CELLS_PER_ROW, type GlyphAtlas } from './glyph-atlas';
 import { LinetypeTable } from './linetypes';
+import { DEFAULT_POINT_SIZE, DOT, type PointSymbol } from './points';
 import { ARC_FLOATS, GLYPH_FLOATS, HATCH_FLOATS, POINT_FLOATS, SEGMENT_FLOATS, type Scene, type Tile } from './scene';
 import { ARC_FS, ARC_VS, GLYPH_FS, GLYPH_VS, HATCH_FS, HATCH_VS, IMPOSTOR_FS, IMPOSTOR_VS, POINT_FS, POINT_VS, SEGMENT_FS, SEGMENT_VS } from './shaders';
 
@@ -24,7 +25,10 @@ export interface RendererOptions {
   background?: 'dark' | 'light';
   /** Line width in device pixels. */
   lineWidth?: number;
-  /** Point symbol size in device pixels. */
+  /**
+   * A point symbol's size in device pixels: 0.25rem on a page (`pointSizeInPixels`, D16), `DEFAULT_POINT_SIZE` when
+   * unset, as a raster is drawn.
+   */
   pointSize?: number;
   /** Linetype scale: metres per linetype unit. */
   linetypeScale?: number;
@@ -168,6 +172,7 @@ export class Renderer {
   private readonly sceneAccount: GpuAccount = { buffers: [], bytes: 0 };
   /** Where `buffer` records what it uploads: the scene's account, or a tile set's while it is uploaded. */
   private account = this.sceneAccount;
+  private pointSymbol: PointSymbol = DOT;
   private tiles: GpuTile[] = [];
   private scene?: Scene;
   /** The dash patterns: the scene's, or the document's that a tiled view's sets were built from. */
@@ -233,7 +238,18 @@ export class Renderer {
     this.releaseTiles();
     this.scene = scene;
     this.linetypes = scene.linetypes;
+    this.pointSymbol = scene.pointSymbol;
     this.tiles = scene.tiles.map((tile) => this.upload(tile));
+  }
+
+  /** The drawing's point symbol (`Scene.pointSymbol`), for a tiled view whose sets come without their scene. */
+  setPointSymbol(symbol: PointSymbol): void {
+    this.pointSymbol = symbol;
+  }
+
+  /** A point symbol's size in device pixels. */
+  private get pointSize(): number {
+    return this.options.pointSize ?? DEFAULT_POINT_SIZE;
   }
 
   /** The dash patterns a tiled view's sets were built with: the document's (`DrawContext.linetypes`), or its data. */
@@ -357,7 +373,7 @@ export class Renderer {
       gl.colorMask(true, true, true, true);
       gl.stencilFunc(gl.EQUAL, 1, 0xff);
       gl.stencilOp(gl.KEEP, gl.KEEP, gl.KEEP);
-      const margin = ((this.options.lineWidth ?? 1) + (this.options.pointSize ?? 9)) * pixel;
+      const margin = ((this.options.lineWidth ?? 1) + this.pointSize) * pixel;
       const halfW = (width * pixel) / 2 + margin;
       const halfH = (height * pixel) / 2 + margin;
       const visible: GpuTile[] = [];
@@ -421,7 +437,7 @@ export class Renderer {
       gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
     }
 
-    const margin = ((this.options.lineWidth ?? 1) + (this.options.pointSize ?? 9)) * pixel;
+    const margin = ((this.options.lineWidth ?? 1) + this.pointSize) * pixel;
     const halfW = (width * pixel) / 2 + margin;
     const halfH = (height * pixel) / 2 + margin;
     const visible = this.tiles.filter((t) => {
@@ -510,7 +526,7 @@ export class Renderer {
     const gl = this.gl;
     const [bx0, by0, bx1, by1] = t.tile.bounds;
     // Room for line widths and point symbols that reach past the entities' own box.
-    const pad = ((this.options.lineWidth ?? 1) + (this.options.pointSize ?? 9)) * lod;
+    const pad = ((this.options.lineWidth ?? 1) + this.pointSize) * lod;
     const width = Math.ceil((bx1 - bx0 + 2 * pad) / lod);
     const height = Math.ceil((by1 - by0 + 2 * pad) / lod);
     const key = impostorKey(t, lod);
@@ -627,8 +643,13 @@ export class Renderer {
     }
 
     view(this.pointPass);
-    gl.uniform1f(this.pointPass.uniform('u_pointSize'), this.options.pointSize ?? 9);
-    for (const t of this.passes.point ? visible : []) {
+    const symbol = this.pointSymbol;
+    gl.uniform1f(this.pointPass.uniform('u_pointSize'), this.pointSize);
+    gl.uniform1i(this.pointPass.uniform('u_pointFigure'), symbol.figure);
+    gl.uniform2f(this.pointPass.uniform('u_pointFrame'), symbol.circle ? 1 : 0, symbol.square ? 1 : 0);
+    // `$PDMODE` 1 draws nothing.
+    const drawsPoints = this.passes.point && (symbol.figure !== 1 || symbol.circle || symbol.square);
+    for (const t of drawsPoints ? visible : []) {
       if (!t.points) continue;
       origin(this.pointPass, t);
       gl.bindVertexArray(t.points.vao);

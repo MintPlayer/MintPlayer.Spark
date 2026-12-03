@@ -92,6 +92,15 @@ describe('buildScene', () => {
     expect(scene.stats).toMatchObject({ entities: 2, tiles: 2, segments: 1, points: 1 });
   });
 
+  it('draws its points with the drawing’s own symbol ($PDMODE)', () => {
+    const point = new Point();
+    point.location = new XYZ(X, Y, 0);
+    const document = documentOf(point);
+    expect(buildScene(document, { glyphs }).pointSymbol).toEqual({ figure: 0, circle: false, square: false });
+    document.header.pointDisplayMode = 34;
+    expect(buildScene(document, { glyphs }).pointSymbol).toEqual({ figure: 2, circle: true, square: false });
+  });
+
   it('carries the distance along a polyline across its segments and arcs, so dashes run on through the vertices', () => {
     const p = polyline([
       [X, Y, 0],

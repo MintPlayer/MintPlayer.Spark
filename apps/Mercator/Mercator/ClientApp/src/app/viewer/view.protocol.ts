@@ -1,5 +1,5 @@
 import type { DrawingContent } from '@mintplayer/mercator-cad';
-import type { RasterCell, Tile } from '@mintplayer/mercator-render';
+import type { PointSymbol, RasterCell, Tile } from '@mintplayer/mercator-render';
 
 // The viewer's worker and its page (D33, PRD §5.17, S17). The worker fetches the drawing's index, its cells and its
 // rasters, keeps them in the cache, and draws the cells into scenes; the page plans each view, holds what it shows
@@ -58,6 +58,8 @@ export type ViewResponse =
       /** Model space's rasters, by `cellKey`. */
       rasters: string[];
       linetypes: Float32Array;
+      /** The drawing's `$PDMODE` symbol, as its rasters were drawn with. */
+      pointSymbol: PointSymbol;
       capPx: number;
       stats: ViewOpenStats;
     }

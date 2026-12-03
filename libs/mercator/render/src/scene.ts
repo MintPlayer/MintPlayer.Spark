@@ -3,6 +3,7 @@ import { ByteBuilder, FloatBuilder, IndexBuilder } from './buffers';
 import { BoundsSink, DrawContext, drawEntity, type DrawOptions, type DrawSink, type DrawStyle, type FillPattern, type Vec2 } from './draw';
 import { triangulateFill } from './hatch';
 import type { LinetypeTable } from './linetypes';
+import { pointSymbolOf, type PointSymbol } from './points';
 
 /**
  * The side of a tile in metres (D10). Vertex data is Float32 relative to its tile's origin; at 512 m a Float32 is exact
@@ -73,6 +74,8 @@ export interface Scene {
   bounds: [number, number, number, number];
   stats: SceneStats;
   linetypes: LinetypeTable;
+  /** How the drawing shows its points (`$PDMODE`). */
+  pointSymbol: PointSymbol;
 }
 
 export interface SceneOptions extends DrawOptions {
@@ -278,5 +281,5 @@ export function buildScene(document: CadDocument, options: SceneOptions, entitie
     bounds[2] = Math.max(bounds[2], t.bounds[2]);
     bounds[3] = Math.max(bounds[3], t.bounds[3]);
   }
-  return { tiles: built, bounds, stats, linetypes: context.linetypes };
+  return { tiles: built, bounds, stats, linetypes: context.linetypes, pointSymbol: pointSymbolOf(document.header.pointDisplayMode) };
 }

@@ -895,9 +895,13 @@ on master: #730 (Stage 0), then #732 (Stage 1); a later stage joins it on top (P
     the bench reports the viewer's state when a wait runs out.
   - TDD slip: the tiled view's and the cache's tests were written first but not run red, since their modules did not
     exist yet. The builder's kept document did go red first.
+- **2026-12-03, point symbols (PRD §5.18):**
+  - A POINT is drawn as the drawing's `$PDMODE` symbol at 0.25rem, and `$PDSIZE` is not used. The kept DXF uses mode
+    0 (a dot) and the largest DWG mode 35 (a cross in a circle); both had drawn as one cross in a circle.
+  - 5 tests, red first, then green. Each mode was drawn at 21 pixels in the browser and read back.
 - **NEXT:**
-  - Me: the rest of Stage 1, in the plan's order: point symbols, the frame gate, the lab routes in dev builds only,
-    the layers panel. S17's open points (PRD §5.17) come with the frame gate. The drawing list's upload comes with the
+  - Me: the rest of Stage 1, in the plan's order: ~~point symbols~~ (done), the frame gate, the lab routes in dev
+    builds only, the layers panel. S17's open points (PRD §5.17) come with the frame gate. The drawing list's upload comes with the
     drawing list (Stage 1, below).
   - The owner: S13 and S14 on a phone, when they're ready.
 
@@ -1188,8 +1192,10 @@ on master: #730 (Stage 0), then #732 (Stage 1); a later stage joins it on top (P
           (PRD §5.17).
     - [ ] Open after S17 (PRD §5.17): a single large cell's upload hitches one frame; a stand-in only looks up;
           every block cell loads at open.
-- [ ] Point symbols at a fixed screen size, 0.25rem by default and set per style (D16, Q24). Seen on `/lab/render`
+- [x] Point symbols at a fixed screen size, 0.25rem by default and set per style (D16, Q24). Seen on `/lab/render`
       (2026-11-29): the whole 1M drawing read as one solid field. At 0.25rem it is still dense, and that is accepted.
+      Built 2026-12-03 (PRD §5.18): the drawing's `$PDMODE` symbol at 0.25rem, `$PDSIZE` unused; the per-style size
+      and figures come with Stage 3's point styles. The kept drawings' rasters still show the old symbol.
 - [ ] Frame gate: p95 ≤ 16.7 ms at every zoom on desktop, at any size (D16, Q25, D33).
 - [ ] The lab routes only in dev builds, with a test that the production build leaves them out (D31).
 - [ ] Layers panel, navigation, named views, model space and layouts.

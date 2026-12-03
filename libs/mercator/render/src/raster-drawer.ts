@@ -1,6 +1,7 @@
 import type { CadDocument, Entity } from '@mintplayer/mercator-cad';
 import { cellBounds, type CellNode } from './cells';
 import { GlyphAtlas } from './glyph-atlas';
+import { DEFAULT_POINT_SIZE } from './points';
 import { RASTER_SIZE, unpremultiply, type RasterImages } from './rasters';
 import { Renderer, type RendererOptions } from './renderer';
 import { buildScene, type SceneStats } from './scene';
@@ -10,7 +11,7 @@ import { buildScene, type SceneStats } from './scene';
  * line, and a pixel of anti-aliasing. The raster plan draws a cell into every square it comes this close to.
  */
 export function rasterMargin(options: RendererOptions = {}): number {
-  return Math.max(options.pointSize ?? 9, options.lineWidth ?? 1) / 2 + 1;
+  return Math.max(options.pointSize ?? DEFAULT_POINT_SIZE, options.lineWidth ?? 1) / 2 + 1;
 }
 
 /** A raster as drawn, with what its colour pass drew: primitives, an INSERT's block's included. */

@@ -1,7 +1,7 @@
 import { afterNextRender, ChangeDetectionStrategy, Component, DestroyRef, ElementRef, inject, signal, viewChild } from '@angular/core';
 import { ActivatedRoute } from '@angular/router';
 import { syntheticSurvey } from '@mintplayer/mercator-cad';
-import { attachViewGestures, benchRender, GlyphAtlas, Renderer, withHatches, type RenderBenchResult } from '@mintplayer/mercator-render';
+import { attachViewGestures, benchRender, GlyphAtlas, pointSizeInPixels, Renderer, withHatches, type RenderBenchResult } from '@mintplayer/mercator-render';
 import { Color } from '@mintplayer/ng-bootstrap';
 import { BsButtonTypeDirective } from '@mintplayer/ng-bootstrap/button-type';
 
@@ -53,7 +53,9 @@ export default class RenderBenchComponent {
       this.resize();
       const atlas = new GlyphAtlas();
       this.atlas.set(atlas);
-      this.renderer = new Renderer(canvas, atlas, { lineWidth: devicePixelRatio, pointSize: 9 * devicePixelRatio });
+      // A point symbol is 0.25rem on screen (D16, Q24).
+      const rootFontPx = parseFloat(getComputedStyle(document.documentElement).fontSize) || 16;
+      this.renderer = new Renderer(canvas, atlas, { lineWidth: devicePixelRatio, pointSize: pointSizeInPixels(rootFontPx, devicePixelRatio) });
       // For automation: the bench's own measurements go further with the renderer at hand (passes, fixed views).
       (window as unknown as { __mercatorRenderer?: Renderer }).__mercatorRenderer = this.renderer;
       const observer = new ResizeObserver(() => {
