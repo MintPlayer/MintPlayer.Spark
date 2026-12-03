@@ -145,6 +145,14 @@ describe('sparkRoutes', () => {
       expect(routes.every(r => r.data?.['sparkType'] === 'artist')).toBe(true);
     });
 
+    it('carries the caller\'s route data on both routes, beside the type it names', () => {
+      const routes = sparkObjectRoute({ type: 'drawing', path: 'd/:id', data: { sparkShellFill: true, sparkType: 'other' } });
+      expect(routes.map(r => r.data)).toEqual([
+        { sparkShellFill: true, sparkType: 'drawing' },
+        { sparkShellFill: true, sparkType: 'drawing' },
+      ]);
+    });
+
     it('takes an Angular path too', () => {
       expect(sparkObjectRoute({ type: 'artist', path: '/artists/:id' }).map(r => r.path)).toEqual(['artists/:id', 'artists/:id/:slug']);
     });

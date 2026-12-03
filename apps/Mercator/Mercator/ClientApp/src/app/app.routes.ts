@@ -3,14 +3,12 @@ import {
   githubProvider, googleProvider, microsoftProvider, sparkAuthRoutes, withAccount, withExternalLogin, withLocalLogin, withPasskeys,
   withRegistration,
 } from '@mintplayer/ng-spark/auth/routes';
+import { SPARK_SHELL_FILL } from '@mintplayer/ng-spark/layout/shell';
 import { sparkObjectRoute, sparkRoutes } from '@mintplayer/ng-spark/routes';
 import { labRoutes } from './lab/lab.routes';
 import { ShellComponent } from './shell/shell.component';
 
 export const routes: Routes = [
-  // The editor fills the whole window, so it sits outside the shell. Stage 1 draws the drawing there by tiles (S17).
-  // It is Drawing's own page, the model's route `d/{id}` (PRD §5.26), so a row of My drawings opens it.
-  ...sparkObjectRoute({ type: 'Drawing', path: 'd/:id', loadComponent: () => import('./editor/editor.component') }),
   // The spike benches, in dev builds only (D31): production replaces them with none.
   ...labRoutes,
   // At the top level, not among the shell's children: the shell's own path is '', so an empty-path child redirect
@@ -31,6 +29,14 @@ export const routes: Routes = [
         withAccount(),
       ),
       { path: 'home', loadComponent: () => import('./pages/home/home.component') },
+      // The editor, inside the shell (owner, 2026-12-03: the topbar and the menu stay), filling its main area. It is
+      // Drawing's own page, the model's route `d/{id}` (PRD §5.26), so a row of My drawings opens it.
+      ...sparkObjectRoute({
+        type: 'Drawing',
+        path: 'd/:id',
+        loadComponent: () => import('./editor/editor.component'),
+        data: { [SPARK_SHELL_FILL]: true },
+      }),
       // Last: sparkRoutes() has parameterised first segments that would shadow anything after them.
       ...sparkRoutes(),
     ],

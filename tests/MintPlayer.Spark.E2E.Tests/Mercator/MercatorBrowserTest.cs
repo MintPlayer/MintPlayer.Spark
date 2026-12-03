@@ -19,9 +19,14 @@ public abstract class MercatorBrowserTest : IAsyncLifetime
     /// <summary>A screen to test at: its size in CSS pixels, its pixel ratio, and whether it is touched.</summary>
     public sealed record Device(int Width, int Height, float Scale, bool Touch);
 
+    /// <remarks>
+    /// The desktop's drawing area is the 1280 by 800 it had before the editor moved into the shell (PRD §5.49): the menu
+    /// (240 px) and the topbar sit beside and above it. The drafting tests pick points clear of the command line's panel
+    /// (40rem at the canvas's bottom left), and those points assume the drawing's centre at 640 px.
+    /// </remarks>
     protected static readonly Dictionary<string, Device> Devices = new()
     {
-        ["desktop"] = new(1280, 800, 1, Touch: false),
+        ["desktop"] = new(1520, 860, 1, Touch: false),
         ["tablet"] = new(820, 1180, 2, Touch: true),
         ["phone"] = new(390, 844, 3, Touch: true),
     };

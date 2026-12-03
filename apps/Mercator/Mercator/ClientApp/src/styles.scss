@@ -1,1 +1,7 @@
-/* Global styles. The editor and the lab pages fill the viewport below the shell's top bar. */
+/* Global styles. */
+
+// The editor fills the shell's main area (SPARK_SHELL_FILL on its route): the legal links' footer, which the shell puts
+// under every page, stays off it (PRD §5.27). Global, because the footer is the app shell's and `main` is spark-shell's.
+main.spark-main-fill > footer[data-legal-links] {
+  display: none;
+}

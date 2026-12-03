@@ -33,10 +33,11 @@ public class MercatorViewerTests : MercatorBrowserTest
         await page.WaitForURLAsync(new Regex("/d/"), new() { Timeout = Timeout });
         await WaitForViewerAsync(page);
 
-        // It fits the screen: no sideways scrolling, and every control of the toolbar is on screen.
+        // It fits the screen: no sideways scrolling, and every control of the toolbar (docked in its pane, §5.51) is on
+        // screen.
         (await page.EvaluateAsync<int>("() => document.documentElement.scrollWidth - window.innerWidth")).Should().BeLessThanOrEqualTo(0);
         var offscreen = await page.EvaluateAsync<string[]>("""
-            () => [...document.querySelectorAll('.viewer-bar > *')]
+            () => [...document.querySelectorAll("[data-bar='toolbar'] > .pane-bar__content > *")]
               .filter((e) => {
                 const r = e.getBoundingClientRect();
                 return r.width > 0 && (r.right > window.innerWidth + 0.5 || r.left < -0.5);
@@ -44,8 +45,12 @@ public class MercatorViewerTests : MercatorBrowserTest
               .map((e) => [...e.attributes].map((a) => a.name).find((n) => n.startsWith('data-viewer')) ?? e.tagName.toLowerCase())
             """);
         offscreen.Should().BeEmpty("the toolbar's controls are all on a {0} pixel wide screen", device.Width);
+        // Inside the shell (§5.49): the canvas fills its main area, beside the menu where the screen keeps one open (from
+        // md, a tablet's 820 px) and the whole width where the menu is a drawer (a phone).
         var canvas = (await page.Locator("[data-viewer-canvas]").BoundingBoxAsync())!;
-        Math.Abs(canvas.Width - device.Width).Should().BeLessThanOrEqualTo(1, "the canvas is as wide as the screen");
+        var main = (await page.Locator("main#spark-main").BoundingBoxAsync())!;
+        Math.Abs(canvas.Width - main.Width).Should().BeLessThanOrEqualTo(1, "the canvas is as wide as the shell's main area");
+        if (name == "phone") Math.Abs(canvas.Width - device.Width).Should().BeLessThanOrEqualTo(1, "a phone's menu is a drawer");
 
         await page.Locator("[data-viewer-measure]").ClickAsync();
         await page.Locator("[data-measure-tool='distance']").ClickAsync();

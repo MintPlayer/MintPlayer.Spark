@@ -1,4 +1,5 @@
-import { afterNextRender, ChangeDetectionStrategy, Component, computed, DestroyRef, effect, ElementRef, inject, input, output, signal, untracked, viewChild } from '@angular/core';
+import { afterNextRender, ChangeDetectionStrategy, Component, computed, DestroyRef, effect, ElementRef, inject, input, output, signal, TemplateRef, untracked, viewChild } from '@angular/core';
+import { NgTemplateOutlet } from '@angular/common';
 import {
   ATLAS_SIZE,
   GpuTimer,
@@ -97,7 +98,6 @@ import { Color } from '@mintplayer/ng-bootstrap';
 import { BsAlertComponent } from '@mintplayer/ng-bootstrap/alert';
 import { BsButtonTypeDirective } from '@mintplayer/ng-bootstrap/button-type';
 import { BsCardBodyComponent, BsCardComponent } from '@mintplayer/ng-bootstrap/card';
-import { BsToggleButtonComponent } from '@mintplayer/ng-bootstrap/checkbox';
 import { BsDropdownDirective, BsDropdownItemComponent, BsDropdownMenuComponent } from '@mintplayer/ng-bootstrap/dropdown';
 import { BsTabControlComponent, BsTabPageComponent, BsTabPageHeaderDirective } from '@mintplayer/ng-bootstrap/tab-control';
 import { SparkSessionNotifications } from '@mintplayer/ng-spark/client-operations';
@@ -106,6 +106,7 @@ import { SparkIconComponent } from '@mintplayer/ng-spark/icon';
 import { NotificationKind } from '@mintplayer/ng-spark/models';
 import { TranslateKeyPipe } from '@mintplayer/ng-spark/pipes';
 import { SparkLanguageService } from '@mintplayer/ng-spark/services';
+import { DrawingImportService } from '../import/drawing-import.service';
 import { openReportDialog } from '../import/report-file';
 import { CommandLineComponent, typesItself } from './command-line.component';
 import { CommandPaletteComponent, type PaletteEntry } from './command-palette.component';
@@ -129,7 +130,7 @@ const editLayerKey = (owner: string): string => `edits:${owner}`;
  * A command of the viewer's registry (D30, §5.34): its name's translation key, and either a drafting command's run or
  * one of the page's own actions.
  */
-interface ViewerCommand extends CommandInfo {
+export interface ViewerCommand extends CommandInfo {
   readonly name: string;
   readonly run?: CommandRun;
 }
@@ -140,8 +141,11 @@ interface ViewerCommand extends CommandInfo {
  */
 const keyOf = (prefix: string, key: string): string => `app.${prefix}${key.charAt(0).toUpperCase()}${key.slice(1)}`;
 
-/** The registry: the drafting and modify commands, then the page's own, which the command line and the palette reach too. */
-const VIEWER_COMMANDS: readonly ViewerCommand[] = [
+/**
+ * The registry: the drafting and modify commands, then the page's own, which the command line, the palette and the tool
+ * windows (§5.50) reach too.
+ */
+export const VIEWER_COMMANDS: readonly ViewerCommand[] = [
   ...DRAFTING_COMMANDS.map((command) => ({ ...command, name: keyOf('cmd', command.id) })),
   ...MODIFY_COMMANDS.map((command) => ({ ...command, name: keyOf('cmd', command.id) })),
   ...SELECTION_COMMANDS.map((command) => ({ ...command, name: keyOf('cmd', command.id) })),
@@ -151,12 +155,22 @@ const VIEWER_COMMANDS: readonly ViewerCommand[] = [
   { id: 'undo', group: 'edit', aliases: ['U'], name: 'app.cmdUndo' },
   { id: 'redo', group: 'edit', aliases: [], name: 'app.cmdRedo' },
   { id: 'zoomExtents', group: 'view', aliases: ['ZE'], name: 'app.zoomExtents' },
+  { id: 'zoomWindow', group: 'view', aliases: [], name: 'app.zoomWindow' },
+  { id: 'zoomIn', group: 'view', aliases: [], name: 'app.zoomIn' },
+  { id: 'zoomOut', group: 'view', aliases: [], name: 'app.zoomOut' },
   { id: 'layers', group: 'view', aliases: ['LA'], name: 'app.layers' },
   { id: 'measureDistance', group: 'measure', aliases: ['DI', 'DIST'], name: 'app.measureDistance' },
   { id: 'measureArea', group: 'measure', aliases: ['AA', 'AREA'], name: 'app.measureArea' },
   { id: 'measureAngle', group: 'measure', aliases: [], name: 'app.measureAngle' },
   { id: 'measurePoint', group: 'measure', aliases: ['ID'], name: 'app.measurePoint' },
 ];
+
+/** The view's scale limits, the gestures' as well: units per device pixel. */
+const MIN_PIXEL = 2 ** -20;
+const MAX_PIXEL = 2 ** 32;
+
+/** What the tool windows' Zoom in and Zoom out do to the scale (§5.50). */
+const ZOOM_STEP = 2;
 
 /** How far from a grip's centre, in CSS pixels, a click or the cursor still takes it (§5.38). */
 const GRIP_HIT = 7;
@@ -331,13 +345,13 @@ function addStats(sum: FrameStats, stats: FrameStats): void {
     BsTabControlComponent,
     BsTabPageComponent,
     BsTabPageHeaderDirective,
-    BsToggleButtonComponent,
     CommandLineComponent,
     CommandPaletteComponent,
     DraftingTogglesComponent,
     DynamicInputComponent,
     ExportDialogComponent,
     LayersPanelComponent,
+    NgTemplateOutlet,
     PropertiesPanelComponent,
     QuickSelectComponent,
     SnapshotsDialogComponent,
@@ -348,9 +362,19 @@ function addStats(sum: FrameStats, stats: FrameStats): void {
   styleUrl: './drawing-viewer.component.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
   providers: [DrawingEditSession],
+  host: { '[class.bars-outside]': 'barsOutside()' },
 })
 export class DrawingViewerComponent {
   readonly key = input.required<string>();
+  /**
+   * Whether the page shows the viewer's bars (`topBar`, `statusBar`) itself: the editor docks them in panes of their
+   * own (§5.51). The lab's viewers keep them over the canvas.
+   */
+  readonly barsOutside = input(false);
+  /** The bar over the drawing: its name, its saves and the drawing's buttons and menus. */
+  readonly topBar = viewChild<TemplateRef<unknown>>('topBar');
+  /** The bar under it: the layouts' tabs, the drafting aids and the coordinates. */
+  readonly statusBar = viewChild<TemplateRef<unknown>>('statusBar');
   /** Whether the worker keeps what it fetches (§5.17); the lab turns it off for a cold open. */
   readonly cache = input(true);
   /** Whether this page edits: the lab's viewers only look, and take no lease (§5.36). */
@@ -479,6 +503,19 @@ export class DrawingViewerComponent {
   private readonly quickSelects = new Map<number, (found: SelectedEntity[]) => void>();
   /** The running drafting command's id, or null. */
   readonly drafting = signal<string | null>(null);
+  /**
+   * What the tool windows show (§5.50): whether the drawing is open, whether this tab edits it (the lease, §5.36), and
+   * the tool that runs, a drafting command, a measuring tool or the zoom window, by its command's id.
+   */
+  readonly toolState = computed(() => {
+    const kind = this.measureKind();
+    const measuring = kind === null ? null : `measure${kind.charAt(0).toUpperCase()}${kind.slice(1)}`;
+    return {
+      ready: this.state() === 'ready',
+      editing: this.editable() && this.editSession.lease() === 'editing',
+      active: this.drafting() ?? measuring ?? (this.windowArmed() ? 'zoomWindow' : null),
+    };
+  });
   /** Whether the page holds the snaps of every cell the last frame drew as vectors: what a click selects from (§5.37). */
   protected readonly snapsReady = signal(false);
   /** The command line (§5.34): its prompt, translated with its options, and its lines. */
@@ -519,6 +556,25 @@ export class DrawingViewerComponent {
   private readonly uploadSessions = inject(SparkUploadSessionsService);
   private readonly notifications = inject(SparkSessionNotifications);
   private readonly lang = inject(SparkLanguageService);
+  private readonly imports = inject(DrawingImportService);
+
+  /**
+   * A drawing made with New has no content yet (the worker said `empty`): imports the new-drawing template into it at
+   * `version`, through the same import as Upload, and opens it again. Our documents start bare; the template brings the
+   * standard tables and objects (`libs/mercator/cad/templates`). A refusal shows as the drawing's error; it does not
+   * loop, because an import that went through leaves the drawing with content.
+   */
+  private async startNewDrawing(version: number): Promise<void> {
+    try {
+      const response = await fetch('/templates/new-drawing.dxf');
+      if (!response.ok) throw new Error(`The new-drawing template answered ${response.status}.`);
+      await this.imports.import(this.key(), version, await response.blob());
+      this.reopenDrawing();
+    } catch (error) {
+      this.error.set(error instanceof Error ? error.message : String(error));
+      this.state.set('failed');
+    }
+  }
 
   /**
    * Starts an export (§5.43). Where the browser has `showSaveFilePicker` the file is chosen here, in the click's
@@ -567,11 +623,16 @@ export class DrawingViewerComponent {
   });
   /** NGI's grid (D20): loaded on first use, from the app's `/grids/`. */
   readonly grid = signal<'none' | 'loading' | 'loaded' | 'failed'>('none');
-  /** Whether the strip shows NGI's grid's numbers, so its credit (CC BY 4.0). */
-  protected readonly gridCredited = computed(() => {
+  /**
+   * Whether the strip shows NGI's grid's numbers, so its credit (CC BY 4.0). Its place is kept from when the second CRS
+   * needs the grid (`gridNeeded`), before the grid loads on the cursor's first move: the status bar keeps its rows
+   * (§5.51).
+   */
+  protected readonly gridNeeded = computed(() => {
     const second = this.secondCrs();
-    return this.grid() === 'loaded' && !this.inPaper() && second !== null && crossesBd72(this.crs(), second);
+    return !this.inPaper() && second !== null && crossesBd72(this.crs(), second);
   });
+  protected readonly gridCredited = computed(() => this.gridNeeded() && this.grid() === 'loaded');
   /** The cursor over the canvas for the readout, in CSS pixels. */
   private coordinateCss: [number, number] | null = null;
   private coordinateHandle = 0;
@@ -624,6 +685,11 @@ export class DrawingViewerComponent {
   private readonly tabViews = new Map<number, View>();
   private atlas?: GlyphPixels & { version: number };
   private frameHandle = 0;
+  /**
+   * Whether the drawing still shows its opening fit (§5.51): the canvas settles after the drawing opens (the editor's
+   * status bar fills in below it), and the fit follows its size until the user chooses a view or touches the drawing.
+   */
+  private openingFit = false;
   private detachGestures?: () => void;
   private cancelWindow?: () => void;
   private wanted = '';
@@ -656,6 +722,7 @@ export class DrawingViewerComponent {
       this.resize();
       const observer = new ResizeObserver(() => {
         this.resize();
+        if (this.openingFit) this.zoomExtents();
         this.schedule();
       });
       observer.observe(canvas);
@@ -704,9 +771,21 @@ export class DrawingViewerComponent {
     return this.renderer?.getView() ?? null;
   }
 
+  /** A view the user chose (a gesture, a zoom, a named view): the opening fit stops following the canvas's size. */
   setView(view: View): void {
+    this.openingFit = false;
+    this.applyView(view);
+  }
+
+  private applyView(view: View): void {
     this.renderer?.setView(view);
     this.schedule();
+  }
+
+  /** Zooms about the canvas's centre (§5.50): a factor above 1 shows more of the drawing, below 1 less. */
+  zoomBy(factor: number): void {
+    const view = this.getView();
+    if (view) this.setView({ ...view, pixel: Math.min(MAX_PIXEL, Math.max(MIN_PIXEL, view.pixel * factor)) });
   }
 
   /** Shows the whole of the open layout. */
@@ -1091,6 +1170,16 @@ export class DrawingViewerComponent {
         return;
       case 'zoomExtents':
         this.zoomExtents();
+        return;
+      // The tool windows' zoom buttons (§5.50): the zoom window toggles, as the bar's button does.
+      case 'zoomWindow':
+        this.zoomWindow(!this.windowArmed());
+        return;
+      case 'zoomIn':
+        this.zoomBy(1 / ZOOM_STEP);
+        return;
+      case 'zoomOut':
+        this.zoomBy(ZOOM_STEP);
         return;
       case 'layers':
         this.layersOpen.set(true);
@@ -1688,15 +1777,15 @@ export class DrawingViewerComponent {
 
   private fit(box: readonly number[]): void {
     const canvas = this.canvas().nativeElement;
-    if (this.renderer) this.setView(fitView(box, canvas.width, canvas.height));
+    if (this.renderer) this.applyView(fitView(box, canvas.width, canvas.height));
   }
 
   private attachGestures(): void {
     if (!this.renderer) return;
     const canvas = this.canvas().nativeElement;
     this.detachGestures = attachViewGestures(canvas, this.renderer, () => this.schedule(), {
-      minPixel: 2 ** -20,
-      maxPixel: 2 ** 32,
+      minPixel: MIN_PIXEL,
+      maxPixel: MAX_PIXEL,
       // A measuring tool's points and its cursor (§5.24); without a tool, the selection's, in a tab that edits (§5.37).
       pick: (point) => {
         if (!this.tool && !this.editSession.editing) return;
@@ -1919,6 +2008,8 @@ export class DrawingViewerComponent {
         this.progress.set(null);
         this.state.set('ready');
         this.zoomExtents();
+        this.openingFit = true;
+        canvas.addEventListener('pointerdown', () => (this.openingFit = false));
         // The lease and the live channel (D4, §5.36), once the worker holds the drawing to apply another tab's saves to.
         if (this.editable()) {
           this.editSession.start(this.key(), {
@@ -2098,6 +2189,9 @@ export class DrawingViewerComponent {
       case 'exportFailed':
         this.exportProgress.set(null);
         if (!message.cancelled) this.exportError.set(message.message);
+        return;
+      case 'empty':
+        void this.startNewDrawing(message.version);
         return;
       case 'failed': {
         this.metrics.failures.push(message.message);

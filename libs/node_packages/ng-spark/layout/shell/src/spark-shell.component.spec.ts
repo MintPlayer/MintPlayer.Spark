@@ -2,12 +2,12 @@ import { Component, signal } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { By } from '@angular/platform-browser';
 import { BsThemeService, BsThemeToggleComponent } from '@mintplayer/ng-bootstrap/theming';
-import { provideRouter } from '@angular/router';
+import { provideRouter, Router } from '@angular/router';
 import { provideHttpClient } from '@angular/common/http';
 import { provideHttpClientTesting } from '@angular/common/http/testing';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { SparkShellComponent } from './spark-shell.component';
+import { SPARK_SHELL_FILL, SparkShellComponent } from './spark-shell.component';
 import {
   SparkShellSidebarHeaderDirective,
   SparkShellSidebarTopDirective,
@@ -68,6 +68,26 @@ describe('SparkShellComponent', () => {
     await settle(fixture, { macrotask: true });
     return fixture;
   }
+
+  it('a route with sparkShellFill lets its page fill main: no padding, no scrolling', async () => {
+    @Component({ standalone: true, template: '' })
+    class Page {}
+    const router = TestBed.inject(Router);
+    router.resetConfig([
+      { path: 'drawing', component: Page, data: { [SPARK_SHELL_FILL]: true } },
+      { path: 'list', component: Page },
+    ]);
+    const fixture = await render(`<spark-shell title="My App"><div class="routed">content</div></spark-shell>`);
+    const main = (): HTMLElement => fixture.nativeElement.querySelector('main#spark-main');
+
+    await router.navigateByUrl('/drawing');
+    await settle(fixture, { macrotask: true });
+    expect(main().classList.contains('spark-main-fill')).toBe(true);
+
+    await router.navigateByUrl('/list');
+    await settle(fixture, { macrotask: true });
+    expect(main().classList.contains('spark-main-fill')).toBe(false);
+  });
 
   it('renders every default when no slot is supplied', async () => {
     const fixture = await render(`<spark-shell title="My App"><div class="routed">content</div></spark-shell>`);

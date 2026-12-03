@@ -59,6 +59,15 @@ export function headWithSeed(head: ContentHead, seed: number): ContentHead {
   return { ...head, document: { ...head.document, header: { ...(header as RecordObject), handleSeed: seed } } };
 }
 
+/**
+ * A drawing made with New has no content yet: GET answers an empty head (`"head": {}`), no document and no records.
+ * The viewer imports the new-drawing template (`templates/new-drawing.dxf`) into it before it opens it: our documents
+ * start bare, and the template brings the standard tables and objects.
+ */
+export function isEmptyContent(content: DrawingContent): boolean {
+  return content.head?.document === undefined;
+}
+
 /** The records of a drawing as GET answers them, for {@link fromRecords}. The chunks' grouping is the server's. */
 export function recordsFromContent(content: DrawingContent): CadRecords {
   const records = new Map<string, RecordObject>();

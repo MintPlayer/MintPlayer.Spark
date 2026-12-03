@@ -478,6 +478,124 @@ public class MercatorDraftingTests : MercatorBrowserTest
         await WaitForPixelsAsync(page, fitPoint, lit => lit > 0, "and the spline");
     }
 
+    /// <summary>A drawing made with New on a desktop's screen, open, and its key.</summary>
+    private async Task<(IPage Page, string Key)> NewDrawingAsync(string user, string name)
+    {
+        var page = await SignedInPageAsync(Devices["desktop"], user);
+        await page.GotoAsync("/query/my-drawings");
+        await RunActionAsync(page, "New");
+        await page.Locator("spark-po-form input#Name").FillAsync(name);
+        await page.Locator("spark-po-form button[type='submit']").ClickAsync();
+        await page.WaitForURLAsync(new Regex("/d/"), new() { Timeout = Timeout });
+        await WaitForViewerAsync(page);
+        return (page, (await page.Locator("[data-drawing]").GetAttributeAsync("data-drawing"))!);
+    }
+
+    [Fact]
+    public async Task A_drawing_made_with_New_opens_inside_the_shell_and_keeps_what_is_drawn()
+    {
+        // It has no content yet: the viewer imports the new-drawing template into it and opens it. It failed with "The
+        // records' head is not a document" before (2026-12-03).
+        var (page, key) = await NewDrawingAsync("new-drawing", "Blank");
+        EntitiesOf(await IndexAsync(page, key)).Should().Be(0, "the template draws nothing");
+
+        // Inside the shell (owner, 2026-12-03): the topbar stays, and the drawing fills the main area, without the footer.
+        await Pw.Expect(page.Locator("spark-shell .spark-topbar")).ToBeVisibleAsync();
+        await Pw.Expect(page.Locator("main#spark-main.spark-main-fill [data-viewer-canvas]")).ToBeVisibleAsync();
+        await Pw.Expect(page.Locator("[data-legal-links]")).ToBeHiddenAsync();
+
+        // It is edited and saved like any drawing, and opens again with what was drawn.
+        var save = page.Locator("[data-viewer-save]");
+        await Pw.Expect(save).ToHaveAttributeAsync("data-viewer-save", "saved", new() { Timeout = Timeout });
+        await CommandAsync(page, "L");
+        await CommandAsync(page, "0,0");
+        await CommandAsync(page, "10,0");
+        await CommandAsync(page, "");
+        await Pw.Expect(page.Locator("[data-viewer-command-prompt]")).ToHaveTextAsync("›");
+        // Undo and the unsaved count come in the same message, so a "saved" after it is the line's save.
+        await Pw.Expect(page.Locator("[data-viewer-undo]")).ToBeEnabledAsync();
+        await Pw.Expect(save).ToHaveAttributeAsync("data-viewer-save", "saved", new() { Timeout = Timeout });
+        EntitiesOf(await IndexAsync(page, key)).Should().Be(1, "the line is saved");
+        await page.ReloadAsync();
+        await WaitForViewerAsync(page);
+        EntitiesOf(await IndexAsync(page, key)).Should().Be(1, "and it is still there when the drawing opens again");
+    }
+
+    [Fact]
+    public async Task The_tool_windows_run_their_tools_and_come_back_from_the_windows_menu()
+    {
+        var (page, key) = await NewDrawingAsync("tool-windows", "Windows");
+        var save = page.Locator("[data-viewer-save]");
+        await Pw.Expect(save).ToHaveAttributeAsync("data-viewer-save", "saved", new() { Timeout = Timeout });
+
+        // On a desktop the tools stand in windows along the drawing's right edge (owner, 2026-12-03, §5.50), clear of its
+        // middle, and the drawing keeps the main area's width under them.
+        var navigate = page.Locator("[data-tool-window='navigate']");
+        var draw = page.Locator("[data-tool-window='draw']");
+        var modify = page.Locator("[data-tool-window='modify']");
+        await Pw.Expect(navigate).ToBeVisibleAsync();
+        await Pw.Expect(draw).ToBeVisibleAsync();
+        await Pw.Expect(modify).ToBeVisibleAsync();
+        var canvas = (await page.Locator("[data-viewer-canvas]").BoundingBoxAsync())!;
+        var main = (await page.Locator("main#spark-main").BoundingBoxAsync())!;
+        Math.Abs(canvas.Width - main.Width).Should().BeLessThanOrEqualTo(1, "the drawing fills the main area under the windows");
+        foreach (var window in new[] { navigate, draw, modify })
+        {
+            var box = (await window.BoundingBoxAsync())!;
+            box.X.Should().BeGreaterThan(canvas.X + canvas.Width * 0.7f, "the windows stand at the drawing's right edge");
+            (box.X + box.Width).Should().BeLessThanOrEqualTo(canvas.X + canvas.Width, "and inside it");
+        }
+
+        // The toolbar is a docked pane of its own above the drawing, as tall as its buttons, and the status bar stands
+        // below the dock (owner, §5.51).
+        var toolbar = (await page.Locator("[data-bar='toolbar']").BoundingBoxAsync())!;
+        var status = (await page.Locator("[data-bar='status']").BoundingBoxAsync())!;
+        (toolbar.Y + toolbar.Height).Should().BeLessThanOrEqualTo(canvas.Y, "the toolbar is docked above the drawing");
+        status.Y.Should().BeGreaterThanOrEqualTo(canvas.Y + canvas.Height, "and the status bar below the dock");
+        var buttons = (await page.Locator("[data-bar='toolbar'] > .pane-bar__content").BoundingBoxAsync())!;
+        Math.Abs(toolbar.Height - buttons.Height).Should().BeLessThanOrEqualTo(1, "the toolbar keeps its buttons' height");
+        await Pw.Expect(page.Locator("[data-bar='toolbar'] [data-viewer-extents]")).ToBeVisibleAsync();
+        await Pw.Expect(page.Locator("[data-bar='status'] [data-viewer-aid='osnap']")).ToBeVisibleAsync();
+
+        // A tool's button runs its command, as typing its name does, and shows it running until it ends.
+        var line = draw.Locator("[data-tool='line']");
+        await line.ClickAsync();
+        var prompt = page.Locator("[data-viewer-command-prompt]");
+        await Pw.Expect(prompt).ToContainTextAsync("First point");
+        await Pw.Expect(line).ToHaveAttributeAsync("aria-pressed", "true");
+        await CommandAsync(page, "0,0");
+        await CommandAsync(page, "10,0");
+        await CommandAsync(page, "");
+        await Pw.Expect(prompt).ToHaveTextAsync("›");
+        await Pw.Expect(line).ToHaveAttributeAsync("aria-pressed", "false");
+        await Pw.Expect(page.Locator("[data-viewer-undo]")).ToBeEnabledAsync();
+        await Pw.Expect(save).ToHaveAttributeAsync("data-viewer-save", "saved", new() { Timeout = Timeout });
+        EntitiesOf(await IndexAsync(page, key)).Should().Be(1, "the line drawn from the button is saved");
+
+        // A window closes with its ×, and the Windows menu opens it again. The dock parks a closed pane's content, hidden,
+        // rather than dropping it.
+        var windows = page.Locator(".dock-floating");
+        await windows.Filter(new() { Has = draw }).Locator(".dock-floating__close").ClickAsync();
+        await Pw.Expect(windows).ToHaveCountAsync(2);
+        await Pw.Expect(draw).ToBeHiddenAsync();
+        await page.Locator("[data-tool-windows]").ClickAsync();
+        await page.Locator("[data-tool-window-toggle='draw']").ClickAsync();
+        await Pw.Expect(windows).ToHaveCountAsync(3);
+        await Pw.Expect(draw).ToBeVisibleAsync();
+
+        // The arrangement is kept: a window closed stays closed when the drawing opens again, until the layout is reset.
+        await windows.Filter(new() { Has = modify }).Locator(".dock-floating__close").ClickAsync();
+        await Pw.Expect(modify).ToBeHiddenAsync();
+        await page.ReloadAsync();
+        await WaitForViewerAsync(page);
+        await Pw.Expect(draw).ToBeVisibleAsync();
+        await Pw.Expect(windows).ToHaveCountAsync(2);
+        await Pw.Expect(modify).ToBeHiddenAsync();
+        await page.Locator("[data-tool-windows]").ClickAsync();
+        await page.Locator("[data-tool-windows-reset]").ClickAsync();
+        await Pw.Expect(modify).ToBeVisibleAsync();
+    }
+
     /// <summary>An 8-pixel square of the page around a drawing point.</summary>
     private static Clip Around(Func<double, double, (double X, double Y)> screen, double x, double y)
     {

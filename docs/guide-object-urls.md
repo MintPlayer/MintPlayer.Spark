@@ -47,7 +47,10 @@ The placeholders are `{type}`, `{id}` (required) and `{slug}` (optional, last se
 and the server's 301s follow the template. `sparkObjectRoute` mounts the path with and without its slug and stores the type
 in the route's data (`sparkType`), so Spark's detail page works on it unchanged. Pass `loadComponent` for a page of your own:
 it reads `id` from the route and the type from `data.sparkType`. `sparkObjectRoute` also takes the default path
-(`po/song/:id/:slug`) when only the component should change.
+(`po/song/:id/:slug`) when only the component should change. `data` adds route data to both routes beside `sparkType`.
+For example, `{ [SPARK_SHELL_FILL]: true }` (from `@mintplayer/ng-spark/layout/shell`) is for a page that fills
+`<spark-shell>`'s main area, such as Mercator's drawing: `main` then has no padding and does not scroll, and the topbar
+and the menu stay. The page sizes itself with `flex: 1 1 auto; min-height: 0` on its host.
 
 **(c) A URL by natural key.** For a URL that names an object by something other than its id, e.g. CodeCoverage's
 `/github/r/{owner}/{repo}`, implement `ISparkEntityRedirect` and register it:

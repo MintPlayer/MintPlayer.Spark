@@ -3709,7 +3709,7 @@ What exists:
 - **`SparkLegalPage.Result`** gives the page with `Cache-Control: public, max-age=300` and
   `Vary: Accept-Language, Cookie`, since the language comes from both.
 - **The footer is styled in the shell's sibling `.scss`,** not with Bootstrap's utility classes (as SeoTester's is). The
-  editor is `position: fixed` and covers it.
+  editor's page has none: since §5.49 the editor sits inside the shell, and `styles.scss` hides the footer there.
 
 **Checked:**
 - `DrawingServiceTests` (44):
@@ -5862,6 +5862,207 @@ of the agent's work, in the main thread.
 - the Nx Mercator build: 6 of 6, covering the worker, the session, the protocol and the page.
 - The worker's wiring (`recorded`, the remote notes, the new raster) has no spec harness, so it is type-checked only;
   the E2E run on CI covers the app.
+
+### 5.49 After going live: a new drawing opens, inside the shell (2026-12-03)
+
+The owner found two faults on mercator.mintplayer.com.
+
+**A drawing made with New did not open:** "The drawing could not be opened: The records' head is not a document."
+- **Cause:** a drawing made with New has no content, so GET answers `"head": {}` (`DrawingService.EmptyContent`), and
+  `PartialDocument.open` throws on a head without a document. Upload was never affected: its import writes the head.
+  No test had opened a drawing made with New.
+- **Our library can't make the content:** `new CadDocument()` is bare. It has empty tables, no model space, no layer 0
+  and no root dictionary, and only the readers fill a document (a unit test opened one and found no model space).
+- **Fix:** the worker sees the empty head (`isEmptyContent`, `content.ts`) and says `empty`. The page then imports a
+  template into the drawing at its version, through the same import as Upload, and opens it again.
+  - The template is `libs/mercator/cad/templates/new-drawing.dxf`: an R2018 DXF in metres, with the standard tables
+    and objects, the Model and Layout1 layouts, and no entity.
+  - It is written by `new-drawing.py` beside it, with ezdxf 1.4.3 (the S4 samples' version) and audited clean, run by
+    hand and committed, as `aitable.pg` is.
+  - The build copies it to `/templates/new-drawing.dxf`, and the service worker caches it with the assets.
+  - A refused import shows as the drawing's error. It cannot loop, because an import that went through leaves content.
+- **Checked:** `content.test.ts` (the empty head reads as empty; the template reads without errors, has model and
+  paper space, layer 0 and both layouts, no entity, and stored and opened again it still has model space), red first.
+  The E2E test `A_drawing_made_with_New_opens_inside_the_shell_and_keeps_what_is_drawn` makes a drawing with New,
+  opens it, draws a line, saves, reloads, and finds the line.
+
+**The editor left the shell:** the drawing's route was outside the shell (`position: fixed; inset: 0`), so the
+topbar and the menu were gone. The owner wants them in place.
+- **Fix, in ng-spark** (framework behaviour belongs in the library): route data `SPARK_SHELL_FILL`
+  (`@mintplayer/ng-spark/layout/shell`). On a route that has it, at any depth, `<spark-shell>` gives `main` the class
+  `spark-main-fill`: no page padding (which zeroes the content insets with it) and no scrolling. `sparkObjectRoute`
+  takes `data` for it.
+- **Mercator:** the `d/:id` route is now among the shell's children, before `sparkRoutes()`. The editor's host takes
+  `main`'s flex column (`flex: 1 1 auto; min-height: 0`), and the legal links' footer stays off the editor's page
+  (`styles.scss`), as §5.27 had it.
+- **Checked:** the shell's spec (the class follows the route, red first) and the routes spec (`data` on both routes,
+  red first). The E2E test above also finds the topbar, the canvas inside `main.spark-main-fill`, and no footer.
+
+**The first CI run of this PR (47150045126) failed seven E2E tests.** Each cause was found:
+- **The template was not served:** the new test failed with "Invalid dxf code with value 0, at line 1", because the
+  viewer had read `index.html`. ASP.NET Core's default content-type map has no `.dxf`, so the static files skipped
+  the template and the SPA's fallback answered it. The Angular dev server serves it, so only a built app shows this,
+  production included. `Program.cs` now maps `.dxf` to `image/vnd.dxf` for the SPA's files.
+- **The drawing is narrower:** on the desktop the menu takes 240 px beside the canvas.
+  - `MercatorViewerTests` checked that the canvas is as wide as the screen. It now checks the shell's main area (and
+    the full width on a phone, whose menu is a drawer).
+  - Two drafting tests picked points that now lay under the command line's panel (40rem at the canvas's bottom left),
+    since the drawing's centre moved from 640 to 520 px.
+  - The tests' desktop is now 1520 by 860, so its drawing area is the 1280 by 800 that their points were chosen for.
+- **The cache sign-out test never waited:** Playwright's `WaitForFunctionAsync` takes an async predicate's Promise for a
+  truthy answer and settles on its first evaluation (its injected `next()`, Playwright 1.64.1). So the wait for the
+  sign-out returned before the sign-out, and the old owner was read. The test now polls with `EvaluateAsync`, which
+  awaits the Promise. The same was true of its control wait for a filled cache.
+- **`HRSectionFragmentTests`** read `#spark-main`'s `scrollTop` once, right after the section was marked revealed. The
+  scroller marks it before it starts the smooth scroll (`outline()` before `hold()`), so the read can see 0. The test
+  now waits for `scrollTop > 0`.
+
+### 5.50 The tools in windows, as Pythagoras has them (2026-12-03)
+
+The owner: "I want the UI to be more intuitive and match the pythagoras UI more. … I would love to see the drawing tools
+shown in a draggable "window" and modify tools in another … We may even use the bs-dock component", and "You don't need to
+remove existing tools you already implemented". Screenshots of Pythagoras's palette (not in the repository) show this:
+- A narrow panel of groups that collapse: Navigeer, Creëer, Bewerken, Puntenwolk.
+- Each group is a dense grid of 24-pixel icons, five a row, named only in a tooltip.
+- Every way of constructing a thing is its own icon. For example, "Creëer cirkel: middelpunt + straal" and "Creëer cirkel
+  door 3 punten" are two icons.
+- The tool that runs has a blue frame.
+
+**Design:**
+- **The editor hosts `<bs-dock-manager>` (`@mintplayer/ng-bootstrap/dock`).**
+  - Its docked pane is the drawing, which is the viewer, unchanged.
+  - The others are tool windows:
+    - Navigate and Measure share a window.
+    - Draw has its own window.
+    - Modify and Organise share a window.
+  - A window floats, docks beside the drawing (dragged by its bar onto the dock's joystick, and only there), takes the
+    other windows' tabs, resizes and closes.
+  - The dock moves a pane's content without remaking it, so the viewer keeps its worker and its lease however the
+    windows move.
+- **Each window is a grid of icons** (`ToolPaletteComponent`).
+  - A tooltip gives each icon's name and aliases, and the running tool is pressed, in a blue frame.
+  - A tool that edits waits for the lease, as `runCommand` does.
+  - A button calls the viewer's `runCommand`, the same as the command line and the palette, so nothing runs twice.
+  - Every command of the registry is in a window, except Undo and Redo, which stay in the bar. Zoom in, Zoom out and
+    the zoom window joined the registry as page commands for the Navigate window, so the command line and Ctrl+K reach
+    them too.
+- **The icons are our own for the drawing and modify tools** (`tool-icons.ts`), in Pythagoras's manner:
+  - What the tool makes is drawn in the text's colour.
+  - What it starts from (the picked points, the lines it works on) is drawn in an accent blue.
+  - The generic tools (zoom, layers, erase, copy, …) use Bootstrap's icons.
+- **Nothing is removed (owner):** the bar keeps its Draw, Modify and Measure menus, and the command line and Ctrl+K stay.
+- **Where the windows stand:**
+  - From a dock 992 px wide (a laptop beside the menu), the drawing opens with the three windows down its right edge,
+    under the bar and above the coordinates. A second column starts when the first is full.
+  - On a tablet or a phone the drawing opens alone, and the windows open from the menu.
+  - The right edge was free: the bar, the lease's bars and the command line's panel are on the left. The measuring
+    readout was on the right, so it moved under the lease's bars into one left column (`.side-notes`).
+- **The drawing keeps the whole main area:** alone in its stack, it shows no tab and no frame. So the canvas is as large
+  as before, and the existing tests' points stand. Its tab can't be dragged away from under the windows. A window of one
+  pane shows its name in its bar only.
+- **The Windows menu** (in the viewer's bar, through a content slot) marks each pane open or closed. It opens a closed
+  pane in a window of its own, closes an open one, and resets the arrangement.
+- **The dock parks a closed pane's content, hidden.** It never drops a pane host it made (`syncPaneHosts`), so a
+  window opened again has its state, and the viewer outlives a layout that lost the drawing.
+- **The arrangement is kept in the browser** (`localStorage`, `mercator.toolWindows`), as a CAD program keeps its own.
+  It is restored only if every pane in it is known and appears once, with the drawing among them. Its windows are moved
+  inside a smaller screen. A layout without the drawing gets the drawing back, docked.
+
+**Checked:** the E2E test `The_tool_windows_run_their_tools_and_come_back_from_the_windows_menu`, red first:
+- On the tests' desktop, the three windows stand at the drawing's right edge, and the canvas is still as wide as the
+  main area.
+- The Line button runs LINE: the prompt asks for the first point, the button is pressed until the command ends, and the
+  line is saved.
+- A window's × closes it (the palette is hidden, not removed), and the Windows menu opens it again.
+- A closed window stays closed after a reload, until the arrangement is reset.
+
+A screenshot of the test's page showed the windows where the default puts them, at the heights `tool-windows.ts`
+computes. It also showed our icons filled solid. `<spark-icon>` sets `fill: currentColor` on its SVG (Bootstrap's icons
+are shapes), and that CSS beats the root's `fill` attribute. Our icons now set `fill="none"` on an inner group.
+
+Its first run failed at the ×, because the test asked for the palette to be gone, not hidden. The other five tests
+run alongside it (the New drawing test, refactored to share its opening, and `MercatorViewerTests`, which check the
+canvas's width and the measuring readout that moved) passed.
+
+### 5.51 The toolbar in the dock, the status bar below it, with the windows' buttons (2026-12-03)
+
+The owner, on seeing §5.50: "the top-bar and bottom-bar (grid/snap/...) should also move to a dock-panel", and then:
+"rather than using bootstrap buttons we should probably use buttons similar to the ones rendered in the
+Draw/Modify/Navigate panes".
+
+- **The toolbar is a pane,** docked above the drawing. It moves by a small tab, like any pane.
+- **The status bar stands below the dock,** across the shell's main area, as a CAD program's does. It holds the layouts'
+  tabs, the drafting aids and the coordinates.
+  - It was a docked pane at first. The owner then asked for it "next to the dock (below the dock), inside the
+    spark-shell component".
+  - The command line stays on the canvas.
+- **The viewer declares both bars as templates** (`topBar`, `statusBar`). It renders them over the canvas unless
+  `barsOutside` is set. The editor sets it, and renders the one in the toolbar's pane and the other below the dock. The
+  templates keep the viewer's bindings and styles wherever they are shown. The lab's viewers keep the bars over the
+  canvas.
+- **The drawing and the toolbar are always present:** a layout without one gets it back, docked. A layout saved before
+  this version has an unknown pane or lacks the toolbar, so it is not restored, and the default opens instead. The
+  Windows menu, now the toolbar's last button, lists only the tool windows.
+- **The opening fit follows the canvas** until the user chooses a view (`setView`: a gesture, a zoom, a named view) or
+  touches the drawing.
+  - The bars fill in as the drawing becomes ready, so the canvas shrinks after the drawing was fitted to it. Before the
+    bars left the canvas, its size never changed after the opening.
+  - The first E2E run of this change failed 10 of the 18 Mercator tests on it. The tests place their points by the fit
+    to the canvas's final size. They found no line where they drew one ("0 lit pixels"), and a distance of 4.940 m
+    for 4.000 m.
+  - A user saw the same thing: a drawing fitted to a canvas taller than the one it ended in.
+  - The fits (`fit`) now set the view without ending the opening fit. While it lasts, a resize fits again.
+- **The bars keep their size as their content comes and goes.** Below the dock and above the drawing, a bar that gains
+  a row takes it from the canvas, and the drawing moves under the cursor.
+  - CI found it after the status bar left the dock: 7 Mercator E2E tests failed (run 47184190357, E2E 2/2). Each test
+    reads the canvas once, then aims at the drawing. Aiming showed the cursor's coordinates. On a status bar that
+    wraps, they added a row, so the canvas shrank between the aim and the click. The readings were 16.272 m for
+    16.000 m and 4.988 m for 4.000 m, and in the viewer test no snap marker showed on any of the three screens.
+  - The coordinates' cells keep their place while the cursor is off the drawing, each as wide as a metric value; only
+    ETRS89's degrees are wider. The second CRS's ≈ mark keeps its place when the transformation is exact.
+  - NGI's grid credit keeps its place, hidden, from when the second CRS needs the grid. The grid loads on the cursor's
+    first move, and the credit came with it.
+    - The next run (47189388153) still failed the phone's viewer test, on that credit alone.
+    - The cursor at the test's centre of the drawing read Y 168011.370 for 168012.500, with X exact. The canvas had
+      lost a row at its bottom after the first touch, and the view kept its centre.
+  - The save status in the toolbar keeps its place until the lease is ours, at a fixed width. A longer message shows
+    in full in its tooltip.
+  - The viewer test's check that every toolbar control is on screen still looked for the bar over the canvas. It now
+    looks in the toolbar's pane.
+- **A docked bar keeps its content's height,** as a CAD program's toolbars do, and the drawing takes the rest of the
+  height.
+  - The dock sizes a split by weights. It gives them to the splitter as pixels only when the dock's own DOM changes,
+    not when only the weights change. A fit in TypeScript therefore reached the layout but not the screen: the stacks
+    kept the size of the first fit, made while the drawing was opening (measured: toolbar content 99 px in a 79 px
+    stack, the status bar's 107 px in 34 px).
+  - CSS does it instead (`editor.component.scss`): a bar's splitter pane takes its content's height, and the other panes
+    of that split share the rest. Both rules override the splitter's inline sizes.
+  - `:has()` cannot be nested, and a selector that nests it is dropped whole. The split's condition is wrapped in
+    `:where()`, so that the bar's own rule wins.
+- **The buttons are the windows' buttons** (`_tool-button.scss`, shared by the palettes, the toolbar and the aids):
+  - The toolbar's buttons are icons. Each is named by its tooltip and `aria-label`, and keeps its `data-viewer-*` hook.
+  - A mode that is on (zoom window, properties, group selection) shows a blue frame, as a running tool does, through
+    `aria-pressed`.
+  - A button with a menu (named views, measure, draw, modify, the windows) has a mark in its corner.
+  - GRID, SNAP, ORTHO, POLAR, OSNAP, OTRACK, DYN and LINK are the same buttons, with their names for icons, as AutoCAD's
+    status bar has them. The aids' settings keep their toggles.
+- **The windows' heights got 4 px of slack.** In the dark theme a window's frame took 2 px more than `tool-windows.ts`
+  counted (measured: the Navigate palette 78 px of content in 76). The scrollbar that followed cost the Modify window a
+  column.
+
+**A dock pane per sketch** (owner: "can we perhaps create a dock-panel for each sketch in the dwg/dxf file?") is
+planned, not built here.
+- A sketch is a layout: model space and the paper layouts (`00`, `01`, … in the owner's drawings), now the status
+  bar's tabs.
+- The owner chose a live view per pane, side by side, each pannable and editable. All of them share one drawing session
+  (the worker, the lease, the saves).
+- That splits the viewer into one session and a view per pane. Its design goes into this PRD first, and it lands in a
+  pull request of its own after this one (#744) merges.
+
+**Checked:** in the browser, while the status bar was still a docked pane, the toolbar's pane was 63 px for its 40 px
+row (with its tab), and the status bar's 130 px for its two rows. No pane or window scrolled. The E2E test above now
+also asks that the toolbar stand above the canvas and the status bar below the dock, with the toolbar's pane as tall as
+its buttons.
 
 ## 6. Scope by stage
 

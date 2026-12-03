@@ -82,6 +82,13 @@ main {
   // fragment scroller and the action bar find it scrolling (see spark-viewport-scroller.ts, _actionbar.scss).
   height: 100%;
   overflow: auto;
+
+  // A page whose route sets SPARK_SHELL_FILL fills the main area (a drawing, a map): no page padding, which zeroes the
+  // content insets with it, and no scrolling. The page takes the column's space itself (flex: 1 1 auto; min-height: 0).
+  &.spark-main-fill {
+    --spark-main-padding: 0px;
+    overflow: hidden;
+  }
 }
 
 // ng-bootstrap 22's <mp-shell> projects the sidebar into a shadow-DOM `.sidebar` slot, which

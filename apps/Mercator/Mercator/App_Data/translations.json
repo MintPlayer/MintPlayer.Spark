@@ -2587,10 +2587,50 @@
       "fr": "Ouverture du dessin",
       "nl": "De tekening wordt geopend"
     },
+    "windowClose": {
+      "en": "Close {title}",
+      "fr": "Fermer {title}",
+      "nl": "{title} sluiten"
+    },
+    "windowNavigate": {
+      "en": "Navigate",
+      "fr": "Naviguer",
+      "nl": "Navigeren"
+    },
+    "windowOrganise": {
+      "en": "Organise",
+      "fr": "Organiser",
+      "nl": "Ordenen"
+    },
+    "windowToolbar": {
+      "en": "Toolbar",
+      "fr": "Barre d'outils",
+      "nl": "Werkbalk"
+    },
+    "windows": {
+      "en": "Windows",
+      "fr": "Fenêtres",
+      "nl": "Vensters"
+    },
+    "windowsReset": {
+      "en": "Default arrangement",
+      "fr": "Disposition par défaut",
+      "nl": "Standaardindeling"
+    },
     "zoomExtents": {
       "en": "Whole drawing",
       "fr": "Dessin entier",
       "nl": "Hele tekening"
+    },
+    "zoomIn": {
+      "en": "Zoom in",
+      "fr": "Zoom avant",
+      "nl": "Inzoomen"
+    },
+    "zoomOut": {
+      "en": "Zoom out",
+      "fr": "Zoom arrière",
+      "nl": "Uitzoomen"
     },
     "zoomWindow": {
       "en": "Zoom window",

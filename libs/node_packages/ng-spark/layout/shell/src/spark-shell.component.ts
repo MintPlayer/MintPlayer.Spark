@@ -1,5 +1,8 @@
 import { ChangeDetectionStrategy, Component, computed, contentChild, contentChildren, ElementRef, inject, input, signal, TemplateRef } from '@angular/core';
 import { NgTemplateOutlet } from '@angular/common';
+import { toSignal } from '@angular/core/rxjs-interop';
+import { ActivatedRouteSnapshot, NavigationEnd, Router } from '@angular/router';
+import { filter, map, startWith } from 'rxjs';
 import { BsShellComponent, BsShellSidebarDirective, BsShellTopbarDirective, type ShellState, type ShellStateChange } from '@mintplayer/ng-bootstrap/shell';
 import { BsNavbarTogglerComponent } from '@mintplayer/ng-bootstrap/navbar-toggler';
 import { BsThemeService, BsThemeToggleComponent } from '@mintplayer/ng-bootstrap/theming';
@@ -58,6 +61,24 @@ import {
  * `<bs-theme-toggle>` elsewhere). The first paint is themed by `bs-theme-preboot.js` in the app's
  * `index.html`, not by anything here.
  */
+/**
+ * Route data that lets a page fill the shell's main area, as a drawing or a map does: `main` keeps no page padding and
+ * does not scroll, and the page sizes itself to it (`flex: 1 1 auto; min-height: 0` on its own host, `main` being a
+ * flex column). The topbar and the sidebar stay. Set on the page's route, or any route above it:
+ *
+ * ```ts
+ * { path: 'd/:id', loadComponent: …, data: { [SPARK_SHELL_FILL]: true } }
+ * ```
+ */
+export const SPARK_SHELL_FILL = 'sparkShellFill';
+
+function fillsShell(route: ActivatedRouteSnapshot | null): boolean {
+  for (let at = route; at !== null; at = at.firstChild) {
+    if (at.data[SPARK_SHELL_FILL] === true) return true;
+  }
+  return false;
+}
+
 @Component({
   selector: 'spark-shell',
   standalone: true,
@@ -90,6 +111,17 @@ export class SparkShellComponent {
   protected readonly theme = inject(BsThemeService);
   protected readonly lang = inject(SparkLanguageService);
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
+  private readonly router = inject(Router);
+
+  /** Whether the current page fills the main area ({@link SPARK_SHELL_FILL}). */
+  protected readonly fill = toSignal(
+    this.router.events.pipe(
+      filter((event) => event instanceof NavigationEnd),
+      startWith(null),
+      map(() => fillsShell(this.router.routerState.snapshot.root)),
+    ),
+    { initialValue: false },
+  );
 
   constructor() {
     // The side menu's links (spark-program-units, the sidebar slots, an app's own entries) are plain

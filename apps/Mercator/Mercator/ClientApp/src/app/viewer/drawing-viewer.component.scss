@@ -1,3 +1,5 @@
+@use '../tool-button' as *;
+
 :host {
   position: relative;
   display: block;
@@ -196,10 +198,32 @@ canvas.loupe {
   }
 }
 
-.measure-readout {
+/*
+ * Under the viewer's bar, on the left (§5.50): the lease's bars, then the measuring readout. Only they take the pointer,
+ * not the column around them.
+ */
+.side-notes {
   position: absolute;
   top: 3.25rem;
-  right: 0.5rem;
+
+  // Without the bar over the canvas (the editor docks it, §5.51), the notes start at the canvas's top.
+  :host(.bars-outside) & {
+    top: 0.5rem;
+  }
+  left: 0.5rem;
+  max-width: min(36rem, calc(100% - 1rem));
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.5rem;
+  pointer-events: none;
+
+  > * {
+    pointer-events: auto;
+  }
+}
+
+.measure-readout {
   min-width: 15rem;
   font-size: 0.875rem;
 }
@@ -273,10 +297,20 @@ canvas.loupe {
 
 .credit {
   color: inherit;
+
+  &.pending {
+    visibility: hidden;
+  }
 }
 
+/*
+ * As wide empty as with a metric value (`X 152 345.678 m`): the status bar keeps its rows as the cursor comes and goes
+ * (§5.51). Only ETRS89's degrees are wider.
+ */
 .coordinate {
-  min-width: 13ch;
+  flex: 0 0 auto;
+  min-width: 16ch;
+  white-space: nowrap;
   text-align: right;
   font-variant-numeric: tabular-nums;
 }
@@ -289,6 +323,10 @@ canvas.loupe {
 .approximate {
   cursor: help;
   color: #fc6;
+
+  &.exact {
+    visibility: hidden;
+  }
 }
 
 /* The zoom window while it is dragged (§5.22). */
@@ -306,17 +344,21 @@ canvas.loupe {
   opacity: 0.6;
 }
 
-/* The saves' status beside the drawing's name (§5.36). */
+/*
+ * The saves' status beside the drawing's name (§5.36), as wide whatever it says: the toolbar keeps its rows (§5.51). A
+ * longer message shows in full in its tooltip.
+ */
 .save-status {
+  flex: 0 0 8rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
   opacity: 0.75;
+  margin-right: 0.5rem;
 }
 
-/* The lease's bars (§5.36), under the viewer's bar, clear of the measuring readout on the right. */
+/* The lease's bars (§5.36), above the measuring readout. */
 .lease-bars {
-  position: absolute;
-  top: 3.25rem;
-  left: 0.5rem;
-  max-width: min(36rem, calc(100% - 1rem));
   font-size: 0.875rem;
 
   button {
@@ -340,6 +382,11 @@ canvas.loupe {
   background: rgb(0 0 0 / 0.6);
 }
 
+/* The toolbar's buttons (§5.51): the tool windows' (`_tool-button.scss`), wherever the bar is shown. */
+.tool {
+  @include tool-button;
+}
+
 /* The layouts' tabs (§5.23), in the bottom bar. */
 .layout-tabs {
   max-width: 100%;
@@ -351,6 +398,7 @@ canvas.loupe {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+  margin: 0 0.5rem 0 0.25rem;
 }
 
 .failed {

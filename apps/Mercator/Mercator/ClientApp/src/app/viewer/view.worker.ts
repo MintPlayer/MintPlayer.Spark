@@ -34,6 +34,7 @@ import {
   uniqueGroupName,
   Viewport,
   recordsFromContent,
+  isEmptyContent,
   exportDrawing,
   type ExportOptions,
   type CadDocument,
@@ -252,6 +253,11 @@ async function open(key: string, useCache: boolean): Promise<void> {
   }
   if (index === null || !index.complete) throw new Error('The drawing kept changing while it was read.');
   const indexMs = performance.now() - at;
+  // A drawing made with New has no content yet: the page imports the new-drawing template into it and opens it again.
+  if (isEmptyContent(index)) {
+    post({ type: 'empty', version: index.version });
+    return;
+  }
 
   at = performance.now();
   const head = recordsFromContent(index);

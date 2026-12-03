@@ -1,0 +1,19 @@
+@use '../tool-button' as *;
+
+/*
+ * The tools as a grid of 32-pixel buttons (§5.50), as many a row as the window is wide: six in a window's default width
+ * (tool-windows.ts measures the windows by these numbers).
+ */
+:host {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, 32px);
+  grid-auto-rows: 32px;
+  gap: 2px;
+  align-content: start;
+  padding: 6px;
+  overflow: auto;
+}
+
+.tool {
+  @include tool-button;
+}

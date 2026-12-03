@@ -1,0 +1,46 @@
+<!-- The drawing, its toolbar docked above it (§5.51), and its tool windows over it or docked beside it (§5.50). -->
+<bs-dock-manager [(layout)]="layout" [labels]="labels()">
+  <ng-container *bsDockManagerPane="let pane">
+    @if (pane === drawingPane) {
+      <!-- One viewer per drawing: another key opens a viewer of its own. Its bars are the toolbar's pane and the status bar. -->
+      @for (entry of keys(); track entry.id) {
+        <app-drawing-viewer [key]="entry.key" [barsOutside]="true" [attr.data-drawing]="entry.key" (reopen)="reopened.update((n) => n + 1)" />
+      }
+    } @else if (pane === toolbarPane) {
+      <div class="pane-bar" data-bs-theme="dark" data-bar="toolbar">
+        <div class="pane-bar__content toolbar">
+          @if (viewer()?.topBar(); as bar) {
+            <ng-container [ngTemplateOutlet]="bar" />
+          }
+          <!-- The Windows menu: a window closed opens again, or the arrangement goes back to its default. -->
+          <button type="button" class="tool menu" [title]="'app.windows' | t" [attr.aria-label]="'app.windows' | t" data-tool-windows>
+            <spark-icon name="window-stack" />
+            <bs-dropdown-menu *bsDropdown (itemSelect)="windowChosen($event.value)">
+              @for (tools of panes; track tools.pane) {
+                <bs-dropdown-item [value]="tools.pane" [attr.data-tool-window-toggle]="tools.pane">
+                  <spark-icon [name]="open().has(tools.pane) ? 'check2-square' : 'square'" />
+                  {{ tools.title | t }}
+                </bs-dropdown-item>
+              }
+              <bs-dropdown-item [value]="reset" data-tool-windows-reset>{{ 'app.windowsReset' | t }}</bs-dropdown-item>
+            </bs-dropdown-menu>
+          </button>
+        </div>
+      </div>
+    } @else {
+      <app-tool-palette
+        [tools]="toolsOf(pane)"
+        [state]="viewer()?.toolState()"
+        (chosen)="viewer()?.runCommand($event)"
+        [attr.data-tool-window]="pane"
+      />
+    }
+  </ng-container>
+</bs-dock-manager>
+<!-- The status bar (owner, §5.51): below the dock, across the shell's main area, as a CAD program's is. It holds the
+     layouts' tabs, the drafting aids and the coordinates. -->
+<div class="status-bar" data-bs-theme="dark" data-bar="status">
+  @if (viewer()?.statusBar(); as bar) {
+    <ng-container [ngTemplateOutlet]="bar" />
+  }
+</div>

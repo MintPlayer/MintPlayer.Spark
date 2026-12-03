@@ -60,6 +60,11 @@ export interface SparkObjectRouteConfig {
   path: string;
   /** The page. Defaults to Spark's detail page, which reads the type from the route's data. */
   loadComponent?: Route['loadComponent'];
+  /**
+   * More route data, on both routes: a page that fills the shell (`SPARK_SHELL_FILL`), say. `sparkType` stays the
+   * type's.
+   */
+  data?: Route['data'];
 }
 
 /**
@@ -75,7 +80,7 @@ export function sparkObjectRoute(config: SparkObjectRouteConfig): Routes {
     .replace(/\/:slug$/, '');
   if (!path.includes(':id'))
     throw new Error(`sparkObjectRoute(${config.type}): the path '${config.path}' has no :id segment.`);
-  const data = { sparkType: config.type };
+  const data = { ...config.data, sparkType: config.type };
   return [
     { path, loadComponent, data },
     // Never the slug `edit`: listed before sparkRoutes(), `po/<alias>/:id/:slug` would otherwise take
