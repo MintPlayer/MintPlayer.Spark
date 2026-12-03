@@ -20,19 +20,24 @@ namespace MintPlayer.Spark.E2E.Tests.Mercator;
 [Collection(MercatorE2ECollection.Name)]
 public class MercatorAccountTests : MercatorBrowserTest
 {
-    /// <summary>How many files the viewer's cache holds (<c>mercator-view</c> in the origin's private file system).</summary>
+    /// <summary>
+    /// How many files the viewer's cache holds (<c>mercator-view</c> in the origin's private file system). A sign-out
+    /// removes the directory while this may be counting it: the count then throws <c>NotFoundError</c>, which means no
+    /// files, since a throwing predicate fails <c>WaitForFunctionAsync</c> rather than being asked again (CI run
+    /// 47114020299).
+    /// </summary>
     private const string CachedFiles = """
         async () => {
           const root = await navigator.storage.getDirectory();
-          let directory;
           try {
-            directory = await root.getDirectoryHandle('mercator-view');
-          } catch {
-            return 0;
+            const directory = await root.getDirectoryHandle('mercator-view');
+            let count = 0;
+            for await (const _ of directory.keys()) count++;
+            return count;
+          } catch (error) {
+            if (error instanceof DOMException && error.name === 'NotFoundError') return 0;
+            throw error;
           }
-          let count = 0;
-          for await (const _ of directory.keys()) count++;
-          return count;
         }
         """;
 
@@ -86,7 +91,13 @@ public class MercatorAccountTests : MercatorBrowserTest
         await page.GotoAsync("/home");
         await page.Locator(".spark-auth-bar-logout").ClickAsync();
 
-        await page.WaitForFunctionAsync($"async () => (await ({CachedFiles})()) === 0", null, new() { Timeout = Timeout });
+        // The scope empties the caches and only then records the new owner (spark-account-scope.ts: a clear that failed
+        // leaves the owner as it was, so it runs again), so the test waits for both (CI run 47115738906 read the owner
+        // in between).
+        await page.WaitForFunctionAsync(
+            $"async (owner) => (await ({CachedFiles})()) === 0 && ({CacheOwner})() !== owner",
+            owner,
+            new() { Timeout = Timeout });
         (await page.EvaluateAsync<string?>(CacheOwner)).Should().NotBe(owner, "the caches now belong to nobody signed in");
     }
 

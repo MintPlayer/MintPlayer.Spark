@@ -116,6 +116,45 @@ export function groupCommand(name: string, dictionary: readonly [string, RecordO
   };
 }
 
+/**
+ * The first group of a drawing without `ACAD_GROUP` (§5.45): the group, the dictionary (a head record named ACAD_GROUP,
+ * owned by the root dictionary, put once with the group's entry in it) and the root's record with its entry, in one
+ * command, so one undo takes all three back.
+ */
+export function firstGroupCommand(name: string, root: readonly [string, RecordObject], dictionaryHandle: number, groupHandle: number, group: NewGroup): Command {
+  const key = dictionaryHandle.toString(16).toUpperCase();
+  const empty: RecordObject = { $t: 'CadDictionary', owner: { $h: root[0] }, name: GROUP_DICTIONARY };
+  const made = groupCommand(name, [key, empty], groupHandle, group);
+  return {
+    name,
+    operations: [...made.operations, { op: 'put', handle: root[0], record: withPairs(root[1], [...pairsOf(root[1]), entryOf(GROUP_DICTIONARY, key)]) }],
+    inverses: [{ op: 'put', handle: root[0], record: root[1] }, { op: 'remove', handle: key }, made.inverses[0]],
+  };
+}
+
+/**
+ * The puts that take erased entities out of the groups that hold them (§5.45), and their inverses: a command that
+ * removes entities adds them, so one undo restores both. A group left with none keeps its record.
+ */
+export function dropMembers(
+  records: Iterable<readonly [string, RecordObject]>,
+  removed: ReadonlySet<string>,
+): { readonly operations: Operation[]; readonly inverses: Operation[] } {
+  const operations: Operation[] = [];
+  const inverses: Operation[] = [];
+  for (const [handle, record] of records) {
+    if (record.$t !== 'Group' || !Array.isArray(record['entities'])) continue;
+    const kept = record['entities'].filter((entity) => !removed.has(referenceKey(entity) ?? ''));
+    if (kept.length === record['entities'].length) continue;
+    const changed: RecordObject = { ...record };
+    if (kept.length === 0) delete changed['entities'];
+    else changed['entities'] = kept;
+    operations.push({ op: 'put', handle, record: changed });
+    inverses.push({ op: 'put', handle, record });
+  }
+  return { operations, inverses };
+}
+
 /** The command that dissolves groups (UNGROUP): their records go, and the dictionary loses their entries. */
 export function ungroupCommand(name: string, dictionary: readonly [string, RecordObject], groups: readonly (readonly [string, RecordObject])[]): Command {
   const gone = new Set(groups.map(([handle]) => handle));

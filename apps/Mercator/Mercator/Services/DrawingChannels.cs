@@ -110,10 +110,10 @@ public sealed class DrawingChannels
 
     /// <summary>
     /// Tells every socket on the drawing that a raster was stored (§5.45): <paramref name="raster"/> is now at
-    /// <paramref name="version"/>, so a tab that shows it drops its copy and fetches it again. The tab that put it
-    /// knows already and ignores the news.
+    /// <paramref name="version"/>, its images of <paramref name="imageType"/>, so a tab that shows it drops its copy and
+    /// fetches it again, and a tab that had none takes it up. The tab that put it knows already and ignores the news.
     /// </summary>
-    public void PublishRaster(string key, string raster, long version)
+    public void PublishRaster(string key, string raster, long version, string imageType)
     {
         if (!drawings.TryGetValue(key, out var listeners) || listeners.IsEmpty) return;
         using var stream = new MemoryStream();
@@ -123,6 +123,7 @@ public sealed class DrawingChannels
             writer.WriteString("type", "raster");
             writer.WriteString("name", raster);
             writer.WriteNumber("version", version);
+            writer.WriteString("imageType", imageType);
             writer.WriteNull("origin");
             writer.WriteEndObject();
         }

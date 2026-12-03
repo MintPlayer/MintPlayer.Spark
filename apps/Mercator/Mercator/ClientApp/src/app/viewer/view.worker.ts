@@ -9,6 +9,8 @@ import {
   entityRecordHandles,
   editGroupCommand,
   eraseCommand,
+  dropMembers,
+  firstGroupCommand,
   groupCommand,
   groupDictionary,
   groupsOf,
@@ -46,6 +48,7 @@ import {
 import {
   BlockBoxes,
   ByteCache,
+  cacheFileName,
   CellSceneBuilder,
   DrawContext,
   EditSaves,
@@ -220,9 +223,9 @@ async function fetchBytes(cache: ByteCache | null, name: string, url: string, ac
   return { bytes, cached: false };
 }
 
-/** A cache name: the drawing, its generation, the item and its version. */
+/** A cache name: the drawing, its generation and the item, at its version, which the cache drops older ones by (§5.45). */
 const cacheName = (key: string, generation: string, item: string, version: number): string =>
-  `${key}~${generation}~${item.replace(/[:/]/g, '_')}~${version}`;
+  cacheFileName(`${key}~${generation}~${item.replace(/[:/]/g, '_')}`, version);
 
 async function inBatches<T>(items: readonly T[], size: number, each: (item: T) => Promise<void>): Promise<void> {
   for (let i = 0; i < items.length; i += size) await Promise.all(items.slice(i, i + size).map(each));
@@ -521,7 +524,7 @@ async function edit(view: Opened, request: Extract<ViewRequest, { type: 'draw' |
     if (linked.length > 0) command = withReplaced(command, replaceCommand(request.name, linked));
     // The first link of a drawing registers its application id (§5.42): in the same command, so undo takes it back.
     if (linked.length > 0 || entities.some((entity) => linksOf(entity).size > 0)) command = withAppId(view, command);
-    view.history.record(command);
+    command = recorded(view, command);
     operations = command.operations;
   } else if (request.type === 'undo') {
     command = view.history.undo();
@@ -614,8 +617,23 @@ async function modify(view: Opened, request: Extract<ViewRequest, { type: 'modif
     await applyEdit(view, [], [], started, refused, said);
     return;
   }
-  view.history.record(command);
+  command = recorded(view, command);
   await applyEdit(view, command.operations, ownersOf(command), started, refused, said);
+}
+
+/**
+ * Records an edit command in the history (§5.45): entities it removes (an erase, a kernel tool's) also leave the groups
+ * that hold them, in the same command, so one undo restores both.
+ */
+function recorded(view: Opened, command: Command): Command {
+  const net = new Map<string, boolean>();
+  for (const operation of command.operations) net.set(operation.handle, operation.op === 'remove');
+  const removed = new Set([...net].filter(([, gone]) => gone).map(([handle]) => handle));
+  const dropped = removed.size === 0 ? null : dropMembers(view.groupRecords, removed);
+  const whole = dropped === null || dropped.operations.length === 0 ? command : withReplaced(command, { name: command.name, ...dropped });
+  if (whole !== command) for (const operation of dropped!.operations) view.saves.loaded(operation.handle, HEAD_PLACE);
+  view.history.record(whole);
+  return whole;
 }
 
 /**
@@ -939,11 +957,15 @@ const HEAD_PLACE = { cell: null, entity: false, primitives: 0, box: null } as co
 
 /** GROUP, UNGROUP and GROUPEDIT (§5.41): the group's record and the group dictionary's, both of the head. */
 async function groups(view: Opened, request: Extract<ViewRequest, { type: 'organise' }>, change: Extract<OrganiseChange, { kind: 'group' | 'ungroup' | 'groupEdit' }>, started: number): Promise<void> {
-  const dictionary = groupDictionary(view.groupRecords);
-  if (dictionary === null) {
+  const existing = groupDictionary(view.groupRecords);
+  // A drawing without ACAD_GROUP gets it with its first group (§5.45), under the root dictionary.
+  const root = view.groupRecords.get(view.rootHandle);
+  if (existing === null && (change.kind !== 'group' || root === undefined)) {
     post({ type: 'said', message: 'noGroupDictionary' });
     return;
   }
+  const none: [string, RecordObject] = ['', { $t: 'CadDictionary' }];
+  const dictionary: [string, RecordObject] = existing ?? none;
   const known = groupsOf(view.groupRecords);
   const member = (found: { entity: Entity; records: [string, RecordObject][] }) => ({ handle: found.records[0][0], className: storedClassName(found.entity) });
   const taken = (name: string) => known.some((group) => group.name.toUpperCase() === name.toUpperCase());
@@ -955,15 +977,25 @@ async function groups(view: Opened, request: Extract<ViewRequest, { type: 'organ
       post({ type: 'said', message: 'groupExists' });
       return;
     }
-    const handle = view.seed.take();
-    view.saves.placed(handle.toString(16).toUpperCase(), HEAD_PLACE);
-    view.saves.loaded(dictionary[0], HEAD_PLACE);
-    command = groupCommand(request.name, dictionary, handle, {
+    const made = {
       name: change.name === '' ? uniqueGroupName(known.map((group) => group.name)) : change.name,
       description: change.description,
       selectable: change.selectable,
       members: found.map(member),
-    });
+    };
+    if (dictionary[0] === '') {
+      const dictionaryHandle = view.seed.take();
+      const handle = view.seed.take();
+      view.saves.placed(dictionaryHandle.toString(16).toUpperCase(), HEAD_PLACE);
+      view.saves.placed(handle.toString(16).toUpperCase(), HEAD_PLACE);
+      view.saves.loaded(view.rootHandle, HEAD_PLACE);
+      command = firstGroupCommand(request.name, [view.rootHandle, root!], dictionaryHandle, handle, made);
+    } else {
+      const handle = view.seed.take();
+      view.saves.placed(handle.toString(16).toUpperCase(), HEAD_PLACE);
+      view.saves.loaded(dictionary[0], HEAD_PLACE);
+      command = groupCommand(request.name, dictionary, handle, made);
+    }
   } else {
     const handles = request.entities.map((entity) => entity.handle);
     const containing = known.filter((group) => group.members.some((handle) => handles.includes(handle)));
@@ -1353,6 +1385,10 @@ async function applyRemote(view: Opened, save: RemoteSave): Promise<void> {
     operations.push(op.op === 'upsert' ? { op: 'put', handle: op.handle, record: op.value as RecordObject } : { op: 'remove', handle: op.handle });
   }
   view.builder.apply(operations);
+  // Its group and link records too (§5.45), as an edit's are: the page's groups follow another tab's GROUP, UNGROUP and
+  // erase, and its link mode another tab's LINKMODE.
+  noteGroups(view, operations);
+  noteLinks(view, operations);
   view.saves.remote(save);
   for (const op of save.ops) if (op.op !== 'head' && op.cell !== null) view.cellVersions.set(op.cell, save.version);
   for (const cell of save.cells) view.cellVersions.set(cell.cell, save.version);
@@ -1663,13 +1699,14 @@ addEventListener('message', async ({ data }: MessageEvent<ViewRequest>) => {
   }
   if (data.type === 'rasterStored') {
     if (current === null) return;
-    // Another tab drew this raster again (§5.45): one held at an older version is fetched anew, under its new name in
-    // the cache (which drops the old version when it stores it). One not held, or held at this version, is left.
+    // Another tab drew this raster (§5.45): one held at an older version is fetched anew, under its new name in the cache
+    // (which drops the old version when it stores it), and one new to this tab, for one of the drawing's layouts, is
+    // taken up as an opened drawing's is. One held at this version is left.
     const owner = data.name.split(':')[0];
     const key = cellKey(nodeOf(data.name));
     const held = current.rasters.get(`${owner}/${key}`);
-    if (held === undefined || held.version >= data.version) return;
-    current.rasters.set(`${owner}/${key}`, { ...held, name: data.name, version: data.version });
+    if (held === undefined ? !current.layoutOwners.includes(owner) : held.version >= data.version) return;
+    current.rasters.set(`${owner}/${key}`, { name: data.name, version: data.version, type: data.imageType });
     post({ type: 'rasters', owner, stored: [key], removed: [], error: null });
     return;
   }

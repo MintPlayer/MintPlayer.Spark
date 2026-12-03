@@ -1253,13 +1253,22 @@ on master: #730 (Stage 0), then #732 (Stage 1); a later stage joins it on top (P
   neighbours; `BoxGrid` allocated per cell and per query; `arcOf` ran a dozen times per intersection; `Math.hypot`
   took an eighth. Fixed without changing a result: a typed-array grid, arcs passed down, `Math.sqrt`. Outward
   1.45–1.90 s → 0.89–0.93 s cold (0.66–0.71 s warm); vitest 2.5 s → 1.33 s. The five libraries' tests green.
+- **2026-12-03, EditorHosting on `ISparkSession`** (`c45830c5d`, PRD §5.44): no RavenDB reference left in the library.
+- **2026-12-03, Stage 2's last open items** (PRD §5.48), closed:
+  - groups: the dictionary a drawing lacks, erased members, another tab's changes (and its link mode);
+  - the storage total, now one map-reduce row (`Storage_ByOwner`);
+  - live rasters: a raster new to a tab, with `imageType` on the message; the cache owns its version format;
+    the channel push tested.
+  - The groups and raster code is one agent's, in the main checkout. Its per-session cache versions were replaced,
+    since they lost a past session's files.
+  - Two E2E timing faults in the sign-out cache test (runs 47114020299, 47115738906) are fixed in the test.
 - **2026-12-03:** M10 (snapshots, from `1219efc4b`) and M8 (draw order, groups, isolate, in its own
   `organise-commands.ts`) started as agents too, while the owner is away for an hour.
 - **NEXT:**
   - Stage 2 is complete but for S5 (the owner's touch prototype). PR #738 waits for #732 and #730 to merge.
   - Open, from the "Built" sections: the offset at 10⁵ vertices, now 0.9 s cold and 0.7 s warm outward (§5.47; "well
-    under a second" cold would need a provably exact neighbour test); M8's, M9b's and M12's listed gaps.
-    EditorHosting is on Spark's `ISparkSession` now (§5.44), no longer RavenDB's own session.
+    under a second" cold would need a provably exact neighbour test). M8's, M10's and M12's listed gaps are closed
+    (§5.48); M9b listed none. EditorHosting is on Spark's `ISparkSession` now (§5.44), no longer RavenDB's own session.
   - Open from M4: the triangulation test's time bound runs under coverage on CI's configuration. (Other tabs now
     learn of a redrawn raster live: M12.)
   - Stage 1's checklist is complete except the owner's checks and server steps. S5, the touch CAD prototype, is the

@@ -3,10 +3,10 @@ using System.Text.Json;
 using System.Text.Json.Serialization;
 using System.Text.RegularExpressions;
 using Mercator.Entities;
+using Mercator.Indexes;
 using Microsoft.Extensions.Options;
 using MintPlayer.SourceGenerators.Attributes;
 using MintPlayer.Spark.Abstractions;
-using MintPlayer.Spark.EditorHosting;
 using Raven.Client;
 using Raven.Client.Documents;
 using Raven.Client.Documents.Attachments;
@@ -574,7 +574,7 @@ public sealed partial class DrawingService
         }
         drawing.ContentBytes = content.Bytes;
         await session.SaveChangesAsync(ct);
-        channels.PublishRaster(key, raster, version);
+        channels.PublishRaster(key, raster, version, type);
         return TypedResults.Ok(new { version, usage = Usage(drawing, otherDrawings + content.Bytes) });
     }
 
@@ -975,20 +975,16 @@ public sealed partial class DrawingService
     }
 
     /// <summary>
-    /// What <paramref name="ownerId"/>'s drawings store. <paramref name="fresh"/> waits for the index, so a save a moment
-    /// ago counts; a quota's refusal asks for it, as the drawing count does.
+    /// What <paramref name="ownerId"/>'s drawings and their snapshots' frozen content store (§5.44): one row of
+    /// <see cref="Storage_ByOwner"/>. <paramref name="fresh"/> waits for the index, so a save a moment ago counts; a
+    /// quota's refusal asks for it, as the drawing count does.
     /// </summary>
     internal async Task<long> StorageBytesAsync(string ownerId, CancellationToken ct, bool fresh = false)
     {
-        var query = session.Query<Drawing>();
+        var query = session.Query<StorageByOwner, Storage_ByOwner>();
         if (fresh) query = query.Customize(x => x.WaitForNonStaleResults());
-        var drawings = (await query.Where(d => d.CreatedBy == ownerId).Select(d => d.ContentBytes).ToListAsync(ct)).Sum();
-
-        // The snapshots' frozen content is stored too (§5.44), so it counts to the same allowance.
-        var snapshotQuery = session.Query<EditorSnapshot>();
-        if (fresh) snapshotQuery = snapshotQuery.Customize(x => x.WaitForNonStaleResults());
-        var snapshots = (await snapshotQuery.Where(s => s.OwnerId == ownerId).Select(s => s.Bytes).ToListAsync(ct)).Sum();
-        return drawings + snapshots;
+        var row = await query.Where(r => r.OwnerId == ownerId).FirstOrDefaultAsync(ct);
+        return row?.Bytes ?? 0;
     }
 
     internal void Touch(Drawing drawing)

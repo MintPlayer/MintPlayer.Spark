@@ -5,7 +5,9 @@ import {
   blockModelSpaceName,
   CadDictionary,
   CadDocument,
+  dropMembers,
   editGroupCommand,
+  firstGroupCommand,
   Group,
   groupCommand,
   groupDictionary,
@@ -151,6 +153,47 @@ describe('groups in records (§5.41)', () => {
     const described = editGroupCommand('groupedit', dictionary, group, { description: 'x', selectable: false });
     expect(described.operations.map((o) => o.handle)).toEqual(['52']);
     expect(groupsOf(after(records, described))[0]).toMatchObject({ description: 'x', selectable: false });
+  });
+});
+
+describe('the group dictionary and erased members (§5.41, §5.45)', () => {
+  it('makes the dictionary a drawing lacks, owned by the root, in one command that one undo takes back', () => {
+    const records = recordsOf(drawing(false));
+    expect(groupDictionary(records)).toBeNull();
+    const root = records.find(([handle]) => handle === '50')!;
+    const command = firstGroupCommand('group', root, 0x100, 0x101, { name: 'ONE', description: '', selectable: true, members: [{ handle: '20', className: 'Line' }] });
+    // The dictionary is put once, with the group's entry already in it.
+    expect(command.operations.map((o) => [o.op, o.handle])).toEqual([['put', '101'], ['put', '100'], ['put', '50']]);
+    const changed = after(records, command);
+    expect(groupDictionary(changed)?.[0]).toBe('100');
+    expect(changed.get('100')).toMatchObject({ $t: 'CadDictionary', name: 'ACAD_GROUP', owner: { $h: '50' } });
+    expect(groupsOf(changed)).toEqual([{ handle: '101', name: 'ONE', description: '', selectable: true, members: ['20'] }]);
+    const undone = after([...changed], command, true);
+    expect(groupDictionary(undone)).toBeNull();
+    expect(groupsOf(undone)).toEqual([]);
+    expect(undone.get('50')).toEqual(root[1]);
+
+    // A document loads it as the root's ACAD_GROUP, holding the group; undo takes both away.
+    const partial = opened(drawing(false));
+    applyOperations(partial, command.operations);
+    const dictionary = (partial.object('50') as CadDictionary).get('ACAD_GROUP') as CadDictionary;
+    expect(dictionary).toBeInstanceOf(CadDictionary);
+    expect(dictionary.get('ONE')).toBeInstanceOf(Group);
+    applyOperations(partial, command.inverses);
+    expect((partial.object('50') as CadDictionary).get('ACAD_GROUP')).toBeNull();
+    expect(partial.object('101')).toBeUndefined();
+  });
+
+  it('drops erased entities from the groups that hold them, and the inverses put the groups back', () => {
+    const records = recordsOf(drawing());
+    const dropped = dropMembers(records, new Set(['21', '22']));
+    expect(dropped.operations.map((o) => [o.op, o.handle])).toEqual([['put', '52']]);
+    expect(groupsOf(after(records, { name: '', ...dropped }))[0].members).toEqual(['20']);
+    expect(groupsOf(after([...after(records, { name: '', ...dropped })], { name: '', ...dropped }, true))[0].members).toEqual(['20', '21']);
+    expect(dropMembers(records, new Set(['22']))).toEqual({ operations: [], inverses: [] });
+    // A group left with none keeps its record.
+    const all = after(records, { name: '', ...dropMembers(records, new Set(['20', '21'])) });
+    expect(groupsOf(all)).toEqual([{ handle: '52', name: 'ONE', description: 'first two', selectable: true, members: [] }]);
   });
 });
 

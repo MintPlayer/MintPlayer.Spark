@@ -5347,10 +5347,10 @@ M6's `gripEdit`, so they come after those are merged.
   - `SORTENTSTABLE` is left to export (M11 writes it).
 - **Tests:** all red first, 43 new tests (`groups` 8, `order-groups` 15, `organise-commands` 11, `group-selection` 5,
   `hidden-cells` 4) among 82 run.
-- **Open:**
-  - a drawing without `ACAD_GROUP` cannot make groups yet (creating the dictionary is open);
-  - erasing a group's member leaves its reference in the group;
-  - another tab's group changes don't reach this tab's groups.
+- **Open:** none since §5.48. These three were open, and §5.48 closes each one:
+  - a drawing without `ACAD_GROUP` could not make groups (creating the dictionary was open);
+  - erasing a group's member left its reference in the group;
+  - another tab's group changes didn't reach this tab's groups.
 
 ### 5.42 Nodes: linked and free linework (Stage 2, M9, D11, design of 2026-12-03)
 
@@ -5567,7 +5567,8 @@ D11 is the owner's (grill Q9); this is its representation, mine.
   run (§5.46). The compile risks the agent named (`[Inject]` beside `GeneratedRegex`, the driver's `Store`,
   `Attachments.Copy`, `StreamResult.Id`, the endpoint lambdas) compiled as written. The hand-written route snapshot
   lines match.
-- **Open:** `StorageBytesAsync` queries `EditorSnapshots` (auto index) on every save.
+- **Open:** none since §5.48. `StorageBytesAsync` queried `EditorSnapshots` (auto index) on every save; it reads one
+  row of a map-reduce index now.
 
 ### 5.45 Stage 2's loose ends (M12, design of 2026-12-03)
 
@@ -5608,10 +5609,10 @@ The open items of §5.32, §5.36 and §5.37 that Stage 2 should close, in one mi
   worker's `rasterStored`, so a tab holding a raster at a lower version fetches it again.
 - **Tests:** red first: `selection` 1, `command-session-input` 1, `byte-cache` 1, and `box-index` 8 (red without the
   grid). The grid's and the quadratic path's offsets are equal on contours of 1,000 and 400 vertices.
-- **Open:**
-  - a raster new to a tab isn't fetched from the live message;
-  - the cache's version match assumes names end in `~<version>`;
-  - the channel push has no test.
+- **Open:** none since §5.48. These three were open, and §5.48 closes each one:
+  - a raster new to a tab wasn't fetched from the live message;
+  - the cache's version match assumed names end in `~<version>`;
+  - the channel push had no test.
 
 ### 5.46 Stage 2's integration (2026-12-03): every milestone merged, then built and tested once
 
@@ -5723,6 +5724,68 @@ Tests: core 158 and snap 358 (1 skipped); cad, formats and render green.
 **Open:** "well under a second" holds warm, and for an inward offset. A cold outward offset is just under a second. What
 remains is spread out: GC about 15 %, the grid, the neighbours' intersections, the distance check and the stitching.
 The next step would be a neighbour test that provably gives `intersectSegments`'s answer; it is not attempted.
+
+### 5.48 Stage 2's last open items (2026-12-03)
+
+The Open lists of §5.41, §5.44 and §5.45, closed. The groups and live-raster code was written by one agent in the
+main checkout (its five items all touch the worker, so parallel agents would have collided); the rest, and the review
+of the agent's work, in the main thread.
+
+**Groups (§5.41):**
+- **A drawing without `ACAD_GROUP`:** its first GROUP makes the dictionary (`firstGroupCommand`, `groups.ts`). One
+  command puts the group, a `CadDictionary` named ACAD_GROUP owned by the root dictionary, with the group's entry
+  already in it, and the root's record with its ACAD_GROUP entry. One undo takes all three back. The dictionary is put
+  once, because `applyOperations` keeps a stale reference when one handle is put twice in a batch. UNGROUP and
+  GROUPEDIT on such a drawing still say "no groups", as before.
+- **Erased members:** a command that removes entities also drops them from the groups that hold them
+  (`dropMembers`), in the same command. The worker does it in one place, `recorded`, which every drawing and modify
+  command now goes through on its way into the history. A group left with no members keeps its record.
+- **Another tab's group changes:** `applyRemote` passes another tab's save through `noteGroups`, as an edit does.
+  It now passes it through `noteLinks` too: the link mode had the same gap (another tab's LINKMODE didn't reach this
+  tab), and the agent named it.
+
+**The storage total (§5.44):**
+- `StorageBytesAsync` read every drawing's and every snapshot's size through two automatic indexes, on every
+  create, open, save, upload and snapshot.
+- It now reads one row of `Storage_ByOwner`, a map-reduce over `Drawing.ContentBytes` and `EditorSnapshot.Bytes`
+  per owner, in the app (indexes live in the application).
+- The checks that waited for non-stale results still do.
+- `--spark-verify-model` says the model is in sync. The index has no view and claims no default, so it is not
+  in the model.
+- The four test classes that reach the total deploy it (`IndexAssemblies`). A new test pins it: per owner, the
+  drawings plus the snapshots, nobody else's (`The_storage_total_is_the_owners_drawings_and_snapshots`).
+
+**Live rasters (§5.45):**
+- **A raster new to a tab:** the live message now carries the images' type (`imageType`), so a tab that has no copy
+  of a raster for one of the drawing's layouts takes it up, as an opened drawing's raster is, and the page fetches it.
+  The agent had borrowed another raster's type, since the message lacked one; the server sends it now instead.
+- **The cache's version format:** the cache owns it. `cacheFileName(item, version)` makes `<item>~<version>` and
+  `cacheFileVersion(name)` reads it back; the worker names its files through the first. The stored names are
+  unchanged.
+  - The agent's first version took the version beside the name, in memory. It was not kept: a past session's files
+    were then never matched to their item, so a newer version no longer dropped them.
+  - The cache still drops a past session's older version (a new test).
+- **The channel push:** `DrawingChannelsTests` (a raster goes to every tab on its drawing and no other, with its
+  version and type; a closed tab leaves the channel) and `A_stored_raster_is_published_on_the_drawings_live_channel`
+  (a put publishes; a refused one doesn't), through an in-memory socket (`LiveSocket`).
+
+**CI on PR #738:** runs 47114020299 and 47115738906 each failed one E2E,
+`The_drawing_caches_are_emptied_when_the_account_signs_out`, on the test's timing, not the app's.
+- Run 1: the probe opened `mercator-view` just before sign-out removed it, then counted it. The count threw
+  `NotFoundError`, and `WaitForFunctionAsync` fails on a throwing predicate rather than asking again. A directory gone
+  mid-count now counts as empty.
+- Run 2: the count reached zero and the test read the cache owner at once. The account scope empties the caches first
+  and only then records the new owner (`spark-account-scope.ts`, so a failed clear runs again). The test now waits
+  for both together.
+
+**Tests:**
+- `groups` 10 (the agent's two new tests, red first);
+- `byte-cache` 7 (the past session's older version, and the name format's round trip, new);
+- Mercator: `DrawingChannelsTests`, `DrawingServiceTests`, `ImportReportTests` and `MercatorSnapshotContentTests`, 60,
+  then again after `imageType`;
+- the Nx Mercator build: 6 of 6, covering the worker, the session, the protocol and the page.
+- The worker's wiring (`recorded`, the remote notes, the new raster) has no spec harness, so it is type-checked only;
+  the E2E run on CI covers the app.
 
 ## 6. Scope by stage
 

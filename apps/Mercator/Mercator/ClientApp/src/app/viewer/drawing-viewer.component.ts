@@ -1926,7 +1926,7 @@ export class DrawingViewerComponent {
             saved: (version) => this.send({ type: 'saved', version, token: xsrfToken() }),
             saveFailed: () => this.send({ type: 'saveFailed' }),
             remote: (save) => this.send({ type: 'remote', save }),
-            rasterStored: (name, version) => this.send({ type: 'rasterStored', name, version }),
+            rasterStored: (name, version, imageType) => this.send({ type: 'rasterStored', name, version, imageType }),
           });
         }
         return;

@@ -5,6 +5,7 @@ using System.Text.Json;
 using Mercator.Actions;
 using Mercator.CustomActions;
 using Mercator.Entities;
+using Mercator.Indexes;
 using Mercator.Services;
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.Configuration;
@@ -16,6 +17,7 @@ using MintPlayer.Spark.Abstractions.Actions;
 using MintPlayer.Spark.Abstractions.ClientOperations;
 using MintPlayer.Spark.Abstractions.Retry;
 using MintPlayer.Spark.Actions;
+using MintPlayer.Spark.EditorHosting;
 using MintPlayer.Spark.Files.Sessions;
 using MintPlayer.Spark.Services;
 using MintPlayer.Spark.Testing;
@@ -31,6 +33,9 @@ namespace Mercator.Tests;
 /// </summary>
 public sealed class DrawingServiceTests : RavenSparkTestDriver
 {
+    /// <summary>The storage total every create, open and save reads (<see cref="Storage_ByOwner"/>).</summary>
+    protected override IEnumerable<Assembly> IndexAssemblies => [typeof(Storage_ByOwner).Assembly];
+
     private sealed class User(string? id) : ISparkCurrentPrincipal, IGroupMembershipProvider
     {
         public string? Id { get; } = id;
@@ -748,6 +753,34 @@ public sealed class DrawingServiceTests : RavenSparkTestDriver
     }
 
     [Fact]
+    public async Task A_stored_raster_is_published_on_the_drawings_live_channel()
+    {
+        var sp = Services(new User("users/1"));
+        var key = await CreateAsync(sp);
+        const string raster = "1F:12:134217728:134217728";
+        Status(await ApplyAsync(sp, key, 1, UpsertIn(raster, "20"))).Should().Be(200);
+        var tab = new LiveSocket();
+        var run = sp.GetRequiredService<DrawingChannels>().RunAsync(key, tab, default);
+
+        // Another tab that shows the raster fetches it again at this version (§5.45).
+        Status(await PutRasterAsync(sp, key, raster, 2, Webp(1), Webp(2))).Should().Be(200);
+        using (var message = JsonDocument.Parse(await tab.NextAsync()))
+        {
+            message.RootElement.GetProperty("type").GetString().Should().Be("raster");
+            message.RootElement.GetProperty("name").GetString().Should().Be(raster);
+            message.RootElement.GetProperty("version").GetInt64().Should().Be(2);
+            message.RootElement.GetProperty("imageType").GetString().Should().Be("image/webp");
+        }
+
+        // A refused put stores nothing, so it says nothing.
+        Status(await PutRasterAsync(sp, key, raster, 3, Webp(3), Webp(4))).Should().Be(409);
+        tab.HasMessage.Should().BeFalse();
+
+        tab.Close();
+        await run;
+    }
+
+    [Fact]
     public async Task A_lease_needs_a_tab_name_of_at_most_64_characters()
     {
         var sp = Services(new User("users/1"));
@@ -1108,6 +1141,54 @@ public sealed class DrawingServiceTests : RavenSparkTestDriver
         var commit = await CommitImportAsync(sp, import, $$"""{"t":"{{new string('x', 500)}}"}""");
         commit.Code.Should().Be("quota.storage");
         (await VersionAsync(key)).Should().Be(1);
+    }
+
+    [Fact]
+    public async Task The_storage_total_is_the_owners_drawings_and_snapshots()
+    {
+        // One row per owner (Storage_ByOwner): the drawings' content and the snapshots' frozen content (§5.44), and
+        // nobody else's.
+        using (var s = Store.OpenAsyncSession())
+        {
+            await s.StoreAsync(new Drawing
+            {
+                Name = "a",
+                CreatedBy = "users/1",
+                ContentBytes = 100,
+            });
+            await s.StoreAsync(new Drawing
+            {
+                Name = "b",
+                CreatedBy = "users/1",
+                ContentBytes = 250,
+            });
+            await s.StoreAsync(new Drawing
+            {
+                Name = "c",
+                CreatedBy = "users/2",
+                ContentBytes = 999,
+            });
+            await s.StoreAsync(new EditorSnapshot
+            {
+                Id = "EditorSnapshots/a/00000000000000000000000000000001",
+                DocumentKey = "a",
+                OwnerId = "users/1",
+                Bytes = 40,
+            });
+            await s.StoreAsync(new EditorSnapshot
+            {
+                Id = "EditorSnapshots/c/00000000000000000000000000000002",
+                DocumentKey = "c",
+                OwnerId = "users/2",
+                Bytes = 7,
+            });
+            await s.SaveChangesAsync();
+        }
+
+        var sp = Services(new User("users/1"));
+        (await Call(sp, s => s.StorageBytesAsync("users/1", default, fresh: true))).Should().Be(390);
+        (await Call(sp, s => s.StorageBytesAsync("users/2", default, fresh: true))).Should().Be(1006);
+        (await Call(sp, s => s.StorageBytesAsync("users/3", default, fresh: true))).Should().Be(0);
     }
 
     [Fact]

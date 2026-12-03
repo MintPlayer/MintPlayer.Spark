@@ -1,5 +1,7 @@
+using System.Reflection;
 using System.Text;
 using Mercator.Entities;
+using Mercator.Indexes;
 using Mercator.Services;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
@@ -18,6 +20,9 @@ namespace Mercator.Tests;
 /// </summary>
 public sealed class MercatorSnapshotContentTests : RavenSparkTestDriver
 {
+    /// <summary>The storage total the snapshots' quota reads (<see cref="Storage_ByOwner"/>).</summary>
+    protected override IEnumerable<Assembly> IndexAssemblies => [typeof(Storage_ByOwner).Assembly];
+
     private const string Live = "00000000000000aa";
 
     private sealed class User(string id) : ISparkCurrentPrincipal, IGroupMembershipProvider
