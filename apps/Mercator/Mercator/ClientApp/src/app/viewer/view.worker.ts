@@ -5,11 +5,16 @@ import {
   currentLayer,
   draftEntity,
   EditHistory,
+  entityRecordHandles,
   eraseCommand,
   HandleSeed,
   headWithSeed,
+  newEntitiesCommand,
   ownersOf,
   PartialDocument,
+  replaceCommand,
+  transformEntity,
+  TransformRefused,
   Viewport,
   recordsFromContent,
   type CadDocument,
@@ -450,48 +455,92 @@ async function edit(view: Opened, request: Extract<ViewRequest, { type: 'draw' |
  */
 async function modify(view: Opened, request: Extract<ViewRequest, { type: 'modify' }>): Promise<void> {
   const started = performance.now();
-  const groups: [string, RecordObject][][] = [];
+  const found: { entity: Entity; records: [string, RecordObject][] }[] = [];
   for (const { handle, cell } of request.entities) {
     // A new entity's cell, or a saved one's, is the saves' to know; the edit layer holds its records.
     const name = cell !== null ? view.cells[cell]?.name : view.saves.cellOf(handle);
     const stored = typeof name === 'string' && view.cellVersions.has(name);
-    const found = view.builder.entityRecords(handle, stored ? { key: name, records: await cellRecordsOf(view, name) } : null);
-    if (found === null) continue;
-    groups.push(found.records);
+    const entity = view.builder.entityRecords(handle, stored ? { key: name, records: await cellRecordsOf(view, name) } : null);
+    if (entity === null) continue;
+    found.push(entity);
     if (typeof name !== 'string') continue;
     const { document } = view.builder.entities([]);
-    const { box, primitives } = importMeasure(found.entity, measureContextOf(document), new BlockBoxes(), []);
-    for (const [key] of found.records) {
+    const { box, primitives } = importMeasure(entity.entity, measureContextOf(document), new BlockBoxes(), []);
+    for (const [key] of entity.records) {
       view.saves.loaded(key, key === handle ? { cell: name, entity: true, primitives, box } : { cell: name, entity: false, primitives: 0, box: null });
     }
     if (cell !== null) view.changedCells.set(handle, cell);
   }
-  if (groups.length === 0) {
-    await applyEdit(view, [], [], started);
+  const change = request.change;
+  const refused: string[] = [];
+  let command: Command | null = null;
+  if (change.kind === 'erase') {
+    if (found.length > 0) command = eraseCommand(request.name, found.map((f) => f.records));
+  } else {
+    // A transform (M5b): each entity's records copied out of the document and changed; a type without rules is left as
+    // it was, and the command line names it.
+    const changed: { records: [string, RecordObject][]; entity: Entity }[] = [];
+    for (const { records } of found) {
+      const handles = change.copy ? new Map(records.map(([key]) => [key, view.seed.take()])) : undefined;
+      const entity = view.builder.detached(records, handles)[0] as Entity;
+      try {
+        transformEntity(entity, change.matrix);
+        changed.push({ records, entity });
+      } catch (error) {
+        if (!(error instanceof TransformRefused)) throw error;
+        refused.push(error.typeName);
+      }
+    }
+    if (changed.length > 0 && change.copy) {
+      const copies = changed.map((c) => c.entity);
+      command = newEntitiesCommand(request.name, copies);
+      const { document } = view.builder.entities([]);
+      for (const owner of new Set(copies.map((copy) => handleKeyOf(copy.owner)))) {
+        const own = copies.filter((copy) => handleKeyOf(copy.owner) === owner);
+        const handles = new Set(own.flatMap((copy) => entityRecordHandles(copy)));
+        placeNew(view, owner, document, own, command.operations.filter((operation) => handles.has(operation.handle)));
+      }
+    } else if (changed.length > 0) {
+      command = replaceCommand(request.name, changed);
+    }
+  }
+  if (command === null) {
+    await applyEdit(view, [], [], started, refused);
     return;
   }
-  const command = eraseCommand(request.name, groups);
   view.history.record(command);
-  await applyEdit(view, command.operations, ownersOf(command), started);
+  await applyEdit(view, command.operations, ownersOf(command), started, refused);
 }
 
+const handleKeyOf = (object: { handle: number } | null): string => (object === null ? '' : object.handle.toString(16).toUpperCase());
+
 /** Operations a command, an undo or a redo applied: into the edit layer and the saves, then drawn again (§5.33, §5.37). */
-async function applyEdit(view: Opened, operations: readonly Operation[], owners: readonly string[], started: number): Promise<void> {
+async function applyEdit(view: Opened, operations: readonly Operation[], owners: readonly string[], started: number, refused: readonly string[] = []): Promise<void> {
   view.builder.apply(operations);
+  // Each entity put is measured again: a transform, or its undo, moved it, and the save redraws the rasters over the
+  // box it had and the new one (M5b). A new entity's or an erase's undo's box is the one its place has.
+  let context: DrawContext | null = null;
+  for (const operation of operations) {
+    if (operation.op !== 'put' || view.saves.cellOf(operation.handle) === undefined) continue;
+    const entity = view.builder.entity(operation.handle);
+    if (entity === null) continue;
+    context ??= measureContextOf(view.builder.entities([]).document);
+    view.saves.reshaped(operation.handle, importMeasure(entity, context, new BlockBoxes(), []).box);
+  }
   view.saves.note(operations, view.seed.value);
   const cells = new Set<number>();
   for (const operation of operations) {
     const cell = view.changedCells.get(operation.handle);
     if (cell !== undefined) cells.add(cell);
   }
-  await postEdited(view, owners, started, [...cells]);
+  await postEdited(view, owners, started, [...cells], refused);
 }
 
 /**
  * Each changed layout's edit layer again (its tiles and snaps), and each changed cell (§5.37), with the history and
  * whether edits wait (§5.33, §5.36).
  */
-async function postEdited(view: Opened, owners: readonly string[], started: number, cells: readonly number[] = []): Promise<void> {
+async function postEdited(view: Opened, owners: readonly string[], started: number, cells: readonly number[] = [], refused: readonly string[] = []): Promise<void> {
   const redrawn = await redrawCells(view, cells);
   const layers = owners.map((owner) => {
     const { tiles } = view.builder.buildEdits(owner);
@@ -505,7 +554,7 @@ async function postEdited(view: Opened, owners: readonly string[], started: numb
     for (const buffer of buffersOfSnaps(item.snaps)) transfer.add(buffer);
   }
   post(
-    { type: 'edited', layers, cells: redrawn, history: view.history.names, unsaved: view.saves.unsaved, ms: Math.round(performance.now() - started) },
+    { type: 'edited', layers, cells: redrawn, refused: [...refused], history: view.history.names, unsaved: view.saves.unsaved, ms: Math.round(performance.now() - started) },
     [...transfer],
   );
 }

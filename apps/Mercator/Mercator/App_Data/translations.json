@@ -77,6 +77,11 @@
       "fr": "Cercle : tangent, tangent, tangent",
       "nl": "Cirkel: rakend, rakend, rakend"
     },
+    "cmdCopy": {
+      "en": "Copy",
+      "fr": "Copier",
+      "nl": "Kopiëren"
+    },
     "cmdErase": {
       "en": "Erase",
       "fr": "Effacer",
@@ -86,6 +91,16 @@
       "en": "Line",
       "fr": "Ligne",
       "nl": "Lijn"
+    },
+    "cmdMirror": {
+      "en": "Mirror",
+      "fr": "Miroir",
+      "nl": "Spiegelen"
+    },
+    "cmdMove": {
+      "en": "Move",
+      "fr": "Déplacer",
+      "nl": "Verplaatsen"
     },
     "cmdParallel": {
       "en": "Parallel through a point",
@@ -126,6 +141,16 @@
       "en": "Redo",
       "fr": "Rétablir",
       "nl": "Opnieuw"
+    },
+    "cmdRotate": {
+      "en": "Rotate",
+      "fr": "Rotation",
+      "nl": "Roteren"
+    },
+    "cmdScale": {
+      "en": "Scale",
+      "fr": "Échelle",
+      "nl": "Schalen"
     },
     "cmdUndo": {
       "en": "Undo",
@@ -347,6 +372,21 @@
       "fr": "Rien de dessiné à prolonger.",
       "nl": "Nog niets getekend om op verder te gaan."
     },
+    "messageNotPositive": {
+      "en": "The value must be above 0.",
+      "fr": "La valeur doit être supérieure à 0.",
+      "nl": "De waarde moet groter zijn dan 0."
+    },
+    "messageRefused": {
+      "en": "Not changed, no transform for:",
+      "fr": "Inchangé, pas de transformation pour :",
+      "nl": "Niet gewijzigd, geen transformatie voor:"
+    },
+    "messageSamePoints": {
+      "en": "The two points are the same.",
+      "fr": "Les deux points sont identiques.",
+      "nl": "De twee punten zijn dezelfde."
+    },
     "modelSpace": {
       "en": "Model",
       "fr": "Objet",
@@ -387,10 +427,20 @@
       "fr": "Clore",
       "nl": "Sluiten"
     },
+    "optionCopy": {
+      "en": "Copy",
+      "fr": "Copier",
+      "nl": "Kopiëren"
+    },
     "optionDiameter": {
       "en": "Diameter",
       "fr": "Diamètre",
       "nl": "Diameter"
+    },
+    "optionDisplacement": {
+      "en": "Displacement",
+      "fr": "Déplacement",
+      "nl": "Verplaatsing"
     },
     "optionEdge": {
       "en": "Edge",
@@ -412,6 +462,16 @@
       "fr": "Ligne",
       "nl": "Lijn"
     },
+    "optionNo": {
+      "en": "No",
+      "fr": "Non",
+      "nl": "Nee"
+    },
+    "optionReference": {
+      "en": "Reference",
+      "fr": "Référence",
+      "nl": "Referentie"
+    },
     "optionThreePoint": {
       "en": "3P",
       "fr": "3P",
@@ -431,6 +491,11 @@
       "en": "Undo",
       "fr": "Annuler",
       "nl": "Ongedaan maken"
+    },
+    "optionYes": {
+      "en": "Yes",
+      "fr": "Oui",
+      "nl": "Ja"
     },
     "paletteEmpty": {
       "en": "No command found",
@@ -497,6 +562,11 @@
       "fr": "Point de départ de l'arc",
       "nl": "Beginpunt van de boog"
     },
+    "promptBasePoint": {
+      "en": "Base point",
+      "fr": "Point de base",
+      "nl": "Basispunt"
+    },
     "promptCircleCenter": {
       "en": "Center of circle",
       "fr": "Centre du cercle",
@@ -517,6 +587,11 @@
       "fr": "Seconde extrémité du diamètre",
       "nl": "Tweede eindpunt van de diameter"
     },
+    "promptDisplacement": {
+      "en": "Displacement",
+      "fr": "Déplacement",
+      "nl": "Verplaatsing"
+    },
     "promptEdgeFirst": {
       "en": "First end of edge",
       "fr": "Première extrémité du côté",
@@ -532,6 +607,11 @@
       "fr": "Point final",
       "nl": "Eindpunt"
     },
+    "promptEraseSource": {
+      "en": "Erase source objects?",
+      "fr": "Effacer les objets source ?",
+      "nl": "Bronobjecten wissen?"
+    },
     "promptFirstCorner": {
       "en": "First corner",
       "fr": "Premier coin",
@@ -541,6 +621,26 @@
       "en": "First point",
       "fr": "Premier point",
       "nl": "Eerste punt"
+    },
+    "promptMirrorFirst": {
+      "en": "First point of mirror line",
+      "fr": "Premier point de l'axe de symétrie",
+      "nl": "Eerste punt van de spiegellijn"
+    },
+    "promptMirrorSecond": {
+      "en": "Second point of mirror line",
+      "fr": "Second point de l'axe de symétrie",
+      "nl": "Tweede punt van de spiegellijn"
+    },
+    "promptNewAngle": {
+      "en": "New angle",
+      "fr": "Nouvel angle",
+      "nl": "Nieuwe hoek"
+    },
+    "promptNewLength": {
+      "en": "New length",
+      "fr": "Nouvelle longueur",
+      "nl": "Nieuwe lengte"
     },
     "promptNextPoint": {
       "en": "Next point",
@@ -582,10 +682,40 @@
       "fr": "Point de départ",
       "nl": "Beginpunt"
     },
+    "promptReferenceAngle": {
+      "en": "Reference angle",
+      "fr": "Angle de référence",
+      "nl": "Referentiehoek"
+    },
+    "promptReferenceLength": {
+      "en": "Reference length",
+      "fr": "Longueur de référence",
+      "nl": "Referentielengte"
+    },
+    "promptRotationAngle": {
+      "en": "Rotation angle",
+      "fr": "Angle de rotation",
+      "nl": "Rotatiehoek"
+    },
+    "promptScaleFactor": {
+      "en": "Scale factor",
+      "fr": "Facteur d'échelle",
+      "nl": "Schaalfactor"
+    },
     "promptSecondPoint": {
       "en": "Second point",
       "fr": "Deuxième point",
       "nl": "Tweede punt"
+    },
+    "promptSecondPointDisplacement": {
+      "en": "Second point or <use first point as displacement>",
+      "fr": "Deuxième point ou <utiliser le premier point comme déplacement>",
+      "nl": "Tweede punt of <eerste punt als verplaatsing>"
+    },
+    "promptSecondPointExit": {
+      "en": "Second point or <exit>",
+      "fr": "Deuxième point ou <quitter>",
+      "nl": "Tweede punt of <stoppen>"
     },
     "promptSelectLine": {
       "en": "Select a line",

@@ -207,4 +207,24 @@ describe('a loaded entity\'s records (PRD §5.37)', () => {
     expect(counts(builder.build([keyed(cells[0], 0)])[0])).toEqual([2, 2]);
     expect(counts(builder.buildEdits('11'))).toEqual([1, 1]);
   });
+
+  it('copies an entity\'s records out of its document, and gives the entity a command put (M5b)', () => {
+    const { head, cells } = stored(drawing());
+    const builder = new CellSceneBuilder(head, []);
+    const [handle, record] = cells[1][0];
+    const found = builder.entityRecords(handle, keyed(cells[1], 1))!;
+    const [copy] = builder.detached(found.records);
+    expect(copy).not.toBe(found.entity);
+    expect(copy).toBeInstanceOf(Line);
+    expect(copy.owner).toBe(found.entity.owner);
+    const [renumbered] = builder.detached(found.records, new Map([[handle, 0x500]]));
+    expect(renumbered.handle).toBe(0x500);
+    expect(builder.entity(handle)).toBe(found.entity);
+    expect(builder.entity('500')).toBeNull();
+    const moved = { ...record, endPoint: { ...(record['endPoint'] as RecordObject), y: 999 } };
+    builder.apply([{ op: 'put', handle, record: moved }]);
+    expect((builder.entity(handle) as Line).endPoint.y).toBe(999);
+    builder.apply([{ op: 'remove', handle }]);
+    expect(builder.entity(handle)).toBeNull();
+  });
 });

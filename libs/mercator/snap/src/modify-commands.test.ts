@@ -1,4 +1,17 @@
-import { BlockRecord, blockModelSpaceName, CadDocument, Layer, Line, XYZ } from '@mintplayer/mercator-cad';
+import {
+  BlockRecord,
+  blockModelSpaceName,
+  CadDocument,
+  Layer,
+  Line,
+  mirrorAcross,
+  rotationAbout,
+  scalingAbout,
+  translation,
+  XYZ,
+  type Draft,
+  type Similarity,
+} from '@mintplayer/mercator-cad';
 import { DrawContext } from '@mintplayer/mercator-render';
 import { describe, expect, it } from 'vitest';
 import { packSnaps, SnapCellSet } from './cell-snaps';
@@ -41,7 +54,12 @@ function context(): MeasureContext {
 const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
 
 /** Runs a command through its steps, each after the command has asked; what it changed. */
-async function drive(id: string, steps: ((session: CommandSession) => unknown)[], selection = new SelectionSet()) {
+async function drive(
+  id: string,
+  steps: ((session: CommandSession) => unknown)[],
+  selection = new SelectionSet(),
+  outlines?: (entities: readonly SelectedEntity[]) => readonly Draft[],
+) {
   const modified: [string, SelectedEntity[], Modification][] = [];
   const host: CommandHost = {
     draw: () => undefined,
@@ -50,6 +68,7 @@ async function drive(id: string, steps: ((session: CommandSession) => unknown)[]
     changed: () => undefined,
     last: null,
     selection,
+    outlines,
   };
   const command = MODIFY_COMMANDS.find((c) => c.id === id);
   expect(command, id).toBeDefined();
@@ -111,6 +130,146 @@ describe('the modify tools (PRD §5.37)', () => {
   });
 
   it('has the modify group\'s commands, with AutoCAD\'s aliases', () => {
-    expect(MODIFY_COMMANDS.map((c) => [c.id, c.group, c.aliases])).toContainEqual(['erase', 'modify', ['E']]);
+    const commands = MODIFY_COMMANDS.map((c) => [c.id, c.group, c.aliases]);
+    expect(commands).toContainEqual(['erase', 'modify', ['E']]);
+    expect(commands).toContainEqual(['move', 'modify', ['M']]);
+    expect(commands).toContainEqual(['copy', 'modify', ['CO', 'CP']]);
+    expect(commands).toContainEqual(['rotate', 'modify', ['RO']]);
+    expect(commands).toContainEqual(['scale', 'modify', ['SC']]);
+    expect(commands).toContainEqual(['mirror', 'modify', ['MI']]);
+  });
+});
+
+// A typed angle as the page reads one: a bearing in degrees, clockwise from north, as radians from +x.
+const bearing = (text: string): number | null => (Number.isFinite(Number(text)) ? Math.PI / 2 - (Number(text) * Math.PI) / 180 : null);
+
+/** The selection with line '1' picked, as a selection made before the command. */
+function lineOne(): SelectionSet {
+  const selection = new SelectionSet();
+  selection.click([X + 2, Y], context());
+  return selection;
+}
+
+const transformOf = (modified: [string, SelectedEntity[], Modification][]) =>
+  modified.map(([name, entities, change]) => [name, entities.map((e) => e.handle), change.kind === 'transform' ? change.copy : null]);
+
+function expectMatrix(change: Modification, expected: Similarity): void {
+  expect(change.kind).toBe('transform');
+  if (change.kind !== 'transform') return;
+  change.matrix.forEach((value, i) => expect(value).toBeCloseTo(expected[i], 6));
+}
+
+describe('the transforms (PRD §5.37, M5b)', () => {
+  const where = context();
+
+  it('MOVE: from a base point to a second, its preview the selection moved to the cursor', async () => {
+    const outlines = (entities: readonly SelectedEntity[]): Draft[] =>
+      entities.some((e) => e.handle === '1') ? [{ kind: 'line', from: [X, Y], to: [X + 4, Y] }] : [];
+    const { modified } = await drive(
+      'move',
+      [
+        (s) => {
+          expect(s.request?.prompt).toBe('basePoint');
+          s.pick([X, Y], where);
+        },
+        (s) => {
+          expect(s.request?.prompt).toBe('secondPointDisplacement');
+          s.hover([X + 10, Y + 50], { ...where, snaps: new SnapCellSet() });
+          expect(s.preview()).toEqual([{ kind: 'line', from: [X + 10, Y + 50], to: [X + 14, Y + 50] }]);
+          s.type('@10,0', bearing);
+        },
+      ],
+      lineOne(),
+      outlines,
+    );
+    expect(transformOf(modified)).toEqual([['move', ['1'], false]]);
+    expectMatrix(modified[0][2], translation(10, 0));
+  });
+
+  it('MOVE: Enter at the second point takes the base point as the displacement, and so does Displacement', async () => {
+    const enter = await drive('move', [(s) => s.type('3,4', bearing), (s) => s.enter()], lineOne());
+    expectMatrix(enter.modified[0][2], translation(3, 4));
+    const typed = await drive('move', [(s) => s.type('D', bearing), (s) => s.type('-2,5', bearing)], lineOne());
+    expectMatrix(typed.modified[0][2], translation(-2, 5));
+  });
+
+  it('COPY: a copy at each second point until Enter, each its own step', async () => {
+    const { modified } = await drive(
+      'copy',
+      [(s) => s.pick([X, Y], where), (s) => s.type('@10,0', bearing), (s) => s.type('@20,0', bearing), (s) => {
+        expect(s.request?.prompt).toBe('secondPointExit');
+        s.enter();
+      }],
+      lineOne(),
+    );
+    expect(transformOf(modified)).toEqual([
+      ['copy', ['1'], true],
+      ['copy', ['1'], true],
+    ]);
+    expectMatrix(modified[0][2], translation(10, 0));
+    // A second point relative to the base point, not to the last copy.
+    expectMatrix(modified[1][2], translation(20, 0));
+  });
+
+  it('ROTATE: a typed angle turns counter-clockwise about the base point; Copy keeps the source', async () => {
+    const turned = await drive('rotate', [(s) => s.pick([X, Y], where), (s) => {
+      expect(s.request?.prompt).toBe('rotationAngle');
+      s.type('90', bearing);
+    }], lineOne());
+    expect(transformOf(turned.modified)).toEqual([['rotate', ['1'], false]]);
+    expectMatrix(turned.modified[0][2], rotationAbout([X, Y], Math.PI / 2));
+    // A picked point turns +x towards it; Copy first.
+    const copied = await drive('rotate', [(s) => s.pick([X, Y], where), (s) => s.type('C', bearing), (s) => s.pick([X, Y - 7], where)], lineOne());
+    expect(transformOf(copied.modified)).toEqual([['rotate', ['1'], true]]);
+    expectMatrix(copied.modified[0][2], rotationAbout([X, Y], -Math.PI / 2));
+  });
+
+  it('ROTATE: Reference turns from a reference angle to a new one', async () => {
+    const { modified } = await drive('rotate', [
+      (s) => s.pick([X, Y], where),
+      (s) => s.type('R', bearing),
+      (s) => {
+        expect(s.request?.prompt).toBe('referenceAngle');
+        s.type('30', bearing);
+      },
+      (s) => {
+        expect(s.request?.prompt).toBe('newAngle');
+        s.type('75', bearing);
+      },
+    ], lineOne());
+    expectMatrix(modified[0][2], rotationAbout([X, Y], Math.PI / 4));
+  });
+
+  it('SCALE: a typed factor, or a reference length and a new one; a factor not above 0 asks again', async () => {
+    const scaled = await drive('scale', [(s) => s.pick([X, Y], where), (s) => {
+      expect(s.request?.prompt).toBe('scaleFactor');
+      s.type('0', bearing);
+    }, (s) => {
+      expect(s.request?.prompt).toBe('scaleFactor');
+      s.type('2.5', bearing);
+    }], lineOne());
+    expect(transformOf(scaled.modified)).toEqual([['scale', ['1'], false]]);
+    expectMatrix(scaled.modified[0][2], scalingAbout([X, Y], 2.5));
+    const referenced = await drive('scale', [(s) => s.pick([X, Y], where), (s) => s.type('R', bearing), (s) => s.type('4', bearing), (s) => s.type('6', bearing)], lineOne());
+    expectMatrix(referenced.modified[0][2], scalingAbout([X, Y], 1.5));
+  });
+
+  it('MIRROR: across the line through two points, keeping the source unless told to erase it', async () => {
+    const kept = await drive('mirror', [(s) => s.pick([X, Y], where), (s) => s.type('@0,3', bearing), (s) => {
+      expect(s.request?.prompt).toBe('eraseSource');
+      s.enter();
+    }], lineOne());
+    expect(transformOf(kept.modified)).toEqual([['mirror', ['1'], true]]);
+    expectMatrix(kept.modified[0][2], mirrorAcross([X, Y], [X, Y + 3]));
+    const erased = await drive('mirror', [(s) => s.pick([X, Y], where), (s) => s.type('@0,3', bearing), (s) => s.type('Y', bearing)], lineOne());
+    expect(transformOf(erased.modified)).toEqual([['mirror', ['1'], false]]);
+  });
+
+  it('asks "Select objects" first without a selection, and does nothing with none', async () => {
+    const { modified } = await drive('move', [(s) => {
+      expect(s.request?.kind).toBe('select');
+      s.enter();
+    }]);
+    expect(modified).toEqual([]);
   });
 });

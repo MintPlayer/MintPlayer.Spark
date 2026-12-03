@@ -1,4 +1,4 @@
-import type { Draft } from '@mintplayer/mercator-cad';
+import type { Draft, Similarity } from '@mintplayer/mercator-cad';
 import { angleOf, distance, GEOMETRY_TOLERANCE, normalize, parsePointEntry, polar, sub, type TangentCurve, type Vec2 } from '@mintplayer/mercator-core';
 import type { MeasureContext, MeasureCursor } from './measure-tool';
 import type { SelectedEntity, SelectionSet } from './selection';
@@ -43,6 +43,11 @@ export interface ValueRequest extends PointRequest {
   readonly from: Vec2;
   /** What Enter answers; the prompt shows it as `<2.5>`. */
   readonly default?: number;
+  /**
+   * An angle typed is a turn, counter-clockwise from +x in the readout's unit (ROTATE's, AutoCAD's ANGDIR 0), not a
+   * bearing (§5.37). A pick is the direction to it either way.
+   */
+  readonly turn?: boolean;
 }
 
 /** A command's request for a whole number, typed only (POLYGON's sides). */
@@ -84,8 +89,11 @@ export interface SelectRequest {
   readonly prompt: string;
 }
 
-/** What a modify command does to the entities it took (§5.37). */
-export type Modification = { readonly kind: 'erase' };
+/**
+ * What a modify command does to the entities it took (§5.37): erase them, or transform them by a similarity (M5b), in
+ * place or, with `copy`, as copies beside them.
+ */
+export type Modification = { readonly kind: 'erase' } | { readonly kind: 'transform'; readonly matrix: Similarity; readonly copy: boolean };
 
 /** What a prompt asks for: the request the page shows and answers, whichever `CommandIo` method made it. */
 export type RequestKind = 'point' | 'distance' | 'angle' | 'count' | 'choice' | 'object' | 'select';
@@ -102,6 +110,7 @@ export interface CommandRequest {
   readonly max?: number;
   readonly preview?: (cursor: Vec2) => readonly Draft[];
   readonly constrain?: (point: Vec2) => Vec2;
+  readonly turn?: boolean;
 }
 
 /** A point (picked at the snap, or typed), an option chosen, or null for Enter. */
@@ -147,6 +156,8 @@ export interface CommandIo {
   draw(name: string, drafts: readonly Draft[], end?: DraftEnd): void;
   /** Changes entities as one undoable command (§5.37). */
   modify(name: string, entities: readonly SelectedEntity[], change: Modification): void;
+  /** The entities' outlines, as their snaps draw them: what a transform's preview moves (M5b). */
+  outlines(entities: readonly SelectedEntity[]): readonly Draft[];
   /** Undoes the last command: a command's own Undo option (LINE's U). */
   undo(): void;
   /** The last drawn end, of this command or one before; null when nothing was drawn yet. */
@@ -164,6 +175,8 @@ export type CommandRun = (io: CommandIo) => Promise<void>;
 export interface CommandHost {
   draw(name: string, drafts: readonly Draft[]): void;
   modify(name: string, entities: readonly SelectedEntity[], change: Modification): void;
+  /** The entities' outlines (M5b); none without it. */
+  outlines?(entities: readonly SelectedEntity[]): readonly Draft[];
   undo(): void;
   changed(): void;
   last: DraftEnd | null;
@@ -251,6 +264,7 @@ export class CommandSession {
         host.last = end ?? last ?? host.last;
       },
       modify: (name, entities, change) => host.modify(name, entities, change),
+      outlines: (entities) => host.outlines?.(entities) ?? [],
       undo: () => host.undo(),
       last: () => host.last,
       say: (message) => host.say?.(message),
@@ -380,7 +394,8 @@ export class CommandSession {
       case 'angle': {
         const a = angle(t);
         if (a !== null) {
-          this.respond(a);
+          // A bearing b is read as π/2 − b from +x; a turn typed as b is b counter-clockwise, which is π/2 − that.
+          this.respond(request.turn === true ? Math.PI / 2 - a : a);
           return true;
         }
         break;

@@ -408,6 +408,33 @@ export class PartialDocument {
     for (const [table, joined] of joining) table.sorters = merge(table.sorters, joined, placeOf);
   }
 
+  /**
+   * Records decoded into objects of their own, outside the document (§5.37): what a transform changes, or copies. A
+   * reference among them resolves to its copy, any other to the document's object (a stub where it hasn't loaded, which
+   * the document does not keep). With `handles`, each takes its new handle by its old one: a copy that needs its own.
+   * The objects come in the records' order.
+   */
+  detached(records: readonly (readonly [string, RecordObject])[], handles?: ReadonlyMap<string, number>): CadObject[] {
+    const own = new Map<string, CadObject>();
+    const objects: [CadObject, RecordObject][] = [];
+    for (const [key, record] of records) {
+      const stored = storedClassNamed(record.$t);
+      if (!stored.isObject) throw new Error(`Record ${key} is a ${stored.name}, which has no handle.`);
+      const object = stored.create() as CadObject;
+      object.handle = handles?.get(key) ?? parseInt(key, 16);
+      own.set(key, object);
+      objects.push([object, record]);
+    }
+    const document = this.objects;
+    const lookup = {
+      get: (key: string) => own.get(key) ?? document.get(key),
+      set: (key: string, object: CadObject) => own.set(key, object),
+    } as unknown as Map<string, CadObject>;
+    const decoding = new Decoding(lookup, new Set());
+    for (const [object, record] of objects) decoding.fill(object, record, true);
+    return objects.map(([object]) => object);
+  }
+
   /** Whether the handle's record has loaded. */
   isLoaded(handle: string): boolean {
     return this.objects.has(handle) && !this.stubs.has(handle);

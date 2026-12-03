@@ -4948,6 +4948,73 @@ scales, mirrors, erases, offsets, trims, extends, fillets, breaks, joins and exp
   - After any edit, each entity it put is measured again. `EditSaves.reshaped` keeps the box it had, so the next save
     redraws the rasters over the old box and the new, and the cell's box grows to the new.
 
+**Built, M5b (2026-12-03):**
+- **`mercator-cad`:** `transform.ts` (`Similarity`, `translation`, `rotationAbout`, `scalingAbout`, `mirrorAcross`,
+  `composeSimilarity`, `similarityParts`, `transformEntity`, `TransformRefused`, `transformDraft`);
+  `PartialDocument.detached`; `replaceCommand` and `newEntitiesCommand` (which `addEntitiesCommand` now uses).
+- **`mercator-render`:** `CellSceneBuilder.detached` and `entity`; `EditSaves.reshaped`, whose former boxes go with the
+  next save (and back to waiting when it fails), and a server record moved out of its cell's box grows the box.
+- **`mercator-snap`:** MOVE, COPY, ROTATE, SCALE and MIRROR; `CommandIo.outlines` for their previews; a typed turn
+  (`ValueRequest.turn`) is counter-clockwise in the readout's unit, from the page's bearing parser (π/2 − bearing).
+- **The app:** the worker's transform (copies under new handles from the seed, placed as new; a refused type left as
+  it was and named on the command line through `edited.refused`); every entity a command puts is measured again; the
+  page's `outlines`; 26 strings.
+
+**Evidence, M5b (2026-12-03):**
+- Library tests, red first on their missing functions, then green: `transform.test.ts` 15 and `edits.test.ts` 2
+  (`mercator-cad`, 26 with the file's others), `saves.test.ts` 1 and `cell-scenes.test.ts` 1 (`mercator-render`, 21 in
+  the two files), `modify-commands.test.ts` 8 (`mercator-snap`, 25 with the session's).
+- `nx run @spark-apps/mercator:build`: the first run failed on one cast in `transform.ts` (TS2352); green after.
+- E2E, `A_line_is_moved_and_copied_saved_and_undone`: the first run (the class's other 5 green) failed after the
+  move: Ctrl+Z went to the command line, which had the focus, and a text field keeps its own Ctrl+Z (§5.34). The test
+  clicks Undo now.
+
+**M5c's design, the kernel's tools (mine, 2026-12-03):**
+- **The geometry runs in the worker, on the real entity.** The page's snaps lose what a kernel tool needs: an
+  LWPOLYLINE's order, its bulges' direction and its widths. So the page sends what was picked and the tool's numbers,
+  and the worker converts the entity, runs S8's kernel (`trimPolyline`, `extendPolyline`, `offsetPolyline`,
+  `filletSegments`) and converts the result back.
+- **`mercator-snap` gains `kernel-edits.ts`,** pure functions over `mercator-cad`'s entities and `mercator-core`'s
+  polylines, which the worker calls:
+  - `entityPolyline(entity)`: a line, an arc (bulge tan(sweep/4)), a circle (two half circles, closed) or an LWPOLYLINE
+    in its OCS (normal ±Z); null for any other type, which the command line names, as M5b's transforms do.
+  - `polylineEntities(original, polylines)`: the result as entities like the original (layer, colour, linetype,
+    lineweight, linetype scale, transparency, thickness, normal, elevation). One straight segment from a line is a
+    LINE; one arc from an arc or a circle is an ARC; a whole circle stays a CIRCLE; anything else is an LWPOLYLINE.
+    Vertex widths are lost where a vertex is cut (noted).
+  - The edges and boundaries are the snap primitives the page holds (every drawn entity, AutoCAD's Quick mode), as
+    kernel segments: a segment, an arc with its bulge, a circle as two half circles.
+- **`Modification` gains `{ kind: 'kernel', op }`,** `op` being one of:
+  - `trim { pick, edges }`, `extend { pick, boundaries }`: the picked entity replaced by the result. An open polyline's
+    end nearest the pick extends.
+  - `offset { distance, side }`: a new entity like the picked one, on the side of `side`.
+  - `fillet { picks: [p1, p2], radius }`: two lines or arcs (two entities) trimmed or extended to their tangent points,
+    and the arc added, like the first. Radius 0 meets them at a corner. The kernel's `parallel` and `too-large` are
+    said on the command line.
+  - `break { first, second }`: the stretch between the two points removed (a circle becomes an arc,
+    counter-clockwise from the first point, as AutoCAD's). `first === second` breaks at a point.
+  - `join`: the selected lines, arcs and LWPOLYLINEs chained end to end (within the tolerance) into the first's
+    entity: one LWPOLYLINE, or a LINE when they are collinear lines. Pieces that don't chain stay.
+  - `explode`: an LWPOLYLINE or a 2D polyline into lines and arcs; an insert with a uniform scale into copies of its
+    block's entities through its similarity (attributes become text). A non-uniform insert is refused, by name.
+  - The worker answers what it could not do in `edited.said` (message keys), beside `refused`.
+- **The commands (AutoCAD's prompts and aliases):** OFFSET (`O`): distance or `Through`, then pick and side until
+  Enter. TRIM (`TR`) and EXTEND (`EX`): Quick mode, a pick per object until Enter, Shift-pick does the other.
+  FILLET (`F`): `Radius`, then the two objects. BREAK (`BR`): the object (its pick is the first point, or `First`),
+  then the second point. JOIN (`J`) and EXPLODE (`X`): select, Enter.
+- **A result is one command:** the first piece keeps the entity's handle and place; other pieces and new entities take
+  new handles and are placed as new (§5.36).
+
+**M5d's design, ELLIPSE and SPLINE (mine, 2026-12-03):**
+- `Draft` gains `ellipse { center, major, ratio, start, end }` (parameters, AutoCAD's) and
+  `spline { fit, closed }`; `draftEntity`, `transformDraft` and the page's preview drawing take them (the preview
+  draws them as polylines of 64 chords).
+- **A fit-point spline gets its control points and knots** (`mercator-core`, `interpolateSpline`): cubic, chord-length
+  parameters, AutoCAD's default end conditions; Piegl and Tiller's global interpolation. The renderer draws a spline
+  with only fit points as straight chords, so the entity stores both, as AutoCAD writes it.
+- ELLIPSE (`EL`): axis endpoint, the other endpoint, the distance to the other axis, or `Center`, or `Arc` (then the
+  start and end angles). SPLINE (`SPL`): fit points until Enter, `Close`, `Undo`.
+
 **Built, M5a (2026-12-03):**
 - **`mercator-snap`:**
   - `SelectionSet` (`selection.ts`): the selected handles, each with the cell its snaps came from (null: the edit
@@ -5001,6 +5068,9 @@ scales, mirrors, erases, offsets, trims, extends, fillets, breaks, joins and exp
   rasters therefore shows the entity for a moment after the erase.
 - A window that reaches a raster tile selects only the vector-drawn part, and the command line does not say so yet.
 - Select All, and selecting what the page does not draw (above).
+- M5b: the types a transform refuses (hatches, dimensions, leaders, multileaders, multilines, viewports, wipeouts,
+  images, MESH, tables, unknown entities); a moved entity stays in its cell rather than moving to the cell its new box
+  belongs in; each COPY placement is its own undo step.
 
 ## 6. Scope by stage
 

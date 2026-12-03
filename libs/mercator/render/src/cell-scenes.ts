@@ -4,6 +4,7 @@ import {
   entityRecordHandles,
   PartialDocument,
   type CadDocument,
+  type CadObject,
   type CadRecords,
   type Operation,
   type RecordObject,
@@ -137,6 +138,21 @@ export class CellSceneBuilder {
       records.push([key, record]);
     }
     return { entity, records };
+  }
+
+  /**
+   * Records copied out of the document (§5.37, M5b): objects of their own that refer to the document's, for a transform
+   * to change; with `handles`, under new handles (a copy). See `PartialDocument.detached`.
+   */
+  detached(records: readonly (readonly [string, RecordObject])[], handles?: ReadonlyMap<string, number>): CadObject[] {
+    this.entities([]);
+    return this.partial!.detached(records, handles);
+  }
+
+  /** A loaded entity by its handle, as the document holds it now; null when it isn't loaded. */
+  entity(handle: string): Entity | null {
+    const object = this.partial?.object(handle);
+    return object instanceof Entity && this.partial!.isLoaded(handle) ? object : null;
   }
 
   /** Applies a command's operations, or its inverses, to the edit layer and to the open document (D12). */

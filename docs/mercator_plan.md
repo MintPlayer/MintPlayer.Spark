@@ -1157,8 +1157,17 @@ on master: #730 (Stage 0), then #732 (Stage 1); a later stage joins it on top (P
     19, all green. The app builds through Nx.
   - E2E: 3 runs to green. The page asked for snaps only after a frame, and none followed the lease; then a clip lay
     under the command line's panel. Details in the PRD.
+- **2026-12-03, M5b, the transforms (PRD §5.37):**
+  - `transformEntity` and the similarities in `mercator-cad`, `PartialDocument.detached`, `replaceCommand`,
+    `newEntitiesCommand`; `EditSaves.reshaped`; MOVE, COPY, ROTATE, SCALE and MIRROR with previews; the worker's
+    transform.
+  - Library tests red first, then green; the app builds through Nx after one cast. E2E: the class's other 5 green; the
+    new MOVE/COPY test's Undo now clicks the button (details in the PRD).
+- **The owner's workflow from here (2026-12-03):** sub-agents in git worktrees write the code (Mercator only); the
+  build and the tests run once, after all the code is written and merged into this branch.
 - **NEXT:**
-  - Me: M5b, the transforms (PRD §5.37's design, written), then M5c and M5d.
+  - M5c and M5d by two worktree agents, from the designs in PRD §5.37; then the rest of Stage 2's list, designed here
+    first.
   - Open from M4: other tabs learn of a redrawn raster only when they open the drawing again; the triangulation test's
     time bound runs under coverage on CI's configuration.
   - Stage 1's checklist is complete except the owner's checks and server steps. S5, the touch CAD prototype, is the
@@ -1618,12 +1627,15 @@ modify tools, then the rest.
   - [x] M5a: selection (pick, window, crossing, Shift, Escape), both orders, `CommandIo.select`, ERASE and the Delete
         key; the handle-to-cell map, the changed cells drawn again, loaded records saved to their cells, saves of at
         most 10,000 operations.
-  - [ ] M5b: `similarityParts` and `transformEntity` (readable mirrored text, the refused types by name),
+  - [x] M5b: `similarityParts` and `transformEntity` (readable mirrored text, the refused types by name),
         `PartialDocument.detached`, `replaceCommand` and `newEntitiesCommand`; MOVE, COPY, ROTATE, SCALE, MIRROR with
         previews from `CommandIo.outlines`; the worker's transform, the moved entity measured again
         (`EditSaves.reshaped`: old and new boxes); an E2E of MOVE and its undo.
-  - [ ] M5c: OFFSET, TRIM, EXTEND, FILLET, BREAK, JOIN, EXPLODE on the kernel.
-  - [ ] M5d: ELLIPSE and SPLINE.
+  - [ ] M5c: OFFSET, TRIM, EXTEND, FILLET, BREAK, JOIN, EXPLODE on the kernel (PRD §5.37, M5c's design):
+        `kernel-edits.ts` in `mercator-snap` (`entityPolyline`, `polylineEntities`, the ops), `{ kind: 'kernel' }`,
+        the worker's part, `edited.said`, the commands; an E2E of TRIM and OFFSET.
+  - [ ] M5d: ELLIPSE and SPLINE (PRD §5.37, M5d's design): the drafts, `interpolateSpline` in `mercator-core`, the
+        commands and their previews; an E2E of each.
 
 - [ ] **S5** touch CAD UX prototype; the owner decides.
 - [x] **S8** geometry robustness corpus (PRD §5.32, 2026-12-03): `curves`, `intersect`, `offset` and `modify` in

@@ -23,9 +23,13 @@ import {
   eraseCommand,
   HandleSeed,
   NEW_PLACE_BASE,
+  newEntitiesCommand,
   ownersOf,
   PartialDocument,
+  replaceCommand,
   toRecords,
+  transformEntity,
+  translation,
   type Entity,
   type RecordObject,
 } from './index';
@@ -184,6 +188,79 @@ describe('editing (D12, PRD §5.33)', () => {
     // Back in its draw order, at its place.
     const table = model.xDictionary!.get('ACAD_SORTENTS') as SortEntitiesTable;
     expect(table.sorters.map((sorter) => sorter.entity.handle)).toEqual([0x22, 0x21, 0x20]);
+  });
+
+  it('moves a loaded entity at its place, in its draw order, and the inverse puts back what it had (§5.37)', () => {
+    const document = drawing(true);
+    const records = toRecords(document);
+    const partial = PartialDocument.open(records);
+    const model = partial.document.modelSpace()!;
+    const live = partial.object('21') as Line;
+    const group: [string, RecordObject][] = [['21', records.records.get('21')!]];
+
+    // A copy of its own: the document's line is untouched, and the copy refers to the document's layer and block.
+    const [copy] = partial.detached(group);
+    expect(copy).not.toBe(live);
+    expect(copy).toBeInstanceOf(Line);
+    expect(copy.handle).toBe(0x21);
+    expect((copy as Line).layer).toBe(live.layer);
+    expect(copy.owner).toBe(model);
+    transformEntity(copy as Entity, translation(0, 5));
+    expect(live.startPoint.y).toBe(0);
+
+    const command = replaceCommand('move', [{ records: group, entity: copy as Entity }]);
+    expect(command.operations.map((operation) => [operation.op, operation.handle])).toEqual([['put', '21']]);
+    const put = command.operations[0];
+    expect(put.op === 'put' && put.record['$k']).toBe(records.records.get('21')!['$k']);
+    expect(command.inverses).toEqual([{ op: 'put', handle: '21', record: records.records.get('21') }]);
+
+    applyOperations(partial, command.operations);
+    expect(handlesOf(model.entities)).toEqual(['20', '21', '22']);
+    expect((partial.object('21') as Line).startPoint.y).toBe(5);
+    const table = model.xDictionary!.get('ACAD_SORTENTS') as SortEntitiesTable;
+    expect(table.sorters.map((sorter) => sorter.entity.handle)).toEqual([0x22, 0x21, 0x20]);
+    applyOperations(partial, command.inverses);
+    expect((partial.object('21') as Line).startPoint.y).toBe(0);
+  });
+
+  it('copies a loaded entity with what travels with it under new handles, above everything (§5.37)', () => {
+    const document = drawing();
+    const line = document.modelSpace()!.entities[1];
+    const dictionary = new CadDictionary();
+    dictionary.handle = 0x50;
+    dictionary.owner = line;
+    line.xDictionary = dictionary;
+    const records = toRecords(document);
+    const partial = PartialDocument.open(records);
+    const model = partial.document.modelSpace()!;
+    const seed = new HandleSeed(0x100);
+    const group: [string, RecordObject][] = ['21', '50'].map((handle) => [handle, records.records.get(handle)!]);
+
+    const handles = new Map(group.map(([handle]) => [handle, seed.take()]));
+    const [copy, copiedDictionary] = partial.detached(group, handles);
+    expect(copy.handle).toBe(0x100);
+    expect(copiedDictionary.handle).toBe(0x101);
+    expect(copy.xDictionary).toBe(copiedDictionary);
+    expect(copiedDictionary.owner).toBe(copy);
+    transformEntity(copy as Entity, translation(1000, 0));
+    const command = newEntitiesCommand('copy', [copy as Entity]);
+    expect(command.operations.map((operation) => [operation.op, operation.handle])).toEqual([
+      ['put', '100'],
+      ['put', '101'],
+    ]);
+    const put = command.operations[0];
+    expect(put.op === 'put' && put.record['$k']).toBe(NEW_PLACE_BASE + 0x100);
+    expect(command.inverses).toEqual([
+      { op: 'remove', handle: '101' },
+      { op: 'remove', handle: '100' },
+    ]);
+
+    applyOperations(partial, command.operations);
+    expect(handlesOf(model.entities)).toEqual(['20', '21', '22', '100']);
+    expect((partial.object('100') as Line).startPoint.x).toBe(1100);
+    expect((partial.object('100') as Line).layer?.name).toBe('0');
+    expect(partial.object('100')!.xDictionary).toBe(partial.object('101'));
+    expect(partial.object('21')!.xDictionary).toBe(partial.object('50'));
   });
 
   it('undoes and redoes in order, and a new command clears what was undone', () => {

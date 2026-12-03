@@ -196,6 +196,31 @@ describe('a save of loaded records (§5.37)', () => {
     expect(batch.entityCount).toBe(2);
   });
 
+  it('redraws the rasters over a moved record\'s old box and its new, and grows its cell to the new (M5b)', () => {
+    const s = saves();
+    s.loaded('2A', { cell: '1F:40:0:0', entity: true, primitives: 4, box: [1, 1, 2, 2] });
+    s.reshaped('2A', [11, 1, 12, 2]);
+    s.note([put('2A')], 100);
+    const batch = s.take(head)!;
+    expect(batch.cells).toEqual([{ cell: '1F:40:0:0', entities: 2, primitives: 10, box: [0, 0, 12, 10] }]);
+    // A failed save keeps the old box for the next.
+    s.failed();
+    s.take(head);
+    expect(s.saved(4)).toEqual({ version: 4, cells: ['1F:40:0:0'], boxes: [[11, 1, 12, 2], [1, 1, 2, 2]] });
+    // Moved back (an undo): the next save's boxes are the two again, and the cell's box holds it already.
+    s.reshaped('2A', [1, 1, 2, 2]);
+    s.note([put('2A')], 100);
+    expect(s.take(head)!.cells).toEqual([]);
+    expect(s.saved(5)!.boxes).toEqual([[1, 1, 2, 2], [11, 1, 12, 2]]);
+    // The same box again, or a record the session holds no place for, changes nothing.
+    s.reshaped('2A', [1, 1, 2, 2]);
+    s.note([put('2A')], 100);
+    s.take(head);
+    expect(s.saved(6)!.boxes).toEqual([[1, 1, 2, 2]]);
+    s.reshaped('99', [0, 0, 1, 1]);
+    expect(s.cellOf('99')).toBeUndefined();
+  });
+
   it('sends at most `max` operations a save, the head with the first, and the rest in the next', () => {
     const s = saves();
     for (let i = 0; i < 5; i++) s.placed(`${70 + i}`, { cell: '1F:40:0:0', entity: true, primitives: 1, box: [i, 0, i + 1, 1] });

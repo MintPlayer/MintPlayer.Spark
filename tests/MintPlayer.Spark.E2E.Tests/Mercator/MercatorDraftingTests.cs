@@ -265,14 +265,9 @@ public class MercatorDraftingTests : MercatorBrowserTest
         var selected = page.Locator("[data-viewer-selected]");
         // A piece of each of line.dxf's three lines (y = 168000 + 10k + (x − 152000) / 2), where no other line comes near.
         // The bottom one's is at x = 152009, clear of the command line's panel, which covers its left part.
-        Clip Around(double x, double y)
-        {
-            var (sx, sy) = screen(x, y);
-            return new Clip { X = (float)(sx - 4), Y = (float)(sy - 4), Width = 8, Height = 8 };
-        }
-        var bottom = Around(152009, 168004.5);
-        var middle = Around(152004, 168012);
-        var top = Around(152004, 168022);
+        var bottom = Around(screen, 152009, 168004.5);
+        var middle = Around(screen, 152004, 168012);
+        var top = Around(screen, 152004, 168022);
         foreach (var clip in new[] { bottom, middle, top }) (await LitPixelsAsync(page, clip)).Should().BeGreaterThan(0, "line.dxf draws its three lines");
         var entities = EntitiesOf(await IndexAsync(page, key));
 
@@ -316,6 +311,72 @@ public class MercatorDraftingTests : MercatorBrowserTest
         await WaitForPixelsAsync(page, top, lit => lit > 0, "the top line is drawn after the reload");
         (await LitPixelsAsync(page, bottom)).Should().Be(0, "the bottom line stays erased");
         (await LitPixelsAsync(page, middle)).Should().Be(0, "the middle line stays erased");
+    }
+
+    [Fact]
+    public async Task A_line_is_moved_and_copied_saved_and_undone()
+    {
+        var (page, _, screen) = await OpenLineDrawingAsync("transforms");
+        var key = (await page.Locator("[data-drawing]").GetAttributeAsync("data-drawing"))!;
+        var save = page.Locator("[data-viewer-save]");
+        var prompt = page.Locator("[data-viewer-command-prompt]");
+        // The middle line (y = 168010 + (x − 152000) / 2) at x = 152004, and 3 units under it, where nothing is drawn.
+        var middle = Around(screen, 152004, 168012);
+        var below = Around(screen, 152004, 168009);
+        (await LitPixelsAsync(page, below)).Should().Be(0, "nothing is drawn under the middle line yet");
+        var entities = EntitiesOf(await IndexAsync(page, key));
+
+        // MOVE (§5.37, M5b), noun-verb: the line picked, then its base point and a second point typed.
+        await Pw.Expect(page.Locator("[data-viewer-canvas]")).ToHaveAttributeAsync("data-viewer-snaps", "ready", new() { Timeout = Timeout });
+        var (mx, my) = screen(152004, 168012);
+        await page.Mouse.ClickAsync((float)mx, (float)my + 2);
+        await Pw.Expect(page.Locator("[data-viewer-selected]")).ToHaveCountAsync(1);
+        await CommandAsync(page, "M");
+        await Pw.Expect(prompt).ToContainTextAsync("Base point");
+        await CommandAsync(page, "152004,168012");
+        await Pw.Expect(prompt).ToContainTextAsync("Second point");
+        await CommandAsync(page, "@0,-3");
+        await Pw.Expect(prompt).ToHaveTextAsync("›");
+        await WaitForPixelsAsync(page, below, lit => lit > 0, "the moved line shows 3 units lower");
+        await WaitForPixelsAsync(page, middle, lit => lit == 0, "the line left its old place");
+        await Pw.Expect(save).ToHaveAttributeAsync("data-viewer-save", "saved", new() { Timeout = Timeout });
+        EntitiesOf(await IndexAsync(page, key)).Should().Be(entities, "a move keeps the line, in its cell");
+
+        // Undo puts it back. (The command line has the focus, and Ctrl+Z in a text field is the field's own.)
+        await page.Locator("[data-viewer-undo]").ClickAsync();
+        await WaitForPixelsAsync(page, middle, lit => lit > 0, "the line is back after Undo");
+        await WaitForPixelsAsync(page, below, lit => lit == 0, "and gone from where it was moved");
+        await Pw.Expect(save).ToHaveAttributeAsync("data-viewer-save", "saved", new() { Timeout = Timeout });
+
+        // COPY, verb-noun: "Select objects", a pick and Enter, then a copy 3 units lower, and Enter ends it.
+        await CommandAsync(page, "CO");
+        await Pw.Expect(prompt).ToContainTextAsync("Select objects");
+        await page.Mouse.ClickAsync((float)mx, (float)my + 2);
+        await Pw.Expect(page.Locator("[data-viewer-selected]")).ToHaveCountAsync(1);
+        await CommandAsync(page, "");
+        await Pw.Expect(prompt).ToContainTextAsync("Base point");
+        await CommandAsync(page, "152004,168012");
+        await CommandAsync(page, "@0,-3");
+        await Pw.Expect(prompt).ToContainTextAsync("exit");
+        await CommandAsync(page, "");
+        await Pw.Expect(prompt).ToHaveTextAsync("›");
+        await WaitForPixelsAsync(page, below, lit => lit > 0, "the copy shows 3 units lower");
+        (await LitPixelsAsync(page, middle)).Should().BeGreaterThan(0, "the source stays");
+        await Pw.Expect(save).ToHaveAttributeAsync("data-viewer-save", "saved", new() { Timeout = Timeout });
+        EntitiesOf(await IndexAsync(page, key)).Should().Be(entities + 1, "the copy is a new entity");
+
+        // Opened again, both are there.
+        await page.ReloadAsync();
+        await Pw.Expect(page.Locator("[data-viewer-status='ready']")).ToBeVisibleAsync(new() { Timeout = Timeout });
+        await WaitForPixelsAsync(page, below, lit => lit > 0, "the copy is drawn after the reload");
+        (await LitPixelsAsync(page, middle)).Should().BeGreaterThan(0, "and the source");
+    }
+
+    /// <summary>An 8-pixel square of the page around a drawing point.</summary>
+    private static Clip Around(Func<double, double, (double X, double Y)> screen, double x, double y)
+    {
+        var (sx, sy) = screen(x, y);
+        return new Clip { X = (float)(sx - 4), Y = (float)(sy - 4), Width = 8, Height = 8 };
     }
 
     /// <summary>The entities of a drawing's index: its cells' counts together.</summary>

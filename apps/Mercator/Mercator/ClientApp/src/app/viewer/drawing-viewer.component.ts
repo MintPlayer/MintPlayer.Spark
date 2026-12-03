@@ -593,6 +593,12 @@ export class DrawingViewerComponent {
     this.send({ type: 'modify', owner: layout.owner, name, entities: [...entities], change });
   }
 
+  /** The entities' outlines from the snaps the page holds: what a transform's preview moves (§5.37, M5b). */
+  private outlines(entities: readonly SelectedEntity[]): Draft[] {
+    const context = this.measureContext();
+    return primitiveDrafts(this.snaps.primitivesOf(new Set(entities.map((e) => e.handle)), context.drawn, context.edits, context.hidden));
+  }
+
   /** Undoes the last command (D12). The worker holds the history: with nothing to undo, nothing changes. */
   undo(): void {
     if (this.editSession.editing) this.send({ type: 'undo' });
@@ -772,6 +778,7 @@ export class DrawingViewerComponent {
     const session: CommandSession = new CommandSession(id, run, {
       draw: (name, drafts) => this.draw(name, drafts),
       modify: (name, entities, change) => this.modify(name, entities, change),
+      outlines: (entities) => this.outlines(entities),
       selection: this.selection,
       undo: () => this.undo(),
       changed: () => this.commandChanged(session),
@@ -1401,6 +1408,8 @@ export class DrawingViewerComponent {
           this.queuedCells.add(cell);
           this.snaps.add(cell, snaps);
         }
+        // A transform leaves the types it has no rules for as they were (M5b): the line names them.
+        if (message.refused.length > 0) this.log(`${this.lang.t(keyOf('message', 'refused'))} ${[...new Set(message.refused)].join(', ')}`);
         this.history.set(message.history);
         this.metrics.edits.push(message.ms);
         this.editSession.edited(message.unsaved);

@@ -131,6 +131,8 @@ export type ViewResponse =
       type: 'edited';
       layers: { owner: string; tiles: Tile[]; snaps: PackedSnaps }[];
       cells: { cell: number; tiles: Tile[]; snaps: PackedSnaps }[];
+      /** The type names of entities a transform has no rules for, left as they were (§5.37, M5b). */
+      refused: string[];
       history: EditHistoryState;
       unsaved: boolean;
       ms: number;

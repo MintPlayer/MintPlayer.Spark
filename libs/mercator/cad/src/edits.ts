@@ -238,22 +238,57 @@ export function eraseCommand(name: string, groups: readonly (readonly (readonly 
 }
 
 /**
- * The command that adds entities to a block record (model space, a layout, a block): each takes the next handle and the
- * place above everything (2⁴⁰ + its handle), on `layer`, colour, linetype and lineweight ByLayer. Its operations put
- * each entity's records (with what travels with it); its inverses remove them.
+ * The command that changes entities in place (§5.37): each pair is an entity's records as they stand (its own first)
+ * and the entity changed, a detached copy with the same handle (`PartialDocument.detached`). Its operations put the
+ * changed entity's records at the old place, which keeps its draw order, and remove any old record it no longer has;
+ * its inverses take away what it added and put the old records back.
  */
-export function addEntitiesCommand(name: string, entities: readonly Entity[], owner: BlockRecord, layer: Layer | null, seed: HandleSeed): Command {
+export function replaceCommand(name: string, pairs: readonly { readonly records: readonly (readonly [string, RecordObject])[]; readonly entity: Entity }[]): Command {
+  const encoder = new PartEncoder();
+  const operations: Operation[] = [];
+  const inverses: Operation[] = [];
+  for (const { records, entity } of pairs) {
+    const place = records[0]?.[1]['$k'];
+    if (typeof place !== 'number') throw new Error(`The record ${records[0]?.[0]} is no entity at a place.`);
+    const changed = encoder.entity(entity, place);
+    const now = new Set(changed.map(([handle]) => handle));
+    const before = new Set(records.map(([handle]) => handle));
+    for (const [handle, record] of changed) operations.push({ op: 'put', handle, record });
+    for (const [handle] of records) if (!now.has(handle)) operations.push({ op: 'remove', handle });
+    for (const [handle] of changed) if (!before.has(handle)) inverses.push({ op: 'remove', handle });
+    for (const [handle, record] of records) inverses.push({ op: 'put', handle, record });
+  }
+  return { name, operations, inverses };
+}
+
+/**
+ * The command that adds entities which have their handles, owners and layers already (COPY's copies, §5.37), each at
+ * the place above everything (2⁴⁰ + its handle). Its operations put each entity's records (with what travels with
+ * it); its inverses remove them.
+ */
+export function newEntitiesCommand(name: string, entities: readonly Entity[]): Command {
   const encoder = new PartEncoder();
   const operations: Operation[] = [];
   const inverses: Operation[] = [];
   for (const entity of entities) {
-    entity.handle = seed.take();
-    entity.owner = owner;
-    entity.layer = layer;
     for (const [handle, record] of encoder.entity(entity, newPlace(entity.handle))) {
       operations.push({ op: 'put', handle, record });
       inverses.unshift({ op: 'remove', handle });
     }
   }
   return { name, operations, inverses };
+}
+
+/**
+ * The command that adds entities to a block record (model space, a layout, a block): each takes the next handle and the
+ * place above everything (2⁴⁰ + its handle), on `layer`, colour, linetype and lineweight ByLayer. Its operations put
+ * each entity's records (with what travels with it); its inverses remove them.
+ */
+export function addEntitiesCommand(name: string, entities: readonly Entity[], owner: BlockRecord, layer: Layer | null, seed: HandleSeed): Command {
+  for (const entity of entities) {
+    entity.handle = seed.take();
+    entity.owner = owner;
+    entity.layer = layer;
+  }
+  return newEntitiesCommand(name, entities);
 }

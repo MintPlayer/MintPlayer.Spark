@@ -67,6 +67,8 @@ interface Flight {
   removed: string[];
   cells: Set<string>;
   boxes: Box[];
+  /** The former boxes it took, which a failure gives back. */
+  former: Map<string, Box[]>;
 }
 
 const nodeOfName = (name: string): { owner: string; node: CellNode } | null => {
@@ -77,6 +79,13 @@ const nodeOfName = (name: string): { owner: string; node: CellNode } | null => {
 
 const union = (a: Box | null, b: Box | null): Box | null =>
   a === null ? (b === null ? null : [...b]) : b === null ? a : [Math.min(a[0], b[0]), Math.min(a[1], b[1]), Math.max(a[2], b[2]), Math.max(a[3], b[3])];
+
+const sameBox = (a: Box | null, b: Box | null): boolean =>
+  a === b || (a !== null && b !== null && a[0] === b[0] && a[1] === b[1] && a[2] === b[2] && a[3] === b[3]);
+
+// Whether `inner` lies within `outer`: a cell's box that already holds a record's needs no growing.
+const within = (inner: Box, outer: Box | null): boolean =>
+  outer !== null && inner[0] >= outer[0] && inner[1] >= outer[1] && inner[2] <= outer[2] && inner[3] <= outer[3];
 
 /**
  * What the session has not saved yet, and what a save sends (§5.36): the last operation per record, in the order the
@@ -94,6 +103,8 @@ export class EditSaves {
   private readonly onServer = new Set<string>();
   // The cells of the records other tabs saved, by handle (§5.37): where this tab finds them when a command changes one.
   private readonly serverCells = new Map<string, string | null>();
+  // The boxes a record had before a transform moved it, since its last save (M5b): the rasters there change too.
+  private readonly former = new Map<string, Box[]>();
   private pending = new Map<string, Operation>();
   private flight: Flight | null = null;
   private entities = 0;
@@ -130,6 +141,21 @@ export class EditSaves {
     if (this.places.has(handle)) return;
     this.places.set(handle, place);
     this.onServer.add(handle);
+  }
+
+  /**
+   * A record the session holds a place for has a new box (§5.37, M5b: a transform, or its undo). The next save redraws
+   * the rasters over the box it had too, and grows its cell to the new one. A record without a place changes nothing.
+   */
+  reshaped(handle: string, box: Box | null): void {
+    const place = this.places.get(handle);
+    if (place === undefined || sameBox(place.box, box)) return;
+    if (place.box !== null) {
+      let former = this.former.get(handle);
+      if (former === undefined) this.former.set(handle, (former = []));
+      former.push([...place.box]);
+    }
+    this.places.set(handle, { ...place, box: box === null ? null : [...box] });
   }
 
   /** The cell a record is saved to, as far as the session knows: null for the head, undefined when it doesn't know. */
@@ -184,9 +210,17 @@ export class EditSaves {
     const removed: string[] = [];
     const cells = new Set<string>();
     const boxes: Box[] = [];
-    const changed = (place: RecordPlace) => {
+    const former = new Map<string, Box[]>();
+    // The cells the operations name, and the boxes the rasters are redrawn over: the record's, and those it had before
+    // a transform moved it (M5b).
+    const changed = (handle: string, place: RecordPlace) => {
       if (place.cell !== null) cells.add(place.cell);
       if (place.box !== null) boxes.push([...place.box]);
+      const had = this.former.get(handle);
+      if (had === undefined) return;
+      for (const box of had) boxes.push([...box]);
+      former.set(handle, had);
+      this.former.delete(handle);
     };
     for (const [handle, operation] of this.pending) {
       if (ops.length >= room) break;
@@ -196,7 +230,7 @@ export class EditSaves {
       const counted = place.cell !== null;
       if (operation.op === 'put') {
         ops.push({ op: 'upsert', handle, cell: place.cell, value: operation.record });
-        changed(place);
+        changed(handle, place);
         if (!this.onServer.has(handle)) {
           added.push(handle);
           if (counted) {
@@ -206,13 +240,17 @@ export class EditSaves {
             n.box = union(n.box, place.box);
           }
           if (place.entity) entities++;
+        } else if (counted && place.box !== null && !within(place.box, numbers.get(place.cell!)?.box ?? this.numbers.get(place.cell!)?.box ?? null)) {
+          // A record of the server's moved out of its cell's box: the box grows to it (§5.37).
+          const n = numbersOf(place.cell!);
+          n.box = union(n.box, place.box);
         }
         continue;
       }
       // Never saved: there is nothing to delete.
       if (!this.onServer.has(handle)) continue;
       ops.push({ op: 'delete', handle, cell: place.cell });
-      changed(place);
+      changed(handle, place);
       removed.push(handle);
       if (counted) {
         const n = numbersOf(place.cell!);
@@ -225,7 +263,7 @@ export class EditSaves {
     // Only removals of records never saved: nothing to send.
     if (ops.length === 0) return null;
     if (this.seed !== this.savedSeed) ops.push({ op: 'head', value: head(this.seed) });
-    this.flight = { operations: taken, numbers, entities, seed: this.seed, added, removed, cells, boxes };
+    this.flight = { operations: taken, numbers, entities, seed: this.seed, added, removed, cells, boxes, former };
     return { version: this.version, ops, cells: [...numbers.values()], entityCount: entities };
   }
 
@@ -260,6 +298,7 @@ export class EditSaves {
       merged.set(handle, operation);
     }
     this.pending = merged;
+    for (const [handle, boxes] of flight.former) this.former.set(handle, [...boxes, ...(this.former.get(handle) ?? [])]);
   }
 
   /** Another tab's save (§5.36): its version, its cells' numbers, and its cells in the trees. */
