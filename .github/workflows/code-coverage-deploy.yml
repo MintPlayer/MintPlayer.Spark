@@ -431,7 +431,8 @@ jobs:
           fi
           docker compose --env-file .env up -d --remove-orphans
 
-          docker image prune -f
+          # Under the pull lock: a prune during another deploy's pull deletes its download (mercator-deploy.yml says more).
+          flock -w 120 /tmp/vps-deploy-pull.lock docker image prune -f || echo "::warning::image prune skipped (the pull lock stayed busy, or the prune failed)"
           docker compose --env-file .env ps
 
           # Readiness that can actually fail. /health only proves the process answers;
