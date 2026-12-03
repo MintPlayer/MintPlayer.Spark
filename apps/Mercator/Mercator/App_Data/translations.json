@@ -92,6 +92,11 @@
       "fr": "Gisement",
       "nl": "Richtingshoek"
     },
+    "cmdAlign": {
+      "en": "Align",
+      "fr": "Aligner",
+      "nl": "Uitlijnen"
+    },
     "cmdArc": {
       "en": "Arc",
       "fr": "Arc",
@@ -112,6 +117,26 @@
       "fr": "Arc : début, fin, rayon",
       "nl": "Boog: begin, einde, straal"
     },
+    "cmdArray": {
+      "en": "Array",
+      "fr": "Réseau",
+      "nl": "Matrix"
+    },
+    "cmdArraypath": {
+      "en": "Path array",
+      "fr": "Réseau le long d'un chemin",
+      "nl": "Matrix langs pad"
+    },
+    "cmdArraypolar": {
+      "en": "Polar array",
+      "fr": "Réseau polaire",
+      "nl": "Polaire matrix"
+    },
+    "cmdArrayrect": {
+      "en": "Rectangular array",
+      "fr": "Réseau rectangulaire",
+      "nl": "Rechthoekige matrix"
+    },
     "cmdBisector": {
       "en": "Bisector",
       "fr": "Bissectrice",
@@ -121,6 +146,11 @@
       "en": "Break",
       "fr": "Coupure",
       "nl": "Onderbreken"
+    },
+    "cmdChamfer": {
+      "en": "Chamfer",
+      "fr": "Chanfrein",
+      "nl": "Afschuinen"
     },
     "cmdCircle": {
       "en": "Circle",
@@ -151,6 +181,11 @@
       "en": "Copy",
       "fr": "Copier",
       "nl": "Kopiëren"
+    },
+    "cmdDivide": {
+      "en": "Divide",
+      "fr": "Diviser",
+      "nl": "Verdelen"
     },
     "cmdEllipse": {
       "en": "Ellipse",
@@ -192,6 +227,11 @@
       "fr": "Joindre",
       "nl": "Samenvoegen"
     },
+    "cmdLengthen": {
+      "en": "Lengthen",
+      "fr": "Allonger",
+      "nl": "Verlengen of verkorten"
+    },
     "cmdLine": {
       "en": "Line",
       "fr": "Ligne",
@@ -201,6 +241,11 @@
       "en": "Match properties",
       "fr": "Copier les propriétés",
       "nl": "Eigenschappen overnemen"
+    },
+    "cmdMeasure": {
+      "en": "Measure",
+      "fr": "Mesurer",
+      "nl": "Opmeten"
     },
     "cmdMirror": {
       "en": "Mirror",
@@ -216,6 +261,11 @@
       "en": "Offset",
       "fr": "Décaler",
       "nl": "Verschuiven"
+    },
+    "cmdOverkill": {
+      "en": "Overkill",
+      "fr": "Nettoyer les doublons",
+      "nl": "Dubbele verwijderen"
     },
     "cmdParallel": {
       "en": "Parallel through a point",
@@ -262,6 +312,11 @@
       "fr": "Rétablir",
       "nl": "Opnieuw"
     },
+    "cmdReverse": {
+      "en": "Reverse",
+      "fr": "Inverser",
+      "nl": "Omkeren"
+    },
     "cmdRotate": {
       "en": "Rotate",
       "fr": "Rotation",
@@ -276,6 +331,11 @@
       "en": "Spline",
       "fr": "Spline",
       "nl": "Spline"
+    },
+    "cmdStretch": {
+      "en": "Stretch",
+      "fr": "Étirer",
+      "nl": "Rekken"
     },
     "cmdTrim": {
       "en": "Trim",
@@ -587,6 +647,11 @@
       "fr": "Point",
       "nl": "Punt"
     },
+    "messageArrayNothing": {
+      "en": "One row and one column make no copies.",
+      "fr": "Une ligne et une colonne ne font aucune copie.",
+      "nl": "Eén rij en één kolom maken geen kopieën."
+    },
     "messageBreakNothing": {
       "en": "Nothing to break there.",
       "fr": "Rien à couper ici.",
@@ -596,6 +661,46 @@
       "en": "A closed object needs two different break points.",
       "fr": "Un objet fermé demande deux points de coupure différents.",
       "nl": "Een gesloten object vraagt twee verschillende onderbrekingspunten."
+    },
+    "messageChamferAngleRange": {
+      "en": "The angle must lie between 0 and 90 degrees.",
+      "fr": "L'angle doit être compris entre 0 et 90 degrés.",
+      "nl": "De hoek moet tussen 0 en 90 graden liggen."
+    },
+    "messageChamferNoSolution": {
+      "en": "No chamfer fits these objects.",
+      "fr": "Aucun chanfrein ne convient à ces objets.",
+      "nl": "Geen afschuining past bij deze objecten."
+    },
+    "messageChamferNothing": {
+      "en": "No vertex could be chamfered: the segments are curved or too short.",
+      "fr": "Aucun sommet n'a pu être chanfreiné : les segments sont courbes ou trop courts.",
+      "nl": "Geen hoekpunt kon worden afgeschuind: de segmenten zijn gebogen of te kort."
+    },
+    "messageChamferParallel": {
+      "en": "The lines are parallel: no chamfer fits.",
+      "fr": "Les lignes sont parallèles : aucun chanfrein ne convient.",
+      "nl": "De lijnen zijn evenwijdig: er past geen afschuining."
+    },
+    "messageChamferSame": {
+      "en": "Pick a second object, not the first again.",
+      "fr": "Choisissez un deuxième objet, pas le premier.",
+      "nl": "Kies een tweede object, niet opnieuw het eerste."
+    },
+    "messageChamferTooLarge": {
+      "en": "The distances are too large for these objects.",
+      "fr": "Les distances sont trop grandes pour ces objets.",
+      "nl": "De afstanden zijn te groot voor deze objecten."
+    },
+    "messageChamferTwo": {
+      "en": "Chamfer needs two different objects.",
+      "fr": "Le chanfrein demande deux objets différents.",
+      "nl": "Afschuinen vraagt twee verschillende objecten."
+    },
+    "messageDivideNothing": {
+      "en": "The object cannot be divided.",
+      "fr": "L'objet ne peut pas être divisé.",
+      "nl": "Het object kan niet worden verdeeld."
     },
     "messageExplodeNothing": {
       "en": "Nothing to explode.",
@@ -667,6 +772,26 @@
       "fr": "Rien à joindre : les objets ne se rejoignent pas bout à bout.",
       "nl": "Niets om samen te voegen: de objecten sluiten niet op elkaar aan."
     },
+    "messageLengthenClosed": {
+      "en": "A closed object has no end to lengthen.",
+      "fr": "Un objet fermé n'a pas d'extrémité à allonger.",
+      "nl": "Een gesloten object heeft geen uiteinde om te verlengen."
+    },
+    "messageLengthenMode": {
+      "en": "Choose DElta, Percent, Total or DYnamic first.",
+      "fr": "Choisissez d'abord DElta, Pourcentage, Total ou DYnamique.",
+      "nl": "Kies eerst DElta, Percent, Total of DYnamic."
+    },
+    "messageLengthenNothing": {
+      "en": "The object would be left with no length, or more than a full turn.",
+      "fr": "L'objet n'aurait plus de longueur, ou plus d'un tour complet.",
+      "nl": "Het object zou geen lengte meer hebben, of meer dan een volle cirkel."
+    },
+    "messageMeasureNothing": {
+      "en": "The object is shorter than the length.",
+      "fr": "L'objet est plus court que la longueur.",
+      "nl": "Het object is korter dan de lengte."
+    },
     "messageNoArc": {
       "en": "No arc fits.",
       "fr": "Aucun arc ne convient.",
@@ -702,6 +827,16 @@
       "fr": "Il ne reste rien à ce décalage.",
       "nl": "Bij die verschuiving blijft niets over."
     },
+    "messageOverkill": {
+      "en": "{0} duplicate objects deleted, {1} overlapping objects merged.",
+      "fr": "{0} objets en double supprimés, {1} objets qui se chevauchent fusionnés.",
+      "nl": "{0} dubbele objecten verwijderd, {1} overlappende objecten samengevoegd."
+    },
+    "messageOverkillNothing": {
+      "en": "No duplicate or overlapping objects found.",
+      "fr": "Aucun objet en double ou qui se chevauche.",
+      "nl": "Geen dubbele of overlappende objecten gevonden."
+    },
     "messageQuickSelectFound": {
       "en": "objects selected.",
       "fr": "objets sélectionnés.",
@@ -721,6 +856,16 @@
       "en": "The two points are the same.",
       "fr": "Les deux points sont identiques.",
       "nl": "De twee punten zijn dezelfde."
+    },
+    "messageStretchNothing": {
+      "en": "Nothing lies in the window.",
+      "fr": "Rien ne se trouve dans la fenêtre.",
+      "nl": "Er ligt niets in het venster."
+    },
+    "messageStretchWindow": {
+      "en": "Stretch needs a window of three corners or more.",
+      "fr": "Étirer demande une fenêtre d'au moins trois coins.",
+      "nl": "Rekken vraagt een venster van minstens drie hoeken."
     },
     "messageTrimNothing": {
       "en": "Nothing to trim there: no edge cuts that stretch.",
@@ -746,6 +891,11 @@
       "en": "Object snaps",
       "fr": "Accrochage aux objets",
       "nl": "Objectsnaps"
+    },
+    "optionAngle": {
+      "en": "Angle",
+      "fr": "Angle",
+      "nl": "Hoek"
     },
     "optionArc": {
       "en": "Arc",
@@ -777,6 +927,11 @@
       "fr": "Copier",
       "nl": "Kopiëren"
     },
+    "optionDelta": {
+      "en": "DElta",
+      "fr": "DElta",
+      "nl": "DElta"
+    },
     "optionDiameter": {
       "en": "Diameter",
       "fr": "Diamètre",
@@ -786,6 +941,16 @@
       "en": "Displacement",
       "fr": "Déplacement",
       "nl": "Verplaatsing"
+    },
+    "optionDistance": {
+      "en": "Distance",
+      "fr": "Distance",
+      "nl": "Afstand"
+    },
+    "optionDynamic": {
+      "en": "DYnamic",
+      "fr": "DYnamique",
+      "nl": "DYnamisch"
     },
     "optionEdge": {
       "en": "Edge",
@@ -822,15 +987,50 @@
       "fr": "Non",
       "nl": "Nee"
     },
+    "optionNotrim": {
+      "en": "No trim",
+      "fr": "Sans coupe",
+      "nl": "Niet afkappen"
+    },
+    "optionPath": {
+      "en": "PAth",
+      "fr": "CHemin",
+      "nl": "PAd"
+    },
+    "optionPercent": {
+      "en": "Percent",
+      "fr": "Pourcentage",
+      "nl": "Percentage"
+    },
+    "optionPolar": {
+      "en": "POlar",
+      "fr": "POlaire",
+      "nl": "POlair"
+    },
+    "optionPolyline": {
+      "en": "Polyline",
+      "fr": "Polyligne",
+      "nl": "Polylijn"
+    },
     "optionRadius": {
       "en": "Radius",
       "fr": "Rayon",
       "nl": "Straal"
     },
+    "optionRectangular": {
+      "en": "Rectangular",
+      "fr": "Rectangulaire",
+      "nl": "Rechthoekig"
+    },
     "optionReference": {
       "en": "Reference",
       "fr": "Référence",
       "nl": "Referentie"
+    },
+    "optionSpacing": {
+      "en": "Spacing",
+      "fr": "Espacement",
+      "nl": "Tussenafstand"
     },
     "optionThreePoint": {
       "en": "3P",
@@ -841,6 +1041,16 @@
       "en": "Through",
       "fr": "Par",
       "nl": "Door"
+    },
+    "optionTotal": {
+      "en": "Total",
+      "fr": "Total",
+      "nl": "Totaal"
+    },
+    "optionTrim": {
+      "en": "Trim",
+      "fr": "Coupe",
+      "nl": "Afkappen"
     },
     "optionTtr": {
       "en": "Ttr (tan tan radius)",
@@ -887,6 +1097,21 @@
       "fr": "Politique de confidentialité",
       "nl": "Privacyverklaring"
     },
+    "promptAlignDestination": {
+      "en": "Destination point",
+      "fr": "Point de destination",
+      "nl": "Bestemmingspunt"
+    },
+    "promptAlignScale": {
+      "en": "Scale objects based on alignment points?",
+      "fr": "Mettre les objets à l'échelle d'après les points d'alignement ?",
+      "nl": "Objecten schalen op basis van de uitlijnpunten?"
+    },
+    "promptAlignSource": {
+      "en": "Source point or <continue>",
+      "fr": "Point source ou <continuer>",
+      "nl": "Bronpunt of <doorgaan>"
+    },
     "promptAngleEnd": {
       "en": "Point on the second leg",
       "fr": "Point sur le second côté",
@@ -927,6 +1152,91 @@
       "fr": "Point de départ de l'arc",
       "nl": "Beginpunt van de boog"
     },
+    "promptArrayAlign": {
+      "en": "Align items to the path?",
+      "fr": "Aligner les éléments sur le chemin ?",
+      "nl": "Items uitlijnen op het pad?"
+    },
+    "promptArrayBase": {
+      "en": "Base point",
+      "fr": "Point de base",
+      "nl": "Basispunt"
+    },
+    "promptArrayCenter": {
+      "en": "Center point of the array",
+      "fr": "Centre du réseau",
+      "nl": "Middelpunt van de matrix"
+    },
+    "promptArrayColumns": {
+      "en": "Number of columns",
+      "fr": "Nombre de colonnes",
+      "nl": "Aantal kolommen"
+    },
+    "promptArrayColumnSpacing": {
+      "en": "Distance between columns (or two points; negative goes left)",
+      "fr": "Distance entre les colonnes (ou deux points ; négatif va vers la gauche)",
+      "nl": "Afstand tussen kolommen (of twee punten; negatief gaat naar links)"
+    },
+    "promptArrayColumnSpacingSecond": {
+      "en": "Second point of the distance between columns",
+      "fr": "Deuxième point de la distance entre colonnes",
+      "nl": "Tweede punt van de afstand tussen kolommen"
+    },
+    "promptArrayFillAngle": {
+      "en": "Angle to fill (negative is clockwise) <360>",
+      "fr": "Angle à remplir (négatif : sens horaire) <360>",
+      "nl": "Te vullen hoek (negatief is met de klok mee) <360>"
+    },
+    "promptArrayItems": {
+      "en": "Number of items",
+      "fr": "Nombre d'éléments",
+      "nl": "Aantal items"
+    },
+    "promptArrayPathCount": {
+      "en": "Number of items or [Spacing]",
+      "fr": "Nombre d'éléments ou [Espacement]",
+      "nl": "Aantal items of [Tussenafstand]"
+    },
+    "promptArrayPathObject": {
+      "en": "Path object",
+      "fr": "Objet chemin",
+      "nl": "Padobject"
+    },
+    "promptArrayPathSpacing": {
+      "en": "Distance between items (or two points)",
+      "fr": "Distance entre les éléments (ou deux points)",
+      "nl": "Afstand tussen items (of twee punten)"
+    },
+    "promptArrayPathSpacingSecond": {
+      "en": "Second point of the distance between items",
+      "fr": "Deuxième point de la distance entre éléments",
+      "nl": "Tweede punt van de afstand tussen items"
+    },
+    "promptArrayRotateItems": {
+      "en": "Rotate items as they are arrayed?",
+      "fr": "Faire pivoter les éléments ?",
+      "nl": "Items draaien terwijl ze worden geplaatst?"
+    },
+    "promptArrayRows": {
+      "en": "Number of rows",
+      "fr": "Nombre de lignes",
+      "nl": "Aantal rijen"
+    },
+    "promptArrayRowSpacing": {
+      "en": "Distance between rows (or two points; negative goes down)",
+      "fr": "Distance entre les lignes (ou deux points ; négatif va vers le bas)",
+      "nl": "Afstand tussen rijen (of twee punten; negatief gaat omlaag)"
+    },
+    "promptArrayRowSpacingSecond": {
+      "en": "Second point of the distance between rows",
+      "fr": "Deuxième point de la distance entre lignes",
+      "nl": "Tweede punt van de afstand tussen rijen"
+    },
+    "promptArrayType": {
+      "en": "Array type [Rectangular/PAth/POlar] <Rectangular>",
+      "fr": "Type de réseau [Rectangulaire/CHemin/POlaire] <Rectangulaire>",
+      "nl": "Type matrix [Rechthoekig/PAd/POlair] <Rechthoekig>"
+    },
     "promptBasePoint": {
       "en": "Base point",
       "fr": "Point de base",
@@ -946,6 +1256,56 @@
       "en": "Second break point (@0,0 breaks at the first)",
       "fr": "Deuxième point de coupure (@0,0 coupe au premier)",
       "nl": "Tweede onderbrekingspunt (@0,0 onderbreekt in het eerste)"
+    },
+    "promptChamferAngle": {
+      "en": "Chamfer angle from the first line",
+      "fr": "Angle du chanfrein à partir de la première ligne",
+      "nl": "Afschuinhoek vanaf de eerste lijn"
+    },
+    "promptChamferDistance1": {
+      "en": "First chamfer distance (or two points)",
+      "fr": "Première distance de chanfrein (ou deux points)",
+      "nl": "Eerste afschuinafstand (of twee punten)"
+    },
+    "promptChamferDistance1Second": {
+      "en": "Second point of the first distance",
+      "fr": "Deuxième point de la première distance",
+      "nl": "Tweede punt van de eerste afstand"
+    },
+    "promptChamferDistance2": {
+      "en": "Second chamfer distance (or two points)",
+      "fr": "Deuxième distance de chanfrein (ou deux points)",
+      "nl": "Tweede afschuinafstand (of twee punten)"
+    },
+    "promptChamferDistance2Second": {
+      "en": "Second point of the second distance",
+      "fr": "Deuxième point de la deuxième distance",
+      "nl": "Tweede punt van de tweede afstand"
+    },
+    "promptChamferFirst": {
+      "en": "First line or [Distance/Angle/Polyline/Trim] or <exit>",
+      "fr": "Première ligne ou [Distance/Angle/Polyligne/Coupe] ou <quitter>",
+      "nl": "Eerste lijn of [Afstand/Hoek/Polylijn/Afkappen] of <stoppen>"
+    },
+    "promptChamferLength": {
+      "en": "Chamfer length on the first line (or two points)",
+      "fr": "Longueur du chanfrein sur la première ligne (ou deux points)",
+      "nl": "Afschuinlengte op de eerste lijn (of twee punten)"
+    },
+    "promptChamferLengthSecond": {
+      "en": "Second point of the length",
+      "fr": "Deuxième point de la longueur",
+      "nl": "Tweede punt van de lengte"
+    },
+    "promptChamferSecond": {
+      "en": "Second line",
+      "fr": "Deuxième ligne",
+      "nl": "Tweede lijn"
+    },
+    "promptChamferTrim": {
+      "en": "Trim mode [Trim/No trim]",
+      "fr": "Mode de coupe [Coupe/Sans coupe]",
+      "nl": "Afkapmodus [Afkappen/Niet afkappen]"
     },
     "promptCircleCenter": {
       "en": "Center of circle",
@@ -971,6 +1331,16 @@
       "en": "Displacement",
       "fr": "Déplacement",
       "nl": "Verplaatsing"
+    },
+    "promptDivideCount": {
+      "en": "Number of parts",
+      "fr": "Nombre de parties",
+      "nl": "Aantal delen"
+    },
+    "promptDivideObject": {
+      "en": "Object to divide",
+      "fr": "Objet à diviser",
+      "nl": "Te verdelen object"
     },
     "promptEdgeFirst": {
       "en": "First end of edge",
@@ -1072,6 +1442,66 @@
       "fr": "** ÉTIRER ** Spécifiez le point d'étirement",
       "nl": "** REKKEN ** Geef het uitrekpunt op"
     },
+    "promptLengthenDelta": {
+      "en": "Delta length (negative shortens) or [Angle]",
+      "fr": "Variation de longueur (négatif raccourcit) ou [Angle]",
+      "nl": "Verschil in lengte (negatief verkort) of [Hoek]"
+    },
+    "promptLengthenDeltaAngle": {
+      "en": "Delta angle",
+      "fr": "Variation d'angle",
+      "nl": "Verschil in hoek"
+    },
+    "promptLengthenDeltaSecond": {
+      "en": "Second point of the delta length",
+      "fr": "Deuxième point de la variation de longueur",
+      "nl": "Tweede punt van het verschil in lengte"
+    },
+    "promptLengthenDynamicPoint": {
+      "en": "New end point",
+      "fr": "Nouvelle extrémité",
+      "nl": "Nieuw eindpunt"
+    },
+    "promptLengthenObject": {
+      "en": "Object [DElta/Percent/Total/DYnamic] or <exit>",
+      "fr": "Objet [DElta/Pourcentage/Total/DYnamique] ou <quitter>",
+      "nl": "Object [DElta/Percent/Total/DYnamic] of <stoppen>"
+    },
+    "promptLengthenPercent": {
+      "en": "Percentage of the length (100 is unchanged)",
+      "fr": "Pourcentage de la longueur (100 : inchangé)",
+      "nl": "Percentage van de lengte (100 is ongewijzigd)"
+    },
+    "promptLengthenPercentSecond": {
+      "en": "Second point",
+      "fr": "Deuxième point",
+      "nl": "Tweede punt"
+    },
+    "promptLengthenTotal": {
+      "en": "Total length",
+      "fr": "Longueur totale",
+      "nl": "Totale lengte"
+    },
+    "promptLengthenTotalSecond": {
+      "en": "Second point of the total length",
+      "fr": "Deuxième point de la longueur totale",
+      "nl": "Tweede punt van de totale lengte"
+    },
+    "promptMeasureLength": {
+      "en": "Length of a segment (or two points)",
+      "fr": "Longueur d'un segment (ou deux points)",
+      "nl": "Lengte van een deel (of twee punten)"
+    },
+    "promptMeasureLengthSecond": {
+      "en": "Second point of the length",
+      "fr": "Deuxième point de la longueur",
+      "nl": "Tweede punt van de lengte"
+    },
+    "promptMeasureObject": {
+      "en": "Object to measure (the pick end is the start)",
+      "fr": "Objet à mesurer (l'extrémité choisie est le départ)",
+      "nl": "Op te meten object (het gekozen uiteinde is de start)"
+    },
     "promptMirrorFirst": {
       "en": "First point of mirror line",
       "fr": "Premier point de l'axe de symétrie",
@@ -1126,6 +1556,11 @@
       "en": "Other corner",
       "fr": "Coin opposé",
       "nl": "Tegenoverliggend hoekpunt"
+    },
+    "promptOverkillIgnore": {
+      "en": "Ignore the objects' general properties (layer, colour, linetype, ...)?",
+      "fr": "Ignorer les propriétés générales des objets (calque, couleur, type de ligne, ...) ?",
+      "nl": "De algemene eigenschappen van de objecten negeren (laag, kleur, lijntype, ...)?"
     },
     "promptPoint": {
       "en": "Point",
@@ -1236,6 +1671,16 @@
       "en": "Start point",
       "fr": "Point de départ",
       "nl": "Beginpunt"
+    },
+    "promptStretchCorner": {
+      "en": "First corner of the crossing window",
+      "fr": "Premier coin de la fenêtre de capture",
+      "nl": "Eerste hoek van het kruisvenster"
+    },
+    "promptStretchOpposite": {
+      "en": "Opposite corner",
+      "fr": "Coin opposé",
+      "nl": "Tegenoverliggende hoek"
     },
     "promptTangentFirst": {
       "en": "Object for the first tangent",

@@ -1,6 +1,6 @@
 import { arcOf, arcSegment, distanceToSegment, pointAt, segmentsOf, type Polyline, type Segment } from './curves';
 import { type PolylineVertex } from './geometry';
-import { extendPolyline, filletSegments, trimPolyline } from './modify';
+import { chamferSegments, extendPolyline, filletSegments, trimPolyline } from './modify';
 
 /** Lambert 72 coordinates near Brussels: every case runs 10⁵ m from the origin, as survey drawings do. */
 const E = 152_000;
@@ -179,5 +179,51 @@ describe('S8 corpus: fillet', () => {
     expectTangent(out, 0.5);
     if (!out.ok) return;
     near(arcOf(out.arc!)!.center, P(4, Math.sqrt(4.5 * 4.5 - 16)));
+  });
+});
+
+describe('M5e: chamfer', () => {
+  // Two lines meeting at the corner (0, 0): along +x to 10, along +y to 10.
+  const horizontal = line(0, 0, 10, 0);
+  const vertical = line(0, 0, 0, 10);
+
+  it('cuts both at their distances from the corner and joins the cuts', () => {
+    const out = chamferSegments(horizontal, P(8, 0), vertical, P(0, 8), 2, 3);
+    expect(out.ok).toBe(true);
+    if (!out.ok) return;
+    near(out.first.a, P(10, 0));
+    near(out.first.b, P(2, 0));
+    near(out.chamfer!.a, P(2, 0));
+    near(out.chamfer!.b, P(0, 3));
+    near(out.second.a, P(0, 3));
+    near(out.second.b, P(0, 10));
+  });
+
+  it('keeps the side that was picked', () => {
+    const out = chamferSegments(line(-10, 0, 10, 0), P(-8, 0), vertical, P(0, 8), 2, 2);
+    expect(out.ok).toBe(true);
+    if (!out.ok) return;
+    near(out.first.a, P(-10, 0));
+    near(out.first.b, P(-2, 0));
+  });
+
+  it('extends a segment that stops short of the corner', () => {
+    const out = chamferSegments(line(4, 0, 10, 0), P(8, 0), line(0, 4, 0, 10), P(0, 8), 2, 2);
+    expect(out.ok).toBe(true);
+    if (!out.ok) return;
+    near(out.first.b, P(2, 0));
+    near(out.second.a, P(0, 2));
+  });
+
+  it('meets them at the corner with distances of 0', () => {
+    const out = chamferSegments(horizontal, P(8, 0), vertical, P(0, 8), 0, 0);
+    expect(out.ok && out.chamfer).toBeNull();
+    if (out.ok) near(out.first.b, P(0, 0));
+  });
+
+  it('refuses parallel lines, arcs and a distance past the kept end', () => {
+    expect(chamferSegments(horizontal, P(5, 0), line(0, 1, 10, 1), P(5, 1), 1, 1)).toEqual({ ok: false, reason: 'parallel' });
+    expect(chamferSegments(horizontal, P(5, 0), arc(0, 0, 5, 0, 1), P(5, 0), 1, 1).ok).toBe(false);
+    expect(chamferSegments(horizontal, P(8, 0), vertical, P(0, 8), 11, 1)).toEqual({ ok: false, reason: 'too-large' });
   });
 });

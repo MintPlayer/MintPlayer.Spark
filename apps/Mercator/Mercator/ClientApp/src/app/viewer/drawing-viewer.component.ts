@@ -1827,7 +1827,11 @@ export class DrawingViewerComponent {
         // A transform leaves the types it has no rules for as they were (M5b): the line names them.
         if (message.refused.length > 0) this.log(`${this.lang.t(keyOf('message', 'refused'))} ${[...new Set(message.refused)].join(', ')}`);
         // What a kernel tool could not do (M5c): trim found nothing to cut, a fillet's radius is too large.
-        for (const key of message.said) this.log(this.lang.t(keyOf('message', key)));
+        // A key may carry numbers after colons (OVERKILL's counts, M5e): `{0}`, `{1}` in the text take them.
+        for (const said of message.said) {
+          const [key, ...numbers] = said.split(':');
+          this.log(numbers.reduce((text, n, i) => text.replace(`{${i}}`, n), this.lang.t(keyOf('message', key))));
+        }
         this.history.set(message.history);
         this.metrics.edits.push(message.ms);
         this.editSession.edited(message.unsaved);

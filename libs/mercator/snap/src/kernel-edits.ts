@@ -45,6 +45,7 @@ import {
   type Segment,
   type Vec2,
 } from '@mintplayer/mercator-core';
+import { runMore, type MoreOp } from './more-modify';
 
 // The kernel's tools on real entities (docs/mercator_PRD.md §5.37, M5c): an entity becomes a polyline of S8's kernel,
 // the kernel's trim, extend, offset and fillet run on it, and the result becomes entities like the original. Pure
@@ -65,7 +66,9 @@ export type KernelOp =
   /** The entities chained end to end into the first's. */
   | { readonly op: 'join' }
   /** Each entity into its parts. */
-  | { readonly op: 'explode' };
+  | { readonly op: 'explode' }
+  /** M5e's tools (§5.40): array, chamfer, stretch, lengthen, reverse, divide, measure, overkill. */
+  | MoreOp;
 
 /** What a kernel tool did: the entities that replace each original (none: it goes), the entities it adds, what it said. */
 export interface KernelOutcome {
@@ -133,7 +136,7 @@ export function entityPolyline(entity: Entity): Polyline | null {
 }
 
 /** The height of the plane a plan entity lies in: its elevation. */
-function elevationOf(entity: Entity): number {
+export function elevationOf(entity: Entity): number {
   if (entity instanceof Line) return entity.startPoint.z;
   if (entity instanceof Circle) return entity.center.z;
   if (entity instanceof LwPolyline) return entity.elevation;
@@ -142,10 +145,10 @@ function elevationOf(entity: Entity): number {
 }
 
 const normalOf = (entity: Entity): XYZ => (entity instanceof Line ? new XYZ(0, 0, 1) : (entity as unknown as { normal: XYZ }).normal);
-const thicknessOf = (entity: Entity): number => (entity as unknown as { thickness?: number }).thickness ?? 0;
+export const thicknessOf = (entity: Entity): number => (entity as unknown as { thickness?: number }).thickness ?? 0;
 
 /** What every entity carries that a piece of it keeps: the owner, the layer and the look. */
-function like<T extends Entity>(target: T, original: Entity): T {
+export function like<T extends Entity>(target: T, original: Entity): T {
   target.owner = original.owner;
   target.layer = original.layer;
   target.color = original.color;
@@ -240,8 +243,8 @@ export function polylineEntities(original: Entity, polylines: readonly Polyline[
   });
 }
 
-const none = (): KernelOutcome => ({ replaced: [], added: [], said: [], refused: [] });
-const saying = (key: string): KernelOutcome => ({ ...none(), said: [key] });
+export const none = (): KernelOutcome => ({ replaced: [], added: [], said: [], refused: [] });
+export const saying =(key: string): KernelOutcome => ({ ...none(), said: [key] });
 
 /** The kernel's polyline of an entity; the refusal by the entity's type name when it has none. */
 function polylineOrRefuse(entity: Entity, outcome: KernelOutcome): Polyline | null {
@@ -270,6 +273,8 @@ export function runKernel(entities: readonly Entity[], op: KernelOp, contents?: 
       return join(entities);
     case 'explode':
       return explode(entities, contents);
+    default:
+      return runMore(entities, op);
   }
 }
 
@@ -323,7 +328,7 @@ function offset(entity: Entity, side: Vec2, wanted: number | null): KernelOutcom
 }
 
 /** The single segment of a line or an arc entity; null for a circle, a polyline or anything else. */
-function singleSegment(entity: Entity): Segment | null {
+export function singleSegment(entity: Entity): Segment | null {
   if (!(entity instanceof Line) && !(entity instanceof Arc)) return null;
   const polyline = entityPolyline(entity);
   if (polyline === null) return null;

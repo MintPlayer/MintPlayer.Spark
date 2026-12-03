@@ -1,5 +1,6 @@
 import { mirrorAcross, rotationAbout, scalingAbout, transformDraft, translation, type Draft, type Similarity } from '@mintplayer/mercator-cad';
-import { distance, GEOMETRY_TOLERANCE, type CommandInfo, type Vec2 } from '@mintplayer/mercator-core';
+import { distance, GEOMETRY_TOLERANCE, TAU, type CommandInfo, type Vec2 } from '@mintplayer/mercator-core';
+import { alignSimilarity, polarMatrices, rectangularMatrices } from './more-modify';
 import { isOption, isPoint, type CommandIo, type CommandOption, type CommandRun, type PickedObject } from './command-session';
 import type { SelectedEntity } from './selection';
 
@@ -304,6 +305,303 @@ async function explode(io: CommandIo): Promise<void> {
   if (entities.length > 0) io.modify('explode', entities, { kind: 'kernel', op: { op: 'explode' } });
 }
 
+// The rest of the modify set (M5e, §5.40).
+
+const DISTANCE = option('distance', 'D');
+const ANGLE = option('angle', 'A');
+const POLYLINE = option('polyline', 'P');
+const TRIM = option('trim', 'T');
+const NO_TRIM = option('notrim', 'N');
+const SPACING = option('spacing', 'S');
+const DELTA = option('delta', 'DE');
+const PERCENT = option('percent', 'P');
+const TOTAL = option('total', 'T');
+const DYNAMIC = option('dynamic', 'DY');
+const RECTANGULAR = option('rectangular', 'R');
+const PATH = option('path', 'PA');
+const POLAR = option('polar', 'PO');
+
+/** The properties OVERKILL compares: `Ignore` Yes disregards all of them. */
+const GENERAL_PROPERTIES = ['color', 'layer', 'linetype', 'linetypescale', 'lineweight', 'thickness', 'transparency'];
+
+/**
+ * A length: typed, or the distance between two points picked. Unlike {@link lengthOf} it may be 0 (`zero`) or negative
+ * (`signed`: a spacing down or to the left); null when the prompt ends otherwise, or on an option (returned as it is).
+ */
+async function lengthValue(
+  io: CommandIo,
+  prompt: string,
+  second: string,
+  rule: { zero?: boolean; signed?: boolean; options?: readonly CommandOption[]; fallback?: number } = {},
+): Promise<number | { option: string } | null> {
+  for (;;) {
+    const answer = await io.length({ prompt, options: rule.options, default: rule.fallback });
+    let value: number;
+    if (typeof answer === 'number') value = answer;
+    else if (isPoint(answer)) {
+      const to = await io.distance({ prompt: second, from: answer });
+      if (typeof to !== 'number') return null;
+      value = to;
+    } else return answer;
+    const fine = rule.signed === true ? (rule.zero === true || Math.abs(value) > GEOMETRY_TOLERANCE) : rule.zero === true ? value >= 0 : value > GEOMETRY_TOLERANCE;
+    if (fine) return value;
+    io.say('notPositive');
+  }
+}
+
+/** ARRAYRECT: rows and columns with their spacings; the copies of every cell but the first. */
+async function arrayRect(io: CommandIo): Promise<void> {
+  const entities = await io.select({ prompt: 'selectObjects' });
+  if (entities.length === 0) return;
+  const rows = await io.count({ prompt: 'arrayRows', default: 3, min: 1, max: 10_000 });
+  if (typeof rows !== 'number') return;
+  const columns = await io.count({ prompt: 'arrayColumns', default: 4, min: 1, max: 10_000 });
+  if (typeof columns !== 'number') return;
+  const rowSpacing = rows > 1 ? await lengthValue(io, 'arrayRowSpacing', 'arrayRowSpacingSecond', { signed: true }) : 0;
+  if (typeof rowSpacing !== 'number') return;
+  const columnSpacing = columns > 1 ? await lengthValue(io, 'arrayColumnSpacing', 'arrayColumnSpacingSecond', { signed: true }) : 0;
+  if (typeof columnSpacing !== 'number') return;
+  if (rows * columns === 1) {
+    io.say('arrayNothing');
+    return;
+  }
+  io.modify('array', entities, { kind: 'kernel', op: { op: 'copies', matrices: rectangularMatrices(rows, columns, rowSpacing, columnSpacing) } });
+}
+
+/** ARRAYPOLAR: a centre, the number of items, the angle to fill (a whole turn by default) and whether the items turn. */
+async function arrayPolar(io: CommandIo): Promise<void> {
+  const entities = await io.select({ prompt: 'selectObjects' });
+  if (entities.length === 0) return;
+  const center = await io.point({ prompt: 'arrayCenter' });
+  if (!isPoint(center)) return;
+  const count = await io.count({ prompt: 'arrayItems', default: 6, min: 2, max: 10_000 });
+  if (typeof count !== 'number') return;
+  const fill = await io.angle({ prompt: 'arrayFillAngle', from: center, turn: true, default: TAU });
+  if (typeof fill !== 'number') return;
+  const rotate = await io.choice({ prompt: 'arrayRotateItems', options: [YES, NO], default: 'yes' });
+  if (rotate === null) return;
+  let base: Vec2 = center;
+  if (rotate === 'no') {
+    const picked = await io.point({ prompt: 'arrayBase' });
+    if (!isPoint(picked)) return;
+    base = picked;
+  }
+  io.modify('array', entities, { kind: 'kernel', op: { op: 'copies', matrices: polarMatrices(center, count, fill, rotate === 'yes', base) } });
+}
+
+/** ARRAYPATH: the path, a base point on the items, then their number or spacing; aligned to the path's direction by default. */
+async function arrayPath(io: CommandIo): Promise<void> {
+  const entities = await io.select({ prompt: 'selectObjects' });
+  if (entities.length === 0) return;
+  const path = await io.object({ prompt: 'arrayPathObject' });
+  if (!isPicked(path)) return;
+  const base = await io.point({ prompt: 'arrayBase' });
+  if (!isPoint(base)) return;
+  let count: number | null = null;
+  let spacing: number | null = null;
+  const answer = await io.count({ prompt: 'arrayPathCount', options: [SPACING], min: 2, max: 100_000 });
+  if (typeof answer === 'number') count = answer;
+  else if (isOption(answer, 'spacing')) {
+    const by = await lengthValue(io, 'arrayPathSpacing', 'arrayPathSpacingSecond');
+    if (typeof by !== 'number') return;
+    spacing = by;
+  } else return;
+  const align = await io.choice({ prompt: 'arrayAlign', options: [YES, NO], default: 'yes' });
+  if (align === null) return;
+  const items = entities.filter((e) => e.handle !== path.id);
+  io.modify('array', [entityOf(path), ...items], { kind: 'kernel', op: { op: 'arrayPath', count, spacing, align: align === 'yes', base } });
+}
+
+/** ARRAY: Rectangular, Path or Polar, as AutoCAD asks it. */
+async function array(io: CommandIo): Promise<void> {
+  const kind = await io.choice({ prompt: 'arrayType', options: [RECTANGULAR, PATH, POLAR], default: 'rectangular' });
+  if (kind === 'rectangular') await arrayRect(io);
+  else if (kind === 'path') await arrayPath(io);
+  else if (kind === 'polar') await arrayPolar(io);
+}
+
+/**
+ * CHAMFER: two lines, cut at their distances from the corner (`Distance`) or a distance and an angle (`Angle`), with
+ * `Trim` or not; `Polyline` chamfers every vertex of the selected polylines. Arcs are refused, as AutoCAD's.
+ */
+async function chamfer(io: CommandIo): Promise<void> {
+  let d1 = 0;
+  let d2 = 0;
+  let trim = true;
+  for (;;) {
+    const first = await io.object({ prompt: 'chamferFirst', options: [DISTANCE, ANGLE, POLYLINE, TRIM], enter: true });
+    if (isOption(first, 'distance')) {
+      const a = await lengthValue(io, 'chamferDistance1', 'chamferDistance1Second', { zero: true, fallback: d1 });
+      if (typeof a !== 'number') continue;
+      const b = await lengthValue(io, 'chamferDistance2', 'chamferDistance2Second', { zero: true, fallback: a });
+      if (typeof b === 'number') [d1, d2] = [a, b];
+      continue;
+    }
+    if (isOption(first, 'angle')) {
+      const a = await lengthValue(io, 'chamferLength', 'chamferLengthSecond', { zero: true, fallback: d1 });
+      if (typeof a !== 'number') continue;
+      const turn = await io.angle({ prompt: 'chamferAngle', from: [0, 0], turn: true, default: Math.PI / 4 });
+      if (typeof turn !== 'number') continue;
+      if (!(turn > 0 && turn < Math.PI / 2)) {
+        io.say('chamferAngleRange');
+        continue;
+      }
+      // The second line is cut by the first distance times the angle's tangent, from the first line.
+      [d1, d2] = [a, a * Math.tan(turn)];
+      continue;
+    }
+    if (isOption(first, 'trim')) {
+      const mode = await io.choice({ prompt: 'chamferTrim', options: [TRIM, NO_TRIM], default: trim ? 'trim' : 'notrim' });
+      if (mode !== null) trim = mode === 'trim';
+      continue;
+    }
+    if (isOption(first, 'polyline')) {
+      const entities = await io.select({ prompt: 'selectObjects' });
+      if (entities.length > 0) io.modify('chamfer', entities, { kind: 'kernel', op: { op: 'chamferPolyline', d1, d2 } });
+      return;
+    }
+    if (!isPicked(first)) return;
+    const second = await io.object({ prompt: 'chamferSecond' });
+    if (!isPicked(second)) return;
+    if (second.id === first.id) {
+      io.say('chamferSame');
+      return;
+    }
+    io.modify('chamfer', [entityOf(first), entityOf(second)], { kind: 'kernel', op: { op: 'chamfer', picks: [first.point, second.point], d1, d2, trim } });
+    return;
+  }
+}
+
+/**
+ * STRETCH: the objects, a crossing window (two corners), then a base point and a second point (Enter takes the base point
+ * as the displacement). What the window holds of each object moves, §5.40. AutoCAD takes the window from the selection's
+ * own crossing; the selection here gives no window, so it is asked.
+ */
+async function stretch(io: CommandIo): Promise<void> {
+  const entities = await io.select({ prompt: 'selectObjects' });
+  if (entities.length === 0) return;
+  const c1 = await io.point({ prompt: 'stretchCorner' });
+  if (!isPoint(c1)) return;
+  const c2 = await io.point({ prompt: 'stretchOpposite', from: c1 });
+  if (!isPoint(c2)) return;
+  if (!(Math.abs(c1[0] - c2[0]) > GEOMETRY_TOLERANCE && Math.abs(c1[1] - c2[1]) > GEOMETRY_TOLERANCE)) {
+    io.say('samePoints');
+    return;
+  }
+  const base = await io.point({ prompt: 'basePoint' });
+  if (!isPoint(base)) return;
+  const second = await io.point({ prompt: 'secondPointDisplacement', from: base, enter: true });
+  const by: Vec2 | null = second === null ? base : isPoint(second) ? [second[0] - base[0], second[1] - base[1]] : null;
+  if (by === null) return;
+  const window: Vec2[] = [c1, [c2[0], c1[1]], c2, [c1[0], c2[1]]];
+  io.modify('stretch', entities, { kind: 'kernel', op: { op: 'stretch', window, by } });
+}
+
+/**
+ * LENGTHEN: `DElta` (a length, or `Angle` for an arc), `Percent`, `Total` or `DYnamic`, then objects until Enter; each
+ * changes the end nearest the pick.
+ */
+async function lengthen(io: CommandIo): Promise<void> {
+  let mode: 'delta' | 'percent' | 'total' | 'dynamic' | null = null;
+  let value = 0;
+  let angle = false;
+  for (;;) {
+    const picked = await io.object({ prompt: 'lengthenObject', options: [DELTA, PERCENT, TOTAL, DYNAMIC], enter: true });
+    if (isOption(picked, 'delta')) {
+      const by = await lengthValue(io, 'lengthenDelta', 'lengthenDeltaSecond', { signed: true, options: [ANGLE] });
+      if (typeof by === 'number') [mode, value, angle] = ['delta', by, false];
+      else if (by !== null) {
+        const turn = await io.angle({ prompt: 'lengthenDeltaAngle', from: [0, 0], turn: true });
+        if (typeof turn === 'number') [mode, value, angle] = ['delta', turn, true];
+      }
+      continue;
+    }
+    if (isOption(picked, 'percent') || isOption(picked, 'total')) {
+      const percent = isOption(picked, 'percent');
+      const by = await lengthValue(io, percent ? 'lengthenPercent' : 'lengthenTotal', percent ? 'lengthenPercentSecond' : 'lengthenTotalSecond');
+      if (typeof by === 'number') [mode, value, angle] = [percent ? 'percent' : 'total', by, false];
+      continue;
+    }
+    if (isOption(picked, 'dynamic')) {
+      [mode, value, angle] = ['dynamic', 0, false];
+      continue;
+    }
+    if (!isPicked(picked)) return;
+    if (mode === null) {
+      io.say('lengthenMode');
+      continue;
+    }
+    let to: Vec2 | null = null;
+    if (mode === 'dynamic') {
+      const point = await io.point({ prompt: 'lengthenDynamicPoint', from: picked.point });
+      if (!isPoint(point)) return;
+      to = point;
+    }
+    io.modify('lengthen', [entityOf(picked)], { kind: 'kernel', op: { op: 'lengthen', mode, value, angle, pick: picked.point, to } });
+  }
+}
+
+/** REVERSE: the direction of each selected line, arc, polyline and spline. */
+async function reverse(io: CommandIo): Promise<void> {
+  const entities = await io.select({ prompt: 'selectObjects' });
+  if (entities.length > 0) io.modify('reverse', entities, { kind: 'kernel', op: { op: 'reverse' } });
+}
+
+/**
+ * ALIGN: up to three pairs of a source and a destination point (Enter after the first pair ends), the objects moved, and
+ * with two pairs, scaled when asked. A third pair is for 3D and does not change the plan.
+ */
+async function align(io: CommandIo): Promise<void> {
+  const selection = await selected(io);
+  if (selection === null) return;
+  const pairs: [Vec2, Vec2][] = [];
+  while (pairs.length < 3) {
+    const source = await io.point({ prompt: 'alignSource', enter: pairs.length > 0 });
+    if (!isPoint(source)) break;
+    const destination = await io.point({ prompt: 'alignDestination', from: source });
+    if (!isPoint(destination)) return;
+    pairs.push([source, destination]);
+  }
+  if (pairs.length === 0) return;
+  let scaled = false;
+  if (pairs.length >= 2) {
+    const answer = await io.choice({ prompt: 'alignScale', options: [YES, NO], default: 'no' });
+    if (answer === null) return;
+    scaled = answer === 'yes';
+  }
+  const matrix = alignSimilarity(pairs, scaled);
+  if (matrix === null) {
+    io.say('samePoints');
+    return;
+  }
+  io.modify('align', selection.entities, { kind: 'transform', matrix, copy: false });
+}
+
+/** DIVIDE: an object into equal parts, a point at each division. */
+async function divide(io: CommandIo): Promise<void> {
+  const picked = await io.object({ prompt: 'divideObject' });
+  if (!isPicked(picked)) return;
+  const parts = await io.count({ prompt: 'divideCount', min: 2, max: 32_767 });
+  if (typeof parts === 'number') io.modify('divide', [entityOf(picked)], { kind: 'kernel', op: { op: 'divide', parts } });
+}
+
+/** MEASURE: points at a given length along an object, from the end nearest the pick. */
+async function measure(io: CommandIo): Promise<void> {
+  const picked = await io.object({ prompt: 'measureObject' });
+  if (!isPicked(picked)) return;
+  const length = await lengthValue(io, 'measureLength', 'measureLengthSecond');
+  if (typeof length === 'number') io.modify('measure', [entityOf(picked)], { kind: 'kernel', op: { op: 'measure', length, pick: picked.point } });
+}
+
+/** OVERKILL: duplicates deleted and overlapping collinear lines and concentric arcs merged; `Yes` ignores the general properties. */
+async function overkill(io: CommandIo): Promise<void> {
+  const entities = await io.select({ prompt: 'selectObjects' });
+  if (entities.length === 0) return;
+  const ignore = await io.choice({ prompt: 'overkillIgnore', options: [YES, NO], default: 'no' });
+  if (ignore === null) return;
+  io.modify('overkill', entities, { kind: 'kernel', op: { op: 'overkill', tolerance: GEOMETRY_TOLERANCE, ignore: ignore === 'yes' ? GENERAL_PROPERTIES : [] } });
+}
+
 /** The modify commands, in the Modify menu's order, with AutoCAD's aliases. */
 export const MODIFY_COMMANDS: readonly ModifyCommand[] = [
   { id: 'erase', group: 'modify', aliases: ['E'], run: erase },
@@ -319,4 +617,16 @@ export const MODIFY_COMMANDS: readonly ModifyCommand[] = [
   { id: 'break', group: 'modify', aliases: ['BR'], run: breakObject },
   { id: 'join', group: 'modify', aliases: ['J'], run: join },
   { id: 'explode', group: 'modify', aliases: ['X'], run: explode },
+  { id: 'array', group: 'modify', aliases: ['AR'], run: array },
+  { id: 'arrayrect', group: 'modify', aliases: [], run: arrayRect },
+  { id: 'arraypolar', group: 'modify', aliases: [], run: arrayPolar },
+  { id: 'arraypath', group: 'modify', aliases: [], run: arrayPath },
+  { id: 'chamfer', group: 'modify', aliases: ['CHA'], run: chamfer },
+  { id: 'stretch', group: 'modify', aliases: ['S'], run: stretch },
+  { id: 'lengthen', group: 'modify', aliases: ['LEN'], run: lengthen },
+  { id: 'reverse', group: 'modify', aliases: [], run: reverse },
+  { id: 'align', group: 'modify', aliases: ['AL'], run: align },
+  { id: 'divide', group: 'modify', aliases: ['DIV'], run: divide },
+  { id: 'measure', group: 'modify', aliases: ['ME'], run: measure },
+  { id: 'overkill', group: 'modify', aliases: [], run: overkill },
 ];

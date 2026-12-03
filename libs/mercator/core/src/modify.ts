@@ -188,6 +188,51 @@ export function filletSegments(first: Segment, pick1: Point, second: Segment, pi
   return { ok: true, first: best.first, arc: best.arc, second: best.second };
 }
 
+export type ChamferOutcome =
+  | { readonly ok: true; readonly first: Segment; readonly chamfer: Segment | null; readonly second: Segment }
+  | { readonly ok: false; readonly reason: 'parallel' | 'too-large' | 'no-solution' };
+
+/**
+ * CHAMFER (M5e, PRD §5.40): two straight segments cut at `d1` along the first and `d2` along the second, measured from
+ * the point where their lines meet, on the side of each that was picked, joined by a straight segment. `first` runs from
+ * its kept end to its cut, `chamfer` from the first cut to the second, `second` from the second cut to its kept end.
+ * Distances 0 and 0 meet them at a corner (no chamfer). Lines parallel within the tolerance over their length have no
+ * chamfer; a cut that falls past a segment's kept end is 'too-large'. Arcs are not chamfered (AutoCAD's rule too).
+ */
+export function chamferSegments(first: Segment, pick1: Point, second: Segment, pick2: Point, d1: number, d2: number, tolerance = GEOMETRY_TOLERANCE): ChamferOutcome {
+  if (arcOf(first) || arcOf(second)) return { ok: false, reason: 'no-solution' };
+  const u = normalize(sub(first.b, first.a));
+  const v = normalize(sub(second.b, second.a));
+  if (Math.abs(cross(u, v)) * Math.max(segmentLength(first), segmentLength(second)) <= tolerance) return { ok: false, reason: 'parallel' };
+  const corner = lineIntersection(first.a, first.b, second.a, second.b);
+  if (!corner) return { ok: false, reason: 'parallel' };
+
+  // Each line's direction from the corner toward its pick.
+  const toward = (line: Segment, pick: Point): Vec2 | null => {
+    const along = normalize(sub(line.b, line.a));
+    const side = dot(sub(pick, corner), along);
+    return Math.abs(side) < 1e-12 ? null : side > 0 ? along : scale(along, -1);
+  };
+  const k1 = toward(first, pick1);
+  const k2 = toward(second, pick2);
+  if (!k1 || !k2) return { ok: false, reason: 'no-solution' };
+
+  const cut1 = add(corner, scale(k1, d1));
+  const cut2 = add(corner, scale(k2, d2));
+  const farEnd = (line: Segment, k: Vec2): Vec2 => (dot(sub(line.a, corner), k) > dot(sub(line.b, corner), k) ? line.a : line.b);
+  const far1 = farEnd(first, k1);
+  const far2 = farEnd(second, k2);
+  // The kept part must reach past its cut; the corner itself is enough for a distance of 0.
+  if (dot(sub(far1, cut1), k1) < -tolerance || dot(sub(far2, cut2), k2) < -tolerance) return { ok: false, reason: 'too-large' };
+  const joined = d1 <= tolerance && d2 <= tolerance;
+  return {
+    ok: true,
+    first: { a: far1, b: cut1, bulge: 0 },
+    chamfer: joined ? null : { a: cut1, b: cut2, bulge: 0 },
+    second: { a: cut2, b: far2, bulge: 0 },
+  };
+}
+
 interface Measured {
   segments: Segment[];
   starts: number[];

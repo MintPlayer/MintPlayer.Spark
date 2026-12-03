@@ -64,6 +64,7 @@ import {
 } from '@mintplayer/mercator-render';
 import {
   applyProperties,
+  copyPlan,
   currentProperties,
   entityGrips,
   EntityGeometry,
@@ -499,28 +500,35 @@ async function modify(view: Opened, request: Extract<ViewRequest, { type: 'modif
   const refused: string[] = [];
   const said: string[] = [];
   let command: Command | null = null;
+  // An array's copies are a transform's, under new handles (§5.40); its path is the first entity, and not copied.
+  const plan = change.kind === 'kernel' ? copyPlan(change.op, change.op.op === 'arrayPath' && found.length > 0 ? [view.builder.detached(found[0].records)[0] as Entity] : []) : null;
   if (change.kind === 'erase') {
     if (found.length > 0) command = eraseCommand(request.name, found.map((f) => f.records));
-  } else if (change.kind === 'kernel') {
+  } else if (change.kind === 'kernel' && plan === null) {
     command = kernelCommand(view, request.name, found, change.op, refused, said);
   } else if (change.kind === 'grip' || change.kind === 'properties' || change.kind === 'match') {
     command = await changeEntities(view, request.name, found, change, refused);
   } else {
-    // A transform (M5b): each entity's records copied out of the document and changed; a type without rules is left as
-    // it was, and the command line names it.
+    // A transform (M5b), or an array (M5e: one copy of the entities under each matrix, the array path's own path left
+    // out): each entity's records copied out of the document and changed; a type without rules is left as it was, and
+    // the command line names it.
+    const matrices = plan !== null ? plan.matrices : change.kind === 'transform' ? [change.matrix] : [];
+    const copy = plan !== null || (change.kind === 'transform' && change.copy);
     const changed: { records: [string, RecordObject][]; entity: Entity }[] = [];
-    for (const { records } of found) {
-      const handles = change.copy ? new Map(records.map(([key]) => [key, view.seed.take()])) : undefined;
-      const entity = view.builder.detached(records, handles)[0] as Entity;
-      try {
-        transformEntity(entity, change.matrix);
-        changed.push({ records, entity });
-      } catch (error) {
-        if (!(error instanceof TransformRefused)) throw error;
-        refused.push(error.typeName);
+    for (const matrix of matrices) {
+      for (const { records } of found.slice(plan?.skip ?? 0)) {
+        const handles = copy ? new Map(records.map(([key]) => [key, view.seed.take()])) : undefined;
+        const entity = view.builder.detached(records, handles)[0] as Entity;
+        try {
+          transformEntity(entity, matrix);
+          changed.push({ records, entity });
+        } catch (error) {
+          if (!(error instanceof TransformRefused)) throw error;
+          refused.push(error.typeName);
+        }
       }
     }
-    if (changed.length > 0 && change.copy) {
+    if (changed.length > 0 && copy) {
       const copies = changed.map((c) => c.entity);
       command = newEntitiesCommand(request.name, copies);
       const { document } = view.builder.entities([]);
