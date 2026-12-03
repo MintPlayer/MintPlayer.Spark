@@ -196,10 +196,27 @@ canvas.loupe {
   }
 }
 
-.measure-readout {
+/*
+ * Under the viewer's bar, on the left (§5.50): the lease's bars, then the measuring readout. Only they take the pointer,
+ * not the column around them.
+ */
+.side-notes {
   position: absolute;
   top: 3.25rem;
-  right: 0.5rem;
+  left: 0.5rem;
+  max-width: min(36rem, calc(100% - 1rem));
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.5rem;
+  pointer-events: none;
+
+  > * {
+    pointer-events: auto;
+  }
+}
+
+.measure-readout {
   min-width: 15rem;
   font-size: 0.875rem;
 }
@@ -311,12 +328,8 @@ canvas.loupe {
   opacity: 0.75;
 }
 
-/* The lease's bars (§5.36), under the viewer's bar, clear of the measuring readout on the right. */
+/* The lease's bars (§5.36), above the measuring readout. */
 .lease-bars {
-  position: absolute;
-  top: 3.25rem;
-  left: 0.5rem;
-  max-width: min(36rem, calc(100% - 1rem));
   font-size: 0.875rem;
 
   button {

@@ -1,7 +1,38 @@
 // Inside the shell (owner, 2026-12-03): the route sets SPARK_SHELL_FILL, so the shell's main area keeps no padding and
 // does not scroll, and the editor takes its flex column's space. The topbar and the menu stay.
 :host {
-  display: block;
+  display: flex;
+  flex-direction: column;
   flex: 1 1 auto;
   min-height: 0;
+}
+
+// The dock (§5.50) fills the editor: the drawing, docked, and the tool windows.
+bs-dock-manager {
+  flex: 1 1 auto;
+  min-height: 0;
+}
+
+// The drawing alone in its stack shows no tab and no frame: the canvas keeps the whole main area, as it did before the
+// windows, and cannot be dragged away from under them. With a window docked into its stack, both tabs show.
+:host ::ng-deep .dock-stack:has(> .dock-stack__strip > .dock-tab[data-pane='drawing']:only-child) {
+  border: 0;
+  border-radius: 0;
+
+  > .dock-stack__strip {
+    display: none;
+  }
+}
+
+// A window of one pane names it in its bar, not on a tab as well: it moves, and docks, by its bar. Its stack keeps no
+// frame inside the window's own.
+:host ::ng-deep .dock-floating {
+  .dock-stack {
+    border: 0;
+    border-radius: 0;
+  }
+
+  .dock-stack__strip:has(> .dock-tab:only-child) {
+    display: none;
+  }
 }

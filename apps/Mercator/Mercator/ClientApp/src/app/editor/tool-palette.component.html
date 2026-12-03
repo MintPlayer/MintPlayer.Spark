@@ -1,0 +1,16 @@
+@for (tool of tools(); track tool.id) {
+  @let name = tool.name | t;
+  @let title = tool.aliases.length > 0 ? name + ' (' + tool.aliases.join(', ') + ')' : name;
+  <button
+    type="button"
+    class="tool"
+    [title]="title"
+    [attr.aria-label]="title"
+    [attr.aria-pressed]="state()?.active === tool.id ? 'true' : 'false'"
+    [disabled]="!enabled(tool)"
+    (click)="chosen.emit(tool.id)"
+    [attr.data-tool]="tool.id"
+  >
+    <spark-icon [name]="'tool-' + tool.id" />
+  </button>
+}

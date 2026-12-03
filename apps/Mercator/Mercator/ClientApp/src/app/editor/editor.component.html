@@ -1,0 +1,33 @@
+<!-- The drawing, and its tool windows over it or docked beside it (§5.50). -->
+<bs-dock-manager [(layout)]="layout" [labels]="labels()">
+  <ng-container *bsDockManagerPane="let pane">
+    @if (pane === drawingPane) {
+      <!-- One viewer per drawing: another key opens a viewer of its own. -->
+      @for (entry of keys(); track entry.id) {
+        <app-drawing-viewer [key]="entry.key" [attr.data-drawing]="entry.key" (reopen)="reopened.update((n) => n + 1)">
+          <!-- The Windows menu, in the viewer's bar: a window closed opens again, or the arrangement goes back to its default. -->
+          <button viewerBar type="button" [color]="colors.secondary" data-tool-windows>
+            <spark-icon name="window-stack" />
+            {{ 'app.windows' | t }}
+            <bs-dropdown-menu *bsDropdown (itemSelect)="windowChosen($event.value)">
+              @for (tools of panes; track tools.pane) {
+                <bs-dropdown-item [value]="tools.pane" [attr.data-tool-window-toggle]="tools.pane">
+                  <spark-icon [name]="open().has(tools.pane) ? 'check2-square' : 'square'" />
+                  {{ tools.title | t }}
+                </bs-dropdown-item>
+              }
+              <bs-dropdown-item [value]="reset" data-tool-windows-reset>{{ 'app.windowsReset' | t }}</bs-dropdown-item>
+            </bs-dropdown-menu>
+          </button>
+        </app-drawing-viewer>
+      }
+    } @else {
+      <app-tool-palette
+        [tools]="toolsOf(pane)"
+        [state]="viewer()?.toolState()"
+        (chosen)="viewer()?.runCommand($event)"
+        [attr.data-tool-window]="pane"
+      />
+    }
+  </ng-container>
+</bs-dock-manager>

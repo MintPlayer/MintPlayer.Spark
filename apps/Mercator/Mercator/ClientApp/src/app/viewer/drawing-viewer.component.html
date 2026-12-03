@@ -227,6 +227,8 @@
       >
         <spark-icon name="arrow-clockwise" />
       </button>
+      <!-- The page's own controls for the drawing: the editor's Windows menu (§5.50). -->
+      <ng-content select="[viewerBar]" />
       <button type="button" [color]="colors.secondary" (click)="exportOpen.set(true)" data-viewer-export>
         <spark-icon name="download" />
         {{ 'app.export' | t }}
@@ -257,60 +259,66 @@
     }
   }
 </div>
-@if (state() === 'ready' && editable()) {
-  <!-- The editing lease (D4, §5.36): one tab edits a drawing; another sees its edits live and can ask for it. -->
-  <div class="lease-bars">
-    @switch (editSession.lease()) {
-      @case ('elsewhere') {
-        <bs-alert color="warning" data-viewer-lease="elsewhere">
-          {{ 'app.editElsewhere' | t }}
-          <button type="button" [color]="colors.primary" (click)="editSession.askToEdit()" data-viewer-edit-here>{{ 'app.editHere' | t }}</button>
+<!--
+  Under the viewer's bar, on the left: the lease's bars and the measuring readout, one under the other. The right edge
+  is the tool windows' (§5.50).
+-->
+<div class="side-notes">
+  @if (state() === 'ready' && editable()) {
+    <!-- The editing lease (D4, §5.36): one tab edits a drawing; another sees its edits live and can ask for it. -->
+    <div class="lease-bars">
+      @switch (editSession.lease()) {
+        @case ('elsewhere') {
+          <bs-alert color="warning" data-viewer-lease="elsewhere">
+            {{ 'app.editElsewhere' | t }}
+            <button type="button" [color]="colors.primary" (click)="editSession.askToEdit()" data-viewer-edit-here>{{ 'app.editHere' | t }}</button>
+          </bs-alert>
+        }
+        @case ('asking') {
+          <bs-alert color="info" data-viewer-lease="asking">{{ 'app.editAsked' | t }}</bs-alert>
+        }
+      }
+      @if (editSession.handOverAsked()) {
+        <bs-alert color="info" data-viewer-hand-over>
+          {{ 'app.handOverAsked' | t }}
+          <button type="button" [color]="colors.primary" (click)="editSession.handOver()" data-viewer-hand-over-yes>{{ 'app.handOver' | t }}</button>
+          <button type="button" [color]="colors.secondary" (click)="editSession.keepEditing()" data-viewer-hand-over-no>{{ 'app.keepEditing' | t }}</button>
         </bs-alert>
       }
-      @case ('asking') {
-        <bs-alert color="info" data-viewer-lease="asking">{{ 'app.editAsked' | t }}</bs-alert>
+      @if (editSession.save() === 'conflict') {
+        <bs-alert color="danger" data-viewer-conflict>{{ 'app.saveConflictMessage' | t }}</bs-alert>
       }
-    }
-    @if (editSession.handOverAsked()) {
-      <bs-alert color="info" data-viewer-hand-over>
-        {{ 'app.handOverAsked' | t }}
-        <button type="button" [color]="colors.primary" (click)="editSession.handOver()" data-viewer-hand-over-yes>{{ 'app.handOver' | t }}</button>
-        <button type="button" [color]="colors.secondary" (click)="editSession.keepEditing()" data-viewer-hand-over-no>{{ 'app.keepEditing' | t }}</button>
-      </bs-alert>
-    }
-    @if (editSession.save() === 'conflict') {
-      <bs-alert color="danger" data-viewer-conflict>{{ 'app.saveConflictMessage' | t }}</bs-alert>
-    }
-  </div>
-}
-@if (measureKind(); as kind) {
-  <!-- The measuring tool's readout (§5.24): its live result, each value with its unit (D10). -->
-  <bs-card class="measure-readout" data-bs-theme="dark" data-viewer-readout [attr.data-measure]="kind">
-    <bs-card-body>
-      <div class="measure-head">
-        <strong>{{ measureLabels[kind] | t }}</strong>
-        <button type="button" [color]="colors.secondary" (click)="endMeasure()" data-viewer-measure-end>{{ 'app.measureEnd' | t }}</button>
-      </div>
-      <div class="measure-hint">{{ measureHints[kind] | t }}</div>
-      @for (row of readout(); track row.label) {
-        <div class="readout-row" [attr.data-readout]="row.label">
-          <span>{{ row.translate ? (row.name | t) : row.name }}</span>
-          <span class="readout-value">{{ row.value }}</span>
+    </div>
+  }
+  @if (measureKind(); as kind) {
+    <!-- The measuring tool's readout (§5.24): its live result, each value with its unit (D10). -->
+    <bs-card class="measure-readout" data-bs-theme="dark" data-viewer-readout [attr.data-measure]="kind">
+      <bs-card-body>
+        <div class="measure-head">
+          <strong>{{ measureLabels[kind] | t }}</strong>
+          <button type="button" [color]="colors.secondary" (click)="endMeasure()" data-viewer-measure-end>{{ 'app.measureEnd' | t }}</button>
         </div>
-      }
-      @if (kind === 'distance' || kind === 'angle') {
-        <button type="button" [color]="colors.secondary" data-viewer-angle-unit>
-          {{ angleUnitLabel() }}
-          <bs-dropdown-menu *bsDropdown (itemSelect)="setAngleUnit($event.value)">
-            @for (unit of angleUnits; track unit.unit) {
-              <bs-dropdown-item [value]="unit.unit" [attr.data-angle-unit]="unit.unit">{{ unit.label }}</bs-dropdown-item>
-            }
-          </bs-dropdown-menu>
-        </button>
-      }
-    </bs-card-body>
-  </bs-card>
-}
+        <div class="measure-hint">{{ measureHints[kind] | t }}</div>
+        @for (row of readout(); track row.label) {
+          <div class="readout-row" [attr.data-readout]="row.label">
+            <span>{{ row.translate ? (row.name | t) : row.name }}</span>
+            <span class="readout-value">{{ row.value }}</span>
+          </div>
+        }
+        @if (kind === 'distance' || kind === 'angle') {
+          <button type="button" [color]="colors.secondary" data-viewer-angle-unit>
+            {{ angleUnitLabel() }}
+            <bs-dropdown-menu *bsDropdown (itemSelect)="setAngleUnit($event.value)">
+              @for (unit of angleUnits; track unit.unit) {
+                <bs-dropdown-item [value]="unit.unit" [attr.data-angle-unit]="unit.unit">{{ unit.label }}</bs-dropdown-item>
+              }
+            </bs-dropdown-menu>
+          </button>
+        }
+      </bs-card-body>
+    </bs-card>
+  }
+</div>
 @if (state() === 'ready') {
   <!-- The canvas's bottom edge: the layouts' tabs on the left, the coordinates on the right, wrapped above on a narrow screen.
        The command line (§5.34) is the last item, so it wraps onto the top row. -->

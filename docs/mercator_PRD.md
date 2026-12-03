@@ -5917,6 +5917,73 @@ topbar and the menu were gone. The owner wants them in place.
   scroller marks it before it starts the smooth scroll (`outline()` before `hold()`), so the read can see 0. The test
   now waits for `scrollTop > 0`.
 
+### 5.50 The tools in windows, as Pythagoras has them (2026-12-03)
+
+The owner: "I want the UI to be more intuitive and match the pythagoras UI more. … I would love to see the drawing tools
+shown in a draggable "window" and modify tools in another … We may even use the bs-dock component", and "You don't need to
+remove existing tools you already implemented". Screenshots of Pythagoras's palette (not in the repository) show this:
+- A narrow panel of groups that collapse: Navigeer, Creëer, Bewerken, Puntenwolk.
+- Each group is a dense grid of 24-pixel icons, five a row, named only in a tooltip.
+- Every way of constructing a thing is its own icon. For example, "Creëer cirkel: middelpunt + straal" and "Creëer cirkel
+  door 3 punten" are two icons.
+- The tool that runs has a blue frame.
+
+**Design:**
+- **The editor hosts `<bs-dock-manager>` (`@mintplayer/ng-bootstrap/dock`).**
+  - Its docked pane is the drawing, which is the viewer, unchanged.
+  - The others are tool windows:
+    - Navigate and Measure share a window.
+    - Draw has its own window.
+    - Modify and Organise share a window.
+  - A window floats, docks beside the drawing (dragged by its bar onto the dock's joystick, and only there), takes the
+    other windows' tabs, resizes and closes.
+  - The dock moves a pane's content without remaking it, so the viewer keeps its worker and its lease however the
+    windows move.
+- **Each window is a grid of icons** (`ToolPaletteComponent`).
+  - A tooltip gives each icon's name and aliases, and the running tool is pressed, in a blue frame.
+  - A tool that edits waits for the lease, as `runCommand` does.
+  - A button calls the viewer's `runCommand`, the same as the command line and the palette, so nothing runs twice.
+  - Every command of the registry is in a window, except Undo and Redo, which stay in the bar. Zoom in, Zoom out and
+    the zoom window joined the registry as page commands for the Navigate window, so the command line and Ctrl+K reach
+    them too.
+- **The icons are our own for the drawing and modify tools** (`tool-icons.ts`), in Pythagoras's manner:
+  - What the tool makes is drawn in the text's colour.
+  - What it starts from (the picked points, the lines it works on) is drawn in an accent blue.
+  - The generic tools (zoom, layers, erase, copy, …) use Bootstrap's icons.
+- **Nothing is removed (owner):** the bar keeps its Draw, Modify and Measure menus, and the command line and Ctrl+K stay.
+- **Where the windows stand:**
+  - From a dock 992 px wide (a laptop beside the menu), the drawing opens with the three windows down its right edge,
+    under the bar and above the coordinates. A second column starts when the first is full.
+  - On a tablet or a phone the drawing opens alone, and the windows open from the menu.
+  - The right edge was free: the bar, the lease's bars and the command line's panel are on the left. The measuring
+    readout was on the right, so it moved under the lease's bars into one left column (`.side-notes`).
+- **The drawing keeps the whole main area:** alone in its stack, it shows no tab and no frame. So the canvas is as large
+  as before, and the existing tests' points stand. Its tab can't be dragged away from under the windows. A window of one
+  pane shows its name in its bar only.
+- **The Windows menu** (in the viewer's bar, through a content slot) marks each pane open or closed. It opens a closed
+  pane in a window of its own, closes an open one, and resets the arrangement.
+- **The dock parks a closed pane's content, hidden.** It never drops a pane host it made (`syncPaneHosts`), so a
+  window opened again has its state, and the viewer outlives a layout that lost the drawing.
+- **The arrangement is kept in the browser** (`localStorage`, `mercator.toolWindows`), as a CAD program keeps its own.
+  It is restored only if every pane in it is known and appears once, with the drawing among them. Its windows are moved
+  inside a smaller screen. A layout without the drawing gets the drawing back, docked.
+
+**Checked:** the E2E test `The_tool_windows_run_their_tools_and_come_back_from_the_windows_menu`, red first:
+- On the tests' desktop, the three windows stand at the drawing's right edge, and the canvas is still as wide as the
+  main area.
+- The Line button runs LINE: the prompt asks for the first point, the button is pressed until the command ends, and the
+  line is saved.
+- A window's × closes it (the palette is hidden, not removed), and the Windows menu opens it again.
+- A closed window stays closed after a reload, until the arrangement is reset.
+
+A screenshot of the test's page showed the windows where the default puts them, at the heights `tool-windows.ts`
+computes. It also showed our icons filled solid. `<spark-icon>` sets `fill: currentColor` on its SVG (Bootstrap's icons
+are shapes), and that CSS beats the root's `fill` attribute. Our icons now set `fill="none"` on an inner group.
+
+Its first run failed at the ×, because the test asked for the palette to be gone, not hidden. The other five tests
+run alongside it (the New drawing test, refactored to share its opening, and `MercatorViewerTests`, which check the
+canvas's width and the measuring readout that moved) passed.
+
 ## 6. Scope by stage
 
 **One pull request per stage** (D2). Each stage merges to master once it is complete, and from Stage 1 on it deploys

@@ -1,0 +1,34 @@
+import { ChangeDetectionStrategy, Component, input, output } from '@angular/core';
+import { SparkIconComponent } from '@mintplayer/ng-spark/icon';
+import { TranslateKeyPipe } from '@mintplayer/ng-spark/pipes';
+import type { ViewerCommand } from '../viewer/drawing-viewer.component';
+import { needsEditing } from './tool-windows';
+
+/** What a tool window shows of the viewer (`DrawingViewerComponent.toolState`). */
+export interface ToolState {
+  readonly ready: boolean;
+  readonly editing: boolean;
+  readonly active: string | null;
+}
+
+/**
+ * A tool window's tools (§5.50): a grid of icons, each named with its aliases in its tooltip, the running one pressed.
+ * A tool that edits waits for the lease (§5.36); every tool waits for the drawing.
+ */
+@Component({
+  selector: 'app-tool-palette',
+  imports: [SparkIconComponent, TranslateKeyPipe],
+  templateUrl: './tool-palette.component.html',
+  styleUrl: './tool-palette.component.scss',
+  changeDetection: ChangeDetectionStrategy.OnPush,
+})
+export class ToolPaletteComponent {
+  readonly tools = input.required<readonly ViewerCommand[]>();
+  readonly state = input<ToolState | undefined>(undefined);
+  readonly chosen = output<string>();
+
+  protected enabled(tool: ViewerCommand): boolean {
+    const state = this.state();
+    return state !== undefined && state.ready && (state.editing || !needsEditing(tool));
+  }
+}

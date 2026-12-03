@@ -130,7 +130,7 @@ const editLayerKey = (owner: string): string => `edits:${owner}`;
  * A command of the viewer's registry (D30, §5.34): its name's translation key, and either a drafting command's run or
  * one of the page's own actions.
  */
-interface ViewerCommand extends CommandInfo {
+export interface ViewerCommand extends CommandInfo {
   readonly name: string;
   readonly run?: CommandRun;
 }
@@ -141,8 +141,11 @@ interface ViewerCommand extends CommandInfo {
  */
 const keyOf = (prefix: string, key: string): string => `app.${prefix}${key.charAt(0).toUpperCase()}${key.slice(1)}`;
 
-/** The registry: the drafting and modify commands, then the page's own, which the command line and the palette reach too. */
-const VIEWER_COMMANDS: readonly ViewerCommand[] = [
+/**
+ * The registry: the drafting and modify commands, then the page's own, which the command line, the palette and the tool
+ * windows (§5.50) reach too.
+ */
+export const VIEWER_COMMANDS: readonly ViewerCommand[] = [
   ...DRAFTING_COMMANDS.map((command) => ({ ...command, name: keyOf('cmd', command.id) })),
   ...MODIFY_COMMANDS.map((command) => ({ ...command, name: keyOf('cmd', command.id) })),
   ...SELECTION_COMMANDS.map((command) => ({ ...command, name: keyOf('cmd', command.id) })),
@@ -152,12 +155,22 @@ const VIEWER_COMMANDS: readonly ViewerCommand[] = [
   { id: 'undo', group: 'edit', aliases: ['U'], name: 'app.cmdUndo' },
   { id: 'redo', group: 'edit', aliases: [], name: 'app.cmdRedo' },
   { id: 'zoomExtents', group: 'view', aliases: ['ZE'], name: 'app.zoomExtents' },
+  { id: 'zoomWindow', group: 'view', aliases: [], name: 'app.zoomWindow' },
+  { id: 'zoomIn', group: 'view', aliases: [], name: 'app.zoomIn' },
+  { id: 'zoomOut', group: 'view', aliases: [], name: 'app.zoomOut' },
   { id: 'layers', group: 'view', aliases: ['LA'], name: 'app.layers' },
   { id: 'measureDistance', group: 'measure', aliases: ['DI', 'DIST'], name: 'app.measureDistance' },
   { id: 'measureArea', group: 'measure', aliases: ['AA', 'AREA'], name: 'app.measureArea' },
   { id: 'measureAngle', group: 'measure', aliases: [], name: 'app.measureAngle' },
   { id: 'measurePoint', group: 'measure', aliases: ['ID'], name: 'app.measurePoint' },
 ];
+
+/** The view's scale limits, the gestures' as well: units per device pixel. */
+const MIN_PIXEL = 2 ** -20;
+const MAX_PIXEL = 2 ** 32;
+
+/** What the tool windows' Zoom in and Zoom out do to the scale (§5.50). */
+const ZOOM_STEP = 2;
 
 /** How far from a grip's centre, in CSS pixels, a click or the cursor still takes it (§5.38). */
 const GRIP_HIT = 7;
@@ -480,6 +493,19 @@ export class DrawingViewerComponent {
   private readonly quickSelects = new Map<number, (found: SelectedEntity[]) => void>();
   /** The running drafting command's id, or null. */
   readonly drafting = signal<string | null>(null);
+  /**
+   * What the tool windows show (§5.50): whether the drawing is open, whether this tab edits it (the lease, §5.36), and
+   * the tool that runs, a drafting command, a measuring tool or the zoom window, by its command's id.
+   */
+  readonly toolState = computed(() => {
+    const kind = this.measureKind();
+    const measuring = kind === null ? null : `measure${kind.charAt(0).toUpperCase()}${kind.slice(1)}`;
+    return {
+      ready: this.state() === 'ready',
+      editing: this.editable() && this.editSession.lease() === 'editing',
+      active: this.drafting() ?? measuring ?? (this.windowArmed() ? 'zoomWindow' : null),
+    };
+  });
   /** Whether the page holds the snaps of every cell the last frame drew as vectors: what a click selects from (§5.37). */
   protected readonly snapsReady = signal(false);
   /** The command line (§5.34): its prompt, translated with its options, and its lines. */
@@ -727,6 +753,12 @@ export class DrawingViewerComponent {
   setView(view: View): void {
     this.renderer?.setView(view);
     this.schedule();
+  }
+
+  /** Zooms about the canvas's centre (§5.50): a factor above 1 shows more of the drawing, below 1 less. */
+  zoomBy(factor: number): void {
+    const view = this.getView();
+    if (view) this.setView({ ...view, pixel: Math.min(MAX_PIXEL, Math.max(MIN_PIXEL, view.pixel * factor)) });
   }
 
   /** Shows the whole of the open layout. */
@@ -1111,6 +1143,16 @@ export class DrawingViewerComponent {
         return;
       case 'zoomExtents':
         this.zoomExtents();
+        return;
+      // The tool windows' zoom buttons (§5.50): the zoom window toggles, as the bar's button does.
+      case 'zoomWindow':
+        this.zoomWindow(!this.windowArmed());
+        return;
+      case 'zoomIn':
+        this.zoomBy(1 / ZOOM_STEP);
+        return;
+      case 'zoomOut':
+        this.zoomBy(ZOOM_STEP);
         return;
       case 'layers':
         this.layersOpen.set(true);
@@ -1715,8 +1757,8 @@ export class DrawingViewerComponent {
     if (!this.renderer) return;
     const canvas = this.canvas().nativeElement;
     this.detachGestures = attachViewGestures(canvas, this.renderer, () => this.schedule(), {
-      minPixel: 2 ** -20,
-      maxPixel: 2 ** 32,
+      minPixel: MIN_PIXEL,
+      maxPixel: MAX_PIXEL,
       // A measuring tool's points and its cursor (§5.24); without a tool, the selection's, in a tab that edits (§5.37).
       pick: (point) => {
         if (!this.tool && !this.editSession.editing) return;

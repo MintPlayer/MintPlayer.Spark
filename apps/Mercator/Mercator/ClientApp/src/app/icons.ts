@@ -26,6 +26,10 @@ import sun from 'bootstrap-icons/icons/sun.svg';
 import trash from 'bootstrap-icons/icons/trash.svg';
 import unlock from 'bootstrap-icons/icons/unlock.svg';
 import upload from 'bootstrap-icons/icons/upload.svg';
+import check2Square from 'bootstrap-icons/icons/check2-square.svg';
+import square from 'bootstrap-icons/icons/square.svg';
+import windowStack from 'bootstrap-icons/icons/window-stack.svg';
+import { TOOL_ICONS } from './editor/tool-icons';
 
 /**
  * The app's icons for `<spark-icon>`, beyond the ones ng-spark builds in. Icons come from this component, never from
@@ -68,14 +72,25 @@ const APP_ICONS: Record<string, string> = {
   'folder': folder,
   'download': download,
   'flag': flag,
+  // The tool windows (§5.50): the Windows menu, and whether a window is open.
+  'window-stack': windowStack,
+  'check2-square': check2Square,
+  'square': square,
 };
 
+/**
+ * Registers the app's icons, and every tool's as `tool-<id>` (§5.50). The tools' own icons are constants of
+ * `tool-icons.ts`, as safe to trust as the files.
+ */
 export function provideAppIcons(): EnvironmentProviders {
   return provideAppInitializer(() => {
     const registry = inject(SparkIconRegistry);
     const sanitizer = inject(DomSanitizer);
     for (const [name, svg] of Object.entries(APP_ICONS)) {
       registry.register(name, sanitizer.bypassSecurityTrustHtml(svg));
+    }
+    for (const [id, svg] of Object.entries(TOOL_ICONS)) {
+      registry.register(`tool-${id}`, sanitizer.bypassSecurityTrustHtml(svg));
     }
   });
 }
