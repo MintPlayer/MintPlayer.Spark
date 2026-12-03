@@ -1209,6 +1209,8 @@ on master: #730 (Stage 0), then #732 (Stage 1); a later stage joins it on top (P
   - PRD §5.38 "Built, M6". M9 (nodes) started as an agent from `825a45e8b`.
 - **2026-12-03, M10 merged** (`4c4500c48` → `587efa04a`): the icons, the toolbar, the imports and the constructor's
   effects resolved by union. PRD §5.44 "Built, M10". Its C# has never been compiled.
+- **2026-12-03, M5e merged** (`836958441` → `3d0d5e066`; the worker's import list joined, the translations by the
+  script). PRD §5.40 "Built, M5e". M12 (Stage 2's loose ends, PRD §5.45) designed and started as an agent.
 - **2026-12-03:** M10 (snapshots, from `1219efc4b`) and M8 (draw order, groups, isolate, in its own
   `organise-commands.ts`) started as agents too, while the owner is away for an hour.
 - **NEXT:**
@@ -1717,6 +1719,8 @@ modify tools, then the rest.
     - a node that fell to T or under loses its raster, and one that rose over T gains one;
     - the server takes them at the content's version, never over a newer one, and the viewer never shows a raster
       older than its cells.
+- [ ] **M12** Stage 2's loose ends (PRD §5.45): Select All (Ctrl+A, `ALL`), live raster updates on the live
+      channel, the offset's box index, older cell versions dropped from the cache.
 - [ ] **M11** DWG and DXF export in the browser, through our library (D9, PRD §5.43): the Export dialog, writing to
       disk as it goes, any size by writing the cells in turn.
 

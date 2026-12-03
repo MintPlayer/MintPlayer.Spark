@@ -5275,6 +5275,34 @@ M6's `gripEdit`, so they come after those are merged.
 - Pure functions in `mercator-snap` (`more-modify.ts` or beside the M5c ones), the commands in `modify-commands.ts`,
   the worker's parts as new `kernel` operations.
 
+**Built, M5e (2026-12-03, by a worktree agent; merged, not yet built or E2E-tested):**
+- **`mercator-core`:** `chamferSegments` beside `filletSegments` (lines only: the cut segments and the joining one).
+- **`mercator-snap`:** `more-modify.ts`, whose `MoreOp` kinds `runKernel` reaches through a `default` case:
+  - the array plans (`rectangularMatrices`, `polarMatrices`, `pathMatrices`, `copyPlan`);
+  - `alignSimilarity`, `stretchEntity`, `insideWindow`, `reverseEntity`;
+  - `runMore` for chamfer (polylines too), stretch, lengthen, reverse, divide, measure and overkill.
+  - The commands, after M5c's: ARRAY (`AR`), ARRAYRECT, ARRAYPOLAR, ARRAYPATH, CHAMFER (`CHA`), STRETCH (`S`),
+    LENGTHEN (`LEN`), REVERSE, ALIGN (`AL`), DIVIDE (`DIV`), MEASURE (`ME`), OVERKILL.
+- **The app:**
+  - the worker's arrays reuse the transform's copies, once per matrix (a path array leaves the path out);
+  - the other ops go through `kernelCommand`;
+  - a `said` key may carry numbers (`key:3:2`, `{0}`, `{1}`);
+  - 120 strings.
+- **Differs from the design:**
+  - STRETCH asks for its window's two corners after the selection (`io.select` gives no window), with its own
+    `stretchEntity` (the main thread's call: STRETCH moves the defining points, which is not a grip edit).
+  - An arc stretched at one end keeps its included angle (not checked against AutoCAD).
+  - DIVIDE and MEASURE place points only: `Block` is open.
+  - OVERKILL's `Ignore` is all or nothing, and it merges lines and arcs only.
+  - CHAMFER's method is chosen by its `Distance` and `Angle` options.
+  - LENGTHEN needs its mode first, and a polyline's end segment loses its widths.
+  - A path array skips an item on the original.
+  - ALIGN ignores a third pair.
+- **Tests:**
+  - `more-modify-commands.test.ts` (16) was red first.
+  - `more-modify.test.ts` (36) and core's chamfer tests (5) were written after the code.
+  - The snap library ran 160 green, 1 skipped; core's `modify.test.ts` 26.
+
 ### 5.41 Draw order, groups, hide and isolate (Stage 2, M8, design of 2026-12-03)
 
 **Decided (mine):**
@@ -5409,6 +5437,22 @@ D11 is the owner's (grill Q9); this is its representation, mine.
   Take, Rename, Restore (with a confirmation) and Delete. A generic Angular client for the endpoints is open until
   Iconic needs one.
 - Every new endpoint updates Mercator's route snapshot and the CSRF surface test (§5.36's rule).
+
+### 5.45 Stage 2's loose ends (M12, design of 2026-12-03)
+
+The open items of §5.32, §5.36 and §5.37 that Stage 2 should close, in one milestone.
+
+**Decided (mine):**
+- **Select All:** Ctrl+A (when the command line is empty), and `ALL` at `Select objects`. It selects every entity in the
+  cells drawn as vectors (as a window does, §5.37), and the command line says how many were selected. A drawing larger
+  than the view therefore selects what is drawn; the worker-side "every entity of the drawing" waits for a need.
+- **Live rasters (§5.36):** a raster the editor puts is published on the drawing's live channel (`raster { name,
+  version }`), and a tab that shows that raster drops its cached copy and fetches it again. Today the other tab
+  learns only at its next open.
+- **The offset's box index (§5.32):** the self-intersection search goes through a box index over the raw offset's
+  segments (a flat R-tree or a uniform grid, whichever the measurement favours), so a contour line of 10⁵ vertices
+  offsets in well under a second. The measurement goes in the tests' timings, not as a fixed bound.
+- **The cache's older cell versions** (§5.36) are dropped when a newer version of the cell is stored.
 
 **Built, M10 (2026-12-03, by a worktree agent; merged, not yet compiled or tested):**
 - **`libs/editor_hosting/MintPlayer.Spark.EditorHosting`** (in `MintPlayer.Spark.slnx`, a placeholder version, a
