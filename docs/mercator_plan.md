@@ -1646,7 +1646,10 @@ modify tools, then the rest.
   - [ ] The box index for the offset's self-intersection search (long contour lines).
 - [ ] Drawing tools, including tangent arcs and the parallel line through a point. M3 built all but the ellipse and the
       spline.
-- [ ] Modify tools.
+- [ ] Modify tools: M5a–M5d, then **M5e** (PRD §5.40): ARRAY (not associative), CHAMFER, STRETCH, LENGTHEN, REVERSE,
+      ALIGN, DIVIDE, MEASURE, OVERKILL, after M5c and M6 are merged.
+- [ ] **M8** draw order, groups, hide and isolate (PRD §5.41): DRAWORDER and TEXTTOFRONT by places, `ACAD_GROUP`
+      groups with group selection, HIDEOBJECTS/ISOLATEOBJECTS as a session view state.
 - [ ] **M6** grips, properties panel, quick select, match properties (PRD §5.38): `grips.ts` (`entityGrips`,
       `gripEdit`), `properties.ts` (`selectionProperties`, `applyProperties`, `matchesQuery`), the worker's `grips` and
       `properties` requests and modifications, the hot grip's modes, the panel, the QSELECT dialog, MATCHPROP.
@@ -1656,7 +1659,9 @@ modify tools, then the rest.
       selection orders. M2 built the registry, the command line with aliases and the palette; dynamic input (values
       typed at the cursor) and the selection orders (with the modify tools, M5) are open.
 - [x] Undo and redo (D12): M1 (PRD §5.33), with the toolbar's buttons in M2.
-- [ ] Nodes (D11): linked/free mode toggle, Alt override, Detach, Connect coincident vertices, Detach all.
+- [ ] **M9** nodes (D11, PRD §5.42): `MERCATOR` xdata links, the cell chain at a node's point, linked mode in the
+      drawing tools with Alt, node moves through grips, links kept by position through transforms and the kernel's
+      tools, DETACH, CONNECT, DETACHALL, CHECKNODES, the LINK toggle in the drawing and the user's default.
 - [ ] Save as operations, lease across one user's tabs and devices (D4), snapshots. M4 built the save and the lease;
       snapshots are open.
   - [x] The rasters after a save (D33, from S16, PRD §5.16), M4c:
@@ -1664,7 +1669,8 @@ modify tools, then the rest.
     - a node that fell to T or under loses its raster, and one that rose over T gains one;
     - the server takes them at the content's version, never over a newer one, and the viewer never shows a raster
       older than its cells.
-- [ ] DWG and DXF export in the browser, through our library (D9).
+- [ ] **M11** DWG and DXF export in the browser, through our library (D9, PRD §5.43): the Export dialog, writing to
+      disk as it goes, any size by writing the cells in turn.
 
 ## Stage 3: surveying and coordinates (PR 4; before annotation, grill Q10)
 

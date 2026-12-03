@@ -5152,6 +5152,112 @@ only primitives, so the worker answers from the real entities and does the edits
   DYNPICOORDS 0, `#` for absolute).
 - **Touch** has no hover: acquiring is a long press on a snap, and the toggles stay where the status bar is.
 
+### 5.40 The rest of the modify set (Stage 2, M5e, design of 2026-12-03)
+
+Stage 2's list (§6) after M5a–M5d: ARRAY, CHAMFER, STRETCH, LENGTHEN, REVERSE, ALIGN, DIVIDE, MEASURE and OVERKILL. They
+build on M5b's transforms, M5c's kernel bridge (`entityPolyline`, `polylineEntities`, the `kernel` modification) and
+M6's `gripEdit`, so they come after those are merged.
+
+**Decided (mine):**
+- **ARRAY (`AR`), not associative.** `ARRAYRECT` (rows, columns, their spacing, the base point), `ARRAYPOLAR` (centre,
+  count, fill angle, whether the items rotate) and `ARRAYPATH` (along an object, by count or by spacing, items aligned
+  to the path's tangent or not). AutoCAD's default is an associative array (an anonymous block with ACAD's own array
+  object data); ours writes plain copies, AutoCAD's `ARRAYASSOCIATIVITY 0`, because the array object's data is
+  undocumented. The copies are M5b's transform under new handles, one command.
+- **CHAMFER (`CHA`):** `Distance` (two distances), `Angle` (a distance and an angle), `Polyline` (every vertex of a
+  2D polyline), `Trim` mode. On two lines or a polyline's two straight segments; arcs are refused, as AutoCAD's. The
+  kernel gains `chamferSegments(first, pick1, second, pick2, d1, d2)` beside `filletSegments`.
+- **STRETCH (`S`):** a crossing window or polygon (required, as AutoCAD's), a base point and a second point. An entity
+  wholly inside moves (M5b); one crossing has the grips inside moved by `gripEdit` (M6) and its others kept.
+- **LENGTHEN (`LEN`):** `DElta` (a length or an angle for arcs), `Percent`, `Total`, `DYnamic`, on the picked end of a
+  line, an arc, or an open polyline's end segment.
+- **REVERSE:** a line's, an arc's (its ends swap, through a negative normal it keeps its look), a polyline's and a
+  spline's direction.
+- **ALIGN (`AL`):** one, two or three point pairs; with two pairs, `Scale objects based on alignment points?` (no by
+  default). The result is a similarity (M5b); a third pair is for 3D and is ignored in plan.
+- **DIVIDE (`DIV`) and MEASURE (`ME`):** points (or an insert of a block, with `Block`, aligned or not) at equal parts
+  or at a given length along an object, from its start (MEASURE: from the end nearest the pick, as AutoCAD's). The
+  kernel gives the points by arc length on the entity's polyline (M5c).
+- **OVERKILL:** within the selection, deletes duplicates (same type, geometry within the tolerance, same general
+  properties unless `Ignore` names them) and merges overlapping or touching collinear lines and concentric arcs; the
+  command line says how many were deleted and merged. Polylines' overlaps with other entities are open.
+- Pure functions in `mercator-snap` (`more-modify.ts` or beside the M5c ones), the commands in `modify-commands.ts`,
+  the worker's parts as new `kernel` operations.
+
+### 5.41 Draw order, groups, hide and isolate (Stage 2, M8, design of 2026-12-03)
+
+**Decided (mine):**
+- **DRAWORDER (`DR`):** `Above objects`, `Under objects`, `Front`, `Back`, and `TEXTTOFRONT`. A record's place (`$k`,
+  §5.33) is its draw order within its cell and block; a reordered entity takes a place before or after the reference
+  ones, and the block's sort table (`SORTENTSTABLE`) is written as AutoCAD's when export needs one. Across cells, draw
+  order follows the cells' order (§5.16); an entity moved to the front of the whole drawing is open.
+- **Groups:** `GROUP` (`G`, named or unnamed `*A…`, a description, selectable), `UNGROUP`, `GROUPEDIT` (add, remove,
+  rename) and Ctrl+Shift+A toggling group selection (`PICKSTYLE` 1). The groups are DWG's `GROUP` objects in the named
+  object dictionary `ACAD_GROUP`, so they round-trip; they live in the head, which the page reads at open. Picking a
+  member of a selectable group selects every member, in the cells the page draws.
+- **Hide and isolate:** `HIDEOBJECTS`, `ISOLATEOBJECTS` and `UNISOLATEOBJECTS`, a status-bar button. A view state of
+  the session, not saved (AutoCAD's `OBJECTISOLATIONMODE 0`): the worker draws cells again without the hidden entities,
+  as it does for an erase (§5.37), and snaps leave them out.
+
+### 5.42 Nodes: linked and free linework (Stage 2, M9, D11, design of 2026-12-03)
+
+D11 is the owner's (grill Q9); this is its representation, mine.
+
+**Decided (mine):**
+- **The link lives on the entity, in the export's own form.** A vertex keeps its coordinate, always. An entity with
+  linked vertices carries `MERCATOR` xdata: per linked vertex, its index and its node. A node is either a point entity's
+  handle (1005, a survey point; Stage 3 gives points their number, code and Z) or a junction id (1000, `J` and a handle
+  taken from the seed, so ids never collide). The application id `MERCATOR` is registered in the head's APPID table.
+  There is no node object: a junction is the set of vertices that name it. So D11's export form is the model itself,
+  and a DWG from Mercator opens unchanged in AutoCAD.
+- **Finding a node's vertices without an index.** All of a node's vertices sit on one point P, so every entity that
+  uses it has P in its box, and lives in a cell whose region contains P (§5.11): one cell per level of its owner's
+  tree, plus the packs. The worker loads that chain (from its cache) and reads the entities' xdata. Links stay within
+  one owner (model space, a layout or a block); a link across owners is refused.
+- **Linked mode** (the default): a drawing tool's point that snaps to an endpoint, a node or an insertion point of a
+  point entity or another entity's vertex shares the node: the snapped vertex's node, or a new junction that both
+  vertices take (the other entity's xdata changes in the same command). The draft carries, per vertex, the snapped
+  entity's handle; the worker finds the vertex at that point. **Free mode** copies the coordinate. **Alt** held while
+  snapping does the other mode for that point.
+- **The mode** is a status-bar toggle (LINK) stored in the drawing, in an XRecord `MERCATOR` in the named object
+  dictionary, so it travels with the file. A drawing without one takes the user's default, a server-side user setting
+  (`MercatorUserSettings`, linked by default), which §5.39's toggles may later move to.
+- **Moving a node:** a linked vertex's grip (M6) moves the node: every vertex that names it, and the point entity
+  when it is one, in one command. Alt while dragging detaches that vertex instead.
+- **Transforms and the kernel's tools** (M5b, M5c, M5e) move what was selected and never move unselected geometry: a
+  node goes along when its point entity is selected or all of its vertices are; a selected entity's vertex whose node
+  is shared with an unselected entity is detached, and the command line says how many. A tool that rebuilds an entity
+  (trim, extend, fillet, break, join, offset) keeps the links of the vertices that stayed at their point, matched by
+  position; new vertices are free.
+- **Commands:** `DETACH` (pick vertices on selected entities, or all of the selection's), `CONNECT` (Connect coincident
+  vertices: within the selection, vertices within the tolerance share a node; a point entity there becomes the node),
+  `DETACHALL` (the whole selection, or the drawing when nothing is selected, with a confirmation).
+- **The overlay marks linked vertices** while a command or grips are active (a small filled circle), so the mode is
+  visible.
+- **Re-import (D11):** the import checks each link: a vertex no longer at its node's point (another CAD moved it) is
+  counted in the import report, and `CHECKNODES` selects those entities; their links are kept until the user decides
+  (`DETACH` or a move).
+- **Recomputing derived nodes** in dependency order (Iconic's derived points) comes with Stage 3's computed points; in
+  M9 every node is moved directly.
+
+### 5.43 DWG and DXF export (Stage 2, M11, design of 2026-12-03)
+
+**Decided (mine):**
+- **In the browser, in the worker, through our library (D9):** the head and every cell, from the cache or the server,
+  decoded into one `CadDocument`, then `writeDxf` (ASCII or binary) or `writeDwg`, in the versions our writers support
+  (§5.5, §5.6), chosen in an Export dialog (format, version; the default is the version the drawing was imported
+  from, else AutoCAD 2018).
+- **Saved to disk as it is written:** through `showSaveFilePicker` (Chrome, Edge) the writer's output goes to the
+  file; elsewhere it is a Blob download, which holds the file in memory.
+- **Any size (D33).** A drawing too big for one `CadDocument` in the worker must still export. DXF is sequential: the
+  head's sections are written from a document without entities, then each cell's entities are decoded, written and
+  dropped, then the objects. DWG's object map and handle offsets are built while writing, so the same split works if
+  our writer can take its objects in turns; if not, DWG export of a drawing beyond memory is open with the measured
+  limit.
+- Nodes (D11) need nothing more: their `MERCATOR` xdata is already on the entities (§5.42). The CRS (D6) writes
+  `GEOGRAPHICDATA` once Stage 3 has it.
+- Progress shows in the status bar; cancelling stops the writer and closes the file.
+
 ## 6. Scope by stage
 
 **One pull request per stage** (D2). Each stage merges to master once it is complete, and from Stage 1 on it deploys
