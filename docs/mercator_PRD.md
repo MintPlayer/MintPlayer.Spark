@@ -5721,9 +5721,35 @@ profiled. It is profiled now: `node --cpu-prof` on an esbuild bundle of the kern
 Under vitest (the test's own log), 2.5 s became 1.33 s. The quadratic path at 1,000 vertices went from 9.2 s to 2.2 s.
 Tests: core 158 and snap 358 (1 skipped); cad, formats and render green.
 
-**Open:** "well under a second" holds warm, and for an inward offset. A cold outward offset is just under a second. What
-remains is spread out: GC about 15 %, the grid, the neighbours' intersections, the distance check and the stitching.
-The next step would be a neighbour test that provably gives `intersectSegments`'s answer; it is not attempted.
+**Then (2026-12-03): neighbours that meet only at their joint are passed by.** `meetOnlyAtJoint` (`joint.ts`) answers
+"yes" only where `intersectSegments` could find nothing but the joint, which the search ignores anyway. It applies to:
+- two lines turning by less than a right angle;
+- two lines folding back, when each far end lies off the other's line;
+- a line and the arc it touches, when the far ends lie off the circle and off the segment.
+
+The margins are twice the tolerance, and the test is plain arithmetic, `arcOf`'s centre formula without its angles.
+- **The first version measured to the line, not the segment, and saved nothing.** A round join on this contour turns
+  6·10⁻⁵ rad, so the arc's far end lies 10⁻⁹ m off the line's extension. `intersectSegments` measures to the segment
+  (`closestParameter` clamps a line), where the end is 2.5·10⁻⁵ m away.
+- **Same results:** the outputs hash bit for bit the same as before for the 10⁵ contour, a wobbly 10⁴ contour and an
+  open 2,000-vertex zigzag with arcs, each at ±0.4 and ±2.
+- **Tests:** `joint.test.ts` checks the promise on 60,000 seeded pairs at survey coordinates. Whenever the answer is
+  "yes", `intersectSegments` finds only the joint, by the search's own test. The file also has cases where the answer
+  must be "no": a line through the arc, a short line, a fold-back, an inexact joint, two arcs.
+- **Measured:** each direction alone in a fresh process, 8 processes per build, alternating, the machine in use; medians
+  (range):
+
+| Offset of the 10⁵ contour | Before: first / best of 3 | After: first / best of 3 |
+|---|---|---|
+| −0.4 (outward) | 0.825 s (0.73–1.26) / 0.695 s | 0.72 s (0.60–1.01) / 0.47 s |
+| +0.4 (inward) | 0.565 s (0.47–0.63) / 0.42 s | 0.505 s (0.49–0.57) / 0.415 s |
+
+**Open:** "well under a second" holds warm, and for a typical cold run (0.6–0.7 s). A cold outward offset still
+reaches a second when the machine is busy. What remains has no single hotspot:
+- garbage collection, 18 %;
+- the box grid's build, pairs and queries, 24 % together;
+- the joint test, 6 %;
+- the remaining intersections and the stitching.
 
 ### 5.48 Stage 2's last open items (2026-12-03)
 

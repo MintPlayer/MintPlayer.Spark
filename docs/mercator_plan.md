@@ -1271,6 +1271,11 @@ on master: #730 (Stage 0), then #732 (Stage 1); a later stage joins it on top (P
   - `feat/mercator-stage-2` was rebased onto that, with no conflicts. Its tree is the old one plus this log and the
     PRD note.
   - Both branches were force-pushed with a lease.
+  - Runs: 47124554057 (#730), 47124887690 (#732) and 47124891466 (#738), all green, 22 of 22 jobs each.
+- **2026-12-03, the offset's neighbours that meet only at their joint are passed by** (`joint.ts`, PRD §5.47):
+  - The outputs are bit for bit unchanged.
+  - Cold outward 0.825 → 0.72 s (median), warm 0.695 → 0.47 s.
+  - Core: tsc clean; joint, offset, box-index and intersect tests 61/61.
 - **2026-12-03:** M10 (snapshots, from `1219efc4b`) and M8 (draw order, groups, isolate, in its own
   `organise-commands.ts`) started as agents too, while the owner is away for an hour.
 - **NEXT:**

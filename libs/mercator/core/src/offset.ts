@@ -15,6 +15,7 @@ import {
 import { BoxGrid, segmentBox } from './box-index';
 import { add, angleOf, distance, dot, lineIntersection, normalize, normalizeAngle, perp, scale, sub, TAU, type Vec2 } from './geometry';
 import { intersectSegments } from './intersect';
+import { meetOnlyAtJoint } from './joint';
 
 /**
  * How OFFSET fills the gap at an outside corner: `round` with an arc around the corner (Clipper2's round join, and
@@ -169,7 +170,15 @@ function cutAtCrossings(
     return (j === i + 1 && atEndOfI) || (closed && i === 0 && j === m - 1 && atEndOfJ);
   };
 
+  // Neighbours that meet only at their joint have nothing to record, and at 10⁵ vertices they are most of the pairs
+  // (PRD §5.47). A closed path of two pieces has two joints, so its one pair is compared.
+  const onlyAtJoint = (i: number, j: number) =>
+    !(closed && m === 2) &&
+    ((j === i + 1 && meetOnlyAtJoint(path[i].segment, path[j].segment, tolerance)) ||
+      (closed && i === 0 && j === m - 1 && meetOnlyAtJoint(path[j].segment, path[i].segment, tolerance)));
+
   const compare = (i: number, j: number) => {
+    if (onlyAtJoint(i, j)) return;
     const found = intersectSegments(path[i].segment, path[j].segment, tolerance);
     for (const c of found.points) {
       if (shared(i, j, c.t1, c.t2)) continue;
