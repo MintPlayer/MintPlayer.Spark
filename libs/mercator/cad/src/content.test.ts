@@ -4,7 +4,8 @@ import { describe, expect, it } from 'vitest';
 import {
   ACadVersion, CadDocument, DwgWriterConfiguration, DxfWriterConfiguration, readDxf, writeDwg, writeDxf,
 } from './index';
-import { DrawingContent, countEntities, headWithSeed, readCadFile, recordsFromContent } from './content';
+import { DrawingContent, countEntities, headWithSeed, isEmptyContent, readCadFile, recordsFromContent } from './content';
+import { NotificationType } from './generated/io/notification';
 import { CadRecords, RecordObject, fromRecords, toRecords } from './records';
 import { unzip } from './testing/zip';
 
@@ -75,5 +76,27 @@ describe('a save\'s head (§5.36)', () => {
     expect(fromRecords(recordsFromContent(content)).header.handleSeed).toBe(before);
     const strip = (head: DrawingContent['head']) => JSON.stringify({ ...head, document: { ...head.document, header: { ...(head.document['header'] as RecordObject), handleSeed: 0 } } });
     expect(strip(raised)).toBe(strip(content.head));
+  });
+});
+
+describe('a new drawing: made with New, it has no content yet', () => {
+  it('is told by its empty head, as GET answers it', () => {
+    expect(isEmptyContent({ head: {} as DrawingContent['head'], chunks: {} })).toBe(true);
+    const [, bytes] = s4()[0];
+    expect(isEmptyContent(store(toRecords(readDxf(new Uint8Array(bytes)).document)))).toBe(false);
+  });
+
+  it('starts from the template, which the viewer imports into it: the standard tables, no entity', () => {
+    const { format, document, notifications } = readCadFile(new Uint8Array(readFileSync(join(__dirname, '..', 'templates', 'new-drawing.dxf'))));
+    expect(format).toBe('dxf');
+    expect(notifications.filter((n) => n.type === NotificationType.Error)).toEqual([]);
+    expect(document.modelSpace()).not.toBeNull();
+    expect(document.paperSpace()).not.toBeNull();
+    expect(document.layer('0')).not.toBeNull();
+    expect(document.layouts().map((layout) => layout.name).sort()).toEqual(['Layout1', 'Model']);
+    expect(countEntities(document)).toBe(0);
+    // Stored and opened as the import stores it, it is a document with its model space.
+    const opened = fromRecords(recordsFromContent(store(toRecords(document))));
+    expect(opened.modelSpace()).not.toBeNull();
   });
 });

@@ -212,6 +212,11 @@ export type ViewResponse =
    * server answered 429: the page waits, and does not count it as a failure.
    */
   | { type: 'failed'; message: string; fatal: boolean; throttled: boolean }
+  /**
+   * The drawing has no content yet: it was made with New. The page imports the new-drawing template into it at `version`
+   * and opens it again.
+   */
+  | { type: 'empty'; version: number }
   /** An export's progress: layout cells read so far, of all (§5.43). */
   | { type: 'exportProgress'; done: number; total: number }
   /** The export is done: its file as a Blob when the worker had no file to write to. */

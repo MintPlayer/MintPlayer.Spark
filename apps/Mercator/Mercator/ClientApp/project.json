@@ -25,6 +25,11 @@
             "input": "apps/Mercator/Mercator/ClientApp/public"
           },
           {
+            "glob": "new-drawing.dxf",
+            "input": "libs/mercator/cad/templates",
+            "output": "templates"
+          },
+          {
             "glob": "bs-theme-preboot.js",
             "input": "node_modules/@mintplayer/ui-core/theming",
             "output": "/"

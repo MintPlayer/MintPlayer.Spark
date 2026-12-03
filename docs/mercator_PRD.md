@@ -3709,7 +3709,7 @@ What exists:
 - **`SparkLegalPage.Result`** gives the page with `Cache-Control: public, max-age=300` and
   `Vary: Accept-Language, Cookie`, since the language comes from both.
 - **The footer is styled in the shell's sibling `.scss`,** not with Bootstrap's utility classes (as SeoTester's is). The
-  editor is `position: fixed` and covers it.
+  editor's page has none: since §5.49 the editor sits inside the shell, and `styles.scss` hides the footer there.
 
 **Checked:**
 - `DrawingServiceTests` (44):
@@ -5862,6 +5862,41 @@ of the agent's work, in the main thread.
 - the Nx Mercator build: 6 of 6, covering the worker, the session, the protocol and the page.
 - The worker's wiring (`recorded`, the remote notes, the new raster) has no spec harness, so it is type-checked only;
   the E2E run on CI covers the app.
+
+### 5.49 After going live: a new drawing opens, inside the shell (2026-12-03)
+
+The owner found two faults on mercator.mintplayer.com.
+
+**A drawing made with New did not open:** "The drawing could not be opened: The records' head is not a document."
+- **Cause:** a drawing made with New has no content, so GET answers `"head": {}` (`DrawingService.EmptyContent`), and
+  `PartialDocument.open` throws on a head without a document. Upload was never affected: its import writes the head.
+  No test had opened a drawing made with New.
+- **Our library can't make the content:** `new CadDocument()` is bare. It has empty tables, no model space, no layer 0
+  and no root dictionary, and only the readers fill a document (a unit test opened one and found no model space).
+- **Fix:** the worker sees the empty head (`isEmptyContent`, `content.ts`) and says `empty`. The page then imports a
+  template into the drawing at its version, through the same import as Upload, and opens it again.
+  - The template is `libs/mercator/cad/templates/new-drawing.dxf`: an R2018 DXF in metres, with the standard tables
+    and objects, the Model and Layout1 layouts, and no entity.
+  - It is written by `new-drawing.py` beside it, with ezdxf 1.4.3 (the S4 samples' version) and audited clean, run by
+    hand and committed, as `aitable.pg` is.
+  - The build copies it to `/templates/new-drawing.dxf`, and the service worker caches it with the assets.
+  - A refused import shows as the drawing's error. It cannot loop, because an import that went through leaves content.
+- **Checked:** `content.test.ts` (the empty head reads as empty; the template reads without errors, has model and
+  paper space, layer 0 and both layouts, no entity, and stored and opened again it still has model space), red first.
+  The E2E test `A_drawing_made_with_New_opens_inside_the_shell_and_keeps_what_is_drawn` makes a drawing with New,
+  opens it, draws a line, saves, reloads, and finds the line.
+
+**The editor left the shell:** the drawing's route was outside the shell (`position: fixed; inset: 0`), so the
+topbar and the menu were gone. The owner wants them in place.
+- **Fix, in ng-spark** (framework behaviour belongs in the library): route data `SPARK_SHELL_FILL`
+  (`@mintplayer/ng-spark/layout/shell`). On a route that has it, at any depth, `<spark-shell>` gives `main` the class
+  `spark-main-fill`: no page padding (which zeroes the content insets with it) and no scrolling. `sparkObjectRoute`
+  takes `data` for it.
+- **Mercator:** the `d/:id` route is now among the shell's children, before `sparkRoutes()`. The editor's host takes
+  `main`'s flex column (`flex: 1 1 auto; min-height: 0`), and the legal links' footer stays off the editor's page
+  (`styles.scss`), as §5.27 had it.
+- **Checked:** the shell's spec (the class follows the route, red first) and the routes spec (`data` on both routes,
+  red first). The E2E test above also finds the topbar, the canvas inside `main.spark-main-fill`, and no footer.
 
 ## 6. Scope by stage
 

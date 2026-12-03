@@ -29,6 +29,7 @@
         "files": [
           "/icons/**",
           "/grids/**",
+          "/templates/**",
           "/**/*.(svg|cur|jpg|jpeg|png|apng|webp|avif|gif|otf|ttf|woff|woff2)"
         ]
       }

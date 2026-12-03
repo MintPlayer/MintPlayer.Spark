@@ -478,6 +478,44 @@ public class MercatorDraftingTests : MercatorBrowserTest
         await WaitForPixelsAsync(page, fitPoint, lit => lit > 0, "and the spline");
     }
 
+    [Fact]
+    public async Task A_drawing_made_with_New_opens_inside_the_shell_and_keeps_what_is_drawn()
+    {
+        var page = await SignedInPageAsync(Devices["desktop"], "new-drawing");
+        await page.GotoAsync("/query/my-drawings");
+        await RunActionAsync(page, "New");
+        await page.Locator("spark-po-form input#Name").FillAsync("Blank");
+        await page.Locator("spark-po-form button[type='submit']").ClickAsync();
+        await page.WaitForURLAsync(new Regex("/d/"), new() { Timeout = Timeout });
+
+        // It has no content yet: the viewer imports the new-drawing template into it and opens it. It failed with "The
+        // records' head is not a document" before (2026-12-03).
+        await WaitForViewerAsync(page);
+        var key = (await page.Locator("[data-drawing]").GetAttributeAsync("data-drawing"))!;
+        EntitiesOf(await IndexAsync(page, key)).Should().Be(0, "the template draws nothing");
+
+        // Inside the shell (owner, 2026-12-03): the topbar stays, and the drawing fills the main area, without the footer.
+        await Pw.Expect(page.Locator("spark-shell .spark-topbar")).ToBeVisibleAsync();
+        await Pw.Expect(page.Locator("main#spark-main.spark-main-fill [data-viewer-canvas]")).ToBeVisibleAsync();
+        await Pw.Expect(page.Locator("[data-legal-links]")).ToBeHiddenAsync();
+
+        // It is edited and saved like any drawing, and opens again with what was drawn.
+        var save = page.Locator("[data-viewer-save]");
+        await Pw.Expect(save).ToHaveAttributeAsync("data-viewer-save", "saved", new() { Timeout = Timeout });
+        await CommandAsync(page, "L");
+        await CommandAsync(page, "0,0");
+        await CommandAsync(page, "10,0");
+        await CommandAsync(page, "");
+        await Pw.Expect(page.Locator("[data-viewer-command-prompt]")).ToHaveTextAsync("›");
+        // Undo and the unsaved count come in the same message, so a "saved" after it is the line's save.
+        await Pw.Expect(page.Locator("[data-viewer-undo]")).ToBeEnabledAsync();
+        await Pw.Expect(save).ToHaveAttributeAsync("data-viewer-save", "saved", new() { Timeout = Timeout });
+        EntitiesOf(await IndexAsync(page, key)).Should().Be(1, "the line is saved");
+        await page.ReloadAsync();
+        await WaitForViewerAsync(page);
+        EntitiesOf(await IndexAsync(page, key)).Should().Be(1, "and it is still there when the drawing opens again");
+    }
+
     /// <summary>An 8-pixel square of the page around a drawing point.</summary>
     private static Clip Around(Func<double, double, (double X, double Y)> screen, double x, double y)
     {

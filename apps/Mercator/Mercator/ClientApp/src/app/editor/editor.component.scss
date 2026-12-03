@@ -1,4 +1,7 @@
+// Inside the shell (owner, 2026-12-03): the route sets SPARK_SHELL_FILL, so the shell's main area keeps no padding and
+// does not scroll, and the editor takes its flex column's space. The topbar and the menu stay.
 :host {
-  position: fixed;
-  inset: 0;
+  display: block;
+  flex: 1 1 auto;
+  min-height: 0;
 }

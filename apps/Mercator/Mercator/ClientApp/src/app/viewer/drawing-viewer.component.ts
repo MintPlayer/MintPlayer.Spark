@@ -106,6 +106,7 @@ import { SparkIconComponent } from '@mintplayer/ng-spark/icon';
 import { NotificationKind } from '@mintplayer/ng-spark/models';
 import { TranslateKeyPipe } from '@mintplayer/ng-spark/pipes';
 import { SparkLanguageService } from '@mintplayer/ng-spark/services';
+import { DrawingImportService } from '../import/drawing-import.service';
 import { openReportDialog } from '../import/report-file';
 import { CommandLineComponent, typesItself } from './command-line.component';
 import { CommandPaletteComponent, type PaletteEntry } from './command-palette.component';
@@ -519,6 +520,25 @@ export class DrawingViewerComponent {
   private readonly uploadSessions = inject(SparkUploadSessionsService);
   private readonly notifications = inject(SparkSessionNotifications);
   private readonly lang = inject(SparkLanguageService);
+  private readonly imports = inject(DrawingImportService);
+
+  /**
+   * A drawing made with New has no content yet (the worker said `empty`): imports the new-drawing template into it at
+   * `version`, through the same import as Upload, and opens it again. Our documents start bare; the template brings the
+   * standard tables and objects (`libs/mercator/cad/templates`). A refusal shows as the drawing's error; it does not
+   * loop, because an import that went through leaves the drawing with content.
+   */
+  private async startNewDrawing(version: number): Promise<void> {
+    try {
+      const response = await fetch('/templates/new-drawing.dxf');
+      if (!response.ok) throw new Error(`The new-drawing template answered ${response.status}.`);
+      await this.imports.import(this.key(), version, await response.blob());
+      this.reopenDrawing();
+    } catch (error) {
+      this.error.set(error instanceof Error ? error.message : String(error));
+      this.state.set('failed');
+    }
+  }
 
   /**
    * Starts an export (§5.43). Where the browser has `showSaveFilePicker` the file is chosen here, in the click's
@@ -2098,6 +2118,9 @@ export class DrawingViewerComponent {
       case 'exportFailed':
         this.exportProgress.set(null);
         if (!message.cancelled) this.exportError.set(message.message);
+        return;
+      case 'empty':
+        void this.startNewDrawing(message.version);
         return;
       case 'failed': {
         this.metrics.failures.push(message.message);
