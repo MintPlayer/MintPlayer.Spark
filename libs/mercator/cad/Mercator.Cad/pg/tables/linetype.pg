@@ -1,0 +1,76 @@
+// ACadSharp's LineType, LineType.Segment and LineTypeShapeFlags (Tables/LineType.cs, Tables/LineType.Segment.cs,
+// Tables/LinetypeShapeFlags.cs @4ef6c6a, MIT; see libs/mercator/cad/NOTICE.md).
+import { List } from "std.collections"
+import { ObjectType } from "../types"
+import { XY, xyZero } from "../math/points"
+import { TableEntry } from "../cadobject"
+import { TextStyle } from "./textstyle"
+import { DxfCodeValue, DxfReferenceType, DxfSubClass } from "../attributes"
+
+// What a line type segment draws besides its dash (DXF 74).
+enum LineTypeShapeFlags {
+  None = 0,
+  RotationIsAbsolute = 1,
+  Text = 2,
+  Shape = 4
+}
+
+// A dash, dot or gap of a line type, with the shape or text drawn on it.
+class LineTypeSegment {
+  [DxfCodeValue([74])]
+  var flags: LineTypeShapeFlags = LineTypeShapeFlags.None
+  // The dash length: positive a dash, negative a gap, 0 a dot (DXF 49).
+  [DxfCodeValue([49])]
+  var length: f64 = 0.0
+  // The offset of the shape or text (DXF 44, 45).
+  [DxfCodeValue([44, 45])]
+  var offset: XY = xyZero
+  // The rotation of the shape or text, in radians (DXF 50).
+  [DxfCodeValue([50], DxfReferenceType.IsAngle)]
+  var rotation: f64 = 0.0
+  // The scale of the shape or text (DXF 46).
+  [DxfCodeValue([46])]
+  var scale: f64 = 1.0
+  // The shape number, when Shape is set (DXF 75).
+  [DxfCodeValue([75])]
+  var shapeNumber: i16 = 0i16
+  // The style of the shape or text (DXF 340).
+  [DxfCodeValue([340], DxfReferenceType.Handle)]
+  var style: TextStyle? = null
+  // The text, when Text is set (DXF 9).
+  [DxfCodeValue([9])]
+  var text: string = ""
+}
+
+[DxfSubClass("AcDbLinetypeTableRecord")]
+class LineType : TableEntry {
+  // Always 'A' (DXF 72).
+  [DxfCodeValue([72])]
+  var alignment: u8 = 65u8
+  [DxfCodeValue([3])]
+  var description: string = ""
+  let segments: List<LineTypeSegment> = List<LineTypeSegment>()
+
+  constructor(name: string = "") {
+    super(name)
+  }
+
+  override fn objectType(): ObjectType => ObjectType.LTYPE
+  override fn objectName(): string => "LTYPE"
+
+  // The length of the pattern, the sum of the segments' lengths without their signs (DXF 40).
+  [DxfCodeValue([40])]
+  let patternLength: f64 => this.sumOfLengths()
+
+  private fn sumOfLengths(): f64 {
+    var total = 0.0
+    for segment in this.segments {
+      total += if segment.length < 0.0 { -segment.length } else { segment.length }
+    }
+    return total
+  }
+}
+
+let lineTypeByBlockName: string = "ByBlock"
+let lineTypeByLayerName: string = "ByLayer"
+let lineTypeContinuousName: string = "Continuous"

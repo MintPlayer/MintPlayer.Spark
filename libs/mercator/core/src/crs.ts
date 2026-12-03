@@ -124,6 +124,8 @@ export interface ProjectedCrs {
   projection: LambertConformal2SP;
   /** The proj4 definition, for the datum shift. */
   proj4: string;
+  /** The proj4 definition through NGI's grid, once it has loaded (D20, `loadBd72Grid`): BD72's CRSs only. */
+  proj4Grid?: string;
   /** Where it is valid, as geographic degrees [west, south, east, north]. */
   bounds: [number, number, number, number];
 }
@@ -144,6 +146,8 @@ export const BELGIAN_LAMBERT_72: ProjectedCrs = {
   },
   proj4:
     '+proj=lcc +lat_0=90 +lon_0=4.36748666666667 +lat_1=51.1666672333333 +lat_2=49.8333339 +x_0=150000.013 +y_0=5400088.438 +ellps=intl +towgs84=-106.8686,52.2978,-103.7239,0.3366,-0.457,1.8422,-1.2747 +units=m +no_defs',
+  proj4Grid:
+    '+proj=lcc +lat_0=90 +lon_0=4.36748666666667 +lat_1=51.1666672333333 +lat_2=49.8333339 +x_0=150000.013 +y_0=5400088.438 +ellps=intl +nadgrids=@be_ign_bd72lb72_etrs89lb08 +units=m +no_defs',
   bounds: [2.5, 49.5, 6.4, 51.51],
 };
 

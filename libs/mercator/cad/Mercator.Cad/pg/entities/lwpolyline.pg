@@ -1,0 +1,65 @@
+// ACadSharp's LwPolyline and its Vertex (Entities/LwPolyline.cs, Entities/LwPolyline.Vertex.cs @4ef6c6a, MIT; see
+// libs/mercator/cad/NOTICE.md).
+import { List } from "std.collections"
+import { ObjectType } from "../types"
+import { XY, XYZ, axisZ, xyZero } from "../math/points"
+import { Entity } from "./entity"
+import { LwPolylineFlags } from "./entityenums"
+import { DxfCodeValue, DxfReferenceType, DxfSubClass } from "../attributes"
+
+// The DXF name (ACadSharp's DxfFileToken.EntityLwPolyline).
+let lwPolylineDxfName: string = "LWPOLYLINE"
+
+// A vertex of a lightweight polyline.
+class LwPolylineVertex {
+  // The bulge of the segment that starts here: the tangent of a quarter of its included angle (DXF 42).
+  [DxfCodeValue([42], DxfReferenceType.Optional)]
+  var bulge: f64 = 0.0
+  // The curve-fit tangent direction, in radians (DXF 50).
+  [DxfCodeValue([50])]
+  var curveTangent: f64 = 0.0
+  // The width at the end of the segment that starts here (DXF 41).
+  [DxfCodeValue([41], DxfReferenceType.Optional)]
+  var endWidth: f64 = 0.0
+  [DxfCodeValue([91])]
+  var id: i32 = 0
+  // In the polyline's coordinate system (DXF 10).
+  [DxfCodeValue([10, 20])]
+  var location: XY = xyZero
+  // The width at the start of the segment that starts here (DXF 40).
+  [DxfCodeValue([40], DxfReferenceType.Optional)]
+  var startWidth: f64 = 0.0
+
+  constructor(location: XY) {
+    this.location = location
+  }
+}
+
+// A polyline in one plane, its vertices two-dimensional.
+[DxfSubClass("AcDbPolyline")]
+class LwPolyline : Entity {
+  // The width of every segment, when no vertex has its own (DXF 43).
+  [DxfCodeValue([43])]
+  var constantWidth: f64 = 0.0
+  // The Z of the plane, in the polyline's coordinate system (DXF 38).
+  [DxfCodeValue([38])]
+  var elevation: f64 = 0.0
+  [DxfCodeValue([70])]
+  var flags: LwPolylineFlags = LwPolylineFlags.Default
+  [DxfCodeValue([210, 220, 230])]
+  var normal: XYZ = axisZ
+  [DxfCodeValue([39])]
+  var thickness: f64 = 0.0
+  let vertices: List<LwPolylineVertex> = List<LwPolylineVertex>()
+
+  override fn objectType(): ObjectType => ObjectType.LWPOLYLINE
+  override fn objectName(): string => lwPolylineDxfName
+
+  var isClosed: bool {
+    get => ((i32)this.flags & (i32)LwPolylineFlags.Closed) != 0
+    set(value) {
+      let rest = (i32)this.flags & ~(i32)LwPolylineFlags.Closed
+      this.flags = (LwPolylineFlags)(if value { rest | (i32)LwPolylineFlags.Closed } else { rest })
+    }
+  }
+}

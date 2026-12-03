@@ -1,4 +1,6 @@
-import type { Entity, HatchEntity, Tables } from '@mintplayer/mercator-core';
+import {
+  CadDocument, Color, Hatch, HatchBoundaryPath, HatchPattern, HatchPolylineEdge, Line, LwPolyline, LwPolylineFlags, XYZ,
+} from '@mintplayer/mercator-cad';
 import type { GlyphAtlas } from './glyph-atlas';
 import type { GpuInfo, Renderer, View } from './renderer';
 import { buildScene, type SceneStats } from './scene';
@@ -48,7 +50,6 @@ export interface RenderBenchResult {
 
 export interface RenderBenchOptions {
   frames?: number;
-  tables?: Tables;
   background?: 'dark' | 'light';
   /** Called between phases, so a page can show progress. */
   progress?: (message: string) => void;
@@ -59,13 +60,13 @@ export interface RenderBenchOptions {
  * millimetre per pixel and back while panning, and measures every frame. Finally it checks where lines two millimetres
  * apart land at Lambert magnitudes and across a tile edge.
  */
-export async function benchRender(renderer: Renderer, atlas: GlyphAtlas, entities: readonly Entity[], options: RenderBenchOptions = {}): Promise<RenderBenchResult> {
+export async function benchRender(renderer: Renderer, atlas: GlyphAtlas, document: CadDocument, options: RenderBenchOptions = {}): Promise<RenderBenchResult> {
   const frames = options.frames ?? 300;
   const progress = options.progress ?? (() => undefined);
   const canvas = renderer.canvas;
   progress('Building the scene');
   let started = performance.now();
-  const scene = buildScene(entities, { tables: options.tables, background: options.background, glyphs: atlas });
+  const scene = buildScene(document, { background: options.background, glyphs: atlas });
   const buildMs = performance.now() - started;
   started = performance.now();
   renderer.setScene(scene);
@@ -160,7 +161,7 @@ export async function benchRender(renderer: Renderer, atlas: GlyphAtlas, entitie
   renderer.setView({ x: cx, y: cy, pixel: full });
   renderer.render();
   return {
-    entities: entities.length,
+    entities: scene.stats.entities,
     buildMs,
     uploadMs,
     scene: scene.stats,
@@ -199,11 +200,14 @@ export function precisionChecks(renderer: Renderer, atlas: GlyphAtlas): Precisio
   ];
   const checks: PrecisionCheck[] = [];
   for (const c of cases) {
-    const line = (at: number): Entity =>
-      c.vertical
-        ? { type: 'line', layer: '0', color: { aci: 7 }, a: [at, c.across - 1], b: [at, c.across + 1] }
-        : { type: 'line', layer: '0', color: { aci: 7 }, a: [c.across - 1, at], b: [c.across + 1, at] };
-    renderer.setScene(buildScene([line(c.a), line(c.b)], { glyphs: atlas }));
+    const line = (at: number): Line => {
+      const line = new Line();
+      line.color = Color.fromIndex(7);
+      line.startPoint = c.vertical ? new XYZ(at, c.across - 1, 0) : new XYZ(c.across - 1, at, 0);
+      line.endPoint = c.vertical ? new XYZ(at, c.across + 1, 0) : new XYZ(c.across + 1, at, 0);
+      return line;
+    };
+    renderer.setScene(buildScene(new CadDocument(), { glyphs: atlas }, [line(c.a), line(c.b)]));
     const middle = (c.a + c.b) / 2;
     renderer.setView(c.vertical ? { x: middle, y: c.across, pixel } : { x: c.across, y: middle, pixel });
     renderer.render();
@@ -237,17 +241,33 @@ export function precisionChecks(renderer: Renderer, atlas: GlyphAtlas): Precisio
   return checks;
 }
 
-/** Adds a hatch over every `every`th closed polyline, so the bench draws hatches too (the synthetic survey has none). */
-export function withHatches(entities: readonly Entity[], every = 10): Entity[] {
-  const out: Entity[] = [...entities];
+/**
+ * Adds a hatch over every `every`th closed polyline of the model space, so the bench draws hatches too (the synthetic
+ * survey has none): a third solid, the rest a pattern without lines of its own, drawn at the default spacing at 45°.
+ */
+export function withHatches(document: CadDocument, every = 10): CadDocument {
+  const model = document.modelSpace();
+  if (model === null) return document;
   let closed = 0;
-  for (const e of entities) {
-    if (e.type !== 'polyline' || !e.closed) continue;
+  let handle = model.entities.reduce((max, e) => Math.max(max, e.handle), 0) + 1;
+  for (const e of [...model.entities]) {
+    if (!(e instanceof LwPolyline) || (e.flags & LwPolylineFlags.Closed) === 0) continue;
     if (closed++ % every) continue;
-    const hatch: HatchEntity = { type: 'hatch', layer: e.layer, loops: [e.vertices], pattern: 'ANSI31', solid: closed % 3 === 0, scale: 1 };
-    out.push(hatch);
+    const hatch = new Hatch();
+    hatch.layer = e.layer;
+    hatch.handle = handle++;
+    hatch.owner = model;
+    const path = new HatchBoundaryPath();
+    const edge = new HatchPolylineEdge();
+    edge.isClosed = true;
+    edge.vertices = e.vertices.map((v) => new XYZ(v.location.x, v.location.y, v.bulge));
+    path.edges.push(edge);
+    hatch.paths.push(path);
+    hatch.isSolid = closed % 3 === 0;
+    if (!hatch.isSolid) hatch.pattern = new HatchPattern('ANSI31');
+    model.entities.push(hatch);
   }
-  return out;
+  return document;
 }
 
 export function percentiles(values: readonly number[]): Percentiles {

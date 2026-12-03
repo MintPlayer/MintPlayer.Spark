@@ -193,20 +193,20 @@ and must be checked before anything depends on them.
 | D2 | **Scope: everything we can offer, in one PRD, with one pull request per stage (§6).** For this app, the owner's word lifts the one-PR-per-task rule: each stage is its own PR, merged and usable on its own. | Owner, grill Q2. Rejected: 2D only in one PR; 2D plus DTM in one PR; full parity in one PR. |
 | D3 | **No `.PYT` support.** DWG and DXF are the only bridge to Pythagoras, which reads and writes both (§2.1). | Owner, grill Q3. Rejected: read-only PYT import decoded from sample files (EU law doesn't protect file formats as such, CJEU C-406/10, but it needs a licensed Pythagoras and survives no format change); full PYT read and write; asking ADW Software for the spec. |
 | D4 | **One editor per drawing; others watch live.**<ul><li>The editor holds a **lease**: a heartbeat every 30 s and expiry after 2 minutes without one. A viewer can ask to take over, and the holder gets a prompt.</li><li>Viewers receive the editor's operations over the WebSocket (§2.5) and see them live, read-only. That comes with sharing in Stage 4 (D26). The lease itself comes in Stage 2, because one user can open a drawing in two tabs or on two devices.</li><li>Edits are **per-entity operations** keyed by entity id (upsert, delete, plus table edits). That granularity is what a CRDT needs, so real-time co-editing can come later without migrating drawings.</li></ul> | Owner, grill Q4. Rejected: real-time co-editing now (a CRDT at 1M entities is a memory and sync risk, §2.4); private drawings only. |
-| D5 | **Full editing on desktop, tablet and phone; online only.**<ul><li>Pointer Events everywhere; pinch zoom and two-finger pan; long-press for the context menu.</li><li>On phones, panels are bottom sheets.</li><li>Touch gets an **offset loupe** for snapping, and the snap tolerance is in screen pixels per input type, as in Iconic D18.</li><li>Desktop keeps the AutoCAD-style command line and dynamic input. On touch, the command line becomes a tool palette with a numeric pad.</li><li>IndexedDB caches drawings so they reopen fast, but there is no offline editing.</li><li>The E2E suite has a phone and a tablet viewport.</li></ul> | Owner, grill Q5. Rejected: desktop first (my recommendation); offline editing as a PWA (it conflicts with the lease of D4). |
+| D5 | **Full editing on desktop, tablet and phone; online only.**<ul><li>Pointer Events everywhere; pinch zoom and two-finger pan; long-press for the context menu.</li><li>On phones, panels are bottom sheets.</li><li>Touch gets an **offset loupe** for snapping, and the snap tolerance is in screen pixels per input type, as in Iconic D18.</li><li>Desktop keeps the AutoCAD-style command line and dynamic input. On touch, the command line becomes a tool palette with a numeric pad.</li><li>IndexedDB caches drawings so they reopen fast, but there is no offline editing. (*Revised by D33:* the browser's private file system caches a drawing's cells and rasters, within a budget.)</li><li>The E2E suite has a phone and a tablet viewport.</li></ul> | Owner, grill Q5. Rejected: desktop first (my recommendation); offline editing as a PWA (it conflicts with the lease of D4). |
 | D6 | **The core takes any coordinate system; Belgium comes first.**<ul><li>A drawing has one horizontal CRS (any EPSG code) and an optional vertical datum.</li><li>The **Belgium pack**: Lambert 72 (EPSG:31370), Lambert 2008 (EPSG:3812), NGI's NTv2 grid, hBG18 and TAW/DNG; the GRB, Waltopo/PICC and UrbIS deliverables; Belgian WMS/WMTS sources.</li><li>The **Netherlands pack** (RD New, NAP, RDNAPTRANS) comes next (Stage 9).</li><li>Only CRSs that have a pack are guaranteed, each with test points.</li><li>The UI is in Dutch, French and English.</li></ul> | Owner, grill Q6. Rejected: Belgium only; worldwide with equal priority. |
 | D7 | **Our own engine, as framework-free TypeScript libraries.**<ul><li>**`libs/mercator/core`:** model, operations, commands and undo, geometry and COGO.</li><li>**`libs/mercator/render`:** the WebGL2 renderer.</li><li>**`libs/mercator/snap`:** spatial index, object snaps and tracking.</li><li>**`libs/mercator/formats`:** the client-side parsers.</li></ul>They are tested with vitest, and Angular is only the shell (as Iconic D11). They go to npm as `@mintplayer/mercator-*` once the API settles. Without an Angular dependency they get their own semver from 1.0.0 (CLAUDE.md, versioning). mlightcad is a reference only. **If S1 fails**, the fallback is building on mlightcad cad-viewer (MIT). | Owner, grill Q7. Rejected: building on mlightcad now (a viewer-oriented model; closed or GPL DWG parts); three.js under our own model. |
 | D8 | **Name: Mercator**, after Gerardus Mercator (1512–1594), the Flemish cartographer.<ul><li>The app is `apps/Mercator`, the RavenDB database is `Mercator`, and the ports are https 5021 and http 5022 (§2.5).</li><li>**It is always hosted at `mercator.mintplayer.com`**, so it needs no domain of its own.</li><li>"Mercator" is also a map projection (for example EPSG:3857, "WGS 84 / Pseudo-Mercator"). The CRS picker and the code must keep the app's name and the projection apart. The app never implements projections itself; PROJ does (D20).</li></ul>*Superseded:* the name Jalon (grill Q8). | Owner, after the grill (2026-11-29): "instead of "jalon" I'd rather go for "mercator" - I'll always host it under the mintplayer.com subdomain". Q8's option had noted that other Belgian companies also use the name; the owner chose it knowing that. Rejected: Jalon (the Q8 answer), Snellius, Baken. |
-| D9 | **DWG and DXF go through our own library, written in [Polyglot](https://github.com/MintPlayer/MintPlayer.Polyglot) and run in the browser.**<ul><li>The library is `libs/mercator/cad`, written in `.pg`, which Polyglot builds into TypeScript and C#.</li><li>**Import and export run in the browser**, in a Web Worker, on the TypeScript build. The server stores operations and never parses DWG or DXF. The C# build is compiled and tested for conformance, and Stage 9's batch conversion uses it.</li><li>The library is a rewrite of ACadSharp and follows its structure. ACadSharp is MIT (taken at `4ef6c6a`, 2026-11-25), and its notice is kept. **ACadSharp is no longer a dependency.**</li><li>Import keeps what Mercator doesn't model (unknown entities, xdata, proxies) as opaque records and writes them back on export.</li><li>Export offers DWG R2000, 2004, 2010, 2013 and 2018, and the DXF versions. The GRB export forces DXF 2000 (D24). DWG 2007 waits until the library can write it.</li><li>**S4's findings become requirements (§5.1):**<ul><li>Import repairs header references to a missing dimension style, text style, layer or linetype, and turns colour-book colours into true colours.</li><li>Export writes shapes and writes 2D polylines as LWPOLYLINE.</li><li>It dedupes a wipeout's closing vertex.</li><li>It explodes tables for DXF and for DWG R2000/2004, and multileaders for R2000/2004.</li><li>It writes an INSERT's attributes with group code 66 and SEQEND, and a POLYLINE's xdata on the POLYLINE: these are the two defects S4 found in ACadSharp's DXF writer.</li></ul></li><li>**Conformance:** both builds read the S4 corpus (generated and public samples) to the same model and write it back identically.</li><li>**Independent checks** of what we write:<ul><li>On CI, ezdxf audits our DXF and LibreDWG's `dwgread` reads our DWG. Each runs as a separate test tool, never linked and never shipped.</li><li>Once per stage, the owner opens a sample set in DWG TrueView and in ODA File Converter (Q23).</li></ul></li><li>**It waits for Polyglot.** The features it needs are filed as MintPlayer/MintPlayer.Polyglot#83.<ul><li>Binary data, code pages and transpile-time member enumeration block the first module.</li><li>`super.m()`, several constructors, sequence operations, a 53-bit integer and build scale follow.</li><li>Stage 1 waits for them (Q20).</li></ul></li></ul>*Superseded:* ACadSharp 3.8.35 on the server, with S4's workarounds and a DXF post-processor (Q19, Q20). | Owner, grill Q19–Q21 and Q23 (2026-11-29):<ul><li>Q19: "Write/port the entire DWG/DXF library ourself in this repoistory".</li><li>Q20: "Check if we can write the ACadSharp code in Polyglot (…) and have it transpiled to c# and typescript", then, after the check, "Polyglot first, Stage 1 waits".</li><li>Q21: browser only.</li></ul>The structure and the S4 requirements are mine. Rejected:<ul><li>an upstream issue plus post-processing;</li><li>vendoring ACadSharp's C#;</li><li>a hand port to TypeScript;</li><li>a clean-room rewrite from the specifications;</li><li>LibreDWG as a library (GPL);</li><li>netDxf (archived).</li></ul> |
+| D9 | **DWG and DXF go through our own library, written in [Polyglot](https://github.com/MintPlayer/MintPlayer.Polyglot) and run in the browser.**<ul><li>The library is `libs/mercator/cad`, written in `.pg`, which Polyglot builds into TypeScript and C#. Neither build is committed (owner, 2026-12-01: generated files are gitignored). MSBuild writes the C# into `obj/`, and the Nx target `@mintplayer/mercator-cad:generate` writes the TypeScript into `src/generated`. The library's build and tests and the Mercator app's build and serve depend on that target.</li><li>**Import and export run in the browser**, in a Web Worker, on the TypeScript build. The server stores operations and never parses DWG or DXF. The C# build is compiled and tested for conformance, and Stage 9's batch conversion uses it.</li><li>The library is a rewrite of ACadSharp and follows its structure. ACadSharp is MIT (taken at `4ef6c6a`, 2026-11-25), and its notice is kept. **ACadSharp is no longer a dependency.**</li><li>Import keeps what Mercator doesn't model (unknown entities, xdata, proxies) as opaque records and writes them back on export, into the format and version they were read from (§5.7, with the links known objects hold to them).</li><li>Export offers DWG R2000, 2004, 2010, 2013 and 2018, and the DXF versions. The GRB export forces DXF 2000 (D24). DWG 2007 waits until the library can write it.</li><li>**S4's findings become requirements (§5.1):**<ul><li>Import repairs header references to a missing dimension style, text style, layer or linetype, and turns colour-book colours into true colours. *Done (§5.6). Only ezdxf-made files need the repair; the owner chose it anyway (2026-12-02).*</li><li>~~Export writes shapes and writes 2D polylines as LWPOLYLINE.~~</li><li>~~It dedupes a wipeout's closing vertex.~~</li><li>~~It explodes tables for DXF and for DWG R2000/2004, and multileaders for R2000/2004.~~</li><li>It writes an INSERT's attributes with group code 66 and SEQEND, and a POLYLINE's xdata on the POLYLINE: these are the two defects S4 found in ACadSharp's DXF writer. *Done.*</li></ul>*Superseded (2026-12-02, mine):* the struck-out items were workarounds for ACadSharp's writers, and ours don't need them (§5.6, "S4's export findings").<ul><li>Shapes are written by default (`writeShapes` true).</li><li>polyline2d, wipeout and polyface round-trip unchanged in all seven targets.</li><li>ACAD_TABLE before R2010 is written as AutoCAD's twins hold it.</li><li>A multileader in R2000/2004 loses only its text top/bottom attachment, a format limit; exploding it would lose the entity.</li></ul></li><li>**Conformance:** both builds read the S4 corpus (generated and public samples) to the same model and write it back identically.</li><li>**Independent checks** of what we write:<ul><li>On CI, ezdxf audits our DXF and LibreDWG's `dwgread` reads our DWG. Each runs as a separate test tool, never linked and never shipped. *Done (§5.8); they found two defects of ours.*</li><li>Once per stage, the owner opens a sample set in DWG TrueView and in ODA File Converter (Q23).</li></ul></li><li>**Handles are 53-bit numbers** (`i53`), not `bigint`: `bigint` reads about 20 % slower with a 22 % higher peak heap (S13, §5.2).</li><li>**It waits for Polyglot.** The features it needs are filed as MintPlayer/MintPlayer.Polyglot#83.<ul><li>Binary data, code pages and transpile-time member enumeration block the first module.</li><li>`super.m()`, several constructors, sequence operations, a 53-bit integer and build scale follow.</li><li>Stage 1 waits for them (Q20).</li></ul></li></ul>*Superseded:* ACadSharp 3.8.35 on the server, with S4's workarounds and a DXF post-processor (Q19, Q20). | Owner, grill Q19–Q21 and Q23 (2026-11-29):<ul><li>Q19: "Write/port the entire DWG/DXF library ourself in this repoistory".</li><li>Q20: "Check if we can write the ACadSharp code in Polyglot (…) and have it transpiled to c# and typescript", then, after the check, "Polyglot first, Stage 1 waits".</li><li>Q21: browser only.</li></ul>The structure and the S4 requirements are mine, and so are the `i53` handles, from S13's measurements (§5.2). Rejected:<ul><li>an upstream issue plus post-processing;</li><li>vendoring ACadSharp's C#;</li><li>a hand port to TypeScript;</li><li>a clean-room rewrite from the specifications;</li><li>LibreDWG as a library (GPL);</li><li>netDxf (archived).</li></ul> |
 | D10 | **Units and precision.**<ul><li>The model is in **metres**, in IEEE doubles everywhere: storage, the TypeScript core and the .NET Library.</li><li>The GPU only receives Float32 **offsets from a per-tile origin**. The world-to-screen transform stays in double on the CPU, so there is no jitter at Lambert magnitudes (x ≈ 20,000–300,000 m).</li><li>Angles are stored in radians, counter-clockwise from +X. They are displayed in **gon, degrees or DMS**, as a math angle or as a surveying bearing (from north, clockwise), set per drawing.</li><li>**The default follows the regional pack:** gon with bearings from north for Belgium and the Netherlands, degrees elsewhere. Each user can set a personal default. **The unit is always shown with the value.**</li><li>Distances can show grid and ground values (scale factor) side by side.</li></ul> | Mine. S1 measures the precision. The default angle unit is the owner's, from grill Q15. That Belgian practice is gon is unverified, and S9 checks it. Rejected: gon everywhere; degrees everywhere. |
 | D11 | **The user chooses between linked and free linework.**<ul><li>**Model:** a vertex either holds its own coordinate or refers to a shared **node**. A node is a survey point (number, code, Z) or an anonymous junction.</li><li>**Linked mode (Pythagoras, the default for new drawings):** snapping to a point or to another line's vertex shares the node. Moving or recomputing the node moves every line that uses it.</li><li>**Free mode (AutoCAD):** snapping copies the coordinate.</li><li>The mode is a status-bar toggle stored per drawing. Each user also sets the default for their new drawings.</li><li>Holding Alt while snapping does the opposite of the current mode for that one point. **Detach** frees a vertex.</li><li>Switching modes never rewrites existing geometry. Two commands convert explicitly: **Connect coincident vertices** and **Detach all**.</li><li>Nodes are recomputed in dependency order, in one pass, like Iconic's derived points.</li><li>DWG/DXF export writes plain coordinates plus the node ids as `MERCATOR` xdata. Re-import restores the sharing and flags any vertex that no longer sits on its node, because another CAD edited it.</li></ul>*Superseded first proposal:* optional links to survey points only, with AutoCAD-style behaviour as the only mode. | Owner, grill Q9 (2026-11-29): "If possible, Let the user choose between both - otherwise, i would say Pythagoras is the most obvious behavior". The representation is mine. Rejected: a Pythagoras-only topology (DWG import would create a node for every vertex); AutoCAD only. |
 | D12 | **Commands, operations and undo.** A command produces a list of operations together with their inverses. Undo replays the inverses, so one command is one undoable step (Iconic D12). The same operations go to the server (D13) and to viewers (D4). | Mine |
-| D13 | **Storage.**<ul><li>Drawing metadata is a Spark persistent object.</li><li>The entities are stored in **chunks keyed by the leading hex digits of their random id**: 16, 256 or 4,096 chunks, the shallowest depth whose chunks average at most the target size. A head document per drawing holds the version, the depth and the totals. RavenDB's huge-document threshold is 5 MB (Iconic D21).</li><li>Raster images, fonts, imported originals and snapshots are attachments.</li><li>Autosave sends operations, not chunks. The server reads the head and the chunks the operations touch, merges them in memory, and writes them in one transaction with optimistic concurrency on the head. That is the version check (409). Nothing is spliced into RQL (CLAUDE.md).</li><li>**A full replace is sent gzip-compressed.** That covers `PUT .../content`, used for a new drawing and for an import (Q22).<ul><li>The server decompresses while streaming and stops past a cap on the decompressed size, derived from the 1M-entity quota.</li><li>It then merges in one transaction, as above, so an import is all or nothing.</li><li>The 100 MiB `RequestSizeLimit` (`MercatorEndpoints.cs:34`; 32 MiB for operation batches) is our own guard for the shared VPS, not a platform limit. S3 measured a 1M-entity drawing at 121 MB of JSON.</li></ul></li></ul>*Superseded by S3:*<ul><li>chunks grouped by spatial tile (a moved entity would change chunks, and the client builds its own spatial structures on load anyway);</li><li>patch scripts (a 100-entity save took 320 ms at 100k entities, and 1,000 operations exceeded RavenDB's limit of 10,000 statements per script).</li></ul> | Mine. S3 measured it (§5.1). |
+| D13 | **Storage.**<ul><li>Drawing metadata is a Spark persistent object.</li><li>The entities are stored in **chunks keyed by the leading hex digits of their random id** (*revised by D32:* of a hash of the handle, and every object with a handle is a record): 16, 256 or 4,096 chunks, the shallowest depth whose chunks average at most the target size. A head document per drawing holds the version, the depth and the totals. RavenDB's huge-document threshold is 5 MB (Iconic D21).</li><li>Raster images, fonts, imported originals and snapshots are attachments.</li><li>Autosave sends operations, not chunks. The server reads the head and the chunks the operations touch, merges them in memory, and writes them in one transaction with optimistic concurrency on the head. That is the version check (409). Nothing is spliced into RQL (CLAUDE.md).</li><li>**A full replace is sent gzip-compressed.** That covers `PUT .../content`, used for a new drawing and for an import (Q22).<ul><li>The server decompresses while streaming and stops past a cap on the decompressed size, derived from the 1M-entity quota.</li><li>It then merges in one transaction, as above, so an import is all or nothing.</li><li>The 100 MiB `RequestSizeLimit` (`MercatorEndpoints.cs:34`; 32 MiB for operation batches) is our own guard for the shared VPS, not a platform limit. S3 measured a 1M-entity drawing at 121 MB of JSON.</li></ul></li></ul>*Revised by D33 (2026-12-02):* entities are stored in spatial cells, and only the head is chunked by hash. An import is a session of many requests, no longer one gzip'd replace, so neither the decompressed cap nor the 100 MiB limit bounds a drawing. *Superseded by S3:*<ul><li>chunks grouped by spatial tile (a moved entity would change chunks, and the client builds its own spatial structures on load anyway; *reinstated for entities by D33:* a client that loads only the view needs them);</li><li>patch scripts (a 100-entity save took 320 ms at 100k entities, and 1,000 operations exceeded RavenDB's limit of 10,000 statements per script).</li></ul> | Mine. S3 measured it (§5.1). |
 | D14 | **Own API `/api/mercator`.** It holds the operations, the lease, the live WebSocket channel, import and export, attachments, snapshots and share tokens. The routes are generator endpoint classes, as `EndpointConventionsTests` requires (Iconic D25). Spark still provides accounts, antiforgery, the shell and the drawing query page. | Mine, the Iconic pattern |
 | D15 | **Accounts and sharing.**<ul><li>Own accounts plus Google, Microsoft and GitHub logins (`LocalCredentials.Full`, as Iconic D6).</li><li>Anonymous users can import, draw and export but not save. Their draft stays in **IndexedDB**, because drawings outgrow `localStorage`, and is offered for import after sign-in.</li><li>Drawings are private by default. Until Stage 4, only the owner's account can open them (D26).</li><li>**From Stage 4:** organisations (`MintPlayer.Spark.Organizations`, §2.5) share drawings with their members by role, and unlisted read-only share links are possible (Iconic D20).</li></ul> | Mine, the Iconic pattern. Organisations follow from Q4's answer, and the existing package provides them (`OrganizationRole.cs:15-21`; used by SeoTester). |
-| D16 | **Rendering.**<ul><li>**WebGL2.** Lines are instanced quads with lineweight, and linetype dashes are drawn in the shader, continuous across vertices.</li><li>Hatches are triangulated, with patterns drawn in the shader.</li><li>A Canvas2D or DOM overlay draws grips, snap glyphs, rubber bands and the loupe.</li><li>**Text:** TTF/OTF outlines come from opentype.js (MIT, as Iconic D23). SHX fonts come from our own parser.</li><li>Autodesk's SHX, LIN and PAT files are never shipped. Mercator ships its own linetypes and hatch patterns under the ISO 128 names, plus a free stroke font for SHX fallback (Hershey [U licence]). Users can load their own `.shx`, `.lin` and `.pat`.</li><li>**Measured in S1 and S7 (§5.1):**<ul><li>the world is cut into 512 m tiles with Float64 origins, and the GPU gets Float32 offsets;</li><li>arcs are drawn per radius class, so each class gets its own segment count;</li><li>instances off screen are culled in the vertex shader;</li><li>text is drawn from an SDF glyph atlas until outlines land in Stage 4;</li><li>hatches are triangulated with earcut (ISC);</li><li>from 1 m per pixel, each tile is drawn as a raster made at that zoom level (an impostor). The rasters are made within a budget of 80,000 instances a frame. Until a tile's raster exists, its nearest level stands in. A ring around the view is prefetched, and the cache is an LRU of 96 MB.</li></ul></li><li>**Point symbols have one fixed size on screen**, 0.25rem by default and set per point style (Q24).<ul><li>A plot prints them at one fixed paper size, whatever the scale.</li><li>Custom-drawn point styles scale the same way.</li><li>A dense drawing therefore reads as dense at overview: the 1M lab drawing's 200k points still cover the view about twice. AutoCAD behaves the same with a screen-relative PDSIZE.</li></ul></li><li>**Frame budget (Q25):**<ul><li>Stage 1's exit criterion is p95 ≤ 16.7 ms at every zoom, for a 100k-entity drawing on desktop.</li><li>1M entities stays best-effort.</li><li>Building the overview rasters in a worker (OffscreenCanvas) comes in Stage 5, before GRB import makes big drawings common.</li></ul></li></ul> | Mine, from §2.4. S1 and S7 measured it (§5.1). Point size: the owner, grill Q24: "always a fixed size (eg 0.25rem) - printing should also result in a fixed size, no matter the scale. Note that we can have custom-drawn point styles, so these should also scale the same way". The frame gate: grill Q25. WebGPU rejected for now: mobile support is uneven [U]. |
+| D16 | **Rendering.**<ul><li>**WebGL2.** Lines are instanced quads with lineweight, and linetype dashes are drawn in the shader, continuous across vertices.</li><li>Hatches are triangulated, with patterns drawn in the shader.</li><li>A Canvas2D or DOM overlay draws grips, snap glyphs, rubber bands and the loupe.</li><li>**Text:** TTF/OTF outlines come from opentype.js (MIT, as Iconic D23). SHX fonts come from our own parser.</li><li>Autodesk's SHX, LIN and PAT files are never shipped. Mercator ships its own linetypes and hatch patterns under the ISO 128 names, plus a free stroke font for SHX fallback (Hershey [U licence]). Users can load their own `.shx`, `.lin` and `.pat`.</li><li>**Measured in S1 and S7 (§5.1):**<ul><li>the world is cut into 512 m tiles with Float64 origins, and the GPU gets Float32 offsets;</li><li>arcs are drawn per radius class, so each class gets its own segment count;</li><li>instances off screen are culled in the vertex shader;</li><li>text is drawn from an SDF glyph atlas until outlines land in Stage 4;</li><li>hatches are triangulated with earcut (ISC);</li><li>from 1 m per pixel, each tile is drawn as a raster made at that zoom level (an impostor). The rasters are made within a budget of 80,000 instances a frame. Until a tile's raster exists, its nearest level stands in. A ring around the view is prefetched, and the cache is an LRU of 96 MB.</li></ul></li><li>**Point symbols have one fixed size on screen**, 0.25rem by default and set per point style (Q24).<ul><li>A plot prints them at one fixed paper size, whatever the scale.</li><li>Custom-drawn point styles scale the same way.</li><li>A dense drawing therefore reads as dense at overview: the 1M lab drawing's 200k points still cover the view about twice. AutoCAD behaves the same with a screen-relative PDSIZE.</li><li><em>Added 2026-12-03 (mine, §5.18):</em> until Stage 3's point styles, a POINT shows the drawing's own `$PDMODE` symbol, and `$PDSIZE` is not used.</li></ul></li><li>**Frame budget (Q25):**<ul><li>Stage 1's exit criterion is p95 ≤ 16.7 ms at every zoom, for a 100k-entity drawing on desktop.</li><li>1M entities stays best-effort.</li><li>Building the overview rasters in a worker (OffscreenCanvas) comes in Stage 5, before GRB import makes big drawings common.</li></ul>*Revised by D33 (2026-12-02):* the gate holds at any size, since a frame draws at most T entities per tile in view. The overview rasters are stored, and the browser draws them in a worker in Stage 1: at import, and after a save.</li></ul> | Mine, from §2.4. S1 and S7 measured it (§5.1). Point size: the owner, grill Q24: "always a fixed size (eg 0.25rem) - printing should also result in a fixed size, no matter the scale. Note that we can have custom-drawn point styles, so these should also scale the same way". The frame gate: grill Q25. WebGPU rejected for now: mobile support is uneven [U]. |
 | D17 | **Geometry kernel.** We write our own arc-aware geometry in `libs/mercator/core`: lines, arcs, bulge polylines, ellipses and splines, with robust predicates. It covers intersection, offset, trim, extend, fillet, chamfer, tangent constructions and area. **Clipper2** (BSL-1.0) handles area booleans and hatch islands, at an integer scale of 0.1 mm. | Mine. S8 decides where our code ends and Clipper2 begins. Rejected: opencascade.js (LGPL); JSTS (EPL/EDL [U]); turf (GIS-oriented, no arcs). |
-| D18 | **Spatial index.** One static index over the whole drawing (flatbush 4.9, ISC), with Float32 boxes padded by 1.6 cm, plus a dynamic overlay for the entities edited this session, folded in when idle. **Snapping stays on the main thread**: S2 measured p95 0.4 ms at 1M entities (§5.1). | Mine. S2 measured it. *Superseded:* one index per chunk, because S3's chunks are not spatial. |
+| D18 | **Spatial index.** One static index over the whole drawing (flatbush 4.9, ISC), with Float32 boxes padded by 1.6 cm, plus a dynamic overlay for the entities edited this session, folded in when idle. **Snapping stays on the main thread**: S2 measured p95 0.4 ms at 1M entities (§5.1). | Mine. S2 measured it. *Superseded:* one index per chunk, because S3's chunks are not spatial. *Revised by D33 (2026-12-02):* one index per loaded cell, since cells are spatial and the whole drawing is no longer loaded. Snapping works where the view shows vectors. |
 | D19 | **Parametric constraints use `@mintplayer/constraint-solver`** (§2.5). Each group is solved in local coordinates around its centroid, so numerics stay well conditioned at Lambert magnitudes. | Mine. S11 confirms the scale. Depends on #699. |
 | D20 | **Coordinate transformations happen in the browser.**<ul><li>proj4js (MIT) and geotiff.js (MIT) apply the pack's grids: NGI's `be_ign_bd72lb72_etrs89lb08.tif` (767 KB) and `be_ign_hBG18.tif` (204 KB).<ul><li>The build downloads the grids from `cdn.proj.org` and checks a pinned SHA-256 for each (Q27).</li><li>The app serves them itself and loads them on first use.</li><li>Both grids are CC BY 4.0, so an About page credits NGI ("(c)2014-2016 Grid created by Nicolas SIMON") and hBG18 (Slobbe et al. 2018, doi:10.5880/isg.2018.003).</li></ul></li><li>Re-projecting a drawing is an editor command that produces operations (D12), so the server needs no PROJ.</li><li>A CRS outside the packs uses proj4js's definition without a grid. The UI marks it as unverified (D6).</li></ul>*Superseded by S6:* PROJ through SharpProj on the server (its native binaries are Windows-only, and the image is Linux). Proj4js's seven-parameter path alone is 11–30 cm from NGI's grid. | Mine, from §2.3. S6 measured it (§5.1). |
 | D21 | **Plotting.**<ul><li>Layouts with viewports, sheet sizes A4–A0 and custom sizes, and plot style tables (pen widths and colours, as CTB/STB).</li><li>Title blocks with fields, a north arrow, a scale bar and a legend.</li><li>A vector PDF is generated **in the browser** from the same display list as the screen.</li></ul> | Mine. Stage 3 picks the PDF writer (pdf-lib, MIT [U], or our own). |
@@ -214,12 +214,15 @@ and must be checked before anything depends on them.
 | D23 | **GIS formats on the server.** NetTopologySuite (BSD-3 [U]) and its Shapefile and GeoPackage readers and writers handle those formats; GeoJSON and GML are parsed in the browser. Attributes become entity data fields (§3). | Mine |
 | D24 | **The GRB as-built export comes with its validator.**<ul><li>A GRB-basis 3.0.0 template sets the layers and blocks.</li><li>The validator applies the published rules before the upload (§2.2): `AC1015`, 4 decimals, the layer list, closed `GRZ3`/`KNW`, no bulges on `WEGSEGMENT2`, block points except `ZPT`, snapping and no crossings, and `GRB_achtergrond`.</li><li>Errors show on the drawing and as a list, so the surveyor fixes them before Digitaal Vlaanderen's control does.</li></ul> | Mine, from §2.2 |
 | D25 | **Each stage PR is built in milestones.** Every milestone ends type-checked and demoable. The tests run once, at the end of the stage (global rule 6). Mercator gets an E2E host from Stage 1, unlike Iconic. | Mine, global rules |
-| D26 | **Public from Stage 1.**<ul><li>The first deploy is the viewer, with open sign-up, on the VPS beside the other apps, through the Iconic/mintplayer.com pipeline.</li><li>**Until sharing lands in Stage 4, a drawing is visible only to the account that owns it.**</li><li>Live from the first deploy: a privacy policy (uploaded drawings carry personal data such as parcel owners' names), terms with a liability disclaimer, and deletion of an account together with all its drawings.</li><li>When Mercator deploys, CLAUDE.md gets an entry marking it as production.</li></ul> | Owner, grill Q11 (2026-11-29): "public from stage 1 - drawings are private by default and only accessible from the owner login. In a later stage we can implement sharing". Placing sharing in Stage 4 is mine. Rejected: a closed beta until Stage 3 (Spark has no invite-only sign-up, §2.5); no deploy until Stage 3. |
+| D26 | **Public from Stage 1.**<ul><li>The first deploy is the viewer, with open sign-up, on the VPS beside the other apps, through the Iconic/mintplayer.com pipeline.</li><li>**Until sharing lands in Stage 4, a drawing is visible only to the account that owns it.** (*Revised 2026-12-02, owner:* the owner is the drawing's CreatedBy, which History stamps; there is no OwnerId. Spark's New makes a drawing on the list. Past D29's quota, DrawingActions.OnDisableActionsAsync withholds New and says why above the list (Spark #735), and a create is refused with 403. Plan log, "New on the drawing list" and "the quota as withheld New plus a notification".)</li><li>Live from the first deploy: a privacy policy (uploaded drawings carry personal data such as parcel owners' names), terms with a liability disclaimer, and deletion of an account together with all its drawings.</li><li>When Mercator deploys, CLAUDE.md gets an entry marking it as production.</li></ul> | Owner, grill Q11 (2026-11-29): "public from stage 1 - drawings are private by default and only accessible from the owner login. In a later stage we can implement sharing". Placing sharing in Stage 4 is mine. Rejected: a closed beta until Stage 3 (Spark has no invite-only sign-up, §2.5); no deploy until Stage 3. |
 | D27 | **Scripting (Stage 9).** A TypeScript/JavaScript API over commands and the model runs in a sandboxed Worker with no network access, plus a macro recorder that records commands. AutoLISP and VBA compatibility are not offered. | Mine |
-| D29 | **Quotas start small, enforced on the server.**<ul><li>500 MB of storage per user and 100 drawings.</li><li>1M entities per drawing, the S1 target.</li><li>100 MB per upload.</li><li>A server-wide guard refuses uploads and new drawings while free disk is below 20 %.</li><li>The editor shows usage live. A save over a limit fails with a clear message, and the work stays in the editor and in IndexedDB (as Iconic D21).</li><li>Point-cloud storage is decided at S10.</li></ul>Raising a quota later is painless; lowering one strands users who are already over it. | Owner, grill Q12 (2026-11-29). The basis is mine: the VPS disk has filled up before, and rescaling the VPS loses its grandfathered rate. ~150 bytes per entity is an estimate that S3 measures. Rejected: 1 GB / 2M entities / 200 MB (my first proposal); 5 GB / 5M entities (needs more disk, which costs money, D1). |
+| D29 | **Quotas start small, enforced on the server.**<ul><li>500 MB of storage per user and 100 drawings.</li><li>~~1M entities per drawing, the S1 target.~~</li><li>~~100 MB per upload.~~</li><li>*Revised by D33 (2026-12-02, owner, Q30):* no limit applies to one drawing, and the two above are gone. Storage counts what is stored, compressed: the gzip'd head and cells, and the rasters. At §5.9's 23–31 B gzip'd per entity, 500 MB holds about 15M entities before rasters, so a user's largest drawing is bounded only by their whole quota.</li><li>A server-wide guard refuses uploads and new drawings while free disk is below 20 %.</li><li>The editor shows usage live. A save over a limit fails with a clear message, and the work stays in the editor and in IndexedDB (as Iconic D21).</li><li>Point-cloud storage is decided at S10.</li></ul>Raising a quota later is painless; lowering one strands users who are already over it. | Owner, grill Q12 (2026-11-29). The basis is mine: the VPS disk has filled up before, and rescaling the VPS loses its grandfathered rate. ~150 bytes per entity is an estimate that S3 measures. Rejected: 1 GB / 2M entities / 200 MB (my first proposal); 5 GB / 5M entities (needs more disk, which costs money, D1). |
 | D30 | **One command registry with three views.**<ul><li>Every tool is one command. It has an English id, AutoCAD-compatible aliases (`L`, `PL`, `TR`, `O`, …) and names in NL, FR and EN.</li><li>The registry is shown three ways: a toolbar grouped by task (draw, modify, survey, annotate, …); the command line with aliases and dynamic input; and a searchable command palette (Ctrl+K) that matches the localized names too.</li><li>On touch, the palette and tool sheets stand in for the command line (D5).</li><li>Both selection orders work: command then objects, or objects then command.</li><li>Mercator has its own visual design. The aliases are a functional convention other CADs share; the look of AutoCAD or Pythagoras is not copied.</li></ul> | Owner, grill Q14 (2026-11-29). Rejected: AutoCAD-style only (Pythagoras users would have to learn typed commands); toolbar only (AutoCAD users lose speed). |
 | D28 | **What overlaps with Iconic becomes its own piece of work: "Editor blocks" (SC), with its own PR (§6).**<ul><li>**It branches from master and is written anew** (Q16, Q17). #699 is not merged, so the reference is Iconic's code on `feat/iconic`: `ProjectService.cs:287-563` and `editor-canvas.component.ts`.</li><li>**It holds all of the overlap** (Q18), and Mercator uses each piece in the stage that needs it.<ul><li>Server: attachments with magic-byte checks, quotas, snapshots, share tokens with Remix, report and takedown.</li><li>Client: the pointer path, pinch, pan, long press and the loupe.</li></ul></li><li>**#699 adopts SC** after SC merges. It rebases onto master and replaces its own copies, with no change in behaviour: `Iconic.Tests/ProjectServiceTests.cs` and its route snapshot stay as they are.</li><li>**Stage 0 rebases onto SC.** After SC merges, `feat/mercator-stage-0` is rebased onto master, which needs a force-push and the owner's word. Its own quota code then switches to SC's.</li></ul>**Only what both apps need in the same shape goes in.** The app supplies what is specific to it through an interface: the snapshot content, the copy for Remix, and the drawing into the loupe. Scene saving and the engine stay in each app (§2.5).<br>*Superseded:* starting once #699 merges, and moving Iconic's code out of it. | Owner, 2026-11-29: "If you find a large overlap between the not-yet-implemented iconic and mercator, you can split off all that work into a seperate piece of work". Then grill Q16: "First create a new pull-request from the master branch, containing the shared code (SC). Then I want to rebase the current branch onto that work (SC), after it (SC) got merged into master". Q17 and Q18 followed. The extent is mine, measured in §2.5. Rejected:<ul><li>copying the code into Mercator (two copies of security-relevant checks: magic bytes, share tokens, takedown);</li><li>sharing the engine too (different scale and model, §2.5);</li><li>stacking SC on `feat/iconic`;</li><li>waiting for #699.</li></ul> |
-| D31 | **The lab pages (`/lab/render`, `/lab/snap`) exist in dev builds only.**<ul><li>Production leaves their routes out.</li><li>Phone measurements run against the dev host, reached from the phone over the LAN or through a tunnel.</li><li>S13 runs there too.</li></ul> | Owner, grill Q26 (2026-11-29). Rejected: production behind the admin role (my recommendation); public; deleting them after Stage 1. |
+| D31 | **The lab pages (`/lab/render`, `/lab/snap`) exist in dev builds only.**<ul><li>Production leaves their routes out. *Built 2026-12-03 (§5.20):* every `/lab/*` route, by a file replacement, and the production build compiles only what `main.ts` reaches, with a test on the built scripts.</li><li>Phone measurements run against the dev host, reached from the phone over the LAN or through a tunnel.</li><li>S13 runs there too.</li></ul> | Owner, grill Q26 (2026-11-29). Rejected: production behind the admin role (my recommendation); public; deleting them after Stage 1. |
+| D32 | **Mercator's model is the CAD library's model, and the Mercator format is its records.**<ul><li>**The editor holds the library's `CadDocument`** (its TypeScript build): every entity, table entry, block and object the library reads, typed. What the library doesn't model stays an opaque record with its source format and version (§5.7). Render, snaps, measuring and editing work on the library's classes. `libs/mercator/core` keeps what isn't CAD (CRS, angles, geometry, transforms); its hand-written `model.ts`, `ops.ts` and `synthetic.ts` go, and so do whatever depends on them.</li><li>**Records.** Every object with a handle is one JSON record: its type, its handle and its members. A reference to another object is stored as that object's handle. The document's header and version go in the head document.<ul><li>`libs/mercator/cad` writes and reads the records by reflection over its generated classes. Every member is therefore kept, with no per-type code, and a member added to the library is stored at once.</li><li>This code is TypeScript only: the server never parses records, and the C# build serves the conformance tests and file conversion.</li></ul></li><li>**Schema.** The head document records a schema number.<ul><li>A golden lists every type's stored members, so a change to the library's members fails a test until the golden is regenerated.</li><li>A rename or removal comes with a migration that upgrades older records on load.</li></ul></li><li>**Ids are handles.** An object's stable id (§3) is its handle: unique per drawing and kept by DWG and DXF. A new object takes the next handle from the header's HANDSEED, which is safe under the edit lease (D4). The server chunks records by the leading hex digits of a hash of the handle, so the spread stays as even as D13's random ids, and it never needs to know the types.</li><li>**Import** reads a file into a `CadDocument` in a Web Worker and uploads its records as one gzip'd replace (D13). **Export** writes the `CadDocument` with the library's writers, and an export into the source format and version keeps the opaque records (D9).</li><li>*Revised by D33 (2026-12-02):* the editor holds the head and the loaded cells, not every entity. Import and export stream, and the hash chunks hold the head only. A block record's entity list isn't stored: each entity carries its owner and an order key. A reference that can lead out of its cell carries its target's type. The record quota is gone.</li><li>**Proof:** the twins, the S4 corpus and the real-survey corpus go from document to records to document. The DWG and DXF files written from both must be byte-identical.</li><li>**As built (§5.9):** the proof passes on all of them. An object without a handle (some sub-objects have none in the formats) is stored in place, inside the one object that holds it. The chunk hash is FNV-1a with MurmurHash3's finalizer, and the quota counts records.</li></ul> | Owner, 2026-12-02: "Mercator's model needs to be modified/adjusted so that it can hold all relevant information. You don't need to look after backward compatibility." Asked about its shape: "you don't need to look after any form of compatibility whatsoever. Everything can be done from scratch, as long as it's done properly and doesn't choke us in the future on incompatibilities." The shape is mine. Rejected:<ul><li>keeping the original file with each entity's handle (my first recommendation): it doubles storage, and the model still couldn't hold an edit to what it doesn't model;</li><li>opaque DXF groups beside the hand-written model: DWG-only data is lost, and there are two models;</li><li>growing `model.ts` by hand: a second model of some 40 entity types, kept in step with the library forever, with two mappings per type;</li><li>the DXF group stream as the record format: DXF refers to a layer or style by name, so renaming one would rewrite every entity that uses it;</li><li>a per-type JSON serializer in `.pg`: a third writer/reader pair the size of the DXF one, for a C# parity that nothing needs.</li></ul> |
+| D33 | **Drawings of any size: no drawing is capped, and memory follows the view, not the drawing.**<ul><li>**Nothing caps a drawing:** not its entities, its records, its file size or any one part of it. What stays is per user (D29: drawings, and storage counted compressed), the server's free-disk guard, and per-request sizes, which a large drawing spreads over more requests.</li><li>**Memory is bounded by the view:** in the browser for import, opening, viewing, editing and export, on desktop and on a phone, and on the server for every request. The time to a drawing's first frame doesn't grow with its size. Import and export grow linearly.</li><li>**Cells.** The entities of each block record (model space, each layout, each block definition) live in the cells of a loose quadtree over a fixed grid in drawing units.<ul><li>A node at level ℓ covers 2^ℓ units from a multiple of 2^ℓ, so a cell's key needs no extents and an import knows it at once.</li><li>An entity sits in the deepest node whose bounds, grown by half the node on each side, hold its box. A node splits past C = 4,096 entities or 2 MB of records (S15, §5.11).</li><li>A block whose records fit in 64 KB has no tree: small blocks are packed, in definition order, into pack cells of up to 1 MB (S15).</li><li>What an entity owns goes with it: its extension dictionary and what that holds, an INSERT's attributes, a POLYLINE's vertices, an IMAGE's reactor.</li><li>Everything else is the **head**: the header, classes, tables, block records, layouts, dictionaries and styles. It is chunked by the handle's hash (D32) and loaded whole. S15 measures how much of it is per entity (a dimension's anonymous block, say).</li><li>A block record no longer lists its entities. Each entity carries its owner and an order key, and a load rebuilds each list from what is loaded, in order. <em>Added 2026-12-02 (mine, from the corpus, §5.15):</em> a block record's draw order likewise; each entity it names carries its sorter.</li><li>A reference that can lead out of the head and the cell carries its target's type, `{ $h, $t }`. A partial document then holds a typed stub, filled in place when its cell loads.</li><li>A cell is stored gzip'd, as an attachment of its own document, with a version. An index lists the nodes with their counts, boxes and versions.</li></ul></li><li>**Rasters.** A node whose subtree draws more than T primitives (S16) has a stored raster of it, 256 px square. The browser draws it with the renderer itself (D16), in a worker on an OffscreenCanvas.<ul><li>A raster is two images: colour with coverage, and each pixel's layer with a ByLayer flag. The shader hides a layer that is off or frozen and recolours a ByLayer pixel, so the layers panel works on rasters too.</li><li>Only the topmost layer survives in a pixel: a hidden line leaves a one-pixel gap where it crossed a shown one.</li><li>A raster over at most R primitives is drawn from the vectors, and a bigger one is its four children's, scaled down: each 2×2 block's four pixels laid over each other, so a line keeps its one pixel. A point symbol comes out at half its size.</li><li>A cell is drawn into every square it comes within a few pixels of, so a point symbol on a seam shows on both sides.</li><li>Counts are primitives, what a frame draws: segments, arcs, points, glyphs and fill vertices. The import counts them in the walk that takes each entity's box, and an INSERT adds its block's. <em>Amended 2026-12-02 (mine, S16 measured, §5.16):</em> counted in entities, the corpus's DWG drew 18.1 primitives per entity and its DXF 1.0.</li><li>Stored as lossless WebP, or PNG where the browser writes no WebP: the colour unpremultiplied, back within one level; the layer image exact.</li><li>The import draws them all. After a save, the editor redraws those over what changed, and their ancestors.</li></ul></li><li>**Viewing.** The tiles of a view come from the level whose raster pixel matches the screen's.<ul><li>A tile over more than T entities shows its raster, and any other its vectors, loaded from the cells that reach it. A frame draws at most T entities per tile in view, whatever the drawing's size.</li><li>Snapping, picking and editing work on the loaded cells. The editor holds a partial `CadDocument`: the head and the loaded cells (D32 revised).</li><li>The cache (D5) holds cells and rasters by key and version, within a budget, in the browser's private file system (OPFS).</li></ul></li><li>**The import streams** (D13 and D32 revised).<ul><li>The worker reads the file in slices (`FileReaderSync` on `Blob.slice`): a DXF front to back, a DWG through its object map. The library's readers take a slice source, and their positions are 53-bit, so a file can pass 2 GiB.</li><li>The head is built in memory. Entities are encoded as they are read, with their boxes, into a spool in OPFS. The tree is built from the spool, then the rasters from the cells, and then everything is uploaded.</li><li>The import reads in two passes (§5.13). The head pass builds everything but the entities: a DXF's are passed over, and a DWG's are read and let go. Each entity is noted by class and handle, in 5 bytes. The entities pass then builds each entity against the head, encodes it with what it owns, and lets it go. A reference to another entity is a typed stub. An object that names an entity as its owner belongs to the entity's stub until the entity is built. <em>Revised 2026-12-02 (mine, from S14):</em> this replaces stubs for objects read later plus a table of 4 bytes per handle. The DXF's OBJECTS section comes after its entities, so one pass would have built entities against a head without its objects.</li><li>The upload is a session: the head, the index, each cell and each raster in its own request, retried on failure. A commit then swaps the content in one step. The server stores each part as it arrives and holds no import in memory.</li></ul></li><li>**Export streams too** (Stage 2): the writers take the head and then the cells one at a time, and a DWG's handle map grows by 8 bytes per object. How the draw order crosses cells is decided there.</li></ul> | Owner, 2026-12-02. The import gate (§5.10) refused a real 818 MB survey DXF, 6.85M entities, at D29's 1M. The owner: "drawing size should actually not become a hard-limit for us. Isn't there a way to resolve this problem?", "and open drawings no matter what size they are?", then "the user should be able to upload and view large drawings too. the rendered data can be rasterized to only render the data that's actually on the viewport. But capping the drawing size is a no-go". Asked, the owner chose out-of-core over the whole document in memory (Q29) and compressed storage with no cap per drawing (Q30). The shape is mine; S14–S17 measure it. Rejected:<ul><li>raising the caps (V8 gives a worker at most 4 GB of heap [U], and the 818 MB DXF peaked at 2.7 GB; a phone holds far less);</li><li>rasters made on the server (a second renderer, in .NET, kept in step with the browser's);</li><li>large files parsed on the server by the C# build (D9 keeps DWG and DXF out of the server, and its memory would grow with the file);</li><li>vector tiles simplified per level (every entity type needs its own simplification, and a dense area still overflows the frame);</li><li>the handle-hash chunks for entities too (a view would read every chunk).</li></ul> |
+| D34 | **Uploads go through Spark's upload sessions, and every long step reports its progress.**<ul><li>**The generic half of D33's upload session is Spark's**, not Mercator's. `MintPlayer.Spark.Files` gets upload sessions as an opt-in feature (`spark.AddUploadSessions(…)`), and `@mintplayer/ng-spark/files` gets their client. Registering sessions doesn't bring in the file attributes' scanner requirement.</li><li>**The library** owns the session: it is bound to its user and to a kind, which names the app's handler. Its parts arrive in multipart batches, each part streamed to the handler; then come a commit or an abort. A sweeper aborts an idle session through the handler, and every request has a size limit.</li><li>**The client** batches the parts up to a target size and sends a few batches at once. It retries a batch that failed or was throttled (`429`, `Retry-After`), since a part is idempotent, and it reports the bytes and parts sent.</li><li>**The app implements a handler:** what a part is and what the commit does. For Mercator, a part is a cell or a batch of head chunks, and the commit is D33's swap to the new generation.</li><li>**Progress:** an import reports each phase as it goes. These are reading (the file's bytes, both passes), the cells (entries placed), the upload (bytes sent) and the commit. A progress model and a component that shows the phases are in `@mintplayer/ng-spark/files`, so any long upload shows its phases the same way. S17's loading of cells reports through the same model.</li></ul> | Owner, 2026-12-02: "Can we also include progress-reporting into the plan? Try to ship as much generic code as possible into the libraries (Spark core or a new file-uploads specific library)". Asked where the sessions go, the owner chose to extend `MintPlayer.Spark.Files` over a new package or Spark's core. It already is the file-uploads library: prepare, send and commit, magic-byte sniffing, the stores, and the client's upload progress. |
 
 ## 5. Spikes
 
@@ -241,6 +244,10 @@ code stays as benchmarks in the library that owns it.
 | S11 | Stage 3 | **Constraints at CAD scale** (D19) | Does `@mintplayer/constraint-solver` hold 2,000 constraints in one group, in metres, at Lambert magnitudes? | Drag frames within 16 ms at p95 on desktop, and no drift at the mm level |
 | S12 | Before Stage 6 | **Terrain model** | A constrained Delaunay triangulation with breaklines and boundaries (cdt2d [U licence] or our own); contours from 1M points. | A TIN of 1M points with 10k breaklines built in under 10 s in a worker, and contours match a reference |
 | **S13** | Stage 1, first | **Our DWG reader on a phone** (D9) | Does the TypeScript build of the `.pg` library read a 1M-entity DWG in a Web Worker on a mid-range phone? Measure parse time and peak memory, with handles as `bigint` and as a 53-bit number (Polyglot#83, item 7). Run on the dev host's lab (D31). | <ul><li>Both numbers recorded on desktop and on a phone.</li><li>A 1M-entity drawing opens on the phone without running out of memory.</li></ul>**No-go:** revisit Q21, a server fallback on the C# build. |
+| **S14** | Stage 1 | **Streaming import** (D33) | Do the readers, fed slices, read the corpus's largest DXF (818 MB, 6.85M entities) and S13's 1M-entity DWG into cells in OPFS within a fixed heap? | <ul><li>The worker's heap peaks under 512 MB for both, measured as S13 did, against 2.7 GB and 1.25 GB today (§5.10).</li><li>Neither takes longer than today's read plus encoding.</li><li>A phone imports the 1M DWG (owner step).</li></ul> |
+| **S15** | Stage 1 | **Cells on the corpus** (D33) | What C keeps cells small and few? How deep does the tree go, and how many entities sit above the leaves? How big is the head, and how much of it is per entity? How many references cross cells? | C chosen, and the tree, the head and the crossing references measured on the corpus's large drawings. |
+| **S16** | Stage 1 | **Rasters** (D33, D16) | How long does the browser take to draw the rasters of a 6.85M-entity drawing, and how many bytes do they take? Which T and R? Does a raster at the switch zoom match the vectors? | T and R chosen. Count, time and bytes recorded. A synthetic drawing's raster and vectors compared side by side at the switch zoom. |
+| **S17** | Stage 1 | **Opening at any size** (D33) | How soon does the 6.85M-entity drawing show its first frame, cold and from the cache? Does panning and zooming across rasters and vectors hold D16's gate? | <ul><li>A first frame within 2 s on desktop, cold.</li><li>p95 ≤ 16.7 ms while panning and zooming over the whole drawing.</li></ul> |
 
 ### 5.1 Results (Stage 0, 2026-11-29)
 
@@ -319,7 +326,10 @@ run with `MERCATOR_BENCH=1`.
 **S4, ACadSharp fidelity: go, with the workarounds in D9.**
 - **Samples:** `spikes/s4/generate.py` (ezdxf 1.4.3) writes 42 DXF samples, covering every entity type, table and object
   that ezdxf writes. They sit at Lambert 72 magnitudes and carry xdata and an extension dictionary each. The output is
-  `Mercator.Tests/Acad/s4-samples.zip` (195 KB), and ezdxf's audit passes on every sample.
+  `Mercator.Tests/Acad/s4-samples.zip` (195 KB; since Stage 1's conformance batch, `libs/mercator/cad/conformance/`),
+  and ezdxf's audit passes on every sample.
+- *Since Stage 1 (§5.6, "Conformance"):* `AcadRoundTripTests` runs on our library's C# build, ACadSharp's package
+  reference is gone, and the golden below is our library's. The rest of this section is the spike's record.
 - **Round trip:** `AcadRoundTripTests` uses ACadSharp 3.8.35. It writes each sample as DWG R2000, 2004, 2007, 2010, 2013
   and 2018 and as DXF R2000 and 2018, reads it back, and compares every entity, table entry and object property by
   property (`CadFingerprint.cs`). The coverage table is a golden (`RoundTripCoverage.golden.txt`), so an ACadSharp
@@ -374,14 +384,3874 @@ run with `MERCATOR_BENCH=1`.
   - hatch patterns;
   - the side-by-side with DWG TrueView (owner step, §9).
 
-## 6. Scope by stage
+### 5.2 Results (Stage 1, 2026-11-30)
+
+**S13, our DWG reader on a large drawing: go on desktop; the phone is an owner step (§9). Handles are 53-bit numbers.**
+- **Drawing:** `Mercator.Tests/Acad/S13Drawing.cs` writes S1's mix, without hatches, with ACadSharp. Points are
+  inserts of a block with three attributes. The R2018 file is 86.4 MB, and the R2004 file 85.0 MB. Our reader finds
+  1,000,004 entities (the million, plus the point block's circle and three attribute definitions) and reports no errors.
+- **Machine:** the owner's desktop (i7-11370H, 40 GB). The browser runs are Chromium 158 under Playwright, in a Web
+  Worker (`/lab/dwg`'s logic on a static page). The Node runs are Node 24.15, via `spikes/s13/bench.mjs`.
+- **Measured on the R2018 file:**
+
+  | | 53-bit handles (`i53`) | `bigint` handles (`i64`) |
+  |---|---|---|
+  | Read, Chrome worker | 11.1–13.4 s (5 runs) | 14.5 s (1 run) |
+  | Worker heap peak, Chrome | 761 MB used, 806 MB reserved | 932 MB used, 975 MB reserved |
+  | Heap the document holds after a GC, Chrome | 479 MB | 506 MB |
+  | Read, Node | 12.9 / 15.3 / 14.0 s | 16.0 / 16.7 / 17.9 s |
+  | Smallest heap a read fits in, Node | 1,277 MB | 1,450 MB |
+  | Peak RSS, Node | 2,897 MB | 3,067 MB |
+
+  - The Chrome heap comes from DevTools (`Runtime.getHeapUsage` on the worker, sampled every 200 ms). A Chrome worker
+    has no `performance.memory`.
+  - Node's heap is larger than Chrome's because Node has no pointer compression.
+  - The 86 MB file sits outside the JS heap, in the transferred `ArrayBuffer`.
+- **Handles: `i53`, not `bigint` (Polyglot#83, item 7).**
+  - With `bigint`, the read is about 20 % slower, and the peak heap is 22 % higher in Chrome and 14 % higher in Node.
+  - AutoCAD hands out handles in sequence from the header's `HANDSEED`, so no real drawing comes near 2^53.
+  - `i53` is range-checked, so a handle past 2^53 fails the read instead of aliasing two objects.
+  - The `bigint` copy also found MintPlayer/MintPlayer.Polyglot#97: a literal after `??` on an `i64?` stays a number.
+- **Memory:**
+  - The document holds about 500 bytes per entity.
+  - The read itself adds about 280 MB on top of that, while it runs.
+  - Candidates to bring both down before the import lands. These are not yet measured one by one:
+    - a `Color` object per entity, where interning the indexed colours would share them;
+    - doubles in fields, which V8 boxes;
+    - the read's templates and handle maps, which could be released as each object resolves.
+- **The phone:**
+  - Desktop Chrome gives the main thread a 4.1 GB heap limit (`jsHeapSizeLimit`). A phone's limit is lower and is
+    not known here.
+  - If the 761 MB peak does not fit, the steps are, in order:
+    1. the candidates above;
+    2. an import that converts entity by entity and keeps only what Mercator stores;
+    3. only then Q21's server fallback.
+
+### 5.3 Our DWG reader against its DXF twins (Stage 1, 2026-11-30)
+
+**Where it stands** (`103c5560f`, not pushed; the plan lists what remains):
+- **Versions:** every public sample DWG in ACadSharp's `samples` (AC1014 to AC1032, R2007 included) reads without an
+  error.
+- **Sections:** the file header, the page and section maps, classes, handles, the header and the objects. R2007 has
+  its own file header, page map and section map, its pages compressed with LZ77 AC21 and interleaved in 255-byte
+  blocks (ACadSharp's "Reed-Solomon decoding", which only de-interleaves and corrects nothing).
+- **Types read:**
+  - tables: the control objects and their APPID, BLOCK_HEADER, DIMSTYLE, LAYER, LTYPE, STYLE, UCS, VIEW, VPORT and
+    VP_ENT_HDR entries;
+  - objects: DICTIONARY, ACDBDICTIONARYWDFLT, MLINESTYLE, MLEADERSTYLE, LAYOUT, PLOTSETTINGS, GROUP, XRECORD,
+    ACDBPLACEHOLDER, DICTIONARYVAR, SCALE, SORTENTSTABLE, DBCOLOR, IMAGEDEF, IMAGEDEF_REACTOR, RASTERVARIABLES,
+    PDFDEFINITION and TABLESTYLE;
+  - entities: TEXT, ATTRIB, ATTDEF, BLOCK, ENDBLK, SEQEND, INSERT, MINSERT, ARC, CIRCLE, LINE, POINT, MTEXT,
+    LWPOLYLINE, ELLIPSE, SPLINE, SOLID, TRACE, 3DFACE, RAY, XLINE, the four heavy POLYLINEs and their VERTEXes, the
+    seven DIMENSIONs and ARC_DIMENSION, LEADER, TOLERANCE, SHAPE, MLINE, VIEWPORT, HATCH, IMAGE, WIPEOUT, PDFUNDERLAY,
+    MESH, REGION, 3DSOLID, BODY, MULTILEADER (with its own context) and ACAD_TABLE (the older cell format until R2007,
+    the table content from R2010). The samples have no ARC_DIMENSION and no BODY, so these are the two types the
+    twins do not check.
+  - Any other type is read as far as its common data, as an unknown, with one NotImplemented notification per type.
+    The builder drops it.
+
+**How it is checked.** Six samples have a DXF twin that AutoCAD saved: AC1015, AC1018, AC1021, AC1024, AC1027 and
+AC1032. `lz77ac21.test.ts` also checks the R2007 decompressor's branches on hand-made pages.
+- `headerreader.test.ts` compares over 800 header variables with the twin's, and none differ. HANDSEED and VERSIONGUID
+  are left out, because AutoCAD saved the twins a second apart.
+- `objectreader.test.ts` compares field by field:
+  - every entity of the types read;
+  - every object reached from the tables, the block records and the root dictionary.
+- The twins are not exact copies, and the test allows for thirteen things:
+  - AutoCAD gave some dictionary entries new handles, so an entry not found by its handle is found by its name.
+  - AutoCAD regenerated an anonymous block under a new handle: sample_AC1015's *U25 is 102F in the DWG and 1496 in the
+    twin, sample_AC1024's E9E and 1318. Its entities in the twin are not compared, and a table cell's block is
+    compared by name.
+  - Three XRecords hold per-save data and are compared only in part: ACAD_LAST_SAVED_VERSION_INFO (300–303, GUIDs and
+    the path), DWGPROPS (40, the total editing time) and ACDB_RECOMPOSE_DATA, to which the AC1024–AC1032 twins add
+    their table style.
+  - The viewports' ACAD_XREC_ROUNDTRIP records are compared as far as the twin goes. The AC1015 twin gave them new
+    handles and kept only their SHADEPLOT. The DWG has seven more named values, up to brightness (141) and
+    contrast (142).
+  - A leader with a hook line (75 = 1) has one vertex more in the twin: the hook line's start, inserted before the
+    last vertex, along the leader's horizontal direction. In sample_AC1015's LEADER 512 it sits 2.5 back from the
+    last vertex, which is the style's arrow size. From R2010 the DWG has no annotation box (40, 41), and the twin's
+    box comes from the annotation.
+  - A true colour that the twin writes as an index only is not compared (the palette item below).
+  - Before R2004 a DWG colour (CMC) is an index only, so a multileader colour the twin writes as RGB is not compared
+    with it. sample_AC1015's MULTILEADERs B22–B24 have background index 9 against the twin's RGB 200,200,200.
+  - A wipeout's polygonal boundary has one vertex more in the twin, which repeats the first to close it. In
+    sample_AC1015's WIPEOUT 44D the DWG has four vertices and the twin five, the fifth (−0.5, 0.5) again.
+  - The SAT header's date, the last of the header's three counted strings: every twin has it empty, while
+    sample_AC1015's DWG keeps "Tue Dec  2 10:27:20 2025". The rest of that sample's three solids match byte for byte,
+    once the twin's caret escapes are undone and the DWG's "\r\n" line ends are compared as "\n".
+  - From AC1018 the DWG keeps binary ACIS (SAB), which AutoCAD writes into the DXF as SAT text. The test compares the
+    SAB header with the SAT one (version, body count, flags, product and ACIS version), and checks that the data end at
+    SAB's end-of-data marker, which is where the reader cuts them. SAB writes 0 for the record count that SAT gives.
+  - From AC1027 neither file keeps the ACIS data in the entity: both keep SAB in their data storage, the DWG in
+    AcDsPrototype_1b (`prototype1breader.pg`, step 3d), the DXF in ACDSDATA. The test takes the twin's ASM_Data record
+    of the entity's handle and compares from the SAB's asmheader record on, as each save writes its own header: its
+    date, and in sample_AC1032 the region, which the DXF keeps in R2013's ACIS format (21800) and the DWG in Shape
+    Manager's (ASM 230). The lengths are equal and so is every byte after the header.
+  - Tables and table styles: the twins write the older format in every version. From R2010 the DWG has the table
+    content and cell styles instead, so a cell's merge is compared through the merged ranges, its text through its
+    value, and its older-format flags and overrides are not compared. Three more allowances:
+    - A cell's override flags (177) are a 16-bit group, so the twin has their low 16 bits only. sample_AC1015's table
+      528, cell 4,2 has 0x2EEE0 in the DWG and -4384 (0xEEE0) in the twin. The R2007 twin writes all 32 bits as 91
+      instead, and they are compared whole: its table 528, cell 4,0 has 91 = 419439 (0x6666F), where the R2004 twin
+      has 177 = 26223 (0x666F).
+    - AutoCAD leaves a cell's visibility override out of the twin. In sample_AC1015's table 528, cell 4,0 has bit 0x4000
+      and no 289. The visibility is compared where the twin has it.
+    - From R2010 a table style's fill of no colour is the CMC method 0xC8 (None). sample_AC1024's TABLESTYLE 87 has 46
+      colours C8000000. The port reads them as index 257 (below); the twin's older-format rows write index 7.
+
+**ACadSharp defects the reader fixes.** Each has a comment in the `.pg` file, and the twins are the evidence.
+They were reported upstream on 2026-12-01, after ACadSharp master (4ef6c6a, v3.8.59) was run on its own samples and
+every repro printed what the issue says:
+- DomCR/ACadSharp#1434: the header rows;
+- #1435: R13–R14 dimension styles;
+- #1436: view and viewport mode, and the VPORT UCS;
+- #1437: the multileader style's 295 and 296 (the 272 and 273 order is left out: unproven);
+- #1438: the tables;
+- #1439: text before R2007.
+
+The MLINE flags were reported in #1255, closed while master still has the defect; a comment there says so. The
+section and page map rows overlap the open #1343 and were not filed.
+
+| Where | ACadSharp | Ours, and the evidence |
+|---|---|---|
+| Header, R2000+ flags long | casts the lineweight bits as they are, leaves ENDCAPS and JOINSTYLE unshifted, and compares the masked bits of LWDISPLAY, XEDIT, EXTNAMES and OLESTARTUP with 1, which never holds | decoded as the ODA specification and ACadSharp's own writer lay it out. The twins' $CELWEIGHT=-1, $ENDCAPS=0, $JOINSTYLE=0, $LWDISPLAY=0, $XEDIT=1, $EXTNAMES=1, $PSTYLEMODE=1 and $OLESTARTUP=0 come out. |
+| Header, R2000+ DIMSD1 and DIMSD2 | stored over DIMSE1 and DIMSE2, which are lost | their own fields, as ACadSharp's own R13–R14 branch reads them |
+| Text before R2007 | decoded as UTF-8 in effect | decoded in the code page the drawing names |
+| R13–R14 dimension style | DIMTIH, DIMTOH, DIMSE1 and DIMSE2 each go one field off | each into its own field |
+| View and viewport mode | 16 when the fourth mode bit is set | 16 when it is clear, as the ODA specification and the twins have it |
+| Viewport (VPORT) | its named UCS goes into its base UCS | each into its own |
+| MLEADERSTYLE, R2010+ | text attachments bottom (272) first, then top (273), where its own comments, from the ODA specification, have top first | top first. Every sample has the same value in both, so the twins don't tell which is right. |
+| MLEADERSTYLE | property changed (295) before annotative (296) | annotative first: the samples' style named Annotative then reads 296 = 1 in every version |
+| MLINE flags | keeps Closed alone for a closed multiline and HasVertices alone for an open one, dropping the cap bits | the short as it is: sample MLINE 3A6 reads 5 (HasVertices and NoStartCaps), as its twin's 71 has it |
+| Section and page maps | loops or misreads on a zero page size, a page past its section, duplicates, a negative size | refuses the file |
+| R2007 page and section buffers | sizes them through uint and int casts, which wrap past 2 GB | refuses a buffer past 2 GB. Reading past the end of the file still gives zeros, as ACadSharp's stream does. |
+| ACAD_TABLE | its readers drop the templates of a value's object, a cell's style override and a content's format, so their handles are never resolved, and its content template ignores a block content's block; a content's attribute template throws when built | resolved and kept; attributes read and not kept. sample_AC1024's table A35 cells 1,3 and 1,4 hold my_block and *U25, as the twin's 340 has them. |
+| ACAD_TABLE, pre-R2010 cell | its text style override is read and dropped | kept as the cell's style override's text style |
+| Header handles, DIMLDRBLK | `DwgHeaderHandlesCollection.UpdateHeader` writes the leader arrow's block name into DimensionBlockName, over DIMBLK's | into `arrowBlockName`, which ACadSharp's own header maps to `$DIMLDRBLK` beside DimensionBlockName's `$DIMBLK`. No sample sets a leader arrow (its handle is 0 in all six), so none shows the difference. |
+
+The DWG keeps TDCREATE and TDUPDATE in universal time: the DWG's TDCREATE is the twin's $TDUCREATE, an hour before
+its local $TDCREATE. `cadheader.pg` says so where the dates are declared.
+
+**The ACI palette (decided 2026-12-02).** `indexRgb` is AutoCAD's own table, and a true color's index
+(`Color.approxIndex`) is the nearest of its entries 1–255 by RGB distance, the lowest index on a tie.
+- **Evidence.** The six DXF twins write 11 true colors with an index (420 with 62) over 217 objects: layers, lines,
+  points, circles, a DBCOLOR, MTEXT, inserts, dimensions, a PDF underlay, an XRECORD. Each RGB has the same index in
+  every twin, and the 26 DXFs in ACadSharp's samples hold no other pair but VISUALSTYLE's 0,0,255 with 62 = 256, which
+  is not a color's index (the model keeps no visual styles). With this table the nearest entry
+  is AutoCAD's index for all 11, each by a clear margin over the runner-up (e.g. 155,66,236 → 193, 128,61,194 → 183,
+  125,33,79 → 247, 226,144,0 → 42, 44,136,27 → 86); a tie picks the lowest index (0,255,255 → 4, not 130). Scratchpad
+  scripts `aci-conflicts.mjs` and `aci-classic.mjs` reproduce it.
+- **The table** is the classic one: per hue the levels 255, 204, 152, 127, 76 of a full and a pastel color, the grays
+  51, 91, 132, 173, 214, 255 at 250–255 (51,51,51 at 250, as the PRD noted AutoCAD has). It is generated
+  (`tools/gen-color-palette.mjs`) from dxf-parser's `AutoCadColorIndex.ts` at `0df7a37a` (MIT, `NOTICE.md`). ObjectARX
+  keeps one table (`AcCmEntityColor`) for both directions, index to RGB and RGB to index, so the palette that gives
+  AutoCAD's indices is its palette.
+- **Not verified:** the third level is 152 in that source where 0.6 × 255 is 153; no twin color tells them apart.
+- **ACadSharp** ports ezdxf's palette, which ezdxf documents as AutoCAD 2020's model-space *display* colors against its
+  dark background (levels 255/165/127/76/38, 0,0,0 at 250, typos such as 88,19,28 at 239). Nearest over it gives 6 of
+  the 11 indices; ACadSharp's ApproxIndex (the first entry whose summed channel difference is 0) gives 155,66,236 → 2.
+- **What it changes:** the DXF writer's 62 and the DWG writer's CMC and ENC indices of a true color are AutoCAD's; the
+  header test now compares $CECOLOR's 62, and the object reader test a true color's 62.
+
+**Known differences, still open:**
+- **A spline kept as fit data alone** is read so. AutoCAD computes control points from it and writes them to DXF:
+  sample_AC1027's SPLINE 434 has 2 fit points in the DWG and 4 control points in the twin. The test checks it through
+  the end points and the tangent directions.
+- **An XRECORD handle given as hexadecimal text** fails past 53 bits, the largest handle both builds hold exactly.
+- **The None colour method (0xC8)** reads as index 257, AutoCAD's kACInone (`Color.fromCmValue`); ACadSharp, whose
+  Color has no None, reads RGB 0,0,0. The DXF twins write it so: the R2010+ round-trip cell styles' 62 = 257 where
+  their DWG holds C8000000 (126 table backgrounds over the three twins). R2010+ table styles use it for a fill of no
+  colour (above); their fill-on flag is not read from R2010, so a renderer that fills only when the flag is on draws
+  no fill. The writers write 257 back as 0xC8 (§5.6, "Batch W1").
+
+**Polyglot gaps** filed in MintPlayer/MintPlayer.Polyglot while porting, #89–#99, are fixed in Polyglot 0.10.9
+(MintPlayer/MintPlayer.Polyglot#100, P43). The library builds on it, and the workarounds are gone:
+- #89: C# dropped a literal's suffix in an if-expression. `readBitAsShort` has no cast.
+- #90: where the std helper files went depended on the import graph. They are in `src/generated`, one copy.
+- #91: C# read an imported module-level `let` unqualified, so a module that read one declared a `let` of its own.
+  Module functions and lets are now in a static class per module (`<Stem>Module`), and the types in namespaces that
+  follow the folders from the source root: `Mercator.Cad.Io.Dwg` (`"sourceRoot": "pg"`, from 0.10.10; before it, the
+  `pg/` folder added a `Pg` segment).
+- #92: `(Flags)(i32)(u16)x` did not parse. The classes reader casts in one expression.
+- #93: `T?` was refused for a type parameter. `Table<T>` has `get(name): T?` (ACadSharp's TryGetValue), in place
+  of `indexOf` then `at`.
+- #94: a `std.strings` call through a type parameter was not lowered. `Table.add` reads `entry.name` directly.
+- #95: union cases could not be built outside their module. The callers build them, and the one-to-one `make…`
+  factories are gone. The three that pick a case by group code stay.
+- #96: C# CS0136 for a pattern variable reused in one function.
+- #97: TS, a literal after `??` on an `i64?` stayed a number.
+- #98: a second import from the same module was ignored.
+- #99: TS refused an enum member named after a global. `CadValueType` and `GroupCodeValueType` have ACadSharp's
+  `String` and `Date` again.
+
+The gaps found on 0.10.9, #101–#104 and #106–#108, are fixed in Polyglot 0.10.11 (MintPlayer/MintPlayer.Polyglot#109
+and #110, P44). The library builds on it, and the workarounds are gone:
+- #101: C# emitted a cross-namespace call inside a string interpolation as `{global::…}`, which C# reads as a format
+  (CS0103). `dxfreader.pg` interpolates the version's name directly, and the pgconfig sets `sourceRoot` (#91 above).
+- #102: an attribute that nothing queries was imported in the TypeScript output but never exported. The model's lists
+  carry ACadSharp's `DxfCollectionCodeValue` (13 lists; ACadSharp's other 13 are on classes the model does not have).
+- #103: each `Meta` setter inlined its case test. `dxfmaps.ts` is 243 KB minified, from 438 KB (17 KB gzipped, from
+  20 KB; esbuild 0.28.2).
+- #104: TypeScript kept a field narrowed to a literal across a method call (TS2367). The three readers that compared a
+  local compare `reader.code` again.
+- #106: a statement `match` with a `_` arm emitted C# `case _:` (CS0103). The stream writer's escape and the section
+  writer's plain values match with `_` again.
+- #107: `for` over a `Set` compiled on neither target; the checker now refuses it. The library never needed it.
+- #108: a TypeScript narrowing cast split a binary operand: `(i16)(flags & 0xFFFF)` gave 61152 where C# gives -4384.
+  The ACAD_TABLE writer's 177 found it.
+
+### 5.4 Our DXF reader (Stage 1, 2026-12-01)
+
+**The mapping.** ACadSharp reads most DXF groups through `DxfMap`, which reflects over its model's attributes. The port
+keeps the attributes and reads them through Polyglot's `Meta.members`, as Polyglot#83's PRD designed it (its D8,
+option F): `attributes.pg` declares `DxfCodeValue`, `DxfCollectionCodeValue`, `DxfSubClass` and `CadSystemVariable`, and
+`io/dxf/dxfmap.pg` builds each table once, in a module-level `let`. A member's value travels as a `DxfValue` case, one
+per member type, every enum as its `i32`, every reference as a `CadObject`. The alternative was a hand-written assign
+function per class: about 1,200 mappings ACadSharp keeps in attributes, which the writer would need a second time.
+
+**The object maps** (`b714efe52`). The model classes carry ACadSharp's `DxfSubClass` and `DxfCodeValue`, 894 of them,
+ported by script from ACadSharp's sources and matched member by member. `dxfmap.pg` ports `DxfMap.Create` and
+`DxfClassMap.Create` over `Meta.memberGroups`, and `io/dxf/dxfmaps.pg` builds the map of each of the 84 concrete
+`CadObject` classes. A map is typed by its class, as Meta's getters and setters are, so a reader that picks the class
+late (ACadSharp's dimension placeholder, its polyline and vertex maps built as the markers come) needs a typed design
+of its own in the section readers.
+- **Checked against ACadSharp's own maps.** A throwaway console dumped `DxfMap.Create<T>()` for all 84 classes. The
+  subclasses, their order and the members under each are the same. The rest differs as follows:
+  - Members the model does not keep: an entity's material, plot style and book colour, a dictionary's entry lists, and
+    a few more.
+  - List counts. A list carries no `DxfCodeValue`, since a Meta table needs a `DxfValue` case per list type.
+    ACadSharp's readers take the counts in their own switches.
+  - Members the readers take in code. `attributes.pg` lists them: a layout's or multiline style's name, a block scale
+    in three codes, computed members.
+  - ACadSharp's `DxfMap.Create` throws (`Last()` of nothing) for `UnknownNonGraphicalObject`, `AttributeBase` and
+    `ViewportEntityHeader`; ours keeps the empty subclass with no members.
+  - `dxfmap.test.ts` pins the rules with ACadSharp's maps of five classes.
+- **Two Polyglot gaps** (#102, #103), fixed in 0.10.11 (§5.3):
+  - The lists carry ACadSharp's `DxfCollectionCodeValue`, which nothing queries yet.
+  - The maps are 243 KB of minified TypeScript (17 KB gzipped). They were 438 KB before the setters' case checks moved
+    into one helper per case.
+
+**What it reads so far** (`dxfreader.pg`, over `dxfstreamreader.pg`'s ASCII, binary and R12 binary readers):
+- The version and the encoding from the header: UTF-8 from R2007, `$DWGCODEPAGE` before it. A version before AC1002 is
+  refused, as by ACadSharp; R12 (AC1009) is read.
+- The header: every variable of ACadSharp's header map, 249, through `CadHeader`'s `CadSystemVariable` attributes.
+  `CadHeader` gained the 15 it lacked: `$ACADVER` (a property over the version), `$ACADMAINTVER`, `$DWGCODEPAGE`,
+  `$LASTSAVEDBY`, `$MEASUREMENT`, `$TDUCREATE`, `$TDUUPDATE`, `$DIMLDRBLK`, `$DIMLTYPE`, `$DIMLTEX1`, `$DIMLTEX2` and the
+  four UCS names.
+- The classes.
+- The TABLES section (`ee2802d09`): `dxfsectionreader.pg` ports ACadSharp's `DxfSectionReaderBase`, with the class-map
+  assignment that follows `DxfProperty.SetValue`'s rules, and `dxftablesreader.pg` reads the nine tables, one function
+  per table. A TABLE outside the TABLES section is recovered, with ACadSharp's warning. The document is now built
+  through `DxfDocumentBuilder`.
+- The BLOCKS and ENTITIES sections (step 3b): `dxfentityreader.pg` ports ACadSharp's `readEntity` with each entity
+  type's reader, ACAD_TABLE and its cell values included; `dxfblocksreader.pg` and `dxfentitiesreader.pg` read the two
+  sections. A type the model does not have (OLE2FRAME, ACAD_PROXY_ENTITY, the surfaces) reads as an unknown entity, as
+  in the DWG reader.
+- The OBJECTS section (step 3c, `a1c60f2fd`): `dxfobjectsreader.pg` reads the 18 types the model has, the DWG
+  reader's set: DICTIONARY, ACDBDICTIONARYWDFLT, ACDBPLACEHOLDER, DBCOLOR, DICTIONARYVAR, GROUP, IMAGEDEF,
+  IMAGEDEF_REACTOR, LAYOUT, MLEADERSTYLE, MLINESTYLE, PDFDEFINITION, PLOTSETTINGS, RASTERVARIABLES, SCALE,
+  SORTENTSTABLE, TABLESTYLE and XRECORD. Any other type reads as an unknown object, which is not kept.
+- The ACDSDATA section (step 3d): `dxfacdsdatareader.pg` reads its schemas and records into the data storage
+  (`datastorage.pg`), and the builder's `buildDataStorage` gives each 3D solid, region and body the ACIS data of its
+  record, after the document is built. The DWG reader does the same from its AcDsPrototype_1b section
+  (`prototype1breader.pg`), which it skipped before; without it the R2013+ twins would differ by our own omission.
+  The document does not keep the storage, as in ACadSharp. Where ours differs:
+  - A schema's property ends at the next property's name (2). ACadSharp's reads on to the next 0 or 101, so the second
+    property is taken into the first, which gets its type and flags.
+  - A column's binary chunks are joined once, not copied whole for each chunk.
+  - A data column without data is passed over, where ACadSharp's builder throws.
+  - In the DWG: a record whose schema is missing, a value neither inline nor a blob, or a schema with two embedded
+    records of one name gives a warning, where ACadSharp's throws and drops the whole storage.
+  - ASM's SAB ("ASM BinaryFile", R2018's data storage) is binary (`isBinaryAcis`). ACadSharp knows only ACIS's
+    signature, so it takes that SAB for SAT text.
+
+**OBJECTS: where it does not follow ACadSharp** (recorded in `dxfobjectsreader.pg`):
+- **TABLECONTENT, TABLEGEOMETRY and CELLSTYLEMAP are read from R2010** (`dxftablecontentreader.pg`) and applied to
+  their table and table style (the table content from R2010, below). Before R2010 they read as unknown objects, as in
+  the DWG reader. ACadSharp's DXF reader reads only TABLECONTENT, in every version, and runs past its object's end.
+  - It reads on through the TABLEGEOMETRY, DATATABLE, DICTIONARY and ACDB_BLOCKREPRESENTATION_DATA objects that follow,
+    giving over 3,000 "Unhandled … at readCell/readDataMapValue/…" notifications per file.
+  - Its document then lacks those objects. In sample_AC1018 ACadSharp's own reads (the throwaway console) show
+    dictionaries 75A, 760, ABE and AC9: present in its DWG document, absent from its DXF one.
+  - Its six "Reactor with handle 2750/2761 not found" warnings before R2007 name ABE and AC9.
+  - Nothing reads the TableContent itself: ACadSharp's template builds it as an orphan.
+- **Types the model lacks read as unknown objects.** ACadSharp reads VISUALSTYLE, MATERIAL, DIMASSOC, the evaluation
+  graph, the dynamic block's parameters, grips and actions, SPATIAL_FILTER, WIPEOUTVARIABLES and BLOCKREPRESENTATION
+  data. Ours gives a NotImplemented notification per object instead. The dictionary entries, reactors and XRecord
+  references that name them are not found.
+- **Plot settings checks.** The model's fields are plain, so the reader itself refuses a scale (142, 143) of 0 or
+  less and a DPI (78) under 100, with ACadSharp's setter error.
+
+**ACadSharp's field-level defects are fixed** (owner, 2026-12-01: "fix the defects in our code"). Each fix gives the
+meaning the DWG twins show; for R12, the R2000 DWG of the same drawing shows it. Each one is recorded at the code, and
+the twin checks below hold with no ACadSharp allowance left. The tables fixed theirs from the start (the four below).
+- **OBJECTS** (`a1c60f2fd`):
+  - A table style's three DXF cell styles are its data, title and header cell styles, in that order. In them, 62 is
+    the text colour; 90, 91 and 1 are the value's data type, unit type and format string; 284–289 are the borders'
+    visibility. ACadSharp adds the three as unnamed other cell styles, and its map sets the visibility as IsInvisible.
+  - A multiline style's 62 after an element's 49 is that element's colour. ACadSharp sets the style's fill colour.
+  - An XRecord's 280–289 are bytes, as in the DWG. ACadSharp reads them as shorts.
+- **ENTITIES** (`a1c60f2fd`):
+  - An attribute's 280 after its tag is the lock flag. ACadSharp lets it overwrite the version.
+  - A hatch: the elevation point starts no seed point, the style (75) is read, and a pixel size (47) after the last
+    pattern line is kept.
+  - An insert's SEQEND is set.
+  - The MLEADER and MLEADERSTYLE colours (90–94) are full colour values (`Color.fromCmValue`, shared with the DWG
+    reader). `DxfProperty` converts none of them.
+  - A text read through the map (a tolerance's) has its caret escapes undone.
+  - An MTEXT's background transparency (441) is the DWG's percentage, not an alpha value.
+  - A shape's name (2) is kept (`Shape.shapeName`), not looked up as a text style.
+- **The DWG reader** (`a1c60f2fd`): a colour-book colour is its DBCOLOR's colour, not ByBlock; an ENC of size 0 keeps
+  the transparency ByLayer, not opaque.
+- **R12** (`dxfentities.test.ts`, against sample_AC1015's DWG, below):
+  - A group of a base subclass is read: an arc's centre (AcDbCircle's), a linear dimension's 13 and 14. ACadSharp
+    assigns only through the entity's own subclass, so 9 such groups went unread.
+  - A DIMENSION's class is its flags' low four bits, so the diameter with its text moved (131) is read. ACadSharp takes
+    the whole value, finds no class and drops it.
+  - A POLYLINE and its VERTEXs are in the classes their flags (70) name: a 3D polyline (8 and 32), a polygon mesh (16
+    and 64), a polyface mesh (64, and 128 for its vertices and faces). ACadSharp reads every one as 2D.
+  - An INSERT's ATTRIBs and SEQEND are its own. ACadSharp puts them in model space or the block.
+  - The vertices, SEQENDs and attributes R12 gives no handle keep their templates, so their layer and line type are
+    found.
+  - A VIEWPORT's view comes from its ACAD MVIEW extended data: target, direction, twist, height, centre, lens, clips,
+    snap, grid, circle zoom and status bits.
+  - An entity's line type BYBLOCK or BYLAYER, which R12's LTYPE table lacks, is the document's (added when missing).
+    ACadSharp warns, and leaves ByLayer for ByBlock too.
+  - A DIMSTYLE's DIMBLK (5) is the block's name: the stream types 5 as a handle, so ACadSharp gives "0" for every name
+    (`valueAsHandleText`). R12 names AutoCAD's arrowheads without their underscore: "BOXBLANK" is _BOXBLANK.
+- **Every version:** a 2D polyline's vertex starts with the polyline's default widths (40, 41), which its own 40 and 41
+  replace. AutoCAD writes a vertex's width only where it is not the default; R12's polyline 35B shows it against its
+  DWG. ACadSharp leaves a missing width at 0.
+- **Step 4, the whole-document check** (`dxfdocument.test.ts`, below), each with the twins' evidence at the code:
+  - The DWG header: TDCREATE and TDUPDATE are universal time (the DWG's is the DXF's $TDUCREATE, an hour before its
+    local $TDCREATE), so they set $TDUCREATE and $TDUUPDATE too; the local dates keep the same value, as the DWG has
+    no other. The R2004+ BS after OBSCOLOR is INTERSECTIONCOLOR, not INTERFERECOLOR: the R2007+ DXFs hold both, 257
+    and 1. DIMLTYPE, DIMLTEX1 and DIMLTEX2 are named from their handles, which ACadSharp leaves unresolved.
+  - Two DWG sections ACadSharp reads and the port skipped: the template's MEASUREMENT (the twins are English, the
+    default Metric) and the summary info's LastSavedBy, which goes into $LASTSAVEDBY as the DXF holds it (ACadSharp
+    keeps it in a summary info of its own). The rest of the summary repeats the DWGPROPS XRecord and the dates.
+  - The header model: $OBSCOLOR, $OBSLTYPE, $INTERSECTIONDISPLAY and $INTERSECTIONCOLOR are mapped (ACadSharp's map
+    lacks them); DIMMZF and DIMALTMZF start at AutoCAD's 100, in the header and the dimension style (no DXF holds
+    them, every R2010+ DWG has 100; `dxftables.test.ts` no longer skips them); a date or duration is rounded to the
+    millisecond, where ACadSharp truncates and can fall a millisecond short of the DWG's value.
+  - A multileader: its text rotation (42) is radians, not degrees: 0.2618, the angle of the text direction, and the
+    DWG's. A leader line's path type and line weight start at straight and ByBlock: the DXF writes a line's own only
+    where it overrides them, and every R2010+ DWG line holds 1 and -2 (defaults, not its multileader's: the arrow size
+    is 0 where the multileader's is 0.18).
+  - A table before R2010: a cell's 140 is its text height override and 144 a block cell's scale (ACadSharp reads
+    both into a format text height it never uses); 170 its alignment; 177 its override flags' low 16 bits, unsigned;
+    from R2007 a 91 all of them (ACadSharp takes it for the rows' count); 289, 285, 286 and 288 its borders'
+    visibility. The table's 93 gives it the style override the DWG reader makes. In the DWG, a cell's visibility
+    override is no longer inverted (the overridden borders hold 0 and are visible in the R2010+ twins' content), and
+    the table's override bits are kept as the DXF's 93–96.
+  - A date cell value's bytes (310, after its size 92) are its SYSTEMTIME, as in the DWG: 2024-11-15 in the R2007+
+    twins. ACadSharp passes them over. The parse is shared (`cadDateTimeFromSystemTime`).
+  - A block's has-attributes bit in the DWG is the DXF's 70 bit 2; ACadSharp reads it and drops it.
+
+**OBJECTS: how it is checked:**
+- `dxfreader.test.ts` checks the notifications in families, against the file itself:
+  - ACadSharp's own notifications stay an exact, ordered list;
+  - each unknown object type is reported once per object of the OBJECTS section;
+  - each dictionary entry, reactor and XRecord reference not found is an object of a type the model lacks, or is not
+    in the file;
+  - the counts are pinned per twin, and the binary DXF gives the ASCII DXF's.
+- A notification-by-notification diff against ACadSharp's own run at the pin is explained in full:
+  - the TABLECONTENT run-over, as above;
+  - the types the model lacks;
+  - #1426's two warnings, for the shape files' text styles, which have no name;
+  - the extended-data code printed as its number;
+  - the defects fixed above, whose warnings ACadSharp gives: R12's dimension 131 (no subtype), its arcs' unhandled
+    centres, line type BYBLOCK and arrow "0" not found, and the shape's name looked up as a style;
+  - the console's decimal comma.
+- `dxfobjects.test.ts`: every object reached from the root dictionary and the extension dictionaries (of the tables
+  and their entries, and of the entities and their attributes), paired with the DWG's by path. The AcDsSchemas records
+  pair by schema name, as their ids are per save. 1,102 objects pair over the six twins, and the known differences
+  are pinned by count:
+  - each save's own records (ACAD_XREC_ROUNDTRIP, the DXF's table style cell style map, the DWG's layout and view
+    thumbnails, the schema ids, the last saved version's GUIDs, DWGPROPS' times);
+  - the DXF's ACDB_RECOMPOSE_DATA, which also names the table style;
+  - R2000's DBCOLOR, which has no colour in the DXF;
+  - a table style from R2010: its cell styles are the round-trip map's, as the DWG holds them, but the DXF writes no
+    table cell style (the DWG's "Table"), in the map or in the older format's rows.
+- With OBJECTS read, every entity matches its DWG twin (`dxfentities.test.ts` has no "objects unread" left).
+
+**The whole document: how it is checked** (step 4, `dxfdocument.test.ts`):
+- The header, every member (258 per twin). The differences left are pinned by count: each save's own (the
+  handle seed, the version's GUID, the update and editing times, the DXF saved a second after the DWG); the DWG's
+  universal-only dates; and the format: the DXF header holds CECOLOR as an index only, $DIMBLK names the arrow without
+  the block record's underscore, XCLIPFRAME is a bool before R2010, and the DWG has no $ACADMAINTVER (its file
+  header's maintenance byte is 15, 104 and 0 where the DXF has 20, 104 and 329).
+- The reach: every object the document reaches through any member is one the twin tests compare, or one its owner
+  embeds: a block record's BLOCK and ENDBLK, a table's content, a multileader's context data, an image's reactor, an
+  R2018 attribute's multiline text, and from R2010 a table's round-trip TABLEGEOMETRY. Those are compared here, leaf
+  by leaf (492 over the six twins). What differs is format: an R2000 DWG's index for a true colour, and an
+  R2000/R2004 cell's override flags past 16 bits. No R2010+ table differs.
+- **The table content from R2010** (owner, 2026-12-01: "You can fix them on-the-fly. But make sure the table-fixes
+  will end up on this branch eventually before we squash the pull-request"). Before this, 4,293 leaves of the three
+  R2010+ twins' tables differed: cell styles, content formats, margins, merged ranges, geometry and custom data.
+  - AutoCAD keeps a table's full content as round-trip data in both formats: the table's extension dictionary holds
+    an ACAD_XREC_ROUNDTRIP XRecord whose ACAD_ROUNDTRIP_2008_TABLE_ENTITY names a TABLECONTENT (360) and a
+    TABLEGEOMETRY (361). The DXF writes the older format's groups beside it; a table style's cell styles are a
+    CELLSTYLEMAP its extension dictionary names (ACAD_ROUNDTRIP_2008_TABLESTYLE_CELLSTYLEMAP), in the DXF only: the
+    DWG's table style holds them itself (sample_AC1024's DWG: class CELLSTYLEMAP, 0 instances).
+  - The DWG's table holds its own content too, which differs from the round-trip one in two ways: a cell with several
+    contents is one anonymous block of them (sample_AC1024's table A35, cell 1,4: two my_block contents and a text
+    are `*U25`, two INSERTs of my_block and an MTEXT, as the twin's older-format groups have it), and a cell merged
+    into another keeps an empty value content.
+  - So both readers read the round-trip objects from R2010 and the table takes the round-trip content, embedded, with
+    each cell's first content geometry (`applyRoundTripTables`, `documentbuilder.pg`). The DXF's table style takes
+    the map's cell styles in place of its rows. The DWG reader reaches the round-trip objects through the XRecord's
+    handles, which ACadSharp does not enqueue.
+  - The DXF reader's fixes over ACadSharp's TABLECONTENT reader: each block stops at its END marker or the object's
+    end; custom data is kept; a cell style (TABLEFORMAT) is read, where ACadSharp's loop reads none; a content
+    format's 90/91 are its property override flags and property flags and 140/144 its scale and text height
+    (ACadSharp's map has both pairs the other way round; sample_AC1024's first cell: 90 = 131, 140 = 1.0, 144 = 4.0
+    against the DWG's flags 131, scale 1, height 4); a cell's TABLECELL and a content's block are read.
+  - The None colour reads as 257 (above), which closes the last 126 differences.
+
+**The typed design for a late class** (step 3b). ACadSharp reads a DIMENSION, POLYLINE or VERTEX into a placeholder and
+swaps in each class its groups name, growing the entity's map as the markers come. Our maps are typed by their class, so
+the reader first looks ahead over the entity's groups (`mark` and `reset` on the stream reader). Each class marker
+counts, and a dimension's rotation (50) makes it linear. Before R13 there are no markers: the flags (70) pick the class,
+a dimension's by their low four bits, a polyline's and a vertex's by their bits (`scanLegacyFlags`). Then it reads the
+entity into that class. Before R13 a group goes to the class's own subclass, or else to the first base subclass that
+has it (`tryAssign`). An entity whose groups name no class is dropped with ACadSharp's warning, its groups unread.
+
+**Where it does not follow ACadSharp**, each recorded at the code:
+- A dimension's measurement (42) is read, because the model keeps the file's (`dimension.pg`). ACadSharp computes it and
+  passes 42 over.
+- A table cell value's object (330) is found. The table's template builds the value's template, which ACadSharp makes
+  and drops.
+- An entity whose layer, line type or style is not found, or that names none, gets layer 0, ByLayer, or Standard (text
+  and dimension styles). The entry is added when the document lacks it. ACadSharp's entity keeps its own default
+  objects, and the document swaps them for its entries of those names (`CadObject.updateTable`). Our model's defaults
+  are null, so the template does the swap.
+- Proxy graphics, an entity's material and book colour, a 3D solid's history, and a viewport's ID and visual style are
+  passed over: the model does not keep them.
+
+**Reported as ACadSharp reports them**, with no field lost in the twin checks: a polyface mesh's vertex count (71), a
+table's vertical cell margin (41), from R2007 a cell value's buffer (92, 310), and before R13 a TABLE's entry count
+(70), a note the R13 path does not give.
+
+**Four ACadSharp defects in the tables**, each found by comparing the twins' DXF with their DWG. Ours read the DXF as
+the DWG; ACadSharp's do not:
+1. **A DIMSTYLE's omitted groups.** AutoCAD's DXF leaves out every DIMSTYLE group that equals AutoCAD's own (imperial)
+   default. In the six twins, 36 records omit groups, and each omitted group has one DWG value. ACadSharp starts the
+   record from its model's defaults, so it reads Standard's DIMGAP as 0.625 where the DWG has 0.09, and 14 more groups
+   likewise. Ours starts from AutoCAD's (`setDxfOmittedDimensionDefaults`).
+2. **A layer's plot style.** ACadSharp's DXF reader sets `PlotStyleName` from 390, but its DWG reader drops the handle.
+   Our DWG reader keeps it, and the twins agree.
+3. **A line type segment's style (340).** ACadSharp's DXF reader passes over it, so its segments have no style where
+   the DWG has Standard or the shape file's.
+4. **A block record's preview.** The preview comes as 310 chunks of 127 bytes. ACadSharp's mapper sets the property
+   once per chunk, so it keeps only the last: 72 of my_block_v2's 4136 bytes, which the file holds as 33 chunks. Ours
+   joins them (`appendBytes`), as ACadSharp's own `readByteEntries` does elsewhere.
+
+**How it is checked** (`dxfreader.test.ts`):
+- Hand-made files: the variables it holds and skips, a point, a name left empty, a handle, a duration, a value that
+  does not fit (a warning, and reading goes on), the class numbering, and the refused versions.
+- Each of the six twins' ASCII DXF: every header variable the header holds is compared with the file's text, over
+  1,200 values, and none differ.
+- The binary twin reads as the ASCII one, except what each save writes anew: `$VERSIONGUID`, `$HANDSEED`, and the update
+  dates and editing times, which differ by the second or two between the saves (2.001 s for R2007).
+- The classes match the DWG's, in the same order, except where AutoCAD writes the DXF otherwise:
+  - R2000's DXF names the data table class ACDBDATATABLE, as its OBJECTS section does, where the DWG has DATATABLE;
+  - from R2004 the DXF leaves out the ACDBPLACEHOLDER and LAYOUT classes;
+  - from R2007 it adds a DATATABLE class last, which the DWG does not have.
+- The tables (`dxftables.test.ts`):
+  - **Hand-made files:** an orphan TABLE, and a DIMSTYLE with omitted groups.
+  - **The six twins:** every entry of the nine tables is compared with the DWG's, field by field, 632 entries in all.
+    Only these differences are allowed, each inherent to the files:
+    - the order in which the DWG reader adds *Model_Space, *Paper_Space, ByBlock and ByLayer;
+    - ACAD_SPLINE_DATA, which only the DWGs before AC1027 register;
+    - *U17 against my-dynamic-block before AC1024: the DXF names the dynamic block's record by its anonymous name, the
+      true one only in its extended data (AcDbDynamicBlockTrueName), which neither ACadSharp nor ours takes as the name;
+    - flag 64, which the R2000 and R2004 DWGs set on every entry;
+    - DIMMZF and DIMALTMZF, which have no DXF group;
+    - true colours, which a DIMSTYLE's DXF keeps as an ACI only;
+    - bit 8 of a text segment's flags;
+    - a null preview against no bytes;
+    - 29 handles that the separate saves numbered differently, and the ENDBLK of the renumbered block *U25.
+- The entities (`dxfentities.test.ts`):
+  - **The six twins:** every entity of every block record is compared with the DWG's, field by field, with the
+    attributes, vertices and SEQENDs it owns: 361 per twin, 2,166 in all. AutoCAD's separate saves renumbered an MTEXT
+    and two INSERTs, which pair in order. No ACadSharp allowance is left; each other difference is a known case, and the
+    test pins how many there are of each:
+    - what AutoCAD's DXF leaves out as a default, read as ACadSharp's own: a dimension's line spacing style (72), a
+      leader's arrowhead flag (71), a tolerance's direction (11);
+    - what the two files hold otherwise: a disabled gradient's colours, a leader's hook line vertex, an MTEXT column's
+      height, the ACIS data (SAT with LF and no date against the DWG's own copy, SAB from R2010), a fit-point spline's
+      data, a table's break data from R2010, a wipeout's closing vertex, and a shape (the DXF names it, the DWG numbers
+      it in its shape file);
+    - each save's own: from R2013 the SAB header in the data storage, the bytes from its asmheader record on the same.
+  - **R12:** no DWG before R13 is read, but sample_AC1009 is sample_AC1015's drawing saved as R12, and an entity R12
+    has keeps its handle there. So each R12 entity is compared with the R2000 DWG's of the same handle:
+    - 224 of the same class field by field, names compared as R12 writes them (upper case, `_` for a space or `@`);
+    - the 23 LWPOLYLINEs R12 writes as 2D POLYLINEs, vertex by vertex, the constant width as the vertices' widths;
+    - R12's other conversions counted (an MTEXT, hatch, multileader, table, mesh, 3D solid or region as an INSERT of
+      an anonymous block, an ellipse as a 3D polyline, an XLINE or RAY as a LINE);
+    - the groups R12 does not have, counted: lineweight (370), visibility (60), line type scale (48), a dimension's 3,
+      42, 71, 72 and flag 32, a viewport's UCS per viewport and its status bits after R12 (the status bits R12 has must
+      match).
+    The counts per block record and per class are pinned (every POLYLINE in its class, the 1,090 vertices, a SEQEND per
+    polyline and attributed insert). The only warnings left are what the file lacks (block record table, UCS table, root
+    dictionary) and its own defects (the shape files' nameless styles, AutoCAD's R14 hatch data with a Y and Z after a
+    whole point).
+- The twins' notifications are those ACadSharp gives, besides the warnings of the defects fixed above.
+
+**Found while checking:** the DXF writes `$DIMBLK` as BoxBlank, where the DWG points at the block record _BoxBlank and
+the DWG reader takes its name. ACadSharp does the same, so the two reads differ there too. It is the same convention as
+R12's DIMSTYLE "BOXBLANK" (above), but the header keeps the variable's text, so it stays as written.
+
+**Upstream after the pin:** ACadSharp #1426 (after `4ef6c6a`) passes over a table entry's name (2) when it is empty
+or blank, with a warning, and the table names the entry (`unnamed0`, …). At the pin, the name setter throws. Ported
+(owner, 2026-12-01), with .NET's white space for "blank"; `dxftables.test.ts` checks it. The rest of the port stays at
+the pin.
+
+### 5.5 Our DXF writer (Stage 1, 2026-12-01)
+
+**Shape.** The writer ports ACadSharp's `DxfWriter` and its section writers in the reader's layout: `io/dxf/dxfstreamwriter.pg`
+(the ASCII and binary stream writers), `io/writerconfiguration.pg` (`CadWriterConfiguration`, `DxfWriterConfiguration`)
+and `io/dxf/dxfwriter.pg` (`writeDxf` and the sections). A value travels as the reader's `DxfValue`, converted to its
+group code's type as ACadSharp's `Convert` calls convert an object, so the maps that read a member write it too. Each
+stream writer is the inverse of the reader of its kind; the binary widths are the ones our reader reads (a Byte group as
+16 bits, a Bool as one byte).
+
+**Batch 1: the stream writers, the configuration, HEADER and CLASSES.** Where ours differs from ACadSharp's:
+- **Doubles** are written as Polyglot writes a number on every target (ECMAScript's `Number::toString`): the shortest
+  digits that read back to the same value. ACadSharp's `"R"` writes `1E-05` where ours writes `0.00001`, and the two
+  builds write the same text. With a decimal precision the value is rounded half away from zero from the double itself;
+  ACadSharp rounds its 15-digit text, so a value on a half (2.0005, stored as 2.000499…) can round differently.
+- **Line ends** are CR LF on every machine, as AutoCAD writes them; ACadSharp's `StreamWriter` writes the machine's
+  newline, LF on Linux.
+- **An empty chunk** is one empty line; ACadSharp's `First()` throws.
+- **A version before R13** is refused: the sections are written in the R13 layout. ACadSharp writes them under the older
+  version's name.
+- **A header colour** other than `$CECOLOR` is written as its nearest index too. ACadSharp writes its index, which is -1
+  for a true colour, and its reader refuses that.
+- **A date the header has not set** (day 0, the model's default) is not written: no reader accepts day 0. ACadSharp's
+  header defaults to the time it was made, which a deterministic library cannot.
+- **The classes** are the document's own for now. ACadSharp's `UpdateDxfClasses` and `UpdateImageReactors` come with the
+  OBJECTS section, which walks the objects they count.
+
+**Evidence** (`dxfwriter.test.ts`): each sample twin's ASCII DXF, read, written as ASCII and as binary with every header
+variable, and read back gives the same value for every variable the header does not ignore, and the same classes (number,
+names, flags, instance count, zombie, entity), in all six versions. The ignored variables (`$ACADMAINTVER`,
+`$LASTSAVEDBY`, …) are read but not written, as ACadSharp's. The stream writers' output is checked group by group, ASCII
+and binary.
+
+**Batch 2: TABLES.** `io/dxf/dxfsectionwriter.pg` ports `DxfSectionWriterBase` (an object's common groups, its
+extended data, long texts) and adds `writeMap`, which writes an object's members through its class map: the inverse of
+the readers' `tryAssignCurrentValue`, in AutoCAD's order of the groups. `io/dxf/dxftableswriter.pg` writes the tables
+with it, and the reader's special cases by hand. Where ours differs from ACadSharp's:
+- **Every group the reader reads is written.** ACadSharp's writes a viewport's corners, center, snap, grid, direction,
+  target, height, aspect ratio and two flags only: no lens length, clipping, twist, view mode, UCS, elevation or
+  lighting. A view leaves out its plottable flag.
+- **The groups AutoCAD writes from R2007 only** (`sample_AC1018` against `sample_AC1021`) are written from R2007: a
+  viewport's lighting, grid, brightness, contrast and ambient colour, a view's plottable flag, a block record's units,
+  explodable and scalable flags. ACadSharp writes the block record's in every version, and the others in none.
+- **A layer's plot style** (390) is its handle; ACadSharp writes 0. **A table's own extended data** is written
+  (AutoCAD's VPORT table has `ACAD DbSaveVer` before R2007); ACadSharp leaves it out.
+- **A line type segment's text** (9) is written only for a text segment, as AutoCAD writes it; ACadSharp writes it for
+  a shape too.
+- **A dimension style's arc length symbol** (90) is written when it is not the default, BeforeDimensionText. ACadSharp
+  writes it unless it is AboveDimensionText, so that value reads back as BeforeDimensionText. **Its text background**
+  (69, and the colour in the second 70) is written when it is not the default (no fill, ByBlock); ACadSharp writes a 70
+  of 0 when there is no fill.
+- **A shape file's style** (flag 1) is written with its empty name, as AutoCAD writes it. ACadSharp's name check
+  refuses an empty name, so it leaves every shape file out.
+- **A layer in the extended data** (1003) is written as the layer's name, which the reader reads. ACadSharp writes its
+  handle under 1005, which reads back as a handle record.
+- **A CMC colour** (90–94) keeps ByLayer and None (`Color.toCmValue`, the inverse of `fromCmValue`). ACadSharp's
+  `0xC1` with the index's low byte reads ByLayer (256) back as ByBlock and None (257) as index 1.
+- **An object without an owner** is written with owner 0, as AutoCAD writes a table's; ACadSharp's throws.
+- **The reactors and the extended data's handles** are written as held. ACadSharp drops a reactor that is not in the
+  document and writes 0 for a handle whose object is not; that needs a map of every object, which the model does not
+  keep (document.pg).
+
+**Evidence** (`dxfwriter.test.ts`): each sample twin's ASCII DXF is read, and our TABLES section is spliced into
+AutoCAD's file in place of its own. The file then reads to the same document as AutoCAD's: every object reachable from
+the document compared with its counterpart (more than 20,000 leaves per drawing), references by handle, numbers to
+1e-12 relative, and the same notifications. A control changes one layer's colour and must be found. AutoCAD itself has
+not read our files yet (TrueView, PRD §9 item 8).
+
+**Pythagoras** (owner, 2026-12-01) opens the spliced R2000 and R2018 files. It asks for `ltypeshp.shx` and reports
+missing external references. Those are the sample's own: AutoCAD's shape file for its complex line types (BATTING),
+`test_shape.shx`, two fonts, an image, a PDF underlay, a TIFF and material textures. AutoCAD's file names the same
+ones, byte for byte outside TABLES and as the same groups inside it.
+
+Our TABLES section against AutoCAD's, group by group (R2000):
+- the same records and values;
+- doubles as `0` where AutoCAD writes `0.0`;
+- a layer's plot flag (290) always, where AutoCAD writes it only when off;
+- every dimension style group, where AutoCAD writes only those that differ from its defaults;
+- no viewport 65 and 73, and no block record `{BLKREFS`, which the model does not keep;
+- a different table count (70), which is a maximum, not the count.
+
+**Batch 3a: BLOCKS and ENTITIES.** `io/dxf/dxfentitywriter.pg` writes each entity in AutoCAD's own layout, which
+`writeLayout` takes from the class maps in the order the six sample twins have. Each subclass's group order was
+collected over the 415 entity records of each twin (2,490 in all), version by version. A group AutoCAD leaves out at its default is left
+out where the entity holds a new entity's value, which the reader then gives back. The reader's special cases are
+written by hand, as in TABLES. Where ours differs from ACadSharp's:
+- **The order and the defaults are AutoCAD's.**
+  - ACadSharp writes each type in an order of its own, and every group.
+  - The common groups come as 67 8 6 62 420 440 60 370 48. The layer is always written. There is no 62 for ByLayer,
+    and a true colour is written as its index and its RGB. 67 is written in paper space only.
+- **Attributes.** An attribute's version (280, from R2010) comes before its tag, and its lock flag (280, from R2007)
+  after its flags. ACadSharp writes neither, and writes a 73 0 that AutoCAD does not.
+- **Texts.**
+  - A TEXT's vertical alignment (73) follows a second `AcDbText`.
+  - The style (7) is left out when it is Standard, which the reader gives a text without one.
+- **MTEXT.**
+  - The background transparency (441) is the percentage the reader reads, and comes only with a background.
+    ACadSharp writes an alpha value, which reads back as another transparency.
+  - From R2018 the columns follow `101 Embedded Object`.
+- **Dimensions.**
+  - The version (280) is written from R2010. The undocumented 73 and the arrow flips (74, 75) are written from R2007.
+  - A linear dimension's rotation (50) is written in `AcDbAlignedDimension`, before the empty `AcDbRotatedDimension`.
+- **Polylines.**
+  - A polyface mesh writes its vertex and face counts (71, 72), which ACadSharp leaves out.
+  - A 2D vertex writes its widths only where they differ from its polyline's defaults, which the reader gives it.
+  - A face record has no `AcDbVertex`.
+  - INSERT and POLYLINE write their attributes or vertices, then the SEQEND, after their own extended data (D9).
+- **A viewport** has its ID (69): its place among its layout's viewports. Its frozen layers (331) are written. Its
+  R2004 and R2007 groups are written only from those versions.
+- **An image or a wipeout** writes its definition (340) and reactor (360) as 0 when it has none.
+- **A BLOCK** writes its xref path (1) always, after its name (3), and its comments (4) only when there are some.
+- **Shapes are written** by default (D9). The clip boundary is written as held. A leader's hook line flag goes by its
+  last segment's direction. A mesh's creases are always written.
+
+**Fixed in the model and the reader**, as the twins showed them:
+- **Reactors are added once.** ACadSharp adds a group to its entities' reactors when the file names it there already,
+  and writes it twice.
+- **Meshes.** A mesh's face list or edge list of 0 has no values after it, and its creases are as many as their own count
+  says. ACadSharp reads the group after a count of 0 as a value, and takes as many creases as edges.
+- **Gradients.** A gradient colour's RGB (421) is read; ACadSharp keeps the index. The DXF and DWG twins now differ in
+  10 fewer gradient colours.
+- **Attributes.** An attribute's 72 in its own subclass (R2018) is a flag the model does not keep. ACadSharp takes it for
+  the horizontal alignment.
+- **Polyface meshes.** A polyface mesh's vertex count (71) is passed over, as its face count is. ACadSharp reports it
+  as unhandled.
+
+**Evidence** (`dxfwriter.test.ts`): our TABLES, BLOCKS and ENTITIES sections are spliced into each sample twin's ASCII
+DXF. The file reads to the same document, compared as in batch 2, with a line's thickness as the control. It also gives
+the same notifications, less those of what is not written:
+- the reactors to AutoCAD's DIMASSOC objects (0x521, 0x524, 0x9D0), which the model does not keep;
+- the table's 41, which the reader did not read until batch 3c.
+
+A multileader's context data and a table's cells are left out of the comparison until batches 3b and 3c. Group by group,
+our entities match AutoCAD's sequences in all six versions, except for four things:
+- MULTILEADER and ACAD_TABLE (3b, 3c);
+- those reactors;
+- a POINT's material (347);
+- a viewport's visual style (348).
+
+The model keeps neither of the last two.
+
+**Batch 3b: MULTILEADER.** A multileader's context data (`CONTEXT_DATA{`), its leaders (`LEADER{`) and their lines
+(`LEADER_LINE{`) are written in AutoCAD's order. The six twins have one layout per version, the same for all 15
+multileaders. Its version gates:
+- the version (270), a leader's attachment direction (271), and the context's and the multileader's text attachments
+  (271–273) are written from R2010;
+- the extension to the text (295) is written from R2013.
+
+ACadSharp writes them in every version. The twins have no block content, block attributes, breaks or line properties.
+For those, the order is the DXF reference's. ezdxf's MLEADER export (`MLeaderContext.export_dxf`,
+`MultiLeader.export_entity`, read verbatim) has the same order for the column sizes, the arrowhead, the block and the
+block attributes. Its block content's own export was not read; its parser takes the same codes (341, 14, 15, 16, 46, 93,
+47). The text and the block groups go after 290 and 296, each only for its content, as the DWG holds them. Where ours differs from ACadSharp's:
+- **ACadSharp's own values.** ACadSharp writes 1 for a leader's two flags (290, 291) whatever they hold, and the text
+  groups for a block's context.
+- **What ACadSharp leaves out:**
+  - a context's column sizes (144) and block (341, 14, 15, 16, 46, 93, 47);
+  - a multileader's arrowhead (342), its block (344) and the block's attributes (330, 177, 44, 302);
+  - a leader's breaks (12, 13) and a line's breaks (90, 11, 12);
+  - a line's own properties (170, 92, 340, 171, 40, 341, 93). We write them where they are not a new line's. The twins'
+    DWG lines hold a new line's values, and their DXF lines have none of these groups. Their order is the DWG's, which
+    no DXF sample shows.
+
+The reader reads all of these back, as the DWG reader does. ACadSharp's DXF reader reports each as unhandled, and it
+takes a block attribute's 330 for the multileader's owner. The context's block colour gets its DXF code (93), which
+ACadSharp has commented out. The arrowheads (94, 345) are passed over, as the DWG reader passes them: the model does not
+keep them.
+
+**Evidence** (`dxfwriter.test.ts`):
+- The splice test now compares the multileaders' context data too. Each twin's MULTILEADER matches AutoCAD's group
+  sequence in all six versions.
+- A second test changes two of the R2000 and R2018 twins' multileaders, splices them in, and reads them back to the same
+  document with no multileader notification:
+  - one gets column sizes, a leader break, two line breaks and a line's own properties;
+  - the other gets a block, a block colour, the matrix, an arrowhead and an attribute.
+  As a control, the attribute's text and definition are checked directly.
+
+**Polyglot found while writing it:** a statement-form `match` with a `_` arm emitted C# `case _:` (CS0103,
+MintPlayer.Polyglot#106), and `for x in set` over a std `Set` passed the checker but compiled on neither target (#107).
+Both are fixed in 0.10.11 (§5.3).
+
+**Batch 3c: ACAD_TABLE.** A table is written as AutoCAD writes it in every version:
+- the insert (2, 10);
+- AcDbTable:
+  - the version from R2010 (280), the style (342) and block (343), the direction (11), the value flag (90) and the
+    counts (91, 92);
+  - the table's overrides (93–96) and their values;
+  - the rows' heights (141), the columns' widths (142), and then each cell, row by row.
+- A cell:
+  - 171–176;
+  - its override flags: before R2007, their low 16 bits in 177, signed as AutoCAD writes them (the cast that found
+    MintPlayer.Polyglot#108); from R2007, all of them in 91;
+  - 178 and 145;
+  - a text cell's text before R2007 (1, 2);
+  - a block cell's block, scale and attribute count (340, 144, 179);
+  - the overrides its flags name (170, 63, 64, 283, 7, 140) and its borders' (right 275/65/285, bottom 276/66/286,
+    left 278/68/288, top 279/69/289, a visibility only for an invisible border);
+  - from R2007, its value (92 0, 301 CELL_VALUE, 93 90, the value, 94 300 302, 304 ACVALUE_END).
+
+The R2010 TABLECONTENT is an object, written with OBJECTS. Decisions (owner, 2026-12-01: "Keep them"; "Derive the clear
+parts, but probably create an issue to track the table progress and problems", #733):
+- **The table's overrides are their flags, with their values.** 93–96 were bools, as ACadSharp has them. The twins'
+  93 is 0x700018: both margins and the three rows' text heights. A bool cannot write that back, and ACadSharp writes 1
+  with no values after it, which AutoCAD would read as flags without values.
+  - Before R2010, both readers keep the values in the content's style override:
+    - the DWG keeps all of them, those of 94–96 in the row styles' borders;
+    - the DXF keeps those the twins hold: 40, 41 and the 140s (ACadSharp reports the 41, and #733 item 6 has the
+      others).
+  - From R2010 neither reader keeps them. The DWG has none, and the content holds them its own way. The DXF's 93 used
+    to stay as the one member where the twins' DWG and DXF differ ("format: table"), so the entities test's exemption
+    for it is gone.
+  - The writer writes the flags it has values for and reports the rest.
+- **The DXF lists the rows' text heights data, title, header, not in the order of their bits.** The DWG reads them in
+  bit order: title, header, data. The twins' table 528 has the evidence:
+  - its DWG's bit 20 is 0.1425, and bits 21 and 22 are 0.1026;
+  - its R2010 content's title row is 0.1425, and so are its title cells' own heights;
+  - its DXF's 140s are 0.1026, 0.1425, 0.1026, so the title's is the second.
+  The first and third are equal, so their order is taken from the table style, whose DXF and DWG list the rows data,
+  title, header (#733 item 7). The DWG and DXF style overrides are now equal in the twins, which the document test
+  compares.
+- **Merges are ranges in every version.** Before R2010 the builder makes the content's merged ranges from the cells'
+  spans (175, 176), as R2010's content holds them. The writer gives each cell its merge (173) and span from the range.
+- **A cell of R2010's content takes its older fields from the content.** The twins' tables 528 and A35 hold the same
+  cells as older cells in R2007 and as content in R2010, and the derivation follows them:
+  - the type: a block content makes a block cell;
+  - the flags: a content's data type (0x1) gives 0x40000, its colour (0x20) gives 0x08 and 64, and its text height
+    (0x80) gives 0x20 and 140. A block content gives 0x01, with its alignment. Only the contents the older cell holds
+    count: A35's block cell, which also has a text, gets 1, not 0x40001;
+  - a border that overrides its colour (0x8), line weight (0x2) or visibility (0x10) gives that border's bit of each,
+    and its edge (172: 1 top, 2 right, 4 bottom, 8 left);
+  - a block's fit (174) and scale (144) come from its content's format where it overrides AutoScale and BlockScale
+    (A35's 0x108, auto scale on: AutoCAD writes 174 = 1 and 0.0059638804853486);
+  - a block cell gets AutoCAD's empty string value (flags 1), and a cell with no value gets flags 7, as every empty
+    cell of the twins has.
+
+  A cell of several contents is written with its first block or value, and reported when writing before R2010.
+  AutoCAD makes a block of the cell for that (#733 item 5).
+- **Where ours still differs from AutoCAD's from R2010** is listed in #733: 12 of 528's 21 cells and one of A35's.
+  Before R2010 the two tables equal AutoCAD's group for group, apart from the proxy graphics and the last digit of
+  one insertion point (both recorded above).
+
+**Evidence:**
+- **Group by group.** tbldump over both tables in all six twins, AutoCAD's file against ours: before R2010 every cell
+  line is equal, and so is the table's header without the proxy graphics. From R2010, 528 differs in 12 cell lines
+  and the header's 93, and A35 in the one cell.
+- **Read back the same document.** Our sections spliced into each twin read back with no differences in all six
+  versions (`dxfwriter.test.ts`), the table's content now compared as well. The 41 is no longer reported, by the
+  original or by ours (`dxfreader.test.ts`).
+- **Write the file, read it again.** The probe, which writes each twin whole and reads it again, finds no differences
+  in all six versions.
+- **The R2010 content against the R2007 cells.** The scratch dumps of the cells and of the table and row styles are
+  how the derivation was found; they were not committed.
+
+**Batch 4: OBJECTS.** `io/dxf/dxfobjectswriter.pg` writes the section in AutoCAD's order: the root dictionary, then the
+extension dictionaries and image reactors in the order the earlier sections meet them, then each dictionary's entries
+after it (breadth first, as the twins have it). Before the sections, `io/writerupdates.pg` gives the classes to write
+and the images' reactors (ACadSharp's `UpdateDxfClasses` and `UpdateImageReactors`). Decisions, each a departure from
+ACadSharp recorded at the code:
+- **Each object in AutoCAD's layout and version rules**, as the six twins have them:
+  - a book colour's 62, 420 and 430 from R2004; a plot setting's 76–78 from R2004;
+  - a multileader style's 179 and 271–273 from R2010, its 298 from R2013 (ACadSharp writes them in every version);
+  - a table style's 280 from R2010, each row's 90, 91 and 1 from R2007 (ACadSharp writes 90 and 91 as the row's style
+    type and class, and no 1);
+  - a dictionary's 280 only when it owns its entries hard (ACadSharp writes it always);
+  - an image definition's default pixel size (11) and a layout's UCS (345, 346), which ACadSharp leaves out;
+  - a multiline style element's line type only when it has one (ACadSharp's throws for none);
+  - a table style row's text colour (62) from its text colour, not its content format's colour, and its borders'
+    visibility (284–289) as 1 for visible, not their invisibility.
+- **An empty dictionary is written**, as AutoCAD writes it (sample_AC1032's E6). ACadSharp leaves it out of its owner,
+  and the ACAD_MATERIAL dictionary too.
+- **A dictionary keeps the keys its entries were added under** (`CadDictionary`). ACadSharp's readers add each entry
+  under the object's own name, so the twins' scales A0, A1, … came back as 1:1, …, and STANDARD under Standard as
+  STANDARD. The DXF and DWG builders now add each entry under the file's key.
+- **The classes are copies, counted from what the writers write.** `updatedDxfClasses` leaves the document's classes as
+  they are. Each copy keeps AutoCAD's names and flags, is numbered from 500 in order, and counts the objects written
+  under its name. ACadSharp updates the document's own and counts a map of every object, which the model does not keep.
+  A class the drawing lacks is added with AutoCAD's proxy flags and application names (0 for ACDBDICTIONARYWDFLT, 2175
+  for IMAGE and WIPEOUT, ACDB_MLEADER_CLASS, ACDB_MLEADERSTYLE_CLASS); LAYOUT and ACDBPLACEHOLDER only before R2004,
+  where the twins have them as classes.
+- **An image gets a reactor only when it has none**, with the header's next handle. ACadSharp makes every image's anew
+  at each write, so a drawing read and written back changed its handles.
+- **The R2010 table objects are written** (`io/dxf/dxftablecontentwriter.pg`, the inverse of their reader): a table's
+  TABLECONTENT and TABLEGEOMETRY, which its ACAD_XREC_ROUNDTRIP record names, and a table style's CELLSTYLEMAP.
+  ACadSharp writes none of them, so its round-trip record names objects its file does not have. They come after the
+  objects met before the record, under the handles it writes and with the record as their owner (sample_AC1024's 747
+  and 748 under 1311). The table's content keeps no handle of its own, so the record's is used.
+- **A cell style keeps its own override flags apart from its content format's** (`TableCellStyle`
+  `cellPropertyOverrideFlags`, a TABLEFORMAT's 91, the DWG cell style's first flags). ACadSharp's cell style extends its
+  content format and has one field for both, so both readers overwrote the style's flags with the format's
+  (sample_AC1024's first cell: 408576 against 0). This was the cause #733 items 1 and 2 name; deriving the table's
+  overrides from it is still open there.
+- **A new document has no root dictionary yet**, so its OBJECTS section is empty and reading it back reports the
+  missing root dictionary, as before. A new document has no default entries at all (`document.pg`; ACadSharp creates
+  layer 0, the Standard styles, the root dictionary and the rest). Exporting a drawing made in Mercator needs them,
+  so they come with the export (Stage 2, D9).
+
+**Evidence:**
+- **Read back the same document.** Each twin with our TABLES, BLOCKS, ENTITIES and OBJECTS spliced in reads back with
+  no differences in all six versions (`dxfwriter.test.ts`). Reading ours reports nothing that reading AutoCAD's file
+  does not; what it no longer reports is the objects the model does not keep (69–70 unknown objects per twin, the
+  dictionary entries that name them, and the reactors to them). Before the R2010 table objects were written, the
+  R2010 to R2018 twins had 1479 differences each, all in the tables' round-trip content.
+- **Group by group.** Against AutoCAD's own, each R2010+ twin's TABLEGEOMETRY and CELLSTYLEMAP are equal group for
+  group (626 and 323 groups). TABLECONTENT is equal but for one cell of A35: AutoCAD's TABLECELL sets its flag and
+  names the block it makes for a cell of several contents (1318), which the model does not keep (#733 item 5).
+- **The classes.** Written whole, each twin's classes are AutoCAD's in its order, each counting the objects of its name
+  in the written file (R2000 has no count); no twin needs a class added.
+
+**ACDSDATA.** `io/dxf/dxfacdsdatawriter.pg` writes the data storage from R2013, when some entity has ACIS data. The
+document keeps no data storage, so the section is made from the block records' 3D solids, regions and bodies, as
+ACadSharp's `CreateDataStorage` makes it. Decisions, each a departure from ACadSharp recorded at the code:
+- **The schemas are AutoCAD's.** The thumbnails' schema is 0 and the ACIS data's 1, then the four attribute schemas
+  2 to 5. Each data schema has its four attribute records (101 ACDSRECORD: treated as object data and legacy, naming
+  the schema in 95; indexable and handle, naming the ID property in 1), and the handle attribute's schema has flags 1
+  and 284 1. ACadSharp numbers the ACIS data's schema 5, after the attribute schemas, and writes no attribute records:
+  its writer throws for one.
+- **The records come in the order of the block records' entities.** AutoCAD's twins have them in an order the model
+  does not keep (D65, D6A, D69, where the entities come D65, D69, D6A). The reader keys them by handle.
+- **The thumbnails' records are not written.** The model does not keep them (sample_AC1032's, of handle 22).
+
+**Evidence:**
+- **Group by group.** In the R2013 and R2018 twins, our schemas equal AutoCAD's (93 groups), and each solid's and
+  region's record equals AutoCAD's record of its handle (`dxfwriter.test.ts`).
+- **Read back the same document.** The splice test now splices ACDSDATA as well in those two twins, and finds no
+  differences: the three geometries' ACIS data read back from our section.
+- **Left out where it does not belong.** A new document has no ACIS data, so no section in R2010 or R2018; the R2010
+  twin, whose solids hold their data in the entity, gets none either.
+
+**Step 5: each twin written whole.** Each of the six twins, written whole in ASCII and in binary with every header
+variable, reads back to the same document (`dxfwriter.test.ts`): no differences, and no notification that reading
+AutoCAD's file does not give as well. Three things differ by design, and the test puts them back before comparing:
+- $ACADMAINTVER and $LASTSAVEDBY are the saving program's own. They are ignored members, as ACadSharp's, so they are
+  not written; a file read back says it was last saved by Mercator.
+- The classes count what is written (Batch 4). AutoCAD's counts differ from its own DXF's objects: the twins' second
+  class says 28, 26 and 25 (R2004, R2007, R2010+) where the file holds 14, 12 and 11.
+
+With the default configuration, the header variables outside ACadSharp's default set are not written (ACadSharp's
+`DxfWriterConfiguration.Variables`), so a file read back has their defaults: 41 of sample_AC1015's, from the
+dimension variables to the drawing's extents.
+
+### 5.6 Our DWG writer (Stage 1, 2026-12-02)
+
+Ported from ACadSharp's `IO/DWG` writers @4ef6c6a in batches, each checked by reading back with our DWG reader:
+W1 the bit writers, W2 the file headers and sections, W3 the tables and objects, W4 the entities, W5 each twin written
+whole.
+
+**Batch W1: the bit writers** (`io/dwg/bitwriter.pg`): `DwgStreamWriterBase`, the AC12 to AC24 writers and the two
+merged writers. A merged writer is the main writer holding a handle writer and, from R2007, a text writer; its
+`writeSpearShift` joins them as ACadSharp's do. Every code round-trips through our reader in each version
+(`bitwriter.test.ts`). Where ours departs, with the evidence:
+- **The colour methods.** AutoCAD writes ByLayer 0xC0, ByBlock 0xC1000000, an RGB 0xC2, an index 0xC3 with the index,
+  None 0xC8. The DWG twins hold exactly these (a probe of `Color.fromCmValue` over sample_AC1018 to AC1032: 0xC3 with
+  1, 4, 6, 7, 0x0A, 0x3F, 0x41, 0x50 and 0xA5, never 0xC1 with an index), and so do the DXF twins' CMC groups (102
+  values 0xC1000000, 12 values 0xC3000007, none other). `Color.toCmValue` wrote every index under 0xC1, as ACadSharp's
+  DXF writer does; it now writes AutoCAD's, which fixes the DXF writer's 90–94 groups too. ACadSharp's DWG writer puts
+  ByBlock and None under 0xC3, which reads back as index 0 and index 1.
+- **The entity colour (ENC).** The twins' flags carry an index with a true colour (0x80C1, 0x8052, 0x80E6, 0xA056) and
+  a book colour is 0xC000 with an index and no RGB after it (0xC02A, 18 bits in all). ACadSharp writes a true colour
+  without an index and a book colour's RGB, which its reader does not read. Ours writes the colour's index as the DXF
+  writer's 62: AutoCAD's nearest palette entry (§5.3, "The ACI palette").
+- **A bit double with a default** writes the value's bytes. ACadSharp's writes the default's, so a value that differs
+  from its default reads back as the default.
+- **A text (TU) before R2007** is a raw short byte count, the code page's DWG index and the bytes, as both readers read
+  it. ACadSharp's writer puts the count plus one, the bytes and a 0, one byte off from its own reader.
+- **A bit long long of 8 bytes** (any negative value) throws, as its 3-bit count holds 0 to 7. ACadSharp's writes the
+  count 0 and the 8 bytes after it, which shifts every value that follows.
+- **The default code page** is Windows-1252, a new drawing's $DWGCODEPAGE (ANSI_1252).
+
+**Batch W2a: the compressor and the file containers** (`io/dwg/lz77ac18.pg`, `io/dwg/filewriter.pg`). R2007 is not
+written: its container is the one S4 found ACadSharp's files fail in, and D9 does not offer it, so its LZ77 variant,
+Reed-Solomon coding and check data are not ported. R14 is not written either (D9 offers R2000 and later). The tests
+(`lz77ac18.test.ts`, `filewriter.test.ts`) check every CRC and page checksum with a checker that first passes on
+AutoCAD's own twins (R2000, R2004, R2010, R2013, R2018), and the writer reproduces the R2004 twin's summary info page
+byte for byte. Where ours departs from ACadSharp, after the twins:
+- **Section ids.** AutoCAD numbers the R2004+ sections Header 1, AuxHeader 2, Classes 3, Handles 4, Template 5,
+  ObjFreeSpace 6, AcDbObjects 7, RevHistory 8, SummaryInfo 9, Preview 10, AppInfo 11, AppInfoHistory 12 and
+  AcDsPrototype_1b 13, each page's header repeats its section's id, and the section map lists an empty section 0
+  first, then the sections from the highest id. ACadSharp numbers every section 0 and lists no empty section.
+- **Page order.** AutoCAD's pages run SummaryInfo, Preview, AppInfo, AppInfoHistory, AcDsPrototype_1b, RevHistory,
+  AcDbObjects, ObjFreeSpace, Template, Handles, Classes, AuxHeader, Header; the writer takes the order from its caller.
+- **Stored sections in one page.** AutoCAD stores the summary info, app info and preview uncompressed in one page,
+  sized to 0x80 (63 and 76 bytes in 128; 718 in 768) and the preview to 0x400 (13343 in 14336, 1548 in 2048).
+  ACadSharp cuts the summary info and app info into pages of 0x100 and 0x80, and sizes the preview by
+  `(length % 0x400) * 0x400 + 0x400`, which is too small for a preview of 2048 bytes.
+- **The section page amount** in the metadata counts every page the page map lists, the two system pages included.
+  ACadSharp counts the data pages and the section map. *Corrected 2026-12-02 (§5.8):* this entry first read AutoCAD's
+  56 as the data pages of 58. The twins' page ids run to 58, but 55 and 56 are unused, so the map lists 56 pages,
+  system pages and all.
+- **The page map's own size** is the size it reserves and pads to, a multiple of 32 bytes (AutoCAD reserves 2208);
+  ACadSharp records the padded size of its entries, which can be shorter than the page it writes.
+- **No FileDepList.** None of the twins has one; ACadSharp writes an empty one, and leaves it out of R2007 because "it
+  breaks the files".
+- **A whole input of 1 to 3 bytes** is compressed as the literal run the decompressor reads from a first opcode above
+  0x11; ACadSharp's compressor writes those bytes without a count.
+- **R2000's ObjFreeSpace** is left out, as in AutoCAD's twin (its record at 0, size 0).
+
+**Batch W2b: the sections** (`io/dwg/headerwriter.pg`, `io/dwg/sectionwriters.pg`, `io/dwg/prototype1bwriter.pg`).
+Each is read back by our readers, and compared with AutoCAD's own section in the twins (sample_AC1015 to AC1032)
+wherever the content is the drawing's (`headerwriter.test.ts`, `sectionwriters.test.ts`, `prototype1bwriter.test.ts`).
+Every twin's header reads back to the same header, member for member, and the same handles; the object map comes out
+as AutoCAD's byte for byte in all five twins; the classes do up to the last byte's unused bits; the R2004+ summary info
+and the template do byte for byte. Where ours departs from ACadSharp, with the evidence:
+- **A text (TV) before R2007** counts its bytes with a terminating 0 and ends with it: the twins' header texts take 26
+  bits for "m" (BS 2, 'm', 0), and every GUID and "." likewise. ACadSharp's counts characters and writes no 0.
+- **The header's unknowns** are AutoCAD's, as a trace of both sections through our reader shows: the BL after the four
+  texts is 0 in every twin (ACadSharp 24); from R2007 the BL, BL, BD after CAMERADISPLAY are 0, 10, 1.0 and the RC and
+  B after LIGHTGLYPHDISPLAY are 1 and 1 (ACadSharp 0, 0, 0.0 and 0x30, 0).
+- **The R2013+ handle after the dimension variables** is 0, as the R2013 and R2018 twins have it. ACadSharp's reader
+  stores it over the visual style dictionary's handle, which loses that one; our reader now drops it.
+- **The header's tail from R2007** keeps ACadSharp's four BS -1, BL 0, BL 0, B 0. AutoCAD's tail is not that shape and
+  differs between twins (1, 180, -28662, -32693 when read so in R2010), and the readers skip it.
+- **The maintenance version** of the extra RL comes from the caller (the file header's), as the readers take it; the
+  model's `$ACADMAINTVER` is not the DWG's.
+- **CMATERIAL, INTERFEREOBJVS and INTERFEREVPVS** are found by name (the material ByLayer, the visual styles Realistic
+  and Wireframe); the model keeps neither materials nor visual styles, so they are 0 in an R2007+ drawing for now.
+  W3 decides whether the object writer writes those objects (they are AutoCAD's 0x96, 0xA3, 0xA0 in the R2010+ twins).
+- **The classes from R2007** start with the R2004 fields (BS the largest class number, RC 0, RC 0, B 1), as the twins
+  have them (BS 549 in R2010 and R2018). ACadSharp's reader reads a BL and a B there, the same 35 bits only while the
+  largest number is above 255; ours now reads the R2004 fields. A class whose DWG version is unknown (from a DXF) has
+  version 0, as one of AutoCAD's classes has; ACadSharp writes the enum's -1.
+- **The last byte's unused bits** are 0 in ours and 1 in AutoCAD's (the R2000 classes end 0x03 for our 0x02, the
+  R2010+ 0x7F for 0x40). The readers skip them, and the merged writer writes over padding, so ours stay 0.
+- **The object map's blocks** hold 2032 bytes after their size, as AutoCAD's do (the first block's size is 0x07F2 in
+  the R2000 twin); ACadSharp's hold 2030.
+- **The summary info** takes its strings from the DWGPROPS XRecord (title 2, subject 3, author 4, keywords 7,
+  comments 6, revision 9, hyperlink base the second 1, custom properties 300–309) and LASTSAVEDBY, and its editing time
+  from TDINDWG (AutoCAD's 34767000 ms in both). ACadSharp writes its own summary info object and an editing time of 0.
+  Before R2007 a string counts its bytes with the terminator, as the R2004 twin's do.
+- **The app info's strings** are UTF-16 with a count of characters in every version, as the R2004 twin's are;
+  ACadSharp's R2004 strings count UTF-16 bytes and end in one 0. It names Mercator, never AutoCAD's "Trusted DWG".
+- **The template from R2007** has an empty UTF-16 description with its terminator (count 1, 00 00), as the R2010+
+  twins have; ACadSharp writes a count of 0.
+- **The object free space from R2010** is AutoCAD's 89 bytes (an Int64 0 and the object count, the date, the four
+  values as 128-bit numbers, no objects' offset); ACadSharp writes R2004's 53 bytes in every version.
+- **The data storage** (AcDsPrototype_1b, R2013+) has AutoCAD's schemas as its DWG numbers them: the thumbnails' 0,
+  the attribute schemas 1 to 4, the ACIS data's 5 (the DXF numbers it 1), with the attribute instances AutoCAD's
+  twins hold (the data schemas' treated-as-object-data and legacy, their ID's indexed property and handle attribute;
+  the handle attribute a byte with flags 8 and one value 0). ACadSharp writes the schemas of a data storage the
+  document keeps, which ours does not, so the section is made from the entities as ACDSDATA is. AutoCAD's own store is
+  incremental (previous saves, free space, 658 segments); ours is ACadSharp's compact one, with AutoCAD's file header
+  values 0x10080 and 8 (ACadSharp 0x80 and 2). Data past 256 KiB goes to a blob segment, which the reader joins.
+- **Not written:** the file dependency list (none of the twins has one), the app info history and a preview image (the
+  preview section has no image).
+
+**Batch W3: the tables and objects** (`io/dwg/objectwriter.pg`): the control objects and their entries, each block's
+BLOCK and ENDBLK, and every object the model keeps, in ACadSharp's order; the entities are W4's. Each twin's stream
+reads back through our object reader to the same document, entities aside (`objectwriter.test.ts`), and its objects
+are compared with AutoCAD's in the twin, data bits (the R2000–R2007 size RL aside) and absolute handles. Identical:
+314 of 327 objects in R2000, 284 of 311 in R2004, 239 of 288 in R2007, 241 of 287 in R2010, 227 of 277 in R2013,
+218 of 268 in R2018. Every other one differs for a reason the test lists by handle:
+- **What the model does not keep:** the control objects' null entries (BLOCK_CONTROL, LTYPE_CONTROL, VIEW_CONTROL);
+  the handles the DIMSTYLE control lists after its undocumented RC, which AutoCAD sets to their count (4 in the
+  twins: custom_dim_style, custom_style_ltypes, Standard, Annotative, not ISO-25 or Beschriftung; their meaning is
+  unknown, so ours writes 0 as ACadSharp does); a block header's inserts that no block holds (my_block lists 10, 6
+  of them in no block); the dictionary entries of the types not written; R2000's three VP_ENT_HDR entries; a layer's
+  colour book names (its CMC flags 3 and the two names, which the reader drops); from R2007 the layers' material
+  handle and the view's and *Active viewport's visual style; from R2013 the data store bit that AutoCAD sets on the
+  layouts and the named view (their thumbnails, AcDb_Thumbnail_Schema records, which the model does not keep).
+- ~~**The index of a true colour** in a BLOCK's or ENDBLK's ENC: AutoCAD writes 193 for (155, 66, 236), ours 2.~~
+  Fixed in W4a: those metrics searched ACadSharp's palette; over AutoCAD's own table the Euclidean nearest is 193
+  (§5.3, "The ACI palette").
+- **Materials and visual styles are not written**, as the DXF writer does not write them, so the R2007+ header's
+  CMATERIAL, INTERFEREOBJVS and INTERFEREVPVS stay 0 (W2b). S4's conformance check with TrueView and ODA decides
+  whether AutoCAD needs them.
+
+Where ours departs from ACadSharp, each found at the twins (the objects now match AutoCAD's):
+- **A layer's frozen flag** sets bit 1 only; ACadSharp's sets bit 4 (frozen in new viewports) with it.
+- **A layout** writes its maximum limits (ACadSharp's the minimum twice), the paper space block's viewports, and both
+  its UCS and base UCS (ACadSharp's one of the two, by the orthographic type). The model layout's last active viewport
+  is the *Active VPORT, handle 148 in every twin (ACadSharp's 0): the model's `lastActiveViewport` is an entity.
+- **A block header** writes its preview and every insert of the block in any block; ACadSharp's writes no preview and
+  only model space's inserts. An anonymous block whose name has no * (my-dynamic-block, R2000 to R2007) is written as
+  *U, as AutoCAD's text holds; ACadSharp's writes its first two characters.
+- **A string in an XRecord or the extended data from R2007** is the count of characters and the UTF-16 characters, as
+  AutoCAD writes them (the R2007 twin's XRecords #421, #773, #774 and #3337 were 16 bits per string longer);
+  ACadSharp's counts one more and adds a terminator.
+- **A DBCOLOR from R2004** writes the index 0 before its RGB, as AutoCAD does; ACadSharp's the approximate index.
+- **A view's R2007+ ambient colour** is AutoCAD's RGB 51, 51, 51 (CMC 0xC2333333); ACadSharp's is index 250.
+- **A table style's second BL after its description** (R2010+) is 101 in every twin; ACadSharp's writes 0.
+- **The plot view** of a layout or plot settings (R2004+) is the view its plot view name names; an XRecord's handles
+  are the ones it holds (ACadSharp's writes 0 for an object it does not find).
+- **Our reader's UCS icon** (a VPORT's two bits, on and at the origin) is now the two bits, as DXF 74 holds them.
+  It kept its default (on at the origin) when both were clear, and read the origin bit alone as on at the origin, as
+  ACadSharp's reader does. The twins hold only 3, so the test writes and reads back all four values.
+
+**Batch W4a: the entities** (`io/dwg/objectwriter.pg`, 2026-12-02): LINE, POINT, ARC, CIRCLE, ELLIPSE, SPLINE, SOLID,
+3DFACE, RAY, XLINE, the 2D and 3D polylines, polyface and polygon meshes with their vertices and faces, LWPOLYLINE,
+TEXT, ATTRIB, ATTDEF, MTEXT, INSERT, SEQEND, the seven dimensions, LEADER, TOLERANCE, SHAPE and MLINE. An insert's
+attributes and a polyline's vertices follow their owner, linked to each other before R2004, then their SEQEND. W4b's
+types (VIEWPORT, HATCH, IMAGE, WIPEOUT, PDFUNDERLAY, MESH, REGION, 3DSOLID, BODY, MULTILEADER, ACAD_TABLE) notify
+"not written", and nothing names them: a block header's owned list (before R2004 its first and last) and the R2000
+links between entities skip them, so a reader never follows a handle the file lacks. Each twin reads back to the same
+document but for W4b's entities (`objectwriter.test.ts`), and its objects match AutoCAD's: identical 612 of 702 in
+R2000, 610 of 676 in R2004, 558 of 651 in R2007, 558 of 650 in R2010, 544 of 640 in R2013, 527 of 625 in R2018. Every
+other one differs for a reason the test lists by handle (each block header and R2000 neighbour of a W4b entity is
+computed):
+- **What the model does not keep**, decided before W4 (§5.4: an entity's material and book colour are passed over):
+  - an entity's reactors to its DIMASSOC objects (three dimensions, #1311, #1314 and #2510, and the circles and the line
+    they measure, #1309, #1310 and #2509), 8 bits each;
+  - from R2007 an entity's material (the POINT #664 and the four "Materials" circles #3584–#3587, which hold 347 in the
+    DXF twins), 2 bits and a handle;
+  - CIRCLE #2463's book colour (R2004+), whose ENC AutoCAD writes as 0xC000 with the DBCOLOR's handle: ours writes
+    the DBCOLOR's true colour;
+  - the extension dictionaries' entries of types not written: DIMASSOC, ACDB_BLOCKREPRESENTATION_DATA, SPATIAL_FILTER,
+    and from R2010 ACDB_TEXTOBJECTCONTEXTDATA_CLASS (#965, #1882, annotative text).
+- **An MTEXT's extents** (36 per twin): AutoCAD writes the text's height and width, ours 0 (128 bits shorter, 256 from
+  R2018, whose context holds a second pair). The model does not keep them, as the DXF writer leaves out 42 and 43
+  (§5.5). Whether AutoCAD accepts 0 there is for S4's conformance check (TrueView); our reader and the twins' read-back
+  do.
+- **An R2018 multiline attribute's MTEXT** (ATTDEF #1942, ATTRIB #1949): AutoCAD gives its line type and material as
+  handles to the ByLayer entries (flags 3 with handle 21, flags 3 with material 150); ours ByLayer by its flags, the
+  same line type, and no material. The ATTRIB's MTEXT extents differ as above; AutoCAD's ATTDEF has none.
+
+Where ours departs from ACadSharp, found at the twins:
+- **A SPLINE from R2013** stores the scenario 1, as all three of the R2013+ twins' splines do: 1075 with control points,
+  1076 and 434 with fit data only (flags1 9, knot parameter 2). The flags and knot parameterization say which data
+  follow, as both readers take them. ACadSharp's writer stores 2 for fit data, and sets `UseKnotParameter` and
+  `MethodFitPoints` on the spline's own flags while it writes.
+- **A true colour's index** is AutoCAD's (§5.3, "The ACI palette"), the change that made the twins' BLOCK and ENDBLK
+  identical.
+- **A SHAPE is written**, as the DXF writer does by default (D9, `CadWriterConfiguration.writeShapes`); ACadSharp's
+  skips shapes unless `WriteShapes` is set (its default false). The object writer takes no configuration yet: W5 passes
+  it, and `writeShapes` false leaves shapes out as W4b's types are.
+- An entity the writer does not write is left out of its block's lists and links, as ACadSharp's
+  `_blockCompatibleEntities` does for the types it does not support.
+
+**Batch W4b: the remaining entities** (`io/dwg/objectwriter.pg`, 2026-12-02): VIEWPORT, HATCH, IMAGE and WIPEOUT
+(with the image's IMAGEDEF_REACTOR), PDFUNDERLAY, MESH, REGION, 3DSOLID, BODY, MULTILEADER and ACAD_TABLE, with a
+table's round-trip TABLECONTENT and TABLEGEOMETRY from R2010. Every entity type the model has is now written; an unknown
+entity is not, and nothing names it. Each twin reads back to the same document (`objectwriter.test.ts`; from R2013 but
+for the ACIS data, which live in the data storage section, W5's to read back). Its objects match AutoCAD's: identical
+692 of 777 in R2000, 663 of 747 in R2004, 593 of 712 in R2007, 594 of 713 in R2010, 580 of 703 in R2013, 563 of 688 in
+R2018. The test lists every other one by handle with its reason. The new types against the twins:
+- **HATCH**: all 8 identical in every twin.
+- **VIEWPORT**: identical in R2004 (6 of 6). R2000's #615 and #619 differ only by their VP_ENT_HDR handles (3655, 3656),
+  which no document keeps. From R2007 all six differ only by their visual style handle (159), which the model does not
+  keep.
+- **REGION #3433, 3DSOLID #3429 and #3434**: identical in every twin once the model keeps the wireframe's isolines
+  (below). From R2007 the solids differ only by their history handles (3430, 3435). Up to R2010 the ACIS data are
+  SAT, version 1, in blocks of 4096 bytes, as AutoCAD writes them.
+- **MESH #835 and #896, WIPEOUT #1101, IMAGE #2246, PDFUNDERLAY #3335 and the 15 MULTILEADERs**: identical in data and
+  handles once AutoCAD's stored graphics are taken out. Those are the graphics-present bit after the extended data, a
+  size (an RL before R2010, a BLL from R2010) and the bytes: in R2000 MESH 76128 and 73824 bits, IMAGE and WIPEOUT
+  1152, PDFUNDERLAY 96, multileaders #2842, #1976 and #2843 5024, 6272 and 7488. The model keeps no graphics, and the
+  writer writes the bit clear, as ACadSharp's does. The image's IMAGEDEF_REACTOR follows it, identical. A
+  multileader's arrowhead count before R2010 is 0, as AutoCAD's.
+- **ACAD_TABLE before R2010** (R2000, R2004, R2007): both tables (#1320, the DXF's 528; #2613, A35) are identical once
+  their graphics are taken out (32384 and 44512 bits in R2000). That includes the older format's cells and the table's
+  overrides with their values (528's 0x700018: both margins and the three rows' text heights), which ACadSharp's writer
+  leaves out. The round-trip objects (TABLECONTENT, TABLEGEOMETRY, and in R2000 and R2004 the ones after the record's
+  ACAD_ROUNDTRIP_PRE2007_TABLECELL group) are not read before R2010 (§5.5), so they are not written; the table's
+  ACAD_XREC_ROUNDTRIP record still names them (an XRecord's handles are the ones it holds, W3). Whether AutoCAD minds
+  that is for W5's check (TrueView, Pythagoras). ACadSharp's XRecord writer writes 0 for a handle whose object it has
+  not read.
+- **ACAD_TABLE from R2010**: both TABLEGEOMETRY objects are identical in each twin, and so is 528's TABLECONTENT. A35's
+  differs at cell (1, 4) only, as the DXF's does (§5.5, batch 4): AutoCAD's sets the cell's flag and names the block it
+  makes of the cell's two blocks and text (#3742, `*U25`), which the model does not keep (#733 item 5).
+  - The table's own content (inline in the entity) is AutoCAD's second copy, and the model keeps the round-trip one
+    (§5.5). Written from AutoCAD's own content instead (the probe turns off `applyRoundTripTables`), 528 is AutoCAD's
+    bit for bit and handle for handle but for its graphics, and A35 differs only from cell (1, 4) on. So the writer
+    is right, and two differences come from the model:
+    - 528's five cells merged into (4, 0) keep an empty value content in AutoCAD's own copy (value flags 7, format text
+      height 0.18), where the round-trip content has none. Both tables' merged title cells have none in either copy, so
+      this is the cells' history; one sample cannot give a rule.
+    - A35's cell (1, 4), #733 item 5.
+  - **Each cell of the own content holds its geometry** behind a flag. ACadSharp's writer writes the flag 0, and its
+    reader reads the rest into unknowns. The flag is 1, then the cell's TABLEGEOMETRY entry: its flags, width, height
+    and contents' count, a handle, and its first content's geometry. In both tables every cell's equals its
+    TABLEGEOMETRY cell's, but A35's (1, 4) (flags 4, three contents in the round-trip copy, one block in the own). The
+    writer writes it from the round-trip TABLEGEOMETRY when that has the content's shape, else the flag 0.
+  - **The BS after the content is kept** (`TableEntity.unknownFlags`, default 38). The ODA's specification calls it
+    "BS Unknown (default 38)", and ACadSharp reads it and drops it, and writes 38. AutoCAD's twins hold 22 in 528 and
+    6 in A35 (R2010, R2013, R2018). It is not the value flag (DXF 90), as it first looked from 528: both tables' DXF
+    90 is 22, and so is both tables' value flag in the older twins' DWGs. A35's 6 disproved it (`objectreader.test.ts`,
+    "value flag 6 != 22"). The DXF does not hold it, so `dxfentities.test.ts` lists it with the value flag, which an
+    R2010+ DWG does not hold, and the break row ranges ('format: table' 12 → 18). Written back as read, 528's table is
+    AutoCAD's bit for bit but for its graphics (from AutoCAD's own content, above).
+  - **A region's or solid's isolines** have no DXF group, like the DWG's point: `dxfentities.test.ts` lists them under
+    'format: acis' (30 → 48: the three, in six twins).
+
+Where ours departs from ACadSharp (W4b), each at the twins:
+- **A VIEWPORT** writes its style sheet and its named and base UCS; ACadSharp's writes "" and null handles.
+- **ACIS data** go out as they are: SAT as version 1 (mirrored, in 4096-byte blocks), SAB as version 2. ACadSharp's
+  writes version 2 from R2004 whatever the data, where AutoCAD's twins hold SAT up to R2010.
+- **A region's or solid's wireframe**: ACadSharp's reader reads the isolines count as the wires' count again and drops
+  it, so its writer writes no wireframe for the twins' regions and solids, which hold a point and 4 isolines and no
+  wires. The model keeps the isolines (`ModelerGeometry.isolines`), and a point or isolines make a wireframe.
+- **ACAD_TABLE**: the unknown BS and the cells' geometry, above. A block content names its block (ACadSharp's a null
+  handle). The round-trip TABLECONTENT and TABLEGEOMETRY are written under the handles their record names, with the
+  record as their owner, as the DXF writer writes them. ACadSharp's writes neither, and its record names them by 0 when
+  it has not read them. Before R2010 the table's overrides go out with their values, and a border visibility override
+  is 1 for an invisible border, as the reader keeps it. ACadSharp's writes the title's suppression only and inverts the
+  visibility.
+
+**Batch W5: the whole file** (`io/dwg/dwgwriter.pg`, 2026-12-02): `writeDwg(document, configuration)` gives the file
+and the notifications, as `writeDxf` does. It runs `CadWriterBase`'s updates (the image reactors, the classes of what
+is written) and writes each section with W2b's writers and the objects with W3/W4's. W2a's containers then lay the
+sections out: R2000 back to back, R2004+ in AutoCAD's page order. The summary info, preview and app info are stored,
+the rest compressed, as in the twins (their section maps: compressed code 1 for those three, 2 for the others,
+AcDsPrototype_1b included). The object writer now takes the configuration.
+
+Each twin it writes (R2000, R2004, R2010, R2013, R2018) reads back through `readDwg` to the same document, member for
+member (`dwgwriter.test.ts`, over 20,000 leaves each, with a control). There are no notifications while writing, and
+none on reading back that AutoCAD's file does not give too. That includes the R2013+ ACIS data, which now go through
+the data storage section. One thing differs by design: R2000's HANDSEED (4343 → 4344; below). The file header has the
+twin's version, maintenance version and code page. Another test writes R2000 and R2018 with `writeShapes`,
+`writeXData`, `writeXRecords` and `writeAcisData` false. The file then has none of them: the shapes are gone from the
+blocks and nothing else is, and there are no notifications. A new document is not written yet: it has no default
+entries, which come with Stage 2's export, as for the DXF writer (§5.5).
+
+Our files are a tenth of AutoCAD's (R2000: 130,668 bytes against 1,297,511). AutoCAD's object stream holds 1,276,348
+bytes of live objects in R2000, ours 123,960. Most of the difference is eight XRecords of 84 to 150 KB each (#3501 to
+#3573, 1.08 MB) under the materials' extension dictionaries: the model keeps no materials (W3), so neither those nor
+their dictionaries are written. The rest is the objects W3/W4 list as not kept (VP_ENT_HDR entries, visual styles,
+DIMASSOC, the stored graphics and the preview image).
+
+Decided with the evidence:
+- **The maintenance version** in the file header is the one AutoCAD's twin of each version has: 104 (R2004), 226
+  (R2010), 125 (R2013) and 0 (R2018), read from the twins' byte 0x0B. R2000's file header has none (W2a writes its 15
+  and 1). The model keeps none: its ACADMAINTVER is the DXF's (W2b). ACadSharp writes the header's
+  `MaintenanceVersion`. From R2010 a value above 3 adds the header section's second RL, and the twins' header sections
+  read back with ours.
+- **R2000's viewport entity header control object** has no place in the model. The writer gives it the handle seed's
+  handle (4343 in the twin, whose own was 3653), and HANDSEED moves one past it (`headerwriter.pg`). ACadSharp adds a
+  `ViewportEntityControl` to the document instead, which changes the document being written.
+- **The code page** is the header's `$DWGCODEPAGE`. It falls back to Windows-1252 with a warning, as the DXF writer
+  does, and the file header's index follows the encoding used (30 for ANSI_1252, as in every twin).
+- **The app info** names the configuration's application (`DwgWriterConfiguration.applicationName`, "Mercator", and
+  `applicationVersion`, which the caller sets to its build). ACadSharp's names itself with its assembly version.
+- **R2007 and R14 are refused** ("File version not supported for writing"), as D9 decides. ACadSharp writes R2007.
+- **The data storage bit** (R2013+): an object says the data storage holds its data only when that section is
+  written (`writeAcisData`). ACadSharp's sets it for every modeler geometry, so its file without the section names
+  data it does not have.
+- **AcDsPrototype_1b** is written from R2013 when an entity has ACIS data, as the DXF writer's ACDSDATA is.
+
+Still open for W5: opening our files in a real reader. Pythagoras (driven through Windows-MCP) needs the owner's
+session unlocked, and it was locked when the files were ready. The files are `mercator_whole_<version>.dwg` beside
+`autocad_original_<version>.dwg` in the session scratchpad. TrueView waits on the owner (§9 item 8). The real-survey
+corpus (read, written, read back) follows.
+
+**Conformance** (2026-12-02): both builds against S4, and our library against the owner's real surveys.
+- `AcadRoundTripTests` runs on our library's C# build; the app no longer references ACadSharp. It reads S4's 42
+  samples (moved to `libs/mercator/cad/conformance/s4-samples.zip`) and writes each to D9's seven targets: DWG R2000,
+  2004, 2010, 2013 and 2018, DXF R2000 and 2018. It reads them back and compares them member for member.
+  - The coverage golden (`RoundTripCoverage.golden.txt`) has 249 of 297 rows unchanged and no failures. ACadSharp's
+    at the spike had 192, and 42 R2007 writes that failed.
+  - The 48 changed rows are the format limits below, each one the file format's, not ours.
+- The C# run also writes `libs/mercator/cad/conformance/s4-written.golden.txt`: each written file's size and SHA-256,
+  294 of them. `src/conformance.test.ts` writes the same 294 from the TypeScript build and compares them line by line.
+  Both builds write every file byte for byte the same.
+- **The one cross-build difference was the platform's sine.** .NET on Windows gives sin(π/4) = 0.7071067811865476,
+  V8 0.7071067811865475 (one ULP). The DXF reader turns an MTEXT's angle (50) into its direction with them, and wrote
+  S4's angular, arc and radial dimensions differently.
+  - `math/trig.pg` is the library's own cosine and sine: the angle is reduced in degrees, exactly, and musl's
+    (fdlibm's) kernels do the rest in plain IEEE arithmetic, so both builds round alike. A multiple of 90° gives 0
+    and ±1 exactly.
+  - Its tests: the axes exactly, within one ULP of V8 up to 45°, and exact turns by 90° and 360°. Sun's notice is in
+    `NOTICE.md`. It is the library's only trigonometry.
+
+*The real-survey corpus* (the owner's, on their machine, read in place and never committed; counts only):
+- 384 files named `.dwg`, 158 MB, 2.7 million entities. Two are not drawings: an RTF and a PDF. The rest by version:
+  4 R14, 19 R2000, 1 R2004, 25 R2007, 248 R2010, 7 R2013, 78 R2018.
+- Each is read, written as DWG in its own version (353; R14 and R2007 are refused, D9), written as DXF (382), and
+  each written file is read back and compared with what was read, member for member.
+- Its 2,383 DXFs were the evidence for what AutoCAD writes (group by group, counted by small scans).
+
+Fixed in our library from what the corpus showed (each at the code, under "Where ACadSharp differs"):
+- **DWG writer:** a block header's attribute bit is the block's own flag. ACadSharp's sets it for any ATTDEF, constant
+  ones too: 18 blocks in 7 files.
+- **DWG writer:** a dictionary-with-default writes its default entry when it is none of the entries (an R14 drawing's
+  ACAD_PLOTSTYLENAME). The file named an object it did not hold: 4 R14 files. The DXF writer writes it too.
+- **DWG reader and writer:** the R2000+ dimension style short in the specification's DIMFIT slot is DIMATFIT (289).
+  R2000 split DIMFIT into DIMATFIT and DIMTMOVE, and DIMTMOVE has its own slot. DIMFIT is AutoCAD's default 3, as
+  every DXF leaves 287 out (the twins' 36 records, 19 styles of the owner's DWG/DXF pairs). S4's dimension_linear
+  read back DIMATFIT 0 as 3.
+- **DWG reader:** a hatch's spline edge without weights has weight 1, as the DXF reader gives (6 files).
+- **DXF writer:** a shape file's own name is not written: every DXF seen has none (the twins' 6 styles, 129 styles
+  in 30 of the corpus's DXFs).
+- **DXF writer:** an xref-dependent entry (flag 16) keeps its `XREF|NAME`, which ACadSharp's validity check refuses
+  for the bar. 2 files lost 234 layers, 9 line types and 2 text styles. No DXF of the corpus has one to compare;
+  the bar is AutoCAD's own separator for those entries, and our reader reads them back.
+- **DXF reader:**
+  - a viewport's boundary (340): 27 files;
+  - a DIMSTYLE's flags (its first 70): 24 files;
+  - a multileader style's arrowhead (341) and block content (343): 2 files.
+- **DXF reader:** an INSERT with 66 set takes the ATTRIBs and the SEQEND that follow it. ezdxf's and our own DXFs
+  give their 330 as the model space.
+- **Both readers:** a line type segment's shape file that the STYLE table does not list joins it, under a made name
+  when its name ("*") is taken, so the writers write it: 2 files, whose DXF lost the segments' shapes.
+- **Both readers:** an entry the builder makes (a missing layer, line type, text style or dimension style) takes a
+  handle from the handle seed. S4's layout_viewport made layer VIEWPORTS with handle 0, and its line type could not
+  be found.
+
+Format limits: the file format does not hold the member, so a round trip loses it in every library (the golden's
+changed rows and the corpus's remaining differences):
+- A block record's scalable and explodable flags before R2007: AutoCAD's R2000/2004 DXF twins have no BLOCK_RECORD
+  70/280/281, its AC1021+ ones do, and the DWG has them from R2007.
+- DIMFXL and DIMARCSYM before R2007 in a DWG; a gradient hatch before R2004 (DWG and DXF R2000); true colour and
+  transparency in R2000 (an index only); a multileader's and its style's text top/bottom attachment before R2010;
+  a layout's shade plot resolution in R2000; a spline's knot parametrization before R2013.
+- A spline with fit and control points: the DWG holds one kind (its scenario 1 or 2).
+- An arc dimension's kind: a DWG's ARC_DIMENSION holds none (the object type is the kind), so ezdxf's 8 reads back
+  as ACadSharp's 5 (Angular3Point). No DXF of AutoCAD's or the corpus has an arc dimension to say otherwise.
+- A block record's standard flag 64 in a DXF: BLOCK_RECORD has no standard flags; its 70 is the units.
+- A book colour's colour in an R2000 DXF (DBCOLOR holds 62/420/430 from R2004), and an XRecord's binary entry over
+  127 bytes in a DXF, which becomes one entry per line (rerun 5, below).
+- The header's surface isoline count: AutoCAD's DXF twins have no $ISOLINES.
+- A header name that the table spells differently in case (DIMLTYPE "ByBlock" → "BYBLOCK"): the same entry.
+- The classes are renumbered from 500 without gaps (ACadSharp's `ResetClassNumbers`); AutoCAD's have gaps.
+- A table style's R2010 cell styles through DXF: 113 files. The DXF keeps them in a CELLSTYLEMAP that our writer
+  must derive; that is #733's.
+
+What the corpus still shows after the fixes (rerun 4, 2026-12-02 08:09):
+- The DWG round trip: no file differs but by the format limits.
+- The DXF round trip: none but by the format limits.
+- Not one write fails, and no file reads back with a notification the original did not give, beyond the made names
+  of nameless shape files ("Entry without a name found in STYLE", 199 in 67 files), which AutoCAD's own DXFs give too.
+- **That rerun had a blind spot**, found when its table styles came back clean:
+  - Rerun 2 had shown 113 files whose R2010 table styles lose their cell styles through our DXF, and reruns 3 and 4
+    showed none.
+  - The cause was the probe. When the tables gained `madeNames`, its walk skipped every member named `byName`, to
+    leave out a table's name index. A dictionary keeps its entries in a `byName` map too, so nothing reached only
+    through a dictionary was compared: table styles, layouts, groups, plot settings.
+  - Checked on one of the 113: the style's data cell style reads back at its defaults (alignment 2 → 0, scale 1 → 0,
+    borders off, margins 0) through our DXF, and unchanged through our DWG. Writing the DWG leaves the original
+    document alone, and writing shape files under their names again (an experiment) changes nothing.
+  - The probe now skips only a table's own index, and puts a table style's R2010 cell styles back as #733's,
+    counting them, so that they cannot fill its 40-path limit. Rerun 5 compares the dictionaries again.
+
+Rerun 5 (2026-12-02 08:21, dictionaries compared, no file's differences cut off at the probe's limit):
+- The DWG round trip: no file differs but by the format limits.
+- The DXF round trip: 113 files lose a table style's R2010 cell styles (#733, as rerun 2 counted), and two files show
+  something else, both format limits:
+  - **A book colour's colour in an R2000 DXF** (1 file). AutoCAD's R2000 twin writes a DBCOLOR as `100 AcDbColor`
+    alone; from R2004 its twins add 62, 420 and 430. Our writer does the same, so the colour (index 1) reads back as 0.
+    The DWG's `ACAD` `DBColXD` extended data goes through unchanged: its 1071 holds the true colour (0xC2FF0000, red).
+  - **An XRecord's binary entry over 127 bytes** (1 R2018 file, 4 XRecords of 340 entries of 128 bytes). A DXF
+    binary line holds at most 127 bytes (254 hexadecimal digits): that is the longest in AutoCAD's twins and in all
+    2,381 DXFs of the corpus, none longer. Our writer splits the entry over two lines, as the DXF requires, and each
+    line reads back as an entry (341 → 680).
+
+**S4's header repair** (2026-12-02; `CadDocumentBuilder.repairHeaderNames`, both builders). A header name whose entry
+the drawing does not have falls back to the default entry, which is made when the drawing lacks it too, with a warning
+("The header's $DIMSTYLE names ISO-25, which the drawing does not have: Standard instead"). These are the spike's
+five: DIMSTYLE, TEXTSTYLE and DIMTXSTY to Standard, CLAYER to 0, CELTYPE to ByLayer.
+- A header that names the default itself is left alone, though the drawing lacks that entry. A DXF without its tables
+  names the defaults, as do the 1,976 corpus DXFs that hold none of the five variables, and reading makes no default
+  entries for it. The first cut repaired those too ("names 0 … 0 instead") and failed four reader and writer tests that
+  read such files.
+- A DWG names the five by handle, and its header keeps the default name for a handle without an entry
+  (`updateHeader`), so there the repair does not fire.
+- Two older tests read and wrote a `$CLAYER` naming a layer the file lacks, to test string reading and escaping. They
+  now use `$PROJECTNAME`, which is free text.
+- **Only our own samples need it.** The owner asked whether the headers are really wrong, since the samples came from
+  our own interpretation and their real surveys should be accurate. Measured:
+  - in the owner's corpus, the repair fires on none of the 382 real DWGs. Of the 2,381 DXFs, 405 carry the five
+    variables, each naming an entry its table has; the other 1,976 have none of them;
+  - 33 of S4's 42 samples name `$DIMSTYLE` ISO-25 without the style. That is ezdxf's minimal setup
+    (`ezdxf.new(..., setup=False)`), which the spike's script chose.
+- What it prevents: our DWG writer writes a null handle for a name without an entry (`headerwriter.pg`, `entryHandle`),
+  which a real reader may refuse; ACadSharp's threw. With the repair every name has an entry before a writer runs, and
+  each S4 sample's DWG reads back with the same five names (`conformance.test.ts`).
+- **Decided by the owner: repair on import**, out of three options. The others were a writer-side fallback (the reader
+  keeps the file's name, and the DWG writer writes the default's handle), which I had recommended, and no repair.
+- Tests: `headerrepair.test.ts` (five missing names repaired with a warning each, a present name kept) and the S4 test
+  above. The written files' golden is regenerated: 231 lines, the 33 samples × 7 targets, whose headers now name
+  Standard. The coverage golden is unchanged, since the repair applies to both sides of each round trip.
+
+**S4's export findings** (2026-12-02): D9's other S4 requirements were workarounds for ACadSharp's writers. Checked
+against ours (the coverage golden, the twins), none is needed, so they are superseded in D9:
+- *Write shapes:* ACadSharp's `WriteShapes` defaulted to false; ours is true (`writerconfiguration.pg`), and W5's test
+  shows that only false leaves them out.
+- *2D polylines as LWPOLYLINE:* that was for ACadSharp putting a POLYLINE's xdata on its SEQEND. Our writer puts it on
+  the POLYLINE, and polyline2d round-trips unchanged in all seven targets.
+- *Dedupe a wipeout's closing vertex, explode polyfaces for R2000:* wipeout and polyface round-trip unchanged in all
+  seven targets.
+- *Explode tables for DXF and DWG R2000/2004:* our writers write ACAD_TABLE before R2010 as AutoCAD's twins hold it
+  (W4b and the DXF writer's batch 3c, above). From R2010 the gaps are #733's.
+- *Explode multileaders for R2000/2004:* only the text top/bottom attachment is lost there, a format limit (the
+  coverage golden's mleader rows). Exploding would turn the entity into lines and text. How AutoCAD itself saves a
+  multileader to those versions is for the real-reader check (Pythagoras, TrueView).
+
+### 5.7 Opaque round-tripping (Stage 1, 2026-12-02)
+
+D9 says the import keeps what Mercator doesn't model and writes it back on export. Until this batch, both readers
+read an unknown type as an empty unknown object or entity, the builder dropped it, and both writers left it out, as
+ACadSharp does. On the corpus's DWGs that cost 378 of 382 files their materials and visual styles (plan, log
+2026-12-02).
+
+**What is kept** (`objects/opaque.pg`, `UnknownNonGraphicalObject` and `UnknownEntity`):
+- From a DWG: the object's bytes from its type on (its data, text and handle streams), its type number, from R2010
+  its handle stream's size in bits, and the handles it names.
+- From a DXF: its groups from its first subclass marker on, each at its code's type. Its handle, extension
+  dictionary, reactors and owner (5, 102, 330) and its extended data (1001 on) are read into the object as for any
+  other, so the writers write those from the model.
+- The objects its handles name (`references`). An object it owns that nothing else in the model owns (a DATATABLE's
+  cells) gets it as its owner.
+
+**What is written** (`io/opaquewriting.pg`):
+- Only into the format and version it was read from. Anywhere else the writers leave it out with one warning per
+  type ("MATERIAL was read from a DWG AC1032 and is written only to that format and version; left out"). The
+  dictionaries, reactors, groups and class counts that name it skip it, and so do the DWG header's CMATERIAL,
+  INTERFEREOBJVS and INTERFEREVPVS, which are then 0 as before.
+  - Why not convert it: the bytes are the type's own encoding, which changes by version, and turning a DXF's groups
+    into a DWG's bits takes a reader for the type, which is exactly what the model lacks.
+- DWG: the bytes as read, with two things rebuilt (`objectwriter.pg`, `rebuilt`). The type number of a class is
+  this file's number for its DXF name, and the extended data is the model's, so `writeXData` applies to it too.
+  The size in bits follows: before R2010 the RL after the type; from R2010 zero bits before the text stream keep the
+  handle stream at the end. When neither changed, the bytes are the same.
+- DXF: `0 NAME`, the common data from the model, the groups, the extended data.
+- What its handles name is written with it. An object only an unknown one names (before R2010 a table's DATATABLE
+  and its cells) has nothing else to lead a writer to it.
+- Limit: an unknown entity is left out of a DWG before R2004, because R2000 chains entities by handle (each names
+  the previous and next) and a raw copy would carry stale links. The corpus has none: OLE2FRAME, its only unknown
+  entity, is in 6 files, all R2007 or later.
+
+**Evidence:**
+- The twins (`opaque.test.ts`): ACAD_MATERIAL's 11 materials (ByBlock, ByLayer, Global and 8 more) and the visual
+  styles round-trip in each of the five DWG versions written, byte for byte, and in the ASCII DXFs group for group.
+  Written to another version or format, they are left out with one warning.
+- The DWG object writer's bit-for-bit test: 19 objects per twin that differed from AutoCAD's are now AutoCAD's. They
+  are the dictionaries naming materials, visual styles and section and detail view styles, the extension
+  dictionaries holding DIMASSOC, ACDB_BLOCKREPRESENTATION_DATA and SPATIAL_FILTER entries, and the entities'
+  reactors to DIMASSOC objects.
+- The DXF reader's notifications: no dictionary entry, reactor or XRecord reference names a missing object any more
+  (51–52 entries, 6 reactors and 4–6 references per twin before).
+- The DXF writer's spliced twins: reading ours reports what reading AutoCAD's does, the 3D solid history objects
+  included since the links below.
+- `writeXData = false` leaves the extended data out of them too (sample_AC1015: 34 unknown objects with extended
+  data).
+- The S4 conformance: the 42 R2018 DXF sources' DXF 2018 output now holds their materials. `layout_viewport.dxf`
+  changed in all 7 targets: the old DXF reader never read an unknown object's 5, so it gave the 3 MATERIAL objects
+  new handles past the seed, and the entries the header repair makes took the next ones (40, 41). Now the materials
+  keep 1F–21 and those entries take 3D and 3E. The C# and TypeScript builds write the same bytes.
+- The corpus: its 353 DWGs in the versions we write (19 R2000, 1 R2004, 248 R2010, 7 R2013, 78 R2018) read, written
+  in their own version and read back, in 150 s. (The other 31 are R14 and R2007, which we don't write, and the 2 that
+  are not DWGs of a known version.)
+  - Their 19,710 unknown objects all come back. Writing reports nothing, and reading back raises no warning or error
+    that reading the file did not.
+  - In 349 files every one is the same, byte for byte.
+  - In the other 4 (6,216 objects, mostly Civil 3D's AECC types) only the type differs. Their CLASSES have gaps (225
+    to 470 classes numbered off 500 plus their index), and the writer numbers them from 500 in order, as ACadSharp
+    does. Every bit after the type is the file's. 7 objects are a byte longer or shorter: their new number moved
+    across 755, the last one the OT's short form holds.
+
+#### Links to unknown objects (2026-12-02)
+
+Until this item, a known object's references to unknown ones were dropped on reading and written 0. The objects
+they own (a 3D solid's history and its ACSH_* objects, a SUN) were lost even within one version, and the ones held in
+dictionaries (materials, visual styles) lost the link.
+
+**What is kept** (`io/links.pg`): each reference is a `NonGraphicalObject` member.
+- `Entity.material` and `Layer.material` (347).
+- `VPort`, `View` and `Viewport`: `background` (332), `visualStyle` (348) and `sun` (361); `Viewport.shadePlot`
+  (333).
+- `Solid3D.history` (350).
+- The readers note each handle with its kind, and the builder sets the member. A history or sun whose own owner
+  handle names the linking object gets it as its owner.
+
+**Where ACadSharp differs:**
+- ACadSharp models MATERIAL and VISUALSTYLE as types (`Material`, `VisualStyle`) and keeps `Entity.Material`,
+  `Layer.Material` and the three `VisualStyle`s. It drops the background, the sun, the shade plot and the history.
+- A DWG entity's material flags 01 (ByBlock) become the drawing's ByBlock material, from ACAD_MATERIAL, once the
+  dictionaries are built. ACadSharp drops them, and writes 0 or 3.
+- ACadSharp's DWG writer writes a layer's material as 0.
+- Our writer writes flags 0 for none, 1 for the ByBlock material and 3 with the handle for any other. The ByLayer
+  material is any other: an R2018 multiline attribute's MTEXT gives it by handle, and that reads back.
+- Not kept, as in ACadSharp: an entity's own full, face and edge visual styles (DWG R2010+, no DXF group), its
+  shadow flags, and the visual style of plot settings.
+
+**What is written:**
+- A link's handle is written when the file holds the target (opaque.pg's rule), else 0 in a DWG; in a DXF nothing,
+  but a solid's 350, which AutoCAD writes as 0.
+- The DXF groups go where AutoCAD's twins have them:
+  - an entity's 347 after its line type;
+  - a layer's 347 after 390;
+  - a VPORT's 332 and 348 before 60, its 361 last;
+  - a VIEW's after 73;
+  - a viewport's 332, 333 and 348 after 61, its 361 last.
+- The targets are written after every other object, so the dictionaries keep AutoCAD's order. The class counts visit
+  them.
+
+**Decision: MATERIAL and VISUALSTYLE stay opaque** (mine, 2026-12-02). The plan had them as types, as ACadSharp has
+them.
+- D9 asks that what Mercator doesn't model go back into the format and version it came from. These now do, links
+  and all, bit for bit.
+- As types they could also cross versions and formats. Mercator renders neither, so a material or visual style
+  written to another version or format is left out with its link (one warning per type).
+- Revisit if a target that drops them turns out to matter to a reader (the Pythagoras and TrueView checks, Q23).
+
+**Evidence:**
+- The twins (`links.test.ts`): every twin from R2007, DWG and DXF alike, reads the same links. These are 4 circles'
+  materials, a point's ByBlock material (DXF 347, DWG flags 01), 19 or 21 layers' Global material, the VPORT's,
+  VIEW's and 6 viewports' 2dWireframe visual style, and 2 solids' owned ACSH_HISTORY_CLASS. Written in their own
+  version and format, the same links read back. A DWG written to DXF names none of them, and no link names a
+  missing object.
+- The DWG object writer's bit-for-bit test: the departures for an entity's material (5 per twin), the layers'
+  material (19–21), the viewports' and a view's visual style and the solids' history are gone. Those objects are
+  now AutoCAD's.
+- The DXF writer's spliced twins: the four ACSH reports that reading AutoCAD's twin gave and ours lacked now come
+  from ours too.
+- The corpus: its 382 readable DWGs hold 10,298 links, and no link names a missing object.
+  - The links: layers' materials in 358 files (7,519), VPORTs' owned SUN in 342 and viewports' in 7 (38), viewports'
+    visual styles in 120 (450), VPORTs' in 127 and views' in 5. Entity materials are in 2–3 files: text, inserts,
+    hatches, points and lines.
+  - The 353 in the versions we write, written in their own version and read back: every link comes back to the same
+    object, none is gained, and reading back raises nothing that reading the file did not. 168 s, DWGs only.
+  - The SUN was lost on every such round trip before.
+- The conformance: the 42 R2018 DXF sources' DXF 2018 output now holds their layers' 347. In the other targets,
+  `RoundTripCoverage` now reports `Layer.material` as changed: the materials are left out there, and before this
+  item the model had no member to show it. The C# and TypeScript builds write the same bytes.
+
+### 5.8 Independent audits (Stage 1, 2026-12-02)
+
+D9 asks that readers sharing no code with ours read what we write. Two now run on CI, as test tools:
+- **ezdxf** (MIT) audits every DXF.
+- **LibreDWG's `dwgread`** (GPL-3.0) reads every DWG. It runs as a separate program and is never linked or shipped:
+  D1's one exception to the licence policy (grill Q23).
+
+**What runs** (`apps/Mercator/Mercator.Tests/Acad/IndependentAuditTests.cs`, `audit.py`):
+- The test writes every S4 sample to every target, exactly as `AcadRoundTripTests` writes it: 42 samples, 84 DXF and
+  210 DWG files.
+- `audit.py` counts each sample's entities per type with ezdxf: model space, paper space layouts and the blocks that
+  are not anonymous.
+- A DXF goes through ezdxf's `recover` and its auditor.
+- A DWG goes through `dwgread` twice:
+  - once without `-O`, for the read's error bits and warnings. With `-O`, dwgread reports the dump writer's code
+    instead of the read's (dwgread.c, 0.15), which hid every flag on the first try;
+  - once with `-O JSON`, to count the entities. `entmode` 2 is model space, 1 is paper space, and 0 means an owner
+    block.
+- The test fails on any of these:
+  - an audit error or fix;
+  - a failed read;
+  - an error bit or warning that `KNOWN` doesn't name;
+  - an entity lost or added.
+- Without the tools the tests skip: `MERCATOR_AUDIT_PYTHON` names a Python with ezdxf, and `MERCATOR_DWGREAD` names
+  dwgread.
+- CI's App suites job sets both variables, with no new job:
+  - ezdxf 1.4.3 goes in a venv (`audit-requirements.txt`);
+  - `dwgread` comes from `tools/ci/build-libredwg.sh`, cached by that script's hash. It builds the GNU 0.15 release,
+    pinned by SHA-256, as static and read-only, the library and `dwgread` only.
+  - GNU ships source only, and Ubuntu 24.04, Debian trixie, Fedora 43 and Alpine edge don't package it (checked).
+  - The build takes 292 s on 4 cores (`-O2`), once per cache key. The full default build took 15 minutes on 8.
+  - The result reads one of the audit's files in under 10 ms. An `-O0` build seemed to make the audit 82 s, but only
+    because the binary ran from a Windows bind mount; from the container's own disk it is as fast.
+- Mercator.Tests' Nx inputs include both variables and the build script, so a cached run without the tools is never
+  replayed for one with them.
+
+**What they found, and fixed** (our code: the owner's "fix the defects in our code"):
+- **A TRACE came back as a SOLID** (ezdxf: "lost TRACE, added SOLID", in both DXF targets).
+  - Our model, following ACadSharp, read a TRACE as a `Solid`. Both formats give the two the same data (DWG types
+    0x1F and 0x20, DXF's AcDbTrace), so only the name was lost.
+  - `Trace` is now a `Solid` of its own type and name. Both readers make one, and both writers take the type and name
+    from the entity.
+  - ACadSharp still reads a TRACE as a SOLID and writes it back as one; that is a departure.
+- **The R2004+ section page amount was 2 short** (dwgread: "Invalid sections: 13 != numgaps: 0 + numsections: 11", in
+  all 168 R2004+ files).
+  - The metadata's section page amount must count every page in the page map, the two system pages included.
+  - The corpus agrees: in all 334 R2004+ DWGs of the real-survey corpus, the amount equals the pages in the page map
+    and the gap amount equals its gaps. "Highest id − 2", which §5.6 had read from the twins, holds in only 106, and
+    our "data pages" in none.
+  - The writer now writes data pages + 2. §5.6's entry is corrected.
+
+**Known, the reader's** (`KNOWN` in `audit.py`; open):
+- `dwgread` sets VALUEOUTOFBOUNDS (0x40) on the PDF underlay sample in every DWG version, without any message.
+- The bit goes when the entity is taken out. Every field of it reads back as written, its CRC checks, and LibreDWG
+  classes it as stable.
+- AutoCAD's own twins, which hold a PDF underlay, carry the bit too (0x44, alongside their unstable classes).
+- The Pythagoras and TrueView checks (Q23) settle whether it is ours.
+
+**Evidence:**
+- Locally, in containers, on the 2026-12-02 tree:
+  - before the two fixes, 171 of 294 files failed, ezdxf 2 and dwgread 169;
+  - after them, all 294 pass, the 5 PDF underlay files among them as known.
+  - No entity is lost or added in any file. The audit takes 6 s.
+- The C# test ran its DXF half on Windows, with ezdxf in a venv (4 s); the DWG half ran on the same script in the
+  container.
+- The goldens: `s4-written` changes for every R2004+ DWG (the page amount) and for TRACE's R2000 and DXF files.
+  `RoundTripCoverage` is unchanged, and both builds still write the same bytes.
+
+### 5.9 Records (Stage 1, 2026-12-02)
+
+D32's format, as built, and its proof. The code is `libs/mercator/cad/src/records.ts`; the tests are `records.test.ts`.
+
+**The format:**
+- `toRecords(document)` gives `{ schema, document, records }`:
+  - `document` is the `CadDocument` itself, with every object that has a handle taken out as a reference.
+  - `records` holds one record per handle, keyed by the handle in upper-case hex. The key is the handle, so the
+    record leaves it out.
+- **A record** is `{ $t: <class>, ...members }`. It holds only the members that differ from a freshly built object
+  of that class.
+  - Each class is built twice with no arguments.
+  - A member equal in both builds is left out when it still has that default.
+  - A member that varies between the two builds (a new id, say) is always written.
+- **Values:**
+  - Numbers, strings and booleans are plain JSON.
+  - A reference to an object with a handle is `{ $h }`.
+  - A number JSON cannot hold (non-finite, −0) is `{ $n }`; a bigint `{ $i }`; undefined `{ $u }`.
+  - Bytes are base64 `{ $b }`; a Map is `{ $m }` and a Set `{ $s }`.
+  - A Polyglot tagged union (a plain object, such as an extended data value) is `{ $o }`.
+  - Any other class instance is `{ $t, ... }`, in place.
+- **Objects without a handle** are stored in place, inside the one object that holds them.
+  - The formats give some sub-objects no handle: a multileader's context data, a table style's override, a
+    pre-R2010 table's content.
+  - A second holder throws ("held twice"), so the format never duplicates an object silently.
+- **Load** builds every record as an empty object first, so references resolve in any order, and fills them after.
+  A member the class doesn't have throws: a migration is missing.
+- **Reflection** works over the library's exports, finding classes by name.
+  - The index exports 87 of the 152 generated modules.
+  - The rest are the Polyglot runtime and the readers' and writers' internals, which no stored class reaches.
+
+**The schema** (`recordSchema`, `conformance/records-schema.golden.txt`):
+- The golden lists every class that can be stored, 162, with each member's default, and every union variant, 37.
+- It is built from the generated declarations, not from samples. It takes the closure from `CadDocument` and every
+  `CadObject` subclass, through member types, subclasses and union variants. A class the samples never hold is
+  therefore covered too.
+  - The test checks that every class and variant the S4 samples hold lies within that closure.
+- A changed or removed line fails the test unless `recordSchema` moves and a migration is added. `migrations[n - 1]`
+  upgrades the records schema n − 1 wrote. Added lines pass.
+- `SPARK_UPDATE_GOLDEN=1` rewrites it.
+
+**Two library defects the proof found** (both fixed in the `.pg`, so both builds):
+- **R12 tables without handles.** An R12 DXF has no BLOCK_RECORD or UCS table (the twins), and our reader left the
+  tables it created at handle 0.
+  - ACadSharp's document gives every table it creates a handle.
+  - `handleMissingTables` (`documentbuilder.pg`) now numbers them from the header's seed, and the seed moves past
+    them.
+  - The reader test's header-only DXF now ends with its seed at 0x2AC: 0x2A1 as read, past the 11 handles the reader
+    numbers (9 tables and 2 objects).
+- **The round-trip TABLECONTENT lost its handle.** A TableEntity's kept TABLECONTENT (§5.7) was set to handle 0, so
+  its record lost its identity, and both the table and its XRecord held it.
+  - It now keeps its handle.
+  - The writers already wrote the XRecord entry's handle, so the bytes are unchanged (the goldens agree).
+
+**Proof:** each drawing is read, stored as records, put through JSON, and loaded. The DWG and DXF written from the
+loaded drawing must be byte-identical to those written from a fresh read, and encoding the loaded drawing again must
+give the same JSON.
+- **S4:** 42 samples × 7 targets (DWG R2000, 2004, 2010, 2013 and 2018; DXF R2000 and 2018): all pass.
+- **The twins:** 21, each to its own version (2018 when the writer doesn't offer it) and to DXF 2018: all pass.
+- **The real-survey corpus, DWGs:** all 382 drawings pass all three checks.
+  - The corpus has 384 `.dwg` files. The reader refuses 2 as "not a DWG drawing of a known version", correctly:
+    one is a PDF and one a Mac rich-text file.
+- **The real-survey corpus, DXFs** (every 20th of 2,383, the 21 GB being ~45 minutes of reading alone): all 118
+  drawings read pass all three checks; 2 more were left out as over 100 MB.
+  - 5.1M entities and 5.1M records (1.00 per entity): 197 B of JSON and 23 B gzip'd per entity.
+  - The largest, 499,831 entities: 94.6 MB of JSON and 13.3 MB gzip'd; read 7.7 s, encoded 4.8 s, loaded 3.4 s.
+
+**Sizes** (corpus DWGs, the records as the proof stores them, gzip at its default level):
+
+| Drawings | Files | Entities | Records per entity (max) | JSON per entity | gzip per entity |
+|-|-|-|-|-|-|
+| under 1,000 entities | 203 | 104,451 | 1.89 (19.5) | 876 B | 66 B |
+| 1,000–10,000 | 145 | 316,353 | 1.97 (4.78) | 861 B | 69 B |
+| 10,000–100,000 | 27 | 830,873 | 1.42 (3.34) | 582 B | 51 B |
+| 100,000 and more | 7 | 1,451,315 | 1.01 (1.02) | 310 B | 31 B |
+| all | 382 | 2,702,992 | 1.28 | 480 B (375 per record) | 43 B (11.1×) |
+
+- A small drawing's records are mostly its tables, blocks and objects. An old-style polyline also keeps each vertex
+  as a record. In the large drawings, the entities are nearly all of it.
+- The largest drawing (383,687 entities, 384,896 records) is 85 MB of JSON and 8.0 MB gzip'd. The densest (222,509
+  entities, 227,846 records) is 129 MB and 12.8 MB.
+- Times on this desktop, in Node, for those two, on a quiet machine: read 3.0 and 3.6 s, records to JSON 3.9 and
+  4.5 s, JSON to the document 3.2 and 4.0 s. Over the whole corpus, under the probe's own load: 16 µs a record to
+  encode and 12 µs to load.
+
+**The server** (`DrawingService`, D13 revised):
+- **A chunk is the first hex digits of a hash of the handle.** The hash is FNV-1a followed by MurmurHash3's
+  finalizer.
+  - Handles count up from 1, so their own leading digits would crowd the records into a few chunks.
+  - FNV-1a alone mixes the top bits of short, similar strings poorly. For handles 1 to n, χ²/df over the chunks
+    was 10.0 at depth 1 (n = 16,000), 2.1 at depth 2 (n = 600) and 1.5 at depth 3 (n = 1M). A 600-record import
+    at depth 2 filled 197 chunks where random ids fill 232.
+  - With the finalizer it is 1.04, 1.02 and 0.99, as random ids give. A test holds it under 2.
+- **A save** is `upsert` and `delete` operations by handle, plus `head` (the `document` above).
+  - A handle is upper-case hex without leading zeros, 1 to 16 digits; anything else answers 400.
+  - The server never reads a record's members.
+- **An import** is one `PUT` of a stream of JSON values: a header `{ version, entityCount, head }`, then
+  `[handle, record]` per record.
+  - The editor sends it gzip'd. ASP.NET Core's request decompression unpacks it and stops at the endpoint's size
+    limit, `MaxImportBytes` (512 MB), with a 413.
+  - The server reads it value by value (`DeserializeAsyncEnumerable` with `topLevelValues`) and writes the whole
+    content in one transaction.
+  - It holds the decompressed records in memory until then, so the limit also bounds the server's memory per
+    import.
+  - The storage quota (500 MB of a user's JSON, D29) binds before that limit does. The densest drawing needs
+    129 MB, and 1M records at the large drawings' 307 B a record need 307 MB.
+- **The record quota.** D29's 1M entities becomes 1M records, because the server cannot tell an entity's record from
+  any other.
+  - Past 100,000 entities the corpus has 1.01 records per entity, so where the quota binds it is D29's.
+  - `Drawing.EntityCount` is the count the editor reports, for the drawing list.
+
+### 5.10 The import gate, and why D33 (Stage 1, 2026-12-02)
+
+The import worker as first built (D32): it reads the whole file into a `CadDocument`, encodes the records, gzips them
+into one body and sends one `PUT`. The page is `/lab/import` (the app's `lab/import-bench.component.ts`). The heap is
+the worker's, from DevTools (`Runtime.getHeapUsage` on the worker target, sampled every 200–250 ms), as S13 measured
+it. Chrome 158 on this desktop; the corpus files were served from a local port, so nothing named them.
+
+| File | Size | Entities | Records | Read | Encode and gzip | Body | Heap peak (by the read's end) | Server |
+|-|-|-|-|-|-|-|-|-|
+| S13, R2018 DWG | 8.7 MB | 100,005 | 180,861 | 1.1 s | 2.7 s | 8.1 MB | 127 MB | stored in 3.2 s |
+| S13, R2004 DWG | 85 MB | 1,000,005 | 1,799,921 | 9.4 s | 25.9 s | 80.9 MB | 1,247 MB (840 MB) | refused: over 1M records |
+| Real survey, DXF | 103 MB | 861,895 | 861,935 | 6.7 s | 7.4 s | 23.6 MB | 435 MB (327 MB) | refused: a chunk over 4 MiB |
+| Real survey, DXF, the corpus's largest | 818 MB | 6,848,191 | 6,848,231 | 51.8 s | 93.1 s | 207 MB | 2,688 MB (2,660 MB) | refused: over 1M records |
+
+- **Speed is not the problem.** The DXF read runs at 15.8 MB/s in the browser, twice the 7–9 MB/s the plan assumed
+  from a Node probe under load. Encoding takes 1.8–2.8 times the read.
+- **Memory is.** At the read's end the 818 MB DXF holds about 390 B of heap per entity. V8 gives a worker at most
+  4 GB of heap [U], so a desktop tops out near 10M entities, and a phone far lower. The S13 DWGs hold 840 B per entity,
+  because their old-style polylines keep each vertex as an object (1.8 records per entity).
+- **One record grows with the drawing.** The 103 MB DXF was refused because the model space's block record lists
+  every entity's handle: one record of 12.9 MB, against 613 B for the largest of the rest. No chunk size holds that
+  at any size, so D33 drops the list: each entity carries its owner and an order key.
+- **The caps.** The record quota (D29's 1M) refused the two files above 1M records. The owner ruled out capping a
+  drawing at all, and D33 replaces the whole-document design.
+- Side finding: the quota's refusal printed "1.000.000" in an English sentence: the server formatted with the
+  machine's culture. The message goes with the quota (D33), so nothing is fixed.
+
+### 5.11 S15: cells on the corpus (Stage 1, 2026-12-02)
+
+The probe read each drawing with the library, took every entity's box (an approximation per type: the positions it
+holds, a circle's radius, a text's height by its length, an INSERT's block box placed), and built D33's loose quadtree
+for each block record at C = 1,024, 4,096 and 16,384. It then encoded the records (schema 2) per cell and the rest as the
+head. The input was the S13 1M-entity DWG, every corpus DWG over 2 MiB, and the corpus's four largest DXFs: 21 files,
+19 read. One is a PDF under a `.dwg` name and one DXF ends mid-entity at line 78M; the readers refuse both, rightly.
+Node, in 20 minutes. The boxes are the probe's own: S14 takes them from the drawing code (`draw.ts`), which renders and
+snaps from the same geometry.
+
+| Drawing | Model-space entities | Nodes at C 1,024 / 4,096 / 16,384 | Cells at 4,096, records p50 / max | Block trees (largest block) | Head: records, JSON / gzip | Crossing references |
+|-|-|-|-|-|-|-|
+| S13 DWG | 1,000,000 | 2,643 / 610 / 174 | 433: 1.26 / 2.10 MB | 2 (4) | 80: 0.01 MB | 0 |
+| Corpus DWGs (15) | 81 – 383,434 | 1 – 1,459 / 1 – 427 / 1 – 146 | 66 – 1,622: 0 KB – 491 KB / 0.88 – 27.41 MB | 2 – 1,606 (5 – 14,779) | 165 – 5,588: 0.23 – 15.89 MB / 0.01 – 1.97 MB | 0 – 1,666 |
+| Corpus DXFs (3) | 4.0M – 6.85M | 12,407 – 20,952 / 3,031 – 5,395 / 832 – 1,465 | 1,779 – 4,005: 284 – 450 KB / 0.76 MB | none | 40: 0.01 MB | 0 |
+
+- **C = 4,096.** A model-space cell's records are 37 KB to 1.26 MB at the median, and at most 2.1 MB: about 0.2 MB
+  gzip'd, one request each. At 1,024 the largest DXF needs 21k nodes; at 16,384 a cell reaches 8 MB. Above the leaves
+  no node held more than C (`over` 0 in every tree), so the loose bounds keep large entities from piling up near the
+  root.
+- **The deepest cells are small, not many:** at C 4,096 they reach level −4, cells 6 cm across, in the DXFs' densest
+  detail. Each level costs only the nodes that split, so the depth doesn't drive the count.
+- **A cell also needs a byte bound.** Two DWGs have one cell of 14 and 27 MB: a block whose few hundred entities are
+  hatches with huge boundaries. A node therefore also splits past 2 MB of records. An entity larger than that is a cell
+  of its own.
+- **Small blocks are packed.** Drawings with many block definitions get as many tiny trees: 1,606 blocks give 1,622
+  cells of 6 KB at the median. A block whose records fit in 64 KB has no tree. Such blocks are packed in definition
+  order into pack cells of up to 1 MB, which the index lists like any cell. An INSERT needs its block's records to draw,
+  so a view loads the packs its INSERTs name, a few requests instead of hundreds.
+- **The head stays small:** at most 15.9 MB of JSON, 2 MB gzip'd, for a drawing with 45k entities in its blocks and
+  1,356 head records. It is loaded whole, in hash chunks (D32), and dimensions' anonymous blocks (up to 1,091 in a
+  drawing) are blocks like any other, packed when small.
+- **Crossing references are rare:** 0 to 1,666 per drawing. Most are a line and an unknown non-graphical object that
+  point at each other, then hatches and their boundary polylines. The typed stubs of schema 2 carry them.
+
+### 5.12 Drawing the library's classes (Stage 1, 2026-12-02)
+
+`libs/mercator/core`'s hand-written model (`model.ts`, its `ops.ts` and `ids.ts`, and `synthetic.ts`) is gone. The
+renderer, snapping and the lab pages take the library's own classes (D32). The synthetic survey is now in the library
+and builds a `CadDocument`.
+
+- **One geometry path.** `render/src/draw.ts` turns an entity into segments, arcs, points, glyphs and fills, in world
+  coordinates, through a sink. Three sinks read it:
+  - the scene's tiles;
+  - an entity's box (`entityBounds`), which the cells use (D33);
+  - snapping and picking (`EntityGeometry`).
+
+  What renders is what snaps and what is boxed.
+- **AutoCAD's rules:**
+  - 2D entities live in their OCS (DXF's arbitrary axis), so a normal of −Z mirrors.
+  - An INSERT draws its block through base point, scale, rotation, rows and columns. A dimension draws its block, and
+    a multileader its lines, text and block. A block that inserts itself is drawn once, at most 16 deep.
+  - ByLayer takes the layer's colour and linetype, and ByBlock the INSERT's. An entity on layer 0 inside a block takes
+    the INSERT's layer.
+  - A layer that is off or frozen hides what is on it, but its entities are still boxed.
+  - ACI 7 follows the background, and the full ACI palette is the library's.
+  - A drawing's own linetypes win over the ISO ones of the same name.
+- **Exact where it can be:**
+  - An arc stays an arc under a similarity, mirrored or not, and becomes chords only under an unequal scale.
+  - Ellipses, splines (NURBS by de Boor, or the fit points without control points) and fill edges are chords within a
+    thousandth of their radius. A whole circle or ellipse has a vertex at each axis end, so its box is exact.
+  - A HATCH's pattern lines are already scaled and rotated in the file, so the spacing is the first line's offset
+    across it. A pattern without lines gets the default spacing at 45°.
+- **Snapping a curve drawn as chords:**
+  - Its chords offer no endpoint or midpoint, and the two ends of an open one are its endpoints.
+  - A fill's edges snap only to their nearest point and pick, as AutoCAD leaves hatches out of object snaps by default
+    (OSNAPHATCH 0).
+  - A text's and an INSERT's insertion point snap.
+- **Tiles:** a primitive goes to the tile of its anchor (a segment's start, an arc's centre, a glyph's origin, a fill's
+  first vertex). A large INSERT therefore no longer packs into one tile, so its Float32 offsets stay small.
+- **Text without the atlas:** boxes and snapping lay text out with fixed metrics (0.6 of the height per character),
+  since a worker has no atlas.
+- **Not drawn yet:**
+  - an image's pixels, an MLINE's elements and an underlay's content (Stage 4: only the image's frame and the MLINE's
+    reference line draw);
+  - shapes, tolerances, meshes, regions and 3D solids;
+  - a per-entity linetype scale (the renderer has one global scale; the viewer, S17).
+- **The libraries now check with the app's strictness** (`noPropertyAccessFromIndexSignature`, `noImplicitReturns`,
+  `noFallthroughCasesInSwitch`). Schema 2's decoder had passed the library's own check but failed the app's build.
+
+Tests, written after the code (two of them failed on an ellipse's and a scaled circle's box until the step count
+became a multiple of 4): `draw.test.ts` (24 tests) covers the INSERT transforms, rows and columns, ByBlock and layer 0, a
+self-inserting block, chords under an unequal scale, linetypes, hidden layers, a mirrored arc, bulges, arc and ellipse
+boxes, splines, text alignment (left, centre, right, middle, top, aligned, fit), the `%%` codes, multiline text, hatch
+edges, SOLIDs, wipeouts, dimensions and leaders. `snap-index.test.ts` adds an INSERT's contents, an elliptical arc's
+ends without its chords' vertices, and a layer that is off. On `/lab/render` the synthetic survey with hatches draws,
+and the 2 mm precision checks still land within 0.008 mm.
+
+### 5.13 S14: the streaming import (Stage 1, 2026-12-02)
+
+The import worker (`stream-import.worker.ts`) reads a drawing in two passes and writes its entities into cells in the
+browser's private file system (OPFS).
+
+- **Two passes, one builder** (`documentbuilder.pg`, `EntityPass`):
+  - **The head pass** builds everything but the entities.
+    - The DXF reader passes each entity's groups over, decoding only codes 0 and 5.
+    - The DWG reader reads every object, as the whole read does, because an entity can be the only one to name an
+      object. It keeps where each entity starts and lets the entity go.
+    - Each entity is told to the stream by class and handle, 5 bytes each (`EntityClasses`), for the typed stubs.
+  - **The entities pass** reads them again: a DXF's BLOCKS and ENTITIES sections, a DWG's block record lists, blocks
+    first. Each entity is built against the head with what it owns, handed on with its owner and place, and let go.
+  - An object that names an entity as its owner (an extension dictionary) belongs to the entity's stub until the entity
+    is built. This replaces D33's table of 4 bytes per handle.
+- **The worker:**
+  - Each entity's records go to a spool in OPFS. Its box (`draw.ts`) and its range in the spool go to an index entry of
+    7 doubles.
+  - Each block record then gets a tree (the layouts, and blocks of 64 KB or more) or a place in a pack (`cells.ts`).
+    A tree is built in memory up to 1M entries, and split on disk node by node beyond that.
+  - Each cell is read back from the spool in offset order, gzip'd (four at a time) and appended to one cells file. The
+    head's gzip and a manifest go beside it.
+- **Measured** in Chrome 158 on the owner's desktop. The worker's heap was read with DevTools' `Runtime.getHeapUsage`
+  every 250 ms.
+
+  | | The corpus's largest DXF (818 MB) | S13's 1M DWG (R2018, 86.4 MB) |
+  |-|-|-|
+  | Entities | 6,848,191 | 1,000,005 |
+  | Total (gate: today's read plus encoding) | **138.5 s** (145 s) | **33.6 s** (35.3 s) |
+  | Reading, both passes, with each entity's encoding and spool write | 84.1 s (head pass 9.6 s) | 24.8 s (head pass 5.6 s) |
+  | Trees and cells (of which reading the spool) | 54.3 s (24.5 s), split on disk | 8.8 s (1.3 s), in memory |
+  | Worker heap peak, used / reserved (gate 512 MB) | **51 / 85 MB** (before: 2.7 GB) | **106 / 147 MB** (before: 1.25 GB) |
+  | Cells; the largest | 4,005; 4,088 entities, 0.81 MB | 439 (2 trees, 1 pack); 3,918 entities, 2.07 MB |
+  | Spool, and the cells gzip'd | 1.36 GB, 219 MB | 530 MB, 81 MB |
+  | The head gzip'd | 1.8 KB | 2.8 KB |
+
+  - **The DXF's first run took 169.5 s:** reading 109.8 s, trees and cells 59.6 s. Three changes brought it under the
+    gate:
+    - the head pass skips values without decoding them;
+    - the cells are gzip'd four at a time;
+    - a block record that holds every entry (a survey's model space) is split straight from the index, whose counts
+      and bounds are kept as it is written.
+  - **S13 counted 1,000,004 entities on 2026-11-30.** The reader didn't read VIEWPORT then, and the 1,000,005th entity
+    is paper space's viewport.
+- **Exact.** The parts together equal the whole read's records, with places and notifications, on every ACadSharp
+  sample (`entitystream.test.ts`):
+  - DXF R2000–R2018, ASCII and binary, read in 4 KB slices;
+  - DWG R14–R2018, which covers both kinds of list: an R14 block record's entity chain and an R2004+ list of handles.
+- **Where the two passes differ from the whole read.** None of these occurs in the samples:
+  - A layer, line type or text style that the drawing lacks is made for the first object built that names it, and its
+    notification names that object. The head's objects are built before the entities, so the two reads can name
+    different objects.
+  - A handle repeated between two entities in different groups goes unnoticed.
+  - An object that names an entity as its owner, which the entity doesn't claim, holds `{ $h, $t }` to it.
+  - An entity's place (`$k`) follows the file's order within its owner.
+  - A DXF orphan whose owner is a block defined later in the file is accepted.
+  - A DWG's notifications come head first, then the entities'. The set is the same.
+  - A DWG entity in no block record's list isn't read again, so whatever names it holds its stub.
+- **A DWG through slices.** The first measurement (34.7 s, 226 / 266 MB) still took the file whole, decompressed its
+  objects section whole, and kept every handle in a JS `Map` twice. Now:
+  - `DwgFileReader` reads a `ByteSource`, as the DXF reader does. Its offsets are 53-bit, so an objects section may
+    pass 2 GiB.
+  - The objects section is read page by page (`objectbytes.pg`). A page is decompressed when an object in it is first
+    read, and kept in a cache of 512 pages (15 MB at R2018's 29.7 KB pages) that lets the least recently used go.
+  - An object is read in place in its page, and copied only where it crosses into the next.
+  - The handle map is three sorted lists: handle, offset, and a state that also marks the entities kept for the second
+    pass. A `Map` is built only for a file whose handles don't ascend.
+  - The worker's source reads 4 MB ahead, so the pages, a few KB each, cost one file read per 4 MB.
+  - The whole read takes the same path, with a cache that keeps every page. `entitystream.test.ts` reads the DWG
+    samples through a cache of two pages, so that pages are let go and read again, and objects cross pages.
+- **How the DWG came under the gate.** These are the measurements on S13's 1M DWG; the last is the table's:
+
+  | Step | Total | Head pass |
+  |-|-|-|
+  | Each object copied out of its pages twice; one file read per page | 51.2 s | 14.3 s |
+  | Objects read in place | 47.6 s | 12.7 s |
+  | 4 MB read-ahead | 36.1 s | 6.3 s |
+  | LZ77's short copies as byte loops; the page served last kept | 33.6 s | 5.6 s |
+
+  The second pass decompresses every page again: 4,252 pages, 120 MB, at R2018. In Node, one full decompression took
+  1.3–1.5 s with every copy a block copy, and 0.8–1.0 s with copies under 32 bytes as loops.
+- **What still grows with a DWG: the handle map**, three arrays of small integers. That is about 12 bytes per object
+  as V8 holds them, or 12 MB at 1M objects. This is calculated from the layout, not measured. It would reach the
+  512 MB budget at about 40M objects, a DWG of several GB. If a drawing ever does, the step is to spill the map to OPFS
+  in sorted runs. A DXF has no handle map.
+- **The phone** (S14's third gate) is the owner's step, after that.
+
+### 5.14 The server: cells, the index and the upload (Stage 1, design of 2026-12-02)
+
+Built and measured end to end on 2026-12-02 (§5.15, "As built" and "Measured end to end"). It replaces the server of
+§5.9: hash chunks for every record, one gzip'd `PUT` for an import, and its caps. The draw order, which made the head
+grow with the entities, now travels with them (§5.15, records schema 3).
+
+- **Where the content lives:**
+  - The head's own members stay in `DrawingContents/{key}`.
+  - The head's records stay in hash chunks (D32), `DrawingChunks/{key}/{generation}/{chunk}`.
+  - Each cell is `DrawingCells/{key}/{generation}/{cell}`. Its records are an attachment, `records.gz`, one
+    `[handle, record]` per line, gzip'd as the browser made it. The document is the cell's line in the index: entities,
+    lines, bytes, gzip'd bytes, box and version.
+  - A cell is named `{owner}:{level}:{ix}:{iy}` for a tree node, or `pack:{n}`.
+- **The swap is one write.** The content names its generation, and an import stores its parts under a new one. The
+  commit, guarded by the content's version, then writes the new generation into the content. The old generation's
+  parts are deleted afterwards. Opening an import also deletes any generation the content doesn't name: an abandoned
+  import's, or an old one a crash left behind.
+- **The index isn't stored as a list.** A load streams the generation's cell documents, without their attachments,
+  after the head and its chunks. A stored list would be rewritten by every save (S3: a 4,096-entry list cost 110 ms
+  per save).
+- **A cell is served as stored**, with `Content-Encoding: gzip` and an ETag of its generation and version. The browser
+  decompresses it, and S17's cache keeps it by those two.
+- **The browser makes the head's chunks.** It uses the server's hash (FNV-1a with MurmurHash3's finalizer, ported with
+  a shared golden) and its rule for the depth. The server checks that each record is in its chunk. So no request
+  holds the whole head.
+- **The server checks a cell as it streams.** Each cell is a gzip member, and each line starts with an upper-case hex
+  handle, no handle twice. The size decompressed must equal the size sent. Nothing past a line's handle is parsed
+  (D32).
+- **Saves by cell.** An operation names its record's cell, or none for a head record. The server merges a touched
+  cell's lines as they stream (`CellRecords`) and stores the gzip again, in the transaction that raises the version. A
+  save may also state a touched cell's entity count and box.
+- **Quotas (D29, D33).** The cells count gzip'd, and the head and its chunks as JSON. An open import counts too, as
+  its parts arrive, and the commit counts it again exactly.
+  - There are no caps on a drawing: no record quota, no import cap and no chunk cap.
+  - Per request: 64 MB for a batch of parts, and 1 GB decompressed per cell. A save keeps its 32 MB.
+- **The upload is D34's session.** Mercator's handler takes two kinds of part: a head chunk, and a cell. The
+  commit carries the head's own members, and the server sums the cells' entities. With the per-IP limiter's 150
+  requests per 10 s, cells go in batches of about 8 MB. The corpus's largest DXF then takes about 30 requests for its
+  219 MB, rather than 4,005.
+
+### 5.15 Upload sessions in Spark.Files (D34, design of 2026-12-02)
+
+Two read-only investigations of `MintPlayer.Spark.Files` and `@mintplayer/ng-spark/files` came first, and the design
+follows what they found. Not built yet.
+
+**What the libraries already have, and what that decides:**
+
+- **Mapping.** Files' endpoints are mapped only by `AddFiles()`, through the one generated `MapSparkFilesEndpoints`
+  (`AssemblyInfo.cs:6`, `SparkFilesExtensions.cs:82`). A group can be gated with `IEndpointGroup.IsEnabled`, which is
+  evaluated once, when the routes are mapped (`Endpoints/Oidc/Groups.cs:28`).
+  - So the sessions get their own group, `/spark/files/sessions`, gated on a marker that `AddUploadSessions` registers.
+    `FilesGroup` is gated on `AddFiles`' marker the same way.
+  - Both registrations add the mapping once between them. An app with sessions alone gets no prepare or upload route,
+    and no scanner requirement.
+  - Apps on `AddFiles` alone keep their route snapshots (Fleet, CodeCoverage, `files.txt`). A new `files-sessions`
+    configuration in `RouteTableSnapshotTests` pins the new routes.
+- **No hook runs when a document expires** (`IExpiring.cs:27-31`): RavenDB deletes it on the server, and the relational
+  providers on a timer, up to 36 h late. An idle session's parts belong to the app, so the sweeper is a hosted service
+  of its own: it waits for the store's readiness, then ticks on a `PeriodicTimer` (as `DeferredFileScanService` does),
+  and aborts through the handler. A session is also `IExpiring`, with a day's grace, so a sweeper that never ran still
+  doesn't leave its document behind.
+- **Sessions in library code:** the newer code injects the scope's `ISparkSession` (#536 D50,
+  `relational_providers_PRD.md:804`). The user comes from `ISparkCurrentPrincipal.Id`, as Files' uploads take it.
+- **The client's upload progress doesn't fire today.** Angular 22's default backend is `FetchBackend` (`withFetch()` is
+  deprecated as "not required anymore"), and Angular's own doc says "The Fetch API doesn't support progress report on
+  uploads" (`@angular/common` http.d.ts:2212). No app opts back into XHR. So `SparkFilesService.upload`'s `onProgress`
+  never fires, and the file field's bar stays empty until the file is done.
+  - The session client therefore counts progress as the bytes the server has acknowledged, batch by batch. That is the
+    honest number anyway: what is stored, not what left the browser.
+  - The file field shows an indeterminate bar until a first progress event arrives. It is fixed in this pull request,
+    as a defect found along the way.
+- **The XSRF header** comes from Angular's own interceptor, configured by `withSparkAuth()` (`provide-spark-auth.ts:35`).
+  It adds the header to any same-origin POST, a `FormData` body included. So a batch goes through the app's
+  `HttpClient`, never the bare one.
+- **Retries:** `sparkRetryAfterSeconds` reads a 429's `Retry-After` (`services/src/spark-error.ts:21`). The only backoff is
+  private to the live service (`spark-live.service.ts:350`), so the session client keeps its own: doubling, with
+  jitter.
+
+**The server (`MintPlayer.Spark.Files`, opt-in):**
+
+- **Registration:** `spark.AddUploadSessions(sessions => sessions.AddHandler<THandler>().ConfigureOptions(…))`, as
+  built (the design had a separate `services.AddSparkUploadSessionHandler<THandler>()`). A handler names its kind, such
+  as `mercator.drawing`.
+- **Routes**, each with antiforgery, each for a signed-in user only, and a session answers 404 to anyone but its user:
+  - `POST /spark/files/sessions` opens a session: `{ kind, target, data }`. The handler checks the request and answers
+    with its own state for the session.
+  - `POST /spark/files/sessions/{id}/parts` takes a batch as multipart. A `parts` field comes first:
+    `[{ name, size, meta }]`. Then the parts follow in that order, each streamed to the handler with a length check
+    against its declared size. A batch ends with the handler's flush, so it can store the batch in one transaction.
+  - `POST /spark/files/sessions/{id}/commit` passes `{ data }` to the handler's commit. A commit that succeeded keeps
+    its answer for an hour, so a retried commit gets the same answer instead of a 404.
+  - `DELETE /spark/files/sessions/{id}` aborts.
+- **The handler** has `OpenAsync`, `ReceivePartAsync`, `FlushAsync`, `CommitAsync` and `AbortAsync`. A refusal is a status, a
+  code and a message, answered as `{ error, code }`, Files' shape.
+- **One open session per user, kind and target.** Opening another aborts the earlier one: the user started over. The user
+  may have at most `MaxOpenSessionsPerUser` (8) sessions open in all.
+- **A part is idempotent:** a retried batch stores the same bytes under the same names. The session document isn't
+  written by a batch, so batches in flight at once never conflict. Only the idle mark is written, at most once a
+  minute, and with the version it was read at, so it never undoes a commit.
+- **Options:**
+  - `MaxBatchBytes` (64 MB), the request's size limit;
+  - `MaxPartsPerBatch` (1,000);
+  - `IdleTimeout` (1 h);
+  - `SweepInterval` (5 min).
+
+**The client (`@mintplayer/ng-spark/files`):**
+
+- **`SparkUploadSessionsService`:** `open(kind, target, data)` gives a session. `upload(session, parts, options)` takes
+  the parts, each a name, a `Blob` (an OPFS file's slice is never read into memory) and its meta.
+  - It packs them into batches of `batchBytes` (8 MB) and keeps `concurrency` (3) in flight.
+  - It retries a status of 0, 408, 429 or 5xx up to `attempts` (6) times. The wait doubles from 1 s, with jitter, up to
+    30 s; a 429 waits its `Retry-After` instead.
+  - It reports `{ bytesDone, bytesTotal, partsDone, partsTotal }`, then `commit(session, data)`. An `AbortSignal` sends
+    the abort.
+- **Progress:** `SparkProgress` holds the phases, each a label, a unit (bytes or items), done, total (null while
+  unknown) and a state. `<spark-progress>` shows each phase as an ng-bootstrap progress bar, with a figure like
+  "12.3 MB / 219 MB". The caller translates the labels, so the library adds no keys and moves no golden.
+
+**Mercator's handler (`mercator.drawing`):**
+
+- **Open:** the session's target is the drawing's key, its data `{ baseVersion }`, and the handler's state is the
+  import's generation (16 hex digits). The drawing must be the caller's. A new generation is chosen, and the drawing's
+  other generations go, except the current one. Its own `DrawingImport` document counts the bytes stored, with a patch
+  increment, so the storage quota can be checked per batch. Batches in flight can overshoot it by at most that many
+  batches.
+- **Parts:**
+  - `chunk:{key}` is a head chunk's JSON object. Every record in it must hash into the chunk, and all the chunks must
+    have one depth.
+  - `cell:{name}` is a cell's gzip, checked as it streams (§5.14). Its meta carries the cell's entities and box.
+- **Commit:** `{ head }`. It sums the generation's cells and chunks exactly, checks the quota and the base version,
+  swaps the generation and deletes the old one. It answers the version and the usage, and tells the live channel that
+  the content was replaced.
+- **Abort** deletes the generation and its `DrawingImport`, never the content's current generation: a commit that went
+  through before its session recorded it stays.
+
+**As built (2026-12-02).** The library: 22 server tests, 33 client specs. Mercator: `DrawingServiceTests`, 38 green
+with the route snapshot. In the browser, the worker writes `head.json` (the head's own members), `chunks` (the head's
+chunks, made by `chunkHead`), `cells` and `manifest.json` into an OPFS directory the page names, so an abort can remove
+it. `DrawingImportService.import` sends each part as a slice of those files and commits `{ head }`; a failure aborts the
+session.
+
+Progress differs from the design in one point. A DXF is read front to back twice, so each pass is a phase counting bytes
+of the file ("tables and blocks", "entities"). A DWG is read by pages on demand through a bounded cache: its furthest
+position jumps and says little about what is left. Its reading is one phase that counts entities, on an indeterminate
+bar. Then come the cells (entities written into them, of the total), the upload (bytes acknowledged) and the commit.
+The commit counts nothing. Its first run showed "0 / 0", so `SparkProgressUnit` got a third value, `none`: a phase with
+no figure, only its bar and state.
+
+#### Measured end to end (2026-12-02)
+
+`/lab/import` on desktop Chromium, against the local Mercator host and RavenDB, with the corpus files served by a local
+file server under no name (`?src=`). Each drawing was read back, then deleted.
+
+| | The corpus's largest DWG | The corpus's largest DXF |
+|---|---|---|
+| File | 14.1 MB | 817.9 MB |
+| Entities | 222,509 | 6,848,191 |
+| Worker (reading; of that the head pass) | 23.9 s (16.5 s) | 181.9 s (117.1 s; 12.8 s) |
+| Cells, gzip'd | 234, 11.2 MB | 4,005, 219.2 MB; the largest 810 KB raw |
+| Head records, as chunks | 1,356, 15.6 MB in 1,159 chunks, depth 3 | 40, 6.3 KB in 16 chunks, depth 1 |
+| Upload | 26.8 MB, 1,393 parts, 4.5 s | 219.2 MB, 4,021 parts, 7.5 s |
+| Commit | 0.87 s | 0.25 s |
+| Opening it (`GET`) | 16.0 MB in 444 ms | 824 KB in 132 ms |
+| A cell (`GET`, inflated by the browser) | 35 entities; 304 with its ETag | the largest: 135 KB gzip'd, 787 KB, 3,971 records, 11 ms |
+
+- **Storage:** the DXF's drawing counts 219.2 MB of the 500 MB quota, as S14's cells measured (219 MB, §5.13).
+- **The first upload after a start is slow:** 2.5 s for a 36 KB sample, then 81 ms warm (a cold host).
+- **The DXF worker took 181.9 s here, against S14's 138.5 s** (§5.13). This run had the upload's changes (the head's
+  chunks, the progress messages) and the host and its dev server running beside it. Which of those, if any, costs the
+  43 s is not measured yet.
+- **Stop during the upload** ends the import as "Stopped", the upload phase failed, and the server's storage reads 0:
+  the session was aborted. **Stop during the worker's reading** ends it 114 ms after the click, with nothing on the
+  server and the lock released. Its directory stays until the next import sweeps it: the stopped worker still held its
+  files.
+
+Found by these runs:
+
+- **Opening a drawing failed in the browser** (`ERR_CONTENT_DECODING_FAILED`). `DrawingContentResult` wrote the usage
+  with `JsonSerializer.Serialize(writer, …)`, which flushes the writer synchronously, and Kestrel refuses synchronous
+  writes. It predates this work (§5.9's result had the same line); the tests missed it because their response body was a
+  `MemoryStream`. Fixed by writing the usage as raw bytes. The tests' body now refuses synchronous writes as Kestrel does
+  (`AsyncOnlyStream`); red before the fix, at that line, and 37 green after it.
+- **A tab closed or reloaded mid-import left its OPFS directory behind** (27 MB each), because its cleanup never ran. A
+  live reload of the bench with `?auto=1` did it three times. Each import now holds a Web Lock named for its directory,
+  which the browser releases with the tab, and every import first removes the import directories no lock holds
+  (`withImportDirectory`). Checked: two stale directories went at the next import's start, and none and no lock were
+  left after it.
+- **The head grew with the entities, against D33.** The DWG's head was 15.6 MB, and 13.9 MB of it (91%) was one
+  `SortEntitiesTable`, the draw order of a block record, with an entry per entity. The head is loaded whole on every
+  open, so a drawing with a draw order over millions of entities would have loaded a head that size. The DXF had no
+  such table. Resolved below.
+
+#### The draw order travels with the entities (2026-12-02, records schema 3)
+
+A block record's draw order is the `SORTENTSTABLE` its extension dictionary holds as `ACAD_SORTENTS`, whose
+`blockOwner` is that record. It lists a sorter (an entity and its sort handle) per entity it reorders. It now follows
+D33's rule for the block record's own list (`$k`):
+
+- **Each entity it names holds its sorter:** `"$d": [position in the table's list, sort handle]`, in the entity's own
+  record, so in its cell.
+- **The table keeps the sorters that cannot travel:** a second sorter naming the same entity, and one naming an entity
+  of another block or an entity with no place. When any sorter travels, `"$p"` lists the positions of those it keeps.
+  A valid drawing keeps none.
+- **A load merges them by position,** in any order of cells, as it merges `$k`: a partial document's list holds the
+  loaded entities' sorters, in the file's order.
+- **The import knows an entity's sorter as it goes by.** The head pass built the table, with a stub per entity. The
+  entities pass gives each entity the first sorter naming it, and records the position, and the head's table keeps the
+  positions no entity claimed. The whole encoding finds the same sorters from the document, so the parts still equal
+  the whole read.
+- **Schema 3,** with its migration: schema 2 records list every sorter in the table, and the migration moves them by the
+  same rule. The golden's line for `SortEntitiesTable.sorters` says so.
+- **Rejected:**
+  - the table as a part of its own, loaded with the cells: it still grows with the entities, and the first frame would
+    wait for all of it;
+  - a canonical order (sorted by place): the files written from the records would differ from those read, which the
+    records' proof forbids.
+
+Evidence:
+
+- **Tests:** TDD, 5 tests red first, then 14 green in `records.test.ts` and `entitystream.test.ts`. They cover:
+  - the format;
+  - the odd sorters kept with their positions;
+  - loading by cells in both orders, ending as the whole load and writing the same DWG bytes;
+  - the schema 2 upgrade;
+  - the import's parts equal to the whole read, for a DXF written with a draw order.
+
+  No S4 sample has a draw order, so `testing/draworder.ts` gives one to the first sample that can hold it.
+- **The corpus DWG again:**
+
+  | | Before | After |
+  |---|---|---|
+  | Head | 15.6 MB in 1,159 chunks, depth 3 | 1.36 MB in 252 chunks, depth 2 |
+  | Opening it (`GET`) | 16.0 MB in 444 ms | 1.7 MB in 58 ms |
+  | Cells, gzip'd | 11.16 MB | 12.55 MB (the sorters moved in) |
+  | Upload | 26.8 MB | 13.9 MB |
+
+  The tables' records now hold `$t`, `owner`, `reactors` and `blockOwner` alone.
+- **Still linear in the import:** the head pass holds each table's sorters with a stub per entity until the head is
+  written. That is the import's memory, not the view's; its share was not measured on its own.
+
+### 5.16 S16: the rasters (Stage 1, design of 2026-12-02)
+
+S16 answers how long the browser takes to draw the rasters of the 6.85M-entity drawing, how many bytes they take, and
+which T and R to choose (§3). This is the design it measures. What it finds goes under "Measured" below.
+
+**What the renderer has** (read on 2026-12-02):
+- `buildScene(document, options, entities)` turns entities into instance arrays per 512 m tile.
+- `Renderer` draws them on any canvas that fits `RenderCanvas`, an OffscreenCanvas included. No part of the render
+  library touches the DOM, so it runs in a worker as it is.
+- Colours are resolved on the CPU (`styleOf`: ByLayer, ByBlock, ACI 7). `DrawStyle` carries the layer and the ByLayer
+  flag, but the tile builder drops both: no layer reaches the GPU.
+- The shaders anti-alias by coverage (`smoothstep`) and blend premultiplied.
+- An INSERT is expanded on the CPU, through its block, up to 16 levels.
+
+**The design:**
+- **Which nodes.** A raster pass runs in the import worker, after the cells.
+  - It covers each layout's tree (model space and each paper space). A block's tree is drawn through its INSERTs.
+  - A node's count is the primitives in its subtree's cells, as the manifest counts them (entities, before the
+    measurement below).
+  - A node over T has a raster. The pass also records each batch's primitives per entity, to see whether entities
+    measure the cost fairly: an INSERT brings its block.
+- **What a raster covers.** Its node's square: 2^ℓ units from a multiple of 2^ℓ, at 256 px, so a pixel is 2^ℓ / 256
+  units.
+- **From the vectors or from its children.**
+  - A node over at most R entities is drawn from the vectors: every entity whose cell's box reaches the square. That is
+    its subtree's cells, its ancestors' and any neighbour's: a loose node lets an entity reach half a node out.
+  - A bigger node is its four children's images, each scaled to 128 px. A child at or under T has no stored raster,
+    so it is drawn for this only. The four pixels of each 2×2 block are laid over each other (decided below).
+  - A node draws every cell whose box comes within `rasterMargin` pixels of its square (6 at the default sizes: half a
+    point symbol and a pixel of anti-aliasing), so what is drawn in pixels shows across a seam.
+- **Memory follows B, not the drawing.**
+  - The pass walks each tree depth first. A node whose subtree holds at most B entities is a batch: one partial
+    document, the head and the cells that reach the square. Its rasters are drawn bottom-up, then the batch is let go.
+  - Above the batches, the pass only composes.
+  - The head's records are parsed once and opened again for each batch.
+- **Two images per raster** (D33):
+  - Colour: RGBA, anti-aliased, as the screen draws it.
+  - Layer: a second pass with hard edges and no blending, so each pixel holds its topmost entity's layer. R and G hold
+    the layer's index in the head's layer table, and B holds 255 for a ByLayer colour. The tile builder gains a mode
+    that writes these in place of the colour, and the shaders a mode that keeps a fragment only past half coverage.
+- **Encoding.** Lossless, measured both ways: PNG and lossless WebP, through `OffscreenCanvas.convertToBlob`. The
+  layer image must stay exact. Lossless WebP was chosen (below).
+- **Where they go.**
+  - A file `rasters` in the import's directory, with each raster's place in the manifest.
+  - Parts `raster:{owner}:{level}:{ix}:{iy}` of the upload session, stored like the cells (§5.14).
+  - **The server's side (built 2026-12-02, after T and R were chosen):**
+    - A part holds the colour image and then the layer image. Its meta gives the count, where the colour ends
+      (`colourBytes`) and the type.
+    - The handler refuses a part when:
+      - its name is not a tree node's (a pack has no square);
+      - the count is missing;
+      - the type is not `image/webp` or `image/png`;
+      - it is over 1 MiB (two 256-pixel RGBA images, raw, are 512 KiB);
+      - the colour's end does not fall inside the part;
+      - either image does not start as its type does (RIFF…WEBP, the PNG signature). Nothing is decoded.
+    - A raster is a document `DrawingRasters/{key}/{generation}/{raster}` with two attachments, `colour` and `layer`. The
+      document holds its count, type, both sizes and the content version that wrote it.
+    - Generations: a raster belongs to its generation and goes with it, like the cells. Deleted with the drawing, an
+      import that is given up, and the generations a commit leaves behind.
+    - The storage quota counts the images' bytes. The commit adds them to the content's total and counts the rasters
+      (`DrawingContent.Rasters`).
+    - The drawing's load lists them after the cells (`rasters`: name, count, type, version). Its `complete` flag also
+      checks their number.
+    - `GET …/{key}/rasters/{generation}/{raster}/{colour|layer}` sends an image as stored, with an ETag of the
+      generation and version, as a cell's records are sent.
+    - A cell's meta and a save's cell state carry its primitives (`DrawingCell.Primitives`), so a redraw after a save
+      plans from the server's index.
+
+**The candidates the spike measures:**
+- T: 4,096 (= C, so a leaf cell never needs one) and 16,384. The view draws at most T entities per tile; a 1080p screen
+  shows about 40 tiles.
+- R: 4T and 16T.
+- B: 262,144, with its memory measured.
+
+The comparison: a synthetic drawing's raster and its vectors side by side at the switch zoom, with their pixel
+difference.
+
+**Built (2026-12-02):**
+- The render library:
+  - the tile builder's layer mode (`colours: 'layer'`);
+  - the shaders' hard mode (`u_hard`);
+  - `Renderer.layerPass`, `transparent` and `readFrame`;
+  - `RasterDrawer` (two renderers sharing one glyph atlas, which now has a version, so each renderer uploads it);
+  - `rasters.ts`: `planRasters`, `rasterBatches`, `runRasterPlan` and `composeRaster`, tested without a GPU.
+- The import worker's pass is `raster-pass.ts`.
+- The bench:
+  - `/lab/import?stream=1&rasters=T,R,B` takes several candidates, apart by `;`, measured on one read of the file;
+  - the worker's heap is sampled over CDP (`Runtime.getHeapUsage`), as in S14;
+  - the comparison is `/lab/rasters`.
+
+**Measured (2026-12-02, Chrome, the owner's desktop), the corpus's 818 MB DXF, 6,848,191 entities.** The counts are
+still in entities here; the decisions below move them to primitives.
+
+| T / R (B = 262,144) | Kept | Composed | Drawn only for a parent | PNG | Lossless WebP | Pass | Heap peak |
+|---|---|---|---|---|---|---|---|
+| 4,096 / 16,384 | 1,390 | 396 | 318 | 74.2 MB | 45.2 MB | 96.9 s | 94 MB |
+| 4,096 / 65,536 | 1,390 | 134 | 50 | 60.1 MB | 36.5 MB | 93.4 s | 100 MB |
+| 16,384 / 65,536 | 396 | 134 | 113 | 5.7 MB | not measured | 60.3 s | 109 MB |
+| 16,384 / 262,144 | 396 | 61 | 24 | 5.0 MB | not measured | 59.1 s | 97 MB |
+
+- **Loading takes 47–49 s at every candidate**:
+  - 81 batches, the largest 270,918 entities;
+  - 7.40M entities loaded in all, 1.08× the drawing, because a cell that reaches several batches loads with each;
+  - each entity is decoded once more for drawing, and that is the pass's floor. Drawing took 2.7–8.7 s.
+- **The whole import** with the pass took 258.6 s, against about 162 s without it: reading 98 s, the cells 61–64 s.
+- **Memory follows B:** the pass peaked at 94–109 MB, against 91–98 MB during the cells.
+- **Encoding.**
+  - Lossless WebP through `convertToBlob` came out 39 % under PNG and encoded faster: 11.8 s against 17.7 s for the
+    same rasters.
+  - The first 16 rasters were decoded again in each drawing:
+    - the layer images came back exact;
+    - the colour, stored unpremultiplied, came back exact in the DXF;
+    - in the DWG, 63,171 of 4.19M bytes were off by one level. The browser rounds its premultiplying its own way.
+- **The corpus's largest DWG** (222,509 entities, blocks included):
+  - 75 rasters in one batch of 105,372 entities, 11.4 s;
+  - **18.1 primitives per entity**, against 1.0 in the DXF.
+
+**The comparison** (`/lab/rasters`: 100,000 synthetic entities filling a 2,048 m node, 8 m per pixel):
+
+| Against the vectors | Max diff | Mean diff | Pixels off by more than 16 |
+|---|---|---|---|
+| The raster drawn from the vectors | 2 | 0.02 | 0 % |
+| The raster composed from its four children | 255 | 35.7 | 37 % |
+
+- At this density the image is nearly solid; the difference image shows the rims of point symbols. Line widths
+  (1 px) and point symbols (9 px) are in pixels, so a child scaled to half carries them at half their size.
+- 99.4 % of the pixels at least half covered in colour have a layer in the layer image.
+
+**The comparison again (2026-12-02, after the decisions below).** A pixel-by-pixel difference measures mostly noise
+in a dense mix of colours. A vector pixel shows its topmost primitive, a composed one the mean of four. So the bench
+also gives:
+- where each image covers (a channel more than 16 from the background);
+- the difference once each 4×4 block is averaged, the colour as the eye takes it in.
+
+The composition the decisions keep (four pixels laid over each other) is set beside the averaging S16 first had:
+
+| Synthetic node | Primitives | Covered: vectors / over / averaged | Coverage disagrees: over / averaged | 4×4 mean diff: over / averaged |
+|---|---|---|---|---|
+| 100,000 entities | 186,878 | 90.4 / 82.7 / 82.1 % | 7.7 / 8.4 % | 26.6 / 35.5 |
+| 40,000 entities (just over R) | 74,477 | 62.2 / 51.8 / 51.0 % | 10.5 / 11.2 % | 30.0 / 39.7 |
+| 40,000, point symbols at 1 px | 74,477 | 52.4 / 48.5 / 47.4 % | 4.0 / 5.0 % | 18.2 / 28.2 |
+
+- Laying the pixels over each other is closer than averaging on every measure. A raster drawn from the vectors stays
+  within 1 level over 4×4 blocks.
+- Most of what remains is the point symbols: with them at 1 px, the coverage that disagrees falls from 10.5 to 4.0 %.
+- The rest is inherent to composing. At the parent, the vectors draw each pixel-sized primitive twice as large in
+  drawing units, and the last pass wins a pixel; a composed pixel mixes its four.
+
+**Decisions (mine, 2026-12-02, from these):**
+- **T, R and B count primitives, not entities** (D33 amended).
+  - The DWG's 18.1 primitives per entity would let a tile of T entities draw 18 times what the gate allows.
+  - The import counts primitives in the walk that takes each entity's box: segments, arcs, points, glyphs and fill
+    vertices, with an INSERT adding its block's count, settled like its box when the block comes later.
+  - The index entry carries the count beside the box (`ENTRY_PRIMITIVES`), a cell sums its entries', and the manifest
+    and the raster plan use it.
+  - **A defect found on the way, in the boxes too.** A block whose own entity waited for a block defined later gave
+    the INSERTs met in the meantime a box and count that were not whole, and nothing settled them. The fix: such a
+    block waits (`BlockBoxes.wait`) until the import settles its entities, so an INSERT of it waits as well.
+- **T = 4,096 primitives.** S1 drew its 1M synthetic entities (1.87M primitives) in 61 ms, so 16.7 ms is about 510K
+  primitives. At 40 tiles a view draws at most 40T: 164K primitives at 4,096 (about 5 ms), 655K at 16,384 (about
+  21 ms, over the gate). 16,384 would store 12 times fewer bytes, but the gate decides.
+- **R = 16T = 65,536.** Against 4T: a third of the composed rasters (134 against 396), 19 % fewer bytes, a little
+  faster.
+- **B = 262,144** stays. The peak was under 110 MB.
+- **Lossless WebP**, through `OffscreenCanvas.convertToBlob` at quality 1. A browser that writes no WebP gives PNG,
+  and the raster records its type.
+  - The colour is stored unpremultiplied, as an image holds it. Its one level of error is not visible.
+  - The layer image is opaque, so it is stored as it is, and must come back exact: the import's `verify` checks it.
+  - The library's own exact PNG encoder is dropped.
+- **A composed pixel lays its four over each other**: covered 1 − Π(1 − aᵢ), in the mean colour of what covers it.
+  - A one-pixel line covers half of each block it crosses, so it stays a whole pixel, as the parent drawn from the
+    vectors draws it.
+  - Averaging halved it at each composed level: lines would fade towards nothing at the top of a large drawing. That
+    is a defect, not a likeness, and it grows with the drawing.
+  - Measured above: closer than averaging on every measure.
+  - A point symbol still comes out at half its size per composed level. Accepted: the overview shows where points are,
+    and its rasters are at least two levels above the switch to the vectors (R = 16T), so the switch itself never
+    shows a composed raster.
+  - *Not chosen:*
+    - **Doubling the pixel sizes of a child drawn for composition** (my first answer). It cannot reach the children
+      that are kept: they are drawn at their own size and reused. Each would need a second drawing per composed level
+      above it, at 2^k.
+    - **Drawing every node above the batches from the vectors**, each batch drawn into each node it reaches and laid
+      over what is there. It is exact. But each batch draws once more per level above it (about 81 × 3 drawings
+      for the DXF), and a cell must count once per node: a batch's own cells apart from the extras it loads, and the
+      cells above the batches loaded again per node.
+      - Kept for when an overview is found wanting.
+- **A cell is drawn into every square it comes within `rasterMargin` pixels of** (6 at the default sizes). Picked by
+  its box alone, a point 2 px inside a seam lost the part of its symbol that crosses it, in the neighbouring raster.
+  It changes what a node loads, not what it counts.
+  - **A defect it brought, found on the DXF (2026-12-02): a node whose margin pulls in more than B draws only what its
+    box reaches.**
+    - The run hung after the cells. Paused over CDP, the worker was loading one batch into a partial document: 6.6M
+      primitives in, a 1,370 MB heap, still loading after 30 minutes.
+    - That batch was a single node at level 39 with 250 primitives of its own. A stray entity across the origin had made
+      the top node the root. At level 39 a pixel is 2.1 × 10⁹ units, so the margin is 1.2 × 10¹⁰ units, and every
+      cell of the drawing came within it.
+    - The fix: when the margin would load more than B, the node draws only the cells its box reaches
+      (`RasterLimits.b`). Such a node's pixels are far coarser than its neighbours' cells, so what crosses its seam is
+      a pixel or two. Its children still choose from what reaches with the margin, and theirs is half as wide.
+    - TDD: the planner's test red first (each neighbour loaded 20,000 through the margin, against B = 16,384), then
+      green.
+    - *Not chosen:* composing such a node from its children. In the DXF, that goes about 17 levels down before the
+      margin stops reaching the drawing. And a single cell over R would split all the way to the floor level.
+- **The redraw after a save comes with the saves, in Stage 2** (mine, 2026-12-02).
+  - Stage 1 is the viewer: its editor saves nothing. D2 has each stage build only on the stages before it, and a redraw
+    with no save to follow would have no caller to build or test it against.
+  - D33 stands: the editor redraws the rasters over what a save changed, and their ancestors. Stage 2's "Saving as
+    operations" carries it (plan, Stage 2), with what the server does about a raster a save left behind.
+- **Open:** the loading's 48 s. Batches in parallel workers would divide it; that waits for S17's numbers.
+
+**Counted in primitives, measured (2026-12-02, the corpus's largest DWG, 222,509 entities).** The import counted
+6.06M primitives; the scenes the batches built drew 6.30M. The import counts an arc as one primitive, while the scene
+builder cuts a large one into several.
+
+| How a batch is made | Batches | Pass | Largest batch loads |
+|---|---|---|---|
+| One per subtree of at most B | 106 | 47.6 s | 395,787 |
+| Packed while their own counts stay under B | 10 | 14.9 s | 855,335 |
+| Packed while what they load stays under B (chosen) | 29 | 23.1 s | 395,779 |
+
+- One batch per subtree took four times the single batch the entity counts gave (11.4 s). Most of the 46 blocks' cells
+  reach every batch through the INSERTs, so each batch loaded them again.
+- **Decision (mine): a batch packs consecutive subtrees, depth first, while the primitives it loads stay at most B.**
+  - A subtree is a unit when it is drawn from the vectors or what it loads is at most B. A larger one is split into its
+    children.
+  - "Loads" counts every cell that reaches the unit's square: its subtree's, its ancestors' and its neighbours'
+    (`RasterPlan.loaded`). It errs high, because the cells of units packed together are counted once per unit.
+  - *Not chosen:* packing by the subtrees' own counts. It was the fastest, but a batch loaded 855K primitives, 3.3 × B,
+    and memory would follow the drawing again.
+  - The largest batch above is a single unit, a node drawn from the vectors whose square the blocks' cells reach, so B
+    bounds what is packed, not what one node needs. Its 395,779 is within 1.6 × B.
+
+**The DXF at the chosen limits (2026-12-02, T = 4,096, R = 65,536, B = 262,144; counted in primitives, the margin, the
+packing, and the margin bounded by B).** The DXF draws 1.0 primitive per entity, so its counts match its entities. The
+first table's row is the same limits counted in entities, before the margin.
+
+| | Before the margin | Now |
+|---|---|---|
+| Kept / composed / drawn only for a parent | 1,390 / 134 / 50 | 1,390 / 134 / 56 |
+| Batches | 81 | 49 |
+| Loaded | 7.40M (1.08×) | 9.83M (1.44×) |
+| Largest batch | 270,918 | 333,554, a single unit |
+| Loading | 47–49 s | 71.1 s |
+| Pass | 93.4 s | 102.7 s |
+| Lossless WebP | 36.5 MB | 35.9 MB |
+| Heap peak in the pass | 100 MB | 112 MB |
+
+- The margin is the extra loading. A cell near a seam now loads into both batches.
+- The whole worker: 271.6 s. Reading took 105 s, the cells 63 s and the rasters 103 s.
+- Memory still follows B. The entities and the cells peaked at 50 MB, the pass at 112 MB.
+
+### 5.17 S17: opening at any size (Stage 1, design of 2026-12-02)
+
+S17 answers how soon the 6.85M-entity drawing shows its first frame, cold and from the cache, and whether panning and
+zooming over all of it holds D16's gate (§3: a first frame within 2 s on desktop, cold; p95 ≤ 16.7 ms). This is the
+design it measures. The viewer built here is Stage 1's viewer, not a lab page.
+
+**What there is** (read on 2026-12-02):
+- **The renderer** draws one scene. A scene is a list of 512 m tiles of instance arrays with Float64 origins, and
+  `setScene` replaces all of them.
+  - Its overview rasters (S1's impostors) are made at runtime, from 1 m per pixel up.
+- **The server** serves:
+  - the head, its chunks, and the index (cells: node, entities, primitives, box, version; rasters: node, count, type,
+    version);
+  - each cell's records, gzip'd, with an ETag;
+  - each raster's images, with an ETag.
+- **`PartialDocument`** opens the head and loads cells.
+  - Nothing unloads.
+  - Each load merges into the whole of the block record's entity list. The DXF's hang in S16 showed what that costs:
+    the 4,005 cells loaded one by one into one document took over 30 minutes.
+- **The editor's route** is a stub.
+
+**The design:**
+- **The level a view draws.** A view at p units per device pixel draws the nodes of level ℓ = ⌈log₂(256 p)⌉, clamped to
+  the floor level.
+  - A raster's pixel then spans one to two of the screen's.
+  - A 1080p screen shows about 40 tiles, the count that §5.16 set T by: a frame draws at most about 40T primitives
+    from the vectors.
+  - Above the top node, the view shows the top node's raster, scaled down.
+- **Each node in view is a tile:**
+  - **a raster** when the index has one: its colour image, drawn as one textured quad;
+  - **otherwise its vectors**: the cells whose box comes within `rasterMargin` pixels of its square, as the raster pass
+    draws them (§5.16). Its own count is at most T.
+  - **While its data loads**, the nearest ancestor's raster stands in, cropped to the tile. Without one, the tile stays
+    empty.
+- **Vectors only where no raster is.** A cell loaded for a vector tile can also reach a raster tile beside it, and that
+  raster already holds it. ~~The frame marks the raster tiles in the stencil buffer, so vectors draw only outside
+  them.~~ The frame marks the **vector** tiles' squares in the stencil buffer, and the vectors draw only inside them
+  (built 2026-12-03). Then it draws the rasters.
+  - Why the other way round: a cell also reaches tiles that show a stand-in while their own cells load, or nothing.
+    Masking out the raster tiles alone would let it draw over those. Marking the squares that draw vectors keeps every
+    cell to the tiles that asked for it.
+- **A cell's scene.**
+  - The viewer's worker builds each cell's scene once per version, as its own 512 m tiles. It transfers the arrays to
+    the page. The renderer keeps them as a tile set per cell, and draws the sets of the cells its vector tiles need.
+  - The worker builds in batches, as the raster pass does. ~~Per batch:~~
+    - ~~a partial document is opened from the head;~~
+    - ~~the block cells are loaded, their records parsed once;~~
+    - ~~the batch's cells are loaded and their scenes built;~~
+    - ~~the document is let go.~~
+
+    **Changed when measured (2026-12-03): the worker keeps one document** with the head, the blocks and the cells its
+    batches loaded. A cell it holds is drawn again without loading it twice. Past 200,000 loaded records
+    (`MAX_LOADED_RECORDS`, about what a batch of B primitives loads), the next batch opens a new one.
+    - The evidence, on the corpus's largest DWG (46 block cells), timed per batch in `CellSceneBuilder.timings`:
+
+      | Per batch | Opening the head | Loading the blocks | Loading its cells | Drawing |
+      |---|---|---|---|---|
+      | A document per batch | 8–47 ms | 177–450 ms | 0–30 ms | 5–129 ms |
+      | One document kept | 23 ms, once | 277 ms, once | 0–68 ms | 0–133 ms |
+
+      The view settled 266 ms after the scripted path instead of 1,410 ms, and 141 of its 300 frames lacked nothing
+      instead of 84.
+    - The worker's memory follows the record limit, not what the user has seen. The limit also bounds the merge of
+      each load into model space's list, which grows with the list (§5.16's hang). The page holds the GPU's copy within a
+      budget.
+- **The page's budgets**, least recently drawn first out:
+  - the cells' tile sets: 256 MB of vertex data;
+  - the rasters' textures: 128 MB, 512 colour images.
+- **The cache** (D5, D33): OPFS, per drawing.
+  - It holds the cells' gzip'd records and the rasters' images, by generation and version, so a cached copy is current
+    when the index says so, without a request.
+  - It is least recently used first out, within 1 GB across drawings.
+- **The layer images** come with the layers panel (Stage 1, below). S17 draws the colour.
+- **S1's runtime impostors are off** in this view. A vector tile is bounded by T, and the stored rasters are the
+  overview.
+- **The measurement** (`/lab/view`, D31): the kept DXF and the corpus's largest DWG.
+  - The first frame, cold (cache emptied) and from the cache.
+  - The frame times over a scripted pan and zoom across the whole drawing, at 1080p on desktop.
+  - The page's and the worker's memory.
+
+**The drawing it opens (2026-12-03): the corpus DXF imported end to end, its rasters included**, through
+`/lab/import?keep=1`. That is the production import, at T = 4,096, R = 65,536, B = 262,144.
+- **The upload:** 5,411 parts (16 head chunks, 4,005 cells, 1,390 rasters), 255 MB in 15.4 s. The commit took 342 ms.
+- **The worker:** 449 s, its raster pass 185 s, the heap at 111 MB. The bench run before it (§5.16) took 272 s and
+  103 s on the same file. The difference is not explained yet. S17 times the import again on its way.
+- **Read back:**
+  - the load gives an index of 998 KB in 190 ms, marked `complete`;
+  - its cells' primitives add up to the drawing's 6,848,191;
+  - a raster's colour image is 2.4 KB of WebP that decodes to 256 × 256, and revalidating it answers 304.
+
+**What was built (2026-12-03).** Each part is in a library, tested without a GPU, unless it is the app's own wiring:
+- **The tile plan** (`view-tiles.ts`, 8 tests): `viewLevel`, `planView` (the tiles in view nearest the centre first, each
+  a raster or the cells that reach it within the margin) and `standIn`. `standIn` takes a predicate, so the page asks
+  for the nearest *held* ancestor, not merely a stored one.
+- **The page's tiled view** (`tiled-view.ts`, 5 tests): `TiledView` turns a plan into the renderer's frame and lists
+  what it lacks.
+  - A vector tile draws once all its cells have loaded. Until then it shows its held ancestor's crop, and a cell it
+    waits with counts as drawn, so it is not evicted before its neighbours arrive.
+  - Over a budget, it evicts what was drawn longest ago, then what loaded earliest; never what the frame draws.
+- **The renderer** (`renderer.ts`):
+  - tile sets by key, each with its own GPU buffers, so a cell goes alone;
+  - raster textures by key, and `renderTiles(frame)`: the vector squares into the stencil, the sets' vectors inside
+    them, then the rasters as quads with a crop (`u_crop` in the impostor shader). The context asks for a stencil.
+  - **No mipmaps on the rasters.** A view draws a raster at one to two screen pixels per raster pixel, so only a view
+    above the top node shrinks one, and the drawing is small there. A texture is then 256 KB, and the 128 MB budget is
+    the design's 512 images.
+  - **A GPU tile keeps only what drawing reads** (key, bounds, origin, tallest text). Its arrays are on the GPU and go
+    with the caller's tile, so the page does not hold the vertex data twice.
+  - The renderer takes the glyph atlas as `GlyphPixels` (pixels, version, cap height): the page mirrors the worker's
+    atlas, which the worker posts before the cells that use its new glyphs.
+- **The worker's cell scenes** (`cell-scenes.ts`, 5 tests): `CellSceneBuilder`, as decided above, and
+  `readCellRecords`, which inflates a cell's stored body.
+- **The cache** (`byte-cache.ts`, 4 tests): `ByteCache` over an OPFS directory (`opfsDirectory`), 1 GB.
+  - A name holds the drawing, its generation, the item and its version. A name that is there is current, and a save's
+    new version is a new name.
+  - Opening a drawing removes its other generations.
+  - What was used longest ago goes first: this session's reads and writes in order, and before them a past session's
+    files by when they were written. OPFS keeps no read times.
+- **The server:** a cell asked for as `Accept: application/gzip` comes back as its stored bytes, `application/gzip`
+  with no `Content-Encoding`, and every cell answer says `Vary: Accept`. The cache keeps the bytes as stored and
+  inflates them when it reads them; without `Accept` the browser still inflates as before. Its test went red first
+  (`Vary` missing), then green.
+- **The gestures** (`gestures.ts`): the bench's wheel, drag and pinch, moved into the library for the bench and the
+  viewer. They are typed structurally, since the worker imports the package whole and has no DOM types.
+- **The app:**
+  - `viewer/view.worker.ts` fetches the index, opens the head for model space's handle, the layouts and the
+    linetypes, and loads every block cell once. Then it serves the page's `want` lists: rasters first, eight at once;
+    then cells in batches of up to R primitives. Each `want` replaces the last, so what the view no longer needs is
+    not fetched.
+  - `DrawingViewerComponent` plans each frame, uploads what arrives, and asks for what is missing whenever that
+    changes.
+  - The editor route `/d/:key` shows it (wheel, drag, pinch; a double click or "Whole drawing" zooms to the extents).
+  - `/lab/view` measures it.
+- **Checked in the browser:**
+  - The rasters' orientation, on a synthetic image: a 2 × 2 WebP whose top-left pixel alone is red, decoded as the
+    worker decodes it, draws red in the square's top-left quarter only, and its crop fills the square.
+  - The same check on the corpus could not decide it: the lowest rasters are so dense that their vectors cover 57–60%
+    of the square and the magnified raster 99%, either way up.
+  - The editor route opens the DXF to a complete frame at the extents.
+
+**Measured, at 1920 × 1080 in Chromium on this desktop** (`/lab/view`; the server warm; a cold open fetches with
+`no-store` and the cache off; "cached" is the second open with the cache on):
+
+| | DXF, cold | DXF, cached | DWG, cold | DWG, cached |
+|---|---|---|---|---|
+| Entities | 6,848,191 | | 222,509 | |
+| Index (head and cells' index) | 180 ms | 195 ms | 67 ms | 59 ms |
+| Block cells at open | none | none | 46 in 485 ms | 46 in 365 ms |
+| **First complete frame** (D16: ≤ 2 s) | **630 ms** | **873 ms** | **1,200 ms** | **1,148 ms** |
+| Cells, of them from the cache | 31 | 42, 41 | 25 | 27, 27 |
+| Rasters, of them from the cache | 44 | 36, 34 | 19 | 17, 16 |
+| **Frame interval** p50 / p95 / max (D16: p95 ≤ 16.7 ms) | 4.2 / **8.6** / 16.7 ms | 4.2 / **8.8** / 16.7 ms | 4.2 / **12.4** / 37.6 ms | 4.2 / **8.4** / 29.1 ms |
+| The frame's own work p95 / max | 1.2 / 3.2 ms | 0.9 / 3.2 ms | 1.0 / 15.6 ms | 0.8 / 2.0 ms |
+| Path frames that lacked nothing, of 300 | 57 | 62 | 78 | 79 |
+| Settled after the path | 85 ms | 40 ms | 312 ms | 71 ms |
+| Held: vertex data / rasters / GPU in all | 0.5 / 10.2 / 10.7 MB | 0.7 / 9.4 / 10.2 MB | 10.2 / 5.0 / 16.2 MB | 10.3 / 4.5 / 15.8 MB |
+
+- **The path:** 150 frames zooming from the whole drawing into its densest cell, down to 1 cm per pixel or 4,096 times
+  closer, then 150 frames panning a circle around it, one view per animation frame. Chromium's frames here come every
+  4.2 ms, so the interval is the work, not vsync.
+- **Both gates hold on this desktop at 1080p:**
+  - the first complete frame is within 2 s, cold and cached;
+  - the frame interval's p95 is at most 12.4 ms.
+
+  A frame that waits for data draws what it holds and the stand-ins: most of the path's frames lack something, and
+  none of them waits.
+- **The cache does not beat a warm local server.** The index (always fetched) and the parse dominate. It is there for a
+  real network and a server far away, which this desktop does not measure.
+- **One of four runs in an iframe timed out** at 240 s, the DWG cold. Its state was not captured. The same run passed
+  directly (above) and in an iframe again (1,180 ms). Two changes followed:
+  - The bench now reports the viewer's state when a wait runs out (`diagnose()`).
+  - A failed batch no longer ends the view: before, the page's unchanged `want` list was never sent again, and the view
+    would wait forever. The worker now marks only an open's failure as fatal. The page asks again after 0.5 to 16 s,
+    up to six times.
+
+- **The page's heap** reads 170–175 MB, and an idle lab page reads 170 MB: that is the dev build's own, not the
+  viewer's. The viewer's data is on the GPU (the `gpuMB` column).
+- **The worker's memory is not measured:** a worker has no `performance.memory`, and
+  `measureUserAgentSpecificMemory` needs a cross-origin-isolated page. The record limit above bounds it.
+- **The first open of a session** took 2,067 ms to a complete frame on the DXF (index 610 ms), against 650 ms warm:
+  the server's first requests and the dev server's first build of the worker.
+
+**Open, after S17:**
+- **One cell of 227,161 primitives** uploads in one go on the page: one frame interval of 25–88 ms in the DWG's runs.
+  Splitting an upload across frames would smooth it.
+- **A stand-in only looks up.** Zooming out shows a tile empty until its raster loads, though its children's rasters
+  are held.
+- **Every block cell loads at open** (46 cells on the DWG, 372–590 ms), as the raster pass does. A drawing whose
+  blocks are large pays that before its first frame.
+- **The head is fetched whole at every open** (1.0 MB on the DXF, 1.7 MB on the DWG; 90–190 ms here). It is not
+  cached, so the index is always current.
+- **Model space only.** Paper-space layouts came with the layouts (§5.23).
+- **The DXF import's 449 s** against the bench's 272 s (above) is still unexplained. S17 imported the DWG (222,509
+  entities, 45.4 s end to end) but did not time the DXF again.
+
+### 5.18 Point symbols (Stage 1, 2026-12-03)
+
+D16 and Q24 fix a point symbol's size on screen: 0.25rem, whatever the scale. Until now every POINT was drawn as a cross
+in a circle, 9 device pixels across.
+
+**Decided (mine): a POINT is drawn as the drawing's own `$PDMODE` symbol, at 0.25rem. Its `$PDSIZE` is not used.**
+- `$PDMODE` is AutoCAD's point style for the whole drawing: a figure plus 32 for a circle and 64 for a square. The
+  figures are 0 a dot, 1 nothing, 2 a plus, 3 a cross and 4 a tick upward.
+  - AutoCAD takes 0–4, 32–36, 64–68 and 96–100. Any other value draws a dot (`pointSymbolOf`).
+  - A dot alone fills the symbol; inside a frame it marks the centre.
+- `$PDSIZE` sizes the symbol in drawing units or as a share of the view. Q24 fixes the size on screen instead.
+- Why: the corpus's two kept drawings differ.
+
+  | Drawing | `$PDMODE` | What it shows |
+  |---|---|---|
+  | The kept DXF | 0 | a dot |
+  | The largest DWG | 35 | a cross in a circle |
+
+  The old fixed cross in a circle was wrong for the first and only near for the second. Mode 1 matters too: a
+  drawing that draws its points through blocks hides the POINT entities with it.
+- "Set per style" (D16) comes with Stage 3's survey point styles. They carry their own figures and sizes, so a point
+  will then carry its style. Until then the drawing's one style is its `$PDMODE`, and the size is the renderer's.
+
+**Built:**
+- `points.ts`:
+  - `PointSymbol`;
+  - `pointSymbolOf(mode)`;
+  - `POINT_SIZE_REM` = 0.25;
+  - `pointSizeInPixels(rootFontPx, devicePixelRatio)`;
+  - `DEFAULT_POINT_SIZE` = 4, a 16-pixel root font at one device pixel per CSS pixel.
+- `buildScene` takes `Scene.pointSymbol` from the header. `setScene` applies it, and so does `setPointSymbol` for a
+  tiled view, whose worker sends it with the index.
+- The point shader draws the figure and the frames as one-pixel strokes, and mode 1 skips the pass.
+- The viewer and `/lab/render` size the symbol from the page's root font and device pixel ratio. A raster is drawn at
+  `DEFAULT_POINT_SIZE`, and its margin (`rasterMargin`) falls from 5.5 to 3 pixels with it.
+- Tests: 5, red first, then green (`points.test.ts`, and a scene test for `$PDMODE`).
+
+**Checked in the browser:**
+- On `/lab/render`'s synthetic survey, each of modes 0, 1, 2, 3, 4, 32, 34, 64 and 99 was drawn at 21 pixels around
+  one point and read back. Each drew its figure and frames, and mode 1 drew nothing.
+- Both kept drawings open in the viewer with their own symbol, at 4 device pixels.
+
+**Open:**
+- The kept drawings' rasters were drawn before this change, with the 9-pixel cross in a circle. A drawing imported
+  from now on draws its own symbol in its rasters. The rasters after a save (Stage 2) redraw what changed only.
+- A raster is drawn once for every screen, at `DEFAULT_POINT_SIZE` raster pixels. That is one to two screen pixels
+  each, so on a screen of two device pixels per CSS pixel its points show at 2–4 CSS pixels, against the vectors'
+  4. This is the same as the one-pixel lines already.
+
+### 5.19 The frame gate (Stage 1, 2026-12-03)
+
+The gate (D16, Q25, D33): a frame's p95 at most 16.7 ms at every zoom, on desktop, at any size.
+
+**How it is measured** (`/lab/view?gate=1`, after S17's path):
+- Every zoom from the whole drawing in, halving, down to a millimetre per pixel. At each zoom the view is loaded
+  first, then a circle of 100 pixels' radius is panned in 60 frames, which brings in what lies beside the view.
+- Each frame gives three numbers:
+  - **its interval**, from one animation frame to the next, as the user sees it;
+  - **its CPU**: planning, culling and submitting;
+  - **its GPU**: `GpuTimer` (render library), over `EXT_disjoint_timer_query_webgl2`.
+- S1 measured a frame's cost as a render plus a one-pixel `readPixels`: the CPU and the GPU to completion (§5.1),
+  because the automation window paces `requestAnimationFrame`. The GPU timer measures the same work without stalling
+  the pipeline. The interval also holds what the browser does: compositing the canvas, and its own pacing.
+- **The desktop:** Intel Iris Xe (integrated) through ANGLE on Direct3D 11, Chrome 158, 1920 × 1080. Here the
+  animation frames come every 4.17 ms, so an interval is a multiple of that.
+
+**Results.** Each column is the worst zoom of the sweep. The path is S17's zoom and pan, measured in the same run.
+
+| Drawing | Zooms | CPU p95 | GPU p95 (max) | CPU + GPU p95 | Interval p95 | Path interval p95 / max |
+|---|---|---|---|---|---|---|
+| Largest DWG, cold | 21, 1,110 m to 1 mm per pixel | 3.2 ms | 11.4 (12.3) ms | 12.2 ms | 4.6–20.9 ms | 12.6 / 71.1 ms |
+| Kept DXF, cold | 7, 9 cm to 1 mm per pixel | 1.8 ms | 5.9 (7.0) ms | 6.7 ms | 8.3–12.9 ms | 8.4 / 29.1 ms |
+
+- The DXF's sweep starts at 9 cm per pixel because its whole extent fits 173 m across the screen.
+- **Verdict: the gate holds at every zoom on both drawings by S1's measure.** The frame's work is at most 12.2 ms
+  (CPU p95 + GPU p95, an upper bound on their sum's p95).
+- **The interval as seen** keeps p95 within 16.9 ms (four ticks) at every zoom of the DXF, and at 19 of the DWG's 21.
+  At 17.4 m and 0.27 m per pixel it is 20.6–20.9 ms, five ticks: there the GPU's 6–9 ms of ours, and the browser
+  compositing a 1080p canvas on the same integrated GPU, pass four ticks.
+- **The GPU's share by pass,** at four of the DWG's zooms, each the median of seven frames with one pass left out:
+
+  | m per pixel | All | Without segments | Without arcs | Without points | Rasters only |
+  |---|---|---|---|---|---|
+  | 8.69 | 3.7 ms | 1.7 ms | 2.5 ms | 2.7 ms | 1.3 ms |
+  | 1.09 | 4.5 ms | 1.6 ms | 4.3 ms | 4.4 ms | 1.3 ms |
+  | 0.272 | 4.4 ms | 2.1 ms | 4.3 ms | 4.4 ms | 1.3 ms |
+  | 0.00424 | 5.2 ms | 1.8 ms | 2.7 ms | 3.2 ms | 1.2 ms |
+
+  Segments are most of it; hatches and glyphs are nothing on this drawing. A frame drew 89,000–312,000 instances.
+
+**What the gate found, and what was fixed:**
+- **The server refused the viewer (429).** Spark's per-IP limiter allows 150 requests per 10 s over `/spark`,
+  `/connect` and `/api/mercator` together. The viewer reads each cell and raster in its own request: a cold open of
+  the DWG asks for about 90 at once, and the gate's sweep for hundreds.
+  - One gate run collected 21 refusals. The viewer counted every failure over its whole life, so after six it gave up,
+    and the view went blank.
+  - S17's one unexplained timeout (§5.17, four runs in a row) was this, before the retry fix.
+  - **Fixed in Spark, generically:** `SparkRateLimiterOptions.Budgets`, named budgets per caller. An endpoint that
+    carries `[SparkRateLimitBudget(name)]` draws on the caller's bucket of that name instead of the shared one.
+    - An ASP.NET policy attached to a route only adds to the global limiter; it cannot loosen it.
+    - A name with no budget draws on the shared bucket, so a misspelling never unthrottles a route.
+    - Three tests: the separate bucket went red first, then green; the unknown name and the binding from
+      configuration.
+    - The route snapshot (`RouteTableSnapshot`) records a route's budget as `rate-limit=budget:<name>`, since a budget
+      loosens what a route may be asked. Its test went red first; Mercator's three content routes show it.
+  - **In Mercator:** the drawing's index, cells and rasters draw on `mercator-content`, 1,000 per 10 s per caller,
+    which `Spark:RateLimiter:Budgets` can override.
+  - **In the viewer:** a 429 is waited out (0.5–16 s) and never counted toward giving up. Only failures in a row are
+    counted, and anything that arrives resets them.
+  - Since then, no refusal in 5 cold opens and 2 sweeps.
+- **Uploads stalled frames.** The page uploaded a batch of cells the moment it arrived.
+  - A Chrome trace of one cold path showed the cause. In its worst gap (33 ms), the page's main thread worked 3 ms
+    and the GPU process 29 ms, executing our WebGL commands. `bufferData` returns at once; the GPU process copies
+    later, and the next frame waits for it.
+  - **Fixed:** `UploadQueue` (render library) hands the GPU at most 4 MB per frame (`UPLOAD_BYTES_PER_FRAME`), in the
+    order the cells arrived, and at least one cell. A queued cell is not asked for again, and the view is not
+    complete until the queue is empty. Its tests went red first.
+  - The worst interval of a cold path fell from 37.7–146 ms (five runs) to 25–71 ms (four runs), and a frame's own
+    uploads stay under 15 ms.
+- **A stand-in looks down too** (§5.17's open point): a raster tile whose raster has not loaded shows its children's
+  rasters, when every one the index has is held. That is a zoom out. Otherwise it shows its nearest held ancestor's
+  crop, and otherwise whatever children it has. Its test went red first.
+
+**Open:**
+- **One stall of 170.8 ms** at 1.09 m per pixel in the DWG's sweep, and the 71 ms path maximum, are not located.
+  Candidates, neither proven:
+  - a cell over the 4 MB budget, which still uploads alone;
+  - the rasters' textures, uploaded on arrival and outside the budget. The trace shows the GPU process creating a
+    shared image for 9–11 ms at a time.
+- **The phone** is the owner's step (§9), as for S1.
+- The gate reads frames on one desktop with an integrated GPU. A discrete GPU would leave more room, a weaker one
+  less.
+
+### 5.20 The lab routes in dev builds only (Stage 1, 2026-12-03)
+
+D31: the lab pages exist in dev builds only.
+
+**What was built:**
+- The six lab routes (`/lab/render`, `snap`, `dwg`, `import`, `rasters`, `view`) moved from `app.routes.ts` to
+  `lab/lab.routes.ts`. The production configuration replaces that file with `lab.routes.production.ts`, which has
+  none (`fileReplacements` in `project.json`).
+- **The production build compiles only what `main.ts` reaches** (`tsconfig.app.production.json`). With the
+  apps' usual `src/**/*.ts`, the Angular compiler still compiled every bench component, and it bundles the worker of
+  every component in its program, whether anything imports it or not. Two workers went out with nothing to load
+  them:
+  - the lab's DWG reader, 660 kB;
+  - the import's streaming worker, 1.46 MB. Until the drawing list's upload uses `DrawingImportService`, only
+    the import bench does. It comes back on its own when the drawing list imports the service.
+- **The test** (`production-build.test.mjs`) runs on `node --test` as the app's `test` target, after the
+  production build, and CI's "Angular suites" job runs it with `@spark-apps/*`. It reads the built scripts and
+  checks three things:
+  - the control: the editor's route `d/:key` is in them as a string, so a lab path would be seen;
+  - no lab path (`lab/…`) and no bench selector;
+  - no orphan script: every script is named by `index.html` or by another script. The service worker's own files
+    are exempt.
+- **Red first, both times:**
+  - before the replacement, the lab check found all six bench chunks and the paths in `main`;
+  - after it, the orphan check found the two workers, and `ngsw-worker.js`.
+  Green after the production tsconfig. Production now emits one worker, the viewer's.
+- The dev host still serves the lab pages.
+
+**Found on the way:** the production configuration builds Angular's service worker (`serviceWorker`, from the
+template), but nothing registers it, and D5 keeps Mercator online only. It is harmless while unregistered. The test
+exempts its files rather than drop the option, which is not D31's to decide. *Decided 2026-12-03 (§5.31):* the
+repo's PWA guard requires every app to register it, so Mercator now does, and it still caches no data.
+
+### 5.21 Layers (Stage 1, built 2026-12-03)
+
+The layers panel (§6, Stage 1): on/off, freeze, lock, colour. D33 already set how rasters take part: a raster's layer
+image holds each pixel's layer and a ByLayer flag, and the shader hides and recolours by it. What follows decides the
+rest.
+
+**Where things stood:**
+- The layer image is drawn and stored with every raster (S16), but the viewer loads only the colour image.
+- A vector primitive carries its RGB, not its layer. Toggling a layer would mean building every held cell's scene
+  again: up to the 256 MB budget, re-uploaded at 4 MB per frame (§5.19).
+- Off and frozen layers are left out when drawing (`DrawContext.hidden`), so they are in neither the vectors nor the
+  rasters. A layer that starts off could not be turned on.
+
+**Decided (mine):**
+- **Layer state is applied on the GPU, for vectors and rasters alike.**
+  - Every primitive carries 4 more bytes: its layers and the ByLayer flag (the layout is under "Two layers per
+    primitive", below).
+  - A layer-state texture holds each layer's visibility and current colour.
+  - The vector shaders drop a primitive whose layer is hidden, and give a ByLayer one its layer's colour. The raster
+    shader does the same through the layer image.
+  - A toggle is then one texture upload, at once, at any size.
+  - The cost is 4 bytes per instance: a segment goes from 24 to 28 bytes, an arc 28 to 32, a point 12 to 16 (to be
+    measured on the DWG, below).
+  - Rejected: building the scenes again on each toggle (seconds of re-upload); a palette packed into the colour
+    bytes (lossy past 1,024 colours).
+- **Off and frozen layers are drawn,** into the scenes and the rasters (`draw`'s `all`), and hidden by the state. A
+  layer that starts off can be turned on. Their primitives count toward the budgets and the raster thresholds: that
+  is the price of an instant toggle.
+- **Two layers per primitive,** as AutoCAD decides visibility:
+  - its own layer: a block's entity on layer 0 takes its INSERT's, as now. It gives the colour, and its off and its
+    freeze hide the primitive;
+  - its top-level entity's layer: freezing it hides the whole block, while turning it off hides only what is on it.
+  - The 4 bytes: the own layer in 15 bits with the ByLayer flag in the 16th, then the top-level layer.
+  - An INSERT nested between them is not represented: freezing its layer does not hide its content. This is accepted.
+  - Today's drawing hides a whole INSERT when its layer is merely off. That was wrong, and it goes.
+- **A raster keeps one layer per pixel (D33):** the layer that decides the pixel, which is its own layer unless its
+  top-level layer is frozen.
+  - The hidden layers are drawn first and the shown ones over them. A layer that starts hidden can never punch a hole
+    in a shown one, so the first view is exact.
+  - A layer turned on later shows under the shown ones until the view reaches vectors.
+- **The state belongs to the session in Stage 1.** The viewer does not save it; Stage 2 saves it with the drawing.
+  - Off and freeze both hide.
+  - Lock is shown and toggled; it means something once editing does (Stage 2).
+  - A colour change recolours ByLayer primitives only, as in AutoCAD.
+
+**Built (2026-12-03):**
+- **The render library** (`@mintplayer/mercator-render`):
+  - `draw.ts`: `drawEntity(entity, sink, context, mode)`, where the mode is `shown`, `all` or `hidden`. Every style
+    carries `top`, its top-level layer, and `DrawContext.hides(style)` decides as above.
+  - `scene.ts`: `PRIMITIVE_BYTES = 8` and `SceneOptions.layers`.
+    - A layer image's scene writes the deciding layer: the frozen top-level layer, with its own-colour flag.
+    - `hidden-first` draws every layer, the hidden ones first. It is the raster's order.
+  - `layers.ts`: `LayerState`, `layerStatesOf(context)` and `layerStatePixels(states)`, a 256-wide RGBA texture whose
+    alpha is 255 shown, 128 off, 0 frozen.
+  - `shaders.ts`: a shared `LAYERS` block in the five vector shaders (`uvec4 a_layer`, `texelFetch`), and `RASTER_FS`,
+    the stored rasters' own pass.
+  - `renderer.ts`: `setLayers(states)`, `applyLayers`, and `setRaster(key, colour, layer)`. The layer image is a
+    second texture with NEAREST filtering.
+- **The viewer:** the worker builds the cells' scenes with `layers: 'all'`, sends the layer table in `opened`, and
+  fetches each raster's `/layer` image beside `/colour`. The page's `setLayer(index, change)` uploads the texture and
+  draws a frame.
+- **The panel** (`layers-panel.component`): a `bs-offcanvas` with a row per layer.
+  - Each row has a colour swatch that opens a `bs-color-picker`, and three `bs-toggle-button`s for on, freeze and
+    lock, each with its `<spark-icon>`.
+  - The icons are registered in `icons.ts`, the app's first: `layers`, `lightbulb(-off)`, `snow`/`sun`,
+    `lock`/`unlock`.
+
+**Measured on the DWG (26 layers, all on), 2026-12-03:**
+
+| View | Held instances | Vertex bytes | Of which layer bytes | Before (computed) |
+|---|---|---|---|---|
+| Extents (2 rasters) | 4 | 2,092 | 280 | 1,812 |
+| 1/8 of extents (1,517 tiles drawn) | 236,854 | 7.28 MB | 1.01 MB (13.9 %) | 6.27 MB (+16.1 %) |
+
+- **How it was measured:**
+  - The layer bytes were read from the GPU itself: each pass's byte buffer through `VERTEX_ATTRIB_ARRAY_BUFFER_BINDING`
+    and `BUFFER_SIZE`. Half of every byte buffer is layer bytes.
+  - "Before" subtracts them. It is not a run of the old code.
+- **The rasters:** a raster now holds two textures, 512 KB instead of 256 KB at 256², so the 128 MB budget holds half as
+  many. Kept as it is: a view draws few rasters (2 at extents, 1 at 1/8).
+- **A toggle:** `setLayer` takes under 0.01 ms (the median of 21), and the frame after it is an ordinary one: 4.1 ms of
+  CPU at 1,517 tiles.
+- **Turning layers off, at extents, by pixel counts on the canvas** (`readPixels`, every pixel more than 24 levels from
+  the background):
+  - 9,649 pixels are drawn. With every layer off, 1,548 were left, and with every layer frozen the same.
+  - All 1,548 were faint, the anti-aliased fringe. The layer image is drawn with hard edges, so a fringe pixel has
+    colour but no layer.
+  - Fixed in `RASTER_FS`: a pixel with colour but no layer takes a neighbouring texel's layer. After the fix, 0 pixels
+    are left; with the layers back on, 9,643.
+- **Up close, on vectors:** with every layer off, 0 pixels are drawn.
+- **ByLayer recolour:** turning every layer magenta changed 97,911 pixels where the drawing is ByLayer (334 tiles). The
+  first view tried had only entities with a colour of their own, and changed none, which is correct.
+- **The panel**, checked through the DOM (its layer names are real data, so no screenshot):
+  - 26 rows of 3 toggles;
+  - all 79 icons hold an `<svg>`, none the `bi` fallback;
+  - on, freeze and lock change the viewer's state, the row dims, and the colour picker opens.
+
+**Defects found while building:**
+- **The arc sort reordered a raster's layers.** `sortArcs` sorts a tile's arcs by radius, so a hidden arc could follow
+  a shown one and take a shared pixel of the layer image. A hole would then open in the shown arc whenever the hidden
+  layer stayed hidden.
+  - Fixed: a tile records where its shown arcs start (`shownArcsFrom`), the sort keeps the two groups apart, and each
+    keeps its own radius classes.
+  - Test: `keeps a raster scene's shown arcs after its hidden ones`. It was written after the fix, so it never ran red:
+    a TDD slip.
+- **Impostors kept the old state.** `setLayers` now releases them; the tiled viewer has none, but a scene's overview
+  does.
+
+**Open:**
+- Neither kept drawing has a layer that starts off or frozen (26 and 2 layers, all on). The raster path for such a
+  layer is covered by the scene tests only, until a drawing with one is imported.
+- Saving the state is Stage 2.
+
+### 5.22 Navigation (Stage 1, built 2026-12-03)
+
+Navigation (§6, Stage 1): zoom, pan, zoom extents and window, named views. Wheel, drag and pinch, and zoom extents
+(the button and a double click), came with S17's viewer. What follows decides the rest.
+
+**Decided (mine):**
+- **One fit for every target.** `fitView(box, width, height)` gives the view that shows a box whole in a canvas, with
+  5 % to spare. Zoom extents, the window and a named view all use it.
+- **Zoom window, as AutoCAD's `ZOOM W`:**
+  - A button arms it, and the next drag draws the window: a rectangle over the canvas while the pointer moves.
+  - Releasing the pointer fits the window, and the viewer goes back to panning: one window per arming.
+  - A drag under 4 CSS pixels, Escape, or the button again, cancels it.
+  - It is `attachZoomWindow` in the render library, beside `attachViewGestures`, so that SC's pointer path (D28) can
+    take it over. While it is armed, the view gestures are off, the wheel too: one gesture owns the pointer at a time.
+- **Named views are the drawing's VIEW table,** in a "Views" menu (`bsDropdown`).
+  - Listed: the model-space views (flag bit 1 clear; the DWG reader sets it from the "pspace" bit) that look straight
+    down (direction along +Z).
+  - A view's centre is in its display coordinates, whose origin is its target, so its world centre is the target plus
+    the centre.
+  - Its twist is not shown: the viewer does not rotate (D10's views have none). A twisted view shows its centre and
+    size, unrotated.
+  - Not listed: paper-space views, which the layouts' tabs list (§5.23), and views that look another way, which a 2D
+    viewer cannot show.
+  - The worker sends them in `opened`, from the head, so no cell is needed.
+
+**Built (2026-12-03):**
+- `navigation.ts` (render library): `fitView`, `FIT_MARGIN`, `NamedView` and `namedViewsOf(document)`.
+- `gestures.ts`: `attachZoomWindow(canvas, holder, { rectangle, done })`, which returns its cancel.
+- The viewer:
+  - a "Zoom window" `bs-toggle-button`, the dashed rectangle over the canvas, and a crosshair cursor while it is armed;
+  - Escape cancels it;
+  - a "Views" button with a `bs-dropdown-menu` (`*bsDropdown`), shown when the drawing has named views.
+- Tests: `navigation.test.ts`, 6, red first (the module was missing): the fit and its degenerate box; the views'
+  filter and world boxes; the window's fit, its y axis, a short drag, and cancelling.
+
+**Checked on the DWG, in the browser (2026-12-03):**
+- **The zoom window:** dragging the middle quarter of the canvas zoomed ×3.81, which is 4 / 1.05 exactly, and moved
+  the centre by 0.00002 pixels.
+  - The rectangle showed while dragging and went after, and the viewer was back to panning: a 50-pixel drag panned 50
+    pixels.
+  - Escape disarmed it.
+- **The named views:** the DWG has 3 model-space plan views, none twisted. The menu lists 3, and picking one centres
+  the view on its box, within 0.0005 m (the probe's rounding).
+- The icons (`bounding-box`, `bookmark`) render as `<svg>`.
+
+### 5.23 Model space and layouts (Stage 1, built 2026-12-03)
+
+A tab per layout, its paper space and its viewports (§6, Stage 1). Plotting them is D21's, a later stage; this is
+viewing. The import already cuts every layout's block into cells and rasters (§5.16), and the viewer opened model
+space alone.
+
+**What the kept drawings hold** (their indexes, 2026-12-03):
+- The DWG has 9 layouts, 153 block records and 51 owners of cells. Model space is 180 cells; every other owner is 1 to
+  4 cells.
+- The DXF has 3 layouts, and its two paper spaces are empty.
+
+**Decided (mine):**
+- **Tabs, as AutoCAD's:** "Model", then each paper layout in its tab order (`Layout.tabOrder`), by its name. An empty
+  paper space still gets its tab.
+- **A paper space is drawn as model space is:** its own index (its owner's cells and rasters) and its own `TiledView`.
+  - Model space's view is kept while a layout is open, because its viewports show it.
+  - A layout's view is released when another tab opens.
+  - Each tab keeps its own view, and a tab opened for the first time starts at its extents.
+- **Viewports show model space,** clipped to their rectangle.
+  - Which: a layout's VIEWPORT entities that are on (`activeStatus` above 0, no `ViewportOff` flag), other than its
+    first (ID 1), which is the paper space itself. Their borders are drawn already.
+  - Where: the rectangle at `center` with `width` and `height`, in paper units.
+  - What: model space centred on `viewTarget` plus `viewCenter`, at `viewHeight` model units over the viewport's
+    height.
+  - How: model space's `TiledView` plans and draws that view in the viewport's pixels, under a scissor and on its own
+    stencil, after the paper space.
+  - Per-viewport frozen layers (`frozenLayers`, VPFREEZE) are applied with the layer state of §5.21: one texture
+    upload per viewport.
+- **Not shown in Stage 1:**
+  - a viewport's twist (the viewer does not rotate, §5.22);
+  - a clip boundary that is not its rectangle (drawn as the rectangle);
+  - a viewport that looks other than straight down (left empty);
+  - the paper sheet and its margins. The background stays dark, as the rasters were drawn on it.
+- **The worker finds a layout's viewports** by reading all of its cells' records when its tab opens: viewports are
+  entities, in the cells, not in the head. The kept drawings' layouts are 1 to 4 cells.
+- **Paper space is drawn over its viewports,** as AutoCAD draws it: the stored rasters are transparent (§5.16), so its
+  rasters cover nothing. Its own lacks go to the worker first: few cells, and they show where the viewports are.
+- **The viewports' plans share one frame** of model space's `TiledView` (`frames`): one view's frame would let go of
+  what another viewport draws, over the budget.
+- **A paper tab's Views menu** lists the paper-space views (`flags & 1`); the model tab keeps model space's (§5.22).
+  A paper view names no layout, so every paper tab lists them all.
+
+**Built:**
+- `@mintplayer/mercator-render` (`layouts.ts`):
+  - `layoutTabsOf(layouts, blocks)`: the tabs, each by its block record's handle, as the server names its cells. A
+    layout's block is its `associatedBlock`, or else the block record whose `layoutHandle` names it.
+  - `viewportViewOf(viewport)`: a viewport's rectangle on paper, the model point at its centre, its scale (model units
+    per paper unit), its frozen layers by name and whether it is twisted; null for one not shown (above).
+  - `viewportPass(view, paper, width, height)`: the part of the viewport on screen to plan, and the pass (the model
+    view for the whole canvas and the scissor). The canvas's GL viewport is never resized, so a viewport larger than
+    the GPU's largest viewport still draws.
+- `Renderer`: `renderTiles(frame, pass?)` draws a `TiledPass` within its scissor on a stencil of its own, without
+  clearing; `clearFrame()` clears for a frame drawn in passes.
+- `TiledView`: a key `prefix` (the layout's owner and a slash) before every key the renderer sees, so the views of two
+  layouts share one renderer; `frames(plans)`; `release()`, when a tab closes.
+- `namedViewsOf(document, 'model' | 'paper')`.
+- The worker: every layout's cells and rasters in `opened`, in one list where each layout's cells start at its
+  `firstCell`; rasters by `owner/cellKey`; a `viewports` request, read into a document of its own.
+- The viewer: a `bs-tab-control` at the bottom, one `bs-tab-page` per layout with an empty pane; model space's view kept
+  and the open paper layout's; each tab's view kept; `viewports()` for the lab.
+
+**Checked (2026-12-03, on the kept drawings; DOM and pixel counts, no screenshots):**
+- The DWG has 9 tabs. The tab strip sits on the canvas's bottom edge, and its panes are 0 px high.
+- 7 of its 8 paper layouts show model space through one viewport each, at scales 30, 50, 50, 150, 150, 500 and 500.
+  Each is complete 76–259 ms after its tab opens (cached), with 53,877–209,462 lit pixels inside the viewport.
+- The eighth has only its sheet's own viewport (ID 1), read from its record, and shows paper space alone.
+- Clipping, on a 1:500 layout: 18,213 lit pixels outside the viewport with it and without it; inside, 150,024 with and
+  1,360 without (the paper-space lines over it).
+- VPFREEZE, forced: every layer frozen in that viewport leaves 1,360 inside (paper space's alone) and 18,213 outside
+  (paper space keeps the drawing's state); restored, 150,024 again.
+- The viewport half off screen (−502 to 502 px): its visible half draws (101,681 lit), complete.
+- Each tab keeps its view: model space zoomed ×4 and the paper view both come back as left.
+- The DXF has 3 tabs; its two empty paper spaces open complete, with no viewport and no extent. No failures, no console
+  warnings.
+
+**Defects found and fixed:**
+- **A tab reported itself complete before its first frame:** `complete` stayed true from the tab left, so
+  `whenComplete()` resolved at once (`waitedMs` 0, nothing drawn). Opening a tab now clears it.
+- **The DXF's layouts keep no block:** its three Layout records store no `associatedBlock`, and its block records each
+  name their layout (`layoutHandle`: 0x22 for model space). Its paper tabs were missing; `layoutTabsOf` follows the
+  block records too (test written red first).
+
+**Open:**
+- Neither kept drawing has a viewport that freezes layers: the path is checked by forcing it, not on a real one.
+- Paper space's held cells are few, but model space's grow with each layout's viewports: 15.1 MB of vertex data after
+  the DWG's 8 layouts, within the 256 MB budget, which evicts as for one view.
+
+### 5.24 Measuring and object snaps (Stage 1, built 2026-12-03)
+
+Distance, area, angle, point coordinates and the inverse, on object snaps: endpoint, midpoint, centre, node,
+quadrant, intersection, perpendicular, tangent, nearest, and insertion (§6, Stage 1). Stage 0 built the snapping
+(`SnapIndex`, S2, §5.1) over a whole loaded document. Since D33 the page holds no entities, only the GPU's tiles: Float32
+offsets, with no entity, no chord flag and no insertion point. D18 as revised: one index per loaded cell, snapping where
+the view shows vectors.
+
+**Decided (mine):**
+- **Snaps are built in the worker, on demand, while a measuring tool is armed.**
+  - The page asks for the snaps of the cells its frame draws as vectors.
+  - The worker loads those cells into its builder's document, from its cache, and draws each cell's entities through
+    `EntityGeometry`, every layer included.
+  - It packs each cell's primitives in doubles, D10's precision, each with its own and its top-level layer.
+  - Built with every scene instead, a viewer who never measures would pay for them: a second drawing pass per batch, and
+    their memory.
+  - The page keeps a cell's snaps while the tool is armed and the cell is held. Disarming drops them all.
+- **The page filters by the session's layer state**, as the GPU hides (§5.21): a primitive whose own layer is off or
+  frozen, or whose top-level layer is frozen, does not snap.
+- **One scorer.** `SnapIndex.snap`'s ranking becomes `snapAmong(cursor, radius, options, candidates)`, which the
+  Stage 0 index and the cells' snaps both call. The cells' candidates are pooled first, nearest box first, so an
+  intersection of two entities in different cells is found.
+- **Where the view shows rasters, nothing snaps** (D18): the cursor gives a free point, and zooming in gives snaps.
+- **The aperture is 10 CSS pixels,** AutoCAD's APERTURE default. Every snap runs; a button (and F3) turns them off.
+- **The marker is AutoCAD's glyph for each kind,** in an SVG overlay over the canvas, with the kind's name beside it.
+- **The tools, from a Measure menu:**
+  - **Distance:** two points. The readout gives the distance, ΔX, ΔY and the bearing. That is the inverse (COGO), so
+    the inverse is this tool, not a fifth one.
+  - **Area:** points until Enter, or a click on the first point. It gives the area and the perimeter, the polygon closed.
+  - **Angle:** the vertex, then a point on each arm. It gives the angle from the first arm to the second, at most
+    a half turn.
+  - **Point:** one point. It gives X (east) and Y (north).
+  - A click picks a point, at the snap when there is one. A drag still pans, and the wheel zooms. Escape ends the tool,
+    and a second click on the same menu item starts it again.
+- **Units (D10):** metres, to 3 decimals; areas in m², to 2 decimals. Angles in gon by default, as a bearing from north;
+  degrees and DMS are the other choices. The unit is always shown with the value. Until the regional pack comes with the
+  CRS display (the next item), the default is the Belgian one: every kept drawing is in Belgian Lambert. Grid and ground
+  distances side by side come with the CRS, which gives the scale factor.
+- **The arithmetic is framework-free** (`libs/mercator/core`, `measure.ts`): the page only picks points and shows the
+  result.
+- **Paper tabs measure paper space;** measuring through a viewport waits for the editor. Changing tabs ends the tool,
+  so its snaps are always the open layout's.
+- **Snaps rank by their geometry, not their boxes** (added after the browser check, below). An index query takes the
+  items whose boxes are within the aperture, at most 256, nearest box first. `snapAmong` then measures how near each
+  item's geometry comes (its points, segments, curves and a curve's centre), drops those beyond the aperture, and ranks
+  the rest by it. Intersections are tried among the nearest 16.
+- **Picking:** a click within 4 CSS pixels of where it pressed picks; further, it was a drag, and panned. A second
+  pointer makes it a pinch, which picks nothing. A double click no longer zooms to the extents while a tool is armed.
+  The tool has an End button besides Escape, for touch.
+- **A zero distance shows no bearing** ("–"): with the cursor on the first point, `atan2` of signed zeros reads 0g or
+  200g.
+
+**Built:**
+- **Core** (`measure.ts`): `inverse`, `polygonMeasure`, `angleAt`, the `Measurement` (its points, `add`, `finish`, the
+  live `result(cursor)`), and `measureReadout(result, unit)`: the rows with their units (gon and degrees to 4 decimals,
+  DMS seconds to 1).
+- **Snap:**
+  - `snapAmong`, the one ranking; `EntityGeometry(context, 'all')` keeps each primitive's own and top-level layer.
+  - `packSnaps` packs a cell's primitives in doubles with their layers; `CellSnaps` indexes a pack (Flatbush in
+    doubles).
+  - `snapCells` pools the cells; `layerFilter(states)` hides as the GPU does.
+  - `SnapCellSet` on the page: what to ask for, what to keep, the snap among the drawn cells.
+  - `MeasureTool`: the cursor (snapped, or closing an area on its first point), the picks, the rubber band.
+  - `SNAP_GLYPHS`: AutoCAD's markers as SVG paths.
+- **Render:**
+  - `attachPointPicker` and `worldAt`/`cssAt`. (§5.29 folded the picker into `attachViewGestures`.)
+  - `TiledViewFrame.drawnCells`, and `CellSceneBuilder.entities(cells)`, which the worker draws snaps from.
+  - `DrawContext.indexOf` indexes a layer the document gained after the context was made, so that layer's state
+    still hides its entities. A Stage 0 test had failed on HEAD for this, with an off layer added after the context.
+- **Worker:** a `snaps` request, 8 cells a batch, from the cache through its builder's document.
+- **Viewer:**
+  - The Measure menu, the Object snaps toggle (and F3), the SVG overlay with the marker and its name, and the readout
+    card with its angle unit (gon, deg, DMS).
+  - 23 translation keys; the `rulers` and `magnet` icons.
+
+**Checked** (in the browser on the kept DWG, real mouse events, numbers only):
+- **Distance:** 1 px from a 3.280 m segment's end and then from its other end, the readout said 3.280 m. The
+  markers were Intersection at the first end (another line crosses there) and Endpoint, the segment's, at the second.
+- **Picking and snaps:**
+  - A 60 px drag panned and picked nothing.
+  - F3 removed the marker and brought it back.
+  - With the segment's layer off, the segment did not snap.
+- **Units and area:**
+  - The unit menu turned the bearing to degrees.
+  - Three picks and Enter closed an area of 2.26 m², the shoelace of the picked points, drawn as a polygon.
+- **Ending and paper:**
+  - Escape ended the tool: no overlay, no readout, 0 bytes of snaps.
+  - In a paper tab, Point gave X and Y, and snapped among that layout's cells only.
+  - Going back to model space ended the tool.
+- **Cost:**
+  - Zoomed in to vectors, 19 cells were drawn. Their snaps (9.1 MB) came in batches of up to 8, 8–174 ms each in
+    the worker, all within 275 ms of the frame.
+  - At the extents, 2 small cells were vectors; the rest were rasters, and do not snap.
+- **Console:** no errors, no warnings.
+
+**Defects found:**
+- **3 px from a line's end, the marker said Nearest.** The aperture held 65 index items, and 59 of their boxes held
+  the cursor: long lines and big polylines. The cap of 48, by box distance, left the line out (it ranked 61st).
+  - Stage 0's `SnapIndex` had the same cap, so it had the same defect.
+  - Fixed by the ranking above, with a red test first: 80 long diagonals around the cursor, and a short line's end
+    0.05 from it.
+
+**Open:**
+- **Snap kinds seen in the probe:** endpoint, intersection, perpendicular and nearest. The unit tests cover centre,
+  quadrant, node, tangent, insertion and midpoint; neither kept drawing was searched for them.
+- **The snaps take about as much as the vertex data of the same cells** (9.1 MB for 19 dense cells). They are held
+  only while a tool is armed, and only for the cells the view holds. No separate budget yet.
+- ~~**Touch:** the picker works with one finger, but no hover means no rubber band until the point is placed. The loupe
+  (D5) comes with touch navigation.~~ Done in §5.29: a held finger aims, with the band, the snap and the loupe.
+
+### 5.25 The CRS and the live coordinate readout (Stage 1, built 2026-12-03)
+
+The drawing's CRS shown, with the cursor's coordinates live (§6, Stage 1; D6, D20). The core already has the Belgian
+Lambert projections (`crs.ts`, from EPSG's Guidance Note 7-2) and proj4js's seven-parameter shift (`transforms.ts`).
+S6 measured proj4js with NGI's grid, read by geotiff.js, within 0.064 mm of PROJ, but only in a spike.
+
+**Decided (mine; the owner was away and asked me to go on):**
+- **The CRS comes from the drawing's record** (`Crs`, an EPSG code; new drawings get EPSG:31370; `VerticalDatum` is
+  optional). The index already sends both, and the worker passes them on when it opens the drawing.
+- **The readout is a strip at the canvas's bottom right:**
+  - the CRS's name, with its code as the tooltip;
+  - the cursor's X (east) and Y (north) in it, in metres to 3 decimals, live;
+  - the same point in a second CRS of the user's choosing.
+  - It shares the bottom edge with the layouts' tabs, one bar: the tabs on the left, the strip on the right. On a
+    narrow screen the strip wraps onto a line above the tabs. Off the canvas, and over the strip itself, it shows no
+    numbers.
+- **The second CRS:** for a CRS of the Belgium pack, it is the other Belgian Lambert (72 ↔ 2008), ETRS89 geographic
+  (φ and λ in DMS, seconds to 4 decimals: about 3 mm), or none. The default is the other Lambert, the conversion
+  Belgian surveyors make most. The choice lasts for the session until there are user settings.
+- **BD72 ↔ ETRS89 goes through NGI's grid (D20).** Proj4js applies the grid, which geotiff.js reads, as S6 did.
+  - The grid loads on first use (767 KB).
+  - Until it has loaded, or if it fails to, the second CRS shows the seven-parameter result marked "≈". That result is
+    11–30 cm off (S6).
+  - **Outside the grid's area** (2.46° to 6.54° E, 49.45° to 51.57° N), proj4js has no answer: it returns nothing
+    and logs. PROJ takes another operation there, and so does Mercator: the seven parameters, marked "≈".
+    - The test runs in ETRS89 before proj4js is asked, 0.003° inside the edge: the grid's area is in BD72, and the
+      two differ by about 0.0015°. Belgium lies inside it.
+    - A point no projection answers shows "–".
+- **The grid comes in at build time (Q27).**
+  - The core library's `generate` target (`tools/mercator-grids.mjs`) downloads `be_ign_bd72lb72_etrs89lb08.tif` from
+    cdn.proj.org and checks it against its pinned SHA-256 (`eb5cb182…7e68cfa`, 766,519 bytes, fetched 2026-12-03).
+  - It is gitignored (`libs/mercator/core/grids/`), like every file a build writes.
+  - The app serves it at `/grids/` as an asset; the service worker caches it lazily.
+  - The app's `serve` and `build` and the core's `test` depend on the target.
+  - hBG18 waits for heights (the vertical datum, Stage 3): a 2D readout shows no Z.
+- **Credit (CC BY 4.0):** while the grid is in use, the strip credits it: "Grid © 2014-2016 Nicolas SIMON, NGI",
+  linking the licence. An About page comes with the legal pages (Stage 1, below).
+  - "In use" means the grid has loaded and the second CRS crosses BD72. The credit stays while the cursor is outside
+    the grid's area, so the strip does not change width as the cursor moves.
+- **A CRS outside the packs** shows its code, marked unverified (D6), and offers no second CRS: proj4js has no
+  definition for it without a pack.
+- **A paper tab** shows paper coordinates: no CRS, no unit, no second CRS.
+- **While a measuring tool is armed,** the readout follows the snapped point, so it shows what a click would pick.
+- **The arithmetic is framework-free** (`libs/mercator/core`): `transforms.ts` loads the grid and transforms;
+  `coordinates.ts` gives the choices, the names and the rows.
+
+**Built:**
+- **Tool:** `tools/mercator-grids.mjs`, the core's cached Nx `generate` target. It keeps a grid already there with the
+  right hash, and writes a download whole or not at all. The app's `build` depends on `^generate`, as its `serve`
+  already did; the app serves `libs/mercator/core/grids/*.tif` at `/grids/`.
+- **Core:**
+  - `transforms.ts`: `transformPoint(from, to, point)` gives `{point, approximate}`, and `transform` maps it.
+    - Converters are cached.
+    - `loadBd72Grid(bytes)` imports geotiff.js on first use and reads the grid's area.
+    - `crossesBd72` and `approximate`.
+    - `ETRS89`, `BD72_GRID_FILE`, and `proj4Grid` on Lambert 72's CRS.
+  - `coordinates.ts`: `crsName`, `crsKnown`, `secondCrsChoices`, `coordinateRows` (X/Y in metres, φ/λ in DMS, bare
+    on paper, "–" with no answer) and `secondCoordinates`.
+  - geotiff 3.0.5 (MIT; its dependencies MIT, Apache-2.0, Zlib, BSD-3-Clause and CC0).
+- **Worker:** `opened` carries the drawing's CRS; one without a CRS reads as Lambert 72.
+- **Viewer:**
+  - The strip, with the second CRS's menu, "≈" with its reason as the tooltip, and the credit.
+  - The bottom bar that holds the strip and the tabs.
+  - The grid's load on the first readout that crosses BD72.
+  - 7 translation keys.
+
+**Checked** (2026-12-03):
+- **Tests:** the core's 47 are green, each new one red first.
+  - S6's 168 points through the grid, both ways, are within 1 mm of PROJ 9.5.1.
+  - Lambert 72's (0, 0) falls back to the seven parameters, marked approximate.
+  - The rows, the names and the choices.
+- **In the browser,** on the kept DWG, with real mouse events. The views were set at S6's points, away from the
+  drawing; the drawing's own coordinates are not reported.
+  - **At rest:** Lambert 72, the second CRS Lambert 2008, no numbers; the grid not loaded.
+  - **The first move:** X and Y exact. Lambert 2008 marked "≈", 0.4 mm from PROJ's seven-parameter result (8 cm from
+    its grid result).
+  - **The grid:** fetched in 8 ms (766,519 bytes) and in use 275 ms after the first move.
+  - **After the grid:** three S6 points, (150000, 160000), (230000, 140000) and (70000, 200000), read within 0.5 mm of
+    PROJ's grid result. That is the 3-decimal rounding. No "≈"; the credit shown.
+  - **The menu:**
+    - ETRS89 gave φ 51°06'16.4186" N, λ 3°13'35.3905" E for the third point, credited.
+    - "No second system" left no second numbers and no credit; Lambert 2008 came back.
+  - **The drawing's own area** lies outside the grid's area: numbers marked "≈", and no console output.
+  - **Elsewhere:**
+    - Over the strip, no numbers.
+    - In a paper tab, "Paper", bare X and Y, and no second CRS; back in model space, as before.
+  - **Measuring:** armed, the readout showed the snapped point (a Nearest snap) to 0.43 mm, the rounding.
+  - **Cost:** an update takes 15 µs, transform included.
+  - **The bar:**
+    - At 1920 × 1080 the tabs and the strip share the bottom line.
+    - At 390 × 844 the strip wraps above the tabs, full width, without overlapping them.
+
+**Defects found:**
+- **The page threw on the drawing's own area** ("Cannot read properties of undefined (reading 'x')" in proj4js). Its
+  points lie outside NGI's grid, where proj4js returns nothing. Fixed by the fallback above, with a red test first.
+
+**Open:**
+- **The About page** with the grid's credit and the third-party licences, with the legal pages.
+- **The deployment's image** must run the core's `generate` before its Angular build (deployment, Stage 1, below).
+- ~~**On touch,** the readout follows a finger only while it pans; the loupe (D5) comes with touch navigation.~~ Done in
+  §5.29: a held finger shows the coordinates under it, with the loupe.
+
+### 5.26 The library: the drawing list, upload, quotas and the cache (Stage 1, built 2026-12-03)
+
+Stage 1's library (§6; D26, D29, D33). Much of it is already in place:
+- the list is Spark's query page "My drawings", with New (D26 revised);
+- the drawing quota withholds New and says why (#735);
+- only the owner can read a drawing: the row filter, and the API's 404 (`Anonymous_callers_get_401_and_other_users_404`);
+- uploads go through Spark.Files' sessions with their progress (§5.15);
+- the viewer's cache keeps cells and rasters in 1 GB, oldest first (§5.17).
+
+What production lacks:
+- **No way to the viewer:** a row opens Spark's detail page, and nothing links to `/d/:key`.
+- **No upload:** it exists only on the lab's import bench, which production leaves out (D31).
+- **Storage:** the storage quota shows only as a refused upload.
+- **The cache outlives the account:** after a sign-out it stays in the browser.
+
+**Decided (mine; the owner was away and asked me to go on):**
+- **A row opens the viewer.** Drawing's model gets `"route": "d/{id}"` (Spark #602), and the client mounts the viewer
+  with `sparkObjectRoute`. The row's link, Spark's redirects and every other link to a drawing then go to the viewer.
+  - Without a slug (`"slug": false`): a drawing's name can hold personal data, such as a parcel owner's name (D26),
+    and a slug would put it in URLs, browser history and logs.
+- **Upload is a query action beside New.** "Upload" is a custom action on My drawings (`showedOn: query`, no
+  selection), granted to signed-in users as New is.
+  - **The flow:** the action asks the browser through a client method, `mercator.uploadDrawing` (Spark's retry
+    `Invoke`). The browser opens a dialog: a file input for a DWG or DXF, then the import's phases in
+    `<spark-progress>`, with Cancel.
+  - **The browser makes the drawing,** named after the file without its extension, through the API's create. It
+    imports into it with `DrawingImportService`, and deletes it if the import fails or is cancelled.
+    - Not the server: the action runs again from the top for each answered step, so a create there would run twice.
+    - The API's create already holds the drawing quota.
+  - **After the import,** the browser answers the drawing's key. The action checks the drawing is the caller's and
+    navigates to it. A cancel ends the action quietly.
+- **Both quotas withhold New and Upload.** Past the drawing quota or the storage quota, the list withholds both and
+  says why. The server still refuses on its own: the create (403), each batch and the commit (§5.15).
+  - The upload dialog shows the storage used of the quota, which the action passes to it.
+- **The cache belongs to one account.**
+  - The page records whose cache it is: a SHA-256 of the user name, never the name itself.
+  - When the signed-in account differs (a sign-out, another account), it empties the viewer's cache and any import's
+    leftover directory before it records the new one.
+  - It acts only once the sign-in state is known: `/me` has answered.
+  - A deleted drawing's files stay until the budget evicts them; only its own account could have reached them.
+
+**Decided while building (2026-12-03):**
+- **The action is `UploadDrawing`, labelled "Upload".** Spark's resolver names a custom action after its class without
+  "Action" (`CustomActionResolver`), so `UploadDrawingAction` is `UploadDrawing` in actions.json, security.json
+  (`UploadDrawing/Drawing`, signed-in users) and the disable hook. The label comes from translations.json.
+  - `requiresClient: "mercator.uploadDrawing"`: a browser without OPFS or workers shows Upload disabled with Spark's
+    reason, instead of a dialog whose import cannot run.
+- **The generic halves went into the libraries** (the owner: "ship as much generic code as possible into the
+  libraries"):
+  - **`SparkFileTaskDialogService`** (`@mintplayer/ng-spark/files`): a modal that asks for one file (ng-bootstrap's
+    `bs-file-upload`), runs a task on it with its phases in `<spark-progress>`, and cancels it. It mounts itself on
+    `document.body`, as the secret dialog does.
+    - A failure keeps the dialog open with the error, so the user can choose another file.
+    - A cancel aborts the task's signal and waits for the task to settle, so whatever it made is removed before the
+      dialog answers. A task that finished as it was cancelled answers its value: what it made is complete.
+    - While a task runs, Escape and the close button are off and the backdrop never closes it: Cancel is the way out.
+  - **`provideSparkAccountScope(key, clear)`** (`@mintplayer/ng-spark/auth/core`): records the account's SHA-256 (or
+    `anonymous`) in `localStorage[key]` and runs `clear` before it records another. A `clear` that throws records
+    nothing, so the next change or visit tries again.
+    - For "the sign-in state is known", `SparkAuthService` gained `settled`: false until `/me` has answered (or failed),
+      or a sign-out or account deletion cleared the user. Before, a null `user()` meant both "not asked yet" and
+      "signed out".
+  - Mercator keeps only its parts: the client method (`import/upload-drawing.ts`: create, import, delete on failure)
+    and the clear (`drawing-cache-scope.ts`: the `mercator-view` directory and the unlocked import directories).
+- **Upload is withheld on the list only, not at submit** (found in the browser, below). The action makes nothing itself:
+  the browser's create does, and the API refuses that past either quota, with its reason in the dialog. New is still
+  asked at submit, because New's save is the create.
+- **The API's create holds the storage quota too** (413 `quota.storage`, after the drawing quota's 409), so the list,
+  the create page and the API refuse alike. `NewDrawingRefusalAsync` is the one refusal for New and Upload; it reads
+  the storage with `WaitForNonStaleResults`, as the drawing count does.
+- **The editor accepts both ids:** Spark's links name a drawing by its document id (`/d/Drawings%2F<key>`); a bare key
+  still opens (`drawingKeyOf`).
+- ~~**The import's phase labels stay English** for now (`importPhases`); translating them is open.~~ Translated
+  (2026-12-03): `importPhases` takes a translator, and the six labels are the `app.import*` keys in English, French and
+  Dutch. `<spark-progress>` shows a label as given, so the caller translates. The client type-checks; it has no unit
+  runner, so this was not done by TDD.
+
+**Checked:**
+- `DrawingServiceTests`, 42 green, among them:
+  - `Past_the_drawing_quota_…` (Upload withheld with New);
+  - `Past_the_storage_quota_the_list_withholds_New_and_Upload_and_says_why` (and the API's 413);
+  - `Upload_asks_the_browser_for_a_file_with_the_storage_used_and_allowed`;
+  - `Upload_opens_the_drawing_the_browser_made_if_it_is_the_callers` (another user's key: an error, no navigation; a
+    cancel: nothing);
+  - `The_viewer_path_is_the_drawing_types_route` (the model's `d/{id}`, no slug, and the path the action navigates to).
+- ng-spark: `spark-file-task-dialog.spec.ts` (6) and `spark-account-scope.spec.ts` (2), with `spark-auth.service.spec.ts`
+  still green.
+- The model synchronized with the route kept; verify-security reported exactly the new grant, recorded in
+  `securityPosture.txt`.
+
+**Checked in the browser (dev account, Chromium):**
+- **A row opens the viewer:** the list's links are `/d/drawings%2F<guid>`. The list carries RavenDB's lower-cased id,
+  while the action navigates to `/d/Drawings%2F<guid>`; the editor takes the key from either.
+- **The account scope** recorded a 64-hex SHA-256 on the first load after sign-in, not the name.
+- **Upload:** the dialog showed its title, "Your drawings use 288 MB / 500 MB" and `accept=".dwg,.dxf"`.
+  - A synthetic DXF (1.15 MB, 18,242 entities) took 3.4 s from the file's choice to the open viewer.
+  - The six phases went pending → active → done in their order, and the dialog closed.
+  - The drawing was named after the file ("Synthetic-grid"). The only console error was Spark's 449, the retry asking
+    the browser.
+- **At the quota (5 of 5):** New and Upload were both gone from the list, under "You have 5 drawings, the most allowed is
+  5. Delete one first."
+- **Not checked in the browser:** the Playwright server disconnected mid-check. The specs cover these two:
+  - Cancel during an import (the drawing deleted, the dialog closing once it is);
+  - the caches emptied on an account change.
+- **The synthetic file was malformed, not the reader:** it declared R2000 but wrote its entities without subclass markers
+  (`100 AcDbLine`, …). The reader then left the LINEs' and CIRCLEs' coordinates at the origin; only the TEXTs kept
+  theirs, so the fit framed the origin and the grid.
+  - R12, which has no markers, is covered: `dxfentities.test.ts` reads AutoCAD's R12 sample entity for entity
+    against the DWG.
+  - Whether to read markerless R13+ entities leniently, as ezdxf does, is open; the "didn't open right" report is
+    where real files like that would show up.
+
+**Defects found in the browser:**
+- **The upload that reached the quota was refused at the end.** The dev account had 4 drawings of 5. The upload made
+  and imported the fifth; then Spark ran the action again for the browser's answer, asked the disable hook at submit,
+  and the hook, now at the quota, refused with 403. The drawing was there, but nothing opened and nothing said why.
+  - Fix: the hook no longer asks about Upload at submit (decision above). `Past_the_drawing_quota_…` now expects Upload
+    not to be withheld at submit past the quota (changed with the fix, not run red on its own).
+
+### 5.27 Legal: privacy policy, terms, account deletion and the About page (Stage 1, built 2026-12-03)
+
+D26 asks for these at the first deploy:
+- a privacy policy (uploaded drawings carry personal data, such as parcel owners' names);
+- terms with a liability disclaimer (§7, "Liability");
+- deleting an account together with all its drawings.
+
+The About page carries the NGI grid's CC BY 4.0 credit (D20, §5.25).
+
+What exists:
+- **Spark's account page** (`withAccount()`, mounted in Mercator) has "Delete account" and "Download my data". On the
+  server, `ISparkAccountDeletionHandler` runs before the account is deleted: it must be idempotent, and a throw stops
+  the deletion with the account intact. `ISparkPersonalDataContributor` adds a section to the export.
+- **SeoTester's legal pages** (its PRD D47, `apps/SeoTester/SeoTester/Legal/`) are the pattern:
+  - server-rendered, no script, English and Dutch, with a version and an effective date;
+  - the operator's identity comes from configuration, never the repository;
+  - a missing value shows as "[to be completed]", and production logs a warning at startup;
+  - the texts describe what the code does.
+
+**Decided (mine; the owner is away and asked me to go on):**
+- **Deleting an account deletes its drawings.** `MercatorAccountDeletionHandler` deletes each drawing's content, then
+  the drawing documents.
+  - Content first: a retry after a failure still finds the drawings whose content is left, so nothing is orphaned.
+  - Drawings keep no revisions (no `revisions` block, no `Spark:History` settings), so a deleted drawing leaves no copy.
+- **The personal-data export lists the drawings,** in a `drawings` section: name, CRS, vertical datum, linework, entity
+  count, size, created and modified. The content is not in the export.
+  - It can be any size (D33), and the user uploaded it. Its export as DWG/DXF comes with Stage 2's export.
+- **The legal pages are server pages, like SeoTester's,** with SeoTester's generic half in Spark's core
+  (`MintPlayer.Spark.Legal`):
+  - `SparkLegalOptions`: the operator's identity, bound from `Spark:Legal`;
+  - `SparkLegalPage`: the writer, with English, French and Dutch built in, the page's own languages and the
+    placeholders;
+  - `SparkLegalPage.LanguageFor`: `?lang=`, then Spark's `spark-lang` cookie, then the browser's languages;
+  - `SparkLegalConfigurationCheck`: the warning at startup.
+
+  Mercator writes only its texts and its endpoints.
+  - Not SeoTester's copy as it stands: it is app-internal (`ServerPage`, `SeoLegalOptions`), and the owner wants
+    generic code in the libraries.
+  - SeoTester is not moved onto the shared block here: it is production and outside this stage. Moving it is a
+    separate step (open).
+- **Mercator's pages:** `/privacy`, `/terms` and `/about`, in English, French and Dutch. Belgian surveyors work in Dutch
+  and French. The French and Dutch texts are mine, for the owner to review, like the English ones: a draft, not legal
+  advice.
+  - **The privacy policy** states what the code keeps:
+    - the account;
+    - the drawings, with the personal data they may hold of others (the user decides what to upload; Mercator stores
+      it only to show it to them);
+    - the upload sessions, while they last;
+    - the browser's cache of the user's drawings, emptied on a sign-out (§5.26);
+    - the cookies;
+    - the sign-in providers actually configured, the host and the mail;
+    - the rights, through "Download my data" and "Delete account".
+  - **The terms** include the liability disclaimer: coordinates, measurements and transformations are computed and can
+    be wrong, so check anything a legal document rests on.
+  - **The About page:** the grid's credit with its licence and source, and the open-source libraries the viewer
+    ships: proj4js and geotiff.js (MIT), earcut and flatbush (ISC), Bootstrap Icons (MIT).
+  - Linked from the shell, and from the viewer's grid credit to `/about`.
+
+**Decided while building (2026-12-03):**
+- **The account's drawings are read a page of 1,024 at a time, non-stale, in one session,** for the deletion and the
+  export alike (`MercatorAccountData.DrawingsAsync`). Not a stream: whether RavenDB's stream honours
+  `WaitForNonStaleResults` is not something I checked, and a deletion that misses a drawing created a moment before
+  would orphan it. A page holds far more than the drawing quota (100 by default), so the 30-request cap is not near.
+- **The content goes through `DrawingService.DeleteContentAsync`**, the same delete as the drawing's own Delete action,
+  each in its own session. Then one session deletes the drawing documents.
+- **The export names each drawing's link** (`/d/Drawings%2F<key>`, the viewer's path) beside its fields, so a user can
+  find it from the file.
+- **The pages say which sign-in providers there are from configuration** (`Spark:Auth:Providers:{Key}:ClientId`, as
+  `AddExternalProviders` registers only those), and the terms state the quotas from `Mercator:Quotas`.
+- **The links' language comes from the `spark-lang` cookie,** which ng-spark writes on every choice and on a `?lang`
+  (#604 D3). So the shell's links are plain `/privacy`, `/terms` and `/about`. The service worker leaves the three
+  paths to the server (`ngsw-config.json`).
+- **The grid credit in the viewer now opens `/about`** in a new tab (the viewer's state stays), not the licence's page:
+  the About page names the licence, the source and the authors in full.
+- **`SparkLegalPage.Result`** gives the page with `Cache-Control: public, max-age=300` and
+  `Vary: Accept-Language, Cookie`, since the language comes from both.
+- **The footer is styled in the shell's sibling `.scss`,** not with Bootstrap's utility classes (as SeoTester's is). The
+  editor is `position: fixed` and covers it.
+
+**Checked:**
+- `DrawingServiceTests` (44):
+  - `Deleting_an_account_deletes_its_drawings_with_their_content_and_no_one_elses`: two drawings with content
+    (chunks, cells) of one user go, another user's drawing and content stay, and a second run changes nothing.
+  - `The_personal_data_export_lists_the_users_drawings_without_their_content`: one entry, its fields and link, no
+    content.
+- `MercatorLegalPagesTests` (5): every page in every language has no unfilled placeholder, no marker and no script, and
+  links the three pages; the configured facts (the providers, the quotas, the contact, the host) appear; a missing
+  operator reads "[nog in te vullen]".
+- `SparkLegalPageTests` (Spark's core, 3): the language order (`?lang`, cookie, `Accept-Language` by quality, the
+  default, an unknown language skipped at each step); encoding and placeholders; the markers in French and the English
+  fallback.
+- The route snapshot gained `GET /about`, `GET /privacy` and `GET /terms`. They are reads, so the CSRF surface is
+  unchanged.
+- **Against the dev host, with curl** (the Playwright server is disconnected):
+  - all three answered 200 `text/html; charset=utf-8` (privacy 5,102 B, terms 3,932 B, about 1,715 B);
+  - `Accept-Language: fr-BE,fr;q=0.9,en;q=0.5` gave French, `Cookie: spark-lang=nl` gave Dutch, and `?lang=en` was
+    honoured;
+  - the nav links back to the app and to the three pages, and the About page carries the CC BY 4.0 link;
+  - the privacy page showed three "[à compléter]" markers, as the dev configuration has no `Spark:Legal`;
+  - the Angular dev build compiled, and the served bundle holds the shell's `data-legal-links` footer.
+- **The cache header arrives as `max-age=300, private`,** not the `public` the writer sets. The same response sets
+  the antiforgery cookies (`.AspNetCore.Antiforgery.*`, `XSRF-TOKEN`), and something in the pipeline marked it private;
+  I did not trace what. Browsers still keep the page five minutes, and a shared cache must not keep a response that sets
+  a cookie anyway, so it stays as it is.
+
+**Defect found by the tests:**
+- **The pages had an empty nav.** Mercator's helper was an extension named `Nav()`, and the writer's own
+  `Nav(params TranslatedString[])` applies with no arguments, so it won and wrote `<nav></nav>`.
+  `Every_page_fills_every_placeholder_in_every_language` failed in all three languages (red), and passed once the
+  helper was renamed `PageLinks()`.
+- **Every accented letter became an entity.** `WebUtility.HtmlEncode` writes non-ASCII as numeric entities
+  (`[&#224; compl&#233;ter]`, `&#183;`): valid HTML, but it bloats every French and Dutch page. Both of
+  `SparkLegalPageTests`' text tests failed on it (red). The writer now escapes with
+  `HtmlEncoder.Create(UnicodeRanges.All)`, which escapes markup only; the page is UTF-8.
+
+**Open:**
+- **The owner reviews the texts** (all three languages) and sets `Spark:Legal` on the server: `OperatorName`,
+  `ContactEmail` and `HostingProvider` are required; `Address`, `EnterpriseNumber` and `Court` are optional.
+- **SeoTester onto `MintPlayer.Spark.Legal`:** its own `ServerPage` and `SeoLegalOptions` do the same. It is production;
+  a later step.
+- **In the browser:** the pages and the shell's footer, once the Playwright server is back; "Delete account" on the dev
+  account with drawings.
+
+### 5.28 "This file didn't open right": the opt-in report (Stage 1, built 2026-12-03)
+
+Q13 left S4 without real drawings, so real-world quirks (Pythagoras' and others') can only arrive from users. Stage 1
+asks for a report that:
+- sends the file only with the user's explicit consent;
+- deletes it after 30 days;
+- is visible to the app's administrator only.
+
+What exists:
+- **Upload sessions** (D34, §5.15) carry a file of any size in parts, with retries and progress. A handler decides
+  where the parts go.
+- **`IExpiring`** (Spark, SeoTester's X1): Spark stamps `@expires` from the property on every store, hides an expired
+  document from every read path at once, and RavenDB deletes it, attachments included, at its next sweep.
+- **The file-task dialog** (§5.26) chooses a file and runs a task with its progress and Cancel.
+- **The original file is not kept:** an import stores the converted drawing, not the DWG or DXF (§5.27's policy says
+  so). So the report asks for the file again.
+
+**Decided (mine; the owner is away and asked me to go on):**
+- **A report is an `ImportReport` document with the file as its attachments,** one per part (`part-000001`, …), in
+  order. Its fields: the file's name and size, the user's note, the import's error when there was one, who reported it
+  and when, and whether the upload completed.
+  - The parts go through an upload session of kind `mercator.report`, so a report has no size cap, as a drawing has
+    none (D33). Each part is written as an attachment as it streams (`PutAttachmentOperation`), never buffered: a part
+    can be any size.
+  - A retried part replaces its attachment under the same name. The commit checks the parts are `1..n` with the
+    declared total, then marks the report complete.
+  - An abort, or the sweeper after an hour idle, deletes the report and its attachments.
+- **30 days through `IExpiring`:** the open sets `ExpiresAtUtc` to now + 30 days, and the model's `expiresAfter` says
+  the same. From that moment no read path shows it. RavenDB deletes it at its next sweep, which on the Community
+  licence can be up to 36 hours later.
+- **The administrator only:** security.json grants Query, Read and Delete on `ImportReport` to the Administrator group,
+  and no one has New or Edit; a report is made only through its session. "Reports" in the menu is the query page.
+  - The file comes from `GET /api/mercator/reports/{key}/file`, for the Administrator group only (anyone else: 404). It
+    streams the parts in order, as an attachment with the file's name.
+  - The detail page links to it through a generic renderer in ng-spark, `download-link`: a string attribute holding a
+    same-origin path renders as a download link.
+- **Consent is a checkbox the user ticks before choosing the file.** The dialog says what is sent and why, that it may
+  hold others' personal data, that the administrator alone sees it, and that it is deleted after 30 days.
+  - Generic part: the file-task dialog (ng-spark) gains `consent` (a checkbox required before the file can be chosen)
+    and `note` (a text box whose value reaches the task).
+- **Two ways in:**
+  - "Report a file" on My drawings: a query action that asks the browser, like Upload (§5.26). It is for a file whose
+    import failed, as the drawing is then deleted.
+  - "Didn't open right?" in the viewer, for a drawing that opened but looks wrong.
+- **At most 3 reports per user at a time** (`Mercator:Quotas:MaxReports`); a fourth is refused until one expires. That
+  is a count, not a size cap: it stops a user filling the server with copies.
+- **An account's reports go with it:** the deletion handler deletes them, and "Download my data" lists them (name,
+  size, note, when, until when), not the file.
+- **The privacy policy names the report:** what it holds, who sees it, the 30 days, and that consent is the basis
+  (GDPR art. 6(1)(a)). The policy is not live yet, so it stays version 1.
+
+**Decided while building (2026-12-03):**
+- **`ImportReport` lives in the app, not `Mercator.Library`.** `IExpiring` is in Spark's abstractions, which the library
+  does not reference (the first build failed on it). SeoTester keeps its expiring `PageResult` in the app too.
+- **A part goes to a temporary file before its attachment is written.** A part shorter than declared then fails in the
+  handler's own copy, where the library answers it with 400. Inside RavenDB's request it would surface as a client
+  error the library does not know. The file is deleted on close, and no part is held in memory.
+- **The download streams each part through `GetAttachmentOperation`,** not a session: a session allows 30 requests, and
+  a file has any number of parts. It answers `Cache-Control: private, no-store`.
+- **The session's target is `report`:** a user sends one report at a time; opening another aborts the first, as the
+  library does for any kind and target.
+- **The note and the error are clipped to 4,000 characters;** the file's name must be 1–255 characters.
+- **`download-link` is one of ng-spark's core renderers,** so an app registers nothing. It translates its text through
+  the language service, not the `t` pipe: `ng-spark/pipes` imports `ng-spark/renderers`, so the pipe would make a cycle.
+  - It links only a path on this site (one leading `/`, no backslash, no control character). Anything else shows as
+    text.
+- **The viewer passes its own error** when the drawing failed to open, and the button shows both when the drawing is
+  open and when it failed. The list's action passes none: the upload's error is gone by then.
+- **The menu's icons:** "File reports" uses `flag`. Registering it showed that `map` and `folder`, the menu's existing
+  icons, were never registered, so the menu showed none; all three are registered now.
+- **The administrator sees the reporter's user id,** not their name or e-mail: enough to find the account in the user
+  administration, without copying personal data into the report.
+
+**Checked:**
+- `ImportReportTests` (4), against a real RavenDB:
+  - **Upload and download:** parts arrive out of order and one twice, then the commit makes the report complete (6
+    bytes). The fields, the download path and the 30-day expiry are set, and a retried commit gets the same answer.
+    The reporter and an anonymous caller get 404 on the download; the administrator gets the parts in order
+    (`AABBBC`) as an attachment named after the file.
+  - **Bad parts and abort:** the part names `0`, `01`, `x` and `1000000` are refused. A missing part, extra parts and a
+    wrong total are refused at the commit. An incomplete report is not downloadable. An abort deletes the report, and a
+    part after it answers `report.gone`.
+  - **The count:** a third report past `MaxReports = 2` is refused with 409 `quota.reports`; another user's reports do
+    not count; an open without a file name is refused.
+  - **The account:** the export's `reports` section lists the report without its file or link; deleting the account
+    deletes its reports and leaves another user's.
+- Mercator.Tests as a whole (the storage benchmark left out): 55 passed and 4 skipped, the skips being the existing
+  opt-in Acad checks (ezdxf's and LibreDWG's audits, the public samples' round trip, S13's million-entity writer). The
+  route snapshot gained `GET /api/mercator/reports/{key}/file`, on the content budget.
+- ng-spark: the file-task dialog's spec (consent, note; 8 tests) and the download-link renderer's spec (4), 12 green.
+- The model synchronized with `expiresAfter`, the sort and the renderer kept. `--spark-synchronize-security` recorded
+  exactly the three new grants.
+- Against the dev host: the Angular build compiled with no errors, and an anonymous `GET /api/mercator/reports/abc/file`
+  answered 404.
+
+**Not done by TDD:** the server's tests were written after the handler, not red first; I noticed only once the handler
+was written. The ng-spark specs were also written with their code.
+
+**Open:**
+- **In the browser** (the Playwright server is disconnected): the dialog's consent and note, a real DWG sent from the
+  list and from the viewer, and the administrator's page with its download link.
+- Mercator's client has no unit-test runner, so `reportPartsOf` and `sendReport` are covered only by the type check and
+  the server's tests.
+
+### 5.29 Touch: two fingers, the long press and the loupe (Stage 1, built 2026-12-03)
+
+D5 asks for full use on a phone and a tablet. Stage 1 is a viewer, so touch here means navigating and measuring. Drafting
+on touch (the tool palette, numeric input, grips) is S5's prototype in Stage 2.
+
+**What was there:** `attachViewGestures` in the render library panned with one pointer, zoomed with the wheel and pinched
+with two. `attachPointPicker`, a second set of listeners, turned a click into a point (§5.24).
+
+**Found while reading it:** two fingers moving together did not pan. Each move zoomed about the fingers' new midpoint by
+the change in their distance, so a parallel move changed nothing: the view was stuck until one finger lifted.
+
+**Decisions:**
+- **Two fingers pan and zoom at once,** with Iconic's arithmetic (`editor-canvas.component.ts`, the `pinch` gesture):
+  the drawing's point under the fingers' midpoint at the start stays under their midpoint, and the zoom follows their
+  distance from the start. When the count of fingers changes, the gesture starts again from where they are, so lifting
+  one finger never makes the view jump.
+- **One pointer path** (D28): the point picker folds into `attachViewGestures`, which takes the `pick`, `hover` and
+  `aim` callbacks; `attachPointPicker` goes. With two sets of listeners judging the same press, a long press that ended
+  just as its timer fired would have picked twice or not at all. One state machine decides once.
+- **A long press aims (touch only):**
+  - A finger held still for 500 ms aims. Still means within 10 CSS pixels; a mouse keeps its 4 (`PICK_SLOP`).
+    - 500 ms is iOS's default long press (`UILongPressGestureRecognizer.minimumPressDuration`).
+    - 10 pixels is about Android's touch slop (8 dp), and a fingertip drifts further than a mouse.
+  - While it aims, the view does not pan. The cursor follows the finger: the measuring tool's band and snap, the
+    coordinate readout.
+  - Lifting the finger picks the aimed point (when a measuring tool is armed). A second finger cancels the aim, without a
+    pick, and pinches.
+  - A mouse or pen press held still is still a click: they have a cursor, and need no aim.
+  - Without a measuring tool, a long press shows the loupe and the coordinates under the finger: reading a coordinate
+    precisely on a phone.
+- **The loupe** (Iconic's, D28):
+  - A circle 120 CSS pixels wide that magnifies twice what is under the finger, with a crosshair at the aimed point.
+  - It sits above the finger. Where there is no room above, it goes to the side.
+  - It copies the canvas's pixels in the frame that drew them. The WebGL canvas keeps no drawing buffer
+    (`preserveDrawingBuffer` is off, for speed), so a copy after the frame would be blank. An aim that moves without
+    the view moving draws a frame for it.
+  - The snap marker is drawn in the loupe as well, since the overlay that shows it is SVG, not in the canvas.
+  - The placement and the timing are the library's; drawing it is the app's, through the `aim` callback (D28: "the
+    offset loupe, drawn through a callback").
+- **Where it lives:** `libs/mercator/render/src/gestures.ts`, framework-free, over the viewport interface (`ViewHolder`,
+  `GestureCanvas`), so SC can take the file over as it is.
+  - This is the same choice as the zoom window (§5.22).
+  - SC has not started: its go is open with the owner, and it carries the whole server library too (Q18).
+  - **The owner confirms this or moves it into SC first** (D28 put the pointer path in SC).
+
+**Decided while building:**
+- **A press pans once it leaves its slop,** not from its first pixel. Until then it may be a click or a hold, and the
+  view stays still: before, a click that drifted 2 pixels moved the drawing 2 pixels. When it leaves the slop, it pans
+  by the whole way from where it went down, so no movement is lost.
+- **The finger left after a pinch pans on at once,** from where it is: it is past any click or hold.
+- **A third finger holds the view** until one lifts; two then start a new pinch from where they are.
+- **Taking the gestures off ends an aim,** so the loupe never stays up after the viewer closes.
+- **The loupe's background is the viewer's** (`#1e1e1e`): a square partly off the canvas is clipped and keeps its place,
+  as `drawImage` does, so the rest of the circle shows the background.
+- **The marker in the loupe keeps its screen size** around the magnified snap point, like the overlay's (D16's fixed
+  screen size for symbols).
+
+**Checked:**
+- `gestures.test.ts`, 11 tests, red first: 8 of them failed on the old code. The 3 that passed guard what already
+  worked (the coordinate conversions, a finger that moves on pans, and no aim without the callback).
+  - **The click and the drag carried over:** a click picks at (976, 1999.5) and leaves the view, a drag of 20 pixels
+    pans 10 units, and the cursor stays over the drawing point it was pressed on. A pinch picks nothing; leaving the
+    canvas clears the cursor; taking the gestures off removes every listener.
+  - **Two fingers moving 20 and 10 pixels together** move the view to (990, 2005): the start midpoint's point,
+    (987.5, 2000), is under the new midpoint.
+  - **Two fingers moving twice as far apart** zoom from 0.5 to 0.25 about their midpoint. Lifting one leaves the view,
+    and the other then pans 10 pixels as 2.5 units, with no jump and no pick.
+  - **A finger that drifts 3 pixels and is held 500 ms** aims at (976.5, 1999). Moving it leaves the view, while the
+    aim and the cursor follow to (990, 1995). Lifting it ends the aim and picks there, once.
+  - **A second finger** ends the aim without a pick and pinches.
+  - **A finger that moved 20 pixels before 500 ms** pans and never aims.
+  - **A mouse held 1 s** is a click. A finger that drifts 8 pixels still taps, and a mouse that moves 6 pixels pans 3
+    units.
+  - **The loupe's place:** above the finger and inside the canvas, and beside it, on the side with room, near the top.
+- The render library type-checks.
+- ~~The viewer compiles in the dev server, with only ng-spark's existing NG8102 warning.~~ **Wrong:** the dev server's
+  hot update of the component reported no error, but the production build did (found by the E2E host, §5.30). The
+  template reference `#loupe` hid the component's `loupe` signal, so `loupe()` called the canvas element. Renamed to
+  `#loupeCanvas`. A template's type check needs the production build, or a full rebuild, not a hot update.
+
+**Open:**
+- **On a real phone and tablet** (the owner): the hold's 500 ms and 10 pixels, the loupe's copy of the WebGL canvas,
+  and its place under a thumb. ~~The Playwright server is disconnected, so the loupe is not seen in a browser yet: its
+  copy relies on drawing in the frame that rendered, which no test here covers.~~ The E2E host (§5.30) now holds a
+  finger in headless Chromium at a tablet's and a phone's size: the loupe shows, with the line under the finger in it.
+- **S5 (Stage 2)** decides drafting on touch: whether the aim moves the point under the finger or offsets it, as
+  drafting apps do.
+
+### 5.30 The E2E host: desktop, tablet and phone (Stage 1, built 2026-12-03)
+
+Stage 1 asks for an E2E host for Mercator at a desktop's, a tablet's and a phone's size (§6).
+
+**What exists:**
+- `MercatorTestHost` (`tests/MintPlayer.Spark.E2E.Tests/_Infrastructure`) is a `SparkAppTestHost`, as HR's and
+  MintPlayer's are.
+  - The bundle's sources are ng-spark and `libs/mercator`, so a change to either rebuilds it.
+  - The administrator is in Mercator's `Administrator` group.
+  - Both public base URLs are the host's own, and the passkey domain is `localhost`.
+  - Mail goes to the pickup folder.
+- `MercatorE2ECollection` holds one host and one headless Chromium for the class. Playwright 1.64's Chromium runs
+  WebGL2 in software (SwiftShader), so the viewer draws headless.
+- **Registered with Nx and the local sweep:**
+  - the E2E project's `implicitDependencies` has `Mercator`;
+  - its test inputs have `@spark-apps/mercator` and the five `@mintplayer/mercator-*` libraries;
+  - `tools/test-local.mjs` has it in `E2E_APPS` and `E2E_CLIENT_APPS`.
+
+**Decided (mine; the owner is away and asked me to go on):**
+- **Three screens, one test:**
+  - desktop: 1280 × 800 at 1×, with a mouse;
+  - tablet: 820 × 1180 at 2×, touch;
+  - phone: 390 × 844 at 3×, touch.
+
+  The same steps run at each size: upload from the list, open, fit, then measure at the snaps.
+- **Each test signs up a user of its own,** so the list starts empty and no test depends on another.
+- **The drawing arrives the way a user's does:** the list's Upload action, from the action bar, or from its "More" menu
+  where the bar collapses on a phone. The file is `line.dxf` from `conformance/s4-samples.zip`, which is synthetic.
+- **What each screen checks:**
+  - nothing scrolls sideways, and every control of the toolbar is on screen;
+  - the canvas is as wide as the screen;
+  - zoom extents fits the drawing.
+- **The points are computed, not read from the page.** They come from the drawing's box and `FIT_MARGIN`, so the test
+  also checks the fit.
+  - `line.dxf` holds three parallel lines, each 10 by 5 units and 10 apart (from y = 168000, 168010 and 168020), a box
+    of 10 by 25.
+  - The test measures the middle line, from its start to its midpoint (the canvas's centre): 5.590 m.
+  - The bottom line's start lies under the bottom bar on some screens.
+- **A mouse hovers until the snap's marker shows, then clicks.**
+- **A finger is held.**
+  - The touch comes from CDP's `Input.dispatchTouchEvent`: Playwright's touchscreen only taps.
+  - The test waits for the loupe and the marker, and for the coordinates on the first aim.
+  - It also waits for the loupe to show the line: more than 20 blue pixels (true colour 0x0A7898) in its copy of the
+    WebGL canvas.
+  - Lifting the finger places the point and hides the loupe.
+- **The report, end to end (§5.28):**
+  - no file can be chosen before the consent is given;
+  - the note and the file are sent, and the thanks shows;
+  - the administrator's list has the download link, and its GET returns the same bytes;
+  - the reporter's GET of the same link returns 404.
+- **A finger held on the canvas opens no browser menu and selects nothing.** A long press is a `contextmenu` in
+  Chromium on Android.
+  - The gestures prevent `contextmenu` while a touch press is down; a mouse's right click is left alone.
+  - The canvas is `user-select: none` and `-webkit-touch-callout: none`.
+  - Red first: `gestures.test.ts`'s new test failed before the listener existed.
+- **An aim shows the snap's marker where it starts,** without waiting for the finger to move. The viewer runs the tool's
+  hover at the aim's first point.
+
+**Defects the host found** (each failed the E2E tests first, then was fixed):
+- **The production build failed.** In §5.29 the template reference `#loupe` hid the component's `loupe` signal (TS2349).
+  The dev server's hot update had not reported it. Renamed to `#loupeCanvas`.
+- **No message of the server reached the user.** Mercator's shell had no `<spark-notification-bell>`, the only place
+  Spark shows a `Notify`.
+  - The report's thanks and the quota's notification (D26) went into `SparkSessionNotifications` and were shown
+    nowhere.
+    Only a console warning in dev mode said so.
+  - The bell is now in the shell's end slot, between the language selector and the account, as in Fleet and
+    CodeCoverage.
+- **The administrator's report list never opened** ("This list is not available.").
+  - The menu item routes by the alias `file-reports`, but `GetImportReports` declared none, so its alias was the
+    derived `importreports`.
+  - Fixed by declaring `"alias": "file-reports"` on the query (`docs/guide-queries-and-sorting.md`).
+  - `--spark-synchronize-model` re-stamped the hash, and `--spark-verify-model` passes.
+  - I did not run `--spark-verify-model` in §5.28. Whether its program-unit check would have caught this on CI is not
+    checked.
+- **The phone's toolbar did not wrap.** At 390 pixels the drawing's name shrank to no width at all: it was in the page,
+  but not visible. `.viewer-bar` now wraps.
+
+**The test's own mistakes, found on the way:**
+- I had taken `line.dxf` for one line. A screenshot of the synthetic drawing, and the coordinate readout under the
+  computed point (151985, 168002.5 instead of 152000, 168000), showed three.
+- `Assertions` is MintPlayer.Assertions' namespace in this project, so Playwright's is aliased `Pw`.
+
+**Checked:**
+- `MercatorViewerTests`: 4 of 4 green locally (desktop, tablet, phone and the report), 19 s once the bundle was built.
+  A run that builds the bundle took 4 min 15 s.
+- `gestures.test.ts`: 12 of 12 green.
+- `--spark-verify-model`: in sync.
+
+**Open:**
+- ~~**CI:** the class runs on Linux in the last E2E shard until `tools/test-shard-weights.json` is regenerated from a run
+  that has it. It has not run on CI yet.~~ Green on CI (run 47041542557, shard 2; §5.31).
+
+**The open browser checks, as E2E tests (2026-12-03, `MercatorAccountTests`).** The Playwright server of the
+session stayed disconnected, so the four checks left open by §5.26 and §5.27 became tests on the E2E host. They run on
+CI with the rest.
+- **An upload cancelled mid-import leaves no drawing.**
+  - The file is `line.dxf` with 200,000 more lines (about 25 MB, generated in the test), so the import is still
+    running when Cancel is pressed.
+  - The test takes the drawing's key from the upload's `POST /api/mercator/drawings`.
+  - It waits for an active phase in the running dialog, then presses Cancel.
+  - Once the dialog has closed, the drawing's document is gone, and the page has not navigated.
+- **The drawing caches are emptied when the account signs out.**
+  - Opening a drawing fills `mercator-view` in the private file system, recorded under the account's hash.
+  - After the auth bar's sign-out, the directory is empty and the recorded owner has changed.
+- **The legal pages are the server's, linked from the footer.**
+  - The footer links `/privacy`, `/terms` and `/about`.
+  - Each page has its title as `<h1>` and runs no script.
+  - The About page links CC BY 4.0, the credit for NGI's grid.
+- **Deleting the account deletes its drawings.** After "Delete account" (password, confirmation), the drawing's
+  document and the account's document are both gone.
+- **Every absence is a point load, after a control that the document existed.** A query over an index would pass
+  whether or not the document was deleted (`SparkAppTestHost.LoadAsync`).
+- `MercatorBrowserTest` holds the page helpers both classes use.
+- **Checked:** the Mercator E2E classes, 8 of 8 green locally (41 s once the host had built the bundle).
+- **Not red first.** These tests check behaviour that already exists and that the specs cover. Each absence is guarded
+  by its existence control instead.
+- **CI (run 47048741810): three of the four green; the legal-pages test failed.**
+  - The footer's link reached `/privacy`, but its load event did not come within 60 s.
+  - Locally it passes in seconds, whether or not the service worker controls the page: an experiment waited until
+    `navigator.serviceWorker.ready` and the controller was set before clicking.
+  - No cause is located yet, so the test now reports what the page was doing on such a timeout: Playwright's URL,
+    `document.readyState`, the `<h1>`, whether a worker controls the page, unfinished resources, and the host's log.
+    The next CI run names the cause.
+  - **The next run (47050728064, `5c96711cb`) was green, this test included.** The timeout did not recur, so its
+    cause is still not located. It is not counted as load or flakiness (CLAUDE.md).
+  - The diagnostics stay. If it recurs, the failure message names what the page was doing; read it before changing
+    the test.
+
+### 5.31 Deployment: mercator.mintplayer.com (Stage 1, built 2026-12-03)
+
+D26: Stage 1 deploys publicly, on the VPS beside the other apps, through mintplayer.com's pipeline. Nothing deploys
+before this pull request reaches master, and the owner's server steps below come first.
+
+**What exists:**
+- **`apps/Mercator/Mercator/Dockerfile`**, modelled on mintplayer.com's:
+  - the restore layer copies Mercator's 21 project files;
+  - `npm ci`, then `nx run @spark-apps/mercator:build --configuration=production --skip-nx-cache`;
+  - a ReadyToRun publish, and the `aspnet` runtime with no Node.js.
+- **The image's Nx build runs the generators first.** `nx --graph` for that build lists six tasks:
+  - `mercator-core:generate` (the grids, downloaded from cdn.proj.org and checked against their pinned SHA-256);
+  - `mercator-cad:generate` and `build` (the Polyglot twin; the script restores the CLI that `Mercator.Cad.csproj`
+    pins);
+  - `ng-spark:generate` and `build`;
+  - the app's build.
+
+  None of them is a .NET build, which would fail without a restore inside the image. This is what §5.25's "the image
+  must run the core's `generate`" needed: the client build's `^generate` already does it.
+- **`apps/Mercator/docker-compose.yml`:** one service, `mercator-app`, pulled from `ghcr.io/mintplayer/mercator:master`.
+  - Traefik serves `mercator.mintplayer.com` (hard-coded), with a Let's Encrypt certificate.
+  - RavenDB: CodeCoverage's server over TLS, as the database `Mercator`, with the app's own client certificate.
+  - Mail goes through the shared relay; Data Protection keys are on a volume; the legal operator comes from `.env`.
+  - `/health` is the healthcheck, with a 1 GB memory limit.
+- **Networks:** `mercator-raven` (with `coverage-raven` only) and `mercator-mail` (with `mail-relay` only), both
+  internal. They are created by the deploys that join them: Mercator's, CodeCoverage's and the relay's. They are added
+  to CodeCoverage's and the relay's compose files.
+- **`.github/workflows/mercator-deploy.yml`:** on a push to master that touches the image's inputs, it builds and pushes
+  the image, then deploys over SSH.
+  - The deploy needs `.env` and the three certificate files, and stops without them.
+  - It creates the two networks, and attaches the running `coverage-raven` to `mercator-raven` itself, so the order of
+    the two deploys does not matter.
+  - It waits up to 360 s for `/health`.
+- **`.github/workflows/mercator-image-check.yml`** builds the image, without pushing, on every pull request that touches
+  the same paths.
+- **The certificate:**
+  - CodeCoverage's deploy registers `mercator.crt` for the database `Mercator` (Admin there, nothing elsewhere) when the
+    file is on the server.
+  - The nightly `raven-cert-renew` renews it with the others: it issues it, registers it beside the old one, swaps it,
+    recreates `mercator-app`, and removes the old registration.
+- **Guards:**
+  - `tools/verify-mercator-deploy.test.mjs` (9 tests): the files against each other, the csproj graph and the code.
+  - `tools/verify-backend-networks.test.mjs` now holds five stacks (13 tests). It has a new test: the renewal renews
+    every app certificate CodeCoverage's deploy registers.
+- **CLAUDE.md** marks `apps/Mercator` as production.
+
+**Decided (mine; the owner is away and asked me to go on):**
+- **Mail is sent as `noreply@mintplayer.com`, named "Mercator",** as `appsettings.json` already had. The relay already
+  accepts and DKIM-signs the apex, so Mercator needs no DNS record and no key of its own. The guard checks the relay
+  accepts the sender's domain.
+- **Sign-in providers are optional:** GitHub, Google and Microsoft from `.env`. Without them, the site starts with email
+  and passkeys (D15).
+- **No server-side Node.js:** Mercator renders nothing on the server. The guard checks `Program.cs` has no
+  prerendering, and that the runtime stage installs no Node.js.
+- **Forwarded headers need no setting.** Spark trusts the private ranges by default (`SparkForwardedHeadersOptions`),
+  which is where Traefik is.
+- **The memory limit is 1 GB, as mintplayer.com's.** A drawing passes through the app in chunks of at most 4 MiB
+  (`MaxChunkBytes`), never whole (D33).
+
+**The owner's server steps, in this order** (production; nothing here was done):
+1. **DNS:** `mercator.mintplayer.com` pointing at the VPS (the DNS is at Foxxl). Traefik asks Let's Encrypt for the
+   certificate at the first request.
+2. **RavenDB:** create the database `Mercator` on `coverage-raven`, as the operator. The app does not create it
+   (`EnsureDatabaseCreated=false`).
+3. **The client certificate,** as for mintplayer.com (`docs/code-coverage/raven-tls-migration.md` §3 and §4):
+   - issue `mercator.crt` and `mercator.key` from the private CA into `/var/www/mercator/raven-certs/`;
+   - copy `ca.crt` there;
+   - modes as for mintplayer.com: the key `0400`, owned by uid 1654 (the image's `app`), and the certificates root
+     `0644`.
+4. **`/var/www/mercator/.env`** (`0600`) from `apps/Mercator/.env.example`, with at least the `LEGAL_*` values (§5.27).
+5. **Merge.** CodeCoverage's deploy runs, because its compose file changed. It joins `coverage-raven` to `mercator-raven`
+   and registers the certificate from step 3.
+   - If the certificate was not there yet, re-run that deploy by hand (`workflow_dispatch`).
+   - The relay's deploy runs too and joins `mercator-mail`. Mercator's own deploy runs, and checks all of the above.
+6. **After the first run,** check that the package `ghcr.io/mintplayer/mercator` is public. The workflow tries to make
+   it public, best effort, as mintplayer.com's does.
+
+**Checked:**
+- `node --test` over the two guards: 22 of 22 green. They were written with the files, not red first.
+- `bash -n` on `raven-cert-renew.sh`.
+- `nx run @spark-apps/mercator:build --configuration=production --graph`: the six tasks above.
+
+**Not checked:**
+- ~~The image has not been built yet. `mercator-image-check` builds it on this pull request's next push.~~ It failed;
+  see the defect below. After the fix, `mercator-image-check` built it (run 47044515133, `56e9296a1`).
+- Nothing ran on the VPS.
+
+**Defect found by the image check: no app image had built on this branch since 2026-12-01.**
+- What failed: `mercator-image-check` (run 47041542631) at the Nx build, with NU1301 401 from GitHub Packages. It failed
+  in both generators: `MintPlayer.Spark.Gs1` (ng-spark's) and `Mercator.Cad`.
+  - The image checks of mintplayer.com, CodeCoverage, SeoTester and the demos failed on the same push, and on every push
+    of this branch since its first run (2026-12-01 14:27).
+  - The same checks passed on `feat/mercator-stage-0` and on `feat/735-add-notification` (2026-12-02).
+- **The cause is on this branch.** `ea917de36` and `332c02e6a` stopped committing the two TypeScript twins (the owner's
+  rule, 2026-12-01). Every image's Nx build now runs `tools/polyglot-generate.mjs`.
+  - That script restores the Polyglot CLI with `dotnet restore`.
+  - `nuget.config` maps every `MintPlayer.*` package to GitHub Packages, which needs `GH_PKG_TOKEN`, and a Docker build
+    has none.
+  - The image's main restore escapes this only because it runs before `nuget.config` is copied in.
+- **Fix:** without `GH_PKG_TOKEN`, the script restores from a temporary `nuget.config` that lists nuget.org alone. Both
+  pinned versions, 0.10.3 and 0.10.11, are published there.
+  - Same build, and a fork's CI gets it too. With the token (CI's jobs, the owner's machine), nothing changes.
+- **Red, then green, locally:** an empty `NUGET_PACKAGES` and no token.
+  - Before the fix, the CAD generate failed with the image's 401.
+  - After it, both generates restored from nuget.org and wrote their twins, and the script left no temporary file.
+  - Afterwards the two projects were restored normally again.
+
+**The pull-request run on the same push (47041542557): E2E green, five other defects.** Every pull-request run of
+this branch in the list (15, back to 2026-12-02 23:53) had failed or been cancelled. The defects had piled up because
+the work went on without reading them. Each is fixed at its cause:
+- **The Mercator E2E class is green on CI** (§5.30). It ran in shard 2 (`mercator-host-E2E-…--e2e-2`), and both
+  shards passed.
+- **`verify-ngsw-config` (build + verify): Mercator broke the repo's PWA rule (#464 D8)** in two ways.
+  - Its `navigationUrls` lacked `!/connect/**`.
+  - `app.config.ts` never called `withServiceWorker()`, although the production build emits the worker. §5.20 had
+    noted this and left it.
+  - **Decision (mine):** register the worker, as every other app does. D5's "online only" rules out offline
+    editing, not a registered worker. With no data groups, the worker caches only the app's own files. Drawings and
+    every `/spark` call still go to the network.
+  - It registers in production builds only (`!isDevMode()`), so the dev host and the lab are unchanged.
+  - Checked: the guard passes 61 of 61 locally.
+- **`production-build.test.mjs` (Angular suites)** had two faults.
+  - The control still looked for the editor route `d/:key`. §5.26 renamed it `d/:id` (through `sparkObjectRoute`).
+  - **An orphan chunk, `chunk-EVKOMPGJ.js` (306 kB), was geotiff.js.**
+    - `loadBd72Grid` (§5.25) did `import('geotiff')` inside `transforms.ts`, which the package's index re-exports.
+    - mercator-snap imports that index, and the viewer's worker imports mercator-snap.
+    - The worker's bundle tree-shakes the call away, but the bundler still emits the dynamic import's chunk, with
+      nothing to load it. The test was written for exactly this (§5.20).
+    - **Fix:** the loader is its own entry point, `@mintplayer/mercator-core/bd72-grid` (`bd72-grid.ts`), outside the
+      index. `transforms.ts` keeps the grid state and gets `applyBd72Grid(tiff)`. Only the viewer component imports
+      the loader.
+    - Reproduced locally, with the same chunk name and size as on CI; the control passed once its route was
+      corrected.
+- **`EndpointConventionsTests` (Spark.Tests 4/4):** `UploadSessionHttp` (D34, `b220fc603`) read the open and
+  commit bodies by hand (R1, `ReadFromJsonAsync`) and returned its own 400 from a static class (R2).
+  - CI reported only R2. Locally, exempting the class under R2 exposed R1 as well.
+  - **Fix: typed binding.** Open and commit are `IPostEndpoint<OpenUploadSessionInput>` and
+    `IPostEndpoint<CommitUploadSessionInput>`, as `PrepareFileUploads` and `CommitFileUploads` already are.
+  - The hand-read helper is gone, and with it its `session.format` 400. A body that doesn't bind now gets the
+    framework's 400, as the other Files endpoints do. No client or test used that code: the client always sends
+    JSON.
+  - The paths and methods are unchanged, so the route snapshot and the CSRF surface are too.
+- **`SparkSchemaGeneratorTests` (Spark.Tests 3/4):** `ImportReport.json` (§5.28) pointed at the hosted schema
+  URL. Synchronize writes that URL into a new file, and the repo's rule is the local path
+  (`docs/guide-json-schemas.md`). `$schema` is not part of the model hash, so `modelHashes.json` is unchanged.
+- **The next run (47044514951, `56e9296a1`): every image built, and two more defects.**
+  - **`DockerfileVersioningSkipTests`** counts the Dockerfiles that skip package versioning, as a control that the scan
+    saw them. Mercator's is the eighth. Count and comment updated.
+  - **A mercator-cad timeout:** `round-trips every S4 sample` took 32.7 s against vitest's default 30 s.
+    - The `tsconfig.base.json` change made every project affected, so the cad suite ran instead of replaying from
+      the cache.
+    - The same test had taken 15.9 s on run 47041542557. The cad code is the same in both runs.
+    - **Every test in the file slowed, by 2–4×:** conformance writes 6.8 → 21.1 s, head-then-cells 2.7 → 11.3 s,
+      the GET round-trip 4.2 → 10.3 s.
+    - The job's timeline shows why: the cad tests (05:43:46 to about 05:44:57) shared a 4-vCPU runner (Nx parallel 3)
+      with ng-spark's 2,996 tests and Mercator's Angular production build (05:44:09).
+    - **The defect is the bound.** The test does fixed CPU work: every sample, read, stored, loaded and written
+      seven times. It had less than 2× headroom under the default 30 s. It now declares 120 s, as its sibling over
+      the twins already does, and the measurements are in a comment.
+    - It passes locally, 10 passed and 1 skipped.
+- **The coverage upload:** ng-spark's report named the six files of the GS1 twin. They have been gitignored since
+  `ea917de36`, so `verify-coverage-paths` refused them. ng-spark's vitest coverage now excludes `scanning/src/gs1`;
+  its coverage is the `.pg` source's, measured on the C# side.
+
+**Open (the owner):**
+- **The disk.** Sign-up is open (D26), and each account may store 500 MB (D29). The VPS's disk is shared, and a full
+  disk has already left three apps' containers dead (2026-11-25, when the public Nx cache filled it). A cap on the total is not built. Decide one before
+  opening sign-up widely: a total quota, a sign-up limit, or disk monitoring.
 
 **One pull request per stage** (D2). Each stage merges to master once it is complete, and from Stage 1 on it deploys
 (D26). Stage *n* builds on stage *n−1*; nothing in a stage waits for a later one.
+- **The stages are a GitHub pull-request stack**, [#737](https://github.com/MintPlayer/MintPlayer.Spark/stack/737)
+  (the owner made it on 2026-12-02), based on master: Stage 0 is #730 (`feat/mercator-stage-0`), and Stage 1 is #732
+  (`feat/mercator-stage-1`, based on Stage 0's branch). A later stage joins the stack on top of the one before it.
 - The Editor blocks (D28) are a separate piece of work with their own PR, from master. Stage 0 rebases onto them, and
   Stage 1 needs them merged.
-- Stage 1 also waits for Polyglot's blockers (MintPlayer/MintPlayer.Polyglot#83, items 1–3), because it holds our
-  DWG/DXF library (D9, grill Q20, Q28).
+- Stage 1 also waited for Polyglot's blockers (MintPlayer/MintPlayer.Polyglot#83, items 1–3), because it holds our
+  DWG/DXF library (D9, grill Q20, Q28). #83 closed on 2026-11-30, and the library builds on Polyglot 0.10.9.
 
 ### Editor blocks, shared with Iconic (its own PR from master, before Stage 1)
 
@@ -417,11 +4287,12 @@ run with `MERCATOR_BENCH=1`.
 ### Stage 1: viewer (PR 2)
 
 - **Our DWG/DXF library** (D9, grill Q28):
-  - `libs/mercator/cad` in `.pg`, built into TypeScript and C#, once Polyglot#83's blockers land;
+  - `libs/mercator/cad` in `.pg`, built into TypeScript and C# (Polyglot#83 closed; the reader's state is in §5.3);
   - S13 first;
   - the S4 corpus as its conformance test, checked by ezdxf and LibreDWG on CI and in TrueView/ODA by the owner.
-- **Open:** DWG and DXF in the browser, and the Mercator format. A large import goes up as one gzip replace (D13).
-- **Point symbols** at a fixed screen size, and the frame gate: p95 ≤ 16.7 ms at every zoom at 100k entities (D16).
+- **Open:** DWG and DXF in the browser, and the Mercator format. **Drawings of any size (D33):** the import streams
+  into cells and rasters and uploads them as a session, and a view loads only what it shows. Spikes S14–S17.
+- **Point symbols** at a fixed screen size, and the frame gate: p95 ≤ 16.7 ms at every zoom, at any size (D16, D33).
 - The lab routes only in dev builds (D31).
 - **Render** every common entity: lines, polylines, arcs, circles, ellipses, splines, text, multiline text, blocks,
   hatches, dimensions, leaders, points, solids, images, viewports.
@@ -430,7 +4301,8 @@ run with `MERCATOR_BENCH=1`.
 - **Measure:** distance, area, angle, point coordinates and bearing/distance (inverse).
 - **Object snaps:** endpoint, midpoint, centre, node, quadrant, intersection, perpendicular, tangent, nearest.
 - **CRS:** the drawing's CRS shown, with a live coordinate readout (D20).
-- **Library:** the drawing list, upload, quotas, and the IndexedDB cache. Only the owner can open a drawing (D26).
+- **Library:** the drawing list, upload, quotas, and the cache of cells and rasters (D5, D33). Only the owner can open
+  a drawing (D26).
 - **"This file didn't open right":** an opt-in report that sends the file with the user's explicit consent, deletes
   it after 30 days, and is visible to the app admin only. Real-world quirks (Pythagoras and others) arrive this
   way, since S4 has no real drawings (Q13).
@@ -574,10 +4446,21 @@ Surveying comes before annotation (owner, grill Q10). Until Stage 4, finished pl
   - the owner's TrueView/ODA check each stage;
   - opaque round-tripping.
 - **Dependency on Polyglot (D9).** The library is about 100k lines in `.pg`, and Polyglot's largest program so far is
-  a QR encoder. Stage 1 waits for MintPlayer/MintPlayer.Polyglot#83, which is worked in that repository. Every
-  Polyglot gap found while porting becomes an issue there, and waits for it.
-- **The browser does all DWG work (D9, Q21).** A phone may not hold a 1M-entity import. S13 measures this first; a
-  no-go reopens the server fallback.
+  a QR encoder. MintPlayer/MintPlayer.Polyglot#83, worked in that repository, closed on 2026-11-30. Every
+  Polyglot gap found while porting becomes an issue there. So far each could be worked around in the `.pg` files,
+  so none has held up the port; #89–#99 are fixed in 0.10.9 and their workarounds removed (§5.3).
+- **The browser does all DWG work (D9, Q21).** A phone may not hold a 1M-entity import. On desktop, S13 read one in
+  12 s with a 761 MB worker heap peak (§5.2); the phone is still to measure. A no-go there reopens the server
+  fallback, after the memory steps in §5.2. *Since D33:* the import streams within a fixed heap (S14), so size no
+  longer decides it; a phone's time does.
+- **Out-of-core (D33)** puts more in the browser:
+  - OPFS, including synchronous access in a worker (Safari since 16.4 [U]);
+  - WebGL2 on an OffscreenCanvas in a worker;
+  - a typed stub for every reference out of a cell.
+
+  Mitigation: S14–S17 run on desktop and on a phone before the viewer is built on them.
+- **Rasters keep one layer per pixel (D33).** Hiding a layer leaves a one-pixel gap where its lines crossed a shown
+  layer's, until the view zooms into vectors. S16 compares it against the vectors.
 - **No real-world samples (Q13).** Generated files are cleaner than real exports, so Pythagoras quirks surface only
   once users hit them. Mitigation: the opt-in import-problem report in Stage 1.
 - **Fonts, linetypes and hatches.** Autodesk's files can't be shipped (D16), so drawings that use `txt.shx` look
@@ -627,6 +4510,8 @@ Surveying comes before annotation (owner, grill Q10). Until Stage 4, finished pl
 | Q26 | The lab pages in production? | Dev builds only | D31 |
 | Q27 | How does the browser get NGI's grids (CC BY 4.0)? | Download at build, pin the SHA | D20 |
 | Q28 | Where does the `.pg` library land? | Inside Stage 1's PR | §6 Stage 1 |
+| Q29 | (2026-12-02) A worker's heap tops out near a 1.2 GB DXF. How far should Mercator go? | Out-of-core too, then "the user should be able to upload and view large drawings too. the rendered data can be rasterized to only render the data that's actually on the viewport. But capping the drawing size is a no-go" | D33 |
+| Q30 | (2026-12-02) D29's quotas: 1M records per drawing, 512 MB per import, 500 MB per user? | Compress; no cap per drawing; keep the storage quota per user | D29, D33 |
 
 ## 9. Open questions for the owner
 
@@ -645,3 +4530,8 @@ Surveying comes before annotation (owner, grill Q10). Until Stage 4, finished pl
      builds only (D31), so the phone reaches the dev host over the LAN or through a tunnel.
    - Install DWG TrueView and ODA File Converter (both free). Once per stage, open a sample set of what we write, and
      compare S7's output side by side (D9, Q23).
+   - **S13:**
+     1. Copy the 1M-entity DWG to the phone. `S13Drawing.cs` writes it; see `apps/Mercator/spikes/README.md`.
+     2. Open `/lab/dwg` on the dev host and pick the file.
+     3. Note the read time, and whether it finishes or the tab crashes.
+     4. With the phone on USB, `chrome://inspect` on the desktop attaches to the worker, for its heap.

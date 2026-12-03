@@ -73,17 +73,11 @@ jobs:
     - name: Build affected projects (Nx)
       run: npx nx affected --target=build --exclude='@spark-demo/*,@spark-apps/*,*.Tests'
 
-    # The GS1 core is written once, in libs/gs1/MintPlayer.Spark.Gs1/pg (Polyglot). Its C# is generated at
-    # build time, but the TypeScript copy in ng-spark's scanning entry point is committed, so check that it
-    # matches the .pg sources (docs/polyglot_migration_PRD.md D3), with the CLI the NuGet package ships.
-    - name: Verify the generated GS1 TypeScript is up to date
-      working-directory: libs/gs1/MintPlayer.Spark.Gs1
-      run: |
-        dotnet restore MintPlayer.Spark.Gs1.csproj
-        ver=$(grep -oP 'Include="MintPlayer.Polyglot.MSBuild" Version="\K[^"]+' MintPlayer.Spark.Gs1.csproj)
-        pg="${NUGET_PACKAGES:-$HOME/.nuget/packages}/mintplayer.polyglot.msbuild/$ver/tools/linux-x64/polyglot"
-        chmod +x "$pg"
-        "$pg" build --check --only typescript
+    # The GS1 core is written once, in libs/gs1/MintPlayer.Spark.Gs1/pg (Polyglot). Neither copy is committed: MSBuild
+    # writes the C#, and ng-spark's `generate` target the TypeScript in its scanning entry point (owner, 2026-12-01).
+    # Nx runs it before ng-spark's build and tests; the spec type-check below runs tsc directly, so it asks for it here.
+    - name: Generate the GS1 TypeScript
+      run: npx nx run @mintplayer/ng-spark:generate
 
     # vitest strips TypeScript without checking it, and the library build (ng-packagr) excludes the
     # spec files, so a type error in a spec was never reported anywhere: ten had built up in

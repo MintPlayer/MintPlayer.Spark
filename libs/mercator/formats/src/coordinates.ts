@@ -1,5 +1,3 @@
-import type { PointEntity } from '@mintplayer/mercator-core';
-
 export type CoordinateColumn = 'number' | 'x' | 'y' | 'z' | 'code' | 'skip';
 
 export interface CoordinateRow {
@@ -77,17 +75,6 @@ export function parseCoordinateList(text: string, options: CoordinateListOptions
     result.rows.push(row);
   });
   return result;
-}
-
-/** Points on a layer from coordinate rows: the number and the code go with them, the height as the third ordinate. */
-export function toPointEntities(rows: readonly CoordinateRow[], layer = 'PUNTEN'): PointEntity[] {
-  return rows.map((r) => ({
-    type: 'point',
-    layer,
-    at: r.z === undefined ? [r.x, r.y] : [r.x, r.y, r.z],
-    number: r.number,
-    ...(r.code ? { code: r.code } : {}),
-  }));
 }
 
 function detectDelimiter(sample: readonly string[]): string {

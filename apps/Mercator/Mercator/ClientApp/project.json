@@ -9,6 +9,7 @@
   "targets": {
     "build": {
       "executor": "@nx/angular:application",
+      "dependsOn": ["^build", "^generate"],
       "outputs": [
         "{workspaceRoot}/apps/Mercator/Mercator/ClientApp/dist/ClientApp"
       ],
@@ -16,6 +17,7 @@
         "outputPath": "apps/Mercator/Mercator/ClientApp/dist/ClientApp",
         "browser": "apps/Mercator/Mercator/ClientApp/src/main.ts",
         "tsConfig": "apps/Mercator/Mercator/ClientApp/tsconfig.app.json",
+        "webWorkerTsConfig": "apps/Mercator/Mercator/ClientApp/tsconfig.worker.json",
         "inlineStyleLanguage": "scss",
         "assets": [
           {
@@ -26,6 +28,11 @@
             "glob": "bs-theme-preboot.js",
             "input": "node_modules/@mintplayer/ui-core/theming",
             "output": "/"
+          },
+          {
+            "glob": "*.tif",
+            "input": "libs/mercator/core/grids",
+            "output": "grids"
           }
         ],
         "styles": [
@@ -51,7 +58,14 @@
             }
           ],
           "outputHashing": "all",
-          "serviceWorker": "apps/Mercator/Mercator/ClientApp/ngsw-config.json"
+          "serviceWorker": "apps/Mercator/Mercator/ClientApp/ngsw-config.json",
+          "tsConfig": "apps/Mercator/Mercator/ClientApp/tsconfig.app.production.json",
+          "fileReplacements": [
+            {
+              "replace": "apps/Mercator/Mercator/ClientApp/src/app/lab/lab.routes.ts",
+              "with": "apps/Mercator/Mercator/ClientApp/src/app/lab/lab.routes.production.ts"
+            }
+          ]
         },
         "development": {
           "optimization": false,
@@ -63,6 +77,7 @@
     },
     "serve": {
       "executor": "@nx/angular:dev-server",
+      "dependsOn": ["^generate"],
       "options": {
         "hmr": true
       },
@@ -75,6 +90,16 @@
         }
       },
       "defaultConfiguration": "development"
+    },
+    "test": {
+      "executor": "nx:run-commands",
+      "dependsOn": [{ "target": "build", "params": "ignore" }],
+      "options": {
+        "command": "node --test apps/Mercator/Mercator/ClientApp/production-build.test.mjs"
+      },
+      "configurations": {
+        "local": {}
+      }
     }
   }
 }

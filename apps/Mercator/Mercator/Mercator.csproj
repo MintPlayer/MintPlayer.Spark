@@ -10,8 +10,6 @@
 	</PropertyGroup>
 
 	<ItemGroup>
-		<!-- DWG and DXF (docs/mercator_PRD.md D9, S4). MIT. -->
-		<PackageReference Include="ACadSharp" Version="3.8.35" />
 		<PackageReference Include="MintPlayer.AspNetCore.Endpoints" Version="11.4.1" />
 		<PackageReference Include="MintPlayer.AspNetCore.SpaServices" Version="11.0.0" />
 		<PackageReference Include="MintPlayer.SourceGenerators" Version="13.1.2">
@@ -27,6 +25,8 @@
 		<ProjectReference Include="..\..\..\libs\authorization\MintPlayer.Spark.Authorization\MintPlayer.Spark.Authorization.csproj" />
 		<ProjectReference Include="..\..\..\libs\messaging\MintPlayer.Spark.Messaging\MintPlayer.Spark.Messaging.csproj" />
 		<ProjectReference Include="..\..\..\libs\mail\MintPlayer.Spark.MailManager\MintPlayer.Spark.MailManager.csproj" />
+		<!-- D34: an import goes through Spark's upload sessions. -->
+		<ProjectReference Include="..\..\..\libs\files\MintPlayer.Spark.Files\MintPlayer.Spark.Files.csproj" />
 		<ProjectReference Include="..\..\..\libs\history\MintPlayer.Spark.History\MintPlayer.Spark.History.csproj" />
 		<ProjectReference Include="..\..\..\libs\source_generators\MintPlayer.Spark.SourceGenerators\MintPlayer.Spark.SourceGenerators.csproj" OutputItemType="Analyzer" ReferenceOutputAssembly="false" />
 		<ProjectReference Include="..\..\..\libs\source_generators\MintPlayer.Spark.LibraryGenerators\MintPlayer.Spark.LibraryGenerators.csproj" OutputItemType="Analyzer" ReferenceOutputAssembly="false" />

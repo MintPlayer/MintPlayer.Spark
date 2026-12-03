@@ -1,5 +1,3 @@
-import type { Linetype } from '@mintplayer/mercator-core';
-
 /** Room for this many linetypes in the shader, index 0 being continuous. */
 export const MAX_LINETYPES = 16;
 /** Dash and gap elements per linetype in the shader. */
@@ -25,9 +23,10 @@ export class LinetypeTable {
   readonly data = new Float32Array(MAX_LINETYPES * (MAX_ELEMENTS + 1));
   private readonly indices = new Map<string, number>();
 
-  constructor(linetypes: Readonly<Record<string, Linetype>> = {}) {
+  /** `linetypes`: a drawing's own patterns by name, which win over the ISO ones of the same name. */
+  constructor(linetypes: Readonly<Record<string, readonly number[]>> = {}) {
+    for (const [name, pattern] of Object.entries(linetypes)) if (pattern.length) this.add(name, pattern);
     for (const [name, pattern] of Object.entries(ISO_LINETYPES)) this.add(name, pattern);
-    for (const [name, linetype] of Object.entries(linetypes)) if (linetype.pattern.length) this.add(name, linetype.pattern);
   }
 
   /** The shader index of a linetype; 0 (continuous) for an unknown name or a full table. */

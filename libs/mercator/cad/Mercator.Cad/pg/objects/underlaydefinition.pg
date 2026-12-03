@@ -1,0 +1,26 @@
+// ACadSharp's UnderlayDefinition and PdfUnderlayDefinition (Objects/UnderlayDefinition.cs and
+// Objects/PdfUnderlayDefinition.cs @4ef6c6a, MIT; see libs/mercator/cad/NOTICE.md).
+import { ObjectType } from "../types"
+import { NonGraphicalObject } from "../cadobject"
+import { DxfCodeValue, DxfSubClass } from "../attributes"
+
+// The name of the dictionary of the PDF underlay definitions.
+let pdfDefinitionDictionaryName: string = "ACAD_PDFDEFINITIONS"
+
+// The file an underlay shows.
+[DxfSubClass("", true)]
+abstract class UnderlayDefinition : NonGraphicalObject {
+  [DxfCodeValue([1])]
+  var file: string = ""
+
+  override fn objectType(): ObjectType => ObjectType.UNLISTED
+}
+
+// A page of a PDF file.
+[DxfSubClass("AcDbUnderlayDefinition")]
+class PdfUnderlayDefinition : UnderlayDefinition {
+  [DxfCodeValue([2])]
+  var page: string = ""
+
+  override fn objectName(): string => "PDFDEFINITION"
+}

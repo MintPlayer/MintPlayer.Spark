@@ -1,0 +1,787 @@
+// ACadSharp's DXF stream readers (IO/DXF/DxfStreamReader/DxfStreamReaderBase.cs, DxfTextReader.cs, DxfBinaryReader.cs
+// and DxfBinaryReaderAC1009.cs @4ef6c6a, MIT; see libs/mercator/cad/NOTICE.md). A reader steps through the file one
+// group (a code and its value) at a time; the group codes' value types are in objects/xrecord.pg.
+//
+// Where ACadSharp differs:
+// - The file is a ByteSource, read a window at a time (D33): a line, a string or a value the window cuts is read again
+//   from its start, so it is always whole in one buffer. Offsets and the line count are 53-bit, so a file can pass
+//   2 GiB. The text reader finds each line in the window and parses a code without decoding it.
+// - The value is kept in a slot of its type, not boxed. The accessors convert as .NET's Convert does, except that a
+//   handle past 53 bits, which no handle of this library holds, throws, where ACadSharp reads it.
+// - Text before the first group: a UTF-8 byte order mark is skipped and the file is still read in the encoding given,
+//   where .NET's StreamReader switches to UTF-8 on the first read. No other mark is looked for.
+// - valueAsString of a number is Polyglot's text of it, which for a double differs from .NET's ("1E-05"); only
+//   notifications print it.
+// - A reader can look ahead: mark where it is, read on, and reset to the mark. The entity readers use it to find an
+//   entity's class before they read it (dxfentityreader.pg), where ACadSharp's replace the object as they go.
+import { Bytes, BinaryReader } from "std.binary"
+import { List } from "std.collections"
+import { Encoding } from "std.encoding"
+import { Math } from "std.math"
+import "std.strings"
+import { GroupCodeValueType, groupCodeValueType } from "../../objects/xrecord"
+import { ByteSource } from "../bytesource"
+
+// DxfCode.Invalid, what a line that is not a number reads as.
+let dxfCodeInvalid: i32 = -9999
+
+// DxfBinaryReader.Sentinel: the first 22 bytes of a binary DXF.
+let dxfBinarySentinel: string = "AutoCAD Binary DXF\r\n\u{1a}\u{0}"
+
+// MathHelper.DegToRadFactor.
+let dxfDegreesToRadians: f64 = 3.141592653589793 / 180.0
+
+// How a group's value is held: the slot its value type is read into.
+enum DxfValueKind {
+  Text = 0,
+  Double = 1,
+  Short = 2,
+  Int = 3,
+  Long = 4,
+  Handle = 5,
+  Bool = 6,
+  Chunk = 7
+}
+
+// Convert.ToByte of an integer.
+fn dxfByte(value: i32): u8 {
+  if value < 0 || value > 255 {
+    throw Error("Value was either too large or too small for an unsigned byte.")
+  }
+  return (u8)value
+}
+
+// DxfReader.IsBinary: whether the file starts with the binary sentinel.
+fn isBinaryDxf(source: ByteSource): bool {
+  let length = dxfBinarySentinel.len()
+  let data = source.read(0, length)
+  if data.length < length {
+    return false
+  }
+  return Encoding.ascii().decodeRange(data, 0, length) == dxfBinarySentinel
+}
+
+// Binary chunks (310 and the like) one after another.
+fn joinChunks(chunks: List<Bytes>): Bytes {
+  var length = 0
+  for chunk in chunks {
+    length += chunk.length
+  }
+  let result = Bytes(length)
+  var at = 0
+  for chunk in chunks {
+    for i in 0..chunk.length {
+      result[at + i] = chunk[i]
+    }
+    at += chunk.length
+  }
+  return result
+}
+
+// Where a reader is: the current group, and where the next one starts.
+record DxfReaderMark(next: i53, position: i53, code: i32, valueType: GroupCodeValueType, valueRaw: string,
+  kind: DxfValueKind, text: string, number: f64, integer: i32, long: i64, handle: i53, flag: bool, chunk: Bytes?)
+
+// DxfStreamReaderBase: the current group, and the conversions of its value.
+abstract class DxfStreamReader {
+  let source: ByteSource
+  // The file's length.
+  let size: i53
+  // How much to read at a time; more when one line is longer.
+  let window: i32
+  // The window: the file's bytes from dataStart.
+  var data: Bytes = Bytes(0)
+  var dataStart: i53 = 0
+  let encoding: Encoding
+  // DxfCode: the current group's code.
+  var code: i32 = dxfCodeInvalid
+  var valueType: GroupCodeValueType = GroupCodeValueType.None
+  // The text reader's line count, the binary reader's byte position: where an error says it is.
+  var position: i53 = 0
+  // The line the value was read from (ValueRaw); the binary reader's strings only.
+  var valueRaw: string = ""
+  // The value, in the slot of its kind.
+  var kind: DxfValueKind = DxfValueKind.Text
+  var text: string = ""
+  var number: f64 = 0.0
+  var integer: i32 = 0
+  var long: i64 = 0i64
+  var handle: i53 = 0
+  var flag: bool = false
+  var chunk: Bytes? = null
+  // Where the next group starts in the file: the text reader's.
+  var cursor: i53 = 0
+  private var shownText: string? = null
+
+  constructor(source: ByteSource, encoding: Encoding, window: i32) {
+    this.source = source
+    this.size = source.size()
+    this.window = window
+    this.encoding = encoding
+  }
+
+  // The window from `offset`, with at least `need` bytes where the file has them.
+  fn fill(offset: i53, need: i32) {
+    let count = Math.min(this.size - offset, (i53)Math.max(this.window, need))
+    this.data = this.source.read(offset, (i32)count)
+    this.dataStart = offset
+  }
+
+  // Start: back to the first group.
+  open fn start() {
+    this.code = dxfCodeInvalid
+    this.setText("")
+    this.cursor = 0
+    this.position = 0
+  }
+
+  // ReadNext: the next group; a comment (999) is skipped.
+  open fn readNext() {
+    while true {
+      this.code = this.readCode()
+      this.valueType = groupCodeValueType(this.code)
+      this.shownText = null
+      this.readValue(this.valueType)
+      if this.code != 999 {
+        break
+      }
+    }
+  }
+
+  // The head pass (D33), passing an entity over: the next group, its value read only when it is a name (0) or a handle
+  // (5). Any other value is passed over undecoded where the format allows, and reads as empty text.
+  open fn skipNext() {
+    while true {
+      this.code = this.readCode()
+      this.valueType = groupCodeValueType(this.code)
+      this.shownText = null
+      if this.code == 0 || this.code == 5 {
+        this.readValue(this.valueType)
+      } else {
+        this.skipValue(this.valueType)
+      }
+      if this.code != 999 {
+        break
+      }
+    }
+  }
+
+  open fn skipValue(type: GroupCodeValueType) {
+    this.readValue(type)
+  }
+
+  // Find: from the start, the first group whose value is `entry`, or the end of the file.
+  fn find(entry: string): bool {
+    this.start()
+    while true {
+      this.readNext()
+      let value = this.valueAsString()
+      if value == entry || value == "EOF" {
+        break
+      }
+    }
+    return this.valueAsString() == entry
+  }
+
+  // Where the next group starts in the file: the text reader's cursor, the binary reader's position.
+  open fn nextOffset(): i53 => this.cursor
+
+  open fn seekNext(offset: i53) {
+    this.cursor = offset
+  }
+
+  // The current group and where the next one starts, for reset.
+  fn mark(): DxfReaderMark => DxfReaderMark(this.nextOffset(), this.position, this.code, this.valueType,
+    this.valueRaw, this.kind, this.text, this.number, this.integer, this.long, this.handle, this.flag, this.chunk)
+
+  // Back to a mark: its group is the current one again, and the next read gives the group after it.
+  fn reset(mark: DxfReaderMark) {
+    this.seekNext(mark.next)
+    this.position = mark.position
+    this.code = mark.code
+    this.valueType = mark.valueType
+    this.valueRaw = mark.valueRaw
+    this.kind = mark.kind
+    this.text = mark.text
+    this.number = mark.number
+    this.integer = mark.integer
+    this.long = mark.long
+    this.handle = mark.handle
+    this.flag = mark.flag
+    this.chunk = mark.chunk
+    this.shownText = null
+  }
+
+  // ExpectedCode: the next group, which must have `expected` as its code.
+  fn expectedCode(expected: i32) {
+    this.readNext()
+    if this.code != expected {
+      throw Error("Invalid dxf code with value ${this.code}, at line ${this.position}.")
+    }
+  }
+
+  // ValueAsString: a text with its caret escapes ^J, ^M, ^I and "^ " undone, in that order; a number as text.
+  fn valueAsString(): string {
+    let known = this.shownText
+    if known != null {
+      return known
+    }
+    var shown = ""
+    if this.kind == DxfValueKind.Text {
+      shown = this.text.replaceAll("^J", "\n").replaceAll("^M", "\r").replaceAll("^I", "\t").replaceAll("^ ", "^")
+    } else if this.kind == DxfValueKind.Double {
+      shown = "${this.number}"
+    } else if this.kind == DxfValueKind.Short || this.kind == DxfValueKind.Int {
+      shown = "${this.integer}"
+    } else if this.kind == DxfValueKind.Long {
+      shown = "${this.long}"
+    } else if this.kind == DxfValueKind.Handle {
+      shown = "${this.handle}"
+    } else if this.kind == DxfValueKind.Bool {
+      shown = (if this.flag { "True" } else { "False" })
+    } else {
+      shown = "System.Byte[]"
+    }
+    this.shownText = shown
+    return shown
+  }
+
+  // The text of a handle's group as the file has it. Before R13 a DIMSTYLE's 5 is the DIMBLK block's name, not a
+  // handle; ACadSharp's reads it as one, which gives "0" for any name.
+  fn valueAsHandleText(): string {
+    if this.kind != DxfValueKind.Handle {
+      throw Error("The DXF value of code ${this.code} at line ${this.position} is not a handle's.")
+    }
+    return this.text.trimAscii()
+  }
+
+  // ValueAsDouble (Convert.ToDouble).
+  fn valueAsDouble(): f64 {
+    if this.kind == DxfValueKind.Double {
+      return this.number
+    }
+    if this.kind == DxfValueKind.Short || this.kind == DxfValueKind.Int {
+      return (f64)this.integer
+    }
+    if this.kind == DxfValueKind.Long {
+      return (f64)this.long
+    }
+    if this.kind == DxfValueKind.Handle {
+      return (f64)this.handle
+    }
+    if this.kind == DxfValueKind.Bool {
+      return (if this.flag { 1.0 } else { 0.0 })
+    }
+    if this.kind == DxfValueKind.Text {
+      let parsed = f64.tryParse(this.text.trimAscii())
+      if parsed != null {
+        return parsed
+      }
+    }
+    throw Error("The DXF value of code ${this.code} at line ${this.position} is not a number.")
+  }
+
+  // ValueAsAngle: the value in degrees, as radians.
+  fn valueAsAngle(): f64 => this.valueAsDouble() * dxfDegreesToRadians
+
+  // ValueAsInt (Convert.ToInt32): a double rounded half to even; out of range throws.
+  fn valueAsInt(): i32 {
+    if this.kind == DxfValueKind.Short || this.kind == DxfValueKind.Int {
+      return this.integer
+    }
+    if this.kind == DxfValueKind.Bool {
+      return (if this.flag { 1 } else { 0 })
+    }
+    if this.kind == DxfValueKind.Text {
+      let parsed = i32.tryParse(this.text.trimAscii())
+      if parsed != null {
+        return parsed
+      }
+      throw Error("The DXF value of code ${this.code} at line ${this.position} is not an integer.")
+    }
+    let value = this.wholeNumber()
+    if value < -2147483648.0 || value > 2147483647.0 {
+      throw Error("Value was either too large or too small for an Int32.")
+    }
+    return (i32)value
+  }
+
+  // ValueAsShort (Convert.ToInt16).
+  fn valueAsShort(): i16 {
+    let value = this.valueAsInt()
+    if value < -32768 || value > 32767 {
+      throw Error("Value was either too large or too small for an Int16.")
+    }
+    return (i16)value
+  }
+
+  // ValueAsUShort (Convert.ToUInt16).
+  fn valueAsUShort(): i32 {
+    let value = this.valueAsInt()
+    if value < 0 || value > 65535 {
+      throw Error("Value was either too large or too small for a UInt16.")
+    }
+    return value
+  }
+
+  // ValueAsLong (Convert.ToInt64).
+  fn valueAsLong(): i64 {
+    if this.kind == DxfValueKind.Long {
+      return this.long
+    }
+    if this.kind == DxfValueKind.Handle {
+      return (i64)this.handle
+    }
+    if this.kind == DxfValueKind.Double {
+      return (i64)this.wholeNumber()
+    }
+    return (i64)this.valueAsInt()
+  }
+
+  // ValueAsBool (Convert.ToBoolean): a number is true when it is not 0; a text must be True or False.
+  fn valueAsBool(): bool {
+    if this.kind == DxfValueKind.Bool {
+      return this.flag
+    }
+    if this.kind == DxfValueKind.Text {
+      let word = this.text.trimAscii().toLowerAscii()
+      if word == "true" {
+        return true
+      }
+      if word == "false" {
+        return false
+      }
+      throw Error("String '${this.text}' was not recognized as a valid Boolean.")
+    }
+    return this.valueAsDouble() != 0.0
+  }
+
+  // ValueAsHandle: (ulong)Value, which only a handle's value is.
+  fn valueAsHandle(): i53 {
+    if this.kind != DxfValueKind.Handle {
+      throw Error("Unable to cast the DXF value of code ${this.code} at line ${this.position} to a handle.")
+    }
+    return this.handle
+  }
+
+  // ValueAsBinaryChunk: Value as byte[], null for any other value.
+  fn valueAsBinaryChunk(): Bytes? {
+    if this.kind == DxfValueKind.Chunk {
+      return this.chunk
+    }
+    return null
+  }
+
+  abstract fn readCode(): i32
+  abstract fn readStringLine(): string
+  abstract fn lineAsBool(): bool
+  abstract fn lineAsDouble(): f64
+  abstract fn lineAsShort(): i32
+  abstract fn lineAsInt(): i32
+  abstract fn lineAsLong(): i64
+  abstract fn lineAsBinaryChunk(): Bytes
+
+  fn setText(value: string) {
+    this.kind = DxfValueKind.Text
+    this.text = value
+    this.shownText = null
+  }
+
+  // A handle's hexadecimal text: 0 when it is not one, as ulong.TryParse leaves it.
+  fn parseHandle(value: string): i53 {
+    let digits = value.trimAscii()
+    let parsed = u64.tryParseHex(digits)
+    if parsed == null {
+      return 0
+    }
+    if parsed > 9007199254740991u64 {
+      throw Error("The DXF handle ${digits} at line ${this.position} is past 53 bits.")
+    }
+    return (i53)parsed
+  }
+
+  // transformValue.
+  private fn readValue(type: GroupCodeValueType) {
+    if type == GroupCodeValueType.String || type == GroupCodeValueType.Comment
+      || type == GroupCodeValueType.ExtendedDataString {
+      this.setText(this.readStringLine())
+    } else if type == GroupCodeValueType.Point3D || type == GroupCodeValueType.Double
+      || type == GroupCodeValueType.ExtendedDataDouble {
+      this.kind = DxfValueKind.Double
+      this.number = this.lineAsDouble()
+    } else if type == GroupCodeValueType.Byte || type == GroupCodeValueType.Int16
+      || type == GroupCodeValueType.ExtendedDataInt16 {
+      this.kind = DxfValueKind.Short
+      this.integer = this.lineAsShort()
+    } else if type == GroupCodeValueType.Int32 || type == GroupCodeValueType.ExtendedDataInt32 {
+      this.kind = DxfValueKind.Int
+      this.integer = this.lineAsInt()
+    } else if type == GroupCodeValueType.Int64 {
+      this.kind = DxfValueKind.Long
+      this.long = this.lineAsLong()
+    } else if type == GroupCodeValueType.Handle || type == GroupCodeValueType.ObjectId
+      || type == GroupCodeValueType.ExtendedDataHandle {
+      this.kind = DxfValueKind.Handle
+      let line = this.readStringLine()
+      this.text = line
+      this.handle = this.parseHandle(line)
+    } else if type == GroupCodeValueType.Bool {
+      this.kind = DxfValueKind.Bool
+      this.flag = this.lineAsBool()
+    } else if type == GroupCodeValueType.Chunk || type == GroupCodeValueType.ExtendedDataChunk {
+      this.kind = DxfValueKind.Chunk
+      this.chunk = this.lineAsBinaryChunk()
+    } else {
+      // ACadSharp passes the value type, None (0), as the code.
+      throw Error("Invalid dxf code with value 0, at line ${this.position}.")
+    }
+  }
+
+  // Convert.ToInt32 of a double: rounded half to even, as Math.round does on every target.
+  private fn wholeNumber(): f64 => Math.round(this.valueAsDouble())
+}
+
+// DxfTextReader: a code line, then a value line.
+class DxfTextReader : DxfStreamReader {
+  // Where the line lineEnd found starts in the window.
+  private var lineStart: i32 = 0
+
+  constructor(source: ByteSource, encoding: Encoding, window: i32) {
+    super(source, encoding, window)
+    this.cursor = dxfTextStart(source)
+  }
+
+  // Start, past a UTF-8 byte order mark.
+  override fn start() {
+    super.start()
+    this.cursor = dxfTextStart(this.source)
+  }
+
+  override fn readNext() {
+    super.readNext()
+    this.position += 2
+  }
+
+  override fn skipNext() {
+    super.skipNext()
+    this.position += 2
+  }
+
+  // The value line, found and not decoded.
+  override fn skipValue(type: GroupCodeValueType) {
+    this.lineEnd()
+    this.setText("")
+  }
+
+  // A code: the line as an integer, with white space around it; anything else is Invalid.
+  override fn readCode(): i32 {
+    let end = this.lineEnd()
+    let parsed = parseDxfInteger(this.data, this.lineStart, end)
+    if parsed == null {
+      this.position += 1
+      return dxfCodeInvalid
+    }
+    return parsed
+  }
+
+  override fn readStringLine(): string {
+    let end = this.lineEnd()
+    this.valueRaw = this.encoding.decodeRange(this.data, this.lineStart, end - this.lineStart)
+    return this.valueRaw
+  }
+
+  // byte.TryParse: true past 0; false when it is not a byte.
+  override fn lineAsBool(): bool {
+    let value = i32.tryParse(this.readStringLine().trimAscii())
+    if value == null || value < 0 || value > 255 {
+      return false
+    }
+    return value > 0
+  }
+
+  override fn lineAsDouble(): f64 => f64.tryParse(this.readStringLine().trimAscii()) ?? 0.0
+
+  override fn lineAsShort(): i32 => (i32)(i16.tryParse(this.readStringLine().trimAscii()) ?? 0i16)
+
+  override fn lineAsInt(): i32 => i32.tryParse(this.readStringLine().trimAscii()) ?? 0
+
+  override fn lineAsLong(): i64 => i64.tryParse(this.readStringLine().trimAscii()) ?? 0i64
+
+  // Hexadecimal digits two by two; nothing when a pair is not one.
+  override fn lineAsBinaryChunk(): Bytes {
+    let line = this.readStringLine()
+    let length = line.len()
+    if length % 2 != 0 {
+      // ACadSharp reads past the end of the line and throws.
+      throw Error("Index was outside the bounds of the array.")
+    }
+    let bytes = Bytes(length / 2)
+    var i = 0
+    while i < length {
+      let pair = u8.tryParseHex(line.substring(i, i + 2).trimAscii())
+      if pair == null {
+        return Bytes(0)
+      }
+      bytes[i / 2] = pair
+      i += 2
+    }
+    return bytes
+  }
+
+  // StreamReader.ReadLine: the line at the cursor runs to a CR, an LF or a CRLF, which the next line starts after. Past
+  // the end of the file there is no line, where StreamReader returns null and ACadSharp throws reading on. The line's
+  // end in the window is returned and its start is in lineStart; a line the window cuts, or whose CR it cuts from an
+  // LF, is read again from its start into a window with room for it.
+  private fn lineEnd(): i32 {
+    let start = this.cursor
+    if start >= this.size {
+      throw Error("The DXF file ends before its EOF, at line ${this.position}.")
+    }
+    var need = 0
+    while true {
+      if start < this.dataStart || start - this.dataStart + (i53)need > (i53)this.data.length ||
+        start - this.dataStart >= (i53)this.data.length {
+        this.fill(start, need)
+      }
+      let from = (i32)(start - this.dataStart)
+      let length = this.data.length
+      let whole = this.dataStart + (i53)length >= this.size
+      var end = from
+      while end < length {
+        let b = this.data[end]
+        if b == 10u8 || b == 13u8 {
+          break
+        }
+        end += 1
+      }
+      if !whole && (end >= length - 1) {
+        need = Math.max(2 * (length - from), 64)
+        continue
+      }
+      var next = end
+      if next < length {
+        if this.data[next] == 13u8 && next + 1 < length && this.data[next + 1] == 10u8 {
+          next += 2
+        } else {
+          next += 1
+        }
+      }
+      this.lineStart = from
+      this.cursor = this.dataStart + (i53)next
+      return end
+    }
+  }
+}
+
+// int.TryParse(line, NumberStyles.Integer): an optional sign and digits, with white space (tab to CR, and space) around
+// them; null when it is not an Int32.
+fn parseDxfInteger(data: Bytes, start: i32, end: i32): i32? {
+  var at = start
+  var last = end
+  while at < last && isDxfWhiteSpace(data[at]) {
+    at += 1
+  }
+  while last > at && isDxfWhiteSpace(data[last - 1]) {
+    last -= 1
+  }
+  if at >= last {
+    return null
+  }
+  var negative = false
+  if data[at] == 45u8 || data[at] == 43u8 {
+    negative = data[at] == 45u8
+    at += 1
+  }
+  if at >= last {
+    return null
+  }
+  var value: i53 = 0
+  while at < last {
+    let digit = (i32)data[at] - 48
+    if digit < 0 || digit > 9 {
+      return null
+    }
+    value = value * 10 + (i53)digit
+    if value > 2147483648 {
+      return null
+    }
+    at += 1
+  }
+  if negative {
+    value = -value
+  }
+  if value > 2147483647 {
+    return null
+  }
+  return (i32)value
+}
+
+fn isDxfWhiteSpace(b: u8): bool => b == 32u8 || (b >= 9u8 && b <= 13u8)
+
+// Where a text DXF's first group starts: past a UTF-8 byte order mark.
+fn dxfTextStart(source: ByteSource): i53 {
+  let data = source.read(0, 3)
+  if data.length >= 3 && data[0] == 0xEFu8 && data[1] == 0xBBu8 && data[2] == 0xBFu8 {
+    return 3
+  }
+  return 0
+}
+
+// DxfBinaryReader: little-endian codes and values after the 22-byte sentinel. The reader runs over the window, so the
+// file offset is dataStart plus its position.
+open class DxfBinaryReader : DxfStreamReader {
+  var reader: BinaryReader = BinaryReader(Bytes(0))
+
+  constructor(source: ByteSource, encoding: Encoding, window: i32) {
+    super(source, encoding, window)
+    this.dataStart = 22
+    this.position = 22
+  }
+
+  // Start, past the sentinel.
+  override fn start() {
+    super.start()
+    this.seekNext(22)
+    this.position = 22
+  }
+
+  override fn readNext() {
+    super.readNext()
+    this.position = this.nextOffset()
+  }
+
+  override fn skipNext() {
+    super.skipNext()
+    this.position = this.nextOffset()
+  }
+
+  // A string's bytes up to its NUL, not decoded; any other value is read.
+  override fn skipValue(type: GroupCodeValueType) {
+    if type != GroupCodeValueType.String && type != GroupCodeValueType.Comment
+      && type != GroupCodeValueType.ExtendedDataString && type != GroupCodeValueType.Handle
+      && type != GroupCodeValueType.ObjectId && type != GroupCodeValueType.ExtendedDataHandle {
+      this.readValue(type)
+      return
+    }
+    var need = 0
+    while true {
+      if need > 0 {
+        this.ensure(need)
+      }
+      let start = this.reader.position
+      var end = start
+      while end < this.data.length && this.data[end] != 0u8 {
+        end += 1
+      }
+      if end < this.data.length {
+        this.reader.position = end + 1
+        this.setText("")
+        return
+      }
+      if this.dataStart + (i53)this.data.length >= this.size {
+        throw Error("Index was outside the bounds of the array.")
+      }
+      need = Math.max(2 * (end - start), 64)
+    }
+  }
+
+  override fn nextOffset(): i53 => this.dataStart + (i53)this.reader.position
+
+  override fn seekNext(offset: i53) {
+    if offset >= this.dataStart && offset <= this.dataStart + (i53)this.data.length {
+      this.reader.position = (i32)(offset - this.dataStart)
+      return
+    }
+    this.data = Bytes(0)
+    this.dataStart = offset
+    this.reader = BinaryReader(this.data)
+  }
+
+  // `count` bytes at the position, in the window: read again from the position when the window cuts them. Where the
+  // file ends first, the read that follows throws, as it did on the whole file.
+  fn ensure(count: i32) {
+    if this.reader.position + count > this.data.length {
+      this.fill(this.nextOffset(), count)
+      this.reader = BinaryReader(this.data)
+    }
+  }
+
+  override fn readCode(): i32 {
+    this.ensure(2)
+    return (i32)this.reader.readI16()
+  }
+
+  // A NUL-terminated string in the file's encoding.
+  override fn readStringLine(): string {
+    var need = 0
+    while true {
+      if need > 0 {
+        this.ensure(need)
+      }
+      let start = this.reader.position
+      var end = start
+      while end < this.data.length && this.data[end] != 0u8 {
+        end += 1
+      }
+      if end < this.data.length {
+        this.valueRaw = this.encoding.decodeRange(this.data, start, end - start)
+        this.reader.position = end + 1
+        return this.valueRaw
+      }
+      if this.dataStart + (i53)this.data.length >= this.size {
+        throw Error("Index was outside the bounds of the array.")
+      }
+      need = Math.max(2 * (end - start), 64)
+    }
+  }
+
+  override fn lineAsBool(): bool {
+    this.ensure(1)
+    return this.reader.readU8() > 0u8
+  }
+
+  override fn lineAsDouble(): f64 {
+    this.ensure(8)
+    return this.reader.readF64()
+  }
+
+  override fn lineAsShort(): i32 {
+    this.ensure(2)
+    return (i32)this.reader.readI16()
+  }
+
+  override fn lineAsInt(): i32 {
+    this.ensure(4)
+    return this.reader.readI32()
+  }
+
+  override fn lineAsLong(): i64 {
+    this.ensure(8)
+    return this.reader.readI64()
+  }
+
+  // A length byte, then that many bytes.
+  override fn lineAsBinaryChunk(): Bytes {
+    this.ensure(1)
+    let length = (i32)this.reader.readU8()
+    this.ensure(length)
+    return this.reader.readBytes(length)
+  }
+}
+
+// DxfBinaryReaderAC1009: R12's binary DXF, whose codes are a byte, or 255 and a short.
+class DxfBinaryReaderAC1009 : DxfBinaryReader {
+  constructor(source: ByteSource, encoding: Encoding, window: i32) {
+    super(source, encoding, window)
+  }
+
+  override fn readCode(): i32 {
+    this.ensure(1)
+    let code = (i32)this.reader.readU8()
+    if code == 255 {
+      this.ensure(2)
+      return (i32)this.reader.readI16()
+    }
+    return code
+  }
+}

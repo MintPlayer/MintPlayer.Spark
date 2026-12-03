@@ -1,0 +1,27 @@
+// ACadSharp's UnknownEntity (Entities/UnknownEntity.cs @4ef6c6a, MIT; see libs/mercator/cad/NOTICE.md): an entity of a
+// type the library does not read, with only its common data.
+//
+// Where ACadSharp differs: it keeps what its file held (opaque.pg), which a writer of the same format and version
+// writes back (D9's opaque round-tripping); ACadSharp's readers drop the entity.
+import { List } from "std.collections"
+import { ObjectType } from "../types"
+import { CadObject } from "../cadobject"
+import { OpaqueDwgData, OpaqueDxfData } from "../objects/opaque"
+import { Entity } from "./entity"
+
+class UnknownEntity : Entity {
+  // The DXF name of the entity's custom class, or of its type when it has no class.
+  let dxfClassName: string
+  var dwg: OpaqueDwgData? = null
+  var dxf: OpaqueDxfData? = null
+  // The objects its data names past its common data, which a writer writes with it.
+  let references: List<CadObject> = List<CadObject>()
+
+  constructor(dxfClassName: string) {
+    super()
+    this.dxfClassName = dxfClassName
+  }
+
+  override fn objectType(): ObjectType => ObjectType.UNLISTED
+  override fn objectName(): string => this.dxfClassName
+}

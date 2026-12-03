@@ -1,4 +1,7 @@
-import { seededRandom, type Entity, type Vec2 } from '@mintplayer/mercator-core';
+import { polar, type Vec2 } from '@mintplayer/mercator-core';
+import { seededRandom, type CadDocument, type Entity } from '@mintplayer/mercator-cad';
+import { DrawContext } from '@mintplayer/mercator-render';
+import { EntityGeometry, type Primitive } from './primitives';
 import { SnapIndex } from './snap-index';
 
 export interface SnapBenchResult {
@@ -15,21 +18,23 @@ export interface SnapBenchResult {
 }
 
 /**
- * S2's benchmark, shared by the node test and the browser's lab page: build the index over `entities`, then time
+ * S2's benchmark, shared by the node test and the browser's lab page: build the index over the model space, then time
  * `queries` cursor moves near geometry, each a snap query with every object snap on and a `from` point, so
  * perpendicular, tangent and intersection are all computed. `radius` is the snap tolerance in metres: 10 px at a zoom of
- * 2 cm per pixel by default.
+ * 2 cm per pixel by default. Ids are the entities' handles in hex.
  */
-export function benchSnap(entities: ReadonlyMap<string, Entity>, queries = 10_000, radius = 0.2, seed = 7): SnapBenchResult {
+export function benchSnap(document: CadDocument, queries = 10_000, radius = 0.2, seed = 7): SnapBenchResult {
   const random = seededRandom(seed);
+  const geometry = new EntityGeometry(new DrawContext(document));
+  const entities = new Map<string, Entity>((document.modelSpace()?.entities ?? []).map((e) => [e.handle.toString(16), e]));
   const t0 = performance.now();
-  const index = new SnapIndex(entities);
+  const index = new SnapIndex(geometry, entities);
   const buildMs = performance.now() - t0;
 
   const all = [...entities.values()];
   const cursors: Vec2[] = [];
   for (let i = 0; i < queries; i++) {
-    const [x, y] = anchor(all[Math.floor(random() * all.length)]);
+    const [x, y] = anchor(geometry.primitives(all[Math.floor(random() * all.length)], 0)[0]);
     cursors.push([x + (random() - 0.5) * radius, y + (random() - 0.5) * radius]);
   }
 
@@ -61,23 +66,10 @@ export function benchSnap(entities: ReadonlyMap<string, Entity>, queries = 10_00
   return { entities: entities.size, buildMs, query, queryWithOverlay, compactMs, hits, queries: queries * 2 };
 }
 
-/** A point on the entity, to put a cursor near. */
-function anchor(entity: Entity): Vec2 {
-  switch (entity.type) {
-    case 'point':
-    case 'text':
-      return [entity.at[0], entity.at[1]];
-    case 'line':
-      return [entity.a[0], entity.a[1]];
-    case 'polyline':
-      return [entity.vertices[0][0], entity.vertices[0][1]];
-    case 'arc':
-      return [entity.center[0] + entity.radius * Math.cos(entity.start), entity.center[1] + entity.radius * Math.sin(entity.start)];
-    case 'circle':
-      return [entity.center[0] + entity.radius, entity.center[1]];
-    case 'hatch':
-      return [entity.loops[0][0][0], entity.loops[0][0][1]];
-    case 'unknown':
-      return entity.extents ? entity.extents[0] : [0, 0];
-  }
+/** A point on a primitive, to put a cursor near. */
+function anchor(p: Primitive | undefined): Vec2 {
+  if (p === undefined) return [0, 0];
+  if (p.k === 'point') return p.p;
+  if (p.k === 'segment') return p.a;
+  return polar(p.c, p.start, p.r);
 }

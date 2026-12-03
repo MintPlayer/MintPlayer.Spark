@@ -1,0 +1,1063 @@
+import { afterNextRender, ChangeDetectionStrategy, Component, computed, DestroyRef, ElementRef, inject, input, signal, viewChild } from '@angular/core';
+import {
+  ATLAS_SIZE,
+  GpuTimer,
+  Renderer,
+  TiledView,
+  VIEW_BUDGETS,
+  attachViewGestures,
+  attachZoomWindow,
+  fitView,
+  planView,
+  pointSizeInPixels,
+  rasterMargin,
+  tileBytes,
+  UploadQueue,
+  LOUPE_SIZE,
+  LOUPE_ZOOM,
+  cssAt,
+  loupeBox,
+  viewIndexOf,
+  viewportPass,
+  worldAt,
+  type FrameStats,
+  type LayerState,
+  type NamedView,
+  type Tile,
+  type ZoomWindowRectangle,
+  type GlyphPixels,
+  type View,
+  type ViewIndex,
+  type ViewportView,
+} from '@mintplayer/mercator-render';
+import {
+  approximate,
+  BD72_GRID_FILE,
+  coordinateRows,
+  crossesBd72,
+  crsKnown,
+  crsName,
+  measureReadout,
+  secondCoordinates,
+  secondCrsChoices,
+  type CoordinateRow,
+  type MeasureKind,
+  type ReadoutAngleUnit,
+  type ReadoutRow,
+  type Vec2,
+} from '@mintplayer/mercator-core';
+import { loadBd72Grid } from '@mintplayer/mercator-core/bd72-grid';
+import { layerFilter, MeasureTool, SNAP_GLYPHS, SnapCellSet, type MeasureContext, type SnapKind } from '@mintplayer/mercator-snap';
+import { Color } from '@mintplayer/ng-bootstrap';
+import { BsButtonTypeDirective } from '@mintplayer/ng-bootstrap/button-type';
+import { BsCardBodyComponent, BsCardComponent } from '@mintplayer/ng-bootstrap/card';
+import { BsToggleButtonComponent } from '@mintplayer/ng-bootstrap/checkbox';
+import { BsDropdownDirective, BsDropdownItemComponent, BsDropdownMenuComponent } from '@mintplayer/ng-bootstrap/dropdown';
+import { BsTabControlComponent, BsTabPageComponent, BsTabPageHeaderDirective } from '@mintplayer/ng-bootstrap/tab-control';
+import { SparkSessionNotifications } from '@mintplayer/ng-spark/client-operations';
+import { SparkFileTaskCancelled, SparkFileTaskDialogService, SparkUploadSessionsService } from '@mintplayer/ng-spark/files';
+import { SparkIconComponent } from '@mintplayer/ng-spark/icon';
+import { NotificationKind } from '@mintplayer/ng-spark/models';
+import { TranslateKeyPipe } from '@mintplayer/ng-spark/pipes';
+import { SparkLanguageService } from '@mintplayer/ng-spark/services';
+import { openReportDialog } from '../import/report-file';
+import { LayersPanelComponent, type LayerChange } from './layers-panel.component';
+import type { OpenedLayout, ViewBatchStats, ViewOpenStats, ViewRequest, ViewResponse } from './view.protocol';
+
+/** What a viewer did, for the lab's measurement (§5.17). */
+export interface ViewerMetrics {
+  /** From the open to the worker's index, and what opening took. */
+  openedMs: number | null;
+  open: ViewOpenStats | null;
+  /** From the open to the first frame that lacked nothing. */
+  firstCompleteMs: number | null;
+  batches: ViewBatchStats[];
+  /** `ms` from the worker's fetch to its decode; `uploadMs` on the page, into a texture. */
+  rasters: { loaded: number; cached: number; ms: number[]; uploadMs: number[] };
+  /** The batches that failed, and why; each was asked for again. */
+  failures: string[];
+  /** Each frame's uploads of the cells that arrived, in milliseconds on the page, for the frames that had any. */
+  uploadMs: number[];
+  /** The cells' snaps that came while a measuring tool was armed (§5.24), and what drawing each batch took the worker. */
+  snaps: { cells: number; ms: number[] };
+}
+
+/** The object snaps' aperture, AutoCAD's APERTURE default, in CSS pixels (§5.24). */
+const SNAP_APERTURE = 10;
+
+const MEASURE_KINDS: readonly MeasureKind[] = ['distance', 'area', 'angle', 'point'];
+
+const MEASURE_LABELS: Readonly<Record<MeasureKind, string>> = {
+  distance: 'app.measureDistance',
+  area: 'app.measureArea',
+  angle: 'app.measureAngle',
+  point: 'app.measurePoint',
+};
+
+const MEASURE_HINTS: Readonly<Record<MeasureKind, string>> = {
+  distance: 'app.measureHintDistance',
+  area: 'app.measureHintArea',
+  angle: 'app.measureHintAngle',
+  point: 'app.measureHintPoint',
+};
+
+const SNAP_LABELS: Readonly<Record<SnapKind, string>> = {
+  endpoint: 'app.snapEndpoint',
+  midpoint: 'app.snapMidpoint',
+  center: 'app.snapCenter',
+  node: 'app.snapNode',
+  quadrant: 'app.snapQuadrant',
+  intersection: 'app.snapIntersection',
+  insertion: 'app.snapInsertion',
+  perpendicular: 'app.snapPerpendicular',
+  tangent: 'app.snapTangent',
+  nearest: 'app.snapNearest',
+};
+
+/** A readout row's name: a translation key, or the symbol itself. */
+const READOUT_NAMES: Readonly<Record<ReadoutRow['label'], { name: string; translate: boolean }>> = {
+  distance: { name: 'app.measureDistance', translate: true },
+  dx: { name: 'ΔX', translate: false },
+  dy: { name: 'ΔY', translate: false },
+  bearing: { name: 'app.bearing', translate: true },
+  area: { name: 'app.measureArea', translate: true },
+  perimeter: { name: 'app.perimeter', translate: true },
+  angle: { name: 'app.measureAngle', translate: true },
+  x: { name: 'X', translate: false },
+  y: { name: 'Y', translate: false },
+};
+
+const ANGLE_UNITS: readonly { unit: ReadoutAngleUnit; label: string }[] = [
+  { unit: 'gon', label: 'gon' },
+  { unit: 'deg', label: 'deg' },
+  { unit: 'dms', label: 'DMS' },
+];
+
+/** The cursor's coordinates (§5.25): in the drawing's CRS (or paper space), and in the second CRS when one is chosen. */
+interface CursorCoordinates {
+  own: CoordinateRow[];
+  second: { rows: CoordinateRow[]; approximate: boolean } | null;
+}
+
+/** What the overlay draws over the canvas while measuring, in CSS pixels: the rubber band, the points, the marker. */
+interface MeasureOverlay {
+  band: string;
+  closed: boolean;
+  points: [number, number][];
+  marker: { x: number; y: number; d: string; kind: SnapKind } | null;
+}
+
+/** Failed batches in a row a view retries before it gives up: 0.5 to 16 s apart. */
+const MAX_RETRIES = 6;
+
+/** A layout's view: its tiles, by its offset in the worker's list of cells (§5.23). */
+interface LayoutView {
+  layout: OpenedLayout;
+  tiled: TiledView;
+}
+
+/** The open paper layout: its view, and its viewports once the worker has read them. */
+interface PaperView extends LayoutView {
+  viewports: ViewportView[] | null;
+  asked: boolean;
+}
+
+const noStats = (): FrameStats => ({ tiles: 0, drawCalls: 0, instances: 0, cpuMs: 0, impostorsDrawn: 0, impostorsRendered: 0 });
+
+function addStats(sum: FrameStats, stats: FrameStats): void {
+  for (const key of Object.keys(sum) as (keyof FrameStats)[]) sum[key] += stats[key];
+}
+
+/**
+ * A drawing's layouts, drawn by tiles (D33, PRD §5.17, S17): each view draws the nodes of one level, from their rasters
+ * or from the vectors of the cells that reach them, and the page holds what it shows within its budgets. Wheel, drag and
+ * pinch move the view; a double click, or the button, shows the whole layout. A paper layout shows model space through
+ * its viewports (§5.23).
+ */
+@Component({
+  selector: 'app-drawing-viewer',
+  imports: [
+    BsButtonTypeDirective,
+    BsCardBodyComponent,
+    BsCardComponent,
+    BsDropdownDirective,
+    BsDropdownItemComponent,
+    BsDropdownMenuComponent,
+    BsTabControlComponent,
+    BsTabPageComponent,
+    BsTabPageHeaderDirective,
+    BsToggleButtonComponent,
+    LayersPanelComponent,
+    SparkIconComponent,
+    TranslateKeyPipe,
+  ],
+  templateUrl: './drawing-viewer.component.html',
+  styleUrl: './drawing-viewer.component.scss',
+  changeDetection: ChangeDetectionStrategy.OnPush,
+})
+export class DrawingViewerComponent {
+  readonly key = input.required<string>();
+  /** Whether the worker keeps what it fetches (§5.17); the lab turns it off for a cold open. */
+  readonly cache = input(true);
+
+  protected readonly colors = Color;
+  protected readonly state = signal<'opening' | 'ready' | 'failed'>('opening');
+  protected readonly progress = signal<{ done: number; total: number } | null>(null);
+  protected readonly error = signal('');
+  readonly name = signal('');
+  /** The drawing's layers as the session has them (§5.21): the panel changes them, the GPU applies them. */
+  readonly layers = signal<readonly LayerState[]>([]);
+  protected readonly layersOpen = signal(false);
+  /** The layouts' tabs, model space first (§5.23). */
+  readonly layouts = signal<readonly OpenedLayout[]>([]);
+  /** The open tab, by its index in `layouts`. */
+  readonly activeLayout = signal(0);
+  /** The open layout's named views (§5.22, §5.23), for the Views menu. */
+  readonly namedViews = computed<readonly NamedView[]>(() => this.layouts()[this.activeLayout()]?.views ?? []);
+  protected readonly windowArmed = signal(false);
+  /** The zoom window while it is dragged, in CSS pixels: drawn over the canvas. */
+  protected readonly windowRectangle = signal<ZoomWindowRectangle | null>(null);
+  protected readonly measureKinds = MEASURE_KINDS;
+  protected readonly measureLabels = MEASURE_LABELS;
+  protected readonly measureHints = MEASURE_HINTS;
+  protected readonly snapLabels = SNAP_LABELS;
+  protected readonly angleUnits = ANGLE_UNITS;
+  /** The armed measuring tool (§5.24), or null. */
+  readonly measureKind = signal<MeasureKind | null>(null);
+  /** Whether object snaps run (F3). */
+  readonly snapping = signal(true);
+  readonly angleUnit = signal<ReadoutAngleUnit>('gon');
+  protected readonly angleUnitLabel = computed(() => ANGLE_UNITS.find((unit) => unit.unit === this.angleUnit())?.label ?? '');
+  /** The live result, each value with its unit. */
+  readonly readout = signal<readonly (ReadoutRow & { name: string; translate: boolean })[]>([]);
+  protected readonly overlay = signal<MeasureOverlay | null>(null);
+  /** What the session's layer state hides, as the snaps test it (§5.21). */
+  private readonly hiddenLayers = computed(() => layerFilter(this.layers()));
+  /** The drawing's CRS, an EPSG code (§5.25). */
+  readonly crs = signal('');
+  protected readonly crsName = computed(() => crsName(this.crs()));
+  protected readonly crsKnown = computed(() => crsKnown(this.crs()));
+  /** The second CRSs the drawing's offers, and the one shown, or null for none. */
+  protected readonly secondChoices = computed(() => secondCrsChoices(this.crs()).map((code) => ({ code, name: crsName(code) })));
+  readonly secondCrs = signal<string | null>(null);
+  protected readonly secondName = computed(() => {
+    const code = this.secondCrs();
+    return code === null ? null : crsName(code);
+  });
+  /** Whether a paper layout is open: its coordinates are paper space's, without a CRS. */
+  protected readonly inPaper = computed(() => this.layouts()[this.activeLayout()]?.model === false);
+  private readonly fileTasks = inject(SparkFileTaskDialogService);
+  private readonly uploadSessions = inject(SparkUploadSessionsService);
+  private readonly notifications = inject(SparkSessionNotifications);
+  private readonly lang = inject(SparkLanguageService);
+
+  /**
+   * "Didn't open right?" (PRD §5.28): the report dialog, for a drawing that opened but looks wrong or did not open. The
+   * server keeps no original file, so the dialog asks for it again.
+   */
+  protected async reportFile(): Promise<void> {
+    try {
+      await openReportDialog(this.fileTasks, this.uploadSessions, this.lang, this.error() || null);
+      this.notifications.add(this.lang.t('app.reportSent'), NotificationKind.Success);
+    } catch (error) {
+      if (!(error instanceof SparkFileTaskCancelled)) throw error;
+    }
+  }
+  /** The cursor's coordinates, or null while it is off the canvas. */
+  readonly coordinates = signal<CursorCoordinates | null>(null, {
+    // A frame redraws without the cursor moving: the same numbers change nothing.
+    equal: (a, b) => JSON.stringify(a) === JSON.stringify(b),
+  });
+  /** NGI's grid (D20): loaded on first use, from the app's `/grids/`. */
+  readonly grid = signal<'none' | 'loading' | 'loaded' | 'failed'>('none');
+  /** Whether the strip shows NGI's grid's numbers, so its credit (CC BY 4.0). */
+  protected readonly gridCredited = computed(() => {
+    const second = this.secondCrs();
+    return this.grid() === 'loaded' && !this.inPaper() && second !== null && crossesBd72(this.crs(), second);
+  });
+  /** The cursor over the canvas for the readout, in CSS pixels. */
+  private coordinateCss: [number, number] | null = null;
+  private coordinateHandle = 0;
+  readonly metrics: ViewerMetrics = {
+    openedMs: null,
+    open: null,
+    firstCompleteMs: null,
+    batches: [],
+    rasters: { loaded: 0, cached: 0, ms: [], uploadMs: [] },
+    failures: [],
+    uploadMs: [],
+    snaps: { cells: 0, ms: [] },
+  };
+  /** The armed tool, and the snaps of the cells it measures among (§5.24). */
+  private tool?: MeasureTool;
+  private readonly snaps = new SnapCellSet();
+  /** The cells the last frame drew as vectors in the measured layout, by their number in the worker's list. */
+  private measuredCells: number[] = [];
+  /** The cursor over the canvas, in CSS pixels: its point in the drawing follows the view. */
+  private hoverCss: [number, number] | null = null;
+  /** Where a held finger aims, in CSS pixels, while it does (§5.29): the loupe shows what is under it. */
+  private aimCss: [number, number] | null = null;
+  /** The loupe's top left in CSS pixels while a finger aims, or null. */
+  protected readonly loupe = signal<{ left: number; top: number } | null>(null);
+  // Not `#loupe`: a template reference hides the component's `loupe` signal in the template.
+  private readonly loupeCanvas = viewChild<ElementRef<HTMLCanvasElement>>('loupeCanvas');
+  private measureKeys?: (e: KeyboardEvent) => void;
+  private measureHandle = 0;
+  /** The page's time on what the worker sent, since `takeBusyMs` last read it: between frames, it lengthens one. */
+  private busyMs = 0;
+  /** Failed batches since the last that arrived, apart from the refusals for too many requests. */
+  private failuresInARow = 0;
+  private throttledInARow = 0;
+  private gpuTimer: GpuTimer | null = null;
+  /** The cells that arrived and wait for their frame's upload budget (§5.19). */
+  private readonly uploads = new UploadQueue<{ cell: number; tiles: Tile[] }>();
+  private readonly queuedCells = new Set<number>();
+  /** Whether the last frame drew everything its view needs. */
+  complete = false;
+
+  private readonly canvas = viewChild.required<ElementRef<HTMLCanvasElement>>('canvas');
+  private worker?: Worker;
+  private renderer?: Renderer;
+  /** Model space's view: kept while a paper layout is open, as its viewports show it. */
+  private model?: LayoutView;
+  /** The open paper layout's view; released when another tab opens. */
+  private paper?: PaperView;
+  /** Each tab's view when it was left, by its index in `layouts`. */
+  private readonly tabViews = new Map<number, View>();
+  private atlas?: GlyphPixels & { version: number };
+  private frameHandle = 0;
+  private detachGestures?: () => void;
+  private cancelWindow?: () => void;
+  private wanted = '';
+  private started = 0;
+  private readonly completeWaiters: (() => void)[] = [];
+  /** A point symbol is 0.25rem on screen (D16, Q24): in device pixels, at this page's root font size. */
+  private readonly pointSize = pointSizeInPixels(parseFloat(getComputedStyle(document.documentElement).fontSize) || 16, devicePixelRatio);
+  /** How far past its box a cell draws here: one-pixel lines and the point symbols. */
+  private readonly margin = rasterMargin({ pointSize: this.pointSize });
+
+  constructor() {
+    const destroyRef = inject(DestroyRef);
+    afterNextRender(() => {
+      const canvas = this.canvas().nativeElement;
+      this.resize();
+      const observer = new ResizeObserver(() => {
+        this.resize();
+        this.schedule();
+      });
+      observer.observe(canvas);
+      this.started = performance.now();
+      const worker = new Worker(new URL('./view.worker', import.meta.url), { type: 'module' });
+      this.worker = worker;
+      worker.addEventListener('message', ({ data }: MessageEvent<ViewResponse>) => this.receive(data));
+      this.send({ type: 'open', key: this.key(), cache: this.cache() });
+      destroyRef.onDestroy(() => {
+        // The window's and the tool's keys are on the document; then the gestures they gave back.
+        this.cancelWindow?.();
+        this.endMeasure();
+        this.detachGestures?.();
+        observer.disconnect();
+        cancelAnimationFrame(this.frameHandle);
+        cancelAnimationFrame(this.coordinateHandle);
+        worker.terminate();
+        this.renderer?.dispose();
+      });
+    });
+  }
+
+  getView(): View | null {
+    return this.renderer?.getView() ?? null;
+  }
+
+  setView(view: View): void {
+    this.renderer?.setView(view);
+    this.schedule();
+  }
+
+  /** Shows the whole of the open layout. */
+  zoomExtents(): void {
+    const extent = (this.paper ?? this.model)?.tiled.index.extent;
+    if (extent) this.fit(extent);
+  }
+
+  /**
+   * Opens a layout's tab (§5.23), by its owner (the tab control's `tabId`). The tab left keeps its view; a paper layout
+   * left lets go of what it held, and one opened for the first time shows its extents.
+   */
+  openLayout(owner: unknown): void {
+    const renderer = this.renderer;
+    const index = this.layouts().findIndex((layout) => layout.owner === owner);
+    if (!renderer || index < 0 || index === this.activeLayout()) return;
+    this.cancelWindow?.();
+    // A tool measures the layout it was armed in: model space, or a paper space (§5.24).
+    this.endMeasure();
+    this.tabViews.set(this.activeLayout(), renderer.getView());
+    this.paper?.tiled.release();
+    this.paper = undefined;
+    const layout = this.layouts()[index];
+    if (!layout.model) {
+      const tiled = new TiledView(viewIndexOf(layout.cells, layout.rasters), renderer, VIEW_BUDGETS, `${layout.owner}/`);
+      this.paper = { layout, tiled, viewports: null, asked: false };
+    }
+    this.activeLayout.set(index);
+    // The worker's list is the new layout's, and nothing of it is drawn yet: `whenComplete` waits for it.
+    this.wanted = '';
+    this.complete = false;
+    const view = this.tabViews.get(index);
+    if (view) this.setView(view);
+    else this.zoomExtents();
+    this.schedule();
+  }
+
+  /** Shows one of the drawing's named views (§5.22), by its index in `namedViews`. */
+  showNamedView(index: unknown): void {
+    const view = typeof index === 'number' ? this.namedViews()[index] : undefined;
+    if (view) this.fit(view.box);
+  }
+
+  /**
+   * Arms the zoom window (§5.22), or cancels it: the next drag draws a window and the view fits it. The view gestures
+   * are off meanwhile.
+   */
+  zoomWindow(armed: boolean): void {
+    if (!armed) {
+      this.cancelWindow?.();
+      return;
+    }
+    const canvas = this.canvas().nativeElement;
+    if (!this.renderer || this.cancelWindow) return;
+    this.detachGestures?.();
+    this.detachGestures = undefined;
+    this.windowArmed.set(true);
+    const escape = (e: KeyboardEvent): void => {
+      if (e.key === 'Escape') this.cancelWindow?.();
+    };
+    document.addEventListener('keydown', escape);
+    this.cancelWindow = attachZoomWindow(canvas, this.renderer, {
+      rectangle: (rectangle) => this.windowRectangle.set(rectangle),
+      done: () => {
+        document.removeEventListener('keydown', escape);
+        this.cancelWindow = undefined;
+        this.windowArmed.set(false);
+        this.attachGestures();
+        this.schedule();
+      },
+    });
+  }
+
+  /**
+   * Arms a measuring tool (§5.24), or starts it again: a click picks a point, at the object snap within the aperture
+   * when there is one, while a drag still pans and the wheel zooms. The frames ask the worker for the snaps of the cells
+   * they draw as vectors; Escape ends the tool, Enter closes an area, F3 turns the snaps off and on.
+   */
+  measure(kind: unknown): void {
+    const renderer = this.renderer;
+    const known = MEASURE_KINDS.find((k) => k === kind);
+    if (!renderer || known === undefined) return;
+    this.cancelWindow?.();
+    const tool = new MeasureTool(known);
+    tool.snapping = this.snapping();
+    this.tool = tool;
+    this.measureKind.set(known);
+    // The view gestures pick and hover for the tool (§5.29: one pointer path).
+    if (!this.measureKeys) {
+      const keys = (e: KeyboardEvent): void => this.measureKey(e);
+      this.measureKeys = keys;
+      document.addEventListener('keydown', keys);
+    }
+    this.updateMeasure();
+    this.schedule();
+  }
+
+  /** Ends the measuring tool, and lets go of the snaps it held. */
+  endMeasure(): void {
+    if (this.measureKeys) document.removeEventListener('keydown', this.measureKeys);
+    this.measureKeys = undefined;
+    cancelAnimationFrame(this.measureHandle);
+    this.measureHandle = 0;
+    this.tool = undefined;
+    this.snaps.clear();
+    this.measuredCells = [];
+    this.hoverCss = null;
+    this.measureKind.set(null);
+    this.overlay.set(null);
+    this.readout.set([]);
+    // The readout goes back to the cursor itself.
+    this.updateCoordinates();
+  }
+
+  /** Turns the object snaps on or off (F3). */
+  setSnapping(on: boolean): void {
+    this.snapping.set(on);
+    if (this.tool) this.tool.snapping = on;
+    this.updateMeasure();
+  }
+
+  /** Shows angles in gon, degrees or DMS (D10). */
+  setAngleUnit(unit: unknown): void {
+    const known = ANGLE_UNITS.find((u) => u.unit === unit);
+    if (known === undefined) return;
+    this.angleUnit.set(known.unit);
+    this.updateMeasure();
+  }
+
+  /** Shows the cursor in a second CRS (§5.25), by its EPSG code, or in none (`''`). */
+  setSecondCrs(code: unknown): void {
+    const known = secondCrsChoices(this.crs()).find((c) => c === code);
+    this.secondCrs.set(known ?? null);
+    this.updateCoordinates();
+  }
+
+  private scheduleCoordinates(): void {
+    if (this.coordinateHandle !== 0) return;
+    this.coordinateHandle = requestAnimationFrame(() => {
+      this.coordinateHandle = 0;
+      this.updateCoordinates();
+    });
+  }
+
+  /**
+   * The cursor's coordinates in the current view (§5.25): at the measuring tool's snap when it has one, so the readout
+   * shows what a click would pick. Paper space has no CRS. Crossing BD72 loads NGI's grid on first use.
+   */
+  private updateCoordinates(): void {
+    const renderer = this.renderer;
+    if (!renderer || this.coordinateCss === null) {
+      this.coordinates.set(null);
+      return;
+    }
+    const point = this.tool?.cursor?.point ?? worldAt(renderer.getView(), this.canvas().nativeElement, this.coordinateCss);
+    if (this.inPaper()) {
+      this.coordinates.set({ own: coordinateRows(null, point), second: null });
+      return;
+    }
+    const crs = this.crs();
+    const second = this.secondCrs();
+    if (second !== null && approximate(crs, second) && this.grid() === 'none') void this.loadGrid();
+    this.coordinates.set({ own: coordinateRows(crs, point), second: second === null ? null : secondCoordinates(crs, second, point) });
+  }
+
+  /** Loads NGI's grid once (D20): until it has, BD72's coordinates are approximate, and if it fails, they stay so. */
+  private async loadGrid(): Promise<void> {
+    this.grid.set('loading');
+    try {
+      const response = await fetch(`/grids/${BD72_GRID_FILE}`);
+      if (!response.ok) throw new Error(`HTTP ${response.status}`);
+      await loadBd72Grid(await response.arrayBuffer());
+      this.grid.set('loaded');
+    } catch (error) {
+      this.grid.set('failed');
+      console.warn('NGI grid not loaded; BD72 coordinates stay approximate:', error);
+    }
+    this.updateCoordinates();
+  }
+
+  /** What the snaps the page holds take, in bytes. */
+  snapBytes(): number {
+    return this.snaps.bytes;
+  }
+
+  private pick(world: Vec2): void {
+    // The click that ends a zoom window is no point.
+    if (!this.tool || !this.renderer || this.windowArmed()) return;
+    this.tool.pick(world, this.measureContext());
+    this.updateMeasure();
+  }
+
+  private measureKey(e: KeyboardEvent): void {
+    if (e.key === 'Escape') {
+      // Escape ends an armed zoom window first.
+      if (!this.windowArmed()) this.endMeasure();
+    } else if (e.key === 'Enter') {
+      if (this.tool?.finish()) this.updateMeasure();
+    } else if (e.key === 'F3') {
+      // F3 is the browser's Find otherwise.
+      e.preventDefault();
+      this.setSnapping(!this.snapping());
+    }
+  }
+
+  private measureContext(): MeasureContext {
+    const pixel = this.renderer?.getView().pixel ?? 0;
+    return { radius: SNAP_APERTURE * devicePixelRatio * pixel, snaps: this.snaps, drawn: this.measuredCells, hidden: this.hiddenLayers() };
+  }
+
+  /**
+   * After a frame (§5.24): the cells it drew as vectors in the measured layout are where the tool snaps; their snaps
+   * that are lacking are asked for, and those of the cells the view let go of go too.
+   */
+  private measureFrame(layout: OpenedLayout, drawn: readonly number[]): void {
+    this.measuredCells = drawn.map((cell) => layout.firstCell + cell);
+    this.snaps.retain((cell) => {
+      const target = this.viewOfCell(cell);
+      return target !== null && target.view.tiled.hasCell(target.local);
+    });
+    const wanted = this.snaps.ask(this.measuredCells);
+    if (wanted.length > 0) this.send({ type: 'snaps', cells: wanted });
+    this.updateMeasure();
+  }
+
+  private scheduleMeasure(): void {
+    if (this.measureHandle !== 0) return;
+    this.measureHandle = requestAnimationFrame(() => {
+      this.measureHandle = 0;
+      this.updateMeasure();
+    });
+  }
+
+  /** The cursor snapped in the current view, the overlay and the readout. */
+  private updateMeasure(): void {
+    const tool = this.tool;
+    const renderer = this.renderer;
+    if (!tool || !renderer) return;
+    const canvas = this.canvas().nativeElement;
+    const view = renderer.getView();
+    tool.hover(this.hoverCss === null ? null : worldAt(view, canvas, this.hoverCss), this.measureContext());
+    const css = (point: readonly [number, number]) => cssAt(view, canvas, point);
+    const outline = tool.outline();
+    const cursor = tool.cursor;
+    // The first point of an area closes it: its marker is an endpoint's.
+    const kind: SnapKind | null = cursor?.snap?.kind ?? (cursor?.closes ? 'endpoint' : null);
+    const at = cursor !== null && kind !== null ? css(cursor.point) : null;
+    this.overlay.set({
+      band: outline.points.map((point) => css(point).join(',')).join(' '),
+      closed: outline.closed,
+      points: tool.measurement.points.map(css),
+      marker: at !== null && kind !== null ? { x: at[0], y: at[1], d: SNAP_GLYPHS[kind], kind } : null,
+    });
+    const result = tool.result();
+    this.readout.set(result === null ? [] : measureReadout(result, this.angleUnit()).map((row) => ({ ...row, ...READOUT_NAMES[row.label] })));
+    // The coordinate readout shows the snapped point.
+    this.updateCoordinates();
+  }
+
+  private fit(box: readonly number[]): void {
+    const canvas = this.canvas().nativeElement;
+    if (this.renderer) this.setView(fitView(box, canvas.width, canvas.height));
+  }
+
+  private attachGestures(): void {
+    if (!this.renderer) return;
+    const canvas = this.canvas().nativeElement;
+    this.detachGestures = attachViewGestures(canvas, this.renderer, () => this.schedule(), {
+      minPixel: 2 ** -20,
+      maxPixel: 2 ** 32,
+      // A measuring tool's points and its cursor (§5.24); without a tool, a click picks nothing.
+      pick: (point) => {
+        if (!this.tool) return;
+        this.hoverCss = point.css;
+        this.pick(point.world);
+      },
+      hover: (point) => {
+        if (!this.tool) return;
+        this.hoverCss = point?.css ?? null;
+        this.scheduleMeasure();
+      },
+      // A held finger (§5.29): the loupe follows it, and so do the coordinates; the frame draws the loupe.
+      aim: (point) => {
+        this.aimCss = point?.css ?? null;
+        this.loupe.set(point === null ? null : loupeBox(point.css, [canvas.clientWidth, canvas.clientHeight]));
+        if (point !== null) {
+          this.coordinateCss = point.css;
+          this.scheduleCoordinates();
+          // The aim starts without a move: the tool's cursor, its snap and its band are at the finger from the start.
+          if (this.tool) {
+            this.hoverCss = point.css;
+            this.scheduleMeasure();
+          }
+        }
+        this.schedule();
+      },
+    });
+  }
+
+  /**
+   * Draws the loupe (§5.29): twice what is under the aiming finger, with a crosshair, and the snap's marker when a
+   * measuring tool has one. It copies the canvas in the frame that drew it, since WebGL keeps no drawing buffer.
+   */
+  private drawLoupe(): void {
+    const at = this.aimCss;
+    const loupe = this.loupeCanvas()?.nativeElement;
+    const renderer = this.renderer;
+    if (at === null || !loupe || !renderer) return;
+    const ratio = window.devicePixelRatio || 1;
+    const size = Math.round(LOUPE_SIZE * ratio);
+    if (loupe.width !== size || loupe.height !== size) {
+      loupe.width = size;
+      loupe.height = size;
+    }
+    const context = loupe.getContext('2d');
+    if (!context) return;
+    const source = this.canvas().nativeElement;
+    const half = (LOUPE_SIZE / LOUPE_ZOOM / 2) * ratio;
+    context.fillStyle = '#1e1e1e';
+    context.fillRect(0, 0, size, size);
+    context.imageSmoothingEnabled = false;
+    // A source square past the canvas's edge is clipped, and the loupe keeps its place: the rest stays background.
+    context.drawImage(source, at[0] * ratio - half, at[1] * ratio - half, 2 * half, 2 * half, 0, 0, size, size);
+    const centre = size / 2;
+    context.lineWidth = ratio;
+    context.strokeStyle = 'rgb(220 53 69 / 0.9)';
+    context.beginPath();
+    context.moveTo(centre, centre - 10 * ratio);
+    context.lineTo(centre, centre + 10 * ratio);
+    context.moveTo(centre - 10 * ratio, centre);
+    context.lineTo(centre + 10 * ratio, centre);
+    context.stroke();
+    const cursor = this.tool?.cursor;
+    const kind = cursor?.snap?.kind ?? null;
+    if (cursor && kind !== null) {
+      const css = cssAt(renderer.getView(), source, cursor.point);
+      context.save();
+      context.translate(centre + (css[0] - at[0]) * LOUPE_ZOOM * ratio, centre + (css[1] - at[1]) * LOUPE_ZOOM * ratio);
+      context.scale(ratio, ratio);
+      context.lineWidth = 2;
+      context.strokeStyle = '#ffd400';
+      context.stroke(new Path2D(SNAP_GLYPHS[kind]));
+      context.restore();
+    }
+  }
+
+  /**
+   * Changes a layer's state for this session (§5.21): one upload of the layer-state texture, and the next frame shows
+   * it, at any drawing size.
+   */
+  setLayer(index: number, change: LayerChange): void {
+    const layers = this.layers().map((layer, i) => (i === index ? { ...layer, ...change } : layer));
+    this.layers.set(layers);
+    this.renderer?.setLayers(layers);
+    this.schedule();
+  }
+
+  /** Draws the current view now, not at the next animation frame: the lab times it. */
+  frameNow(): FrameStats | null {
+    cancelAnimationFrame(this.frameHandle);
+    this.frameHandle = 0;
+    return this.drawFrame();
+  }
+
+  /** Resolves at the first frame that lacks nothing. */
+  whenComplete(): Promise<void> {
+    if (this.complete) return Promise.resolve();
+    return new Promise((resolve) => this.completeWaiters.push(resolve));
+  }
+
+  /** Times every frame on the GPU from now on, for the lab (§5.19); null where the browser times nothing. */
+  timeGpu(): GpuTimer | null {
+    if (!this.renderer) return null;
+    this.gpuTimer ??= new GpuTimer(this.renderer.gl);
+    return this.gpuTimer.available ? this.gpuTimer : null;
+  }
+
+  /** The page's time on uploads since the last call, in milliseconds: the lab sets it beside each frame. */
+  takeBusyMs(): number {
+    const ms = this.busyMs;
+    this.busyMs = 0;
+    return ms;
+  }
+
+  /** Where the viewer stands: for a bench whose wait ran out. */
+  diagnose(): Record<string, unknown> {
+    return {
+      state: this.state(),
+      error: this.error(),
+      complete: this.complete,
+      wanted: this.wanted.slice(0, 300),
+      batches: this.metrics.batches.length,
+      rasters: this.metrics.rasters.loaded,
+      failures: this.metrics.failures,
+      frameScheduled: this.frameHandle !== 0,
+    };
+  }
+
+  /** The open layout's index, once the worker has opened the drawing. */
+  index(): ViewIndex | null {
+    return (this.paper ?? this.model)?.tiled.index ?? null;
+  }
+
+  /** The open paper layout's viewports that show model space, once the worker has read them (§5.23). */
+  viewports(): readonly ViewportView[] | null {
+    return this.paper?.viewports ?? null;
+  }
+
+  /** What the renderer holds on the GPU, in bytes. */
+  gpuBytes(): number {
+    return this.renderer?.info().gpuBytes ?? 0;
+  }
+
+  /** What the page holds: the cells' vertex data and the rasters, in bytes. */
+  held(): { vertexBytes: number; rasterBytes: number } {
+    const views = [this.model, this.paper].filter((view) => view !== undefined);
+    return {
+      vertexBytes: views.reduce((sum, view) => sum + view.tiled.vertexBytes, 0),
+      rasterBytes: views.reduce((sum, view) => sum + view.tiled.rasterBytes, 0),
+    };
+  }
+
+  /** The layout's view a cell of the worker's list belongs to, while it is open, and the cell's number in it. */
+  private viewOfCell(cell: number): { view: LayoutView; local: number } | null {
+    for (const view of [this.model, this.paper]) {
+      if (view === undefined) continue;
+      const local = cell - view.layout.firstCell;
+      if (local >= 0 && local < view.layout.cells.length) return { view, local };
+    }
+    return null;
+  }
+
+  /** The layout's view a raster (`owner/cellKey`) belongs to, while it is open, and the raster's `cellKey`. */
+  private viewOfRaster(key: string): { view: LayoutView; local: string } | null {
+    const slash = key.indexOf('/');
+    const owner = key.slice(0, slash);
+    const view = [this.model, this.paper].find((v) => v?.layout.owner === owner);
+    return view === undefined ? null : { view, local: key.slice(slash + 1) };
+  }
+
+  private receive(message: ViewResponse): void {
+    switch (message.type) {
+      case 'progress':
+        this.progress.set({ done: message.done, total: message.total });
+        return;
+      case 'opened': {
+        this.metrics.openedMs = Math.round(performance.now() - this.started);
+        this.metrics.open = message.stats;
+        this.name.set(message.name);
+        this.crs.set(message.crs);
+        this.secondCrs.set(secondCrsChoices(message.crs)[0] ?? null);
+        this.atlas = { pixels: new Uint8Array(ATLAS_SIZE * ATLAS_SIZE), version: 0, capPx: message.capPx };
+        const renderer = new Renderer(this.canvas().nativeElement, this.atlas, { pointSize: this.pointSize });
+        renderer.setLinetypes({ data: message.linetypes });
+        renderer.setPointSymbol(message.pointSymbol);
+        renderer.setLayers(message.layers);
+        this.layers.set(message.layers);
+        this.layouts.set(message.layouts);
+        // The worker always gives model space's tab, first.
+        const model = message.layouts[0];
+        this.activeLayout.set(0);
+        this.renderer = renderer;
+        this.model = { layout: model, tiled: new TiledView(viewIndexOf(model.cells, model.rasters), renderer, VIEW_BUDGETS, `${model.owner}/`) };
+        this.attachGestures();
+        // While a tool measures, a double click is two picks.
+        const canvas = this.canvas().nativeElement;
+        canvas.addEventListener('dblclick', () => {
+          if (this.tool === undefined) this.zoomExtents();
+        });
+        // The coordinate readout follows the cursor (§5.25).
+        canvas.addEventListener('pointermove', (e) => {
+          const rect = canvas.getBoundingClientRect();
+          this.coordinateCss = [e.clientX - rect.left, e.clientY - rect.top];
+          this.scheduleCoordinates();
+        });
+        canvas.addEventListener('pointerleave', () => {
+          this.coordinateCss = null;
+          this.scheduleCoordinates();
+        });
+        this.progress.set(null);
+        this.state.set('ready');
+        this.zoomExtents();
+        return;
+      }
+      case 'atlas':
+        if (this.atlas) {
+          this.atlas.pixels.set(message.pixels);
+          this.atlas.version = message.version;
+        }
+        return;
+      case 'cells': {
+        this.failuresInARow = 0;
+        this.throttledInARow = 0;
+        this.metrics.batches.push(message.stats);
+        // Uploaded a frame's worth at a time (§5.19), not all at once.
+        for (const { cell, tiles } of message.cells) {
+          this.uploads.push({ cell, tiles }, tiles.reduce((bytes, tile) => bytes + tileBytes(tile), 0));
+          this.queuedCells.add(cell);
+        }
+        this.schedule();
+        return;
+      }
+      case 'raster': {
+        this.failuresInARow = 0;
+        this.throttledInARow = 0;
+        const at = performance.now();
+        // A raster of a layout closed meanwhile is not kept.
+        const target = this.viewOfRaster(message.key);
+        if (target !== null) {
+          const key = target.view.tiled.rasterKey(target.local);
+          this.renderer!.setRaster(key, message.image, message.layer);
+          target.view.tiled.rasterLoaded(target.local, this.renderer!.rasterBytesOf(key));
+        }
+        message.image.close();
+        message.layer.close();
+        const uploadMs = performance.now() - at;
+        this.busyMs += uploadMs;
+        this.metrics.rasters.loaded++;
+        if (message.cached) this.metrics.rasters.cached++;
+        this.metrics.rasters.ms.push(message.ms);
+        this.metrics.rasters.uploadMs.push(Math.round(uploadMs * 10) / 10);
+        this.schedule();
+        return;
+      }
+      case 'viewports':
+        if (this.paper?.layout.owner === message.owner) {
+          this.paper.viewports = message.viewports;
+          this.schedule();
+        }
+        return;
+      case 'snaps':
+        this.metrics.snaps.ms.push(message.ms);
+        // The snaps of a tool ended meanwhile are not kept.
+        if (this.tool === undefined) return;
+        for (const { cell, snaps } of message.cells) this.snaps.add(cell, snaps);
+        this.metrics.snaps.cells += message.cells.length;
+        this.updateMeasure();
+        return;
+      case 'failed': {
+        this.metrics.failures.push(message.message);
+        // A refusal for too many requests is waited out, never given up on; another failure counts while in a row.
+        const inARow = message.throttled ? ++this.throttledInARow : ++this.failuresInARow;
+        if (message.fatal || (!message.throttled && inARow > MAX_RETRIES)) {
+          this.error.set(message.message);
+          this.state.set('failed');
+          return;
+        }
+        // Ask for the whole list again after a pause, longer at each failure in a row, at most 16 s.
+        this.wanted = '';
+        setTimeout(() => {
+          // The open layout's viewports are asked for again too, if they had not come.
+          if (this.paper !== undefined && this.paper.viewports === null) this.paper.asked = false;
+          // So are the snaps that had not come.
+          this.snaps.failed();
+          this.schedule();
+        }, Math.min(16_000, 500 * 2 ** (inARow - 1)));
+        return;
+      }
+    }
+  }
+
+  private send(request: ViewRequest): void {
+    this.worker?.postMessage(request);
+  }
+
+  private resize(): void {
+    const canvas = this.canvas().nativeElement;
+    canvas.width = Math.max(1, Math.round(canvas.clientWidth * devicePixelRatio));
+    canvas.height = Math.max(1, Math.round(canvas.clientHeight * devicePixelRatio));
+  }
+
+  private schedule(): void {
+    if (this.frameHandle !== 0) return;
+    this.frameHandle = requestAnimationFrame(() => {
+      this.frameHandle = 0;
+      this.drawFrame();
+    });
+  }
+
+  private drawFrame(): FrameStats | null {
+    const renderer = this.renderer;
+    const model = this.model;
+    if (!renderer || !model) return null;
+    // This frame's share of the cells that arrived: the GPU process copies it before the next frame (§5.19).
+    if (this.uploads.length > 0) {
+      const at = performance.now();
+      for (const { cell, tiles } of this.uploads.take()) {
+        this.queuedCells.delete(cell);
+        // A cell of a layout closed meanwhile is not kept.
+        const target = this.viewOfCell(cell);
+        if (target === null) continue;
+        const key = target.view.tiled.setKey(target.local);
+        renderer.setTileSet(key, tiles);
+        target.view.tiled.cellLoaded(target.local, renderer.tileSetBytes(key));
+      }
+      const uploadMs = performance.now() - at;
+      this.busyMs += uploadMs;
+      this.metrics.uploadMs.push(Math.round(uploadMs * 10) / 10);
+    }
+    const { width, height } = this.canvas().nativeElement;
+    const view = renderer.getView();
+    // What the frame lacks, in the worker's names: the cells by their number in its list, the rasters by owner.
+    const lacking = { cells: [] as number[], rasters: [] as string[] };
+    const lack = (of: LayoutView, frame: { missingCells: number[]; missingRasters: string[] }) => {
+      for (const cell of frame.missingCells) lacking.cells.push(of.layout.firstCell + cell);
+      for (const key of frame.missingRasters) lacking.rasters.push(`${of.layout.owner}/${key}`);
+    };
+    let stats: FrameStats;
+    this.gpuTimer?.begin();
+    const paper = this.paper;
+    // The cells the open layout draws as vectors: where a measuring tool snaps (§5.24).
+    let drawn: number[];
+    if (paper === undefined) {
+      const frameOf = model.tiled.frame(planView(model.tiled.index, { ...view, width, height }, this.margin));
+      stats = renderer.renderTiles(frameOf.frame);
+      lack(model, frameOf);
+      drawn = frameOf.drawnCells;
+    } else {
+      ({ stats, drawn } = this.drawPaper(renderer, model, paper, view, width, height, lack));
+    }
+    this.gpuTimer?.end();
+    if (this.tool) this.measureFrame((paper ?? model).layout, drawn);
+    // A still cursor is over another point once the view moved.
+    else if (this.coordinateCss !== null) this.updateCoordinates();
+    // In the frame that drew the canvas, after the tool's snap (§5.29).
+    if (this.aimCss !== null) this.drawLoupe();
+    // A cell waiting to be uploaded has arrived: it is not asked for again.
+    const missingCells = lacking.cells.filter((cell) => !this.queuedCells.has(cell));
+    const missingRasters = lacking.rasters;
+    // The worker's list is replaced only when it changes: a pan within the same tiles asks for nothing new.
+    const wanted = `${missingCells.join(',')}|${missingRasters.join(',')}`;
+    if (wanted !== this.wanted) {
+      this.wanted = wanted;
+      this.send({ type: 'want', cells: missingCells, rasters: missingRasters });
+    }
+    this.complete = lacking.cells.length === 0 && missingRasters.length === 0 && (paper === undefined || paper.viewports !== null);
+    // What is still queued goes up in the frames that follow.
+    if (this.uploads.length > 0) this.schedule();
+    if (this.complete) {
+      this.metrics.firstCompleteMs ??= Math.round(performance.now() - this.started);
+      for (const resolve of this.completeWaiters.splice(0)) resolve();
+    }
+    return stats;
+  }
+
+  /**
+   * A paper layout's frame (§5.23): model space through each viewport, in its rectangle and with its own frozen layers,
+   * planned together so none lets go of what another draws; then paper space over them, as AutoCAD draws it.
+   */
+  private drawPaper(
+    renderer: Renderer,
+    model: LayoutView,
+    paper: PaperView,
+    view: View,
+    width: number,
+    height: number,
+    lack: (of: LayoutView, frame: { missingCells: number[]; missingRasters: string[] }) => void,
+  ): { stats: FrameStats; drawn: number[] } {
+    if (paper.viewports === null && !paper.asked) {
+      paper.asked = true;
+      this.send({ type: 'viewports', owner: paper.layout.owner });
+    }
+    const stats = noStats();
+    renderer.clearFrame();
+    // Paper space's own lacks first: it is few cells, and it shows where the viewports are. It is drawn last.
+    const own = paper.tiled.frame(planView(paper.tiled.index, { ...view, width, height }, this.margin));
+    lack(paper, own);
+    const passes = (paper.viewports ?? []).flatMap((viewport) => {
+      const pass = viewportPass(viewport, view, width, height);
+      return pass === null ? [] : [{ viewport, ...pass }];
+    });
+    const frames = model.tiled.frames(passes.map(({ plan }) => planView(model.tiled.index, plan, this.margin)));
+    // A viewport that freezes layers (VPFREEZE) draws under its own layer state, one upload; the next goes back.
+    let layersChanged = false;
+    passes.forEach(({ viewport, pass }, i) => {
+      const frozen = viewport.frozenLayers;
+      if (frozen.length > 0 || layersChanged) {
+        renderer.setLayers(frozen.length === 0 ? this.layers() : this.layers().map((layer) => (frozen.includes(layer.name) ? { ...layer, frozen: true } : layer)));
+        layersChanged = frozen.length > 0;
+      }
+      addStats(stats, renderer.renderTiles(frames[i].frame, pass));
+      lack(model, frames[i]);
+    });
+    if (layersChanged) renderer.setLayers(this.layers());
+    addStats(stats, renderer.renderTiles(own.frame, { view, scissor: [0, 0, width, height] }));
+    // A paper tab measures paper space (§5.24).
+    return { stats, drawn: own.drawnCells };
+  }
+}

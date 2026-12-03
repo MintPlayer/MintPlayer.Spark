@@ -1,9 +1,10 @@
-import { arcBounds, bulgeToArc, ccwSweep, distance, type Entity, type Tables, type Vec2 } from '@mintplayer/mercator-core';
+import type { CadDocument, Entity } from '@mintplayer/mercator-cad';
 import { ByteBuilder, FloatBuilder, IndexBuilder } from './buffers';
-import { resolveColor } from './colors';
-import { triangulateHatch } from './hatch';
-import { LinetypeTable } from './linetypes';
-import { layoutText, type GlyphSource } from './text';
+import { BoundsSink, DrawContext, drawEntity, type DrawOptions, type DrawSink, type DrawStyle, type FillPattern, type LayerMode, type Vec2 } from './draw';
+import { triangulateFill } from './hatch';
+import { layerIndexBits, layerStatesOf, type LayerState } from './layers';
+import type { LinetypeTable } from './linetypes';
+import { pointSymbolOf, type PointSymbol } from './points';
 
 /**
  * The side of a tile in metres (D10). Vertex data is Float32 relative to its tile's origin; at 512 m a Float32 is exact
@@ -11,7 +12,14 @@ import { layoutText, type GlyphSource } from './text';
  */
 export const TILE_SIZE = 512;
 
-/** Floats per instance of each pass, and the byte attributes that go with them (RGB plus a linetype or style byte). */
+/**
+ * Bytes per primitive, beside its floats (PRD §5.21): its colour (RGB plus a linetype or style byte), then its layers:
+ * its own layer's index in 15 bits with the ByLayer flag in the 16th, then its top-level layer's index, little-endian.
+ * {@link NO_LAYER} for none.
+ */
+export const PRIMITIVE_BYTES = 8;
+
+/** Floats per instance of each pass, and the byte attributes that go with them ({@link PRIMITIVE_BYTES}). */
 export const SEGMENT_FLOATS = 5; // ax, ay, bx, by, distance along the line at a
 export const ARC_FLOATS = 6; // cx, cy, radius, start angle, signed sweep, distance at the start
 export const POINT_FLOATS = 2; // x, y
@@ -74,15 +82,30 @@ export interface Scene {
   bounds: [number, number, number, number];
   stats: SceneStats;
   linetypes: LinetypeTable;
+  /** How the drawing shows its points (`$PDMODE`). */
+  pointSymbol: PointSymbol;
+  /** The drawing's layers as it has them, by the index primitives carry (§5.21). */
+  layers: LayerState[];
 }
 
-export interface SceneOptions {
-  tables?: Tables;
-  background?: 'dark' | 'light';
-  glyphs: GlyphSource;
-  /** Hatch pattern spacing in metres per unit of a hatch's scale. */
-  hatchSpacing?: number;
+export interface SceneOptions extends DrawOptions {
+  /**
+   * What a primitive's colour bytes hold: its colour (the default), or its layer for a raster's layer image (D33, PRD
+   * §5.16): the layer's index in the draw context, low byte then high, and 255 for a colour the layer sets or 128 for
+   * one of its own. Black is no layer. The renderer draws such a scene with `layerPass`.
+   */
+  colours?: 'rgb' | 'layer';
+  /**
+   * Which layers to draw, by the drawing's own state (§5.21): the shown ones by default. `hidden-first` draws all of them,
+   * the hidden ones first in each pass, so in a raster a shown layer always wins the pixel over a hidden one.
+   */
+  layers?: LayerMode | 'hidden-first';
 }
+
+/** The third byte of a layer image's pixel: the primitive's colour is its layer's. */
+export const LAYER_BY_LAYER = 255;
+/** The third byte of a layer image's pixel: the primitive has a colour of its own. */
+export const LAYER_OWN_COLOUR = 128;
 
 class TileBuilder {
   readonly segments = new FloatBuilder();
@@ -102,12 +125,34 @@ class TileBuilder {
   maxX = -Infinity;
   maxY = -Infinity;
   maxTextHeight = 0;
+  /** Where the shown layers' arcs start (`hidden-first`): the radius sort keeps them after the hidden ones. */
+  shownArcsFrom = 0;
 
   constructor(
     readonly key: string,
     readonly ox: number,
     readonly oy: number,
+    private readonly context: DrawContext,
+    private readonly layers: boolean,
   ) {}
+
+  // A primitive's bytes (PRIMITIVE_BYTES): its colour, or its layer (SceneOptions.colours), then the pass's own byte;
+  // then its layers.
+  private colour(bytes: ByteBuilder, style: DrawStyle, fourth: number): void {
+    if (this.layers) {
+      // The layer that decides the pixel: the top-level one when the drawing has it frozen, which hides the block's
+      // whole content (§5.21).
+      const top = this.context.layers[style.top] ?? null;
+      const decides = style.top !== style.layer && this.context.frozen(top);
+      const index = decides ? style.top : style.layer;
+      bytes.push4(index & 0xff, (index >> 8) & 0xff, style.byLayer && !decides ? LAYER_BY_LAYER : LAYER_OWN_COLOUR, fourth);
+    } else {
+      bytes.push4(style.rgb[0], style.rgb[1], style.rgb[2], fourth);
+    }
+    const own = layerIndexBits(style.layer);
+    const top = layerIndexBits(style.top);
+    bytes.push4(own & 0xff, (own >> 8) | (style.byLayer ? 0x80 : 0), top & 0xff, top >> 8);
+  }
 
   extend(x0: number, y0: number, x1: number, y1: number): void {
     this.minX = Math.min(this.minX, x0);
@@ -116,24 +161,55 @@ class TileBuilder {
     this.maxY = Math.max(this.maxY, y1);
   }
 
-  segment(a: Vec2, b: Vec2, dist: number, rgb: [number, number, number], lt: number): void {
+  segment(a: Vec2, b: Vec2, dist: number, style: DrawStyle): void {
     this.segments.push(a[0] - this.ox, a[1] - this.oy, b[0] - this.ox, b[1] - this.oy, dist);
-    this.segmentBytes.push4(rgb[0], rgb[1], rgb[2], lt);
+    this.colour(this.segmentBytes, style, style.linetype);
     this.extend(Math.min(a[0], b[0]), Math.min(a[1], b[1]), Math.max(a[0], b[0]), Math.max(a[1], b[1]));
   }
 
-  arc(center: Vec2, radius: number, start: number, sweep: number, dist: number, rgb: [number, number, number], lt: number): void {
+  arc(center: Vec2, radius: number, start: number, sweep: number, dist: number, style: DrawStyle): void {
     this.arcs.push(center[0] - this.ox, center[1] - this.oy, radius, start, sweep, dist);
-    this.arcBytes.push4(rgb[0], rgb[1], rgb[2], lt);
-    const s = sweep >= 0 ? start : start + sweep;
-    const [min, max] = Math.abs(sweep) >= 2 * Math.PI - 1e-9
-      ? [[center[0] - radius, center[1] - radius], [center[0] + radius, center[1] + radius]]
-      : arcBounds({ center, radius, start: s, end: s + Math.abs(sweep) });
-    this.extend(min[0], min[1], max[0], max[1]);
+    this.colour(this.arcBytes, style, style.linetype);
+    const box = new BoundsSink();
+    box.arc(center, radius, start, sweep);
+    this.extend(box.minX, box.minY, box.maxX, box.maxY);
+  }
+
+  point(at: Vec2, style: DrawStyle): void {
+    this.points.push(at[0] - this.ox, at[1] - this.oy);
+    this.colour(this.pointBytes, style, 0);
+    this.extend(at[0], at[1], at[0], at[1]);
+  }
+
+  glyph(at: Vec2, height: number, rotation: number, width: number, index: number, style: DrawStyle): void {
+    this.glyphs.push(at[0] - this.ox, at[1] - this.oy, height, rotation, width, index);
+    this.colour(this.glyphBytes, style, 0);
+    const reach = height * 1.5 * Math.max(1, width);
+    this.extend(at[0] - reach, at[1] - reach, at[0] + reach, at[1] + reach);
+    this.maxTextHeight = Math.max(this.maxTextHeight, height);
+  }
+
+  fill(loops: number[][], style: DrawStyle, pattern: FillPattern | null, hatchSpacing: number): void {
+    const { coords, triangles } = triangulateFill(loops, [this.ox, this.oy]);
+    const base = this.hatchVertices.length / HATCH_FLOATS;
+    const angle = pattern?.angle ?? 0;
+    const spacing = pattern ? pattern.spacing || hatchSpacing : 0;
+    // The pattern's phase at the tile origin, in Float64, so pattern lines meet across tiles (the shader adds the
+    // Float32 offset within the tile).
+    const nx = -Math.sin(angle);
+    const ny = Math.cos(angle);
+    const phase = spacing ? (((this.ox * nx + this.oy * ny) / spacing) % 1 + 1) % 1 : 0;
+    for (let i = 0; i < coords.length; i += 2) {
+      this.hatchVertices.push(coords[i], coords[i + 1], angle, phase);
+      this.colour(this.hatchBytes, style, spacing ? 1 : 0);
+      this.hatchSpacing.push(spacing);
+      this.extend(coords[i] + this.ox, coords[i + 1] + this.oy, coords[i] + this.ox, coords[i + 1] + this.oy);
+    }
+    for (const t of triangles) this.hatchIndices.push(base + t);
   }
 
   finish(stats: SceneStats): Tile {
-    const { arcs, arcBytes, arcClasses } = sortArcs(this.arcs.finish(), this.arcBytes.finish());
+    const { arcs, arcBytes, arcClasses } = sortArcs(this.arcs.finish(), this.arcBytes.finish(), this.shownArcsFrom);
     const tile: Tile = {
       key: this.key,
       ox: this.ox,
@@ -159,28 +235,39 @@ class TileBuilder {
     stats.points += tile.points.length / POINT_FLOATS;
     stats.glyphs += tile.glyphs.length / GLYPH_FLOATS;
     stats.hatchTriangles += tile.hatchIndices.length / 3;
-    for (const array of [tile.segments, tile.segmentBytes, tile.arcs, tile.arcBytes, tile.points, tile.pointBytes, tile.glyphs, tile.glyphBytes, tile.hatchVertices, tile.hatchBytes, tile.hatchSpacing, tile.hatchIndices]) {
-      stats.bytes += array.byteLength;
-    }
+    stats.bytes += tileBytes(tile);
     return tile;
   }
 }
 
-/** Reorders a tile's arc instances by radius and finds where each radius class starts. */
-function sortArcs(arcs: Float32Array, bytes: Uint8Array): { arcs: Float32Array; arcBytes: Uint8Array; arcClasses: ArcClass[] } {
+/** A tile's vertex data in bytes: what uploading it hands the GPU. */
+export function tileBytes(tile: Tile): number {
+  let bytes = 0;
+  for (const array of [tile.segments, tile.segmentBytes, tile.arcs, tile.arcBytes, tile.points, tile.pointBytes, tile.glyphs, tile.glyphBytes, tile.hatchVertices, tile.hatchBytes, tile.hatchSpacing, tile.hatchIndices]) {
+    bytes += array.byteLength;
+  }
+  return bytes;
+}
+
+/**
+ * Reorders a tile's arc instances by radius and finds where each radius class starts. The arcs from `shownFrom` on stay
+ * after the ones before it, which are the hidden layers' in a raster's scene (§5.21): their classes follow.
+ */
+function sortArcs(arcs: Float32Array, bytes: Uint8Array, shownFrom = 0): { arcs: Float32Array; arcBytes: Uint8Array; arcClasses: ArcClass[] } {
   const n = arcs.length / ARC_FLOATS;
   if (!n) return { arcs, arcBytes: bytes, arcClasses: [] };
-  const order = Array.from({ length: n }, (_, i) => i).sort((a, b) => arcs[a * ARC_FLOATS + 2] - arcs[b * ARC_FLOATS + 2]);
+  const phase = (i: number): number => (i < shownFrom ? 0 : 1);
+  const order = Array.from({ length: n }, (_, i) => i).sort((a, b) => phase(a) - phase(b) || arcs[a * ARC_FLOATS + 2] - arcs[b * ARC_FLOATS + 2]);
   const sorted = new Float32Array(arcs.length);
   const sortedBytes = new Uint8Array(bytes.length);
   const classes: ArcClass[] = [];
   const classOf = (r: number): number => Math.max(0, Math.ceil(Math.log2(r / ARC_CLASS_BASE)));
   order.forEach((from, to) => {
     sorted.set(arcs.subarray(from * ARC_FLOATS, (from + 1) * ARC_FLOATS), to * ARC_FLOATS);
-    sortedBytes.set(bytes.subarray(from * 4, from * 4 + 4), to * 4);
+    sortedBytes.set(bytes.subarray(from * PRIMITIVE_BYTES, (from + 1) * PRIMITIVE_BYTES), to * PRIMITIVE_BYTES);
     const r = arcs[from * ARC_FLOATS + 2];
     const last = classes[classes.length - 1];
-    if (last && classOf(last.maxRadius) === classOf(r)) {
+    if (last && classOf(last.maxRadius) === classOf(r) && phase(order[last.start]) === phase(from)) {
       last.count++;
       last.maxRadius = r;
     } else {
@@ -191,12 +278,13 @@ function sortArcs(arcs: Float32Array, bytes: Uint8Array): { arcs: Float32Array; 
 }
 
 /**
- * Turns a drawing into tiles of GPU-ready vertex data (S1). An entity goes to the tile of its first point and may reach
- * beyond it; the tile's bounds grow to match, so culling stays correct.
+ * Turns a drawing into tiles of GPU-ready vertex data (S1), through the same drawing as boxes and snapping (`draw.ts`).
+ * Each primitive goes to the tile of its anchor (a segment's start, an arc's centre, a glyph's origin, a fill's first
+ * vertex) and may reach beyond it; the tile's bounds grow to match, so culling stays correct. `entities` defaults to the
+ * model space's.
  */
-export function buildScene(entities: Iterable<Entity>, options: SceneOptions): Scene {
-  const linetypes = new LinetypeTable(options.tables?.linetypes);
-  const background = options.background ?? 'dark';
+export function buildScene(document: CadDocument, options: SceneOptions, entities?: Iterable<Entity>): Scene {
+  const context = new DrawContext(document, options);
   const tiles = new Map<string, TileBuilder>();
   const stats: SceneStats = { entities: 0, tiles: 0, segments: 0, arcs: 0, points: 0, glyphs: 0, hatchTriangles: 0, bytes: 0 };
   const tileFor = (x: number, y: number): TileBuilder => {
@@ -204,97 +292,30 @@ export function buildScene(entities: Iterable<Entity>, options: SceneOptions): S
     const ty = Math.floor(y / TILE_SIZE);
     const key = `${tx},${ty}`;
     let tile = tiles.get(key);
-    if (!tile) tiles.set(key, (tile = new TileBuilder(key, tx * TILE_SIZE, ty * TILE_SIZE)));
+    if (!tile) tiles.set(key, (tile = new TileBuilder(key, tx * TILE_SIZE, ty * TILE_SIZE, context, options.colours === 'layer')));
     return tile;
   };
-
-  for (const entity of entities) {
-    stats.entities++;
-    const rgb = resolveColor(entity, options.tables, background);
-    const lt = linetypes.index(entity.linetype && entity.linetype !== 'ByLayer' ? entity.linetype : options.tables?.layers[entity.layer]?.linetype);
-    switch (entity.type) {
-      case 'line': {
-        const a: Vec2 = [entity.a[0], entity.a[1]];
-        tileFor(a[0], a[1]).segment(a, [entity.b[0], entity.b[1]], 0, rgb, lt);
-        break;
-      }
-      case 'polyline': {
-        if (entity.vertices.length === 0) break;
-        const tile = tileFor(entity.vertices[0][0], entity.vertices[0][1]);
-        const n = entity.vertices.length;
-        let dist = 0;
-        for (let i = 0; i < (entity.closed ? n : n - 1); i++) {
-          const v = entity.vertices[i];
-          const w = entity.vertices[(i + 1) % n];
-          const a: Vec2 = [v[0], v[1]];
-          const b: Vec2 = [w[0], w[1]];
-          const arc = bulgeToArc(a, b, v[2]);
-          if (arc) {
-            const sweep = ccwSweep(arc.start, arc.end);
-            // A clockwise segment runs from the arc's end back to its start (DirectedArc).
-            tile.arc(arc.center, arc.radius, arc.ccw ? arc.start : arc.end, arc.ccw ? sweep : -sweep, dist, rgb, lt);
-            dist += arc.radius * sweep;
-          } else {
-            tile.segment(a, b, dist, rgb, lt);
-            dist += distance(a, b);
-          }
-        }
-        break;
-      }
-      case 'arc':
-        tileFor(entity.center[0], entity.center[1]).arc([entity.center[0], entity.center[1]], entity.radius, entity.start, ccwSweep(entity.start, entity.end), 0, rgb, lt);
-        break;
-      case 'circle':
-        tileFor(entity.center[0], entity.center[1]).arc([entity.center[0], entity.center[1]], entity.radius, 0, 2 * Math.PI, 0, rgb, lt);
-        break;
-      case 'point': {
-        const tile = tileFor(entity.at[0], entity.at[1]);
-        tile.points.push(entity.at[0] - tile.ox, entity.at[1] - tile.oy);
-        tile.pointBytes.push4(rgb[0], rgb[1], rgb[2], 0);
-        tile.extend(entity.at[0], entity.at[1], entity.at[0], entity.at[1]);
-        break;
-      }
-      case 'text': {
-        const tile = tileFor(entity.at[0], entity.at[1]);
-        const rotation = entity.rotation ?? 0;
-        const cos = Math.cos(rotation);
-        const sin = Math.sin(rotation);
-        const width = entity.widthFactor ?? 1;
-        let reach = 0;
-        for (const g of layoutText(entity, options.glyphs)) {
-          const x = entity.at[0] + g.dx * cos - g.dy * sin;
-          const y = entity.at[1] + g.dx * sin + g.dy * cos;
-          tile.glyphs.push(x - tile.ox, y - tile.oy, entity.height, rotation, width, g.index);
-          tile.glyphBytes.push4(rgb[0], rgb[1], rgb[2], 0);
-          reach = Math.max(reach, Math.hypot(g.dx, g.dy) + entity.height * 1.5);
-        }
-        tile.extend(entity.at[0] - reach, entity.at[1] - reach, entity.at[0] + reach, entity.at[1] + reach);
-        tile.maxTextHeight = Math.max(tile.maxTextHeight, entity.height);
-        break;
-      }
-      case 'hatch': {
-        if (!entity.loops.length || !entity.loops[0].length) break;
-        const tile = tileFor(entity.loops[0][0][0], entity.loops[0][0][1]);
-        const { coords, triangles } = triangulateHatch(entity.loops, [tile.ox, tile.oy]);
-        const base = tile.hatchVertices.length / HATCH_FLOATS;
-        const angle = (entity.angle ?? 0) + Math.PI / 4;
-        const spacing = entity.solid ? 0 : (entity.scale ?? 1) * (options.hatchSpacing ?? 0.125);
-        // The pattern's phase at the tile origin, in Float64, so pattern lines meet across tiles (the shader adds the
-        // Float32 offset within the tile).
-        const nx = -Math.sin(angle);
-        const ny = Math.cos(angle);
-        const phase = spacing ? (((tile.ox * nx + tile.oy * ny) / spacing) % 1 + 1) % 1 : 0;
-        for (let i = 0; i < coords.length; i += 2) {
-          tile.hatchVertices.push(coords[i], coords[i + 1], angle, phase);
-          tile.hatchBytes.push4(rgb[0], rgb[1], rgb[2], entity.solid ? 0 : 1);
-          tile.hatchSpacing.push(spacing);
-          tile.extend(coords[i] + tile.ox, coords[i + 1] + tile.oy, coords[i] + tile.ox, coords[i + 1] + tile.oy);
-        }
-        for (const t of triangles) tile.hatchIndices.push(base + t);
-        break;
-      }
-      case 'unknown':
-        break;
+  const hatchSpacing = options.hatchSpacing ?? 0.125;
+  const sink: DrawSink = {
+    segment: (a, b, dist, style) => tileFor(a[0], a[1]).segment(a, b, dist, style),
+    arc: (center, radius, start, sweep, dist, style) => tileFor(center[0], center[1]).arc(center, radius, start, sweep, dist, style),
+    point: (at, style) => tileFor(at[0], at[1]).point(at, style),
+    glyph: (at, height, rotation, width, index, style) => tileFor(at[0], at[1]).glyph(at, height, rotation, width, index, style),
+    fill: (loops, style, pattern) => {
+      if (loops.length && loops[0].length >= 6) tileFor(loops[0][0], loops[0][1]).fill(loops, style, pattern, hatchSpacing);
+    },
+  };
+  const list = entities ?? document.modelSpace()?.entities ?? [];
+  if (options.layers === 'hidden-first') {
+    const all = [...list];
+    for (const entity of all) drawEntity(entity, sink, context, 'hidden');
+    for (const tile of tiles.values()) tile.shownArcsFrom = tile.arcs.length / ARC_FLOATS;
+    for (const entity of all) drawEntity(entity, sink, context, 'shown');
+    stats.entities = all.length;
+  } else {
+    for (const entity of list) {
+      stats.entities++;
+      drawEntity(entity, sink, context, options.layers);
     }
   }
 
@@ -307,5 +328,12 @@ export function buildScene(entities: Iterable<Entity>, options: SceneOptions): S
     bounds[2] = Math.max(bounds[2], t.bounds[2]);
     bounds[3] = Math.max(bounds[3], t.bounds[3]);
   }
-  return { tiles: built, bounds, stats, linetypes };
+  return {
+    tiles: built,
+    bounds,
+    stats,
+    linetypes: context.linetypes,
+    pointSymbol: pointSymbolOf(document.header.pointDisplayMode),
+    layers: layerStatesOf(context),
+  };
 }

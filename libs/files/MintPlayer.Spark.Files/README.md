@@ -60,4 +60,24 @@ How it works:
   its nearest larger variant), and the name or a thumbnail in a grid. Without it, the form shows "File attributes are not
   enabled in this app." where the attribute would be.
 
-The full guide is `docs/guide-file-attributes.md` in the repository.
+## Upload sessions
+
+For an upload too large for one request, such as a drawing of thousands of parts, opt in apart from `AddFiles` (which
+it does not need):
+
+```csharp
+spark.AddUploadSessions(sessions => sessions.AddHandler<DrawingUploadHandler>());
+```
+
+- **Your handler stores the parts.** An `ISparkUploadSessionHandler` names its `Kind`, and is called on the open, for each
+  part of a batch as it streams, at the end of each batch (`FlushAsync`), on the commit and on the abort. The library keeps
+  only the session: its user, kind and target, and the handler's state.
+- **Bound to the user.** Another user's session, an unknown one and an idle one all answer 404. Opening a session for the
+  same kind and target aborts the user's earlier one, and at most `MaxOpenSessionsPerUser` (8) are open at once.
+- **Retries.** A failed batch is sent again whole, so a handler stores each part under its name and counts only what a
+  part replaces. A commit's answer is kept, so a retried commit gets the same one. A sweeper aborts idle sessions (`IdleTimeout`, 1 hour) through the handler.
+- **The client.** `SparkUploadSessionsService` from `@mintplayer/ng-spark/files` opens a session, sends the parts in
+  batches of about 8 MB, three at once, retries a failed or throttled batch, and reports the acknowledged bytes. An
+  `AbortSignal` aborts the session on the server. `SparkProgress` and `<spark-progress>` show a long task's phases.
+
+The full guide is `docs/guide-file-attributes.md` in the repository; upload sessions are its section 11.

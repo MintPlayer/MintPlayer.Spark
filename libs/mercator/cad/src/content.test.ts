@@ -1,0 +1,63 @@
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { describe, expect, it } from 'vitest';
+import {
+  ACadVersion, CadDocument, DwgWriterConfiguration, DxfWriterConfiguration, readDxf, writeDwg, writeDxf,
+} from './index';
+import { DrawingContent, countEntities, readCadFile, recordsFromContent } from './content';
+import { CadRecords, RecordObject, fromRecords, toRecords } from './records';
+import { unzip } from './testing/zip';
+
+// The content (docs/mercator_PRD.md D13, D32): a file to a CadDocument, and a drawing's content, as GET answers it,
+// back to the document.
+const conformance = join(__dirname, '..', 'conformance');
+const s4 = () => [...unzip(readFileSync(join(conformance, 's4-samples.zip')))].sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0));
+
+function write(document: CadDocument, version: ACadVersion, dwg: boolean): Uint8Array {
+  document.header.version = version;
+  return dwg ? writeDwg(document, new DwgWriterConfiguration()).data : writeDxf(document, false, new DxfWriterConfiguration()).data;
+}
+
+// What GET answers (DrawingContentResult): the head, and the records as JSON grouped in chunks. The chunk a record
+// lands in is the server's business, so here every third record goes to another one.
+function store(records: CadRecords): DrawingContent {
+  const chunks: DrawingContent['chunks'] = {};
+  let i = 0;
+  for (const [handle, record] of records.records) (chunks[String(i++ % 3)] ??= {})[handle] = JSON.parse(JSON.stringify(record)) as RecordObject;
+  return JSON.parse(JSON.stringify({ head: { schema: records.schema, document: records.document }, chunks })) as DrawingContent;
+}
+
+describe('the import (D13, D32)', () => {
+  it('reads a DXF and a DWG by their bytes, and refuses anything else', () => {
+    const [, bytes] = s4()[0];
+    const dxf = readCadFile(new Uint8Array(bytes));
+    expect(dxf.format).toBe('dxf');
+
+    const dwg = readCadFile(write(readDxf(new Uint8Array(bytes)).document, ACadVersion.AC1032, true));
+    expect(dwg.format).toBe('dwg');
+    expect(countEntities(dwg.document)).toBe(countEntities(dxf.document));
+
+    expect(() => readCadFile(new TextEncoder().encode('%PDF-1.7\n'))).toThrow(/not a DWG or DXF/);
+  });
+
+  it('keys every record by its handle in upper-case hex, as the server requires', () => {
+    const [, bytes] = s4()[0];
+    const records = toRecords(readDxf(new Uint8Array(bytes)).document);
+    expect(records.records.size).toBeGreaterThan(0);
+    for (const handle of records.records.keys()) expect(handle).toMatch(/^[1-9A-F][0-9A-F]*$/);
+  });
+
+  it('loads what GET answers back into a document that writes the same bytes, for every S4 sample', () => {
+    const failures: string[] = [];
+    for (const [name, bytes] of s4()) {
+      const read = () => readDxf(new Uint8Array(bytes)).document;
+      const content = store(toRecords(read()));
+      for (const [version, dwg] of [[ACadVersion.AC1032, true], [ACadVersion.AC1032, false]] as const) {
+        const expected = write(read(), version, dwg);
+        const actual = write(fromRecords(recordsFromContent(content)), version, dwg);
+        if (Buffer.compare(Buffer.from(expected), Buffer.from(actual)) !== 0) failures.push(`${name} as ${dwg ? 'DWG' : 'DXF'}`);
+      }
+    }
+    expect(failures).toEqual([]);
+  });
+});

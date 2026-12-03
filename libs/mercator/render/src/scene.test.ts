@@ -1,11 +1,15 @@
-import type { Entity, PolylineVertex } from '@mintplayer/mercator-core';
+import {
+  BlockRecord, blockModelSpaceName, CadDocument, Circle, Color, Entity, Hatch, HatchBoundaryPath, HatchPattern, HatchPolylineEdge,
+  Insert, Layer, LayerFlags, Line, LineType, LwPolyline, LwPolylineFlags, LwPolylineVertex, Point, TextEntity, XY, XYZ,
+} from '@mintplayer/mercator-cad';
+import { DrawContext } from './draw';
 import { arcSteps } from './renderer';
 import { percentiles, withHatches } from './bench';
 import { signedDistance } from './glyph-atlas';
-import { triangulateHatch } from './hatch';
+import { triangulateFill } from './hatch';
 import { LinetypeTable } from './linetypes';
-import { ARC_FLOATS, buildScene, GLYPH_FLOATS, SEGMENT_FLOATS, TILE_SIZE } from './scene';
-import { layoutText, type GlyphSource } from './text';
+import { ARC_FLOATS, buildScene, GLYPH_FLOATS, LAYER_BY_LAYER, LAYER_OWN_COLOUR, PRIMITIVE_BYTES, SEGMENT_FLOATS, TILE_SIZE, tileBytes } from './scene';
+import { layoutLine, type GlyphSource } from './text';
 
 /** Every glyph half a text height wide, cells in the order asked. */
 const glyphs: GlyphSource & { asked: string[] } = {
@@ -19,9 +23,49 @@ const glyphs: GlyphSource & { asked: string[] } = {
 const X = 152_345.678;
 const Y = 171_234.567;
 
+/** A document whose model space holds these entities, on layer 0 unless they have one. */
+function documentOf(...entities: Entity[]): CadDocument {
+  const document = new CadDocument();
+  const layer0 = new Layer('0');
+  document.layers.add(layer0);
+  const model = new BlockRecord(blockModelSpaceName);
+  document.blockRecords.add(model);
+  for (const entity of entities) {
+    entity.layer ??= layer0;
+    entity.owner = model;
+    model.entities.push(entity);
+  }
+  return document;
+}
+
+function line(x0: number, y0: number, x1: number, y1: number): Line {
+  const line = new Line();
+  line.startPoint = new XYZ(x0, y0, 0);
+  line.endPoint = new XYZ(x1, y1, 0);
+  return line;
+}
+
+function polyline(vertices: [number, number, number][], closed = false): LwPolyline {
+  const polyline = new LwPolyline();
+  for (const [x, y, bulge] of vertices) {
+    const vertex = new LwPolylineVertex(new XY(x, y));
+    vertex.bulge = bulge;
+    polyline.vertices.push(vertex);
+  }
+  if (closed) polyline.flags = LwPolylineFlags.Closed;
+  return polyline;
+}
+
+function circle(radius: number): Circle {
+  const circle = new Circle();
+  circle.center = new XYZ(X, Y, 0);
+  circle.radius = radius;
+  return circle;
+}
+
 describe('buildScene', () => {
   it('stores Lambert coordinates as Float32 offsets from a Float64 tile origin, exact to a tenth of a millimetre', () => {
-    const scene = buildScene([{ type: 'line', layer: '0', a: [X, Y], b: [X + 3.001, Y + 0.002] }], { glyphs });
+    const scene = buildScene(documentOf(line(X, Y, X + 3.001, Y + 0.002)), { glyphs });
     expect(scene.tiles).toHaveLength(1);
     const tile = scene.tiles[0];
     expect(tile.ox).toBe(Math.floor(X / TILE_SIZE) * TILE_SIZE);
@@ -37,14 +81,10 @@ describe('buildScene', () => {
     expect(Math.abs(Math.fround(X) - X)).toBeGreaterThan(1e-3);
   });
 
-  it('puts an entity in the tile of its first point and grows that tile over everything it draws', () => {
-    const scene = buildScene(
-      [
-        { type: 'line', layer: '0', a: [X, Y], b: [X + 2000, Y] },
-        { type: 'point', layer: 'PUNTEN', at: [X + 2000, Y] },
-      ],
-      { glyphs },
-    );
+  it('puts a primitive in the tile of its anchor and grows that tile over everything it draws', () => {
+    const point = new Point();
+    point.location = new XYZ(X + 2000, Y, 0);
+    const scene = buildScene(documentOf(line(X, Y, X + 2000, Y), point), { glyphs });
     expect(scene.tiles).toHaveLength(2);
     const first = scene.tiles.find((t) => t.segments.length)!;
     expect(first.bounds[2]).toBeCloseTo(X + 2000, 6);
@@ -52,14 +92,33 @@ describe('buildScene', () => {
     expect(scene.stats).toMatchObject({ entities: 2, tiles: 2, segments: 1, points: 1 });
   });
 
+  it('counts a tile’s bytes as the scene counts them', () => {
+    const point = new Point();
+    point.location = new XYZ(X + 2000, Y, 0);
+    const scene = buildScene(documentOf(line(X, Y, X + 2000, Y), circle(3), point), { glyphs });
+    expect(scene.tiles.reduce((sum, tile) => sum + tileBytes(tile), 0)).toBe(scene.stats.bytes);
+    expect(scene.stats.bytes).toBeGreaterThan(0);
+  });
+
+  it('draws its points with the drawing’s own symbol ($PDMODE)', () => {
+    const point = new Point();
+    point.location = new XYZ(X, Y, 0);
+    const document = documentOf(point);
+    expect(buildScene(document, { glyphs }).pointSymbol).toEqual({ figure: 0, circle: false, square: false });
+    document.header.pointDisplayMode = 34;
+    expect(buildScene(document, { glyphs }).pointSymbol).toEqual({ figure: 2, circle: true, square: false });
+  });
+
   it('carries the distance along a polyline across its segments and arcs, so dashes run on through the vertices', () => {
-    const vertices: PolylineVertex[] = [
+    const p = polyline([
       [X, Y, 0],
       [X + 10, Y, Math.tan(Math.PI / 8)],
       [X + 15, Y + 5, 0],
       [X + 15, Y + 20, 0],
-    ];
-    const tile = buildScene([{ type: 'polyline', layer: '0', vertices, linetype: 'ISO02W100' }], { glyphs }).tiles[0];
+    ]);
+    const document = documentOf(p);
+    p.lineType = new LineType('ISO02W100');
+    const tile = buildScene(document, { glyphs }).tiles[0];
     expect(tile.segments.length / SEGMENT_FLOATS).toBe(2);
     expect(tile.arcs.length / ARC_FLOATS).toBe(1);
     // The quarter arc of radius 5 adds 5π/2 to the 10 m before it.
@@ -69,19 +128,14 @@ describe('buildScene', () => {
     expect(tile.segmentBytes[3]).toBeGreaterThan(0);
   });
 
-  it('stores a clockwise bulge as a negative sweep from its far end', () => {
-    const vertices: PolylineVertex[] = [
-      [X, Y, -1],
-      [X + 2, Y, 0],
-    ];
-    const tile = buildScene([{ type: 'polyline', layer: '0', vertices }], { glyphs }).tiles[0];
+  it('stores a clockwise bulge as a negative sweep from its start vertex', () => {
+    const tile = buildScene(documentOf(polyline([[X, Y, -1], [X + 2, Y, 0]])), { glyphs }).tiles[0];
     expect(tile.arcs[4]).toBeCloseTo(-Math.PI, 6);
     expect(tile.arcs[2]).toBeCloseTo(1, 6);
   });
 
   it('sorts a tile’s arcs into radius classes, so a large bulge does not set the steps of every small circle', () => {
-    const circle = (radius: number): Entity => ({ type: 'circle', layer: '0', center: [X, Y], radius });
-    const tile = buildScene([circle(500), circle(3), circle(0.2), circle(3.5)], { glyphs }).tiles[0];
+    const tile = buildScene(documentOf(circle(500), circle(3), circle(0.2), circle(3.5)), { glyphs }).tiles[0];
     expect(Array.from({ length: 4 }, (_, i) => tile.arcs[i * ARC_FLOATS + 2])).toEqual([Math.fround(0.2), 3, 3.5, 500]);
     expect(tile.arcClasses).toEqual([
       { start: 0, count: 1, maxRadius: Math.fround(0.2) },
@@ -91,15 +145,19 @@ describe('buildScene', () => {
   });
 
   it('draws a circle as a full sweep and bounds it by its radius', () => {
-    const tile = buildScene([{ type: 'circle', layer: '0', center: [X, Y], radius: 3 }], { glyphs }).tiles[0];
+    const tile = buildScene(documentOf(circle(3)), { glyphs }).tiles[0];
     expect(tile.arcs[4]).toBeCloseTo(2 * Math.PI, 6);
     expect(tile.bounds[0]).toBeCloseTo(X - 3, 6);
     expect(tile.bounds[3]).toBeCloseTo(Y + 3, 6);
   });
 
   it('places one glyph per visible character and records the tallest text', () => {
-    const scene = buildScene([{ type: 'text', layer: 'TEKST', at: [X, Y], value: 'P 12', height: 0.5, rotation: Math.PI / 2 }], { glyphs });
-    const tile = scene.tiles[0];
+    const text = new TextEntity();
+    text.insertPoint = new XYZ(X, Y, 0);
+    text.value = 'P 12';
+    text.height = 0.5;
+    text.rotation = Math.PI / 2;
+    const tile = buildScene(documentOf(text), { glyphs }).tiles[0];
     expect(tile.glyphs.length / GLYPH_FLOATS).toBe(3);
     expect(tile.maxTextHeight).toBe(0.5);
     // Rotated a quarter turn, the line of text runs up: the third glyph sits 3 advances (0.75 m) above the first.
@@ -109,78 +167,150 @@ describe('buildScene', () => {
   });
 
   it('triangulates a hatch with islands into exactly its area', () => {
-    const square = (x: number, y: number, size: number): PolylineVertex[] => [
-      [x, y, 0],
-      [x + size, y, 0],
-      [x + size, y + size, 0],
-      [x, y + size, 0],
-    ];
-    const hatch: Entity = { type: 'hatch', layer: 'ARCERING', pattern: 'ANSI31', loops: [square(X, Y, 100), square(X + 10, Y + 10, 20), square(X + 50, Y + 50, 10)] };
-    const tile = buildScene([hatch], { glyphs }).tiles[0];
+    const square = (x: number, y: number, size: number): XYZ[] => [new XYZ(x, y, 0), new XYZ(x + size, y, 0), new XYZ(x + size, y + size, 0), new XYZ(x, y + size, 0)];
+    const hatch = new Hatch();
+    hatch.pattern = new HatchPattern('ANSI31');
+    for (const loop of [square(X, Y, 100), square(X + 10, Y + 10, 20), square(X + 50, Y + 50, 10)]) {
+      const edge = new HatchPolylineEdge();
+      edge.isClosed = true;
+      edge.vertices = loop;
+      const path = new HatchBoundaryPath();
+      path.edges.push(edge);
+      hatch.paths.push(path);
+    }
+    const tile = buildScene(documentOf(hatch), { glyphs }).tiles[0];
     expect(area(tile.hatchVertices, 4, tile.hatchIndices)).toBeCloseTo(10000 - 400 - 100, 2);
     expect(tile.hatchSpacing[0]).toBeGreaterThan(0);
   });
+
+  it('draws the given entities instead of the model space when asked', () => {
+    const document = documentOf(circle(1));
+    expect(buildScene(document, { glyphs }, [line(X, Y, X + 1, Y)]).stats).toMatchObject({ entities: 1, segments: 1, arcs: 0 });
+  });
+
+  // D33, PRD §5.16: a raster's layer image holds each pixel's layer, and whether its colour is the layer's.
+  it('writes each primitive\'s layer and ByLayer flag in place of its colour for a raster\'s layer image', () => {
+    const walls = new Layer('Walls');
+    const byLayer = line(X, Y, X + 1, Y);
+    byLayer.layer = walls;
+    const own = circle(1);
+    own.color = Color.fromIndex(1);
+    const document = documentOf(byLayer, own);
+    document.layers.add(walls);
+    const context = new DrawContext(document, { glyphs });
+    const ids = buildScene(document, { glyphs, colours: 'layer' }).tiles[0];
+    const index = (layer: Layer) => [context.indexOf(layer) & 0xff, context.indexOf(layer) >> 8];
+    expect([...ids.segmentBytes.subarray(0, 3)]).toEqual([...index(walls), LAYER_BY_LAYER]);
+    expect([...ids.arcBytes.subarray(0, 3)]).toEqual([...index(own.layer!), LAYER_OWN_COLOUR]);
+    expect(context.indexOf(walls)).not.toBe(context.indexOf(own.layer!));
+    // Without it, the colours.
+    const colours = buildScene(document, { glyphs }).tiles[0];
+    expect([...colours.arcBytes.subarray(0, 3)]).toEqual([...context.rgbOf(own.color)!]);
+  });
+
+  // PRD §5.21: the GPU applies the layer state, so each primitive says which layers decide it.
+  it('gives each primitive its layer, ByLayer flag and top-level layer after its colour, and draws hidden layers when asked', () => {
+    const off = new Layer('Uit');
+    off.isOn = false;
+    const shown = line(X, Y, X + 1, Y);
+    const hidden = line(X, Y + 1, X + 1, Y + 1);
+    hidden.layer = off;
+    hidden.color = Color.fromIndex(1);
+    const document = documentOf(shown, hidden);
+    document.layers.add(off);
+    const context = new DrawContext(document, { glyphs });
+    expect(buildScene(document, { glyphs }).stats.segments).toBe(1);
+    const tile = buildScene(document, { glyphs, layers: 'all' }).tiles[0];
+    expect(tile.segmentBytes).toHaveLength(2 * PRIMITIVE_BYTES);
+    const layerBytes = (i: number) => [...tile.segmentBytes.subarray(i * PRIMITIVE_BYTES + 4, (i + 1) * PRIMITIVE_BYTES)];
+    const zero = context.indexOf(shown.layer!);
+    const uit = context.indexOf(off);
+    expect(layerBytes(0)).toEqual([zero & 0xff, (zero >> 8) | 0x80, zero & 0xff, zero >> 8]);
+    expect(layerBytes(1)).toEqual([uit & 0xff, uit >> 8, uit & 0xff, uit >> 8]);
+    expect([...tile.segmentBytes.subarray(PRIMITIVE_BYTES, PRIMITIVE_BYTES + 3)]).toEqual([255, 0, 0]);
+    expect(buildScene(document, { glyphs, layers: 'hidden' }).stats.segments).toBe(1);
+    // A raster's order: the hidden line first, under the shown one.
+    const raster = buildScene(document, { glyphs, layers: 'hidden-first' }).tiles[0];
+    expect([...raster.segmentBytes.subarray(0, 3)]).toEqual([255, 0, 0]);
+    expect(raster.segments[1]).toBeCloseTo(Y + 1 - raster.oy, 3);
+  });
+
+  it('keeps a raster scene\'s shown arcs after its hidden ones through the radius sort (§5.21)', () => {
+    const off = new Layer('Uit');
+    off.isOn = false;
+    const big = circle(10);
+    big.layer = off;
+    big.color = Color.fromIndex(1);
+    const small = circle(1);
+    const document = documentOf(big, small);
+    document.layers.add(off);
+    const tile = buildScene(document, { glyphs, layers: 'hidden-first' }).tiles[0];
+    // The hidden circle first, whatever its radius; each layer's state keeps its own radius classes.
+    expect(tile.arcs[2]).toBe(10);
+    expect(tile.arcs[ARC_FLOATS + 2]).toBe(1);
+    expect(tile.arcClasses.map((c) => c.start)).toEqual([0, 1]);
+    // A view's scene sorts by radius alone.
+    expect(buildScene(document, { glyphs, layers: 'all' }).tiles[0].arcs[2]).toBe(1);
+  });
+
+  it('writes the frozen top-level layer in a layer image, which decides the pixel (§5.21)', () => {
+    const frozen = new Layer('Bevroren');
+    frozen.layerFlags = LayerFlags.Frozen;
+    const inner = new Layer('Binnen');
+    const block = new BlockRecord('B');
+    const content = line(0, 0, 1, 0);
+    content.layer = inner;
+    content.owner = block;
+    block.entities.push(content);
+    const insert = new Insert();
+    insert.block = block;
+    insert.layer = frozen;
+    const document = documentOf(insert);
+    document.blockRecords.add(block);
+    document.layers.add(frozen);
+    document.layers.add(inner);
+    const context = new DrawContext(document, { glyphs });
+    const ids = buildScene(document, { glyphs, colours: 'layer', layers: 'hidden' }).tiles[0];
+    expect([...ids.segmentBytes.subarray(0, 3)]).toEqual([context.indexOf(frozen) & 0xff, context.indexOf(frozen) >> 8, LAYER_OWN_COLOUR]);
+  });
 });
 
-describe('triangulateHatch', () => {
+describe('triangulateFill', () => {
   it('triangulates a 10,000-vertex boundary with a hundred islands quickly', () => {
     const n = 10_000;
-    const outer: PolylineVertex[] = [];
+    const outer: number[] = [];
     for (let i = 0; i < n; i++) {
       const angle = (2 * Math.PI * i) / n;
       const r = 400 + 20 * Math.sin(angle * 37);
-      outer.push([X + r * Math.cos(angle), Y + r * Math.sin(angle), 0]);
+      outer.push(X + r * Math.cos(angle), Y + r * Math.sin(angle));
     }
-    const islands: PolylineVertex[][] = [];
+    const islands: number[][] = [];
     for (let i = 0; i < 100; i++) {
       const cx = X - 250 + (i % 10) * 50;
       const cy = Y - 250 + Math.floor(i / 10) * 50;
-      islands.push([
-        [cx, cy, 0],
-        [cx + 10, cy, 0],
-        [cx + 10, cy + 10, 0],
-        [cx, cy + 10, 0],
-      ]);
+      islands.push([cx, cy, cx + 10, cy, cx + 10, cy + 10, cx, cy + 10]);
     }
     const started = performance.now();
-    const { coords, triangles } = triangulateHatch([outer, ...islands], [X, Y]);
+    const { coords, triangles } = triangulateFill([outer, ...islands], [X, Y]);
     const ms = performance.now() - started;
     expect(coords.length / 2).toBe(n + 400);
     // The triangles cover the boundary's area less the islands' (earcut drops vertices that add no area).
     let boundary = 0;
     for (let i = 0; i < n; i++) {
-      const [a, b] = [outer[i], outer[(i + 1) % n]];
-      boundary += ((a[0] - X) * (b[1] - Y) - (b[0] - X) * (a[1] - Y)) / 2;
+      const [ax, ay, bx, by] = [outer[2 * i], outer[2 * i + 1], outer[(2 * i + 2) % (2 * n)], outer[(2 * i + 3) % (2 * n)]];
+      boundary += ((ax - X) * (by - Y) - (bx - X) * (ay - Y)) / 2;
     }
     const covered = area(Float32Array.from(coords), 2, Uint32Array.from(triangles));
     expect(Math.abs(covered - (boundary - 100 * 100)) / boundary).toBeLessThan(1e-6);
     expect(ms).toBeLessThan(1000);
   });
-
-  it('turns bulges into chords within the tolerance', () => {
-    // A circle from two half-circle bulges, radius 10.
-    const loop: PolylineVertex[] = [
-      [X - 10, Y, 1],
-      [X + 10, Y, 1],
-    ];
-    const { coords, triangles } = triangulateHatch([loop], [X, Y], 0.001);
-    const indices = Uint32Array.from(triangles);
-    const a = area(Float32Array.from(coords), 2, indices);
-    // The inscribed polygon falls short of πr² by less than its perimeter times the tolerance.
-    expect(a).toBeLessThan(Math.PI * 100);
-    expect(Math.PI * 100 - a).toBeLessThan(2 * Math.PI * 10 * 0.001);
-  });
 });
 
-describe('layoutText', () => {
-  it('aligns the line left, centre or right on the insertion point', () => {
-    const text = { value: 'AB', height: 2 };
-    expect(layoutText(text, glyphs).map((g) => g.dx)).toEqual([0, 1]);
-    expect(layoutText({ ...text, align: 'center' }, glyphs).map((g) => g.dx)).toEqual([-1, 0]);
-    expect(layoutText({ ...text, align: 'right' }, glyphs).map((g) => g.dx)).toEqual([-2, -1]);
-    expect(layoutText({ ...text, align: 'middle' }, glyphs)[0]).toMatchObject({ dx: -1, dy: -1 });
-    expect(layoutText({ ...text, baseline: 'top' }, glyphs)[0].dy).toBe(-2);
-    expect(layoutText({ ...text, widthFactor: 2 }, glyphs).map((g) => g.dx)).toEqual([0, 2]);
+describe('layoutLine', () => {
+  it('advances by each glyph and leaves spaces out of the glyphs it places', () => {
+    const line = layoutLine('A B', glyphs);
+    expect(line.advance).toBe(1.5);
+    expect(line.glyphs.map((g) => g.index >= 0)).toEqual([true, false, true]);
   });
 });
 
@@ -218,9 +348,9 @@ describe('bench helpers', () => {
   });
 
   it('hatches every nth closed polyline', () => {
-    const closed = (i: number): Entity => ({ type: 'polyline', layer: 'P', closed: true, vertices: [[i, 0, 0], [i + 1, 0, 0], [i, 1, 0]] });
-    const entities = Array.from({ length: 20 }, (_, i) => closed(i));
-    expect(withHatches(entities, 10).filter((e) => e.type === 'hatch')).toHaveLength(2);
+    const closed = Array.from({ length: 20 }, (_, i) => polyline([[i, 0, 0], [i + 1, 0, 0], [i, 1, 0]], true));
+    const document = withHatches(documentOf(...closed), 10);
+    expect(document.modelSpace()!.entities.filter((e) => e instanceof Hatch)).toHaveLength(2);
   });
 });
 

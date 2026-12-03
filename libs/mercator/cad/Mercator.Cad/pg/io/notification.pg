@@ -1,0 +1,13 @@
+// ACadSharp's NotificationType and NotificationEventArgs (IO/NotificationType.cs, IO/NotificationEventArgs.cs @4ef6c6a,
+// MIT; see libs/mercator/cad/NOTICE.md).
+
+enum NotificationType {
+  NotImplemented = -1,
+  None = 0,
+  NotSupported = 1,
+  Warning = 2,
+  Error = 3
+}
+
+// What a reader reports along the way. ACadSharp raises an event per notification; the port collects them in order.
+record Notification(type: NotificationType, message: string)

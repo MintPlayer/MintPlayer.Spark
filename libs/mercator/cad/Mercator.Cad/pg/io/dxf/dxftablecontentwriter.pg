@@ -1,0 +1,312 @@
+// The R2010 table objects a DXF holds as a table's round-trip data: TABLECONTENT and TABLEGEOMETRY, which a table's
+// ACAD_XREC_ROUNDTRIP record names (360, 361), and a table style's CELLSTYLEMAP. The inverse of their reader
+// (dxftablecontentreader.pg), in AutoCAD's layout as the R2010 to R2018 twins have it. ACadSharp writes none of them:
+// its writer writes the round-trip record, whose handles then name objects the file does not have.
+//
+// Where AutoCAD's files hold more than the model keeps:
+// - A cell's TABLECELL is its style ID and a flag of 0: the DWG's unknown values and handle that a set flag brings are
+//   not kept (sample_AC1024's cell of two blocks and a text names its anonymous block 1318 there; issue #733).
+// - A cell's data link (340, with its 93, 94 and 96) and a field content's field (340) are not kept, so not written.
+// - A content's attributes (91) are written as none: the readers keep none.
+// - TABLEGEOMETRY is the one the round-trip record names, as read. Each cell's geometry (TableCell.geometry) is the
+//   same object as its cell's first content geometry there (documentbuilder.pg, applyTableGeometry), so a cell's
+//   edited geometry is written; a cell added to the table is not in it.
+import { List } from "std.collections"
+import "std.strings"
+import { BlockRecord } from "../../blocks/blockrecord"
+import {
+  TableCell, TableCellContent, TableCellContentGeometry, TableCellContentType, TableComponent, TableContent,
+  TableCustomDataEntry, TableGeometry
+} from "../../entities/tableentity"
+import {
+  CellStyleMap, TableCellBorder, TableCellStyle, TableContentFormat
+} from "../../objects/tablestyle"
+import { CadValueObject } from "../../cadvalue"
+import { DxfSectionWriterBase } from "./dxfsectionwriter"
+import { DxfStreamWriter } from "./dxfstreamwriter"
+
+class DxfTableContentWriter {
+  let section: DxfSectionWriterBase
+  let writer: DxfStreamWriter
+
+  constructor(section: DxfSectionWriterBase) {
+    this.section = section
+    this.writer = section.writer
+  }
+
+  // TABLECONTENT, under the handle and owner its round-trip record gives it (the model's content is the table's own,
+  // without a handle): AcDbLinkedData's name and description, AcDbLinkedTableData's columns and rows,
+  // AcDbFormattedTableData's cell style and merged ranges, and AcDbTableContent's table style.
+  fn writeTableContent(content: TableContent, handle: i53, owner: i53) {
+    let writer = this.writer
+    writer.writeString(0, "TABLECONTENT")
+    writer.writeHandle(5, handle)
+    writer.writeHandle(330, owner)
+    writer.writeString(100, "AcDbLinkedData")
+    writer.writeString(1, content.name)
+    writer.writeString(300, content.description)
+    writer.writeString(100, "AcDbLinkedTableData")
+    writer.writeInt(90, content.columns.count)
+    for column in content.columns {
+      writer.writeString(300, "COLUMN")
+      writer.writeString(1, "LINKEDTABLEDATACOLUMN_BEGIN")
+      writer.writeString(300, column.name)
+      writer.writeInt(91, column.customData)
+      this.writeDataMap(column.customDataCollection)
+      writer.writeString(309, "LINKEDTABLEDATACOLUMN_END")
+      writer.writeString(1, "FORMATTEDTABLEDATACOLUMN_BEGIN")
+      this.writeTableFormat("COLUMNTABLEFORMAT", column.cellStyleOverride)
+      writer.writeString(309, "FORMATTEDTABLEDATACOLUMN_END")
+      writer.writeString(1, "TABLECOLUMN_BEGIN")
+      writer.writeInt(90, componentStyleId(column))
+      writer.writeDouble(40, column.width)
+      writer.writeString(309, "TABLECOLUMN_END")
+    }
+    writer.writeInt(91, content.rows.count)
+    for row in content.rows {
+      writer.writeString(301, "ROW")
+      writer.writeString(1, "LINKEDTABLEDATAROW_BEGIN")
+      writer.writeInt(90, row.cells.count)
+      for cell in row.cells {
+        this.writeCell(cell)
+      }
+      writer.writeInt(91, row.customData)
+      this.writeDataMap(row.customDataCollection)
+      writer.writeString(309, "LINKEDTABLEDATAROW_END")
+      writer.writeString(1, "FORMATTEDTABLEDATAROW_BEGIN")
+      this.writeTableFormat("ROWTABLEFORMAT", row.cellStyleOverride)
+      writer.writeString(309, "FORMATTEDTABLEDATAROW_END")
+      writer.writeString(1, "TABLEROW_BEGIN")
+      writer.writeInt(90, componentStyleId(row))
+      writer.writeDouble(40, row.height)
+      writer.writeString(309, "TABLEROW_END")
+    }
+    // The fields' count: the model keeps none.
+    writer.writeInt(92, 0)
+    writer.writeString(100, "AcDbFormattedTableData")
+    this.writeTableFormat("TABLEFORMAT", content.cellStyleOverride)
+    writer.writeInt(90, content.mergedCellRanges.count)
+    for range in content.mergedCellRanges {
+      writer.writeInt(91, range.topRowIndex)
+      writer.writeInt(92, range.leftColumnIndex)
+      writer.writeInt(93, range.bottomRowIndex)
+      writer.writeInt(94, range.rightColumnIndex)
+    }
+    writer.writeString(100, "AcDbTableContent")
+    writer.writeHandle(340, content.style.handle)
+  }
+
+  // A cell (300 CELL): its LINKEDTABLEDATACELL, FORMATTEDTABLEDATACELL and TABLECELL.
+  private fn writeCell(cell: TableCell) {
+    let writer = this.writer
+    writer.writeString(300, "CELL")
+    writer.writeString(1, "LINKEDTABLEDATACELL_BEGIN")
+    writer.writeInt(90, (i32)cell.stateFlags)
+    writer.writeString(300, cell.toolTip)
+    writer.writeInt(91, cell.customData)
+    this.writeDataMap(cell.customDataCollection)
+    writer.writeInt(92, if cell.hasLinkedData { 1 } else { 0 })
+    writer.writeInt(95, cell.contents.count)
+    for content in cell.contents {
+      this.writeCellContent(content)
+    }
+    writer.writeString(309, "LINKEDTABLEDATACELL_END")
+    writer.writeString(1, "FORMATTEDTABLEDATACELL_BEGIN")
+    this.writeTableFormat("CELLTABLEFORMAT", cell.styleOverride)
+    writer.writeString(309, "FORMATTEDTABLEDATACELL_END")
+    writer.writeString(1, "TABLECELL_BEGIN")
+    let style = cell.style
+    writer.writeInt(90, if style != null { style.id } else { 0 })
+    writer.writeInt(91, 0)
+    writer.writeString(309, "TABLECELL_END")
+  }
+
+  // A content (302 CONTENT): its type, its value or block, no attributes; then its format.
+  private fn writeCellContent(content: TableCellContent) {
+    let writer = this.writer
+    writer.writeString(302, "CONTENT")
+    writer.writeString(1, "CELLCONTENT_BEGIN")
+    writer.writeInt(90, (i32)content.contentType)
+    if content.contentType == TableCellContentType.Block {
+      let block = contentBlock(content)
+      writer.writeHandle(340, if block != null { block.handle } else { 0 })
+    } else if content.contentType == TableCellContentType.Value {
+      writer.writeString(300, "VALUE")
+      this.section.writeCadValue(content.cadValue)
+    }
+    writer.writeInt(91, 0)
+    writer.writeString(309, "CELLCONTENT_END")
+    writer.writeString(1, "FORMATTEDCELLCONTENT_BEGIN")
+    writer.writeShort(170, if content.format.hasData { 1i16 } else { 0i16 })
+    if content.format.hasData {
+      this.writeContentFormat(content.format)
+    }
+    writer.writeString(309, "FORMATTEDCELLCONTENT_END")
+  }
+
+  // A data map (301 CUSTOMDATA): its count, then each entry's name and value.
+  private fn writeDataMap(entries: List<TableCustomDataEntry>) {
+    let writer = this.writer
+    writer.writeString(301, "CUSTOMDATA")
+    writer.writeString(1, "DATAMAP_BEGIN")
+    writer.writeInt(90, entries.count)
+    for entry in entries {
+      writer.writeString(300, entry.name)
+      writer.writeString(301, "DATAMAP_VALUE")
+      this.section.writeCadValue(entry.value)
+    }
+    writer.writeString(309, "DATAMAP_END")
+  }
+
+  // A cell style (TABLEFORMAT_BEGIN … _END) under the name that introduces it: its type and whether it has data; with
+  // data, its override and property flags, background color, content layout, content format, margins (when it
+  // overrides them) and each border it has, in the order of their edges.
+  fn writeTableFormat(name: string, style: TableCellStyle) {
+    let writer = this.writer
+    writer.writeString(300, name)
+    writer.writeString(1, "TABLEFORMAT_BEGIN")
+    writer.writeInt(90, (i32)style.type)
+    writer.writeShort(170, if style.hasData { 1i16 } else { 0i16 })
+    if style.hasData {
+      writer.writeInt(91, (i32)style.cellPropertyOverrideFlags)
+      writer.writeInt(92, (i32)style.tableCellStylePropertyFlags)
+      writer.writeShort(62, tableColorIndex(style.backgroundColor.index))
+      writer.writeInt(93, (i32)style.contentLayoutFlags)
+      this.writeContentFormat(style)
+      writer.writeShort(171, (i16)(i32)style.marginOverrideFlags)
+      if ((i32)style.marginOverrideFlags & 1) != 0 {
+        writer.writeString(301, "MARGIN")
+        writer.writeString(1, "CELLMARGIN_BEGIN")
+        writer.writeDouble(40, style.verticalMargin)
+        writer.writeDouble(40, style.horizontalMargin)
+        writer.writeDouble(40, style.bottomMargin)
+        writer.writeDouble(40, style.rightMargin)
+        writer.writeDouble(40, style.marginHorizontalSpacing)
+        writer.writeDouble(40, style.marginVerticalSpacing)
+        writer.writeString(309, "CELLMARGIN_END")
+      }
+      let borders: List<TableCellBorder> = [style.topBorder, style.rightBorder, style.bottomBorder, style.leftBorder,
+        style.verticalInsideBorder, style.horizontalInsideBorder]
+      var count = 0
+      for border in borders {
+        if border.applyBorder {
+          count += 1
+        }
+      }
+      writer.writeInt(94, count)
+      for border in borders {
+        if border.applyBorder {
+          this.writeGridFormat(border)
+        }
+      }
+    }
+    writer.writeString(309, "TABLEFORMAT_END")
+  }
+
+  // A content format (300 CONTENTFORMAT), in the DWG's order.
+  private fn writeContentFormat(format: TableContentFormat) {
+    let writer = this.writer
+    writer.writeString(300, "CONTENTFORMAT")
+    writer.writeString(1, "CONTENTFORMAT_BEGIN")
+    writer.writeInt(90, (i32)format.propertyOverrideFlags)
+    writer.writeInt(91, format.propertyFlags)
+    writer.writeInt(92, format.valueDataType)
+    writer.writeInt(93, format.valueUnitType)
+    writer.writeString(300, format.valueFormatString)
+    writer.writeDouble(40, format.rotation)
+    writer.writeDouble(140, format.scale)
+    writer.writeInt(94, format.alignment)
+    writer.writeShort(62, tableColorIndex(format.color.index))
+    let textStyle = format.textStyle
+    writer.writeHandle(340, if textStyle != null { textStyle.handle } else { 0 })
+    writer.writeDouble(144, format.textHeight)
+    writer.writeString(309, "CONTENTFORMAT_END")
+  }
+
+  // A border (95 its edge, 302 GRIDFORMAT), in the DWG's order.
+  private fn writeGridFormat(border: TableCellBorder) {
+    let writer = this.writer
+    writer.writeInt(95, (i32)border.edgeFlags)
+    writer.writeString(302, "GRIDFORMAT")
+    writer.writeString(1, "GRIDFORMAT_BEGIN")
+    writer.writeInt(90, (i32)border.propertyOverrideFlags)
+    writer.writeInt(91, (i32)border.type)
+    writer.writeShort(62, tableColorIndex(border.color.index))
+    writer.writeInt(92, (i32)border.lineWeight)
+    let lineType = border.lineType
+    writer.writeHandle(340, if lineType != null { lineType.handle } else { 0 })
+    writer.writeInt(93, if border.isInvisible { 1 } else { 0 })
+    writer.writeDouble(40, border.doubleLineSpacing)
+    writer.writeString(309, "GRIDFORMAT_END")
+  }
+
+  // TABLEGEOMETRY, under the handle and owner its round-trip record gives it: the row and column counts, then each
+  // cell's flags, size and contents' geometry.
+  fn writeTableGeometry(geometry: TableGeometry, handle: i53, owner: i53) {
+    let writer = this.writer
+    writer.writeString(0, "TABLEGEOMETRY")
+    writer.writeHandle(5, handle)
+    writer.writeHandle(330, owner)
+    writer.writeString(100, "AcDbTableGeometry")
+    writer.writeInt(90, geometry.rowCount)
+    writer.writeInt(91, geometry.columnCount)
+    writer.writeInt(92, geometry.cells.count)
+    for cell in geometry.cells {
+      writer.writeInt(93, cell.flags)
+      writer.writeDouble(40, cell.width)
+      writer.writeDouble(41, cell.height)
+      writer.writeHandle(330, 0)
+      writer.writeInt(94, cell.contents.count)
+      for content in cell.contents {
+        this.writeContentGeometry(content)
+      }
+    }
+  }
+
+  private fn writeContentGeometry(content: TableCellContentGeometry) {
+    let writer = this.writer
+    writer.writeXYZ(10, content.distanceTopLeft)
+    writer.writeXYZ(11, content.distanceCenter)
+    writer.writeDouble(43, content.contentWidth)
+    writer.writeDouble(44, content.contentHeight)
+    writer.writeDouble(45, content.width)
+    writer.writeDouble(46, content.height)
+    writer.writeInt(95, content.flags)
+  }
+
+  // AcDbCellStyleMap: the count, then each cell style's TABLEFORMAT under 300 CELLSTYLE, and its ID, class and name.
+  fn writeCellStyleMap(map: CellStyleMap) {
+    let writer = this.writer
+    writer.writeString(100, "AcDbCellStyleMap")
+    writer.writeInt(90, map.cellStyles.count)
+    for style in map.cellStyles {
+      this.writeTableFormat("CELLSTYLE", style)
+      writer.writeString(1, "CELLSTYLE_BEGIN")
+      writer.writeInt(90, style.id)
+      writer.writeInt(91, (i32)style.styleClass)
+      writer.writeString(300, style.name)
+      writer.writeString(309, "CELLSTYLE_END")
+    }
+  }
+}
+
+// A row's or column's cell style ID (TABLEROW, TABLECOLUMN 90): its cell style's, 0 for none.
+fn componentStyleId(component: TableComponent): i32 {
+  let style = component.cellStyle
+  return if style != null { style.id } else { 0 }
+}
+
+// A block content's block record, which its value holds.
+fn contentBlock(content: TableCellContent): BlockRecord? {
+  let data = content.cadValue.value
+  if data == null {
+    return null
+  }
+  return match data {
+    CadValueObject(found) => found as BlockRecord,
+    _ => null
+  }
+}
+
+// A table color's DXF index: the model's index, a true color as its nearest (the readers read the index, 257 None).
+fn tableColorIndex(index: i16): i16 => if index < 0 { 7i16 } else { index }

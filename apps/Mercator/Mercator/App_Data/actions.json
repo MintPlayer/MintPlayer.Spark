@@ -1,0 +1,16 @@
+{
+  "$schema": "../../../../schemas/actions.schema.json",
+  "UploadDrawing": {
+    "icon": "upload",
+    "showedOn": "query",
+    "selectionRule": "=0",
+    "refreshOnCompleted": false,
+    "requiresClient": "mercator.uploadDrawing"
+  },
+  "ReportFile": {
+    "icon": "flag",
+    "showedOn": "query",
+    "refreshOnCompleted": false,
+    "requiresClient": "mercator.reportFile"
+  }
+}

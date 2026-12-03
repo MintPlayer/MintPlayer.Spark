@@ -1,0 +1,153 @@
+// ACadSharp's DwgWriter (IO/DwgWriter.cs @4ef6c6a, MIT; see libs/mercator/cad/NOTICE.md): a document as a DWG file.
+// The sections are batch W2b's writers (headerwriter.pg, sectionwriters.pg, prototype1bwriter.pg), the objects batch W3
+// and W4's (objectwriter.pg), the container batch W2a's (filewriter.pg); this lays them out (Mercator PRD §5.6, "Batch
+// W5").
+//
+// Where ACadSharp differs:
+// - The file comes back as one Bytes buffer with the notifications raised while writing it, in order, as writeDxf's;
+//   ACadSharp writes to a stream and raises them as events.
+// - R2000 and R2004 to R2018 are written, R2007 aside: its container is the one ACadSharp's files fail in, and
+//   Mercator does not offer it (D9). R14 and older are refused, as in ACadSharp.
+// - The R2004+ sections go to the file in AutoCAD's page order (filewriter.pg). There is no FileDepList (none of the
+//   twins has one), no AppInfoHistory and no preview image; R2000 has no ObjFreeSpace, as AutoCAD's twin (W2a, W2b).
+// - The file header's maintenance version is the one AutoCAD's twin of the version has: 104 (R2004), 226 (R2010), 125
+//   (R2013), 0 (R2018). The model keeps none (its ACADMAINTVER is the DXF's, W2b); ACadSharp writes the header's.
+// - Before R2004 the viewport entity header control object, which the document does not keep, takes the handle seed's
+//   handle, and HANDSEED moves past it (headerwriter.pg); ACadSharp adds a ViewportEntityControl to the document.
+// - The app info names the configuration's application (DwgWriterConfiguration); ACadSharp's names itself.
+import { Bytes } from "std.binary"
+import { List } from "std.collections"
+import { Encoding } from "std.encoding"
+import { cp1252 } from "std.encoding.cp1252"
+import "std.strings"
+import { ACadVersion, versionName } from "../../types"
+import { CadDocument } from "../../document"
+import { codePageFromName, dwgIndexOfEncoding, findEncoding } from "../../text/codepages"
+import { Notification, NotificationType } from "../notification"
+import { DwgWriterConfiguration } from "../writerconfiguration"
+import { updateImageReactors, updatedDxfClasses } from "../writerupdates"
+import { acdsGeometries } from "../dxf/dxfacdsdatawriter"
+import { DwgFileWriterAC18, DwgSectionData, objectsOffsetAC15, writeFileAC15 } from "./filewriter"
+import { DwgHeaderWriter } from "./headerwriter"
+import { DwgObjectWriter } from "./objectwriter"
+import { DwgPrototype1bWriter } from "./prototype1bwriter"
+import {
+  writeAppInfoSection, writeAuxHeaderSection, writeClassesSection, writeHandlesSection, writeObjFreeSpaceSection,
+  writePreviewSection, writeRevHistorySection, writeSummaryInfoSection, writeTemplateSection
+} from "./sectionwriters"
+import {
+  sectionAcDbObjects, sectionAcDsPrototype, sectionAppInfo, sectionAuxHeader, sectionClasses, sectionHandles,
+  sectionHeader, sectionObjFreeSpace, sectionPreview, sectionRevHistory, sectionSummaryInfo, sectionTemplate
+} from "./sections"
+
+// What writeDwg gives: the file, and what was reported while writing it.
+record DwgWriteResult(data: Bytes, notifications: List<Notification>)
+
+// DwgWriter.Write: the document as a DWG file of its header's version, by the configuration (the defaults when null).
+fn writeDwg(document: CadDocument, configuration: DwgWriterConfiguration? = null): DwgWriteResult {
+  let writer = DwgWriter(document, configuration ?? DwgWriterConfiguration())
+  let data = writer.write()
+  return DwgWriteResult(data, writer.notifications)
+}
+
+// The file header's maintenance version: AutoCAD's in the twin of each version (sample_AC1018 to AC1032).
+fn dwgMaintenanceVersion(version: ACadVersion): i32 {
+  if version == ACadVersion.AC1018 {
+    return 104
+  }
+  if version == ACadVersion.AC1024 {
+    return 226
+  }
+  if version == ACadVersion.AC1027 {
+    return 125
+  }
+  return 0
+}
+
+class DwgWriter {
+  let document: CadDocument
+  let configuration: DwgWriterConfiguration
+  let notifications: List<Notification> = List<Notification>()
+
+  constructor(document: CadDocument, configuration: DwgWriterConfiguration) {
+    this.document = document
+    this.configuration = configuration
+  }
+
+  // Write: each section, then the file around them.
+  fn write(): Bytes {
+    let header = this.document.header
+    let version = header.version
+    let v = (i32)version
+    if v < (i32)ACadVersion.AC1015 || v > (i32)ACadVersion.AC1032 || version == ACadVersion.AC1021 {
+      let shown = versionName(version)
+      throw Error("File version not supported for writing: ${shown}")
+    }
+    let r2004Plus = v >= (i32)ACadVersion.AC1018
+    // CadWriterBase.Write: the image reactors, then the classes of what is written.
+    updateImageReactors(this.document)
+    let classes = updatedDxfClasses(this.document, this.configuration.resetDxfClasses, true)
+    let encoding = this.listedEncoding(header.codePage)
+    let codePageIndex = dwgIndexOfEncoding(encoding)
+    let maintenance = dwgMaintenanceVersion(version)
+    let viewportEntityControl: i53 = if r2004Plus { 0 } else { header.handleSeed }
+
+    let headerData = DwgHeaderWriter(this.document, encoding, maintenance, viewportEntityControl).write()
+    let classesData = writeClassesSection(classes, version, encoding, maintenance)
+    let objectWriter = DwgObjectWriter(this.document, classes, encoding, viewportEntityControl, this.configuration,
+      this.notifications)
+    let objects = objectWriter.write()
+    let auxHeader = writeAuxHeaderSection(header, maintenance)
+    let template = writeTemplateSection(header)
+    let preview = writePreviewSection()
+
+    let sections = List<DwgSectionData>()
+    if !r2004Plus {
+      // R2000: the sections back to back in their own order (writeFileAC15); the handle map's offsets count from the
+      // file's start.
+      sections.add(DwgSectionData.compressed(sectionHeader, headerData))
+      sections.add(DwgSectionData.compressed(sectionClasses, classesData))
+      sections.add(DwgSectionData.compressed(sectionAuxHeader, auxHeader))
+      sections.add(DwgSectionData.compressed(sectionPreview, preview))
+      sections.add(DwgSectionData.compressed(sectionAcDbObjects, objects))
+      sections.add(DwgSectionData.compressed(sectionTemplate, template))
+      let handles = writeHandlesSection(objectWriter.map, (i53)objectsOffsetAC15(sections))
+      sections.add(DwgSectionData.compressed(sectionHandles, handles))
+      return writeFileAC15(version, codePageIndex, sections)
+    }
+    // R2004+: AutoCAD's page order; the summary info, preview and app info stored, the rest compressed.
+    let appInfo = writeAppInfoSection(this.configuration.applicationName, this.configuration.applicationVersion)
+    sections.add(DwgSectionData.stored(sectionSummaryInfo, writeSummaryInfoSection(this.document), 0x80))
+    sections.add(DwgSectionData.stored(sectionPreview, preview, 0x400))
+    sections.add(DwgSectionData.stored(sectionAppInfo, appInfo, 0x80))
+    // writePrototype: from R2013, when some entity has ACIS data, as the DXF writer's ACDSDATA.
+    if v >= (i32)ACadVersion.AC1027 && this.configuration.writeAcisData {
+      let geometries = acdsGeometries(this.document)
+      if geometries.count > 0 {
+        sections.add(DwgSectionData.compressed(sectionAcDsPrototype, DwgPrototype1bWriter(geometries).write()))
+      }
+    }
+    sections.add(DwgSectionData.compressed(sectionRevHistory, writeRevHistorySection()))
+    sections.add(DwgSectionData.compressed(sectionAcDbObjects, objects))
+    let freeSpace = writeObjFreeSpaceSection(header, objectWriter.map.count)
+    sections.add(DwgSectionData.compressed(sectionObjFreeSpace, freeSpace))
+    sections.add(DwgSectionData.compressed(sectionTemplate, template))
+    sections.add(DwgSectionData.compressed(sectionHandles, writeHandlesSection(objectWriter.map, 0)))
+    sections.add(DwgSectionData.compressed(sectionClasses, classesData))
+    sections.add(DwgSectionData.compressed(sectionAuxHeader, auxHeader))
+    sections.add(DwgSectionData.compressed(sectionHeader, headerData))
+    return DwgFileWriterAC18.write(version, maintenance, codePageIndex, sections)
+  }
+
+  // getListedEncoding: the code page the header names, or Windows-1252 with a warning, as the DXF writer's.
+  private fn listedEncoding(codePage: string): Encoding {
+    let code = codePageFromName(codePage.toLowerAscii())
+    let found = findEncoding(code)
+    if found != null {
+      return found
+    }
+    this.notifications.add(Notification(NotificationType.Warning,
+      "Encoding with code ${(i32)code} not found, using Windows-1252 as default"))
+    return cp1252()
+  }
+}

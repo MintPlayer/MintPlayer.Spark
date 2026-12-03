@@ -1,20 +1,326 @@
 {
   "$schema": "../../../../schemas/translations.schema.json",
+  "actions": {
+    "ReportFile": {
+      "label": {
+        "en": "Report a file",
+        "fr": "Signaler un fichier",
+        "nl": "Bestand melden"
+      }
+    },
+    "UploadDrawing": {
+      "label": {
+        "en": "Upload",
+        "fr": "Importer",
+        "nl": "Uploaden"
+      }
+    }
+  },
   "app": {
-    "title": {
-      "en": "Mercator",
-      "fr": "Mercator",
-      "nl": "Mercator"
+    "about": {
+      "en": "About Mercator",
+      "fr": "À propos de Mercator",
+      "nl": "Over Mercator"
+    },
+    "bearing": {
+      "en": "Bearing",
+      "fr": "Gisement",
+      "nl": "Richtingshoek"
+    },
+    "coordinateApproximate": {
+      "en": "Approximate: without NGI's grid, Lambert 72 is 10 to 30 cm off",
+      "fr": "Approximatif : sans la grille de l'IGN, Lambert 72 s'écarte de 10 à 30 cm",
+      "nl": "Benaderd: zonder het grid van het NGI wijkt Lambert 72 10 tot 30 cm af"
+    },
+    "crsUnverified": {
+      "en": "unverified",
+      "fr": "non vérifié",
+      "nl": "niet geverifieerd"
+    },
+    "gridCredit": {
+      "en": "Grid © 2014-2016 Nicolas SIMON, NGI",
+      "fr": "Grille © 2014-2016 Nicolas SIMON, IGN",
+      "nl": "Grid © 2014-2016 Nicolas SIMON, NGI"
+    },
+    "importCells": {
+      "en": "Sorting the entities into cells",
+      "fr": "Classement des entités en cellules",
+      "nl": "De entiteiten in cellen indelen"
+    },
+    "importCommit": {
+      "en": "Saving the drawing",
+      "fr": "Enregistrement du dessin",
+      "nl": "De tekening opslaan"
+    },
+    "importEntities": {
+      "en": "Reading the entities",
+      "fr": "Lecture des entités",
+      "nl": "De entiteiten lezen"
+    },
+    "importHead": {
+      "en": "Reading the tables and blocks",
+      "fr": "Lecture des tables et des blocs",
+      "nl": "De tabellen en blokken lezen"
+    },
+    "importRasters": {
+      "en": "Drawing the overview",
+      "fr": "Dessin de la vue d'ensemble",
+      "nl": "Het overzicht tekenen"
+    },
+    "importUpload": {
+      "en": "Uploading",
+      "fr": "Envoi",
+      "nl": "Uploaden"
+    },
+    "layerColour": {
+      "en": "Colour",
+      "fr": "Couleur",
+      "nl": "Kleur"
+    },
+    "layerFrozen": {
+      "en": "Frozen",
+      "fr": "Gelé",
+      "nl": "Bevroren"
+    },
+    "layerLocked": {
+      "en": "Locked",
+      "fr": "Verrouillé",
+      "nl": "Vergrendeld"
+    },
+    "layerOn": {
+      "en": "On",
+      "fr": "Activé",
+      "nl": "Aan"
+    },
+    "layers": {
+      "en": "Layers",
+      "fr": "Calques",
+      "nl": "Lagen"
+    },
+    "layersSession": {
+      "en": "Changes here last until the drawing is closed.",
+      "fr": "Ces changements durent jusqu'à la fermeture du dessin.",
+      "nl": "Wijzigingen hier gelden tot de tekening gesloten wordt."
     },
     "lead": {
       "en": "CAD for land surveyors, in the browser. Mercator is being built: drawings open in the editor from Stage 1.",
       "fr": "La DAO pour géomètres, dans le navigateur. Mercator est en construction : les dessins s'ouvrent dans l'éditeur à partir de l'étape 1.",
       "nl": "CAD voor landmeters, in de browser. Mercator wordt gebouwd: tekeningen openen in de editor vanaf fase 1."
     },
-    "editorComingSoon": {
-      "en": "The editor arrives in Stage 1.",
-      "fr": "L'éditeur arrive à l'étape 1.",
-      "nl": "De editor komt in fase 1."
+    "measure": {
+      "en": "Measure",
+      "fr": "Mesurer",
+      "nl": "Meten"
+    },
+    "measureAngle": {
+      "en": "Angle",
+      "fr": "Angle",
+      "nl": "Hoek"
+    },
+    "measureArea": {
+      "en": "Area",
+      "fr": "Surface",
+      "nl": "Oppervlakte"
+    },
+    "measureDistance": {
+      "en": "Distance",
+      "fr": "Distance",
+      "nl": "Afstand"
+    },
+    "measureEnd": {
+      "en": "End",
+      "fr": "Terminer",
+      "nl": "Stoppen"
+    },
+    "measureHintAngle": {
+      "en": "Click the vertex, then a point on each arm.",
+      "fr": "Cliquez sur le sommet, puis sur un point de chaque côté.",
+      "nl": "Klik op het hoekpunt en daarna op een punt van elk been."
+    },
+    "measureHintArea": {
+      "en": "Click the corners; Enter or the first point closes the area.",
+      "fr": "Cliquez sur les sommets ; Entrée ou le premier point ferme la surface.",
+      "nl": "Klik op de hoekpunten; Enter of het eerste punt sluit de oppervlakte."
+    },
+    "measureHintDistance": {
+      "en": "Click two points.",
+      "fr": "Cliquez sur deux points.",
+      "nl": "Klik op twee punten."
+    },
+    "measureHintPoint": {
+      "en": "Click a point.",
+      "fr": "Cliquez sur un point.",
+      "nl": "Klik op een punt."
+    },
+    "measurePoint": {
+      "en": "Point",
+      "fr": "Point",
+      "nl": "Punt"
+    },
+    "modelSpace": {
+      "en": "Model",
+      "fr": "Objet",
+      "nl": "Model"
+    },
+    "namedViews": {
+      "en": "Views",
+      "fr": "Vues",
+      "nl": "Aanzichten"
+    },
+    "objectSnaps": {
+      "en": "Object snaps",
+      "fr": "Accrochage aux objets",
+      "nl": "Objectsnaps"
+    },
+    "paperSpace": {
+      "en": "Paper",
+      "fr": "Papier",
+      "nl": "Papier"
+    },
+    "perimeter": {
+      "en": "Perimeter",
+      "fr": "Périmètre",
+      "nl": "Omtrek"
+    },
+    "privacy": {
+      "en": "Privacy policy",
+      "fr": "Politique de confidentialité",
+      "nl": "Privacyverklaring"
+    },
+    "reportConsent": {
+      "en": "I agree to send this file, and I may share it: it may hold personal data of others, such as parcel owners' names.",
+      "fr": "J'accepte d'envoyer ce fichier, et j'ai le droit de le partager : il peut contenir des données personnelles de tiers, comme les noms de propriétaires de parcelles.",
+      "nl": "Ik ga akkoord om dit bestand te versturen, en ik mag het delen: het kan persoonsgegevens van anderen bevatten, zoals namen van perceeleigenaars."
+    },
+    "reportMessage": {
+      "en": "The file goes to Mercator's administrator, who uses it only to find out why it didn't open right and to fix Mercator. Only the administrator can see it, and it is deleted after 30 days.",
+      "fr": "Le fichier est envoyé à l'administrateur de Mercator, qui ne l'utilise que pour comprendre pourquoi il ne s'est pas bien ouvert et pour corriger Mercator. Seul l'administrateur peut le voir, et il est supprimé après 30 jours.",
+      "nl": "Het bestand gaat naar de beheerder van Mercator, die het enkel gebruikt om uit te zoeken waarom het niet goed opende en om Mercator te verbeteren. Enkel de beheerder kan het zien, en het wordt na 30 dagen verwijderd."
+    },
+    "reportNote": {
+      "en": "What looks wrong? (optional)",
+      "fr": "Qu'est-ce qui ne va pas ? (facultatif)",
+      "nl": "Wat ziet er fout uit? (optioneel)"
+    },
+    "reportSending": {
+      "en": "Sending the file",
+      "fr": "Envoi du fichier",
+      "nl": "Bestand versturen"
+    },
+    "reportSent": {
+      "en": "Thank you: the file was sent. It is deleted after 30 days.",
+      "fr": "Merci : le fichier a été envoyé. Il est supprimé après 30 jours.",
+      "nl": "Bedankt: het bestand is verstuurd. Het wordt na 30 dagen verwijderd."
+    },
+    "reportTitle": {
+      "en": "Send a file that didn't open right",
+      "fr": "Envoyer un fichier qui ne s'est pas bien ouvert",
+      "nl": "Een bestand versturen dat niet goed opende"
+    },
+    "reportViewer": {
+      "en": "Didn't open right?",
+      "fr": "Mal ouvert ?",
+      "nl": "Niet goed geopend?"
+    },
+    "secondCrs": {
+      "en": "Also show the cursor in",
+      "fr": "Afficher aussi le curseur en",
+      "nl": "Toon de cursor ook in"
+    },
+    "secondCrsNone": {
+      "en": "No second system",
+      "fr": "Pas de second système",
+      "nl": "Geen tweede stelsel"
+    },
+    "snapCenter": {
+      "en": "Center",
+      "fr": "Centre",
+      "nl": "Centrum"
+    },
+    "snapEndpoint": {
+      "en": "Endpoint",
+      "fr": "Extrémité",
+      "nl": "Eindpunt"
+    },
+    "snapInsertion": {
+      "en": "Insertion",
+      "fr": "Insertion",
+      "nl": "Invoegpunt"
+    },
+    "snapIntersection": {
+      "en": "Intersection",
+      "fr": "Intersection",
+      "nl": "Snijpunt"
+    },
+    "snapMidpoint": {
+      "en": "Midpoint",
+      "fr": "Milieu",
+      "nl": "Middelpunt"
+    },
+    "snapNearest": {
+      "en": "Nearest",
+      "fr": "Proche",
+      "nl": "Dichtstbijzijnde"
+    },
+    "snapNode": {
+      "en": "Node",
+      "fr": "Nodal",
+      "nl": "Knooppunt"
+    },
+    "snapPerpendicular": {
+      "en": "Perpendicular",
+      "fr": "Perpendiculaire",
+      "nl": "Loodrecht"
+    },
+    "snapQuadrant": {
+      "en": "Quadrant",
+      "fr": "Quadrant",
+      "nl": "Kwadrant"
+    },
+    "snapTangent": {
+      "en": "Tangent",
+      "fr": "Tangente",
+      "nl": "Raakpunt"
+    },
+    "terms": {
+      "en": "Terms of use",
+      "fr": "Conditions d'utilisation",
+      "nl": "Gebruiksvoorwaarden"
+    },
+    "title": {
+      "en": "Mercator",
+      "fr": "Mercator",
+      "nl": "Mercator"
+    },
+    "uploadStorage": {
+      "en": "Your drawings use",
+      "fr": "Vos dessins utilisent",
+      "nl": "Je tekeningen gebruiken"
+    },
+    "uploadTitle": {
+      "en": "Upload a DWG or DXF drawing",
+      "fr": "Importer un dessin DWG ou DXF",
+      "nl": "Een DWG- of DXF-tekening uploaden"
+    },
+    "viewerFailed": {
+      "en": "The drawing could not be opened:",
+      "fr": "Le dessin n'a pas pu être ouvert :",
+      "nl": "De tekening kon niet geopend worden:"
+    },
+    "viewerOpening": {
+      "en": "Opening the drawing",
+      "fr": "Ouverture du dessin",
+      "nl": "De tekening wordt geopend"
+    },
+    "zoomExtents": {
+      "en": "Whole drawing",
+      "fr": "Dessin entier",
+      "nl": "Hele tekening"
+    },
+    "zoomWindow": {
+      "en": "Zoom window",
+      "fr": "Zoom fenêtre",
+      "nl": "Zoomvenster"
     }
   },
   "model": {
@@ -56,7 +362,7 @@
         },
         "EntityCount": {
           "description": {
-            "en": "The number of entities, against the 1M quota (D29)."
+            "en": "The number of entities."
           },
           "label": {
             "en": "Entities",
@@ -95,16 +401,6 @@
             "nl": "Naam"
           }
         },
-        "OwnerId": {
-          "description": {
-            "en": "The owner's SparkUser id, stamped on create and never edited. Only the owner opens it until Stage 4 (D26)."
-          },
-          "label": {
-            "en": "Owner",
-            "fr": "Propriétaire",
-            "nl": "Eigenaar"
-          }
-        },
         "VerticalDatum": {
           "description": {
             "en": "The vertical datum as an EPSG code, such as EPSG:5710 (Ostend height, TAW/DNG); empty when there is none."
@@ -121,6 +417,105 @@
         "fr": "Dessin",
         "nl": "Tekening"
       }
+    },
+    "ImportReport": {
+      "attributes": {
+        "Complete": {
+          "description": {
+            "en": "Whether the whole file arrived; until then it is partial."
+          },
+          "label": {
+            "en": "Complete",
+            "fr": "Complet",
+            "nl": "Volledig"
+          }
+        },
+        "Download": {
+          "description": {
+            "en": "Downloads the file."
+          },
+          "label": {
+            "en": "Download",
+            "fr": "Télécharger",
+            "nl": "Downloaden"
+          }
+        },
+        "Error": {
+          "description": {
+            "en": "The import's error, when the file failed to import."
+          },
+          "label": {
+            "en": "Import error",
+            "fr": "Erreur d'importation",
+            "nl": "Importfout"
+          }
+        },
+        "ExpiresAtUtc": {
+          "description": {
+            "en": "When the report and its file are deleted: 30 days after it was sent."
+          },
+          "label": {
+            "en": "Deleted on",
+            "fr": "Supprimé le",
+            "nl": "Verwijderd op"
+          }
+        },
+        "FileBytes": {
+          "description": {
+            "en": "The file's size in bytes."
+          },
+          "label": {
+            "en": "Size",
+            "fr": "Taille",
+            "nl": "Grootte"
+          }
+        },
+        "FileName": {
+          "description": {
+            "en": "The file's name as the user's browser gave it."
+          },
+          "label": {
+            "en": "File",
+            "fr": "Fichier",
+            "nl": "Bestand"
+          }
+        },
+        "Note": {
+          "description": {
+            "en": "What the user wrote about the problem."
+          },
+          "label": {
+            "en": "Note",
+            "fr": "Remarque",
+            "nl": "Opmerking"
+          }
+        },
+        "ReportedAtUtc": {
+          "description": {
+            "en": "When it was sent."
+          },
+          "label": {
+            "en": "Sent",
+            "fr": "Envoyé le",
+            "nl": "Verstuurd op"
+          }
+        },
+        "ReportedBy": {
+          "description": {
+            "en": "The user who sent it."
+          },
+          "label": {
+            "en": "Sent by",
+            "fr": "Envoyé par",
+            "nl": "Verstuurd door"
+          }
+        }
+      },
+      "label": {
+        "en": "File report",
+        "fr": "Signalement de fichier",
+        "nl": "Bestandsmelding"
+      }
     }
   },
   "programUnits": {
@@ -135,6 +530,11 @@
       "en": "My drawings",
       "fr": "Mes dessins",
       "nl": "Mijn tekeningen"
+    },
+    "reports": {
+      "en": "File reports",
+      "fr": "Fichiers signalés",
+      "nl": "Bestandsmeldingen"
     }
   },
   "queries": {
@@ -143,6 +543,13 @@
         "en": "Drawings",
         "fr": "Dessins",
         "nl": "Tekeningen"
+      }
+    },
+    "GetImportReports": {
+      "label": {
+        "en": "Files that didn't open right",
+        "fr": "Fichiers qui ne se sont pas bien ouverts",
+        "nl": "Bestanden die niet goed openden"
       }
     },
     "My_Drawings": {

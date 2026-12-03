@@ -79,7 +79,7 @@ public static class SparkFilesExtensions
         // Staging documents expire (IExpiring), and their RavenDB attachments with them.
         builder.Registry.RequireDocumentExpiration("Spark.Files staging");
         builder.Registry.AddMiddleware(app => ValidateStartup(app.ApplicationServices));
-        builder.Registry.AddEndpoints(endpoints => endpoints.MapSparkFilesEndpoints());
+        MapEndpointsOnce(builder);
         return builder;
     }
 
@@ -161,5 +161,19 @@ public static class SparkFilesExtensions
         return problems;
     }
 
-    private sealed class FilesMarker;
+    internal sealed class FilesMarker;
+
+    private sealed class EndpointsMarker;
+
+    /// <summary>
+    /// Maps the assembly's routes once, for <c>AddFiles</c> and <c>AddUploadSessions</c> both. Each group is gated on its
+    /// own registration (<see cref="Endpoints.FilesGroup"/>, <see cref="Sessions.UploadSessionsGroup"/>), so either alone
+    /// maps only its routes.
+    /// </summary>
+    internal static void MapEndpointsOnce(ISparkBuilder builder)
+    {
+        if (builder.Services.Any(d => d.ServiceType == typeof(EndpointsMarker))) return;
+        builder.Services.AddSingleton<EndpointsMarker>();
+        builder.Registry.AddEndpoints(endpoints => endpoints.MapSparkFilesEndpoints());
+    }
 }

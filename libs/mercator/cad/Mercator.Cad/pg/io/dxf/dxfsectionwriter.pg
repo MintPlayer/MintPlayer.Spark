@@ -1,0 +1,476 @@
+// ACadSharp's DxfSectionWriterBase and CadObjectHolder (IO/DXF/DxfStreamWriter/DxfSectionWriterBase.cs,
+// IO/CadObjectHolder.cs @4ef6c6a, MIT; see libs/mercator/cad/NOTICE.md): what every section writer shares, a section's
+// frame, an object's common groups and its extended data.
+//
+// Where ACadSharp differs:
+// - writeMap writes an object's members through its class map, the inverse of the readers' tryAssignCurrentValue, each
+//   member at the place of its first code in code order (a point's codes together, as AutoCAD writes them). ACadSharp
+//   writes the table entries' members by hand and leaves out many that its reader reads: a viewport's lens length,
+//   twist, UCS, grid and lighting, a view's plottable flag, a UCS's elevation in a view.
+// - A layer in the extended data (1003) is written as the layer's name under 1003, as the reader reads it. ACadSharp
+//   writes its handle under 1005, which reads back as a handle record.
+// - An object without an owner is written with owner 0, as AutoCAD writes a table's. ACadSharp's throws.
+// - The reactors and the extended data's handles are written as the object holds them. ACadSharp first drops a reactor
+//   that is not in the document and writes 0 for a handle whose object is not; that needs a map of every object, which
+//   the model does not keep (document.pg).
+import { Bytes } from "std.binary"
+import { List, Map, Set } from "std.collections"
+import { MetaMember } from "std.meta"
+import "std.strings"
+import { DxfCodeValue, DxfReferenceType } from "../../attributes"
+import { Color } from "../../color"
+import {
+  CadDateTime, CadValue, CadValueDate, CadValueDouble, CadValueLong, CadValueObject, CadValuePoint2D, CadValuePoint3D,
+  CadValueString, cadDateTimeToSystemTime
+} from "../../cadvalue"
+import { XY } from "../../math/points"
+import {
+  CadObject, ExtendedDataBinaryChunk, ExtendedDataControlString, ExtendedDataCoordinate, ExtendedDataDirection,
+  ExtendedDataDisplacement, ExtendedDataDistance, ExtendedDataHandle, ExtendedDataInteger16, ExtendedDataInteger32,
+  ExtendedDataLayer, ExtendedDataReal, ExtendedDataScale, ExtendedDataString, ExtendedDataWorldCoordinate,
+  NonGraphicalObject, TableEntry, UnknownNonGraphicalObject
+} from "../../cadobject"
+import { CadDocument } from "../../document"
+import { Entity } from "../../entities/entity"
+import { DimensionStyle } from "../../tables/dimensionstyle"
+import { Notification, NotificationType } from "../notification"
+import { DxfWriterConfiguration } from "../writerconfiguration"
+import { DxfClassMap, DxfLong, DxfValue } from "./dxfmap"
+import { DxfStreamWriter } from "./dxfstreamwriter"
+import {
+  OpaqueBool, OpaqueChunk, OpaqueDxfData, OpaqueHandle, OpaqueInteger, OpaqueReal, OpaqueText
+} from "../../objects/opaque"
+import { isOpaqueLeftOut, opaqueLeftOutMessage } from "../opaquewriting"
+
+// The radians in a degree, as the readers convert an angle (dxfSectionDegreesToRadians).
+let dxfWriterDegreesToRadians: f64 = 3.141592653589793 / 180.0
+
+// CadObjectHolder: what a section met that a later section writes: model space's and paper space's entities (ENTITIES)
+// and the extension dictionaries (OBJECTS).
+class DxfObjectHolder {
+  let entities: List<Entity> = List<Entity>()
+  let objects: List<CadObject> = List<CadObject>()
+  // The unknown objects a known object's reference leads to (links.pg), written after the rest.
+  let linked: List<CadObject> = List<CadObject>()
+  // The types of the unknown objects and entities left out (opaquewriting.pg), reported once each.
+  let opaqueLeftOut: Set<string> = Set<string>()
+
+  constructor() {
+  }
+}
+
+abstract class DxfSectionWriterBase {
+  let writer: DxfStreamWriter
+  let document: CadDocument
+  let holder: DxfObjectHolder
+  let configuration: DxfWriterConfiguration
+  let notifications: List<Notification>
+  // The layers' names by handle, for the extended data's 1003; made when first asked for.
+  private var layerNames: Map<i53, string>? = null
+
+  constructor(writer: DxfStreamWriter, document: CadDocument, holder: DxfObjectHolder,
+    configuration: DxfWriterConfiguration, notifications: List<Notification>) {
+    this.writer = writer
+    this.document = document
+    this.holder = holder
+    this.configuration = configuration
+    this.notifications = notifications
+  }
+
+  abstract fn sectionName(): string
+  abstract fn writeSection()
+
+  // Write: SECTION, its name, its content, ENDSEC.
+  fn write() {
+    this.writer.writeString(0, "SECTION")
+    this.writer.writeString(2, this.sectionName())
+    this.writeSection()
+    this.writer.writeString(0, "ENDSEC")
+  }
+
+  fn notify(message: string, type: NotificationType) {
+    this.notifications.add(Notification(type, message))
+  }
+
+  // Whether the writer leaves the object out: an unknown object or entity without DXF data of this version
+  // (opaquewriting.pg), which is reported once per type.
+  fn leavesOut(item: CadObject): bool {
+    if !isOpaqueLeftOut(item, false, this.document.header.version) {
+      return false
+    }
+    if this.holder.opaqueLeftOut.add(item.objectName()) {
+      this.notify(opaqueLeftOutMessage(item, this.document.header.version), NotificationType.Warning)
+    }
+    return true
+  }
+
+  // An unknown object's or entity's groups as its DXF held them (opaque.pg), each written at its code's type.
+  fn writeOpaqueGroups(opaque: OpaqueDxfData) {
+    for group in opaque.groups {
+      let code = group.code
+      match group.value {
+        OpaqueText(value) => this.writer.writeString(code, value),
+        OpaqueReal(value) => this.writer.writeDouble(code, value),
+        OpaqueInteger(value) => this.writer.writeValue(code, DxfLong(value)),
+        OpaqueBool(value) => this.writer.writeBool(code, value),
+        OpaqueHandle(handle) => this.writer.writeHandle(code, handle),
+        OpaqueChunk(value) => this.writer.writeChunk(code, value)
+      }
+    }
+  }
+
+  // writeCommonObjectData: the handle (105 for a dimension style), the extension dictionary, which the OBJECTS section
+  // then writes, the reactors and the owner.
+  fn writeCommonObjectData(cadObject: CadObject) {
+    if cadObject is DimensionStyle style {
+      this.writer.writeHandle(105, style.handle)
+    } else {
+      this.writer.writeHandle(5, cadObject.handle)
+    }
+    let xDictionary = cadObject.xDictionary
+    if xDictionary != null {
+      this.writer.writeString(102, "{ACAD_XDICTIONARY")
+      this.writer.writeHandle(360, xDictionary.handle)
+      this.writer.writeString(102, "}")
+      this.holder.objects.add(xDictionary)
+    }
+    // Not an unknown object left out (opaquewriting.pg), which the file would not hold.
+    let reactors = List<CadObject>()
+    let found = cadObject.reactors
+    if found != null {
+      for reactor in found {
+        if !isOpaqueLeftOut(reactor, false, this.document.header.version) {
+          reactors.add(reactor)
+        }
+      }
+    }
+    if reactors.count > 0 {
+      this.writer.writeString(102, "{ACAD_REACTORS")
+      for reactor in reactors {
+        this.writer.writeHandle(330, reactor.handle)
+      }
+      this.writer.writeString(102, "}")
+    }
+    let owner = cadObject.owner
+    this.writer.writeHandle(330, if owner != null { owner.handle } else { 0 })
+  }
+
+  // writeExtendedData: each application's name (1001), then its records.
+  fn writeExtendedData(cadObject: CadObject) {
+    let extendedData = cadObject.extendedData
+    if extendedData == null || !this.configuration.writeXData {
+      return
+    }
+    for data in extendedData {
+      this.writer.writeString(1001, data.appId.name)
+      for item in data.records {
+        match item {
+          ExtendedDataString(value) => this.writer.writeString(1000, value),
+          ExtendedDataControlString(isClosing) => this.writer.writeString(1002, if isClosing { "}" } else { "{" }),
+          ExtendedDataLayer(handle) => this.writer.writeString(1003, this.layerName(handle)),
+          ExtendedDataBinaryChunk(value) => this.writer.writeChunk(1004, value),
+          ExtendedDataHandle(handle) => this.writer.writeHandle(1005, handle),
+          ExtendedDataCoordinate(value) => this.writer.writeXYZ(1010, value),
+          ExtendedDataWorldCoordinate(value) => this.writer.writeXYZ(1011, value),
+          ExtendedDataDisplacement(value) => this.writer.writeXYZ(1012, value),
+          ExtendedDataDirection(value) => this.writer.writeXYZ(1013, value),
+          ExtendedDataReal(value) => this.writer.writeDouble(1040, value),
+          ExtendedDataDistance(value) => this.writer.writeDouble(1041, value),
+          ExtendedDataScale(value) => this.writer.writeDouble(1042, value),
+          ExtendedDataInteger16(value) => this.writer.writeShort(1070, value),
+          ExtendedDataInteger32(value) => this.writer.writeInt(1071, value)
+        }
+      }
+    }
+  }
+
+  // The name of the layer of `handle`; empty when the LAYER table has none.
+  private fn layerName(handle: i53): string {
+    let known = this.layerNames
+    if known != null {
+      return known.get(handle) ?? ""
+    }
+    let made = Map<i53, string>()
+    let layers = this.document.layers
+    for i in 0..layers.count {
+      let layer = layers.at(i)
+      made.set(layer.handle, layer.name)
+    }
+    this.layerNames = made
+    return made.get(handle) ?? ""
+  }
+
+  // writeLongTextValue: a text in pieces of 250 characters under `subcode`, the rest under `code`.
+  fn writeLongTextValue(code: i32, subcode: i32, text: string) {
+    var rest = text
+    while rest.len() > 250 {
+      this.writer.writeString(subcode, rest.substring(0, 250))
+      rest = rest.substring(250, rest.len())
+    }
+    this.writer.writeString(code, rest)
+  }
+
+  // A binary value in groups of 127 bytes, as AutoCAD writes a preview (310); nothing for none.
+  fn writeChunks(code: i32, data: Bytes?) {
+    if data == null {
+      return
+    }
+    var start = 0
+    while start < data.length {
+      let end = if start + 127 < data.length { start + 127 } else { data.length }
+      let chunk = Bytes(end - start)
+      for i in start..end {
+        chunk[i - start] = data[i]
+      }
+      this.writer.writeChunk(code, chunk)
+      start = end
+    }
+  }
+
+  // A value, from after the group that names it to its 304 (readCadValue's inverse): its flags and type, the value by
+  // its type, its units, format and formatted text.
+  fn writeCadValue(value: CadValue) {
+    let writer = this.writer
+    writer.writeInt(93, value.flags)
+    writer.writeInt(90, (i32)value.valueType)
+    let data = value.value
+    if data != null {
+      match data {
+        CadValueLong(number) => writer.writeInt(91, number),
+        CadValueDouble(number) => writer.writeDouble(140, number),
+        CadValueString(text) => writer.writeString(1, text),
+        CadValueDate(date) => this.writeCadDate(date),
+        CadValuePoint2D(point) => this.writeCadPoint2D(point),
+        CadValuePoint3D(point) => writer.writeXYZ(11, point),
+        CadValueObject(found) => writer.writeHandle(330, found.handle)
+      }
+    }
+    writer.writeInt(94, (i32)value.units)
+    writer.writeString(300, value.format)
+    writer.writeString(302, value.formattedValue)
+    writer.writeString(304, "ACVALUE_END")
+  }
+
+  // A date value: the size of its bytes (92), then its SYSTEMTIME (310), as AutoCAD writes it.
+  private fn writeCadDate(date: CadDateTime) {
+    let bytes = cadDateTimeToSystemTime(date)
+    this.writer.writeInt(92, bytes.length)
+    this.writeChunks(310, bytes)
+  }
+
+  private fn writeCadPoint2D(point: XY) {
+    this.writer.writeDouble(11, point.x)
+    this.writer.writeDouble(21, point.y)
+  }
+
+  // writeMap: the members of one subclass's map but the codes in `skip`, its codes as the map has them. The members
+  // whose first code is in `order` come first, in that order, and the rest in the order of their first codes. A count,
+  // an ignored member and, unless the configuration writes them, an optional one are left out; so is a code the map
+  // gives to another member, and a value there is none of (a null reference, an index color's true color).
+  fn writeMap<T>(obj: T, classMap: DxfClassMap<T>, skip: List<i32>, order: List<i32>) {
+    let members = List<MetaMember<T, DxfCodeValue, DxfValue>>()
+    let seen = Set<string>()
+    for code in classMap.properties.keys() {
+      let member = classMap.member(code)
+      if member != null && seen.add(member.name) {
+        members.add(member)
+      }
+    }
+    // An insertion sort, stable, by the place of the first code.
+    let ordered = List<MetaMember<T, DxfCodeValue, DxfValue>>()
+    for member in members {
+      let place = placeOf(member.attr.codes[0], order)
+      ordered.add(member)
+      var at = ordered.count - 1
+      while at > 0 && placeOf(ordered[at - 1].attr.codes[0], order) > place {
+        ordered[at] = ordered[at - 1]
+        at -= 1
+      }
+      ordered[at] = member
+    }
+    for member in ordered {
+      this.writeMember(obj, classMap, member, skip)
+    }
+  }
+
+  // writeMembers: the members whose first code is one of `codes`, in that order, as writeMap writes each.
+  fn writeMembers<T>(obj: T, classMap: DxfClassMap<T>, codes: List<i32>) {
+    for code in codes {
+      let member = classMap.member(code)
+      if member != null && member.attr.codes[0] == code {
+        this.writeMember(obj, classMap, member, [])
+      }
+    }
+  }
+
+  // writeLayout: the members whose first code is one of `codes`, in that order, as writeMap writes each; one whose
+  // code is in `optional` only when its value is not `defaults`' (a new object of the class, which is what a reader
+  // starts from), as AutoCAD leaves out a group at its default.
+  fn writeLayout<T>(obj: T, defaults: T, classMap: DxfClassMap<T>, codes: List<i32>, optional: List<i32>) {
+    for code in codes {
+      let member = classMap.member(code)
+      if member == null || member.attr.codes[0] != code {
+        continue
+      }
+      if containsCode(optional, code) && dxfValueKey(member.get(obj)) == dxfValueKey(member.get(defaults)) {
+        continue
+      }
+      this.writeMember(obj, classMap, member, [])
+    }
+  }
+
+  // A member's groups but the codes in `skip`: none for a count or an ignored member, nor for an optional one unless
+  // the configuration writes them; none for a code the map gives to another member.
+  private fn writeMember<T>(obj: T, classMap: DxfClassMap<T>, member: MetaMember<T, DxfCodeValue, DxfValue>,
+    skip: List<i32>) {
+    let reference = (i32)member.attr.referenceType
+    if (reference & ((i32)DxfReferenceType.Count | (i32)DxfReferenceType.Ignored)) != 0 {
+      return
+    }
+    if (reference & (i32)DxfReferenceType.Optional) != 0 && !this.writer.writeOptional {
+      return
+    }
+    let value = member.get(obj)
+    for code in member.attr.codes {
+      if containsCode(skip, code) {
+        continue
+      }
+      let owning = classMap.member(code)
+      if owning == null || owning.name != member.name {
+        continue
+      }
+      this.writeMemberGroup(code, value, reference)
+    }
+  }
+
+  // A link (links.pg) written by hand: as a reference by handle.
+  fn writeLink(code: i32, target: NonGraphicalObject?) {
+    this.writeReference(code, target, false)
+  }
+
+  // One group of a member: the inverse of the readers' assignedValue.
+  private fn writeMemberGroup(code: i32, value: DxfValue, reference: i32) {
+    let isAngle = (reference & (i32)DxfReferenceType.IsAngle) != 0
+    // A reference by handle and name (an MLINE's style) is written by its handle, as AutoCAD does.
+    let byName = (reference & (i32)DxfReferenceType.HandleName) == (i32)DxfReferenceType.Name
+    match value {
+      DxfObject(found) => this.writeReference(code, found, byName),
+      DxfObjectOrNull(found) => this.writeReference(code, found, byName),
+      DxfBytes(data) => this.writeChunks(code, data),
+      DxfColor(color) => this.writeColorGroup(code, color),
+      DxfReal(number) => this.writer.writeDouble(code, if isAngle { number / dxfWriterDegreesToRadians } else { number }),
+      DxfXY(point) => this.writer.writeDouble(code, if (code / 10) % 10 == 1 { point.x } else { point.y }),
+      DxfXYZ(point) => this.writer.writeDouble(code, coordinateOf(point.x, point.y, point.z, code)),
+      DxfMargin(margin) => this.writer.writeDouble(code, marginOf(margin.left, margin.bottom, margin.right, margin.top,
+        code)),
+      DxfTransparency(transparency) => this.writer.writeInt(code, transparency.toAlphaValue()),
+      DxfDate(date) => this.writer.writeDouble(code, (f64)date.day + (f64)date.milliseconds / 86400000.0),
+      DxfSpan(span) => this.writer.writeDouble(code, (f64)span.days + (f64)span.milliseconds / 86400000.0),
+      _ => this.writer.writeValue(code, value)
+    }
+  }
+
+  // A reference: by name, or by handle; nothing for none. An unknown object (a link, links.pg) is written in the
+  // OBJECTS section after the rest, and its handle is not written when the file will not hold it.
+  private fn writeReference(code: i32, found: CadObject?, byName: bool) {
+    if found == null {
+      return
+    }
+    if !byName {
+      if found is UnknownNonGraphicalObject unknown {
+        if this.leavesOut(unknown) {
+          return
+        }
+        this.holder.linked.add(unknown)
+      }
+      this.writer.writeHandle(code, found.handle)
+    } else if found is TableEntry entry {
+      this.writer.writeString(code, entry.name)
+    } else if found is NonGraphicalObject named {
+      this.writer.writeString(code, named.name)
+    }
+  }
+
+  // A color member's group, as the readers' colorValue reads it: an index (62, 63), a true color's RGB (420, 421, none
+  // for an index color), the full value (90–94). Its name (430, 431) is not kept, so not written.
+  private fn writeColorGroup(code: i32, color: Color) {
+    if code == 420 || code == 421 {
+      if color.isTrueColor {
+        this.writer.writeTrueColor(code, color)
+      }
+    } else if code >= 90 && code <= 94 {
+      this.writer.writeInt(code, (i32)color.toCmValue())
+    } else if code != 430 && code != 431 {
+      this.writer.writeShort(code, color.getApproxIndex())
+    }
+  }
+}
+
+// A value as text, so that two values compare: equal values give the same text. An object is its handle, binary data
+// its length.
+fn dxfValueKey(value: DxfValue): string => match value {
+  DxfReal(number) => "r${number}",
+  DxfShort(number) => "n${number}",
+  DxfUShort(number) => "n${number}",
+  DxfInt(number) => "n${number}",
+  DxfLong(number) => "n${number}",
+  DxfHandle(handle) => "h${handle}",
+  DxfByte(number) => "n${number}",
+  DxfBool(flag) => if flag { "b1" } else { "b0" },
+  DxfText(text) => "t${text}",
+  DxfXY(point) => "p${point.x},${point.y}",
+  DxfXYZ(point) => "p${point.x},${point.y},${point.z}",
+  DxfColor(color) => "c${color.value}",
+  DxfTransparency(transparency) => "a${transparency.value}",
+  DxfMargin(margin) => "m${margin.left},${margin.bottom},${margin.right},${margin.top}",
+  DxfDate(date) => "d${date.day},${date.milliseconds}",
+  DxfSpan(span) => "s${span.days},${span.milliseconds}",
+  DxfBytes(data) => if data != null { "x${data.length}" } else { "x" },
+  DxfObject(found) => "o${found.handle}",
+  DxfObjectOrNull(found) => if found != null { "o${found.handle}" } else { "o" }
+}
+
+// A code's place: its index in `order`, or after them all by the code.
+fn placeOf(code: i32, order: List<i32>): i32 {
+  for i in 0..order.count {
+    if order[i] == code {
+      return i
+    }
+  }
+  return order.count + code
+}
+
+fn containsCode(codes: List<i32>, code: i32): bool {
+  for item in codes {
+    if item == code {
+      return true
+    }
+  }
+  return false
+}
+
+// A point's coordinate for its code: x at 1x, y at 2x, z at 3x.
+fn coordinateOf(x: f64, y: f64, z: f64, code: i32): f64 {
+  let index = (code / 10) % 10
+  if index == 2 {
+    return y
+  }
+  if index == 3 {
+    return z
+  }
+  return x
+}
+
+// A paper margin's side for its code (40 left, 41 bottom, 42 right, 43 top), as the readers' withMargin reads it.
+fn marginOf(left: f64, bottom: f64, right: f64, top: f64, code: i32): f64 {
+  if code == 41 {
+    return bottom
+  }
+  if code == 42 {
+    return right
+  }
+  if code == 43 {
+    return top
+  }
+  return left
+}

@@ -1,5 +1,3 @@
-import type { TextEntity } from '@mintplayer/mercator-core';
-
 /** What the scene needs to know of a glyph: its cell in the atlas and its advance, as a fraction of the text height. */
 export interface GlyphInfo {
   index: number;
@@ -11,33 +9,29 @@ export interface GlyphSource {
   glyph(char: string): GlyphInfo;
 }
 
-/** One glyph of a text, placed: its origin on the baseline relative to the text's insertion point, before rotation. */
-export interface PlacedGlyph {
-  index: number;
-  dx: number;
-  dy: number;
+/**
+ * Glyphs without an atlas: one cell, 0.6 of the height wide, about a sans serif's average. Boxes and snapping use it
+ * where no atlas is loaded (a worker, a test).
+ */
+export const FIXED_GLYPHS: GlyphSource = { glyph: () => ({ index: 0, advance: 0.6 }) };
+
+/** A line of text laid out: its glyphs in order (a space has index -1) and its whole advance, in text heights. */
+export interface LaidOutLine {
+  glyphs: GlyphInfo[];
+  advance: number;
 }
 
 /**
- * Lays a single-line text out along its baseline (S7). The advance is in text heights, as DXF's height is the height of
- * a capital. Alignment shifts the whole line: left, centre or right on the insertion point, and the baseline, middle or
- * top of the capitals on it.
+ * Lays a single line out along its baseline (S7). Advances are in text heights, as DXF's height is the height of a
+ * capital; `draw.ts` scales them by the height and width factor, and places the line by its alignment.
  */
-export function layoutText(text: Pick<TextEntity, 'value' | 'height' | 'align' | 'baseline' | 'widthFactor'>, glyphs: GlyphSource): PlacedGlyph[] {
-  const width = text.widthFactor ?? 1;
-  const placed: PlacedGlyph[] = [];
-  let x = 0;
-  for (const char of text.value) {
+export function layoutLine(value: string, glyphs: GlyphSource): LaidOutLine {
+  const placed: GlyphInfo[] = [];
+  let advance = 0;
+  for (const char of value) {
     const glyph = glyphs.glyph(char);
-    if (char !== ' ') placed.push({ index: glyph.index, dx: x, dy: 0 });
-    x += glyph.advance * text.height * width;
+    placed.push({ index: char === ' ' ? -1 : glyph.index, advance: glyph.advance });
+    advance += glyph.advance;
   }
-  const shiftX = text.align === 'center' || text.align === 'middle' ? -x / 2 : text.align === 'right' ? -x : 0;
-  const shiftY =
-    text.baseline === 'middle' || text.align === 'middle' ? -text.height / 2 : text.baseline === 'top' ? -text.height : text.baseline === 'bottom' ? text.height * 0.25 : 0;
-  for (const g of placed) {
-    g.dx += shiftX;
-    g.dy += shiftY;
-  }
-  return placed;
+  return { glyphs: placed, advance };
 }

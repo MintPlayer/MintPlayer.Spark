@@ -1,0 +1,9 @@
+// The dates and durations a drawing stores.
+
+// A date as the DWG stores it (ReadDateTime, Read8BitJulianDate): the Julian day and the milliseconds into it.
+// ACadSharp turns it into a local DateTime at once; the raw pair stays exact and free of the time zone.
+record JulianDate(day: i32, milliseconds: i32)
+
+// A duration as the DWG stores it (ReadTimeSpan): the ODA specification's days and milliseconds. ACadSharp reads
+// the first value as hours; the raw pair keeps either reading open.
+record ElapsedTime(days: i32, milliseconds: i32)

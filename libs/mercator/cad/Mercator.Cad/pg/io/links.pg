@@ -1,0 +1,166 @@
+// A known object's references to objects the model reads as unknown ones (opaque.pg): an entity's and a layer's
+// material, the background, visual style and sun of a VPORT, VIEW and viewport, a viewport's shade plot object and a
+// 3D solid's history. ACadSharp keeps the materials and visual styles (as its Material and VisualStyle) and drops the
+// rest. Without the link an object only it leads to (a sun, a history and its ACSH objects, which their owner owns)
+// would be lost even within one version; one held in a dictionary (a material, a visual style) would lose the link.
+//
+// The readers note each handle with its kind (CadTemplate.link); the builder sets the member (applyLink). The writers
+// write a link's handle unless the target is left out (opaquewriting.pg), and the target with the object (linksOf).
+import { List } from "std.collections"
+import { ACadVersion } from "../types"
+import { CadDictionary, CadObject, NonGraphicalObject } from "../cadobject"
+import { CadDocument } from "../document"
+import { Entity } from "../entities/entity"
+import { Solid3D } from "../entities/modelergeometry"
+import { Viewport } from "../entities/viewport"
+import { Layer } from "../tables/layer"
+import { VPort, View } from "../tables/views"
+import { isOpaqueLeftOut } from "./opaquewriting"
+
+enum LinkKind {
+  Material = 0,
+  Background = 1,
+  VisualStyle = 2,
+  ShadePlot = 3,
+  Sun = 4,
+  History = 5
+}
+
+// A handle a reader met, of a link the builder sets.
+class PendingLink {
+  let handle: i53
+  let kind: LinkKind
+
+  constructor(handle: i53, kind: LinkKind) {
+    this.handle = handle
+    this.kind = kind
+  }
+}
+
+// The member of `kind` set to `target`.
+fn applyLink(item: CadObject, kind: LinkKind, target: NonGraphicalObject) {
+  if kind == LinkKind.Material {
+    if item is Entity entity {
+      entity.material = target
+    } else if item is Layer layer {
+      layer.material = target
+    }
+  } else if kind == LinkKind.Background {
+    if item is VPort vport {
+      vport.background = target
+    } else if item is View view {
+      view.background = target
+    } else if item is Viewport viewport {
+      viewport.background = target
+    }
+  } else if kind == LinkKind.VisualStyle {
+    if item is VPort vport {
+      vport.visualStyle = target
+    } else if item is View view {
+      view.visualStyle = target
+    } else if item is Viewport viewport {
+      viewport.visualStyle = target
+    }
+  } else if kind == LinkKind.ShadePlot {
+    if item is Viewport viewport {
+      viewport.shadePlot = target
+    }
+  } else if kind == LinkKind.Sun {
+    if item is VPort vport {
+      vport.sun = target
+    } else if item is View view {
+      view.sun = target
+    } else if item is Viewport viewport {
+      viewport.sun = target
+    }
+  } else if kind == LinkKind.History {
+    if item is Solid3D solid {
+      solid.history = target
+    }
+  }
+}
+
+// The link a DXF group of a VPORT, VIEW or viewport holds: the background (332), shade plot (333, a viewport's only),
+// visual style (348) and sun (361); null for another code.
+fn viewLinkKind(code: i32): LinkKind? {
+  if code == 332 {
+    return LinkKind.Background
+  }
+  if code == 333 {
+    return LinkKind.ShadePlot
+  }
+  if code == 348 {
+    return LinkKind.VisualStyle
+  }
+  if code == 361 {
+    return LinkKind.Sun
+  }
+  return null
+}
+
+// The objects an object links to, for the writers (which write them with it) and the class counts.
+fn linksOf(item: CadObject): List<NonGraphicalObject> {
+  let found = List<NonGraphicalObject?>()
+  if item is Entity entity {
+    found.add(entity.material)
+    if item is Viewport viewport {
+      found.add(viewport.background)
+      found.add(viewport.shadePlot)
+      found.add(viewport.visualStyle)
+      found.add(viewport.sun)
+    } else if item is Solid3D solid {
+      found.add(solid.history)
+    }
+  } else if item is Layer layer {
+    found.add(layer.material)
+  } else if item is VPort vport {
+    found.add(vport.background)
+    found.add(vport.visualStyle)
+    found.add(vport.sun)
+  } else if item is View view {
+    found.add(view.background)
+    found.add(view.visualStyle)
+    found.add(view.sun)
+  }
+  let links = List<NonGraphicalObject>()
+  for target in found {
+    if target != null {
+      links.add(target)
+    }
+  }
+  return links
+}
+
+// A link's handle as written: 0 for none, and for a target the file will not hold.
+fn linkHandle(target: NonGraphicalObject?, dwg: bool, version: ACadVersion): i53 {
+  if target == null || isOpaqueLeftOut(target, dwg, version) {
+    return 0
+  }
+  return target.handle
+}
+
+// The drawing's material of that name (ByLayer, ByBlock), from ACAD_MATERIAL; null when it has none.
+fn namedMaterial(document: CadDocument, name: string): NonGraphicalObject? {
+  let root = document.rootDictionary
+  if root == null {
+    return null
+  }
+  let materials = root.get("ACAD_MATERIAL")
+  if materials is CadDictionary dictionary {
+    return dictionary.get(name)
+  }
+  return null
+}
+
+// An entity's material flags in a DWG (R2007+): 0 ByLayer (none), 1 ByBlock (the drawing's ByBlock material), 3
+// another, whose handle follows. The drawing's ByLayer material is 3 with its handle, as AutoCAD gives an R2018 multiline
+// attribute's MTEXT, so that it reads back. ACadSharp writes 0 or 3, so a ByBlock it read is lost.
+fn materialFlags(document: CadDocument, material: NonGraphicalObject?): i32 {
+  if material == null {
+    return 0
+  }
+  if material == namedMaterial(document, "ByBlock") {
+    return 1
+  }
+  return 3
+}

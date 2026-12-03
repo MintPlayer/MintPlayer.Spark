@@ -114,6 +114,21 @@ public class VersioningSettingsTests
     }
 
     [Fact]
+    public void Package_inputs_survive_the_wire_from_the_app()
+    {
+        // A package's extra inputs (a Polyglot twin's sources) decide whether it releases, on the writer's run as well.
+        var sent = new Versioning.Releases.VersioningConfig
+        {
+            Packages = new() { ["@mintplayer/ng-spark"] = new() { Inputs = ["libs/gs1/MintPlayer.Spark.Gs1/pg"] } },
+        }.ToSettings();
+        var json = System.Text.Json.JsonSerializer.Serialize(sent, System.Text.Json.JsonSerializerOptions.Web);
+
+        var settings = GitWriterVersioningRunEndpoint.Settings(System.Text.Json.JsonSerializer.Deserialize<VersioningSettingsWire>(json, GitWriterHost.Json));
+
+        settings!.PackageInputs["@mintplayer/ng-spark"].Should().Equal("libs/gs1/MintPlayer.Spark.Gs1/pg");
+    }
+
+    [Fact]
     public void Without_lines_every_branch_passes_to_the_old_release_branch_check()
         => GitWriterVersioningRunEndpoint.LineOf(new Versioning.Releases.VersioningSettings(), "release/10.x", "main", out _).Should().BeTrue();
 
@@ -141,6 +156,10 @@ public class VersioningSettingsTests
         new VersioningSettingsWire { LinePins = new() { ["Acme"] = "Dot Net" } },
         new VersioningSettingsWire { LinePrerelease = new() { ["release/dotnet-11.x"] = Versioning.Versions.PrereleasePin.Upstream } },
         new VersioningSettingsWire { LinePrerelease = new() { ["dotnet-011.x"] = Versioning.Versions.PrereleasePin.Upstream } },
+        new VersioningSettingsWire { PackageInputs = new() { ["not an id"] = ["src"] } },
+        new VersioningSettingsWire { PackageInputs = new() { ["@acme/web"] = ["../outside"] } },
+        new VersioningSettingsWire { PackageInputs = new() { ["@acme/web"] = ["src/*.pg"] } },
+        new VersioningSettingsWire { PackageInputs = new() { ["@acme/web"] = [.. Enumerable.Range(0, 17).Select(i => $"src/{i}")] } },
     };
 
     [Theory]

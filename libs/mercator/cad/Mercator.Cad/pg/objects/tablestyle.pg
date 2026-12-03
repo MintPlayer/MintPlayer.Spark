@@ -1,0 +1,308 @@
+// ACadSharp's TableStyle with its CellStyle, ContentFormat, CellBorder and enums, and TableFlowDirectionType
+// (Objects/TableStyle*.cs and Objects/TableFlowDirectionType.cs @4ef6c6a, MIT; see libs/mercator/cad/NOTICE.md).
+//
+// Where ACadSharp differs:
+// - The nested classes are named by their outer one (TableCellStyle, TableContentFormat, TableCellBorder), as Polyglot
+//   nests none; the nested enums keep their names.
+// - No owners: ACadSharp's cell styles, content formats and borders track the object that owns them, to swap their
+//   text style and line type for the document's. Here they hold what the builder resolves.
+// - A new cell style's class is Label, where ACadSharp's is 0, which is no member of the enum; "the default value is
+//   label", as the ODA specification says.
+// - Names and format strings start empty, where ACadSharp's start null.
+import { List } from "std.collections"
+import { ObjectType } from "../types"
+import { Color, colorByBlock } from "../color"
+import { LineWeightType } from "../lineweight"
+import { NonGraphicalObject } from "../cadobject"
+import { LineType } from "../tables/linetype"
+import { TextStyle } from "../tables/textstyle"
+import { DxfCodeValue, DxfReferenceType, DxfSubClass } from "../attributes"
+
+// CellStyle's names of the four standard cell styles.
+let tableDataCellStyleName: string = "_DATA"
+let tableHeaderCellStyleName: string = "_HEADER"
+let tableTableCellStyleName: string = "Table"
+let tableTitleCellStyleName: string = "_TITLE"
+// TableStyle.DefaultName.
+let tableStyleDefaultName: string = "Standard"
+
+// DXF 70 of a table style.
+enum TableFlowDirectionType {
+  Down = 0,
+  Up = 1
+}
+
+// DXF 90 of a border: which of its properties it overrides.
+enum BorderPropertyFlags {
+  None = 0x0,
+  BorderType = 0x1,
+  LineWeight = 0x2,
+  LineType = 0x4,
+  Color = 0x8,
+  Invisibility = 0x10,
+  DoubleLineSpacing = 0x20,
+  All = 0x3F
+}
+
+// DXF 91 of a border.
+enum BorderType {
+  Single = 1,
+  Double = 2
+}
+
+// DXF 170 of a cell style.
+enum CellAlignmentType {
+  None = 0,
+  TopLeft = 1,
+  TopCenter = 2,
+  TopRight = 3,
+  MiddleLeft = 4,
+  MiddleCenter = 5,
+  MiddleRight = 6,
+  BottomLeft = 7,
+  BottomCenter = 8,
+  BottomRight = 9
+}
+
+// DXF 93 of a cell style.
+enum CellContentLayoutFlags {
+  None = 0,
+  Flow = 1,
+  StackedHorizontal = 2,
+  StackedVertical = 4
+}
+
+// Which edge a border is.
+enum CellEdgeFlags {
+  Unknown = 0,
+  Top = 1,
+  Right = 2,
+  Bottom = 4,
+  Left = 8,
+  InsideVertical = 16,
+  InsideHorizontal = 32
+}
+
+// DXF 177 of a cell before R2010: which of its style's properties it overrides.
+enum CellOverrideFlags {
+  None = 0,
+  CellAlignment = 0x01,
+  BackgroundFillNone = 0x02,
+  BackgroundColor = 0x04,
+  ContentColor = 0x08,
+  TextStyle = 0x10,
+  TextHeight = 0x20,
+  TopGridColor = 0x00040,
+  TopGridLineWeight = 0x00400,
+  TopVisibility = 0x04000,
+  RightGridColor = 0x00080,
+  RightGridLineWeight = 0x00800,
+  RightVisibility = 0x08000,
+  BottomGridColor = 0x00100,
+  BottomGridLineWeight = 0x01000,
+  BottomVisibility = 0x10000,
+  LeftGridColor = 0x00200,
+  LeftGridLineWeight = 0x02000,
+  LeftVisibility = 0x20000
+}
+
+// DXF 91 of a cell style.
+enum CellStyleClass {
+  Data = 1,
+  Label = 2
+}
+
+// DXF 91 of a content format: which of its properties it overrides.
+enum CellStylePropertyFlags {
+  None = 0x0,
+  DataType = 0x1,
+  DataFormat = 0x2,
+  Rotation = 0x4,
+  BlockScale = 0x8,
+  Alignment = 0x10,
+  ContentColor = 0x20,
+  TextStyle = 0x40,
+  TextHeight = 0x80,
+  AutoScale = 0x100,
+  BackgroundColor = 0x200,
+  MarginLeft = 0x400,
+  MarginTop = 0x800,
+  MarginRight = 0x1000,
+  MarginBottom = 0x2000,
+  ContentLayout = 0x4000,
+  MarginHorizontalSpacing = 0x20000,
+  MarginVerticalSpacing = 0x40000,
+  MergeAll = 0x8000,
+  FlowDirectionBottomToTop = 0x10000
+}
+
+// DXF 90 of a cell style.
+enum CellStyleType {
+  Unknown = 0,
+  Cell = 1,
+  Row = 2,
+  Column = 3,
+  FormattedTableData = 4,
+  Table = 5
+}
+
+// DXF 171 of a cell style.
+enum MarginFlags {
+  None = 0,
+  Override = 1
+}
+
+// One border of a cell style.
+class TableCellBorder {
+  var applyBorder: bool = false
+  [DxfCodeValue([64])]
+  var color: Color = colorByBlock
+  [DxfCodeValue([40])]
+  var doubleLineSpacing: f64 = 0.0
+  [DxfCodeValue([95])]
+  let edgeFlags: CellEdgeFlags
+  [DxfCodeValue([284])]
+  var isInvisible: bool = false
+  var lineType: LineType? = null
+  [DxfCodeValue([274])]
+  var lineWeight: LineWeightType = LineWeightType.ByBlock
+  [DxfCodeValue([90])]
+  var propertyOverrideFlags: BorderPropertyFlags = BorderPropertyFlags.None
+  [DxfCodeValue([91])]
+  var type: BorderType = BorderType.Single
+
+  constructor(edgeFlags: CellEdgeFlags) {
+    this.edgeFlags = edgeFlags
+  }
+}
+
+// How a cell's content is formatted.
+open class TableContentFormat {
+  [DxfCodeValue([94])]
+  var alignment: i32 = 0
+  // DXF 62; ByBlock, ACadSharp's default(Color).
+  [DxfCodeValue([62])]
+  var color: Color = colorByBlock
+  [DxfCodeValue([170])]
+  var hasData: bool = false
+  [DxfCodeValue([90])]
+  var propertyFlags: i32 = 0
+  [DxfCodeValue([91])]
+  var propertyOverrideFlags: CellStylePropertyFlags = CellStylePropertyFlags.None
+  [DxfCodeValue([40], DxfReferenceType.IsAngle)]
+  var rotation: f64 = 0.0
+  [DxfCodeValue([144])]
+  var scale: f64 = 0.0
+  [DxfCodeValue([140])]
+  var textHeight: f64 = 0.0
+  [DxfCodeValue([7], DxfReferenceType.Name)]
+  var textStyle: TextStyle? = null
+  [DxfCodeValue([92])]
+  var valueDataType: i32 = 0
+  [DxfCodeValue([300])]
+  var valueFormatString: string = ""
+  [DxfCodeValue([93])]
+  var valueUnitType: i32 = 0
+}
+
+// A cell style: a content format with its colors, margins and borders.
+class TableCellStyle : TableContentFormat {
+  // DXF 63; ByBlock, ACadSharp's default(Color).
+  [DxfCodeValue([63])]
+  var backgroundColor: Color = colorByBlock
+  let bottomBorder: TableCellBorder = TableCellBorder(CellEdgeFlags.Bottom)
+  var bottomMargin: f64 = 0.0
+  [DxfCodeValue([170])]
+  var cellAlignment: CellAlignmentType = CellAlignmentType.None
+  // Which of the style's properties it overrides: a TABLEFORMAT's 91, the DWG cell style's first override flags. Its
+  // content format's are propertyOverrideFlags (a CONTENTFORMAT's 90). ACadSharp's cell style has one field for both,
+  // so its readers overwrite the style's with the content format's (sample_AC1024's first cell: 408576 against 0).
+  var cellPropertyOverrideFlags: CellStylePropertyFlags = CellStylePropertyFlags.None
+  [DxfCodeValue([64])]
+  var contentColor: Color = colorByBlock
+  var contentLayoutFlags: CellContentLayoutFlags = CellContentLayoutFlags.None
+  let horizontalInsideBorder: TableCellBorder = TableCellBorder(CellEdgeFlags.InsideHorizontal)
+  var horizontalMargin: f64 = 0.06
+  // The cell style ID: 1 title, 2 header, 3 data, 4 table, from 101 custom.
+  var id: i32 = 0
+  [DxfCodeValue([283])]
+  var isFillColorOn: bool = false
+  let leftBorder: TableCellBorder = TableCellBorder(CellEdgeFlags.Left)
+  var marginHorizontalSpacing: f64 = 0.0
+  [DxfCodeValue([171])]
+  var marginOverrideFlags: MarginFlags = MarginFlags.None
+  var marginVerticalSpacing: f64 = 0.0
+  [DxfCodeValue([300])]
+  var name: string = ""
+  var overrideFlags: CellOverrideFlags = CellOverrideFlags.None
+  let rightBorder: TableCellBorder = TableCellBorder(CellEdgeFlags.Right)
+  var rightMargin: f64 = 0.0
+  [DxfCodeValue([91])]
+  var styleClass: CellStyleClass = CellStyleClass.Label
+  [DxfCodeValue([92])]
+  var tableCellStylePropertyFlags: CellStylePropertyFlags = CellStylePropertyFlags.None
+  [DxfCodeValue([62])]
+  var textColor: Color = colorByBlock
+  let topBorder: TableCellBorder = TableCellBorder(CellEdgeFlags.Top)
+  [DxfCodeValue([90])]
+  var type: CellStyleType = CellStyleType.Unknown
+  let verticalInsideBorder: TableCellBorder = TableCellBorder(CellEdgeFlags.InsideVertical)
+  var verticalMargin: f64 = 0.06
+}
+
+// CellStyle.Default…CellStyle: a standard cell style, with data.
+fn standardTableCellStyle(name: string, styleClass: CellStyleClass, id: i32): TableCellStyle {
+  let style = TableCellStyle()
+  style.name = name
+  style.styleClass = styleClass
+  style.id = id
+  style.hasData = true
+  return style
+}
+
+// A table style.
+[DxfSubClass("AcDbTableStyle")]
+class TableStyle : NonGraphicalObject {
+  let cellStyles: List<TableCellStyle> = List<TableCellStyle>()
+  var dataCellStyle: TableCellStyle = standardTableCellStyle(tableDataCellStyleName, CellStyleClass.Label, 3)
+  [DxfCodeValue([3])]
+  var description: string = ""
+  [DxfCodeValue([71])]
+  var flags: i16 = 0i16
+  [DxfCodeValue([70])]
+  var flowDirection: TableFlowDirectionType = TableFlowDirectionType.Down
+  var headerCellStyle: TableCellStyle = standardTableCellStyle(tableHeaderCellStyleName, CellStyleClass.Data, 2)
+  [DxfCodeValue([40])]
+  var horizontalCellMargin: f64 = 0.06
+  [DxfCodeValue([281])]
+  var suppressHeaderRow: bool = false
+  [DxfCodeValue([280])]
+  var suppressTitle: bool = false
+  var tableCellStyle: TableCellStyle = standardTableCellStyle(tableTableCellStyleName, CellStyleClass.Label, 4)
+  var titleCellStyle: TableCellStyle = standardTableCellStyle(tableTitleCellStyleName, CellStyleClass.Data, 1)
+  [DxfCodeValue([41])]
+  var verticalCellMargin: f64 = 0.06
+
+  override fn objectType(): ObjectType => ObjectType.UNLISTED
+  override fn objectName(): string => "TABLESTYLE"
+}
+
+// CELLSTYLEMAP: a table style's cell styles in the newer format, which a DXF from R2010 keeps as round-trip data in the
+// style's extension dictionary (ACAD_ROUNDTRIP_2008_TABLESTYLE_CELLSTYLEMAP), and its table style takes in place of
+// the older format's rows (CadTableStyleTemplate). The DWG's table style holds them itself, and the DWG has none
+// (sample_AC1024's: class CELLSTYLEMAP with 0 instances, the style's extension dictionary empty), so only the DXF
+// reader reads it. ACadSharp reads it as an unknown object.
+[DxfSubClass("AcDbCellStyleMap")]
+class CellStyleMap : NonGraphicalObject {
+  let cellStyles: List<TableCellStyle> = List<TableCellStyle>()
+
+  override fn objectType(): ObjectType => ObjectType.UNLISTED
+  override fn objectName(): string => "CELLSTYLEMAP"
+}
+
+// TableStyle.Default: a new table style named Standard.
+fn defaultTableStyle(): TableStyle {
+  let style = TableStyle()
+  style.name = tableStyleDefaultName
+  return style
+}

@@ -1,0 +1,735 @@
+// ACadSharp's DwgStreamWriterBase, DwgStreamWriterAC12/AC15/AC18/AC21/AC24 and the merged writers
+// DwgMergedStreamWriter and DwgMergedStreamWriterAC14 (IO/DWG/DwgStreamWriters @4ef6c6a, MIT; see
+// libs/mercator/cad/NOTICE.md): the bit-level writer of every DWG section, the inverse of bitreader.pg.
+//
+// The writer owns a growable buffer, as ACadSharp's writes to a MemoryStream: `position` is the next whole byte, and
+// while `bitShift` is not 0 the bits written so far of the byte at `position` wait in `lastByte`. Setting the position
+// back (setPositionInBits) overwrites what is there, as the merged writers do to fill in sizes.
+//
+// A merged writer is a writer with a handle writer and, from R2007, a text writer of its own: the object's data goes
+// to it, its handles to the handle writer, its text to the text writer, and writeSpearShift joins them (ACadSharp's
+// merged writers wrap three writers behind one interface; here the main writer holds the other two).
+//
+// Where ACadSharp differs:
+// - writeBitDoubleWithDefault writes the value's bytes. ACadSharp's writes the default's, so a value that differs
+//   from its default reads back as the default.
+// - A color (CMC, from R2004) is AutoCAD's method byte and value (Color.toCmValue): ByBlock 0xC1, an index 0xC3, None
+//   0xC8, as the DWG twins hold them. ACadSharp's writes ByBlock and None as index 0xC3.
+// - An entity color (ENC, from R2004) is AutoCAD's: a true color's flags carry an index too (0x8000 with it), and a
+//   book color's are 0xC000 with an index and no RGB after them, as the DWG twins hold them (0x80C1, 0xC02A).
+//   ACadSharp writes a true color's flags without an index, and a book color's RGB, which its reader does not read. The
+//   index is AutoCAD's nearest palette entry (Color.getApproxIndex), as the DXF writer's 62: the twins' RGB 155,66,236
+//   is 193 (PRD §5.3, "The ACI palette").
+// - The byte past the end, which writeShiftValue merges with, is 0; ACadSharp's reads -1 there and merges 0xFF.
+// - A text (TU) before R2007 is a raw short byte count, the code page's DWG index and the bytes, as the reader reads it
+//   (ACadSharp's DwgStreamReaderBase too). ACadSharp's writer puts the count plus one, the bytes and a 0, which its own
+//   reader takes as a count, a code page and bytes one past the text.
+// - A bit long long (BLL) of 8 bytes, any negative value, throws: its 3-bit count holds 0 to 7. ACadSharp's writes the
+//   count 0 and then the 8 bytes, which the reader does not read, and every value after it is shifted.
+// - The default encoding is Windows-1252, the code page of a new drawing ($DWGCODEPAGE ANSI_1252).
+// - A text (TV) before R2007 counts and ends with a terminating 0, as AutoCAD's twins hold every one (the header's
+//   "m", "." and GUIDs: 26 bits for "m"), and counts bytes. ACadSharp's writes no terminator and counts characters,
+//   which is short for a multi-byte code page.
+import { Bytes } from "std.binary"
+import { Encoding } from "std.encoding"
+import { cp1252 } from "std.encoding.cp1252"
+import "std.strings"
+import { dwgIndexOfEncoding } from "../../text/codepages"
+import { ACadVersion, DwgReferenceType } from "../../types"
+import { XY, XYZ, axisZ } from "../../math/points"
+import { Color, Transparency } from "../../color"
+import { ElapsedTime, JulianDate } from "../../time"
+
+// Encoding.Unicode, the text of R2007 and later.
+let unicodeWriterText: Encoding = Encoding.utf16le()
+
+// DwgStreamWriterBase, with DwgStreamWriterAC12 (R13/R14), which adds nothing.
+open class DwgBitWriter {
+  var bitShift: i32 = 0
+  // StreamIO.Encoding: the text of R2004 and earlier, the drawing's code page.
+  var encoding: Encoding
+  // A merged writer's handle and text writers; null for a plain writer. Before R2007 the text is the main writer's.
+  var handleWriter: DwgBitWriter? = null
+  var textWriter: DwgBitWriter? = null
+  // A merged writer's saved position for the object's size in bits (SavePositonForSize).
+  var hasSizePosition: bool = false
+  var sizePositionInBits: i53 = 0
+  // Where the handles start in the merged data, after writeSpearShift (SavedPositionInBits).
+  var savedPositionInBits: i53 = 0
+  private var buffer: Bytes = Bytes(256)
+  private var used: i32 = 0
+  private var pos: i32 = 0
+  private var lastByte: i32 = 0
+
+  constructor(encoding: Encoding? = null) {
+    this.encoding = encoding ?? cp1252()
+  }
+
+  // GetStreamWriter: the writer for a version. R12 and earlier are not supported.
+  static fn forVersion(version: ACadVersion, encoding: Encoding? = null): DwgBitWriter {
+    if version == ACadVersion.AC1012 || version == ACadVersion.AC1014 {
+      return DwgBitWriter(encoding)
+    }
+    if version == ACadVersion.AC1015 {
+      return DwgBitWriterAC15(encoding)
+    }
+    if version == ACadVersion.AC1018 {
+      return DwgBitWriterAC18(encoding)
+    }
+    if version == ACadVersion.AC1021 {
+      return DwgBitWriterAC21(encoding)
+    }
+    if version == ACadVersion.AC1024 || version == ACadVersion.AC1027 || version == ACadVersion.AC1032 {
+      return DwgBitWriterAC24(encoding)
+    }
+    throw Error("Dwg version not supported: ${(i32)version}")
+  }
+
+  // GetMergedWriter: a writer with a handle writer, and from R2007 a text writer, of the same version.
+  static fn merged(version: ACadVersion, encoding: Encoding? = null): DwgBitWriter {
+    let main = DwgBitWriter.forVersion(version, encoding)
+    main.handleWriter = DwgBitWriter.forVersion(version, encoding)
+    if (i32)version >= (i32)ACadVersion.AC1021 {
+      main.textWriter = DwgBitWriter.forVersion(version, encoding)
+    }
+    return main
+  }
+
+  // The bytes written, the last partial byte not included (writeSpearShift writes it).
+  fn toBytes(): Bytes => this.buffer.slice(0, this.used)
+
+  let length: i32 => this.used
+
+  // Position: the next whole byte; setting it drops the bits of a partial byte.
+  var position: i32 {
+    get => this.pos
+    set(value) {
+      this.pos = value
+      this.resetShift()
+    }
+  }
+
+  fn positionInBits(): i53 => (i53)this.pos * 8 + (i53)this.bitShift
+
+  // ResetStream: empty, for the next object.
+  fn resetStream() {
+    this.used = 0
+    this.pos = 0
+    this.resetShift()
+    this.hasSizePosition = false
+    this.sizePositionInBits = 0
+    let handles = this.handleWriter
+    if handles != null {
+      handles.resetStream()
+    }
+    let text = this.textWriter
+    if text != null {
+      text.resetStream()
+    }
+  }
+
+  // SavePositonForSize: room for the object's size in bits (RL), filled in by writeSpearShift.
+  fn savePositionForSize() {
+    if this.handleWriter != null {
+      this.hasSizePosition = true
+      this.sizePositionInBits = this.positionInBits()
+    }
+    this.writeRawLong(0)
+  }
+
+  // SetPositionByFlag: the string stream's size, 15 bits to a short, the next short's high bit saying more follow.
+  fn setPositionByFlag(size: i53) {
+    let value = (i64)size
+    if value >= 0x8000i64 {
+      if value >= 0x40000000i64 {
+        this.writeRawUShort((u16)((value >> 30) & 0xFFFFi64))
+        this.writeRawUShort((u16)(((value >> 15) & 0x7FFFi64) | 0x8000i64))
+      } else {
+        this.writeRawUShort((u16)((value >> 15) & 0xFFFFi64))
+      }
+      this.writeRawUShort((u16)((value & 0x7FFFi64) | 0x8000i64))
+    } else {
+      this.writeRawUShort((u16)value)
+    }
+  }
+
+  // SetPositionInBits: back (or on) to a bit, keeping the bits of its byte that are there.
+  fn setPositionInBits(positionInBits: i53) {
+    let position = (i32)(positionInBits / 8)
+    this.bitShift = (i32)(positionInBits % 8)
+    this.pos = position
+    if this.bitShift > 0 {
+      if position >= this.used {
+        throw Error("Unable to read beyond the end of the stream.")
+      }
+      this.lastByte = (i32)this.buffer[position]
+    } else {
+      this.lastByte = 0
+    }
+  }
+
+  fn write2BitDouble(value: XY) {
+    this.writeBitDouble(value.x)
+    this.writeBitDouble(value.y)
+  }
+
+  fn write2BitDoubleWithDefault(def: XY, value: XY) {
+    this.writeBitDoubleWithDefault(def.x, value.x)
+    this.writeBitDoubleWithDefault(def.y, value.y)
+  }
+
+  // Write2Bits: BB, the value's two low bits.
+  fn write2Bits(value: i32) {
+    if this.bitShift < 6 {
+      this.lastByte = this.lastByte | ((value << (6 - this.bitShift)) & 0xFF)
+      this.bitShift += 2
+    } else if this.bitShift == 6 {
+      this.lastByte = this.lastByte | value
+      this.put(this.lastByte)
+      this.resetShift()
+    } else {
+      this.lastByte = this.lastByte | (value >> 1)
+      this.put(this.lastByte)
+      this.lastByte = (value << 7) & 0xFF
+      this.bitShift = 1
+    }
+  }
+
+  fn write2RawDouble(value: XY) {
+    this.writeRawDouble(value.x)
+    this.writeRawDouble(value.y)
+  }
+
+  fn write3BitDouble(value: XYZ) {
+    this.writeBitDouble(value.x)
+    this.writeBitDouble(value.y)
+    this.writeBitDouble(value.z)
+  }
+
+  fn write3BitDoubleWithDefault(def: XYZ, value: XYZ) {
+    this.writeBitDoubleWithDefault(def.x, value.x)
+    this.writeBitDoubleWithDefault(def.y, value.y)
+    this.writeBitDoubleWithDefault(def.z, value.z)
+  }
+
+  fn write3RawDouble(value: XYZ) {
+    this.writeRawDouble(value.x)
+    this.writeRawDouble(value.y)
+    this.writeRawDouble(value.z)
+  }
+
+  fn write8BitJulianDate(value: JulianDate) {
+    this.writeRawLong(value.day)
+    this.writeRawLong(value.milliseconds)
+  }
+
+  // WriteBit: B.
+  fn writeBit(value: bool) {
+    if this.bitShift < 7 {
+      if value {
+        this.lastByte = this.lastByte | (1 << (7 - this.bitShift))
+      }
+      this.bitShift += 1
+      return
+    }
+    if value {
+      this.lastByte = this.lastByte | 1
+    }
+    this.put(this.lastByte)
+    this.resetShift()
+  }
+
+  // WriteBitDouble: BD, 10 for 0.0, 01 for 1.0, else 00 and the double.
+  fn writeBitDouble(value: f64) {
+    if value == 0.0 {
+      this.write2Bits(2)
+      return
+    }
+    if value == 1.0 {
+      this.write2Bits(1)
+      return
+    }
+    this.write2Bits(0)
+    this.writeRawDouble(value)
+  }
+
+  // WriteBitDoubleWithDefault: DD. 00 the default; 01 and the value's low 4 bytes when its high 4 are the default's;
+  // 10 and its bytes 4, 5, then 0 to 3 when its high 2 are; else 11 and the whole value.
+  fn writeBitDoubleWithDefault(def: f64, value: f64) {
+    let defBits = (u64)f64.toBits(def)
+    let valueBits = (u64)f64.toBits(value)
+    if defBits == valueBits {
+      this.write2Bits(0)
+      return
+    }
+    if (defBits >> 32) == (valueBits >> 32) {
+      this.write2Bits(1)
+      this.writeUInt((u32)(valueBits & 0xFFFFFFFFu64))
+    } else if (defBits >> 48) == (valueBits >> 48) {
+      this.write2Bits(2)
+      this.writeByte((u8)((valueBits >> 32) & 0xFFu64))
+      this.writeByte((u8)((valueBits >> 40) & 0xFFu64))
+      this.writeUInt((u32)(valueBits & 0xFFFFFFFFu64))
+    } else {
+      this.write2Bits(3)
+      this.writeRawDouble(value)
+    }
+  }
+
+  // WriteBitExtrusion: BE, a plain 3BD before R2000.
+  open fn writeBitExtrusion(normal: XYZ) {
+    this.write3BitDouble(normal)
+  }
+
+  // WriteBitLong: BL, 10 for 0, 01 and a byte for 1 to 255, else 00 and the long.
+  fn writeBitLong(value: i32) {
+    if value == 0 {
+      this.write2Bits(2)
+      return
+    }
+    if value > 0 && value < 256 {
+      this.write2Bits(1)
+      this.writeByte((u8)value)
+      return
+    }
+    this.write2Bits(0)
+    this.writeInt(value)
+  }
+
+  // WriteBitLongLong: BLL, a 3-bit byte count and that many bytes, least significant first; at most 7 bytes.
+  fn writeBitLongLong(value: i64) {
+    let unsigned = (u64)value
+    var size = 0
+    var hold = unsigned
+    while hold != 0u64 {
+      hold = hold >> 8
+      size += 1
+    }
+    if size > 7 {
+      throw Error("A bit long long holds at most 7 bytes: ${value}")
+    }
+    this.writeBit((size & 4) != 0)
+    this.writeBit((size & 2) != 0)
+    this.writeBit((size & 1) != 0)
+    hold = unsigned
+    for i in 0..size {
+      this.writeByte((u8)(hold & 0xFFu64))
+      hold = hold >> 8
+    }
+  }
+
+  // WriteBitShort: BS, 10 for 0, 01 and a byte for 1 to 255, 11 for 256, else 00 and the short.
+  fn writeBitShort(value: i16) {
+    if value == 0i16 {
+      this.write2Bits(2)
+    } else if value > 0i16 && value < 256i16 {
+      this.write2Bits(1)
+      this.writeByte((u8)value)
+    } else if value == 256i16 {
+      this.write2Bits(3)
+    } else {
+      this.write2Bits(0)
+      this.writeRawShort(value)
+    }
+  }
+
+  // WriteBitThickness: BT, a plain BD before R2000.
+  open fn writeBitThickness(thickness: f64) {
+    this.writeBitDouble(thickness)
+  }
+
+  // WriteByte: RC, across the partial byte.
+  fn writeByte(value: u8) {
+    if this.bitShift == 0 {
+      this.put((i32)value)
+      return
+    }
+    let b = (i32)value
+    this.put(this.lastByte | (b >> this.bitShift))
+    this.lastByte = (b << (8 - this.bitShift)) & 0xFF
+  }
+
+  fn writeBytes(bytes: Bytes) {
+    this.writeBytesRange(bytes, 0, bytes.length)
+  }
+
+  fn writeBytesRange(bytes: Bytes, offset: i32, count: i32) {
+    if this.bitShift == 0 {
+      this.ensure(this.pos + count)
+      bytes.copyTo(this.buffer, this.pos, offset, count)
+      this.pos += count
+      if this.pos > this.used {
+        this.used = this.pos
+      }
+      return
+    }
+    for i in 0..count {
+      this.writeByte(bytes[offset + i])
+    }
+  }
+
+  // WriteCmColor: CMC, a color index before R2004 (a true color's approximate index). `full` writes R2004's form in
+  // any version, as a merged writer does for the colors it keeps in its text stream (ACadSharp's useTextStream).
+  open fn writeCmColor(value: Color, full: bool = false) {
+    if full {
+      this.writeFullCmColor(value)
+      return
+    }
+    this.writeBitShort(value.getApproxIndex())
+  }
+
+  // CMC in full, as R2004 and later write it: BS 0, BL the color's method and value, RC 0 (no names).
+  fn writeFullCmColor(value: Color) {
+    this.writeBitShort(0i16)
+    this.writeBitLong((i32)value.toCmValue())
+    this.writeByte(0u8)
+  }
+
+  fn writeDateTime(value: JulianDate) {
+    this.writeBitLong(value.day)
+    this.writeBitLong(value.milliseconds)
+  }
+
+  // WriteEnColor: ENC, a color index before R2004.
+  open fn writeEnColor(color: Color, transparency: Transparency, isBookColor: bool) {
+    this.writeCmColor(color)
+  }
+
+  // WriteInt: a raw little-endian long.
+  fn writeInt(value: i32) {
+    this.writeByte((u8)(value & 0xFF))
+    this.writeByte((u8)((value >> 8) & 0xFF))
+    this.writeByte((u8)((value >> 16) & 0xFF))
+    this.writeByte((u8)((value >> 24) & 0xFF))
+  }
+
+  // WriteObjectType: OT, a BS before R2010.
+  open fn writeObjectType(value: i16) {
+    this.writeBitShort(value)
+  }
+
+  fn writeRawDouble(value: f64) {
+    let bits = (u64)f64.toBits(value)
+    this.writeUInt((u32)(bits & 0xFFFFFFFFu64))
+    this.writeUInt((u32)(bits >> 32))
+  }
+
+  // WriteRawLong: RL.
+  fn writeRawLong(value: i32) {
+    this.writeInt(value)
+  }
+
+  fn writeRawShort(value: i16) {
+    this.writeRawUShort((u16)value)
+  }
+
+  fn writeRawUShort(value: u16) {
+    let v = (i32)value
+    this.writeByte((u8)(v & 0xFF))
+    this.writeByte((u8)((v >> 8) & 0xFF))
+  }
+
+  fn writeUInt(value: u32) {
+    this.writeInt((i32)value)
+  }
+
+  // WriteShiftValue: the partial byte merged with the bits after it in the byte at the position, which it writes; the
+  // shift stays, so the caller sets the position next.
+  fn writeShiftValue() {
+    if this.bitShift > 0 {
+      let after = if this.pos < this.used { (i32)this.buffer[this.pos] } else { 0 }
+      this.put(this.lastByte | (after & (0xFF >> this.bitShift)))
+    }
+  }
+
+  // WriteSpearShift: the partial byte padded with zero bits. A merged writer then joins its streams: the main data,
+  // from R2007 the text and its size and flag, then the handles; and fills in the object's size in bits where it
+  // saved room for it.
+  fn writeSpearShift() {
+    let handles = this.handleWriter
+    if handles == null {
+      this.padByte()
+      return
+    }
+    let text = this.textWriter
+    if text == null {
+      this.joinHandles(handles)
+      return
+    }
+    this.joinTextAndHandles(text, handles)
+  }
+
+  private fn padByte() {
+    if this.bitShift > 0 {
+      for i in this.bitShift..8 {
+        this.writeBit(false)
+      }
+    }
+  }
+
+  // DwgMergedStreamWriterAC14.WriteSpearShift: the size, then the handles after the data.
+  private fn joinHandles(handles: DwgBitWriter) {
+    let mainBits = this.positionInBits()
+    if this.hasSizePosition {
+      this.padByte()
+      this.setPositionInBits(this.sizePositionInBits)
+      this.writeRawLong((i32)mainBits)
+      this.writeShiftValue()
+      this.setPositionInBits(mainBits)
+    }
+    handles.padByte()
+    this.savedPositionInBits = this.positionInBits()
+    this.writeBytes(handles.toBytes())
+    this.padByte()
+  }
+
+  // DwgMergedStreamWriter.WriteSpearShift: the data's and text's size, then the text, its size and flag, then the
+  // handles.
+  private fn joinTextAndHandles(text: DwgBitWriter, handles: DwgBitWriter) {
+    let mainBits = this.positionInBits()
+    let textBits = text.positionInBits()
+    this.padByte()
+    if this.hasSizePosition {
+      var total = mainBits + textBits + 1
+      if textBits > 0 {
+        total += 16
+        if textBits >= 0x8000 {
+          total += 16
+          if textBits >= 0x40000000 {
+            total += 16
+          }
+        }
+      }
+      this.setPositionInBits(this.sizePositionInBits)
+      this.writeRawLong((i32)total)
+      this.writeShiftValue()
+    }
+    this.setPositionInBits(mainBits)
+    if textBits > 0 {
+      text.padByte()
+      this.writeBytes(text.toBytes())
+      this.padByte()
+      this.setPositionInBits(mainBits + textBits)
+      this.setPositionByFlag(textBits)
+      this.writeBit(true)
+    } else {
+      this.writeBit(false)
+    }
+    handles.padByte()
+    this.savedPositionInBits = this.positionInBits()
+    this.writeBytes(handles.toBytes())
+    this.padByte()
+  }
+
+  // WriteTextUnicode: TU, before R2007 a raw short byte count, the code page's DWG index, then the bytes.
+  open fn writeTextUnicode(value: string) {
+    let text = this.textWriter
+    if text != null {
+      text.writeTextUnicode(value)
+      return
+    }
+    let bytes = this.encoding.encode(value)
+    this.writeRawUShort((u16)bytes.length)
+    this.writeByte((u8)dwgIndexOfEncoding(this.encoding))
+    this.writeBytes(bytes)
+  }
+
+  fn writeTimeSpan(value: ElapsedTime) {
+    this.writeBitLong(value.days)
+    this.writeBitLong(value.milliseconds)
+  }
+
+  // WriteVariableText: TV before R2007, a BS byte count and the drawing's code page's bytes with a terminating 0, as
+  // AutoCAD writes them; an empty text is the count 0 alone.
+  open fn writeVariableText(value: string) {
+    let text = this.textWriter
+    if text != null {
+      text.writeVariableText(value)
+      return
+    }
+    if value.isEmpty() {
+      this.writeBitShort(0i16)
+      return
+    }
+    let bytes = this.encoding.encode(value)
+    this.writeBitShort((i16)(bytes.length + 1))
+    this.writeBytes(bytes)
+    this.writeByte(0u8)
+  }
+
+  // HandleReference: H, |CODE (4 bits)|COUNTER (4 bits)|HANDLE|, the handle's bytes most significant first; a merged
+  // writer writes it to its handle writer.
+  fn handleReference(type: DwgReferenceType, handle: i53) {
+    let handles = this.handleWriter
+    if handles != null {
+      handles.handleReference(type, handle)
+      return
+    }
+    this.mainHandleReference(type, handle)
+  }
+
+  // Main.HandleReference: a handle in the data itself, as the header's handle seed is in every version.
+  fn mainHandleReference(type: DwgReferenceType, handle: i53) {
+    var count = 0
+    var hold = handle
+    while hold > 0 {
+      hold = hold / 256
+      count += 1
+    }
+    this.writeByte((u8)(((i32)type << 4) | count))
+    var i = count - 1
+    while i >= 0 {
+      var shifted = handle
+      for j in 0..i {
+        shifted = shifted / 256
+      }
+      this.writeByte((u8)(shifted % 256))
+      i -= 1
+    }
+  }
+
+  // The writers' growable buffer: the byte at the position, the length past it when it is the last.
+  private fn put(value: i32) {
+    this.ensure(this.pos + 1)
+    this.buffer[this.pos] = (u8)(value & 0xFF)
+    this.pos += 1
+    if this.pos > this.used {
+      this.used = this.pos
+    }
+  }
+
+  private fn ensure(size: i32) {
+    if size <= this.buffer.length {
+      return
+    }
+    var capacity = this.buffer.length * 2
+    while capacity < size {
+      capacity = capacity * 2
+    }
+    let grown = Bytes(capacity)
+    this.buffer.copyTo(grown, 0, 0, this.used)
+    this.buffer = grown
+  }
+
+  private fn resetShift() {
+    this.bitShift = 0
+    this.lastByte = 0
+  }
+}
+
+// DwgStreamWriterAC15 (R2000): the extrusion and thickness gain a "default" bit.
+open class DwgBitWriterAC15 : DwgBitWriter {
+  constructor(encoding: Encoding? = null) {
+    super(encoding)
+  }
+
+  override fn writeBitExtrusion(normal: XYZ) {
+    if normal == axisZ {
+      this.writeBit(true)
+      return
+    }
+    this.writeBit(false)
+    this.write3BitDouble(normal)
+  }
+
+  override fn writeBitThickness(thickness: f64) {
+    if thickness == 0.0 {
+      this.writeBit(true)
+      return
+    }
+    this.writeBit(false)
+    this.writeBitDouble(thickness)
+  }
+}
+
+// DwgStreamWriterAC18 (R2004): colors carry their method, true color, book color and transparency.
+open class DwgBitWriterAC18 : DwgBitWriterAC15 {
+  constructor(encoding: Encoding? = null) {
+    super(encoding)
+  }
+
+  override fn writeCmColor(value: Color, full: bool = false) {
+    this.writeFullCmColor(value)
+  }
+
+  // ENC: BS flags and index; 0 alone for ByBlock without a transparency. 0x8000 a true color, its BL after;
+  // 0xC000 a book color (its DBCOLOR in the handles); 0x2000 a transparency BL after the color.
+  override fn writeEnColor(color: Color, transparency: Transparency, isBookColor: bool) {
+    if color.isByBlock && transparency.isByLayer && !isBookColor {
+      this.writeBitShort(0i16)
+      return
+    }
+    var size = 0
+    if !transparency.isByLayer {
+      size = size | 0x2000
+    }
+    if isBookColor {
+      size = size | 0xC000 | ((i32)color.getApproxIndex() & 0xFF)
+    } else if color.isTrueColor {
+      size = size | 0x8000 | ((i32)color.getApproxIndex() & 0xFF)
+    } else {
+      size = size | ((i32)color.index & 0xFFF)
+    }
+    this.writeBitShort((i16)size)
+    if color.isTrueColor && !isBookColor {
+      this.writeBitLong((i32)color.toCmValue())
+    }
+    if !transparency.isByLayer {
+      this.writeBitLong(transparency.toAlphaValue())
+    }
+  }
+}
+
+// DwgStreamWriterAC21 (R2007): text is UTF-16LE, its length counted in characters.
+open class DwgBitWriterAC21 : DwgBitWriterAC18 {
+  constructor(encoding: Encoding? = null) {
+    super(encoding)
+  }
+
+  override fn writeVariableText(value: string) {
+    let text = this.textWriter
+    if text != null {
+      text.writeVariableText(value)
+      return
+    }
+    if value.isEmpty() {
+      this.writeBitShort(0i16)
+      return
+    }
+    this.writeBitShort((i16)value.len())
+    this.writeBytes(unicodeWriterText.encode(value))
+  }
+
+  override fn writeTextUnicode(value: string) {
+    let text = this.textWriter
+    if text != null {
+      text.writeTextUnicode(value)
+      return
+    }
+    this.writeRawShort((i16)(value.len() + 1))
+    this.writeBytes(unicodeWriterText.encode(value))
+    this.writeByte(0u8)
+    this.writeByte(0u8)
+  }
+}
+
+// DwgStreamWriterAC24 (R2010 and later): the object type is a 2-bit code and one or two bytes.
+class DwgBitWriterAC24 : DwgBitWriterAC21 {
+  constructor(encoding: Encoding? = null) {
+    super(encoding)
+  }
+
+  override fn writeObjectType(value: i16) {
+    let v = (i32)value
+    if v >= 0 && v <= 255 {
+      this.write2Bits(0)
+      this.writeByte((u8)v)
+    } else if v >= 0x1F0 && v <= 0x2EF {
+      this.write2Bits(1)
+      this.writeByte((u8)(v - 0x1F0))
+    } else {
+      this.write2Bits(2)
+      this.writeRawShort(value)
+    }
+  }
+}

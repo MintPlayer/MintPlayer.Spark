@@ -1,0 +1,352 @@
+// ACadSharp's DwgLZ77AC18Decompressor (IO/DWG/DwgStreamReaders/DwgLZ77AC18Decompressor.cs), minus the Streams:
+// the LZ77 variant that compresses the pages of an R2004 (AC1018) file and of the section maps of later ones.
+// The source is the file in memory, the destination a buffer the caller sized; the instance holds both positions.
+// Reading past either buffer throws, where the Stream version read 0xFF or grew the output.
+//
+// The compressor below is ACadSharp's DwgLZ77AC18Compressor (IO/DWG/DwgStreamWriters), the decompressor's inverse.
+import { Bytes, BinaryWriter } from "std.binary"
+import { List } from "std.collections"
+
+// Copies shorter than this are copied byte by byte.
+let shortCopy: i32 = 32
+
+class Lz77Ac18Decompressor {
+  private let src: Bytes
+  private var srcPos: i32
+  private let dst: Bytes
+  private var dstPos: i32
+
+  constructor(src: Bytes, srcPos: i32, dst: Bytes, dstPos: i32) {
+    this.src = src
+    this.srcPos = srcPos
+    this.dst = dst
+    this.dstPos = dstPos
+  }
+
+  // Decompress: one page, from src[srcOffset], into a new buffer of `decompressedSize` bytes.
+  static fn decompress(src: Bytes, srcOffset: i32, decompressedSize: i32): Bytes {
+    let dst = Bytes(decompressedSize)
+    Lz77Ac18Decompressor.decompressInto(src, srcOffset, dst, 0)
+    return dst
+  }
+
+  // DecompressToDest: one page, from src[srcOffset], into dst at dstOffset. Returns where the output ends, which is
+  // where the section's next page goes (getSectionBuffer18 appends the pages of a section to one stream).
+  static fn decompressInto(src: Bytes, srcOffset: i32, dst: Bytes, dstOffset: i32): i32 {
+    let decompressor = Lz77Ac18Decompressor(src, srcOffset, dst, dstOffset)
+    decompressor.run()
+    return decompressor.dstPos
+  }
+
+  private fn run() {
+    var opcode1 = this.nextByte()
+    if opcode1 > 0x11 {
+      opcode1 = this.copyLiterals(opcode1 - 17)
+    }
+    if (opcode1 & 0xF0) == 0 {
+      opcode1 = this.copyLiterals(this.literalCount(opcode1) + 3)
+    }
+
+    // 0x11 ends the page. 0x00-0x0F never start a copy here: they would be read as a literal length.
+    while opcode1 != 0x11 {
+      // How far back the copied bytes start, and how many there are.
+      var compOffset = 0
+      var compressedBytes = 0
+      if opcode1 < 0x10 || opcode1 >= 0x40 {
+        compressedBytes = (opcode1 >> 4) - 1
+        let opcode2 = this.nextByte()
+        compOffset = (((opcode1 >> 2) & 3) | (opcode2 << 2)) + 1
+      } else if opcode1 < 0x20 {
+        // 0x10-0x1F. twoByteOffset, inlined: its first byte's low bits are the literal count, so it becomes opcode1.
+        compressedBytes = this.readCompressedBytes(opcode1, 0x07)
+        let firstByte = this.nextByte()
+        compOffset = (((opcode1 & 8) << 11) | (firstByte >> 2) | (this.nextByte() << 6)) + 0x4000
+        opcode1 = firstByte
+      } else {
+        // 0x20-0x3F.
+        compressedBytes = this.readCompressedBytes(opcode1, 0x1F)
+        let firstByte = this.nextByte()
+        compOffset = ((firstByte >> 2) | (this.nextByte() << 6)) + 1
+        opcode1 = firstByte
+      }
+      this.copyBack(compOffset, compressedBytes)
+
+      // The literal bytes that follow the copy: opcode1's low two bits, or else a literal length.
+      var litCount = opcode1 & 3
+      if litCount == 0 {
+        opcode1 = this.nextByte()
+        if (opcode1 & 0xF0) == 0 {
+          litCount = this.literalCount(opcode1) + 3
+        }
+      }
+      if litCount > 0 {
+        opcode1 = this.copyLiterals(litCount)
+      }
+    }
+  }
+
+  // ACadSharp copies min(count, offset) bytes through a buffer and writes them again until `count` are out, so an
+  // overlapping copy repeats the last `offset` bytes. A forward byte-by-byte copy writes the same bytes. Most copies
+  // are a few bytes, which a loop copies faster than a block copy is set up (D33: a DWG's pages are decompressed in
+  // both passes of an import).
+  private fn copyBack(offset: i32, count: i32) {
+    var from = this.dstPos - offset
+    if from < 0 || count > this.dst.length - this.dstPos {
+      throw Error("A copy of ${count} byte(s) from ${offset} back at ${this.dstPos} is outside the page of ${this.dst.length}.")
+    }
+    if count <= offset && count >= shortCopy {
+      this.dst.copyTo(this.dst, this.dstPos, from, count)
+      this.dstPos += count
+      return
+    }
+    var left = count
+    while left > 0 {
+      this.dst[this.dstPos] = this.dst[from]
+      this.dstPos += 1
+      from += 1
+      left -= 1
+    }
+  }
+
+  // copy: `count` literal bytes from the source, then the next opcode.
+  private fn copyLiterals(count: i32): i32 {
+    if count >= shortCopy {
+      this.src.copyTo(this.dst, this.dstPos, this.srcPos, count)
+      this.srcPos += count
+      this.dstPos += count
+    } else {
+      if count > this.dst.length - this.dstPos || count > this.src.length - this.srcPos {
+        throw Error("${count} literal byte(s) at ${this.srcPos} to ${this.dstPos} are outside the page.")
+      }
+      for i in 0..count {
+        this.dst[this.dstPos + i] = this.src[this.srcPos + i]
+      }
+      this.srcPos += count
+      this.dstPos += count
+    }
+    return this.nextByte()
+  }
+
+  // literalCount: the low nibble, or (when it is 0) 0x0F plus 0xFF per zero byte plus the first non-zero byte.
+  private fn literalCount(code: i32): i32 {
+    var lowbits = code & 0x0F
+    if lowbits == 0 {
+      var lastByte = this.nextByte()
+      while lastByte == 0 {
+        lowbits += 0xFF
+        lastByte = this.nextByte()
+      }
+      lowbits += 0x0F + lastByte
+    }
+    return lowbits
+  }
+
+  // readCompressedBytes: the count in opcode1's valid bits, extended the same way when they are 0, plus 2.
+  private fn readCompressedBytes(opcode1: i32, validBits: i32): i32 {
+    var compressedBytes = opcode1 & validBits
+    if compressedBytes == 0 {
+      var lastByte = this.nextByte()
+      while lastByte == 0 {
+        compressedBytes += 0xFF
+        lastByte = this.nextByte()
+      }
+      compressedBytes += lastByte + validBits
+    }
+    return compressedBytes + 2
+  }
+
+  private fn nextByte(): i32 {
+    let value = (i32)this.src[this.srcPos]
+    this.srcPos += 1
+    return value
+  }
+}
+
+// DwgLZ77AC18Compressor: a hash of the next 4 bytes finds an earlier position with the same 3 bytes; a match of 3 or
+// more is written as a copy, the bytes between matches as literals. The table holds the last position of each hash.
+//
+// Where ACadSharp differs: a whole input of 1 to 3 bytes is written as the literal run the decompressor reads from a
+// first opcode above 0x11. ACadSharp writes those bytes with no count, which the decompressor reads as an opcode.
+class Lz77Ac18Compressor {
+  private var source: Bytes = Bytes(0)
+  private var dest: BinaryWriter = BinaryWriter()
+  private let block: List<i32>
+  private var initialOffset: i32 = 0
+  private var currPosition: i32 = 0
+  private var currOffset: i32 = 0
+  private var totalOffset: i32 = 0
+  // compressChunk's results: the match's length and how far back it starts.
+  private var matchLength: i32 = 0
+  private var matchDistance: i32 = 0
+
+  constructor() {
+    this.block = List<i32>()
+    for i in 0..0x8000 {
+      this.block.add(-1)
+    }
+  }
+
+  // Compress: `totalSize` bytes from source[offset], compressed and terminated.
+  static fn compress(source: Bytes, offset: i32, totalSize: i32): Bytes {
+    let compressor = Lz77Ac18Compressor()
+    let dest = BinaryWriter()
+    compressor.compressInto(source, offset, totalSize, dest)
+    return dest.toBytes()
+  }
+
+  fn compressInto(source: Bytes, offset: i32, totalSize: i32, dest: BinaryWriter) {
+    for i in 0..0x8000 {
+      this.block[i] = -1
+    }
+    this.source = source
+    this.dest = dest
+    this.initialOffset = offset
+    this.totalOffset = offset + totalSize
+    this.currOffset = offset
+    this.currPosition = offset + 4
+
+    if totalSize > 0 && totalSize < 4 {
+      dest.writeU8((u8)(0x11 + totalSize))
+      dest.writeBytes(source.slice(offset, offset + totalSize))
+      this.terminate()
+      return
+    }
+
+    var compressionOffset = 0
+    var matchPos = 0
+    while this.currPosition < this.totalOffset - 0x13 {
+      if !this.compressChunk() {
+        this.currPosition += 1
+        continue
+      }
+      let mask = this.currPosition - this.currOffset
+      if compressionOffset != 0 {
+        this.applyMask(matchPos, compressionOffset, mask)
+      }
+      this.writeLiteralLength(mask)
+      this.currPosition += this.matchLength
+      this.currOffset = this.currPosition
+      compressionOffset = this.matchLength
+      matchPos = this.matchDistance
+    }
+
+    let literalLength = this.totalOffset - this.currOffset
+    if compressionOffset != 0 {
+      this.applyMask(matchPos, compressionOffset, literalLength)
+    }
+    this.writeLiteralLength(literalLength)
+    this.terminate()
+  }
+
+  // 0x11 ends the stream.
+  private fn terminate() {
+    this.dest.writeU8(0x11u8)
+    this.dest.writeU8(0u8)
+    this.dest.writeU8(0u8)
+  }
+
+  // writeLen: a long count, 0xFF per zero byte and the rest.
+  private fn writeLen(length: i32) {
+    if length <= 0 {
+      throw Error("A compressed length must be positive.")
+    }
+    var left = length
+    while left > 0xFF {
+      left -= 0xFF
+      this.dest.writeU8(0u8)
+    }
+    this.dest.writeU8((u8)left)
+  }
+
+  // writeOpCode: the count in the opcode's free bits when it fits under `value`, else after it as a long count.
+  private fn writeOpCode(opCode: i32, compressionOffset: i32, value: i32) {
+    if compressionOffset <= 0 || value <= 0 {
+      throw Error("An opcode's count and limit must be positive.")
+    }
+    if compressionOffset <= value {
+      this.dest.writeU8((u8)((opCode | (compressionOffset - 2)) & 0xFF))
+    } else {
+      this.dest.writeU8((u8)opCode)
+      this.writeLen(compressionOffset - value)
+    }
+  }
+
+  // writeLiteralLength: a run's count (one of 1 to 3 goes in the copy before it), then its bytes.
+  private fn writeLiteralLength(length: i32) {
+    if length <= 0 {
+      return
+    }
+    if length > 3 {
+      this.writeOpCode(0, length - 1, 0x11)
+    }
+    this.dest.writeBytes(this.source.slice(this.currOffset, this.currOffset + length))
+  }
+
+  // applyMask: a copy of `compressionOffset` bytes from `matchPosition` back, the short form for a near short copy;
+  // a following run of 1 to 3 literals goes in its low bits.
+  private fn applyMask(matchPosition: i32, compressionOffset: i32, mask: i32) {
+    var position = matchPosition
+    var curr = 0
+    var next = 0
+    if compressionOffset >= 0x0F || position > 0x400 {
+      if position <= 0x4000 {
+        position -= 1
+        this.writeOpCode(0x20, compressionOffset, 0x21)
+      } else {
+        position -= 0x4000
+        this.writeOpCode(0x10 | ((position >> 11) & 8), compressionOffset, 0x09)
+      }
+      curr = (position & 0xFF) << 2
+      next = position >> 6
+    } else {
+      position -= 1
+      curr = ((compressionOffset + 1) << 4) | ((position & 3) << 2)
+      next = position >> 2
+    }
+    if mask < 4 {
+      curr = curr | mask
+    }
+    this.dest.writeU8((u8)(curr & 0xFF))
+    this.dest.writeU8((u8)(next & 0xFF))
+  }
+
+  // compressChunk: whether a match of 3 or more starts at the position, and its length and distance.
+  private fn compressChunk(): bool {
+    this.matchLength = 0
+    let p = this.currPosition
+    let src = this.source
+    let v1 = (i32)src[p + 3] << 6
+    let v2 = v1 ^ (i32)src[p + 2]
+    let v3 = (v2 << 5) ^ (i32)src[p + 1]
+    let v4 = (v3 << 5) ^ (i32)src[p]
+    var valueIndex = (v4 + (v4 >> 5)) & 0x7FFF
+
+    var value = this.block[valueIndex]
+    this.matchDistance = p - value
+    if value >= this.initialOffset && this.matchDistance <= 0xBFFF {
+      if this.matchDistance > 0x400 && src[p + 3] != src[value + 3] {
+        valueIndex = (valueIndex & 0x7FF) ^ 0x401F
+        value = this.block[valueIndex]
+        this.matchDistance = p - value
+        if value < this.initialOffset || this.matchDistance > 0xBFFF
+            || (this.matchDistance > 0x400 && src[p + 3] != src[value + 3]) {
+          this.block[valueIndex] = p
+          return false
+        }
+      }
+      if src[p] == src[value] && src[p + 1] == src[value + 1] && src[p + 2] == src[value + 2] {
+        var length = 3
+        var index = value + 3
+        var current = p + 3
+        while current < this.totalOffset && src[index] == src[current] {
+          index += 1
+          current += 1
+          length += 1
+        }
+        this.matchLength = length
+      }
+    }
+    this.block[valueIndex] = p
+    return this.matchLength >= 3
+  }
+}

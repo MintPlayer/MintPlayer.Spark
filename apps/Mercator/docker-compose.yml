@@ -1,0 +1,104 @@
+# mercator.mintplayer.com (docs/mercator_PRD.md D8, D26, §5.31). Runs on the VPS beside CodeCoverage, SeoTester and
+# mintplayer.com, from /var/www/mercator (compose project "mercator"), and reuses CodeCoverage's RavenDB server and the
+# shared mail relay instead of running its own, as mintplayer.com does.
+#
+# Networks:
+#   web              Traefik's public network (external). The app's only route out, which it needs for the sign-in
+#                    providers' token endpoints.
+#   mercator-raven   internal: true, external (created by either deploy, removed by neither): this app and
+#                    CodeCoverage's coverage-raven ONLY (HTTPS with client certificates; the app's certificate may use the
+#                    database "Mercator" and nothing else).
+#   mercator-mail    internal: true, external, likewise: this app and the shared mail relay (apps/MailRelay) ONLY.
+#                    RavenDB and the mail relay never share a network.
+#
+# The deploy (.github/workflows/mercator-deploy.yml) refreshes this file and runs pull / down / up. .env and the volumes
+# are server-managed; deploys never write them. tools/verify-mercator-deploy.test.mjs and
+# tools/verify-backend-networks.test.mjs keep the rules above.
+
+services:
+
+  mercator-app:
+    # Pull-only (no build block), floating like mintplayer.com's: every push to master that changes the image deploys it.
+    image: ghcr.io/mintplayer/mercator:master
+    # Below Messaging's ClaimTtl (5 min): a message in flight finishes on SIGTERM.
+    stop_grace_period: 60s
+    environment:
+      - ASPNETCORE_ENVIRONMENT=Production
+      # Workstation GC, as the other apps: a heap per core is wasted on this shared 8 GB VPS (2026-11-22).
+      - DOTNET_gcServer=0
+      # CodeCoverage's RavenDB server over HTTPS (mercator-raven), with this app's own client certificate, registered
+      # with Admin on the database Mercator only, and the private CA of the server's certificate.
+      - Spark__RavenDb__Urls__0=https://coverage-raven:8080
+      - Spark__RavenDb__Database=Mercator
+      - Spark__RavenDb__CertificateFile=/run/secrets/raven/mercator.crt
+      - Spark__RavenDb__CertificateKeyFile=/run/secrets/raven/mercator.key
+      - Spark__RavenDb__ServerCertificateAuthorityFile=/run/secrets/raven/ca.crt
+      # Off: creating a database needs the operator; the Mercator database is created once, by hand (PRD §5.31).
+      - Spark__RavenDb__EnsureDatabaseCreated=false
+      # Data Protection key ring on a volume: a redeploy does not sign everyone out.
+      - Spark__DataProtection__KeysPath=/var/lib/mercator/dataprotection-keys
+      # Sign-in providers (D15). A provider without a ClientId is not offered, so the site starts with email and passkeys.
+      - Spark__Auth__Providers__GitHub__ClientId=${GITHUB_CLIENT_ID:-}
+      - Spark__Auth__Providers__GitHub__ClientSecret=${GITHUB_CLIENT_SECRET:-}
+      - Spark__Auth__Providers__Google__ClientId=${GOOGLE_CLIENT_ID:-}
+      - Spark__Auth__Providers__Google__ClientSecret=${GOOGLE_CLIENT_SECRET:-}
+      - Spark__Auth__Providers__MicrosoftAccount__ClientId=${MICROSOFT_CLIENT_ID:-}
+      - Spark__Auth__Providers__MicrosoftAccount__ClientSecret=${MICROSOFT_CLIENT_SECRET:-}
+      # Mail through the shared relay (apps/MailRelay), send-only, from the apex as mintplayer.com sends: the relay already
+      # accepts mintplayer.com and signs it with the apex's DKIM key, so Mercator needs no DNS record of its own.
+      # Security=None: the relay is reachable from here only on mercator-mail (internal) and advertises STARTTLS without
+      # a certificate.
+      - Spark__Mail__Smtp__Host=${MAIL_HOST:-mail-relay}
+      - Spark__Mail__Smtp__Port=${MAIL_PORT:-587}
+      - Spark__Mail__Smtp__Security=None
+      - Spark__Mail__From__Address=${MAIL_FROM_ADDRESS:-noreply@mintplayer.com}
+      - Spark__Mail__From__Name=${MAIL_FROM_NAME:-Mercator}
+      # Who operates Mercator, for /privacy, /terms and /about (PRD §5.27): from the server's .env, never the repository.
+      # A missing value shows as "[to be completed]", and the app logs a warning at startup.
+      - Spark__Legal__OperatorName=${LEGAL_OPERATOR_NAME:-}
+      - Spark__Legal__Address=${LEGAL_ADDRESS:-}
+      - Spark__Legal__ContactEmail=${LEGAL_CONTACT_EMAIL:-}
+      - Spark__Legal__EnterpriseNumber=${LEGAL_ENTERPRISE_NUMBER:-}
+      - Spark__Legal__Court=${LEGAL_COURT:-}
+      - Spark__Legal__HostingProvider=${LEGAL_HOSTING_PROVIDER:-}
+    volumes:
+      - dataprotection-keys:/var/lib/mercator/dataprotection-keys
+      # Its RavenDB client certificate and the CA (server-managed). Only this container mounts them.
+      - ./raven-certs/mercator.crt:/run/secrets/raven/mercator.crt:ro
+      - ./raven-certs/mercator.key:/run/secrets/raven/mercator.key:ro
+      - ./raven-certs/ca.crt:/run/secrets/raven/ca.crt:ro
+    labels:
+      - "traefik.enable=true"
+      # Hard-coded, never interpolated (see apps/CodeCoverage/docker-compose.yml: an empty or CRLF value broke SNI).
+      - "traefik.http.routers.mercator.rule=Host(`mercator.mintplayer.com`)"
+      - "traefik.http.routers.mercator.entrypoints=websecure"
+      - "traefik.http.routers.mercator.tls.certresolver=letsencrypt"
+      - "traefik.http.services.mercator.loadbalancer.server.port=8080"
+      - "traefik.docker.network=web"
+    healthcheck:
+      test: ["CMD", "bash", "-c", "exec 3<>/dev/tcp/127.0.0.1/8080 && printf 'GET /health HTTP/1.0\\r\\nHost: localhost\\r\\n\\r\\n' >&3 && grep -q '200' <&3"]
+      interval: 15s
+      timeout: 5s
+      retries: 8
+      start_period: 300s
+    # A drawing's content passes through the app in chunks of at most 4 MiB (Mercator:Quotas:MaxChunkBytes), never whole
+    # (D33), so the app's memory does not grow with a drawing's size.
+    mem_limit: 1g
+    networks:
+      - web
+      - mercator-raven
+      - mercator-mail
+    restart: unless-stopped
+
+volumes:
+  dataprotection-keys:
+
+networks:
+  web:
+    external: true
+  mercator-raven:
+    external: true
+    name: mercator-raven
+  mercator-mail:
+    external: true
+    name: mercator-mail

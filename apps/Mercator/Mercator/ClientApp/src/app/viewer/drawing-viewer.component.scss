@@ -1,0 +1,215 @@
+:host {
+  position: relative;
+  display: block;
+  width: 100%;
+  height: 100%;
+  background: #1e1e1e;
+}
+
+canvas {
+  width: 100%;
+  height: 100%;
+  display: block;
+  touch-action: none;
+  /* A held finger aims (§5.29): no text selection and no iOS callout over the drawing. */
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+}
+
+canvas.windowing,
+canvas.measuring {
+  cursor: crosshair;
+}
+
+/* The loupe (§5.29): over the canvas, never in the way of its pointer. Its size is LOUPE_SIZE's. */
+canvas.loupe {
+  position: absolute;
+  width: 120px;
+  height: 120px;
+  border-radius: 50%;
+  border: 2px solid rgb(255 255 255 / 0.6);
+  box-shadow: 0 4px 12px rgb(0 0 0 / 0.5);
+  pointer-events: none;
+  display: none;
+
+  &.shown {
+    display: block;
+  }
+}
+
+/* Measuring (§5.24): drawn over the canvas, never in the way of its pointer. */
+.measure-overlay {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+  pointer-events: none;
+
+  .band {
+    fill: rgb(77 208 225 / 0.12);
+    stroke: #4dd0e1;
+    stroke-width: 1.5;
+    stroke-dasharray: 6 4;
+  }
+
+  polyline.band {
+    fill: none;
+  }
+
+  .picked {
+    fill: #fff;
+  }
+
+  /* AutoCAD's AutoSnap marker: its glyph, stroked. */
+  .marker {
+    fill: none;
+    stroke: #ffd400;
+    stroke-width: 2;
+  }
+
+  .marker-name {
+    font-size: 0.75rem;
+    fill: #ffd400;
+    stroke: rgb(0 0 0 / 0.8);
+    stroke-width: 3;
+    paint-order: stroke;
+  }
+}
+
+.measure-readout {
+  position: absolute;
+  top: 3.25rem;
+  right: 0.5rem;
+  min-width: 15rem;
+  font-size: 0.875rem;
+}
+
+.measure-head {
+  display: flex;
+  gap: 0.5rem;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.measure-hint {
+  margin: 0.25rem 0 0.5rem;
+  opacity: 0.75;
+}
+
+.readout-row {
+  display: flex;
+  gap: 1rem;
+  justify-content: space-between;
+}
+
+.readout-value {
+  font-variant-numeric: tabular-nums;
+}
+
+/*
+ * The canvas's bottom edge: the layouts' tabs (§5.23) on the left, the coordinates (§5.25) on the right. On a narrow
+ * screen the coordinates wrap onto a line above the tabs. Only the two take the pointer, not the gap between them.
+ */
+.bottom-bar {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  display: flex;
+  flex-wrap: wrap-reverse;
+  /* wrap-reverse turns the cross axis over: its start is the bottom edge. */
+  align-items: flex-start;
+  justify-content: space-between;
+  pointer-events: none;
+
+  > * {
+    pointer-events: auto;
+  }
+}
+
+.coordinate-strip {
+  margin-left: auto;
+  max-width: 100%;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem 0.75rem;
+  align-items: center;
+  justify-content: flex-end;
+  padding: 0.25rem 0.5rem;
+  font-size: 0.8125rem;
+  color: #eee;
+  background: rgb(0 0 0 / 0.6);
+}
+
+.crs {
+  font-weight: 600;
+}
+
+.unverified,
+.credit {
+  opacity: 0.75;
+  font-size: 0.75rem;
+}
+
+.credit {
+  color: inherit;
+}
+
+.coordinate {
+  min-width: 13ch;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+.axis {
+  margin-right: 0.375rem;
+  opacity: 0.75;
+}
+
+.approximate {
+  cursor: help;
+  color: #fc6;
+}
+
+/* The zoom window while it is dragged (§5.22). */
+.zoom-window {
+  position: absolute;
+  pointer-events: none;
+  border: 1px dashed #eee;
+  background: rgb(255 255 255 / 0.08);
+}
+
+.viewer-bar {
+  position: absolute;
+  top: 0;
+  left: 0;
+  max-width: 100%;
+  display: flex;
+  /* A phone's width does not hold the whole bar: it wraps, rather than squeezing the drawing's name to nothing (§5.30). */
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  align-items: center;
+  padding: 0.5rem;
+  font-size: 0.875rem;
+  color: #eee;
+  background: rgb(0 0 0 / 0.6);
+}
+
+/* The layouts' tabs (§5.23), in the bottom bar. */
+.layout-tabs {
+  max-width: 100%;
+  font-size: 0.875rem;
+  background: rgb(0 0 0 / 0.6);
+}
+
+.name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.failed {
+  color: #f88;
+}

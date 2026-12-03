@@ -5,10 +5,14 @@ import { provideAnimations } from '@angular/platform-browser/animations';
 import { provideSpark } from '@mintplayer/ng-spark';
 import { withLanguageUrls, withSparkLanguage, withSparkTimezone } from '@mintplayer/ng-spark/services';
 import { withAuth, withSparkAuth } from '@mintplayer/ng-spark/auth';
-import { withClientOperations } from '@mintplayer/ng-spark/client-operations';
+import { withClientMethods, withClientOperations } from '@mintplayer/ng-spark/client-operations';
 import { withServiceWorker } from '@mintplayer/ng-spark/pwa';
 
 import { routes } from './app.routes';
+import { provideAppIcons } from './icons';
+import { uploadDrawingMethod } from './import/upload-drawing';
+import { reportFileMethod } from './import/report-file';
+import { provideDrawingCacheScope } from './drawing-cache-scope';
 
 export const appConfig: ApplicationConfig = {
   providers: [
@@ -25,7 +29,13 @@ export const appConfig: ApplicationConfig = {
       // Own accounts plus the external logins (D15).
       withAuth(),
       withClientOperations(),
+      // Upload on My drawings (PRD §5.26): the browser makes and imports the drawing. Report a file (§5.28): the
+      // browser asks for consent, a note and the file, and sends it.
+      withClientMethods({ ...uploadDrawingMethod(), ...reportFileMethod() }),
     ),
     provideZonelessChangeDetection(),
+    provideAppIcons(),
+    // The drawing caches belong to the signed-in account (PRD §5.26).
+    provideDrawingCacheScope(),
   ]
 };

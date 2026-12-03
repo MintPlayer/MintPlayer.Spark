@@ -13,8 +13,8 @@ import {
   polylineLength,
   segmentIntersection,
   tangentArc,
+  type PolylineVertex,
 } from './geometry';
-import type { PolylineVertex } from './model';
 
 const close = (actual: readonly number[], expected: readonly number[], digits = 9) =>
   actual.forEach((v, i) => expect(v).toBeCloseTo(expected[i], digits));

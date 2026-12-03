@@ -5,7 +5,8 @@ GS1 logic for MintPlayer.Spark, written once in [Polyglot](https://github.com/Mi
 
 - **.NET:** the C# is generated into `obj/` on every build (`PolyglotTargets=csharp`). It is `internal`, in its own
   namespace (`MintPlayer.Spark.Gs1.Core`), and the public API is the hand-written facade.
-- **TypeScript:** the twin is committed in ng-spark's `scanning` entry point.
+- **TypeScript:** the twin lives in ng-spark's `scanning` entry point. It is not committed: ng-spark's Nx `generate`
+  target writes it, and ng-spark's build and tests run that target first.
 
 ```csharp
 Gs1CheckDigit.Compute("400638133393");   // 1

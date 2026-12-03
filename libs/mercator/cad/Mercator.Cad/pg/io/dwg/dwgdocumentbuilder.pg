@@ -1,0 +1,98 @@
+// ACadSharp's DwgDocumentBuilder (IO/DWG/DwgDocumentBuilder.cs @4ef6c6a, MIT; see libs/mercator/cad/NOTICE.md): the
+// shared builder, plus the block records' BLOCK and ENDBLK and the header's current names, which a DWG file keeps as
+// handles. The dimension line types' names are resolved too, where ACadSharp leaves them, and from R2010 the tables
+// take their round-trip content (documentbuilder.pg, applyRoundTripTables), which ACadSharp does not read.
+import { List } from "std.collections"
+import { TableEntry } from "../../cadobject"
+import { Entity } from "../../entities/entity"
+import { TableEntity } from "../../entities/tableentity"
+import { BlockRecord } from "../../blocks/blockrecord"
+import { CadDocument } from "../../document"
+import { Notification } from "../notification"
+import { CadBlockRecordTemplate, CadDocumentBuilder } from "../documentbuilder"
+import { DwgHeaderHandles } from "./headerhandles"
+
+class DwgDocumentBuilder : CadDocumentBuilder {
+  let headerHandles: DwgHeaderHandles
+  let blockRecordTemplates: List<CadBlockRecordTemplate> = List<CadBlockRecordTemplate>()
+
+  constructor(document: CadDocument, headerHandles: DwgHeaderHandles, notifications: List<Notification>) {
+    super(document, notifications)
+    this.headerHandles = headerHandles
+  }
+
+  // BuildDocument: the block records take their names before the tables are filled.
+  override fn buildDocument() {
+    this.buildHead()
+    this.finishHead()
+  }
+
+  // Up to the objects' build. An import's head pass (D33) stops here; its entities pass builds the entities before
+  // finishHead.
+  fn buildHead() {
+    this.createMissingHandles()
+    for template in this.blockRecordTemplates {
+      template.setBlockToRecord(this, this.headerHandles.modelSpace, this.headerHandles.paperSpace)
+    }
+    this.registerTables()
+    this.buildTables()
+    this.buildDictionaries()
+    super.buildDocument()
+    this.ownByStubs()
+  }
+
+  fn finishHead() {
+    this.applyMaterialsByBlock()
+    this.updateHeader()
+    this.repairHeaderNames()
+    // The reader reads the tables' round-trip objects from R2010 only (objectreader.pg).
+    this.applyRoundTripTables()
+  }
+
+  // The entities pass (D33): a table's round-trip content, as applyRoundTripTables gives the whole read's.
+  override fn finishEntity(entity: Entity) {
+    super.finishEntity(entity)
+    if entity is TableEntity table {
+      this.applyRoundTripTable(table)
+    }
+  }
+
+  // DwgHeaderHandlesCollection.UpdateHeader: the header's current names from the entries its handles point at.
+  private fn updateHeader() {
+    let header = this.document.header
+    let handles = this.headerHandles
+    header.currentLayerName = this.entryName(handles.clayer) ?? header.currentLayerName
+    header.currentLineTypeName = this.entryName(handles.celtype) ?? header.currentLineTypeName
+    header.currentMLineStyleName = this.entryName(handles.cmlstyle) ?? header.currentMLineStyleName
+    header.currentTextStyleName = this.entryName(handles.textstyle) ?? header.currentTextStyleName
+    header.dimensionTextStyleName = this.entryName(handles.dimtxsty) ?? header.dimensionTextStyleName
+    header.currentDimensionStyleName = this.entryName(handles.dimstyle) ?? header.currentDimensionStyleName
+    header.dimensionBlockName = this.blockName(handles.dimblk) ?? header.dimensionBlockName
+    // ACadSharp writes DIMLDRBLK into DimensionBlockName, over DIMBLK; its own header maps $DIMLDRBLK to
+    // ArrowBlockName.
+    header.arrowBlockName = this.blockName(handles.dimldrblk) ?? header.arrowBlockName
+    header.dimensionBlockNameFirst = this.blockName(handles.dimblk1) ?? header.dimensionBlockNameFirst
+    header.dimensionBlockNameSecond = this.blockName(handles.dimblk2) ?? header.dimensionBlockNameSecond
+    // DIMLTYPE, DIMLTEX1 and DIMLTEX2 (R2007+), which ACadSharp reads and leaves unresolved: the twins' DXFs name
+    // the line types the handles point at.
+    header.dimensionLineType = this.entryName(handles.dimltype) ?? header.dimensionLineType
+    header.dimensionTex1 = this.entryName(handles.dimltex1) ?? header.dimensionTex1
+    header.dimensionTex2 = this.entryName(handles.dimltex2) ?? header.dimensionTex2
+  }
+
+  private fn entryName(handle: i53?): string? {
+    let entry = this.cadObject(handle) as TableEntry
+    if entry != null {
+      return entry.name
+    }
+    return null
+  }
+
+  private fn blockName(handle: i53?): string? {
+    let blockRecord = this.cadObject(handle) as BlockRecord
+    if blockRecord != null {
+      return blockRecord.name
+    }
+    return null
+  }
+}

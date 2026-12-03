@@ -1,6 +1,6 @@
 import { afterNextRender, ChangeDetectionStrategy, Component, inject, signal } from '@angular/core';
 import { ActivatedRoute } from '@angular/router';
-import { syntheticSurvey } from '@mintplayer/mercator-core';
+import { syntheticSurvey } from '@mintplayer/mercator-cad';
 import { benchSnap, type SnapBenchResult } from '@mintplayer/mercator-snap';
 import { Color } from '@mintplayer/ng-bootstrap';
 import { BsButtonTypeDirective } from '@mintplayer/ng-bootstrap/button-type';
@@ -47,11 +47,11 @@ export default class SnapBenchComponent {
       this.status.set('Generating the survey');
       await new Promise((r) => setTimeout(r, 20));
       const started = performance.now();
-      const entities = syntheticSurvey(this.count());
+      const drawing = syntheticSurvey(this.count());
       const generateMs = Math.round(performance.now() - started);
       this.status.set('Building the index and snapping');
       await new Promise((r) => setTimeout(r, 20));
-      const result = { ...benchSnap(entities), generateMs };
+      const result = { ...benchSnap(drawing), generateMs };
       this.result.set(result);
       (window as unknown as { __benchResult?: unknown }).__benchResult = result;
       this.status.set('Done');

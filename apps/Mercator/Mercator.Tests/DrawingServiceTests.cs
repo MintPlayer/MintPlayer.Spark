@@ -1,11 +1,23 @@
+using System.IO.Compression;
+using System.Reflection;
+using System.Text;
 using System.Text.Json;
+using Mercator.Actions;
+using Mercator.CustomActions;
 using Mercator.Entities;
 using Mercator.Services;
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using MintPlayer.Spark.Abstractions;
 using MintPlayer.Spark.Abstractions.Authentication;
 using MintPlayer.Spark.Abstractions.Authorization;
+using MintPlayer.Spark.Abstractions.Actions;
+using MintPlayer.Spark.Abstractions.ClientOperations;
+using MintPlayer.Spark.Abstractions.Retry;
+using MintPlayer.Spark.Actions;
+using MintPlayer.Spark.Files.Sessions;
+using MintPlayer.Spark.Services;
 using MintPlayer.Spark.Testing;
 using Raven.Client.Documents;
 using Raven.Client.Documents.Session;
@@ -13,8 +25,9 @@ using Raven.Client.Documents.Session;
 namespace Mercator.Tests;
 
 /// <summary>
-/// The drawing API at the service level (docs/mercator_PRD.md Stage 0, S3): ownership, the content patch script, version
-/// conflicts, chunk splitting, quotas and whole-content replacement, against a real RavenDB.
+/// The drawing API at the service level (docs/mercator_PRD.md Stage 0, S3, D32, D33, D34): ownership, saves of records by
+/// handle into head chunks and cells, version conflicts, chunk splitting, the storage quota, and the import as an upload
+/// session (its handler: parts under a generation, the commit's swap, the abort), against a real RavenDB.
 /// </summary>
 public sealed class DrawingServiceTests : RavenSparkTestDriver
 {
@@ -38,6 +51,9 @@ public sealed class DrawingServiceTests : RavenSparkTestDriver
         services.AddSingleton<DrawingChannels>();
         services.AddScoped<MercatorAccess>();
         services.AddScoped<DrawingService>();
+        services.AddScoped<DrawingUploadHandler>();
+        // DrawingActions' base takes a mapper; the quota hook never uses it.
+        services.AddScoped(_ => DispatchProxy.Create<IEntityMapper, Unused>());
         return services.BuildServiceProvider();
     }
 
@@ -58,10 +74,22 @@ public sealed class DrawingServiceTests : RavenSparkTestDriver
 
     private static JsonElement Json(string json) => JsonDocument.Parse(json).RootElement.Clone();
 
-    /// <summary>An entity id whose leading hex digits pick its chunk.</summary>
-    private static string Id(string prefix, int n) => (prefix + n.ToString("x")).PadRight(16, '0')[..16];
+    /// <summary>The <paramref name="n"/>th handle (from 0) whose chunk is <paramref name="chunk"/>, at its depth.</summary>
+    private static string Handle(string chunk, int n)
+    {
+        for (var handle = 1L; ; handle++)
+        {
+            var text = handle.ToString("X");
+            if (DrawingService.ChunkKeyOf(text, chunk.Length) == chunk && n-- == 0) return text;
+        }
+    }
 
-    private static DrawingOp Upsert(string id, string json = """{"type":"point","x":1,"y":2}""") => new("upsert", id, null, Json(json));
+    private const string PointJson = """{"$t":"Point","location":{"$t":"XYZ","x":1,"y":2,"z":0}}""";
+
+    private static DrawingOp Upsert(string handle, string json = PointJson) => new("upsert", handle, null, Json(json));
+
+    /// <summary>An upsert of an entity into the cell <paramref name="cell"/>.</summary>
+    private static DrawingOp UpsertIn(string cell, string handle, string json = PointJson) => new("upsert", handle, cell, Json(json));
 
     private async Task<string> CreateAsync(ServiceProvider sp)
     {
@@ -71,7 +99,118 @@ public sealed class DrawingServiceTests : RavenSparkTestDriver
     }
 
     private static async Task<IResult> ApplyAsync(ServiceProvider sp, string key, long version, params DrawingOp[] ops)
-        => await Call(sp, s => s.ApplyAsync(key, new ApplyOpsRequest(version, [.. ops], null), default));
+        => await Call(sp, s => s.ApplyAsync(key, new ApplyOpsRequest(version, [.. ops], null, null, null), default));
+
+    // ---- the import as an upload session (D34): the handler, called as the library calls it -------------------
+
+    private static async Task<T> Upload<T>(ServiceProvider sp, Func<DrawingUploadHandler, Task<T>> call)
+    {
+        using var scope = sp.CreateScope();
+        return await call(scope.ServiceProvider.GetRequiredService<DrawingUploadHandler>());
+    }
+
+    private static SparkUploadSessionInfo Session(string user, string key, string? generation = null)
+        => new("t", DrawingUploadHandler.DrawingKind, key, user, generation, DateTime.UtcNow);
+
+    private static Task<SparkUploadResult> OpenImportAsync(ServiceProvider sp, string user, string key, long baseVersion)
+        => Upload(sp, h => h.OpenAsync(Session(user, key), Json($$"""{"baseVersion":{{baseVersion}}}"""), default));
+
+    /// <summary>An open import, its generation in its state.</summary>
+    private static async Task<SparkUploadSessionInfo> ImportAsync(ServiceProvider sp, string user, string key, long baseVersion)
+    {
+        var opened = await OpenImportAsync(sp, user, key, baseVersion);
+        opened.Succeeded.Should().BeTrue(opened.Error);
+        return Session(user, key, opened.State);
+    }
+
+    /// <summary>One batch: each part, then the flush; the first refusal, or the flush's answer.</summary>
+    private static Task<SparkUploadResult?> SendAsync(ServiceProvider sp, SparkUploadSessionInfo import, params SparkUploadPart[] parts)
+        => Upload(sp, async h =>
+        {
+            foreach (var part in parts)
+            {
+                if (await h.ReceivePartAsync(import, part, default) is { Succeeded: false } refused) return refused;
+            }
+            return await h.FlushAsync(import, default);
+        });
+
+    private static Task<SparkUploadResult> CommitImportAsync(ServiceProvider sp, SparkUploadSessionInfo import, string head = """{"schema":1}""")
+        => Upload(sp, h => h.CommitAsync(import, Json($$"""{"head":{{head}}}"""), default));
+
+    /// <summary>Records as a cell stores them: one <c>[handle, record]</c> per line, gzip'd.</summary>
+    private static byte[] Gzip(params (string Handle, string Json)[] records)
+    {
+        using var buffer = new MemoryStream();
+        using (var gzip = new GZipStream(buffer, CompressionLevel.Fastest, leaveOpen: true))
+        {
+            foreach (var (handle, json) in records) gzip.Write(Encoding.UTF8.GetBytes($"[\"{handle}\",{json}]\n"));
+        }
+        return buffer.ToArray();
+    }
+
+    /// <summary>A cell part; its primitives (§5.16) are three per entity, so a test can tell them from the entities.</summary>
+    private static SparkUploadPart CellPart(string cell, long entities, double[]? box, params (string Handle, string Json)[] records)
+        => Part($"cell:{cell}", Gzip(records), JsonSerializer.SerializeToElement(new { entities, primitives = 3 * entities, box }, JsonSerializerOptions.Web));
+
+    private static SparkUploadPart ChunkPart(string chunk, params (string Handle, string Json)[] records)
+        => Part($"chunk:{chunk}", Encoding.UTF8.GetBytes("{" + string.Join(",", records.Select(r => $"\"{r.Handle}\":{r.Json}")) + "}"), null);
+
+    private static SparkUploadPart Part(string name, byte[] bytes, JsonElement? meta) => new(name, bytes.Length, meta, new MemoryStream(bytes));
+
+    /// <summary>The start of a WebP file (RIFF, its size, WEBP), then a byte to tell images apart: the server reads no further.</summary>
+    private static byte[] Webp(byte tag) => [.. "RIFF"u8, 6, 0, 0, 0, .. "WEBP"u8, tag, tag];
+
+    private static byte[] Png(byte tag) => [0x89, .. "PNG"u8, 0x0D, 0x0A, 0x1A, 0x0A, tag, tag];
+
+    /// <summary>A raster as an import sends it (§5.16): its colour image, then its layer image, back to back.</summary>
+    private static SparkUploadPart RasterPart(string raster, long count, byte[] colour, byte[] layer, string type = "image/webp")
+        => Part($"raster:{raster}", [.. colour, .. layer], JsonSerializer.SerializeToElement(new { count, colourBytes = colour.Length, type }, JsonSerializerOptions.Web));
+
+    /// <summary>One of a raster's images as the viewer fetches it: its bytes and its type.</summary>
+    private static async Task<(byte[] Bytes, string? Type)> RasterImageAsync(ServiceProvider sp, string key, string generation, string raster, string image)
+    {
+        using var scope = sp.CreateScope();
+        var result = await scope.ServiceProvider.GetRequiredService<DrawingService>().GetRasterAsync(key, generation, raster, image, default);
+        Status(result).Should().Be(200);
+        var context = new DefaultHttpContext { RequestServices = scope.ServiceProvider };
+        using var body = new AsyncOnlyStream();
+        context.Response.Body = body;
+        await result.ExecuteAsync(context);
+        return (body.ToArray(), context.Response.ContentType);
+    }
+
+    /// <summary>
+    /// A cell's records as the editor fetches them: the cell result's gzip'd body, inflated, by handle. With
+    /// <paramref name="asStored"/>, as the viewer's cache asks for them (§5.17): the gzip'd bytes as the body, not as an
+    /// encoding the browser takes off.
+    /// </summary>
+    private static async Task<Dictionary<string, JsonElement>> CellRecordsAsync(ServiceProvider sp, string key, string generation, string cell, bool asStored = false)
+    {
+        using var scope = sp.CreateScope();
+        var result = await scope.ServiceProvider.GetRequiredService<DrawingService>().GetCellAsync(key, generation, cell, default);
+        Status(result).Should().Be(200);
+        var context = new DefaultHttpContext { RequestServices = scope.ServiceProvider };
+        if (asStored) context.Request.Headers.Accept = "application/gzip";
+        using var body = new AsyncOnlyStream();
+        context.Response.Body = body;
+        await result.ExecuteAsync(context);
+        context.Response.Headers.Vary.ToString().Should().Be("Accept");
+        if (asStored)
+        {
+            context.Response.ContentType.Should().Be("application/gzip");
+            context.Response.Headers.ContentEncoding.ToString().Should().BeEmpty();
+        }
+        else context.Response.Headers.ContentEncoding.ToString().Should().Be("gzip");
+        body.Position = 0;
+        using var reader = new StreamReader(new GZipStream(body, CompressionMode.Decompress));
+        var records = new Dictionary<string, JsonElement>();
+        while (await reader.ReadLineAsync() is { } line)
+        {
+            var record = Json(line);
+            records.Add(record[0].GetString()!, record[1]);
+        }
+        return records;
+    }
 
     /// <summary>The drawing as the editor receives it: the content result written into a response body.</summary>
     private static async Task<JsonElement> ReadAsync(ServiceProvider sp, string key)
@@ -80,52 +219,422 @@ public sealed class DrawingServiceTests : RavenSparkTestDriver
         var result = await scope.ServiceProvider.GetRequiredService<DrawingService>().GetAsync(key, default);
         Status(result).Should().Be(200);
         var context = new DefaultHttpContext { RequestServices = scope.ServiceProvider };
-        using var body = new MemoryStream();
+        using var body = new AsyncOnlyStream();
         context.Response.Body = body;
         await result.ExecuteAsync(context);
         return JsonDocument.Parse(body.ToArray()).RootElement.Clone();
     }
 
-    /// <summary>Every entity of a read drawing, by id, from all its chunks.</summary>
-    private static Dictionary<string, JsonElement> Entities(JsonElement drawing)
+    /// <summary>
+    /// A response body that refuses synchronous writes, as Kestrel does: a result that wrote synchronously passed with a
+    /// plain <see cref="MemoryStream"/> and failed in the browser (<c>ERR_CONTENT_DECODING_FAILED</c>, 2026-12-02).
+    /// </summary>
+    private sealed class AsyncOnlyStream : MemoryStream
+    {
+        private const string Refusal = "Synchronous operations are disallowed.";
+        public override void Write(byte[] buffer, int offset, int count) => throw new InvalidOperationException(Refusal);
+        public override void Write(ReadOnlySpan<byte> buffer) => throw new InvalidOperationException(Refusal);
+        public override void WriteByte(byte value) => throw new InvalidOperationException(Refusal);
+        public override void Flush() => throw new InvalidOperationException(Refusal);
+        public override Task WriteAsync(byte[] buffer, int offset, int count, CancellationToken cancellationToken)
+            => WriteAsync(buffer.AsMemory(offset, count), cancellationToken).AsTask();
+        public override ValueTask WriteAsync(ReadOnlyMemory<byte> buffer, CancellationToken cancellationToken = default)
+        {
+            // MemoryStream's span overload calls back into the array overload for a subclass, so the array one, directly.
+            var bytes = buffer.ToArray();
+            base.Write(bytes, 0, bytes.Length);
+            return ValueTask.CompletedTask;
+        }
+        public override Task FlushAsync(CancellationToken cancellationToken) => Task.CompletedTask;
+    }
+
+    /// <summary>Every record of a read drawing, by handle, from all its chunks.</summary>
+    private static Dictionary<string, JsonElement> Records(JsonElement drawing)
         => drawing.GetProperty("chunks").EnumerateObject()
             .SelectMany(c => c.Value.EnumerateObject())
             .ToDictionary(e => e.Name, e => e.Value);
 
-    private async Task<DrawingContent> HeadAsync(string key)
+    private async Task<DrawingContent> HeadAsync(string key) => (await StoredHeadAsync(key))!;
+
+    /// <summary>The content head as stored: none until the drawing's first save.</summary>
+    private async Task<DrawingContent?> StoredHeadAsync(string key)
     {
         using var session = Store.OpenAsyncSession();
-        return (await session.LoadAsync<DrawingContent>($"DrawingContents/{key}"))!;
+        return await session.LoadAsync<DrawingContent>($"DrawingContents/{key}");
     }
 
-    /// <summary>The keys of the chunk documents that exist, checked against the head's totals.</summary>
+    /// <summary>The content's version: 1 while nothing has stored it.</summary>
+    private async Task<long> VersionAsync(string key) => (await StoredHeadAsync(key))?.Version ?? 1;
+
+    /// <summary>
+    /// The keys of the content generation's chunk documents, checked against the head's totals (its bytes with its cells'
+    /// gzip) and each record's chunk. No other generation is left.
+    /// </summary>
     private async Task<IReadOnlyList<string>> ChunkKeysAsync(string key)
     {
         using var session = Store.OpenAsyncSession();
-        var chunks = await session.Advanced.LoadStartingWithAsync<DrawingChunk>($"DrawingChunks/{key}/", pageSize: 4096);
         var head = (await session.LoadAsync<DrawingContent>($"DrawingContents/{key}"))!;
-        chunks.Sum(c => c.Count).Should().Be(head.EntityCount);
-        (head.Tables.Length + chunks.Sum(c => (long)c.Json.Length)).Should().Be(head.Bytes);
+        var chunks = await session.Advanced.LoadStartingWithAsync<DrawingChunk>($"DrawingChunks/{key}/", pageSize: 4096);
+        var cells = await session.Advanced.LoadStartingWithAsync<DrawingCell>($"DrawingCells/{key}/", pageSize: 4096);
+        var rasters = await session.Advanced.LoadStartingWithAsync<DrawingRaster>($"DrawingRasters/{key}/", pageSize: 4096);
+        chunks.Concat<object>(cells).Should().AllSatisfy(d => (d is DrawingChunk c ? c.Generation : ((DrawingCell)d).Generation).Should().Be(head.Generation));
+        rasters.Should().AllSatisfy(r => r.Generation.Should().Be(head.Generation));
+        chunks.Sum(c => c.Count).Should().Be(head.HeadRecords);
+        cells.LongCount().Should().Be(head.Cells);
+        rasters.LongCount().Should().Be(head.Rasters);
+        (head.Head.Length + chunks.Sum(c => (long)c.Json.Length) + cells.Sum(c => c.GzipBytes) + rasters.Sum(r => r.ColourBytes + r.LayerBytes)).Should().Be(head.Bytes);
         chunks.Should().AllSatisfy(c => c.Key.Length.Should().Be(head.ChunkDepth));
+        foreach (var chunk in chunks)
+        {
+            using var records = JsonDocument.Parse(chunk.Json);
+            records.RootElement.EnumerateObject().Should().AllSatisfy(r => DrawingService.ChunkKeyOf(r.Name, head.ChunkDepth).Should().Be(chunk.Key));
+        }
         return [.. chunks.Select(c => c.Key)];
     }
 
     [Fact]
-    public async Task Create_stores_the_drawing_and_an_empty_content_for_the_owner()
+    public async Task Create_stores_the_drawing_for_its_creator_and_no_content_until_the_first_save()
     {
         var sp = Services(new User("users/1"));
         var key = await CreateAsync(sp);
 
         using var session = Store.OpenAsyncSession();
         var drawing = await session.LoadAsync<Drawing>($"Drawings/{key}");
-        drawing!.OwnerId.Should().Be("users/1");
+        drawing!.CreatedBy.Should().Be("users/1");
         drawing.Crs.Should().Be("EPSG:31370");
-        (await HeadAsync(key)).Version.Should().Be(1);
+        key.Should().MatchRegex("^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$");
+        (await StoredHeadAsync(key)).Should().BeNull();
 
         var read = await ReadAsync(sp, key);
         read.GetProperty("version").GetInt64().Should().Be(1);
         read.GetProperty("complete").GetBoolean().Should().BeTrue();
-        Entities(read).Should().BeEmpty();
+        Records(read).Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task A_drawing_Sparks_New_stored_reads_empty_and_its_first_save_stores_the_content()
+    {
+        // Spark's New stores the drawing alone: the name the form posted, History's CreatedBy, RavenDB's id.
+        var sp = Services(new User("users/1"));
+        string key;
+        using (var session = Store.OpenAsyncSession())
+        {
+            var drawing = new Drawing { Name = "Plan", CreatedBy = "users/1" };
+            await session.StoreAsync(drawing);
+            await session.SaveChangesAsync();
+            key = drawing.Id!["Drawings/".Length..];
+        }
+
+        var read = await ReadAsync(sp, key);
+        read.GetProperty("version").GetInt64().Should().Be(1);
+        read.GetProperty("complete").GetBoolean().Should().BeTrue();
+        Records(read).Should().BeEmpty();
+        Status(await ApplyAsync(sp, key, 2, Upsert("1F"))).Should().Be(409);
+        (await StoredHeadAsync(key)).Should().BeNull();
+
+        Status(await ApplyAsync(sp, key, 1, Upsert("1F"))).Should().Be(200);
+        (await HeadAsync(key)).Version.Should().Be(2);
+        Records(await ReadAsync(sp, key)).Keys.Should().BeEquivalentTo(["1F"]);
+        (await ChunkKeysAsync(key)).Should().HaveCount(1);
+        (await OpenImportAsync(Services(new User("users/2")), "users/2", key, 2)).Status.Should().Be(404);
+    }
+
+    [Fact]
+    public async Task The_drawing_quota_refuses_past_its_limit()
+    {
+        var sp = Services(new User("users/1"), q => q.MaxDrawings = 1);
+        (await DrawingQuotaRefusalAsync(sp)).Should().BeNull();
+        await CreateAsync(sp);
+
+        var refusal = await DrawingQuotaRefusalAsync(sp);
+        refusal.Should().Be("You have 1 drawings, the most allowed is 1. Delete one first.");
+        var result = await Call(sp, s => s.CreateAsync(new CreateDrawingRequest("Second", null, null, null), default));
+        Status(result).Should().Be(409);
+        Body(result).GetProperty("code").GetString().Should().Be("quota.drawings");
+
+        using var session = Store.OpenAsyncSession();
+        (await session.Query<Drawing>().CountAsync()).Should().Be(1);
+        (await session.Query<DrawingContent>().CountAsync()).Should().Be(0);
+    }
+
+    private static Task<string?> DrawingQuotaRefusalAsync(ServiceProvider sp)
+        => Call(sp, s => s.DrawingQuotaRefusalAsync("users/1", default));
+
+    /// <summary>A dependency the code under test must not call.</summary>
+    public class Unused : DispatchProxy
+    {
+        protected override object? Invoke(MethodInfo? targetMethod, object?[]? args)
+            => throw new NotSupportedException($"{targetMethod?.Name} was not expected to be called.");
+    }
+
+    /// <summary>What <c>OnDisableActionsAsync</c> withheld and said, as the query result or object would carry it.</summary>
+    private sealed class Target : IDisablable
+    {
+        public List<string> Disabled { get; } = [];
+        public List<PageNotification> Notifications { get; } = [];
+        public void DisableActions(params string[] actionNames) => Disabled.AddRange(actionNames);
+        public void AddNotification(TranslatedString message, NotificationKind kind = NotificationKind.Info) => Notifications.Add(new(message, kind));
+        public void AddNotification(string message, NotificationKind kind = NotificationKind.Info) => AddNotification(TranslatedString.Create(message), kind);
+    }
+
+    private static async Task<Target> AskAsync(ServiceProvider sp, DisableActionsPhase phase, DisableActionsTargetKind kind, string? actionName)
+    {
+        using var scope = sp.CreateScope();
+        var actions = ActivatorUtilities.CreateInstance<DrawingActions>(scope.ServiceProvider);
+        var target = new Target();
+        await actions.OnDisableActionsAsync(target, new DisableActionsContext
+        {
+            Phase = phase,
+            TargetKind = kind,
+            ActionName = actionName,
+        });
+        return target;
+    }
+
+    [Fact]
+    public async Task Past_the_drawing_quota_the_list_withholds_New_and_says_why_and_a_create_is_refused()
+    {
+        var sp = Services(new User("users/1"), q => q.MaxDrawings = 1);
+        var list = await AskAsync(sp, DisableActionsPhase.Load, DisableActionsTargetKind.Query, null);
+        list.Disabled.Should().BeEmpty();
+        list.Notifications.Should().BeEmpty();
+
+        await CreateAsync(sp);
+
+        list = await AskAsync(sp, DisableActionsPhase.Load, DisableActionsTargetKind.Query, null);
+        // Upload makes a drawing too (PRD §5.26).
+        list.Disabled.Should().BeEquivalentTo(["New", "UploadDrawing"]);
+        var notice = list.Notifications.Should().ContainSingle().Which;
+        notice.Kind.Should().Be(NotificationKind.Warning);
+        notice.Message.GetValue("en").Should().Be("You have 1 drawings, the most allowed is 1. Delete one first.");
+
+        var create = await AskAsync(sp, DisableActionsPhase.Submit, DisableActionsTargetKind.PersistentObject, "New");
+        create.Disabled.Should().BeEquivalentTo(["New", "UploadDrawing"]);
+        // Upload makes nothing itself: the browser's create does, and the API refuses it past the quota. Asked at submit,
+        // the hook would refuse the browser's answer whenever the drawing it just made reached the quota (seen
+        // 2026-12-03: the fifth drawing of five was made, and opening it was refused with 403).
+        var upload = await AskAsync(sp, DisableActionsPhase.Submit, DisableActionsTargetKind.Query, "UploadDrawing");
+        upload.Disabled.Should().BeEmpty();
+
+        // The quota is about New and Upload alone: a drawing's own page and its other actions are not asked about it.
+        (await AskAsync(sp, DisableActionsPhase.Load, DisableActionsTargetKind.PersistentObject, null)).Disabled.Should().BeEmpty();
+        (await AskAsync(sp, DisableActionsPhase.Submit, DisableActionsTargetKind.PersistentObject, "Delete")).Disabled.Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task Past_the_storage_quota_the_list_withholds_New_and_Upload_and_says_why()
+    {
+        var sp = Services(new User("users/1"));
+        var key = await CreateAsync(sp);
+        Status(await ApplyAsync(sp, key, 1, Upsert(Handle("a", 0)))).Should().Be(200);
+        (await AskAsync(sp, DisableActionsPhase.Load, DisableActionsTargetKind.Query, null)).Disabled.Should().BeEmpty();
+
+        // A save over the quota is refused, so storage stands past it only once the quota is lowered (or batches in
+        // flight overshoot it, §5.15).
+        var lowered = Services(new User("users/1"), q => q.MaxStorageBytes = 1);
+        var list = await AskAsync(lowered, DisableActionsPhase.Load, DisableActionsTargetKind.Query, null);
+        list.Disabled.Should().BeEquivalentTo(["New", "UploadDrawing"]);
+        var notice = list.Notifications.Should().ContainSingle().Which;
+        notice.Kind.Should().Be(NotificationKind.Warning);
+        notice.Message.GetValue("en").Should().StartWith("Your drawings may use at most");
+        (await AskAsync(lowered, DisableActionsPhase.Submit, DisableActionsTargetKind.PersistentObject, "New")).Disabled.Should().BeEquivalentTo(["New", "UploadDrawing"]);
+
+        // The API's create refuses as well: it is what refuses an upload.
+        Status(await Call(lowered, s => s.CreateAsync(new CreateDrawingRequest("x", null, null, null), default))).Should().Be(413);
+    }
+
+    [Fact]
+    public async Task Upload_asks_the_browser_for_a_file_with_the_storage_used_and_allowed()
+    {
+        var sp = Services(new User("users/1"), q => q.MaxStorageBytes = 1000);
+        var retry = new RecordingRetry(null);
+        var client = new RecordingClient();
+
+        var act = () => UploadAsync(sp, retry, client);
+
+        await act.Should().ThrowAsync<RecordingRetry.Unanswered>();
+        retry.Invoked.Should().Be("mercator.uploadDrawing");
+        var arguments = JsonSerializer.SerializeToElement(retry.Arguments, JsonSerializerOptions.Web);
+        arguments.GetProperty("storageBytes").GetInt64().Should().Be(0);
+        arguments.GetProperty("maxStorageBytes").GetInt64().Should().Be(1000);
+        client.Operations.Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task Upload_opens_the_drawing_the_browser_made_if_it_is_the_callers()
+    {
+        var sp = Services(new User("users/1"));
+        var key = await CreateAsync(sp);
+        var made = Answer("OK", $$"""{"key":"{{key}}"}""");
+
+        var client = new RecordingClient();
+        await UploadAsync(sp, new RecordingRetry(made), client);
+        client.Operations.OfType<NavigateOperation>().Should().ContainSingle().Which.RouteName.Should().Be($"/d/Drawings%2F{key}");
+
+        // The browser's answer is its word, not proof: someone else's drawing is not opened.
+        client = new RecordingClient();
+        await UploadAsync(Services(new User("users/2")), new RecordingRetry(made), client);
+        client.Operations.OfType<NavigateOperation>().Should().BeEmpty();
+        client.Operations.OfType<NotifyOperation>().Should().ContainSingle().Which.Kind.Should().Be(NotificationKind.Error);
+
+        // A cancel ends the action quietly.
+        client = new RecordingClient();
+        await UploadAsync(sp, new RecordingRetry(Answer(RetryResult.CancelOption)), client);
+        client.Operations.Should().BeEmpty();
+    }
+
+    [Fact]
+    public void The_viewer_path_is_the_drawing_types_route()
+    {
+        // Upload navigates to the path Spark's links give a drawing (PRD §5.26): the model's route, without a slug.
+        using var model = JsonDocument.Parse(File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "App_Data", "Model", "Drawing.json")));
+        var type = model.RootElement.GetProperty("persistentObject");
+        type.GetProperty("route").GetString().Should().Be("d/{id}");
+        type.GetProperty("slug").GetBoolean().Should().BeFalse();
+        DrawingService.ViewerPath("0d9f7c4e-1a2b-4c3d-8e9f-001122334455").Should().Be("/d/Drawings%2F0d9f7c4e-1a2b-4c3d-8e9f-001122334455");
+    }
+
+    private static RetryResult Answer(string option, string? valueJson = null) => new()
+    {
+        Option = option,
+        Value = valueJson is null ? null : Json(valueJson),
+    };
+
+    private static async Task UploadAsync(ServiceProvider sp, RecordingRetry retry, RecordingClient client)
+    {
+        using var scope = sp.CreateScope();
+        var manager = DispatchProxy.Create<IManager, ManagerProxy>();
+        ((ManagerProxy)(object)manager).Use(retry, client);
+        var action = ActivatorUtilities.CreateInstance<UploadDrawingAction>(scope.ServiceProvider, manager);
+        await action.ExecuteAsync(new CustomActionArgs());
+    }
+
+    /// <summary>The manager's retry and client, the only parts an action asks for here.</summary>
+    public class ManagerProxy : DispatchProxy
+    {
+        private IRetryAccessor? retry;
+        private IClientAccessor? client;
+
+        public void Use(IRetryAccessor retry, IClientAccessor client)
+        {
+            this.retry = retry;
+            this.client = client;
+        }
+
+        protected override object? Invoke(MethodInfo? targetMethod, object?[]? args) => targetMethod?.Name switch
+        {
+            "get_Retry" => retry,
+            "get_Client" => client,
+            _ => throw new NotSupportedException($"{targetMethod?.Name} was not expected to be called."),
+        };
+    }
+
+    /// <summary>
+    /// One pass of a retry conversation: an unanswered step throws, as Spark's does, after recording what it asked; an
+    /// answered one returns, with the answer in <see cref="Result"/>.
+    /// </summary>
+    private sealed class RecordingRetry(RetryResult? answer) : IRetryAccessor
+    {
+        public sealed class Unanswered : Exception;
+
+        public string? Invoked { get; private set; }
+        public object? Arguments { get; private set; }
+        public RetryResult? Result { get; private set; }
+        public bool IsWaiting { get; private set; }
+
+        public void Action(string title, string[] options, string? defaultOption = null, PersistentObject? persistentObject = null, string? message = null, bool cancellable = false)
+            => throw new NotSupportedException();
+
+        public async Task Invoke(string clientMethod, Func<Task<object?>> arguments)
+        {
+            if (answer is not null)
+            {
+                Result = answer;
+                return;
+            }
+            Invoked = clientMethod;
+            Arguments = await arguments();
+            IsWaiting = true;
+            throw new Unanswered();
+        }
+    }
+
+    private sealed class RecordingClient : IClientAccessor
+    {
+        private readonly List<ClientOperation> operations = [];
+        public IReadOnlyList<ClientOperation> Operations => operations;
+        public void Navigate(PersistentObject po) => throw new NotSupportedException();
+        public void Navigate(Guid objectTypeId, string id) => throw new NotSupportedException();
+        public void Navigate(string routeName) => operations.Add(new NavigateOperation { RouteName = routeName });
+        public void Notify(string message, NotificationKind kind = NotificationKind.Info, TimeSpan? duration = null)
+            => operations.Add(new NotifyOperation { Message = message, Kind = kind });
+        public void Notify(TranslatedString message, NotificationKind kind = NotificationKind.Info, TimeSpan? duration = null)
+            => operations.Add(new NotifyOperation { Message = message.GetValue("en") ?? "", TranslatedMessage = message, Kind = kind });
+        public void RefreshAttribute(PersistentObject po, string attributeName) => throw new NotSupportedException();
+        public void RefreshAttribute(Guid objectTypeId, string id, string attributeName, object? value) => throw new NotSupportedException();
+        public void RefreshQuery(string queryId) => throw new NotSupportedException();
+        public void ShowSecret(string title, string message, string value) => throw new NotSupportedException();
+    }
+
+    private sealed record Account(string Id) : ISparkAccount
+    {
+        public string? UserName => null;
+        public string? Email => null;
+        public bool EmailConfirmed => false;
+        public string? PreferredCulture => null;
+    }
+
+    [Fact]
+    public async Task Deleting_an_account_deletes_its_drawings_with_their_content_and_no_one_elses()
+    {
+        var mine = Services(new User("users/1"));
+        var first = await CreateAsync(mine);
+        Status(await ApplyAsync(mine, first, 1, Upsert(Handle("a", 0)))).Should().Be(200);
+        var second = await CreateAsync(mine);
+        var theirs = Services(new User("users/2"));
+        var other = await CreateAsync(theirs);
+        Status(await ApplyAsync(theirs, other, 1, Upsert(Handle("a", 0)))).Should().Be(200);
+
+        using (var scope = mine.CreateScope())
+            await ActivatorUtilities.CreateInstance<MercatorAccountDeletionHandler>(scope.ServiceProvider).OnDeletingAccountAsync(new Account("users/1"), default);
+
+        using (var session = Store.OpenAsyncSession())
+        {
+            foreach (var key in new[] { first, second })
+            {
+                (await session.LoadAsync<Drawing>(DrawingService.DrawingId(key))).Should().BeNull();
+                (await session.LoadAsync<object>(DrawingService.ContentId(key))).Should().BeNull();
+                (await session.Advanced.LoadStartingWithAsync<DrawingChunk>($"DrawingChunks/{key}/")).Should().BeEmpty();
+                (await session.Advanced.LoadStartingWithAsync<DrawingCell>($"DrawingCells/{key}/")).Should().BeEmpty();
+            }
+            (await session.LoadAsync<Drawing>(DrawingService.DrawingId(other))).Should().NotBeNull();
+            (await session.LoadAsync<object>(DrawingService.ContentId(other))).Should().NotBeNull();
+        }
+
+        // Spark runs the handlers again when a deletion is retried: a second run finds nothing and does nothing.
+        using (var scope = mine.CreateScope())
+            await ActivatorUtilities.CreateInstance<MercatorAccountDeletionHandler>(scope.ServiceProvider).OnDeletingAccountAsync(new Account("users/1"), default);
+        using (var session = Store.OpenAsyncSession())
+            (await session.LoadAsync<Drawing>(DrawingService.DrawingId(other))).Should().NotBeNull();
+    }
+
+    [Fact]
+    public async Task The_personal_data_export_lists_the_users_drawings_without_their_content()
+    {
+        var mine = Services(new User("users/1"));
+        var key = await CreateAsync(mine);
+        await CreateAsync(Services(new User("users/2")));
+
+        using var scope = mine.CreateScope();
+        var contributor = ActivatorUtilities.CreateInstance<MercatorPersonalData>(scope.ServiceProvider);
+        contributor.Name.Should().Be("drawings");
+        var export = JsonSerializer.SerializeToElement(await contributor.GetPersonalDataAsync(new Account("users/1"), default), JsonSerializerOptions.Web);
+
+        var drawing = export.EnumerateArray().Should().ContainSingle().Which;
+        drawing.GetProperty("name").GetString().Should().Be("Plan");
+        drawing.GetProperty("crs").GetString().Should().Be("EPSG:31370");
+        drawing.GetProperty("link").GetString().Should().Be(DrawingService.ViewerPath(key));
+        drawing.TryGetProperty("content", out _).Should().BeFalse();
     }
 
     [Fact]
@@ -137,7 +646,8 @@ public sealed class DrawingServiceTests : RavenSparkTestDriver
         var key = await CreateAsync(Services(new User("users/1")));
         var other = Services(new User("users/2"));
         Status(await Call(other, s => s.GetAsync(key, default))).Should().Be(404);
-        Status(await ApplyAsync(other, key, 1, Upsert(Id("a", 1)))).Should().Be(404);
+        Status(await ApplyAsync(other, key, 1, Upsert("1F"))).Should().Be(404);
+        Status(await Call(other, s => s.GetCellAsync(key, "0", "pack:0", default))).Should().Be(404);
         Status(await Call(other, s => s.DeleteAsync(key, default))).Should().Be(404);
         Status(await Call(other, s => s.GetAsync("not-a-key", default))).Should().Be(404);
     }
@@ -151,32 +661,36 @@ public sealed class DrawingServiceTests : RavenSparkTestDriver
     }
 
     [Fact]
-    public async Task Operations_upsert_and_delete_entities_across_chunks_and_bump_the_version()
+    public async Task Operations_upsert_and_delete_records_across_chunks_and_bump_the_version()
     {
         var sp = Services(new User("users/1"));
         var key = await CreateAsync(sp);
+        string a1 = Handle("a", 0), b2 = Handle("b", 0), b3 = Handle("b", 1);
 
-        var saved = await ApplyAsync(sp, key, 1, Upsert(Id("a", 1)), Upsert(Id("b", 2)), Upsert(Id("b", 3)));
+        var saved = await Call(sp, s => s.ApplyAsync(key, new ApplyOpsRequest(1, [Upsert(a1), Upsert(b2), Upsert(b3)], null, 3, null), default));
         Status(saved).Should().Be(200);
         Body(saved).GetProperty("version").GetInt64().Should().Be(2);
 
         var head = await HeadAsync(key);
         head.ChunkDepth.Should().Be(1);
         (await ChunkKeysAsync(key)).Should().BeEquivalentTo(["a", "b"]);
-        head.EntityCount.Should().Be(3);
+        head.HeadRecords.Should().Be(3);
 
-        Status(await ApplyAsync(sp, key, 2, new DrawingOp("delete", Id("a", 1), null, null), Upsert(Id("b", 2), """{"type":"point","x":5,"y":6}"""))).Should().Be(200);
+        var deleted = new ApplyOpsRequest(2, [new DrawingOp("delete", a1, null, null), Upsert(b2, """{"$t":"Point","thickness":5}""")], null, 2, null);
+        Status(await Call(sp, s => s.ApplyAsync(key, deleted, default))).Should().Be(200);
 
         var read = await ReadAsync(sp, key);
         read.GetProperty("version").GetInt64().Should().Be(3);
-        var entities = Entities(read);
-        entities.Keys.Should().BeEquivalentTo([Id("b", 2), Id("b", 3)]);
-        entities[Id("b", 2)].GetProperty("x").GetInt32().Should().Be(5);
+        var records = Records(read);
+        records.Keys.Should().BeEquivalentTo([b2, b3]);
+        records[b2].GetProperty("thickness").GetInt32().Should().Be(5);
         (await ChunkKeysAsync(key)).Should().BeEquivalentTo(["b"]);
 
         using var session = Store.OpenAsyncSession();
-        (await session.LoadAsync<DrawingChunk>($"DrawingChunks/{key}/a")).Should().BeNull();
+        (await session.LoadAsync<DrawingChunk>($"DrawingChunks/{key}/0/a")).Should().BeNull();
+        // The entity count is the editor's, for the drawing list.
         (await session.LoadAsync<Drawing>($"Drawings/{key}"))!.EntityCount.Should().Be(2);
+        read.GetProperty("headRecords").GetInt64().Should().Be(2);
     }
 
     [Fact]
@@ -184,53 +698,56 @@ public sealed class DrawingServiceTests : RavenSparkTestDriver
     {
         var sp = Services(new User("users/1"));
         var key = await CreateAsync(sp);
-        Status(await ApplyAsync(sp, key, 1, Upsert(Id("a", 1)))).Should().Be(200);
+        Status(await ApplyAsync(sp, key, 1, Upsert("1"))).Should().Be(200);
 
-        var stale = await ApplyAsync(sp, key, 1, Upsert(Id("c", 1)));
+        var stale = await ApplyAsync(sp, key, 1, Upsert("2"));
         Status(stale).Should().Be(409);
         Body(stale).GetProperty("version").GetInt64().Should().Be(2);
-        Entities(await ReadAsync(sp, key)).Keys.Should().BeEquivalentTo([Id("a", 1)]);
+        Records(await ReadAsync(sp, key)).Keys.Should().BeEquivalentTo(["1"]);
     }
 
     [Fact]
-    public async Task Table_operations_set_and_remove_values_by_path()
+    public async Task The_head_operation_replaces_the_head()
     {
         var sp = Services(new User("users/1"));
         var key = await CreateAsync(sp);
-        Status(await ApplyAsync(sp, key, 1,
-            new DrawingOp("table", null, ["layers", "0", "color"], Json("7")),
-            new DrawingOp("table", null, ["layers", "walls"], Json("""{"color":1}""")))).Should().Be(200);
-        Status(await ApplyAsync(sp, key, 2, new DrawingOp("table-remove", null, ["layers", "0"], null))).Should().Be(200);
+        Status(await ApplyAsync(sp, key, 1, new DrawingOp("head", null, null, Json("""{"schema":1,"document":{"$t":"CadDocument","layers":{"$h":"2"}}}""")))).Should().Be(200);
 
-        var tables = (await ReadAsync(sp, key)).GetProperty("tables");
-        tables.GetProperty("layers").EnumerateObject().Select(p => p.Name).Should().BeEquivalentTo(["walls"]);
+        var read = await ReadAsync(sp, key);
+        read.GetProperty("head").GetProperty("document").GetProperty("layers").GetProperty("$h").GetString().Should().Be("2");
+        (await ChunkKeysAsync(key)).Should().BeEmpty();
     }
 
     [Theory]
-    [InlineData("""{"op":"upsert","id":"XYZ","value":{}}""")]
-    [InlineData("""{"op":"upsert","id":"0123456789abcdef","value":3}""")]
-    [InlineData("""{"op":"table","path":["__proto__","x"],"value":1}""")]
-    [InlineData("""{"op":"table","path":[],"value":1}""")]
-    [InlineData("""{"op":"move","id":"0123456789abcdef"}""")]
+    [InlineData("""{"op":"upsert","handle":"1f","value":{}}""")]
+    [InlineData("""{"op":"upsert","handle":"01F","value":{}}""")]
+    [InlineData("""{"op":"upsert","handle":"0","value":{}}""")]
+    [InlineData("""{"op":"upsert","handle":"123456789ABCDEF01","value":{}}""")]
+    [InlineData("""{"op":"upsert","handle":"1F","value":3}""")]
+    [InlineData("""{"op":"delete"}""")]
+    [InlineData("""{"op":"head","value":[1]}""")]
+    [InlineData("""{"op":"move","handle":"1F"}""")]
+    [InlineData("""{"op":"upsert","handle":"1F","cell":"nowhere","value":{}}""")]
+    [InlineData("""{"op":"upsert","handle":"1F","cell":"1F:0:0","value":{}}""")]
     public async Task Invalid_operations_answer_400(string op)
     {
         var sp = Services(new User("users/1"));
         var key = await CreateAsync(sp);
         var parsed = JsonSerializer.Deserialize<DrawingOp>(op, JsonSerializerOptions.Web)!;
         Status(await ApplyAsync(sp, key, 1, parsed)).Should().Be(400);
-        (await HeadAsync(key)).Version.Should().Be(1);
+        (await VersionAsync(key)).Should().Be(1);
     }
 
     [Fact]
     public async Task A_chunk_past_the_split_size_splits_the_drawing_one_level_deeper()
     {
-        var sp = Services(new User("users/1"), q => q.ChunkSplitBytes = 400);
+        var sp = Services(new User("users/1"), q => q.ChunkSplitBytes = 600);
         var key = await CreateAsync(sp);
-        var first = Enumerable.Range(0, 4).Select(i => Upsert(Id("a" + i, i))).ToArray();
+        var first = Enumerable.Range(0, 4).Select(i => Upsert(Handle("a" + i, 0))).ToArray();
         Status(await ApplyAsync(sp, key, 1, first)).Should().Be(200);
         (await HeadAsync(key)).ChunkDepth.Should().Be(1);
 
-        var more = Enumerable.Range(0, 12).Select(i => Upsert(Id("a" + (i % 4), 100 + i))).ToArray();
+        var more = Enumerable.Range(0, 12).Select(i => Upsert(Handle("a" + (i % 4), 1 + i / 4))).ToArray();
         var saved = await ApplyAsync(sp, key, 2, more);
         Status(saved).Should().Be(200);
         Body(saved).GetProperty("version").GetInt64().Should().Be(3);
@@ -238,83 +755,290 @@ public sealed class DrawingServiceTests : RavenSparkTestDriver
         var head = await HeadAsync(key);
         head.ChunkDepth.Should().Be(2);
         (await ChunkKeysAsync(key)).Should().BeEquivalentTo(["a0", "a1", "a2", "a3"]);
-        head.EntityCount.Should().Be(16);
+        head.HeadRecords.Should().Be(16);
         var read = await ReadAsync(sp, key);
         read.GetProperty("complete").GetBoolean().Should().BeTrue();
-        Entities(read).Count.Should().Be(16);
+        Records(read).Count.Should().Be(16);
 
         using var session = Store.OpenAsyncSession();
-        (await session.LoadAsync<DrawingChunk>($"DrawingChunks/{key}/a")).Should().BeNull();
+        (await session.LoadAsync<DrawingChunk>($"DrawingChunks/{key}/0/a")).Should().BeNull();
     }
 
     [Fact]
-    public async Task A_chunk_too_big_at_the_deepest_level_answers_413()
+    public async Task A_head_chunk_has_no_cap_at_the_deepest_level()
     {
-        var sp = Services(new User("users/1"), q =>
-        {
-            q.ChunkSplitBytes = 100;
-            q.MaxChunkBytes = 150;
-        });
+        // D33: no part of a drawing is capped; the split size only spreads the head over more chunks.
+        var sp = Services(new User("users/1"), q => q.ChunkSplitBytes = 100);
         var key = await CreateAsync(sp);
-        var big = Upsert("abc0000000000001", $$"""{"type":"text","value":"{{new string('x', 200)}}"}""");
-        var result = await ApplyAsync(sp, key, 1, big);
-        Status(result).Should().Be(413);
-        Body(result).GetProperty("code").GetString().Should().Be("content.chunk");
-        (await HeadAsync(key)).EntityCount.Should().Be(0);
+        var big = Upsert("1F", $$"""{"$t":"TextEntity","value":"{{new string('x', 2_000)}}"}""");
+
+        Status(await ApplyAsync(sp, key, 1, big)).Should().Be(200);
+
+        (await HeadAsync(key)).ChunkDepth.Should().Be(DrawingService.MaxChunkDepth);
+        Records(await ReadAsync(sp, key))["1F"].GetProperty("value").GetString().Should().HaveLength(2_000);
     }
 
     [Fact]
-    public async Task The_entity_and_storage_quotas_answer_413()
+    public async Task The_storage_quota_answers_413()
     {
-        var entities = Services(new User("users/1"), q => q.MaxEntities = 2);
-        var key = await CreateAsync(entities);
-        var result = await ApplyAsync(entities, key, 1, Upsert(Id("a", 1)), Upsert(Id("b", 1)), Upsert(Id("c", 1)));
-        Status(result).Should().Be(413);
-        Body(result).GetProperty("code").GetString().Should().Be("quota.entities");
-
         var storage = Services(new User("users/2"), q => q.MaxStorageBytes = 100);
-        var other = await CreateAsync(storage);
-        result = await ApplyAsync(storage, other, 1, Upsert(Id("a", 1), $$"""{"t":"{{new string('x', 120)}}"}"""));
+        var key = await CreateAsync(storage);
+        var result = await ApplyAsync(storage, key, 1, Upsert("1", $$"""{"t":"{{new string('x', 120)}}"}"""));
         Status(result).Should().Be(413);
         Body(result).GetProperty("code").GetString().Should().Be("quota.storage");
-        (await HeadAsync(other)).Version.Should().Be(1);
+        (await VersionAsync(key)).Should().Be(1);
     }
 
     [Fact]
-    public async Task Replace_swaps_the_whole_content_and_removes_the_old_chunks()
+    public async Task A_save_by_cell_merges_the_cells_records_and_states_its_count_and_box()
     {
         var sp = Services(new User("users/1"));
         var key = await CreateAsync(sp);
-        Status(await ApplyAsync(sp, key, 1, Upsert(Id("a", 1)), Upsert(Id("f", 1)))).Should().Be(200);
+        const string cell = "1F:0:0:0";
 
-        var entities = Json($$$"""{"{{{Id("b", 1)}}}":{"type":"line"},"{{{Id("c", 1)}}}":{"type":"arc"}}""");
-        var stale = await Call(sp, s => s.ReplaceAsync(key, new ReplaceContentRequest(1, null, entities), default));
-        Status(stale).Should().Be(409);
-
-        var replaced = await Call(sp, s => s.ReplaceAsync(key, new ReplaceContentRequest(2, Json("""{"layers":{"0":{}}}"""), entities), default));
-        Status(replaced).Should().Be(200);
-        Body(replaced).GetProperty("version").GetInt64().Should().Be(3);
+        var first = new ApplyOpsRequest(1, [UpsertIn(cell, "A1"), UpsertIn(cell, "A2"), Upsert("2")], [new DrawingCellState(cell, 2, [0, 0, 10, 5])], 2, null);
+        Status(await Call(sp, s => s.ApplyAsync(key, first, default))).Should().Be(200);
 
         var read = await ReadAsync(sp, key);
-        Entities(read).Keys.Should().BeEquivalentTo([Id("b", 1), Id("c", 1)]);
-        read.GetProperty("tables").GetProperty("layers").EnumerateObject().Count().Should().Be(1);
-        using var session = Store.OpenAsyncSession();
-        (await session.LoadAsync<DrawingChunk>($"DrawingChunks/{key}/a")).Should().BeNull();
-        (await session.LoadAsync<DrawingChunk>($"DrawingChunks/{key}/f")).Should().BeNull();
+        var index = read.GetProperty("cells").EnumerateArray().Should().ContainSingle().Which;
+        index.GetProperty("cell").GetString().Should().Be(cell);
+        index.GetProperty("entities").GetInt64().Should().Be(2);
+        index.GetProperty("records").GetInt64().Should().Be(2);
+        index.GetProperty("version").GetInt64().Should().Be(2);
+        index.GetProperty("box").EnumerateArray().Select(v => v.GetDouble()).Should().Equal(0, 0, 10, 5);
+        Records(read).Keys.Should().BeEquivalentTo(["2"]);
+        (await CellRecordsAsync(sp, key, "0", cell)).Keys.Should().BeEquivalentTo(["A1", "A2"]);
+
+        // A record the save leaves alone is copied as stored; a change replaces its line; a delete drops it.
+        var second = new ApplyOpsRequest(2, [UpsertIn(cell, "A2", """{"$t":"Point","thickness":5}"""), new DrawingOp("delete", "A1", cell, null)], [new DrawingCellState(cell, 1, [1, 1, 2, 2])], 2, null);
+        Status(await Call(sp, s => s.ApplyAsync(key, second, default))).Should().Be(200);
+        var records = await CellRecordsAsync(sp, key, "0", cell);
+        records.Keys.Should().BeEquivalentTo(["A2"]);
+        records["A2"].GetProperty("thickness").GetInt32().Should().Be(5);
+        (await ChunkKeysAsync(key)).Should().HaveCount(1);
+
+        // A cell left without records goes.
+        Status(await ApplyAsync(sp, key, 3, new DrawingOp("delete", "A2", cell, null))).Should().Be(200);
+        (await ReadAsync(sp, key)).GetProperty("cells").GetArrayLength().Should().Be(0);
+        Status(await Call(sp, s => s.GetCellAsync(key, "0", cell, default))).Should().Be(404);
+        (await ChunkKeysAsync(key)).Should().HaveCount(1);
     }
 
     [Fact]
-    public async Task Delete_removes_the_content_and_its_chunks()
+    public async Task A_save_states_only_cells_that_exist()
     {
         var sp = Services(new User("users/1"));
         var key = await CreateAsync(sp);
-        Status(await ApplyAsync(sp, key, 1, Upsert(Id("a", 1)), Upsert(Id("b", 1)))).Should().Be(200);
+        var request = new ApplyOpsRequest(1, [Upsert("2")], [new DrawingCellState("1F:0:0:0", 3, null)], 1, null);
+        var result = await Call(sp, s => s.ApplyAsync(key, request, default));
+        Status(result).Should().Be(400);
+        Body(result).GetProperty("code").GetString().Should().Be("cells.unknown");
+        (await VersionAsync(key)).Should().Be(1);
+    }
+
+    [Fact]
+    public async Task An_import_stores_its_parts_apart_until_the_commit_swaps_them_in()
+    {
+        var sp = Services(new User("users/1"));
+        var key = await CreateAsync(sp);
+        string a = Handle("a", 0), f = Handle("f", 0), b = Handle("b", 0), c = Handle("c", 0);
+        Status(await ApplyAsync(sp, key, 1, Upsert(a), Upsert(f))).Should().Be(200);
+
+        (await OpenImportAsync(sp, "users/1", key, 1)).Status.Should().Be(409);
+        var import = await ImportAsync(sp, "users/1", key, 2);
+        import.State.Should().MatchRegex("^[0-9a-f]{16}$");
+
+        (await SendAsync(sp, import, ChunkPart("b", (b, """{"$t":"Layer"}""")), CellPart("1F:0:0:0", 2, [0, 0, 4, 4], ("A1", """{"$t":"Line"}"""), ("A2", """{"$t":"Arc"}""")))).Should().BeNull();
+        // A retried batch stores the same parts again, and counts them once.
+        (await SendAsync(sp, import, ChunkPart("b", (b, """{"$t":"Layer"}""")))).Should().BeNull();
+        (await SendAsync(sp, import, ChunkPart("c", (c, """{"$t":"Layer"}""")), CellPart("pack:0", 1, null, ("B1", """{"$t":"Point"}""")))).Should().BeNull();
+
+        // Before the commit, a load still reads the content the import replaces.
+        Records(await ReadAsync(sp, key)).Keys.Should().BeEquivalentTo([a, f]);
+
+        var committed = await CommitImportAsync(sp, import, """{"schema":1,"document":{"$t":"CadDocument"}}""");
+        committed.Succeeded.Should().BeTrue(committed.Error);
+        var answer = JsonSerializer.SerializeToElement(committed.Body, JsonSerializerOptions.Web);
+        answer.GetProperty("version").GetInt64().Should().Be(3);
+        answer.GetProperty("generation").GetString().Should().Be(import.State);
+
+        var read = await ReadAsync(sp, key);
+        read.GetProperty("complete").GetBoolean().Should().BeTrue();
+        read.GetProperty("generation").GetString().Should().Be(import.State);
+        Records(read).Keys.Should().BeEquivalentTo([b, c]);
+        read.GetProperty("head").GetProperty("schema").GetInt32().Should().Be(1);
+        read.GetProperty("entityCount").GetInt64().Should().Be(3);
+        read.GetProperty("cells").EnumerateArray().Select(x => x.GetProperty("cell").GetString()).Should().BeEquivalentTo(["1F:0:0:0", "pack:0"]);
+        (await CellRecordsAsync(sp, key, import.State!, "1F:0:0:0")).Keys.Should().BeEquivalentTo(["A1", "A2"]);
+        // The viewer's cache takes the bytes as stored, and inflates them itself (§5.17).
+        (await CellRecordsAsync(sp, key, import.State!, "1F:0:0:0", asStored: true)).Keys.Should().BeEquivalentTo(["A1", "A2"]);
+        // The old generation is gone, and the totals match what is stored.
+        (await ChunkKeysAsync(key)).Should().BeEquivalentTo(["b", "c"]);
+        using (var session = Store.OpenAsyncSession())
+            (await session.Advanced.LoadStartingWithAsync<DrawingImport>($"DrawingImports/{key}/")).Should().BeEmpty();
+
+        // A commit whose answer was lost answers the same; a save goes on from the import's version.
+        var again = await CommitImportAsync(sp, import);
+        JsonSerializer.SerializeToElement(again.Body, JsonSerializerOptions.Web).GetProperty("version").GetInt64().Should().Be(3);
+        Status(await ApplyAsync(sp, key, 3, UpsertIn("pack:0", "B2"))).Should().Be(200);
+        (await CellRecordsAsync(sp, key, import.State!, "pack:0")).Keys.Should().BeEquivalentTo(["B1", "B2"]);
+    }
+
+    [Fact]
+    public async Task An_import_stores_its_rasters_and_cell_counts_and_the_drawing_lists_them()
+    {
+        var sp = Services(new User("users/1"));
+        var key = await CreateAsync(sp);
+        var import = await ImportAsync(sp, "users/1", key, 1);
+        const string low = "1F:12:134217728:134217728", high = "1F:13:67108864:67108864";
+
+        (await SendAsync(sp, import,
+            CellPart(low, 2, [0, 0, 4, 4], ("A1", """{"$t":"Line"}"""), ("A2", """{"$t":"Arc"}""")),
+            RasterPart(low, 5000, Webp(1), Webp(2)),
+            RasterPart(high, 20_000, Png(3), Png(4), "image/png"))).Should().BeNull();
+        // A retried batch stores the same raster again, and counts it once.
+        (await SendAsync(sp, import, RasterPart(low, 5000, Webp(1), Webp(2)))).Should().BeNull();
+        (await CommitImportAsync(sp, import)).Succeeded.Should().BeTrue();
+
+        var read = await ReadAsync(sp, key);
+        read.GetProperty("complete").GetBoolean().Should().BeTrue();
+        read.GetProperty("cells")[0].GetProperty("primitives").GetInt64().Should().Be(6);
+        var rasters = read.GetProperty("rasters").EnumerateArray().ToDictionary(r => r.GetProperty("raster").GetString()!);
+        rasters.Keys.Should().BeEquivalentTo([low, high]);
+        rasters[low].GetProperty("count").GetInt64().Should().Be(5000);
+        rasters[low].GetProperty("type").GetString().Should().Be("image/webp");
+        rasters[high].GetProperty("type").GetString().Should().Be("image/png");
+
+        var colour = await RasterImageAsync(sp, key, import.State!, low, "colour");
+        colour.Bytes.Should().Equal(Webp(1));
+        colour.Type.Should().Be("image/webp");
+        (await RasterImageAsync(sp, key, import.State!, low, "layer")).Bytes.Should().Equal(Webp(2));
+        (await RasterImageAsync(sp, key, import.State!, high, "layer")).Bytes.Should().Equal(Png(4));
+        Status(await Call(sp, s => s.GetRasterAsync(key, import.State!, low, "depth", default))).Should().Be(404);
+        Status(await Call(sp, s => s.GetRasterAsync(key, import.State!, "pack:0", "colour", default))).Should().Be(404);
+        // The totals count the rasters' bytes, and nothing of another generation is left.
+        await ChunkKeysAsync(key);
+    }
+
+    [Fact]
+    public async Task An_import_refuses_parts_that_are_not_what_they_say()
+    {
+        var sp = Services(new User("users/1"));
+        var key = await CreateAsync(sp);
+        var import = await ImportAsync(sp, "users/1", key, 1);
+        string a = Handle("a", 0), b = Handle("b", 0);
+
+        async Task<string?> Refusal(params SparkUploadPart[] parts) => (await SendAsync(sp, import, parts))?.Code;
+
+        (await Refusal(ChunkPart("a", (b, "{}")))).Should().Be("import.part");
+        (await Refusal(ChunkPart("ab", (Handle("ab", 0), "{}")), ChunkPart("c", (Handle("c", 0), "{}")))).Should().Be("import.part");
+        (await Refusal(ChunkPart("a", (a, "3")))).Should().Be("import.part");
+        (await Refusal(Part("cell:1F:0:0:0", Encoding.UTF8.GetBytes("[\"1\",{}]\n"), JsonSerializer.SerializeToElement(new { entities = 1, primitives = 1 })))).Should().Be("import.part");
+        (await Refusal(CellPart("1F:0:0:0", 2, null, ("1", "{}"), ("1", "{}")))).Should().Be("import.cell");
+        (await Refusal(CellPart("1F:0:0:0", 1, null, ("1f", "{}")))).Should().Be("import.cell");
+        (await Refusal(CellPart("1F:0:0:0", 1, [5, 0, 1, 1], ("1", "{}")))).Should().Be("import.part");
+        (await Refusal(CellPart("nowhere", 1, null, ("1", "{}")))).Should().Be("import.part");
+        (await Refusal(Part("rasters:0", [1, 2, 3], null))).Should().Be("import.part");
+        // A cell states its primitives (§5.16).
+        (await Refusal(Part("cell:1F:0:0:0", Gzip(("1", "{}")), JsonSerializer.SerializeToElement(new { entities = 1 })))).Should().Be("import.part");
+        // A raster is a tree node's, states its count, where its colour image ends and its type, and its images are that type.
+        (await Refusal(RasterPart("pack:0", 1, Webp(1), Webp(2)))).Should().Be("import.part");
+        (await Refusal(Part("raster:1F:0:0:0", [.. Webp(1), .. Webp(2)], null))).Should().Be("import.part");
+        (await Refusal(RasterPart("1F:0:0:0", -1, Webp(1), Webp(2)))).Should().Be("import.part");
+        (await Refusal(RasterPart("1F:0:0:0", 1, Webp(1), Webp(2), "image/gif"))).Should().Be("import.part");
+        (await Refusal(RasterPart("1F:0:0:0", 1, Png(1), Png(2)))).Should().Be("import.part");
+        (await Refusal(RasterPart("1F:0:0:0", 1, Webp(1), [1, 2, 3]))).Should().Be("import.part");
+        (await Refusal(Part("raster:1F:0:0:0", Webp(1), JsonSerializer.SerializeToElement(new { count = 1, colourBytes = 100, type = "image/webp" })))).Should().Be("import.part");
+
+        // Chunks of another depth than the import's first are refused at its flush.
+        (await Refusal(ChunkPart("a", (a, "{}")))).Should().BeNull();
+        (await Refusal(ChunkPart("ab", (Handle("ab", 0), "{}")))).Should().Be("import.part");
+    }
+
+    [Fact]
+    public async Task An_abort_drops_the_generation_but_never_the_committed_one()
+    {
+        var sp = Services(new User("users/1"));
+        var key = await CreateAsync(sp);
+        var import = await ImportAsync(sp, "users/1", key, 1);
+        (await SendAsync(sp, import, CellPart("pack:0", 1, null, ("1", "{}")), RasterPart("1F:12:0:0", 5000, Webp(1), Webp(2)))).Should().BeNull();
+
+        await Upload(sp, async h =>
+        {
+            await h.AbortAsync(import, default);
+            return 0;
+        });
+        using (var session = Store.OpenAsyncSession())
+        {
+            (await session.Advanced.LoadStartingWithAsync<DrawingCell>($"DrawingCells/{key}/")).Should().BeEmpty();
+            (await session.Advanced.LoadStartingWithAsync<DrawingRaster>($"DrawingRasters/{key}/")).Should().BeEmpty();
+            (await session.Advanced.LoadStartingWithAsync<DrawingImport>($"DrawingImports/{key}/")).Should().BeEmpty();
+        }
+
+        // A commit that succeeded before its session recorded it: a later abort of that session leaves it.
+        var second = await ImportAsync(sp, "users/1", key, 1);
+        (await SendAsync(sp, second, CellPart("pack:0", 1, null, ("1", "{}")))).Should().BeNull();
+        (await CommitImportAsync(sp, second)).Succeeded.Should().BeTrue();
+        await Upload(sp, async h =>
+        {
+            await h.AbortAsync(second, default);
+            return 0;
+        });
+        (await CellRecordsAsync(sp, key, second.State!, "pack:0")).Keys.Should().BeEquivalentTo(["1"]);
+    }
+
+    [Fact]
+    public async Task The_storage_quota_refuses_an_import_batch_and_its_commit()
+    {
+        var sp = Services(new User("users/1"), q => q.MaxStorageBytes = 400);
+        var key = await CreateAsync(sp);
+        var import = await ImportAsync(sp, "users/1", key, 1);
+        var big = Enumerable.Range(1, 40).Select(i => (i.ToString("X"), $$"""{"v":"{{Guid.NewGuid():N}}"}""")).ToArray();
+
+        var refused = await SendAsync(sp, import, CellPart("pack:0", 40, null, big));
+
+        refused!.Status.Should().Be(413);
+        refused.Code.Should().Be("quota.storage");
+        var commit = await CommitImportAsync(sp, import, $$"""{"t":"{{new string('x', 500)}}"}""");
+        commit.Code.Should().Be("quota.storage");
+        (await VersionAsync(key)).Should().Be(1);
+    }
+
+    [Fact]
+    public void The_head_chunk_hash_matches_the_browsers_golden()
+    {
+        // The same handles and hashes are asserted in libs/mercator/render/src/chunks.test.ts: an import's head chunks are
+        // made in the browser, and the server checks every record against them (§5.14).
+        string[][] golden =
+        [
+            ["1", "551f758f"],
+            ["1F", "65b502e3"],
+            ["2A0", "8d9763b8"],
+            ["FFFF", "59a7b0a3"],
+            ["7FFFFFFFFFFFFFFF", "369d24a0"],
+            ["10000000", "fea5dd4d"],
+        ];
+        foreach (var pair in golden)
+            DrawingService.HashOf(pair[0]).Should().Be(pair[1]);
+    }
+
+    [Fact]
+    public async Task Delete_removes_the_content_its_chunks_cells_and_imports()
+    {
+        var sp = Services(new User("users/1"));
+        var key = await CreateAsync(sp);
+        Status(await ApplyAsync(sp, key, 1, Upsert(Handle("a", 0)), Upsert(Handle("b", 0)), UpsertIn("pack:0", "C1"))).Should().Be(200);
+        var open = await ImportAsync(sp, "users/1", key, 2);
+        (await SendAsync(sp, open, CellPart("pack:1", 1, null, ("D1", "{}")), RasterPart("1F:12:0:0", 5000, Webp(1), Webp(2)))).Should().BeNull();
 
         Status(await Call(sp, s => s.DeleteAsync(key, default))).Should().Be(204);
 
         using var session = Store.OpenAsyncSession();
         (await session.LoadAsync<DrawingContent>($"DrawingContents/{key}")).Should().BeNull();
         (await session.Advanced.LoadStartingWithAsync<DrawingChunk>($"DrawingChunks/{key}/")).Should().BeEmpty();
+        (await session.Advanced.LoadStartingWithAsync<DrawingCell>($"DrawingCells/{key}/")).Should().BeEmpty();
+        (await session.Advanced.LoadStartingWithAsync<DrawingRaster>($"DrawingRasters/{key}/")).Should().BeEmpty();
+        (await session.Advanced.LoadStartingWithAsync<DrawingImport>($"DrawingImports/{key}/")).Should().BeEmpty();
     }
 
     [Theory]
@@ -326,4 +1050,16 @@ public sealed class DrawingServiceTests : RavenSparkTestDriver
     [InlineData(500_000_000, 3)]
     public void The_depth_aims_at_chunks_of_64_KB(long bytes, int depth)
         => DrawingService.DepthFor(bytes).Should().Be(depth);
+
+    [Fact]
+    public void Handles_counting_up_spread_evenly_over_the_chunks()
+    {
+        // Handles count up from 1, so the hash, not their own digits, has to spread them (D32). FNV-1a alone gave 1,142 in
+        // one chunk here, and χ²/df 10; with its finalizer 1,047 and 1.04 (ChunkKeyOf).
+        var counts = Enumerable.Range(1, 16_000).GroupBy(i => DrawingService.ChunkKeyOf(i.ToString("X"), 1)).Select(g => g.Count()).ToList();
+        counts.Should().HaveCount(16);
+        counts.Should().AllSatisfy(c => c.Should().BeInRange(900, 1_100));
+        var chiSquarePerDegree = counts.Sum(c => (c - 1_000.0) * (c - 1_000.0) / 1_000.0) / 15;
+        chiSquarePerDegree.Should().BeLessThan(2);
+    }
 }

@@ -1,0 +1,70 @@
+// ACadSharp's DataStorage (DataStorage/*.cs @4ef6c6a, MIT; see libs/mercator/cad/NOTICE.md): a drawing's data storage,
+// which from R2013 holds the ACIS data of its 3D solids, regions and bodies (ASM_Data) and its thumbnails, each record
+// keyed by its object's handle (AcDbDs::ID). The DXF holds it in the ACDSDATA section, the DWG in AcDsPrototype_1b. The
+// readers build it, and the document builder gives each modeler geometry its data (buildDataStorage); the document
+// does not keep it.
+//
+// Where ACadSharp differs: the fields its readers read and never use (a schema record's unknowns, a property's name
+// index, value count and values) are not kept.
+import { Bytes } from "std.binary"
+import { List, Map } from "std.collections"
+
+// The column of a record's object handle.
+let acdsIdColumn: string = "AcDbDs::ID"
+// The column of a modeler geometry's ACIS data.
+let acdsAsmDataColumn: string = "ASM_Data"
+
+// A schema record's flags (SchemaRecordFlags).
+let acdsRecordFlagUnknown0: i32 = 1
+let acdsRecordFlagNoType: i32 = 2
+let acdsRecordFlagUnknown1: i32 = 8
+
+// A schema record type's value size in bytes, by type (AcdsSchemaRecord.TypeSizes); 14 gives its own.
+let acdsTypeSizes: i32[] = [0, 0, 2, 1, 2, 4, 8, 1, 2, 4, 8, 4, 8, 0, 0, 0]
+
+// One column of a record: its data type, and its handle (AcDbDs::ID) or its bytes (ASM_Data).
+class AcdsRecordColumn {
+  var name: string = ""
+  var dataType: i16 = 0i16
+  var handle: i53 = 0
+  var data: Bytes? = null
+}
+
+// One record of a schema's data, its columns by name.
+class AcdsRecord {
+  var index: i53 = 0
+  let columns: Map<string, AcdsRecordColumn> = Map<string, AcdsRecordColumn>()
+}
+
+// A schema's property, as the DXF names it (2, 280, 91).
+class AcdsSchemaProperty {
+  var name: string = ""
+  var propertyFlags: i32 = 0
+  var type: i32 = 0
+}
+
+// A schema's embedded record: a column the schema's records have, or an attribute of the schema (DXF 101 ACDSRECORD).
+class AcdsSchemaRecord {
+  var name: string = ""
+  var nameIndex: i53 = 0
+  var index: i32 = 0
+  var flags: i32 = 0
+  var id: i32 = 0
+  var type: i53 = 0
+  var typeSize: i53 = 0
+  var value291: i16 = 0i16
+}
+
+// A schema: its name, its properties and its embedded records.
+class AcdsSchema {
+  var index: i53 = 0
+  var name: string = ""
+  let properties: List<AcdsSchemaProperty> = List<AcdsSchemaProperty>()
+  let embeddedRecords: List<AcdsSchemaRecord> = List<AcdsSchemaRecord>()
+}
+
+// CadFileDataStorage: the schemas and the records.
+class CadFileDataStorage {
+  let schemes: List<AcdsSchema> = List<AcdsSchema>()
+  let records: List<AcdsRecord> = List<AcdsRecord>()
+}

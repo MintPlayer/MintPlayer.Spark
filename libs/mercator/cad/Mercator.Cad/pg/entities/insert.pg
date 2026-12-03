@@ -1,0 +1,63 @@
+// ACadSharp's Insert and Seqend (Entities/Insert.cs, Entities/Seqend.cs @4ef6c6a, MIT; see
+// libs/mercator/cad/NOTICE.md).
+//
+// Where ACadSharp differs: the attributes are a plain list and the SEQEND a field of the insert, where ACadSharp
+// keeps both in a SeqendCollection.
+import { List } from "std.collections"
+import { ObjectType } from "../types"
+import { XYZ, axisZ, xyzZero } from "../math/points"
+import { BlockRecord } from "../blocks/blockrecord"
+import { Entity } from "./entity"
+import { AttributeEntity } from "./text"
+import { DxfCodeValue, DxfReferenceType, DxfSubClass } from "../attributes"
+
+// The DXF name of an insert and of a grid of them (ACadSharp's DxfFileToken.EntityInsert).
+let insertDxfName: string = "INSERT"
+
+// The SEQEND entity that closes the attributes of an insert, or the vertices of a polyline.
+class Seqend : Entity {
+  override fn objectType(): ObjectType => ObjectType.SEQEND
+  override fn objectName(): string => "SEQEND"
+}
+
+// A reference to a block, with the values of its attributes; with more than one row or column, a grid of them
+// (MINSERT).
+[DxfSubClass("AcDbBlockReference")]
+open class Insert : Entity {
+  // The values of the block's attributes.
+  let attributes: List<AttributeEntity> = List<AttributeEntity>()
+  // The block referenced (DXF 2); null until a reader or the caller sets it.
+  [DxfCodeValue([2], DxfReferenceType.Name)]
+  var block: BlockRecord? = null
+  [DxfCodeValue([70], DxfReferenceType.Optional)]
+  var columnCount: u16 = 1u16
+  [DxfCodeValue([44], DxfReferenceType.Optional)]
+  var columnSpacing: f64 = 0.0
+  [DxfCodeValue([10, 20, 30])]
+  var insertPoint: XYZ = xyzZero
+  [DxfCodeValue([210, 220, 230])]
+  var normal: XYZ = axisZ
+  // In radians (DXF 50).
+  [DxfCodeValue([50], DxfReferenceType.IsAngle)]
+  var rotation: f64 = 0.0
+  [DxfCodeValue([71], DxfReferenceType.Optional)]
+  var rowCount: u16 = 1u16
+  [DxfCodeValue([45], DxfReferenceType.Optional)]
+  var rowSpacing: f64 = 0.0
+  // The SEQEND after the attributes; null when there are none.
+  var seqend: Seqend? = null
+  [DxfCodeValue([41])]
+  var xScale: f64 = 1.0
+  [DxfCodeValue([42])]
+  var yScale: f64 = 1.0
+  [DxfCodeValue([43])]
+  var zScale: f64 = 1.0
+
+  // MINSERT for a grid of more than one reference, INSERT otherwise.
+  override fn objectType(): ObjectType => if this.isMultiple() { ObjectType.MINSERT } else { ObjectType.INSERT }
+  override fn objectName(): string => insertDxfName
+
+  fn isMultiple(): bool => this.rowCount > 1u16 || this.columnCount > 1u16
+
+  fn hasAttributes(): bool => this.attributes.count > 0
+}

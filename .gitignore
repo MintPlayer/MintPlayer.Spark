@@ -432,3 +432,11 @@ mail-pickup/
 # tools/SchemaGenerator on build. Never tracked: the published revisions are GitHub releases
 # tagged schemas/v{n}. Anchored, so nothing else named schemas/ is swallowed.
 /schemas/
+
+# Polyglot's TypeScript twins: generated files are never committed (owner, 2026-12-01). Each one is written by its
+# project's Nx `generate` target (tools/polyglot-generate.mjs), which the targets that read it depend on.
+/libs/mercator/cad/src/generated/
+/libs/node_packages/ng-spark/scanning/src/gs1/
+# Mercator's transformation grids (CC BY 4.0 data): downloaded and checked by the core's Nx `generate` target
+# (tools/mercator-grids.mjs), served by the app at /grids/ (PRD §5.25).
+/libs/mercator/core/grids/

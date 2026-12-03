@@ -27,6 +27,12 @@ deployed beside CodeCoverage on the same VPS. Treat changes to it as production 
 server, and the users are the legacy site's real accounts. Its plan, decisions and log are in
 `docs/mintplayer_website_PRD.md` and `docs/mintplayer_website_plan.md`.
 
+**`apps/Mercator`** is production too, from its first deploy: the surveyors' DWG/DXF viewer and CAD at
+mercator.mintplayer.com (https 5021), with open sign-up, on the same VPS. Its RavenDB database is `Mercator` on the shared
+server, and the users' drawings are their own (a drawing is visible only to the account that created it, D26). Treat
+changes to it as production changes. Its plan, decisions and log are in `docs/mercator_PRD.md` (deployment: §5.31) and
+`docs/mercator_plan.md`.
+
 - **`apps/SparkId`** is the demo identity provider (https 5011). HR, Fleet and QnA sign in against it,
   and Fleet validates the machine tokens it issues. Identity-provider work lands there, not in HR
   (`docs/identity_provider_platform_PRD.md`).
@@ -199,6 +205,28 @@ sweep, which took 26.2 min **without** E2E. Per project:
 
 The wall time is now set by `MintPlayer.Spark.Tests` alone. Running projects in parallel does not
 make a single project faster: the suites compete for the same cores.
+
+## Generated files are never committed
+
+A file that a build step writes is gitignored and regenerated (owner, 2026-12-01).
+
+- **Polyglot's TypeScript twins** (`libs/mercator/cad/src/generated`, ng-spark's `scanning/src/gs1`) each have an Nx
+  `generate` target: `node tools/polyglot-generate.mjs <csproj folder>`, which runs the Polyglot CLI the csproj pins.
+  Without `GH_PKG_TOKEN` (every app image's Docker build, a fork) it restores that CLI from nuget.org alone, because
+  `nuget.config` maps `MintPlayer.*` to GitHub Packages, which answers 401 without a token.
+  Every target that reads a twin depends on it. Give a new consumer `dependsOn: ["generate"]` in the same project, or
+  `["^generate"]` from a dependent.
+- **A twin's `.pg` sources belong to another project's folder.** The twin's project therefore lists that project in
+  `implicitDependencies`, so a `.pg`-only change still makes it affected. A published package also names them in
+  `coverage.yml`'s `versioning.packages.<id>.inputs`, so that change still releases it.
+- **ng-spark's `build` depends on `generate` alone, not `^build`.** Through the implicit dependency, `^build` would run
+  a `--no-restore` .NET build of Gs1, and that fails inside the app images.
+- **These are not build outputs, so they stay tracked:**
+  - test goldens and snapshots;
+  - the synchronized `App_Data` model;
+  - EF migrations;
+  - the ncc action bundles below, because GitHub runs an action from the repository;
+  - `aitable.pg`, which is written by `tools/gs1/generate-ai-table.mjs`, run by hand.
 
 ## The committed ncc bundles: build them only from the main checkout
 

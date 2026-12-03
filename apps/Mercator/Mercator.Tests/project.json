@@ -7,7 +7,11 @@
         "default",
         "^production",
         "{workspaceRoot}/apps/Mercator/Mercator/App_Data/**/*",
-        "{workspaceRoot}/apps/Mercator/Mercator/appsettings*.json"
+        "{workspaceRoot}/apps/Mercator/Mercator/appsettings*.json",
+        "{workspaceRoot}/libs/mercator/cad/conformance/**/*",
+        "{workspaceRoot}/tools/ci/build-libredwg.sh",
+        { "env": "MERCATOR_AUDIT_PYTHON" },
+        { "env": "MERCATOR_DWGREAD" }
       ],
       "options": {
         "cwd": "apps/Mercator/Mercator.Tests",

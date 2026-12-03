@@ -18,13 +18,14 @@ public enum LineworkMode
 /// content (tables and entities) is in <see cref="DrawingContent"/> and its <see cref="DrawingChunk"/>s beside it, which
 /// only the editor's endpoints read and write (D13, D14).
 /// </summary>
+/// <remarks>
+/// The owner is <see cref="IAuditCreated.CreatedBy"/>: History stamps it on the create and keeps it on every later save,
+/// so ownership needs no field of its own (D26). Only the owner opens a drawing until Stage 4.
+/// </remarks>
 public partial class Drawing : IAuditable
 {
     public string? Id { get; set; }
     public string Name { get; set; } = string.Empty;
-
-    /// <summary>The owner's <c>SparkUser</c> id, stamped on create and never edited. Only the owner opens it until Stage 4 (D26).</summary>
-    public string? OwnerId { get; set; }
 
     /// <summary>The horizontal coordinate system as an EPSG code (D6). New drawings use Lambert 72 (EPSG:31370).</summary>
     public string Crs { get; set; } = "EPSG:31370";
@@ -35,7 +36,9 @@ public partial class Drawing : IAuditable
     /// <summary>Linked (Pythagoras) or free (AutoCAD) linework (D11).</summary>
     public LineworkMode Linework { get; set; } = LineworkMode.Linked;
 
-    /// <summary>The number of entities, against the 1M quota (D29).</summary>
+    /// <summary>The number of entities.</summary>
+    // As the editor counts them, for the list: the server never parses a record (D32), so an import's cells state their
+    // entities and a save states the new total. Nothing caps it (D33).
     public long EntityCount { get; set; }
 
     /// <summary>The stored size of the tables and entities in bytes, against the storage quota (D29).</summary>

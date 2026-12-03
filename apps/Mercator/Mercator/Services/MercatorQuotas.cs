@@ -1,32 +1,45 @@
 namespace Mercator.Services;
 
 /// <summary>
-/// The limits of docs/mercator_PRD.md D29, enforced on the server. The editor reads them from the drawing response, so
-/// its usage meter and the server never disagree.
+/// The limits of docs/mercator_PRD.md D29, enforced on the server. Since D33 nothing caps a drawing: not its entities, its
+/// records, its file size or any one part of it. What stays is per user (drawings, and storage counted compressed) and
+/// per request. The editor reads them from the drawing response, so its usage meter and the server never disagree.
 /// </summary>
 public sealed class MercatorQuotas
 {
     /// <summary>Drawings per user.</summary>
     public int MaxDrawings { get; set; } = 100;
 
-    /// <summary>Stored content over all of a user's drawings, in characters of JSON (500 MB).</summary>
+    /// <summary>
+    /// Stored content over all of a user's drawings (500 MB): the cells gzip'd, the head and its chunks as JSON, and an
+    /// open import's parts. The corpus's largest DXF (818 MB, 6.85M entities) takes 219 MB.
+    /// </summary>
     public long MaxStorageBytes { get; set; } = 500L * 1024 * 1024;
 
-    /// <summary>Entities per drawing: the S1 target.</summary>
-    public long MaxEntities { get; set; } = 1_000_000;
+    /// <summary>
+    /// "Didn't open right" reports per user at a time (§5.28): a count, not a size cap, so that a user cannot fill the
+    /// server with copies. A report counts until it expires (30 days) or the administrator deletes it.
+    /// </summary>
+    public int MaxReports { get; set; } = 3;
 
-    /// <summary>Operations in one save. A bigger change (an import) goes through the import endpoint.</summary>
+    /// <summary>
+    /// One cell's records once decompressed. The server checks each cell's gzip as it streams, and the saves merge a cell
+    /// as it streams, so this bounds the work a cell costs, not memory.
+    /// </summary>
+    public long MaxCellBytes { get; set; } = 1024L * 1024 * 1024;
+
+    /// <summary>Operations in one save. A bigger change (an import) goes through an import session.</summary>
     public int MaxOpsPerSave { get; set; } = 10_000;
 
     /// <summary>
-    /// A chunk's JSON, in characters, above which a save splits the drawing's chunks one level deeper (S3): every save
+    /// A head chunk's JSON, in characters, above which a save splits the head's chunks one level deeper (S3): every save
     /// rewrites the chunks it touches, so their size sets the cost of a save.
     /// </summary>
     public long ChunkSplitBytes { get; set; } = 256 * 1024;
 
-    /// <summary>A chunk's JSON at the deepest level, in characters: under RavenDB's 5 MB huge-document threshold.</summary>
-    public long MaxChunkBytes { get; set; } = 4L * 1024 * 1024;
-
-    /// <summary>Saves per user per minute.</summary>
+    /// <summary>
+    /// Saves per user per minute. An import goes through Spark.Files' session routes (D34), which Spark's per-IP budget and
+    /// the open-session limit per user bound instead.
+    /// </summary>
     public int SavesPerMinute { get; set; } = 120;
 }

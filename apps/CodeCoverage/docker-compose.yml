@@ -45,6 +45,8 @@ services:
       - seo-raven
       # Likewise shared with mintplayer.com's app only (apps/MintPlayer/docker-compose.yml).
       - mintplayer-raven
+      # Likewise shared with Mercator's app only (apps/Mercator/docker-compose.yml).
+      - mercator-raven
     # No curl/wget assumptions: bash's /dev/tcp is enough for "is it listening".
     healthcheck:
       test: ["CMD", "bash", "-c", "exec 3<>/dev/tcp/127.0.0.1/8080"]
@@ -419,6 +421,7 @@ networks:
   #   coverage-files          coverage-app, coverage-garage (the file store's S3 API, #700 M11)
   #   seo-raven  (external) coverage-raven + SeoTester's app
   #   mintplayer-raven  (external) coverage-raven + mintplayer.com's app
+  #   mercator-raven  (external) coverage-raven + Mercator's app
   coverage-db:
     driver: bridge
     internal: true
@@ -464,3 +467,7 @@ networks:
   mintplayer-raven:
     external: true
     name: mintplayer-raven
+  # And with Mercator the same way (apps/Mercator/docker-compose.yml; both deploys create it).
+  mercator-raven:
+    external: true
+    name: mercator-raven

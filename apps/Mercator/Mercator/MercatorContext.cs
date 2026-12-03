@@ -10,4 +10,7 @@ namespace Mercator;
 public partial class MercatorContext : SparkContext
 {
     public IQueryable<Drawing> Drawings => Session.Query<Drawing>();
+
+    /// <summary>"Didn't open right" reports (§5.28): the administrator's query page only.</summary>
+    public IQueryable<ImportReport> ImportReports => Session.Query<ImportReport>();
 }

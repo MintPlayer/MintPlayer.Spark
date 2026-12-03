@@ -1,0 +1,191 @@
+<canvas #canvas data-viewer-canvas [class.windowing]="windowArmed()" [class.measuring]="measureKind() !== null"></canvas>
+@if (overlay(); as o) {
+  <!-- Measuring (§5.24): the rubber band, the points picked, and the object snap's marker with its name. -->
+  <svg class="measure-overlay" data-viewer-measure-overlay>
+    @if (o.closed) {
+      <polygon class="band" [attr.points]="o.band" />
+    } @else {
+      <polyline class="band" [attr.points]="o.band" />
+    }
+    @for (p of o.points; track $index) {
+      <circle class="picked" [attr.cx]="p[0]" [attr.cy]="p[1]" r="3" />
+    }
+    @if (o.marker; as m) {
+      <path class="marker" [attr.d]="m.d" [attr.transform]="'translate(' + m.x + ' ' + m.y + ')'" [attr.data-snap]="m.kind" />
+      <text class="marker-name" [attr.x]="m.x + 12" [attr.y]="m.y - 12">{{ snapLabels[m.kind] | t }}</text>
+    }
+  </svg>
+}
+<!-- The loupe (§5.29): what is under a held finger, twice as large; the frame draws it. Kept in the DOM, so a frame
+     always finds it. -->
+<canvas
+  #loupeCanvas
+  class="loupe"
+  data-viewer-loupe
+  [class.shown]="loupe() !== null"
+  [style.left.px]="loupe()?.left ?? 0"
+  [style.top.px]="loupe()?.top ?? 0"
+></canvas>
+@if (windowRectangle(); as r) {
+  <div
+    class="zoom-window"
+    data-viewer-window
+    [style.left.px]="r[0] < r[2] ? r[0] : r[2]"
+    [style.top.px]="r[1] < r[3] ? r[1] : r[3]"
+    [style.width.px]="r[2] > r[0] ? r[2] - r[0] : r[0] - r[2]"
+    [style.height.px]="r[3] > r[1] ? r[3] - r[1] : r[1] - r[3]"
+  ></div>
+}
+<div class="viewer-bar">
+  @switch (state()) {
+    @case ('opening') {
+      <span data-viewer-status="opening">
+        {{ 'app.viewerOpening' | t }}
+        @if (progress(); as p) {
+          ({{ p.done }} / {{ p.total }})
+        }
+      </span>
+    }
+    @case ('failed') {
+      <span class="failed" data-viewer-status="failed">{{ 'app.viewerFailed' | t }} {{ error() }}</span>
+      <button type="button" [color]="colors.secondary" (click)="reportFile()" data-viewer-report>
+        <spark-icon name="flag" />
+        {{ 'app.reportViewer' | t }}
+      </button>
+    }
+    @case ('ready') {
+      <span class="name" data-viewer-status="ready">{{ name() }}</span>
+      <button type="button" [color]="colors.secondary" (click)="zoomExtents()" data-viewer-extents>{{ 'app.zoomExtents' | t }}</button>
+      <bs-toggle-button color="outline-light" name="zoom-window" [checked]="windowArmed()" (checkedChange)="zoomWindow($event === true)" data-viewer-zoom-window>
+        <spark-icon name="bounding-box" />
+        {{ 'app.zoomWindow' | t }}
+      </bs-toggle-button>
+      @if (namedViews().length > 0) {
+        <button type="button" [color]="colors.secondary" data-viewer-views>
+          <spark-icon name="bookmark" />
+          {{ 'app.namedViews' | t }}
+          <bs-dropdown-menu *bsDropdown (itemSelect)="showNamedView($event.value)">
+            @for (view of namedViews(); track $index; let i = $index) {
+              <bs-dropdown-item [value]="i" [attr.data-named-view]="view.name">{{ view.name }}</bs-dropdown-item>
+            }
+          </bs-dropdown-menu>
+        </button>
+      }
+      <button type="button" [color]="colors.secondary" (click)="layersOpen.set(true)" data-viewer-layers>
+        <spark-icon name="layers" />
+        {{ 'app.layers' | t }}
+      </button>
+      <button type="button" [color]="colors.secondary" data-viewer-measure>
+        <spark-icon name="rulers" />
+        {{ 'app.measure' | t }}
+        <bs-dropdown-menu *bsDropdown (itemSelect)="measure($event.value)">
+          @for (kind of measureKinds; track kind) {
+            <bs-dropdown-item [value]="kind" [attr.data-measure-tool]="kind">{{ measureLabels[kind] | t }}</bs-dropdown-item>
+          }
+        </bs-dropdown-menu>
+      </button>
+      @if (measureKind() !== null) {
+        <bs-toggle-button color="outline-light" name="object-snaps" title="F3" [checked]="snapping()" (checkedChange)="setSnapping($event === true)" data-viewer-snaps>
+          <spark-icon name="magnet" />
+          {{ 'app.objectSnaps' | t }}
+        </bs-toggle-button>
+      }
+      <button type="button" [color]="colors.secondary" (click)="reportFile()" data-viewer-report>
+        <spark-icon name="flag" />
+        {{ 'app.reportViewer' | t }}
+      </button>
+    }
+  }
+</div>
+@if (measureKind(); as kind) {
+  <!-- The measuring tool's readout (§5.24): its live result, each value with its unit (D10). -->
+  <bs-card class="measure-readout" data-bs-theme="dark" data-viewer-readout [attr.data-measure]="kind">
+    <bs-card-body>
+      <div class="measure-head">
+        <strong>{{ measureLabels[kind] | t }}</strong>
+        <button type="button" [color]="colors.secondary" (click)="endMeasure()" data-viewer-measure-end>{{ 'app.measureEnd' | t }}</button>
+      </div>
+      <div class="measure-hint">{{ measureHints[kind] | t }}</div>
+      @for (row of readout(); track row.label) {
+        <div class="readout-row" [attr.data-readout]="row.label">
+          <span>{{ row.translate ? (row.name | t) : row.name }}</span>
+          <span class="readout-value">{{ row.value }}</span>
+        </div>
+      }
+      @if (kind === 'distance' || kind === 'angle') {
+        <button type="button" [color]="colors.secondary" data-viewer-angle-unit>
+          {{ angleUnitLabel() }}
+          <bs-dropdown-menu *bsDropdown (itemSelect)="setAngleUnit($event.value)">
+            @for (unit of angleUnits; track unit.unit) {
+              <bs-dropdown-item [value]="unit.unit" [attr.data-angle-unit]="unit.unit">{{ unit.label }}</bs-dropdown-item>
+            }
+          </bs-dropdown-menu>
+        </button>
+      }
+    </bs-card-body>
+  </bs-card>
+}
+@if (state() === 'ready') {
+  <!-- The canvas's bottom edge: the layouts' tabs on the left, the coordinates on the right, wrapped above on a narrow screen. -->
+  <div class="bottom-bar">
+    @if (layouts().length > 1) {
+      <!-- The layouts' tabs (§5.23), at the bottom as AutoCAD has them: model space, then the paper layouts. -->
+      <bs-tab-control
+        class="layout-tabs"
+        data-bs-theme="dark"
+        tabsPosition="bottom"
+        [border]="false"
+        [activeTab]="layouts()[activeLayout()].owner"
+        (activeTabChange)="openLayout($event)"
+        data-viewer-layouts
+      >
+        @for (layout of layouts(); track layout.owner) {
+          <bs-tab-page [tabId]="layout.owner" [attr.data-layout]="layout.owner">
+            <ng-container *bsTabPageHeader>{{ layout.model ? ('app.modelSpace' | t) : layout.name }}</ng-container>
+          </bs-tab-page>
+        }
+      </bs-tab-control>
+    }
+    <!-- The CRS and the cursor's coordinates (§5.25, D20): in the drawing's CRS, then in a second one. -->
+    <div class="coordinate-strip" data-viewer-coordinates>
+      @if (inPaper()) {
+        <span class="crs" data-viewer-crs="paper">{{ 'app.paperSpace' | t }}</span>
+      } @else {
+        <span class="crs" [title]="crs()" [attr.data-viewer-crs]="crs()">
+          {{ crsName() }}
+          @if (!crsKnown()) {
+            <span class="unverified">({{ 'app.crsUnverified' | t }})</span>
+          }
+        </span>
+      }
+      @if (coordinates(); as at) {
+        @for (row of at.own; track row.label) {
+          <span class="coordinate" [attr.data-coordinate]="row.label"><span class="axis">{{ row.label }}</span>{{ row.value }}</span>
+        }
+      }
+      @if (!inPaper() && secondChoices().length > 0) {
+        <button type="button" [color]="colors.secondary" [title]="'app.secondCrs' | t" data-viewer-second-crs>
+          {{ secondName() ?? ('app.secondCrsNone' | t) }}
+          <bs-dropdown-menu *bsDropdown (itemSelect)="setSecondCrs($event.value)">
+            @for (choice of secondChoices(); track choice.code) {
+              <bs-dropdown-item [value]="choice.code" [attr.data-second-crs]="choice.code">{{ choice.name }}</bs-dropdown-item>
+            }
+            <bs-dropdown-item value="" data-second-crs="none">{{ 'app.secondCrsNone' | t }}</bs-dropdown-item>
+          </bs-dropdown-menu>
+        </button>
+        @if (coordinates()?.second; as second) {
+          @if (second.approximate) {
+            <span class="approximate" [title]="'app.coordinateApproximate' | t" data-viewer-approximate>≈</span>
+          }
+          @for (row of second.rows; track row.label) {
+            <span class="coordinate" [attr.data-second-coordinate]="row.label"><span class="axis">{{ row.label }}</span>{{ row.value }}</span>
+          }
+        }
+        @if (gridCredited()) {
+          <a class="credit" href="/about" target="_blank" rel="noopener" title="CC BY 4.0" data-viewer-grid-credit>{{ 'app.gridCredit' | t }}</a>
+        }
+      }
+    </div>
+  </div>
+}
+<app-layers-panel [(open)]="layersOpen" [layers]="layers()" (changed)="setLayer($event.index, $event.change)" />

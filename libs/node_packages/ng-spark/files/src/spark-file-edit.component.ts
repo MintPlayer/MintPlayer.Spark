@@ -60,7 +60,8 @@ let nextKey = 0;
                 @if (row.kind === 'new') {
                   @switch (row.phase) {
                     @case ('uploading') {
-                      <bs-progress [style.height]="'.4rem'">
+                      <!-- Angular's default Fetch backend reports no upload progress: the bar moves only where one arrives. -->
+                      <bs-progress [style.height]="'.4rem'" [indeterminate]="row.sent === 0">
                         <bs-progress-bar [value]="percent(row)" [minimum]="0" [maximum]="100" />
                       </bs-progress>
                       <span class="visually-hidden">{{ 'files.uploading' | t }}</span>

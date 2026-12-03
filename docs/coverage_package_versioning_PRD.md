@@ -174,6 +174,23 @@ A package gets a new tag in a run only when one of these is true:
 and a missed input is a change that never ships. The static parser follows linked items it can see; S1 measures what it
 can't, and the action's packed-package list (D5) is the safety net for whole packages, not for files.
 
+**Amendment (2026-12-01): `versioning.packages.<id>.inputs`.** That trap became real when Spark stopped committing
+generated files (owner, 2026-12-01). `@mintplayer/ng-spark` ships the GS1 core's TypeScript twin, which its build now
+generates from `libs/gs1/MintPlayer.Spark.Gs1/pg`. While the twin was committed, a `.pg` change also changed a file in
+ng-spark's folder. Without it, a `.pg`-only fix would release the NuGet package alone: ng-spark would get neither a tag
+nor its `angular` backport label (`ChangedEcosystems` uses the same test), and npm would keep the old GS1 code.
+
+- **The setting:** a package lists extra repository paths, folders or files, that count as its inputs:
+  `"@mintplayer/ng-spark": { inputs: [libs/gs1/MintPlayer.Spark.Gs1/pg, …] }`.
+- **What it changes:** the planner adds them to the package's own inputs (`ReleasePlanner.InputsOf`). That covers
+  "did it change", the ecosystems a change touches, and the commits its notes list.
+- **Paths are literal:** the diff passes them to `git diff-tree` as literal pathspecs, so a glob would match nothing.
+  `VersioningConfig` and the writer's re-check therefore accept only a path as git names it: no `..`, no leading or
+  trailing `/`, no `*`, `?` or `[`, and at most 16 per package.
+- Tests: `VersioningConfigTests` (refused paths, the limit, the settings), `ReleasePlannerTests`
+  (`A_package_releases_when_one_of_its_extra_inputs_changes`: nothing without the setting, a release with it, and the
+  path in the notes' inputs), `VersioningSettingsTests` (the setting crosses the wire, and malformed ones are refused).
+
 ### D5 — The server parses the graph statically; the action supplies only what needs a build (Q5)
 
 **The server never executes consumer code.** Running `dotnet msbuild` or `nx graph` on a consumer's repository runs

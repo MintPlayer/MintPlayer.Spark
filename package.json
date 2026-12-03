@@ -26,6 +26,7 @@
     "libs/mercator/render",
     "libs/mercator/snap",
     "libs/mercator/formats",
+    "libs/mercator/cad",
     "apps/CodeCoverage/action",
     "apps/CodeCoverage/dependency-action",
     "apps/CodeCoverage/versioning-action"

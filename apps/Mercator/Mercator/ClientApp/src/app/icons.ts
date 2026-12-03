@@ -1,0 +1,56 @@
+import { EnvironmentProviders, inject, provideAppInitializer } from '@angular/core';
+import { DomSanitizer } from '@angular/platform-browser';
+import { SparkIconRegistry } from '@mintplayer/ng-spark/services';
+import bookmark from 'bootstrap-icons/icons/bookmark.svg';
+import boundingBox from 'bootstrap-icons/icons/bounding-box.svg';
+import flag from 'bootstrap-icons/icons/flag.svg';
+import folder from 'bootstrap-icons/icons/folder.svg';
+import map from 'bootstrap-icons/icons/map.svg';
+import layers from 'bootstrap-icons/icons/layers.svg';
+import lightbulb from 'bootstrap-icons/icons/lightbulb.svg';
+import lightbulbOff from 'bootstrap-icons/icons/lightbulb-off.svg';
+import lock from 'bootstrap-icons/icons/lock.svg';
+import magnet from 'bootstrap-icons/icons/magnet.svg';
+import rulers from 'bootstrap-icons/icons/rulers.svg';
+import snow from 'bootstrap-icons/icons/snow.svg';
+import sun from 'bootstrap-icons/icons/sun.svg';
+import unlock from 'bootstrap-icons/icons/unlock.svg';
+import upload from 'bootstrap-icons/icons/upload.svg';
+
+/**
+ * The app's icons for `<spark-icon>`, beyond the ones ng-spark builds in. Icons come from this component, never from
+ * `bi` classes in markup. These are build-time files from bootstrap-icons (the `.svg` loader is text), so trusting them
+ * is safe.
+ */
+const APP_ICONS: Record<string, string> = {
+  // The layers panel (PRD §5.21): on and off, frozen and thawed, locked and unlocked.
+  'layers': layers,
+  'lightbulb': lightbulb,
+  'lightbulb-off': lightbulbOff,
+  'lock': lock,
+  'snow': snow,
+  'sun': sun,
+  'unlock': unlock,
+  // Navigation (§5.22): the zoom window and the named views.
+  'bookmark': bookmark,
+  'bounding-box': boundingBox,
+  // Measuring (§5.24): the Measure menu, and the object snaps' toggle.
+  'magnet': magnet,
+  'rulers': rulers,
+  // The library (§5.26): Upload on My drawings.
+  'upload': upload,
+  // The menu (programUnits.json): its group, My drawings, and the administrator's file reports (§5.28).
+  'map': map,
+  'folder': folder,
+  'flag': flag,
+};
+
+export function provideAppIcons(): EnvironmentProviders {
+  return provideAppInitializer(() => {
+    const registry = inject(SparkIconRegistry);
+    const sanitizer = inject(DomSanitizer);
+    for (const [name, svg] of Object.entries(APP_ICONS)) {
+      registry.register(name, sanitizer.bypassSecurityTrustHtml(svg));
+    }
+  });
+}
