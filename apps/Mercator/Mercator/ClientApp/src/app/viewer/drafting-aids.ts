@@ -13,6 +13,8 @@ export interface DraftingAids {
   osnap: boolean;
   otrack: boolean;
   dyn: boolean;
+  /** Linked linework (D11, §5.42): snapping to a vertex shares its node; off, it copies the coordinate. */
+  link: boolean;
   /** The polar step, in the readout's unit. */
   polarStep: number;
   gridSpacing: number;
@@ -30,6 +32,7 @@ export const AID_TOGGLES = [
   { id: 'osnap', key: 'F3', label: 'app.aidOsnap' },
   { id: 'otrack', key: 'F11', label: 'app.aidOtrack' },
   { id: 'dyn', key: 'F12', label: 'app.aidDyn' },
+  { id: 'link', key: 'F4', label: 'app.aidLink' },
 ] as const;
 
 export type AidToggle = (typeof AID_TOGGLES)[number]['id'];
@@ -45,6 +48,8 @@ export const DEFAULT_AIDS: DraftingAids = {
   osnap: true,
   otrack: false,
   dyn: false,
+  // Linked is the default of a new drawing (D11).
+  link: true,
   polarStep: 45,
   gridSpacing: 10,
   snapSpacing: 10,
@@ -69,6 +74,7 @@ export function loadAids(): DraftingAids {
       osnap: flag(stored.osnap, DEFAULT_AIDS.osnap),
       otrack: flag(stored.otrack, DEFAULT_AIDS.otrack),
       dyn: flag(stored.dyn, DEFAULT_AIDS.dyn),
+      link: flag(stored.link, DEFAULT_AIDS.link),
       polarStep: number(stored.polarStep, DEFAULT_AIDS.polarStep),
       gridSpacing: number(stored.gridSpacing, DEFAULT_AIDS.gridSpacing),
       snapSpacing: number(stored.snapSpacing, DEFAULT_AIDS.snapSpacing),

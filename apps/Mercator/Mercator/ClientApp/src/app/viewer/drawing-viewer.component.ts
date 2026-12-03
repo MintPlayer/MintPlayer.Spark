@@ -70,6 +70,7 @@ import {
   layerFilter,
   MeasureTool,
   MODIFY_COMMANDS,
+  NODE_COMMANDS,
   ORGANISE_COMMANDS,
   previewOutlines,
   primitiveDrafts,
@@ -143,6 +144,7 @@ const VIEWER_COMMANDS: readonly ViewerCommand[] = [
   ...MODIFY_COMMANDS.map((command) => ({ ...command, name: keyOf('cmd', command.id) })),
   ...SELECTION_COMMANDS.map((command) => ({ ...command, name: keyOf('cmd', command.id) })),
   ...ORGANISE_COMMANDS.map((command) => ({ ...command, name: keyOf('cmd', command.id) })),
+  ...NODE_COMMANDS.map((command) => ({ ...command, name: keyOf('cmd', command.id) })),
   { id: 'properties', group: 'view', aliases: ['PR', 'PROPERTIES'], name: 'app.properties' },
   { id: 'undo', group: 'edit', aliases: ['U'], name: 'app.cmdUndo' },
   { id: 'redo', group: 'edit', aliases: [], name: 'app.cmdRedo' },
@@ -722,7 +724,7 @@ export class DrawingViewerComponent {
    * Adds a drawing tool's entities to the open layout as one command (D12, §5.33): the worker draws them into the
    * layout's edit layer, over its cells and rasters, until the page is closed (saving is M4).
    */
-  draw(name: string, drafts: readonly Draft[]): void {
+  draw(name: string, drafts: readonly Draft[], links: readonly Vec2[] = []): void {
     const layout = (this.paper ?? this.model)?.layout;
     if (!layout || drafts.length === 0) return;
     // A command still running when the lease went draws nothing (§5.36).
@@ -730,7 +732,7 @@ export class DrawingViewerComponent {
       this.log(this.lang.t('app.editElsewhere'));
       return;
     }
-    this.send({ type: 'draw', owner: layout.owner, name, drafts: [...drafts] });
+    this.send({ type: 'draw', owner: layout.owner, name, drafts: [...drafts], links: links.map((point): [number, number] => [point[0], point[1]]) });
   }
 
   /**
@@ -1095,7 +1097,7 @@ export class DrawingViewerComponent {
     // The last drawn end outlives the command: ARC and LINE continue from it (§5.35).
     const lastDrawn = this.lastDrawn;
     const session: CommandSession = new CommandSession(id, run, {
-      draw: (name, drafts) => this.draw(name, drafts),
+      draw: (name, drafts, links) => this.draw(name, drafts, links),
       modify: (name, entities, change) => this.modify(name, entities, change),
       outlines: (entities) => this.outlines(entities),
       edgesNear: (entity) => this.edgesNear(entity),
@@ -1113,6 +1115,7 @@ export class DrawingViewerComponent {
       say: (message) => this.log(this.lang.t(keyOf('message', message))),
     });
     session.snapping = this.snapping();
+    session.linkMode = this.aids().link;
     this.tool = session;
     this.drafting.set(id);
     this.armToolKeys();
@@ -1197,6 +1200,7 @@ export class DrawingViewerComponent {
     saveAids(next);
     this.snapping.set(next.osnap);
     if (this.tool) this.tool.snapping = next.osnap;
+    if (this.tool instanceof CommandSession) this.tool.linkMode = next.link;
     this.updateGrid();
     this.updateMeasure();
   }
@@ -1296,12 +1300,12 @@ export class DrawingViewerComponent {
    * A click: the armed tool's point; without a tool, in a tab that edits, the selection's pick or window (§5.37).
    * Shift takes out of a selection.
    */
-  private pick(world: Vec2, shift: boolean): void {
+  private pick(world: Vec2, shift: boolean, alt = false): void {
     // The click that ends a zoom window is no point.
     if (!this.renderer || this.windowArmed()) return;
     this.snapMenu.set(null);
     const tool = this.tool;
-    if (tool instanceof CommandSession) tool.pick(world, this.measureContext(), shift);
+    if (tool instanceof CommandSession) tool.pick(world, this.measureContext(), shift, alt);
     else if (tool !== undefined) tool.pick(world, this.measureContext());
     else if (this.editSession.editing && !this.gripClick(shift)) this.selection.click(world, this.measureContext(), shift);
     this.updateMeasure();
@@ -1601,7 +1605,7 @@ export class DrawingViewerComponent {
       pick: (point) => {
         if (!this.tool && !this.editSession.editing) return;
         this.hoverCss = point.css;
-        this.pick(point.world, point.shift === true);
+        this.pick(point.world, point.shift === true, point.alt === true);
       },
       hover: (point) => {
         if (!this.tool && !this.editSession.editing) return;

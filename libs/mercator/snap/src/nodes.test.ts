@@ -18,13 +18,16 @@ import { describe, expect, it } from 'vitest';
 import {
   cellChainAt,
   connectVertices,
+  detachMoved,
   detachShared,
   detachVertices,
+  syncLinks,
   hasStaleLinks,
   keepLinks,
   linkNew,
   linksOf,
   moveNode,
+  nodeAt,
   setLinks,
   vertexSlots,
   type NodeId,
@@ -275,6 +278,44 @@ describe('stale links', () => {
 
   it('an entity without links is not', () => {
     expect(hasStaleLinks(line(0, 0, 1, 1), 0.001)).toBe(false);
+  });
+});
+
+describe('links after a transform or a grip edit', () => {
+  it('syncLinks writes each link at its vertex: the node went along with the selection', () => {
+    const a = line(0, 0, 5, 0);
+    setLinks(a, new Map([[1, { node: 'J1', at: [5, 0] }]]));
+    vertexSlots(a)[1].move([8, 3]);
+    syncLinks(a);
+    expect(linksOf(a).get(1)?.at).toEqual([8, 3]);
+    expect(hasStaleLinks(a, 0.001)).toBe(false);
+  });
+
+  it('detachMoved frees the links whose vertex moved away, and keeps the others', () => {
+    const a = line(0, 0, 5, 0);
+    setLinks(a, new Map([[0, { node: 'J1', at: [0, 0] }], [1, { node: 'J2', at: [5, 0] }]]));
+    vertexSlots(a)[1].move([8, 3]);
+    expect(detachMoved(a, 0.001)).toBe(1);
+    expect([...linksOf(a).keys()]).toEqual([0]);
+  });
+});
+
+describe('the node at a vertex', () => {
+  it('is the node a link names at that point, null for a free vertex or another point', () => {
+    const a = line(0, 0, 5, 0);
+    setLinks(a, new Map([[1, { node: 'J1', at: [5, 0] }]]));
+    expect(nodeAt(a, [5, 0], 0.001)).toBe('J1');
+    expect(nodeAt(a, [0, 0], 0.001)).toBeNull();
+    expect(nodeAt(a, [3, 0], 0.001)).toBeNull();
+  });
+
+  it('a point entity drawn but not stored yet (no handle) is no node', () => {
+    const a = line(0, 0, 5, 0);
+    const fresh = new Point();
+    fresh.location = new XYZ(5, 0, 0);
+    const changed = linkNew([fresh, a], [], [[5, 0]], 0.001, junction);
+    expect(changed.size).toBe(0);
+    expect(linksOf(a).get(1)?.node.startsWith('J')).toBe(true);
   });
 });
 

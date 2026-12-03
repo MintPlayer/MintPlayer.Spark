@@ -104,6 +104,13 @@ export function setLinks(entity: Entity, links: ReadonlyMap<number, NodeLink>): 
   entity.extendedData = kept.length === 0 ? null : kept;
 }
 
+/** The node the entity's vertex at `at` names, or null when that vertex is free or no vertex is there. */
+export function nodeAt(entity: Entity, at: Vec2, tolerance: number): NodeId | null {
+  const links = linksOf(entity);
+  for (const slot of vertexSlots(entity)) if (distance(slot.at, at) <= tolerance) return links.get(slot.index)?.node ?? null;
+  return null;
+}
+
 /** Whether a link has lost its node: the vertex is no longer where the node was (another CAD moved it), or is gone. */
 export function hasStaleLinks(entity: Entity, tolerance: number): boolean {
   const links = linksOf(entity);
@@ -126,7 +133,11 @@ function slotsOfAll(entities: readonly Entity[]): Slot[] {
   const slots: Slot[] = [];
   for (const entity of entities) {
     const links = linksOf(entity);
-    for (const vertex of vertexSlots(entity)) slots.push({ entity, vertex, node: entity instanceof Point ? pointNode(entity) : (links.get(vertex.index)?.node ?? null) });
+    // A point entity not stored yet (handle 0) is no node: it has no handle to be named by.
+    for (const vertex of vertexSlots(entity)) {
+      const node = entity instanceof Point ? (entity.handle === 0 ? null : pointNode(entity)) : (links.get(vertex.index)?.node ?? null);
+      slots.push({ entity, vertex, node });
+    }
   }
   return slots;
 }
@@ -170,7 +181,7 @@ function share(groups: readonly Slot[][], junction: () => NodeId): { changed: Se
   const changes = new Map<Entity, Map<number, NodeLink>>();
   let nodes = 0;
   for (const group of groups) {
-    const point = group.find((slot) => slot.entity instanceof Point);
+    const point = group.find((slot) => slot.entity instanceof Point && slot.entity.handle !== 0);
     const node = point !== undefined ? pointNode(point.entity) : (group.find((slot) => slot.node !== null)?.node ?? junction());
     const where = (point ?? group[0]).vertex.at;
     let touched = false;
@@ -242,6 +253,34 @@ export function detachVertices(entity: Entity, points: readonly Vec2[] | null): 
   for (const index of [...links.keys()]) {
     const slot = slots[index];
     if (points !== null && (slot === undefined || !points.some((point) => distance(point, slot.at) <= GEOMETRY_TOLERANCE))) continue;
+    links.delete(index);
+    freed++;
+  }
+  if (freed > 0) setLinks(entity, links);
+  return freed;
+}
+
+/** Writes each link at its vertex's point: after a transform the node went along with the selection (§5.42). */
+export function syncLinks(entity: Entity): void {
+  const links = linksOf(entity);
+  if (links.size === 0) return;
+  const slots = vertexSlots(entity);
+  for (const [index, link] of links) {
+    const slot = slots[index];
+    if (slot !== undefined) links.set(index, { node: link.node, at: [slot.at[0], slot.at[1]] });
+  }
+  setLinks(entity, links);
+}
+
+/** Frees the links whose vertex a change moved away from its node (a grip that moves a whole line, say). The count freed. */
+export function detachMoved(entity: Entity, tolerance: number): number {
+  const links = linksOf(entity);
+  if (links.size === 0) return 0;
+  const slots = vertexSlots(entity);
+  let freed = 0;
+  for (const [index, link] of [...links]) {
+    const slot = slots[index];
+    if (slot !== undefined && distance(slot.at, link.at) <= tolerance) continue;
     links.delete(index);
     freed++;
   }

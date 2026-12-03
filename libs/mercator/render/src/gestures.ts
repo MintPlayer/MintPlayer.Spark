@@ -17,6 +17,8 @@ interface PointerLike {
   clientY: number;
   /** Shift held: a click takes an entity out of the selection (§5.37). */
   shiftKey?: boolean;
+  /** Alt held: the point snaps the other way round from the linework mode (§5.42). */
+  altKey?: boolean;
 }
 
 interface WheelLike {
@@ -62,6 +64,8 @@ export interface PickedPoint {
   world: [number, number];
   /** A click with Shift held (§5.37); absent otherwise. */
   shift?: true;
+  /** A click with Alt held (§5.42); absent otherwise. */
+  alt?: true;
 }
 
 /** A mouse or pen press that moves further than this, in CSS pixels, is a drag: it pans, and picks nothing (§5.24). */
@@ -221,7 +225,7 @@ export function attachViewGestures(canvas: GestureCanvas, holder: ViewHolder, ch
     presses.delete(e.pointerId);
     cancelHold();
     const p = local(e);
-    const picked = (): PickedPoint => (e.shiftKey === true ? { ...pointAt(p), shift: true } : pointAt(p));
+    const picked = (): PickedPoint => ({ ...pointAt(p), ...(e.shiftKey === true ? { shift: true as const } : {}), ...(e.altKey === true ? { alt: true as const } : {}) });
     if (aiming === e.pointerId) {
       endAim();
       options.pick?.(picked());

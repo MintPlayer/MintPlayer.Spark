@@ -14,6 +14,9 @@ import { resolveCursor, snapOverride, type ResolvedCursor } from './tracking';
 // session the page drives like its measuring tool: the pointer hovers and picks, the command line types, Enter and
 // Escape end.
 
+/** The snaps that land on a vertex, where a node is shared (§5.42). */
+const VERTEX_SNAPS: ReadonlySet<SnapKind> = new Set<SnapKind>(['endpoint', 'node', 'insertion']);
+
 /** Escape: the command ends where it is, quietly. What it drew stays, each its own undoable step. */
 export class CommandCancelled extends Error {
   constructor() {
@@ -241,7 +244,8 @@ export type CommandRun = (io: CommandIo) => Promise<void>;
  * drawn end, which outlives the session, and the page's selection (§5.37).
  */
 export interface CommandHost {
-  draw(name: string, drafts: readonly Draft[]): void;
+  /** `links`: the points the command snapped to a vertex, where linked mode shares a node (§5.42). */
+  draw(name: string, drafts: readonly Draft[], links?: readonly Vec2[]): void;
   modify(name: string, entities: readonly SelectedEntity[], change: Modification): void;
   /** The entities' outlines (M5b); none without it. */
   outlines?(entities: readonly SelectedEntity[]): readonly Draft[];
@@ -289,6 +293,10 @@ export function draftEnd(draft: Draft): DraftEnd | null {
  */
 export class CommandSession {
   snapping = true;
+  /** Linked linework (§5.42): the points snapped to a vertex go with the command's draws; Alt flips it per point. */
+  linkMode = true;
+  /** The points this command was answered with at a snapped endpoint, node or insertion point, for linked mode. */
+  readonly linked: Vec2[] = [];
   /** The one-off object snap for the next point (§5.39), typed or chosen; cleared when a point is answered. */
   once: SnapKind | 'none' | null = null;
   cursor: MeasureCursor | null = null;
@@ -341,7 +349,7 @@ export class CommandSession {
       dialog: <T>(request: DialogRequest) => ask<T | null>({ ...request, kind: 'dialog' }),
       quickSelect: (request) => host.quickSelect?.(request) ?? Promise.resolve(0),
       draw: (name, drafts, end) => {
-        host.draw(name, drafts);
+        host.draw(name, drafts, [...this.linked]);
         const last = drafts.length === 0 ? null : draftEnd(drafts[drafts.length - 1]);
         host.last = end ?? last ?? host.last;
       },
@@ -388,7 +396,7 @@ export class CommandSession {
    * the base. An object prompt takes the curve under the cursor, and a click on nothing waits. A select prompt picks as
    * the selection's `click` does, taking out with `remove` (Shift). A count or a choice is typed only.
    */
-  pick(world: Vec2, context: MeasureContext, remove = false): void {
+  pick(world: Vec2, context: MeasureContext, remove = false, alt = false): void {
     const request = this.request;
     if (request === null) return;
     switch (request.kind) {
@@ -413,8 +421,12 @@ export class CommandSession {
       case 'dialog':
       case 'text':
         return;
-      default:
-        this.respondPoint(request, this.locate(world, context).point);
+      default: {
+        const cursor = this.locate(world, context);
+        // Linked mode shares a node at a vertex snapped to; Alt does the other mode for this point (§5.42).
+        if (cursor.snap !== null && VERTEX_SNAPS.has(cursor.snap.kind) && this.linkMode !== alt) this.linked.push(cursor.point);
+        this.respondPoint(request, cursor.point);
+      }
     }
   }
 

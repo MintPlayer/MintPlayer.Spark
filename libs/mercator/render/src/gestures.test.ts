@@ -39,8 +39,8 @@ function attach(options: GestureOptions = {}) {
     ...options,
   });
   // Client coordinates: the canvas's own are 10 and 20 less.
-  const fire = (type: string, pointerId: number, clientX: number, clientY: number, pointerType = 'mouse', shiftKey = false) => {
-    for (const listener of listeners.get(type) ?? []) listener({ pointerId, pointerType, clientX, clientY, shiftKey });
+  const fire = (type: string, pointerId: number, clientX: number, clientY: number, pointerType = 'mouse', shiftKey = false, altKey = false) => {
+    for (const listener of listeners.get(type) ?? []) listener({ pointerId, pointerType, clientX, clientY, shiftKey, altKey });
   };
   return { view: () => view, picks, hovers, aims, fire, detach, count, listeners };
 }
@@ -91,6 +91,13 @@ describe('the view gestures (PRD §5.24, §5.29)', () => {
     g.fire('pointerdown', 1, 60, 70, 'mouse', true);
     g.fire('pointerup', 1, 60, 70, 'mouse', true);
     expect(g.picks).toEqual([{ css: [50, 50], world: [975, 2000], shift: true }]);
+  });
+
+  it('says when a click had Alt held, which snaps the other way round in linked mode (§5.42)', () => {
+    const g = attach();
+    g.fire('pointerdown', 1, 60, 70, 'mouse', false, true);
+    g.fire('pointerup', 1, 60, 70, 'mouse', false, true);
+    expect(g.picks).toEqual([{ css: [50, 50], world: [975, 2000], alt: true }]);
   });
 
   it('pans with two fingers moving together', () => {

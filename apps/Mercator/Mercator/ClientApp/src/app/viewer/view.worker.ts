@@ -71,11 +71,17 @@ import {
   type Tile,
   type ViewportView,
 } from '@mintplayer/mercator-render';
+import { distance, GEOMETRY_TOLERANCE, type Vec2 } from '@mintplayer/mercator-core';
 import {
   annotationKind,
   applyProperties,
+  cellChainAt,
+  connectVertices,
   copyPlan,
   currentProperties,
+  detachMoved,
+  detachShared,
+  detachVertices,
   entityGrips,
   EntityGeometry,
   findGrip,
@@ -83,14 +89,22 @@ import {
   GRIP_OBJECT_LIMIT,
   gripEdit,
   HiddenObjects,
+  keepLinks,
+  linkNew,
+  linksOf,
   matchesQuery,
+  moveNode,
+  nodeAt,
   orderPlaces,
   packSnaps,
   runKernel,
   selectionProperties,
+  syncLinks,
+  vertexSlots,
   type KernelOp,
   type KernelOutcome,
   type Modification,
+  type NodeOp,
   type OrderMode,
   type OrganiseChange,
   type PackedSnaps,
@@ -483,8 +497,11 @@ async function edit(view: Opened, request: Extract<ViewRequest, { type: 'draw' |
     const owner = document.blockRecords.entries().find((record) => record.handle.toString(16).toUpperCase() === request.owner);
     if (owner === undefined) throw new Error(`The drawing has no block record ${request.owner}.`);
     const entities = request.drafts.map(draftEntity);
+    // Linked mode (§5.42): a vertex at a snapped point shares a node; the entities there change in the same command.
+    const linked = await linkNewEntities(view, request.owner, entities, request.links ?? []);
     command = addEntitiesCommand(request.name, entities, owner, currentLayer(document), view.seed);
     placeNew(view, request.owner, document, entities, command.operations);
+    if (linked.length > 0) command = withReplaced(command, replaceCommand(request.name, linked));
     view.history.record(command);
     operations = command.operations;
   } else if (request.type === 'undo') {
@@ -530,8 +547,10 @@ async function modify(view: Opened, request: Extract<ViewRequest, { type: 'modif
     if (found.length > 0) command = eraseCommand(request.name, found.map((f) => f.records));
   } else if (change.kind === 'kernel' && plan === null) {
     command = kernelCommand(view, request.name, found, change.op, refused, said);
+  } else if (change.kind === 'node') {
+    command = nodeCommand(view, request.name, found, change.op, said);
   } else if (change.kind === 'grip' || change.kind === 'properties' || change.kind === 'match') {
-    command = await changeEntities(view, request.name, found, change, refused);
+    command = await changeEntities(view, request.name, found, change, refused, request.owner);
   } else {
     // A transform (M5b), or an array (M5e: one copy of the entities under each matrix, the array path's own path left
     // out): each entity's records copied out of the document and changed; a type without rules is left as it was, and
@@ -552,6 +571,9 @@ async function modify(view: Opened, request: Extract<ViewRequest, { type: 'modif
         }
       }
     }
+    // Nodes (§5.42): a copy has none; a move frees what it shares with geometry it leaves, and the rest goes along.
+    if (copy) changed.forEach((c) => detachVertices(c.entity, null));
+    else await nodesAfterMove(view, request.owner, changed.map((c) => c.entity), said);
     if (changed.length > 0 && copy) {
       const copies = changed.map((c) => c.entity);
       command = newEntitiesCommand(request.name, copies);
@@ -598,6 +620,13 @@ function kernelCommand(
   const outcome: KernelOutcome = runKernel(copies.map((c) => c.entity), op, contents);
   refused.push(...outcome.refused);
   said.push(...outcome.said);
+  // A rebuilt entity keeps the links of the vertices that stayed at their point (§5.42); the rest are free.
+  for (const { original, pieces } of outcome.replaced) {
+    for (const piece of pieces) {
+      keepLinks(original, piece, GEOMETRY_TOLERANCE);
+      detachMoved(piece, GEOMETRY_TOLERANCE);
+    }
+  }
 
   const commands: Command[] = [];
   const added: Entity[] = [...outcome.added];
@@ -657,6 +686,7 @@ async function changeEntities(
   found: readonly { entity: Entity; records: [string, RecordObject][] }[],
   change: Extract<Modification, { kind: 'grip' | 'properties' | 'match' }>,
   refused: string[],
+  owner: string,
 ): Promise<Command | null> {
   const { document } = view.builder.entities([]);
   const tables: PropertyTables = { layer: (layer) => document.layers.get(layer), lineType: (lineType) => document.lineTypes.get(lineType) };
@@ -668,23 +698,40 @@ async function changeEntities(
   }
   const copy = change.kind === 'grip' && change.copy;
   const changed: { records: [string, RecordObject][]; entity: Entity }[] = [];
+  // The entities a moved node dragged along (§5.42), by handle: they join the command beside the selection's.
+  const neighbours = new Map<string, { records: [string, RecordObject][]; entity: Entity }>();
   for (const { entity: live, records } of found) {
     const handles = copy ? new Map(records.map(([key]) => [key, view.seed.take()])) : undefined;
     const entity = view.builder.detached(records, handles)[0] as Entity;
     let done = false;
     if (change.kind === 'grip') {
+      const nodes: { node: string; to: Vec2 }[] = [];
       for (const move of change.grips) {
         const grip = move.handle === records[0][0] ? findGrip(live, move.at) : null;
-        if (grip !== null && gripEdit(entity, grip, move.to)) done = true;
+        const node = grip === null || copy ? null : nodeAt(entity, move.at, GEOMETRY_TOLERANCE);
+        if (grip !== null && gripEdit(entity, grip, move.to)) {
+          done = true;
+          if (node !== null) nodes.push({ node, to: move.to });
+        }
+      }
+      // A linked vertex's grip moves its node (§5.42): the entities that share it move too, in this command.
+      if (done) {
+        if (copy) detachVertices(entity, null);
+        else {
+          for (const { node, to } of nodes) await moveSharedNode(view, owner, entity, found, node, to, neighbours);
+          detachMoved(entity, GEOMETRY_TOLERANCE);
+        }
       }
     } else {
       const changes = change.kind === 'properties' ? change.changes : matched;
       done = applyProperties(entity, changes, tables).length < changes.length;
+      if (done) detachMoved(entity, GEOMETRY_TOLERANCE);
     }
     if (done) changed.push({ records, entity });
     else refused.push(entity.objectName());
   }
   if (changed.length === 0) return null;
+  changed.push(...neighbours.values());
   if (!copy) return replaceCommand(name, changed);
   const copies = changed.map((c) => c.entity);
   const command = newEntitiesCommand(name, copies);
@@ -936,7 +983,118 @@ function noteGroups(view: Opened, operations: readonly Operation[]): void {
   if (changed) post({ type: 'groups', groups: groupsOf(view.groupRecords) });
 }
 
-const handleKeyOf = (object: { handle: number } | null): string => (object === null ? '' : object.handle.toString(16).toUpperCase());
+// Nodes (D11, §5.42). The library's functions work on entities; these find the entities a node reaches, in the cells
+// that can hold them and in the edit layer, and put what changed into the command.
+
+interface Records {
+  records: [string, RecordObject][];
+  entity: Entity;
+}
+
+/**
+ * The entities of an owner with a vertex at one of the points, as copies to change: found without an index, in the cells
+ * of the owner's tree that can hold such an entity (`cellChainAt`) and the edit layer. `exclude` are handles to skip.
+ */
+async function entitiesAt(view: Opened, owner: string, points: readonly Vec2[], exclude: ReadonlySet<string>): Promise<Records[]> {
+  const names = new Set<string>();
+  for (const point of points) for (const name of cellChainAt(owner, point)) if (view.cellVersions.has(name)) names.add(name);
+  const keyed = await Promise.all([...names].map(async (key) => ({ key, records: await cellRecordsOf(view, key) })));
+  const { document, entities } = view.builder.entities(keyed);
+  const near = (entity: Entity) => vertexSlots(entity).some((slot) => points.some((point) => distance(point, slot.at) <= GEOMETRY_TOLERANCE));
+  const seen = new Set(exclude);
+  const found: Records[] = [];
+  const take = (handle: string, entity: Entity, cell: { key: string; records: CellRecords } | null) => {
+    if (seen.has(handle) || !near(entity)) return;
+    seen.add(handle);
+    const own = view.builder.entityRecords(handle, cell);
+    if (own === null) return;
+    if (cell !== null) {
+      // Saved to the cell it came from, as a selected entity is (see `modify`).
+      const { box, primitives } = importMeasure(own.entity, measureContextOf(document), new BlockBoxes(), []);
+      for (const [key] of own.records) view.saves.loaded(key, key === handle ? { cell: cell.key, entity: true, primitives, box } : { cell: cell.key, entity: false, primitives: 0, box: null });
+      const number = view.cells.findIndex((c) => c.name === cell.key);
+      if (number >= 0) view.changedCells.set(handle, number);
+    }
+    found.push({ records: own.records, entity: view.builder.detached(own.records)[0] as Entity });
+  };
+  keyed.forEach((cell, i) => entities[i].forEach(([handle, entity]) => take(handle, entity, cell)));
+  for (const [handle, entity] of view.builder.editEntities(owner).entities) take(handle, entity, null);
+  return found;
+}
+
+/** A new junction's id: `J` and a handle from the seed, so ids never collide (§5.42). */
+const newJunction = (view: Opened) => (): string => `J${view.seed.take().toString(16).toUpperCase()}`;
+
+/** The command with another one's operations after its own, and the inverses the other way round. */
+const withReplaced = (command: Command, other: Command): Command => ({
+  name: command.name,
+  operations: [...command.operations, ...other.operations],
+  inverses: [...other.inverses, ...command.inverses],
+});
+
+/** Linked mode (§5.42): the entities a new entity's vertices at the snapped points now share a node with. */
+async function linkNewEntities(view: Opened, owner: string, entities: readonly Entity[], links: readonly Vec2[]): Promise<Records[]> {
+  if (links.length === 0) return [];
+  const near = await entitiesAt(view, owner, links, new Set());
+  const changed = linkNew(entities, near.map((n) => n.entity), links, GEOMETRY_TOLERANCE, newJunction(view));
+  return near.filter((n) => changed.has(n.entity));
+}
+
+/**
+ * After a move (§5.42): a selected vertex whose node geometry that stays shares is freed (and the command line says so);
+ * the nodes that went along with the selection are written at their new point.
+ */
+async function nodesAfterMove(view: Opened, owner: string, moved: readonly Entity[], said: string[]): Promise<void> {
+  const points = moved.flatMap((entity) => [...linksOf(entity).values()].map((link) => link.at));
+  if (points.length > 0) {
+    const others = await entitiesAt(view, owner, points, new Set(moved.map((entity) => handleKeyOf(entity))));
+    if (detachShared(moved, others.map((o) => o.entity)) > 0) said.push('nodesDetachedShared');
+  }
+  moved.forEach(syncLinks);
+}
+
+/** A linked vertex's grip moved its node to `to` (§5.42): every entity that names it moves too, as part of the command. */
+async function moveSharedNode(
+  view: Opened,
+  owner: string,
+  entity: Entity,
+  selected: readonly { records: [string, RecordObject][] }[],
+  node: string,
+  to: Vec2,
+  dragged: Map<string, Records>,
+): Promise<void> {
+  const old = [...linksOf(entity).values()].find((link) => link.node === node)?.at;
+  if (old === undefined) return;
+  const skip = new Set([...selected.map((s) => s.records[0][0]), ...dragged.keys()]);
+  const fresh = await entitiesAt(view, owner, [old], skip);
+  const members = [entity, ...[...dragged.values()].map((d) => d.entity), ...fresh.map((f) => f.entity)];
+  const changed = moveNode(members, node, to);
+  for (const item of fresh) if (changed.has(item.entity)) dragged.set(item.records[0][0], item);
+}
+
+/**
+ * DETACH, CONNECT and DETACHALL (§5.42): the selection's links changed, as one command; no vertex moves. Null, and a
+ * message, when nothing changed.
+ */
+function nodeCommand(view: Opened, name: string, found: readonly Records[], op: NodeOp, said: string[]): Command | null {
+  const copies = found.map(({ records }) => ({ records, entity: view.builder.detached(records)[0] as Entity }));
+  let changed: ReadonlySet<Entity>;
+  if (op.op === 'connect') {
+    changed = connectVertices(copies.map((c) => c.entity), op.tolerance, newJunction(view)).changed;
+  } else {
+    const freed = new Set<Entity>();
+    for (const { entity } of copies) if (detachVertices(entity, op.op === 'detach' ? op.points : null) > 0) freed.add(entity);
+    changed = freed;
+  }
+  const pairs = copies.filter((c) => changed.has(c.entity));
+  if (pairs.length === 0) {
+    said.push(op.op === 'connect' ? 'nodesNothingToConnect' : 'nodesNothingToDetach');
+    return null;
+  }
+  return replaceCommand(name, pairs);
+}
+
+const handleKeyOf = (object: { handle: number } | null): string =>(object === null ? '' : object.handle.toString(16).toUpperCase());
 
 /** Operations a command, an undo or a redo applied: into the edit layer and the saves, then drawn again (§5.33, §5.37). */
 async function applyEdit(

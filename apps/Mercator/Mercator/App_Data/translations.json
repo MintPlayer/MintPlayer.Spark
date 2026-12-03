@@ -37,6 +37,11 @@
       "fr": "Pas de la grille",
       "nl": "Rasterafstand"
     },
+    "aidLink": {
+      "en": "LINK",
+      "fr": "LIER",
+      "nl": "LINK"
+    },
     "aidOrtho": {
       "en": "ORTHO",
       "fr": "ORTHO",
@@ -152,6 +157,11 @@
       "fr": "Chanfrein",
       "nl": "Afschuinen"
     },
+    "cmdCheckNodes": {
+      "en": "Check nodes",
+      "fr": "Vérifier les nœuds",
+      "nl": "Knooppunten controleren"
+    },
     "cmdCircle": {
       "en": "Circle",
       "fr": "Cercle",
@@ -177,10 +187,25 @@
       "fr": "Cercle : tangent, tangent, tangent",
       "nl": "Cirkel: rakend, rakend, rakend"
     },
+    "cmdConnect": {
+      "en": "Connect coincident vertices",
+      "fr": "Relier les sommets coïncidents",
+      "nl": "Samenvallende hoekpunten verbinden"
+    },
     "cmdCopy": {
       "en": "Copy",
       "fr": "Copier",
       "nl": "Kopiëren"
+    },
+    "cmdDetach": {
+      "en": "Detach vertices",
+      "fr": "Détacher des sommets",
+      "nl": "Hoekpunten loskoppelen"
+    },
+    "cmdDetachAll": {
+      "en": "Detach all",
+      "fr": "Tout détacher",
+      "nl": "Alles loskoppelen"
     },
     "cmdDivide": {
       "en": "Divide",
@@ -862,6 +887,31 @@
       "fr": "Aucun cercle ne convient.",
       "nl": "Er past geen cirkel."
     },
+    "messageNodesDetachedShared": {
+      "en": "Vertices shared with geometry that stays were detached.",
+      "fr": "Les sommets partagés avec une géométrie qui reste ont été détachés.",
+      "nl": "Hoekpunten die gedeeld werden met blijvende geometrie zijn losgekoppeld."
+    },
+    "messageNodesNothingToConnect": {
+      "en": "No coincident vertices to connect.",
+      "fr": "Aucun sommet coïncident à relier.",
+      "nl": "Geen samenvallende hoekpunten om te verbinden."
+    },
+    "messageNodesNothingToDetach": {
+      "en": "No linked vertices to detach.",
+      "fr": "Aucun sommet lié à détacher.",
+      "nl": "Geen gekoppelde hoekpunten om los te koppelen."
+    },
+    "messageNodesSettled": {
+      "en": "Every linked vertex is still on its node.",
+      "fr": "Chaque sommet lié est toujours sur son nœud.",
+      "nl": "Elk gekoppeld hoekpunt ligt nog op zijn knooppunt."
+    },
+    "messageNodesStale": {
+      "en": "Selected the entities with a vertex that left its node.",
+      "fr": "Entités sélectionnées dont un sommet a quitté son nœud.",
+      "nl": "Entiteiten geselecteerd met een hoekpunt dat zijn knooppunt verliet."
+    },
     "messageNoGroup": {
       "en": "None of these objects is in a group.",
       "fr": "Aucun de ces objets n'est dans un groupe.",
@@ -1456,6 +1506,11 @@
       "en": "Center of circle",
       "fr": "Centre du cercle",
       "nl": "Middelpunt van de cirkel"
+    },
+    "promptDetachVertex": {
+      "en": "Vertex to detach",
+      "fr": "Sommet à détacher",
+      "nl": "Hoekpunt om los te koppelen"
     },
     "promptDiameter": {
       "en": "Diameter",

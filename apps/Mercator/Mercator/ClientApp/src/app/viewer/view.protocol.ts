@@ -43,8 +43,11 @@ export type ViewRequest =
   | { type: 'viewports'; owner: string }
   /** The object snaps of cells the view draws as vectors, while a measuring tool is armed (§5.24). */
   | { type: 'snaps'; cells: number[] }
-  /** A drawing tool's entities, added to a layout's block record (`owner`) as one undoable command (§5.33). */
-  | { type: 'draw'; owner: string; name: string; drafts: Draft[] }
+  /**
+   * A drawing tool's entities, added to a layout's block record (`owner`) as one undoable command (§5.33). `links` are
+   * the points the tool snapped to a vertex in linked mode: a new vertex there shares a node (§5.42).
+   */
+  | { type: 'draw'; owner: string; name: string; drafts: Draft[]; links?: [number, number][] }
   /**
    * A modify command's change to selected entities, as one undoable command (§5.37): each by its handle and the cell
    * its snaps came from (null for the edit layer's).
