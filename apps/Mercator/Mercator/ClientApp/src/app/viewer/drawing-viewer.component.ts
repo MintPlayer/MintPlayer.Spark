@@ -28,7 +28,23 @@ import {
   type ViewIndex,
   type ViewportView,
 } from '@mintplayer/mercator-render';
-import { measureReadout, type MeasureKind, type ReadoutAngleUnit, type ReadoutRow, type Vec2 } from '@mintplayer/mercator-core';
+import {
+  approximate,
+  BD72_GRID_FILE,
+  coordinateRows,
+  crossesBd72,
+  crsKnown,
+  crsName,
+  loadBd72Grid,
+  measureReadout,
+  secondCoordinates,
+  secondCrsChoices,
+  type CoordinateRow,
+  type MeasureKind,
+  type ReadoutAngleUnit,
+  type ReadoutRow,
+  type Vec2,
+} from '@mintplayer/mercator-core';
 import { layerFilter, MeasureTool, SNAP_GLYPHS, SnapCellSet, type MeasureContext, type SnapKind } from '@mintplayer/mercator-snap';
 import { Color } from '@mintplayer/ng-bootstrap';
 import { BsButtonTypeDirective } from '@mintplayer/ng-bootstrap/button-type';
@@ -109,6 +125,12 @@ const ANGLE_UNITS: readonly { unit: ReadoutAngleUnit; label: string }[] = [
   { unit: 'deg', label: 'deg' },
   { unit: 'dms', label: 'DMS' },
 ];
+
+/** The cursor's coordinates (§5.25): in the drawing's CRS (or paper space), and in the second CRS when one is chosen. */
+interface CursorCoordinates {
+  own: CoordinateRow[];
+  second: { rows: CoordinateRow[]; approximate: boolean } | null;
+}
 
 /** What the overlay draws over the canvas while measuring, in CSS pixels: the rubber band, the points, the marker. */
 interface MeasureOverlay {
@@ -204,6 +226,35 @@ export class DrawingViewerComponent {
   protected readonly overlay = signal<MeasureOverlay | null>(null);
   /** What the session's layer state hides, as the snaps test it (§5.21). */
   private readonly hiddenLayers = computed(() => layerFilter(this.layers()));
+  /** The drawing's CRS, an EPSG code (§5.25). */
+  readonly crs = signal('');
+  protected readonly crsName = computed(() => crsName(this.crs()));
+  protected readonly crsKnown = computed(() => crsKnown(this.crs()));
+  /** The second CRSs the drawing's offers, and the one shown, or null for none. */
+  protected readonly secondChoices = computed(() => secondCrsChoices(this.crs()).map((code) => ({ code, name: crsName(code) })));
+  readonly secondCrs = signal<string | null>(null);
+  protected readonly secondName = computed(() => {
+    const code = this.secondCrs();
+    return code === null ? null : crsName(code);
+  });
+  /** Whether a paper layout is open: its coordinates are paper space's, without a CRS. */
+  protected readonly inPaper = computed(() => this.layouts()[this.activeLayout()]?.model === false);
+  /** The cursor's coordinates, or null while it is off the canvas. */
+  readonly coordinates = signal<CursorCoordinates | null>(null, {
+    // A frame redraws without the cursor moving: the same numbers change nothing.
+    equal: (a, b) => JSON.stringify(a) === JSON.stringify(b),
+  });
+  /** NGI's grid (D20): loaded on first use, from the app's `/grids/`. */
+  readonly grid = signal<'none' | 'loading' | 'loaded' | 'failed'>('none');
+  /** Whether the strip shows NGI's grid's numbers, so its credit (CC BY 4.0). */
+  protected readonly gridCredited = computed(() => {
+    const second = this.secondCrs();
+    return this.grid() === 'loaded' && !this.inPaper() && second !== null && crossesBd72(this.crs(), second);
+  });
+  protected readonly gridLicence = 'https://creativecommons.org/licenses/by/4.0/';
+  /** The cursor over the canvas for the readout, in CSS pixels. */
+  private coordinateCss: [number, number] | null = null;
+  private coordinateHandle = 0;
   readonly metrics: ViewerMetrics = {
     openedMs: null,
     open: null,
@@ -279,6 +330,7 @@ export class DrawingViewerComponent {
         this.detachGestures?.();
         observer.disconnect();
         cancelAnimationFrame(this.frameHandle);
+        cancelAnimationFrame(this.coordinateHandle);
         worker.terminate();
         this.renderer?.dispose();
       });
@@ -413,6 +465,8 @@ export class DrawingViewerComponent {
     this.measureKind.set(null);
     this.overlay.set(null);
     this.readout.set([]);
+    // The readout goes back to the cursor itself.
+    this.updateCoordinates();
   }
 
   /** Turns the object snaps on or off (F3). */
@@ -428,6 +482,57 @@ export class DrawingViewerComponent {
     if (known === undefined) return;
     this.angleUnit.set(known.unit);
     this.updateMeasure();
+  }
+
+  /** Shows the cursor in a second CRS (§5.25), by its EPSG code, or in none (`''`). */
+  setSecondCrs(code: unknown): void {
+    const known = secondCrsChoices(this.crs()).find((c) => c === code);
+    this.secondCrs.set(known ?? null);
+    this.updateCoordinates();
+  }
+
+  private scheduleCoordinates(): void {
+    if (this.coordinateHandle !== 0) return;
+    this.coordinateHandle = requestAnimationFrame(() => {
+      this.coordinateHandle = 0;
+      this.updateCoordinates();
+    });
+  }
+
+  /**
+   * The cursor's coordinates in the current view (§5.25): at the measuring tool's snap when it has one, so the readout
+   * shows what a click would pick. Paper space has no CRS. Crossing BD72 loads NGI's grid on first use.
+   */
+  private updateCoordinates(): void {
+    const renderer = this.renderer;
+    if (!renderer || this.coordinateCss === null) {
+      this.coordinates.set(null);
+      return;
+    }
+    const point = this.tool?.cursor?.point ?? worldAt(renderer.getView(), this.canvas().nativeElement, this.coordinateCss);
+    if (this.inPaper()) {
+      this.coordinates.set({ own: coordinateRows(null, point), second: null });
+      return;
+    }
+    const crs = this.crs();
+    const second = this.secondCrs();
+    if (second !== null && approximate(crs, second) && this.grid() === 'none') void this.loadGrid();
+    this.coordinates.set({ own: coordinateRows(crs, point), second: second === null ? null : secondCoordinates(crs, second, point) });
+  }
+
+  /** Loads NGI's grid once (D20): until it has, BD72's coordinates are approximate, and if it fails, they stay so. */
+  private async loadGrid(): Promise<void> {
+    this.grid.set('loading');
+    try {
+      const response = await fetch(`/grids/${BD72_GRID_FILE}`);
+      if (!response.ok) throw new Error(`HTTP ${response.status}`);
+      await loadBd72Grid(await response.arrayBuffer());
+      this.grid.set('loaded');
+    } catch (error) {
+      this.grid.set('failed');
+      console.warn('NGI grid not loaded; BD72 coordinates stay approximate:', error);
+    }
+    this.updateCoordinates();
   }
 
   /** What the snaps the page holds take, in bytes. */
@@ -505,6 +610,8 @@ export class DrawingViewerComponent {
     });
     const result = tool.result();
     this.readout.set(result === null ? [] : measureReadout(result, this.angleUnit()).map((row) => ({ ...row, ...READOUT_NAMES[row.label] })));
+    // The coordinate readout shows the snapped point.
+    this.updateCoordinates();
   }
 
   private fit(box: readonly number[]): void {
@@ -619,6 +726,8 @@ export class DrawingViewerComponent {
         this.metrics.openedMs = Math.round(performance.now() - this.started);
         this.metrics.open = message.stats;
         this.name.set(message.name);
+        this.crs.set(message.crs);
+        this.secondCrs.set(secondCrsChoices(message.crs)[0] ?? null);
         this.atlas = { pixels: new Uint8Array(ATLAS_SIZE * ATLAS_SIZE), version: 0, capPx: message.capPx };
         const renderer = new Renderer(this.canvas().nativeElement, this.atlas, { pointSize: this.pointSize });
         renderer.setLinetypes({ data: message.linetypes });
@@ -633,8 +742,19 @@ export class DrawingViewerComponent {
         this.model = { layout: model, tiled: new TiledView(viewIndexOf(model.cells, model.rasters), renderer, VIEW_BUDGETS, `${model.owner}/`) };
         this.attachGestures();
         // While a tool measures, a double click is two picks.
-        this.canvas().nativeElement.addEventListener('dblclick', () => {
+        const canvas = this.canvas().nativeElement;
+        canvas.addEventListener('dblclick', () => {
           if (this.tool === undefined) this.zoomExtents();
+        });
+        // The coordinate readout follows the cursor (§5.25).
+        canvas.addEventListener('pointermove', (e) => {
+          const rect = canvas.getBoundingClientRect();
+          this.coordinateCss = [e.clientX - rect.left, e.clientY - rect.top];
+          this.scheduleCoordinates();
+        });
+        canvas.addEventListener('pointerleave', () => {
+          this.coordinateCss = null;
+          this.scheduleCoordinates();
         });
         this.progress.set(null);
         this.state.set('ready');
@@ -779,6 +899,8 @@ export class DrawingViewerComponent {
     }
     this.gpuTimer?.end();
     if (this.tool) this.measureFrame((paper ?? model).layout, drawn);
+    // A still cursor is over another point once the view moved.
+    else if (this.coordinateCss !== null) this.updateCoordinates();
     // A cell waiting to be uploaded has arrived: it is not asked for again.
     const missingCells = lacking.cells.filter((cell) => !this.queuedCells.has(cell));
     const missingRasters = lacking.rasters;

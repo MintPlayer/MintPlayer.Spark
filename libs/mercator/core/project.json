@@ -5,7 +5,17 @@
   "projectType": "library",
   "tags": ["scope:mercator"],
   "targets": {
+    "generate": {
+      "executor": "nx:run-commands",
+      "cache": true,
+      "inputs": ["{workspaceRoot}/tools/mercator-grids.mjs"],
+      "outputs": ["{projectRoot}/grids"],
+      "options": {
+        "command": "node tools/mercator-grids.mjs"
+      }
+    },
     "test": {
+      "dependsOn": ["generate"],
       "executor": "nx:run-commands",
       "options": {
         "command": "tsc -p tsconfig.json && vitest run --config vitest.config.ts --coverage",

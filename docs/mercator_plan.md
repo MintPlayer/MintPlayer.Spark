@@ -951,11 +951,26 @@ on master: #730 (Stage 0), then #732 (Stage 1); a later stage joins it on top (P
   - The snaps of 18 cells came in 5 batches of up to 8, 8–174 ms each in the worker, all within 275 ms of the frame.
   - Found in the browser: 3 px from a line's end the marker said Nearest. 59 of the 65 boxes in the aperture held the
     cursor, and the cap of 48 by box left the line out. Snaps now rank by their geometry (red test first).
+- **2026-12-03, the CRS and the live coordinate readout (PRD §5.25):**
+  - What it shows: the drawing's CRS and the cursor's X and Y, with the same point in a second CRS.
+  - The second CRS: the other Belgian Lambert by default, or ETRS89 in DMS, or none.
+  - BD72 goes through NGI's grid, which a cached Nx `generate` target downloads with its SHA-256 pinned. The app
+    serves it at `/grids/` and loads it on first use.
+  - Tests: the core's 47 are green, each new one red first. S6's 168 points through the grid are within 1 mm of PROJ
+    both ways.
+  - In the browser on the DWG: three S6 points read within 0.5 mm of PROJ's grid result (the rounding) once the grid
+    was in. Before that, "≈" and the seven-parameter numbers, 0.4 mm from PROJ's.
+    - The grid: 8 ms to fetch, in use 275 ms after the first move.
+    - Also checked: ETRS89, "none", a paper tab (bare numbers), and measuring (the snapped point).
+    - An update costs 15 µs.
+  - Found in the browser: the drawing's own area lies outside the grid, where proj4js returns nothing, and the page
+    threw. Outside the grid the readout now falls back to the seven parameters, marked "≈", as PROJ falls back to
+    another operation (red test first).
 - **NEXT:**
   - Me: the rest of Stage 1, in the plan's order: ~~point symbols~~, ~~the frame gate~~, ~~the lab routes in dev
     builds only~~, ~~the layers panel~~, ~~navigation and named views~~, ~~model space and layouts~~, ~~measuring
-    tools and object snaps~~ (all done), then the CRS display and the live coordinate readout (D20). The drawing
-    list's upload comes with the drawing list (Stage 1, below).
+    tools and object snaps~~, ~~the CRS display and the live coordinate readout~~ (all done), then the drawing list,
+    upload, quotas and the cache (D26, D33).
   - The owner: S13 and S14 on a phone, when they're ready.
 
 - **NEXT (2026-12-02, before D33):**
@@ -1306,7 +1321,15 @@ on master: #730 (Stage 0), then #732 (Stage 1); a later stage joins it on top (P
     layer filter, a paper tab, Escape.
   - [ ] Every snap kind on a real drawing: the probe met endpoint, intersection, perpendicular and nearest; the unit
     tests cover the rest (centre, quadrant, node, tangent, insertion, midpoint).
-- [ ] CRS display and live coordinate readout (D20).
+- [x] CRS display and live coordinate readout (D20, PRD §5.25).
+  - [x] `tools/mercator-grids.mjs` and the core's `generate` target: NGI's grid from cdn.proj.org, SHA-256 pinned,
+    gitignored; the app serves it at `/grids/`.
+  - [x] Core: the grid through geotiff.js (`loadBd72Grid`), within 1 mm of PROJ on S6's 168 points; outside the grid's
+    area, the seven parameters marked approximate; `coordinates.ts` (the choices, the names, the rows). Test first.
+  - [x] The worker passes the drawing's CRS; the viewer's strip: the CRS, X and Y, the second CRS with its menu, the
+    "≈" until the grid loads, the credit; one bottom bar with the layouts' tabs.
+  - [x] Checked in the browser on the DWG: the readout follows the cursor and the snap, the second CRS matches PROJ to
+    the rounding, and a paper tab shows paper coordinates.
 - [ ] Drawing list, upload, quotas, the cache of cells and rasters; only the owner opens a drawing (D26, D33).
 - [x] ~~S3 carry-over: the load time from IndexedDB (target under 5 s on desktop), and a 1M-entity replace through the
       gzip'd upload (D13).~~ Superseded by S14 and S17 (D33).

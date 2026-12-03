@@ -9,6 +9,7 @@
   "targets": {
     "build": {
       "executor": "@nx/angular:application",
+      "dependsOn": ["^build", "^generate"],
       "outputs": [
         "{workspaceRoot}/apps/Mercator/Mercator/ClientApp/dist/ClientApp"
       ],
@@ -27,6 +28,11 @@
             "glob": "bs-theme-preboot.js",
             "input": "node_modules/@mintplayer/ui-core/theming",
             "output": "/"
+          },
+          {
+            "glob": "*.tif",
+            "input": "libs/mercator/core/grids",
+            "output": "grids"
           }
         ],
         "styles": [

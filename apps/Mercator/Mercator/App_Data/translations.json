@@ -6,6 +6,21 @@
       "fr": "Gisement",
       "nl": "Richtingshoek"
     },
+    "coordinateApproximate": {
+      "en": "Approximate: without NGI's grid, Lambert 72 is 10 to 30 cm off",
+      "fr": "Approximatif : sans la grille de l'IGN, Lambert 72 s'écarte de 10 à 30 cm",
+      "nl": "Benaderd: zonder het grid van het NGI wijkt Lambert 72 10 tot 30 cm af"
+    },
+    "crsUnverified": {
+      "en": "unverified",
+      "fr": "non vérifié",
+      "nl": "niet geverifieerd"
+    },
+    "gridCredit": {
+      "en": "Grid © 2014-2016 Nicolas SIMON, NGI",
+      "fr": "Grille © 2014-2016 Nicolas SIMON, IGN",
+      "nl": "Grid © 2014-2016 Nicolas SIMON, NGI"
+    },
     "layerColour": {
       "en": "Colour",
       "fr": "Couleur",
@@ -101,10 +116,25 @@
       "fr": "Accrochage aux objets",
       "nl": "Objectsnaps"
     },
+    "paperSpace": {
+      "en": "Paper",
+      "fr": "Papier",
+      "nl": "Papier"
+    },
     "perimeter": {
       "en": "Perimeter",
       "fr": "Périmètre",
       "nl": "Omtrek"
+    },
+    "secondCrs": {
+      "en": "Also show the cursor in",
+      "fr": "Afficher aussi le curseur en",
+      "nl": "Toon de cursor ook in"
+    },
+    "secondCrsNone": {
+      "en": "No second system",
+      "fr": "Pas de second système",
+      "nl": "Geen tweede stelsel"
     },
     "snapCenter": {
       "en": "Center",

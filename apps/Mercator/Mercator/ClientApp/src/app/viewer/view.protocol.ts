@@ -10,6 +10,9 @@ import type { PackedSnaps } from '@mintplayer/mercator-snap';
 export interface DrawingIndex extends DrawingContent {
   key: string;
   name: string;
+  /** The drawing's horizontal CRS, an EPSG code (D6), and its vertical datum or null. */
+  crs: string;
+  verticalDatum: string | null;
   version: number;
   generation: string;
   complete: boolean;
@@ -69,6 +72,8 @@ export type ViewResponse =
   | {
       type: 'opened';
       name: string;
+      /** The drawing's CRS, for the coordinate readout (§5.25). */
+      crs: string;
       generation: string;
       /** The layouts' tabs, model space first (§5.23). */
       layouts: OpenedLayout[];

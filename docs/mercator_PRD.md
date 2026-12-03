@@ -3408,6 +3408,107 @@ the view shows vectors.
 - **Touch:** the picker works with one finger, but no hover means no rubber band until the point is placed. The loupe
   (D5) comes with touch navigation.
 
+### 5.25 The CRS and the live coordinate readout (Stage 1, built 2026-12-03)
+
+The drawing's CRS shown, with the cursor's coordinates live (§6, Stage 1; D6, D20). The core already has the Belgian
+Lambert projections (`crs.ts`, from EPSG's Guidance Note 7-2) and proj4js's seven-parameter shift (`transforms.ts`).
+S6 measured proj4js with NGI's grid, read by geotiff.js, within 0.064 mm of PROJ, but only in a spike.
+
+**Decided (mine; the owner was away and asked me to go on):**
+- **The CRS comes from the drawing's record** (`Crs`, an EPSG code; new drawings get EPSG:31370; `VerticalDatum` is
+  optional). The index already sends both, and the worker passes them on when it opens the drawing.
+- **The readout is a strip at the canvas's bottom right:**
+  - the CRS's name, with its code as the tooltip;
+  - the cursor's X (east) and Y (north) in it, in metres to 3 decimals, live;
+  - the same point in a second CRS of the user's choosing.
+  - It shares the bottom edge with the layouts' tabs, one bar: the tabs on the left, the strip on the right. On a
+    narrow screen the strip wraps onto a line above the tabs. Off the canvas, and over the strip itself, it shows no
+    numbers.
+- **The second CRS:** for a CRS of the Belgium pack, it is the other Belgian Lambert (72 ↔ 2008), ETRS89 geographic
+  (φ and λ in DMS, seconds to 4 decimals: about 3 mm), or none. The default is the other Lambert, the conversion
+  Belgian surveyors make most. The choice lasts for the session until there are user settings.
+- **BD72 ↔ ETRS89 goes through NGI's grid (D20).** Proj4js applies the grid, which geotiff.js reads, as S6 did.
+  - The grid loads on first use (767 KB).
+  - Until it has loaded, or if it fails to, the second CRS shows the seven-parameter result marked "≈". That result is
+    11–30 cm off (S6).
+  - **Outside the grid's area** (2.46° to 6.54° E, 49.45° to 51.57° N), proj4js has no answer: it returns nothing
+    and logs. PROJ takes another operation there, and so does Mercator: the seven parameters, marked "≈".
+    - The test runs in ETRS89 before proj4js is asked, 0.003° inside the edge: the grid's area is in BD72, and the
+      two differ by about 0.0015°. Belgium lies inside it.
+    - A point no projection answers shows "–".
+- **The grid comes in at build time (Q27).**
+  - The core library's `generate` target (`tools/mercator-grids.mjs`) downloads `be_ign_bd72lb72_etrs89lb08.tif` from
+    cdn.proj.org and checks it against its pinned SHA-256 (`eb5cb182…7e68cfa`, 766,519 bytes, fetched 2026-12-03).
+  - It is gitignored (`libs/mercator/core/grids/`), like every file a build writes.
+  - The app serves it at `/grids/` as an asset; the service worker caches it lazily.
+  - The app's `serve` and `build` and the core's `test` depend on the target.
+  - hBG18 waits for heights (the vertical datum, Stage 3): a 2D readout shows no Z.
+- **Credit (CC BY 4.0):** while the grid is in use, the strip credits it: "Grid © 2014-2016 Nicolas SIMON, NGI",
+  linking the licence. An About page comes with the legal pages (Stage 1, below).
+  - "In use" means the grid has loaded and the second CRS crosses BD72. The credit stays while the cursor is outside
+    the grid's area, so the strip does not change width as the cursor moves.
+- **A CRS outside the packs** shows its code, marked unverified (D6), and offers no second CRS: proj4js has no
+  definition for it without a pack.
+- **A paper tab** shows paper coordinates: no CRS, no unit, no second CRS.
+- **While a measuring tool is armed,** the readout follows the snapped point, so it shows what a click would pick.
+- **The arithmetic is framework-free** (`libs/mercator/core`): `transforms.ts` loads the grid and transforms;
+  `coordinates.ts` gives the choices, the names and the rows.
+
+**Built:**
+- **Tool:** `tools/mercator-grids.mjs`, the core's cached Nx `generate` target. It keeps a grid already there with the
+  right hash, and writes a download whole or not at all. The app's `build` depends on `^generate`, as its `serve`
+  already did; the app serves `libs/mercator/core/grids/*.tif` at `/grids/`.
+- **Core:**
+  - `transforms.ts`: `transformPoint(from, to, point)` gives `{point, approximate}`, and `transform` maps it.
+    - Converters are cached.
+    - `loadBd72Grid(bytes)` imports geotiff.js on first use and reads the grid's area.
+    - `crossesBd72` and `approximate`.
+    - `ETRS89`, `BD72_GRID_FILE`, and `proj4Grid` on Lambert 72's CRS.
+  - `coordinates.ts`: `crsName`, `crsKnown`, `secondCrsChoices`, `coordinateRows` (X/Y in metres, φ/λ in DMS, bare
+    on paper, "–" with no answer) and `secondCoordinates`.
+  - geotiff 3.0.5 (MIT; its dependencies MIT, Apache-2.0, Zlib, BSD-3-Clause and CC0).
+- **Worker:** `opened` carries the drawing's CRS; one without a CRS reads as Lambert 72.
+- **Viewer:**
+  - The strip, with the second CRS's menu, "≈" with its reason as the tooltip, and the credit.
+  - The bottom bar that holds the strip and the tabs.
+  - The grid's load on the first readout that crosses BD72.
+  - 7 translation keys.
+
+**Checked** (2026-12-03):
+- **Tests:** the core's 47 are green, each new one red first.
+  - S6's 168 points through the grid, both ways, are within 1 mm of PROJ 9.5.1.
+  - Lambert 72's (0, 0) falls back to the seven parameters, marked approximate.
+  - The rows, the names and the choices.
+- **In the browser,** on the kept DWG, with real mouse events. The views were set at S6's points, away from the
+  drawing; the drawing's own coordinates are not reported.
+  - **At rest:** Lambert 72, the second CRS Lambert 2008, no numbers; the grid not loaded.
+  - **The first move:** X and Y exact. Lambert 2008 marked "≈", 0.4 mm from PROJ's seven-parameter result (8 cm from
+    its grid result).
+  - **The grid:** fetched in 8 ms (766,519 bytes) and in use 275 ms after the first move.
+  - **After the grid:** three S6 points, (150000, 160000), (230000, 140000) and (70000, 200000), read within 0.5 mm of
+    PROJ's grid result. That is the 3-decimal rounding. No "≈"; the credit shown.
+  - **The menu:**
+    - ETRS89 gave φ 51°06'16.4186" N, λ 3°13'35.3905" E for the third point, credited.
+    - "No second system" left no second numbers and no credit; Lambert 2008 came back.
+  - **The drawing's own area** lies outside the grid's area: numbers marked "≈", and no console output.
+  - **Elsewhere:**
+    - Over the strip, no numbers.
+    - In a paper tab, "Paper", bare X and Y, and no second CRS; back in model space, as before.
+  - **Measuring:** armed, the readout showed the snapped point (a Nearest snap) to 0.43 mm, the rounding.
+  - **Cost:** an update takes 15 µs, transform included.
+  - **The bar:**
+    - At 1920 × 1080 the tabs and the strip share the bottom line.
+    - At 390 × 844 the strip wraps above the tabs, full width, without overlapping them.
+
+**Defects found:**
+- **The page threw on the drawing's own area** ("Cannot read properties of undefined (reading 'x')" in proj4js). Its
+  points lie outside NGI's grid, where proj4js returns nothing. Fixed by the fallback above, with a red test first.
+
+**Open:**
+- **The About page** with the grid's credit and the third-party licences, with the legal pages.
+- **The deployment's image** must run the core's `generate` before its Angular build (deployment, Stage 1, below).
+- **On touch,** the readout follows a finger only while it pans; the loupe (D5) comes with touch navigation.
+
 
 
 

@@ -201,6 +201,8 @@ async function open(key: string, useCache: boolean): Promise<void> {
     {
       type: 'opened',
       name: index.name,
+      // A drawing without a CRS reads as Lambert 72, every new drawing's default (D6).
+      crs: index.crs || 'EPSG:31370',
       generation,
       layouts: opened,
       linetypes,

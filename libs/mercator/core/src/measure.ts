@@ -119,7 +119,7 @@ export type ReadoutAngleUnit = Exclude<AngleUnit, 'rad'> | 'dms';
  * decimals, DMS seconds to 1), each value with its unit.
  */
 export function measureReadout(result: MeasureResult, angleUnit: ReadoutAngleUnit = 'gon'): ReadoutRow[] {
-  const metres = (value: number) => `${fixed(value, 3)} m`;
+  const metres = (value: number) => `${formatFixed(value, 3)} m`;
   const angle = (radians: number) => formatAngle(radians, angleUnit, angleUnit === 'dms' ? 1 : 4);
   switch (result.kind) {
     case 'distance':
@@ -132,7 +132,7 @@ export function measureReadout(result: MeasureResult, angleUnit: ReadoutAngleUni
       ];
     case 'area':
       return [
-        { label: 'area', value: `${fixed(result.area, 2)} m²` },
+        { label: 'area', value: `${formatFixed(result.area, 2)} m²` },
         { label: 'perimeter', value: metres(result.perimeter) },
       ];
     case 'angle':
@@ -146,7 +146,7 @@ export function measureReadout(result: MeasureResult, angleUnit: ReadoutAngleUni
 }
 
 /** A number to `decimals`, never as a negative zero. */
-function fixed(value: number, decimals: number): string {
+export function formatFixed(value: number, decimals: number): string {
   const text = value.toFixed(decimals);
   return /^-0\.?0*$/.test(text) ? text.slice(1) : text;
 }

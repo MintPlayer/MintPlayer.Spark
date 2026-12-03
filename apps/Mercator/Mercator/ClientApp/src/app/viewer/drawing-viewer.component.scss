@@ -88,6 +88,71 @@ canvas.measuring {
   font-variant-numeric: tabular-nums;
 }
 
+/*
+ * The canvas's bottom edge: the layouts' tabs (§5.23) on the left, the coordinates (§5.25) on the right. On a narrow
+ * screen the coordinates wrap onto a line above the tabs. Only the two take the pointer, not the gap between them.
+ */
+.bottom-bar {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  display: flex;
+  flex-wrap: wrap-reverse;
+  /* wrap-reverse turns the cross axis over: its start is the bottom edge. */
+  align-items: flex-start;
+  justify-content: space-between;
+  pointer-events: none;
+
+  > * {
+    pointer-events: auto;
+  }
+}
+
+.coordinate-strip {
+  margin-left: auto;
+  max-width: 100%;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem 0.75rem;
+  align-items: center;
+  justify-content: flex-end;
+  padding: 0.25rem 0.5rem;
+  font-size: 0.8125rem;
+  color: #eee;
+  background: rgb(0 0 0 / 0.6);
+}
+
+.crs {
+  font-weight: 600;
+}
+
+.unverified,
+.credit {
+  opacity: 0.75;
+  font-size: 0.75rem;
+}
+
+.credit {
+  color: inherit;
+}
+
+.coordinate {
+  min-width: 13ch;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+.axis {
+  margin-right: 0.375rem;
+  opacity: 0.75;
+}
+
+.approximate {
+  cursor: help;
+  color: #fc6;
+}
+
 /* The zoom window while it is dragged (§5.22). */
 .zoom-window {
   position: absolute;
@@ -110,11 +175,8 @@ canvas.measuring {
   background: rgb(0 0 0 / 0.6);
 }
 
-/* The layouts' tabs (§5.23), over the canvas's bottom edge. */
+/* The layouts' tabs (§5.23), in the bottom bar. */
 .layout-tabs {
-  position: absolute;
-  left: 0;
-  bottom: 0;
   max-width: 100%;
   font-size: 0.875rem;
   background: rgb(0 0 0 / 0.6);

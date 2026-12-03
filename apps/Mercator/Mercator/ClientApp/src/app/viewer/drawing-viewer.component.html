@@ -107,22 +107,67 @@
     </bs-card-body>
   </bs-card>
 }
-@if (state() === 'ready' && layouts().length > 1) {
-  <!-- The layouts' tabs (§5.23), at the bottom as AutoCAD has them: model space, then the paper layouts. -->
-  <bs-tab-control
-    class="layout-tabs"
-    data-bs-theme="dark"
-    tabsPosition="bottom"
-    [border]="false"
-    [activeTab]="layouts()[activeLayout()].owner"
-    (activeTabChange)="openLayout($event)"
-    data-viewer-layouts
-  >
-    @for (layout of layouts(); track layout.owner) {
-      <bs-tab-page [tabId]="layout.owner" [attr.data-layout]="layout.owner">
-        <ng-container *bsTabPageHeader>{{ layout.model ? ('app.modelSpace' | t) : layout.name }}</ng-container>
-      </bs-tab-page>
+@if (state() === 'ready') {
+  <!-- The canvas's bottom edge: the layouts' tabs on the left, the coordinates on the right, wrapped above on a narrow screen. -->
+  <div class="bottom-bar">
+    @if (layouts().length > 1) {
+      <!-- The layouts' tabs (§5.23), at the bottom as AutoCAD has them: model space, then the paper layouts. -->
+      <bs-tab-control
+        class="layout-tabs"
+        data-bs-theme="dark"
+        tabsPosition="bottom"
+        [border]="false"
+        [activeTab]="layouts()[activeLayout()].owner"
+        (activeTabChange)="openLayout($event)"
+        data-viewer-layouts
+      >
+        @for (layout of layouts(); track layout.owner) {
+          <bs-tab-page [tabId]="layout.owner" [attr.data-layout]="layout.owner">
+            <ng-container *bsTabPageHeader>{{ layout.model ? ('app.modelSpace' | t) : layout.name }}</ng-container>
+          </bs-tab-page>
+        }
+      </bs-tab-control>
     }
-  </bs-tab-control>
+    <!-- The CRS and the cursor's coordinates (§5.25, D20): in the drawing's CRS, then in a second one. -->
+    <div class="coordinate-strip" data-viewer-coordinates>
+      @if (inPaper()) {
+        <span class="crs" data-viewer-crs="paper">{{ 'app.paperSpace' | t }}</span>
+      } @else {
+        <span class="crs" [title]="crs()" [attr.data-viewer-crs]="crs()">
+          {{ crsName() }}
+          @if (!crsKnown()) {
+            <span class="unverified">({{ 'app.crsUnverified' | t }})</span>
+          }
+        </span>
+      }
+      @if (coordinates(); as at) {
+        @for (row of at.own; track row.label) {
+          <span class="coordinate" [attr.data-coordinate]="row.label"><span class="axis">{{ row.label }}</span>{{ row.value }}</span>
+        }
+      }
+      @if (!inPaper() && secondChoices().length > 0) {
+        <button type="button" [color]="colors.secondary" [title]="'app.secondCrs' | t" data-viewer-second-crs>
+          {{ secondName() ?? ('app.secondCrsNone' | t) }}
+          <bs-dropdown-menu *bsDropdown (itemSelect)="setSecondCrs($event.value)">
+            @for (choice of secondChoices(); track choice.code) {
+              <bs-dropdown-item [value]="choice.code" [attr.data-second-crs]="choice.code">{{ choice.name }}</bs-dropdown-item>
+            }
+            <bs-dropdown-item value="" data-second-crs="none">{{ 'app.secondCrsNone' | t }}</bs-dropdown-item>
+          </bs-dropdown-menu>
+        </button>
+        @if (coordinates()?.second; as second) {
+          @if (second.approximate) {
+            <span class="approximate" [title]="'app.coordinateApproximate' | t" data-viewer-approximate>≈</span>
+          }
+          @for (row of second.rows; track row.label) {
+            <span class="coordinate" [attr.data-second-coordinate]="row.label"><span class="axis">{{ row.label }}</span>{{ row.value }}</span>
+          }
+        }
+        @if (gridCredited()) {
+          <a class="credit" [href]="gridLicence" target="_blank" rel="noopener" title="CC BY 4.0" data-viewer-grid-credit>{{ 'app.gridCredit' | t }}</a>
+        }
+      }
+    </div>
+  </div>
 }
 <app-layers-panel [(open)]="layersOpen" [layers]="layers()" (changed)="setLayer($event.index, $event.change)" />
