@@ -41,7 +41,7 @@ function attach(options: GestureOptions = {}) {
   const fire = (type: string, pointerId: number, clientX: number, clientY: number, pointerType = 'mouse') => {
     for (const listener of listeners.get(type) ?? []) listener({ pointerId, pointerType, clientX, clientY });
   };
-  return { view: () => view, picks, hovers, aims, fire, detach, count };
+  return { view: () => view, picks, hovers, aims, fire, detach, count, listeners };
 }
 
 describe('the view gestures (PRD §5.24, §5.29)', () => {
@@ -172,6 +172,25 @@ describe('the view gestures (PRD §5.24, §5.29)', () => {
     g.fire('pointerup', 1, 66, 70);
     expect(g.picks).toHaveLength(2);
     expect(g.view()).toEqual({ x: 997, y: 2000, pixel: 0.5 });
+  });
+
+  it('keeps the browser\'s menu from a finger held on the canvas, not from a mouse\'s right click', () => {
+    const g = attach();
+    const menu = () => {
+      const event = { preventDefault: vi.fn() };
+      for (const listener of g.listeners.get('contextmenu') ?? []) listener(event as never);
+      return event.preventDefault;
+    };
+    g.fire('pointerdown', 1, 60, 70, 'touch');
+    vi.advanceTimersByTime(HOLD_MS);
+    expect(menu()).toHaveBeenCalled();
+    g.fire('pointerup', 1, 60, 70, 'touch');
+
+    g.fire('pointerdown', 1, 60, 70);
+    expect(menu()).not.toHaveBeenCalled();
+    g.fire('pointerup', 1, 60, 70);
+    g.detach();
+    expect(g.count()).toBe(0);
   });
 
   it('without an aim callback, a held finger is a press like any other', () => {

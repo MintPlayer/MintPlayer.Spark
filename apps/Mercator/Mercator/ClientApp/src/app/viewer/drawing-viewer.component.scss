@@ -11,6 +11,10 @@ canvas {
   height: 100%;
   display: block;
   touch-action: none;
+  /* A held finger aims (§5.29): no text selection and no iOS callout over the drawing. */
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
 }
 
 canvas.windowing,
@@ -183,6 +187,8 @@ canvas.loupe {
   left: 0;
   max-width: 100%;
   display: flex;
+  /* A phone's width does not hold the whole bar: it wraps, rather than squeezing the drawing's name to nothing (§5.30). */
+  flex-wrap: wrap;
   gap: 0.5rem;
   align-items: center;
   padding: 0.5rem;

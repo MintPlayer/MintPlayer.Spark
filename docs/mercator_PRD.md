@@ -3927,14 +3927,112 @@ the change in their distance, so a parallel move changed nothing: the view was s
   - **A mouse held 1 s** is a click. A finger that drifts 8 pixels still taps, and a mouse that moves 6 pixels pans 3
     units.
   - **The loupe's place:** above the finger and inside the canvas, and beside it, on the side with room, near the top.
-- The render library type-checks. The viewer compiles in the dev server, with only ng-spark's existing NG8102 warning.
+- The render library type-checks.
+- ~~The viewer compiles in the dev server, with only ng-spark's existing NG8102 warning.~~ **Wrong:** the dev server's
+  hot update of the component reported no error, but the production build did (found by the E2E host, §5.30). The
+  template reference `#loupe` hid the component's `loupe` signal, so `loupe()` called the canvas element. Renamed to
+  `#loupeCanvas`. A template's type check needs the production build, or a full rebuild, not a hot update.
 
 **Open:**
 - **On a real phone and tablet** (the owner): the hold's 500 ms and 10 pixels, the loupe's copy of the WebGL canvas,
-  and its place under a thumb. The Playwright server is disconnected, so the loupe is not seen in a browser yet: its
-  copy relies on drawing in the frame that rendered, which no test here covers.
+  and its place under a thumb. ~~The Playwright server is disconnected, so the loupe is not seen in a browser yet: its
+  copy relies on drawing in the frame that rendered, which no test here covers.~~ The E2E host (§5.30) now holds a
+  finger in headless Chromium at a tablet's and a phone's size: the loupe shows, with the line under the finger in it.
 - **S5 (Stage 2)** decides drafting on touch: whether the aim moves the point under the finger or offsets it, as
   drafting apps do.
+
+### 5.30 The E2E host: desktop, tablet and phone (Stage 1, built 2026-12-03)
+
+Stage 1 asks for an E2E host for Mercator at a desktop's, a tablet's and a phone's size (§6).
+
+**What exists:**
+- `MercatorTestHost` (`tests/MintPlayer.Spark.E2E.Tests/_Infrastructure`) is a `SparkAppTestHost`, as HR's and
+  MintPlayer's are.
+  - The bundle's sources are ng-spark and `libs/mercator`, so a change to either rebuilds it.
+  - The administrator is in Mercator's `Administrator` group.
+  - Both public base URLs are the host's own, and the passkey domain is `localhost`.
+  - Mail goes to the pickup folder.
+- `MercatorE2ECollection` holds one host and one headless Chromium for the class. Playwright 1.64's Chromium runs
+  WebGL2 in software (SwiftShader), so the viewer draws headless.
+- **Registered with Nx and the local sweep:**
+  - the E2E project's `implicitDependencies` has `Mercator`;
+  - its test inputs have `@spark-apps/mercator` and the five `@mintplayer/mercator-*` libraries;
+  - `tools/test-local.mjs` has it in `E2E_APPS` and `E2E_CLIENT_APPS`.
+
+**Decided (mine; the owner is away and asked me to go on):**
+- **Three screens, one test:**
+  - desktop: 1280 × 800 at 1×, with a mouse;
+  - tablet: 820 × 1180 at 2×, touch;
+  - phone: 390 × 844 at 3×, touch.
+
+  The same steps run at each size: upload from the list, open, fit, then measure at the snaps.
+- **Each test signs up a user of its own,** so the list starts empty and no test depends on another.
+- **The drawing arrives the way a user's does:** the list's Upload action, from the action bar, or from its "More" menu
+  where the bar collapses on a phone. The file is `line.dxf` from `conformance/s4-samples.zip`, which is synthetic.
+- **What each screen checks:**
+  - nothing scrolls sideways, and every control of the toolbar is on screen;
+  - the canvas is as wide as the screen;
+  - zoom extents fits the drawing.
+- **The points are computed, not read from the page.** They come from the drawing's box and `FIT_MARGIN`, so the test
+  also checks the fit.
+  - `line.dxf` holds three parallel lines, each 10 by 5 units and 10 apart (from y = 168000, 168010 and 168020), a box
+    of 10 by 25.
+  - The test measures the middle line, from its start to its midpoint (the canvas's centre): 5.590 m.
+  - The bottom line's start lies under the bottom bar on some screens.
+- **A mouse hovers until the snap's marker shows, then clicks.**
+- **A finger is held.**
+  - The touch comes from CDP's `Input.dispatchTouchEvent`: Playwright's touchscreen only taps.
+  - The test waits for the loupe and the marker, and for the coordinates on the first aim.
+  - It also waits for the loupe to show the line: more than 20 blue pixels (true colour 0x0A7898) in its copy of the
+    WebGL canvas.
+  - Lifting the finger places the point and hides the loupe.
+- **The report, end to end (§5.28):**
+  - no file can be chosen before the consent is given;
+  - the note and the file are sent, and the thanks shows;
+  - the administrator's list has the download link, and its GET returns the same bytes;
+  - the reporter's GET of the same link returns 404.
+- **A finger held on the canvas opens no browser menu and selects nothing.** A long press is a `contextmenu` in
+  Chromium on Android.
+  - The gestures prevent `contextmenu` while a touch press is down; a mouse's right click is left alone.
+  - The canvas is `user-select: none` and `-webkit-touch-callout: none`.
+  - Red first: `gestures.test.ts`'s new test failed before the listener existed.
+- **An aim shows the snap's marker where it starts,** without waiting for the finger to move. The viewer runs the tool's
+  hover at the aim's first point.
+
+**Defects the host found** (each failed the E2E tests first, then was fixed):
+- **The production build failed.** In §5.29 the template reference `#loupe` hid the component's `loupe` signal (TS2349).
+  The dev server's hot update had not reported it. Renamed to `#loupeCanvas`.
+- **No message of the server reached the user.** Mercator's shell had no `<spark-notification-bell>`, the only place
+  Spark shows a `Notify`.
+  - The report's thanks and the quota's notification (D26) went into `SparkSessionNotifications` and were shown
+    nowhere.
+    Only a console warning in dev mode said so.
+  - The bell is now in the shell's end slot, between the language selector and the account, as in Fleet and
+    CodeCoverage.
+- **The administrator's report list never opened** ("This list is not available.").
+  - The menu item routes by the alias `file-reports`, but `GetImportReports` declared none, so its alias was the
+    derived `importreports`.
+  - Fixed by declaring `"alias": "file-reports"` on the query (`docs/guide-queries-and-sorting.md`).
+  - `--spark-synchronize-model` re-stamped the hash, and `--spark-verify-model` passes.
+  - I did not run `--spark-verify-model` in §5.28. Whether its program-unit check would have caught this on CI is not
+    checked.
+- **The phone's toolbar did not wrap.** At 390 pixels the drawing's name shrank to no width at all: it was in the page,
+  but not visible. `.viewer-bar` now wraps.
+
+**The test's own mistakes, found on the way:**
+- I had taken `line.dxf` for one line. A screenshot of the synthetic drawing, and the coordinate readout under the
+  computed point (151985, 168002.5 instead of 152000, 168000), showed three.
+- `Assertions` is MintPlayer.Assertions' namespace in this project, so Playwright's is aliased `Pw`.
+
+**Checked:**
+- `MercatorViewerTests`: 4 of 4 green locally (desktop, tablet, phone and the report), 19 s once the bundle was built.
+  A run that builds the bundle took 4 min 15 s.
+- `gestures.test.ts`: 12 of 12 green.
+- `--spark-verify-model`: in sync.
+
+**Open:**
+- **CI:** the class runs on Linux in the last E2E shard until `tools/test-shard-weights.json` is regenerated from a run
+  that has it. It has not run on CI yet.
 
 ## 6. Scope by stage
 

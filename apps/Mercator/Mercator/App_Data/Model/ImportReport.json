@@ -117,6 +117,7 @@
       "id": "018766fc-a31e-4d3f-a947-d682cd247ed8",
       "name": "GetImportReports",
       "source": "Database.ImportReports",
+      "alias": "file-reports",
       "sortColumns": [
         {
           "property": "ReportedAtUtc",

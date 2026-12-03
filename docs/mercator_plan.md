@@ -1021,11 +1021,26 @@ on master: #730 (Stage 0), then #732 (Stage 1); a later stage joins it on top (P
   - Built in the render library, framework-free, so SC can take it over. **Owner: confirm, or move it into SC first.**
   - Tests: `gestures.test.ts` 11, red first (8 failed on the old code).
   - Open: a real phone and tablet; the loupe in a browser.
+- ~~**NEXT:**~~
+  - ~~Me: the E2E host;~~ (done, below) deployment.
+- **2026-12-03, the E2E host (PRD §5.30):** `MercatorTestHost` and `MercatorViewerTests`, in headless Chromium.
+  - At desktop (1280 × 800, mouse), tablet (820 × 1180, touch) and phone (390 × 844, touch): upload from the list,
+    open, fit the screen, then measure 5.590 m between two snaps. On touch it uses the long press, the loupe and the
+    coordinates.
+  - The report end to end: consent first, the thanks, the administrator's download, and 404 for the reporter.
+  - **Four defects found, each red first:**
+    - §5.29's production build failed (`#loupe` hid the `loupe` signal);
+    - Mercator had no notification bell, so no `Notify` was ever seen;
+    - the administrator's report list never opened (the query had no `file-reports` alias);
+    - the phone's toolbar did not wrap.
+  - Also: a finger held on the canvas no longer opens the browser's menu or selects text (red first in
+    `gestures.test.ts`, now 12).
+  - Tests: 4 of 4 E2E green locally; not yet run on CI.
 - **NEXT:**
-  - Me: the E2E host; deployment.
+  - Me: deployment.
   - The browser checks still open: Cancel mid-import, the caches emptied on an account change, the legal pages,
-    "Delete account", the report's dialog and administrator page, and the loupe (the Playwright server is
-    disconnected).
+    "Delete account". The report's dialog and administrator page, and the loupe, are now covered by the E2E host
+    (§5.30).
   - The owner:
     - review the legal texts and set `Spark:Legal` on the server;
     - S13 and S14 on a phone, and the touch gestures on a phone and a tablet;
@@ -1418,11 +1433,13 @@ on master: #730 (Stage 0), then #732 (Stage 1); a later stage joins it on top (P
       2026-12-03). Generic parts: the file-task dialog's `consent` and `note`, and the core `download-link` renderer
       (ng-spark).
   - [ ] Checked in the browser: the dialog, a real DWG sent from the list and the viewer, the administrator's page
-    (the Playwright server is disconnected).
+    (the Playwright server is disconnected). The dialog and the administrator's page are covered by the E2E host
+    (§5.30) with a synthetic DXF; a real DWG from the viewer is not.
 - [x] Touch navigation and the loupe (D5; PRD §5.29, 2026-12-03): two fingers pan and zoom, a held finger aims with
       the loupe, one pointer path in `libs/mercator/render` (SC takes it over; owner to confirm).
   - [ ] Checked on a real phone and tablet, and the loupe seen in a browser.
-- [ ] E2E host for Mercator with desktop, tablet and phone viewports.
+- [x] E2E host for Mercator with desktop, tablet and phone viewports (PRD §5.30, 2026-12-03).
+  - [ ] Green on CI (Linux, the last E2E shard until the shard weights are regenerated).
 - [ ] Deployment (D26): Dockerfile, compose, workflows, certificate; CLAUDE.md entry for production.
 
 ## Stage 2: 2D drafting (PR 3)

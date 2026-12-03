@@ -299,7 +299,8 @@ export class DrawingViewerComponent {
   private aimCss: [number, number] | null = null;
   /** The loupe's top left in CSS pixels while a finger aims, or null. */
   protected readonly loupe = signal<{ left: number; top: number } | null>(null);
-  private readonly loupeCanvas = viewChild<ElementRef<HTMLCanvasElement>>('loupe');
+  // Not `#loupe`: a template reference hides the component's `loupe` signal in the template.
+  private readonly loupeCanvas = viewChild<ElementRef<HTMLCanvasElement>>('loupeCanvas');
   private measureKeys?: (e: KeyboardEvent) => void;
   private measureHandle = 0;
   /** The page's time on what the worker sent, since `takeBusyMs` last read it: between frames, it lengthens one. */
@@ -659,6 +660,11 @@ export class DrawingViewerComponent {
         if (point !== null) {
           this.coordinateCss = point.css;
           this.scheduleCoordinates();
+          // The aim starts without a move: the tool's cursor, its snap and its band are at the finger from the start.
+          if (this.tool) {
+            this.hoverCss = point.css;
+            this.scheduleMeasure();
+          }
         }
         this.schedule();
       },

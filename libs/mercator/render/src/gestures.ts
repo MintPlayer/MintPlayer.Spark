@@ -31,8 +31,10 @@ export interface GestureCanvas {
   setPointerCapture(pointerId: number): void;
   addEventListener(type: 'wheel', listener: (e: WheelLike) => void, options?: { passive: boolean }): void;
   addEventListener(type: 'pointerdown' | 'pointermove' | 'pointerup' | 'pointercancel' | 'pointerleave', listener: (e: PointerLike) => void): void;
+  addEventListener(type: 'contextmenu', listener: (e: { preventDefault(): void }) => void): void;
   removeEventListener(type: 'wheel', listener: (e: WheelLike) => void): void;
   removeEventListener(type: 'pointerdown' | 'pointermove' | 'pointerup' | 'pointercancel' | 'pointerleave', listener: (e: PointerLike) => void): void;
+  removeEventListener(type: 'contextmenu', listener: (e: { preventDefault(): void }) => void): void;
 }
 
 /** A canvas's size in device pixels: what turns its CSS pixels into the drawing's coordinates. */
@@ -228,12 +230,18 @@ export function attachViewGestures(canvas: GestureCanvas, holder: ViewHolder, ch
     regroup();
   };
   const leave = (): void => options.hover?.(null);
+  // A finger held down opens the browser's menu on a phone, which cancels the touch: never on the canvas. A mouse's
+  // right click keeps its menu.
+  const menu = (e: { preventDefault(): void }): void => {
+    if ([...presses.values()].some((press) => press.touch)) e.preventDefault();
+  };
   canvas.addEventListener('wheel', wheel, { passive: false });
   canvas.addEventListener('pointerdown', down);
   canvas.addEventListener('pointermove', move);
   canvas.addEventListener('pointerup', up);
   canvas.addEventListener('pointercancel', cancel);
   canvas.addEventListener('pointerleave', leave);
+  canvas.addEventListener('contextmenu', menu);
   return () => {
     cancelHold();
     endAim();
@@ -243,6 +251,7 @@ export function attachViewGestures(canvas: GestureCanvas, holder: ViewHolder, ch
     canvas.removeEventListener('pointerup', up);
     canvas.removeEventListener('pointercancel', cancel);
     canvas.removeEventListener('pointerleave', leave);
+    canvas.removeEventListener('contextmenu', menu);
   };
 }
 
