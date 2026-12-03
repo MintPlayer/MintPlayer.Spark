@@ -6,6 +6,7 @@ import { provideSpark } from '@mintplayer/ng-spark';
 import { withLanguageUrls, withSparkLanguage, withSparkTimezone } from '@mintplayer/ng-spark/services';
 import { withAuth, withSparkAuth } from '@mintplayer/ng-spark/auth';
 import { withClientOperations } from '@mintplayer/ng-spark/client-operations';
+import { withServiceWorker } from '@mintplayer/ng-spark/pwa';
 
 import { routes } from './app.routes';
 
@@ -18,6 +19,9 @@ export const appConfig: ApplicationConfig = {
     provideAnimations(),
     provideSpark(
       withLanguageUrls(),
+      // Every Spark app ships the worker (#464, tools/verify-ngsw-config.test.mjs). It caches the app's own files only:
+      // with no data groups, drawings and every /spark call still go to the network, so the app stays online only (D5).
+      withServiceWorker(),
       // Own accounts plus the external logins (D15).
       withAuth(),
       withClientOperations(),
