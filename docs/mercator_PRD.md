@@ -4069,6 +4069,10 @@ CI with the rest.
   - No cause is located yet, so the test now reports what the page was doing on such a timeout: Playwright's URL,
     `document.readyState`, the `<h1>`, whether a worker controls the page, unfinished resources, and the host's log.
     The next CI run names the cause.
+  - **The next run (47050728064, `5c96711cb`) was green, this test included.** The timeout did not recur, so its
+    cause is still not located. It is not counted as load or flakiness (CLAUDE.md).
+  - The diagnostics stay. If it recurs, the failure message names what the page was doing; read it before changing
+    the test.
 
 ### 5.31 Deployment: mercator.mintplayer.com (Stage 1, built 2026-12-03)
 

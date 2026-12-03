@@ -1071,6 +1071,9 @@ on master: #730 (Stage 0), then #732 (Stage 1); a later stage joins it on top (P
   - Every absence is a point load after an existence control.
   - The page helpers moved into `MercatorBrowserTest`.
   - 8 of 8 green locally.
+  - On CI the legal-pages test once timed out waiting for `/privacy` to load (run 47048741810). It now reports the
+    page's state on a timeout. The next run was all green (47050728064), and the cause is still not located (PRD
+    §5.30).
   - The progress-reporting item is ticked: the drawing list's upload shows the phases through
     `SparkFileTaskDialogService`.
 - **NEXT:**
