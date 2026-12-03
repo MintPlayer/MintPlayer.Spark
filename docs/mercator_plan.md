@@ -1065,12 +1065,20 @@ on master: #730 (Stage 0), then #732 (Stage 1); a later stage joins it on top (P
   - Nothing ran on the VPS: the owner's six steps (DNS, database, certificate, `.env`, merge, package visibility) are in
     the PRD.
   - **Owner, open:** a cap on the total disk before sign-up is opened widely (500 MB per account, on a shared disk).
+- **2026-12-03, the open browser checks as E2E tests (PRD §5.30):**
+  - `MercatorAccountTests` covers four checks: an upload cancelled mid-import leaves no drawing; the caches are emptied
+    on sign-out; the legal pages and footer; "Delete account" deletes the drawings.
+  - Every absence is a point load after an existence control.
+  - The page helpers moved into `MercatorBrowserTest`.
+  - 8 of 8 green locally.
+  - The progress-reporting item is ticked: the drawing list's upload shows the phases through
+    `SparkFileTaskDialogService`.
 - **NEXT:**
   - Stage 1's checklist is complete except the owner's checks and server steps. Next is Stage 2 (2D drafting), which
     starts with S5, the touch CAD prototype. The owner decides on S5.
-  - The browser checks still open: Cancel mid-import, the caches emptied on an account change, the legal pages,
-    "Delete account". The report's dialog and administrator page, and the loupe, are now covered by the E2E host
-    (§5.30).
+  - ~~The browser checks still open: Cancel mid-import, the caches emptied on an account change, the legal pages,
+    "Delete account".~~ All four are E2E tests now (`MercatorAccountTests`, PRD §5.30). So are the report's dialog and
+    administrator page, and the loupe.
   - The owner:
     - review the legal texts and set `Spark:Legal` on the server;
     - S13 and S14 on a phone, and the touch gestures on a phone and a tablet;
@@ -1304,11 +1312,11 @@ on master: #730 (Stage 0), then #732 (Stage 1); a later stage joins it on top (P
           or throttled batch (`Retry-After`), progress in acknowledged bytes and parts, abort; specs (33 green);
     - [x] found along the way: the file field's upload bar never moves under Angular 22's Fetch backend (no upload
           progress). It shows an indeterminate bar until a first progress event;
-  - [ ] **Progress reporting (D34):** a progress model and a component of phases in `@mintplayer/ng-spark/files`. The
+  - [x] **Progress reporting (D34):** a progress model and a component of phases in `@mintplayer/ng-spark/files`. The
         import worker reports reading and the cells; the upload reports bytes acknowledged; then the commit. Shown on the
-        import bench now, and in the drawing list's upload (below). Done but the drawing list: the model, the component,
-        the worker's phases and the bench. A DXF's two passes each count its bytes; a DWG is read by pages on demand, so
-        a position says little, and its reading counts entities on an indeterminate bar (log 2026-12-02);
+        import bench, and in the drawing list's upload through `SparkFileTaskDialogService`'s dialog (§5.26). A DXF's
+        two passes each count its bytes; a DWG is read by pages on demand, so a position says little, and its reading
+        counts entities on an indeterminate bar (log 2026-12-02). The labels are translated (2026-12-03);
   - [x] the server: cells as gzip'd attachments, the index, saves by cell, and Mercator's import handler on the upload
         sessions (a part is a cell or a head chunk; the commit swaps the generation). The caps on a drawing and their
         code went: the record quota, the import cap, the chunk cap, the one-`PUT` replace, the import worker that fed it,
@@ -1447,8 +1455,8 @@ on master: #730 (Stage 0), then #732 (Stage 1); a later stage joins it on top (P
   - [x] The import's phase labels translated (the `app.import*` keys, en/fr/nl; 2026-12-03).
   - [x] Checked in the browser: open from the list, upload a synthetic DXF with its progress, the quota's notice with
     New and Upload withheld. It found the upload refused at the quota (fixed).
-  - [ ] Checked in the browser: Cancel mid-import, and the caches emptied on an account change (the specs cover both;
-    the Playwright server disconnected).
+  - [x] Checked in the browser: Cancel mid-import, and the caches emptied on an account change. Done as E2E tests
+    (`MercatorAccountTests`, PRD §5.30), because the Playwright server stayed disconnected.
   - [ ] Lenient reading of R13+ entities without subclass markers (as ezdxf does)? Seen only in my malformed synthetic
     file.
 - [x] ~~S3 carry-over: the load time from IndexedDB (target under 5 s on desktop), and a 1M-entity replace through the
@@ -1456,8 +1464,8 @@ on master: #730 (Stage 0), then #732 (Stage 1); a later stage joins it on top (P
 - [x] Privacy policy, terms with a liability disclaimer, deletion of an account with its drawings (D26; PRD §5.27,
       2026-12-03), with the About page (D20). Generic part: `MintPlayer.Spark.Legal` in Spark's core.
   - [ ] The owner reviews the texts (en, fr, nl) and sets `Spark:Legal` on the server.
-  - [ ] Checked in the browser: the pages, the footer, and "Delete account" with drawings (the Playwright server is
-    disconnected).
+  - [x] Checked in the browser: the pages, the footer, and "Delete account" with drawings, as E2E tests
+    (`MercatorAccountTests`, PRD §5.30).
   - [ ] SeoTester onto `MintPlayer.Spark.Legal` (production; a later step).
 - [x] Opt-in "this file didn't open right" report: consent, deleted after 30 days, admin only (Q13; PRD §5.28,
       2026-12-03). Generic parts: the file-task dialog's `consent` and `note`, and the core `download-link` renderer
@@ -1470,7 +1478,8 @@ on master: #730 (Stage 0), then #732 (Stage 1); a later stage joins it on top (P
   - [ ] Checked on a real phone and tablet, and the loupe seen in a browser.
 - [x] E2E host for Mercator with desktop, tablet and phone viewports (PRD §5.30, 2026-12-03).
   - [x] Green on CI (Linux, shard 2 of 2; run 47041542557, 2026-12-03).
-  - [ ] The whole pull-request run green: five other defects found on that run and fixed (PRD §5.31).
+  - [x] The whole pull-request run green: seven defects found over two runs and fixed (PRD §5.31). Green on run
+        47046455033 (`b5284682e`), with all five image checks.
 - [x] Deployment (D26): Dockerfile, compose, workflows, certificate; CLAUDE.md entry for production (PRD §5.31,
       2026-12-03).
   - [x] The image built by `mercator-image-check` (failed on the first push: the Polyglot restore; green after the

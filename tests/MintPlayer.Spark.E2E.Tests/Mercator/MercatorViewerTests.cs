@@ -13,32 +13,9 @@ namespace MintPlayer.Spark.E2E.Tests.Mercator;
 /// that did not open right (§5.28).
 /// </summary>
 [Collection(MercatorE2ECollection.Name)]
-public class MercatorViewerTests : IAsyncLifetime
+public class MercatorViewerTests : MercatorBrowserTest
 {
-    // The import, the upload and the first frame run in the browser, WebGL in software.
-    private const int Timeout = 60_000;
-
-    /// <summary>A screen to test at: its size in CSS pixels, its pixel ratio, and whether it is touched.</summary>
-    public sealed record Device(int Width, int Height, float Scale, bool Touch);
-
-    private static readonly Dictionary<string, Device> Devices = new()
-    {
-        ["desktop"] = new(1280, 800, 1, Touch: false),
-        ["tablet"] = new(820, 1180, 2, Touch: true),
-        ["phone"] = new(390, 844, 3, Touch: true),
-    };
-
-    private readonly MercatorE2ECollectionFixture _fixture;
-    private readonly List<IBrowserContext> _contexts = [];
-
-    public MercatorViewerTests(MercatorE2ECollectionFixture fixture) => _fixture = fixture;
-
-    public Task InitializeAsync() => Task.CompletedTask;
-
-    public async Task DisposeAsync()
-    {
-        foreach (var context in _contexts) await context.CloseAsync();
-    }
+    public MercatorViewerTests(MercatorE2ECollectionFixture fixture) : base(fixture) { }
 
     [Theory]
     [InlineData("desktop")]
@@ -107,7 +84,7 @@ public class MercatorViewerTests : IAsyncLifetime
         await Pw.Expect(page.GetByText("Thank you: the file was sent.").First).ToBeVisibleAsync(new() { Timeout = Timeout });
 
         var admin = await NewPageAsync(device);
-        await BrowserSignIn.SignInAsync(admin, _fixture.Host.AppUrl, _fixture.Host.AdminEmailAddress, _fixture.Host.AdminPass);
+        await BrowserSignIn.SignInAsync(admin, Fixture.Host.AppUrl, Fixture.Host.AdminEmailAddress, Fixture.Host.AdminPass);
         await admin.GotoAsync("/query/file-reports");
         var link = admin.Locator("a[data-spark-download-link]").First;
         await Pw.Expect(link).ToBeVisibleAsync(new() { Timeout = Timeout });
@@ -117,53 +94,6 @@ public class MercatorViewerTests : IAsyncLifetime
         download.Status.Should().Be(200, "the administrator downloads the file");
         (await download.BodyAsync()).Should().Equal(MercatorTestHost.LineDrawing());
         (await page.APIRequest.GetAsync(href)).Status.Should().Be(404, "the reporter does not download it back");
-    }
-
-    private static FilePayload LineFile() => new()
-    {
-        Name = "line.dxf",
-        MimeType = "application/dxf",
-        Buffer = MercatorTestHost.LineDrawing(),
-    };
-
-    private async Task<IPage> NewPageAsync(Device device)
-    {
-        var context = await _fixture.Browser.NewContextAsync(new BrowserNewContextOptions
-        {
-            IgnoreHTTPSErrors = true,
-            BaseURL = _fixture.Host.AppUrl,
-            ViewportSize = new ViewportSize
-            {
-                Width = device.Width,
-                Height = device.Height,
-            },
-            DeviceScaleFactor = device.Scale,
-            HasTouch = device.Touch,
-            IsMobile = device.Touch,
-        });
-        _contexts.Add(context);
-        return await context.NewPageAsync();
-    }
-
-    /// <summary>A page signed in as a new user of its own, so each test starts with an empty list.</summary>
-    private async Task<IPage> SignedInPageAsync(Device device, string name)
-    {
-        var email = $"{name}-{Guid.NewGuid():N}@e2e.local";
-        var password = $"Aa1!{Guid.NewGuid():N}";
-        await _fixture.Host.SeedUserAsync(email, password, groupName: null);
-        var page = await NewPageAsync(device);
-        await BrowserSignIn.SignInAsync(page, _fixture.Host.AppUrl, email, password);
-        return page;
-    }
-
-    /// <summary>Runs a list action: from the action bar, or from its "More" menu on a narrow screen.</summary>
-    private static async Task RunActionAsync(IPage page, string action)
-    {
-        var button = page.Locator($".spark-actionbar [data-action='{action}']").Filter(new() { Visible = true });
-        var more = page.Locator(".spark-actionbar .priority-nav-more-label").Filter(new() { Visible = true });
-        await button.Or(more).First.WaitForAsync(new() { Timeout = Timeout });
-        if (!await button.First.IsVisibleAsync()) await more.First.ClickAsync();
-        await button.First.ClickAsync();
     }
 
     /// <summary>

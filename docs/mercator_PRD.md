@@ -4035,8 +4035,33 @@ Stage 1 asks for an E2E host for Mercator at a desktop's, a tablet's and a phone
 - `--spark-verify-model`: in sync.
 
 **Open:**
-- **CI:** the class runs on Linux in the last E2E shard until `tools/test-shard-weights.json` is regenerated from a run
-  that has it. It has not run on CI yet.
+- ~~**CI:** the class runs on Linux in the last E2E shard until `tools/test-shard-weights.json` is regenerated from a run
+  that has it. It has not run on CI yet.~~ Green on CI (run 47041542557, shard 2; §5.31).
+
+**The open browser checks, as E2E tests (2026-12-03, `MercatorAccountTests`).** The Playwright server of the
+session stayed disconnected, so the four checks left open by §5.26 and §5.27 became tests on the E2E host. They run on
+CI with the rest.
+- **An upload cancelled mid-import leaves no drawing.**
+  - The file is `line.dxf` with 200,000 more lines (about 25 MB, generated in the test), so the import is still
+    running when Cancel is pressed.
+  - The test takes the drawing's key from the upload's `POST /api/mercator/drawings`.
+  - It waits for an active phase in the running dialog, then presses Cancel.
+  - Once the dialog has closed, the drawing's document is gone, and the page has not navigated.
+- **The drawing caches are emptied when the account signs out.**
+  - Opening a drawing fills `mercator-view` in the private file system, recorded under the account's hash.
+  - After the auth bar's sign-out, the directory is empty and the recorded owner has changed.
+- **The legal pages are the server's, linked from the footer.**
+  - The footer links `/privacy`, `/terms` and `/about`.
+  - Each page has its title as `<h1>` and runs no script.
+  - The About page links CC BY 4.0, the credit for NGI's grid.
+- **Deleting the account deletes its drawings.** After "Delete account" (password, confirmation), the drawing's
+  document and the account's document are both gone.
+- **Every absence is a point load, after a control that the document existed.** A query over an index would pass
+  whether or not the document was deleted (`SparkAppTestHost.LoadAsync`).
+- `MercatorBrowserTest` holds the page helpers both classes use.
+- **Checked:** the Mercator E2E classes, 8 of 8 green locally (41 s once the host had built the bundle).
+- **Not red first.** These tests check behaviour that already exists and that the specs cover. Each absence is guarded
+  by its existence control instead.
 
 ### 5.31 Deployment: mercator.mintplayer.com (Stage 1, built 2026-12-03)
 
