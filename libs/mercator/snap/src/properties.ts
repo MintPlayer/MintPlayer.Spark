@@ -25,7 +25,8 @@ import {
   type Entity,
   type LineWeightType,
 } from '@mintplayer/mercator-cad';
-import { ccwSweep, polylineArea, polylineLength, toRadians, type PolylineVertex } from '@mintplayer/mercator-core';
+import { ccwSweep, GEOMETRY_TOLERANCE, polylineArea, polylineLength, toRadians, type PolylineVertex } from '@mintplayer/mercator-core';
+import { hasStaleLinks, STALE_NODES_PROPERTY } from './nodes';
 
 // The properties panel's rows, their edits, quick select's query and match properties (docs/mercator_PRD.md §5.38,
 // M6). The worker holds the entities and answers from them; the page shows the rows. Angles are radians here.
@@ -513,6 +514,7 @@ function compare(kind: PropertyKind, actual: PropertyValue, operator: QueryOpera
 export function matchesQuery(entity: Entity, query: QuickSelectQuery): boolean {
   if (query.type !== null && entity.objectName() !== query.type) return false;
   if (query.property === null) return true;
+  if (query.property === STALE_NODES_PROPERTY) return hasStaleLinks(entity, GEOMETRY_TOLERANCE);
   const def = definitionOf(entity, query.property);
   return def !== undefined && compare(def.kind, def.get(entity), query.operator, query.value);
 }

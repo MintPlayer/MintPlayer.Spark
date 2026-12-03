@@ -3,6 +3,7 @@ import { angleOf, distance, ellipseOutline, GEOMETRY_TOLERANCE, normalize, parse
 import type { GripMove } from './grips';
 import type { KernelOp } from './kernel-edits';
 import type { MeasureContext, MeasureCursor } from './measure-tool';
+import type { NodeOp } from './nodes';
 import type { OrganiseChange } from './order-groups';
 import type { PropertyChange, QuickSelectQuery } from './properties';
 import type { SelectedEntity, SelectionSet } from './selection';
@@ -141,6 +142,8 @@ export type Modification =
   | { readonly kind: 'grip'; readonly grips: readonly GripMove[]; readonly copy: boolean }
   | { readonly kind: 'properties'; readonly changes: readonly PropertyChange[] }
   | { readonly kind: 'match'; readonly source: SelectedEntity }
+  // Node commands (§5.42): which vertices share a node; no vertex moves.
+  | { readonly kind: 'node'; readonly op: NodeOp }
   | OrganiseChange;
 
 /** What a prompt asks for: the request the page shows and answers, whichever `CommandIo` method made it. */
