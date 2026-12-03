@@ -5488,6 +5488,34 @@ The open items of §5.32, §5.36 and §5.37 that Stage 2 should close, in one mi
   offsets in well under a second. The measurement goes in the tests' timings, not as a fixed bound.
 - **The cache's older cell versions** (§5.36) are dropped when a newer version of the cell is stored.
 
+**Built, M12 (2026-12-03, by a worktree agent; merged, not yet built or E2E-tested):**
+- **The box index:** `mercator-core`'s `box-index.ts` (`segmentBox`, arc-aware, and `BoxGrid`, a uniform grid, since the
+  offset's segments share one scale). The offset's self-intersection search and its keep-or-drop distance check use it
+  from 64 pieces (`boxIndexFrom`: `Infinity` forces the quadratic path, 0 the grid).
+- **The measurement** (offset of a contour, outward and inward):
+
+  | Vertices | Quadratic | Grid |
+  |---|---|---|
+  | 1,000 | 9.2 s / 0.9 s | 0.03 s / 0.01 s |
+  | 3,000 | 81 s / 8.6 s | 0.10 s / 0.03 s |
+  | 100,000 | over 3 min, unfinished | 2.5 s |
+
+  The design's "well under a second" at 10⁵ is not met. What is left is probably the segment intersections
+  themselves (not profiled): open.
+- **Select All:** `SelectionSet.all`; `ALL` at a selection prompt through `CommandHost.selectAll`; Ctrl+A with no tool
+  and no text field. The count reuses the quick-select messages.
+- **The cache:** `ByteCache.put` drops the same item's lower `~<version>` files, and an older version stored late does
+  not displace a newer one.
+- **Live rasters:** `DrawingChannels.PublishRaster` after `PutRasterAsync`; the session's `raster` message; the
+  worker's `rasterStored`, so a tab holding a raster at a lower version fetches it again.
+- **Tests:** red first: `selection` 1, `command-session-input` 1, `byte-cache` 1, and `box-index` 8 (red without the
+  grid). The grid's and the quadratic path's offsets are equal on contours of 1,000 and 400 vertices.
+- **Open:**
+  - a raster new to a tab isn't fetched from the live message;
+  - the cache's version match assumes names end in `~<version>`;
+  - the channel push has no test;
+  - the C# is not yet compiled.
+
 **Built, M10 (2026-12-03, by a worktree agent; merged, not yet compiled or tested):**
 - **`libs/editor_hosting/MintPlayer.Spark.EditorHosting`** (in `MintPlayer.Spark.slnx`, a placeholder version, a
   README):

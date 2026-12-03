@@ -1218,6 +1218,8 @@ on master: #730 (Stage 0), then #732 (Stage 1); a later stage joins it on top (P
   - the worker's two blocks of new functions (M5c/M6's and M8's) were joined by `join-worker-hunk.mjs`, keeping one
     `handleKeyOf`.
   - PRD §5.41 "Built, M8".
+- **2026-12-03, M12 merged** (`a068ba7c5`, no conflicts). PRD §5.45 "Built, M12". The offset at 10⁵ vertices
+  takes 2.5 s; the design aimed under 1 s, so it is open.
 - **2026-12-03:** M10 (snapshots, from `1219efc4b`) and M8 (draw order, groups, isolate, in its own
   `organise-commands.ts`) started as agents too, while the owner is away for an hour.
 - **NEXT:**
