@@ -66,6 +66,17 @@ describe('BoxGrid', () => {
     expect(found.sort()).toEqual([0, 2]);
   });
 
+  it('answers every query afresh: a box one query visited is visited by the next', () => {
+    // The grid marks the boxes a query has visited (a box in several cells is visited once); a mark must not outlive it.
+    const boxes: Box[] = [[0, 0, 10, 10], [2, 2, 3, 3]];
+    const grid = new BoxGrid(boxes);
+    for (let round = 0; round < 3; round++) {
+      const found: number[] = [];
+      grid.query([1, 1, 9, 9], (i) => found.push(i));
+      expect(found.sort()).toEqual([0, 1]);
+    }
+  });
+
   it('copes with no boxes', () => {
     const grid = new BoxGrid([]);
     grid.pairs(() => expect.unreachable());

@@ -374,7 +374,7 @@ function breakAt(entity: Entity, first: Vec2, second: Vec2): KernelOutcome {
   const polyline = polylineOrRefuse(entity, outcome);
   if (polyline === null) return outcome;
   const segments = segmentsOf(polyline.vertices, polyline.closed).filter((s) => segmentLength(s) > TOLERANCE);
-  const lengths = segments.map(segmentLength);
+  const lengths = segments.map((s) => segmentLength(s));
   const starts: number[] = [];
   let total = 0;
   for (const l of lengths) {

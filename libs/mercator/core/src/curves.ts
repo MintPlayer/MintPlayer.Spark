@@ -1,4 +1,4 @@
-import { add, angleOf, distance, dot, EPSILON, midpoint, normalize, normalizeAngle, perp, scale, sub, TAU, type Point, type PolylineVertex, type Vec2 } from './geometry';
+import { angleOf, distance, dot, EPSILON, normalize, normalizeAngle, perp, scale, sub, TAU, type Point, type PolylineVertex, type Vec2 } from './geometry';
 
 /**
  * The geometry kernel's tolerance, in drawing units: two points closer than this are one point, and a curve that keeps
@@ -36,11 +36,16 @@ export function arcOf(s: Segment): SegmentArc | null {
   if (Math.abs(s.bulge) < EPSILON) return null;
   const chord = distance(s.a, s.b);
   if (chord < EPSILON) return null;
-  const unit = scale(sub(s.b, s.a), 1 / chord);
+  // Written out, without the vector helpers' arrays (the hot loops call this a great deal, PRD §5.47); the operations
+  // are theirs, in their order: the unit chord, its left normal scaled, added to the midpoint.
+  const inverse = 1 / chord;
+  const ux = (s.b[0] - s.a[0]) * inverse;
+  const uy = (s.b[1] - s.a[1]) * inverse;
   // The centre lies on the chord's perpendicular bisector, left of a→b for a counter-clockwise (positive) bulge.
-  const center = add(midpoint(s.a, s.b), scale(perp(unit), ((1 - s.bulge * s.bulge) / (4 * s.bulge)) * chord));
+  const k = ((1 - s.bulge * s.bulge) / (4 * s.bulge)) * chord;
+  const center: Vec2 = [(s.a[0] + s.b[0]) / 2 + -uy * k, (s.a[1] + s.b[1]) / 2 + ux * k];
   const radius = (chord * (1 + s.bulge * s.bulge)) / (4 * Math.abs(s.bulge));
-  return { center, radius, startAngle: angleOf(sub(s.a, center)), sweep: 4 * Math.atan(s.bulge) };
+  return { center, radius, startAngle: Math.atan2(s.a[1] - center[1], s.a[0] - center[0]), sweep: 4 * Math.atan(s.bulge) };
 }
 
 /** The arc segment around `center` from `startAngle`, sweeping `sweep` (positive counter-clockwise, under a full turn). */
@@ -53,16 +58,19 @@ export function arcSegment(center: Point, radius: number, startAngle: number, sw
 }
 
 /** A segment's length, along the arc for an arc segment. */
-export function segmentLength(s: Segment): number {
-  const arc = arcOf(s);
+//
+// `arc`, where a function takes it, is the segment's own `arcOf(s)`, for a caller that has it already: the hot loops
+// (intersections, the offset) would otherwise compute one arc a dozen times. Left out, it is computed.
+
+export function segmentLength(s: Segment, arc: SegmentArc | null = arcOf(s)): number {
   return arc ? arc.radius * Math.abs(arc.sweep) : distance(s.a, s.b);
 }
 
 /** The point at parameter `t` (0 at `a`, 1 at `b`, proportional to length); a line extrapolates outside [0, 1]. */
-export function pointAt(s: Segment, t: number): Vec2 {
+export function pointAt(s: Segment, t: number, known?: SegmentArc | null): Vec2 {
   if (t === 0) return s.a;
   if (t === 1) return s.b;
-  const arc = arcOf(s);
+  const arc = known === undefined ? arcOf(s) : known;
   if (!arc) return [s.a[0] + (s.b[0] - s.a[0]) * t, s.a[1] + (s.b[1] - s.a[1]) * t];
   const angle = arc.startAngle + arc.sweep * t;
   return [arc.center[0] + arc.radius * Math.cos(angle), arc.center[1] + arc.radius * Math.sin(angle)];
@@ -95,8 +103,7 @@ export function reverseSegment(s: Segment): Segment {
  * The parameter of the point of the segment's carrier nearest `p`, unclamped: on a line's infinite line, or on an
  * arc's circle measured from `a` in the arc's direction (negative when `p` lies just before the start).
  */
-export function parameterOf(s: Segment, p: Point): number {
-  const arc = arcOf(s);
+export function parameterOf(s: Segment, p: Point, arc: SegmentArc | null = arcOf(s)): number {
   if (!arc) {
     const ab = sub(s.b, s.a);
     const l2 = dot(ab, ab);
@@ -112,10 +119,10 @@ export function parameterOf(s: Segment, p: Point): number {
 }
 
 /** The parameter in [0, 1] of the segment's point nearest `p`. */
-export function closestParameter(s: Segment, p: Point): number {
-  const t = parameterOf(s, p);
+export function closestParameter(s: Segment, p: Point, arc: SegmentArc | null = arcOf(s)): number {
+  const t = parameterOf(s, p, arc);
   if (t >= 0 && t <= 1) return t;
-  if (!arcOf(s)) return t < 0 ? 0 : 1;
+  if (!arc) return t < 0 ? 0 : 1;
   return distance(p, s.a) <= distance(p, s.b) ? 0 : 1;
 }
 

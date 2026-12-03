@@ -16,8 +16,14 @@ export const scale = (a: Point, s: number): Vec2 => [a[0] * s, a[1] * s];
 export const dot = (a: Point, b: Point): number => a[0] * b[0] + a[1] * b[1];
 /** The z of the 3D cross product: positive when `b` turns counter-clockwise from `a`. */
 export const cross = (a: Point, b: Point): number => a[0] * b[1] - a[1] * b[0];
-export const length = (a: Point): number => Math.hypot(a[0], a[1]);
-export const distance = (a: Point, b: Point): number => Math.hypot(b[0] - a[0], b[1] - a[1]);
+// `Math.sqrt` of the sum of squares, not `Math.hypot`: V8's hypot (which guards against overflow no drawing reaches)
+// was an eighth of a 10⁵-vertex offset's time on its own (PRD §5.47).
+export const length = (a: Point): number => Math.sqrt(a[0] * a[0] + a[1] * a[1]);
+export const distance = (a: Point, b: Point): number => {
+  const dx = b[0] - a[0];
+  const dy = b[1] - a[1];
+  return Math.sqrt(dx * dx + dy * dy);
+};
 export const midpoint = (a: Point, b: Point): Vec2 => [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
 /** The left normal: `a` turned a quarter counter-clockwise. */
 export const perp = (a: Point): Vec2 => [-a[1], a[0]];

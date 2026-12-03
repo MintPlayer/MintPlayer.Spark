@@ -132,7 +132,7 @@ export function polarMatrices(center: Vec2, count: number, fill: number, rotateI
 /** A polyline's segments with their lengths and the start of each along it. */
 function measured(polyline: Polyline): { segments: Segment[]; lengths: number[]; starts: number[]; total: number } {
   const segments = segmentsOf(polyline.vertices, polyline.closed).filter((s) => segmentLength(s) > TOLERANCE);
-  const lengths = segments.map(segmentLength);
+  const lengths = segments.map((s) => segmentLength(s));
   const starts: number[] = [];
   let total = 0;
   for (const l of lengths) {

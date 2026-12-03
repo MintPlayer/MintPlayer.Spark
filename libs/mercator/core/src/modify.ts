@@ -242,7 +242,7 @@ interface Measured {
 
 function measured(polyline: Polyline, tolerance: number): Measured {
   const segments = segmentsOf(polyline.vertices, polyline.closed).filter((s) => segmentLength(s) > tolerance);
-  const lengths = segments.map(segmentLength);
+  const lengths = segments.map((s) => segmentLength(s));
   const starts: number[] = [];
   let total = 0;
   for (const l of lengths) {

@@ -1248,12 +1248,18 @@ on master: #730 (Stage 0), then #732 (Stage 1); a later stage joins it on top (P
     PR #738"). Fixed: EditorHosting in the Mercator Dockerfile, its workflows and `features.json`; its endpoints are
     generator classes under the app's prefix (`GetPath`); `DeleteRasterEndpoint`'s `version` is a `[QueryParam]`; six
     components import `BsFormControlDirective`.
+  - **CI, run 47109098089** (`d45eaadf6`): all green, 32 checks.
+- **2026-12-03, the offset at 10⁵ vertices profiled** (PRD §5.47): 98 % of the self-intersection search's pairs were
+  neighbours; `BoxGrid` allocated per cell and per query; `arcOf` ran a dozen times per intersection; `Math.hypot`
+  took an eighth. Fixed without changing a result: a typed-array grid, arcs passed down, `Math.sqrt`. Outward
+  1.45–1.90 s → 0.89–0.93 s cold (0.66–0.71 s warm); vitest 2.5 s → 1.33 s. The five libraries' tests green.
 - **2026-12-03:** M10 (snapshots, from `1219efc4b`) and M8 (draw order, groups, isolate, in its own
   `organise-commands.ts`) started as agents too, while the owner is away for an hour.
 - **NEXT:**
   - Stage 2 is complete but for S5 (the owner's touch prototype). PR #738 waits for #732 and #730 to merge.
-  - Open, from the "Built" sections: the offset at 10⁵ vertices (2.5 s); EditorHosting on RavenDB's session rather
-    than a storage-agnostic store (the owner's call); M8's, M9b's and M12's listed gaps.
+  - Open, from the "Built" sections: the offset at 10⁵ vertices, now 0.9 s cold and 0.7 s warm outward (§5.47; "well
+    under a second" cold would need a provably exact neighbour test); EditorHosting on RavenDB's session rather than
+    a storage-agnostic store (the owner's call); M8's, M9b's and M12's listed gaps.
   - Open from M4: the triangulation test's time bound runs under coverage on CI's configuration. (Other tabs now
     learn of a redrawn raster live: M12.)
   - Stage 1's checklist is complete except the owner's checks and server steps. S5, the touch CAD prototype, is the

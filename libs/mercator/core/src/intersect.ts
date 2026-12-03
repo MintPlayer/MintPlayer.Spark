@@ -33,50 +33,60 @@ const none = (): Intersections => ({ points: [], overlaps: [] });
  * Crossings come sorted along the first segment; an overlap's ends are not repeated as crossings.
  */
 export function intersectSegments(s1: Segment, s2: Segment, tolerance = GEOMETRY_TOLERANCE): Intersections {
-  const l1 = segmentLength(s1);
-  const l2 = segmentLength(s2);
-  if (l1 <= tolerance || l2 <= tolerance) return pointHits(s1, s2, l1, l2, tolerance);
-
-  const points: Crossing[] = [];
-  const push = (c: Crossing) => {
-    if (!points.some((p) => distance(p.point, c.point) <= tolerance)) points.push(c);
-  };
-
-  // The ends first, so a crossing at an end is that end exactly.
-  for (const t1 of [0, 1]) {
-    const p = t1 === 0 ? s1.a : s1.b;
-    const t2 = closestParameter(s2, p);
-    if (distance(p, pointAt(s2, t2)) <= tolerance) push({ t1, t2: snap(t2, l2, tolerance), point: p });
-  }
-  for (const t2 of [0, 1]) {
-    const p = t2 === 0 ? s2.a : s2.b;
-    const t1 = closestParameter(s1, p);
-    if (distance(p, pointAt(s1, t1)) <= tolerance) push({ t1: snap(t1, l1, tolerance), t2, point: p });
-  }
-
+  // Each arc once: every step below needs it (PRD §5.47).
   const arc1 = arcOf(s1);
   const arc2 = arcOf(s2);
+  const l1 = segmentLength(s1, arc1);
+  const l2 = segmentLength(s2, arc2);
+  if (l1 <= tolerance || l2 <= tolerance) return pointHits(s1, arc1, s2, arc2, l1, l2, tolerance);
+
+  const points: Crossing[] = [];
+
+  // The ends first, so a crossing at an end is that end exactly.
+  endOn(points, s1.a, 0, s2, arc2, l2, true, tolerance);
+  endOn(points, s1.b, 1, s2, arc2, l2, true, tolerance);
+  endOn(points, s2.a, 0, s1, arc1, l1, false, tolerance);
+  endOn(points, s2.b, 1, s1, arc1, l1, false, tolerance);
+
   let found: Intersections;
   if (!arc1 && !arc2) found = lineLine(s1, s2, l1, l2, tolerance);
   else if (!arc1) found = lineArc(s1, s2, arc2!, l1, l2, tolerance);
   else if (!arc2) found = swap(lineArc(s2, s1, arc1, l2, l1, tolerance));
   else found = arcArc(s1, arc1, s2, arc2, l1, l2, tolerance);
 
-  for (const c of found.points) push(c);
+  for (const c of found.points) pushDistinct(points, c, tolerance);
   const overlaps = found.overlaps;
+  if (overlaps.length === 0) return { points: points.length > 1 ? points.sort((x, y) => x.t1 - y.t1) : points, overlaps };
   const inside = (c: Crossing) => overlaps.some((o) => (c.t1 - o.t1[0]) * l1 >= -tolerance && (o.t1[1] - c.t1) * l1 >= -tolerance);
   return { points: points.filter((c) => !inside(c)).sort((x, y) => x.t1 - y.t1), overlaps };
 }
 
+/** A crossing, unless one already found lies within the tolerance of it. */
+function pushDistinct(points: Crossing[], c: Crossing, tolerance: number): void {
+  for (const p of points) if (distance(p.point, c.point) <= tolerance) return;
+  points.push(c);
+}
+
+/**
+ * End `p` (parameter `t` of its own segment) where it lies on `other`, as a crossing at that end exactly. `first`: the
+ * end belongs to the first segment, so `t` is the crossing's t1.
+ */
+function endOn(points: Crossing[], p: Vec2, t: number, other: Segment, arc: SegmentArc | null, length: number, first: boolean, tolerance: number): void {
+  const u = closestParameter(other, p, arc);
+  if (distance(p, pointAt(other, u, arc)) > tolerance) return;
+  const snapped = snap(u, length, tolerance);
+  pushDistinct(points, first ? { t1: t, t2: snapped, point: p } : { t1: snapped, t2: t, point: p }, tolerance);
+}
+
 /** One segment (or both) is a point: it meets the other where it lies on it. */
-function pointHits(s1: Segment, s2: Segment, l1: number, l2: number, tolerance: number): Intersections {
+function pointHits(s1: Segment, arc1: SegmentArc | null, s2: Segment, arc2: SegmentArc | null, l1: number, l2: number, tolerance: number): Intersections {
   if (l1 <= tolerance && l2 <= tolerance) return distance(s1.a, s2.a) <= tolerance ? { points: [{ t1: 0, t2: 0, point: s1.a }], overlaps: [] } : none();
   if (l1 <= tolerance) {
-    const t2 = closestParameter(s2, s1.a);
-    return distance(s1.a, pointAt(s2, t2)) <= tolerance ? { points: [{ t1: 0, t2: snap(t2, l2, tolerance), point: s1.a }], overlaps: [] } : none();
+    const t2 = closestParameter(s2, s1.a, arc2);
+    return distance(s1.a, pointAt(s2, t2, arc2)) <= tolerance ? { points: [{ t1: 0, t2: snap(t2, l2, tolerance), point: s1.a }], overlaps: [] } : none();
   }
-  const t1 = closestParameter(s1, s2.a);
-  return distance(s2.a, pointAt(s1, t1)) <= tolerance ? { points: [{ t1: snap(t1, l1, tolerance), t2: 0, point: s2.a }], overlaps: [] } : none();
+  const t1 = closestParameter(s1, s2.a, arc1);
+  return distance(s2.a, pointAt(s1, t1, arc1)) <= tolerance ? { points: [{ t1: snap(t1, l1, tolerance), t2: 0, point: s2.a }], overlaps: [] } : none();
 }
 
 function lineLine(s1: Segment, s2: Segment, l1: number, l2: number, tolerance: number): Intersections {
@@ -101,7 +111,7 @@ function lineLine(s1: Segment, s2: Segment, l1: number, l2: number, tolerance: n
   const u = cross(q, r) / d;
   if (!within(t, l1, tolerance) || !within(u, l2, tolerance)) return none();
   const t1 = clamp01(t);
-  return { points: [{ t1, t2: clamp01(u), point: pointAt(s1, t1) }], overlaps: [] };
+  return { points: [{ t1, t2: clamp01(u), point: pointAt(s1, t1, null) }], overlaps: [] };
 }
 
 function lineArc(line: Segment, s2: Segment, arc: SegmentArc, l1: number, l2: number, tolerance: number): Intersections {
@@ -115,7 +125,7 @@ function lineArc(line: Segment, s2: Segment, arc: SegmentArc, l1: number, l2: nu
     const half = Math.sqrt((arc.radius - h) * (arc.radius + h));
     candidates = [add(foot, scale(dir, -half)), add(foot, scale(dir, half))];
   }
-  return { points: onBoth(candidates, line, s2, l1, l2, tolerance), overlaps: [] };
+  return { points: onBoth(candidates, line, null, s2, arc, l1, l2, tolerance), overlaps: [] };
 }
 
 function arcArc(s1: Segment, a1: SegmentArc, s2: Segment, a2: SegmentArc, l1: number, l2: number, tolerance: number): Intersections {
@@ -135,7 +145,7 @@ function arcArc(s1: Segment, a1: SegmentArc, s2: Segment, a2: SegmentArc, l1: nu
     const n = perp(u);
     candidates = [add(base, scale(n, h)), add(base, scale(n, -h))];
   }
-  return { points: onBoth(candidates, s1, s2, l1, l2, tolerance), overlaps: [] };
+  return { points: onBoth(candidates, s1, a1, s2, a2, l1, l2, tolerance), overlaps: [] };
 }
 
 /** Two arcs on one circle: the stretches both cover (one or two). */
@@ -154,8 +164,8 @@ function sameCircle(s1: Segment, a1: SegmentArc, s2: Segment, a2: SegmentArc, l1
     const at = (angle: number): Vec2 => [a1.center[0] + a1.radius * Math.cos(i1.start + angle), a1.center[1] + a1.radius * Math.sin(i1.start + angle)];
     const p = at(lo);
     const q = at(hi);
-    let t1: [number, number] = [clamp01(parameterOf(s1, p)), clamp01(parameterOf(s1, q))];
-    let t2: [number, number] = [clamp01(parameterOf(s2, p)), clamp01(parameterOf(s2, q))];
+    let t1: [number, number] = [clamp01(parameterOf(s1, p, a1)), clamp01(parameterOf(s1, q, a1))];
+    let t2: [number, number] = [clamp01(parameterOf(s2, p, a2)), clamp01(parameterOf(s2, q, a2))];
     if (t1[0] > t1[1]) {
       t1 = [t1[1], t1[0]];
       t2 = [t2[1], t2[0]];
@@ -167,11 +177,20 @@ function sameCircle(s1: Segment, a1: SegmentArc, s2: Segment, a2: SegmentArc, l1
 }
 
 /** The candidates that lie on both segments, with their parameters. */
-function onBoth(candidates: Vec2[], s1: Segment, s2: Segment, l1: number, l2: number, tolerance: number): Crossing[] {
+function onBoth(
+  candidates: Vec2[],
+  s1: Segment,
+  arc1: SegmentArc | null,
+  s2: Segment,
+  arc2: SegmentArc | null,
+  l1: number,
+  l2: number,
+  tolerance: number,
+): Crossing[] {
   const crossings: Crossing[] = [];
   for (const p of candidates) {
-    const t1 = parameterOf(s1, p);
-    const t2 = parameterOf(s2, p);
+    const t1 = parameterOf(s1, p, arc1);
+    const t2 = parameterOf(s2, p, arc2);
     if (within(t1, l1, tolerance) && within(t2, l2, tolerance)) crossings.push({ t1: clamp01(t1), t2: clamp01(t2), point: p });
   }
   return crossings;
@@ -180,7 +199,8 @@ function onBoth(candidates: Vec2[], s1: Segment, s2: Segment, l1: number, l2: nu
 function overlap(s1: Segment, s2: Segment, lo: number, hi: number): Overlap {
   return {
     t1: [lo, hi],
-    t2: [clamp01(parameterOf(s2, pointAt(s1, lo))), clamp01(parameterOf(s2, pointAt(s1, hi)))],
+    // Only lineLine overlaps through here: both are lines.
+    t2: [clamp01(parameterOf(s2, pointAt(s1, lo, null), null)), clamp01(parameterOf(s2, pointAt(s1, hi, null), null))],
   };
 }
 

@@ -5593,7 +5593,8 @@ The open items of §5.32, §5.36 and §5.37 that Stage 2 should close, in one mi
   | 100,000 | over 3 min, unfinished | 2.5 s |
 
   The design's "well under a second" at 10⁵ is not met. What is left is probably the segment intersections
-  themselves (not profiled): open.
+  themselves (not profiled): open. Profiled and made faster in §5.47 (2.5 s → 1.33 s under vitest; 0.9 s cold and
+  0.7 s warm in a plain bundle).
 - **Select All:** `SelectionSet.all`; `ALL` at a selection prompt through `CommandHost.selectAll`; Ctrl+A with no tool
   and no text field. The count reuses the quick-select messages.
 - **The cache:** `ByteCache.put` drops the same item's lower `~<version>` files, and an older version stored late does
@@ -5667,6 +5668,56 @@ green. Four repository guards failed, each on Stage 2's code, none of which the 
   `<bs-form>` without importing `BsFormControlDirective`, so the inputs rendered without `.form-control`. The command
   line, palette, drafting aids, dynamic input, properties panel and Snapshots dialog import it now.
 - The coverage upload failed only because ng-spark's suite wrote no report.
+
+### 5.47 The offset at 10⁵ vertices, profiled (2026-12-03)
+
+§5.45 left the offset of a 10⁵-vertex contour at 2.5 s, against the design's "well under a second", with the cause not
+profiled. It is profiled now: `node --cpu-prof` on an esbuild bundle of the kernel, with the test's contour offset by
+±0.4.
+
+**Where the time went:**
+- **Neighbour pairs.** The self-intersection search compares every pair whose boxes touch, and a piece's box always
+  touches its neighbours', since they share an end.
+  - Outward, 191,168 of the 195,255 pairs were neighbours; inward, all 100,000 were.
+  - No neighbour pair crossed outward. Inward, 130 did, all tolerance artefacts: nearly collinear neighbours 8e-7
+    apart, with a "crossing" 1.8e-6 before the end. The stitching merges their cut again.
+  - Skipping neighbours would change what the search records, so it isn't done. Each comparison is made cheaper
+    instead.
+- **`BoxGrid`:** a `Map` of arrays, under keys too large for small integers, and a `Set` per query. It had the largest
+  self time and made much of the garbage.
+- **`arcOf`:** recomputed about a dozen times per `intersectSegments` call, with five temporary arrays each time.
+- **`Math.hypot`** in `distance` and `length`: about an eighth of the time.
+
+**Changed:**
+- **`BoxGrid`** (`box-index.ts`), with the same API and the same pairs:
+  - open addressing over typed arrays;
+  - each cell a contiguous run of box indices, laid out by counting;
+  - the coordinates in one `Float64Array`, and a stamp per box for queries;
+  - the cell twice the mean box size (1.58 s → 1.21 s on its own; the microscopic round joins halve the mean).
+  - A new test asks the same query three times.
+- **`segmentLength`, `pointAt`, `parameterOf` and `closestParameter`** take the segment's arc when the caller has it.
+  `intersectSegments` computes each arc once and allocates no arrays for its end checks. The results are identical,
+  bit for bit.
+- **`arcOf`** is written out without the vector helpers' arrays: the same operations, in the same order.
+- **`distance` and `length`** use `Math.sqrt` of the sum of squares. It can differ from `Math.hypot` in the last bit;
+  all five libraries' tests are green on it.
+- **Callbacks:** three callers passed `segmentLength` to `.map`, which would now hand it the index as the arc. They call
+  it in a lambda now: `modify.ts`, and snap's `kernel-edits.ts` and `more-modify.ts` (TypeScript refused the two in
+  snap).
+
+**Measured** (plain Node on this machine, while in use; each direction's first run and the best of three):
+
+| Offset of the 10⁵ contour | Before: first / best | After: first / best |
+|---|---|---|
+| −0.4 (outward, 191,168 vertices) | 1.45–1.90 s / 1.16–1.45 s | 0.89–0.93 s / 0.66–0.71 s |
+| +0.4 (inward, 100,001 vertices) | 0.78–0.94 s / 0.74–0.75 s | 0.42–0.63 s / 0.42–0.46 s |
+
+Under vitest (the test's own log), 2.5 s became 1.33 s. The quadratic path at 1,000 vertices went from 9.2 s to 2.2 s.
+Tests: core 158 and snap 358 (1 skipped); cad, formats and render green.
+
+**Open:** "well under a second" holds warm, and for an inward offset. A cold outward offset is just under a second. What
+remains is spread out: GC about 15 %, the grid, the neighbours' intersections, the distance check and the stitching.
+The next step would be a neighbour test that provably gives `intersectSegments`'s answer; it is not attempted.
 
 ## 6. Scope by stage
 
