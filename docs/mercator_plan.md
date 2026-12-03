@@ -1190,6 +1190,10 @@ on master: #730 (Stage 0), then #732 (Stage 1); a later stage joins it on top (P
 - **2026-12-03, M5c merged** (`21db5d741` → `7959eae61`, two additive conflicts with M5d: the core import line and
   `cmdSpline`/`cmdTrim`, both kept). Built and deviations in PRD §5.37 ("Built, M5c and M5d"). Its worktree also
   started on master.
+- **2026-12-03, M7 merged** (`b68da70ca`, `ca7952d71`, no conflicts; its worktree started on master too). PRD §5.39
+  "Built, M7". M5e started as an agent from `880a26179`, with its own `stretchEntity` instead of M6's `gripEdit`
+  (STRETCH moves the defining points inside the window, which is not a grip edit), and told to write tests red first:
+  M5c's and M7's agents wrote theirs after the code.
 - **2026-12-03:** M10 (snapshots, from `1219efc4b`) and M8 (draw order, groups, isolate, in its own
   `organise-commands.ts`) started as agents too, while the owner is away for an hour.
 - **NEXT:**

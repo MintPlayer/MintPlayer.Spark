@@ -5189,6 +5189,32 @@ only primitives, so the worker answers from the real entities and does the edits
   DYNPICOORDS 0, `#` for absolute).
 - **Touch** has no hover: acquiring is a long press on a snap, and the toggles stay where the status bar is.
 
+**Built, M7 (2026-12-03, by a worktree agent; merged, not yet built or E2E-tested):**
+- **`mercator-snap`:**
+  - `tracking.ts` with `orthoPoint`, `polarTrack`, `extensionSnap`, `parallelSnap`, `trackingPoint`, `gridPoints`,
+    `gridSnap`, `Acquisition` (500 ms rest, 7 points at most, resting again releases), `acquiredAt`, `snapOverride`
+    (the `END`, `MID` … aliases) and `resolveCursor` (the order above).
+  - `SnapKind` gains `extension` and `parallel` (not in `ALL_SNAPS`, which the index finds), with two glyphs.
+  - `MeasureContext.input`, `MeasureCursor.guide`; `CommandSession.once` and `setOnce()`.
+- **The app:**
+  - `drafting-aids.ts`, `drafting-toggles.component` (a right click or a long press opens the settings in an
+    offcanvas) and `dynamic-input.component`.
+  - The page draws the grid, the guides, the `+` marks and the tooltip, and has the Shift + right click snap menu and
+    F3 and F7–F12.
+  - The command line has a `steer` input, so DYN takes the typing. 25 strings.
+  - The old toolbar toggle "Object snaps" is replaced by OSNAP.
+- **Differs from the design:**
+  - Settings are per browser (`localStorage` key `mercator.drafting`), not per user: the client has no user id.
+  - DYN's angle field and the tooltip show the bearing in the readout's unit (what typed input reads, §5.34).
+  - A typed `x,y` in DYN is relative (`@` added); `#` makes it absolute.
+  - PAR takes the line the acquired snap lies on.
+- **Tests:** `tracking.test.ts` (33) and `command-session-input.test.ts` (6), written after the code, not red first.
+- **Open:**
+  - no touch way to pick a one-off snap;
+  - no feet factor for the grid;
+  - no grid in paper layouts;
+  - Firefox on Windows may show its own menu on Shift + right click.
+
 ### 5.40 The rest of the modify set (Stage 2, M5e, design of 2026-12-03)
 
 Stage 2's list (§6) after M5a–M5d: ARRAY, CHAMFER, STRETCH, LENGTHEN, REVERSE, ALIGN, DIVIDE, MEASURE and OVERKILL. They
