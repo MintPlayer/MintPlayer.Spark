@@ -231,8 +231,12 @@ The helpers are private to that component and are not exported.
 - **G1 — Client actions for JSON-only virtual types.**
   - **Registration:** by type name (`withClientActions`, a closed set like `withClientMethods`), or provided per
     component, so a Mercator viewer can hand its own worker to them.
-  - **The hooks:** `onLoad()`, `onRefresh(object, triggeredBy)`, `onSave(object, changed)` and `onNew()`. Each takes and
-    returns a `PersistentObject`.
+  - **The hooks** (`SparkClientActions` in `@mintplayer/ng-spark/models`): `onLoad`, `onRefresh`, `onSave`, `onNew` and
+    `customActions`. Each takes one argument object, `{ entityType, context, … }`: `onRefresh` adds `object` and
+    `triggeredBy`, `onSave` adds `object`, `changed` and `isNew`, `onNew` adds `parent` and `searchTerm`. Each answers a
+    `PersistentObject` (or a promise of one); `onSave` may answer a refusal (`{ validationErrors }`) or nothing.
+  - **The wrapper** is `spark-client-object-form` in the new entry point `@mintplayer/ng-spark/client-objects`, with
+    `withClientActions`, `SparkClientMetadata` (D8) and `SparkClientCustomActions` (G8).
   - **A thin wrapper around `spark-po-form`** runs the lifecycle:
     - fetches the type (D8) and the permissions;
     - calls `onLoad`, with a loading state so nothing renders before the first answer;
@@ -245,19 +249,23 @@ The helpers are private to that component and are not exported.
   - A load answer is applied like a refresh answer, `options` included. Lookups and references whose options came with
     the object are not fetched from the server.
   - Every write path reaches `noteChange` and the commit: native inputs, both pickers, and a renderer's `valueChange`.
-- **G3 — Building a form from a `PersistentObject`.** `entityTypeFromPo`, `nestedPoToDict`, `dictToNestedPo` and
-  `mergeAttributeMetadata` move from the retry modal into the library and are exported. The wrapper and the retry modal
-  use them.
+- **G3 — Dropped (D19).** It moved the retry modal's helpers that build an `EntityType` from a `PersistentObject`. Since
+  D8 the type comes from the server, so the wrapper needs none of them.
 - **G4 — Read-only attributes shown, disabled.** Opt-in, default unchanged.
-- **G5 — Mixed values (D15).**
-  - **The flag:** `isValueMixed` on `PersistentObjectAttribute`, in TypeScript and C#.
-  - **How each input shows it:** "Varies" in text and number fields, "Varies" in place of "Select…" in a dropdown, an
-    indeterminate checkbox, and a `mixed` input for pickers and renderers.
-  - **Writing:** only a field the user changes is written. Choosing "Varies" is never a value.
+- **G5 — Mixed values (D15), with Vidyano's names (D18).**
+  - **The flags:** `differsInBulkEditMode` on `PersistentObjectAttribute` (and in the refresh overlay), and `isBulkEdit`
+    on `PersistentObject`. TypeScript only (D18).
+  - **How each input shows it:** "Varies" (`common.varies`) as the placeholder of text and number fields and both
+    pickers, in place of "Select…" in a dropdown, and an indeterminate checkbox. No required star while it varies.
+  - **Writing:** only a field the user changes is written. Choosing "Varies" is never a value, and a field that still
+    varies is never checked against its rules.
 - **G6 — Layout and hooks.**
-  - A compact layout (opt-in): no cards or outer margins, and groups as headed sections.
+  - A compact layout (`layout="compact"`, opt-in): a single tab without a tab strip, no cards, and groups as headed
+    sections (`section[data-spark-group]`).
   - `data-spark-attribute="<name>"` on every row.
-  - No empty option for a required lookup.
+  - No empty option for a required lookup once it holds a value.
+  - The `committed` output (D12, D23): a field is committed by its change event, by Enter (not one that closes an
+    input method's composition), by a pick in a dropdown or picker, and by a renderer's `valueChange`.
 - **G7 — Add new for a virtual target type.** The New modal asks the target type's client actions (`onNew`, then
   `onSave`) instead of `newObject` and `create`. A refusal from `onSave` shows the way a server validation error does.
 - **G8 — Client custom actions (D16).**
@@ -265,6 +273,10 @@ The helpers are private to that component and are not exported.
   - **Listing:** by `/actions/list` as today.
   - **Execution:** `/actions/execute` refuses a client-run action, and the browser runs an action only when it is listed
     and registered.
+  - **Built:** `ActionDefinition.RunsOn` (`server` by default; `client` is refused on New, Edit and Delete by the
+    catalogue loader). `/actions/list` lists a client action without a C# class, and only on a type without a
+    `ClrType`; it says `"runsOn": "client"`. `/actions/execute` answers 400 for one, whatever class shares its name.
+    `runsOn` is in the schema (`ActionsFileEntry`) and in `actions.json`'s structural hash (D24).
 
 ## 4. Decisions
 
@@ -272,9 +284,9 @@ The helpers are private to that component and are not exported.
 |---|---|---|
 | D1 | No parallel form model. The object is a `PersistentObject`, rendered by `spark-po-form`. Lists are lookups or references, reshaping goes through `triggersRefresh` and the refresh flow, and app-specific inputs are attribute renderers. | Owner 2026-12-04 |
 | D2 | A value, and a list that depends on the open drawing, never go to the server. The browser builds the object, answers its refresh and save, and supplies those lists. | Owner 2026-12-04 |
-| D3 | Generic behaviour lands in ng-spark (and the Spark server, for G5's C# mirror and G8). Mercator only declares its types, implements its client actions and registers its renderers. | Repository rule: Spark is generic |
+| D3 | Generic behaviour lands in ng-spark (and the Spark server, for G8). Mercator only declares its types, implements its client actions and registers its renderers. | Repository rule: Spark is generic |
 | D4 | One issue (#753) and one pull request for the ng-spark changes and Mercator's adoption. | Owner rule: one PR per task |
-| D5 | The branch starts from master. The Style dialog and the shape menu, which exist only in PR #751, adopt the form after #751 is merged and this branch is rebased onto master. Master is never merged into it. | Owner 2026-12-04; owner rule |
+| D5 | The branch starts from master, and **this pull request merges first: #751 is then rebased onto master** and adopts the form there. That covers the Style dialog (the three style types, plane Fill and Border) and Copy and Paste style as client custom actions in the shape menu, all of which need #751's code. So #753 ships G8 with a spec as its consumer, and #751 is its first app consumer. Master is never merged into either branch. | Owner 2026-12-04 ("we will rebase #751 onto this work after this pull-request is merged"); owner rule |
 | D6 | The new APIs are additive and opt-in: today's edit, detail and retry pages render as before. ng-spark ships them as a minor version (major = Angular). | Versioning rule; F7 (specs assume today's DOM) |
 | D7 | **Mercator's types are JSON-only virtual types**: hand-authored files in `App_Data/Model`, with no C# class. After an edit, `--spark-synchronize-model` re-stamps their hash. That is the one exception to "never hand-edit model JSON" (F3). Labels are model keys in `translations.json`. A test keeps the attribute names in step with `properties.ts`'s keys. | Owner, grill Q1 ("model-json files that aren't backed by a C# entity") |
 | D8 | **The browser fetches each type once** with `getEntityType`, and the permissions with `getPermissions`, and caches them for the session. After that, nothing about the object goes to the server (D2). Each type needs a Query grant. | Owner, grill Q2 |
@@ -287,6 +299,20 @@ The helpers are private to that component and are not exported.
 | D15 | **A generic mixed state** (G5). | Owner, grill Q9 |
 | D16 | **Client custom actions ship in #753** (G8). In Mercator, Copy style and Paste style become client custom actions on `MercatorShape`, granted to signed-in and anonymous users. The right-click shape menu takes its entries from `/actions/list`, and the Ctrl(+Shift)+double-click gestures run the same actions by name, only when listed. They land with the Style dialog (D5). | Owner, grill Q10; the placement is mine (no new buttons) |
 | D17 | **Fixed lists are server lookups**: `ColorMode` and Lineweight are `TransientLookupReference`s in Mercator, translated, fetched once like the types (D8). Lists that depend on the drawing come from `onLoad` (D2). | Mine, from D8 and D13 |
+
+Decided while building (2026-12-04), each from the code it rests on:
+
+| # | Decision | Evidence |
+|---|---|---|
+| D18 | **Vidyano's names for the mixed state**: `differsInBulkEditMode` on the attribute and `isBulkEdit` on the object, in place of `isValueMixed`. **TypeScript only**: no server path sets or reads them in #753, since a client object never reaches the server. A server-side bulk edit would add the C# members with the behaviour. | Vidyano sets `DiffersInBulkEditMode = true` and `Value = null` per differing attribute (`PersistentObject.cs:1164-1196`) and saves only `IsValueChanged` attributes (`1PersistentObjectActions2.cs:919`); its label hides the required star in bulk edit (`persistent-object-attribute-label.scss:84`). |
+| D19 | **G3 is dropped.** | D8: the wrapper fetches the type, so nothing builds one from an object. |
+| D20 | **`onRefresh` receives what the server's refresh receives**: the posted values, as name, value and `isValueChanged` (`buildRefreshPayload`, `spark-po-form.component.ts`). It answers the whole object, shaped again. | The coordinator is shared with the server path (S2); a client refresh that got more than the server's would diverge from it. |
+| D21 | **A new layer is a command of the head.** `layerAddCommand` (`libs/mercator/cad/src/layer-add.ts`) copies layer 0's record without its extension dictionary, reactors and extended data, names it, and appends it to the layer table, so every layer index the renderer holds stays valid (`DrawContext.indexOf`, §5.24). It is undoable and saved like the LINK mode's records (`withAppId`, `setLinkMode`). The worker pushes the layers after any change to the table (a command, an undo, a redo, another tab's save). A name that is empty, has a DXF-invalid character, is longer than 255 or is taken (ignoring case) is refused, and the New popup shows why. | `PartialDocument.load` made a new `Table` for a table put again, while the document kept the old one, so `document.layers` never saw a new entry. `load` now puts the new table in the document's member of the same handle and re-owns its entries (`records.ts`, tested in `layer-add.test.ts`). |
+| D22 | **The drift test lives in the snap lib** (`libs/mercator/snap/src/properties-model.test.ts`), reading `MercatorShape.json`, which is a declared input of its `test` target. It checks every row key against an attribute, every attribute against a row key, and each kind against its data type, reference or lookup. | The Mercator app has no unit runner (its `test` target runs `production-build.test.mjs`). `quickSelectProperties` already lists every row key and kind. |
+| D23 | **What a commit is.** A text or number field: its change event or Enter. A dropdown, a picker or a checkbox: the pick. A renderer: its `valueChange`. The true-colour renderer reports only when the interaction ends (pointer up, a slider's change, a key up), so a drag is one change and one undo step. | `bs-color-picker` has no "interaction ended" output, only `valueChange` per step (`mintplayer-ng-bootstrap-color-picker.d.ts`). |
+| D24 | **`runsOn` is structural** in `actions.json`'s hash, beside `showedOn` and `selectionRule`: it decides whether the server runs an action. No existing hash moves, since a field enters the hash only when an action states it. | `ConfigFileShape.Describe` (`ConfigFileShape.cs:171-176`). |
+| D26 | **Renderers can be provided per component**: `provideAttributeRenderers([...])` in `@mintplayer/ng-spark/renderers` puts a component's renderers ahead of the app's for everything inside it. A lazily loaded component keeps its renderers, and whatever they import, in its own chunk. | S4: registering Mercator's two in `provideSpark` moved `bs-color-picker` into `main` (+28 kB); provided by the panel, `main` grows 4 kB. `SPARK_ATTRIBUTE_RENDERERS` is injected by every host (`spark-po-form`, `spark-po-presenter`, the grid, dashboards), so one provider serves them all. |
+| D25 | **Transparency is a server lookup too** (D17's rule), and **`MercatorLinetype` is read-only**, with Query and Read only: a linetype comes with its definition, which the sidebar cannot make. Each of Mercator's three types is granted to signed-in and anonymous users, with New on `MercatorLayer` only. | `security.json` rights `…0030`–`…0037`; `securityPosture.txt`. |
 
 ## 5. Spikes
 
@@ -324,30 +350,87 @@ lands, with numbers and file:line.
   Promise<PersistentObject>`. `send` calls it when it is set, and `canRefresh` accepts it in place of `objectTypeId`.
 - **Still to prove in a spec:** focus is kept when an answer re-renders the form, and the timings `ValueChanged`
   (debounced for free text), `Auto` and `Blur` hold with a handler that answers at once.
+- **Built (2026-12-04):** `refreshHandler` on `spark-po-form`; `spark-po-form-client.spec.ts` proves the handler answers
+  instead of the server and that its answer reshapes the form, and that `canRefresh` accepts it. The coordinator's
+  timings are its own and unchanged (`refresh-coordinator.spec.ts`).
+
+**S3, from Vidyano's source (2026-12-04): bulk edit marks a differing attribute and writes only what changed.**
+
+- **Marking:** the server sets `DiffersInBulkEditMode = true` and `Value = null` on each attribute whose objects differ
+  (`PersistentObject.cs:1164-1196`); the object carries `IsBulkEdit`.
+- **Writing:** the save applies only attributes with `IsValueChanged` (`1PersistentObjectActions2.cs:919`), so a field
+  left alone keeps each object's own value.
+- **Display:** the label hides the required star in bulk edit (`persistent-object-attribute-label.scss:84`).
+- **Spark's inputs:** `bs-checkbox` has an `indeterminate` model input; the lookup and reference pickers took a
+  `placeholder` input, which shows "Varies".
+- **So:** D18's names, and G5 as built.
+
+**S4, the bundle (2026-12-04): the sidebar on Spark's form costs 13.6 kB in the editor's lazy chunk and 4.2 kB in
+`main`.**
+
+- **Baseline:** master `67206685d`'s deploy build (run 47354967356): `main` 664.34 kB, the editor's chunk 594.47 kB.
+- **First cut:** with the two colour renderers registered in `provideSpark`, `main` grew to 692.61 kB, because the
+  renderers and `bs-color-picker` went into every page's initial bundle.
+- **So D26:** the renderers are provided by the panel itself. Rebuilt: `main` 668.49 kB (+4.15 kB, the new
+  `client-objects` registry and metadata in the app's shared Spark code), the editor's chunk 608.02 kB (+13.55 kB), and
+  `bs-color-picker` only in the editor's chunk.
+- `spark-po-form` itself was in `main` already: the app's Spark pages (My drawings, the account pages) use it.
+- **The layout, seen** (2026-12-04): screenshots from the E2E host with a picked line, on the desktop viewport and at
+  390 × 844.
+  - On the desktop the sidebar shows labels beside fields, General and Geometry as headed sections, and the read-only
+    Type disabled.
+  - At 390 × 844 the labels stack above their fields, and the true-colour picker fits.
+  - **One defect, fixed:** the index grid's 24 tracks (`repeat(24, 1fr)`) could not shrink below the swatches'
+    `min-width`, so the last hues were cut off at the panel's edge. With `minmax(0, 1fr)` tracks and square swatches, the
+    grid takes the field's width.
+
+**S5, by reading (2026-12-04): 500 layers go in the reference picker's modal, searched and paged in memory.**
+
+- With options supplied, the picker's candidates are the list itself (`applyRefreshedOptions`: an id and a breadcrumb
+  per option) and no query runs (`loadReferenceOptions` skips a supplied attribute).
+- The picker opens a modal with a datatable over those rows, searchable and paged in the browser. A dropdown of 500
+  entries would be the worse display. Not timed: the E2E drawing has a handful of layers.
+
+**S6, by reading (2026-12-04): a decimal stays `type="number"`, with `step="any"`.**
+
+- `step="0.01"` made the browser flag a coordinate such as 152004.125 as invalid, so the step is now `any`.
+- A decimal comma is the browser's to accept, per locale. Not verified in Firefox with nl or fr [U]; the old panel
+  accepted a comma in text, so a surveyor who types one in Firefox may need the point.
+
+**S8, by reading (2026-12-04): a first sidebar open costs two requests and one per lookup, and the cache is the
+app's.**
+
+- `SparkClientMetadata` asks `GET /spark/types/{type}` and `getPermissions` once per type for the app's lifetime, as
+  `SparkService.getQueryByName` keeps the query catalogue. A failed fetch is not kept.
+- The form fetches each server lookup once per mount (`loadLookupReferenceOptions`): `MercatorColorMode`,
+  `MercatorLineweight` and `MercatorTransparency`.
+- **Anonymous:** `/spark/types/{id}` is Query-gated (`SparkCatalogue.GetEntityTypeAsync`), which D25's grants give
+  anonymous visitors. A lookup bound to a type the caller may Read is readable without signing in (#453,
+  `LookupReferences/Get.cs`, `IsBoundToReadableTypeAsync`).
 
 ## 6. Scope
 
 **In: ng-spark and the Spark server.**
-- G1–G8, with specs.
-- The C# mirror of `isValueMixed` (G5), and `runsOn` with the execute endpoint's refusal (G8).
+- G1, G2 and G4–G8, with specs (G3 dropped, D19).
+- `runsOn` with the execute endpoint's refusal (G8). No C# mirror of the mixed state (D18).
 - A guide (`docs/guide-client-objects.md`), with D11's rules spelled out, and the README's entry-point table.
-- The retry modal moved onto G3.
 
-**In: Mercator.**
+**In: Mercator, in #753.**
 - **Types and grants:**
-  - the model files for `MercatorShape`, the three style types, `MercatorLayer` and `MercatorLinetype`;
-  - their Query/Read/Edit grants (and New for `MercatorLayer`) for signed-in and anonymous users;
+  - the model files for `MercatorShape`, `MercatorLayer` and `MercatorLinetype`;
+  - their grants for signed-in and anonymous users (D25);
   - translations for their model keys;
-  - the `ColorMode` and Lineweight lookups;
-  - the drift test between the model and `properties.ts`.
-- **Client actions:** for each type, with `shape()` for visibility and colour modes, and the mapping between the
-  worker's rows and the object.
+  - the `ColorMode`, Lineweight and Transparency lookups;
+  - the drift test between the model and `properties.ts` (D22).
+- **Client actions:** the three types', with the mapping between the worker's rows and the object, and the colour modes.
+- **Adding a layer** from the Layer field's Add new (D13, D21).
 - **Renderers:** the 255-colour grid and the true-colour picker.
 - **The sidebar on the wrapper:** saving per field.
-- **After #751 (D5):** the Style dialog on the wrapper (three tabs, the plane's Fill and Border, saving on OK), and Copy
-  style and Paste style as client custom actions in the shape menu.
-- **E2E:** a sidebar edit (colour mode, end point, length read back) and the Style dialog, its selectors kept or
-  migrated.
+- **E2E:** a sidebar edit (colour mode, end point, length read back).
+
+**In: Mercator, in #751 after this merges (D5).** The three style types, the Style dialog on the wrapper (three tabs,
+the plane's Fill and Border, saving on OK), Copy style and Paste style as client custom actions in the shape menu, S7,
+and the Style dialog's E2E, its selectors kept or migrated.
 
 **Out:**
 - Creating a plane's border (D10; its own issue).
