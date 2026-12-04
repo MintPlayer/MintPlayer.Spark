@@ -109,12 +109,13 @@ steps:
     run: dotnet pack -c Release -o nupkgs
   - if: steps.publishes.outputs.value == 'true'
     run: dotnet nuget push 'nupkgs/*.nupkg' --source https://api.nuget.org/v3/index.json --api-key "${{ secrets.NUGET_API_KEY }}" --skip-duplicate
+  # No token: npmjs trusted publishing (id-token: write, a trusted publisher per package).
   - if: steps.publishes.outputs.value == 'true'
-    uses: MintPlayer/github-actions/publish-npm-packages@b08fbddf0b285a8633ac138b89d79ceb8cc8c888
+    uses: MintPlayer/github-actions/publish-npm-packages@publish-npm-packages-v1
     with:
       folder: dist/libs
       registries: |
-        [{ "url": "https://registry.npmjs.org", "token": "${{ secrets.NPM_TOKEN }}" }]
+        [{ "url": "https://registry.npmjs.org" }]
 ```
 
 The action's inputs and outputs (`released`, `versions`, `dist-tags`) are listed in

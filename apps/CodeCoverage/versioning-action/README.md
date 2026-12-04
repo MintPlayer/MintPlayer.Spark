@@ -25,12 +25,14 @@ steps:
   # No --no-build: the build has to run again, so the assemblies carry the version the new tags give them.
   - run: dotnet pack -c Release -o nupkgs
   - run: dotnet nuget push 'nupkgs/*.nupkg' --source https://api.nuget.org/v3/index.json --api-key "${{ secrets.NUGET_API_KEY }}" --skip-duplicate
-  # Publishes every non-private package under the folder, skipping versions the registry already has.
-  - uses: MintPlayer/github-actions/publish-npm-packages@b08fbddf0b285a8633ac138b89d79ceb8cc8c888
+  # Publishes every non-private package under the folder, skipping versions the registry already has. No token:
+  # npmjs takes the job's OIDC token (id-token: write) through a trusted publisher per package, naming this
+  # repository and workflow file.
+  - uses: MintPlayer/github-actions/publish-npm-packages@publish-npm-packages-v1
     with:
       folder: dist/libs
       registries: |
-        [{ "url": "https://registry.npmjs.org", "token": "${{ secrets.NPM_TOKEN }}" }]
+        [{ "url": "https://registry.npmjs.org" }]
 ```
 
 The action does nothing on pull requests and tag builds. It fetches the tags and the history it needs itself, but a

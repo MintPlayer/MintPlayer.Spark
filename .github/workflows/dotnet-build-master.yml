@@ -365,8 +365,9 @@ jobs:
 
     # Trusted publishing: the job's GitHub OIDC token (id-token: write) is exchanged for a short-lived
     # nuget.org API key. The policy lives on nuget.org (owner MintPlayer, workflow dotnet-build-master.yml,
-    # packages MintPlayer.Spark*, MintPlayer.Dotnet.SocketExtensions, MintPlayer.Versioning.MSBuild);
-    # a package outside those patterns is refused. `user` is the nuget.org profile that owns the policy.
+    # packages create-spark-app, MintPlayer.Dotnet.SocketExtensions, MintPlayer.Spark*, MintPlayer.Versioning.MSBuild,
+    # MintPlayer.Webhooks*; checked 2026-12-04); a package outside those patterns is refused. `user` is the
+    # nuget.org profile that owns the policy.
     - name: NuGet login (trusted publishing)
       id: nuget-login
       uses: NuGet/login@v1
@@ -383,22 +384,27 @@ jobs:
 
     # Every publishable package under the folder, skipping a version the registry already has (the npm
     # counterpart of --skip-duplicate). The versioning step marked a never-tagged placeholder private.
+    # npmjs: trusted publishing (#748). The npmjs entries carry no token, so npm exchanges the job's OIDC token
+    # (id-token: write), which needs a trusted publisher per package on npmjs naming this repository and
+    # dotnet-build-master.yml. @mintplayer/ng-spark has one. npm offers one only for a package that exists, so
+    # @mintplayer/webhooks-receiver's first publish is by hand; add its trusted publisher after that.
+    # GitHub Packages has no trusted publishing: it keeps the job's token.
     - name: Push the npm packages
-      uses: MintPlayer/github-actions/publish-npm-packages@b08fbddf0b285a8633ac138b89d79ceb8cc8c888
+      uses: MintPlayer/github-actions/publish-npm-packages@publish-npm-packages-v1
       with:
         folder: libs/node_packages/ng-spark/dist
         registries: |
           [
-            { "url": "https://registry.npmjs.org", "token": "${{ secrets.PUBLISH_TO_NPMJS }}", "provenance": true },
+            { "url": "https://registry.npmjs.org", "provenance": true },
             { "url": "https://npm.pkg.github.com", "token": "${{ github.token }}", "provenance": true }
           ]
 
     - name: Push @mintplayer/webhooks-receiver
-      uses: MintPlayer/github-actions/publish-npm-packages@b08fbddf0b285a8633ac138b89d79ceb8cc8c888
+      uses: MintPlayer/github-actions/publish-npm-packages@publish-npm-packages-v1
       with:
         folder: libs/node_packages/webhooks-receiver/dist
         registries: |
           [
-            { "url": "https://registry.npmjs.org", "token": "${{ secrets.PUBLISH_TO_NPMJS }}", "provenance": true },
+            { "url": "https://registry.npmjs.org", "provenance": true },
             { "url": "https://npm.pkg.github.com", "token": "${{ github.token }}", "provenance": true }
           ]
