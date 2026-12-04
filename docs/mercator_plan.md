@@ -1326,6 +1326,14 @@ on master: #730 (Stage 0), then #732 (Stage 1); a later stage joins it on top (P
     - The drawing has no chrome.
     - The Windows menu runs on the dock's open and close functions.
   - The CSS rule that stranded a merged window's palettes went with them.
+- **2026-12-04: the select tool, points first, and a top bar without the windows' tools** (#750; PRD §5.53), one pull
+  request:
+  - The top bar's buttons toggle the tool windows (the owner's), in place of their command menus, and its menus
+    scroll.
+  - Select and Pan are its first buttons. A click replaces, Shift adds, Ctrl toggles, and a drag draws the window.
+    The middle button pans. Touch gets Add and Remove toggles.
+  - In linked mode the nodes always show, and a node dragged with Select moves the shapes through it.
+  - On a phone the windows dock as tabs below the drawing.
 - **NEXT:**
   - A dock pane per sketch (layout), a live view each, sharing one drawing session: the owner's choice (PRD §5.51).
     Its design goes into the PRD first, then a pull request of its own, after #744.

@@ -6132,6 +6132,118 @@ demo after the release:
 - a tray is 5 px taller than its toolbar, so 47 px for a row of 32-pixel buttons;
 - the small tabs' height (30 px) comes from the dock's stylesheet, since the demo has no tool window of two panes.
 
+### 5.53 The select tool, points first, and a top bar without the windows' tools (#750, design of 2026-12-04)
+
+The owner, after #749 (2026-12-04):
+- "I don't yet like the UI really - the floating panels are excellent, but then the same commands are once again listed
+  in the top-bar as a bs-dropdown-menu under the icons - which doesn't work all that well on smartphones since the
+  dropdown-menus aren't scrollable."
+- "the UI doesn't even offer a "select" tool as pythagoras does - which is really annoying. there should be a select tool
+  that allows users to select shapes, shift should add more shapes to the selection, even when click-dragging to select
+  multiple intersecting shapes at once. ctrl also should have a function"
+- "pythagoras starts from the points and shapes go through these points. Autocad probably works differently, no points
+  but just glyphs that can be moved around."
+
+Asked, the owner chose (issue #750):
+- Ctrl toggles.
+- Panning, once a drag selects: a Pan tool, and the middle mouse button. The wheel zooms. A two-finger pan was not
+  chosen.
+- On touch, the select tool has an Add toggle.
+- A grip on a linked vertex moves the point, and the shapes through it follow.
+
+On the design below, the owner: "I think we can probably keep the buttons directly inside the top bar, since closing the
+tool windows removes them permanently. the top buttons should just be toggle-able and bring them back".
+
+**What is there (read 2026-12-04):**
+- **The top bar** (`#topBar`) repeats the tool windows:
+  - the Navigate window's zoom extents, zoom window, layers, properties and UNISOLATEOBJECTS;
+  - the Measure, Draw and Modify windows' tools, as `bs-dropdown-menu`s.
+
+  Only the editor shows the viewer, so these exist twice everywhere.
+- **No menu scrolls.** `bs-dropdown-menu` takes `maxHeight` in px (it sets `max-height`, with `overflow-y: auto`), and
+  no menu of Mercator's sets it.
+- **The phone has only the top bar.** Below a 992 px dock the default arrangement opens no window. The top bar's
+  menus are a phone's only way to Draw and Modify.
+- **Selection** (§5.37, `SelectionSet`) works without a tool:
+  - a click on an entity adds it, and Shift takes it out (AutoCAD);
+  - a click on nothing opens a window, and the next click closes it;
+  - a drag pans, with any button, on a mouse or a finger (`attachViewGestures`).
+- **Nodes** (§5.42) are built:
+  - a linked vertex's grip moves its node, and every vertex that names the node follows (`moveSharedNodes`);
+  - the worker lists the linked vertices of the cells drawn as vectors (`linkMarks`);
+  - the overlay marks them (`.link-dot`), but only while a command runs or grips show;
+  - a node can't be picked or dragged by itself.
+
+**Decided (mine, on the owner's answers):**
+- **The top bar has a toggle per tool window** (the owner's): Navigate, Measure, Draw, Modify and Organise. Each shows
+  its window's icon and is pressed while the window is open.
+  - A click closes an open window, or brings a closed one back where it stood (`closeDockPane`, `openDockPane`, as the
+    Windows menu does). A closed window is therefore one click away, never gone.
+  - The command menus under Measure, Draw and Modify go, and so do the Navigate window's tools that stood in the top bar
+    by themselves (zoom extents, zoom window, layers, properties and UNISOLATEOBJECTS). Their keys stay: Ctrl+1 for
+    properties, Ctrl+Shift+A, and the command line.
+  - The toggles are the editor's, which knows the windows. It hands them to the viewer's top bar, as it hands its
+    Windows ▾ now.
+- **The rest of the top bar** is what no window has:
+  - the drawing's name and the save state;
+  - named views ▾, snapshots, Undo, Redo, export and "didn't open right";
+  - the editor's Windows ▾, which keeps "default arrangement";
+  - the select tool's controls, below.
+- **Every menu left scrolls:** each `bs-dropdown-menu` gets `maxHeight`, the viewport's height less 6rem. It follows a
+  resize.
+- **The select tool and the Pan tool are the top bar's first buttons,** a pair of which one is armed. They are modes,
+  not commands, and they must stay within reach on a phone, where no window is open.
+  - **Select is armed whenever no other tool is and the tab edits** (it holds the lease, §5.36).
+  - **Pan is armed otherwise:** in a tab that only views, there is nothing to select.
+  - Choosing a drafting, measuring or modify tool takes over from both. When that tool ends, Select or Pan is armed
+    again.
+- **What Select does:**
+  - **A click** on a shape selects it, and only it: the selection is replaced (with its group, when groups select
+    whole, §5.41). A click on nothing clears the selection.
+  - **Shift adds** to the selection, and **Ctrl toggles** (Cmd on a Mac). This holds for a click and a drag alike.
+  - **A drag draws a window:** left to right it takes what lies wholly inside, and right to left, a crossing, what it
+    touches (§5.37's rule, kept). The window replaces the selection, adds to it with Shift, or toggles with Ctrl.
+  - AutoCAD's implied windowing (a click on nothing, then a second click) goes: a drag draws the window now.
+  - **Shift adds in both linework modes.** AutoCAD's Shift-removes is gone from free mode too: one rule for one tool.
+  - Escape clears, and Delete erases, as before.
+  - **A command's "Select objects" prompt** (verb-noun, D30) gathers: a click or a window adds, Ctrl toggles, Shift
+    adds too, and Enter ends.
+- **On touch:**
+  - The top bar's **Add** and **Remove** toggles stand for Shift and for removing. While one is on, a tap and a drag
+    add or take out.
+  - One finger on Select draws the window; on Pan, it pans.
+  - Two fingers pinch, which zooms about their midpoint and follows it, as now.
+  - The long press still aims for drafting tools (§5.29).
+- **Panning:**
+  - **The Pan tool:** a left drag pans, and a click does nothing.
+  - **The middle button pans whatever tool is armed.**
+  - The wheel zooms. While a drafting or measuring tool is armed, a left drag still pans, as now: those tools take
+    clicks, not drags.
+- **The groups-select-whole toggle (Ctrl+Shift+A)** moves beside Select, since it is how Select takes a group. It
+  shows only while Select is armed.
+- **Points first, in linked mode** (D11's default):
+  - **The nodes always show** while the tab edits a linked drawing: the overlay draws `.link-dot`s for the vectors' cells
+    with no command or grips needed. A survey point (a POINT) keeps its own symbol (§5.18).
+  - **With Select, a press on a node and a drag move the node.** Every shape through it follows, as a linked vertex's
+    hot grip moves it (`moveSharedNodes`), with object snaps, in one undo step. Alt moves the one vertex alone and
+    detaches it, as Alt at a grip does (M9b). A press anywhere else draws a window.
+  - **A click on a node** picks as any click does: the entity nearest within the pick radius, so a POINT is selected,
+    and on a junction, one of the shapes through it.
+  - **Drawing from point to point** is built: a drafting tool's point that snaps to a node shares it.
+  - **A grip on a linked vertex moves the node** (the owner's answer; already so since M9).
+  - **Over 2,000 marks in view,** none is drawn, and a press draws a window: at that density a dot covers no single
+    node. Zooming in brings them back.
+  - **Free mode (AutoCAD) draws no nodes;** its shapes are edited by their grips.
+- **A phone's default arrangement docks the five windows,** as one stack of tabs below the drawing, below a 992 px dock.
+  Docked below, a palette is one row (§5.52). It scrolls sideways where the row is wider than the screen, so every tool
+  is two taps away: its window's tab, then the tool. The top bar's toggles close and open the tabs there, as the Windows
+  menu does. Closing all five gives the drawing the whole screen.
+
+**Open:**
+- Pythagoras' own Ctrl, if it has one, was not checked. The owner chose toggle.
+- A drag on a selected shape that moves it, as a desktop drawing program does, is not part of this. A drag draws a
+  window, and the grips move.
+
 ## 6. Scope by stage
 
 **One pull request per stage** (D2). Each stage merges to master once it is complete, and from Stage 1 on it deploys
