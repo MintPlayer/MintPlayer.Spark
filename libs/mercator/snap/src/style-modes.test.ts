@@ -59,6 +59,13 @@ describe('style mode groups', () => {
     expect(group('color').join('Index', { ColorIndex: 0 })).toBeNull();
   });
 
+  it('gives no value while no mode is chosen, whatever its fields hold (a selection that varies)', () => {
+    expect(group('color').join(null, { ColorIndex: 3, TrueColor: '#ff0000' })).toBeNull();
+    expect(group('linetype').join(null, { Linetype: 'DASHED' })).toBeNull();
+    expect(group('lineweight').join(null, { Lineweight: 0.25 })).toBeNull();
+    expect(group('transparency').join(null, { Transparency: 10 })).toBeNull();
+  });
+
   it('finds a group by its attributes, with or without a prefix', () => {
     expect(styleModeGroupOf('LineweightMode')?.row).toBe('lineweight');
     expect(styleModeGroupOf('BorderTrueColor', 'Border')?.row).toBe('color');

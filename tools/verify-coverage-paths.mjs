@@ -141,6 +141,18 @@ export const EXPECTED_REPORTS = [
   { name: 'MintPlayer.Spark.SourceGenerators.Tests', glob: 'tests/MintPlayer.Spark.SourceGenerators.Tests/coverage/**/coverage.cobertura.xml' },
   { name: 'MintPlayer.Spark.Client.Tests', glob: 'tests/MintPlayer.Spark.Client.Tests/coverage/**/coverage.cobertura.xml' },
   { name: 'CodeCoverage.Tests', glob: 'apps/CodeCoverage/CodeCoverage.Tests/coverage/**/coverage.cobertura.xml' },
+  // The other production apps (mercator.mintplayer.com, mintplayer.com, seotester.mintplayer.com) and Mercator's
+  // libraries and SPA (owner, 2026-12-04, #751): CI wrote these reports and threw them away.
+  { name: 'Mercator.Tests', glob: 'apps/Mercator/Mercator.Tests/coverage/**/coverage.cobertura.xml' },
+  { name: 'MintPlayer.Tests', glob: 'apps/MintPlayer/MintPlayer.Tests/coverage/**/coverage.cobertura.xml' },
+  { name: 'MintPlayer.Migration.Tests', glob: 'apps/MintPlayer/MintPlayer.Migration.Tests/coverage/**/coverage.cobertura.xml' },
+  { name: 'SeoTester.Tests', glob: 'apps/SeoTester/SeoTester.Tests/coverage/**/coverage.cobertura.xml' },
+  { name: '@mintplayer/mercator-cad', glob: 'libs/mercator/cad/coverage/cobertura-coverage.xml' },
+  { name: '@mintplayer/mercator-core', glob: 'libs/mercator/core/coverage/cobertura-coverage.xml' },
+  { name: '@mintplayer/mercator-formats', glob: 'libs/mercator/formats/coverage/cobertura-coverage.xml' },
+  { name: '@mintplayer/mercator-render', glob: 'libs/mercator/render/coverage/cobertura-coverage.xml' },
+  { name: '@mintplayer/mercator-snap', glob: 'libs/mercator/snap/coverage/cobertura-coverage.xml' },
+  { name: '@spark-apps/mercator (SPA)', glob: 'coverage/@spark-apps/mercator/cobertura-coverage.xml' },
   { name: '@mintplayer/ng-spark', glob: 'libs/node_packages/ng-spark/coverage/cobertura-coverage.xml' },
   { name: '@spark-apps/code-coverage (SPA)', glob: 'coverage/@spark-apps/code-coverage/cobertura-coverage.xml' },
   { name: '@mintplayer/coverage-upload-action', glob: 'apps/CodeCoverage/action/coverage/cobertura-coverage.xml' },
@@ -149,15 +161,20 @@ export const EXPECTED_REPORTS = [
 
 /**
  * Mirrors the `files:` list of the workflows' "Upload coverage" step: what is verified
- * is what is uploaded. Apps are limited to apps/CodeCoverage — the demo apps are not
- * measured (docs/coverage_increase_PRD.md).
+ * is what is uploaded. Apps are limited to the production ones (CodeCoverage, Mercator,
+ * MintPlayer, SeoTester) — the demo apps are not measured (docs/coverage_increase_PRD.md).
  */
 export const UPLOAD_GLOBS = [
   'tests/*/coverage/**/coverage.cobertura.xml',
   'apps/CodeCoverage/*/coverage/**/coverage.cobertura.xml',
+  'apps/Mercator/*/coverage/**/coverage.cobertura.xml',
+  'apps/MintPlayer/*/coverage/**/coverage.cobertura.xml',
+  'apps/SeoTester/*/coverage/**/coverage.cobertura.xml',
   'libs/node_packages/*/coverage/cobertura-coverage.xml',
+  'libs/mercator/*/coverage/cobertura-coverage.xml',
   'apps/CodeCoverage/CodeCoverage/ClientApp/coverage/cobertura-coverage.xml',
   'coverage/@spark-apps/code-coverage/cobertura-coverage.xml',
+  'coverage/@spark-apps/mercator/cobertura-coverage.xml',
   'apps/CodeCoverage/action/coverage/cobertura-coverage.xml',
   'apps/CodeCoverage/dependency-action/coverage/cobertura-coverage.xml',
 ];

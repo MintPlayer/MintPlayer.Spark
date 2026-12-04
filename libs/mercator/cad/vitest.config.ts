@@ -14,7 +14,10 @@ export default defineConfig({
       // Repo-relative filenames, as the other workspace packages report them.
       reporter: [['cobertura', { projectRoot: fileURLToPath(new URL('../../..', import.meta.url)) }], 'lcovonly', 'text-summary'],
       include: ['src/**/*.ts'],
-      exclude: ['src/**/*.test.ts', 'src/**/*.bench.ts'],
+      // The Polyglot twin in src/generated is gitignored (it is written by `generate`), so the coverage server can map
+      // none of it to a tracked file, and tools/verify-coverage-paths.mjs fails such a path. ng-spark leaves its gs1 twin
+      // out the same way.
+      exclude: ['src/**/*.test.ts', 'src/**/*.bench.ts', 'src/generated/**'],
     },
   },
 });
