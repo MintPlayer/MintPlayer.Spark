@@ -33,6 +33,8 @@ export interface AttributeOverlay {
   options?: RefreshedOption[];
   /** Whether a Reference's picker offers Add new for this object; the server sends it only when true (reference add-new PRD D7). */
   canAddNewReference?: boolean;
+  /** The object is a bulk edit and its objects differ in this attribute (#753, D15): the editor shows "Varies". */
+  differsInBulkEditMode?: boolean;
 }
 
 export type RefreshOverlay = Record<string, AttributeOverlay>;
@@ -52,6 +54,8 @@ export function applyOverlay(
     rules: overlay.rules ?? attr.rules,
     query: overlay.query ?? attr.query,
     canAddNewReference: overlay.canAddNewReference ?? attr.canAddNewReference,
+    // Only when set: it is per object, never the model's, and a definition without it reads as "not differing".
+    ...(overlay.differsInBulkEditMode ? { differsInBulkEditMode: true } : {}),
   };
 }
 
@@ -73,9 +77,10 @@ export function overlayFromResponse(response: PersistentObject): RefreshOverlay 
       showedOn: attr.showedOn,
       rules: attr.rules ?? [],
       query: attr.query,
-      options: (attr as { options?: RefreshedOption[] | null }).options ?? undefined,
+      options: attr.options ?? undefined,
       // Written by the server only when true (D7), so absent is a decision, not "untouched".
       canAddNewReference: attr.canAddNewReference === true,
+      ...(attr.differsInBulkEditMode ? { differsInBulkEditMode: true } : {}),
     };
   }
 

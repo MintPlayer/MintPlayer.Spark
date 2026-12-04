@@ -3,6 +3,7 @@ using Microsoft.Extensions.Logging.Abstractions;
 using MintPlayer.Spark.Abstractions;
 using MintPlayer.Spark.Abstractions.Actions;
 using MintPlayer.Spark.Abstractions.Model;
+using MintPlayer.Spark.Models;
 using MintPlayer.Spark.Services;
 using NSubstitute;
 
@@ -199,6 +200,34 @@ public sealed class ActionsCatalogueLoaderTests : IDisposable
         var act = () => ActionsCatalogueLoader.Build("""{ "Archive": { "colour": "red", "showedOn": "sidebar" } }""", Core);
 
         act.Should().Throw<FormatException>().Which.Message.Should().Contain("colour").And.Contain("sidebar");
+    }
+
+    // ── #753 G8: runsOn, where an action runs ───────────────────────────────────────────────────
+
+    [Fact]
+    public void An_action_runs_on_the_server_unless_it_says_client()
+    {
+        var catalogue = ActionsCatalogueLoader.Build("""{ "Archive": {}, "CopyStyle": { "runsOn": "client" } }""", Core);
+
+        catalogue.Find("Archive")!.IsClientAction.Should().BeFalse();
+        catalogue.Find("CopyStyle")!.IsClientAction.Should().BeTrue();
+        catalogue.Find("CopyStyle")!.RunsOn.Should().Be(ActionDefinition.RunsOnClient);
+    }
+
+    [Fact]
+    public void A_runsOn_that_is_neither_server_nor_client_is_refused()
+    {
+        var act = () => ActionsCatalogueLoader.Build("""{ "CopyStyle": { "runsOn": "browser" } }""", Core);
+
+        act.Should().Throw<FormatException>().Which.Message.Should().Contain("CopyStyle").And.Contain("browser");
+    }
+
+    [Fact]
+    public void New_Edit_and_Delete_cannot_run_on_the_client()
+    {
+        var act = () => ActionsCatalogueLoader.Build("""{ "Edit": { "runsOn": "client" } }""", Core);
+
+        act.Should().Throw<FormatException>().Which.Message.Should().Contain("Edit").And.Contain("framework's own");
     }
 
     [Fact]

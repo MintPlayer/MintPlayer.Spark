@@ -110,7 +110,7 @@ internal partial class ActionsCatalogueLoader : IActionsCatalogueLoader, IDispos
     }
 
     internal static readonly string[] KnownProperties =
-        ["label", "description", "confirmation", "icon", "showedOn", "selectionRule", "refreshOnCompleted", "variant", "offset", "requiresClient"];
+        ["label", "description", "confirmation", "icon", "showedOn", "selectionRule", "refreshOnCompleted", "variant", "offset", "requiresClient", "runsOn"];
 
     private static readonly IReadOnlyDictionary<string, TranslatedString> NoTranslations = new Dictionary<string, TranslatedString>();
 
@@ -153,6 +153,20 @@ internal partial class ActionsCatalogueLoader : IActionsCatalogueLoader, IDispos
         {
             problems.Add($"{where} declares showedOn '{showedOn}'; it must be 'detail', 'query' or 'both'");
             showedOn = "both";
+        }
+
+        // Where the action runs (#753, G8): the server, as always, or the browser, by the implementation the app
+        // registered (withClientActions). A client action needs no C# class, and the execute endpoint refuses it.
+        var runsOn = (String("runsOn") ?? ActionDefinition.RunsOnServer).ToLowerInvariant();
+        if (runsOn is not (ActionDefinition.RunsOnServer or ActionDefinition.RunsOnClient))
+        {
+            problems.Add($"{where} declares runsOn '{runsOn}'; it must be '{ActionDefinition.RunsOnServer}' or '{ActionDefinition.RunsOnClient}'");
+            runsOn = ActionDefinition.RunsOnServer;
+        }
+        else if (runsOn == ActionDefinition.RunsOnClient && SparkDefaultActions.IsDefault(name))
+        {
+            problems.Add($"{where} declares runsOn '{runsOn}', but New, Edit and Delete are the framework's own and run on the server");
+            runsOn = ActionDefinition.RunsOnServer;
         }
 
         var selectionRule = String("selectionRule");
@@ -215,6 +229,7 @@ internal partial class ActionsCatalogueLoader : IActionsCatalogueLoader, IDispos
             Variant = String("variant"),
             Offset = offset,
             RequiresClient = String("requiresClient") is { Length: > 0 } requiresClient ? requiresClient : null,
+            RunsOn = runsOn,
             DeclaredBy = action.DeclaredBy,
             Sources = action.Properties.ToDictionary(p => p.Key, p => p.Value.Layer, StringComparer.OrdinalIgnoreCase),
         };

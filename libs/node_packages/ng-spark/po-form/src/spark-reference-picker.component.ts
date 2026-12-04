@@ -70,6 +70,8 @@ export class SparkReferencePickerComponent {
   inputId = input<string | undefined>(undefined);
   /** Optional resolved label appended to the modal header ("Select {title}"). */
   title = input<string>('');
+  /** Shown instead of "Not selected" when there is no value: "Varies" while a bulk edit's objects differ (#753, G5). */
+  placeholder = input<string>('');
   /**
    * The id the attribute held when the object was loaded and its server-resolved label
    * (`PersistentObjectAttribute.breadcrumb`); unset on a create.
@@ -149,7 +151,7 @@ export class SparkReferencePickerComponent {
    */
   displayValue = computed(() => {
     const id = this.value();
-    if (!id) return this.lang.t('common.notSelected');
+    if (!id) return this.placeholder() || this.lang.t('common.notSelected');
     const picked = this.picked();
     return referenceLabel(id, this.loaded(), picked ? [picked, ...this.options()] : this.options());
   });

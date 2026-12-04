@@ -60,6 +60,22 @@ public sealed class ActionDefinition
     /// </summary>
     public string? RequiresClient { get; init; }
 
+    /// <summary>Where the action runs: <see cref="RunsOnServer"/> (the default) or <see cref="RunsOnClient"/>.</summary>
+    public string RunsOn { get; init; } = RunsOnServer;
+
+    /// <summary>The action runs on the server, by its <c>ICustomAction</c> class, through <c>/spark/actions/execute</c>.</summary>
+    public const string RunsOnServer = "server";
+
+    /// <summary>
+    /// The action runs in the browser (#753, G8), by the implementation the app registered with <c>withClientActions</c>,
+    /// on an object that lives there (a JSON-only virtual type). It needs no C# class; it is listed only on a type without
+    /// one, under the same <c>{Name}/{Type}</c> right as any custom action, and <c>/spark/actions/execute</c> refuses it.
+    /// </summary>
+    public const string RunsOnClient = "client";
+
+    /// <summary>Whether the action runs in the browser (<see cref="RunsOnClient"/>).</summary>
+    public bool IsClientAction => RunsOn == RunsOnClient;
+
     /// <summary>The layer that declared the action.</summary>
     public required string DeclaredBy { get; init; }
 

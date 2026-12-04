@@ -22,6 +22,7 @@ export * from './selection-rule';
 export * from './selection-mode';
 export * from './sub-query';
 export * from './refresh-overlay';
+export * from './client-actions';
 export * from './rule-evaluation';
 export * from './primitive-array';
 export * from './spark-app-url';

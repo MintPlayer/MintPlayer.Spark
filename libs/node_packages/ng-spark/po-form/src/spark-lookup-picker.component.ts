@@ -34,6 +34,8 @@ export class SparkLookupPickerComponent {
   inputId = input<string | undefined>(undefined);
   /** Optional resolved label appended to the modal header ("Select {title}"). */
   title = input<string>('');
+  /** Shown in the empty textbox: "Varies" while a bulk edit's objects differ (#753, G5). */
+  placeholder = input<string>('');
 
   valueChange = output<string | null>();
 

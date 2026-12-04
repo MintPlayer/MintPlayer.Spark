@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, computed, DestroyRef, ElementRef, inject, input, model, output, signal, effect, Type, viewChild } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, DestroyRef, ElementRef, inject, input, model, output, signal, effect, Type, untracked, viewChild } from '@angular/core';
 import { CommonModule, NgComponentOutlet, NgTemplateOutlet } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { HttpErrorResponse } from '@angular/common/http';
@@ -80,6 +80,7 @@ import { ReferenceQueryTreeSelectProvider, referenceTreeNode } from './reference
 import { resolveReferenceTarget } from './reference-target';
 import { SparkPoNewModalService } from './spark-po-new-modal.service';
 import { RefreshCoordinator, RefreshDispatch, effectiveTrigger, refreshDispatch } from './refresh-coordinator';
+import { SPARK_CLIENT_ACTIONS_SCOPE } from './client-actions-scope';
 
 /**
  * A refresh a form embedded in another form is asking its host to issue on its behalf.
@@ -93,6 +94,15 @@ export interface NestedTriggerRequest {
   path: string;
   dispatch: RefreshDispatch;
 }
+
+/**
+ * Answers a form's refresh in the browser (#753, G2): the object as the user has it on screen, and the attribute whose
+ * change asked. The answer is the reshaped object, applied as a server's refresh answer is.
+ */
+export type SparkRefreshHandler = (object: PersistentObject, triggeredBy: string) => Promise<PersistentObject>;
+
+/** How `spark-po-form` lays its attributes out: `default` for a page, `compact` for a pane or a dialog (#753, G6). */
+export type SparkPoFormLayout = 'default' | 'compact';
 
 @Component({
   selector: 'spark-po-form',
@@ -144,6 +154,30 @@ export class SparkPoFormComponent {
   /** The id of the object being edited; absent for a create. */
   objectId = input<string | undefined>(undefined);
   /**
+   * Answers the form's refreshes in place of `POST /spark/po/refresh` (#753, G2): an object that lives in the browser
+   * (a JSON-only virtual type) is reshaped by its client actions, never by the server. Handed the object as it is on
+   * screen and the attribute that asked; its answer is applied exactly as the server's would be. Set, it enables
+   * refresh without an `objectTypeId`.
+   */
+  refreshHandler = input<SparkRefreshHandler | null>(null);
+  /**
+   * Draws a read-only attribute disabled instead of leaving it out (#753, G4). Off by default: the edit and create
+   * pages build their save from the editable attributes alone, and showing a field they never send would mislead.
+   */
+  showReadOnly = input(false);
+  /**
+   * `compact`: groups as headed sections instead of cards, no tab strip for a single tab, and tighter rows (#753, G6),
+   * for a form in a side pane or a dialog. The default is the page layout.
+   */
+  layout = input<SparkPoFormLayout>('default');
+  protected readonly compact = computed(() => this.layout() === 'compact');
+  /**
+   * An attribute's value was committed (#753, D12): a discrete editor (checkbox, select, picker, renderer) changed it,
+   * or a text field's change ended (Enter, or leaving it). A host that saves per field listens to this; it says nothing
+   * about whether the value differs from the one loaded.
+   */
+  committed = output<string>();
+  /**
    * Set on the form inside an AsDetail modal (#700 M10): the document the row lives in and the AsDetail attribute. A file
    * attribute of the row uploads against that document as `prefix.field`, since the row has no id of its own.
    */
@@ -168,6 +202,8 @@ export class SparkPoFormComponent {
   /** The form whose row modal this form is in, if any. */
   private readonly outerForm = inject(SparkPoFormComponent, { optional: true, skipSelf: true });
   private readonly newModal = inject(SparkPoNewModalService);
+  /** Set inside `spark-client-object-form`: the client actions an Add new on a virtual type runs (#753, G7). */
+  private readonly clientScope = inject(SPARK_CLIENT_ACTIONS_SCOPE, { optional: true });
 
   /**
    * Whether the tabs and group cards carry their section ids (#721, Dec4): on a page, not inside a `<bs-modal>` (an
@@ -206,12 +242,16 @@ export class SparkPoFormComponent {
     const target = await resolveReferenceTarget(this.sparkService, attr.query, attr.referenceType);
     if (!target) return null;
 
+    // A JSON-only virtual type is created by its client actions (#753, G7), never by /po/new and /po/create.
+    const clientActions = !target.clrType ? this.clientScope?.actionsFor(target.name) ?? null : null;
     const created = await this.newModal.open({
       target,
       ownerType: owner.id,
       referenceAttribute: attr.name,
       parent: this.ownerChain(),
       searchTerm: searchTerm || undefined,
+      clientActions,
+      context: clientActions ? this.clientScope?.context() : undefined,
     });
     return created ? { id: created.id, breadcrumb: created.breadcrumb || created.id, values: [] } : null;
   }
@@ -433,11 +473,16 @@ export class SparkPoFormComponent {
       .sort((a, b) => a.order - b.order) || [];
   });
 
+  /**
+   * The attributes the form draws, with the overlay applied. A read-only one is left out unless `showReadOnly` asks
+   * for it drawn disabled (G4).
+   */
   editableAttributes = computed(() => {
     const overlay = this.refreshOverlay();
+    const showReadOnly = this.showReadOnly();
     return this.entityType()?.attributes
       .map(a => applyOverlay(a, overlay[a.name]))
-      .filter(a => !a.isReadOnly && hasShowedOnFlag(a.showedOn, ShowedOn.PersistentObject))
+      .filter(a => (showReadOnly || !a.isReadOnly) && hasShowedOnFlag(a.showedOn, ShowedOn.PersistentObject))
       .sort((a, b) => a.order - b.order) || [];
   });
 
@@ -493,6 +538,13 @@ export class SparkPoFormComponent {
         this.loadLookupReferenceOptions();
       }
     });
+
+    // Options an action set on load or new reach the editors as a refresh's do (#753, G2): an overlay a host seeds
+    // from a loaded object carries them too, and nothing else would read them. Applying a refresh's twice is harmless.
+    effect(() => {
+      const overlay = this.refreshOverlay();
+      untracked(() => this.applyOptions(overlayOptions(overlay)));
+    });
   }
 
   private toRecord<T>(entries: [string, T][]): Record<string, T> {
@@ -504,7 +556,8 @@ export class SparkPoFormComponent {
   }
 
   async loadReferenceOptions(): Promise<void> {
-    const refAttrs = this.optionSourceAttributes().filter(a => a.dataType === 'Reference' && a.query);
+    const supplied = this.suppliedOptionNames();
+    const refAttrs = this.optionSourceAttributes().filter(a => a.dataType === 'Reference' && a.query && !supplied.has(a.name));
     if (refAttrs.length === 0) return;
 
     const entries = await Promise.all(
@@ -535,6 +588,7 @@ export class SparkPoFormComponent {
     }
     this.referenceProviders.set(providers);
     this.referenceNodes.set(nodesByAttr);
+    this.reapplySuppliedOptions();
   }
 
   /**
@@ -586,6 +640,7 @@ export class SparkPoFormComponent {
     this.formData.set(data);
     // A picked value is a discrete change: triggersRefresh fires now, as for a checkbox or a select.
     this.noteChange(attr);
+    this.commit(attr);
   }
 
   async loadAsDetailTypes(): Promise<void> {
@@ -645,7 +700,8 @@ export class SparkPoFormComponent {
   }
 
   async loadLookupReferenceOptions(): Promise<void> {
-    const lookupAttrs = this.optionSourceAttributes().filter(a => a.lookupReferenceType);
+    const supplied = this.suppliedOptionNames();
+    const lookupAttrs = this.optionSourceAttributes().filter(a => a.lookupReferenceType && !supplied.has(a.name));
     if (lookupAttrs.length === 0) return;
 
     const lookupNames = [...new Set(lookupAttrs.map(a => a.lookupReferenceType!))];
@@ -656,6 +712,7 @@ export class SparkPoFormComponent {
       })
     );
     this.lookupReferenceOptions.set(this.toRecord(entries));
+    this.reapplySuppliedOptions();
   }
 
   getLookupOptions(attr: EntityAttributeDefinition): LookupReferenceValue[] {
@@ -670,6 +727,21 @@ export class SparkPoFormComponent {
     data[attr.name] = id;
     this.formData.set(data);
     this.noteChange(attr);
+    this.commit(attr);
+  }
+
+  /**
+   * A discrete editor's change, or a text field's change ending (#753, D12): the value stands now. Emitted for the
+   * host, which decides whether it differs from the one loaded.
+   */
+  commit(attr: EntityAttributeDefinition): void {
+    this.committed.emit(attr.name);
+  }
+
+  /** Enter in a text field commits it without leaving it, as leaving it would. */
+  commitOnEnter(attr: EntityAttributeDefinition, event: Event): void {
+    if ((event as KeyboardEvent).isComposing) return;
+    this.commit(attr);
   }
 
   /**
@@ -703,6 +775,7 @@ export class SparkPoFormComponent {
     data[attr.name] = key;
     this.formData.set(data);
     this.noteChange(attr);
+    this.commit(attr);
   }
 
   getEditRendererComponent(attr: EntityAttributeDefinition): Type<any> | null {
@@ -726,10 +799,15 @@ export class SparkPoFormComponent {
       objectTypeId: owner ? owner.objectTypeId : this.entityType()?.id,
       objectId: owner ? owner.objectId : this.objectId(),
       attributePath: owner ? `${owner.prefix}.${attr.name}` : undefined,
+      // A renderer is a discrete editor (#753, G2): each value it hands back triggers the attribute's refresh and is
+      // committed. One that would hand back every intermediate value (a colour wheel being dragged) hands back the
+      // final one only, if its form saves per field.
       valueChange: (newValue: any) => {
         const data = { ...this.formData() };
         data[attr.name] = newValue;
         this.formData.set(data);
+        this.noteChange(attr, true);
+        this.commit(attr);
       },
     });
   }
@@ -803,7 +881,11 @@ export class SparkPoFormComponent {
    */
   clientRuleFailures = computed<RuleFailure[]>(() => {
     const values = this.formData();
-    return this.editableAttributes().flatMap(attr => evaluateRules(attr, values[attr.name]));
+    // Not a read-only attribute shown disabled (G4): the user cannot act on it. Nor one of a bulk edit still
+    // "varying" (G5): it keeps each object's own value, so its empty field asks nothing.
+    return this.editableAttributes()
+      .filter(attr => !attr.isReadOnly && !(attr.differsInBulkEditMode && isEmptyValue(values[attr.name])))
+      .flatMap(attr => evaluateRules(attr, values[attr.name]));
   });
 
   hasError(attrName: string): boolean {
@@ -981,10 +1063,15 @@ export class SparkPoFormComponent {
     void this.refreshCoordinator.blur(attr.name);
   }
 
-  private noteChange(attr: EntityAttributeDefinition): void {
+  /**
+   * @param committed The editor hands back finished values only (a renderer, #753 G2): a declared trigger then sends
+   *   at once, whatever free-text type the attribute has, since no keystrokes or blur will follow.
+   */
+  private noteChange(attr: EntityAttributeDefinition, committed = false): void {
     // Embedded: report upward and stop. The parent owns the request because only it knows the
     // object being edited and holds the right the server authorizes against.
-    const dispatch = refreshDispatch(attr);
+    const declared = refreshDispatch(attr);
+    const dispatch = committed && declared ? 'immediate' : declared;
     if (this.triggerPathPrefix()) {
       if (!dispatch) return;
       this.nestedTriggerRequested.emit({ path: this.nestedTriggerPath(attr), dispatch });
@@ -1004,7 +1091,7 @@ export class SparkPoFormComponent {
   }
 
   private canRefresh(attr: EntityAttributeDefinition): boolean {
-    return effectiveTrigger(attr) !== 'none' && !!this.objectTypeId();
+    return effectiveTrigger(attr) !== 'none' && (!!this.objectTypeId() || !!this.refreshHandler());
   }
 
   /**
@@ -1013,8 +1100,14 @@ export class SparkPoFormComponent {
    * refreshes. A shared coordinator would let the nested form supersede this one's request.
    */
   protected readonly refreshCoordinator = new RefreshCoordinator({
-    send: (triggeredBy) => this.sparkService.refresh(
-      this.objectTypeId()!, this.buildRefreshPayload(), triggeredBy),
+    // The app's handler answers an object that lives in the browser (#753, G2); sequencing, the busy state and the
+    // merge that keeps what was typed meanwhile are the same either way.
+    send: (triggeredBy) => {
+      const handler = this.refreshHandler();
+      return handler
+        ? handler(this.buildRefreshPayload(), triggeredBy)
+        : this.sparkService.refresh(this.objectTypeId()!, this.buildRefreshPayload(), triggeredBy);
+    },
     currentValues: () => this.formData(),
     apply: (response, sent) => {
       // A nested response describes a detail ROW, not this form. Applying it to the top-level
@@ -1076,9 +1169,21 @@ export class SparkPoFormComponent {
    * hook never mentioned.
    */
   private applyRefreshedOptions(response: PersistentObject): void {
-    const replaced = (response.attributes ?? [])
-      .map(a => [a.name, (a as { options?: RefreshedOption[] | null }).options] as const)
-      .filter(([, options]) => options !== undefined && options !== null);
+    this.applyOptions((response.attributes ?? []).map(a => [a.name, a.options] as const));
+  }
+
+  /** The names whose candidates the overlay supplies (#753, G2): an action set them, so the server is not asked. */
+  private suppliedOptionNames(): Set<string> {
+    return new Set(overlayOptions(untracked(() => this.refreshOverlay())).map(([name]) => name));
+  }
+
+  /** Puts the overlay's own option lists back over lists fetched from the server, whichever arrived last. */
+  private reapplySuppliedOptions(): void {
+    this.applyOptions(overlayOptions(untracked(() => this.refreshOverlay())));
+  }
+
+  private applyOptions(entries: readonly (readonly [string, RefreshedOption[] | null | undefined])[]): void {
+    const replaced = entries.filter(([, options]) => options !== undefined && options !== null);
 
     if (replaced.length === 0) return;
 
@@ -1373,6 +1478,20 @@ export class SparkPoFormComponent {
     this.formData.set(data);
   }
 }
+
+/** No value: null, undefined or an empty string. */
+function isEmptyValue(value: unknown): boolean {
+  return value === null || value === undefined || value === '';
+}
+
+/** The option lists an overlay supplies, by attribute name: an action set them on load, new or refresh. */
+function overlayOptions(overlay: RefreshOverlay): (readonly [string, RefreshedOption[]])[] {
+  return Object.entries(overlay)
+    .filter((entry): entry is [string, AttributeOverlayWithOptions] => Array.isArray(entry[1].options))
+    .map(([name, o]) => [name, o.options] as const);
+}
+
+type AttributeOverlayWithOptions = RefreshOverlay[string] & { options: RefreshedOption[] };
 
 /** `options` with `item` added to the list under `key`, unless a row with its id is already there. */
 function withOption<T extends Record<string, QueryResultItem[]>>(options: T, key: string, item: QueryResultItem): T {

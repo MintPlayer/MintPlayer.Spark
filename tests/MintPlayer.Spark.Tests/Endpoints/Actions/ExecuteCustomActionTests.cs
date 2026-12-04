@@ -162,6 +162,24 @@ public class ExecuteCustomActionTests
         await action.DidNotReceiveWithAnyArgs().ExecuteAsync(default!, default);
     }
 
+    [Fact]
+    public async Task A_client_action_is_400_and_never_runs_here_even_with_a_class_of_its_name()
+    {
+        // #753 G8: an action declared runsOn client runs in the browser; the server never executes it.
+        var action = Substitute.For<ICustomAction>();
+        _modelLoader.ResolveEntityType(Arg.Any<string>()).Returns(CarType);
+        _actionResolver.Resolve("CopyStyle").Returns(action);
+        _catalogueLoader.GetCatalogue().Returns(TestActions.Catalogue("""{ "CopyStyle": { "runsOn": "client" } }"""));
+
+        var endpoint = NewEndpoint();
+        var context = NewContext(CarType.Id.ToString(), "CopyStyle", body: new CustomActionRequest());
+
+        var result = await endpoint.HandleAsync(context);
+
+        (await ExecuteStatusAsync(result, context)).Should().Be(HttpStatusCode.BadRequest);
+        await action.DidNotReceiveWithAnyArgs().ExecuteAsync(default!, default);
+    }
+
     /// <summary>
     /// R4: a custom action's composed selection rule is enforced on a query invocation, before any
     /// database work and before the action runs.

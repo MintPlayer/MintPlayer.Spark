@@ -38,6 +38,11 @@ export interface PersistentObject {
   etag?: string;
   attributes: PersistentObjectAttribute[];
   /**
+   * The object stands for several at once (Vidyano's bulk edit, #753 D15): an attribute whose values differ among
+   * them says so with `differsInBulkEditMode` and has no value. Set by a client action; the server never sends it.
+   */
+  isBulkEdit?: boolean;
+  /**
    * The object this one is being edited inside: an AsDetail row's owner, or the owner a picker's
    * **Add new** was started from, with its own `parent` in turn (reference add-new PRD D12). Sent as
    * context only; the server re-reads every stored level.

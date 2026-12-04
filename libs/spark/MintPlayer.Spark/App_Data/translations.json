@@ -21,6 +21,7 @@
     "noItemsFound":      { "en": "No items found",   "fr": "Aucun élément trouvé", "nl": "Geen items gevonden" },
     "notSet":            { "en": "(not set)",        "fr": "(non défini)",      "nl": "(niet ingesteld)" },
     "notSelected":       { "en": "(not selected)",   "fr": "(non sélectionné)", "nl": "(niet geselecteerd)" },
+    "varies":            { "en": "Varies",           "fr": "Varie",             "nl": "Varieert" },
     "clickToEdit":       { "en": "(click to edit)",  "fr": "(cliquer pour modifier)", "nl": "(klik om te bewerken)" },
     "resultFound":       { "en": "result found",     "fr": "résultat trouvé",   "nl": "resultaat gevonden" },
     "resultsFound":      { "en": "results found",    "fr": "résultats trouvés", "nl": "resultaten gevonden" },

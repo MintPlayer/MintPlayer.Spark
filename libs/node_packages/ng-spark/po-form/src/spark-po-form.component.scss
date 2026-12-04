@@ -6,3 +6,26 @@
 :host ::ng-deep .cdk-drag-placeholder {
   visibility: hidden;
 }
+
+// A field's control column: a fieldset, so a read-only attribute shown (#753, G4) disables everything inside it. It
+// must not look like one.
+.spark-attribute-control {
+  min-width: 0;
+  margin: 0;
+  padding-block: 0;
+  border: 0;
+}
+
+// The compact layout (#753, G6): groups are headed sections, for a pane or a dialog.
+.spark-compact-section + .spark-compact-section {
+  margin-top: 0.75rem;
+}
+
+.spark-compact-section-heading {
+  margin-bottom: 0.5rem;
+  font-size: 0.8125rem;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.02em;
+  opacity: 0.75;
+}
