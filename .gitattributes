@@ -78,6 +78,8 @@ libs/mercator/cad/src/generated/** text eol=lf
 apps/CodeCoverage/action/dist/index.js text eol=lf linguist-generated=true
 # The dependency-update action too (same reasons).
 apps/CodeCoverage/dependency-action/dist/index.js text eol=lf linguist-generated=true
+# And the versioning action.
+apps/CodeCoverage/versioning-action/dist/index.js text eol=lf linguist-generated=true
 
 ###############################################################################
 # The spark-regenerate action's script runs under bash; a CRLF checkout breaks it.
