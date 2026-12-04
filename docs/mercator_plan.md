@@ -1350,6 +1350,40 @@ on master: #730 (Stage 0), then #732 (Stage 1); a later stage joins it on top (P
   - The command strip is hidden until the toolbar's button, a typed key or a command's prompt shows it. It has
     suggestions and an (i) help.
   - **Built,** with unit and E2E tests (PRD §5.54, "Built").
+- **2026-12-04, late: #751 rebased onto master after #754 (client objects) merged; #753's Stage 3 comes here** (PRD
+  §5.55):
+  - **The rebase:**
+    - The two conflicts were resolved: the sidebar keeps master's client-object form, and `translations.json` merges
+      the keys.
+    - Mercator builds through Nx at the rebased tip.
+  - **A three-agent re-investigation** covered the Style dialog, copy and paste style, and the ByLayer/ByBlock modes.
+    It gave F1–F6 and D70–D78.
+  - **To build, in this order:**
+    - **M-a, the generic part first (D76):**
+      - a `dirty` signal on `spark-client-object-form`;
+      - `SparkClientCustomActions` keeps the list per caller;
+      - an `isEnabled` hook per client custom action;
+      - specs for each.
+    - **M-b, the mode groups (D72–D74):**
+      - the `LineweightMode` and `TransparencyMode` lookups;
+      - `MercatorShape`'s attributes;
+      - one mode-group table for colour, lineweight and transparency;
+      - the snap helper for a lineweight that is not standard;
+      - the drift test;
+      - the sidebar's E2E with a lineweight in mode Value.
+    - **M-c, the Style dialog on three client objects (D70, D71, D77, D78):**
+      - the three model files and their grants (synchronize and verify-security);
+      - the client actions with the collector;
+      - the renderers provided by the viewer;
+      - `property-text.ts` and the dialog's rows removed;
+      - the E2E migrated.
+    - **M-d, Copy style and Paste style as client custom actions (D75):**
+      - `actions.json`, `security.json` and the translations;
+      - the menu's items from the list;
+      - the gestures by name.
+    - **M-e, the plane's Border:** the worker reads and writes a hatch's boundary entities, and a borderless plane is
+      read-only (#753 D10).
+  - **Waiting on the owner:** D74's rule for a lineweight that is not standard (snap, proposed, or refuse).
 - **NEXT:**
   - A dock pane per sketch (layout), a live view each, sharing one drawing session: the owner's choice (PRD §5.51).
     Its design goes into the PRD first, then a pull request of its own, after #744.

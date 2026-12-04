@@ -6536,6 +6536,95 @@ drawing already has.
 - Where the bottom tray puts a toolbar that no longer fits its row on a phone. The dock decides that; it is checked in
   the browser.
 
+### 5.55 The Style dialog, copy and paste style, and the ByLayer/ByBlock modes on Spark's client objects (#753 adopted, design of 2026-12-04)
+
+#754 (#753) merged into master as `ff2e34679`. It added **client objects**: an object that lives in the browser is a
+persistent object on a JSON-only virtual type, rendered by `spark-po-form`, its lifecycle run by client actions and
+gated by `security.json` (`docs/spark_client_objects_PRD.md`, `docs/guide-client-objects.md`). The properties sidebar
+moved onto them there. #751 was then rebased onto master; the only conflicts were the sidebar's `.ts` (master's form
+kept; `property-text.ts` is now the Style dialog's alone) and `translations.json` (#751's 16 new keys kept, 6 that
+master already had dropped).
+
+The owner, 2026-12-04:
+- #753's Stage 3 lands here: the Style dialog on the client-object form (M11), Copy style and Paste style as client
+  custom actions (M12) (`docs/spark_client_objects_plan.md`).
+- "I'd rather have the LineWeight and Transparency (etc) with a ByLayer/ByBlock/SpecificValue in the first dropdown -
+  SpecificValue then shows an input type=number that allows the user to enter a decimal number."
+
+A three-agent investigation (2026-12-04) read the rebased branch. Its findings below were checked against the source.
+
+#### Findings
+
+- **F1 — Today's Style dialog** is hand-built.
+  - **Rows:** the snap library's `styleRows`. Point has layer, color and transparency. Line adds linetype, linetype
+    scale and lineweight. Plane has layer, color, transparency, pattern scale and pattern angle
+    (`libs/mercator/snap/src/styles.ts:10-14`).
+  - **Tabs:** `styleKindOf` picks the kind (`styles.ts:19-37`).
+  - **Editing:** every row is a text input parsed by `parsePropertyText` (`style-dialog.component.ts:96-106`).
+  - **OK** sends one `style` modification, which the worker applies as one command (`view.worker.ts:778-780`).
+  - **Gap:** the plane's border is not covered. `styleRows` and `applyStyle` know nothing of a hatch's boundary
+    entities (`styles.ts:63-87`).
+- **F2 — Copy and paste are app code.**
+  - **The copied style:** `copiedStyle`, a signal that lives as long as the page (`drawing-viewer.component.ts:532`).
+  - **Copy** asks the worker `styleOf` (`:1295-1297`, `view.worker.ts:867-875`). **Paste** is `modify('pasteStyle')`
+    (`:1303-1310`).
+  - **The shape menu** is a fixed `bsContextMenu` template (`drawing-viewer.component.html:13-24`).
+  - **The gestures** are the canvas's Ctrl(+Shift) double-clicks (`:2414-2416`).
+- **F3 — Lineweight** is DXF 370, in hundredths of a millimetre, with -1 ByLayer, -2 ByBlock and -3 Default
+  (`lineweight.pg:5-9`).
+  - **DXF** writes the number as it is.
+  - **DWG** writes an index into the 24 standard weights. `lineWeightToIndex` gives 31 for any other weight
+    (`lineweight.pg:47-59`), and 31 reads back as Default.
+  - **Today:** the worker's setter refuses a weight that is not standard (`properties.ts:151`), and so does
+    `parseLineWeight` (`properties.ts:491-499`).
+- **F4 — Transparency is a whole percent.** `Transparency(value: i16)`: -1 ByLayer, 100 ByBlock, otherwise 0 to 90
+  (`color.pg:118-128`). On file it is an alpha byte (`color.pg:149-157`). **A decimal percent cannot be stored**, so
+  its "specific value" is a whole number.
+- **F5 — Linetype needs no mode.** ByLayer and ByBlock are already entries of the drawing's linetype list
+  (`view.worker.ts:840`, `properties.ts:135-141`). No other row has ByLayer/ByBlock semantics, and there is no plot
+  style row.
+- **F6 — The client-object form, checked against #751's needs:**
+  - **Every tab's pane renders:** `bs-tab-control` loops over all entries, with no active-tab condition. So the
+    dialog's three forms exist together.
+  - **The baseline moves before `onSave`.** A form moves its baseline before it calls `onSave`, and moves it back
+    only on a refusal (`spark-client-object-form.component.ts:221-230`).
+  - **No dirty state:** the form says nowhere whether anything changed (`formData` is protected, the baseline
+    private). OK's `[disabled]="!changed()"` has nothing to bind to.
+  - **`run` lists every time:** `SparkClientCustomActions.run` fetches the action list again on every call
+    (`client-custom-actions.ts:45` → `:34`). A double-click would pay a `POST /spark/actions/list` each time.
+  - **No enabled hook:** a client custom action can say nothing about whether it is enabled. Paste style needs one:
+    it is disabled until something has been copied.
+  - **Renderers in the panel only:** the colour renderers are provided by the panel (`properties-panel.component.ts`),
+    so the dialog would not see them.
+
+#### Decisions
+
+| # | Decision | Why |
+|---|---|---|
+| D70 | **The Style dialog is three client objects**: `MercatorPointStyle`, `MercatorLineStyle` and `MercatorPlaneStyle` (#753 D9). Each is a JSON-only virtual type with a **General** group holding `Layer`. The plane adds **Fill** (colour, transparency, pattern scale and angle) and **Border** (colour, linetype, linetype scale, lineweight, transparency), each colour with its mode. The attributes, lookups, references and renderers are the ones `MercatorShape` has. | D9 had no layer for the plane, while today's dialog has one for every kind (F1). The cut was delegated to me (#753 Q3). |
+| D71 | **One `spark-client-object-form` per tab**, `saveOn="manual"`. **OK** saves each form. Each `onSave` puts its kind's changes into the dialog's **collector** and returns nothing; when every form saved, the dialog sends one `style` modification, one undo step. **Cancel** drops the collector. A refused form keeps the dialog open, and the collector keeps what the other forms gave. | F6: the baseline moves before `onSave`, so a form that saved and is saved again finds nothing changed. The collector, not the forms, holds the dialog's changes until OK writes them. |
+| D72 | **The colour modes become mode groups.** Colour, the plane's Fill colour and Border colour, Lineweight and Transparency each pair a mode lookup with the field or fields its mode shows. `shape-object.ts`'s colour-only code (`COLOR_ATTRIBUTES`, `shapeColorFields`) becomes one table that the sidebar and the dialog share. The drift test's colour list becomes that table. | F1, F3, F4, and the owner's request: one rule for every ByLayer/ByBlock property. |
+| D73 | **Lineweight:** `LineweightMode` (ByLayer, ByBlock, Default, Value) and `Lineweight`, a decimal in millimetres from 0 to 2.11. **Transparency:** `TransparencyMode` (ByLayer, ByBlock, Value) and `Transparency`, a whole percent from 0 to 90. The two mode lookups replace `MercatorLineweight` and `MercatorTransparency`. Linetype keeps its list (F5). | F3, F4. A decimal percent cannot be stored, so the transparency input takes whole numbers. |
+| D74 | **A typed lineweight that is not standard snaps to the nearest standard weight** (0.27 → 0.25), through one helper in the snap library that the worker's setter, the sidebar and the dialog share. The worker answers with new rows, so the field shows the snapped weight at once. *Proposed: the alternative is a refusal naming the two nearest weights; it is the owner's call.* | F3: any other weight would be saved to DWG as Default without a word. |
+| D75 | **Copy style and Paste style are client custom actions on `MercatorShape`** (#753 D16). `actions.json`: `CopyStyle` and `PasteStyle`, `"runsOn": "client"`. `security.json`: both for signed-in and anonymous users. Their labels go under `actions.*`, and `app.styleCopy`/`app.stylePaste` go. The menu's **Style…** and **Properties** stay app items. Copy and Paste come from `SparkClientCustomActions.list('MercatorShape', …)`, fetched when the viewer opens and again when the caller signs in or out. While it loads or fails, the menu has the app items only. The gestures run the same actions by name, only when listed. | F2. The actions get the picked shape and the viewer's copy and paste through `context`, with `object` null. The copied style stays the viewer's. |
+| D76 | **Three small generic extensions** in ng-spark, in this pull request (F6): **(a)** a `dirty` signal on `spark-client-object-form`; **(b)** `SparkClientCustomActions` keeps the list per caller, dropped when the caller changes, so `run` asks the server once; **(c)** an optional `isEnabled(args)` beside each client custom action, which the list answers. | Each is a gap #751's use hits, and none is Mercator-specific. One pull request per task. |
+| D77 | **The colour renderers are provided by the viewer**, not the panel, so the sidebar and the dialog both have them. They stay in the editor's lazy chunk (#753 D26). | F6. |
+| D78 | **Add new on the dialog's Layer field adds the layer at once**, as its own undo step, and a Cancel keeps it. It is a drawing record, not a style change. | `shape-object.ts`'s `MercatorLayer` actions. AutoCAD's layer manager also creates a layer at once. |
+
+#### Still open
+
+- **D74's rule** (snap or refuse) is the owner's call.
+- **The plane's Border** needs the worker to read and write a hatch's boundary entities (F1's gap). A plane without
+  associative boundaries shows Border read-only (#753 D10). Its "no border" note has no place in a form yet, because
+  an `AttributeGroup` has no description: either the group gains one (generic) or the note stays outside the form.
+- **A decimal comma** in `type=number` (S6 of #753): if the browser cannot read "0,27", the value arrives empty and
+  the user reads "Enter a value". Check it in Chromium and Firefox with nl and fr [U].
+- **E2E:**
+  - `MercatorDraftingTests.A_lines_style_is_set_in_its_dialog_then_copied_and_pasted_with_double_clicks`
+    (`:337-387`) moves to the form's selectors: `[data-spark-attribute='ColorMode'] select`, then `[data-aci='1']`.
+  - The menu's Copy and Paste items get their selectors from the action names.
+  - The sidebar test gains a lineweight in mode Value.
+
 ## 6. Scope by stage
 
 **One pull request per stage** (D2). Each stage merges to master once it is complete, and from Stage 1 on it deploys
