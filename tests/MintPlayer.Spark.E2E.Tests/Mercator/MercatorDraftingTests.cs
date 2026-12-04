@@ -369,7 +369,8 @@ public class MercatorDraftingTests : MercatorBrowserTest
         // is written until OK, which is one undo step (D71).
         var ok = page.Locator("[data-style-ok]");
         await Pw.Expect(ok).ToBeDisabledAsync();
-        var field = (string name) => dialog.Locator($"[data-style-tab='line'] [data-spark-attribute='{name}']");
+        // bs-tab-control renders a tab's content outside its bs-tab-page: the form carries its kind (data-style-form).
+        var field = (string name) => page.Locator($"[data-style-dialog] [data-style-form='line'] [data-spark-attribute='{name}']");
         await field("ColorMode").Locator("select").SelectOptionAsync(new SelectOptionValue { Label = "Index colour" });
         await field("ColorIndex").Locator("[data-aci='1']").ClickAsync();
         await Pw.Expect(field("ColorIndex").Locator("[data-color-index-chosen]")).ToHaveTextAsync("1", new() { Timeout = Timeout });
@@ -402,12 +403,14 @@ public class MercatorDraftingTests : MercatorBrowserTest
         await Pw.Expect(page.Locator("[data-viewer-canvas]")).ToHaveAttributeAsync("data-viewer-snaps", "ready", new() { Timeout = Timeout });
         // The hatch's left edge, a unit inside its boundary polyline: a right click there picks the plane alone.
         var (hx, hy) = screen(152002, 168007);
-        var field = (string name) => page.Locator($"[data-style-dialog] [data-style-tab='plane'] [data-spark-attribute='{name}']");
+        var field = (string name) => page.Locator($"[data-style-dialog] [data-style-form='plane'] [data-spark-attribute='{name}']");
 
         // The plane's tab (§5.55, M-e): its Fill is the hatch's own colour, its Border the boundary polyline's, ByLayer.
+        // The plane's tab alone says the hatch alone is selected (the polyline would add the line tab); the selection's
+        // outlines are no count of shapes, as a hatch draws one per edge.
         var dialog = await OpenStyleAsync(page, hx, hy);
-        await Pw.Expect(page.Locator("[data-viewer-selected]")).ToHaveCountAsync(1);
         await Pw.Expect(dialog.Locator("[data-style-tab]")).ToHaveCountAsync(1);
+        await Pw.Expect(dialog.Locator("[data-style-tab='plane']")).ToHaveCountAsync(1);
         await Pw.Expect(dialog.Locator("[data-style-no-border]")).ToHaveCountAsync(0);
         await Pw.Expect(field("FillColorIndex").Locator("[data-color-index-chosen]")).ToHaveTextAsync("2", new() { Timeout = Timeout });
         await Pw.Expect(field("BorderColorMode").Locator("select")).ToHaveValueAsync(new Regex("ByLayer"));
@@ -832,7 +835,12 @@ public class MercatorDraftingTests : MercatorBrowserTest
         await page.Mouse.ClickAsync((float)mx, (float)my + 2);
         await Pw.Expect(page.Locator("[data-viewer-selected]")).ToHaveCountAsync(1);
 
-        await page.Locator("[data-viewer-properties]").ClickAsync();
+        // The panel from the shape's menu (§5.54): on a desktop the bars are the dock's, outside the viewer, and the
+        // viewer's own Properties button is not there.
+        await page.Mouse.ClickAsync((float)mx, (float)my + 2, new() { Button = MouseButton.Right });
+        var menu = page.Locator("[data-viewer-shape-menu]");
+        await Pw.Expect(menu).ToBeVisibleAsync();
+        await menu.Locator("[data-shape-menu='properties']").ClickAsync();
         var panel = page.Locator("[data-properties-panel]");
         var field = (string name) => panel.Locator($"[data-spark-attribute='{name}']");
         await Pw.Expect(field("Type").Locator("input")).ToHaveValueAsync(new Regex("line", RegexOptions.IgnoreCase), new() { Timeout = Timeout });

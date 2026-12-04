@@ -8,8 +8,16 @@
         @for (tab of tabs(); track tab.kind) {
           <bs-tab-page [tabId]="tab.kind" [attr.data-style-tab]="tab.kind">
             <ng-container *bsTabPageHeader>{{ tabLabel(tab.kind) | t }} ({{ tab.count }})</ng-container>
-            <!-- A client object per tab (§5.55, D70, D71): saved on OK, never per field. -->
-            <spark-client-object-form class="style-form" [type]="tab.type" [context]="tab.context" [actions]="actions" saveOn="manual" />
+            <!-- A client object per tab (§5.55, D70, D71): saved on OK, never per field. bs-tab-control renders a page's
+                 content in a pane of its own, outside bs-tab-page, so the form carries its kind itself. -->
+            <spark-client-object-form
+              class="style-form"
+              [type]="tab.type"
+              [context]="tab.context"
+              [actions]="actions"
+              saveOn="manual"
+              [attr.data-style-form]="tab.kind"
+            />
             @if (tab.kind === 'point') {
               <!-- The symbol is the drawing's, one for all its points (§5.18): shown, not set (#752). -->
               <p class="note" data-style-point-symbol>{{ 'app.stylePointSymbol' | t }} (PDMODE {{ style.pointMode }})</p>
