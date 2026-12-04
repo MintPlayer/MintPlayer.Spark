@@ -46,13 +46,28 @@ public class MercatorDraftingTests : MercatorBrowserTest
     /// </summary>
     private static async Task<ILocator> OpenStyleAsync(IPage page, double x, double y)
     {
-        await page.Mouse.ClickAsync((float)x, (float)y + 2, new() { Button = MouseButton.Right });
+        await page.Locator("[data-viewer-canvas]").ClickAsync(new()
+        {
+            Button = MouseButton.Right,
+            Position = await CanvasPositionAsync(page, x, y + 2),
+        });
         var menu = page.Locator("[data-viewer-shape-menu]");
         await Pw.Expect(menu).ToBeVisibleAsync();
         await menu.Locator("[data-shape-menu='style']").ClickAsync();
         var dialog = page.Locator("[data-style-dialog]");
         await Pw.Expect(dialog).ToBeVisibleAsync();
         return dialog;
+    }
+
+    /// <summary>
+    /// A page point as a position on the canvas, for a press through the canvas's locator, which waits until nothing
+    /// covers that point. A closed Style dialog's content leaves at once, but bs-modal's full-screen <c>.modal</c> stays
+    /// while it fades out, and a press at page coordinates (<c>page.Mouse</c>) lands on it (CI run 47445281610).
+    /// </summary>
+    private static async Task<Position> CanvasPositionAsync(IPage page, double x, double y)
+    {
+        var canvas = (await page.Locator("[data-viewer-canvas]").BoundingBoxAsync())!;
+        return new() { X = (float)(x - canvas.X), Y = (float)(y - canvas.Y) };
     }
 
     /// <summary>
@@ -382,14 +397,20 @@ public class MercatorDraftingTests : MercatorBrowserTest
         await page.Keyboard.PressAsync("Escape");
         await Pw.Expect(dialog).ToHaveCountAsync(0);
 
-        // Ctrl+Shift+double click copies the middle line's style, and Ctrl+double click pastes it onto the top line.
-        await page.Keyboard.DownAsync("Control");
-        await page.Keyboard.DownAsync("Shift");
-        await page.Mouse.DblClickAsync((float)mx, (float)my + 2);
-        await page.Keyboard.UpAsync("Shift");
+        // Ctrl+Shift+double click copies the middle line's style, and Ctrl+double click pastes it onto the top line. Through
+        // the canvas's locator, which waits for the closed dialog's modal to fade out (CanvasPositionAsync).
+        var canvas = page.Locator("[data-viewer-canvas]");
+        await canvas.DblClickAsync(new()
+        {
+            Position = await CanvasPositionAsync(page, mx, my + 2),
+            Modifiers = [KeyboardModifier.Control, KeyboardModifier.Shift],
+        });
         await Pw.Expect(page.Locator("[data-viewer-command-lines]")).ToContainTextAsync("Style copied from LINE");
-        await page.Mouse.DblClickAsync((float)tx, (float)ty + 2);
-        await page.Keyboard.UpAsync("Control");
+        await canvas.DblClickAsync(new()
+        {
+            Position = await CanvasPositionAsync(page, tx, ty + 2),
+            Modifiers = [KeyboardModifier.Control],
+        });
         await Pw.Expect(save).ToHaveAttributeAsync("data-viewer-save", "saved", new() { Timeout = Timeout });
         dialog = await OpenStyleAsync(page, tx, ty);
         await Pw.Expect(field("ColorIndex").Locator("[data-color-index-chosen]")).ToHaveTextAsync("1", new() { Timeout = Timeout });
@@ -878,16 +899,18 @@ public class MercatorDraftingTests : MercatorBrowserTest
         await Pw.Expect(field("Linetype").Locator("input")).ToHaveValueAsync("Continuous", new() { Timeout = Timeout });
         await Pw.Expect(save).ToHaveAttributeAsync("data-viewer-save", "saved", new() { Timeout = Timeout });
 
-        // A lineweight is typed in millimetres and rounds to the nearest supported one (D74): 0.27 is 0.25.
-        await Pw.Expect(field("Lineweight")).ToHaveCountAsync(0);
-        await field("LineweightMode").Locator("select").SelectOptionAsync(new SelectOptionValue { Label = "Specific value" });
+        // A lineweight is typed in millimetres and rounds to the nearest supported one (D74). line.dxf's middle line has its
+        // own, 0.35 mm (group 370 = 35), so its mode is Specific value and the field shows it: 0.32 becomes 0.3.
         var lineweight = field("Lineweight").Locator("input");
-        await Pw.Expect(lineweight).ToHaveValueAsync("0.25", new() { Timeout = Timeout });
+        await Pw.Expect(lineweight).ToHaveValueAsync("0.35", new() { Timeout = Timeout });
         await lineweight.FillAsync("0.32");
         await lineweight.PressAsync("Enter");
         await Pw.Expect(lineweight).ToHaveValueAsync("0.3", new() { Timeout = Timeout });
         await Pw.Expect(save).ToHaveAttributeAsync("data-viewer-save", "saved", new() { Timeout = Timeout });
 
+        // Back to ByLayer, both fields go.
+        await field("LineweightMode").Locator("select").SelectOptionAsync(new SelectOptionValue { Label = "ByLayer" });
+        await Pw.Expect(field("Lineweight")).ToHaveCountAsync(0, new() { Timeout = Timeout });
         await field("LinetypeMode").Locator("select").SelectOptionAsync(new SelectOptionValue { Label = "ByLayer" });
         await Pw.Expect(field("Linetype")).ToHaveCountAsync(0, new() { Timeout = Timeout });
     }

@@ -1407,6 +1407,9 @@ on master: #730 (Stage 0), then #732 (Stage 1); a later stage joins it on top (P
     - The app's unit tests: 34, in `shape-object.spec.ts` and `style-objects.spec.ts` (`shape-object.ts` 99% of its
       lines, `style-objects.ts` and `style-mode-fields.ts` 100%). The four new reports resolve in
       `verify-coverage-paths.mjs` locally.
+  - **2026-12-05, two more E2E failures, both in the tests** (PRD §5.55, "Built"). The sidebar's test took the middle
+    line's lineweight for ByLayer, but it is 0.35 mm. A double click right after the Style dialog closed landed on
+    bs-modal fading out, so the tests press the canvas through its locator.
   - **2026-12-05, S6 checked** (PRD §5.55, "Still open"): a decimal comma reaches the value in Chromium and in Firefox
     under nl and fr. Firefox refuses it under en, where the form says "Enter a value". Nothing to build.
   - **2026-12-05, S7 measured** (#753's last spike in #751's scope): a quarter of the corpus's 24,156 hatches are

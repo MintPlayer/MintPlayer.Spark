@@ -6674,6 +6674,12 @@ A three-agent investigation (2026-12-04) read the rebased branch. Its findings b
   - `An_upload_cancelled_mid_import_leaves_no_drawing` read the new drawing's key from the POST's body after the
     upload began, and Chromium answered once that it kept no body for it ("No data found for resource with given
     identifier"). The test takes the key from the API's answer as a route passes it on.
+- **And in the next run (47445281610), at two steps the first run had not reached:**
+  - The sidebar's test picks line.dxf's middle line, which has its own lineweight (0.35 mm, group 370 = 35), so its
+    Lineweight field shows from the start. The test starts from 0.35, and checks that ByLayer hides the field.
+  - After Escape the Style dialog's content leaves at once, but bs-modal's full-screen `.modal` stays while it fades
+    out. A double click at page coordinates landed on it, and no style was copied. The tests press the canvas through
+    its locator, which waits until nothing covers the point.
 
 ## 6. Scope by stage
 
