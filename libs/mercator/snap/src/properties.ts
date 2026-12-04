@@ -148,8 +148,9 @@ const GENERAL: readonly Def[] = [
     kind: 'lineweight',
     get: (e: Entity) => e.lineWeight,
     set: (e: Entity, v) => {
-      if (!finite(v) || !(v === -1 || v === -2 || v === -3 || indexedLineWeights.includes(v as LineWeightType))) return false;
-      e.lineWeight = v;
+      if (!finite(v) || !(v === -1 || v === -2 || v === -3 || v >= 0)) return false;
+      // Any weight rounds to the nearest supported one (D74), so the drawing never holds one a DWG cannot.
+      e.lineWeight = (v < 0 ? v : nearestLineWeight(v)) as LineWeightType;
       return true;
     },
   },
@@ -487,16 +488,30 @@ export function formatColor(value: number): string {
 
 const decimal = (text: string): number | null => (/^[+-]?(\d+([.,]\d*)?|[.,]\d+)$/.test(text.trim()) ? Number(text.trim().replace(',', '.')) : null);
 
-/** A lineweight as typed: millimetres from the standard list, or ByLayer, ByBlock, Default; its value (hundredths of a millimetre), or null. */
+/**
+ * The supported lineweight nearest to a weight in hundredths of a millimetre (§5.55, D74): one of the 24 a DWG can hold,
+ * so 27 becomes 25 and 300 becomes 211. On a tie the thinner one.
+ */
+export function nearestLineWeight(hundredths: number): number {
+  let nearest = indexedLineWeights[0] as number;
+  for (const weight of indexedLineWeights as readonly number[]) {
+    if (Math.abs(weight - hundredths) < Math.abs(nearest - hundredths)) nearest = weight;
+  }
+  return nearest;
+}
+
+/**
+ * A lineweight as typed: millimetres, rounded to the nearest supported weight (D74), or ByLayer, ByBlock, Default; its
+ * value (hundredths of a millimetre), or null for a negative or unreadable weight.
+ */
 export function parseLineWeight(text: string): number | null {
   const t = text.trim();
   if (/^bylayer$/i.test(t)) return -1;
   if (/^byblock$/i.test(t)) return -2;
   if (/^default$/i.test(t)) return -3;
   const mm = decimal(t);
-  if (mm === null) return null;
-  const hundredths = Math.round(mm * 100);
-  return indexedLineWeights.includes(hundredths as LineWeightType) ? hundredths : null;
+  if (mm === null || mm < 0) return null;
+  return nearestLineWeight(mm * 100);
 }
 
 /** A lineweight as the panel shows it. */

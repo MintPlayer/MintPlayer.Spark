@@ -772,7 +772,8 @@ public class MercatorDraftingTests : MercatorBrowserTest
     /// <summary>
     /// The properties sidebar on Spark's own form (<c>docs/spark_client_objects_PRD.md</c>, #753): the picked line is a
     /// <c>MercatorShape</c>, its rows Spark attributes. A typed end point is committed by Enter and the length the worker
-    /// derives comes back; the colour mode shows the index grid, whose swatch sets the colour; each is one saved edit.
+    /// derives comes back; the colour mode shows the index grid, whose swatch sets the colour; the linetype's and the
+    /// lineweight's modes show their fields (<c>docs/mercator_PRD.md</c> §5.55); each is one saved edit.
     /// </summary>
     [Fact]
     public async Task The_properties_sidebar_edits_the_picked_line_through_spark_po_form()
@@ -814,6 +815,27 @@ public class MercatorDraftingTests : MercatorBrowserTest
         // Back to ByLayer: the grid goes.
         await field("ColorMode").Locator("select").SelectOptionAsync(new SelectOptionValue { Label = "ByLayer" });
         await Pw.Expect(field("ColorIndex")).ToHaveCountAsync(0, new() { Timeout = Timeout });
+
+        // Linetype and lineweight are a mode first, like the colour (docs/mercator_PRD.md §5.55, D72): ByLayer shows no
+        // field, and Specific value shows one that never offers ByLayer or ByBlock.
+        await Pw.Expect(field("LinetypeMode").Locator("select")).ToHaveValueAsync(new Regex("ByLayer"), new() { Timeout = Timeout });
+        await Pw.Expect(field("Linetype")).ToHaveCountAsync(0);
+        await field("LinetypeMode").Locator("select").SelectOptionAsync(new SelectOptionValue { Label = "Specific value" });
+        await Pw.Expect(field("Linetype").Locator("input")).ToHaveValueAsync("Continuous", new() { Timeout = Timeout });
+        await Pw.Expect(save).ToHaveAttributeAsync("data-viewer-save", "saved", new() { Timeout = Timeout });
+
+        // A lineweight is typed in millimetres and rounds to the nearest supported one (D74): 0.27 is 0.25.
+        await Pw.Expect(field("Lineweight")).ToHaveCountAsync(0);
+        await field("LineweightMode").Locator("select").SelectOptionAsync(new SelectOptionValue { Label = "Specific value" });
+        var lineweight = field("Lineweight").Locator("input");
+        await Pw.Expect(lineweight).ToHaveValueAsync("0.25", new() { Timeout = Timeout });
+        await lineweight.FillAsync("0.32");
+        await lineweight.PressAsync("Enter");
+        await Pw.Expect(lineweight).ToHaveValueAsync("0.3", new() { Timeout = Timeout });
+        await Pw.Expect(save).ToHaveAttributeAsync("data-viewer-save", "saved", new() { Timeout = Timeout });
+
+        await field("LinetypeMode").Locator("select").SelectOptionAsync(new SelectOptionValue { Label = "ByLayer" });
+        await Pw.Expect(field("Linetype")).ToHaveCountAsync(0, new() { Timeout = Timeout });
     }
 
     /// <summary>The pixels of a clip of the page brighter than the canvas's background (#1e1e1e).</summary>

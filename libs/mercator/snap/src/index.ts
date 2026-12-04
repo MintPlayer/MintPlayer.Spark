@@ -18,5 +18,6 @@ export * from './properties';
 export * from './selection';
 export * from './selection-commands';
 export * from './snap-index';
+export * from './style-modes';
 export * from './styles';
 export * from './tracking';

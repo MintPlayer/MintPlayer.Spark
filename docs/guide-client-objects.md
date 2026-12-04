@@ -182,9 +182,11 @@ enabled (Paste style before anything was copied) is the host's: it renders the m
 
 `apps/Mercator/Mercator/ClientApp/src/app/viewer/shape-object.ts` maps the worker's property rows to a `MercatorShape`
 and back. A row becomes an attribute of the same name. A value the picked shapes disagree on becomes
-`differsInBulkEditMode`. The drawing's layers and linetypes become `options`. The colour row becomes three attributes:
-`ColorMode` (a server lookup that triggers a refresh), `ColorIndex` and `TrueColor`, each shown only in its mode, with
-renderers the panel provides. A saved field goes to the worker as one row change, so it is one undo step. Adding a layer
+`differsInBulkEditMode`. The drawing's layers and linetypes become `options`. A property that can be ByLayer or ByBlock
+becomes a mode and the field the mode shows (`docs/mercator_PRD.md` §5.55): the colour row is `ColorMode` (a server
+lookup that triggers a refresh), `ColorIndex` and `TrueColor`, each field shown only in its mode, with renderers the
+panel provides; the linetype, lineweight and transparency rows are `LinetypeMode` and `Linetype`, and so on, the field
+shown for Specific value only. The pairs come from one table in the snap library (`style-modes.ts`). A saved field goes to the worker as one row change, so it is one undo step. Adding a layer
 from the Layer field's Add new runs `MercatorLayer`'s `onNew` and `onSave`, which add the layer to the drawing.
 
 A drift test (`libs/mercator/snap/src/properties-model.test.ts`) keeps the worker's rows and the model file in step:
