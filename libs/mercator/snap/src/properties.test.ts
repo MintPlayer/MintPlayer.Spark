@@ -24,6 +24,7 @@ import {
   formatLineWeight,
   generalChanges,
   matchesQuery,
+  nearestLineWeight,
   parseColor,
   parseLineWeight,
   quickSelectProperties,
@@ -332,8 +333,28 @@ describe('colours and lineweights as typed', () => {
     expect(parseLineWeight('ByLayer')).toBe(-1);
     expect(parseLineWeight('ByBlock')).toBe(-2);
     expect(parseLineWeight('Default')).toBe(-3);
-    expect(parseLineWeight('0.27')).toBeNull();
+    expect(parseLineWeight('-0.1')).toBeNull();
+    expect(parseLineWeight('thick')).toBeNull();
     expect(formatLineWeight(25)).toBe('0.25');
     expect(formatLineWeight(-1)).toBe('ByLayer');
+  });
+
+  it('rounds a typed lineweight to the nearest supported one (§5.55, D74)', () => {
+    expect(parseLineWeight('0.27')).toBe(25);
+    expect(parseLineWeight('0.28')).toBe(30);
+    expect(parseLineWeight('3')).toBe(211);
+    expect(parseLineWeight('0')).toBe(0);
+    // A tie goes to the thinner weight: 0.07 is as far from 0.05 as from 0.09.
+    expect(nearestLineWeight(7)).toBe(5);
+    expect(nearestLineWeight(53)).toBe(53);
+  });
+
+  it('stores a lineweight the drawing is given as the nearest supported one (D74)', () => {
+    const l = line(0, 0, 1, 0);
+    expect(applyProperties(l, [{ key: 'lineweight', value: 27 }], tables)).toEqual([]);
+    expect(l.lineWeight).toBe(25);
+    expect(applyProperties(l, [{ key: 'lineweight', value: -3 }], tables)).toEqual([]);
+    expect(l.lineWeight).toBe(-3);
+    expect(applyProperties(l, [{ key: 'lineweight', value: -4 }], tables)).toEqual(['lineweight']);
   });
 });

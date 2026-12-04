@@ -290,9 +290,17 @@ describe('triangulateFill', () => {
       const cy = Y - 250 + Math.floor(i / 10) * 50;
       islands.push([cx, cy, cx + 10, cy, cx + 10, cy + 10, cx, cy + 10]);
     }
-    const started = performance.now();
-    const { coords, triangles } = triangulateFill([outer, ...islands], [X, Y]);
-    const ms = performance.now() - started;
+    // The time is the fastest of three calls after a warm-up one. A single cold call measured 304, 634 and 1,062 ms on CI
+    // (runs 47398862985, 47433136215, 47439462289), the last beside two other suites: what it timed was the JIT and the
+    // runner, not the triangulation. A real slowdown still makes every call slow.
+    const rings = [outer, ...islands];
+    let { coords, triangles } = triangulateFill(rings, [X, Y]);
+    let ms = Infinity;
+    for (let run = 0; run < 3; run++) {
+      const started = performance.now();
+      ({ coords, triangles } = triangulateFill(rings, [X, Y]));
+      ms = Math.min(ms, performance.now() - started);
+    }
     expect(coords.length / 2).toBe(n + 400);
     // The triangles cover the boundary's area less the islands' (earcut drops vertices that add no area).
     let boundary = 0;

@@ -2,7 +2,7 @@ import { Arc, BlockRecord, blockModelSpaceName, CadDocument, Circle, Entity, Ins
 import { DrawContext, type LayerState } from '@mintplayer/mercator-render';
 import { layerFilter, packSnaps, SnapCellSet } from './cell-snaps';
 import { EntityGeometry, type Box } from './primitives';
-import { primitiveDrafts, SelectionSet, type SelectedEntity } from './selection';
+import { primitiveDrafts, SelectionSet, selectionModeOf, type SelectedEntity } from './selection';
 
 // Selection (docs/mercator_PRD.md §5.37, M5a): a click picks the entity under the cursor, a drag selects by window or
 // crossing, among the cells the page holds snaps for and the edit layer.
@@ -138,23 +138,23 @@ describe('selection (§5.37)', () => {
     ]);
   });
 
-  it('keeps a selection set: a click adds, Shift takes out, a drag adds by window or crossing by its direction', () => {
+  it('keeps a selection set: a pick adds, or takes out, a drag adds by window or crossing by its direction', () => {
     const context = { radius: 0.5, snaps: set, drawn, edits: '1F' };
     const selection = new SelectionSet();
     expect(selection.pick([X + 8, Y + 0.2], context)).toBe(true);
     expect(selection.pick([X + 20, Y], context)).toBe(false);
     expect(selection.pick([X + 22.1, Y], context)).toBe(true);
     expect([...selection.handles].sort()).toEqual(['1', '3']);
-    // Shift: out again.
-    selection.pick([X + 8, Y + 0.2], context, true);
+    // Out again.
+    selection.pick([X + 8, Y + 0.2], context, 'remove');
     expect([...selection.handles]).toEqual(['3']);
     // Left to right, a window: line 1 runs out of it.
-    selection.drag([X - 1, Y - 6], [X + 11, Y + 4], context);
+    selection.drag([X - 1, Y - 6], [X + 11, Y + 4], context, 'add');
     expect([...selection.handles].sort()).toEqual(['2', '3']);
     // Right to left, a crossing.
-    selection.drag([X + 11, Y + 4], [X - 1, Y - 6], context);
+    selection.drag([X + 11, Y + 4], [X - 1, Y - 6], context, 'add');
     expect([...selection.handles].sort()).toEqual(['1', '2', '3']);
-    selection.drag([X + 55, Y - 5], [X + 75, Y + 5], context);
+    selection.drag([X + 55, Y - 5], [X + 75, Y + 5], context, 'add');
     expect(selection.entities().find((e) => e.handle === '8')).toEqual({ handle: '8', cell: null });
     selection.forget(['1', '8']);
     expect([...selection.handles].sort()).toEqual(['2', '3', '7']);
@@ -182,32 +182,96 @@ describe('selection (§5.37)', () => {
     expect(visible.size).toBe(0);
   });
 
-  it('opens a window with a click on nothing, and closes it with the next click, as AutoCAD\'s implied windowing', () => {
+  it('selects as the select tool does: a click replaces, Shift adds, Ctrl toggles, and a click on nothing clears (§5.53)', () => {
     const context = { radius: 0.5, snaps: set, drawn, edits: '1F' };
     const selection = new SelectionSet();
-    // On an entity, a click picks it.
-    selection.click([X + 8, Y + 0.2], context);
+    expect(selection.click([X + 8, Y + 0.2], context)).toBe(true);
     expect([...selection.handles]).toEqual(['1']);
-    // On nothing, it opens a window there.
-    selection.click([X - 1, Y - 6], context);
-    expect(selection.corner).toEqual([X - 1, Y - 6]);
-    expect(selection.size).toBe(1);
-    // The next click closes it, on an entity or not: left to right, a window.
-    selection.click([X + 11, Y + 4], context);
-    expect(selection.corner).toBeNull();
-    expect([...selection.handles].sort()).toEqual(['1', '2']);
-    // Right to left, a crossing, which takes out with Shift.
-    selection.click([X + 6, Y + 1], context);
-    selection.click([X + 4, Y - 1], context, true);
+    // A click on another replaces it.
+    selection.click([X + 22.1, Y], context);
+    expect([...selection.handles]).toEqual(['3']);
+    // Shift adds, and adds again without taking out.
+    selection.click([X + 8, Y + 0.2], context, 'add');
+    selection.click([X + 8, Y + 0.2], context, 'add');
+    expect([...selection.handles].sort()).toEqual(['1', '3']);
+    // Ctrl toggles: out, then in again.
+    selection.click([X + 8, Y + 0.2], context, 'toggle');
+    expect([...selection.handles]).toEqual(['3']);
+    selection.click([X + 8, Y + 0.2], context, 'toggle');
+    expect([...selection.handles].sort()).toEqual(['1', '3']);
+    // A click on nothing with a key held keeps the selection; with none, it clears it.
+    expect(selection.click([X + 100, Y + 100], context, 'add')).toBe(false);
+    expect(selection.click([X + 100, Y + 100], context, 'toggle')).toBe(false);
+    expect(selection.size).toBe(2);
+    expect(selection.click([X + 100, Y + 100], context)).toBe(false);
     expect(selection.size).toBe(0);
-    // Escape lets go of an open window before the selection.
+    // Escape lets go of the selection.
     selection.click([X + 8, Y + 0.2], context);
-    selection.click([X + 100, Y + 100], context);
-    expect(selection.escape()).toBe(true);
-    expect(selection.corner).toBeNull();
-    expect(selection.size).toBe(1);
     expect(selection.escape()).toBe(true);
     expect(selection.size).toBe(0);
     expect(selection.escape()).toBe(false);
+  });
+
+  it('windows as the select tool does: a window replaces, Shift adds, Ctrl toggles each entity it finds (§5.53)', () => {
+    const context = { radius: 0.5, snaps: set, drawn, edits: '1F' };
+    const selection = new SelectionSet();
+    selection.click([X + 22.1, Y], context);
+    // Left to right, a window, which replaces: line 1 runs out of it, and circle 3 is let go.
+    selection.drag([X - 1, Y - 6], [X + 11, Y + 4], context);
+    expect([...selection.handles]).toEqual(['2']);
+    // Right to left, a crossing, added with Shift.
+    selection.click([X + 22.1, Y], context, 'add');
+    selection.drag([X + 11, Y + 4], [X - 1, Y - 6], context, 'add');
+    expect([...selection.handles].sort()).toEqual(['1', '2', '3']);
+    // Ctrl: the crossing's entities flip, each by itself; what it doesn't touch stays.
+    selection.click([X + 8, Y + 0.2], context, 'toggle');
+    expect([...selection.handles].sort()).toEqual(['2', '3']);
+    selection.drag([X + 11, Y + 4], [X - 1, Y - 6], context, 'toggle');
+    expect([...selection.handles].sort()).toEqual(['1', '3']);
+    // A window over nothing replaces the selection with nothing; with a key held, it keeps it.
+    expect(selection.drag([X + 100, Y + 100], [X + 110, Y + 110], context, 'add')).toBe(0);
+    expect(selection.size).toBe(2);
+    expect(selection.drag([X + 100, Y + 100], [X + 110, Y + 110], context)).toBe(0);
+    expect(selection.size).toBe(0);
+  });
+
+  it('windows with two taps on a phone: a tap on nothing places a corner, and the next tap closes the rectangle (§5.53)', () => {
+    const context = { radius: 0.5, snaps: set, drawn, edits: '1F' };
+    const selection = new SelectionSet();
+    // On a shape, a tap picks it, as a click does.
+    expect(selection.click([X + 22.1, Y], context, 'replace', true)).toBe(true);
+    expect([...selection.handles]).toEqual(['3']);
+    // On nothing, it places a corner, and keeps the selection.
+    selection.click([X - 1, Y - 6], context, 'replace', true);
+    expect(selection.corner).toEqual([X - 1, Y - 6]);
+    expect(selection.size).toBe(1);
+    // The next tap closes it, on a shape or not: left to right, a window, which replaces.
+    selection.click([X + 11, Y + 4], context, 'replace', true);
+    expect(selection.corner).toBeNull();
+    expect([...selection.handles]).toEqual(['2']);
+    // Right to left, a crossing, which takes out with the Remove toggle.
+    selection.click([X + 6, Y + 1], context, 'remove', true);
+    selection.click([X + 4, Y - 1], context, 'remove', true);
+    expect(selection.size).toBe(0);
+    // Escape lets go of a placed corner before the selection.
+    selection.click([X + 8, Y + 0.2], context, 'replace', true);
+    selection.click([X + 100, Y + 100], context, 'replace', true);
+    expect(selection.escape()).toBe(true);
+    expect(selection.corner).toBeNull();
+    expect(selection.size).toBe(1);
+    // Two taps over nothing clear it.
+    selection.click([X + 100, Y + 100], context, 'replace', true);
+    selection.click([X + 110, Y + 110], context, 'replace', true);
+    expect(selection.size).toBe(0);
+  });
+
+  it('reads a mode from the keys and the touch toggles: Remove, then Ctrl, then Shift or Add, then the base (§5.53)', () => {
+    expect(selectionModeOf({}, null)).toBe('replace');
+    expect(selectionModeOf({}, null, 'add')).toBe('add');
+    expect(selectionModeOf({ shift: true }, null)).toBe('add');
+    expect(selectionModeOf({ ctrl: true }, null)).toBe('toggle');
+    expect(selectionModeOf({ shift: true, ctrl: true }, null)).toBe('toggle');
+    expect(selectionModeOf({}, 'add')).toBe('add');
+    expect(selectionModeOf({ ctrl: true }, 'remove')).toBe('remove');
   });
 });

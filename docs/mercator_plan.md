@@ -1326,7 +1326,104 @@ on master: #730 (Stage 0), then #732 (Stage 1); a later stage joins it on top (P
     - The drawing has no chrome.
     - The Windows menu runs on the dock's open and close functions.
   - The CSS rule that stranded a merged window's palettes went with them.
+- **2026-12-04: the select tool, points first, and a top bar without the windows' tools** (#750; PRD §5.53), one pull
+  request:
+  - The top bar's buttons toggle the tool windows (the owner's), in place of their command menus, and its menus
+    scroll.
+  - Select and Pan are its first buttons. With a mouse, a click replaces, Shift adds, Ctrl toggles, a click on nothing
+    clears, and a drag draws the window; the middle button pans. With a finger, tap + tap draws the rectangle, a drag
+    pans, and Add and Remove toggles stand for the keys (the owner's split).
+  - In linked mode the nodes always show, and a node dragged with Select moves the shapes through it.
+  - On a phone the windows dock as tabs below the drawing.
+  - **Built,** with its tests, and checked in the browser with a mouse and with touch emulated (PRD §5.53, "Built" and
+    "Checked in the browser"). The E2E tests that used the top bar's tools now use the windows.
+- **2026-12-04: styles by gesture and by dialog, the status bar in three toolbars, Licenses, and a command strip on
+  demand** (the owner's, into #751; PRD §5.54):
+  - Ctrl+Shift+double click copies a shape's style, and Ctrl+double click pastes it. A right click on a shape opens
+    its menu: Style…, Copy style, Paste style and Properties. The keyboard opens it with Shift+F10, a finger by holding
+    still.
+  - The Style dialog has tabs for Point, Line and Plane, showing only the kinds selected. OK is one undo step.
+    Per-point symbols, linetypes and hatch patterns are #752.
+  - The status bar is split into three toolbars of the dock: the layouts as pills, the drafting aids, and the
+    coordinates.
+  - The grid's credit moved to /licenses, generated from the builds by core Spark.
+  - The command strip is hidden until the toolbar's button, a typed key or a command's prompt shows it. It has
+    suggestions and an (i) help.
+  - **Built,** with unit and E2E tests (PRD §5.54, "Built").
+- **2026-12-04, late: #751 rebased onto master after #754 (client objects) merged; #753's Stage 3 comes here** (PRD
+  §5.55):
+  - **The rebase:**
+    - The two conflicts were resolved: the sidebar keeps master's client-object form, and `translations.json` merges
+      the keys.
+    - Mercator builds through Nx at the rebased tip.
+  - **A three-agent re-investigation** covered the Style dialog, copy and paste style, and the ByLayer/ByBlock modes.
+    It gave F1–F6 and D70–D78.
+  - **Built in this order, all five on 2026-12-04** (PRD §5.55, "Built"):
+    - **M-a, the generic part first (D76):**
+      - a `dirty` signal on `spark-client-object-form`;
+      - `SparkClientCustomActions` keeps the list per caller (`SPARK_AUTH_STATE`);
+      - specs for each; the `isEnabled` hook was dropped (D76: no consumer in the library).
+    - **M-b, the mode groups (D72–D74):**
+      - the `MercatorStyleMode` and `MercatorLineweightMode` lookups, replacing `MercatorLineweight` and
+        `MercatorTransparency`;
+      - `MercatorShape`'s attributes: a mode before Linetype, Lineweight and Transparency;
+      - one mode-group table for colour, linetype, lineweight and transparency; the Linetype reference's options
+        without ByLayer and ByBlock;
+      - a typed lineweight rounded to the nearest supported one (`nearestLineWeight` in snap, used by
+        `parseLineWeight` and the worker's setter), and the DWG writer's nearest index for a DXF's non-standard
+        weight (D74);
+      - the drift test;
+      - the sidebar's E2E with a linetype and a lineweight set through their modes.
+    - **M-c, the Style dialog on three client objects (D70, D71, D77, D78):**
+      - the three model files and their grants (synchronize and verify-security);
+      - the client actions with the collector;
+      - the renderers provided by the viewer;
+      - `property-text.ts` and the dialog's rows removed;
+      - the E2E migrated.
+    - **M-d, Copy style and Paste style as client custom actions (D75):**
+      - `actions.json`, `security.json` and the translations;
+      - the menu's items from the list;
+      - the gestures by name.
+    - **M-e, the plane's Border:** the worker reads and writes a hatch's boundary entities, and a borderless plane is
+      read-only (#753 D10).
+  - **The owner, same evening:** Linetype too gets a mode dropdown (ByLayer/ByBlock/Specific value), with ByLayer
+    and ByBlock no longer in its list, and so does every other ByLayer/ByBlock property (F5, D72, D73).
+  - **The owner, D74:** a typed lineweight rounds to the nearest supported weight ("In that case, yes you can round
+    the line widths as rounded to the nearest supported value"), after learning DWG holds only the 24. The branch
+    moved from the worktree into the main checkout, and the build started with M-a.
+  - **2026-12-04, M-a to M-e built** (PRD §5.55, "Built"):
+    - M-d added a third generic piece, `SparkClientActions`' `TActionContext` (D76 (c)).
+    - M-e found the boundary entities by the handles the hatch holds, in the cells whose box meets the hatch's (D79).
+    - M-e keeps #753 D10's read-only Border for a plane without one, and puts the "no border" note below the tab.
+  - **2026-12-04, coverage and the first CI run's findings** (PRD §5.55, "Built"):
+    - The owner's answers: upload the Mercator libraries' and the production apps' coverage (the demo apps stay
+      excluded), give the app a unit-test runner with tests for the client objects, and fix the triangulation test's
+      measurement. The allocation test (`EntityMapperAllocationTests`, which #751 does not touch) failed once (352
+      bytes, run 47392312845) and is left as it is: the next runs say whether it fails again.
+    - The triangulation test times the fastest of three calls after a warm-up one. One cold call measured 304, 634 and
+      1,062 ms on CI (runs 47398862985, 47433136215, 47439462289) against its 1,000 ms bound.
+    - Four E2E failures, all in the tests: the tab pane, a hatch's outlines, the Properties button in the dock, and a
+      response body Chromium did not keep.
+    - The app's unit tests: 34, in `shape-object.spec.ts` and `style-objects.spec.ts` (`shape-object.ts` 99% of its
+      lines, `style-objects.ts` and `style-mode-fields.ts` 100%). The four new reports resolve in
+      `verify-coverage-paths.mjs` locally.
+  - **2026-12-05, two more E2E failures, both in the tests** (PRD §5.55, "Built"). The sidebar's test took the middle
+    line's lineweight for ByLayer, but it is 0.35 mm. A double click right after the Style dialog closed landed on
+    bs-modal fading out, so the tests press the canvas through its locator.
+  - **2026-12-05, S6 checked** (PRD §5.55, "Still open"): a decimal comma reaches the value in Chromium and in Firefox
+    under nl and fr. Firefox refuses it under en, where the form says "Enter a value". Nothing to build.
+  - **2026-12-05, S7 measured** (#753's last spike in #751's scope): a quarter of the corpus's 24,156 hatches are
+    associative; the other three quarters and all 4,259 SOLIDs have no border. The read-only Border is the common case
+    (`docs/spark_client_objects_PRD.md` §5.1).
+  - **What #751 leaves open:**
+    - One browser check (PRD §5.54, "Open"): where the bottom tray puts a toolbar that no longer fits its row on a
+      phone. The dock decides that, so a finding is an ng-bootstrap issue, not a change here.
+    - Not in #751: per-point symbols, designed linetypes and hatch patterns (#752); a drag that moves a selected shape
+      (PRD §5.53, "Open").
 - **NEXT:**
+  - #751 is complete: §5.53, §5.54 and §5.55 are built, and #753's last spikes in its scope (S6, S7) are done. Left:
+    the phone tray's check above. Then #752 (custom styles), and creating a plane's border (#753 D10, its own issue),
+    which S7 says three planes in four lack.
   - A dock pane per sketch (layout), a live view each, sharing one drawing session: the owner's choice (PRD §5.51).
     Its design goes into the PRD first, then a pull request of its own, after #744.
   - Stage 2 is complete but for S5 (the owner's touch prototype).
@@ -1339,8 +1436,9 @@ on master: #730 (Stage 0), then #732 (Stage 1); a later stage joins it on top (P
     (§5.47, D36).
   - M8's, M10's and M12's listed gaps are closed (§5.48); M9b listed none. EditorHosting is on Spark's
     `ISparkSession` now (§5.44), no longer RavenDB's own session.
-  - Open from M4: the triangulation test's time bound runs under coverage on CI's configuration. (Other tabs now
-    learn of a redrawn raster live: M12.)
+  - ~~Open from M4: the triangulation test's time bound runs under coverage on CI's configuration.~~ It failed there
+    once (1,062 ms, run 47439462289) and times the fastest of three warm calls now (#751). (Other tabs now learn of a
+    redrawn raster live: M12.)
   - Stage 1's checklist is complete except the owner's checks and server steps. S5, the touch CAD prototype, is the
     owner's decision.
   - ~~The browser checks still open: Cancel mid-import, the caches emptied on an account change, the legal pages,

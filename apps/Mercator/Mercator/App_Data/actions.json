@@ -12,5 +12,17 @@
     "showedOn": "query",
     "refreshOnCompleted": false,
     "requiresClient": "mercator.reportFile"
+  },
+  "CopyStyle": {
+    "icon": "copy",
+    "showedOn": "detail",
+    "refreshOnCompleted": false,
+    "runsOn": "client"
+  },
+  "PasteStyle": {
+    "icon": "clipboard",
+    "showedOn": "detail",
+    "refreshOnCompleted": false,
+    "runsOn": "client"
   }
 }

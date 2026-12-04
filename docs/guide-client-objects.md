@@ -113,7 +113,13 @@ export const calculatorActions: SparkClientActions<CalculatorContext> = {
 | `saveOn` | `'commit'` | `'commit'` saves each field as it is committed; `'manual'` saves when the host calls `save()` (a dialog's OK). |
 | `layout` | `'compact'` | `'compact'`: no cards or tab strip, groups as headed sections, for a side panel. `'default'`: the edit page's layout. |
 
-The output `saved` gives the object a save answered.
+The output `saved` gives the object a save answered. The signal `dirty` says whether a field differs from what was
+loaded or last saved, which is what `save()` would hand `onSave`; a dialog binds its OK to it. A refused save leaves it
+dirty.
+
+**A dialog with several forms** (one per tab, say) saves them all on OK, and each `onSave` adds its changes to a list the
+dialog holds, which the dialog writes once every form saved. A form counts a field as saved as soon as `onSave` is
+called, so a refusal from one form must not drop what the others gave: keep the list until OK succeeds or Cancel.
 
 **What commits a field** (in `'commit'` mode, each is one save): the change event or Enter of a text or number field
 (never the Enter that ends an input method's composition), a pick in a dropdown or a picker, a checkbox, and a
@@ -163,18 +169,34 @@ A custom action can run in the browser. Declare it in `actions.json` with `"runs
 
 ```ts
 const actions = inject(SparkClientCustomActions);
-const available = await actions.list('MercatorShape', mercatorShapeActions.MercatorShape);
-await actions.run('MercatorShape', 'CopyStyle', { object, context, actions: mercatorShapeActions.MercatorShape });
+const available = await actions.list('MercatorShape', shapeActions);
+await actions.run('MercatorShape', 'CopyStyle', { context: { copy, paste }, actions: shapeActions });
 ```
+
+An action that runs outside the form (a menu, a gesture) gets the context its caller gives, not the form's. Type it with
+the second type parameter: `SparkClientActions<ShapeContext, StyleCopyContext>` gives the hooks the form's
+`ShapeContext` and the custom actions a `StyleCopyContext`. Without it, both take the form's.
+
+The server's list is asked once per type and kept for the caller: a sign-in or sign-out (`SPARK_AUTH_STATE`, which
+`withAuth()` provides) makes the next call ask again. So a gesture that runs an action costs no request after the first.
+An app with its own sign-in and no `SPARK_AUTH_STATE` calls `clear()` when the caller changes. Whether an action is
+enabled (Paste style before anything was copied) is the host's: it renders the menu and holds that state.
 
 ## Mercator's sidebar, as an example
 
 `apps/Mercator/Mercator/ClientApp/src/app/viewer/shape-object.ts` maps the worker's property rows to a `MercatorShape`
 and back. A row becomes an attribute of the same name. A value the picked shapes disagree on becomes
-`differsInBulkEditMode`. The drawing's layers and linetypes become `options`. The colour row becomes three attributes:
-`ColorMode` (a server lookup that triggers a refresh), `ColorIndex` and `TrueColor`, each shown only in its mode, with
-renderers the panel provides. A saved field goes to the worker as one row change, so it is one undo step. Adding a layer
+`differsInBulkEditMode`. The drawing's layers and linetypes become `options`. A property that can be ByLayer or ByBlock
+becomes a mode and the field the mode shows (`docs/mercator_PRD.md` §5.55): the colour row is `ColorMode` (a server
+lookup that triggers a refresh), `ColorIndex` and `TrueColor`, each field shown only in its mode, with renderers the
+viewer provides; the linetype, lineweight and transparency rows are `LinetypeMode` and `Linetype`, and so on, the field
+shown for Specific value only. The pairs come from one table in the snap library (`style-modes.ts`). A saved field goes to the worker as one row change, so it is one undo step. Adding a layer
 from the Layer field's Add new runs `MercatorLayer`'s `onNew` and `onSave`, which add the layer to the drawing.
+
+The Style dialog (`style-objects.ts`, `style-dialog.component.ts`) is the several-forms case: a `MercatorPointStyle`,
+`MercatorLineStyle` and `MercatorPlaneStyle` form per tab, `saveOn="manual"`. OK calls `save()` on each `dirty` form,
+each `onSave` hands its changes to the dialog's collector, and the dialog writes them all as one change. The plane's
+`Fill` and `Border` attributes share the shape's mode groups through a name prefix.
 
 A drift test (`libs/mercator/snap/src/properties-model.test.ts`) keeps the worker's rows and the model file in step:
 every row has an attribute, every attribute a row, and each kind its data type.

@@ -3,6 +3,7 @@ import { FormsModule } from '@angular/forms';
 import { Color } from '@mintplayer/ng-bootstrap';
 import { BsButtonTypeDirective } from '@mintplayer/ng-bootstrap/button-type';
 import { BsFormComponent, BsFormControlDirective } from '@mintplayer/ng-bootstrap/form';
+import { BsGridColumnDirective, BsGridComponent, BsGridRowDirective } from '@mintplayer/ng-bootstrap/grid';
 import { BsModalComponent, BsModalFooterDirective, BsModalHeaderDirective } from '@mintplayer/ng-bootstrap/modal';
 import { BsSelectComponent, BsSelectOption } from '@mintplayer/ng-bootstrap/select';
 import { QUICK_SELECT_TYPES, quickSelectProperties, type QueryOperator, type QuickSelectMode, type QuickSelectRequest } from '@mintplayer/mercator-snap';
@@ -33,6 +34,9 @@ const MODES: readonly { mode: QuickSelectMode; name: string }[] = [
     BsButtonTypeDirective,
     BsFormComponent,
     BsFormControlDirective,
+    BsGridColumnDirective,
+    BsGridComponent,
+    BsGridRowDirective,
     BsModalComponent,
     BsModalFooterDirective,
     BsModalHeaderDirective,

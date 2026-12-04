@@ -6132,6 +6132,555 @@ demo after the release:
 - a tray is 5 px taller than its toolbar, so 47 px for a row of 32-pixel buttons;
 - the small tabs' height (30 px) comes from the dock's stylesheet, since the demo has no tool window of two panes.
 
+### 5.53 The select tool, points first, and a top bar without the windows' tools (#750, design of 2026-12-04)
+
+The owner, after #749 (2026-12-04):
+- "I don't yet like the UI really - the floating panels are excellent, but then the same commands are once again listed
+  in the top-bar as a bs-dropdown-menu under the icons - which doesn't work all that well on smartphones since the
+  dropdown-menus aren't scrollable."
+- "the UI doesn't even offer a "select" tool as pythagoras does - which is really annoying. there should be a select tool
+  that allows users to select shapes, shift should add more shapes to the selection, even when click-dragging to select
+  multiple intersecting shapes at once. ctrl also should have a function"
+- "pythagoras starts from the points and shapes go through these points. Autocad probably works differently, no points
+  but just glyphs that can be moved around."
+
+Asked, the owner chose (issue #750):
+- Ctrl toggles.
+- Panning, once a drag selects: a Pan tool, and the middle mouse button. The wheel zooms. A two-finger pan was not
+  chosen.
+- On touch, the select tool has an Add toggle.
+- A grip on a linked vertex moves the point, and the shapes through it follow.
+
+On the design below, the owner: "I think we can probably keep the buttons directly inside the top bar, since closing the
+tool windows removes them permanently. the top buttons should just be toggle-able and bring them back". And: "clicking
+anywhere else without modifier-key deselects everything - we can do that on a smartphone too, touchstart => no
+touchmove => touchend". Then: "I think we can provide a distinct behavior on mobile vs desktop browsers for all gestures
+- mobile => tap + tap = select elements inside a rectangular region - desktop => click = deselect everything /// click
+drag = select elements inside a rectangular region".
+
+**What is there (read 2026-12-04):**
+- **The top bar** (`#topBar`) repeats the tool windows:
+  - the Navigate window's zoom extents, zoom window, layers, properties and UNISOLATEOBJECTS;
+  - the Measure, Draw and Modify windows' tools, as `bs-dropdown-menu`s.
+
+  Only the editor shows the viewer, so these exist twice everywhere.
+- **No menu scrolls.** `bs-dropdown-menu` takes `maxHeight` in px (it sets `max-height`, with `overflow-y: auto`), and
+  no menu of Mercator's sets it.
+- **The phone has only the top bar.** Below a 992 px dock the default arrangement opens no window. The top bar's
+  menus are a phone's only way to Draw and Modify.
+- **Selection** (§5.37, `SelectionSet`) works without a tool:
+  - a click on an entity adds it, and Shift takes it out (AutoCAD);
+  - a click on nothing opens a window, and the next click closes it;
+  - a drag pans, with any button, on a mouse or a finger (`attachViewGestures`).
+- **Nodes** (§5.42) are built:
+  - a linked vertex's grip moves its node, and every vertex that names the node follows (`moveSharedNodes`);
+  - the worker lists the linked vertices of the cells drawn as vectors (`linkMarks`);
+  - the overlay marks them (`.link-dot`), but only while a command runs or grips show;
+  - a node can't be picked or dragged by itself.
+
+**Decided (mine, on the owner's answers):**
+- **The top bar has a toggle per tool window** (the owner's): Navigate, Measure, Draw, Modify and Organise. Each shows
+  its window's icon and is pressed while the window is open.
+  - A click closes an open window, or brings a closed one back where it stood (`closeDockPane`, `openDockPane`, as the
+    Windows menu does). A closed window is therefore one click away, never gone.
+  - The command menus under Measure, Draw and Modify go, and so do the Navigate window's tools that stood in the top bar
+    by themselves (zoom extents, zoom window, layers, properties and UNISOLATEOBJECTS). Their keys stay: Ctrl+1 for
+    properties, Ctrl+Shift+A, and the command line.
+  - The toggles are the editor's, which knows the windows. It hands them to the viewer's top bar, as it hands its
+    Windows ▾ now.
+- **The rest of the top bar** is what no window has:
+  - the drawing's name and the save state;
+  - named views ▾, snapshots, Undo, Redo, export and "didn't open right";
+  - the editor's Windows ▾, which keeps "default arrangement";
+  - the select tool's controls, below.
+- **Every menu left scrolls:** each `bs-dropdown-menu` gets `maxHeight`, the viewport's height less 6rem. It follows a
+  resize.
+- **The select tool and the Pan tool are the top bar's first buttons,** a pair of which one is armed. They are modes,
+  not commands, and they must stay within reach on a phone, where no window is open.
+  - **Select is armed whenever no other tool is and the tab edits** (it holds the lease, §5.36).
+  - **Pan is armed otherwise:** in a tab that only views, there is nothing to select.
+  - Choosing a drafting, measuring or modify tool takes over from both. When that tool ends, Select or Pan is armed
+    again.
+- **A mouse and a finger select differently** (the owner's): the desktop's way for a mouse or a pen, the phone's for a
+  finger. It is decided per press, by its pointer's type, not per browser, so a laptop with a touch screen does both.
+- **What Select does with a mouse:**
+  - **A click** on a shape selects it, and only it: the selection is replaced (with its group, when groups select
+    whole, §5.41). A click on nothing, with no key held, clears the selection.
+  - **A drag draws a window:** left to right it takes what lies wholly inside, and right to left, a crossing, what it
+    touches (§5.37's rule, kept).
+  - **Shift adds** to the selection, and **Ctrl toggles** (Cmd on a Mac), for a click and a window alike. A window with
+    no key held replaces the selection.
+  - AutoCAD's implied windowing (a click on nothing, then a second click) goes for the mouse: the drag draws it.
+  - **Shift adds in both linework modes.** AutoCAD's Shift-removes is gone from free mode too: one rule for one tool.
+  - Escape clears, and Delete erases, as before.
+- **What Select does with a finger:**
+  - **A tap** on a shape selects it, and only it, as a click does. A tap is a finger that lifts within its slop
+    (`TOUCH_SLOP`, 10 px).
+  - **A tap on nothing, then a second tap, select what lies in their rectangle** (the owner's: "tap + tap"): the first
+    tap places a corner, and the rectangle follows the finger until the second tap. Left to right a window, right to
+    left a crossing, as with a mouse. Two taps over nothing therefore clear the selection.
+  - **A one-finger drag pans**, with Select too: the rectangle needs no drag on a phone, and a phone's drag pans.
+  - The top bar's **Add** and **Remove** toggles stand for Shift and for removing: while one is on, a tap and a
+    rectangle add or take out. A phone has no Ctrl.
+  - Two fingers pinch, which zooms about their midpoint and follows it, as now. A second finger lets go of an open
+    rectangle's corner.
+  - The long press still aims for drafting tools (§5.29).
+- **A command's "Select objects" prompt** (verb-noun, D30) gathers: a click, a tap or a window adds, Ctrl toggles, Shift
+  adds too, and Enter ends. A click on nothing clears nothing there.
+- **Panning:**
+  - **The Pan tool:** a left drag pans, and a click does nothing.
+  - **The middle button pans whatever tool is armed.**
+  - The wheel zooms. While a drafting or measuring tool is armed, a left drag still pans, as now: those tools take
+    clicks, not drags.
+- **The groups-select-whole toggle (Ctrl+Shift+A)** moves beside Select, since it is how Select takes a group. It
+  shows only while Select is armed.
+- **Points first, in linked mode** (D11's default):
+  - **The nodes always show** while the tab edits a linked drawing: the overlay draws `.link-dot`s for the vectors' cells
+    with no command or grips needed. A survey point (a POINT) keeps its own symbol (§5.18).
+  - **With Select and a mouse, a press on a node and a drag move the node.** Every shape through it follows, as a
+    linked vertex's hot grip moves it (`moveSharedNodes`), with object snaps, in one undo step. Alt moves the one vertex
+    alone and detaches it, as Alt at a grip does (M9b). A press anywhere else draws a window.
+  - **A finger moves a node by its grip,** tap then tap: a one-finger drag pans on a phone, and one that started on a
+    node of a dense survey would move it instead.
+  - **A click on a node** picks as any click does: the entity nearest within the pick radius, so a POINT is selected,
+    and on a junction, one of the shapes through it.
+  - **Drawing from point to point** is built: a drafting tool's point that snaps to a node shares it.
+  - **A grip on a linked vertex moves the node** (the owner's answer; already so since M9).
+  - **Over 2,000 marks in view,** none is drawn, and a press draws a window: at that density a dot covers no single
+    node. Zooming in brings them back.
+  - **Free mode (AutoCAD) draws no nodes;** its shapes are edited by their grips.
+- **A phone's default arrangement docks the five windows,** as one stack of tabs below the drawing, below a 992 px dock.
+  Docked below, a palette is one row (§5.52). It scrolls sideways where the row is wider than the screen, so every tool
+  is two taps away: its window's tab, then the tool. The top bar's toggles close and open the tabs there, as the Windows
+  menu does. Closing all five gives the drawing the whole screen.
+
+**Open:**
+- Pythagoras' own Ctrl, if it has one, was not checked. The owner chose toggle.
+- A drag on a selected shape that moves it, as a desktop drawing program does, is not part of this. A drag draws a
+  window, and the grips move.
+
+**Built (2026-12-04):**
+- **The gestures** (`libs/mercator/render/src/gestures.ts`):
+  - At a press, the viewer's `press(point)` says what the press does: `pan`, `window` or `grab`. Only the main button's
+    first pointer is asked. The middle button and a second finger pan.
+  - A `window` or `grab` press that travels past the slop calls its `DragCallback` as it moves, and once more as it
+    lifts. A second finger, a `pointercancel` or detaching cancels it, with no end point.
+  - A right click picks nothing. It used to pick, so Shift + right click opened the snap menu and placed a point too.
+  - A pick carries Shift, Ctrl (or Cmd), Alt, and whether a finger made it.
+- **The selection** (`SelectionSet`, `libs/mercator/snap`):
+  - Every gesture comes down to a mode: `replace`, `add`, `toggle` or `remove`. `selectionModeOf` chooses it from the
+    keys and the touch toggles, in this order: Remove, Ctrl, Shift or Add, else the base.
+  - A click on nothing that replaces clears. A tap on nothing places the rectangle's first corner (a finger only).
+  - With groups selected whole, a toggle that touches a selected group takes the group out: the removal wins.
+- **A command's prompt** (`CommandSession.pick`, `PickKeys`) adds by default, and Ctrl toggles there.
+- **The viewer:**
+  - Select and Pan (`data-viewer-pointer`), with the groups toggle beside Select.
+  - Add and Remove (`data-viewer-touch-select`) show only where a pointer is coarse: `@media (pointer: fine)` hides
+    them.
+  - A mouse's press on a node or a grip starts the hot grip's STRETCH (a node through `gripCommand`, on the entity
+    nearest it), and letting go places its point. That is one undo step, and it is saved.
+  - The nodes show while the tab edits a linked drawing, up to `NODE_MARK_LIMIT` (2,000) in view.
+- **The editor:**
+  - One toggle per window (`data-tool-window-button`), pressed while the window is open.
+  - Every menu scrolls: `menuHeight()` gives the window's height less 96 px, at least 160, and follows a resize.
+  - The dev-only lab's viewer has its bars inside (`barsOutside` false) and no windows, so it keeps the windows' tools
+    in its bar.
+- **A phone's default arrangement** (`defaultToolLayout`, below `WIDE_DOCK`) is a vertical split: the drawing above,
+  and the five windows as tabs below it, with Draw in front. A window opened again on a narrow dock joins those tabs.
+- **Tests:**
+  - The gestures: 7 new, so 21 in the file, all passing.
+  - The selection: a click's, a window's and tap + tap's semantics, and `selectionModeOf`.
+  - The E2E tests that used the top bar's tools now use the windows:
+    - The erasing test drags its crossing, and checks that a click on nothing clears.
+    - The read-only tab has Select disabled and Pan pressed.
+    - The windows test toggles Draw closed and back.
+    - The viewer test takes the distance tool from the Measure window's tab, on a desktop, a tablet and a phone.
+
+**Checked in the browser (2026-12-04),** on a new drawing with three lines, two of which share a node:
+- **Mouse clicks:**
+  - A click picks a line (1 selected). A click on another replaces it (1).
+  - Shift adds (2), and Shift on it again keeps it (2).
+  - Ctrl takes it out (1), and Ctrl on nothing keeps the selection (1).
+  - A click on nothing clears (0).
+- **Mouse drags:**
+  - A left-to-right window took the one line wholly inside it (1).
+  - A right-to-left crossing took the two it touched, replacing (2). Shift + a crossing added the third (3).
+  - Neither moved the view.
+  - The middle button panned with Select armed, and drew no window.
+- **The shared node:** a press on it and a drag ran STRETCH. Both lines followed the node, the save state read "saved",
+  and Undo was enabled.
+- **The windows and Pan:**
+  - The Draw toggle closed its window and brought it back at the same place.
+  - With Pan armed, a drag panned and a click selected nothing.
+  - Choosing Line released both Select and Pan, and Escape armed Select again.
+- **At 390 × 844:**
+  - The five windows are tabs below the drawing, with no sideways scroll.
+  - The Windows menu is 748 px high at most.
+- **With touch emulated at 390 × 844:**
+  - The Add and Remove toggles show.
+  - A tap picks (1).
+  - A tap on nothing keeps the selection until the second tap, which crossed all three (3). Two taps over nothing
+    clear (0).
+  - With Add on, two taps gave 2. With Remove on, a tap gave 1.
+  - A one-finger drag panned, and kept the selection.
+
+### 5.54 Styles by gesture and by dialog, the status bar in three toolbars, Licenses, and a command strip on demand (#750, design of 2026-12-04)
+
+The owner, on PR #751 (2026-12-04):
+- "ctrl + shift + double-click on a shape => copy style to memory"; "ctrl + double-click on a shape => paste style to
+  that shape".
+- "Right-click on a shape => style => shows a modal that lets the user modify point/line/plane styles (modal with a
+  tabcontrol inside containing a tab for point/line/plane and the tabs that aren't applicable for the selection
+  hidden)".
+- "the items in the status-bar panel are chaotic - 3 different types in a single panel":
+  - the drawings of the workspace (the layouts) as nav-pills in a toolbar of their own;
+  - the grid's credit on a "Licenses" page "that renders the list of all open-source licenses";
+  - GRID, SNAP, ORTHO and the other aids in a toolbar of their own;
+  - the coordinates and the coordinate system stay in the status bar, below the drawing by default.
+- "The command-window should be hidden by default, there should be a button in the top-toolbar that shows the command
+  strip and focuses the textbox - After that, clicking outside that command-strip should hide the command-strip again".
+  And "some suggestion-feature", with an (i) button beside the prompt that explains how it works.
+
+Asked, the owner chose:
+- All of it in PR #751.
+- The Point tab sets a point's colour, transparency and layer. The symbol stays the drawing's (`$PDMODE`, §5.18).
+- /licenses is generated from the builds.
+- The command strip shows while a command prompts.
+
+Then: "We can postpone custom-designed point, line and hatch styles to its seperate issue + pull request". That is
+**#752**: per-point symbols, designing linetypes, and a library of hatch patterns. The dialog here sets only what a
+drawing already has.
+
+**What is there (read 2026-12-04):**
+- **The mouse buttons on the drawing:**
+  - A double click with no command running zooms to extents.
+  - Shift + right click, while a command asks for a point, opens the one-off snap menu (§5.39).
+  - Any other right click opens the browser's own menu.
+- **MATCHPROP** (§5.38) copies the general properties: layer, colour, linetype, linetype scale, lineweight,
+  transparency and thickness (`generalChanges`).
+- **A HATCH has no rows of its own** in the properties panel. Its pattern lines are stored already scaled and rotated.
+  The renderer draws the first line family, at its offset.
+- **A POINT shows the drawing's `$PDMODE` symbol** (§5.18).
+- **The status bar mixes three kinds of thing:**
+  - the layouts' tabs (`bs-tab-control`);
+  - the drafting aids (`app-drafting-toggles`);
+  - the coordinates with their CRS.
+
+  It also carries the grid's credit, which links to /about.
+- **ng-bootstrap 22.36 has what this needs:**
+  - `bs-nav` with `variant="pills"` (ng-bootstrap #452);
+  - `bsContextMenu`, opened by a right click, Shift+F10 or the menu key.
+- **The command strip** always shows, at the drawing's bottom edge.
+  - A printable key typed outside a field focuses it (AutoCAD's way).
+  - DYN is off by default, so the strip is the only place a command's prompt shows.
+- **The palette's search** is the registry's (`CommandRegistry.search`):
+  - it ranks aliases, then name prefixes, then words, then contained text;
+  - a prompt's options are structured (`CommandOption`: key and alias).
+- **/about** is a server page (`MercatorLegalPages`). It holds the grid's credit (CC BY 4.0) and a hand-written list of
+  credits.
+  - A production build writes Angular's `3rdpartylicenses.txt` beside `browser/`: 26 packages, each with its licence
+    and text.
+  - A development build writes none (`extractLicenses: false`).
+  - Nothing lists the server's NuGet packages.
+
+**Decided (mine, on the owner's answers):**
+- **A style is what MATCHPROP copies,** so it means one thing for MATCHPROP, the gestures and the dialog:
+  - layer, colour, linetype, linetype scale, lineweight, transparency and thickness;
+  - between two pattern hatches, also the pattern's scale and angle.
+
+  The layer is part of it: a ByLayer colour or linetype looks like its layer's, so a style pasted without the layer
+  would not look the same.
+- **Copying and pasting a style** (mouse, with Select armed and no command running):
+  - **Ctrl+Shift+double click on a shape** copies its style. It is kept for the visit, shared by the drawings open in
+    the editor. The command lines say what was copied.
+  - **Ctrl+double click on a shape** pastes the style onto it: one undo step, saved. With nothing copied yet, the
+    command lines say so.
+  - A double click with Ctrl (or Cmd) no longer zooms to extents, and over nothing it does nothing.
+  - Under Ctrl, a double click's two clicks toggle the shape twice, so the selection ends as it was.
+  - Cmd stands for Ctrl on a Mac.
+- **A right click on a shape opens a menu** (`bsContextMenu`) with:
+  - **Style…** (the dialog below);
+  - **Copy style** and **Paste style** (the gestures, for those without a Ctrl key);
+  - **Properties** (the panel, §5.38).
+- **How the menu picks its shapes:**
+  - On a shape outside the selection, the right click first selects that shape alone, as a file manager does.
+  - On a selected shape, the menu acts on the whole selection. Copy style copies the shape under the pointer.
+  - Over nothing there is no menu, the browser's neither.
+  - While a command runs, Shift + right click keeps the snap menu, and a right click opens nothing.
+  - Shift+F10 and the menu key open it for the selection.
+  - A finger held still on a shape, with Select armed and no command running, opens it too (§5.29's hold, 500 ms).
+    The browser's own long press is not relied on: iOS fires no `contextmenu`.
+- **The Style dialog** (`bs-modal`, with a `bs-tab-control` inside). Each tab shows only when the selection holds its
+  kind, and changes only that kind's shapes:
+  - **Point:** a POINT. Its layer, colour and transparency. The drawing's symbol shows, read-only, marked as applying
+    to every point (per-point symbols: #752).
+  - **Line:** LINE, ARC, CIRCLE, ELLIPSE, LWPOLYLINE, POLYLINE, SPLINE, RAY and XLINE. Its layer, colour, linetype
+    (the drawing's), linetype scale, lineweight and transparency.
+  - **Plane:** HATCH and SOLID. Its layer, colour and transparency, and for a pattern hatch the pattern's scale and
+    angle (choosing or designing a pattern: #752).
+- **How the dialog edits:**
+  - A row whose shapes differ shows *varies*, and stays as it is unless it is edited.
+  - OK applies every tab's edits in one undo step (a `style` edit: each shape takes its own kind's changes).
+  - Other shapes in the selection (texts, blocks, dimensions) are left alone, and the dialog says how many.
+  - A new pattern scale or angle rescales or rotates the stored pattern lines, as AutoCAD's HATCHEDIT does.
+- **The status bar becomes three toolbars of the dock** (§5.52):
+  - **Layouts:** one pill per layout (`bs-nav`, pills), model space first.
+  - **Drafting aids:** GRID, SNAP, ORTHO, POLAR, OSNAP, OTRACK, DYN and LINK.
+  - **Status:** the CRS and the coordinates, with the second CRS (§5.25).
+- **Where the three toolbars go:**
+  - By default they are in the bottom tray: Layouts and the aids share a row, and Status has a row of its own, below
+    the drawing.
+  - Like the toolbar, they move by their thumbs and never close.
+  - An arrangement saved before them lacks their panes, so it is not restored, as with §5.52.
+  - The dev-only lab has no dock and keeps them all in its bottom bar.
+- **The grid's credit** leaves the status bar for /licenses.
+- **The command strip on demand:**
+  - **Hidden by default.** A toolbar button (a terminal's icon) shows it and focuses its field; it is pressed while the
+    strip shows, and a second click hides it.
+  - **It shows by itself while a command prompts,** however the command started: a window, a key, the palette or the
+    strip. Clicks on the drawing then do not hide it.
+  - **It hides when the command ends,** unless the user opened it (with the button, or by typing).
+  - With no command running, a click outside it hides it, and so does Escape in an empty field.
+  - A printable key typed outside a field opens it and types there, as now.
+- **Suggestions** (the registry's search, as the palette's):
+  - Typing a command lists up to 8 matches above the field, aliases first.
+  - While a command prompts, the list is its options.
+  - ↓ and ↑ move through them, Tab takes the highlighted one, and a click runs it.
+  - Enter runs what is typed, as before.
+- **The (i) button** beside the prompt opens a help dialog (`bs-modal`, not a tooltip: a phone has no hover). It covers:
+  - commands and aliases;
+  - Enter or Space to run, and Enter on an empty field to repeat the last command;
+  - Escape to cancel;
+  - a bracketed option, chosen by its capital letter;
+  - points: `x,y`, `@dx,dy`, `@d<angle`, and a distance along the rubber band;
+  - the suggestions' keys.
+- **/licenses is the framework's** (Spark's legal pages), and each app adds its own credits.
+  - **The server's packages:** at build, MintPlayer.Spark's build targets list every NuGet package whose assets ship,
+    from the resolved runtime items (`NuGetPackageId`, `NuGetPackageVersion`). Each one's licence expression or
+    licence file, project URL and copyright are read from its nuspec in the packages folder. The list is written into
+    the output and the publish; a licence file is copied beside it. It is plain MSBuild, with no Node, so every build
+    of every app has it.
+  - **The browser's packages:** the production build's `3rdpartylicenses.txt`, from the SPA's dist.
+  - **The .NET runtime and ASP.NET Core** (MIT) are named by the framework.
+  - **The page** lists the app's own credits first: for Mercator, NGI's grid (CC BY 4.0) and the fonts. Then the
+    server's packages, then the browser's, each with its licence; the full texts fold out.
+  - A development build has no browser list, and the page says it comes with a published build.
+  - About's credits move there, and About links to it. The footer becomes Privacy · Terms · About · Licenses.
+
+**Built (2026-12-04, in #751):**
+- **Styles** (snap library, `styles.ts`):
+  - `styleKindOf`, `styleRows`, `styleOf` and `applyStyle`, with the `style` modification (`StyleChanges`, one change
+    list per kind). The worker applies it in `changeEntities` as one command.
+  - A HATCH has `patternScale` and `patternAngle` rows (pattern hatches only). A new value rescales or rotates its
+    stored lines.
+  - Tests: `styles.test.ts` and `properties-hatch.test.ts`.
+- **The gestures:**
+  - Ctrl+Shift+double click copies the style of the shape under the pointer (the worker's `styleOf`), and the command
+    line names its type: "Style copied from LINE".
+  - Ctrl+double click pastes it as a `properties` edit. A shape refuses the rows it has no use for, as MATCHPROP's do.
+  - The copied style lasts as long as the page, like a clipboard. A double click with Ctrl never zooms to the extents.
+  - The clicks of the double click still select as Shift and Ctrl clicks do (§5.53): Ctrl+Shift adds, Ctrl removes.
+    That is left as it is.
+- **The shape's menu:**
+  - `bsContextMenu` on the canvas: Style…, Copy style, Paste style (disabled until something is copied), Properties.
+  - A capture listener on the viewer's host (`shapeMenuGate`) decides first, because the directive opens on any
+    `contextmenu` that reaches the canvas and reads no `defaultPrevented`. It keeps:
+    - Shift's snap menu during a prompt;
+    - no menu during a command, in a tab that only looks, or over nothing;
+    - otherwise the shape it found becomes the selection unless it is in it already.
+- **The menu without a mouse:**
+  - **Keyboard:** the canvas takes the focus (`tabindex="0"`, a ring for the keyboard only). Shift+F10 and the menu key
+    open the menu for the selection, Copy style copying its first shape. With nothing selected they open nothing.
+  - **Finger:** the gestures have a `held` hook, asked before a hold aims (`gestures.ts`, tested). On a shape with
+    Select armed and no command running, it selects the shape and dispatches the menu's `contextmenu` at the finger.
+    Lifting the finger then picks nothing, and moving it pans nothing. Elsewhere the hold aims, as in §5.29.
+  - The browser's own long press is refused on the canvas.
+- **The Style dialog** (`style-dialog.component`):
+  - It shows the tabs of the kinds selected, each with its count, a note on the shapes left alone, and the point
+    symbol's `$PDMODE`, read-only.
+  - What is typed is kept per tab; Apply sends one `style` edit.
+  - The panel and the dialog parse and show their values through one helper (`property-text.ts`).
+- **The toolbars:**
+  - `LAYOUTS_PANE` and `AIDS_PANE` are toolbars of the dock that never close, and in `KEPT_PANES`, so an arrangement
+    saved before them falls back to the default.
+  - **Default, wide:** Status lowest, with Layouts and the aids sharing the row above it.
+  - **Default, narrow:** a row each, because a tray row does not wrap.
+  - The layouts are `bs-nav` pills of buttons, and model space's pill shows even when it is the only one.
+- **The command strip:**
+  - It is always in the page, clipped to a pixel while hidden so that a typed key still lands in its field.
+  - It shows while `commandOpened() || commandPrompt() !== null`. The lab, which has no toolbar, always shows it.
+  - The toolbar's terminal button toggles it and focuses the field.
+  - A press outside it, other than on that button, hides it when no command prompts; Escape in an empty field does too.
+- **Suggestions:**
+  - The registry's search, as the palette's: 8 at most, in a `bs-list-group` listbox above the field.
+  - While a command prompts, its options instead, typed by their aliases.
+  - ↓/↑ choose, Tab completes, and Enter, Space or a click run.
+- **The (i) help** is a `bs-modal` listing what can be typed, from `parsePointEntry`'s forms. It also covers `12,5;3,25`:
+  with a semicolon, decimals take a comma.
+- **/licenses** (core `SparkLicenseList`, `SparkLegalPage.Packages`, and the `SparkWritePackageLicences` target in
+  `spark.targets`):
+  - The target runs for executables that are not test projects. `SparkPackageLicences=false` opts out.
+  - It writes `spark-licenses/packages.tsv` and the licence files into the output and the publish. It is an inline
+    `RoslynCodeTaskFactory` task, because `XmlPeek` cannot write one line per package.
+  - The publish step adds the files through an item of their own (`_SparkLicenceOutput`). In a target, an unqualified
+    `%(Filename)` on `ResolvedFileToPublish` batches over the items it already holds, which gave every licence file the
+    same path: the images' `dotnet publish` failed with NETSDK1152. A local `dotnet publish -c Release` now writes
+    `spark-licenses/packages.tsv` (40 packages) and `spark-licenses/files/`.
+  - Mercator's `LicensesPageEndpoint` lists NGI's grid, then the server's packages, then the browser's.
+  - Angular's list has no versions, so the browser's packages show a name and a licence only.
+  - Links are http(s) only, and all text is encoded.
+  - About links to it, and the footer has four links.
+  - Tests: `SparkLicenseListTests`, `MercatorLegalPagesTests`, and the route snapshot (`GET /licenses`).
+
+**Open:**
+- Where the bottom tray puts a toolbar that no longer fits its row on a phone. The dock decides that; it is checked in
+  the browser.
+
+### 5.55 The Style dialog, copy and paste style, and the ByLayer/ByBlock modes on Spark's client objects (#753 adopted, design of 2026-12-04)
+
+#754 (#753) merged into master as `ff2e34679`. It added **client objects**: an object that lives in the browser is a
+persistent object on a JSON-only virtual type, rendered by `spark-po-form`, its lifecycle run by client actions and
+gated by `security.json` (`docs/spark_client_objects_PRD.md`, `docs/guide-client-objects.md`). The properties sidebar
+moved onto them there. #751 was then rebased onto master; the only conflicts were the sidebar's `.ts` (master's form
+kept; `property-text.ts` is now the Style dialog's alone) and `translations.json` (#751's 16 new keys kept, 6 that
+master already had dropped).
+
+The owner, 2026-12-04:
+- #753's Stage 3 lands here: the Style dialog on the client-object form (M11), Copy style and Paste style as client
+  custom actions (M12) (`docs/spark_client_objects_plan.md`).
+- "I'd rather have the LineWeight and Transparency (etc) with a ByLayer/ByBlock/SpecificValue in the first dropdown -
+  SpecificValue then shows an input type=number that allows the user to enter a decimal number."
+
+A three-agent investigation (2026-12-04) read the rebased branch. Its findings below were checked against the source.
+
+#### Findings
+
+- **F1 — Today's Style dialog** is hand-built.
+  - **Rows:** the snap library's `styleRows`. Point has layer, color and transparency. Line adds linetype, linetype
+    scale and lineweight. Plane has layer, color, transparency, pattern scale and pattern angle
+    (`libs/mercator/snap/src/styles.ts:10-14`).
+  - **Tabs:** `styleKindOf` picks the kind (`styles.ts:19-37`).
+  - **Editing:** every row is a text input parsed by `parsePropertyText` (`style-dialog.component.ts:96-106`).
+  - **OK** sends one `style` modification, which the worker applies as one command (`view.worker.ts:778-780`).
+  - **Gap:** the plane's border is not covered. `styleRows` and `applyStyle` know nothing of a hatch's boundary
+    entities (`styles.ts:63-87`).
+- **F2 — Copy and paste are app code.**
+  - **The copied style:** `copiedStyle`, a signal that lives as long as the page (`drawing-viewer.component.ts:532`).
+  - **Copy** asks the worker `styleOf` (`:1295-1297`, `view.worker.ts:867-875`). **Paste** is `modify('pasteStyle')`
+    (`:1303-1310`).
+  - **The shape menu** is a fixed `bsContextMenu` template (`drawing-viewer.component.html:13-24`).
+  - **The gestures** are the canvas's Ctrl(+Shift) double-clicks (`:2414-2416`).
+- **F3 — Lineweight** is DXF 370, in hundredths of a millimetre, with -1 ByLayer, -2 ByBlock and -3 Default
+  (`lineweight.pg:5-9`).
+  - **DXF** writes the number as it is.
+  - **DWG** writes an index into the 24 standard weights. `lineWeightToIndex` gives 31 for any other weight
+    (`lineweight.pg:47-59`), and 31 reads back as Default.
+  - **Today:** the worker's setter refuses a weight that is not standard (`properties.ts:151`), and so does
+    `parseLineWeight` (`properties.ts:491-499`).
+- **F4 — Transparency is a whole percent.** `Transparency(value: i16)`: -1 ByLayer, 100 ByBlock, otherwise 0 to 90
+  (`color.pg:118-128`). On file it is an alpha byte (`color.pg:149-157`). **A decimal percent cannot be stored**, so
+  its "specific value" is a whole number.
+- **F5 — Linetype mixes its modes into its list.**
+  - **The list:** the worker sends every linetype record of the drawing, and ByLayer and ByBlock are records too
+    (`view.worker.ts:840`). The sidebar's Linetype reference offers them all (`shape-object.ts:134-137`).
+  - **The stored value:** a shape with no linetype reads ByLayer (`properties.ts:137`). The setter takes a name from
+    the table, or ByLayer, which it stores as no linetype (`properties.ts:138-142`).
+  - **Colour already has the shape the owner asks for:** its dropdown is ByLayer, ByBlock, Index colour or True colour,
+    and only the chosen kind's field shows (`MercatorColorMode`; #753, approved in the browser).
+  - **No other row has ByLayer/ByBlock semantics**, and there is no plot style row.
+  - **The owner (2026-12-04):** "I don't like that these 2 values are mixed inside the list. The one dropdown should
+    say ByLayer/ByBlock/SpecificValue - SpecificValue should show a new input asking for a specific value - same for
+    the other attributes".
+- **F6 — The client-object form, checked against #751's needs:**
+  - **Every tab's pane renders:** `bs-tab-control` loops over all entries, with no active-tab condition. So the
+    dialog's three forms exist together.
+  - **The baseline moves before `onSave`.** A form moves its baseline before it calls `onSave`, and moves it back
+    only on a refusal (`spark-client-object-form.component.ts:221-230`).
+  - **No dirty state:** the form says nowhere whether anything changed (`formData` is protected, the baseline
+    private). OK's `[disabled]="!changed()"` has nothing to bind to.
+  - **`run` lists every time:** `SparkClientCustomActions.run` fetches the action list again on every call
+    (`client-custom-actions.ts:45` → `:34`). A double-click would pay a `POST /spark/actions/list` each time.
+  - **No enabled hook:** a client custom action can say nothing about whether it is enabled, and Paste style is
+    disabled until something has been copied. The host renders the menu, though, so it can decide that (D76).
+  - **Renderers in the panel only:** the colour renderers are provided by the panel (`properties-panel.component.ts`),
+    so the dialog would not see them.
+
+#### Decisions
+
+| # | Decision | Why |
+|---|---|---|
+| D70 | **The Style dialog is three client objects**: `MercatorPointStyle`, `MercatorLineStyle` and `MercatorPlaneStyle` (#753 D9). Each is a JSON-only virtual type with a **General** group holding `Layer`. The plane adds **Fill** (colour, transparency, pattern scale and angle) and **Border** (colour, linetype, linetype scale, lineweight, transparency), each ByLayer/ByBlock property with its mode (D72). The attributes, lookups, references and renderers are the ones `MercatorShape` has. | D9 had no layer for the plane, while today's dialog has one for every kind (F1). The cut was delegated to me (#753 Q3). |
+| D71 | **One `spark-client-object-form` per tab**, `saveOn="manual"`. **OK** saves each form. Each `onSave` puts its kind's changes into the dialog's **collector** and returns nothing; when every form saved, the dialog sends one `style` modification, one undo step. **Cancel** drops the collector. A refused form keeps the dialog open, and the collector keeps what the other forms gave. | F6: the baseline moves before `onSave`, so a form that saved and is saved again finds nothing changed. The collector, not the forms, holds the dialog's changes until OK writes them. |
+| D72 | **Every ByLayer/ByBlock property is a mode group**: a mode dropdown first, then the input the chosen mode shows, and none for ByLayer or ByBlock. The groups are Colour (and the plane's Fill and Border colour), Linetype, Lineweight and Transparency, in the sidebar and in the Style dialog alike. **A mode's value is never also an entry of the input's list.** `shape-object.ts`'s colour-only code (`COLOR_ATTRIBUTES`, `shapeColorFields`) becomes one table of mode groups that the sidebar and the dialog share, and the drift test checks that table. | The owner, on F5: "The one dropdown should say ByLayer/ByBlock/SpecificValue - SpecificValue should show a new input asking for a specific value - same for the other attributes". |
+| D73 | **The groups' modes and inputs:**<ul><li>**Colour:** `MercatorColorMode` unchanged (ByLayer, ByBlock, Index colour, True colour). A specific colour has two kinds, so each kind is its own mode with its own input.</li><li>**Linetype:** mode ByLayer, ByBlock or Specific value. The specific value is the `Linetype` reference to `MercatorLinetype`, whose options leave out the drawing's ByLayer and ByBlock records (by name, case ignored). The worker is unchanged: the client action sends "ByLayer", "ByBlock" or the name, as its setter takes today.</li><li>**Lineweight:** mode ByLayer, ByBlock, Default or Specific value. The specific value is `Lineweight`, a decimal in millimetres from 0 to 2.11. Default is a fourth mode because a drawing can hold it (-3, the drawing's `$LWDEFAULT`), and the dropdown must show what a shape has.</li><li>**Transparency:** mode ByLayer, ByBlock or Specific value. The specific value is `Transparency`, a whole percent from 0 to 90.</li></ul>**Lookups:** one `MercatorStyleMode` (ByLayer, ByBlock, Specific value) for Linetype and Transparency, and `MercatorLineweightMode`, which adds Default. They replace `MercatorLineweight` and `MercatorTransparency`. | F3, F4, F5. A decimal percent cannot be stored, so the transparency input takes whole numbers. Default is not ByLayer or ByBlock, and leaving it out would show a shape with Default as nothing. |
+| D74 | **A typed lineweight rounds to the nearest supported weight** (0.27 → 0.25; from 0 to 2.11 mm). One helper in the snap library, `nearestLineWeight`, serves `parseLineWeight`, the worker's setter, the sidebar and the dialog. The worker answers with new rows, so the field shows the rounded weight at once. **A weight that is not standard can still come from a DXF** (370 is read as it is, and Mercator's records keep every member, D32). So **a DWG export writes the nearest standard weight** for it: `lineWeightToIndex` gives the nearest index, not 31 (Default). This differs from ACadSharp's `CadUtils.ToIndex` on purpose; Default stays 31. | The owner asked first "We could allow any width entered by the user, not?". Then, told that DWG holds only the 24 weights: "In that case, yes you can round the line widths as rounded to the nearest supported value". Any other weight would have been saved to DWG as Default without a word. |
+| D75 | **Copy style and Paste style are client custom actions on `MercatorShape`** (#753 D16). `actions.json`: `CopyStyle` and `PasteStyle`, `"runsOn": "client"`. `security.json`: both for signed-in and anonymous users. Their labels go under `actions.*`, and `app.styleCopy`/`app.stylePaste` go. The menu's **Style…** and **Properties** stay app items. Copy and Paste come from `SparkClientCustomActions.list('MercatorShape', …)`, fetched when the viewer opens and again when the caller signs in or out. While it loads or fails, the menu has the app items only. The gestures run the same actions by name, only when listed. | F2. The actions get the picked shape and the viewer's copy and paste through `context`, with `object` null. The copied style stays the viewer's. |
+| D76 | **Three small generic extensions** in ng-spark, in this pull request (F6): **(a)** a `dirty` signal on `spark-client-object-form`, from a baseline that is now a signal; **(b)** `SparkClientCustomActions` keeps the server's list per type for the caller and asks again when `SPARK_AUTH_STATE` changes (core's sign-in bridge, which the program-units menu and notifications already follow), so `run` asks the server once; `clear()` for an app without that signal; **(c)** `SparkClientActions<TContext, TActionContext = TContext>`: a client custom action's context has its own type, the form's unless given. **Not built: an `isEnabled` hook** per client custom action, first planned as (c). | Each is a gap #751's use hits, and none is Mercator-specific. One pull request per task. The `isEnabled` hook was dropped while building M-a: no library component renders client custom actions, so the hook would have no consumer in the library. The viewer renders the menu and holds the copied style, so Paste's disabled state stays its own. (c) came with M-d: Copy and Paste run from the menu and the gestures with the viewer's copy and paste, not with the sidebar's rows, and typing their context as the form's would have been a lie. |
+| D77 | **The colour renderers are provided by the viewer**, not the panel, so the sidebar and the dialog both have them. They stay in the editor's lazy chunk (#753 D26). | F6. |
+| D78 | **Add new on the dialog's Layer field adds the layer at once**, as its own undo step, and a Cancel keeps it. It is a drawing record, not a style change. | `shape-object.ts`'s `MercatorLayer` actions. AutoCAD's layer manager also creates a layer at once. |
+| D79 | **The plane's Border is the stroke of its boundary entities** (#753 D10): colour, linetype, linetype scale, lineweight and transparency (`BORDER_KEYS`). It has no layer: a boundary entity's layer is its own, not the plane's style.<ul><li>**Found by handle:** an associative hatch holds its boundary entities, as stubs where their records have not loaded, so their handles are known (`boundaryHandles`). The worker looks for them in the edit layers of the hatches' owners, and in the cells of the owners' trees whose index box meets a hatch's box, a batch at a time (`collectEntities`).</li><li>**Written with the rest:** OK writes the Border onto them in the dialog's one command, so one undo takes it back with everything else. A selected boundary entity takes its own kind's changes first, then the Border's. One the Border leaves as it was stays out of the command, and the command line does not name it: the user did not select it.</li><li>**No border** (a hatch that is not associative, or a SOLID): with no plane that has one, the Border group shows read-only and empty, as D10 says. A note below the tab gives the number of planes without one, whatever the others have. The note sits outside the form, the second of the two ways the open point named, so `AttributeGroup` gains no description.</li></ul> | A boundary entity meets its hatch, and a cell's index box holds its entities, so no other cell holds one. Edited entities are in the edit layer, which is searched too. |
+
+#### Still open
+
+- ~~**A decimal comma** in `type=number` (S6 of #753): if the browser cannot read "0,27", the value arrives empty and
+  the user reads "Enter a value". Check it in Chromium and Firefox with nl and fr [U].~~ **Checked (2026-12-05):** a
+  page as the form renders it (`<html lang>`, which ng-spark's language service sets, and `<input type="number"
+  step="any">`), with "0,27" and "0.27" typed:
+  - Chromium 158 (browser locale nl-NL) reads both as 0.27 under nl, fr and en.
+  - Firefox 150 follows the page's language. Under nl and fr it reads both as 0.27. Under en it refuses the comma
+    (`badInput`, an empty value), as English writes none, and the form says "Enter a value".
+
+  Nothing to build.
+- ~~**S7 of #753**, associative hatches in the survey corpus.~~ **Measured (2026-12-05):** of 24,156 hatches in the
+  corpus's DWGs, 6,120 (25%) are associative and name their boundary entities. The other 75%, and every one of the
+  4,259 SOLIDs, have no border. The associative ones sit in 27 of 382 drawings. D79's read-only Border with its note is
+  therefore the common case. Details in `docs/spark_client_objects_PRD.md` §5.1.
+
+#### Built (2026-12-04, #751)
+
+- **M-a, ng-spark (D76):** `dirty` on `spark-client-object-form`; the client custom actions' list kept per caller,
+  with `clear()`; `TActionContext`. Specs in `spark-client-object-form.component.spec.ts`.
+- **M-b, the mode groups (D72–D74):** `style-modes.ts` and `nearestLineWeight` in the snap library, with their vitest
+  files; `MercatorStyleMode` and `MercatorLineweightMode`; the DWG writer's nearest index (`lineweight.test.ts`). The
+  sidebar's E2E test sets a linetype and a lineweight through their modes.
+- **A gap the drift test found:** a hatch's `patternScale` and `patternAngle` rows (§5.54) had no `MercatorShape`
+  attribute, so the sidebar left them out without a word. `properties-model.test.ts` failed on them. They were added
+  to the snap library after #753 built `MercatorShape`, and met it only in the rebase onto #754. Both are now
+  attributes in Geometry.
+- **M-c, the Style dialog (D70, D71, D77, D78):** three client objects; `style-objects.ts`; the dialog's forms and
+  collector; the renderers on the viewer. `property-text.ts` is gone. The dialog's E2E test sets a colour through the
+  `ColorMode` mode and the index grid.
+- **M-d, Copy and Paste style (D75):** declared, granted and labelled. The shape menu lists them for the caller and the
+  gestures run them by name. Their selectors are the action names (`data-shape-menu='CopyStyle'`).
+- **M-e, the plane's Border (D79):** `boundaryHandles`, `BORDER_KEYS` and the border in `styleRows`/`applyStyle`, with
+  their tests in `styles.test.ts`. The worker's `boundaryEntities`. The E2E test
+  `A_planes_border_is_set_in_the_style_dialog_on_its_boundary_and_undone_with_it` uses a drawing whose hatch is bounded
+  by a polyline (`PlaneWithBorderFile`). The polyline is drawn a unit outside the hatch's own path, so that a click
+  picks the hatch alone.
+- **Unit tests for the client objects (owner, 2026-12-04):** the app's `test` target is a unit-test runner now
+  (`@nx/angular:unit-test`, vitest, with coverage), and the production-build check (D31) is `test-production-build`,
+  which `test` depends on. `shape-object.spec.ts` and `style-objects.spec.ts` load the server's own models from
+  `App_Data/Model` and cover the mapping: rows to attributes, modes and their fields, refresh, the changes and the
+  refusals a save gives, the Fill/Border split, the borderless plane (#753 D10) and the layer's Add new. The dialog
+  and the worker stay with the E2E tests. Their coverage reaches the server since #751 too: the Mercator libraries', the
+  app's and `Mercator.Tests`' reports were written on CI and dropped (`docs/coverage_increase_PRD.md`).
+- **What CI found in the E2E tests (run 47439462289):**
+  - bs-tab-control renders a tab's content in a pane of its own, outside its `bs-tab-page`, so a field inside
+    `[data-style-tab='line']` is never found. The form carries `data-style-form` with its kind.
+  - A hatch's selection draws one outline per edge, so `[data-viewer-selected]` counted 4 for one plane. The test
+    checks the dialog's tabs (the plane's alone) instead.
+  - Since §5.53 the editor puts the bars in the dock (`barsOutside`), and the viewer's own Properties button is not
+    there. The sidebar's test opens the panel from the shape's menu.
+  - `An_upload_cancelled_mid_import_leaves_no_drawing` read the new drawing's key from the POST's body after the
+    upload began, and Chromium answered once that it kept no body for it ("No data found for resource with given
+    identifier"). The test takes the key from the API's answer as a route passes it on.
+- **And in the next run (47445281610), at two steps the first run had not reached:**
+  - The sidebar's test picks line.dxf's middle line, which has its own lineweight (0.35 mm, group 370 = 35), so its
+    Lineweight field shows from the start. The test starts from 0.35, and checks that ByLayer hides the field.
+  - After Escape the Style dialog's content leaves at once, but bs-modal's full-screen `.modal` stays while it fades
+    out. A double click at page coordinates landed on it, and no style was copied. The tests press the canvas through
+    its locator, which waits until nothing covers the point.
+
 ## 6. Scope by stage
 
 **One pull request per stage** (D2). Each stage merges to master once it is complete, and from Stage 1 on it deploys

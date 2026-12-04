@@ -15,8 +15,13 @@ interface PointerLike {
   pointerType?: string;
   clientX: number;
   clientY: number;
-  /** Shift held: a click takes an entity out of the selection (§5.37). */
+  /** The mouse button: 0 the main one, 1 the middle one, which always pans, 2 the right one (§5.53). */
+  button?: number;
+  /** Shift held: a click or a window adds to the selection (§5.53). */
   shiftKey?: boolean;
+  /** Ctrl held, or Cmd on a Mac: a click or a window toggles in the selection (§5.53). */
+  ctrlKey?: boolean;
+  metaKey?: boolean;
   /** Alt held: the point snaps the other way round from the linework mode (§5.42). */
   altKey?: boolean;
 }
@@ -62,11 +67,27 @@ export function cssAt(view: View, canvas: CanvasSize, world: readonly [number, n
 export interface PickedPoint {
   css: [number, number];
   world: [number, number];
-  /** A click with Shift held (§5.37); absent otherwise. */
+  /** A click with Shift held (§5.53); absent otherwise. */
   shift?: true;
+  /** A click with Ctrl or Cmd held (§5.53); absent otherwise. */
+  ctrl?: true;
   /** A click with Alt held (§5.42); absent otherwise. */
   alt?: true;
+  /** A finger's press or tap, which selects as a phone does (§5.53); absent for a mouse or a pen. */
+  touch?: true;
 }
+
+/**
+ * What a press of the main button or of one finger does once it leaves its slop (§5.53): it pans the view, draws a
+ * window, or grabs what is under it (a node, to move it). A click still picks, whatever the press would have done.
+ */
+export type PressKind = 'pan' | 'window' | 'grab';
+
+/**
+ * A window or a grab as it goes: where it started (with the keys then), where it is (with the keys now), and whether
+ * it ended. A cancelled one ends with `to` null: a second finger came, or the browser took the pointer.
+ */
+export type DragCallback = (from: PickedPoint, to: PickedPoint | null, done: boolean) => void;
 
 /** A mouse or pen press that moves further than this, in CSS pixels, is a drag: it pans, and picks nothing (§5.24). */
 export const PICK_SLOP = 4;
@@ -90,6 +111,20 @@ export interface GestureOptions {
    * ends. Lifting the finger also picks the point. Without this callback, a held finger is a press like any other.
    */
   aim?(point: PickedPoint | null): void;
+  /**
+   * A finger held still, asked before it aims (§5.54): true when the hold was taken (a shape's menu opened), and then the
+   * press neither aims nor picks where it lifts. Without this callback, or on false, the hold aims.
+   */
+  held?(point: PickedPoint): boolean;
+  /**
+   * What a press of the main button or of a lone finger does past its slop, asked as it goes down with its point and
+   * keys (§5.53). Without this callback, every press pans. The middle button always pans, and asks nothing.
+   */
+  press?(point: PickedPoint): PressKind;
+  /** The window a `window` press draws. */
+  window?: DragCallback;
+  /** The grab a `grab` press makes. */
+  grab?: DragCallback;
 }
 
 interface Press {
@@ -98,15 +133,33 @@ interface Press {
   last: { x: number; y: number };
   at: { x: number; y: number };
   touch: boolean;
-  /** Whether it left its slop: then it pans, and is neither a click nor a hold. */
+  /** Whether it left its slop: then it pans, draws or grabs, and is neither a click nor a hold. */
   far: boolean;
+  /** What it does past its slop, and the point it went down at, with its keys then. */
+  kind: PressKind;
+  from: PickedPoint;
+  /** A press of the main button or a finger: only it clicks. */
+  main: boolean;
+  /** A hold `held` took: the press is done, and lifting it picks nothing. */
+  taken?: boolean;
+}
+
+/** The keys a pointer event had held, and whether it is a finger's, as a picked point carries them. */
+function keysOf(e: PointerLike): Pick<PickedPoint, 'shift' | 'ctrl' | 'alt' | 'touch'> {
+  return {
+    ...(e.shiftKey === true ? { shift: true as const } : {}),
+    ...(e.ctrlKey === true || e.metaKey === true ? { ctrl: true as const } : {}),
+    ...(e.altKey === true ? { alt: true as const } : {}),
+    ...(e.pointerType === 'touch' ? { touch: true as const } : {}),
+  };
 }
 
 /**
- * The canvas's one pointer path (PRD §5.24, §5.29; D28): the wheel zooms about the cursor; one pointer pans once it
- * leaves its slop; two fingers pan and zoom together, keeping the drawing's point under their midpoint; a click picks;
- * a finger held still aims, and picks where it lifts. `changed` follows every change of the view. Returns what takes
- * the gestures off again.
+ * The canvas's one pointer path (PRD §5.24, §5.29, §5.53; D28): the wheel zooms about the cursor; one pointer pans
+ * once it leaves its slop, or draws a window or grabs where `press` says so; the middle button always pans; two
+ * fingers pan and zoom together, keeping the drawing's point under their midpoint, and cancel a window or a grab; a
+ * click of the main button picks; a finger held still aims, and picks where it lifts. `changed` follows every change
+ * of the view. Returns what takes the gestures off again.
  */
 export function attachViewGestures(canvas: GestureCanvas, holder: ViewHolder, changed: () => void, options: GestureOptions = {}): () => void {
   const minPixel = options.minPixel ?? 1e-5;
@@ -143,6 +196,13 @@ export function attachViewGestures(canvas: GestureCanvas, holder: ViewHolder, ch
     aiming = null;
     options.aim?.(null);
   };
+  // A window or a grab that had started ends with nothing; every press then pans, as a pinch's do.
+  const cancelDrags = (): void => {
+    for (const press of presses.values()) {
+      if (press.far && press.kind !== 'pan') (press.kind === 'window' ? options.window : options.grab)?.(press.from, null, true);
+      press.kind = 'pan';
+    }
+  };
   const startPinch = (): void => {
     const [a, b] = [...presses.values()].map((press) => press.at);
     const view = holder.getView();
@@ -170,16 +230,26 @@ export function attachViewGestures(canvas: GestureCanvas, holder: ViewHolder, ch
   const down = (e: PointerLike): void => {
     canvas.setPointerCapture(e.pointerId);
     const p = local(e);
-    presses.set(e.pointerId, { start: p, last: p, at: p, touch: e.pointerType === 'touch', far: false });
+    const from: PickedPoint = { ...pointAt(p), ...keysOf(e) };
+    const middle = e.button === 1;
+    const main = !middle && e.button !== 2;
+    // A second pointer pinches: only the first asks what it does.
+    const kind: PressKind = main && presses.size === 0 ? (options.press?.(from) ?? 'pan') : 'pan';
+    presses.set(e.pointerId, { start: p, last: p, at: p, touch: e.pointerType === 'touch', far: false, kind, from, main });
     cancelHold();
     if (presses.size === 1) {
       pinched = false;
       const aim = options.aim;
-      if (aim !== undefined && e.pointerType === 'touch') {
+      if ((aim !== undefined || options.held !== undefined) && e.pointerType === 'touch') {
         hold = setTimeout(() => {
           hold = undefined;
           const press = presses.get(e.pointerId);
           if (press === undefined || presses.size !== 1 || press.far) return;
+          if (options.held?.(pointAt(press.at)) === true) {
+            press.taken = true;
+            return;
+          }
+          if (aim === undefined) return;
           aiming = e.pointerId;
           aim(pointAt(press.at));
         }, HOLD_MS);
@@ -189,12 +259,14 @@ export function attachViewGestures(canvas: GestureCanvas, holder: ViewHolder, ch
     // A second finger turns whatever started into a pinch; a third holds the view until one lifts.
     pinched = true;
     endAim();
+    cancelDrags();
     regroup();
   };
   const move = (e: PointerLike): void => {
     const next = local(e);
     const press = presses.get(e.pointerId);
-    if (press !== undefined) {
+    // A hold that opened a menu moves nothing until the finger lifts.
+    if (press !== undefined && press.taken !== true) {
       press.at = next;
       if (aiming === e.pointerId) options.aim?.(pointAt(next));
       else if (presses.size === 1) {
@@ -202,7 +274,9 @@ export function attachViewGestures(canvas: GestureCanvas, holder: ViewHolder, ch
           press.far = true;
           cancelHold();
         }
-        if (press.far) {
+        if (press.far && press.kind !== 'pan') {
+          (press.kind === 'window' ? options.window : options.grab)?.(press.from, { ...pointAt(next), ...keysOf(e) }, false);
+        } else if (press.far) {
           const view = holder.getView();
           const ratio = pixelRatio();
           holder.setView({ ...view, x: view.x - (next.x - press.last.x) * ratio * view.pixel, y: view.y + (next.y - press.last.y) * ratio * view.pixel });
@@ -225,17 +299,22 @@ export function attachViewGestures(canvas: GestureCanvas, holder: ViewHolder, ch
     presses.delete(e.pointerId);
     cancelHold();
     const p = local(e);
-    const picked = (): PickedPoint => ({ ...pointAt(p), ...(e.shiftKey === true ? { shift: true as const } : {}), ...(e.altKey === true ? { alt: true as const } : {}) });
+    const picked = (): PickedPoint => ({ ...pointAt(p), ...keysOf(e) });
     if (aiming === e.pointerId) {
       endAim();
       options.pick?.(picked());
-    } else if (presses.size === 0 && !pinched && !press.far && !beyond(press, p)) options.pick?.(picked());
+    } else if (press.far && press.kind !== 'pan') {
+      (press.kind === 'window' ? options.window : options.grab)?.(press.from, picked(), true);
+    } else if (presses.size === 0 && !pinched && press.main && !press.far && press.taken !== true && !beyond(press, p)) options.pick?.(picked());
     regroup();
   };
   const cancel = (e: PointerLike): void => {
-    if (!presses.delete(e.pointerId)) return;
+    const press = presses.get(e.pointerId);
+    if (press === undefined) return;
+    presses.delete(e.pointerId);
     cancelHold();
     if (aiming === e.pointerId) endAim();
+    if (press.far && press.kind !== 'pan') (press.kind === 'window' ? options.window : options.grab)?.(press.from, null, true);
     regroup();
   };
   const leave = (): void => options.hover?.(null);
@@ -254,6 +333,8 @@ export function attachViewGestures(canvas: GestureCanvas, holder: ViewHolder, ch
   return () => {
     cancelHold();
     endAim();
+    cancelDrags();
+    presses.clear();
     canvas.removeEventListener('wheel', wheel);
     canvas.removeEventListener('pointerdown', down);
     canvas.removeEventListener('pointermove', move);

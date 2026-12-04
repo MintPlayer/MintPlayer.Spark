@@ -19,16 +19,16 @@ public class MercatorDraftingTests : MercatorBrowserTest
     public MercatorDraftingTests(MercatorE2ECollectionFixture fixture) : base(fixture) { }
 
     /// <summary>
-    /// line.dxf, uploaded and open on a desktop's screen; and where a drawing point is on the screen. Its lines run from
-    /// (152000, 168000 + 10k) by (10, 5): zoom extents puts (152005, 168012.5) at the canvas's centre (see
-    /// MercatorViewerTests).
+    /// line.dxf (or <paramref name="file"/>, a drawing with its extents), uploaded and open on a desktop's screen; and where
+    /// a drawing point is on the screen. Its lines run from (152000, 168000 + 10k) by (10, 5): zoom extents puts
+    /// (152005, 168012.5) at the canvas's centre (see MercatorViewerTests).
     /// </summary>
-    private async Task<(IPage Page, LocatorBoundingBoxResult Canvas, Func<double, double, (double X, double Y)> Screen)> OpenLineDrawingAsync(string name)
+    private async Task<(IPage Page, LocatorBoundingBoxResult Canvas, Func<double, double, (double X, double Y)> Screen)> OpenLineDrawingAsync(string name, FilePayload? file = null)
     {
         var page = await SignedInPageAsync(Devices["desktop"], name);
         await page.GotoAsync("/query/my-drawings");
         await RunActionAsync(page, "UploadDrawing");
-        await page.Locator(".spark-file-task input[type='file']").SetInputFilesAsync(LineFile());
+        await page.Locator(".spark-file-task input[type='file']").SetInputFilesAsync(file ?? LineFile());
         await page.WaitForURLAsync(new Regex("/d/"), new() { Timeout = Timeout });
         await WaitForViewerAsync(page);
         await Pw.Expect(page.Locator("[data-viewer-undo]")).ToBeDisabledAsync();
@@ -40,9 +40,45 @@ public class MercatorDraftingTests : MercatorBrowserTest
             (canvas.X + canvas.Width / 2.0 + (x - 152005) / unitsPerPixel, canvas.Y + canvas.Height / 2.0 - (y - 168012.5) / unitsPerPixel));
     }
 
-    /// <summary>Types a line into the command line and presses Enter.</summary>
+    /// <summary>
+    /// The Style dialog of the shape at a screen point (owner, §5.54): the menu of a right click on it, then Style…. A right
+    /// click on a shape not selected makes it the selection.
+    /// </summary>
+    private static async Task<ILocator> OpenStyleAsync(IPage page, double x, double y)
+    {
+        await page.Locator("[data-viewer-canvas]").ClickAsync(new()
+        {
+            Button = MouseButton.Right,
+            Position = await CanvasPositionAsync(page, x, y + 2),
+        });
+        var menu = page.Locator("[data-viewer-shape-menu]");
+        await Pw.Expect(menu).ToBeVisibleAsync();
+        await menu.Locator("[data-shape-menu='style']").ClickAsync();
+        var dialog = page.Locator("[data-style-dialog]");
+        await Pw.Expect(dialog).ToBeVisibleAsync();
+        return dialog;
+    }
+
+    /// <summary>
+    /// A page point as a position on the canvas, for a press through the canvas's locator, which waits until nothing
+    /// covers that point. A closed Style dialog's content leaves at once, but bs-modal's full-screen <c>.modal</c> stays
+    /// while it fades out, and a press at page coordinates (<c>page.Mouse</c>) lands on it (CI run 47445281610).
+    /// </summary>
+    private static async Task<Position> CanvasPositionAsync(IPage page, double x, double y)
+    {
+        var canvas = (await page.Locator("[data-viewer-canvas]").BoundingBoxAsync())!;
+        return new() { X = (float)(x - canvas.X), Y = (float)(y - canvas.Y) };
+    }
+
+    /// <summary>
+    /// Types a line into the command line and presses Enter. The strip is hidden while no command prompts (owner, §5.54):
+    /// the toolbar's button shows it first, as a user would.
+    /// </summary>
     private static async Task CommandAsync(IPage page, string text)
     {
+        var shown = page.Locator("[data-viewer-command-shown]");
+        if (await shown.CountAsync() == 0) await page.Locator("[data-viewer-command-toggle]").ClickAsync();
+        await Pw.Expect(shown).ToHaveCountAsync(1);
         var input = page.Locator("[data-viewer-command-input]");
         await input.FillAsync(text);
         await input.PressAsync("Enter");
@@ -201,7 +237,10 @@ public class MercatorDraftingTests : MercatorBrowserTest
         await second.GotoAsync(page.Url);
         await WaitForViewerAsync(second);
         await Pw.Expect(second.Locator("[data-viewer-lease='elsewhere']")).ToBeVisibleAsync(new() { Timeout = Timeout });
-        await Pw.Expect(second.Locator("[data-viewer-draw]")).ToBeDisabledAsync();
+        await Pw.Expect(second.Locator("[data-tool-window='draw'] [data-tool='line']")).ToBeDisabledAsync();
+        // A tab that only looks pans (§5.53): Select is off.
+        await Pw.Expect(second.Locator("[data-viewer-pointer='select']")).ToBeDisabledAsync();
+        await Pw.Expect(second.Locator("[data-viewer-pointer='pan']")).ToHaveAttributeAsync("aria-pressed", "true");
         await WaitForPixelsAsync(second, EmptyStrip(screen, 152008, 168016, 168020), lit => lit > 0, "the saved line is in the drawing");
 
         // "Edit here" asks the holder, which hands it over.
@@ -289,13 +328,24 @@ public class MercatorDraftingTests : MercatorBrowserTest
         await Pw.Expect(save).ToHaveAttributeAsync("data-viewer-save", "saved", new() { Timeout = Timeout });
         EntitiesOf(await IndexAsync(page, key)).Should().Be(entities);
 
-        // A click on nothing opens a window and the next click closes it: right to left, a crossing, which takes what it
-        // touches: the bottom line's right end and the middle line's. ERASE then erases them at once (noun-verb, D30).
+        // Select (§5.53): a click picks, and a click on nothing, with no key held, lets go of the selection (owner). Halfway
+        // between the middle line and the top one, nothing is within the pick radius.
+        await page.Mouse.ClickAsync((float)mx, (float)my + 2);
+        await Pw.Expect(selected).ToHaveCountAsync(1);
+        var (nx, ny) = screen(152004, 168017);
+        await page.Mouse.ClickAsync((float)nx, (float)ny);
+        await Pw.Expect(selected).ToHaveCountAsync(0);
+
+        // A mouse's drag draws a window (§5.53): right to left, a crossing, which takes what it touches: the bottom line's
+        // right end and the middle line's. ERASE then erases them at once (noun-verb, D30).
         var (ax, ay) = screen(152011, 168014.8);
         var (bx, by) = screen(152008, 168004);
-        await page.Mouse.ClickAsync((float)ax, (float)ay);
+        await page.Mouse.MoveAsync((float)ax, (float)ay);
+        await page.Mouse.DownAsync();
+        await page.Mouse.MoveAsync((float)bx, (float)by, new() { Steps = 5 });
         await Pw.Expect(page.Locator("[data-viewer-select-window]")).ToHaveCountAsync(1);
-        await page.Mouse.ClickAsync((float)bx, (float)by);
+        await page.Mouse.UpAsync();
+        await Pw.Expect(page.Locator("[data-viewer-select-window]")).ToHaveCountAsync(0);
         await Pw.Expect(selected).ToHaveCountAsync(2);
         await CommandAsync(page, "E");
         await Pw.Expect(selected).ToHaveCountAsync(0);
@@ -311,6 +361,99 @@ public class MercatorDraftingTests : MercatorBrowserTest
         await WaitForPixelsAsync(page, top, lit => lit > 0, "the top line is drawn after the reload");
         (await LitPixelsAsync(page, bottom)).Should().Be(0, "the bottom line stays erased");
         (await LitPixelsAsync(page, middle)).Should().Be(0, "the middle line stays erased");
+    }
+
+    [Fact]
+    public async Task A_lines_style_is_set_in_its_dialog_then_copied_and_pasted_with_double_clicks()
+    {
+        var (page, _, screen) = await OpenLineDrawingAsync("styling");
+        var save = page.Locator("[data-viewer-save]");
+        var selected = page.Locator("[data-viewer-selected]");
+        await Pw.Expect(page.Locator("[data-viewer-canvas]")).ToHaveAttributeAsync("data-viewer-snaps", "ready", new() { Timeout = Timeout });
+        // line.dxf's middle line and its top one, where no other line comes near.
+        var (mx, my) = screen(152004, 168012);
+        var (tx, ty) = screen(152004, 168022);
+
+        // A right click on a shape selects it and opens its menu; the dialog shows only the tabs of the kinds selected: a
+        // LINE's is the line style.
+        var dialog = await OpenStyleAsync(page, mx, my);
+        await Pw.Expect(selected).ToHaveCountAsync(1);
+        await Pw.Expect(dialog.Locator("[data-style-tab]")).ToHaveCountAsync(1);
+        await Pw.Expect(dialog.Locator("[data-style-tab='line']")).ToHaveCountAsync(1);
+        // The tab is a MercatorLineStyle on Spark's form (§5.55, D70): the colour is a mode, then the index grid. Nothing
+        // is written until OK, which is one undo step (D71).
+        var ok = page.Locator("[data-style-ok]");
+        await Pw.Expect(ok).ToBeDisabledAsync();
+        // bs-tab-control renders a tab's content outside its bs-tab-page: the form carries its kind (data-style-form).
+        var field = (string name) => page.Locator($"[data-style-dialog] [data-style-form='line'] [data-spark-attribute='{name}']");
+        await field("ColorMode").Locator("select").SelectOptionAsync(new SelectOptionValue { Label = "Index colour" });
+        await field("ColorIndex").Locator("[data-aci='1']").ClickAsync();
+        await Pw.Expect(field("ColorIndex").Locator("[data-color-index-chosen]")).ToHaveTextAsync("1", new() { Timeout = Timeout });
+        await ok.ClickAsync();
+        await Pw.Expect(dialog).ToHaveCountAsync(0);
+        await Pw.Expect(save).ToHaveAttributeAsync("data-viewer-save", "saved", new() { Timeout = Timeout });
+        dialog = await OpenStyleAsync(page, mx, my);
+        await Pw.Expect(field("ColorIndex").Locator("[data-color-index-chosen]")).ToHaveTextAsync("1", new() { Timeout = Timeout });
+        await page.Keyboard.PressAsync("Escape");
+        await Pw.Expect(dialog).ToHaveCountAsync(0);
+
+        // Ctrl+Shift+double click copies the middle line's style, and Ctrl+double click pastes it onto the top line. Through
+        // the canvas's locator, which waits for the closed dialog's modal to fade out (CanvasPositionAsync).
+        var canvas = page.Locator("[data-viewer-canvas]");
+        await canvas.DblClickAsync(new()
+        {
+            Position = await CanvasPositionAsync(page, mx, my + 2),
+            Modifiers = [KeyboardModifier.Control, KeyboardModifier.Shift],
+        });
+        await Pw.Expect(page.Locator("[data-viewer-command-lines]")).ToContainTextAsync("Style copied from LINE");
+        await canvas.DblClickAsync(new()
+        {
+            Position = await CanvasPositionAsync(page, tx, ty + 2),
+            Modifiers = [KeyboardModifier.Control],
+        });
+        await Pw.Expect(save).ToHaveAttributeAsync("data-viewer-save", "saved", new() { Timeout = Timeout });
+        dialog = await OpenStyleAsync(page, tx, ty);
+        await Pw.Expect(field("ColorIndex").Locator("[data-color-index-chosen]")).ToHaveTextAsync("1", new() { Timeout = Timeout });
+    }
+
+    [Fact]
+    public async Task A_planes_border_is_set_in_the_style_dialog_on_its_boundary_and_undone_with_it()
+    {
+        var (page, _, screen) = await OpenLineDrawingAsync("plane-border", PlaneWithBorderFile());
+        var save = page.Locator("[data-viewer-save]");
+        await Pw.Expect(page.Locator("[data-viewer-canvas]")).ToHaveAttributeAsync("data-viewer-snaps", "ready", new() { Timeout = Timeout });
+        // The hatch's left edge, a unit inside its boundary polyline: a right click there picks the plane alone.
+        var (hx, hy) = screen(152002, 168007);
+        var field = (string name) => page.Locator($"[data-style-dialog] [data-style-form='plane'] [data-spark-attribute='{name}']");
+
+        // The plane's tab (§5.55, M-e): its Fill is the hatch's own colour, its Border the boundary polyline's, ByLayer.
+        // The plane's tab alone says the hatch alone is selected (the polyline would add the line tab); the selection's
+        // outlines are no count of shapes, as a hatch draws one per edge.
+        var dialog = await OpenStyleAsync(page, hx, hy);
+        await Pw.Expect(dialog.Locator("[data-style-tab]")).ToHaveCountAsync(1);
+        await Pw.Expect(dialog.Locator("[data-style-tab='plane']")).ToHaveCountAsync(1);
+        await Pw.Expect(dialog.Locator("[data-style-no-border]")).ToHaveCountAsync(0);
+        await Pw.Expect(field("FillColorIndex").Locator("[data-color-index-chosen]")).ToHaveTextAsync("2", new() { Timeout = Timeout });
+        await Pw.Expect(field("BorderColorMode").Locator("select")).ToHaveValueAsync(new Regex("ByLayer"));
+
+        // OK writes the Border onto the polyline, which is not selected, in the dialog's one command.
+        await field("BorderColorMode").Locator("select").SelectOptionAsync(new SelectOptionValue { Label = "Index colour" });
+        await field("BorderColorIndex").Locator("[data-aci='3']").ClickAsync();
+        await Pw.Expect(field("BorderColorIndex").Locator("[data-color-index-chosen]")).ToHaveTextAsync("3", new() { Timeout = Timeout });
+        await page.Locator("[data-style-ok]").ClickAsync();
+        await Pw.Expect(dialog).ToHaveCountAsync(0);
+        await Pw.Expect(save).ToHaveAttributeAsync("data-viewer-save", "saved", new() { Timeout = Timeout });
+        dialog = await OpenStyleAsync(page, hx, hy);
+        await Pw.Expect(field("BorderColorIndex").Locator("[data-color-index-chosen]")).ToHaveTextAsync("3", new() { Timeout = Timeout });
+        await Pw.Expect(field("FillColorIndex").Locator("[data-color-index-chosen]")).ToHaveTextAsync("2", new() { Timeout = Timeout });
+        await page.Keyboard.PressAsync("Escape");
+        await Pw.Expect(dialog).ToHaveCountAsync(0);
+
+        // Undo takes the Border back with the rest of the command.
+        await page.Locator("[data-viewer-undo]").ClickAsync();
+        await Pw.Expect(save).ToHaveAttributeAsync("data-viewer-save", "saved", new() { Timeout = Timeout });
+        dialog = await OpenStyleAsync(page, hx, hy);
+        await Pw.Expect(field("BorderColorMode").Locator("select")).ToHaveValueAsync(new Regex("ByLayer"));
     }
 
     [Fact]
@@ -563,8 +706,30 @@ public class MercatorDraftingTests : MercatorBrowserTest
         status.Y.Should().BeGreaterThanOrEqualTo(canvas.Y + canvas.Height, "and the status bar below it");
         var buttons = (await page.Locator("[data-bar='toolbar'] > .pane-bar__content").BoundingBoxAsync())!;
         Math.Abs(toolbar.Height - buttons.Height).Should().BeLessThanOrEqualTo(1, "the toolbar keeps its buttons' height");
-        await Pw.Expect(page.Locator("[data-bar='toolbar'] [data-viewer-extents]")).ToBeVisibleAsync();
-        await Pw.Expect(page.Locator("[data-bar='status'] [data-viewer-aid='osnap']")).ToBeVisibleAsync();
+        // The toolbar toggles the windows instead of repeating their tools (owner, §5.53): one per window, pressed while open.
+        await Pw.Expect(page.Locator("[data-bar='toolbar'] [data-tool-window-button='draw']")).ToHaveAttributeAsync("aria-pressed", "true");
+        await Pw.Expect(page.Locator("[data-bar='toolbar'] [data-viewer-extents]")).ToHaveCountAsync(0);
+        // The status bar holds the coordinates alone; the layouts' pills and the drafting aids are toolbars of their own,
+        // above it in the bottom tray (owner, §5.54).
+        await Pw.Expect(page.Locator("[data-bar='status'] [data-viewer-coordinates]")).ToBeVisibleAsync();
+        await Pw.Expect(page.Locator("[data-bar='status'] [data-viewer-aid]")).ToHaveCountAsync(0);
+        await Pw.Expect(page.Locator("[data-bar='aids'] [data-viewer-aid='osnap']")).ToBeVisibleAsync();
+        await Pw.Expect(page.Locator("[data-bar='layouts'] [data-viewer-layouts] button.active")).ToHaveTextAsync("Model");
+        var aids = (await page.Locator("[data-bar='aids']").BoundingBoxAsync())!;
+        aids.Y.Should().BeGreaterThanOrEqualTo(canvas.Y + canvas.Height, "the aids stand below the drawing");
+        (aids.Y + aids.Height).Should().BeLessThanOrEqualTo(status.Y + 1, "above the status bar, the lowest row");
+
+        // The command strip is hidden until it is wanted (owner, §5.54): the toolbar's button shows it with its field
+        // focused, and a click outside it hides it again.
+        var shown = page.Locator("[data-viewer-command-shown]");
+        await Pw.Expect(shown).ToHaveCountAsync(0);
+        await page.Locator("[data-viewer-command-toggle]").ClickAsync();
+        await Pw.Expect(shown).ToHaveCountAsync(1);
+        await Pw.Expect(page.Locator("[data-viewer-command-input]")).ToBeFocusedAsync();
+        await page.Locator("[data-viewer-command-input]").FillAsync("lin");
+        await Pw.Expect(page.Locator("[data-viewer-command-suggestions] [data-command-suggestion='line']")).ToBeVisibleAsync();
+        await page.Locator("[data-viewer-canvas]").ClickAsync(new() { Position = new() { X = 5, Y = canvas.Height / 2 } });
+        await Pw.Expect(shown).ToHaveCountAsync(0);
 
         // A tool's button runs its command, as typing its name does, and shows it running until it ends.
         var line = draw.Locator("[data-tool='line']");
@@ -594,6 +759,17 @@ public class MercatorDraftingTests : MercatorBrowserTest
         var reopened = (await windows.Filter(new() { Has = draw }).BoundingBoxAsync())!;
         Math.Abs(reopened.X - drawWindow.X).Should().BeLessThanOrEqualTo(1, "the window opens again where it stood");
         Math.Abs(reopened.Y - drawWindow.Y).Should().BeLessThanOrEqualTo(1, "the window opens again where it stood");
+
+        // The toolbar's toggle closes it and brings it back where it stood too (owner, §5.53).
+        var drawToggle = page.Locator("[data-tool-window-button='draw']");
+        await drawToggle.ClickAsync();
+        await Pw.Expect(draw).ToBeHiddenAsync();
+        await Pw.Expect(drawToggle).ToHaveAttributeAsync("aria-pressed", "false");
+        await drawToggle.ClickAsync();
+        await Pw.Expect(draw).ToBeVisibleAsync();
+        await Pw.Expect(drawToggle).ToHaveAttributeAsync("aria-pressed", "true");
+        var toggled = (await windows.Filter(new() { Has = draw }).BoundingBoxAsync())!;
+        Math.Abs(toggled.X - drawWindow.X).Should().BeLessThanOrEqualTo(1, "the toggle opens it where it stood");
 
         // The arrangement is kept: a pane closed stays closed when the drawing opens again, until the layout is reset. A
         // tool window's × closes the pane it shows (§5.52): Organise, which shares Modify's window, stays.
@@ -666,7 +842,8 @@ public class MercatorDraftingTests : MercatorBrowserTest
     /// <summary>
     /// The properties sidebar on Spark's own form (<c>docs/spark_client_objects_PRD.md</c>, #753): the picked line is a
     /// <c>MercatorShape</c>, its rows Spark attributes. A typed end point is committed by Enter and the length the worker
-    /// derives comes back; the colour mode shows the index grid, whose swatch sets the colour; each is one saved edit.
+    /// derives comes back; the colour mode shows the index grid, whose swatch sets the colour; the linetype's and the
+    /// lineweight's modes show their fields (<c>docs/mercator_PRD.md</c> §5.55); each is one saved edit.
     /// </summary>
     [Fact]
     public async Task The_properties_sidebar_edits_the_picked_line_through_spark_po_form()
@@ -679,7 +856,12 @@ public class MercatorDraftingTests : MercatorBrowserTest
         await page.Mouse.ClickAsync((float)mx, (float)my + 2);
         await Pw.Expect(page.Locator("[data-viewer-selected]")).ToHaveCountAsync(1);
 
-        await page.Locator("[data-viewer-properties]").ClickAsync();
+        // The panel from the shape's menu (§5.54): on a desktop the bars are the dock's, outside the viewer, and the
+        // viewer's own Properties button is not there.
+        await page.Mouse.ClickAsync((float)mx, (float)my + 2, new() { Button = MouseButton.Right });
+        var menu = page.Locator("[data-viewer-shape-menu]");
+        await Pw.Expect(menu).ToBeVisibleAsync();
+        await menu.Locator("[data-shape-menu='properties']").ClickAsync();
         var panel = page.Locator("[data-properties-panel]");
         var field = (string name) => panel.Locator($"[data-spark-attribute='{name}']");
         await Pw.Expect(field("Type").Locator("input")).ToHaveValueAsync(new Regex("line", RegexOptions.IgnoreCase), new() { Timeout = Timeout });
@@ -708,6 +890,29 @@ public class MercatorDraftingTests : MercatorBrowserTest
         // Back to ByLayer: the grid goes.
         await field("ColorMode").Locator("select").SelectOptionAsync(new SelectOptionValue { Label = "ByLayer" });
         await Pw.Expect(field("ColorIndex")).ToHaveCountAsync(0, new() { Timeout = Timeout });
+
+        // Linetype and lineweight are a mode first, like the colour (docs/mercator_PRD.md §5.55, D72): ByLayer shows no
+        // field, and Specific value shows one that never offers ByLayer or ByBlock.
+        await Pw.Expect(field("LinetypeMode").Locator("select")).ToHaveValueAsync(new Regex("ByLayer"), new() { Timeout = Timeout });
+        await Pw.Expect(field("Linetype")).ToHaveCountAsync(0);
+        await field("LinetypeMode").Locator("select").SelectOptionAsync(new SelectOptionValue { Label = "Specific value" });
+        await Pw.Expect(field("Linetype").Locator("input")).ToHaveValueAsync("Continuous", new() { Timeout = Timeout });
+        await Pw.Expect(save).ToHaveAttributeAsync("data-viewer-save", "saved", new() { Timeout = Timeout });
+
+        // A lineweight is typed in millimetres and rounds to the nearest supported one (D74). line.dxf's middle line has its
+        // own, 0.35 mm (group 370 = 35), so its mode is Specific value and the field shows it: 0.32 becomes 0.3.
+        var lineweight = field("Lineweight").Locator("input");
+        await Pw.Expect(lineweight).ToHaveValueAsync("0.35", new() { Timeout = Timeout });
+        await lineweight.FillAsync("0.32");
+        await lineweight.PressAsync("Enter");
+        await Pw.Expect(lineweight).ToHaveValueAsync("0.3", new() { Timeout = Timeout });
+        await Pw.Expect(save).ToHaveAttributeAsync("data-viewer-save", "saved", new() { Timeout = Timeout });
+
+        // Back to ByLayer, both fields go.
+        await field("LineweightMode").Locator("select").SelectOptionAsync(new SelectOptionValue { Label = "ByLayer" });
+        await Pw.Expect(field("Lineweight")).ToHaveCountAsync(0, new() { Timeout = Timeout });
+        await field("LinetypeMode").Locator("select").SelectOptionAsync(new SelectOptionValue { Label = "ByLayer" });
+        await Pw.Expect(field("Linetype")).ToHaveCountAsync(0, new() { Timeout = Timeout });
     }
 
     /// <summary>The pixels of a clip of the page brighter than the canvas's background (#1e1e1e).</summary>

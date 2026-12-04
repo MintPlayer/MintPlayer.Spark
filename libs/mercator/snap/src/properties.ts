@@ -6,6 +6,7 @@ import {
   colorByBlock,
   colorByLayer,
   Ellipse,
+  Hatch,
   indexedLineWeights,
   Insert,
   Layer,
@@ -22,6 +23,7 @@ import {
   transformEntity,
   translation,
   Transparency,
+  XY,
   type Entity,
   type LineWeightType,
 } from '@mintplayer/mercator-cad';
@@ -146,8 +148,9 @@ const GENERAL: readonly Def[] = [
     kind: 'lineweight',
     get: (e: Entity) => e.lineWeight,
     set: (e: Entity, v) => {
-      if (!finite(v) || !(v === -1 || v === -2 || v === -3 || indexedLineWeights.includes(v as LineWeightType))) return false;
-      e.lineWeight = v;
+      if (!finite(v) || !(v === -1 || v === -2 || v === -3 || v >= 0)) return false;
+      // Any weight rounds to the nearest supported one (D74), so the drawing never holds one a DWG cannot.
+      e.lineWeight = (v < 0 ? v : nearestLineWeight(v)) as LineWeightType;
       return true;
     },
   },
@@ -197,6 +200,33 @@ const coordinateRow = (key: string, axis: 0 | 1, point: (e: any) => { x: number;
     return true;
   },
 });
+
+const isPatternHatch = (e: Entity): boolean => e instanceof Hatch && !e.isSolid;
+
+// A hatch's lines are stored already scaled (DXF 41), so a new scale multiplies each by new/old; an old scale of 0 is 1.
+function setPatternScale(hatch: Hatch, scale: number): void {
+  const ratio = scale / (hatch.patternScale || 1);
+  for (const line of hatch.pattern.lines) {
+    line.basePoint = new XY(line.basePoint.x * ratio, line.basePoint.y * ratio);
+    line.offset = new XY(line.offset.x * ratio, line.offset.y * ratio);
+    line.dashLengths = line.dashLengths.map((d) => d * ratio);
+  }
+  hatch.patternScale = scale;
+}
+
+// A new angle turns each line by the difference, with its base point and offset, as HATCHEDIT does.
+function setPatternAngle(hatch: Hatch, angle: number): void {
+  const delta = angle - hatch.patternAngle;
+  const cos = Math.cos(delta);
+  const sin = Math.sin(delta);
+  const turn = (p: XY): XY => new XY(p.x * cos - p.y * sin, p.x * sin + p.y * cos);
+  for (const line of hatch.pattern.lines) {
+    line.angle += delta;
+    line.basePoint = turn(line.basePoint);
+    line.offset = turn(line.offset);
+  }
+  hatch.patternAngle = angle;
+}
 
 const GEOMETRY: readonly { readonly name: string; readonly test: (entity: Entity) => boolean; readonly defs: readonly Def[] }[] = [
   {
@@ -314,6 +344,14 @@ const GEOMETRY: readonly { readonly name: string; readonly test: (entity: Entity
     test: (e) => e instanceof Point,
     defs: [positionRow('positionX', 0, (e: Point) => e.location), positionRow('positionY', 1, (e: Point) => e.location)],
   },
+  {
+    name: 'HATCH',
+    test: (e) => e instanceof Hatch,
+    defs: [
+      { ...numberRow('patternScale', (e: Hatch) => e.patternScale || 1, setPatternScale, positive), applies: isPatternHatch },
+      { ...angleRow('patternAngle', (e: Hatch) => e.patternAngle, setPatternAngle), applies: isPatternHatch },
+    ],
+  },
 ];
 
 const geometryOf = (entity: Entity) => GEOMETRY.find((g) => g.test(entity));
@@ -348,6 +386,21 @@ export function selectionProperties(entities: readonly Entity[]): PropertyRow[] 
   const geometry = geometryOf(entities[0]);
   if (geometry !== undefined && entities.every((e) => geometry.test(e))) rows.push(...rowsOf(geometry.defs, 'geometry', entities));
   return rows;
+}
+
+/** The rows of these keys, in this order, over the entities that have them; the same `varies` logic as `selectionProperties`. */
+export function keyedRows(entities: readonly Entity[], keys: readonly string[]): PropertyRow[] {
+  return keys.flatMap((key) => {
+    const having = entities.filter((e) => definitionOf(e, key) !== undefined);
+    if (having.length === 0) return [];
+    const def = definitionOf(having[0], key)!;
+    return rowsOf([def], GENERAL.includes(def) ? 'general' : 'geometry', having);
+  });
+}
+
+/** The value of a row of this entity, or undefined when it has no such row. */
+export function propertyValue(entity: Entity, key: string): PropertyValue | undefined {
+  return definitionOf(entity, key)?.get(entity);
 }
 
 /** The drawing's current layer, colour, linetype and lineweight (§5.35), which new entities take: the panel without a selection. */
@@ -435,16 +488,30 @@ export function formatColor(value: number): string {
 
 const decimal = (text: string): number | null => (/^[+-]?(\d+([.,]\d*)?|[.,]\d+)$/.test(text.trim()) ? Number(text.trim().replace(',', '.')) : null);
 
-/** A lineweight as typed: millimetres from the standard list, or ByLayer, ByBlock, Default; its value (hundredths of a millimetre), or null. */
+/**
+ * The supported lineweight nearest to a weight in hundredths of a millimetre (§5.55, D74): one of the 24 a DWG can hold,
+ * so 27 becomes 25 and 300 becomes 211. On a tie the thinner one.
+ */
+export function nearestLineWeight(hundredths: number): number {
+  let nearest = indexedLineWeights[0] as number;
+  for (const weight of indexedLineWeights as readonly number[]) {
+    if (Math.abs(weight - hundredths) < Math.abs(nearest - hundredths)) nearest = weight;
+  }
+  return nearest;
+}
+
+/**
+ * A lineweight as typed: millimetres, rounded to the nearest supported weight (D74), or ByLayer, ByBlock, Default; its
+ * value (hundredths of a millimetre), or null for a negative or unreadable weight.
+ */
 export function parseLineWeight(text: string): number | null {
   const t = text.trim();
   if (/^bylayer$/i.test(t)) return -1;
   if (/^byblock$/i.test(t)) return -2;
   if (/^default$/i.test(t)) return -3;
   const mm = decimal(t);
-  if (mm === null) return null;
-  const hundredths = Math.round(mm * 100);
-  return indexedLineWeights.includes(hundredths as LineWeightType) ? hundredths : null;
+  if (mm === null || mm < 0) return null;
+  return nearestLineWeight(mm * 100);
 }
 
 /** A lineweight as the panel shows it. */

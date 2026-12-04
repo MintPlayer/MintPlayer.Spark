@@ -87,15 +87,15 @@ async function drive(
 describe('the modify tools (PRD §5.37)', () => {
   const where = context();
 
-  it('ERASE: picks at "Select objects", Shift takes one out, Enter erases the rest', async () => {
+  it('ERASE: picks at "Select objects", Shift adds too, Ctrl takes one out, Enter erases the rest', async () => {
     const { modified, selection } = await drive('erase', [
       (s) => {
         expect(s.request?.kind).toBe('select');
         s.pick([X + 2, Y], where);
       },
       (s) => s.pick([X, Y + 1], where),
-      (s) => s.pick([X + 2, Y + 1.5], where),
-      (s) => s.pick([X, Y + 1], where, true),
+      (s) => s.pick([X + 2, Y + 1.5], where, { shift: true }),
+      (s) => s.pick([X, Y + 1], where, { select: 'toggle' }),
       (s) => expect(s.enter()).toBe(true),
     ]);
     expect(modified).toEqual([
@@ -318,7 +318,7 @@ describe("the kernel's tools (PRD §5.37, M5c)", () => {
 
   it('TRIM and EXTEND: a pick per object with the edges near it; Shift does the other', async () => {
     const near = (entity: SelectedEntity) => where.snaps.edgesNear(entity.handle, [4]);
-    const trim = await drive('trim', [(s) => s.pick([X + 1, Y], where), (s) => s.pick([X + 1, Y], where, true), (s) => s.enter()], new SelectionSet(), undefined, near);
+    const trim = await drive('trim', [(s) => s.pick([X + 1, Y], where), (s) => s.pick([X + 1, Y], where, { shift: true }), (s) => s.enter()], new SelectionSet(), undefined, near);
     expect(trim.modified.map(([name]) => name)).toEqual(['trim', 'extend']);
     const [first, second] = kernelOf(trim.modified).map(([, , op]) => op) as { op: string; pick: Vec2; edges?: Segment[]; boundaries?: Segment[] }[];
     expect(first.op).toBe('trim');

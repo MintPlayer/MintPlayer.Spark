@@ -96,6 +96,45 @@ public abstract class MercatorBrowserTest : IAsyncLifetime
         };
     }
 
+    /// <summary>
+    /// <c>line.dxf</c> with a plane and its border (<c>docs/mercator_PRD.md</c> §5.55, M-e): a solid HATCH 1001 of colour 2
+    /// over (152002, 168006)–(152004, 168008), associative, whose boundary is the closed LWPOLYLINE 1000, ByLayer, around
+    /// (152001, 168005)–(152005, 168009). The polyline is drawn a unit outside the hatch's own path, unlike AutoCAD's, so
+    /// a click on the hatch's edge picks the hatch alone. Both lie inside the lines' extents, so the view opens as on
+    /// <c>line.dxf</c>.
+    /// </summary>
+    protected static FilePayload PlaneWithBorderFile()
+    {
+        var text = Encoding.Latin1.GetString(MercatorTestHost.LineDrawing());
+        var newline = text.Contains("\r\n", StringComparison.Ordinal) ? "\r\n" : "\n";
+        var entities = text.IndexOf($"{newline}ENTITIES{newline}", StringComparison.Ordinal);
+        var end = text.IndexOf($"{newline}  0{newline}ENDSEC", entities, StringComparison.Ordinal) + newline.Length;
+        string[] polyline =
+        [
+            "  0", "LWPOLYLINE", "  5", "1000", "102", "{ACAD_REACTORS", "330", "1001", "102", "}", "330", "17",
+            "100", "AcDbEntity", "  8", "SURVEY", "100", "AcDbPolyline", " 90", "4", " 70", "1",
+            " 10", "152001.0", " 20", "168005.0", " 10", "152005.0", " 20", "168005.0",
+            " 10", "152005.0", " 20", "168009.0", " 10", "152001.0", " 20", "168009.0",
+        ];
+        string[] hatch =
+        [
+            "  0", "HATCH", "  5", "1001", "330", "17", "100", "AcDbEntity", "  8", "SURVEY", " 62", "2", "100", "AcDbHatch",
+            " 10", "0.0", " 20", "0.0", " 30", "0.0", "210", "0.0", "220", "0.0", "230", "1.0", "  2", "SOLID", " 70", "1",
+            " 71", "1", " 91", "1", " 92", "3", " 72", "0", " 73", "1", " 93", "4",
+            " 10", "152002.0", " 20", "168006.0", " 10", "152004.0", " 20", "168006.0",
+            " 10", "152004.0", " 20", "168008.0", " 10", "152002.0", " 20", "168008.0",
+            " 97", "1", "330", "1000", " 75", "0", " 76", "1", " 98", "0",
+        ];
+        text = text.Insert(end, string.Join(newline, polyline.Concat(hatch)) + newline);
+        text = Regex.Replace(text, @"(\$HANDSEED\r?\n  5\r?\n)[0-9A-Fa-f]+", "${1}1002");
+        return new FilePayload
+        {
+            Name = "plane-with-border.dxf",
+            MimeType = "application/dxf",
+            Buffer = Encoding.Latin1.GetBytes(text),
+        };
+    }
+
     protected async Task<IPage> NewPageAsync(Device device)
     {
         var context = await Fixture.Browser.NewContextAsync(new BrowserNewContextOptions

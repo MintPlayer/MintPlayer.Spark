@@ -66,17 +66,18 @@ type Answer<T> = T | Promise<T>;
  * - **`onSave`** writes the changed attributes. It needs `Edit/{Type}` (`New/{Type}` for a new object).
  * - **`onNew`** builds a blank object for Add new. It needs `New/{Type}`.
  * - **`customActions`**: custom actions declared in `actions.json` with `"runsOn": "client"`, run only when the server
- *   lists them for the type (the `{Name}/{Type}` right).
+ *   lists them for the type (the `{Name}/{Type}` right). One may run outside the form (a menu, a gesture), so it takes
+ *   its own context type, `TActionContext`, the form's unless given.
  *
  * These checks gate what the browser shows and does, with `security.json`'s vocabulary. They are not a security
  * boundary: nothing a client action does reaches stored data, which is why they exist only for virtual types.
  */
-export interface SparkClientActions<TContext = any> {
+export interface SparkClientActions<TContext = any, TActionContext = TContext> {
   onLoad(args: SparkClientActionArgs<TContext>): Answer<PersistentObject>;
   onRefresh?(args: SparkClientRefreshArgs<TContext>): Answer<PersistentObject>;
   onSave?(args: SparkClientSaveArgs<TContext>): Answer<SparkClientSaveResult>;
   onNew?(args: SparkClientNewArgs<TContext>): Answer<PersistentObject>;
-  customActions?: Readonly<Record<string, (args: SparkClientCustomActionArgs<TContext>) => Answer<PersistentObject | void>>>;
+  customActions?: Readonly<Record<string, (args: SparkClientCustomActionArgs<TActionContext>) => Answer<PersistentObject | void>>>;
 }
 
 /** Whether a save's answer is a refusal. */

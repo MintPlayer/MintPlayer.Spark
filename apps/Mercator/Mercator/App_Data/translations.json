@@ -1,6 +1,20 @@
 {
   "$schema": "../../../../schemas/translations.schema.json",
   "actions": {
+    "CopyStyle": {
+      "label": {
+        "en": "Copy style",
+        "fr": "Copier le style",
+        "nl": "Stijl kopiëren"
+      }
+    },
+    "PasteStyle": {
+      "label": {
+        "en": "Paste style",
+        "fr": "Coller le style",
+        "nl": "Stijl plakken"
+      }
+    },
     "ReportFile": {
       "label": {
         "en": "Report a file",
@@ -437,15 +451,85 @@
       "fr": "*Annulé*",
       "nl": "*Geannuleerd*"
     },
+    "commandHelp": {
+      "en": "How the command line works",
+      "fr": "Comment fonctionne la ligne de commande",
+      "nl": "Hoe de opdrachtregel werkt"
+    },
+    "commandHelpAbsolute": {
+      "en": "A point at these coordinates, in the drawing's units.",
+      "fr": "Un point à ces coordonnées, dans les unités du dessin.",
+      "nl": "Een punt op deze coördinaten, in de eenheden van de tekening."
+    },
+    "commandHelpDistance": {
+      "en": "A distance alone: the point that far along the cursor's direction.",
+      "fr": "Une distance seule : le point à cette distance dans la direction du curseur.",
+      "nl": "Een afstand alleen: het punt op die afstand in de richting van de cursor."
+    },
+    "commandHelpEscape": {
+      "en": "Cancels the command; on an empty line, hides the line again.",
+      "fr": "Annule la commande ; sur une ligne vide, masque à nouveau la ligne.",
+      "nl": "Annuleert de opdracht; op een lege regel verbergt ze de regel weer."
+    },
+    "commandHelpIntro": {
+      "en": "Type a command and press Enter, as in a CAD program. While a command runs, the line asks for what it needs next: a point, a distance or one of its options.",
+      "fr": "Tapez une commande et appuyez sur Entrée, comme dans un logiciel de DAO. Pendant qu'une commande s'exécute, la ligne demande ce qu'il lui faut ensuite : un point, une distance ou l'une de ses options.",
+      "nl": "Typ een opdracht en druk op Enter, zoals in een CAD-programma. Terwijl een opdracht loopt, vraagt de regel wat ze daarna nodig heeft: een punt, een afstand of een van haar opties."
+    },
+    "commandHelpOption": {
+      "en": "An option of the running command, by the capital letter in its name: U for Undo, C for Close.",
+      "fr": "Une option de la commande en cours, par la lettre en majuscule de son nom : U pour Annuler, C pour Clore.",
+      "nl": "Een optie van de lopende opdracht, bij de hoofdletter in haar naam: U voor Ongedaan maken, C voor Sluiten."
+    },
+    "commandHelpPolar": {
+      "en": "A point at distance d from the last one, at angle a in the readout's unit.",
+      "fr": "Un point à la distance d du dernier, sous l'angle a dans l'unité de l'affichage.",
+      "nl": "Een punt op afstand d van het vorige, onder hoek a in de eenheid van de uitlezing."
+    },
+    "commandHelpRelative": {
+      "en": "A point this far from the last one, along X and Y.",
+      "fr": "Un point à cette distance du dernier, en X et en Y.",
+      "nl": "Een punt op deze afstand van het vorige, in X en Y."
+    },
+    "commandHelpRepeat": {
+      "en": "On an empty line: the last command again; during a command, it ends the command or takes its default.",
+      "fr": "Sur une ligne vide : la dernière commande à nouveau ; pendant une commande, la termine ou prend sa valeur par défaut.",
+      "nl": "Op een lege regel: de laatste opdracht opnieuw; tijdens een opdracht beëindigt ze die of neemt ze de standaardwaarde."
+    },
+    "commandHelpRun": {
+      "en": "A command by its name or its alias, such as L for a line.",
+      "fr": "Une commande par son nom ou son alias, comme L pour une ligne.",
+      "nl": "Een opdracht bij haar naam of alias, zoals L voor een lijn."
+    },
+    "commandHelpSemicolon": {
+      "en": "With a semicolon between the coordinates, decimals take a comma.",
+      "fr": "Avec un point-virgule entre les coordonnées, les décimales prennent une virgule.",
+      "nl": "Met een puntkomma tussen de coördinaten krijgen decimalen een komma."
+    },
+    "commandHelpSuggestions": {
+      "en": "The suggestions under the line: the arrows choose one, Tab completes it, Enter runs it.",
+      "fr": "Les suggestions sous la ligne : les flèches en choisissent une, Tab la complète, Entrée l'exécute.",
+      "nl": "De suggesties onder de regel: de pijlen kiezen er een, Tab vult haar aan, Enter voert haar uit."
+    },
     "commandInvalid": {
       "en": "Not a point or an option:",
       "fr": "Ni un point, ni une option :",
       "nl": "Geen punt of optie:"
     },
+    "commandLine": {
+      "en": "Command line",
+      "fr": "Ligne de commande",
+      "nl": "Opdrachtregel"
+    },
     "commandPlaceholder": {
       "en": "Type a command",
       "fr": "Tapez une commande",
       "nl": "Typ een opdracht"
+    },
+    "commandSuggestions": {
+      "en": "Suggestions",
+      "fr": "Suggestions",
+      "nl": "Suggesties"
     },
     "commandUnknown": {
       "en": "Unknown command:",
@@ -471,6 +555,11 @@
       "en": "Draw",
       "fr": "Dessiner",
       "nl": "Tekenen"
+    },
+    "drawing": {
+      "en": "Drawing",
+      "fr": "Dessin",
+      "nl": "Tekening"
     },
     "dynAngle": {
       "en": "Angle",
@@ -681,6 +770,11 @@
       "en": "CAD for land surveyors, in the browser. Mercator is being built: drawings open in the editor from Stage 1.",
       "fr": "La DAO pour géomètres, dans le navigateur. Mercator est en construction : les dessins s'ouvrent dans l'éditeur à partir de l'étape 1.",
       "nl": "CAD voor landmeters, in de browser. Mercator wordt gebouwd: tekeningen openen in de editor vanaf fase 1."
+    },
+    "licenses": {
+      "en": "Open-source licences",
+      "fr": "Licences open source",
+      "nl": "Open-sourcelicenties"
     },
     "measure": {
       "en": "Measure",
@@ -2122,6 +2216,16 @@
       "fr": "Rayon mineur",
       "nl": "Kleine straal"
     },
+    "propPatternAngle": {
+      "en": "Pattern angle",
+      "fr": "Angle du motif",
+      "nl": "Patroonhoek"
+    },
+    "propPatternScale": {
+      "en": "Pattern scale",
+      "fr": "Échelle du motif",
+      "nl": "Patroonschaal"
+    },
     "propPositionX": {
       "en": "Position X",
       "fr": "Position X",
@@ -2387,6 +2491,21 @@
       "fr": "Pas de second système",
       "nl": "Geen tweede stelsel"
     },
+    "selectAdd": {
+      "en": "Add to the selection",
+      "fr": "Ajouter à la sélection",
+      "nl": "Aan de selectie toevoegen"
+    },
+    "selectRemove": {
+      "en": "Remove from the selection",
+      "fr": "Retirer de la sélection",
+      "nl": "Uit de selectie halen"
+    },
+    "shapeMenu": {
+      "en": "Shape",
+      "fr": "Forme",
+      "nl": "Vorm"
+    },
     "snapCenter": {
       "en": "Center",
       "fr": "Centre",
@@ -2557,6 +2676,61 @@
       "fr": "Prendre un instantané",
       "nl": "Momentopname nemen"
     },
+    "styleApply": {
+      "en": "Apply",
+      "fr": "Appliquer",
+      "nl": "Toepassen"
+    },
+    "styleCopied": {
+      "en": "Style copied from",
+      "fr": "Style copié de",
+      "nl": "Stijl gekopieerd van"
+    },
+    "styleDialog": {
+      "en": "Style…",
+      "fr": "Style…",
+      "nl": "Stijl…"
+    },
+    "styleLine": {
+      "en": "Line",
+      "fr": "Ligne",
+      "nl": "Lijn"
+    },
+    "styleNoBorder": {
+      "en": "Planes without a border (no associative boundary): their Border is left as it is",
+      "fr": "Surfaces sans bordure (pas de contour associatif) : leur bordure reste telle quelle",
+      "nl": "Vlakken zonder rand (geen associatieve begrenzing): hun rand blijft zoals hij is"
+    },
+    "styleNone": {
+      "en": "The selection has no point, line or plane style.",
+      "fr": "La sélection n'a pas de style de point, de ligne ou de surface.",
+      "nl": "De selectie heeft geen punt-, lijn- of vlakstijl."
+    },
+    "styleNothingCopied": {
+      "en": "No style copied yet: Ctrl+Shift+double click a shape first.",
+      "fr": "Aucun style copié : faites d'abord Ctrl+Maj+double-clic sur une forme.",
+      "nl": "Nog geen stijl gekopieerd: eerst Ctrl+Shift+dubbelklik op een vorm."
+    },
+    "styleOthers": {
+      "en": "Shapes without a point, line or plane style (text, blocks) are left as they are",
+      "fr": "Les formes sans style de point, de ligne ou de surface (textes, blocs) restent telles quelles",
+      "nl": "Vormen zonder punt-, lijn- of vlakstijl (teksten, blokken) blijven zoals ze zijn"
+    },
+    "stylePlane": {
+      "en": "Plane",
+      "fr": "Surface",
+      "nl": "Vlak"
+    },
+    "stylePoint": {
+      "en": "Point",
+      "fr": "Point",
+      "nl": "Punt"
+    },
+    "stylePointSymbol": {
+      "en": "A point's symbol is the drawing's, the same for all its points.",
+      "fr": "Le symbole d'un point est celui du dessin, le même pour tous ses points.",
+      "nl": "Het symbool van een punt is dat van de tekening, hetzelfde voor al haar punten."
+    },
     "terms": {
       "en": "Terms of use",
       "fr": "Conditions d'utilisation",
@@ -2566,6 +2740,16 @@
       "en": "Mercator",
       "fr": "Mercator",
       "nl": "Mercator"
+    },
+    "toolPan": {
+      "en": "Pan",
+      "fr": "Déplacer la vue",
+      "nl": "Pannen"
+    },
+    "toolSelect": {
+      "en": "Select",
+      "fr": "Sélectionner",
+      "nl": "Selecteren"
     },
     "uploadStorage": {
       "en": "Your drawings use",
@@ -2587,6 +2771,11 @@
       "fr": "Ouverture du dessin",
       "nl": "De tekening wordt geopend"
     },
+    "windowAids": {
+      "en": "Drafting aids",
+      "fr": "Aides au dessin",
+      "nl": "Tekenhulpen"
+    },
     "windowClose": {
       "en": "Close {titles}",
       "fr": "Fermer {titles}",
@@ -2596,6 +2785,11 @@
       "en": "Drawing",
       "fr": "Dessin",
       "nl": "Tekening"
+    },
+    "windowLayouts": {
+      "en": "Layouts",
+      "fr": "Présentations",
+      "nl": "Indelingen"
     },
     "windowNavigate": {
       "en": "Navigate",
@@ -2858,6 +3052,101 @@
         "nl": "Laag"
       }
     },
+    "MercatorLineStyle": {
+      "attributes": {
+        "ColorIndex": {
+          "label": {
+            "en": "Index colour",
+            "fr": "Couleur d'index",
+            "nl": "Indexkleur"
+          }
+        },
+        "ColorMode": {
+          "label": {
+            "en": "Colour",
+            "fr": "Couleur",
+            "nl": "Kleur"
+          }
+        },
+        "Layer": {
+          "label": {
+            "en": "Layer",
+            "fr": "Calque",
+            "nl": "Laag"
+          }
+        },
+        "Linetype": {
+          "label": {
+            "en": "Specific linetype",
+            "fr": "Type de ligne spécifique",
+            "nl": "Specifiek lijntype"
+          }
+        },
+        "LinetypeMode": {
+          "label": {
+            "en": "Linetype",
+            "fr": "Type de ligne",
+            "nl": "Lijntype"
+          }
+        },
+        "LinetypeScale": {
+          "label": {
+            "en": "Linetype scale",
+            "fr": "Échelle du type de ligne",
+            "nl": "Lijntypeschaal"
+          }
+        },
+        "Lineweight": {
+          "label": {
+            "en": "Lineweight (mm)",
+            "fr": "Épaisseur de ligne (mm)",
+            "nl": "Lijndikte (mm)"
+          }
+        },
+        "LineweightMode": {
+          "label": {
+            "en": "Lineweight",
+            "fr": "Épaisseur de ligne",
+            "nl": "Lijndikte"
+          }
+        },
+        "Transparency": {
+          "label": {
+            "en": "Transparency (%)",
+            "fr": "Transparence (%)",
+            "nl": "Transparantie (%)"
+          }
+        },
+        "TransparencyMode": {
+          "label": {
+            "en": "Transparency",
+            "fr": "Transparence",
+            "nl": "Transparantie"
+          }
+        },
+        "TrueColor": {
+          "label": {
+            "en": "True colour",
+            "fr": "Couleur vraie",
+            "nl": "Echte kleur"
+          }
+        }
+      },
+      "groups": {
+        "General": {
+          "label": {
+            "en": "General",
+            "fr": "Général",
+            "nl": "Algemeen"
+          }
+        }
+      },
+      "label": {
+        "en": "Line style",
+        "fr": "Style de ligne",
+        "nl": "Lijnstijl"
+      }
+    },
     "MercatorLinetype": {
       "attributes": {
         "Name": {
@@ -2872,6 +3161,224 @@
         "en": "Linetype",
         "fr": "Type de ligne",
         "nl": "Lijntype"
+      }
+    },
+    "MercatorPlaneStyle": {
+      "attributes": {
+        "BorderColorIndex": {
+          "label": {
+            "en": "Index colour",
+            "fr": "Couleur d'index",
+            "nl": "Indexkleur"
+          }
+        },
+        "BorderColorMode": {
+          "label": {
+            "en": "Colour",
+            "fr": "Couleur",
+            "nl": "Kleur"
+          }
+        },
+        "BorderLinetype": {
+          "label": {
+            "en": "Specific linetype",
+            "fr": "Type de ligne spécifique",
+            "nl": "Specifiek lijntype"
+          }
+        },
+        "BorderLinetypeMode": {
+          "label": {
+            "en": "Linetype",
+            "fr": "Type de ligne",
+            "nl": "Lijntype"
+          }
+        },
+        "BorderLinetypeScale": {
+          "label": {
+            "en": "Linetype scale",
+            "fr": "Échelle du type de ligne",
+            "nl": "Lijntypeschaal"
+          }
+        },
+        "BorderLineweight": {
+          "label": {
+            "en": "Lineweight (mm)",
+            "fr": "Épaisseur de ligne (mm)",
+            "nl": "Lijndikte (mm)"
+          }
+        },
+        "BorderLineweightMode": {
+          "label": {
+            "en": "Lineweight",
+            "fr": "Épaisseur de ligne",
+            "nl": "Lijndikte"
+          }
+        },
+        "BorderTransparency": {
+          "label": {
+            "en": "Transparency (%)",
+            "fr": "Transparence (%)",
+            "nl": "Transparantie (%)"
+          }
+        },
+        "BorderTransparencyMode": {
+          "label": {
+            "en": "Transparency",
+            "fr": "Transparence",
+            "nl": "Transparantie"
+          }
+        },
+        "BorderTrueColor": {
+          "label": {
+            "en": "True colour",
+            "fr": "Couleur vraie",
+            "nl": "Echte kleur"
+          }
+        },
+        "FillColorIndex": {
+          "label": {
+            "en": "Index colour",
+            "fr": "Couleur d'index",
+            "nl": "Indexkleur"
+          }
+        },
+        "FillColorMode": {
+          "label": {
+            "en": "Colour",
+            "fr": "Couleur",
+            "nl": "Kleur"
+          }
+        },
+        "FillTransparency": {
+          "label": {
+            "en": "Transparency (%)",
+            "fr": "Transparence (%)",
+            "nl": "Transparantie (%)"
+          }
+        },
+        "FillTransparencyMode": {
+          "label": {
+            "en": "Transparency",
+            "fr": "Transparence",
+            "nl": "Transparantie"
+          }
+        },
+        "FillTrueColor": {
+          "label": {
+            "en": "True colour",
+            "fr": "Couleur vraie",
+            "nl": "Echte kleur"
+          }
+        },
+        "Layer": {
+          "label": {
+            "en": "Layer",
+            "fr": "Calque",
+            "nl": "Laag"
+          }
+        },
+        "PatternAngle": {
+          "label": {
+            "en": "Pattern angle",
+            "fr": "Angle du motif",
+            "nl": "Patroonhoek"
+          }
+        },
+        "PatternScale": {
+          "label": {
+            "en": "Pattern scale",
+            "fr": "Échelle du motif",
+            "nl": "Patroonschaal"
+          }
+        }
+      },
+      "groups": {
+        "Border": {
+          "label": {
+            "en": "Border",
+            "fr": "Bordure",
+            "nl": "Rand"
+          }
+        },
+        "Fill": {
+          "label": {
+            "en": "Fill",
+            "fr": "Remplissage",
+            "nl": "Vulling"
+          }
+        },
+        "General": {
+          "label": {
+            "en": "General",
+            "fr": "Général",
+            "nl": "Algemeen"
+          }
+        }
+      },
+      "label": {
+        "en": "Plane style",
+        "fr": "Style de surface",
+        "nl": "Vlakstijl"
+      }
+    },
+    "MercatorPointStyle": {
+      "attributes": {
+        "ColorIndex": {
+          "label": {
+            "en": "Index colour",
+            "fr": "Couleur d'index",
+            "nl": "Indexkleur"
+          }
+        },
+        "ColorMode": {
+          "label": {
+            "en": "Colour",
+            "fr": "Couleur",
+            "nl": "Kleur"
+          }
+        },
+        "Layer": {
+          "label": {
+            "en": "Layer",
+            "fr": "Calque",
+            "nl": "Laag"
+          }
+        },
+        "Transparency": {
+          "label": {
+            "en": "Transparency (%)",
+            "fr": "Transparence (%)",
+            "nl": "Transparantie (%)"
+          }
+        },
+        "TransparencyMode": {
+          "label": {
+            "en": "Transparency",
+            "fr": "Transparence",
+            "nl": "Transparantie"
+          }
+        },
+        "TrueColor": {
+          "label": {
+            "en": "True colour",
+            "fr": "Couleur vraie",
+            "nl": "Echte kleur"
+          }
+        }
+      },
+      "groups": {
+        "General": {
+          "label": {
+            "en": "General",
+            "fr": "Général",
+            "nl": "Algemeen"
+          }
+        }
+      },
+      "label": {
+        "en": "Point style",
+        "fr": "Style de point",
+        "nl": "Puntstijl"
       }
     },
     "MercatorShape": {
@@ -3025,6 +3532,13 @@
         },
         "Linetype": {
           "label": {
+            "en": "Specific linetype",
+            "fr": "Type de ligne spécifique",
+            "nl": "Specifiek lijntype"
+          }
+        },
+        "LinetypeMode": {
+          "label": {
             "en": "Linetype",
             "fr": "Type de ligne",
             "nl": "Lijntype"
@@ -3038,6 +3552,13 @@
           }
         },
         "Lineweight": {
+          "label": {
+            "en": "Lineweight (mm)",
+            "fr": "Épaisseur de ligne (mm)",
+            "nl": "Lijndikte (mm)"
+          }
+        },
+        "LineweightMode": {
           "label": {
             "en": "Lineweight",
             "fr": "Épaisseur de ligne",
@@ -3056,6 +3577,20 @@
             "en": "Minor radius",
             "fr": "Rayon mineur",
             "nl": "Kleine straal"
+          }
+        },
+        "PatternAngle": {
+          "label": {
+            "en": "Pattern angle",
+            "fr": "Angle du motif",
+            "nl": "Patroonhoek"
+          }
+        },
+        "PatternScale": {
+          "label": {
+            "en": "Pattern scale",
+            "fr": "Échelle du motif",
+            "nl": "Patroonschaal"
           }
         },
         "PositionX": {
@@ -3129,6 +3664,13 @@
           }
         },
         "Transparency": {
+          "label": {
+            "en": "Transparency (%)",
+            "fr": "Transparence (%)",
+            "nl": "Transparantie (%)"
+          }
+        },
+        "TransparencyMode": {
           "label": {
             "en": "Transparency",
             "fr": "Transparence",

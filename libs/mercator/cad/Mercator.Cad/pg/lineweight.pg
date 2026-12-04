@@ -43,7 +43,9 @@ let indexedLineWeights: LineWeightType[] = [
 ]
 
 // CadUtils.ToIndex: the DWG index of a lineweight, the inverse of lineWeightFromIndex. ByLayer is 29, ByBlock 30, and
-// Default and a weight with no index 31.
+// Default 31. Unlike ACadSharp, which writes a weight with no index as 31 (Default), a weight of 0 or more that is not
+// one of the 24 gets the index of the nearest one, the thinner on a tie: a DXF can hold any weight, and a DWG saved
+// from it keeps the closest one it can (docs/mercator_PRD.md §5.55, D74). Any other inheritance is 31.
 fn lineWeightToIndex(value: LineWeightType): i32 {
   if value == LineWeightType.ByLayer {
     return 29
@@ -51,12 +53,23 @@ fn lineWeightToIndex(value: LineWeightType): i32 {
   if value == LineWeightType.ByBlock {
     return 30
   }
+  let weight = (i32)value
+  if weight < 0 {
+    return 31
+  }
+  var nearest = 0
+  var nearestDistance = weight
   for i in 0..indexedLineWeights.count {
-    if indexedLineWeights[i] == value {
-      return i
+    var distance = (i32)indexedLineWeights[i] - weight
+    if distance < 0 {
+      distance = -distance
+    }
+    if distance < nearestDistance {
+      nearest = i
+      nearestDistance = distance
     }
   }
-  return 31
+  return nearest
 }
 
 // CadUtils.ToValue: the lineweight a DWG index stands for. 28 and 29 are ByLayer, 30 ByBlock, 31 Default, and an

@@ -56,7 +56,7 @@ async function drawLine(picks: { at: Vec2; alt?: boolean }[], linkMode = true) {
   session.linkMode = linkMode;
   for (const { at, alt } of picks) {
     await settle();
-    session.pick(at, where, false, alt === true);
+    session.pick(at, where, { alt: alt === true });
   }
   await session.ended;
   return drawn;

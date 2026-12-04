@@ -68,11 +68,23 @@ public class MercatorAccountTests : MercatorBrowserTest
         await page.GotoAsync("/query/my-drawings");
         await RunActionAsync(page, "UploadDrawing");
 
-        var created = page.WaitForResponseAsync(
-            response => response.Request.Method == "POST" && response.Url.EndsWith("/api/mercator/drawings", StringComparison.Ordinal),
-            new() { Timeout = Timeout });
+        // The new drawing's key, read from the API's answer while the route passes it on. Reading it afterwards from
+        // DevTools is not reliable: Chromium answered once that it kept no body for that response (CI run 47439462289,
+        // "No data found for resource with given identifier") while the import was uploading.
+        var created = new TaskCompletionSource<string>(TaskCreationOptions.RunContinuationsAsynchronously);
+        await page.RouteAsync("**/api/mercator/drawings", async route =>
+        {
+            if (route.Request.Method != "POST")
+            {
+                await route.ContinueAsync();
+                return;
+            }
+            var answer = await route.FetchAsync();
+            created.TrySetResult((await answer.JsonAsync())!.Value.GetProperty("key").GetString()!);
+            await route.FulfillAsync(new() { Response = answer });
+        });
         await page.Locator(".spark-file-task input[type='file']").SetInputFilesAsync(ManyLinesFile(200_000));
-        var key = (await (await created).JsonAsync())!.Value.GetProperty("key").GetString()!;
+        var key = await created.Task.WaitAsync(TimeSpan.FromMilliseconds(Timeout));
         var id = $"Drawings/{key}";
         (await Fixture.Host.LoadAsync<object>(id)).Should().NotBeNull("the upload made the drawing it imports into");
 
@@ -123,9 +135,9 @@ public class MercatorAccountTests : MercatorBrowserTest
         var page = await NewPageAsync(Devices["desktop"]);
         await page.GotoAsync("/home");
         var links = page.Locator("[data-legal-links] a");
-        await Pw.Expect(links).ToHaveCountAsync(3, new() { Timeout = Timeout });
+        await Pw.Expect(links).ToHaveCountAsync(4, new() { Timeout = Timeout });
         (await links.EvaluateAllAsync<string[]>("links => links.map((a) => a.getAttribute('href'))"))
-            .Should().Equal("/privacy", "/terms", "/about");
+            .Should().Equal("/privacy", "/terms", "/about", "/licenses");
 
         await links.First.ClickAsync();
         await LoadedAsync(page, new Regex("/privacy$"));
@@ -133,7 +145,7 @@ public class MercatorAccountTests : MercatorBrowserTest
         // The server's page, not the app's: it runs no script.
         (await page.Locator("script").CountAsync()).Should().Be(0);
 
-        foreach (var (path, title) in new[] { ("/terms", "Terms of use"), ("/about", "About Mercator") })
+        foreach (var (path, title) in new[] { ("/terms", "Terms of use"), ("/about", "About Mercator"), ("/licenses", "Open-source licences") })
         {
             var response = await page.GotoAsync(path);
             response!.Status.Should().Be(200);
@@ -141,7 +153,7 @@ public class MercatorAccountTests : MercatorBrowserTest
             (await page.Locator("script").CountAsync()).Should().Be(0);
         }
 
-        // The About page credits NGI's grid (D20, §5.25).
+        // The licences page, the last one visited, credits NGI's grid (D20, §5.25, §5.54).
         await Pw.Expect(page.Locator("a[href='https://creativecommons.org/licenses/by/4.0/']").First).ToBeVisibleAsync();
     }
 

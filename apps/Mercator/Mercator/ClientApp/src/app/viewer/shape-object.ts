@@ -1,6 +1,5 @@
-import { Color } from '@mintplayer/mercator-cad';
 import { fromRadians, toRadians } from '@mintplayer/mercator-core';
-import { formatColor, parseColor, type PropertyChange, type PropertyRow, type PropertyValue } from '@mintplayer/mercator-snap';
+import { STYLE_MODE_GROUPS, styleModeGroupOf, type PropertyChange, type PropertyRow, type PropertyValue } from '@mintplayer/mercator-snap';
 import {
   attributeValue,
   scaffoldPersistentObject,
@@ -10,19 +9,30 @@ import {
   type SparkClientRefusal,
   type TranslatedString,
 } from '@mintplayer/ng-spark/models';
+import { STYLE_MODE_MESSAGES, loadStyleMode, showStyleModeField, specificLinetypes, styleModeRefusalAttribute, styleModeValue } from './style-mode-fields';
 
 /**
  * The properties sidebar as client objects (docs/spark_client_objects_PRD.md D7–D17, M9): the worker's rows become a
  * `MercatorShape`, which `spark-client-object-form` renders like any persistent object, and a committed field becomes the
  * row change the panel always sent. The types are JSON-only (App_Data/Model), so their labels, groups, lookups and
  * rights come from the server like a stored type's; their lifecycle is here.
+ *
+ * Colour, linetype, lineweight and transparency are each a mode first (ByLayer, ByBlock, …) and then the field the mode
+ * shows (docs/mercator_PRD.md §5.55, D72): the snap library's style mode groups. The Style dialog's types
+ * (`style-objects.ts`) load and save their rows with the same functions; the plane's Fill and Border attributes carry
+ * those words before their names (a prefix), each prefix with its own rows.
  */
 
 /** Why the drawing refused a new layer; null when it added it. */
 export type LayerRefusal = 'empty' | 'invalid' | 'duplicate' | 'readOnly';
 
+/** What adds a layer to the drawing, as an undoable, saved command (D13): the Layer field's Add new. */
+export interface LayerHost {
+  readonly addLayer: (name: string) => Promise<LayerRefusal | null>;
+}
+
 /** What the shape is loaded from: the worker's answer and the page's readout, and where its changes go. */
-export interface ShapeContext {
+export interface ShapeContext extends LayerHost {
   readonly rows: readonly PropertyRow[];
   /** The drawing's layers and linetypes, by name: the Layer and Linetype references' candidates. */
   readonly layers: readonly string[];
@@ -31,94 +41,44 @@ export interface ShapeContext {
   readonly angleUnit: 'deg' | 'gon';
   /** Applies a row change to the selection (or to the drawing's current properties). */
   readonly edit: (change: PropertyChange) => void;
-  /** Adds a layer to the drawing, as an undoable, saved command (D13). */
-  readonly addLayer: (name: string) => Promise<LayerRefusal | null>;
 }
-
-/** The colour modes, as `MercatorColorMode`'s keys (D14). */
-export type ColorMode = 'ByLayer' | 'ByBlock' | 'Index' | 'TrueColor';
-
-const BY_LAYER = 256;
-const BY_BLOCK = 0;
-/** The index a new index colour starts from: white/black, AutoCAD's own default. */
-const DEFAULT_INDEX = 7;
 
 /** The attribute that stands for a row key, and back: `startX` is `StartX`. */
 export const attributeNameOf = (key: string): string => key.charAt(0).toUpperCase() + key.slice(1);
 export const rowKeyOf = (name: string): string => name.charAt(0).toLowerCase() + name.slice(1);
 
-/** The attributes the colour row becomes. */
-const COLOR_ATTRIBUTES = ['ColorMode', 'ColorIndex', 'TrueColor'];
-/** Rows edited through a lookup, whose keys are the numbers the drawing stores. */
-const LOOKUP_NUMBERS = new Set(['lineweight', 'transparency']);
+/** The rows an object is loaded from, by the prefix of its attributes ('' for the attributes with none). */
+export type RowsOf = (prefix: string) => readonly PropertyRow[];
+
+/** An attribute's prefix (one of `prefixes`, or '') and its name without it. */
+function splitName(name: string, prefixes: readonly string[]): { prefix: string; bare: string } {
+  const prefix = prefixes.find((p) => p !== '' && name.startsWith(p)) ?? '';
+  return { prefix, bare: name.slice(prefix.length) };
+}
 
 /** A number as the form shows it: no float noise past the sixth decimal. */
 const shownNumber = (value: number): number => Math.round(value * 1e6) / 1e6;
 
-/** The colour row's value as its mode and its index or true colour. */
-export function colorParts(value: number | null): { mode: ColorMode | null; index: number | null; trueColor: string | null } {
-  if (value === null) return { mode: null, index: null, trueColor: null };
-  if (value === BY_LAYER) return { mode: 'ByLayer', index: null, trueColor: null };
-  if (value === BY_BLOCK) return { mode: 'ByBlock', index: null, trueColor: null };
-  const color = new Color(value);
-  if (color.isTrueColor) return { mode: 'TrueColor', index: null, trueColor: formatColor(value) };
-  return { mode: 'Index', index: value, trueColor: null };
+/** A row's value as its attribute holds it: an angle in the readout's unit. */
+function shownValue(row: PropertyRow, unit: 'deg' | 'gon'): unknown {
+  if (row.value === null) return null;
+  if (row.kind === 'angle') return shownNumber(fromRadians(row.value as number, unit));
+  if (row.kind === 'number') return shownNumber(row.value as number);
+  return row.value;
 }
 
-/** The colour the mode and its fields give, or null when they give none (an index colour without its index). */
-export function colorValue(mode: ColorMode | null, index: unknown, trueColor: unknown): number | null {
-  switch (mode) {
-    case 'ByLayer':
-      return BY_LAYER;
-    case 'ByBlock':
-      return BY_BLOCK;
-    case 'Index': {
-      const n = Number(index);
-      return index !== null && index !== '' && Number.isInteger(n) && n >= 1 && n <= 255 ? n : null;
-    }
-    case 'TrueColor':
-      return typeof trueColor === 'string' ? parseColor(trueColor) : null;
-    default:
-      return null;
-  }
-}
-
-/** A colour's RGB as #rrggbb: what an index colour looks like, for a true colour started from it. */
-const hexOf = (value: number): string => {
-  const color = new Color(value);
-  return `#${[color.r, color.g, color.b].map((c) => c.toString(16).padStart(2, '0')).join('')}`;
-};
+/** The value the shapes share in a row, or null when they differ or have none. */
+const sharedValue = (row: PropertyRow | undefined): PropertyValue | null => (row === undefined || row.varies ? null : row.value);
 
 /**
- * Shows the colour fields the mode needs (D14): the index grid for an index colour, the picker for a true colour,
- * neither for ByLayer, ByBlock or a selection whose colours differ. A field the mode needs and that holds nothing starts
- * from the colour the selection had.
+ * Puts the rows on the object: each row's attribute shown with its value, read-only and "Varies" as the row is, and a
+ * ByLayer/ByBlock row as its mode and the field the mode shows (D72). An attribute without a row is hidden (#753 D16).
  */
-function shapeColorFields(object: PersistentObject, previous: number | null): void {
-  const mode = attributeValue<ColorMode>(object, 'ColorMode');
+export function loadRows(object: PersistentObject, rowsOf: RowsOf, unit: 'deg' | 'gon', prefixes: readonly string[] = ['']): void {
   for (const attribute of object.attributes) {
-    if (attribute.name === 'ColorIndex') {
-      attribute.showedOn = mode === 'Index' ? 'PersistentObject' : 'None';
-      if (mode === 'Index' && (attribute.value === null || attribute.value === '')) attribute.value = previous !== null && colorParts(previous).mode === 'Index' ? previous : DEFAULT_INDEX;
-    } else if (attribute.name === 'TrueColor') {
-      attribute.showedOn = mode === 'TrueColor' ? 'PersistentObject' : 'None';
-      if (mode === 'TrueColor' && (attribute.value === null || attribute.value === '')) attribute.value = previous !== null && previous !== BY_LAYER && previous !== BY_BLOCK ? hexOf(previous) : '#ffffff';
-    }
-  }
-}
-
-/** The shape the rows describe: each row's attribute shown with its value, the others hidden (D16). */
-export function shapeObject(entityType: EntityType, context: ShapeContext): PersistentObject {
-  const rows = new Map(context.rows.map((row) => [attributeNameOf(row.key), row]));
-  // properties-model.test.ts holds the model to the rows; a row that still has no attribute would vanish unannounced.
-  for (const name of rows.keys()) {
-    if (name !== 'Color' && !entityType.attributes.some((attribute) => attribute.name === name)) console.error(`[mercator] the properties row '${rowKeyOf(name)}' has no MercatorShape attribute.`);
-  }
-  const color = rows.get('Color');
-  const parts = colorParts(color === undefined || color.varies ? null : (color.value as number));
-  const object = scaffoldPersistentObject(entityType, {}, 'selection');
-  for (const attribute of object.attributes) {
-    const row = COLOR_ATTRIBUTES.includes(attribute.name) ? color : rows.get(attribute.name);
+    const { prefix, bare } = splitName(attribute.name, prefixes);
+    if (styleModeGroupOf(bare) !== undefined) continue;
+    const row = rowsOf(prefix).find((r) => r.key === rowKeyOf(bare));
     if (row === undefined) {
       attribute.showedOn = 'None';
       continue;
@@ -126,102 +86,148 @@ export function shapeObject(entityType: EntityType, context: ShapeContext): Pers
     attribute.showedOn = 'PersistentObject';
     attribute.isReadOnly = row.readOnly;
     attribute.differsInBulkEditMode = row.varies;
-    if (attribute.name === 'ColorMode') attribute.value = parts.mode;
-    else if (attribute.name === 'ColorIndex') attribute.value = parts.index;
-    else if (attribute.name === 'TrueColor') attribute.value = parts.trueColor;
-    else attribute.value = shownValue(row, context.angleUnit);
-
-    if (row.kind === 'layer' || row.kind === 'linetype') {
-      const names = row.kind === 'layer' ? context.layers : context.linetypes;
-      attribute.options = names.map((name) => ({ key: name }));
-      attribute.breadcrumb = typeof row.value === 'string' ? row.value : undefined;
-    }
+    attribute.value = shownValue(row, unit);
   }
-  // Mixed colours: the mode reads "Varies", and neither of its fields shows until one is chosen.
-  shapeColorFields(object, parts.mode === null ? null : (color!.value as number));
-  const type = rows.get('Type');
+  for (const prefix of prefixes) {
+    const rows = rowsOf(prefix);
+    for (const group of STYLE_MODE_GROUPS) loadStyleMode(object, group, rows.find((r) => r.key === group.row), prefix);
+  }
+}
+
+/**
+ * A refresh's answer (only a mode refreshes: it decides which of its fields shows, D72): the object loaded afresh with
+ * the values the form posted, and the field each chosen mode needs.
+ */
+export function refreshRows(loaded: PersistentObject, posted: PersistentObject, rowsOf: RowsOf, prefixes: readonly string[] = ['']): PersistentObject {
+  const values = new Map(posted.attributes.map((attribute) => [attribute.name, attribute.value]));
+  for (const attribute of loaded.attributes) {
+    if (values.has(attribute.name)) attribute.value = values.get(attribute.name) ?? null;
+  }
+  for (const prefix of prefixes) {
+    const rows = rowsOf(prefix);
+    for (const group of STYLE_MODE_GROUPS) showStyleModeField(loaded, group, sharedValue(rows.find((r) => r.key === group.row)), prefix);
+  }
+  return loaded;
+}
+
+/**
+ * The Layer and Linetype references' candidates and shown names: the drawing's layers, and its linetypes but ByLayer and
+ * ByBlock, which are modes (D72).
+ */
+export function referenceOptions(object: PersistentObject, layers: readonly string[], linetypes: readonly string[]): void {
+  for (const attribute of object.attributes) {
+    const isLayer = attribute.name === 'Layer';
+    if (!isLayer && !(attribute.dataType === 'Reference' && attribute.name.endsWith('Linetype'))) continue;
+    attribute.options = (isLayer ? layers : specificLinetypes(linetypes)).map((name) => ({ key: name }));
+    attribute.breadcrumb = typeof attribute.value === 'string' ? attribute.value : undefined;
+  }
+}
+
+/** A plain attribute's value as its row's change; null when the value is no value for it. */
+function changeOf(raw: PropertyValue | null, row: PropertyRow | undefined, unit: 'deg' | 'gon'): PropertyChange | null {
+  if (row === undefined || raw === null || raw === '') return null;
+  switch (row.kind) {
+    case 'bool':
+      return { key: row.key, value: raw === true };
+    case 'angle':
+    case 'number': {
+      const n = Number(raw);
+      if (!Number.isFinite(n)) return null;
+      return { key: row.key, value: row.kind === 'angle' ? toRadians(n, unit) : n };
+    }
+    default:
+      return { key: row.key, value: String(raw) };
+  }
+}
+
+const NO_VALUE: TranslatedString = { en: 'Enter a value.', fr: 'Saisissez une valeur.', nl: 'Vul een waarde in.' };
+
+export const refusal = (attributeName: string, errorMessage: TranslatedString): SparkClientRefusal => ({
+  validationErrors: [{ attributeName, errorMessage, ruleType: 'client' }],
+});
+
+/**
+ * The row changes the changed attributes give, by prefix: a mode group's mode and field are one change (D72). A
+ * refusal, under the field, when a value is none.
+ */
+export function rowChanges(
+  object: PersistentObject,
+  changed: readonly string[],
+  rowsOf: RowsOf,
+  unit: 'deg' | 'gon',
+  prefixes: readonly string[] = [''],
+): Map<string, PropertyChange[]> | SparkClientRefusal {
+  const changes = new Map<string, PropertyChange[]>();
+  const add = (prefix: string, change: PropertyChange) => changes.set(prefix, [...(changes.get(prefix) ?? []), change]);
+  const groupsDone = new Set<string>();
+  for (const name of changed) {
+    const { prefix, bare } = splitName(name, prefixes);
+    const group = styleModeGroupOf(bare);
+    if (group !== undefined) {
+      if (groupsDone.has(prefix + group.row)) continue;
+      groupsDone.add(prefix + group.row);
+      const value = styleModeValue(object, group, prefix);
+      if (value === null) return refusal(styleModeRefusalAttribute(object, group, prefix), STYLE_MODE_MESSAGES[group.row]);
+      add(prefix, { key: group.row, value });
+      continue;
+    }
+    const row = rowsOf(prefix).find((r) => r.key === rowKeyOf(bare));
+    const change = changeOf(attributeValue<PropertyValue>(object, name), row, unit);
+    if (change === null) return refusal(name, NO_VALUE);
+    add(prefix, change);
+  }
+  return changes;
+}
+
+const isRefusal = (result: Map<string, PropertyChange[]> | SparkClientRefusal): result is SparkClientRefusal => !(result instanceof Map);
+export { isRefusal as isRowChangesRefusal };
+
+/** The shape the rows describe: each row's attribute shown with its value, the others hidden (D16). */
+export function shapeObject(entityType: EntityType, context: ShapeContext): PersistentObject {
+  // properties-model.test.ts holds the model to the rows; a row that still has no attribute would vanish unannounced.
+  for (const row of context.rows) {
+    const name = STYLE_MODE_GROUPS.find((group) => group.row === row.key)?.mode ?? attributeNameOf(row.key);
+    if (!entityType.attributes.some((attribute) => attribute.name === name)) console.error(`[mercator] the properties row '${row.key}' has no MercatorShape attribute.`);
+  }
+  const object = scaffoldPersistentObject(entityType, {}, 'selection');
+  loadRows(object, () => context.rows, context.angleUnit);
+  referenceOptions(object, context.layers, context.linetypes);
+  const type = context.rows.find((row) => row.key === 'type');
   object.breadcrumb = type === undefined || type.varies ? undefined : String(type.value);
   object.isBulkEdit = context.rows.some((row) => row.varies);
   return object;
 }
 
-/** A row's value as its attribute holds it: an angle in the readout's unit, a lookup's number as its key. */
-function shownValue(row: PropertyRow, unit: 'deg' | 'gon'): unknown {
-  if (row.value === null) return null;
-  if (row.kind === 'angle') return shownNumber(fromRadians(row.value as number, unit));
-  if (LOOKUP_NUMBERS.has(row.key)) return String(row.value);
-  if (row.kind === 'number') return shownNumber(row.value as number);
-  return row.value;
+/**
+ * What Copy style and Paste style run with (§5.55, D75): the viewer's copy of the style of the shape the menu or the
+ * gesture is on, and its paste onto the shapes it is for. The copied style stays the viewer's.
+ */
+export interface StyleCopyContext {
+  readonly copy: () => void;
+  readonly paste: () => void;
 }
 
-/** A changed attribute as the row change the drawing takes; a refusal message when the value is no value for it. */
-function changeOf(object: PersistentObject, name: string, context: ShapeContext): PropertyChange | TranslatedString {
-  if (COLOR_ATTRIBUTES.includes(name)) {
-    const value = colorValue(attributeValue<ColorMode>(object, 'ColorMode'), attributeValue(object, 'ColorIndex'), attributeValue(object, 'TrueColor'));
-    return value === null ? NO_COLOR : { key: 'color', value };
-  }
-  const key = rowKeyOf(name);
-  const row = context.rows.find((r) => r.key === key);
-  const raw = attributeValue<PropertyValue>(object, name);
-  if (row === undefined || raw === null || raw === '') return NO_VALUE;
-  switch (row.kind) {
-    case 'bool':
-      return { key, value: raw === true };
-    case 'angle':
-    case 'number':
-    case 'lineweight':
-    case 'transparency': {
-      const n = Number(raw);
-      if (!Number.isFinite(n)) return NO_VALUE;
-      return { key, value: row.kind === 'angle' ? toRadians(n, context.angleUnit) : n };
-    }
-    default:
-      return { key, value: String(raw) };
-  }
-}
-
-const NO_VALUE: TranslatedString = { en: 'Enter a value.', fr: 'Saisissez une valeur.', nl: 'Vul een waarde in.' };
-const NO_COLOR: TranslatedString = { en: 'Choose a colour.', fr: 'Choisissez une couleur.', nl: 'Kies een kleur.' };
-
-const refusal = (attributeName: string, errorMessage: TranslatedString): SparkClientRefusal => ({
-  validationErrors: [{ attributeName, errorMessage, ruleType: 'client' }],
-});
-
-const isMessage = (change: PropertyChange | TranslatedString): change is TranslatedString => !('key' in change);
-
-/** `MercatorShape`: the selection, or the drawing's current properties when nothing is selected. */
-export const shapeActions: SparkClientActions<ShapeContext> = {
+/**
+ * `MercatorShape`: the selection, or the drawing's current properties when nothing is selected; and its client custom
+ * actions, Copy style and Paste style (`actions.json`, `"runsOn": "client"`), which run only when the server lists them
+ * for the caller.
+ */
+export const shapeActions: SparkClientActions<ShapeContext, StyleCopyContext> = {
+  customActions: {
+    CopyStyle: ({ context }) => context.copy(),
+    PasteStyle: ({ context }) => context.paste(),
+  },
   onLoad: ({ entityType, context }) => shapeObject(entityType, context),
-  /**
-   * Only the colour mode refreshes: it decides which colour field shows (D14). The form posts the values alone, as it
-   * does to the server, so the answer is the whole shape again with the posted values in it.
-   */
+  /** The form posts the values alone, as it does to the server, so the answer is the whole shape again with them in it. */
   onRefresh: ({ entityType, object, context }) => {
-    const shaped = shapeObject(entityType, context);
-    const posted = new Map(object.attributes.map((attribute) => [attribute.name, attribute.value]));
-    for (const attribute of shaped.attributes) {
-      if (posted.has(attribute.name)) attribute.value = posted.get(attribute.name) ?? null;
-    }
-    // A chosen mode no longer varies: it is the colour every shape gets.
-    const mode = attributeValue<ColorMode>(shaped, 'ColorMode');
-    if (mode !== null) for (const attribute of shaped.attributes) if (COLOR_ATTRIBUTES.includes(attribute.name)) attribute.differsInBulkEditMode = false;
-    const color = context.rows.find((row) => row.key === 'color');
-    shapeColorFields(shaped, color === undefined || color.varies ? null : (color.value as number));
+    const shaped = refreshRows(shapeObject(entityType, context), object, () => context.rows);
+    referenceOptions(shaped, context.layers, context.linetypes);
     return shaped;
   },
   onSave: ({ object, changed, context }) => {
-    const changes: PropertyChange[] = [];
-    let colorDone = false;
-    for (const name of changed) {
-      if (COLOR_ATTRIBUTES.includes(name)) {
-        if (colorDone) continue;
-        colorDone = true;
-      }
-      const change = changeOf(object, name, context);
-      if (isMessage(change)) return refusal(name, change);
-      changes.push(change);
-    }
-    for (const change of changes) context.edit(change);
+    const changes = rowChanges(object, changed, () => context.rows, context.angleUnit);
+    if (isRefusal(changes)) return changes;
+    for (const change of changes.get('') ?? []) context.edit(change);
     // The worker answers with new rows, and the new context loads the shape again.
     return undefined;
   },
@@ -244,8 +250,11 @@ const namedObject = (entityType: EntityType, name: string): PersistentObject => 
   breadcrumb: name,
 });
 
-/** `MercatorLayer`: Add new on the Layer field (D13), a layer added to the drawing. */
-export const layerActions: SparkClientActions<ShapeContext> = {
+/**
+ * `MercatorLayer`: Add new on a Layer field (D13), a layer added to the drawing at once, as its own undo step, from the
+ * sidebar and from the Style dialog alike (§5.55, D78).
+ */
+export const layerActions: SparkClientActions<LayerHost> = {
   onLoad: ({ entityType }) => namedObject(entityType, ''),
   onNew: ({ entityType, searchTerm }) => namedObject(entityType, searchTerm ?? ''),
   onSave: async ({ entityType, object, context }) => {
@@ -257,12 +266,12 @@ export const layerActions: SparkClientActions<ShapeContext> = {
 };
 
 /** `MercatorLinetype`: the drawing's linetypes, read-only (D13). */
-export const linetypeActions: SparkClientActions<ShapeContext> = {
+export const linetypeActions: SparkClientActions<unknown> = {
   onLoad: ({ entityType }) => namedObject(entityType, ''),
 };
 
 /** The three types' actions, as `spark-client-object-form`'s `actions` input takes them. */
-export const mercatorShapeActions: Readonly<Record<string, SparkClientActions<ShapeContext>>> = {
+export const mercatorShapeActions: Readonly<Record<string, SparkClientActions>> = {
   MercatorShape: shapeActions,
   MercatorLayer: layerActions,
   MercatorLinetype: linetypeActions,

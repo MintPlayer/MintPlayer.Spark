@@ -1,10 +1,30 @@
+<!-- Focusable, so Shift+F10 and the menu key open a shape's menu (§5.54). -->
 <canvas
   #canvas
+  tabindex="0"
+  [attr.aria-label]="'app.drawing' | t"
   data-viewer-canvas
   [attr.data-viewer-snaps]="snapsReady() ? 'ready' : 'waiting'"
   [class.windowing]="windowArmed()"
   [class.measuring]="measureKind() !== null || drafting() !== null"
-></canvas>
+>
+  <!-- A shape's menu (owner, §5.54): a right click on a shape, in a tab that edits and with no command running.
+       `shapeMenuGate` decides, before the menu sees the click, whether it opens. -->
+  <ng-template bsContextMenu [label]="'app.shapeMenu' | t">
+    <bs-dropdown-menu (itemSelect)="shapeMenuChosen($event.value)" data-viewer-shape-menu>
+      <bs-dropdown-item value="style" data-shape-menu="style">{{ 'app.styleDialog' | t }}</bs-dropdown-item>
+      <!-- MercatorShape's client custom actions this caller may run (§5.55, D75): Copy style, Paste style. -->
+      @for (action of shapeMenuActions(); track action.name) {
+        <bs-dropdown-item [value]="action.name" [disabled]="!shapeActionEnabled(action.name)" [attr.data-shape-menu]="action.name">
+          {{ action.label | resolveTranslation }}<span class="alias">{{ shapeActionAlias(action.name) }}</span>
+        </bs-dropdown-item>
+      }
+      <bs-dropdown-item value="properties" data-shape-menu="properties">{{ 'app.properties' | t }}</bs-dropdown-item>
+    </bs-dropdown-menu>
+  </ng-template>
+</canvas>
+<!-- Always mounted, so its modal animates (§5.54). -->
+<app-style-dialog [(open)]="styleOpen" [data]="styleDialog()" [angleUnit]="angleUnit()" [addLayer]="addLayer" (applied)="applyStyle($event)" />
 @if (gridPath()) {
   <!-- The grid (§5.39): its lines, thinned by powers of ten until they are twelve pixels apart. -->
   <svg class="grid-overlay" data-viewer-grid>
@@ -154,44 +174,128 @@
       }
       <!-- The drawing's tools as the tool windows' buttons (owner, §5.51): an icon each, named by its tooltip; a mode
            that is on, or a running tool, in a blue frame. A button with a menu has a corner mark. -->
-      <button type="button" class="tool" [title]="'app.zoomExtents' | t" [attr.aria-label]="'app.zoomExtents' | t" (click)="zoomExtents()" data-viewer-extents>
-        <spark-icon name="tool-zoomExtents" />
-      </button>
-      <button
-        type="button"
-        class="tool"
-        [title]="'app.zoomWindow' | t"
-        [attr.aria-label]="'app.zoomWindow' | t"
-        [attr.aria-pressed]="windowArmed()"
-        (click)="zoomWindow(!windowArmed())"
-        data-viewer-zoom-window
-      >
-        <spark-icon name="tool-zoomWindow" />
-      </button>
+      @if (editable()) {
+        <!-- The pointer's tools (§5.53): Select, or Pan; one is armed while no other tool runs. A tab that only looks pans. -->
+        @let pointer = pointerArmed();
+        <button
+          type="button"
+          class="tool"
+          [title]="'app.toolSelect' | t"
+          [attr.aria-label]="'app.toolSelect' | t"
+          [attr.aria-pressed]="pointer === 'select'"
+          [disabled]="!toolState().editing"
+          (click)="choosePointer('select')"
+          data-viewer-pointer="select"
+        >
+          <spark-icon name="cursor" />
+        </button>
+        <button
+          type="button"
+          class="tool"
+          [title]="'app.toolPan' | t"
+          [attr.aria-label]="'app.toolPan' | t"
+          [attr.aria-pressed]="pointer === 'pan'"
+          (click)="choosePointer('pan')"
+          data-viewer-pointer="pan"
+        >
+          <spark-icon name="arrows-move" />
+        </button>
+        @if (pointer === 'select') {
+          <!-- Groups select whole (Ctrl+Shift+A, §5.41): how Select takes a group. -->
+          <button
+            type="button"
+            class="tool"
+            [title]="('app.groupSelection' | t) + ' (Ctrl+Shift+A)'"
+            [attr.aria-label]="'app.groupSelection' | t"
+            [attr.aria-pressed]="groupSelection()"
+            (click)="toggleGroupSelection(!groupSelection())"
+            data-viewer-group-selection
+          >
+            <spark-icon name="collection" />
+          </button>
+          <!-- A finger has no Shift or Ctrl (§5.53): these stand for adding and taking out. Shown on a touch screen only. -->
+          <button
+            type="button"
+            class="tool touch-only"
+            [title]="'app.selectAdd' | t"
+            [attr.aria-label]="'app.selectAdd' | t"
+            [attr.aria-pressed]="touchSelect() === 'add'"
+            (click)="toggleTouchSelect('add')"
+            data-viewer-touch-select="add"
+          >
+            <spark-icon name="plus-square" />
+          </button>
+          <button
+            type="button"
+            class="tool touch-only"
+            [title]="'app.selectRemove' | t"
+            [attr.aria-label]="'app.selectRemove' | t"
+            [attr.aria-pressed]="touchSelect() === 'remove'"
+            (click)="toggleTouchSelect('remove')"
+            data-viewer-touch-select="remove"
+          >
+            <spark-icon name="dash-square" />
+          </button>
+        }
+      }
+      @if (barsOutside()) {
+        <!-- The command strip on demand (owner, §5.54): shown and focused, or hidden again. A command that prompts shows it
+             by itself. -->
+        <button
+          type="button"
+          class="tool"
+          [title]="'app.commandLine' | t"
+          [attr.aria-label]="'app.commandLine' | t"
+          [attr.aria-pressed]="commandShown()"
+          (click)="toggleCommandLine()"
+          data-viewer-command-toggle
+        >
+          <spark-icon name="terminal" />
+        </button>
+      }
+      @if (!barsOutside()) {
+        <!-- Without tool windows (the lab's viewers), the bar keeps the windows' tools; the editor's are in its windows. -->
+        <button type="button" class="tool" [title]="'app.zoomExtents' | t" [attr.aria-label]="'app.zoomExtents' | t" (click)="zoomExtents()" data-viewer-extents>
+          <spark-icon name="tool-zoomExtents" />
+        </button>
+        <button
+          type="button"
+          class="tool"
+          [title]="'app.zoomWindow' | t"
+          [attr.aria-label]="'app.zoomWindow' | t"
+          [attr.aria-pressed]="windowArmed()"
+          (click)="zoomWindow(!windowArmed())"
+          data-viewer-zoom-window
+        >
+          <spark-icon name="tool-zoomWindow" />
+        </button>
+      }
       @if (namedViews().length > 0) {
         <button type="button" class="tool menu" [title]="'app.namedViews' | t" [attr.aria-label]="'app.namedViews' | t" data-viewer-views>
           <spark-icon name="bookmark" />
-          <bs-dropdown-menu *bsDropdown (itemSelect)="showNamedView($event.value)">
+          <bs-dropdown-menu *bsDropdown [maxHeight]="menuHeight()" (itemSelect)="showNamedView($event.value)">
             @for (view of namedViews(); track $index; let i = $index) {
               <bs-dropdown-item [value]="i" [attr.data-named-view]="view.name">{{ view.name }}</bs-dropdown-item>
             }
           </bs-dropdown-menu>
         </button>
       }
-      <button type="button" class="tool" [title]="'app.layers' | t" [attr.aria-label]="'app.layers' | t" (click)="layersOpen.set(true)" data-viewer-layers>
-        <spark-icon name="tool-layers" />
-      </button>
-      <button
-        type="button"
-        class="tool"
-        [title]="'app.properties' | t"
-        [attr.aria-label]="'app.properties' | t"
-        [attr.aria-pressed]="propertiesOpen()"
-        (click)="propertiesOpen.set(!propertiesOpen())"
-        data-viewer-properties
-      >
-        <spark-icon name="tool-properties" />
-      </button>
+      @if (!barsOutside()) {
+        <button type="button" class="tool" [title]="'app.layers' | t" [attr.aria-label]="'app.layers' | t" (click)="layersOpen.set(true)" data-viewer-layers>
+          <spark-icon name="tool-layers" />
+        </button>
+        <button
+          type="button"
+          class="tool"
+          [title]="'app.properties' | t"
+          [attr.aria-label]="'app.properties' | t"
+          [attr.aria-pressed]="propertiesOpen()"
+          (click)="propertiesOpen.set(!propertiesOpen())"
+          data-viewer-properties
+        >
+          <spark-icon name="tool-properties" />
+        </button>
+      }
       @if (editable()) {
         <!-- Snapshots (D35, §5.44): the page saves, then the dialog takes, renames, restores and deletes them. -->
         <button
@@ -206,52 +310,55 @@
           <spark-icon name="clock-history" />
         </button>
       }
-      <button type="button" class="tool menu" [title]="'app.measure' | t" [attr.aria-label]="'app.measure' | t" data-viewer-measure>
-        <spark-icon name="rulers" />
-        <bs-dropdown-menu *bsDropdown (itemSelect)="measure($event.value)">
-          @for (kind of measureKinds; track kind) {
-            <bs-dropdown-item [value]="kind" [attr.data-measure-tool]="kind">{{ measureLabels[kind] | t }}</bs-dropdown-item>
-          }
-        </bs-dropdown-menu>
-      </button>
-      <!-- The registry's draw group (D30, §5.34), and Undo and Redo (D12). -->
-      <button
-        type="button"
-        class="tool menu"
-        [title]="'app.draw' | t"
-        [attr.aria-label]="'app.draw' | t"
-        [disabled]="editSession.lease() !== 'editing'"
-        data-viewer-draw
-      >
-        <spark-icon name="pencil" />
-        <bs-dropdown-menu *bsDropdown (itemSelect)="runCommand($event.value)">
-          @for (command of drawCommands; track command.id) {
-            <bs-dropdown-item [value]="command.id" [attr.data-draw-command]="command.id">
-              {{ command.name | t }}
-              <span class="alias">{{ command.aliases.join(', ') }}</span>
-            </bs-dropdown-item>
-          }
-        </bs-dropdown-menu>
-      </button>
-      <!-- The registry's modify group (§5.37). -->
-      <button
-        type="button"
-        class="tool menu"
-        [title]="'app.modify' | t"
-        [attr.aria-label]="'app.modify' | t"
-        [disabled]="editSession.lease() !== 'editing'"
-        data-viewer-modify
-      >
-        <spark-icon name="arrows-move" />
-        <bs-dropdown-menu *bsDropdown (itemSelect)="runCommand($event.value)">
-          @for (command of modifyCommands; track command.id) {
-            <bs-dropdown-item [value]="command.id" [attr.data-modify-command]="command.id">
-              {{ command.name | t }}
-              <span class="alias">{{ command.aliases.join(', ') }}</span>
-            </bs-dropdown-item>
-          }
-        </bs-dropdown-menu>
-      </button>
+      @if (!barsOutside()) {
+        <button type="button" class="tool menu" [title]="'app.measure' | t" [attr.aria-label]="'app.measure' | t" data-viewer-measure>
+          <spark-icon name="rulers" />
+          <bs-dropdown-menu *bsDropdown [maxHeight]="menuHeight()" (itemSelect)="measure($event.value)">
+            @for (kind of measureKinds; track kind) {
+              <bs-dropdown-item [value]="kind" [attr.data-measure-tool]="kind">{{ measureLabels[kind] | t }}</bs-dropdown-item>
+            }
+          </bs-dropdown-menu>
+        </button>
+        <!-- The registry's draw group (D30, §5.34). -->
+        <button
+          type="button"
+          class="tool menu"
+          [title]="'app.draw' | t"
+          [attr.aria-label]="'app.draw' | t"
+          [disabled]="editSession.lease() !== 'editing'"
+          data-viewer-draw
+        >
+          <spark-icon name="pencil" />
+          <bs-dropdown-menu *bsDropdown [maxHeight]="menuHeight()" (itemSelect)="runCommand($event.value)">
+            @for (command of drawCommands; track command.id) {
+              <bs-dropdown-item [value]="command.id" [attr.data-draw-command]="command.id">
+                {{ command.name | t }}
+                <span class="alias">{{ command.aliases.join(', ') }}</span>
+              </bs-dropdown-item>
+            }
+          </bs-dropdown-menu>
+        </button>
+        <!-- The registry's modify group (§5.37). -->
+        <button
+          type="button"
+          class="tool menu"
+          [title]="'app.modify' | t"
+          [attr.aria-label]="'app.modify' | t"
+          [disabled]="editSession.lease() !== 'editing'"
+          data-viewer-modify
+        >
+          <spark-icon name="arrows-move" />
+          <bs-dropdown-menu *bsDropdown [maxHeight]="menuHeight()" (itemSelect)="runCommand($event.value)">
+            @for (command of modifyCommands; track command.id) {
+              <bs-dropdown-item [value]="command.id" [attr.data-modify-command]="command.id">
+                {{ command.name | t }}
+                <span class="alias">{{ command.aliases.join(', ') }}</span>
+              </bs-dropdown-item>
+            }
+          </bs-dropdown-menu>
+        </button>
+      }
+      <!-- Undo and Redo (D12). -->
       <button
         type="button"
         class="tool"
@@ -277,20 +384,8 @@
       <button type="button" class="tool" [title]="'app.export' | t" [attr.aria-label]="'app.export' | t" (click)="exportOpen.set(true)" data-viewer-export>
         <spark-icon name="download" />
       </button>
-      <!-- Groups select whole (Ctrl+Shift+A), and what HIDEOBJECTS and ISOLATEOBJECTS hid shows again (§5.41). -->
-      <button
-        type="button"
-        class="tool"
-        [title]="('app.groupSelection' | t) + ' (Ctrl+Shift+A)'"
-        [attr.aria-label]="'app.groupSelection' | t"
-        [attr.aria-pressed]="groupSelection()"
-        [disabled]="editSession.lease() !== 'editing'"
-        (click)="toggleGroupSelection(!groupSelection())"
-        data-viewer-group-selection
-      >
-        <spark-icon name="collection" />
-      </button>
-      @if (hiding()) {
+      <!-- What HIDEOBJECTS and ISOLATEOBJECTS hid shows again (§5.41); the editor's Navigate window has it. -->
+      @if (hiding() && !barsOutside()) {
         <button
           type="button"
           class="tool"
@@ -369,36 +464,54 @@
   }
 </div>
 @if (state() === 'ready') {
-  <!-- The canvas's bottom edge: the layouts' tabs on the left, the coordinates on the right, wrapped above on a narrow screen.
-       The command line (§5.34) is the last item, so it wraps onto the top row. In the editor the status bar has a pane
-       of its own (§5.51), and the command line stays on the canvas. -->
+  <!-- The canvas's bottom edge: the layouts, the drafting aids and the coordinates, wrapped above on a narrow screen. In the
+       editor each of them is a toolbar of the dock (§5.54), and the command strip stays on the canvas, shown on demand. -->
   <div class="bottom-bar">
     @if (!barsOutside()) {
+      <ng-container [ngTemplateOutlet]="layoutsBar" />
+      <ng-container [ngTemplateOutlet]="aidsBar" />
       <ng-container [ngTemplateOutlet]="statusBar" />
     }
-    <app-command-line [steer]="dyn() === null" [prompt]="commandPrompt()" [lines]="commandLines()" [awaitingPoint]="commandPrompt() !== null && typingValue()" (submitted)="submitCommand($event)" />
+    <app-command-line
+      [shown]="commandShown()"
+      [steer]="dyn() === null"
+      [prompt]="commandPrompt()"
+      [options]="commandOptions()"
+      [lines]="commandLines()"
+      [awaitingPoint]="commandPrompt() !== null && typingValue()"
+      [suggest]="suggestCommands"
+      [focusRequest]="commandFocus()"
+      (submitted)="submitCommand($event)"
+      (opened)="commandOpened.set(true)"
+      (dismissed)="hideCommandLine()"
+      (help)="commandHelpOpen.set(true)"
+    />
   </div>
 }
-<ng-template #statusBar>
+<app-command-help [(open)]="commandHelpOpen" />
+<ng-template #layoutsBar>
   @if (state() === 'ready') {
-    @if (layouts().length > 1) {
-      <!-- The layouts' tabs (§5.23), at the bottom as AutoCAD has them: model space, then the paper layouts. -->
-      <bs-tab-control
-        class="layout-tabs"
-        data-bs-theme="dark"
-        tabsPosition="bottom"
-        [border]="false"
-        [activeTab]="layouts()[activeLayout()].owner"
-        (activeTabChange)="openLayout($event)"
-        data-viewer-layouts
-      >
-        @for (layout of layouts(); track layout.owner) {
-          <bs-tab-page [tabId]="layout.owner" [attr.data-layout]="layout.owner">
-            <ng-container *bsTabPageHeader>{{ layout.model ? ('app.modelSpace' | t) : layout.name }}</ng-container>
-          </bs-tab-page>
-        }
-      </bs-tab-control>
-    }
+    <!-- The layouts (§5.23), model space first: Pythagoras' drawings, as pills in a toolbar of their own (owner, §5.54). -->
+    <bs-nav class="layout-pills" variant="pills" data-bs-theme="dark" data-viewer-layouts>
+      @for (layout of layouts(); track layout.owner; let i = $index) {
+        <bs-nav-item>
+          <button
+            type="button"
+            [class.active]="i === activeLayout()"
+            [attr.aria-current]="i === activeLayout() ? 'true' : null"
+            (click)="openLayout(layout.owner)"
+            [attr.data-layout]="layout.owner"
+          >
+            {{ layout.model ? ('app.modelSpace' | t) : layout.name }}
+          </button>
+        </bs-nav-item>
+      }
+    </bs-nav>
+  }
+</ng-template>
+<ng-template #aidsBar>
+  @if (state() === 'ready') {
+    <!-- GRID, SNAP, ORTHO and the other aids (§5.39), in a toolbar of their own (owner, §5.54). -->
     <app-drafting-toggles
       [aids]="aids()"
       [angleUnit]="angleUnit()"
@@ -408,7 +521,12 @@
       (linkChange)="setLink($event)"
       (linkedByDefaultChange)="setLinkedByDefault($event)"
     />
-    <!-- The CRS and the cursor's coordinates (§5.25, D20): in the drawing's CRS, then in a second one. -->
+  }
+</ng-template>
+<ng-template #statusBar>
+  @if (state() === 'ready') {
+    <!-- The CRS and the cursor's coordinates (§5.25, D20): in the drawing's CRS, then in a second one. The grid's credit is
+         on /licenses (owner, §5.54). -->
     <div class="coordinate-strip" data-viewer-coordinates>
       @if (inPaper()) {
         <span class="crs" data-viewer-crs="paper">{{ 'app.paperSpace' | t }}</span>
@@ -456,21 +574,6 @@
           <span class="approximate exact">≈</span>
           <span class="coordinate"></span>
           <span class="coordinate"></span>
-        }
-        @if (gridNeeded()) {
-          <!-- Hidden, its place kept, until the grid has loaded (§5.51). -->
-          <a
-            class="credit"
-            [class.pending]="!gridCredited()"
-            [attr.aria-hidden]="gridCredited() ? null : 'true'"
-            [attr.tabindex]="gridCredited() ? null : -1"
-            href="/about"
-            target="_blank"
-            rel="noopener"
-            title="CC BY 4.0"
-            data-viewer-grid-credit
-            >{{ 'app.gridCredit' | t }}</a
-          >
         }
       }
     </div>

@@ -1,0 +1,41 @@
+<!-- Always mounted, opened through [(open)], so bs-modal animates in and out (§5.54); the forms are made afresh each time
+     it opens. -->
+<bs-modal [(open)]="open">
+  <ng-container *bsModalHeader>{{ 'app.styleDialog' | t }}</ng-container>
+  @if (open() ? data() : null; as style) {
+    <div data-style-dialog>
+      <bs-tab-control [border]="true">
+        @for (tab of tabs(); track tab.kind) {
+          <bs-tab-page [tabId]="tab.kind" [attr.data-style-tab]="tab.kind">
+            <ng-container *bsTabPageHeader>{{ tabLabel(tab.kind) | t }} ({{ tab.count }})</ng-container>
+            <!-- A client object per tab (§5.55, D70, D71): saved on OK, never per field. bs-tab-control renders a page's
+                 content in a pane of its own, outside bs-tab-page, so the form carries its kind itself. -->
+            <spark-client-object-form
+              class="style-form"
+              [type]="tab.type"
+              [context]="tab.context"
+              [actions]="actions"
+              saveOn="manual"
+              [attr.data-style-form]="tab.kind"
+            />
+            @if (tab.kind === 'point') {
+              <!-- The symbol is the drawing's, one for all its points (§5.18): shown, not set (#752). -->
+              <p class="note" data-style-point-symbol>{{ 'app.stylePointSymbol' | t }} (PDMODE {{ style.pointMode }})</p>
+            }
+            @if (tab.kind === 'plane' && style.rows.borderless > 0) {
+              <!-- A plane's border is its associative boundary entities (#753 D10): one without them has none to set. -->
+              <p class="note" data-style-no-border>{{ 'app.styleNoBorder' | t }} ({{ style.rows.borderless }})</p>
+            }
+          </bs-tab-page>
+        }
+      </bs-tab-control>
+      @if (style.rows.others > 0) {
+        <p class="note" data-style-others>{{ 'app.styleOthers' | t }} ({{ style.rows.others }})</p>
+      }
+    </div>
+  }
+  <ng-container *bsModalFooter>
+    <button type="button" [color]="colors.secondary" (click)="open.set(false)">{{ 'common.cancel' | t }}</button>
+    <button type="button" [color]="colors.primary" [disabled]="!changed()" (click)="ok()" data-style-ok>{{ 'app.styleApply' | t }}</button>
+  </ng-container>
+</bs-modal>

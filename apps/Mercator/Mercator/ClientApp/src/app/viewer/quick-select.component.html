@@ -1,57 +1,70 @@
 <bs-modal [open]="open()" (openChange)="$event || dismissed.emit()">
   <ng-container *bsModalHeader>{{ 'app.quickSelectTitle' | t }}</ng-container>
   @if (open()) {
-    <!-- bs-modal renders at the end of <body>: the fields need their own <bs-form> for their styles. -->
+    <!-- bs-modal renders at the end of <body>: the fields need their own <bs-form> for their styles. A row per field
+         (owner, §5.54): its name beside it, above it on a phone. -->
     <bs-form data-quick-select>
-      <div class="field">
-        <label for="quick-select-type">{{ 'app.quickSelectType' | t }}</label>
-        <bs-select id="quick-select-type" [ngModel]="type()" (ngModelChange)="chooseType($event)" data-quick-select-type>
-          <option [ngValue]="null">{{ 'app.quickSelectMultiple' | t }}</option>
-          @for (name of types; track name) {
-            <option [ngValue]="name">{{ name }}</option>
-          }
-        </bs-select>
-      </div>
-      <div class="field">
-        <label for="quick-select-property">{{ 'app.quickSelectProperty' | t }}</label>
-        <bs-select id="quick-select-property" [ngModel]="property()" (ngModelChange)="chooseProperty($event)" data-quick-select-property>
-          <option [ngValue]="null">{{ 'app.quickSelectNoProperty' | t }}</option>
-          @for (p of properties(); track p.key) {
-            <option [ngValue]="p.key">{{ label(p.key) | t }}</option>
-          }
-        </bs-select>
-      </div>
-      @if (property() !== null) {
-        <div class="field">
-          <label for="quick-select-operator">{{ 'app.quickSelectOperator' | t }}</label>
-          <bs-select id="quick-select-operator" [ngModel]="operator()" (ngModelChange)="operator.set($event)" data-quick-select-operator>
-            @for (o of operators; track o.operator) {
-              <option [ngValue]="o.operator">{{ o.name | t }}</option>
-            }
-          </bs-select>
+      <bs-grid stopFullWidthAt="never">
+        <div bsRow class="field">
+          <label [xxs]="12" [sm]="4" for="quick-select-type">{{ 'app.quickSelectType' | t }}</label>
+          <div [xxs]="12" [sm]="8">
+            <bs-select id="quick-select-type" [ngModel]="type()" (ngModelChange)="chooseType($event)" data-quick-select-type>
+              <option [ngValue]="null">{{ 'app.quickSelectMultiple' | t }}</option>
+              @for (name of types; track name) {
+                <option [ngValue]="name">{{ name }}</option>
+              }
+            </bs-select>
+          </div>
         </div>
-        <div class="field">
-          <label for="quick-select-value">{{ 'app.quickSelectValue' | t }}</label>
-          <input
-            id="quick-select-value"
-            type="text"
-            autocomplete="off"
-            spellcheck="false"
-            [value]="value()"
-            (input)="value.set($any($event.target).value)"
-            (keydown.enter)="apply()"
-            data-quick-select-value
-          />
+        <div bsRow class="field">
+          <label [xxs]="12" [sm]="4" for="quick-select-property">{{ 'app.quickSelectProperty' | t }}</label>
+          <div [xxs]="12" [sm]="8">
+            <bs-select id="quick-select-property" [ngModel]="property()" (ngModelChange)="chooseProperty($event)" data-quick-select-property>
+              <option [ngValue]="null">{{ 'app.quickSelectNoProperty' | t }}</option>
+              @for (p of properties(); track p.key) {
+                <option [ngValue]="p.key">{{ label(p.key) | t }}</option>
+              }
+            </bs-select>
+          </div>
         </div>
-      }
-      <div class="field">
-        <label for="quick-select-mode">{{ 'app.quickSelectHow' | t }}</label>
-        <bs-select id="quick-select-mode" [ngModel]="mode()" (ngModelChange)="mode.set($event)" data-quick-select-mode>
-          @for (m of modes; track m.mode) {
-            <option [ngValue]="m.mode">{{ m.name | t }}</option>
-          }
-        </bs-select>
-      </div>
+        @if (property() !== null) {
+          <div bsRow class="field">
+            <label [xxs]="12" [sm]="4" for="quick-select-operator">{{ 'app.quickSelectOperator' | t }}</label>
+            <div [xxs]="12" [sm]="8">
+              <bs-select id="quick-select-operator" [ngModel]="operator()" (ngModelChange)="operator.set($event)" data-quick-select-operator>
+                @for (o of operators; track o.operator) {
+                  <option [ngValue]="o.operator">{{ o.name | t }}</option>
+                }
+              </bs-select>
+            </div>
+          </div>
+          <div bsRow class="field">
+            <label [xxs]="12" [sm]="4" for="quick-select-value">{{ 'app.quickSelectValue' | t }}</label>
+            <div [xxs]="12" [sm]="8">
+              <input
+                id="quick-select-value"
+                type="text"
+                autocomplete="off"
+                spellcheck="false"
+                [value]="value()"
+                (input)="value.set($any($event.target).value)"
+                (keydown.enter)="apply()"
+                data-quick-select-value
+              />
+            </div>
+          </div>
+        }
+        <div bsRow class="field">
+          <label [xxs]="12" [sm]="4" for="quick-select-mode">{{ 'app.quickSelectHow' | t }}</label>
+          <div [xxs]="12" [sm]="8">
+            <bs-select id="quick-select-mode" [ngModel]="mode()" (ngModelChange)="mode.set($event)" data-quick-select-mode>
+              @for (m of modes; track m.mode) {
+                <option [ngValue]="m.mode">{{ m.name | t }}</option>
+              }
+            </bs-select>
+          </div>
+        </div>
+      </bs-grid>
     </bs-form>
   }
   <ng-container *bsModalFooter>

@@ -30,12 +30,12 @@ public sealed class SparkLegalPage
 {
     private static readonly Dictionary<string, Phrases> Built = new(StringComparer.OrdinalIgnoreCase)
     {
-        ["en"] = new("[to be completed]", "the competent Belgian courts", "Version {0} · Effective {1}", "enterprise number"),
-        ["fr"] = new("[à compléter]", "les tribunaux belges compétents", "Version {0} · en vigueur depuis le {1}", "numéro d'entreprise"),
-        ["nl"] = new("[nog in te vullen]", "de bevoegde Belgische rechtbanken", "Versie {0} · van kracht sinds {1}", "ondernemingsnummer"),
+        ["en"] = new("[to be completed]", "the competent Belgian courts", "Version {0} · Effective {1}", "enterprise number", "Licence", "Project", "Full licence text"),
+        ["fr"] = new("[à compléter]", "les tribunaux belges compétents", "Version {0} · en vigueur depuis le {1}", "numéro d'entreprise", "Licence", "Projet", "Texte complet de la licence"),
+        ["nl"] = new("[nog in te vullen]", "de bevoegde Belgische rechtbanken", "Versie {0} · van kracht sinds {1}", "ondernemingsnummer", "Licentie", "Project", "Volledige licentietekst"),
     };
 
-    private sealed record Phrases(string Marker, string Court, string Version, string EnterpriseNumber);
+    private sealed record Phrases(string Marker, string Court, string Version, string EnterpriseNumber, string Licence, string Project, string FullText);
 
     private readonly StringBuilder sb = new();
     private readonly Dictionary<string, string> values = new(StringComparer.Ordinal);
@@ -129,6 +129,64 @@ public sealed class SparkLegalPage
         sb.Append("</nav>\n");
         return this;
     }
+
+    /// <summary>
+    /// A list of open-source packages: each one's name and version, its licence (an SPDX id linked to spdx.org), its project
+    /// link and copyright, and the full licence text in a <c>&lt;details&gt;</c>. Everything is encoded; no script.
+    /// </summary>
+    public SparkLegalPage Packages(IEnumerable<SparkLicensedPackage> packages)
+    {
+        sb.Append("<ul data-packages>\n");
+        foreach (var package in packages)
+        {
+            sb.Append("<li><strong>").Append(E(package.Name)).Append("</strong>");
+            if (!string.IsNullOrWhiteSpace(package.Version))
+                sb.Append(' ').Append(E(package.Version));
+            if (!string.IsNullOrWhiteSpace(package.License))
+                sb.Append(" · ").Append(E(phrases.Licence)).Append(": ").Append(LicenseLink(package.License));
+            else if (SafeUrl(package.LicenseUrl) is { } licenseUrl)
+                sb.Append(" · <a href=\"").Append(E(licenseUrl)).Append("\">").Append(E(phrases.Licence)).Append("</a>");
+            if (SafeUrl(package.ProjectUrl) is { } projectUrl)
+                sb.Append(" · <a href=\"").Append(E(projectUrl)).Append("\">").Append(E(phrases.Project)).Append("</a>");
+            if (!string.IsNullOrWhiteSpace(package.Copyright))
+                sb.Append("<br><small>").Append(E(package.Copyright)).Append("</small>");
+            if (!string.IsNullOrWhiteSpace(package.LicenseText))
+                sb.Append("\n<details><summary>").Append(E(phrases.FullText)).Append("</summary><pre style=\"white-space:pre-wrap\">")
+                  .Append(E(package.LicenseText)).Append("</pre></details>");
+            sb.Append("</li>\n");
+        }
+        sb.Append("</ul>\n");
+        return this;
+    }
+
+    /// <summary>An SPDX expression (<c>MIT</c>, <c>MIT OR Apache-2.0</c>) with each id linked to its spdx.org page.</summary>
+    private static string LicenseLink(string expression)
+    {
+        var html = new StringBuilder();
+        foreach (var token in expression.Split(' ', StringSplitOptions.RemoveEmptyEntries))
+        {
+            if (html.Length > 0)
+                html.Append(' ');
+            var id = token.Trim('(', ')');
+            var isId = id.Length > 0
+                && id.All(c => char.IsAsciiLetterOrDigit(c) || c is '.' or '-' or '+')
+                && id is not ("OR" or "AND" or "WITH");
+            if (!isId)
+            {
+                html.Append(E(token));
+                continue;
+            }
+            var start = token.IndexOf(id, StringComparison.Ordinal);
+            html.Append(E(token[..start]))
+                .Append("<a href=\"https://spdx.org/licenses/").Append(E(id.TrimEnd('+'))).Append(".html\">").Append(E(id)).Append("</a>")
+                .Append(E(token[(start + id.Length)..]));
+        }
+        return html.ToString();
+    }
+
+    /// <summary>The URL when it is an absolute http(s) one: a package's metadata is not trusted to be a link.</summary>
+    private static string? SafeUrl(string? url)
+        => Uri.TryCreate(url, UriKind.Absolute, out var uri) && uri.Scheme is "http" or "https" ? uri.AbsoluteUri : null;
 
     /// <summary>Closes the document and returns it.</summary>
     public string End() => sb.Append("</main>\n</body>\n</html>\n").ToString();

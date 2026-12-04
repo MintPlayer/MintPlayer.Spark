@@ -43,8 +43,8 @@ bs-dock-manager {
   padding: 4px;
 }
 
-// The status bar: the layouts' tabs on the left, the coordinates pushed to the right (`.coordinate-strip`'s margin), so
-// in a tray it is as wide as it may be.
+// The status bar: the coordinates pushed to the right (`.coordinate-strip`'s margin), in a tray row of its own as wide as
+// it may be (§5.54).
 .status-bar {
   gap: 0.5rem;
   padding: 0.25rem;

@@ -104,7 +104,8 @@ type-checked through its Nx build target. Tests run once, at the end of the stag
 
 ## Stage 3 — in #751, after this merges (rebase onto master, D5)
 
-Not in this pull request: #751 takes these up once it is rebased.
+Not in this pull request: #751 takes these up once it is rebased. **Rebased 2026-12-04;** the re-investigation and the
+decisions for M11 and M12 (and the ByLayer/ByBlock modes the owner added) are in `docs/mercator_PRD.md` §5.55, D70–D78.
 
 - **M11 — The Style dialog:**
   - the three style types;

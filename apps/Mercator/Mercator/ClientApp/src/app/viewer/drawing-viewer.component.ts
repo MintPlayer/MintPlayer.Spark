@@ -1,5 +1,8 @@
 import { afterNextRender, ChangeDetectionStrategy, Component, computed, DestroyRef, effect, ElementRef, inject, input, output, signal, TemplateRef, untracked, viewChild } from '@angular/core';
 import { NgTemplateOutlet } from '@angular/common';
+import { provideAttributeRenderers } from '@mintplayer/ng-spark/renderers';
+import { ColorIndexRendererComponent } from './color-index-renderer.component';
+import { TrueColorRendererComponent } from './true-color-renderer.component';
 import {
   ATLAS_SIZE,
   GpuTimer,
@@ -24,6 +27,8 @@ import {
   type FrameStats,
   type LayerState,
   type NamedView,
+  type PickedPoint,
+  type PressKind,
   type Tile,
   type ZoomWindowRectangle,
   type GlyphPixels,
@@ -38,7 +43,6 @@ import {
   BD72_GRID_FILE,
   CommandRegistry,
   coordinateRows,
-  crossesBd72,
   crsKnown,
   crsName,
   formatAngle,
@@ -77,6 +81,7 @@ import {
   primitiveDrafts,
   QUICK_SELECT_DIALOG,
   SELECTION_COMMANDS,
+  selectionModeOf,
   SelectionSet,
   selectionOfGroups,
   SNAP_GLYPHS,
@@ -93,22 +98,29 @@ import {
   type QuickSelectRequest,
   type SelectedEntity,
   type SnapKind,
+  type StyleChanges,
 } from '@mintplayer/mercator-snap';
 import { Color } from '@mintplayer/ng-bootstrap';
 import { BsAlertComponent } from '@mintplayer/ng-bootstrap/alert';
 import { BsButtonTypeDirective } from '@mintplayer/ng-bootstrap/button-type';
 import { BsCardBodyComponent, BsCardComponent } from '@mintplayer/ng-bootstrap/card';
 import { BsDropdownDirective, BsDropdownItemComponent, BsDropdownMenuComponent } from '@mintplayer/ng-bootstrap/dropdown';
-import { BsTabControlComponent, BsTabPageComponent, BsTabPageHeaderDirective } from '@mintplayer/ng-bootstrap/tab-control';
+import { BsNavComponent, BsNavItemComponent, BsNavLinkDirective } from '@mintplayer/ng-bootstrap/nav';
+import { BsContextMenuDirective } from '@mintplayer/ng-bootstrap/context-menu';
 import { SparkSessionNotifications } from '@mintplayer/ng-spark/client-operations';
 import { SparkFileTaskCancelled, SparkFileTaskDialogService, SparkUploadSessionsService } from '@mintplayer/ng-spark/files';
 import { SparkIconComponent } from '@mintplayer/ng-spark/icon';
-import { NotificationKind } from '@mintplayer/ng-spark/models';
-import { TranslateKeyPipe } from '@mintplayer/ng-spark/pipes';
+import { SPARK_AUTH_STATE } from '@mintplayer/ng-spark';
+import { SparkClientCustomActions } from '@mintplayer/ng-spark/client-objects';
+import { NotificationKind, type CustomActionDefinition } from '@mintplayer/ng-spark/models';
+import { ResolveTranslationPipe, TranslateKeyPipe } from '@mintplayer/ng-spark/pipes';
+import { shapeActions, type StyleCopyContext } from './shape-object';
 import { SparkLanguageService } from '@mintplayer/ng-spark/services';
 import { DrawingImportService } from '../import/drawing-import.service';
+import { menuHeight } from '../menu-height';
 import { openReportDialog } from '../import/report-file';
-import { CommandLineComponent, typesItself } from './command-line.component';
+import { CommandHelpComponent } from './command-help.component';
+import { CommandLineComponent, typesItself, type CommandSuggestion } from './command-line.component';
 import { CommandPaletteComponent, type PaletteEntry } from './command-palette.component';
 import { HttpClient } from '@angular/common/http';
 import { firstValueFrom } from 'rxjs';
@@ -121,6 +133,7 @@ import { LayersPanelComponent, type LayerChange } from './layers-panel.component
 import { PropertiesPanelComponent } from './properties-panel.component';
 import { QuickSelectComponent } from './quick-select.component';
 import { SnapshotsDialogComponent } from './snapshots-dialog.component';
+import { StyleDialogComponent, type StyleDialogData } from './style-dialog.component';
 import type { EditHistoryState, GripPoint, OpenedLayout, ViewBatchStats, ViewOpenStats, ViewRequest, ViewResponse } from './view.protocol';
 
 /** A layout's edit layer's tile set (§5.33), by its block record's handle. */
@@ -172,8 +185,14 @@ const MAX_PIXEL = 2 ** 32;
 /** What the tool windows' Zoom in and Zoom out do to the scale (§5.50). */
 const ZOOM_STEP = 2;
 
-/** How far from a grip's centre, in CSS pixels, a click or the cursor still takes it (§5.38). */
+/** How far from a grip's centre, in CSS pixels, a click or the cursor still takes it (§5.38); a node's too (§5.53). */
 const GRIP_HIT = 7;
+
+/**
+ * Past this many nodes in view, none is drawn and none is grabbed (§5.53): at that density a dot covers no single node.
+ * Zooming in brings them back.
+ */
+const NODE_MARK_LIMIT = 2000;
 
 /** The lines the command line keeps. */
 const COMMAND_LINES = 50;
@@ -342,9 +361,11 @@ function addStats(sum: FrameStats, stats: FrameStats): void {
     BsDropdownDirective,
     BsDropdownItemComponent,
     BsDropdownMenuComponent,
-    BsTabControlComponent,
-    BsTabPageComponent,
-    BsTabPageHeaderDirective,
+    BsContextMenuDirective,
+    BsNavComponent,
+    BsNavItemComponent,
+    BsNavLinkDirective,
+    CommandHelpComponent,
     CommandLineComponent,
     CommandPaletteComponent,
     DraftingTogglesComponent,
@@ -356,12 +377,28 @@ function addStats(sum: FrameStats, stats: FrameStats): void {
     QuickSelectComponent,
     SnapshotsDialogComponent,
     SparkIconComponent,
+    StyleDialogComponent,
+    ResolveTranslationPipe,
     TranslateKeyPipe,
   ],
   templateUrl: './drawing-viewer.component.html',
   styleUrl: './drawing-viewer.component.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  providers: [DrawingEditSession],
+  providers: [
+    DrawingEditSession,
+    // The colour's renderers (#753 D14) for the properties sidebar and the Style dialog alike (§5.55, D77), here and
+    // not in provideSpark: they and the colour picker stay in the editor's chunk.
+    provideAttributeRenderers([
+      {
+        name: 'mercatorColorIndex',
+        editComponent: ColorIndexRendererComponent,
+      },
+      {
+        name: 'mercatorTrueColor',
+        editComponent: TrueColorRendererComponent,
+      },
+    ]),
+  ],
   host: { '[class.bars-outside]': 'barsOutside()' },
 })
 export class DrawingViewerComponent {
@@ -373,7 +410,11 @@ export class DrawingViewerComponent {
   readonly barsOutside = input(false);
   /** The bar over the drawing: its name, its saves and the drawing's buttons and menus. */
   readonly topBar = viewChild<TemplateRef<unknown>>('topBar');
-  /** The bar under it: the layouts' tabs, the drafting aids and the coordinates. */
+  /** The layouts, as pills (§5.54): a toolbar of the editor's dock. */
+  readonly layoutsBar = viewChild<TemplateRef<unknown>>('layoutsBar');
+  /** The drafting aids (§5.54): a toolbar of the editor's dock. */
+  readonly aidsBar = viewChild<TemplateRef<unknown>>('aidsBar');
+  /** The status bar under the drawing: the CRS and the coordinates (§5.54). */
   readonly statusBar = viewChild<TemplateRef<unknown>>('statusBar');
   /** Whether the worker keeps what it fetches (§5.17); the lab turns it off for a cold open. */
   readonly cache = input(true);
@@ -448,8 +489,10 @@ export class DrawingViewerComponent {
   protected readonly linkedByDefault = signal(true);
   protected readonly linkMode = computed(() => this.storedLink() ?? this.linkedByDefault());
   private readonly http = inject(HttpClient);
-  /** The linked vertices the overlay marks (§5.42), asked of the worker while a command or grips are active. */
+  /** The linked vertices the overlay marks (§5.42), asked of the worker while they are wanted (`linkMarksWanted`). */
   private linkMarks: Vec2[] = [];
+  /** Those the last frame drew, in view and no more than `NODE_MARK_LIMIT`: what a press grabs (§5.53). */
+  private nodeDots: Vec2[] = [];
   private linkMarkSeq = 0;
   /** The cells the marks were asked for: another set asks again. */
   private linkMarkKey = '';
@@ -467,6 +510,16 @@ export class DrawingViewerComponent {
   private acquireTimer: ReturnType<typeof setTimeout> | undefined;
   /** Whether a pick of a group's member selects the whole group (Ctrl+Shift+A, PICKSTYLE 1, §5.41). */
   readonly groupSelection = signal(true);
+  /** The pointer's tool the user chose (§5.53): Select or Pan, armed while no other tool runs. */
+  private readonly pointerTool = signal<'select' | 'pan'>('select');
+  /** The touch toggles (§5.53): a tap and a rectangle add, or take out, as Shift and the Remove toggle; null: they replace. */
+  protected readonly touchSelect = signal<'add' | 'remove' | null>(null);
+  /** The toolbar's menus scroll past the viewport's height (§5.53). */
+  protected readonly menuHeight = menuHeight();
+  /** Where a mouse's window started (§5.53), in the drawing, while it is dragged; null otherwise. */
+  private dragFrom: Vec2 | null = null;
+  /** Whether a press grabbed a grip or a node and its move runs (§5.53). */
+  private grabbing = false;
   /** Whether anything is hidden or isolated (§5.41): the toolbar then offers to show it all again. */
   readonly hiding = signal(false);
   /** The drawing's groups, as the worker states them (§5.41). */
@@ -487,6 +540,33 @@ export class DrawingViewerComponent {
   protected readonly propertySelected = signal(0);
   protected readonly propertyLayers = signal<readonly string[]>([]);
   protected readonly propertyLinetypes = signal<readonly string[]>([]);
+  /** The Style dialog (§5.54): what the worker last answered for the entities it was opened for, or null before that. */
+  protected readonly styleDialog = signal<StyleDialogData | null>(null);
+  /** Whether the Style dialog shows: it stays mounted, so its modal animates in and out. */
+  protected readonly styleOpen = signal(false);
+  /** The entities the Style dialog was opened for: OK changes them. */
+  private styleEntities: SelectedEntity[] = [];
+  /**
+   * A style copied with Ctrl+Shift+double click or the shape's menu (§5.54): its changes and the type it came from. It
+   * lives as long as the page, as a clipboard does, and Ctrl+double click pastes it.
+   */
+  protected readonly copiedStyle = signal<{ readonly name: string; readonly changes: readonly PropertyChange[] } | null>(null);
+  /** The shape the menu was opened on: what Copy style copies (§5.54). */
+  private menuEntity: SelectedEntity | null = null;
+  private readonly clientCustomActions = inject(SparkClientCustomActions);
+  private readonly authState = inject(SPARK_AUTH_STATE, { optional: true });
+  /**
+   * The shape menu's client custom actions this caller may run, Copy style and Paste style (§5.55, D75): asked when the
+   * viewer opens and again when the caller signs in or out. While it loads or fails, the menu has its own items only.
+   */
+  protected readonly shapeMenuActions = signal<readonly CustomActionDefinition[]>([]);
+  private shapeMenuActionsSeq = 0;
+  /** The last press's pointer: a finger's long press opens no browser menu (§5.54). */
+  private lastPointerType = '';
+  /** When Shift+F10 or the menu key last opened the menu: the browser's `contextmenu` after it is not a second one. */
+  private menuKeyAt = -Infinity;
+  /** While the viewer itself dispatches the menu's `contextmenu`, for a finger's hold. */
+  private menuDispatching = false;
   /** The form the running command shows (QSELECT, §5.38), by its name, or null. */
   protected readonly dialog = signal<string | null>(null);
   protected readonly quickSelectDialog = QUICK_SELECT_DIALOG;
@@ -499,6 +579,8 @@ export class DrawingViewerComponent {
   /** The answers wanted: the newest grips and rows, and the quick selects waiting. */
   private gripSeq = 0;
   private propertySeq = 0;
+  private styleSeq = 0;
+  private copySeq = 0;
   private quickSeq = 0;
   private readonly quickSelects = new Map<number, (found: SelectedEntity[]) => void>();
   private layerSeq = 0;
@@ -518,10 +600,39 @@ export class DrawingViewerComponent {
       active: this.drafting() ?? measuring ?? (this.windowArmed() ? 'zoomWindow' : null),
     };
   });
+  /**
+   * The pointer's tool that is armed (§5.53): none while another tool runs; Pan in a tab that only looks, or when the
+   * user chose it; Select otherwise.
+   */
+  protected readonly pointerArmed = computed<'select' | 'pan' | null>(() => {
+    const state = this.toolState();
+    if (state.active !== null) return null;
+    return state.editing && this.pointerTool() === 'select' ? 'select' : 'pan';
+  });
   /** Whether the page holds the snaps of every cell the last frame drew as vectors: what a click selects from (§5.37). */
   protected readonly snapsReady = signal(false);
   /** The command line (§5.34): its prompt, translated with its options, and its lines. */
   protected readonly commandPrompt = signal<string | null>(null);
+  /** The running command's options as the strip suggests them (§5.54): typed by their aliases. */
+  protected readonly commandOptions = signal<readonly CommandSuggestion[]>([]);
+  /** Whether the user opened the strip, with the toolbar's button or by typing: it stays when a command ends (§5.54). */
+  protected readonly commandOpened = signal(false);
+  /**
+   * Whether the strip shows (§5.54): hidden by default; shown while the user wants it and while a command prompts. The
+   * lab, which has no toolbar to show it from, always shows it.
+   */
+  protected readonly commandShown = computed(() => !this.barsOutside() || this.commandOpened() || this.commandPrompt() !== null);
+  /** Counts the toolbar button's requests for the field's focus. */
+  protected readonly commandFocus = signal(0);
+  /** The strip's help (§5.54), behind its (i). */
+  protected readonly commandHelpOpen = signal(false);
+  /** The strip's suggestions while no command runs: the registry's search, as the palette's, the best 8. */
+  protected readonly suggestCommands = (text: string): CommandSuggestion[] =>
+    this.registry.search(text, (command) => this.commandName(command), 8).map((command) => ({
+      value: command.id,
+      label: this.commandName(command),
+      hint: command.aliases[0] ?? '',
+    }));
   /** Whether the prompt takes a typed point or value, in which a space may belong (§5.34): Space is no Enter then. */
   protected readonly typingValue = signal(false);
   readonly commandLines = signal<readonly string[]>([]);
@@ -558,6 +669,8 @@ export class DrawingViewerComponent {
   private readonly uploadSessions = inject(SparkUploadSessionsService);
   private readonly notifications = inject(SparkSessionNotifications);
   private readonly lang = inject(SparkLanguageService);
+  /** The viewer's element: the shape menu's right clicks are decided on it first (§5.54). */
+  private readonly host: HTMLElement = inject(ElementRef).nativeElement;
   private readonly imports = inject(DrawingImportService);
 
   /**
@@ -623,18 +736,8 @@ export class DrawingViewerComponent {
     // A frame redraws without the cursor moving: the same numbers change nothing.
     equal: (a, b) => JSON.stringify(a) === JSON.stringify(b),
   });
-  /** NGI's grid (D20): loaded on first use, from the app's `/grids/`. */
+  /** NGI's grid (D20): loaded on first use, from the app's `/grids/`. Its credit is on /licenses (§5.54). */
   readonly grid = signal<'none' | 'loading' | 'loaded' | 'failed'>('none');
-  /**
-   * Whether the strip shows NGI's grid's numbers, so its credit (CC BY 4.0). Its place is kept from when the second CRS
-   * needs the grid (`gridNeeded`), before the grid loads on the cursor's first move: the status bar keeps its rows
-   * (§5.51).
-   */
-  protected readonly gridNeeded = computed(() => {
-    const second = this.secondCrs();
-    return !this.inPaper() && second !== null && crossesBd72(this.crs(), second);
-  });
-  protected readonly gridCredited = computed(() => this.gridNeeded() && this.grid() === 'loaded');
   /** The cursor over the canvas for the readout, in CSS pixels. */
   private coordinateCss: [number, number] | null = null;
   private coordinateHandle = 0;
@@ -706,6 +809,11 @@ export class DrawingViewerComponent {
     const destroyRef = inject(DestroyRef);
     this.selection.changed = () => this.selectionChanged();
     this.applyGroupSelection();
+    // The shape menu's client custom actions (§5.55, D75), for this caller: asked again after a sign-in or sign-out.
+    effect(() => {
+      this.authState?.();
+      untracked(() => void this.loadShapeMenuActions());
+    });
     // The panel opened (§5.38): it asks for the rows of what is selected.
     effect(() => {
       if (this.propertiesOpen()) untracked(() => this.refreshSelectionData());
@@ -886,6 +994,113 @@ export class DrawingViewerComponent {
     return cells;
   }
 
+  /** The top bar's Select and Pan (§5.53): a tool that runs ends, and the pointer's tool is armed. */
+  protected choosePointer(tool: 'select' | 'pan'): void {
+    this.cancelWindow?.();
+    if (this.tool !== undefined) this.endMeasure();
+    this.pointerTool.set(tool);
+    this.scheduleMeasure();
+  }
+
+  /** The touch toggles (§5.53): Add or Remove on, or off again; one at a time. */
+  protected toggleTouchSelect(mode: 'add' | 'remove'): void {
+    this.touchSelect.update((on) => (on === mode ? null : mode));
+  }
+
+  /**
+   * What a press does past its slop (§5.53). A finger's drag always pans: its rectangle is two taps. A mouse's draws a
+   * window at a command's "Select objects" and with Select, where on a grip or a node it moves that instead. With Pan,
+   * or another tool, it pans.
+   */
+  private pressKind(point: PickedPoint): PressKind {
+    if (point.touch === true) return 'pan';
+    const tool = this.tool;
+    if (tool instanceof CommandSession) return tool.request?.kind === 'select' && tool.request.single !== true ? 'window' : 'pan';
+    if (tool !== undefined || this.pointerArmed() !== 'select') return 'pan';
+    const renderer = this.renderer;
+    const onGrip = renderer !== undefined && this.gripAt(point.css, renderer.getView(), this.canvas().nativeElement) !== null;
+    return onGrip || this.nodeAt(point.css) !== null ? 'grab' : 'window';
+  }
+
+  /** A mouse's window (§5.53): drawn as it is dragged; on release, a command's prompt or the selection takes what it holds. */
+  private windowDrag(from: PickedPoint, to: PickedPoint | null, done: boolean): void {
+    if (!done && to !== null) {
+      this.dragFrom = from.world;
+      this.hoverCss = to.css;
+      this.scheduleMeasure();
+      return;
+    }
+    this.dragFrom = null;
+    if (to !== null) {
+      const tool = this.tool;
+      const context = this.measureContext();
+      if (tool instanceof CommandSession) {
+        const mode = selectionModeOf(to, this.touchSelect(), 'add');
+        tool.drag(from.world, to.world, context, mode === 'replace' ? 'add' : mode);
+      } else if (this.pointerArmed() === 'select') {
+        this.selection.drag(from.world, to.world, context, selectionModeOf(to, this.touchSelect()));
+      }
+    }
+    this.updateMeasure();
+  }
+
+  /**
+   * A mouse's grab (§5.53): a grip or a node pressed and dragged. Its hot-grip move starts as the press leaves its slop,
+   * the cursor drives its preview, and the release gives its point as a click would: with object snaps, and with Alt
+   * the vertex alone. A cancelled grab ends the move.
+   */
+  private grabDrag(from: PickedPoint, to: PickedPoint | null, done: boolean): void {
+    if (!this.grabbing) {
+      if (done || to === null) return;
+      this.grabbing = this.startGrab(from.css);
+      if (!this.grabbing) return;
+    }
+    if (to === null) {
+      this.grabbing = false;
+      this.endMeasure();
+      return;
+    }
+    this.hoverCss = to.css;
+    if (!done) {
+      this.scheduleMeasure();
+      return;
+    }
+    this.grabbing = false;
+    this.pick(to.world, { alt: to.alt });
+  }
+
+  /**
+   * Starts moving what is under a point (§5.53): a selected entity's grip, as a click on it does (§5.38); or else a node,
+   * through a hot grip of an entity it joins, so every shape through the node follows (`moveSharedNodes`, §5.42).
+   * False when neither is there.
+   */
+  private startGrab(css: readonly [number, number]): boolean {
+    this.hoverCss = [css[0], css[1]];
+    if (this.gripClick(false)) return true;
+    const node = this.nodeAt(css);
+    if (node === null) return false;
+    const context = this.measureContext();
+    const entity = context.snaps.pickEntity(node, context.radius, context.drawn, context.hidden, context.edits);
+    if (entity === null) return false;
+    this.startDrafting('grip', gripCommand([{ entity, at: node }], [entity]));
+    return true;
+  }
+
+  /** The node under a point in CSS pixels (§5.53), among those the overlay drew; null when none is, or in free mode. */
+  private nodeAt(css: readonly [number, number]): Vec2 | null {
+    const renderer = this.renderer;
+    if (!renderer || !this.linkMode()) return null;
+    const view = renderer.getView();
+    const canvas = this.canvas().nativeElement;
+    let best: { node: Vec2; d: number } | null = null;
+    for (const node of this.nodeDots) {
+      const at = cssAt(view, canvas, node);
+      const d = Math.max(Math.abs(at[0] - css[0]), Math.abs(at[1] - css[1]));
+      if (d <= GRIP_HIT && (best === null || d < best.d)) best = { node, d };
+    }
+    return best?.node ?? null;
+  }
+
   /** Group selection on or off (Ctrl+Shift+A): a pick takes the whole group of the member it picks (§5.41). */
   toggleGroupSelection(on?: boolean): void {
     this.groupSelection.set(on ?? !this.groupSelection());
@@ -940,12 +1155,20 @@ export class DrawingViewerComponent {
   }
 
   /**
-   * Asks the worker for the linked vertices the overlay marks (§5.42), while a command runs or grips are shown; with
-   * neither, the marks go. Asked again when a command ends, an edit lands or the cells drawn as vectors change.
+   * Whether the overlay marks the linked vertices (§5.42), in a tab that edits: while a command runs or grips are shown,
+   * and always in linked mode, where the nodes are what a drawing is built from (§5.53).
+   */
+  private linkMarksWanted(): boolean {
+    return this.editSession.editing && (this.tool !== undefined || this.selection.size > 0 || this.linkMode());
+  }
+
+  /**
+   * Asks the worker for the linked vertices the overlay marks, while they are wanted; otherwise the marks go. Asked
+   * again when a command ends, an edit lands, the cells drawn as vectors change, or linked mode or the lease does.
    */
   private refreshLinkMarks(): void {
     const layout = (this.paper ?? this.model)?.layout;
-    const wanted = this.worker !== undefined && layout !== undefined && this.editSession.editing && (this.tool !== undefined || this.selection.size > 0);
+    const wanted = this.worker !== undefined && layout !== undefined && this.linkMarksWanted();
     this.linkMarkKey = wanted ? this.measuredCells.join(',') : '';
     if (!wanted || layout === undefined) {
       this.linkMarkSeq++;
@@ -967,6 +1190,204 @@ export class DrawingViewerComponent {
   protected editProperty(change: PropertyChange): void {
     const entities = this.selection.entities();
     if (entities.length > 0) this.modify('properties', entities, { kind: 'properties', changes: [change] });
+  }
+
+  /**
+   * The shape under a point of the page (§5.54), as a click picks it (§5.37): among the cells drawn as vectors and the edit
+   * layer, not on a hidden layer. Null over nothing, or before the snaps are in.
+   */
+  private shapeAt(clientX: number, clientY: number): SelectedEntity | null {
+    const renderer = this.renderer;
+    if (!renderer || !this.snapsReady()) return null;
+    const canvas = this.canvas().nativeElement;
+    const rect = canvas.getBoundingClientRect();
+    const world = worldAt(renderer.getView(), canvas, [clientX - rect.left, clientY - rect.top]);
+    const context = this.measureContext();
+    return context.snaps.pickEntity(world, context.radius, context.drawn, context.hidden, context.edits);
+  }
+
+  /**
+   * Before the shape's menu sees a right click (§5.54), in the capture phase: Shift during a prompt keeps the one-off snap
+   * menu (§5.39); during a command, in a tab that only looks, or over nothing, no menu opens and neither does the
+   * browser's. On a shape the menu opens, and a shape not yet selected becomes the selection, as in a CAD program.
+   */
+  private shapeMenuGate(e: MouseEvent): void {
+    if (e.target !== this.canvas().nativeElement || this.menuDispatching) return;
+    const tool = this.tool;
+    const stop = () => {
+      e.preventDefault();
+      e.stopPropagation();
+    };
+    if (e.shiftKey && tool instanceof CommandSession && tool.request !== null) {
+      stop();
+      const rect = this.canvas().nativeElement.getBoundingClientRect();
+      this.snapMenu.set({ x: e.clientX - rect.left, y: e.clientY - rect.top });
+      return;
+    }
+    // A finger's hold is the gestures' (`held`), never the browser's long press; and Shift+F10 or the menu key opened the
+    // menu already, at its keydown (`shapeMenuKey`).
+    if (this.lastPointerType === 'touch' || performance.now() - this.menuKeyAt < 1000) {
+      stop();
+      return;
+    }
+    const shape = this.shapeMenuWanted() ? this.shapeAt(e.clientX, e.clientY) : null;
+    if (shape === null) {
+      stop();
+      return;
+    }
+    this.menuOn(shape);
+  }
+
+  /** Whether a shape's menu may open (§5.54): in a tab that edits, with no command running. */
+  private shapeMenuWanted(): boolean {
+    return this.tool === undefined && this.editSession.editing;
+  }
+
+  /** The shape the menu opens on: Copy style copies it, and it becomes the selection unless it is in it already. */
+  private menuOn(shape: SelectedEntity): void {
+    this.menuEntity = shape;
+    if (!this.selection.handles.has(shape.handle)) {
+      this.selection.apply([shape], 'replace');
+      this.updateMeasure();
+    }
+  }
+
+  /**
+   * Shift+F10 or the menu key on the focused drawing (§5.54): the menu opens for the selection, at the drawing's bottom
+   * centre, and Copy style copies its first shape. With nothing selected, or a command running, nothing opens.
+   */
+  private shapeMenuKey(e: KeyboardEvent): void {
+    if (e.target !== this.canvas().nativeElement) return;
+    if (e.key !== 'ContextMenu' && !(e.key === 'F10' && e.shiftKey)) return;
+    const first = this.selection.entities()[0];
+    if (!this.shapeMenuWanted() || first === undefined) {
+      e.preventDefault();
+      e.stopPropagation();
+      return;
+    }
+    this.menuKeyAt = performance.now();
+    this.menuEntity = first;
+  }
+
+  /**
+   * A finger held still on a shape, with Select armed and no command running (§5.54): the shape's menu opens where the
+   * finger is, through the `contextmenu` the menu listens for. True when it opened; otherwise the finger aims (§5.29).
+   */
+  private shapeMenuHeld(css: readonly [number, number]): boolean {
+    if (!this.shapeMenuWanted() || this.pointerArmed() !== 'select') return false;
+    const canvas = this.canvas().nativeElement;
+    const rect = canvas.getBoundingClientRect();
+    const clientX = rect.left + css[0];
+    const clientY = rect.top + css[1];
+    const shape = this.shapeAt(clientX, clientY);
+    if (shape === null) return false;
+    this.menuOn(shape);
+    this.menuDispatching = true;
+    try {
+      canvas.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX, clientY, button: 2 }));
+    } finally {
+      this.menuDispatching = false;
+    }
+    return true;
+  }
+
+  /**
+   * The shape's menu (§5.54): Style… and the properties panel are the viewer's own; the others are `MercatorShape`'s
+   * client custom actions this caller may run (§5.55, D75), Copy style on the shape the menu is on and Paste style on the
+   * selection.
+   */
+  protected shapeMenuChosen(item: unknown): void {
+    switch (item) {
+      case 'style':
+        this.openStyle();
+        return;
+      case 'properties':
+        this.propertiesOpen.set(true);
+        this.refreshSelectionData();
+        return;
+      default:
+        if (typeof item === 'string' && this.menuEntity !== null) void this.runShapeAction(item, this.menuEntity, this.selection.entities());
+    }
+  }
+
+  /** The shortcut a shape menu action has, shown beside it. */
+  protected shapeActionAlias(name: string): string {
+    return name === 'CopyStyle' ? 'Ctrl+Shift+2×' : name === 'PasteStyle' ? 'Ctrl+2×' : '';
+  }
+
+  /** Whether a shape menu action can run now: Paste style once a style was copied. */
+  protected shapeActionEnabled(name: string): boolean {
+    return name !== 'PasteStyle' || this.copiedStyle() !== null;
+  }
+
+  private async loadShapeMenuActions(): Promise<void> {
+    const seq = ++this.shapeMenuActionsSeq;
+    let listed: readonly CustomActionDefinition[] = [];
+    try {
+      listed = await this.clientCustomActions.list('MercatorShape', shapeActions);
+    } catch (error) {
+      console.error('[mercator] the shape menu\'s actions could not be listed.', error);
+    }
+    if (seq === this.shapeMenuActionsSeq) this.shapeMenuActions.set(listed);
+  }
+
+  /**
+   * Runs a `MercatorShape` client custom action (§5.55, D75), from the menu or a gesture: Copy style copies `shape`'s,
+   * Paste style pastes onto `targets`. It runs only when the server lists it for this caller (Spark's rule).
+   */
+  private async runShapeAction(name: string, shape: SelectedEntity, targets: readonly SelectedEntity[]): Promise<void> {
+    const context: StyleCopyContext = {
+      copy: () => this.copyStyle(shape),
+      paste: () => this.pasteStyle(targets),
+    };
+    await this.clientCustomActions.run('MercatorShape', name, { actions: shapeActions, context });
+  }
+
+  /** Opens the Style dialog for the selection (§5.54): the worker answers its rows by kind. */
+  openStyle(): void {
+    const entities = this.selection.entities();
+    if (entities.length === 0 || !this.editSession.editing) return;
+    this.styleEntities = entities;
+    this.send({ type: 'style', seq: ++this.styleSeq, entities });
+  }
+
+  /** The Style dialog's OK (§5.54): one command for the entities it was opened for, each taking its own kind's changes. */
+  protected applyStyle(changes: StyleChanges): void {
+    if (Object.values(changes).some((list) => list !== undefined && list.length > 0)) {
+      this.modify('style', this.styleEntities, { kind: 'style', changes });
+    }
+  }
+
+  /** Copies a shape's style (§5.54): the worker answers it, and the command line says so. */
+  private copyStyle(entity: SelectedEntity): void {
+    this.send({ type: 'styleOf', seq: ++this.copySeq, entity });
+  }
+
+  /**
+   * Pastes the copied style (§5.54), as MATCHPROP does (§5.38): what a shape has no use for (a line's linetype on a point)
+   * is left out, and a shape that takes none of it is named on the command line.
+   */
+  private pasteStyle(entities: readonly SelectedEntity[]): void {
+    const copied = this.copiedStyle();
+    if (copied === null) {
+      this.log(this.lang.t('app.styleNothingCopied'));
+      return;
+    }
+    if (entities.length > 0) this.modify('pasteStyle', entities, { kind: 'properties', changes: copied.changes });
+  }
+
+  /**
+   * A double click with Ctrl (§5.54): with Shift, it copies the style of the shape under it; without, it pastes the copied
+   * style onto that shape. Only with no command running: a command's double click is two points.
+   */
+  private styleClick(e: MouseEvent): void {
+    if (this.tool !== undefined) return;
+    const shape = this.shapeAt(e.clientX, e.clientY);
+    if (shape === null) return;
+    // The menu's actions by name (§5.55, D75): Copy style and Paste style.
+    if (e.shiftKey) void this.runShapeAction('CopyStyle', shape, [shape]);
+    else if (this.editSession.editing) void this.runShapeAction('PasteStyle', shape, [shape]);
+    else this.log(this.lang.t('app.editElsewhere'));
   }
 
   /**
@@ -1120,6 +1541,7 @@ export class DrawingViewerComponent {
     }
     this.drafting.set(null);
     this.commandPrompt.set(null);
+    this.commandOptions.set([]);
     this.refreshLinkMarks();
     // The drafting aids' state ends with the command (§5.39).
     this.acquisition.clear();
@@ -1199,6 +1621,28 @@ export class DrawingViewerComponent {
   }
 
   /**
+   * The toolbar's button for the command strip (§5.54): it shows the strip and focuses its field, or hides a strip the
+   * user opened. A strip shown only because a command prompts is opened, so it stays when the command ends.
+   */
+  toggleCommandLine(): void {
+    if (this.commandOpened()) {
+      this.commandOpened.set(false);
+      return;
+    }
+    this.commandOpened.set(true);
+    this.commandFocus.update((n) => n + 1);
+  }
+
+  /**
+   * A click outside the strip, or Escape in its empty field, with no command running (§5.54). Not while its help is
+   * open: the help's own clicks are outside the strip, and the strip it explains stays.
+   */
+  protected hideCommandLine(): void {
+    if (this.commandHelpOpen()) return;
+    this.commandOpened.set(false);
+  }
+
+  /**
    * A line from the command line (§5.34): while a drafting command awaits, a point or an option for it; otherwise a
    * command's id or alias, and an empty line runs the last command again.
    */
@@ -1274,6 +1718,9 @@ export class DrawingViewerComponent {
     const request = session.request;
     if (request === null) return;
     this.commandPrompt.set(this.promptOf(request));
+    this.commandOptions.set(
+      (request.options ?? []).map((option) => ({ value: option.alias, label: this.lang.t(keyOf('option', option.key)), hint: option.alias })),
+    );
     // A point, a distance or an angle may be typed with spaces ("N 45 E"); a count, a choice or an object may not.
     // A hot grip's prompts take Space as Enter, which cycles its modes (§5.38). A form is shown, not typed at (QSELECT).
     this.typingValue.set((request.kind === 'point' || request.kind === 'distance' || request.kind === 'angle') && this.drafting() !== 'grip');
@@ -1480,17 +1927,25 @@ export class DrawingViewerComponent {
   }
 
   /**
-   * A click: the armed tool's point; without a tool, in a tab that edits, the selection's pick or window (§5.37).
-   * Shift takes out of a selection.
+   * A click or a tap (§5.53): the armed tool's point, or what a command's "Select objects" gathers. With Select, a grip
+   * goes hot (§5.38), or the selection takes the pick: a click replaces, Shift (or the Add toggle) adds, Ctrl toggles,
+   * the Remove toggle takes out, and a click on nothing clears. A finger's tap on nothing places a rectangle's corner,
+   * which the next tap closes. Pan picks nothing.
    */
-  private pick(world: Vec2, shift: boolean, alt = false): void {
+  private pick(world: Vec2, keys: Pick<PickedPoint, 'shift' | 'ctrl' | 'alt' | 'touch'> = {}): void {
     // The click that ends a zoom window is no point.
     if (!this.renderer || this.windowArmed()) return;
     this.snapMenu.set(null);
     const tool = this.tool;
-    if (tool instanceof CommandSession) tool.pick(world, this.measureContext(), shift, alt);
-    else if (tool !== undefined) tool.pick(world, this.measureContext());
-    else if (this.editSession.editing && !this.gripClick(shift)) this.selection.click(world, this.measureContext(), shift);
+    const shift = keys.shift === true;
+    const touch = keys.touch === true;
+    if (tool instanceof CommandSession) {
+      const mode = selectionModeOf(keys, this.touchSelect(), 'add');
+      tool.pick(world, this.measureContext(), { shift, alt: keys.alt === true, touch, select: mode === 'replace' ? 'add' : mode });
+    } else if (tool !== undefined) tool.pick(world, this.measureContext());
+    else if (this.pointerArmed() === 'select' && !this.gripClick(shift)) {
+      this.selection.click(world, this.measureContext(), selectionModeOf(keys, this.touchSelect()), touch);
+    }
     this.updateMeasure();
   }
 
@@ -1605,8 +2060,8 @@ export class DrawingViewerComponent {
     const wanted = this.snaps.ask(this.measuredCells);
     if (wanted.length > 0) this.send({ type: 'snaps', cells: wanted });
     this.snapsReady.set(this.measuredCells.every((cell) => this.snaps.has(cell)));
-    // The marks follow the cells drawn as vectors (§5.42).
-    if (this.linkMarkKey !== '' && this.linkMarkKey !== this.measuredCells.join(',')) this.refreshLinkMarks();
+    // The marks follow the cells drawn as vectors (§5.42), and come and go with linked mode and the lease (§5.53).
+    if (this.linkMarksWanted() ? this.linkMarkKey !== this.measuredCells.join(',') : this.linkMarkKey !== '') this.refreshLinkMarks();
     this.updateMeasure();
   }
 
@@ -1731,13 +2186,15 @@ export class DrawingViewerComponent {
 
   /**
    * The selection as the overlay draws it (§5.37): the outlines of what is selected among the cells the view draws as
-   * vectors and the edit layer, and the window a click on nothing opened, to the cursor.
+   * vectors and the edit layer, the window a mouse drags or a finger's first tap opened, to the cursor (§5.53), and the
+   * nodes.
    */
   private selectionOverlay(view: View, canvas: HTMLCanvasElement): Pick<MeasureOverlay, 'selected' | 'selectedDots' | 'linkDots' | 'grips' | 'window'> {
     const selection = this.selection;
     // A tab that lost the lease selects nothing (§5.36).
     if (!this.editSession.editing) selection.clear();
-    const corner = selection.corner;
+    // A finger's rectangle from its first tap, or a mouse's window from its press (§5.53), to the cursor.
+    const corner = selection.corner ?? this.dragFrom;
     const css = (point: readonly [number, number]) => cssAt(view, canvas, point);
     let selected: string[] = [];
     let selectedDots: [number, number][] = [];
@@ -1772,8 +2229,24 @@ export class DrawingViewerComponent {
         crossing: to[0] < from[0],
       };
     }
-    // The linked vertices (§5.42) are marked while a command runs or grips are shown: the mode is then visible.
-    const linkDots: [number, number][] = this.tool !== undefined || grips.length > 0 ? this.linkMarks.map(css) : [];
+    // The linked vertices (§5.42) are marked while a command runs or grips are shown, and always while a linked drawing
+    // is edited (§5.53): its nodes are what it is built from. Past NODE_MARK_LIMIT in view, none is.
+    let linkDots: [number, number][] = [];
+    this.nodeDots = [];
+    if (this.tool !== undefined || grips.length > 0 || (this.linkMode() && this.editSession.editing)) {
+      const [width, height] = [canvas.clientWidth, canvas.clientHeight];
+      for (const mark of this.linkMarks) {
+        const at = css(mark);
+        if (at[0] < 0 || at[1] < 0 || at[0] > width || at[1] > height) continue;
+        linkDots.push(at);
+        this.nodeDots.push(mark);
+        if (linkDots.length > NODE_MARK_LIMIT) break;
+      }
+      if (linkDots.length > NODE_MARK_LIMIT) {
+        linkDots = [];
+        this.nodeDots = [];
+      }
+    }
     return { selected, selectedDots, linkDots, grips, window };
   }
 
@@ -1792,13 +2265,19 @@ export class DrawingViewerComponent {
       pick: (point) => {
         if (!this.tool && !this.editSession.editing) return;
         this.hoverCss = point.css;
-        this.pick(point.world, point.shift === true, point.alt === true);
+        this.pick(point.world, point);
       },
+      // What a press does past its slop, and the window or the grab it makes (§5.53); the middle button always pans.
+      press: (point) => this.pressKind(point),
+      window: (from, to, done) => this.windowDrag(from, to, done),
+      grab: (from, to, done) => this.grabDrag(from, to, done),
       hover: (point) => {
         if (!this.tool && !this.editSession.editing) return;
         this.hoverCss = point?.css ?? null;
         this.scheduleMeasure();
       },
+      // A held finger on a shape with Select armed opens the shape's menu (§5.54); elsewhere it aims.
+      held: (point) => this.shapeMenuHeld(point.css),
       // A held finger (§5.29): the loupe follows it, and so do the coordinates; the frame draws the loupe.
       aim: (point) => {
         this.aimCss = point?.css ?? null;
@@ -1998,18 +2477,17 @@ export class DrawingViewerComponent {
         this.renderer = renderer;
         this.model = { layout: model, tiled: new TiledView(viewIndexOf(model.cells, model.rasters), renderer, VIEW_BUDGETS, `${model.owner}/`) };
         this.attachGestures();
-        // While a tool measures, a double click is two picks.
+        // While a tool measures, a double click is two picks. With Ctrl it copies or pastes a style (§5.54).
         const canvas = this.canvas().nativeElement;
-        canvas.addEventListener('dblclick', () => {
-          if (this.tool === undefined) this.zoomExtents();
+        canvas.addEventListener('dblclick', (e) => {
+          if (e.ctrlKey || e.metaKey) this.styleClick(e);
+          else if (this.tool === undefined) this.zoomExtents();
         });
-        // Shift + right click picks a one-off object snap for the next point (§5.39).
-        canvas.addEventListener('contextmenu', (e) => {
-          if (!e.shiftKey || !(this.tool instanceof CommandSession) || this.tool.request === null) return;
-          e.preventDefault();
-          const rect = canvas.getBoundingClientRect();
-          this.snapMenu.set({ x: e.clientX - rect.left, y: e.clientY - rect.top });
-        });
+        // A right click: the one-off snap menu with Shift during a prompt (§5.39), the shape's menu on a shape (§5.54). On
+        // the host, in the capture phase, so the menu's own listener on the canvas only sees what it should open for.
+        this.host.addEventListener('contextmenu', (e) => this.shapeMenuGate(e), { capture: true });
+        this.host.addEventListener('keydown', (e) => this.shapeMenuKey(e), { capture: true });
+        this.host.addEventListener('pointerdown', (e) => (this.lastPointerType = e.pointerType), { capture: true });
         // The coordinate readout follows the cursor (§5.25).
         canvas.addEventListener('pointermove', (e) => {
           const rect = canvas.getBoundingClientRect();
@@ -2134,6 +2612,23 @@ export class DrawingViewerComponent {
           this.propertySelected.set(message.selected);
           this.propertyLayers.set(message.layers);
           this.propertyLinetypes.set(message.linetypes);
+        }
+        return;
+      case 'style':
+        // The newest answer only, and none when a command started meanwhile (§5.54).
+        if (message.seq === this.styleSeq && this.tool === undefined) {
+          if (message.rows.point === undefined && message.rows.line === undefined && message.rows.plane === undefined) {
+            this.log(this.lang.t('app.styleNone'));
+          } else {
+            this.styleDialog.set({ rows: message.rows, layers: message.layers, linetypes: message.linetypes, pointMode: message.pointMode });
+            this.styleOpen.set(true);
+          }
+        }
+        return;
+      case 'styleOf':
+        if (message.seq === this.copySeq && message.name !== null) {
+          this.copiedStyle.set({ name: message.name, changes: message.changes });
+          this.log(`${this.lang.t('app.styleCopied')} ${message.name}`);
         }
         return;
       case 'quickSelected': {
