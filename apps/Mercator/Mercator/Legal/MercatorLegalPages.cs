@@ -46,14 +46,16 @@ public static class MercatorLegalPages
         .Link("account", "/account", T("your account page", "la page de votre compte", "je accountpagina"))
         .Link("privacy", "/privacy", T("privacy policy", "politique de confidentialité", "privacyverklaring"))
         .Link("terms", "/terms", T("terms of use", "conditions d'utilisation", "gebruiksvoorwaarden"))
-        .Link("about", "/about", T("about Mercator", "à propos de Mercator", "over Mercator"));
+        .Link("about", "/about", T("about Mercator", "à propos de Mercator", "over Mercator"))
+        .Link("licenses", "/licenses", T("open-source licences", "licences open source", "open-sourcelicenties"));
 
-    /// <summary>The way back to the app and the three pages. Not named Nav: the writer's own <c>Nav(params …)</c> would win with no items.</summary>
+    /// <summary>The way back to the app and the four pages. Not named Nav: the writer's own <c>Nav(params …)</c> would win with no items.</summary>
     private static SparkLegalPage PageLinks(this SparkLegalPage page) => page.Nav(
         T("← {app}", "← {app}", "← {app}"),
         T("{privacy}", "{privacy}", "{privacy}"),
         T("{terms}", "{terms}", "{terms}"),
-        T("{about}", "{about}", "{about}"));
+        T("{about}", "{about}", "{about}"),
+        T("{licenses}", "{licenses}", "{licenses}"));
 
     /// <summary>"Microsoft, GitHub or Google"; none reads "an external sign-in provider".</summary>
     private static string ProviderList(IReadOnlyList<string> names, string language) => names.Count switch
@@ -183,27 +185,59 @@ public static class MercatorLegalPages
 
     public static string RenderAbout(string language, SparkLegalOptions legal)
     {
-        var w = Page(language, legal)
-            .Link("cc-by", "https://creativecommons.org/licenses/by/4.0/", T("CC BY 4.0", "CC BY 4.0", "CC BY 4.0"))
-            .Link("proj-data", "https://cdn.proj.org/", T("PROJ-data", "PROJ-data", "PROJ-data"));
+        var w = Page(language, legal);
         w.Begin(T("About Mercator", "À propos de Mercator", "Over Mercator"), "Mercator", Version, EffectiveDate).PageLinks();
 
         w.P(T("Mercator is CAD for land surveyors, in the browser. It is operated by {who}; contact: {mail}.",
               "Mercator est la DAO pour géomètres, dans le navigateur. Il est exploité par {who} ; contact : {mail}.",
               "Mercator is CAD voor landmeters, in de browser. De dienst wordt uitgebaat door {who}; contact: {mail}."));
 
+        w.P(T("The data, fonts and open-source software Mercator is built on are credited on the {licenses} page.",
+              "Les données, polices et logiciels libres sur lesquels Mercator repose sont mentionnés sur la page {licenses}.",
+              "De gegevens, lettertypen en opensourcesoftware waarop Mercator gebouwd is, staan vermeld op de pagina {licenses}."));
+        return w.End();
+    }
+
+    /// <summary>
+    /// The open-source licences page (§5.54): the app's own credits (data and fonts), then the server's NuGet packages and
+    /// the browser's npm packages. A <c>null</c> list is "none came with this build" (a development build).
+    /// </summary>
+    public static string RenderLicenses(
+        string language,
+        SparkLegalOptions legal,
+        IReadOnlyList<SparkLicensedPackage>? serverPackages,
+        IReadOnlyList<SparkLicensedPackage>? browserPackages)
+    {
+        var w = Page(language, legal)
+            .Link("cc-by", "https://creativecommons.org/licenses/by/4.0/", T("CC BY 4.0", "CC BY 4.0", "CC BY 4.0"))
+            .Link("proj-data", "https://cdn.proj.org/", T("PROJ-data", "PROJ-data", "PROJ-data"));
+        w.Begin(T("Open-source licences", "Licences open source", "Open-sourcelicenties"), "Mercator", Version, EffectiveDate).PageLinks();
+
         w.H2(T("Data", "Données", "Gegevens"));
         w.P(T("Conversions between Lambert 72 and ETRS89 (and Lambert 2008) use NGI's grid be_ign_bd72lb72_etrs89lb08: © 2014-2016 Nicolas SIMON, NGI, licensed under {cc-by}, obtained unchanged from {proj-data}.",
               "Les conversions entre Lambert 72 et ETRS89 (et Lambert 2008) utilisent la grille be_ign_bd72lb72_etrs89lb08 de l'IGN : © 2014-2016 Nicolas SIMON, IGN, sous licence {cc-by}, obtenue sans modification de {proj-data}.",
               "Omzettingen tussen Lambert 72 en ETRS89 (en Lambert 2008) gebruiken het grid be_ign_bd72lb72_etrs89lb08 van het NGI: © 2014-2016 Nicolas SIMON, NGI, onder licentie {cc-by}, ongewijzigd verkregen van {proj-data}."));
 
-        w.H2(T("Open-source software", "Logiciels libres", "Opensourcesoftware"));
-        w.List(
-            T("proj4js and geotiff.js (MIT licence): coordinate systems and the grid.", "proj4js et geotiff.js (licence MIT) : systèmes de coordonnées et la grille.", "proj4js en geotiff.js (MIT-licentie): coördinatenstelsels en het grid."),
-            T("earcut and flatbush (ISC licence): filling areas and finding what lies under the cursor.", "earcut et flatbush (licence ISC) : remplissage des surfaces et recherche de ce qui se trouve sous le curseur.", "earcut en flatbush (ISC-licentie): vlakken vullen en vinden wat onder de cursor ligt."),
-            T("Bootstrap Icons (MIT licence), Angular (MIT licence) and MintPlayer.Spark.", "Bootstrap Icons (licence MIT), Angular (licence MIT) et MintPlayer.Spark.", "Bootstrap Icons (MIT-licentie), Angular (MIT-licentie) en MintPlayer.Spark."));
+        w.H2(T("Server software", "Logiciels du serveur", "Serversoftware"));
+        w.P(T("Mercator's server runs on the .NET runtime and ASP.NET Core, and on these packages.",
+              "Le serveur de Mercator repose sur le runtime .NET, ASP.NET Core et ces paquets.",
+              "De server van Mercator draait op de .NET-runtime, ASP.NET Core en deze pakketten."));
+        w.Packages(SparkLicenseList.FrameworkPackages.Concat(serverPackages ?? []));
+        if (serverPackages is null)
+            w.P(NoList);
+
+        w.H2(T("Browser software", "Logiciels du navigateur", "Browsersoftware"));
+        if (browserPackages is null)
+            w.P(NoList);
+        else
+            w.Packages(browserPackages);
         return w.End();
     }
+
+    private static readonly TranslatedString NoList = T(
+        "The list of these packages comes with a published build of Mercator.",
+        "La liste de ces paquets est fournie avec une version publiée de Mercator.",
+        "De lijst van deze pakketten komt met een gepubliceerde build van Mercator.");
 }
 
 /// <summary><c>GET /privacy</c>: the privacy policy (§5.27). Anonymous, no script.</summary>
@@ -243,7 +277,33 @@ internal sealed partial class TermsPageEndpoint : IGetEndpoint
     }
 }
 
-/// <summary><c>GET /about</c>: what Mercator is, and its credits (D20's grid licence, §5.27). Anonymous, no script.</summary>
+/// <summary>
+/// <c>GET /licenses</c>: the open-source licences (§5.54): the app's credits (D20's grid licence), the server's packages and
+/// the browser's. Anonymous, no script. The lists are read once: they change only with a deploy.
+/// </summary>
+internal sealed partial class LicensesPageEndpoint : IGetEndpoint
+{
+    public static string Path => "/licenses";
+
+    [Inject] private readonly IOptions<SparkLegalOptions> legal;
+    [Inject] private readonly IWebHostEnvironment environment;
+
+    private static readonly Lazy<IReadOnlyList<SparkLicensedPackage>?> ServerPackages = new(
+        () => SparkLicenseList.ReadServerPackages(AppContext.BaseDirectory));
+
+    private static Lazy<IReadOnlyList<SparkLicensedPackage>?>? browserPackages;
+
+    public Task<IResult> HandleAsync(HttpContext httpContext)
+    {
+        browserPackages ??= new(() => SparkLicenseList.ReadAngularPackages(
+            System.IO.Path.Combine(environment.ContentRootPath, "ClientApp", "dist", "ClientApp", "3rdpartylicenses.txt")));
+        var language = SparkLegalPage.LanguageFor(httpContext.Request, MercatorLegalPages.Languages);
+        var html = MercatorLegalPages.RenderLicenses(language, legal.Value, ServerPackages.Value, browserPackages.Value);
+        return Task.FromResult(SparkLegalPage.Result(httpContext, html));
+    }
+}
+
+/// <summary><c>GET /about</c>: what Mercator is, with a link to its credits (§5.27, §5.54). Anonymous, no script.</summary>
 internal sealed partial class AboutPageEndpoint : IGetEndpoint
 {
     public static string Path => "/about";

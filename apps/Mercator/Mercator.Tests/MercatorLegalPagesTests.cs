@@ -31,13 +31,15 @@ public partial class MercatorLegalPagesTests
             MercatorLegalPages.RenderPrivacy(language, Legal, Facts),
             MercatorLegalPages.RenderTerms(language, Legal, Facts),
             MercatorLegalPages.RenderAbout(language, Legal),
+            MercatorLegalPages.RenderLicenses(language, Legal, null, null),
         })
         {
             Placeholder().Matches(html).Select(m => m.Value).Should().BeEmpty();
             html.Should().Contain($"<html lang=\"{language}\">");
             html.Should().NotContain("data-to-be-completed");
             html.Should().NotContain("<script");
-            html.Should().Contain("<a href=\"/privacy\">").And.Contain("<a href=\"/terms\">").And.Contain("<a href=\"/about\">");
+            html.Should().Contain("<a href=\"/privacy\">").And.Contain("<a href=\"/terms\">").And.Contain("<a href=\"/about\">")
+                .And.Contain("<a href=\"/licenses\">");
         }
     }
 
@@ -50,7 +52,8 @@ public partial class MercatorLegalPagesTests
         privacy.Should().Contain("hosted by A host");
 
         MercatorLegalPages.RenderTerms("nl", Legal, Facts).Should().Contain("tot 100 tekeningen en 500 MB");
-        MercatorLegalPages.RenderAbout("fr", Legal).Should().Contain("<a href=\"https://creativecommons.org/licenses/by/4.0/\">CC BY 4.0</a>");
+        MercatorLegalPages.RenderAbout("fr", Legal).Should().NotContain("creativecommons.org");
+        MercatorLegalPages.RenderLicenses("fr", Legal, null, null).Should().Contain("<a href=\"https://creativecommons.org/licenses/by/4.0/\">CC BY 4.0</a>");
 
         // Only the providers that have a client id are named, as only they are offered.
         var configuration = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>
@@ -59,6 +62,22 @@ public partial class MercatorLegalPagesTests
             ["Spark:Auth:Providers:Google:ClientId"] = "",
         }).Build();
         MercatorLegalPages.ConfiguredSignInProviders(configuration).Should().BeEquivalentTo(["GitHub"]);
+    }
+
+    [Fact]
+    public void The_licenses_page_lists_the_framework_then_the_packages_and_says_when_a_list_is_missing()
+    {
+        var server = new[] { new SparkLicensedPackage("Some.Package", "1.2.3", "MIT", null, null, "https://example.com/p", "© Someone") };
+        var browser = new[] { new SparkLicensedPackage("earcut", null, "ISC", "Permission to use", null, null, null) };
+
+        var with = MercatorLegalPages.RenderLicenses("en", Legal, server, browser);
+        with.Should().Contain("ASP.NET Core").And.Contain("Some.Package").And.Contain("1.2.3").And.Contain("earcut");
+        with.Should().Contain("<a href=\"https://spdx.org/licenses/ISC.html\">ISC</a>");
+        with.Should().Contain("<details>");
+        with.Should().NotContain("comes with a published build");
+
+        var without = MercatorLegalPages.RenderLicenses("en", Legal, null, null);
+        without.Should().Contain("comes with a published build");
     }
 
     [Fact]
