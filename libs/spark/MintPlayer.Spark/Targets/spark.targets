@@ -234,9 +234,12 @@
 	        DependsOnTargets="SparkWritePackageLicences"
 	        BeforeTargets="ComputeResolvedFilesToPublishList"
 	        Condition="'$(_SparkLicencesApply)' == 'true'">
+		<!-- Two steps: in a target, an unqualified %(Filename) on ResolvedFileToPublish batches over the items it already
+		     holds, which gave every licence file one RelativePath (NETSDK1152 in the images' publish, #751). -->
 		<ItemGroup>
-			<ResolvedFileToPublish Include="$(OutDir)spark-licenses\**"
-			                       RelativePath="spark-licenses\%(RecursiveDir)%(Filename)%(Extension)"
+			<_SparkLicenceOutput Include="$(OutDir)spark-licenses/**" />
+			<ResolvedFileToPublish Include="@(_SparkLicenceOutput)"
+			                       RelativePath="spark-licenses/%(_SparkLicenceOutput.RecursiveDir)%(_SparkLicenceOutput.Filename)%(_SparkLicenceOutput.Extension)"
 			                       CopyToPublishDirectory="PreserveNewest" />
 		</ItemGroup>
 	</Target>

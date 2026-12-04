@@ -6522,6 +6522,10 @@ drawing already has.
   - The target runs for executables that are not test projects. `SparkPackageLicences=false` opts out.
   - It writes `spark-licenses/packages.tsv` and the licence files into the output and the publish. It is an inline
     `RoslynCodeTaskFactory` task, because `XmlPeek` cannot write one line per package.
+  - The publish step adds the files through an item of their own (`_SparkLicenceOutput`). In a target, an unqualified
+    `%(Filename)` on `ResolvedFileToPublish` batches over the items it already holds, which gave every licence file the
+    same path: the images' `dotnet publish` failed with NETSDK1152. A local `dotnet publish -c Release` now writes
+    `spark-licenses/packages.tsv` (40 packages) and `spark-licenses/files/`.
   - Mercator's `LicensesPageEndpoint` lists NGI's grid, then the server's packages, then the browser's.
   - Angular's list has no versions, so the browser's packages show a name and a licence only.
   - Links are http(s) only, and all text is encoded.
