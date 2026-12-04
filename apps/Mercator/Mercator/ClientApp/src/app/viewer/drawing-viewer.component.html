@@ -1,10 +1,31 @@
+<!-- Focusable, so Shift+F10 and the menu key open a shape's menu (§5.54). -->
 <canvas
   #canvas
+  tabindex="0"
+  [attr.aria-label]="'app.drawing' | t"
   data-viewer-canvas
   [attr.data-viewer-snaps]="snapsReady() ? 'ready' : 'waiting'"
   [class.windowing]="windowArmed()"
   [class.measuring]="measureKind() !== null || drafting() !== null"
-></canvas>
+>
+  <!-- A shape's menu (owner, §5.54): a right click on a shape, in a tab that edits and with no command running.
+       `shapeMenuGate` decides, before the menu sees the click, whether it opens. -->
+  <ng-template bsContextMenu [label]="'app.shapeMenu' | t">
+    <bs-dropdown-menu (itemSelect)="shapeMenuChosen($event.value)" data-viewer-shape-menu>
+      <bs-dropdown-item value="style" data-shape-menu="style">{{ 'app.styleDialog' | t }}</bs-dropdown-item>
+      <bs-dropdown-item value="copyStyle" data-shape-menu="copyStyle">
+        {{ 'app.styleCopy' | t }}<span class="alias">Ctrl+Shift+2×</span>
+      </bs-dropdown-item>
+      <bs-dropdown-item value="pasteStyle" [disabled]="copiedStyle() === null" data-shape-menu="pasteStyle">
+        {{ 'app.stylePaste' | t }}<span class="alias">Ctrl+2×</span>
+      </bs-dropdown-item>
+      <bs-dropdown-item value="properties" data-shape-menu="properties">{{ 'app.properties' | t }}</bs-dropdown-item>
+    </bs-dropdown-menu>
+  </ng-template>
+</canvas>
+@if (styleDialog(); as style) {
+  <app-style-dialog [data]="style" [angleUnit]="angleUnit()" (applied)="applyStyle($event)" (closed)="styleDialog.set(null)" />
+}
 @if (gridPath()) {
   <!-- The grid (§5.39): its lines, thinned by powers of ten until they are twelve pixels apart. -->
   <svg class="grid-overlay" data-viewer-grid>
@@ -218,6 +239,21 @@
           </button>
         }
       }
+      @if (barsOutside()) {
+        <!-- The command strip on demand (owner, §5.54): shown and focused, or hidden again. A command that prompts shows it
+             by itself. -->
+        <button
+          type="button"
+          class="tool"
+          [title]="'app.commandLine' | t"
+          [attr.aria-label]="'app.commandLine' | t"
+          [attr.aria-pressed]="commandShown()"
+          (click)="toggleCommandLine()"
+          data-viewer-command-toggle
+        >
+          <spark-icon name="terminal" />
+        </button>
+      }
       @if (!barsOutside()) {
         <!-- Without tool windows (the lab's viewers), the bar keeps the windows' tools; the editor's are in its windows. -->
         <button type="button" class="tool" [title]="'app.zoomExtents' | t" [attr.aria-label]="'app.zoomExtents' | t" (click)="zoomExtents()" data-viewer-extents>
@@ -429,36 +465,54 @@
   }
 </div>
 @if (state() === 'ready') {
-  <!-- The canvas's bottom edge: the layouts' tabs on the left, the coordinates on the right, wrapped above on a narrow screen.
-       The command line (§5.34) is the last item, so it wraps onto the top row. In the editor the status bar has a pane
-       of its own (§5.51), and the command line stays on the canvas. -->
+  <!-- The canvas's bottom edge: the layouts, the drafting aids and the coordinates, wrapped above on a narrow screen. In the
+       editor each of them is a toolbar of the dock (§5.54), and the command strip stays on the canvas, shown on demand. -->
   <div class="bottom-bar">
     @if (!barsOutside()) {
+      <ng-container [ngTemplateOutlet]="layoutsBar" />
+      <ng-container [ngTemplateOutlet]="aidsBar" />
       <ng-container [ngTemplateOutlet]="statusBar" />
     }
-    <app-command-line [steer]="dyn() === null" [prompt]="commandPrompt()" [lines]="commandLines()" [awaitingPoint]="commandPrompt() !== null && typingValue()" (submitted)="submitCommand($event)" />
+    <app-command-line
+      [shown]="commandShown()"
+      [steer]="dyn() === null"
+      [prompt]="commandPrompt()"
+      [options]="commandOptions()"
+      [lines]="commandLines()"
+      [awaitingPoint]="commandPrompt() !== null && typingValue()"
+      [suggest]="suggestCommands"
+      [focusRequest]="commandFocus()"
+      (submitted)="submitCommand($event)"
+      (opened)="commandOpened.set(true)"
+      (dismissed)="hideCommandLine()"
+      (help)="commandHelpOpen.set(true)"
+    />
   </div>
 }
-<ng-template #statusBar>
+<app-command-help [(open)]="commandHelpOpen" />
+<ng-template #layoutsBar>
   @if (state() === 'ready') {
-    @if (layouts().length > 1) {
-      <!-- The layouts' tabs (§5.23), at the bottom as AutoCAD has them: model space, then the paper layouts. -->
-      <bs-tab-control
-        class="layout-tabs"
-        data-bs-theme="dark"
-        tabsPosition="bottom"
-        [border]="false"
-        [activeTab]="layouts()[activeLayout()].owner"
-        (activeTabChange)="openLayout($event)"
-        data-viewer-layouts
-      >
-        @for (layout of layouts(); track layout.owner) {
-          <bs-tab-page [tabId]="layout.owner" [attr.data-layout]="layout.owner">
-            <ng-container *bsTabPageHeader>{{ layout.model ? ('app.modelSpace' | t) : layout.name }}</ng-container>
-          </bs-tab-page>
-        }
-      </bs-tab-control>
-    }
+    <!-- The layouts (§5.23), model space first: Pythagoras' drawings, as pills in a toolbar of their own (owner, §5.54). -->
+    <bs-nav class="layout-pills" variant="pills" data-bs-theme="dark" data-viewer-layouts>
+      @for (layout of layouts(); track layout.owner; let i = $index) {
+        <bs-nav-item>
+          <button
+            type="button"
+            [class.active]="i === activeLayout()"
+            [attr.aria-current]="i === activeLayout() ? 'true' : null"
+            (click)="openLayout(layout.owner)"
+            [attr.data-layout]="layout.owner"
+          >
+            {{ layout.model ? ('app.modelSpace' | t) : layout.name }}
+          </button>
+        </bs-nav-item>
+      }
+    </bs-nav>
+  }
+</ng-template>
+<ng-template #aidsBar>
+  @if (state() === 'ready') {
+    <!-- GRID, SNAP, ORTHO and the other aids (§5.39), in a toolbar of their own (owner, §5.54). -->
     <app-drafting-toggles
       [aids]="aids()"
       [angleUnit]="angleUnit()"
@@ -468,7 +522,12 @@
       (linkChange)="setLink($event)"
       (linkedByDefaultChange)="setLinkedByDefault($event)"
     />
-    <!-- The CRS and the cursor's coordinates (§5.25, D20): in the drawing's CRS, then in a second one. -->
+  }
+</ng-template>
+<ng-template #statusBar>
+  @if (state() === 'ready') {
+    <!-- The CRS and the cursor's coordinates (§5.25, D20): in the drawing's CRS, then in a second one. The grid's credit is
+         on /licenses (owner, §5.54). -->
     <div class="coordinate-strip" data-viewer-coordinates>
       @if (inPaper()) {
         <span class="crs" data-viewer-crs="paper">{{ 'app.paperSpace' | t }}</span>
@@ -516,21 +575,6 @@
           <span class="approximate exact">≈</span>
           <span class="coordinate"></span>
           <span class="coordinate"></span>
-        }
-        @if (gridNeeded()) {
-          <!-- Hidden, its place kept, until the grid has loaded (§5.51). -->
-          <a
-            class="credit"
-            [class.pending]="!gridCredited()"
-            [attr.aria-hidden]="gridCredited() ? null : 'true'"
-            [attr.tabindex]="gridCredited() ? null : -1"
-            href="/about"
-            target="_blank"
-            rel="noopener"
-            title="CC BY 4.0"
-            data-viewer-grid-credit
-            >{{ 'app.gridCredit' | t }}</a
-          >
         }
       }
     </div>

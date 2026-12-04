@@ -112,6 +112,11 @@ export interface GestureOptions {
    */
   aim?(point: PickedPoint | null): void;
   /**
+   * A finger held still, asked before it aims (§5.54): true when the hold was taken (a shape's menu opened), and then the
+   * press neither aims nor picks where it lifts. Without this callback, or on false, the hold aims.
+   */
+  held?(point: PickedPoint): boolean;
+  /**
    * What a press of the main button or of a lone finger does past its slop, asked as it goes down with its point and
    * keys (§5.53). Without this callback, every press pans. The middle button always pans, and asks nothing.
    */
@@ -135,6 +140,8 @@ interface Press {
   from: PickedPoint;
   /** A press of the main button or a finger: only it clicks. */
   main: boolean;
+  /** A hold `held` took: the press is done, and lifting it picks nothing. */
+  taken?: boolean;
 }
 
 /** The keys a pointer event had held, and whether it is a finger's, as a picked point carries them. */
@@ -233,11 +240,16 @@ export function attachViewGestures(canvas: GestureCanvas, holder: ViewHolder, ch
     if (presses.size === 1) {
       pinched = false;
       const aim = options.aim;
-      if (aim !== undefined && e.pointerType === 'touch') {
+      if ((aim !== undefined || options.held !== undefined) && e.pointerType === 'touch') {
         hold = setTimeout(() => {
           hold = undefined;
           const press = presses.get(e.pointerId);
           if (press === undefined || presses.size !== 1 || press.far) return;
+          if (options.held?.(pointAt(press.at)) === true) {
+            press.taken = true;
+            return;
+          }
+          if (aim === undefined) return;
           aiming = e.pointerId;
           aim(pointAt(press.at));
         }, HOLD_MS);
@@ -253,7 +265,8 @@ export function attachViewGestures(canvas: GestureCanvas, holder: ViewHolder, ch
   const move = (e: PointerLike): void => {
     const next = local(e);
     const press = presses.get(e.pointerId);
-    if (press !== undefined) {
+    // A hold that opened a menu moves nothing until the finger lifts.
+    if (press !== undefined && press.taken !== true) {
       press.at = next;
       if (aiming === e.pointerId) options.aim?.(pointAt(next));
       else if (presses.size === 1) {
@@ -292,7 +305,7 @@ export function attachViewGestures(canvas: GestureCanvas, holder: ViewHolder, ch
       options.pick?.(picked());
     } else if (press.far && press.kind !== 'pan') {
       (press.kind === 'window' ? options.window : options.grab)?.(press.from, picked(), true);
-    } else if (presses.size === 0 && !pinched && press.main && !press.far && !beyond(press, p)) options.pick?.(picked());
+    } else if (presses.size === 0 && !pinched && press.main && !press.far && press.taken !== true && !beyond(press, p)) options.pick?.(picked());
     regroup();
   };
   const cancel = (e: PointerLike): void => {

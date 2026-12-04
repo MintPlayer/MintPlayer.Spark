@@ -159,6 +159,25 @@ describe('the view gestures (PRD §5.24, §5.29)', () => {
     expect(g.picks).toEqual([{ css: [80, 60], world: [990, 1995], touch: true }]);
   });
 
+  it('a hold that `held` takes opens its menu instead: no aim, no pan, and no pick where the finger lifts (§5.54)', () => {
+    const helds: PickedPoint[] = [];
+    const g = attach({ held: (p) => helds.push(p) > 0 });
+    g.fire('pointerdown', 1, 60, 70, 'touch');
+    vi.advanceTimersByTime(HOLD_MS);
+    expect(helds).toEqual([{ css: [50, 50], world: [975, 2000] }]);
+    expect(g.aims).toHaveLength(0);
+    g.fire('pointermove', 1, 90, 80, 'touch');
+    expect(g.view()).toEqual({ x: 1000, y: 2000, pixel: 0.5 });
+    g.fire('pointerup', 1, 90, 80, 'touch');
+    expect(g.picks).toHaveLength(0);
+
+    // A hold it does not take aims as before.
+    const aiming = attach({ held: () => false });
+    aiming.fire('pointerdown', 1, 60, 70, 'touch');
+    vi.advanceTimersByTime(HOLD_MS);
+    expect(aiming.aims).toHaveLength(1);
+  });
+
   it('a second finger ends the aim without a pick, and pinches', () => {
     const g = attach();
     g.fire('pointerdown', 1, 60, 70, 'touch');

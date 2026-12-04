@@ -85,7 +85,10 @@ import { distance, GEOMETRY_TOLERANCE, type Vec2 } from '@mintplayer/mercator-co
 import {
   annotationKind,
   applyProperties,
+  applyStyle,
   cellChainAt,
+  styleOf,
+  styleRows,
   connectVertices,
   copyPlan,
   currentProperties,
@@ -588,7 +591,7 @@ async function modify(view: Opened, request: Extract<ViewRequest, { type: 'modif
     command = nodeCommand(view, request.name, found, change.op, said);
     // The first link of a drawing registers its application id (§5.42).
     if (command !== null && change.op.op === 'connect') command = withAppId(view, command);
-  } else if (change.kind === 'grip' || change.kind === 'properties' || change.kind === 'match') {
+  } else if (change.kind === 'grip' || change.kind === 'properties' || change.kind === 'match' || change.kind === 'style') {
     command = await changeEntities(view, request.name, found, change, refused, request.owner);
   } else {
     // A transform (M5b), or an array (M5e: one copy of the entities under each matrix, the array path's own path left
@@ -738,7 +741,7 @@ async function changeEntities(
   view: Opened,
   name: string,
   found: readonly { entity: Entity; records: [string, RecordObject][] }[],
-  change: Extract<Modification, { kind: 'grip' | 'properties' | 'match' }>,
+  change: Extract<Modification, { kind: 'grip' | 'properties' | 'match' | 'style' }>,
   refused: string[],
   owner: string,
 ): Promise<Command | null> {
@@ -772,6 +775,9 @@ async function changeEntities(
         }
       }
       if (done && copy) detachVertices(entity, null);
+    } else if (change.kind === 'style') {
+      // The Style dialog (§5.54): each entity takes its own kind's changes, in one command.
+      done = applyStyle(entity, change.changes, tables);
     } else {
       const changes = change.kind === 'properties' ? change.changes : matched;
       done = applyProperties(entity, changes, tables).length < changes.length;
@@ -832,6 +838,39 @@ async function answerProperties(view: Opened, request: Extract<ViewRequest, { ty
     selected: entities.length,
     layers: document.layers.entries().map((layer) => layer.name),
     linetypes: document.lineTypes.entries().map((lineType) => lineType.name),
+  });
+}
+
+/**
+ * The Style dialog's rows (§5.54): the selected entities by kind, each kind's style rows, and the drawing's layers and
+ * linetypes to choose from. A point's symbol is the drawing's (`$PDMODE`, §5.18): it is shown, not set (#752).
+ */
+async function answerStyle(view: Opened, request: Extract<ViewRequest, { type: 'style' }>): Promise<void> {
+  const { document } = view.builder.entities([]);
+  const loaded = new Map<string, Promise<CellRecords>>();
+  const entities: Entity[] = [];
+  for (const selected of request.entities) {
+    const found = await liveEntity(view, selected, loaded);
+    if (found !== null) entities.push(found.entity);
+  }
+  post({
+    type: 'style',
+    seq: request.seq,
+    rows: styleRows(entities),
+    layers: document.layers.entries().map((layer) => layer.name),
+    linetypes: document.lineTypes.entries().map((lineType) => lineType.name),
+    pointMode: document.header.pointDisplayMode,
+  });
+}
+
+/** What "copy style" copies from one entity (§5.54): its style as changes, with its type to name it by. */
+async function answerStyleOf(view: Opened, request: Extract<ViewRequest, { type: 'styleOf' }>): Promise<void> {
+  const found = await liveEntity(view, request.entity, new Map());
+  post({
+    type: 'styleOf',
+    seq: request.seq,
+    name: found === null ? null : found.entity.objectName(),
+    changes: found === null ? [] : styleOf(found.entity),
   });
 }
 
@@ -1768,7 +1807,14 @@ addEventListener('message', async ({ data }: MessageEvent<ViewRequest>) => {
     post({ type: 'rasters', owner, stored: [key], removed: [], error: null });
     return;
   }
-  if (data.type === 'grips' || data.type === 'properties' || data.type === 'quickSelect' || data.type === 'linkMarks') {
+  if (
+    data.type === 'grips' ||
+    data.type === 'properties' ||
+    data.type === 'quickSelect' ||
+    data.type === 'linkMarks' ||
+    data.type === 'style' ||
+    data.type === 'styleOf'
+  ) {
     if (current === null) return;
     const view = current;
     // After the edits that came before it: it answers for the entities as they stand then (§5.38).
@@ -1780,7 +1826,11 @@ addEventListener('message', async ({ data }: MessageEvent<ViewRequest>) => {
             ? answerProperties(view, data)
             : data.type === 'linkMarks'
               ? answerLinkMarks(view, data)
-              : answerQuickSelect(view, data),
+              : data.type === 'style'
+                ? answerStyle(view, data)
+                : data.type === 'styleOf'
+                  ? answerStyleOf(view, data)
+                  : answerQuickSelect(view, data),
       )
       .catch((error: unknown) => post({ type: 'failed', message: error instanceof Error ? error.message : String(error), fatal: false, throttled: false }));
     return;

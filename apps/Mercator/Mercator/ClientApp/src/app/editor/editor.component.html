@@ -43,8 +43,23 @@
           </button>
         </div>
       </div>
+    } @else if (pane === layoutsPane || pane === aidsPane) {
+      <!-- The layouts as pills, and the drafting aids: each a toolbar of its own (owner, §5.54). -->
+      <div
+        class="pane-bar"
+        data-bs-theme="dark"
+        [attr.data-bar]="pane"
+        [attr.data-orientation]="orientation"
+        [attr.data-floating]="floating ? '' : null"
+      >
+        <div class="pane-bar__content">
+          @if (pane === layoutsPane ? viewer()?.layoutsBar() : viewer()?.aidsBar(); as bar) {
+            <ng-container [ngTemplateOutlet]="bar" />
+          }
+        </div>
+      </div>
     } @else if (pane === statusPane) {
-      <!-- The status bar (owner, §5.51), as a CAD program's: the layouts' tabs, the drafting aids and the coordinates. -->
+      <!-- The status bar (owner, §5.51): the CRS and the coordinates (§5.54). -->
       <div
         class="pane-bar status-bar"
         data-bs-theme="dark"

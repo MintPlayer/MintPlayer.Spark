@@ -19,6 +19,16 @@ canvas {
   -webkit-touch-callout: none;
 }
 
+/* The drawing takes the focus for the shape's menu keys (§5.54): a ring for the keyboard only, inside its edge. */
+canvas:focus {
+  outline: none;
+}
+
+canvas:focus-visible {
+  outline: 2px solid #6ea8fe;
+  outline-offset: -2px;
+}
+
 canvas.windowing,
 canvas.measuring {
   cursor: crosshair;
@@ -251,8 +261,9 @@ canvas.loupe {
 }
 
 /*
- * The canvas's bottom edge: the layouts' tabs (§5.23) on the left, the coordinates (§5.25) on the right. On a narrow
- * screen the coordinates wrap onto a line above the tabs. Only the two take the pointer, not the gap between them.
+ * The canvas's bottom edge: in the lab, the layouts (§5.23) and the aids on the left, the coordinates (§5.25) on the
+ * right; on a narrow screen the coordinates wrap onto a line above. In the editor, only the command strip (§5.54). Only
+ * the items take the pointer, not the gaps between them.
  */
 .bottom-bar {
   position: absolute;
@@ -289,18 +300,9 @@ canvas.loupe {
   font-weight: 600;
 }
 
-.unverified,
-.credit {
+.unverified {
   opacity: 0.75;
   font-size: 0.75rem;
-}
-
-.credit {
-  color: inherit;
-
-  &.pending {
-    visibility: hidden;
-  }
 }
 
 /*
@@ -395,11 +397,13 @@ canvas.loupe {
   }
 }
 
-/* The layouts' tabs (§5.23), in the bottom bar. */
-.layout-tabs {
+/* The layouts as pills (§5.54): a toolbar in the editor, the bottom bar's first item in the lab. */
+.layout-pills {
   max-width: 100%;
-  font-size: 0.875rem;
+  padding: 0.125rem;
+  font-size: 0.8125rem;
   background: rgb(0 0 0 / 0.6);
+  white-space: nowrap;
 }
 
 .name {

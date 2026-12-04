@@ -1,0 +1,18 @@
+<bs-modal [open]="open()" (openChange)="open.set($event)">
+  <ng-container *bsModalHeader>{{ 'app.commandHelp' | t }}</ng-container>
+  @if (open()) {
+    <div data-viewer-command-help-dialog>
+      <p>{{ 'app.commandHelpIntro' | t }}</p>
+      <bs-table>
+        <tbody>
+          @for (row of rows; track row.key) {
+            <tr>
+              <th scope="row"><kbd>{{ row.input }}</kbd></th>
+              <td>{{ row.key | t }}</td>
+            </tr>
+          }
+        </tbody>
+      </bs-table>
+    </div>
+  }
+</bs-modal>

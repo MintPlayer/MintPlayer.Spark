@@ -1,0 +1,54 @@
+<bs-modal [open]="open()" (openChange)="openChanged($event)">
+  <ng-container *bsModalHeader>{{ 'app.styleDialog' | t }}</ng-container>
+  @if (open()) {
+    <!-- bs-modal renders at the end of <body>: the fields need their own <bs-form> for their styles. -->
+    <bs-form data-style-dialog>
+      <datalist id="style-layers">
+        @for (name of data().layers; track name) {
+          <option [value]="name"></option>
+        }
+      </datalist>
+      <datalist id="style-linetypes">
+        @for (name of data().linetypes; track name) {
+          <option [value]="name"></option>
+        }
+      </datalist>
+      <bs-tab-control [border]="false">
+        @for (tab of tabs(); track tab.kind) {
+          <bs-tab-page [tabId]="tab.kind" [attr.data-style-tab]="tab.kind">
+            <ng-container *bsTabPageHeader>{{ tabLabel(tab.kind) | t }} ({{ tab.count }})</ng-container>
+            <div class="rows">
+              @for (row of tab.rows; track row.key) {
+                <div class="prop" [attr.data-style-prop]="row.key" [class.varies]="row.varies">
+                  <label class="name" [attr.for]="'style-' + tab.kind + '-' + row.key">{{ label(row) | t }}</label>
+                  <input
+                    type="text"
+                    autocomplete="off"
+                    spellcheck="false"
+                    [id]="'style-' + tab.kind + '-' + row.key"
+                    [value]="shown(tab.kind, row)"
+                    [placeholder]="row.varies ? ('app.propertiesVaries' | t) : ''"
+                    [attr.list]="listOf(row)"
+                    (change)="commit(tab.kind, row, $event)"
+                    (keydown.enter)="$any($event.target).blur()"
+                  />
+                </div>
+              }
+              @if (tab.kind === 'point') {
+                <!-- The symbol is the drawing's, one for all its points (§5.18): shown, not set (#752). -->
+                <p class="note" data-style-point-symbol>{{ 'app.stylePointSymbol' | t }} (PDMODE {{ data().pointMode }})</p>
+              }
+            </div>
+          </bs-tab-page>
+        }
+      </bs-tab-control>
+      @if (data().rows.others > 0) {
+        <p class="note" data-style-others>{{ 'app.styleOthers' | t }} ({{ data().rows.others }})</p>
+      }
+    </bs-form>
+  }
+  <ng-container *bsModalFooter>
+    <button type="button" [color]="colors.secondary" (click)="openChanged(false)">{{ 'common.cancel' | t }}</button>
+    <button type="button" [color]="colors.primary" [disabled]="!changed()" (click)="ok()" data-style-ok>{{ 'app.styleApply' | t }}</button>
+  </ng-container>
+</bs-modal>

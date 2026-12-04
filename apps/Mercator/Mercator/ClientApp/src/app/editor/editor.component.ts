@@ -19,8 +19,10 @@ import { menuHeight } from '../menu-height';
 import { DrawingViewerComponent } from '../viewer/drawing-viewer.component';
 import { ToolPaletteComponent } from './tool-palette.component';
 import {
+  AIDS_PANE,
   defaultToolLayout,
   DRAWING_PANE,
+  LAYOUTS_PANE,
   restoreToolLayout,
   snapshotOf,
   STATUS_PANE,
@@ -83,6 +85,8 @@ export default class EditorComponent {
   protected readonly drawingPane = DRAWING_PANE;
   protected readonly toolbarPane = TOOLBAR_PANE;
   protected readonly statusPane = STATUS_PANE;
+  protected readonly layoutsPane = LAYOUTS_PANE;
+  protected readonly aidsPane = AIDS_PANE;
   protected readonly panes = TOOL_PANES;
   protected readonly reset = RESET;
   private readonly dock = viewChild.required(BsDockManagerComponent);

@@ -98,9 +98,9 @@ describe('applyStyle', () => {
   it('applies the changes of the entity own kind, and says whether anything changed', () => {
     const l = line();
     expect(applyStyle(l, { line: [{ key: 'layer', value: 'Kader' }] }, tables)).toBe(true);
-    expect(l.layer.name).toBe('Kader');
+    expect(l.layer?.name).toBe('Kader');
     expect(applyStyle(l, { point: [{ key: 'layer', value: 'Kadaster' }] }, tables)).toBe(false);
-    expect(l.layer.name).toBe('Kader');
+    expect(l.layer?.name).toBe('Kader');
     expect(applyStyle(l, { line: [{ key: 'layer', value: 'Kader' }] }, tables)).toBe(false);
   });
 

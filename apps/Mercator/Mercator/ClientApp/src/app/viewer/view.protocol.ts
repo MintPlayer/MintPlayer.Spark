@@ -1,6 +1,17 @@
 import type { Draft, DrawingContent, ExportOptions, GroupInfo } from '@mintplayer/mercator-cad';
 import type { LayerState, LayoutTab, NamedView, PointSymbol, RasterCell, RemoteSave, SaveBatch, Tile, ViewportView } from '@mintplayer/mercator-render';
-import type { Grip, HiddenState, Modification, OrganiseChange, PackedSnaps, PropertyRow, QuickSelectQuery, SelectedEntity } from '@mintplayer/mercator-snap';
+import type {
+  Grip,
+  HiddenState,
+  Modification,
+  OrganiseChange,
+  PackedSnaps,
+  PropertyChange,
+  PropertyRow,
+  QuickSelectQuery,
+  SelectedEntity,
+  StyleRows,
+} from '@mintplayer/mercator-snap';
 
 // The viewer's worker and its page (D33, PRD §5.17, S17). The worker fetches the drawing's index, its cells and its
 // rasters, keeps them in the cache, and draws the cells into scenes; the page plans each view, holds what it shows
@@ -57,6 +68,10 @@ export type ViewRequest =
   | { type: 'grips'; seq: number; entities: SelectedEntity[] }
   /** The properties panel's rows for the selected entities, or the drawing's current ones with none (§5.38). */
   | { type: 'properties'; seq: number; entities: SelectedEntity[] }
+  /** The Style dialog's rows for the selection (§5.54). */
+  | { type: 'style'; seq: number; entities: SelectedEntity[] }
+  /** One entity's style, to copy (§5.54). */
+  | { type: 'styleOf'; seq: number; entity: SelectedEntity }
   /**
    * Quick select (§5.38): the entities of the cells the page draws as vectors (and of the layout `owner`'s edit layer)
    * that answer `query`, leaving out the layers the page hides.
@@ -193,6 +208,10 @@ export type ViewResponse =
   | { type: 'grips'; seq: number; grips: GripPoint[] }
   /** The panel's rows (§5.38), how many entities they are of, and the names the drawing's layers and linetypes offer. */
   | { type: 'properties'; seq: number; rows: PropertyRow[]; selected: number; layers: string[]; linetypes: string[] }
+  /** The Style dialog's rows by kind, the drawing's layers and linetypes, and its `$PDMODE` (§5.54). */
+  | { type: 'style'; seq: number; rows: StyleRows; layers: string[]; linetypes: string[]; pointMode: number }
+  /** An entity's style as changes, and its type; null and none when it is gone (§5.54). */
+  | { type: 'styleOf'; seq: number; name: string | null; changes: PropertyChange[] }
   /** The entities a quick select found (§5.38). */
   | { type: 'quickSelected'; seq: number; entities: SelectedEntity[] }
   /** The drawing's groups after a command, an undo or a redo changed them (§5.41). */

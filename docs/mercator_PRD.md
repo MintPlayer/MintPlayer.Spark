@@ -6467,6 +6467,67 @@ drawing already has.
   - A development build has no browser list, and the page says it comes with a published build.
   - About's credits move there, and About links to it. The footer becomes Privacy · Terms · About · Licenses.
 
+**Built (2026-12-04, in #751):**
+- **Styles** (snap library, `styles.ts`):
+  - `styleKindOf`, `styleRows`, `styleOf` and `applyStyle`, with the `style` modification (`StyleChanges`, one change
+    list per kind). The worker applies it in `changeEntities` as one command.
+  - A HATCH has `patternScale` and `patternAngle` rows (pattern hatches only). A new value rescales or rotates its
+    stored lines.
+  - Tests: `styles.test.ts` and `properties-hatch.test.ts`.
+- **The gestures:**
+  - Ctrl+Shift+double click copies the style of the shape under the pointer (the worker's `styleOf`), and the command
+    line names its type: "Style copied from LINE".
+  - Ctrl+double click pastes it as a `properties` edit. A shape refuses the rows it has no use for, as MATCHPROP's do.
+  - The copied style lasts as long as the page, like a clipboard. A double click with Ctrl never zooms to the extents.
+  - The clicks of the double click still select as Shift and Ctrl clicks do (§5.53): Ctrl+Shift adds, Ctrl removes.
+    That is left as it is.
+- **The shape's menu:**
+  - `bsContextMenu` on the canvas: Style…, Copy style, Paste style (disabled until something is copied), Properties.
+  - A capture listener on the viewer's host (`shapeMenuGate`) decides first, because the directive opens on any
+    `contextmenu` that reaches the canvas and reads no `defaultPrevented`. It keeps:
+    - Shift's snap menu during a prompt;
+    - no menu during a command, in a tab that only looks, or over nothing;
+    - otherwise the shape it found becomes the selection unless it is in it already.
+- **The menu without a mouse:**
+  - **Keyboard:** the canvas takes the focus (`tabindex="0"`, a ring for the keyboard only). Shift+F10 and the menu key
+    open the menu for the selection, Copy style copying its first shape. With nothing selected they open nothing.
+  - **Finger:** the gestures have a `held` hook, asked before a hold aims (`gestures.ts`, tested). On a shape with
+    Select armed and no command running, it selects the shape and dispatches the menu's `contextmenu` at the finger.
+    Lifting the finger then picks nothing, and moving it pans nothing. Elsewhere the hold aims, as in §5.29.
+  - The browser's own long press is refused on the canvas.
+- **The Style dialog** (`style-dialog.component`):
+  - It shows the tabs of the kinds selected, each with its count, a note on the shapes left alone, and the point
+    symbol's `$PDMODE`, read-only.
+  - What is typed is kept per tab; Apply sends one `style` edit.
+  - The panel and the dialog parse and show their values through one helper (`property-text.ts`).
+- **The toolbars:**
+  - `LAYOUTS_PANE` and `AIDS_PANE` are toolbars of the dock that never close, and in `KEPT_PANES`, so an arrangement
+    saved before them falls back to the default.
+  - **Default, wide:** Status lowest, with Layouts and the aids sharing the row above it.
+  - **Default, narrow:** a row each, because a tray row does not wrap.
+  - The layouts are `bs-nav` pills of buttons, and model space's pill shows even when it is the only one.
+- **The command strip:**
+  - It is always in the page, clipped to a pixel while hidden so that a typed key still lands in its field.
+  - It shows while `commandOpened() || commandPrompt() !== null`. The lab, which has no toolbar, always shows it.
+  - The toolbar's terminal button toggles it and focuses the field.
+  - A press outside it, other than on that button, hides it when no command prompts; Escape in an empty field does too.
+- **Suggestions:**
+  - The registry's search, as the palette's: 8 at most, in a `bs-list-group` listbox above the field.
+  - While a command prompts, its options instead, typed by their aliases.
+  - ↓/↑ choose, Tab completes, and Enter, Space or a click run.
+- **The (i) help** is a `bs-modal` listing what can be typed, from `parsePointEntry`'s forms. It also covers `12,5;3,25`:
+  with a semicolon, decimals take a comma.
+- **/licenses** (core `SparkLicenseList`, `SparkLegalPage.Packages`, and the `SparkWritePackageLicences` target in
+  `spark.targets`):
+  - The target runs for executables that are not test projects. `SparkPackageLicences=false` opts out.
+  - It writes `spark-licenses/packages.tsv` and the licence files into the output and the publish. It is an inline
+    `RoslynCodeTaskFactory` task, because `XmlPeek` cannot write one line per package.
+  - Mercator's `LicensesPageEndpoint` lists NGI's grid, then the server's packages, then the browser's.
+  - Angular's list has no versions, so the browser's packages show a name and a licence only.
+  - Links are http(s) only, and all text is encoded.
+  - About links to it, and the footer has four links.
+  - Tests: `SparkLicenseListTests`, `MercatorLegalPagesTests`, and the route snapshot (`GET /licenses`).
+
 **Open:**
 - Where the bottom tray puts a toolbar that no longer fits its row on a phone. The dock decides that; it is checked in
   the browser.

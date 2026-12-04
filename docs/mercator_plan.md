@@ -1337,6 +1337,19 @@ on master: #730 (Stage 0), then #732 (Stage 1); a later stage joins it on top (P
   - On a phone the windows dock as tabs below the drawing.
   - **Built,** with its tests, and checked in the browser with a mouse and with touch emulated (PRD §5.53, "Built" and
     "Checked in the browser"). The E2E tests that used the top bar's tools now use the windows.
+- **2026-12-04: styles by gesture and by dialog, the status bar in three toolbars, Licenses, and a command strip on
+  demand** (the owner's, into #751; PRD §5.54):
+  - Ctrl+Shift+double click copies a shape's style, and Ctrl+double click pastes it. A right click on a shape opens
+    its menu: Style…, Copy style, Paste style and Properties. The keyboard opens it with Shift+F10, a finger by holding
+    still.
+  - The Style dialog has tabs for Point, Line and Plane, showing only the kinds selected. OK is one undo step.
+    Per-point symbols, linetypes and hatch patterns are #752.
+  - The status bar is split into three toolbars of the dock: the layouts as pills, the drafting aids, and the
+    coordinates.
+  - The grid's credit moved to /licenses, generated from the builds by core Spark.
+  - The command strip is hidden until the toolbar's button, a typed key or a command's prompt shows it. It has
+    suggestions and an (i) help.
+  - **Built,** with unit and E2E tests (PRD §5.54, "Built").
 - **NEXT:**
   - A dock pane per sketch (layout), a live view each, sharing one drawing session: the owner's choice (PRD §5.51).
     Its design goes into the PRD first, then a pull request of its own, after #744.

@@ -40,9 +40,15 @@ public class MercatorDraftingTests : MercatorBrowserTest
             (canvas.X + canvas.Width / 2.0 + (x - 152005) / unitsPerPixel, canvas.Y + canvas.Height / 2.0 - (y - 168012.5) / unitsPerPixel));
     }
 
-    /// <summary>Types a line into the command line and presses Enter.</summary>
+    /// <summary>
+    /// Types a line into the command line and presses Enter. The strip is hidden while no command prompts (owner, §5.54):
+    /// the toolbar's button shows it first, as a user would.
+    /// </summary>
     private static async Task CommandAsync(IPage page, string text)
     {
+        var shown = page.Locator("[data-viewer-command-shown]");
+        if (await shown.CountAsync() == 0) await page.Locator("[data-viewer-command-toggle]").ClickAsync();
+        await Pw.Expect(shown).ToHaveCountAsync(1);
         var input = page.Locator("[data-viewer-command-input]");
         await input.FillAsync(text);
         await input.PressAsync("Enter");
@@ -328,6 +334,59 @@ public class MercatorDraftingTests : MercatorBrowserTest
     }
 
     [Fact]
+    public async Task A_lines_style_is_set_in_its_dialog_then_copied_and_pasted_with_double_clicks()
+    {
+        var (page, _, screen) = await OpenLineDrawingAsync("styling");
+        var save = page.Locator("[data-viewer-save]");
+        var selected = page.Locator("[data-viewer-selected]");
+        await Pw.Expect(page.Locator("[data-viewer-canvas]")).ToHaveAttributeAsync("data-viewer-snaps", "ready", new() { Timeout = Timeout });
+        // line.dxf's middle line and its top one, where no other line comes near.
+        var (mx, my) = screen(152004, 168012);
+        var (tx, ty) = screen(152004, 168022);
+
+        // A shape's colour as the Style dialog shows it: the menu of a right click on it, then Style… (owner, §5.54).
+        async Task<ILocator> OpenStyleAsync(double x, double y)
+        {
+            await page.Mouse.ClickAsync((float)x, (float)y + 2, new() { Button = MouseButton.Right });
+            var menu = page.Locator("[data-viewer-shape-menu]");
+            await Pw.Expect(menu).ToBeVisibleAsync();
+            await menu.Locator("[data-shape-menu='style']").ClickAsync();
+            var dialog = page.Locator("[data-style-dialog]");
+            await Pw.Expect(dialog).ToBeVisibleAsync();
+            return dialog;
+        }
+
+        // A right click on a shape selects it and opens its menu; the dialog shows only the tabs of the kinds selected: a
+        // LINE's is the line style.
+        var dialog = await OpenStyleAsync(mx, my);
+        await Pw.Expect(selected).ToHaveCountAsync(1);
+        await Pw.Expect(dialog.Locator("[data-style-tab]")).ToHaveCountAsync(1);
+        await Pw.Expect(dialog.Locator("[data-style-tab='line']")).ToHaveCountAsync(1);
+        var color = dialog.Locator("[data-style-prop='color'] input");
+        await color.FillAsync("1");
+        await color.PressAsync("Enter");
+        await page.Locator("[data-style-ok]").ClickAsync();
+        await Pw.Expect(dialog).ToHaveCountAsync(0);
+        await Pw.Expect(save).ToHaveAttributeAsync("data-viewer-save", "saved", new() { Timeout = Timeout });
+        dialog = await OpenStyleAsync(mx, my);
+        await Pw.Expect(dialog.Locator("[data-style-prop='color'] input")).ToHaveValueAsync("1");
+        await page.Keyboard.PressAsync("Escape");
+        await Pw.Expect(dialog).ToHaveCountAsync(0);
+
+        // Ctrl+Shift+double click copies the middle line's style, and Ctrl+double click pastes it onto the top line.
+        await page.Keyboard.DownAsync("Control");
+        await page.Keyboard.DownAsync("Shift");
+        await page.Mouse.DblClickAsync((float)mx, (float)my + 2);
+        await page.Keyboard.UpAsync("Shift");
+        await Pw.Expect(page.Locator("[data-viewer-command-lines]")).ToContainTextAsync("Style copied from LINE");
+        await page.Mouse.DblClickAsync((float)tx, (float)ty + 2);
+        await page.Keyboard.UpAsync("Control");
+        await Pw.Expect(save).ToHaveAttributeAsync("data-viewer-save", "saved", new() { Timeout = Timeout });
+        dialog = await OpenStyleAsync(tx, ty);
+        await Pw.Expect(dialog.Locator("[data-style-prop='color'] input")).ToHaveValueAsync("1");
+    }
+
+    [Fact]
     public async Task A_line_is_moved_and_copied_saved_and_undone()
     {
         var (page, _, screen) = await OpenLineDrawingAsync("transforms");
@@ -580,7 +639,27 @@ public class MercatorDraftingTests : MercatorBrowserTest
         // The toolbar toggles the windows instead of repeating their tools (owner, §5.53): one per window, pressed while open.
         await Pw.Expect(page.Locator("[data-bar='toolbar'] [data-tool-window-button='draw']")).ToHaveAttributeAsync("aria-pressed", "true");
         await Pw.Expect(page.Locator("[data-bar='toolbar'] [data-viewer-extents]")).ToHaveCountAsync(0);
-        await Pw.Expect(page.Locator("[data-bar='status'] [data-viewer-aid='osnap']")).ToBeVisibleAsync();
+        // The status bar holds the coordinates alone; the layouts' pills and the drafting aids are toolbars of their own,
+        // above it in the bottom tray (owner, §5.54).
+        await Pw.Expect(page.Locator("[data-bar='status'] [data-viewer-coordinates]")).ToBeVisibleAsync();
+        await Pw.Expect(page.Locator("[data-bar='status'] [data-viewer-aid]")).ToHaveCountAsync(0);
+        await Pw.Expect(page.Locator("[data-bar='aids'] [data-viewer-aid='osnap']")).ToBeVisibleAsync();
+        await Pw.Expect(page.Locator("[data-bar='layouts'] [data-viewer-layouts] button.active")).ToHaveTextAsync("Model");
+        var aids = (await page.Locator("[data-bar='aids']").BoundingBoxAsync())!;
+        aids.Y.Should().BeGreaterThanOrEqualTo(canvas.Y + canvas.Height, "the aids stand below the drawing");
+        (aids.Y + aids.Height).Should().BeLessThanOrEqualTo(status.Y + 1, "above the status bar, the lowest row");
+
+        // The command strip is hidden until it is wanted (owner, §5.54): the toolbar's button shows it with its field
+        // focused, and a click outside it hides it again.
+        var shown = page.Locator("[data-viewer-command-shown]");
+        await Pw.Expect(shown).ToHaveCountAsync(0);
+        await page.Locator("[data-viewer-command-toggle]").ClickAsync();
+        await Pw.Expect(shown).ToHaveCountAsync(1);
+        await Pw.Expect(page.Locator("[data-viewer-command-input]")).ToBeFocusedAsync();
+        await page.Locator("[data-viewer-command-input]").FillAsync("lin");
+        await Pw.Expect(page.Locator("[data-viewer-command-suggestions] [data-command-suggestion='line']")).ToBeVisibleAsync();
+        await page.Locator("[data-viewer-canvas]").ClickAsync(new() { Position = new() { X = 5, Y = canvas.Height / 2 } });
+        await Pw.Expect(shown).ToHaveCountAsync(0);
 
         // A tool's button runs its command, as typing its name does, and shows it running until it ends.
         var line = draw.Locator("[data-tool='line']");
