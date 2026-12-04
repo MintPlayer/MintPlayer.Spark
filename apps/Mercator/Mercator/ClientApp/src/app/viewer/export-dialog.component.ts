@@ -5,6 +5,7 @@ import { BsAlertComponent } from '@mintplayer/ng-bootstrap/alert';
 import { BsButtonTypeDirective } from '@mintplayer/ng-bootstrap/button-type';
 import { BsDropdownDirective, BsDropdownItemComponent, BsDropdownMenuComponent } from '@mintplayer/ng-bootstrap/dropdown';
 import { BsFormComponent } from '@mintplayer/ng-bootstrap/form';
+import { BsGridColumnDirective, BsGridComponent, BsGridRowDirective } from '@mintplayer/ng-bootstrap/grid';
 import { BsModalComponent, BsModalFooterDirective, BsModalHeaderDirective } from '@mintplayer/ng-bootstrap/modal';
 import { BsRadioComponent } from '@mintplayer/ng-bootstrap/radio';
 import { TranslateKeyPipe } from '@mintplayer/ng-spark/pipes';
@@ -26,6 +27,9 @@ export const EXPORT_EXTENSIONS: Record<ExportFormat, string> = { dwg: '.dwg', dx
     BsDropdownItemComponent,
     BsDropdownMenuComponent,
     BsFormComponent,
+    BsGridColumnDirective,
+    BsGridComponent,
+    BsGridRowDirective,
     BsModalComponent,
     BsModalFooterDirective,
     BsModalHeaderDirective,

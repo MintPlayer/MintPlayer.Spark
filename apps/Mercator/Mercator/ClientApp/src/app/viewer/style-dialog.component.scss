@@ -1,5 +1,6 @@
-/* The rows as the properties panel lays them out (§5.38): a name, then its field. */
+/* The tab's rows, on bs-grid (§5.54): below the tabs, a little apart. */
 .rows {
+  display: block;
   padding-top: 0.75rem;
 }
 
@@ -9,23 +10,19 @@
   opacity: 0.75;
 }
 
+/* A property's name and its field, centred on one line; on a phone the name stands above its field. */
 .prop {
-  display: flex;
-  gap: 0.5rem;
   align-items: center;
-  padding: 0.125rem 0;
+  row-gap: 0.125rem;
+
+  & + & {
+    margin-top: 0.375rem;
+  }
 
   .name {
-    flex: 0 0 9rem;
-    min-width: 0;
     overflow: hidden;
     font-size: 0.875rem;
     text-overflow: ellipsis;
     white-space: nowrap;
-  }
-
-  input {
-    flex: 1;
-    min-width: 0;
   }
 }

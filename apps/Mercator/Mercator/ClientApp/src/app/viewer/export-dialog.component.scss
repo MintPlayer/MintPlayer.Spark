@@ -1,5 +1,11 @@
+/* A setting's name and its controls, centred on one line (bs-grid, §5.54); on a phone the name stands above them. */
+.export-row {
+  align-items: center;
+  row-gap: 0.25rem;
+  margin-top: 0.75rem;
+}
+
 .export-heading {
-  margin: 0.75rem 0 0.25rem;
   font-weight: 600;
 }
 

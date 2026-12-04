@@ -3,6 +3,7 @@ import type { PropertyChange, PropertyRow, PropertyValue, StyleChanges, StyleKin
 import { Color } from '@mintplayer/ng-bootstrap';
 import { BsButtonTypeDirective } from '@mintplayer/ng-bootstrap/button-type';
 import { BsFormComponent, BsFormControlDirective } from '@mintplayer/ng-bootstrap/form';
+import { BsGridColumnDirective, BsGridComponent, BsGridRowDirective } from '@mintplayer/ng-bootstrap/grid';
 import { BsModalComponent, BsModalFooterDirective, BsModalHeaderDirective } from '@mintplayer/ng-bootstrap/modal';
 import { BsTabControlComponent, BsTabPageComponent, BsTabPageHeaderDirective } from '@mintplayer/ng-bootstrap/tab-control';
 import { TranslateKeyPipe } from '@mintplayer/ng-spark/pipes';
@@ -30,6 +31,9 @@ const KINDS: readonly StyleKind[] = ['point', 'line', 'plane'];
     BsButtonTypeDirective,
     BsFormComponent,
     BsFormControlDirective,
+    BsGridColumnDirective,
+    BsGridComponent,
+    BsGridRowDirective,
     BsModalComponent,
     BsModalFooterDirective,
     BsModalHeaderDirective,
