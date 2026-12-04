@@ -73,6 +73,8 @@ export interface PickedPoint {
   ctrl?: true;
   /** A click with Alt held (§5.42); absent otherwise. */
   alt?: true;
+  /** A finger's press or tap, which selects as a phone does (§5.53); absent for a mouse or a pen. */
+  touch?: true;
 }
 
 /**
@@ -135,12 +137,13 @@ interface Press {
   main: boolean;
 }
 
-/** The keys a pointer event had held, as a picked point carries them. */
-function keysOf(e: PointerLike): Pick<PickedPoint, 'shift' | 'ctrl' | 'alt'> {
+/** The keys a pointer event had held, and whether it is a finger's, as a picked point carries them. */
+function keysOf(e: PointerLike): Pick<PickedPoint, 'shift' | 'ctrl' | 'alt' | 'touch'> {
   return {
     ...(e.shiftKey === true ? { shift: true as const } : {}),
     ...(e.ctrlKey === true || e.metaKey === true ? { ctrl: true as const } : {}),
     ...(e.altKey === true ? { alt: true as const } : {}),
+    ...(e.pointerType === 'touch' ? { touch: true as const } : {}),
   };
 }
 

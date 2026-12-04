@@ -201,7 +201,10 @@ public class MercatorDraftingTests : MercatorBrowserTest
         await second.GotoAsync(page.Url);
         await WaitForViewerAsync(second);
         await Pw.Expect(second.Locator("[data-viewer-lease='elsewhere']")).ToBeVisibleAsync(new() { Timeout = Timeout });
-        await Pw.Expect(second.Locator("[data-viewer-draw]")).ToBeDisabledAsync();
+        await Pw.Expect(second.Locator("[data-tool-window='draw'] [data-tool='line']")).ToBeDisabledAsync();
+        // A tab that only looks pans (§5.53): Select is off.
+        await Pw.Expect(second.Locator("[data-viewer-pointer='select']")).ToBeDisabledAsync();
+        await Pw.Expect(second.Locator("[data-viewer-pointer='pan']")).ToHaveAttributeAsync("aria-pressed", "true");
         await WaitForPixelsAsync(second, EmptyStrip(screen, 152008, 168016, 168020), lit => lit > 0, "the saved line is in the drawing");
 
         // "Edit here" asks the holder, which hands it over.
@@ -289,13 +292,24 @@ public class MercatorDraftingTests : MercatorBrowserTest
         await Pw.Expect(save).ToHaveAttributeAsync("data-viewer-save", "saved", new() { Timeout = Timeout });
         EntitiesOf(await IndexAsync(page, key)).Should().Be(entities);
 
-        // A click on nothing opens a window and the next click closes it: right to left, a crossing, which takes what it
-        // touches: the bottom line's right end and the middle line's. ERASE then erases them at once (noun-verb, D30).
+        // Select (§5.53): a click picks, and a click on nothing, with no key held, lets go of the selection (owner). Halfway
+        // between the middle line and the top one, nothing is within the pick radius.
+        await page.Mouse.ClickAsync((float)mx, (float)my + 2);
+        await Pw.Expect(selected).ToHaveCountAsync(1);
+        var (nx, ny) = screen(152004, 168017);
+        await page.Mouse.ClickAsync((float)nx, (float)ny);
+        await Pw.Expect(selected).ToHaveCountAsync(0);
+
+        // A mouse's drag draws a window (§5.53): right to left, a crossing, which takes what it touches: the bottom line's
+        // right end and the middle line's. ERASE then erases them at once (noun-verb, D30).
         var (ax, ay) = screen(152011, 168014.8);
         var (bx, by) = screen(152008, 168004);
-        await page.Mouse.ClickAsync((float)ax, (float)ay);
+        await page.Mouse.MoveAsync((float)ax, (float)ay);
+        await page.Mouse.DownAsync();
+        await page.Mouse.MoveAsync((float)bx, (float)by, new() { Steps = 5 });
         await Pw.Expect(page.Locator("[data-viewer-select-window]")).ToHaveCountAsync(1);
-        await page.Mouse.ClickAsync((float)bx, (float)by);
+        await page.Mouse.UpAsync();
+        await Pw.Expect(page.Locator("[data-viewer-select-window]")).ToHaveCountAsync(0);
         await Pw.Expect(selected).ToHaveCountAsync(2);
         await CommandAsync(page, "E");
         await Pw.Expect(selected).ToHaveCountAsync(0);
@@ -563,7 +577,9 @@ public class MercatorDraftingTests : MercatorBrowserTest
         status.Y.Should().BeGreaterThanOrEqualTo(canvas.Y + canvas.Height, "and the status bar below it");
         var buttons = (await page.Locator("[data-bar='toolbar'] > .pane-bar__content").BoundingBoxAsync())!;
         Math.Abs(toolbar.Height - buttons.Height).Should().BeLessThanOrEqualTo(1, "the toolbar keeps its buttons' height");
-        await Pw.Expect(page.Locator("[data-bar='toolbar'] [data-viewer-extents]")).ToBeVisibleAsync();
+        // The toolbar toggles the windows instead of repeating their tools (owner, §5.53): one per window, pressed while open.
+        await Pw.Expect(page.Locator("[data-bar='toolbar'] [data-tool-window-button='draw']")).ToHaveAttributeAsync("aria-pressed", "true");
+        await Pw.Expect(page.Locator("[data-bar='toolbar'] [data-viewer-extents]")).ToHaveCountAsync(0);
         await Pw.Expect(page.Locator("[data-bar='status'] [data-viewer-aid='osnap']")).ToBeVisibleAsync();
 
         // A tool's button runs its command, as typing its name does, and shows it running until it ends.
@@ -594,6 +610,17 @@ public class MercatorDraftingTests : MercatorBrowserTest
         var reopened = (await windows.Filter(new() { Has = draw }).BoundingBoxAsync())!;
         Math.Abs(reopened.X - drawWindow.X).Should().BeLessThanOrEqualTo(1, "the window opens again where it stood");
         Math.Abs(reopened.Y - drawWindow.Y).Should().BeLessThanOrEqualTo(1, "the window opens again where it stood");
+
+        // The toolbar's toggle closes it and brings it back where it stood too (owner, §5.53).
+        var drawToggle = page.Locator("[data-tool-window-button='draw']");
+        await drawToggle.ClickAsync();
+        await Pw.Expect(draw).ToBeHiddenAsync();
+        await Pw.Expect(drawToggle).ToHaveAttributeAsync("aria-pressed", "false");
+        await drawToggle.ClickAsync();
+        await Pw.Expect(draw).ToBeVisibleAsync();
+        await Pw.Expect(drawToggle).ToHaveAttributeAsync("aria-pressed", "true");
+        var toggled = (await windows.Filter(new() { Has = draw }).BoundingBoxAsync())!;
+        Math.Abs(toggled.X - drawWindow.X).Should().BeLessThanOrEqualTo(1, "the toggle opens it where it stood");
 
         // The arrangement is kept: a pane closed stays closed when the drawing opens again, until the layout is reset. A
         // tool window's × closes the pane it shows (§5.52): Organise, which shares Modify's window, stays.

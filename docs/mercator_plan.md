@@ -1335,6 +1335,8 @@ on master: #730 (Stage 0), then #732 (Stage 1); a later stage joins it on top (P
     pans, and Add and Remove toggles stand for the keys (the owner's split).
   - In linked mode the nodes always show, and a node dragged with Select moves the shapes through it.
   - On a phone the windows dock as tabs below the drawing.
+  - **Built,** with its tests, and checked in the browser with a mouse and with touch emulated (PRD §5.53, "Built" and
+    "Checked in the browser"). The E2E tests that used the top bar's tools now use the windows.
 - **NEXT:**
   - A dock pane per sketch (layout), a live view each, sharing one drawing session: the owner's choice (PRD §5.51).
     Its design goes into the PRD first, then a pull request of its own, after #744.

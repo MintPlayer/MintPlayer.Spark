@@ -15,6 +15,7 @@ import { SparkIconComponent } from '@mintplayer/ng-spark/icon';
 import { TranslateKeyPipe } from '@mintplayer/ng-spark/pipes';
 import { SparkLanguageService } from '@mintplayer/ng-spark/services';
 import { map } from 'rxjs';
+import { menuHeight } from '../menu-height';
 import { DrawingViewerComponent } from '../viewer/drawing-viewer.component';
 import { ToolPaletteComponent } from './tool-palette.component';
 import {
@@ -106,6 +107,8 @@ export default class EditorComponent {
   protected readonly open = computed(() => new Set(dockOpenPanes(this.layout())));
   /** Whether the layout is the visit's own, which is kept as it changes; the one before the dock's size is known is not. */
   private readonly settled = signal(false);
+  /** The Windows menu scrolls past the viewport's height (§5.53). */
+  protected readonly menuHeight = menuHeight();
 
   constructor() {
     // The windows' places follow the dock's size: the kept arrangement, moved inside a smaller screen, or the default.

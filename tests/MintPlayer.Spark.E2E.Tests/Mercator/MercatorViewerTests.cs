@@ -52,8 +52,10 @@ public class MercatorViewerTests : MercatorBrowserTest
         Math.Abs(canvas.Width - main.Width).Should().BeLessThanOrEqualTo(1, "the canvas is as wide as the shell's main area");
         if (name == "phone") Math.Abs(canvas.Width - device.Width).Should().BeLessThanOrEqualTo(1, "a phone's menu is a drawer");
 
-        await page.Locator("[data-viewer-measure]").ClickAsync();
-        await page.Locator("[data-measure-tool='distance']").ClickAsync();
+        // The Measure window's distance tool (§5.53): a tab of the window it shares with Navigate on a desktop, and of the
+        // windows docked below the drawing on a tablet and a phone. The toolbar no longer repeats it.
+        await page.Locator(".dock-tab[data-pane='measure']").ClickAsync();
+        await page.Locator("[data-tool-window='measure'] [data-tool='measureDistance']").ClickAsync();
 
         // line.dxf holds three parallel lines, each 10 by 5 units, 10 apart: from (152000, 168000), (152000, 168010) and
         // (152000, 168020), a box of 10 by 25. Zoom extents fits it with 5 % to spare (FIT_MARGIN), its centre at the

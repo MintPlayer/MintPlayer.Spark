@@ -155,7 +155,8 @@ describe('the view gestures (PRD §5.24, §5.29)', () => {
 
     g.fire('pointerup', 1, 90, 80, 'touch');
     expect(g.aims.at(-1)).toBeNull();
-    expect(g.picks).toEqual([{ css: [80, 60], world: [990, 1995] }]);
+    // A finger's pick says so: a tap selects as a phone does (§5.53).
+    expect(g.picks).toEqual([{ css: [80, 60], world: [990, 1995], touch: true }]);
   });
 
   it('a second finger ends the aim without a pick, and pinches', () => {
@@ -299,8 +300,8 @@ describe('the select tool\'s gestures (PRD §5.53)', () => {
     g.fire('pointermove', 1, 90, 80, 'touch');
     g.fire('pointerup', 1, 90, 80, 'touch');
     expect(grabs).toEqual([
-      [{ css: [50, 50], world: [975, 2000] }, { css: [80, 60], world: [990, 1995] }, false],
-      [{ css: [50, 50], world: [975, 2000] }, { css: [80, 60], world: [990, 1995] }, true],
+      [{ css: [50, 50], world: [975, 2000], touch: true }, { css: [80, 60], world: [990, 1995], touch: true }, false],
+      [{ css: [50, 50], world: [975, 2000], touch: true }, { css: [80, 60], world: [990, 1995], touch: true }, true],
     ]);
     expect(g.view()).toEqual({ x: 1000, y: 2000, pixel: 0.5 });
     expect(g.picks).toHaveLength(0);
@@ -312,7 +313,7 @@ describe('the select tool\'s gestures (PRD §5.53)', () => {
     g.fire('pointerdown', 1, 60, 70, 'touch');
     g.fire('pointermove', 1, 90, 80, 'touch');
     g.fire('pointerdown', 2, 160, 80, 'touch');
-    expect(windows.at(-1)).toEqual([{ css: [50, 50], world: [975, 2000] }, null, true]);
+    expect(windows.at(-1)).toEqual([{ css: [50, 50], world: [975, 2000], touch: true }, null, true]);
     g.fire('pointermove', 2, 230, 80, 'touch');
     expect(g.view().pixel).toBeLessThan(0.5);
     g.fire('pointerup', 2, 230, 80, 'touch');

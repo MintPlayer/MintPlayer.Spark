@@ -24,6 +24,8 @@ import {
   type FrameStats,
   type LayerState,
   type NamedView,
+  type PickedPoint,
+  type PressKind,
   type Tile,
   type ZoomWindowRectangle,
   type GlyphPixels,
@@ -77,6 +79,7 @@ import {
   primitiveDrafts,
   QUICK_SELECT_DIALOG,
   SELECTION_COMMANDS,
+  selectionModeOf,
   SelectionSet,
   selectionOfGroups,
   SNAP_GLYPHS,
@@ -107,6 +110,7 @@ import { NotificationKind } from '@mintplayer/ng-spark/models';
 import { TranslateKeyPipe } from '@mintplayer/ng-spark/pipes';
 import { SparkLanguageService } from '@mintplayer/ng-spark/services';
 import { DrawingImportService } from '../import/drawing-import.service';
+import { menuHeight } from '../menu-height';
 import { openReportDialog } from '../import/report-file';
 import { CommandLineComponent, typesItself } from './command-line.component';
 import { CommandPaletteComponent, type PaletteEntry } from './command-palette.component';
@@ -172,8 +176,14 @@ const MAX_PIXEL = 2 ** 32;
 /** What the tool windows' Zoom in and Zoom out do to the scale (§5.50). */
 const ZOOM_STEP = 2;
 
-/** How far from a grip's centre, in CSS pixels, a click or the cursor still takes it (§5.38). */
+/** How far from a grip's centre, in CSS pixels, a click or the cursor still takes it (§5.38); a node's too (§5.53). */
 const GRIP_HIT = 7;
+
+/**
+ * Past this many nodes in view, none is drawn and none is grabbed (§5.53): at that density a dot covers no single node.
+ * Zooming in brings them back.
+ */
+const NODE_MARK_LIMIT = 2000;
 
 /** The lines the command line keeps. */
 const COMMAND_LINES = 50;
@@ -448,8 +458,10 @@ export class DrawingViewerComponent {
   protected readonly linkedByDefault = signal(true);
   protected readonly linkMode = computed(() => this.storedLink() ?? this.linkedByDefault());
   private readonly http = inject(HttpClient);
-  /** The linked vertices the overlay marks (§5.42), asked of the worker while a command or grips are active. */
+  /** The linked vertices the overlay marks (§5.42), asked of the worker while they are wanted (`linkMarksWanted`). */
   private linkMarks: Vec2[] = [];
+  /** Those the last frame drew, in view and no more than `NODE_MARK_LIMIT`: what a press grabs (§5.53). */
+  private nodeDots: Vec2[] = [];
   private linkMarkSeq = 0;
   /** The cells the marks were asked for: another set asks again. */
   private linkMarkKey = '';
@@ -467,6 +479,16 @@ export class DrawingViewerComponent {
   private acquireTimer: ReturnType<typeof setTimeout> | undefined;
   /** Whether a pick of a group's member selects the whole group (Ctrl+Shift+A, PICKSTYLE 1, §5.41). */
   readonly groupSelection = signal(true);
+  /** The pointer's tool the user chose (§5.53): Select or Pan, armed while no other tool runs. */
+  private readonly pointerTool = signal<'select' | 'pan'>('select');
+  /** The touch toggles (§5.53): a tap and a rectangle add, or take out, as Shift and the Remove toggle; null: they replace. */
+  protected readonly touchSelect = signal<'add' | 'remove' | null>(null);
+  /** The toolbar's menus scroll past the viewport's height (§5.53). */
+  protected readonly menuHeight = menuHeight();
+  /** Where a mouse's window started (§5.53), in the drawing, while it is dragged; null otherwise. */
+  private dragFrom: Vec2 | null = null;
+  /** Whether a press grabbed a grip or a node and its move runs (§5.53). */
+  private grabbing = false;
   /** Whether anything is hidden or isolated (§5.41): the toolbar then offers to show it all again. */
   readonly hiding = signal(false);
   /** The drawing's groups, as the worker states them (§5.41). */
@@ -517,6 +539,15 @@ export class DrawingViewerComponent {
       editing: this.editable() && this.editSession.lease() === 'editing',
       active: this.drafting() ?? measuring ?? (this.windowArmed() ? 'zoomWindow' : null),
     };
+  });
+  /**
+   * The pointer's tool that is armed (§5.53): none while another tool runs; Pan in a tab that only looks, or when the
+   * user chose it; Select otherwise.
+   */
+  protected readonly pointerArmed = computed<'select' | 'pan' | null>(() => {
+    const state = this.toolState();
+    if (state.active !== null) return null;
+    return state.editing && this.pointerTool() === 'select' ? 'select' : 'pan';
   });
   /** Whether the page holds the snaps of every cell the last frame drew as vectors: what a click selects from (§5.37). */
   protected readonly snapsReady = signal(false);
@@ -886,6 +917,113 @@ export class DrawingViewerComponent {
     return cells;
   }
 
+  /** The top bar's Select and Pan (§5.53): a tool that runs ends, and the pointer's tool is armed. */
+  protected choosePointer(tool: 'select' | 'pan'): void {
+    this.cancelWindow?.();
+    if (this.tool !== undefined) this.endMeasure();
+    this.pointerTool.set(tool);
+    this.scheduleMeasure();
+  }
+
+  /** The touch toggles (§5.53): Add or Remove on, or off again; one at a time. */
+  protected toggleTouchSelect(mode: 'add' | 'remove'): void {
+    this.touchSelect.update((on) => (on === mode ? null : mode));
+  }
+
+  /**
+   * What a press does past its slop (§5.53). A finger's drag always pans: its rectangle is two taps. A mouse's draws a
+   * window at a command's "Select objects" and with Select, where on a grip or a node it moves that instead. With Pan,
+   * or another tool, it pans.
+   */
+  private pressKind(point: PickedPoint): PressKind {
+    if (point.touch === true) return 'pan';
+    const tool = this.tool;
+    if (tool instanceof CommandSession) return tool.request?.kind === 'select' && tool.request.single !== true ? 'window' : 'pan';
+    if (tool !== undefined || this.pointerArmed() !== 'select') return 'pan';
+    const renderer = this.renderer;
+    const onGrip = renderer !== undefined && this.gripAt(point.css, renderer.getView(), this.canvas().nativeElement) !== null;
+    return onGrip || this.nodeAt(point.css) !== null ? 'grab' : 'window';
+  }
+
+  /** A mouse's window (§5.53): drawn as it is dragged; on release, a command's prompt or the selection takes what it holds. */
+  private windowDrag(from: PickedPoint, to: PickedPoint | null, done: boolean): void {
+    if (!done && to !== null) {
+      this.dragFrom = from.world;
+      this.hoverCss = to.css;
+      this.scheduleMeasure();
+      return;
+    }
+    this.dragFrom = null;
+    if (to !== null) {
+      const tool = this.tool;
+      const context = this.measureContext();
+      if (tool instanceof CommandSession) {
+        const mode = selectionModeOf(to, this.touchSelect(), 'add');
+        tool.drag(from.world, to.world, context, mode === 'replace' ? 'add' : mode);
+      } else if (this.pointerArmed() === 'select') {
+        this.selection.drag(from.world, to.world, context, selectionModeOf(to, this.touchSelect()));
+      }
+    }
+    this.updateMeasure();
+  }
+
+  /**
+   * A mouse's grab (§5.53): a grip or a node pressed and dragged. Its hot-grip move starts as the press leaves its slop,
+   * the cursor drives its preview, and the release gives its point as a click would: with object snaps, and with Alt
+   * the vertex alone. A cancelled grab ends the move.
+   */
+  private grabDrag(from: PickedPoint, to: PickedPoint | null, done: boolean): void {
+    if (!this.grabbing) {
+      if (done || to === null) return;
+      this.grabbing = this.startGrab(from.css);
+      if (!this.grabbing) return;
+    }
+    if (to === null) {
+      this.grabbing = false;
+      this.endMeasure();
+      return;
+    }
+    this.hoverCss = to.css;
+    if (!done) {
+      this.scheduleMeasure();
+      return;
+    }
+    this.grabbing = false;
+    this.pick(to.world, { alt: to.alt });
+  }
+
+  /**
+   * Starts moving what is under a point (§5.53): a selected entity's grip, as a click on it does (§5.38); or else a node,
+   * through a hot grip of an entity it joins, so every shape through the node follows (`moveSharedNodes`, §5.42).
+   * False when neither is there.
+   */
+  private startGrab(css: readonly [number, number]): boolean {
+    this.hoverCss = [css[0], css[1]];
+    if (this.gripClick(false)) return true;
+    const node = this.nodeAt(css);
+    if (node === null) return false;
+    const context = this.measureContext();
+    const entity = context.snaps.pickEntity(node, context.radius, context.drawn, context.hidden, context.edits);
+    if (entity === null) return false;
+    this.startDrafting('grip', gripCommand([{ entity, at: node }], [entity]));
+    return true;
+  }
+
+  /** The node under a point in CSS pixels (§5.53), among those the overlay drew; null when none is, or in free mode. */
+  private nodeAt(css: readonly [number, number]): Vec2 | null {
+    const renderer = this.renderer;
+    if (!renderer || !this.linkMode()) return null;
+    const view = renderer.getView();
+    const canvas = this.canvas().nativeElement;
+    let best: { node: Vec2; d: number } | null = null;
+    for (const node of this.nodeDots) {
+      const at = cssAt(view, canvas, node);
+      const d = Math.max(Math.abs(at[0] - css[0]), Math.abs(at[1] - css[1]));
+      if (d <= GRIP_HIT && (best === null || d < best.d)) best = { node, d };
+    }
+    return best?.node ?? null;
+  }
+
   /** Group selection on or off (Ctrl+Shift+A): a pick takes the whole group of the member it picks (§5.41). */
   toggleGroupSelection(on?: boolean): void {
     this.groupSelection.set(on ?? !this.groupSelection());
@@ -940,12 +1078,20 @@ export class DrawingViewerComponent {
   }
 
   /**
-   * Asks the worker for the linked vertices the overlay marks (§5.42), while a command runs or grips are shown; with
-   * neither, the marks go. Asked again when a command ends, an edit lands or the cells drawn as vectors change.
+   * Whether the overlay marks the linked vertices (§5.42), in a tab that edits: while a command runs or grips are shown,
+   * and always in linked mode, where the nodes are what a drawing is built from (§5.53).
+   */
+  private linkMarksWanted(): boolean {
+    return this.editSession.editing && (this.tool !== undefined || this.selection.size > 0 || this.linkMode());
+  }
+
+  /**
+   * Asks the worker for the linked vertices the overlay marks, while they are wanted; otherwise the marks go. Asked
+   * again when a command ends, an edit lands, the cells drawn as vectors change, or linked mode or the lease does.
    */
   private refreshLinkMarks(): void {
     const layout = (this.paper ?? this.model)?.layout;
-    const wanted = this.worker !== undefined && layout !== undefined && this.editSession.editing && (this.tool !== undefined || this.selection.size > 0);
+    const wanted = this.worker !== undefined && layout !== undefined && this.linkMarksWanted();
     this.linkMarkKey = wanted ? this.measuredCells.join(',') : '';
     if (!wanted || layout === undefined) {
       this.linkMarkSeq++;
@@ -1480,17 +1626,25 @@ export class DrawingViewerComponent {
   }
 
   /**
-   * A click: the armed tool's point; without a tool, in a tab that edits, the selection's pick or window (§5.37).
-   * Shift takes out of a selection.
+   * A click or a tap (§5.53): the armed tool's point, or what a command's "Select objects" gathers. With Select, a grip
+   * goes hot (§5.38), or the selection takes the pick: a click replaces, Shift (or the Add toggle) adds, Ctrl toggles,
+   * the Remove toggle takes out, and a click on nothing clears. A finger's tap on nothing places a rectangle's corner,
+   * which the next tap closes. Pan picks nothing.
    */
-  private pick(world: Vec2, shift: boolean, alt = false): void {
+  private pick(world: Vec2, keys: Pick<PickedPoint, 'shift' | 'ctrl' | 'alt' | 'touch'> = {}): void {
     // The click that ends a zoom window is no point.
     if (!this.renderer || this.windowArmed()) return;
     this.snapMenu.set(null);
     const tool = this.tool;
-    if (tool instanceof CommandSession) tool.pick(world, this.measureContext(), { shift, alt });
-    else if (tool !== undefined) tool.pick(world, this.measureContext());
-    else if (this.editSession.editing && !this.gripClick(shift)) this.selection.click(world, this.measureContext(), shift ? 'add' : 'replace', true);
+    const shift = keys.shift === true;
+    const touch = keys.touch === true;
+    if (tool instanceof CommandSession) {
+      const mode = selectionModeOf(keys, this.touchSelect(), 'add');
+      tool.pick(world, this.measureContext(), { shift, alt: keys.alt === true, touch, select: mode === 'replace' ? 'add' : mode });
+    } else if (tool !== undefined) tool.pick(world, this.measureContext());
+    else if (this.pointerArmed() === 'select' && !this.gripClick(shift)) {
+      this.selection.click(world, this.measureContext(), selectionModeOf(keys, this.touchSelect()), touch);
+    }
     this.updateMeasure();
   }
 
@@ -1605,8 +1759,8 @@ export class DrawingViewerComponent {
     const wanted = this.snaps.ask(this.measuredCells);
     if (wanted.length > 0) this.send({ type: 'snaps', cells: wanted });
     this.snapsReady.set(this.measuredCells.every((cell) => this.snaps.has(cell)));
-    // The marks follow the cells drawn as vectors (§5.42).
-    if (this.linkMarkKey !== '' && this.linkMarkKey !== this.measuredCells.join(',')) this.refreshLinkMarks();
+    // The marks follow the cells drawn as vectors (§5.42), and come and go with linked mode and the lease (§5.53).
+    if (this.linkMarksWanted() ? this.linkMarkKey !== this.measuredCells.join(',') : this.linkMarkKey !== '') this.refreshLinkMarks();
     this.updateMeasure();
   }
 
@@ -1731,13 +1885,15 @@ export class DrawingViewerComponent {
 
   /**
    * The selection as the overlay draws it (§5.37): the outlines of what is selected among the cells the view draws as
-   * vectors and the edit layer, and the window a click on nothing opened, to the cursor.
+   * vectors and the edit layer, the window a mouse drags or a finger's first tap opened, to the cursor (§5.53), and the
+   * nodes.
    */
   private selectionOverlay(view: View, canvas: HTMLCanvasElement): Pick<MeasureOverlay, 'selected' | 'selectedDots' | 'linkDots' | 'grips' | 'window'> {
     const selection = this.selection;
     // A tab that lost the lease selects nothing (§5.36).
     if (!this.editSession.editing) selection.clear();
-    const corner = selection.corner;
+    // A finger's rectangle from its first tap, or a mouse's window from its press (§5.53), to the cursor.
+    const corner = selection.corner ?? this.dragFrom;
     const css = (point: readonly [number, number]) => cssAt(view, canvas, point);
     let selected: string[] = [];
     let selectedDots: [number, number][] = [];
@@ -1772,8 +1928,24 @@ export class DrawingViewerComponent {
         crossing: to[0] < from[0],
       };
     }
-    // The linked vertices (§5.42) are marked while a command runs or grips are shown: the mode is then visible.
-    const linkDots: [number, number][] = this.tool !== undefined || grips.length > 0 ? this.linkMarks.map(css) : [];
+    // The linked vertices (§5.42) are marked while a command runs or grips are shown, and always while a linked drawing
+    // is edited (§5.53): its nodes are what it is built from. Past NODE_MARK_LIMIT in view, none is.
+    let linkDots: [number, number][] = [];
+    this.nodeDots = [];
+    if (this.tool !== undefined || grips.length > 0 || (this.linkMode() && this.editSession.editing)) {
+      const [width, height] = [canvas.clientWidth, canvas.clientHeight];
+      for (const mark of this.linkMarks) {
+        const at = css(mark);
+        if (at[0] < 0 || at[1] < 0 || at[0] > width || at[1] > height) continue;
+        linkDots.push(at);
+        this.nodeDots.push(mark);
+        if (linkDots.length > NODE_MARK_LIMIT) break;
+      }
+      if (linkDots.length > NODE_MARK_LIMIT) {
+        linkDots = [];
+        this.nodeDots = [];
+      }
+    }
     return { selected, selectedDots, linkDots, grips, window };
   }
 
@@ -1792,8 +1964,12 @@ export class DrawingViewerComponent {
       pick: (point) => {
         if (!this.tool && !this.editSession.editing) return;
         this.hoverCss = point.css;
-        this.pick(point.world, point.shift === true, point.alt === true);
+        this.pick(point.world, point);
       },
+      // What a press does past its slop, and the window or the grab it makes (§5.53); the middle button always pans.
+      press: (point) => this.pressKind(point),
+      window: (from, to, done) => this.windowDrag(from, to, done),
+      grab: (from, to, done) => this.grabDrag(from, to, done),
       hover: (point) => {
         if (!this.tool && !this.editSession.editing) return;
         this.hoverCss = point?.css ?? null;

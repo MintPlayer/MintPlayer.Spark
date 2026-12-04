@@ -13,10 +13,25 @@
           @if (viewer()?.topBar(); as bar) {
             <ng-container [ngTemplateOutlet]="bar" />
           }
+          <!-- A toggle per tool window (owner, §5.53): pressed while it is open; a click closes it, or brings it back where it
+               stood. A closed window is one click away. -->
+          @for (tools of panes; track tools.pane) {
+            <button
+              type="button"
+              class="tool"
+              [title]="tools.title | t"
+              [attr.aria-label]="tools.title | t"
+              [attr.aria-pressed]="open().has(tools.pane)"
+              (click)="windowChosen(tools.pane)"
+              [attr.data-tool-window-button]="tools.pane"
+            >
+              <spark-icon [name]="tools.icon" />
+            </button>
+          }
           <!-- The Windows menu: a window closed opens again, or the arrangement goes back to its default. -->
           <button type="button" class="tool menu" [title]="'app.windows' | t" [attr.aria-label]="'app.windows' | t" data-tool-windows>
             <spark-icon name="window-stack" />
-            <bs-dropdown-menu *bsDropdown (itemSelect)="windowChosen($event.value)">
+            <bs-dropdown-menu *bsDropdown [maxHeight]="menuHeight()" (itemSelect)="windowChosen($event.value)">
               @for (tools of panes; track tools.pane) {
                 <bs-dropdown-item [value]="tools.pane" [attr.data-tool-window-toggle]="tools.pane">
                   <spark-icon [name]="open().has(tools.pane) ? 'check2-square' : 'square'" />

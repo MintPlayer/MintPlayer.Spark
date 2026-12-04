@@ -12,8 +12,8 @@ import { VIEWER_COMMANDS, type ViewerCommand } from '../viewer/drawing-viewer.co
 /*
  * The editor's tool windows (owner, 2026-12-03, §5.50): the viewer's commands in windows of icons, as a surveyor's CAD
  * (Pythagoras) has them, which float over the drawing, dock beside it and close, through ng-bootstrap's dock. The
- * command line, the palette (Ctrl+K) and the bar's menus stay: the windows are another way to the same commands. The
- * dock draws the windows, the toolbars and their trays itself since ng-bootstrap#474 (§5.52).
+ * command line and the palette (Ctrl+K) stay; the top bar has a toggle per window instead of the windows' commands
+ * (§5.53). The dock draws the windows, the toolbars and their trays itself since ng-bootstrap#474 (§5.52).
  */
 
 /** The drawing's pane: the viewer, docked, under the windows. */
@@ -25,11 +25,15 @@ export const STATUS_PANE = 'status';
 /** The panes every layout holds: the dock closes none of them, and a saved layout without one is not restored. */
 const KEPT_PANES = [DRAWING_PANE, TOOLBAR_PANE, STATUS_PANE];
 
-/** A tool window's pane: its title's translation key, and its tools by their commands' ids. */
+/**
+ * A tool window's pane: its title's translation key, its tools by their commands' ids, and the icon of its toggle in
+ * the top bar (§5.53), one of its own tools'.
+ */
 export interface ToolPane {
   readonly pane: string;
   readonly title: string;
   readonly tools: readonly ViewerCommand[];
+  readonly icon: string;
 }
 
 const commands = (ids: readonly string[]): readonly ViewerCommand[] =>
@@ -47,6 +51,7 @@ export const TOOL_PANES: readonly ToolPane[] = [
   {
     pane: 'navigate',
     title: 'app.windowNavigate',
+    icon: 'tool-zoomExtents',
     tools: commands([
       'zoomIn',
       'zoomOut',
@@ -60,21 +65,25 @@ export const TOOL_PANES: readonly ToolPane[] = [
   {
     pane: 'measure',
     title: 'app.measure',
+    icon: 'tool-measureDistance',
     tools: commands(['measureDistance', 'measureArea', 'measureAngle', 'measurePoint']),
   },
   {
     pane: 'draw',
     title: 'app.draw',
+    icon: 'tool-line',
     tools: commands(DRAFTING_COMMANDS.map((c) => c.id)),
   },
   {
     pane: 'modify',
     title: 'app.modify',
+    icon: 'tool-move',
     tools: commands([...MODIFY_COMMANDS.map((c) => c.id), 'matchProperties']),
   },
   {
     pane: 'organise',
     title: 'app.windowOrganise',
+    icon: 'tool-group',
     tools: commands([
       ...ORGANISE_COMMANDS.filter((c) => c.group !== 'view').map((c) => c.id),
       'quickSelect',
@@ -108,7 +117,7 @@ const TABS = 30;
 const TRAY = 47;
 const WINDOW_WIDTH = COLUMNS * BUTTON + (COLUMNS - 1) * GAP + 2 * PADDING + FRAME;
 
-/** From this width up, the drawing opens with the windows; a tablet's or a phone's opens them from the menu. */
+/** From this width up, the windows float over the drawing; on a tablet's or a phone's, they are tabs below it (§5.53). */
 export const WIDE_DOCK = 992;
 const MARGIN = 8;
 /** The windows open under the toolbar's tray and above the status bar's. */
@@ -161,21 +170,42 @@ export function toolPaneOptions(t: (key: string) => string): DockPanesOptions {
   };
 }
 
+/** The window a narrow screen shows in front of its tabs: drawing is what a phone's user came to do. */
+const NARROW_FRONT = 'draw';
+
 /**
  * The layout a drawing opens with on a dock this large: the drawing, the toolbar in the top tray, the status bar in the
- * bottom one, and on a wide screen the windows.
+ * bottom one. A wide screen floats the windows along the drawing's right edge. A narrower one (a phone's, a tablet's)
+ * docks all five below the drawing as one stack of tabs, each palette one row (§5.53): no window covers the drawing,
+ * and every tool is two taps away. Before the dock's size is known (0), there are no windows.
  */
 export function defaultToolLayout(width: number, height: number): DockLayoutSnapshot {
+  const toolbars = { top: [{ panes: [TOOLBAR_PANE] }], bottom: [{ panes: [STATUS_PANE] }] };
+  if (width > 0 && width < WIDE_DOCK) {
+    return {
+      root: {
+        kind: 'split',
+        direction: 'vertical',
+        children: [
+          { kind: 'stack', panes: [DRAWING_PANE] },
+          { kind: 'stack', panes: TOOL_PANES.map((p) => p.pane), activePane: NARROW_FRONT },
+        ],
+      },
+      floating: [],
+      toolbars,
+    };
+  }
   return {
     root: { kind: 'stack', panes: [DRAWING_PANE] },
     floating: width < WIDE_DOCK ? [] : placed(DEFAULT_WINDOWS, width, height),
-    toolbars: { top: [{ panes: [TOOLBAR_PANE] }], bottom: [{ panes: [STATUS_PANE] }] },
+    toolbars,
   };
 }
 
 /**
- * The layout with a closed tool window opened again: where the dock last had it, or else, never closed here, in a
- * window of its own where its default window stands on a wide screen.
+ * The layout with a closed tool window opened again: where the dock last had it. Never closed here: on a wide screen
+ * in a window of its own where its default window stands; on a narrow one among the tabs below the drawing (§5.53), or
+ * below it by itself when no other window is docked there.
  */
 export function withToolPane(
   layout: DockLayoutSnapshot,
@@ -185,6 +215,17 @@ export function withToolPane(
   height: number,
 ): DockLayoutSnapshot {
   if (layout.closed?.some((closed) => closed.pane === pane)) return openDockPane(layout, pane, panes);
+  if (width < WIDE_DOCK) {
+    const docked = new Set<string>();
+    const walk = (node: DockLayoutNode | null): void => {
+      if (node === null) return;
+      if (node.kind === 'stack') node.panes.forEach((p) => docked.add(p));
+      else node.children.forEach(walk);
+    };
+    walk(layout.root);
+    const beside = TOOL_PANES.find((p) => docked.has(p.pane))?.pane;
+    return openDockPane(layout, pane, panes, beside !== undefined ? { kind: 'stack', with: beside } : { kind: 'beside', pane: DRAWING_PANE, zone: 'bottom' });
+  }
   const home = placed(DEFAULT_WINDOWS, Math.max(width, WIDE_DOCK), height)[DEFAULT_WINDOWS.findIndex((p) => p.includes(pane))];
   const left = home?.bounds.left ?? width - MARGIN - WINDOW_WIDTH;
   const bounds = { left: Math.max(0, Math.min(left, width - WINDOW_WIDTH)), top: home?.bounds.top ?? TOP };

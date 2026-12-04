@@ -6259,6 +6259,71 @@ drag = select elements inside a rectangular region".
 - A drag on a selected shape that moves it, as a desktop drawing program does, is not part of this. A drag draws a
   window, and the grips move.
 
+**Built (2026-12-04):**
+- **The gestures** (`libs/mercator/render/src/gestures.ts`):
+  - At a press, the viewer's `press(point)` says what the press does: `pan`, `window` or `grab`. Only the main button's
+    first pointer is asked. The middle button and a second finger pan.
+  - A `window` or `grab` press that travels past the slop calls its `DragCallback` as it moves, and once more as it
+    lifts. A second finger, a `pointercancel` or detaching cancels it, with no end point.
+  - A right click picks nothing. It used to pick, so Shift + right click opened the snap menu and placed a point too.
+  - A pick carries Shift, Ctrl (or Cmd), Alt, and whether a finger made it.
+- **The selection** (`SelectionSet`, `libs/mercator/snap`):
+  - Every gesture comes down to a mode: `replace`, `add`, `toggle` or `remove`. `selectionModeOf` chooses it from the
+    keys and the touch toggles, in this order: Remove, Ctrl, Shift or Add, else the base.
+  - A click on nothing that replaces clears. A tap on nothing places the rectangle's first corner (a finger only).
+  - With groups selected whole, a toggle that touches a selected group takes the group out: the removal wins.
+- **A command's prompt** (`CommandSession.pick`, `PickKeys`) adds by default, and Ctrl toggles there.
+- **The viewer:**
+  - Select and Pan (`data-viewer-pointer`), with the groups toggle beside Select.
+  - Add and Remove (`data-viewer-touch-select`) show only where a pointer is coarse: `@media (pointer: fine)` hides
+    them.
+  - A mouse's press on a node or a grip starts the hot grip's STRETCH (a node through `gripCommand`, on the entity
+    nearest it), and letting go places its point. That is one undo step, and it is saved.
+  - The nodes show while the tab edits a linked drawing, up to `NODE_MARK_LIMIT` (2,000) in view.
+- **The editor:**
+  - One toggle per window (`data-tool-window-button`), pressed while the window is open.
+  - Every menu scrolls: `menuHeight()` gives the window's height less 96 px, at least 160, and follows a resize.
+  - The dev-only lab's viewer has its bars inside (`barsOutside` false) and no windows, so it keeps the windows' tools
+    in its bar.
+- **A phone's default arrangement** (`defaultToolLayout`, below `WIDE_DOCK`) is a vertical split: the drawing above,
+  and the five windows as tabs below it, with Draw in front. A window opened again on a narrow dock joins those tabs.
+- **Tests:**
+  - The gestures: 7 new, so 21 in the file, all passing.
+  - The selection: a click's, a window's and tap + tap's semantics, and `selectionModeOf`.
+  - The E2E tests that used the top bar's tools now use the windows:
+    - The erasing test drags its crossing, and checks that a click on nothing clears.
+    - The read-only tab has Select disabled and Pan pressed.
+    - The windows test toggles Draw closed and back.
+    - The viewer test takes the distance tool from the Measure window's tab, on a desktop, a tablet and a phone.
+
+**Checked in the browser (2026-12-04),** on a new drawing with three lines, two of which share a node:
+- **Mouse clicks:**
+  - A click picks a line (1 selected). A click on another replaces it (1).
+  - Shift adds (2), and Shift on it again keeps it (2).
+  - Ctrl takes it out (1), and Ctrl on nothing keeps the selection (1).
+  - A click on nothing clears (0).
+- **Mouse drags:**
+  - A left-to-right window took the one line wholly inside it (1).
+  - A right-to-left crossing took the two it touched, replacing (2). Shift + a crossing added the third (3).
+  - Neither moved the view.
+  - The middle button panned with Select armed, and drew no window.
+- **The shared node:** a press on it and a drag ran STRETCH. Both lines followed the node, the save state read "saved",
+  and Undo was enabled.
+- **The windows and Pan:**
+  - The Draw toggle closed its window and brought it back at the same place.
+  - With Pan armed, a drag panned and a click selected nothing.
+  - Choosing Line released both Select and Pan, and Escape armed Select again.
+- **At 390 × 844:**
+  - The five windows are tabs below the drawing, with no sideways scroll.
+  - The Windows menu is 748 px high at most.
+- **With touch emulated at 390 × 844:**
+  - The Add and Remove toggles show.
+  - A tap picks (1).
+  - A tap on nothing keeps the selection until the second tap, which crossed all three (3). Two taps over nothing
+    clear (0).
+  - With Add on, two taps gave 2. With Remove on, a tap gave 1.
+  - A one-finger drag panned, and kept the selection.
+
 ## 6. Scope by stage
 
 **One pull request per stage** (D2). Each stage merges to master once it is complete, and from Stage 1 on it deploys

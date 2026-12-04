@@ -8,12 +8,15 @@ import bookmark from 'bootstrap-icons/icons/bookmark.svg';
 import boundingBox from 'bootstrap-icons/icons/bounding-box.svg';
 import clockHistory from 'bootstrap-icons/icons/clock-history.svg';
 import collection from 'bootstrap-icons/icons/collection.svg';
+import cursor from 'bootstrap-icons/icons/cursor.svg';
+import dashSquare from 'bootstrap-icons/icons/dash-square.svg';
 import download from 'bootstrap-icons/icons/download.svg';
 import eyeSlash from 'bootstrap-icons/icons/eye-slash.svg';
 import flag from 'bootstrap-icons/icons/flag.svg';
 import folder from 'bootstrap-icons/icons/folder.svg';
 import map from 'bootstrap-icons/icons/map.svg';
 import pencil from 'bootstrap-icons/icons/pencil.svg';
+import plusSquare from 'bootstrap-icons/icons/plus-square.svg';
 import layers from 'bootstrap-icons/icons/layers.svg';
 import lightbulb from 'bootstrap-icons/icons/lightbulb.svg';
 import lightbulbOff from 'bootstrap-icons/icons/lightbulb-off.svg';
@@ -55,8 +58,12 @@ const APP_ICONS: Record<string, string> = {
   'pencil': pencil,
   'arrow-counterclockwise': arrowCounterclockwise,
   'arrow-clockwise': arrowClockwise,
-  // The modify tools (§5.37): the Modify menu.
+  // The modify tools (§5.37): the Modify menu; and the Pan tool (§5.53).
   'arrows-move': arrowsMove,
+  // The select tool (§5.53), and its touch toggles that add to the selection and take out of it.
+  'cursor': cursor,
+  'plus-square': plusSquare,
+  'dash-square': dashSquare,
   // The properties panel (§5.38).
   'sliders': sliders,
   // Snapshots (§5.44): the toolbar's entry and the dialog's delete.

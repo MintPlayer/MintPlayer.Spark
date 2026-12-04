@@ -387,6 +387,14 @@ canvas.loupe {
   @include tool-button;
 }
 
+/* The select tool's Add and Remove toggles (§5.53) stand for Shift and Ctrl, which a finger lacks: only where the main
+   pointer is coarse (a phone, a tablet). A mouse keeps its keys. */
+@media (pointer: fine) {
+  .tool.touch-only {
+    display: none;
+  }
+}
+
 /* The layouts' tabs (§5.23), in the bottom bar. */
 .layout-tabs {
   max-width: 100%;

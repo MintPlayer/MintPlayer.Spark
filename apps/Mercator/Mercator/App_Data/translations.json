@@ -577,6 +577,26 @@
       "fr": "Sélection de groupe",
       "nl": "Groepsselectie"
     },
+    "toolSelect": {
+      "en": "Select",
+      "fr": "Sélectionner",
+      "nl": "Selecteren"
+    },
+    "toolPan": {
+      "en": "Pan",
+      "fr": "Déplacer la vue",
+      "nl": "Pannen"
+    },
+    "selectAdd": {
+      "en": "Add to the selection",
+      "fr": "Ajouter à la sélection",
+      "nl": "Aan de selectie toevoegen"
+    },
+    "selectRemove": {
+      "en": "Remove from the selection",
+      "fr": "Retirer de la sélection",
+      "nl": "Uit de selectie halen"
+    },
     "guideExtension": {
       "en": "Extension",
       "fr": "Prolongement",
