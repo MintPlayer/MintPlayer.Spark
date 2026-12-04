@@ -6,7 +6,7 @@ import type { MeasureContext, MeasureCursor } from './measure-tool';
 import type { NodeOp } from './nodes';
 import type { OrganiseChange } from './order-groups';
 import type { PropertyChange, QuickSelectQuery } from './properties';
-import type { SelectedEntity, SelectionSet } from './selection';
+import type { SelectedEntity, SelectionMode, SelectionSet } from './selection';
 import type { SnapKind, SnapOptions } from './snap-index';
 import { resolveCursor, snapOverride, type ResolvedCursor } from './tracking';
 
@@ -241,6 +241,18 @@ export interface CommandIo {
 
 export type CommandRun = (io: CommandIo) => Promise<void>;
 
+/** What a click or a tap brings to a prompt besides its point (§5.53). */
+export interface PickKeys {
+  /** Shift held: at an object prompt, the other way (TRIM's extend). */
+  readonly shift?: boolean;
+  /** Alt held: the point snaps the other way round from the linework mode (§5.42). */
+  readonly alt?: boolean;
+  /** How a select prompt takes the pick: Ctrl toggles, the touch Remove toggle takes out; it adds without. */
+  readonly select?: Exclude<SelectionMode, 'replace'>;
+  /** A finger's tap: at a select prompt, a tap on nothing places a rectangle's corner, and the next closes it. */
+  readonly touch?: boolean;
+}
+
 /**
  * The page, to a session: where its entities go and its changes, that it changed (a new prompt, or the end), the last
  * drawn end, which outlives the session, and the page's selection (§5.37).
@@ -400,15 +412,17 @@ export class CommandSession {
   /**
    * A click: the point at the snap within the aperture, or where it is; for a distance or an angle, the point's from
    * the base. An object prompt takes the curve under the cursor, and a click on nothing waits. A select prompt picks as
-   * the selection's `click` does, taking out with `remove` (Shift). A count or a choice is typed only.
+   * the selection's `click` does, in `keys.select` (it adds without), and a tap on nothing places a rectangle's corner
+   * (§5.53). A count or a choice is typed only.
    */
-  pick(world: Vec2, context: MeasureContext, remove = false, alt = false): void {
+  pick(world: Vec2, context: MeasureContext, keys: PickKeys = {}): void {
     const request = this.request;
     if (request === null) return;
+    const alt = keys.alt === true;
     switch (request.kind) {
       case 'object': {
         const picked = this.pickObject(world, context);
-        if (picked !== null) this.respond({ ...picked, shift: remove });
+        if (picked !== null) this.respond({ ...picked, shift: keys.shift === true });
         return;
       }
       case 'select': {
@@ -418,7 +432,7 @@ export class CommandSession {
           if (picked !== null) this.respond([picked]);
           return;
         }
-        this.host.selection.click(world, context, remove);
+        this.host.selection.click(world, context, keys.select ?? 'add', keys.touch === true);
         this.host.changed();
         return;
       }
@@ -438,14 +452,14 @@ export class CommandSession {
   }
 
   /**
-   * A drag at a select prompt (§5.37): left to right a window, right to left a crossing; its entities go in, or out
-   * with `remove`. False at any other prompt.
+   * A drag at a select prompt (§5.37): left to right a window, right to left a crossing; its entities go in, toggle or
+   * go out by `mode` (§5.53). False at any other prompt.
    */
-  drag(from: Vec2, to: Vec2, context: MeasureContext, remove = false): boolean {
+  drag(from: Vec2, to: Vec2, context: MeasureContext, mode: Exclude<SelectionMode, 'replace'> = 'add'): boolean {
     if (this.request?.kind !== 'select') return false;
     // A source is picked, not windowed (§5.38).
     if (this.request.single === true) return true;
-    this.host.selection.drag(from, to, context, remove);
+    this.host.selection.drag(from, to, context, mode);
     this.host.changed();
     return true;
   }

@@ -9,6 +9,9 @@ interface FakeEvent {
   clientY: number;
   shiftKey: boolean;
   altKey?: boolean;
+  button?: number;
+  ctrlKey?: boolean;
+  metaKey?: boolean;
 }
 
 /** A canvas of 200 × 100 pixels whose top left is at (10, 20) on the page. */
@@ -40,8 +43,17 @@ function attach(options: GestureOptions = {}) {
     ...options,
   });
   // Client coordinates: the canvas's own are 10 and 20 less.
-  const fire = (type: string, pointerId: number, clientX: number, clientY: number, pointerType = 'mouse', shiftKey = false, altKey = false) => {
-    for (const listener of listeners.get(type) ?? []) listener({ pointerId, pointerType, clientX, clientY, shiftKey, altKey });
+  const fire = (
+    type: string,
+    pointerId: number,
+    clientX: number,
+    clientY: number,
+    pointerType = 'mouse',
+    shiftKey = false,
+    altKey = false,
+    extra: Pick<FakeEvent, 'button' | 'ctrlKey' | 'metaKey'> = {},
+  ) => {
+    for (const listener of listeners.get(type) ?? []) listener({ pointerId, pointerType, clientX, clientY, shiftKey, altKey, ...extra });
   };
   return { view: () => view, picks, hovers, aims, fire, detach, count, listeners };
 }
@@ -87,7 +99,7 @@ describe('the view gestures (PRD §5.24, §5.29)', () => {
     expect(g.count()).toBe(0);
   });
 
-  it('says when a click had Shift held, which takes an entity out of the selection (§5.37)', () => {
+  it('says when a click had Shift held, which adds to the selection (§5.53)', () => {
     const g = attach();
     g.fire('pointerdown', 1, 60, 70, 'mouse', true);
     g.fire('pointerup', 1, 60, 70, 'mouse', true);
@@ -215,6 +227,97 @@ describe('the view gestures (PRD §5.24, §5.29)', () => {
     vi.advanceTimersByTime(HOLD_MS);
     g.fire('pointermove', 1, 80, 70, 'touch');
     expect(g.view()).toEqual({ x: 990, y: 2000, pixel: 0.5 });
+  });
+});
+
+describe('the select tool\'s gestures (PRD §5.53)', () => {
+  beforeEach(() => vi.useFakeTimers());
+  afterEach(() => vi.useRealTimers());
+
+  it('says when a click had Ctrl held, or Cmd on a Mac, which toggles', () => {
+    const g = attach();
+    g.fire('pointerdown', 1, 60, 70, 'mouse', false, false, { ctrlKey: true });
+    g.fire('pointerup', 1, 60, 70, 'mouse', false, false, { ctrlKey: true });
+    g.fire('pointerdown', 1, 60, 70, 'mouse', false, false, { metaKey: true });
+    g.fire('pointerup', 1, 60, 70, 'mouse', false, false, { metaKey: true });
+    expect(g.picks).toEqual([
+      { css: [50, 50], world: [975, 2000], ctrl: true },
+      { css: [50, 50], world: [975, 2000], ctrl: true },
+    ]);
+  });
+
+  it('pans with the middle button whatever a press would do, and its click picks nothing', () => {
+    const press = vi.fn(() => 'window' as const);
+    const g = attach({ press });
+    g.fire('pointerdown', 1, 60, 70, 'mouse', false, false, { button: 1 });
+    g.fire('pointermove', 1, 80, 70, 'mouse', false, false, { button: 1 });
+    g.fire('pointerup', 1, 80, 70, 'mouse', false, false, { button: 1 });
+    expect(g.view()).toEqual({ x: 990, y: 2000, pixel: 0.5 });
+    expect(press).not.toHaveBeenCalled();
+
+    g.fire('pointerdown', 1, 60, 70, 'mouse', false, false, { button: 1 });
+    g.fire('pointerup', 1, 60, 70, 'mouse', false, false, { button: 1 });
+    expect(g.picks).toHaveLength(0);
+  });
+
+  it('picks nothing on a right click, which keeps its menu', () => {
+    const g = attach();
+    g.fire('pointerdown', 1, 60, 70, 'mouse', false, false, { button: 2 });
+    g.fire('pointerup', 1, 60, 70, 'mouse', false, false, { button: 2 });
+    expect(g.picks).toHaveLength(0);
+  });
+
+  it('draws a window instead of panning when the press says so, and ends it with the release\'s keys', () => {
+    const windows: [PickedPoint, PickedPoint | null, boolean][] = [];
+    const g = attach({ press: () => 'window', window: (from, to, done) => windows.push([from, to, done]) });
+    g.fire('pointerdown', 1, 60, 70);
+    g.fire('pointermove', 1, 61, 70);
+    // Within its slop, no window yet.
+    expect(windows).toHaveLength(0);
+    g.fire('pointermove', 1, 90, 80);
+    expect(windows).toEqual([[{ css: [50, 50], world: [975, 2000] }, { css: [80, 60], world: [990, 1995] }, false]]);
+    g.fire('pointerup', 1, 90, 80, 'mouse', true, false, { ctrlKey: true });
+    expect(windows.at(-1)).toEqual([{ css: [50, 50], world: [975, 2000] }, { css: [80, 60], world: [990, 1995], shift: true, ctrl: true }, true]);
+    // A window is no pan, and its end no click.
+    expect(g.view()).toEqual({ x: 1000, y: 2000, pixel: 0.5 });
+    expect(g.picks).toHaveLength(0);
+  });
+
+  it('still picks on a click when the press would draw a window, and asks with the press\'s point and keys', () => {
+    const press = vi.fn(() => 'window' as const);
+    const g = attach({ press });
+    g.fire('pointerdown', 1, 60, 70, 'mouse', true);
+    g.fire('pointerup', 1, 60, 70, 'mouse', true);
+    expect(press).toHaveBeenCalledWith({ css: [50, 50], world: [975, 2000], shift: true });
+    expect(g.picks).toEqual([{ css: [50, 50], world: [975, 2000], shift: true }]);
+  });
+
+  it('grabs instead of panning when the press says so, with a finger too', () => {
+    const grabs: [PickedPoint, PickedPoint | null, boolean][] = [];
+    const g = attach({ press: () => 'grab', grab: (from, to, done) => grabs.push([from, to, done]) });
+    g.fire('pointerdown', 1, 60, 70, 'touch');
+    g.fire('pointermove', 1, 90, 80, 'touch');
+    g.fire('pointerup', 1, 90, 80, 'touch');
+    expect(grabs).toEqual([
+      [{ css: [50, 50], world: [975, 2000] }, { css: [80, 60], world: [990, 1995] }, false],
+      [{ css: [50, 50], world: [975, 2000] }, { css: [80, 60], world: [990, 1995] }, true],
+    ]);
+    expect(g.view()).toEqual({ x: 1000, y: 2000, pixel: 0.5 });
+    expect(g.picks).toHaveLength(0);
+  });
+
+  it('a second finger cancels a window or a grab, and pinches', () => {
+    const windows: [PickedPoint, PickedPoint | null, boolean][] = [];
+    const g = attach({ press: () => 'window', window: (from, to, done) => windows.push([from, to, done]) });
+    g.fire('pointerdown', 1, 60, 70, 'touch');
+    g.fire('pointermove', 1, 90, 80, 'touch');
+    g.fire('pointerdown', 2, 160, 80, 'touch');
+    expect(windows.at(-1)).toEqual([{ css: [50, 50], world: [975, 2000] }, null, true]);
+    g.fire('pointermove', 2, 230, 80, 'touch');
+    expect(g.view().pixel).toBeLessThan(0.5);
+    g.fire('pointerup', 2, 230, 80, 'touch');
+    g.fire('pointerup', 1, 90, 80, 'touch');
+    expect(windows.filter(([, , done]) => done)).toHaveLength(1);
   });
 });
 

@@ -54,7 +54,7 @@ describe('the hot grip (§5.38)', () => {
   });
 
   it('STRETCH with Alt held at the point detaches the vertex instead of moving its node (§5.42)', async () => {
-    const { modified } = await drive([(s) => s.pick([13, 14], where, false, true)]);
+    const { modified } = await drive([(s) => s.pick([13, 14], where, { alt: true })]);
     expect(modified).toEqual([['stretch', [one], { kind: 'grip', grips: [{ handle: '1', at: [10, 10], to: [13, 14], detach: true }], copy: false }]]);
   });
 

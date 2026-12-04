@@ -13,6 +13,23 @@ export interface SelectedEntity {
 }
 
 /**
+ * How a click or a window changes the selection (§5.53): it replaces it, adds to it (Shift, or the touch Add toggle),
+ * toggles each entity it finds (Ctrl), or takes them out (the touch Remove toggle).
+ */
+export type SelectionMode = 'replace' | 'add' | 'toggle' | 'remove';
+
+/**
+ * The mode a click or a window selects in (§5.53): the touch Remove toggle first, then Ctrl, then Shift or the touch Add
+ * toggle, and `base` with none: the select tool replaces, a command's "Select objects" prompt adds.
+ */
+export function selectionModeOf(keys: { shift?: boolean; ctrl?: boolean }, touch: 'add' | 'remove' | null, base: 'replace' | 'add' = 'replace'): SelectionMode {
+  if (touch === 'remove') return 'remove';
+  if (keys.ctrl === true) return 'toggle';
+  if (keys.shift === true || touch === 'add') return 'add';
+  return base;
+}
+
+/**
  * The entities selected in the open layout (§5.37), by handle: what the page draws highlighted, and what the next
  * modify command takes (noun-verb, D30) or a command's "Select objects" prompt gathers.
  */
@@ -32,28 +49,38 @@ export class SelectionSet {
     return this.entries.size;
   }
 
-  /** The first corner of a window a click on nothing opened, until the next click closes it; null with none open. */
+  /** The first corner of a rectangle a tap on nothing placed, until the next tap closes it; null with none placed. */
   get corner(): Vec2 | null {
     return this.open;
   }
 
   /**
-   * A click, as AutoCAD's implied windowing goes (§5.37): with a window open, it closes the window there; on an
-   * entity, it picks it; on nothing, it opens a window there. `remove` (Shift) takes out instead of adding.
+   * A click or a tap of the select tool (§5.53): on an entity, it picks it in `mode`. On nothing, a click clears the
+   * selection when it replaces, and keeps it with a key held. With `rectangles` (a finger), a tap on nothing places a
+   * rectangle's corner instead, and the next tap, wherever it lands, closes the rectangle as a window. True when it
+   * picked an entity or closed a rectangle.
    */
-  click(world: Vec2, context: MeasureContext, remove = false): void {
+  click(world: Vec2, context: MeasureContext, mode: SelectionMode = 'replace', rectangles = false): boolean {
     const corner = this.open;
     if (corner !== null) {
       this.open = null;
-      if (this.drag(corner, world, context, remove) === 0) this.changed();
-      return;
+      this.drag(corner, world, context, mode);
+      return true;
     }
-    if (this.pick(world, context, remove)) return;
-    this.open = world;
-    this.changed();
+    const picked = context.snaps.pickEntity(world, context.radius, context.drawn, context.hidden, context.edits);
+    if (picked !== null) {
+      if (mode === 'replace') this.reset();
+      this.change([picked], mode, context);
+      return true;
+    }
+    if (rectangles) {
+      this.open = world;
+      this.changed();
+    } else if (mode === 'replace') this.clear();
+    return false;
   }
 
-  /** Escape: an open window goes first, then the selection. False when there was neither. */
+  /** Escape: a placed corner goes first, then the selection. False when there was neither. */
   escape(): boolean {
     if (this.open !== null) {
       this.open = null;
@@ -74,22 +101,24 @@ export class SelectionSet {
     return [...this.entries].map(([handle, cell]) => ({ handle, cell }));
   }
 
-  /** A click: the entity under the cursor goes in, or out with `remove` (Shift). True when there was one. */
-  pick(world: Vec2, context: MeasureContext, remove = false): boolean {
+  /** The entity under the cursor goes in, toggles or goes out, by `mode`. True when there was one. */
+  pick(world: Vec2, context: MeasureContext, mode: Exclude<SelectionMode, 'replace'> = 'add'): boolean {
     const picked = context.snaps.pickEntity(world, context.radius, context.drawn, context.hidden, context.edits);
     if (picked === null) return false;
-    this.change([picked], remove, context);
+    this.change([picked], mode, context);
     return true;
   }
 
   /**
-   * A drag from `from` to `to`: left to right, a window (what lies wholly inside); right to left, a crossing (what it
-   * touches), as AutoCAD selects. Its entities go in, or out with `remove`; how many it found.
+   * A window from `from` to `to`: left to right, what lies wholly inside; right to left, a crossing, what it touches, as
+   * AutoCAD selects. Its entities replace the selection, go in, toggle each, or go out, by `mode`; how many it found. A
+   * window over nothing that replaces leaves nothing selected.
    */
-  drag(from: Vec2, to: Vec2, context: MeasureContext, remove = false): number {
+  drag(from: Vec2, to: Vec2, context: MeasureContext, mode: SelectionMode = 'replace'): number {
     const window: Box = [Math.min(from[0], to[0]), Math.min(from[1], to[1]), Math.max(from[0], to[0]), Math.max(from[1], to[1])];
     const found = context.snaps.select(window, to[0] < from[0], context.drawn, context.hidden, context.edits);
-    if (found.length > 0) this.change(found, remove, context);
+    if (mode === 'replace') this.reset();
+    if (found.length > 0 || mode === 'replace') this.change(found, mode, context);
     return found.length;
   }
 
@@ -102,7 +131,7 @@ export class SelectionSet {
     const everything: Box = [-Number.MAX_VALUE, -Number.MAX_VALUE, Number.MAX_VALUE, Number.MAX_VALUE];
     const found = context.snaps.select(everything, false, context.drawn, context.hidden, context.edits);
     this.open = null;
-    if (found.length > 0) this.change(found, remove, context);
+    if (found.length > 0) this.change(found, remove ? 'remove' : 'add', context);
     return found.length;
   }
 
@@ -112,11 +141,8 @@ export class SelectionSet {
    */
   apply(entities: readonly SelectedEntity[], mode: 'replace' | 'add' | 'exclude'): void {
     this.open = null;
-    if (mode === 'replace') {
-      this.entries.clear();
-      this.keys.clear();
-    }
-    this.change(entities, mode === 'exclude', null);
+    if (mode === 'replace') this.reset();
+    this.change(entities, mode === 'exclude' ? 'remove' : 'add', null);
   }
 
   /** Entities that are gone, or not where they were (a command changed them): out of the selection. */
@@ -139,18 +165,36 @@ export class SelectionSet {
     this.changed();
   }
 
-  /** `context` null: the entities alone, without their groups. */
-  private change(entities: readonly SelectedEntity[], remove: boolean, context: MeasureContext | null): void {
+  /** Empties the selection without telling: the change that follows does. */
+  private reset(): void {
+    this.entries.clear();
+    this.keys.clear();
+  }
+
+  /**
+   * The entities, each with its group (`context` null: alone), go in or out; or, toggled, out if the entity was in
+   * before and in otherwise. Where a toggled group was half in, what goes out wins.
+   */
+  private change(entities: readonly SelectedEntity[], mode: SelectionMode, context: MeasureContext | null): void {
     const expand = this.expand;
-    const taken = expand === null || context === null ? entities : entities.flatMap((entity) => [entity, ...expand(entity, context)]);
-    for (const { handle, cell } of taken) {
-      if (remove) {
-        this.entries.delete(handle);
-        this.keys.delete(handle);
-      } else if (!this.entries.has(handle)) {
-        this.entries.set(handle, cell);
-        this.keys.add(handle);
+    const goIn = new Map<string, number | null>();
+    const goOut = new Set<string>();
+    for (const entity of entities) {
+      const out = mode === 'remove' || (mode === 'toggle' && this.entries.has(entity.handle));
+      const taken = expand === null || context === null ? [entity] : [entity, ...expand(entity, context)];
+      for (const { handle, cell } of taken) {
+        if (out) goOut.add(handle);
+        else goIn.set(handle, cell);
       }
+    }
+    for (const [handle, cell] of goIn) {
+      if (goOut.has(handle) || this.entries.has(handle)) continue;
+      this.entries.set(handle, cell);
+      this.keys.add(handle);
+    }
+    for (const handle of goOut) {
+      this.entries.delete(handle);
+      this.keys.delete(handle);
     }
     this.changed();
   }

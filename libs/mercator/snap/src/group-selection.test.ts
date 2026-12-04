@@ -59,12 +59,12 @@ describe('group selection (§5.41)', () => {
     expect(selection.entities().find((e) => e.handle === 'D')?.cell).toBe(5);
   });
 
-  it('takes the whole group out with a Shift pick, and a window takes groups whole too', () => {
+  it('takes the whole group out with a Ctrl pick, and a window takes groups whole too', () => {
     const groups = [{ handle: '50', name: 'ONE', description: '', selectable: true, members: ['A', 'C'] }];
     const selection = new SelectionSet();
     selection.expand = (entity, context) => snaps.locate(selectionOfGroups(groups, entity.handle), context.drawn, context.edits);
     selection.click([X + 2, Y], where([4]));
-    selection.click([X + 2, Y], where([4]), true);
+    selection.click([X + 2, Y], where([4]), 'toggle');
     expect(selection.size).toBe(0);
     // A crossing that touches only B and C (the line at Y + 10 and Y + 20) takes A with C.
     selection.drag([X + 3, Y + 25], [X + 1, Y + 8], where([4]));

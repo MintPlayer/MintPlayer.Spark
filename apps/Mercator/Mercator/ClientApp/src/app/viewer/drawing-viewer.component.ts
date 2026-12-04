@@ -1488,9 +1488,9 @@ export class DrawingViewerComponent {
     if (!this.renderer || this.windowArmed()) return;
     this.snapMenu.set(null);
     const tool = this.tool;
-    if (tool instanceof CommandSession) tool.pick(world, this.measureContext(), shift, alt);
+    if (tool instanceof CommandSession) tool.pick(world, this.measureContext(), { shift, alt });
     else if (tool !== undefined) tool.pick(world, this.measureContext());
-    else if (this.editSession.editing && !this.gripClick(shift)) this.selection.click(world, this.measureContext(), shift);
+    else if (this.editSession.editing && !this.gripClick(shift)) this.selection.click(world, this.measureContext(), shift ? 'add' : 'replace', true);
     this.updateMeasure();
   }
 

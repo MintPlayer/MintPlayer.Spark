@@ -6152,7 +6152,11 @@ Asked, the owner chose (issue #750):
 - A grip on a linked vertex moves the point, and the shapes through it follow.
 
 On the design below, the owner: "I think we can probably keep the buttons directly inside the top bar, since closing the
-tool windows removes them permanently. the top buttons should just be toggle-able and bring them back".
+tool windows removes them permanently. the top buttons should just be toggle-able and bring them back". And: "clicking
+anywhere else without modifier-key deselects everything - we can do that on a smartphone too, touchstart => no
+touchmove => touchend". Then: "I think we can provide a distinct behavior on mobile vs desktop browsers for all gestures
+- mobile => tap + tap = select elements inside a rectangular region - desktop => click = deselect everything /// click
+drag = select elements inside a rectangular region".
 
 **What is there (read 2026-12-04):**
 - **The top bar** (`#topBar`) repeats the tool windows:
@@ -6197,23 +6201,32 @@ tool windows removes them permanently. the top buttons should just be toggle-abl
   - **Pan is armed otherwise:** in a tab that only views, there is nothing to select.
   - Choosing a drafting, measuring or modify tool takes over from both. When that tool ends, Select or Pan is armed
     again.
-- **What Select does:**
+- **A mouse and a finger select differently** (the owner's): the desktop's way for a mouse or a pen, the phone's for a
+  finger. It is decided per press, by its pointer's type, not per browser, so a laptop with a touch screen does both.
+- **What Select does with a mouse:**
   - **A click** on a shape selects it, and only it: the selection is replaced (with its group, when groups select
-    whole, §5.41). A click on nothing clears the selection.
-  - **Shift adds** to the selection, and **Ctrl toggles** (Cmd on a Mac). This holds for a click and a drag alike.
+    whole, §5.41). A click on nothing, with no key held, clears the selection.
   - **A drag draws a window:** left to right it takes what lies wholly inside, and right to left, a crossing, what it
-    touches (§5.37's rule, kept). The window replaces the selection, adds to it with Shift, or toggles with Ctrl.
-  - AutoCAD's implied windowing (a click on nothing, then a second click) goes: a drag draws the window now.
+    touches (§5.37's rule, kept).
+  - **Shift adds** to the selection, and **Ctrl toggles** (Cmd on a Mac), for a click and a window alike. A window with
+    no key held replaces the selection.
+  - AutoCAD's implied windowing (a click on nothing, then a second click) goes for the mouse: the drag draws it.
   - **Shift adds in both linework modes.** AutoCAD's Shift-removes is gone from free mode too: one rule for one tool.
   - Escape clears, and Delete erases, as before.
-  - **A command's "Select objects" prompt** (verb-noun, D30) gathers: a click or a window adds, Ctrl toggles, Shift
-    adds too, and Enter ends.
-- **On touch:**
-  - The top bar's **Add** and **Remove** toggles stand for Shift and for removing. While one is on, a tap and a drag
-    add or take out.
-  - One finger on Select draws the window; on Pan, it pans.
-  - Two fingers pinch, which zooms about their midpoint and follows it, as now.
+- **What Select does with a finger:**
+  - **A tap** on a shape selects it, and only it, as a click does. A tap is a finger that lifts within its slop
+    (`TOUCH_SLOP`, 10 px).
+  - **A tap on nothing, then a second tap, select what lies in their rectangle** (the owner's: "tap + tap"): the first
+    tap places a corner, and the rectangle follows the finger until the second tap. Left to right a window, right to
+    left a crossing, as with a mouse. Two taps over nothing therefore clear the selection.
+  - **A one-finger drag pans**, with Select too: the rectangle needs no drag on a phone, and a phone's drag pans.
+  - The top bar's **Add** and **Remove** toggles stand for Shift and for removing: while one is on, a tap and a
+    rectangle add or take out. A phone has no Ctrl.
+  - Two fingers pinch, which zooms about their midpoint and follows it, as now. A second finger lets go of an open
+    rectangle's corner.
   - The long press still aims for drafting tools (§5.29).
+- **A command's "Select objects" prompt** (verb-noun, D30) gathers: a click, a tap or a window adds, Ctrl toggles, Shift
+  adds too, and Enter ends. A click on nothing clears nothing there.
 - **Panning:**
   - **The Pan tool:** a left drag pans, and a click does nothing.
   - **The middle button pans whatever tool is armed.**
@@ -6224,9 +6237,11 @@ tool windows removes them permanently. the top buttons should just be toggle-abl
 - **Points first, in linked mode** (D11's default):
   - **The nodes always show** while the tab edits a linked drawing: the overlay draws `.link-dot`s for the vectors' cells
     with no command or grips needed. A survey point (a POINT) keeps its own symbol (§5.18).
-  - **With Select, a press on a node and a drag move the node.** Every shape through it follows, as a linked vertex's
-    hot grip moves it (`moveSharedNodes`), with object snaps, in one undo step. Alt moves the one vertex alone and
-    detaches it, as Alt at a grip does (M9b). A press anywhere else draws a window.
+  - **With Select and a mouse, a press on a node and a drag move the node.** Every shape through it follows, as a
+    linked vertex's hot grip moves it (`moveSharedNodes`), with object snaps, in one undo step. Alt moves the one vertex
+    alone and detaches it, as Alt at a grip does (M9b). A press anywhere else draws a window.
+  - **A finger moves a node by its grip,** tap then tap: a one-finger drag pans on a phone, and one that started on a
+    node of a dense survey would move it instead.
   - **A click on a node** picks as any click does: the entity nearest within the pick radius, so a POINT is selected,
     and on a junction, one of the shapes through it.
   - **Drawing from point to point** is built: a drafting tool's point that snaps to a node shares it.
