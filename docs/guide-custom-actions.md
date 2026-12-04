@@ -194,6 +194,7 @@ message naming the key to use.
 | `variant` | string | `"primary"`, `"secondary"`, `"danger"`, `"warning"`: presentation only |
 | `offset` | number | Display order (lower values appear first). Default: `0` |
 | `requiresClient` | string | A client method the action needs (`withClientMethods`), e.g. `"webauthn.create"`. Where the browser lacks it, the action is shown disabled with the reason as its tooltip. Presentation only: the server does not check it. See [client-method retries](guide-manager-retry-actions.md#requiresclient-disable-an-action-the-browser-cannot-run) |
+| `runsOn` | string | `"server"` (default) or `"client"`. A client action has no C# class: it is listed only on a JSON-only virtual type, `/spark/actions/execute` refuses it, and the browser runs it. New, Edit and Delete cannot be client actions. See [client objects](guide-client-objects.md#step-5-client-custom-actions) |
 
 ### Layers: the libraries' actions.json and yours (#467, D7)
 

@@ -440,6 +440,23 @@ public sealed class ActionsFileEntry
 
     /// <summary>A client method the action needs (<c>withClientMethods</c>), e.g. <c>webauthn.create</c>; shown disabled with a reason without it.</summary>
     public string? RequiresClient { get; set; }
+
+    /// <summary>
+    /// Where the action runs: <c>server</c> (the default, by its <c>ICustomAction</c> class) or <c>client</c> (in the
+    /// browser, by the implementation the app registers with <c>withClientActions</c>, on a JSON-only virtual type only;
+    /// the execute endpoint refuses it). New, Edit and Delete always run on the server.
+    /// </summary>
+    public ActionRunsOn? RunsOn { get; set; }
+}
+
+/// <summary>Where an action runs, as <c>actions.json</c> spells it (#753, G8).</summary>
+[JsonConverter(typeof(JsonStringEnumConverter<ActionRunsOn>))]
+public enum ActionRunsOn
+{
+    /// <summary>On the server, by its <c>ICustomAction</c> class.</summary>
+    [JsonStringEnumMemberName("server")] Server,
+    /// <summary>In the browser, on an object that lives there.</summary>
+    [JsonStringEnumMemberName("client")] Client,
 }
 
 /// <summary>Where an action is shown, as <c>actions.json</c> spells it.</summary>

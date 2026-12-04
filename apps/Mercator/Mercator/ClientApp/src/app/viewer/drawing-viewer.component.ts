@@ -501,6 +501,8 @@ export class DrawingViewerComponent {
   private propertySeq = 0;
   private quickSeq = 0;
   private readonly quickSelects = new Map<number, (found: SelectedEntity[]) => void>();
+  private layerSeq = 0;
+  private readonly layerAdds = new Map<number, (refused: 'empty' | 'invalid' | 'duplicate' | null) => void>();
   /** The running drafting command's id, or null. */
   readonly drafting = signal<string | null>(null);
   /**
@@ -1873,6 +1875,19 @@ export class DrawingViewerComponent {
     this.schedule();
   }
 
+  /**
+   * Adds a layer to the drawing, by an undoable command that is saved like any edit. Resolves with why the name was
+   * refused, 'readOnly' when the drawing cannot be edited, or null when the layer was added.
+   */
+  readonly addLayer = (name: string): Promise<'empty' | 'invalid' | 'duplicate' | 'readOnly' | null> => {
+    if (!this.editable()) return Promise.resolve('readOnly');
+    return new Promise((resolve) => {
+      const seq = ++this.layerSeq;
+      this.layerAdds.set(seq, resolve);
+      this.send({ type: 'addLayer', seq, name, command: '-LAYER' });
+    });
+  };
+
   /** Draws the current view now, not at the next animation frame: the lab times it. */
   frameNow(): FrameStats | null {
     cancelAnimationFrame(this.frameHandle);
@@ -2130,6 +2145,23 @@ export class DrawingViewerComponent {
       case 'groups':
         this.groups = message.groups;
         return;
+      case 'layerAdded': {
+        const done = this.layerAdds.get(message.seq);
+        this.layerAdds.delete(message.seq);
+        done?.(message.refused);
+        return;
+      }
+      case 'layers': {
+        // The page's own state (on, frozen, locked: the Layers panel's) stays with a layer it has; a new one comes from the
+        // worker, and one the head lost goes.
+        const known = new Map(this.layers().map((layer) => [layer.name, layer]));
+        const layers = message.layers.map((layer) => known.get(layer.name) ?? layer);
+        this.layers.set(layers);
+        this.propertyLayers.set(layers.map((layer) => layer.name));
+        this.renderer?.setLayers(layers);
+        this.schedule();
+        return;
+      }
       case 'linkMode':
         this.storedLink.set(message.linked);
         this.applyLinkMode();

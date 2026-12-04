@@ -1,0 +1,24 @@
+{
+  "$schema": "../../../../../schemas/model.schema.json",
+  "persistentObject": {
+    "id": "48d1ff78-b40e-4b9c-ba45-4725a97e69af",
+    "name": "MercatorLinetype",
+    "breadcrumb": "{Name}",
+    "tabs": [],
+    "groups": [],
+    "attributes": [
+      {
+        "id": "f2b198ee-3ac3-4a7d-84f7-709c44780a38",
+        "name": "Name",
+        "dataType": "string",
+        "isRequired": true,
+        "isReadOnly": true,
+        "order": 1,
+        "isArray": false,
+        "showedOn": "PersistentObject",
+        "rules": []
+      }
+    ]
+  },
+  "queries": []
+}

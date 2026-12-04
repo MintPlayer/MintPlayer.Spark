@@ -136,6 +136,57 @@ public class ListCustomActionsTests
         action.GetProperty("requiresClient").GetString().Should().Be("webauthn.create");
     }
 
+    // ── #753 G8: a client action is offered on a JSON-only virtual type, never on a stored one ──────
+
+    private static readonly EntityTypeDefinition VirtualShapeType = new()
+    {
+        Id = Guid.NewGuid(),
+        Name = "MercatorShape",
+        ClrType = null,
+    };
+
+    [Fact]
+    public async Task A_client_action_on_a_virtual_type_is_listed_without_a_class_and_says_where_it_runs()
+    {
+        _modelLoader.ResolveEntityType(Arg.Any<string>()).Returns(VirtualShapeType);
+        UseCatalogue("""{ "CopyStyle": { "runsOn": "client" }, "Archive": {} }""");
+        _actionResolver.GetRegisteredActionNames().Returns([]);
+        _permissions.IsAllowedAsync(Arg.Any<string>(), Arg.Any<string>(), Arg.Any<CancellationToken>()).Returns(true);
+
+        using var doc = await ListAsync();
+
+        CustomActionNames(doc).Should().BeEquivalentTo(["CopyStyle"]);
+        var action = doc.RootElement.EnumerateArray().Single(e => !IsDefault(e));
+        action.GetProperty("runsOn").GetString().Should().Be("client");
+    }
+
+    [Fact]
+    public async Task A_client_action_is_not_listed_on_a_stored_type_even_with_a_class_of_its_name()
+    {
+        _modelLoader.ResolveEntityType(Arg.Any<string>()).Returns(CarType);
+        UseCatalogue("""{ "CopyStyle": { "runsOn": "client" }, "Archive": {} }""");
+        _actionResolver.GetRegisteredActionNames().Returns(["CopyStyle", "Archive"]);
+        _permissions.IsAllowedAsync(Arg.Any<string>(), Arg.Any<string>(), Arg.Any<CancellationToken>()).Returns(true);
+
+        using var doc = await ListAsync();
+
+        CustomActionNames(doc).Should().BeEquivalentTo(["Archive"]);
+        doc.RootElement.EnumerateArray().Should().OnlyContain(e => !e.TryGetProperty("runsOn", out _));
+    }
+
+    [Fact]
+    public async Task A_client_action_is_listed_only_for_a_caller_holding_its_right()
+    {
+        _modelLoader.ResolveEntityType(Arg.Any<string>()).Returns(VirtualShapeType);
+        UseCatalogue("""{ "CopyStyle": { "runsOn": "client" } }""");
+        _actionResolver.GetRegisteredActionNames().Returns([]);
+        _permissions.IsAllowedAsync(Arg.Any<string>(), Arg.Any<string>(), Arg.Any<CancellationToken>()).Returns(false);
+
+        using var doc = await ListAsync();
+
+        CustomActionNames(doc).Should().BeEmpty();
+    }
+
     // ── #467 D7: New, Edit and Delete come from the core layer, each under its own right ─────────
 
     [Fact]

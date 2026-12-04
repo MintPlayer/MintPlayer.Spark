@@ -70,6 +70,11 @@ export type ViewRequest =
   /** The LINK toggle (§5.42): the mode is stored in the drawing, by an undoable command of the head. */
   | { type: 'linkMode'; name: string; linked: boolean }
   /**
+   * A layer added to the drawing (the properties sidebar's Layer field): an undoable, saved command of the head, as the
+   * LINK toggle is. Answered by `layerAdded` with the same `seq`.
+   */
+  | { type: 'addLayer'; seq: number; name: string; command: string }
+  /**
    * The linked vertices of the cells the page holds as vectors (their numbers in the worker's list) and of the layout
    * `owner`'s edit layer, which the overlay marks while a command or grips are active (§5.42).
    */
@@ -194,6 +199,10 @@ export type ViewResponse =
   | { type: 'groups'; groups: GroupInfo[] }
   /** The LINK mode the drawing stores after a command, an undo or a redo changed it; null when it stores none (§5.42). */
   | { type: 'linkMode'; linked: boolean | null }
+  /** The answer to an `addLayer`: why the name was refused, or null when the layer was added. */
+  | { type: 'layerAdded'; seq: number; refused: 'empty' | 'invalid' | 'duplicate' | null }
+  /** The head's layers as they stand after a command, an undo, a redo or another tab's save put or removed the layer table. */
+  | { type: 'layers'; layers: LayerState[] }
   /** The linked vertices asked for by `seq`, as points of the drawing (§5.42). */
   | { type: 'linkMarks'; seq: number; points: [number, number][] }
   /** What the session hides after HIDEOBJECTS, ISOLATEOBJECTS or UNISOLATEOBJECTS (§5.41). */

@@ -16,6 +16,7 @@ import {
   groupsOf,
   HandleSeed,
   headWithSeed,
+  layerAddCommand,
   LINK_RECORD,
   linkModeCommand,
   linkModeOf,
@@ -192,6 +193,9 @@ interface Opened {
   appIdsHandle: string;
   /** The head's records of the link mode: the XRecord MERCATOR, the APPID table and the application id, by handle. */
   linkRecords: Map<string, RecordObject>;
+  /** The layer table's handle, and the head's records of it and of the layers, by handle, as the commands leave them. */
+  layersHandle: string;
+  layerRecords: Map<string, RecordObject>;
 }
 
 let current: Opened | null = null;
@@ -339,6 +343,7 @@ async function open(key: string, useCache: boolean): Promise<void> {
   const atlas = new GlyphAtlas();
   const rootHandle = document.rootDictionary === null ? '' : document.rootDictionary.handle.toString(16).toUpperCase();
   const appIdsHandle = document.appIds.handle.toString(16).toUpperCase();
+  const layersHandle = document.layers.handle.toString(16).toUpperCase();
   current = {
     key,
     generation,
@@ -368,6 +373,8 @@ async function open(key: string, useCache: boolean): Promise<void> {
     rootHandle,
     appIdsHandle,
     linkRecords: new Map([...head.records].filter(([handle, record]) => handle === appIdsHandle || (record.$t === 'XRecord' && record['name'] === LINK_RECORD) || (record.$t === 'AppId' && record['name'] === LINK_RECORD))),
+    layersHandle,
+    layerRecords: new Map([...head.records].filter(([handle, record]) => handle === layersHandle || record.$t === 'Layer')),
   };
   const hiddenObjects = current.hidden;
   current.builder.hidden = (handle) => hiddenObjects.isHidden(handle);
@@ -1161,6 +1168,47 @@ async function setLinkMode(view: Opened, request: Extract<ViewRequest, { type: '
   await applyEdit(view, command.operations, [], started);
 }
 
+/**
+ * A layer added to the drawing: the command puts the layer and the layer table with its entry, so undo takes both back.
+ * Answers the page's `seq`, with the refusal a name earns or null.
+ */
+async function addLayer(view: Opened, request: Extract<ViewRequest, { type: 'addLayer' }>): Promise<void> {
+  const started = performance.now();
+  const table = view.layerRecords.get(view.layersHandle);
+  const layers = [...view.layerRecords].filter(([, record]) => record.$t === 'Layer');
+  const template = layers.find(([, record]) => record['name'] === '0') ?? layers[0];
+  if (table === undefined || template === undefined) {
+    post({ type: 'layerAdded', seq: request.seq, refused: 'invalid' });
+    return;
+  }
+  const trial = layerAddCommand(request.command, request.name, [view.layersHandle, table], template[1], 0);
+  if ('refused' in trial) {
+    post({ type: 'layerAdded', seq: request.seq, refused: trial.refused });
+    return;
+  }
+  const handle = view.seed.take();
+  const command = layerAddCommand(request.command, request.name, [view.layersHandle, table], template[1], handle) as Command;
+  view.saves.loaded(view.layersHandle, HEAD_PLACE);
+  view.saves.placed(handle.toString(16).toUpperCase(), HEAD_PLACE);
+  view.history.record(command);
+  await applyEdit(view, command.operations, [], started);
+  post({ type: 'layerAdded', seq: request.seq, refused: null });
+}
+
+/** The head's layer records after operations; the page gets the layers again when the table was put or removed. */
+function noteLayers(view: Opened, operations: readonly Operation[]): void {
+  let changed = false;
+  for (const operation of operations) {
+    if (operation.op === 'put') {
+      if (operation.handle === view.layersHandle || operation.record.$t === 'Layer') view.layerRecords.set(operation.handle, operation.record);
+    } else {
+      view.layerRecords.delete(operation.handle);
+    }
+    if (operation.handle === view.layersHandle) changed = true;
+  }
+  if (changed) post({ type: 'layers', layers: layerStatesOf(new DrawContext(view.builder.entities([]).document)) });
+}
+
 /** The head's link records after operations (a command, an undo, a redo), and the page told when the mode changed. */
 function noteLinks(view: Opened, operations: readonly Operation[]): void {
   let changed = false;
@@ -1278,6 +1326,7 @@ async function applyEdit(
   view.builder.apply(operations);
   noteGroups(view, operations);
   noteLinks(view, operations);
+  noteLayers(view, operations);
   // Each entity put is measured again: a transform, or its undo, moved it, and the save redraws the rasters over the
   // box it had and the new one (M5b). A new entity's or an erase's undo's box is the one its place has.
   let context: DrawContext | null = null;
@@ -1395,6 +1444,7 @@ async function applyRemote(view: Opened, save: RemoteSave): Promise<void> {
   // erase, and its link mode another tab's LINKMODE.
   noteGroups(view, operations);
   noteLinks(view, operations);
+  noteLayers(view, operations);
   view.saves.remote(save);
   for (const op of save.ops) if (op.op !== 'head' && op.cell !== null) view.cellVersions.set(op.cell, save.version);
   for (const cell of save.cells) view.cellVersions.set(cell.cell, save.version);
@@ -1684,7 +1734,7 @@ addEventListener('message', async ({ data }: MessageEvent<ViewRequest>) => {
     }
     return;
   }
-  if (data.type === 'draw' || data.type === 'undo' || data.type === 'redo' || data.type === 'remote' || data.type === 'modify' || data.type === 'organise' || data.type === 'linkMode') {
+  if (data.type === 'draw' || data.type === 'undo' || data.type === 'redo' || data.type === 'remote' || data.type === 'modify' || data.type === 'organise' || data.type === 'linkMode' || data.type === 'addLayer') {
     if (current === null) return;
     const view = current;
     // In the order they came: a modify command awaits its cells, and an undo after it undoes it.
@@ -1698,7 +1748,9 @@ addEventListener('message', async ({ data }: MessageEvent<ViewRequest>) => {
               ? organise(view, data)
               : data.type === 'linkMode'
                 ? setLinkMode(view, data)
-                : edit(view, data),
+                : data.type === 'addLayer'
+                  ? addLayer(view, data)
+                  : edit(view, data),
       )
       .catch((error: unknown) => post({ type: 'failed', message: error instanceof Error ? error.message : String(error), fatal: false, throttled: false }));
     return;

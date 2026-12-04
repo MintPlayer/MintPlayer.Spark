@@ -141,6 +141,74 @@ describe('SparkPoNewModalComponent', () => {
   });
 });
 
+describe('SparkPoNewModalComponent on a JSON-only virtual type (#753, G7)', () => {
+  afterEach(() => vi.restoreAllMocks());
+
+  const layer: EntityType = {
+    id: 't-layer',
+    name: 'Layer',
+    clrType: null,
+    attributes: [attr({ name: 'Name', order: 1, isRequired: true })],
+  } as unknown as EntityType;
+
+  const named = (name: string): PersistentObject => ({
+    id: name, name: 'Layer', objectTypeId: 't-layer', breadcrumb: name,
+    attributes: [{ name: 'Name', value: name }],
+  } as unknown as PersistentObject);
+
+  function clientRequest(actions: any, context: unknown = 'the drawing'): AddNewReferenceRequest {
+    return { target: layer, ownerType: 't-shape', referenceAttribute: 'Layer', parent: owner, searchTerm: 'Walls', clientActions: actions, context };
+  }
+
+  const overrides = { getEntityType: vi.fn().mockResolvedValue(layer), getEntityTypes: vi.fn().mockResolvedValue([layer]) };
+
+  it('fills the form from onNew, with the term and the context, and never asks the server for a new object', async () => {
+    const actions = { onLoad: vi.fn(), onNew: vi.fn(({ searchTerm }: any) => named(searchTerm)), onSave: vi.fn() };
+    const { component, service } = await open(overrides, clientRequest(actions));
+
+    expect(actions.onNew).toHaveBeenCalledWith(expect.objectContaining({ searchTerm: 'Walls', context: 'the drawing', parent: owner }));
+    expect(component.formData()['Name']).toBe('Walls');
+    expect(service.newObject).not.toHaveBeenCalled();
+  });
+
+  it('saves through onSave, as new, and closes with what it answered', async () => {
+    const actions = { onLoad: vi.fn(), onSave: vi.fn(({ object }: any) => named(object.attributes[0].value)) };
+    const { component, service, closed } = await open(overrides, clientRequest(actions));
+    component.formData.set({ Name: 'Doors' });
+
+    await component.save();
+
+    const args = actions.onSave.mock.calls[0][0];
+    expect(args.isNew).toBe(true);
+    expect(args.changed).toEqual(['Name']);
+    expect(args.context).toBe('the drawing');
+    expect(service.create).not.toHaveBeenCalled();
+    expect(closed.map((o) => o?.id)).toEqual(['Doors']);
+  });
+
+  it('stays open with the refusal\'s errors', async () => {
+    const refusal = { validationErrors: [{ attributeName: 'Name', errorMessage: { en: 'Taken' }, ruleType: 'client' }] };
+    const actions = { onLoad: vi.fn(), onSave: vi.fn().mockResolvedValue(refusal) };
+    const { component, closed } = await open(overrides, clientRequest(actions));
+    component.formData.set({ Name: '0' });
+
+    await component.save();
+
+    expect(component.isOpen()).toBe(true);
+    expect(component.validationErrors().map((e) => e.errorMessage)).toEqual([{ en: 'Taken' }]);
+    expect(closed).toEqual([]);
+  });
+
+  it('cannot add one without New on the type or without an onSave', async () => {
+    const withoutRight = await open({ ...overrides, getPermissions: vi.fn().mockResolvedValue({ canCreate: false }) }, clientRequest({ onLoad: vi.fn(), onSave: vi.fn() }));
+    expect(withoutRight.component.validationErrors()[0].errorMessage['en']).toContain('may not add');
+    TestBed.resetTestingModule();
+
+    const withoutSave = await open(overrides, clientRequest({ onLoad: vi.fn() }));
+    expect(withoutSave.component.validationErrors()[0].errorMessage['en']).toContain('may not add');
+  });
+});
+
 describe('SparkPoNewModalService', () => {
   it('renders a popup per call and resolves with null when it is cancelled', async () => {
     configure();

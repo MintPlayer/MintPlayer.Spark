@@ -1,4 +1,4 @@
-import { inject, InjectionToken, Type } from '@angular/core';
+import { inject, InjectionToken, Provider, Type } from '@angular/core';
 import { sparkFeature, SparkFeature, SparkFeatureOrder } from '@mintplayer/ng-spark';
 import { SparkParagraphRendererComponent } from './paragraph-renderer.component';
 import { SparkDownloadLinkRendererComponent } from './download-link-renderer.component';
@@ -120,4 +120,19 @@ export function withAttributeRenderers(
 ): SparkFeature {
   return sparkFeature('attributeRenderers', order,
     [{ provide: SPARK_ATTRIBUTE_RENDERER_SETS, useValue: [...renderers], multi: true }], { multi: true });
+}
+
+/**
+ * Renderers for one component and the forms, pages and grids inside it, ahead of the app's (#753): a lazily loaded
+ * component's renderers stay in its chunk, where {@link withAttributeRenderers} in `provideSpark` would put them, and
+ * whatever they import, in the initial bundle. Goes in the component's `providers`.
+ *
+ * @example
+ * @Component({ providers: [provideAttributeRenderers([{ name: 'colorIndex', editComponent: ColorIndexComponent }])] })
+ */
+export function provideAttributeRenderers(renderers: readonly SparkAttributeRendererRegistration[]): Provider {
+  return {
+    provide: SPARK_ATTRIBUTE_RENDERERS,
+    useFactory: () => [...renderers, ...inject(SPARK_ATTRIBUTE_RENDERERS, { skipSelf: true })],
+  };
 }

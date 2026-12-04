@@ -109,6 +109,12 @@ export interface EntityAttributeDefinition {
   renderer?: string;
   /** Options passed to the renderer component */
   rendererOptions?: Record<string, any>;
+  /**
+   * Per object, never in the model: set from the object's own attribute through the overlay (#753, G5). The object
+   * stands for several (a bulk edit) and their values of this attribute differ, so it has no value; the editor shows
+   * "Varies" and only a value the user sets is written.
+   */
+  differsInBulkEditMode?: boolean;
 }
 
 export interface AttributeTab {

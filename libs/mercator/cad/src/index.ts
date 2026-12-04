@@ -92,6 +92,7 @@ export * from './generated/io/dxf/dxfwriter';
 export * from './records';
 export * from './edits';
 export * from './groups';
+export * from './layer-add';
 export * from './link-mode';
 export * from './transform';
 export * from './entitystream';

@@ -43,4 +43,10 @@ export interface CustomActionDefinition {
    * disabled with the reason as its tooltip. Advisory: the server still handles a cancelled step.
    */
   requiresClient?: string;
+  /**
+   * `'client'`: the action runs in the browser (#753, G8), by the implementation the app registered for it with
+   * `withClientActions`; `/actions/execute` refuses it. The server lists one only on a JSON-only virtual type, under
+   * the same `{Name}/{Type}` right as any custom action. Absent: the action runs on the server.
+   */
+  runsOn?: 'client';
 }

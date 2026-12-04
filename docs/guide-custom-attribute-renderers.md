@@ -224,6 +224,23 @@ export const appConfig: ApplicationConfig = {
 The `name` must match the `renderer` value in your model JSON exactly. `withAttributeRenderers` may be
 listed more than once (an add-on's renderers beside the app's): every set is merged into one list.
 
+### Renderers for one component: `provideAttributeRenderers`
+
+Whatever `provideSpark` registers ends up in the app's initial bundle, together with everything the renderer imports. A
+renderer that only one lazily loaded component needs can be provided by that component instead. It then applies to
+every form, detail page and grid inside it, ahead of the app's renderers, and stays in that component's chunk (#753,
+D26):
+
+```typescript
+import { provideAttributeRenderers } from '@mintplayer/ng-spark/renderers';
+
+@Component({
+  selector: 'app-properties-panel',
+  providers: [provideAttributeRenderers([{ name: 'mercatorTrueColor', editComponent: TrueColorRendererComponent }])],
+})
+export class PropertiesPanelComponent {}
+```
+
 ## Inputs Provided to Renderers
 
 A renderer replaces the **value cell** only. The host keeps rendering the label, and with it the

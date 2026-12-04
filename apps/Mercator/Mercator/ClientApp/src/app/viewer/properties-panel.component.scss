@@ -3,34 +3,3 @@
   font-size: 0.875rem;
   opacity: 0.75;
 }
-
-.section {
-  padding-bottom: 0.5rem;
-  margin-bottom: 0.5rem;
-  border-bottom: 1px solid rgb(128 128 128 / 0.3);
-
-  &:last-child {
-    border-bottom: 0;
-  }
-}
-
-.prop {
-  display: flex;
-  gap: 0.5rem;
-  align-items: center;
-  padding: 0.125rem 0;
-
-  .name {
-    flex: 0 0 8rem;
-    min-width: 0;
-    overflow: hidden;
-    font-size: 0.875rem;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-  }
-
-  input {
-    flex: 1;
-    min-width: 0;
-  }
-}
