@@ -169,9 +169,13 @@ A custom action can run in the browser. Declare it in `actions.json` with `"runs
 
 ```ts
 const actions = inject(SparkClientCustomActions);
-const available = await actions.list('MercatorShape', mercatorShapeActions.MercatorShape);
-await actions.run('MercatorShape', 'CopyStyle', { object, context, actions: mercatorShapeActions.MercatorShape });
+const available = await actions.list('MercatorShape', shapeActions);
+await actions.run('MercatorShape', 'CopyStyle', { context: { copy, paste }, actions: shapeActions });
 ```
+
+An action that runs outside the form (a menu, a gesture) gets the context its caller gives, not the form's. Type it with
+the second type parameter: `SparkClientActions<ShapeContext, StyleCopyContext>` gives the hooks the form's
+`ShapeContext` and the custom actions a `StyleCopyContext`. Without it, both take the form's.
 
 The server's list is asked once per type and kept for the caller: a sign-in or sign-out (`SPARK_AUTH_STATE`, which
 `withAuth()` provides) makes the next call ask again. So a gesture that runs an action costs no request after the first.
@@ -185,9 +189,14 @@ and back. A row becomes an attribute of the same name. A value the picked shapes
 `differsInBulkEditMode`. The drawing's layers and linetypes become `options`. A property that can be ByLayer or ByBlock
 becomes a mode and the field the mode shows (`docs/mercator_PRD.md` §5.55): the colour row is `ColorMode` (a server
 lookup that triggers a refresh), `ColorIndex` and `TrueColor`, each field shown only in its mode, with renderers the
-panel provides; the linetype, lineweight and transparency rows are `LinetypeMode` and `Linetype`, and so on, the field
+viewer provides; the linetype, lineweight and transparency rows are `LinetypeMode` and `Linetype`, and so on, the field
 shown for Specific value only. The pairs come from one table in the snap library (`style-modes.ts`). A saved field goes to the worker as one row change, so it is one undo step. Adding a layer
 from the Layer field's Add new runs `MercatorLayer`'s `onNew` and `onSave`, which add the layer to the drawing.
+
+The Style dialog (`style-objects.ts`, `style-dialog.component.ts`) is the several-forms case: a `MercatorPointStyle`,
+`MercatorLineStyle` and `MercatorPlaneStyle` form per tab, `saveOn="manual"`. OK calls `save()` on each `dirty` form,
+each `onSave` hands its changes to the dialog's collector, and the dialog writes them all as one change. The plane's
+`Fill` and `Border` attributes share the shape's mode groups through a name prefix.
 
 A drift test (`libs/mercator/snap/src/properties-model.test.ts`) keeps the worker's rows and the model file in step:
 every row has an attribute, every attribute a row, and each kind its data type.

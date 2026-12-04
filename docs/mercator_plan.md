@@ -1391,6 +1391,10 @@ on master: #730 (Stage 0), then #732 (Stage 1); a later stage joins it on top (P
   - **The owner, D74:** a typed lineweight rounds to the nearest supported weight ("In that case, yes you can round
     the line widths as rounded to the nearest supported value"), after learning DWG holds only the 24. The branch
     moved from the worktree into the main checkout, and the build started with M-a.
+  - **2026-12-04, M-a to M-e built** (PRD §5.55, "Built"):
+    - M-d added a third generic piece, `SparkClientActions`' `TActionContext` (D76 (c)).
+    - M-e found the boundary entities by the handles the hatch holds, in the cells whose box meets the hatch's (D79).
+    - M-e keeps #753 D10's read-only Border for a plane without one, and puts the "no border" note below the tab.
 - **NEXT:**
   - A dock pane per sketch (layout), a live view each, sharing one drawing session: the owner's choice (PRD §5.51).
     Its design goes into the PRD first, then a pull request of its own, after #744.
