@@ -66,7 +66,7 @@
         "isReadOnly": false,
         "order": 4,
         "isArray": false,
-        "showedOn": "None",
+        "showedOn": "PersistentObject",
         "rules": [],
         "group": "a5c31c11-b575-4549-818d-8d42187f6fe6",
         "renderer": "mercatorColorIndex"
@@ -79,7 +79,7 @@
         "isReadOnly": false,
         "order": 5,
         "isArray": false,
-        "showedOn": "None",
+        "showedOn": "PersistentObject",
         "rules": [],
         "group": "a5c31c11-b575-4549-818d-8d42187f6fe6",
         "renderer": "mercatorTrueColor"
@@ -155,7 +155,7 @@
         "isReadOnly": false,
         "order": 11,
         "isArray": false,
-        "showedOn": "None",
+        "showedOn": "PersistentObject",
         "rules": [],
         "group": "4cc42b5f-9095-417b-a636-b35bb52394ad"
       },
@@ -167,7 +167,7 @@
         "isReadOnly": false,
         "order": 12,
         "isArray": false,
-        "showedOn": "None",
+        "showedOn": "PersistentObject",
         "rules": [],
         "group": "4cc42b5f-9095-417b-a636-b35bb52394ad"
       },
@@ -179,7 +179,7 @@
         "isReadOnly": false,
         "order": 13,
         "isArray": false,
-        "showedOn": "None",
+        "showedOn": "PersistentObject",
         "rules": [],
         "group": "4cc42b5f-9095-417b-a636-b35bb52394ad"
       },
@@ -191,7 +191,7 @@
         "isReadOnly": false,
         "order": 14,
         "isArray": false,
-        "showedOn": "None",
+        "showedOn": "PersistentObject",
         "rules": [],
         "group": "4cc42b5f-9095-417b-a636-b35bb52394ad"
       },
@@ -203,7 +203,7 @@
         "isReadOnly": true,
         "order": 15,
         "isArray": false,
-        "showedOn": "None",
+        "showedOn": "PersistentObject",
         "rules": [],
         "group": "4cc42b5f-9095-417b-a636-b35bb52394ad"
       },
@@ -215,7 +215,7 @@
         "isReadOnly": true,
         "order": 16,
         "isArray": false,
-        "showedOn": "None",
+        "showedOn": "PersistentObject",
         "rules": [],
         "group": "4cc42b5f-9095-417b-a636-b35bb52394ad"
       },
@@ -227,7 +227,7 @@
         "isReadOnly": false,
         "order": 17,
         "isArray": false,
-        "showedOn": "None",
+        "showedOn": "PersistentObject",
         "rules": [],
         "group": "4cc42b5f-9095-417b-a636-b35bb52394ad"
       },
@@ -239,7 +239,7 @@
         "isReadOnly": false,
         "order": 18,
         "isArray": false,
-        "showedOn": "None",
+        "showedOn": "PersistentObject",
         "rules": [],
         "group": "4cc42b5f-9095-417b-a636-b35bb52394ad"
       },
@@ -251,7 +251,7 @@
         "isReadOnly": false,
         "order": 19,
         "isArray": false,
-        "showedOn": "None",
+        "showedOn": "PersistentObject",
         "rules": [],
         "group": "4cc42b5f-9095-417b-a636-b35bb52394ad"
       },
@@ -263,7 +263,7 @@
         "isReadOnly": false,
         "order": 20,
         "isArray": false,
-        "showedOn": "None",
+        "showedOn": "PersistentObject",
         "rules": [],
         "group": "4cc42b5f-9095-417b-a636-b35bb52394ad"
       },
@@ -275,7 +275,7 @@
         "isReadOnly": false,
         "order": 21,
         "isArray": false,
-        "showedOn": "None",
+        "showedOn": "PersistentObject",
         "rules": [],
         "group": "4cc42b5f-9095-417b-a636-b35bb52394ad"
       },
@@ -287,7 +287,7 @@
         "isReadOnly": true,
         "order": 22,
         "isArray": false,
-        "showedOn": "None",
+        "showedOn": "PersistentObject",
         "rules": [],
         "group": "4cc42b5f-9095-417b-a636-b35bb52394ad"
       },
@@ -299,7 +299,7 @@
         "isReadOnly": false,
         "order": 23,
         "isArray": false,
-        "showedOn": "None",
+        "showedOn": "PersistentObject",
         "rules": [],
         "group": "4cc42b5f-9095-417b-a636-b35bb52394ad"
       },
@@ -311,7 +311,7 @@
         "isReadOnly": true,
         "order": 24,
         "isArray": false,
-        "showedOn": "None",
+        "showedOn": "PersistentObject",
         "rules": [],
         "group": "4cc42b5f-9095-417b-a636-b35bb52394ad"
       },
@@ -323,7 +323,7 @@
         "isReadOnly": false,
         "order": 25,
         "isArray": false,
-        "showedOn": "None",
+        "showedOn": "PersistentObject",
         "rules": [],
         "group": "4cc42b5f-9095-417b-a636-b35bb52394ad"
       },
@@ -335,7 +335,7 @@
         "isReadOnly": true,
         "order": 26,
         "isArray": false,
-        "showedOn": "None",
+        "showedOn": "PersistentObject",
         "rules": [],
         "group": "4cc42b5f-9095-417b-a636-b35bb52394ad"
       },
@@ -347,7 +347,7 @@
         "isReadOnly": true,
         "order": 27,
         "isArray": false,
-        "showedOn": "None",
+        "showedOn": "PersistentObject",
         "rules": [],
         "group": "4cc42b5f-9095-417b-a636-b35bb52394ad"
       },
@@ -359,7 +359,7 @@
         "isReadOnly": false,
         "order": 28,
         "isArray": false,
-        "showedOn": "None",
+        "showedOn": "PersistentObject",
         "rules": [],
         "group": "4cc42b5f-9095-417b-a636-b35bb52394ad"
       },
@@ -371,7 +371,7 @@
         "isReadOnly": false,
         "order": 29,
         "isArray": false,
-        "showedOn": "None",
+        "showedOn": "PersistentObject",
         "rules": [],
         "group": "4cc42b5f-9095-417b-a636-b35bb52394ad"
       },
@@ -383,7 +383,7 @@
         "isReadOnly": false,
         "order": 30,
         "isArray": false,
-        "showedOn": "None",
+        "showedOn": "PersistentObject",
         "rules": [],
         "group": "4cc42b5f-9095-417b-a636-b35bb52394ad"
       },
@@ -395,7 +395,7 @@
         "isReadOnly": false,
         "order": 31,
         "isArray": false,
-        "showedOn": "None",
+        "showedOn": "PersistentObject",
         "rules": [],
         "group": "4cc42b5f-9095-417b-a636-b35bb52394ad"
       },
@@ -407,7 +407,7 @@
         "isReadOnly": false,
         "order": 32,
         "isArray": false,
-        "showedOn": "None",
+        "showedOn": "PersistentObject",
         "rules": [],
         "group": "4cc42b5f-9095-417b-a636-b35bb52394ad"
       },
@@ -419,7 +419,7 @@
         "isReadOnly": false,
         "order": 33,
         "isArray": false,
-        "showedOn": "None",
+        "showedOn": "PersistentObject",
         "rules": [],
         "group": "4cc42b5f-9095-417b-a636-b35bb52394ad"
       },
@@ -431,7 +431,7 @@
         "isReadOnly": false,
         "order": 34,
         "isArray": false,
-        "showedOn": "None",
+        "showedOn": "PersistentObject",
         "rules": [],
         "group": "4cc42b5f-9095-417b-a636-b35bb52394ad"
       },
@@ -443,7 +443,7 @@
         "isReadOnly": true,
         "order": 35,
         "isArray": false,
-        "showedOn": "None",
+        "showedOn": "PersistentObject",
         "rules": [],
         "group": "4cc42b5f-9095-417b-a636-b35bb52394ad"
       },
@@ -455,7 +455,7 @@
         "isReadOnly": true,
         "order": 36,
         "isArray": false,
-        "showedOn": "None",
+        "showedOn": "PersistentObject",
         "rules": [],
         "group": "4cc42b5f-9095-417b-a636-b35bb52394ad"
       },
@@ -467,7 +467,7 @@
         "isReadOnly": true,
         "order": 37,
         "isArray": false,
-        "showedOn": "None",
+        "showedOn": "PersistentObject",
         "rules": [],
         "group": "4cc42b5f-9095-417b-a636-b35bb52394ad"
       },
@@ -479,7 +479,7 @@
         "isReadOnly": false,
         "order": 38,
         "isArray": false,
-        "showedOn": "None",
+        "showedOn": "PersistentObject",
         "rules": [],
         "group": "4cc42b5f-9095-417b-a636-b35bb52394ad"
       },
@@ -491,7 +491,7 @@
         "isReadOnly": false,
         "order": 39,
         "isArray": false,
-        "showedOn": "None",
+        "showedOn": "PersistentObject",
         "rules": [],
         "group": "4cc42b5f-9095-417b-a636-b35bb52394ad"
       },
@@ -503,7 +503,7 @@
         "isReadOnly": false,
         "order": 40,
         "isArray": false,
-        "showedOn": "None",
+        "showedOn": "PersistentObject",
         "rules": [],
         "group": "4cc42b5f-9095-417b-a636-b35bb52394ad"
       },
@@ -515,7 +515,7 @@
         "isReadOnly": false,
         "order": 41,
         "isArray": false,
-        "showedOn": "None",
+        "showedOn": "PersistentObject",
         "rules": [],
         "group": "4cc42b5f-9095-417b-a636-b35bb52394ad"
       },
@@ -527,7 +527,7 @@
         "isReadOnly": false,
         "order": 42,
         "isArray": false,
-        "showedOn": "None",
+        "showedOn": "PersistentObject",
         "rules": [],
         "group": "4cc42b5f-9095-417b-a636-b35bb52394ad"
       }
