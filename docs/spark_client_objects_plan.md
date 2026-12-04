@@ -11,6 +11,8 @@ The design, findings, decisions and spikes are in [spark_client_objects_PRD.md](
   - The owner's rule: reuse Spark's and Vidyano's concepts, with no parallel form model (D1).
   - Filed #753 and wrote the PRD and this plan.
   - Branched from master. The Style dialog adopts the form after #751 merges, by rebasing (D5).
+  - S2 by reading: the refresh's only server seam is the coordinator host's `send`, plus the `canRefresh` gate. The
+    merge keeps half-typed values (PRD §5.1). Next: S2's prototype spec, which becomes M2's first test.
 
 ## Stage 0 — Spikes
 

@@ -202,7 +202,27 @@ Evidence for each spike goes in §5.1 as it lands, with numbers and file:line.
 
 ### 5.1 Spike evidence
 
-(None yet.)
+**S2, by reading (2026-12-04): the refresh has a single server seam. The behaviour still needs a prototype.**
+
+- **The seam.** The form builds its `RefreshCoordinator` with a host (`po-form/src/spark-po-form.component.ts:1015-1033`).
+  The host's `send` is the only call to the server: `sparkService.refresh(objectTypeId, buildRefreshPayload(),
+  triggeredBy)`. The host contract is `RefreshCoordinatorHost` (`refresh-coordinator.ts:4-13`), "so it can be tested
+  without mounting a form".
+- **The gate.** `canRefresh` (`:1006-1008`) also needs `objectTypeId()`. With an app handler it must accept the handler
+  instead.
+- **Reused unchanged:**
+  - sequencing, with superseded answers dropped (`refresh-coordinator.ts:114-133`);
+  - the busy state;
+  - `apply`, which sets the attribute overlay from the answer (`overlayFromResponse`: an answer can make an attribute
+    read-only or hide it, as on the server) and merges the values.
+- **A half-typed value survives.** `mergeRefreshValues(sent, current, response)` (`models/src/refresh-overlay.ts:105-122`)
+  takes an answered value only where it differs from what was sent. Whatever the user typed after the request left is
+  kept, unless the answer changed that same attribute.
+- **So G2 is small:** an optional handler `(object: PersistentObject, triggeredBy: string) => Promise<PersistentObject>`.
+  `send` calls it when it is set, and `canRefresh` accepts it in place of `objectTypeId`. Every write path still has
+  to reach `noteChange` (F6).
+- **Still to prove in a spec:** focus is kept when an answer re-renders the form, and the timings `ValueChanged`
+  (debounced for free text), `Auto` and `Blur` hold with a handler that answers at once.
 
 ## 6. Scope
 
