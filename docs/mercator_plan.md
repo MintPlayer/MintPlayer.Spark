@@ -1365,12 +1365,14 @@ on master: #730 (Stage 0), then #732 (Stage 1); a later stage joins it on top (P
       - an `isEnabled` hook per client custom action;
       - specs for each.
     - **M-b, the mode groups (D72–D74):**
-      - the `LineweightMode` and `TransparencyMode` lookups;
-      - `MercatorShape`'s attributes;
-      - one mode-group table for colour, lineweight and transparency;
+      - the `MercatorStyleMode` and `MercatorLineweightMode` lookups, replacing `MercatorLineweight` and
+        `MercatorTransparency`;
+      - `MercatorShape`'s attributes: a mode before Linetype, Lineweight and Transparency;
+      - one mode-group table for colour, linetype, lineweight and transparency; the Linetype reference's options
+        without ByLayer and ByBlock;
       - the snap helper for a lineweight that is not standard;
       - the drift test;
-      - the sidebar's E2E with a lineweight in mode Value.
+      - the sidebar's E2E with a linetype and a lineweight set through their modes.
     - **M-c, the Style dialog on three client objects (D70, D71, D77, D78):**
       - the three model files and their grants (synchronize and verify-security);
       - the client actions with the collector;
@@ -1383,6 +1385,8 @@ on master: #730 (Stage 0), then #732 (Stage 1); a later stage joins it on top (P
       - the gestures by name.
     - **M-e, the plane's Border:** the worker reads and writes a hatch's boundary entities, and a borderless plane is
       read-only (#753 D10).
+  - **The owner, same evening:** Linetype too gets a mode dropdown (ByLayer/ByBlock/Specific value), with ByLayer
+    and ByBlock no longer in its list, and so does every other ByLayer/ByBlock property (F5, D72, D73).
   - **Waiting on the owner:** D74's rule for a lineweight that is not standard (snap, proposed, or refuse).
 - **NEXT:**
   - A dock pane per sketch (layout), a live view each, sharing one drawing session: the owner's choice (PRD §5.51).
