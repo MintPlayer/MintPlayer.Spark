@@ -123,7 +123,7 @@ describe('the offset with a box index', () => {
     const indexed = offsetPolyline(line, 2, { boxIndexFrom: 0 });
     expect(quadratic.length).toBeGreaterThan(0);
     expect(indexed).toEqual(quadratic);
-  });
+  }, 60_000); // the quadratic search: 5.3 s on a CI runner, past vitest's default 5 s
 
   it('offsets a contour line of 10^5 vertices', () => {
     const line = contour(100_000);

@@ -193,9 +193,10 @@ describe('S8 corpus: offset', () => {
       }
     });
 
+    // 4000 round joins: 7.6 s on a CI runner, past vitest's default 5 s.
     it('keeps the round joins where they would depart further than the tolerance', () => {
       expect(arcs(offsetPolyline(polygon, -10)[0])).toBe(n);
-    });
+    }, 60_000);
 
     it('gives the same corners for the polyline run the other way', () => {
       const fine = polygon;
