@@ -6,6 +6,7 @@ import type { MeasureContext, MeasureCursor } from './measure-tool';
 import type { NodeOp } from './nodes';
 import type { OrganiseChange } from './order-groups';
 import type { PropertyChange, QuickSelectQuery } from './properties';
+import type { StyleChanges } from './styles';
 import type { SelectedEntity, SelectionMode, SelectionSet } from './selection';
 import type { SnapKind, SnapOptions } from './snap-index';
 import { resolveCursor, snapOverride, type ResolvedCursor } from './tracking';
@@ -145,6 +146,8 @@ export type Modification =
   | { readonly kind: 'grip'; readonly grips: readonly GripMove[]; readonly copy: boolean }
   | { readonly kind: 'properties'; readonly changes: readonly PropertyChange[] }
   | { readonly kind: 'match'; readonly source: SelectedEntity }
+  // The Style dialog and paste style (§5.54): each entity takes the changes of its own style kind.
+  | { readonly kind: 'style'; readonly changes: StyleChanges }
   // Node commands (§5.42): which vertices share a node; no vertex moves.
   | { readonly kind: 'node'; readonly op: NodeOp }
   | OrganiseChange;
