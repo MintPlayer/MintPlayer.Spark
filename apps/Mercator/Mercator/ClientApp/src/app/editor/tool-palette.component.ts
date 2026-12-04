@@ -21,10 +21,13 @@ export interface ToolState {
   templateUrl: './tool-palette.component.html',
   styleUrl: './tool-palette.component.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
+  host: { '[class.row]': 'row()' },
 })
 export class ToolPaletteComponent {
   readonly tools = input.required<readonly ViewerCommand[]>();
   readonly state = input<ToolState | undefined>(undefined);
+  /** One row of icons, for a window docked above or below the drawing (§5.52); a grid anywhere else. */
+  readonly row = input(false);
   readonly chosen = output<string>();
 
   protected enabled(tool: ViewerCommand): boolean {

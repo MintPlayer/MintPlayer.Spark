@@ -2588,9 +2588,14 @@
       "nl": "De tekening wordt geopend"
     },
     "windowClose": {
-      "en": "Close {title}",
-      "fr": "Fermer {title}",
-      "nl": "{title} sluiten"
+      "en": "Close {titles}",
+      "fr": "Fermer {titles}",
+      "nl": "{titles} sluiten"
+    },
+    "windowDrawing": {
+      "en": "Drawing",
+      "fr": "Dessin",
+      "nl": "Tekening"
     },
     "windowNavigate": {
       "en": "Navigate",
@@ -2601,6 +2606,11 @@
       "en": "Organise",
       "fr": "Organiser",
       "nl": "Ordenen"
+    },
+    "windowStatus": {
+      "en": "Status bar",
+      "fr": "Barre d'état",
+      "nl": "Statusbalk"
     },
     "windowToolbar": {
       "en": "Toolbar",

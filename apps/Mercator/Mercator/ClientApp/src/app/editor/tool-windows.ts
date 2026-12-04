@@ -1,24 +1,29 @@
-import type { DockFloatingStackLayout, DockLayoutInput, DockLayoutNode, DockLayoutSnapshot } from '@mintplayer/ng-bootstrap/dock';
+import {
+  openDockPane,
+  type DockFloatingStackLayout,
+  type DockLayoutInput,
+  type DockLayoutNode,
+  type DockLayoutSnapshot,
+  type DockPanesOptions,
+} from '@mintplayer/ng-bootstrap/dock';
 import { DRAFTING_COMMANDS, MODIFY_COMMANDS, NODE_COMMANDS, ORGANISE_COMMANDS } from '@mintplayer/mercator-snap';
 import { VIEWER_COMMANDS, type ViewerCommand } from '../viewer/drawing-viewer.component';
 
 /*
  * The editor's tool windows (owner, 2026-12-03, §5.50): the viewer's commands in windows of icons, as a surveyor's CAD
  * (Pythagoras) has them, which float over the drawing, dock beside it and close, through ng-bootstrap's dock. The
- * command line, the palette (Ctrl+K) and the bar's menus stay: the windows are another way to the same commands.
+ * command line, the palette (Ctrl+K) and the bar's menus stay: the windows are another way to the same commands. The
+ * dock draws the windows, the toolbars and their trays itself since ng-bootstrap#474 (§5.52).
  */
 
 /** The drawing's pane: the viewer, docked, under the windows. */
 export const DRAWING_PANE = 'drawing';
-/**
- * The viewer's toolbar (owner, §5.51), docked above the drawing. The status bar is not a pane: it stands below the
- * dock, across the shell's main area.
- */
+/** The viewer's toolbar (owner, §5.51): a toolbar of the dock, in its top tray. */
 export const TOOLBAR_PANE = 'toolbar';
-/** The bars' titles' translation keys: their tabs, to move them by. */
-export const BAR_TITLES: Readonly<Record<string, string>> = { [TOOLBAR_PANE]: 'app.windowToolbar' };
-/** The panes every layout keeps: closed or lost, they come back where the default has them. */
-const KEPT_PANES = [DRAWING_PANE, TOOLBAR_PANE];
+/** The viewer's status bar (owner, §5.51): a toolbar of the dock, in its bottom tray. */
+export const STATUS_PANE = 'status';
+/** The panes every layout holds: the dock closes none of them, and a saved layout without one is not restored. */
+const KEPT_PANES = [DRAWING_PANE, TOOLBAR_PANE, STATUS_PANE];
 
 /** A tool window's pane: its title's translation key, and its tools by their commands' ids. */
 export interface ToolPane {
@@ -84,37 +89,42 @@ export const needsEditing = (command: ViewerCommand): boolean => command.run !==
 /** The windows a wide screen opens with, top down along the drawing's right edge. */
 const DEFAULT_WINDOWS: readonly (readonly string[])[] = [['navigate', 'measure'], ['draw'], ['modify', 'organise']];
 
-/** A window's measures, the palette's (`tool-palette.component.scss`): six 32-pixel buttons a row. */
+/**
+ * The palette's measures (`tool-palette.component.scss`): six 32-pixel buttons a row, 2 apart, 6 from its edge. The
+ * dock sizes each window to its palette; these only place the windows.
+ */
 const COLUMNS = 6;
 const BUTTON = 32;
 const GAP = 2;
 const PADDING = 6;
-/** The window's title bar and its tabs (hidden for one pane), and its border. */
-const CHROME = 34;
-const TABS = 38;
-const BORDER = 2;
-/** What the window's frame takes beyond these: 2 pixels measured in the dark theme; a scrollbar would cost a column. */
-const SLACK = 4;
-export const WINDOW_WIDTH = COLUMNS * BUTTON + (COLUMNS - 1) * GAP + 2 * PADDING + BORDER;
+/**
+ * What the dock adds around a palette, as measured (§5.52): a window's frame, a tool window's caption, the small tabs
+ * of a window of two panes, and a tray of one row of 32-pixel buttons. Only the windows' places depend on them: a
+ * wrong one moves a window by as much, and never cuts its palette.
+ */
+const FRAME = 2;
+const CAPTION = 25;
+const TABS = 30;
+const TRAY = 47;
+const WINDOW_WIDTH = COLUMNS * BUTTON + (COLUMNS - 1) * GAP + 2 * PADDING + FRAME;
 
 /** From this width up, the drawing opens with the windows; a tablet's or a phone's opens them from the menu. */
 export const WIDE_DOCK = 992;
 const MARGIN = 8;
-/**
- * The toolbar's height on a wide screen: its tab and a row of buttons. The dock takes it as a share, but a docked bar
- * keeps its content's height (`editor.component.scss`). The windows open under it.
- */
-const TOOLBAR_HEIGHT = 64;
-const TOP = TOOLBAR_HEIGHT + MARGIN;
-const BOTTOM = MARGIN;
+/** The windows open under the toolbar's tray and above the status bar's. */
+const TOP = TRAY + MARGIN;
+const BOTTOM = TRAY + MARGIN;
 
 const windowHeight = (panes: readonly string[]): number => {
   const tools = Math.max(...panes.map((pane) => TOOL_PANES.find((p) => p.pane === pane)?.tools.length ?? 0));
   const rows = Math.max(1, Math.ceil(tools / COLUMNS));
-  return CHROME + (panes.length > 1 ? TABS : 0) + 2 * PADDING + rows * BUTTON + (rows - 1) * GAP + BORDER + SLACK;
+  return FRAME + CAPTION + (panes.length > 1 ? TABS : 0) + 2 * PADDING + rows * BUTTON + (rows - 1) * GAP;
 };
 
-/** The windows' places down the right edge: a column, and another to its left when the first is full. */
+/**
+ * The windows' places down the right edge: a column, and another to its left when the first is full. They give no
+ * width or height: the dock sizes each window to its palette.
+ */
 function placed(windows: readonly (readonly string[])[], width: number, height: number): DockFloatingStackLayout[] {
   let left = width - MARGIN - WINDOW_WIDTH;
   let top = TOP;
@@ -126,7 +136,7 @@ function placed(windows: readonly (readonly string[])[], width: number, height: 
     }
     const window: DockFloatingStackLayout = {
       id: panes[0],
-      bounds: { left: Math.max(0, left), top, width: WINDOW_WIDTH, height: h },
+      bounds: { left: Math.max(0, left), top },
       root: { kind: 'stack', panes: [...panes], activePane: panes[0] },
       activePane: panes[0],
     };
@@ -135,47 +145,61 @@ function placed(windows: readonly (readonly string[])[], width: number, height: 
   });
 }
 
-const stack = (pane: string): DockLayoutNode => ({ kind: 'stack', panes: [pane] });
-
-/** The layout a drawing opens with on a dock this large: the toolbar above the drawing, and on a wide screen the windows. */
-export function defaultToolLayout(width: number, height: number): DockLayoutSnapshot {
+/**
+ * The panes as the dock shows them (§5.52), by code and never in the layout, with their titles in the page's language:
+ * - the drawing, without a frame or a tab, never moved, floated or closed;
+ * - the toolbar and the status bar, toolbars of the dock that move by their thumbs but never close;
+ * - the tool windows, each with a caption to move it by and a ×, as wide (docked beside the drawing) or as tall (above
+ *   or below it) as its palette.
+ */
+export function toolPaneOptions(t: (key: string) => string): DockPanesOptions {
   return {
-    root: {
-      kind: 'split',
-      direction: 'vertical',
-      children: [stack(TOOLBAR_PANE), stack(DRAWING_PANE)],
-      sizes: [TOOLBAR_HEIGHT, Math.max(height - TOOLBAR_HEIGHT, 1)],
-    },
-    floating: width < WIDE_DOCK ? [] : placed(DEFAULT_WINDOWS, width, height),
+    [DRAWING_PANE]: { title: t('app.windowDrawing'), chrome: 'none', closable: false, movable: false, floatable: false },
+    [TOOLBAR_PANE]: { title: t('app.windowToolbar'), kind: 'toolbar', closable: false },
+    [STATUS_PANE]: { title: t('app.windowStatus'), kind: 'toolbar', closable: false },
+    ...Object.fromEntries(TOOL_PANES.map((p) => [p.pane, { title: t(p.title), kind: 'tool' as const, size: 'auto' as const }])),
   };
 }
 
 /**
- * The layout with the kept panes it lacks (the toolbar's window closed, or a saved layout of an older version): the
- * drawing beside the rest, the toolbar above it.
+ * The layout a drawing opens with on a dock this large: the drawing, the toolbar in the top tray, the status bar in the
+ * bottom one, and on a wide screen the windows.
  */
-export function withKeptPanes(layout: DockLayoutSnapshot): DockLayoutSnapshot {
-  const present = panesOf(layout);
-  let root = layout.root;
-  const add = (pane: string, direction: 'horizontal' | 'vertical'): void => {
-    if (present.includes(pane)) return;
-    root = root === null ? stack(pane) : { kind: 'split', direction, children: [stack(pane), root] };
+export function defaultToolLayout(width: number, height: number): DockLayoutSnapshot {
+  return {
+    root: { kind: 'stack', panes: [DRAWING_PANE] },
+    floating: width < WIDE_DOCK ? [] : placed(DEFAULT_WINDOWS, width, height),
+    toolbars: { top: [{ panes: [TOOLBAR_PANE] }], bottom: [{ panes: [STATUS_PANE] }] },
   };
-  add(DRAWING_PANE, 'horizontal');
-  add(TOOLBAR_PANE, 'vertical');
-  return root === layout.root ? layout : { ...layout, root };
 }
 
+/**
+ * The layout with a closed tool window opened again: where the dock last had it, or else, never closed here, in a
+ * window of its own where its default window stands on a wide screen.
+ */
+export function withToolPane(
+  layout: DockLayoutSnapshot,
+  pane: string,
+  panes: DockPanesOptions,
+  width: number,
+  height: number,
+): DockLayoutSnapshot {
+  if (layout.closed?.some((closed) => closed.pane === pane)) return openDockPane(layout, pane, panes);
+  const home = placed(DEFAULT_WINDOWS, Math.max(width, WIDE_DOCK), height)[DEFAULT_WINDOWS.findIndex((p) => p.includes(pane))];
+  const left = home?.bounds.left ?? width - MARGIN - WINDOW_WIDTH;
+  const bounds = { left: Math.max(0, Math.min(left, width - WINDOW_WIDTH)), top: home?.bounds.top ?? TOP };
+  return openDockPane(layout, pane, panes, { kind: 'floating', bounds });
+}
 
 /** Any layout the dock takes or writes back, as a snapshot: the dock writes back snapshots, but takes a bare node too. */
 export function snapshotOf(input: DockLayoutInput): DockLayoutSnapshot {
   if (input === null) return { root: null, floating: [] };
   if ('kind' in input) return { root: input, floating: [] };
-  return { root: input.root, floating: input.floating ?? [], titles: input.titles };
+  return { root: input.root, floating: input.floating ?? [], toolbars: input.toolbars, closed: input.closed };
 }
 
-/** Every pane a layout places, docked and floating. */
-export function panesOf(layout: DockLayoutSnapshot): string[] {
+/** Every pane a layout places, docked, floating and in the trays, as often as it places it. */
+function panesOf(layout: DockLayoutSnapshot): string[] {
   const names: string[] = [];
   const walk = (node: DockLayoutNode | null): void => {
     if (node === null) return;
@@ -184,56 +208,21 @@ export function panesOf(layout: DockLayoutSnapshot): string[] {
   };
   walk(layout.root);
   layout.floating.forEach((window) => walk(window.root));
+  Object.values(layout.toolbars ?? {}).forEach((rows) => rows?.forEach((row) => names.push(...row.panes)));
   return names;
-}
-
-/** The layout without a pane; the dock drops the stack and the window it empties. */
-export function withoutPane(layout: DockLayoutSnapshot, pane: string): DockLayoutSnapshot {
-  const prune = (node: DockLayoutNode | null): DockLayoutNode | null => {
-    if (node === null) return null;
-    if (node.kind === 'stack') {
-      const panes = node.panes.filter((p) => p !== pane);
-      return { ...node, panes, activePane: node.activePane === pane ? panes[0] : node.activePane };
-    }
-    return { ...node, children: node.children.map(prune).filter((child): child is DockLayoutNode => child !== null) };
-  };
-  return {
-    ...layout,
-    root: prune(layout.root),
-    floating: layout.floating.map((window) => ({
-      ...window,
-      root: prune(window.root),
-      activePane: window.activePane === pane ? undefined : window.activePane,
-    })),
-  };
-}
-
-/** The layout with a pane opened again: in a window of its own, where its default window stands on a wide screen. */
-export function withPane(layout: DockLayoutSnapshot, pane: string, width: number, height: number): DockLayoutSnapshot {
-  const home = placed(DEFAULT_WINDOWS, Math.max(width, WIDE_DOCK), height)[DEFAULT_WINDOWS.findIndex((panes) => panes.includes(pane))];
-  const left = home?.bounds.left ?? width - MARGIN - WINDOW_WIDTH;
-  const window: DockFloatingStackLayout = {
-    bounds: {
-      left: Math.max(0, Math.min(left, width - WINDOW_WIDTH)),
-      top: home?.bounds.top ?? TOP,
-      width: WINDOW_WIDTH,
-      height: windowHeight([pane]),
-    },
-    root: { kind: 'stack', panes: [pane], activePane: pane },
-    activePane: pane,
-  };
-  return { ...layout, floating: [...layout.floating, window] };
 }
 
 /**
  * A layout kept from an earlier visit, if it is one this editor can show: every pane known, each once, the drawing and
  * the bars among them. Its windows are moved inside a smaller screen. Anything else (an older version, a hand edit) is
- * null.
+ * null. A layout saved before §5.52 has no status bar among its panes, so it is not restored.
  */
 export function restoreToolLayout(saved: unknown, width: number, height: number): DockLayoutSnapshot | null {
   if (typeof saved !== 'object' || saved === null) return null;
   const layout = saved as Partial<DockLayoutSnapshot>;
   if (!Array.isArray(layout.floating) || layout.root === undefined) return null;
+  if (layout.toolbars !== undefined && (typeof layout.toolbars !== 'object' || layout.toolbars === null)) return null;
+  if (layout.closed !== undefined && !Array.isArray(layout.closed)) return null;
   try {
     const known = new Set([...KEPT_PANES, ...TOOL_PANES.map((p) => p.pane)]);
     const panes = panesOf(layout as DockLayoutSnapshot);
@@ -242,17 +231,21 @@ export function restoreToolLayout(saved: unknown, width: number, height: number)
       root: layout.root,
       floating: layout.floating.map((window) => {
         const { left, top, width: w, height: h } = window.bounds;
-        if (![left, top, w, h].every(Number.isFinite)) throw new Error('A window without bounds.');
+        if (![left, top].every(Number.isFinite) || ![w, h].every((v) => v === undefined || Number.isFinite(v))) {
+          throw new Error('A window without bounds.');
+        }
+        // An axis without a size is the window's content's (auto): it stays so.
         return {
           ...window,
           bounds: {
-            left: Math.max(0, Math.min(left, width - w)),
-            top: Math.max(0, Math.min(top, height - h)),
-            width: w,
-            height: h,
+            ...window.bounds,
+            left: Math.max(0, Math.min(left, width - (w ?? WINDOW_WIDTH))),
+            top: Math.max(0, Math.min(top, height - (h ?? CAPTION))),
           },
         };
       }),
+      toolbars: layout.toolbars,
+      closed: layout.closed,
     };
   } catch {
     return null;

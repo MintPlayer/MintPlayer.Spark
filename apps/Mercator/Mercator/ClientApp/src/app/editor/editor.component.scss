@@ -9,94 +9,65 @@
   min-height: 0;
 }
 
-// The dock (§5.50) fills the editor: the drawing, docked, and the tool windows.
+// The dock (§5.52) fills the editor: the drawing, its tool windows and its bars. Its width is the bars' container
+// (below).
 bs-dock-manager {
   flex: 1 1 auto;
   min-height: 0;
+  container-type: inline-size;
 }
 
-// The drawing alone in its stack shows no tab and no frame: the canvas keeps the whole main area, as it did before the
-// windows, and cannot be dragged away from under them. With a window docked into its stack, both tabs show.
-:host ::ng-deep .dock-stack:has(> .dock-stack__strip > .dock-tab[data-pane='drawing']:only-child) {
-  border: 0;
-  border-radius: 0;
-
-  > .dock-stack__strip {
-    display: none;
-  }
-}
-
-// The viewer's bars (§5.51), in the canvas's dark as they were over it. A toolbar's pane too short for it scrolls.
+// The viewer's bars (§5.51), in the canvas's dark as they were over it: the toolbar in the dock's top tray and the
+// status bar in its bottom one (§5.52).
 .pane-bar {
-  overflow: auto;
   background: #1e1e1e;
   color: #eee;
+  font-size: 0.875rem;
+}
+
+// A bar in the top or bottom tray wraps where the dock is narrower than its buttons, as a phone's always did (§5.30),
+// so every button stays in reach. The dock keeps a toolbar's content at its own size, so the bar takes the dock's width
+// beside the toolbar's thumb as its widest. A bar keeps its rows as its content comes and goes (§5.51): only the dock's
+// width changes them.
+.pane-bar__content,
+.status-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  max-width: calc(100cqi - var(--dock-toolbar-thumb, 24px) - 2px);
 }
 
 // The toolbar's buttons stand as close as the tool windows' do.
 .pane-bar__content {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
   gap: 2px;
   padding: 4px;
-  font-size: 0.875rem;
 }
 
-// The status bar, below the dock (owner): the layouts' tabs on the left, the coordinates pushed to the right
-// (`.coordinate-strip`'s margin). A narrow screen wraps it.
+// The status bar: the layouts' tabs on the left, the coordinates pushed to the right (`.coordinate-strip`'s margin), so
+// in a tray it is as wide as it may be.
 .status-bar {
-  flex: 0 0 auto;
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
   gap: 0.5rem;
   padding: 0.25rem;
-  font-size: 0.875rem;
-  background: #1e1e1e;
-  color: #eee;
-  border-top: 1px solid var(--bs-border-color);
+
+  &:not([data-floating]) {
+    width: calc(100cqi - var(--dock-toolbar-thumb, 24px) - 2px);
+  }
+}
+
+// In the left or right tray, the toolbar's buttons stand in a column, and the status bar reads top to bottom.
+.pane-bar[data-orientation='vertical'] {
+  .pane-bar__content {
+    flex-direction: column;
+    max-width: none;
+  }
+
+  &.status-bar {
+    writing-mode: vertical-rl;
+    width: auto;
+    max-width: none;
+  }
 }
 
 .tool {
   @include tool-button;
-}
-
-// The toolbar alone in its stack, by its tab. (`:has()` does not nest, so each selector below holds this path once.)
-$bar-tab: '.dock-stack__strip > .dock-tab[data-pane="toolbar"]:only-child';
-
-// The toolbar's stack: a small tab to move it by, so the drawing keeps its height.
-:host ::ng-deep .dock-stack:has(> #{$bar-tab}) > .dock-stack__strip {
-  padding: 0.125rem 0.125rem 0;
-
-  > .dock-tab {
-    padding: 0 0.5rem;
-    font-size: 0.75rem;
-  }
-}
-
-// Docked above or below, the toolbar keeps its content's height, as a CAD program's toolbars do, and the panes beside
-// it in the split share the rest. The dock sizes a split's panes by shares of it, which a taller window would grow; these
-// override the splitter's inline sizes (and make its divider next to a bar inert). The first rule's condition weighs
-// nothing (`:where`), so the bar's own rule wins.
-:host ::ng-deep .splitter.vertical:where(:has(> .splitter-panel > .splitter-pane > .dock-stack > #{$bar-tab})) > .splitter-panel > .splitter-pane {
-  flex-grow: 1 !important;
-}
-
-:host ::ng-deep .splitter.vertical > .splitter-panel > .splitter-pane:has(> .dock-stack > #{$bar-tab}) {
-  flex: 0 0 auto !important;
-  height: auto !important;
-}
-
-// A window of one pane names it in its bar, not on a tab as well: it moves, and docks, by its bar. Its stack keeps no
-// frame inside the window's own.
-:host ::ng-deep .dock-floating {
-  .dock-stack {
-    border: 0;
-    border-radius: 0;
-  }
-
-  .dock-stack__strip:has(> .dock-tab:only-child) {
-    display: none;
-  }
 }

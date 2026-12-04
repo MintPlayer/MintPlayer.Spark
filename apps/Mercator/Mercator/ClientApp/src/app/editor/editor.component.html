@@ -1,13 +1,14 @@
-<!-- The drawing, its toolbar docked above it (§5.51), and its tool windows over it or docked beside it (§5.50). -->
-<bs-dock-manager [(layout)]="layout" [labels]="labels()">
-  <ng-container *bsDockManagerPane="let pane">
+<!-- The drawing, its toolbar and its status bar in the dock's trays (§5.52), and its tool windows over it or docked beside
+     it (§5.50). -->
+<bs-dock-manager [(layout)]="layout" [panes]="paneOptions()" [labels]="labels()">
+  <ng-container *bsDockManagerPane="let pane; let orientation = orientation; let floating = floating">
     @if (pane === drawingPane) {
-      <!-- One viewer per drawing: another key opens a viewer of its own. Its bars are the toolbar's pane and the status bar. -->
+      <!-- One viewer per drawing: another key opens a viewer of its own. Its bars are the toolbars' panes. -->
       @for (entry of keys(); track entry.id) {
         <app-drawing-viewer [key]="entry.key" [barsOutside]="true" [attr.data-drawing]="entry.key" (reopen)="reopened.update((n) => n + 1)" />
       }
     } @else if (pane === toolbarPane) {
-      <div class="pane-bar" data-bs-theme="dark" data-bar="toolbar">
+      <div class="pane-bar" data-bs-theme="dark" data-bar="toolbar" [attr.data-orientation]="orientation">
         <div class="pane-bar__content toolbar">
           @if (viewer()?.topBar(); as bar) {
             <ng-container [ngTemplateOutlet]="bar" />
@@ -27,20 +28,27 @@
           </button>
         </div>
       </div>
+    } @else if (pane === statusPane) {
+      <!-- The status bar (owner, §5.51), as a CAD program's: the layouts' tabs, the drafting aids and the coordinates. -->
+      <div
+        class="pane-bar status-bar"
+        data-bs-theme="dark"
+        data-bar="status"
+        [attr.data-orientation]="orientation"
+        [attr.data-floating]="floating ? '' : null"
+      >
+        @if (viewer()?.statusBar(); as bar) {
+          <ng-container [ngTemplateOutlet]="bar" />
+        }
+      </div>
     } @else {
       <app-tool-palette
         [tools]="toolsOf(pane)"
         [state]="viewer()?.toolState()"
+        [row]="orientation === 'horizontal' && !floating"
         (chosen)="viewer()?.runCommand($event)"
         [attr.data-tool-window]="pane"
       />
     }
   </ng-container>
 </bs-dock-manager>
-<!-- The status bar (owner, §5.51): below the dock, across the shell's main area, as a CAD program's is. It holds the
-     layouts' tabs, the drafting aids and the coordinates. -->
-<div class="status-bar" data-bs-theme="dark" data-bar="status">
-  @if (viewer()?.statusBar(); as bar) {
-    <ng-container [ngTemplateOutlet]="bar" />
-  }
-</div>

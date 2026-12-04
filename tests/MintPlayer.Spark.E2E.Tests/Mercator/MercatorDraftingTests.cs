@@ -546,12 +546,21 @@ public class MercatorDraftingTests : MercatorBrowserTest
             (box.X + box.Width).Should().BeLessThanOrEqualTo(canvas.X + canvas.Width, "and inside it");
         }
 
-        // The toolbar is a docked pane of its own above the drawing, as tall as its buttons, and the status bar stands
-        // below the dock (owner, §5.51).
+        // Each window is as large as its palette (§5.52): no palette scrolls, and none lost a column.
+        foreach (var window in new[] { navigate, draw, modify })
+        {
+            var overflow = await window.EvaluateAsync<int>("(e) => Math.max(e.scrollWidth - e.clientWidth, e.scrollHeight - e.clientHeight)");
+            overflow.Should().BeLessThanOrEqualTo(0, "the dock sizes a window to its palette");
+            var columns = await window.EvaluateAsync<int>("(e) => getComputedStyle(e).gridTemplateColumns.split(' ').length");
+            columns.Should().Be(6, "a window opens six buttons wide");
+        }
+
+        // The toolbar stands in the dock's top tray, above the drawing and as tall as its buttons, and the status bar in
+        // its bottom tray, below the drawing (owner, §5.51, §5.52).
         var toolbar = (await page.Locator("[data-bar='toolbar']").BoundingBoxAsync())!;
         var status = (await page.Locator("[data-bar='status']").BoundingBoxAsync())!;
-        (toolbar.Y + toolbar.Height).Should().BeLessThanOrEqualTo(canvas.Y, "the toolbar is docked above the drawing");
-        status.Y.Should().BeGreaterThanOrEqualTo(canvas.Y + canvas.Height, "and the status bar below the dock");
+        (toolbar.Y + toolbar.Height).Should().BeLessThanOrEqualTo(canvas.Y, "the toolbar stands above the drawing");
+        status.Y.Should().BeGreaterThanOrEqualTo(canvas.Y + canvas.Height, "and the status bar below it");
         var buttons = (await page.Locator("[data-bar='toolbar'] > .pane-bar__content").BoundingBoxAsync())!;
         Math.Abs(toolbar.Height - buttons.Height).Should().BeLessThanOrEqualTo(1, "the toolbar keeps its buttons' height");
         await Pw.Expect(page.Locator("[data-bar='toolbar'] [data-viewer-extents]")).ToBeVisibleAsync();
@@ -572,9 +581,9 @@ public class MercatorDraftingTests : MercatorBrowserTest
         await Pw.Expect(save).ToHaveAttributeAsync("data-viewer-save", "saved", new() { Timeout = Timeout });
         EntitiesOf(await IndexAsync(page, key)).Should().Be(1, "the line drawn from the button is saved");
 
-        // A window closes with its ×, and the Windows menu opens it again. The dock parks a closed pane's content, hidden,
-        // rather than dropping it.
+        // A window closes with its ×, and the Windows menu opens it again where it stood.
         var windows = page.Locator(".dock-floating");
+        var drawWindow = (await windows.Filter(new() { Has = draw }).BoundingBoxAsync())!;
         await windows.Filter(new() { Has = draw }).Locator(".dock-floating__close").ClickAsync();
         await Pw.Expect(windows).ToHaveCountAsync(2);
         await Pw.Expect(draw).ToBeHiddenAsync();
@@ -582,15 +591,22 @@ public class MercatorDraftingTests : MercatorBrowserTest
         await page.Locator("[data-tool-window-toggle='draw']").ClickAsync();
         await Pw.Expect(windows).ToHaveCountAsync(3);
         await Pw.Expect(draw).ToBeVisibleAsync();
+        var reopened = (await windows.Filter(new() { Has = draw }).BoundingBoxAsync())!;
+        Math.Abs(reopened.X - drawWindow.X).Should().BeLessThanOrEqualTo(1, "the window opens again where it stood");
+        Math.Abs(reopened.Y - drawWindow.Y).Should().BeLessThanOrEqualTo(1, "the window opens again where it stood");
 
-        // The arrangement is kept: a window closed stays closed when the drawing opens again, until the layout is reset.
+        // The arrangement is kept: a pane closed stays closed when the drawing opens again, until the layout is reset. A
+        // tool window's × closes the pane it shows (§5.52): Organise, which shares Modify's window, stays.
+        var organise = page.Locator("[data-tool-window='organise']");
         await windows.Filter(new() { Has = modify }).Locator(".dock-floating__close").ClickAsync();
         await Pw.Expect(modify).ToBeHiddenAsync();
+        await Pw.Expect(organise).ToBeVisibleAsync();
         await page.ReloadAsync();
         await WaitForViewerAsync(page);
         await Pw.Expect(draw).ToBeVisibleAsync();
-        await Pw.Expect(windows).ToHaveCountAsync(2);
+        await Pw.Expect(windows).ToHaveCountAsync(3);
         await Pw.Expect(modify).ToBeHiddenAsync();
+        await Pw.Expect(organise).ToBeVisibleAsync();
         await page.Locator("[data-tool-windows]").ClickAsync();
         await page.Locator("[data-tool-windows-reset]").ClickAsync();
         await Pw.Expect(modify).ToBeVisibleAsync();
