@@ -113,7 +113,13 @@ export const calculatorActions: SparkClientActions<CalculatorContext> = {
 | `saveOn` | `'commit'` | `'commit'` saves each field as it is committed; `'manual'` saves when the host calls `save()` (a dialog's OK). |
 | `layout` | `'compact'` | `'compact'`: no cards or tab strip, groups as headed sections, for a side panel. `'default'`: the edit page's layout. |
 
-The output `saved` gives the object a save answered.
+The output `saved` gives the object a save answered. The signal `dirty` says whether a field differs from what was
+loaded or last saved, which is what `save()` would hand `onSave`; a dialog binds its OK to it. A refused save leaves it
+dirty.
+
+**A dialog with several forms** (one per tab, say) saves them all on OK, and each `onSave` adds its changes to a list the
+dialog holds, which the dialog writes once every form saved. A form counts a field as saved as soon as `onSave` is
+called, so a refusal from one form must not drop what the others gave: keep the list until OK succeeds or Cancel.
 
 **What commits a field** (in `'commit'` mode, each is one save): the change event or Enter of a text or number field
 (never the Enter that ends an input method's composition), a pick in a dropdown or a picker, a checkbox, and a
@@ -166,6 +172,11 @@ const actions = inject(SparkClientCustomActions);
 const available = await actions.list('MercatorShape', mercatorShapeActions.MercatorShape);
 await actions.run('MercatorShape', 'CopyStyle', { object, context, actions: mercatorShapeActions.MercatorShape });
 ```
+
+The server's list is asked once per type and kept for the caller: a sign-in or sign-out (`SPARK_AUTH_STATE`, which
+`withAuth()` provides) makes the next call ask again. So a gesture that runs an action costs no request after the first.
+An app with its own sign-in and no `SPARK_AUTH_STATE` calls `clear()` when the caller changes. Whether an action is
+enabled (Paste style before anything was copied) is the host's: it renders the menu and holds that state.
 
 ## Mercator's sidebar, as an example
 

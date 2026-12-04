@@ -94,12 +94,24 @@ export class SparkClientObjectFormComponent implements SparkClientActionsScope {
   private readonly current = signal<SparkClientActions | null>(null);
 
   /** The values as loaded or last committed: a field equal to its baseline is unchanged and is not saved. */
-  private baseline: Record<string, any> = {};
+  private readonly baseline = signal<Record<string, any>>({});
   private loadSeq = 0;
   private saving: Promise<unknown> = Promise.resolve();
 
   /** Whether the caller may change the object: `Edit/{Type}` and an `onSave` to change it with. */
   readonly canEdit = computed(() => !!this.permissions()?.canEdit && !!this.current()?.onSave);
+
+  /**
+   * Whether a field differs from what was loaded or last saved: what {@link save} would hand `onSave`. A dialog binds
+   * its OK to it (#751, D76).
+   */
+  readonly dirty = computed(() => {
+    const entityType = this.entityType();
+    if (!entityType || !this.object() || !this.canEdit()) return false;
+    const values = this.formData();
+    const baseline = this.baseline();
+    return entityType.attributes.some(a => !sameValue(values[a.name], baseline[a.name]));
+  });
 
   protected readonly refreshHandler = computed<SparkRefreshHandler | null>(() => {
     const actions = this.current();
@@ -177,7 +189,7 @@ export class SparkClientObjectFormComponent implements SparkClientActionsScope {
    */
   private apply(entityType: EntityType, object: PersistentObject): void {
     const loaded = nestedPoToDict(object);
-    const previous = this.baseline;
+    const previous = this.baseline();
     const current = this.formData();
     const merged: Record<string, any> = { ...loaded };
     if (this.object()) {
@@ -191,7 +203,7 @@ export class SparkClientObjectFormComponent implements SparkClientActionsScope {
       for (const name of Object.keys(overlay)) overlay[name] = { ...overlay[name], isReadOnly: true };
     }
 
-    this.baseline = loaded;
+    this.baseline.set(loaded);
     this.validationErrors.set([]);
     this.overlay.set(overlay);
     this.formData.set(merged);
@@ -215,18 +227,19 @@ export class SparkClientObjectFormComponent implements SparkClientActionsScope {
 
     const values = this.formData();
     const candidates = names ?? entityType.attributes.map(a => a.name);
-    const changed = candidates.filter(name => !sameValue(values[name], this.baseline[name]));
+    const before = this.baseline();
+    const changed = candidates.filter(name => !sameValue(values[name], before[name]));
     if (changed.length === 0) return true;
 
-    const committed = Object.fromEntries(changed.map(name => [name, this.baseline[name]]));
-    for (const name of changed) this.baseline[name] = values[name];
+    const committed = Object.fromEntries(changed.map(name => [name, before[name]]));
+    this.baseline.set({ ...before, ...Object.fromEntries(changed.map(name => [name, values[name]])) });
 
     const object = this.objectOf(entityType, loadedObject, values, changed);
     try {
       const result = await actions.onSave({ entityType, context: this.context(), object, changed, isNew: false });
       if (isSparkClientRefusal(result)) {
         // Nothing was written: the fields stay changed, so the user can correct them and commit again.
-        Object.assign(this.baseline, committed);
+        this.baseline.update(baseline => ({ ...baseline, ...committed }));
         this.validationErrors.set(result.validationErrors);
         return false;
       }
@@ -237,7 +250,7 @@ export class SparkClientObjectFormComponent implements SparkClientActionsScope {
       }
       return true;
     } catch (error) {
-      Object.assign(this.baseline, committed);
+      this.baseline.update(baseline => ({ ...baseline, ...committed }));
       console.error(`[spark] saving the client object '${entityType.name}' failed.`, error);
       return false;
     }

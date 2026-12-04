@@ -1,8 +1,9 @@
-import { Component, signal } from '@angular/core';
+import { Component, WritableSignal, signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { provideNoopAnimations } from '@angular/platform-browser/animations';
 import { describe, expect, it, vi } from 'vitest';
 
+import { SPARK_AUTH_STATE } from '@mintplayer/ng-spark';
 import { SparkService, SparkLanguageService } from '@mintplayer/ng-spark/services';
 import { SPARK_ATTRIBUTE_RENDERERS } from '@mintplayer/ng-spark/renderers';
 import {
@@ -76,7 +77,12 @@ function noteActions(overrides: Partial<SparkClientActions> = {}) {
   return { actions, saves };
 }
 
-function setup(options: { types?: EntityType[]; rights?: Partial<typeof allRights>; registered?: Record<string, () => SparkClientActions> } = {}) {
+function setup(options: {
+  types?: EntityType[];
+  rights?: Partial<typeof allRights>;
+  registered?: Record<string, () => SparkClientActions>;
+  authState?: WritableSignal<unknown>;
+} = {}) {
   const types = options.types ?? [noteType];
   const service: any = {
     getEntityType: vi.fn(async (name: string) => types.find(t => t.name === name || t.id === name)),
@@ -94,6 +100,7 @@ function setup(options: { types?: EntityType[]; rights?: Partial<typeof allRight
       { provide: SparkLanguageService, useValue: { t: (k: string) => k } },
       { provide: SPARK_ATTRIBUTE_RENDERERS, useValue: [] },
       ...(options.registered ? [{ provide: SPARK_CLIENT_ACTIONS, useValue: options.registered, multi: true }] : []),
+      ...(options.authState ? [{ provide: SPARK_AUTH_STATE, useValue: options.authState }] : []),
     ],
   });
   const fixture = TestBed.createComponent(HostComponent);
@@ -219,6 +226,46 @@ describe('spark-client-object-form (#753)', () => {
     expect(saves.map(s => [...s.changed].sort())).toEqual([['Body', 'Title']]);
   });
 
+  it('is dirty while a field differs from what was loaded or saved, and stays dirty after a refusal (#751, D76)', async () => {
+    const { fixture, host } = setup();
+    let refuse = true;
+    const { actions } = noteActions({
+      onSave: vi.fn(() => (refuse ? { validationErrors: [{ attributeName: 'Title', errorMessage: { en: 'Taken' }, ruleType: 'client' }] } : undefined)),
+    });
+    host.actions.set({ Note: actions });
+    host.saveOn.set('manual');
+    await settle(fixture);
+    expect(form(fixture).dirty()).toBe(false);
+
+    type(fixture, 'Title', 'Bathroom');
+    await settle(fixture);
+    expect(form(fixture).dirty()).toBe(true);
+
+    await expect(form(fixture).save()).resolves.toBe(false);
+    expect(form(fixture).dirty()).toBe(true);
+
+    refuse = false;
+    await expect(form(fixture).save()).resolves.toBe(true);
+    expect(form(fixture).dirty()).toBe(false);
+
+    // Typed back to what was saved: nothing to save.
+    type(fixture, 'Title', 'Kitchen');
+    await settle(fixture);
+    expect(form(fixture).dirty()).toBe(true);
+    type(fixture, 'Title', 'Bathroom');
+    await settle(fixture);
+    expect(form(fixture).dirty()).toBe(false);
+  });
+
+  it('is never dirty without Edit on the type', async () => {
+    const { fixture, host } = setup({ rights: { canEdit: false } });
+    const { actions } = noteActions();
+    host.actions.set({ Note: actions });
+    await settle(fixture);
+
+    expect(form(fixture).dirty()).toBe(false);
+  });
+
   it('is read-only without Edit on the type, and never saves', async () => {
     const { fixture, host } = setup({ rights: { canEdit: false } });
     const { actions, saves } = noteActions();
@@ -265,8 +312,8 @@ describe('spark-client-object-form (#753)', () => {
 });
 
 describe('client custom actions (G8)', () => {
-  function custom(listed: any[]) {
-    const { service } = setup();
+  function custom(listed: any[], authState?: WritableSignal<unknown>) {
+    const { service } = setup({ authState });
     service.getCustomActions.mockResolvedValue(listed);
     return { runner: TestBed.inject(SparkClientCustomActions), service };
   }
@@ -301,5 +348,32 @@ describe('client custom actions (G8)', () => {
 
     await expect(runner.run('Note', 'CopyStyle', { actions })).resolves.toBe(false);
     warn.mockRestore();
+  });
+
+  it('asks the server for the list once per caller, and again after the caller changed (#751, D76)', async () => {
+    const caller = signal<unknown>({ isAuthenticated: false });
+    const { runner, service } = custom([{ name: 'CopyStyle', runsOn: 'client' }], caller);
+
+    await runner.run('Note', 'CopyStyle', { actions });
+    await runner.run('Note', 'CopyStyle', { actions });
+    await runner.list('Note', actions);
+    expect(service.getCustomActions).toHaveBeenCalledTimes(1);
+
+    caller.set({ isAuthenticated: true, userName: 'surveyor' });
+    service.getCustomActions.mockResolvedValue([]);
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    await expect(runner.run('Note', 'CopyStyle', { actions })).resolves.toBe(false);
+    warn.mockRestore();
+    expect(service.getCustomActions).toHaveBeenCalledTimes(2);
+  });
+
+  it('does not keep a failed list', async () => {
+    const { runner, service } = custom([]);
+    service.getCustomActions.mockRejectedValueOnce(new Error('offline'));
+
+    await expect(runner.list('Note', actions)).rejects.toThrow('offline');
+    service.getCustomActions.mockResolvedValue([{ name: 'CopyStyle', runsOn: 'client' }]);
+
+    expect((await runner.list('Note', actions)).map(a => a.name)).toEqual(['CopyStyle']);
   });
 });

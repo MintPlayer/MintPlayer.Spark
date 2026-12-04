@@ -1361,16 +1361,17 @@ on master: #730 (Stage 0), then #732 (Stage 1); a later stage joins it on top (P
   - **To build, in this order:**
     - **M-a, the generic part first (D76):**
       - a `dirty` signal on `spark-client-object-form`;
-      - `SparkClientCustomActions` keeps the list per caller;
-      - an `isEnabled` hook per client custom action;
-      - specs for each.
+      - `SparkClientCustomActions` keeps the list per caller (`SPARK_AUTH_STATE`);
+      - specs for each; the `isEnabled` hook was dropped (D76: no consumer in the library).
     - **M-b, the mode groups (D72–D74):**
       - the `MercatorStyleMode` and `MercatorLineweightMode` lookups, replacing `MercatorLineweight` and
         `MercatorTransparency`;
       - `MercatorShape`'s attributes: a mode before Linetype, Lineweight and Transparency;
       - one mode-group table for colour, linetype, lineweight and transparency; the Linetype reference's options
         without ByLayer and ByBlock;
-      - the snap helper for a lineweight that is not standard;
+      - a typed lineweight rounded to the nearest supported one (`nearestLineWeight` in snap, used by
+        `parseLineWeight` and the worker's setter), and the DWG writer's nearest index for a DXF's non-standard
+        weight (D74);
       - the drift test;
       - the sidebar's E2E with a linetype and a lineweight set through their modes.
     - **M-c, the Style dialog on three client objects (D70, D71, D77, D78):**
@@ -1387,7 +1388,9 @@ on master: #730 (Stage 0), then #732 (Stage 1); a later stage joins it on top (P
       read-only (#753 D10).
   - **The owner, same evening:** Linetype too gets a mode dropdown (ByLayer/ByBlock/Specific value), with ByLayer
     and ByBlock no longer in its list, and so does every other ByLayer/ByBlock property (F5, D72, D73).
-  - **Waiting on the owner:** D74's rule for a lineweight that is not standard (snap, proposed, or refuse).
+  - **The owner, D74:** a typed lineweight rounds to the nearest supported weight ("In that case, yes you can round
+    the line widths as rounded to the nearest supported value"), after learning DWG holds only the 24. The branch
+    moved from the worktree into the main checkout, and the build started with M-a.
 - **NEXT:**
   - A dock pane per sketch (layout), a live view each, sharing one drawing session: the owner's choice (PRD §5.51).
     Its design goes into the PRD first, then a pull request of its own, after #744.
