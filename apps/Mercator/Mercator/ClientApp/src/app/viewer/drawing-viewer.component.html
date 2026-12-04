@@ -23,9 +23,8 @@
     </bs-dropdown-menu>
   </ng-template>
 </canvas>
-@if (styleDialog(); as style) {
-  <app-style-dialog [data]="style" [angleUnit]="angleUnit()" (applied)="applyStyle($event)" (closed)="styleDialog.set(null)" />
-}
+<!-- Always mounted, so its modal animates (§5.54). -->
+<app-style-dialog [(open)]="styleOpen" [data]="styleDialog()" [angleUnit]="angleUnit()" (applied)="applyStyle($event)" />
 @if (gridPath()) {
   <!-- The grid (§5.39): its lines, thinned by powers of ten until they are twelve pixels apart. -->
   <svg class="grid-overlay" data-viewer-grid>

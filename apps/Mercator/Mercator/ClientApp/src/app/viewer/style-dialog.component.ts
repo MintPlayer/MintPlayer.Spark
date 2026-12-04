@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, computed, input, output, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, effect, input, model, output, signal } from '@angular/core';
 import type { PropertyChange, PropertyRow, PropertyValue, StyleChanges, StyleKind, StyleRows } from '@mintplayer/mercator-snap';
 import { Color } from '@mintplayer/ng-bootstrap';
 import { BsButtonTypeDirective } from '@mintplayer/ng-bootstrap/button-type';
@@ -47,26 +47,36 @@ const KINDS: readonly StyleKind[] = ['point', 'line', 'plane'];
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class StyleDialogComponent {
-  readonly data = input.required<StyleDialogData>();
+  /**
+   * Whether the dialog shows. The viewer keeps it mounted and opens it through this, rather than mounting it already
+   * open, which gave bs-modal no closed-to-open change to animate, nor an open-to-closed one (§5.54).
+   */
+  readonly open = model(false);
+  /** The worker's answer for the entities the dialog was opened for; null before the first. */
+  readonly data = input<StyleDialogData | null>(null);
   readonly angleUnit = input<string>('deg');
   /** OK: the changes typed, by kind. */
   readonly applied = output<StyleChanges>();
-  /** The dialog closed, by OK, Cancel or its close button. */
-  readonly closed = output<void>();
 
   protected readonly colors = Color;
   protected readonly label = propertyLabel;
-  protected readonly open = signal(true);
   /** The kinds the selection holds, in the tabs' order, with their rows and how many entities each has. */
   protected readonly tabs = computed(() =>
     KINDS.flatMap((kind) => {
-      const group = this.data().rows[kind];
+      const group = this.data()?.rows[kind];
       return group === undefined ? [] : [{ kind, count: group.count, rows: group.rows }];
     }),
   );
   /** What was typed, by kind and row key. */
   private readonly edits = signal<Partial<Record<StyleKind, Readonly<Record<string, PropertyValue>>>>>({});
   protected readonly changed = computed(() => Object.values(this.edits()).some((rows) => Object.keys(rows ?? {}).length > 0));
+
+  constructor() {
+    // However it closed (OK, Cancel, its close button, Escape, the backdrop), what was typed goes with it.
+    effect(() => {
+      if (!this.open()) this.edits.set({});
+    });
+  }
 
   protected tabLabel(kind: StyleKind): string {
     return kind === 'point' ? 'app.stylePoint' : kind === 'line' ? 'app.styleLine' : 'app.stylePlane';
@@ -103,10 +113,5 @@ export class StyleDialogComponent {
     }
     this.applied.emit(changes);
     this.open.set(false);
-  }
-
-  protected openChanged(open: boolean): void {
-    this.open.set(open);
-    if (!open) this.closed.emit();
   }
 }

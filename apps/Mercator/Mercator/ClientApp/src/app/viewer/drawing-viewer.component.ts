@@ -519,8 +519,10 @@ export class DrawingViewerComponent {
   protected readonly propertySelected = signal(0);
   protected readonly propertyLayers = signal<readonly string[]>([]);
   protected readonly propertyLinetypes = signal<readonly string[]>([]);
-  /** The Style dialog (§5.54): what the worker answered for the entities it was opened for, or null while it is closed. */
+  /** The Style dialog (§5.54): what the worker last answered for the entities it was opened for, or null before that. */
   protected readonly styleDialog = signal<StyleDialogData | null>(null);
+  /** Whether the Style dialog shows: it stays mounted, so its modal animates in and out. */
+  protected readonly styleOpen = signal(false);
   /** The entities the Style dialog was opened for: OK changes them. */
   private styleEntities: SelectedEntity[] = [];
   /**
@@ -1284,7 +1286,6 @@ export class DrawingViewerComponent {
 
   /** The Style dialog's OK (§5.54): one command for the entities it was opened for, each taking its own kind's changes. */
   protected applyStyle(changes: StyleChanges): void {
-    this.styleDialog.set(null);
     if (Object.values(changes).some((list) => list !== undefined && list.length > 0)) {
       this.modify('style', this.styleEntities, { kind: 'style', changes });
     }
@@ -2552,6 +2553,7 @@ export class DrawingViewerComponent {
             this.log(this.lang.t('app.styleNone'));
           } else {
             this.styleDialog.set({ rows: message.rows, layers: message.layers, linetypes: message.linetypes, pointMode: message.pointMode });
+            this.styleOpen.set(true);
           }
         }
         return;

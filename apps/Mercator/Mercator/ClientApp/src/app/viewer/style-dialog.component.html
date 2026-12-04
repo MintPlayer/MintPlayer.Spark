@@ -1,15 +1,17 @@
-<bs-modal [(open)]="open" (openChange)="openChanged($event)">
+<!-- Always mounted, opened through [(open)], so bs-modal animates in and out (§5.54); the fields are made afresh each time
+     it opens. -->
+<bs-modal [(open)]="open">
   <ng-container *bsModalHeader>{{ 'app.styleDialog' | t }}</ng-container>
-  @if (open()) {
+  @if (open() ? data() : null; as style) {
     <!-- bs-modal renders at the end of <body>: the fields need their own <bs-form> for their styles. -->
     <bs-form data-style-dialog>
       <datalist id="style-layers">
-        @for (name of data().layers; track name) {
+        @for (name of style.layers; track name) {
           <option [value]="name"></option>
         }
       </datalist>
       <datalist id="style-linetypes">
-        @for (name of data().linetypes; track name) {
+        @for (name of style.linetypes; track name) {
           <option [value]="name"></option>
         }
       </datalist>
@@ -40,20 +42,20 @@
               @if (tab.kind === 'point') {
                 <!-- The symbol is the drawing's, one for all its points (§5.18): shown, not set (#752). -->
                 <div bsRow>
-                  <p [xxs]="12" class="note" data-style-point-symbol>{{ 'app.stylePointSymbol' | t }} (PDMODE {{ data().pointMode }})</p>
+                  <p [xxs]="12" class="note" data-style-point-symbol>{{ 'app.stylePointSymbol' | t }} (PDMODE {{ style.pointMode }})</p>
                 </div>
               }
             </bs-grid>
           </bs-tab-page>
         }
       </bs-tab-control>
-      @if (data().rows.others > 0) {
-        <p class="note" data-style-others>{{ 'app.styleOthers' | t }} ({{ data().rows.others }})</p>
+      @if (style.rows.others > 0) {
+        <p class="note" data-style-others>{{ 'app.styleOthers' | t }} ({{ style.rows.others }})</p>
       }
     </bs-form>
   }
   <ng-container *bsModalFooter>
-    <button type="button" [color]="colors.secondary" (click)="openChanged(false)">{{ 'common.cancel' | t }}</button>
+    <button type="button" [color]="colors.secondary" (click)="open.set(false)">{{ 'common.cancel' | t }}</button>
     <button type="button" [color]="colors.primary" [disabled]="!changed()" (click)="ok()" data-style-ok>{{ 'app.styleApply' | t }}</button>
   </ng-container>
 </bs-modal>
