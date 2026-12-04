@@ -1,13 +1,13 @@
-import { ChangeDetectionStrategy, Component, computed, effect, input, model, output, signal } from '@angular/core';
-import type { PropertyChange, PropertyRow, PropertyValue, StyleChanges, StyleKind, StyleRows } from '@mintplayer/mercator-snap';
+import { ChangeDetectionStrategy, Component, computed, effect, input, model, output, signal, viewChildren } from '@angular/core';
+import type { PropertyChange, StyleChanges, StyleKind, StyleRows, StyleTarget } from '@mintplayer/mercator-snap';
 import { Color } from '@mintplayer/ng-bootstrap';
 import { BsButtonTypeDirective } from '@mintplayer/ng-bootstrap/button-type';
-import { BsFormComponent, BsFormControlDirective } from '@mintplayer/ng-bootstrap/form';
-import { BsGridColumnDirective, BsGridComponent, BsGridRowDirective } from '@mintplayer/ng-bootstrap/grid';
 import { BsModalComponent, BsModalFooterDirective, BsModalHeaderDirective } from '@mintplayer/ng-bootstrap/modal';
 import { BsTabControlComponent, BsTabPageComponent, BsTabPageHeaderDirective } from '@mintplayer/ng-bootstrap/tab-control';
+import { SparkClientObjectFormComponent } from '@mintplayer/ng-spark/client-objects';
 import { TranslateKeyPipe } from '@mintplayer/ng-spark/pipes';
-import { angleUnitOf, parsePropertyText, propertyLabel, propertyText } from './property-text';
+import type { LayerRefusal } from './shape-object';
+import { STYLE_TYPES, mercatorStyleActions, type StyleContext } from './style-objects';
 
 /** What the dialog shows (§5.54): the worker's rows by kind, the names it offers, and the drawing's point symbol. */
 export interface StyleDialogData {
@@ -19,27 +19,26 @@ export interface StyleDialogData {
 }
 
 const KINDS: readonly StyleKind[] = ['point', 'line', 'plane'];
+const TARGETS: readonly StyleTarget[] = [...KINDS, 'border'];
 
 /**
  * The Style dialog (owner, §5.54): the selection's point, line and plane styles, a tab each, and only the tabs of the
- * kinds it holds. A row shows one value or *varies*; what is typed is kept per tab, and OK sends it all as one change,
- * which each entity takes for its own kind: one undo step.
+ * kinds it holds. Each tab is a client object on Spark's form (§5.55, D70, D71): a mode first for every ByLayer/ByBlock
+ * property, then its field. OK saves every tab; each hands its changes to the dialog, which sends them as one change
+ * that each entity takes for its own kind: one undo step. A tab that refuses keeps the dialog open, and what the other
+ * tabs handed over is kept until OK succeeds or the dialog closes.
  */
 @Component({
   selector: 'app-style-dialog',
   imports: [
     BsButtonTypeDirective,
-    BsFormComponent,
-    BsFormControlDirective,
-    BsGridColumnDirective,
-    BsGridComponent,
-    BsGridRowDirective,
     BsModalComponent,
     BsModalFooterDirective,
     BsModalHeaderDirective,
     BsTabControlComponent,
     BsTabPageComponent,
     BsTabPageHeaderDirective,
+    SparkClientObjectFormComponent,
     TranslateKeyPipe,
   ],
   templateUrl: './style-dialog.component.html',
@@ -55,26 +54,48 @@ export class StyleDialogComponent {
   /** The worker's answer for the entities the dialog was opened for; null before the first. */
   readonly data = input<StyleDialogData | null>(null);
   readonly angleUnit = input<string>('deg');
-  /** OK: the changes typed, by kind. */
+  /** Adds a layer to the drawing: a Layer field's Add new, at once and as its own undo step (D78). */
+  readonly addLayer = input<(name: string) => Promise<LayerRefusal | null>>(() => Promise.resolve('readOnly'));
+  /** OK: the changes made, by kind. */
   readonly applied = output<StyleChanges>();
 
   protected readonly colors = Color;
-  protected readonly label = propertyLabel;
-  /** The kinds the selection holds, in the tabs' order, with their rows and how many entities each has. */
-  protected readonly tabs = computed(() =>
-    KINDS.flatMap((kind) => {
-      const group = this.data()?.rows[kind];
-      return group === undefined ? [] : [{ kind, count: group.count, rows: group.rows }];
-    }),
-  );
-  /** What was typed, by kind and row key. */
-  private readonly edits = signal<Partial<Record<StyleKind, Readonly<Record<string, PropertyValue>>>>>({});
-  protected readonly changed = computed(() => Object.values(this.edits()).some((rows) => Object.keys(rows ?? {}).length > 0));
+  protected readonly actions = mercatorStyleActions;
+  private readonly forms = viewChildren(SparkClientObjectFormComponent);
+
+  /** What the tabs saved and OK has not yet written, by kind (D71). */
+  private readonly collected = signal<Partial<Record<StyleTarget, readonly PropertyChange[]>>>({});
+  private readonly applying = signal(false);
+
+  /** The kinds the selection holds, in the tabs' order: each its type, its count, and the context its form loads from. */
+  protected readonly tabs = computed(() => {
+    const data = this.data();
+    const angleUnit = this.angleUnit() === 'gon' ? 'gon' : 'deg';
+    const addLayer = this.addLayer();
+    return KINDS.flatMap((kind) => {
+      const group = data?.rows[kind];
+      if (data === null || group === undefined) return [];
+      const context: StyleContext = {
+        kind,
+        rows: group.rows,
+        borderRows: kind === 'plane' ? (data.rows.border?.rows ?? []) : [],
+        layers: data.layers,
+        linetypes: data.linetypes,
+        angleUnit,
+        addLayer,
+        collect: (target, changes) => this.collect(target, changes),
+      };
+      return [{ kind, count: group.count, type: STYLE_TYPES[kind], context }];
+    });
+  });
+
+  /** Whether OK has anything to write: a tab changed, or a tab saved before another refused. */
+  protected readonly changed = computed(() => this.forms().some((form) => form.dirty()) || Object.keys(this.collected()).length > 0);
 
   constructor() {
-    // However it closed (OK, Cancel, its close button, Escape, the backdrop), what was typed goes with it.
+    // However it closed (OK, Cancel, its close button, Escape, the backdrop), what was saved and not written goes.
     effect(() => {
-      if (!this.open()) this.edits.set({});
+      if (!this.open()) this.collected.set({});
     });
   }
 
@@ -82,36 +103,32 @@ export class StyleDialogComponent {
     return kind === 'point' ? 'app.stylePoint' : kind === 'line' ? 'app.styleLine' : 'app.stylePlane';
   }
 
-  /** A row as its field shows it: what was typed, or else the selection's value. */
-  protected shown(kind: StyleKind, row: PropertyRow): string {
-    const typed = this.edits()[kind]?.[row.key];
-    return propertyText(typed === undefined ? row : { ...row, value: typed, varies: false }, angleUnitOf(this.angleUnit()));
+  /** A tab's saved changes, merged with what it saved before: a property saved again keeps its latest value. */
+  private collect(target: StyleTarget, changes: readonly PropertyChange[]): void {
+    this.collected.update((collected) => {
+      const kept = (collected[target] ?? []).filter((change) => !changes.some((c) => c.key === change.key));
+      return { ...collected, [target]: [...kept, ...changes] };
+    });
   }
 
-  protected listOf(row: PropertyRow): string | null {
-    return row.kind === 'layer' ? 'style-layers' : row.kind === 'linetype' ? 'style-linetypes' : null;
-  }
-
-  /** A field's new text: kept when it parses to another value, else the field goes back to what it showed. */
-  protected commit(kind: StyleKind, row: PropertyRow, event: Event): void {
-    const field = event.target as HTMLInputElement;
-    const value = parsePropertyText(row, field.value, angleUnitOf(this.angleUnit()));
-    const others = Object.fromEntries(Object.entries(this.edits()[kind] ?? {}).filter(([key]) => key !== row.key));
-    if (value === null) {
-      field.value = this.shown(kind, row);
-      return;
+  /** OK: every changed tab saves; once all did, their changes go out as one, and the dialog closes. */
+  protected async ok(): Promise<void> {
+    if (this.applying()) return;
+    this.applying.set(true);
+    try {
+      for (const form of this.forms()) {
+        if (form.dirty() && !(await form.save())) return;
+      }
+      const collected = this.collected();
+      const changes: StyleChanges = {};
+      for (const target of TARGETS) {
+        const list = collected[target];
+        if (list !== undefined && list.length > 0) changes[target] = list;
+      }
+      if (Object.keys(changes).length > 0) this.applied.emit(changes);
+      this.open.set(false);
+    } finally {
+      this.applying.set(false);
     }
-    const same = !row.varies && value === row.value;
-    this.edits.update((edits) => ({ ...edits, [kind]: same ? others : { ...others, [row.key]: value } }));
-  }
-
-  protected ok(): void {
-    const changes: StyleChanges = {};
-    for (const [kind, rows] of Object.entries(this.edits()) as [StyleKind, Readonly<Record<string, PropertyValue>>][]) {
-      const list: PropertyChange[] = Object.entries(rows).map(([key, value]) => ({ key, value }));
-      if (list.length > 0) changes[kind] = list;
-    }
-    this.applied.emit(changes);
-    this.open.set(false);
   }
 }

@@ -1,14 +1,17 @@
 {
   "version": 2,
-  "modelHash": "956b9b3a9834eea4c658e545e6959fcc69683eb9687750410ed9b960e8499576",
+  "modelHash": "cf1d22641af32adc0cb1e43c943da0af369fe2bd7ef0c978e86bbe9cab02b526",
   "contextRoots": "003ad2979747c5ae56e8507add32a74d4553e342277518cf50d5c7a5675b88c5",
-  "modelFiles": "a4d14bfb73bdeb314e58aac9a138d02b404dfb38e5ec09bcbc13c4aa94a69171",
+  "modelFiles": "e432581df8e2a74ab0181c3b88e3689be5ecaed052c858b63709fededf46f1b7",
   "files": {
     "Drawing.json": "7ddc0ec2048de7c75e73ff8254c3761703d5b857746b19b8e347bb1ac68c8be1",
     "ImportReport.json": "ae882eb6d9799089d6a510b63174f9baa4c6be798e97af01ebf3eb6f7385808e",
     "MercatorLayer.json": "b17071fe20d06ecba3e39ac33fb6e4950c1afef5979f05a066837f36363ede4b",
+    "MercatorLineStyle.json": "d584aa123656c876761dcf4f2cb9ca7aa2ef297d2a42e051b163ba06a2ca14c8",
     "MercatorLinetype.json": "69b1b5bfabac1b25c524539c940fce933cd3be2cca5e1964603693b39f79ef3b",
-    "MercatorShape.json": "c4385941e44b1369e984397281ddd8859492f31c9d5c2ecef5412f2848234bf4",
+    "MercatorPlaneStyle.json": "7256e21225fa32acf14fbc03a3a8fd4ea3d3cfdf42552d1381a3adba43347f5a",
+    "MercatorPointStyle.json": "2e15c44a1c91bfb2cb416124410a4717160122407bd3b9130ef61c4adc6231a3",
+    "MercatorShape.json": "712a025945d148d966238d866b2a6aa05a83516749bb3696e302ba26d5aef8b4",
     "PasskeyRename.json": "efd6a49e2c20d8420f48f546557fe7605a0553d3f4ce50ec8ae62876ce86714e",
     "PasskeyRow.json": "902d6e7e53ac01ab224b90bdd486b9ba3f4ee27273fe667c907312aac3541b33",
     "Passkeys.json": "738742f13217adeeb4724f72f968923099f7d7210cee1133dfd6707eb55856ce",
@@ -19,7 +22,7 @@
     "ImportReport": "73b7ffb53f609ee0c31ec685cb34dca95ed0f6f9a5e5903ccfcf5e8660d020e7"
   },
   "configFiles": {
-    "actions.json": "e35727bdbd93a4b12c42c6e24ba6231678d62fb51ccdabf525c5aec3fa53fe7b"
+    "actions.json": "2474ad5a47f7b5622198667dc3b70667ebdf329ea5e942cfd380cea7c7e29e6b"
   },
   "libraries": {
     "authorization": "MintPlayer.Spark.Authorization",
@@ -39,7 +42,7 @@
       "authorization": "81d5e4fe403e329fc20404f35c3b9944aa11c17374981df5a4073ddf08fcdb69"
     },
     "actions.json": {
-      "app": "a37069723eeb27640323f52a6f1a955b8dedb6ad86782c122860ed3723ebb39a",
+      "app": "72befca3de6f78c613df08672c6fe7e5443c60fc9a69780195c16b0d96a63c95",
       "authorization": "fb0d34fa66e732b157e4e222fb9c357e4219cf6d85177473103874e8c1090427",
       "spark": "5974b38c8164cafbfb22c012c52fb46dd27264181d772b9f004de1829d1838e6"
     }

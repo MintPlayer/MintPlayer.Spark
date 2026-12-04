@@ -13,18 +13,18 @@
   <ng-template bsContextMenu [label]="'app.shapeMenu' | t">
     <bs-dropdown-menu (itemSelect)="shapeMenuChosen($event.value)" data-viewer-shape-menu>
       <bs-dropdown-item value="style" data-shape-menu="style">{{ 'app.styleDialog' | t }}</bs-dropdown-item>
-      <bs-dropdown-item value="copyStyle" data-shape-menu="copyStyle">
-        {{ 'app.styleCopy' | t }}<span class="alias">Ctrl+Shift+2×</span>
-      </bs-dropdown-item>
-      <bs-dropdown-item value="pasteStyle" [disabled]="copiedStyle() === null" data-shape-menu="pasteStyle">
-        {{ 'app.stylePaste' | t }}<span class="alias">Ctrl+2×</span>
-      </bs-dropdown-item>
+      <!-- MercatorShape's client custom actions this caller may run (§5.55, D75): Copy style, Paste style. -->
+      @for (action of shapeMenuActions(); track action.name) {
+        <bs-dropdown-item [value]="action.name" [disabled]="!shapeActionEnabled(action.name)" [attr.data-shape-menu]="action.name">
+          {{ action.label | resolveTranslation }}<span class="alias">{{ shapeActionAlias(action.name) }}</span>
+        </bs-dropdown-item>
+      }
       <bs-dropdown-item value="properties" data-shape-menu="properties">{{ 'app.properties' | t }}</bs-dropdown-item>
     </bs-dropdown-menu>
   </ng-template>
 </canvas>
 <!-- Always mounted, so its modal animates (§5.54). -->
-<app-style-dialog [(open)]="styleOpen" [data]="styleDialog()" [angleUnit]="angleUnit()" (applied)="applyStyle($event)" />
+<app-style-dialog [(open)]="styleOpen" [data]="styleDialog()" [angleUnit]="angleUnit()" [addLayer]="addLayer" (applied)="applyStyle($event)" />
 @if (gridPath()) {
   <!-- The grid (§5.39): its lines, thinned by powers of ten until they are twelve pixels apart. -->
   <svg class="grid-overlay" data-viewer-grid>

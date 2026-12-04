@@ -86,6 +86,7 @@ import {
   annotationKind,
   applyProperties,
   applyStyle,
+  boundaryHandles,
   cellChainAt,
   styleOf,
   styleRows,
@@ -155,8 +156,11 @@ const nodeOf = (name: string) => {
 interface Opened {
   key: string;
   generation: string;
-  /** The layouts' cells, each layout's from its `firstCell` (§5.23). */
-  cells: { name: string; version: number; primitives: number; owner: string }[];
+  /**
+   * The layouts' cells, each layout's from its `firstCell` (§5.23), with the box of their entities as the index states it:
+   * a plane's boundary entities are looked for in the cells whose box meets the plane's (§5.55, M-e).
+   */
+  cells: { name: string; version: number; primitives: number; owner: string; box: [number, number, number, number] | null }[];
   /** The layouts' rasters, by `owner/cellKey`. */
   rasters: Map<string, { name: string; version: number; type: string }>;
   /** The head's records: a layout's viewports are read against them (§5.23). */
@@ -304,7 +308,7 @@ async function open(key: string, useCache: boolean): Promise<void> {
   for (const layout of opened) {
     layout.firstCell = cells.length;
     for (const cell of layoutCells.get(layout.owner) ?? []) {
-      cells.push({ name: cell.cell, version: cell.version, primitives: cell.primitives, owner: layout.owner });
+      cells.push({ name: cell.cell, version: cell.version, primitives: cell.primitives, owner: layout.owner, box: cell.box });
       layout.cells.push({ node: nodeOf(cell.cell), primitives: cell.primitives, box: cell.box });
     }
   }
@@ -754,6 +758,9 @@ async function changeEntities(
     matched = generalChanges(source.entity);
   }
   const copy = change.kind === 'grip' && change.copy;
+  // The Style dialog's Border (§5.55, M-e): the selected planes' boundary entities take it.
+  const border = change.kind === 'style' ? (change.changes.border ?? []) : [];
+  const borders = new Set(border.length === 0 ? [] : found.flatMap((f) => boundaryHandles(f.entity)));
   const changed: { records: [string, RecordObject][]; entity: Entity }[] = [];
   // The entities a moved node dragged along (§5.42), by handle: they join the command beside the selection's.
   const neighbours = new Map<string, { records: [string, RecordObject][]; entity: Entity }>();
@@ -776,14 +783,23 @@ async function changeEntities(
       }
       if (done && copy) detachVertices(entity, null);
     } else if (change.kind === 'style') {
-      // The Style dialog (§5.54): each entity takes its own kind's changes, in one command.
-      done = applyStyle(entity, change.changes, tables);
+      // The Style dialog (§5.54): each entity takes its own kind's changes, in one command, and a selected plane's
+      // boundary entity the Border's too.
+      done = applyStyle(entity, change.changes, tables, borders.has(records[0][0]));
     } else {
       const changes = change.kind === 'properties' ? change.changes : matched;
       done = applyProperties(entity, changes, tables).length < changes.length;
       if (done) detachMoved(entity, GEOMETRY_TOLERANCE);
     }
     items.push({ records, entity, done });
+  }
+  // The boundary entities not selected take the Border alone, in the same command; one it does not change stays out of
+  // it, and unnamed: the user did not select it.
+  if (borders.size > 0) {
+    const selected = new Set(found.map((f) => f.records[0][0]));
+    for (const boundary of await boundaryEntities(view, found.map((f) => f.entity), selected)) {
+      if (applyStyle(boundary.entity, { border }, tables, true)) items.push({ ...boundary, done: true });
+    }
   }
   // A linked vertex's grip moves its node (§5.42): every vertex that names it moves, in this command: the selected
   // entities' too, whether they hold a hot grip or not, and the unselected ones the node reaches.
@@ -853,10 +869,12 @@ async function answerStyle(view: Opened, request: Extract<ViewRequest, { type: '
     const found = await liveEntity(view, selected, loaded);
     if (found !== null) entities.push(found.entity);
   }
+  // The planes' Border (M-e): their boundary entities' rows.
+  const boundary = await boundaryEntities(view, entities, new Set());
   post({
     type: 'style',
     seq: request.seq,
-    rows: styleRows(entities),
+    rows: styleRows(entities, boundary.map((b) => b.entity)),
     layers: document.layers.entries().map((layer) => layer.name),
     linetypes: document.lineTypes.entries().map((lineType) => lineType.name),
     pointMode: document.header.pointDisplayMode,
@@ -1117,6 +1135,37 @@ async function entitiesAt(view: Opened, owner: string, points: readonly Vec2[], 
 
 /** Cells read and held together while a search goes through many: memory follows the batch, not the drawing (D33). */
 const SEARCH_CELLS_AT_ONCE = 8;
+
+/** Whether two boxes meet, edges and a tolerance included. */
+const boxesMeet = (a: readonly number[], b: readonly number[]): boolean =>
+  a[0] <= b[2] + GEOMETRY_TOLERANCE && b[0] <= a[2] + GEOMETRY_TOLERANCE && a[1] <= b[3] + GEOMETRY_TOLERANCE && b[1] <= a[3] + GEOMETRY_TOLERANCE;
+
+/**
+ * The planes' borders (§5.55, M-e; #753 D10): the boundary entities of each associative hatch among `planes`, as copies to
+ * change, but those in `exclude`. A boundary entity meets its plane, so it is looked for in the edit layers of the planes'
+ * owners and in the cells of their trees whose box meets a plane's, a batch at a time (`collectEntities`). One that is
+ * gone (erased) is left out.
+ */
+async function boundaryEntities(view: Opened, planes: readonly Entity[], exclude: ReadonlySet<string>): Promise<Records[]> {
+  const handles = new Set<string>();
+  const names = new Set<string>();
+  const owners = new Set<string>();
+  const { document } = view.builder.entities([]);
+  for (const plane of planes) {
+    const own = boundaryHandles(plane);
+    if (own.length === 0) continue;
+    for (const handle of own) handles.add(handle);
+    const owner = handleKeyOf(plane.owner);
+    owners.add(owner);
+    const { box } = importMeasure(plane, measureContextOf(document), new BlockBoxes(), []);
+    if (box === null) continue;
+    for (const cell of view.cells) {
+      if (cell.owner === owner && cell.box !== null && view.cellVersions.has(cell.name) && boxesMeet(cell.box, box)) names.add(cell.name);
+    }
+  }
+  if (handles.size === 0) return [];
+  return collectEntities(view, [...names], [...owners], (entity) => handles.has(handleKeyOf(entity)), exclude);
+}
 
 /**
  * The entities the cells named and the owners' edit layers hold that `accept` takes, as copies to change. Cells are read

@@ -3,10 +3,7 @@ import type { PropertyChange, PropertyRow } from '@mintplayer/mercator-snap';
 import { BsOffcanvasComponent, BsOffcanvasHeaderDirective } from '@mintplayer/ng-bootstrap/offcanvas';
 import { SparkClientObjectFormComponent } from '@mintplayer/ng-spark/client-objects';
 import { TranslateKeyPipe } from '@mintplayer/ng-spark/pipes';
-import { provideAttributeRenderers } from '@mintplayer/ng-spark/renderers';
-import { ColorIndexRendererComponent } from './color-index-renderer.component';
 import { mercatorShapeActions, type LayerRefusal, type ShapeContext } from './shape-object';
-import { TrueColorRendererComponent } from './true-color-renderer.component';
 
 /**
  * The properties panel (PRD §5.38, M6): the selection's rows, one value each or *varies*, which the worker answers from
@@ -18,19 +15,7 @@ import { TrueColorRendererComponent } from './true-color-renderer.component';
 @Component({
   selector: 'app-properties-panel',
   imports: [BsOffcanvasComponent, BsOffcanvasHeaderDirective, SparkClientObjectFormComponent, TranslateKeyPipe],
-  // The colour's renderers (D14), here and not in provideSpark: they and the colour picker stay in the editor's chunk.
-  providers: [
-    provideAttributeRenderers([
-      {
-        name: 'mercatorColorIndex',
-        editComponent: ColorIndexRendererComponent,
-      },
-      {
-        name: 'mercatorTrueColor',
-        editComponent: TrueColorRendererComponent,
-      },
-    ]),
-  ],
+  // The colour's renderers (D14) come from the viewer, which the Style dialog shares (§5.55, D77).
   templateUrl: './properties-panel.component.html',
   styleUrl: './properties-panel.component.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,

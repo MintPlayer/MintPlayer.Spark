@@ -1,7 +1,7 @@
-import { Arc, Circle, Hatch, HatchPatternLine, Layer, Line, LineType, Point, Solid, TextEntity, XY, XYZ, type Entity } from '@mintplayer/mercator-cad';
+import { Arc, Circle, Color, Hatch, HatchBoundaryPath, HatchPatternLine, Layer, Line, LineType, Point, Solid, TextEntity, XY, XYZ, type Entity } from '@mintplayer/mercator-cad';
 import { describe, expect, it } from 'vitest';
 import type { PropertyTables } from './properties';
-import { applyStyle, STYLE_KEYS, styleKindOf, styleOf, styleRows } from './styles';
+import { applyStyle, BORDER_KEYS, boundaryHandles, STYLE_KEYS, styleKindOf, styleOf, styleRows } from './styles';
 
 // The style of an entity: its kind, what copy style takes, the dialog's rows and how a style is applied (PRD §5.54).
 
@@ -33,6 +33,23 @@ const solidHatch = (): Hatch => {
   const h = new Hatch();
   h.isSolid = true;
   return h;
+};
+
+/** A hatch made from `boundary`'s entities (§5.55, #753 D10): associative unless said otherwise. */
+const boundedHatch = (boundary: readonly Entity[][], associative = true): Hatch => {
+  const h = solidHatch();
+  h.isAssociative = associative;
+  for (const entities of boundary) {
+    const path = new HatchBoundaryPath();
+    path.entities.push(...entities);
+    h.paths.push(path);
+  }
+  return h;
+};
+
+const handled = <T extends Entity>(entity: T, handle: number): T => {
+  entity.handle = handle;
+  return entity;
 };
 
 const keys = (rows: { key: string }[]): string[] => rows.map((r) => r.key);
@@ -90,7 +107,36 @@ describe('styleRows', () => {
     const rows = styleRows([line()]);
     expect(rows.point).toBeUndefined();
     expect(rows.plane).toBeUndefined();
+    expect(rows.border).toBeUndefined();
     expect(rows.others).toBe(0);
+    expect(rows.borderless).toBe(0);
+  });
+
+  it('the planes border is the rows of their boundary entities, and the planes without one are counted', () => {
+    const red = line();
+    red.color = new Color(1);
+    const blue = line();
+    blue.color = new Color(5);
+    const rows = styleRows([boundedHatch([[red]]), boundedHatch([], false), new Solid()], [red, blue]);
+    expect(rows.border?.count).toBe(2);
+    expect(keys(rows.border!.rows)).toEqual(BORDER_KEYS);
+    expect(rows.border!.rows.find((r) => r.key === 'color')).toMatchObject({ varies: true });
+    expect(rows.borderless).toBe(2);
+  });
+});
+
+describe('boundaryHandles', () => {
+  it('an associative hatch gives its boundary entities handles, each once, as the records write them', () => {
+    const a = handled(line(), 0x2a);
+    const b = handled(new Arc(), 0x1f0);
+    expect(boundaryHandles(boundedHatch([[a, b], [a]]))).toEqual(['2A', '1F0']);
+  });
+
+  it('a hatch that is not associative, a solid and a line have no border', () => {
+    expect(boundaryHandles(boundedHatch([[handled(line(), 0x2a)]], false))).toEqual([]);
+    expect(boundaryHandles(boundedHatch([]))).toEqual([]);
+    expect(boundaryHandles(new Solid())).toEqual([]);
+    expect(boundaryHandles(line())).toEqual([]);
   });
 });
 
@@ -121,5 +167,16 @@ describe('applyStyle', () => {
   it('an entity of no kind is left alone', () => {
     const t: Entity = new TextEntity();
     expect(applyStyle(t, { line: [{ key: 'layer', value: 'Kader' }] }, tables)).toBe(false);
+  });
+
+  it('a border entity takes the border changes, after its own kind changes; any other entity ignores them', () => {
+    const l = line();
+    const changes = { line: [{ key: 'layer', value: 'Kader' }], border: [{ key: 'linetype', value: 'DASHED' }] };
+    expect(applyStyle(l, changes, tables, true)).toBe(true);
+    expect(l.layer?.name).toBe('Kader');
+    expect(l.lineType?.name).toBe('DASHED');
+    const other = line();
+    expect(applyStyle(other, { border: [{ key: 'linetype', value: 'DASHED' }] }, tables)).toBe(false);
+    expect(other.lineType?.name).not.toBe('DASHED');
   });
 });

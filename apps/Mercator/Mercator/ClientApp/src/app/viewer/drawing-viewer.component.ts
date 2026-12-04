@@ -1,5 +1,8 @@
 import { afterNextRender, ChangeDetectionStrategy, Component, computed, DestroyRef, effect, ElementRef, inject, input, output, signal, TemplateRef, untracked, viewChild } from '@angular/core';
 import { NgTemplateOutlet } from '@angular/common';
+import { provideAttributeRenderers } from '@mintplayer/ng-spark/renderers';
+import { ColorIndexRendererComponent } from './color-index-renderer.component';
+import { TrueColorRendererComponent } from './true-color-renderer.component';
 import {
   ATLAS_SIZE,
   GpuTimer,
@@ -107,8 +110,11 @@ import { BsContextMenuDirective } from '@mintplayer/ng-bootstrap/context-menu';
 import { SparkSessionNotifications } from '@mintplayer/ng-spark/client-operations';
 import { SparkFileTaskCancelled, SparkFileTaskDialogService, SparkUploadSessionsService } from '@mintplayer/ng-spark/files';
 import { SparkIconComponent } from '@mintplayer/ng-spark/icon';
-import { NotificationKind } from '@mintplayer/ng-spark/models';
-import { TranslateKeyPipe } from '@mintplayer/ng-spark/pipes';
+import { SPARK_AUTH_STATE } from '@mintplayer/ng-spark';
+import { SparkClientCustomActions } from '@mintplayer/ng-spark/client-objects';
+import { NotificationKind, type CustomActionDefinition } from '@mintplayer/ng-spark/models';
+import { ResolveTranslationPipe, TranslateKeyPipe } from '@mintplayer/ng-spark/pipes';
+import { shapeActions, type StyleCopyContext } from './shape-object';
 import { SparkLanguageService } from '@mintplayer/ng-spark/services';
 import { DrawingImportService } from '../import/drawing-import.service';
 import { menuHeight } from '../menu-height';
@@ -372,12 +378,27 @@ function addStats(sum: FrameStats, stats: FrameStats): void {
     SnapshotsDialogComponent,
     SparkIconComponent,
     StyleDialogComponent,
+    ResolveTranslationPipe,
     TranslateKeyPipe,
   ],
   templateUrl: './drawing-viewer.component.html',
   styleUrl: './drawing-viewer.component.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  providers: [DrawingEditSession],
+  providers: [
+    DrawingEditSession,
+    // The colour's renderers (#753 D14) for the properties sidebar and the Style dialog alike (§5.55, D77), here and
+    // not in provideSpark: they and the colour picker stay in the editor's chunk.
+    provideAttributeRenderers([
+      {
+        name: 'mercatorColorIndex',
+        editComponent: ColorIndexRendererComponent,
+      },
+      {
+        name: 'mercatorTrueColor',
+        editComponent: TrueColorRendererComponent,
+      },
+    ]),
+  ],
   host: { '[class.bars-outside]': 'barsOutside()' },
 })
 export class DrawingViewerComponent {
@@ -532,6 +553,14 @@ export class DrawingViewerComponent {
   protected readonly copiedStyle = signal<{ readonly name: string; readonly changes: readonly PropertyChange[] } | null>(null);
   /** The shape the menu was opened on: what Copy style copies (§5.54). */
   private menuEntity: SelectedEntity | null = null;
+  private readonly clientCustomActions = inject(SparkClientCustomActions);
+  private readonly authState = inject(SPARK_AUTH_STATE, { optional: true });
+  /**
+   * The shape menu's client custom actions this caller may run, Copy style and Paste style (§5.55, D75): asked when the
+   * viewer opens and again when the caller signs in or out. While it loads or fails, the menu has its own items only.
+   */
+  protected readonly shapeMenuActions = signal<readonly CustomActionDefinition[]>([]);
+  private shapeMenuActionsSeq = 0;
   /** The last press's pointer: a finger's long press opens no browser menu (§5.54). */
   private lastPointerType = '';
   /** When Shift+F10 or the menu key last opened the menu: the browser's `contextmenu` after it is not a second one. */
@@ -780,6 +809,11 @@ export class DrawingViewerComponent {
     const destroyRef = inject(DestroyRef);
     this.selection.changed = () => this.selectionChanged();
     this.applyGroupSelection();
+    // The shape menu's client custom actions (§5.55, D75), for this caller: asked again after a sign-in or sign-out.
+    effect(() => {
+      this.authState?.();
+      untracked(() => void this.loadShapeMenuActions());
+    });
     // The panel opened (§5.38): it asks for the rows of what is selected.
     effect(() => {
       if (this.propertiesOpen()) untracked(() => this.refreshSelectionData());
@@ -1257,23 +1291,56 @@ export class DrawingViewerComponent {
     return true;
   }
 
-  /** The shape's menu (§5.54): Style…, Copy style, Paste style, or the properties panel. */
+  /**
+   * The shape's menu (§5.54): Style… and the properties panel are the viewer's own; the others are `MercatorShape`'s
+   * client custom actions this caller may run (§5.55, D75), Copy style on the shape the menu is on and Paste style on the
+   * selection.
+   */
   protected shapeMenuChosen(item: unknown): void {
     switch (item) {
       case 'style':
         this.openStyle();
         return;
-      case 'copyStyle':
-        if (this.menuEntity !== null) this.copyStyle(this.menuEntity);
-        return;
-      case 'pasteStyle':
-        this.pasteStyle(this.selection.entities());
-        return;
       case 'properties':
         this.propertiesOpen.set(true);
         this.refreshSelectionData();
         return;
+      default:
+        if (typeof item === 'string' && this.menuEntity !== null) void this.runShapeAction(item, this.menuEntity, this.selection.entities());
     }
+  }
+
+  /** The shortcut a shape menu action has, shown beside it. */
+  protected shapeActionAlias(name: string): string {
+    return name === 'CopyStyle' ? 'Ctrl+Shift+2×' : name === 'PasteStyle' ? 'Ctrl+2×' : '';
+  }
+
+  /** Whether a shape menu action can run now: Paste style once a style was copied. */
+  protected shapeActionEnabled(name: string): boolean {
+    return name !== 'PasteStyle' || this.copiedStyle() !== null;
+  }
+
+  private async loadShapeMenuActions(): Promise<void> {
+    const seq = ++this.shapeMenuActionsSeq;
+    let listed: readonly CustomActionDefinition[] = [];
+    try {
+      listed = await this.clientCustomActions.list('MercatorShape', shapeActions);
+    } catch (error) {
+      console.error('[mercator] the shape menu\'s actions could not be listed.', error);
+    }
+    if (seq === this.shapeMenuActionsSeq) this.shapeMenuActions.set(listed);
+  }
+
+  /**
+   * Runs a `MercatorShape` client custom action (§5.55, D75), from the menu or a gesture: Copy style copies `shape`'s,
+   * Paste style pastes onto `targets`. It runs only when the server lists it for this caller (Spark's rule).
+   */
+  private async runShapeAction(name: string, shape: SelectedEntity, targets: readonly SelectedEntity[]): Promise<void> {
+    const context: StyleCopyContext = {
+      copy: () => this.copyStyle(shape),
+      paste: () => this.pasteStyle(targets),
+    };
+    await this.clientCustomActions.run('MercatorShape', name, { actions: shapeActions, context });
   }
 
   /** Opens the Style dialog for the selection (§5.54): the worker answers its rows by kind. */
@@ -1317,8 +1384,9 @@ export class DrawingViewerComponent {
     if (this.tool !== undefined) return;
     const shape = this.shapeAt(e.clientX, e.clientY);
     if (shape === null) return;
-    if (e.shiftKey) this.copyStyle(shape);
-    else if (this.editSession.editing) this.pasteStyle([shape]);
+    // The menu's actions by name (§5.55, D75): Copy style and Paste style.
+    if (e.shiftKey) void this.runShapeAction('CopyStyle', shape, [shape]);
+    else if (this.editSession.editing) void this.runShapeAction('PasteStyle', shape, [shape]);
     else this.log(this.lang.t('app.editElsewhere'));
   }
 

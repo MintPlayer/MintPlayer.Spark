@@ -6,20 +6,36 @@
 authorization | MintPlayer.Spark.Authorization | c6fc3af07823
 
 ## Reachable without signing in (expanded)
+CopyStyle/MercatorShape
 Edit/MercatorLayer
+Edit/MercatorLineStyle
+Edit/MercatorPlaneStyle
+Edit/MercatorPointStyle
 Edit/MercatorShape
 New/MercatorLayer
+PasteStyle/MercatorShape
 Query/MercatorLayer
+Query/MercatorLineStyle
 Query/MercatorLinetype
+Query/MercatorPlaneStyle
+Query/MercatorPointStyle
 Query/MercatorShape
 Read/MercatorLayer
+Read/MercatorLineStyle
 Read/MercatorLinetype
+Read/MercatorPlaneStyle
+Read/MercatorPointStyle
 Read/MercatorShape
 
 ## Granted to @anonymous
+Anonymous visitors | grant | CopyStyle/MercatorShape | 3e01ffff-0000-4000-8000-00000000003e | app
 Anonymous visitors | grant | New/MercatorLayer | 3e01ffff-0000-4000-8000-000000000035 | app
+Anonymous visitors | grant | PasteStyle/MercatorShape | 3e01ffff-0000-4000-8000-000000000040 | app
 Anonymous visitors | grant | QueryRead/MercatorLinetype | 3e01ffff-0000-4000-8000-000000000037 | app
 Anonymous visitors | grant | QueryReadEdit/MercatorLayer | 3e01ffff-0000-4000-8000-000000000033 | app
+Anonymous visitors | grant | QueryReadEdit/MercatorLineStyle | 3e01ffff-0000-4000-8000-00000000003a | app
+Anonymous visitors | grant | QueryReadEdit/MercatorPlaneStyle | 3e01ffff-0000-4000-8000-00000000003c | app
+Anonymous visitors | grant | QueryReadEdit/MercatorPointStyle | 3e01ffff-0000-4000-8000-000000000038 | app
 Anonymous visitors | grant | QueryReadEdit/MercatorShape | 3e01ffff-0000-4000-8000-000000000031 | app
 
 ## Rights
@@ -28,12 +44,17 @@ Administrator | grant | Delete/ImportReport | 3e01ffff-0000-4000-8000-0000000000
 Administrator | grant | History/Drawing | 3e01ffff-0000-4000-8000-000000000003 | app
 Administrator | grant | QueryRead/ImportReport | 3e01ffff-0000-4000-8000-000000000020 | app
 Administrator | grant | QueryReadEdit/Drawing | 3e01ffff-0000-4000-8000-000000000002 | app
+Signed-in users | grant | CopyStyle/MercatorShape | 3e01ffff-0000-4000-8000-00000000003f | app
 Signed-in users | grant | Delete/Drawing | 3e01ffff-0000-4000-8000-000000000011 | app
 Signed-in users | grant | New/Drawing | 3e01ffff-0000-4000-8000-000000000012 | app
 Signed-in users | grant | New/MercatorLayer | 3e01ffff-0000-4000-8000-000000000034 | app
+Signed-in users | grant | PasteStyle/MercatorShape | 3e01ffff-0000-4000-8000-000000000041 | app
 Signed-in users | grant | QueryRead/MercatorLinetype | 3e01ffff-0000-4000-8000-000000000036 | app
 Signed-in users | grant | QueryReadEdit/Drawing | 3e01ffff-0000-4000-8000-000000000001 | app
 Signed-in users | grant | QueryReadEdit/MercatorLayer | 3e01ffff-0000-4000-8000-000000000032 | app
+Signed-in users | grant | QueryReadEdit/MercatorLineStyle | 3e01ffff-0000-4000-8000-00000000003b | app
+Signed-in users | grant | QueryReadEdit/MercatorPlaneStyle | 3e01ffff-0000-4000-8000-00000000003d | app
+Signed-in users | grant | QueryReadEdit/MercatorPointStyle | 3e01ffff-0000-4000-8000-000000000039 | app
 Signed-in users | grant | QueryReadEdit/MercatorShape | 3e01ffff-0000-4000-8000-000000000030 | app
 Signed-in users | grant | ReportFile/Drawing | 3e01ffff-0000-4000-8000-000000000014 | app
 Signed-in users | grant | UploadDrawing/Drawing | 3e01ffff-0000-4000-8000-000000000013 | app

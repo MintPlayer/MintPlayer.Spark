@@ -1,0 +1,263 @@
+{
+  "$schema": "../../../../../schemas/model.schema.json",
+  "persistentObject": {
+    "id": "b21ed299-cc57-4953-a5ba-ecd7c8c44f9d",
+    "name": "MercatorPlaneStyle",
+    "tabs": [],
+    "groups": [
+      {
+        "id": "0f78f361-2ffa-40cf-a30f-32eba64e77a6",
+        "name": "General",
+        "order": 1
+      },
+      {
+        "id": "88d9baa4-0e70-40a1-9698-79e0403ffda9",
+        "name": "Fill",
+        "order": 2
+      },
+      {
+        "id": "4540157d-8a3f-430f-b549-ed552051f0f3",
+        "name": "Border",
+        "order": 3
+      }
+    ],
+    "attributes": [
+      {
+        "id": "b6252f75-0ffa-4148-8e2c-5e5d81470330",
+        "name": "Layer",
+        "dataType": "Reference",
+        "isRequired": false,
+        "isReadOnly": false,
+        "order": 1,
+        "isArray": false,
+        "showedOn": "PersistentObject",
+        "rules": [],
+        "group": "0f78f361-2ffa-40cf-a30f-32eba64e77a6",
+        "referenceType": "MercatorLayer",
+        "canAddNewReference": true
+      },
+      {
+        "id": "1ed3dd72-a630-4032-825d-67ac6f7b7af2",
+        "name": "FillColorMode",
+        "dataType": "string",
+        "isRequired": false,
+        "isReadOnly": false,
+        "order": 2,
+        "isArray": false,
+        "showedOn": "PersistentObject",
+        "rules": [],
+        "group": "88d9baa4-0e70-40a1-9698-79e0403ffda9",
+        "lookupReferenceType": "MercatorColorMode",
+        "triggersRefresh": "ValueChanged"
+      },
+      {
+        "id": "6ef36ef3-f723-4e0d-9fcb-21a63fbc448b",
+        "name": "FillColorIndex",
+        "dataType": "number",
+        "isRequired": false,
+        "isReadOnly": false,
+        "order": 3,
+        "isArray": false,
+        "showedOn": "PersistentObject",
+        "rules": [],
+        "group": "88d9baa4-0e70-40a1-9698-79e0403ffda9",
+        "renderer": "mercatorColorIndex"
+      },
+      {
+        "id": "80d4b11e-9de9-41e9-9422-2845754b04c0",
+        "name": "FillTrueColor",
+        "dataType": "color",
+        "isRequired": false,
+        "isReadOnly": false,
+        "order": 4,
+        "isArray": false,
+        "showedOn": "PersistentObject",
+        "rules": [],
+        "group": "88d9baa4-0e70-40a1-9698-79e0403ffda9",
+        "renderer": "mercatorTrueColor"
+      },
+      {
+        "id": "fc60b1b5-d8d8-41f3-8ee6-886f03935499",
+        "name": "FillTransparencyMode",
+        "dataType": "string",
+        "isRequired": false,
+        "isReadOnly": false,
+        "order": 5,
+        "isArray": false,
+        "showedOn": "PersistentObject",
+        "rules": [],
+        "group": "88d9baa4-0e70-40a1-9698-79e0403ffda9",
+        "lookupReferenceType": "MercatorStyleMode",
+        "triggersRefresh": "ValueChanged"
+      },
+      {
+        "id": "60de9426-e3dc-47d3-9be5-8606e6a02820",
+        "name": "FillTransparency",
+        "dataType": "number",
+        "isRequired": false,
+        "isReadOnly": false,
+        "order": 6,
+        "isArray": false,
+        "showedOn": "PersistentObject",
+        "rules": [],
+        "group": "88d9baa4-0e70-40a1-9698-79e0403ffda9"
+      },
+      {
+        "id": "15cf55d1-c802-4ea2-8063-776058c4dc0a",
+        "name": "PatternScale",
+        "dataType": "decimal",
+        "isRequired": false,
+        "isReadOnly": false,
+        "order": 7,
+        "isArray": false,
+        "showedOn": "PersistentObject",
+        "rules": [],
+        "group": "88d9baa4-0e70-40a1-9698-79e0403ffda9"
+      },
+      {
+        "id": "377f155e-5fb6-4d94-ac4b-3f4afd69e314",
+        "name": "PatternAngle",
+        "dataType": "decimal",
+        "isRequired": false,
+        "isReadOnly": false,
+        "order": 8,
+        "isArray": false,
+        "showedOn": "PersistentObject",
+        "rules": [],
+        "group": "88d9baa4-0e70-40a1-9698-79e0403ffda9"
+      },
+      {
+        "id": "fb74fff4-3fb0-4eda-ba2d-daffef5906a6",
+        "name": "BorderColorMode",
+        "dataType": "string",
+        "isRequired": false,
+        "isReadOnly": false,
+        "order": 9,
+        "isArray": false,
+        "showedOn": "PersistentObject",
+        "rules": [],
+        "group": "4540157d-8a3f-430f-b549-ed552051f0f3",
+        "lookupReferenceType": "MercatorColorMode",
+        "triggersRefresh": "ValueChanged"
+      },
+      {
+        "id": "6217a06f-a870-4f0a-913b-212583e32587",
+        "name": "BorderColorIndex",
+        "dataType": "number",
+        "isRequired": false,
+        "isReadOnly": false,
+        "order": 10,
+        "isArray": false,
+        "showedOn": "PersistentObject",
+        "rules": [],
+        "group": "4540157d-8a3f-430f-b549-ed552051f0f3",
+        "renderer": "mercatorColorIndex"
+      },
+      {
+        "id": "61b2b3b0-cceb-4e67-b442-96f58b81a27a",
+        "name": "BorderTrueColor",
+        "dataType": "color",
+        "isRequired": false,
+        "isReadOnly": false,
+        "order": 11,
+        "isArray": false,
+        "showedOn": "PersistentObject",
+        "rules": [],
+        "group": "4540157d-8a3f-430f-b549-ed552051f0f3",
+        "renderer": "mercatorTrueColor"
+      },
+      {
+        "id": "f84a127e-3c1f-4686-ba04-459d53317a37",
+        "name": "BorderLinetypeMode",
+        "dataType": "string",
+        "isRequired": false,
+        "isReadOnly": false,
+        "order": 12,
+        "isArray": false,
+        "showedOn": "PersistentObject",
+        "rules": [],
+        "group": "4540157d-8a3f-430f-b549-ed552051f0f3",
+        "lookupReferenceType": "MercatorStyleMode",
+        "triggersRefresh": "ValueChanged"
+      },
+      {
+        "id": "3c921e6d-a954-4864-b965-8f8694fca4df",
+        "name": "BorderLinetype",
+        "dataType": "Reference",
+        "isRequired": false,
+        "isReadOnly": false,
+        "order": 13,
+        "isArray": false,
+        "showedOn": "PersistentObject",
+        "rules": [],
+        "group": "4540157d-8a3f-430f-b549-ed552051f0f3",
+        "referenceType": "MercatorLinetype"
+      },
+      {
+        "id": "2d6325ac-eb88-48cb-bf43-2c2c76345317",
+        "name": "BorderLinetypeScale",
+        "dataType": "decimal",
+        "isRequired": false,
+        "isReadOnly": false,
+        "order": 14,
+        "isArray": false,
+        "showedOn": "PersistentObject",
+        "rules": [],
+        "group": "4540157d-8a3f-430f-b549-ed552051f0f3"
+      },
+      {
+        "id": "b4b86441-15e3-4cb4-86f5-a1616a20135b",
+        "name": "BorderLineweightMode",
+        "dataType": "string",
+        "isRequired": false,
+        "isReadOnly": false,
+        "order": 15,
+        "isArray": false,
+        "showedOn": "PersistentObject",
+        "rules": [],
+        "group": "4540157d-8a3f-430f-b549-ed552051f0f3",
+        "lookupReferenceType": "MercatorLineweightMode",
+        "triggersRefresh": "ValueChanged"
+      },
+      {
+        "id": "fff426e6-bda7-4336-a399-18e98873d4fd",
+        "name": "BorderLineweight",
+        "dataType": "decimal",
+        "isRequired": false,
+        "isReadOnly": false,
+        "order": 16,
+        "isArray": false,
+        "showedOn": "PersistentObject",
+        "rules": [],
+        "group": "4540157d-8a3f-430f-b549-ed552051f0f3"
+      },
+      {
+        "id": "2e7b8424-273b-4043-a699-87fbf0b2f32b",
+        "name": "BorderTransparencyMode",
+        "dataType": "string",
+        "isRequired": false,
+        "isReadOnly": false,
+        "order": 17,
+        "isArray": false,
+        "showedOn": "PersistentObject",
+        "rules": [],
+        "group": "4540157d-8a3f-430f-b549-ed552051f0f3",
+        "lookupReferenceType": "MercatorStyleMode",
+        "triggersRefresh": "ValueChanged"
+      },
+      {
+        "id": "55aed2b7-a2ab-49ef-896b-e85cbb1cf4c6",
+        "name": "BorderTransparency",
+        "dataType": "number",
+        "isRequired": false,
+        "isReadOnly": false,
+        "order": 18,
+        "isArray": false,
+        "showedOn": "PersistentObject",
+        "rules": [],
+        "group": "4540157d-8a3f-430f-b549-ed552051f0f3"
+      }
+    ]
+  },
+  "queries": []
+}

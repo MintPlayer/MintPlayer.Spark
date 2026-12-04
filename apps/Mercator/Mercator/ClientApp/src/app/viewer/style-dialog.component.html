@@ -1,58 +1,30 @@
-<!-- Always mounted, opened through [(open)], so bs-modal animates in and out (§5.54); the fields are made afresh each time
+<!-- Always mounted, opened through [(open)], so bs-modal animates in and out (§5.54); the forms are made afresh each time
      it opens. -->
 <bs-modal [(open)]="open">
   <ng-container *bsModalHeader>{{ 'app.styleDialog' | t }}</ng-container>
   @if (open() ? data() : null; as style) {
-    <!-- bs-modal renders at the end of <body>: the fields need their own <bs-form> for their styles. -->
-    <bs-form data-style-dialog>
-      <datalist id="style-layers">
-        @for (name of style.layers; track name) {
-          <option [value]="name"></option>
-        }
-      </datalist>
-      <datalist id="style-linetypes">
-        @for (name of style.linetypes; track name) {
-          <option [value]="name"></option>
-        }
-      </datalist>
+    <div data-style-dialog>
       <bs-tab-control [border]="true">
         @for (tab of tabs(); track tab.kind) {
           <bs-tab-page [tabId]="tab.kind" [attr.data-style-tab]="tab.kind">
             <ng-container *bsTabPageHeader>{{ tabLabel(tab.kind) | t }} ({{ tab.count }})</ng-container>
-            <!-- A row per property (owner, §5.54): its name beside its field, above it on a phone. -->
-            <bs-grid stopFullWidthAt="never" class="rows">
-              @for (row of tab.rows; track row.key) {
-                <div bsRow class="prop mb-3" [attr.data-style-prop]="row.key" [class.varies]="row.varies">
-                  <label [xxs]="12" [sm]="4" class="name" [attr.for]="'style-' + tab.kind + '-' + row.key">{{ label(row) | t }}</label>
-                  <div [xxs]="12" [sm]="8">
-                    <input
-                      type="text"
-                      autocomplete="off"
-                      spellcheck="false"
-                      [id]="'style-' + tab.kind + '-' + row.key"
-                      [value]="shown(tab.kind, row)"
-                      [placeholder]="row.varies ? ('app.propertiesVaries' | t) : ''"
-                      [attr.list]="listOf(row)"
-                      (change)="commit(tab.kind, row, $event)"
-                      (keydown.enter)="$any($event.target).blur()"
-                    />
-                  </div>
-                </div>
-              }
-              @if (tab.kind === 'point') {
-                <!-- The symbol is the drawing's, one for all its points (§5.18): shown, not set (#752). -->
-                <div bsRow>
-                  <p [xxs]="12" class="note" data-style-point-symbol>{{ 'app.stylePointSymbol' | t }} (PDMODE {{ style.pointMode }})</p>
-                </div>
-              }
-            </bs-grid>
+            <!-- A client object per tab (§5.55, D70, D71): saved on OK, never per field. -->
+            <spark-client-object-form class="style-form" [type]="tab.type" [context]="tab.context" [actions]="actions" saveOn="manual" />
+            @if (tab.kind === 'point') {
+              <!-- The symbol is the drawing's, one for all its points (§5.18): shown, not set (#752). -->
+              <p class="note" data-style-point-symbol>{{ 'app.stylePointSymbol' | t }} (PDMODE {{ style.pointMode }})</p>
+            }
+            @if (tab.kind === 'plane' && style.rows.borderless > 0) {
+              <!-- A plane's border is its associative boundary entities (#753 D10): one without them has none to set. -->
+              <p class="note" data-style-no-border>{{ 'app.styleNoBorder' | t }} ({{ style.rows.borderless }})</p>
+            }
           </bs-tab-page>
         }
       </bs-tab-control>
       @if (style.rows.others > 0) {
         <p class="note" data-style-others>{{ 'app.styleOthers' | t }} ({{ style.rows.others }})</p>
       }
-    </bs-form>
+    </div>
   }
   <ng-container *bsModalFooter>
     <button type="button" [color]="colors.secondary" (click)="open.set(false)">{{ 'common.cancel' | t }}</button>

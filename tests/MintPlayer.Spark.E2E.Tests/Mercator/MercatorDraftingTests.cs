@@ -19,16 +19,16 @@ public class MercatorDraftingTests : MercatorBrowserTest
     public MercatorDraftingTests(MercatorE2ECollectionFixture fixture) : base(fixture) { }
 
     /// <summary>
-    /// line.dxf, uploaded and open on a desktop's screen; and where a drawing point is on the screen. Its lines run from
-    /// (152000, 168000 + 10k) by (10, 5): zoom extents puts (152005, 168012.5) at the canvas's centre (see
-    /// MercatorViewerTests).
+    /// line.dxf (or <paramref name="file"/>, a drawing with its extents), uploaded and open on a desktop's screen; and where
+    /// a drawing point is on the screen. Its lines run from (152000, 168000 + 10k) by (10, 5): zoom extents puts
+    /// (152005, 168012.5) at the canvas's centre (see MercatorViewerTests).
     /// </summary>
-    private async Task<(IPage Page, LocatorBoundingBoxResult Canvas, Func<double, double, (double X, double Y)> Screen)> OpenLineDrawingAsync(string name)
+    private async Task<(IPage Page, LocatorBoundingBoxResult Canvas, Func<double, double, (double X, double Y)> Screen)> OpenLineDrawingAsync(string name, FilePayload? file = null)
     {
         var page = await SignedInPageAsync(Devices["desktop"], name);
         await page.GotoAsync("/query/my-drawings");
         await RunActionAsync(page, "UploadDrawing");
-        await page.Locator(".spark-file-task input[type='file']").SetInputFilesAsync(LineFile());
+        await page.Locator(".spark-file-task input[type='file']").SetInputFilesAsync(file ?? LineFile());
         await page.WaitForURLAsync(new Regex("/d/"), new() { Timeout = Timeout });
         await WaitForViewerAsync(page);
         await Pw.Expect(page.Locator("[data-viewer-undo]")).ToBeDisabledAsync();
@@ -38,6 +38,21 @@ public class MercatorDraftingTests : MercatorBrowserTest
         var unitsPerPixel = Math.Max(10.0 / canvas.Width, 25.0 / canvas.Height) * 1.05;
         return (page, canvas, (x, y) =>
             (canvas.X + canvas.Width / 2.0 + (x - 152005) / unitsPerPixel, canvas.Y + canvas.Height / 2.0 - (y - 168012.5) / unitsPerPixel));
+    }
+
+    /// <summary>
+    /// The Style dialog of the shape at a screen point (owner, §5.54): the menu of a right click on it, then Style…. A right
+    /// click on a shape not selected makes it the selection.
+    /// </summary>
+    private static async Task<ILocator> OpenStyleAsync(IPage page, double x, double y)
+    {
+        await page.Mouse.ClickAsync((float)x, (float)y + 2, new() { Button = MouseButton.Right });
+        var menu = page.Locator("[data-viewer-shape-menu]");
+        await Pw.Expect(menu).ToBeVisibleAsync();
+        await menu.Locator("[data-shape-menu='style']").ClickAsync();
+        var dialog = page.Locator("[data-style-dialog]");
+        await Pw.Expect(dialog).ToBeVisibleAsync();
+        return dialog;
     }
 
     /// <summary>
@@ -344,32 +359,25 @@ public class MercatorDraftingTests : MercatorBrowserTest
         var (mx, my) = screen(152004, 168012);
         var (tx, ty) = screen(152004, 168022);
 
-        // A shape's colour as the Style dialog shows it: the menu of a right click on it, then Style… (owner, §5.54).
-        async Task<ILocator> OpenStyleAsync(double x, double y)
-        {
-            await page.Mouse.ClickAsync((float)x, (float)y + 2, new() { Button = MouseButton.Right });
-            var menu = page.Locator("[data-viewer-shape-menu]");
-            await Pw.Expect(menu).ToBeVisibleAsync();
-            await menu.Locator("[data-shape-menu='style']").ClickAsync();
-            var dialog = page.Locator("[data-style-dialog]");
-            await Pw.Expect(dialog).ToBeVisibleAsync();
-            return dialog;
-        }
-
         // A right click on a shape selects it and opens its menu; the dialog shows only the tabs of the kinds selected: a
         // LINE's is the line style.
-        var dialog = await OpenStyleAsync(mx, my);
+        var dialog = await OpenStyleAsync(page, mx, my);
         await Pw.Expect(selected).ToHaveCountAsync(1);
         await Pw.Expect(dialog.Locator("[data-style-tab]")).ToHaveCountAsync(1);
         await Pw.Expect(dialog.Locator("[data-style-tab='line']")).ToHaveCountAsync(1);
-        var color = dialog.Locator("[data-style-prop='color'] input");
-        await color.FillAsync("1");
-        await color.PressAsync("Enter");
-        await page.Locator("[data-style-ok]").ClickAsync();
+        // The tab is a MercatorLineStyle on Spark's form (§5.55, D70): the colour is a mode, then the index grid. Nothing
+        // is written until OK, which is one undo step (D71).
+        var ok = page.Locator("[data-style-ok]");
+        await Pw.Expect(ok).ToBeDisabledAsync();
+        var field = (string name) => dialog.Locator($"[data-style-tab='line'] [data-spark-attribute='{name}']");
+        await field("ColorMode").Locator("select").SelectOptionAsync(new SelectOptionValue { Label = "Index colour" });
+        await field("ColorIndex").Locator("[data-aci='1']").ClickAsync();
+        await Pw.Expect(field("ColorIndex").Locator("[data-color-index-chosen]")).ToHaveTextAsync("1", new() { Timeout = Timeout });
+        await ok.ClickAsync();
         await Pw.Expect(dialog).ToHaveCountAsync(0);
         await Pw.Expect(save).ToHaveAttributeAsync("data-viewer-save", "saved", new() { Timeout = Timeout });
-        dialog = await OpenStyleAsync(mx, my);
-        await Pw.Expect(dialog.Locator("[data-style-prop='color'] input")).ToHaveValueAsync("1");
+        dialog = await OpenStyleAsync(page, mx, my);
+        await Pw.Expect(field("ColorIndex").Locator("[data-color-index-chosen]")).ToHaveTextAsync("1", new() { Timeout = Timeout });
         await page.Keyboard.PressAsync("Escape");
         await Pw.Expect(dialog).ToHaveCountAsync(0);
 
@@ -382,8 +390,46 @@ public class MercatorDraftingTests : MercatorBrowserTest
         await page.Mouse.DblClickAsync((float)tx, (float)ty + 2);
         await page.Keyboard.UpAsync("Control");
         await Pw.Expect(save).ToHaveAttributeAsync("data-viewer-save", "saved", new() { Timeout = Timeout });
-        dialog = await OpenStyleAsync(tx, ty);
-        await Pw.Expect(dialog.Locator("[data-style-prop='color'] input")).ToHaveValueAsync("1");
+        dialog = await OpenStyleAsync(page, tx, ty);
+        await Pw.Expect(field("ColorIndex").Locator("[data-color-index-chosen]")).ToHaveTextAsync("1", new() { Timeout = Timeout });
+    }
+
+    [Fact]
+    public async Task A_planes_border_is_set_in_the_style_dialog_on_its_boundary_and_undone_with_it()
+    {
+        var (page, _, screen) = await OpenLineDrawingAsync("plane-border", PlaneWithBorderFile());
+        var save = page.Locator("[data-viewer-save]");
+        await Pw.Expect(page.Locator("[data-viewer-canvas]")).ToHaveAttributeAsync("data-viewer-snaps", "ready", new() { Timeout = Timeout });
+        // The hatch's left edge, a unit inside its boundary polyline: a right click there picks the plane alone.
+        var (hx, hy) = screen(152002, 168007);
+        var field = (string name) => page.Locator($"[data-style-dialog] [data-style-tab='plane'] [data-spark-attribute='{name}']");
+
+        // The plane's tab (§5.55, M-e): its Fill is the hatch's own colour, its Border the boundary polyline's, ByLayer.
+        var dialog = await OpenStyleAsync(page, hx, hy);
+        await Pw.Expect(page.Locator("[data-viewer-selected]")).ToHaveCountAsync(1);
+        await Pw.Expect(dialog.Locator("[data-style-tab]")).ToHaveCountAsync(1);
+        await Pw.Expect(dialog.Locator("[data-style-no-border]")).ToHaveCountAsync(0);
+        await Pw.Expect(field("FillColorIndex").Locator("[data-color-index-chosen]")).ToHaveTextAsync("2", new() { Timeout = Timeout });
+        await Pw.Expect(field("BorderColorMode").Locator("select")).ToHaveValueAsync(new Regex("ByLayer"));
+
+        // OK writes the Border onto the polyline, which is not selected, in the dialog's one command.
+        await field("BorderColorMode").Locator("select").SelectOptionAsync(new SelectOptionValue { Label = "Index colour" });
+        await field("BorderColorIndex").Locator("[data-aci='3']").ClickAsync();
+        await Pw.Expect(field("BorderColorIndex").Locator("[data-color-index-chosen]")).ToHaveTextAsync("3", new() { Timeout = Timeout });
+        await page.Locator("[data-style-ok]").ClickAsync();
+        await Pw.Expect(dialog).ToHaveCountAsync(0);
+        await Pw.Expect(save).ToHaveAttributeAsync("data-viewer-save", "saved", new() { Timeout = Timeout });
+        dialog = await OpenStyleAsync(page, hx, hy);
+        await Pw.Expect(field("BorderColorIndex").Locator("[data-color-index-chosen]")).ToHaveTextAsync("3", new() { Timeout = Timeout });
+        await Pw.Expect(field("FillColorIndex").Locator("[data-color-index-chosen]")).ToHaveTextAsync("2", new() { Timeout = Timeout });
+        await page.Keyboard.PressAsync("Escape");
+        await Pw.Expect(dialog).ToHaveCountAsync(0);
+
+        // Undo takes the Border back with the rest of the command.
+        await page.Locator("[data-viewer-undo]").ClickAsync();
+        await Pw.Expect(save).ToHaveAttributeAsync("data-viewer-save", "saved", new() { Timeout = Timeout });
+        dialog = await OpenStyleAsync(page, hx, hy);
+        await Pw.Expect(field("BorderColorMode").Locator("select")).ToHaveValueAsync(new Regex("ByLayer"));
     }
 
     [Fact]

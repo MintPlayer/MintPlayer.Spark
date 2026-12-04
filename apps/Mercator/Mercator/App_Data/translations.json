@@ -1,6 +1,20 @@
 {
   "$schema": "../../../../schemas/translations.schema.json",
   "actions": {
+    "CopyStyle": {
+      "label": {
+        "en": "Copy style",
+        "fr": "Copier le style",
+        "nl": "Stijl kopiëren"
+      }
+    },
+    "PasteStyle": {
+      "label": {
+        "en": "Paste style",
+        "fr": "Coller le style",
+        "nl": "Stijl plakken"
+      }
+    },
     "ReportFile": {
       "label": {
         "en": "Report a file",
@@ -2672,11 +2686,6 @@
       "fr": "Style copié de",
       "nl": "Stijl gekopieerd van"
     },
-    "styleCopy": {
-      "en": "Copy style",
-      "fr": "Copier le style",
-      "nl": "Stijl kopiëren"
-    },
     "styleDialog": {
       "en": "Style…",
       "fr": "Style…",
@@ -2686,6 +2695,11 @@
       "en": "Line",
       "fr": "Ligne",
       "nl": "Lijn"
+    },
+    "styleNoBorder": {
+      "en": "Planes without a border (no associative boundary): their Border is left as it is",
+      "fr": "Surfaces sans bordure (pas de contour associatif) : leur bordure reste telle quelle",
+      "nl": "Vlakken zonder rand (geen associatieve begrenzing): hun rand blijft zoals hij is"
     },
     "styleNone": {
       "en": "The selection has no point, line or plane style.",
@@ -2701,11 +2715,6 @@
       "en": "Shapes without a point, line or plane style (text, blocks) are left as they are",
       "fr": "Les formes sans style de point, de ligne ou de surface (textes, blocs) restent telles quelles",
       "nl": "Vormen zonder punt-, lijn- of vlakstijl (teksten, blokken) blijven zoals ze zijn"
-    },
-    "stylePaste": {
-      "en": "Paste style",
-      "fr": "Coller le style",
-      "nl": "Stijl plakken"
     },
     "stylePlane": {
       "en": "Plane",
@@ -3043,6 +3052,101 @@
         "nl": "Laag"
       }
     },
+    "MercatorLineStyle": {
+      "attributes": {
+        "ColorIndex": {
+          "label": {
+            "en": "Index colour",
+            "fr": "Couleur d'index",
+            "nl": "Indexkleur"
+          }
+        },
+        "ColorMode": {
+          "label": {
+            "en": "Colour",
+            "fr": "Couleur",
+            "nl": "Kleur"
+          }
+        },
+        "Layer": {
+          "label": {
+            "en": "Layer",
+            "fr": "Calque",
+            "nl": "Laag"
+          }
+        },
+        "Linetype": {
+          "label": {
+            "en": "Specific linetype",
+            "fr": "Type de ligne spécifique",
+            "nl": "Specifiek lijntype"
+          }
+        },
+        "LinetypeMode": {
+          "label": {
+            "en": "Linetype",
+            "fr": "Type de ligne",
+            "nl": "Lijntype"
+          }
+        },
+        "LinetypeScale": {
+          "label": {
+            "en": "Linetype scale",
+            "fr": "Échelle du type de ligne",
+            "nl": "Lijntypeschaal"
+          }
+        },
+        "Lineweight": {
+          "label": {
+            "en": "Lineweight (mm)",
+            "fr": "Épaisseur de ligne (mm)",
+            "nl": "Lijndikte (mm)"
+          }
+        },
+        "LineweightMode": {
+          "label": {
+            "en": "Lineweight",
+            "fr": "Épaisseur de ligne",
+            "nl": "Lijndikte"
+          }
+        },
+        "Transparency": {
+          "label": {
+            "en": "Transparency (%)",
+            "fr": "Transparence (%)",
+            "nl": "Transparantie (%)"
+          }
+        },
+        "TransparencyMode": {
+          "label": {
+            "en": "Transparency",
+            "fr": "Transparence",
+            "nl": "Transparantie"
+          }
+        },
+        "TrueColor": {
+          "label": {
+            "en": "True colour",
+            "fr": "Couleur vraie",
+            "nl": "Echte kleur"
+          }
+        }
+      },
+      "groups": {
+        "General": {
+          "label": {
+            "en": "General",
+            "fr": "Général",
+            "nl": "Algemeen"
+          }
+        }
+      },
+      "label": {
+        "en": "Line style",
+        "fr": "Style de ligne",
+        "nl": "Lijnstijl"
+      }
+    },
     "MercatorLinetype": {
       "attributes": {
         "Name": {
@@ -3057,6 +3161,224 @@
         "en": "Linetype",
         "fr": "Type de ligne",
         "nl": "Lijntype"
+      }
+    },
+    "MercatorPlaneStyle": {
+      "attributes": {
+        "BorderColorIndex": {
+          "label": {
+            "en": "Index colour",
+            "fr": "Couleur d'index",
+            "nl": "Indexkleur"
+          }
+        },
+        "BorderColorMode": {
+          "label": {
+            "en": "Colour",
+            "fr": "Couleur",
+            "nl": "Kleur"
+          }
+        },
+        "BorderLinetype": {
+          "label": {
+            "en": "Specific linetype",
+            "fr": "Type de ligne spécifique",
+            "nl": "Specifiek lijntype"
+          }
+        },
+        "BorderLinetypeMode": {
+          "label": {
+            "en": "Linetype",
+            "fr": "Type de ligne",
+            "nl": "Lijntype"
+          }
+        },
+        "BorderLinetypeScale": {
+          "label": {
+            "en": "Linetype scale",
+            "fr": "Échelle du type de ligne",
+            "nl": "Lijntypeschaal"
+          }
+        },
+        "BorderLineweight": {
+          "label": {
+            "en": "Lineweight (mm)",
+            "fr": "Épaisseur de ligne (mm)",
+            "nl": "Lijndikte (mm)"
+          }
+        },
+        "BorderLineweightMode": {
+          "label": {
+            "en": "Lineweight",
+            "fr": "Épaisseur de ligne",
+            "nl": "Lijndikte"
+          }
+        },
+        "BorderTransparency": {
+          "label": {
+            "en": "Transparency (%)",
+            "fr": "Transparence (%)",
+            "nl": "Transparantie (%)"
+          }
+        },
+        "BorderTransparencyMode": {
+          "label": {
+            "en": "Transparency",
+            "fr": "Transparence",
+            "nl": "Transparantie"
+          }
+        },
+        "BorderTrueColor": {
+          "label": {
+            "en": "True colour",
+            "fr": "Couleur vraie",
+            "nl": "Echte kleur"
+          }
+        },
+        "FillColorIndex": {
+          "label": {
+            "en": "Index colour",
+            "fr": "Couleur d'index",
+            "nl": "Indexkleur"
+          }
+        },
+        "FillColorMode": {
+          "label": {
+            "en": "Colour",
+            "fr": "Couleur",
+            "nl": "Kleur"
+          }
+        },
+        "FillTransparency": {
+          "label": {
+            "en": "Transparency (%)",
+            "fr": "Transparence (%)",
+            "nl": "Transparantie (%)"
+          }
+        },
+        "FillTransparencyMode": {
+          "label": {
+            "en": "Transparency",
+            "fr": "Transparence",
+            "nl": "Transparantie"
+          }
+        },
+        "FillTrueColor": {
+          "label": {
+            "en": "True colour",
+            "fr": "Couleur vraie",
+            "nl": "Echte kleur"
+          }
+        },
+        "Layer": {
+          "label": {
+            "en": "Layer",
+            "fr": "Calque",
+            "nl": "Laag"
+          }
+        },
+        "PatternAngle": {
+          "label": {
+            "en": "Pattern angle",
+            "fr": "Angle du motif",
+            "nl": "Patroonhoek"
+          }
+        },
+        "PatternScale": {
+          "label": {
+            "en": "Pattern scale",
+            "fr": "Échelle du motif",
+            "nl": "Patroonschaal"
+          }
+        }
+      },
+      "groups": {
+        "Border": {
+          "label": {
+            "en": "Border",
+            "fr": "Bordure",
+            "nl": "Rand"
+          }
+        },
+        "Fill": {
+          "label": {
+            "en": "Fill",
+            "fr": "Remplissage",
+            "nl": "Vulling"
+          }
+        },
+        "General": {
+          "label": {
+            "en": "General",
+            "fr": "Général",
+            "nl": "Algemeen"
+          }
+        }
+      },
+      "label": {
+        "en": "Plane style",
+        "fr": "Style de surface",
+        "nl": "Vlakstijl"
+      }
+    },
+    "MercatorPointStyle": {
+      "attributes": {
+        "ColorIndex": {
+          "label": {
+            "en": "Index colour",
+            "fr": "Couleur d'index",
+            "nl": "Indexkleur"
+          }
+        },
+        "ColorMode": {
+          "label": {
+            "en": "Colour",
+            "fr": "Couleur",
+            "nl": "Kleur"
+          }
+        },
+        "Layer": {
+          "label": {
+            "en": "Layer",
+            "fr": "Calque",
+            "nl": "Laag"
+          }
+        },
+        "Transparency": {
+          "label": {
+            "en": "Transparency (%)",
+            "fr": "Transparence (%)",
+            "nl": "Transparantie (%)"
+          }
+        },
+        "TransparencyMode": {
+          "label": {
+            "en": "Transparency",
+            "fr": "Transparence",
+            "nl": "Transparantie"
+          }
+        },
+        "TrueColor": {
+          "label": {
+            "en": "True colour",
+            "fr": "Couleur vraie",
+            "nl": "Echte kleur"
+          }
+        }
+      },
+      "groups": {
+        "General": {
+          "label": {
+            "en": "General",
+            "fr": "Général",
+            "nl": "Algemeen"
+          }
+        }
+      },
+      "label": {
+        "en": "Point style",
+        "fr": "Style de point",
+        "nl": "Puntstijl"
       }
     },
     "MercatorShape": {
@@ -3255,6 +3577,20 @@
             "en": "Minor radius",
             "fr": "Rayon mineur",
             "nl": "Kleine straal"
+          }
+        },
+        "PatternAngle": {
+          "label": {
+            "en": "Pattern angle",
+            "fr": "Angle du motif",
+            "nl": "Patroonhoek"
+          }
+        },
+        "PatternScale": {
+          "label": {
+            "en": "Pattern scale",
+            "fr": "Échelle du motif",
+            "nl": "Patroonschaal"
           }
         },
         "PositionX": {
