@@ -447,15 +447,15 @@
       "fr": "Tapez une commande",
       "nl": "Typ een opdracht"
     },
-    "commands": {
-      "en": "Commands",
-      "fr": "Commandes",
-      "nl": "Opdrachten"
-    },
     "commandUnknown": {
       "en": "Unknown command:",
       "fr": "Commande inconnue :",
       "nl": "Onbekende opdracht:"
+    },
+    "commands": {
+      "en": "Commands",
+      "fr": "Commandes",
+      "nl": "Opdrachten"
     },
     "coordinateApproximate": {
       "en": "Approximate: without NGI's grid, Lambert 72 is 10 to 30 cm off",
@@ -902,6 +902,26 @@
       "fr": "Aucun cercle ne convient.",
       "nl": "Er past geen cirkel."
     },
+    "messageNoGroup": {
+      "en": "None of these objects is in a group.",
+      "fr": "Aucun de ces objets n'est dans un groupe.",
+      "nl": "Geen van deze objecten zit in een groep."
+    },
+    "messageNoGroupDictionary": {
+      "en": "The drawing has no group dictionary.",
+      "fr": "Le dessin n'a pas de dictionnaire de groupes.",
+      "nl": "De tekening heeft geen groepenwoordenboek."
+    },
+    "messageNoLinkRecord": {
+      "en": "This drawing has no named object dictionary, so it cannot store the link mode.",
+      "fr": "Ce dessin n'a pas de dictionnaire d'objets nommés : il ne peut pas enregistrer le mode de liaison.",
+      "nl": "Deze tekening heeft geen woordenboek met benoemde objecten en kan de koppelmodus dus niet bewaren."
+    },
+    "messageNoSpline": {
+      "en": "No spline closes there.",
+      "fr": "Aucune spline ne se ferme là.",
+      "nl": "Daar sluit geen spline."
+    },
     "messageNodesDetachedShared": {
       "en": "Vertices shared with geometry that stays were detached.",
       "fr": "Les sommets partagés avec une géométrie qui reste ont été détachés.",
@@ -927,30 +947,15 @@
       "fr": "Entités sélectionnées dont un sommet a quitté son nœud.",
       "nl": "Entiteiten geselecteerd met een hoekpunt dat zijn knooppunt verliet."
     },
-    "messageNoGroup": {
-      "en": "None of these objects is in a group.",
-      "fr": "Aucun de ces objets n'est dans un groupe.",
-      "nl": "Geen van deze objecten zit in een groep."
-    },
-    "messageNoGroupDictionary": {
-      "en": "The drawing has no group dictionary.",
-      "fr": "Le dessin n'a pas de dictionnaire de groupes.",
-      "nl": "De tekening heeft geen groepenwoordenboek."
-    },
-    "messageNoLinkRecord": {
-      "en": "This drawing has no named object dictionary, so it cannot store the link mode.",
-      "fr": "Ce dessin n'a pas de dictionnaire d'objets nommés : il ne peut pas enregistrer le mode de liaison.",
-      "nl": "Deze tekening heeft geen woordenboek met benoemde objecten en kan de koppelmodus dus niet bewaren."
-    },
-    "messageNoSpline": {
-      "en": "No spline closes there.",
-      "fr": "Aucune spline ne se ferme là.",
-      "nl": "Daar sluit geen spline."
-    },
     "messageNotALine": {
       "en": "That is not a line.",
       "fr": "Ce n'est pas une ligne.",
       "nl": "Dat is geen lijn."
+    },
+    "messageNotPositive": {
+      "en": "The value must be above 0.",
+      "fr": "La valeur doit être supérieure à 0.",
+      "nl": "De waarde moet groter zijn dan 0."
     },
     "messageNothingToContinue": {
       "en": "Nothing drawn yet to continue from.",
@@ -961,11 +966,6 @@
       "en": "No such objects among the cells shown.",
       "fr": "Aucun objet de ce type dans les cellules affichées.",
       "nl": "Geen zulke objecten in de getoonde cellen."
-    },
-    "messageNotPositive": {
-      "en": "The value must be above 0.",
-      "fr": "La valeur doit être supérieure à 0.",
-      "nl": "De waarde moet groter zijn dan 0."
     },
     "messageOffsetNothing": {
       "en": "Nothing is left at that offset.",
@@ -1382,11 +1382,6 @@
       "fr": "Centre du réseau",
       "nl": "Middelpunt van de matrix"
     },
-    "promptArrayColumns": {
-      "en": "Number of columns",
-      "fr": "Nombre de colonnes",
-      "nl": "Aantal kolommen"
-    },
     "promptArrayColumnSpacing": {
       "en": "Distance between columns (or two points; negative goes left)",
       "fr": "Distance entre les colonnes (ou deux points ; négatif va vers la gauche)",
@@ -1396,6 +1391,11 @@
       "en": "Second point of the distance between columns",
       "fr": "Deuxième point de la distance entre colonnes",
       "nl": "Tweede punt van de afstand tussen kolommen"
+    },
+    "promptArrayColumns": {
+      "en": "Number of columns",
+      "fr": "Nombre de colonnes",
+      "nl": "Aantal kolommen"
     },
     "promptArrayFillAngle": {
       "en": "Angle to fill (negative is clockwise) <360>",
@@ -1432,11 +1432,6 @@
       "fr": "Faire pivoter les éléments ?",
       "nl": "Items draaien terwijl ze worden geplaatst?"
     },
-    "promptArrayRows": {
-      "en": "Number of rows",
-      "fr": "Nombre de lignes",
-      "nl": "Aantal rijen"
-    },
     "promptArrayRowSpacing": {
       "en": "Distance between rows (or two points; negative goes down)",
       "fr": "Distance entre les lignes (ou deux points ; négatif va vers le bas)",
@@ -1446,6 +1441,11 @@
       "en": "Second point of the distance between rows",
       "fr": "Deuxième point de la distance entre lignes",
       "nl": "Tweede punt van de afstand tussen rijen"
+    },
+    "promptArrayRows": {
+      "en": "Number of rows",
+      "fr": "Nombre de lignes",
+      "nl": "Aantal rijen"
     },
     "promptArrayType": {
       "en": "Array type [Rectangular/PAth/POlar] <Rectangular>",
@@ -2072,36 +2072,6 @@
       "fr": "Fin Y",
       "nl": "Eind Y"
     },
-    "properties": {
-      "en": "Properties",
-      "fr": "Propriétés",
-      "nl": "Eigenschappen"
-    },
-    "propertiesCurrent": {
-      "en": "Nothing selected: the current properties of new objects",
-      "fr": "Aucune sélection : propriétés courantes des nouveaux objets",
-      "nl": "Niets geselecteerd: de huidige eigenschappen van nieuwe objecten"
-    },
-    "propertiesNo": {
-      "en": "No",
-      "fr": "Non",
-      "nl": "Nee"
-    },
-    "propertiesSelected": {
-      "en": "Selected objects",
-      "fr": "Objets sélectionnés",
-      "nl": "Geselecteerde objecten"
-    },
-    "propertiesVaries": {
-      "en": "*Varies*",
-      "fr": "*Varie*",
-      "nl": "*Varieert*"
-    },
-    "propertiesYes": {
-      "en": "Yes",
-      "fr": "Oui",
-      "nl": "Ja"
-    },
     "propGlobalWidth": {
       "en": "Global width",
       "fr": "Largeur globale",
@@ -2227,6 +2197,36 @@
       "fr": "Échelle Z",
       "nl": "Schaal Z"
     },
+    "properties": {
+      "en": "Properties",
+      "fr": "Propriétés",
+      "nl": "Eigenschappen"
+    },
+    "propertiesCurrent": {
+      "en": "Nothing selected: the current properties of new objects",
+      "fr": "Aucune sélection : propriétés courantes des nouveaux objets",
+      "nl": "Niets geselecteerd: de huidige eigenschappen van nieuwe objecten"
+    },
+    "propertiesNo": {
+      "en": "No",
+      "fr": "Non",
+      "nl": "Nee"
+    },
+    "propertiesSelected": {
+      "en": "Selected objects",
+      "fr": "Objets sélectionnés",
+      "nl": "Geselecteerde objecten"
+    },
+    "propertiesVaries": {
+      "en": "*Varies*",
+      "fr": "*Varie*",
+      "nl": "*Varieert*"
+    },
+    "propertiesYes": {
+      "en": "Yes",
+      "fr": "Oui",
+      "nl": "Ja"
+    },
     "quickSelectAdd": {
       "en": "Add to the current selection",
       "fr": "Ajouter à la sélection actuelle",
@@ -2262,11 +2262,6 @@
       "fr": "Égal à",
       "nl": "Gelijk aan"
     },
-    "quickSelectOperator": {
-      "en": "Operator",
-      "fr": "Opérateur",
-      "nl": "Operator"
-    },
     "quickSelectOpGreater": {
       "en": "Greater than",
       "fr": "Supérieur à",
@@ -2286,6 +2281,11 @@
       "en": "Wildcard match",
       "fr": "Correspondance avec caractères génériques",
       "nl": "Overeenkomst met jokertekens"
+    },
+    "quickSelectOperator": {
+      "en": "Operator",
+      "fr": "Opérateur",
+      "nl": "Operator"
     },
     "quickSelectProperty": {
       "en": "Property",
@@ -2452,6 +2452,11 @@
       "fr": "Quadrant",
       "nl": "Kwadrant"
     },
+    "snapTangent": {
+      "en": "Tangent",
+      "fr": "Tangente",
+      "nl": "Raakpunt"
+    },
     "snapshots": {
       "en": "Snapshots",
       "fr": "Instantanés",
@@ -2551,11 +2556,6 @@
       "en": "Take snapshot",
       "fr": "Prendre un instantané",
       "nl": "Momentopname nemen"
-    },
-    "snapTangent": {
-      "en": "Tangent",
-      "fr": "Tangente",
-      "nl": "Raakpunt"
     },
     "terms": {
       "en": "Terms of use",
@@ -2840,6 +2840,357 @@
         "en": "File report",
         "fr": "Signalement de fichier",
         "nl": "Bestandsmelding"
+      }
+    },
+    "MercatorLayer": {
+      "attributes": {
+        "Name": {
+          "label": {
+            "en": "Name",
+            "fr": "Nom",
+            "nl": "Naam"
+          }
+        }
+      },
+      "label": {
+        "en": "Layer",
+        "fr": "Calque",
+        "nl": "Laag"
+      }
+    },
+    "MercatorLinetype": {
+      "attributes": {
+        "Name": {
+          "label": {
+            "en": "Name",
+            "fr": "Nom",
+            "nl": "Naam"
+          }
+        }
+      },
+      "label": {
+        "en": "Linetype",
+        "fr": "Type de ligne",
+        "nl": "Lijntype"
+      }
+    },
+    "MercatorShape": {
+      "attributes": {
+        "Angle": {
+          "label": {
+            "en": "Angle",
+            "fr": "Angle",
+            "nl": "Hoek"
+          }
+        },
+        "ArcLength": {
+          "label": {
+            "en": "Arc length",
+            "fr": "Longueur d'arc",
+            "nl": "Booglengte"
+          }
+        },
+        "Area": {
+          "label": {
+            "en": "Area",
+            "fr": "Aire",
+            "nl": "Oppervlakte"
+          }
+        },
+        "Block": {
+          "label": {
+            "en": "Block",
+            "fr": "Bloc",
+            "nl": "Blok"
+          }
+        },
+        "CenterX": {
+          "label": {
+            "en": "Centre X",
+            "fr": "Centre X",
+            "nl": "Middelpunt X"
+          }
+        },
+        "CenterY": {
+          "label": {
+            "en": "Centre Y",
+            "fr": "Centre Y",
+            "nl": "Middelpunt Y"
+          }
+        },
+        "Circumference": {
+          "label": {
+            "en": "Circumference",
+            "fr": "Circonférence",
+            "nl": "Omtrek"
+          }
+        },
+        "Closed": {
+          "label": {
+            "en": "Closed",
+            "fr": "Fermée",
+            "nl": "Gesloten"
+          }
+        },
+        "ColorIndex": {
+          "label": {
+            "en": "Index colour",
+            "fr": "Couleur d'index",
+            "nl": "Indexkleur"
+          }
+        },
+        "ColorMode": {
+          "label": {
+            "en": "Colour",
+            "fr": "Couleur",
+            "nl": "Kleur"
+          }
+        },
+        "Contents": {
+          "label": {
+            "en": "Contents",
+            "fr": "Contenu",
+            "nl": "Inhoud"
+          }
+        },
+        "Diameter": {
+          "label": {
+            "en": "Diameter",
+            "fr": "Diamètre",
+            "nl": "Diameter"
+          }
+        },
+        "Elevation": {
+          "label": {
+            "en": "Elevation",
+            "fr": "Élévation",
+            "nl": "Hoogteligging"
+          }
+        },
+        "EndAngle": {
+          "label": {
+            "en": "End angle",
+            "fr": "Angle de fin",
+            "nl": "Eindhoek"
+          }
+        },
+        "EndX": {
+          "label": {
+            "en": "End X",
+            "fr": "Fin X",
+            "nl": "Eind X"
+          }
+        },
+        "EndY": {
+          "label": {
+            "en": "End Y",
+            "fr": "Fin Y",
+            "nl": "Eind Y"
+          }
+        },
+        "GlobalWidth": {
+          "label": {
+            "en": "Global width",
+            "fr": "Largeur globale",
+            "nl": "Globale breedte"
+          }
+        },
+        "Height": {
+          "label": {
+            "en": "Height",
+            "fr": "Hauteur",
+            "nl": "Hoogte"
+          }
+        },
+        "Justification": {
+          "label": {
+            "en": "Justification",
+            "fr": "Justification",
+            "nl": "Uitlijning"
+          }
+        },
+        "Layer": {
+          "label": {
+            "en": "Layer",
+            "fr": "Calque",
+            "nl": "Laag"
+          }
+        },
+        "Length": {
+          "label": {
+            "en": "Length",
+            "fr": "Longueur",
+            "nl": "Lengte"
+          }
+        },
+        "Linetype": {
+          "label": {
+            "en": "Linetype",
+            "fr": "Type de ligne",
+            "nl": "Lijntype"
+          }
+        },
+        "LinetypeScale": {
+          "label": {
+            "en": "Linetype scale",
+            "fr": "Échelle du type de ligne",
+            "nl": "Lijntypeschaal"
+          }
+        },
+        "Lineweight": {
+          "label": {
+            "en": "Lineweight",
+            "fr": "Épaisseur de ligne",
+            "nl": "Lijndikte"
+          }
+        },
+        "MajorRadius": {
+          "label": {
+            "en": "Major radius",
+            "fr": "Rayon majeur",
+            "nl": "Grote straal"
+          }
+        },
+        "MinorRadius": {
+          "label": {
+            "en": "Minor radius",
+            "fr": "Rayon mineur",
+            "nl": "Kleine straal"
+          }
+        },
+        "PositionX": {
+          "label": {
+            "en": "Position X",
+            "fr": "Position X",
+            "nl": "Positie X"
+          }
+        },
+        "PositionY": {
+          "label": {
+            "en": "Position Y",
+            "fr": "Position Y",
+            "nl": "Positie Y"
+          }
+        },
+        "Radius": {
+          "label": {
+            "en": "Radius",
+            "fr": "Rayon",
+            "nl": "Straal"
+          }
+        },
+        "RadiusRatio": {
+          "label": {
+            "en": "Radius ratio",
+            "fr": "Rapport des rayons",
+            "nl": "Stralenverhouding"
+          }
+        },
+        "Rotation": {
+          "label": {
+            "en": "Rotation",
+            "fr": "Rotation",
+            "nl": "Rotatie"
+          }
+        },
+        "StartAngle": {
+          "label": {
+            "en": "Start angle",
+            "fr": "Angle de début",
+            "nl": "Beginhoek"
+          }
+        },
+        "StartX": {
+          "label": {
+            "en": "Start X",
+            "fr": "Début X",
+            "nl": "Begin X"
+          }
+        },
+        "StartY": {
+          "label": {
+            "en": "Start Y",
+            "fr": "Début Y",
+            "nl": "Begin Y"
+          }
+        },
+        "Style": {
+          "label": {
+            "en": "Style",
+            "fr": "Style",
+            "nl": "Stijl"
+          }
+        },
+        "Thickness": {
+          "label": {
+            "en": "Thickness",
+            "fr": "Épaisseur",
+            "nl": "Dikte"
+          }
+        },
+        "Transparency": {
+          "label": {
+            "en": "Transparency",
+            "fr": "Transparence",
+            "nl": "Transparantie"
+          }
+        },
+        "TrueColor": {
+          "label": {
+            "en": "True colour",
+            "fr": "Couleur vraie",
+            "nl": "Echte kleur"
+          }
+        },
+        "Type": {
+          "label": {
+            "en": "Type",
+            "fr": "Type",
+            "nl": "Type"
+          }
+        },
+        "XScale": {
+          "label": {
+            "en": "X scale",
+            "fr": "Échelle X",
+            "nl": "Schaal X"
+          }
+        },
+        "YScale": {
+          "label": {
+            "en": "Y scale",
+            "fr": "Échelle Y",
+            "nl": "Schaal Y"
+          }
+        },
+        "ZScale": {
+          "label": {
+            "en": "Z scale",
+            "fr": "Échelle Z",
+            "nl": "Schaal Z"
+          }
+        }
+      },
+      "groups": {
+        "General": {
+          "label": {
+            "en": "General",
+            "fr": "Général",
+            "nl": "Algemeen"
+          }
+        },
+        "Geometry": {
+          "label": {
+            "en": "Geometry",
+            "fr": "Géométrie",
+            "nl": "Geometrie"
+          }
+        }
+      },
+      "label": {
+        "en": "Shape",
+        "fr": "Forme",
+        "nl": "Vorm"
       }
     }
   },

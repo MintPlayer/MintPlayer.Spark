@@ -663,6 +663,53 @@ public class MercatorDraftingTests : MercatorBrowserTest
             """, new object[] { $"/api/mercator/drawings/{key}/rasters/{generation}/{Uri.EscapeDataString(raster)}/colour", px, py });
     }
 
+    /// <summary>
+    /// The properties sidebar on Spark's own form (<c>docs/spark_client_objects_PRD.md</c>, #753): the picked line is a
+    /// <c>MercatorShape</c>, its rows Spark attributes. A typed end point is committed by Enter and the length the worker
+    /// derives comes back; the colour mode shows the index grid, whose swatch sets the colour; each is one saved edit.
+    /// </summary>
+    [Fact]
+    public async Task The_properties_sidebar_edits_the_picked_line_through_spark_po_form()
+    {
+        var (page, _, screen) = await OpenLineDrawingAsync("properties");
+        var save = page.Locator("[data-viewer-save]");
+        await Pw.Expect(page.Locator("[data-viewer-canvas]")).ToHaveAttributeAsync("data-viewer-snaps", "ready", new() { Timeout = Timeout });
+        // The middle line runs from (152000, 168010) to (152010, 168015).
+        var (mx, my) = screen(152004, 168012);
+        await page.Mouse.ClickAsync((float)mx, (float)my + 2);
+        await Pw.Expect(page.Locator("[data-viewer-selected]")).ToHaveCountAsync(1);
+
+        await page.Locator("[data-viewer-properties]").ClickAsync();
+        var panel = page.Locator("[data-properties-panel]");
+        var field = (string name) => panel.Locator($"[data-spark-attribute='{name}']");
+        await Pw.Expect(field("Type").Locator("input")).ToHaveValueAsync(new Regex("line", RegexOptions.IgnoreCase), new() { Timeout = Timeout });
+        // Read-only rows show, disabled by their fieldset (Playwright counts the control inside it, not the fieldset).
+        await Pw.Expect(field("Type").Locator("input")).ToBeDisabledAsync();
+        // A line's rows only: no radius, and the colour's fields wait for their mode.
+        await Pw.Expect(field("Radius")).ToHaveCountAsync(0);
+        await Pw.Expect(field("ColorIndex")).ToHaveCountAsync(0);
+
+        // The end point made level: the line is 10 long.
+        var endY = field("EndY").Locator("input");
+        await endY.FillAsync("168010");
+        await endY.PressAsync("Enter");
+        await Pw.Expect(field("Length").Locator("input")).ToHaveValueAsync("10", new() { Timeout = Timeout });
+        await Pw.Expect(save).ToHaveAttributeAsync("data-viewer-save", "saved", new() { Timeout = Timeout });
+
+        // An index colour: the grid shows with the default, white (7), and a swatch makes the line red (1).
+        await field("ColorMode").Locator("select").SelectOptionAsync(new SelectOptionValue { Label = "Index colour" });
+        var chosen = field("ColorIndex").Locator("[data-color-index-chosen]");
+        await Pw.Expect(chosen).ToHaveTextAsync("7", new() { Timeout = Timeout });
+        await field("ColorIndex").Locator("[data-aci='1']").ClickAsync();
+        await Pw.Expect(chosen).ToHaveTextAsync("1", new() { Timeout = Timeout });
+        await Pw.Expect(field("ColorIndex").Locator("[data-aci='1']")).ToHaveAttributeAsync("aria-pressed", "true");
+        await Pw.Expect(save).ToHaveAttributeAsync("data-viewer-save", "saved", new() { Timeout = Timeout });
+
+        // Back to ByLayer: the grid goes.
+        await field("ColorMode").Locator("select").SelectOptionAsync(new SelectOptionValue { Label = "ByLayer" });
+        await Pw.Expect(field("ColorIndex")).ToHaveCountAsync(0, new() { Timeout = Timeout });
+    }
+
     /// <summary>The pixels of a clip of the page brighter than the canvas's background (#1e1e1e).</summary>
     private static async Task<int> LitPixelsAsync(IPage page, Clip clip)
     {

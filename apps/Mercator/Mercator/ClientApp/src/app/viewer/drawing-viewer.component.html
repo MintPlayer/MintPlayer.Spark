@@ -496,6 +496,7 @@
   [layers]="propertyLayers()"
   [linetypes]="propertyLinetypes()"
   [angleUnit]="angleUnit()"
+  [addLayer]="addLayer"
   (edited)="editProperty($event)"
 />
 <app-quick-select [open]="dialog() === quickSelectDialog" (submitted)="answerDialog($event)" (dismissed)="answerDialog(null)" />

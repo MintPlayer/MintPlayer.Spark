@@ -1,0 +1,68 @@
+:host {
+  display: block;
+  min-width: 0;
+}
+
+.aci {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  min-width: 0;
+}
+
+.aci-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 1px;
+}
+
+// The grid's 240 colours in AutoCAD's rows of 24, as wide as the field: a track may shrink below its swatch's content
+// (minmax(0, …)), so a narrow sidebar column never cuts the last hues off.
+.aci-grid {
+  display: grid;
+  grid-template-columns: repeat(24, minmax(0, 1fr));
+
+  > .aci-swatch {
+    width: 100%;
+    height: auto;
+    aspect-ratio: 1;
+  }
+}
+
+.aci-swatch {
+  min-width: 0;
+  height: 0.65rem;
+  padding: 0;
+  border: 1px solid rgba(0, 0, 0, 0.25);
+  border-radius: 0;
+  cursor: pointer;
+
+  .aci-row:not(.aci-grid) > & {
+    width: 0.9rem;
+    height: 0.9rem;
+  }
+
+  &.chosen {
+    outline: 2px solid var(--bs-emphasis-color, #000);
+    outline-offset: 1px;
+    position: relative;
+    z-index: 1;
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--bs-primary, #0d6efd);
+    outline-offset: 1px;
+    position: relative;
+    z-index: 1;
+  }
+
+  &:disabled {
+    cursor: default;
+    opacity: 0.6;
+  }
+}
+
+.aci-chosen {
+  font-size: 0.8rem;
+  font-variant-numeric: tabular-nums;
+}

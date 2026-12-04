@@ -6,10 +6,21 @@
 authorization | MintPlayer.Spark.Authorization | c6fc3af07823
 
 ## Reachable without signing in (expanded)
-(nothing)
+Edit/MercatorLayer
+Edit/MercatorShape
+New/MercatorLayer
+Query/MercatorLayer
+Query/MercatorLinetype
+Query/MercatorShape
+Read/MercatorLayer
+Read/MercatorLinetype
+Read/MercatorShape
 
 ## Granted to @anonymous
-(nothing)
+Anonymous visitors | grant | New/MercatorLayer | 3e01ffff-0000-4000-8000-000000000035 | app
+Anonymous visitors | grant | QueryRead/MercatorLinetype | 3e01ffff-0000-4000-8000-000000000037 | app
+Anonymous visitors | grant | QueryReadEdit/MercatorLayer | 3e01ffff-0000-4000-8000-000000000033 | app
+Anonymous visitors | grant | QueryReadEdit/MercatorShape | 3e01ffff-0000-4000-8000-000000000031 | app
 
 ## Rights
 Administrator | grant | Delete/Drawing | 3e01ffff-0000-4000-8000-000000000010 | app
@@ -19,7 +30,11 @@ Administrator | grant | QueryRead/ImportReport | 3e01ffff-0000-4000-8000-0000000
 Administrator | grant | QueryReadEdit/Drawing | 3e01ffff-0000-4000-8000-000000000002 | app
 Signed-in users | grant | Delete/Drawing | 3e01ffff-0000-4000-8000-000000000011 | app
 Signed-in users | grant | New/Drawing | 3e01ffff-0000-4000-8000-000000000012 | app
+Signed-in users | grant | New/MercatorLayer | 3e01ffff-0000-4000-8000-000000000034 | app
+Signed-in users | grant | QueryRead/MercatorLinetype | 3e01ffff-0000-4000-8000-000000000036 | app
 Signed-in users | grant | QueryReadEdit/Drawing | 3e01ffff-0000-4000-8000-000000000001 | app
+Signed-in users | grant | QueryReadEdit/MercatorLayer | 3e01ffff-0000-4000-8000-000000000032 | app
+Signed-in users | grant | QueryReadEdit/MercatorShape | 3e01ffff-0000-4000-8000-000000000030 | app
 Signed-in users | grant | ReportFile/Drawing | 3e01ffff-0000-4000-8000-000000000014 | app
 Signed-in users | grant | UploadDrawing/Drawing | 3e01ffff-0000-4000-8000-000000000013 | app
 Signed-in users (@authenticated) | grant | AddPasskey/Passkeys | authorization:passkeys-add | authorization

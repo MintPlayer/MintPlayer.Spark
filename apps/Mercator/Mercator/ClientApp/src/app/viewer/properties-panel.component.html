@@ -8,52 +8,6 @@
         ({{ selected() }})
       }
     </p>
-    <bs-form data-properties-panel>
-      <datalist id="properties-layers">
-        @for (name of layers(); track name) {
-          <option [value]="name"></option>
-        }
-      </datalist>
-      <datalist id="properties-linetypes">
-        @for (name of linetypes(); track name) {
-          <option [value]="name"></option>
-        }
-      </datalist>
-      @for (section of [general(), geometry()]; track $index) {
-        @if (section.length > 0) {
-          <div class="section" [attr.data-properties-section]="$index === 0 ? 'general' : 'geometry'">
-            @for (row of section; track row.key) {
-              <div class="prop" [attr.data-prop]="row.key" [class.varies]="row.varies">
-                <label class="name" [attr.for]="'prop-' + row.key">{{ label(row) | t }}</label>
-                @if (row.kind === 'bool') {
-                  <bs-toggle-button
-                    color="outline-secondary"
-                    [name]="'prop-' + row.key"
-                    [checked]="row.value === true"
-                    (checkedChange)="flag(row, $event === true)"
-                    [inputLabel]="label(row) | t"
-                  >
-                    {{ (row.varies ? 'app.propertiesVaries' : row.value === true ? 'app.propertiesYes' : 'app.propertiesNo') | t }}
-                  </bs-toggle-button>
-                } @else {
-                  <input
-                    type="text"
-                    autocomplete="off"
-                    spellcheck="false"
-                    [id]="'prop-' + row.key"
-                    [value]="shown(row)"
-                    [readOnly]="row.readOnly"
-                    [placeholder]="row.varies ? ('app.propertiesVaries' | t) : ''"
-                    [attr.list]="listOf(row)"
-                    (change)="commit(row, $event)"
-                    (keydown.enter)="$any($event.target).blur()"
-                  />
-                }
-              </div>
-            }
-          </div>
-        }
-      }
-    </bs-form>
+    <spark-client-object-form data-properties-panel type="MercatorShape" [context]="context()" [actions]="actions" />
   }
 </bs-offcanvas>

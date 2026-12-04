@@ -4,7 +4,9 @@
     "A drawing is its creator's (docs/mercator_PRD.md D26; CreatedBy, stamped by History): DrawingActions.GetRowFilterAsync",
     "narrows every right below to the caller's own drawings (an administrator sees all). New is granted to signed-in users;",
     "DrawingActions.OnNewAsync refuses it past the drawing quota (D29), which the create page shows.",
-    "Anonymous visitors get nothing from the model; they draw with a draft in IndexedDB (D15)."
+    "Anonymous visitors draw with a draft in IndexedDB (D15). The properties sidebar shows the selection as the JSON-only virtual",
+    "types MercatorShape, MercatorLayer and MercatorLinetype, which live in the browser only (docs/spark_client_objects_PRD.md D11):",
+    "their client actions are gated by these rights, for anonymous visitors and signed-in users alike. No stored data is behind them."
   ],
   "wellKnown": {
     "anonymous": "00000000-0000-0000-0000-000000000000",
@@ -74,6 +76,54 @@
       "key": "3e01ffff-0000-4000-8000-000000000020",
       "resource": "QueryRead/ImportReport",
       "groupId": "3e010000-0000-4000-8000-000000000001",
+      "isDenied": false
+    },
+    {
+      "key": "3e01ffff-0000-4000-8000-000000000035",
+      "resource": "New/MercatorLayer",
+      "groupId": "00000000-0000-0000-0000-000000000000",
+      "isDenied": false
+    },
+    {
+      "key": "3e01ffff-0000-4000-8000-000000000033",
+      "resource": "QueryReadEdit/MercatorLayer",
+      "groupId": "00000000-0000-0000-0000-000000000000",
+      "isDenied": false
+    },
+    {
+      "key": "3e01ffff-0000-4000-8000-000000000034",
+      "resource": "New/MercatorLayer",
+      "groupId": "3e010000-0000-4000-8000-00000000000f",
+      "isDenied": false
+    },
+    {
+      "key": "3e01ffff-0000-4000-8000-000000000032",
+      "resource": "QueryReadEdit/MercatorLayer",
+      "groupId": "3e010000-0000-4000-8000-00000000000f",
+      "isDenied": false
+    },
+    {
+      "key": "3e01ffff-0000-4000-8000-000000000037",
+      "resource": "QueryRead/MercatorLinetype",
+      "groupId": "00000000-0000-0000-0000-000000000000",
+      "isDenied": false
+    },
+    {
+      "key": "3e01ffff-0000-4000-8000-000000000036",
+      "resource": "QueryRead/MercatorLinetype",
+      "groupId": "3e010000-0000-4000-8000-00000000000f",
+      "isDenied": false
+    },
+    {
+      "key": "3e01ffff-0000-4000-8000-000000000031",
+      "resource": "QueryReadEdit/MercatorShape",
+      "groupId": "00000000-0000-0000-0000-000000000000",
+      "isDenied": false
+    },
+    {
+      "key": "3e01ffff-0000-4000-8000-000000000030",
+      "resource": "QueryReadEdit/MercatorShape",
+      "groupId": "3e010000-0000-4000-8000-00000000000f",
       "isDenied": false
     }
   ]

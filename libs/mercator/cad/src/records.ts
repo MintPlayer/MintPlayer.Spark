@@ -35,7 +35,8 @@
 //   defaults and every variant stored, and the test fails on a change that comes without both.
 import * as library from './index';
 import { Block, BlockEnd, BlockRecord } from './generated/blocks/blockrecord';
-import { CadObject } from './generated/cadobject';
+import { CadObject, type TableEntry } from './generated/cadobject';
+import { Table } from './generated/tables/table';
 import { CadDocument } from './generated/document';
 import { Entity } from './generated/entities/entity';
 import { SortEntitiesTable, Sorter, sortEntitiesTableEntryName } from './generated/objects/smallobjects';
@@ -358,8 +359,22 @@ export class PartialDocument {
       loaded.push([object, record]);
     }
     for (const [object, record] of loaded) this.decoding.fill(object, record, true);
+    for (const [object] of loaded) if (object instanceof Table) this.replaceTable(object);
     this.place(loaded);
     this.order(loaded);
+  }
+
+  // A table put again (an edit that adds an entry) is a new object: the document's member of the same handle becomes it,
+  // and its entries are owned by it.
+  private replaceTable(table: Table<TableEntry>): void {
+    const document = this.loadedDocument as unknown as Record<string, unknown> | null;
+    if (document === null) return;
+    for (const member of Object.keys(document)) {
+      const old = document[member];
+      if (old === table || !(old instanceof Table) || old.handle !== table.handle) continue;
+      document[member] = table;
+      for (const item of table.items) item.owner = table;
+    }
   }
 
   // Adds each loaded entity to its block record's list, at its place, merging with what is there.
