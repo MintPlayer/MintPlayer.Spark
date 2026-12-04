@@ -156,6 +156,11 @@ internal static class CoverageMcpSeed
             Branch = branch,
             PullRequestNumber = pullRequest,
             ParentSha = parentSha,
+            // As the assembler leaves a commit it stamped: its parent looked up. Without this the host's
+            // BackfillCommitDeltasCronJob (every 5 minutes) picks the seeded commits up, asks the stub GitHub for
+            // a parent it doesn't know, and resets their Δ to null mid-class (Summary_… failed on PR #749's run).
+            ParentShaSource = parentSha is null ? null : "api",
+            ParentLookupAttemptedAtUtc = date.UtcDateTime,
             Message = message,
             AuthoredAt = date,
             Coverage = new CoverageSummary { LinesCovered = covered, LinesCoverable = coverable, FilesCount = files.Length },
