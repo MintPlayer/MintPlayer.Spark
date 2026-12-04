@@ -6324,6 +6324,153 @@ drag = select elements inside a rectangular region".
   - With Add on, two taps gave 2. With Remove on, a tap gave 1.
   - A one-finger drag panned, and kept the selection.
 
+### 5.54 Styles by gesture and by dialog, the status bar in three toolbars, Licenses, and a command strip on demand (#750, design of 2026-12-04)
+
+The owner, on PR #751 (2026-12-04):
+- "ctrl + shift + double-click on a shape => copy style to memory"; "ctrl + double-click on a shape => paste style to
+  that shape".
+- "Right-click on a shape => style => shows a modal that lets the user modify point/line/plane styles (modal with a
+  tabcontrol inside containing a tab for point/line/plane and the tabs that aren't applicable for the selection
+  hidden)".
+- "the items in the status-bar panel are chaotic - 3 different types in a single panel":
+  - the drawings of the workspace (the layouts) as nav-pills in a toolbar of their own;
+  - the grid's credit on a "Licenses" page "that renders the list of all open-source licenses";
+  - GRID, SNAP, ORTHO and the other aids in a toolbar of their own;
+  - the coordinates and the coordinate system stay in the status bar, below the drawing by default.
+- "The command-window should be hidden by default, there should be a button in the top-toolbar that shows the command
+  strip and focuses the textbox - After that, clicking outside that command-strip should hide the command-strip again".
+  And "some suggestion-feature", with an (i) button beside the prompt that explains how it works.
+
+Asked, the owner chose:
+- All of it in PR #751.
+- The Point tab sets a point's colour, transparency and layer. The symbol stays the drawing's (`$PDMODE`, §5.18).
+- /licenses is generated from the builds.
+- The command strip shows while a command prompts.
+
+Then: "We can postpone custom-designed point, line and hatch styles to its seperate issue + pull request". That is
+**#752**: per-point symbols, designing linetypes, and a library of hatch patterns. The dialog here sets only what a
+drawing already has.
+
+**What is there (read 2026-12-04):**
+- **The mouse buttons on the drawing:**
+  - A double click with no command running zooms to extents.
+  - Shift + right click, while a command asks for a point, opens the one-off snap menu (§5.39).
+  - Any other right click opens the browser's own menu.
+- **MATCHPROP** (§5.38) copies the general properties: layer, colour, linetype, linetype scale, lineweight,
+  transparency and thickness (`generalChanges`).
+- **A HATCH has no rows of its own** in the properties panel. Its pattern lines are stored already scaled and rotated.
+  The renderer draws the first line family, at its offset.
+- **A POINT shows the drawing's `$PDMODE` symbol** (§5.18).
+- **The status bar mixes three kinds of thing:**
+  - the layouts' tabs (`bs-tab-control`);
+  - the drafting aids (`app-drafting-toggles`);
+  - the coordinates with their CRS.
+
+  It also carries the grid's credit, which links to /about.
+- **ng-bootstrap 22.36 has what this needs:**
+  - `bs-nav` with `variant="pills"` (ng-bootstrap #452);
+  - `bsContextMenu`, opened by a right click, Shift+F10 or the menu key.
+- **The command strip** always shows, at the drawing's bottom edge.
+  - A printable key typed outside a field focuses it (AutoCAD's way).
+  - DYN is off by default, so the strip is the only place a command's prompt shows.
+- **The palette's search** is the registry's (`CommandRegistry.search`):
+  - it ranks aliases, then name prefixes, then words, then contained text;
+  - a prompt's options are structured (`CommandOption`: key and alias).
+- **/about** is a server page (`MercatorLegalPages`). It holds the grid's credit (CC BY 4.0) and a hand-written list of
+  credits.
+  - A production build writes Angular's `3rdpartylicenses.txt` beside `browser/`: 26 packages, each with its licence
+    and text.
+  - A development build writes none (`extractLicenses: false`).
+  - Nothing lists the server's NuGet packages.
+
+**Decided (mine, on the owner's answers):**
+- **A style is what MATCHPROP copies,** so it means one thing for MATCHPROP, the gestures and the dialog:
+  - layer, colour, linetype, linetype scale, lineweight, transparency and thickness;
+  - between two pattern hatches, also the pattern's scale and angle.
+
+  The layer is part of it: a ByLayer colour or linetype looks like its layer's, so a style pasted without the layer
+  would not look the same.
+- **Copying and pasting a style** (mouse, with Select armed and no command running):
+  - **Ctrl+Shift+double click on a shape** copies its style. It is kept for the visit, shared by the drawings open in
+    the editor. The command lines say what was copied.
+  - **Ctrl+double click on a shape** pastes the style onto it: one undo step, saved. With nothing copied yet, the
+    command lines say so.
+  - A double click with Ctrl (or Cmd) no longer zooms to extents, and over nothing it does nothing.
+  - Under Ctrl, a double click's two clicks toggle the shape twice, so the selection ends as it was.
+  - Cmd stands for Ctrl on a Mac.
+- **A right click on a shape opens a menu** (`bsContextMenu`) with:
+  - **Style…** (the dialog below);
+  - **Copy style** and **Paste style** (the gestures, for those without a Ctrl key);
+  - **Properties** (the panel, §5.38).
+- **How the menu picks its shapes:**
+  - On a shape outside the selection, the right click first selects that shape alone, as a file manager does.
+  - On a selected shape, the menu acts on the whole selection. Copy style copies the shape under the pointer.
+  - Over nothing there is no menu, the browser's neither.
+  - While a command runs, Shift + right click keeps the snap menu, and a right click opens nothing.
+  - Shift+F10 and the menu key open it for the selection.
+  - A finger held still on a shape, with Select armed and no command running, opens it too (§5.29's hold, 500 ms).
+    The browser's own long press is not relied on: iOS fires no `contextmenu`.
+- **The Style dialog** (`bs-modal`, with a `bs-tab-control` inside). Each tab shows only when the selection holds its
+  kind, and changes only that kind's shapes:
+  - **Point:** a POINT. Its layer, colour and transparency. The drawing's symbol shows, read-only, marked as applying
+    to every point (per-point symbols: #752).
+  - **Line:** LINE, ARC, CIRCLE, ELLIPSE, LWPOLYLINE, POLYLINE, SPLINE, RAY and XLINE. Its layer, colour, linetype
+    (the drawing's), linetype scale, lineweight and transparency.
+  - **Plane:** HATCH and SOLID. Its layer, colour and transparency, and for a pattern hatch the pattern's scale and
+    angle (choosing or designing a pattern: #752).
+- **How the dialog edits:**
+  - A row whose shapes differ shows *varies*, and stays as it is unless it is edited.
+  - OK applies every tab's edits in one undo step (a `style` edit: each shape takes its own kind's changes).
+  - Other shapes in the selection (texts, blocks, dimensions) are left alone, and the dialog says how many.
+  - A new pattern scale or angle rescales or rotates the stored pattern lines, as AutoCAD's HATCHEDIT does.
+- **The status bar becomes three toolbars of the dock** (§5.52):
+  - **Layouts:** one pill per layout (`bs-nav`, pills), model space first.
+  - **Drafting aids:** GRID, SNAP, ORTHO, POLAR, OSNAP, OTRACK, DYN and LINK.
+  - **Status:** the CRS and the coordinates, with the second CRS (§5.25).
+- **Where the three toolbars go:**
+  - By default they are in the bottom tray: Layouts and the aids share a row, and Status has a row of its own, below
+    the drawing.
+  - Like the toolbar, they move by their thumbs and never close.
+  - An arrangement saved before them lacks their panes, so it is not restored, as with §5.52.
+  - The dev-only lab has no dock and keeps them all in its bottom bar.
+- **The grid's credit** leaves the status bar for /licenses.
+- **The command strip on demand:**
+  - **Hidden by default.** A toolbar button (a terminal's icon) shows it and focuses its field; it is pressed while the
+    strip shows, and a second click hides it.
+  - **It shows by itself while a command prompts,** however the command started: a window, a key, the palette or the
+    strip. Clicks on the drawing then do not hide it.
+  - **It hides when the command ends,** unless the user opened it (with the button, or by typing).
+  - With no command running, a click outside it hides it, and so does Escape in an empty field.
+  - A printable key typed outside a field opens it and types there, as now.
+- **Suggestions** (the registry's search, as the palette's):
+  - Typing a command lists up to 8 matches above the field, aliases first.
+  - While a command prompts, the list is its options.
+  - ↓ and ↑ move through them, Tab takes the highlighted one, and a click runs it.
+  - Enter runs what is typed, as before.
+- **The (i) button** beside the prompt opens a help dialog (`bs-modal`, not a tooltip: a phone has no hover). It covers:
+  - commands and aliases;
+  - Enter or Space to run, and Enter on an empty field to repeat the last command;
+  - Escape to cancel;
+  - a bracketed option, chosen by its capital letter;
+  - points: `x,y`, `@dx,dy`, `@d<angle`, and a distance along the rubber band;
+  - the suggestions' keys.
+- **/licenses is the framework's** (Spark's legal pages), and each app adds its own credits.
+  - **The server's packages:** at build, MintPlayer.Spark's build targets list every NuGet package whose assets ship,
+    from the resolved runtime items (`NuGetPackageId`, `NuGetPackageVersion`). Each one's licence expression or
+    licence file, project URL and copyright are read from its nuspec in the packages folder. The list is written into
+    the output and the publish; a licence file is copied beside it. It is plain MSBuild, with no Node, so every build
+    of every app has it.
+  - **The browser's packages:** the production build's `3rdpartylicenses.txt`, from the SPA's dist.
+  - **The .NET runtime and ASP.NET Core** (MIT) are named by the framework.
+  - **The page** lists the app's own credits first: for Mercator, NGI's grid (CC BY 4.0) and the fonts. Then the
+    server's packages, then the browser's, each with its licence; the full texts fold out.
+  - A development build has no browser list, and the page says it comes with a published build.
+  - About's credits move there, and About links to it. The footer becomes Privacy · Terms · About · Licenses.
+
+**Open:**
+- Where the bottom tray puts a toolbar that no longer fits its row on a phone. The dock decides that; it is checked in
+  the browser.
+
 ## 6. Scope by stage
 
 **One pull request per stage** (D2). Each stage merges to master once it is complete, and from Stage 1 on it deploys
