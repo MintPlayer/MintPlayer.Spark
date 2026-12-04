@@ -6064,6 +6064,74 @@ row (with its tab), and the status bar's 130 px for its two rows. No pane or win
 also asks that the toolbar stand above the canvas and the status bar below the dock, with the toolbar's pane as tall as
 its buttons.
 
+### 5.52 The dock's own toolbars and tool windows (ng-bootstrap#474, 2026-12-04)
+
+The owner judged that §5.50 and §5.51 worked around what the dock lacked, and had the gaps filed as
+MintPlayer/mintplayer-ng-bootstrap#474. The dock gained them in PR #475 (`@mintplayer/ng-bootstrap` 22.36). Its PRD's
+§9 lists what each of Mercator's workarounds becomes, and its plan's M13 is this change. Every workaround is gone:
+
+| Workaround (§5.50, §5.51) | Now |
+|---|---|
+| CSS that hid the drawing's tab and frame | `chrome: 'none'`; the drawing is never moved, floated or closed |
+| The toolbar's shrunken tab, and splitter sizes overridden with `!important` | The toolbar is a toolbar of the dock, in its top tray, moved by its thumb |
+| The status bar outside the dock | A toolbar of the dock, in its bottom tray; it moves by its thumb like the toolbar |
+| CSS that hid a floating window's one-tab strip | `kind: 'tool'`: a window of one pane shows one caption |
+| Window sizes from the dock's chrome (`CHROME`, `TABS`, `BORDER`, `SLACK`) | The dock sizes each window to its palette |
+| `TOOLBAR_HEIGHT` and the split's weights | Trays take their content's height |
+| Opening and closing panes by hand (`withoutPane`, `withPane`), and the kept panes put back (`withKeptPanes`) | `closeDockPane`, `openDockPane`, `dockOpenPanes`; the bars and the drawing are `closable: false` |
+| Titles written into the layout, and stripped before a save | The `panes` input; the layout holds no titles |
+
+**The CSS rule that hid a floating window's one-tab strip stranded panes.** It assumed a window holds one stack. A
+window dropped onto another window's top or bottom zone makes a split of stacks, and each of them lost its only tab, so
+the owner could no longer move those palettes. The rule is gone with the rest.
+
+**Design:**
+- **The panes' options** (`toolPaneOptions`) come from code, with their titles in the page's language:
+  - The drawing has no chrome and is not movable, floatable or closable.
+  - The toolbar and the status bar are toolbars that can't be closed.
+  - The palettes are tool panes, `size: 'auto'`. Docked beside the drawing, a palette is as wide as its buttons, and
+    above or below it, as tall. The divider beside it is inert.
+- **The status bar moved into the bottom tray,** where it spans the main area as it did below the dock, and moves like
+  the toolbar. This answers the owner's §5.51 request ("below the dock, inside the spark-shell") in the dock itself.
+- **A bar wraps where the dock is narrower than its buttons,** as a phone's always did (§5.30), so every button stays in
+  reach.
+  - The dock keeps a toolbar's content at its own size and scrolls a toolbar that a full row shrinks. So the bar takes
+    the dock's width beside the thumb as its widest (`max-width` in `cqi`, the dock being the size container).
+  - The tray's height changes with the dock's width only. The bars keep their rows as their content comes and goes
+    (§5.51).
+  - The status bar takes that whole width in a tray, so the coordinates stay at its right end.
+- **The palette lays out by where it stands** (the pane slot's `orientation` and `floating`):
+  - Floating, or docked beside the drawing, it is a grid as wide as the window.
+  - Docked above or below the drawing, it is one row.
+  - The grid's `auto-fill` columns have no intrinsic width, and a window sized to its content would collapse to one
+    column (the dock's README warns of it). The palette therefore declares six columns' width
+    (`contain-intrinsic-inline-size`). A window opens six buttons wide, and one the user resized fills with buttons.
+- **The default arrangement is unchanged:** three windows down the drawing's right edge from a 992 px dock, the drawing
+  alone below that.
+  - The windows give no size. Their places still come from estimates of the dock's chrome: the caption, the small tabs
+    and the trays.
+  - An estimate that is wrong moves a window by as much, and never cuts its palette.
+- **The Windows menu** marks the open panes with `dockOpenPanes`.
+  - It closes a pane with `closeDockPane`, which records where the pane stood, and opens it there again with
+    `openDockPane`.
+  - A pane never closed here opens in a window of its own, where its default window stands.
+- **A tool window's × closes the pane it shows,** as the dock does for a tool stack. Closing Modify leaves Organise in
+  its window. Before, the × closed the whole window.
+- **A layout saved before this version is not restored.** It has no status bar among its panes. The default opens
+  instead, as for any layout this editor can't show.
+
+**Checked:** the E2E test `The_tool_windows_run_their_tools_and_come_back_from_the_windows_menu` now also asks:
+- that no window's palette scrolls, and that each opens six buttons wide;
+- that a window opened again from the menu stands where it stood;
+- that Organise stays when Modify's × closes Modify.
+
+It passed locally, with `MercatorViewerTests`' screen test on its three screens. The run used the release's own build:
+the publish run's `dist` artifact, before npmjs had the packages. The estimates of the dock's chrome come from the dock's
+demo after the release:
+- a tool window's caption is 24.5 px and its frame 2 px;
+- a tray is 5 px taller than its toolbar, so 47 px for a row of 32-pixel buttons;
+- the small tabs' height (30 px) comes from the dock's stylesheet, since the demo has no tool window of two panes.
+
 ## 6. Scope by stage
 
 **One pull request per stage** (D2). Each stage merges to master once it is complete, and from Stage 1 on it deploys

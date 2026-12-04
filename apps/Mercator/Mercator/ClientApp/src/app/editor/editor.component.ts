@@ -1,8 +1,15 @@
-import { afterNextRender, ChangeDetectionStrategy, Component, computed, effect, inject, signal, untracked, viewChild } from '@angular/core';
+import { afterNextRender, ChangeDetectionStrategy, Component, computed, effect, inject, signal, viewChild } from '@angular/core';
 import { NgTemplateOutlet } from '@angular/common';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { ActivatedRoute } from '@angular/router';
-import { BsDockManagerComponent, BsDockManagerPaneDirective, type DockLabels, type DockLayoutInput } from '@mintplayer/ng-bootstrap/dock';
+import {
+  BsDockManagerComponent,
+  BsDockManagerPaneDirective,
+  closeDockPane,
+  dockOpenPanes,
+  type DockLabels,
+  type DockLayoutInput,
+} from '@mintplayer/ng-bootstrap/dock';
 import { BsDropdownDirective, BsDropdownItemComponent, BsDropdownMenuComponent } from '@mintplayer/ng-bootstrap/dropdown';
 import { SparkIconComponent } from '@mintplayer/ng-spark/icon';
 import { TranslateKeyPipe } from '@mintplayer/ng-spark/pipes';
@@ -11,17 +18,15 @@ import { map } from 'rxjs';
 import { DrawingViewerComponent } from '../viewer/drawing-viewer.component';
 import { ToolPaletteComponent } from './tool-palette.component';
 import {
-  BAR_TITLES,
   defaultToolLayout,
   DRAWING_PANE,
-  panesOf,
   restoreToolLayout,
   snapshotOf,
+  STATUS_PANE,
   TOOL_PANES,
+  toolPaneOptions,
   TOOLBAR_PANE,
-  withKeptPanes,
-  withoutPane,
-  withPane,
+  withToolPane,
 } from './tool-windows';
 
 /**
@@ -42,9 +47,9 @@ const RESET = 'reset';
 
 /**
  * The editor's route, Drawing's own (`d/{id}`, Stage 1): the drawing, drawn by tiles (S17), its tool windows (§5.50)
- * and its toolbar (§5.51) in a dock, and its status bar below the dock. The windows float over the drawing, dock beside
- * it, close, and open again from the Windows menu; the toolbar docks above it, at its content's height
- * (`editor.component.scss`).
+ * and its bars (§5.51) in a dock (§5.52). The windows float over the drawing, dock beside it, close, and open again
+ * from the Windows menu. The toolbar stands in the dock's top tray and the status bar in its bottom one; both move by
+ * their thumbs.
  */
 @Component({
   selector: 'app-editor',
@@ -76,30 +81,30 @@ export default class EditorComponent {
 
   protected readonly drawingPane = DRAWING_PANE;
   protected readonly toolbarPane = TOOLBAR_PANE;
+  protected readonly statusPane = STATUS_PANE;
   protected readonly panes = TOOL_PANES;
   protected readonly reset = RESET;
   private readonly dock = viewChild.required(BsDockManagerComponent);
   /** The viewer in the drawing's pane: the windows run its commands and show its tool, the bars' panes show its bars. */
   protected readonly viewer = viewChild(DrawingViewerComponent);
 
-  /** The panes' titles, in the page's language: the windows' bars and tabs. */
-  private readonly titles = computed(() => {
+  /** What each pane is (§5.52), with its title in the page's language: the windows' captions and tabs. */
+  protected readonly paneOptions = computed(() => {
     this.lang.language();
-    return Object.fromEntries([
-      ...TOOL_PANES.map((p) => [p.pane, this.lang.t(p.title)]),
-      ...Object.entries(BAR_TITLES).map(([pane, title]) => [pane, this.lang.t(title)]),
-    ]);
+    return toolPaneOptions((key) => this.lang.t(key));
   });
+  /** The dock's own words, in the page's language; a list of windows ("Draw, Modify and Organise") too. */
   protected readonly labels = computed<Partial<DockLabels>>(() => ({
     dock: this.lang.t('app.windows'),
-    closeFloating: this.lang.t('app.windowClose'),
+    close: this.lang.t('app.windowClose'),
+    locale: this.lang.language(),
   }));
 
-  /** The dock's layout, two-way: the drawing alone until the dock's size is known, then the visit's (below). */
+  /** The dock's layout, two-way: the drawing and its bars until the dock's size is known, then the visit's (below). */
   protected readonly layout = signal<DockLayoutInput>(defaultToolLayout(0, 0));
   /** The panes the layout shows, for the Windows menu's marks. */
-  protected readonly open = computed(() => new Set(panesOf(snapshotOf(this.layout()))));
-  /** Whether the layout is the visit's own, which is kept as it changes; the drawing-alone one before it is not. */
+  protected readonly open = computed(() => new Set(dockOpenPanes(this.layout())));
+  /** Whether the layout is the visit's own, which is kept as it changes; the one before the dock's size is known is not. */
   private readonly settled = signal(false);
 
   constructor() {
@@ -112,27 +117,15 @@ export default class EditorComponent {
       } catch {
         saved = null;
       }
-      this.layout.set({ ...(restoreToolLayout(saved, width, height) ?? defaultToolLayout(width, height)), titles: this.titles() });
+      this.layout.set(restoreToolLayout(saved, width, height) ?? defaultToolLayout(width, height));
       this.settled.set(true);
     });
-    // The titles follow the language.
-    effect(() => {
-      const titles = this.titles();
-      untracked(() => this.layout.update((layout) => ({ ...snapshotOf(layout), titles })));
-    });
-    // The drawing and the bars stay: a layout without one (its window closed, after its tab was dragged into one) gets
-    // it back, docked.
-    effect(() => {
-      const layout = snapshotOf(this.layout());
-      const kept = withKeptPanes(layout);
-      if (kept !== layout) untracked(() => this.layout.set(kept));
-    });
-    // The arrangement is kept as it changes, without its titles: the next visit writes them in its own language.
+    // The arrangement is kept as it changes. It holds no titles: the panes' options give them (§5.52).
     effect(() => {
       const layout = snapshotOf(this.layout());
       if (!this.settled()) return;
       try {
-        localStorage.setItem(LAYOUT_KEY, JSON.stringify({ root: layout.root, floating: layout.floating }));
+        localStorage.setItem(LAYOUT_KEY, JSON.stringify(layout));
       } catch {
         // A browser that keeps nothing (a private window's quota): the next visit opens with the default.
       }
@@ -143,17 +136,24 @@ export default class EditorComponent {
     return TOOL_PANES.find((p) => p.pane === pane)?.tools ?? [];
   }
 
-  /** The Windows menu: a pane's window closes or opens again, or the arrangement goes back to the default. */
+  /**
+   * The Windows menu: a pane's window closes, or opens again where it last stood, or the arrangement goes back to the
+   * default.
+   */
   protected windowChosen(value: unknown): void {
     const { width, height } = this.dockSize();
-    const layout = snapshotOf(this.layout());
     if (value === RESET) {
-      this.layout.set({ ...defaultToolLayout(width, height), titles: layout.titles });
+      this.layout.set(defaultToolLayout(width, height));
       return;
     }
     const pane = TOOL_PANES.find((p) => p.pane === value)?.pane;
     if (pane === undefined) return;
-    this.layout.set(panesOf(layout).includes(pane) ? withoutPane(layout, pane) : withPane(layout, pane, width, height));
+    const layout = snapshotOf(this.layout());
+    this.layout.set(
+      this.open().has(pane)
+        ? closeDockPane(layout, pane, this.paneOptions())
+        : withToolPane(layout, pane, this.paneOptions(), width, height),
+    );
   }
 
   private dockSize(): { width: number; height: number } {

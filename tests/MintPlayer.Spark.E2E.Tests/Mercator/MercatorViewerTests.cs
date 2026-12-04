@@ -33,8 +33,8 @@ public class MercatorViewerTests : MercatorBrowserTest
         await page.WaitForURLAsync(new Regex("/d/"), new() { Timeout = Timeout });
         await WaitForViewerAsync(page);
 
-        // It fits the screen: no sideways scrolling, and every control of the toolbar (docked in its pane, §5.51) is on
-        // screen.
+        // It fits the screen: no sideways scrolling, and every control of the toolbar (in the dock's top tray, §5.52) is
+        // on screen: the toolbar wraps on a narrow screen.
         (await page.EvaluateAsync<int>("() => document.documentElement.scrollWidth - window.innerWidth")).Should().BeLessThanOrEqualTo(0);
         var offscreen = await page.EvaluateAsync<string[]>("""
             () => [...document.querySelectorAll("[data-bar='toolbar'] > .pane-bar__content > *")]

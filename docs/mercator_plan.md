@@ -1317,6 +1317,15 @@ on master: #730 (Stage 0), then #732 (Stage 1); a later stage joins it on top (P
     Modify + Organise, through ng-bootstrap's dock. The menus, the command line and Ctrl+K stay.
   - The toolbar is a dock pane above the drawing, and the status bar stands below the dock. Both use the windows'
     buttons, and the opening fit follows the canvas until the user chooses a view (§5.51).
+- **2026-12-04: the dock's own toolbars and tool windows** (ng-bootstrap#474, its plan's M13; PRD §5.52):
+  - The owner had the dock's gaps filed as ng-bootstrap#474, and the dock gained them in its PR #475
+    (`@mintplayer/ng-bootstrap` 22.36.0).
+  - Mercator drops every workaround of §5.50–§5.51:
+    - The toolbar and the status bar are toolbars of the dock, in its top and bottom trays.
+    - The palettes are tool panes that the dock sizes.
+    - The drawing has no chrome.
+    - The Windows menu runs on the dock's open and close functions.
+  - The CSS rule that stranded a merged window's palettes went with them.
 - **NEXT:**
   - A dock pane per sketch (layout), a live view each, sharing one drawing session: the owner's choice (PRD §5.51).
     Its design goes into the PRD first, then a pull request of its own, after #744.
