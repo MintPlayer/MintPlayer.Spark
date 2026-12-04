@@ -1358,7 +1358,7 @@ on master: #730 (Stage 0), then #732 (Stage 1); a later stage joins it on top (P
     - Mercator builds through Nx at the rebased tip.
   - **A three-agent re-investigation** covered the Style dialog, copy and paste style, and the ByLayer/ByBlock modes.
     It gave F1–F6 and D70–D78.
-  - **To build, in this order:**
+  - **Built in this order, all five on 2026-12-04** (PRD §5.55, "Built"):
     - **M-a, the generic part first (D76):**
       - a `dirty` signal on `spark-client-object-form`;
       - `SparkClientCustomActions` keeps the list per caller (`SPARK_AUTH_STATE`);
@@ -1398,12 +1398,29 @@ on master: #730 (Stage 0), then #732 (Stage 1); a later stage joins it on top (P
   - **2026-12-04, coverage and the first CI run's findings** (PRD §5.55, "Built"):
     - The owner's answers: upload the Mercator libraries' and the production apps' coverage (the demo apps stay
       excluded), give the app a unit-test runner with tests for the client objects, and fix the triangulation test's
-      measurement. The allocation test (`EntityMapperAllocationTests`) waits for this run: does it fail again?
+      measurement. The allocation test (`EntityMapperAllocationTests`, which #751 does not touch) failed once (352
+      bytes, run 47392312845) and is left as it is: the next runs say whether it fails again.
     - The triangulation test times the fastest of three calls after a warm-up one. One cold call measured 304, 634 and
       1,062 ms on CI (runs 47398862985, 47433136215, 47439462289) against its 1,000 ms bound.
     - Four E2E failures, all in the tests: the tab pane, a hatch's outlines, the Properties button in the dock, and a
       response body Chromium did not keep.
+    - The app's unit tests: 34, in `shape-object.spec.ts` and `style-objects.spec.ts` (`shape-object.ts` 99% of its
+      lines, `style-objects.ts` and `style-mode-fields.ts` 100%). The four new reports resolve in
+      `verify-coverage-paths.mjs` locally.
+  - **2026-12-05, S6 checked** (PRD §5.55, "Still open"): a decimal comma reaches the value in Chromium and in Firefox
+    under nl and fr. Firefox refuses it under en, where the form says "Enter a value". Nothing to build.
+  - **2026-12-05, S7 measured** (#753's last spike in #751's scope): a quarter of the corpus's 24,156 hatches are
+    associative; the other three quarters and all 4,259 SOLIDs have no border. The read-only Border is the common case
+    (`docs/spark_client_objects_PRD.md` §5.1).
+  - **What #751 leaves open:**
+    - One browser check (PRD §5.54, "Open"): where the bottom tray puts a toolbar that no longer fits its row on a
+      phone. The dock decides that, so a finding is an ng-bootstrap issue, not a change here.
+    - Not in #751: per-point symbols, designed linetypes and hatch patterns (#752); a drag that moves a selected shape
+      (PRD §5.53, "Open").
 - **NEXT:**
+  - #751 is complete: §5.53, §5.54 and §5.55 are built, and #753's last spikes in its scope (S6, S7) are done. Left:
+    the phone tray's check above. Then #752 (custom styles), and creating a plane's border (#753 D10, its own issue),
+    which S7 says three planes in four lack.
   - A dock pane per sketch (layout), a live view each, sharing one drawing session: the owner's choice (PRD §5.51).
     Its design goes into the PRD first, then a pull request of its own, after #744.
   - Stage 2 is complete but for S5 (the owner's touch prototype).

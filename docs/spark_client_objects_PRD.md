@@ -16,7 +16,7 @@ round trip. The form must render the proper input for each attribute, as it does
 The first consumer is Mercator (apps/Mercator):
 
 - its **properties sidebar** (on master);
-- its **Style dialog** (PR #751, not merged yet).
+- its **Style dialog** (PR #751, built on these client objects: `docs/mercator_PRD.md` §5.55).
 
 Both hand-roll `<input type="text">` rows today and format and parse every value themselves.
 
@@ -395,8 +395,23 @@ lands, with numbers and file:line.
 **S6, by reading (2026-12-04): a decimal stays `type="number"`, with `step="any"`.**
 
 - `step="0.01"` made the browser flag a coordinate such as 152004.125 as invalid, so the step is now `any`.
-- A decimal comma is the browser's to accept, per locale. Not verified in Firefox with nl or fr [U]; the old panel
-  accepted a comma in text, so a surveyor who types one in Firefox may need the point.
+- A decimal comma is the browser's to accept, per locale. ~~Not verified in Firefox with nl or fr [U]; the old panel
+  accepted a comma in text, so a surveyor who types one in Firefox may need the point.~~ **Checked (2026-12-05, #751):**
+  a page as the form renders it (`<html lang>`, which ng-spark's language service sets, and `<input type="number"
+  step="any">`), with "0,27" and "0.27" typed.
+  - Chromium 158 (browser locale nl-NL) reads both as 0.27 under nl, fr and en.
+  - Firefox 150 reads both under nl and fr. It refuses the comma under en, where the form says "Enter a value".
+  - `type="number"` stays.
+
+**S7, measured (2026-12-05, #751): most planes in the survey corpus have no border.** Our DWG reader over the
+corpus's DWGs (384 files, 27 s; 2 are no DWG version it knows), counts per file, nothing copied into the repository:
+- 24,156 hatches in 374 of the 382 drawings read. 6,120 (25%) are associative, and all but one of those name their
+  boundary entities (11,724 handles in all). The other 18,036 (75%) are not associative.
+- 14,231 of the hatches are solid fills, and 4,259 SOLIDs are spread over 22 drawings.
+- The associative ones sit in 27 drawings, one of which holds 4,176 of them.
+
+So D10's read-only Border with its note ("no border", #751's `data-style-no-border`) is the common case, not an edge
+one. Creating a border (D10, its own issue) would serve three planes in four.
 
 **S8, by reading (2026-12-04): a first sidebar open costs two requests and one per lookup, and the cache is the
 app's.**

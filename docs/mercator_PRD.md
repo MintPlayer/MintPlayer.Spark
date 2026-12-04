@@ -6622,8 +6622,19 @@ A three-agent investigation (2026-12-04) read the rebased branch. Its findings b
 
 #### Still open
 
-- **A decimal comma** in `type=number` (S6 of #753): if the browser cannot read "0,27", the value arrives empty and
-  the user reads "Enter a value". Check it in Chromium and Firefox with nl and fr [U].
+- ~~**A decimal comma** in `type=number` (S6 of #753): if the browser cannot read "0,27", the value arrives empty and
+  the user reads "Enter a value". Check it in Chromium and Firefox with nl and fr [U].~~ **Checked (2026-12-05):** a
+  page as the form renders it (`<html lang>`, which ng-spark's language service sets, and `<input type="number"
+  step="any">`), with "0,27" and "0.27" typed:
+  - Chromium 158 (browser locale nl-NL) reads both as 0.27 under nl, fr and en.
+  - Firefox 150 follows the page's language. Under nl and fr it reads both as 0.27. Under en it refuses the comma
+    (`badInput`, an empty value), as English writes none, and the form says "Enter a value".
+
+  Nothing to build.
+- ~~**S7 of #753**, associative hatches in the survey corpus.~~ **Measured (2026-12-05):** of 24,156 hatches in the
+  corpus's DWGs, 6,120 (25%) are associative and name their boundary entities. The other 75%, and every one of the
+  4,259 SOLIDs, have no border. The associative ones sit in 27 of 382 drawings. D79's read-only Border with its note is
+  therefore the common case. Details in `docs/spark_client_objects_PRD.md` §5.1.
 
 #### Built (2026-12-04, #751)
 
