@@ -19,6 +19,13 @@ Master `ddcd8907`, as served by coverage.mintplayer.com: **83.6% line (29,447/35
   rather than by accident as today.
 - **`apps/CodeCoverage` is production and stays measured**, including its ClientApp and `action/`.
 - Everything lands in **one PR**.
+- **The other production apps are measured too (owner, 2026-12-04, #751)**: `Mercator.Tests`, `MintPlayer.Tests`,
+  `MintPlayer.Migration.Tests` and `SeoTester.Tests`, Mercator's libraries (`libs/mercator/*`) and its SPA
+  (`@spark-apps/mercator`, whose `test` target became a unit-test runner beside the production-build check). CI wrote
+  every one of these reports except the SPA's and threw them away: the upload globs named `apps/CodeCoverage/*` and
+  `libs/node_packages/*` only, so the server's patch coverage for #751 measured 2 of its 56 files. The demo apps stay
+  excluded, as above. The cad library leaves its gitignored Polyglot twin (`src/generated`) out of its report, as
+  ng-spark does its gs1 twin: the server resolves no path outside `git ls-files`.
 
 ## Goals
 

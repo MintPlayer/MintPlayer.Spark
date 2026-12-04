@@ -1395,6 +1395,14 @@ on master: #730 (Stage 0), then #732 (Stage 1); a later stage joins it on top (P
     - M-d added a third generic piece, `SparkClientActions`' `TActionContext` (D76 (c)).
     - M-e found the boundary entities by the handles the hatch holds, in the cells whose box meets the hatch's (D79).
     - M-e keeps #753 D10's read-only Border for a plane without one, and puts the "no border" note below the tab.
+  - **2026-12-04, coverage and the first CI run's findings** (PRD §5.55, "Built"):
+    - The owner's answers: upload the Mercator libraries' and the production apps' coverage (the demo apps stay
+      excluded), give the app a unit-test runner with tests for the client objects, and fix the triangulation test's
+      measurement. The allocation test (`EntityMapperAllocationTests`) waits for this run: does it fail again?
+    - The triangulation test times the fastest of three calls after a warm-up one. One cold call measured 304, 634 and
+      1,062 ms on CI (runs 47398862985, 47433136215, 47439462289) against its 1,000 ms bound.
+    - Four E2E failures, all in the tests: the tab pane, a hatch's outlines, the Properties button in the dock, and a
+      response body Chromium did not keep.
 - **NEXT:**
   - A dock pane per sketch (layout), a live view each, sharing one drawing session: the owner's choice (PRD §5.51).
     Its design goes into the PRD first, then a pull request of its own, after #744.
@@ -1408,8 +1416,9 @@ on master: #730 (Stage 0), then #732 (Stage 1); a later stage joins it on top (P
     (§5.47, D36).
   - M8's, M10's and M12's listed gaps are closed (§5.48); M9b listed none. EditorHosting is on Spark's
     `ISparkSession` now (§5.44), no longer RavenDB's own session.
-  - Open from M4: the triangulation test's time bound runs under coverage on CI's configuration. (Other tabs now
-    learn of a redrawn raster live: M12.)
+  - ~~Open from M4: the triangulation test's time bound runs under coverage on CI's configuration.~~ It failed there
+    once (1,062 ms, run 47439462289) and times the fastest of three warm calls now (#751). (Other tabs now learn of a
+    redrawn raster live: M12.)
   - Stage 1's checklist is complete except the owner's checks and server steps. S5, the touch CAD prototype, is the
     owner's decision.
   - ~~The browser checks still open: Cancel mid-import, the caches emptied on an account change, the legal pages,

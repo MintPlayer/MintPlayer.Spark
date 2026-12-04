@@ -6646,6 +6646,23 @@ A three-agent investigation (2026-12-04) read the rebased branch. Its findings b
   `A_planes_border_is_set_in_the_style_dialog_on_its_boundary_and_undone_with_it` uses a drawing whose hatch is bounded
   by a polyline (`PlaneWithBorderFile`). The polyline is drawn a unit outside the hatch's own path, so that a click
   picks the hatch alone.
+- **Unit tests for the client objects (owner, 2026-12-04):** the app's `test` target is a unit-test runner now
+  (`@nx/angular:unit-test`, vitest, with coverage), and the production-build check (D31) is `test-production-build`,
+  which `test` depends on. `shape-object.spec.ts` and `style-objects.spec.ts` load the server's own models from
+  `App_Data/Model` and cover the mapping: rows to attributes, modes and their fields, refresh, the changes and the
+  refusals a save gives, the Fill/Border split, the borderless plane (#753 D10) and the layer's Add new. The dialog
+  and the worker stay with the E2E tests. Their coverage reaches the server since #751 too: the Mercator libraries', the
+  app's and `Mercator.Tests`' reports were written on CI and dropped (`docs/coverage_increase_PRD.md`).
+- **What CI found in the E2E tests (run 47439462289):**
+  - bs-tab-control renders a tab's content in a pane of its own, outside its `bs-tab-page`, so a field inside
+    `[data-style-tab='line']` is never found. The form carries `data-style-form` with its kind.
+  - A hatch's selection draws one outline per edge, so `[data-viewer-selected]` counted 4 for one plane. The test
+    checks the dialog's tabs (the plane's alone) instead.
+  - Since §5.53 the editor puts the bars in the dock (`barsOutside`), and the viewer's own Properties button is not
+    there. The sidebar's test opens the panel from the shape's menu.
+  - `An_upload_cancelled_mid_import_leaves_no_drawing` read the new drawing's key from the POST's body after the
+    upload began, and Chromium answered once that it kept no body for it ("No data found for resource with given
+    identifier"). The test takes the key from the API's answer as a route passes it on.
 
 ## 6. Scope by stage
 
