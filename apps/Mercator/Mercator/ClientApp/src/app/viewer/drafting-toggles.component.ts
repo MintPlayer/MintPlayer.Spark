@@ -49,6 +49,11 @@ export class DraftingTogglesComponent {
   protected readonly colors = Color;
   protected readonly toggles = AID_TOGGLES;
   protected readonly linkToggle = LINK_TOGGLE;
+  /** The key each toggle shows, from the live keymap (D22); the page gives them. */
+  readonly keys = input<Readonly<Record<string, string>>>({});
+  protected keyFor(id: string): string {
+    return this.keys()[id] ?? '';
+  }
   protected readonly kinds = AID_KINDS;
   /** The toggle whose settings are open. */
   protected readonly settingsFor = signal<AidToggle | 'link' | null>(null);

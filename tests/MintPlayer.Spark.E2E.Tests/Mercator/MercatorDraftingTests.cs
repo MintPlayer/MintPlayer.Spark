@@ -143,7 +143,8 @@ public class MercatorDraftingTests : MercatorBrowserTest
         await WaitForPixelsAsync(page, strip, lit => lit > 0, "the line is back after Redo");
 
         // The palette runs a command by its name.
-        await page.Keyboard.PressAsync("Control+k");
+        // A new account is on the Pythagoras preset (D8), where the palette is Ctrl+Shift+K and Ctrl+K is Kleur (the Style dialog).
+        await page.Keyboard.PressAsync("Control+Shift+K");
         var search = page.Locator("[data-palette-search]");
         await Pw.Expect(search).ToBeFocusedAsync();
         await search.FillAsync("poin");
@@ -397,8 +398,10 @@ public class MercatorDraftingTests : MercatorBrowserTest
         await page.Keyboard.PressAsync("Escape");
         await Pw.Expect(dialog).ToHaveCountAsync(0);
 
-        // Ctrl+Shift+double click copies the middle line's style, and Ctrl+double click pastes it onto the top line. Through
+        // Ctrl+Shift+double click copies the middle line's style, and Ctrl+double click pastes it onto the top line. Neither
+        // is a default (§4.4: Ctrl+Shift takes the current properties, Ctrl does nothing), so the user binds them (D28). Through
         // the canvas's locator, which waits for the closed dialog's modal to fade out (CanvasPositionAsync).
+        await BindStyleGesturesAsync(page);
         var canvas = page.Locator("[data-viewer-canvas]");
         await canvas.DblClickAsync(new()
         {
@@ -432,6 +435,7 @@ public class MercatorDraftingTests : MercatorBrowserTest
     /// <summary>Copies the middle line's style (Ctrl+Shift+double click, away from its grips), after giving it colour index 1.</summary>
     private static async Task CopyMiddleLineStyleAsync(IPage page, double mx, double my)
     {
+        await BindStyleGesturesAsync(page);
         await SetIndexColorAsync(page, mx, my);
         await page.Locator("[data-viewer-canvas]").DblClickAsync(new()
         {
@@ -524,7 +528,9 @@ public class MercatorDraftingTests : MercatorBrowserTest
         await Pw.Expect(shown).ToHaveCountAsync(0);
         var (mx, my) = screen(152004, 168012);
 
-        // Ctrl+Shift+double click copies the middle line's style, away from its grips as the style test does (D11).
+        // Ctrl+Shift+double click, bound to Copy style, copies the middle line's style, away from its grips as the style test
+        // does (D11).
+        await BindStyleGesturesAsync(page);
         await canvas.DblClickAsync(new()
         {
             Position = await CanvasPositionAsync(page, mx, my + 2),
@@ -1040,8 +1046,9 @@ public class MercatorDraftingTests : MercatorBrowserTest
     /// <summary>The pixels of a clip of the page brighter than the canvas's background (#1e1e1e).</summary>
     /// <summary>
     /// The shape clipboard (#761 M5c, <c>docs/mercator_shortcuts_PRD.md</c> §4.6): copy, paste and cut, through the browser's
-    /// own Ctrl+C, Ctrl+V and Ctrl+X, which raise the events the page listens to. TODO(M3): the key dispatcher binds the same
-    /// commands to rebindable keys and the palette; add a test of a rebound key there.
+    /// own Ctrl+C, Ctrl+V and Ctrl+X, which raise the events the page listens to. The key dispatcher leaves those three keys
+    /// to the events (<c>isNativeClipboardKey</c>); a rebound key runs the same commands through the dispatcher, which a test
+    /// below covers.
     /// </summary>
     private static async Task SelectMiddleLineAsync(IPage page, Func<double, double, (double X, double Y)> screen)
     {
@@ -1112,6 +1119,228 @@ public class MercatorDraftingTests : MercatorBrowserTest
         await page.Keyboard.PressAsync("Control+z");
         await Pw.Expect(save).ToHaveAttributeAsync("data-viewer-save", "saved", new() { Timeout = Timeout });
         EntitiesOf(await IndexAsync(page, key)).Should().Be(entities, "one undo restores the cut shape");
+    }
+
+    /// <summary>
+    /// Saves the caller's keyboard settings the way the settings page does (PUT /api/mercator/settings), tells the open editor
+    /// on its channel, and waits until the canvas shows them (its <c>data-keymap</c> stamp, preset and number of changes).
+    /// </summary>
+    private static async Task SaveKeymapAsync(IPage page, string preset, string changesJson)
+    {
+        await page.EvaluateAsync("""
+            async ([preset, changes]) => {
+              const cookie = document.cookie.split('; ').find((c) => c.startsWith('XSRF-TOKEN='));
+              const token = cookie === undefined ? null : decodeURIComponent(cookie.slice('XSRF-TOKEN='.length));
+              const response = await fetch('/api/mercator/settings', {
+                method: 'PUT',
+                headers: { 'Content-Type': 'application/json', ...(token === null ? {} : { 'X-XSRF-TOKEN': token }) },
+                body: JSON.stringify({ shortcutPreset: preset, shortcutChanges: JSON.parse(changes) }),
+              });
+              if (!response.ok) throw new Error('settings ' + response.status);
+              new BroadcastChannel('mercator-keymap').postMessage('saved');
+            }
+            """, new object[] { preset, changesJson });
+        var count = JsonDocument.Parse(changesJson).RootElement.GetArrayLength();
+        await Pw.Expect(page.Locator("[data-viewer-canvas]")).ToHaveAttributeAsync("data-keymap", $"{preset}:{count}", new() { Timeout = Timeout });
+    }
+
+    /// <summary>
+    /// Ctrl+double click is Paste style and Ctrl+Shift+double click is Copy style: today's gestures of §5.54, which are no
+    /// defaults since #761 (§4.4), bound by the user. The default Ctrl+Shift gesture, Take current properties, is removed.
+    /// </summary>
+    private static Task BindStyleGesturesAsync(IPage page) => SaveKeymapAsync(page, "pythagoras", """
+        [
+          {"command":"takeCurrentProperties","kind":"gesture","op":"remove","value":"Mod+Shift+DoubleClick"},
+          {"command":"copyStyle","kind":"gesture","op":"add","value":"Mod+Shift+DoubleClick"},
+          {"command":"pasteStyle","kind":"gesture","op":"add","value":"Mod+DoubleClick"}
+        ]
+        """);
+
+    /// <summary>The lit pixels around a drawing point: whether the view shows a line there (the view's scale, as a test sees it).</summary>
+    private static async Task<int> LitAroundAsync(IPage page, (double X, double Y) at) =>
+        await LitPixelsAsync(page, new Clip { X = (float)at.X - 4, Y = (float)at.Y - 4, Width = 8, Height = 8 });
+
+    [Fact]
+    public async Task Ctrl_H_switches_to_Pan_and_again_back_to_Select_and_does_nothing_while_a_command_runs()
+    {
+        var (page, canvas, _) = await OpenLineDrawingAsync("pan-key");
+        var select = page.Locator("[data-viewer-pointer='select']");
+        var pan = page.Locator("[data-viewer-pointer='pan']");
+        await Pw.Expect(select).ToHaveAttributeAsync("aria-pressed", "true");
+
+        // Pythagoras' Ctrl+H (D3); a second press goes back (D4).
+        await page.Keyboard.PressAsync("Control+h");
+        await Pw.Expect(pan).ToHaveAttributeAsync("aria-pressed", "true");
+        await page.Keyboard.PressAsync("Control+h");
+        await Pw.Expect(select).ToHaveAttributeAsync("aria-pressed", "true");
+
+        // While LINE prompts, the key never cancels it.
+        await page.Locator("[data-viewer-canvas]").ClickAsync(new() { Position = new() { X = 5, Y = canvas.Height / 2 } });
+        await page.Keyboard.TypeAsync("L");
+        await page.Keyboard.PressAsync("Enter");
+        var prompt = page.Locator("[data-viewer-command-prompt]");
+        await Pw.Expect(prompt).ToContainTextAsync("First point");
+        await page.Keyboard.PressAsync("Control+h");
+        await Pw.Expect(prompt).ToContainTextAsync("First point");
+        await page.Keyboard.PressAsync("Escape");
+        await Pw.Expect(prompt).ToHaveTextAsync("›");
+    }
+
+    [Fact]
+    public async Task Ctrl_1_dispatched_as_the_AZERTY_key_ampersand_opens_the_properties_panel()
+    {
+        var (page, _, _) = await OpenLineDrawingAsync("azerty");
+        // The digit row of a Belgian keyboard types & without Shift: key '&', code Digit1 (B2, D14).
+        await page.EvaluateAsync("() => document.body.dispatchEvent(new KeyboardEvent('keydown', { key: '&', code: 'Digit1', ctrlKey: true, bubbles: true, cancelable: true }))");
+        await Pw.Expect(page.Locator("[data-properties-note], [data-properties-panel]").First).ToBeVisibleAsync(new() { Timeout = Timeout });
+    }
+
+    [Fact]
+    public async Task Ctrl_Shift_K_opens_the_palette_on_the_Pythagoras_preset()
+    {
+        var (page, _, _) = await OpenLineDrawingAsync("palette-key");
+        await page.Keyboard.PressAsync("Control+Shift+K");
+        await Pw.Expect(page.Locator("[data-palette-search]")).ToBeFocusedAsync(new() { Timeout = Timeout });
+        // The palette shows each command's first key from the live keymap (D22).
+        await page.Locator("[data-palette-search]").FillAsync("pan");
+        await Pw.Expect(page.Locator("[data-palette-command='pan'] [data-palette-key]")).ToHaveTextAsync("Ctrl+H", new() { Timeout = Timeout });
+    }
+
+    [Fact]
+    public async Task A_bare_minus_zooms_to_the_extents_when_idle_and_types_into_a_field()
+    {
+        var (page, _, screen) = await OpenLineDrawingAsync("minus");
+        var canvas = page.Locator("[data-viewer-canvas]");
+        await Pw.Expect(canvas).ToHaveAttributeAsync("data-viewer-snaps", "ready", new() { Timeout = Timeout });
+        // The top line's start, a corner of the extents: on screen after zoom extents, off screen after zooming in three times.
+        var corner = screen(152000, 168020);
+        (await LitAroundAsync(page, corner)).Should().NotBe(0, "the corner is on screen after zoom extents");
+        await page.Keyboard.PressAsync(">");
+        await page.Keyboard.PressAsync(">");
+        await page.Keyboard.PressAsync(">");
+        await WaitForPixelsAsync(page, new Clip { X = (float)corner.X - 4, Y = (float)corner.Y - 4, Width = 8, Height = 8 }, lit => lit == 0, "the view zoomed in");
+
+        // Bare punctuation acts while idle (D9): Pythagoras' - is zoom extents.
+        await page.Keyboard.PressAsync("-");
+        await WaitForPixelsAsync(page, new Clip { X = (float)corner.X - 4, Y = (float)corner.Y - 4, Width = 8, Height = 8 }, lit => lit > 0, "zoom extents brought the corner back");
+
+        // In a field it types.
+        await page.Locator("[data-viewer-command-toggle]").ClickAsync();
+        var input = page.Locator("[data-viewer-command-input]");
+        await Pw.Expect(input).ToBeFocusedAsync(new() { Timeout = Timeout });
+        await page.Keyboard.PressAsync("-");
+        await Pw.Expect(input).ToHaveValueAsync("-");
+    }
+
+    [Fact]
+    public async Task An_alias_the_user_added_runs_from_the_command_line()
+    {
+        var (page, _, screen) = await OpenLineDrawingAsync("own-alias");
+        var canvas = page.Locator("[data-viewer-canvas]");
+        await Pw.Expect(canvas).ToHaveAttributeAsync("data-viewer-snaps", "ready", new() { Timeout = Timeout });
+        await SaveKeymapAsync(page, "pythagoras", """[{"command":"zoomExtents","kind":"alias","op":"add","value":"VUL"}]""");
+        var corner = screen(152000, 168020);
+        await page.Keyboard.PressAsync(">");
+        await page.Keyboard.PressAsync(">");
+        await page.Keyboard.PressAsync(">");
+        await WaitForPixelsAsync(page, new Clip { X = (float)corner.X - 4, Y = (float)corner.Y - 4, Width = 8, Height = 8 }, lit => lit == 0, "the view zoomed in");
+        await CommandAsync(page, "vul");
+        await WaitForPixelsAsync(page, new Clip { X = (float)corner.X - 4, Y = (float)corner.Y - 4, Width = 8, Height = 8 }, lit => lit > 0, "VUL, the user's own alias, zoomed to the extents");
+    }
+
+    [Fact]
+    public async Task A_rebound_key_pastes_through_the_dispatcher_after_the_browsers_own_Ctrl_C_copied()
+    {
+        var (page, _, screen) = await OpenLineDrawingAsync("clipboard-rebound");
+        var key = (await page.Locator("[data-drawing]").GetAttributeAsync("data-drawing"))!;
+        var save = page.Locator("[data-viewer-save]");
+        var entities = EntitiesOf(await IndexAsync(page, key));
+        // Ctrl+B is no browser event: it pastes only because the keymap says so (D2).
+        await SaveKeymapAsync(page, "pythagoras", """[{"command":"clipboardPaste","kind":"key","op":"add","value":"Mod+B"}]""");
+
+        await SelectMiddleLineAsync(page, screen);
+        await page.Keyboard.PressAsync("Control+c");
+        await Pw.Expect(page.Locator("[data-viewer-command-lines]")).ToContainTextAsync("1 shapes copied");
+        await page.Keyboard.PressAsync("Control+b");
+        await Pw.Expect(page.Locator("[data-viewer-command-lines]")).ToContainTextAsync("1 shapes pasted");
+        await Pw.Expect(save).ToHaveAttributeAsync("data-viewer-save", "saved", new() { Timeout = Timeout });
+        EntitiesOf(await IndexAsync(page, key)).Should().Be(entities + 1, "one paste, not two: the key and the browser's event must not both act");
+    }
+
+    [Fact]
+    public async Task Ctrl_Shift_double_click_takes_the_current_properties_and_Shift_double_click_applies_them_on_grips()
+    {
+        var (page, _, screen) = await OpenLineDrawingAsync("current-properties");
+        var canvas = page.Locator("[data-viewer-canvas]");
+        await Pw.Expect(canvas).ToHaveAttributeAsync("data-viewer-snaps", "ready", new() { Timeout = Timeout });
+        var (mx, my) = screen(152004, 168012);
+        var (tx, ty) = screen(152004, 168022);
+        // Both lines' midpoints are grips (§5.53).
+        var middleMid = screen(152005, 168012.5);
+        var topMid = screen(152005, 168022.5);
+        await SetIndexColorAsync(page, mx, my);
+
+        // Ctrl+Shift+double click on the middle line's midpoint grip: the default gesture (§4.4).
+        await canvas.DblClickAsync(new()
+        {
+            Position = await CanvasPositionAsync(page, middleMid.X, middleMid.Y),
+            Modifiers = [KeyboardModifier.Control, KeyboardModifier.Shift],
+        });
+        await Pw.Expect(page.Locator("[data-viewer-command-lines]")).ToContainTextAsync("Current properties taken from LINE");
+        // The selection is as it was before the gesture (D28): the Style dialog's right click had selected the middle line,
+        // and the gesture's two Ctrl clicks toggled it out and in again.
+        await Pw.Expect(page.Locator("[data-viewer-selected]")).ToHaveCountAsync(1);
+        await page.Keyboard.PressAsync("Escape");
+        await Pw.Expect(page.Locator("[data-viewer-selected]")).ToHaveCountAsync(0);
+
+        // Shift+double click on the top line's midpoint grip applies them, and leaves nothing selected.
+        await canvas.DblClickAsync(new()
+        {
+            Position = await CanvasPositionAsync(page, topMid.X, topMid.Y),
+            Modifiers = [KeyboardModifier.Shift],
+        });
+        await Pw.Expect(page.Locator("[data-viewer-save]")).ToHaveAttributeAsync("data-viewer-save", "saved", new() { Timeout = Timeout });
+        await Pw.Expect(page.Locator("[data-viewer-selected]")).ToHaveCountAsync(0);
+        await OpenStyleAsync(page, tx, ty);
+        await Pw.Expect(page.Locator("[data-style-dialog] [data-style-form='line'] [data-spark-attribute='ColorIndex'] [data-color-index-chosen]"))
+            .ToHaveTextAsync("1", new() { Timeout = Timeout });
+    }
+
+    [Fact]
+    public async Task Ctrl_Shift_double_click_takes_the_current_properties_from_a_survey_point()
+    {
+        var (page, _, screen) = await OpenLineDrawingAsync("current-point", PointFile());
+        var canvas = page.Locator("[data-viewer-canvas]");
+        await Pw.Expect(canvas).ToHaveAttributeAsync("data-viewer-snaps", "ready", new() { Timeout = Timeout });
+        var (px, py) = screen(152009, 168008);
+        await canvas.DblClickAsync(new() { Position = await CanvasPositionAsync(page, px, py), Modifiers = [KeyboardModifier.Control, KeyboardModifier.Shift] });
+        await Pw.Expect(page.Locator("[data-viewer-command-lines]")).ToContainTextAsync("Current properties taken from POINT");
+    }
+
+    [Fact]
+    public async Task A_rebound_Alt_double_click_pastes_a_style_after_Ctrl_Shift_C_copied_it()
+    {
+        var (page, _, screen) = await OpenLineDrawingAsync("alt-gesture");
+        var canvas = page.Locator("[data-viewer-canvas]");
+        await Pw.Expect(canvas).ToHaveAttributeAsync("data-viewer-snaps", "ready", new() { Timeout = Timeout });
+        await SaveKeymapAsync(page, "pythagoras", """[{"command":"pasteStyle","kind":"gesture","op":"add","value":"Alt+DoubleClick"}]""");
+        var (mx, my) = screen(152004, 168012);
+        var (tx, ty) = screen(152004, 168022);
+        await SetIndexColorAsync(page, mx, my);
+
+        // The middle line is still the selection; Pythagoras' Ctrl+Shift+C copies its style.
+        await page.Keyboard.PressAsync("Control+Shift+C");
+        await Pw.Expect(page.Locator("[data-viewer-command-lines]")).ToContainTextAsync("Style copied from LINE");
+
+        await canvas.DblClickAsync(new()
+        {
+            Position = await CanvasPositionAsync(page, tx, ty + 2),
+            Modifiers = [KeyboardModifier.Alt],
+        });
+        await Pw.Expect(page.Locator("[data-viewer-save]")).ToHaveAttributeAsync("data-viewer-save", "saved", new() { Timeout = Timeout });
+        await OpenStyleAsync(page, tx, ty);
+        await Pw.Expect(page.Locator("[data-style-dialog] [data-style-form='line'] [data-spark-attribute='ColorIndex'] [data-color-index-chosen]"))
+            .ToHaveTextAsync("1", new() { Timeout = Timeout });
     }
 
     private static async Task<int> LitPixelsAsync(IPage page, Clip clip)

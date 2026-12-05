@@ -105,7 +105,7 @@ export class CommandLineComponent {
     afterNextRender(() => {
       // A printable key outside a field types into the command line, as in AutoCAD: focused now, the key lands there.
       const steer = (e: KeyboardEvent): void => {
-        if (!this.steer() || e.key.length !== 1 || e.ctrlKey || e.metaKey || e.altKey || typesItself(e.target)) return;
+        if (!this.steer() || e.defaultPrevented || e.key.length !== 1 || e.ctrlKey || e.metaKey || e.altKey || typesItself(e.target)) return;
         this.field().nativeElement.focus();
         this.opened.emit();
       };

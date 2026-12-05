@@ -5,6 +5,7 @@
   [attr.aria-label]="'app.drawing' | t"
   data-viewer-canvas
   [attr.data-viewer-snaps]="snapsReady() ? 'ready' : 'waiting'"
+  [attr.data-keymap]="keymapStamp()"
   [class.windowing]="windowArmed()"
   [class.measuring]="measureKind() !== null || drafting() !== null"
 >
@@ -180,7 +181,7 @@
         <button
           type="button"
           class="tool"
-          [title]="'app.toolSelect' | t"
+          [title]="('app.toolSelect' | t) + keyTip('select')"
           [attr.aria-label]="'app.toolSelect' | t"
           [attr.aria-pressed]="pointer === 'select'"
           [disabled]="!toolState().editing"
@@ -192,7 +193,7 @@
         <button
           type="button"
           class="tool"
-          [title]="'app.toolPan' | t"
+          [title]="('app.toolPan' | t) + keyTip('pan')"
           [attr.aria-label]="'app.toolPan' | t"
           [attr.aria-pressed]="pointer === 'pan'"
           (click)="choosePointer('pan')"
@@ -205,7 +206,7 @@
           <button
             type="button"
             class="tool"
-            [title]="('app.groupSelection' | t) + ' (Ctrl+Shift+A)'"
+            [title]="('app.groupSelection' | t) + keyTip('toggleGroups')"
             [attr.aria-label]="'app.groupSelection' | t"
             [attr.aria-pressed]="groupSelection()"
             (click)="toggleGroupSelection(!groupSelection())"
@@ -244,7 +245,7 @@
         <button
           type="button"
           class="tool"
-          [title]="'app.commandLine' | t"
+          [title]="('app.commandLine' | t) + keyTip('commandLine')"
           [attr.aria-label]="'app.commandLine' | t"
           [attr.aria-pressed]="commandShown()"
           (click)="toggleCommandLine()"
@@ -255,7 +256,7 @@
       }
       @if (!barsOutside()) {
         <!-- Without tool windows (the lab's viewers), the bar keeps the windows' tools; the editor's are in its windows. -->
-        <button type="button" class="tool" [title]="'app.zoomExtents' | t" [attr.aria-label]="'app.zoomExtents' | t" (click)="zoomExtents()" data-viewer-extents>
+        <button type="button" class="tool" [title]="('app.zoomExtents' | t) + keyTip('zoomExtents')" [attr.aria-label]="'app.zoomExtents' | t" (click)="zoomExtents()" data-viewer-extents>
           <spark-icon name="tool-zoomExtents" />
         </button>
         <button
@@ -363,7 +364,7 @@
         type="button"
         class="tool"
         [disabled]="history().undo === null || editSession.lease() !== 'editing'"
-        [title]="'app.cmdUndo' | t"
+        [title]="('app.cmdUndo' | t) + keyTip('undo')"
         [attr.aria-label]="'app.cmdUndo' | t"
         (click)="undo()"
         data-viewer-undo
@@ -374,7 +375,7 @@
         type="button"
         class="tool"
         [disabled]="history().redo === null || editSession.lease() !== 'editing'"
-        [title]="'app.cmdRedo' | t"
+        [title]="('app.cmdRedo' | t) + keyTip('redo')"
         [attr.aria-label]="'app.cmdRedo' | t"
         (click)="redo()"
         data-viewer-redo
@@ -397,6 +398,9 @@
           <spark-icon name="eye-slash" />
         </button>
       }
+      <button type="button" class="tool" [title]="'app.keyboardShortcuts' | t" [attr.aria-label]="'app.keyboardShortcuts' | t" (click)="openShortcuts()" data-viewer-shortcuts>
+        <spark-icon name="keyboard" />
+      </button>
       <button type="button" class="tool" [title]="'app.reportViewer' | t" [attr.aria-label]="'app.reportViewer' | t" (click)="reportFile()" data-viewer-report>
         <spark-icon name="flag" />
       </button>
@@ -517,6 +521,7 @@
       [aids]="aids()"
       [angleUnit]="angleUnit()"
       [link]="linkMode()"
+      [keys]="aidKeys()"
       [linkedByDefault]="linkedByDefault()"
       (changed)="changeAids($event)"
       (linkChange)="setLink($event)"

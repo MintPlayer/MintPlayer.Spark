@@ -46,6 +46,7 @@ import {
   crsKnown,
   crsName,
   formatAngle,
+  label,
   measureReadout,
   parseBearing,
   pasteOffset,
@@ -89,6 +90,7 @@ import {
   type Modification,
   type OrganiseChange,
   type PropertyChange,
+  isPoint,
   type PropertyRow,
   type QuickSelectRequest,
   type SelectedEntity,
@@ -132,7 +134,10 @@ import { PropertiesPanelComponent } from './properties-panel.component';
 import { QuickSelectComponent } from './quick-select.component';
 import { SnapshotsDialogComponent } from './snapshots-dialog.component';
 import { StyleDialogComponent, type StyleDialogData } from './style-dialog.component';
-import { keyOf, VIEWER_COMMANDS, type ViewerCommand } from './viewer-commands';
+import { Router } from '@angular/router';
+import { KeymapService } from '../keymap/keymap.service';
+import { commandOfGesture, commandOfKey, commandOfTyped, isNativeClipboardKey, panToggled } from './keymap-dispatch';
+import { AID_COMMANDS, keyOf, VIEWER_COMMANDS, type ViewerCommand } from './viewer-commands';
 import type { EditHistoryState, GripPoint, OpenedLayout, ViewBatchStats, ViewOpenStats, ViewRequest, ViewResponse } from './view.protocol';
 
 /** A layout's edit layer's tile set (§5.33), by its block record's handle. */
@@ -182,8 +187,28 @@ export interface ViewerMetrics {
 /** The object snaps' aperture, AutoCAD's APERTURE default, in CSS pixels (§5.24). */
 const SNAP_APERTURE = 10;
 
-/** The drafting toggles by their function key (§5.39). */
-const AID_KEYS: ReadonlyMap<string, AidToggle | 'link'> = new Map([...AID_TOGGLES, LINK_TOGGLE].map((toggle): [string, AidToggle | 'link'] => [toggle.key, toggle.id]));
+/**
+ * The commands that change a view or a mode and say nothing on the strip: running them by a key or a gesture must not
+ * open the hidden strip (D11) for a toggle.
+ */
+const QUIET_COMMANDS: ReadonlySet<string> = new Set([
+  'pan',
+  'select',
+  'selectAll',
+  'toggleGroups',
+  'toggleProperties',
+  'palette',
+  'commandLine',
+  'repeat',
+  'saveNow',
+  'openLibrary',
+  'zoomExtents',
+  'zoomIn',
+  'zoomOut',
+  'undo',
+  'redo',
+  ...Object.values(AID_COMMANDS),
+]);
 
 const MEASURE_KINDS: readonly MeasureKind[] = ['distance', 'area', 'angle', 'point'];
 
@@ -602,7 +627,7 @@ export class DrawingViewerComponent {
     this.registry.search(text, (command) => this.commandName(command), 8).map((command) => ({
       value: command.id,
       label: this.commandName(command),
-      hint: command.aliases[0] ?? '',
+      hint: this.keymap().of(command.id).aliases[0] ?? '',
     }));
   /** Whether the prompt takes a typed point or value, in which a space may belong (§5.34): Space is no Enter then. */
   protected readonly typingValue = signal(false);
@@ -612,10 +637,60 @@ export class DrawingViewerComponent {
   protected readonly paletteOpen = signal(false);
   /** The palette's search: the registry's ranking, over the names in the user's language. */
   protected readonly paletteSearch = (query: string): PaletteEntry[] =>
-    this.registry.search(query, (command) => this.commandName(command)).map((command) => ({ id: command.id, name: this.commandName(command), aliases: command.aliases }));
+    this.registry.search(query, (command) => this.commandName(command)).map((command) => ({ id: command.id, name: this.commandName(command), aliases: this.keymap().of(command.id).aliases, key: this.keyHint(command.id) }));
   private readonly registry = new CommandRegistry(VIEWER_COMMANDS);
   /** The last command run: Enter on an empty command line runs it again. */
   private lastCommand: string | null = null;
+  private readonly keymapService = inject(KeymapService);
+  private readonly router = inject(Router);
+  /** The effective keys, aliases and gestures of the user (PRD §4): the one place every key comes from. */
+  protected readonly keymap = this.keymapService.keymap;
+  /** The keymap's settings as a stamp on the canvas (preset:changes), which a test waits on after it saves new ones. */
+  protected readonly keymapStamp = computed(() => `${this.keymapService.settings().preset}:${this.keymapService.settings().changes.length}`);
+  /** The shape a double click is on while its gesture's command runs; the commands that take a shape take this one. */
+  private gestureShape: SelectedEntity | null = null;
+  /** The selection as it was before a click sequence began: a gesture puts it back (D28). */
+  private selectionBefore: SelectedEntity[] | null = null;
+  /** Whether the running command says nothing on the strip. */
+  private runQuietly = false;
+  /** The style taken from a shape as the drawing's current properties (§4.4), and which answers of 'styleOf' are for it. */
+  private currentStyle: { readonly name: string; readonly changes: readonly PropertyChange[] } | null = null;
+  private readonly styleOfPurpose = new Map<number, 'current'>();
+
+  /** The text of a command's first key, or its first gesture, as the user's keymap has it now (D22); empty when it has none. */
+  protected keyHint(command: string): string {
+    const own = this.keymap().of(command);
+    const binding = own.keys[0] !== undefined ? { kind: 'key' as const, value: own.keys[0] } : own.gestures[0] !== undefined ? { kind: 'gesture' as const, value: own.gestures[0] } : null;
+    return binding === null ? '' : label(binding, this.keymapService.platform, this.lang.language());
+  }
+
+  /** A tooltip's suffix for a command: " (Ctrl+Shift+A)", or nothing. */
+  protected keyTip(command: string): string {
+    const hint = this.keyHint(command);
+    return hint === '' ? '' : ` (${hint})`;
+  }
+
+  /** The key each status-bar toggle shows. */
+  protected readonly aidKeys = computed<Readonly<Record<string, string>>>(() =>
+    Object.fromEntries(Object.entries(AID_COMMANDS).map(([id, command]) => [id, this.keyHint(command)])),
+  );
+
+  /** The editor's menu item "Keyboard shortcuts…": the settings page by router navigation, back to this drawing; the language and the fragment stay. */
+  protected openShortcuts(): void {
+    const here = this.router.parseUrl(this.router.url);
+    const lang = here.queryParams['lang'];
+    void this.router.navigate(['/account/shortcuts'], {
+      queryParams: { returnUrl: this.router.url, ...(lang === undefined ? {} : { lang }) },
+      fragment: here.fragment ?? undefined,
+    });
+  }
+
+  /** My drawings (Ctrl+O): by router navigation, keeping the language and the fragment. */
+  private openLibrary(): void {
+    const here = this.router.parseUrl(this.router.url);
+    const lang = here.queryParams['lang'];
+    void this.router.navigate(['/query/my-drawings'], { queryParams: lang === undefined ? {} : { lang }, fragment: here.fragment ?? undefined });
+  }
   readonly angleUnit = signal<ReadoutAngleUnit>('gon');
   protected readonly angleUnitLabel = computed(() => ANGLE_UNITS.find((unit) => unit.unit === this.angleUnit())?.label ?? '');
   /** The live result, each value with its unit. */
@@ -828,8 +903,9 @@ export class DrawingViewerComponent {
         this.state.set('failed');
       });
       this.send({ type: 'open', key: this.key(), cache: this.cache() });
+      // In the capture phase, so the dispatcher decides before the command line's steer sees a key (§4.2).
       const editKeys = (e: KeyboardEvent): void => this.editKey(e);
-      document.addEventListener('keydown', editKeys);
+      document.addEventListener('keydown', editKeys, true);
       // Leaving with edits not saved asks first (§5.36); a hidden page saves at once.
       const unload = (e: BeforeUnloadEvent): void => {
         if (this.editSession.save() !== 'saved') e.preventDefault();
@@ -844,7 +920,7 @@ export class DrawingViewerComponent {
         document.removeEventListener('visibilitychange', hidden);
         this.editSession.stop();
         // The window's and the tool's keys are on the document; then the gestures they gave back.
-        document.removeEventListener('keydown', editKeys);
+        document.removeEventListener('keydown', editKeys, true);
         this.cancelWindow?.();
         this.endMeasure();
         this.detachGestures?.();
@@ -953,7 +1029,7 @@ export class DrawingViewerComponent {
    * The shape clipboard's copy or cut of the selection (D29, D30). Copy needs no lease; cut does. Returns how many shapes
    * go, 0 with none. `id` is the copy's, from the browser's own event when it started one (its marker names it).
    */
-  clipboardCopy(cut: boolean, id: string = crypto.randomUUID()): number {
+  clipboardCopy(cut: boolean, id: string = crypto.randomUUID(), base?: Vec2): number {
     const layout = (this.paper ?? this.model)?.layout;
     const entities = this.selection.entities();
     if (!layout || entities.length === 0) return 0;
@@ -963,7 +1039,7 @@ export class DrawingViewerComponent {
     }
     // Select All takes what is drawn as vectors, not the whole drawing (D34).
     if (this.selectedAll === entities.length && this.partlyDrawn()) this.log(this.lang.t(keyOf('message', 'clipSelectAll')));
-    this.send({ type: 'copyShapes', seq: ++this.clipSeq, id, name: cut ? 'cut' : 'copy', entities, cut });
+    this.send({ type: 'copyShapes', seq: ++this.clipSeq, id, name: cut ? 'cut' : 'copy', entities, cut, ...(base === undefined ? {} : { base: [base[0], base[1]] as [number, number] }) });
     return entities.length;
   }
 
@@ -1360,7 +1436,7 @@ export class DrawingViewerComponent {
 
   /** The shortcut a shape menu action has, shown beside it. */
   protected shapeActionAlias(name: string): string {
-    return name === 'CopyStyle' ? 'Ctrl+Shift+2×' : name === 'PasteStyle' ? 'Ctrl+2×' : '';
+    return name === 'CopyStyle' ? this.keyHint('copyStyle') : name === 'PasteStyle' ? this.keyHint('pasteStyle') : '';
   }
 
   /** Whether a shape menu action can run now: Paste style once a style was copied. */
@@ -1392,8 +1468,7 @@ export class DrawingViewerComponent {
   }
 
   /** Opens the Style dialog for the selection (§5.54): the worker answers its rows by kind. */
-  openStyle(): void {
-    const entities = this.selection.entities();
+  openStyle(entities: SelectedEntity[] = this.selection.entities()): void {
     if (entities.length === 0 || !this.editSession.editing) return;
     this.styleEntities = entities;
     this.send({ type: 'style', seq: ++this.styleSeq, entities });
@@ -1407,8 +1482,10 @@ export class DrawingViewerComponent {
   }
 
   /** Copies a shape's style (§5.54): the worker answers it, and the command line says so. */
-  private copyStyle(entity: SelectedEntity): void {
-    this.send({ type: 'styleOf', seq: ++this.copySeq, entity });
+  private copyStyle(entity: SelectedEntity, into: 'copy' | 'current' = 'copy'): void {
+    const seq = ++this.copySeq;
+    if (into === 'current') this.styleOfPurpose.set(seq, 'current');
+    this.send({ type: 'styleOf', seq, entity });
   }
 
   /**
@@ -1422,22 +1499,6 @@ export class DrawingViewerComponent {
       return;
     }
     if (entities.length > 0) this.modify('pasteStyle', entities, { kind: 'properties', changes: copied.changes });
-  }
-
-  /**
-   * A double click with Ctrl (§5.54): with Shift, it copies the style of the shape under it; without, it pastes the copied
-   * style onto that shape. Only with no command running: a command's double click is two points.
-   */
-  private styleClick(e: MouseEvent): void {
-    if (this.tool !== undefined) return;
-    const shape = this.shapeAt(e.clientX, e.clientY);
-    if (shape === null) return;
-    // D27: the gesture's own clicks leave no grip pending hot.
-    this.pendingHot = [];
-    // The menu's actions by name (§5.55, D75): Copy style and Paste style.
-    if (e.shiftKey) void this.runShapeAction('CopyStyle', shape, [shape]);
-    else if (this.editSession.editing) void this.runShapeAction('PasteStyle', shape, [shape]);
-    else this.log(this.lang.t('app.editElsewhere'));
   }
 
   /**
@@ -1624,8 +1685,9 @@ export class DrawingViewerComponent {
     // A drafting command or a measuring tool takes the running command's place: it is cancelled first, so the line
     // reads "*Cancelled*", then the new command's name.
     if ((command.run !== undefined || command.group === 'measure') && this.tool instanceof CommandSession) this.endMeasure();
-    this.lastCommand = command.id;
-    this.log(this.commandName(command));
+    const quiet = this.runQuietly || QUIET_COMMANDS.has(command.id);
+    if (!quiet) this.lastCommand = command.id;
+    if (!quiet) this.log(this.commandName(command));
     // An edit needs the lease (D4, §5.36): without it the drawing is open for editing elsewhere.
     if ((command.run !== undefined || command.group === 'edit') && !this.editSession.editing) {
       this.log(this.lang.t('app.editElsewhere'));
@@ -1636,6 +1698,102 @@ export class DrawingViewerComponent {
       return;
     }
     switch (command.id) {
+      // D4: the key toggles Select and Pan, and never cancels a command.
+      case 'pan': {
+        const next = panToggled(this.pointerTool(), this.tool !== undefined);
+        if (next !== null) this.choosePointer(next);
+        return;
+      }
+      case 'select':
+        this.choosePointer('select');
+        return;
+      case 'selectAll':
+        if (this.tool === undefined && !this.windowArmed()) this.selectAll();
+        return;
+      case 'toggleGroups':
+        this.toggleGroupSelection(!this.groupSelection());
+        return;
+      case 'toggleProperties':
+        this.toggleProperties();
+        return;
+      case 'palette':
+        this.paletteOpen.set(true);
+        return;
+      case 'commandLine':
+        this.toggleCommandLine();
+        return;
+      case 'styleDialog':
+        this.openStyle(this.gestureShape === null ? undefined : [this.gestureShape]);
+        return;
+      case 'copyStyle': {
+        const shape = this.styleSubject();
+        if (shape === null) this.log(this.lang.t('app.styleSelectOne'));
+        else void this.runShapeAction('CopyStyle', shape, [shape]);
+        return;
+      }
+      case 'pasteStyle': {
+        const targets = this.styleTargets();
+        if (targets.length === 0) this.log(this.lang.t('app.styleSelectOne'));
+        else void this.runShapeAction('PasteStyle', targets[0], targets);
+        return;
+      }
+      case 'takeCurrentProperties': {
+        const shape = this.styleSubject();
+        if (shape === null) this.log(this.lang.t('app.styleSelectOne'));
+        else this.copyStyle(shape, 'current');
+        return;
+      }
+      case 'applyCurrentProperties': {
+        const targets = this.styleTargets();
+        if (targets.length === 0) this.log(this.lang.t('app.styleSelectOne'));
+        else if (this.currentStyle === null) this.log(this.lang.t('app.styleNoCurrent'));
+        else this.modify('applyCurrentProperties', targets, { kind: 'properties', changes: this.currentStyle.changes });
+        return;
+      }
+      case 'clipboardCopy':
+        this.clipboardCopy(false);
+        return;
+      case 'clipboardCut':
+        this.clipboardCopy(true);
+        return;
+      case 'clipboardPaste':
+        this.clipboardPaste('offset');
+        return;
+      case 'clipboardCopyBase':
+        if (this.selection.size === 0) this.log(this.lang.t(keyOf('message', 'clipEmpty')));
+        else this.pointCommand(command.id, 'basePoint', (point) => this.clipboardCopy(false, undefined, point));
+        return;
+      case 'pasteOriginal':
+        this.clipboardPaste('original');
+        return;
+      case 'pasteAtPoint':
+        this.pointCommand(command.id, 'pasteAt', (point) => this.clipboardPaste({ at: [point[0], point[1]] }));
+        return;
+      case 'duplicate':
+        this.duplicateSelection();
+        return;
+      case 'saveNow':
+        if (this.editSession.editing) this.editSession.saveNow();
+        return;
+      case 'openLibrary':
+        this.openLibrary();
+        return;
+      case 'repeat':
+        if (this.lastCommand !== null) {
+          this.runQuietly = false;
+          this.runCommand(this.lastCommand);
+        }
+        return;
+      case 'toggleOsnap':
+      case 'toggleLink':
+      case 'toggleGrid':
+      case 'toggleOrtho':
+      case 'toggleSnap':
+      case 'togglePolar':
+      case 'toggleOtrack':
+      case 'toggleDyn':
+        this.toggleAid(command.id.slice('toggle'.length).toLowerCase() as AidToggle | 'link');
+        return;
       case 'undo':
         this.undo();
         return;
@@ -1715,9 +1873,10 @@ export class DrawingViewerComponent {
       if (this.lastCommand !== null) this.runCommand(this.lastCommand);
       return;
     }
-    const command = this.registry.find(typed);
-    if (command === null) this.log(`${this.lang.t('app.commandUnknown')} ${typed}`);
-    else this.runCommand(command.id);
+    // The keymap's aliases, the user's own among them, not the registry's fixed ones.
+    const id = commandOfTyped(this.keymap(), this.registry.commands.map((c) => c.id), typed);
+    if (id === null) this.log(`${this.lang.t('app.commandUnknown')} ${typed}`);
+    else this.runCommand(id);
   }
 
   /** A typed angle (§5.34): a bearing, clockwise from north, in the readout's unit (D10), as radians from +x. */
@@ -2023,58 +2182,81 @@ export class DrawingViewerComponent {
   }
 
   /**
-   * Ctrl+K opens the command palette (D30, §5.34), from anywhere. Ctrl+Z undoes; Ctrl+Y and Ctrl+Shift+Z redo (D12),
-   * unless a text field has the keys. Without a tool, Escape lets go of the selection's window, then of the selection,
-   * and Delete erases the selection (§5.37).
+   * The one keyboard dispatcher (PRD §4.2): the keymap turns the key into a command (D14, D15), and `runCommand` runs it.
+   * `preventDefault` only for a key that ran a command, so the browser's own keys keep working. The browser's copy, cut
+   * and paste are left to its events, which the shape clipboard turns into the same calls (`isNativeClipboardKey`).
+   * Escape stays fixed (D20): with no tool it lets go of the selection's window, then of the selection (§5.37).
    */
   private editKey(e: KeyboardEvent): void {
     if (this.state() !== 'ready') return;
-    // The drafting toggles' function keys (§5.39): F3 is the browser's Find, F7 and F10 its caret browsing and menu.
-    const aid = e.ctrlKey || e.metaKey || e.altKey || e.shiftKey ? undefined : AID_KEYS.get(e.key);
-    if (aid !== undefined) {
+    const typing = typesItself(e.target);
+    const prompting = this.tool !== undefined || this.windowArmed();
+    const modal = this.paletteOpen() || this.styleOpen() || this.exportOpen() || this.snapshotsOpen() || this.commandHelpOpen() || this.dialog() !== null;
+    const keymap = this.keymap();
+    const command = commandOfKey(keymap, e, { typing, prompting, modal });
+    if (command !== null) {
+      // Delete with nothing selected starts no ERASE (as before).
+      if (command === 'erase' && this.selection.size === 0) return;
+      if (isNativeClipboardKey(keymap, e, command)) return;
       e.preventDefault();
-      this.setAid(aid, !(aid === 'link' ? this.linkMode() : this.aids()[aid]));
-      return;
-    }
-    if (!(e.ctrlKey || e.metaKey || e.altKey)) {
-      if (this.tool !== undefined || this.paletteOpen() || this.windowArmed() || typesItself(e.target)) return;
-      if (e.key === 'Escape') this.selection.escape();
-      else if (e.key === 'Delete' && this.selection.size > 0) {
-        e.preventDefault();
-        this.runCommand('erase');
+      this.runQuietly = QUIET_COMMANDS.has(command);
+      try {
+        this.runCommand(command);
+      } finally {
+        this.runQuietly = false;
       }
       return;
     }
-    if (!(e.ctrlKey || e.metaKey) || e.altKey) return;
-    const key = e.key.toLowerCase();
-    if (key === 'k' && !e.shiftKey) {
-      e.preventDefault();
-      this.paletteOpen.set(true);
-      return;
+    if (e.key === 'Escape' && !(e.ctrlKey || e.metaKey || e.altKey) && !prompting && !modal && !typing) this.selection.escape();
+  }
+
+  /** Toggles a status-bar aid by its command (§4.3). */
+  private toggleAid(id: AidToggle | 'link'): void {
+    this.setAid(id, !(id === 'link' ? this.linkMode() : this.aids()[id]));
+  }
+
+  /**
+   * A double click's gesture (§4.4, D28): the keymap picks the command by the modifiers and by what lies under the
+   * pointer. The selection as it was before the click sequence is put back first, and the style gestures leave no grip
+   * pending hot (D27). Only with no command running: a command's double click is two picks.
+   */
+  private gestureClick(e: MouseEvent): void {
+    const before = this.selectionBefore;
+    this.selectionBefore = null;
+    const running = this.tool !== undefined;
+    const shape = running ? null : this.shapeAt(e.clientX, e.clientY);
+    const command = commandOfGesture(this.keymap(), e, shape !== null, running);
+    if (command === null) return;
+    this.pendingHot = [];
+    if (before !== null) this.selection.apply(before, 'replace');
+    this.gestureShape = shape;
+    this.runQuietly = true;
+    try {
+      this.runCommand(command);
+    } finally {
+      this.gestureShape = null;
+      this.runQuietly = false;
     }
-    // Ctrl+1 is the properties panel (§5.38), as in AutoCAD, from a text field too.
-    if (key === '1' && !e.shiftKey) {
-      e.preventDefault();
-      this.toggleProperties();
-      return;
-    }
-    if (typesItself(e.target)) return;
-    // Select All (§5.45), as in AutoCAD; at a command's own prompt the line takes ALL.
-    if (key === 'a' && !e.shiftKey && this.tool === undefined && !this.windowArmed()) {
-      e.preventDefault();
-      this.selectAll();
-      return;
-    }
-    if (key === 'z' && !e.shiftKey) {
-      e.preventDefault();
-      this.undo();
-    } else if (key === 'y' || (key === 'z' && e.shiftKey)) {
-      e.preventDefault();
-      this.redo();
-    } else if (key === 'a' && e.shiftKey) {
-      e.preventDefault();
-      this.toggleGroupSelection();
-    }
+  }
+
+  /** What the style commands act on: the gesture's shape, or the one shape selected. */
+  private styleSubject(): SelectedEntity | null {
+    if (this.gestureShape !== null) return this.gestureShape;
+    const selected = this.selection.entities();
+    return selected.length === 1 ? selected[0] : null;
+  }
+
+  /** What Paste style and Apply current properties act on: the gesture's shape, or the selection. */
+  private styleTargets(): SelectedEntity[] {
+    return this.gestureShape !== null ? [this.gestureShape] : this.selection.entities();
+  }
+
+  /** Copy with a base point, and Paste at a point: a command that asks for one point, as the others do. */
+  private pointCommand(id: string, prompt: string, then: (point: Vec2) => void): void {
+    this.startDrafting(id, async (io) => {
+      const point = await io.point({ prompt });
+      if (isPoint(point)) then(point);
+    });
   }
 
   /** Select All (§5.45): everything drawn as vectors in the open layout; the command line says how many. */
@@ -2532,12 +2714,13 @@ export class DrawingViewerComponent {
         this.renderer = renderer;
         this.model = { layout: model, tiled: new TiledView(viewIndexOf(model.cells, model.rasters), renderer, VIEW_BUDGETS, `${model.owner}/`) };
         this.attachGestures();
-        // While a tool measures, a double click is two picks. With Ctrl it copies or pastes a style (§5.54).
+        // While a tool measures, a double click is two picks. Otherwise the keymap's gestures decide (§4.4, D28); the
+        // selection before the first click is kept to put back.
         const canvas = this.canvas().nativeElement;
-        canvas.addEventListener('dblclick', (e) => {
-          if (e.ctrlKey || e.metaKey) this.styleClick(e);
-          else if (this.tool === undefined) this.zoomExtents();
+        canvas.addEventListener('mousedown', (e) => {
+          if (e.detail === 1) this.selectionBefore = this.selection.entities();
         });
+        canvas.addEventListener('dblclick', (e) => this.gestureClick(e));
         // A right click: the one-off snap menu with Shift during a prompt (§5.39), the shape's menu on a shape (§5.54). On
         // the host, in the capture phase, so the menu's own listener on the canvas only sees what it should open for.
         this.host.addEventListener('contextmenu', (e) => this.shapeMenuGate(e), { capture: true });
@@ -2681,6 +2864,14 @@ export class DrawingViewerComponent {
         }
         return;
       case 'styleOf':
+        if (this.styleOfPurpose.delete(message.seq)) {
+          // Taken as the current properties (§4.4): its own slot, apart from the style clipboard.
+          if (message.name !== null) {
+            this.currentStyle = { name: message.name, changes: message.changes };
+            this.log(`${this.lang.t('app.styleTaken')} ${message.name}`);
+          }
+          return;
+        }
         if (message.seq === this.copySeq && message.name !== null) {
           this.copiedStyle.set({ name: message.name, changes: message.changes });
           this.log(`${this.lang.t('app.styleCopied')} ${message.name}`);

@@ -2,6 +2,7 @@ import { ChangeDetectionStrategy, Component, computed, effect, ElementRef, injec
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import {
   formatBinding,
+  GESTURE_COMMANDS,
   gestureTargetOf,
   label,
   parseBinding,
@@ -29,17 +30,6 @@ import { VIEWER_COMMANDS } from '../../viewer/viewer-commands';
 
 /** The registry's groups, in the order the page lists them (PRD §4.7). */
 const GROUPS: readonly CommandGroup[] = ['draw', 'modify', 'survey', 'annotate', 'measure', 'view', 'edit'];
-
-/** The commands a double click can run (D28): the ones that take the shape under the pointer, or nothing. */
-const GESTURE_COMMANDS: ReadonlySet<string> = new Set([
-  'copyStyle',
-  'pasteStyle',
-  'takeCurrentProperties',
-  'applyCurrentProperties',
-  'styleDialog',
-  'toggleProperties',
-  'zoomExtents',
-]);
 
 const IDS: readonly string[] = VIEWER_COMMANDS.map((command) => command.id);
 const NAMES: ReadonlyMap<string, string> = new Map(VIEWER_COMMANDS.map((command) => [command.id, command.name]));

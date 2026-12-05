@@ -778,3 +778,33 @@ TDD: a red test first for every behaviour. By the owner's Mercator rule
     - The Pythagoras preset's palette moves to Mod+Shift+K, because Firefox reserves Ctrl+Shift+P.
   - M1 merged (`0f5a7b9ec`), and M5b merged (`8ce953bde`). The agents' worktrees start from master, not from this
     branch, so later briefs say to reset the worktree onto `feat/761-mercator-shortcuts` first.
+- 2026-12-05 (M3 and M4):
+  - **M3, the dispatcher:** one capture-phase `keydown` listener on the document (`editKey`, built on `keymap-dispatch.ts`)
+    turns the event into a stroke, matches it with the context of D15 (`typing`, `prompting` = a tool or a zoom window,
+    `modal` = a dialog or the palette), and runs `runCommand(id)`. `preventDefault` only for a match. The capture phase
+    lets it decide before the command line's and the dynamic input's steer of printable keys, which now skip a
+    `defaultPrevented` key.
+  - **Every §4.3 command exists**, all 8 drafting toggles included (`setAid` was already the status bar's state), so none
+    was dropped or renamed. `pan` carries the alias P in the registry. The toggles and the keys that change a mode run
+    quietly: no name on the strip, so a toggle does not open a hidden strip (D11).
+  - **Typed aliases** resolve through the keymap (`commandOfTyped`): an id, or an alias of the base, the preset or the user's
+    own. `CommandRegistry` and its duplicate check are untouched. A removed alias no longer works; an id always does.
+  - **The native clipboard events and Mod+C/X/V:** the dispatcher leaves the browser's own chord alone
+    (`isNativeClipboardKey`): no command and no `preventDefault`. The `copy`, `cut` and `paste` events then reach
+    ShapeClipboardService, which calls the same methods and also writes and checks the system clipboard's marker (§4.6,
+    D29). Running the command on the keydown as well would act twice, and its `preventDefault` would stop the event. A
+    rebound key raises no event, so the dispatcher runs the command itself.
+  - **Keys shown live (D22):** the group-selection, Select, Pan, command-line, zoom-extents, undo and redo tooltips, the shape
+    menu's Copy and Paste style, the drafting toggles and the palette (a new key column) read `label(binding, platform,
+    language)` from the keymap. "Keyboard shortcuts…" is a button of the editor's bar, a router navigation to
+    `/account/shortcuts?returnUrl=<url>` that keeps `?lang` and the fragment. A visitor reaches sign-in through the route's guard.
+  - **M4, gestures:** the `dblclick` listener asks `commandOfGesture` (the keymap's gestures, by the modifiers and by
+    shape or nothing, with the plain double click on nothing falling back to zoom extents). The selection before the click
+    sequence (taken on the first `mousedown`) is put back, and the pending hot grips are cleared (D27). The one list of
+    gesture-capable commands is `GESTURE_COMMANDS` in `keymap-presets.ts`, which the shortcuts page uses too.
+  - **Current properties are the page's, not the drawing's header:** `takeCurrentProperties` keeps the shape's style
+    (`styleOf`) in a slot of its own, apart from the style clipboard, and `applyCurrentProperties` writes it onto the
+    shape as one undo step. The `$CLAYER`, `$CECOLOR`… header is not set, so **new shapes do not take it yet** (D12a's
+    "so new shapes get it"): the properties panel with nothing selected is read-only today, and setting the header is its own change.
+  - E2E tests for the above are in `MercatorDraftingTests`; M1's gesture tests bind Ctrl and Ctrl+Shift double click through
+    the settings API, as D28 says, since §4.4 binds neither by default. They were not run here.

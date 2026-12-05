@@ -446,6 +446,161 @@
       "fr": "Droite de construction",
       "nl": "Constructielijn"
     },
+    "cmdPan": {
+      "en": "Pan",
+      "fr": "Déplacer la vue",
+      "nl": "Pannen"
+    },
+    "cmdSelect": {
+      "en": "Select",
+      "fr": "Sélectionner",
+      "nl": "Selecteren"
+    },
+    "cmdSelectAll": {
+      "en": "Select all",
+      "fr": "Tout sélectionner",
+      "nl": "Alles selecteren"
+    },
+    "cmdToggleGroups": {
+      "en": "Groups select whole",
+      "fr": "Sélection de groupes entiers",
+      "nl": "Groepen helemaal selecteren"
+    },
+    "cmdToggleProperties": {
+      "en": "Properties panel",
+      "fr": "Panneau des propriétés",
+      "nl": "Eigenschappenpaneel"
+    },
+    "cmdPalette": {
+      "en": "Command palette",
+      "fr": "Palette de commandes",
+      "nl": "Opdrachtenpalet"
+    },
+    "cmdCommandLine": {
+      "en": "Command line",
+      "fr": "Ligne de commande",
+      "nl": "Opdrachtregel"
+    },
+    "cmdStyleDialog": {
+      "en": "Style…",
+      "fr": "Style…",
+      "nl": "Stijl…"
+    },
+    "cmdCopyStyle": {
+      "en": "Copy style",
+      "fr": "Copier le style",
+      "nl": "Stijl kopiëren"
+    },
+    "cmdPasteStyle": {
+      "en": "Paste style",
+      "fr": "Coller le style",
+      "nl": "Stijl plakken"
+    },
+    "cmdTakeCurrentProperties": {
+      "en": "Take current properties",
+      "fr": "Prendre les propriétés courantes",
+      "nl": "Huidige eigenschappen overnemen"
+    },
+    "cmdApplyCurrentProperties": {
+      "en": "Apply current properties",
+      "fr": "Appliquer les propriétés courantes",
+      "nl": "Huidige eigenschappen toepassen"
+    },
+    "cmdClipboardCopy": {
+      "en": "Copy",
+      "fr": "Copier",
+      "nl": "Kopiëren"
+    },
+    "cmdClipboardCut": {
+      "en": "Cut",
+      "fr": "Couper",
+      "nl": "Knippen"
+    },
+    "cmdClipboardPaste": {
+      "en": "Paste",
+      "fr": "Coller",
+      "nl": "Plakken"
+    },
+    "cmdClipboardCopyBase": {
+      "en": "Copy with base point",
+      "fr": "Copier avec point de base",
+      "nl": "Kopiëren met basispunt"
+    },
+    "cmdPasteOriginal": {
+      "en": "Paste at original coordinates",
+      "fr": "Coller aux coordonnées d'origine",
+      "nl": "Plakken op de oorspronkelijke coördinaten"
+    },
+    "cmdPasteAtPoint": {
+      "en": "Paste at point",
+      "fr": "Coller au point",
+      "nl": "Plakken op punt"
+    },
+    "cmdDuplicate": {
+      "en": "Duplicate",
+      "fr": "Dupliquer",
+      "nl": "Dupliceren"
+    },
+    "cmdSaveNow": {
+      "en": "Save now",
+      "fr": "Enregistrer maintenant",
+      "nl": "Nu opslaan"
+    },
+    "cmdOpenLibrary": {
+      "en": "My drawings",
+      "fr": "Mes dessins",
+      "nl": "Mijn tekeningen"
+    },
+    "cmdRepeat": {
+      "en": "Repeat last command",
+      "fr": "Répéter la dernière commande",
+      "nl": "Laatste opdracht herhalen"
+    },
+    "cmdToggleOsnap": {
+      "en": "Object snap on/off",
+      "fr": "Accrochage aux objets",
+      "nl": "Objectvangst aan/uit"
+    },
+    "cmdToggleLink": {
+      "en": "Link on/off",
+      "fr": "Liaison",
+      "nl": "Koppeling aan/uit"
+    },
+    "cmdToggleGrid": {
+      "en": "Grid on/off",
+      "fr": "Grille",
+      "nl": "Raster aan/uit"
+    },
+    "cmdToggleOrtho": {
+      "en": "Ortho on/off",
+      "fr": "Ortho",
+      "nl": "Ortho aan/uit"
+    },
+    "cmdToggleSnap": {
+      "en": "Snap on/off",
+      "fr": "Résolution",
+      "nl": "Stap aan/uit"
+    },
+    "cmdTogglePolar": {
+      "en": "Polar on/off",
+      "fr": "Polaire",
+      "nl": "Polair aan/uit"
+    },
+    "cmdToggleOtrack": {
+      "en": "Object tracking on/off",
+      "fr": "Repérage",
+      "nl": "Objectopsporing aan/uit"
+    },
+    "cmdToggleDyn": {
+      "en": "Dynamic input on/off",
+      "fr": "Saisie dynamique",
+      "nl": "Dynamische invoer aan/uit"
+    },
+    "keyboardShortcuts": {
+      "en": "Keyboard shortcuts…",
+      "fr": "Raccourcis clavier…",
+      "nl": "Sneltoetsen…"
+    },
     "commandCancelled": {
       "en": "*Cancelled*",
       "fr": "*Annulé*",
@@ -2770,6 +2925,26 @@
       "en": "Planes without a border (no associative boundary): their Border is left as it is",
       "fr": "Surfaces sans bordure (pas de contour associatif) : leur bordure reste telle quelle",
       "nl": "Vlakken zonder rand (geen associatieve begrenzing): hun rand blijft zoals hij is"
+    },
+    "styleSelectOne": {
+      "en": "Select a shape first.",
+      "fr": "Sélectionnez d'abord une forme.",
+      "nl": "Selecteer eerst een vorm."
+    },
+    "styleTaken": {
+      "en": "Current properties taken from",
+      "fr": "Propriétés courantes prises de",
+      "nl": "Huidige eigenschappen overgenomen van"
+    },
+    "styleNoCurrent": {
+      "en": "No current properties taken yet.",
+      "fr": "Aucune propriété courante prise pour le moment.",
+      "nl": "Nog geen huidige eigenschappen overgenomen."
+    },
+    "promptPasteAt": {
+      "en": "Paste at point",
+      "fr": "Coller au point",
+      "nl": "Plakken op punt"
     },
     "styleNone": {
       "en": "The selection has no point, line or plane style.",

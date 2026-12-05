@@ -25,10 +25,11 @@
             <tr class="palette-row" [class.table-active]="i === selected()" (click)="choose(entry.id)" [attr.data-palette-command]="entry.id">
               <td>{{ entry.name }}</td>
               <td class="aliases">{{ entry.aliases.join(', ') }}</td>
+              <td class="aliases" data-palette-key>{{ entry.key }}</td>
             </tr>
           } @empty {
             <tr>
-              <td class="empty" colspan="2" data-palette-empty>{{ 'app.paletteEmpty' | t }}</td>
+              <td class="empty" colspan="3" data-palette-empty>{{ 'app.paletteEmpty' | t }}</td>
             </tr>
           }
         </tbody>

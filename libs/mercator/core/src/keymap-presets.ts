@@ -123,6 +123,17 @@ export const whenOf = (command: string): When => WHEN[command] ?? 'prompt';
 /** What a gesture acts on: the shape under the pointer, or nothing (D28). */
 export type GestureTarget = 'shape' | 'nothing';
 
+/** The commands a double click can run (D28): the ones that take the shape under the pointer, or nothing. The one list. */
+export const GESTURE_COMMANDS: ReadonlySet<string> = new Set([
+  'copyStyle',
+  'pasteStyle',
+  'takeCurrentProperties',
+  'applyCurrentProperties',
+  'styleDialog',
+  'toggleProperties',
+  'zoomExtents',
+]);
+
 const NOTHING_GESTURES: ReadonlySet<string> = new Set(['zoomExtents']);
 
 export const gestureTargetOf = (command: string): GestureTarget => (NOTHING_GESTURES.has(command) ? 'nothing' : 'shape');

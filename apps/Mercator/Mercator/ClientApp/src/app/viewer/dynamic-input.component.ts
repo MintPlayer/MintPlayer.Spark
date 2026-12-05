@@ -46,7 +46,7 @@ export class DynamicInputComponent {
     afterNextRender(() => {
       // Typing outside a field goes into the box, as the command line takes it otherwise.
       const steer = (e: KeyboardEvent): void => {
-        if (e.key.length !== 1 || e.ctrlKey || e.metaKey || e.altKey || typesItself(e.target)) return;
+        if (e.defaultPrevented || e.key.length !== 1 || e.ctrlKey || e.metaKey || e.altKey || typesItself(e.target)) return;
         this.first()?.nativeElement.focus();
       };
       document.addEventListener('keydown', steer);
