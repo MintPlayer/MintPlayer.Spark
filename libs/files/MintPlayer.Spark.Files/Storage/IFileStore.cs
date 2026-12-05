@@ -106,6 +106,12 @@ public interface ISessionFileStore : IFileStore
 
     /// <summary>Within a save: removes the entity's file, which the saved value no longer holds.</summary>
     Task DetachAsync(SparkFileTransfer transfer, CancellationToken cancellationToken);
+
+    /// <summary>Within the save of <paramref name="session"/>: writes <paramref name="content"/> as the entity's object (<see cref="ISparkEntityFiles"/>).</summary>
+    Task StoreInSaveAsync(Abstractions.Storage.ISparkSession session, string entityId, string fileId, Stream content, string? contentType, CancellationToken cancellationToken);
+
+    /// <summary>Within the save of <paramref name="session"/>: copies another entity's object to the entity (<see cref="ISparkEntityFiles"/>).</summary>
+    Task CopyInSaveAsync(Abstractions.Storage.ISparkSession session, string sourceEntityId, string sourceFileId, string entityId, string fileId, CancellationToken cancellationToken);
 }
 
 /// <summary>One file moving into or out of an entity during a save.</summary>

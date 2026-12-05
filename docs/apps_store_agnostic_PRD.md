@@ -806,10 +806,15 @@ They are in [`apps_store_agnostic_plan.md`](apps_store_agnostic_plan.md).
 
      A failure between leaves an object under the entity's prefix. The app's sweep reconciles it, as
      `ReapReportAttachmentsCronJob` already sweeps by build.
+
+     **Built in M1 as `ISparkEntityFiles`** (`StoreAsync`, `CopyAsync`). Deletes are not part of it: an app calls
+     `IFileStore.DeleteAsync` after its own commit, on every store. A delete before the commit could leave a committed
+     entity naming bytes that are gone, while a delete that never runs only leaves bytes for the sweep. So
+     `ISparkSession` needed no after-commit hook.
   2. **A size in the listing.** `SparkStoredObject` carries a key and a date. Mercator resumes an import by comparing
      the parts' sizes (`ImportReportService.cs:116`, `GetNames(...).ToDictionary(a => a.Name, a => a.Size)`). Every store
      knows the size: an attachment's `Size`, a file's length, an S3 or Azure listing. M1 adds `Length` to it, and to the
-     conformance suite.
+     conformance suite. **Built in M1.**
 - **What moves to the milestones:** A4's "done when" ran the pipeline on both stores. It needs both additions and the
   port, so it is M8's acceptance (M6 and M7 for their apps):
   - upload, parse and reap on RavenDB with the attachment store, and on PostgreSQL with the FileSystem store;

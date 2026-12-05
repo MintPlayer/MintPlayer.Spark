@@ -80,4 +80,28 @@ spark.AddUploadSessions(sessions => sessions.AddHandler<DrawingUploadHandler>())
   batches of about 8 MB, three at once, retries a failed or throttled batch, and reports the acknowledged bytes. An
   `AbortSignal` aborts the session on the server. `SparkProgress` and `<spark-progress>` show a long task's phases.
 
+## An entity's own objects, written by the server
+
+Bytes your server produces or receives, which belong to an entity but are not a file attribute: a CI report on its build,
+a drawing's records, a PDF it renders. They are not sniffed, scanned or served. Write them with `ISparkEntityFiles`, in
+the save that stores the entity, on any store:
+
+```csharp
+var buildId = build.Id.Value;
+await session.StoreAsync(build, buildId);
+await entityFiles.StoreAsync(session, buildId, "s-1a2b-0-coverage.xml", report, "application/xml", ct);
+await session.SaveChangesAsync(ct);
+
+await using var bytes = await fileStore.OpenReadAsync(fileStore.EntityKey(buildId, "s-1a2b-0-coverage.xml"), ct);
+await foreach (var item in fileStore.ListAsync(fileStore.EntityPrefix(buildId), ct)) { /* item.Key, item.Length */ }
+```
+
+- **RavenDB** writes the attachment in the save's batch: it appears when the entity commits, and a failed commit leaves
+  nothing. The stream must be seekable and stay open until the commit.
+- **Any other store** writes at once, before the commit. A failed commit leaves the object under the entity's prefix, so
+  sweep it: list the prefix and delete what the entity no longer names.
+- **Deleting:** call `IFileStore.DeleteAsync` after your commit. `CopyAsync` copies another entity's object within the
+  save; on RavenDB a copy shares the stored bytes.
+- A file id is ASCII letters, digits, `_`, `.` and `-`, at most 128, starting with a letter or digit.
+
 The full guide is `docs/guide-file-attributes.md` in the repository; upload sessions are its section 11.

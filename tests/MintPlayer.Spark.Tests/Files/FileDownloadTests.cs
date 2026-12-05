@@ -312,5 +312,7 @@ public class FileDownloadTests : FilesTestHost
         public Task EraseAsync(string entityId, string fileId, CancellationToken cancellationToken) => inner.EraseAsync(entityId, fileId, cancellationToken);
         public Task AttachAsync(SparkFileTransfer transfer, CancellationToken cancellationToken) => inner.AttachAsync(transfer, cancellationToken);
         public Task DetachAsync(SparkFileTransfer transfer, CancellationToken cancellationToken) => inner.DetachAsync(transfer, cancellationToken);
+        public Task StoreInSaveAsync(Abstractions.Storage.ISparkSession session, string entityId, string fileId, Stream content, string? contentType, CancellationToken cancellationToken) => inner.StoreInSaveAsync(session, entityId, fileId, content, contentType, cancellationToken);
+        public Task CopyInSaveAsync(Abstractions.Storage.ISparkSession session, string sourceEntityId, string sourceFileId, string entityId, string fileId, CancellationToken cancellationToken) => inner.CopyInSaveAsync(session, sourceEntityId, sourceFileId, entityId, fileId, cancellationToken);
     }
 }

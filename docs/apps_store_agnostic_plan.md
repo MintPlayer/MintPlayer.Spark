@@ -34,8 +34,10 @@ neutral replacement for each RavenDB construct (§2.2), eleven framework gaps (�
   - `6d9d13fdb`: A9.
   - `e4eabeebc`: A4.
   - `55de7cf28`: A5.
-  - The M1 commit for the new-view wait, right after it.
-- **Next:** the rest of M1 (§4): Files' two additions, then the porting guide. Then M2–M9.
+  - `6201f4393`: M1, the wait for a new view's build.
+  - `f09e2c4b5`: M1, `Length` in Files' listing.
+  - The M1 commit for `ISparkEntityFiles`, right after it.
+- **Next:** the rest of M1 (§4): the porting guide. Then M2–M9.
 - **Recording a spike:** an entry in PRD §9 with its evidence, the row's status in §2, and a line in §5.
 - **Running the conformance suites locally, one class at a time** (CI runs the sweep):
   - `SparkStoreConformanceTests` runs on RavenDB and InMemory in `MintPlayer.Spark.Tests`. Set `RAVENDB_LICENSE` to
@@ -117,8 +119,11 @@ of the milestone.
     each view whose name the database did not hold before is non-stale. If the bound runs out, it logs and goes on.
     Two tests, red first; the relational guide says so.
   - **Files' two additions (A4, PRD D13):**
-    - a public service that writes and deletes an entity's object within a save: deferred into the batch on RavenDB,
-      and before or after the commit on any other store;
+    - a public service that writes an entity's object within a save. **Done:** `ISparkEntityFiles` (`StoreAsync`,
+      `CopyAsync`) defers into the batch on RavenDB (`ISessionFileStore.StoreInSaveAsync`/`CopyInSaveAsync`) and
+      writes at once on any other store. Deletes are not in it: an app deletes after its own commit, on every store,
+      since a delete before the commit could leave a committed entity naming bytes that are gone. So no after-commit
+      hook on `ISparkSession` was needed;
     - `Length` on `SparkStoredObject`, in every store and in the conformance suite. **Done:** RavenDB reads the
       attachment's `Size`, FileSystem the file's length, Azure `ContentLength`, S3 `Size`. Red first on RavenDB and
       FileSystem (0 for 3 and 70,000 bytes). Azure and S3 run on CI only, since they need Azurite and MinIO.
@@ -232,6 +237,11 @@ of the milestone.
   - `SparkJsonFixtures` seeds RavenDB's fixture files into any store, proved on all four.
   - Found on the way: PostgreSQL reads a `DateTimeOffset` back at offset 0 (relational D5).
   - Changed against the plan: the JSON proof is a framework class, not HR (D10), and the E2E part goes to M2b.
+- **2026-12-05: M1, a write within a save.** `ISparkEntityFiles` in Files: `StoreAsync` and `CopyAsync` take the
+  save's `ISparkSession`. RavenDB joins the batch, so a new entity's document gets its attachment in the same commit,
+  and a failed commit leaves none. Any other store writes at once, and the app's sweep reconciles. Deletes stay with
+  the app, after its commit. Four tests, red first except the failed-commit guard, which passed against the empty stub
+  as it must. Files' README documents it.
 - **2026-12-05: M1, a size in Files' listing.** `SparkStoredObject.Length`, reported by all four stores. Its tests:
   `A_listing_reports_each_objects_length` in the conformance suite, and a new
   `RavenAttachmentFileStoreListingTests`, since the suite covers only the object stores and RavenDB's listing had no
