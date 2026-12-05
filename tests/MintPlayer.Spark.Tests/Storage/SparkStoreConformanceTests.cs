@@ -506,6 +506,49 @@ public abstract class SparkStoreConformanceTests : IAsyncLifetime
         ReferenceEquals(fromQuery, loaded).Should().BeTrue();
     }
 
+    /// <summary>
+    /// #756 A1: the async operators the apps call (first, any, single), on every store. Each one runs through the
+    /// session's own execution, so a provider's rewrites apply: ids, views, joins. An empty result and a projection
+    /// are covered, and so is the refusal of a second match by Single.
+    /// </summary>
+    [SkippableFact]
+    public async Task The_async_operators_answer_first_any_and_single()
+    {
+        var alpha = Sample("ConfOps/alpha");
+        alpha.Name = "Alpha";
+        alpha.Count = 1;
+        var beta = Sample("ConfOps/beta");
+        beta.Name = "Beta";
+        beta.Count = 2;
+        await StoreAsync(alpha, beta);
+
+        using var session = Store.OpenSession();
+        IQueryable<ConfDoc> Docs() => Settled(session.Query<ConfDoc>());
+
+        (await session.FirstOrDefaultAsync(Docs().OrderBy(d => d.Name)))!.Name.Should().Be("Alpha");
+        (await session.FirstOrDefaultAsync(Docs().Where(d => d.Name == "None"))).Should().BeNull();
+        (await session.FirstOrDefaultAsync(Docs().OrderByDescending(d => d.Count).Select(d => d.Name))).Should().Be("Beta");
+        (await session.FirstOrDefaultAsync(Docs().Where(d => d.Name == "None").Select(d => d.Count))).Should().Be(0);
+        (await session.FirstAsync(Docs().Where(d => d.Name == "Beta"))).Count.Should().Be(2);
+        Func<Task> noFirst = () => session.FirstAsync(Docs().Where(d => d.Name == "None"));
+        await noFirst.Should().ThrowAsync<InvalidOperationException>();
+
+        (await session.AnyAsync(Docs().Where(d => d.Name == "Alpha"))).Should().BeTrue();
+        (await session.AnyAsync(Docs().Where(d => d.Name == "None"))).Should().BeFalse();
+
+        (await session.SingleAsync(Docs().Where(d => d.Count == 2))).Name.Should().Be("Beta");
+        (await session.SingleAsync(Docs().Where(d => d.Name == "Alpha").Select(d => d.Count))).Should().Be(1);
+        Func<Task> two = () => session.SingleAsync(Docs());
+        await two.Should().ThrowAsync<InvalidOperationException>();
+        Func<Task> none = () => session.SingleAsync(Docs().Where(d => d.Name == "None"));
+        await none.Should().ThrowAsync<InvalidOperationException>();
+
+        (await session.SingleOrDefaultAsync(Docs().Where(d => d.Name == "None"))).Should().BeNull();
+        (await session.SingleOrDefaultAsync(Docs().Where(d => d.Name == "Beta")))!.Count.Should().Be(2);
+        Func<Task> twoOrNone = () => session.SingleOrDefaultAsync(Docs());
+        await twoOrNone.Should().ThrowAsync<InvalidOperationException>();
+    }
+
     [SkippableFact]
     public async Task An_expiry_is_kept_by_later_writes_until_cleared()
     {

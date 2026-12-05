@@ -363,3 +363,24 @@ They are in [`apps_store_agnostic_plan.md`](apps_store_agnostic_plan.md).
   (`apps/MailRelay`, `apps/SparkSchemas`).
 - A full-text dialect for SQL (#536 S10 stays `LIKE`-first), MariaDB (#536 O6).
 - `[IdTemplate]` (G10): the hand-written id builders stay unless a spike shows they block a store.
+
+## 9. Spike results
+
+### A1. Async LINQ operators (G1), 2026-12-05: closed
+
+- **What the apps call:** `FirstOrDefaultAsync` 13 times, `AnyAsync` 9, `SingleAsync` 2, `SingleOrDefaultAsync` 1, in
+  21 files (CodeCoverage 15, SeoTester 3, QnA 2, Mercator 1). None calls `SumAsync`, `MinAsync`, `MaxAsync` or
+  `ToArrayAsync`, so the spike leaves them out. Only `AnyAsync` takes a predicate (5 calls); a `Where` replaces it.
+- **The shapes compared:**
+  1. Five more members on `ISparkSession`, implemented by each of the three providers. That is fifteen methods, and each
+     would repeat its provider's rewrites: RavenDB's id rewriting and view projection, the relational join rewriting
+     and hydration, and the request budget.
+  2. **Chosen:** extensions on `ISparkSession`, composed once over `ToListAsync` and `CountAsync`
+     (`SparkSessionQueryExtensions` in Abstractions). A first reads `Take(1)`, a single reads `Take(2)`, and an any
+     counts `Take(1)`. Every rewrite applies, a call is still one round trip, and the names never clash with RavenDB's or
+     EF Core's own `IQueryable` extensions, because these extend the session.
+- **Evidence:** `SparkStoreConformanceTests.The_async_operators_answer_first_any_and_single` covers a match, an empty
+  result, a projection to a string and to an int, and Single's refusal of none and of two. It did not compile before
+  the extensions (red), and passes on RavenDB, InMemory, SQL Server (LocalDB) and PostgreSQL (embedded 18).
+- **The port:** `query.FirstOrDefaultAsync(ct)` becomes `session.FirstOrDefaultAsync(query, ct)`, and
+  `query.AnyAsync(x => …)` becomes `session.AnyAsync(query.Where(x => …))`.
