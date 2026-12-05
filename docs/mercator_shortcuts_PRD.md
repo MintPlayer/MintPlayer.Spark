@@ -567,9 +567,14 @@ gets only a marker.
 **D32 — What is not copied in this version:**
 - images and underlays (their definitions live outside the records);
 - group membership (pasted shapes are in no group);
-- an insert whose block the target lacks by name.
+- an insert whose block the target lacks by name;
+- a dimension whose dimension style or anonymous block the target lacks. Without them its reference would be lost
+  rather than mapped (M5a's `remapHeadReferences` reports it as `unmapped`). No command creates a dimension style or a
+  block yet.
 
-The strip says "n of m shapes copied", and names what was left out.
+The strip says "n of m shapes copied", and names what was left out. A layer copied into another drawing
+(`layerCopyCommand`, M5a) keeps its colour, linetype, lineweight and on/off state. It arrives thawed and unlocked, so the
+pasted shapes can be seen and edited.
 
 **D33 — Links among the pasted shapes are kept; the rest are dropped.** This is a pure function `relinkCopies` in
 `libs/mercator/snap/src/nodes.ts`, over the `MERCATOR` xdata (`nodes.ts:73-105`):
