@@ -483,8 +483,10 @@ The style clipboard stays, reached through the shape menu and the keys: Pythagor
 | zoomExtents | — (alias ZE) | | **`-`** (bare, Vul venster) |
 
 **Aliases:**
-- The base keeps today's AutoCAD aliases.
-- The AutoCAD preset adds P (pan) and the AutoCAD names COPYCLIP, CUTCLIP, PASTECLIP, PASTEORIG and COPYBASE.
+- The base keeps today's AutoCAD aliases, from the registry.
+- The new `pan` command carries alias P in the registry, so both presets have it. No command uses P (M2's report).
+- The AutoCAD preset adds the AutoCAD names COPYCLIP, CUTCLIP, PASTECLIP, PASTEORIG and COPYBASE.
+- **The stored form writes digits as `Digit1`.** The table's `Mod+1` is shorthand for `Mod+Digit1`.
 - The Pythagoras preset adds none, because Pythagoras has no typed aliases.
 
 **Left out on purpose:**
@@ -600,6 +602,13 @@ pasted shapes can be seen and edited.
 
 ### 4.7 The settings page
 
+- **`KeymapService`** (`ClientApp/src/app/keymap/`) is shared by the page (M7) and the editor (M3):
+  - it loads the settings (GET `/api/mercator/settings` for a signed-in user; the default preset for a visitor, and again
+    after a sign-in or sign-out);
+  - it resolves the `Keymap` for the platform it detects, with M2's `resolve`;
+  - it saves (PUT), and announces the save on `BroadcastChannel('mercator-keymap')`, so every open editor reloads.
+- **The command catalogue:** `VIEWER_COMMANDS` moves to its own module, `viewer/viewer-commands.ts`, so the page can
+  list the commands without loading the viewer.
 - **Route `account/shortcuts`**, mounted by a Mercator `SparkAuthRoutesFeature` beside `withAccount()` (F7), with a
   link on the account overview. A visitor is sent to sign in (D25).
 - **The content, from top to bottom:**
