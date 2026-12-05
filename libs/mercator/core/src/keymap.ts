@@ -292,6 +292,12 @@ function forPlatform(parsed: ParsedBinding & { ok: true }, platform: Platform): 
   return parsed.value;
 }
 
+/** An entry's value as it is on a platform (D7). */
+function platformValue(entry: Pick<Entry, 'kind' | 'value'>, platform: Platform): string {
+  const parsed = parseBinding(entry.kind, entry.value);
+  return parsed.ok ? forPlatform(parsed, platform) : entry.value;
+}
+
 /**
  * Why a binding cannot be recorded on a platform, or null (D19). The grammar's refusals come first. A Mac's ⌘H is judged
  * as ⌘⇧H, which is what it will be.
@@ -358,8 +364,10 @@ export function resolve(input: ResolveInput): Keymap {
     }
     const removed = entryOf(change);
     if (removed === null) continue;
-    const triple = tripleOf(removed);
-    entries = entries.filter((other) => tripleOf(other) !== triple);
+    // Compared as the platform shows them: on a Mac the page shows a preset's Mod+H as ⌘⇧H, so its removal reads Mod+Shift+H.
+    const shown = (entry: Entry): string => tripleOf({ ...entry, value: platformValue(entry, platform) });
+    const triple = shown(removed);
+    entries = entries.filter((other) => tripleOf(other) !== tripleOf(removed) && shown(other) !== triple);
   }
 
   const mapped: Entry[] = [];

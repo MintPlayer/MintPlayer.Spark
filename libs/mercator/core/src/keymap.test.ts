@@ -321,6 +321,11 @@ describe('the Mac mapping (D7)', () => {
   it('is not applied on Windows', () => {
     expect(resolve({ commands: [], preset: 'pythagoras', platform: 'windows' }).of('pan').keys).toEqual(['Mod+H']);
   });
+
+  it('a removal made on a Mac, of the ⌘⇧H it showed, removes the preset key it stands for', () => {
+    const changes = [{ op: 'remove', kind: 'key', command: 'pan', value: 'Mod+Shift+H' }] as const;
+    expect(resolve({ commands: [], preset: 'pythagoras', changes, platform: 'mac' }).of('pan').keys).toEqual([]);
+  });
 });
 
 describe('match (D9, D15)', () => {
