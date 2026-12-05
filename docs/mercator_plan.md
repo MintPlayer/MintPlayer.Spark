@@ -1436,7 +1436,21 @@ on master: #730 (Stage 0), then #732 (Stage 1); a later stage joins it on top (P
     - messages lost while the command strip was hidden.
   - **Take current properties** sets a per-user current style that new shapes take. The drawing's header is untouched
     (D35, the owner).
+- **2026-12-05, PR #765 (#760): Lasso select, with Select, Lasso and Pan in the Navigate window.** The design, the
+  decisions (D1–D22), the spikes and the log are in `docs/mercator_lasso_select_PRD.md`; this PRD's §5.37 and §5.53
+  point there.
+  - **Navigate's first row** is Select, Lasso, Pan, the groups toggle and the touch Add and Remove. The palette shows
+    modes pressed, and the toolbar's pointer block is gone. A phone opens with Navigate in front.
+  - **The icons:** Pan is Lucide's hand and Lasso Lucide's lasso (`lucide-static`, ISC). Move keeps `arrows-move`.
+  - **The lasso:**
+    - a mouse drags a freehand loop; a finger taps a polygon, closed by ✓ or a tap on its first vertex;
+    - window or crossing by direction;
+    - inside by the nonzero rule, exact per primitive;
+    - a command's "Select objects" takes a lasso when Lasso is armed.
+  - On the densest surveys a lasso, like the rectangle, takes 60–300 ms; the owner accepts it, as Pythagoras behaves
+    the same.
 - **NEXT:**
+  - #760's S3: the owner checks the lasso's ✓ and ✕ on a real phone.
   - #751 is complete: §5.53, §5.54 and §5.55 are built, and #753's last spikes in its scope (S6, S7) are done. Left:
     the phone tray's check above. Then #752 (custom styles), and creating a plane's border (#753 D10, its own issue),
     which S7 says three planes in four lack.
