@@ -4,9 +4,10 @@
   <button
     type="button"
     class="tool"
+    [class.touch-only]="tool.touchOnly === true"
     [title]="title"
     [attr.aria-label]="title"
-    [attr.aria-pressed]="state()?.active === tool.id ? 'true' : 'false'"
+    [attr.aria-pressed]="pressed(tool) ? 'true' : 'false'"
     [disabled]="!enabled(tool)"
     (click)="chosen.emit(tool.id)"
     [attr.data-tool]="tool.id"

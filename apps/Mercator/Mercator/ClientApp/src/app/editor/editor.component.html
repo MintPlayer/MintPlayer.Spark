@@ -76,7 +76,7 @@
         [tools]="toolsOf(pane)"
         [state]="viewer()?.toolState()"
         [row]="orientation === 'horizontal' && !floating"
-        (chosen)="viewer()?.runCommand($event)"
+        (chosen)="viewer()?.runTool($event)"
         [attr.data-tool-window]="pane"
       />
     }

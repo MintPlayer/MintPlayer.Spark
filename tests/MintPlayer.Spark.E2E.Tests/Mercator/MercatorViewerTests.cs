@@ -52,6 +52,13 @@ public class MercatorViewerTests : MercatorBrowserTest
         Math.Abs(canvas.Width - main.Width).Should().BeLessThanOrEqualTo(1, "the canvas is as wide as the shell's main area");
         if (name == "phone") Math.Abs(canvas.Width - device.Width).Should().BeLessThanOrEqualTo(1, "a phone's menu is a drawer");
 
+        // A tablet and a phone open with Navigate in front of the tabs below the drawing (lasso PRD D9), and not Draw.
+        if (name != "desktop")
+        {
+            await Pw.Expect(page.Locator("[data-tool-window='navigate']")).ToBeVisibleAsync();
+            await Pw.Expect(page.Locator("[data-tool-window='draw']")).ToBeHiddenAsync();
+        }
+
         // The Measure window's distance tool (§5.53): a tab of the window it shares with Navigate on a desktop, and of the
         // windows docked below the drawing on a tablet and a phone. The toolbar no longer repeats it.
         await page.Locator(".dock-tab[data-pane='measure']").ClickAsync();

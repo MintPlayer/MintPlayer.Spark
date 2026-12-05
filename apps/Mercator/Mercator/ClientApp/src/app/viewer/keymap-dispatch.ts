@@ -22,12 +22,12 @@ export function commandOfKey(keymap: Keymap, event: KeyEventLike, state: Dispatc
 }
 
 /**
- * The pointer's tool after Pan's key (D4): Pan toggles with Select, and does nothing while a command runs (null), because
- * a left drag already pans then (§5.53).
+ * The pointer's tool after Pan's key (D4): Pan toggles with the tool it came from (`back`, Select or Lasso), and does
+ * nothing while a command runs (null), because a left drag already pans then (§5.53).
  */
-export function panToggled(current: 'select' | 'pan', commandRunning: boolean): 'select' | 'pan' | null {
+export function panToggled(current: 'select' | 'lasso' | 'pan', commandRunning: boolean, back: 'select' | 'lasso' = 'select'): 'select' | 'lasso' | 'pan' | null {
   if (commandRunning) return null;
-  return current === 'pan' ? 'select' : 'pan';
+  return current === 'pan' ? back : 'pan';
 }
 
 /** What a double click is, as a stroke: the platform's primary modifier is Mod (⌘ on a Mac, D6). */

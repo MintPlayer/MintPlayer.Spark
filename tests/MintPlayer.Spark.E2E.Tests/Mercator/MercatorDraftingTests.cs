@@ -239,9 +239,10 @@ public class MercatorDraftingTests : MercatorBrowserTest
         await WaitForViewerAsync(second);
         await Pw.Expect(second.Locator("[data-viewer-lease='elsewhere']")).ToBeVisibleAsync(new() { Timeout = Timeout });
         await Pw.Expect(second.Locator("[data-tool-window='draw'] [data-tool='line']")).ToBeDisabledAsync();
-        // A tab that only looks pans (§5.53): Select is off.
-        await Pw.Expect(second.Locator("[data-viewer-pointer='select']")).ToBeDisabledAsync();
-        await Pw.Expect(second.Locator("[data-viewer-pointer='pan']")).ToHaveAttributeAsync("aria-pressed", "true");
+        // A tab that only looks pans (§5.53, lasso PRD D10): Select and Lasso are off, in the Navigate window.
+        await Pw.Expect(second.Locator("[data-tool-window='navigate'] [data-tool='select']")).ToBeDisabledAsync();
+        await Pw.Expect(second.Locator("[data-tool-window='navigate'] [data-tool='lasso']")).ToBeDisabledAsync();
+        await Pw.Expect(second.Locator("[data-tool-window='navigate'] [data-tool='pan']")).ToHaveAttributeAsync("aria-pressed", "true");
         await WaitForPixelsAsync(second, EmptyStrip(screen, 152008, 168016, 168020), lit => lit > 0, "the saved line is in the drawing");
 
         // "Edit here" asks the holder, which hands it over.
@@ -817,6 +818,14 @@ public class MercatorDraftingTests : MercatorBrowserTest
             (box.X + box.Width).Should().BeLessThanOrEqualTo(canvas.X + canvas.Width, "and inside it");
         }
 
+        // Navigate's first row (docs/mercator_lasso_select_PRD.md D13): Select, Lasso, Pan and the groups toggle, then zoom;
+        // the touch-only Add and Remove are hidden by a mouse's pointer. Select is armed, so it is pressed.
+        var firstRow = await navigate.Locator("[data-tool]").EvaluateAllAsync<string[]>(
+            "(els) => els.filter((e) => e.offsetParent !== null).slice(0, 6).map((e) => e.getAttribute('data-tool'))");
+        firstRow.Should().Equal("select", "lasso", "pan", "toggleGroups", "zoomIn", "zoomOut");
+        await Pw.Expect(navigate.Locator("[data-tool='select']")).ToHaveAttributeAsync("aria-pressed", "true");
+        await Pw.Expect(navigate.Locator("[data-tool='toggleGroups']")).ToHaveAttributeAsync("aria-pressed", "true");
+
         // Each window is as large as its palette (§5.52): no palette scrolls, and none lost a column.
         foreach (var window in new[] { navigate, draw, modify })
         {
@@ -1176,8 +1185,8 @@ public class MercatorDraftingTests : MercatorBrowserTest
     public async Task Ctrl_H_switches_to_Pan_and_again_back_to_Select_and_does_nothing_while_a_command_runs()
     {
         var (page, canvas, _) = await OpenLineDrawingAsync("pan-key");
-        var select = page.Locator("[data-viewer-pointer='select']");
-        var pan = page.Locator("[data-viewer-pointer='pan']");
+        var select = page.Locator("[data-tool-window='navigate'] [data-tool='select']");
+        var pan = page.Locator("[data-tool-window='navigate'] [data-tool='pan']");
         await Pw.Expect(select).ToHaveAttributeAsync("aria-pressed", "true");
 
         // Pythagoras' Ctrl+H (D3); a second press goes back (D4).

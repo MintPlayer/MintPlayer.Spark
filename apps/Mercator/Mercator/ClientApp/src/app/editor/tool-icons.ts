@@ -2,8 +2,11 @@ import arrowsFullscreen from 'bootstrap-icons/icons/arrows-fullscreen.svg';
 import arrowsMove from 'bootstrap-icons/icons/arrows-move.svg';
 import boundingBox from 'bootstrap-icons/icons/bounding-box.svg';
 import bullseye from 'bootstrap-icons/icons/bullseye.svg';
+import collection from 'bootstrap-icons/icons/collection.svg';
 import copy from 'bootstrap-icons/icons/copy.svg';
 import crosshair from 'bootstrap-icons/icons/crosshair.svg';
+import cursor from 'bootstrap-icons/icons/cursor.svg';
+import dashSquare from 'bootstrap-icons/icons/dash-square.svg';
 import eraser from 'bootstrap-icons/icons/eraser.svg';
 import eye from 'bootstrap-icons/icons/eye.svg';
 import eyeSlash from 'bootstrap-icons/icons/eye-slash.svg';
@@ -11,10 +14,13 @@ import funnel from 'bootstrap-icons/icons/funnel.svg';
 import layerForward from 'bootstrap-icons/icons/layer-forward.svg';
 import layers from 'bootstrap-icons/icons/layers.svg';
 import paintBucket from 'bootstrap-icons/icons/paint-bucket.svg';
+import plusSquare from 'bootstrap-icons/icons/plus-square.svg';
 import rulers from 'bootstrap-icons/icons/rulers.svg';
 import sliders from 'bootstrap-icons/icons/sliders.svg';
 import zoomIn from 'bootstrap-icons/icons/zoom-in.svg';
 import zoomOut from 'bootstrap-icons/icons/zoom-out.svg';
+import lucideHand from 'lucide-static/icons/hand.svg';
+import lucideLasso from 'lucide-static/icons/lasso.svg';
 
 /*
  * The tool windows' icons (§5.50), one per command, by its id. The drawing tools' are our own, in the manner of a
@@ -129,6 +135,27 @@ const ORGANISE_ICONS: Readonly<Record<string, string>> = {
   checkNodes: icon(path('M2 12L6 8L10 11') + `<circle cx="6" cy="8" r="1.8" fill="${ACCENT}" stroke="none"/>` + ref('M9.5 4.5L11.5 6.5L14.5 2.5')),
 };
 
+/**
+ * A Lucide icon at the house's weight (docs/mercator_lasso_select_PRD.md S2, D8): 16 px instead of 24, and a stroke of 1.8
+ * on its 24 px grid, which renders 1.2 px wide, as ours do. Its `class` goes, so nothing styles it from outside.
+ */
+const lucide = (svg: string): string =>
+  svg
+    .replace('width="24"', 'width="16"')
+    .replace('height="24"', 'height="16"')
+    .replace('stroke-width="2"', 'stroke-width="1.8"')
+    .replace(/\sclass="[^"]*"/, '');
+
+/** The pointer's tools and the selecting modes (D1, D2, D21): Pan is the hand, Select keeps Bootstrap's cursor. */
+const POINTER_ICONS: Readonly<Record<string, string>> = {
+  select: cursor,
+  lasso: lucide(lucideLasso),
+  pan: lucide(lucideHand),
+  toggleGroups: collection,
+  selectAdd: plusSquare,
+  selectRemove: dashSquare,
+};
+
 /** Navigating and showing (the page's own view commands, and Hide and Isolate). */
 const NAVIGATE_ICONS: Readonly<Record<string, string>> = {
   zoomIn,
@@ -155,6 +182,7 @@ export const TOOL_ICONS: Readonly<Record<string, string>> = {
   ...DRAW_ICONS,
   ...MODIFY_ICONS,
   ...ORGANISE_ICONS,
+  ...POINTER_ICONS,
   ...NAVIGATE_ICONS,
   ...MEASURE_ICONS,
 };

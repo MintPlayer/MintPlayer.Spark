@@ -136,6 +136,7 @@ import { SnapshotsDialogComponent } from './snapshots-dialog.component';
 import { StyleDialogComponent, type StyleDialogData } from './style-dialog.component';
 import { Router } from '@angular/router';
 import { KeymapService } from '../keymap/keymap.service';
+import type { PointerTool, ToolState } from '../editor/tool-modes';
 import { commandOfGesture, commandOfKey, commandOfTyped, isNativeClipboardKey, panToggled } from './keymap-dispatch';
 import { AID_COMMANDS, keyOf, VIEWER_COMMANDS, type ViewerCommand } from './viewer-commands';
 import type { EditHistoryState, GripPoint, OpenedLayout, ViewBatchStats, ViewOpenStats, ViewRequest, ViewResponse } from './view.protocol';
@@ -498,7 +499,9 @@ export class DrawingViewerComponent {
   /** Whether a pick of a group's member selects the whole group (Ctrl+Shift+A, PICKSTYLE 1, §5.41). */
   readonly groupSelection = signal(true);
   /** The pointer's tool the user chose (§5.53): Select or Pan, armed while no other tool runs. */
-  private readonly pointerTool = signal<'select' | 'pan'>('select');
+  private readonly pointerTool = signal<PointerTool>('select');
+  /** The tool Pan's key goes back to (lasso PRD D12): Select or Lasso, whichever was armed before Pan. */
+  private pointerBeforePan: 'select' | 'lasso' = 'select';
   /** The touch toggles (§5.53): a tap and a rectangle add, or take out, as Shift and the Remove toggle; null: they replace. */
   protected readonly touchSelect = signal<'add' | 'remove' | null>(null);
   /** The toolbar's menus scroll past the viewport's height (§5.53). */
@@ -586,21 +589,29 @@ export class DrawingViewerComponent {
   readonly toolState = computed(() => {
     const kind = this.measureKind();
     const measuring = kind === null ? null : `measure${kind.charAt(0).toUpperCase()}${kind.slice(1)}`;
+    const editing = this.editable() && this.editSession.lease() === 'editing';
+    const active = this.drafting() ?? measuring ?? (this.windowArmed() ? 'zoomWindow' : null);
     return {
       ready: this.state() === 'ready',
-      editing: this.editable() && this.editSession.lease() === 'editing',
-      active: this.drafting() ?? measuring ?? (this.windowArmed() ? 'zoomWindow' : null),
-    };
+      editing,
+      active,
+      // The pressed modes, apart from `active` (lasso PRD D12, F3): the armed pointer tool is derived here, from the same
+      // inputs as `pointerArmed`, which reads it back.
+      pointer: active !== null ? null : editing ? this.pointerTool() : 'pan',
+      groups: this.groupSelection(),
+      touchSelect: this.touchSelect(),
+    } satisfies ToolState;
   });
   /**
    * The pointer's tool that is armed (§5.53): none while another tool runs; Pan in a tab that only looks, or when the
-   * user chose it; Select otherwise.
+   * user chose it; otherwise the chosen Select or Lasso (lasso PRD D10).
    */
-  protected readonly pointerArmed = computed<'select' | 'pan' | null>(() => {
-    const state = this.toolState();
-    if (state.active !== null) return null;
-    return state.editing && this.pointerTool() === 'select' ? 'select' : 'pan';
-  });
+  protected readonly pointerArmed = computed<PointerTool | null>(() => this.toolState().pointer);
+  /** Whether a pick or a press selects: Select or Lasso is armed. A Lasso click picks as Select's does (lasso PRD D3). */
+  private selectingArmed(): boolean {
+    const armed = this.pointerArmed();
+    return armed === 'select' || armed === 'lasso';
+  }
   /** Whether the page holds the snaps of every cell the last frame drew as vectors: what a click selects from (§5.37). */
   protected readonly snapsReady = signal(false);
   /** The command line (§5.34): its prompt, translated with its options, and its lines. */
@@ -1130,12 +1141,27 @@ export class DrawingViewerComponent {
     return cells;
   }
 
-  /** The top bar's Select and Pan (§5.53): a tool that runs ends, and the pointer's tool is armed. */
-  protected choosePointer(tool: 'select' | 'pan'): void {
+  /** The Navigate window's Select, Lasso and Pan (§5.53): a tool that runs ends, and the pointer's tool is armed. */
+  protected choosePointer(tool: PointerTool): void {
     this.cancelWindow?.();
     if (this.tool !== undefined) this.endMeasure();
+    const current = this.pointerTool();
+    if (tool === 'pan' && current !== 'pan') this.pointerBeforePan = current;
     this.pointerTool.set(tool);
     this.scheduleMeasure();
+  }
+
+  /**
+   * A palette's click (lasso PRD D12): Select, Lasso and Pan arm their tool, and a pressed one stays pressed; the key's
+   * Pan toggles back (`runCommand`), a click never does. Any other tool runs as its command.
+   */
+  runTool(id: string): void {
+    if (id === 'select' || id === 'lasso' || id === 'pan') {
+      if (!this.toolState().editing && id !== 'pan') return;
+      this.choosePointer(id);
+      return;
+    }
+    this.runCommand(id);
   }
 
   /** The touch toggles (§5.53): Add or Remove on, or off again; one at a time. */
@@ -1152,7 +1178,8 @@ export class DrawingViewerComponent {
     if (point.touch === true) return 'pan';
     const tool = this.tool;
     if (tool instanceof CommandSession) return tool.request?.kind === 'select' && tool.request.single !== true ? 'window' : 'pan';
-    if (tool !== undefined || this.pointerArmed() !== 'select') return 'pan';
+    // Until the lasso's drag exists, a Lasso-armed press behaves as Select's (docs/mercator_lasso_select_PRD.md §6 M3).
+    if (tool !== undefined || !this.selectingArmed()) return 'pan';
     const renderer = this.renderer;
     const onGrip = renderer !== undefined && this.gripAt(point.css, renderer.getView(), this.canvas().nativeElement) !== null;
     return onGrip || this.nodeAt(point.css) !== null ? 'grab' : 'window';
@@ -1173,7 +1200,8 @@ export class DrawingViewerComponent {
       if (tool instanceof CommandSession) {
         const mode = selectionModeOf(to, this.touchSelect(), 'add');
         tool.drag(from.world, to.world, context, mode === 'replace' ? 'add' : mode);
-      } else if (this.pointerArmed() === 'select') {
+      } else if (this.selectingArmed()) {
+        // Lasso is armed too: its window is Select's until M3 (lasso PRD §6).
         this.selection.drag(from.world, to.world, context, selectionModeOf(to, this.touchSelect()));
       }
     }
@@ -1410,7 +1438,7 @@ export class DrawingViewerComponent {
    * finger is, through the `contextmenu` the menu listens for. True when it opened; otherwise the finger aims (§5.29).
    */
   private shapeMenuHeld(css: readonly [number, number]): boolean {
-    if (!this.shapeMenuWanted() || this.pointerArmed() !== 'select') return false;
+    if (!this.shapeMenuWanted() || !this.selectingArmed()) return false;
     const canvas = this.canvas().nativeElement;
     const rect = canvas.getBoundingClientRect();
     const clientX = rect.left + css[0];
@@ -1712,12 +1740,19 @@ export class DrawingViewerComponent {
     switch (command.id) {
       // D4: the key toggles Select and Pan, and never cancels a command.
       case 'pan': {
-        const next = panToggled(this.pointerTool(), this.tool !== undefined);
+        const next = panToggled(this.pointerTool(), this.tool !== undefined, this.pointerBeforePan);
         if (next !== null) this.choosePointer(next);
         return;
       }
       case 'select':
         this.choosePointer('select');
+        return;
+      case 'lasso':
+        this.choosePointer('lasso');
+        return;
+      case 'selectAdd':
+      case 'selectRemove':
+        this.toggleTouchSelect(command.id === 'selectAdd' ? 'add' : 'remove');
         return;
       case 'selectAll':
         if (this.tool === undefined && !this.windowArmed()) this.selectAll();
@@ -2168,7 +2203,7 @@ export class DrawingViewerComponent {
       const mode = selectionModeOf(keys, this.touchSelect(), 'add');
       tool.pick(world, this.measureContext(), { shift, alt: keys.alt === true, touch, select: mode === 'replace' ? 'add' : mode });
     } else if (tool !== undefined) tool.pick(world, this.measureContext());
-    else if (this.pointerArmed() === 'select' && !(keys.ctrl !== true && this.gripClick(shift))) {
+    else if (this.selectingArmed() && !(keys.ctrl !== true && this.gripClick(shift))) {
       this.selection.click(world, this.measureContext(), selectionModeOf(keys, this.touchSelect()), touch);
     }
     this.updateMeasure();

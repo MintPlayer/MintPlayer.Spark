@@ -61,7 +61,7 @@ const APP_ICONS: Record<string, string> = {
   'pencil': pencil,
   'arrow-counterclockwise': arrowCounterclockwise,
   'arrow-clockwise': arrowClockwise,
-  // The modify tools (§5.37): the Modify menu; and the Pan tool (§5.53).
+  // The modify tools (§5.37): the Modify menu. Pan's icon is Lucide's hand, in the tool icons (lasso PRD D21).
   'arrows-move': arrowsMove,
   // The select tool (§5.53), and its touch toggles that add to the selection and take out of it.
   'cursor': cursor,
