@@ -11,7 +11,8 @@ Status (2026-12-05): **designed; nothing built.**
 - **The investigation:** three read-only passes at master `6a49f632e` (the library as built, the neutral building
   blocks, and the decisions, tests and deployment that constrain the redesign), plus checks against the local RavenDB
   7.2.6 and SQL Server 2022 servers (§2.4).
-- **The decisions:** the owner set D1–D4, and grilling round 1 (plan §3) settled the rest of §3 the same day.
+- **The decisions:** the owner set D1–D4, and grilling round 1 (plan §3) settled the rest of §3 the same day. A
+  follow-up on mixed stores and stale echoes added D16–D19.
 - **Next:** the spikes R1–R10 (plan §2) test the decisions before they are built.
 
 ## 1. Goal
@@ -237,7 +238,8 @@ They exist on RavenDB today, independent of this issue. Each gets a red test fir
     `/spark/sync/apply` and reads the per-action results (fixes F-A).
   - **A permanent refusal** (rights, validation, an unknown reference) fails the action for good. The owner re-sends
     its authoritative row, which reverts the consumer's copy (fixes F-G), and the editing user (`InitiatorId`) gets a
-    notification.
+    notification. The re-send always goes through the consumer's HTTP apply endpoint (D9), **also on an ETL pair**: a
+    refusal changes nothing on the owner, so ETL would never fire.
   - **A transient refusal** retries. Telling the two apart, per reason, is spike R6.
   - **UI:** the copy shows a *pending* badge while a write-back for it is unprocessed, read from the open coalesced
     message for its key, and *refused* with the owner's reason after a permanent refusal.
@@ -265,6 +267,45 @@ They exist on RavenDB today, independent of this issue. Each gets a red test fir
   - mixed pairs: an ETL owner with a SQL consumer, a SQL owner with a RavenDB consumer.
 
   CI's jobs take the new classes through the existing groups (CLAUDE.md, at most 20 jobs).
+
+### Decided in the follow-up on mixed stores and stale echoes (owner, 2026-12-05)
+
+The owner asked two things:
+- whether a RavenDB module without ETL and a SQL Server module replicate both ways as reliably as two modules on the
+  same store;
+- that a test proves an edit synced back with a delay (5 s) never brings the old values back to either side (10 s
+  later).
+
+- **D16. A mixed pair runs the same path as any pair without ETL.** Both directions travel over HTTP as JSON deltas,
+  Messaging runs inside each module's own store, and the registry is any store: two store types never talk to each
+  other. Only a pair of RavenDB modules with ETL differs. What mixing puts at risk is **value fidelity**. A copy whose
+  store can't hold the owner's value exactly makes reconciliation's digests differ forever, so it repairs the row on
+  every tick and never converges. Hence:
+  - **The copy's key kind follows its owner's.** Guid ids (`people/<32 hex>`) are the same on every store. A RavenDB
+    owner with `[IdKind(Integer)]` produces `people/1-a`, with its node tag, which a SQL integer key can't hold. The
+    analyzer of D10 checks the copy against the owner's projection, the key included.
+  - **The copy's columns must hold every value the owner can produce:**
+    - a `DateTime`, which reads back as UTC on SQL (SPARK066);
+    - a decimal's scale;
+    - a string's length;
+    - null against absent.
+
+    Spike R11 measures each, in both directions.
+- **D17. Pending wins on the consumer (HTTP pairs).** The consumer doesn't apply an incoming push to attributes that
+  have an unacknowledged write-back; the open coalesced message (D7) names them. Reconciliation skips rows with a
+  pending write-back. This closes two holes:
+  - an echo of an earlier write-back reverting a newer local edit;
+  - reconciliation "repairing" an edit that hasn't reached the owner yet.
+- **D18. A write-back carries base values, to filter, not to lock.** Each attribute carries the value it replaced, and
+  the owner drops the attributes whose new value equals their base: the consumer didn't change them. A write-back from
+  a raw write, which falls back to the full projection (D6), therefore can't put stale values on the owner. Otherwise
+  the last write wins, as the owner accepted for concurrent write-backs (D12). The base never turns a concurrent edit
+  into a refusal.
+- **D19. On an ETL pair, a brief revert is accepted** (Q10). ETL replaces whole documents from the owner's server, so it
+  can't respect D17. In the normal flow nothing shows: the owner applies the write-back within seconds, and ETL then
+  replaces the copy with the same values. Only an owner edit to the same row during the pending window reverts the
+  consumer's edit briefly, until the write-back lands. That is accepted; restricting ETL to read-only copies was
+  rejected (§4).
 
 ## 4. Rejected
 
@@ -297,6 +338,12 @@ They exist on RavenDB today, independent of this issue. Each gets a red test fir
   for. It writes rows behind EF (around `Version` and the change stamp), and it needs the consumer's database
   credentials on the owner.
 - **`ISparkChangeFeed` as the trigger.** It is not durable.
+- **ETL only for copies the consumer can't edit (Q10, option C).** It would have made D17's guarantee hold on ETL pairs
+  too. The owner accepts ETL's brief revert instead (D19): in the normal flow it changes nothing.
+- **Re-applying pending values after an ETL overwrite (Q10, option B).** It only shrinks the window, through a watcher
+  that isn't durable.
+- **Base values as a lock (first-writer-wins).** It would refuse a concurrent edit, where the owner accepted that the
+  last write wins (D18).
 
 ## 5. Risks
 
@@ -315,6 +362,9 @@ They exist on RavenDB today, independent of this issue. Each gets a red test fir
 6. **The registry in a mixed deployment (D11).** Every module needs the registry's provider package, and a registry
    schema change needs a migration that every module agrees on.
 7. **CI budget.** The two-host matrix joins existing jobs; no new matrix entry.
+8. **A reconciliation that never converges (D16).** A copy whose store can't hold an owner's value exactly is
+   "repaired" on every tick. Beyond the analyzer, reconciliation should report a row it repaired on several
+   consecutive ticks as a fidelity error, rather than repairing it forever.
 
 ## 6. Questions
 
@@ -330,12 +380,16 @@ Every question of the first draft is answered (plan §3, round 1):
 | O6 | Where peers and certificates live | The self-registering registry, made store-neutral (D11) |
 | O7 | Detecting ETL | The flag, a fallback and a health check, with hysteresis (D13) |
 | O8 | History on a replica write | It follows from D9 and D10: no consumer stamps; revisions follow the copy collection's opt-in |
+| Q10 | ETL on a copy the consumer can edit | Allowed; a brief revert during a concurrent owner edit is accepted (D19) |
+| — | Mixed stores (RavenDB without ETL ↔ SQL Server) | The same path as any pair without ETL; fidelity rules (D16) |
+| — | Old values coming back after a delayed write-back | Pending wins (D17), base values filter (D18), and acceptance test A1 (plan §4) |
 
 The parameters left to the spikes are:
 - the set-based threshold (R3);
 - the canonical digest (R4);
 - permanent against transient refusals (R6);
-- the hysteresis (R7).
+- the hysteresis (R7);
+- the fidelity rules between stores (R11).
 
 ## 7. Out of scope
 

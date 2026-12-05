@@ -5,8 +5,8 @@ findings, design and decisions are in [`replication_any_store_PRD.md`](replicati
 
 ## 1. Status (2026-12-05)
 
-**Designed; nothing built.** D1–D15 are decided (PRD §3): D1–D4 by the owner up front, and the rest in grilling
-round 1 (§3). Next come the spikes below, which run against:
+**Designed; nothing built.** D1–D19 are decided (PRD §3): D1–D4 by the owner up front, D5–D15 in grilling round 1,
+and D16–D19 in its follow-up (§3). Next come the spikes below, which run against:
 - the local RavenDB on `:8080` (Developer licence);
 - SQL Server 2022 on `localhost`;
 - the embedded RavenDB with the machine's ETL-less licence;
@@ -29,12 +29,13 @@ test. A spike's code lives under the branch's spike folder and does not ship.
 | **R8** | **The store-neutral registry** (D11): a second Spark store with its own provider and connection; the registry model (name, URL, certificate, store type, replicated entities with projections, the mode per pair); its migrations on SQL; first-use pinning kept; HR ↔ Fleet in both directions, each on a different store, sharing one registry. | HR and Fleet replicate both ways through a registry on PostgreSQL and on RavenDB. A wrong certificate and an unknown module are refused (the existing `ModuleCertificateValidator` tests ported). The InMemory warning fires outside `Development`. | D11 | open |
 | **R9** | **The class as projection** (D10): generate the ETL script from the consumer's members; the analyzer that refuses a member with no source property. | The generated scripts for `Car`, `Person` and `Company` produce the same documents as today's hand-written ones, compared document by document. The analyzer fires on an extra member. | D10 | open |
 | **R10** | **The two-host fixture** (D15): two Spark hosts in one test process, each on its own store, talking over the in-memory test server with module certificates, sharing one InMemory registry instance. | One HR ↔ Fleet round trip on each pair of the matrix; the per-class cost is measured. | D15 | open |
+| **R11** | **Fidelity between stores** (D16). A matrix of values round-tripped RavenDB → SQL Server and SQL Server → RavenDB (and PostgreSQL both ways): `DateTime` of each `Kind`, `DateTimeOffset`, decimals at several scales, long strings, enums and `[Flags]`, nested value objects and lists, null against absent, Guid, Integer and Natural ids, including RavenDB's `1-a`. Which values a copy's store can't hold exactly, and whether the analyzer can predict each one from the owner's projection. | Per value: equal after the round trip, or refused by the analyzer before the first sync. The digests agree on both sides for every accepted value. A row that would be repaired forever is reported as a fidelity error (PRD risk 8). | D16 | open |
 
 **Gates:**
 - R10 comes first, since every other spike needs two hosts.
 - R1, R3 and R9 are reading and measuring; they can run alongside it.
 - R2 gates R5, R6 and R7, since they all ride on coalescing.
-- R4 and R8 build on R10.
+- R4, R8 and R11 build on R10.
 - R7 needs R1, R2 and R4.
 
 ## 3. Grilling rounds
@@ -77,6 +78,32 @@ other store, SyncActions everywhere, no backward compatibility.
   hysteresis (D13).
 - **O8** (History on a replica write) was not asked; it follows from D9 and D10.
 
+### Round 1, follow-up: mixed stores and stale echoes (owner, 2026-12-05)
+
+- **The owner asked** whether a RavenDB module without ETL and a SQL Server module replicate both ways as reliably as
+  two modules on the same store.
+  - **Answer:** yes, by construction. It is the same path as any pair without ETL, and two store types never talk to
+    each other.
+  - **The risk is value fidelity:** ids (RavenDB's `1-a` against a SQL integer key), UTC `DateTime`s, decimal scale,
+    string length, null against absent. A value a copy can't hold makes reconciliation repair it forever. That became
+    D16 and spike R11.
+- **The owner asked for a test:** an edit on the consumer, synced back with a 5 s delay, must never bring the owner's
+  old values back to the consumer 10 s later, and the same in the other direction.
+  - Walking it through the design found four ways old values could come back:
+    1. an echo reverting a newer edit;
+    2. reconciliation during the pending window;
+    3. ETL replacing the whole document during the pending window;
+    4. a full-projection write-back overwriting the owner.
+  - 1 and 2 are closed by "pending wins" (D17), and 4 by base values that filter (D18). The test is acceptance test A1
+    (§4).
+- **Q10, ETL on a copy the consumer can edit → A, accept the brief revert.** "The owner module processes the
+  sync-action and updates its entity within seconds. Then the etl script kicks in again and updates the replicated
+  document, but that won't result in changes in normal situations" (D19).
+- **Filled in without a question, open to correction:**
+  - a refusal converges over the HTTP apply endpoint even on an ETL pair, because a refusal changes nothing on the
+    owner, so ETL would never fire (D12);
+  - base values filter and never lock, keeping last-writer-wins for concurrent write-backs (D18).
+
 ## 4. Milestones
 
 Each milestone keeps RavenDB with ETL green at every commit. Tests run once at the end of the milestone, on the
@@ -91,10 +118,13 @@ classes it touches.
   - `EtlScript` removed, the ETL script generated;
   - the deployment message and `/spark/etl/deploy` replaced by discovery through the registry.
 - **M4. Capture** (D6, R3): the Before/After diff in core, raw-session and set-based capture, expiry as data.
-- **M5. SyncActions on Messaging** (D12, R6): F-A, F-B and F-C green; a refusal converges and notifies; the pending and
-  refused badges in ng-spark.
-- **M6. The HTTP push** (D5, D9, R5): the consumer's apply endpoint, the `Replica` operation, deltas over coalesced
-  queues.
+- **M5. SyncActions on Messaging** (D12, D18, R6):
+  - F-A, F-B and F-C green;
+  - base values that filter;
+  - a refusal converges over HTTP, on ETL pairs too, and notifies;
+  - the pending and refused badges in ng-spark.
+- **M6. The HTTP push** (D5, D9, D17, R5): the consumer's apply endpoint, the `Replica` operation, deltas over
+  coalesced queues, and "pending wins".
 - **M7. Reconciliation** (D8, R4): the initial load, the schedule, on demand.
 - **M8. Choosing ETL or HTTP per pair, and switching** (D13, R1, R7): F-D and F-E green.
 - **M9. Packaging:**
@@ -103,10 +133,35 @@ classes it touches.
   - the guides (`guide-cross-module-sync.md`, `guide-replication-mtls.md`, `guide-relational-stores.md`) rewritten;
   - the old PRDs in `docs/prd/` marked superseded.
 - **M10. The matrix and the apps:**
-  - the two-host matrix of D15 in CI, joining existing jobs;
+  - the two-host matrix of D15 in CI, joining existing jobs, with the acceptance tests below on every pair;
   - HR and Fleet on the new configuration;
   - their route snapshots regenerated;
   - #756's G11 closed.
+
+### Acceptance tests
+
+They run on every pair of D15's matrix, including RavenDB without ETL ↔ SQL Server. Each checks continuously, not
+just at the end. Each also asserts the positive outcome, because a "never" check passes when nothing works at all (the
+#258 lesson).
+
+- **A1. No old values after a delayed write-back.** The consumer edits `Person.Email`; the write-back is delayed 5 s
+  by a handler on the HTTP client.
+  - **Asserted:** the owner's `Email` becomes the new value. For 15 s after the edit, a sample every 100 ms shows the
+    consumer's copy never holding the old value again.
+  - **On an ETL pair:** the same, without a concurrent owner edit (D19).
+- **A2. The same, in the other direction.** The owner edits `Person.Email` while a write-back from the consumer for
+  another attribute (`Phone`) is delayed 5 s.
+  - **Asserted:** the owner's new `Email` reaches the consumer and stays there. The delayed write-back changes only
+    `Phone` on the owner, never `Email` back to its old value (D18).
+- **A3. A raw write on the consumer.** A full-projection write-back carries a stale value for an attribute the owner
+  changed meanwhile.
+  - **Asserted:** the owner keeps its newer value, and the copy converges to it (D18).
+- **A4. A concurrent edit of the same attribute.** Owner and consumer both change `Email`.
+  - **Asserted:** both sides converge on the last write to reach the owner, with no flapping afterwards (D12, D17). On
+    an ETL pair a brief revert is allowed, but the end state is the same (D19).
+- **A5. A refusal on an ETL pair.** The owner refuses a write-back.
+  - **Asserted:** the consumer's copy reverts to the owner's row through the HTTP apply endpoint, within seconds, not
+    at the next reconciliation (D12).
 
 ## 5. Log
 
@@ -125,3 +180,6 @@ classes it touches.
   - History's server-side diff and `AttributeWriteShield` (Q3);
   - that all three copies match their scripts (Q7);
   - the registry's RavenDB coupling (Q8).
+- **2026-12-05: the follow-up on mixed stores and stale echoes** (§3). It added D16–D19, spike R11 and acceptance
+  tests A1–A5. Checked during it: the `Id<T>` representation (`collection/key`; Guid keys equal on every store; Integer
+  keys carry RavenDB's node tag, `1-a`, per `Id.cs:121`).
