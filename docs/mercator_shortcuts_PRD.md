@@ -1,7 +1,8 @@
 # PRD and plan: keyboard shortcuts per user, with AutoCAD and Pythagoras presets (#761)
 
 **Status (2026-12-05):** design grilled with the owner. Decisions D1–D12a are the owner's; D13–D34 are Claude's, taken
-from the evidence below and open to the owner's override. Six spikes (S1–S6) come next; no code yet. One pull request
+from the evidence below and open to the owner's override. The six spikes (S1–S6) are closed; the milestones are under
+way (§8, the log). One pull request
 for the whole of #761, the bug fixes B1–B3 included (branch `feat/761-mercator-shortcuts`).
 
 This file is both the PRD and the plan. It amends `docs/mercator_PRD.md` §5.53 (Pan), §5.54 (the style gestures, the
@@ -247,8 +248,12 @@ session scratchpad. Their conclusions are copied into this file, because the scr
     is Shift+`<` on Belgian AZERTY and Shift+`.` on US QWERTY, and the user records it as `>` either way.
   - **Named keys** (F1–F12, Delete, Insert, Home, End, PageUp, PageDown, arrows) match `e.key`.
   - **Modifiers** are stored as `Mod` (Ctrl on Windows and Linux, ⌘ on macOS), `Shift` and `Alt` (⌥ on a Mac).
-  - **AltGr is typing, never a shortcut.** On Windows AltGr arrives as `ctrlKey && altKey`, and Belgian AZERTY types
-    `@ # { } [ ] \ | ~ €` with it. `@` starts a relative coordinate.
+  - **AltGr is typing, never a shortcut.** Belgian AZERTY types `@ # { } [ ] \ | ~ €` with it, and `@` starts a
+    relative coordinate.
+    - **The test, in order:** first `getModifierState('AltGraph')`. Firefox sets it and clears `ctrlKey` and `altKey`;
+      Chrome sets all three. Failing that, on Windows only, `ctrlKey && altKey` with a printable non-letter `key`. Sources
+      are in S3.
+  - **Alt chords match `code`.** On a Mac, Option rewrites `key` to another character (S3).
 - **D15 — Contexts.** Each command declares when its key acts:
   - **In a text field**, only the palette and the properties toggle act, as today. Every other key belongs to the
     field: Ctrl+C copies text there, not shapes.
@@ -445,7 +450,7 @@ The style clipboard stays, reached through the shape menu and the keys: Pythagor
 
 | Command | Base (today's, AutoCAD-style) | AutoCAD preset | Pythagoras preset |
 |---|---|---|---|
-| palette | Mod+K | | **Mod+Shift+P** (Ctrl+K is Kleur; owner: good) |
+| palette | Mod+K | | **Mod+Shift+K** (Ctrl+K is Kleur; owner: good. Mod+Shift+P was the first choice, but Firefox reserves Ctrl+Shift+P, S1) |
 | toggleProperties | Mod+1 | | |
 | styleDialog | — | | **Mod+K** (Kleur; owner: good) |
 | selectAll | Mod+A | | |
@@ -623,7 +628,35 @@ The strip says "n of m shapes copied", and names what was left out.
 Each spike ends with its findings written into this file, with their evidence. **S4 is the owner's**: they offered to
 check Pythagoras' defaults.
 
-- **S1 — Which keys reach the page?** A dev-only lab page, `lab/keys` (dev-only by `mercator_PRD.md` D31), logs every
+- **S1, S3 and S6 — Closed 2026-12-05.** Every claim was checked against source code or official documentation. The full
+  findings, with URLs, were in the session scratchpad (`761-s1-s3-s6.md`). The engine's D19 lists:
+
+  | Platform | Never reaches a page: refused by the recorder, never in a preset |
+  |---|---|
+  | Windows, Linux (Chromium, Edge) | Ctrl+N, Ctrl+T, Ctrl+W, Ctrl+Shift+N, Ctrl+Shift+T, Ctrl+Shift+W, Ctrl+Tab, Ctrl+Shift+Tab, Ctrl+PageUp, Ctrl+PageDown, Alt+F4 |
+  | Windows, Linux (Firefox) | the above, plus Ctrl+Shift+P, Ctrl+Shift+Q (Windows), Ctrl+Q (Linux) |
+  | macOS (Chrome; Safari unverified) | ⌘N, ⌘T, ⌘W, ⌘Q, ⌘⇧N, ⌘⇧T, ⌘⇧W, ⌘⇧[, ⌘⇧], ⌘H, ⌘M, ⌘⇧Q, ⌘Tab, ⌘Space, ⌘\`, ⌘⇧3, ⌘⇧4, ⌘⇧5, ⌥⌘Esc; Firefox also ⌘⇧P |
+
+  - **Chromium:** `kReservedCommandIds` (`accelerator_table.cc`). An installed PWA reserves none.
+  - **Firefox:** `reserved="true"` in its key sets.
+  - **macOS:** Apple's "Mac keyboard shortcuts". ⌘H and ⌘M are app-menu items a page might be able to take; that was
+    inferred and not verified, so D7's ⌘⇧ form stays. ⌘⇧H and ⌘⇧M reach the page in Chrome.
+  - **Ctrl+1–9 and ⌘1–9 are not reserved** (`IDC_SELECT_TAB_*`), so Mod+1 (properties) and Mod+9 (command line) work.
+    Safari was not verified. If it takes ⌘1, the fallback is ⌘⇧1, avoiding ⌘⇧3/4/5, which are screenshots.
+  - **Every other preset key in §4.5 reaches a page** (Mod+D/R/L/F/K/E/J/G/B/U/S/O/P and their Shift forms). A key the
+    browser would act on (Mod+R reloads, Mod+D bookmarks) is `preventDefault`ed only when it is bound.
+  - **S3, layouts:** on Belgian AZERTY the digit key types `&` and with Shift `1`; its `code` is always `Digit1`. The
+    `<`/`>` key is the ISO key (`IntlBackslash`), and its character matches by D14. AltGr is as D14 now says.
+  - **S6, AutoCAD:**
+    - The 2025 key table is verified against Autodesk's page.
+    - Of the acad.pgp aliases, only C, E, LA and A are verified; Autodesk's full list answered 403. Mercator's base
+      aliases are already in use, and the AutoCAD preset adds AutoCAD command names (COPYCLIP, CUTCLIP, PASTECLIP,
+      PASTEORIG, COPYBASE) and P (PAN).
+    - **AutoCAD for Mac** puts Properties on ⌘5 (Ctrl+1 too) and the command line on ⌘3; ⌘1 there is Tool Sets. Mercator
+      keeps Mod+1 and Mod+9 on every platform (D6), and a Mac AutoCAD user can rebind them.
+  - **No Mac was available.** The macOS rows ship marked unverified (D6, D7).
+  - The original questions follow.
+- **S1 (original question) — Which keys reach the page?** A dev-only lab page, `lab/keys` (dev-only by `mercator_PRD.md` D31), logs every
   keydown with `key`, `code` and the modifiers, and whether `preventDefault` stopped the browser's action.
   - **Browsers:** Chrome, Edge and Firefox on Windows.
   - **macOS:** the owner has no Mac (2026-12-05). The macOS list, D7's ⌘⇧ keys included, ships from Apple's and the
@@ -725,3 +758,9 @@ TDD: a red test first for every behaviour. By the owner's Mercator rule
   - The owner agreed to Mod+K for the Style dialog. They chose Pythagoras' gestures as the default for both presets,
     because §5.54's were improvised. They have no Mac, so the macOS list is from documentation. S4 closed from the
     Pythagoras help.
+  - S2, S5, S1, S3 and S6 closed.
+    - The clipboard lives in the app (D29–D34).
+    - The settings page is a plain component (D26).
+    - The Pythagoras preset's palette moves to Mod+Shift+K, because Firefox reserves Ctrl+Shift+P.
+  - M1 merged (`0f5a7b9ec`), and M5b merged (`8ce953bde`). The agents' worktrees start from master, not from this
+    branch, so later briefs say to reset the worktree onto `feat/761-mercator-shortcuts` first.
