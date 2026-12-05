@@ -6,7 +6,9 @@ paths". Builds on the relational providers ([#536](https://github.com/MintPlayer
 [`typed_ids_PRD.md`](typed_ids_PRD.md)). The spikes, milestones and log are in
 [`apps_store_agnostic_plan.md`](apps_store_agnostic_plan.md).
 
-Status (2026-12-05): **investigation done, nothing built, every decision open (§7).** The findings come from four
+Status (2026-12-05): **investigation done, nothing built.** Grilling round 1 (owner, 2026-12-05, plan §3) decided O1
+and O4 and refined D8. The rest of §7 is answered later. Replication moved to its own issue,
+[#766](https://github.com/MintPlayer/MintPlayer.Spark/issues/766), which the owner picks up first. The findings come from four
 read-only passes at master `6579d6cfc`: one per group of apps, and one over `libs/` and `docs/` for the neutral
 replacements and the gaps. The headline counts were checked again by hand (§2.1). Counts are grep counts. Read them as
 sizes, not as exact numbers.
@@ -28,9 +30,11 @@ purpose. So all the apps except SqlDemo and DemoApp are still written against Ra
 4. **The app's tests run on the neutral harness** (`SparkTestDriver`, `SparkEndpointFactory<TContext>`), with the store
    chosen by `SPARK_TEST_DATABASE`. They are proven on at least one store besides RavenDB (O3).
 
-**Not the goal** (proposed, D2): moving a production database off RavenDB. CodeCoverage, SeoTester, MintPlayer and
-Mercator stay on their RavenDB databases. #756 makes their code portable and proves it in tests. Copying data between
-providers stays the developer's own one-shot migrator (relational PRD §11, D23 rule 11).
+**Not the goal** (D2, owner, 2026-12-05): moving a production database off RavenDB. CodeCoverage, SeoTester,
+MintPlayer and Mercator stay on their RavenDB databases. #756 makes their code portable and proves it in tests.
+**Production documents stay as they are wherever possible.** Where a port cannot avoid a change to stored documents, a
+RavenDB data migration (`ISparkMigration`) makes it. Copying data between providers stays the developer's own one-shot
+migrator (relational PRD §11, D23 rule 11).
 
 ## 2. Findings
 
@@ -80,7 +84,7 @@ The replacement column is what exists today. A **gap** has no neutral contract; 
 | raw RQL, `DocumentQuery`, `Operations`, `Maintenance` | none; the pattern for RavenDB-only work is D3(b) | CodeCoverage (4 RQL, `BulkOperation`, `ForgeQualifiedIdVerifier`), SeoTester (collection statistics → `ISparkStoreStatistics`) — **gap G6** |
 | `OptimisticConcurrencyMode`, `ConcurrencyException`, change vector | `session.OptimisticConcurrency`, `StoreAsync(expectedVersion)`, `SparkStoreConcurrencyException`, `GetVersion` | CodeCoverage (16), SeoTester, Mercator |
 | `BulkInsert` | `StoreAsync` + `SaveChangesAsync` in batches | HR tests, SeoTester tests |
-| Replication (ETL) | none, by design: RavenDB-only (SPARK060) | HR, Fleet |
+| Replication (ETL, SyncActions) | none yet; #766 makes it store-neutral (G11) | HR, Fleet |
 | hand-built hierarchical ids (`{siteId}/pages/{sha}`, `Commits/{repo}/{sha}/builds/…`) | `Id<T>` with a natural key; `[IdTemplate]` is designed but not built (`typed_ids_PRD.md`) | CodeCoverage (~59 builders), SeoTester (5), Mercator, MintPlayer (1) — G10 |
 
 ### 2.3 Gaps outside the apps
@@ -138,8 +142,23 @@ Ranked by how many apps each blocks. Each one is fixed in the framework, never w
   `RavenSparkTestDriver` (`template.json:16,29-31`).
 - **G10. Hierarchical ids.** `[IdTemplate]` is designed but not built. The hand-written id builders and their
   `Split('/')` parsers stay until it is.
-- **G11. RavenDB-only by design:** Replication (ETL), `Search.OpenSearch`, and Files' default attachment store. They stay
-  RavenDB-only and declare it (SPARK060). An agnostic app may use them only behind D3(a).
+- **G11. Replication is RavenDB-bound in both directions today** (`libs/replication`).
+  - Owner → consumer is RavenDB ETL (`EtlTaskManager`), driven by a JavaScript `EtlScript` on `[Replicated]`. ETL needs a
+    paid licence; Community fails the deploy with `LicenseLimitException`.
+  - Consumer → owner (write-back) is an HTTP `POST` to the owner's `/spark/sync/apply`. It is carried by RavenDB: a
+    `SparkSyncAction` document, a subscription worker on a RavenDB session, a RavenDB counter for its attempts
+    (`RetryNumerator`), and a shared `SparkModules` RavenDB database for discovery.
+  - `AddReplication` declares `SparkRequiresStore(Provider = RavenDb)` (SPARK060).
+
+  **Decided (owner, 2026-12-05): Replication becomes store-neutral in its own issue,
+  [#766](https://github.com/MintPlayer/MintPlayer.Spark/issues/766), picked up first.**
+  - On RavenDB, owner → consumer uses ETL when the licence has it, and an HTTP sync otherwise. Every other store uses
+    the same HTTP sync.
+  - Consumer → owner is SyncActions on every store.
+  - No backward compatibility.
+
+  `Search.OpenSearch` and Files' default attachment store stay RavenDB-only and declare it (SPARK060). An agnostic app
+  uses them only behind D3(a).
 
 ### 2.4 The hardest items per app
 
@@ -162,17 +181,21 @@ Ranked by how many apps each blocks. Each one is fixed in the framework, never w
   - `LegacyRedirects.cs:21` builds `Songs%2F{int}` with a capital letter, which the lowercase ids (#536 D7) may break;
   - search falls back to the RavenDB `Spark_Search` index when OpenSearch is down. On another store,
     `StoreSearchProvider` takes that place.
-- **HR and Fleet:** Replication (G11, O4). `AddSparkFull` picks RavenDB when `Store` is null. `Professions_Lookup` (G5).
+- **HR and Fleet:** Replication (G11: waits for #766). `AddSparkFull` picks RavenDB when `Store` is null.
+  `Professions_Lookup` (G5).
 - **QnA, SparkId, DemoApp:** G1 and G7 only.
 - **Template:** G9, plus the `SparkIndex` item template.
 
 ## 3. Design direction (proposed, awaiting the owner)
 
 - **D1. What "store-agnostic app" means:** the four rules in §1.
-- **D2. Production data stays on RavenDB.** #756 delivers portable code, proven by tests, not a database move (O1).
+- **D2. Production data stays on RavenDB, and its documents stay as they are** (owner, 2026-12-05, O1). #756 delivers
+  portable code, proven by tests, not a database move. Where a port cannot avoid a change to stored documents, a RavenDB
+  data migration (`ISparkMigration`) makes it, and the milestone says so. Index rebuilds are not document changes, but
+  are measured (D7).
 - **D3. RavenDB-only code is allowed only behind one of three explicit seams:**
-  - (a) a feature package that declares its store requirement and is refused elsewhere (SPARK060): Replication,
-    OpenSearch;
+  - (a) a feature package that declares its store requirement and is refused elsewhere (SPARK060): OpenSearch.
+    Replication leaves this list with #766;
   - (b) a data migration or one-shot command that takes `IDocumentStore?` and skips itself on another store, the
     pattern the libraries already use (G6);
   - (c) the registration line in `Program.cs`.
@@ -190,8 +213,9 @@ Ranked by how many apps each blocks. Each one is fixed in the framework, never w
 - **D7. Native index → view on production RavenDB** follows a measured procedure (spike A5): the name the view deploys
   under, the rebuild time on a copy of the production database, and the removal of the old native index in the same
   deploy (#716).
-- **D8. The template** offers PostgreSQL and SQL Server, writes a neutral tests project for every store, and its
-  `SparkIndex` item template emits a `SparkView`.
+- **D8. The template becomes store-agnostic** (owner, 2026-12-05). It gets a SQL Server choice in `template.json`;
+  PostgreSQL is proposed beside it. It writes a neutral tests project for every store, and its `SparkIndex` item
+  template emits a `SparkView`.
 - **D9. `MintPlayer.Migration` stays RavenDB-only.** It is a one-shot importer that writes the production RavenDB
   database. It drops and recreates the database through `Maintenance.Server`, bulk-inserts with explicit ids and writes
   compare-exchange values; its reconciler reads collection statistics and index errors. Its transform layer already has
@@ -211,14 +235,14 @@ Ranked by how many apps each blocks. Each one is fixed in the framework, never w
   - `Professions_Lookup` → a view with a `Contains`-searchable label (G5);
   - the JavaScript migration behind D3(b);
   - string references → `Id<T>?`;
-  - Replication behind D3(a) (O4);
+  - Replication on #766's store-neutral sync;
   - tests off `BulkInsert` and `WaitForIndexing`.
 - **Fleet:**
   - `IRavenQueryable` → `IQueryable`;
   - `.Include()` → `LoadAsync(ids, includePaths)`;
   - `WaitForIndexesAfterSaveChanges` → `WaitForConsistencyAsync`;
   - `AddSparkFull`'s `Store` set explicitly;
-  - Replication and Files as for HR (O4);
+  - Replication as for HR (#766); Files on a blob store off RavenDB;
   - tests.
 - **Template:** D8.
 - **MintPlayer:**
@@ -282,8 +306,8 @@ They are in [`apps_store_agnostic_plan.md`](apps_store_agnostic_plan.md).
 
 ## 7. Open questions for the owner
 
-- **O1. Code portability or a database move?** Recommendation: portability (D2). Every production app stays on
-  RavenDB, and #756 proves the code runs elsewhere in tests.
+- ~~**O1. Code portability or a database move?**~~ **Decided (owner, 2026-12-05): portability.** Production stays on
+  RavenDB, and its documents stay unchanged wherever possible, with a RavenDB data migration where not (D2).
 - **O2. The shape of the pull request.** The default is one pull request per task; only the owner splits one. Options:
   - (a) one pull request for all of #756;
   - (b) one for the framework gaps, the demos and the template, then one per production app;
@@ -296,13 +320,11 @@ They are in [`apps_store_agnostic_plan.md`](apps_store_agnostic_plan.md).
   - (c) InMemory only.
 
   Recommendation: (a), plus (b) for one demo (HR). (c) proves too little: InMemory has no translation step.
-- **O4. Replication in HR and Fleet.** Options:
-  - (a) keep it, registered only when the store is RavenDB, with the store read from configuration (spike A6);
-  - (b) drop replication from one of the two demos;
-  - (c) declare HR and Fleet RavenDB-only.
-
-  Recommendation: (a), if A6 shows SPARK060 can follow a store chosen at runtime; otherwise (c) for HR only, since it
-  is the replication demo.
+- ~~**O4. Replication in HR and Fleet.**~~ **Decided (owner, 2026-12-05): make Replication store-neutral**, in its own
+  issue [#766](https://github.com/MintPlayer/MintPlayer.Spark/issues/766), picked up first (G11). The alternatives
+  were rejected:
+  - registering it only on RavenDB, because HR on SQL would be half a demo;
+  - declaring HR and Fleet RavenDB-only, because the issue's own example would fall outside the goal.
 - **O5. CodeCoverage's report files.** Options:
   - (a) move them onto Files (G4), with a data migration that adopts the existing attachments;
   - (b) keep them as RavenDB attachments behind a small app-level interface with a blob implementation for other

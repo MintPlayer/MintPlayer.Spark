@@ -6,8 +6,12 @@ findings, design and open questions are in [`apps_store_agnostic_PRD.md`](apps_s
 ## 1. Status (2026-12-05)
 
 **Investigated; nothing built.** The PRD records the inventory of every app (§2.1), the neutral replacement for each
-RavenDB construct (§2.2) and eleven framework gaps (§2.3). Every decision is proposed and open (PRD §7, O1–O8). The
-spikes below wait for O1–O3, because those answers decide how far each spike has to go.
+RavenDB construct (§2.2) and eleven framework gaps (§2.3).
+
+- **Decided in grilling round 1 (§3):** O1 (portability; production documents unchanged where possible) and O4
+  (Replication becomes store-neutral in [#766](https://github.com/MintPlayer/MintPlayer.Spark/issues/766), which the
+  owner picks up first).
+- **Still open:** O2, O3 and O5–O8, which the owner answers later. The spikes below wait for O2 and O3.
 
 ## 2. Spikes
 
@@ -21,7 +25,7 @@ test.
 | **A3** | **Reading and deleting by id prefix.** A neutral `StreamStartingWithAsync<T>(prefix)`, and a replacement for CodeCoverage's sweeps across collections (`DeleteRepositoryDataRecipient.cs:162`, `DeletePullRequestBuildsRecipient.cs:60`): one `DeleteWhereAsync` per stored type found through `ISparkStoredTypes`, or a parent id stored on each child? Check the prefix escaping (`_`, `%`) on SQL, and Guid and integer keys, where `startAfter` throws (#536 M6d). | `DeleteRepositoryDataRecipient` deletes the same documents on RavenDB as it does today, and the same rows on PostgreSQL. SeoTester's `{siteId}/pages/{hash}` read runs on both. | G3 | open |
 | **A4** | **Attachments → Files.** Can Files adopt CodeCoverage's existing report attachments in place, giving them a `StoredFile` over today's attachment name on RavenDB, with no byte copy? What does the data migration write, and how long does it take on a copy of the production `Coverage` database (never production itself)? Then the same for Mercator's content and SeoTester's PDF. | `UploadIngestor` → `ParseSessionRecipient` → `ReapReportAttachmentsCronJob` runs on RavenDB with Files' attachment store and on PostgreSQL with the FileSystem store. A pre-migration document's reports still read after the migration. | G4 | open, decides O5 |
 | **A5** | **A native index becomes a view on production RavenDB.** Which name does a view deploy under (`X_View`, `X/View`)? Is the old native index removed in the same deploy? How long does the rebuild take on a copy of the `Coverage` and `MintPlayer` databases? What do queries see while it runs? #716 (a view next to a leftover native index broke messaging) is the failure to rule out. | A written deploy procedure. The rebuild is timed for `Likes_Count`, `Commits_ByRepository` and `ApiTokens_Overview`. A test fails when a native index and its view are both deployed. | G5 | open, decides O8 |
-| **A6** | **A RavenDB-only feature in an agnostic app.** HR and Fleet use Replication, and SPARK060 refuses it next to another store at compile time. Can the store come from configuration, with Replication registered only on RavenDB, and SPARK060 still catching a real mistake? Or does each store need its own registration branch? | HR starts on RavenDB with Replication and on PostgreSQL without it, from one `Program.cs`. SPARK060 still fires for an unconditional `AddReplication` next to `UsePostgreSql`. | G11 | open, decides O4 |
+| ~~A6~~ | ~~A RavenDB-only feature in an agnostic app (Replication gated by store).~~ | — | G11 | **dropped**: O4 decided to make Replication store-neutral instead, in #766 |
 | **A7** | **The neutral app test harness.** `SparkAppRouteHost` over `ISparkStore` instead of `IDocumentStore`; JSON fixture seeding over `ISparkSession`; a neutral wait for indexes; the E2E host's `SparkAppDescriptor.Store` used by an app besides SqlDemo. | DemoApp's and SparkId's route snapshots run on InMemory and PostgreSQL. One HR test class seeds from JSON on all four providers. | G7 | open |
 | **A8** | **The analyzer** (PRD D6). It reports a `Raven.*` type in an assembly that declares a `SparkContext`, outside the seams: the registration, a migration that takes `IDocumentStore?`, a type marked RavenDB-only. How many hits on master, and how many false positives? | Run against master: hits per app, which should match PRD §2.1. Zero false positives on SqlDemo and the libraries. | G8 | open |
 | **A9** | **CodeCoverage's `LegacyBranchCompatibility`.** It converts old documents from Raven's raw JSON (`BlittableJsonReaderObject`) as they load. How many documents still need it on a copy of the production database? Can a one-time data migration rewrite them, so the conversion can be deleted? | A count of the documents it still touches, then a migration that rewrites them, run on the copy. After it, the conversion has nothing left to convert. | — | open |
@@ -30,19 +34,30 @@ test.
 - A1, A2, A3 and A7 gate M1 (the framework).
 - A5 gates every milestone that turns a native index into a view.
 - A4 gates M6–M8 (attachments).
-- A6 gates M3.
+- #766 gates M3's Replication part.
 - A8 and A9 can run at any time.
 
 ## 3. Grilling rounds
 
-None yet. Round 1 is the owner's answers to PRD §7 (O1–O8).
+### Round 1: the owner (2026-12-05)
+
+- **Replication (O4) → store-neutral, in its own issue #766, picked up first.** The PRD had called Replication
+  RavenDB-only. The owner remembered an HTTP path to the owner module; the code shows that path is the write-back
+  (SyncActions to `/spark/sync/apply`), itself carried by RavenDB (PRD G11). The owner's rules for #766:
+  - on RavenDB, owner → consumer uses ETL by default when the licence has it, and an HTTP sync otherwise;
+  - on SQL Server and every other store, owner → consumer uses the same HTTP sync, whatever the store package;
+  - consumer → owner is always SyncActions;
+  - no backward compatibility.
+- **The template (D8):** it becomes store-agnostic and gets a SQL Server choice in `template.json`.
+- **Production documents (O1, D2):** they should stay as they are; where they cannot, a RavenDB data migration helps.
+- The rest of PRD §7 (O2, O3, O5–O8) is answered later.
 
 ## 4. Milestones
 
 Every milestone keeps RavenDB green at each commit. "Tests" means the classes the change touches, run once at the end
 of the milestone.
 
-- **M0. Owner decisions:** O1–O8 answered and recorded in the PRD as decisions. O2 decides how the milestones below map
+- **M0. Owner decisions:** O1 and O4 are decided (§3). O2, O3 and O5–O8 remain. O2 decides how the milestones below map
   onto pull requests.
 - **M1. Framework gaps** (PRD D4): A1, A2, A3 and A7 built in `libs/`, with a conformance test each on all four
   providers. The analyzer (A8) lands as a warning. The relational guide gets a section "Porting a RavenDB app", with
@@ -54,10 +69,10 @@ of the milestone.
   - `Professions_Lookup` becomes a view;
   - the JavaScript migration goes behind the seam;
   - string references become `Id<T>?`;
-  - Replication per O4/A6;
+  - Replication on #766's store-neutral sync (this part waits for #766);
   - Fleet's `IRavenQueryable`, `Include` and `Store` option;
   - the tests of both.
-- **M4. The template** (PRD D8): PostgreSQL and SQL Server choices, a neutral tests project for every store, and the
+- **M4. The template** (PRD D8): a SQL Server choice (owner) and a PostgreSQL one, a neutral tests project for every store, and the
   `SparkIndex` item template emitting a `SparkView`. The template's own tests generate and build each store choice.
 - **M5. MintPlayer** (production, S–M):
   - the session swap;
@@ -112,3 +127,6 @@ of the milestone.
   - the template's two store choices (G9);
   - the view support for `Concat` + `Reduce` (`RavenMultiMapViewIndex`). One pass had reported that multi-map views
     do not exist; they do.
+- **2026-12-05: grilling round 1** (§3). The Replication finding was checked against `libs/replication`. ETL is
+  inbound-only. The write-back's HTTP path runs on RavenDB documents, a RavenDB subscription and counter, and the
+  shared `SparkModules` database. Issue #766 was filed for the store-neutral Replication.
