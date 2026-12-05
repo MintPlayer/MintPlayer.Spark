@@ -1,6 +1,6 @@
 # PRD and plan: keyboard shortcuts per user, with AutoCAD and Pythagoras presets (#761)
 
-**Status (2026-12-05):** design grilled with the owner. Decisions D1–D12a are the owner's; D13–D28 are Claude's, taken
+**Status (2026-12-05):** design grilled with the owner. Decisions D1–D12a are the owner's; D13–D34 are Claude's, taken
 from the evidence below and open to the owner's override. Six spikes (S1–S6) come next; no code yet. One pull request
 for the whole of #761, the bug fixes B1–B3 included (branch `feat/761-mercator-shortcuts`).
 
@@ -293,7 +293,18 @@ session scratchpad. Their conclusions are copied into this file, because the scr
   - The editor's "Keyboard shortcuts…" menu item sends a visitor to sign in, with a return URL. A signed-in user goes
     to `account/shortcuts`, with a link back to the drawing.
   - The live keys show everywhere, so a visitor needs no settings page to learn them.
-- **D26 — The settings page is a Spark client object (#753), if S5 allows it.**
+- **D26 — Superseded by S5 (2026-12-05): the settings page is a plain Angular component on the keymap engine**, built
+  from ng-bootstrap components. It is mounted in Spark's account area with no ng-spark change. S5's evidence (§5, S5):
+  - **No search or grouping:** `spark-po-form`'s AsDetail table has neither. It edits rows in place
+    (`spark-po-form.component.html:164`, `track $index`), so an app cannot filter them from outside.
+  - **The row type is blocked:** an AsDetail of a JSON-only row type does not resolve. The client
+    (`spark-po-form.component.ts:661`) and the server (`SubQueryPruner.cs:119-165`, `GetEntityTypeByClrType`) both look
+    a row type up by its CLR type, and a virtual type has none. Making it work is a generic change on both sides, for a
+    page whose cells are almost all custom anyway.
+  - **Clashes:** a cell renderer sees only its own row, so it cannot show D18's clashes between rows.
+
+  The original proposal follows, for the record.
+- **D26 (original) — The settings page is a Spark client object (#753), if S5 allows it.**
   - It is a JSON-only virtual type `MercatorShortcuts`: a Preset lookup (`TransientLookupReference`) and an AsDetail
     list of rows (command, keys, aliases).
   - The keys cell has a custom renderer that records a key, registered with `provideAttributeRenderers`.
@@ -489,12 +500,93 @@ The style clipboard stays, reached through the shape menu and the keys: Pythagor
 - **The offset (D10)** applies only when the target drawing is the source. Repeated pastes step it on. The step resets
   when something new is copied.
 - **Cut** copies, then erases, as one undo step.
-- **Open points for S2:**
-  - the system clipboard (Chromium's `web ` custom formats; Firefox has none) or an in-app clipboard shared across tabs
-    (`BroadcastChannel` or `localStorage`);
-  - the size, since D33 sets no cap: what a 100 000-entity copy costs;
-  - a target drawing in another CRS: transform or refuse;
-  - whether a plain-text form, such as DXF, is worth offering to other programs.
+- **S2 settled the open points on 2026-12-05 (D29–D34).** The spike read code and documentation only; points marked
+  *inferred* were not run.
+
+**D29 — The clipboard lives in the app: IndexedDB, shared across tabs with a `BroadcastChannel`.** The system clipboard
+gets only a marker.
+- **Copy and cut** (from any key, the menu or the palette):
+  - The worker builds the payload and writes it to IndexedDB itself, under the key `current`, with its id, the source
+    drawing's key, the CRS, the count and the extents.
+  - The worker posts only that metadata to the page, so tens of MB never cross the worker boundary.
+  - The page announces `{ id, count }` on `BroadcastChannel('mercator-clipboard')`, so every tab can enable Paste.
+- **When the browser's own `copy` or `cut` event fired** (Ctrl/⌘+C or X, outside a text field), Mercator also writes a
+  marker to the system clipboard:
+  - `text/plain` "Mercator: n shapes";
+  - `application/x-mercator-ref` holding the id.
+- **Paste** reads IndexedDB.
+  - When the browser's own `paste` event fires, its marker must match. Otherwise the user copied something else since,
+    and the strip says "the clipboard holds something else" (D11).
+  - A rebound key or a menu raises no `paste` event, so it pastes from IndexedDB without that check.
+  - The dispatcher therefore does not `preventDefault` the native paste key, so that the event still fires.
+- **Why this design:**
+  - No permission prompt. `clipboard.read` prompts in Chromium and shows a popup in Firefox and Safari.
+  - No size ceiling.
+  - The same in Chrome, Firefox and Safari. Chromium's `web ` custom formats are Chromium-only.
+  - It works with a rebound key, which D2 requires.
+  - **The cost:** no pasting into another browser, profile or program, and no pasting from one. A plain-text DXF
+    form for other programs is left for later.
+- **Sources:** MDN on `Clipboard.read` and `ClipboardEvent.clipboardData`; Chrome's blog post "Web custom formats for
+  the Async Clipboard API"; caniuse `ClipboardItem.supports`.
+
+**D30 — Paste reuses COPY's write path in the worker** (`view.worker.ts:600-641`), not `draw`.
+- A `Draft` (`libs/mercator/cad/src/edits.ts:142`) carries only the nine plain drawing-tool shapes, with no layer,
+  style or xdata.
+- The path:
+  1. `builder.detached(records, handles)` with new handles from `view.seed`;
+  2. a translation through `transformEntity`;
+  3. `newEntitiesCommand`, then `placeNew`;
+  4. `withAppId`, plus the table additions;
+  5. `recorded`, then `applyEdit`.
+- All of it is one `Command`, so one undo step.
+- **New worker messages:**
+  - `copyShapes`, answered by `shapesCopied`;
+  - `cutShapes`, which copies and erases in one command;
+  - `pasteShapes`, answered by `edited` and `shapesPasted { handles, count, skipped }`.
+- **`duplicate`** does copy and paste in one message, and leaves the clipboard alone.
+- **The page decides the offset**, because it knows the zoom (D10): `pasteOffset(pixelSize)` in `libs/mercator/core`.
+- **Paste, cut and duplicate check the lease** (`editSession.editing`), as every writer does (DV:945, :965). Copy does
+  not need it.
+
+**D31 — Head references are mapped by name, and missing tables are created.**
+- A pasted record names its layer, linetype, text style, dimension style and block by handle (`{"$h": …}`), and a
+  handle means nothing in another drawing. Every head reference is therefore rewritten by name before decoding.
+  - *Inferred:* an unmapped reference decodes to a dangling stub, or silently to another layer.
+- **A name the target lacks is created from the source's record**, so the layer keeps its colour, linetype and
+  lineweight.
+  - `layerAddCommand` (`layer-add.ts:28`) copies layer 0 today, so it gets a variant that takes a record.
+  - Linetypes and text styles need new table-add commands, written alike.
+- **A name the target has is used as it is**, case-insensitively, as `layerNameRefusal` compares (`layer-add.ts:14`).
+- Within the same drawing the handles stay.
+
+**D32 — What is not copied in this version:**
+- images and underlays (their definitions live outside the records);
+- group membership (pasted shapes are in no group);
+- an insert whose block the target lacks by name.
+
+The strip says "n of m shapes copied", and names what was left out.
+
+**D33 — Links among the pasted shapes are kept; the rest are dropped.** This is a pure function `relinkCopies` in
+`libs/mercator/snap/src/nodes.ts`, over the `MERCATOR` xdata (`nodes.ts:73-105`):
+- **A junction (`J…`)** named by two or more pasted vertices is kept, under a new `J<handle>`. Kept under its old name,
+  it would join the copies to the originals in the same drawing.
+- **A junction named by one pasted vertex** is dropped.
+- **A survey point's node (`H…`)** is kept only if that point was pasted too, and then names its new handle.
+- **Stored node points** move with the offset.
+- **The `MERCATOR` APPID** is registered in the same command.
+- COPY today drops every link (`detachVertices`, VW:621). That remains its behaviour.
+
+**D34 — Size and CRS.**
+- **No cap,** as `mercator_PRD.md` D33 sets none.
+  - The estimate is 15–40 MB of payload for 100 000 entities. It is not measured: M5 measures it.
+  - A progress line shows while it works, and the page never blocks.
+  - **A large paste may exceed the server's 32 MiB operation batch**, so the save splits its batch. The single undo
+    step is unaffected.
+  - **Select All copies only what is drawn as vectors** (`SelectionSet.all`, `selection.ts:130`), and the message says
+    so.
+- **A paste into a drawing in another CRS is refused,** with both CRSs named. Transforming points
+  (`libs/mercator/core` `transformPoint`, proj4) does not keep arcs, text or hatches true. A drawing with no CRS
+  pastes with a warning.
 
 ### 4.7 The settings page
 
@@ -541,7 +633,9 @@ check Pythagoras' defaults.
     its key events go straight to the page and skip the browser's own shortcuts.
   - **The keys:** every Mod, Mod+Shift and Alt letter and digit, F1–F12, and the D7 ⌘⇧ keys.
   - **Output:** D19's reserved lists in the engine.
-- **S2 — The shape clipboard.**
+- **S2 — Closed 2026-12-05:** §4.6, D29–D34. The full findings were in the session scratchpad
+  (`761-s2-clipboard.md`); their conclusions are in §4.6. The original question follows.
+- **S2 (original question) — The shape clipboard.**
   - **Measure first:** the system clipboard against an in-app one shared across tabs, and the payload format and its
     size at 1, 1 000 and 100 000 entities.
   - **Then settle:** the CRS rule, layer and linetype creation, and whether to offer a plain-text form.
@@ -561,7 +655,18 @@ check Pythagoras' defaults.
   - **"Plak speciaal"** (`paste_spetial.htm`) scales, mirrors or fits a sketch on point numbers. It is out of scope.
   - **Dupliceer** has no help topic. Mercator's `duplicate` is defined by §4.3.
   - **The Venster menu:** the string scan found only Ctrl+I (Weergaveopties), which Mercator has no equivalent for.
-- **S5 — The settings page on a client object.**
+- **S5 — Closed 2026-12-05: a plain component** (D26, superseded).
+  - **The account area takes it as it is.** `SparkAuthRoutesFeature` is exported, so Mercator passes a literal
+    `{ paths: {}, children: [account/shortcuts], accountLinks: [...] }` to `sparkAuthRoutes(...)` beside `withAccount()`,
+    as `withConnectedAgents` does (`spark-auth-routes.ts:346`).
+  - **The overview** shows the merged `accountLinks`, so a separate app provider of `SPARK_ACCOUNT_OVERVIEW_LINKS`
+    would be shadowed. Use the feature's list.
+  - **The way back to the drawing** is `?returnUrl=`, checked by `sanitizeReturnUrl` (`auth/models/src/return-url.ts:15-30`).
+    `signInReturnUrl` drops the rest of the query, so a nested return URL is lost across a sign-in. The page then
+    falls back to `/`.
+  - The full findings were in the session scratchpad (`761-s5-settings-page.md`); their conclusions are above.
+  - The original question follows.
+- **S5 (original question) — The settings page on a client object.**
   - **The form:** can `spark-po-form` show about 150 AsDetail rows with a custom key-recording renderer, filter them,
     and stay responsive? Measure with the real command list.
   - **The account area:** can an app's `SparkAuthRoutesFeature` add `account/shortcuts` and its overview link without
@@ -584,10 +689,10 @@ TDD: a red test first for every behaviour. By the owner's Mercator rule
 | # | Milestone | Depends on | Red tests first |
 |---|---|---|---|
 | M0 | Spikes S1, S2, S3, S5, S6; S4 by the owner | — | — |
-| M1 | B1 + B3: Ctrl never makes a grip hot, the gesture clears its pending-hot grips, the strip flashes | — | E2E: Ctrl+double click pastes onto a POINT and onto a line's midpoint; the strip shows "Style copied from LINE" while it was hidden |
+| M1 | B1 + B3: Ctrl never makes a grip hot, the gesture clears its pending-hot grips, the strip flashes | — | E2E, each red on master (the owner asked for them, 2026-12-05): Ctrl+double click pastes onto a line's midpoint grip, onto its endpoint, and onto a survey POINT; Ctrl+Shift+double click copies from a POINT; Ctrl+click on a grip toggles the shape and heats nothing; the strip shows "Style copied from LINE" while it was hidden, then hides |
 | M2 | The keymap engine in `libs/mercator/core` (§4.1) | S1, S3 | Unit: D14 for each layout's events (B2's Ctrl+`&` on `Digit1`), AltGr, Mac mapping and D7, preset over base, diff, clashes, reserved keys, labels |
 | M3 | §4.3's commands, the dispatcher (§4.2), aliases from the keymap, every key shown live (D22) | M2 | Unit: the contexts of D15; E2E: Ctrl+H switches to Pan and does nothing during LINE; `-` zooms to extents when idle and types during a prompt |
-| M4 | The two presets as data (§4.5) and the gestures per preset (§4.4) | M2, S4, S6 | Unit: both presets resolve with no clash; E2E: the Pythagoras gestures |
+| M4 | The two presets as data (§4.5) and the gestures per preset (§4.4) | M2, S4, S6 | Unit: both presets resolve with no clash. E2E: M1's grip tests carried over to the new gestures. Shift+Ctrl+double click takes the style as current properties, and Shift+double click applies them, both on a grip, on a POINT and off grips. A user who rebinds Ctrl+double click to `pasteStyle` gets today's paste back. The selection ends as it was before the gesture (D28) |
 | M5 | The shape clipboard: copy, cut, paste, paste at original coordinates, paste at point, duplicate, copy with base point (§4.6) | S2, M3 | Worker unit tests: payload, layer creation, link dropping, offset steps; E2E: copy in one drawing, paste in another at the same coordinates, paste in the same one with the offset |
 | M6 | Storage: `MercatorUserSettings` members, PUT validation, "Download my data" (D23, D24) | — | Server unit tests: PUT merge, validation refusals, deletion, export |
 | M7 | The settings page `account/shortcuts` (§4.7), the overview link, the editor's menu item, translations en/fr/nl | M2, M6, S5 | E2E: reset to AutoCAD, rebind Move to Mod+Shift+M, rebind Paste style to Alt+double click, the clash prompt, the editor uses it after a reload; a visitor sees Pythagoras keys |
