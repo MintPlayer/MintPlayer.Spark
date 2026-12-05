@@ -100,7 +100,10 @@ public sealed partial class RavenAttachmentFileStore(IDocumentStore store) : ISe
                 {
                     if (item is BlittableJsonReaderObject attachment && attachment.TryGet("Name", out string name)
                         && name.StartsWith(namePrefix, StringComparison.Ordinal))
-                        found.Add(new SparkStoredObject(documentId + "/" + name, new DateTimeOffset(DateTime.SpecifyKind(lastModified, DateTimeKind.Utc))));
+                    {
+                        attachment.TryGet("Size", out long size);
+                        found.Add(new SparkStoredObject(documentId + "/" + name, new DateTimeOffset(DateTime.SpecifyKind(lastModified, DateTimeKind.Utc)), size));
+                    }
                 }
             }
         }

@@ -198,7 +198,7 @@ public sealed class S3FileStore : ObjectFileStore, IDisposable
                 var modified = item.LastModified is DateTime lastModified
                     ? new DateTimeOffset(DateTime.SpecifyKind(lastModified.ToUniversalTime(), DateTimeKind.Utc))
                     : DateTimeOffset.MinValue;
-                yield return new SparkStoredObject(item.Key[prefix.Length..], modified);
+                yield return new SparkStoredObject(item.Key[prefix.Length..], modified, item.Size ?? 0);
             }
             if (response.IsTruncated != true || string.IsNullOrEmpty(response.NextContinuationToken))
                 yield break;

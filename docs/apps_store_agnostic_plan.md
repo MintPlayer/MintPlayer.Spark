@@ -119,7 +119,9 @@ of the milestone.
   - **Files' two additions (A4, PRD D13):**
     - a public service that writes and deletes an entity's object within a save: deferred into the batch on RavenDB,
       and before or after the commit on any other store;
-    - `Length` on `SparkStoredObject`, in every store and in the conformance suite.
+    - `Length` on `SparkStoredObject`, in every store and in the conformance suite. **Done:** RavenDB reads the
+      attachment's `Size`, FileSystem the file's length, Azure `ContentLength`, S3 `Size`. Red first on RavenDB and
+      FileSystem (0 for 3 and 70,000 bytes). Azure and S3 run on CI only, since they need Azurite and MinIO.
   - **The porting guide:** the relational guide gets a section "Porting a RavenDB app", with the replacement table of
     PRD §2.2, A7's finding (PostgreSQL reads a `DateTimeOffset` back at offset 0), and A4's rule for attachments.
 - **M2. Small demos:** SparkId, DemoApp, QnA (PRD §4). Their tests move to the neutral harness and carry
@@ -230,6 +232,10 @@ of the milestone.
   - `SparkJsonFixtures` seeds RavenDB's fixture files into any store, proved on all four.
   - Found on the way: PostgreSQL reads a `DateTimeOffset` back at offset 0 (relational D5).
   - Changed against the plan: the JSON proof is a framework class, not HR (D10), and the E2E part goes to M2b.
+- **2026-12-05: M1, a size in Files' listing.** `SparkStoredObject.Length`, reported by all four stores. Its tests:
+  `A_listing_reports_each_objects_length` in the conformance suite, and a new
+  `RavenAttachmentFileStoreListingTests`, since the suite covers only the object stores and RavenDB's listing had no
+  test. Both red at 0 first.
 - **2026-12-05: M1, the wait for a new view's build.** `RavenIndexDeployment.WaitForNewViews` waits, bounded at
   five minutes, for each view the database did not hold before. Its polling starts at 10 ms and doubles, so a fresh
   test database adds milliseconds. Red first: right after `Deploy`, the view over 5,000 seeded employees was stale,

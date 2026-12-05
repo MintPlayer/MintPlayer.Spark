@@ -98,7 +98,8 @@ public sealed class FileSystemFileStore : ObjectFileStore
             if (Path.GetFileName(path).StartsWith(TempPrefix, StringComparison.Ordinal))
                 continue;
             var key = Path.GetRelativePath(root, path).Replace(Path.DirectorySeparatorChar, '/');
-            yield return new SparkStoredObject(key, new DateTimeOffset(File.GetLastWriteTimeUtc(path), TimeSpan.Zero));
+            var file = new FileInfo(path);
+            yield return new SparkStoredObject(key, new DateTimeOffset(file.LastWriteTimeUtc, TimeSpan.Zero), file.Length);
         }
         await Task.CompletedTask;
     }
