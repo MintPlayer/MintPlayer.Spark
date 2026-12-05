@@ -5,7 +5,7 @@ findings, design and open questions are in [`apps_store_agnostic_PRD.md`](apps_s
 
 ## 1. Status (2026-12-05)
 
-**Spikes under way: A1, A2, A3, A7, A8, A9 and A10 done, the apps not yet ported.** The PRD records the inventory of every app (§2.1), the
+**Spikes under way: A1–A4 and A7–A10 done, the apps not yet ported.** The PRD records the inventory of every app (§2.1), the
 neutral replacement for each RavenDB construct (§2.2), eleven framework gaps (§2.3) and the spike results (§9).
 
 - **Decided in grilling round 1 (§3):** O1 (portability; production documents unchanged where possible) and O4
@@ -14,8 +14,8 @@ neutral replacement for each RavenDB construct (§2.2), eleven framework gaps (�
 - **Decided in round 2 (§3):** O2 (one pull request), O3 (HR and Fleet stay on RavenDB; a new app replicating from
   SqlDemo proves Replication on PostgreSQL), O6 (a song by any player's media id) and O7 (the analyzer is an error from
   the start).
-- **Still open:** O5 and O8, which spikes A4 and A5 decide. A1, A2, A3, A7, A8, A9 and A10 are done (PRD §9); A4 is
-  next.
+- **Decided by spike A4:** O5, onto Files' store (PRD D13).
+- **Still open:** O8, which spike A5 decides. A1–A4 and A7–A10 are done (PRD §9); A5 is next.
 
 **Resume here:**
 - **Branch:** `feat/756-apps-store-agnostic`, pushed, with no pull request yet. O2 makes it one pull request for all
@@ -30,8 +30,9 @@ neutral replacement for each RavenDB construct (§2.2), eleven framework gaps (�
   - `570357b56`: A8.
   - `c0c67d7b9`: A7's fix (the override replaces the application's builder only).
   - `8decbe4a2`: A10.
-  - The A9 commit, right after it.
-- **Next:** A4 (§2), then A5. Then the rest of M1 (the porting guide), then M2–M9 (§4).
+  - `6d9d13fdb`: A9.
+  - The A4 commit, right after it.
+- **Next:** A5 (§2). Then the rest of M1 (Files' two additions, the porting guide), then M2–M9 (§4).
 - **Recording a spike:** an entry in PRD §9 with its evidence, the row's status in §2, and a line in §5.
 - **Running the conformance suites locally, one class at a time** (CI runs the sweep):
   - `SparkStoreConformanceTests` runs on RavenDB and InMemory in `MintPlayer.Spark.Tests`. Set `RAVENDB_LICENSE` to
@@ -54,7 +55,7 @@ test.
 | **A1** | **Async LINQ operators.** Neutral `FirstOrDefaultAsync`, `AnyAsync`, `SingleAsync`, `SumAsync`, `MinAsync`, `MaxAsync` over a query from `ISparkSession`. Do they belong on the session, as `ToListAsync` and `CountAsync` do, or as `IQueryable` extensions that dispatch on the provider (RavenDB's `LinqExtensions`, EF's `EntityFrameworkQueryableExtensions`, InMemory's sync path)? Pick one shape (design-it-twice). | A conformance test per operator on RavenDB, InMemory, SQL Server and PostgreSQL, including an empty result and a projection. Every Raven async call in CodeCoverage, SeoTester and QnA has a 1:1 replacement. | G1 | **done** (PRD §9): extensions on the session, over `ToListAsync`/`CountAsync`; first, any and single only, since nothing calls `Sum`/`Min`/`Max` |
 | **A2** | **A field write inside the unit of work.** `Patch` (set a field), `Increment`, a list remove, an upsert by key and a set-if-different, deferred to `SaveChangesAsync` and atomic with the session's other writes. On RavenDB: `Advanced.Patch`/`Increment`/`PatchCommandData`. On EF: a tracked update or `ExecuteUpdate` inside the save's transaction. Which one keeps "no load, no concurrency conflict"? Revisions (`ISparkRevisions`) must still record every write path (#536 S8). | Two sessions patching different fields of one row both commit on every provider. SeoTester's 29 patches, Mercator's increment and CodeCoverage's three JavaScript patches (`KnownChecks`, `RulesetNoticeBell`, `DependencyFileMergeQueue`) each map onto it. A revision is written. | G2 | **done** (PRD §9): `PatchSet` and `PatchIncrement` as field writes the store applies, `Patch(id, change)` in C# for the merges; one contract on all four stores (a missing document skipped, a write that changes nothing keeps the version) |
 | **A3** | **Reading and deleting by id prefix.** A neutral `StreamStartingWithAsync<T>(prefix)`, and a replacement for CodeCoverage's sweeps across collections (`DeleteRepositoryDataRecipient.cs:162`, `DeletePullRequestBuildsRecipient.cs:60`): one `DeleteWhereAsync` per stored type found through `ISparkStoredTypes`, or a parent id stored on each child? Check the prefix escaping (`_`, `%`) on SQL, and Guid and integer keys, where `startAfter` throws (#536 M6d). | `DeleteRepositoryDataRecipient` deletes the same documents on RavenDB as it does today, and the same rows on PostgreSQL. SeoTester's `{siteId}/pages/{hash}` read runs on both. | G3 | **done** (PRD §9): `StreamStartingWithAsync<T>`, a type's own collection, `object` for the sweeps, which keep their budgeted session deletes; the app-level proof comes with M6 and M8 |
-| **A4** | **Attachments → Files.** Can Files adopt CodeCoverage's existing report attachments in place, giving them a `StoredFile` over today's attachment name on RavenDB, with no byte copy? What does the data migration write, and how long does it take on a copy of the production `Coverage` database (never production itself)? Then the same for Mercator's content and SeoTester's PDF. | `UploadIngestor` → `ParseSessionRecipient` → `ReapReportAttachmentsCronJob` runs on RavenDB with Files' attachment store and on PostgreSQL with the FileSystem store. A pre-migration document's reports still read after the migration. | G4 | open, decides O5 |
+| **A4** | **Attachments → Files.** Can Files adopt CodeCoverage's existing report attachments in place, giving them a `StoredFile` over today's attachment name on RavenDB, with no byte copy? What does the data migration write, and how long does it take on a copy of the production `Coverage` database (never production itself)? Then the same for Mercator's content and SeoTester's PDF. | `UploadIngestor` → `ParseSessionRecipient` → `ReapReportAttachmentsCronJob` runs on RavenDB with Files' attachment store and on PostgreSQL with the FileSystem store. A pre-migration document's reports still read after the migration. | G4 | **done** (PRD §9, decides O5 as D13): Files' `IFileStore`, not `SparkFile`. Every name but CodeCoverage's `sessions/…` is adopted as it is. Those are renamed server-side with no byte copy (measured: unique attachments unchanged, ~10,000 renames/s). M1 adds a write within a save and a listed `Length`. The pipeline runs move to M8's acceptance |
 | **A5** | **A native index becomes a view on production RavenDB.** Which name does a view deploy under (`X_View`, `X/View`)? Is the old native index removed in the same deploy? How long does the rebuild take on a copy of the `Coverage` and `MintPlayer` databases? What do queries see while it runs? #716 (a view next to a leftover native index broke messaging) is the failure to rule out. | A written deploy procedure. The rebuild is timed for `Likes_Count`, `Commits_ByRepository` and `ApiTokens_Overview`. A test fails when a native index and its view are both deployed. | G5 | open, decides O8 |
 | ~~A6~~ | ~~A RavenDB-only feature in an agnostic app (Replication gated by store).~~ | — | G11 | **dropped**: O4 decided to make Replication store-neutral instead, in #766 |
 | **A7** | **The neutral app test harness.** `SparkAppRouteHost` over `ISparkStore` instead of `IDocumentStore`; JSON fixture seeding over `ISparkSession`; a neutral wait for indexes; the E2E host's `SparkAppDescriptor.Store` used by an app besides SqlDemo. | DemoApp's and SparkId's route snapshots run on InMemory and PostgreSQL. One HR test class seeds from JSON on all four providers. | G7 | **done** (PRD §9): `SparkStoreOverride` lets the route host pick the store while `Program` keeps its line; `SparkJsonFixtures` seeds any store. The JSON proof is a framework class on all four stores, since D10 keeps HR on RavenDB; the E2E part moves to M2b |
@@ -103,13 +104,18 @@ test.
 Every milestone keeps RavenDB green at each commit. "Tests" means the classes the change touches, run once at the end
 of the milestone.
 
-- **M0. Owner decisions:** O1–O4, O6 and O7 are decided (§3). O5 and O8 wait for A4 and A5. Every milestone below
-  lands in the one pull request (O2).
+- **M0. Owner decisions:** O1–O4, O6 and O7 are decided (§3), and A4 decided O5 (PRD D13). O8 waits for A5. Every
+  milestone below lands in the one pull request (O2).
 - **M1. Framework gaps** (PRD D4): A1, A2, A3 and A7 built in `libs/`, with a conformance test each on all four
   providers. **Progress:** A1, A2, A3 and A7 are built, and their tests pass on all four stores (PRD §9). The analyzer
-  is in, as SPARK069 (A8), with each app's suppressions in its `.editorconfig`. Still to do in M1: the porting guide. The analyzer (A8) lands as an error (O7), with a suppression on every site not yet ported. The relational
-  guide gets a section "Porting a RavenDB app", with the replacement table of PRD §2.2 and A7's finding: PostgreSQL
-  reads a `DateTimeOffset` back at offset 0.
+  is in, as SPARK069 (A8), an error from the start (O7), with each app's suppressions in its `.editorconfig`. Still to
+  do in M1:
+  - **Files' two additions (A4, PRD D13):**
+    - a public service that writes and deletes an entity's object within a save: deferred into the batch on RavenDB,
+      and before or after the commit on any other store;
+    - `Length` on `SparkStoredObject`, in every store and in the conformance suite.
+  - **The porting guide:** the relational guide gets a section "Porting a RavenDB app", with the replacement table of
+    PRD §2.2, A7's finding (PostgreSQL reads a `DateTimeOffset` back at offset 0), and A4's rule for attachments.
 - **M2. Small demos:** SparkId, DemoApp, QnA (PRD §4). Their tests move to the neutral harness and carry
   `SparkDatabase=Any` where they need no RavenDB (O3).
 - **M2b. The Replication demo on PostgreSQL** (PRD D11, A10 in §9): `apps/Readings` beside SqlDemo, in an existing E2E
@@ -143,12 +149,14 @@ of the milestone.
   - its tests.
 - **M6. SeoTester** (production, L):
   - the session and store swap;
-  - patches onto A2, prefix reads onto A3, the PDF onto Files (A4);
+  - patches onto A2, prefix reads onto A3, the PDF onto Files' store under its own name `report.pdf` (A4: no
+    migration);
   - delete-by-query and collection statistics onto the neutral contracts;
   - `SeoTesterHostFixture` onto the neutral harness.
 - **M7. Mercator** (production, XL):
   - `DrawingService` onto `ISparkSession`;
-  - content onto A3 and A4;
+  - content onto A3 and Files' store, under its own names (`records.gz`, `colour`, `layer`, `part-{n}`; A4: no
+    migration). The import's resume reads the parts' sizes from the listing's `Length`;
   - `Storage_ByOwner` as a `Concat` + `Reduce` view (A5);
   - `DeleteByQueryOperation` and `Increment` onto the neutral contracts;
   - its tests, including the E2E flows that save drawings.
@@ -157,7 +165,12 @@ of the milestone.
     (~150 files), with RavenDB's semantics unchanged;
   - **M8b:** Raven async LINQ onto A1;
   - **M8c:** prefix reads and the two sweeps onto A3;
-  - **M8d:** report files and avatars onto Files (A4, O5), with the data migration;
+  - **M8d:** report files, file lists and avatars onto Files' store (A4, PRD D13):
+    - the avatar keeps its name `image`;
+    - a RavenDB migration renames `sessions/{id}/…` to `s-{id}-…` server-side and rewrites `RawFileNames`;
+    - `UploadAttachments` takes the new rule;
+    - acceptance: upload, parse and reap on RavenDB and on PostgreSQL with the FileSystem store, and a seeded
+      pre-migration build that reads after the rename;
   - **M8e:** the three JavaScript patches onto A2;
   - **M8f:** the four raw RQL queries and `ForgeQualifiedIdVerifier`;
   - **M8g:** the 19 JavaScript migrations and `BulkOperation` behind the seam (PRD D3(b));
@@ -210,6 +223,13 @@ of the milestone.
   - `SparkJsonFixtures` seeds RavenDB's fixture files into any store, proved on all four.
   - Found on the way: PostgreSQL reads a `DateTimeOffset` back at offset 0 (relational D5).
   - Changed against the plan: the JSON proof is a framework class, not HR (D10), and the E2E part goes to M2b.
+- **2026-12-05: spike A4 done** (PRD §9), deciding O5 as D13. The apps' bytes go through Files' `IFileStore`, not
+  `SparkFile`, which is a user-facing file with scanning and serving. On RavenDB that is still attachments. Every name
+  but CodeCoverage's `sessions/…` is Files-legal and adopted as it is. Those are renamed server-side, which shares the
+  bytes: measured in a throwaway local database, unique attachments stayed at 2,000 through the copy, and 2,000 renames
+  took 0.19 s. Files lacks a write within a save and a size in its listing, so M1 adds both. Changed against the plan:
+  the pipeline runs and the pre-migration read become M8's acceptance, since they need the port, and nothing was timed
+  on a copy of production, since this machine has none.
 - **2026-12-05: spike A9 done** (PRD §9): `LegacyBranchCompatibility` has nothing left to convert. Its migration
   (`M_202609190900`) is a whole-collection scan that is marked only once it completes, and production has started
   since, the latest deploy being run 47556409200. Nothing writes the old shape any more, and the deploy stops the old

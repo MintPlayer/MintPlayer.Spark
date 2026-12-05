@@ -8,11 +8,11 @@ paths". Builds on the relational providers ([#536](https://github.com/MintPlayer
 
 Status (2026-12-05): **spikes under way; the framework gaps G1, G2, G3, G7 and G8 are closed in `libs/` (spikes A1–A3,
 A7 and A8, §9); SPARK069 holds every app, with a suppression per file not yet ported; A10 designed the Replication
-demo (`apps/Readings`); A9 found nothing left for `LegacyBranchCompatibility` to convert; no app is ported yet.** Next
-are spikes A4 and A5 (plan §1). Grilling round 1 (owner, 2026-12-05, plan §3) decided O1
+demo (`apps/Readings`); A9 found nothing left for `LegacyBranchCompatibility` to convert; A4 decided O5 (D13); no app
+is ported yet.** Next is spike A5 (plan §1). Grilling round 1 (owner, 2026-12-05, plan §3) decided O1
 and O4 and refined D8. Replication moved to its own issue, [#766](https://github.com/MintPlayer/MintPlayer.Spark/issues/766),
-which is merged (PR #768). Round 2, after #766, decided O2 (one pull request), O3 (D10, D11), O6 (D12) and O7 (D6). O5
-and O8 wait for spikes A4 and A5. The findings come from four
+which is merged (PR #768). Round 2, after #766, decided O2 (one pull request), O3 (D10, D11), O6 (D12) and O7 (D6).
+Spike A4 decided O5 (D13). O8 waits for spike A5. The findings come from four
 read-only passes at master `6579d6cfc`: one per group of apps, and one over `libs/` and `docs/` for the neutral
 replacements and the gaps. The headline counts were checked again by hand (§2.1). Counts are grep counts. Read them as
 sizes, not as exact numbers.
@@ -120,7 +120,8 @@ Ranked by how many apps each blocks. Each one is fixed in the framework, never w
   with `GetNames` (`ReapReportAttachmentsCronJob`). Files already covers a store that cannot join the save: it copies
   the upload before the commit, deletes after it, and lets a reconcile sweep clean up (`IFileStore.cs:26-37`). Files
   also uses RavenDB attachments by default on RavenDB. Moving onto Files still changes the stored shape (Files' keys and
-  `StoredFile` members), so production data needs a migration (spike A4).
+  `StoredFile` members), so production data needs a migration (spike A4). *(Designed by A4, §9 and D13: Files' store,
+  a rename for CodeCoverage's `sessions/…` names only, and two Files additions in M1.)*
 - **G5. Native-index features a `SparkView` cannot express.** These are full-text `Search` fields, analyzers, .NET
   code such as `Regex` in a map, JavaScript indexes, dynamic fields and spatial. Two apps hit this: HR's
   `Professions_Lookup` (a searchable concatenated label) and MintPlayer's `Songs_ByYouTubeId` (`Regex`, and nothing
@@ -242,6 +243,18 @@ Ranked by how many apps each blocks. Each one is fixed in the framework, never w
   endpoint takes a platform and an id and answers the song. The map's `Regex` cannot be translated to SQL (G5), so the
   parsed references are computed in .NET (by `MediaUrl.TryParse`) and the lookup reads them. Whether they are stored on
   `Song` (a data migration fills them, D2) or computed inside a view is decided in M5, from what the view supports.
+- **D13. Stored bytes go through Files' store, not through `SparkFile`** (O5, decided by spike A4 under the rule O5
+  set: no byte copy). Every app's attachments become objects of Files' `IFileStore` under the entity's key
+  (`EntityKey(entityId, fileId)`):
+  - CodeCoverage's reports, file lists and avatars;
+  - Mercator's content and import parts;
+  - SeoTester's PDF.
+
+  On RavenDB that store is attachments, so the same bytes stay on the same documents. They are not `SparkFile`
+  attribute values: those are user-facing files with a sniffed type, a SHA-256, a malware scan and serving rules, and
+  none of that applies to a CI report. Names that are already Files-legal are adopted as they are. CodeCoverage's
+  `sessions/{id}/…` names are renamed server-side, with no byte copy (§9, A4). Files gains what the apps need from it
+  (M1): a write within a save, and a size in its listing.
 
 ## 4. Per app: what changes
 
@@ -346,13 +359,15 @@ They are in [`apps_store_agnostic_plan.md`](apps_store_agnostic_plan.md).
   were rejected:
   - registering it only on RavenDB, because HR on SQL would be half a demo;
   - declaring HR and Fleet RavenDB-only, because the issue's own example would fall outside the goal.
-- **O5. CodeCoverage's report files.** Options:
+- ~~**O5. CodeCoverage's report files.**~~ **Decided by spike A4 (D13): (a), onto Files' store.** The rule was
+  "(a) if the existing attachments can be adopted with no byte copy; otherwise (b)". They can: names that are already
+  Files-legal as they are, CodeCoverage's `sessions/…` names by a server-side rename that shares the bytes (§9, A4).
+  The options were:
   - (a) move them onto Files (G4), with a data migration that adopts the existing attachments;
   - (b) keep them as RavenDB attachments behind a small app-level interface with a blob implementation for other
     stores.
 
-  Recommendation: (a) if spike A4 shows the existing attachments can be adopted in place, with no byte copy;
-  otherwise (b).
+  A4 also refined (a). The files become objects of Files' `IFileStore`, not `SparkFile` attribute values.
 - ~~**O6. `Songs_ByYouTubeId`.**~~ **Decided (owner, 2026-12-05): keep it, or modify it, and add a Spark endpoint that
   answers a song when a platform (YouTube, Vimeo, SoundCloud, …) and its id are given** (D12). Claude had recommended
   deleting it, since nothing queries it.
@@ -718,3 +733,74 @@ They are in [`apps_store_agnostic_plan.md`](apps_store_agnostic_plan.md).
   D3(b) seam, with an `IDocumentStore?` that skips itself on another store, like CodeCoverage's other 18 (M8g). On a
   new PostgreSQL database there is nothing to convert, since no legacy document was ever written there. The deletion
   also drops `Sparrow.Json` from the app and one file from CodeCoverage's SPARK069 suppressions.
+
+### A4. Attachments onto Files, 2026-12-05: Files' store, a server-side rename, two Files additions (decides O5, D13)
+
+- **Which part of Files fits:** its store, not its file attribute. `SparkFile` is a user-facing value: a sanitised
+  name, a type sniffed from the bytes, a SHA-256, a malware scan, and served only when the scan is clean. Its upload
+  service is internal, and built around a browser's prepare, upload and commit with tokens. A CI report, a file list,
+  a drawing's records or a PDF the server renders needs none of that. Files' public `IFileStore` is the part that fits.
+  It has RavenDB attachments, FileSystem, Azure Blob and S3 behind one conformance suite. Its keys are
+  `EntityKey(entityId, fileId)`, and on RavenDB that is the attachment `fileId` on the entity's document
+  (`RavenAttachmentFileStore.cs:116`).
+- **Which names it can address as they are.** The RavenDB store splits a key at its last `/`, and refuses a name
+  outside `^[A-Za-z0-9][A-Za-z0-9_.-]{0,127}$` (`RavenAttachmentFileStore.cs:21`, `Split` at :193). The names in use:
+
+  | App | Attachment names | Files-legal |
+  |---|---|---|
+  | CodeCoverage | avatar `image` (`RepositoryGraphState.cs:124`) | yes |
+  | CodeCoverage | `sessions/{id}/{n}-{file}` and `sessions/{id}/filelist` (`UploadAttachments.cs`) | **no**: a `/`, and `char.IsLetterOrDigit` lets non-ASCII letters through |
+  | Mercator | `records.gz`, `colour`, `layer`, `part-{n}` | yes |
+  | SeoTester | `report.pdf` | yes |
+
+  Everything except CodeCoverage's session files is adopted in place: the same bytes, the same document, the same name.
+- **CodeCoverage's session files are renamed with no byte copy.** The migration copies each attachment to its new name
+  on the same document, deletes the old name, and rewrites `BuildSession.RawFileNames`, all in one batch per page of
+  builds. The new name is `s-{id}-{n}-{file}` or `s-{id}-filelist`, with every character outside `[A-Za-z0-9_.-]` made
+  `-` and capped at 128. `UploadAttachments.ReportName` changes to the same rule.
+
+  Measured on the local RavenDB, in a throwaway database: 1,000 builds, each with a 40 kB report and a 40 kB file list,
+  random bytes so nothing deduplicates. Script: `a4_rename.mjs` in the session's scratchpad.
+
+  | | Attachments | Unique attachments | Size on disk |
+  |---|---|---|---|
+  | Seeded | 2,000 | 2,000 | 384.13 MB |
+  | After the first batch's copies, before its deletes | 2,200 | **2,000** | 384.13 MB |
+  | After the rename | 2,000 | 2,000 | 384.13 MB |
+
+  - A copy adds a reference to the same stored content and writes no bytes. Unique attachments did not move, and
+    neither did the size.
+  - 2,000 renames took 0.19 s, about 10,000 a second. A renamed file list reads back whole (40,000 B), and the old
+    name answers 404.
+  - Production's volume, measured on 2026-09-19 (`ReapReportAttachmentsCronJob`'s remarks), was 1,899 report
+    attachments (142 MB) and 36 MB of file lists. Reports are reaped 7 days after their build finalizes. File lists
+    are kept for good, one per upload session. Even at 100,000 attachments the rename is about 10 s, well inside the
+    deploy's readiness bound. Like every RavenDB data migration it sits behind the D3(b) seam, and on another store it
+    skips itself, since there is nothing to rename there.
+- **What Files lacks, added in M1 (G4):**
+  1. **A write within a save.** Every app writes its bytes in the same session as the entity:
+     - `UploadIngestor.cs:172` with the new `Build`;
+     - `DrawingUploadHandler.cs:240` and `:268`;
+     - `ReportPdf.cs:90`;
+     - `CommitGraphAvatars.cs:166`.
+
+     `IFileStore.WriteAsync` cannot do that. On RavenDB it is an operation outside the session, and it fails for a
+     document the session has not committed yet. `ISessionFileStore.AttachAsync` joins the session but takes only a
+     staged upload's key. M1 adds a public Files service that writes and deletes an entity's object within a save:
+     - on RavenDB, deferred into the save's batch, as today;
+     - on a store outside the session, written before the commit and deleted after it, as Files already does for
+       `SparkFile` (`IFileStore.cs:34–37`).
+
+     A failure between leaves an object under the entity's prefix. The app's sweep reconciles it, as
+     `ReapReportAttachmentsCronJob` already sweeps by build.
+  2. **A size in the listing.** `SparkStoredObject` carries a key and a date. Mercator resumes an import by comparing
+     the parts' sizes (`ImportReportService.cs:116`, `GetNames(...).ToDictionary(a => a.Name, a => a.Size)`). Every store
+     knows the size: an attachment's `Size`, a file's length, an S3 or Azure listing. M1 adds `Length` to it, and to the
+     conformance suite.
+- **What moves to the milestones:** A4's "done when" ran the pipeline on both stores. It needs both additions and the
+  port, so it is M8's acceptance (M6 and M7 for their apps):
+  - upload, parse and reap on RavenDB with the attachment store, and on PostgreSQL with the FileSystem store;
+  - a pre-migration build's reports and file list read after the rename, in a RavenDB test that seeds the old names.
+
+  The rename's time on a copy of production is not measured, since this machine has none. The throughput above, with
+  production's 2026-09-19 volume, bounds it.
