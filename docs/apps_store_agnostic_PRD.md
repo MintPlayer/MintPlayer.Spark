@@ -7,8 +7,8 @@ paths". Builds on the relational providers ([#536](https://github.com/MintPlayer
 [`apps_store_agnostic_plan.md`](apps_store_agnostic_plan.md).
 
 Status (2026-12-05): **spikes under way; the framework gaps G1, G2, G3, G7 and G8 are closed in `libs/` (spikes A1–A3,
-A7 and A8, §9); SPARK069 holds every app, with a suppression per file not yet ported; no app is ported yet.** Next is
-spike A10 (plan §1). Grilling round 1 (owner, 2026-12-05, plan §3) decided O1
+A7 and A8, §9); SPARK069 holds every app, with a suppression per file not yet ported; A10 designed the Replication
+demo (`apps/Readings`); no app is ported yet.** Next are spikes A9, A4 and A5 (plan §1). Grilling round 1 (owner, 2026-12-05, plan §3) decided O1
 and O4 and refined D8. Replication moved to its own issue, [#766](https://github.com/MintPlayer/MintPlayer.Spark/issues/766),
 which is merged (PR #768). Round 2, after #766, decided O2 (one pull request), O3 (D10, D11), O6 (D12) and O7 (D6). O5
 and O8 wait for spikes A4 and A5. The findings come from four
@@ -234,7 +234,8 @@ Ranked by how many apps each blocks. Each one is fixed in the framework, never w
   SqlDemo). DemoApp is not used: it is the guides' minimal example, on plain `AddSpark`, and no new feature lands there
   (CLAUDE.md, "apps/"). The new app boots in E2E beside SqlDemo, inside an existing E2E job (the 20-job limit). It
   shows, in an app, what #766's two-host acceptance tests prove in `MintPlayer.Spark.Tests`: a replicated copy, its
-  write-back and a refusal. Spike A10 settles its name, what it copies and its E2E cost.
+  write-back and a refusal. Spike A10 settles its name, what it copies and its E2E cost: `apps/Readings`, a copy of
+  SqlDemo's authors, a registry on PostgreSQL, and about a minute of E2E (§9).
 - **D12. MintPlayer finds a song by any player's media id** (owner, 2026-12-05, O6). `Songs_ByYouTubeId` stays and
   widens to every platform `MediaUrl.TryParse` knows (YouTube, Vimeo, Dailymotion, SoundCloud, Spotify, files). A Spark
   endpoint takes a platform and an id and answers the song. The map's `Regex` cannot be translated to SQL (G5), so the
@@ -634,3 +635,48 @@ They are in [`apps_store_agnostic_plan.md`](apps_store_agnostic_plan.md).
   - Every app built once without the suppressions, for the table above, and once with them: all green.
 - **Not built:** G8's three diagnostics planned in #536: `x.Id` in raw-session queries, `SparkView` mistakes, and
   `Split('/')` on `Id<T>.Value`. D6 considered them alongside, without promising them, and none blocks a port.
+
+### A10. The Replication demo on PostgreSQL (D11), 2026-12-05: designed; its E2E time is measured with M2b
+
+- **The app: `apps/Readings`**, author readings: events where an author reads from their work. It owns its readings
+  and keeps a copy of SqlDemo's authors. The copy is what D11 asked for: a small app that replicates from SqlDemo. An
+  author list fits SqlDemo's model (`Author`: `Id<Author>`, `Name`, `Country`), and a reading is something a consumer
+  would own next to it.
+- **The model:**
+  - `Readings.Library/Replicated/Author.cs`:
+    `[Replicated(SourceModule = "SqlDemo", SourceCollection = "Authors")] partial class Author` with `Id`, `Name` and
+    `Country`. The ids are SqlDemo's `Id<Author>`, the same on both PostgreSQL databases.
+  - `Readings.Library/Entities/Reading.cs`: `Id<Reading> Id`, `Title`, `DateOnly Date`, `Venue`, and
+    `Id<Author>? Author`, a reference to the copy.
+  - `ReadingsContext`: `Authors` and `Readings`. The store line is `spark.UsePostgreSql()`, as in SqlDemo.
+- **SqlDemo becomes the owner:** it gains `AddReplication`, and its `security.json` gains the group `Module:Readings`
+  with `Replicate/Authors` and `ReadEdit/Author`. There is no `New` and no `Delete`, so a delete from Readings is the
+  refusal.
+- **The registry** is on PostgreSQL: `registry.UsePostgreSql(...)`, the database `SparkModules` on the same server as
+  the two apps' own databases. The guide says the registry is any store; this is the first app pair that runs that way.
+- **The E2E flow** (one class, in SqlDemo's E2E collection, so SqlDemo's existing host is the owner):
+  1. An author created in SqlDemo appears in Readings' `Authors` query: the HTTP feed.
+  2. Readings edits the copy's `Country`. SqlDemo's author gets it, and the copy keeps it: the write-back.
+  3. Readings deletes the copy. SqlDemo refuses it, since Readings has no `Delete`, and the copy comes back with the
+     refusal's warning on the row: the refusal. The acceptance tests prove only a refused *edit*
+     (`A5_a_refused_write_back_reverts_the_copy_…`, refused by an owner rule). A refused delete comes back through
+     `ReplicaPusher`'s whole-row push, which no test exercises yet. M2b therefore adds that case to
+     `ReplicationAcceptanceTests` first, red then green, on every store pair, before the E2E relies on it.
+  4. A reading saved in Readings references the copied author: the consumer's own data beside the copy.
+
+  Both hosts run in Development certificate mode, as `CrossModuleE2EFixture` does. The certificate itself stays covered
+  by `ReplicationEndpointAuthTests`.
+- **Its cost, from PR #768's green run (47551441390), read from the two E2E shards' trx files:**
+  - The E2E jobs set the pace of a full run: 11.6 and 11.1 min, against 9.9 for the next one (SQL Server).
+  - A host's boot is the cost, not its tests:
+    - SqlDemo's 5 tests run in 5 s;
+    - the gaps before a new host's first class are 17–74 s;
+    - the dedicated second Fleet host for `CrossModuleSyncTests` opens shard 2 at 156 s.
+  - Shard 1 (SqlDemo's) ran 491 s and shard 2 ran 419 s.
+  - The pair adds one host (Readings; SqlDemo's is shared) and about 10 s of tests: roughly 40–80 s on the shard that
+    gets SqlDemo's collection. That is about a minute on the critical path unless the shards are rebalanced.
+  - The trx durations leave out fixture time, so E2E weights from them would understate a host-booting class. M2b sets
+    the balance by hand if the measured run needs it.
+  - No new job, so the run stays at 20.
+- **Measured with M2b:** the plan's "measured E2E time" needs the app and its test to exist, so it is the time M2b's
+  pull-request run reports for the shard. This entry gives the projection it is checked against.

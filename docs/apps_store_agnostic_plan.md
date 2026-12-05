@@ -5,7 +5,7 @@ findings, design and open questions are in [`apps_store_agnostic_PRD.md`](apps_s
 
 ## 1. Status (2026-12-05)
 
-**Spikes under way: A1, A2, A3, A7 and A8 done, the apps not yet ported.** The PRD records the inventory of every app (§2.1), the
+**Spikes under way: A1, A2, A3, A7, A8 and A10 done, the apps not yet ported.** The PRD records the inventory of every app (§2.1), the
 neutral replacement for each RavenDB construct (§2.2), eleven framework gaps (§2.3) and the spike results (§9).
 
 - **Decided in grilling round 1 (§3):** O1 (portability; production documents unchanged where possible) and O4
@@ -14,7 +14,8 @@ neutral replacement for each RavenDB construct (§2.2), eleven framework gaps (�
 - **Decided in round 2 (§3):** O2 (one pull request), O3 (HR and Fleet stay on RavenDB; a new app replicating from
   SqlDemo proves Replication on PostgreSQL), O6 (a song by any player's media id) and O7 (the analyzer is an error from
   the start).
-- **Still open:** O5 and O8, which spikes A4 and A5 decide. A1, A2, A3, A7 and A8 are done (PRD §9); A10 is next.
+- **Still open:** O5 and O8, which spikes A4 and A5 decide. A1, A2, A3, A7, A8 and A10 are done (PRD §9); A9 is
+  next.
 
 **Resume here:**
 - **Branch:** `feat/756-apps-store-agnostic`, pushed, with no pull request yet. O2 makes it one pull request for all
@@ -26,9 +27,10 @@ neutral replacement for each RavenDB construct (§2.2), eleven framework gaps (�
   - `f6e15eedf`: A2.
   - `0cc81e735`: A3.
   - `f5ba5d24c`: A7.
-  - The A8 commit, right after it.
-- **Next:** A10 (§2), then A9, A4 and A5. Then the rest of M1 (the analyzer as an error, the porting guide),
-  then M2–M9 (§4).
+  - `570357b56`: A8.
+  - `c0c67d7b9`: A7's fix (the override replaces the application's builder only).
+  - The A10 commit, right after it.
+- **Next:** A9 (§2), then A4 and A5. Then the rest of M1 (the porting guide), then M2–M9 (§4).
 - **Recording a spike:** an entry in PRD §9 with its evidence, the row's status in §2, and a line in §5.
 - **Running the conformance suites locally, one class at a time** (CI runs the sweep):
   - `SparkStoreConformanceTests` runs on RavenDB and InMemory in `MintPlayer.Spark.Tests`. Set `RAVENDB_LICENSE` to
@@ -56,7 +58,7 @@ test.
 | ~~A6~~ | ~~A RavenDB-only feature in an agnostic app (Replication gated by store).~~ | — | G11 | **dropped**: O4 decided to make Replication store-neutral instead, in #766 |
 | **A7** | **The neutral app test harness.** `SparkAppRouteHost` over `ISparkStore` instead of `IDocumentStore`; JSON fixture seeding over `ISparkSession`; a neutral wait for indexes; the E2E host's `SparkAppDescriptor.Store` used by an app besides SqlDemo. | DemoApp's and SparkId's route snapshots run on InMemory and PostgreSQL. One HR test class seeds from JSON on all four providers. | G7 | **done** (PRD §9): `SparkStoreOverride` lets the route host pick the store while `Program` keeps its line; `SparkJsonFixtures` seeds any store. The JSON proof is a framework class on all four stores, since D10 keeps HR on RavenDB; the E2E part moves to M2b |
 | **A8** | **The analyzer** (PRD D6). It reports a `Raven.*` type in an assembly that declares a `SparkContext`, outside the seams: the registration, a migration that takes `IDocumentStore?`, a type marked RavenDB-only. How many hits on master, and how many false positives? | Run against master: hits per app, which should match PRD §2.1. Zero false positives on SqlDemo and the libraries. | G8 | **done** (PRD §9): SPARK069, an error from the start, on operations and symbols (0.14 s on CodeCoverage); 179 files in seven apps, each difference from §2.1 explained; no false positive; one `.editorconfig` section per file not yet ported |
-| **A10** | **The Replication demo on PostgreSQL** (PRD D11). What the new app copies from SqlDemo (an author list fits SqlDemo's model), its name, and its E2E host: two app hosts on one PostgreSQL server, the module registry, the HTTP sync, a write-back and a refusal. What it adds to the E2E job's time, inside the 20-job limit. | A design entry with the app's model, a measured E2E time on the job it joins, and the E2E flow it runs. | G11 | open |
+| **A10** | **The Replication demo on PostgreSQL** (PRD D11). What the new app copies from SqlDemo (an author list fits SqlDemo's model), its name, and its E2E host: two app hosts on one PostgreSQL server, the module registry, the HTTP sync, a write-back and a refusal. What it adds to the E2E job's time, inside the 20-job limit. | A design entry with the app's model, a measured E2E time on the job it joins, and the E2E flow it runs. | G11 | **done** (PRD §9): `apps/Readings` keeps a copy of SqlDemo's authors beside readings of its own; the registry on PostgreSQL; a feed, a write-back and a refused delete in SqlDemo's E2E collection; about a minute on that shard, projected from PR #768's trx files and measured on M2b's run |
 | **A9** | **CodeCoverage's `LegacyBranchCompatibility`.** It converts old documents from Raven's raw JSON (`BlittableJsonReaderObject`) as they load. How many documents still need it on a copy of the production database? Can a one-time data migration rewrite them, so the conversion can be deleted? | A count of the documents it still touches, then a migration that rewrites them, run on the copy. After it, the conversion has nothing left to convert. | — | open |
 
 **Gates:**
@@ -109,8 +111,17 @@ of the milestone.
   reads a `DateTimeOffset` back at offset 0.
 - **M2. Small demos:** SparkId, DemoApp, QnA (PRD §4). Their tests move to the neutral harness and carry
   `SparkDatabase=Any` where they need no RavenDB (O3).
-- **M2b. The Replication demo on PostgreSQL** (PRD D11, after A10): the new app beside SqlDemo, its E2E flow (a copy,
-  a write-back, a refusal), in an existing E2E job.
+- **M2b. The Replication demo on PostgreSQL** (PRD D11, A10 in §9): `apps/Readings` beside SqlDemo, in an existing E2E
+  job. In this order:
+  - a refused delete in `ReplicationAcceptanceTests`, red then green on every store pair (A5 proves only a refused
+    edit);
+  - SqlDemo as the owner (`AddReplication`, a registry on PostgreSQL, `Module:Readings` with `Replicate/Authors` and
+    `ReadEdit/Author`);
+  - the app;
+  - its E2E class in SqlDemo's collection: the feed, a write-back, the refused delete and a reading that references
+    the copy.
+
+  Its pull-request run measures the shard's time against A10's projection.
 - **M3. HR and Fleet** (PRD §4). Their code is ported, but their test runs stay on RavenDB (D10):
   - `HRContext` onto `People_Overview_View`, which closes the issue's own example;
   - `Professions_Lookup` becomes a view;
@@ -197,6 +208,10 @@ of the milestone.
   - `SparkJsonFixtures` seeds RavenDB's fixture files into any store, proved on all four.
   - Found on the way: PostgreSQL reads a `DateTimeOffset` back at offset 0 (relational D5).
   - Changed against the plan: the JSON proof is a framework class, not HR (D10), and the E2E part goes to M2b.
+- **2026-12-05: spike A10 done** (PRD §9): the Replication demo is `apps/Readings`, a copy of SqlDemo's authors with a
+  PostgreSQL registry. Its cost was read from PR #768's E2E trx files (run 47551441390). A host's boot is the cost
+  (17–74 s gaps; SqlDemo's tests run 5 s), so the pair adds about a minute to SqlDemo's shard. The refused delete it
+  shows has no acceptance test yet, so M2b writes one first.
 - **2026-12-05: A7 fixed:** the override skipped every `Use…()` in its scope, Replication's registry builder included,
   so HR and Fleet would have booted without a registry under it. It now overrides only the builder `AddSpark` handed
   it. Red test first. HR's, Fleet's, Mercator's and SeoTester's route snapshots were run this time.
