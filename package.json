@@ -63,6 +63,7 @@
     "cytoscape": "3.35.0",
     "cytoscape-dagre": "4.1.0",
     "highlight.js": "^11.11.1",
+    "lucide-static": "1.88.0",
     "rxjs": "7.8.2",
     "tslib": "2.9.1"
   },

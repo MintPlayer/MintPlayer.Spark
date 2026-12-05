@@ -296,7 +296,23 @@ Each spike ends with its findings written into this file, with their evidence.
     index of their own.
   - **Measure** the thinning distance, and whether `getCoalescedEvents` changes the outline on a fast drag.
   - **Output:** D14–D16 confirmed or replaced, with the numbers.
-- **S2 — The icons.**
+- **S2 — Closed 2026-12-05, pending the owner's look at the screenshot.**
+  - **The package:** `lucide-static` 1.88.0, ISC ("Copyright (c) 2026 Lucide Icons and Contributors"). It has `hand`,
+    `hand-grab`, `lasso` and `lasso-select` (`icons/*.svg`), and no `exports` field, so a deep import of
+    `lucide-static/icons/hand.svg` resolves. The download is 8.2 MB and the unpacked package 57.2 MB in 6,897 files.
+    Only the two imported SVGs reach the bundle (Mercator loads `.svg` as text, `ClientApp/project.json:47-49`).
+  - **/licenses lists it by itself:** Mercator's page reads the production build's `3rdpartylicenses.txt`
+    (`apps/Mercator/Mercator/Legal/MercatorLegalPages.cs:298-299`). That file already holds `Package: bootstrap-icons`,
+    which the app imports only as `.svg` text, so an SVG-only package is listed. `SparkWritePackageLicences` covers the
+    NuGet packages only (`spark.targets:224-230`).
+  - **The stroke:** Lucide draws on a 24 px grid with stroke 2. At stroke 1.8 the icons render 1.2 px wide at 16 px,
+    the house's weight, and sit beside `cursor` and the house's measure-area and connect icons without standing out,
+    light and dark (screenshot `s2-icons.png`, in the session scratchpad). At stroke 2 the hand is heavier than its
+    neighbours.
+  - **Chosen:** `hand` (an open palm, as Pythagoras' Pan) and `lasso` (a plain loop), both at stroke 1.8. `hand-grab`
+    reads as a fist at 16 px. `lasso-select` adds a cursor that is too busy at 16 px.
+  - The original question follows.
+- **S2 (original question) — The icons.**
   - **Add `lucide-static`** at a pinned version. Check that its licence ships, and that `SparkWritePackageLicences`
     lists it on /licenses when the build imports only its SVG files.
   - **Render `hand` and `lasso`** at stroke 1.8 on their grid, beside `cursor`, `arrows-move` and two house icons, at
@@ -317,7 +333,7 @@ TDD: a red test first for every behaviour. By the owner's Mercator rule
 
 | # | Milestone | Depends on | Red tests first | Status (2026-12-05) |
 |---|---|---|---|---|
-| M0 | Spikes S1, S2 and S3 | — | — | Open |
+| M0 | Spikes S1, S2 and S3 | — | — | S2 closed (owner to confirm the look); S1 running; S3 after M4's first build |
 | M1 | Navigate holds the pointer tools: the commands `lasso`, `selectAdd` and `selectRemove`; a palette's pressed and disabled modes; the toolbar loses them; `NARROW_FRONT`; the hand | S2 | Unit: the palette's pressed and disabled states; the keymap's command list. E2E: Navigate's first row; the read-only tab (Select and Lasso disabled, Pan pressed) in Navigate; Ctrl+H; a phone opens with Navigate in front | Open |
 | M2 | The polygon query: `CellSnaps.selectPolygon`, `SnapCellSet`, `SelectionSet.lasso` | S1 | Unit: S1's cases as a window and as a crossing; the four modes; groups whole; hidden layers | Open |
 | M3 | The mouse's lasso: `PressKind` `'lasso'`, the path, its outline and its direction, Escape | M1, M2 | Unit: the gestures. E2E: a window lasso takes the line wholly inside a concave loop, and not the one it crosses; a leftward lasso crosses; Shift adds; Escape cancels; a click with Lasso armed picks | Open |
