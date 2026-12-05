@@ -7,8 +7,9 @@ paths". Builds on the relational providers ([#536](https://github.com/MintPlayer
 [`apps_store_agnostic_plan.md`](apps_store_agnostic_plan.md).
 
 Status (2026-12-05): **investigation done, nothing built.** Grilling round 1 (owner, 2026-12-05, plan §3) decided O1
-and O4 and refined D8. The rest of §7 is answered later. Replication moved to its own issue,
-[#766](https://github.com/MintPlayer/MintPlayer.Spark/issues/766), which the owner picks up first. The findings come from four
+and O4 and refined D8. Replication moved to its own issue, [#766](https://github.com/MintPlayer/MintPlayer.Spark/issues/766),
+which is merged (PR #768). Round 2, after #766, decided O2 (one pull request), O3 (D10, D11), O6 (D12) and O7 (D6). O5
+and O8 wait for spikes A4 and A5. The findings come from four
 read-only passes at master `6579d6cfc`: one per group of apps, and one over `libs/` and `docs/` for the neutral
 replacements and the gaps. The headline counts were checked again by hand (§2.1). Counts are grep counts. Read them as
 sizes, not as exact numbers.
@@ -28,7 +29,8 @@ purpose. So all the apps except SqlDemo and DemoApp are still written against Ra
 3. **Indexes are `SparkView`s.** A context root is a plain `IQueryable<T>`, from `Session.Query<T>()` or
    `Session.Query<TRow, TView>()`.
 4. **The app's tests run on the neutral harness** (`SparkTestDriver`, `SparkEndpointFactory<TContext>`), with the store
-   chosen by `SPARK_TEST_DATABASE`. They are proven on at least one store besides RavenDB (O3).
+   chosen by `SPARK_TEST_DATABASE`. They are proven on at least one store besides RavenDB (O3), except HR's and
+   Fleet's, which carry the RavenDB ETL proof of concept and stay on RavenDB (D10).
 
 **Not the goal** (D2, owner, 2026-12-05): moving a production database off RavenDB. CodeCoverage, SeoTester,
 MintPlayer and Mercator stay on their RavenDB databases. #756 makes their code portable and proves it in tests.
@@ -176,7 +178,7 @@ Ranked by how many apps each blocks. Each one is fixed in the framework, never w
   string, so the view cannot join on it on SQL, though it needs no join today (G5); `DeleteByQueryOperation`,
   `Advanced.Increment` (G2).
 - **MintPlayer:**
-  - `Songs_ByYouTubeId` (delete it: O6);
+  - `Songs_ByYouTubeId` (widened to every platform, with an endpoint: D12);
   - `Likes_Count` (G5, O8);
   - `LegacyRedirects.cs:21` builds `Songs%2F{int}` with a capital letter, which the lowercase ids (#536 D7) may break;
   - search falls back to the RavenDB `Spark_Search` index when OpenSearch is down. On another store,
@@ -186,7 +188,7 @@ Ranked by how many apps each blocks. Each one is fixed in the framework, never w
 - **QnA, SparkId, DemoApp:** G1 and G7 only.
 - **Template:** G9, plus the `SparkIndex` item template.
 
-## 3. Design direction (proposed, awaiting the owner)
+## 3. Design direction (owner's decisions marked; the rest proposed, open to the owner's override)
 
 - **D1. What "store-agnostic app" means:** the four rules in §1.
 - **D2. Production data stays on RavenDB, and its documents stay as they are** (owner, 2026-12-05, O1). #756 delivers
@@ -207,9 +209,11 @@ Ranked by how many apps each blocks. Each one is fixed in the framework, never w
 - **D5. Order:** framework gaps first, because each unblocks several apps. Then the demos, smallest first (SparkId,
   DemoApp, QnA, HR, Fleet), then the template. Then the production apps, smallest first (MintPlayer, SeoTester,
   Mercator, CodeCoverage). RavenDB stays green at every commit.
-- **D6. An analyzer** (a new SPARK id) warns on a `Raven.*` type in an assembly that declares a `SparkContext`, outside
-  D3's seams. It becomes an error once every app is clean, so no app drifts back. G8's three planned diagnostics are
-  considered alongside it, not promised.
+- **D6. An analyzer** (a new SPARK id) reports an **error** on a `Raven.*` type in an assembly that declares a
+  `SparkContext`, outside D3's seams (owner, 2026-12-05, O7: an error from the start). Every site not yet ported carries
+  a suppression with a pointer to its milestone. The milestone that ports the site removes the suppression, so no app
+  drifts back and the remaining work stays countable. G8's three planned diagnostics are considered alongside it, not
+  promised.
 - **D7. Native index → view on production RavenDB** follows a measured procedure (spike A5): the name the view deploys
   under, the rebuild time on a copy of the production database, and the removal of the old native index in the same
   deploy (#716).
@@ -220,6 +224,19 @@ Ranked by how many apps each blocks. Each one is fixed in the framework, never w
   database. It drops and recreates the database through `Maintenance.Server`, bulk-inserts with explicit ids and writes
   compare-exchange values; its reconciler reads collection statistics and index errors. Its transform layer already has
   no store, so a neutral writer could sit beside `RavenWriter` later if anyone needs one.
+- **D10. HR and Fleet stay on RavenDB in every test run** (owner, 2026-12-05, O3). Together they carry the RavenDB ETL
+  proof of concept, so they do not boot on PostgreSQL. Their code is still ported: rules 1–3 of §1 apply to them.
+- **D11. Replication on SQL gets its own demo: a new small app that replicates from SqlDemo, both on PostgreSQL**
+  (Claude, 2026-12-05; the owner left the choice open between other demo apps and Replication between DemoApp and
+  SqlDemo). DemoApp is not used: it is the guides' minimal example, on plain `AddSpark`, and no new feature lands there
+  (CLAUDE.md, "apps/"). The new app boots in E2E beside SqlDemo, inside an existing E2E job (the 20-job limit). It
+  shows, in an app, what #766's two-host acceptance tests prove in `MintPlayer.Spark.Tests`: a replicated copy, its
+  write-back and a refusal. Spike A10 settles its name, what it copies and its E2E cost.
+- **D12. MintPlayer finds a song by any player's media id** (owner, 2026-12-05, O6). `Songs_ByYouTubeId` stays and
+  widens to every platform `MediaUrl.TryParse` knows (YouTube, Vimeo, Dailymotion, SoundCloud, Spotify, files). A Spark
+  endpoint takes a platform and an id and answers the song. The map's `Regex` cannot be translated to SQL (G5), so the
+  parsed references are computed in .NET (by `MediaUrl.TryParse`) and the lookup reads them. Whether they are stored on
+  `Song` (a data migration fills them, D2) or computed inside a view is decided in M5, from what the view supports.
 
 ## 4. Per app: what changes
 
@@ -247,7 +264,8 @@ Ranked by how many apps each blocks. Each one is fixed in the framework, never w
 - **Template:** D8.
 - **MintPlayer:**
   - five actions and recipients from `IAsyncDocumentSession` to `ISparkSession` (a straight swap);
-  - delete `Songs_ByYouTubeId` (O6);
+  - `Songs_ByYouTubeId` widened to every platform, and a Spark endpoint that answers the song for a platform and an
+    id (D12);
   - `Likes_Count` per O8;
   - its migration onto `ISparkSession.StreamAsync`, or behind D3(b);
   - `LegacyRedirects` checked against lowercase ids;
@@ -287,8 +305,8 @@ Ranked by how many apps each blocks. Each one is fixed in the framework, never w
    MintPlayer that is a rebuild over production data. #716 showed that a leftover native index next to a view breaks
    messaging. D7 measures the rebuild and states the deploy order.
 3. **Size and the one-pull-request rule.** CodeCoverage alone touches ~150 production files and ~2,900 test methods.
-   One pull request for #756 would be the largest in the repository, and the repository works one pull request per
-   task unless the owner splits it (O2).
+   One pull request for #756 will be the largest in the repository: the owner chose it (O2). Each milestone is
+   therefore a commit series that leaves RavenDB green, so the pull request can be read milestone by milestone.
 4. **CI at 20 concurrent jobs.** Running the apps' neutral test classes on PostgreSQL adds work. It joins the existing
    `PostgreSQL` job, through the `SparkDatabase=Any` trait, never a new matrix entry (CLAUDE.md "Running the test suites").
 5. **Semantics that differ between stores:**
@@ -308,18 +326,14 @@ They are in [`apps_store_agnostic_plan.md`](apps_store_agnostic_plan.md).
 
 - ~~**O1. Code portability or a database move?**~~ **Decided (owner, 2026-12-05): portability.** Production stays on
   RavenDB, and its documents stay unchanged wherever possible, with a RavenDB data migration where not (D2).
-- **O2. The shape of the pull request.** The default is one pull request per task; only the owner splits one. Options:
-  - (a) one pull request for all of #756;
-  - (b) one for the framework gaps, the demos and the template, then one per production app;
-  - (c) one per milestone.
-
-  Recommendation: (b). The framework gaps are reviewed once, and each production app ships on its own deploy.
-- **O3. The bar for "proven".** Options:
-  - (a) each app's store-free test classes carry `SparkDatabase=Any` and also run in CI's PostgreSQL job;
-  - (b) each app also boots on PostgreSQL in E2E, as SqlDemo does;
-  - (c) InMemory only.
-
-  Recommendation: (a), plus (b) for one demo (HR). (c) proves too little: InMemory has no translation step.
+- ~~**O2. The shape of the pull request.**~~ **Decided (owner, 2026-12-05): (a), one pull request for all of #756.**
+  The options were (a), (b) one for the framework, the demos and the template, then one per production app, which was
+  Claude's recommendation, and (c) one per milestone.
+- ~~**O3. The bar for "proven".**~~ **Decided (owner, 2026-12-05): (a), each app's store-free test classes carry
+  `SparkDatabase=Any` and also run in CI's PostgreSQL job, but not (b) for HR.** HR and Fleet carry the RavenDB ETL proof
+  of concept and stay on RavenDB (D10). For an app on PostgreSQL in E2E, the owner proposed other demo apps or
+  Replication between DemoApp and SqlDemo, and left the choice to Claude: a new small app that replicates from SqlDemo
+  (D11). (c), InMemory only, proves too little: InMemory has no translation step.
 - ~~**O4. Replication in HR and Fleet.**~~ **Decided (owner, 2026-12-05): make Replication store-neutral**, in its own
   issue [#766](https://github.com/MintPlayer/MintPlayer.Spark/issues/766), picked up first (G11). The alternatives
   were rejected:
@@ -332,10 +346,11 @@ They are in [`apps_store_agnostic_plan.md`](apps_store_agnostic_plan.md).
 
   Recommendation: (a) if spike A4 shows the existing attachments can be adopted in place, with no byte copy;
   otherwise (b).
-- **O6. `Songs_ByYouTubeId`:** delete it (nothing queries it), or store the YouTube ids on `Song` and add a view?
-  Recommendation: delete it.
-- **O7. The analyzer** (D6): warning now and error at the end, or error from the start with suppressions?
-  Recommendation: warning now, error in the last milestone.
+- ~~**O6. `Songs_ByYouTubeId`.**~~ **Decided (owner, 2026-12-05): keep it, or modify it, and add a Spark endpoint that
+  answers a song when a platform (YouTube, Vimeo, SoundCloud, …) and its id are given** (D12). Claude had recommended
+  deleting it, since nothing queries it.
+- ~~**O7. The analyzer** (D6).~~ **Decided (owner, 2026-12-05): an error from the start**, with a suppression on every
+  site not yet ported. Claude had recommended a warning first and an error in the last milestone.
 - **O8. Production native indexes** (`Likes_Count`, CodeCoverage's two, Mercator's): convert them to views (D7, a
   rebuild), or leave them native behind a fourth seam? Recommendation: convert them, after A5 measures the rebuild.
   Leaving them native defeats D1 rule 3.

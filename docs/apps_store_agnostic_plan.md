@@ -9,9 +9,12 @@ findings, design and open questions are in [`apps_store_agnostic_PRD.md`](apps_s
 RavenDB construct (§2.2) and eleven framework gaps (§2.3).
 
 - **Decided in grilling round 1 (§3):** O1 (portability; production documents unchanged where possible) and O4
-  (Replication becomes store-neutral in [#766](https://github.com/MintPlayer/MintPlayer.Spark/issues/766), which the
-  owner picks up first).
-- **Still open:** O2, O3 and O5–O8, which the owner answers later. The spikes below wait for O2 and O3.
+  (Replication becomes store-neutral in [#766](https://github.com/MintPlayer/MintPlayer.Spark/issues/766), merged in
+  PR #768).
+- **Decided in round 2 (§3):** O2 (one pull request), O3 (HR and Fleet stay on RavenDB; a new app replicating from
+  SqlDemo proves Replication on PostgreSQL), O6 (a song by any player's media id) and O7 (the analyzer is an error from
+  the start).
+- **Still open:** O5 and O8, which spikes A4 and A5 decide. The spikes A1, A2, A3, A7, A8 and A10 can start.
 
 ## 2. Spikes
 
@@ -28,6 +31,7 @@ test.
 | ~~A6~~ | ~~A RavenDB-only feature in an agnostic app (Replication gated by store).~~ | — | G11 | **dropped**: O4 decided to make Replication store-neutral instead, in #766 |
 | **A7** | **The neutral app test harness.** `SparkAppRouteHost` over `ISparkStore` instead of `IDocumentStore`; JSON fixture seeding over `ISparkSession`; a neutral wait for indexes; the E2E host's `SparkAppDescriptor.Store` used by an app besides SqlDemo. | DemoApp's and SparkId's route snapshots run on InMemory and PostgreSQL. One HR test class seeds from JSON on all four providers. | G7 | open |
 | **A8** | **The analyzer** (PRD D6). It reports a `Raven.*` type in an assembly that declares a `SparkContext`, outside the seams: the registration, a migration that takes `IDocumentStore?`, a type marked RavenDB-only. How many hits on master, and how many false positives? | Run against master: hits per app, which should match PRD §2.1. Zero false positives on SqlDemo and the libraries. | G8 | open |
+| **A10** | **The Replication demo on PostgreSQL** (PRD D11). What the new app copies from SqlDemo (an author list fits SqlDemo's model), its name, and its E2E host: two app hosts on one PostgreSQL server, the module registry, the HTTP sync, a write-back and a refusal. What it adds to the E2E job's time, inside the 20-job limit. | A design entry with the app's model, a measured E2E time on the job it joins, and the E2E flow it runs. | G11 | open |
 | **A9** | **CodeCoverage's `LegacyBranchCompatibility`.** It converts old documents from Raven's raw JSON (`BlittableJsonReaderObject`) as they load. How many documents still need it on a copy of the production database? Can a one-time data migration rewrite them, so the conversion can be deleted? | A count of the documents it still touches, then a migration that rewrites them, run on the copy. After it, the conversion has nothing left to convert. | — | open |
 
 **Gates:**
@@ -36,6 +40,7 @@ test.
 - A4 gates M6–M8 (attachments).
 - #766 gates M3's Replication part.
 - A8 and A9 can run at any time.
+- A10 gates M2b (the Replication demo).
 
 ## 3. Grilling rounds
 
@@ -52,19 +57,34 @@ test.
 - **Production documents (O1, D2):** they should stay as they are; where they cannot, a RavenDB data migration helps.
 - The rest of PRD §7 (O2, O3, O5–O8) is answered later.
 
+### Round 2: the owner (2026-12-05, after #766 merged)
+
+- **O2 → (a): one pull request for all of #756.** Claude had recommended (b), the framework first and then one per
+  production app.
+- **O3 → (a), and HR and Fleet stay on RavenDB** (PRD D10): "Fleet and HR together carry the RavenDB ETL
+  proof-of-concept". For an app on PostgreSQL in E2E, the owner proposed other demo apps or Replication between
+  DemoApp and SqlDemo, and left the choice to Claude. **Claude's choice (D11):** a new small app that replicates from
+  SqlDemo, both on PostgreSQL. DemoApp stays the minimal example that CLAUDE.md says no new feature lands in.
+- **O6 → keep or modify `Songs_ByYouTubeId`, and add a Spark endpoint** that answers a song for a platform (YouTube,
+  Vimeo, SoundCloud, …) and its id (PRD D12). Claude had recommended deleting the index.
+- **O7 → an error from the start** (PRD D6), with suppressions on the sites not yet ported. Claude had recommended a
+  warning first.
+
 ## 4. Milestones
 
 Every milestone keeps RavenDB green at each commit. "Tests" means the classes the change touches, run once at the end
 of the milestone.
 
-- **M0. Owner decisions:** O1 and O4 are decided (§3). O2, O3 and O5–O8 remain. O2 decides how the milestones below map
-  onto pull requests.
+- **M0. Owner decisions:** O1–O4, O6 and O7 are decided (§3). O5 and O8 wait for A4 and A5. Every milestone below
+  lands in the one pull request (O2).
 - **M1. Framework gaps** (PRD D4): A1, A2, A3 and A7 built in `libs/`, with a conformance test each on all four
-  providers. The analyzer (A8) lands as a warning. The relational guide gets a section "Porting a RavenDB app", with
-  the replacement table of PRD §2.2.
+  providers. The analyzer (A8) lands as an error (O7), with a suppression on every site not yet ported. The relational
+  guide gets a section "Porting a RavenDB app", with the replacement table of PRD §2.2.
 - **M2. Small demos:** SparkId, DemoApp, QnA (PRD §4). Their tests move to the neutral harness and carry
   `SparkDatabase=Any` where they need no RavenDB (O3).
-- **M3. HR and Fleet** (PRD §4):
+- **M2b. The Replication demo on PostgreSQL** (PRD D11, after A10): the new app beside SqlDemo, its E2E flow (a copy,
+  a write-back, a refusal), in an existing E2E job.
+- **M3. HR and Fleet** (PRD §4). Their code is ported, but their test runs stay on RavenDB (D10):
   - `HRContext` onto `People_Overview_View`, which closes the issue's own example;
   - `Professions_Lookup` becomes a view;
   - the JavaScript migration goes behind the seam;
@@ -76,7 +96,8 @@ of the milestone.
   `SparkIndex` item template emitting a `SparkView`. The template's own tests generate and build each store choice.
 - **M5. MintPlayer** (production, S–M):
   - the session swap;
-  - `Songs_ByYouTubeId` per O6;
+  - `Songs_ByYouTubeId` widened to every platform, with a Spark endpoint that answers the song for a platform and an
+    id (O6, PRD D12);
   - `Likes_Count` per O8 and A5;
   - the thumbnail migration;
   - `LegacyRedirects` checked against lowercase ids;
@@ -106,7 +127,7 @@ of the milestone.
   - **M8j:** `CoverageRavenTest` split into a neutral base and a RavenDB base. The store-free classes carry
     `SparkDatabase=Any`.
 - **M9. Close-out:**
-  - the analyzer becomes an error (O7);
+  - the analyzer's last suppression is gone (O7);
   - CI's PostgreSQL job runs the apps' `SparkDatabase=Any` classes (O3), joining that job, not adding a matrix entry;
   - CLAUDE.md gets one line: a new app is store-neutral;
   - the issue is closed.
@@ -130,3 +151,6 @@ of the milestone.
 - **2026-12-05: grilling round 1** (§3). The Replication finding was checked against `libs/replication`. ETL is
   inbound-only. The write-back's HTTP path runs on RavenDB documents, a RavenDB subscription and counter, and the
   shared `SparkModules` database. Issue #766 was filed for the store-neutral Replication.
+- **2026-12-05: #766 merged (PR #768); the branch is rebased onto it.** Grilling round 2 (§3) decided O2, O3, O6 and
+  O7. Checked for O6: nothing in the repository queries `Songs_ByYouTubeId`; `MediaUrl.TryParse`
+  (`MintPlayer.Library/Media/MediaUrl.cs`) already parses six platforms into a `MediaRef(Platform, Id)`.
