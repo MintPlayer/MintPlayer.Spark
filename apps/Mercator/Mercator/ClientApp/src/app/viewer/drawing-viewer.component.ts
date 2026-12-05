@@ -120,6 +120,7 @@ import { DrawingImportService } from '../import/drawing-import.service';
 import { menuHeight } from '../menu-height';
 import { openReportDialog } from '../import/report-file';
 import { CommandHelpComponent } from './command-help.component';
+import { CommandStripFlash } from './command-strip-flash';
 import { CommandLineComponent, typesItself, type CommandSuggestion } from './command-line.component';
 import { CommandPaletteComponent, type PaletteEntry } from './command-palette.component';
 import { HttpClient } from '@angular/common/http';
@@ -621,7 +622,11 @@ export class DrawingViewerComponent {
    * Whether the strip shows (§5.54): hidden by default; shown while the user wants it and while a command prompts. The
    * lab, which has no toolbar to show it from, always shows it.
    */
-  protected readonly commandShown = computed(() => !this.barsOutside() || this.commandOpened() || this.commandPrompt() !== null);
+  protected readonly commandShown = computed(
+    () => !this.barsOutside() || this.commandOpened() || this.commandPrompt() !== null || this.commandFlash.open(),
+  );
+  /** A message opens the hidden strip briefly, without focus (D11); not "opened by the user", so it never outlasts a command. */
+  protected readonly commandFlash = new CommandStripFlash();
   /** Counts the toolbar button's requests for the field's focus. */
   protected readonly commandFocus = signal(0);
   /** The strip's help (§5.54), behind its (i). */
@@ -807,6 +812,7 @@ export class DrawingViewerComponent {
 
   constructor() {
     const destroyRef = inject(DestroyRef);
+    destroyRef.onDestroy(() => this.commandFlash.dispose());
     this.selection.changed = () => this.selectionChanged();
     this.applyGroupSelection();
     // The shape menu's client custom actions (§5.55, D75), for this caller: asked again after a sign-in or sign-out.
@@ -1384,6 +1390,8 @@ export class DrawingViewerComponent {
     if (this.tool !== undefined) return;
     const shape = this.shapeAt(e.clientX, e.clientY);
     if (shape === null) return;
+    // D27: the gesture's own clicks leave no grip pending hot.
+    this.pendingHot = [];
     // The menu's actions by name (§5.55, D75): Copy style and Paste style.
     if (e.shiftKey) void this.runShapeAction('CopyStyle', shape, [shape]);
     else if (this.editSession.editing) void this.runShapeAction('PasteStyle', shape, [shape]);
@@ -1627,6 +1635,7 @@ export class DrawingViewerComponent {
   toggleCommandLine(): void {
     if (this.commandOpened()) {
       this.commandOpened.set(false);
+      this.commandFlash.cancel();
       return;
     }
     this.commandOpened.set(true);
@@ -1640,6 +1649,7 @@ export class DrawingViewerComponent {
   protected hideCommandLine(): void {
     if (this.commandHelpOpen()) return;
     this.commandOpened.set(false);
+    this.commandFlash.cancel();
   }
 
   /**
@@ -1751,6 +1761,8 @@ export class DrawingViewerComponent {
 
   private log(line: string): void {
     this.commandLines.update((lines) => [...lines, line].slice(-COMMAND_LINES));
+    // Hidden, the strip opens for the message (D11); while a command prompts it already shows.
+    if (this.barsOutside() && !this.commandOpened() && this.commandPrompt() === null) this.commandFlash.message();
   }
 
   /** The tool's keys, on the document while a tool is armed: Escape, Enter and F3. */
@@ -1943,7 +1955,7 @@ export class DrawingViewerComponent {
       const mode = selectionModeOf(keys, this.touchSelect(), 'add');
       tool.pick(world, this.measureContext(), { shift, alt: keys.alt === true, touch, select: mode === 'replace' ? 'add' : mode });
     } else if (tool !== undefined) tool.pick(world, this.measureContext());
-    else if (this.pointerArmed() === 'select' && !this.gripClick(shift)) {
+    else if (this.pointerArmed() === 'select' && !(keys.ctrl !== true && this.gripClick(shift))) {
       this.selection.click(world, this.measureContext(), selectionModeOf(keys, this.touchSelect()), touch);
     }
     this.updateMeasure();

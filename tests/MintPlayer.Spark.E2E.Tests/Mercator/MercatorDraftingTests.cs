@@ -416,6 +416,128 @@ public class MercatorDraftingTests : MercatorBrowserTest
         await Pw.Expect(field("ColorIndex").Locator("[data-color-index-chosen]")).ToHaveTextAsync("1", new() { Timeout = Timeout });
     }
 
+    /// <summary>Gives the line at a screen point colour index 1 through its Style dialog, and closes the dialog.</summary>
+    private static async Task SetIndexColorAsync(IPage page, double x, double y)
+    {
+        var dialog = await OpenStyleAsync(page, x, y);
+        var field = page.Locator("[data-style-dialog] [data-style-form='line'] [data-spark-attribute='ColorIndex']");
+        await page.Locator("[data-style-dialog] [data-style-form='line'] [data-spark-attribute='ColorMode']").Locator("select")
+            .SelectOptionAsync(new SelectOptionValue { Label = "Index colour" });
+        await field.Locator("[data-aci='1']").ClickAsync();
+        await page.Locator("[data-style-ok]").ClickAsync();
+        await Pw.Expect(dialog).ToHaveCountAsync(0);
+        await Pw.Expect(page.Locator("[data-viewer-save]")).ToHaveAttributeAsync("data-viewer-save", "saved", new() { Timeout = Timeout });
+    }
+
+    /// <summary>Copies the middle line's style (Ctrl+Shift+double click, away from its grips), after giving it colour index 1.</summary>
+    private static async Task CopyMiddleLineStyleAsync(IPage page, double mx, double my)
+    {
+        await SetIndexColorAsync(page, mx, my);
+        await page.Locator("[data-viewer-canvas]").DblClickAsync(new()
+        {
+            Position = await CanvasPositionAsync(page, mx, my + 2),
+            Modifiers = [KeyboardModifier.Control, KeyboardModifier.Shift],
+        });
+        await Pw.Expect(page.Locator("[data-viewer-command-lines]")).ToContainTextAsync("Style copied from LINE");
+    }
+
+    private async Task PasteOnTopLineAtAsync(string name, double worldX, double worldY)
+    {
+        var (page, _, screen) = await OpenLineDrawingAsync(name);
+        await Pw.Expect(page.Locator("[data-viewer-canvas]")).ToHaveAttributeAsync("data-viewer-snaps", "ready", new() { Timeout = Timeout });
+        var (mx, my) = screen(152004, 168012);
+        var (tx, ty) = screen(152004, 168022);
+        var (px, py) = screen(worldX, worldY);
+        await CopyMiddleLineStyleAsync(page, mx, my);
+        await page.Locator("[data-viewer-canvas]").DblClickAsync(new()
+        {
+            Position = await CanvasPositionAsync(page, px, py),
+            Modifiers = [KeyboardModifier.Control],
+        });
+        await Pw.Expect(page.Locator("[data-viewer-save]")).ToHaveAttributeAsync("data-viewer-save", "saved", new() { Timeout = Timeout });
+        await Pw.Expect(page.Locator("[data-viewer-undo]")).ToBeEnabledAsync(new() { Timeout = Timeout });
+        await OpenStyleAsync(page, tx, ty);
+        await Pw.Expect(page.Locator("[data-style-dialog] [data-style-form='line'] [data-spark-attribute='ColorIndex'] [data-color-index-chosen]"))
+            .ToHaveTextAsync("1", new() { Timeout = Timeout });
+    }
+
+    // B1: a double click's second click on a grip made it hot and swallowed the gesture. The top line's midpoint is a grip.
+    [Fact]
+    public async Task Ctrl_double_click_pastes_a_style_on_a_lines_midpoint_grip() => await PasteOnTopLineAtAsync("paste-mid", 152005, 168022.5);
+
+    // B1: a double click's second click on a grip made it hot and swallowed the gesture. The top line's endpoint is a grip.
+    [Fact]
+    public async Task Ctrl_double_click_pastes_a_style_on_a_lines_endpoint_grip() => await PasteOnTopLineAtAsync("paste-end", 152010, 168025);
+
+    // B1: a double click's second click on a grip made it hot and swallowed the gesture. A survey point's grip is the point.
+    [Fact]
+    public async Task Ctrl_double_click_pastes_a_style_on_a_survey_point_and_Ctrl_Shift_copies_it()
+    {
+        var (page, _, screen) = await OpenLineDrawingAsync("paste-point", PointFile());
+        var canvas = page.Locator("[data-viewer-canvas]");
+        await Pw.Expect(canvas).ToHaveAttributeAsync("data-viewer-snaps", "ready", new() { Timeout = Timeout });
+        var (mx, my) = screen(152004, 168012);
+        var (px, py) = screen(152009, 168008);
+        await CopyMiddleLineStyleAsync(page, mx, my);
+        await Pw.Expect(page.Locator("[data-viewer-undo]")).ToBeEnabledAsync(new() { Timeout = Timeout });
+        // Undo the line's own style change, so the paste is the one undo step left to see.
+        await page.Locator("[data-viewer-undo]").ClickAsync();
+        await Pw.Expect(page.Locator("[data-viewer-undo]")).ToBeDisabledAsync(new() { Timeout = Timeout });
+        await canvas.DblClickAsync(new() { Position = await CanvasPositionAsync(page, px, py), Modifiers = [KeyboardModifier.Control] });
+        await Pw.Expect(page.Locator("[data-viewer-undo]")).ToBeEnabledAsync(new() { Timeout = Timeout });
+        // Ctrl+Shift+double click on the point copies its style, and the strip says so.
+        await canvas.DblClickAsync(new() { Position = await CanvasPositionAsync(page, px, py), Modifiers = [KeyboardModifier.Control, KeyboardModifier.Shift] });
+        await Pw.Expect(page.Locator("[data-viewer-command-lines]")).ToContainTextAsync("Style copied from POINT");
+    }
+
+    [Fact]
+    public async Task A_Ctrl_click_on_a_grip_toggles_the_shape_out_of_the_selection_and_makes_no_grip_hot()
+    {
+        var (page, _, screen) = await OpenLineDrawingAsync("ctrlgrip");
+        var selected = page.Locator("[data-viewer-selected]");
+        var canvas = page.Locator("[data-viewer-canvas]");
+        await Pw.Expect(canvas).ToHaveAttributeAsync("data-viewer-snaps", "ready", new() { Timeout = Timeout });
+        // The middle line, and its start point, where its grip is (§5.53: Ctrl toggles, and never makes a grip hot).
+        var (mx, my) = screen(152004, 168012);
+        var (ex, ey) = screen(152000, 168010);
+
+        await canvas.ClickAsync(new() { Position = await CanvasPositionAsync(page, mx, my) });
+        await Pw.Expect(selected.First).ToBeVisibleAsync(new() { Timeout = Timeout });
+        await Pw.Expect(page.Locator("[data-viewer-grip]").First).ToBeVisibleAsync();
+
+        await canvas.ClickAsync(new()
+        {
+            Position = await CanvasPositionAsync(page, ex, ey),
+            Modifiers = [KeyboardModifier.Control],
+        });
+        await Pw.Expect(selected).ToHaveCountAsync(0);
+        await Pw.Expect(page.Locator("[data-viewer-grip][data-grip='hot']")).ToHaveCountAsync(0);
+    }
+
+    [Fact]
+    public async Task A_style_gesture_shows_its_message_on_a_hidden_command_strip_which_hides_again()
+    {
+        var (page, _, screen) = await OpenLineDrawingAsync("stripflash");
+        var canvas = page.Locator("[data-viewer-canvas]");
+        await Pw.Expect(canvas).ToHaveAttributeAsync("data-viewer-snaps", "ready", new() { Timeout = Timeout });
+        var shown = page.Locator("[data-viewer-command-shown]");
+        await Pw.Expect(shown).ToHaveCountAsync(0);
+        var (mx, my) = screen(152004, 168012);
+
+        // Ctrl+Shift+double click copies the middle line's style, away from its grips as the style test does (D11).
+        await canvas.DblClickAsync(new()
+        {
+            Position = await CanvasPositionAsync(page, mx, my + 2),
+            Modifiers = [KeyboardModifier.Control, KeyboardModifier.Shift],
+        });
+        await Pw.Expect(shown).ToHaveCountAsync(1);
+        await Pw.Expect(page.Locator("[data-viewer-command-lines]")).ToContainTextAsync("Style copied from LINE");
+        // The flash takes no focus, so typing still goes where it went.
+        (await page.EvaluateAsync<bool>("() => document.activeElement?.hasAttribute('data-viewer-command-input') === true")).Should().BeFalse();
+        // About 4 s after the last message it hides again; the pointer is on the canvas, not on the strip.
+        await Pw.Expect(shown).ToHaveCountAsync(0, new() { Timeout = 15_000 });
+    }
+
     [Fact]
     public async Task A_planes_border_is_set_in_the_style_dialog_on_its_boundary_and_undone_with_it()
     {

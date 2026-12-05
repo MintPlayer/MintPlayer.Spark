@@ -48,7 +48,13 @@ export interface CommandSuggestion {
   templateUrl: './command-line.component.html',
   styleUrl: './command-line.component.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  host: { '[class.collapsed]': '!shown()' },
+  host: {
+    '[class.collapsed]': '!shown()',
+    '(pointerenter)': 'hover(true)',
+    '(pointerleave)': 'hover(false)',
+    '(focusin)': 'focus(true)',
+    '(focusout)': 'focus(false)',
+  },
 })
 export class CommandLineComponent {
   /** Whether the strip shows (§5.54): the page's to decide. */
@@ -72,6 +78,8 @@ export class CommandLineComponent {
   readonly opened = output<void>();
   /** A click outside the strip, or Escape on an empty field, with no command running: the page hides it. */
   readonly dismissed = output<void>();
+  /** The pointer is over the strip or its field has focus: a strip shown for a message stays open (D11). */
+  readonly held = output<boolean>();
   /** The (i) button: how the command line works. */
   readonly help = output<void>();
 
@@ -124,13 +132,31 @@ export class CommandLineComponent {
     // Hidden, the strip lets go of the focus and of what was typed: the next key typed outside a field shows it again.
     effect(() => {
       if (this.shown()) return;
-      untracked(() => this.reset());
+      untracked(() => {
+        this.reset();
+        this.hovered = false;
+        this.focused = false;
+        this.held.emit(false);
+      });
     });
     // A new list of suggestions starts with none chosen.
     effect(() => {
       this.suggestions();
       untracked(() => this.chosen.set(-1));
     });
+  }
+
+  private hovered = false;
+  private focused = false;
+
+  protected hover(on: boolean): void {
+    this.hovered = on;
+    this.held.emit(this.hovered || this.focused);
+  }
+
+  protected focus(on: boolean): void {
+    this.focused = on;
+    this.held.emit(this.hovered || this.focused);
   }
 
   protected input(): void {

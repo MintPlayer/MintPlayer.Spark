@@ -483,6 +483,7 @@
       [focusRequest]="commandFocus()"
       (submitted)="submitCommand($event)"
       (opened)="commandOpened.set(true)"
+      (held)="commandFlash.hold($event)"
       (dismissed)="hideCommandLine()"
       (help)="commandHelpOpen.set(true)"
     />
