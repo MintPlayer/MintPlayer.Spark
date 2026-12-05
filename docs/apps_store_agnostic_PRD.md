@@ -525,6 +525,13 @@ They are in [`apps_store_agnostic_plan.md`](apps_store_agnostic_plan.md).
   3. Remove the app's store services in `ConfigureTestServices`. Each provider registers a dozen services, hosted
      services and seams among them, so the list would drift with every provider change.
   4. Each app reads its store from configuration. That changes every `Program.cs` and the one-line rule of §1.
+- **Only the application's builder is overridden** (fixed after A7's first commit, red test first). Replication's
+  registry is a store of its own, configured through a builder of its own
+  (`UseRegistry(registry => registry.UseRavenDb(...))`). The first version answered "not yours" to every `Use…()` inside
+  the scope, so it would have left HR and Fleet without a registry. A7 had only built their route tests, not run them.
+  `Apply` now records the builder `AddSpark` handed it (weakly), and `Claims(builder)` answers false for that builder
+  alone. `A_second_builder_such_as_the_replication_registry_keeps_its_store` pins it. HR's, Fleet's, Mercator's and
+  SeoTester's route snapshots now run green under the override.
 - **A guard against a silent pass:** `SparkAppRouteHost` refuses a boot with more than one `ISparkStore`. A RavenDB app
   whose own line still registered would otherwise reach the local :8080 server and pass on any database.
   `Two_store_lines_register_two_stores_and_under_an_override_one` pins that the count sees it.
@@ -554,8 +561,9 @@ They are in [`apps_store_agnostic_plan.md`](apps_store_agnostic_plan.md).
   - The E2E host's `SparkAppDescriptor.Store` gets its second PostgreSQL app with M2b's Replication demo (D11), the
     first app ported for it.
 - **Evidence** (run locally, one class at a time):
-  - `SparkStoreOverrideTests` (4 tests). Red first: the two override tests failed while the providers did not ask
-    `Claims()` (`Registers<IDocumentStore>` was true). Green after.
+  - `SparkStoreOverrideTests` (5 tests). Red first: the two override tests failed while the providers did not ask
+    `Claims()` (`Registers<IDocumentStore>` was true). The second-builder test failed against the first version
+    (`Registers<IDocumentStore>(registry)` was false). Green after.
   - `SparkJsonFixturesTests` on RavenDB, InMemory, SQL Server (LocalDB) and PostgreSQL (embedded 18):
     - typed load, enum by name, the instant as written and the offset per store above;
     - a query by the seeded enum;

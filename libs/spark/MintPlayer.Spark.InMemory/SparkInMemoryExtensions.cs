@@ -38,7 +38,7 @@ public static class SparkInMemoryExtensions
     public static ISparkBuilder UseInMemory(this ISparkBuilder builder, Action<InMemoryOptions>? configure = null)
     {
         // A host that boots the application to test it chose another store (#756 A7).
-        if (!global::MintPlayer.Spark.Abstractions.Builder.SparkStoreOverride.Claims())
+        if (!global::MintPlayer.Spark.Abstractions.Builder.SparkStoreOverride.Claims(builder))
             return builder;
 
         var options = new InMemoryOptions();

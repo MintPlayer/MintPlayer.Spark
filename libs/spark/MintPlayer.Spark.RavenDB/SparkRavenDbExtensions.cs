@@ -23,7 +23,7 @@ public static class SparkRavenDbExtensions
     public static ISparkBuilder UseRavenDb(this ISparkBuilder builder, Action<RavenDbOptions>? configure = null)
     {
         // A host that boots the application to test it chose another store (#756 A7).
-        if (!global::MintPlayer.Spark.Abstractions.Builder.SparkStoreOverride.Claims())
+        if (!global::MintPlayer.Spark.Abstractions.Builder.SparkStoreOverride.Claims(builder))
             return builder;
 
         var options = new RavenDbOptions();

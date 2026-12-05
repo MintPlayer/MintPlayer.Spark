@@ -197,6 +197,9 @@ of the milestone.
   - `SparkJsonFixtures` seeds RavenDB's fixture files into any store, proved on all four.
   - Found on the way: PostgreSQL reads a `DateTimeOffset` back at offset 0 (relational D5).
   - Changed against the plan: the JSON proof is a framework class, not HR (D10), and the E2E part goes to M2b.
+- **2026-12-05: A7 fixed:** the override skipped every `Use…()` in its scope, Replication's registry builder included,
+  so HR and Fleet would have booted without a registry under it. It now overrides only the builder `AddSpark` handed
+  it. Red test first. HR's, Fleet's, Mercator's and SeoTester's route snapshots were run this time.
 - **2026-12-05: spike A8 done** (PRD §9): SPARK069, an error from the start.
   - A first version bound every identifier and cost 8.76 s on CodeCoverage's build. Rewritten on operations and
     symbols, it costs 0.14 s and reports the same files.

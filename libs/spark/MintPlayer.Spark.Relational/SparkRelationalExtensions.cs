@@ -63,7 +63,7 @@ public static class SparkRelationalExtensions
         ArgumentNullException.ThrowIfNull(builder);
         ArgumentNullException.ThrowIfNull(dialect);
         // A host that boots the application to test it chose another store (#756 A7).
-        if (!global::MintPlayer.Spark.Abstractions.Builder.SparkStoreOverride.Claims())
+        if (!global::MintPlayer.Spark.Abstractions.Builder.SparkStoreOverride.Claims(builder))
             return builder;
 
         var options = new SparkRelationalOptions();

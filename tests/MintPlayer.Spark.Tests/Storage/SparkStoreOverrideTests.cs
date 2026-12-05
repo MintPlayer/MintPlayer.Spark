@@ -36,6 +36,34 @@ public class SparkStoreOverrideTests
     }
 
     /// <summary>
+    /// Replication's registry is a store of its own, configured through a builder of its own
+    /// (<c>UseRegistry(registry =&gt; registry.UseRavenDb(...))</c>). The override replaces the application's store only,
+    /// so HR and Fleet boot under it with their registry.
+    /// </summary>
+    [Fact]
+    public void A_second_builder_such_as_the_replication_registry_keeps_its_store()
+    {
+        var registry = new ServiceCollection();
+        var services = new ServiceCollection();
+        using (SparkStoreOverride.Use(spark => spark.UseInMemory()))
+            services.AddSpark(spark =>
+            {
+                spark.UseRavenDb();
+                new OtherBuilder(registry).UseRavenDb();
+            });
+
+        Registers<IDocumentStore>(services).Should().BeFalse("the application's own line registers nothing");
+        Registers<IDocumentStore>(registry).Should().BeTrue("the registry's store is not the application's");
+    }
+
+    private sealed class OtherBuilder(IServiceCollection services) : ISparkBuilder
+    {
+        public IServiceCollection Services { get; } = services;
+        public Microsoft.Extensions.Configuration.IConfiguration? Configuration => null;
+        public SparkModuleRegistry Registry { get; } = new();
+    }
+
+    /// <summary>
     /// <c>SparkAppRouteHost</c> refuses a boot with more than one <see cref="ISparkStore"/>: two store lines register two,
     /// so an application line that still registered under an override is seen rather than reaching a local server.
     /// </summary>
