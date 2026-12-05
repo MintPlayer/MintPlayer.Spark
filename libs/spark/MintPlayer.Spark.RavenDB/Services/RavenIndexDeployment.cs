@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Reflection;
 using Microsoft.Extensions.Logging;
 using MintPlayer.SourceGenerators.Attributes;
@@ -15,6 +16,9 @@ internal sealed partial class RavenIndexDeployment : ISparkIndexDeployment
 {
     [Inject] private readonly IDocumentStore store;
     [Inject] private readonly ILogger<RavenIndexDeployment> logger;
+
+    /// <summary>How long deployment waits, in all, for the views new to the database to catch up (#756 A5).</summary>
+    internal TimeSpan NewViewBuildBound { get; init; } = TimeSpan.FromMinutes(5);
 
     public void Deploy(IReadOnlyList<Assembly> assemblies, Func<Type, bool>? deploymentFilter)
     {
@@ -128,6 +132,82 @@ internal sealed partial class RavenIndexDeployment : ISparkIndexDeployment
 
         if (deployed.Count > 0)
             logger.LogInformation("RavenDB indexes created/updated from {Count} Spark view(s): {Views}", deployed.Count, string.Join(", ", deployed));
+
+        WaitForNewViews(deployed.Where(name => !existing.Contains(name, StringComparer.OrdinalIgnoreCase)).ToList());
+    }
+
+    /// <summary>
+    /// Waits, at most <see cref="NewViewBuildBound"/> in all, until each view the database did not hold before has caught
+    /// up (#756 A5, PRD D7).
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// A view new to the database builds from scratch. A native index that becomes a view takes a new name (<c>X/Y</c>
+    /// becomes <c>X_Y</c>), so RavenDB's side-by-side replacement, where the old index serves until the new one has caught
+    /// up, does not apply. Until it has caught up, a query reads part of its rows, and code that writes what it reads
+    /// writes something wrong: CodeCoverage's ingestion resolves comparison bases through <c>Commits_ByRepository</c>.
+    /// Deployment runs inside <c>UseSpark</c>, before Kestrel and the hosted services start, so waiting here keeps every
+    /// request, cron job and message recipient off a partial view.
+    /// </para>
+    /// <para>
+    /// A view whose definition changed keeps its name, and RavenDB replaces it side-by-side, so it needs no wait. On a
+    /// fresh database a new view has nothing to index and the wait returns at once. A build that outlasts the bound, or an
+    /// index in error, is logged and startup goes on: a stuck index must not keep the site down.
+    /// </para>
+    /// </remarks>
+    private void WaitForNewViews(List<string> views)
+    {
+        if (views.Count == 0)
+            return;
+
+        var clock = Stopwatch.StartNew();
+        var building = new List<string>(views);
+        // Short first: on a fresh database (every test host) a new view has nothing to index and catches up within
+        // milliseconds, so a long first sleep would only slow each boot. Then up to a fifth of a second between reads.
+        var pause = TimeSpan.FromMilliseconds(10);
+        while (true)
+        {
+            building.RemoveAll(HasCaughtUp);
+            if (building.Count == 0)
+            {
+                logger.LogInformation("The new Spark view(s) {Views} caught up in {Elapsed}", string.Join(", ", views), clock.Elapsed);
+                return;
+            }
+            if (clock.Elapsed >= NewViewBuildBound)
+                break;
+            Thread.Sleep(pause);
+            pause = TimeSpan.FromTicks(Math.Min(pause.Ticks * 2, MaxNewViewPause.Ticks));
+        }
+
+        foreach (var view in building)
+        {
+            logger.LogError(
+                "The RavenDB index of Spark view {View} is still building after {Bound}: until it catches up, a query reads part of its rows",
+                view,
+                NewViewBuildBound);
+        }
+    }
+
+    private static readonly TimeSpan MaxNewViewPause = TimeSpan.FromMilliseconds(200);
+
+    /// <summary>Whether the index of <paramref name="view"/> needs no more waiting: caught up, or unable to catch up (logged).</summary>
+    private bool HasCaughtUp(string view)
+    {
+        try
+        {
+            var stats = store.Maintenance.Send(new GetIndexStatisticsOperation(view));
+            if (stats.State is IndexState.Error or IndexState.Disabled)
+            {
+                logger.LogError("The RavenDB index of Spark view {View} is {State}, so it will not catch up", view, stats.State);
+                return true;
+            }
+            return !stats.IsStale;
+        }
+        catch (Exception ex)
+        {
+            logger.LogError(ex, "Could not read whether the RavenDB index of Spark view {View} has caught up", view);
+            return true;
+        }
     }
 
     /// <summary>

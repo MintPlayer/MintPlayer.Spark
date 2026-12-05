@@ -104,6 +104,47 @@ public class RavenSparkViewTests : IAsyncLifetime
         log.Entries.Should().Contain(e => e.Level == LogLevel.Error && e.Message.Contains(nameof(EmployeesWithCompany)));
     }
 
+    /// <summary>
+    /// #756 A5 (PRD D7): a view new to the database builds from scratch, and until it has caught up a query reads part of
+    /// its rows. CodeCoverage's ingestion writes what <c>Commits_ByRepository</c> answers, so deployment, which runs before
+    /// Kestrel and the hosted services start, waits until a new view is non-stale.
+    /// </summary>
+    [Fact]
+    public async Task A_view_new_to_a_database_has_caught_up_when_deployment_returns()
+    {
+        await SeedEmployeesAsync(5_000);
+
+        new RavenIndexDeployment(driver.DocumentStore, NullLogger<RavenIndexDeployment>.Instance)
+            .Deploy([typeof(SparkViewTests).Assembly], t => t == typeof(EmployeesWithCompany));
+
+        var stats = await driver.DocumentStore.Maintenance.SendAsync(new GetIndexStatisticsOperation(nameof(EmployeesWithCompany)));
+        stats.IsStale.Should().BeFalse("deployment waits for a view the database did not hold before");
+        stats.EntriesCount.Should().Be(5_000);
+    }
+
+    /// <summary>A build that outlasts the bound is logged as an error, and startup goes on: a stuck index must not keep the site down.</summary>
+    [Fact]
+    public async Task A_view_still_building_when_the_bound_runs_out_is_logged_and_deployment_returns()
+    {
+        await SeedEmployeesAsync(5_000);
+        var log = new RecordingLogger();
+
+        new RavenIndexDeployment(driver.DocumentStore, log) { NewViewBuildBound = TimeSpan.Zero }
+            .Deploy([typeof(SparkViewTests).Assembly], t => t == typeof(EmployeesWithCompany));
+
+        log.Entries.Should().Contain(e => e.Level == LogLevel.Error && e.Message.Contains(nameof(EmployeesWithCompany)) && e.Message.Contains("still building"));
+    }
+
+    private async Task SeedEmployeesAsync(int count)
+    {
+        await using var bulk = driver.DocumentStore.BulkInsert();
+        await bulk.StoreAsync(new ViewCompany { Id = Id<ViewCompany>.FromTrusted("viewcompanies/1"), Name = "Acme" }, "viewcompanies/1");
+        for (var i = 0; i < count; i++)
+            await bulk.StoreAsync(
+                new ViewEmployee { Id = Id<ViewEmployee>.FromTrusted($"viewemployees/{i}"), FirstName = $"First{i}", LastName = $"Last{i}", Company = "viewcompanies/1" },
+                $"viewemployees/{i}");
+    }
+
     [Fact]
     public void The_catalog_enters_a_view_unless_a_native_index_of_its_name_shadows_it()
     {

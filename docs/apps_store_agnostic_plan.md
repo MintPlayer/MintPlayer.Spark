@@ -33,9 +33,9 @@ neutral replacement for each RavenDB construct (§2.2), eleven framework gaps (�
   - `8decbe4a2`: A10.
   - `6d9d13fdb`: A9.
   - `e4eabeebc`: A4.
-  - The A5 commit, right after it.
-- **Next:** the rest of M1 (§4): the wait for a new view's build, Files' two additions, the porting guide. Then
-  M2–M9.
+  - `55de7cf28`: A5.
+  - The M1 commit for the new-view wait, right after it.
+- **Next:** the rest of M1 (§4): Files' two additions, then the porting guide. Then M2–M9.
 - **Recording a spike:** an entry in PRD §9 with its evidence, the row's status in §2, and a line in §5.
 - **Running the conformance suites locally, one class at a time** (CI runs the sweep):
   - `SparkStoreConformanceTests` runs on RavenDB and InMemory in `MintPlayer.Spark.Tests`. Set `RAVENDB_LICENSE` to
@@ -113,9 +113,9 @@ of the milestone.
   providers. **Progress:** A1, A2, A3 and A7 are built, and their tests pass on all four stores (PRD §9). The analyzer
   is in, as SPARK069 (A8), an error from the start (O7), with each app's suppressions in its `.editorconfig`. Still to
   do in M1:
-  - **The wait for a new view's build (A5, PRD D7):** `RavenIndexDeployment` waits, bounded, until each view whose
-    name the database did not hold before is non-stale, then logs and goes on if the bound runs out. Red test first:
-    a view new to a database holding documents is non-stale when deployment returns.
+  - **The wait for a new view's build (A5, PRD D7): done.** `RavenIndexDeployment` waits, five minutes at most, until
+    each view whose name the database did not hold before is non-stale. If the bound runs out, it logs and goes on.
+    Two tests, red first; the relational guide says so.
   - **Files' two additions (A4, PRD D13):**
     - a public service that writes and deletes an entity's object within a save: deferred into the batch on RavenDB,
       and before or after the commit on any other store;
@@ -230,6 +230,10 @@ of the milestone.
   - `SparkJsonFixtures` seeds RavenDB's fixture files into any store, proved on all four.
   - Found on the way: PostgreSQL reads a `DateTimeOffset` back at offset 0 (relational D5).
   - Changed against the plan: the JSON proof is a framework class, not HR (D10), and the E2E part goes to M2b.
+- **2026-12-05: M1, the wait for a new view's build.** `RavenIndexDeployment.WaitForNewViews` waits, bounded at
+  five minutes, for each view the database did not hold before. Its polling starts at 10 ms and doubles, so a fresh
+  test database adds milliseconds. Red first: right after `Deploy`, the view over 5,000 seeded employees was stale,
+  and an expired bound logged nothing. Green after.
 - **2026-12-05: spike A5 done** (PRD §9), deciding O8 through D7's procedure: convert. A view keeps the native
   class's name, and the deploy deletes the leftover `X/Y` and builds `X_Y` from scratch (#716). It cannot side-by-side,
   because its name is also the SQL view's. #717's tests already fail when both are deployed. Measured in a throwaway

@@ -851,6 +851,12 @@ They are in [`apps_store_agnostic_plan.md`](apps_store_agnostic_plan.md).
   - on a fresh database the wait returns at once;
   - on timeout it logs an error and goes on, since a stuck build must not keep the site down;
   - a red test first: a view new to a database holding documents is non-stale when deployment returns.
+
+  **Built in M1** (`RavenIndexDeployment.WaitForNewViews`), with five minutes as the bound
+  (`NewViewBuildBound`). It polls each new view's statistics, 10 ms first and doubling up to 200 ms, so a fresh test
+  database adds milliseconds to a boot. An index in error or disabled ends its wait with an error logged. Two tests,
+  red first: `A_view_new_to_a_database_has_caught_up_when_deployment_returns` (5,000 seeded employees; stale at return
+  before the change) and `A_view_still_building_when_the_bound_runs_out_is_logged_and_deployment_returns`.
 - **The rebuild time,** measured on the local RavenDB in a throwaway database with 50,000 synthetic documents. Script:
   `a5_rebuild.mjs` in the session's scratchpad.
 

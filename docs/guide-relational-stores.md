@@ -140,6 +140,10 @@ public sealed class Books_WithAuthor : SparkView<VBook>
 
 - `s.Set<T>()` is the source table, `s.IdOf(x)` its key, and `s.Load<T>(id)` the one join form.
 - A view is computed when it is read, so it is never stale: a saved row is in the list at once.
+- On RavenDB a view is a static index of its name, and it builds like one. Startup waits, for at most five minutes, until
+  a view new to the database has caught up. Startup is the deployment inside `UseSpark`, before the app serves requests
+  or starts its jobs. So no request, cron job or message recipient reads part of its rows. A view whose definition
+  changed is replaced side-by-side, and the old one serves until then.
 - Query a view, never a plain collection, wherever RavenDB would need an index. On RavenDB a query without one
   creates an auto index, which Spark forbids.
 
