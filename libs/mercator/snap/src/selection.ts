@@ -123,6 +123,18 @@ export class SelectionSet {
   }
 
   /**
+   * A freehand loop (docs/mercator_lasso_select_PRD.md, D14, D15): by window, what lies wholly inside it; by crossing, what
+   * it touches. As `drag`, its entities replace the selection, go in, toggle each, or go out, by `mode`, groups whole;
+   * how many it found.
+   */
+  lasso(loop: readonly Vec2[], crossing: boolean, context: MeasureContext, mode: SelectionMode = 'replace'): number {
+    const found = context.snaps.selectPolygon(loop, crossing, context.drawn, context.hidden, context.edits);
+    if (mode === 'replace') this.reset();
+    if (found.length > 0 || mode === 'replace') this.change(found, mode, context);
+    return found.length;
+  }
+
+  /**
    * Select All (§5.45): every entity of the cells drawn as vectors and of the edit layer, as a window over the whole
    * plane selects them; out again with `remove`. How many it found. A drawing larger than the view therefore selects
    * what is drawn.
@@ -271,7 +283,7 @@ export function crossesRect(p: Primitive, w: Box): boolean {
 }
 
 /** Liang–Barsky: whether the segment from `a` to `b` has a part inside the window. */
-function segmentTouchesRect(a: Vec2, b: Vec2, w: Box): boolean {
+export function segmentTouchesRect(a: Vec2, b: Vec2, w: Box): boolean {
   const dx = b[0] - a[0];
   const dy = b[1] - a[1];
   let t0 = 0;
@@ -296,7 +308,7 @@ function segmentTouchesRect(a: Vec2, b: Vec2, w: Box): boolean {
 }
 
 /** Where the segment from `a` to `b` meets the circle. */
-function segmentCircle(a: Vec2, b: Vec2, c: Vec2, r: number): Vec2[] {
+export function segmentCircle(a: Vec2, b: Vec2, c: Vec2, r: number): Vec2[] {
   const d: Vec2 = [b[0] - a[0], b[1] - a[1]];
   const f: Vec2 = [a[0] - c[0], a[1] - c[1]];
   const qa = d[0] * d[0] + d[1] * d[1];

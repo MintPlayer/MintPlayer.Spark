@@ -6,6 +6,7 @@ export * from './glyphs';
 export * from './grip-commands';
 export * from './grips';
 export * from './kernel-edits';
+export * from './lasso';
 export * from './measure-tool';
 export * from './modify-commands';
 export * from './more-modify';
