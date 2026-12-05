@@ -6,7 +6,8 @@ paths". Builds on the relational providers ([#536](https://github.com/MintPlayer
 [`typed_ids_PRD.md`](typed_ids_PRD.md)). The spikes, milestones and log are in
 [`apps_store_agnostic_plan.md`](apps_store_agnostic_plan.md).
 
-Status (2026-12-05): **investigation done, nothing built.** Grilling round 1 (owner, 2026-12-05, plan §3) decided O1
+Status (2026-12-05): **spikes under way; the framework gaps G1, G2 and G3 are closed in `libs/` (spikes A1–A3, §9);
+no app is ported yet.** Next are spikes A7, A8 and A10 (plan §1). Grilling round 1 (owner, 2026-12-05, plan §3) decided O1
 and O4 and refined D8. Replication moved to its own issue, [#766](https://github.com/MintPlayer/MintPlayer.Spark/issues/766),
 which is merged (PR #768). Round 2, after #766, decided O2 (one pull request), O3 (D10, D11), O6 (D12) and O7 (D6). O5
 and O8 wait for spikes A4 and A5. The findings come from four
@@ -69,7 +70,7 @@ The replacement column is what exists today. A **gap** has no neutral contract; 
 | `IAsyncDocumentSession`, `IDocumentStore` | `ISparkSession` (scoped), `ISparkStore.OpenSession()`, `SparkContext.Session` | every RavenDB app |
 | `IRavenQueryable<T>` | plain `IQueryable<T>` (`SparkContextQueryables.cs`) | Fleet, CodeCoverage (5) |
 | Raven `ToListAsync`, `CountAsync` | `session.ToListAsync(query)`, `session.CountAsync(query)` (`ISparkSession.cs`) | CodeCoverage (~60), SeoTester (~30) |
-| Raven `FirstOrDefaultAsync`, `AnyAsync`, `SingleAsync`, `SumAsync`, `MaxAsync` | **gap G1** | CodeCoverage, SeoTester, QnA |
+| Raven `FirstOrDefaultAsync`, `AnyAsync`, `SingleAsync`, `SumAsync`, `MaxAsync` | `session.FirstOrDefaultAsync(query)`, `AnyAsync`, `SingleAsync`, `SingleOrDefaultAsync`, `FirstAsync` (`SparkSessionQueryExtensions`; gap G1, closed by A1, §9) | CodeCoverage, SeoTester, QnA |
 | `Customize(WaitForNonStaleResults)` | `Query<T>(TimeSpan)`, `ISparkStore.WaitForConsistencyAsync` | CodeCoverage (4), SeoTester (5 + 14 in tests), QnA |
 | `.Search()` | `string.Contains` (`LIKE` off RavenDB); site search through `StoreSearchProvider` | none in app queries |
 | query `.Include()` | `LoadAsync(ids, includePaths)`, `PreloadAsync` | Fleet, CodeCoverage (1) |
@@ -77,9 +78,9 @@ The replacement column is what exists today. A **gap** has no neutral contract; 
 | `Query<T, TIndex>` over a native index | `SparkView<TRow>` + `Query<TRow, TView>`; `[GenerateIndex]` already emits `{Index}_View` beside the native index | HR, Fleet, CodeCoverage, MintPlayer, Mercator |
 | multi-map + reduce index | a view with `Concat` and `Reduce` (`RavenMultiMapViewIndex`, `NeutralReduceViewTests`) | Mercator `Storage_ByOwner` |
 | `FieldIndexing.Search`, .NET code in a map (`Regex`) | **gap G5** | HR `Professions_Lookup`, MintPlayer `Songs_ByYouTubeId` |
-| `Advanced.Patch`, `Increment`, `Defer(PatchCommandData)` | `PatchAppend` (list append only), or load, modify and save | SeoTester (29 single-field patches + 1 JS), Mercator, CodeCoverage (3 conditional JS) — **gap G2** |
+| `Advanced.Patch`, `Increment`, `Defer(PatchCommandData)` | `PatchSet`, `PatchIncrement`, `PatchAppend`, `Patch(id, change)` for a script's merge (gap G2, closed by A2, §9) | SeoTester (29 single-field patches + 1 JS), Mercator, CodeCoverage (3 conditional JS) |
 | `PatchByQueryOperation`, `DeleteByQueryOperation` | `UpdateWhereAsync` (constants only), `DeleteWhereAsync` | CodeCoverage migrations (19), HR migration, Mercator, SeoTester |
-| `StreamAsync(startsWith:)`, cross-collection prefix sweeps | `LoadStartingWithAsync` (paged); `StreamAsync` takes an `IQueryable` only | CodeCoverage (21), SeoTester, Mercator, MintPlayer migration — **gap G3** |
+| `StreamAsync(startsWith:)`, cross-collection prefix sweeps | `StreamStartingWithAsync<T>(prefix)`, `object` for a sweep across collections; `LoadStartingWithAsync` (paged) (gap G3, closed by A3, §9) | CodeCoverage (21), SeoTester, Mercator, MintPlayer migration |
 | attachments | Files' `IFileStore` / `ISessionFileStore` (RavenDB attachments are its default on RavenDB) | CodeCoverage (report files, avatars), Mercator (content), SeoTester (PDF), Fleet — **gap G4** |
 | `@expires` set by hand | `SetExpiry`, `IExpiring` | CodeCoverage (1); SeoTester already neutral |
 | compare exchange | `Reserve`/`Release`, `ISparkAtomicValues`, `ISparkStoreLock` | `MintPlayer.Migration` only |
@@ -93,21 +94,21 @@ The replacement column is what exists today. A **gap** has no neutral contract; 
 
 Ranked by how many apps each blocks. Each one is fixed in the framework, never worked around per app (D4).
 
-- **G1. Async LINQ operators.** `ISparkSession` materialises a query only through `ToListAsync` and `CountAsync`
+- **G1. Async LINQ operators** (closed by A1, §9). `ISparkSession` materialises a query only through `ToListAsync` and `CountAsync`
   (`ISparkSession.cs`). There is no neutral `FirstOrDefaultAsync`, `AnyAsync`, `SingleAsync`, `SumAsync`, `MinAsync` or
   `MaxAsync`, and sync enumeration is refused on RavenDB. ~90 call sites in CodeCoverage and SeoTester, plus QnA.
   `.Take(1)` + `ToListAsync` works but reads worse at every one of them.
-- **G2. A field write inside the unit of work.** SeoTester sets single fields with `Advanced.Patch` 29 times, and they
+- **G2. A field write inside the unit of work** (closed by A2, §9). SeoTester sets single fields with `Advanced.Patch` 29 times, and they
   commit atomically with the session's other writes. Mercator increments; CodeCoverage defers three conditional
   JavaScript patches:
   - an upsert by key (`MergeQueue/KnownChecks.cs:94`);
   - a push that skips duplicates (`RulesetNoticeBell`);
   - a set-if-different that avoids an optimistic-concurrency clash (`DependencyFileMergeQueue`).
 
-  The relational PRD §4.1 promises "a field, or `ISparkSession.Increment`" for counters, and **`Increment` does not
-  exist** (checked: no such member in `libs/spark`). `UpdateWhereAsync` runs at once, outside the save, with constants
-  only.
-- **G3. Reading by id prefix.** CodeCoverage streams by prefix 21 times. Two of them are `StreamAsync<object>` sweeps
+  The relational PRD §4.1 promises "a field, or `ISparkSession.Increment`" for counters, and **`Increment` did not
+  exist** at master `6579d6cfc` (checked: no such member in `libs/spark`); A2 adds it as `PatchIncrement`.
+  `UpdateWhereAsync` runs at once, outside the save, with constants only.
+- **G3. Reading by id prefix** (closed by A3, §9). CodeCoverage streams by prefix 21 times. Two of them are `StreamAsync<object>` sweeps
   across collections (`DeleteRepositoryDataRecipient.cs:162`, `DeletePullRequestBuildsRecipient.cs:60`), because its
   ids nest across collections. SeoTester reads `{siteId}/pages/{hash}` back by prefix. `LoadStartingWithAsync` pages,
   but cannot stream. On SQL, each collection is its own table, so a sweep across collections has to become one delete

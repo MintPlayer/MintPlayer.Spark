@@ -16,6 +16,26 @@ neutral replacement for each RavenDB construct (§2.2), eleven framework gaps (�
   the start).
 - **Still open:** O5 and O8, which spikes A4 and A5 decide. A1, A2 and A3 are done (PRD §9); A7, A8 and A10 are next.
 
+**Resume here:**
+- **Branch:** `feat/756-apps-store-agnostic`, pushed, with no pull request yet. O2 makes it one pull request for all
+  of #756, opened when the work is finished. Rebase it onto master first; never merge master into it.
+- **Commits so far:**
+  - `c0dff9772`: the PRD and plan.
+  - `456693bbf` and `fb1d02303`: grilling rounds 1 and 2.
+  - `854a24105`: A1.
+  - `f6e15eedf`: A2.
+  - `0cc81e735`: A3.
+- **Next:** A7 (§2), then A8, A10, A9, A4 and A5. Then the rest of M1 (the analyzer as an error, the porting guide),
+  then M2–M9 (§4).
+- **Recording a spike:** an entry in PRD §9 with its evidence, the row's status in §2, and a line in §5.
+- **Running the conformance suites locally, one class at a time** (CI runs the sweep):
+  - `SparkStoreConformanceTests` runs on RavenDB and InMemory in `MintPlayer.Spark.Tests`. Set `RAVENDB_LICENSE` to
+    the Developer licence and `SPARK_TEST_DATABASE=RavenDB`.
+  - The relational subclasses (`SqlServer…`, `PostgreSql…`) run in `MintPlayer.Spark.Relational.Tests`. Set
+    `SPARK_TEST_SQLSERVER='Server=(localdb)\MSSQLLocalDB;Integrated Security=true;TrustServerCertificate=true'` and
+    `SPARK_TEST_POSTGRESQL='Host=localhost;Port=5432;Username=postgres'` (a local PostgreSQL 18 with trust auth).
+  - Without these variables the relational classes are skipped, not run.
+
 ## 2. Spikes
 
 Each spike ends with an entry in a new PRD section, "Spike results", with evidence: numbers, file:line, a red→green
@@ -78,7 +98,8 @@ of the milestone.
 - **M0. Owner decisions:** O1–O4, O6 and O7 are decided (§3). O5 and O8 wait for A4 and A5. Every milestone below
   lands in the one pull request (O2).
 - **M1. Framework gaps** (PRD D4): A1, A2, A3 and A7 built in `libs/`, with a conformance test each on all four
-  providers. The analyzer (A8) lands as an error (O7), with a suppression on every site not yet ported. The relational
+  providers. **Progress:** A1, A2 and A3 are built, their conformance tests pass on all four stores (PRD §9); A7 is
+  next. The analyzer (A8) lands as an error (O7), with a suppression on every site not yet ported. The relational
   guide gets a section "Porting a RavenDB app", with the replacement table of PRD §2.2.
 - **M2. Small demos:** SparkId, DemoApp, QnA (PRD §4). Their tests move to the neutral harness and carry
   `SparkDatabase=Any` where they need no RavenDB (O3).
