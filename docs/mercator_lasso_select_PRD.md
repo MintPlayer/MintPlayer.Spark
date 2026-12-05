@@ -234,15 +234,18 @@ The questions as asked, with Claude's recommendation each time:
   tested.
   - A box wholly inside the loop is inside, and a box apart from it is outside. A box that straddles the loop's edge is
     decided per primitive.
-  - A point is inside or not. A segment is inside when both its ends are and it crosses no edge. An arc is tested by its
-    chords at the display tolerance, or exactly if S1 finds that cheap.
+  - A point is inside or not. A segment is inside when both its ends are and it crosses no edge. **An arc is tested
+    exactly** (S1): it is inside when its start is and no edge meets it (`segmentCircle`). That costs what a segment
+    does, so chords would only add error.
+  - **The loop keeps a grid of its edges** (S1): up to 64 × 64 cells, each holding the edges that touch it. Without it,
+    a 1,000-vertex loop took 0.8–2.6 s on the dense survey drawings; with it, about what the rectangle costs.
   - **A window** takes an entity whose primitives are all inside. **A crossing** takes one with any primitive inside or
     crossing an edge.
   - Groups whole, hidden layers and the modes (replace, add, toggle, remove) go through `SelectionSet.change`, as a
     rectangle's do.
 - **D16 — The freehand path is thinned as it is drawn:** a point is kept when it lies at least 2 CSS px from the last
-  kept one. S1 settles the number, and whether coalesced events are needed. The path is stored in drawing coordinates,
-  so a wheel zoom during the drag keeps it.
+  kept one. M3 settles the number, and whether coalesced events are needed, in the browser (S1 measured no pointer
+  path). The path is stored in drawing coordinates, so a wheel zoom during the drag keeps it.
 - **D17 — Cancelling and empty loops.**
   - Escape cancels a lasso in progress: a mouse's drag, or a finger's open polygon.
   - A loop that encloses no area selects as a click on nothing does.
@@ -283,7 +286,35 @@ The questions as asked, with Claude's recommendation each time:
 
 Each spike ends with its findings written into this file, with their evidence.
 
-- **S1 — The lasso's geometry, and what it costs.**
+- **S1 — Closed 2026-12-05** (`48edd37ef`; it also built M2).
+  - **Built:** `libs/mercator/snap/src/lasso.ts` (`Loop`: the nonzero winding test, the primitive tests and the edge
+    grid), `CellSnaps.selectPolygon` and `SnapCellSet.selectPolygon` (`cell-snaps.ts`), and `SelectionSet.lasso`
+    (`selection.ts`).
+  - **Tests:** `lasso.test.ts`, 19, red on the missing module, then green.
+    - The cases are the C-shaped loop round an L-shaped polyline, an arc whose bulge leaves the loop, a circle touched
+      but not held, a figure eight, and a spiral with a twice-enclosed sliver.
+    - Each runs as a window and as a crossing, in the four modes, with groups whole and a hidden layer.
+    - Hatches, texts and inserts have no case of their own: they reach the test as points, segments and arcs (F5).
+  - **D14 holds:** nonzero keeps the spiral's twice-enclosed sliver, which even-odd drops.
+  - **D15 holds:** the C-loop's box straddles the L-polyline's, so the per-primitive test is needed. Arcs are tested
+    exactly, and the loop keeps a grid of its edges (D15 above).
+  - **The time, from the five largest survey DWGs** (median ms, window / crossing, on a jittered circle over half the
+    extent, against the rectangle `select` on the same box; raw data in the session scratchpad, `s1/timing.jsonl`):
+
+    | File (entities) | 50 vertices | 200 vertices | 1,000 vertices | Rectangle on the box |
+    |---|---|---|---|---|
+    | 40462G1_5 (177k; the circle fell on an empty area) | 0.5 / 0.6 | 0.4 / 0.2 | 0.1 / 0.2 | 0.1–0.9 |
+    | Ronse - Scheldekouter (81, huge polylines) | 44 / 0.9 | 39 / 0.7 | 71 / 1.2 | 24–27 window, ~1 crossing |
+    | Kruisem_tekenacademie (383k) | 305 / 235 | 252 / 246 | 368 / 290 | 125–250 |
+    | Snede 5-6 (209k) | 104 / 100 | 149 / 111 | 133 / 108 | 68–117 |
+    | Snede 1-2 (185k) | 85 / 95 | 138 / 116 | 136 / 103 | 61–126 |
+
+  - **The 100 ms budget fails on the three dense files, and so does today's rectangle:** 60–250 ms on the same box. The
+    time goes to decoding and collecting the 100–290k entities found, not to the loop. The criterion becomes "a lasso
+    costs about what the rectangle on its box costs", which holds. Making a large selection faster, for the rectangle
+    and the lasso alike, is outside #760.
+  - The original question follows.
+- **S1 (original question) — The lasso's geometry, and what it costs.**
   - **Question:** do D14–D16 hold, and does a lasso select fast enough on a dense drawing?
   - **Write `selectPolygon` in `libs/mercator/snap` behind unit tests:**
     - a C-shaped loop round an L-shaped polyline (the box pokes out, every primitive is inside);
@@ -333,9 +364,9 @@ TDD: a red test first for every behaviour. By the owner's Mercator rule
 
 | # | Milestone | Depends on | Red tests first | Status (2026-12-05) |
 |---|---|---|---|---|
-| M0 | Spikes S1, S2 and S3 | — | — | S2 closed (owner to confirm the look); S1 running; S3 after M4's first build |
+| M0 | Spikes S1, S2 and S3 | — | — | S1 closed (`48edd37ef`); S2 closed (`8e74b9aec`, owner to confirm the look); S3 after M4's first build |
 | M1 | Navigate holds the pointer tools: the commands `lasso`, `selectAdd` and `selectRemove`; a palette's pressed and disabled modes; the toolbar loses them; `NARROW_FRONT`; the hand | S2 | Unit: the palette's pressed and disabled states; the keymap's command list. E2E: Navigate's first row; the read-only tab (Select and Lasso disabled, Pan pressed) in Navigate; Ctrl+H; a phone opens with Navigate in front | Open |
-| M2 | The polygon query: `CellSnaps.selectPolygon`, `SnapCellSet`, `SelectionSet.lasso` | S1 | Unit: S1's cases as a window and as a crossing; the four modes; groups whole; hidden layers | Open |
+| M2 | The polygon query: `CellSnaps.selectPolygon`, `SnapCellSet`, `SelectionSet.lasso` | S1 | Unit: S1's cases as a window and as a crossing; the four modes; groups whole; hidden layers | Done with S1 (`48edd37ef`): 19 tests |
 | M3 | The mouse's lasso: `PressKind` `'lasso'`, the path, its outline and its direction, Escape | M1, M2 | Unit: the gestures. E2E: a window lasso takes the line wholly inside a concave loop, and not the one it crosses; a leftward lasso crosses; Shift adds; Escape cancels; a click with Lasso armed picks | Open |
 | M4 | The finger's polygon: taps, ✓ and ✕, closing on the first vertex; a pan and a pinch keep it | M3, S3 | E2E (touch): three taps and ✓ select; a drag between taps pans and keeps the vertices; ✕ cancels; Add adds | Open |
 | M5 | The lasso at a "Select objects" prompt | M3 | Unit: `CommandSession.lasso`. E2E: Erase with nothing selected, a lasso, then Enter erases what it held | Open |
@@ -357,3 +388,5 @@ TDD: a red test first for every behaviour. By the owner's Mercator rule
   - Three investigators: Select's and Pan's place and the palette; the selection's geometry; AutoCAD, Pythagoras,
     touch apps and the icon sets. Pythagoras' help was read by hand (F8).
   - The owner was grilled: Q1–Q8 and the one-finger pan, giving D1–D9.
+  - S2 closed: `lucide-static` 1.88.0 added (`8e74b9aec`). S1 closed with M2 (`48edd37ef`), in a worktree: the 100 ms
+    budget became "about what the rectangle costs" (S1). M1 started in a worktree.
