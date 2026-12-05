@@ -194,7 +194,7 @@ Ranked by how many apps each blocks. Each one is fixed in the framework, never w
 - **HR and Fleet:** Replication (G11: waits for #766). `AddSparkFull` picks RavenDB when `Store` is null.
   `Professions_Lookup` (G5).
 - **QnA, SparkId, DemoApp:** G1 and G7 only.
-- **Template:** G9, plus the `SparkIndex` item template.
+- **Template:** G9, plus the `SparkIndex` item template. **Done in M4** (§4).
 
 ## 3. Design direction (owner's decisions marked; the rest proposed, open to the owner's override)
 
@@ -323,7 +323,27 @@ Ranked by how many apps each blocks. Each one is fixed in the framework, never w
     every store pair. It passed at once, so the whole-row push needed no fix.
   - The E2E: `ReadingsTestHost` boots beside SqlDemo's host in SqlDemo's collection, on one PostgreSQL registry the
     fixture creates. `ReadingsReplicationTests` runs A10's four steps, one author each.
-- **Template:** D8.
+- **Template:** D8. **Done in M4.**
+  - `--store` offers `RavenDB`, `SqlServer`, `PostgreSql` and `InMemory`, with computed `IsSqlServer`, `IsPostgreSql`
+    and `IsRelational`. On a relational store, `Program.cs` calls `UseSqlServer()` or `UsePostgreSql()`, and
+    Replication's registry is a database of its own (`ConnectionStrings:SparkModules`). `appsettings.json` carries the
+    connection strings, LocalDB and `localhost:5432`. The host references `MintPlayer.Spark.Relational.Design` as a
+    development dependency, so synchronize writes the migrations.
+  - The tests project is written for every store. `PersonTests` derives from `SparkTestDriver` and seeds through
+    `SparkEndpointFactory`, with no store code. The project references its store's testing package. On InMemory it
+    names `InMemorySparkTestDatabaseProvider` itself, since no provider package adds it.
+  - `spark-index` writes a `SparkView` claiming its type, `[DefaultIndex(typeof(T))]`, with no `[Search]` companion.
+  - The template pins the relational packages (core; `MintPlayer.Spark.Relational` as a dependency), although none has
+    shipped yet. The manifest's "unreleased" rule says a library joins once its first version ships, and D8 (the
+    owner's, after that rule) adds the store choices now. That is safe, because the template is packed only on a
+    release line. There the versioning step tags a never-released package at `major.0.0` (`VersionCalculator`: no
+    stable version on its major) before the pack reads the tags, so the pins name versions that ship in the same run.
+    The release line has no relational code yet (#536 is not backported), so no pack can pin them before they exist.
+  - `spark new` offers the four stores and asks about sign-in on every store but InMemory.
+  - Two older defects, found by the local matrix, are fixed with it (plan §5). The client-only part of `Program.cs`
+    moved to `Program.Client.cs`, since a false block at the end of a file left a stray `#endif`. And
+    `MintPlayer.Spark.Testing`'s targets are packed to `buildTransitive`, so a tests project that reaches the package
+    through a provider's testing package is exempt from SPARK001 too.
 - **MintPlayer:**
   - five actions and recipients from `IAsyncDocumentSession` to `ISparkSession` (a straight swap);
   - `Songs_ByYouTubeId` widened to every platform, and a Spark endpoint that answers the song for a platform and an

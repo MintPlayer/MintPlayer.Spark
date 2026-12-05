@@ -31,7 +31,9 @@
 	  project that reaches it, because a Spark app without them has no generated registrations. A test project on this
 	  package tests an app it references and defines none, so it needs no generators, and the check refused its build:
 	  the spark-app template's SparkApp.Tests failed with SPARK001 (templates plan M6, 2026-11-18). This repository's own
-	  tests never hit it, because they reference this project, and buildTransitive comes only with a package. A test
+	  tests never hit it, because they reference this project, and buildTransitive comes only with a package. This file
+	  is packed to buildTransitive, because a test project usually reaches this package through a provider's testing
+	  package (MintPlayer.Spark.Testing.RavenDB and the others); packed to build, it missed them (#756 M4). A test
 	  project that does declare its own SparkContext must still reference MintPlayer.Spark.SourceGenerators itself.
 	  AllFeatures sets the same flag for the same reason (spark-allfeatures.targets).
 	-->

@@ -56,7 +56,7 @@ public sealed partial class AppCreator
         var store = Choice(options.Store, NewRequest.Stores)
             ?? (interactive ? Select("Data store:", NewRequest.Stores) : NewRequest.RavenDb);
         var auth = Choice(options.Auth, NewRequest.AuthModes)
-            ?? (interactive && store == NewRequest.RavenDb ? Select("Sign-in:", NewRequest.AuthModes) : "none");
+            ?? (interactive && store != NewRequest.InMemory ? Select("Sign-in:", NewRequest.AuthModes) : "none");
         var authority = options.OidcAuthority
             ?? (interactive && auth == "oidc" ? AnsiConsole.Prompt(new TextPrompt<string>("OIDC authority (https://…):")) : null);
 
@@ -127,8 +127,8 @@ public sealed partial class AppCreator
     }
 
     /// <summary>
-    /// The same app on the InMemory store, minus the features that need RavenDB; null when sign-in is on (it needs
-    /// RavenDB), since an app without its sign-in is not the same app.
+    /// The same app on the InMemory store, minus the features that need RavenDB; null when sign-in is on, since its
+    /// accounts would vanish on every restart and an app without its sign-in is not the same app.
     /// </summary>
     private static (NewRequest Request, List<string> Dropped)? InMemoryAlternative(NewRequest request, FeatureManifest manifest)
     {

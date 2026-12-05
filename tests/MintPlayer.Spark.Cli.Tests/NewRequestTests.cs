@@ -42,6 +42,18 @@ public class NewRequestTests
             .Which.Should().Contain("opensearch");
     }
 
+    /// <summary>#756 D8: the template offers SQL Server and PostgreSQL, with every feature but the OpenSearch engine.</summary>
+    [Theory]
+    [InlineData("SqlServer")]
+    [InlineData("PostgreSql")]
+    public void A_relational_store_takes_sign_in_and_every_feature_but_OpenSearch(string store)
+    {
+        Request(store: store, auth: "authorization", features: ["site-search", "replication", "history"]).Validate(Manifest).Should().BeEmpty();
+        Request(store: store, features: ["opensearch"]).Validate(Manifest).Should().ContainSingle()
+            .Which.Should().Contain("opensearch");
+        Request(store: store, features: []).TemplateArguments(Manifest).Should().ContainInOrder("--store", store);
+    }
+
     [Fact]
     public void Sign_in_is_available_on_InMemory()
     {

@@ -1,7 +1,7 @@
 {
   "$schema": "http://json.schemastore.org/template",
   "author": "MintPlayer",
-  "classifications": [ "Web", "Spark", "Angular", "RavenDB" ],
+  "classifications": [ "Web", "Spark", "Angular", "RavenDB", "SQL Server", "PostgreSQL" ],
   "identity": "MintPlayer.Spark.Templates.SparkApp",
   "groupIdentity": "MintPlayer.Spark.Templates.SparkApp",
   "name": "Spark application",
@@ -13,10 +13,10 @@
   "primaryOutputs": [
     { "path": "SparkApp/SparkApp.csproj", "condition": "(!VsNested)" },
     { "path": "SparkApp.Library/SparkApp.Library.csproj", "condition": "(!VsNested)" },
-    { "path": "SparkApp.Tests/SparkApp.Tests.csproj", "condition": "(!VsNested && IsRaven)" },
+    { "path": "SparkApp.Tests/SparkApp.Tests.csproj", "condition": "(!VsNested)" },
     { "path": "../SparkApp/SparkApp.csproj", "condition": "(VsNested)" },
     { "path": "../SparkApp.Library/SparkApp.Library.csproj", "condition": "(VsNested)" },
-    { "path": "../SparkApp.Tests/SparkApp.Tests.csproj", "condition": "(VsNested && IsRaven)" }
+    { "path": "../SparkApp.Tests/SparkApp.Tests.csproj", "condition": "(VsNested)" }
   ],
   "guids": [ "a587cfbf-0605-4d67-9334-2e85c234c343" ],
   "symbols": {
@@ -24,14 +24,19 @@
       "type": "parameter",
       "datatype": "choice",
       "displayName": "Store",
-      "description": "Where the data lives. A few features (dashboards, search, the identity provider) still need RavenDB.",
+      "description": "Where the data lives. The OpenSearch engine needs RavenDB.",
       "defaultValue": "RavenDB",
       "choices": [
         { "choice": "RavenDB", "displayName": "RavenDB", "description": "A RavenDB server (Spark:RavenDb in appsettings.json)." },
+        { "choice": "SqlServer", "displayName": "SQL Server", "description": "SQL Server 2022 or later (ConnectionStrings:Spark). The schema is a migration that --spark-synchronize-model writes." },
+        { "choice": "PostgreSql", "displayName": "PostgreSQL", "description": "PostgreSQL 17 or later (ConnectionStrings:Spark). The schema is a migration that --spark-synchronize-model writes." },
         { "choice": "InMemory", "displayName": "In memory", "description": "No database: data resets on every restart." }
       ]
     },
     "IsRaven": { "type": "computed", "value": "(Store == \"RavenDB\")" },
+    "IsSqlServer": { "type": "computed", "value": "(Store == \"SqlServer\")" },
+    "IsPostgreSql": { "type": "computed", "value": "(Store == \"PostgreSql\")" },
+    "IsRelational": { "type": "computed", "value": "(Store == \"SqlServer\" || Store == \"PostgreSql\")" },
     "IsInMemory": { "type": "computed", "value": "(Store == \"InMemory\")" },
 
     "AuthMode": {
@@ -111,8 +116,7 @@
       "target": "./",
       "modifiers": [
         { "condition": "(!IsCli)", "exclude": [ "SparkApp.slnx" ] },
-        { "condition": "(!HasClient)", "exclude": [ "SparkApp/ClientApp/**" ] },
-        { "condition": "(!IsRaven)", "exclude": [ "SparkApp.Tests/**" ] },
+        { "condition": "(!HasClient)", "exclude": [ "SparkApp/ClientApp/**", "SparkApp/Program.Client.cs" ] },
         { "condition": "(!UseControllers)", "exclude": [ "SparkApp/Controllers/**" ] },
         { "condition": "(!UseMigrations)", "exclude": [ "SparkApp/Migrations/**" ] },
         { "condition": "(!UseCron)", "exclude": [ "SparkApp/Jobs/**" ] },
@@ -127,8 +131,7 @@
       "target": "../",
       "modifiers": [
         { "exclude": [ "SparkApp.slnx" ] },
-        { "condition": "(!HasClient)", "exclude": [ "SparkApp/ClientApp/**" ] },
-        { "condition": "(!IsRaven)", "exclude": [ "SparkApp.Tests/**" ] },
+        { "condition": "(!HasClient)", "exclude": [ "SparkApp/ClientApp/**", "SparkApp/Program.Client.cs" ] },
         { "condition": "(!UseControllers)", "exclude": [ "SparkApp/Controllers/**" ] },
         { "condition": "(!UseMigrations)", "exclude": [ "SparkApp/Migrations/**" ] },
         { "condition": "(!UseCron)", "exclude": [ "SparkApp/Jobs/**" ] },

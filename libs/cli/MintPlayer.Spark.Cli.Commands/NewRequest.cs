@@ -20,8 +20,10 @@ public sealed record NewRequest(
     string Layout = NewRequest.Shell)
 {
     public const string RavenDb = "RavenDB";
+    public const string SqlServer = "SqlServer";
+    public const string PostgreSql = "PostgreSql";
     public const string InMemory = "InMemory";
-    public static readonly string[] Stores = [RavenDb, InMemory];
+    public static readonly string[] Stores = [RavenDb, SqlServer, PostgreSql, InMemory];
     public static readonly string[] AuthModes = ["none", "authorization", "oidc"];
     public const string Shell = "shell";
     public static readonly string[] Layouts = [Shell, "navbar"];

@@ -73,10 +73,8 @@ import { SparkOrganizationSwitcherComponent } from '@mintplayer/ng-spark/organiz
   `,
   changeDetection: ChangeDetectionStrategy.OnPush
 })
-//#if (UseNotifications || UseOrganizations)
 export class ShellComponent {
+//#if (UseNotifications || UseOrganizations)
   protected readonly auth = inject(SparkAuthService);
-}
-//#else
-export class ShellComponent {}
 //#endif
+}

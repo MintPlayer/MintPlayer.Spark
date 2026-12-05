@@ -6,8 +6,8 @@ findings, design and open questions are in [`apps_store_agnostic_PRD.md`](apps_s
 ## 1. Status (2026-12-05)
 
 **Every spike done (A1–A5, A7–A10), M1 done (the framework), M2 done (SparkId, DemoApp, QnA), M2b done
-(`apps/Readings`, Replication on PostgreSQL) and M3 done (HR, Fleet); the template and the production apps not yet
-ported.** The PRD records the inventory of every app (§2.1), the
+(`apps/Readings`, Replication on PostgreSQL), M3 done (HR, Fleet) and M4 done (the template); the production apps not
+yet ported.** The PRD records the inventory of every app (§2.1), the
 neutral replacement for each RavenDB construct (§2.2), eleven framework gaps (§2.3) and the spike results (§9).
 
 - **Decided in grilling round 1 (§3):** O1 (portability; production documents unchanged where possible) and O4
@@ -42,8 +42,9 @@ neutral replacement for each RavenDB construct (§2.2), eleven framework gaps (�
   - `4d0a64970`: the porting guide, which closes M1.
   - `f41d440cb`: M2 (SparkId, DemoApp, QnA).
   - `25e814681`: M2b (`apps/Readings`, SqlDemo as the owner, the refused-delete acceptance test).
-  - The M3 commit (HR, Fleet, the view-claim and twin-query fixes), right after it.
-- **Next:** M4 (§4), the template. Then M5–M9.
+  - `ede61c73e`: M3 (HR, Fleet, the view-claim and twin-query fixes).
+  - The M4 commit (the template, the CLI, three template defects), right after it.
+- **Next:** M5 (§4), MintPlayer. Then M6–M9.
 - **Running the Readings E2E locally:** set `SPARK_TEST_POSTGRESQL` as below, then run
   `dotnet test tests/MintPlayer.Spark.E2E.Tests --filter "FullyQualifiedName~SqlDemo"`. Both hosts boot in about a
   minute; `ReadingsReplicationTests` alone runs in 1.2 min.
@@ -179,6 +180,7 @@ of the milestone.
   **Done** (§5, 2026-12-05).
 - **M4. The template** (PRD D8): a SQL Server choice (owner) and a PostgreSQL one, a neutral tests project for every store, and the
   `SparkIndex` item template emitting a `SparkView`. The template's own tests generate and build each store choice.
+  **Done** (§5, 2026-12-05).
 - **M5. MintPlayer** (production, S–M):
   - the session swap;
   - `Songs_ByYouTubeId` widened to every platform, with a Spark endpoint that answers the song for a platform and an
@@ -264,6 +266,35 @@ of the milestone.
   - `SparkJsonFixtures` seeds RavenDB's fixture files into any store, proved on all four.
   - Found on the way: PostgreSQL reads a `DateTimeOffset` back at offset 0 (relational D5).
   - Changed against the plan: the JSON proof is a framework class, not HR (D10), and the E2E part goes to M2b.
+- **2026-12-05: M4 done.** The template offers RavenDB, SQL Server, PostgreSQL and InMemory, and writes a neutral tests
+  project for each. `spark-index` writes a `SparkView`, and `spark new` takes the four stores. PRD §4 lists each change.
+  - **Pinned before their first release** (PRD §4, Template): the template pins the relational packages, which have not
+    shipped yet, against the manifest's "join after the first release" rule. D8, the owner's decision, came after that
+    rule. A pin cannot outrun its package: the template is packed only on a release line
+    (`dotnet-build-master.yml`, #568 D15), whose versioning step tags a never-released package at `major.0.0`
+    (`VersionCalculator.Next`) before the pack reads the tags. The release line has no relational code yet.
+  - **Three defects that predate #756, found by the local matrix** (`tools/template-matrix.mjs`, local only, owner
+    2026-11-17):
+    - **`--no-client` left a stray `#endif` in `Program.cs` (CS1028).** The template engine keeps a false block's
+      `#endif` when it is the file's last line. It reproduced on the template at `fc95abe38`, the template's first
+      commit. The client-only `partial class Program` moved to `Program.Client.cs`, which a source modifier leaves out.
+      The shell component's last block had the same shape, with a harmless stray `//#endif`, and now ends in its class.
+      `No_template_file_ends_with_a_conditional_directive` guards every template file: red first, on both.
+    - **The tests project failed with SPARK001.** `MintPlayer.Spark.Testing`'s targets set the flag that exempts a
+      test project from the source-generator check, but under `build\` they reached only a direct reference. Since
+      #536 the tests project references `Testing.RavenDB`, which brings `Testing` transitively. Packed to
+      `buildTransitive\` now; its `AGENTS.md` copy reaches the tests project too.
+    - **A `--` inside an XML comment** of the new relational block in the host csproj (MSB4025). It was mine, not old.
+  - **Tests:** the template tests 28/28 (new: a relational store's guard, each store's tests package and host
+    package, the file-ending guard), the CLI tests 50/50 (new: `A_relational_store_takes_sign_in_and_every_feature_but_OpenSearch`,
+    red first).
+  - **The matrix, run locally** with `--no-client` on `MinimalInMemory`, `MinimalRaven`, `MinimalSqlServer`,
+    `MinimalPostgreSql` and `Defaults`: every step green, the first run failing on the three defects above. On the two
+    relational stores, synchronize wrote `Migrations/<Provider>/…_SparkModel.cs`, and the new `rebuild` step compiled
+    it. The PostgreSQL variant took every item template. The generated `PersonTests` then passed on InMemory, SQL
+    Server (LocalDB) and RavenDB (embedded); PostgreSQL's embedded server was not started here.
+  - **Changed against the plan:** "the template's own tests generate and build each store choice" is the local matrix,
+    not CI, by the owner's 2026-11-17 decision. The xunit tests check the content and the generator.
 - **2026-12-05: M3 done.** HR and Fleet are on the neutral surface; their runs stay on RavenDB (D10). PRD §4 lists
   each change.
   - **Two `[DefaultIndex]` claims on Profession.** HR's synchronize stopped with exit 2: `Professions_Lookup`, now a
