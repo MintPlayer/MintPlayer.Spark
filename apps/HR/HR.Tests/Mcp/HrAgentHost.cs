@@ -50,8 +50,8 @@ internal sealed class HrAgentHost(IDocumentStore store) : WebApplicationFactory<
             ["Spark:DataProtection:KeysPath"] = Path.Combine(contentRoot, "dataprotection"),
             ["Spark:HttpsRedirection"] = "false",
             ["Spark:Replication:ModuleUrl"] = "http://localhost",
-            ["Spark:Replication:SparkModulesUrls:0"] = store.Urls[0],
-            ["Spark:Replication:SparkModulesDatabase"] = store.Database + "-modules",
+            ["Spark:Replication:Registry:Urls:0"] = store.Urls[0],
+            ["Spark:Replication:Registry:Database"] = store.Database + "-modules",
             // The web's limiter is per address and every TestServer request shares one; the agents' own quotas stay.
             ["Spark:RateLimiter:PermitLimit"] = "100000",
             ["Spark:Mcp:CanonicalUrl"] = CanonicalUrl,

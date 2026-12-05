@@ -26,8 +26,8 @@ public class RouteTableSnapshotTests : RavenSparkTestDriver
                 ["Spark:JwtBearer:Authority"] = "http://localhost",
                 ["Spark:JwtBearer:Audience"] = "fleet-api",
                 ["Spark:Replication:ModuleUrl"] = "http://localhost",
-                ["Spark:Replication:SparkModulesUrls:0"] = Store.Urls[0],
-                ["Spark:Replication:SparkModulesDatabase"] = Store.Database + "-modules",
+                ["Spark:Replication:Registry:Urls:0"] = Store.Urls[0],
+                ["Spark:Replication:Registry:Database"] = Store.Database + "-modules",
                 // The agents' authorization server of appsettings.Development.json (idp.ForMcp().AgentsOnly() when an issuer is set),
                 // so its /connect and /.well-known routes are in the snapshot beside /mcp. The E2E host runs without it.
                 ["Spark:IdentityProvider:Issuer"] = "http://localhost",

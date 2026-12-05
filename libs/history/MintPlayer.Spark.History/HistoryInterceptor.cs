@@ -5,6 +5,7 @@ using MintPlayer.SourceGenerators.Attributes;
 using MintPlayer.Spark.Abstractions;
 using MintPlayer.Spark.Abstractions.Authentication;
 using MintPlayer.Spark.Abstractions.Interceptors;
+using MintPlayer.Spark.Abstractions.Reflection;
 using MintPlayer.Spark.Services;
 using MintPlayer.Spark.Abstractions.Storage;
 
@@ -214,18 +215,9 @@ internal sealed partial class HistoryInterceptor : IBeforeSave, IBeforeDelete
         if (definition is null)
             return [];
 
-        var changed = new List<string>();
-        foreach (var property in ModelProperties(entityType, definition))
-        {
-            var now = Serialize(property.GetValue(after));
-            var was = before is null ? "null" : Serialize(property.GetValue(before));
-            if (!string.Equals(now, was, StringComparison.Ordinal))
-                changed.Add(property.Name);
-        }
-        return changed;
+        // #766 D6: the same comparison Replication sends its deltas by.
+        return SparkPropertyDiff.Changed(ModelProperties(entityType, definition), before, after);
     }
-
-    private static string Serialize(object? value) => JsonSerializer.Serialize(value);
 
     private static readonly ConcurrentDictionary<(Type, Guid), PropertyInfo[]> PropertyCache = new();
 

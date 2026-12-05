@@ -1,4 +1,4 @@
-using MintPlayer.Spark.Replication.Abstractions.Configuration;
+using MintPlayer.Spark.Replication;
 
 namespace MintPlayer.Spark.E2E.Tests._Infrastructure;
 

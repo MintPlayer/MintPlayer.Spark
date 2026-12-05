@@ -4,22 +4,10 @@ using MintPlayer.Spark.Replication.Abstractions;
 namespace Fleet.Replicated;
 
 /// <summary>
-/// A read-only copy of Companies from the HR module.
-/// The ETL script defines which fields are replicated.
+/// A copy of Companies from the HR module. Its properties are the projection: each one holds the HR property of the
+/// same name.
 /// </summary>
-[Replicated(
-    SourceModule = "HR",
-    SourceCollection = "Companies",
-    EtlScript = """
-        loadToCompanies({
-            Name: this.Name,
-            Website: this.Website,
-            EmployeeCount: this.EmployeeCount,
-            '@metadata': {
-                '@collection': 'Companies'
-            }
-        });
-    """)]
+[Replicated(SourceModule = "HR", SourceCollection = "Companies")]
 public partial class Company
 {
     /// <summary>Identifier of the company, replicated from HR; it matches the HR document id.</summary>

@@ -6,6 +6,16 @@ public class SparkMessage
     public string QueueName { get; set; } = string.Empty;
     public string MessageType { get; set; } = string.Empty;
     public string PayloadJson { get; set; } = string.Empty;
+
+    /// <summary>
+    /// <c>BroadcastOptions.CoalesceKey</c> (#766 D7): the open messages of the queue with this key are merged into the one
+    /// about to be handled, and end <see cref="EMessageStatus.Superseded"/>. Null for a message without one.
+    /// </summary>
+    public string? CoalesceKey { get; set; }
+
+    /// <summary>The message this one was merged into, set with <see cref="EMessageStatus.Superseded"/>.</summary>
+    public string? SupersededBy { get; set; }
+
     public DateTime CreatedAtUtc { get; set; }
     public DateTime? NextAttemptAtUtc { get; set; }
 

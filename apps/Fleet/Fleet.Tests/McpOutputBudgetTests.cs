@@ -200,8 +200,8 @@ public class McpOutputBudgetTests(ITestOutputHelper output) : RavenSparkTestDriv
                 ["Spark:DataProtection:KeysPath"] = Path.Combine(Path.GetTempPath(), $"fleet-budget-tests-dataprotection-{Environment.ProcessId}"),
                 ["Spark:HttpsRedirection"] = "false",
                 ["Spark:Replication:ModuleUrl"] = "http://localhost",
-                ["Spark:Replication:SparkModulesUrls:0"] = store.Urls[0],
-                ["Spark:Replication:SparkModulesDatabase"] = store.Database + "-modules",
+                ["Spark:Replication:Registry:Urls:0"] = store.Urls[0],
+                ["Spark:Replication:Registry:Database"] = store.Database + "-modules",
                 ["Spark:Mcp:CanonicalUrl"] = "https://fleet.example/mcp",
             };
             foreach (var (key, value) in settings)

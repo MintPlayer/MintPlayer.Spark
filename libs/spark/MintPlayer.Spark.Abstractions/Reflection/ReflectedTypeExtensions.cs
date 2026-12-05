@@ -140,7 +140,7 @@ public static class ReflectedTypeExtensions
     /// Separate from <see cref="IsSparkModelProperty"/> on purpose. "Appears in the model" and "may
     /// be written" used to be the same predicate, and widening that one predicate to admit get-only
     /// computed properties would have silently extended replication's write-authorization list
-    /// (<c>SyncActionInterceptor.GetPropertyNames</c>) to properties that cannot be written at all.
+    /// (the members a <c>[Replicated]</c> copy holds) to properties that cannot be written at all.
     /// Callers deciding what to <i>display</i> want the model question; callers deciding what to
     /// <i>accept</i> want this one.
     /// </para>

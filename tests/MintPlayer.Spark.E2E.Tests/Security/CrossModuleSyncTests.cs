@@ -1,34 +1,24 @@
 using System.Net;
 using System.Net.Http.Json;
+using System.Text.Json;
 using MintPlayer.Spark.E2E.Tests._Infrastructure;
-using MintPlayer.Spark.Replication.Abstractions.Models;
 
 namespace MintPlayer.Spark.E2E.Tests.Security;
 
 /// <summary>
-/// Cross-module writes against a real host: <c>/spark/sync/apply</c> and <c>/spark/etl/deploy</c>.
+/// Cross-module replication against a real Fleet process (#766): a consumer's write-back through
+/// <c>/spark/sync/apply</c>, and the feed Fleet's feed manager sets up for a consumer that registers a copy.
 /// <para>
-/// M11 routed sync writes through <c>IDatabaseAccess</c>'s authorization chokepoint, and F12 added
-/// per-collection read authorization to ETL deployment. Both were covered only by unit tests over
-/// substituted parts — and that gap turned out to be load-bearing: <b>F13 was a defect in M11's own
-/// fix</b>. Neither endpoint established <c>HttpContext.User</c>, so every authenticated module
-/// arrived at the newly-added permission check holding nothing but <c>anonymous</c>'s rights, and
-/// every cross-module write would have been refused in production. Nothing failed, because nothing
-/// exercised the whole path.
+/// The load-bearing test here is the <b>success</b> case. F13 was a defect in a fix: no cross-module endpoint established
+/// <c>HttpContext.User</c>, so every module arrived at the permission check holding only <c>anonymous</c>'s rights.
+/// A suite that only checks refusals passes just as happily when the feature is broken end to end.
 /// </para>
 /// <para>
-/// So the load-bearing test here is the <b>success</b> case. A suite that only checks refusals
-/// passes just as happily when the feature is broken end to end.
-/// </para>
-/// <para>
-/// <b>What this does not cover:</b> the certificate itself. These run against a dedicated host in
-/// <c>Development</c> certificate mode, which verifies the caller names a registered module but does
-/// not check a thumbprint — so what is exercised here is the authorization chain
-/// (identity → <c>security.json</c> → chokepoint) and the module-registration gate, not mTLS. The
-/// requirement to present a certificate at all is covered end to end by
-/// <c>ReplicationEndpointAuthTests</c> against the strict shared host, which is why that host was
-/// left alone rather than relaxed. Thumbprint <i>pinning</i> has unit coverage only; an end-to-end
-/// mTLS test needs a host configured with a real client certificate and is still missing.
+/// <b>What this does not cover:</b> the certificate itself. These run against a dedicated host in <c>Development</c>
+/// certificate mode, which verifies the caller names a registered module but does not check a thumbprint. The
+/// requirement to present a certificate at all is covered end to end by <c>ReplicationEndpointAuthTests</c> against the
+/// strict shared host. Two modules replicating both ways, on every store, are the acceptance tests in
+/// <c>MintPlayer.Spark.Tests/Replication</c>, where both hosts run in one process.
 /// </para>
 /// </summary>
 [Collection(CrossModuleE2ECollection.Name)]
@@ -41,9 +31,9 @@ public class CrossModuleSyncTests
     private const string GrantedModule = "HR";
 
     /// <summary>
-    /// Registered, so authentication succeeds — but named in no right, so authorization must not.
-    /// The pair with <see cref="GrantedModule"/> is what separates "the endpoint works" from
-    /// "the endpoint lets any authenticated module write anything", which is exactly F4.
+    /// Registered, so authentication succeeds, but named in no right, so authorization must not. The pair with
+    /// <see cref="GrantedModule"/> is what separates "the endpoint works" from "the endpoint lets any authenticated module
+    /// write anything", which is exactly F4.
     /// </summary>
     private const string UnprivilegedModule = "Marketing";
 
@@ -53,43 +43,28 @@ public class CrossModuleSyncTests
     })
     { BaseAddress = new Uri(_fixture.Host.FleetUrl) };
 
-    /// <summary>
-    /// A well-formed ETL deployment request. <c>TargetDatabase</c> and <c>TargetUrls</c> are
-    /// <c>required</c> on the contract, and omitting them fails model binding — surfacing as a 400
-    /// that looks nothing like an authorization outcome.
-    /// </summary>
-    private EtlScriptRequest DeployRequest(string module, string sourceCollection) => new()
+    /// <summary>A consumer's write-back of a new car: each value is the JSON of the attribute, as a copy sends it.</summary>
+    private static object InsertCar(string module, string documentId, string licensePlate) => new
     {
-        RequestingModule = module,
-        TargetDatabase = $"{module}-e2e",
-        TargetUrls = _fixture.Host.RavenUrls,
-        Scripts =
-        [
-            new EtlScriptItem
+        requestingModule = module,
+        changes = new[]
+        {
+            new
             {
-                SourceCollection = sourceCollection,
-                Script = $"loadTo{sourceCollection}(this);",
+                kind = "Upsert",
+                collection = "Cars",
+                id = documentId,
+                values = new Dictionary<string, string> { ["LicensePlate"] = JsonSerializer.Serialize(licensePlate) },
             },
-        ],
+        },
     };
 
-    private static SyncActionRequest InsertCar(string module, string documentId, string licensePlate) => new()
+    private static async Task<(string? Outcome, string? Reason)> OutcomeAsync(HttpResponseMessage response)
     {
-        RequestingModule = module,
-        Actions =
-        [
-            new SyncAction
-            {
-                ActionType = SyncActionType.Insert,
-                Collection = "Cars",
-                DocumentId = documentId,
-                Data = new Dictionary<string, object?>
-                {
-                    ["LicensePlate"] = licensePlate,
-                },
-            },
-        ],
-    };
+        using var json = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
+        var result = json.RootElement.GetProperty("results")[0];
+        return (result.GetProperty("outcome").GetString(), result.TryGetProperty("reason", out var reason) ? reason.GetString() : null);
+    }
 
     [Fact]
     public async Task A_granted_module_can_write_through_sync_apply()
@@ -98,19 +73,16 @@ public class CrossModuleSyncTests
         var documentId = $"Cars/e2e-sync-{Guid.NewGuid():N}";
         using var client = NewClient();
 
-        var response = await client.PostAsJsonAsync(
-            "/spark/sync/apply", InsertCar(GrantedModule, documentId, "SYNC-OK"));
+        var response = await client.PostAsJsonAsync("/spark/sync/apply", InsertCar(GrantedModule, documentId, "SYNC-OK"));
 
         response.StatusCode.Should().Be(HttpStatusCode.OK,
-            "a module granted ReadEditNew/Car may write Cars — anything else means the chokepoint "
-            + "is refusing a legitimate caller.\n--- SparkModules ---\n"
-            + await _fixture.Host.DescribeModulesAsync()
-            + "\n--- Fleet log ---\n" + _fixture.Host.RecentLog(25));
+            "\n--- Registry ---\n" + await _fixture.Host.DescribeModulesAsync() + "\n--- Fleet log ---\n" + _fixture.Host.RecentLog(25));
+        (await OutcomeAsync(response)).Outcome.Should().Be("Applied",
+            "a module granted ReadEditNew/Car may write Cars; anything else means the chokepoint refuses a legitimate caller");
 
-        // The status code alone would pass if the endpoint reported success without writing.
-        // Point-load rather than query: this must not depend on index freshness.
+        // The outcome alone would pass if the endpoint reported success without writing. Point-load: no index involved.
         var stored = await _fixture.Host.LoadAsync<Dictionary<string, object?>>(documentId);
-        stored.Should().NotBeNull("the sync action reported success, so the document must exist");
+        stored.Should().NotBeNull("the write-back was applied, so the document must exist");
     }
 
     [Fact]
@@ -120,17 +92,16 @@ public class CrossModuleSyncTests
         var documentId = $"Cars/e2e-sync-{Guid.NewGuid():N}";
         using var client = NewClient();
 
-        var response = await client.PostAsJsonAsync(
-            "/spark/sync/apply", InsertCar(UnprivilegedModule, documentId, "SYNC-DENIED"));
+        var response = await client.PostAsJsonAsync("/spark/sync/apply", InsertCar(UnprivilegedModule, documentId, "SYNC-DENIED"));
 
-        // Authentication succeeded (the module is registered), so this is not a 401/403 at the
-        // gate — the action itself fails inside the batch, which the endpoint reports as 207.
-        response.StatusCode.Should().Be(HttpStatusCode.MultiStatus,
-            "the module authenticates but holds no right on Car, so the action must fail while the "
-            + "request itself is well-formed");
+        // Authentication succeeded (the module is registered), so this is not a 401/403 at the gate: the change itself is
+        // refused, for good, and says so per change (F-A).
+        response.StatusCode.Should().Be(HttpStatusCode.OK);
+        (await OutcomeAsync(response)).Outcome.Should().Be("Refused",
+            "the module authenticates but holds no right on Car, so its change must be refused, not retried");
 
         var stored = await _fixture.Host.LoadAsync<Dictionary<string, object?>>(documentId);
-        stored.Should().BeNull("a refused sync action must leave no document behind");
+        stored.Should().BeNull("a refused write-back must leave no document behind");
     }
 
     [Fact]
@@ -139,59 +110,55 @@ public class CrossModuleSyncTests
         var documentId = $"Cars/e2e-sync-{Guid.NewGuid():N}";
         using var client = NewClient();
 
-        var response = await client.PostAsJsonAsync(
-            "/spark/sync/apply", InsertCar($"Ghost-{Guid.NewGuid():N}", documentId, "SYNC-GHOST"));
+        var response = await client.PostAsJsonAsync("/spark/sync/apply", InsertCar($"Ghost-{Guid.NewGuid():N}", documentId, "SYNC-GHOST"));
 
-        // F1: Development mode used to accept any module name at all, making
-        // {"RequestingModule": "anything"} from an unauthenticated caller a write primitive.
-        response.StatusCode.Should().Be(HttpStatusCode.Forbidden,
-            "naming a module that never registered is not authentication");
+        // F1: Development mode used to accept any module name at all, making {"RequestingModule": "anything"} from an
+        // unauthenticated caller a write primitive.
+        response.StatusCode.Should().Be(HttpStatusCode.Forbidden, "naming a module that never registered is not authentication");
 
         var stored = await _fixture.Host.LoadAsync<Dictionary<string, object?>>(documentId);
         stored.Should().BeNull();
     }
 
+    /// <summary>
+    /// D13 on a real RavenDB owner: a consumer that registers a copy of Cars, on RavenDB, gets an ETL task on Fleet, and
+    /// the pair's mode is in the registry (F-D). Needs a licence with ETL, as CI's Developer licence has (R1).
+    /// </summary>
     [Fact]
-    public async Task Etl_deployment_is_refused_for_a_collection_the_module_may_not_replicate()
+    public async Task A_consumer_registering_a_copy_gets_an_etl_task_on_the_owner()
     {
-        await _fixture.Host.SeedModuleAsync(GrantedModule);
-        using var client = NewClient();
+        await _fixture.Host.SeedModuleAsync(GrantedModule, feeds: ("Cars", ["LicensePlate", "Model", "Year"]));
 
-        // HR is granted Replicate/Cars and nothing else. SparkUsers is the collection that makes
-        // the point: without F12's per-script check, any authenticated module could have the user
-        // store continuously pushed into a database it controls.
-        var response = await client.PostAsJsonAsync("/spark/etl/deploy",
-            DeployRequest(GrantedModule, "SparkUsers"));
+        // The task is deployed before the pair's state is written, in the same pass: wait for both.
+        var deadline = DateTime.UtcNow.AddSeconds(30);
+        while (DateTime.UtcNow < deadline
+            && !(await _fixture.Host.EtlTaskExistsAsync($"spark-etl-{GrantedModule.ToLowerInvariant()}")
+                && (await _fixture.Host.PairStateAsync(GrantedModule))?.Contains("\"Mode\":1") == true))
+            await Task.Delay(250);
 
-        response.StatusCode.Should().Be(HttpStatusCode.Forbidden,
-            "ETL grants read access to a whole collection, so it needs its own right — being a "
-            + "known module is not enough");
+        (await _fixture.Host.EtlTaskExistsAsync($"spark-etl-{GrantedModule.ToLowerInvariant()}")).Should().BeTrue(
+            "Fleet's feed manager deploys an ETL task to a RavenDB consumer granted Replicate/Cars\n--- Pair ---\n"
+            + await _fixture.Host.PairStateAsync(GrantedModule) + "\n--- Fleet log ---\n" + _fixture.Host.RecentLog(25));
+        (await _fixture.Host.PairStateAsync(GrantedModule)).Should().Contain("\"Mode\":1", "the registry records the pair on ETL");
     }
 
+    /// <summary>
+    /// F12, kept by #766: a consumer declares what it copies, but only the owner decides what it shares. A module with no
+    /// <c>Replicate/Cars</c> right gets no feed, and the pair's errors say why.
+    /// </summary>
     [Fact]
-    public async Task Etl_deployment_is_accepted_for_a_granted_collection()
+    public async Task A_consumer_without_the_replicate_right_gets_no_feed()
     {
-        await _fixture.Host.SeedModuleAsync(GrantedModule);
-        using var client = NewClient();
+        await _fixture.Host.SeedModuleAsync(UnprivilegedModule, feeds: ("Cars", ["LicensePlate"]));
 
-        var response = await client.PostAsJsonAsync("/spark/etl/deploy",
-            DeployRequest(GrantedModule, "Cars"));
+        string? pair = null;
+        var deadline = DateTime.UtcNow.AddSeconds(30);
+        while ((pair = await _fixture.Host.PairStateAsync(UnprivilegedModule)) is null && DateTime.UtcNow < deadline)
+            await Task.Delay(250);
 
-        // The paired positive: F12's check must gate on the right, not refuse everything. Without
-        // it, a fix that returned 403 unconditionally would look correct.
-        //
-        // Asserts the deployment SUCCEEDED, not merely that it was authorized. That became possible
-        // once the licence in use included the RavenDB ETL feature — the repository default does not,
-        // a developer licence does — so this test now proves the thing it is named for instead of
-        // proving the absence of a refusal.
-        response.StatusCode.Should().Be(HttpStatusCode.OK,
-            "HR is granted Replicate/Cars, so the deployment must be authorized and succeed — got {0}.\n"
-            + "--- Fleet log ---\n{1}", response.StatusCode, _fixture.Host.RecentLog(25));
-
-        // And the state it should have produced. A 200 alone would pass if the endpoint reported
-        // success without creating anything; the task name is derived from the *requesting* module,
-        // so HR pulling from Fleet creates "spark-etl-HR" on Fleet.
-        (await _fixture.Host.EtlTaskExistsAsync($"spark-etl-{GrantedModule}"))
-            .Should().BeTrue("a successful deployment creates the ongoing ETL task it reported creating");
+        pair.Should().NotBeNull("Fleet's feed manager records every consumer that asks it for a collection");
+        pair.Should().Contain("Replicate/Cars", "the refusal names the missing right");
+        (await _fixture.Host.EtlTaskExistsAsync($"spark-etl-{UnprivilegedModule.ToLowerInvariant()}"))
+            .Should().BeFalse("a module that may not replicate Cars must get no copy of them, by ETL or otherwise");
     }
 }

@@ -10,8 +10,8 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using MintPlayer.Spark.Abstractions.Authentication;
 using MintPlayer.Spark.Abstractions.Builder;
-using MintPlayer.Spark.Replication.Abstractions.Configuration;
-using MintPlayer.Spark.Replication.Abstractions.Models;
+using MintPlayer.Spark.Replication;
+using MintPlayer.Spark.Replication.Registry;
 using MintPlayer.Spark.Replication.Authentication;
 using MintPlayer.Spark.Replication.Services;
 using NSubstitute;
@@ -33,7 +33,7 @@ public class ModuleCertificateAuthenticationTests
 {
     private const string Module = "HR";
 
-    private readonly IModuleDirectory _directory = Substitute.For<IModuleDirectory>();
+    private readonly IReplicationRegistry _directory = Substitute.For<IReplicationRegistry>();
 
     private static X509Certificate2 NewCertificate(string subject)
     {
@@ -54,12 +54,12 @@ public class ModuleCertificateAuthenticationTests
         => certificate.GetCertHashString(HashAlgorithmName.SHA256);
 
     private void Register(string moduleName, string? thumbprint)
-        => _directory.FindAsync(moduleName, Arg.Any<CancellationToken>()).Returns(new ModuleInformation
+        => _directory.FindAsync(moduleName, Arg.Any<CancellationToken>()).Returns(new RegisteredModule
         {
-            AppName = moduleName,
-            AppUrl = $"https://{moduleName}.test",
-            DatabaseName = $"Spark{moduleName}",
-            ClientCertificateThumbprint = thumbprint,
+            Name = moduleName,
+            Url = $"https://{moduleName}.test",
+            StoreProvider = "InMemory",
+            CertificateThumbprint = thumbprint,
         });
 
     private sealed record Outcome(bool Succeeded, string? Failure, IReadOnlyDictionary<string, string> Claims);
@@ -208,11 +208,11 @@ public class ModuleCertificateAuthenticationTests
     {
         using var certificate = NewCertificate($"CN={Module}");
         _directory.FindAsync(Module, Arg.Any<CancellationToken>())
-            .ThrowsAsync(new InvalidOperationException("SparkModules unreachable"));
+            .ThrowsAsync(new InvalidOperationException("Registry unreachable"));
 
         var outcome = await AuthenticateAsync(certificate, SparkReplicationCertificateMode.Production);
 
         outcome.Succeeded.Should().BeFalse();
-        outcome.Failure.Should().Be("SparkModules unreachable");
+        outcome.Failure.Should().Be("Registry unreachable");
     }
 }

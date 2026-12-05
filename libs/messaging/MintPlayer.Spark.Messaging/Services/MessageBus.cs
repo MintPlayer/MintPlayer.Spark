@@ -21,6 +21,8 @@ internal partial class MessageBus : IMessageBus, IMessageOutbox
     /// <summary>The scope's unit of work: the outbox stores into it, and its owner saves it (#536 D50).</summary>
     [Inject] private readonly ISparkSession scopeSession;
     [Inject] private readonly IOptions<SparkMessagingOptions> options;
+    /// <summary>For the coalescer check at publish; optional so a bus built by hand needs none.</summary>
+    [Inject] private readonly IServiceProvider? serviceProvider = null;
 
     private SparkMessagingOptions Options => options.Value;
 
@@ -105,6 +107,18 @@ internal partial class MessageBus : IMessageBus, IMessageOutbox
     private SparkMessage CreateMessage<TMessage>(TMessage message, BroadcastOptions broadcastOptions)
     {
         var messageType = typeof(TMessage);
+        if (broadcastOptions.CoalesceKey is { } coalesceKey)
+        {
+            if (string.IsNullOrWhiteSpace(coalesceKey))
+                throw new ArgumentException("A coalesce key must not be blank.", nameof(broadcastOptions));
+            if (broadcastOptions.DeduplicationKey is not null)
+                throw new ArgumentException("A message cannot have both a deduplication key and a coalesce key.", nameof(broadcastOptions));
+            // Checked here, where the publisher can still fix it, rather than when the message is handled.
+            if (serviceProvider is not null && serviceProvider.GetService(typeof(IMessageCoalescer<TMessage>)) is null)
+                throw new InvalidOperationException(
+                    $"{messageType.Name} is published with a coalesce key, but no IMessageCoalescer<{messageType.Name}> is registered.");
+        }
+
         var queueName = ResolveQueue(messageType, broadcastOptions.Queue);
         var queueOptions = Options.QueueOptionsFor(queueName);
         var now = DateTime.UtcNow;
@@ -114,6 +128,7 @@ internal partial class MessageBus : IMessageBus, IMessageOutbox
             QueueName = queueName,
             MessageType = messageType.AssemblyQualifiedName!,
             PayloadJson = JsonConvert.SerializeObject(message),
+            CoalesceKey = broadcastOptions.CoalesceKey,
             CreatedAtUtc = now,
             NextAttemptAtUtc = broadcastOptions.Delay is { } delay ? now + delay : null,
             Priority = (int)Options.PriorityFor(queueName),
@@ -165,6 +180,15 @@ internal partial class MessageBus : IMessageBus, IMessageOutbox
             throw new ArgumentException(
                 $"Invalid Spark message queue name '{queueOverride}'. Queue names must match [A-Za-z0-9._+`-]+.",
                 nameof(queueOverride));
+
+        if (Options.IsDynamicQueue(queueOverride))
+        {
+            if (Options.SubscriptionMode == ESubscriptionMode.SubscriptionPerQueue && !Options.Queues.ContainsKey(queueOverride))
+                throw new InvalidOperationException(
+                    $"BroadcastOptions.Queue '{queueOverride}' is a dynamic queue, which only the single subscription handles. "
+                    + "Declare it under Spark:Messaging:Queues, or use SubscriptionMode SingleSubscription.");
+            return queueOverride;
+        }
 
         if (!Options.Queues.ContainsKey(queueOverride))
             throw new InvalidOperationException(

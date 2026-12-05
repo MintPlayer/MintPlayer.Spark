@@ -41,7 +41,7 @@ public class SparkTemplateGeneratorTests
     [Fact]
     public void A_runtime_requirement_switches_on_like_a_reference()
         => TemplateRepository.Symbols(Generated.TemplateJson)["UseMessaging"]!["value"]!.GetValue<string>()
-            .Should().Contain("(IsRaven && (Replication && true))", "Replication alsoRequires Messaging");
+            .Should().Contain("(GitHubWebhooks && true)", "GitHub webhooks alsoRequire Messaging");
 
     [Fact]
     public void A_feature_chosen_by_a_hand_written_parameter_gets_only_its_condition()
@@ -72,13 +72,12 @@ public class SparkTemplateGeneratorTests
     [Fact]
     public void A_store_bound_feature_is_disabled_for_the_other_store()
     {
-        // Replication is RavenDB ETL, so it stays bound to RavenDB for good (#536).
-        var replication = TemplateRepository.Symbols(Generated.TemplateJson)["Replication"]!;
+        // The OpenSearch engine sits beside RavenDB's own search index, so it stays bound to RavenDB.
+        var symbols = TemplateRepository.Symbols(Generated.TemplateJson);
 
-        replication["isEnabled"]!.GetValue<string>().Should().Be("Store == \"RavenDB\"");
-        replication["description"]!.GetValue<string>()
-            .Should().Be("Receive read-only copies of other Spark modules' collections through RavenDB ETL (MintPlayer.Spark.Replication). Needs RavenDB. Turns on Messaging.");
-        TemplateRepository.Symbols(Generated.TemplateJson)["History"]!["isEnabled"].Should().BeNull("History runs on any store with revisions");
+        symbols["OpenSearch"]!["isEnabled"]!.GetValue<string>().Should().Be("Store == \"RavenDB\"");
+        symbols["History"]!["isEnabled"].Should().BeNull("History runs on any store with revisions");
+        symbols["Replication"]!["isEnabled"].Should().BeNull("replication runs on any store since #766");
     }
 
     [Fact]

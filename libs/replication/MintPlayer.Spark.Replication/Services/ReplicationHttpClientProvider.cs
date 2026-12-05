@@ -3,7 +3,6 @@ using System.Net.Http;
 using System.Security.Cryptography.X509Certificates;
 using Microsoft.Extensions.Options;
 using MintPlayer.SourceGenerators.Attributes;
-using MintPlayer.Spark.Replication.Abstractions.Configuration;
 
 namespace MintPlayer.Spark.Replication.Services;
 
@@ -66,7 +65,7 @@ internal sealed class ReplicationHttpClientProvider : IReplicationHttpClientProv
                 handler.ClientCertificateOptions = ClientCertificateOption.Manual;
             }
 
-            return new HttpClient(handler, disposeHandler: true);
+            return new HttpClient(handler, disposeHandler: true) { Timeout = _optionsAccessor.Value.HttpTimeout };
         });
     }
 

@@ -1,183 +1,122 @@
-using Microsoft.AspNetCore.Antiforgery;
+using System.Text.Json;
 using MintPlayer.AspNetCore.Endpoints;
 using MintPlayer.SourceGenerators.Attributes;
 using MintPlayer.Spark.Abstractions;
-using MintPlayer.Spark.Replication.Abstractions.Models;
-using MintPlayer.Spark.Replication.Authentication;
+using MintPlayer.Spark.Abstractions.Storage;
+using MintPlayer.Spark.Replication.Messages;
+using MintPlayer.Spark.Replication.Projection;
 using MintPlayer.Spark.Replication.Services;
 
 namespace MintPlayer.Spark.Replication.Endpoints;
 
+/// <summary>
+/// The owner applying a consumer's write-backs (D12), through its own save pipeline as a <c>Sync</c>: the module's
+/// rights, the validation rules and the app's interceptors all apply, and the capture pushes the result on to the
+/// other consumers. Each change gets its own answer (fixes F-A). A permanent refusal sends the owner's row back to the
+/// consumer over HTTP, ETL pair or not, since a refusal changes nothing ETL would carry.
+/// </summary>
 [MemberOf<SparkSyncGroup>]
-internal sealed partial class SyncApply : IPostEndpoint<SyncActionRequest>
+internal sealed partial class SyncApply : IPostEndpoint<WriteBackRequest>
 {
     public static string Path => "/apply";
 
-    // ⚠️ Deliberately NO RequireAntiforgeryTokenAttribute, and this endpoint briefly carried one.
-    //
-    // The intent was defence in depth: this endpoint lets the caller mutate or delete any document in
-    // any collection, and the only thing standing between a browser and that was one `if` inside the
-    // handler. But explicit metadata is enforced BEFORE authentication, and it applies to anonymous
-    // callers too — so stamping it turned "you presented no module certificate" (401/403) into a bare
-    // 400 for every unauthenticated caller, masking the real reason and breaking the tests that pin
-    // it (CrossModuleSyncTests, ReplicationEndpointAuthTests).
-    //
-    // It is unnecessary as of 11.0.0 regardless. SparkAntiforgeryOptions.RequireAntiforgery now
-    // defaults to true, so a caller who reaches here carrying an AMBIENT credential — the browser
-    // this was worried about — is checked by the default branch without any annotation. A module
-    // presenting its client certificate is non-ambient and exempt either way, and a caller presenting
-    // nothing has no authority to forge and should be told so by the auth check rather than by the
-    // antiforgery gate.
+    // ⚠️ Deliberately NO RequireAntiforgeryTokenAttribute: explicit antiforgery metadata runs before authentication and
+    // would answer an unauthenticated caller 400 instead of 401/403. A module presents a certificate, which is not an
+    // ambient credential, and a browser's ambient credential is checked by SparkAntiforgeryOptions.RequireAntiforgery's
+    // default branch without any annotation.
 
     [Inject] private readonly ILogger<SyncApply> logger;
-    [Inject] private readonly IModuleCertificateValidator certificateValidator;
-    [Inject] private readonly IHttpContextAccessor httpContextAccessor;
-    // Nullable fields produce optional ctor params in the generated [Inject] ctor;
-    // they must come AFTER any non-nullable (required) fields, otherwise C# rejects
-    // the constructor as "optional parameters must appear after all required ones".
-    [Inject] private readonly ISyncActionHandler? syncActionHandler;
+    [Inject] private readonly ModuleAuthentication authentication;
+    [Inject] private readonly IServiceScopeFactory scopeFactory;
+    [Inject] private readonly OwnerSources sources;
 
-    /// <summary>
-    /// A body that cannot be bound answers what the hand-read body did (measured before the endpoint
-    /// became typed, endpoints generator completion M3): a JSON <c>null</c> has no actions, anything
-    /// else is an invalid body.
-    /// </summary>
     protected override ValueTask<IResult> OnBindFailedAsync(HttpContext context, EndpointBindingException? failure)
     {
-        if (failure is null)
-            return new(Results.BadRequest(new { error = "Request must contain at least one sync action" }));
-
-        logger.LogWarning(failure, "Invalid sync action request body");
+        if (failure is not null)
+            logger.LogWarning(failure, "Invalid write-back request body");
         return new(Results.BadRequest(new { error = "Invalid request body" }));
     }
 
-    public override async Task<IResult> HandleAsync(SyncActionRequest request, CancellationToken cancellationToken)
+    public override async Task<IResult> HandleAsync(WriteBackRequest request, CancellationToken cancellationToken)
     {
-        var httpContext = httpContextAccessor.HttpContext!;
+        if (await authentication.AuthenticateAsync(request.RequestingModule) is { } refused)
+            return refused;
+        if (request.Changes is not { Count: > 0 })
+            return Results.BadRequest(new { error = "Request must contain at least one change" });
 
-        if (request.Actions == null || request.Actions.Count == 0)
-        {
-            return Results.BadRequest(new { error = "Request must contain at least one sync action" });
-        }
+        var results = new List<ReplicaResult>();
+        foreach (var change in request.Changes)
+            results.Add(await ApplyAsync(request.RequestingModule!, change, cancellationToken));
 
-        // R2-C2: mTLS gate. /spark/sync/apply lets the caller mutate or delete
-        // any document in any collection — must require an authenticated module.
-        var certValidation = await certificateValidator.ValidateAsync(httpContext, request.RequestingModule ?? string.Empty, httpContext.RequestAborted);
-        switch (certValidation)
-        {
-            case ModuleCertificateValidation.MissingCertificate:
-                return Results.Json(new { error = "Client certificate required" }, statusCode: 401);
-            case ModuleCertificateValidation.ThumbprintMismatch:
-            case ModuleCertificateValidation.UnknownModule:
-                logger.LogWarning(
-                    "Sync apply refused: certificate validation failed for module '{Module}' ({Reason})",
-                    request.RequestingModule, certValidation);
-                return Results.Json(new { error = "Forbidden" }, statusCode: 403);
-        }
-
-        // Validation established WHO is calling; this is what tells the authorization pipeline.
-        // Without it the writes M11 routed through IPermissionService arrive anonymous and are
-        // refused for holding only Everyone's rights — the gate says "yes, this is HR" and the
-        // permission check never hears about it.
-        httpContext.EstablishModuleIdentity(request.RequestingModule ?? string.Empty);
-
-        if (syncActionHandler == null)
-        {
-            logger.LogError("ISyncActionHandler is not registered. Ensure MintPlayer.Spark is configured.");
-            return Results.StatusCode(500);
-        }
-
-        var results = new List<SyncActionResult>();
-
-        foreach (var action in request.Actions)
-        {
-            try
-            {
-                switch (action.ActionType)
-                {
-                    case SyncActionType.Insert:
-                    case SyncActionType.Update:
-                        if (action.Data == null)
-                        {
-                            results.Add(new SyncActionResult
-                            {
-                                Collection = action.Collection,
-                                DocumentId = action.DocumentId,
-                                Success = false,
-                                Error = "Data is required for Insert and Update actions"
-                            });
-                            continue;
-                        }
-
-                        var savedId = await syncActionHandler.HandleSaveAsync(
-                            action.Collection, action.DocumentId, action.Data, action.Properties,
-                            mustExist: action.ActionType == SyncActionType.Update,
-                            initiatorId: action.InitiatorId);
-
-                        results.Add(new SyncActionResult
-                        {
-                            Collection = action.Collection,
-                            DocumentId = savedId ?? action.DocumentId,
-                            Success = true
-                        });
-                        break;
-
-                    case SyncActionType.Delete:
-                        if (string.IsNullOrEmpty(action.DocumentId))
-                        {
-                            results.Add(new SyncActionResult
-                            {
-                                Collection = action.Collection,
-                                DocumentId = action.DocumentId,
-                                Success = false,
-                                Error = "DocumentId is required for Delete actions"
-                            });
-                            continue;
-                        }
-
-                        await syncActionHandler.HandleDeleteAsync(action.Collection, action.DocumentId);
-
-                        results.Add(new SyncActionResult
-                        {
-                            Collection = action.Collection,
-                            DocumentId = action.DocumentId,
-                            Success = true
-                        });
-                        break;
-                }
-            }
-            catch (Exception ex)
-            {
-                logger.LogError(ex, "Failed to apply sync action {ActionType} on {Collection}/{DocumentId}",
-                    action.ActionType, action.Collection, action.DocumentId);
-
-                results.Add(new SyncActionResult
-                {
-                    Collection = action.Collection,
-                    DocumentId = action.DocumentId,
-                    Success = false,
-                    Error = ex.Message
-                });
-            }
-        }
-
-        var allSucceeded = results.All(r => r.Success);
-
-        logger.LogInformation(
-            "Processed {Count} sync action(s) from '{RequestingModule}': {Succeeded} succeeded, {Failed} failed",
-            request.Actions.Count, request.RequestingModule,
-            results.Count(r => r.Success), results.Count(r => !r.Success));
-
-        return allSucceeded
-            ? Results.Ok(new { results })
-            : Results.Json(new { results }, statusCode: 207); // 207 Multi-Status for partial success
+        logger.LogInformation("Applied write-backs from {Module}: {Summary}",
+            request.RequestingModule, string.Join(", ", results.GroupBy(r => r.Outcome).Select(g => $"{g.Count()} {g.Key}")));
+        return Results.Ok(new ReplicaResults { Results = results });
     }
-}
 
-internal class SyncActionResult
-{
-    public required string Collection { get; set; }
-    public string? DocumentId { get; set; }
-    public bool Success { get; set; }
-    public string? Error { get; set; }
+    private async Task<ReplicaResult> ApplyAsync(string consumer, ReplicaChange change, CancellationToken cancellationToken)
+    {
+        ReplicaResult Result(ReplicaOutcome outcome, string? reason = null)
+            => new() { Collection = change.Collection, Id = change.Id, Outcome = outcome, Reason = reason };
+
+        if (sources.Resolve(change.Collection) is not { } sourceType)
+            return Result(ReplicaOutcome.Refused, $"This module has no collection '{change.Collection}'.");
+
+        try
+        {
+            using var scope = scopeFactory.CreateScope();
+            var handler = scope.ServiceProvider.GetRequiredService<ISyncActionHandler>();
+            var store = scope.ServiceProvider.GetRequiredService<ISparkStore>();
+
+            bool exists;
+            using (var check = store.OpenSession())
+                exists = await check.ExistsAsync(sourceType, change.Id, cancellationToken);
+
+            if (change.Kind == ReplicaChangeKind.Delete)
+            {
+                if (exists)
+                    await handler.HandleDeleteAsync(change.Collection, change.Id);
+                return Result(ReplicaOutcome.Applied);
+            }
+
+            // D18: an attribute whose value equals its base was not changed by the consumer; leave the owner's alone.
+            var values = change.Values
+                .Where(v => change.Base is null || !change.Base.TryGetValue(v.Key, out var before) || before != v.Value)
+                .ToDictionary(v => v.Key, v => v.Value, StringComparer.Ordinal);
+
+            if (change.Kind == ReplicaChangeKind.Update && !exists)
+                return await RefuseAsync(consumer, change, "The row no longer exists.", cancellationToken);
+            if (values.Count == 0)
+                return Result(ReplicaOutcome.Applied);
+
+            var data = values.ToDictionary(v => v.Key, v => (object?)Parse(v.Value), StringComparer.Ordinal);
+            await handler.HandleSaveAsync(change.Collection, change.Id, data, [.. values.Keys],
+                mustExist: change.Kind == ReplicaChangeKind.Update, initiatorId: change.InitiatorId);
+            return Result(ReplicaOutcome.Applied);
+        }
+        catch (Exception ex) when (ChangeRefusal.IsPermanent(ex, out var reason))
+        {
+            logger.LogWarning(ex, "Refused the write-back of {Collection}/{Id} from {Module}", change.Collection, change.Id, consumer);
+            return await RefuseAsync(consumer, change, reason, cancellationToken);
+        }
+        catch (Exception ex)
+        {
+            ChangeRefusal.IsPermanent(ex, out var reason);
+            logger.LogWarning(ex, "Could not apply the write-back of {Collection}/{Id} from {Module} now", change.Collection, change.Id, consumer);
+            return Result(ReplicaOutcome.Retry, reason);
+        }
+    }
+
+    /// <summary>A permanent refusal: the consumer's copy goes back to the owner's row, over HTTP (D12).</summary>
+    private async Task<ReplicaResult> RefuseAsync(string consumer, ReplicaChange change, string reason, CancellationToken cancellationToken)
+    {
+        using var scope = scopeFactory.CreateScope();
+        await scope.ServiceProvider.GetRequiredService<ReplicaPusher>().PushRowAsync(consumer, change.Collection, change.Id, cancellationToken, reverts: true);
+        return new ReplicaResult { Collection = change.Collection, Id = change.Id, Outcome = ReplicaOutcome.Refused, Reason = reason };
+    }
+
+    private static JsonElement Parse(string json)
+    {
+        using var document = JsonDocument.Parse(json);
+        return document.RootElement.Clone();
+    }
 }

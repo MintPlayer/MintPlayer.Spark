@@ -3,7 +3,7 @@ using MintPlayer.Spark.Abstractions.Builder;
 using MintPlayer.Spark.Authorization.Configuration;
 using MintPlayer.Spark.Extensions;
 using MintPlayer.Spark.Messaging;
-using MintPlayer.Spark.Replication.Abstractions.Configuration;
+using MintPlayer.Spark.Replication;
 
 namespace MintPlayer.Spark.AllFeatures;
 
@@ -13,9 +13,6 @@ public class SparkFullOptions
     /// Picks the store (#536): <c>spark =&gt; spark.UseSqlServer(…)</c>, <c>spark.UsePostgreSql(…)</c>,
     /// <c>spark.UseInMemory()</c>. When null, the bundle runs on RavenDB, configured from <c>Spark:RavenDb</c>.
     /// </summary>
-    /// <remarks>
-    /// Replication stays RavenDB-only (it is RavenDB ETL): leave <see cref="Replication"/> null on another store.
-    /// </remarks>
     public Action<ISparkBuilder>? Store { get; set; }
 
     /// <summary>
@@ -50,8 +47,8 @@ public class SparkFullOptions
     public Action<SparkMessagingOptions>? Messaging { get; set; }
 
     /// <summary>
-    /// Configures cross-module ETL replication.
-    /// When null, replication is not enabled.
+    /// Configures replication between modules, on any store (#766): copies of other modules' entities, and feeds of
+    /// this module's. When null, replication is not enabled.
     /// </summary>
     public Action<SparkReplicationOptions>? Replication { get; set; }
 

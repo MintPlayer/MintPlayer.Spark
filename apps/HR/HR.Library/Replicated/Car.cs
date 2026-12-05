@@ -5,23 +5,10 @@ using System.Drawing;
 namespace HR.Replicated;
 
 /// <summary>
-/// A read-only copy of Cars from the Fleet module.
-/// The ETL script defines which fields are replicated.
+/// A copy of Cars from the Fleet module. Its properties are the projection: each one holds the Fleet property of the
+/// same name.
 /// </summary>
-[Replicated(
-    SourceModule = "Fleet",
-    SourceCollection = "Cars",
-    EtlScript = """
-        loadToCars({
-            LicensePlate: this.LicensePlate,
-            Model: this.Model,
-            Year: this.Year,
-            Color: this.Color,
-            '@metadata': {
-                '@collection': 'Cars'
-            }
-        });
-    """)]
+[Replicated(SourceModule = "Fleet", SourceCollection = "Cars")]
 public partial class Car
 {
     /// <summary>Identifier of the car, replicated read-only from the Fleet app.</summary>

@@ -36,9 +36,10 @@ public class NewRequestTests
     [Fact]
     public void A_RavenDB_feature_is_refused_on_InMemory()
     {
-        // Replication rides RavenDB's ETL; most features run on any store since #536.
-        Request(store: "InMemory", features: ["replication"]).Validate(Manifest).Should().ContainSingle()
-            .Which.Should().Contain("replication");
+        // The OpenSearch engine falls back to RavenDB's own search index; most features run on any store since #536, and
+        // Replication since #766.
+        Request(store: "InMemory", features: ["site-search", "opensearch"]).Validate(Manifest).Should().ContainSingle()
+            .Which.Should().Contain("opensearch");
     }
 
     [Fact]
@@ -82,7 +83,8 @@ public class NewRequestTests
     {
         var arguments = Request(store: "InMemory", features: []).TemplateArguments(Manifest);
 
-        arguments.Should().NotContain("--replication");
+        arguments.Should().NotContain("--opensearch");
+        arguments.Should().Contain("--replication");
         arguments.Should().Contain("--history");
         arguments.Should().Contain("--logging");
     }

@@ -44,7 +44,7 @@ builder.WebHost.ConfigureKestrel(kestrel =>
         // Spark — the scheme would look misconfigured rather than refused.
         //
         // Deferring here is not "trust anything": it moves the decision to the thumbprint pinned in
-        // SparkModules, which is strictly narrower than chain validation. A certificate from the
+        // the replication registry, which is strictly narrower than chain validation. A certificate from the
         // right CA still fails unless it is *the* certificate that module registered.
         https.AllowAnyClientCertificate();
     });
@@ -52,9 +52,13 @@ builder.WebHost.ConfigureKestrel(kestrel =>
 
 builder.Services.AddSparkFull(builder.Configuration, options =>
 {
-    // Everything else comes from the `Spark:Replication` section, bound by AddReplication.
-    // Assemblies are the one setting configuration cannot express.
-    options.Replication = opt => opt.AssembliesToScan = [typeof(Fleet.Replicated.Person).Assembly];
+    // Everything else comes from the `Spark:Replication` section, bound by AddReplication. The assemblies and the
+    // registry's store are the settings configuration cannot express; the registry's location is configuration.
+    options.Replication = opt =>
+    {
+        opt.AssembliesToScan = [typeof(Fleet.Replicated.Person).Assembly];
+        opt.UseRegistry(registry => registry.UseRavenDb(raven => builder.Configuration.GetSection("Spark:Replication:Registry").Bind(raven)));
+    };
     options.RateLimiter = _ => { };
 
     // Explicit since preview.60: LocalCredentials now defaults to Disabled, matching the client's

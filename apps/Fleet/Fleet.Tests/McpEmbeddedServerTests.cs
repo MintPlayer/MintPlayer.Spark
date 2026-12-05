@@ -267,8 +267,8 @@ public class McpEmbeddedServerTests : RavenSparkTestDriver
                 ["Spark:DataProtection:KeysPath"] = Path.Combine(Path.GetTempPath(), $"fleet-agent-tests-dataprotection-{Environment.ProcessId}"),
                 ["Spark:HttpsRedirection"] = "false",
                 ["Spark:Replication:ModuleUrl"] = "http://localhost",
-                ["Spark:Replication:SparkModulesUrls:0"] = store.Urls[0],
-                ["Spark:Replication:SparkModulesDatabase"] = store.Database + "-modules",
+                ["Spark:Replication:Registry:Urls:0"] = store.Urls[0],
+                ["Spark:Replication:Registry:Database"] = store.Database + "-modules",
                 // What appsettings.Development.json sets: the SparkId sign-in and resource server, and the agents' server.
                 ["Spark:Auth:Providers:OpenIdConnect:SparkId:DisplayName"] = "Spark Identity",
                 ["Spark:Auth:Providers:OpenIdConnect:SparkId:Authority"] = "https://sparkid.example",

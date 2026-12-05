@@ -1,5 +1,5 @@
 using Microsoft.Extensions.Options;
-using MintPlayer.Spark.Replication.Abstractions.Configuration;
+using MintPlayer.Spark.Replication;
 using MintPlayer.Spark.Replication.Services;
 
 namespace MintPlayer.Spark.Tests.Replication;

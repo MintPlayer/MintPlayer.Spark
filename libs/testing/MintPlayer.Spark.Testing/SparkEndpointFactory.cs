@@ -288,6 +288,12 @@ public class SparkEndpointFactory<TContext> : IAsyncDisposable
     public HttpClient CreateClient() => _host.GetTestClient();
 
     /// <summary>
+    /// The host's <see cref="TestServer"/>, for a caller that needs its own handler, e.g. one host calling another with a
+    /// client certificate: <c>Server.CreateHandler(context =&gt; context.Connection.ClientCertificate = certificate)</c>.
+    /// </summary>
+    public TestServer Server => _host.GetTestServer();
+
+    /// <summary>
     /// Writes through the host's own store, in a session of its own, then waits until every query sees it
     /// (<see cref="WaitForConsistencyAsync"/>). The provider-neutral way to seed a test.
     /// </summary>

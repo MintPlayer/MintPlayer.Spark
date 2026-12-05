@@ -56,38 +56,30 @@ internal partial class DatabaseAccess : IDatabaseAccess
 
     public async Task<T> SaveDocumentUncheckedAsync<T>(T document) where T : class
     {
-        var interceptor = serviceProvider.GetService<ISyncActionInterceptor>();
-        var replicated = interceptor != null && interceptor.IsReplicated(typeof(T));
-        var idProperty = typeof(T).GetCachedProperty("Id");
-        string? ReadId() => idProperty is not null && idProperty.CanRead
-            ? AccessorCache.GetGetter(idProperty)(document)?.ToString()
-            : null;
-
-        // Insert or Update for the owner module (#467, D15), decided before the store assigns an id.
-        var idBefore = ReadId();
-        var isNew = replicated && (string.IsNullOrEmpty(idBefore) || !await session.ExistsAsync(typeof(T), idBefore));
-
         await session.StoreAsync(document);
+
+        // #766 D6: an observer (Replication) stores its message in this session, so it commits with the write or not at all.
+        foreach (var observer in serviceProvider.GetServices<ISparkUncheckedWriteObserver>())
+        {
+            if (observer.Observes(typeof(T)))
+                await observer.OnStoringAsync(document);
+        }
+
         await CommitAsync();
-
-        // If this is a replicated entity, also broadcast the changes to the owner module
-        if (replicated)
-            await interceptor!.HandleSaveAsync(document, ReadId(), isNew);
-
         return document;
     }
 
     public async Task DeleteDocumentUncheckedAsync<T>(string id) where T : class
     {
         session.Delete(typeof(T), id);
-        await CommitAsync(deletedById: typeof(T));
 
-        // If this is a replicated entity, also notify the owner module
-        var interceptor = serviceProvider.GetService<ISyncActionInterceptor>();
-        if (interceptor != null && interceptor.IsReplicated(typeof(T)))
+        foreach (var observer in serviceProvider.GetServices<ISparkUncheckedWriteObserver>())
         {
-            await interceptor.HandleDeleteAsync(typeof(T), id);
+            if (observer.Observes(typeof(T)))
+                await observer.OnDeletingAsync(typeof(T), id);
         }
+
+        await CommitAsync(deletedById: typeof(T));
     }
 
     // PersistentObject-specific methods that handle entity mapping

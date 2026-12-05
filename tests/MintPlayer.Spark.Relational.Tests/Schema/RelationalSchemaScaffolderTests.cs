@@ -1,3 +1,7 @@
+using System.Reflection;
+using System.Runtime.Loader;
+using Microsoft.CodeAnalysis;
+using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.EntityFrameworkCore.Metadata;
@@ -28,10 +32,31 @@ public abstract class RelationalSchemaScaffolderTests : IDisposable
 
     private RelationalSparkStore Store(params Type[] types) => Store(types, []);
 
-    private RelationalSparkStore Store(Type[] types, ISparkView[] views)
+    private RelationalSparkStore Store(Type[] types, ISparkView[] views, string? migrationsAssembly = null)
         => new(new SparkContextSetup(
                 SparkRelationalModel.Build(types, t => SparkRelationalExtensions.KindOf(t, new SparkIdOptions()), views), Dialect, []),
-            NowhereConnectionString, migrationsAssembly: typeof(RelationalSchemaScaffolderTests).Assembly.GetName().Name);
+            NowhereConnectionString, migrationsAssembly: migrationsAssembly ?? typeof(RelationalSchemaScaffolderTests).Assembly.GetName().Name);
+
+    /// <summary>
+    /// A scaffolded snapshot compiled and loaded, as the app's build would compile it: the migrations assembly the next
+    /// scaffold is diffed against.
+    /// </summary>
+    private static Assembly CompileSnapshot(string path)
+    {
+        var references = AppDomain.CurrentDomain.GetAssemblies()
+            .Where(a => !a.IsDynamic && !string.IsNullOrEmpty(a.Location))
+            .Select(a => MetadataReference.CreateFromFile(a.Location));
+        var compilation = CSharpCompilation.Create(
+            "SparkScaffoldSnapshot" + Guid.NewGuid().ToString("N")[..8],
+            [CSharpSyntaxTree.ParseText(File.ReadAllText(path))],
+            references,
+            new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary));
+        using var stream = new MemoryStream();
+        var emitted = compilation.Emit(stream);
+        emitted.Success.Should().BeTrue(string.Join(Environment.NewLine, emitted.Diagnostics));
+        stream.Position = 0;
+        return AssemblyLoadContext.Default.LoadFromStream(stream);
+    }
 
     /// <summary>
     /// The operations from V1's <paramref name="v1Property"/> to V2's <paramref name="v2Property"/>, columns of one table
@@ -129,6 +154,25 @@ public abstract class RelationalSchemaScaffolderTests : IDisposable
     }
 
     [Fact]
+    public void A_second_migration_holds_only_the_change()
+    {
+        // The next migration is diffed against the last snapshot by Spark (the summary, the guard) and by EF's scaffolder
+        // (the file). When the scaffolder read a snapshot instance Spark had already processed, it saw no previous model and
+        // the file recreated every table, while the summary showed only the change (SqlDemo's second migration, #766).
+        var first = RelationalSchemaScaffolder.Scaffold(Store(typeof(MigPerson)), new SparkScaffoldRequest(project, "Initial"));
+        var snapshot = CompileSnapshot(first.Files.Single(f => f.EndsWith("ModelSnapshot.cs", StringComparison.Ordinal)));
+
+        var second = RelationalSchemaScaffolder.Scaffold(
+            Store([typeof(MigPerson), typeof(MigTeam)], [], snapshot.GetName().Name), new SparkScaffoldRequest(project, "Teams"));
+
+        second.Operations.Should().Contain("CreateTable MigTeams");
+        second.Operations.Should().NotContain("CreateTable MigPeople");
+        var code = File.ReadAllText(second.Files[0]);
+        code.Should().Contain("name: \"MigTeams\"");
+        code.Should().NotContain("name: \"MigPeople\"");
+    }
+
+    [Fact]
     public void The_snapshot_keeps_each_columns_attribute()
     {
         // The next migration is diffed against the snapshot, so the attribute ids must survive it, or a rename made after
@@ -165,6 +209,12 @@ public abstract class RelationalSchemaScaffolderTests : IDisposable
         if (Directory.Exists(project))
             Directory.Delete(project, recursive: true);
     }
+}
+
+public class MigTeam
+{
+    public string? Id { get; set; }
+    public string Name { get; set; } = string.Empty;
 }
 
 public class RenPersonV1

@@ -84,6 +84,7 @@ public static class SparkRelationalExtensions
                 options.MigrationsAssembly ?? Assembly.GetEntryAssembly()?.GetName().Name);
         });
         services.AddSingleton<ISparkSchemaMigrator>(sp => new RelationalSchemaMigrator(sp.GetRequiredService<RelationalSparkStore>()));
+        services.AddSingleton<ISparkStoreBootstrap>(sp => new RelationalStoreBootstrap(sp.GetRequiredService<RelationalSparkStore>()));
         // Synchronize's migration writer (O17): a development dependency core loads by name, never named in code.
         services.AddSingleton(new SparkSchemaDesignAssembly("MintPlayer.Spark.Relational.Design"));
         services.AddSingleton<ISparkStore>(sp => sp.GetRequiredService<RelationalSparkStore>());

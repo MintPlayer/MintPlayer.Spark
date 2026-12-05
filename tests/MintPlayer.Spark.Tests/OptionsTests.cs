@@ -24,7 +24,7 @@ public class SparkFullOptionsTests
         options.Replication = _ => invoked = true;
 
         options.Replication.Should().NotBeNull();
-        options.Replication!.Invoke(new MintPlayer.Spark.Replication.Abstractions.Configuration.SparkReplicationOptions
+        options.Replication!.Invoke(new MintPlayer.Spark.Replication.SparkReplicationOptions
         {
             ModuleName = "Test",
             ModuleUrl = "https://localhost:5000"

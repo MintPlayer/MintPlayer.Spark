@@ -1,22 +1,23 @@
 # Spark Replication — mTLS Setup Guide
 
 This guide walks an operator through enabling mutual-TLS authentication between
-Spark modules (R2-C1 / R2-C2 / R2-H7). The audit found `/spark/etl/deploy` and
-`/spark/sync/apply` shipped without any authentication; mTLS is the design Spark
-picked to close that gap.
+Spark modules (R2-C1 / R2-C2 / R2-H7). The audit found the replication endpoints
+shipped without any authentication; mTLS is the design Spark picked to close that
+gap. How replication itself works is in [Cross-Module Replication](./guide-cross-module-sync.md).
 
 ## Threat model
 
 - Each Spark module (Fleet, HR, Audit, …) deploys with its own X.509 client
   certificate. The certificate **is** the module's identity — same cert on every
   outbound call.
-- The first time a module registers in `SparkModules`, its cert thumbprint is
-  pinned to `moduleInformations/{Name}.ClientCertificateThumbprint`. Subsequent
-  re-registrations with a different thumbprint are refused (key rotation goes
-  through an operator-driven delete-then-register flow).
-- Inbound `/spark/etl/deploy` and `/spark/sync/apply` look up the
-  `RequestingModule` field in the body, find the pinned thumbprint, and refuse
-  the request unless the presenting client cert matches.
+- The first time a module registers in the shared registry, its cert's SHA-256
+  thumbprint is pinned in the registry value `spark-replication/modules/{name}`.
+  Subsequent registrations with a different thumbprint are refused (key rotation
+  goes through an operator-driven delete-then-register flow).
+- The three inbound endpoints — the owner's `/spark/sync/apply` (write-backs) and the
+  consumer's `/spark/replication/apply` (pushes) and `/spark/replication/digest`
+  (reconciliation) — look up the calling module named in the body, find its pinned
+  thumbprint, and refuse the request unless the presented client cert matches.
 
 ## Modes
 
@@ -31,7 +32,7 @@ Configured via `Spark:Replication:ClientCertificate:Mode`:
 
 > **`Development` is not a way to turn authentication off.** It relaxes the
 > certificate check only; the caller must still name a module that has registered in
-> `SparkModules`. Until preview.42 the code did not do this despite the comment and
+> the registry. Until preview.42 the code did not do this despite the comment and
 > this guide both saying it did, which made `ASPNETCORE_ENVIRONMENT=Development` — a
 > variable that says nothing about mTLS — silently disable authentication on both
 > endpoints. If you are on an earlier build, treat `Development` as equivalent to
@@ -170,8 +171,10 @@ correct shape.
 
 1. Generate the new cert (same `CN=ModuleName`).
 2. Stop the module.
-3. Delete `moduleInformations/{ModuleName}` from the SparkModules database
-   (e.g. via the Raven Studio).
+3. Delete the registry value `spark-replication/modules/{modulename}` (lower case):
+   on a RavenDB registry it is a compare-exchange value of the registry database
+   (Raven Studio, *Compare Exchange*); on a SQL registry, the row of that key in
+   Spark's atomic-values table.
 4. Restart the module with the new cert configured — registration pins the new
    thumbprint.
 
@@ -185,16 +188,17 @@ R2-H7.
 |---------|--------------|
 | Inbound returns 401 `"Client certificate required"` | Kestrel didn't surface the cert. Check `ClientCertificateMode` is `AllowCertificate` or stricter; check the caller actually presents one (`openssl s_client -cert ...`). |
 | Inbound returns 403 `"Forbidden"`, log says `ThumbprintMismatch` | Calling module's pinned thumbprint differs from the cert it presented. Either rotate (delete-then-register) or fix the misconfigured cert. |
-| Inbound returns 403 `"Forbidden"`, log says `UnknownModule` | `RequestingModule` field in the body refers to a module that never registered. Verify the module ran far enough to call `RegisterAsync` once. |
+| Inbound returns 403 `"Forbidden"`, log says `UnknownModule` | The module named in the body never registered. Verify the module ran far enough to register once (its feed manager does so at startup). |
 | Outbound calls fail TLS handshake | Peer doesn't trust the issuing CA — step 4 above. |
-| Pre-mTLS legacy entries fail closed | Existing `moduleInformations/{X}` documents without `ClientCertificateThumbprint`. Delete and re-register each, OR temporarily set `Mode = Development` while rolling out. |
+| A registered module without a thumbprint fails closed in `Production` | It registered while it had no certificate configured. Configure one and restart: a registration without a thumbprint never pins one, so the next registration with a certificate does. |
 
 ## Related documentation
 
-- **[Authentication Schemes & `Everyone`](./guide-authentication-schemes.md)** — how this fits with the rest of the repo's authentication. Note in particular that mTLS here authenticates the *module* inside the endpoint and does **not** set `HttpContext.User`, so an authenticated module reaches the authorization pipeline as anonymous.
+- **[Cross-Module Replication](./guide-cross-module-sync.md)** — what travels over these endpoints.
+- **[Authentication Schemes & `Everyone`](./guide-authentication-schemes.md)** — how this fits with the rest of the repo's authentication. Once the certificate checks out, the endpoint signs the request in as the module (`group` claim `Module:{name}`, a group `security.json` names like any other), so the owner's `security.json` decides what a module may write back (`Edit/{target}`, …) and which collections it may copy (`Replicate/{target}`).
 
 ## Related security findings
 
-- R2-C1 — unauthenticated `/spark/etl/deploy` accepting arbitrary RavenDB ETL
+- R2-C1 — unauthenticated ETL deployment accepting arbitrary RavenDB ETL (the endpoint is gone: the owner deploys its own ETL tasks since #766)
 - R2-C2 — unauthenticated `/spark/sync/apply` enabling CRUD on any collection
 - R2-H7 — trust-on-first-claim module URL pinning

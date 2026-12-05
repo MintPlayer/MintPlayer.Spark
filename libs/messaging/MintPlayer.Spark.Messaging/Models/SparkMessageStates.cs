@@ -16,6 +16,9 @@ public sealed class SparkMessageState
     public DateTime? NextAttemptAtUtc { get; set; }
     public bool WakeUp { get; set; }
     public DateTime? ClaimExpiresAtUtc { get; set; }
+
+    /// <summary>The coalesce key (#766 D7): the processor finds a message's open siblings by it.</summary>
+    public string? CoalesceKey { get; set; }
 }
 
 /// <summary>
@@ -38,5 +41,6 @@ public sealed class SparkMessages_ByState : SparkView<SparkMessageState>
             NextAttemptAtUtc = m.NextAttemptAtUtc,
             WakeUp = m.WakeUp,
             ClaimExpiresAtUtc = m.ClaimExpiresAtUtc,
+            CoalesceKey = m.CoalesceKey,
         });
 }
