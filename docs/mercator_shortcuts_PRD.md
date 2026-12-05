@@ -351,6 +351,28 @@ interface UserKeymap { preset: Preset['id']; changes: readonly { op: 'add' | 're
 - `label(binding, platform, language)` gives the display text: `Ctrl+Shift+M`, `⌘⇧M`, `Maj` in French where Windows
   labels it so.
 
+### 4.1a The stored form
+
+The engine (M2) and the server's validation (M6) share this grammar. Its tests use the same examples on both sides.
+
+- **A key** is written as optional modifiers in this fixed order, then one key token: `Mod+`, `Shift+`, `Alt+`.
+  - **A letter:** `A`–`Z`, stored uppercase, matched without regard to case.
+  - **A digit:** `Digit0`–`Digit9` (D14). The numeric keypad's digits match the same.
+  - **A function key:** `F1`–`F12`.
+  - **A named key:** `Delete`, `Insert`, `Home`, `End`, `PageUp`, `PageDown`, `ArrowUp`, `ArrowDown`, `ArrowLeft`,
+    `ArrowRight`, `Backspace`.
+  - **A punctuation character:** one printable character that is not a letter, a digit or white space, such as `>`,
+    `-` or `+`. Shift is part of the character, so it is never written before one. `Mod++` is Ctrl with the `+` key.
+  - **Never stored:** Escape, Enter, Space and Tab (D20).
+  - **A bare key**, with no `Mod` and no `Alt`, may only be a function key, a named key or punctuation (D9). A letter
+    or digit with only Shift types into the command line, so it is refused too.
+- **A gesture** is `[Mod+][Shift+][Alt+]DoubleClick`.
+- **An alias** matches `^[A-Z][A-Z0-9]{0,15}$`. It starts with a letter, so it cannot be mistaken for a coordinate.
+- **A command id** matches `^[a-z][A-Za-z0-9]{0,47}$`, as the registry's ids do (`zoomExtents`, `circle2p`). An id the
+  client does not know is kept and ignored.
+- **The preset** is `autocad` or `pythagoras`. An absent preset is `pythagoras` (D8).
+- **The changes:** at most 500. Each is `{ command, kind: "key" | "alias" | "gesture", op: "add" | "remove", value }`.
+
 ### 4.2 Dispatch
 
 - **One `document` keydown listener in the viewer replaces `editKey`'s branches.** It turns the event into a stroke,
