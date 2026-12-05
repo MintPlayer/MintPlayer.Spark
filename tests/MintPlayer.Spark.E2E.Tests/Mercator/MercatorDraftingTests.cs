@@ -1081,6 +1081,7 @@ public class MercatorDraftingTests : MercatorBrowserTest
 
         // One undo takes the paste back.
         await page.Keyboard.PressAsync("Control+z");
+        await WaitForUndoneAsync(page);
         await Pw.Expect(save).ToHaveAttributeAsync("data-viewer-save", "saved", new() { Timeout = Timeout });
         EntitiesOf(await IndexAsync(page, key)).Should().Be(entities);
 
@@ -1117,8 +1118,19 @@ public class MercatorDraftingTests : MercatorBrowserTest
         EntitiesOf(await IndexAsync(page, key)).Should().Be(entities - 1);
 
         await page.Keyboard.PressAsync("Control+z");
+        await WaitForUndoneAsync(page);
         await Pw.Expect(save).ToHaveAttributeAsync("data-viewer-save", "saved", new() { Timeout = Timeout });
         EntitiesOf(await IndexAsync(page, key)).Should().Be(entities, "one undo restores the cut shape");
+    }
+
+    /// <summary>
+    /// Waits until the worker has done an Undo: Redo is enabled. The page learns of the undo and of the save it starts from the
+    /// same answer (<c>edited</c>), so a wait for "saved" before it can pass on the previous command's save
+    /// (CI run 47515732118: the index was read before the undo's save, and still lacked the cut line).
+    /// </summary>
+    private static async Task WaitForUndoneAsync(IPage page)
+    {
+        await Pw.Expect(page.Locator("[data-viewer-redo]")).ToBeEnabledAsync(new() { Timeout = Timeout });
     }
 
     /// <summary>
