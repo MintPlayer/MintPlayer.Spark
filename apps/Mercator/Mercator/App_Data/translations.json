@@ -2952,9 +2952,9 @@
       "nl": "De selectie heeft geen punt-, lijn- of vlakstijl."
     },
     "styleNothingCopied": {
-      "en": "No style copied yet: Ctrl+Shift+double click a shape first.",
-      "fr": "Aucun style copié : faites d'abord Ctrl+Maj+double-clic sur une forme.",
-      "nl": "Nog geen stijl gekopieerd: eerst Ctrl+Shift+dubbelklik op een vorm."
+      "en": "No style copied yet: copy a shape's style first, from its menu.",
+      "fr": "Aucun style copié : copiez d'abord le style d'une forme, depuis son menu.",
+      "nl": "Nog geen stijl gekopieerd: kopieer eerst de stijl van een vorm, via haar menu."
     },
     "styleOthers": {
       "en": "Shapes without a point, line or plane style (text, blocks) are left as they are",

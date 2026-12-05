@@ -1,5 +1,6 @@
 using System.Text.RegularExpressions;
 using Microsoft.Playwright;
+using MintPlayer.Spark.E2E.Tests._Infrastructure;
 // Playwright's web-first assertions; `Assertions` alone is MintPlayer.Assertions' namespace here.
 using Pw = Microsoft.Playwright.Assertions;
 
