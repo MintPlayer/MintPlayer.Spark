@@ -470,7 +470,7 @@ public class MercatorDraftingTests : MercatorBrowserTest
         after!.Split(' ').Should().HaveCount(2, "the pan placed no vertex and lost none");
         var firstBefore = double.Parse(before!.Split(' ')[0].Split(',')[0], CultureInfo.InvariantCulture);
         var firstAfter = double.Parse(after.Split(' ')[0].Split(',')[0], CultureInfo.InvariantCulture);
-        (firstAfter - firstBefore).Should().BeApproximately(60, 5);
+        (firstAfter - firstBefore).Should().BeCloseTo(60, 5, "the first vertex moved with the 60 px pan");
     }
 
     [Fact]
