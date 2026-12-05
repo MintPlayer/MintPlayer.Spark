@@ -6,5 +6,11 @@ public enum EMessageStatus
     Processing,
     Completed,
     Failed,
-    DeadLettered
+    DeadLettered,
+
+    /// <summary>
+    /// Merged into a later message with the same <see cref="SparkMessage.CoalesceKey"/>, which handles it (#766 D7).
+    /// Terminal, kept for the retention period like Completed.
+    /// </summary>
+    Superseded,
 }

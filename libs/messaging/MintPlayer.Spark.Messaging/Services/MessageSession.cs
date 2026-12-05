@@ -27,6 +27,9 @@ internal sealed class MessageSession(ISparkStore store, ISparkSession session, S
 
     public SparkMessage Message { get; } = message;
 
+    /// <summary>The claim identity this process holds the message under.</summary>
+    public string OwnerId { get; } = ownerId;
+
     /// <summary>
     /// Gives each progress sidecar in <paramref name="ids"/> the expiry <paramref name="expiresAt"/> in the next save, so
     /// it commits with the terminal message: a sidecar must not outlive its message, nor die before it.

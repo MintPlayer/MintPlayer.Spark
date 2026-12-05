@@ -12,10 +12,71 @@ and D16–D19 in its follow-up (§3). Next come the spikes below, which run agai
 - the embedded RavenDB with the machine's ETL-less licence;
 - embedded PostgreSQL.
 
+## 1a. Implementation design (2026-12-05)
+
+The decisions mapped onto the code. The owner asked for every spike and milestone in one pull request, so the spikes
+run as the first test of each milestone rather than as throwaway code.
+
+- **Coalescing (D7) is applied when a message is processed, not when it is broadcast.**
+  - A message carries `SparkMessage.CoalesceKey` (`BroadcastOptions.CoalesceKey`), and its type has an
+    `IMessageCoalescer<T>`.
+  - Before the handlers run, the processor queries the open messages (Pending, Failed or Processing) with the same
+    queue and key.
+  - An unclaimed one, or one this process claimed but hasn't started (`MaxConcurrency = 1`), is merged in `QueuedAtUtc`
+    order into the message about to run. It is then marked `Superseded`, a terminal status of its own.
+  - A message another process holds (in flight, or a dead host's claim that hasn't been reclaimed yet) defers the
+    message about to run by a short delay, charging no attempt. A newer message can therefore never be applied before
+    an older one that is still in flight.
+  - **Why not at broadcast:** the broadcast is in the user's commit (`EnqueueAsync`), where a version check on another
+    message would roll the user's write back on a clash (#467 S13). The processor's own session has no such
+    constraint, and a failed message is merged by the next message for its key, which is D7's failure hook.
+  - On RavenDB the query waits for its index (`Query<T>(TimeSpan)`), so it sees every committed message.
+  - Queues named `spark-replication.*` are allowed without a declaration: lanes are created on demand in the single
+    subscription.
+- **The registry (D11) is a module's `ISparkAtomicValues` on a store of its own.**
+  - `SparkReplicationOptions.UseRegistry(spark => spark.UseSqlServer(…))` builds that store in a child service
+    container through the ordinary provider call. `UseInMemoryRegistry(name)` is a process-wide dictionary for tests.
+  - Compare-and-swap values need no app schema on any store. Relational keeps them in a framework table, and a new
+    `ISparkStoreBootstrap` creates the database and the framework tables, never the app's migrations.
+  - **Keys:**
+    - `spark-replication/modules/{name}`: name, URL, pinned thumbprint, store provider (and RavenDB URLs/database),
+      feeds with their projections, boot epoch;
+    - `spark-replication/index`: the module names;
+    - `spark-replication/pairs/{owner}/{consumer}`: the mode with its reason and hysteresis counters.
+- **Capture (D5, D6, D12)** is a `Finalize`-stage before-interceptor, which can store side documents in the save's
+  scoped session (`IBeforeSave` docs).
+  - It computes the diff of `SaveContext.Before` against `Entity` over the projection, and enqueues a write-back (on a
+    consumer) or a push per HTTP consumer (on an owner) through `EnqueueAsync`, in the save's own commit (fixes F-B).
+  - History's diff (`HistoryInterceptor.ChangedAttributes`) moves to a core helper that both share.
+  - Deletes use `IBeforeDelete` the same way.
+- **Messages:**
+  - `ReplicaWriteBack`: key `wb|{owner}|{collection}|{id}`, queue `spark-replication.writeback.{owner}`.
+  - `ReplicaPush`: key `push|{consumer}|{collection}|{id}`, queue `spark-replication.push.{consumer}`.
+
+  Both carry a kind (Upsert, Update, Delete), the changed values, and for a write-back the base values (D18) and the
+  initiator.
+- **Endpoints:**
+  - `/spark/sync/apply` (owner): per-action results, with a permanent refusal told apart from a transient one (fixes
+    F-A). On a permanent refusal the owner pushes its row back over HTTP (D12).
+  - `/spark/replication/apply` (consumer): a `Replica` write through the session, around the app's interceptors (D9).
+    It drops the attributes that have an open write-back for the row (D17).
+  - `/spark/replication/digest` (consumer): bucket digests and per-row digests for reconciliation.
+- **Reconciliation (D8)** is run by the owner. It asks the consumer for its bucket digests (256 buckets on the first
+  byte of SHA-256(id)), then per-row digests for the buckets that differ. It then enqueues full pushes and deletes. The
+  canonical form normalises `DateTime` to UTC, decimals to G29 and enums to numbers, and sorts keys.
+- **The pending and refused badges (D12)** are page notifications on the copy (`PersistentObject.AddNotification`, set
+  by an `IAfterLoad` interceptor from the open or dead-lettered write-backs of the row). ng-spark already shows page
+  notifications, so it needs no change. A refusal also calls `ISparkReplicationEvents.OnWriteBackRefusedAsync`, which an
+  app implements to notify the initiator. Replication does not reference Notifications: unrelated packages stay
+  uncoupled.
+- **The feed manager (D13)** runs on the owner as a hosted loop. It reads the registry and decides the mode per pair:
+  ETL when both sides are on RavenDB and `GET /license/status` reports `HasRavenEtl`. It deploys or removes the
+  generated ETL task, checks its state, reconciles, applies the hysteresis, and records the mode.
+
 ## 2. Spikes
 
 Each spike ends with an entry in a new PRD section, "Spike results", with evidence: numbers, file:line, a red→green
-test. A spike's code lives under the branch's spike folder and does not ship.
+test. With everything in one pull request, a spike's evidence is the test that runs it.
 
 | # | Question | Done when | Decides | Status |
 |---|---|---|---|---|

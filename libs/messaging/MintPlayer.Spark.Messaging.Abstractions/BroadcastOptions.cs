@@ -41,9 +41,28 @@ public sealed record BroadcastOptions
     /// (<see cref="MessageQueueAttribute"/>, or the derived type name). The queue must be declared
     /// under <c>SparkMessagingOptions.Queues</c> (<c>Spark:Messaging:Queues:{name}</c>) — an
     /// undeclared name is refused at publish, because a queue that no consumer knows about is a
-    /// queue whose messages are never handled.
+    /// queue whose messages are never handled. A name under one of
+    /// <c>SparkMessagingOptions.DynamicQueuePrefixes</c> needs no declaration (a lane is made per queue on demand).
     /// </summary>
     public string? Queue { get; init; }
+
+    /// <summary>
+    /// Coalesce by this key (#766 D7): the messages on one queue that share a key are applied in the order they were
+    /// queued, never an older after a newer one, and the open ones are merged into one before a handler runs. The
+    /// message type must have an <see cref="IMessageCoalescer{TMessage}"/>.
+    /// <para>
+    /// When a message with a key is about to be handled, every other message on its queue with the same key that has not
+    /// finished is merged into it, in queue order, through the coalescer, and ends as <c>Superseded</c>. A failed message
+    /// is therefore folded into the next one for its key instead of being retried after it, and a burst of messages is
+    /// handled once. A message of the key that another process holds holds this one back until it settles.
+    /// </para>
+    /// <para>
+    /// Unlike <see cref="DeduplicationKey"/>, a key changes nothing at publish: the message is stored as usual (in the
+    /// caller's unit of work with <see cref="IMessageBus.EnqueueAsync{TMessage}"/>), so it can never fail the caller's
+    /// write. The two cannot be combined.
+    /// </para>
+    /// </summary>
+    public string? CoalesceKey { get; init; }
 
     /// <summary>
     /// Replace the stored payload with an empty string once the message reaches a terminal status

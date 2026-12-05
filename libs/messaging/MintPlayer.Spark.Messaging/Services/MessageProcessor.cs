@@ -69,6 +69,13 @@ internal sealed partial class MessageProcessor
             return;
         }
 
+        if (sparkMessage.Status == EMessageStatus.Superseded)
+        {
+            // Merged into a later message of its coalesce key while it waited in the lane (#766 D7).
+            logger.LogDebug("Message {MessageId} was superseded by {Into}; skipping", messageId, sparkMessage.SupersededBy);
+            return;
+        }
+
         if (sparkMessage.OwnerId != ownerId)
         {
             logger.LogWarning(
@@ -172,6 +179,15 @@ internal sealed partial class MessageProcessor
                 DeadLetter(session, sparkMessage, EDeadLetterReason.NonRetryable);
                 await session.SaveChangesAsync(cancellationToken);
                 return;
+            }
+
+            // #766 D7: the open messages with this one's key are merged into it before any handler runs.
+            if (sparkMessage.CoalesceKey is not null)
+            {
+                var coalesced = await CoalesceAsync(session, sparkMessage, clrType, payload, cancellationToken);
+                if (coalesced is null)
+                    return;
+                payload = coalesced;
             }
 
             // Cache the closed generic interface types per CLR message type — the MakeGenericType
@@ -407,6 +423,172 @@ internal sealed partial class MessageProcessor
                     + "reclaimed once its claim expires", sparkMessage.Id);
             }
         }
+    }
+
+    /// <summary>
+    /// #766 D7: merges every other open message of <paramref name="sparkMessage"/>'s queue and coalesce key into it, in
+    /// queue order, and marks them <see cref="EMessageStatus.Superseded"/>. Returns the payload to hand to the handlers,
+    /// or null when the message must not run now: another process holds a message of its key (the message is deferred
+    /// by <see cref="SparkMessagingOptions.CoalesceDeferral"/>), or it is no longer this process's claim.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// Done here, in a session of its own with a version check on every message it writes, and never at publish: the
+    /// publish is in the caller's unit of work, where a check on another message would roll the caller's write back.
+    /// </para>
+    /// <para>
+    /// A message this process claimed but has not started is merged like an unclaimed one, but only on a serial queue
+    /// (<c>MaxConcurrency</c> 1), where nothing else of the queue runs beside this one. Anything else that is
+    /// <see cref="EMessageStatus.Processing"/> may be running, so this message waits for it: handled after it, it can
+    /// never be overtaken by it.
+    /// </para>
+    /// </remarks>
+    private async Task<object?> CoalesceAsync(MessageSession session, SparkMessage sparkMessage, Type clrType, object payload, CancellationToken cancellationToken)
+    {
+        var coalescerType = ReflectionCache.GetOrAdd<(string Op, Type Type), Type>(
+            ("MessageProcessor.CoalescerInterface", clrType),
+            static k => typeof(IMessageCoalescer<>).MakeGenericType(k.Type));
+        var coalescer = serviceProvider.GetService(coalescerType);
+        if (coalescer is null)
+        {
+            logger.LogWarning("Message {MessageId} has a coalesce key but {MessageType} has no coalescer; handling it alone",
+                sparkMessage.Id, clrType.Name);
+            return payload;
+        }
+
+        var merge = ReflectionCache.GetOrAdd<(string Op, Type Type), MethodInfo>(
+            ("MessageProcessor.CoalescerMerge", clrType),
+            static k => typeof(IMessageCoalescer<>).MakeGenericType(k.Type).GetMethod(nameof(IMessageCoalescer<object>.Merge))!);
+        var queue = sparkMessage.QueueName;
+        var key = sparkMessage.CoalesceKey!;
+        var serial = (Options.QueueOptionsFor(queue)?.MaxConcurrency ?? 1) <= 1;
+
+        const int attempts = 3;
+        for (var attempt = 1; attempt <= attempts; attempt++)
+        {
+            using var coalesce = documentStore.OpenSession();
+            coalesce.OptimisticConcurrency = true;
+
+            List<SparkMessageState> rows;
+            try
+            {
+                // The declared view, never a collection query: on RavenDB that would build an auto index (#536 D42).
+                rows = await coalesce.ToListAsync(
+                    coalesce.Query<SparkMessageState, SparkMessages_ByState>(Options.CoalesceQueryWait).Where(m => m.QueueName == queue && m.CoalesceKey == key
+                        && (m.Status == EMessageStatus.Pending || m.Status == EMessageStatus.Failed || m.Status == EMessageStatus.Processing)),
+                    cancellationToken);
+            }
+            catch (TimeoutException)
+            {
+                // RavenDB's index did not catch up: what it would answer may miss a message, so wait and ask again.
+                return await DeferForCoalescingAsync(session, sparkMessage, "the coalesce query was stale", cancellationToken);
+            }
+
+            var otherIds = rows.Select(r => r.Id).OfType<string>()
+                .Where(id => !string.Equals(id, sparkMessage.Id, StringComparison.OrdinalIgnoreCase)).ToList();
+            if (otherIds.Count == 0)
+                return payload;
+
+            // The view may lag the documents (RavenDB): what counts is each message as stored now.
+            var others = (await coalesce.LoadAsync<SparkMessage>(otherIds, cancellationToken)).Values.OfType<SparkMessage>()
+                .Where(m => (m.Status is EMessageStatus.Pending or EMessageStatus.Failed or EMessageStatus.Processing) && m.CoalesceKey == key)
+                .ToList();
+            if (others.Count == 0)
+                return payload;
+
+            if (others.FirstOrDefault(m => m.Status == EMessageStatus.Processing && !(serial && m.OwnerId == session.OwnerId)) is { } held)
+                return await DeferForCoalescingAsync(session, sparkMessage, $"message {held.Id} of its key is held by {held.OwnerId ?? "<none>"}", cancellationToken);
+
+            var self = await coalesce.LoadAsync<SparkMessage>(sparkMessage.Id!, cancellationToken);
+            if (self is null || self.Status != EMessageStatus.Processing || self.OwnerId != session.OwnerId)
+            {
+                logger.LogDebug("Message {MessageId} is no longer this process's claim; leaving it to its new owner", sparkMessage.Id);
+                return null;
+            }
+
+            object? merged = null;
+            foreach (var message in others.Append(self).OrderBy(m => m.QueuedAtUtc ?? DateTime.MaxValue).ThenBy(m => m.CreatedAtUtc).ThenBy(m => m.Id, StringComparer.Ordinal))
+            {
+                var part = ReferenceEquals(message, self) ? payload : DeserializeOrNull(message, clrType);
+                if (part is null)
+                    continue;
+                merged = merged is null ? part : merge.Invoke(coalescer, [merged, part]);
+            }
+
+            self.PayloadJson = JsonConvert.SerializeObject(merged);
+            // A handler that finished an earlier round runs again: the merged payload carries what it has not seen.
+            foreach (var handler in self.Handlers.Where(h => h.Status == EHandlerStatus.Completed))
+                handler.Status = EHandlerStatus.Pending;
+
+            var now = DateTime.UtcNow;
+            foreach (var other in others)
+            {
+                Supersede(coalesce, other, self.Id!, now);
+            }
+
+            try
+            {
+                await coalesce.SaveChangesAsync(cancellationToken);
+            }
+            catch (SparkStoreConcurrencyException) when (attempt < attempts)
+            {
+                continue;
+            }
+            catch (SparkStoreConcurrencyException)
+            {
+                return await DeferForCoalescingAsync(session, sparkMessage, "its key's messages kept changing", cancellationToken);
+            }
+
+            sparkMessage.PayloadJson = self.PayloadJson;
+            sparkMessage.Handlers = self.Handlers;
+            logger.LogInformation("Message {MessageId} (queue: {QueueName}) absorbed {Count} earlier message(s) of its coalesce key",
+                sparkMessage.Id, queue, others.Count);
+            return merged;
+        }
+
+        return null;
+    }
+
+    private object? DeserializeOrNull(SparkMessage message, Type clrType)
+    {
+        try
+        {
+            return JsonConvert.DeserializeObject(message.PayloadJson, clrType);
+        }
+        catch (JsonException ex)
+        {
+            logger.LogError(ex, "Message {MessageId} has an unreadable payload; it is superseded without being merged", message.Id);
+            return null;
+        }
+    }
+
+    /// <summary>Ends <paramref name="message"/> as merged into <paramref name="intoId"/>: terminal, with the retention of a finished message.</summary>
+    private void Supersede(ISparkSession session, SparkMessage message, string intoId, DateTime now)
+    {
+        message.Status = EMessageStatus.Superseded;
+        message.SupersededBy = intoId;
+        message.CompletedAtUtc = now;
+        message.OwnerId = null;
+        message.ClaimExpiresAtUtc = null;
+        message.WakeUp = false;
+        message.NextAttemptAtUtc = null;
+        message.RateLimitedUntilUtc = null;
+        foreach (var handler in message.Handlers.Where(h => h.Status is EHandlerStatus.Pending or EHandlerStatus.Failed))
+            handler.Status = EHandlerStatus.Superseded;
+        if (message.ScrubPayloadOnTerminal)
+            message.PayloadJson = string.Empty;
+        if (message.Id is { } id)
+            Admission.Forget(id);
+        if (Options.RetentionDays > 0)
+            session.SetExpiry(message, new DateTimeOffset(now.AddDays(Options.RetentionDays), TimeSpan.Zero));
+    }
+
+    private async Task<object?> DeferForCoalescingAsync(MessageSession session, SparkMessage sparkMessage, string reason, CancellationToken cancellationToken)
+    {
+        var next = DateTime.UtcNow + Options.CoalesceDeferral;
+        if (await MessageClaims.DeferUnstartedAsync(session.Session, sparkMessage, next, cancellationToken))
+            logger.LogDebug("Message {MessageId} (queue: {QueueName}) waits until {Next}: {Reason}", sparkMessage.Id, sparkMessage.QueueName, next, reason);
+        return null;
     }
 
     /// <summary>
