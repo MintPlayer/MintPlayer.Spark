@@ -9,8 +9,8 @@ using MintPlayer.Spark.Messaging.Abstractions;
 using MintPlayer.Spark.Notifications;
 using MintPlayer.Spark.Organizations;
 using Microsoft.Playwright;
-using Raven.Client.Documents;
-using Raven.Client.Documents.Session;
+using MintPlayer.Spark.Abstractions.Storage;
+using MintPlayer.Spark.Files.Storage;
 using SeoTester.Catalogue;
 using SeoTester.Entities;
 using SeoTester.LookupReferences;
@@ -20,10 +20,11 @@ using SeoTester.Rendering;
 namespace SeoTester.Reports;
 
 /// <summary>
-/// A run's report printed as PDF (<c>docs/seo_analyzer_PRD.md</c> F14, M10), one per run and language: the PDF is an
-/// attachment of this document, which expires after <see cref="Retention"/> (§4.2: storage stays modest; the report can
-/// always be printed again from the run, which is kept). Not a persistent object: read through
-/// <see cref="ReportPdfEndpoint"/> only.
+/// A run's report printed as PDF (<c>docs/seo_analyzer_PRD.md</c> F14, M10), one per run and language: the PDF is this
+/// document's object <see cref="AttachmentName"/> in Files' store (on RavenDB, its attachment), and the document expires
+/// after <see cref="Retention"/> (§4.2: storage stays modest; the report can always be printed again from the run, which
+/// is kept). Not a persistent object: read through <see cref="ReportPdfEndpoint"/> only. Declared as a stored type, so a
+/// store with a schema has its table.
 /// </summary>
 [IdKind(SparkIdKind.Natural)]
 public partial class RunReport : IExpiring
@@ -55,7 +56,8 @@ public partial class RunReport : IExpiring
 /// </summary>
 public partial class PdfRecipient : IRecipient<PdfMessage>
 {
-    [Inject] private readonly IAsyncDocumentSession session;
+    [Inject] private readonly ISparkSession session;
+    [Inject] private readonly ISparkEntityFiles entityFiles;
     [Inject] private readonly ChromiumBrowser chromium;
     [Inject] private readonly ISparkNotifier notifier;
     [Inject] private readonly TimeProvider time;
@@ -71,7 +73,7 @@ public partial class PdfRecipient : IRecipient<PdfMessage>
         var now = time.GetUtcNow().UtcDateTime;
         if (await session.LoadAsync<RunReport>(id, cancellationToken) is not { ExpiresAtUtc: { } until } || until <= now)
         {
-            var definitions = await session.Query<CheckDefinition>().Take(1024).ToListAsync(cancellationToken);
+            var definitions = await session.ToListAsync(session.Query<CheckDefinition>().Take(1024), cancellationToken);
             var html = ReportPage.Render(run, definitions.GroupBy(d => d.CheckId).ToDictionary(g => g.Key, g => g.First(), StringComparer.Ordinal), culture, now);
             var watch = Stopwatch.StartNew();
             var pdf = await PrintAsync(html, cancellationToken);
@@ -87,7 +89,8 @@ public partial class PdfRecipient : IRecipient<PdfMessage>
                 ExpiresAtUtc = now + RunReport.Retention,
             };
             await session.StoreAsync(report, cancellationToken);
-            session.Advanced.Attachments.Store(id, RunReport.AttachmentName, new MemoryStream(pdf), "application/pdf");
+            // In the save that stores the report: on RavenDB the attachment commits with it, as before (#756 A4).
+            await entityFiles.StoreAsync(session, id, RunReport.AttachmentName, new MemoryStream(pdf), "application/pdf", cancellationToken);
             await session.SaveChangesAsync(cancellationToken);
             logger.LogInformation("Printed the {Culture} report of {RunId}: {Bytes} bytes in {Ms} ms", culture, run.Id, pdf.Length, report.RenderMs);
         }
@@ -141,7 +144,7 @@ public partial class PdfRecipient : IRecipient<PdfMessage>
 /// </summary>
 public partial class ExportReportAction : SparkCustomAction
 {
-    [Inject] private readonly IAsyncDocumentSession session;
+    [Inject] private readonly ISparkSession session;
     [Inject] private readonly IHttpContextAccessor httpContextAccessor;
     [Inject] private readonly IManager manager;
     [Inject] private readonly MintPlayer.Spark.Services.IRequestCultureResolver cultures;
@@ -184,7 +187,9 @@ internal sealed partial class ReportPdfEndpoint : IGetEndpoint
 
     public static string Path => Route;
 
-    [Inject] private readonly IDocumentStore store;
+    [Inject] private readonly ISparkStore store;
+    /// <summary>Files' store: on RavenDB the PDF is still the attachment <c>report.pdf</c> of the report's document (#756 A4).</summary>
+    [Inject] private readonly IFileStore files;
     [QueryParam("run")] public string? RunId { get; set; }
     [QueryParam] public string? Culture { get; set; }
 
@@ -199,17 +204,16 @@ internal sealed partial class ReportPdfEndpoint : IGetEndpoint
         if (userId is null || runId.Length is 0 or > 200)
             return Results.NotFound();
         var culture = ReportPage.CultureOf(Culture);
-        using var session = store.OpenAsyncSession();
+        using var session = store.OpenSession();
         var report = await session.LoadAsync<RunReport>(RunReport.IdFor(runId, culture), ct);
         if (report is null || report.RunId != runId || report.ExpiresAtUtc <= time.GetUtcNow().UtcDateTime
             || report.OrganizationId is null || await organizations.GetRoleAsync(report.OrganizationId, userId, ct) is null)
             return Results.NotFound();
-        var attachment = await session.Advanced.Attachments.GetAsync(report.Id.Value, RunReport.AttachmentName, ct);
-        if (attachment is null)
+        await using var pdf = await files.OpenReadAsync(files.EntityKey(report.Id.Value, RunReport.AttachmentName), ct);
+        if (pdf is null)
             return Results.NotFound();
         using var buffer = new MemoryStream();
-        await attachment.Stream.CopyToAsync(buffer, ct);
-        attachment.Dispose();
+        await pdf.CopyToAsync(buffer, ct);
         httpContext.Response.Headers.CacheControl = "private, no-store";
         return Results.File(buffer.ToArray(), "application/pdf", $"seotester-report-{culture}.pdf");
     }

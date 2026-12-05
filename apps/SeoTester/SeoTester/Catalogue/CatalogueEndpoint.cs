@@ -1,6 +1,6 @@
 using MintPlayer.AspNetCore.Endpoints;
 using MintPlayer.SourceGenerators.Attributes;
-using Raven.Client.Documents;
+using MintPlayer.Spark.Abstractions.Storage;
 using SeoTester.Entities;
 using SeoTester.LookupReferences;
 using SeoTester.Reports;
@@ -23,7 +23,7 @@ internal sealed partial class CatalogueEndpoint : IGetEndpoint
 
     [QueryParam] public string? Culture { get; set; }
 
-    [Inject] private readonly IDocumentStore store;
+    [Inject] private readonly ISparkStore store;
     [Inject] private readonly MintPlayer.Spark.Services.IRequestCultureResolver cultures;
 
     public async Task<IResult> HandleAsync(HttpContext httpContext)
@@ -32,8 +32,8 @@ internal sealed partial class CatalogueEndpoint : IGetEndpoint
         var culture = ReportPage.CultureOf(Culture is { Length: > 0 } requested ? requested : cultures.GetCurrentCulture());
         var nl = culture == "nl";
 
-        using var session = store.OpenAsyncSession();
-        var definitions = await session.Query<CheckDefinition>().Take(2048).ToListAsync(ct);
+        using var session = store.OpenSession();
+        var definitions = await session.ToListAsync(session.Query<CheckDefinition>().Take(2048), ct);
 
         static string? Pick(string? preferred, string? fallback) => string.IsNullOrWhiteSpace(preferred) ? fallback : preferred;
         var checks = definitions

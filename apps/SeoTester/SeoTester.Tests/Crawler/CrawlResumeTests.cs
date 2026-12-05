@@ -39,18 +39,18 @@ public class CrawlResumeTests(SeoRestartHostFixture host)
         while (!host.Web.RequestsTo(hostName).Any(r => r.Url == origin + "/k4") && DateTime.UtcNow < deadline)
             await Task.Delay(50);
         await Task.Delay(300);
-        using (var session = host.Database.OpenAsyncSession())
-            (await session.Advanced.LoadStartingWithAsync<PageResult>(PageResult.PrefixFor(site.Id.Value), pageSize: 100)).Should().HaveCount(1, "only the home page (the probe's) is committed");
+        using (var session = host.Store.OpenSession())
+            (await session.StartingWithAsync<PageResult>(PageResult.PrefixFor(site.Id.Value))).Should().HaveCount(1, "only the home page (the probe's) is committed");
 
         await host.RestartHostAsync();
         host.Web.Html(origin + "/k5", FakeSite.Page("Resumable /k5"), delay: TimeSpan.FromMilliseconds(100));
-        var run = await FakeSite.FinishedAsync(host.Database, runId, TimeSpan.FromSeconds(120));
+        var run = await FakeSite.FinishedAsync(host.Store, runId, TimeSpan.FromSeconds(120));
 
         run.Status.Should().Be(AuditRunStatus.Completed, run.Error);
         run.PagesDone.Should().Be(21);
-        using (var session = host.Database.OpenAsyncSession())
+        using (var session = host.Store.OpenSession())
         {
-            var pages = await session.Advanced.LoadStartingWithAsync<PageResult>(PageResult.PrefixFor(site.Id.Value), pageSize: 100);
+            var pages = await session.StartingWithAsync<PageResult>(PageResult.PrefixFor(site.Id.Value));
             pages.Select(p => p.Url).Should().OnlyHaveUniqueItems();
             pages.Should().HaveCount(21);
         }

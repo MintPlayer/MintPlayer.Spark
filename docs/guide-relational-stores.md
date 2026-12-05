@@ -181,6 +181,10 @@ A test that boots the app's own `Program` can run it on the store the test picks
 and the app's own `spark.UseRavenDb()` registers nothing. `SparkJsonFixtures.ImportAsync` seeds RavenDB's
 query-result JSON files into any store.
 
+A `WebApplicationFactory` runs `Program` when it is first used, so that first use goes inside the scope, and the
+factory's `ConfigureTestServices` calls `database.ConfigureServices(services)`. SeoTester's fixture does both
+(`SeoTesterWebAppFactory.Boot`), and keeps the app's background services, which `SparkAppRouteHost` removes.
+
 ## Porting a RavenDB app
 
 A store-agnostic app names its store in one line of `Program.cs`, has no `Raven.*` type anywhere else, declares its
@@ -203,6 +207,8 @@ dotnet_diagnostic.SPARK069.severity = none
 | `IRavenQueryable<T>` | `IQueryable<T>` from `session.Query<T>()` |
 | `ToListAsync`, `CountAsync`, `FirstOrDefaultAsync`, `AnyAsync`, `SingleAsync` | `session.ToListAsync(query)`, `session.CountAsync(query)`, `session.FirstOrDefaultAsync(query)`, … |
 | `Customize(x => x.WaitForNonStaleResults())` | `session.Query<T>(timeout)`, or `store.WaitForConsistencyAsync(session, collections, bound)` |
+| `Customize(x => x.NoTracking())` | `session.Evict(entity)` for each result the save must not write back |
+| `x.In(a, b)` | `list.Contains(x)`, with the list in a local |
 | `Advanced.Patch`, `Increment`, `PatchCommandData` | `session.PatchSet`, `PatchIncrement`, `PatchAppend`, `Patch(id, change)` |
 | `PatchByQueryOperation`, `DeleteByQueryOperation` | `session.UpdateWhereAsync<T>(predicate, set => …)`, `session.DeleteWhereAsync<T>(predicate)` |
 | `StreamAsync(startsWith:)`, `LoadStartingWithAsync` | `session.StreamStartingWithAsync<T>(prefix)` (`object` sweeps every collection) |
@@ -211,6 +217,7 @@ dotnet_diagnostic.SPARK069.severity = none
 | change vectors, `ConcurrencyException` | `StoreAsync(entity, expectedVersion, id)`, `GetVersion`, `SparkStoreConcurrencyException` |
 | `@expires` metadata | `SetExpiry`, or `IExpiring` on the type |
 | `BulkInsert` | `StoreAsync` and `SaveChangesAsync`, in batches |
+| `GetStatisticsOperation`, `GetCollectionStatisticsOperation` | `ISparkStoreStatistics.GetAsync()`; a type's collection is `store.GetCollectionName(type)` |
 | an `AbstractIndexCreationTask` | a `SparkView<TRow>` (below) |
 | attachments | Files' store (below) |
 | ETL and SyncActions | Replication, on every store ([guide](./guide-cross-module-sync.md)) |
@@ -248,6 +255,11 @@ its `Length`), and delete them after your commit ([Files](../libs/files/MintPlay
 these are still attachments on the entity's document, so existing ones are read as they are, provided the name is a
 valid file id: ASCII letters, digits, `_`, `.` and `-`, at most 128, with no `/`. Rename one that is not, in a RavenDB
 data migration, with a server-side copy and delete. RavenDB shares the bytes, so nothing is copied.
+
+- **`AddFiles()` is the whole registration**, also for an app that only keeps files of its own, as SeoTester keeps its
+  report PDFs. Its upload endpoints answer 404 while the model has no file attribute, and such an app needs no malware
+  scanner. On another store it needs a file store: SeoTester takes `files.UseFileSystem(root)` when
+  `SeoTester:Files:Root` is set, and RavenDB's attachments otherwise.
 
 **RavenDB-only work goes in a migration.** Rewriting stored documents, an operation RavenDB alone has: a migration
 takes `IDocumentStore?` and skips itself on another store, as the libraries' migrations do:

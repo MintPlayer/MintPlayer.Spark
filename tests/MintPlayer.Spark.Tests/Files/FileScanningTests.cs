@@ -187,12 +187,21 @@ public class FileScanningTests : FilesTestHost
     [Fact]
     public void Outside_Development_without_a_scanner_the_app_refuses_to_start_unless_it_allows_unscanned_files()
     {
-        SparkFilesExtensions.UnscannedProblem(new SparkFilesOptions(), hasScanner: false, isDevelopment: false)
+        SparkFilesExtensions.UnscannedProblem(new SparkFilesOptions(), hasScanner: false, isDevelopment: false, takesUploads: true)
             .Should().Contain("No IFileScanner").And.Contain("AllowUnscannedFiles");
-        SparkFilesExtensions.UnscannedProblem(new SparkFilesOptions { AllowUnscannedFiles = true }, hasScanner: false, isDevelopment: false).Should().BeNull();
-        SparkFilesExtensions.UnscannedProblem(new SparkFilesOptions(), hasScanner: false, isDevelopment: true).Should().BeNull();
-        SparkFilesExtensions.UnscannedProblem(new SparkFilesOptions(), hasScanner: true, isDevelopment: false).Should().BeNull();
+        SparkFilesExtensions.UnscannedProblem(new SparkFilesOptions { AllowUnscannedFiles = true }, hasScanner: false, isDevelopment: false, takesUploads: true).Should().BeNull();
+        SparkFilesExtensions.UnscannedProblem(new SparkFilesOptions(), hasScanner: false, isDevelopment: true, takesUploads: true).Should().BeNull();
+        SparkFilesExtensions.UnscannedProblem(new SparkFilesOptions(), hasScanner: true, isDevelopment: false, takesUploads: true).Should().BeNull();
     }
+
+    /// <summary>
+    /// #756 M6: an app whose model has no file attribute takes no upload (prepare finds no attribute and answers 404), so
+    /// it needs no scanner. It uses Files for its store alone: server-written objects (<c>ISparkEntityFiles</c>), such as
+    /// SeoTester's report PDF.
+    /// </summary>
+    [Fact]
+    public void A_model_without_a_file_attribute_needs_no_scanner()
+        => SparkFilesExtensions.UnscannedProblem(new SparkFilesOptions(), hasScanner: false, isDevelopment: false, takesUploads: false).Should().BeNull();
 
     public sealed class RefuseEverything : IFileUploadHandler
     {

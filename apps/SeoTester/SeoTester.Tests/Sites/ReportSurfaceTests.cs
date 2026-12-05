@@ -11,6 +11,7 @@ namespace SeoTester.Tests.Sites;
 /// share link (F11, D31) and the operator dashboard (F16, D28).
 /// </summary>
 [Collection(SeoTesterHostCollection.Name)]
+[Trait(SparkTestTraits.Database, SparkTestTraits.Any)]
 public class ReportSurfaceTests(SeoTesterHostFixture host)
 {
     private const string Administrators = "Administrators";
@@ -45,9 +46,9 @@ public class ReportSurfaceTests(SeoTesterHostFixture host)
     public async Task An_Admin_makes_a_badge_that_lives_and_dies_with_the_share_link()
     {
         var site = await SeedSiteAsync(host, Acme);
-        using (var session = host.Database.OpenAsyncSession())
+        using (var session = host.Store.OpenSession())
         {
-            var stored = await session.LoadAsync<Site>(site.Id.Value);
+            var stored = (await session.LoadAsync<Site>(site.Id.Value))!;
             stored.LatestScore = 87;
             stored.LatestGrade = "B";
             await session.SaveChangesAsync();
@@ -106,7 +107,7 @@ public class ReportSurfaceTests(SeoTesterHostFixture host)
     {
         var site = await SeedSiteAsync(host, Acme);
         var run = new AuditRun { SiteId = site.Id.Value, OrganizationId = Acme, Origin = site.Origin, Status = status, StartedAtUtc = DateTime.UtcNow };
-        using (var session = host.Database.OpenAsyncSession())
+        using (var session = host.Store.OpenSession())
         {
             await session.StoreAsync(run);
             await session.SaveChangesAsync();

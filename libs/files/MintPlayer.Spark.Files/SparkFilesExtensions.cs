@@ -99,9 +99,10 @@ public static class SparkFilesExtensions
         var problems = Unmet(options, services.GetRequiredService<FileSniffer>(), services.GetRequiredService<IModelLoader>()).ToList();
         var logger = services.GetService<ILoggerFactory>()?.CreateLogger("MintPlayer.Spark.Files");
         var hasScanner = services.GetServices<IFileScanner>().Any();
-        if (UnscannedProblem(options, hasScanner, services.GetService<IHostEnvironment>()?.IsDevelopment() == true) is { } unscanned)
+        var takesUploads = services.GetRequiredService<IModelLoader>().GetEntityTypes().Any(t => t.Attributes.Any(a => SparkFileDataTypes.IsFile(a.DataType)));
+        if (UnscannedProblem(options, hasScanner, services.GetService<IHostEnvironment>()?.IsDevelopment() == true, takesUploads) is { } unscanned)
             problems.Add(unscanned);
-        else if (!hasScanner)
+        else if (!hasScanner && takesUploads)
             logger?.LogWarning(options.AllowUnscannedFiles
                 ? "No IFileScanner is registered and Spark:Files:AllowUnscannedFiles is set: every upload is treated as Clean, unscanned."
                 : "No IFileScanner is registered: in Development every upload is treated as Clean, unscanned. Outside Development the app refuses to start without one.");
@@ -116,8 +117,12 @@ public static class SparkFilesExtensions
     /// D5: outside Development every upload must be scanned, unless the app says otherwise in so many words. A missing
     /// environment counts as not Development (fail-closed).
     /// </summary>
-    internal static string? UnscannedProblem(SparkFilesOptions options, bool hasScanner, bool isDevelopment)
-        => hasScanner || isDevelopment || options.AllowUnscannedFiles
+    /// <param name="takesUploads">
+    /// Whether the model has a file attribute. Without one, prepare finds no attribute and answers 404, so no upload is
+    /// ever stored and there is nothing to scan: the app uses Files for its store alone (#756 M6, <see cref="Storage.ISparkEntityFiles"/>).
+    /// </param>
+    internal static string? UnscannedProblem(SparkFilesOptions options, bool hasScanner, bool isDevelopment, bool takesUploads)
+        => !takesUploads || hasScanner || isDevelopment || options.AllowUnscannedFiles
             ? null
             : "No IFileScanner is registered. Outside Development every upload must be scanned: register one (files.UseClamAV(…) from MintPlayer.Spark.Files.ClamAV, or files.UseScanner<T>()), or set Spark:Files:AllowUnscannedFiles to accept unscanned files.";
 

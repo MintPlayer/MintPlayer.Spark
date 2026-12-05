@@ -21,20 +21,20 @@ public class CatalogueTests(SeoTesterHostFixture host)
     public async Task The_host_seeds_every_shipped_check_at_startup()
     {
         var shipped = ShippedCatalogue.All;
-        using var session = host.Database.OpenAsyncSession();
+        using var session = host.Store.OpenSession();
         var stored = await session.LoadAsync<CheckDefinition>(shipped.Select(c => CheckDefinition.IdFor(c.Id)));
 
         foreach (var (id, definition) in stored)
         {
             definition.Should().NotBeNull(id);
-            CheckDefinitionMapping.IsUnedited(definition).Should().BeTrue(id);
+            CheckDefinitionMapping.IsUnedited(definition!).Should().BeTrue(id);
         }
     }
 
     [Fact]
     public async Task The_seeder_adds_new_checks_follows_the_shipped_text_of_unedited_ones_and_never_overwrites_an_edit()
     {
-        var seeder = new CatalogueSeeder(host.Database, NullLogger<CatalogueSeeder>.Instance);
+        var seeder = new CatalogueSeeder(host.Store,NullLogger<CatalogueSeeder>.Instance);
         var unedited = Shipped("seo.zz-unedited-" + Suffix(), "First");
         var edited = Shipped("seo.zz-edited-" + Suffix(), "First");
 
@@ -160,8 +160,8 @@ public class CatalogueTests(SeoTesterHostFixture host)
 
     private async Task EditAsync(string checkId, Action<CheckDefinition> edit)
     {
-        using var session = host.Database.OpenAsyncSession();
-        edit(await session.LoadAsync<CheckDefinition>(CheckDefinition.IdFor(checkId)));
+        using var session = host.Store.OpenSession();
+        edit((await session.LoadAsync<CheckDefinition>(CheckDefinition.IdFor(checkId)))!);
         await session.SaveChangesAsync();
     }
 }

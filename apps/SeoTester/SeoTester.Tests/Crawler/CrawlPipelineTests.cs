@@ -1,6 +1,5 @@
 using System.Net;
 using MintPlayer.Spark.Notifications.Models;
-using Raven.Client.Documents;
 using SeoTester.Entities;
 using SeoTester.LookupReferences;
 using SeoTester.Settings;
@@ -16,6 +15,7 @@ namespace SeoTester.Tests.Crawler;
 /// several batches chain within a test.
 /// </summary>
 [Collection(SeoPipelineHostCollection.Name)]
+[Trait(SparkTestTraits.Database, SparkTestTraits.Any)]
 public class CrawlPipelineTests(SeoPipelineHostFixture host)
 {
     private async Task<string> StartAsync(Site site, string user = Max)
@@ -59,7 +59,7 @@ public class CrawlPipelineTests(SeoPipelineHostFixture host)
         var site = await SeedSiteAsync(host, Acme, hostName: BuildSite());
         var runId = await StartAsync(site);
 
-        var run = await FakeSite.FinishedAsync(host.Database, runId);
+        var run = await FakeSite.FinishedAsync(host.Store, runId);
 
         run.Status.Should().Be(AuditRunStatus.Completed, run.Error);
         run.Score.HasValue.Should().BeTrue();
@@ -89,16 +89,16 @@ public class CrawlPipelineTests(SeoPipelineHostFixture host)
         requests.First().Url.Should().EndWith("/robots.txt", "robots.txt is read before anything else (Q-M8e)");
         host.Web.RequestsTo("external.example.org").Should().BeEmpty("external links are checked for verified sites only");
 
-        using var session = host.Database.OpenAsyncSession();
-        var pages = await session.Advanced.LoadStartingWithAsync<PageResult>(PageResult.PrefixFor(site.Id.Value), pageSize: 100);
+        using var session = host.Store.OpenSession();
+        var pages = await session.StartingWithAsync<PageResult>(PageResult.PrefixFor(site.Id.Value));
         pages.Should().HaveCount(6);
         pages.Should().OnlyContain(p => p.OrganizationId == Acme && p.ExpiresAtUtc > DateTime.UtcNow.AddDays(6));
         pages.Single(p => p.Url == site.Origin + "/").Findings.Should().Contain(f => f.CheckId == "seo.title-present" && f.Status == "Pass");
         (await session.LoadAsync<CrawlFrontier>(CrawlFrontier.IdFor(runId))).Should().BeNull("the frontier is deleted on completion");
-        var stored = await session.LoadAsync<Site>(site.Id.Value);
+        var stored = (await session.LoadAsync<Site>(site.Id.Value))!;
         stored.LatestRunId.Should().Be(runId);
         stored.LatestScore.Should().Be(run.Score);
-        (await session.Query<Notification>().Customize(c => c.WaitForNonStaleResults()).Where(n => n.UserId == Max && n.Url!.EndsWith(Uri.EscapeDataString(runId))).ToListAsync())
+        (await session.ToListAsync(session.Query<Notification>(TimeSpan.FromSeconds(30)).Where(n => n.UserId == Max && n.Url!.EndsWith(Uri.EscapeDataString(runId)))))
             .Should().ContainSingle("the participant is told")
             .Which.Url.Should().Be("/po/audit-run/" + Uri.EscapeDataString(runId), "the SPA resolves a type by its alias or id (M11): /po/auditrun/… opened nothing");
     }
@@ -109,14 +109,14 @@ public class CrawlPipelineTests(SeoPipelineHostFixture host)
         var site = await SeedSiteAsync(host, Acme, hostName: BuildSite(robots: "User-agent: MintPlayerSeoTester\nDisallow: /\n\n"));
         var runId = await StartAsync(site);
 
-        var run = await FakeSite.FinishedAsync(host.Database, runId);
+        var run = await FakeSite.FinishedAsync(host.Store, runId);
 
         run.Status.Should().Be(AuditRunStatus.Blocked);
         run.Error.Should().Contain("asks MintPlayerSeoTester not to crawl it");
         run.Score.HasValue.Should().BeFalse();
         host.Web.RequestsTo(site.Host).Select(r => new Uri(r.Url).AbsolutePath).Should().Equal("/robots.txt");
-        using var session = host.Database.OpenAsyncSession();
-        (await session.Query<AuditLogEntry>().Customize(c => c.WaitForNonStaleResults()).Where(e => e.RunId == runId && e.Kind == AuditLogKinds.RobotsBlocked).CountAsync())
+        using var session = host.Store.OpenSession();
+        (await session.CountAsync(session.Query<AuditLogEntry>(TimeSpan.FromSeconds(30)).Where(e => e.RunId == runId && e.Kind == AuditLogKinds.RobotsBlocked)))
             .Should().Be(1);
     }
 
@@ -127,7 +127,7 @@ public class CrawlPipelineTests(SeoPipelineHostFixture host)
         host.Web.Pages[$"https://{hostName}/robots.txt"] = new FakeResponse(HttpStatusCode.ServiceUnavailable, "down");
         var site = await SeedSiteAsync(host, Acme, hostName: hostName);
 
-        var run = await FakeSite.FinishedAsync(host.Database, await StartAsync(site));
+        var run = await FakeSite.FinishedAsync(host.Store, await StartAsync(site));
 
         run.Status.Should().Be(AuditRunStatus.Blocked);
         run.Error.Should().Contain("could not be read (503)");
@@ -145,18 +145,18 @@ public class CrawlPipelineTests(SeoPipelineHostFixture host)
             host.Web.Html(origin + link, FakeSite.Page("Slow page " + link), delay: TimeSpan.FromMilliseconds(400));
         var site = await SeedSiteAsync(host, Acme, hostName: hostName);
         var runId = await StartAsync(site);
-        await FakeSite.WaitForAsync(host.Database, runId, r => r.Phase == "crawl", TimeSpan.FromSeconds(60));
+        await FakeSite.WaitForAsync(host.Store, runId, r => r.Phase == "crawl", TimeSpan.FromSeconds(60));
 
         var (status, _, raw) = await ActionAsync(host, AuditRunTypeId, "AuditRun", "CancelAudit", runId, Max);
         status.Should().Be(HttpStatusCode.OK, raw);
-        var run = await FakeSite.FinishedAsync(host.Database, runId);
+        var run = await FakeSite.FinishedAsync(host.Store, runId);
 
         run.Status.Should().Be(AuditRunStatus.Cancelled);
         run.Score.HasValue.Should().BeFalse();
         run.PagesDone.Should().BeLessThan(31);
-        using var session = host.Database.OpenAsyncSession();
+        using var session = host.Store.OpenSession();
         (await session.LoadAsync<CrawlFrontier>(CrawlFrontier.IdFor(runId))).Should().BeNull();
-        (await session.Query<AuditLogEntry>().Customize(c => c.WaitForNonStaleResults()).Where(e => e.RunId == runId && e.Kind == AuditLogKinds.AuditCancelled).CountAsync())
+        (await session.CountAsync(session.Query<AuditLogEntry>(TimeSpan.FromSeconds(30)).Where(e => e.RunId == runId && e.Kind == AuditLogKinds.AuditCancelled)))
             .Should().Be(1);
     }
 
@@ -165,7 +165,7 @@ public class CrawlPipelineTests(SeoPipelineHostFixture host)
     {
         var site = await SeedSiteAsync(host, Acme, hostName: BuildSite(robots: "User-agent: *\nDisallow: /\n"));
         var runId = await StartAsync(site);
-        await FakeSite.FinishedAsync(host.Database, runId);
+        await FakeSite.FinishedAsync(host.Store, runId);
 
         (await ActionAsync(host, AuditRunTypeId, "AuditRun", "CancelAudit", runId, Vic)).Status.Should().NotBe(HttpStatusCode.OK);
         var (status, _, raw) = await ActionAsync(host, AuditRunTypeId, "AuditRun", "CancelAudit", runId, Max);
@@ -189,7 +189,7 @@ public class CrawlPipelineTests(SeoPipelineHostFixture host)
                 host.Web.Html(origin + link, FakeSite.Page("Polite " + link), delay: TimeSpan.FromMilliseconds(50));
             var site = await SeedSiteAsync(host, Acme, hostName: hostName);
 
-            var run = await FakeSite.FinishedAsync(host.Database, await StartAsync(site));
+            var run = await FakeSite.FinishedAsync(host.Store, await StartAsync(site));
 
             run.Status.Should().Be(AuditRunStatus.Completed, run.Error);
             host.Web.MaxInFlight[hostName].Should().Be(1);
@@ -213,14 +213,14 @@ public class CrawlPipelineTests(SeoPipelineHostFixture host)
         host.Web.Html(origin + "/fine", FakeSite.Page("Fine page"));
         var site = await SeedSiteAsync(host, Acme, hostName: hostName);
 
-        var run = await FakeSite.FinishedAsync(host.Database, await StartAsync(site));
+        var run = await FakeSite.FinishedAsync(host.Store, await StartAsync(site));
 
         run.Status.Should().Be(AuditRunStatus.Completed, run.Error);
         var busy = host.Web.RequestsTo(hostName).Where(r => r.Url == origin + "/busy").Select(r => r.StartedUtc).Order().ToList();
         busy.Should().HaveCount(3, "asked once and retried twice, then recorded as it is");
         busy.Zip(busy.Skip(1), (a, b) => (b - a).TotalMilliseconds).Should().OnlyContain(gap => gap >= 950, "Retry-After: 1 is waited for");
-        using var session = host.Database.OpenAsyncSession();
-        (await session.LoadAsync<PageResult>(PageResult.IdFor(site.Id.Value, origin + "/busy"))).StatusCode.Should().Be(429);
+        using var session = host.Store.OpenSession();
+        (await session.LoadAsync<PageResult>(PageResult.IdFor(site.Id.Value, origin + "/busy")))!.StatusCode.Should().Be(429);
     }
 
     [Fact]
@@ -229,7 +229,7 @@ public class CrawlPipelineTests(SeoPipelineHostFixture host)
         var hostName = BuildSite();
         var site = await SeedSiteAsync(host, Acme, verified: true, hostName: hostName);
 
-        var first = await FakeSite.FinishedAsync(host.Database, await StartAsync(site));
+        var first = await FakeSite.FinishedAsync(host.Store, await StartAsync(site));
 
         first.Status.Should().Be(AuditRunStatus.Completed, first.Error);
         first.IntrusiveProbes.Should().BeTrue();
@@ -243,7 +243,7 @@ public class CrawlPipelineTests(SeoPipelineHostFixture host)
         // The owner fixes the duplicate title and removes the exposed file; the next run says what changed.
         host.Web.Html($"https://{hostName}/b", FakeSite.Page("A title of its own", "/"));
         host.Web.Pages.TryRemove($"https://{hostName}/.git/HEAD", out _);
-        var second = await FakeSite.FinishedAsync(host.Database, await StartAsync(site));
+        var second = await FakeSite.FinishedAsync(host.Store, await StartAsync(site));
 
         var deltas = second.CheckResults.ToDictionary(r => r.CheckId, r => r.Delta);
         deltas["seo.duplicate-titles"].Should().Be("Fixed");
@@ -263,7 +263,7 @@ public class CrawlPipelineTests(SeoPipelineHostFixture host)
         var hostName = BuildSite(externalHost: FakeSite.NewHost());
         var origin = "https://" + hostName;
         var site = await SeedSiteAsync(host, Acme, verified: true, hostName: hostName);
-        var first = await FakeSite.FinishedAsync(host.Database, await StartAsync(site));
+        var first = await FakeSite.FinishedAsync(host.Store, await StartAsync(site));
         first.Status.Should().Be(AuditRunStatus.Completed, first.Error);
         first.PagesDone.Should().Be(6, "/, /a, /b, /old, /missing, /orphan");
 
@@ -272,25 +272,25 @@ public class CrawlPipelineTests(SeoPipelineHostFixture host)
         host.Web.Pages[origin + "/sitemap.xml"] = new FakeResponse(HttpStatusCode.OK,
             $"<urlset xmlns=\"http://www.sitemaps.org/schemas/sitemap/0.9\"><url><loc>{origin}/</loc></url><url><loc>{origin}/a</loc></url></urlset>",
             ContentType: "application/xml");
-        var second = await FakeSite.FinishedAsync(host.Database, await StartAsync(site));
+        var second = await FakeSite.FinishedAsync(host.Store, await StartAsync(site));
         second.Status.Should().Be(AuditRunStatus.Completed, second.Error);
         second.PagesDone.Should().Be(3, "/, /a and /old");
 
-        using var session = host.Database.OpenAsyncSession();
-        var pages = await session.Advanced.LoadStartingWithAsync<PageResult>(PageResult.PrefixFor(site.Id.Value), pageSize: 100);
+        using var session = host.Store.OpenSession();
+        var pages = await session.StartingWithAsync<PageResult>(PageResult.PrefixFor(site.Id.Value));
         pages.Select(p => p.Url).Should().OnlyHaveUniqueItems().And.HaveCount(6, "one result per page of the site");
         pages.Where(p => p.RunId == second.Id.Value).Select(p => p.Url).Should().BeEquivalentTo(
             [origin + "/", origin + "/a", origin + "/old"], because: "the second scan's fetches replaced the first scan's results");
         pages.Where(p => p.RunId == first.Id.Value).Select(p => p.Url).Should().BeEquivalentTo(
             [origin + "/b", origin + "/missing", origin + "/orphan"], because: "a page the second scan did not reach keeps its latest result");
         pages.Should().OnlyContain(p => p.ExpiresAtUtc > DateTime.UtcNow.AddDays(6), "7 days from the fetch that wrote it");
-        (await session.Advanced.LoadStartingWithAsync<PageResult>(first.Id + "/pages/", pageSize: 10)).Should().BeEmpty("no copy per scan");
+        (await session.StartingWithAsync<PageResult>(first.Id + "/pages/")).Should().BeEmpty("no copy per scan");
 
         // Scored from its own three pages: /b (the duplicate title) is still stored, but it is the first scan's.
         var results = second.CheckResults.ToDictionary(r => r.CheckId);
         results["seo.duplicate-titles"].Status.Should().Be("Pass");
         results["seo.duplicate-titles"].Delta.Should().Be("Fixed", "compared with the first scan's totals, kept on its run");
-        (await session.LoadAsync<AuditRun>(first.Id.Value)).CheckResults.Select(r => (r.CheckId, r.Status, r.Affected, string.Join(' ', r.SampleUrls)))
+        (await session.LoadAsync<AuditRun>(first.Id.Value))!.CheckResults.Select(r => (r.CheckId, r.Status, r.Affected, string.Join(' ', r.SampleUrls)))
             .Should().Equal(first.CheckResults.Select(r => (r.CheckId, r.Status, r.Affected, string.Join(' ', r.SampleUrls))), "a scan keeps what it measured");
     }
 }

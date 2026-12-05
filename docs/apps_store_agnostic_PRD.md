@@ -180,8 +180,9 @@ Ranked by how many apps each blocks. Each one is fixed in the framework, never w
     JSON (spike A9);
   - 19 JavaScript migrations (G6);
   - ~1,900 test methods on `CoverageRavenTest`.
-- **SeoTester:** the 29 single-field patches and the JavaScript `PatchCommandData` at `Crawler/RunPipeline.cs:144` (G2);
-  page ids nested under the site's id and read by prefix (G3, G10); the PDF attachment (G4).
+- **SeoTester:** **Done in M6** (§4). The 29 single-field patches and the JavaScript `PatchCommandData` at
+  `Crawler/RunPipeline.cs:144` (G2); page ids nested under the site's id and read by prefix (G3, G10); the PDF
+  attachment (G4).
 - **Mercator:** drawing content as id-prefixed documents plus attachments (G3, G4); `Storage_ByOwner`'s `CreatedBy` is a
   string, so the view cannot join on it on SQL, though it needs no join today (G5); `DeleteByQueryOperation`,
   `Advanced.Increment` (G2).
@@ -362,15 +363,22 @@ Ranked by how many apps each blocks. Each one is fixed in the framework, never w
   - the framework: a `[GenerateIndex]` view twin claims the entity's default in an app that references RavenDB too,
     so the model hash is the same on another store.
 - **SeoTester:**
+  **Done in M6** (plan §5):
   - sessions and stores swapped;
-  - patches → G2;
-  - the JavaScript findings patch → G2's keyed upsert;
-  - prefix reads → G3;
-  - the PDF → Files (G4);
+  - patches → G2: `PatchSet` for fields, `PatchAppend` for the stages done and the participants;
+  - the JavaScript findings patch → `Patch<PageResult>(id, change)`, which replaces the same check's finding;
+  - the crawl frontier's and the cool-down's change vectors → `GetVersion` and `StoreAsync(entity, version, id)`;
+  - prefix reads → G3 (`StreamStartingWithAsync`);
+  - the PDF → Files (G4): written with `ISparkEntityFiles`, read from `IFileStore` under `report.pdf`, so on
+    RavenDB the existing attachments are read as they are. `AddFiles()` takes `files.UseFileSystem(root)` when
+    `SeoTester:Files:Root` is set;
   - delete-by-query → `DeleteWhereAsync`;
-  - collection statistics → `ISparkStoreStatistics`;
+  - collection statistics → `ISparkStoreStatistics` and `store.GetCollectionName(type)`;
   - `CatalogueSeeder`'s concurrency mode → `session.OptimisticConcurrency`;
-  - its test host → the neutral harness.
+  - `TargetCooldown`, `CrawlFrontier`, `LookupCache` and `RunReport` declared with `AddSparkStoredType<T>()`;
+  - its test host → the neutral harness (`SeoTesterWebAppFactory.Boot` inside `SparkStoreOverride`);
+  - the framework: `AddFiles()` needs no malware scanner when the model has no file attribute, so an app that only
+    keeps files of its own starts outside Development.
 - **Mercator:**
   - `DrawingService` onto `ISparkSession`;
   - content storage onto G3 and G4;

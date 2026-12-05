@@ -5,7 +5,7 @@ namespace SeoTester.Entities;
 
 /// <summary>
 /// The latest result of one page of a site (<c>docs/seo_analyzer_PRD.md</c> F6, §4.2): expires 7 days after it was written
-/// (D8, <c>expiresAfter</c> in the model; X1 hides it from every read the moment it is due, before RavenDB's sweep). Its id
+/// (D8, <c>expiresAfter</c> in the model; X1 hides it from every read the moment it is due, before the store's sweep). Its id
 /// is <c>{siteId}/pages/{urlHash}</c>, so a scan's fetch of the page replaces the result an earlier scan wrote instead of
 /// adding a copy per scan (owner decision 2026-10-12); <see cref="RunId"/> names the scan that wrote it. Shown as a
 /// sub-query of that scan; what each scan measured stays on its <see cref="AuditRun"/> (totals, samples, the delta).

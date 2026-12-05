@@ -137,6 +137,7 @@ empty is simply not offered; with **no** provider at all the app refuses to star
 | The fetcher (PRD D54) | `SeoTester:Fetcher:Mode`, `…:Url`, `…:Key`; the fetcher's `SeoFetcher:Key` | `InProcess` (the default outside Production: this process fetches) or `Remote` (the default in Production, which refuses `InProcess`: every request to a target goes to `http://seo-fetcher:8080/`, already in `appsettings.Production.json`). The key is a shared secret of ≥ 32 characters (`SEO_FETCHER_KEY` in the server's `.env`, read by both containers) |
 | Data Protection keys | `Spark:DataProtection:KeysPath` | A mounted volume (`/var/lib/seotester/dataprotection-keys` in the image), set by the compose file |
 | RavenDB | `Spark:RavenDb:Urls:0`, `Spark:RavenDb:Database` | Database `SeoTester` on the VPS's RavenDB (Community licence: Changes API yes, ≤ 3 subscriptions, expiration every 36 h) |
+| Report PDFs on another store | `SeoTester:Files:Root` | Unset in production: on RavenDB a report's PDF is the attachment `report.pdf` of its `RunReports/…` document, as before. The app runs on any Spark store (#756 M6); a store without attachments (PostgreSQL, SQL Server) keeps the PDFs in this folder, through Files' file-system store |
 
 ### Administrator settings (not configuration)
 

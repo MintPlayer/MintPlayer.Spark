@@ -1,7 +1,6 @@
 using System.Net;
 using Microsoft.Extensions.DependencyInjection;
 using MintPlayer.Spark.Organizations.Models;
-using Raven.Client.Documents;
 using SeoTester.Entities;
 using SeoTester.Settings;
 using SeoTester.Sites;
@@ -97,11 +96,9 @@ public class VerificationTests(SeoTesterHostFixture host)
         status.Should().Be(HttpStatusCode.OK, raw);
         body.GetProperty("result").GetProperty("outcome").GetString().Should().Be("ClaimRequested");
         (await LoadDocumentAsync<Site>(host, site.Id.Value))!.IsVerified.Should().BeFalse();
-        using var session = host.Database.OpenAsyncSession();
-        var requests = await session.Query<OrganizationInvitation>()
-            .Customize(c => c.WaitForNonStaleResults())
-            .Where(i => i.OrganizationId == Globex)
-            .ToListAsync();
+        using var session = host.Store.OpenSession();
+        var requests = await session.ToListAsync(session.Query<OrganizationInvitation>(TimeSpan.FromSeconds(30))
+            .Where(i => i.OrganizationId == Globex));
         requests.Should().Contain(i => i.Kind == OrganizationInvitationKind.JoinRequest && i.UserId == Ann);
         (await LogKindsAsync(site.Id.Value)).Should().Contain(AuditLogKinds.SiteClaimRequested);
     }
@@ -135,16 +132,16 @@ public class VerificationTests(SeoTesterHostFixture host)
 
     private async Task BackdateCheckAsync(params string[] siteIds)
     {
-        using var session = host.Database.OpenAsyncSession();
+        using var session = host.Store.OpenSession();
         foreach (var id in siteIds)
-            (await session.LoadAsync<Site>(id)).VerificationCheckedAtUtc = DateTime.UtcNow.AddDays(-30);
-        session.Advanced.WaitForIndexesAfterSaveChanges();
+            (await session.LoadAsync<Site>(id))!.VerificationCheckedAtUtc = DateTime.UtcNow.AddDays(-30);
         await session.SaveChangesAsync();
+        await host.WaitForIndexesAsync();
     }
 
     private async Task<List<string>> LogKindsAsync(string siteId)
     {
-        using var session = host.Database.OpenAsyncSession();
-        return (await session.Query<AuditLogEntry>().Customize(c => c.WaitForNonStaleResults()).Where(e => e.SiteId == siteId).ToListAsync()).Select(e => e.Kind).ToList();
+        using var session = host.Store.OpenSession();
+        return (await session.ToListAsync(session.Query<AuditLogEntry>(TimeSpan.FromSeconds(30)).Where(e => e.SiteId == siteId))).Select(e => e.Kind).ToList();
     }
 }

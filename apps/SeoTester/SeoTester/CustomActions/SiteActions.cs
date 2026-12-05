@@ -4,11 +4,11 @@ using MintPlayer.Spark.Abstractions.Authentication;
 using MintPlayer.Spark.Abstractions.Actions;
 using MintPlayer.Spark.Abstractions.ClientOperations;
 using MintPlayer.Spark.Actions;
-using Raven.Client.Documents.Session;
 using SeoTester.Audits;
 using SeoTester.Entities;
 using SeoTester.Sites;
 using SeoTester.Verification;
+using MintPlayer.Spark.Abstractions.Storage;
 
 namespace SeoTester.CustomActions;
 
@@ -21,7 +21,7 @@ public partial class StartAuditAction : SparkCustomAction
 {
     [Inject] private readonly AuditStarter starter;
     [Inject] private readonly MintPlayer.Spark.Services.IModelLoader models;
-    [Inject] private readonly IAsyncDocumentSession session;
+    [Inject] private readonly ISparkSession session;
     [Inject] private readonly ISparkCurrentPrincipal currentUser;
     [Inject] private readonly IManager manager;
 
@@ -34,7 +34,7 @@ public partial class StartFullCrawlAction : SparkCustomAction
 {
     [Inject] private readonly AuditStarter starter;
     [Inject] private readonly MintPlayer.Spark.Services.IModelLoader models;
-    [Inject] private readonly IAsyncDocumentSession session;
+    [Inject] private readonly ISparkSession session;
     [Inject] private readonly ISparkCurrentPrincipal currentUser;
     [Inject] private readonly IManager manager;
 
@@ -50,7 +50,7 @@ public partial class StartFullCrawlAction : SparkCustomAction
 public partial class VerifySiteAction : SparkCustomAction
 {
     [Inject] private readonly SiteVerification verification;
-    [Inject] private readonly IAsyncDocumentSession session;
+    [Inject] private readonly ISparkSession session;
     [Inject] private readonly ISparkCurrentPrincipal currentUser;
     [Inject] private readonly IManager manager;
 
@@ -83,7 +83,7 @@ public partial class VerifySiteAction : SparkCustomAction
 
 internal static class SiteActionSupport
 {
-    public static async Task StartAsync(CustomActionArgs args, AuditStarter starter, IAsyncDocumentSession session, ISparkCurrentPrincipal currentUser, IManager manager, MintPlayer.Spark.Services.IModelLoader models, bool fullCrawl, CancellationToken cancellationToken)
+    public static async Task StartAsync(CustomActionArgs args, AuditStarter starter, ISparkSession session, ISparkCurrentPrincipal currentUser, IManager manager, MintPlayer.Spark.Services.IModelLoader models, bool fullCrawl, CancellationToken cancellationToken)
     {
         var site = await SiteAsync(args, session, cancellationToken);
         var result = await starter.StartAsync(site, UserId(currentUser), fullCrawl, cancellationToken);
@@ -95,7 +95,7 @@ internal static class SiteActionSupport
     }
 
     /// <summary>The site of the detail page; the parent was re-loaded and row-checked for the action by the framework.</summary>
-    public static async Task<Site> SiteAsync(CustomActionArgs args, IAsyncDocumentSession session, CancellationToken cancellationToken)
+    public static async Task<Site> SiteAsync(CustomActionArgs args, ISparkSession session, CancellationToken cancellationToken)
         => args.Parent?.Id is { Length: > 0 } id && await session.LoadAsync<Site>(id, cancellationToken) is { } site
             ? site
             : throw new SparkValidationException("Open the site first.");

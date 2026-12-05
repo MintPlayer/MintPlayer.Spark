@@ -1,6 +1,5 @@
 using MintPlayer.Spark;
 using MintPlayer.Spark.Organizations.Models;
-using Raven.Client.Documents.Linq;
 using SeoTester.Entities;
 
 namespace SeoTester;

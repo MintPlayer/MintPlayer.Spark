@@ -2,7 +2,6 @@ using MintPlayer.Spark.Abstractions;
 using System.Net;
 using System.Text.Json.Nodes;
 using MintPlayer.Spark.Mcp;
-using Raven.Client.Documents;
 using SeoTester.Entities;
 using SeoTester.LookupReferences;
 using SeoTester.Settings;
@@ -327,8 +326,8 @@ public partial class SeoToolsTests(SeoTesterHostFixture host, Xunit.Abstractions
         vic.ToolText.Should().Be(SparkMcpResult.NotFoundMessage, "a Viewer may read the site but not start a scan (Member and up, D23)");
         // Parity: the web's button refuses Vic the same way.
         (await ActionAsync(host, SiteTypeId, "Site", "StartAudit", site.Id.Value, Vic)).Status.Should().Be(HttpStatusCode.NotFound);
-        using var session = host.Database.OpenAsyncSession();
-        (await session.Query<AuditRun>().Customize(c => c.WaitForNonStaleResults()).Where(r => r.SiteId == site.Id.Value).CountAsync()).Should().Be(0);
+        using var session = host.Store.OpenSession();
+        (await session.CountAsync(session.Query<AuditRun>(TimeSpan.FromSeconds(30)).Where(r => r.SiteId == site.Id.Value))).Should().Be(0);
     }
 
     [Fact]
@@ -344,8 +343,8 @@ public partial class SeoToolsTests(SeoTesterHostFixture host, Xunit.Abstractions
 
             reply.IsToolError.Should().BeTrue();
             reply.Note.Should().StartWith("Text between").And.Contain("Not started:");
-            using var session = host.Database.OpenAsyncSession();
-            (await session.Query<AuditLogEntry>().Customize(c => c.WaitForNonStaleResults()).Where(e => e.SiteId == site.Id.Value).ToListAsync())
+            using var session = host.Store.OpenSession();
+            (await session.ToListAsync(session.Query<AuditLogEntry>(TimeSpan.FromSeconds(30)).Where(e => e.SiteId == site.Id.Value)))
                 .Should().Contain(e => e.Kind == AuditLogKinds.QuotaRefused && e.UserId == Ann, "the same AuditStarter wrote the refusal");
         }
         finally
@@ -377,7 +376,7 @@ public partial class SeoToolsTests(SeoTesterHostFixture host, Xunit.Abstractions
     private async Task<SeoMcp.Reply> CallSettledAsync(HttpClient client, string tool, object arguments, string token)
     {
         await SeoMcp.CallAsync(client, tool, arguments, token);
-        host.WaitForIndexes();
+        await host.WaitForIndexesAsync();
         return await SeoMcp.CallAsync(client, tool, arguments, token);
     }
 
@@ -402,7 +401,7 @@ public partial class SeoToolsTests(SeoTesterHostFixture host, Xunit.Abstractions
             CategoryScores = [new RunCategoryScore { Category = "Seo", Score = 70, Grade = "C" }],
             CheckResults = [.. checks.Select(c => new RunCheckResult { CheckId = c.Check, Status = c.Status, Affected = c.Affected, SampleUrls = [.. c.Samples], Delta = "New" })],
         };
-        using var session = host.Database.OpenAsyncSession();
+        using var session = host.Store.OpenSession();
         await session.StoreAsync(run);
         await session.SaveChangesAsync();
         return run;
@@ -422,7 +421,7 @@ public partial class SeoToolsTests(SeoTesterHostFixture host, Xunit.Abstractions
             Findings = [.. findings],
             ExpiresAtUtc = DateTime.UtcNow.AddDays(7),
         };
-        using var session = host.Database.OpenAsyncSession();
+        using var session = host.Store.OpenSession();
         await session.StoreAsync(page);
         await session.SaveChangesAsync();
         return page;

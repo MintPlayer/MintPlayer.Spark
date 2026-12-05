@@ -1,7 +1,6 @@
 using MintPlayer.Spark.Organizations;
 using MintPlayer.Spark.Settings;
-using Raven.Client.Documents;
-using Raven.Client.Documents.Linq;
+using MintPlayer.Spark.Abstractions.Storage;
 using SeoTester.Audits;
 using SeoTester.Crawler;
 using SeoTester.Fetching;
@@ -40,7 +39,7 @@ public sealed record VerifyResult(VerifyOutcome Outcome, string? Method, string?
 /// (<see cref="Interceptors.SiteSaveInterceptor"/> keeps them on every persistent-object write).
 /// </summary>
 public sealed partial class SiteVerification(
-    IDocumentStore store,
+    ISparkStore store,
     ISeoFetcher fetcher,
     ISparkOrganizations organizations,
     ISparkSettings settings,
@@ -57,7 +56,7 @@ public sealed partial class SiteVerification(
     /// </summary>
     public async Task<VerifyResult> VerifyAsync(string siteId, string userId, CancellationToken cancellationToken)
     {
-        using var session = store.OpenAsyncSession();
+        using var session = store.OpenSession();
         var site = await session.LoadAsync<Site>(siteId, cancellationToken) ?? throw new InvalidOperationException($"No site '{siteId}'.");
         var now = time.GetUtcNow().UtcDateTime;
         var method = await FindProofAsync(site, cancellationToken);
@@ -72,10 +71,8 @@ public sealed partial class SiteVerification(
         // decide. The host is what DNS proves, so the same host under http and https is the same site.
         var host = site.Host;
         var siteOrganization = site.OrganizationId;
-        var holder = await session.Query<Site>()
-            .Customize(c => c.WaitForNonStaleResults(TimeSpan.FromSeconds(5)))
-            .Where(s => s.Host == host && s.IsVerified && s.OrganizationId != siteOrganization)
-            .FirstOrDefaultAsync(cancellationToken);
+        var holder = await session.FirstOrDefaultAsync(session.Query<Site>(TimeSpan.FromSeconds(5))
+            .Where(s => s.Host == host && s.IsVerified && s.OrganizationId != siteOrganization), cancellationToken);
 
         if (holder?.OrganizationId is { } holderOrganization)
         {
@@ -110,12 +107,11 @@ public sealed partial class SiteVerification(
         var now = time.GetUtcNow().UtcDateTime;
         var due = now - interval;
 
-        using var session = store.OpenAsyncSession();
-        var sites = await session.Query<Site>()
+        using var session = store.OpenSession();
+        var sites = await session.ToListAsync(session.Query<Site>()
             .Where(s => s.IsVerified && (s.VerificationCheckedAtUtc == null || s.VerificationCheckedAtUtc <= due))
             .OrderBy(s => s.VerificationCheckedAtUtc)
-            .Take(batch)
-            .ToListAsync(cancellationToken);
+            .Take(batch), cancellationToken);
 
         var withdrawn = new List<Site>();
         foreach (var site in sites)

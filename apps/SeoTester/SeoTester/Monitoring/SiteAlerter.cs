@@ -2,8 +2,7 @@ using MintPlayer.Spark.Notifications;
 using MintPlayer.Spark.Organizations;
 using MintPlayer.Spark.Organizations.Models;
 using MintPlayer.Spark.Settings;
-using Raven.Client.Documents;
-using Raven.Client.Documents.Linq;
+using MintPlayer.Spark.Abstractions.Storage;
 using SeoTester.Catalogue;
 using SeoTester.Crawler;
 using SeoTester.Entities;
@@ -20,7 +19,7 @@ namespace SeoTester.Monitoring;
 /// without monitoring gets the run's ordinary completion notice only.
 /// </summary>
 public sealed class SiteAlerter(
-    IDocumentStore store,
+    ISparkStore store,
     ISparkSettings settings,
     ISparkNotifier notifier,
     ILogger<SiteAlerter> logger)
@@ -46,7 +45,7 @@ public sealed class SiteAlerter(
         {
             if (run.SiteId is not { } siteId)
                 return [];
-            using var session = store.OpenAsyncSession();
+            using var session = store.OpenSession();
             var site = await session.LoadAsync<Site>(siteId, cancellationToken);
             if (site is null || !MonitoringPlan.IsScheduled(site.Monitoring))
                 return [];
@@ -119,11 +118,10 @@ public sealed class SiteAlerter(
     {
         if (organizationId is null)
             return [];
-        using var session = store.OpenAsyncSession();
-        var memberships = await session.Query<OrganizationMembership>()
+        using var session = store.OpenSession();
+        var memberships = await session.ToListAsync(session.Query<OrganizationMembership>()
             .Where(m => m.OrganizationId == organizationId)
-            .Take(1024)
-            .ToListAsync(cancellationToken);
+            .Take(1024), cancellationToken);
         return memberships.Where(m => m.Role >= role && m.UserId is not null).Select(m => m.UserId!).Distinct().ToList();
     }
 

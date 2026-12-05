@@ -37,7 +37,8 @@ How it works:
   A failed scan (a timeout, a reset, an exception) is never treated as a pass. Scanning runs during the commit by default; set
   `o.ScanMode = SparkFileScanMode.Deferred` to scan in the background, in which case the commit answers `Pending` until the verdict.
   **Outside Development the app refuses to start without a scanner** unless `Spark:Files:AllowUnscannedFiles` is set,
-  and then it logs a warning on every start.
+  and then it logs a warning on every start. A model without a file attribute takes no upload, so it needs no scanner:
+  an app that only keeps files of its own (SeoTester's report PDFs, #756 M6) starts without one.
 - **Images.** Register an `IImageProcessor` (`files.UseSkiaSharpImages()` from `MintPlayer.Spark.Files.Images.SkiaSharp`, or
   `files.UseNetVipsImages()` from `MintPlayer.Spark.Files.Images.NetVips`). Every uploaded image is then decoded and re-encoded:
   the pixel count is checked from the header first (`Spark:Files:MaxImagePixels`, 40 million, or `fileOptions.maxPixels`), the

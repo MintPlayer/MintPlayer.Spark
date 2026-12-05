@@ -61,7 +61,7 @@ public class OpenGraphCardTests(SeoPipelineHostFixture host)
         var (status, body, raw) = await ActionAsync(host, SiteTypeId, "Site", "StartAudit", site.Id.Value, Max);
         status.Should().Be(HttpStatusCode.OK, raw);
         var runId = body.GetProperty("result").GetProperty("runId").GetString()!;
-        (await FakeSite.FinishedAsync(host.Database, runId)).Status.Should().Be(AuditRunStatus.Completed);
+        (await FakeSite.FinishedAsync(host.Store, runId)).Status.Should().Be(AuditRunStatus.Completed);
 
         var home = (await LoadDocumentAsync<PageResult>(host, PageResult.IdFor(site.Id.Value, o + "/")))!;
         home.OgTitle.Should().Be("home card");
@@ -131,7 +131,7 @@ public class OpenGraphCardTests(SeoPipelineHostFixture host)
         var (status, body, raw) = await ActionAsync(host, SiteTypeId, "Site", "StartAudit", site.Id.Value, Max);
         status.Should().Be(HttpStatusCode.OK, raw);
         var runId = body.GetProperty("result").GetProperty("runId").GetString()!;
-        (await FakeSite.FinishedAsync(host.Database, runId)).Status.Should().Be(AuditRunStatus.Completed);
+        (await FakeSite.FinishedAsync(host.Store, runId)).Status.Should().Be(AuditRunStatus.Completed);
 
         foreach (var name in refused.Keys)
         {

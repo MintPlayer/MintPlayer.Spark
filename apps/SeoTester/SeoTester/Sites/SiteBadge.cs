@@ -7,7 +7,7 @@ using MintPlayer.Spark.Abstractions.Actions;
 using MintPlayer.Spark.Abstractions.ClientOperations;
 using MintPlayer.Spark.Actions;
 using MintPlayer.Spark.Sharing;
-using Raven.Client.Documents;
+using MintPlayer.Spark.Abstractions.Storage;
 using SeoTester.Entities;
 
 namespace SeoTester.Sites;
@@ -29,7 +29,7 @@ internal sealed partial class SiteBadgeEndpoint : IGetEndpoint
     [QueryParam] public string? Token { get; set; }
 
     [Inject] private readonly ISparkShareLinks links;
-    [Inject] private readonly IDocumentStore store;
+    [Inject] private readonly ISparkStore store;
 
     public async Task<IResult> HandleAsync(HttpContext httpContext)
     {
@@ -39,7 +39,7 @@ internal sealed partial class SiteBadgeEndpoint : IGetEndpoint
         if (siteId.Length is 0 or > 200 || token.Length is 0 or > 128 || !await links.IsValidAsync(nameof(Site), siteId, token, ct))
             return Results.NotFound();
 
-        using var session = store.OpenAsyncSession();
+        using var session = store.OpenSession();
         var site = await session.LoadAsync<Site>(siteId, ct);
         if (site is null)
             return Results.NotFound();

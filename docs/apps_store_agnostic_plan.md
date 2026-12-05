@@ -6,8 +6,8 @@ findings, design and open questions are in [`apps_store_agnostic_PRD.md`](apps_s
 ## 1. Status (2026-12-05)
 
 **Every spike done (A1–A5, A7–A10), M1 done (the framework), M2 done (SparkId, DemoApp, QnA), M2b done
-(`apps/Readings`, Replication on PostgreSQL), M3 done (HR, Fleet), M4 done (the template) and M5 done (MintPlayer);
-SeoTester, Mercator and CodeCoverage not yet ported.** The PRD records the inventory of every app (§2.1), the
+(`apps/Readings`, Replication on PostgreSQL), M3 done (HR, Fleet), M4 done (the template), M5 done (MintPlayer) and
+M6 done (SeoTester); Mercator and CodeCoverage not yet ported.** The PRD records the inventory of every app (§2.1), the
 neutral replacement for each RavenDB construct (§2.2), eleven framework gaps (§2.3) and the spike results (§9).
 
 - **Decided in grilling round 1 (§3):** O1 (portability; production documents unchanged where possible) and O4
@@ -44,8 +44,9 @@ neutral replacement for each RavenDB construct (§2.2), eleven framework gaps (�
   - `25e814681`: M2b (`apps/Readings`, SqlDemo as the owner, the refused-delete acceptance test).
   - `ede61c73e`: M3 (HR, Fleet, the view-claim and twin-query fixes).
   - `25ba50eaf`: M4 (the template, the CLI, three template defects).
-  - The M5 commit (MintPlayer, the twin's default claim), right after it.
-- **Next:** M6 (§4), SeoTester. Then M7–M9.
+  - `37709c496`: M5 (MintPlayer, the twin's default claim).
+  - The M6 commit (SeoTester, Files without uploads needs no scanner), right after it.
+- **Next:** M7 (§4), Mercator. Then M8 and M9.
 - **Running the Readings E2E locally:** set `SPARK_TEST_POSTGRESQL` as below, then run
   `dotnet test tests/MintPlayer.Spark.E2E.Tests --filter "FullyQualifiedName~SqlDemo"`. Both hosts boot in about a
   minute; `ReadingsReplicationTests` alone runs in 1.2 min.
@@ -190,7 +191,7 @@ of the milestone.
   - the thumbnail migration;
   - `LegacyRedirects` checked against lowercase ids;
   - its tests.
-- **M6. SeoTester** (production, L):
+- **M6. SeoTester** (production, L). **Done** (§5, 2026-12-06):
   - the session and store swap;
   - patches onto A2, prefix reads onto A3, the PDF onto Files' store under its own name `report.pdf` (A4: no
     migration);
@@ -267,6 +268,34 @@ of the milestone.
   - `SparkJsonFixtures` seeds RavenDB's fixture files into any store, proved on all four.
   - Found on the way: PostgreSQL reads a `DateTimeOffset` back at offset 0 (relational D5).
   - Changed against the plan: the JSON proof is a framework class, not HR (D10), and the E2E part goes to M2b.
+- **2026-12-06: M6 done.** SeoTester is on the neutral surface, and its `.editorconfig` of SPARK069 suppressions is
+  deleted. The app and its tests compile clean; the tests run on CI (owner, 2026-11-27: SeoTester.Tests is left to CI).
+  PRD §4 lists each change.
+  - **The pipeline's writes** are neutral patches: progress and the run's fields with `PatchSet`, the stages done
+    with `PatchAppend`, and a page's findings with `Patch<PageResult>(id, change)`, which replaces the same check's
+    finding. The crawl frontier and the per-host cool-down are written with `StoreAsync(entity, expectedVersion, id)`,
+    so of two deliveries of one batch only one commits, and a lost race is `SparkStoreConcurrencyException`.
+  - **Prefix reads** (`LoadRunPagesAsync`, the catalogue's snapshots) stream with `StreamStartingWithAsync`; the
+    monitoring sweep evicts what it read in place of `NoTracking`, and `.In(...)` became a local list's `Contains`.
+  - **The organization's deletion** (D26) is three `DeleteWhereAsync` calls, pages first; its export streams.
+  - **The operator dashboard** counts users, organizations, sites and runs from `ISparkStoreStatistics`, by
+    `store.GetCollectionName(type)`.
+  - **The report PDF** (A4) is written with `ISparkEntityFiles` in the save that stores its `RunReport`, and read from
+    `IFileStore` at `EntityKey(id, "report.pdf")`. On RavenDB that is the same attachment as before, so no migration.
+    `Program.cs` calls `AddFiles()`: `files.UseFileSystem(root)` when `SeoTester:Files:Root` is set, RavenDB's
+    attachments otherwise. The route table gains Files' five routes, which answer 404 without a file attribute;
+    the snapshot was written from the default `files.txt` snapshot, since the class runs on CI.
+  - **A framework fix, red first:** `AddFiles()` refused to start outside Development without a malware scanner,
+    though SeoTester takes no upload. A model without a file attribute now needs no scanner
+    (`A_model_without_a_file_attribute_needs_no_scanner`; `FileScanningTests` and `FileScanningStartupTests` 4/4).
+  - **Stored types:** `TargetCooldown`, `CrawlFrontier`, `LookupCache` and `RunReport` are declared with
+    `AddSparkStoredType<T>()`.
+  - **Tests:** `SeoTesterHostFixture` derives from `SparkTestDriver`. `SeoTesterWebAppFactory.Boot` starts `Program`
+    inside `SparkStoreOverride` and keeps the background services the pipeline needs. Organizations are seeded with
+    `SparkJsonFixtures` after boot; `RunPagesTests` moved onto the shared host with ids of its own. The export proof
+    (`CrawledContentTests`) keeps the smuggler export on RavenDB and reads every stored type's rows elsewhere.
+    New: `SeoOrganizationDataTests` (the delete and the export). Nine classes carry `SparkDatabase=Any`, for M9.
+  - **The model** synchronizes unchanged (same hash).
 - **2026-12-05: M5 done.** MintPlayer is on the neutral surface, and its `.editorconfig` of SPARK069 suppressions is
   deleted. PRD §4 lists each change.
   - **D12, a song by any player's media id.** A view cannot run `MediaUrl.TryParse`, so `Song.MediaRefs` stores the
