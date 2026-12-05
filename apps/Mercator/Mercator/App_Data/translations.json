@@ -3086,6 +3086,16 @@
       "fr": "Disposition par défaut",
       "nl": "Standaardindeling"
     },
+    "lassoClose": {
+      "en": "Select what the polygon holds",
+      "fr": "Sélectionner le contenu du polygone",
+      "nl": "Selecteer wat de veelhoek bevat"
+    },
+    "lassoCancel": {
+      "en": "Cancel the polygon",
+      "fr": "Annuler le polygone",
+      "nl": "Veelhoek annuleren"
+    },
     "zoomExtents": {
       "en": "Whole drawing",
       "fr": "Dessin entier",

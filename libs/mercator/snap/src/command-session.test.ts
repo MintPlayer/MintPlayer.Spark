@@ -289,6 +289,23 @@ describe('a lasso at a select prompt (lasso PRD D7, D20)', () => {
     expect(selection.size).toBe(0);
   });
 
+  it('takes a finger polygon at a prompt: taps place vertices, one near the first closes it, and it adds (D4, D20)', async () => {
+    const ctx = context();
+    const { session, selection } = prompt(false);
+    await settle();
+    const keys = { touch: true, lasso: 1, select: 'add' as const };
+    for (const vertex of around) session.pick(vertex, ctx, keys);
+    expect(selection.vertices.length).toBe(4);
+    expect(selection.size).toBe(0);
+    session.pick([X - 0.5, Y - 1], ctx, keys);
+    expect(selection.vertices.length).toBe(0);
+    expect([...selection.handles]).toEqual(['1']);
+    for (const vertex of half) session.pick(vertex, ctx, keys);
+    expect(session.closeLasso(ctx, 'add')).toBe(true);
+    expect([...selection.handles]).toEqual(['1']);
+    expect(prompt(false).session.closeLasso(ctx, 'add')).toBe(false);
+  });
+
   it('ignores a lasso at a single prompt, and at none', async () => {
     const ctx = context();
     const { session, selection } = prompt(true);

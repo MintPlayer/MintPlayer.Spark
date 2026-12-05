@@ -70,6 +70,10 @@
     @if (o.lasso; as l) {
       <!-- A mouse's lasso (lasso PRD D18): the polygon, closed while it is drawn. -->
       <polygon class="select-lasso" [class.crossing]="l.crossing" [attr.points]="l.points" data-viewer-select-lasso />
+      @if (l.first; as f) {
+        <!-- A finger's first vertex is its close target, 24 px across (D19); a tap on it closes the polygon. -->
+        <circle class="lasso-first" [attr.cx]="f[0]" [attr.cy]="f[1]" r="12" data-viewer-lasso-first />
+      }
     }
     <!-- The tracking, polar and ortho lines, and the points tracking holds (§5.39). -->
     @for (g of o.guides; track $index) {
@@ -109,6 +113,32 @@
   [style.left.px]="loupe()?.left ?? 0"
   [style.top.px]="loupe()?.top ?? 0"
 ></canvas>
+@if (overlay()?.lasso?.controls; as c) {
+  <!-- A finger's polygon (lasso PRD D19): the check closes it from three vertices, the cross cancels it. -->
+  <div class="lasso-controls" [style.left.px]="c.x" [style.top.px]="c.y">
+    <button
+      type="button"
+      [color]="colors.success"
+      [disabled]="!c.closable"
+      [title]="'app.lassoClose' | t"
+      [attr.aria-label]="'app.lassoClose' | t"
+      (click)="closePolygon()"
+      data-viewer-lasso-close
+    >
+      <spark-icon name="check-lg" />
+    </button>
+    <button
+      type="button"
+      [color]="colors.secondary"
+      [title]="'app.lassoCancel' | t"
+      [attr.aria-label]="'app.lassoCancel' | t"
+      (click)="cancelPolygon()"
+      data-viewer-lasso-cancel
+    >
+      <spark-icon name="x-lg" />
+    </button>
+  </div>
+}
 @if (windowRectangle(); as r) {
   <div
     class="zoom-window"

@@ -193,6 +193,14 @@ canvas.loupe {
     }
   }
 
+  /* A finger polygon's first vertex: a 24 px close target (lasso PRD D19), tapped through the canvas, never itself. */
+  .lasso-first {
+    fill: rgb(13 110 253 / 0.25);
+    stroke: #6ea8fe;
+    stroke-width: 1.5;
+    pointer-events: none;
+  }
+
   /* AutoCAD's AutoSnap marker: its glyph, stroked. */
   .marker {
     fill: none;
@@ -333,6 +341,23 @@ canvas.loupe {
 }
 
 /* The zoom window while it is dragged (§5.22). */
+/* A finger polygon's check and cross (lasso PRD D19): 44 px squares over the canvas; the viewer places them (LASSO_BUTTON). */
+.lasso-controls {
+  position: absolute;
+  display: flex;
+  gap: 0;
+  z-index: 5;
+
+  button {
+    width: 44px;
+    height: 44px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 0;
+  }
+}
+
 .zoom-window {
   position: absolute;
   pointer-events: none;

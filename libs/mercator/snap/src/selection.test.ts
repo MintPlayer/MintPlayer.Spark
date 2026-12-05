@@ -265,6 +265,73 @@ describe('selection (§5.37)', () => {
     expect(selection.size).toBe(0);
   });
 
+  it('draws a polygon with taps (lasso PRD D4, D6): every tap is a vertex, one near the first closes it, and the second vertex decides the direction', () => {
+    const context = { radius: 0.5, snaps: set, drawn, edits: '1F' };
+    const selection = new SelectionSet();
+    const closeRadius = 1;
+    // A tap never picks: this one lies on the line and still only places a vertex.
+    expect(selection.lassoTap([X + 5, Y], context, closeRadius, 'replace')).toBe(false);
+    expect(selection.vertices).toEqual([[X + 5, Y]]);
+    expect(selection.size).toBe(0);
+    selection.escape();
+    expect(selection.vertices).toEqual([]);
+    // A window: the second vertex lies right of the first.
+    const window: [number, number][] = [[X - 1, Y - 1], [X + 13, Y - 1], [X + 13, Y + 1], [X - 1, Y + 1]];
+    for (const vertex of window) expect(selection.lassoTap(vertex, context, closeRadius, 'replace')).toBe(false);
+    expect(selection.vertices).toEqual(window);
+    // A tap near the first vertex closes it, and is no vertex: only what lies wholly inside is taken.
+    expect(selection.lassoTap([X - 0.5, Y - 1], context, closeRadius, 'replace')).toBe(true);
+    expect(selection.vertices).toEqual([]);
+    expect([...selection.handles]).toEqual(['1']);
+    // A crossing: the second vertex lies left of the first; it takes what the loop touches.
+    const crossing: [number, number][] = [[X + 13, Y - 1], [X - 1, Y - 1], [X - 1, Y + 1], [X + 13, Y + 1]];
+    for (const vertex of crossing) selection.lassoTap(vertex, context, closeRadius, 'replace');
+    expect(selection.closeLasso(context, 'replace')).toBe(true);
+    expect([...selection.handles].sort()).toEqual(['1', '2']);
+  });
+
+  it('places no vertex on the first one before three are down, and the check closes from three (D19)', () => {
+    const context = { radius: 0.5, snaps: set, drawn, edits: '1F' };
+    const selection = new SelectionSet();
+    selection.lassoTap([X - 1, Y - 1], context, 1, 'replace');
+    selection.lassoTap([X - 0.5, Y - 1], context, 1, 'replace');
+    expect(selection.vertices.length).toBe(1);
+    expect(selection.closeLasso(context, 'replace')).toBe(false);
+    selection.lassoTap([X + 13, Y - 1], context, 1, 'replace');
+    expect(selection.closeLasso(context, 'replace')).toBe(false);
+    selection.lassoTap([X + 13, Y + 1], context, 1, 'replace');
+    selection.lassoTap([X - 1, Y + 1], context, 1, 'replace');
+    expect(selection.closeLasso(context, 'replace')).toBe(true);
+    expect([...selection.handles]).toEqual(['1']);
+    expect(selection.vertices).toEqual([]);
+  });
+
+  it('cancels an open polygon, and Add and Remove apply to a closed one (D17, D19)', () => {
+    const context = { radius: 0.5, snaps: set, drawn, edits: '1F' };
+    const selection = new SelectionSet();
+    selection.click([X + 22.1, Y], context, 'replace');
+    expect([...selection.handles]).toEqual(['3']);
+    const loop: [number, number][] = [[X - 1, Y - 1], [X + 13, Y - 1], [X + 13, Y + 1], [X - 1, Y + 1]];
+    for (const vertex of loop) selection.lassoTap(vertex, context, 1, 'add');
+    expect(selection.cancelLasso()).toBe(true);
+    expect(selection.cancelLasso()).toBe(false);
+    expect(selection.vertices).toEqual([]);
+    expect([...selection.handles]).toEqual(['3']);
+    // Add keeps the circle and takes the line.
+    for (const vertex of loop) selection.lassoTap(vertex, context, 1, 'add');
+    expect(selection.closeLasso(context, 'add')).toBe(true);
+    expect([...selection.handles].sort()).toEqual(['1', '3']);
+    // Remove takes the line out again.
+    for (const vertex of loop) selection.lassoTap(vertex, context, 1, 'remove');
+    expect(selection.closeLasso(context, 'remove')).toBe(true);
+    expect([...selection.handles]).toEqual(['3']);
+    // Escape lets go of an open polygon before the selection.
+    for (const vertex of loop) selection.lassoTap(vertex, context, 1, 'add');
+    expect(selection.escape()).toBe(true);
+    expect(selection.vertices).toEqual([]);
+    expect(selection.size).toBe(1);
+  });
+
   it('reads a mode from the keys and the touch toggles: Remove, then Ctrl, then Shift or Add, then the base (§5.53)', () => {
     expect(selectionModeOf({}, null)).toBe('replace');
     expect(selectionModeOf({}, null, 'add')).toBe('add');

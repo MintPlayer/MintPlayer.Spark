@@ -44,6 +44,7 @@ export class SelectionSet {
   private readonly entries = new Map<string, number | null>();
   private readonly keys = new Set<string>();
   private open: Vec2 | null = null;
+  private polygon: Vec2[] = [];
 
   get size(): number {
     return this.entries.size;
@@ -52,6 +53,46 @@ export class SelectionSet {
   /** The first corner of a rectangle a tap on nothing placed, until the next tap closes it; null with none placed. */
   get corner(): Vec2 | null {
     return this.open;
+  }
+
+  /** The vertices of the finger's open polygon (docs/mercator_lasso_select_PRD.md, D4), in the drawing; none when none is open. */
+  get vertices(): readonly Vec2[] {
+    return this.polygon;
+  }
+
+  /**
+   * A finger's tap with Lasso armed (D4, D6, D19): it places a vertex and never picks. A tap within `closeRadius` (24 CSS
+   * px, in drawing units) of the first vertex closes the polygon once three are placed, and is no vertex; before that it
+   * is ignored. The second vertex decides the direction: right of the first (`>=`) a window, left a crossing. True when it
+   * closed the polygon and selected, in `mode`.
+   */
+  lassoTap(world: Vec2, context: MeasureContext, closeRadius: number, mode: SelectionMode = 'replace'): boolean {
+    const first = this.polygon[0];
+    if (first !== undefined && Math.hypot(world[0] - first[0], world[1] - first[1]) <= closeRadius) {
+      if (this.polygon.length < 3) return false;
+      return this.closeLasso(context, mode);
+    }
+    this.polygon.push(world);
+    this.changed();
+    return false;
+  }
+
+  /** The check (D19): closes the open polygon from three vertices and selects, in `mode`. False with fewer, which stay open. */
+  closeLasso(context: MeasureContext, mode: SelectionMode = 'replace'): boolean {
+    if (this.polygon.length < 3) return false;
+    const loop = this.polygon;
+    this.polygon = [];
+    this.lasso(loop, loop[1][0] < loop[0][0], context, mode);
+    this.changed();
+    return true;
+  }
+
+  /** The cross and Escape (D17): drops the open polygon. False when none was open. */
+  cancelLasso(): boolean {
+    if (this.polygon.length === 0) return false;
+    this.polygon = [];
+    this.changed();
+    return true;
   }
 
   /**
@@ -82,6 +123,7 @@ export class SelectionSet {
 
   /** Escape: a placed corner goes first, then the selection. False when there was neither. */
   escape(): boolean {
+    if (this.cancelLasso()) return true;
     if (this.open !== null) {
       this.open = null;
       this.changed();

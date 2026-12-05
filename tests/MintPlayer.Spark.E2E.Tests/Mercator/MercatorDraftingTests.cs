@@ -23,9 +23,9 @@ public class MercatorDraftingTests : MercatorBrowserTest
     /// a drawing point is on the screen. Its lines run from (152000, 168000 + 10k) by (10, 5): zoom extents puts
     /// (152005, 168012.5) at the canvas's centre (see MercatorViewerTests).
     /// </summary>
-    private async Task<(IPage Page, LocatorBoundingBoxResult Canvas, Func<double, double, (double X, double Y)> Screen)> OpenLineDrawingAsync(string name, FilePayload? file = null)
+    private async Task<(IPage Page, LocatorBoundingBoxResult Canvas, Func<double, double, (double X, double Y)> Screen)> OpenLineDrawingAsync(string name, FilePayload? file = null, string device = "desktop")
     {
-        var page = await SignedInPageAsync(Devices["desktop"], name);
+        var page = await SignedInPageAsync(Devices[device], name);
         await page.GotoAsync("/query/my-drawings");
         await RunActionAsync(page, "UploadDrawing");
         await page.Locator(".spark-file-task input[type='file']").SetInputFilesAsync(file ?? LineFile());
@@ -380,6 +380,97 @@ public class MercatorDraftingTests : MercatorBrowserTest
             await page.Mouse.MoveAsync((float)sx, (float)sy, new() { Steps = 4 });
         }
         if (release) await page.Mouse.UpAsync();
+    }
+
+    /// <summary>A finger's taps (lasso PRD M4), one at each drawing point.</summary>
+    private static async Task TapPointsAsync(IPage page, Func<double, double, (double X, double Y)> screen, params (double X, double Y)[] points)
+    {
+        foreach (var (x, y) in points)
+        {
+            var (sx, sy) = screen(x, y);
+            await page.Touchscreen.TapAsync((float)sx, (float)sy);
+        }
+    }
+
+    /// <summary>A one-finger drag by <paramref name="dx"/> CSS pixels from a point (a pan, D5): Playwright has no swipe, so the touch events come through CDP.</summary>
+    private static async Task SwipeAsync(IPage page, double x, double y, double dx)
+    {
+        var cdp = await page.Context.NewCDPSessionAsync(page);
+        async Task Send(string type, double at) => await cdp.SendAsync("Input.dispatchTouchEvent", new Dictionary<string, object>
+        {
+            ["type"] = type,
+            ["touchPoints"] = type == "touchEnd" ? Array.Empty<object>() : new object[] { new Dictionary<string, object> { ["x"] = at, ["y"] = y } },
+        });
+        await Send("touchStart", x);
+        for (var step = 1; step <= 8; step++) await Send("touchMove", x + dx * step / 8);
+        await Send("touchEnd", x + dx);
+    }
+
+    [Fact]
+    public async Task A_finger_draws_a_lasso_polygon_with_taps_closes_it_with_the_check_pans_between_taps_cancels_with_the_cross_and_adds()
+    {
+        var (page, _, screen) = await OpenLineDrawingAsync("lasso-touch", device: "tablet");
+        var selected = page.Locator("[data-viewer-selected]");
+        var outline = page.Locator("[data-viewer-select-lasso]");
+        var check = page.Locator("[data-viewer-lasso-close]");
+        var cross = page.Locator("[data-viewer-lasso-cancel]");
+        await Pw.Expect(page.Locator("[data-viewer-canvas]")).ToHaveAttributeAsync("data-viewer-snaps", "ready", new() { Timeout = Timeout });
+        await page.Locator("[data-tool-window='navigate'] [data-tool='lasso']").ClickAsync();
+
+        // Taps place vertices and never pick (D4): the first one lies on the middle line and selects nothing. The check
+        // is disabled until three are down (D19), and the first vertex is a close target (D18).
+        (double X, double Y)[] everything = [(151990, 167990), (152060, 167990), (151990, 168080)];
+        await TapPointsAsync(page, screen, (152005, 168012.5));
+        await Pw.Expect(page.Locator("[data-viewer-lasso-first]")).ToHaveCountAsync(1);
+        await Pw.Expect(check).ToBeDisabledAsync();
+        await Pw.Expect(selected).ToHaveCountAsync(0);
+        await cross.ClickAsync();
+        await Pw.Expect(outline).ToHaveCountAsync(0);
+
+        // Three taps and the check: the triangle holds all three lines, a window, because the second vertex lies right (D6).
+        await TapPointsAsync(page, screen, everything);
+        await Pw.Expect(outline).Not.ToHaveClassAsync(new Regex("crossing"));
+        await Pw.Expect(check).ToBeEnabledAsync();
+        await check.ClickAsync();
+        await Pw.Expect(outline).ToHaveCountAsync(0);
+        await Pw.Expect(selected).ToHaveCountAsync(3);
+
+        // The cross cancels an open polygon (D17): the selection stays.
+        await TapPointsAsync(page, screen, (152001, 168003), (152009, 168003), (152009, 168007));
+        await Pw.Expect(outline).ToHaveCountAsync(1);
+        await cross.ClickAsync();
+        await Pw.Expect(outline).ToHaveCountAsync(0);
+        await Pw.Expect(check).ToHaveCountAsync(0);
+        await Pw.Expect(selected).ToHaveCountAsync(3);
+
+        // A tap near the first vertex closes it too (D4): a window round the bottom line replaces the selection.
+        (double X, double Y)[] bottom = [(151999.7, 167999), (152010.5, 167999), (152010.5, 168006), (151999.7, 168006)];
+        await TapPointsAsync(page, screen, bottom);
+        await TapPointsAsync(page, screen, (151999.7, 167999.1));
+        await Pw.Expect(outline).ToHaveCountAsync(0);
+        await Pw.Expect(selected).ToHaveCountAsync(1);
+
+        // Add adds (D19): with the toggle on, a polygon round the top line joins the bottom one.
+        await page.Locator("[data-tool-window='navigate'] [data-tool='selectAdd']").ClickAsync();
+        (double X, double Y)[] top = [(151999.7, 168018), (152010.5, 168018), (152010.5, 168026), (151999.7, 168026)];
+        await TapPointsAsync(page, screen, top);
+        await check.ClickAsync();
+        await Pw.Expect(selected).ToHaveCountAsync(2);
+        await page.Locator("[data-tool-window='navigate'] [data-tool='selectAdd']").ClickAsync();
+
+        // A one-finger drag between taps pans and keeps the vertices (D4, D5): the outline moves with the view.
+        await page.Keyboard.PressAsync("Escape");
+        var (px, py) = screen(152005, 168012.5);
+        await TapPointsAsync(page, screen, (151999.7, 168008.5), (152011, 168008.5));
+        var before = await outline.GetAttributeAsync("points");
+        await SwipeAsync(page, px, py + 150, 60);
+        await Pw.Expect(outline).ToHaveCountAsync(1);
+        var after = await outline.GetAttributeAsync("points");
+        after.Should().NotBe(before, "the outline follows the pan");
+        after!.Split(' ').Should().HaveCount(2, "the pan placed no vertex and lost none");
+        var firstBefore = double.Parse(before!.Split(' ')[0].Split(',')[0], CultureInfo.InvariantCulture);
+        var firstAfter = double.Parse(after.Split(' ')[0].Split(',')[0], CultureInfo.InvariantCulture);
+        (firstAfter - firstBefore).Should().BeApproximately(60, 5);
     }
 
     [Fact]
