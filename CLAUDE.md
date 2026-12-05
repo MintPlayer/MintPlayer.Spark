@@ -12,7 +12,7 @@ at once.
 - **`find`:** prune them: `find . -name node_modules -prune -o -name bin -prune -o -name obj -prune -o -name '*.cs' -print`.
 - **The Grep and Glob tools:** give them a `path` or a `glob` that keeps out of those directories.
 
-## `apps/` holds applications, and two of them are production
+## `apps/` holds applications, and four of them are production
 
 `apps/` (renamed from `Demo/`) holds the five demos **and `apps/CodeCoverage`**, which is not a demo:
 it is the coverage server running at coverage.mintplayer.com, absorbed from `MintPlayer/CodeCoverage`.
@@ -74,26 +74,26 @@ that is the signal the app is actually serviceable, not `Now listening on:`.
 
 ## Running the test suites
 
-**Local test runs take over 30 minutes; the pull-request workflow on GitHub Actions takes about 5.** The
-local run is serial (RavenDB tests starve each other's CPU when run in parallel) and usually skips E2E,
-while CI runs everything, E2E included, with its Nx cache and the Developer RavenDB licence.
+**CI is the test run: never run a sweep on this machine** (owner, 2026-11-12, 2026-11-14 and 2026-12-01). CI runs
+for this public repository are free, but they take time; a local sweep takes longer still, and it loads the machine
+the owner works on.
+- Push finished work and open its pull request: the pull request's checks are the sweep. Never run
+  `npm run test:affected` here, and stop one that is running.
+- Never push unfinished work just to get a run.
+- A plan's "gate: run `test:affected`" step is obsolete: the gate is push, pull request, and its checks.
 
-**CI layout (PR #511, 2026-10-13):** `.github/workflows/test.yml` (reusable, called by both
-`pull-request.yml` and the master `publish-release`) runs every suite as a parallel job:
-`MintPlayer.Spark.Tests` in four shards, E2E and SeoTester.Tests in two each, CodeCoverage.Tests, the
-named groups of smaller suites (Library, CodeCoverage git, App, Angular) and a catch-all "Other suites".
-Each job uploads its coverage reports as an artifact, and one coverage job uploads them together. On
-master, the Release build + version + pack (`release`) runs after the tests, because its versioning step
-pushes the tags (#544 D3), and `publish` follows it. Measured: PR run
-38389429815 took 4.7 min wall, against 12–16 min for the single sequential job before.
-
-**PR #531 (2026-10-22):** the run had grown back to ~10 min (16–22 min on the commerce branch). There
-were two causes. First, the app projects' `implicitDependencies` on their ClientApp made every app test
-build Angular production bundles. Second, "Other suites" took every new project. The implicit deps are
-gone; the E2E host still builds a stale bundle itself. "build + verify" now leaves the Angular apps to a
-parallel `Angular apps` job (`--exclude='*,!@spark-demo/*,!@spark-apps/*'`; `nx affected` ignores
-`--projects`), and skips the `*.Tests` projects, which each test job compiles itself (`test` depends on
-`build`). Measured run 39825656950: 10.2 min push-to-green, ~2 min of it queueing.
+**CI layout:** `.github/workflows/test.yml` (reusable, called by both `pull-request.yml` and the master
+`publish-release`) runs every suite as a parallel job: `MintPlayer.Spark.Tests` in four shards, E2E and SeoTester.Tests
+in two each, CodeCoverage.Tests, the named groups of smaller suites (Library, CodeCoverage git, App, Angular) and a
+catch-all "Other suites". Each job uploads its coverage reports as an artifact, and one coverage job uploads them
+together. On master, the Release build + version + pack (`release`) runs after the tests, because its versioning step
+pushes the tags (#544 D3), and `publish` follows it.
+- "build + verify" leaves the Angular apps to a parallel `Angular apps` job
+  (`--exclude='*,!@spark-demo/*,!@spark-apps/*'`; `nx affected` ignores `--projects`), and skips the `*.Tests`
+  projects, which each test job compiles itself (`test` depends on `build`).
+- The app projects have no `implicitDependencies` on their ClientApp, so an app's tests build no Angular production
+  bundle. The E2E host still builds a stale bundle itself.
+- The measurements behind this layout are in PR #511 and PR #531.
 
 - **Keep the run at 20 concurrent jobs or fewer.** A public repository gets at most 20 runners at once,
   and GitHub has no job priority: at 22, Spark shard 2/4 waited 2.3 min for a runner and finished last
@@ -120,9 +120,7 @@ parallel `Angular apps` job (`--exclude='*,!@spark-demo/*,!@spark-apps/*'`; `nx 
   - #714 was two renamed test jobs that a per-job ruleset still required: every queued pull request waited 60 minutes
     and was evicted. Spark switches to this shape when the setup runs after #714's deploy.
 
-- **CI runs cost money: never push just to get a test run.** The sweep runs locally. Making it fast
-  is tracked work (see `docs/contributions_PRD.md` §5c).
-- When CI is red anyway (after a push that was asked for), read the failure from its log first:
+- When CI is red, read the failure from its log first:
   `gh run view <run> --job <job> --log-failed`, grepping for `Failed` and `Error Message`.
 - Locally, re-run only the single failing test class while fixing it.
 - A local-only failure may come from the machine's environment rather than the code. For example,
@@ -140,7 +138,8 @@ The run is at the 20-job limit with them: a new matrix entry joins an existing j
 ### The local sweep: `npm run test:affected`
 
 One script runs every **affected** test project, unit and E2E together (`tools/test-local.mjs`;
-CI never calls it). Extra arguments go to `nx affected`, e.g. `-- --skip-nx-cache`.
+CI never calls it). Extra arguments go to `nx affected`, e.g. `-- --skip-nx-cache`. It is not run on the owner's
+machine (above).
 
 - **Licence:** set `RAVENDB_LICENSE` to the path of the **Developer** licence file,
   `C:\Repos\MintPlayer.Spark\.secrets\raven-license.log`. A shell started before that variable
@@ -161,22 +160,14 @@ CI never calls it). Extra arguments go to `nx affected`, e.g. `-- --skip-nx-cach
   deletes its databases without the server's 15 s confirmation wait, through
   `RavenDatabaseDeletion.DeleteOnDispose` in `PreInitialize`. This applies on CI as well.
 
-**Now (2026-10-02): 7m39s (459 s) for everything including E2E and builds, all green, 2.85×
-faster than the 21m49s below.** The gains came from:
-- test hosts deploying only the indexes a test needs
-- CodeCoverage.Tests deploying its index only where a class queries one
-- per-class hosts and databases for the OIDC and read-only classes
-- no dynamic PGO in test processes or the embedded server
-- `--parallel=4`
-
-The evidence is in `docs/contributions_PRD.md` §5d items 10–14. Three tests used to fail only under a
-fully loaded sweep (`S_M3`, `ModerationVoteTests.M5`, `ComplexFieldIndexingTests.Verbatim_…`). All
-three are fixed at the root (§5c): S_M3 exposed a real sweeper bug, stale-index patches that
-rewrote completed messages. M5 and the Corax test waited on the wrong condition. A test that fails
-only in the sweep is a **defect to locate**, never "load" or "flakiness": none of these turned out to
-be CPU. Time each step of the failing test (stopwatch laps, the server's own timestamps) and read the
-documents' revision histories before naming a cause or changing a wait. **Do not run CPU burners**
-(`node -e "for(;;){}"`) on the owner's machine: the owner works on it (2026-10-07).
+**A test that fails only under load is a defect to locate, never "load" or "flakiness".** Three tests used to fail
+only under a fully loaded sweep (`S_M3`, `ModerationVoteTests.M5`, `ComplexFieldIndexingTests.Verbatim_…`), and all
+three were fixed at the root (`docs/contributions_PRD.md` §5c): S_M3 exposed a real sweeper bug, stale-index patches
+that rewrote completed messages, and M5 and the Corax test waited on the wrong condition. None of them was CPU. Time
+each step of the failing test (stopwatch laps, the server's own timestamps) and read the documents' revision histories
+before naming a cause or changing a wait. **Do not run CPU burners** (`node -e "for(;;){}"`) on the owner's machine:
+the owner works on it (2026-10-07). The sweep's timings, and what made it faster, are in `docs/contributions_PRD.md`
+§5d.
 
 **No test process uses the machine's proxy.** With Windows' WPAD auto-detection on, the first
 `HttpClient` request to a host name in a process waited 1–10+ s for proxy discovery and failed a 10 s
@@ -190,21 +181,6 @@ project's output (168) on its first request, 0.9 s warm and 10.8–24.6 s on fre
 failed the same 10 s bound (2026-10-08). `WireMockWarmUp` (Spark.Tests, `Webhooks/GitHub/_Infrastructure`)
 pays it before the clock starts; a new test that bounds a first WireMock request needs it too. Evidence
 in `docs/test-suite-performance-PRD.md` §3, "WireMock's first-request plugin scan".
-
-Measured 2026-10-01 on this machine (`--skip-nx-cache`, Developer licence, everything affected):
-**21m49s wall for everything including E2E and builds, all green.** Compare the earlier serial
-sweep, which took 26.2 min **without** E2E. Per project:
-
-| Project | Serial, coverage on | `test:affected` (parallel, no coverage) |
-|---|---|---|
-| MintPlayer.Spark.Tests (3510) | 21m21s | 18m20s (the critical path) |
-| CodeCoverage.Tests (1045) | 3m34s | ⚠️ 10m41s (CPU contention with Spark.Tests) |
-| MintPlayer.Spark.SourceGenerators.Tests | 64s | 1m20s |
-| MintPlayer.Spark.Client.Tests | 7s | 0.2s |
-| MintPlayer.Spark.E2E.Tests (138) | not run | 3m41s |
-
-The wall time is now set by `MintPlayer.Spark.Tests` alone. Running projects in parallel does not
-make a single project faster: the suites compete for the same cores.
 
 ## Generated files are never committed
 
