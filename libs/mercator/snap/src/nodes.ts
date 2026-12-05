@@ -400,3 +400,42 @@ export function cellChainAt(owner: string, at: Vec2): string[] {
   }
   return names;
 }
+
+/**
+ * Pasted copies keep the links among themselves (linked mode, §5.42): the copies are detached from the drawing, and
+ * their links still name the originals' nodes. A junction named by two or more pasted vertices is renamed to one new
+ * junction per old one (kept under its old name, it would join the copies to the originals); a junction named by one
+ * is dropped. A survey point's node is kept only when that point is among the copies, and then names its new handle
+ * (`handleMap`: old handle to new). Every kept link's stored point moves by `delta`, as the vertex does. Returns whether
+ * any link survived, so the caller registers the `MERCATOR` application id in the same command.
+ */
+export function relinkCopies(copies: readonly Entity[], handleMap: ReadonlyMap<number, number>, delta: Vec2, newJunction: () => NodeId): boolean {
+  const uses = new Map<NodeId, number>();
+  for (const entity of copies) {
+    if (entity instanceof Point) continue;
+    for (const link of linksOf(entity).values()) if (!link.node.startsWith('H')) uses.set(link.node, (uses.get(link.node) ?? 0) + 1);
+  }
+  const renamed = new Map<NodeId, NodeId>();
+  let survived = false;
+  for (const entity of copies) {
+    if (entity instanceof Point) continue;
+    const links = linksOf(entity);
+    if (links.size === 0) continue;
+    const kept = new Map<number, NodeLink>();
+    for (const [index, link] of links) {
+      let node: NodeId | null = null;
+      if (link.node.startsWith('H')) {
+        const fresh = handleMap.get(parseInt(link.node.slice(1), 16));
+        if (fresh !== undefined) node = `H${fresh.toString(16).toUpperCase()}`;
+      } else if ((uses.get(link.node) ?? 0) >= 2) {
+        let name = renamed.get(link.node);
+        if (name === undefined) renamed.set(link.node, (name = newJunction()));
+        node = name;
+      }
+      if (node !== null) kept.set(index, { node, at: [link.at[0] + delta[0], link.at[1] + delta[1]] });
+    }
+    if (kept.size > 0) survived = true;
+    setLinks(entity, kept);
+  }
+  return survived;
+}

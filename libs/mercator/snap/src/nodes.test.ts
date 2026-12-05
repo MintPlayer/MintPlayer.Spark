@@ -30,6 +30,7 @@ import {
   linksOf,
   moveNode,
   nodeAt,
+  relinkCopies,
   setLinks,
   staleLinkCount,
   vertexSlots,
@@ -428,5 +429,71 @@ describe('the cells that can hold a node', () => {
     expect(names).toContain(`1A:4:${here}:${Math.floor((8 + SHIFT) / 16)}`);
     expect(names).toContain(`1A:4:${here - 1}:${Math.floor((8 + SHIFT) / 16)}`);
     expect(names).not.toContain(`1A:4:${here + 1}:${Math.floor((8 + SHIFT) / 16)}`);
+  });
+});
+
+describe('relinkCopies', () => {
+  const seed = () => {
+    let n = 0x900;
+    return (): NodeId => `J${(n++).toString(16).toUpperCase()}`;
+  };
+
+  it('two linked lines copied together keep one renamed junction', () => {
+    const a = line(0, 0, 5, 0);
+    const b = line(5, 0, 5, 5);
+    setLinks(a, new Map([[1, { node: 'JAA', at: [5, 0] }]]));
+    setLinks(b, new Map([[0, { node: 'JAA', at: [5, 0] }]]));
+    expect(relinkCopies([a, b], new Map(), [0, 0], seed())).toBe(true);
+    const na = linksOf(a).get(1)!.node;
+    expect(na).toBe('J900');
+    expect(linksOf(b).get(0)!.node).toBe(na);
+  });
+
+  it('one line of a linked pair copied alone keeps none', () => {
+    const a = line(0, 0, 5, 0);
+    setLinks(a, new Map([[1, { node: 'JAA', at: [5, 0] }]]));
+    expect(relinkCopies([a], new Map(), [0, 0], seed())).toBe(false);
+    expect(linksOf(a).size).toBe(0);
+    expect(a.extendedData).toBeNull();
+  });
+
+  it('a polyline vertex linked to a copied point names the point new handle', () => {
+    const p = polyline([0, 0], [3, 3]);
+    setLinks(p, new Map([[1, { node: 'H2A', at: [3, 3] }]]));
+    expect(relinkCopies([p], new Map([[0x2a, 0x3b]]), [0, 0], seed())).toBe(true);
+    expect(linksOf(p).get(1)!.node).toBe('H3B');
+  });
+
+  it('linked to a point that was not copied, the link is dropped', () => {
+    const p = polyline([0, 0], [3, 3]);
+    setLinks(p, new Map([[1, { node: 'H2A', at: [3, 3] }]]));
+    expect(relinkCopies([p], new Map([[0x99, 0x3b]]), [0, 0], seed())).toBe(false);
+    expect(linksOf(p).size).toBe(0);
+  });
+
+  it('the delta moves the stored points', () => {
+    const a = line(0, 0, 5, 0);
+    const b = line(5, 0, 5, 5);
+    setLinks(a, new Map([[1, { node: 'JAA', at: [5, 0] }]]));
+    setLinks(b, new Map([[0, { node: 'JAA', at: [5, 0] }]]));
+    relinkCopies([a, b], new Map(), [10, -2], seed());
+    expect(linksOf(a).get(1)!.at).toEqual([15, -2]);
+    expect(linksOf(b).get(0)!.at).toEqual([15, -2]);
+  });
+
+  it('pasting twice gives distinct junction ids', () => {
+    const make = () => {
+      const a = line(0, 0, 5, 0);
+      const b = line(5, 0, 5, 5);
+      setLinks(a, new Map([[1, { node: 'JAA', at: [5, 0] }]]));
+      setLinks(b, new Map([[0, { node: 'JAA', at: [5, 0] }]]));
+      return [a, b];
+    };
+    const junctionIds = seed();
+    const first = make();
+    const second = make();
+    relinkCopies(first, new Map(), [0, 0], junctionIds);
+    relinkCopies(second, new Map(), [0, 0], junctionIds);
+    expect(linksOf(first[0]).get(1)!.node).not.toBe(linksOf(second[0]).get(1)!.node);
   });
 });
