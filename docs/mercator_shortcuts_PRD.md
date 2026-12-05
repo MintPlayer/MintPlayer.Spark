@@ -255,8 +255,9 @@ session scratchpad. Their conclusions are copied into this file, because the scr
       are in S3.
   - **Alt chords match `code`.** On a Mac, Option rewrites `key` to another character (S3).
 - **D15 — Contexts.** Each command declares when its key acts:
-  - **In a text field**, only the palette and the properties toggle act, as today. Every other key belongs to the
-    field: Ctrl+C copies text there, not shapes.
+  - **In a text field**, only the palette, the properties toggle and the function keys act. A field has no use for F3
+    or F8, and AutoCAD's command line takes them for its toggles, so a surveyor typing coordinates can still turn ORTHO
+    on. Every other key belongs to the field: Ctrl+C copies text there, not shapes.
   - **While a modal dialog is open**, no shortcut acts. Escape belongs to the dialog.
   - **"Idle"** (no command prompting, no field) is required by bare punctuation (D9), Pan and Select (D4), and the
     clipboard commands.

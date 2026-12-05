@@ -340,13 +340,17 @@ describe('match (D9, D15)', () => {
     expect(press(event('1', 'Digit1', { ctrlKey: true }))).toBe('toggleProperties');
   });
 
-  it('in a text field only the palette and the properties toggle act', () => {
+  it('in a text field only the palette, the properties toggle and the function keys act', () => {
     const typing = { ...idle, typing: true };
     expect(press(event('K', 'KeyK', { ctrlKey: true, shiftKey: true }), typing)).toBe('palette');
     expect(press(event('&', 'Digit1', { ctrlKey: true }), typing)).toBe('toggleProperties');
     expect(press(event('c', 'KeyC', { ctrlKey: true }), typing)).toBeNull();
-    expect(press(event('F8', 'F8'), typing)).toBeNull();
     expect(press(event('z', 'KeyZ', { ctrlKey: true }), typing)).toBeNull();
+  });
+
+  it('a function key acts while the command line has the focus, as F8 does in AutoCAD (a field has no use for it)', () => {
+    expect(press(event('F8', 'F8'), { ...idle, typing: true, prompting: true })).toBe('toggleOrtho');
+    expect(press(event('F3', 'F3'), { ...idle, typing: true })).toBe('toggleOsnap');
   });
 
   it('while a modal is open nothing acts', () => {

@@ -418,13 +418,15 @@ function acts(entry: Entry, stroke: Stroke, context: MatchContext): boolean {
     return context.target === undefined || gestureTargetOf(entry.command) === context.target;
   }
   if (!stroke.mod && !stroke.alt && isBarePunctuationKey(stroke.key) && (context.typing || context.prompting)) return false;
+  // A field has no use for a function key, so F3 or F8 still act while the command line has the focus (D15).
+  const typing = context.typing && !FUNCTION_KEY.test(stroke.key.toUpperCase());
   switch (whenOf(entry.command)) {
     case 'field':
       return true;
     case 'prompt':
-      return !context.typing;
+      return !typing;
     case 'idle':
-      return !context.typing && !context.prompting;
+      return !typing && !context.prompting;
   }
 }
 
