@@ -160,6 +160,31 @@ public sealed class RavenSparkStoreConformanceTests : SparkStoreConformanceTests
         field.Count.Should().Be(15, "the increment counted once");
     }
 
+    /// <summary>
+    /// #756 A3: on RavenDB a typed prefix stream is a collection query, <c>from X where startsWith(id(), $prefix)</c>, so
+    /// the server sends only that collection's documents. The server answers it from its document storage: it must not
+    /// create an auto index, because the indexes belong to the application.
+    /// </summary>
+    [Fact]
+    public async Task A_typed_prefix_stream_creates_no_index()
+    {
+        using (var write = Store.OpenSession())
+        {
+            await write.StoreAsync(new ConfDoc { Name = "Mine" }, "ConfIndexless/1/doc");
+            await write.StoreAsync(new ConfPerson(), "ConfIndexless/1/person");
+            await write.SaveChangesAsync();
+        }
+
+        using var session = Store.OpenSession();
+        var names = new List<string>();
+        await foreach (var row in session.StreamStartingWithAsync<ConfDoc>("ConfIndexless/1/"))
+            names.Add(row.Document.Name);
+
+        names.Should().Equal(["Mine"]);
+        var stats = await driver.DocumentStore.Maintenance.SendAsync(new Raven.Client.Documents.Operations.GetStatisticsOperation());
+        stats.CountOfIndexes.Should().Be(0, "a collection query by id prefix needs no index");
+    }
+
     private sealed class Driver : RavenSparkTestDriver
     {
         public IDocumentStore DocumentStore => Store;

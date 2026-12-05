@@ -140,6 +140,27 @@ public interface ISparkSession : IDisposable
     IAsyncEnumerable<SparkStreamResult<T>> StreamAsync<T>(IQueryable<T> query, CancellationToken cancellationToken = default);
 
     /// <summary>
+    /// Every <typeparamref name="T"/> whose id starts with <paramref name="idPrefix"/>, read as a stream (#756 A3), as
+    /// <see cref="StreamAsync{T}"/> reads a query: untracked, each row with its id and version, in id order. Only
+    /// <typeparamref name="T"/>'s collection is read. With <see cref="object"/>, every collection is: the sweep of
+    /// everything nested under one id, where each row is deleted by its id and its document's type.
+    /// </summary>
+    /// <remarks>
+    /// The prefix matches case-insensitively and literally: <c>_</c>, <c>%</c> and <c>[</c> are no wildcards. A store
+    /// reads the stored documents, not this session's unsaved changes.
+    /// <list type="bullet">
+    ///   <item>RavenDB reads a type with a collection query by id prefix, which needs no index, and every collection with
+    ///   its prefix stream.</item>
+    ///   <item>A relational store reads the key range of each table the prefix can match. A Guid or integer key matches
+    ///   a prefix only when the prefix covers its whole collection, and otherwise the read throws
+    ///   <see cref="NotSupportedException"/>; across collections, such a table is left out only when none of its ids
+    ///   can start with the prefix.</item>
+    ///   <item>Across collections, a relational store reads them one after another, each in id order.</item>
+    /// </list>
+    /// </remarks>
+    IAsyncEnumerable<SparkStreamResult<T>> StreamStartingWithAsync<T>(string idPrefix, CancellationToken cancellationToken = default) where T : class;
+
+    /// <summary>
     /// Claims the unique <paramref name="key"/> (an email, a client id) for the document <paramref name="ownerId"/>
     /// (#536 S6). <see cref="SaveChangesAsync"/> claims it with the documents. The owner claiming it again changes
     /// nothing. A key held by a document that no longer exists is taken over: what a crash or a delete without

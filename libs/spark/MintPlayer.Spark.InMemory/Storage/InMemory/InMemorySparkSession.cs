@@ -159,6 +159,24 @@ internal sealed class InMemorySparkSession : ISparkSession
     public Task<IReadOnlyDictionary<string, object?>> LoadReferencedAsync(Type target, IEnumerable<string> ids, CancellationToken cancellationToken = default)
         => LoadAsync<object>(ids, cancellationToken);
 
+    /// <remarks>The stored documents, read as detached copies, as RavenDB's stream and a relational store read them.</remarks>
+    public async IAsyncEnumerable<SparkStreamResult<T>> StreamStartingWithAsync<T>(string idPrefix,
+        [System.Runtime.CompilerServices.EnumeratorCancellation] CancellationToken cancellationToken = default) where T : class
+    {
+        ArgumentException.ThrowIfNullOrEmpty(idPrefix);
+        Request();
+        var collection = typeof(T) == typeof(object) ? null : GetCollectionName(typeof(T));
+        foreach (var entry in database.StartingWith(idPrefix))
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            if (collection is not null && !string.Equals(entry.Collection, collection, StringComparison.OrdinalIgnoreCase))
+                continue;
+            if (Read<T>(entry) is { } row)
+                yield return new SparkStreamResult<T>(entry.Id, row, entry.Version);
+        }
+        await Task.CompletedTask;
+    }
+
     public Task<IReadOnlyList<T>> LoadStartingWithAsync<T>(string idPrefix, int start = 0, int pageSize = 25, string? startAfter = null, CancellationToken cancellationToken = default) where T : class
     {
         Request();

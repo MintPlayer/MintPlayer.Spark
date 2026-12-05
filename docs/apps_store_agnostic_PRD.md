@@ -444,3 +444,60 @@ They are in [`apps_store_agnostic_plan.md`](apps_store_agnostic_plan.md).
     `KnownChecks` upsert, the bell's push.
   - `DependencyFileMergeQueue`'s set-if-different becomes a `PatchSet`.
   - On RavenDB a `Patch` costs a load and a store per document (risk 6); the field writes stay on the server.
+
+### A3. Reading and deleting by id prefix (G3), 2026-12-05: closed
+
+- **What the apps call:**
+  - CodeCoverage: the prefix streams of §2.3 G3, its paged `LoadStartingWithAsync` reads, and the two sweeps across
+    collections (`DeleteRepositoryDataRecipient.cs:162`, `DeletePullRequestBuildsRecipient.cs:60`). Each sweep streams
+    `object` under a prefix and deletes each id through the session, in batches, within a budget.
+  - Mercator: twelve prefix streams of a drawing's chunks, cells and rasters.
+  - SeoTester: a run's pages by prefix (`RunPipeline.cs:173`).
+  - MintPlayer: its migrations only.
+- **The shapes compared:**
+  1. **Chosen:** `StreamStartingWithAsync<T>(idPrefix)` on `ISparkSession`, untracked, like `StreamAsync`. A type reads
+     its own collection only; `object` reads every collection. The sweeps keep their shape: stream the ids, then
+     delete each one through the session with `Delete(row.Document.GetType(), row.Id)`. They delete the same documents
+     along the same delete path, with its hooks and revisions, within the same budget.
+  2. One `DeleteWhereAsync` per stored type found through `ISparkStoredTypes`: unbounded, while the sweeps delete in
+     budgeted chunks on purpose (a continuation message per chunk).
+  3. A parent id stored on each child, read by a query: it changes production documents (D2) and needs an index per
+     type.
+- **RavenDB:**
+  - A type is read with a collection query, `from X where startsWith(id(), $prefix)`. The collection name passes
+    `RqlIdentifier.Collection`; the prefix is a parameter. The server sends only that collection's documents, and a
+    document of another type under the prefix is never deserialized as `T`.
+  - The test measured no index after the read: the server answers it from its document storage.
+  - `object` is the prefix stream the sweeps send today.
+- **Relational:**
+  - `LoadStartingWithAsync` and the stream share one rule (`UnderPrefix`):
+    - a text key, or a natural key under its collection's prefix, is an escaped `LIKE` (D7);
+    - a prefix that covers the whole collection reads the whole table;
+    - another collection's prefix reads nothing;
+    - a prefix inside a Guid or integer key throws `NotSupportedException`.
+  - "Another collection's prefix reads nothing" is new for Guid and integer keys, which used to throw. The sweep needs
+    it, since it reads every table.
+- **A difference left as it is:** RavenDB's and InMemory's paged `LoadStartingWithAsync<T>` still return a document of
+  another collection under the prefix, deserialized as `T`; the relational store reads `T`'s table. A filter on the
+  client would shorten the pages, so ports with a mixed prefix use the stream.
+  `CommitAssembler.cs:132` reads a commit's builds with `exclude` to skip the files nested under each build. It ports to
+  `StreamStartingWithAsync<Build>`, whose collection query sends only the builds, as the `exclude` does today.
+- **Evidence:**
+  - `SparkStoreConformanceTests.A_prefix_stream_reads_its_collection_and_object_sweeps_them_all`, on RavenDB, InMemory,
+    SQL Server (LocalDB) and PostgreSQL (embedded 18):
+    - a typed stream reads its collection, in id order, case-insensitively;
+    - `ConfTree/1/` leaves `ConfTree/10/` alone;
+    - `_` and `%` match themselves;
+    - `object` sweeps three collections, and the sweep's deletes land.
+  - `RavenSparkStoreConformanceTests.A_typed_prefix_stream_creates_no_index`.
+  - `RelationalFrameworkStoreTests.An_integer_keyed_entity_round_trips`, on both relational stores: an integer key
+    reads its collection's prefix, reads nothing for another collection's, refuses a prefix inside a key, and lets
+    `object` pass over its table.
+  - The existing `LoadStartingWith_*` tests still pass on all four stores.
+  - The plan's app-level proof (CodeCoverage's sweep and SeoTester's page read on PostgreSQL) comes with their ports,
+    M8 and M6. This spike proves the contract they need.
+- **The port:**
+  - `await using var stream = await session.Advanced.StreamAsync<T>(prefix)` and its `MoveNextAsync` loop become
+    `await foreach (var row in session.StreamStartingWithAsync<T>(prefix))`.
+  - `StreamAsync<object>(startsWith: prefix)` becomes `StreamStartingWithAsync<object>(prefix)`.
+  - `session.Delete(id)` becomes `session.Delete(row.Document.GetType(), row.Id)`.

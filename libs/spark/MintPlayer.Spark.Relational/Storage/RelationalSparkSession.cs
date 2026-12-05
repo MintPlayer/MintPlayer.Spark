@@ -244,26 +244,69 @@ public sealed partial class RelationalSparkSession : ISparkSession
                 _ => throw new NotSupportedException($"{typeof(T).Name} has {table.Key} ids: startAfter needs text ids."),
             };
         }
-        IQueryable<T> query;
-        if (table.Key == SparkKeyShape.Text || (table.Key == SparkKeyShape.Natural && prefix.StartsWith(table.Prefix, StringComparison.Ordinal)))
-        {
-            // D7: an escaped LIKE on the key column, so the prefix's own % and _ match themselves.
-            var keyPrefix = table.Key == SparkKeyShape.Text ? prefix : prefix[table.Prefix.Length..];
-            query = KeyLike(table, typeof(T), keyPrefix, afterKey).Cast<T>();
-        }
-        else if (table.Prefix.StartsWith(prefix, StringComparison.Ordinal))
-            // The prefix covers the whole collection.
-            query = afterKey is null ? db.Set<T>() : KeyLike(table, typeof(T), "", afterKey).Cast<T>();
-        else if (table.Key == SparkKeyShape.Natural)
+        if (UnderPrefix(table, typeof(T), prefix, afterKey) is not IQueryable<T> query)
             return [];
-        else
-            throw new NotSupportedException(
-                $"{typeof(T).Name} has {table.Key} ids: a prefix scan can cover the whole collection ('{table.Prefix}'), not part of a key.");
 
         Request();
         var rows = await query.OrderBy(x => EF.Property<object>(x, table.IdProperty.Name)).Skip(start).Take(pageSize).ToListAsync(cancellationToken);
         await HydrateAsync(rows, cancellationToken);
         return rows;
+    }
+
+    /// <summary>
+    /// The rows of <paramref name="type"/> in <paramref name="table"/> whose id starts with the lowercase
+    /// <paramref name="prefix"/>, or <see langword="null"/> when no id of the table can.
+    /// </summary>
+    /// <exception cref="NotSupportedException">A Guid or integer key, and a prefix that covers part of a key.</exception>
+    private IQueryable? UnderPrefix(SparkTable table, Type type, string prefix, string? afterKey = null)
+    {
+        if (table.Key == SparkKeyShape.Text || (table.Key == SparkKeyShape.Natural && prefix.StartsWith(table.Prefix, StringComparison.Ordinal)))
+            // D7: an escaped LIKE on the key column, so the prefix's own % and _ match themselves.
+            return KeyLike(table, type, table.Key == SparkKeyShape.Text ? prefix : prefix[table.Prefix.Length..], afterKey);
+        if (table.Prefix.StartsWith(prefix, StringComparison.Ordinal))
+            // The prefix covers the whole collection.
+            return afterKey is null ? SetOf(type) : KeyLike(table, type, "", afterKey);
+        if (table.Key == SparkKeyShape.Natural || !prefix.StartsWith(table.Prefix, StringComparison.Ordinal))
+            // Another collection's ids.
+            return null;
+        throw new NotSupportedException(
+            $"{type.Name} has {table.Key} ids: a prefix scan can cover the whole collection ('{table.Prefix}'), not part of a key.");
+    }
+
+    /// <remarks>
+    /// The key range of <typeparamref name="T"/>'s table, through <see cref="StreamAsync{T}"/>. Every collection
+    /// (<see cref="object"/>) reads each table the prefix can match, one after another.
+    /// </remarks>
+    public async IAsyncEnumerable<SparkStreamResult<T>> StreamStartingWithAsync<T>(string idPrefix,
+        [System.Runtime.CompilerServices.EnumeratorCancellation] CancellationToken cancellationToken = default) where T : class
+    {
+        ArgumentException.ThrowIfNullOrEmpty(idPrefix);
+        var prefix = idPrefix.ToLowerInvariant();
+        IEnumerable<(SparkTable Table, Type Type)> reads = typeof(T) == typeof(object)
+            ? [.. Model.Tables.Select(t => (t, t.Root))]
+            : [(Model.RequireTable(typeof(T)), typeof(T))];
+        foreach (var (table, type) in reads)
+        {
+            if (UnderPrefix(table, type, prefix) is not { } query)
+                continue;
+            var rows = (IAsyncEnumerable<SparkStreamResult<T>>)StreamKeyRangeMethod.MakeGenericMethod(type, typeof(T))
+                .Invoke(this, [query, table, cancellationToken])!;
+            await foreach (var row in rows)
+                yield return row;
+        }
+    }
+
+    private static readonly MethodInfo StreamKeyRangeMethod = typeof(RelationalSparkSession)
+        .GetMethod(nameof(StreamKeyRangeAsync), BindingFlags.NonPublic | BindingFlags.Instance)!;
+
+    /// <summary><paramref name="query"/>'s rows in key order through <see cref="StreamAsync{T}"/>, typed as the caller's <typeparamref name="TResult"/>.</summary>
+    private async IAsyncEnumerable<SparkStreamResult<TResult>> StreamKeyRangeAsync<TRow, TResult>(IQueryable query, SparkTable table,
+        [System.Runtime.CompilerServices.EnumeratorCancellation] CancellationToken cancellationToken)
+        where TRow : class, TResult
+    {
+        var ordered = ((IQueryable<TRow>)query).OrderBy(x => EF.Property<object>(x, table.IdProperty.Name));
+        await foreach (var row in StreamAsync(ordered, cancellationToken))
+            yield return new SparkStreamResult<TResult>(row.Id, row.Document, row.Version);
     }
 
     /// <summary>

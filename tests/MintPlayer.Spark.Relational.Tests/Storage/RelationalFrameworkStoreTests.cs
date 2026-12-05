@@ -78,6 +78,17 @@ public abstract class RelationalFrameworkStoreTests : IAsyncLifetime
         using var read = Store.OpenSession();
         (await read.LoadAsync<RelTicket>(id.Value))!.Subject.Should().Be("Printer");
         (await read.LoadStartingWithAsync<RelTicket>("reltickets/")).Should().HaveCount(1);
+
+        // #756 A3: an integer key matches a prefix that covers its collection, and no prefix of another collection's ids;
+        // a prefix inside a key can't be answered. The sweep across collections relies on the second.
+        (await read.LoadStartingWithAsync<RelTicket>("commits/")).Should().BeEmpty();
+        await read.Invoking(r => r.LoadStartingWithAsync<RelTicket>("reltickets/1")).Should().ThrowAsync<NotSupportedException>();
+        var streamed = new List<string?>();
+        await foreach (var row in read.StreamStartingWithAsync<RelTicket>("RelTickets/"))
+            streamed.Add(row.Document.Subject);
+        streamed.Should().Equal(["Printer"]);
+        await foreach (var _ in read.StreamStartingWithAsync<object>("commits/github/1/"))
+            throw new InvalidOperationException("Nothing is stored under the prefix.");
     }
 
     [SkippableFact]

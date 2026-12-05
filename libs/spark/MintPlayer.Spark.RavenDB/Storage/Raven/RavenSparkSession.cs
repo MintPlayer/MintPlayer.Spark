@@ -496,6 +496,32 @@ internal sealed class RavenSparkSession : ISparkSession
             yield return new SparkStreamResult<T>(stream.Current.Id, stream.Current.Document, stream.Current.ChangeVector);
     }
 
+    /// <remarks>
+    /// A type is read with a collection query by id prefix: the server sends that collection's documents only, and
+    /// answers from its document storage, without an index. Every collection (<see cref="object"/>) is read with the
+    /// prefix stream, as the sweeps always have been.
+    /// </remarks>
+    public async IAsyncEnumerable<SparkStreamResult<T>> StreamStartingWithAsync<T>(string idPrefix,
+        [System.Runtime.CompilerServices.EnumeratorCancellation] CancellationToken cancellationToken = default) where T : class
+    {
+        ArgumentException.ThrowIfNullOrEmpty(idPrefix);
+        if (typeof(T) == typeof(object))
+        {
+            await using var all = await Session.Advanced.StreamAsync<T>(startsWith: idPrefix, token: cancellationToken);
+            while (await all.MoveNextAsync())
+                yield return new SparkStreamResult<T>(all.Current.Id, all.Current.Document, all.Current.ChangeVector);
+            yield break;
+        }
+
+        // The collection name is an identifier, checked before it is spliced; the prefix is a parameter.
+        var query = Session.Advanced
+            .AsyncRawQuery<T>($"from {RqlIdentifier.Collection(GetCollectionName(typeof(T)))} where startsWith(id(), $prefix)")
+            .AddParameter("prefix", idPrefix);
+        await using var stream = await Session.Advanced.StreamAsync(query, cancellationToken);
+        while (await stream.MoveNextAsync())
+            yield return new SparkStreamResult<T>(stream.Current.Id, stream.Current.Document, stream.Current.ChangeVector);
+    }
+
     private IMetadataDictionary TrackedMetadata(object entity)
     {
         ArgumentNullException.ThrowIfNull(entity);

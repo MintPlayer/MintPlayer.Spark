@@ -790,6 +790,60 @@ public abstract class SparkStoreConformanceTests : IAsyncLifetime
     }
 
     /// <summary>
+    /// #756 A3: a prefix read as a stream. Ids nest across collections (CodeCoverage's <c>{commit}/builds/…</c>), so a
+    /// typed stream reads its own collection only, and <see cref="object"/> reads every collection, for the sweep that
+    /// deletes everything under one id. The prefix matches case-insensitively and literally: <c>ConfTree/1/</c> is not
+    /// <c>ConfTree/10/</c>, and <c>_</c> and <c>%</c> are no wildcards.
+    /// </summary>
+    [SkippableFact]
+    public async Task A_prefix_stream_reads_its_collection_and_object_sweeps_them_all()
+    {
+        using (var write = Store.OpenSession())
+        {
+            await write.StoreAsync(new ConfDoc { Name = "b" }, "ConfTree/1/b");
+            await write.StoreAsync(new ConfDoc { Name = "a" }, "ConfTree/1/a");
+            await write.StoreAsync(new ConfPerson(), "ConfTree/1/person");
+            await write.StoreAsync(new ConfBox(), "ConfTree/1/nested/box");
+            await write.StoreAsync(new ConfDoc { Name = "neighbour" }, "ConfTree/10/a");
+            await write.StoreAsync(new ConfDoc { Name = "underscore" }, "ConfTree/a_b/1");
+            await write.StoreAsync(new ConfDoc { Name = "any" }, "ConfTree/axb/1");
+            await write.StoreAsync(new ConfDoc { Name = "percent" }, "ConfTree/5%/1");
+            await write.StoreAsync(new ConfDoc { Name = "fifty" }, "ConfTree/50/1");
+            await write.SaveChangesAsync();
+        }
+
+        using var session = Store.OpenSession();
+        async Task<List<SparkStreamResult<T>>> StreamAsync<T>(string prefix) where T : class
+        {
+            var rows = new List<SparkStreamResult<T>>();
+            await foreach (var row in session.StreamStartingWithAsync<T>(prefix))
+                rows.Add(row);
+            return rows;
+        }
+
+        var docs = await StreamAsync<ConfDoc>("CONFTREE/1/");
+        docs.Select(r => Canon(r.Id)).Should().Equal(["conftree/1/a", "conftree/1/b"], "its own collection, in id order, case-insensitively");
+        docs.Select(r => r.Document.Name).Should().Equal(["a", "b"]);
+        (await StreamAsync<ConfPerson>("ConfTree/1/")).Select(r => Canon(r.Id)).Should().Equal(["conftree/1/person"]);
+        (await StreamAsync<ConfDoc>("ConfTree/a_b/")).Select(r => r.Document.Name).Should().Equal(["underscore"], "_ is no wildcard");
+        (await StreamAsync<ConfDoc>("ConfTree/5%")).Select(r => r.Document.Name).Should().Equal(["percent"], "% is no wildcard");
+        (await StreamAsync<ConfDoc>("ConfTree/none/")).Should().BeEmpty();
+
+        // The sweep: every collection under one id, each deleted by its id and its document's type.
+        var swept = await StreamAsync<object>("ConfTree/1/");
+        swept.Select(r => Canon(r.Id)).Order().Should().Equal(["conftree/1/a", "conftree/1/b", "conftree/1/nested/box", "conftree/1/person"]);
+        foreach (var row in swept)
+            session.Delete(row.Document.GetType(), row.Id!);
+        await session.SaveChangesAsync();
+
+        using var read = Store.OpenSession();
+        (await read.LoadAsync<ConfDoc>("ConfTree/1/a")).Should().BeNull();
+        (await read.LoadAsync<ConfPerson>("ConfTree/1/person")).Should().BeNull();
+        (await read.LoadAsync<ConfBox>("ConfTree/1/nested/box")).Should().BeNull();
+        (await read.LoadAsync<ConfDoc>("ConfTree/10/a")).Should().NotBeNull("a neighbouring prefix is not swept");
+    }
+
+    /// <summary>
     /// #756 A2: a field set and an increment, deferred to the save and atomic with its other writes. Two units of work
     /// that both read the document before either saves each write their own field, and neither loses the other's write
     /// or conflicts. A set to the value already stored writes nothing, so the version stays: it is also the
