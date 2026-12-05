@@ -5,7 +5,7 @@
     <button
       type="button"
       class="tool aid"
-      [title]="t.key + ' · ' + ('app.aidSettings' | t)"
+      [title]="(keyFor(t.id) ? keyFor(t.id) + ' · ' : '') + ('app.aidSettings' | t)"
       [attr.aria-pressed]="aids()[t.id]"
       (click)="toggle(t.id, !aids()[t.id])"
       (contextmenu)="openSettings($event, t.id)"
@@ -21,7 +21,7 @@
   <button
     type="button"
     class="tool aid"
-    [title]="linkToggle.key + ' · ' + ('app.aidSettings' | t)"
+    [title]="(keyFor('link') ? keyFor('link') + ' · ' : '') + ('app.aidSettings' | t)"
     [attr.aria-pressed]="link()"
     (click)="linkChange.emit(!link())"
     (contextmenu)="openSettings($event, 'link')"

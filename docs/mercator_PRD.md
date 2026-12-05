@@ -5214,6 +5214,10 @@ only primitives, so the worker answers from the real entities and does the edits
 
 ### 5.39 Input: object-snap settings, polar tracking, ortho, tracking, the grid and dynamic input (Stage 2, M7, design of 2026-12-03)
 
+> **Since #761** (`docs/mercator_shortcuts_PRD.md`), the function keys below are the base layer of a per-user keymap.
+> Every preset keeps them, and a user can rebind them on `account/shortcuts`. The keymap is the authority on which key
+> does what; this section keeps the toggles' behaviour.
+
 **Decided (mine):**
 - **The status bar gets AutoCAD's drafting toggles,** each a button with its function key: GRID (F7), SNAP (F9),
   ORTHO (F8), POLAR (F10), OSNAP (F3), OTRACK (F11) and DYN (F12). A right click (a long press on touch) opens a toggle's
@@ -6134,6 +6138,11 @@ demo after the release:
 
 ### 5.53 The select tool, points first, and a top bar without the windows' tools (#750, design of 2026-12-04)
 
+> **Since #761** (`docs/mercator_shortcuts_PRD.md`):
+> - The keys named below (Ctrl+1, Ctrl+Shift+A, Ctrl+A) come from a per-user keymap with AutoCAD and Pythagoras presets.
+> - Select and Pan are commands with keys: Pan is Ctrl+H in the Pythagoras preset, and pressing it again goes back.
+> - Ctrl never makes a grip hot (#761 D27), so a Ctrl gesture on a grip reaches the shape.
+
 The owner, after #749 (2026-12-04):
 - "I don't yet like the UI really - the floating panels are excellent, but then the same commands are once again listed
   in the top-bar as a bs-dropdown-menu under the icons - which doesn't work all that well on smartphones since the
@@ -6325,6 +6334,16 @@ drag = select elements inside a rectangular region".
   - A one-finger drag panned, and kept the selection.
 
 ### 5.54 Styles by gesture and by dialog, the status bar in three toolbars, Licenses, and a command strip on demand (#750, design of 2026-12-04)
+
+> **Superseded in part by #761** (`docs/mercator_shortcuts_PRD.md` §4.4, D12a, D28). The gestures below were improvised.
+> - **Gestures are bindings** a user can change. By default, in both presets:
+>   - Ctrl+Shift+double click takes the shape's properties as the current ones;
+>   - Shift+double click applies the current properties to it;
+>   - Ctrl+double click is unbound.
+> - **The style clipboard stays,** reached through the shape menu and the Pythagoras preset's Ctrl+Shift+C and
+>   Ctrl+Shift+V.
+> - **The Style dialog** is Ctrl+K in the Pythagoras preset, and the palette moves to Ctrl+Shift+K there.
+> - **A message while the command strip is hidden** opens it for about 4 s, without taking the focus (#761 D11).
 
 The owner, on PR #751 (2026-12-04):
 - "ctrl + shift + double-click on a shape => copy style to memory"; "ctrl + double-click on a shape => paste style to

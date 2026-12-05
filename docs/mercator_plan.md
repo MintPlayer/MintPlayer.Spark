@@ -1420,6 +1420,22 @@ on master: #730 (Stage 0), then #732 (Stage 1); a later stage joins it on top (P
       phone. The dock decides that, so a finding is an ng-bootstrap issue, not a change here.
     - Not in #751: per-point symbols, designed linetypes and hatch patterns (#752); a drag that moves a selected shape
       (PRD §5.53, "Open").
+- **2026-12-05, PR #763 (#761): per-user keyboard shortcuts, the shape clipboard, and the style double-click fixes.**
+  The design, the decisions (D1–D35) and the log are in `docs/mercator_shortcuts_PRD.md`; this PRD's §5.39, §5.53 and
+  §5.54 point there.
+  - **Keys:**
+    - a per-user keymap with AutoCAD and Pythagoras presets (visitors get Pythagoras);
+    - an `account/shortcuts` page that also edits typed aliases and double-click gestures;
+    - one keyboard dispatcher;
+    - keys shown live;
+    - alike on AZERTY and QWERTY, and on a Mac with ⌘.
+  - **The shape clipboard:** copy, cut and paste between drawings and tabs, through IndexedDB, written by the worker.
+  - **Bugs:**
+    - the Ctrl+double click on a grip that swallowed the style gesture;
+    - Ctrl+1 on AZERTY;
+    - messages lost while the command strip was hidden.
+  - **Take current properties** sets a per-user current style that new shapes take. The drawing's header is untouched
+    (D35, the owner).
 - **NEXT:**
   - #751 is complete: §5.53, §5.54 and §5.55 are built, and #753's last spikes in its scope (S6, S7) are done. Left:
     the phone tray's check above. Then #752 (custom styles), and creating a plane's border (#753 D10, its own issue),

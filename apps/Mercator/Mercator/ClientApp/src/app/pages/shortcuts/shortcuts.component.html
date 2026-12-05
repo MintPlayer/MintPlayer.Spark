@@ -1,0 +1,213 @@
+<section class="py-4" data-shortcuts-page>
+  <h1>{{ 'app.shortcutsTitle' | t }}</h1>
+  <p class="lead">{{ 'app.shortcutsLead' | t }}</p>
+
+  <div class="toolbar">
+    <span>
+      {{ 'app.shortcutsPreset' | t }}
+      <bs-badge color="primary" data-shortcuts-preset [attr.data-preset]="preset()">{{ presetName(preset()) | t }}</bs-badge>
+    </span>
+    <button type="button" [color]="colors.secondary" (click)="askReset('autocad')" data-shortcuts-reset-autocad>
+      <spark-icon name="arrow-counterclockwise" />
+      {{ 'app.shortcutsResetAutocad' | t }}
+    </button>
+    <button type="button" [color]="colors.secondary" (click)="askReset('pythagoras')" data-shortcuts-reset-pythagoras>
+      <spark-icon name="arrow-counterclockwise" />
+      {{ 'app.shortcutsResetPythagoras' | t }}
+    </button>
+    <a [color]="colors.secondary" [routerLink]="back()" data-shortcuts-back>{{ 'app.shortcutsBack' | t }}</a>
+  </div>
+
+  @if (resetting(); as target) {
+    <bs-alert color="warning" data-shortcuts-reset-question>
+      {{ 'app.shortcutsResetConfirm' | t }} ({{ presetName(target) | t }})
+      <span class="actions">
+        <button type="button" [color]="colors.primary" (click)="confirmReset()" data-shortcuts-reset-confirm>{{ 'app.shortcutsConfirm' | t }}</button>
+        <button type="button" [color]="colors.secondary" (click)="resetting.set(null)" data-shortcuts-reset-cancel>{{ 'common.cancel' | t }}</button>
+      </span>
+    </bs-alert>
+  }
+
+  <bs-form class="search">
+    <input
+      type="search"
+      autocomplete="off"
+      spellcheck="false"
+      [placeholder]="'app.shortcutsSearch' | t"
+      [value]="search()"
+      (input)="search.set($any($event.target).value)"
+      data-shortcuts-search
+    />
+  </bs-form>
+
+  @switch (status()) {
+    @case ('saved') {
+      <bs-alert color="success" data-shortcuts-saved>{{ 'app.shortcutsSaved' | t }}</bs-alert>
+    }
+    @case ('failed') {
+      <bs-alert color="danger" data-shortcuts-failed>{{ 'app.shortcutsSaveFailed' | t }}</bs-alert>
+    }
+  }
+
+  <bs-table [hover]="true">
+    <thead>
+      <tr>
+        <th>{{ 'app.shortcutsColumnCommand' | t }}</th>
+        <th>{{ 'app.shortcutsColumnKeys' | t }}</th>
+        <th>{{ 'app.shortcutsColumnAliases' | t }}</th>
+        <th>{{ 'app.shortcutsColumnGestures' | t }}</th>
+        <th></th>
+      </tr>
+    </thead>
+    <tbody>
+      @for (group of groups(); track group.group) {
+        <tr class="group" [attr.data-shortcuts-group]="group.group">
+          <th colspan="5">{{ group.title | t }}</th>
+        </tr>
+        @for (row of group.rows; track row.command) {
+          <tr [attr.data-shortcut-row]="row.command" [attr.data-changed]="row.changed">
+            <td class="name">
+              {{ row.name | t }}
+              @if (row.changed) {
+                <bs-badge color="warning" data-shortcut-changed>{{ 'app.shortcutsChanged' | t }}</bs-badge>
+              }
+            </td>
+
+            <td>
+              @for (chip of row.keys; track chip.value) {
+                <bs-badge color="secondary" class="chip" data-shortcut-key [attr.data-value]="chip.value">
+                  {{ chip.label }}
+                  <button type="button" class="chip-remove" [title]="'app.shortcutsRemove' | t" (click)="remove(row.command, 'key', chip.value)" data-shortcut-key-remove>
+                    <spark-icon name="x-lg" />
+                  </button>
+                </bs-badge>
+              }
+              @if (isAdding(row.command, 'key')) {
+                <bs-form class="capture">
+                  <input
+                    #capture
+                    type="text"
+                    readonly
+                    autocomplete="off"
+                    [placeholder]="'app.shortcutsRecording' | t"
+                    (keydown)="record($any($event))"
+                    data-shortcut-recorder
+                  />
+                </bs-form>
+                <small class="hint">{{ 'app.shortcutsRecorderHint' | t }}</small>
+              } @else {
+                <button type="button" [color]="colors.secondary" class="add" [title]="'app.shortcutsAddKey' | t" (click)="startAdding(row.command, 'key')" data-shortcut-add-key>
+                  <spark-icon name="plus-lg" />
+                  {{ 'app.shortcutsAddKey' | t }}
+                </button>
+              }
+            </td>
+
+            <td>
+              @for (chip of row.aliases; track chip.value) {
+                <bs-badge color="secondary" class="chip" data-shortcut-alias [attr.data-value]="chip.value">
+                  {{ chip.label }}
+                  <button type="button" class="chip-remove" [title]="'app.shortcutsRemove' | t" (click)="remove(row.command, 'alias', chip.value)" data-shortcut-alias-remove>
+                    <spark-icon name="x-lg" />
+                  </button>
+                </bs-badge>
+              }
+              @if (isAdding(row.command, 'alias')) {
+                <bs-form class="capture">
+                  <input
+                    #capture
+                    type="text"
+                    maxlength="16"
+                    autocomplete="off"
+                    spellcheck="false"
+                    [placeholder]="'app.shortcutsAliasPlaceholder' | t"
+                    (keydown.enter)="proposeAlias($any($event.target).value)"
+                    (keydown.escape)="cancelAdding()"
+                    data-shortcut-alias-field
+                  />
+                </bs-form>
+              } @else {
+                <button type="button" [color]="colors.secondary" class="add" [title]="'app.shortcutsAddAlias' | t" (click)="startAdding(row.command, 'alias')" data-shortcut-add-alias>
+                  <spark-icon name="plus-lg" />
+                  {{ 'app.shortcutsAddAlias' | t }}
+                </button>
+              }
+            </td>
+
+            <td>
+              @for (chip of row.gestures; track chip.value) {
+                <bs-badge color="secondary" class="chip" data-shortcut-gesture [attr.data-value]="chip.value">
+                  {{ chip.label }}
+                  <button type="button" class="chip-remove" [title]="'app.shortcutsRemove' | t" (click)="remove(row.command, 'gesture', chip.value)" data-shortcut-gesture-remove>
+                    <spark-icon name="x-lg" />
+                  </button>
+                </bs-badge>
+              }
+              @if (row.gestureCapable) {
+                @if (isAdding(row.command, 'gesture')) {
+                  <div
+                    #capture
+                    class="pad"
+                    tabindex="0"
+                    (dblclick)="recordGesture($event)"
+                    (keydown.escape)="cancelAdding()"
+                    data-shortcut-gesture-pad
+                  >
+                    {{ 'app.shortcutsGesturePad' | t }}
+                  </div>
+                  <small class="hint">{{ gestureTarget(row.command) | t }}</small>
+                } @else {
+                  <button type="button" [color]="colors.secondary" class="add" [title]="'app.shortcutsAddGesture' | t" (click)="startAdding(row.command, 'gesture')" data-shortcut-add-gesture>
+                    <spark-icon name="plus-lg" />
+                    {{ 'app.shortcutsAddGesture' | t }}
+                  </button>
+                }
+              }
+            </td>
+
+            <td class="row-actions">
+              @if (row.changed) {
+                <button type="button" [color]="colors.secondary" [title]="'app.shortcutsResetRow' | t" (click)="resetRow(row.command)" data-shortcut-reset-row>
+                  <spark-icon name="arrow-counterclockwise" />
+                </button>
+              }
+            </td>
+          </tr>
+          @if (adding(); as a) {
+            @if (a.command === row.command) {
+              @if (proposal(); as p) {
+                <tr class="question">
+                  <td colspan="5">
+                    @if (p.problem; as problem) {
+                      <bs-alert color="danger" data-shortcut-refused>{{ p.label }}: {{ problem | t }}</bs-alert>
+                    } @else {
+                      <bs-alert color="warning" data-shortcut-clash>
+                        {{ p.label }}: {{ usedBy(p.owners) }}
+                        <span class="actions">
+                          @if (a.kind !== 'alias') {
+                            <button type="button" [color]="colors.primary" (click)="replace()" data-shortcut-replace>{{ 'app.shortcutsReplace' | t }}</button>
+                          }
+                          <button type="button" [color]="colors.secondary" (click)="cancelAdding()" data-shortcut-clash-cancel>{{ 'common.cancel' | t }}</button>
+                        </span>
+                      </bs-alert>
+                    }
+                  </td>
+                </tr>
+              }
+            }
+          }
+        }
+      } @empty {
+        <tr>
+          <td class="empty" colspan="5" data-shortcuts-empty>{{ 'app.shortcutsNoMatch' | t }}</td>
+        </tr>
+      }
+    </tbody>
+  </bs-table>
+
+  <div class="save-bar">
+    <button type="button" [color]="colors.primary" [disabled]="!dirty() || status() === 'saving'" (click)="save()" data-shortcuts-save>
+      {{ 'app.shortcutsSave' | t }}
+    </button>
+  </div>
+</section>

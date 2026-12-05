@@ -1,0 +1,95 @@
+import type { CommandInfo } from '@mintplayer/mercator-core';
+import {
+  DRAFTING_COMMANDS,
+  MODIFY_COMMANDS,
+  NODE_COMMANDS,
+  ORGANISE_COMMANDS,
+  SELECTION_COMMANDS,
+  type CommandRun,
+} from '@mintplayer/mercator-snap';
+
+// The viewer's command catalogue, apart from the viewer so that the shortcuts page and the keymap service
+// (docs/mercator_shortcuts_PRD.md §4.7) can list the commands without loading the viewer.
+
+/**
+ * A command of the viewer's registry (D30, §5.34): its name's translation key, and either a drafting command's run or
+ * one of the page's own actions.
+ */
+export interface ViewerCommand extends CommandInfo {
+  readonly name: string;
+  readonly run?: CommandRun;
+}
+
+/**
+ * The libraries' keys as translation keys (§5.35): a command's name is `app.cmd<Id>`, a prompt `app.prompt<Key>`, an
+ * option `app.option<Key>`, a command's message `app.message<Key>`.
+ */
+export const keyOf = (prefix: string, key: string): string => `app.${prefix}${key.charAt(0).toUpperCase()}${key.slice(1)}`;
+
+/**
+ * The registry: the drafting and modify commands, then the page's own, which the command line, the palette and the tool
+ * windows (§5.50) reach too.
+ */
+export const VIEWER_COMMANDS: readonly ViewerCommand[] = [
+  ...DRAFTING_COMMANDS.map((command) => ({ ...command, name: keyOf('cmd', command.id) })),
+  ...MODIFY_COMMANDS.map((command) => ({ ...command, name: keyOf('cmd', command.id) })),
+  ...SELECTION_COMMANDS.map((command) => ({ ...command, name: keyOf('cmd', command.id) })),
+  ...ORGANISE_COMMANDS.map((command) => ({ ...command, name: keyOf('cmd', command.id) })),
+  ...NODE_COMMANDS.map((command) => ({ ...command, name: keyOf('cmd', command.id) })),
+  { id: 'properties', group: 'view', aliases: ['PR'], name: 'app.properties' },
+  { id: 'undo', group: 'edit', aliases: ['U'], name: 'app.cmdUndo' },
+  { id: 'redo', group: 'edit', aliases: [], name: 'app.cmdRedo' },
+  { id: 'zoomExtents', group: 'view', aliases: ['ZE'], name: 'app.zoomExtents' },
+  { id: 'zoomWindow', group: 'view', aliases: [], name: 'app.zoomWindow' },
+  { id: 'zoomIn', group: 'view', aliases: [], name: 'app.zoomIn' },
+  { id: 'zoomOut', group: 'view', aliases: [], name: 'app.zoomOut' },
+  { id: 'layers', group: 'view', aliases: ['LA'], name: 'app.layers' },
+  { id: 'measureDistance', group: 'measure', aliases: ['DI', 'DIST'], name: 'app.measureDistance' },
+  { id: 'measureArea', group: 'measure', aliases: ['AA', 'AREA'], name: 'app.measureArea' },
+  { id: 'measureAngle', group: 'measure', aliases: [], name: 'app.measureAngle' },
+  { id: 'measurePoint', group: 'measure', aliases: ['ID'], name: 'app.measurePoint' },
+  // The keyboard's commands (docs/mercator_shortcuts_PRD.md §4.3). Those that change the drawing are in the 'edit' group,
+  // which makes runCommand check the edit lease first.
+  { id: 'pan', group: 'view', aliases: ['P'], name: keyOf('cmd', 'pan') },
+  { id: 'select', group: 'view', aliases: [], name: keyOf('cmd', 'select') },
+  { id: 'selectAll', group: 'view', aliases: [], name: keyOf('cmd', 'selectAll') },
+  { id: 'toggleGroups', group: 'view', aliases: [], name: keyOf('cmd', 'toggleGroups') },
+  { id: 'toggleProperties', group: 'view', aliases: [], name: keyOf('cmd', 'toggleProperties') },
+  { id: 'palette', group: 'view', aliases: [], name: keyOf('cmd', 'palette') },
+  { id: 'commandLine', group: 'view', aliases: [], name: keyOf('cmd', 'commandLine') },
+  { id: 'styleDialog', group: 'edit', aliases: [], name: keyOf('cmd', 'styleDialog') },
+  { id: 'copyStyle', group: 'view', aliases: [], name: keyOf('cmd', 'copyStyle') },
+  { id: 'pasteStyle', group: 'edit', aliases: [], name: keyOf('cmd', 'pasteStyle') },
+  { id: 'takeCurrentProperties', group: 'view', aliases: [], name: keyOf('cmd', 'takeCurrentProperties') },
+  { id: 'applyCurrentProperties', group: 'edit', aliases: [], name: keyOf('cmd', 'applyCurrentProperties') },
+  { id: 'clipboardCopy', group: 'view', aliases: [], name: keyOf('cmd', 'clipboardCopy') },
+  { id: 'clipboardCut', group: 'edit', aliases: [], name: keyOf('cmd', 'clipboardCut') },
+  { id: 'clipboardPaste', group: 'edit', aliases: [], name: keyOf('cmd', 'clipboardPaste') },
+  { id: 'clipboardCopyBase', group: 'view', aliases: [], name: keyOf('cmd', 'clipboardCopyBase') },
+  { id: 'pasteOriginal', group: 'edit', aliases: [], name: keyOf('cmd', 'pasteOriginal') },
+  { id: 'pasteAtPoint', group: 'edit', aliases: [], name: keyOf('cmd', 'pasteAtPoint') },
+  { id: 'duplicate', group: 'edit', aliases: [], name: keyOf('cmd', 'duplicate') },
+  { id: 'saveNow', group: 'edit', aliases: [], name: keyOf('cmd', 'saveNow') },
+  { id: 'openLibrary', group: 'view', aliases: [], name: keyOf('cmd', 'openLibrary') },
+  { id: 'repeat', group: 'view', aliases: [], name: keyOf('cmd', 'repeat') },
+  { id: 'toggleOsnap', group: 'view', aliases: [], name: keyOf('cmd', 'toggleOsnap') },
+  { id: 'toggleLink', group: 'view', aliases: [], name: keyOf('cmd', 'toggleLink') },
+  { id: 'toggleGrid', group: 'view', aliases: [], name: keyOf('cmd', 'toggleGrid') },
+  { id: 'toggleOrtho', group: 'view', aliases: [], name: keyOf('cmd', 'toggleOrtho') },
+  { id: 'toggleSnap', group: 'view', aliases: [], name: keyOf('cmd', 'toggleSnap') },
+  { id: 'togglePolar', group: 'view', aliases: [], name: keyOf('cmd', 'togglePolar') },
+  { id: 'toggleOtrack', group: 'view', aliases: [], name: keyOf('cmd', 'toggleOtrack') },
+  { id: 'toggleDyn', group: 'view', aliases: [], name: keyOf('cmd', 'toggleDyn') },
+];
+
+/** The page's own toggle commands, by the status bar's toggle they flip (§4.3). */
+export const AID_COMMANDS = {
+  osnap: 'toggleOsnap',
+  link: 'toggleLink',
+  grid: 'toggleGrid',
+  ortho: 'toggleOrtho',
+  snap: 'toggleSnap',
+  polar: 'togglePolar',
+  otrack: 'toggleOtrack',
+  dyn: 'toggleDyn',
+} as const;

@@ -403,15 +403,45 @@ export function propertyValue(entity: Entity, key: string): PropertyValue | unde
   return definitionOf(entity, key)?.get(entity);
 }
 
-/** The drawing's current layer, colour, linetype and lineweight (§5.35), which new entities take: the panel without a selection. */
-export function currentProperties(header: { currentLayerName: string; currentEntityColor: Color; currentLineTypeName: string; currentEntityLineWeight: number }): PropertyRow[] {
-  const row = (key: string, kind: PropertyKind, value: PropertyValue): PropertyRow => ({ key, section: 'general', kind, value, varies: false, readOnly: true });
+/**
+ * The drawing's current layer, colour, linetype and lineweight (§5.35), which new entities take: the panel without a
+ * selection. The user's current style (`current`, taken by Take current properties, #761 §4.4) wins over the header's.
+ */
+export function currentProperties(
+  header: { currentLayerName: string; currentEntityColor: Color; currentLineTypeName: string; currentEntityLineWeight: number },
+  current: readonly PropertyChange[] = [],
+): PropertyRow[] {
+  const taken = new Map(current.map((change) => [change.key, change.value]));
+  const row = (key: string, kind: PropertyKind, value: PropertyValue): PropertyRow => ({
+    key,
+    section: 'general',
+    kind,
+    value: taken.get(key) ?? value,
+    varies: false,
+    readOnly: true,
+  });
   return [
     row('layer', 'layer', header.currentLayerName),
     row('color', 'color', header.currentEntityColor.value),
     row('linetype', 'linetype', header.currentLineTypeName),
     row('lineweight', 'lineweight', header.currentEntityLineWeight),
   ];
+}
+
+/**
+ * New entities in the user's current style (#761 §4.4, kept by the page, never in the drawing's header): the style's
+ * rows are applied as `applyProperties` applies them, so a linetype the drawing lacks is left out. Returns the layer they
+ * go on: the style's when the drawing has it, else `fallback` (the header's current layer).
+ */
+export function inCurrentStyle(entities: readonly Entity[], current: readonly PropertyChange[], tables: PropertyTables, fallback: Layer | null): Layer | null {
+  let layer = fallback;
+  const others: PropertyChange[] = [];
+  for (const change of current) {
+    if (change.key !== 'layer') others.push(change);
+    else if (typeof change.value === 'string') layer = tables.layer(change.value) ?? fallback;
+  }
+  for (const entity of entities) applyProperties(entity, others, tables);
+  return layer;
 }
 
 /**

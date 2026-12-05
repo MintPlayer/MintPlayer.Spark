@@ -33,6 +33,7 @@ import check2Square from 'bootstrap-icons/icons/check2-square.svg';
 import square from 'bootstrap-icons/icons/square.svg';
 import windowStack from 'bootstrap-icons/icons/window-stack.svg';
 import infoCircle from 'bootstrap-icons/icons/info-circle.svg';
+import keyboard from 'bootstrap-icons/icons/keyboard.svg';
 import terminal from 'bootstrap-icons/icons/terminal.svg';
 import { TOOL_ICONS } from './editor/tool-icons';
 
@@ -67,6 +68,7 @@ const APP_ICONS: Record<string, string> = {
   'plus-square': plusSquare,
   'dash-square': dashSquare,
   // The command strip on demand (§5.54): the toolbar's button that shows it, and its (i) for how it works.
+  'keyboard': keyboard,
   'terminal': terminal,
   'info-circle': infoCircle,
   // The properties panel (§5.38).

@@ -1,4 +1,4 @@
-import type { Draft, DrawingContent, ExportOptions, GroupInfo } from '@mintplayer/mercator-cad';
+import type { ClipboardExtents, Draft, DrawingContent, ExportOptions, GroupInfo, SkippedShapes } from '@mintplayer/mercator-cad';
 import type { LayerState, LayoutTab, NamedView, PointSymbol, RasterCell, RemoteSave, SaveBatch, Tile, ViewportView } from '@mintplayer/mercator-render';
 import type {
   Grip,
@@ -46,6 +46,9 @@ export interface OpenedLayout extends LayoutTab {
   views: NamedView[];
 }
 
+/** Where a paste puts the copy (D10): 'offset' moves it by the request's offset, 'original' keeps its coordinates. */
+export type ClipboardPasteMode = 'offset' | 'original' | { at: [number, number] };
+
 export type ViewRequest =
   | { type: 'open'; key: string; cache: boolean }
   /** What the views lack, nearest first: the cells by their number in the worker's list, the rasters by `owner/cellKey`. */
@@ -56,9 +59,10 @@ export type ViewRequest =
   | { type: 'snaps'; cells: number[] }
   /**
    * A drawing tool's entities, added to a layout's block record (`owner`) as one undoable command (§5.33). `links` are
-   * the points the tool snapped to a vertex in linked mode: a new vertex there shares a node (§5.42).
+   * the points the tool snapped to a vertex in linked mode: a new vertex there shares a node (§5.42). `current` is the
+   * user's current style, which the new entities take (#761 §4.4).
    */
-  | { type: 'draw'; owner: string; name: string; drafts: Draft[]; links?: [number, number][] }
+  | { type: 'draw'; owner: string; name: string; drafts: Draft[]; links?: [number, number][]; current?: PropertyChange[] }
   /**
    * A modify command's change to selected entities, as one undoable command (§5.37): each by its handle and the cell
    * its snaps came from (null for the edit layer's).
@@ -66,8 +70,11 @@ export type ViewRequest =
   | { type: 'modify'; owner: string; name: string; entities: SelectedEntity[]; change: Exclude<Modification, OrganiseChange> }
   /** The grips of the selected entities, by their handles (§5.38); the worker answers with none past 100 entities. */
   | { type: 'grips'; seq: number; entities: SelectedEntity[] }
-  /** The properties panel's rows for the selected entities, or the drawing's current ones with none (§5.38). */
-  | { type: 'properties'; seq: number; entities: SelectedEntity[] }
+  /**
+   * The properties panel's rows for the selected entities, or with none the current ones (§5.38): the user's current
+   * style (`current`, #761 §4.4) over the drawing's header.
+   */
+  | { type: 'properties'; seq: number; entities: SelectedEntity[]; current?: PropertyChange[] }
   /** The Style dialog's rows for the selection (§5.54). */
   | { type: 'style'; seq: number; entities: SelectedEntity[] }
   /** One entity's style, to copy (§5.54). */
@@ -94,6 +101,20 @@ export type ViewRequest =
    * `owner`'s edit layer, which the overlay marks while a command or grips are active (§5.42).
    */
   | { type: 'linkMarks'; seq: number; owner: string; cells: number[] }
+  /**
+   * The shape clipboard's copy (docs/mercator_shortcuts_PRD.md D29-D34): the worker reads the entities' records and the head
+   * rows they name, writes the payload to IndexedDB itself and answers `shapesCopied` with the metadata only. With `cut` it
+   * also erases them in the same command (one undo). `base` is the point `pasteShapes` mode `{ at }` places at.
+   */
+  | { type: 'copyShapes'; seq: number; id: string; name: string; entities: SelectedEntity[]; cut?: boolean; base?: [number, number] }
+  /**
+   * The shape clipboard's paste into the layout `owner`: `offset` is added to every shape in mode 'offset' (the page
+   * decides it, D10), 'original' pastes at the source's coordinates, `{ at }` puts the copy's base point (or the corner of
+   * its extents) there. Answered by `edited` and `shapesPasted`.
+   */
+  | { type: 'pasteShapes'; seq: number; owner: string; name: string; mode: ClipboardPasteMode; offset: [number, number] }
+  /** Copy and paste in one command, without touching IndexedDB (DUPLICATE). Answered like `pasteShapes`. */
+  | { type: 'duplicateShapes'; seq: number; owner: string; name: string; entities: SelectedEntity[]; offset: [number, number] }
   /** Undoes the last command, or does the last one undone again (D12). */
   | { type: 'undo' }
   | { type: 'redo' }
@@ -220,8 +241,31 @@ export type ViewResponse =
   | { type: 'linkMode'; linked: boolean | null }
   /** The answer to an `addLayer`: why the name was refused, or null when the layer was added. */
   | { type: 'layerAdded'; seq: number; refused: 'empty' | 'invalid' | 'duplicate' | null }
+  /** A copy or cut done (D29): the payload is in IndexedDB; this is only its metadata. `skipped` are the shapes left out (D32). */
+  | { type: 'shapesCopied'; seq: number; id: string; count: number; skipped: SkippedShapes[]; extents: ClipboardExtents | null; crs: string; cut: boolean }
+  /**
+   * A paste or duplicate done, after its `edited`: the pasted shapes (which become the selection), and what was left out.
+   * `refused` is 'crs' when the copy came from a drawing in another CRS (D34; both are named), 'empty' with nothing on the
+   * clipboard; nothing was pasted then. `crsUnknown` when either CRS is empty (a warning).
+   */
+  | {
+      type: 'shapesPasted';
+      seq: number;
+      handles: SelectedEntity[];
+      count: number;
+      skipped: SkippedShapes[];
+      refused: 'crs' | 'empty' | null;
+      sourceCrs: string;
+      targetCrs: string;
+      crsUnknown: boolean;
+    }
   /** The head's layers as they stand after a command, an undo, a redo or another tab's save put or removed the layer table. */
   | { type: 'layers'; layers: LayerState[] }
+  /**
+   * The dash patterns again, after a command, an undo, a redo or another tab's save put or removed a linetype (a paste
+   * brings the ones the drawing lacks, #761 D31): the cells drawn from then on index this table.
+   */
+  | { type: 'linetypes'; linetypes: Float32Array }
   /** The linked vertices asked for by `seq`, as points of the drawing (§5.42). */
   | { type: 'linkMarks'; seq: number; points: [number, number][] }
   /** What the session hides after HIDEOBJECTS, ISOLATEOBJECTS or UNISOLATEOBJECTS (§5.41). */

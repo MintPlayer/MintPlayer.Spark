@@ -3,6 +3,19 @@ import {
   addEntitiesCommand,
   appIdCommand,
   BlockRecord,
+  buildClipboardPayload,
+  headTargetsOf,
+  layerCopyCommand,
+  lineTypeAddCommand,
+  missingHeads,
+  remapHeadReferences,
+  skipUnsupported,
+  textStyleAddCommand,
+  translation,
+  type ClipboardPayload,
+  type ClipboardRow,
+  type HeadTargets,
+  type SkippedShapes,
   currentLayer,
   draftEntity,
   EditHistory,
@@ -93,6 +106,7 @@ import {
   connectVertices,
   copyPlan,
   currentProperties,
+  inCurrentStyle,
   detachMoved,
   detachShared,
   detachVertices,
@@ -109,6 +123,7 @@ import {
   linkNew,
   linksOf,
   matchesQuery,
+  relinkCopies,
   nodeAt,
   orderPlaces,
   packSnaps,
@@ -129,6 +144,8 @@ import {
   type SelectedEntity,
 } from '@mintplayer/mercator-snap';
 import { IMPORT_RASTERS } from '../import/import.protocol';
+import { readClipboard, writeClipboard, type StoredClipboard } from './clipboard-store';
+import { crsRefusal, crsUnknown, extentsOf, hexKey, mergeSkipped, pasteDelta } from './clipboard-paste';
 import type { DrawingIndex, GripPoint, OpenedLayout, ViewBatchStats, ViewRequest, ViewResponse } from './view.protocol';
 import { VIEW_CACHE_DIRECTORY } from './view.protocol';
 
@@ -203,6 +220,12 @@ interface Opened {
   /** The layer table's handle, and the head's records of it and of the layers, by handle, as the commands leave them. */
   layersHandle: string;
   layerRecords: Map<string, RecordObject>;
+  /** The linetype and text style tables' handles, and the head's records of them and of their entries, as the commands leave them (a paste adds entries). */
+  lineTypesHandle: string;
+  textStylesHandle: string;
+  styleRecords: Map<string, RecordObject>;
+  /** The drawing's CRS as the index states it, empty when it has none (the shape clipboard compares it, D34). */
+  crs: string;
 }
 
 let current: Opened | null = null;
@@ -351,6 +374,8 @@ async function open(key: string, useCache: boolean): Promise<void> {
   const rootHandle = document.rootDictionary === null ? '' : document.rootDictionary.handle.toString(16).toUpperCase();
   const appIdsHandle = document.appIds.handle.toString(16).toUpperCase();
   const layersHandle = document.layers.handle.toString(16).toUpperCase();
+  const lineTypesHandle = document.lineTypes.handle.toString(16).toUpperCase();
+  const textStylesHandle = document.textStyles.handle.toString(16).toUpperCase();
   current = {
     key,
     generation,
@@ -382,6 +407,10 @@ async function open(key: string, useCache: boolean): Promise<void> {
     linkRecords: new Map([...head.records].filter(([handle, record]) => handle === appIdsHandle || (record.$t === 'XRecord' && record['name'] === LINK_RECORD) || (record.$t === 'AppId' && record['name'] === LINK_RECORD))),
     layersHandle,
     layerRecords: new Map([...head.records].filter(([handle, record]) => handle === layersHandle || record.$t === 'Layer')),
+    lineTypesHandle,
+    textStylesHandle,
+    styleRecords: new Map([...head.records].filter(([handle, record]) => handle === lineTypesHandle || handle === textStylesHandle || record.$t === 'LineType' || record.$t === 'TextStyle')),
+    crs: index.crs ?? '',
   };
   const hiddenObjects = current.hidden;
   current.builder.hidden = (handle) => hiddenObjects.isHidden(handle);
@@ -539,7 +568,10 @@ async function edit(view: Opened, request: Extract<ViewRequest, { type: 'draw' |
     const entities = request.drafts.map(draftEntity);
     // Linked mode (§5.42): a vertex at a snapped point shares a node; the entities there change in the same command.
     const linked = await linkNewEntities(view, request.owner, entities, request.links ?? []);
-    command = addEntitiesCommand(request.name, entities, owner, currentLayer(document), view.seed);
+    // The user's current style (#761 §4.4): its layer, colour, linetype and lineweight, else the header's current layer.
+    const tables: PropertyTables = { layer: (layer) => document.layers.get(layer), lineType: (lineType) => document.lineTypes.get(lineType) };
+    const layer = inCurrentStyle(entities, request.current ?? [], tables, currentLayer(document));
+    command = addEntitiesCommand(request.name, entities, owner, layer, view.seed);
     placeNew(view, request.owner, document, entities, command.operations);
     if (linked.length > 0) command = withReplaced(command, replaceCommand(request.name, linked));
     // The first link of a drawing registers its application id (§5.42): in the same command, so undo takes it back.
@@ -557,21 +589,20 @@ async function edit(view: Opened, request: Extract<ViewRequest, { type: 'draw' |
 }
 
 /**
- * A modify command (§5.37): each selected entity's records as they stand, from the cell its snaps came from or the edit
- * layer, go into the command. A record loaded from a cell is saved back to it, measured as the import measured it. The
- * cells whose entities it changed are drawn again without them.
+ * The selected entities with their records as they stand, from the cell their snaps came from or the edit layer. With
+ * `track` (a command that changes them) a record loaded from a cell is noted for the save, measured as the import measured
+ * it, and its cell is drawn again afterwards; a copy only reads.
  */
-async function modify(view: Opened, request: Extract<ViewRequest, { type: 'modify' }>): Promise<void> {
-  const started = performance.now();
+async function readShapes(view: Opened, entities: readonly SelectedEntity[], track: boolean): Promise<{ entity: Entity; records: [string, RecordObject][] }[]> {
   const found: { entity: Entity; records: [string, RecordObject][] }[] = [];
-  for (const { handle, cell } of request.entities) {
+  for (const { handle, cell } of entities) {
     // A new entity's cell, or a saved one's, is the saves' to know; the edit layer holds its records.
     const name = cell !== null ? view.cells[cell]?.name : view.saves.cellOf(handle);
     const stored = typeof name === 'string' && view.cellVersions.has(name);
     const entity = view.builder.entityRecords(handle, stored ? { key: name, records: await cellRecordsOf(view, name) } : null);
     if (entity === null) continue;
     found.push(entity);
-    if (typeof name !== 'string') continue;
+    if (!track || typeof name !== 'string') continue;
     const { document } = view.builder.entities([]);
     const { box, primitives } = importMeasure(entity.entity, measureContextOf(document), new BlockBoxes(), []);
     for (const [key] of entity.records) {
@@ -579,6 +610,17 @@ async function modify(view: Opened, request: Extract<ViewRequest, { type: 'modif
     }
     if (cell !== null) view.changedCells.set(handle, cell);
   }
+  return found;
+}
+
+/**
+ * A modify command (§5.37): each selected entity's records as they stand, from the cell its snaps came from or the edit
+ * layer, go into the command. A record loaded from a cell is saved back to it, measured as the import measured it. The
+ * cells whose entities it changed are drawn again without them.
+ */
+async function modify(view: Opened, request: Extract<ViewRequest, { type: 'modify' }>): Promise<void> {
+  const started = performance.now();
+  const found = await readShapes(view, request.entities, true);
   const change = request.change;
   // DETACHALL with nothing selected (D11): every linked entity of the drawing, from every cell.
   if (change.kind === 'node' && change.op.op === 'detachAll' && change.op.drawing === true) found.push(...(await linkedEntities(view)));
@@ -850,7 +892,7 @@ async function answerProperties(view: Opened, request: Extract<ViewRequest, { ty
   post({
     type: 'properties',
     seq: request.seq,
-    rows: entities.length === 0 ? currentProperties(document.header) : selectionProperties(entities),
+    rows: entities.length === 0 ? currentProperties(document.header, request.current) : selectionProperties(entities),
     selected: entities.length,
     layers: document.layers.entries().map((layer) => layer.name),
     linetypes: document.lineTypes.entries().map((lineType) => lineType.name),
@@ -1283,6 +1325,229 @@ async function addLayer(view: Opened, request: Extract<ViewRequest, { type: 'add
   post({ type: 'layerAdded', seq: request.seq, refused: null });
 }
 
+/**
+ * The head's linetype and text style records after operations (a command, an undo, a redo, another tab's save). When a
+ * linetype came or went, the page gets the dash patterns again: the cells drawn from now on index the new table.
+ */
+function noteTables(view: Opened, operations: readonly Operation[]): void {
+  let lineTypes = false;
+  for (const operation of operations) {
+    if (operation.op === 'remove') {
+      if (view.styleRecords.get(operation.handle)?.$t === 'LineType') lineTypes = true;
+      view.styleRecords.delete(operation.handle);
+      continue;
+    }
+    const type = operation.record.$t;
+    if (operation.handle === view.lineTypesHandle || operation.handle === view.textStylesHandle || type === 'LineType' || type === 'TextStyle') {
+      view.styleRecords.set(operation.handle, operation.record);
+      if (type === 'LineType') lineTypes = true;
+    }
+  }
+  if (!lineTypes) return;
+  const linetypes = new DrawContext(view.builder.entities([]).document).linetypes.data.slice();
+  post({ type: 'linetypes', linetypes }, [linetypes.buffer]);
+}
+
+// The shape clipboard (docs/mercator_shortcuts_PRD.md §4.6, D29-D34): the copy writes its payload to IndexedDB from here,
+// so tens of MB never cross the worker boundary; the paste decodes it as COPY does, into one command.
+
+/** The head rows a copy can name, by handle: layers, linetypes, text styles, dimension styles, and the blocks by name. */
+function headRecordsOf(view: Opened): Map<string, RecordObject> {
+  const heads = new Map<string, RecordObject>();
+  for (const [handle, record] of view.head.records) if (record.$t === 'DimensionStyle') heads.set(handle, record);
+  for (const [handle, record] of view.layerRecords) if (record.$t === 'Layer') heads.set(handle, record);
+  for (const [handle, record] of view.styleRecords) if (record.$t === 'LineType' || record.$t === 'TextStyle') heads.set(handle, record);
+  for (const block of view.builder.entities([]).document.blockRecords.entries()) heads.set(hexKey(block.handle), { $t: 'BlockRecord', name: block.name });
+  return heads;
+}
+
+/** The entities' records as a clipboard payload, without the ones a paste cannot write (D32); the shapes' entities go with it for the cut. */
+async function copiedPayload(
+  view: Opened,
+  entities: readonly SelectedEntity[],
+  track: boolean,
+  base: readonly [number, number] | null,
+  id: string,
+): Promise<{ payload: StoredClipboard; skipped: SkippedShapes[]; kept: { entity: Entity; records: [string, RecordObject][] }[] }> {
+  const found = await readShapes(view, entities, track);
+  const heads = headRecordsOf(view);
+  const source = { drawingKey: view.key, crs: view.crs };
+  const whole = buildClipboardPayload(id, source, null, found.map((f) => f.records), heads);
+  const { document } = view.builder.entities([]);
+  const { shapes, skipped } = skipUnsupported(whole, document.blockRecords.entries().map((block) => block.name));
+  const kept = found.filter((f) => shapes.includes(f.records));
+  const context = measureContextOf(document);
+  const extents = extentsOf(kept.map((f) => importMeasure(f.entity, context, new BlockBoxes(), []).box));
+  const payload = skipped.length === 0 ? whole : buildClipboardPayload(id, source, null, shapes, heads);
+  return { payload: { ...payload, extents, base }, skipped, kept };
+}
+
+/** COPY and CUT of the shape clipboard: the payload goes to IndexedDB, the page gets the metadata; a cut erases in one command. */
+async function copyShapes(view: Opened, request: Extract<ViewRequest, { type: 'copyShapes' }>): Promise<void> {
+  const started = performance.now();
+  const cut = request.cut === true;
+  const { payload, skipped, kept } = await copiedPayload(view, request.entities, cut, request.base ?? null, request.id);
+  if (payload.count > 0) await writeClipboard(payload);
+  if (cut && kept.length > 0) {
+    const command = recorded(view, eraseCommand(request.name, kept.map((f) => f.records)));
+    await applyEdit(view, command.operations, ownersOf(command), started);
+  }
+  post({ type: 'shapesCopied', seq: request.seq, id: payload.id, count: payload.count, skipped, extents: payload.extents, crs: view.crs, cut });
+}
+
+/** The page's paste, from IndexedDB. */
+async function pasteShapes(view: Opened, request: Extract<ViewRequest, { type: 'pasteShapes' }>): Promise<void> {
+  const stored = await readClipboard();
+  if (stored === null || stored.count === 0) {
+    post({ type: 'shapesPasted', seq: request.seq, handles: [], count: 0, skipped: [], refused: 'empty', sourceCrs: '', targetCrs: view.crs, crsUnknown: false });
+    return;
+  }
+  await pastePayload(view, stored, request.seq, request.owner, request.name, pasteDelta(request.mode, request.offset, stored.base, stored.extents));
+}
+
+/** DUPLICATE: copy and paste in one command, the clipboard left alone. */
+async function duplicateShapes(view: Opened, request: Extract<ViewRequest, { type: 'duplicateShapes' }>): Promise<void> {
+  const { payload, skipped } = await copiedPayload(view, request.entities, false, null, 'duplicate');
+  await pastePayload(view, payload, request.seq, request.owner, request.name, [request.offset[0], request.offset[1]], skipped);
+}
+
+/**
+ * Writes a payload into the layout `owner` as one command, one undo step (D30): the linetypes, text styles and layers the
+ * drawing lacks, the shapes with their head references mapped by name (D31) under new handles, their links kept among
+ * themselves (D33), and the MERCATOR application id when a link survived. The source drawing keeps its handles.
+ */
+async function pastePayload(
+  view: Opened,
+  payload: ClipboardPayload,
+  seq: number,
+  owner: string,
+  name: string,
+  [dx, dy]: readonly [number, number],
+  copySkipped: readonly SkippedShapes[] = [],
+): Promise<void> {
+  const started = performance.now();
+  const answer = (handles: SelectedEntity[], skipped: SkippedShapes[], refused: 'crs' | 'empty' | null): void =>
+    post({
+      type: 'shapesPasted',
+      seq,
+      handles,
+      count: handles.length,
+      skipped,
+      refused,
+      sourceCrs: payload.source.crs,
+      targetCrs: view.crs,
+      crsUnknown: crsUnknown(payload.source.crs, view.crs),
+    });
+  if (crsRefusal(payload.source.crs, view.crs) !== null) {
+    answer([], [], 'crs');
+    return;
+  }
+  const { document } = view.builder.entities([]);
+  const ownerRecord = document.blockRecords.entries().find((record) => hexKey(record.handle) === owner);
+  if (ownerRecord === undefined) throw new Error(`The drawing has no block record ${owner}.`);
+  const blocks = document.blockRecords.entries();
+  const { shapes, skipped } = skipUnsupported(payload, blocks.map((block) => block.name));
+  const same = payload.source.drawingKey === view.key;
+  const upper = (text: string): string => text.toUpperCase();
+  const namedHandles = (records: Iterable<readonly [string, RecordObject]>, types: readonly string[]): [string, string][] =>
+    [...records].filter(([, record]) => types.includes(record.$t) && typeof record['name'] === 'string').map(([handle, record]) => [record['name'] as string, handle]);
+  const targets = {
+    layers: headTargetsOf(namedHandles(view.layerRecords, ['Layer'])),
+    lineTypes: headTargetsOf(namedHandles(view.styleRecords, ['LineType'])),
+    textStyles: headTargetsOf(namedHandles(view.styleRecords, ['TextStyle'])),
+    dimStyles: headTargetsOf(namedHandles(view.head.records, ['DimensionStyle'])),
+    blocks: headTargetsOf(blocks.map((block): [string, string] => [block.name, hexKey(block.handle)])),
+  };
+
+  // The rows the drawing lacks (D31), each one's command composed in: linetypes and text styles before the layers using them.
+  let command: Command = { name, operations: [], inverses: [] };
+  if (!same) {
+    const missing = missingHeads(payload.heads, { layers: targets.layers.keys(), lineTypes: targets.lineTypes.keys(), textStyles: targets.textStyles.keys(), dimStyles: targets.dimStyles.keys(), blocks: targets.blocks.keys() });
+    const tables = new Map<string, RecordObject>();
+    for (const handle of [view.layersHandle, view.lineTypesHandle, view.textStylesHandle]) {
+      const table = view.layerRecords.get(handle) ?? view.styleRecords.get(handle);
+      if (table !== undefined) tables.set(handle, table);
+    }
+    const add = (
+      kind: 'lineTypes' | 'textStyles' | 'layers',
+      tableHandle: string,
+      row: ClipboardRow,
+      make: (table: readonly [string, RecordObject], source: RecordObject, handle: number) => Command | { refused: unknown },
+    ): void => {
+      const table = tables.get(tableHandle);
+      if (table === undefined) return;
+      const source = remapHeadReferences(row.record, payload.heads, targets as HeadTargets).value;
+      const handle = view.seed.take();
+      const added = make([tableHandle, table], source, handle);
+      if ('refused' in added) return;
+      const changed = added.operations[0];
+      if (changed.op === 'put') tables.set(tableHandle, changed.record);
+      (targets[kind] as Map<string, string>).set(upper(row.name), hexKey(handle));
+      view.saves.loaded(tableHandle, HEAD_PLACE);
+      view.saves.placed(hexKey(handle), HEAD_PLACE);
+      command = withReplaced(command, added);
+    };
+    for (const row of missing.lineTypes) add('lineTypes', view.lineTypesHandle, row, (table, source, handle) => lineTypeAddCommand(name, table, source, handle));
+    for (const row of missing.textStyles) add('textStyles', view.textStylesHandle, row, (table, source, handle) => textStyleAddCommand(name, table, source, handle));
+    for (const row of missing.layers) {
+      const lineTypeName = payload.heads.lineTypes.find((lineType) => lineType.handle === referenceKey(row.record['lineType']))?.name;
+      const lineType = lineTypeName === undefined ? null : (targets.lineTypes.get(upper(lineTypeName)) ?? null);
+      add('layers', view.layersHandle, row, (table, source, handle) => layerCopyCommand(name, table, source, lineType, handle));
+    }
+  }
+  // The decoding below resolves its references against the document, so the new rows go in first.
+  if (command.operations.length > 0) view.builder.apply(command.operations);
+
+  const handles = new Map<string, number>();
+  for (const shape of shapes) for (const [key] of shape) handles.set(key, view.seed.take());
+  const copies: Entity[] = [];
+  const refused: string[] = [];
+  const moved = dx !== 0 || dy !== 0;
+  try {
+    for (const shape of shapes) {
+      const records = same ? shape : shape.map(([key, record]): [string, RecordObject] => [key, remapHeadReferences(record, payload.heads, targets as HeadTargets).value]);
+      const entity = view.builder.detached(records, handles)[0] as Entity;
+      entity.owner = ownerRecord;
+      try {
+        if (moved) transformEntity(entity, translation(dx, dy));
+        copies.push(entity);
+      } catch (error) {
+        if (!(error instanceof TransformRefused)) throw error;
+        refused.push(error.typeName);
+      }
+    }
+  } catch (error) {
+    if (command.operations.length > 0) view.builder.apply(command.inverses);
+    throw error;
+  }
+  const left = mergeSkipped(copySkipped, skipped, countByType(refused));
+  if (copies.length === 0) {
+    if (command.operations.length > 0) view.builder.apply(command.inverses);
+    answer([], left, null);
+    return;
+  }
+  const entityHandles = new Map(shapes.filter((shape) => shape[0] !== undefined).map((shape) => [parseInt(shape[0][0], 16), handles.get(shape[0][0])!] as const));
+  const linked = relinkCopies(copies, entityHandles, [dx, dy], newJunction(view));
+  const added = newEntitiesCommand(name, copies);
+  placeNew(view, owner, document, copies, added.operations);
+  command = withReplaced(command, added);
+  if (linked) command = withAppId(view, command);
+  command = recorded(view, command);
+  await applyEdit(view, command.operations, ownersOf(command), started, [], []);
+  answer(
+    copies.map((copy) => ({ handle: hexKey(copy.handle), cell: null })),
+    left,
+    null,
+  );
+}
+
+/** How many of each type name, in the order first met. */
+function countByType(typeNames: readonly string[]): SkippedShapes[] {
+  const counts = new Map<string, number>();
+  for (const typeName of typeNames) counts.set(typeName, (counts.get(typeName) ?? 0) + 1);
+  return [...counts].map(([typeName, n]) => ({ typeName, n }));
+}
+
 /** The head's layer records after operations; the page gets the layers again when the table was put or removed. */
 function noteLayers(view: Opened, operations: readonly Operation[]): void {
   let changed = false;
@@ -1414,6 +1679,7 @@ async function applyEdit(
   view.builder.apply(operations);
   noteGroups(view, operations);
   noteLinks(view, operations);
+  noteTables(view, operations);
   noteLayers(view, operations);
   // Each entity put is measured again: a transform, or its undo, moved it, and the save redraws the rasters over the
   // box it had and the new one (M5b). A new entity's or an erase's undo's box is the one its place has.
@@ -1532,6 +1798,7 @@ async function applyRemote(view: Opened, save: RemoteSave): Promise<void> {
   // erase, and its link mode another tab's LINKMODE.
   noteGroups(view, operations);
   noteLinks(view, operations);
+  noteTables(view, operations);
   noteLayers(view, operations);
   view.saves.remote(save);
   for (const op of save.ops) if (op.op !== 'head' && op.cell !== null) view.cellVersions.set(op.cell, save.version);
@@ -1822,7 +2089,7 @@ addEventListener('message', async ({ data }: MessageEvent<ViewRequest>) => {
     }
     return;
   }
-  if (data.type === 'draw' || data.type === 'undo' || data.type === 'redo' || data.type === 'remote' || data.type === 'modify' || data.type === 'organise' || data.type === 'linkMode' || data.type === 'addLayer') {
+  if (data.type === 'draw' || data.type === 'undo' || data.type === 'redo' || data.type === 'remote' || data.type === 'modify' || data.type === 'organise' || data.type === 'linkMode' || data.type === 'addLayer' || data.type === 'copyShapes' || data.type === 'pasteShapes' || data.type === 'duplicateShapes') {
     if (current === null) return;
     const view = current;
     // In the order they came: a modify command awaits its cells, and an undo after it undoes it.
@@ -1830,6 +2097,12 @@ addEventListener('message', async ({ data }: MessageEvent<ViewRequest>) => {
       .then(() =>
         data.type === 'remote'
           ? applyRemote(view, data.save)
+          : data.type === 'copyShapes'
+            ? copyShapes(view, data)
+            : data.type === 'pasteShapes'
+              ? pasteShapes(view, data)
+              : data.type === 'duplicateShapes'
+                ? duplicateShapes(view, data)
           : data.type === 'modify'
             ? modify(view, data)
             : data.type === 'organise'

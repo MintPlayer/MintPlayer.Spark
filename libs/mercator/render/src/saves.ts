@@ -10,6 +10,13 @@ type Box = [number, number, number, number];
 /** The most operations one save sends: the server's `MercatorQuotas.MaxOpsPerSave`. */
 export const MAX_OPS_PER_SAVE = 10_000;
 
+/**
+ * The most bytes of records one save sends, estimated by their JSON: under the server's 32 MiB limit on a save's body
+ * (`ContentSave`), so a large paste goes in several saves (docs/mercator_shortcuts_PRD.md D34). One record larger than it
+ * still goes alone.
+ */
+export const MAX_BYTES_PER_SAVE = 24 * 1024 * 1024;
+
 /** A cell's numbers in the drawing's index: what a save states again for each cell it touches. */
 export interface CellNumbers {
   cell: string;
@@ -190,7 +197,7 @@ export class EditSaves {
    * A save sends at most `max` operations (the server's `MaxOpsPerSave`, §5.37), the head among them: a larger edit
    * goes in several saves, one after another, and the head goes with the first.
    */
-  take(head: (seed: number) => unknown, max = MAX_OPS_PER_SAVE): SaveBatch | null {
+  take(head: (seed: number) => unknown, max = MAX_OPS_PER_SAVE, maxBytes = MAX_BYTES_PER_SAVE): SaveBatch | null {
     if (this.flight !== null || this.pending.size === 0) return null;
     const room = Math.max(1, this.seed !== this.savedSeed ? max - 1 : max);
     const taken = new Map<string, Operation>();
@@ -222,14 +229,17 @@ export class EditSaves {
       former.set(handle, had);
       this.former.delete(handle);
     };
+    let bytes = 0;
     for (const [handle, operation] of this.pending) {
-      if (ops.length >= room) break;
+      // A save also stops at about `maxBytes` of records (D34).
+      if (ops.length >= room || (ops.length > 0 && bytes >= maxBytes)) break;
       taken.set(handle, operation);
       const place = this.places.get(handle);
       if (place === undefined) throw new Error(`The record ${handle} has no place to be saved in.`);
       const counted = place.cell !== null;
       if (operation.op === 'put') {
         ops.push({ op: 'upsert', handle, cell: place.cell, value: operation.record });
+        bytes += JSON.stringify(operation.record).length;
         changed(handle, place);
         if (!this.onServer.has(handle)) {
           added.push(handle);

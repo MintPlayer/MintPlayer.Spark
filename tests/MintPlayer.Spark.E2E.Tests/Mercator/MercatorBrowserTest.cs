@@ -135,6 +135,31 @@ public abstract class MercatorBrowserTest : IAsyncLifetime
         };
     }
 
+    /// <summary>
+    /// <c>line.dxf</c> with a survey POINT 1000 at (152009, 168008), a few units from every line, inside the lines' extents
+    /// so the view opens as on <c>line.dxf</c>. A point's only grip is the point itself.
+    /// </summary>
+    protected static FilePayload PointFile()
+    {
+        var text = Encoding.Latin1.GetString(MercatorTestHost.LineDrawing());
+        var newline = text.Contains("\r\n", StringComparison.Ordinal) ? "\r\n" : "\n";
+        var entities = text.IndexOf($"{newline}ENTITIES{newline}", StringComparison.Ordinal);
+        var end = text.IndexOf($"{newline}  0{newline}ENDSEC", entities, StringComparison.Ordinal) + newline.Length;
+        string[] point =
+        [
+            "  0", "POINT", "  5", "1000", "330", "17", "100", "AcDbEntity", "  8", "SURVEY", "100", "AcDbPoint",
+            " 10", "152009.0", " 20", "168008.0", " 30", "0.0",
+        ];
+        text = text.Insert(end, string.Join(newline, point) + newline);
+        text = Regex.Replace(text, @"(\$HANDSEED\r?\n  5\r?\n)[0-9A-Fa-f]+", "${1}1001");
+        return new FilePayload
+        {
+            Name = "point.dxf",
+            MimeType = "application/dxf",
+            Buffer = Encoding.Latin1.GetBytes(text),
+        };
+    }
+
     protected async Task<IPage> NewPageAsync(Device device)
     {
         var context = await Fixture.Browser.NewContextAsync(new BrowserNewContextOptions

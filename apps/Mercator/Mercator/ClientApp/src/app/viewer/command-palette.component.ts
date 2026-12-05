@@ -13,6 +13,8 @@ export interface PaletteEntry {
   id: string;
   name: string;
   aliases: readonly string[];
+  /** The command's first key as the user's keymap shows it (D22); empty when it has none. */
+  key?: string;
 }
 
 /**

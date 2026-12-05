@@ -23,6 +23,7 @@ import {
   formatColor,
   formatLineWeight,
   generalChanges,
+  inCurrentStyle,
   matchesQuery,
   nearestLineWeight,
   parseColor,
@@ -153,6 +154,50 @@ describe('selectionProperties (§5.38)', () => {
       ['linetype', 'ByLayer', true],
       ['lineweight', -1, true],
     ]);
+  });
+
+  it("with a current style taken (#761 §4.4), the style's values over the header's", () => {
+    const header = { currentLayerName: '0', currentEntityColor: colorByLayer, currentLineTypeName: 'ByLayer', currentEntityLineWeight: -1 };
+    const rows = currentProperties(header, [
+      { key: 'layer', value: 'Kader' },
+      { key: 'color', value: Color.fromIndex(1).value },
+      { key: 'thickness', value: 2 },
+    ]);
+    expect(rows.map((r) => [r.key, r.value])).toEqual([
+      ['layer', 'Kader'],
+      ['color', Color.fromIndex(1).value],
+      ['linetype', 'ByLayer'],
+      ['lineweight', -1],
+    ]);
+  });
+});
+
+describe('inCurrentStyle (#761 §4.4)', () => {
+  it("gives new entities the style's rows and puts them on its layer", () => {
+    const l = new Line();
+    const layer = inCurrentStyle(
+      [l],
+      [
+        { key: 'layer', value: 'Kader' },
+        { key: 'color', value: Color.fromIndex(1).value },
+        { key: 'linetype', value: 'DASHED' },
+        { key: 'lineweight', value: 50 },
+      ],
+      tables,
+      layers.get('0')!,
+    );
+    expect(layer?.name).toBe('Kader');
+    expect(l.color.index).toBe(1);
+    expect(l.lineType?.name).toBe('DASHED');
+    expect(l.lineWeight).toBe(50);
+  });
+
+  it("keeps the header's layer when the style has none or names one the drawing lacks, and leaves out a linetype it lacks", () => {
+    const fallback = layers.get('Kadaster')!;
+    expect(inCurrentStyle([new Line()], [], tables, fallback)).toBe(fallback);
+    const l = new Line();
+    expect(inCurrentStyle([l], [{ key: 'layer', value: 'Nergens' }, { key: 'linetype', value: 'Nope' }], tables, fallback)).toBe(fallback);
+    expect(l.lineType).toBeNull();
   });
 });
 

@@ -70,6 +70,24 @@ public sealed partial class MercatorPersonalData : ISparkPersonalDataContributor
             .ToList();
 }
 
+/// <summary>
+/// The account's settings in "Download my data" (docs/mercator_shortcuts_PRD.md D24): the LINK default, the keyboard
+/// preset and the changes over it, or the defaults when the user never saved any.
+/// </summary>
+public sealed partial class MercatorSettingsPersonalData : ISparkPersonalDataContributor
+{
+    [Inject] private readonly IDocumentStore store;
+
+    public string Name => "settings";
+
+    public async Task<object?> GetPersonalDataAsync(ISparkAccount account, CancellationToken cancellationToken)
+    {
+        using var session = store.OpenAsyncSession();
+        var settings = await session.LoadAsync<MercatorUserSettings>(MercatorUserSettings.IdOf(account.Id), cancellationToken);
+        return MercatorUserSettingsService.Shape(settings);
+    }
+}
+
 /// <summary>The account's "didn't open right" reports in "Download my data" (§5.28): what each is, not the file.</summary>
 public sealed partial class MercatorReportsPersonalData : ISparkPersonalDataContributor
 {

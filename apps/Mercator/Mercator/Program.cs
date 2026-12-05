@@ -64,6 +64,7 @@ builder.Services.AddScoped<MercatorUserSettingsService>();
 builder.Services.AddScoped<ISparkAccountDeletionHandler, MercatorAccountDeletionHandler>();
 builder.Services.AddScoped<ISparkPersonalDataContributor, MercatorPersonalData>();
 builder.Services.AddScoped<ISparkPersonalDataContributor, MercatorReportsPersonalData>();
+builder.Services.AddScoped<ISparkPersonalDataContributor, MercatorSettingsPersonalData>();
 builder.Services.AddSingleton<DrawingChannels>();
 // D35, §5.44: named snapshots with restore, from the shared editor-hosting library; the drawing is Mercator's side of it.
 // The endpoints sit under the drawings' route; taking and restoring a snapshot copies a drawing's content, so every
