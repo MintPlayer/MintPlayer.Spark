@@ -37,6 +37,10 @@ public static class SparkInMemoryExtensions
     [global::MintPlayer.Spark.Abstractions.Storage.SparkStoreProvider(global::MintPlayer.Spark.Abstractions.Storage.SparkStoreProviders.InMemory, global::MintPlayer.Spark.Abstractions.Storage.SparkStoreCapabilities.ChangeNotifications | global::MintPlayer.Spark.Abstractions.Storage.SparkStoreCapabilities.Subscriptions | global::MintPlayer.Spark.Abstractions.Storage.SparkStoreCapabilities.Revisions)]
     public static ISparkBuilder UseInMemory(this ISparkBuilder builder, Action<InMemoryOptions>? configure = null)
     {
+        // A host that boots the application to test it chose another store (#756 A7).
+        if (!global::MintPlayer.Spark.Abstractions.Builder.SparkStoreOverride.Claims())
+            return builder;
+
         var options = new InMemoryOptions();
         configure?.Invoke(options);
 

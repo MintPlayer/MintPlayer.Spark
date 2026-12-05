@@ -308,6 +308,12 @@ public class SparkEndpointFactory<TContext> : IAsyncDisposable
         await WaitForConsistencyAsync(timeout, cancellationToken);
     }
 
+    /// <summary>
+    /// Seeds the host's store from JSON fixture files in RavenDB's query-result format, then waits until every query
+    /// sees them (#756 A7). The same files seed every store: see <see cref="SparkJsonFixtures"/>.
+    /// </summary>
+    public Task SeedFromJsonAsync(params string[] filePaths) => SparkJsonFixtures.ImportAsync(_host.Services, Database, filePaths);
+
     /// <summary>Returns once what the host wrote is visible to every query: RavenDB's indexes are up to date.</summary>
     public Task WaitForConsistencyAsync(TimeSpan? timeout = null, CancellationToken cancellationToken = default)
         => Database.WaitForConsistencyAsync(_host.Services, timeout, cancellationToken);

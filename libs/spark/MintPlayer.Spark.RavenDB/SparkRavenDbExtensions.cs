@@ -22,6 +22,10 @@ public static class SparkRavenDbExtensions
     [global::MintPlayer.Spark.Abstractions.Storage.SparkStoreProvider(global::MintPlayer.Spark.Abstractions.Storage.SparkStoreProviders.RavenDb, global::MintPlayer.Spark.Abstractions.Storage.SparkStoreCapabilities.Subscriptions | global::MintPlayer.Spark.Abstractions.Storage.SparkStoreCapabilities.Revisions | global::MintPlayer.Spark.Abstractions.Storage.SparkStoreCapabilities.FullTextSearch | global::MintPlayer.Spark.Abstractions.Storage.SparkStoreCapabilities.Attachments | global::MintPlayer.Spark.Abstractions.Storage.SparkStoreCapabilities.Expiration | global::MintPlayer.Spark.Abstractions.Storage.SparkStoreCapabilities.ChangeNotifications | global::MintPlayer.Spark.Abstractions.Storage.SparkStoreCapabilities.Indexes)]
     public static ISparkBuilder UseRavenDb(this ISparkBuilder builder, Action<RavenDbOptions>? configure = null)
     {
+        // A host that boots the application to test it chose another store (#756 A7).
+        if (!global::MintPlayer.Spark.Abstractions.Builder.SparkStoreOverride.Claims())
+            return builder;
+
         var options = new RavenDbOptions();
         builder.Configuration?.GetSection(RavenDbOptions.SectionName).Bind(options);
         configure?.Invoke(options);

@@ -13,13 +13,14 @@ namespace SparkId.Tests;
 /// See <see cref="RouteTableSnapshot"/> for what a line records; set <c>SPARK_UPDATE_ROUTE_SNAPSHOT=1</c>
 /// to accept an intended change, then review the fixture diff like code.
 /// </remarks>
-public class RouteTableSnapshotTests : RavenSparkTestDriver
+public class RouteTableSnapshotTests : SparkTestDriver
 {
+    /// <remarks>On whichever store <c>SPARK_TEST_DATABASE</c> names (#756 A7): the route table is the same on every one.</remarks>
     [Fact]
     public Task Route_table_matches_the_committed_snapshot()
         => SparkAppRouteHost<global::SparkId.SparkIdContext>.AssertSnapshotAsync(
             "SparkId/SparkId",
-            Store,
+            Database,
             new Dictionary<string, string?>
             {
                 ["SparkIdentityProvider:Issuer"] = "http://localhost",

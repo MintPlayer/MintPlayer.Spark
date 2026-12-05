@@ -15,7 +15,7 @@ public class RouteTableSnapshotTests : RavenSparkTestDriver
     public Task Route_table_matches_the_committed_snapshot()
         => SparkAppRouteHost<global::SeoTester.SeoContext>.AssertSnapshotAsync(
             "SeoTester/SeoTester",
-            Store,
+            Store.AsSparkTestDatabase(),
             new Dictionary<string, string?>
             {
                 ["Spark:Auth:PublicBaseUrl"] = "http://localhost",

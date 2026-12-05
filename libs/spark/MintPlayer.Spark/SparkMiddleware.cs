@@ -211,7 +211,10 @@ public static class SparkExtensions
         services.AddSingleton<Microsoft.AspNetCore.Authorization.IAuthorizationHandler, Services.SparkAuthorizeHandler>();
 
         // The store provider (#551 D17/D18) registers the store, its sessions and the storage seam: UseRavenDb() in
-        // MintPlayer.Spark.RavenDB, or another provider, from configure() below.
+        // MintPlayer.Spark.RavenDB, or another provider, from configure() below. A host that boots this application to
+        // test it may choose the store instead (#756 A7): it is registered here, and the application's own Use…() call
+        // then registers nothing.
+        SparkStoreOverride.Apply(builder);
 
         // Let modules register their services
         configure(builder);

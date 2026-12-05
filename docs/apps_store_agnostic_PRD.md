@@ -6,8 +6,8 @@ paths". Builds on the relational providers ([#536](https://github.com/MintPlayer
 [`typed_ids_PRD.md`](typed_ids_PRD.md)). The spikes, milestones and log are in
 [`apps_store_agnostic_plan.md`](apps_store_agnostic_plan.md).
 
-Status (2026-12-05): **spikes under way; the framework gaps G1, G2 and G3 are closed in `libs/` (spikes A1–A3, §9);
-no app is ported yet.** Next are spikes A7, A8 and A10 (plan §1). Grilling round 1 (owner, 2026-12-05, plan §3) decided O1
+Status (2026-12-05): **spikes under way; the framework gaps G1, G2, G3 and G7 are closed in `libs/` (spikes A1–A3 and
+A7, §9); no app is ported yet.** Next are spikes A8 and A10 (plan §1). Grilling round 1 (owner, 2026-12-05, plan §3) decided O1
 and O4 and refined D8. Replication moved to its own issue, [#766](https://github.com/MintPlayer/MintPlayer.Spark/issues/766),
 which is merged (PR #768). Round 2, after #766, decided O2 (one pull request), O3 (D10, D11), O6 (D12) and O7 (D6). O5
 and O8 wait for spikes A4 and A5. The findings come from four
@@ -131,7 +131,8 @@ Ranked by how many apps each blocks. Each one is fixed in the framework, never w
   libraries keep RavenDB-only work behind `[Inject] IDocumentStore?` and skip it when `ProviderName != RavenDb`
   (`libs/authorization/…/Migrations/M_202611251200_UserLookupReservations.cs:28-34`). The apps' 19 JavaScript data
   migrations, `BulkOperation` and `ForgeQualifiedIdVerifier` either take that seam or are retired.
-- **G7. The app test harness.** The pieces that are still RavenDB-only:
+- **G7. The app test harness** (closed by A7, §9, except the E2E host, which M2b's app uses). The pieces that were still
+  RavenDB-only:
   - `SparkAppRouteHost.AssertSnapshotAsync` takes an `IDocumentStore` (`tests/Shared/SparkAppRouteHost.cs:38,47`). It
     alone keeps DemoApp's, SparkId's and QnA's route-snapshot tests on RavenDB.
   - JSON fixture seeding, `RqlRecorder` and `DeployIndexesAsync`/`WaitForIndexesAsync` in the testing packages.
@@ -241,8 +242,10 @@ Ranked by how many apps each blocks. Each one is fixed in the framework, never w
 
 ## 4. Per app: what changes
 
-- **SparkId:** `Program.cs`'s registration only; its tests move to the neutral harness (G7).
-- **DemoApp:** the route-snapshot test moves to the neutral host (G7); its `Testing.RavenDB` reference goes.
+- **SparkId:** `Program.cs`'s registration only; its tests move to the neutral harness (G7). The route test moved in
+  A7 (§9).
+- **DemoApp:** the route-snapshot test moves to the neutral host (G7). Done in A7 (§9). Its `Testing.RavenDB` reference
+  stays: the test runs on whichever database `SPARK_TEST_DATABASE` picks, and CI picks RavenDB.
 - **QnA:**
   - `WaitForNonStaleResults` → `Query<T>(TimeSpan)`;
   - `RavenTimeoutException` → the neutral consistency result;
@@ -502,3 +505,61 @@ They are in [`apps_store_agnostic_plan.md`](apps_store_agnostic_plan.md).
     `await foreach (var row in session.StreamStartingWithAsync<T>(prefix))`.
   - `StreamAsync<object>(startsWith: prefix)` becomes `StreamStartingWithAsync<object>(prefix)`.
   - `session.Delete(id)` becomes `session.Delete(row.Document.GetType(), row.Id)`.
+
+### A7. The neutral app test harness (G7), 2026-12-05: closed, except the E2E host (M2b)
+
+- **The problem:** a route snapshot boots the app's own `Program` (`WebApplicationFactory`), and `Program` names its
+  store in one line, `spark.UseRavenDb()`. A test that picks the database has to replace that line without editing the
+  app. `ConfigureTestServices` runs after `Program`'s registrations, too late to stop a provider from registering
+  hosted services and seams. Only configuration set through `UseSetting` is visible that early.
+- **The shapes compared:**
+  1. **Chosen: `SparkStoreOverride`** (`MintPlayer.Spark.Abstractions/Builder`). The test opens a scope with the test
+     database's own `UseProvider`. `AddSpark` registers that store before the app's configuration runs. Each provider's
+     `Use…()` (`UseRavenDb`, `UseInMemory`, and `UseRelational` under `UseSqlServer`/`UsePostgreSql`) asks
+     `SparkStoreOverride.Claims()` first and registers nothing when the host chose. The choice lives in an
+     `AsyncLocal`. It flows into the thread `WebApplicationFactory` runs `Program` on and ends with the scope.
+  2. A configuration key (`Spark:Store`) read by every `Use…()`. A RavenDB app would then have to reference the
+     PostgreSQL package to switch to it, and every provider would have to know the others. The override carries a
+     delegate from the test database instead, so no provider references another.
+  3. Remove the app's store services in `ConfigureTestServices`. Each provider registers a dozen services, hosted
+     services and seams among them, so the list would drift with every provider change.
+  4. Each app reads its store from configuration. That changes every `Program.cs` and the one-line rule of §1.
+- **A guard against a silent pass:** `SparkAppRouteHost` refuses a boot with more than one `ISparkStore`. A RavenDB app
+  whose own line still registered would otherwise reach the local :8080 server and pass on any database.
+  `Two_store_lines_register_two_stores_and_under_an_override_one` pins that the count sees it.
+- **The route host:** `SparkAppRouteHost` takes an `ISparkTestDatabase` instead of an `IDocumentStore`. It boots inside
+  the override and calls the database's `ConfigureServices`. Results:
+  - DemoApp's and SparkId's route tests derive from `SparkTestDriver`. Their test projects reference the RavenDB and
+    PostgreSQL testing packages and opt into InMemory. CI's `SPARK_TEST_DATABASE=RavenDB` keeps them on RavenDB until
+    M9 adds the apps' `SparkDatabase=Any` classes to the PostgreSQL job.
+  - QnA, HR, Fleet, Mercator and SeoTester pass `Store.AsSparkTestDatabase()` until their milestones. HR and Fleet stay
+    there (D10).
+- **JSON fixtures:** `SparkJsonFixtures.ImportAsync` (`MintPlayer.Spark.Testing`), with
+  `SparkEndpointFactory.SeedFromJsonAsync`, reads the same RavenDB query-result files as `JsonFixtureImporter`:
+  - each entry becomes the stored type whose collection `@collection` names, among `ISparkStoredTypes`;
+  - the type is read with the stores' document conventions (`SparkDocumentJson`) and stored under `@id` in one save,
+    then the test database's wait runs;
+  - an unknown collection, or one that two types share, is an error, and nothing is stored;
+  - a field the type does not declare is dropped. RavenDB's untyped importer keeps it and stays for the RavenDB-only
+    tests.
+- **The wait for indexes** was already neutral: `ISparkTestDatabase.WaitForConsistencyAsync`. `RqlRecorder` records RQL,
+  so it stays RavenDB-only.
+- **Found:** PostgreSQL keeps a `DateTimeOffset`'s instant and reads it back at offset 0 (`timestamptz`, relational D5;
+  documented at `SparkPostgreSqlExtensions.cs:198-203`). RavenDB, InMemory and SQL Server keep the offset. A port that
+  shows a stored offset back to its user has to store the offset itself. The porting guide (M1) lists it.
+- **What moved:**
+  - The plan's proof named "one HR test class" for JSON seeding. D10 keeps HR's tests on RavenDB, so the proof is a
+    framework class on all four stores instead.
+  - The E2E host's `SparkAppDescriptor.Store` gets its second PostgreSQL app with M2b's Replication demo (D11), the
+    first app ported for it.
+- **Evidence** (run locally, one class at a time):
+  - `SparkStoreOverrideTests` (4 tests). Red first: the two override tests failed while the providers did not ask
+    `Claims()` (`Registers<IDocumentStore>` was true). Green after.
+  - `SparkJsonFixturesTests` on RavenDB, InMemory, SQL Server (LocalDB) and PostgreSQL (embedded 18):
+    - typed load, enum by name, the instant as written and the offset per store above;
+    - a query by the seeded enum;
+    - an unknown collection throws and stores nothing.
+  - `RouteTableSnapshotTests` with `SPARK_TEST_DATABASE` set to `RavenDB`, `InMemory` and `PostgreSql`: DemoApp's and
+    SparkId's route tables match their committed snapshots on all three, with the one-store guard. QnA's passes on its
+    wrapped RavenDB store.
+  - HR.Tests, Fleet.Tests, Mercator.Tests and SeoTester.Tests build.
