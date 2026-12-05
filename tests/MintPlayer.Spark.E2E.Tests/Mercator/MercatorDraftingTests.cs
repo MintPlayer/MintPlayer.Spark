@@ -365,6 +365,104 @@ public class MercatorDraftingTests : MercatorBrowserTest
         (await LitPixelsAsync(page, middle)).Should().Be(0, "the middle line stays erased");
     }
 
+    /// <summary>
+    /// A freehand drag with the mouse (lasso PRD M3): down at the first point, a few moves to each next one, and up when
+    /// <paramref name="release"/>. The points are in the drawing; the first move decides window or crossing (D6).
+    /// </summary>
+    private static async Task DragPathAsync(IPage page, Func<double, double, (double X, double Y)> screen, (double X, double Y)[] path, bool release = true)
+    {
+        var (x0, y0) = screen(path[0].X, path[0].Y);
+        await page.Mouse.MoveAsync((float)x0, (float)y0);
+        await page.Mouse.DownAsync();
+        foreach (var (x, y) in path.Skip(1))
+        {
+            var (sx, sy) = screen(x, y);
+            await page.Mouse.MoveAsync((float)sx, (float)sy, new() { Steps = 4 });
+        }
+        if (release) await page.Mouse.UpAsync();
+    }
+
+    [Fact]
+    public async Task A_lasso_selects_by_window_or_crossing_adds_with_shift_cancels_with_escape_and_a_click_picks()
+    {
+        var (page, _, screen) = await OpenLineDrawingAsync("lasso");
+        var selected = page.Locator("[data-viewer-selected]");
+        var outline = page.Locator("[data-viewer-select-lasso]");
+        await Pw.Expect(page.Locator("[data-viewer-canvas]")).ToHaveAttributeAsync("data-viewer-snaps", "ready", new() { Timeout = Timeout });
+        // Lasso is armed in the Navigate window (M1).
+        await page.Locator("[data-tool-window='navigate'] [data-tool='lasso']").ClickAsync();
+
+        // Left to right is a window (D6): this concave loop holds the middle line (y = 168010 to 168015) wholly, and its spike
+        // crosses the top line without holding it, so only the middle line is taken. The bottom line is outside.
+        (double, double)[] concave =
+        [
+            (151999.7, 168008.5), (152011, 168008.5), (152011, 168017), (152006, 168017),
+            (152006, 168023), (152004, 168023), (152004, 168017), (151999.7, 168017),
+        ];
+        await DragPathAsync(page, screen, concave, release: false);
+        await Pw.Expect(outline).ToHaveCountAsync(1);
+        await Pw.Expect(outline).Not.ToHaveClassAsync(new Regex("crossing"));
+        await page.Mouse.UpAsync();
+        await Pw.Expect(outline).ToHaveCountAsync(0);
+        await Pw.Expect(selected).ToHaveCountAsync(1);
+
+        // Escape cancels a lasso in progress (D17): the selection stays as it was.
+        await DragPathAsync(page, screen, [(152009, 168021.5), (152002, 168021.5), (152002, 168009)], release: false);
+        await Pw.Expect(outline).ToHaveCountAsync(1);
+        await page.Keyboard.PressAsync("Escape");
+        await Pw.Expect(outline).ToHaveCountAsync(0);
+        await page.Mouse.UpAsync();
+        await Pw.Expect(selected).ToHaveCountAsync(1);
+
+        // Right to left is a crossing (D6), drawn green: the same shape takes what it touches, the middle line and the top one.
+        (double X, double Y)[] leftward = [(152009, 168021.5), (152002, 168021.5), (152002, 168009), (152009, 168009)];
+        await DragPathAsync(page, screen, leftward, release: false);
+        await Pw.Expect(outline).ToHaveClassAsync(new Regex("crossing"));
+        await page.Mouse.UpAsync();
+        await Pw.Expect(selected).ToHaveCountAsync(2);
+
+        // Shift adds (§5.53): a window lasso round the bottom line joins the two.
+        (double X, double Y)[] bottom = [(151999.7, 167999), (152010.5, 167999), (152010.5, 168006), (151999.7, 168006)];
+        await page.Keyboard.DownAsync("Shift");
+        await DragPathAsync(page, screen, bottom);
+        await page.Keyboard.UpAsync("Shift");
+        await Pw.Expect(selected).ToHaveCountAsync(3);
+
+        // A click on nothing lets go (D17), and a click on a line picks it as Select's does (D3).
+        var (nx, ny) = screen(152004, 168017);
+        await page.Mouse.ClickAsync((float)nx, (float)ny);
+        await Pw.Expect(selected).ToHaveCountAsync(0);
+        var (mx, my) = screen(152004, 168012);
+        await page.Mouse.ClickAsync((float)mx, (float)my + 2);
+        await Pw.Expect(selected).ToHaveCountAsync(1);
+    }
+
+    [Fact]
+    public async Task Erase_with_nothing_selected_takes_a_lasso_at_its_prompt_and_Enter_erases_what_it_held()
+    {
+        var (page, _, screen) = await OpenLineDrawingAsync("lasso-erase");
+        var key = (await page.Locator("[data-drawing]").GetAttributeAsync("data-drawing"))!;
+        var save = page.Locator("[data-viewer-save]");
+        var selected = page.Locator("[data-viewer-selected]");
+        var top = Around(screen, 152004, 168022);
+        var bottom = Around(screen, 152009, 168004.5);
+        var entities = EntitiesOf(await IndexAsync(page, key));
+        await Pw.Expect(page.Locator("[data-viewer-canvas]")).ToHaveAttributeAsync("data-viewer-snaps", "ready", new() { Timeout = Timeout });
+        await page.Locator("[data-tool-window='navigate'] [data-tool='lasso']").ClickAsync();
+
+        await CommandAsync(page, "E");
+        await Pw.Expect(page.Locator("[data-viewer-command-prompt]")).ToContainTextAsync("Select objects");
+        // The prompt follows the remembered tool (D7): a lasso round the bottom line, left to right.
+        await DragPathAsync(page, screen, [(151999.7, 167999), (152010.5, 167999), (152010.5, 168006), (151999.7, 168006)]);
+        await Pw.Expect(selected).ToHaveCountAsync(1);
+        await CommandAsync(page, "");
+        await Pw.Expect(selected).ToHaveCountAsync(0);
+        await WaitForPixelsAsync(page, bottom, lit => lit == 0, "the lassoed line is erased");
+        (await LitPixelsAsync(page, top)).Should().BeGreaterThan(0, "the top line was not in the lasso");
+        await Pw.Expect(save).ToHaveAttributeAsync("data-viewer-save", "saved", new() { Timeout = Timeout });
+        EntitiesOf(await IndexAsync(page, key)).Should().Be(entities - 1);
+    }
+
     [Fact]
     public async Task A_lines_style_is_set_in_its_dialog_then_copied_and_pasted_with_double_clicks()
     {

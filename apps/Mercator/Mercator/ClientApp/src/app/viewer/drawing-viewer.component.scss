@@ -180,7 +180,8 @@ canvas.loupe {
   }
 
   /* A selection window: blue and solid left to right, green and dashed as a crossing, as AutoCAD draws them. */
-  .select-window {
+  .select-window,
+  .select-lasso {
     fill: rgb(13 110 253 / 0.15);
     stroke: #6ea8fe;
     stroke-width: 1;

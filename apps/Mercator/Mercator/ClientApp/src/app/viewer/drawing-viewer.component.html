@@ -67,6 +67,10 @@
         data-viewer-select-window
       />
     }
+    @if (o.lasso; as l) {
+      <!-- A mouse's lasso (lasso PRD D18): the polygon, closed while it is drawn. -->
+      <polygon class="select-lasso" [class.crossing]="l.crossing" [attr.points]="l.points" data-viewer-select-lasso />
+    }
     <!-- The tracking, polar and ortho lines, and the points tracking holds (§5.39). -->
     @for (g of o.guides; track $index) {
       <polyline class="guide" [attr.points]="g" data-viewer-guide />

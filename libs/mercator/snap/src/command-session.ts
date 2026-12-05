@@ -467,6 +467,19 @@ export class CommandSession {
     return true;
   }
 
+  /**
+   * A freehand loop at a select prompt (docs/mercator_lasso_select_PRD.md, D7, D20): as `drag`, by window or crossing,
+   * its entities go in, toggle or go out by `mode`. A `single` prompt ignores it, as it ignores a window. False at any
+   * other prompt.
+   */
+  lasso(loop: readonly Vec2[], crossing: boolean, context: MeasureContext, mode: Exclude<SelectionMode, 'replace'> = 'add'): boolean {
+    if (this.request?.kind !== 'select') return false;
+    if (this.request.single === true) return true;
+    this.host.selection.lasso(loop, crossing, context, mode);
+    this.host.changed();
+    return true;
+  }
+
   /** Enter, or a right click: the prompt's default, or the end of a prompt that allows it. True when it did. */
   enter(): boolean {
     const request = this.request;
