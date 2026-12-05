@@ -224,6 +224,10 @@ session scratchpad. Their conclusions are copied into this file, because the scr
   - Menus and help show the live gesture.
   - **History:** the first answer in the grilling was "follow the preset, not user-editable". The owner then asked for
     customizable gestures "if you can think of a good implementation". D28 is that implementation.
+  - **Superseded the same day for the defaults:** §5.54's Ctrl+Shift+double click and Ctrl+double click were improvised
+    (owner: "ctrl click double-click => pythagoras default is fine - i just made that up here and now"). So Pythagoras'
+    two gestures are the default in **both** presets (§4.4). AutoCAD has no style gesture of its own; its way is the
+    MATCHPROP command (`MA`), which Mercator has.
 
 ### Claude's (from the evidence; the owner may override)
 
@@ -381,14 +385,18 @@ Each is a page command in `VIEWER_COMMANDS`, handled in `runCommand`'s switch, s
 
 ### 4.4 Gestures per preset (D12a, D28)
 
-These are the defaults. A user can rebind each one, or add another (D28).
+These are the defaults, in the base layer, so both presets have them (D12a). A user can rebind each one, or add another
+(D28).
 
-| Gesture | AutoCAD preset | Pythagoras preset |
-|---|---|---|
-| Ctrl+Shift+double click on a shape | `copyStyle`: to the style clipboard | `takeCurrentProperties` |
-| Ctrl+double click on a shape | `pasteStyle`: from the style clipboard | — |
-| Shift+double click on a shape | — | `applyCurrentProperties` |
-| Double click on nothing | `zoomExtents` | `zoomExtents` |
+| Gesture | Both presets |
+|---|---|
+| Ctrl+Shift+double click on a shape | `takeCurrentProperties` |
+| Shift+double click on a shape | `applyCurrentProperties` |
+| Ctrl+double click on a shape | — (today's Paste style gesture goes; Ctrl's two clicks toggle the shape twice) |
+| Double click on nothing | `zoomExtents` |
+
+The style clipboard stays, reached through the shape menu and the keys: Pythagoras' Ctrl+Shift+C and Ctrl+Shift+V
+(§4.5).
 
 - **Shift+double click zooms to extents today** only because the listener checks Ctrl alone. With D28 an unbound
   gesture does nothing, except a plain double click, which falls back to `zoomExtents`.
@@ -404,12 +412,12 @@ These are the defaults. A user can rebind each one, or add another (D28).
 
 | Command | Base (today's, AutoCAD-style) | AutoCAD preset | Pythagoras preset |
 |---|---|---|---|
-| palette | Mod+K | | **Mod+Shift+P** (Ctrl+K is Kleur) |
+| palette | Mod+K | | **Mod+Shift+P** (Ctrl+K is Kleur; owner: good) |
 | toggleProperties | Mod+1 | | |
-| styleDialog | — | | **Mod+K** (Kleur) |
+| styleDialog | — | | **Mod+K** (Kleur; owner: good) |
 | selectAll | Mod+A | | |
 | undo | Mod+Z | | |
-| redo | Mod+Y, Mod+Shift+Z | | + **Mod+E** (S4: which is live) |
+| redo | Mod+Y, Mod+Shift+Z | | + **Mod+E** (Pythagoras' menu says Ctrl+E, its undo history Ctrl+Y: both work) |
 | toggleGroups | Mod+Shift+A | + **Mod+H** (PICKSTYLE) | |
 | erase | Delete | | |
 | clipboardCopy, Cut, Paste | Mod+C, Mod+X, Mod+V | | |
@@ -503,8 +511,12 @@ check Pythagoras' defaults.
 
 - **S1 — Which keys reach the page?** A dev-only lab page, `lab/keys` (dev-only by `mercator_PRD.md` D31), logs every
   keydown with `key`, `code` and the modifiers, and whether `preventDefault` stopped the browser's action.
-  - **Browsers:** Chrome, Edge and Firefox on Windows. On macOS, Safari and Chrome, if a Mac is available. Otherwise
-    the macOS list ships from the sources and is marked unverified.
+  - **Browsers:** Chrome, Edge and Firefox on Windows.
+  - **macOS:** the owner has no Mac (2026-12-05). The macOS list, D7's ⌘⇧ keys included, ships from Apple's and the
+    browsers' documentation. The engine marks it unverified, and so does the settings page on a Mac.
+  - **Sources first:** Chromium's reserved commands (`IsReservedCommandOrKey`), Firefox's reserved keys, and Apple's
+    list of macOS shortcuts. The lab page is for the owner to confirm the Windows rows by hand. Playwright cannot do it:
+    its key events go straight to the page and skip the browser's own shortcuts.
   - **The keys:** every Mod, Mod+Shift and Alt letter and digit, F1–F12, and the D7 ⌘⇧ keys.
   - **Output:** D19's reserved lists in the engine.
 - **S2 — The shape clipboard.**
@@ -516,12 +528,17 @@ check Pythagoras' defaults.
   - **On the S1 page:** Windows Belgian AZERTY, US QWERTY, and a Mac Belgian layout if available.
   - **Check:** D14's rules for letters, digits, punctuation and AltGr, `navigator.keyboard.getLayoutMap()` for labels
     (Chromium only, so the recorder keeps the event's `key` as the fallback), and the numeric keypad.
-- **S4 — The owner checks Pythagoras.**
-  - redo (Ctrl+E or Ctrl+Y);
-  - the Venster menu's view keys;
-  - what Dupliceer does (does it offset?) and what Ctrl+V does there (offset or exact);
-  - whether Mod+K for the Style dialog and the palette's move to Mod+Shift+P are right;
-  - a review of §4.5's whole Pythagoras column.
+- **S4 — Pythagoras' open points. Closed 2026-12-05.**
+  - **Mod+K for the Style dialog, and the palette on Mod+Shift+P:** the owner agrees.
+  - **The gestures:** Pythagoras' defaults, in both presets (D12a).
+  - **Redo:** the menu says Ctrl+E and the undo history Ctrl+Y. The preset binds both, so which one is live does not
+    matter. Checking it would mean pressing keys in the owner's open drawings.
+  - **Ctrl+V:** the help topic "Kopieer en Plak" (`Manuals/copy_and_pastethe_copy_and_paste_operations_(in_th.htm`)
+    says "the system knows where to place the rectangle because the coordinates remain the same in both drawings". So it
+    pastes at the same coordinates, in the user coordinate system, which agrees with D10. The topic mentions no offset.
+  - **"Plak speciaal"** (`paste_spetial.htm`) scales, mirrors or fits a sketch on point numbers. It is out of scope.
+  - **Dupliceer** has no help topic. Mercator's `duplicate` is defined by §4.3.
+  - **The Venster menu:** the string scan found only Ctrl+I (Weergaveopties), which Mercator has no equivalent for.
 - **S5 — The settings page on a client object.**
   - **The form:** can `spark-po-form` show about 150 AsDetail rows with a custom key-recording renderer, filter them,
     and stay responsive? Measure with the real command list.
@@ -578,3 +595,6 @@ TDD: a red test first for every behaviour. By the owner's Mercator rule
   - Grilled with the owner: D1–D12a.
   - This file written. Branch `feat/761-mercator-shortcuts`.
   - The owner then asked for customizable gestures, "if you can think of a good implementation": D28.
+  - The owner agreed to Mod+K for the Style dialog. They chose Pythagoras' gestures as the default for both presets,
+    because §5.54's were improvised. They have no Mac, so the macOS list is from documentation. S4 closed from the
+    Pythagoras help.
