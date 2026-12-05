@@ -1091,6 +1091,61 @@
       "fr": "Aucun objet trouvé.",
       "nl": "Geen objecten gevonden."
     },
+    "messageClipCopied": {
+      "en": "{0} shapes copied.",
+      "fr": "{0} formes copiées.",
+      "nl": "{0} vormen gekopieerd."
+    },
+    "messageClipCopiedSome": {
+      "en": "{0} of {1} shapes copied, left out: {2}.",
+      "fr": "{0} formes sur {1} copiées, omises : {2}.",
+      "nl": "{0} van {1} vormen gekopieerd, overgeslagen: {2}."
+    },
+    "messageClipCrs": {
+      "en": "The shapes were copied in {0}; this drawing is in {1}. Nothing was pasted.",
+      "fr": "Les formes ont été copiées en {0} ; ce dessin est en {1}. Rien n'a été collé.",
+      "nl": "De vormen zijn gekopieerd in {0}; deze tekening is in {1}. Er is niets geplakt."
+    },
+    "messageClipCrsUnknown": {
+      "en": "The shapes or this drawing have no coordinate system: pasted at the same coordinates.",
+      "fr": "Les formes ou ce dessin n'ont pas de système de coordonnées : collées aux mêmes coordonnées.",
+      "nl": "De vormen of deze tekening hebben geen coördinatenstelsel: op dezelfde coördinaten geplakt."
+    },
+    "messageClipCut": {
+      "en": "{0} shapes cut.",
+      "fr": "{0} formes coupées.",
+      "nl": "{0} vormen geknipt."
+    },
+    "messageClipEmpty": {
+      "en": "Nothing to paste: copy shapes first.",
+      "fr": "Rien à coller : copiez d'abord des formes.",
+      "nl": "Niets om te plakken: kopieer eerst vormen."
+    },
+    "messageClipNothing": {
+      "en": "No shapes could be copied.",
+      "fr": "Aucune forme n'a pu être copiée.",
+      "nl": "Er konden geen vormen gekopieerd worden."
+    },
+    "messageClipOther": {
+      "en": "The clipboard holds something else.",
+      "fr": "Le presse-papiers contient autre chose.",
+      "nl": "Het klembord bevat iets anders."
+    },
+    "messageClipPasted": {
+      "en": "{0} shapes pasted.",
+      "fr": "{0} formes collées.",
+      "nl": "{0} vormen geplakt."
+    },
+    "messageClipPastedSome": {
+      "en": "{0} of {1} shapes pasted, left out: {2}.",
+      "fr": "{0} formes sur {1} collées, omises : {2}.",
+      "nl": "{0} van {1} vormen geplakt, overgeslagen: {2}."
+    },
+    "messageClipSelectAll": {
+      "en": "Select All copies only what is drawn.",
+      "fr": "Tout sélectionner ne copie que ce qui est dessiné.",
+      "nl": "Alles selecteren kopieert alleen wat getekend is."
+    },
     "messageRefused": {
       "en": "Not changed, no transform for:",
       "fr": "Inchangé, pas de transformation pour :",

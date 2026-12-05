@@ -1038,6 +1038,82 @@ public class MercatorDraftingTests : MercatorBrowserTest
     }
 
     /// <summary>The pixels of a clip of the page brighter than the canvas's background (#1e1e1e).</summary>
+    /// <summary>
+    /// The shape clipboard (#761 M5c, <c>docs/mercator_shortcuts_PRD.md</c> §4.6): copy, paste and cut, through the browser's
+    /// own Ctrl+C, Ctrl+V and Ctrl+X, which raise the events the page listens to. TODO(M3): the key dispatcher binds the same
+    /// commands to rebindable keys and the palette; add a test of a rebound key there.
+    /// </summary>
+    private static async Task SelectMiddleLineAsync(IPage page, Func<double, double, (double X, double Y)> screen)
+    {
+        await Pw.Expect(page.Locator("[data-viewer-canvas]")).ToHaveAttributeAsync("data-viewer-snaps", "ready", new() { Timeout = Timeout });
+        var (mx, my) = screen(152004, 168012);
+        await page.Mouse.ClickAsync((float)mx, (float)my + 2);
+        await Pw.Expect(page.Locator("[data-viewer-selected]")).ToHaveCountAsync(1);
+    }
+
+    [Fact]
+    public async Task A_copied_line_is_pasted_offset_in_its_own_drawing_and_at_the_same_coordinates_in_another()
+    {
+        var (page, _, screen) = await OpenLineDrawingAsync("clipboard");
+        var key = (await page.Locator("[data-drawing]").GetAttributeAsync("data-drawing"))!;
+        var save = page.Locator("[data-viewer-save]");
+        var lines = page.Locator("[data-viewer-command-lines]");
+        var entities = EntitiesOf(await IndexAsync(page, key));
+
+        // Copy needs no lease and says how many shapes it took.
+        await SelectMiddleLineAsync(page, screen);
+        await page.Keyboard.PressAsync("Control+c");
+        await Pw.Expect(lines).ToContainTextAsync("1 shapes copied");
+
+        // Pasting into the drawing the shape came from moves it a step (D10): a new shape, which becomes the selection.
+        await page.Keyboard.PressAsync("Control+v");
+        await Pw.Expect(lines).ToContainTextAsync("1 shapes pasted");
+        await Pw.Expect(page.Locator("[data-viewer-selected]")).ToHaveCountAsync(1);
+        await Pw.Expect(save).ToHaveAttributeAsync("data-viewer-save", "saved", new() { Timeout = Timeout });
+        EntitiesOf(await IndexAsync(page, key)).Should().Be(entities + 1, "the paste is one saved command");
+
+        // One undo takes the paste back.
+        await page.Keyboard.PressAsync("Control+z");
+        await Pw.Expect(save).ToHaveAttributeAsync("data-viewer-save", "saved", new() { Timeout = Timeout });
+        EntitiesOf(await IndexAsync(page, key)).Should().Be(entities);
+
+        // Another drawing (the same file): the paste keeps the coordinates, and the clipboard survived the page change.
+        await page.GotoAsync("/query/my-drawings");
+        await RunActionAsync(page, "UploadDrawing");
+        await page.Locator(".spark-file-task input[type='file']").SetInputFilesAsync(LineFile());
+        await page.WaitForURLAsync(new Regex("/d/"), new() { Timeout = Timeout });
+        await WaitForViewerAsync(page);
+        await Pw.Expect(save).ToHaveAttributeAsync("data-viewer-save", "saved", new() { Timeout = Timeout });
+        var second = (await page.Locator("[data-drawing]").GetAttributeAsync("data-drawing"))!;
+        second.Should().NotBe(key);
+        var before = EntitiesOf(await IndexAsync(page, second));
+        await page.Locator("[data-viewer-canvas]").ClickAsync(new() { Position = new() { X = 5, Y = 5 } });
+        await page.Keyboard.PressAsync("Control+v");
+        await Pw.Expect(page.Locator("[data-viewer-command-lines]")).ToContainTextAsync("1 shapes pasted");
+        await Pw.Expect(save).ToHaveAttributeAsync("data-viewer-save", "saved", new() { Timeout = Timeout });
+        EntitiesOf(await IndexAsync(page, second)).Should().Be(before + 1);
+    }
+
+    [Fact]
+    public async Task A_cut_line_is_erased_in_one_command_and_comes_back_with_one_undo()
+    {
+        var (page, _, screen) = await OpenLineDrawingAsync("clipboard-cut");
+        var key = (await page.Locator("[data-drawing]").GetAttributeAsync("data-drawing"))!;
+        var save = page.Locator("[data-viewer-save]");
+        var entities = EntitiesOf(await IndexAsync(page, key));
+
+        await SelectMiddleLineAsync(page, screen);
+        await page.Keyboard.PressAsync("Control+x");
+        await Pw.Expect(page.Locator("[data-viewer-command-lines]")).ToContainTextAsync("1 shapes cut");
+        await Pw.Expect(page.Locator("[data-viewer-selected]")).ToHaveCountAsync(0);
+        await Pw.Expect(save).ToHaveAttributeAsync("data-viewer-save", "saved", new() { Timeout = Timeout });
+        EntitiesOf(await IndexAsync(page, key)).Should().Be(entities - 1);
+
+        await page.Keyboard.PressAsync("Control+z");
+        await Pw.Expect(save).ToHaveAttributeAsync("data-viewer-save", "saved", new() { Timeout = Timeout });
+        EntitiesOf(await IndexAsync(page, key)).Should().Be(entities, "one undo restores the cut shape");
+    }
+
     private static async Task<int> LitPixelsAsync(IPage page, Clip clip)
     {
         var png = await page.ScreenshotAsync(new() { Clip = clip });

@@ -238,4 +238,17 @@ describe('a save of loaded records (§5.37)', () => {
     s.saved(5);
     expect(s.unsaved).toBe(false);
   });
+
+  it('stops a save at `maxBytes` of records (D34), and sends a record larger than that alone', () => {
+    const s = saves();
+    for (let i = 0; i < 4; i++) s.placed(`${70 + i}`, { cell: '1F:40:0:0', entity: true, primitives: 1, box: [i, 0, i + 1, 1] });
+    s.note([0, 1, 2, 3].map((i) => put(`${70 + i}`)), 100);
+    const size = JSON.stringify(record(1)).length;
+    const first = s.take(head, 100, size * 2)!;
+    expect(first.ops.map((op) => (op.op === 'head' ? 'head' : op.handle))).toEqual(['70', '71']);
+    s.saved(4);
+    expect(s.take(head, 100, 1)!.ops.map((op) => (op.op === 'head' ? 'head' : op.handle))).toEqual(['72']);
+    s.saved(5);
+    expect(s.take(head)!.ops.map((op) => (op.op === 'head' ? 'head' : op.handle))).toEqual(['73']);
+  });
 });

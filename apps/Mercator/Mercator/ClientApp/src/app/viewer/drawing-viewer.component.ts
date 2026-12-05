@@ -123,6 +123,9 @@ import { CommandHelpComponent } from './command-help.component';
 import { CommandStripFlash } from './command-strip-flash';
 import { CommandLineComponent, typesItself, type CommandSuggestion } from './command-line.component';
 import { CommandPaletteComponent, type PaletteEntry } from './command-palette.component';
+import { pasteStep } from './shape-clipboard';
+import { ShapeClipboardService } from './shape-clipboard.service';
+import type { ClipboardPasteMode } from './view.protocol';
 import { HttpClient } from '@angular/common/http';
 import { firstValueFrom } from 'rxjs';
 import { AID_KINDS, AID_TOGGLES, LINK_TOGGLE, inputSettings, loadAids, saveAids, type AidToggle, type DraftingAids } from './drafting-aids';
@@ -584,6 +587,11 @@ export class DrawingViewerComponent {
   private copySeq = 0;
   private quickSeq = 0;
   private readonly quickSelects = new Map<number, (found: SelectedEntity[]) => void>();
+  private clipSeq = 0;
+  /** The shape clipboard (D29): what Paste can paste, and the browser's copy, cut and paste events. */
+  protected readonly clipboard = inject(ShapeClipboardService);
+  /** How many entities the last Select All took, to say a copy of them is of what is drawn (D34). */
+  private selectedAll = 0;
   private layerSeq = 0;
   private readonly layerAdds = new Map<number, (refused: 'empty' | 'invalid' | 'duplicate' | null) => void>();
   /** The running drafting command's id, or null. */
@@ -814,6 +822,14 @@ export class DrawingViewerComponent {
     const destroyRef = inject(DestroyRef);
     destroyRef.onDestroy(() => this.commandFlash.dispose());
     this.selection.changed = () => this.selectionChanged();
+    // The browser's own copy, cut and paste events (D29); a rebound key calls the methods below directly.
+    destroyRef.onDestroy(
+      this.clipboard.attach({
+        copy: (cut, id) => this.clipboardCopy(cut, id),
+        paste: () => this.clipboardPaste('offset'),
+        foreign: () => this.log(this.lang.t(keyOf('message', 'clipOther'))),
+      }),
+    );
     this.applyGroupSelection();
     // The shape menu's client custom actions (§5.55, D75), for this caller: asked again after a sign-in or sign-out.
     effect(() => {
@@ -973,6 +989,75 @@ export class DrawingViewerComponent {
       return;
     }
     this.send({ type: 'modify', owner: layout.owner, name, entities: [...entities], change });
+  }
+
+  /**
+   * The shape clipboard's copy or cut of the selection (D29, D30). Copy needs no lease; cut does. Returns how many shapes
+   * go, 0 with none. `id` is the copy's, from the browser's own event when it started one (its marker names it).
+   */
+  clipboardCopy(cut: boolean, id: string = crypto.randomUUID()): number {
+    const layout = (this.paper ?? this.model)?.layout;
+    const entities = this.selection.entities();
+    if (!layout || entities.length === 0) return 0;
+    if (cut && !this.editSession.editing) {
+      this.log(this.lang.t('app.editElsewhere'));
+      return 0;
+    }
+    // Select All takes what is drawn as vectors, not the whole drawing (D34).
+    if (this.selectedAll === entities.length && this.partlyDrawn()) this.log(this.lang.t(keyOf('message', 'clipSelectAll')));
+    this.send({ type: 'copyShapes', seq: ++this.clipSeq, id, name: cut ? 'cut' : 'copy', entities, cut });
+    return entities.length;
+  }
+
+  /** Whether the open layout has cells the view does not draw as vectors. */
+  private partlyDrawn(): boolean {
+    const view = this.paper ?? this.model;
+    return view !== undefined && view !== null && view.layout.cells.some((_, local) => !view.tiled.hasCell(local));
+  }
+
+  /**
+   * The shape clipboard's paste (D10, D30): at the source's own coordinates in `original` mode, or at a point; by default
+   * moved a step only when this drawing is the one the shapes came from, one step more each time.
+   */
+  clipboardPaste(mode: ClipboardPasteMode | 'offset' = 'offset'): void {
+    const layout = (this.paper ?? this.model)?.layout;
+    if (!layout) return;
+    if (!this.editSession.editing) {
+      this.log(this.lang.t('app.editElsewhere'));
+      return;
+    }
+    const info = this.clipboard.available();
+    if (info === null) {
+      this.log(this.lang.t(keyOf('message', 'clipEmpty')));
+      return;
+    }
+    // TODO(M3): `pasteOffset(pixelSize)` of libs/mercator/core replaces `pasteStep` when it lands there.
+    const offset = mode === 'offset' ? this.clipboard.nextOffset(this.key(), (this.renderer?.getView().pixel ?? 0) * devicePixelRatio) : ([0, 0] as [number, number]);
+    this.send({ type: 'pasteShapes', seq: ++this.clipSeq, owner: layout.owner, name: 'paste', mode, offset });
+  }
+
+  /** DUPLICATE: the selection copied and pasted in one command, a step aside, the clipboard left alone (D10). */
+  duplicateSelection(): void {
+    const layout = (this.paper ?? this.model)?.layout;
+    const entities = this.selection.entities();
+    if (!layout || entities.length === 0) return;
+    if (!this.editSession.editing) {
+      this.log(this.lang.t('app.editElsewhere'));
+      return;
+    }
+    const step = pasteStep((this.renderer?.getView().pixel ?? 0) * devicePixelRatio);
+    this.send({ type: 'duplicateShapes', seq: ++this.clipSeq, owner: layout.owner, name: 'duplicate', entities, offset: [step, step] });
+  }
+
+  /** The text of a clipboard message: its `{0}`, `{1}` filled in. */
+  private clipText(key: string, ...values: (string | number)[]): string {
+    return values.reduce<string>((text, value, i) => text.replace(`{${i}}`, String(value)), this.lang.t(keyOf('message', key)));
+  }
+
+  /** What a copy or a paste left out, as the strip names it (D32): "n of m shapes copied: Image 2, …". */
+  private clipSkipped(done: number, skipped: readonly { typeName: string; n: number }[], key: 'clipCopiedSome' | 'clipPastedSome'): void {
+    const left = skipped.reduce((sum, s) => sum + s.n, 0);
+    this.log(this.clipText(key, done, done + left, skipped.map((s) => `${s.typeName} ${s.n}`).join(', ')));
   }
 
   /**
@@ -2038,6 +2123,7 @@ export class DrawingViewerComponent {
   /** Select All (§5.45): everything drawn as vectors in the open layout; the command line says how many. */
   private selectAll(): number {
     const found = this.selection.all(this.measureContext());
+    this.selectedAll = this.selection.size;
     this.log(found > 0 ? `${found} ${this.lang.t(keyOf('message', 'quickSelectFound'))}` : this.lang.t(keyOf('message', 'quickSelectNone')));
     return found;
   }
@@ -2652,6 +2738,32 @@ export class DrawingViewerComponent {
       case 'groups':
         this.groups = message.groups;
         return;
+      case 'shapesCopied': {
+        if (message.count === 0) {
+          this.log(this.clipText('clipNothing'));
+          return;
+        }
+        this.clipboard.announce({ id: message.id, count: message.count, drawingKey: this.key() });
+        if (message.cut) this.selection.clear();
+        if (message.skipped.length > 0) this.clipSkipped(message.count, message.skipped, 'clipCopiedSome');
+        else this.log(this.clipText(message.cut ? 'clipCut' : 'clipCopied', message.count));
+        return;
+      }
+      case 'shapesPasted': {
+        if (message.refused === 'empty') {
+          this.log(this.clipText('clipEmpty'));
+          return;
+        }
+        if (message.refused === 'crs') {
+          this.log(this.clipText('clipCrs', message.sourceCrs, message.targetCrs));
+          return;
+        }
+        if (message.crsUnknown) this.log(this.clipText('clipCrsUnknown'));
+        if (message.handles.length > 0) this.selection.apply(message.handles, 'replace');
+        if (message.skipped.length > 0) this.clipSkipped(message.count, message.skipped, 'clipPastedSome');
+        else this.log(this.clipText('clipPasted', message.count));
+        return;
+      }
       case 'layerAdded': {
         const done = this.layerAdds.get(message.seq);
         this.layerAdds.delete(message.seq);
