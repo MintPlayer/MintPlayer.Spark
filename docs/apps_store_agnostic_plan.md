@@ -5,7 +5,7 @@ findings, design and open questions are in [`apps_store_agnostic_PRD.md`](apps_s
 
 ## 1. Status (2026-12-05)
 
-**Spikes under way: A1–A4 and A7–A10 done, the apps not yet ported.** The PRD records the inventory of every app (§2.1), the
+**Every spike done (A1–A5, A7–A10); M1 under way, the apps not yet ported.** The PRD records the inventory of every app (§2.1), the
 neutral replacement for each RavenDB construct (§2.2), eleven framework gaps (§2.3) and the spike results (§9).
 
 - **Decided in grilling round 1 (§3):** O1 (portability; production documents unchanged where possible) and O4
@@ -15,7 +15,8 @@ neutral replacement for each RavenDB construct (§2.2), eleven framework gaps (�
   SqlDemo proves Replication on PostgreSQL), O6 (a song by any player's media id) and O7 (the analyzer is an error from
   the start).
 - **Decided by spike A4:** O5, onto Files' store (PRD D13).
-- **Still open:** O8, which spike A5 decides. A1–A4 and A7–A10 are done (PRD §9); A5 is next.
+- **Decided by spike A5:** O8, convert the production native indexes by D7's procedure (PRD §9).
+- **Every spike is done** (PRD §9): A1–A5 and A7–A10. No owner question is open.
 
 **Resume here:**
 - **Branch:** `feat/756-apps-store-agnostic`, pushed, with no pull request yet. O2 makes it one pull request for all
@@ -31,8 +32,10 @@ neutral replacement for each RavenDB construct (§2.2), eleven framework gaps (�
   - `c0c67d7b9`: A7's fix (the override replaces the application's builder only).
   - `8decbe4a2`: A10.
   - `6d9d13fdb`: A9.
-  - The A4 commit, right after it.
-- **Next:** A5 (§2). Then the rest of M1 (Files' two additions, the porting guide), then M2–M9 (§4).
+  - `e4eabeebc`: A4.
+  - The A5 commit, right after it.
+- **Next:** the rest of M1 (§4): the wait for a new view's build, Files' two additions, the porting guide. Then
+  M2–M9.
 - **Recording a spike:** an entry in PRD §9 with its evidence, the row's status in §2, and a line in §5.
 - **Running the conformance suites locally, one class at a time** (CI runs the sweep):
   - `SparkStoreConformanceTests` runs on RavenDB and InMemory in `MintPlayer.Spark.Tests`. Set `RAVENDB_LICENSE` to
@@ -56,7 +59,7 @@ test.
 | **A2** | **A field write inside the unit of work.** `Patch` (set a field), `Increment`, a list remove, an upsert by key and a set-if-different, deferred to `SaveChangesAsync` and atomic with the session's other writes. On RavenDB: `Advanced.Patch`/`Increment`/`PatchCommandData`. On EF: a tracked update or `ExecuteUpdate` inside the save's transaction. Which one keeps "no load, no concurrency conflict"? Revisions (`ISparkRevisions`) must still record every write path (#536 S8). | Two sessions patching different fields of one row both commit on every provider. SeoTester's 29 patches, Mercator's increment and CodeCoverage's three JavaScript patches (`KnownChecks`, `RulesetNoticeBell`, `DependencyFileMergeQueue`) each map onto it. A revision is written. | G2 | **done** (PRD §9): `PatchSet` and `PatchIncrement` as field writes the store applies, `Patch(id, change)` in C# for the merges; one contract on all four stores (a missing document skipped, a write that changes nothing keeps the version) |
 | **A3** | **Reading and deleting by id prefix.** A neutral `StreamStartingWithAsync<T>(prefix)`, and a replacement for CodeCoverage's sweeps across collections (`DeleteRepositoryDataRecipient.cs:162`, `DeletePullRequestBuildsRecipient.cs:60`): one `DeleteWhereAsync` per stored type found through `ISparkStoredTypes`, or a parent id stored on each child? Check the prefix escaping (`_`, `%`) on SQL, and Guid and integer keys, where `startAfter` throws (#536 M6d). | `DeleteRepositoryDataRecipient` deletes the same documents on RavenDB as it does today, and the same rows on PostgreSQL. SeoTester's `{siteId}/pages/{hash}` read runs on both. | G3 | **done** (PRD §9): `StreamStartingWithAsync<T>`, a type's own collection, `object` for the sweeps, which keep their budgeted session deletes; the app-level proof comes with M6 and M8 |
 | **A4** | **Attachments → Files.** Can Files adopt CodeCoverage's existing report attachments in place, giving them a `StoredFile` over today's attachment name on RavenDB, with no byte copy? What does the data migration write, and how long does it take on a copy of the production `Coverage` database (never production itself)? Then the same for Mercator's content and SeoTester's PDF. | `UploadIngestor` → `ParseSessionRecipient` → `ReapReportAttachmentsCronJob` runs on RavenDB with Files' attachment store and on PostgreSQL with the FileSystem store. A pre-migration document's reports still read after the migration. | G4 | **done** (PRD §9, decides O5 as D13): Files' `IFileStore`, not `SparkFile`. Every name but CodeCoverage's `sessions/…` is adopted as it is. Those are renamed server-side with no byte copy (measured: unique attachments unchanged, ~10,000 renames/s). M1 adds a write within a save and a listed `Length`. The pipeline runs move to M8's acceptance |
-| **A5** | **A native index becomes a view on production RavenDB.** Which name does a view deploy under (`X_View`, `X/View`)? Is the old native index removed in the same deploy? How long does the rebuild take on a copy of the `Coverage` and `MintPlayer` databases? What do queries see while it runs? #716 (a view next to a leftover native index broke messaging) is the failure to rule out. | A written deploy procedure. The rebuild is timed for `Likes_Count`, `Commits_ByRepository` and `ApiTokens_Overview`. A test fails when a native index and its view are both deployed. | G5 | open, decides O8 |
+| **A5** | **A native index becomes a view on production RavenDB.** Which name does a view deploy under (`X_View`, `X/View`)? Is the old native index removed in the same deploy? How long does the rebuild take on a copy of the `Coverage` and `MintPlayer` databases? What do queries see while it runs? #716 (a view next to a leftover native index broke messaging) is the failure to rule out. | A written deploy procedure. The rebuild is timed for `Likes_Count`, `Commits_ByRepository` and `ApiTokens_Overview`. A test fails when a native index and its view are both deployed. | G5 | **done** (PRD §9, decides O8 via D7): a view keeps the native class's name; the deploy deletes `X/Y` and builds `X_Y` from scratch (#716), and #717's tests already fail when both are deployed. The build is under a second at production's volumes (11k map, 71k map-reduce docs/s measured), but ingestion reads `Commits_ByRepository`, so M1 adds a bounded startup wait for a view new to the database |
 | ~~A6~~ | ~~A RavenDB-only feature in an agnostic app (Replication gated by store).~~ | — | G11 | **dropped**: O4 decided to make Replication store-neutral instead, in #766 |
 | **A7** | **The neutral app test harness.** `SparkAppRouteHost` over `ISparkStore` instead of `IDocumentStore`; JSON fixture seeding over `ISparkSession`; a neutral wait for indexes; the E2E host's `SparkAppDescriptor.Store` used by an app besides SqlDemo. | DemoApp's and SparkId's route snapshots run on InMemory and PostgreSQL. One HR test class seeds from JSON on all four providers. | G7 | **done** (PRD §9): `SparkStoreOverride` lets the route host pick the store while `Program` keeps its line; `SparkJsonFixtures` seeds any store. The JSON proof is a framework class on all four stores, since D10 keeps HR on RavenDB; the E2E part moves to M2b |
 | **A8** | **The analyzer** (PRD D6). It reports a `Raven.*` type in an assembly that declares a `SparkContext`, outside the seams: the registration, a migration that takes `IDocumentStore?`, a type marked RavenDB-only. How many hits on master, and how many false positives? | Run against master: hits per app, which should match PRD §2.1. Zero false positives on SqlDemo and the libraries. | G8 | **done** (PRD §9): SPARK069, an error from the start, on operations and symbols (0.14 s on CodeCoverage); 179 files in seven apps, each difference from §2.1 explained; no false positive; one `.editorconfig` section per file not yet ported |
@@ -104,12 +107,15 @@ test.
 Every milestone keeps RavenDB green at each commit. "Tests" means the classes the change touches, run once at the end
 of the milestone.
 
-- **M0. Owner decisions:** O1–O4, O6 and O7 are decided (§3), and A4 decided O5 (PRD D13). O8 waits for A5. Every
-  milestone below lands in the one pull request (O2).
+- **M0. Owner decisions:** O1–O4, O6 and O7 are decided (§3), A4 decided O5 (PRD D13), and A5 decided O8 (PRD D7).
+  Every milestone below lands in the one pull request (O2).
 - **M1. Framework gaps** (PRD D4): A1, A2, A3 and A7 built in `libs/`, with a conformance test each on all four
   providers. **Progress:** A1, A2, A3 and A7 are built, and their tests pass on all four stores (PRD §9). The analyzer
   is in, as SPARK069 (A8), an error from the start (O7), with each app's suppressions in its `.editorconfig`. Still to
   do in M1:
+  - **The wait for a new view's build (A5, PRD D7):** `RavenIndexDeployment` waits, bounded, until each view whose
+    name the database did not hold before is non-stale, then logs and goes on if the bound runs out. Red test first:
+    a view new to a database holding documents is non-stale when deployment returns.
   - **Files' two additions (A4, PRD D13):**
     - a public service that writes and deletes an entity's object within a save: deferred into the batch on RavenDB,
       and before or after the commit on any other store;
@@ -120,8 +126,8 @@ of the milestone.
   `SparkDatabase=Any` where they need no RavenDB (O3).
 - **M2b. The Replication demo on PostgreSQL** (PRD D11, A10 in §9): `apps/Readings` beside SqlDemo, in an existing E2E
   job. In this order:
-  - a refused delete in `ReplicationAcceptanceTests`, red then green on every store pair (A5 proves only a refused
-    edit);
+  - a refused delete in `ReplicationAcceptanceTests`, red then green on every store pair (the acceptance test `A5_…`
+    proves only a refused edit);
   - SqlDemo as the owner (`AddReplication`, a registry on PostgreSQL, `Module:Readings` with `Replicate/Authors` and
     `ReadEdit/Author`);
   - the app;
@@ -143,7 +149,7 @@ of the milestone.
   - the session swap;
   - `Songs_ByYouTubeId` widened to every platform, with a Spark endpoint that answers the song for a platform and an
     id (O6, PRD D12);
-  - `Likes_Count` per O8 and A5;
+  - `Likes_Count` as a view of the same name, by PRD D7's procedure;
   - the thumbnail migration;
   - `LegacyRedirects` checked against lowercase ids;
   - its tests.
@@ -157,7 +163,7 @@ of the milestone.
   - `DrawingService` onto `ISparkSession`;
   - content onto A3 and Files' store, under its own names (`records.gz`, `colour`, `layer`, `part-{n}`; A4: no
     migration). The import's resume reads the parts' sizes from the listing's `Length`;
-  - `Storage_ByOwner` as a `Concat` + `Reduce` view (A5);
+  - `Storage_ByOwner` as a `Concat` + `Reduce` view of the same name (PRD D7);
   - `DeleteByQueryOperation` and `Increment` onto the neutral contracts;
   - its tests, including the E2E flows that save drawings.
 - **M8. CodeCoverage** (production, XL), in slices that each leave the app deployable:
@@ -176,7 +182,8 @@ of the milestone.
   - **M8g:** the 19 JavaScript migrations and `BulkOperation` behind the seam (PRD D3(b));
   - **M8h:** delete `LegacyBranchCompatibility`, its `Enable` call and `LegacyBranchCompatibilityTests`; keep the
     migration and its tests (A9);
-  - **M8i:** the two hand-written indexes as views (A5);
+  - **M8i:** `Commits_ByRepository` and `ApiTokens_Overview` as views of the same names (PRD D7). Ingestion reads
+    the first, so it relies on M1's wait for a new view's build;
   - **M8j:** `CoverageRavenTest` split into a neutral base and a RavenDB base. The store-free classes carry
     `SparkDatabase=Any`.
 - **M9. Close-out:**
@@ -223,6 +230,14 @@ of the milestone.
   - `SparkJsonFixtures` seeds RavenDB's fixture files into any store, proved on all four.
   - Found on the way: PostgreSQL reads a `DateTimeOffset` back at offset 0 (relational D5).
   - Changed against the plan: the JSON proof is a framework class, not HR (D10), and the E2E part goes to M2b.
+- **2026-12-05: spike A5 done** (PRD §9), deciding O8 through D7's procedure: convert. A view keeps the native
+  class's name, and the deploy deletes the leftover `X/Y` and builds `X_Y` from scratch (#716). It cannot side-by-side,
+  because its name is also the SQL view's. #717's tests already fail when both are deployed. Measured in a throwaway
+  local database: 50,000 commit-shaped documents in 4.46 s, and 50,000 likes reduced to 2,000 subjects in 0.70 s.
+  Production's volumes (156 likes; commits within ~8,400 non-coverage documents) make it under a second. Ingestion
+  reads `Commits_ByRepository`, so a partial view would mean wrong writes. M1 therefore adds a bounded wait inside
+  `UseSpark`, before Kestrel and the hosted services start. Not timed on a copy of production, since this machine has
+  none.
 - **2026-12-05: spike A4 done** (PRD §9), deciding O5 as D13. The apps' bytes go through Files' `IFileStore`, not
   `SparkFile`, which is a user-facing file with scanning and serving. On RavenDB that is still attachments. Every name
   but CodeCoverage's `sessions/…` is Files-legal and adopted as it is. Those are renamed server-side, which shares the

@@ -8,11 +8,11 @@ paths". Builds on the relational providers ([#536](https://github.com/MintPlayer
 
 Status (2026-12-05): **spikes under way; the framework gaps G1, G2, G3, G7 and G8 are closed in `libs/` (spikes A1–A3,
 A7 and A8, §9); SPARK069 holds every app, with a suppression per file not yet ported; A10 designed the Replication
-demo (`apps/Readings`); A9 found nothing left for `LegacyBranchCompatibility` to convert; A4 decided O5 (D13); no app
-is ported yet.** Next is spike A5 (plan §1). Grilling round 1 (owner, 2026-12-05, plan §3) decided O1
+demo (`apps/Readings`); A9 found nothing left for `LegacyBranchCompatibility` to convert; A4 decided O5 (D13) and A5
+decided O8 (D7); every spike is done; no app is ported yet.** Next is the rest of M1 (plan §1). Grilling round 1 (owner, 2026-12-05, plan §3) decided O1
 and O4 and refined D8. Replication moved to its own issue, [#766](https://github.com/MintPlayer/MintPlayer.Spark/issues/766),
 which is merged (PR #768). Round 2, after #766, decided O2 (one pull request), O3 (D10, D11), O6 (D12) and O7 (D6).
-Spike A4 decided O5 (D13). O8 waits for spike A5. The findings come from four
+Spike A4 decided O5 (D13) and spike A5 decided O8 (D7). The findings come from four
 read-only passes at master `6579d6cfc`: one per group of apps, and one over `libs/` and `docs/` for the neutral
 replacements and the gaps. The headline counts were checked again by hand (§2.1). Counts are grep counts. Read them as
 sizes, not as exact numbers.
@@ -221,7 +221,19 @@ Ranked by how many apps each blocks. Each one is fixed in the framework, never w
   promised.
 - **D7. Native index → view on production RavenDB** follows a measured procedure (spike A5): the name the view deploys
   under, the rebuild time on a copy of the production database, and the removal of the old native index in the same
-  deploy (#716).
+  deploy (#716). *The procedure, from A5 (§9):*
+  1. **The view keeps the native class's name** (`Likes_Count` stays `Likes_Count`). The same commit deletes the
+     native class. A view deploys under `SparkView.Name`, its class name by default. It cannot take RavenDB's `X/Y`
+     form, because that name is also the SQL view's.
+  2. **At startup, the old index goes in the same deploy.** `RavenIndexDeployment` deletes the leftover `X/Y` that no
+     native task declares any more, then creates `X_Y` (#716 D1). A view under another name would leave `X/Y` behind,
+     indexing for nothing.
+  3. **The view builds from scratch.** It has a new name, so RavenDB's side-by-side replacement does not apply. A query
+     before the build finishes would see a stale index with partial results.
+  4. **So startup waits for a view that is new to the database** (M1): bounded, before `UseSpark` returns. Neither
+     Kestrel nor a hosted service (cron, messaging) has started yet, so no request, job or recipient reads a partial
+     view. The deploy's readiness bound covers it. At production's volumes the wait is under a second.
+  5. On a relational store a view is computed when queried, so there is nothing to rebuild.
 - **D8. The template becomes store-agnostic** (owner, 2026-12-05). It gets a SQL Server choice in `template.json`;
   PostgreSQL is proposed beside it. It writes a neutral tests project for every store, and its `SparkIndex` item
   template emits a `SparkView`.
@@ -373,9 +385,10 @@ They are in [`apps_store_agnostic_plan.md`](apps_store_agnostic_plan.md).
   deleting it, since nothing queries it.
 - ~~**O7. The analyzer** (D6).~~ **Decided (owner, 2026-12-05): an error from the start**, with a suppression on every
   site not yet ported. Claude had recommended a warning first and an error in the last milestone.
-- **O8. Production native indexes** (`Likes_Count`, CodeCoverage's two, Mercator's): convert them to views (D7, a
-  rebuild), or leave them native behind a fourth seam? Recommendation: convert them, after A5 measures the rebuild.
-  Leaving them native defeats D1 rule 3.
+- ~~**O8. Production native indexes**~~ **Decided by spike A5: convert them (D7's procedure).** The rebuild at
+  production's volumes is under a second (§9, A5), and startup waits for it, so nothing reads a partial view. The
+  question was: convert `Likes_Count`, CodeCoverage's two and Mercator's to views (D7, a rebuild), or leave them native
+  behind a fourth seam? Leaving them native would have defeated D1 rule 3.
 
 ## 8. Out of scope
 
@@ -804,3 +817,56 @@ They are in [`apps_store_agnostic_plan.md`](apps_store_agnostic_plan.md).
 
   The rename's time on a copy of production is not measured, since this machine has none. The throughput above, with
   production's 2026-09-19 volume, bounds it.
+
+### A5. A native index becomes a view on production RavenDB, 2026-12-05: convert, and wait for the build (decides O8)
+
+- **The name.** A view's RavenDB index is named `SparkView.Name`, which defaults to the class name
+  (`SparkView.cs:87`), rendered verbatim (`RavenViewIndex.cs:135`). A class-based native index `X_Y` deployed as
+  `X/Y`. The view `X_Y` cannot reuse `X/Y`, because its name is also the SQL view's name, and a `/` has no place there.
+  So a converted index is always a new RavenDB index, with no side-by-side replacement.
+- **The old index goes in the same deploy (#716).** `RavenIndexDeployment.DeployViews` deletes an existing `X/Y` that
+  no native task declares, then creates the view (`RavenIndexDeployment.cs:106–120`). Each view deploys on its own, so
+  one refusal keeps no other view out. A view must keep the native class's name for this to match (`Replaces`, :140).
+  A renamed view would leave `X/Y` indexing for nothing.
+- **"A test fails when a native index and its view are both deployed"** already exists, from #717:
+  `RavenSparkViewTests.A_view_replaces_the_class_based_index_it_superseded` and
+  `A_view_the_server_refuses_keeps_no_other_view_out`. Inside one application, a declared native index of a view's
+  name shadows the view (`IndexCatalog.RegisterView`; the deployment skips it at :103). That is deliberate: it is how
+  `[GenerateIndex]` emits both for a RavenDB app. So both are never deployed from one app.
+- **What queries see while it builds:** a stale new index, with partial results. For `Likes_Count` that is a low count
+  for a moment. For `Commits_ByRepository` it is worse, because ingestion reads it and writes what it finds:
+  - `CommitAssembler.cs:449–487` reads the base candidates, children and later commits;
+  - `BaseResolver.cs:52` resolves the comparison base;
+  - `DeletePullRequestBuildsRecipient.cs:35` lists the commits to delete;
+  - `BackfillCommitDeltasCronJob.cs:36` backfills deltas.
+
+  A partial answer there is a durable wrong write: a wrong base, or a sweep that misses commits.
+- **When the build happens:** `UseSpark` deploys the indexes synchronously (`SparkMiddleware.cs:498` →
+  `DeploySparkIndexes`). That is before `app.Run()` starts Kestrel and the hosted services, so cron and messaging are
+  not running yet. The deploy stops the old container first (`code-coverage-deploy.yml:402`). If `Deploy` waits for a
+  view that is new to the database, no request, job or recipient ever reads it partial. **M1 adds that wait:**
+  - bounded, for each view whose name was not among the database's indexes before this deploy;
+  - a definition change of an existing view replaces it side-by-side, while the old one keeps serving, so it needs no
+    wait;
+  - on a fresh database the wait returns at once;
+  - on timeout it logs an error and goes on, since a stuck build must not keep the site down;
+  - a red test first: a view new to a database holding documents is non-stale when deployment returns.
+- **The rebuild time,** measured on the local RavenDB in a throwaway database with 50,000 synthetic documents. Script:
+  `a5_rebuild.mjs` in the session's scratchpad.
+
+  | Index | Shape | To non-stale | Rate |
+  |---|---|---|---|
+  | `Commits_ByRepository` | map, its 15 fields | 4.46 s | ~11,200 docs/s |
+  | `Likes_Count` | map-reduce by subject, 2,000 groups | 0.70 s | ~71,000 docs/s |
+
+  Production's volumes are far below that:
+  - MintPlayer holds 1,180 documents, 156 of them likes (`mintplayer_website_plan.md:20` and `:33`).
+  - In Coverage, `FileCoverage` was 96% of about 210,000 documents (2026-09-19), so commits and API tokens are a part
+    of the other ~8,400.
+  - Mercator went live on 2026-12-03.
+
+  Every rebuild is under a second here. On a slower VPS, or after ten times the growth, it is still seconds, far inside
+  the deploy's 660 s readiness bound. Not timed on a copy of production, since this machine has none.
+- **The decision (O8):** convert the four, by D7's procedure. They are `Likes_Count` (M5), `Commits_ByRepository` and
+  `ApiTokens_Overview` (M8i), and `Storage_ByOwner` (M7). Leaving them native behind a fourth seam would keep a RavenDB
+  type in each app, against D1 rule 3, and save under a second of startup.
