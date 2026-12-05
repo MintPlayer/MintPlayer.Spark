@@ -53,18 +53,37 @@ public sealed class SparkAppRouteHost<TAppType>(
         IReadOnlyDictionary<string, string?> settings,
         string fixture)
     {
+        await using var host = Start(appDirectory, database, settings);
+        RouteTableSnapshot.AssertMatchesFixture(RouteTableSnapshot.Capture(host.Services), fixture);
+    }
+
+    /// <summary>
+    /// Boots the app on <paramref name="database"/> and returns it, for a test that works through the app's own services
+    /// (its <see cref="ISparkStore"/>, with the app's model and, on a SQL database, its schema). The caller disposes it.
+    /// </summary>
+    public static SparkAppRouteHost<TAppType> Start(
+        string appDirectory,
+        ISparkTestDatabase database,
+        IReadOnlyDictionary<string, string?> settings)
+    {
         // The app's Program runs when the host is first used: inside the scope, on a thread that inherits it.
         using (SparkStoreOverride.Use(database.UseProvider))
         {
-            await using var host = new SparkAppRouteHost<TAppType>(appDirectory, database, settings);
-
-            // The app's own Use…() line registered nothing, so the snapshot is the test database's. Without this check,
-            // an app on RavenDB whose line still registered would reach a local server and pass on any database.
-            var stores = host.Services.GetServices<ISparkStore>().Select(store => store.GetType().Name).ToArray();
-            if (stores.Length != 1)
-                throw new InvalidOperationException($"The app booted with {stores.Length} stores ({string.Join(", ", stores)}), not the test database's alone.");
-
-            RouteTableSnapshot.AssertMatchesFixture(RouteTableSnapshot.Capture(host.Services), fixture);
+            var host = new SparkAppRouteHost<TAppType>(appDirectory, database, settings);
+            try
+            {
+                // The app's own Use…() line registered nothing, so the host runs on the test database. Without this
+                // check, an app on RavenDB whose line still registered would reach a local server and pass on any database.
+                var stores = host.Services.GetServices<ISparkStore>().Select(store => store.GetType().Name).ToArray();
+                if (stores.Length != 1)
+                    throw new InvalidOperationException($"The app booted with {stores.Length} stores ({string.Join(", ", stores)}), not the test database's alone.");
+                return host;
+            }
+            catch
+            {
+                host.Dispose();
+                throw;
+            }
         }
     }
 

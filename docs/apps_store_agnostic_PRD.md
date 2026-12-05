@@ -10,7 +10,7 @@ Status (2026-12-05): **every spike is done, and so is M1, the framework. The gap
 in `libs/` (§9). SPARK069 holds every app, with a suppression per file not yet ported. A10 designed the Replication
 demo (`apps/Readings`). A9 found nothing left for `LegacyBranchCompatibility` to convert. A4 decided O5 (D13), and A5
 decided O8 (D7), with the wait for a new view built. The porting guide is "Porting a RavenDB app" in
-`guide-relational-stores.md`. No app is ported yet.** Next is M2 (plan §1). Grilling round 1 (owner, 2026-12-05, plan §3) decided O1
+`guide-relational-stores.md`. M2 ported the small demos (SparkId, DemoApp, QnA, §4).** Next is M2b (plan §1). Grilling round 1 (owner, 2026-12-05, plan §3) decided O1
 and O4 and refined D8. Replication moved to its own issue, [#766](https://github.com/MintPlayer/MintPlayer.Spark/issues/766),
 which is merged (PR #768). Round 2, after #766, decided O2 (one pull request), O3 (D10, D11), O6 (D12) and O7 (D6).
 Spike A4 decided O5 (D13) and spike A5 decided O8 (D7). The findings come from four
@@ -272,14 +272,20 @@ Ranked by how many apps each blocks. Each one is fixed in the framework, never w
 ## 4. Per app: what changes
 
 - **SparkId:** `Program.cs`'s registration only; its tests move to the neutral harness (G7). The route test moved in
-  A7 (§9).
+  A7 (§9). **Done in M2:** `DevelopmentRelyingPartiesTests` boots SparkId's own `Program` on the test's database
+  (`SparkAppRouteHost.Start`) and works through its `ISparkStore`. It carries `SparkDatabase=Any`, and passes on
+  RavenDB, InMemory and PostgreSQL.
 - **DemoApp:** the route-snapshot test moves to the neutral host (G7). Done in A7 (§9). Its `Testing.RavenDB` reference
-  stays: the test runs on whichever database `SPARK_TEST_DATABASE` picks, and CI picks RavenDB.
-- **QnA:**
+  stays: the test runs on whichever database `SPARK_TEST_DATABASE` picks, and CI picks RavenDB. M2 marks it
+  `SparkDatabase=Any`.
+- **QnA:** **done in M2.**
   - `WaitForNonStaleResults` → `Query<T>(TimeSpan)`;
-  - `RavenTimeoutException` → the neutral consistency result;
+  - `RavenTimeoutException` is gone. A query still stale after its wait throws a plain `TimeoutException` on RavenDB
+    (RavenDB's client throws it; `RavenTimeoutException` is its request timeout). `ISparkSession.Query<T>(TimeSpan)`
+    now states this, and `RavenQueryWaitTests` guards it. QnA still fails closed on it;
   - `AnyAsync` → G1;
-  - tests on the neutral harness.
+  - five files onto `ISparkSession`/`ISparkStore`, and its `.editorconfig` of suppressions is deleted;
+  - its route test on the neutral harness, `SparkDatabase=Any`, passing on RavenDB, InMemory and PostgreSQL.
 - **HR:**
   - `HRContext` → `Query<VPerson, People_Overview_View>()` with no Raven using;
   - `Professions_Lookup` → a view with a `Contains`-searchable label (G5);

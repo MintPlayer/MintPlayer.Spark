@@ -13,13 +13,15 @@ namespace QnA.Tests;
 /// See <see cref="RouteTableSnapshot"/> for what a line records; set <c>SPARK_UPDATE_ROUTE_SNAPSHOT=1</c>
 /// to accept an intended change, then review the fixture diff like code.
 /// </remarks>
-public class RouteTableSnapshotTests : RavenSparkTestDriver
+[Trait(SparkTestTraits.Database, SparkTestTraits.Any)]
+public class RouteTableSnapshotTests : SparkTestDriver
 {
+    /// <remarks>On whichever store <c>SPARK_TEST_DATABASE</c> names (#756 M2): the route table is the same on every one.</remarks>
     [Fact]
     public Task Route_table_matches_the_committed_snapshot()
         => SparkAppRouteHost<global::QnA.QnAContext>.AssertSnapshotAsync(
             "QnA/QnA",
-            Store.AsSparkTestDatabase(),
+            Database,
             new Dictionary<string, string?>
             {
                 ["Spark:Auth:PublicBaseUrl"] = "http://localhost",

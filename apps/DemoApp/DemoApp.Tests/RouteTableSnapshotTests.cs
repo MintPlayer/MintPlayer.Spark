@@ -13,6 +13,7 @@ namespace DemoApp.Tests;
 /// See <see cref="RouteTableSnapshot"/> for what a line records; set <c>SPARK_UPDATE_ROUTE_SNAPSHOT=1</c>
 /// to accept an intended change, then review the fixture diff like code.
 /// </remarks>
+[Trait(SparkTestTraits.Database, SparkTestTraits.Any)]
 public class RouteTableSnapshotTests : SparkTestDriver
 {
     [Fact]

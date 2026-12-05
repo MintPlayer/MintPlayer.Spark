@@ -2,7 +2,7 @@ using MintPlayer.SourceGenerators.Attributes;
 using MintPlayer.Spark.Actions;
 using MintPlayer.Spark.Authorization.Identity;
 using QnA.Entities;
-using Raven.Client.Documents;
+using MintPlayer.Spark.Abstractions.Storage;
 
 namespace QnA.Actions;
 
@@ -33,7 +33,7 @@ namespace QnA.Actions;
 /// </remarks>
 public partial class SparkUserActions : DefaultPersistentObjectActions<SparkUser>
 {
-    [Inject] private readonly IDocumentStore store;
+    [Inject] private readonly ISparkStore store;
 
     private readonly Dictionary<string, bool> authors = new(StringComparer.OrdinalIgnoreCase);
 
@@ -46,10 +46,10 @@ public partial class SparkUserActions : DefaultPersistentObjectActions<SparkUser
         if (authors.TryGetValue(id, out var known))
             return known;
 
-        using var lookup = store.OpenAsyncSession();
+        using var lookup = store.OpenSession();
         // `!= true`, not `== false`: an absent field matches neither `== false` nor `!x` in RavenDB.
-        var authored = await lookup.Query<Question>().AnyAsync(q => q.AuthorId == id && q.IsDeleted != true && q.IsDraft != true)
-            || await lookup.Query<Answer>().AnyAsync(a => a.AuthorId == id && a.IsDeleted != true);
+        var authored = await lookup.AnyAsync(lookup.Query<Question>().Where(q => q.AuthorId == id && q.IsDeleted != true && q.IsDraft != true))
+            || await lookup.AnyAsync(lookup.Query<Answer>().Where(a => a.AuthorId == id && a.IsDeleted != true));
 
         authors[id] = authored;
         return authored;

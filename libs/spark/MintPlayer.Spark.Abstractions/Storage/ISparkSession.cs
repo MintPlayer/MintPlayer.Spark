@@ -29,6 +29,10 @@ public interface ISparkSession : IDisposable
     /// Owner left": the query waits up to <paramref name="waitForIndexes"/> for the indexes it reads, including one it
     /// creates (RavenDB's <c>WaitForNonStaleResults</c>). A provider whose reads are always current ignores it.
     /// </summary>
+    /// <remarks>
+    /// An index still stale when the wait runs out fails the query with a <see cref="TimeoutException"/>, so an app can
+    /// fail closed on it without naming its store (#756 M2, <c>RavenQueryWaitTests</c>).
+    /// </remarks>
     IQueryable<T> Query<T>(TimeSpan waitForIndexes) where T : class;
 
     /// <summary>

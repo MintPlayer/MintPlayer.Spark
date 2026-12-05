@@ -5,7 +5,8 @@ findings, design and open questions are in [`apps_store_agnostic_PRD.md`](apps_s
 
 ## 1. Status (2026-12-05)
 
-**Every spike done (A1–A5, A7–A10) and M1 done (the framework); the apps not yet ported.** The PRD records the inventory of every app (§2.1), the
+**Every spike done (A1–A5, A7–A10), M1 done (the framework) and M2 done (SparkId, DemoApp, QnA); the other apps not
+yet ported.** The PRD records the inventory of every app (§2.1), the
 neutral replacement for each RavenDB construct (§2.2), eleven framework gaps (§2.3) and the spike results (§9).
 
 - **Decided in grilling round 1 (§3):** O1 (portability; production documents unchanged where possible) and O4
@@ -37,8 +38,9 @@ neutral replacement for each RavenDB construct (§2.2), eleven framework gaps (�
   - `6201f4393`: M1, the wait for a new view's build.
   - `f09e2c4b5`: M1, `Length` in Files' listing.
   - `5760ecc7f`: M1, `ISparkEntityFiles`.
-  - The porting guide's commit, which closes M1, right after it.
-- **Next:** M2 (§4), the small demos SparkId, DemoApp and QnA. Then M2b–M9.
+  - `4d0a64970`: the porting guide, which closes M1.
+  - The M2 commit (SparkId, DemoApp, QnA), right after it.
+- **Next:** M2b (§4), the Replication demo `apps/Readings`. Then M3–M9.
 - **Recording a spike:** an entry in PRD §9 with its evidence, the row's status in §2, and a line in §5.
 - **Running the conformance suites locally, one class at a time** (CI runs the sweep):
   - `SparkStoreConformanceTests` runs on RavenDB and InMemory in `MintPlayer.Spark.Tests`. Set `RAVENDB_LICENSE` to
@@ -140,7 +142,12 @@ of the milestone.
 
   **M1 is done.**
 - **M2. Small demos:** SparkId, DemoApp, QnA (PRD §4). Their tests move to the neutral harness and carry
-  `SparkDatabase=Any` where they need no RavenDB (O3).
+  `SparkDatabase=Any` where they need no RavenDB (O3). **Done:**
+  - `SparkAppRouteHost.Start` boots an app's own `Program` on the test's database for any test, not only the route
+    snapshot;
+  - SparkId's relying-party tests use it;
+  - QnA's five files are ported, and its suppressions are gone;
+  - every test of the three apps passes on RavenDB, InMemory and PostgreSQL.
 - **M2b. The Replication demo on PostgreSQL** (PRD D11, A10 in §9): `apps/Readings` beside SqlDemo, in an existing E2E
   job. In this order:
   - a refused delete in `ReplicationAcceptanceTests`, red then green on every store pair (the acceptance test `A5_…`
@@ -247,6 +254,15 @@ of the milestone.
   - `SparkJsonFixtures` seeds RavenDB's fixture files into any store, proved on all four.
   - Found on the way: PostgreSQL reads a `DateTimeOffset` back at offset 0 (relational D5).
   - Changed against the plan: the JSON proof is a framework class, not HR (D10), and the E2E part goes to M2b.
+- **2026-12-05: M2 done.**
+  - QnA's five files are on `ISparkSession`/`ISparkStore`, and its `.editorconfig` of suppressions is deleted.
+  - QnA's catch of `RavenTimeoutException` was the one RavenDB-only behaviour. A test with indexing stopped showed
+    that RavenDB's client already throws a plain `TimeoutException` when a query is still stale after its wait.
+    `RavenTimeoutException` (not a `TimeoutException`) is its request timeout. So the contract is written on
+    `ISparkSession.Query<T>(TimeSpan)` and guarded by `RavenQueryWaitTests`; it passed at once.
+  - SparkId's relying-party tests boot SparkId's own `Program` (`SparkAppRouteHost.Start`).
+  - SparkId, DemoApp and QnA tests carry `SparkDatabase=Any`. QnA.Tests gained the PostgreSQL and InMemory databases.
+  - Run once on RavenDB, InMemory and PostgreSQL: SparkId 3/3, QnA 5/5 each.
 - **2026-12-05: M1 done, with the porting guide** ("Porting a RavenDB app" in `docs/guide-relational-stores.md`).
   Every API name in its table was checked against `ISparkSession`/`ISparkStore`.
 - **2026-12-05: M1, a write within a save.** `ISparkEntityFiles` in Files: `StoreAsync` and `CopyAsync` take the
