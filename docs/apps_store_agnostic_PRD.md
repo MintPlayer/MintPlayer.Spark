@@ -6,8 +6,9 @@ paths". Builds on the relational providers ([#536](https://github.com/MintPlayer
 [`typed_ids_PRD.md`](typed_ids_PRD.md)). The spikes, milestones and log are in
 [`apps_store_agnostic_plan.md`](apps_store_agnostic_plan.md).
 
-Status (2026-12-05): **spikes under way; the framework gaps G1, G2, G3 and G7 are closed in `libs/` (spikes A1–A3 and
-A7, §9); no app is ported yet.** Next are spikes A8 and A10 (plan §1). Grilling round 1 (owner, 2026-12-05, plan §3) decided O1
+Status (2026-12-05): **spikes under way; the framework gaps G1, G2, G3, G7 and G8 are closed in `libs/` (spikes A1–A3,
+A7 and A8, §9); SPARK069 holds every app, with a suppression per file not yet ported; no app is ported yet.** Next is
+spike A10 (plan §1). Grilling round 1 (owner, 2026-12-05, plan §3) decided O1
 and O4 and refined D8. Replication moved to its own issue, [#766](https://github.com/MintPlayer/MintPlayer.Spark/issues/766),
 which is merged (PR #768). Round 2, after #766, decided O2 (one pull request), O3 (D10, D11), O6 (D12) and O7 (D6). O5
 and O8 wait for spikes A4 and A5. The findings come from four
@@ -137,7 +138,7 @@ Ranked by how many apps each blocks. Each one is fixed in the framework, never w
     alone keeps DemoApp's, SparkId's and QnA's route-snapshot tests on RavenDB.
   - JSON fixture seeding, `RqlRecorder` and `DeployIndexesAsync`/`WaitForIndexesAsync` in the testing packages.
   - The E2E host (`SparkAppDescriptor.Store`), which lives in the E2E test project and is not a package.
-- **G8. No analyzer** flags `Raven.Client` in app code. SPARK050 covers MCP tool classes only. Three planned diagnostics
+- **G8. No analyzer** (closed by A8, §9: SPARK069) flags `Raven.Client` in app code. SPARK050 covers MCP tool classes only. Three planned diagnostics
   from #536 were never built:
   - one for `x.Id` in raw-session queries (relational PRD, M3);
   - one for `SparkView` mistakes (§2.3);
@@ -563,3 +564,65 @@ They are in [`apps_store_agnostic_plan.md`](apps_store_agnostic_plan.md).
     SparkId's route tables match their committed snapshots on all three, with the one-store guard. QnA's passes on its
     wrapped RavenDB store.
   - HR.Tests, Fleet.Tests, Mercator.Tests and SeoTester.Tests build.
+
+### A8. The analyzer (G8, D6), 2026-12-05: closed, SPARK069 is an error
+
+- **The rule:** SPARK069 (`RavenApiInAppAnalyzer`, `MintPlayer.Spark.SourceGenerators`) is an error on RavenDB's API in
+  an application:
+  - **RavenDB's API** is a type in the `Raven` namespace or under it, a type that derives from one, or a member declared
+    on one, extension methods included. A native index on `SparkIndexCreationTask` is caught through its base type.
+  - **An application** is an executable that declares a `SparkContext` and is not a test project. Microsoft.NET.Test.Sdk
+    builds test projects as executables too, and Spark.Tests declares contexts in 114 files, so the generator's targets
+    expose `IsTestProject` (`CompilerVisibleProperty`) and the analyzer skips it. Libraries are out of scope, since
+    seam D3(a) is a library's own declaration (SPARK060).
+  - **The seams** are not reported: (b) a type that implements `ISparkMigration`, and (c) the arguments of a
+    `[SparkStoreProvider]` call, the registration line. No app has a one-shot command outside its migrations, so (b)
+    needs no second marker.
+- **Two shapes, measured on CodeCoverage's build** (`-p:ReportAnalyzer=true`):
+  1. A syntax action that binds every identifier: **8.76 s**, 67% of all analyzer time.
+  2. **Chosen:** operation and symbol actions, as Roslyn's banned-API analyzer works. Operations cover calls, member
+     references, construction, explicit casts, type tests and patterns, `catch` types and type arguments. Symbols cover
+     the types of fields, properties and events, signatures, base types and interfaces. **0.14 s**, 7%, with the same
+     files reported in every app. It reports a little less: a `var` local is not a separate site.
+- **Hits on the branch** (master `6579d6cfc` plus #756's spikes, which touch no app code):
+
+  | App | Files | Sites | PRD §2.1 |
+  |---|---|---|---|
+  | SqlDemo, DemoApp, SparkId | 0 | 0 | none |
+  | QnA | 5 | 19 | 5 files |
+  | HR | 4 | 11 | 4 files |
+  | Fleet | 3 | 16 | 3 files |
+  | MintPlayer | 7 | 21 | 8 files |
+  | SeoTester | 27 | 335 | 27 files |
+  | Mercator | 10 | 330 | 9 files |
+  | CodeCoverage | 123 | 1,125 | ~154 files |
+
+  Each difference from a grep for `Raven.` is accounted for:
+  - **Named but not reported:**
+    - the migrations, seam (b): 23 in CodeCoverage, 2 in HR and 1 in MintPlayer;
+    - an unused `using Raven.Client.Documents.Linq` in the `SparkContext` of MintPlayer, CodeCoverage, SeoTester, QnA
+      and Fleet;
+    - three unused usings in CodeCoverage's `MeController`.
+  - **Reported without the word:** four native indexes on `SparkIndexCreationTask`: `VApiToken`, `Storage_ByOwner`,
+    `Likes_Count` and `Songs_ByYouTubeId`.
+  - An unused `using` is left to the port, which removes it with the code that needed it.
+- **False positives:** none. SqlDemo, DemoApp and SparkId build with no hit. Libraries and test projects are outside the
+  scope, and the unit tests pin both. Spark.Tests, Client.Tests and Cli.Tests declare contexts and build.
+- **The suppressions** (D6): each app not yet ported has an `.editorconfig` beside its csproj, with one section per file
+  (`[Services/DrawingService.cs]` with `dotnet_diagnostic.SPARK069.severity = none`) under a header naming the
+  milestone that ports it. That is 179 files in seven apps. The port deletes a file's section, so the file is the list of
+  work left, and a new file is held to the rule. Two alternatives:
+  - One assembly-level `SuppressMessage` per type works too: a type scope covers the type's members, measured in the
+    unit test before it was dropped. But it needs each type's full name, while the build's error list names files.
+  - A `#pragma` per file would touch 179 files to say what one file per app says.
+
+  `.dockerignore` does not exclude `.editorconfig`, so the app images build the same way.
+- **Evidence:**
+  - `RavenApiInAppAnalyzerTests`, 3 tests:
+    - each RavenDB use outside the seams: a field's type, a session call, a Raven extension method and a native index's
+      base type, while a migration and the registration's arguments are left alone;
+    - a library and a test project are not an application;
+    - a store-neutral application gets nothing, even with RavenDB's client compiled from source.
+  - Every app built once without the suppressions, for the table above, and once with them: all green.
+- **Not built:** G8's three diagnostics planned in #536: `x.Id` in raw-session queries, `SparkView` mistakes, and
+  `Split('/')` on `Id<T>.Value`. D6 considered them alongside, without promising them, and none blocks a port.

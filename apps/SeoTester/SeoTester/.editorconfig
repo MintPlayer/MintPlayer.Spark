@@ -1,0 +1,84 @@
+# SPARK069 (#756 D6): SeoTester names its store only in Program.cs's registration line once it is ported. Each file
+# below still uses RavenDB's API, so the error is off for it until milestone M6 ports it and deletes its section
+# (docs/apps_store_agnostic_plan.md §4). A file not listed here, a new one included, is held to the rule.
+
+[Actions/SeoActions.cs]
+dotnet_diagnostic.SPARK069.severity = none
+
+[Admin/OperatorDashboard.cs]
+dotnet_diagnostic.SPARK069.severity = none
+
+[Audits/AuditLog.cs]
+dotnet_diagnostic.SPARK069.severity = none
+
+[Audits/AuditStarter.cs]
+dotnet_diagnostic.SPARK069.severity = none
+
+[Audits/SeoOrganizationData.cs]
+dotnet_diagnostic.SPARK069.severity = none
+
+[Catalogue/CatalogueEndpoint.cs]
+dotnet_diagnostic.SPARK069.severity = none
+
+[Catalogue/CatalogueSeeder.cs]
+dotnet_diagnostic.SPARK069.severity = none
+
+[Catalogue/CatalogueSnapshots.cs]
+dotnet_diagnostic.SPARK069.severity = none
+
+[Crawler/AggregateRecipient.cs]
+dotnet_diagnostic.SPARK069.severity = none
+
+[Crawler/ExternalLookups.cs]
+dotnet_diagnostic.SPARK069.severity = none
+
+[Crawler/PageBatchRecipient.cs]
+dotnet_diagnostic.SPARK069.severity = none
+
+[Crawler/RunPipeline.cs]
+dotnet_diagnostic.SPARK069.severity = none
+
+[Crawler/SiteProbeRecipient.cs]
+dotnet_diagnostic.SPARK069.severity = none
+
+[CustomActions/CancelAuditAction.cs]
+dotnet_diagnostic.SPARK069.severity = none
+
+[CustomActions/SiteActions.cs]
+dotnet_diagnostic.SPARK069.severity = none
+
+[Interceptors/SeoInterceptors.cs]
+dotnet_diagnostic.SPARK069.severity = none
+
+[Monitoring/MonitoredAuditRecipient.cs]
+dotnet_diagnostic.SPARK069.severity = none
+
+[Monitoring/MonitoringScheduler.cs]
+dotnet_diagnostic.SPARK069.severity = none
+
+[Monitoring/SiteAlerter.cs]
+dotnet_diagnostic.SPARK069.severity = none
+
+[PageSpeed/PageSpeedClient.cs]
+dotnet_diagnostic.SPARK069.severity = none
+
+[PageSpeed/PsiRecipient.cs]
+dotnet_diagnostic.SPARK069.severity = none
+
+[Rendering/RenderSample.cs]
+dotnet_diagnostic.SPARK069.severity = none
+
+[Rendering/RenderSampleRecipient.cs]
+dotnet_diagnostic.SPARK069.severity = none
+
+[Reports/ReportPdf.cs]
+dotnet_diagnostic.SPARK069.severity = none
+
+[Settings/SharingSwitch.cs]
+dotnet_diagnostic.SPARK069.severity = none
+
+[Sites/SiteBadge.cs]
+dotnet_diagnostic.SPARK069.severity = none
+
+[Verification/SiteVerification.cs]
+dotnet_diagnostic.SPARK069.severity = none

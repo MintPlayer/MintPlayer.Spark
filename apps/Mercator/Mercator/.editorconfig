@@ -1,0 +1,33 @@
+# SPARK069 (#756 D6): Mercator names its store only in Program.cs's registration line once it is ported. Each file
+# below still uses RavenDB's API, so the error is off for it until milestone M7 ports it and deletes its section
+# (docs/apps_store_agnostic_plan.md §4). A file not listed here, a new one included, is held to the rule.
+
+[Actions/DrawingActions.cs]
+dotnet_diagnostic.SPARK069.severity = none
+
+[CustomActions/ReportFileAction.cs]
+dotnet_diagnostic.SPARK069.severity = none
+
+[Indexes/Storage_ByOwner.cs]
+dotnet_diagnostic.SPARK069.severity = none
+
+[Services/DrawingContentResult.cs]
+dotnet_diagnostic.SPARK069.severity = none
+
+[Services/DrawingService.cs]
+dotnet_diagnostic.SPARK069.severity = none
+
+[Services/DrawingUploadHandler.cs]
+dotnet_diagnostic.SPARK069.severity = none
+
+[Services/ImportReportService.cs]
+dotnet_diagnostic.SPARK069.severity = none
+
+[Services/MercatorAccountHooks.cs]
+dotnet_diagnostic.SPARK069.severity = none
+
+[Services/MercatorSnapshots.cs]
+dotnet_diagnostic.SPARK069.severity = none
+
+[Services/MercatorUserSettingsService.cs]
+dotnet_diagnostic.SPARK069.severity = none

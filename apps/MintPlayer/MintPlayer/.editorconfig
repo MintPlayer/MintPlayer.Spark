@@ -1,0 +1,24 @@
+# SPARK069 (#756 D6): MintPlayer names its store only in Program.cs's registration line once it is ported. Each file
+# below still uses RavenDB's API, so the error is off for it until milestone M5 ports it and deletes its section
+# (docs/apps_store_agnostic_plan.md §4). A file not listed here, a new one included, is held to the rule.
+
+[Actions/ArtistActions.cs]
+dotnet_diagnostic.SPARK069.severity = none
+
+[Actions/PlaylistActions.cs]
+dotnet_diagnostic.SPARK069.severity = none
+
+[Actions/SongActions.cs]
+dotnet_diagnostic.SPARK069.severity = none
+
+[Actions/TagActions.cs]
+dotnet_diagnostic.SPARK069.severity = none
+
+[Indexes/Likes_Count.cs]
+dotnet_diagnostic.SPARK069.severity = none
+
+[Indexes/Songs_ByYouTubeId.cs]
+dotnet_diagnostic.SPARK069.severity = none
+
+[Media/MediaUrlsAddedRecipient.cs]
+dotnet_diagnostic.SPARK069.severity = none

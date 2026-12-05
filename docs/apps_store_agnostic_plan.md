@@ -5,7 +5,7 @@ findings, design and open questions are in [`apps_store_agnostic_PRD.md`](apps_s
 
 ## 1. Status (2026-12-05)
 
-**Spikes under way: A1, A2, A3 and A7 done, the apps not yet ported.** The PRD records the inventory of every app (§2.1), the
+**Spikes under way: A1, A2, A3, A7 and A8 done, the apps not yet ported.** The PRD records the inventory of every app (§2.1), the
 neutral replacement for each RavenDB construct (§2.2), eleven framework gaps (§2.3) and the spike results (§9).
 
 - **Decided in grilling round 1 (§3):** O1 (portability; production documents unchanged where possible) and O4
@@ -14,7 +14,7 @@ neutral replacement for each RavenDB construct (§2.2), eleven framework gaps (�
 - **Decided in round 2 (§3):** O2 (one pull request), O3 (HR and Fleet stay on RavenDB; a new app replicating from
   SqlDemo proves Replication on PostgreSQL), O6 (a song by any player's media id) and O7 (the analyzer is an error from
   the start).
-- **Still open:** O5 and O8, which spikes A4 and A5 decide. A1, A2, A3 and A7 are done (PRD §9); A8 and A10 are next.
+- **Still open:** O5 and O8, which spikes A4 and A5 decide. A1, A2, A3, A7 and A8 are done (PRD §9); A10 is next.
 
 **Resume here:**
 - **Branch:** `feat/756-apps-store-agnostic`, pushed, with no pull request yet. O2 makes it one pull request for all
@@ -25,8 +25,9 @@ neutral replacement for each RavenDB construct (§2.2), eleven framework gaps (�
   - `854a24105`: A1.
   - `f6e15eedf`: A2.
   - `0cc81e735`: A3.
-  - The A7 commit, right after `532a6600b` (the status refresh).
-- **Next:** A8 (§2), then A10, A9, A4 and A5. Then the rest of M1 (the analyzer as an error, the porting guide),
+  - `f5ba5d24c`: A7.
+  - The A8 commit, right after it.
+- **Next:** A10 (§2), then A9, A4 and A5. Then the rest of M1 (the analyzer as an error, the porting guide),
   then M2–M9 (§4).
 - **Recording a spike:** an entry in PRD §9 with its evidence, the row's status in §2, and a line in §5.
 - **Running the conformance suites locally, one class at a time** (CI runs the sweep):
@@ -54,7 +55,7 @@ test.
 | **A5** | **A native index becomes a view on production RavenDB.** Which name does a view deploy under (`X_View`, `X/View`)? Is the old native index removed in the same deploy? How long does the rebuild take on a copy of the `Coverage` and `MintPlayer` databases? What do queries see while it runs? #716 (a view next to a leftover native index broke messaging) is the failure to rule out. | A written deploy procedure. The rebuild is timed for `Likes_Count`, `Commits_ByRepository` and `ApiTokens_Overview`. A test fails when a native index and its view are both deployed. | G5 | open, decides O8 |
 | ~~A6~~ | ~~A RavenDB-only feature in an agnostic app (Replication gated by store).~~ | — | G11 | **dropped**: O4 decided to make Replication store-neutral instead, in #766 |
 | **A7** | **The neutral app test harness.** `SparkAppRouteHost` over `ISparkStore` instead of `IDocumentStore`; JSON fixture seeding over `ISparkSession`; a neutral wait for indexes; the E2E host's `SparkAppDescriptor.Store` used by an app besides SqlDemo. | DemoApp's and SparkId's route snapshots run on InMemory and PostgreSQL. One HR test class seeds from JSON on all four providers. | G7 | **done** (PRD §9): `SparkStoreOverride` lets the route host pick the store while `Program` keeps its line; `SparkJsonFixtures` seeds any store. The JSON proof is a framework class on all four stores, since D10 keeps HR on RavenDB; the E2E part moves to M2b |
-| **A8** | **The analyzer** (PRD D6). It reports a `Raven.*` type in an assembly that declares a `SparkContext`, outside the seams: the registration, a migration that takes `IDocumentStore?`, a type marked RavenDB-only. How many hits on master, and how many false positives? | Run against master: hits per app, which should match PRD §2.1. Zero false positives on SqlDemo and the libraries. | G8 | open |
+| **A8** | **The analyzer** (PRD D6). It reports a `Raven.*` type in an assembly that declares a `SparkContext`, outside the seams: the registration, a migration that takes `IDocumentStore?`, a type marked RavenDB-only. How many hits on master, and how many false positives? | Run against master: hits per app, which should match PRD §2.1. Zero false positives on SqlDemo and the libraries. | G8 | **done** (PRD §9): SPARK069, an error from the start, on operations and symbols (0.14 s on CodeCoverage); 179 files in seven apps, each difference from §2.1 explained; no false positive; one `.editorconfig` section per file not yet ported |
 | **A10** | **The Replication demo on PostgreSQL** (PRD D11). What the new app copies from SqlDemo (an author list fits SqlDemo's model), its name, and its E2E host: two app hosts on one PostgreSQL server, the module registry, the HTTP sync, a write-back and a refusal. What it adds to the E2E job's time, inside the 20-job limit. | A design entry with the app's model, a measured E2E time on the job it joins, and the E2E flow it runs. | G11 | open |
 | **A9** | **CodeCoverage's `LegacyBranchCompatibility`.** It converts old documents from Raven's raw JSON (`BlittableJsonReaderObject`) as they load. How many documents still need it on a copy of the production database? Can a one-time data migration rewrite them, so the conversion can be deleted? | A count of the documents it still touches, then a migration that rewrites them, run on the copy. After it, the conversion has nothing left to convert. | — | open |
 
@@ -102,8 +103,8 @@ of the milestone.
 - **M0. Owner decisions:** O1–O4, O6 and O7 are decided (§3). O5 and O8 wait for A4 and A5. Every milestone below
   lands in the one pull request (O2).
 - **M1. Framework gaps** (PRD D4): A1, A2, A3 and A7 built in `libs/`, with a conformance test each on all four
-  providers. **Progress:** A1, A2, A3 and A7 are built, and their tests pass on all four stores (PRD §9). Still to do in
-  M1: the analyzer and the porting guide. The analyzer (A8) lands as an error (O7), with a suppression on every site not yet ported. The relational
+  providers. **Progress:** A1, A2, A3 and A7 are built, and their tests pass on all four stores (PRD §9). The analyzer
+  is in, as SPARK069 (A8), with each app's suppressions in its `.editorconfig`. Still to do in M1: the porting guide. The analyzer (A8) lands as an error (O7), with a suppression on every site not yet ported. The relational
   guide gets a section "Porting a RavenDB app", with the replacement table of PRD §2.2 and A7's finding: PostgreSQL
   reads a `DateTimeOffset` back at offset 0.
 - **M2. Small demos:** SparkId, DemoApp, QnA (PRD §4). Their tests move to the neutral harness and carry
@@ -196,3 +197,9 @@ of the milestone.
   - `SparkJsonFixtures` seeds RavenDB's fixture files into any store, proved on all four.
   - Found on the way: PostgreSQL reads a `DateTimeOffset` back at offset 0 (relational D5).
   - Changed against the plan: the JSON proof is a framework class, not HR (D10), and the E2E part goes to M2b.
+- **2026-12-05: spike A8 done** (PRD §9): SPARK069, an error from the start.
+  - A first version bound every identifier and cost 8.76 s on CodeCoverage's build. Rewritten on operations and
+    symbols, it costs 0.14 s and reports the same files.
+  - 179 files in seven apps carry a per-file `.editorconfig` suppression naming their milestone. Every app builds.
+  - Each difference from PRD §2.1's grep counts is explained: migrations, unused usings, and native indexes that never
+    spell `Raven`.

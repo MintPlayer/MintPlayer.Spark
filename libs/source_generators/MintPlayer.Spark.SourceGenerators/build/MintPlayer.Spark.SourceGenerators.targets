@@ -28,6 +28,9 @@
 
 	<ItemGroup>
 		<CompilerVisibleProperty Include="SparkLibraryAlias" />
+		<!-- SPARK069 (#756 D6) holds applications to the store-neutral surface. A test project is built as an executable
+		     too (Microsoft.NET.Test.Sdk), and may declare a SparkContext of its own, so the analyzer reads this to skip it. -->
+		<CompilerVisibleProperty Include="IsTestProject" />
 		<CompilerVisibleItemMetadata Include="AdditionalFiles" MetadataName="SparkLayerPath" />
 	</ItemGroup>
 
