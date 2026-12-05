@@ -2522,3 +2522,5 @@ decided O14–O17, and O8 and O9 last. The plan §3 has the log.
 - Composite keys and id obfuscation (D23 rule 10).
 - Replication (§5).
 - The libraries with no tracked source (§2.5).
+- Porting the existing apps to the neutral surface (O3 chose `apps/SqlDemo` as the proof instead). That is #756:
+  [`apps_store_agnostic_PRD.md`](apps_store_agnostic_PRD.md).

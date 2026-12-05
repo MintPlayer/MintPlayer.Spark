@@ -1,0 +1,328 @@
+# Every app on the store-neutral surface: PRD
+
+Issue: [#756](https://github.com/MintPlayer/MintPlayer.Spark/issues/756), "Some apps are still on the hard-coded ravendb
+paths". Builds on the relational providers ([#536](https://github.com/MintPlayer/MintPlayer.Spark/issues/536),
+[`relational_providers_PRD.md`](relational_providers_PRD.md)), the storage-agnostic core (#551) and typed ids (#713,
+[`typed_ids_PRD.md`](typed_ids_PRD.md)). The spikes, milestones and log are in
+[`apps_store_agnostic_plan.md`](apps_store_agnostic_plan.md).
+
+Status (2026-12-05): **investigation done, nothing built, every decision open (§7).** The findings come from four
+read-only passes at master `6579d6cfc`: one per group of apps, and one over `libs/` and `docs/` for the neutral
+replacements and the gaps. The headline counts were checked again by hand (§2.1). Counts are grep counts. Read them as
+sizes, not as exact numbers.
+
+## 1. Goal
+
+#536 made Spark run on RavenDB, SQL Server, PostgreSQL and InMemory. It proved that with a new app, `apps/SqlDemo`
+(relational PRD §10 O3). **No milestone of #536 ported the existing apps** (relational plan §4; its "Apps: M6d" is the
+`libs/apps` library, not `apps/`). Plan M7g even kept `apps/MintPlayer`'s `Likes_Count` as a native RavenDB index on
+purpose. So all the apps except SqlDemo and DemoApp are still written against RavenDB. #756 is that gap.
+
+**A store-agnostic app** (proposed, D1) is one where:
+
+1. **The store is named in one place**, the registration in `Program.cs` (`spark.UseRavenDb()` and the like).
+2. **No `Raven.*` type appears in app code** outside that line and the explicit RavenDB-only seams of D3. App code talks
+   to `ISparkSession`, `ISparkStore` and the neutral contracts in `libs/spark/MintPlayer.Spark.Abstractions/Storage`.
+3. **Indexes are `SparkView`s.** A context root is a plain `IQueryable<T>`, from `Session.Query<T>()` or
+   `Session.Query<TRow, TView>()`.
+4. **The app's tests run on the neutral harness** (`SparkTestDriver`, `SparkEndpointFactory<TContext>`), with the store
+   chosen by `SPARK_TEST_DATABASE`. They are proven on at least one store besides RavenDB (O3).
+
+**Not the goal** (proposed, D2): moving a production database off RavenDB. CodeCoverage, SeoTester, MintPlayer and
+Mercator stay on their RavenDB databases. #756 makes their code portable and proves it in tests. Copying data between
+providers stays the developer's own one-shot migrator (relational PRD §11, D23 rule 11).
+
+## 2. Findings
+
+### 2.1 The apps (master `6579d6cfc`)
+
+| App | Production | Store today | Raw RavenDB in production code | Native indexes | Tests bound to RavenDB | Size |
+|---|---|---|---|---|---|---|
+| **CodeCoverage** | yes | `UseRavenDb` | ~154 files: `IAsyncDocumentSession` injected in ~115, `IDocumentStore` in 11 (32 `OpenAsyncSession`); only 5 files use `ISparkSession` | 2 hand-written (`Commits_ByRepository`, `ApiTokens_Overview`), 7 `[GenerateIndex]` | `CoverageRavenTest : RavenTestDriver` is the base of 143 classes: ~1,900 of ~2,900 test methods | **XL** |
+| **SeoTester** | yes | `UseRavenDb` | 27 files (16 sessions, 14 stores) | none (its queries run on auto-indexes) | 25 of 48 test files, through `SeoTesterHostFixture : RavenSparkTestDriver` | **L** |
+| **Mercator** | yes | `UseRavenDb` | 9 files, ~100 hits, most in `Services/DrawingService.cs` | `Storage_ByOwner` (multi-map + reduce) | 6 of 14 test files | **XL** |
+| **MintPlayer** | yes | `UseRavenDb` | 8 files; 5 inject `IAsyncDocumentSession` for Query/Load/Store/Save only | `Likes_Count` (fan-out reduce, kept native by #536 M7g), `Songs_ByYouTubeId` (unused) | 1 of 4 test files | **S–M** |
+| **HR** | demo | `UseRavenDb` | 4 files; `HRContext.cs:5,12`, the issue's example (`using Raven.Client.Documents.Linq`, `Query<VPerson, People_Overview>()`) | `Professions_Lookup` (hand-written, a concatenated `[Search]` label) | 4 of 4 (`BulkInsert`, `WaitForIndexing`) | **M** |
+| **Fleet** | demo | `AddSparkFull` with no `Store`, so RavenDB | 3 files: `IRavenQueryable`, query `.Include()`, `WaitForIndexesAfterSaveChanges` | none hand-written | 3 of 3 | **M** |
+| **QnA** | demo | `UseRavenDb` | 5 files: `WaitForNonStaleResults`, `RavenTimeoutException`, Raven `AnyAsync` | none | 1 of 2 (the route snapshot) | **S–M** |
+| **SparkId** | demo | `UseRavenDb` | none: already on `ISparkSession`/`ISparkStore` | none | 2 of 2 | **S** |
+| **DemoApp** | demo | `UseInMemory` | none | none | the route snapshot, on `RavenSparkTestDriver` | **S** |
+| **SqlDemo** | demo | `UsePostgreSql` | none | views only | neutral | done: the reference |
+| **Template** (`libs/templates/…/SparkApp`) | shipped | RavenDB or InMemory | `Person` has a string id; the `SparkIndex` item template emits `SparkIndexCreationTask` | — | the tests project exists only for RavenDB | **M** |
+
+Not in scope: `apps/Iconic` and `apps/ReferenceData` have no tracked files on master (Iconic is draft PR #699);
+`apps/MailRelay` and `apps/SparkSchemas` host no Spark app; CodeCoverage's git sidecars and SeoTester's fetcher have no
+database by design; `MintPlayer.Migration` stays RavenDB (D9).
+
+### 2.2 What the apps use, against what the neutral surface offers
+
+The replacement column is what exists today. A **gap** has no neutral contract; §2.3 ranks them.
+
+| RavenDB construct | Neutral replacement today | Who uses it |
+|---|---|---|
+| `IAsyncDocumentSession`, `IDocumentStore` | `ISparkSession` (scoped), `ISparkStore.OpenSession()`, `SparkContext.Session` | every RavenDB app |
+| `IRavenQueryable<T>` | plain `IQueryable<T>` (`SparkContextQueryables.cs`) | Fleet, CodeCoverage (5) |
+| Raven `ToListAsync`, `CountAsync` | `session.ToListAsync(query)`, `session.CountAsync(query)` (`ISparkSession.cs`) | CodeCoverage (~60), SeoTester (~30) |
+| Raven `FirstOrDefaultAsync`, `AnyAsync`, `SingleAsync`, `SumAsync`, `MaxAsync` | **gap G1** | CodeCoverage, SeoTester, QnA |
+| `Customize(WaitForNonStaleResults)` | `Query<T>(TimeSpan)`, `ISparkStore.WaitForConsistencyAsync` | CodeCoverage (4), SeoTester (5 + 14 in tests), QnA |
+| `.Search()` | `string.Contains` (`LIKE` off RavenDB); site search through `StoreSearchProvider` | none in app queries |
+| query `.Include()` | `LoadAsync(ids, includePaths)`, `PreloadAsync` | Fleet, CodeCoverage (1) |
+| `.Statistics(out …)` | a separate `CountAsync` | CodeCoverage (2) |
+| `Query<T, TIndex>` over a native index | `SparkView<TRow>` + `Query<TRow, TView>`; `[GenerateIndex]` already emits `{Index}_View` beside the native index | HR, Fleet, CodeCoverage, MintPlayer, Mercator |
+| multi-map + reduce index | a view with `Concat` and `Reduce` (`RavenMultiMapViewIndex`, `NeutralReduceViewTests`) | Mercator `Storage_ByOwner` |
+| `FieldIndexing.Search`, .NET code in a map (`Regex`) | **gap G5** | HR `Professions_Lookup`, MintPlayer `Songs_ByYouTubeId` |
+| `Advanced.Patch`, `Increment`, `Defer(PatchCommandData)` | `PatchAppend` (list append only), or load, modify and save | SeoTester (29 single-field patches + 1 JS), Mercator, CodeCoverage (3 conditional JS) — **gap G2** |
+| `PatchByQueryOperation`, `DeleteByQueryOperation` | `UpdateWhereAsync` (constants only), `DeleteWhereAsync` | CodeCoverage migrations (19), HR migration, Mercator, SeoTester |
+| `StreamAsync(startsWith:)`, cross-collection prefix sweeps | `LoadStartingWithAsync` (paged); `StreamAsync` takes an `IQueryable` only | CodeCoverage (21), SeoTester, Mercator, MintPlayer migration — **gap G3** |
+| attachments | Files' `IFileStore` / `ISessionFileStore` (RavenDB attachments are its default on RavenDB) | CodeCoverage (report files, avatars), Mercator (content), SeoTester (PDF), Fleet — **gap G4** |
+| `@expires` set by hand | `SetExpiry`, `IExpiring` | CodeCoverage (1); SeoTester already neutral |
+| compare exchange | `Reserve`/`Release`, `ISparkAtomicValues`, `ISparkStoreLock` | `MintPlayer.Migration` only |
+| raw RQL, `DocumentQuery`, `Operations`, `Maintenance` | none; the pattern for RavenDB-only work is D3(b) | CodeCoverage (4 RQL, `BulkOperation`, `ForgeQualifiedIdVerifier`), SeoTester (collection statistics → `ISparkStoreStatistics`) — **gap G6** |
+| `OptimisticConcurrencyMode`, `ConcurrencyException`, change vector | `session.OptimisticConcurrency`, `StoreAsync(expectedVersion)`, `SparkStoreConcurrencyException`, `GetVersion` | CodeCoverage (16), SeoTester, Mercator |
+| `BulkInsert` | `StoreAsync` + `SaveChangesAsync` in batches | HR tests, SeoTester tests |
+| Replication (ETL) | none, by design: RavenDB-only (SPARK060) | HR, Fleet |
+| hand-built hierarchical ids (`{siteId}/pages/{sha}`, `Commits/{repo}/{sha}/builds/…`) | `Id<T>` with a natural key; `[IdTemplate]` is designed but not built (`typed_ids_PRD.md`) | CodeCoverage (~59 builders), SeoTester (5), Mercator, MintPlayer (1) — G10 |
+
+### 2.3 Gaps outside the apps
+
+Ranked by how many apps each blocks. Each one is fixed in the framework, never worked around per app (D4).
+
+- **G1. Async LINQ operators.** `ISparkSession` materialises a query only through `ToListAsync` and `CountAsync`
+  (`ISparkSession.cs`). There is no neutral `FirstOrDefaultAsync`, `AnyAsync`, `SingleAsync`, `SumAsync`, `MinAsync` or
+  `MaxAsync`, and sync enumeration is refused on RavenDB. ~90 call sites in CodeCoverage and SeoTester, plus QnA.
+  `.Take(1)` + `ToListAsync` works but reads worse at every one of them.
+- **G2. A field write inside the unit of work.** SeoTester sets single fields with `Advanced.Patch` 29 times, and they
+  commit atomically with the session's other writes. Mercator increments; CodeCoverage defers three conditional
+  JavaScript patches:
+  - an upsert by key (`MergeQueue/KnownChecks.cs:94`);
+  - a push that skips duplicates (`RulesetNoticeBell`);
+  - a set-if-different that avoids an optimistic-concurrency clash (`DependencyFileMergeQueue`).
+
+  The relational PRD §4.1 promises "a field, or `ISparkSession.Increment`" for counters, and **`Increment` does not
+  exist** (checked: no such member in `libs/spark`). `UpdateWhereAsync` runs at once, outside the save, with constants
+  only.
+- **G3. Reading by id prefix.** CodeCoverage streams by prefix 21 times. Two of them are `StreamAsync<object>` sweeps
+  across collections (`DeleteRepositoryDataRecipient.cs:162`, `DeletePullRequestBuildsRecipient.cs:60`), because its
+  ids nest across collections. SeoTester reads `{siteId}/pages/{hash}` back by prefix. `LoadStartingWithAsync` pages,
+  but cannot stream. On SQL, each collection is its own table, so a sweep across collections has to become one delete
+  per type, and `startAfter` paging works only for text and natural keys (relational plan M6d).
+- **G4. Attachments.** The Attachments capability exists only on RavenDB. CodeCoverage saves report files as attachments
+  in the same `SaveChanges` as the `Build` (`Ingestion/UploadIngestor.cs:172`), reads them in three places and reaps them
+  with `GetNames` (`ReapReportAttachmentsCronJob`). Files already covers a store that cannot join the save: it copies
+  the upload before the commit, deletes after it, and lets a reconcile sweep clean up (`IFileStore.cs:26-37`). Files
+  also uses RavenDB attachments by default on RavenDB. Moving onto Files still changes the stored shape (Files' keys and
+  `StoredFile` members), so production data needs a migration (spike A4).
+- **G5. Native-index features a `SparkView` cannot express.** These are full-text `Search` fields, analyzers, .NET
+  code such as `Regex` in a map, JavaScript indexes, dynamic fields and spatial. Two apps hit this: HR's
+  `Professions_Lookup` (a searchable concatenated label) and MintPlayer's `Songs_ByYouTubeId` (`Regex`, and nothing
+  queries it).
+  - A view's `Load` needs a typed `Id<T>` on SQL; a `string [Reference]` is refused (`RelationalViewRenderer`).
+  - Turning a production native index into a view rebuilds it. That is why #536 M7g kept `Likes_Count` native.
+  - A view next to a leftover native index of the same name collided once already (#716): the view's `X_Y` against
+    the native `X/Y` broke messaging.
+- **G6. Raw RQL, `DocumentQuery`, `Operations`, `Maintenance`.** These have no neutral contract and need none. The
+  libraries keep RavenDB-only work behind `[Inject] IDocumentStore?` and skip it when `ProviderName != RavenDb`
+  (`libs/authorization/…/Migrations/M_202611251200_UserLookupReservations.cs:28-34`). The apps' 19 JavaScript data
+  migrations, `BulkOperation` and `ForgeQualifiedIdVerifier` either take that seam or are retired.
+- **G7. The app test harness.** The pieces that are still RavenDB-only:
+  - `SparkAppRouteHost.AssertSnapshotAsync` takes an `IDocumentStore` (`tests/Shared/SparkAppRouteHost.cs:38,47`). It
+    alone keeps DemoApp's, SparkId's and QnA's route-snapshot tests on RavenDB.
+  - JSON fixture seeding, `RqlRecorder` and `DeployIndexesAsync`/`WaitForIndexesAsync` in the testing packages.
+  - The E2E host (`SparkAppDescriptor.Store`), which lives in the E2E test project and is not a package.
+- **G8. No analyzer** flags `Raven.Client` in app code. SPARK050 covers MCP tool classes only. Three planned diagnostics
+  from #536 were never built:
+  - one for `x.Id` in raw-session queries (relational PRD, M3);
+  - one for `SparkView` mistakes (§2.3);
+  - one for `Split('/')` on `Id<T>.Value`.
+- **G9. The template** offers RavenDB or InMemory only. It writes the tests project only for RavenDB, on
+  `RavenSparkTestDriver` (`template.json:16,29-31`).
+- **G10. Hierarchical ids.** `[IdTemplate]` is designed but not built. The hand-written id builders and their
+  `Split('/')` parsers stay until it is.
+- **G11. RavenDB-only by design:** Replication (ETL), `Search.OpenSearch`, and Files' default attachment store. They stay
+  RavenDB-only and declare it (SPARK060). An agnostic app may use them only behind D3(a).
+
+### 2.4 The hardest items per app
+
+- **CodeCoverage:**
+  - report files and avatars as attachments (G4);
+  - cross-collection prefix sweeps (G3);
+  - the three conditional JS patches (G2);
+  - `Services/LegacyBranchCompatibility.cs`, which converts old documents as they load, from Raven's raw document
+    JSON (spike A9);
+  - 19 JavaScript migrations (G6);
+  - ~1,900 test methods on `CoverageRavenTest`.
+- **SeoTester:** the 29 single-field patches and the JavaScript `PatchCommandData` at `Crawler/RunPipeline.cs:144` (G2);
+  page ids nested under the site's id and read by prefix (G3, G10); the PDF attachment (G4).
+- **Mercator:** drawing content as id-prefixed documents plus attachments (G3, G4); `Storage_ByOwner`'s `CreatedBy` is a
+  string, so the view cannot join on it on SQL, though it needs no join today (G5); `DeleteByQueryOperation`,
+  `Advanced.Increment` (G2).
+- **MintPlayer:**
+  - `Songs_ByYouTubeId` (delete it: O6);
+  - `Likes_Count` (G5, O8);
+  - `LegacyRedirects.cs:21` builds `Songs%2F{int}` with a capital letter, which the lowercase ids (#536 D7) may break;
+  - search falls back to the RavenDB `Spark_Search` index when OpenSearch is down. On another store,
+    `StoreSearchProvider` takes that place.
+- **HR and Fleet:** Replication (G11, O4). `AddSparkFull` picks RavenDB when `Store` is null. `Professions_Lookup` (G5).
+- **QnA, SparkId, DemoApp:** G1 and G7 only.
+- **Template:** G9, plus the `SparkIndex` item template.
+
+## 3. Design direction (proposed, awaiting the owner)
+
+- **D1. What "store-agnostic app" means:** the four rules in §1.
+- **D2. Production data stays on RavenDB.** #756 delivers portable code, proven by tests, not a database move (O1).
+- **D3. RavenDB-only code is allowed only behind one of three explicit seams:**
+  - (a) a feature package that declares its store requirement and is refused elsewhere (SPARK060): Replication,
+    OpenSearch;
+  - (b) a data migration or one-shot command that takes `IDocumentStore?` and skips itself on another store, the
+    pattern the libraries already use (G6);
+  - (c) the registration line in `Program.cs`.
+
+  Nothing else in an app names RavenDB. The analyzer (D6) allows exactly these.
+- **D4. The framework fixes the gaps.** G1, G2, G3 and G7 become neutral contracts in `libs/`, each with a conformance
+  test on all four providers, before any app uses them. Framework behaviour lives in the library; the apps only call
+  it.
+- **D5. Order:** framework gaps first, because each unblocks several apps. Then the demos, smallest first (SparkId,
+  DemoApp, QnA, HR, Fleet), then the template. Then the production apps, smallest first (MintPlayer, SeoTester,
+  Mercator, CodeCoverage). RavenDB stays green at every commit.
+- **D6. An analyzer** (a new SPARK id) warns on a `Raven.*` type in an assembly that declares a `SparkContext`, outside
+  D3's seams. It becomes an error once every app is clean, so no app drifts back. G8's three planned diagnostics are
+  considered alongside it, not promised.
+- **D7. Native index → view on production RavenDB** follows a measured procedure (spike A5): the name the view deploys
+  under, the rebuild time on a copy of the production database, and the removal of the old native index in the same
+  deploy (#716).
+- **D8. The template** offers PostgreSQL and SQL Server, writes a neutral tests project for every store, and its
+  `SparkIndex` item template emits a `SparkView`.
+- **D9. `MintPlayer.Migration` stays RavenDB-only.** It is a one-shot importer that writes the production RavenDB
+  database. It drops and recreates the database through `Maintenance.Server`, bulk-inserts with explicit ids and writes
+  compare-exchange values; its reconciler reads collection statistics and index errors. Its transform layer already has
+  no store, so a neutral writer could sit beside `RavenWriter` later if anyone needs one.
+
+## 4. Per app: what changes
+
+- **SparkId:** `Program.cs`'s registration only; its tests move to the neutral harness (G7).
+- **DemoApp:** the route-snapshot test moves to the neutral host (G7); its `Testing.RavenDB` reference goes.
+- **QnA:**
+  - `WaitForNonStaleResults` → `Query<T>(TimeSpan)`;
+  - `RavenTimeoutException` → the neutral consistency result;
+  - `AnyAsync` → G1;
+  - tests on the neutral harness.
+- **HR:**
+  - `HRContext` → `Query<VPerson, People_Overview_View>()` with no Raven using;
+  - `Professions_Lookup` → a view with a `Contains`-searchable label (G5);
+  - the JavaScript migration behind D3(b);
+  - string references → `Id<T>?`;
+  - Replication behind D3(a) (O4);
+  - tests off `BulkInsert` and `WaitForIndexing`.
+- **Fleet:**
+  - `IRavenQueryable` → `IQueryable`;
+  - `.Include()` → `LoadAsync(ids, includePaths)`;
+  - `WaitForIndexesAfterSaveChanges` → `WaitForConsistencyAsync`;
+  - `AddSparkFull`'s `Store` set explicitly;
+  - Replication and Files as for HR (O4);
+  - tests.
+- **Template:** D8.
+- **MintPlayer:**
+  - five actions and recipients from `IAsyncDocumentSession` to `ISparkSession` (a straight swap);
+  - delete `Songs_ByYouTubeId` (O6);
+  - `Likes_Count` per O8;
+  - its migration onto `ISparkSession.StreamAsync`, or behind D3(b);
+  - `LegacyRedirects` checked against lowercase ids;
+  - the unused `using Raven` in `MintPlayerContext.cs` removed.
+- **SeoTester:**
+  - sessions and stores swapped;
+  - patches → G2;
+  - the JavaScript findings patch → G2's keyed upsert;
+  - prefix reads → G3;
+  - the PDF → Files (G4);
+  - delete-by-query → `DeleteWhereAsync`;
+  - collection statistics → `ISparkStoreStatistics`;
+  - `CatalogueSeeder`'s concurrency mode → `session.OptimisticConcurrency`;
+  - its test host → the neutral harness.
+- **Mercator:**
+  - `DrawingService` onto `ISparkSession`;
+  - content storage onto G3 and G4;
+  - `Storage_ByOwner` → a `Concat` + `Reduce` view (D7);
+  - `DeleteByQueryOperation` → `DeleteWhereAsync`;
+  - `Increment` → G2;
+  - tests.
+- **CodeCoverage:** the same mechanical swap at ~150 files, then:
+  - G1 (~60 calls), G2 (3 patches), G3 (21 prefix reads, 2 sweeps), G4 (reports, avatars);
+  - G6: the 19 JavaScript migrations behind D3(b), plus `BulkOperation`, `ForgeQualifiedIdVerifier` and the 4 raw RQL
+    queries (`Controllers/BrowseController.DependencyUpdates.cs:58` and others);
+  - `LegacyBranchCompatibility` (A9);
+  - its two hand-written indexes → views (D7);
+  - `CoverageRavenTest` → a neutral base, so the store-free part of ~1,900 test methods runs on any store.
+
+## 5. Risks
+
+1. **Production behaviour changes under a swap that looks mechanical.** An `Advanced.Patch` commits a field without
+   loading the document. Load, modify and save does not, so it can raise a concurrency conflict where there was none.
+   G2 exists to keep the first behaviour. Every production milestone states, per changed write path, whether its
+   concurrency behaviour changed.
+2. **Index rebuilds on deploy.** A native index replaced by a view is a new index on RavenDB. On CodeCoverage and
+   MintPlayer that is a rebuild over production data. #716 showed that a leftover native index next to a view breaks
+   messaging. D7 measures the rebuild and states the deploy order.
+3. **Size and the one-pull-request rule.** CodeCoverage alone touches ~150 production files and ~2,900 test methods.
+   One pull request for #756 would be the largest in the repository, and the repository works one pull request per
+   task unless the owner splits it (O2).
+4. **CI at 20 concurrent jobs.** Running the apps' neutral test classes on PostgreSQL adds work. It joins the existing
+   `PostgreSQL` job, through the `SparkDatabase=Any` trait, never a new matrix entry (CLAUDE.md "Running the test suites").
+5. **Semantics that differ between stores:**
+   - Eventual consistency on RavenDB against immediate reads on SQL. Tests that wait today keep waiting through the
+     neutral wait.
+   - String comparison. It ignores case on every store, through `spark_ignore_case` on PostgreSQL; SeoTester relies
+     on it.
+   - Null ordering (#536 D4).
+6. **Performance.** `BulkInsert` becomes batched `StoreAsync`, and a JavaScript patch becomes a load and a save. Both
+   cost more requests against the session's cap of 30.
+
+## 6. Spikes, milestones, log
+
+They are in [`apps_store_agnostic_plan.md`](apps_store_agnostic_plan.md).
+
+## 7. Open questions for the owner
+
+- **O1. Code portability or a database move?** Recommendation: portability (D2). Every production app stays on
+  RavenDB, and #756 proves the code runs elsewhere in tests.
+- **O2. The shape of the pull request.** The default is one pull request per task; only the owner splits one. Options:
+  - (a) one pull request for all of #756;
+  - (b) one for the framework gaps, the demos and the template, then one per production app;
+  - (c) one per milestone.
+
+  Recommendation: (b). The framework gaps are reviewed once, and each production app ships on its own deploy.
+- **O3. The bar for "proven".** Options:
+  - (a) each app's store-free test classes carry `SparkDatabase=Any` and also run in CI's PostgreSQL job;
+  - (b) each app also boots on PostgreSQL in E2E, as SqlDemo does;
+  - (c) InMemory only.
+
+  Recommendation: (a), plus (b) for one demo (HR). (c) proves too little: InMemory has no translation step.
+- **O4. Replication in HR and Fleet.** Options:
+  - (a) keep it, registered only when the store is RavenDB, with the store read from configuration (spike A6);
+  - (b) drop replication from one of the two demos;
+  - (c) declare HR and Fleet RavenDB-only.
+
+  Recommendation: (a), if A6 shows SPARK060 can follow a store chosen at runtime; otherwise (c) for HR only, since it
+  is the replication demo.
+- **O5. CodeCoverage's report files.** Options:
+  - (a) move them onto Files (G4), with a data migration that adopts the existing attachments;
+  - (b) keep them as RavenDB attachments behind a small app-level interface with a blob implementation for other
+    stores.
+
+  Recommendation: (a) if spike A4 shows the existing attachments can be adopted in place, with no byte copy;
+  otherwise (b).
+- **O6. `Songs_ByYouTubeId`:** delete it (nothing queries it), or store the YouTube ids on `Song` and add a view?
+  Recommendation: delete it.
+- **O7. The analyzer** (D6): warning now and error at the end, or error from the start with suppressions?
+  Recommendation: warning now, error in the last milestone.
+- **O8. Production native indexes** (`Likes_Count`, CodeCoverage's two, Mercator's): convert them to views (D7, a
+  rebuild), or leave them native behind a fourth seam? Recommendation: convert them, after A5 measures the rebuild.
+  Leaving them native defeats D1 rule 3.
+
+## 8. Out of scope
+
+- Moving a production database to another store, and any data copy between providers (D2; relational PRD §11).
+- `MintPlayer.Migration` (D9).
+- Apps with no tracked source on master (`apps/Iconic`, `apps/ReferenceData`), and those that host no Spark app
+  (`apps/MailRelay`, `apps/SparkSchemas`).
+- A full-text dialect for SQL (#536 S10 stays `LIKE`-first), MariaDB (#536 O6).
+- `[IdTemplate]` (G10): the hand-written id builders stay unless a spike shows they block a store.
