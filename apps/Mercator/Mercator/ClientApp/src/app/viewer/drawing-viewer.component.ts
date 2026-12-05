@@ -51,7 +51,6 @@ import {
   pasteOffset,
   secondCoordinates,
   secondCrsChoices,
-  type CommandInfo,
   type CoordinateRow,
   type MeasureKind,
   type ReadoutAngleUnit,
@@ -66,7 +65,6 @@ import {
   acquiredAt,
   Acquisition,
   CommandSession,
-  DRAFTING_COMMANDS,
   gridPoints,
   GRIP_OBJECT_LIMIT,
   gripCommand,
@@ -75,13 +73,9 @@ import {
   isOrganiseChange,
   layerFilter,
   MeasureTool,
-  MODIFY_COMMANDS,
-  NODE_COMMANDS,
-  ORGANISE_COMMANDS,
   previewOutlines,
   primitiveDrafts,
   QUICK_SELECT_DIALOG,
-  SELECTION_COMMANDS,
   selectionModeOf,
   SelectionSet,
   selectionOfGroups,
@@ -138,49 +132,13 @@ import { PropertiesPanelComponent } from './properties-panel.component';
 import { QuickSelectComponent } from './quick-select.component';
 import { SnapshotsDialogComponent } from './snapshots-dialog.component';
 import { StyleDialogComponent, type StyleDialogData } from './style-dialog.component';
+import { keyOf, VIEWER_COMMANDS, type ViewerCommand } from './viewer-commands';
 import type { EditHistoryState, GripPoint, OpenedLayout, ViewBatchStats, ViewOpenStats, ViewRequest, ViewResponse } from './view.protocol';
 
 /** A layout's edit layer's tile set (§5.33), by its block record's handle. */
 const editLayerKey = (owner: string): string => `edits:${owner}`;
 
-/**
- * A command of the viewer's registry (D30, §5.34): its name's translation key, and either a drafting command's run or
- * one of the page's own actions.
- */
-export interface ViewerCommand extends CommandInfo {
-  readonly name: string;
-  readonly run?: CommandRun;
-}
-
-/**
- * The libraries' keys as translation keys (§5.35): a command's name is `app.cmd<Id>`, a prompt `app.prompt<Key>`, an
- * option `app.option<Key>`, a command's message `app.message<Key>`.
- */
-const keyOf = (prefix: string, key: string): string => `app.${prefix}${key.charAt(0).toUpperCase()}${key.slice(1)}`;
-
-/**
- * The registry: the drafting and modify commands, then the page's own, which the command line, the palette and the tool
- * windows (§5.50) reach too.
- */
-export const VIEWER_COMMANDS: readonly ViewerCommand[] = [
-  ...DRAFTING_COMMANDS.map((command) => ({ ...command, name: keyOf('cmd', command.id) })),
-  ...MODIFY_COMMANDS.map((command) => ({ ...command, name: keyOf('cmd', command.id) })),
-  ...SELECTION_COMMANDS.map((command) => ({ ...command, name: keyOf('cmd', command.id) })),
-  ...ORGANISE_COMMANDS.map((command) => ({ ...command, name: keyOf('cmd', command.id) })),
-  ...NODE_COMMANDS.map((command) => ({ ...command, name: keyOf('cmd', command.id) })),
-  { id: 'properties', group: 'view', aliases: ['PR'], name: 'app.properties' },
-  { id: 'undo', group: 'edit', aliases: ['U'], name: 'app.cmdUndo' },
-  { id: 'redo', group: 'edit', aliases: [], name: 'app.cmdRedo' },
-  { id: 'zoomExtents', group: 'view', aliases: ['ZE'], name: 'app.zoomExtents' },
-  { id: 'zoomWindow', group: 'view', aliases: [], name: 'app.zoomWindow' },
-  { id: 'zoomIn', group: 'view', aliases: [], name: 'app.zoomIn' },
-  { id: 'zoomOut', group: 'view', aliases: [], name: 'app.zoomOut' },
-  { id: 'layers', group: 'view', aliases: ['LA'], name: 'app.layers' },
-  { id: 'measureDistance', group: 'measure', aliases: ['DI', 'DIST'], name: 'app.measureDistance' },
-  { id: 'measureArea', group: 'measure', aliases: ['AA', 'AREA'], name: 'app.measureArea' },
-  { id: 'measureAngle', group: 'measure', aliases: [], name: 'app.measureAngle' },
-  { id: 'measurePoint', group: 'measure', aliases: ['ID'], name: 'app.measurePoint' },
-];
+export { VIEWER_COMMANDS, type ViewerCommand } from './viewer-commands';
 
 /** The view's scale limits, the gestures' as well: units per device pixel. */
 const MIN_PIXEL = 2 ** -20;

@@ -1,12 +1,23 @@
 import { Routes } from '@angular/router';
 import {
   githubProvider, googleProvider, microsoftProvider, sparkAuthRoutes, withAccount, withExternalLogin, withLocalLogin, withPasskeys,
-  withRegistration,
+  withRegistration, type SparkAuthRoutesFeature,
 } from '@mintplayer/ng-spark/auth/routes';
+import { sparkAuthGuard } from '@mintplayer/ng-spark/auth/guards';
 import { SPARK_SHELL_FILL } from '@mintplayer/ng-spark/layout/shell';
 import { sparkObjectRoute, sparkRoutes } from '@mintplayer/ng-spark/routes';
 import { labRoutes } from './lab/lab.routes';
 import { ShellComponent } from './shell/shell.component';
+
+/**
+ * The keyboard shortcuts page, in Spark's account area (docs/mercator_shortcuts_PRD.md §4.7, D12): a feature of the same
+ * shape as ng-spark's own (`withConnectedAgents`), with a link on the account overview. A visitor is sent to sign in.
+ */
+const withShortcuts = (): SparkAuthRoutesFeature => ({
+  paths: {},
+  children: [{ path: 'account/shortcuts', canActivate: [sparkAuthGuard], loadComponent: () => import('./pages/shortcuts/shortcuts.component') }],
+  accountLinks: [{ key: 'shortcuts', path: '/account/shortcuts', label: { en: 'Keyboard shortcuts', fr: 'Raccourcis clavier', nl: 'Sneltoetsen' } }],
+});
 
 export const routes: Routes = [
   // The spike benches, in dev builds only (D31): production replaces them with none.
@@ -27,6 +38,7 @@ export const routes: Routes = [
         withPasskeys(),
         withExternalLogin(microsoftProvider(), githubProvider(), googleProvider()),
         withAccount(),
+        withShortcuts(),
       ),
       { path: 'home', loadComponent: () => import('./pages/home/home.component') },
       // The editor, inside the shell (owner, 2026-12-03: the topbar and the menu stay), filling its main area. It is
