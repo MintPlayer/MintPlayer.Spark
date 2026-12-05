@@ -5,6 +5,7 @@ using MintPlayer.AspNetCore.SpaServices.Extensions;
 using MintPlayer.Media;
 using MintPlayer.Services;
 using MintPlayer.Spark;
+using MintPlayer.Spark.Abstractions.Storage;
 using MintPlayer.Spark.Commands;
 using MintPlayer.Spark.Authorization.Configuration;
 using MintPlayer.Spark.Authorization.Extensions;
@@ -86,6 +87,9 @@ builder.Services.AddSpark(builder.Configuration, spark =>
 
 builder.Services.AddScoped<MintPlayerAccess>();
 builder.Services.AddMediaThumbnails();
+// The users' likes are no persistent object (the legacy import writes them; Likes_Count reads them), so a store with a
+// schema learns of their table here (#756 M5).
+builder.Services.AddSparkStoredType<MintPlayer.Entities.UserLike>();
 // Liveness for the compose healthcheck and the deploy: no checks registered, so it depends on nothing that can be
 // misconfigured, and a bad secret cannot restart-loop the container.
 builder.Services.AddHealthChecks();

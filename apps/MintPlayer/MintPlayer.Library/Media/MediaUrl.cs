@@ -5,7 +5,11 @@ namespace MintPlayer.Media;
 /// <summary>A medium's platform and its id there, as the player plugin names them.</summary>
 /// <param name="Platform">The plugin's <c>id</c>: <c>youtube</c>, <c>vimeo</c>, <c>dailymotion</c>, <c>soundcloud</c>, <c>spotify</c> or <c>file</c>.</param>
 /// <param name="Id">What the plugin's <c>match2id</c> builds: the video id, the whole URL (SoundCloud, files) or <c>track:{id}</c> / <c>episode:{id}</c> (Spotify).</param>
-public readonly record struct MediaRef(string Platform, string Id);
+public readonly record struct MediaRef(string Platform, string Id)
+{
+    /// <summary><c>{platform}/{id}</c>, e.g. <c>youtube/dQw4w9WgXcQ</c>: how <c>Song.MediaRefs</c> stores a reference.</summary>
+    public string Key => $"{Platform}/{Id}";
+}
 
 /// <summary>
 /// Which platform a medium's URL plays on, and its id there: the server-side copy of the player's URL recognition

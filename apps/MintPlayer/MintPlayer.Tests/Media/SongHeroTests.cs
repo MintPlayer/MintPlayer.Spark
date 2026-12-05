@@ -15,7 +15,7 @@ public class SongHeroTests
     private const string Spotify = "https://open.spotify.com/track/4cOdK2wGLETKBW3PvgPWqT";
     private const string Wikipedia = "https://en.wikipedia.org/wiki/Rickrolling";
 
-    private static readonly Dictionary<string, MediumType> Types = new()
+    private static readonly Dictionary<string, MediumType?> Types = new()
     {
         ["MediumTypes/1"] = new() { Id = Id<MediumType>.FromTrusted("MediumTypes/1"), Name = "Official video", Visible = true },
         ["MediumTypes/15"] = new() { Id = Id<MediumType>.FromTrusted("MediumTypes/15"), Name = "Lyrics source", Visible = false },
@@ -23,7 +23,7 @@ public class SongHeroTests
 
     private static Medium M(string url, string? typeId = "MediumTypes/1") => new() { Value = url, TypeId = typeId };
 
-    private static Dictionary<string, MediaThumbnail> Thumbnails(params string[] urls) => urls.ToDictionary(
+    private static Dictionary<string, MediaThumbnail?> Thumbnails(params string[] urls) => urls.ToDictionary<string, string, MediaThumbnail?>(
         url => MediaThumbnail.DocumentId(MediaUrl.TryParse(url)!.Value),
         url => new MediaThumbnail { ThumbnailUrl = $"https://img.example/{url.GetHashCode():x}.jpg" });
 
@@ -33,7 +33,7 @@ public class SongHeroTests
         var thumbnails = Thumbnails(Video, OtherVideo);
         var hero = SongHero.Pick([M(Wikipedia), M(OtherVideo), M(Video)], Types, thumbnails);
         hero!.MediumUrl.Should().Be(OtherVideo);
-        hero.Thumbnail.Should().Be(thumbnails[MediaThumbnail.DocumentId(MediaUrl.TryParse(OtherVideo)!.Value)].ThumbnailUrl);
+        hero.Thumbnail.Should().Be(thumbnails[MediaThumbnail.DocumentId(MediaUrl.TryParse(OtherVideo)!.Value)]!.ThumbnailUrl);
     }
 
     [Fact]

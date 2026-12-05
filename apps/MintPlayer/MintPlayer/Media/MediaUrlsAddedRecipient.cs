@@ -1,7 +1,7 @@
 using MintPlayer.Spark.Abstractions;
 using MintPlayer.SourceGenerators.Attributes;
+using MintPlayer.Spark.Abstractions.Storage;
 using MintPlayer.Spark.Messaging.Abstractions;
-using Raven.Client.Documents.Session;
 
 namespace MintPlayer.Media;
 
@@ -16,7 +16,7 @@ namespace MintPlayer.Media;
 /// </remarks>
 public partial class MediaUrlsAddedRecipient : IRecipient<MediaUrlsAdded>
 {
-    [Inject] private readonly IAsyncDocumentSession session;
+    [Inject] private readonly ISparkSession session;
     [Inject] private readonly IEnumerable<IMediaThumbnailResolver> resolvers;
     [Inject] private readonly TimeProvider timeProvider;
 

@@ -229,10 +229,18 @@ an analyzer or .NET code like `Regex`, cannot be a view: compute that value in .
 - **A `[GenerateIndex]` entity's queries name its view twin**: `session.Query<VCar, Cars_Overview_View>()` in place of
   `Query<VCar, Cars_Overview>()`. On another store the twin is the view. On RavenDB the native index of the same name
   shadows it, so the twin is never deployed, and the query reads the native index (`Cars/Overview`) with its search
-  companions and analyzers.
+  companions and analyzers. The twin claims the entity's default as the native index does, so the model, and its
+  hash, are the same when the app's tests run on another store.
 - **A search needs no full-text field on a view.** The query executor searches a view's string fields with a wildcard
   (`*word*`) on every store, so a concatenated label such as `Description + " (" + Regime + ")"` stays searchable by
   either word. Drop `[Search]` and `FieldIndexing.Search` from the row.
+- **.NET code in a map becomes a stored getter.** MintPlayer's `Songs_ByYouTubeId` ran a `Regex` over each URL. Now
+  `Song.MediaRefs => [.. Media.Select(…MediaUrl.TryParse…)]` is stored with every save, marked `[IgnoreProperty]` so it
+  stays out of the model, and the view fans out over it. Rows saved before the getter existed have no value, so a data
+  migration loads and saves them once (`M_202612051200_SongMediaRefs`).
+- **A document type that is no persistent object** (a cache, a per-user record) is declared with
+  `services.AddSparkStoredType<T>()`, or a store with a schema has no table for it. RavenDB and InMemory need nothing,
+  so nothing fails until the app runs on SQL.
 
 **Attachments become objects in Files' store.** Write them with `ISparkEntityFiles` in the save that stores the
 entity, read them from `IFileStore` at `EntityKey(entityId, fileId)`, list them at `EntityPrefix(entityId)` (each with

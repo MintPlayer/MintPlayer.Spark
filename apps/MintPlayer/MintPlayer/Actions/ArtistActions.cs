@@ -1,15 +1,15 @@
 using MintPlayer.Entities;
 using MintPlayer.SourceGenerators.Attributes;
 using MintPlayer.Spark.Abstractions.Authorization;
+using MintPlayer.Spark.Abstractions.Storage;
 using MintPlayer.Spark.Actions;
 using MintPlayer.Spark.Queries;
-using Raven.Client.Documents.Session;
 
 namespace MintPlayer.Actions;
 
 public partial class ArtistActions : DefaultPersistentObjectActions<Artist>, ISparkOwnsRowSecurity
 {
-    [Inject] private readonly IAsyncDocumentSession session;
+    [Inject] private readonly ISparkSession session;
 
     public string RowSecurityRationale => CatalogRowSecurity.Rationale;
 

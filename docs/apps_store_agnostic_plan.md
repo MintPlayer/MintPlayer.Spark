@@ -6,8 +6,8 @@ findings, design and open questions are in [`apps_store_agnostic_PRD.md`](apps_s
 ## 1. Status (2026-12-05)
 
 **Every spike done (A1–A5, A7–A10), M1 done (the framework), M2 done (SparkId, DemoApp, QnA), M2b done
-(`apps/Readings`, Replication on PostgreSQL), M3 done (HR, Fleet) and M4 done (the template); the production apps not
-yet ported.** The PRD records the inventory of every app (§2.1), the
+(`apps/Readings`, Replication on PostgreSQL), M3 done (HR, Fleet), M4 done (the template) and M5 done (MintPlayer);
+SeoTester, Mercator and CodeCoverage not yet ported.** The PRD records the inventory of every app (§2.1), the
 neutral replacement for each RavenDB construct (§2.2), eleven framework gaps (§2.3) and the spike results (§9).
 
 - **Decided in grilling round 1 (§3):** O1 (portability; production documents unchanged where possible) and O4
@@ -43,8 +43,9 @@ neutral replacement for each RavenDB construct (§2.2), eleven framework gaps (�
   - `f41d440cb`: M2 (SparkId, DemoApp, QnA).
   - `25e814681`: M2b (`apps/Readings`, SqlDemo as the owner, the refused-delete acceptance test).
   - `ede61c73e`: M3 (HR, Fleet, the view-claim and twin-query fixes).
-  - The M4 commit (the template, the CLI, three template defects), right after it.
-- **Next:** M5 (§4), MintPlayer. Then M6–M9.
+  - `25ba50eaf`: M4 (the template, the CLI, three template defects).
+  - The M5 commit (MintPlayer, the twin's default claim), right after it.
+- **Next:** M6 (§4), SeoTester. Then M7–M9.
 - **Running the Readings E2E locally:** set `SPARK_TEST_POSTGRESQL` as below, then run
   `dotnet test tests/MintPlayer.Spark.E2E.Tests --filter "FullyQualifiedName~SqlDemo"`. Both hosts boot in about a
   minute; `ReadingsReplicationTests` alone runs in 1.2 min.
@@ -181,7 +182,7 @@ of the milestone.
 - **M4. The template** (PRD D8): a SQL Server choice (owner) and a PostgreSQL one, a neutral tests project for every store, and the
   `SparkIndex` item template emitting a `SparkView`. The template's own tests generate and build each store choice.
   **Done** (§5, 2026-12-05).
-- **M5. MintPlayer** (production, S–M):
+- **M5. MintPlayer** (production, S–M). **Done** (§5, 2026-12-05):
   - the session swap;
   - `Songs_ByYouTubeId` widened to every platform, with a Spark endpoint that answers the song for a platform and an
     id (O6, PRD D12);
@@ -266,6 +267,36 @@ of the milestone.
   - `SparkJsonFixtures` seeds RavenDB's fixture files into any store, proved on all four.
   - Found on the way: PostgreSQL reads a `DateTimeOffset` back at offset 0 (relational D5).
   - Changed against the plan: the JSON proof is a framework class, not HR (D10), and the E2E part goes to M2b.
+- **2026-12-05: M5 done.** MintPlayer is on the neutral surface, and its `.editorconfig` of SPARK069 suppressions is
+  deleted. PRD §4 lists each change.
+  - **D12, a song by any player's media id.** A view cannot run `MediaUrl.TryParse`, so `Song.MediaRefs` stores the
+    parsed `platform/id` keys with every save: a stored getter, `[IgnoreProperty]`, so it stays out of the model.
+    `Songs_ByYouTubeId` keeps its name (a view under another name would leave the native `Songs/ByYouTubeId` indexing
+    for nothing) and fans out over the keys. `GET /api/songs/media/{platform}/{id}` answers the song through
+    `IDatabaseAccess`, so the read rights and row security apply; a deleted song is not in the view. Songs saved before
+    the getter have no keys, so `M_202612051200_SongMediaRefs` loads and saves them in batches of 100.
+  - **`Likes_Count`** is a view of the same name: both lists fanned out, joined with `Concat`, reduced per subject.
+  - **Found by running on PostgreSQL:**
+    - `UserLike` and `MediaThumbnail` are stored documents but no persistent objects, so a relational store had no
+      table for them. Both are declared with `AddSparkStoredType<T>()`. RavenDB and InMemory need nothing, so nothing
+      failed until a test ran on SQL. The porting guide now says so.
+    - **A generator gap, fixed in the framework.** In an app that references RavenDB.Client, the `[GenerateIndex]`
+      view twin carried no `[DefaultIndex]`, so on another store `Person` had no default and the model hash differed
+      (`SparkModelOutOfSyncException`). The twin now always claims the default. On RavenDB the native index shadows it,
+      so the catalog never reads that claim, and a bare marker on a view claims nothing at compile time. Red first
+      (`With_RavenDB_Client_referenced_the_view_twin_still_claims_the_default_for_another_store`); two snapshots and
+      the multi-map count test gained the twin's marker line; the generator tests 762/762.
+  - **`LegacyRedirects`** builds `songs%2F{id}` in lower case: ids are canonical and lower case (#536 D7), and
+    prerender's canonical redirect compares path segments ordinally, so a capital cost a second 301.
+  - **The thumbnail migration** streams songs through `ISparkSession.StreamAsync`.
+  - **Tests:** `MintPlayer.Tests` boots the real `Program` through `MintPlayerAppTest` (`SparkAppRouteHost`), on the store
+    `SPARK_TEST_DATABASE` names, with a pickup folder for mail. New: `SongByMediaTests` (three) and `LikesCountTests`.
+    The recipient tests moved onto the app. 46/46 on RavenDB, PostgreSQL and InMemory; the importer's tests 50/50.
+    The app-booting classes carry `SparkDatabase=Any`. The new tests were written after the code; their first runs
+    failed on the model hash and the mail transport, not on the behaviour.
+  - **The stale-row precondition is RavenDB's.** A relational or in-memory store applies a patch by loading and saving
+    the row, which computes the getter, so the migration test checks "not found before" on RavenDB only, where
+    production runs (D2). After the migration, the song is found on every store.
 - **2026-12-05: M4 done.** The template offers RavenDB, SQL Server, PostgreSQL and InMemory, and writes a neutral tests
   project for each. `spark-index` writes a `SparkView`, and `spark new` takes the four stores. PRD §4 lists each change.
   - **Pinned before their first release** (PRD §4, Template): the template pins the relational packages, which have not

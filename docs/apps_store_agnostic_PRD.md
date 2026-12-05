@@ -185,7 +185,7 @@ Ranked by how many apps each blocks. Each one is fixed in the framework, never w
 - **Mercator:** drawing content as id-prefixed documents plus attachments (G3, G4); `Storage_ByOwner`'s `CreatedBy` is a
   string, so the view cannot join on it on SQL, though it needs no join today (G5); `DeleteByQueryOperation`,
   `Advanced.Increment` (G2).
-- **MintPlayer:**
+- **MintPlayer:** **Done in M5** (§4).
   - `Songs_ByYouTubeId` (widened to every platform, with an endpoint: D12);
   - `Likes_Count` (G5, O8);
   - `LegacyRedirects.cs:21` builds `Songs%2F{int}` with a capital letter, which the lowercase ids (#536 D7) may break;
@@ -258,6 +258,8 @@ Ranked by how many apps each blocks. Each one is fixed in the framework, never w
   endpoint takes a platform and an id and answers the song. The map's `Regex` cannot be translated to SQL (G5), so the
   parsed references are computed in .NET (by `MediaUrl.TryParse`) and the lookup reads them. Whether they are stored on
   `Song` (a data migration fills them, D2) or computed inside a view is decided in M5, from what the view supports.
+  **Decided in M5: stored on `Song`.** A view cannot call .NET code, so `Song.MediaRefs` is a stored getter, and a
+  data migration saves the songs stored before it.
 - **D13. Stored bytes go through Files' store, not through `SparkFile`** (O5, decided by spike A4 under the rule O5
   set: no byte copy). Every app's attachments become objects of Files' `IFileStore` under the entity's key
   (`EntityKey(entityId, fileId)`):
@@ -345,13 +347,20 @@ Ranked by how many apps each blocks. Each one is fixed in the framework, never w
     `MintPlayer.Spark.Testing`'s targets are packed to `buildTransitive`, so a tests project that reaches the package
     through a provider's testing package is exempt from SPARK001 too.
 - **MintPlayer:**
+  **Done in M5** (plan §5):
   - five actions and recipients from `IAsyncDocumentSession` to `ISparkSession` (a straight swap);
   - `Songs_ByYouTubeId` widened to every platform, and a Spark endpoint that answers the song for a platform and an
-    id (D12);
-  - `Likes_Count` per O8;
-  - its migration onto `ISparkSession.StreamAsync`, or behind D3(b);
-  - `LegacyRedirects` checked against lowercase ids;
-  - the unused `using Raven` in `MintPlayerContext.cs` removed.
+    id (D12): `GET /api/songs/media/{platform}/{id}`, through `IDatabaseAccess`. The view keeps its name and fans out
+    over `Song.MediaRefs`, the parsed `platform/id` keys, a stored getter kept out of the model by `[IgnoreProperty]`.
+    `M_202612051200_SongMediaRefs` saves the songs stored before it once;
+  - `Likes_Count` per O8: a view of the same name, both lists joined with `Concat` and reduced per subject;
+  - its migration onto `ISparkSession.StreamAsync`;
+  - `LegacyRedirects` builds lower-case ids, which the canonical redirect compares ordinally;
+  - the unused `using Raven` in `MintPlayerContext.cs` removed;
+  - `UserLike` and `MediaThumbnail`, stored but no persistent objects, declared with `AddSparkStoredType<T>()`, so a
+    relational store has their tables;
+  - the framework: a `[GenerateIndex]` view twin claims the entity's default in an app that references RavenDB too,
+    so the model hash is the same on another store.
 - **SeoTester:**
   - sessions and stores swapped;
   - patches → G2;

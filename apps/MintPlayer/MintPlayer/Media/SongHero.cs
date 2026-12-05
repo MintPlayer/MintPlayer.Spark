@@ -32,8 +32,8 @@ public sealed record SongHero(string Thumbnail, string MediumUrl)
     /// <param name="thumbnails">Cached thumbnails by document id, likewise; missing means not resolved yet.</param>
     public static SongHero? Pick(
         IEnumerable<Medium> media,
-        IReadOnlyDictionary<string, MediumType> types,
-        IReadOnlyDictionary<string, MediaThumbnail> thumbnails)
+        IReadOnlyDictionary<string, MediumType?> types,
+        IReadOnlyDictionary<string, MediaThumbnail?> thumbnails)
     {
         foreach (var medium in media)
         {

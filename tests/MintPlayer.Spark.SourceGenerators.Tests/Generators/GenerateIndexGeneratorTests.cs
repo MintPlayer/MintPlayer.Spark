@@ -159,9 +159,11 @@ public class GenerateIndexGeneratorTests
             rootNamespace: "TestApp", outputKind: Microsoft.CodeAnalysis.OutputKind.ConsoleApplication);
 
         var generated = result.GeneratedSources.Single(s => s.HintName == "SparkGeneratedIndexes.g.cs").Source;
-        CountOccurrences(generated, "DefaultIndexAttribute").Should().Be(1, "only Bike, which Vehicles does not list, keeps its marker");
-        System.Text.RegularExpressions.Regex.IsMatch(generated, @"DefaultIndexAttribute\]\s+public partial class Bikes_Overview")
-            .Should().BeTrue("the remaining marker is Bike's");
+        CountOccurrences(generated, "DefaultIndexAttribute").Should().Be(2, "only Bike, which Vehicles does not list, keeps its marker, on its index and its view twin");
+        System.Text.RegularExpressions.Regex.IsMatch(generated, @"DefaultIndexAttribute\]\s+public partial class Bikes_Overview\b")
+            .Should().BeTrue("the index's marker is Bike's");
+        System.Text.RegularExpressions.Regex.IsMatch(generated, @"DefaultIndexAttribute\]\s+public sealed partial class Bikes_Overview_View\b")
+            .Should().BeTrue("the twin's marker is Bike's too (#756 M5)");
     }
 
     /// <summary>
