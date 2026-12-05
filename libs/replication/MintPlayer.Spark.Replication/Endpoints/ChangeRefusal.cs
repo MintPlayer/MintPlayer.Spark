@@ -2,37 +2,12 @@ using MintPlayer.Spark.Abstractions;
 using MintPlayer.Spark.Abstractions.Authorization;
 using MintPlayer.Spark.Abstractions.Storage;
 using MintPlayer.Spark.Exceptions;
-using MintPlayer.Spark.Replication.Authentication;
-using MintPlayer.Spark.Replication.Services;
 
 namespace MintPlayer.Spark.Replication.Endpoints;
 
-/// <summary>What the module endpoints share: who is calling, and whether a failure is final.</summary>
-internal static class ModuleCaller
+/// <summary>Whether a module endpoint's failure to apply a change is final, and what to tell the user.</summary>
+internal static class ChangeRefusal
 {
-    /// <summary>
-    /// Checks <paramref name="module"/>'s certificate and, when it passes, makes the request that module's (the
-    /// <c>Module:{Name}</c> group security.json grants). Returns the answer to give when it fails.
-    /// </summary>
-    public static async Task<IResult?> AuthenticateAsync(
-        HttpContext httpContext, IModuleCertificateValidator validator, string? module, ILogger logger)
-    {
-        var validation = await validator.ValidateAsync(httpContext, module ?? string.Empty, httpContext.RequestAborted);
-        switch (validation)
-        {
-            case ModuleCertificateValidation.MissingCertificate:
-                return Results.Json(new { error = "Client certificate required" }, statusCode: 401);
-            case ModuleCertificateValidation.ThumbprintMismatch:
-            case ModuleCertificateValidation.UnknownModule:
-                logger.LogWarning("Module call to {Path} refused: certificate validation failed for module '{Module}' ({Reason})",
-                    httpContext.Request.Path, module, validation);
-                return Results.Json(new { error = "Forbidden" }, statusCode: 403);
-        }
-
-        httpContext.EstablishModuleIdentity(module ?? string.Empty);
-        return null;
-    }
-
     /// <summary>
     /// Whether <paramref name="exception"/> refuses a change for good (D12, R6), and the reason to give the user. A
     /// right, a validation rule, a cancel, a value that cannot be read: permanent. A conflict, a timeout, an

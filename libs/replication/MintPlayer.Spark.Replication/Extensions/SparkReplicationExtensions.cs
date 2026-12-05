@@ -5,6 +5,7 @@ using MintPlayer.Spark.Abstractions.Interceptors;
 using MintPlayer.Spark.Messaging;
 using MintPlayer.Spark.Messaging.Abstractions;
 using MintPlayer.Spark.Replication.Capture;
+using MintPlayer.Spark.Replication.Endpoints;
 using MintPlayer.Spark.Replication.Feeds;
 using MintPlayer.Spark.Replication.Messages;
 using MintPlayer.Spark.Replication.Projection;
@@ -38,6 +39,8 @@ internal static class SparkReplicationExtensions
         services.AddSingleton<IReplicationHttpClientProvider, ReplicationHttpClientProvider>();
         services.AddSingleton<ModuleClient>();
 
+        // The module endpoints' caller: the certificate against the registry's pin (D11).
+        services.AddScoped<ModuleAuthentication>();
         services.AddScoped<ReplicaValues>();
         services.AddScoped<ReplicaPusher>();
         services.AddScoped<Reconciler>();

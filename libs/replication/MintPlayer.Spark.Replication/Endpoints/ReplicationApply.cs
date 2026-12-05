@@ -25,8 +25,7 @@ internal sealed partial class ReplicationApply : IPostEndpoint<PushRequest>
     // No antiforgery metadata, as /spark/sync/apply: a module certificate is not an ambient credential.
 
     [Inject] private readonly ILogger<ReplicationApply> logger;
-    [Inject] private readonly IModuleCertificateValidator certificateValidator;
-    [Inject] private readonly IHttpContextAccessor httpContextAccessor;
+    [Inject] private readonly ModuleAuthentication authentication;
     [Inject] private readonly IServiceScopeFactory scopeFactory;
     [Inject] private readonly ReplicaCopies copies;
     [Inject] private readonly IOpenMessages openMessages;
@@ -40,8 +39,7 @@ internal sealed partial class ReplicationApply : IPostEndpoint<PushRequest>
 
     public override async Task<IResult> HandleAsync(PushRequest request, CancellationToken cancellationToken)
     {
-        var httpContext = httpContextAccessor.HttpContext!;
-        if (await ModuleCaller.AuthenticateAsync(httpContext, certificateValidator, request.SourceModule, logger) is { } refused)
+        if (await authentication.AuthenticateAsync(request.SourceModule) is { } refused)
             return refused;
         if (request.Changes is not { Count: > 0 })
             return Results.BadRequest(new { error = "Request must contain at least one change" });
@@ -106,14 +104,14 @@ internal sealed partial class ReplicationApply : IPostEndpoint<PushRequest>
             await session.SaveChangesAsync(cancellationToken);
             return Result(ReplicaOutcome.Applied);
         }
-        catch (Exception ex) when (ModuleCaller.IsPermanent(ex, out var reason))
+        catch (Exception ex) when (ChangeRefusal.IsPermanent(ex, out var reason))
         {
             logger.LogError(ex, "Refused {Collection}/{Id} from {Module}", change.Collection, change.Id, source);
             return Result(ReplicaOutcome.Refused, reason);
         }
         catch (Exception ex)
         {
-            ModuleCaller.IsPermanent(ex, out var reason);
+            ChangeRefusal.IsPermanent(ex, out var reason);
             logger.LogWarning(ex, "Could not apply {Collection}/{Id} from {Module} now", change.Collection, change.Id, source);
             return Result(ReplicaOutcome.Retry, reason);
         }

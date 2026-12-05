@@ -17,8 +17,7 @@ internal sealed partial class ReplicationDigest : IPostEndpoint<DigestRequest>
     public static string Path => "/digest";
 
     [Inject] private readonly ILogger<ReplicationDigest> logger;
-    [Inject] private readonly IModuleCertificateValidator certificateValidator;
-    [Inject] private readonly IHttpContextAccessor httpContextAccessor;
+    [Inject] private readonly ModuleAuthentication authentication;
     [Inject] private readonly ReplicaCopies copies;
     [Inject] private readonly ISparkStore store;
 
@@ -27,8 +26,7 @@ internal sealed partial class ReplicationDigest : IPostEndpoint<DigestRequest>
 
     public override async Task<IResult> HandleAsync(DigestRequest request, CancellationToken cancellationToken)
     {
-        var httpContext = httpContextAccessor.HttpContext!;
-        if (await ModuleCaller.AuthenticateAsync(httpContext, certificateValidator, request.SourceModule, logger) is { } refused)
+        if (await authentication.AuthenticateAsync(request.SourceModule) is { } refused)
             return refused;
         if (copies.For(request.SourceModule!, request.Collection) is not { } copy)
             return Results.NotFound(new { error = $"This module keeps no copy of '{request.Collection}' from '{request.SourceModule}'." });

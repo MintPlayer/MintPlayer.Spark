@@ -26,8 +26,7 @@ internal sealed partial class SyncApply : IPostEndpoint<WriteBackRequest>
     // default branch without any annotation.
 
     [Inject] private readonly ILogger<SyncApply> logger;
-    [Inject] private readonly IModuleCertificateValidator certificateValidator;
-    [Inject] private readonly IHttpContextAccessor httpContextAccessor;
+    [Inject] private readonly ModuleAuthentication authentication;
     [Inject] private readonly IServiceScopeFactory scopeFactory;
     [Inject] private readonly OwnerSources sources;
 
@@ -40,8 +39,7 @@ internal sealed partial class SyncApply : IPostEndpoint<WriteBackRequest>
 
     public override async Task<IResult> HandleAsync(WriteBackRequest request, CancellationToken cancellationToken)
     {
-        var httpContext = httpContextAccessor.HttpContext!;
-        if (await ModuleCaller.AuthenticateAsync(httpContext, certificateValidator, request.RequestingModule, logger) is { } refused)
+        if (await authentication.AuthenticateAsync(request.RequestingModule) is { } refused)
             return refused;
         if (request.Changes is not { Count: > 0 })
             return Results.BadRequest(new { error = "Request must contain at least one change" });
@@ -95,14 +93,14 @@ internal sealed partial class SyncApply : IPostEndpoint<WriteBackRequest>
                 mustExist: change.Kind == ReplicaChangeKind.Update, initiatorId: change.InitiatorId);
             return Result(ReplicaOutcome.Applied);
         }
-        catch (Exception ex) when (ModuleCaller.IsPermanent(ex, out var reason))
+        catch (Exception ex) when (ChangeRefusal.IsPermanent(ex, out var reason))
         {
             logger.LogWarning(ex, "Refused the write-back of {Collection}/{Id} from {Module}", change.Collection, change.Id, consumer);
             return await RefuseAsync(consumer, change, reason, cancellationToken);
         }
         catch (Exception ex)
         {
-            ModuleCaller.IsPermanent(ex, out var reason);
+            ChangeRefusal.IsPermanent(ex, out var reason);
             logger.LogWarning(ex, "Could not apply the write-back of {Collection}/{Id} from {Module} now", change.Collection, change.Id, consumer);
             return Result(ReplicaOutcome.Retry, reason);
         }

@@ -410,7 +410,7 @@ came out as follows:
   converged pair reconciles with no repairs between RavenDB, PostgreSQL and SQL Server (A3).
 - **Permanent against transient refusals (R6):** permanent are access denied, a collection that accepts no write-back,
   validation and cancellation by the owner's rules, a disabled action, an unreadable value, and a missing row for an
-  update; transient is everything else, the concurrency conflict included (`ModuleCaller.IsPermanent`). A refusal's
+  update; transient is everything else, the concurrency conflict included (`ChangeRefusal.IsPermanent`). A refusal's
   revert passes over the write-back it answers (`ReplicaChange.Reverts`), found by A5.
 - **The hysteresis (R7):** two minutes of a failing task before falling back to HTTP, ten minutes of possible ETL
   before switching back, both options. Drift is two reconciliations in a row that repaired rows.
