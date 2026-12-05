@@ -495,6 +495,92 @@ public class MercatorDraftingTests : MercatorBrowserTest
         (firstAfter - firstBefore).Should().BeCloseTo(60, 5, "the first vertex moved with the 60 px pan");
     }
 
+    /// <summary>A two-finger pinch about a page point, the fingers <paramref name="from"/> to <paramref name="to"/> CSS px apart, through CDP.</summary>
+    private static async Task PinchAsync(IPage page, double x, double y, double from, double to)
+    {
+        var cdp = await page.Context.NewCDPSessionAsync(page);
+        async Task Send(string type, double apart) => await cdp.SendAsync("Input.dispatchTouchEvent", new Dictionary<string, object>
+        {
+            ["type"] = type,
+            ["touchPoints"] = type == "touchEnd" ? Array.Empty<object>() : new object[]
+            {
+                new Dictionary<string, object> { ["x"] = x - apart / 2, ["y"] = y, ["id"] = 1 },
+                new Dictionary<string, object> { ["x"] = x + apart / 2, ["y"] = y, ["id"] = 2 },
+            },
+        });
+        await Send("touchStart", from);
+        for (var step = 1; step <= 8; step++) await Send("touchMove", from + (to - from) * step / 8);
+        await Send("touchEnd", to);
+    }
+
+    [Fact]
+    public async Task On_a_phone_the_lassos_check_and_cross_stay_clear_of_Enter_a_tap_by_the_first_vertex_closes_and_a_pinch_keeps_the_vertices()
+    {
+        // Spike S3's emulated half (lasso PRD §5, D19), at a phone's 390 × 844 with touch. At a "Select objects" prompt the
+        // command line's strip lies over the canvas's bottom, its ↵ at the right: the check and the cross must stay clear.
+        var (page, _, _) = await OpenLineDrawingAsync("lasso-phone", device: "phone");
+        var outline = page.Locator("[data-viewer-select-lasso]");
+        var check = page.Locator("[data-viewer-lasso-close]");
+        var cross = page.Locator("[data-viewer-lasso-cancel]");
+        await Pw.Expect(page.Locator("[data-viewer-canvas]")).ToHaveAttributeAsync("data-viewer-snaps", "ready", new() { Timeout = Timeout });
+        await page.Locator("[data-tool-window='navigate'] [data-tool='lasso']").ClickAsync();
+        await CommandAsync(page, "E");
+        await Pw.Expect(page.Locator("[data-viewer-command-prompt]")).ToContainTextAsync("Select objects");
+        var canvas = (await page.Locator("[data-viewer-canvas]").BoundingBoxAsync())!;
+        var strip = (await page.Locator("[data-viewer-command-shown]").BoundingBoxAsync())!;
+        var enter = (await page.Locator("[data-viewer-command-enter]").BoundingBoxAsync())!;
+        (enter.Y >= strip.Y).Should().BeTrue("↵ is in the strip");
+
+        // Both buttons a 44 px target, on the canvas, above the strip and its ↵, and off the finger at the last vertex.
+        async Task PlacedAsync(string where, (double X, double Y)? finger = null)
+        {
+            foreach (var button in new[] { check, cross })
+            {
+                var box = (await button.BoundingBoxAsync())!;
+                (box.Width >= 44 && box.Height >= 44).Should().BeTrue($"{where}: a 44 px target, not {box.Width} × {box.Height}");
+                (box.X >= canvas.X && box.X + box.Width <= canvas.X + canvas.Width && box.Y >= canvas.Y)
+                    .Should().BeTrue($"{where}: on the canvas, not at ({box.X}, {box.Y})");
+                (box.Y + box.Height <= strip.Y).Should().BeTrue($"{where}: above the strip at {strip.Y}, not down to {box.Y + box.Height}");
+                if (finger is var (x, y))
+                    (x >= box.X && x <= box.X + box.Width && y >= box.Y && y <= box.Y + box.Height)
+                        .Should().BeFalse($"{where}: the finger at the last vertex does not cover it");
+            }
+        }
+
+        // In open space, left of the middle: the pair stands right of the last vertex and above it.
+        await page.Touchscreen.TapAsync(canvas.X + 60, canvas.Y + 80);
+        await page.Touchscreen.TapAsync(canvas.X + 160, canvas.Y + 80);
+        await page.Touchscreen.TapAsync(canvas.X + 160, canvas.Y + 200);
+        await Pw.Expect(check).ToBeEnabledAsync();
+        await PlacedAsync("in open space", (canvas.X + 160, canvas.Y + 200));
+        ((await check.BoundingBoxAsync())!.X > canvas.X + 160).Should().BeTrue("left of the middle, the pair stands right of the last vertex");
+
+        // A tap within the close target of the first vertex (24 px, D18) closes the polygon.
+        await page.Touchscreen.TapAsync(canvas.X + 60 + 12, canvas.Y + 80 + 10);
+        await Pw.Expect(outline).ToHaveCountAsync(0);
+        await Pw.Expect(check).ToHaveCountAsync(0);
+
+        // By the ↵: the last vertex just above the strip at the right edge, where the pair is clamped clear of it.
+        var (cornerX, cornerY) = (canvas.X + canvas.Width - 20, strip.Y - 10);
+        await page.Touchscreen.TapAsync(canvas.X + 40, strip.Y - 150);
+        await page.Touchscreen.TapAsync(canvas.X + canvas.Width - 60, strip.Y - 150);
+        await page.Touchscreen.TapAsync(cornerX, cornerY);
+        await Pw.Expect(check).ToBeEnabledAsync();
+        await PlacedAsync("by the Enter", (cornerX, cornerY));
+
+        // A pinch zooms about the fingers and keeps the vertices; the pair stays on the canvas.
+        var before = (await outline.GetAttributeAsync("points"))!;
+        await PinchAsync(page, canvas.X + canvas.Width / 2, canvas.Y + canvas.Height / 2, 80, 240);
+        await Pw.Expect(outline).Not.ToHaveAttributeAsync("points", before);
+        var after = (await outline.GetAttributeAsync("points"))!;
+        after.Split(' ').Should().HaveCount(3, "the pinch placed no vertex and lost none");
+        await PlacedAsync("after a pinch");
+
+        // The cross cancels the open polygon.
+        await cross.ClickAsync();
+        await Pw.Expect(outline).ToHaveCountAsync(0);
+    }
+
     [Fact]
     public async Task A_lasso_selects_by_window_or_crossing_adds_with_shift_cancels_with_escape_and_a_click_picks()
     {

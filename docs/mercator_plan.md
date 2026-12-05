@@ -1449,8 +1449,12 @@ on master: #730 (Stage 0), then #732 (Stage 1); a later stage joins it on top (P
     - a command's "Select objects" takes a lasso when Lasso is armed.
   - On the densest surveys a lasso, like the rectangle, takes 60–300 ms; the owner accepts it, as Pythagoras behaves
     the same.
+  - **Its first CI run** failed three lasso E2E tests, whose loops lay off the canvas at zoom extents; they now zoom out
+    first. It also tripped ng-spark's form-control guard on the shortcuts page (#763), now fixed.
+  - **S3's emulated half** (390 × 844, touch): ✓ and ✕ stay clear of the command line's ↵ and of the finger. A phone
+    E2E test keeps that. It also found the Lasso and Pan icons drawn filled under `<spark-icon>`'s `fill`, now fixed.
 - **NEXT:**
-  - #760's S3: the owner checks the lasso's ✓ and ✕ on a real phone.
+  - #760's S3: the owner checks the lasso's ✓ and ✕ on their own phone; the emulated check passed.
   - #751 is complete: §5.53, §5.54 and §5.55 are built, and #753's last spikes in its scope (S6, S7) are done. Left:
     the phone tray's check above. Then #752 (custom styles), and creating a plane's border (#753 D10, its own issue),
     which S7 says three planes in four lack.

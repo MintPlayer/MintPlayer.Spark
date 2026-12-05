@@ -1,8 +1,9 @@
 # PRD and plan: Lasso select, and Select, Lasso and Pan in the Navigate window (#760)
 
-**Status (2026-12-05):** design grilled with the owner. Decisions D1–D9 (§3) are the owner's; D10–D22 are Claude's,
-taken from the evidence below and open to the owner's override. The three spikes (S1–S3, §5) are open, and nothing is
-built. One pull request for the whole of #760 (branch `feat/760-mercator-lasso-select`).
+**Status (2026-12-05):** built, in pull request #765 (branch `feat/760-mercator-lasso-select`), one for the whole of
+#760. Decisions D1–D9 (§3) are the owner's; D10–D22 are Claude's, taken from the evidence below and open to the owner's
+override. M0–M6 are done (§6). S1 and S2 are closed, and so is S3's emulated half. The only open item is the owner's
+look on their own phone (S3).
 
 This file is both the PRD and the plan. It amends `docs/mercator_PRD.md` §5.53 (Select and Pan in the top bar, the
 touch toggles beside them, a phone's front tab) and §5.37 (the shapes a selection takes). Those sections get a pointer
@@ -358,6 +359,19 @@ Each spike ends with its findings written into this file, with their evidence.
   - **At 390 × 844 with touch emulated** (CDP), then on the owner's phone: where the ✓ and ✕ stand, the close target's
     size, a tap against a pan (`TOUCH_SLOP`, 10 px), a pinch keeping the vertices, and Add and Remove.
   - **Output:** D19 placed, with screenshots.
+  - **Outcome of the emulated half (2026-12-05):** at 390 × 844 with touch, the canvas is 390 × 372 and a "Select objects"
+    prompt's strip lies over its bottom 70 px, with ↵ at its right (35 × 38). Measured, and kept as the E2E test
+    `On_a_phone_the_lassos_check_and_cross_stay_clear_of_Enter_…`:
+    - ✓ and ✕ are 44 px, side by side, beside the last vertex and above it. They stay on the canvas and above the strip,
+      also with the last vertex just above ↵ at the right edge, where the clamp moves them up and left. The finger at the
+      last vertex never covers them.
+    - A tap within the first vertex's 24 px closes the polygon. A pinch zooms about the fingers and keeps the vertices.
+    - A tap on the strip places no vertex: the strip takes it. Under a prompt, the canvas's bottom 70 px takes vertices
+      only after a pan.
+    - **Found:** the Lasso and Pan icons were drawn filled, a speech bubble and a fist. `<spark-icon>` styles every svg
+      `fill: currentColor`, which beats Lucide's `fill="none"`. `lucide()` now wraps the shapes in `<g fill="none">`, as
+      the house icons do (`tool-icons.spec.ts`, red then green).
+    - **Still open:** the same on the owner's own phone.
 
 ## 6. Plan
 
@@ -369,12 +383,12 @@ TDD: a red test first for every behaviour. By the owner's Mercator rule
 
 | # | Milestone | Depends on | Red tests first | Status (2026-12-05) |
 |---|---|---|---|---|
-| M0 | Spikes S1, S2 and S3 | — | — | S1 closed (`48edd37ef`); S2 closed (`8e74b9aec`); S3, the check of ✓ and ✕ on a real phone, is the owner's and still open |
+| M0 | Spikes S1, S2 and S3 | — | — | S1 closed (`48edd37ef`); S2 closed (`8e74b9aec`); S3's emulated half closed (§5), the check on the owner's own phone still open |
 | M1 | Navigate holds the pointer tools: the commands `lasso`, `selectAdd` and `selectRemove`; a palette's pressed and disabled modes; the toolbar loses them; `NARROW_FRONT`; the hand | S2 | Unit: the palette's pressed and disabled states; the keymap's command list. E2E: Navigate's first row; the read-only tab (Select and Lasso disabled, Pan pressed) in Navigate; Ctrl+H; a phone opens with Navigate in front | Done (`4d75b95b3`). A palette click arms through a new `runTool`, because `runCommand('pan')` toggles for the key; `pointerBeforePan` sends the Pan key back to Select or Lasso. Pan's icon shows only in the palette, so `icons.ts` keeps `arrows-move` for Move alone. Pressed and disabled modes are `editor/tool-modes.ts` (`modePressed`, `modeDisabled`) |
 | M2 | The polygon query: `CellSnaps.selectPolygon`, `SnapCellSet`, `SelectionSet.lasso` | S1 | Unit: S1's cases as a window and as a crossing; the four modes; groups whole; hidden layers | Done with S1 (`48edd37ef`): 19 tests |
-| M3 | The mouse's lasso: `PressKind` `'lasso'`, the path, its outline and its direction, Escape | M1, M2 | Unit: the gestures. E2E: a window lasso takes the line wholly inside a concave loop, and not the one it crosses; a leftward lasso crosses; Shift adds; Escape cancels; a click with Lasso armed picks | Done (`2142b0737`). `PressKind` is unchanged: a Lasso press is Select's (`'window'`, or `'grab'` on a grip or node), and `windowDrag` hands the drag to `lassoDrag` by the armed tool. The viewer passes the path as `Vec2[]`; `Loop` stays inside `lasso.ts`. E2E: one test for the six cases, compiled; it runs on the pull request's CI |
-| M4 | The finger's polygon: taps, ✓ and ✕, closing on the first vertex; a pan and a pinch keep it | M3, S3 | E2E (touch): three taps and ✓ select; a drag between taps pans and keeps the vertices; ✕ cancels; Add adds | Done (`77103fda6`), but for S3. The open polygon lives in `SelectionSet` beside the rectangle's open corner, so Select and a prompt share it (`lassoTap`, `closeLasso`, `cancelLasso`; `CommandSession.closeLasso` for the ✓). Its outline is closed over the vertices alone, since the finger's last position goes stale after a pan. A tap near the first vertex before the third is ignored. ✓ and ✕ are 44 px, 28 px above the last vertex, on its inward side, kept out of the right 72 px and the bottom 120 px (the ↵): S3 checks that on a phone. Unit: 4 red, then 28 of 28 green. E2E: one tablet test, compiled once its `BeApproximately` became `BeCloseTo`; it runs on the pull request's CI |
-| M5 | The lasso at a "Select objects" prompt | M3 | Unit: `CommandSession.lasso`. E2E: Erase with nothing selected, a lasso, then Enter erases what it held | Done (`2142b0737`). Unit: 2 new `CommandSession.lasso` tests pass (14 of 14 in the file), written after the code, so no red run. E2E compiled; it runs on the pull request's CI |
+| M3 | The mouse's lasso: `PressKind` `'lasso'`, the path, its outline and its direction, Escape | M1, M2 | Unit: the gestures. E2E: a window lasso takes the line wholly inside a concave loop, and not the one it crosses; a leftward lasso crosses; Shift adds; Escape cancels; a click with Lasso armed picks | Done (`2142b0737`). `PressKind` is unchanged: a Lasso press is Select's (`'window'`, or `'grab'` on a grip or node), and `windowDrag` hands the drag to `lassoDrag` by the armed tool. The viewer passes the path as `Vec2[]`; `Loop` stays inside `lasso.ts`. E2E: one test for the six cases. Its first run, on the pull request's CI, failed: its last loop started below the canvas (§8). It passes since it zooms out first |
+| M4 | The finger's polygon: taps, ✓ and ✕, closing on the first vertex; a pan and a pinch keep it | M3, S3 | E2E (touch): three taps and ✓ select; a drag between taps pans and keeps the vertices; ✕ cancels; Add adds | Done (`77103fda6`), but for S3. The open polygon lives in `SelectionSet` beside the rectangle's open corner, so Select and a prompt share it (`lassoTap`, `closeLasso`, `cancelLasso`; `CommandSession.closeLasso` for the ✓). Its outline is closed over the vertices alone, since the finger's last position goes stale after a pan. A tap near the first vertex before the third is ignored. ✓ and ✕ are 44 px, 28 px above the last vertex, on its inward side, kept out of the right 72 px and the bottom 120 px (the ↵): S3 checks that on a phone. Unit: 4 red, then 28 of 28 green. E2E: one tablet test, compiled once its `BeApproximately` became `BeCloseTo`. Its first run, on CI, failed: its triangle lay off the canvas (§8). It passes with four vertices on the canvas, and a phone test now checks D19's placement (S3) |
+| M5 | The lasso at a "Select objects" prompt | M3 | Unit: `CommandSession.lasso`. E2E: Erase with nothing selected, a lasso, then Enter erases what it held | Done (`2142b0737`). Unit: 2 new `CommandSession.lasso` tests pass (14 of 14 in the file), written after the code, so no red run. E2E: its first run, on CI, failed as M3's did (§8), and passes since it zooms out first |
 | M6 | Docs: pointers in `mercator_PRD.md` §5.37 and §5.53, and this file's log; then the one build and test run | all | — | Pointers done (`5a46c4432`). Local checks, 2026-12-05: `nx run @spark-apps/mercator:build` 28 of 28 tasks, no errors or warnings, `lucide-static` in `3rdpartylicenses.txt`; `@mintplayer/mercator-snap` 427 passed, 1 skipped; `@spark-apps/mercator:test -c local` 30 of 30 tasks; the E2E project compiles once M4's `BeApproximately` is `BeCloseTo` (MintPlayer.Assertions has no `BeApproximately`). The E2E tests run on the pull request's CI. S3 waits on the owner's phone |
 
 ## 7. Out of scope
@@ -399,3 +413,15 @@ TDD: a red test first for every behaviour. By the owner's Mercator rule
     followed; the only compile error was an assertion name in M4's E2E test.
   - Pull request #765 opened, one for the whole issue. The owner accepted the dense-drawing cost (S1). S3, the phone
     check of ✓ and ✕, stays the owner's.
+- 2026-12-05, after the pull request's first CI run:
+  - **Three lasso E2E tests failed, their first run.** At zoom extents (`FIT_MARGIN` 1.05) the lines lie 0.375 units
+    (about 8 px) from the canvas's top and bottom. A loop round the bottom line started at y 167999, below the canvas, so
+    no lasso began. The finger test's triangle lay 50 units outside the canvas. Each test now zooms out once first
+    (`ZoomOutAsync`), and the finger's polygon has four vertices on the canvas. The behaviour was right; the tests aimed
+    off the canvas.
+  - **ng-spark's form-control guard failed** on the shortcuts page (#763): three inputs in `<bs-form>` without
+    `BsFormControlDirective`, so they rendered unstyled. The guard runs only when ng-spark is affected, which #763 was
+    not, and `lucide-static` made it affected here.
+  - **S3's emulated half** (§5): the placement holds, and a phone E2E test keeps it. It also found the filled Lasso and
+    Pan icons, fixed in `lucide()`.
+  - The branch is rebased onto master once #768 (replication on every store) is merged, as the owner asked.

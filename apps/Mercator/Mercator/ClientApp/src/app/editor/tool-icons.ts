@@ -137,14 +137,17 @@ const ORGANISE_ICONS: Readonly<Record<string, string>> = {
 
 /**
  * A Lucide icon at the house's weight (docs/mercator_lasso_select_PRD.md S2, D8): 16 px instead of 24, and a stroke of 1.8
- * on its 24 px grid, which renders 1.2 px wide, as ours do. Its `class` goes, so nothing styles it from outside.
+ * on its 24 px grid, which renders 1.2 px wide, as ours do. Its `class` goes, so nothing styles it from outside. Its shapes
+ * go in a `<g fill="none">`, as `icon`'s do: `<spark-icon>` styles the svg `fill: currentColor`, and that rule beats the
+ * svg's own `fill="none"`, which drew the lasso as a speech bubble and the hand as a fist.
  */
 const lucide = (svg: string): string =>
   svg
     .replace('width="24"', 'width="16"')
     .replace('height="24"', 'height="16"')
     .replace('stroke-width="2"', 'stroke-width="1.8"')
-    .replace(/\sclass="[^"]*"/, '');
+    .replace(/\sclass="[^"]*"/, '')
+    .replace(/(<svg[^>]*>)([\s\S]*)(<\/svg>)/, '$1<g fill="none">$2</g>$3');
 
 /** The pointer's tools and the selecting modes (D1, D2, D21): Pan is the hand, Select keeps Bootstrap's cursor. */
 const POINTER_ICONS: Readonly<Record<string, string>> = {
