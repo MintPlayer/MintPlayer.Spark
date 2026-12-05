@@ -175,3 +175,78 @@ carries the trait `SparkDatabase=Any`, and CI runs those classes again on SQL Se
 
 An E2E host runs a PostgreSQL app the same way: `SparkAppDescriptor.Store = SparkAppStore.PostgreSql` gives the app
 an empty database, and the app applies its own migrations at startup (`SqlDemoTestHost`).
+
+A test that boots the app's own `Program` can run it on the store the test picks, while `Program` keeps its line:
+`using (SparkStoreOverride.Use(database.UseProvider)) { … }` registers the chosen store before the app's configuration,
+and the app's own `spark.UseRavenDb()` registers nothing. `SparkJsonFixtures.ImportAsync` seeds RavenDB's
+query-result JSON files into any store.
+
+## Porting a RavenDB app
+
+A store-agnostic app names its store in one line of `Program.cs`, has no `Raven.*` type anywhere else, declares its
+indexes as `SparkView`s, and runs its tests on the neutral harness. Its production data can stay on RavenDB: porting
+changes the code, not the documents.
+
+**SPARK069 marks what is left.** In an application (an `Exe` that declares a `SparkContext`, not a test project), every
+use of RavenDB's API is an error, except in a store registration line and in a type that implements `ISparkMigration`.
+While a port is under way, suppress it per file in the app's `.editorconfig`, and delete each section as its file is
+ported:
+
+```ini
+[Services/ReportService.cs]
+dotnet_diagnostic.SPARK069.severity = none
+```
+
+| RavenDB | Neutral |
+|---|---|
+| `IAsyncDocumentSession`, `IDocumentStore` | `ISparkSession` (scoped; inject it, never pass it), `ISparkStore` |
+| `IRavenQueryable<T>` | `IQueryable<T>` from `session.Query<T>()` |
+| `ToListAsync`, `CountAsync`, `FirstOrDefaultAsync`, `AnyAsync`, `SingleAsync` | `session.ToListAsync(query)`, `session.CountAsync(query)`, `session.FirstOrDefaultAsync(query)`, … |
+| `Customize(x => x.WaitForNonStaleResults())` | `session.Query<T>(timeout)`, or `store.WaitForConsistencyAsync(session, collections, bound)` |
+| `Advanced.Patch`, `Increment`, `PatchCommandData` | `session.PatchSet`, `PatchIncrement`, `PatchAppend`, `Patch(id, change)` |
+| `PatchByQueryOperation`, `DeleteByQueryOperation` | `session.UpdateWhereAsync<T>(predicate, set => …)`, `session.DeleteWhereAsync<T>(predicate)` |
+| `StreamAsync(startsWith:)`, `LoadStartingWithAsync` | `session.StreamStartingWithAsync<T>(prefix)` (`object` sweeps every collection) |
+| query `.Include()` | `session.LoadAsync(ids, includePaths)` |
+| `.Statistics(out var stats)` | a separate `CountAsync` |
+| change vectors, `ConcurrencyException` | `StoreAsync(entity, expectedVersion, id)`, `GetVersion`, `SparkStoreConcurrencyException` |
+| `@expires` metadata | `SetExpiry`, or `IExpiring` on the type |
+| `BulkInsert` | `StoreAsync` and `SaveChangesAsync`, in batches |
+| an `AbstractIndexCreationTask` | a `SparkView<TRow>` (below) |
+| attachments | Files' store (below) |
+| ETL and SyncActions | Replication, on every store ([guide](./guide-cross-module-sync.md)) |
+
+**A native index becomes a view of the same name.** The class `Likes_Count` deployed as the index `Likes/Count`, and
+the view `Likes_Count` deploys as `Likes_Count`. RavenDB keeps both names in one folder, so at startup the deployment
+deletes the old index, then creates the view, in the same deploy (#716). Delete the native class in the commit that
+adds the view, and keep its name: a view under another name leaves the old index indexing for nothing. The view is a
+new index, so it builds from scratch. Startup waits for it before the app serves (above, "Views are the indexes"), and
+at a few thousand documents that is under a second. A map that RavenDB alone can express, such as a full-text field,
+an analyzer or .NET code like `Regex`, cannot be a view: compute that value in .NET and store it.
+
+**Attachments become objects in Files' store.** Write them with `ISparkEntityFiles` in the save that stores the
+entity, read them from `IFileStore` at `EntityKey(entityId, fileId)`, list them at `EntityPrefix(entityId)` (each with
+its `Length`), and delete them after your commit ([Files](../libs/files/MintPlayer.Spark.Files/README.md)). On RavenDB
+these are still attachments on the entity's document, so existing ones are read as they are, provided the name is a
+valid file id: ASCII letters, digits, `_`, `.` and `-`, at most 128, with no `/`. Rename one that is not, in a RavenDB
+data migration, with a server-side copy and delete. RavenDB shares the bytes, so nothing is copied.
+
+**RavenDB-only work goes in a migration.** Rewriting stored documents, an operation RavenDB alone has: a migration
+takes `IDocumentStore?` and skips itself on another store, as the libraries' migrations do:
+
+```csharp
+[Inject] private readonly IDocumentStore? raven;
+[Inject] private readonly ISparkStore store;
+
+public async Task UpAsync(CancellationToken cancellationToken)
+{
+    if (raven is null || store.ProviderName != SparkStoreProviders.RavenDb)
+        return;
+    // RavenDB's API here
+}
+```
+
+**Values on a SQL store.** Read the tests' failures for these first:
+- PostgreSQL reads a `DateTimeOffset` back at offset 0, the same instant (`timestamptz` keeps no offset). Compare
+  instants, or keep the offset in a property of its own.
+- A `DateTime` reads back as UTC, a `decimal` keeps the column's scale, and a string must fit its column.
+- A `[Reference]` `string` becomes `Id<T>?` before a view can join on it ("Ids and references", above).

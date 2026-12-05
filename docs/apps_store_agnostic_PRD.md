@@ -6,10 +6,11 @@ paths". Builds on the relational providers ([#536](https://github.com/MintPlayer
 [`typed_ids_PRD.md`](typed_ids_PRD.md)). The spikes, milestones and log are in
 [`apps_store_agnostic_plan.md`](apps_store_agnostic_plan.md).
 
-Status (2026-12-05): **spikes under way; the framework gaps G1, G2, G3, G7 and G8 are closed in `libs/` (spikes A1–A3,
-A7 and A8, §9); SPARK069 holds every app, with a suppression per file not yet ported; A10 designed the Replication
-demo (`apps/Readings`); A9 found nothing left for `LegacyBranchCompatibility` to convert; A4 decided O5 (D13) and A5
-decided O8 (D7); every spike is done; no app is ported yet.** Next is the rest of M1 (plan §1). Grilling round 1 (owner, 2026-12-05, plan §3) decided O1
+Status (2026-12-05): **every spike is done, and so is M1, the framework. The gaps G1, G2, G3, G4, G7 and G8 are closed
+in `libs/` (§9). SPARK069 holds every app, with a suppression per file not yet ported. A10 designed the Replication
+demo (`apps/Readings`). A9 found nothing left for `LegacyBranchCompatibility` to convert. A4 decided O5 (D13), and A5
+decided O8 (D7), with the wait for a new view built. The porting guide is "Porting a RavenDB app" in
+`guide-relational-stores.md`. No app is ported yet.** Next is M2 (plan §1). Grilling round 1 (owner, 2026-12-05, plan §3) decided O1
 and O4 and refined D8. Replication moved to its own issue, [#766](https://github.com/MintPlayer/MintPlayer.Spark/issues/766),
 which is merged (PR #768). Round 2, after #766, decided O2 (one pull request), O3 (D10, D11), O6 (D12) and O7 (D6).
 Spike A4 decided O5 (D13) and spike A5 decided O8 (D7). The findings come from four

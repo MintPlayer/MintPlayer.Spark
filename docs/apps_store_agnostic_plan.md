@@ -5,7 +5,7 @@ findings, design and open questions are in [`apps_store_agnostic_PRD.md`](apps_s
 
 ## 1. Status (2026-12-05)
 
-**Every spike done (A1–A5, A7–A10); M1 under way, the apps not yet ported.** The PRD records the inventory of every app (§2.1), the
+**Every spike done (A1–A5, A7–A10) and M1 done (the framework); the apps not yet ported.** The PRD records the inventory of every app (§2.1), the
 neutral replacement for each RavenDB construct (§2.2), eleven framework gaps (§2.3) and the spike results (§9).
 
 - **Decided in grilling round 1 (§3):** O1 (portability; production documents unchanged where possible) and O4
@@ -36,8 +36,9 @@ neutral replacement for each RavenDB construct (§2.2), eleven framework gaps (�
   - `55de7cf28`: A5.
   - `6201f4393`: M1, the wait for a new view's build.
   - `f09e2c4b5`: M1, `Length` in Files' listing.
-  - The M1 commit for `ISparkEntityFiles`, right after it.
-- **Next:** the rest of M1 (§4): the porting guide. Then M2–M9.
+  - `5760ecc7f`: M1, `ISparkEntityFiles`.
+  - The porting guide's commit, which closes M1, right after it.
+- **Next:** M2 (§4), the small demos SparkId, DemoApp and QnA. Then M2b–M9.
 - **Recording a spike:** an entry in PRD §9 with its evidence, the row's status in §2, and a line in §5.
 - **Running the conformance suites locally, one class at a time** (CI runs the sweep):
   - `SparkStoreConformanceTests` runs on RavenDB and InMemory in `MintPlayer.Spark.Tests`. Set `RAVENDB_LICENSE` to
@@ -127,8 +128,17 @@ of the milestone.
     - `Length` on `SparkStoredObject`, in every store and in the conformance suite. **Done:** RavenDB reads the
       attachment's `Size`, FileSystem the file's length, Azure `ContentLength`, S3 `Size`. Red first on RavenDB and
       FileSystem (0 for 3 and 70,000 bytes). Azure and S3 run on CI only, since they need Azurite and MinIO.
-  - **The porting guide:** the relational guide gets a section "Porting a RavenDB app", with the replacement table of
-    PRD §2.2, A7's finding (PostgreSQL reads a `DateTimeOffset` back at offset 0), and A4's rule for attachments.
+  - **The porting guide: done.** `docs/guide-relational-stores.md` has "Porting a RavenDB app":
+    - SPARK069 and its per-file suppressions;
+    - the replacement table (PRD §2.2, as built);
+    - a native index into a view of the same name (D7);
+    - attachments onto Files' store (D13);
+    - RavenDB-only work in a migration that takes `IDocumentStore?`;
+    - the values a SQL store changes, with A7's `DateTimeOffset` offset.
+
+    Its "Testing" section adds `SparkStoreOverride` and `SparkJsonFixtures`.
+
+  **M1 is done.**
 - **M2. Small demos:** SparkId, DemoApp, QnA (PRD §4). Their tests move to the neutral harness and carry
   `SparkDatabase=Any` where they need no RavenDB (O3).
 - **M2b. The Replication demo on PostgreSQL** (PRD D11, A10 in §9): `apps/Readings` beside SqlDemo, in an existing E2E
@@ -237,6 +247,8 @@ of the milestone.
   - `SparkJsonFixtures` seeds RavenDB's fixture files into any store, proved on all four.
   - Found on the way: PostgreSQL reads a `DateTimeOffset` back at offset 0 (relational D5).
   - Changed against the plan: the JSON proof is a framework class, not HR (D10), and the E2E part goes to M2b.
+- **2026-12-05: M1 done, with the porting guide** ("Porting a RavenDB app" in `docs/guide-relational-stores.md`).
+  Every API name in its table was checked against `ISparkSession`/`ISparkStore`.
 - **2026-12-05: M1, a write within a save.** `ISparkEntityFiles` in Files: `StoreAsync` and `CopyAsync` take the
   save's `ISparkSession`. RavenDB joins the batch, so a new entity's document gets its attachment in the same commit,
   and a failed commit leaves none. Any other store writes at once, and the app's sweep reconciles. Deletes stay with
