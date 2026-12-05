@@ -247,8 +247,11 @@ The questions as asked, with Claude's recommendation each time:
   kept one. M3 settles the number, and whether coalesced events are needed, in the browser (S1 measured no pointer
   path). The path is stored in drawing coordinates, so a wheel zoom during the drag keeps it.
 - **D17 — Cancelling and empty loops.**
-  - Escape cancels a lasso in progress: a mouse's drag, or a finger's open polygon.
-  - A loop that encloses no area selects as a click on nothing does.
+  - Escape cancels a lasso in progress: a mouse's drag, or a finger's open polygon. The rectangle's drag had no Escape
+    of its own to copy (`cancelWindow` is the zoom window's), so the lasso has `cancelLasso`, first in `editKey`: it
+    stops the key there, and the rest of that press does nothing (M3).
+  - A loop that encloses no area (shoelace) selects as a click on nothing does: it clears on replace. At a prompt it
+    does nothing.
 - **D18 — The outline** is an SVG polygon beside the rectangle (`.select-lasso`, with `.crossing`). It is drawn closed
   while it is drawn, so the user sees the closing edge before letting go.
 - **D19 — The touch controls** (S3 places them):
@@ -367,9 +370,9 @@ TDD: a red test first for every behaviour. By the owner's Mercator rule
 | M0 | Spikes S1, S2 and S3 | — | — | S1 closed (`48edd37ef`); S2 closed (`8e74b9aec`, owner to confirm the look); S3 after M4's first build |
 | M1 | Navigate holds the pointer tools: the commands `lasso`, `selectAdd` and `selectRemove`; a palette's pressed and disabled modes; the toolbar loses them; `NARROW_FRONT`; the hand | S2 | Unit: the palette's pressed and disabled states; the keymap's command list. E2E: Navigate's first row; the read-only tab (Select and Lasso disabled, Pan pressed) in Navigate; Ctrl+H; a phone opens with Navigate in front | Written (`4d75b95b3`), not yet compiled. A palette click arms through a new `runTool`, because `runCommand('pan')` toggles for the key; `pointerBeforePan` sends the Pan key back to Select or Lasso. Pan's icon shows only in the palette, so `icons.ts` keeps `arrows-move` for Move alone. Pressed and disabled modes are `editor/tool-modes.ts` (`modePressed`, `modeDisabled`) |
 | M2 | The polygon query: `CellSnaps.selectPolygon`, `SnapCellSet`, `SelectionSet.lasso` | S1 | Unit: S1's cases as a window and as a crossing; the four modes; groups whole; hidden layers | Done with S1 (`48edd37ef`): 19 tests |
-| M3 | The mouse's lasso: `PressKind` `'lasso'`, the path, its outline and its direction, Escape | M1, M2 | Unit: the gestures. E2E: a window lasso takes the line wholly inside a concave loop, and not the one it crosses; a leftward lasso crosses; Shift adds; Escape cancels; a click with Lasso armed picks | Open |
+| M3 | The mouse's lasso: `PressKind` `'lasso'`, the path, its outline and its direction, Escape | M1, M2 | Unit: the gestures. E2E: a window lasso takes the line wholly inside a concave loop, and not the one it crosses; a leftward lasso crosses; Shift adds; Escape cancels; a click with Lasso armed picks | Written (`2142b0737`), not yet compiled. `PressKind` is unchanged: a Lasso press is Select's (`'window'`, or `'grab'` on a grip or node), and `windowDrag` hands the drag to `lassoDrag` by the armed tool. The viewer passes the path as `Vec2[]`; `Loop` stays inside `lasso.ts`. E2E: one test for the six cases, written, not run |
 | M4 | The finger's polygon: taps, ✓ and ✕, closing on the first vertex; a pan and a pinch keep it | M3, S3 | E2E (touch): three taps and ✓ select; a drag between taps pans and keeps the vertices; ✕ cancels; Add adds | Open |
-| M5 | The lasso at a "Select objects" prompt | M3 | Unit: `CommandSession.lasso`. E2E: Erase with nothing selected, a lasso, then Enter erases what it held | Open |
+| M5 | The lasso at a "Select objects" prompt | M3 | Unit: `CommandSession.lasso`. E2E: Erase with nothing selected, a lasso, then Enter erases what it held | Written (`2142b0737`). Unit: 2 new `CommandSession.lasso` tests pass (14 of 14 in the file), written after the code, so no red run. E2E written, not run |
 | M6 | Docs: pointers in `mercator_PRD.md` §5.37 and §5.53, and this file's log; then the one build and test run | all | — | Open |
 
 ## 7. Out of scope
