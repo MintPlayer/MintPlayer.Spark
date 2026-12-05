@@ -57,6 +57,21 @@ describe('commandOfKey', () => {
   });
 });
 
+/** docs/mercator_lasso_select_PRD.md D11: Lasso, Add and Remove are commands without a key; Add and Remove are touch-only. */
+describe('the pointer commands', () => {
+  it('lists lasso, selectAdd and selectRemove, the last two touch-only, and binds none in either preset', () => {
+    for (const id of ['lasso', 'selectAdd', 'selectRemove']) {
+      expect(VIEWER_COMMANDS.some((c) => c.id === id)).toBe(true);
+      for (const preset of ['autocad', 'pythagoras'] as const) {
+        expect(keymapOf(preset).bindings.some((b) => b.command === id)).toBe(false);
+      }
+    }
+    expect(VIEWER_COMMANDS.find((c) => c.id === 'lasso')?.touchOnly).toBeUndefined();
+    expect(VIEWER_COMMANDS.find((c) => c.id === 'selectAdd')?.touchOnly).toBe(true);
+    expect(VIEWER_COMMANDS.find((c) => c.id === 'selectRemove')?.touchOnly).toBe(true);
+  });
+});
+
 /** D4: the Pan key switches and never cancels. */
 describe('panToggled', () => {
   it('toggles between Select and Pan, and does nothing while a command runs', () => {
@@ -64,6 +79,11 @@ describe('panToggled', () => {
     expect(panToggled('pan', false)).toBe('select');
     expect(panToggled('select', true)).toBeNull();
     expect(panToggled('pan', true)).toBeNull();
+  });
+
+  it('goes back to Lasso when that was armed before Pan (lasso PRD D12)', () => {
+    expect(panToggled('lasso', false, 'lasso')).toBe('pan');
+    expect(panToggled('pan', false, 'lasso')).toBe('lasso');
   });
 });
 

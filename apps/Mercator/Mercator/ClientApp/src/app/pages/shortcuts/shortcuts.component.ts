@@ -18,7 +18,7 @@ import { Color } from '@mintplayer/ng-bootstrap';
 import { BsAlertComponent } from '@mintplayer/ng-bootstrap/alert';
 import { BsBadgeComponent } from '@mintplayer/ng-bootstrap/badge';
 import { BsButtonTypeDirective } from '@mintplayer/ng-bootstrap/button-type';
-import { BsFormComponent } from '@mintplayer/ng-bootstrap/form';
+import { BsFormComponent, BsFormControlDirective } from '@mintplayer/ng-bootstrap/form';
 import { BsTableComponent } from '@mintplayer/ng-bootstrap/table';
 import { sanitizeReturnUrl } from '@mintplayer/ng-spark/auth/models';
 import { SparkIconComponent } from '@mintplayer/ng-spark/icon';
@@ -92,6 +92,7 @@ const changesKey = (changes: readonly Change[]): string =>
     BsBadgeComponent,
     BsButtonTypeDirective,
     BsFormComponent,
+    BsFormControlDirective,
     BsTableComponent,
     RouterLink,
     SparkIconComponent,

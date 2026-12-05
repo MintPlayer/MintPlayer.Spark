@@ -136,6 +136,7 @@ import { SnapshotsDialogComponent } from './snapshots-dialog.component';
 import { StyleDialogComponent, type StyleDialogData } from './style-dialog.component';
 import { Router } from '@angular/router';
 import { KeymapService } from '../keymap/keymap.service';
+import type { PointerTool, ToolState } from '../editor/tool-modes';
 import { commandOfGesture, commandOfKey, commandOfTyped, isNativeClipboardKey, panToggled } from './keymap-dispatch';
 import { AID_COMMANDS, keyOf, VIEWER_COMMANDS, type ViewerCommand } from './viewer-commands';
 import type { EditHistoryState, GripPoint, OpenedLayout, ViewBatchStats, ViewOpenStats, ViewRequest, ViewResponse } from './view.protocol';
@@ -160,6 +161,31 @@ const GRIP_HIT = 7;
  * Zooming in brings them back.
  */
 const NODE_MARK_LIMIT = 2000;
+
+/** A lasso keeps a point of its path when it lies at least this many CSS pixels from the last kept one (lasso PRD D16). */
+const LASSO_STEP = 2;
+
+/** A finger polygon's first vertex is a close target this many CSS pixels wide, and a tap within it closes the polygon (lasso PRD D19). */
+const LASSO_CLOSE = 24;
+
+/** The check and the cross are this many CSS pixels square, and stand this far from the polygon's last vertex (lasso PRD D19). */
+const LASSO_BUTTON = 44;
+const LASSO_GAP = 28;
+
+/** The controls keep out of the canvas's right-hand column and bottom band, where the command line's Enter is (lasso PRD D19, §5.53). */
+const LASSO_CLEAR_RIGHT = 72;
+const LASSO_CLEAR_BOTTOM = 120;
+
+/** The absolute area a loop encloses by the shoelace formula; 0 for a loop that is a point or a line (lasso PRD D17). */
+function lassoArea(loop: readonly Vec2[]): number {
+  let twice = 0;
+  for (let i = 0; i < loop.length; i++) {
+    const a = loop[i];
+    const b = loop[(i + 1) % loop.length];
+    twice += a[0] * b[1] - b[0] * a[1];
+  }
+  return Math.abs(twice) / 2 < 1e-9 ? 0 : Math.abs(twice) / 2;
+}
 
 /** The lines the command line keeps. */
 const COMMAND_LINES = 50;
@@ -286,6 +312,15 @@ interface MeasureOverlay {
   grips: { x: number; y: number; state: 'cold' | 'hover' | 'hot' }[];
   /** The window a click on nothing opened, to the cursor: a crossing when it runs right to left. */
   window: { x: number; y: number; width: number; height: number; crossing: boolean } | null;
+  /** The lasso a mouse drags (lasso PRD D18), as SVG points in CSS pixels, drawn closed; a crossing when it began leftward. */
+  lasso: {
+    points: string;
+    crossing: boolean;
+    /** A finger's open polygon (D4, D19): its first vertex, the close target, in CSS pixels. Null for a mouse's lasso. */
+    first: readonly [number, number] | null;
+    /** Where the check and the cross stand, in CSS pixels, and whether the check closes (three vertices). Null for a mouse's lasso. */
+    controls: { x: number; y: number; closable: boolean } | null;
+  } | null;
   /** The dotted tracking, polar and ortho lines (§5.39) as SVG points, the acquired points' `+`, and the tooltip. */
   guides: string[];
   acquired: [number, number][];
@@ -306,6 +341,7 @@ const EMPTY_OVERLAY: MeasureOverlay = {
   linkDots: [],
   grips: [],
   window: null,
+  lasso: null,
   guides: [],
   acquired: [],
   tip: null,
@@ -498,13 +534,22 @@ export class DrawingViewerComponent {
   /** Whether a pick of a group's member selects the whole group (Ctrl+Shift+A, PICKSTYLE 1, §5.41). */
   readonly groupSelection = signal(true);
   /** The pointer's tool the user chose (§5.53): Select or Pan, armed while no other tool runs. */
-  private readonly pointerTool = signal<'select' | 'pan'>('select');
+  private readonly pointerTool = signal<PointerTool>('select');
+  /** The tool Pan's key goes back to (lasso PRD D12): Select or Lasso, whichever was armed before Pan. */
+  private pointerBeforePan: 'select' | 'lasso' = 'select';
   /** The touch toggles (§5.53): a tap and a rectangle add, or take out, as Shift and the Remove toggle; null: they replace. */
   protected readonly touchSelect = signal<'add' | 'remove' | null>(null);
   /** The toolbar's menus scroll past the viewport's height (§5.53). */
   protected readonly menuHeight = menuHeight();
   /** Where a mouse's window started (§5.53), in the drawing, while it is dragged; null otherwise. */
   private dragFrom: Vec2 | null = null;
+  /** A mouse's lasso path (lasso PRD D16), in the drawing, while it is dragged; null otherwise. */
+  private lassoPath: Vec2[] | null = null;
+  /** The last kept point of the path, in CSS pixels, and whether the lasso crosses (D6: it began leftward). */
+  private lassoLast: readonly [number, number] = [0, 0];
+  private lassoCrossing = false;
+  /** Escape ended the lasso (D17): the rest of its press does nothing. */
+  private lassoCancelled = false;
   /** Whether a press grabbed a grip or a node and its move runs (§5.53). */
   private grabbing = false;
   /** Whether anything is hidden or isolated (§5.41): the toolbar then offers to show it all again. */
@@ -586,21 +631,29 @@ export class DrawingViewerComponent {
   readonly toolState = computed(() => {
     const kind = this.measureKind();
     const measuring = kind === null ? null : `measure${kind.charAt(0).toUpperCase()}${kind.slice(1)}`;
+    const editing = this.editable() && this.editSession.lease() === 'editing';
+    const active = this.drafting() ?? measuring ?? (this.windowArmed() ? 'zoomWindow' : null);
     return {
       ready: this.state() === 'ready',
-      editing: this.editable() && this.editSession.lease() === 'editing',
-      active: this.drafting() ?? measuring ?? (this.windowArmed() ? 'zoomWindow' : null),
-    };
+      editing,
+      active,
+      // The pressed modes, apart from `active` (lasso PRD D12, F3): the armed pointer tool is derived here, from the same
+      // inputs as `pointerArmed`, which reads it back.
+      pointer: active !== null ? null : editing ? this.pointerTool() : 'pan',
+      groups: this.groupSelection(),
+      touchSelect: this.touchSelect(),
+    } satisfies ToolState;
   });
   /**
    * The pointer's tool that is armed (§5.53): none while another tool runs; Pan in a tab that only looks, or when the
-   * user chose it; Select otherwise.
+   * user chose it; otherwise the chosen Select or Lasso (lasso PRD D10).
    */
-  protected readonly pointerArmed = computed<'select' | 'pan' | null>(() => {
-    const state = this.toolState();
-    if (state.active !== null) return null;
-    return state.editing && this.pointerTool() === 'select' ? 'select' : 'pan';
-  });
+  protected readonly pointerArmed = computed<PointerTool | null>(() => this.toolState().pointer);
+  /** Whether a pick or a press selects: Select or Lasso is armed. A Lasso click picks as Select's does (lasso PRD D3). */
+  private selectingArmed(): boolean {
+    const armed = this.pointerArmed();
+    return armed === 'select' || armed === 'lasso';
+  }
   /** Whether the page holds the snaps of every cell the last frame drew as vectors: what a click selects from (§5.37). */
   protected readonly snapsReady = signal(false);
   /** The command line (§5.34): its prompt, translated with its options, and its lines. */
@@ -971,6 +1024,7 @@ export class DrawingViewerComponent {
     this.cancelWindow?.();
     // A tool measures the layout it was armed in: model space, or a paper space (§5.24). A selection is the layout's too.
     this.endMeasure();
+    this.selection.cancelLasso();
     this.selection.clear();
     this.tabViews.set(this.activeLayout(), renderer.getView());
     this.paper?.tiled.release();
@@ -1130,12 +1184,28 @@ export class DrawingViewerComponent {
     return cells;
   }
 
-  /** The top bar's Select and Pan (§5.53): a tool that runs ends, and the pointer's tool is armed. */
-  protected choosePointer(tool: 'select' | 'pan'): void {
+  /** The Navigate window's Select, Lasso and Pan (§5.53): a tool that runs ends, and the pointer's tool is armed. */
+  protected choosePointer(tool: PointerTool): void {
     this.cancelWindow?.();
     if (this.tool !== undefined) this.endMeasure();
+    this.selection.cancelLasso();
+    const current = this.pointerTool();
+    if (tool === 'pan' && current !== 'pan') this.pointerBeforePan = current;
     this.pointerTool.set(tool);
     this.scheduleMeasure();
+  }
+
+  /**
+   * A palette's click (lasso PRD D12): Select, Lasso and Pan arm their tool, and a pressed one stays pressed; the key's
+   * Pan toggles back (`runCommand`), a click never does. Any other tool runs as its command.
+   */
+  runTool(id: string): void {
+    if (id === 'select' || id === 'lasso' || id === 'pan') {
+      if (!this.toolState().editing && id !== 'pan') return;
+      this.choosePointer(id);
+      return;
+    }
+    this.runCommand(id);
   }
 
   /** The touch toggles (§5.53): Add or Remove on, or off again; one at a time. */
@@ -1152,7 +1222,9 @@ export class DrawingViewerComponent {
     if (point.touch === true) return 'pan';
     const tool = this.tool;
     if (tool instanceof CommandSession) return tool.request?.kind === 'select' && tool.request.single !== true ? 'window' : 'pan';
-    if (tool !== undefined || this.pointerArmed() !== 'select') return 'pan';
+    // A Lasso-armed press is Select's, a grip or a node grabbed first; the drag it makes is a lasso, which
+    // `windowDrag` routes by the armed tool, so `PressKind` has no kind of its own (lasso PRD D3, D7).
+    if (tool !== undefined || !this.selectingArmed()) return 'pan';
     const renderer = this.renderer;
     const onGrip = renderer !== undefined && this.gripAt(point.css, renderer.getView(), this.canvas().nativeElement) !== null;
     return onGrip || this.nodeAt(point.css) !== null ? 'grab' : 'window';
@@ -1160,6 +1232,10 @@ export class DrawingViewerComponent {
 
   /** A mouse's window (§5.53): drawn as it is dragged; on release, a command's prompt or the selection takes what it holds. */
   private windowDrag(from: PickedPoint, to: PickedPoint | null, done: boolean): void {
+    if (this.lassoWanted()) {
+      this.lassoDrag(from, to, done);
+      return;
+    }
     if (!done && to !== null) {
       this.dragFrom = from.world;
       this.hoverCss = to.css;
@@ -1173,11 +1249,117 @@ export class DrawingViewerComponent {
       if (tool instanceof CommandSession) {
         const mode = selectionModeOf(to, this.touchSelect(), 'add');
         tool.drag(from.world, to.world, context, mode === 'replace' ? 'add' : mode);
-      } else if (this.pointerArmed() === 'select') {
+      } else if (this.selectingArmed()) {
         this.selection.drag(from.world, to.world, context, selectionModeOf(to, this.touchSelect()));
       }
     }
     this.updateMeasure();
+  }
+
+  /**
+   * Whether a mouse's drag draws a lasso (lasso PRD D7): at a command's "Select objects" when the remembered tool is
+   * Lasso (`pointerArmed` is null while a command runs), and otherwise when Lasso is armed.
+   */
+  private lassoWanted(): boolean {
+    return (this.tool instanceof CommandSession ? this.pointerTool() : this.pointerArmed()) === 'lasso';
+  }
+
+  /**
+   * A mouse's lasso (lasso PRD D16, D6, D17): the path is kept in the drawing, a point when it lies 2 CSS px from the
+   * last kept one; the first movement past the slop decides the direction. On release, a command's prompt or the
+   * selection takes what the loop holds; a loop that encloses no area selects as a click on nothing does.
+   */
+  private lassoDrag(from: PickedPoint, to: PickedPoint | null, done: boolean): void {
+    if (this.lassoCancelled) {
+      if (done) {
+        this.lassoCancelled = false;
+        this.updateMeasure();
+      }
+      return;
+    }
+    if (!done && to !== null) {
+      if (this.lassoPath === null) {
+        this.lassoPath = [from.world];
+        this.lassoLast = from.css;
+        this.lassoCrossing = to.css[0] < from.css[0];
+      }
+      if (Math.hypot(to.css[0] - this.lassoLast[0], to.css[1] - this.lassoLast[1]) >= LASSO_STEP) {
+        this.lassoPath.push(to.world);
+        this.lassoLast = to.css;
+      }
+      this.hoverCss = to.css;
+      this.scheduleMeasure();
+      return;
+    }
+    const path = this.lassoPath;
+    const crossing = this.lassoCrossing;
+    this.lassoPath = null;
+    if (to !== null && path !== null) {
+      const loop = path[path.length - 1] === to.world ? path : [...path, to.world];
+      const mode = selectionModeOf(to, this.touchSelect(), this.tool instanceof CommandSession ? 'add' : 'replace');
+      const context = this.measureContext();
+      const empty = lassoArea(loop) === 0;
+      const tool = this.tool;
+      if (tool instanceof CommandSession) {
+        if (!empty) tool.lasso(loop, crossing, context, mode === 'replace' ? 'add' : mode);
+      } else if (this.selectingArmed()) {
+        if (!empty) this.selection.lasso(loop, crossing, context, mode);
+        else if (mode === 'replace') this.selection.clear();
+      }
+    }
+    this.updateMeasure();
+  }
+
+  /** Escape ends a lasso in progress (lasso PRD D17): a mouse's drag, or a finger's open polygon. True when one was. */
+  private cancelLasso(): boolean {
+    if (this.lassoPath === null) return this.cancelPolygon();
+    this.lassoPath = null;
+    this.lassoCancelled = true;
+    this.updateMeasure();
+    return true;
+  }
+
+  /** The cross, and Escape (lasso PRD D17, D19): drops a finger's open polygon. True when one was open. */
+  protected cancelPolygon(): boolean {
+    if (!this.selection.cancelLasso()) return false;
+    this.updateMeasure();
+    return true;
+  }
+
+  /**
+   * The check (lasso PRD D19): closes a finger's polygon from three vertices, with the same call a tap on the first vertex
+   * makes: at a prompt it adds, at Select it replaces, and the Add and Remove toggles apply as for the rectangle.
+   */
+  protected closePolygon(): void {
+    const tool = this.tool;
+    const context = this.measureContext();
+    const mode = selectionModeOf({}, this.touchSelect(), tool instanceof CommandSession ? 'add' : 'replace');
+    if (tool instanceof CommandSession) tool.closeLasso(context, mode === 'replace' ? 'add' : mode);
+    else this.selection.closeLasso(context, mode);
+    this.updateMeasure();
+  }
+
+  /**
+   * Where the check and the cross stand (lasso PRD D19): side by side, their centre LASSO_GAP above the last vertex so the
+   * finger does not hide them, and left of it in the right half of the canvas, right of it in the left. They are clamped
+   * inside the canvas, and out of its right-hand LASSO_CLEAR_RIGHT px and bottom LASSO_CLEAR_BOTTOM px, where the command
+   * line's Enter is (§5.53). Returned as the pair's top left corner.
+   */
+  private lassoControls(last: readonly [number, number], canvas: HTMLCanvasElement, closable: boolean): { x: number; y: number; closable: boolean } {
+    const width = 2 * LASSO_BUTTON;
+    const rightHalf = last[0] > canvas.clientWidth / 2;
+    const x = rightHalf ? last[0] - LASSO_GAP - width : last[0] + LASSO_GAP;
+    const y = last[1] - LASSO_GAP - LASSO_BUTTON;
+    return {
+      x: Math.max(8, Math.min(x, canvas.clientWidth - LASSO_CLEAR_RIGHT - width)),
+      y: Math.max(8, Math.min(y, canvas.clientHeight - LASSO_CLEAR_BOTTOM - LASSO_BUTTON)),
+      closable,
+    };
+  }
+
+  /** The radius of a finger polygon's close target (lasso PRD D19): 24 CSS px, in drawing units. */
+  private lassoCloseRadius(): number {
+    return LASSO_CLOSE * devicePixelRatio * (this.renderer?.getView().pixel ?? 0);
   }
 
   /**
@@ -1410,7 +1592,7 @@ export class DrawingViewerComponent {
    * finger is, through the `contextmenu` the menu listens for. True when it opened; otherwise the finger aims (§5.29).
    */
   private shapeMenuHeld(css: readonly [number, number]): boolean {
-    if (!this.shapeMenuWanted() || this.pointerArmed() !== 'select') return false;
+    if (!this.shapeMenuWanted() || !this.selectingArmed()) return false;
     const canvas = this.canvas().nativeElement;
     const rect = canvas.getBoundingClientRect();
     const clientX = rect.left + css[0];
@@ -1712,12 +1894,19 @@ export class DrawingViewerComponent {
     switch (command.id) {
       // D4: the key toggles Select and Pan, and never cancels a command.
       case 'pan': {
-        const next = panToggled(this.pointerTool(), this.tool !== undefined);
+        const next = panToggled(this.pointerTool(), this.tool !== undefined, this.pointerBeforePan);
         if (next !== null) this.choosePointer(next);
         return;
       }
       case 'select':
         this.choosePointer('select');
+        return;
+      case 'lasso':
+        this.choosePointer('lasso');
+        return;
+      case 'selectAdd':
+      case 'selectRemove':
+        this.toggleTouchSelect(command.id === 'selectAdd' ? 'add' : 'remove');
         return;
       case 'selectAll':
         if (this.tool === undefined && !this.windowArmed()) this.selectAll();
@@ -1922,6 +2111,8 @@ export class DrawingViewerComponent {
     });
     session.snapping = this.snapping();
     session.linkMode = this.linkMode();
+    // A command drops a finger's open polygon (lasso PRD D17).
+    this.selection.cancelLasso();
     this.tool = session;
     this.drafting.set(id);
     this.refreshLinkMarks();
@@ -2164,11 +2355,21 @@ export class DrawingViewerComponent {
     const tool = this.tool;
     const shift = keys.shift === true;
     const touch = keys.touch === true;
+    // A finger's tap with Lasso armed places a polygon's vertex and never picks (lasso PRD D4, D19).
+    const polygon = touch && this.lassoWanted();
     if (tool instanceof CommandSession) {
       const mode = selectionModeOf(keys, this.touchSelect(), 'add');
-      tool.pick(world, this.measureContext(), { shift, alt: keys.alt === true, touch, select: mode === 'replace' ? 'add' : mode });
+      tool.pick(world, this.measureContext(), {
+        shift,
+        alt: keys.alt === true,
+        touch,
+        select: mode === 'replace' ? 'add' : mode,
+        lasso: polygon ? this.lassoCloseRadius() : undefined,
+      });
     } else if (tool !== undefined) tool.pick(world, this.measureContext());
-    else if (this.pointerArmed() === 'select' && !(keys.ctrl !== true && this.gripClick(shift))) {
+    else if (polygon) {
+      this.selection.lassoTap(world, this.measureContext(), this.lassoCloseRadius(), selectionModeOf(keys, this.touchSelect()));
+    } else if (this.selectingArmed() && !(keys.ctrl !== true && this.gripClick(shift))) {
       this.selection.click(world, this.measureContext(), selectionModeOf(keys, this.touchSelect()), touch);
     }
     this.updateMeasure();
@@ -2201,6 +2402,11 @@ export class DrawingViewerComponent {
    */
   private editKey(e: KeyboardEvent): void {
     if (this.state() !== 'ready') return;
+    // Escape cancels a lasso in progress, and ends nothing else (lasso PRD D17).
+    if (e.key === 'Escape' && this.cancelLasso()) {
+      e.stopPropagation();
+      return;
+    }
     const typing = typesItself(e.target);
     const prompting = this.tool !== undefined || this.windowArmed();
     const modal = this.paletteOpen() || this.styleOpen() || this.exportOpen() || this.snapshotsOpen() || this.commandHelpOpen() || this.dialog() !== null;
@@ -2331,7 +2537,7 @@ export class DrawingViewerComponent {
     const view = renderer.getView();
     const selected = this.selectionOverlay(view, canvas);
     if (!tool) {
-      this.overlay.set(selected.selected.length + selected.selectedDots.length + selected.linkDots.length + selected.grips.length === 0 && selected.window === null ? null : { ...EMPTY_OVERLAY, ...selected });
+      this.overlay.set(selected.selected.length + selected.selectedDots.length + selected.linkDots.length + selected.grips.length === 0 && selected.window === null && selected.lasso === null ? null : { ...EMPTY_OVERLAY, ...selected });
       return;
     }
     tool.hover(this.hoverCss === null ? null : worldAt(view, canvas, this.hoverCss), this.measureContext());
@@ -2438,7 +2644,7 @@ export class DrawingViewerComponent {
    * vectors and the edit layer, the window a mouse drags or a finger's first tap opened, to the cursor (§5.53), and the
    * nodes.
    */
-  private selectionOverlay(view: View, canvas: HTMLCanvasElement): Pick<MeasureOverlay, 'selected' | 'selectedDots' | 'linkDots' | 'grips' | 'window'> {
+  private selectionOverlay(view: View, canvas: HTMLCanvasElement): Pick<MeasureOverlay, 'selected' | 'selectedDots' | 'linkDots' | 'grips' | 'window' | 'lasso'> {
     const selection = this.selection;
     // A tab that lost the lease selects nothing (§5.36).
     if (!this.editSession.editing) selection.clear();
@@ -2496,7 +2702,29 @@ export class DrawingViewerComponent {
         this.nodeDots = [];
       }
     }
-    return { selected, selectedDots, linkDots, grips, window };
+    // A mouse's lasso (lasso PRD D18): its path in the drawing, to the cursor, closed while it is drawn.
+    let lasso: MeasureOverlay['lasso'] = null;
+    if (this.lassoPath !== null && to !== null) {
+      lasso = {
+        points: [...this.lassoPath.map((point) => css(point)), to].map((point) => point.join(',')).join(' '),
+        crossing: this.lassoCrossing,
+        first: null,
+        controls: null,
+      };
+    }
+    // A finger's open polygon (lasso PRD D4, D5, D18, D19): its vertices are kept in the drawing, so a pan or a pinch moves
+    // the outline with the view; it is drawn closed back to the first vertex.
+    const vertices = selection.vertices;
+    if (lasso === null && vertices.length > 0) {
+      const points = vertices.map((vertex) => css(vertex));
+      lasso = {
+        points: points.map((point) => point.join(',')).join(' '),
+        crossing: points.length > 1 && points[1][0] < points[0][0],
+        first: points[0],
+        controls: this.lassoControls(points[points.length - 1], canvas, points.length >= 3),
+      };
+    }
+    return { selected, selectedDots, linkDots, grips, window, lasso };
   }
 
   private fit(box: readonly number[]): void {

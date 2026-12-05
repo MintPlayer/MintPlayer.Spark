@@ -452,9 +452,24 @@
       "nl": "Pannen"
     },
     "cmdSelect": {
-      "en": "Select",
-      "fr": "Sélectionner",
-      "nl": "Selecteren"
+      "en": "Select (rectangle)",
+      "fr": "Sélectionner (rectangle)",
+      "nl": "Selecteren (rechthoek)"
+    },
+    "cmdLasso": {
+      "en": "Lasso select",
+      "fr": "Sélection au lasso",
+      "nl": "Lassoselectie"
+    },
+    "cmdSelectAdd": {
+      "en": "Add to the selection",
+      "fr": "Ajouter à la sélection",
+      "nl": "Aan de selectie toevoegen"
+    },
+    "cmdSelectRemove": {
+      "en": "Remove from the selection",
+      "fr": "Retirer de la sélection",
+      "nl": "Uit de selectie halen"
     },
     "cmdSelectAll": {
       "en": "Select all",
@@ -2992,9 +3007,14 @@
       "nl": "Pannen"
     },
     "toolSelect": {
-      "en": "Select",
-      "fr": "Sélectionner",
-      "nl": "Selecteren"
+      "en": "Select (rectangle)",
+      "fr": "Sélectionner (rectangle)",
+      "nl": "Selecteren (rechthoek)"
+    },
+    "toolLasso": {
+      "en": "Lasso select",
+      "fr": "Sélection au lasso",
+      "nl": "Lassoselectie"
     },
     "uploadStorage": {
       "en": "Your drawings use",
@@ -3065,6 +3085,16 @@
       "en": "Default arrangement",
       "fr": "Disposition par défaut",
       "nl": "Standaardindeling"
+    },
+    "lassoClose": {
+      "en": "Select what the polygon holds",
+      "fr": "Sélectionner le contenu du polygone",
+      "nl": "Selecteer wat de veelhoek bevat"
+    },
+    "lassoCancel": {
+      "en": "Cancel the polygon",
+      "fr": "Annuler le polygone",
+      "nl": "Veelhoek annuleren"
     },
     "zoomExtents": {
       "en": "Whole drawing",

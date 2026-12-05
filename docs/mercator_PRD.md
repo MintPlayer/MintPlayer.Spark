@@ -4857,6 +4857,10 @@ that open, and M4c comes in the same PR.
 
 ### 5.37 Selection and the modify tools (Stage 2, M5, design of 2026-12-03)
 
+> **Since #760** (`docs/mercator_lasso_select_PRD.md`): besides the window and the crossing, a lasso selects by a
+> freehand loop or a tapped polygon, by the nonzero winding rule (D14), exact per primitive where an item straddles it
+> (D15). `CellSnaps.selectPolygon`, `SelectionSet.lasso` and `CommandSession.lasso` sit beside `select` and `drag`.
+
 M1 to M4 add entities and save them. M5 changes the ones a drawing has: it selects them, and moves, copies, rotates,
 scales, mirrors, erases, offsets, trims, extends, fillets, breaks, joins and explodes them, on S8's kernel (§5.32).
 
@@ -6142,6 +6146,14 @@ demo after the release:
 > - The keys named below (Ctrl+1, Ctrl+Shift+A, Ctrl+A) come from a per-user keymap with AutoCAD and Pythagoras presets.
 > - Select and Pan are commands with keys: Pan is Ctrl+H in the Pythagoras preset, and pressing it again goes back.
 > - Ctrl never makes a grip hot (#761 D27), so a Ctrl gesture on a grip reaches the shape.
+
+> **Since #760** (`docs/mercator_lasso_select_PRD.md`):
+> - Select, Lasso and Pan are the Navigate window's first tools, followed by the groups toggle and the touch Add and
+>   Remove. The toolbar's pointer block below is gone (D22).
+> - Pan's icon is Lucide's hand; Move keeps `arrows-move`.
+> - A mouse's lasso is freehand: the release closes it. A finger's is a polygon: one tap per vertex, closed by ✓ or a
+>   tap on the first vertex.
+> - A phone opens with Navigate in front.
 
 The owner, after #749 (2026-12-04):
 - "I don't yet like the UI really - the floating panels are excellent, but then the same commands are once again listed

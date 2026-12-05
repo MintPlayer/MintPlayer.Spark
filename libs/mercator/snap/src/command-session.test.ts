@@ -264,6 +264,58 @@ describe('the requests beyond a point (PRD §5.35)', () => {
   });
 });
 
+describe('a lasso at a select prompt (lasso PRD D7, D20)', () => {
+  // A loop around the line's whole length, and one that covers only its second half.
+  const around: [number, number][] = [[X - 1, Y - 1], [X + 13, Y - 1], [X + 13, Y + 1], [X - 1, Y + 1]];
+  const half: [number, number][] = [[X + 6, Y - 1], [X + 20, Y - 1], [X + 20, Y + 1], [X + 6, Y + 1]];
+
+  function prompt(single: boolean) {
+    const { value } = host();
+    const session = new CommandSession('test', async (io) => {
+      await io.select({ prompt: 'Select objects', single });
+    }, value);
+    return { session, selection: value.selection };
+  }
+
+  it('adds what a window lasso holds, and a crossing one takes what it touches', async () => {
+    const ctx = context();
+    const { session, selection } = prompt(false);
+    await settle();
+    expect(session.lasso(half, false, ctx, 'add')).toBe(true);
+    expect(selection.size).toBe(0);
+    expect(session.lasso(half, true, ctx, 'add')).toBe(true);
+    expect([...selection.handles]).toEqual(['1']);
+    expect(session.lasso(around, false, ctx, 'toggle')).toBe(true);
+    expect(selection.size).toBe(0);
+  });
+
+  it('takes a finger polygon at a prompt: taps place vertices, one near the first closes it, and it adds (D4, D20)', async () => {
+    const ctx = context();
+    const { session, selection } = prompt(false);
+    await settle();
+    const keys = { touch: true, lasso: 1, select: 'add' as const };
+    for (const vertex of around) session.pick(vertex, ctx, keys);
+    expect(selection.vertices.length).toBe(4);
+    expect(selection.size).toBe(0);
+    session.pick([X - 0.5, Y - 1], ctx, keys);
+    expect(selection.vertices.length).toBe(0);
+    expect([...selection.handles]).toEqual(['1']);
+    for (const vertex of half) session.pick(vertex, ctx, keys);
+    expect(session.closeLasso(ctx, 'add')).toBe(true);
+    expect([...selection.handles]).toEqual(['1']);
+    expect(prompt(false).session.closeLasso(ctx, 'add')).toBe(false);
+  });
+
+  it('ignores a lasso at a single prompt, and at none', async () => {
+    const ctx = context();
+    const { session, selection } = prompt(true);
+    await settle();
+    expect(session.lasso(around, false, ctx, 'add')).toBe(true);
+    expect(selection.size).toBe(0);
+    expect(prompt(false).session.lasso(around, false, ctx, 'add')).toBe(false);
+  });
+});
+
 describe('the preview\'s outlines (PRD §5.34)', () => {
   it('samples circles and arcs, keeps lines, and reaches past the view with rays', () => {
     const [circle] = previewOutlines([{ kind: 'circle', center: [0, 0], radius: 2 }], 100);

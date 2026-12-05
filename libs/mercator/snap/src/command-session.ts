@@ -254,6 +254,11 @@ export interface PickKeys {
   readonly select?: Exclude<SelectionMode, 'replace'>;
   /** A finger's tap: at a select prompt, a tap on nothing places a rectangle's corner, and the next closes it. */
   readonly touch?: boolean;
+  /**
+   * A finger's tap with Lasso armed (docs/mercator_lasso_select_PRD.md, D4, D19): the close target's radius in drawing
+   * units (24 CSS px). At a select prompt the tap places a polygon's vertex and never picks.
+   */
+  readonly lasso?: number;
 }
 
 /**
@@ -435,7 +440,8 @@ export class CommandSession {
           if (picked !== null) this.respond([picked]);
           return;
         }
-        this.host.selection.click(world, context, keys.select ?? 'add', keys.touch === true);
+        if (keys.lasso !== undefined) this.host.selection.lassoTap(world, context, keys.lasso, keys.select ?? 'add');
+        else this.host.selection.click(world, context, keys.select ?? 'add', keys.touch === true);
         this.host.changed();
         return;
       }
@@ -465,6 +471,30 @@ export class CommandSession {
     this.host.selection.drag(from, to, context, mode);
     this.host.changed();
     return true;
+  }
+
+  /**
+   * A freehand loop at a select prompt (docs/mercator_lasso_select_PRD.md, D7, D20): as `drag`, by window or crossing,
+   * its entities go in, toggle or go out by `mode`. A `single` prompt ignores it, as it ignores a window. False at any
+   * other prompt.
+   */
+  lasso(loop: readonly Vec2[], crossing: boolean, context: MeasureContext, mode: Exclude<SelectionMode, 'replace'> = 'add'): boolean {
+    if (this.request?.kind !== 'select') return false;
+    if (this.request.single === true) return true;
+    this.host.selection.lasso(loop, crossing, context, mode);
+    this.host.changed();
+    return true;
+  }
+
+  /**
+   * The check at a select prompt (lasso PRD D19): closes the finger's polygon, its entities going in by `mode`. False at
+   * any other prompt, at a `single` one, or with fewer than three vertices.
+   */
+  closeLasso(context: MeasureContext, mode: Exclude<SelectionMode, 'replace'> = 'add'): boolean {
+    if (this.request?.kind !== 'select' || this.request.single === true) return false;
+    const closed = this.host.selection.closeLasso(context, mode);
+    this.host.changed();
+    return closed;
   }
 
   /** Enter, or a right click: the prompt's default, or the end of a prompt that allows it. True when it did. */

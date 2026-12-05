@@ -29,3 +29,10 @@
 .tool {
   @include tool-button;
 }
+
+// Add and Remove stand for Shift and Ctrl, which a finger lacks: only where the main pointer is coarse (lasso PRD D11).
+@media (pointer: fine) {
+  .tool.touch-only {
+    display: none;
+  }
+}

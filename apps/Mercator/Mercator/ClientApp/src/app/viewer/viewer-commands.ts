@@ -18,6 +18,8 @@ import {
 export interface ViewerCommand extends CommandInfo {
   readonly name: string;
   readonly run?: CommandRun;
+  /** A palette shows it on a touch screen only (docs/mercator_lasso_select_PRD.md D11). */
+  readonly touchOnly?: boolean;
 }
 
 /**
@@ -52,6 +54,11 @@ export const VIEWER_COMMANDS: readonly ViewerCommand[] = [
   // which makes runCommand check the edit lease first.
   { id: 'pan', group: 'view', aliases: ['P'], name: keyOf('cmd', 'pan') },
   { id: 'select', group: 'view', aliases: [], name: keyOf('cmd', 'select') },
+  // The lasso and the touch toggles (docs/mercator_lasso_select_PRD.md D11): no key in either preset; Add and Remove show
+  // on a touch screen only.
+  { id: 'lasso', group: 'view', aliases: [], name: keyOf('cmd', 'lasso') },
+  { id: 'selectAdd', group: 'view', aliases: [], name: keyOf('cmd', 'selectAdd'), touchOnly: true },
+  { id: 'selectRemove', group: 'view', aliases: [], name: keyOf('cmd', 'selectRemove'), touchOnly: true },
   { id: 'selectAll', group: 'view', aliases: [], name: keyOf('cmd', 'selectAll') },
   { id: 'toggleGroups', group: 'view', aliases: [], name: keyOf('cmd', 'toggleGroups') },
   { id: 'toggleProperties', group: 'view', aliases: [], name: keyOf('cmd', 'toggleProperties') },

@@ -30,6 +30,8 @@ import trash from 'bootstrap-icons/icons/trash.svg';
 import unlock from 'bootstrap-icons/icons/unlock.svg';
 import upload from 'bootstrap-icons/icons/upload.svg';
 import check2Square from 'bootstrap-icons/icons/check2-square.svg';
+import checkLg from 'bootstrap-icons/icons/check-lg.svg';
+import xLg from 'bootstrap-icons/icons/x-lg.svg';
 import square from 'bootstrap-icons/icons/square.svg';
 import windowStack from 'bootstrap-icons/icons/window-stack.svg';
 import infoCircle from 'bootstrap-icons/icons/info-circle.svg';
@@ -61,7 +63,7 @@ const APP_ICONS: Record<string, string> = {
   'pencil': pencil,
   'arrow-counterclockwise': arrowCounterclockwise,
   'arrow-clockwise': arrowClockwise,
-  // The modify tools (§5.37): the Modify menu; and the Pan tool (§5.53).
+  // The modify tools (§5.37): the Modify menu. Pan's icon is Lucide's hand, in the tool icons (lasso PRD D21).
   'arrows-move': arrowsMove,
   // The select tool (§5.53), and its touch toggles that add to the selection and take out of it.
   'cursor': cursor,
@@ -90,6 +92,9 @@ const APP_ICONS: Record<string, string> = {
   'window-stack': windowStack,
   'check2-square': check2Square,
   'square': square,
+  // The finger's lasso polygon: close, and cancel (lasso PRD D19).
+  'check-lg': checkLg,
+  'x-lg': xLg,
 };
 
 /**

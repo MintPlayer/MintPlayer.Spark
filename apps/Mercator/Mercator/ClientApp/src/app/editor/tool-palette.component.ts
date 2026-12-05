@@ -2,14 +2,10 @@ import { ChangeDetectionStrategy, Component, input, output } from '@angular/core
 import { SparkIconComponent } from '@mintplayer/ng-spark/icon';
 import { TranslateKeyPipe } from '@mintplayer/ng-spark/pipes';
 import type { ViewerCommand } from '../viewer/drawing-viewer.component';
+import { modeDisabled, modePressed, type ToolState } from './tool-modes';
 import { needsEditing } from './tool-windows';
 
-/** What a tool window shows of the viewer (`DrawingViewerComponent.toolState`). */
-export interface ToolState {
-  readonly ready: boolean;
-  readonly editing: boolean;
-  readonly active: string | null;
-}
+export type { ToolState } from './tool-modes';
 
 /**
  * A tool window's tools (§5.50): a grid of icons, each named with its aliases in its tooltip, the running one pressed.
@@ -32,6 +28,12 @@ export class ToolPaletteComponent {
 
   protected enabled(tool: ViewerCommand): boolean {
     const state = this.state();
-    return state !== undefined && state.ready && (state.editing || !needsEditing(tool));
+    return state !== undefined && state.ready && (state.editing || !needsEditing(tool)) && !modeDisabled(tool.id, state);
+  }
+
+  /** The running tool, the armed pointer tool or a mode that is on (lasso PRD D12). */
+  protected pressed(tool: ViewerCommand): boolean {
+    const state = this.state();
+    return state !== undefined && modePressed(tool.id, state);
   }
 }

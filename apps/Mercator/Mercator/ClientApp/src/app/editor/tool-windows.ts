@@ -60,6 +60,13 @@ export const TOOL_PANES: readonly ToolPane[] = [
     title: 'app.windowNavigate',
     icon: 'tool-zoomExtents',
     tools: commands([
+      // The pointer's tools, then the selecting modes (docs/mercator_lasso_select_PRD.md D1, D2, D13).
+      'select',
+      'lasso',
+      'pan',
+      'toggleGroups',
+      'selectAdd',
+      'selectRemove',
       'zoomIn',
       'zoomOut',
       'zoomWindow',
@@ -179,8 +186,8 @@ export function toolPaneOptions(t: (key: string) => string): DockPanesOptions {
   };
 }
 
-/** The window a narrow screen shows in front of its tabs: drawing is what a phone's user came to do. */
-const NARROW_FRONT = 'draw';
+/** The window a narrow screen shows in front of its tabs: Navigate, which holds Select, Lasso and Pan (lasso PRD D9). */
+const NARROW_FRONT = 'navigate';
 
 /**
  * The layout a drawing opens with on a dock this large: the drawing, the toolbar in the top tray, and in the bottom one

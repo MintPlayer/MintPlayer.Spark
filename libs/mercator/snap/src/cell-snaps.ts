@@ -3,6 +3,7 @@ import { arcSegment, ccwSweep, type Segment, type Vec2 } from '@mintplayer/merca
 import type { Entity } from '@mintplayer/mercator-cad';
 import type { LayerState } from '@mintplayer/mercator-render';
 import type { Box, EntityGeometry, Primitive } from './primitives';
+import { Loop } from './lasso';
 import { boxInside, crossesRect, pickEntityAmong, type PickCandidate, type SelectedEntity } from './selection';
 import { MAX_CANDIDATES, pickAmong, snapAmong, type ObjectPick, type SnapCandidate, type SnapOptions, type SnapResult } from './snap-index';
 
@@ -139,6 +140,37 @@ export class CellSnaps {
       if (crossing) {
         if (within || primitives.some((p) => crossesRect(p, window))) found.add(entity);
       } else if (within) {
+        inside.set(entity, (inside.get(entity) ?? 0) + 1);
+      }
+    }
+    if (!crossing) {
+      const counts = this.itemCounts();
+      for (const [entity, count] of inside) if (count === counts[entity]) found.add(entity);
+    }
+    return [...found].map((entity) => ids[entity]);
+  }
+
+  /**
+   * The entities a freehand loop selects (docs/mercator_lasso_select_PRD.md, D14, D15), as `select` does a rectangle:
+   * the tree is searched by the loop's box; an item whose box lies inside the loop is taken, one apart from it is not,
+   * and one that straddles an edge is decided per primitive. By window, an entity needs all its items held; by
+   * crossing, one item with a primitive inside the loop or crossing an edge.
+   */
+  selectPolygon(loop: Loop, crossing: boolean, hidden?: LayerFilter): string[] {
+    if (this.tree === null || !loop.closed) return [];
+    const { ids, itemEntity, boxes, starts, data } = this.packed;
+    const found = new Set<number>();
+    const inside = new Map<number, number>();
+    for (const i of this.tree.search(loop.box[0], loop.box[1], loop.box[2], loop.box[3])) {
+      const entity = itemEntity[i];
+      if (crossing && found.has(entity)) continue;
+      const state = loop.boxState(boxes, i * 4);
+      if (state === 'out') continue;
+      const primitives = decode(data, starts[i], starts[i + 1], hidden);
+      if (primitives.length === 0) continue;
+      if (crossing) {
+        if (state === 'in' || primitives.some((p) => loop.touches(p))) found.add(entity);
+      } else if (state === 'in' || primitives.every((p) => loop.holds(p))) {
         inside.set(entity, (inside.get(entity) ?? 0) + 1);
       }
     }
@@ -308,6 +340,16 @@ export class SnapCellSet {
     const selected = new Map<string, number | null>();
     for (const [number, cell] of this.numbered(drawn, edits)) {
       for (const handle of cell.select(window, crossing, hidden)) if (!selected.has(handle)) selected.set(handle, number);
+    }
+    return [...selected].map(([handle, cell]) => ({ handle, cell }));
+  }
+
+  /** The entities a freehand loop selects (D14, D15), by window or crossing, among the same cells and edit layer. */
+  selectPolygon(loop: readonly Vec2[], crossing: boolean, drawn: Iterable<number>, hidden?: LayerFilter, edits?: string): SelectedEntity[] {
+    const prepared = new Loop(loop);
+    const selected = new Map<string, number | null>();
+    for (const [number, cell] of this.numbered(drawn, edits)) {
+      for (const handle of cell.selectPolygon(prepared, crossing, hidden)) if (!selected.has(handle)) selected.set(handle, number);
     }
     return [...selected].map(([handle, cell]) => ({ handle, cell }));
   }

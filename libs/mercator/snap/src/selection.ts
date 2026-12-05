@@ -44,6 +44,7 @@ export class SelectionSet {
   private readonly entries = new Map<string, number | null>();
   private readonly keys = new Set<string>();
   private open: Vec2 | null = null;
+  private polygon: Vec2[] = [];
 
   get size(): number {
     return this.entries.size;
@@ -52,6 +53,46 @@ export class SelectionSet {
   /** The first corner of a rectangle a tap on nothing placed, until the next tap closes it; null with none placed. */
   get corner(): Vec2 | null {
     return this.open;
+  }
+
+  /** The vertices of the finger's open polygon (docs/mercator_lasso_select_PRD.md, D4), in the drawing; none when none is open. */
+  get vertices(): readonly Vec2[] {
+    return this.polygon;
+  }
+
+  /**
+   * A finger's tap with Lasso armed (D4, D6, D19): it places a vertex and never picks. A tap within `closeRadius` (24 CSS
+   * px, in drawing units) of the first vertex closes the polygon once three are placed, and is no vertex; before that it
+   * is ignored. The second vertex decides the direction: right of the first (`>=`) a window, left a crossing. True when it
+   * closed the polygon and selected, in `mode`.
+   */
+  lassoTap(world: Vec2, context: MeasureContext, closeRadius: number, mode: SelectionMode = 'replace'): boolean {
+    const first = this.polygon[0];
+    if (first !== undefined && Math.hypot(world[0] - first[0], world[1] - first[1]) <= closeRadius) {
+      if (this.polygon.length < 3) return false;
+      return this.closeLasso(context, mode);
+    }
+    this.polygon.push(world);
+    this.changed();
+    return false;
+  }
+
+  /** The check (D19): closes the open polygon from three vertices and selects, in `mode`. False with fewer, which stay open. */
+  closeLasso(context: MeasureContext, mode: SelectionMode = 'replace'): boolean {
+    if (this.polygon.length < 3) return false;
+    const loop = this.polygon;
+    this.polygon = [];
+    this.lasso(loop, loop[1][0] < loop[0][0], context, mode);
+    this.changed();
+    return true;
+  }
+
+  /** The cross and Escape (D17): drops the open polygon. False when none was open. */
+  cancelLasso(): boolean {
+    if (this.polygon.length === 0) return false;
+    this.polygon = [];
+    this.changed();
+    return true;
   }
 
   /**
@@ -82,6 +123,7 @@ export class SelectionSet {
 
   /** Escape: a placed corner goes first, then the selection. False when there was neither. */
   escape(): boolean {
+    if (this.cancelLasso()) return true;
     if (this.open !== null) {
       this.open = null;
       this.changed();
@@ -117,6 +159,18 @@ export class SelectionSet {
   drag(from: Vec2, to: Vec2, context: MeasureContext, mode: SelectionMode = 'replace'): number {
     const window: Box = [Math.min(from[0], to[0]), Math.min(from[1], to[1]), Math.max(from[0], to[0]), Math.max(from[1], to[1])];
     const found = context.snaps.select(window, to[0] < from[0], context.drawn, context.hidden, context.edits);
+    if (mode === 'replace') this.reset();
+    if (found.length > 0 || mode === 'replace') this.change(found, mode, context);
+    return found.length;
+  }
+
+  /**
+   * A freehand loop (docs/mercator_lasso_select_PRD.md, D14, D15): by window, what lies wholly inside it; by crossing, what
+   * it touches. As `drag`, its entities replace the selection, go in, toggle each, or go out, by `mode`, groups whole;
+   * how many it found.
+   */
+  lasso(loop: readonly Vec2[], crossing: boolean, context: MeasureContext, mode: SelectionMode = 'replace'): number {
+    const found = context.snaps.selectPolygon(loop, crossing, context.drawn, context.hidden, context.edits);
     if (mode === 'replace') this.reset();
     if (found.length > 0 || mode === 'replace') this.change(found, mode, context);
     return found.length;
@@ -271,7 +325,7 @@ export function crossesRect(p: Primitive, w: Box): boolean {
 }
 
 /** Liang–Barsky: whether the segment from `a` to `b` has a part inside the window. */
-function segmentTouchesRect(a: Vec2, b: Vec2, w: Box): boolean {
+export function segmentTouchesRect(a: Vec2, b: Vec2, w: Box): boolean {
   const dx = b[0] - a[0];
   const dy = b[1] - a[1];
   let t0 = 0;
@@ -296,7 +350,7 @@ function segmentTouchesRect(a: Vec2, b: Vec2, w: Box): boolean {
 }
 
 /** Where the segment from `a` to `b` meets the circle. */
-function segmentCircle(a: Vec2, b: Vec2, c: Vec2, r: number): Vec2[] {
+export function segmentCircle(a: Vec2, b: Vec2, c: Vec2, r: number): Vec2[] {
   const d: Vec2 = [b[0] - a[0], b[1] - a[1]];
   const f: Vec2 = [a[0] - c[0], a[1] - c[1]];
   const qa = d[0] * d[0] + d[1] * d[1];
