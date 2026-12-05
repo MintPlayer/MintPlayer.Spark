@@ -1,0 +1,580 @@
+# PRD and plan: keyboard shortcuts per user, with AutoCAD and Pythagoras presets (#761)
+
+**Status (2026-12-05):** design grilled with the owner. Decisions D1–D12a are the owner's; D13–D28 are Claude's, taken
+from the evidence below and open to the owner's override. Six spikes (S1–S6) come next; no code yet. One pull request
+for the whole of #761, the bug fixes B1–B3 included (branch `feat/761-mercator-shortcuts`).
+
+This file is both the PRD and the plan. It amends `docs/mercator_PRD.md` §5.53 (Pan), §5.54 (the style gestures, the
+command strip on demand) and §5.39 (the drafting toggles' function keys); those sections get a pointer here when the
+work lands.
+
+## 1. Goal
+
+Issue #761 names four keys, "mostly Pythagoras-based" (owner): Ctrl+C copy, Ctrl+V paste, Ctrl+H pan, Ctrl+M move. The
+owner's brief (2026-12-05):
+
+- "The more shortcuts the merrier."
+- **A signed-in user changes the shortcuts they are used to.** They can reset them to the **AutoCAD** or the
+  **Pythagoras** defaults, then change each definition as they wish.
+- **A visitor who is not signed in** gets one fixed default.
+- **The keys work alike on AZERTY and QWERTY** (Ctrl+1 is the key printed 1, which types `&` on Belgian AZERTY), **and
+  on Windows and macOS.** On a Mac it is ⌘: "Ctrl is pretty much reserved for linux/unix commands".
+
+The owner also found that **Ctrl+Shift+double click does not seem to copy a shape's style, and Ctrl+double click does
+not seem to paste it** (§5.54). That fix is part of this pull request (B1).
+
+## 2. Findings
+
+Three investigators ran on 2026-12-05, plus checks by hand. Line numbers are at master `d8c69d6f4`. **[A]** marks a
+fact an investigator reported that was not re-read by hand. DV is
+`apps/Mercator/Mercator/ClientApp/src/app/viewer/drawing-viewer.component.ts`.
+
+### F1 — Keys are hard-coded in one listener, and plain keys belong to the command line
+
+- **`editKey` (DV:1976)** is one `document` keydown listener, gated only by `state() === 'ready'`.
+  - Function keys without modifiers: F3 OSNAP, F4 LINK, F7 GRID, F8 ORTHO, F9 SNAP, F10 POLAR, F11 OTRACK, F12 DYN
+    (`AID_KEYS`, DV:224, from `drafting-aids.ts:25-42`) [A].
+  - With no tool armed, no palette and no field: Escape lets go of the window, then the selection. Delete runs
+    `erase`.
+  - Ctrl+K (palette) and Ctrl+1 (properties) work from text fields too.
+  - Not from a text field: Ctrl+A (Select All, no tool), Ctrl+Z, Ctrl+Y and Ctrl+Shift+Z (redo), Ctrl+Shift+A (groups
+    select whole).
+  - Alt combinations and every other Ctrl combination are ignored, so the browser's Ctrl+C/V/X/S/P/O/H still act.
+- **`measureKey` (DV:1952)** is attached only while a tool is armed: Escape ends it, Enter finishes or answers, Space
+  cycles a hot grip's modes.
+- **The command line takes every printable key** typed outside a field, without Ctrl, Meta or Alt
+  (`command-line.component.ts:100`; `dynamic-input.component.ts:49` does the same for its fields). That is how `L`,
+  `PL` or `-5,3` get typed with the cursor on the drawing.
+- `typesItself(target)` (`command-line.component.ts:14`) means an `INPUT`, `TEXTAREA`, `SELECT` or `contentEditable`.
+
+### F2 — Commands run by id through one entry point; aliases are fixed and exact
+
+- `VIEWER_COMMANDS` (DV:161-179) adds the page's own commands to the libraries' drafting, modify, selection, organise
+  and node commands. `CommandRegistry` (`libs/mercator/core/src/commands.ts:37`) holds them.
+  - `find` (`:57`) matches an id or an alias exactly, ignoring case. There is no prefix match.
+  - The constructor throws when two commands share a name (`:44-53`) [A].
+- **`runCommand(id)` (DV:1571, public)** is the single entry point. It ends a running command, checks the edit lease for
+  editing commands, records the last command, and logs the name [A].
+- **Aliases today are AutoCAD's** (L, PL, C, A, M, CO/CP, RO, SC, MI, O, TR, EX, F, E, LA, MA, DI, AA, ID, PR, U, ZE,
+  QSELECT…). The full table is in the inventory below.
+- **Not commands today**, so a key cannot reach them: Pan and Select (`choosePointer`, DV:998, protected), Select All
+  (`selectAll`, DV:2027), groups select whole (`toggleGroupSelection`, DV:1105), the properties toggle
+  (`toggleProperties`, DV:1185; the `properties` command only opens), the palette, the command strip
+  (`toggleCommandLine`, DV:1627), the Style dialog (`openStyle`, DV:1347), Copy/Paste style, Export, and the drafting
+  toggles (`setAid`) [A].
+- **Missing altogether:** a shape clipboard (copy, cut, paste), Duplicate, "save now" as a command (saving is
+  automatic), Open, Print, Regen, Text, Hatch [A].
+
+### F3 — Where shortcuts are shown today
+
+- Only three places show a key [A]:
+  - the group-selection button's tooltip, `' (Ctrl+Shift+A)'`, hard-coded at `drawing-viewer.component.html:208`;
+  - the shape menu, `Ctrl+Shift+2×` and `Ctrl+2×` (DV:1314);
+  - the drafting toggles, from `AID_TOGGLES[].key`.
+- Aliases show in the Draw/Modify menus (html:336, 355), the tool palettes' tooltips (`tool-palette.component.html:3`)
+  and the command palette.
+- `translations.json` mentions Ctrl once: `app.styleNothingCopied` (lines 2710-2712).
+
+### F4 — Ctrl+1 does not work on Belgian AZERTY
+
+`editKey` compares `e.key.toLowerCase()` with `'1'` (DV:1995, 2002). On AZERTY the digit row types `& é " ' ( § è ! ç à`
+without Shift, so Ctrl on that key gives `e.key === '&'`. The research cites MDN: "match digit shortcuts on `code`"
+(`761-research.md` §5). That is B2.
+
+### F5 — Why the style gestures seem dead (B1)
+
+The path exists: the canvas's `dblclick` (DV:2482-2485) calls `styleClick` (DV:1383), which runs the client custom action
+`CopyStyle` or `PasteStyle` (`runShapeAction`, DV:1338). The action runs when the server lists it
+(`client-custom-actions.ts:52-62`), and `security.json` grants both to signed-in and anonymous callers
+(`securityPosture.txt:31-51`). Two faults remain, found by reading the code and not yet reproduced:
+
+1. **A grip swallows Ctrl+double click.**
+   - With Select armed, the first click of the double click selects the shape. Ctrl toggles, and the selection draws
+     its grips.
+   - The second click runs `pick` (DV:1935), which calls `gripClick(shift)` before the selection (DV:1946).
+   - Without Shift, a click within `GRIP_HIT` (7 px, DV:189) of a grip makes it hot: `startDrafting('grip', …)`
+     (DV:1455) sets `this.tool`.
+   - Then `dblclick` fires, and `styleClick` returns at once because `this.tool !== undefined` (DV:1384).
+   - So **Paste style fails on every survey point (its grip is the point itself), on a line near its ends or middle,
+     and on a polyline near a vertex.**
+   - Copy (Ctrl+Shift) survives that, because Shift only adds the grip to the pending-hot list (DV:1441-1444) and
+     starts no tool.
+   - The E2E test (`MercatorDraftingTests.cs:400-416`) double-clicks one unit (about 30 px) from the middle line's
+     midpoint, so it never meets a grip.
+2. **The only confirmation goes to a hidden strip.**
+   - Copy says "Style copied from LINE" on the command lines, and "No style copied yet" is said there too.
+   - Since #750 the command strip is hidden by default (`mercator_PRD.md` §5.54, line 6438), and it shows by itself
+     only while a command prompts.
+   - A copy that worked therefore looks like nothing happened.
+   - The test reads `[data-viewer-command-lines]`, which is in the DOM while hidden, so it passes.
+
+### F6 — Per-user settings already exist, server-side, and are deleted with the account
+
+- **`MercatorUserSettings/{userId}`** is a RavenDB document outside the Spark model
+  (`apps/Mercator/Mercator/Entities/MercatorUserSettings.cs`, `Services/MercatorUserSettingsService.cs`) [A].
+  - It is served by `GET/PUT /api/mercator/settings` (`Endpoints/MercatorEndpoints.cs:272-297`).
+  - Anonymous callers get 401.
+  - A PUT changes only the members it sends.
+  - An absent document means the defaults.
+  - Today it holds the LINK default (`mercator_PRD.md` D11, §5.42).
+- **The id comes from the caller**, so there is no id in the request to forge. That is safer than a row filter
+  (`DrawingActions.GetRowFilterAsync`, D26) for a per-user document [A].
+- **`MercatorAccountDeletionHandler`** (`Services/MercatorAccountHooks.cs:21-51`) already deletes that document, so new
+  members are deleted with the account at no extra cost [A].
+- "Download my data" (`ISparkPersonalDataContributor`) does not export the settings today [A].
+- **Per browser, not per user:** the drafting toggles (`localStorage` `mercator.drafting`, §5.39) and the dock layout
+  (`mercator.toolWindows`) [A].
+
+### F7 — Spark's account area takes app pages and overview links
+
+- `withAccount()` (`libs/node_packages/ng-spark/auth/routes/src/spark-auth-routes.ts:293`) mounts `account/*`.
+  Mercator mounts it at `app.routes.ts:29`.
+- A feature can add a page and a link on the overview through `accountLinks` → `SPARK_ACCOUNT_OVERVIEW_LINKS` (`:132`).
+  `withConnectedAgents()` (`:346-360`) does exactly that for `account/agents`.
+- Client objects (#753, `docs/spark_client_objects_PRD.md`) give a JSON-only virtual type with `onSave` and client
+  custom actions. A `TransientLookupReference<TEnum>` gives a translated dropdown, as `LookupReferences/MercatorColorMode.cs`
+  does.
+
+### F8 — The presets' sources
+
+**AutoCAD:**
+- **The keys** come from Autodesk's 2025 shortcut table (`help.autodesk.com`). Ctrl+H is PICKSTYLE, Ctrl+1 Properties,
+  Ctrl+9 the command line, Ctrl+J and Ctrl+M repeat the last command, Ctrl+B/G/L/U/F toggle snap, grid, ortho, polar and
+  OSNAP, Ctrl+Shift+C copies with a base point, and Ctrl+Shift+V pastes as a block.
+- **The acad.pgp aliases:** only C, E, LA and A were re-verified on an Autodesk page; the rest of the table is from
+  memory (S6).
+
+**Pythagoras 2025**, read only from its install, never run:
+- **Menu accelerators** come from the menu strings in `pythagoras.exe`:
+  - Ctrl+N/O/S/W/P/Q (file);
+  - Ctrl+Z undo, and Ctrl+E redo in the menu, though the undo history shows Ctrl+Y;
+  - Ctrl+X/C/V, Del, Ctrl+A;
+  - Ctrl+F Zoek, **Ctrl+H Zoek selectie**, Ctrl+G Zoek zelfde, Ctrl+R Vervang/Roteer, Ctrl+T Vervang zelfde;
+  - **Ctrl+M Verplaats**, Ctrl+D Dupliceer, **Ctrl+Shift+C/V Kopieer/Plak kenmerken**, Ctrl+L Beheer lagen, Ctrl+K
+    Kleur, Ctrl+I Weergaveopties;
+  - Shift+S/W/V/R for its own windows.
+- **No Pan accelerator exists.** Ctrl+H is "find selection".
+- **Bare keys and gestures** come from the help, `Manuals/appendice_b__shortcut_keys.htm` and its sub-topics:
+  - `>` and `<` zoom in and out, `=` actual size, `-` fit window;
+  - Space toggles Select and the last tool;
+  - digits snap to 1/n of a line while placing points;
+  - letters held while dragging are selection filters;
+  - Ctrl and Alt are interchangeable in modifier gestures;
+  - **Shift+Ctrl+double click takes a shape's attributes as the current defaults; Shift+double click applies them.**
+- Pythagoras has no typed aliases and no F-key toggles.
+
+**Browsers (Windows):**
+- Ctrl+N, Ctrl+T and Ctrl+W never reach a page. Chromium names them, and Firefox reserves Ctrl+W.
+- The Ctrl+Shift variants and Ctrl+Tab are reserved in practice, but no source was found for each (S1).
+- Ctrl+H, Ctrl+P, Ctrl+S, Ctrl+O, Ctrl+D, Ctrl+F, F1, F3 and F5 reach the page and give way to `preventDefault`.
+- **Keyboard Lock is not a way out:** it is Chromium only, only in fullscreen the page started, and asks for permission
+  since Chrome 130.
+
+**macOS** keeps ⌘H (hide), ⌘M (minimize), ⌘Q, ⌘W, ⌘N and ⌘T for itself. Web apps move such keys to ⌘⇧: Google Docs has
+Find and replace on Ctrl+H on Windows and on ⌘⇧H on a Mac.
+
+**The full research**, with every source URL: `761-research.md`, `761-inventory.md` and `761-persistence.md` in the
+session scratchpad. Their conclusions are copied into this file, because the scratchpad does not last.
+
+## 3. Decisions
+
+### The owner's (grilled 2026-12-05)
+
+- **D1 — A shape clipboard is built in this pull request.**
+  - Ctrl+C copies the selection, Ctrl+X cuts it and Ctrl+V pastes it, also into another drawing or browser tab.
+  - A spike comes first (S2).
+  - The owner's trade-off: the pull request grows, and the clipboard's details (position, layers, linked nodes, system
+    or in-app) are real work.
+- **D2 — Key chords and typed aliases are both per user.**
+  - A signed-in user changes both, and both reset to the chosen preset.
+  - The owner's trade-off: an alias can clash with another command's id or alias, so the editor checks two kinds of
+    binding.
+- **D3 — Pan's key is Ctrl+H in the Pythagoras preset**, although Pythagoras' own Ctrl+H is "Zoek selectie". Mercator
+  has no find-selection to clash with.
+- **D4 — Pan's key switches between Select and Pan, and never cancels a command.**
+  - While a command runs it does nothing, because a left drag already pans during a drafting command (§5.53).
+  - The owner's trade-off: the top bar's Pan button still cancels a running command, so the key and the button differ
+    there.
+- **D5 — The same keys on AZERTY and QWERTY** (owner's requirement). The rules are D14.
+- **D6 — On a Mac it is ⌘, never the Control key.** The owner: "Ctrl is pretty much reserved for linux/unix commands -
+  the mac button is fine for MacOS." This replaces a first answer that fell back to ⌃.
+- **D7 — Where macOS reserves ⌘+letter, the Mac key is ⌘⇧+letter.** That covers ⌘H, ⌘M, ⌘Q, ⌘W, ⌘N and ⌘T, so Pan is
+  ⌘⇧H and Move is ⌘⇧M. Every such key is checked on a real Mac (S1).
+- **D8 — Visitors get the Pythagoras preset, and a new account starts there.** Each preset is a layer over Mercator's
+  AutoCAD-style base (D16), so the Pythagoras preset still has F3–F12 and the typed aliases.
+- **D9 — Bare punctuation keys can be shortcuts, but only while no command prompts and no field has focus.**
+  - These are keys such as `>`, `<`, `=` and `-`.
+  - Letters and digits are never bare shortcuts: they type into the command line, as now.
+  - During a prompt, punctuation types as now: `<` in `@10<45`, `-` in `-5,3`.
+- **D10 — Ctrl+V pastes with a slight offset into the drawing the shapes came from, and at the exact coordinates into
+  any other drawing.**
+  - The offset is about 20 screen pixels at the current zoom, rounded to a round drawing distance (1, 2 or 5 × 10ⁿ
+    units). Each further paste moves one step more.
+  - "Paste at original coordinates" and "Paste at point" are separate commands, so they can be bound.
+  - The owner's trade-off: the same Ctrl+V behaves differently in the same drawing and in another one.
+- **D11 — While the command strip is hidden, a new message opens it briefly.** The strip shows the line, then hides
+  again a few seconds after the last message.
+- **D12 — The shortcuts are edited on an account settings page, `account/shortcuts`,** not in a dialog in the editor.
+  The editor's menu links to it.
+- **D12a — The style double-clicks follow the preset, and each user can rebind them.**
+  - The Pythagoras preset uses Pythagoras' gestures: Shift+Ctrl+double click takes the shape's style as the drawing's
+    *current properties*, so new shapes get it. Shift+double click applies the current properties to the shape.
+  - The AutoCAD preset keeps today's gestures: Ctrl+Shift+double click copies to the style clipboard, Ctrl+double
+    click pastes.
+  - Menus and help show the live gesture.
+  - **History:** the first answer in the grilling was "follow the preset, not user-editable". The owner then asked for
+    customizable gestures "if you can think of a good implementation". D28 is that implementation.
+
+### Claude's (from the evidence; the owner may override)
+
+- **D13 — A preset is data in code, and a user's customization is a diff over it.**
+  - A user's state is `{ preset, changes[] }`. Each change is `{ command, kind: key | alias | gesture, op: add |
+    remove, value }`.
+  - Reset sets the preset and clears the changes.
+  - A later improvement to a preset therefore reaches every user who never touched that row. VS Code's
+    `keybindings.json` works the same way: user rules over defaults, and `-command` removes one.
+- **D14 — Key identity**, which makes D5 and D6 true:
+  - **Letters** match the letter the key types: Latin `e.key`, lowercased. Ctrl+Z is the key printed Z on AZERTY too,
+    as native Windows and Mac programs do.
+  - **On a layout that types no Latin letter**, a letter matches by `e.code` (`KeyZ`).
+  - **Digits** match the physical key: `e.code` `Digit0`–`Digit9`, with the numeric keypad's digits counting the same.
+    That way Ctrl+1 works on AZERTY.
+  - **Punctuation** matches the character it types (`e.key`), and Shift is folded into the character. A `>` binding
+    is Shift+`<` on Belgian AZERTY and Shift+`.` on US QWERTY, and the user records it as `>` either way.
+  - **Named keys** (F1–F12, Delete, Insert, Home, End, PageUp, PageDown, arrows) match `e.key`.
+  - **Modifiers** are stored as `Mod` (Ctrl on Windows and Linux, ⌘ on macOS), `Shift` and `Alt` (⌥ on a Mac).
+  - **AltGr is typing, never a shortcut.** On Windows AltGr arrives as `ctrlKey && altKey`, and Belgian AZERTY types
+    `@ # { } [ ] \ | ~ €` with it. `@` starts a relative coordinate.
+- **D15 — Contexts.** Each command declares when its key acts:
+  - **In a text field**, only the palette and the properties toggle act, as today. Every other key belongs to the
+    field: Ctrl+C copies text there, not shapes.
+  - **While a modal dialog is open**, no shortcut acts. Escape belongs to the dialog.
+  - **"Idle"** (no command prompting, no field) is required by bare punctuation (D9), Pan and Select (D4), and the
+    clipboard commands.
+  - **Undo and redo** act during a command, as today.
+- **D16 — The base layer is Mercator's current keys (F1).** It also holds the keys every preset shares: Ctrl+C/X/V, the
+  new Ctrl+S "save now", which replaces the browser's Save page dialog, and the new Ctrl+O "My drawings". A preset
+  overrides the base, and on a clash the preset wins. The tables are in §4.5.
+- **D17 — A command can have several key chords and several aliases.** Redo already has two keys. Sequences such as
+  VS Code's `Ctrl+K Ctrl+S` are out of scope.
+- **D18 — Clashes:**
+  - **A key used by another command in an overlapping context** shows "already used by X". The user chooses Replace,
+    which moves it, or Cancel. AutoCAD's CUI and VS Code do the same.
+  - **An alias** must not equal any command's id or another alias, because `CommandRegistry` throws (F2). The editor
+    refuses it and names the owner.
+  - **A command's id** always works when typed; it cannot be removed.
+- **D19 — Keys a page cannot get are refused when recorded.** That covers browser-reserved keys (Ctrl+N/T/W and their
+  Shift variants, Ctrl+Tab, Ctrl+PageUp and PageDown, Alt+F4) and macOS-reserved ⌘ keys. The recorder names the reason.
+  The lists come from S1.
+- **D20 — Keys that stay fixed:** Escape, Enter, Space and Tab inside prompts and fields, the arrow keys in
+  suggestions, Shift+F10 and the ContextMenu key, and every mouse gesture except the double clicks (D28).
+- **D21 — The keymap engine is pure TypeScript in `libs/mercator/core`, next to `CommandRegistry`.**
+  - It parses and normalizes chords, matches them (D14), applies a preset and a diff, finds clashes, and holds the
+    reserved lists and the display per platform and language.
+  - It is unit-tested there.
+  - The viewer keeps one dispatcher, which replaces `editKey`'s hard-coded branches, calls `runCommand(id)`, and builds
+    `CommandRegistry` from the user's aliases.
+- **D22 — Every place that shows a key reads the live keymap:** tooltips, the shape menu, the Draw and Modify menus,
+  the tool palettes, the command palette, the drafting toggles and the help. Nothing stays hard-coded (F3).
+- **D23 — Storage is the existing `MercatorUserSettings` document (F6)**, with two new members: `ShortcutPreset` and
+  `ShortcutChanges`. They are written through the existing PUT, so no endpoint is added and the route snapshot and
+  `CsrfSurfaceTests` do not move.
+  - **The server validates what it stores:** command ids and values against strict patterns, and at most 500 changes.
+  - **An unknown command id is kept**, so a newer client's change survives an older one. The client ignores ids it
+    does not know.
+  - **The account deletion** already removes the document.
+- **D24 — The settings document joins "Download my data"**, the shortcuts and the LINK default alike. It holds the
+  user's own data, and the export leaves it out today (F6).
+- **D25 — A visitor's keys are the Pythagoras preset with nothing stored.**
+  - The editor's "Keyboard shortcuts…" menu item sends a visitor to sign in, with a return URL. A signed-in user goes
+    to `account/shortcuts`, with a link back to the drawing.
+  - The live keys show everywhere, so a visitor needs no settings page to learn them.
+- **D26 — The settings page is a Spark client object (#753), if S5 allows it.**
+  - It is a JSON-only virtual type `MercatorShortcuts`: a Preset lookup (`TransientLookupReference`) and an AsDetail
+    list of rows (command, keys, aliases).
+  - The keys cell has a custom renderer that records a key, registered with `provideAttributeRenderers`.
+  - The reset is a client custom action, and `onSave` PUTs to `/api/mercator/settings`.
+  - This follows the rule to compose from Spark's existing blocks. If S5 finds the form unfit for about 150 rows, the
+    page is a plain component on the same engine, and this decision says so.
+- **D27 — The style-gesture fixes (B1):**
+  - **Under Ctrl, a click toggles the selection and never makes a grip hot**, as §5.53 already states ("Ctrl toggles").
+    With Shift alone a click on a grip still adds it to the pending-hot list.
+  - **A double click that runs a style gesture clears any pending-hot grip its own clicks added.**
+  - **A gesture's message goes through D11.**
+- **D28 — A double click with modifiers is one more kind of binding** (D12a), stored and reset like a key.
+  - **What can be bound:** a double click, with any set of `Mod`, `Shift` and `Alt`, or none, on a shape or on nothing.
+    The value is written like a key: `Mod+Shift+DoubleClick`.
+  - **What stays fixed** (D20):
+    - single clicks, because Shift adds, Ctrl toggles and Alt takes a vertex: that is the selection's grammar (§5.53);
+    - drags, the right click, the middle button and the wheel;
+    - touch, because a finger has no modifiers (the Add and Remove toggles stand in for them).
+  - **What a gesture can run:** a command that declares it takes the shape under the pointer, or nothing.
+    - On a shape: `copyStyle`, `pasteStyle`, `takeCurrentProperties`, `applyCurrentProperties`, `styleDialog`,
+      `toggleProperties` (AutoCAD opens Quick Properties on a double click).
+    - On nothing: `zoomExtents`.
+    - The rows of §4.3 say which.
+  - **When:** only while no command runs. During a command a double click stays two picks, as now.
+  - **The selection is left as it was before the first click.** The double click's two clicks still apply their
+    selection rules as they arrive. A bound gesture then puts back the selection it found, so Shift, Ctrl and Alt behave
+    alike. The rule today is that Ctrl's two toggles cancel out.
+  - **Dispatch:** the canvas's `dblclick` listener (DV:2482) turns the event into a stroke with the key `doubleclick`.
+    It looks the stroke up in the same keymap, and runs the command on the shape under the pointer.
+  - **Recording:** the settings page's gesture cell is a small pad. The user double-clicks it with the modifiers held.
+  - **Clashes and reserved gestures** work as for keys (D18, D19). A plain double click on nothing stays bound to
+    `zoomExtents` unless the user rebinds it.
+  - **Platforms:** on a Mac, `Mod` is ⌘, because ⌃+click is the Mac's right click. Alt+double click is allowed, and S1
+    checks that no browser or desktop takes it (some Linux desktops move windows with Alt+drag).
+
+## 4. Design
+
+### 4.1 The keymap model (`libs/mercator/core/src/keymap.ts`)
+
+```ts
+type Platform = 'windows' | 'mac' | 'linux';
+interface Stroke { mod: boolean; shift: boolean; alt: boolean; key: string } // key: 'z', 'digit1', '>', 'f3', 'delete', 'doubleclick'
+interface Binding { command: string; kind: 'key' | 'alias' | 'gesture'; value: string } // 'Mod+Shift+M', 'PL', 'Shift+DoubleClick'
+interface Preset { id: 'autocad' | 'pythagoras'; bindings: readonly Binding[] }
+interface UserKeymap { preset: Preset['id']; changes: readonly { op: 'add' | 'remove' } & Binding[] }
+```
+
+- `resolve(base, preset, user, platform)` gives the effective bindings.
+  1. It starts from the base, and the preset replaces the base's bindings for each command and key it names.
+  2. It applies the user's diff.
+  3. It maps keys for the platform: `Mod` becomes ⌘ on a Mac, and D7's ⌘ keys get ⇧.
+- `strokeOf(event, platform)` normalizes a `KeyboardEvent` by D14. AltGr gives `null`.
+- `match(stroke, context)` gives the command id, or nothing.
+- `clashes(bindings)` lists the conflicts of D18.
+- `label(binding, platform, language)` gives the display text: `Ctrl+Shift+M`, `⌘⇧M`, `Maj` in French where Windows
+  labels it so.
+
+### 4.2 Dispatch
+
+- **One `document` keydown listener in the viewer replaces `editKey`'s branches.** It turns the event into a stroke,
+  checks D15's context, then `preventDefault` and `runCommand(id)`.
+- **`measureKey`'s Enter, Escape and Space stay as they are** (D20).
+- **The command line's steer still takes printable keys.** The dispatcher runs first, and handles a bare punctuation
+  key only when D9's idle rule holds, before the steer can see it.
+
+### 4.3 Commands added to the registry
+
+Each is a page command in `VIEWER_COMMANDS`, handled in `runCommand`'s switch, so it also shows in the palette.
+
+| Id | Does | Lease |
+|---|---|---|
+| `pan`, `select` | Switch the pointer's tool; idle only (D4) | — |
+| `selectAll` | Select All (today's Ctrl+A) | — |
+| `toggleGroups` | Groups select whole (today's Ctrl+Shift+A) | — |
+| `toggleProperties` | Today's Ctrl+1 | — |
+| `palette` | Opens the command palette | — |
+| `commandLine` | Shows or hides the command strip | — |
+| `styleDialog` | Style… for the selection | edit |
+| `copyStyle`, `pasteStyle` | Copy style from the one selected shape, or from the gesture's shape; paste onto the selection, or onto the gesture's shape (Pythagoras' Ctrl+Shift+C/V) | paste: edit |
+| `takeCurrentProperties`, `applyCurrentProperties` | The shape's style becomes the current properties; the current properties go onto the shape (Pythagoras' gestures, §4.4) | apply: edit |
+| `clipboardCopy`, `clipboardCut`, `clipboardPaste` | The shape clipboard (D1, D10) | cut, paste: edit |
+| `clipboardCopyBase` | Copy with a base point (AutoCAD's Ctrl+Shift+C) | — |
+| `pasteOriginal`, `pasteAtPoint` | Paste at the exact coordinates; paste at a picked point | edit |
+| `duplicate` | Copy and paste with D10's offset, leaving the clipboard alone (Pythagoras' Ctrl+D) | edit |
+| `saveNow` | Saves at once (`editSession.saveNow()`) | edit |
+| `openLibrary` | Goes to My drawings | — |
+| `repeat` | Repeats the last command (AutoCAD's Ctrl+J and Ctrl+M) | as the command |
+| `toggleOsnap`, `toggleLink`, `toggleGrid`, `toggleOrtho`, `toggleSnap`, `togglePolar`, `toggleOtrack`, `toggleDyn` | The drafting toggles (`setAid`) | — |
+
+### 4.4 Gestures per preset (D12a, D28)
+
+These are the defaults. A user can rebind each one, or add another (D28).
+
+| Gesture | AutoCAD preset | Pythagoras preset |
+|---|---|---|
+| Ctrl+Shift+double click on a shape | `copyStyle`: to the style clipboard | `takeCurrentProperties` |
+| Ctrl+double click on a shape | `pasteStyle`: from the style clipboard | — |
+| Shift+double click on a shape | — | `applyCurrentProperties` |
+| Double click on nothing | `zoomExtents` | `zoomExtents` |
+
+- **Shift+double click zooms to extents today** only because the listener checks Ctrl alone. With D28 an unbound
+  gesture does nothing, except a plain double click, which falls back to `zoomExtents`.
+- **The two new commands:**
+  - `takeCurrentProperties` sets the drawing's current properties from the shape: what the properties panel shows with
+    nothing selected (`shape-object.ts:211`).
+  - `applyCurrentProperties` writes them onto the shape, as one undo step.
+- Both join §4.3's table.
+
+### 4.5 The preset tables (draft; the owner reviews them in S4)
+
+`Mod` is Ctrl, or ⌘ on a Mac. A dash means "no key". *Base* is what both presets inherit unless a column overrides it.
+
+| Command | Base (today's, AutoCAD-style) | AutoCAD preset | Pythagoras preset |
+|---|---|---|---|
+| palette | Mod+K | | **Mod+Shift+P** (Ctrl+K is Kleur) |
+| toggleProperties | Mod+1 | | |
+| styleDialog | — | | **Mod+K** (Kleur) |
+| selectAll | Mod+A | | |
+| undo | Mod+Z | | |
+| redo | Mod+Y, Mod+Shift+Z | | + **Mod+E** (S4: which is live) |
+| toggleGroups | Mod+Shift+A | + **Mod+H** (PICKSTYLE) | |
+| erase | Delete | | |
+| clipboardCopy, Cut, Paste | Mod+C, Mod+X, Mod+V | | |
+| clipboardCopyBase | — | **Mod+Shift+C** | |
+| copyStyle, pasteStyle | — | | **Mod+Shift+C**, **Mod+Shift+V** |
+| pan | — (alias P) | | **Mod+H** (D3; ⌘⇧H on a Mac) |
+| move | — (alias M) | | **Mod+M** (⌘⇧M on a Mac) |
+| rotate | — (alias RO) | | **Mod+R** |
+| duplicate | — | | **Mod+D** |
+| layers | — (alias LA) | | **Mod+L** |
+| quickSelect | — (alias QSELECT) | | **Mod+F** (Zoek…; S4) |
+| repeat | — | **Mod+J**, **Mod+M** | |
+| commandLine | — | **Mod+9** | |
+| saveNow | Mod+S | | |
+| openLibrary | Mod+O | | |
+| toggleOsnap | F3 | + **Mod+F** | |
+| toggleLink | F4 | | |
+| toggleGrid | F7 | + **Mod+G** | |
+| toggleOrtho | F8 | + **Mod+L** | |
+| toggleSnap | F9 | + **Mod+B** | |
+| togglePolar | F10 | + **Mod+U** | |
+| toggleOtrack | F11 | | |
+| toggleDyn | F12 | | |
+| zoomIn, zoomOut | — | | **`>`**, **`<`** (bare, D9) |
+| zoomExtents | — (alias ZE) | | **`-`** (bare, Vul venster) |
+
+**Aliases:**
+- The base keeps today's AutoCAD aliases.
+- The AutoCAD preset adds P (pan) and the AutoCAD names COPYCLIP, CUTCLIP, PASTECLIP, PASTEORIG and COPYBASE.
+- The Pythagoras preset adds none, because Pythagoras has no typed aliases.
+
+**Left out on purpose:**
+- Pythagoras' Ctrl+G (find same), Ctrl+T, Ctrl+I, `=` (actual size), Shift+S/W/V/R and Ctrl+P (print): Mercator has
+  nothing to run for them.
+- Ctrl+N/W/Q: no page can get them.
+- AutoCAD's Ctrl+0, Ctrl+2–8, Ctrl+E/D/I/R/T/W and Ctrl+Shift+V (paste as block): no Mercator equivalent.
+
+### 4.6 The shape clipboard (D1, D10; S2 settles the open points)
+
+- **Copy** takes the selection's entities from the worker as they are stored, at full precision. It also takes what
+  they need in another drawing: their layers, linetypes and the style rows they refer to. It records the source
+  drawing's key and CRS, and the selection's extents.
+- **Paste** writes them as one command, so one undo step, and saves. The pasted shapes become the selection, and the
+  strip says how many were pasted (D11).
+  - A layer or linetype the target drawing lacks is created. One with the same name is used as it is, as AutoCAD does.
+  - Links among the pasted shapes are kept. Links to shapes left behind are dropped, because the copies are detached.
+- **The offset (D10)** applies only when the target drawing is the source. Repeated pastes step it on. The step resets
+  when something new is copied.
+- **Cut** copies, then erases, as one undo step.
+- **Open points for S2:**
+  - the system clipboard (Chromium's `web ` custom formats; Firefox has none) or an in-app clipboard shared across tabs
+    (`BroadcastChannel` or `localStorage`);
+  - the size, since D33 sets no cap: what a 100 000-entity copy costs;
+  - a target drawing in another CRS: transform or refuse;
+  - whether a plain-text form, such as DXF, is worth offering to other programs.
+
+### 4.7 The settings page
+
+- **Route `account/shortcuts`**, mounted by a Mercator `SparkAuthRoutesFeature` beside `withAccount()` (F7), with a
+  link on the account overview. A visitor is sent to sign in (D25).
+- **The content, from top to bottom:**
+  - the preset in use, with "Reset to AutoCAD" and "Reset to Pythagoras" (a confirmation, then the diff is gone);
+  - a search box that filters by command name, alias or key;
+  - the rows, grouped as the registry groups commands (draw, modify, survey, annotate, measure, view, edit), each with
+    its keys and aliases.
+- **A key cell records:**
+  1. Focus the cell and press the key. It shows live, by D14 and the platform.
+  2. Escape cancels and Backspace clears.
+  3. D18's clashes and D19's refusals show at once.
+- **A gesture cell** (D28) is a small pad. The user double-clicks it with the modifiers held, and it shows the gesture
+  as `Ctrl+Shift+double click` (`⌘⇧ double click` on a Mac).
+- **A row changed from its preset** is marked and has its own "reset this row".
+- **Saving** PUTs the diff. The editor reads the keymap when it opens, and again after a save in another tab: the live
+  channel's settings change, or a `storage` event.
+- **Translations** in en, fr and nl, for the page, the key names and the new commands, in
+  `apps/Mercator/Mercator/App_Data/translations.json`. Mercator has no translations golden
+  (`SparkTranslationLayersTests.cs:35-37` covers QnA and CodeCoverage only [A]); confirm that before relying on it.
+
+### 4.8 The command strip flash (D11)
+
+- **A message that arrives while the strip is hidden opens it.** The strip does not take focus, so typing still goes
+  where it went.
+- **It hides about 4 s after the last message.** A pointer over it, or focus in its field, keeps it open. Opening it
+  this way counts as "not opened by the user" (§5.54's rule).
+- **A burst of messages** resets the one timer; nothing stacks.
+
+## 5. Spikes
+
+Each spike ends with its findings written into this file, with their evidence. **S4 is the owner's**: they offered to
+check Pythagoras' defaults.
+
+- **S1 — Which keys reach the page?** A dev-only lab page, `lab/keys` (dev-only by `mercator_PRD.md` D31), logs every
+  keydown with `key`, `code` and the modifiers, and whether `preventDefault` stopped the browser's action.
+  - **Browsers:** Chrome, Edge and Firefox on Windows. On macOS, Safari and Chrome, if a Mac is available. Otherwise
+    the macOS list ships from the sources and is marked unverified.
+  - **The keys:** every Mod, Mod+Shift and Alt letter and digit, F1–F12, and the D7 ⌘⇧ keys.
+  - **Output:** D19's reserved lists in the engine.
+- **S2 — The shape clipboard.**
+  - **Measure first:** the system clipboard against an in-app one shared across tabs, and the payload format and its
+    size at 1, 1 000 and 100 000 entities.
+  - **Then settle:** the CRS rule, layer and linetype creation, and whether to offer a plain-text form.
+  - **Output:** §4.6 filled in, and the worker messages named.
+- **S3 — Layouts.**
+  - **On the S1 page:** Windows Belgian AZERTY, US QWERTY, and a Mac Belgian layout if available.
+  - **Check:** D14's rules for letters, digits, punctuation and AltGr, `navigator.keyboard.getLayoutMap()` for labels
+    (Chromium only, so the recorder keeps the event's `key` as the fallback), and the numeric keypad.
+- **S4 — The owner checks Pythagoras.**
+  - redo (Ctrl+E or Ctrl+Y);
+  - the Venster menu's view keys;
+  - what Dupliceer does (does it offset?) and what Ctrl+V does there (offset or exact);
+  - whether Mod+K for the Style dialog and the palette's move to Mod+Shift+P are right;
+  - a review of §4.5's whole Pythagoras column.
+- **S5 — The settings page on a client object.**
+  - **The form:** can `spark-po-form` show about 150 AsDetail rows with a custom key-recording renderer, filter them,
+    and stay responsive? Measure with the real command list.
+  - **The account area:** can an app's `SparkAuthRoutesFeature` add `account/shortcuts` and its overview link without
+    an ng-spark change? If it needs one, that change is generic and lands in ng-spark.
+  - **Output:** D26 confirmed or replaced.
+- **S6 — AutoCAD's tables.**
+  - **Check:** the alias list against Autodesk's shipped `acad.pgp` and the key table against the 2025 shortcut guide.
+    Only four aliases are verified so far.
+  - **Output:** the AutoCAD column, with sources.
+
+## 6. Plan
+
+TDD: a red test first for every behaviour. By the owner's Mercator rule
+(`feedback_mercator_subagents_worktrees_allowed`):
+
+- Agents write each milestone's code and tests, and run only their own unit-test files.
+- The main thread merges, then runs the Nx app build and the E2E once, at the end.
+- Shared files (`translations.json`, the viewer, this PRD) are written by one agent at a time, or in the main thread.
+
+| # | Milestone | Depends on | Red tests first |
+|---|---|---|---|
+| M0 | Spikes S1, S2, S3, S5, S6; S4 by the owner | — | — |
+| M1 | B1 + B3: Ctrl never makes a grip hot, the gesture clears its pending-hot grips, the strip flashes | — | E2E: Ctrl+double click pastes onto a POINT and onto a line's midpoint; the strip shows "Style copied from LINE" while it was hidden |
+| M2 | The keymap engine in `libs/mercator/core` (§4.1) | S1, S3 | Unit: D14 for each layout's events (B2's Ctrl+`&` on `Digit1`), AltGr, Mac mapping and D7, preset over base, diff, clashes, reserved keys, labels |
+| M3 | §4.3's commands, the dispatcher (§4.2), aliases from the keymap, every key shown live (D22) | M2 | Unit: the contexts of D15; E2E: Ctrl+H switches to Pan and does nothing during LINE; `-` zooms to extents when idle and types during a prompt |
+| M4 | The two presets as data (§4.5) and the gestures per preset (§4.4) | M2, S4, S6 | Unit: both presets resolve with no clash; E2E: the Pythagoras gestures |
+| M5 | The shape clipboard: copy, cut, paste, paste at original coordinates, paste at point, duplicate, copy with base point (§4.6) | S2, M3 | Worker unit tests: payload, layer creation, link dropping, offset steps; E2E: copy in one drawing, paste in another at the same coordinates, paste in the same one with the offset |
+| M6 | Storage: `MercatorUserSettings` members, PUT validation, "Download my data" (D23, D24) | — | Server unit tests: PUT merge, validation refusals, deletion, export |
+| M7 | The settings page `account/shortcuts` (§4.7), the overview link, the editor's menu item, translations en/fr/nl | M2, M6, S5 | E2E: reset to AutoCAD, rebind Move to Mod+Shift+M, rebind Paste style to Alt+double click, the clash prompt, the editor uses it after a reload; a visitor sees Pythagoras keys |
+| M8 | Docs: pointers in `mercator_PRD.md` §5.39/§5.53/§5.54, the command strip's help dialog, this file's log; then the one build and test run | all | — |
+
+**Bugs in scope:**
+- **B1:** the style gestures (F5).
+- **B2:** Ctrl+1 on AZERTY (F4), fixed by M2 and M3.
+- **B3:** messages are silent while the strip is hidden (F5.2). D11 and M1 fix it.
+
+## 7. Out of scope
+
+- Key sequences, D17.
+- Remapping single clicks, drags, the right click, the middle button, the wheel and touch gestures (D28 keeps them
+  fixed).
+- Keyboard Lock.
+- Shortcuts for visitors stored in the browser: the owner wants one fixed default for them.
+- Moving the drafting toggles' on/off state to the account. `mercator_PRD.md` l.5405 leaves it open.
+- Pythagoras' selection filters by held letters, its digit fractions, and its Space toggling Select and the last tool.
+  Each is a feature, not a key.
+
+## 8. Log
+
+- 2026-12-05:
+  - Three investigators: the keyboard inventory, settings storage, and the AutoCAD/Pythagoras/browser research.
+  - B1's cause found by reading the code.
+  - Grilled with the owner: D1–D12a.
+  - This file written. Branch `feat/761-mercator-shortcuts`.
+  - The owner then asked for customizable gestures, "if you can think of a good implementation": D28.
