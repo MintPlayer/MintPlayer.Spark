@@ -1,8 +1,8 @@
 # PRD and plan: keyboard shortcuts per user, with AutoCAD and Pythagoras presets (#761)
 
 **Status (2026-12-05):** design grilled with the owner. Decisions D1–D12a and D35 (§8) are the owner's; D13–D34 are
-Claude's, taken from the evidence below and open to the owner's override. The six spikes (S1–S6) are closed, and M1–M7
-are built (§8, the log). One pull request
+Claude's, taken from the evidence below and open to the owner's override. The six spikes (S1–S6) are closed, and M1–M8
+are built (§6, §8): pull request #763. The E2E tests were compiled but not run locally; CI runs them. One pull request
 for the whole of #761, the bug fixes B1–B3 included (branch `feat/761-mercator-shortcuts`).
 
 This file is both the PRD and the plan. It amends `docs/mercator_PRD.md` §5.53 (Pan), §5.54 (the style gestures, the
@@ -446,7 +446,7 @@ The style clipboard stays, reached through the shape menu and the keys: Pythagor
   - `applyCurrentProperties` writes them onto the shape, as one undo step.
 - Both join §4.3's table.
 
-### 4.5 The preset tables (draft; the owner reviews them in S4)
+### 4.5 The preset tables (S4 checked them against Pythagoras' help; built as data in `keymap-presets.ts`, M2)
 
 `Mod` is Ctrl, or ⌘ on a Mac. A dash means "no key". *Base* is what both presets inherit unless a column overrides it.
 
@@ -497,7 +497,7 @@ The style clipboard stays, reached through the shape menu and the keys: Pythagor
 - Ctrl+N/W/Q: no page can get them.
 - AutoCAD's Ctrl+0, Ctrl+2–8, Ctrl+E/D/I/R/T/W and Ctrl+Shift+V (paste as block): no Mercator equivalent.
 
-### 4.6 The shape clipboard (D1, D10; S2 settles the open points)
+### 4.6 The shape clipboard (D1, D10; S2 settled the open points: D29–D34)
 
 - **Copy** takes the selection's entities from the worker as they are stored, at full precision. It also takes what
   they need in another drawing: their layers, linetypes and the style rows they refer to. It records the source
@@ -735,17 +735,17 @@ TDD: a red test first for every behaviour. By the owner's Mercator rule
 - The main thread merges, then runs the Nx app build and the E2E once, at the end.
 - Shared files (`translations.json`, the viewer, this PRD) are written by one agent at a time, or in the main thread.
 
-| # | Milestone | Depends on | Red tests first |
-|---|---|---|---|
-| M0 | Spikes S1, S2, S3, S5, S6; S4 by the owner | — | — |
-| M1 | B1 + B3: Ctrl never makes a grip hot, the gesture clears its pending-hot grips, the strip flashes | — | E2E, each red on master (the owner asked for them, 2026-12-05): Ctrl+double click pastes onto a line's midpoint grip, onto its endpoint, and onto a survey POINT; Ctrl+Shift+double click copies from a POINT; Ctrl+click on a grip toggles the shape and heats nothing; the strip shows "Style copied from LINE" while it was hidden, then hides |
-| M2 | The keymap engine in `libs/mercator/core` (§4.1) | S1, S3 | Unit: D14 for each layout's events (B2's Ctrl+`&` on `Digit1`), AltGr, Mac mapping and D7, preset over base, diff, clashes, reserved keys, labels |
-| M3 | §4.3's commands, the dispatcher (§4.2), aliases from the keymap, every key shown live (D22) | M2 | Unit: the contexts of D15; E2E: Ctrl+H switches to Pan and does nothing during LINE; `-` zooms to extents when idle and types during a prompt |
-| M4 | The two presets as data (§4.5) and the gestures per preset (§4.4) | M2, S4, S6 | Unit: both presets resolve with no clash. E2E: M1's grip tests carried over to the new gestures. Shift+Ctrl+double click takes the style as current properties, and Shift+double click applies them, both on a grip, on a POINT and off grips. A user who rebinds Ctrl+double click to `pasteStyle` gets today's paste back. The selection ends as it was before the gesture (D28) |
-| M5 | The shape clipboard: copy, cut, paste, paste at original coordinates, paste at point, duplicate, copy with base point (§4.6) | S2, M3 | Worker unit tests: payload, layer creation, link dropping, offset steps; E2E: copy in one drawing, paste in another at the same coordinates, paste in the same one with the offset |
-| M6 | Storage: `MercatorUserSettings` members, PUT validation, "Download my data" (D23, D24) | — | Server unit tests: PUT merge, validation refusals, deletion, export |
-| M7 | The settings page `account/shortcuts` (§4.7), the overview link, the editor's menu item, translations en/fr/nl | M2, M6, S5 | E2E: reset to AutoCAD, rebind Move to Mod+Shift+M, rebind Paste style to Alt+double click, the clash prompt, the editor uses it after a reload; a visitor sees Pythagoras keys |
-| M8 | Docs: pointers in `mercator_PRD.md` §5.39/§5.53/§5.54, the command strip's help dialog, this file's log; then the one build and test run | all | — |
+| # | Milestone | Depends on | Red tests first | Status (2026-12-05) |
+|---|---|---|---|---|
+| M0 | Spikes S1, S2, S3, S5, S6; S4 by the owner | — | — | Done: all six closed (§5) |
+| M1 | B1 + B3: Ctrl never makes a grip hot, the gesture clears its pending-hot grips, the strip flashes | — | E2E, each red on master (the owner asked for them, 2026-12-05): Ctrl+double click pastes onto a line's midpoint grip, onto its endpoint, and onto a survey POINT; Ctrl+Shift+double click copies from a POINT; Ctrl+click on a grip toggles the shape and heats nothing; the strip shows "Style copied from LINE" while it was hidden, then hides | Done (`0f5a7b9ec`). Since M4 the style tests bind Ctrl and Ctrl+Shift double click through the settings API first: §4.4 binds neither by default |
+| M2 | The keymap engine in `libs/mercator/core` (§4.1) | S1, S3 | Unit: D14 for each layout's events (B2's Ctrl+`&` on `Digit1`), AltGr, Mac mapping and D7, preset over base, diff, clashes, reserved keys, labels | Done (`9c1224f3d`, `2db4e6372`, `421e8ef4e`) |
+| M3 | §4.3's commands, the dispatcher (§4.2), aliases from the keymap, every key shown live (D22) | M2 | Unit: the contexts of D15; E2E: Ctrl+H switches to Pan and does nothing during LINE; `-` zooms to extents when idle and types during a prompt | Done (`4b6c22080`), with M4 |
+| M4 | The two presets as data (§4.5) and the gestures per preset (§4.4) | M2, S4, S6 | Unit: both presets resolve with no clash. E2E: M1's grip tests carried over to the new gestures. Shift+Ctrl+double click takes the style as current properties, and Shift+double click applies them, both on a grip, on a POINT and off grips. A user who rebinds Ctrl+double click to `pasteStyle` gets today's paste back. The selection ends as it was before the gesture (D28) | Done (`4b6c22080`); the current style that new shapes take is D35 (`1309ff15c`) |
+| M5 | The shape clipboard: copy, cut, paste, paste at original coordinates, paste at point, duplicate, copy with base point (§4.6) | S2, M3 | Worker unit tests: payload, layer creation, link dropping, offset steps; E2E: copy in one drawing, paste in another at the same coordinates, paste in the same one with the offset | Done: M5a `941be30c8` (cad), M5b `8ce953bde` (snap), M5c `73d0bc2be` + `c27cb527b` (worker and viewer) |
+| M6 | Storage: `MercatorUserSettings` members, PUT validation, "Download my data" (D23, D24) | — | Server unit tests: PUT merge, validation refusals, deletion, export | Done (`cc19777a0`) |
+| M7 | The settings page `account/shortcuts` (§4.7), the overview link, the editor's menu item, translations en/fr/nl | M2, M6, S5 | E2E: reset to AutoCAD, rebind Move to Mod+Shift+M, rebind Paste style to Alt+double click, the clash prompt, the editor uses it after a reload; a visitor sees Pythagoras keys | Done (`39233d26f`; the editor's button came with M3). The visitor test checks that a visitor is sent to sign in |
+| M8 | Docs: pointers in `mercator_PRD.md` §5.39/§5.53/§5.54, the command strip's help dialog, this file's log; then the one build and test run | all | — | Done (`b82f81817`, `4f70c9325`). The help dialog lists only fixed keys (D20), so it is unchanged. The local runs are in §8 |
 
 **Bugs in scope:**
 - **B1:** the style gestures (F5).
@@ -824,3 +824,42 @@ TDD: a red test first for every behaviour. By the owner's Mercator rule
     stopped F3 and F8 from toggling in the command line, where a surveyor types coordinates.
   - E2E tests for the above are in `MercatorDraftingTests`; M1's gesture tests bind Ctrl and Ctrl+Shift double click through
     the settings API, as D28 says, since §4.4 binds neither by default. They were not run here.
+- 2026-12-05 (the other milestones, the fixes from reviewing them, M8):
+  - **M2, the engine** (`keymap.ts`, `keymap-presets.ts`, `paste-offset.ts`): 86 unit tests. The choices it made where
+    this file is silent:
+    - the stored form writes digits as `Mod+Digit1`;
+    - a preset drops a lower layer's binding that clashes with its own;
+    - an unknown preset falls back to Pythagoras;
+    - the Mac's ⌘⇧ mapping happens when the keymap is resolved, not when a binding is stored.
+  - **M5a, the payload** (`clipboard.ts`, `table-add.ts`, cad): the payload, the remap by name, the skips, and the commands
+    that create a layer, a linetype or a text style. **M5b** (`relinkCopies`, snap): the links among the pasted shapes.
+  - **M5c, the worker and the viewer:** `copyShapes`, `pasteShapes` and `duplicateShapes` in the worker; the IndexedDB
+    store, `ShapeClipboardService` and the viewer's methods. A save now stops at about 24 MiB of records, under the
+    server's 32 MiB (D34). Fixed when it was merged:
+    - the viewer used a local copy of the paste step; it uses core's `pasteOffset` now;
+    - **a pasted linetype never reached the renderer**, whose dash table is sent once at open. A command, undo, redo or
+      remote save that puts or removes a linetype now sends the table again (`linetypes` message, `noteTables`);
+    - "1 shapes copied" is "1 shape copied" (singular keys in en, fr, nl).
+  - **M6, storage** (`MercatorUserSettings`, `MercatorSettingsPersonalData` named "settings"): 58 server tests. No new
+    endpoint, so the route snapshot and the CSRF surface are unchanged.
+  - **M7, the page** (`pages/shortcuts`, `keymap/`, `viewer-commands.ts`). Fixed when it was merged:
+    - **on a Mac, removing ⌘⇧H**, the shown form of a preset's Mod+H, was stored as `remove Mod+Shift+H` and never
+      matched. `resolve` now compares a removal in the platform's form.
+    - The page's own list of gesture-capable commands became `GESTURE_COMMANDS` in M3.
+  - **M8:**
+    - the pointers in `mercator_PRD.md`;
+    - "No style copied yet" no longer names Ctrl+Shift+double click, which now takes the current properties; it points to
+      the shape menu, which every preset has.
+  - **Found by the build:**
+    - the cad library's build type-checks its tests, and `clipboard.test.ts` did not;
+    - `MercatorShortcutsTests` lacked the `_Infrastructure` using.
+  - **Local runs, once, at the end:**
+    - the Nx build of `@spark-apps/mercator`;
+    - unit tests: mercator-core 258, mercator-render 181, mercator-cad 209 (48 skipped), mercator-snap 402 (1 skipped),
+      the Mercator app 96;
+    - Mercator.Tests `UserSettingsTests` with `RouteTableSnapshotTests`: 59;
+    - the E2E project compiles. Its tests are left to CI.
+  - **Open, not verifiable here:**
+    - macOS and Safari (no Mac);
+    - whether a custom clipboard type survives between two Chromium windows. The E2E tests copy and paste within one
+      browser.
