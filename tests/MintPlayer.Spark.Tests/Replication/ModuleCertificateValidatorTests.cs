@@ -2,8 +2,8 @@ using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
-using MintPlayer.Spark.Replication.Abstractions.Configuration;
-using MintPlayer.Spark.Replication.Abstractions.Models;
+using MintPlayer.Spark.Replication;
+using MintPlayer.Spark.Replication.Registry;
 using MintPlayer.Spark.Replication.Services;
 using NSubstitute;
 
@@ -11,7 +11,7 @@ namespace MintPlayer.Spark.Tests.Replication;
 
 /// <summary>
 /// In-process coverage for the mTLS gate (<see cref="ModuleCertificateValidator"/>), which
-/// guards <c>/spark/etl/deploy</c> and <c>/spark/sync/apply</c> — the two endpoints that can
+/// guards <c>/spark/sync/apply</c> and <c>/spark/replication/*</c> — the endpoints that can
 /// write any document in any collection.
 /// <para>
 /// These tests were previously unable to pin the Development branch at all: the validator was
@@ -29,16 +29,16 @@ namespace MintPlayer.Spark.Tests.Replication;
 /// </summary>
 public class ModuleCertificateValidatorTests
 {
-    private readonly IModuleDirectory _directory = Substitute.For<IModuleDirectory>();
+    private readonly IReplicationRegistry _directory = Substitute.For<IReplicationRegistry>();
 
     /// <summary>Makes <paramref name="moduleName"/> resolve as a registered module.</summary>
     private void Register(string moduleName, string? thumbprint = null)
-        => _directory.FindAsync(moduleName, Arg.Any<CancellationToken>()).Returns(new ModuleInformation
+        => _directory.FindAsync(moduleName, Arg.Any<CancellationToken>()).Returns(new RegisteredModule
         {
-            AppName = moduleName,
-            AppUrl = $"https://{moduleName}.test",
-            DatabaseName = $"Spark{moduleName}",
-            ClientCertificateThumbprint = thumbprint,
+            Name = moduleName,
+            Url = $"https://{moduleName}.test",
+            StoreProvider = "InMemory",
+            CertificateThumbprint = thumbprint,
         });
 
     private ModuleCertificateValidator Build(SparkReplicationCertificateMode mode, string environment)

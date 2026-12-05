@@ -5,12 +5,14 @@ findings, design and decisions are in [`replication_any_store_PRD.md`](replicati
 
 ## 1. Status (2026-12-05)
 
-**Designed; nothing built.** D1–D19 are decided (PRD §3): D1–D4 by the owner up front, D5–D15 in grilling round 1,
-and D16–D19 in its follow-up (§3). Next come the spikes below, which run against:
-- the local RavenDB on `:8080` (Developer licence);
-- SQL Server 2022 on `localhost`;
-- the embedded RavenDB with the machine's ETL-less licence;
-- embedded PostgreSQL.
+**Built, in one pull request (M1–M10).** D1–D19 are decided (PRD §3): D1–D4 by the owner up front, D5–D15 in grilling
+round 1, and D16–D19 in its follow-up (§3). The spikes ran as the tests of their milestones (§2 gives each one's
+evidence and what was reduced), and acceptance tests A1–A5 pass on every pair run locally:
+- RavenDB ↔ RavenDB over HTTP and through ETL;
+- PostgreSQL ↔ RavenDB, in both directions (D16's mixed pair);
+- SQL Server ↔ RavenDB on CI's SQL Server leg, the same classes.
+
+The deviations from the design are listed in the log (§5, 2026-12-05 "implementation").
 
 ## 1a. Implementation design (2026-12-05)
 
@@ -91,6 +93,24 @@ test. With everything in one pull request, a spike's evidence is the test that r
 | **R9** | **The class as projection** (D10): generate the ETL script from the consumer's members; the analyzer that refuses a member with no source property. | The generated scripts for `Car`, `Person` and `Company` produce the same documents as today's hand-written ones, compared document by document. The analyzer fires on an extra member. | D10 | open |
 | **R10** | **The two-host fixture** (D15): two Spark hosts in one test process, each on its own store, talking over the in-memory test server with module certificates, sharing one InMemory registry instance. | One HR ↔ Fleet round trip on each pair of the matrix; the per-class cost is measured. | D15 | open |
 | **R11** | **Fidelity between stores** (D16). A matrix of values round-tripped RavenDB → SQL Server and SQL Server → RavenDB (and PostgreSQL both ways): `DateTime` of each `Kind`, `DateTimeOffset`, decimals at several scales, long strings, enums and `[Flags]`, nested value objects and lists, null against absent, Guid, Integer and Natural ids, including RavenDB's `1-a`. Which values a copy's store can't hold exactly, and whether the analyzer can predict each one from the owner's projection. | Per value: equal after the round trip, or refused by the analyzer before the first sync. The digests agree on both sides for every accepted value. A row that would be repaired forever is reported as a fidelity error (PRD risk 8). | D16 | open |
+
+**Outcome (2026-12-05).** Each spike's evidence is a test in `tests/MintPlayer.Spark.Tests` unless named otherwise. The
+sizes the table asks for in R2 and R4 (1,000 random writes, 10,000 rows, 50 runs) are stress runs, which the owner's
+standing rule keeps off this machine; they ran at the sizes below instead.
+
+| # | Result |
+|---|---|
+| R1 | **Done.** `EtlFeeds.IsAvailableAsync` reads `HasRavenEtl` from `GET /license/status` through a custom `IServerOperation<bool>`: true on the local Developer server and on CI's licence, where the ETL acceptance class and the E2E `CrossModuleSyncTests` deploy a task. A failing task shows through `GetOngoingTaskInfoOperation` as `TaskState: Disabled` or a non-empty `Error` (`EtlFeeds.CheckAsync`; the R7 test disables one). **Not run:** an ETL-less licence, so which call fails there is not recorded; the owner reads the flag first and never deploys without it. |
+| R2 | **Done, reduced.** Coalescing is Messaging's own feature (`Messaging/CoalesceTests`, provider-neutral, so all four stores on CI). Every merge rule of `ReplicaChange.Merge` has a unit test (`ReplicationRulesTests`). The delta stream runs under delays in A1–A4. **Not run:** 1,000 random writes with fault injection. |
+| R3 | **Done, reduced.** Captured: the save pipeline (`IBeforeSave`/`IBeforeDelete` at `Finalize`, a soft delete as a save) and `IDatabaseAccess`'s unchecked writes (`ISparkUncheckedWriteObserver`, in the same commit). Left to reconciliation: raw `ISparkSession` saves, `UpdateWhereAsync`/`DeleteWhereAsync`, the expiry sweep and data migrations. **Not measured:** a set-based threshold, since set-based writes are not captured. |
+| R4 | **Done, reduced.** The canonical row digest and the bucket digests have unit tests (`ReplicationRulesTests`); A3 reconciles a converged pair and asserts nothing is repaired, on RavenDB ↔ RavenDB, PostgreSQL ↔ RavenDB and SQL Server ↔ RavenDB. **Not run:** 10,000 rows, 50 runs, the cost of an idle reconciliation. |
+| R5 | **Done.** The round trip settles (A1–A4), and A2 asserts no second write-back follows the owner's echo. **Not tested:** revisions on the copy. |
+| R6 | **Done.** A refused write-back reverts the copy within seconds and is recorded (A5, on HTTP and ETL pairs). Writing it found a race: the owner's revert can arrive while the refused write-back is still `Processing`, and D17 then skipped it (fixed: `ReplicaChange.Reverts`, §5). **Not run:** F-A, F-B and F-C red on the old code, which this pull request replaces; the new code has no path for them (results per change, the enqueue in the write's commit, no counter). |
+| R7 | **Done for ETL → HTTP.** `A_failing_etl_task_falls_back_to_http_without_losing_the_writes_it_missed`: a disabled task, a write it misses, the switch after the hysteresis, the task removed, the write reconciled. **Not tested:** the switch back to ETL (10 minutes by default). |
+| R8 | **Done.** `ReplicationRegistryStoreTests` builds the registry on the run's database type (RavenDB, SQL Server, PostgreSQL on their CI legs): two modules see each other, the thumbprint pin holds, ten concurrent pair updates all land. The E2E hosts run HR ↔ Fleet on a RavenDB registry. **Not tested:** the InMemory warning. |
+| R9 | **Done, with a deviation.** The ETL script is generated from the copy (`EtlScript`, unit-tested, quoting included). The analyzer became a runtime check (§5). |
+| R10 | **Done.** `Replication/Acceptance/ReplicationPair`: two `SparkEndpointFactory` hosts, an in-memory registry, Production certificate mode with self-signed certificates over `TestServer.CreateHandler`. Cost: the embedded RavenDB's start (about 20 s, once per process), then 1–8 s per test, and 15 s for A1's sampling. |
+| R11 | **Reduced.** The acceptance tests carry strings and Guid ids between stores, and a row repaired twice in a row is reported as a fidelity error on the pair (`PairState.FidelityErrors`). **Not run:** the value matrix (`DateTime` kinds, decimals, long strings, nested values, integer ids). |
 
 **Gates:**
 - R10 comes first, since every other spike needs two hosts.
@@ -244,3 +264,37 @@ just at the end. Each also asserts the positive outcome, because a "never" check
 - **2026-12-05: the follow-up on mixed stores and stale echoes** (§3). It added D16–D19, spike R11 and acceptance
   tests A1–A5. Checked during it: the `Id<T>` representation (`collection/key`; Guid keys equal on every store; Integer
   keys carry RavenDB's node tag, `1-a`, per `Id.cs:121`).
+- **2026-12-05: implementation** (M1–M10, one pull request, as the owner asked). §2 "Outcome" has each spike's
+  evidence. Deviations from the design, each with its reason:
+  - **M1's red tests on today's code were not written.** The old SyncAction pipeline is removed by this same pull
+    request, so a red test against it would have been deleted with it. The acceptance tests (A1–A5) are the
+    regression tests instead.
+  - **D10's analyzer is a runtime check.** An analyzer in the consumer can't see the owner's source type, which lives
+    in another module's assembly. The owner checks each registered projection against its own type instead, and records
+    a missing property as an error on the pair and feeds that copy nothing (`FeedManager.PlanAsync`).
+  - **F12 is kept:** before feeding a collection, the owner checks the consumer's `Replicate/{collection}` right in its
+    own `security.json`, as the module would be authorized on a request (`FeedAuthorization`). The design had dropped
+    it with the deploy endpoint; without it, any registered module could copy any collection.
+  - **D17 is applied by the consumer's apply endpoint,** so it covers reconciliation's full rows as well: no separate
+    "skip rows with a pending write-back" in the reconciler.
+  - **A refusal's revert passes over the write-back it answers.** A5 found that the owner's revert push could arrive
+    while the refused write-back was still `Processing` on the consumer, so D17 skipped the revert and the copy kept
+    the refused value until the next reconciliation. A push of the owner's row after a refusal carries
+    `ReplicaChange.Reverts`, and the consumer's apply then ignores the open message being processed, never a newer
+    pending one. `IOpenMessages` reports whether each open message is being processed (`SparkOpenMessage<T>`).
+  - **Drift (D13)** is two consecutive reconciliations that repaired rows, the second one after the ETL hysteresis;
+    the pair's `DriftSinceUtc` keeps the first so the condition can't reset itself.
+  - **R3's scope:** set-based writes and raw session saves are left to reconciliation, not captured (§2).
+  - **The initial load over HTTP is one push per row,** coalesced per row like any other, rather than a batched
+    transfer.
+  - **The module thumbprint is SHA-256** wherever it is computed (the validator always compared SHA-256; the feed
+    manager read `X509Certificate2.Thumbprint`, which is SHA-1).
+  - **A module's copies are the `[Replicated]` types of its own model** from another module; a scanned assembly may
+    hold other modules' copies (a shared library, a test assembly with two hosts). A copy is never offered as a source.
+  - **Found along the way, the SQL providers' second migration** (#536's scaffolder). SqlDemo's first migration after
+    M2's columns recreated every table, while the summary printed only the two `AddColumn`s. Spark processed the last
+    snapshot for its summary and its guard, and EF's scaffolder then read the same, finalized instance as "no previous
+    model" (dotnet/efcore#36016 again). Each read now gets its own instance;
+    `RelationalSchemaScaffolderTests.A_second_migration_holds_only_the_change` was red on both providers before the fix.
+  - **Test entity:** the acceptance tests use `Contact`, not `Person`. Core's `SyncActionHandler` caches a collection's
+    type in a static dictionary, and other hosts of the test assembly own a `People` collection of another type.

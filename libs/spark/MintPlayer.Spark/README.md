@@ -115,7 +115,7 @@ In development mode, Spark automatically creates the database if it does not exi
 
 Core has no database of its own: the store comes from a provider package. `spark.UseRavenDb()` (`MintPlayer.Spark.RavenDB`) reads the section above. `spark.UseSqlServer()` (`MintPlayer.Spark.SqlServer`) and `spark.UsePostgreSql()` (`MintPlayer.Spark.PostgreSql`) store each collection in a table, with a schema that synchronize writes as migrations; see the [relational stores guide](../../../docs/guide-relational-stores.md). `spark.UseInMemory()` (`MintPlayer.Spark.InMemory`) needs no server and no configuration; its data resets on restart.
 
-Every store offers subscriptions, revisions and live updates, so Messaging, History and SoftDelete run on all four. Native RavenDB indexes, attachments, Replication and the OpenSearch engine need RavenDB; a feature that needs what the store lacks refuses to start and says why.
+Every store offers subscriptions, revisions and live updates, so Messaging, History, SoftDelete and Replication run on all four (Replication through RavenDB ETL where two RavenDB modules can, over HTTP otherwise). Native RavenDB indexes, attachments and the OpenSearch engine need RavenDB; a feature that needs what the store lacks refuses to start and says why.
 
 ### 3. Define SparkContext
 

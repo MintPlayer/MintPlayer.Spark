@@ -1,22 +1,11 @@
 using Microsoft.Extensions.Configuration;
-using MintPlayer.Spark.Replication.Abstractions.Configuration;
+using MintPlayer.Spark.Replication;
 
 namespace MintPlayer.Spark.Tests.Replication;
 
 /// <summary>
-/// How <c>Spark:Replication</c> binds — specifically the array properties.
-/// <para>
-/// <b>Why this exists.</b> `.NET`'s configuration binder does not replace a collection that already
-/// has elements; it <i>appends</i> to it. So a property whose C# initializer is a non-empty array
-/// keeps its default and gains the configured value <b>after</b> it. For
-/// <see cref="SparkReplicationOptions.SparkModulesUrls"/> — whose first element is the one
-/// <c>DocumentStore</c> talks to — that meant an app configuring the setting still pointed at the
-/// hardcoded <c>http://localhost:8080</c>, silently, while appearing to be configured.
-/// </para>
-/// <para>
-/// Found from the other end: cross-module E2E tests refused a module that was demonstrably
-/// registered, because the two processes were reading different RavenDB servers.
-/// </para>
+/// How <c>Spark:Replication</c> binds. The registry's store is code (<see cref="SparkReplicationOptions.UseRegistry"/>),
+/// so what configuration carries is the module's identity and the timings of #766.
 /// </summary>
 public class SparkReplicationOptionsBindingTests
 {
@@ -32,40 +21,41 @@ public class SparkReplicationOptionsBindingTests
     }
 
     [Fact]
-    public void A_configured_SparkModulesUrls_replaces_the_default_rather_than_queueing_behind_it()
+    public void Identity_and_timings_bind_from_the_section()
     {
         var options = Bind(
-            ("Spark:Replication:SparkModulesUrls:0", "http://127.0.0.1:9999"));
+            ("Spark:Replication:ModuleName", "HR"),
+            ("Spark:Replication:ModuleUrl", "https://localhost:5999"),
+            ("Spark:Replication:AllowEtl", "false"),
+            ("Spark:Replication:ReconcileInterval", "00:15:00"),
+            ("Spark:Replication:FeedCheckInterval", "00:00:05"));
 
-        // The assertion that matters is the *first* element, because that is the server
-        // DocumentStore actually connects to. Asserting only "contains the configured URL" would
-        // have passed against the broken behaviour, which produced
-        // {"http://localhost:8080", "http://127.0.0.1:9999"}.
-        options.ResolvedSparkModulesUrls.Should().ContainSingle()
-            .Which.Should().Be("http://127.0.0.1:9999",
-                "an app that configures the modules URL must not still be pointed at the default");
+        options.ModuleName.Should().Be("HR");
+        options.ModuleUrl.Should().Be("https://localhost:5999");
+        options.AllowEtl.Should().BeFalse();
+        options.ReconcileInterval.Should().Be(TimeSpan.FromMinutes(15));
+        options.FeedCheckInterval.Should().Be(TimeSpan.FromSeconds(5));
     }
 
     [Fact]
-    public void An_unconfigured_SparkModulesUrls_keeps_the_documented_default()
+    public void Unconfigured_timings_keep_the_documented_defaults()
     {
         var options = Bind(("Spark:Replication:ModuleName", "Test"));
 
-        options.ResolvedSparkModulesUrls.Should().ContainSingle()
-            .Which.Should().Be(SparkReplicationOptions.DefaultSparkModulesUrl,
-                "the convenience default is the point of having one — the fix must not remove it");
+        options.AllowEtl.Should().BeTrue("ETL is used wherever the stores and the licence allow it (D13)");
+        options.ReconcileInterval.Should().Be(TimeSpan.FromHours(1), "D8: hourly by default");
+        options.EtlUnhealthyBeforeSwitch.Should().BeLessThan(options.EtlHealthyBeforeSwitch,
+            "R7: falling back is quicker than switching back, so a flapping task settles on HTTP");
     }
 
     [Fact]
-    public void Scalar_settings_bind_normally()
+    public void A_registry_section_in_configuration_does_not_trip_the_binder()
     {
-        // The contrast that made the array bug hard to see: everything else in the same section
-        // overrode correctly, so the section was plainly being read.
-        var options = Bind(
-            ("Spark:Replication:SparkModulesDatabase", "SparkModulesE2E"),
-            ("Spark:Replication:ModuleUrl", "https://localhost:5999"));
+        // The apps keep the registry's location under Spark:Replication:Registry and bind it in UseRegistry themselves.
+        var act = () => Bind(
+            ("Spark:Replication:Registry:Urls:0", "http://127.0.0.1:9999"),
+            ("Spark:Replication:Registry:Database", "SparkModules"));
 
-        options.SparkModulesDatabase.Should().Be("SparkModulesE2E");
-        options.ModuleUrl.Should().Be("https://localhost:5999");
+        act.Should().NotThrow();
     }
 }

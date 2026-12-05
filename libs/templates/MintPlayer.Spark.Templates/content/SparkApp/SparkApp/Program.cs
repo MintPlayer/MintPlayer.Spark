@@ -157,9 +157,20 @@ builder.Services.AddSpark(builder.Configuration, spark =>
     spark.AddModeration<SparkUser>();
 #endif
 #if (UseReplication)
-    // Read-only copies of other Spark modules' collections: the [Replicated] classes in the entity library, with
-    // the module's name, URL and peers from Spark:Replication.
-    spark.AddReplication(options => options.AssembliesToScan = [typeof(SparkApp.Library.Entities.Person).Assembly]);
+    // Copies of other Spark modules' collections (the [Replicated] classes in the entity library), and this module's
+    // collections fed to the modules that copy them. The module's name and URL come from Spark:Replication.
+    spark.AddReplication(options =>
+    {
+        options.AssembliesToScan = [typeof(SparkApp.Library.Entities.Person).Assembly];
+#if (IsRaven)
+        // The registry the modules share: a RavenDB database of its own (Spark:Replication:Registry).
+        options.UseRegistry(registry => registry.UseRavenDb(raven => builder.Configuration.GetSection("Spark:Replication:Registry").Bind(raven)));
+#else
+        // The registry the modules share. In memory, only modules in this process see it: give it a store the
+        // modules share (UseRegistry) before running a second one.
+        options.UseInMemoryRegistry();
+#endif
+    });
 #endif
 #if (UseSettings)
     // The settings declared in AppSettings.cs, changed at runtime by Administrators (settings:administrators).

@@ -22,6 +22,7 @@ internal static class SparkMessagingExtensions
         services.AddScoped<MessageBus>();
         services.AddScoped<IMessageBus>(sp => sp.GetRequiredService<MessageBus>());
         services.AddScoped<IMessageOutbox>(sp => sp.GetRequiredService<MessageBus>());
+        services.AddSingleton<IOpenMessages, OpenMessages>();
 
         // Durable after-commit interceptors (#482, D17): the framework writes through this seam, and the
         // recipient runs them. In the default single-subscription mode the extra message type costs nothing.

@@ -22,8 +22,8 @@ public class RouteTableSnapshotTests : RavenSparkTestDriver
             new Dictionary<string, string?>
             {
                 ["Spark:Replication:ModuleUrl"] = "http://localhost",
-                ["Spark:Replication:SparkModulesUrls:0"] = Store.Urls[0],
-                ["Spark:Replication:SparkModulesDatabase"] = Store.Database + "-modules",
+                ["Spark:Replication:Registry:Urls:0"] = Store.Urls[0],
+                ["Spark:Replication:Registry:Database"] = Store.Database + "-modules",
             },
             "apps/HR/HR.Tests/RouteSnapshots/HR.txt");
 }

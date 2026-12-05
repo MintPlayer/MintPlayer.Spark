@@ -398,3 +398,21 @@ The parameters left to the spikes are:
 - #756 itself: HR's and Fleet's other RavenDB code.
 - Replication between modules on different Spark versions: a no-backward-compatibility release moves all modules
   together.
+
+## 8. Spike results (2026-12-05)
+
+Each spike's evidence, and what was reduced, is in the plan (§2, "Outcome"). The parameters left to the spikes (§6)
+came out as follows:
+- **The set-based threshold (R3):** none. Set-based writes and raw session saves are not captured; reconciliation
+  repairs them, hourly or on demand (`ISparkReplicationControl.ReconcileNowAsync`).
+- **The canonical digest (R4):** SHA-256 of the projection's values written as JSON with sorted keys (`DateTime` as
+  UTC, decimals in G29, enums as numbers), the first 16 bytes; 256 buckets on the first byte of SHA-256(id). A
+  converged pair reconciles with no repairs between RavenDB, PostgreSQL and SQL Server (A3).
+- **Permanent against transient refusals (R6):** permanent are access denied, a collection that accepts no write-back,
+  validation and cancellation by the owner's rules, a disabled action, an unreadable value, and a missing row for an
+  update; transient is everything else, the concurrency conflict included (`ModuleCaller.IsPermanent`). A refusal's
+  revert passes over the write-back it answers (`ReplicaChange.Reverts`), found by A5.
+- **The hysteresis (R7):** two minutes of a failing task before falling back to HTTP, ten minutes of possible ETL
+  before switching back, both options. Drift is two reconciliations in a row that repaired rows.
+- **The fidelity rules between stores (R11):** a row repaired twice in a row is a fidelity error on the pair. The
+  value matrix was not run.

@@ -1,5 +1,9 @@
 # PRD: Cross-Module Entity Synchronization (Write-Back)
 
+> **Superseded by #766** ([replication_any_store_PRD.md](../replication_any_store_PRD.md)). Sync actions, their
+> subscription worker and retry sweeper are gone: a write-back is a coalesced Messaging message carrying base values (D12,
+> D18). Kept as the record of the original design.
+
 ## Problem Statement
 
 Today, MintPlayer.Spark supports **one-way data replication** between modules using RavenDB ETL tasks. When the Fleet module defines a `Car` entity and the HR module replicates it via `[Replicated]`, ETL continuously pushes `Car` changes from Fleet's database to HR's database. This works well for read-only access.

@@ -29,8 +29,9 @@ The connection string is `ConnectionStrings:Spark`. The options are:
 | `ConfigureContext(o => …)` | logging, interceptors on the EF context |
 | `ChangeFeedPollInterval` | how often live updates and subscriptions poll for committed changes |
 
-A feature that needs something the store doesn't offer is refused at compile time (SPARK060). Replication is
-RavenDB-to-RavenDB, so it is the one feature a SQL store can't have.
+A feature that needs something the store doesn't offer is refused at compile time (SPARK060). Replication runs on every
+store since #766: between two RavenDB modules through RavenDB ETL when the licence has it, and otherwise, a SQL module
+included, over HTTP ([Cross-Module Replication](./guide-cross-module-sync.md)).
 
 ## A table per stored type
 
@@ -153,7 +154,7 @@ Reduce, multi-map and fan-out views (`SelectMany`) are SQL views too, with `GROU
 | Expiry | `@expires` | `SparkExpiresAt`, swept in process | the same |
 | Search | `Search()` | `LIKE`, escaped | `LIKE`, escaped |
 | Attachments | yes | off: Files uses its blob stores | off |
-| Replication | yes | refused (SPARK060) | refused |
+| Replication | ETL, or HTTP without it | HTTP (needs Messaging) | the same |
 
 ## Testing
 

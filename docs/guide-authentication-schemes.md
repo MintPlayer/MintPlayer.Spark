@@ -25,7 +25,7 @@ answer for module traffic", which is exactly the property F4 and F12 existed to 
 | Spark endpoints — browser | Identity cookie | `security.json` |
 | Spark endpoints — API client | Identity bearer, or external JWT (`Spark:JwtBearer`) | `security.json` |
 | Spark endpoints — anonymous | none | `security.json` (the `anonymous` group only) |
-| Inter-module: `/spark/sync/apply`, `/spark/etl/deploy` | client certificate → `Module:{Name}` | **`security.json`** |
+| Inter-module: `/spark/sync/apply`, `/spark/replication/apply`, `/spark/replication/digest` | client certificate → `Module:{Name}` | **`security.json`** |
 | OAuth protocol: `/connect/token`, introspect, revoke | `client_id` + secret | the protocol's own rules — **not** `security.json` |
 | GitHub webhooks | HMAC signature | none — no identity exists |
 | Background jobs, framework bookkeeping | none | none |
@@ -229,7 +229,7 @@ Two consequences for an existing deployment:
 - Grant it in `security.json` under the group name `Module:{Name}` — the scheme emits
   `group = "Module:HR"`, so a module is granted exactly like any other group.
 
-A sync action against a collection with **no registered entity type is refused**: it has no name for
+A write-back against a collection with **no registered entity type is refused**: it has no name for
 `security.json` to grant rights on, so no authorization decision exists to make about it, and the
 previous CLR-reflection fallback wrote it regardless.
 
@@ -512,10 +512,9 @@ Each demo's `App_Data/securityPosture.txt` states its anonymous surface in one c
   — which is a strong argument but not a test. The equivalent guarantee *is* tested for the identity
   provider's own endpoints (21 tests, §L.4 of the [IdP matrix](./idp-e2e-test-matrix.md)), which is
   a different subsystem and should not be read as covering this one.
-- **No test exercises a *successful* cross-module sync end to end.** `SyncActionSubscriptionWorkerE2ETests`
-  posts to a stub handler and `ReplicationEndpointAuthTests` asserts only refusals, so M11's routing
-  change is verified by unit tests on the routing rather than by a working round trip. This is the
-  least-covered change in the PR and the one most likely to affect an existing deployment.
+- ~~**No test exercises a *successful* cross-module sync end to end.**~~ Since #766 the acceptance tests
+  (`Replication/Acceptance`) run two modules against each other with pinned certificates, write-backs
+  applied and refused, and `CrossModuleSyncTests` (E2E) applies one between HR and Fleet.
 
 ### ~~N23 — validation precedes authorization on the create path~~ — fixed in M11.4
 

@@ -17,7 +17,7 @@ partial class SparkDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261126093841_SparkModel";
+    public override string LastMigrationId => "20261205173729_MessageCoalescing";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -453,6 +453,10 @@ partial class SparkDbContextModelSnapshot : ModelSnapshot
                 b.Property<DateTime?>("ClaimExpiresAtUtc")
                     .HasColumnType("timestamp without time zone");
 
+                b.Property<string>("CoalesceKey")
+                    .HasColumnType("text")
+                    .UseCollation("spark_ignore_case");
+
                 b.Property<DateTime?>("CompletedAtUtc")
                     .HasColumnType("timestamp without time zone");
 
@@ -529,6 +533,10 @@ partial class SparkDbContextModelSnapshot : ModelSnapshot
                     .HasColumnType("text")
                     .UseCollation("spark_ignore_case");
 
+                b.Property<string>("SupersededBy")
+                    .HasColumnType("text")
+                    .UseCollation("spark_ignore_case");
+
                 b.Property<long>("Version")
                     .IsConcurrencyToken()
                     .HasColumnType("bigint");
@@ -595,6 +603,10 @@ partial class SparkDbContextModelSnapshot : ModelSnapshot
                 b.Property<DateTime?>("ClaimExpiresAtUtc")
                     .HasColumnType("timestamp without time zone");
 
+                b.Property<string>("CoalesceKey")
+                    .HasColumnType("text")
+                    .UseCollation("spark_ignore_case");
+
                 b.Property<DateTime>("CreatedAtUtc")
                     .HasColumnType("timestamp without time zone");
 
@@ -630,7 +642,7 @@ partial class SparkDbContextModelSnapshot : ModelSnapshot
                 b.ToView("SparkMessages_ByState", (string)null);
 
                 b
-                    .HasAnnotation("Spark:ViewSql", "SELECT s.\"Id\", s.\"QueueName\", s.\"Status\", s.\"Priority\", s.\"Expedite\", s.\"QueuedAtUtc\", s.\"CreatedAtUtc\", s.\"NextAttemptAtUtc\", s.\"WakeUp\", s.\"ClaimExpiresAtUtc\"\nFROM \"SparkMessages\" AS s")
+                    .HasAnnotation("Spark:ViewSql", "SELECT s.\"Id\", s.\"QueueName\", s.\"Status\", s.\"Priority\", s.\"Expedite\", s.\"QueuedAtUtc\", s.\"CreatedAtUtc\", s.\"NextAttemptAtUtc\", s.\"WakeUp\", s.\"ClaimExpiresAtUtc\", s.\"CoalesceKey\"\nFROM \"SparkMessages\" AS s")
                     .HasAnnotation("Spark:ViewTables", "SparkMessages");
             });
 

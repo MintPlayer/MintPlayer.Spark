@@ -84,9 +84,13 @@ builder.Services.AddSpark(builder.Configuration, spark =>
     // as an .eml file into Spark:Mail:PickupFolder (appsettings.json) instead of being sent.
     spark.AddMailManager();
 
-    // Everything else comes from the `Spark:Replication` section, bound by AddReplication.
-    // Assemblies are the one setting configuration cannot express.
-    spark.AddReplication(opt => opt.AssembliesToScan = [typeof(HR.Replicated.Car).Assembly]);
+    // Everything else comes from the `Spark:Replication` section, bound by AddReplication. The assemblies and the
+    // registry's store are the settings configuration cannot express; the registry's location is configuration.
+    spark.AddReplication(opt =>
+    {
+        opt.AssembliesToScan = [typeof(HR.Replicated.Car).Assembly];
+        opt.UseRegistry(registry => registry.UseRavenDb(raven => builder.Configuration.GetSection("Spark:Replication:Registry").Bind(raven)));
+    });
 });
 
 // For /api/hr/fleet-cars (the I12 demo).

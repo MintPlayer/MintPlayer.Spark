@@ -110,19 +110,19 @@ public sealed class RelationalSchemaScaffolder : ISparkSchemaScaffolder
                 + "The comparison ran against no previous model (dotnet/efcore#36016); nothing was written.");
     }
 
-    /// <summary>A new instance of the snapshot class per scaffold: a new, mutable model (dotnet/efcore#36016).</summary>
+    /// <summary>
+    /// A new instance of the snapshot class per read: a new, mutable model (dotnet/efcore#36016). Not one per scaffold: Spark
+    /// processes the snapshot for its summary and its guard before EF's scaffolder reads it, and processing finalizes the
+    /// model, so a shared instance made the scaffolder write a second migration that recreated every table (#766).
+    /// </summary>
     private sealed class FreshSnapshotMigrationsAssembly : IMigrationsAssembly
     {
         private readonly IMigrationsAssembly inner;
-        private readonly Lazy<ModelSnapshot?> snapshot;
 
-        public FreshSnapshotMigrationsAssembly(IMigrationsAssembly inner)
-        {
-            this.inner = inner;
-            snapshot = new(() => inner.ModelSnapshot is { } shared ? (ModelSnapshot)Activator.CreateInstance(shared.GetType())! : null);
-        }
+        public FreshSnapshotMigrationsAssembly(IMigrationsAssembly inner) => this.inner = inner;
 
-        public ModelSnapshot? ModelSnapshot => snapshot.Value;
+        public ModelSnapshot? ModelSnapshot
+            => inner.ModelSnapshot is { } shared ? (ModelSnapshot)Activator.CreateInstance(shared.GetType())! : null;
         public IReadOnlyDictionary<string, TypeInfo> Migrations => inner.Migrations;
         public Assembly Assembly => inner.Assembly;
         public string? FindMigrationId(string nameOrId) => inner.FindMigrationId(nameOrId);

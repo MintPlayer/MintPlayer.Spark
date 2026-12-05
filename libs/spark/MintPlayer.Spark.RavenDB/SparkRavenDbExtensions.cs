@@ -66,6 +66,7 @@ public static class SparkRavenDbExtensions
         });
 
         AddRavenDbSessions(services);
+        services.AddSingleton<ISparkStoreBootstrap>(sp => new RavenStoreBootstrap(sp.GetRequiredService<IDocumentStore>()));
         return builder;
     }
 

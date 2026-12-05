@@ -5,8 +5,7 @@ using Microsoft.AspNetCore.Authentication.Certificate;
 using Microsoft.Extensions.Options;
 using MintPlayer.Spark.Abstractions.Authentication;
 using MintPlayer.Spark.Abstractions.Builder;
-using MintPlayer.Spark.Replication.Abstractions.Configuration;
-using MintPlayer.Spark.Replication.Services;
+using MintPlayer.Spark.Replication.Registry;
 
 namespace MintPlayer.Spark.Replication.Authentication;
 
@@ -90,7 +89,7 @@ public static class SparkModuleCertificateExtensions
     private static async Task OnCertificateValidatedAsync(CertificateValidatedContext context)
     {
         var services = context.HttpContext.RequestServices;
-        var directory = services.GetRequiredService<IModuleDirectory>();
+        var directory = services.GetRequiredService<IReplicationRegistry>();
         var options = services.GetRequiredService<IOptions<SparkReplicationOptions>>().Value;
         var environment = services.GetRequiredService<IHostEnvironment>();
         var logger = services.GetRequiredService<ILoggerFactory>()
@@ -116,7 +115,7 @@ public static class SparkModuleCertificateExtensions
         }
 
         if (ResolveMode(options, environment) == SparkReplicationCertificateMode.Production
-            && !ThumbprintMatches(context.ClientCertificate, module.ClientCertificateThumbprint))
+            && !ThumbprintMatches(context.ClientCertificate, module.CertificateThumbprint))
         {
             logger.LogWarning(
                 "Client certificate for module '{Module}' does not match its pinned thumbprint.", moduleName);

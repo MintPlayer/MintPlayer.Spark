@@ -68,7 +68,7 @@ public class ReflectedTypeExtensionsTests
     public void GetCachedCustomAttribute_works_on_Type_directly()
     {
         // GetCachedCustomAttribute extends MemberInfo, so it must work on Type itself
-        // (used by SyncActionInterceptor.GetReplicatedAttribute(Type)).
+        // (replication reads [Replicated] off a type this way).
         var attr = typeof(MarkedClassFixture).GetCachedCustomAttribute<MarkerAttribute>();
         attr.Should().NotBeNull();
     }

@@ -153,12 +153,10 @@
       "flag": "replication",
       "project": "replication/MintPlayer.Spark.Replication/MintPlayer.Spark.Replication.csproj",
       "displayName": "Replication",
-      "description": "Receive read-only copies of other Spark modules' collections through RavenDB ETL.",
-      "store": "RavenDB",
-      "alsoRequires": [ "Messaging" ],
+      "description": "Keep copies of other Spark modules' collections, and feed this module's to the modules that copy them, on any store.",
+      "requires": [ "Messaging" ],
       "registration": "AddReplication",
-      "appsettings": "Spark:Replication",
-      "$comment": "alsoRequires Messaging: its startup registration resolves IMessageBus, while the project references only Messaging.Abstractions."
+      "appsettings": "Spark:Replication"
     },
     {
       "id": "Settings",
