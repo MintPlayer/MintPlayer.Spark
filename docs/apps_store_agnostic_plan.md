@@ -5,8 +5,8 @@ findings, design and open questions are in [`apps_store_agnostic_PRD.md`](apps_s
 
 ## 1. Status (2026-12-05)
 
-**Investigated; nothing built.** The PRD records the inventory of every app (§2.1), the neutral replacement for each
-RavenDB construct (§2.2) and eleven framework gaps (§2.3).
+**Spikes under way: A1 and A2 done, the apps not yet ported.** The PRD records the inventory of every app (§2.1), the
+neutral replacement for each RavenDB construct (§2.2), eleven framework gaps (§2.3) and the spike results (§9).
 
 - **Decided in grilling round 1 (§3):** O1 (portability; production documents unchanged where possible) and O4
   (Replication becomes store-neutral in [#766](https://github.com/MintPlayer/MintPlayer.Spark/issues/766), merged in
@@ -14,7 +14,7 @@ RavenDB construct (§2.2) and eleven framework gaps (§2.3).
 - **Decided in round 2 (§3):** O2 (one pull request), O3 (HR and Fleet stay on RavenDB; a new app replicating from
   SqlDemo proves Replication on PostgreSQL), O6 (a song by any player's media id) and O7 (the analyzer is an error from
   the start).
-- **Still open:** O5 and O8, which spikes A4 and A5 decide. The spikes A1, A2, A3, A7, A8 and A10 can start.
+- **Still open:** O5 and O8, which spikes A4 and A5 decide. A1 and A2 are done (PRD §9); A3, A7, A8 and A10 are next.
 
 ## 2. Spikes
 
@@ -24,7 +24,7 @@ test.
 | # | Question | Done when | Gap | Status |
 |---|---|---|---|---|
 | **A1** | **Async LINQ operators.** Neutral `FirstOrDefaultAsync`, `AnyAsync`, `SingleAsync`, `SumAsync`, `MinAsync`, `MaxAsync` over a query from `ISparkSession`. Do they belong on the session, as `ToListAsync` and `CountAsync` do, or as `IQueryable` extensions that dispatch on the provider (RavenDB's `LinqExtensions`, EF's `EntityFrameworkQueryableExtensions`, InMemory's sync path)? Pick one shape (design-it-twice). | A conformance test per operator on RavenDB, InMemory, SQL Server and PostgreSQL, including an empty result and a projection. Every Raven async call in CodeCoverage, SeoTester and QnA has a 1:1 replacement. | G1 | **done** (PRD §9): extensions on the session, over `ToListAsync`/`CountAsync`; first, any and single only, since nothing calls `Sum`/`Min`/`Max` |
-| **A2** | **A field write inside the unit of work.** `Patch` (set a field), `Increment`, a list remove, an upsert by key and a set-if-different, deferred to `SaveChangesAsync` and atomic with the session's other writes. On RavenDB: `Advanced.Patch`/`Increment`/`PatchCommandData`. On EF: a tracked update or `ExecuteUpdate` inside the save's transaction. Which one keeps "no load, no concurrency conflict"? Revisions (`ISparkRevisions`) must still record every write path (#536 S8). | Two sessions patching different fields of one row both commit on every provider. SeoTester's 29 patches, Mercator's increment and CodeCoverage's three JavaScript patches (`KnownChecks`, `RulesetNoticeBell`, `DependencyFileMergeQueue`) each map onto it. A revision is written. | G2 | open |
+| **A2** | **A field write inside the unit of work.** `Patch` (set a field), `Increment`, a list remove, an upsert by key and a set-if-different, deferred to `SaveChangesAsync` and atomic with the session's other writes. On RavenDB: `Advanced.Patch`/`Increment`/`PatchCommandData`. On EF: a tracked update or `ExecuteUpdate` inside the save's transaction. Which one keeps "no load, no concurrency conflict"? Revisions (`ISparkRevisions`) must still record every write path (#536 S8). | Two sessions patching different fields of one row both commit on every provider. SeoTester's 29 patches, Mercator's increment and CodeCoverage's three JavaScript patches (`KnownChecks`, `RulesetNoticeBell`, `DependencyFileMergeQueue`) each map onto it. A revision is written. | G2 | **done** (PRD §9): `PatchSet` and `PatchIncrement` as field writes the store applies, `Patch(id, change)` in C# for the merges; one contract on all four stores (a missing document skipped, a write that changes nothing keeps the version) |
 | **A3** | **Reading and deleting by id prefix.** A neutral `StreamStartingWithAsync<T>(prefix)`, and a replacement for CodeCoverage's sweeps across collections (`DeleteRepositoryDataRecipient.cs:162`, `DeletePullRequestBuildsRecipient.cs:60`): one `DeleteWhereAsync` per stored type found through `ISparkStoredTypes`, or a parent id stored on each child? Check the prefix escaping (`_`, `%`) on SQL, and Guid and integer keys, where `startAfter` throws (#536 M6d). | `DeleteRepositoryDataRecipient` deletes the same documents on RavenDB as it does today, and the same rows on PostgreSQL. SeoTester's `{siteId}/pages/{hash}` read runs on both. | G3 | open |
 | **A4** | **Attachments → Files.** Can Files adopt CodeCoverage's existing report attachments in place, giving them a `StoredFile` over today's attachment name on RavenDB, with no byte copy? What does the data migration write, and how long does it take on a copy of the production `Coverage` database (never production itself)? Then the same for Mercator's content and SeoTester's PDF. | `UploadIngestor` → `ParseSessionRecipient` → `ReapReportAttachmentsCronJob` runs on RavenDB with Files' attachment store and on PostgreSQL with the FileSystem store. A pre-migration document's reports still read after the migration. | G4 | open, decides O5 |
 | **A5** | **A native index becomes a view on production RavenDB.** Which name does a view deploy under (`X_View`, `X/View`)? Is the old native index removed in the same deploy? How long does the rebuild take on a copy of the `Coverage` and `MintPlayer` databases? What do queries see while it runs? #716 (a view next to a leftover native index broke messaging) is the failure to rule out. | A written deploy procedure. The rebuild is timed for `Likes_Count`, `Commits_ByRepository` and `ApiTokens_Overview`. A test fails when a native index and its view are both deployed. | G5 | open, decides O8 |
@@ -154,3 +154,8 @@ of the milestone.
 - **2026-12-05: #766 merged (PR #768); the branch is rebased onto it.** Grilling round 2 (§3) decided O2, O3, O6 and
   O7. Checked for O6: nothing in the repository queries `Songs_ByYouTubeId`; `MediaUrl.TryParse`
   (`MintPlayer.Library/Media/MediaUrl.cs`) already parses six platforms into a `MediaRef(Platform, Id)`.
+- **2026-12-05: spike A1 done** (PRD §9): first, any and single as extensions on `ISparkSession`.
+- **2026-12-05: spike A2 done** (PRD §9): `PatchSet`, `PatchIncrement` and `Patch(id, change)` on all four stores.
+  - Measured on RavenDB: the typed `Advanced.Patch` of an unchanged value moves the version, and a deferred script does
+    not, so the field writes are scripts.
+  - The relational `PatchAppend` now skips a missing row, as its contract says, instead of failing the save.

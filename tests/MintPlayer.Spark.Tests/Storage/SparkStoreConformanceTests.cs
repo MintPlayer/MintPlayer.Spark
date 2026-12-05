@@ -789,6 +789,115 @@ public abstract class SparkStoreConformanceTests : IAsyncLifetime
         stored.Name.Should().Be("Sample", "an append touches only its list");
     }
 
+    /// <summary>
+    /// #756 A2: a field set and an increment, deferred to the save and atomic with its other writes. Two units of work
+    /// that both read the document before either saves each write their own field, and neither loses the other's write
+    /// or conflicts. A set to the value already stored writes nothing, so the version stays: it is also the
+    /// set-if-different. A patch of a missing document is skipped.
+    /// </summary>
+    [SkippableFact]
+    public async Task Field_patches_land_with_the_save_and_a_set_to_the_stored_value_writes_nothing()
+    {
+        await StoreAsync(Sample("ConfPatched/one"));
+
+        using (var one = Store.OpenSession())
+        using (var two = Store.OpenSession())
+        {
+            await one.LoadAsync<ConfDoc>("ConfPatched/one");
+            await two.LoadAsync<ConfDoc>("ConfPatched/one");
+            one.PatchSet<ConfDoc, string>("ConfPatched/one", d => d.Name, "Patched");
+            await one.StoreAsync(Sample("ConfPatched/two"), "ConfPatched/two");
+            two.PatchIncrement<ConfDoc, int>("ConfPatched/one", d => d.Count, 5);
+            two.PatchIncrement<ConfDoc, int>("ConfPatched/one", d => d.Count, 3);
+            await one.SaveChangesAsync();
+            await two.SaveChangesAsync();
+        }
+
+        string version;
+        using (var read = Store.OpenSession())
+        {
+            var stored = (await read.LoadAsync<ConfDoc>("ConfPatched/one"))!;
+            stored.Name.Should().Be("Patched");
+            stored.Count.Should().Be(50, "42 and two increments");
+            stored.Tags.Should().Equal(["a", "b"], "a field write touches only its field");
+            (await read.LoadAsync<ConfDoc>("ConfPatched/two")).Should().NotBeNull("the save's other write lands with it");
+            version = read.GetVersion(stored)!;
+        }
+
+        using (var same = Store.OpenSession())
+        {
+            same.PatchSet<ConfDoc, string>("ConfPatched/one", d => d.Name, "Patched");
+            await same.SaveChangesAsync();
+        }
+        using (var read = Store.OpenSession())
+            (await read.GetVersionsAsync(typeof(ConfDoc), ["ConfPatched/one"]))["ConfPatched/one"]
+                .Should().Be(version, "a set to the stored value writes nothing");
+
+        using (var missing = Store.OpenSession())
+        {
+            missing.PatchSet<ConfDoc, string>("ConfPatched/none", d => d.Name, "Ghost");
+            missing.PatchIncrement<ConfDoc, int>("ConfPatched/none", d => d.Count, 1);
+            missing.PatchAppend<ConfDoc, string>("ConfPatched/none", d => d.Tags, "ghost");
+            await missing.SaveChangesAsync();
+        }
+        using (var read = Store.OpenSession())
+            (await read.LoadAsync<ConfDoc>("ConfPatched/none")).Should().BeNull("a patch of a missing document is skipped");
+    }
+
+    /// <summary>
+    /// #756 A2: a change written in .NET, deferred to the save, for the merges a field write cannot say: an upsert by key,
+    /// a push that skips duplicates. Units of work that change one document at the same time all land, whichever read it
+    /// first. A change that answers false writes nothing, and a missing document is skipped without calling it.
+    /// </summary>
+    [SkippableFact]
+    public async Task Concurrent_changes_to_one_document_all_land()
+    {
+        await StoreAsync(Sample("ConfChanged/one"));
+
+        var tags = Enumerable.Range(1, 6).Select(i => $"tag-{i}").ToArray();
+        await Task.WhenAll(tags.Select(async tag =>
+        {
+            using var session = Store.OpenSession();
+            await session.LoadAsync<ConfDoc>("ConfChanged/one");
+            session.Patch<ConfDoc>("ConfChanged/one", d =>
+            {
+                if (d.Tags.Contains(tag))
+                    return false;
+                d.Tags.Add(tag);
+                return true;
+            });
+            await session.SaveChangesAsync();
+        }));
+
+        string version;
+        using (var read = Store.OpenSession())
+        {
+            var stored = (await read.LoadAsync<ConfDoc>("ConfChanged/one"))!;
+            stored.Tags.Should().BeEquivalentTo(["a", "b", .. tags]);
+            stored.Name.Should().Be("Sample");
+            version = read.GetVersion(stored)!;
+        }
+
+        using (var unchanged = Store.OpenSession())
+        {
+            unchanged.Patch<ConfDoc>("ConfChanged/one", d => !d.Tags.Contains("tag-1") && d.Tags.Remove("a"));
+            await unchanged.SaveChangesAsync();
+        }
+        using (var read = Store.OpenSession())
+            (await read.GetVersionsAsync(typeof(ConfDoc), ["ConfChanged/one"]))["ConfChanged/one"]
+                .Should().Be(version, "a change that answers false writes nothing");
+
+        var called = false;
+        using (var missing = Store.OpenSession())
+        {
+            missing.Patch<ConfDoc>("ConfChanged/none", _ => called = true);
+            await missing.SaveChangesAsync();
+        }
+        called.Should().BeFalse("a missing document is skipped");
+        using (var read = Store.OpenSession())
+            (await read.LoadAsync<ConfDoc>("ConfChanged/none")).Should().BeNull();
+    }
+
     [SkippableFact]
     public async Task The_request_budget_is_enforced_and_can_be_lifted()
     {

@@ -1024,7 +1024,11 @@ public sealed partial class RelationalSparkSession : ISparkSession
         builder.SetProperty(Expression.Lambda<Func<T, TValue>>(Expression.Property(x, member), x), (TValue)value!);
     }
 
-    private readonly List<(Type Type, string Id, Func<object, object?> List, object? Item)> patches = [];
+    /// <summary>
+    /// The patches staged for the next save, each a change of the row's entity that answers whether it changed it. A row
+    /// that does not exist is skipped, as the contract says and RavenDB does (#756 A2).
+    /// </summary>
+    private readonly List<(Type Type, string Id, string Operation, Func<object, bool> Change)> patches = [];
 
     /// <summary>
     /// Appended by <see cref="SaveChangesAsync"/> to the stored row: it locks the row, reads it again and appends, so
@@ -1034,7 +1038,52 @@ public sealed partial class RelationalSparkSession : ISparkSession
     {
         Model.RequireTable(typeof(T));
         var getter = list.Compile();
-        patches.Add((typeof(T), id, entity => getter((T)entity), item));
+        patches.Add((typeof(T), id, nameof(PatchAppend), entity =>
+        {
+            if (getter((T)entity) is not System.Collections.IList target)
+                throw new NotSupportedException($"PatchAppend needs a list on {typeof(T).Name}.");
+            target.Add(item);
+            return true;
+        }));
+    }
+
+    /// <remarks>Set by the save under the row's lock. A value equal to the stored one changes no column, so no row is written.</remarks>
+    public void PatchSet<T, TValue>(string id, Expression<Func<T, TValue>> member, TValue value) where T : class
+    {
+        Model.RequireTable(typeof(T));
+        var read = member.Compile();
+        var setter = new SparkSetters<T>().Set(member, value).Setters[0];
+        patches.Add((typeof(T), id, nameof(PatchSet), entity =>
+        {
+            if (EqualityComparer<TValue>.Default.Equals(read((T)entity), value))
+                return false;
+            setter.ApplyTo(entity);
+            return true;
+        }));
+    }
+
+    /// <remarks>Added by the save under the row's lock, so increments from concurrent units of work all count.</remarks>
+    public void PatchIncrement<T, TValue>(string id, Expression<Func<T, TValue>> member, TValue delta)
+        where T : class where TValue : struct, System.Numerics.INumber<TValue>
+    {
+        Model.RequireTable(typeof(T));
+        var read = member.Compile();
+        var setter = new SparkSetters<T>().Set(member, delta).Setters[0];
+        patches.Add((typeof(T), id, nameof(PatchIncrement), entity =>
+        {
+            if (delta == TValue.Zero)
+                return false;
+            (setter with { Value = read((T)entity) + delta }).ApplyTo(entity);
+            return true;
+        }));
+    }
+
+    /// <remarks>Run by the save under the row's lock, so changes from concurrent units of work queue and all land.</remarks>
+    public void Patch<T>(string id, Func<T, bool> change) where T : class
+    {
+        Model.RequireTable(typeof(T));
+        ArgumentNullException.ThrowIfNull(change);
+        patches.Add((typeof(T), id, nameof(Patch), entity => change((T)entity)));
     }
 
     private async Task ApplyPatchesAsync(CancellationToken cancellationToken)
@@ -1042,7 +1091,8 @@ public sealed partial class RelationalSparkSession : ISparkSession
         if (patches.Count == 0)
             return;
         var helper = db.GetService<Microsoft.EntityFrameworkCore.Storage.ISqlGenerationHelper>();
-        foreach (var (type, id, getList, item) in patches)
+        var patched = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var (type, id, operation, change) in patches)
         {
             var table = Model.RequireTable(type);
             var key = table.KeyValue(id) ?? throw new InvalidOperationException($"'{id}' is not an id of collection {table.Name}.");
@@ -1054,20 +1104,23 @@ public sealed partial class RelationalSparkSession : ISparkSession
             await db.Database.ExecuteSqlRawAsync(sql, [provider?.ConvertToProvider(key) ?? key], cancellationToken);
 
             object entity;
-            if (TrackedById(type, id) is { } tracked)
+            if (patched.Contains(id))
+                // An earlier patch of this save locked and read the row: this one builds on it.
+                entity = TrackedById(type, id)!.Entity;
+            else if (TrackedById(type, id) is { } tracked)
             {
                 if (tracked.State != EntityState.Unchanged || OwnedEntries(GetId(tracked.Entity)).Any(e => e.State != EntityState.Unchanged))
-                    throw new InvalidOperationException($"PatchAppend on '{id}', which this session has changed: append to the list instead.");
+                    throw new InvalidOperationException($"{operation} on '{id}', which this session has changed: change the document itself instead.");
                 await tracked.ReloadAsync(cancellationToken);
                 entity = tracked.Entity;
             }
+            else if (await LoadAsync(type, id, cancellationToken) is { } loaded)
+                entity = loaded;
             else
-                entity = await LoadAsync(type, id, cancellationToken)
-                    ?? throw new SparkStoreConcurrencyException($"'{id}' does not exist: there is nothing to append to.");
+                continue;
 
-            if (getList(entity) is not System.Collections.IList target)
-                throw new NotSupportedException($"PatchAppend needs a list on {type.Name}.");
-            target.Add(item);
+            patched.Add(id);
+            change(entity);
         }
         db.ChangeTracker.DetectChanges();
     }

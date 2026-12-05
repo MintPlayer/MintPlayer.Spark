@@ -178,6 +178,41 @@ public interface ISparkSession : IDisposable
     void PatchAppend<T, TItem>(string id, System.Linq.Expressions.Expression<Func<T, IEnumerable<TItem>>> list, TItem item) where T : class;
 
     /// <summary>
+    /// Sets <paramref name="member"/> of the stored document <paramref name="id"/> to <paramref name="value"/> (#756 A2).
+    /// <see cref="SaveChangesAsync"/> applies it to the stored document, atomically with the save's other writes, and a
+    /// unit of work that read the document earlier neither overwrites it nor conflicts with it. A set to the value
+    /// already stored writes nothing, so the document keeps its version: it is also the set-if-different. A document that
+    /// does not exist is skipped.
+    /// </summary>
+    /// <remarks>
+    /// Read the document again after the save rather than trust a copy this session tracks: whether that copy shows the
+    /// write differs per store. A document this session also changes is refused at the save.
+    /// </remarks>
+    void PatchSet<T, TValue>(string id, System.Linq.Expressions.Expression<Func<T, TValue>> member, TValue value) where T : class;
+
+    /// <summary>
+    /// Adds <paramref name="delta"/> to the number at <paramref name="member"/> of the stored document <paramref name="id"/>
+    /// (#756 A2), as <see cref="PatchSet{T, TValue}"/> sets one: at the save, atomically, without a conflict, and
+    /// skipped for a missing document. Increments from units of work that run at the same time all count.
+    /// </summary>
+    void PatchIncrement<T, TValue>(string id, System.Linq.Expressions.Expression<Func<T, TValue>> member, TValue delta)
+        where T : class where TValue : struct, System.Numerics.INumber<TValue>;
+
+    /// <summary>
+    /// Runs <paramref name="change"/> on the stored document <paramref name="id"/> at <see cref="SaveChangesAsync"/>,
+    /// atomically with the save's other writes (#756 A2): the merge a field write cannot say, such as an upsert by key or
+    /// a push that skips duplicates. It answers whether it changed the document. False writes nothing, and it must then
+    /// leave the document as it found it. A missing document is skipped without running it.
+    /// </summary>
+    /// <remarks>
+    /// Units of work that change one document at the same time all land. A relational store locks the row. On RavenDB
+    /// the save writes the document under the version it read, and when another write got there first, it reads the
+    /// document again and runs the change again. So the change may run more than once, and it must depend on the
+    /// document and its own arguments only. A document this session also changes is refused at the save.
+    /// </remarks>
+    void Patch<T>(string id, Func<T, bool> change) where T : class;
+
+    /// <summary>
     /// Sets members of every <typeparamref name="T"/> matching <paramref name="predicate"/> in the store, now and
     /// set-based (#536 S6; RavenDB's patch by query, SQL's <c>UPDATE … WHERE</c>), and returns how many. Each updated
     /// row gets a new version.

@@ -12,7 +12,8 @@ namespace MintPlayer.Spark.Abstractions.Storage;
 /// <c>Spark:History</c>). RavenDB also honours a configuration set outside Spark, such as its database-wide default.
 /// </para>
 /// <para>
-/// Every write path writes them: unit-of-work saves, <c>PatchAppend</c>, <c>UpdateWhereAsync</c>,
+/// Every write path writes them: unit-of-work saves, the patches (<c>PatchAppend</c>, <c>PatchSet</c>,
+/// <c>PatchIncrement</c>, <c>Patch</c>; one that changes nothing writes none), <c>UpdateWhereAsync</c>,
 /// <c>DeleteWhereAsync</c> and the expiry sweep. A delete leaves a revision without content
 /// (<see cref="SparkRevisionInfo.IsDelete"/>), unless the collection purges on delete.
 /// </para>

@@ -338,6 +338,10 @@ internal sealed class InMemorySparkSession : ISparkSession
         }
         foreach (var (id, expected) in deletesById)
             writes.Add(new InMemoryDatabase.Remove(id, expected));
+        // As RavenDB and the relational store do: a patch applies to the stored document, so a document this unit of
+        // work also writes would take one of the two and lose the other.
+        if (patches.FirstOrDefault(p => writes.Any(w => string.Equals(w.Id, p.Id, StringComparison.OrdinalIgnoreCase))) is { } both)
+            throw new InvalidOperationException($"A patch of '{both.Id}', which this session also writes: change the document itself instead.");
         writes.AddRange(patches);
 
         if (writes.Count == 0 && reservations.Count == 0)
@@ -378,6 +382,51 @@ internal sealed class InMemorySparkSession : ISparkSession
                 ?? throw new InvalidOperationException($"Cannot append to {list} of '{id}': the list is null or fixed-size.");
             target.Add(item);
             return SparkDocumentJson.Serialize(row);
+        }));
+    }
+
+    /// <remarks>A value whose JSON is the stored one's writes nothing, as RavenDB's patch does.</remarks>
+    public void PatchSet<T, TValue>(string id, System.Linq.Expressions.Expression<Func<T, TValue>> member, TValue value) where T : class
+    {
+        ArgumentException.ThrowIfNullOrEmpty(id);
+        var read = member.Compile();
+        var setter = new SparkSetters<T>().Set(member, value).Setters[0];
+        var json = SparkDocumentJson.Serialize(value);
+        patches.Add(new InMemoryDatabase.Patch(id, entry =>
+        {
+            var row = Read<T>(entry) ?? throw new InvalidOperationException($"Document '{id}' is not a {typeof(T).Name}.");
+            if (SparkDocumentJson.Serialize(read(row)) == json)
+                return null;
+            setter.ApplyTo(row);
+            return SparkDocumentJson.Serialize(row);
+        }));
+    }
+
+    public void PatchIncrement<T, TValue>(string id, System.Linq.Expressions.Expression<Func<T, TValue>> member, TValue delta)
+        where T : class where TValue : struct, System.Numerics.INumber<TValue>
+    {
+        ArgumentException.ThrowIfNullOrEmpty(id);
+        var read = member.Compile();
+        var setter = new SparkSetters<T>().Set(member, delta).Setters[0];
+        patches.Add(new InMemoryDatabase.Patch(id, entry =>
+        {
+            if (delta == TValue.Zero)
+                return null;
+            var row = Read<T>(entry) ?? throw new InvalidOperationException($"Document '{id}' is not a {typeof(T).Name}.");
+            (setter with { Value = read(row) + delta }).ApplyTo(row);
+            return SparkDocumentJson.Serialize(row);
+        }));
+    }
+
+    /// <remarks>The commit runs a patch under the database's lock, so changes from concurrent units of work queue.</remarks>
+    public void Patch<T>(string id, Func<T, bool> change) where T : class
+    {
+        ArgumentException.ThrowIfNullOrEmpty(id);
+        ArgumentNullException.ThrowIfNull(change);
+        patches.Add(new InMemoryDatabase.Patch(id, entry =>
+        {
+            var row = Read<T>(entry) ?? throw new InvalidOperationException($"Document '{id}' is not a {typeof(T).Name}.");
+            return change(row) ? SparkDocumentJson.Serialize(row) : null;
         }));
     }
 

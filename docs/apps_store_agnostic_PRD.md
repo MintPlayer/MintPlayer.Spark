@@ -384,3 +384,63 @@ They are in [`apps_store_agnostic_plan.md`](apps_store_agnostic_plan.md).
   the extensions (red), and passes on RavenDB, InMemory, SQL Server (LocalDB) and PostgreSQL (embedded 18).
 - **The port:** `query.FirstOrDefaultAsync(ct)` becomes `session.FirstOrDefaultAsync(query, ct)`, and
   `query.AnyAsync(x => …)` becomes `session.AnyAsync(query.Where(x => …))`.
+
+### A2. A field write inside the unit of work (G2), 2026-12-05: closed
+
+- **What the apps call:**
+  - SeoTester: 30 patches in 7 files. 29 are typed `Advanced.Patch` field sets and list appends. One is a script that
+    replaces a page's findings by check (`RunPipeline.cs:144`).
+  - Mercator: an `Increment` and a field set (`DrawingUploadHandler.cs:271-272`).
+  - CodeCoverage: three scripts. `KnownChecks` is an upsert by id with a max-date merge, conditional overwrites and a
+    sorted cap. `RulesetNoticeBell` is a push guarded by key. `DependencyFileMergeQueue` is a set-if-different that must
+    leave the saga's version alone.
+  - The migration `M_202610021200_ApiTokenReferencesItsAccount` is RavenDB-only and stays that way (D3 seam (b)).
+- **The shapes compared:**
+  1. One general `Patch(id, change)` only. On RavenDB every field write would become a load and a store, so the 30
+     SeoTester writes to the crawler's busy documents would lose "no load, no conflict". A set-if-different would also
+     move the version.
+  2. JavaScript scripts as the neutral contract. Only RavenDB runs them.
+  3. **Chosen:** three members on `ISparkSession`, beside `PatchAppend`:
+     - `PatchSet` and `PatchIncrement`, field writes the store applies to the stored document. RavenDB applies them as
+       a patch script in the save's batch, the relational store under the row's lock in the save, and InMemory under
+       the database's lock.
+     - `Patch<T>(id, Func<T, bool> change)`, for the merges a field write cannot express.
+- **One contract on all four stores:**
+  - A patch is deferred to `SaveChangesAsync` and atomic with its other writes.
+  - A missing document is skipped. That now includes `PatchAppend` on the relational store, which used to fail the
+    save, against its own documentation (RavenDB and InMemory already skipped).
+  - A patch of a document the same session also changes is refused.
+  - A patch that changes nothing writes nothing: the version stays and no revision is written. For `PatchSet` that
+    means the value is already stored, for `PatchIncrement` a zero, and for `Patch` a change that answers false.
+- **RavenDB's `Patch`:** RavenDB runs no .NET on the server. The save therefore loads the document, runs the change,
+  and stores the document under the change vector it read. When another write got there first, the batch fails as a
+  whole. The save then evicts what the changes touched, reads it again and runs the changes again, at most 10 times. A
+  change must therefore be repeatable: it may depend only on the document and its own arguments.
+- **Measured on RavenDB 7.2:**
+  - A typed `Advanced.Patch` that set a value already stored moved the version (A:1 to A:3).
+  - The same assignment deferred as a `PatchCommandData` came back NotModified (A:3 stayed A:3), as did a raw
+    `PatchOperation`, a decimal field included.
+  - So `PatchSet` and `PatchIncrement` defer scripts. The field path is checked by `RqlIdentifier.FieldPath`, and the
+    value goes in as an argument.
+  - A copy the save reads itself, after another session's script patch wrote the document, reports `HasChanged` although
+    nothing touched it. So the refusal checks only a copy the session already held before the save.
+- **Evidence:** red before the members existed. All four pass on RavenDB, InMemory, SQL Server (LocalDB) and
+  PostgreSQL (embedded 18), except the retry test, which is RavenDB's own.
+  - `SparkStoreConformanceTests.Field_patches_land_with_the_save_and_a_set_to_the_stored_value_writes_nothing`: two
+    sessions read one document; a set and two increments both land; another write in the save lands with them; a
+    same-value set keeps the version; patches of a missing document are skipped.
+  - `Concurrent_changes_to_one_document_all_land`: six concurrent sessions, every change lands, and a false change keeps
+    the version.
+  - `RavenSparkStoreConformanceTests.A_save_retried_after_a_conflict_keeps_its_field_patches_once`: a retried save
+    still sends its field patches, once.
+  - `SparkRevisionsConformanceTests.A_patch_leaves_a_revision_and_one_that_changes_nothing_leaves_none`: each patch
+    kind leaves one revision holding the patched document, and a patch that changes nothing leaves none. It passed at
+    its first run, because every store already routes patches through its revision path (#536 S8).
+- **The port:**
+  - `Advanced.Patch(id, x => x.F, v)` becomes `session.PatchSet<T, TF>(id, x => x.F, v)`.
+  - `Advanced.Increment` becomes `PatchIncrement`.
+  - `list => list.Add(item)` becomes `PatchAppend`, one call per item.
+  - A script, or a list remove, becomes a `Patch<T>(id, d => …)` written in C#: SeoTester's findings replace, the
+    `KnownChecks` upsert, the bell's push.
+  - `DependencyFileMergeQueue`'s set-if-different becomes a `PatchSet`.
+  - On RavenDB a `Patch` costs a load and a store per document (risk 6); the field writes stay on the server.

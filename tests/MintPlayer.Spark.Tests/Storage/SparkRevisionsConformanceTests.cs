@@ -182,6 +182,45 @@ public abstract class SparkRevisionsConformanceTests : IAsyncLifetime
         (await ListAsync("revdocs/u2")).Should().HaveCount(1, "an unmatched row is untouched");
     }
 
+    /// <summary>
+    /// #756 A2: a patch is a write like a save's, so each one that changes the document leaves a revision of it (#536 S8),
+    /// and one that changes nothing leaves none, as it keeps the version.
+    /// </summary>
+    [SkippableFact]
+    public async Task A_patch_leaves_a_revision_and_one_that_changes_nothing_leaves_none()
+    {
+        await ConfigureAsync(Keep);
+        await StoreAsync("revdocs/patched", "one", 1);
+
+        async Task<RevDoc> PatchAsync(Action<ISparkSession> patch)
+        {
+            using (var session = Store.OpenSession())
+            {
+                patch(session);
+                await session.SaveChangesAsync();
+            }
+            var list = await ListAsync("revdocs/patched");
+            return (RevDoc)(await Revisions.GetAsync(typeof(RevDoc), "revdocs/patched", [list[0].Version]))[list[0].Version];
+        }
+
+        (await PatchAsync(s => s.PatchSet<RevDoc, string>("revdocs/patched", d => d.Name, "set"))).Name.Should().Be("set");
+        (await PatchAsync(s => s.PatchIncrement<RevDoc, int>("revdocs/patched", d => d.Count, 4))).Count.Should().Be(5);
+        (await PatchAsync(s => s.Patch<RevDoc>("revdocs/patched", d =>
+        {
+            d.Name = "changed";
+            return true;
+        }))).Name.Should().Be("changed");
+        (await ListAsync("revdocs/patched")).Should().HaveCount(4, "the save and three patches");
+
+        await PatchAsync(s =>
+        {
+            s.PatchSet<RevDoc, string>("revdocs/patched", d => d.Name, "changed");
+            s.PatchIncrement<RevDoc, int>("revdocs/patched", d => d.Count, 0);
+            s.Patch<RevDoc>("revdocs/patched", _ => false);
+        });
+        (await ListAsync("revdocs/patched")).Should().HaveCount(4, "patches that change nothing write nothing");
+    }
+
     [SkippableFact]
     public async Task A_set_based_delete_leaves_a_delete_revision()
     {

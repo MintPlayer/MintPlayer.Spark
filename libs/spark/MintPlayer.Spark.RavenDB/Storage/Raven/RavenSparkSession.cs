@@ -198,7 +198,7 @@ internal sealed class RavenSparkSession : ISparkSession
                 if (await ClaimAsync(key, owner, cancellationToken) is { } index)
                     claimed.Add((key, owner, index));
 
-            await Session.SaveChangesAsync(cancellationToken);
+            await SaveWithChangesAsync(cancellationToken);
         }
         catch (Exception ex)
         {
@@ -228,6 +228,106 @@ internal sealed class RavenSparkSession : ISparkSession
     {
         ArgumentException.ThrowIfNullOrEmpty(id);
         Session.Advanced.Patch<T, TItem>(id, list, array => array.Add(item));
+    }
+
+    /// <remarks>
+    /// A patch script in the save's batch; the server skips a document that does not exist. It is deferred as a
+    /// <c>PatchCommandData</c> rather than RavenDB's typed <c>Advanced.Patch</c>: measured on 7.2 (#756 A2), the typed
+    /// patch moved the version of a document whose value was already stored (A:1 to A:3), and the same assignment
+    /// deferred as a script came back NotModified (A:3 stayed A:3).
+    /// </remarks>
+    public void PatchSet<T, TValue>(string id, System.Linq.Expressions.Expression<Func<T, TValue>> member, TValue value) where T : class
+    {
+        ArgumentException.ThrowIfNullOrEmpty(id);
+        DeferPatch(id, $"this.{FieldPath(member, value)} = args.value;", value);
+    }
+
+    /// <remarks>A server-side patch script in the save's batch, as <see cref="PatchSet{T, TValue}"/>; a zero writes nothing.</remarks>
+    public void PatchIncrement<T, TValue>(string id, System.Linq.Expressions.Expression<Func<T, TValue>> member, TValue delta)
+        where T : class where TValue : struct, System.Numerics.INumber<TValue>
+    {
+        ArgumentException.ThrowIfNullOrEmpty(id);
+        var path = FieldPath(member, delta);
+        if (delta != TValue.Zero)
+            DeferPatch(id, $"this.{path} += args.value;", delta);
+    }
+
+    /// <summary>The stored path of <paramref name="member"/>, checked by <see cref="RqlIdentifier.FieldPath"/> before a script splices it.</summary>
+    private static string FieldPath<T, TValue>(System.Linq.Expressions.Expression<Func<T, TValue>> member, TValue value) where T : class
+        => RqlIdentifier.FieldPath(new SparkSetters<T>().Set(member, value).Setters[0].Path);
+
+    private void DeferPatch(string id, string script, object? value)
+        => Session.Advanced.Defer(new global::Raven.Client.Documents.Commands.Batches.PatchCommandData(id, null, new PatchRequest
+        {
+            Script = script,
+            Values = { ["value"] = value },
+        }));
+
+    /// <summary>The changes <see cref="Patch{T}"/> staged, run by the next save.</summary>
+    private readonly List<(Type Type, string Id, Func<object, bool> Change)> changes = [];
+
+    /// <summary>How many times a save runs when a document a <see cref="Patch{T}"/> changed was written by another first.</summary>
+    private const int ChangeAttempts = 10;
+
+    /// <remarks>
+    /// RavenDB runs no .NET on the server, so the save reads the document, runs the change and stores the document under
+    /// the version it read. When another write got there first, the batch fails as a whole, and the save evicts what it
+    /// changed, reads it again and runs the changes again (<see cref="ChangeAttempts"/>).
+    /// </remarks>
+    public void Patch<T>(string id, Func<T, bool> change) where T : class
+    {
+        ArgumentException.ThrowIfNullOrEmpty(id);
+        ArgumentNullException.ThrowIfNull(change);
+        changes.Add((typeof(T), id, entity => change((T)entity)));
+    }
+
+    /// <summary>Runs the staged changes on the documents as this session reads them, and stores each changed one under its version.</summary>
+    /// <returns>The documents a change changed, by id.</returns>
+    private async Task<Dictionary<string, object>> ApplyChangesAsync(CancellationToken cancellationToken)
+    {
+        var changed = new Dictionary<string, object>(StringComparer.OrdinalIgnoreCase);
+        foreach (var (type, id, change) in changes)
+        {
+            if (!changed.TryGetValue(id, out var entity))
+            {
+                // Only a copy the caller already holds can carry the caller's own edits. A copy read here may look changed
+                // although nobody touched it: a document a JavaScript patch wrote reads back as JSON the entity writes
+                // differently (measured on the retry, after another session's patch).
+                var held = Session.Advanced.IsLoaded(id);
+                entity = await LoadAsync(type, id, cancellationToken);
+                if (entity is null)
+                    continue;
+                if (held && Session.Advanced.HasChanged(entity))
+                    throw new InvalidOperationException($"Patch on '{id}', which this session has changed: change the document itself instead.");
+            }
+            if (!change(entity))
+                continue;
+            changed[id] = entity;
+            await Session.StoreAsync(entity, Session.Advanced.GetChangeVectorFor(entity), id, cancellationToken);
+        }
+        return changed;
+    }
+
+    /// <summary>Saves the session; a conflict on a document a <see cref="Patch{T}"/> changed runs the changes again.</summary>
+    private async Task SaveWithChangesAsync(CancellationToken cancellationToken)
+    {
+        for (var attempt = 1; ; attempt++)
+        {
+            var changed = await ApplyChangesAsync(cancellationToken);
+            try
+            {
+                await Session.SaveChangesAsync(cancellationToken);
+                changes.Clear();
+                return;
+            }
+            catch (global::Raven.Client.Exceptions.ConcurrencyException conflict)
+                when (attempt < ChangeAttempts && conflict.Id is { } id && changed.ContainsKey(id))
+            {
+                foreach (var entity in changed.Values)
+                    Session.Advanced.Evict(entity);
+                await Task.Delay(Random.Shared.Next(5, 20 * attempt), cancellationToken);
+            }
+        }
     }
 
     // ---- set-based ----
@@ -469,6 +569,7 @@ internal sealed class RavenSparkSession : ISparkSession
     {
         Session.Advanced.Clear();
         reservations.Clear();
+        changes.Clear();
     }
 
     public event Action<object>? BeforeStore
