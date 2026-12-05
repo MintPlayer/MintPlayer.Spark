@@ -106,6 +106,7 @@ import {
   connectVertices,
   copyPlan,
   currentProperties,
+  inCurrentStyle,
   detachMoved,
   detachShared,
   detachVertices,
@@ -567,7 +568,10 @@ async function edit(view: Opened, request: Extract<ViewRequest, { type: 'draw' |
     const entities = request.drafts.map(draftEntity);
     // Linked mode (§5.42): a vertex at a snapped point shares a node; the entities there change in the same command.
     const linked = await linkNewEntities(view, request.owner, entities, request.links ?? []);
-    command = addEntitiesCommand(request.name, entities, owner, currentLayer(document), view.seed);
+    // The user's current style (#761 §4.4): its layer, colour, linetype and lineweight, else the header's current layer.
+    const tables: PropertyTables = { layer: (layer) => document.layers.get(layer), lineType: (lineType) => document.lineTypes.get(lineType) };
+    const layer = inCurrentStyle(entities, request.current ?? [], tables, currentLayer(document));
+    command = addEntitiesCommand(request.name, entities, owner, layer, view.seed);
     placeNew(view, request.owner, document, entities, command.operations);
     if (linked.length > 0) command = withReplaced(command, replaceCommand(request.name, linked));
     // The first link of a drawing registers its application id (§5.42): in the same command, so undo takes it back.
@@ -888,7 +892,7 @@ async function answerProperties(view: Opened, request: Extract<ViewRequest, { ty
   post({
     type: 'properties',
     seq: request.seq,
-    rows: entities.length === 0 ? currentProperties(document.header) : selectionProperties(entities),
+    rows: entities.length === 0 ? currentProperties(document.header, request.current) : selectionProperties(entities),
     selected: entities.length,
     layers: document.layers.entries().map((layer) => layer.name),
     linetypes: document.lineTypes.entries().map((lineType) => lineType.name),

@@ -74,7 +74,8 @@ const targets = (over: Partial<Record<keyof HeadTargets, [string, string][]>> = 
 describe('remapping head references by name (D31)', () => {
   it('maps a layer the target has under another case, and keeps $t and every other reference', () => {
     const p = payload();
-    const { value, unmapped } = remapHeadReferences({ ...line[0][1], layer: { $h: '10', $t: 'Layer' } }, p.heads, targets({ layers: [['SURVEY', '7F']], lineTypes: [['DASHED', '70']] }));
+    const record: RecordObject = { ...line[0][1], layer: { $h: '10', $t: 'Layer' } };
+    const { value, unmapped } = remapHeadReferences(record, p.heads, targets({ layers: [['SURVEY', '7F']], lineTypes: [['DASHED', '70']] }));
     expect(unmapped).toEqual([]);
     expect(value['layer']).toEqual({ $h: '7F', $t: 'Layer' });
     expect(value['lineType']).toEqual({ $h: '70' });
@@ -84,7 +85,8 @@ describe('remapping head references by name (D31)', () => {
 
   it('removes a reference to a missing layer and reports it once', () => {
     const p = payload();
-    const { value, unmapped } = remapHeadReferences([line[0][1], { ...line[0][1], start: { x: 2, y: 2 } }], p.heads, targets({ lineTypes: [['Dashed', '70']] }));
+    const records: RecordObject[] = [line[0][1], { ...line[0][1], start: { x: 2, y: 2 } }];
+    const { value, unmapped } = remapHeadReferences(records, p.heads, targets({ lineTypes: [['Dashed', '70']] }));
     expect(unmapped).toEqual([{ kind: 'layers', name: 'Survey' }]);
     expect(value[0]).not.toHaveProperty('layer');
     expect(value[1]).not.toHaveProperty('layer');
@@ -97,7 +99,7 @@ describe('remapping head references by name (D31)', () => {
     const layer = remapHeadReferences(p.heads.layers.find((row) => row.name === 'Survey')!.record, p.heads, t).value;
     expect(layer['lineType']).toEqual({ $h: '71' });
     expect(layer['owner']).toEqual({ $h: '3' });
-    const lineType = remapHeadReferences(p.heads.lineTypes[0].record, p.heads, t).value as { segments: { style: unknown }[] };
+    const lineType = remapHeadReferences(p.heads.lineTypes[0].record, p.heads, t).value as unknown as { segments: { style: unknown }[] };
     expect(lineType.segments[0].style).toEqual({ $h: '72' });
   });
 

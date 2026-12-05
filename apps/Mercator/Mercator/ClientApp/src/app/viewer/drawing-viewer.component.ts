@@ -653,7 +653,7 @@ export class DrawingViewerComponent {
   private selectionBefore: SelectedEntity[] | null = null;
   /** Whether the running command says nothing on the strip. */
   private runQuietly = false;
-  /** The style taken from a shape as the drawing's current properties (§4.4), and which answers of 'styleOf' are for it. */
+  /** The style taken from a shape as the user's current properties (§4.4), and which answers of 'styleOf' are for it. */
   private currentStyle: { readonly name: string; readonly changes: readonly PropertyChange[] } | null = null;
   private readonly styleOfPurpose = new Map<number, 'current'>();
 
@@ -1002,7 +1002,19 @@ export class DrawingViewerComponent {
       this.log(this.lang.t('app.editElsewhere'));
       return;
     }
-    this.send({ type: 'draw', owner: layout.owner, name, drafts: [...drafts], links: links.map((point): [number, number] => [point[0], point[1]]) });
+    this.send({
+      type: 'draw',
+      owner: layout.owner,
+      name,
+      drafts: [...drafts],
+      links: links.map((point): [number, number] => [point[0], point[1]]),
+      current: this.currentStyleChanges(),
+    });
+  }
+
+  /** The user's current style (#761 §4.4), which new shapes take and the panel shows with nothing selected; none yet: undefined. */
+  private currentStyleChanges(): PropertyChange[] | undefined {
+    return this.currentStyle === null ? undefined : [...this.currentStyle.changes];
   }
 
   /**
@@ -1274,7 +1286,7 @@ export class DrawingViewerComponent {
         this.scheduleMeasure();
       }
     }
-    if (this.propertiesOpen()) this.send({ type: 'properties', seq: ++this.propertySeq, entities });
+    if (this.propertiesOpen()) this.send({ type: 'properties', seq: ++this.propertySeq, entities, current: this.currentStyleChanges() });
     this.refreshLinkMarks();
   }
 
@@ -2865,10 +2877,12 @@ export class DrawingViewerComponent {
         return;
       case 'styleOf':
         if (this.styleOfPurpose.delete(message.seq)) {
-          // Taken as the current properties (§4.4): its own slot, apart from the style clipboard.
+          // Taken as the current properties (§4.4): its own slot, apart from the style clipboard. New shapes take it, and
+          // the panel shows it with nothing selected. It is the user's, for this visit: the drawing's header is untouched.
           if (message.name !== null) {
             this.currentStyle = { name: message.name, changes: message.changes };
             this.log(`${this.lang.t('app.styleTaken')} ${message.name}`);
+            this.refreshSelectionData();
           }
           return;
         }

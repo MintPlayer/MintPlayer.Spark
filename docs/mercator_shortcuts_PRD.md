@@ -1,8 +1,8 @@
 # PRD and plan: keyboard shortcuts per user, with AutoCAD and Pythagoras presets (#761)
 
-**Status (2026-12-05):** design grilled with the owner. Decisions D1–D12a are the owner's; D13–D34 are Claude's, taken
-from the evidence below and open to the owner's override. The six spikes (S1–S6) are closed; the milestones are under
-way (§8, the log). One pull request
+**Status (2026-12-05):** design grilled with the owner. Decisions D1–D12a and D35 (§8) are the owner's; D13–D34 are
+Claude's, taken from the evidence below and open to the owner's override. The six spikes (S1–S6) are closed, and M1–M7
+are built (§8, the log). One pull request
 for the whole of #761, the bug fixes B1–B3 included (branch `feat/761-mercator-shortcuts`).
 
 This file is both the PRD and the plan. It amends `docs/mercator_PRD.md` §5.53 (Pan), §5.54 (the style gestures, the
@@ -219,7 +219,8 @@ session scratchpad. Their conclusions are copied into this file, because the scr
   The editor's menu links to it.
 - **D12a — The style double-clicks follow the preset, and each user can rebind them.**
   - The Pythagoras preset uses Pythagoras' gestures: Shift+Ctrl+double click takes the shape's style as the drawing's
-    *current properties*, so new shapes get it. Shift+double click applies the current properties to the shape.
+    *current properties*, so new shapes get it. Shift+double click applies the current properties to the shape. (They
+    became the user's current style, not the drawing's header: D35 in §8.)
   - The AutoCAD preset keeps today's gestures: Ctrl+Shift+double click copies to the style clipboard, Ctrl+double
     click pastes.
   - Menus and help show the live gesture.
@@ -440,8 +441,8 @@ The style clipboard stays, reached through the shape menu and the keys: Pythagor
 - **Shift+double click zooms to extents today** only because the listener checks Ctrl alone. With D28 an unbound
   gesture does nothing, except a plain double click, which falls back to `zoomExtents`.
 - **The two new commands:**
-  - `takeCurrentProperties` sets the drawing's current properties from the shape: what the properties panel shows with
-    nothing selected (`shape-object.ts:211`).
+  - `takeCurrentProperties` takes the shape's style as the user's current style: what new shapes get, and what the
+    properties panel shows with nothing selected. The drawing's header stays as it is (D35, §8).
   - `applyCurrentProperties` writes them onto the shape, as one undo step.
 - Both join §4.3's table.
 
@@ -805,7 +806,21 @@ TDD: a red test first for every behaviour. By the owner's Mercator rule
     gesture-capable commands is `GESTURE_COMMANDS` in `keymap-presets.ts`, which the shortcuts page uses too.
   - **Current properties are the page's, not the drawing's header:** `takeCurrentProperties` keeps the shape's style
     (`styleOf`) in a slot of its own, apart from the style clipboard, and `applyCurrentProperties` writes it onto the
-    shape as one undo step. The `$CLAYER`, `$CECOLOR`… header is not set, so **new shapes do not take it yet** (D12a's
-    "so new shapes get it"): the properties panel with nothing selected is read-only today, and setting the header is its own change.
+    shape as one undo step. The `$CLAYER`, `$CECOLOR`… header is not set.
+  - **D35 (owner, 2026-12-05): the current properties are a per-user current style, not the drawing's header.**
+    - The question: D12a's "so new shapes get it" needs writable current properties, and Mercator had none. The panel
+      showed the header's read-only, and new shapes took only `$CLAYER`, with everything else ByLayer.
+    - Why not the header: it is not a handle record, and travels only as the save batch's `head` op, which carries the
+      handle seed alone. An undoable, saved header edit would be a new kind of edit in a production app's save path.
+    - The owner chose the per-user style over writing the header, and over leaving it as a second style clipboard.
+    - **What it does:**
+      - The `draw` request carries the style, and the worker applies it to the new shapes before they are encoded
+        (`inCurrentStyle`, `libs/mercator/snap/src/properties.ts`): the style's layer when the drawing has it, else the
+        header's; its colour, linetype, lineweight and the rest as `applyProperties` takes them.
+      - The properties panel with nothing selected shows the style over the header (`currentProperties(header, current)`).
+      - It is the user's for the visit and ends on a reload. The header is untouched.
+    - Tests: `properties.test.ts` (3 cases); E2E `A_line_drawn_after_Ctrl_Shift_double_click_takes_the_current_properties`.
+  - **D15 amended (Claude, from M3's report):** function keys act while a text field has the focus. The dispatcher had
+    stopped F3 and F8 from toggling in the command line, where a surveyor types coordinates.
   - E2E tests for the above are in `MercatorDraftingTests`; M1's gesture tests bind Ctrl and Ctrl+Shift double click through
     the settings API, as D28 says, since §4.4 binds neither by default. They were not run here.

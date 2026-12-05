@@ -59,9 +59,10 @@ export type ViewRequest =
   | { type: 'snaps'; cells: number[] }
   /**
    * A drawing tool's entities, added to a layout's block record (`owner`) as one undoable command (§5.33). `links` are
-   * the points the tool snapped to a vertex in linked mode: a new vertex there shares a node (§5.42).
+   * the points the tool snapped to a vertex in linked mode: a new vertex there shares a node (§5.42). `current` is the
+   * user's current style, which the new entities take (#761 §4.4).
    */
-  | { type: 'draw'; owner: string; name: string; drafts: Draft[]; links?: [number, number][] }
+  | { type: 'draw'; owner: string; name: string; drafts: Draft[]; links?: [number, number][]; current?: PropertyChange[] }
   /**
    * A modify command's change to selected entities, as one undoable command (§5.37): each by its handle and the cell
    * its snaps came from (null for the edit layer's).
@@ -69,8 +70,11 @@ export type ViewRequest =
   | { type: 'modify'; owner: string; name: string; entities: SelectedEntity[]; change: Exclude<Modification, OrganiseChange> }
   /** The grips of the selected entities, by their handles (§5.38); the worker answers with none past 100 entities. */
   | { type: 'grips'; seq: number; entities: SelectedEntity[] }
-  /** The properties panel's rows for the selected entities, or the drawing's current ones with none (§5.38). */
-  | { type: 'properties'; seq: number; entities: SelectedEntity[] }
+  /**
+   * The properties panel's rows for the selected entities, or with none the current ones (§5.38): the user's current
+   * style (`current`, #761 §4.4) over the drawing's header.
+   */
+  | { type: 'properties'; seq: number; entities: SelectedEntity[]; current?: PropertyChange[] }
   /** The Style dialog's rows for the selection (§5.54). */
   | { type: 'style'; seq: number; entities: SelectedEntity[] }
   /** One entity's style, to copy (§5.54). */

@@ -1070,11 +1070,11 @@ public class MercatorDraftingTests : MercatorBrowserTest
         // Copy needs no lease and says how many shapes it took.
         await SelectMiddleLineAsync(page, screen);
         await page.Keyboard.PressAsync("Control+c");
-        await Pw.Expect(lines).ToContainTextAsync("1 shapes copied");
+        await Pw.Expect(lines).ToContainTextAsync("1 shape copied");
 
         // Pasting into the drawing the shape came from moves it a step (D10): a new shape, which becomes the selection.
         await page.Keyboard.PressAsync("Control+v");
-        await Pw.Expect(lines).ToContainTextAsync("1 shapes pasted");
+        await Pw.Expect(lines).ToContainTextAsync("1 shape pasted");
         await Pw.Expect(page.Locator("[data-viewer-selected]")).ToHaveCountAsync(1);
         await Pw.Expect(save).ToHaveAttributeAsync("data-viewer-save", "saved", new() { Timeout = Timeout });
         EntitiesOf(await IndexAsync(page, key)).Should().Be(entities + 1, "the paste is one saved command");
@@ -1096,7 +1096,7 @@ public class MercatorDraftingTests : MercatorBrowserTest
         var before = EntitiesOf(await IndexAsync(page, second));
         await page.Locator("[data-viewer-canvas]").ClickAsync(new() { Position = new() { X = 5, Y = 5 } });
         await page.Keyboard.PressAsync("Control+v");
-        await Pw.Expect(page.Locator("[data-viewer-command-lines]")).ToContainTextAsync("1 shapes pasted");
+        await Pw.Expect(page.Locator("[data-viewer-command-lines]")).ToContainTextAsync("1 shape pasted");
         await Pw.Expect(save).ToHaveAttributeAsync("data-viewer-save", "saved", new() { Timeout = Timeout });
         EntitiesOf(await IndexAsync(page, second)).Should().Be(before + 1);
     }
@@ -1111,7 +1111,7 @@ public class MercatorDraftingTests : MercatorBrowserTest
 
         await SelectMiddleLineAsync(page, screen);
         await page.Keyboard.PressAsync("Control+x");
-        await Pw.Expect(page.Locator("[data-viewer-command-lines]")).ToContainTextAsync("1 shapes cut");
+        await Pw.Expect(page.Locator("[data-viewer-command-lines]")).ToContainTextAsync("1 shape cut");
         await Pw.Expect(page.Locator("[data-viewer-selected]")).ToHaveCountAsync(0);
         await Pw.Expect(save).ToHaveAttributeAsync("data-viewer-save", "saved", new() { Timeout = Timeout });
         EntitiesOf(await IndexAsync(page, key)).Should().Be(entities - 1);
@@ -1260,9 +1260,9 @@ public class MercatorDraftingTests : MercatorBrowserTest
 
         await SelectMiddleLineAsync(page, screen);
         await page.Keyboard.PressAsync("Control+c");
-        await Pw.Expect(page.Locator("[data-viewer-command-lines]")).ToContainTextAsync("1 shapes copied");
+        await Pw.Expect(page.Locator("[data-viewer-command-lines]")).ToContainTextAsync("1 shape copied");
         await page.Keyboard.PressAsync("Control+b");
-        await Pw.Expect(page.Locator("[data-viewer-command-lines]")).ToContainTextAsync("1 shapes pasted");
+        await Pw.Expect(page.Locator("[data-viewer-command-lines]")).ToContainTextAsync("1 shape pasted");
         await Pw.Expect(save).ToHaveAttributeAsync("data-viewer-save", "saved", new() { Timeout = Timeout });
         EntitiesOf(await IndexAsync(page, key)).Should().Be(entities + 1, "one paste, not two: the key and the browser's event must not both act");
     }
@@ -1315,6 +1315,34 @@ public class MercatorDraftingTests : MercatorBrowserTest
         var (px, py) = screen(152009, 168008);
         await canvas.DblClickAsync(new() { Position = await CanvasPositionAsync(page, px, py), Modifiers = [KeyboardModifier.Control, KeyboardModifier.Shift] });
         await Pw.Expect(page.Locator("[data-viewer-command-lines]")).ToContainTextAsync("Current properties taken from POINT");
+    }
+
+    [Fact]
+    public async Task A_line_drawn_after_Ctrl_Shift_double_click_takes_the_current_properties()
+    {
+        // The user's current style (#761 §4.4): taken from a shape, it is what new shapes get; the drawing's header is untouched.
+        var (page, _, screen) = await OpenLineDrawingAsync("current-new-shapes");
+        var canvas = page.Locator("[data-viewer-canvas]");
+        await Pw.Expect(canvas).ToHaveAttributeAsync("data-viewer-snaps", "ready", new() { Timeout = Timeout });
+        var (mx, my) = screen(152004, 168012);
+        await SetIndexColorAsync(page, mx, my);
+        await page.Keyboard.PressAsync("Escape");
+        // Away from the middle line's grips.
+        await canvas.DblClickAsync(new()
+        {
+            Position = await CanvasPositionAsync(page, mx, my + 2),
+            Modifiers = [KeyboardModifier.Control, KeyboardModifier.Shift],
+        });
+        await Pw.Expect(page.Locator("[data-viewer-command-lines]")).ToContainTextAsync("Current properties taken from LINE");
+        await page.Keyboard.PressAsync("Escape");
+
+        // A new line in the gap between the middle and the top line, typed in.
+        await LineAsync(page, "152001,168016", "@2,0");
+        await Pw.Expect(page.Locator("[data-viewer-save]")).ToHaveAttributeAsync("data-viewer-save", "saved", new() { Timeout = Timeout });
+        var (nx, ny) = screen(152002, 168016);
+        await OpenStyleAsync(page, nx, ny);
+        await Pw.Expect(page.Locator("[data-style-dialog] [data-style-form='line'] [data-spark-attribute='ColorIndex'] [data-color-index-chosen]"))
+            .ToHaveTextAsync("1", new() { Timeout = Timeout });
     }
 
     [Fact]
