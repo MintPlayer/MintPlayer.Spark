@@ -8,7 +8,8 @@ paths". Builds on the relational providers ([#536](https://github.com/MintPlayer
 
 Status (2026-12-05): **spikes under way; the framework gaps G1, G2, G3, G7 and G8 are closed in `libs/` (spikes A1–A3,
 A7 and A8, §9); SPARK069 holds every app, with a suppression per file not yet ported; A10 designed the Replication
-demo (`apps/Readings`); no app is ported yet.** Next are spikes A9, A4 and A5 (plan §1). Grilling round 1 (owner, 2026-12-05, plan §3) decided O1
+demo (`apps/Readings`); A9 found nothing left for `LegacyBranchCompatibility` to convert; no app is ported yet.** Next
+are spikes A4 and A5 (plan §1). Grilling round 1 (owner, 2026-12-05, plan §3) decided O1
 and O4 and refined D8. Replication moved to its own issue, [#766](https://github.com/MintPlayer/MintPlayer.Spark/issues/766),
 which is merged (PR #768). Round 2, after #766, decided O2 (one pull request), O3 (D10, D11), O6 (D12) and O7 (D6). O5
 and O8 wait for spikes A4 and A5. The findings come from four
@@ -297,7 +298,7 @@ Ranked by how many apps each blocks. Each one is fixed in the framework, never w
   - G1 (~60 calls), G2 (3 patches), G3 (21 prefix reads, 2 sweeps), G4 (reports, avatars);
   - G6: the 19 JavaScript migrations behind D3(b), plus `BulkOperation`, `ForgeQualifiedIdVerifier` and the 4 raw RQL
     queries (`Controllers/BrowseController.DependencyUpdates.cs:58` and others);
-  - `LegacyBranchCompatibility` (A9);
+  - `LegacyBranchCompatibility` deleted: its migration already converted every document (A9, §9);
   - its two hand-written indexes → views (D7);
   - `CoverageRavenTest` → a neutral base, so the store-free part of ~1,900 test methods runs on any store.
 
@@ -680,3 +681,40 @@ They are in [`apps_store_agnostic_plan.md`](apps_store_agnostic_plan.md).
   - No new job, so the run stays at 20.
 - **Measured with M2b:** the plan's "measured E2E time" needs the app and its test to exist, so it is the time M2b's
   pull-request run reports for the shard. This entry gives the projection it is checked against.
+
+### A9. CodeCoverage's `LegacyBranchCompatibility`, 2026-12-05: nothing left to convert; M8h deletes it
+
+- **What it is:** an `OnAfterConversionToEntity` hook (`Services/LegacyBranchCompatibility.cs:47`, enabled at
+  `Program.cs:584`). It turns a `FileCoverage` written before #420, which held a flat list of edges
+  (`{ Line, BlockId, BranchId, Taken }` plus a `BranchFormat` stamp), into per-line arm sets as it loads. It reads
+  RavenDB's raw `BlittableJsonReaderObject`, so no other store can run it.
+- **The migration A9 asked for already exists:** `M_202609190900_BranchesBecomePerLineArmSets` rewrites the same
+  documents, with the same derivation and the same shape test (`Branches[0].BranchId` present). The hook was kept
+  beside it only as a safety net, in case the migration failed. Its own remarks say so: "should this migration never
+  run at all, nothing breaks".
+- **Why production has no legacy document left**, read from the code and the deploy runs. Production itself was not
+  touched:
+  1. **The migration covers the whole collection.** It is a collection scan with no `where` clause
+     (`from FileCoverages as f update {…}`), so no stale index can hide a document, and the shape test is inside the
+     script.
+  2. **Only a completed migration is marked.** The migration waits for the operation (`WaitForCompletionAsync`, line
+     115). A faulted or timed-out operation throws. `SparkMigrationRunner` writes the marker only after `UpAsync`
+     returns (`SparkMigrationRunner.cs:74–88`), and a throw aborts startup.
+  3. **Production started after it.** The deploy fails unless the app becomes ready within its readiness bound. The
+     deploys since September succeeded, the latest being `code-coverage-deploy` run 47556409200 (2026-12-05). So the
+     migration's marker is in production's database, and the scan finished.
+  4. **No document written since can be legacy:**
+     - No code outside the hook, the migration and their tests writes `BranchId` or `BranchFormat`.
+     - The deploy runs `docker compose down` before `up -d` (`code-coverage-deploy.yml:402`), so an old container
+       never writes beside a new one's migration.
+     - A restored pre-#420 backup would also lack the marker, so the migration would run again.
+- **The count:** zero, by the argument above. It was not counted on a copy, because this machine holds no copy of
+  production (its local `Coverage` database has 12 `FileCoverage` documents). The migration's own 2026-09-19
+  measurements on a copy were 201,698 documents, of which 108,648 had branch data. If the owner wants the count before
+  M8h, a read-only query on a copy finds none: `from FileCoverages where exists(Branches[].BranchId)`. It builds an
+  auto-index, which is fine on a copy and the reason not to run it on production.
+- **The decision:** M8h deletes the hook, its `Enable` call and `LegacyBranchCompatibilityTests` (5 tests). It keeps
+  the migration and `BranchesBecomePerLineArmSetsMigrationTests`. The migration keeps its JavaScript patch behind the
+  D3(b) seam, with an `IDocumentStore?` that skips itself on another store, like CodeCoverage's other 18 (M8g). On a
+  new PostgreSQL database there is nothing to convert, since no legacy document was ever written there. The deletion
+  also drops `Sparrow.Json` from the app and one file from CodeCoverage's SPARK069 suppressions.

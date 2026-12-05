@@ -5,7 +5,7 @@ findings, design and open questions are in [`apps_store_agnostic_PRD.md`](apps_s
 
 ## 1. Status (2026-12-05)
 
-**Spikes under way: A1, A2, A3, A7, A8 and A10 done, the apps not yet ported.** The PRD records the inventory of every app (§2.1), the
+**Spikes under way: A1, A2, A3, A7, A8, A9 and A10 done, the apps not yet ported.** The PRD records the inventory of every app (§2.1), the
 neutral replacement for each RavenDB construct (§2.2), eleven framework gaps (§2.3) and the spike results (§9).
 
 - **Decided in grilling round 1 (§3):** O1 (portability; production documents unchanged where possible) and O4
@@ -14,7 +14,7 @@ neutral replacement for each RavenDB construct (§2.2), eleven framework gaps (�
 - **Decided in round 2 (§3):** O2 (one pull request), O3 (HR and Fleet stay on RavenDB; a new app replicating from
   SqlDemo proves Replication on PostgreSQL), O6 (a song by any player's media id) and O7 (the analyzer is an error from
   the start).
-- **Still open:** O5 and O8, which spikes A4 and A5 decide. A1, A2, A3, A7, A8 and A10 are done (PRD §9); A9 is
+- **Still open:** O5 and O8, which spikes A4 and A5 decide. A1, A2, A3, A7, A8, A9 and A10 are done (PRD §9); A4 is
   next.
 
 **Resume here:**
@@ -29,8 +29,9 @@ neutral replacement for each RavenDB construct (§2.2), eleven framework gaps (�
   - `f5ba5d24c`: A7.
   - `570357b56`: A8.
   - `c0c67d7b9`: A7's fix (the override replaces the application's builder only).
-  - The A10 commit, right after it.
-- **Next:** A9 (§2), then A4 and A5. Then the rest of M1 (the porting guide), then M2–M9 (§4).
+  - `8decbe4a2`: A10.
+  - The A9 commit, right after it.
+- **Next:** A4 (§2), then A5. Then the rest of M1 (the porting guide), then M2–M9 (§4).
 - **Recording a spike:** an entry in PRD §9 with its evidence, the row's status in §2, and a line in §5.
 - **Running the conformance suites locally, one class at a time** (CI runs the sweep):
   - `SparkStoreConformanceTests` runs on RavenDB and InMemory in `MintPlayer.Spark.Tests`. Set `RAVENDB_LICENSE` to
@@ -59,7 +60,7 @@ test.
 | **A7** | **The neutral app test harness.** `SparkAppRouteHost` over `ISparkStore` instead of `IDocumentStore`; JSON fixture seeding over `ISparkSession`; a neutral wait for indexes; the E2E host's `SparkAppDescriptor.Store` used by an app besides SqlDemo. | DemoApp's and SparkId's route snapshots run on InMemory and PostgreSQL. One HR test class seeds from JSON on all four providers. | G7 | **done** (PRD §9): `SparkStoreOverride` lets the route host pick the store while `Program` keeps its line; `SparkJsonFixtures` seeds any store. The JSON proof is a framework class on all four stores, since D10 keeps HR on RavenDB; the E2E part moves to M2b |
 | **A8** | **The analyzer** (PRD D6). It reports a `Raven.*` type in an assembly that declares a `SparkContext`, outside the seams: the registration, a migration that takes `IDocumentStore?`, a type marked RavenDB-only. How many hits on master, and how many false positives? | Run against master: hits per app, which should match PRD §2.1. Zero false positives on SqlDemo and the libraries. | G8 | **done** (PRD §9): SPARK069, an error from the start, on operations and symbols (0.14 s on CodeCoverage); 179 files in seven apps, each difference from §2.1 explained; no false positive; one `.editorconfig` section per file not yet ported |
 | **A10** | **The Replication demo on PostgreSQL** (PRD D11). What the new app copies from SqlDemo (an author list fits SqlDemo's model), its name, and its E2E host: two app hosts on one PostgreSQL server, the module registry, the HTTP sync, a write-back and a refusal. What it adds to the E2E job's time, inside the 20-job limit. | A design entry with the app's model, a measured E2E time on the job it joins, and the E2E flow it runs. | G11 | **done** (PRD §9): `apps/Readings` keeps a copy of SqlDemo's authors beside readings of its own; the registry on PostgreSQL; a feed, a write-back and a refused delete in SqlDemo's E2E collection; about a minute on that shard, projected from PR #768's trx files and measured on M2b's run |
-| **A9** | **CodeCoverage's `LegacyBranchCompatibility`.** It converts old documents from Raven's raw JSON (`BlittableJsonReaderObject`) as they load. How many documents still need it on a copy of the production database? Can a one-time data migration rewrite them, so the conversion can be deleted? | A count of the documents it still touches, then a migration that rewrites them, run on the copy. After it, the conversion has nothing left to convert. | — | open |
+| **A9** | **CodeCoverage's `LegacyBranchCompatibility`.** It converts old documents from Raven's raw JSON (`BlittableJsonReaderObject`) as they load. How many documents still need it on a copy of the production database? Can a one-time data migration rewrite them, so the conversion can be deleted? | A count of the documents it still touches, then a migration that rewrites them, run on the copy. After it, the conversion has nothing left to convert. | — | **done** (PRD §9): the migration already exists (`M_202609190900`), covers the whole collection, and is marked only once complete; production started after it, so nothing is left to convert. Not counted on a copy (none on this machine); the PRD gives the owner a read-only query for one. M8h deletes the hook and its 5 tests |
 
 **Gates:**
 - A1, A2, A3 and A7 gate M1 (the framework).
@@ -160,7 +161,8 @@ of the milestone.
   - **M8e:** the three JavaScript patches onto A2;
   - **M8f:** the four raw RQL queries and `ForgeQualifiedIdVerifier`;
   - **M8g:** the 19 JavaScript migrations and `BulkOperation` behind the seam (PRD D3(b));
-  - **M8h:** `LegacyBranchCompatibility` per A9;
+  - **M8h:** delete `LegacyBranchCompatibility`, its `Enable` call and `LegacyBranchCompatibilityTests`; keep the
+    migration and its tests (A9);
   - **M8i:** the two hand-written indexes as views (A5);
   - **M8j:** `CoverageRavenTest` split into a neutral base and a RavenDB base. The store-free classes carry
     `SparkDatabase=Any`.
@@ -208,6 +210,10 @@ of the milestone.
   - `SparkJsonFixtures` seeds RavenDB's fixture files into any store, proved on all four.
   - Found on the way: PostgreSQL reads a `DateTimeOffset` back at offset 0 (relational D5).
   - Changed against the plan: the JSON proof is a framework class, not HR (D10), and the E2E part goes to M2b.
+- **2026-12-05: spike A9 done** (PRD §9): `LegacyBranchCompatibility` has nothing left to convert. Its migration
+  (`M_202609190900`) is a whole-collection scan that is marked only once it completes, and production has started
+  since, the latest deploy being run 47556409200. Nothing writes the old shape any more, and the deploy stops the old
+  container first. Changed against the plan: no count on a copy, since this machine has none. The PRD gives the query.
 - **2026-12-05: spike A10 done** (PRD §9): the Replication demo is `apps/Readings`, a copy of SqlDemo's authors with a
   PostgreSQL registry. Its cost was read from PR #768's E2E trx files (run 47551441390). A host's boot is the cost
   (17–74 s gaps; SqlDemo's tests run 5 s), so the pair adds about a minute to SqlDemo's shard. The refused delete it
