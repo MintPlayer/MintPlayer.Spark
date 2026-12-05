@@ -257,6 +257,11 @@ export type ViewResponse =
     }
   /** The head's layers as they stand after a command, an undo, a redo or another tab's save put or removed the layer table. */
   | { type: 'layers'; layers: LayerState[] }
+  /**
+   * The dash patterns again, after a command, an undo, a redo or another tab's save put or removed a linetype (a paste
+   * brings the ones the drawing lacks, #761 D31): the cells drawn from then on index this table.
+   */
+  | { type: 'linetypes'; linetypes: Float32Array }
   /** The linked vertices asked for by `seq`, as points of the drawing (§5.42). */
   | { type: 'linkMarks'; seq: number; points: [number, number][] }
   /** What the session hides after HIDEOBJECTS, ISOLATEOBJECTS or UNISOLATEOBJECTS (§5.41). */

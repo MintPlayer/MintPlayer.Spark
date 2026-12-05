@@ -1321,18 +1321,27 @@ async function addLayer(view: Opened, request: Extract<ViewRequest, { type: 'add
   post({ type: 'layerAdded', seq: request.seq, refused: null });
 }
 
-/** The head's linetype and text style records after operations (a command, an undo, a redo, another tab's save). */
+/**
+ * The head's linetype and text style records after operations (a command, an undo, a redo, another tab's save). When a
+ * linetype came or went, the page gets the dash patterns again: the cells drawn from now on index the new table.
+ */
 function noteTables(view: Opened, operations: readonly Operation[]): void {
+  let lineTypes = false;
   for (const operation of operations) {
     if (operation.op === 'remove') {
+      if (view.styleRecords.get(operation.handle)?.$t === 'LineType') lineTypes = true;
       view.styleRecords.delete(operation.handle);
       continue;
     }
     const type = operation.record.$t;
     if (operation.handle === view.lineTypesHandle || operation.handle === view.textStylesHandle || type === 'LineType' || type === 'TextStyle') {
       view.styleRecords.set(operation.handle, operation.record);
+      if (type === 'LineType') lineTypes = true;
     }
   }
+  if (!lineTypes) return;
+  const linetypes = new DrawContext(view.builder.entities([]).document).linetypes.data.slice();
+  post({ type: 'linetypes', linetypes }, [linetypes.buffer]);
 }
 
 // The shape clipboard (docs/mercator_shortcuts_PRD.md §4.6, D29-D34): the copy writes its payload to IndexedDB from here,

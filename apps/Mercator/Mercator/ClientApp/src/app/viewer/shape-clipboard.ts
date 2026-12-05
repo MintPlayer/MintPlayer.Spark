@@ -1,4 +1,5 @@
 import { signal } from '@angular/core';
+import { pasteOffset } from '@mintplayer/mercator-core';
 import type { ClipboardInfo } from './clipboard-store';
 
 // The page's side of the shape clipboard (docs/mercator_shortcuts_PRD.md D29, §4.6). The payload lives in IndexedDB, written
@@ -29,19 +30,6 @@ export interface ClipboardHandlers {
   paste(): void;
   /** A native paste whose clipboard is not Mercator's (D29). */
   foreign(): void;
-}
-
-/**
- * About 20 pixels of the view in drawing units, rounded to 1, 2 or 5 times a power of ten (D10).
- * TODO(M3): replace with `pasteOffset` of libs/mercator/core when it lands there.
- */
-export function pasteStep(unitsPerPixel: number): number {
-  const raw = 20 * unitsPerPixel;
-  if (!(raw > 0) || !Number.isFinite(raw)) return 1;
-  const exponent = Math.floor(Math.log10(raw));
-  const mantissa = raw / 10 ** exponent;
-  const rounded = mantissa < 1.5 ? 1 : mantissa < 3.5 ? 2 : mantissa < 7.5 ? 5 : 10;
-  return rounded * 10 ** exponent;
 }
 
 export interface ShapeClipboardPorts {
@@ -123,7 +111,7 @@ export class ShapeClipboard {
     const info = this.available();
     if (info === null || info.drawingKey !== drawingKey) return [0, 0];
     this.pasted = this.pasted !== null && this.pasted.id === info.id ? { id: info.id, n: this.pasted.n + 1 } : { id: info.id, n: 1 };
-    const step = pasteStep(unitsPerPixel) * this.pasted.n;
+    const step = pasteOffset(unitsPerPixel) * this.pasted.n;
     return [step, step];
   }
 }

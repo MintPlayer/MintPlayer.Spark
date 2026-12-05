@@ -1096,6 +1096,11 @@
       "fr": "{0} formes copiées.",
       "nl": "{0} vormen gekopieerd."
     },
+    "messageClipCopiedOne": {
+      "en": "1 shape copied.",
+      "fr": "1 forme copiée.",
+      "nl": "1 vorm gekopieerd."
+    },
     "messageClipCopiedSome": {
       "en": "{0} of {1} shapes copied, left out: {2}.",
       "fr": "{0} formes sur {1} copiées, omises : {2}.",
@@ -1116,6 +1121,11 @@
       "fr": "{0} formes coupées.",
       "nl": "{0} vormen geknipt."
     },
+    "messageClipCutOne": {
+      "en": "1 shape cut.",
+      "fr": "1 forme coupée.",
+      "nl": "1 vorm geknipt."
+    },
     "messageClipEmpty": {
       "en": "Nothing to paste: copy shapes first.",
       "fr": "Rien à coller : copiez d'abord des formes.",
@@ -1135,6 +1145,11 @@
       "en": "{0} shapes pasted.",
       "fr": "{0} formes collées.",
       "nl": "{0} vormen geplakt."
+    },
+    "messageClipPastedOne": {
+      "en": "1 shape pasted.",
+      "fr": "1 forme collée.",
+      "nl": "1 vorm geplakt."
     },
     "messageClipPastedSome": {
       "en": "{0} of {1} shapes pasted, left out: {2}.",

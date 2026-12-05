@@ -48,6 +48,7 @@ import {
   formatAngle,
   measureReadout,
   parseBearing,
+  pasteOffset,
   secondCoordinates,
   secondCrsChoices,
   type CommandInfo,
@@ -123,7 +124,6 @@ import { CommandHelpComponent } from './command-help.component';
 import { CommandStripFlash } from './command-strip-flash';
 import { CommandLineComponent, typesItself, type CommandSuggestion } from './command-line.component';
 import { CommandPaletteComponent, type PaletteEntry } from './command-palette.component';
-import { pasteStep } from './shape-clipboard';
 import { ShapeClipboardService } from './shape-clipboard.service';
 import type { ClipboardPasteMode } from './view.protocol';
 import { HttpClient } from '@angular/common/http';
@@ -1031,7 +1031,6 @@ export class DrawingViewerComponent {
       this.log(this.lang.t(keyOf('message', 'clipEmpty')));
       return;
     }
-    // TODO(M3): `pasteOffset(pixelSize)` of libs/mercator/core replaces `pasteStep` when it lands there.
     const offset = mode === 'offset' ? this.clipboard.nextOffset(this.key(), (this.renderer?.getView().pixel ?? 0) * devicePixelRatio) : ([0, 0] as [number, number]);
     this.send({ type: 'pasteShapes', seq: ++this.clipSeq, owner: layout.owner, name: 'paste', mode, offset });
   }
@@ -1045,7 +1044,7 @@ export class DrawingViewerComponent {
       this.log(this.lang.t('app.editElsewhere'));
       return;
     }
-    const step = pasteStep((this.renderer?.getView().pixel ?? 0) * devicePixelRatio);
+    const step = pasteOffset((this.renderer?.getView().pixel ?? 0) * devicePixelRatio);
     this.send({ type: 'duplicateShapes', seq: ++this.clipSeq, owner: layout.owner, name: 'duplicate', entities, offset: [step, step] });
   }
 
@@ -2746,7 +2745,7 @@ export class DrawingViewerComponent {
         this.clipboard.announce({ id: message.id, count: message.count, drawingKey: this.key() });
         if (message.cut) this.selection.clear();
         if (message.skipped.length > 0) this.clipSkipped(message.count, message.skipped, 'clipCopiedSome');
-        else this.log(this.clipText(message.cut ? 'clipCut' : 'clipCopied', message.count));
+        else this.log(this.clipText(`${message.cut ? 'clipCut' : 'clipCopied'}${message.count === 1 ? 'One' : ''}`, message.count));
         return;
       }
       case 'shapesPasted': {
@@ -2761,7 +2760,7 @@ export class DrawingViewerComponent {
         if (message.crsUnknown) this.log(this.clipText('clipCrsUnknown'));
         if (message.handles.length > 0) this.selection.apply(message.handles, 'replace');
         if (message.skipped.length > 0) this.clipSkipped(message.count, message.skipped, 'clipPastedSome');
-        else this.log(this.clipText('clipPasted', message.count));
+        else this.log(this.clipText(message.count === 1 ? 'clipPastedOne' : 'clipPasted', message.count));
         return;
       }
       case 'layerAdded': {
@@ -2781,6 +2780,10 @@ export class DrawingViewerComponent {
         this.schedule();
         return;
       }
+      case 'linetypes':
+        this.renderer?.setLinetypes({ data: message.linetypes });
+        this.schedule();
+        return;
       case 'linkMode':
         this.storedLink.set(message.linked);
         this.applyLinkMode();

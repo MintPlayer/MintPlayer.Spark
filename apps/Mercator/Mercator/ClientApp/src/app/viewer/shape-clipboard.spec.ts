@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { ClipboardInfo } from './clipboard-store';
-import { MARKER_TYPE, pasteStep, ShapeClipboard, type ChannelLike, type ClipboardEventLike, type ClipboardHandlers } from './shape-clipboard';
+import { MARKER_TYPE, ShapeClipboard, type ChannelLike, type ClipboardEventLike, type ClipboardHandlers } from './shape-clipboard';
 
 /** D29, docs/mercator_shortcuts_PRD.md §4.6: the page's side of the shape clipboard. */
 class FakeChannel implements ChannelLike {
@@ -166,26 +166,11 @@ describe('ShapeClipboard', () => {
     it('steps on with each paste, and starts over with the next copy', () => {
       const board = clipboard();
       board.announce(info);
-      const step = pasteStep(0.05);
-      expect(board.nextOffset('D1', 0.05)).toEqual([step, step]);
-      expect(board.nextOffset('D1', 0.05)).toEqual([2 * step, 2 * step]);
+      // 20 pixels of 0.05 units: a step of 1 (pasteOffset, libs/mercator/core).
+      expect(board.nextOffset('D1', 0.05)).toEqual([1, 1]);
+      expect(board.nextOffset('D1', 0.05)).toEqual([2, 2]);
       board.announce({ id: 'b', count: 1, drawingKey: 'D1' });
-      expect(board.nextOffset('D1', 0.05)).toEqual([step, step]);
+      expect(board.nextOffset('D1', 0.05)).toEqual([1, 1]);
     });
-  });
-});
-
-describe('pasteStep', () => {
-  it('is about 20 pixels, rounded to 1, 2 or 5 times a power of ten', () => {
-    expect(pasteStep(0.05)).toBe(1);
-    expect(pasteStep(0.1)).toBe(2);
-    expect(pasteStep(0.25)).toBe(5);
-    expect(pasteStep(0.5)).toBe(10);
-    expect(pasteStep(100)).toBe(2000);
-  });
-
-  it('is 1 for a view that has no scale yet', () => {
-    expect(pasteStep(0)).toBe(1);
-    expect(pasteStep(NaN)).toBe(1);
   });
 });
