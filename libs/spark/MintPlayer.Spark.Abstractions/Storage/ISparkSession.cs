@@ -294,6 +294,17 @@ public interface ISparkSession : IDisposable
     /// <summary>Raised during <see cref="SaveChangesAsync"/> for every tracked entity about to be deleted.</summary>
     event Action<object>? BeforeDelete;
 
+    /// <summary>
+    /// Runs <paramref name="action"/> once, after the next <see cref="SaveChangesAsync"/> that commits: work outside the
+    /// store that must follow the commit and never precede it, such as Files moving an object into place (#756 M7).
+    /// </summary>
+    /// <remarks>
+    /// A save that fails keeps the action for the next one, as it keeps the session's changes; <see cref="Clear"/>
+    /// forgets it. The actions run in the order they were added, after the commit. One that throws fails
+    /// <see cref="SaveChangesAsync"/> although the documents are written, and the actions after it do not run.
+    /// </remarks>
+    void AfterSaveChanges(Func<CancellationToken, Task> action);
+
     /// <summary>Requests this session has sent so far; 0 for a provider without a request budget.</summary>
     int NumberOfRequests { get; }
 

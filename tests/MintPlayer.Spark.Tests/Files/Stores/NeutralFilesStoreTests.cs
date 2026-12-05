@@ -76,16 +76,128 @@ public class NeutralFilesStoreTests : SparkTestDriver
         using (var session = Host().GetService<ISparkStore>().OpenSession())
             car = await session.LoadAsync<FiCar>(id);
         var held = FileStore.EntityKey(id, car!.Document!.FileId);
-        var orphan = FileStore.EntityKey(id, "orphan");
+        // An attribute's file the car no longer holds (a replaced upload): its id is minted as an upload's is.
+        var orphan = FileStore.EntityKey(id, Guid.NewGuid().ToString("N"));
         await FileStore.WriteAsync(orphan, new MemoryStream([7]), null, CancellationToken.None);
         foreach (var key in new[] { held, orphan })
-            File.SetLastWriteTimeUtc(Path.Combine(root, key.Replace('/', Path.DirectorySeparatorChar)), DateTime.UtcNow.AddDays(-1));
+            Backdate(key);
 
         var deleted = await Host().GetService<FilesReconciler>().ReconcileAsync(CancellationToken.None);
 
         deleted.Should().Equal(orphan);
         await using var stream = await FileStore.OpenReadAsync(held, CancellationToken.None);
         (stream is not null).Should().BeTrue("the car holds the file");
+    }
+
+    /// <summary>
+    /// #756 M7: an object server code writes with <see cref="ISparkEntityFiles"/> (a report's PDF, a drawing cell's
+    /// records) is named by the app, and no attribute holds it. The reconcile keeps it while its entity exists, and removes
+    /// it once the entity is gone: what a delete, or a save that failed after the write, leaves behind.
+    /// </summary>
+    [Fact]
+    public async Task The_reconcile_keeps_an_entitys_own_objects_while_it_exists_and_removes_a_gone_entitys()
+    {
+        var car = new FiCar { Name = "Golf" };
+        using (var session = Host().GetService<ISparkStore>().OpenSession())
+        {
+            await session.StoreAsync(car);
+            await session.SaveChangesAsync();
+        }
+        using (var session = Host().GetService<ISparkStore>().OpenSession())
+        {
+            await Host().GetService<ISparkEntityFiles>().StoreAsync(session, car.Id!, "report.pdf", new MemoryStream([1, 2, 3]), "application/pdf", CancellationToken.None);
+            await session.SaveChangesAsync();
+        }
+        var own = FileStore.EntityKey(car.Id!, "report.pdf");
+        var gone = FileStore.EntityKey(car.Id! + "-gone", "report.pdf");
+        await FileStore.WriteAsync(gone, new MemoryStream([7]), null, CancellationToken.None);
+        foreach (var key in new[] { own, gone })
+            Backdate(key);
+
+        var deleted = await Host().GetService<FilesReconciler>().ReconcileAsync(CancellationToken.None);
+
+        deleted.Should().Equal(gone);
+        await using var stream = await FileStore.OpenReadAsync(own, CancellationToken.None);
+        (stream is not null).Should().BeTrue("the car exists, and the object is its own");
+    }
+
+    /// <summary>
+    /// #756 M7: on a store that does not join the save, an entity's object changes only when the save commits. Its new
+    /// bytes wait under a pending name and move after the commit (<see cref="ISparkSession.AfterSaveChanges"/>), so a save
+    /// that loses to another leaves the object as readers saw it, and the reconcile removes the pending bytes after its
+    /// grace. A delete runs after the commit too.
+    /// </summary>
+    [Fact]
+    public async Task An_entitys_object_changes_only_when_its_save_commits()
+    {
+        var store = Host().GetService<ISparkStore>();
+        var files = Host().GetService<ISparkEntityFiles>();
+        var car = new FiCar { Name = "Golf" };
+        using (var session = store.OpenSession())
+        {
+            await session.StoreAsync(car);
+            await session.SaveChangesAsync();
+        }
+        var key = FileStore.EntityKey(car.Id!, "report.pdf");
+        using (var session = store.OpenSession())
+        {
+            await files.StoreAsync(session, car.Id!, "report.pdf", new MemoryStream([1]), "application/pdf", CancellationToken.None);
+            (await ReadAsync(key)).Should().BeNull();
+            await session.SaveChangesAsync();
+        }
+        (await ReadAsync(key)).Should().Equal(new byte[] { 1 });
+
+        using (var loser = store.OpenSession())
+        {
+            loser.OptimisticConcurrency = true;
+            var mine = await loser.LoadAsync<FiCar>(car.Id!);
+            using (var winner = store.OpenSession())
+            {
+                (await winner.LoadAsync<FiCar>(car.Id!))!.Name = "Polo";
+                await winner.SaveChangesAsync();
+            }
+            mine!.Name = "Passat";
+            await files.StoreAsync(loser, car.Id!, "report.pdf", new MemoryStream([2]), "application/pdf", CancellationToken.None);
+            var save = () => loser.SaveChangesAsync();
+            await save.Should().ThrowAsync<SparkStoreConcurrencyException>();
+        }
+        (await ReadAsync(key)).Should().Equal(new byte[] { 1 });
+
+        var objects = await KeysAsync(FileStore.EntityPrefix(car.Id!));
+        objects.Should().HaveCount(2);
+        foreach (var o in objects)
+            Backdate(o);
+        var deleted = await Host().GetService<FilesReconciler>().ReconcileAsync(CancellationToken.None);
+        deleted.Should().Equal(objects.Single(o => o != key));
+
+        using (var session = store.OpenSession())
+        {
+            await files.DeleteAsync(session, car.Id!, "report.pdf", CancellationToken.None);
+            (await ReadAsync(key)).Should().Equal(new byte[] { 1 });
+            await session.SaveChangesAsync();
+        }
+        (await ReadAsync(key)).Should().BeNull();
+    }
+
+    private void Backdate(string key)
+        => File.SetLastWriteTimeUtc(Path.Combine(root, key.Replace('/', Path.DirectorySeparatorChar)), DateTime.UtcNow.AddDays(-1));
+
+    private async Task<byte[]?> ReadAsync(string key)
+    {
+        await using var stream = await FileStore.OpenReadAsync(key, CancellationToken.None);
+        if (stream is null)
+            return null;
+        using var buffer = new MemoryStream();
+        await stream.CopyToAsync(buffer);
+        return buffer.ToArray();
+    }
+
+    private async Task<string[]> KeysAsync(string prefix)
+    {
+        var keys = new List<string>();
+        await foreach (var item in FileStore.ListAsync(prefix, CancellationToken.None))
+            keys.Add(item.Key);
+        return [.. keys];
     }
 
     [Fact]

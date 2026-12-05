@@ -229,6 +229,16 @@ internal sealed class RavenSparkSession : ISparkSession
     /// </remarks>
     public async Task SaveChangesAsync(CancellationToken cancellationToken = default)
     {
+        await CommitAsync(cancellationToken);
+        await afterCommit.RunAsync(cancellationToken);
+    }
+
+    private readonly SparkAfterCommitActions afterCommit = new();
+
+    public void AfterSaveChanges(Func<CancellationToken, Task> action) => afterCommit.Add(action);
+
+    private async Task CommitAsync(CancellationToken cancellationToken)
+    {
         var claimed = new List<(string Key, string Owner, long Index)>();
         try
         {
@@ -634,6 +644,7 @@ internal sealed class RavenSparkSession : ISparkSession
         Session.Advanced.Clear();
         reservations.Clear();
         changes.Clear();
+        afterCommit.Clear();
     }
 
     public event Action<object>? BeforeStore

@@ -337,6 +337,49 @@ public abstract class SparkStoreConformanceTests : IAsyncLifetime
     }
 
     /// <summary>
+    /// #756 M7: an action added with <see cref="ISparkSession.AfterSaveChanges"/> runs once, after a commit: not on a save
+    /// that fails (which keeps it for the next save), not again on a later save, and never after <see cref="ISparkSession.Clear"/>.
+    /// </summary>
+    [SkippableFact]
+    public async Task An_after_save_action_runs_once_after_the_commit()
+    {
+        await StoreAsync(Sample("ConfDocs/after-commit"));
+        var ran = new List<string>();
+
+        using var session = Store.OpenSession();
+        session.OptimisticConcurrency = true;
+        var loaded = (await session.LoadAsync<ConfDoc>("ConfDocs/after-commit"))!;
+        using (var other = Store.OpenSession())
+        {
+            (await other.LoadAsync<ConfDoc>("ConfDocs/after-commit"))!.Count = 7;
+            await other.SaveChangesAsync();
+        }
+        loaded.Count = 8;
+        session.AfterSaveChanges(_ =>
+        {
+            ran.Add("first");
+            return Task.CompletedTask;
+        });
+        var lost = () => session.SaveChangesAsync();
+        await lost.Should().ThrowAsync<SparkStoreConcurrencyException>();
+        ran.Should().BeEmpty();
+
+        session.Clear();
+        await session.SaveChangesAsync();
+        ran.Should().BeEmpty();
+
+        await session.StoreAsync(Sample("ConfDocs/after-commit-2"));
+        session.AfterSaveChanges(async _ =>
+        {
+            using var reader = Store.OpenSession();
+            ran.Add((await reader.LoadAsync<ConfDoc>("ConfDocs/after-commit-2")) is null ? "before" : "after");
+        });
+        await session.SaveChangesAsync();
+        await session.SaveChangesAsync();
+        ran.Should().Equal(["after"]);
+    }
+
+    /// <summary>
     /// #536 D38: a query that waits for its indexes sees a document committed just before it, even when that query is
     /// the first of its shape (RavenDB creates its auto index on the spot, which a store-level wait cannot cover).
     /// </summary>

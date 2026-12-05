@@ -535,6 +535,16 @@ public sealed partial class RelationalSparkSession : ISparkSession
 
     public async Task SaveChangesAsync(CancellationToken cancellationToken = default)
     {
+        await CommitAsync(cancellationToken);
+        await afterCommit.RunAsync(cancellationToken);
+    }
+
+    private readonly SparkAfterCommitActions afterCommit = new();
+
+    public void AfterSaveChanges(Func<CancellationToken, Task> action) => afterCommit.Add(action);
+
+    private async Task CommitAsync(CancellationToken cancellationToken)
+    {
         List<SparkStoreChange> changes;
         db.ChangeTracker.DetectChanges();
         foreach (var entry in Roots().Where(e => e.State is EntityState.Added or EntityState.Modified).ToList())
@@ -1209,6 +1219,7 @@ public sealed partial class RelationalSparkSession : ISparkSession
         aliases.Clear();
         patches.Clear();
         reservations.Clear();
+        afterCommit.Clear();
     }
 
     public void Dispose() => db.Dispose();

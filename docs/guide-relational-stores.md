@@ -251,7 +251,9 @@ an analyzer or .NET code like `Regex`, cannot be a view: compute that value in .
 
 **Attachments become objects in Files' store.** Write them with `ISparkEntityFiles` in the save that stores the
 entity, read them from `IFileStore` at `EntityKey(entityId, fileId)`, list them at `EntityPrefix(entityId)` (each with
-its `Length`), and delete them after your commit ([Files](../libs/files/MintPlayer.Spark.Files/README.md)). On RavenDB
+its `Length`), and delete them with `ISparkEntityFiles.DeleteAsync`, which runs after the commit
+([Files](../libs/files/MintPlayer.Spark.Files/README.md)). Off RavenDB the bytes move into place only when the save
+commits, through `ISparkSession.AfterSaveChanges`, which app code can use too for work that must follow a commit. On RavenDB
 these are still attachments on the entity's document, so existing ones are read as they are, provided the name is a
 valid file id: ASCII letters, digits, `_`, `.` and `-`, at most 128, with no `/`. Rename one that is not, in a RavenDB
 data migration, with a server-side copy and delete. RavenDB shares the bytes, so nothing is copied.

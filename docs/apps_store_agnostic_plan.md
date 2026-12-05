@@ -268,6 +268,18 @@ of the milestone.
   - `SparkJsonFixtures` seeds RavenDB's fixture files into any store, proved on all four.
   - Found on the way: PostgreSQL reads a `DateTimeOffset` back at offset 0 (relational D5).
   - Changed against the plan: the JSON proof is a framework class, not HR (D10), and the E2E part goes to M2b.
+- **2026-12-06: M7, Files' objects off RavenDB change only on a commit** (PRD D13). Found before porting Mercator: the
+  reconcile deleted every object of an existing entity that no attribute held, so an app's own objects (SeoTester's
+  PDF, Mercator's cell records) would have gone after the grace. M1's write also landed before the commit.
+  - **The reconcile:** `The_reconcile_keeps_an_entitys_own_objects_while_it_exists_and_removes_a_gone_entitys` was
+    red against the old rule: the existing car's `report.pdf` was deleted. Then green, with `ObjectStoreClaimTests`,
+    on RavenDB and PostgreSQL (11/11). The claim tests' stand-in orphans now have an upload's id shape.
+  - **The session:** `ISparkSession.AfterSaveChanges`, with `SparkAfterCommitActions` for the providers to hold.
+    The conformance case `An_after_save_action_runs_once_after_the_commit` passes on RavenDB, InMemory, PostgreSQL
+    and SQL Server (LocalDB).
+  - **`ISparkEntityFiles`:** a pending object, then a move after the commit, and a new `DeleteAsync`.
+    `An_entitys_object_changes_only_when_its_save_commits` was red against M1's write-at-once (the object was there
+    before the save). Then green, with the class, on RavenDB, InMemory and PostgreSQL (5/5 each).
 - **2026-12-06: M6 done.** SeoTester is on the neutral surface, and its `.editorconfig` of SPARK069 suppressions is
   deleted. The app and its tests compile clean; the tests run on CI (owner, 2026-11-27: SeoTester.Tests is left to CI).
   PRD §4 lists each change.

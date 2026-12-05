@@ -274,6 +274,18 @@ Ranked by how many apps each blocks. Each one is fixed in the framework, never w
   `sessions/{id}/…` names are renamed server-side, with no byte copy (§9, A4). Files gains what the apps need from it
   (M1): a write within a save, and a size in its listing.
 
+  **Off RavenDB, an app's object changes only when its save commits** (M7, found while porting Mercator). M1 wrote it
+  at once, before the commit, and Files' reconcile deleted every object of an existing entity that no attribute held,
+  after its grace. That would have deleted SeoTester's PDF and every Mercator cell's records an hour after writing
+  them, and a save that lost its concurrency check would still have replaced the bytes. So:
+  - `ISparkSession.AfterSaveChanges(action)` runs work once, after the session's next commit, on all four stores. A
+    failed save keeps it for the next save, and `Clear()` forgets it.
+  - `ISparkEntityFiles.StoreAsync` and `CopyAsync` write to a pending object of the entity, named as an attribute's
+    file is, and move it to its name after the commit. `DeleteAsync` deletes after the commit, on every store.
+  - The reconcile deletes a gone entity's objects, and an existing entity's attribute files that nothing holds
+    (32 lower-case hex digits, `SparkFileKeys.IsAttributeFileId`). It keeps an existing entity's objects that the
+    app named, and removes a pending object whose move never ran.
+
 ## 4. Per app: what changes
 
 - **SparkId:** `Program.cs`'s registration only; its tests move to the neutral harness (G7). The route test moved in

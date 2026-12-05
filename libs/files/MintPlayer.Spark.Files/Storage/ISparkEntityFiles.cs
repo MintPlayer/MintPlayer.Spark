@@ -16,12 +16,18 @@ namespace MintPlayer.Spark.Files.Storage;
 /// commit that fails leaves nothing. The content must then be seekable and stay open until the commit.
 /// </para>
 /// <para>
-/// <b>Any other store</b> writes the object at once, before the commit. A commit that fails leaves it under the entity's
-/// prefix, and the app's own sweep removes it: it lists the prefix and deletes what the entity no longer names.
+/// <b>Any other store</b> writes the bytes before the commit to a new object of the entity, and moves them to their
+/// name after it (<see cref="ISparkSession.AfterSaveChanges"/>, #756 M7). An existing object keeps its bytes until the
+/// commit, so a save that fails, or loses to another (<see cref="SparkStoreConcurrencyException"/>), changes nothing a
+/// reader sees. The pending object is named as an attribute's file is, so Files' reconcile removes it after its grace
+/// when the move never runs. The reconcile removes every object of an entity that is gone, after that grace, and keeps
+/// an existing entity's own objects: no attribute holds them. Name them as an attribute's file never is (not 32 hex
+/// digits).
 /// </para>
 /// <para>
-/// <b>Deleting:</b> call <see cref="IFileStore.DeleteAsync"/> after your commit, on every store. A delete that never runs
-/// leaves bytes for the sweep. A delete before the commit could leave a committed entity naming bytes that are gone.
+/// <b>Deleting:</b> <see cref="DeleteAsync"/> deletes after the commit, on every store. A delete before the commit could
+/// leave a committed entity naming bytes that are gone; a delete that never runs leaves bytes, which the reconcile removes
+/// once the entity is gone.
 /// </para>
 /// </remarks>
 public interface ISparkEntityFiles
@@ -36,4 +42,10 @@ public interface ISparkEntityFiles
     /// bytes.
     /// </summary>
     Task CopyAsync(ISparkSession session, string sourceEntityId, string sourceFileId, string entityId, string fileId, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// Deletes the object <paramref name="fileId"/> of <paramref name="entityId"/> after the next commit of
+    /// <paramref name="session"/>. An object that is gone already, or went with its deleted document, is no error.
+    /// </summary>
+    Task DeleteAsync(ISparkSession session, string entityId, string fileId, CancellationToken cancellationToken);
 }

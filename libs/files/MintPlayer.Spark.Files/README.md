@@ -99,10 +99,13 @@ await foreach (var item in fileStore.ListAsync(fileStore.EntityPrefix(buildId), 
 
 - **RavenDB** writes the attachment in the save's batch: it appears when the entity commits, and a failed commit leaves
   nothing. The stream must be seekable and stay open until the commit.
-- **Any other store** writes at once, before the commit. A failed commit leaves the object under the entity's prefix, so
-  sweep it: list the prefix and delete what the entity no longer names.
-- **Deleting:** call `IFileStore.DeleteAsync` after your commit. `CopyAsync` copies another entity's object within the
-  save; on RavenDB a copy shares the stored bytes.
-- A file id is ASCII letters, digits, `_`, `.` and `-`, at most 128, starting with a letter or digit.
+- **Any other store** writes the bytes to a pending object of the entity before the commit, and moves them to their name
+  after it (`ISparkSession.AfterSaveChanges`). A save that fails, or loses its concurrency check, leaves the object as
+  readers saw it, and the reconcile removes the pending bytes after its grace.
+- **Deleting:** `entityFiles.DeleteAsync(session, entityId, fileId, ct)` deletes after the commit, on every store.
+  `CopyAsync` copies another entity's object within the save; on RavenDB a copy shares the stored bytes.
+- **The reconcile** removes a gone entity's objects after its grace, and keeps an existing entity's own objects.
+- A file id is ASCII letters, digits, `_`, `.` and `-`, at most 128, starting with a letter or digit. Don't name one
+  as an attribute's file is named (32 lower-case hex digits): the reconcile would take it for a file nothing holds.
 
 The full guide is `docs/guide-file-attributes.md` in the repository; upload sessions are its section 11.

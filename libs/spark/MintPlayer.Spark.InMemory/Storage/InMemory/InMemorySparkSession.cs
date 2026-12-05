@@ -331,7 +331,17 @@ internal sealed class InMemorySparkSession : ISparkSession
         Delete(entity.GetType(), id);
     }
 
-    public Task SaveChangesAsync(CancellationToken cancellationToken = default)
+    public async Task SaveChangesAsync(CancellationToken cancellationToken = default)
+    {
+        await CommitAsync(cancellationToken);
+        await afterCommit.RunAsync(cancellationToken);
+    }
+
+    private readonly SparkAfterCommitActions afterCommit = new();
+
+    public void AfterSaveChanges(Func<CancellationToken, Task> action) => afterCommit.Add(action);
+
+    private Task CommitAsync(CancellationToken cancellationToken)
     {
         var writes = new List<InMemoryDatabase.Write>();
         var stored = new List<(Tracked Row, string Json)>();
@@ -576,6 +586,7 @@ internal sealed class InMemorySparkSession : ISparkSession
         deletesById.Clear();
         reservations.Clear();
         patches.Clear();
+        afterCommit.Clear();
     }
 
     public Task<List<T>> ToListAsync<T>(IQueryable<T> query, CancellationToken cancellationToken = default) => Task.FromResult(query.ToList());
