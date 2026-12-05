@@ -41,6 +41,27 @@ public class MercatorDraftingTests : MercatorBrowserTest
     }
 
     /// <summary>
+    /// Zoom Out once in the Navigate window (§5.50: twice the drawing units per pixel, about the canvas's centre), and where
+    /// a drawing point is then. Zoom extents leaves the lines 0.375 units (about 8 px) from the canvas's top and bottom
+    /// (<c>FIT_MARGIN</c> 1.05), too little room for a lasso round them: a lasso that started below the bottom line started
+    /// below the canvas, and drew nothing (PR #765's first CI run).
+    /// </summary>
+    private static async Task<Func<double, double, (double X, double Y)>> ZoomOutAsync(IPage page, Func<double, double, (double X, double Y)> screen)
+    {
+        var canvas = (await page.Locator("[data-viewer-canvas]").BoundingBoxAsync())!;
+        var (cx, cy) = (canvas.X + canvas.Width / 2.0, canvas.Y + canvas.Height / 2.0);
+        (double X, double Y) Zoomed(double x, double y)
+        {
+            var (sx, sy) = screen(x, y);
+            return (cx + (sx - cx) / 2, cy + (sy - cy) / 2);
+        }
+        await page.Locator("[data-tool-window='navigate'] [data-tool='zoomOut']").ClickAsync();
+        // The top line where it is drawn now: before the zoom, that spot lay between the middle line and the top one.
+        await WaitForPixelsAsync(page, Around(Zoomed, 152004, 168022), lit => lit > 0, "the view zoomed out");
+        return Zoomed;
+    }
+
+    /// <summary>
     /// The Style dialog of the shape at a screen point (owner, §5.54): the menu of a right click on it, then Style…. A right
     /// click on a shape not selected makes it the selection.
     /// </summary>
@@ -409,17 +430,18 @@ public class MercatorDraftingTests : MercatorBrowserTest
     [Fact]
     public async Task A_finger_draws_a_lasso_polygon_with_taps_closes_it_with_the_check_pans_between_taps_cancels_with_the_cross_and_adds()
     {
-        var (page, _, screen) = await OpenLineDrawingAsync("lasso-touch", device: "tablet");
+        var (page, _, opened) = await OpenLineDrawingAsync("lasso-touch", device: "tablet");
         var selected = page.Locator("[data-viewer-selected]");
         var outline = page.Locator("[data-viewer-select-lasso]");
         var check = page.Locator("[data-viewer-lasso-close]");
         var cross = page.Locator("[data-viewer-lasso-cancel]");
         await Pw.Expect(page.Locator("[data-viewer-canvas]")).ToHaveAttributeAsync("data-viewer-snaps", "ready", new() { Timeout = Timeout });
+        var screen = await ZoomOutAsync(page, opened);
         await page.Locator("[data-tool-window='navigate'] [data-tool='lasso']").ClickAsync();
 
         // Taps place vertices and never pick (D4): the first one lies on the middle line and selects nothing. The check
         // is disabled until three are down (D19), and the first vertex is a close target (D18).
-        (double X, double Y)[] everything = [(151990, 167990), (152060, 167990), (151990, 168080)];
+        (double X, double Y)[] everything = [(151998, 167998), (152012, 167998), (152012, 168027), (151998, 168027)];
         await TapPointsAsync(page, screen, (152005, 168012.5));
         await Pw.Expect(page.Locator("[data-viewer-lasso-first]")).ToHaveCountAsync(1);
         await Pw.Expect(check).ToBeDisabledAsync();
@@ -427,7 +449,7 @@ public class MercatorDraftingTests : MercatorBrowserTest
         await cross.ClickAsync();
         await Pw.Expect(outline).ToHaveCountAsync(0);
 
-        // Three taps and the check: the triangle holds all three lines, a window, because the second vertex lies right (D6).
+        // Four taps and the check: the polygon holds all three lines, a window, because the second vertex lies right (D6).
         await TapPointsAsync(page, screen, everything);
         await Pw.Expect(outline).Not.ToHaveClassAsync(new Regex("crossing"));
         await Pw.Expect(check).ToBeEnabledAsync();
@@ -476,10 +498,11 @@ public class MercatorDraftingTests : MercatorBrowserTest
     [Fact]
     public async Task A_lasso_selects_by_window_or_crossing_adds_with_shift_cancels_with_escape_and_a_click_picks()
     {
-        var (page, _, screen) = await OpenLineDrawingAsync("lasso");
+        var (page, _, opened) = await OpenLineDrawingAsync("lasso");
         var selected = page.Locator("[data-viewer-selected]");
         var outline = page.Locator("[data-viewer-select-lasso]");
         await Pw.Expect(page.Locator("[data-viewer-canvas]")).ToHaveAttributeAsync("data-viewer-snaps", "ready", new() { Timeout = Timeout });
+        var screen = await ZoomOutAsync(page, opened);
         // Lasso is armed in the Navigate window (M1).
         await page.Locator("[data-tool-window='navigate'] [data-tool='lasso']").ClickAsync();
 
@@ -531,14 +554,15 @@ public class MercatorDraftingTests : MercatorBrowserTest
     [Fact]
     public async Task Erase_with_nothing_selected_takes_a_lasso_at_its_prompt_and_Enter_erases_what_it_held()
     {
-        var (page, _, screen) = await OpenLineDrawingAsync("lasso-erase");
+        var (page, _, opened) = await OpenLineDrawingAsync("lasso-erase");
         var key = (await page.Locator("[data-drawing]").GetAttributeAsync("data-drawing"))!;
         var save = page.Locator("[data-viewer-save]");
         var selected = page.Locator("[data-viewer-selected]");
-        var top = Around(screen, 152004, 168022);
-        var bottom = Around(screen, 152009, 168004.5);
         var entities = EntitiesOf(await IndexAsync(page, key));
         await Pw.Expect(page.Locator("[data-viewer-canvas]")).ToHaveAttributeAsync("data-viewer-snaps", "ready", new() { Timeout = Timeout });
+        var screen = await ZoomOutAsync(page, opened);
+        var top = Around(screen, 152004, 168022);
+        var bottom = Around(screen, 152009, 168004.5);
         await page.Locator("[data-tool-window='navigate'] [data-tool='lasso']").ClickAsync();
 
         await CommandAsync(page, "E");
