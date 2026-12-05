@@ -10,7 +10,8 @@ Status (2026-12-05): **every spike is done, and so is M1, the framework. The gap
 in `libs/` (§9). SPARK069 holds every app, with a suppression per file not yet ported. A10 designed the Replication
 demo (`apps/Readings`). A9 found nothing left for `LegacyBranchCompatibility` to convert. A4 decided O5 (D13), and A5
 decided O8 (D7), with the wait for a new view built. The porting guide is "Porting a RavenDB app" in
-`guide-relational-stores.md`. M2 ported the small demos (SparkId, DemoApp, QnA, §4).** Next is M2b (plan §1). Grilling round 1 (owner, 2026-12-05, plan §3) decided O1
+`guide-relational-stores.md`. M2 ported the small demos (SparkId, DemoApp, QnA, §4). M2b added `apps/Readings`, which
+replicates SqlDemo's authors on PostgreSQL (§4, D11).** Next is M3, HR and Fleet (plan §1). Grilling round 1 (owner, 2026-12-05, plan §3) decided O1
 and O4 and refined D8. Replication moved to its own issue, [#766](https://github.com/MintPlayer/MintPlayer.Spark/issues/766),
 which is merged (PR #768). Round 2, after #766, decided O2 (one pull request), O3 (D10, D11), O6 (D12) and O7 (D6).
 Spike A4 decided O5 (D13) and spike A5 decided O8 (D7). The findings come from four
@@ -58,6 +59,7 @@ migrator (relational PRD §11, D23 rule 11).
 | **SparkId** | demo | `UseRavenDb` | none: already on `ISparkSession`/`ISparkStore` | none | 2 of 2 | **S** |
 | **DemoApp** | demo | `UseInMemory` | none | none | the route snapshot, on `RavenSparkTestDriver` | **S** |
 | **SqlDemo** | demo | `UsePostgreSql` | none | views only | neutral | done: the reference |
+| **Readings** (new in M2b, D11) | demo | `UsePostgreSql` | none | none | E2E only, beside SqlDemo | done: Replication's reference |
 | **Template** (`libs/templates/…/SparkApp`) | shipped | RavenDB or InMemory | `Person` has a string id; the `SparkIndex` item template emits `SparkIndexCreationTask` | — | the tests project exists only for RavenDB | **M** |
 
 Not in scope: `apps/Iconic` and `apps/ReferenceData` have no tracked files on master (Iconic is draft PR #699);
@@ -300,6 +302,16 @@ Ranked by how many apps each blocks. Each one is fixed in the framework, never w
   - `AddSparkFull`'s `Store` set explicitly;
   - Replication as for HR (#766); Files on a blob store off RavenDB;
   - tests.
+- **SqlDemo and Readings (D11):** **done in M2b.**
+  - SqlDemo owns the authors: `AddReplication` with `registry.UsePostgreSql(...)` from `ConnectionStrings:SparkModules`,
+    and the group `Module:Readings` in its `security.json` (`Replicate/Authors`, `ReadEdit/Author`, no `New`, no
+    `Delete`). No model change, so no migration.
+  - `apps/Readings` is new: `Reading` (owned) and `Replicated/Author` (the copy), its own PostgreSQL database
+    (`SparkReadings`), migrations, `App_Data`, and an Angular client copied from SqlDemo's without History.
+  - `ReplicationAcceptanceTests.A6_a_refused_delete_brings_the_copy_back_and_is_recorded` proves the refused delete on
+    every store pair. It passed at once, so the whole-row push needed no fix.
+  - The E2E: `ReadingsTestHost` boots beside SqlDemo's host in SqlDemo's collection, on one PostgreSQL registry the
+    fixture creates. `ReadingsReplicationTests` runs A10's four steps, one author each.
 - **Template:** D8.
 - **MintPlayer:**
   - five actions and recipients from `IAsyncDocumentSession` to `ISparkSession` (a straight swap);
@@ -672,7 +684,7 @@ They are in [`apps_store_agnostic_plan.md`](apps_store_agnostic_plan.md).
 - **Not built:** G8's three diagnostics planned in #536: `x.Id` in raw-session queries, `SparkView` mistakes, and
   `Split('/')` on `Id<T>.Value`. D6 considered them alongside, without promising them, and none blocks a port.
 
-### A10. The Replication demo on PostgreSQL (D11), 2026-12-05: designed; its E2E time is measured with M2b
+### A10. The Replication demo on PostgreSQL (D11), 2026-12-05: designed, and built in M2b
 
 - **The app: `apps/Readings`**, author readings: events where an author reads from their work. It owns its readings
   and keeps a copy of SqlDemo's authors. The copy is what D11 asked for: a small app that replicates from SqlDemo. An
@@ -716,6 +728,14 @@ They are in [`apps_store_agnostic_plan.md`](apps_store_agnostic_plan.md).
   - No new job, so the run stays at 20.
 - **Measured with M2b:** the plan's "measured E2E time" needs the app and its test to exist, so it is the time M2b's
   pull-request run reports for the shard. This entry gives the projection it is checked against.
+  - Locally (2026-12-05): SqlDemo's collection with the pair runs in 2.0 min, and `ReadingsReplicationTests` alone in
+    1.2 min, nearly all of it the two hosts' boot. Its four tests take 0.3–2 s each.
+  - The refused delete comes back with SqlDemo's warning within 0.9 s.
+- **Built as designed in M2b, with two corrections:**
+  - The modules call each other on their http URLs: Replication's client validates server certificates, and the
+    E2E hosts' are self-signed.
+  - The refusal's warning is read from the raw `po/load` body. `PersistentObject.Notifications` is output only, so
+    the typed client drops it.
 
 ### A9. CodeCoverage's `LegacyBranchCompatibility`, 2026-12-05: nothing left to convert; M8h deletes it
 

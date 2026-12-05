@@ -186,6 +186,7 @@ MintPlayer.Spark/
 │   ├── Fleet/                                    # Fleet management demo (auth, messaging, replication)
 │   ├── HR/                                       # HR demo (auth, messaging, replication)
 │   ├── QnA/                                      # Q&A demo (#460: moderation, soft delete, history, mail, account pages)
+│   ├── Readings/                                 # Replication on PostgreSQL: a copy of SqlDemo's authors
 │   ├── SparkId/                                  # The demo identity provider (HR, Fleet and QnA sign in here)
 │   └── SqlDemo/                                  # Spark on PostgreSQL: EF migrations and a SQL view
 └── docs/                                         # Documentation (guides, prd/, code-coverage/, codecov/)
@@ -285,7 +286,7 @@ MintPlayer.Spark/
 
 - [.NET 11.0 SDK](https://dotnet.microsoft.com/download)
 - [Node.js 20+](https://nodejs.org/)
-- [RavenDB 6.2+](https://ravendb.net/) (local instance or Docker) for the demos; `apps/SqlDemo` needs PostgreSQL instead
+- [RavenDB 6.2+](https://ravendb.net/) (local instance or Docker) for the demos; `apps/SqlDemo` and `apps/Readings` need PostgreSQL instead
 - IDE: Visual Studio 2025 / VS Code / JetBrains Rider
 
 ### Building the Project

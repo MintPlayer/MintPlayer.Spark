@@ -1,0 +1,103 @@
+{
+  "$schema": "https://schemas.spark.mintplayer.com/v16/translations.schema.json",
+  "app": {
+    "selectMenuItem": {
+      "en": "Pick Readings or Authors in the sidebar to get started."
+    },
+    "welcomeSubtitle": {
+      "en": "A Spark application on PostgreSQL that keeps a copy of the SQL demo's authors: change an author's country here, and the SQL demo takes it."
+    },
+    "welcomeTitle": {
+      "en": "Welcome to the Spark Readings demo"
+    }
+  },
+  "model": {
+    "Author": {
+      "attributes": {
+        "Country": {
+          "description": {
+            "en": "The country the author is from. Copied from the SQL demo, which takes a change made here."
+          },
+          "label": {
+            "en": "Country"
+          }
+        },
+        "Name": {
+          "description": {
+            "en": "The author's name as printed on the cover, e.g. Ursula K. Le Guin. Copied from the SQL demo."
+          },
+          "label": {
+            "en": "Name"
+          }
+        }
+      },
+      "label": {
+        "en": "Author"
+      }
+    },
+    "Reading": {
+      "attributes": {
+        "Author": {
+          "description": {
+            "en": "The author who reads: one of the authors copied from the SQL demo."
+          },
+          "label": {
+            "en": "Author"
+          }
+        },
+        "Date": {
+          "description": {
+            "en": "The day of the reading."
+          },
+          "label": {
+            "en": "Date"
+          }
+        },
+        "Title": {
+          "description": {
+            "en": "What is read, e.g. The Left Hand of Darkness, chapter 1."
+          },
+          "label": {
+            "en": "Title"
+          }
+        },
+        "Venue": {
+          "description": {
+            "en": "Where the reading takes place, e.g. the city library."
+          },
+          "label": {
+            "en": "Venue"
+          }
+        }
+      },
+      "label": {
+        "en": "Reading"
+      }
+    }
+  },
+  "programUnits": {
+    "authors": {
+      "en": "Authors"
+    },
+    "groups": {
+      "programme": {
+        "en": "Programme"
+      }
+    },
+    "readings": {
+      "en": "Readings"
+    }
+  },
+  "queries": {
+    "GetAuthors": {
+      "label": {
+        "en": "Authors"
+      }
+    },
+    "GetReadings": {
+      "label": {
+        "en": "Readings"
+      }
+    }
+  }
+}

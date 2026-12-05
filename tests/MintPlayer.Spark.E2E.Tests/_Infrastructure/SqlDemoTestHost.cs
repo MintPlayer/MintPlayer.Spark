@@ -23,6 +23,12 @@ public sealed class SqlDemoTestHost : SparkAppTestHost
 
     public SqlDemoTestHost() : base(SqlDemo) { }
 
+    /// <summary>
+    /// The replication registry SqlDemo shares with Readings, its consumer (#756 M2b); set before
+    /// <see cref="SparkAppTestHost.InitializeAsync"/>.
+    /// </summary>
+    public string? ModulesConnectionString { get; set; }
+
     /// <summary>The <c>ObjectTypeId</c>s and query ids in <c>apps/SqlDemo/SqlDemo/App_Data/Model</c>.</summary>
     public static readonly Guid AuthorTypeId = Guid.Parse("7f2cb8e2-e488-4343-975d-ba64859d4ae1");
     public static readonly Guid BookTypeId = Guid.Parse("2cea3221-e367-48c1-973f-b5a946c13d9b");
@@ -33,6 +39,7 @@ public sealed class SqlDemoTestHost : SparkAppTestHost
     {
         // Outside Development an account mail is refused without it (#460 M5): registration sends a confirmation.
         settings["Spark"]!["Auth"] = new JsonObject { ["PublicBaseUrl"] = context.HttpsUrl };
+        SqlDemoModules.Configure(settings, context, "SqlDemo", ModulesConnectionString);
         return Task.CompletedTask;
     }
 }

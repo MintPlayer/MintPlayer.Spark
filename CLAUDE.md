@@ -43,6 +43,9 @@ changes to it as production changes. Its plan, decisions and log are in `docs/me
   `ConnectionStrings:Spark`). Its schema is in `Migrations/PostgreSql`, written by `--spark-synchronize-model`, and its
   book list is a SQL view (`Views/Books_WithAuthor.cs`). Its E2E host (`SqlDemoTestHost`) needs a PostgreSQL server:
   `SPARK_TEST_POSTGRESQL`, or else the embedded instance the test package starts.
+- **`apps/Readings`** is the replication demo (#756 D11), on PostgreSQL too (https 5019): it keeps a copy of SqlDemo's
+  authors, and the replication registry is a PostgreSQL database (`ConnectionStrings:SparkModules`). Its E2E host
+  (`ReadingsTestHost`) starts beside SqlDemo's in SqlDemo's collection.
 
 Two consequences worth knowing before editing it:
 
@@ -55,7 +58,7 @@ Two consequences worth knowing before editing it:
 
 ## Running the apps: never start the Angular dev server yourself
 
-Every app (`apps/CodeCoverage`, `apps/DemoApp`, `apps/Fleet`, `apps/HR`, `apps/QnA`, `apps/SparkId`, `apps/SqlDemo`) hosts its SPA through
+Every app (`apps/CodeCoverage`, `apps/DemoApp`, `apps/Fleet`, `apps/HR`, `apps/QnA`, `apps/SparkId`, `apps/SqlDemo`, `apps/Readings`) hosts its SPA through
 **`UseAngularCliServer`** — the ASP.NET Core host spawns `npm start` itself and proxies it. So:
 
 - **`dotnet run` is the whole command.** Do not run `ng serve` / `npm start` alongside it; a second

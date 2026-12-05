@@ -1,7 +1,7 @@
 {
   "name": "MintPlayer.Spark.E2E.Tests",
   "$schema": "../../node_modules/nx/schemas/project-schema.json",
-  "implicitDependencies": ["Fleet", "QnA", "HR", "SparkId", "MintPlayer", "SqlDemo", "Mercator"],
+  "implicitDependencies": ["Fleet", "QnA", "HR", "SparkId", "MintPlayer", "SqlDemo", "Readings", "Mercator"],
   "targets": {
     "test": {
       "inputs": [
@@ -16,6 +16,7 @@
             "@spark-demo/sparkid-demo",
             "@spark-apps/mint-player",
             "@spark-demo/sql-demo",
+            "@spark-demo/readings",
             "@spark-apps/mercator",
             "@mintplayer/mercator-cad",
             "@mintplayer/mercator-core",

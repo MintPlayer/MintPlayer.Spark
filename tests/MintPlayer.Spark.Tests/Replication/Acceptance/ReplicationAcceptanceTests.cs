@@ -198,6 +198,34 @@ public abstract class ReplicationAcceptanceTests : IAsyncLifetime
         await HoldsAsync("the reverted copy", TimeSpan.FromSeconds(2), () => Email(pair.CopyAsync(id)), v => v == OldEmail);
     }
 
+    /// <remarks>
+    /// #756 M2b (A10): a delete the owner refuses comes back through the owner's push of the whole row, which A5's
+    /// refused edit does not reach. The Readings demo relies on it: SqlDemo grants Readings no <c>Delete</c>.
+    /// </remarks>
+    [Fact]
+    public async Task A6_a_refused_delete_brings_the_copy_back_and_is_recorded()
+    {
+        await using var pair = await StartAsync(services => services.AddSparkInterceptor<RefuseDeletes>());
+        var id = await SeedAsync(pair);
+
+        // Held back long enough to see the delete land on the consumer before the owner answers it.
+        pair.WriteBackDelay = TimeSpan.FromSeconds(2);
+        await pair.ConsumerDeleteAsync(id);
+        (await pair.CopyAsync(id)).Should().BeNull("the consumer deleted its copy");
+
+        await EventuallyAsync("the copy to come back with the owner's row", () => Email(pair.CopyAsync(id)), OldEmail, TimeSpan.FromSeconds(20));
+        (await OwnerAsync(pair, id)).Email.Should().Be(OldEmail, "the owner refused the delete");
+
+        var refusal = await AsyncWait.ForAsync(
+            () => pair.Consumer.GetService<WriteBackRefusals>().GetAsync("Contacts", id),
+            _ => true,
+            "the refusal to be recorded on the consumer");
+        refusal.Owner.Should().Be(ReplicationPair.OwnerModule);
+        refusal.Reason.Should().Contain("not deleted");
+
+        await HoldsAsync("the restored copy", TimeSpan.FromSeconds(2), () => Email(pair.CopyAsync(id)), v => v == OldEmail);
+    }
+
     // ---- Helpers ----
 
     private protected static async Task<string?> Email<T>(Task<T?> row) where T : class
@@ -242,6 +270,15 @@ public abstract class ReplicationAcceptanceTests : IAsyncLifetime
             => entity.Email?.Contains("refused", StringComparison.Ordinal) == true
                 ? throw new SparkValidationException("Addresses marked refused are not accepted.", nameof(entity.Email))
                 : ValueTask.CompletedTask;
+    }
+
+    /// <summary>The owner's rule: a contact is never deleted, by its own users or a write-back.</summary>
+    private sealed class RefuseDeletes : IBeforeDelete<Owner.Contact>
+    {
+        public bool HandlesSync => true;
+
+        public ValueTask OnBeforeDeleteAsync(Owner.Contact entity, DeleteContext context)
+            => throw new SparkValidationException("Contacts are not deleted.");
     }
 }
 

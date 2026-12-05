@@ -3,7 +3,8 @@
   "_comment": [
     "Everyone reads the catalogue; Administrators maintain it and read a book's history.",
     "Every anonymous grant is mirrored on authenticated: anonymous is not a floor.",
-    "The rights are the same as they would be on RavenDB: security.json knows no store (#536)."
+    "The rights are the same as they would be on RavenDB: security.json knows no store (#536).",
+    "Module:Readings is apps/Readings (#756 D11): it copies the authors and may change one, but creates and deletes none, so its delete of a copy is refused and the copy comes back."
   ],
   "wellKnown": {
     "anonymous": "00000000-0000-0000-0000-000000000000",
@@ -12,12 +13,15 @@
   "groups": {
     "00000000-0000-0000-0000-000000000000": "Anonymous visitors",
     "5a1d0000-0000-4000-8000-00000000000f": "Signed-in users",
-    "5a1d0000-0000-4000-8000-000000000001": "Administrators"
+    "5a1d0000-0000-4000-8000-000000000001": "Administrators",
+    "5a1d0000-0000-4000-8000-000000000002": "Module:Readings"
   },
   "rights": [
     { "key": "5a1dffff-0000-4000-8000-000000000001", "resource": "QueryRead/Author",                "groupId": "00000000-0000-0000-0000-000000000000", "isDenied": false },
     { "key": "5a1dffff-0000-4000-8000-000000000021", "resource": "QueryReadEditNewDelete/Author",   "groupId": "5a1d0000-0000-4000-8000-000000000001", "isDenied": false },
+    { "key": "5a1dffff-0000-4000-8000-000000000032", "resource": "ReadEdit/Author",                 "groupId": "5a1d0000-0000-4000-8000-000000000002", "isDenied": false },
     { "key": "5a1dffff-0000-4000-8000-000000000011", "resource": "QueryRead/Author",                "groupId": "5a1d0000-0000-4000-8000-00000000000f", "isDenied": false },
+    { "key": "5a1dffff-0000-4000-8000-000000000031", "resource": "Replicate/Authors",               "groupId": "5a1d0000-0000-4000-8000-000000000002", "isDenied": false },
     { "key": "5a1dffff-0000-4000-8000-000000000002", "resource": "QueryRead/Book",                  "groupId": "00000000-0000-0000-0000-000000000000", "isDenied": false },
     { "key": "5a1dffff-0000-4000-8000-000000000023", "resource": "History/Book",                    "groupId": "5a1d0000-0000-4000-8000-000000000001", "isDenied": false },
     { "key": "5a1dffff-0000-4000-8000-000000000022", "resource": "QueryReadEditNewDelete/Book",     "groupId": "5a1d0000-0000-4000-8000-000000000001", "isDenied": false },

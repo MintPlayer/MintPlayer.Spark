@@ -5,8 +5,8 @@ findings, design and open questions are in [`apps_store_agnostic_PRD.md`](apps_s
 
 ## 1. Status (2026-12-05)
 
-**Every spike done (A1–A5, A7–A10), M1 done (the framework) and M2 done (SparkId, DemoApp, QnA); the other apps not
-yet ported.** The PRD records the inventory of every app (§2.1), the
+**Every spike done (A1–A5, A7–A10), M1 done (the framework), M2 done (SparkId, DemoApp, QnA) and M2b done
+(`apps/Readings`, Replication on PostgreSQL); the other apps not yet ported.** The PRD records the inventory of every app (§2.1), the
 neutral replacement for each RavenDB construct (§2.2), eleven framework gaps (§2.3) and the spike results (§9).
 
 - **Decided in grilling round 1 (§3):** O1 (portability; production documents unchanged where possible) and O4
@@ -39,8 +39,12 @@ neutral replacement for each RavenDB construct (§2.2), eleven framework gaps (�
   - `f09e2c4b5`: M1, `Length` in Files' listing.
   - `5760ecc7f`: M1, `ISparkEntityFiles`.
   - `4d0a64970`: the porting guide, which closes M1.
-  - The M2 commit (SparkId, DemoApp, QnA), right after it.
-- **Next:** M2b (§4), the Replication demo `apps/Readings`. Then M3–M9.
+  - `f41d440cb`: M2 (SparkId, DemoApp, QnA).
+  - The M2b commit (`apps/Readings`, SqlDemo as the owner, the refused-delete acceptance test), right after it.
+- **Next:** M3 (§4), HR and Fleet. Then M4–M9.
+- **Running the Readings E2E locally:** set `SPARK_TEST_POSTGRESQL` as below, then run
+  `dotnet test tests/MintPlayer.Spark.E2E.Tests --filter "FullyQualifiedName~SqlDemo"`. Both hosts boot in about a
+  minute; `ReadingsReplicationTests` alone runs in 1.2 min.
 - **Recording a spike:** an entry in PRD §9 with its evidence, the row's status in §2, and a line in §5.
 - **Running the conformance suites locally, one class at a time** (CI runs the sweep):
   - `SparkStoreConformanceTests` runs on RavenDB and InMemory in `MintPlayer.Spark.Tests`. Set `RAVENDB_LICENSE` to
@@ -159,6 +163,8 @@ of the milestone.
     the copy.
 
   Its pull-request run measures the shard's time against A10's projection.
+
+  **Done** (§5, 2026-12-05). The pull-request run's shard time is read after the run, not committed into it.
 - **M3. HR and Fleet** (PRD §4). Their code is ported, but their test runs stay on RavenDB (D10):
   - `HRContext` onto `People_Overview_View`, which closes the issue's own example;
   - `Professions_Lookup` becomes a view;
@@ -254,6 +260,32 @@ of the milestone.
   - `SparkJsonFixtures` seeds RavenDB's fixture files into any store, proved on all four.
   - Found on the way: PostgreSQL reads a `DateTimeOffset` back at offset 0 (relational D5).
   - Changed against the plan: the JSON proof is a framework class, not HR (D10), and the E2E part goes to M2b.
+- **2026-12-05: M2b done.** `apps/Readings` replicates SqlDemo's authors, both on PostgreSQL, through a PostgreSQL
+  registry (PRD §4, D11).
+  - **The refused delete first:** `ReplicationAcceptanceTests.A6_a_refused_delete_brings_the_copy_back_and_is_recorded`
+    (an owner hook refuses the delete) passed at once on every store pair. The whole-row push already restores a
+    refused delete, so no library change.
+  - **SqlDemo as the owner:** `AddReplication`, `Module:Readings` (`Replicate/Authors`, `ReadEdit/Author`). Synchronize
+    reported no model change and no migration. Security synchronize and verify pass.
+  - **The app:** model, migrations, `App_Data` and ClientApp written by the synchronizer and copied from SqlDemo. Every
+    synchronize and verify command passes, the build has no SPARK warning, and `nx run @spark-demo/readings:build`
+    passes.
+  - **The E2E:** `ReadingsTestHost` boots beside SqlDemo's host in SqlDemo's collection. `ReadingsReplicationTests`
+    runs A10's four steps, an author each, and all four pass locally.
+    - The modules call each other on their http URLs, because Replication's client validates server certificates and
+      the hosts' certificates are self-signed. Certificate mode is Development, as in `CrossModuleE2EFixture`.
+    - Changed against the plan: a page notification is output only (`PersistentObject.Notifications` has no setter),
+      so the typed client drops it. The first run failed on that, after SqlDemo had refused the delete and pushed the
+      row back. The test now reads the raw `po/load` body, as `DisableActionsTests` does.
+  - **Measured locally:** the refused delete's round trip is 0.9 s. The class runs in 1.2 min alone, almost all of it
+    the two hosts' boot. SqlDemo's collection with the pair runs in 2.0 min. A10 projected 40–80 s more on the shard.
+    The CI shard time is read from the pull request's run.
+  - Wired into `package.json` workspaces, the E2E `project.json` (implicit dependency and ClientApp input),
+    `tools/test-local.mjs`, `tools/verify-coverage-paths.mjs` (the `readings` host report), `MintPlayer.Spark.slnx`
+    and the "SqlDemo + Readings" launch profile.
+  - **CI's model and security verify steps now cover SqlDemo and Readings** (`pull-request.yml`). SqlDemo was never
+    in them. Both verify with no database reachable (run locally with no launch profile and dead ports), as the
+    RavenDB apps do.
 - **2026-12-05: M2 done.**
   - QnA's five files are on `ISparkSession`/`ISparkStore`, and its `.editorconfig` of suppressions is deleted.
   - QnA's catch of `RavenTimeoutException` was the one RavenDB-only behaviour. A test with indexing stopped showed

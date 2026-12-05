@@ -57,6 +57,13 @@ column of its `SparkUsers` row.
 | Messaging, MailManager | subscriptions | a message table, picked up through the change feed (D39) |
 | History | RavenDB revisions | revision rows (S8) |
 
+## The owner of Readings' authors
+
+`apps/Readings` keeps a copy of the authors (#756 D11): SqlDemo is the owner, and `AddReplication` in `Program.cs` feeds
+the copy over HTTP. The group `Module:Readings` in `App_Data/security.json` says what Readings may do: copy the authors
+and change one, but not create or delete one. The registry the two apps share is the PostgreSQL database `SparkModules`
+(`ConnectionStrings:SparkModules`). See [Readings' README](../Readings/README.md) for running the pair.
+
 ## Changing the model
 
 Edit an entity or a view, then run

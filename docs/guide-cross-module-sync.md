@@ -54,7 +54,9 @@ builder.Services.AddSpark(spark =>
 - `AddReplication` binds `Spark:Replication`; the callback sets what configuration can't express.
 - **The registry is any store**: `registry.UseRavenDb(…)`, `registry.UseSqlServer(…)` or `registry.UsePostgreSql(…)`. Only its
   compare-and-swap values are used, so a SQL registry needs Spark's framework tables and nothing else. Every module points
-  at the same one; a module's own store can be of another type.
+  at the same one; a module's own store can be of another type. `apps/SqlDemo` and `apps/Readings` are a pair on PostgreSQL
+  with the registry on PostgreSQL too:
+  `registry.UsePostgreSql(pg => pg.ConnectionString = builder.Configuration.GetConnectionString("SparkModules"))`.
 - `UseInMemoryRegistry()` shares a registry between the modules of one process: for tests only.
 - `AssembliesToScan` is where the module's `[Replicated]` copies are. Without it, the entry assembly is scanned.
 

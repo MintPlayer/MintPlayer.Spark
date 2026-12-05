@@ -21,6 +21,7 @@
     "apps/SeoTester/SeoTester/ClientApp",
     "apps/MintPlayer/MintPlayer/ClientApp",
     "apps/SqlDemo/SqlDemo/ClientApp",
+    "apps/Readings/Readings/ClientApp",
     "apps/Mercator/Mercator/ClientApp",
     "libs/mercator/core",
     "libs/mercator/render",

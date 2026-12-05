@@ -55,6 +55,10 @@
     <Project Path="apps/QnA/QnA.Tests/QnA.Tests.csproj" />
     <Project Path="apps/QnA/QnA/QnA.csproj" />
   </Folder>
+  <Folder Name="/apps/Readings/">
+    <Project Path="apps/Readings/Readings.Library/Readings.Library.csproj" />
+    <Project Path="apps/Readings/Readings/Readings.csproj" />
+  </Folder>
   <Folder Name="/apps/SeoTester/">
     <Project Path="apps/SeoTester/SeoTester.Fetcher/SeoTester.Fetcher.csproj" />
     <Project Path="apps/SeoTester/SeoTester.Fetching/SeoTester.Fetching.csproj" />

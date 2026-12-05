@@ -19,6 +19,8 @@ Anonymous visitors | grant | QueryRead/Book | 5a1dffff-0000-4000-8000-0000000000
 Administrators | grant | History/Book | 5a1dffff-0000-4000-8000-000000000023 | app
 Administrators | grant | QueryReadEditNewDelete/Author | 5a1dffff-0000-4000-8000-000000000021 | app
 Administrators | grant | QueryReadEditNewDelete/Book | 5a1dffff-0000-4000-8000-000000000022 | app
+Module:Readings | grant | ReadEdit/Author | 5a1dffff-0000-4000-8000-000000000032 | app
+Module:Readings | grant | Replicate/Authors | 5a1dffff-0000-4000-8000-000000000031 | app
 Signed-in users | grant | QueryRead/Author | 5a1dffff-0000-4000-8000-000000000011 | app
 Signed-in users | grant | QueryRead/Book | 5a1dffff-0000-4000-8000-000000000012 | app
 Signed-in users (@authenticated) | grant | AddPasskey/Passkeys | authorization:passkeys-add | authorization
