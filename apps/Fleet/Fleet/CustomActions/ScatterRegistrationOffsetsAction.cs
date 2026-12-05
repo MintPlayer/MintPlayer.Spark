@@ -3,8 +3,8 @@ using MintPlayer.SourceGenerators.Attributes;
 using MintPlayer.Spark.Abstractions;
 using MintPlayer.Spark.Abstractions.Actions;
 using MintPlayer.Spark.Abstractions.ClientOperations;
+using MintPlayer.Spark.Abstractions.Storage;
 using MintPlayer.Spark.Actions;
-using Raven.Client.Documents.Session;
 
 namespace Fleet.CustomActions;
 
@@ -34,7 +34,8 @@ namespace Fleet.CustomActions;
 public partial class ScatterRegistrationOffsetsAction : SparkCustomAction
 {
     [Inject] private readonly IDatabaseAccess dbAccess;
-    [Inject] private readonly IAsyncDocumentSession session;
+    [Inject] private readonly ISparkSession session;
+    [Inject] private readonly ISparkStore store;
     [Inject] private readonly IManager manager;
 
     /// <summary>
@@ -79,10 +80,12 @@ public partial class ScatterRegistrationOffsetsAction : SparkCustomAction
         // SaveChangesAsync per document, which is a round trip per car.
         //
         // Waiting for indexes matters here: refreshOnCompleted re-runs the query the moment this
-        // returns, and Cars_Overview is eventually consistent -- without the wait the grid can
-        // redraw the pre-click values and the button looks like it did nothing.
-        session.Advanced.WaitForIndexesAfterSaveChanges(TimeSpan.FromSeconds(15));
+        // returns, and Cars_Overview is eventually consistent on RavenDB -- without the wait the grid can
+        // redraw the pre-click values and the button looks like it did nothing. A store whose reads are
+        // always current returns at once.
         await session.SaveChangesAsync(cancellationToken);
+        await store.WaitForConsistencyAsync(
+            session, [store.GetCollectionName(typeof(Car))], TimeSpan.FromSeconds(15), onUnfinished: null, cancellationToken);
 
         var distinct = cars.Select(c => c.RegisteredAt.Offset).Distinct().Count();
         manager.Client.Notify(

@@ -288,20 +288,31 @@ Ranked by how many apps each blocks. Each one is fixed in the framework, never w
   - `AnyAsync` → G1;
   - five files onto `ISparkSession`/`ISparkStore`, and its `.editorconfig` of suppressions is deleted;
   - its route test on the neutral harness, `SparkDatabase=Any`, passing on RavenDB, InMemory and PostgreSQL.
-- **HR:**
+- **HR:** **done in M3.**
   - `HRContext` → `Query<VPerson, People_Overview_View>()` with no Raven using;
-  - `Professions_Lookup` → a view with a `Contains`-searchable label (G5);
-  - the JavaScript migration behind D3(b);
-  - string references → `Id<T>?`;
-  - Replication on #766's store-neutral sync;
-  - tests off `BulkInsert` and `WaitForIndexing`.
-- **Fleet:**
-  - `IRavenQueryable` → `IQueryable`;
-  - `.Include()` → `LoadAsync(ids, includePaths)`;
-  - `WaitForIndexesAfterSaveChanges` → `WaitForConsistencyAsync`;
-  - `AddSparkFull`'s `Store` set explicitly;
-  - Replication as for HR (#766); Files on a blob store off RavenDB;
-  - tests.
+  - `Professions_Lookup` → a `SparkView` of the same name. Its label is a plain string field, which the executor
+    searches with a wildcard on every store (G5). It claims Profession with `[DefaultIndex(typeof(Profession))]`. The
+    index generator now reads a view's named claim (`DefaultIndexClaims`), so the generated `Professions_Overview`
+    yields as it did to the native index. `Profession.json` is unchanged;
+  - the JavaScript backfill behind D3(b) (`IDocumentStore?`, skipped on another store). The demo seed
+    (`M_202606081200_BreadcrumbDemo`) moves onto `ISparkSession` with ids from `NewAsync`;
+  - string references → `Id<T>?` (`Person.Company`, `Person.Professions`, `Company.Sector`, `CarreerJob.ProfessionId`).
+    The documents keep plain strings, lower case from the next save on (typed ids D7);
+  - `PersonActions` and `CarreerJobActions` on `ISparkSession`; its suppressions file is deleted;
+  - Replication was already store-neutral (#766);
+  - its tests stay on RavenDB (D10), including their `BulkInsert` seeds: those are RavenDB's fast path for the 2,360
+    documents of the output-budget test, and D10 keeps the tests off other stores. Changed against this list, which
+    said "tests off `BulkInsert`". The assertions on references now expect the canonical lower-case id.
+- **Fleet:** **done in M3.**
+  - `IRavenQueryable` → `IQueryable`, on `Cars_Overview_View`;
+  - `.Include()`: Fleet calls none itself. `GetDefaultIncludes` is the framework's, which includes on every store;
+  - `WaitForIndexesAfterSaveChanges` → `SaveChangesAsync` then `store.WaitForConsistencyAsync`;
+  - `AddSparkFull`'s `Store` set explicitly (`spark.UseRavenDb()`);
+  - `Car.Manager` → `Id<Fleet.Replicated.Person>?`;
+  - the resource-server endpoint on `ISparkStore`;
+  - Replication was already store-neutral (#766). Files keep RavenDB attachments, the default on RavenDB: Fleet stays
+    there (D10), and on another store `AddFiles` must name a file store (Files says so at startup);
+  - its suppressions file is deleted; its tests stay on RavenDB (D10).
 - **SqlDemo and Readings (D11):** **done in M2b.**
   - SqlDemo owns the authors: `AddReplication` with `registry.UsePostgreSql(...)` from `ConnectionStrings:SparkModules`,
     and the group `Module:Readings` in its `security.json` (`Replicate/Authors`, `ReadEdit/Author`, no `New`, no

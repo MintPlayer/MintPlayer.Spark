@@ -96,6 +96,43 @@ public class GenerateIndexGeneratorTests
     }
 
     /// <summary>
+    /// #756: a hand-written view that names the entity it claims wins as an index does, so a native index ported to a
+    /// view keeps its place beside a <c>[GenerateIndex]</c> entity (HR's <c>Professions_Lookup</c>). The type must be
+    /// named: a view's collection is in its <c>Map</c> body, which metadata does not hold.
+    /// </summary>
+    [Fact]
+    public void A_view_that_names_its_type_suppresses_the_generated_marker()
+    {
+        var result = GeneratorHarness.Run(
+            GeneratorName,
+            [PlainCar, """
+                using System.Linq;
+                using System.Linq.Expressions;
+                using MintPlayer.Spark.Abstractions;
+                using MintPlayer.Spark.Abstractions.Views;
+                using TestApp.Entities;
+
+                namespace TestApp.Views;
+
+                public class VCarLookup { public string? Id { get; set; } public string Label { get; set; } = string.Empty; }
+
+                [DefaultIndex(typeof(Car))]
+                public sealed class Cars_Lookup : SparkView<VCarLookup>
+                {
+                    public override System.Linq.Expressions.Expression<System.Func<ISparkViewSource, IQueryable<VCarLookup>>> Map => s =>
+                        from car in s.Set<Car>()
+                        select new VCarLookup { Id = s.IdOf(car), Label = car.LicensePlate };
+                }
+                """],
+            referenceTypes: [typeof(GenerateIndexAttribute), typeof(Raven.Client.Documents.Indexes.AbstractIndexCreationTask), typeof(MintPlayer.Spark.Abstractions.Views.SparkView<>)],
+            rootNamespace: "TestApp", outputKind: Microsoft.CodeAnalysis.OutputKind.ConsoleApplication);
+
+        var generated = result.GeneratedSources.Single(s => s.HintName == "SparkGeneratedIndexes.g.cs").Source;
+        generated.Should().Contain("public partial class Cars_Overview");
+        generated.Should().NotContain("DefaultIndexAttribute", "the view claims Car");
+    }
+
+    /// <summary>
     /// A multi-map claims the types it lists: the listed entity's generated index yields, an unlisted one keeps its
     /// marker.
     /// </summary>

@@ -19,6 +19,9 @@ internal static class DefaultIndexClaims
 
     private const string AbstractJavaScriptIndexCreationTaskName = "AbstractJavaScriptIndexCreationTask";
 
+    private const string SparkViewName = "SparkView`1";
+    private const string SparkViewsNamespace = "MintPlayer.Spark.Abstractions.Views";
+
     /// <summary>The <c>[DefaultIndex]</c> attribute on <paramref name="type"/>, or <see langword="null"/>.</summary>
     internal static AttributeData? Marker(INamedTypeSymbol type)
         => type.GetAttributes().FirstOrDefault(a => a.AttributeClass?.ToDisplayString() == DefaultIndexAttributeFullName);
@@ -53,12 +56,21 @@ internal static class DefaultIndexClaims
 
     /// <summary>
     /// The entity types <paramref name="index"/> claims through <paramref name="marker"/>: the listed types of a
-    /// multi-map, the mapped <c>T</c> of a single-map (whatever it lists; SPARK051 reports a wrong argument), and
-    /// nothing for an abstract, JavaScript or opaque index.
+    /// multi-map, the mapped <c>T</c> of a single-map (whatever it lists; SPARK051 reports a wrong argument), the
+    /// listed type of a <c>SparkView</c>, and nothing for an abstract, JavaScript or opaque index.
     /// </summary>
+    /// <remarks>
+    /// A view claims the collection its <c>Map</c> reads (<c>SparkViewEntries.ResolveClaim</c>), and that type is in an
+    /// expression body, which a referenced assembly's metadata does not hold. So only a view that names its type,
+    /// <c>[DefaultIndex(typeof(T))]</c>, is seen here; the runtime refuses any other type. A bare marker on a view over a
+    /// <c>[GenerateIndex]</c> entity leaves the generated index marked too, and synchronize reports the two claims (#756).
+    /// </remarks>
     internal static List<INamedTypeSymbol> ClaimedTypes(INamedTypeSymbol index, AttributeData marker)
     {
         if (index.IsAbstract) return new List<INamedTypeSymbol>();
+
+        if (IsSparkView(index))
+            return ExplicitTypes(marker).Distinct<INamedTypeSymbol>(SymbolEqualityComparer.Default).ToList();
 
         switch (RavenIndexHierarchy.Classify(index, out var mapped))
         {
@@ -71,6 +83,19 @@ internal static class DefaultIndexClaims
             default:
                 return new List<INamedTypeSymbol>();
         }
+    }
+
+    /// <summary>Whether <paramref name="index"/> derives from <c>SparkView&lt;TRow&gt;</c>, the store-neutral view (#536 D32).</summary>
+    internal static bool IsSparkView(INamedTypeSymbol index)
+    {
+        for (var current = index.BaseType; current is not null; current = current.BaseType)
+        {
+            if (current.OriginalDefinition.MetadataName == SparkViewName
+                && current.ContainingNamespace?.ToDisplayString() == SparkViewsNamespace)
+                return true;
+        }
+
+        return false;
     }
 
     /// <summary>Whether <paramref name="index"/> is a RavenDB JavaScript index (<c>AbstractJavaScriptIndexCreationTask</c>).</summary>

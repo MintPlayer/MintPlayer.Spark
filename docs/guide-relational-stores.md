@@ -223,6 +223,17 @@ new index, so it builds from scratch. Startup waits for it before the app serves
 at a few thousand documents that is under a second. A map that RavenDB alone can express, such as a full-text field,
 an analyzer or .NET code like `Regex`, cannot be a view: compute that value in .NET and store it.
 
+- **A `[DefaultIndex]` view names its type** when the entity also has `[GenerateIndex]`: `[DefaultIndex(typeof(Profession))]`.
+  The generator reads a claim from the marker, and a view's collection is in its `Map` body, which it cannot read. A bare
+  marker leaves the generated index marked too, and synchronize reports two claims for the type.
+- **A `[GenerateIndex]` entity's queries name its view twin**: `session.Query<VCar, Cars_Overview_View>()` in place of
+  `Query<VCar, Cars_Overview>()`. On another store the twin is the view. On RavenDB the native index of the same name
+  shadows it, so the twin is never deployed, and the query reads the native index (`Cars/Overview`) with its search
+  companions and analyzers.
+- **A search needs no full-text field on a view.** The query executor searches a view's string fields with a wildcard
+  (`*word*`) on every store, so a concatenated label such as `Description + " (" + Regime + ")"` stays searchable by
+  either word. Drop `[Search]` and `FieldIndexing.Search` from the row.
+
 **Attachments become objects in Files' store.** Write them with `ISparkEntityFiles` in the save that stores the
 entity, read them from `IFileStore` at `EntityKey(entityId, fileId)`, list them at `EntityPrefix(entityId)` (each with
 its `Length`), and delete them after your commit ([Files](../libs/files/MintPlayer.Spark.Files/README.md)). On RavenDB
@@ -249,4 +260,7 @@ public async Task UpAsync(CancellationToken cancellationToken)
 - PostgreSQL reads a `DateTimeOffset` back at offset 0, the same instant (`timestamptz` keeps no offset). Compare
   instants, or keep the offset in a property of its own.
 - A `DateTime` reads back as UTC, a `decimal` keeps the column's scale, and a string must fit its column.
-- A `[Reference]` `string` becomes `Id<T>?` before a view can join on it ("Ids and references", above).
+- A `[Reference]` `string` becomes `Id<T>?` before a view can join on it ("Ids and references", above). On RavenDB the
+  document keeps a plain string, but in canonical form: lower case, from the next save on. A test that compares a stored
+  or returned reference with a mixed-case id compares the lower-case one, and a check that an id is *not* shown compares
+  without regard to case (`NotContainEquivalentOf`).

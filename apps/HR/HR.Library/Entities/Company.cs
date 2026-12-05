@@ -22,5 +22,5 @@ public partial class Company
 
     /// <summary>The profession that best describes the sector the company operates in.</summary>
     [Reference(typeof(Profession))]
-    public string? Sector { get; set; }
+    public Id<Profession>? Sector { get; set; }
 }

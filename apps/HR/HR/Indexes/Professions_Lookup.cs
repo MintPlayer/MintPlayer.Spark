@@ -1,7 +1,8 @@
+using System.ComponentModel;
+using System.Linq.Expressions;
 using HR.Entities;
-using MintPlayer.Spark;
 using MintPlayer.Spark.Abstractions;
-using Raven.Client.Documents.Indexes;
+using MintPlayer.Spark.Abstractions.Views;
 
 namespace HR.Indexes;
 
@@ -12,37 +13,37 @@ namespace HR.Indexes;
 /// conflict. The generated index stays deployed and queryable; it simply no longer shapes the model or serves lookups.
 /// </summary>
 /// <remarks>
+/// <para>
 /// A hand-written index earns its place by computing what the generator cannot: here the <see cref="VProfessionLookup.Label"/>
 /// that pairs a profession with its regime, so the list tells "Nurse (Employee)" from "Nurse (Freelance)" and search
-/// finds either word. On a single-map the type argument is optional (a bare <c>[DefaultIndex]</c> claims the mapped
-/// type); it is spelled out here because naming the type is the point of the demo. Naming another type is SPARK051.
+/// finds either word. Naming the type in <c>[DefaultIndex]</c> is the point of the demo; naming another type is SPARK051.
+/// </para>
+/// <para>
+/// A view (#756), so it runs on every store: a RavenDB static index there, a SQL view elsewhere. It keeps the name of the
+/// native index it replaces, and the deployment deletes that one (<c>Professions/Lookup</c>). Search matches a part of
+/// the label on every store: a view's string fields are searched by wildcard, which needs no full-text field.
+/// </para>
 /// </remarks>
 [DefaultIndex(typeof(Profession))]
-public partial class Professions_Lookup : SparkIndexCreationTask<Profession>
+[Description("Professions with their regime in one label")]
+public sealed class Professions_Lookup : SparkView<VProfessionLookup>
 {
-    public Professions_Lookup()
-    {
-        Map = professions => from profession in professions
-                             select new VProfessionLookup
-                             {
-                                 Id = profession.Id.Value,
-                                 Description = profession.Description,
-                                 Regime = profession.Regime,
-                                 Label = profession.Description + " (" + profession.Regime + ")",
-                                 LabelSearch = profession.Description + " (" + profession.Regime + ")",
-                             };
-
-        StoreAllFields(FieldStorage.Yes);
-    }
+    public override Expression<Func<ISparkViewSource, IQueryable<VProfessionLookup>>> Map => s =>
+        from profession in s.Set<Profession>()
+        select new VProfessionLookup
+        {
+            Id = s.IdOf(profession),
+            Description = profession.Description,
+            Regime = profession.Regime,
+            Label = profession.Description + " (" + profession.Regime + ")",
+        };
 }
 
-/// <summary>The view of <see cref="Professions_Lookup"/>, and so the shape of <c>Profession.json</c>'s list columns.</summary>
-[FromIndex(typeof(Professions_Lookup))]
-public partial class VProfessionLookup
+/// <summary>The row of <see cref="Professions_Lookup"/>, and so the shape of <c>Profession.json</c>'s list columns.</summary>
+public class VProfessionLookup
 {
     public string? Id { get; set; }
     public string Description { get; set; } = string.Empty;
     public string Regime { get; set; } = string.Empty;
-    [Search]
     public string Label { get; set; } = string.Empty;
 }

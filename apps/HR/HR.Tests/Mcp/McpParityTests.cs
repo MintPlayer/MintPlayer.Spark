@@ -266,12 +266,12 @@ public class McpParityTests : RavenSparkTestDriver
                     {
                         avery.Select(v => v.Key).Should().NotContain("Company", "a hidden reference is absent from rows (D19)");
                         avery.Select(v => v.Key).Should().NotContain("Email");
-                        mcp.Text.Should().NotContain("Companies/parity-north", "nor does the hidden reference's target id leak");
+                        mcp.Text.Should().NotContainEquivalentOf("Companies/parity-north", "nor does the hidden reference's target id leak, in any case");
                         mcp.Text.Should().NotContain("avery@example.test");
                     }
                     else
                     {
-                        avery["Company"]!["id"]!.GetValue<string>().Should().Be("Companies/parity-north", caller.Name);
+                        avery["Company"]!["id"]!.GetValue<string>().Should().Be("companies/parity-north", caller.Name);
                     }
                 }
             }
@@ -338,16 +338,16 @@ public class McpParityTests : RavenSparkTestDriver
                     var jobs = agentAttributes["Jobs"]!;
                     jobs["count"]!.GetValue<int>().Should().Be(2, $"{caller.Name}: the contracts are the agent's to read (CarreerJob is exposed)");
                     jobs["rows"]!.AsArray().Select(r => r!["ProfessionId"]!["id"]!.GetValue<string>())
-                        .Should().Equal(["Professions/parity-dev", "Professions/parity-consultant"], caller.Name);
+                        .Should().Equal(["professions/parity-dev", "professions/parity-consultant"], caller.Name); // canonical, lower case (typed ids D7)
                     if (caller.Name == "restricted")
                     {
                         agentAttributes.Select(a => a.Key).Should().NotContain("Company");
                         agentAttributes.Select(a => a.Key).Should().NotContain("Email");
-                        mcp.Text.Should().NotContain("Companies/parity-north");
+                        mcp.Text.Should().NotContainEquivalentOf("Companies/parity-north");
                     }
                     else
                     {
-                        agentAttributes["Company"]!["id"]!.GetValue<string>().Should().Be("Companies/parity-north", caller.Name);
+                        agentAttributes["Company"]!["id"]!.GetValue<string>().Should().Be("companies/parity-north", caller.Name);
                         agentAttributes["Email"]!.GetValue<string>().Should().Be("avery@example.test", caller.Name);
                     }
                 }
@@ -399,10 +399,11 @@ public class McpParityTests : RavenSparkTestDriver
         var averyStored = await LoadAsync("People/parity-1");
         var blakeStored = await LoadAsync("People/parity-2");
         averyStored!.FirstName.Should().Be("Avery-agent");
-        averyStored!.Company.Should().Be("Companies/parity-north", "the agent's save keeps the hidden reference");
+        // A typed reference reads back as its canonical id, lower case (typed ids D7).
+        averyStored!.Company?.ToString().Should().Be("companies/parity-north", "the agent's save keeps the hidden reference");
         averyStored!.Email.Should().Be("avery@example.test", "and the attribute the caller cannot read");
         blakeStored!.FirstName.Should().Be("Blake-web");
-        blakeStored!.Company.Should().Be("Companies/parity-south", "the web's save keeps it too, whatever was posted");
+        blakeStored!.Company?.ToString().Should().Be("companies/parity-south", "the web's save keeps it too, whatever was posted");
         blakeStored!.Email.Should().Be("blake@example.test");
 
         // Anonymous callers change nothing: no write tools for them (D17), and the web refuses.

@@ -185,7 +185,8 @@ public class ReferencePickerPagingTests : IAsyncLifetime
         var stored = await _fixture.Host.LoadAsync<StoredPerson>(personId);
         stored.Should().NotBeNull();
         stored!.Jobs.Should().HaveCount(1);
-        stored.Jobs[0].ProfessionId.Should().Be(professionId, "the picked profession is the one stored");
+        // A typed reference is stored as its canonical id, lower case (typed ids D7), whatever case the picker posted.
+        stored.Jobs[0].ProfessionId.Should().Be(professionId.ToLowerInvariant(), "the picked profession is the one stored");
 
         await ExpectDetailShowsAsync(page, personId, label, professionId);
         await OpenEditAsync(page, personId);
@@ -199,7 +200,7 @@ public class ReferencePickerPagingTests : IAsyncLifetime
         var body = page.Locator("body");
         await PollAsync(async () => (await body.InnerTextAsync()).Contains(label, StringComparison.Ordinal),
             async () => $"the detail page should show '{label}'; it shows:\n{await body.InnerTextAsync()}");
-        (await body.InnerTextAsync()).Should().NotContain(rawId, "a reference is shown by name, never by id");
+        (await body.InnerTextAsync()).Should().NotContainEquivalentOf(rawId, "a reference is shown by name, never by id, in any case");
     }
 
     /// <summary>Polls a condition; the deadline is a failure bound, not a measurement.</summary>

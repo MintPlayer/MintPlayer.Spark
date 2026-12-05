@@ -1,7 +1,9 @@
 using System.Collections.Concurrent;
+using System.Linq.Expressions;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 using MintPlayer.Spark.Abstractions;
+using MintPlayer.Spark.Abstractions.Views;
 using MintPlayer.Spark.Indexes;
 using MintPlayer.Spark.Services;
 using MintPlayer.Spark.Storage.Raven;
@@ -159,6 +161,63 @@ public class RavenSparkViewTests : IAsyncLifetime
         var definition = IndexCatalog.TaskFor(typeof(EmployeesWithCompany))!.CreateIndexDefinition();
         definition.Name.Should().Be(nameof(EmployeesWithCompany));
         definition.Maps.Should().ContainSingle().Which.Should().Contain("LoadDocument").And.NotContain("Id =");
+    }
+
+    /// <summary>
+    /// #756: <c>[GenerateIndex]</c> emits a native index and its view twin under one name, and on RavenDB the native
+    /// index shadows the twin, which is never deployed. A query through the twin reads the native index, deployed as
+    /// <c>Shadowed/Names</c>. It used to ask for an index named <c>Shadowed_Names</c>, which the server answers with 404,
+    /// so Fleet's <c>Recent_Cars</c> listed nothing.
+    /// </summary>
+    [Fact]
+    public async Task A_query_through_a_shadowed_view_reads_the_native_index_of_its_name()
+    {
+        var store = new RavenSparkStore(driver.DocumentStore);
+        using (var seed = store.OpenSession())
+        {
+            await seed.StoreAsync(new ViewEmployee { Id = Id<ViewEmployee>.FromTrusted("viewemployees/1"), FirstName = "Ada", LastName = "Lovelace" });
+            await seed.StoreAsync(new ViewEmployee { Id = Id<ViewEmployee>.FromTrusted("viewemployees/2"), FirstName = "Alan", LastName = "Turing" });
+            await seed.SaveChangesAsync();
+        }
+
+        await new Shadowed_Names().ExecuteAsync(driver.DocumentStore);
+        driver.WaitForIndexes();
+
+        using var session = store.OpenSession();
+        var rows = await session.ToListAsync(session.Query<VShadowedName, Shadowed_Names_View>().Where(r => r.FirstName == "Ada"));
+
+        rows.Should().ContainSingle().Which.FirstName.Should().Be("Ada");
+    }
+
+    public sealed class VShadowedName
+    {
+        public string? Id { get; set; }
+        public string FirstName { get; set; } = "";
+    }
+
+    /// <summary>The native half of the pair, as the generator emits it for a RavenDB app.</summary>
+    public sealed class Shadowed_Names : AbstractIndexCreationTask<ViewEmployee>
+    {
+        public Shadowed_Names()
+        {
+            Map = employees => from e in employees
+                               select new { e.FirstName };
+            StoreAllFields(FieldStorage.Yes);
+        }
+    }
+
+    /// <summary>The view twin: the index's name plus <c>_View</c>, with the index's name as its own.</summary>
+    public sealed class Shadowed_Names_View : SparkView<VShadowedName>
+    {
+        public override string Name => nameof(Shadowed_Names);
+
+        public override Expression<Func<ISparkViewSource, IQueryable<VShadowedName>>> Map => s =>
+            from e in s.Set<ViewEmployee>()
+            select new VShadowedName
+            {
+                Id = s.IdOf(e),
+                FirstName = e.FirstName,
+            };
     }
 
     [Fact]

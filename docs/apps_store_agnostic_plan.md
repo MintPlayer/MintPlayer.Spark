@@ -5,8 +5,9 @@ findings, design and open questions are in [`apps_store_agnostic_PRD.md`](apps_s
 
 ## 1. Status (2026-12-05)
 
-**Every spike done (A1–A5, A7–A10), M1 done (the framework), M2 done (SparkId, DemoApp, QnA) and M2b done
-(`apps/Readings`, Replication on PostgreSQL); the other apps not yet ported.** The PRD records the inventory of every app (§2.1), the
+**Every spike done (A1–A5, A7–A10), M1 done (the framework), M2 done (SparkId, DemoApp, QnA), M2b done
+(`apps/Readings`, Replication on PostgreSQL) and M3 done (HR, Fleet); the template and the production apps not yet
+ported.** The PRD records the inventory of every app (§2.1), the
 neutral replacement for each RavenDB construct (§2.2), eleven framework gaps (§2.3) and the spike results (§9).
 
 - **Decided in grilling round 1 (§3):** O1 (portability; production documents unchanged where possible) and O4
@@ -40,8 +41,9 @@ neutral replacement for each RavenDB construct (§2.2), eleven framework gaps (�
   - `5760ecc7f`: M1, `ISparkEntityFiles`.
   - `4d0a64970`: the porting guide, which closes M1.
   - `f41d440cb`: M2 (SparkId, DemoApp, QnA).
-  - The M2b commit (`apps/Readings`, SqlDemo as the owner, the refused-delete acceptance test), right after it.
-- **Next:** M3 (§4), HR and Fleet. Then M4–M9.
+  - `25e814681`: M2b (`apps/Readings`, SqlDemo as the owner, the refused-delete acceptance test).
+  - The M3 commit (HR, Fleet, the view-claim and twin-query fixes), right after it.
+- **Next:** M4 (§4), the template. Then M5–M9.
 - **Running the Readings E2E locally:** set `SPARK_TEST_POSTGRESQL` as below, then run
   `dotnet test tests/MintPlayer.Spark.E2E.Tests --filter "FullyQualifiedName~SqlDemo"`. Both hosts boot in about a
   minute; `ReadingsReplicationTests` alone runs in 1.2 min.
@@ -173,6 +175,8 @@ of the milestone.
   - Replication on #766's store-neutral sync (this part waits for #766);
   - Fleet's `IRavenQueryable`, `Include` and `Store` option;
   - the tests of both.
+
+  **Done** (§5, 2026-12-05).
 - **M4. The template** (PRD D8): a SQL Server choice (owner) and a PostgreSQL one, a neutral tests project for every store, and the
   `SparkIndex` item template emitting a `SparkView`. The template's own tests generate and build each store choice.
 - **M5. MintPlayer** (production, S–M):
@@ -260,6 +264,30 @@ of the milestone.
   - `SparkJsonFixtures` seeds RavenDB's fixture files into any store, proved on all four.
   - Found on the way: PostgreSQL reads a `DateTimeOffset` back at offset 0 (relational D5).
   - Changed against the plan: the JSON proof is a framework class, not HR (D10), and the E2E part goes to M2b.
+- **2026-12-05: M3 done.** HR and Fleet are on the neutral surface; their runs stay on RavenDB (D10). PRD §4 lists
+  each change.
+  - **Two `[DefaultIndex]` claims on Profession.** HR's synchronize stopped with exit 2: `Professions_Lookup`, now a
+    view, and the generated `Professions_Overview` both claimed Profession. The index generator read no claim from a
+    view, so the generated index kept its marker. `DefaultIndexClaims` now reads a view's named type,
+    `[DefaultIndex(typeof(Profession))]`. A view's bare marker still cannot be read: its type sits in an expression body,
+    which a referenced assembly's metadata does not hold. Red test first in `GenerateIndexGeneratorTests`, then green.
+  - **A query through a view twin found no index on RavenDB.** Fleet's `Recent_Cars`, now
+    `Query<VCar, Cars_Overview_View>()`, listed nothing in `QuerySelectionTests`. The twin is named `Cars_Overview` and
+    is never deployed, because the native index of that name shadows it. RavenDB knows that index as `Cars/Overview`
+    only: a query by `Cars_Overview` answered 404 against the local Fleet database, and the client throws
+    `IndexDoesNotExistException`. `RavenSparkSession` now opens the native index of the view's name from the view's
+    assembly, as `Query<VCar, Cars_Overview>()` did before. Red test first
+    (`RavenSparkViewTests.A_query_through_a_shadowed_view_reads_the_native_index_of_its_name`), then green with the other
+    view tests (25/25). HR's `VPeople` and its company's people take the same path.
+  - **Typed references are stored in lower case** (typed ids D7), so HR's MCP parity test and the reference picker's
+    E2E now expect the canonical id. RavenDB still loads either case.
+  - **HR's demo seed** takes ids from `NewAsync` rather than readable ones, which a store with typed ids does not keep.
+  - **Changed against the plan:** HR's and Fleet's tests keep their `BulkInsert` seeds. That is RavenDB's fast path for
+    the output-budget test's 2,360 documents, and D10 keeps these tests on RavenDB.
+  - **Run locally on RavenDB:** HR.Tests 7/7, Fleet.Tests 6/6, and the E2E classes over the ported code
+    (`QueryColumnOrderTests`, `ReferencePickerPagingTests`, `MetadataEndpointAuthTests`, `QuerySelectionTests`,
+    `JwtBearerCredentialTests`): 18 of 19 the first time, the one failure being the twin query above. After the fix,
+    `QuerySelectionTests` and `QueryColumnOrderTests` again: 9/9.
 - **2026-12-05: M2b done.** `apps/Readings` replicates SqlDemo's authors, both on PostgreSQL, through a PostgreSQL
   registry (PRD §4, D11).
   - **The refused delete first:** `ReplicationAcceptanceTests.A6_a_refused_delete_brings_the_copy_back_and_is_recorded`

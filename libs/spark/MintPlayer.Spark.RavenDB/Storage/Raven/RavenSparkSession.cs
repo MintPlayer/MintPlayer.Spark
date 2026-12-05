@@ -49,28 +49,66 @@ internal sealed class RavenSparkSession : ISparkSession
 
     /// <remarks>
     /// A <see cref="Abstractions.Views.SparkView{TRow}"/> is the static index deployed under its name (#536 D32, D42); the
-    /// row's members are its stored fields, so the rows read from it are the row type.
+    /// row's members are its stored fields, so the rows read from it are the row type. A view that a native index of its
+    /// name shadows is the native index (<see cref="ViewQuery{T, TView}"/>).
     /// </remarks>
     public IQueryable<T> Query<T, TIndex>() where T : class where TIndex : class, new()
         => AbsentIsNull(typeof(Abstractions.Views.ISparkView).IsAssignableFrom(typeof(TIndex))
-            ? Session.Query<T>(ViewName<T, TIndex>.Name)
+            ? ViewQuery<T, TIndex>.Open(Session)
             : IndexQuery<T, TIndex>.Open(Session));
 
     public IQueryable<T> Query<T, TIndex>(TimeSpan waitForIndexes) where T : class where TIndex : class, new()
         => Query<T, TIndex>() is IRavenQueryable<T> raven ? raven.Customize(c => c.WaitForNonStaleResults(waitForIndexes)) : Query<T, TIndex>();
 
-    private static class ViewName<T, TView> where T : class
+    /// <summary>The query a view opens: the static index of its name, or the native index that shadows it.</summary>
+    /// <remarks>
+    /// <c>[GenerateIndex]</c> emits a native index and its view twin (<c>X_View</c>, named <c>X</c>) in one assembly. The
+    /// catalog lets the native index shadow the twin, so the twin is never deployed, and RavenDB knows the native index as
+    /// <c>X/Y</c> only: a query by the name <c>X_Y</c> fails with <c>IndexDoesNotExistException</c> (#756, measured on
+    /// RavenDB 7.2.6). A twin therefore opens the native index exactly as <c>Query&lt;T, X&gt;()</c> does, and its rows
+    /// are read as before, without <see cref="ViewRows{T}"/>. The native index is looked for in the view's own assembly,
+    /// where the generator puts it, because an ad hoc session (<c>AsSparkSession</c>) has no catalog to ask.
+    /// </remarks>
+    private static class ViewQuery<T, TView> where T : class
     {
-        public static readonly string Name = Resolve();
+        private static readonly Func<IAsyncDocumentSession, IQueryable<T>> open = Bind();
 
-        private static string Resolve()
+        public static IQueryable<T> Open(IAsyncDocumentSession session) => open(session);
+
+        private static Func<IAsyncDocumentSession, IQueryable<T>> Bind()
         {
             var view = Abstractions.Views.SparkViewEntries.Instantiate(typeof(TView));
             if (view.RowType != typeof(T))
                 throw new InvalidOperationException($"View {view.Name} yields {view.RowType.Name}, not {typeof(T).Name}.");
+
+            if (ShadowingIndex(typeof(TView), view.Name) is { } native)
+                return typeof(IndexQuery<,>).MakeGenericType(typeof(T), native)
+                    .GetMethod(nameof(IndexQuery<object, object>.Open))!
+                    .CreateDelegate<Func<IAsyncDocumentSession, IQueryable<T>>>();
+
             ViewIndexNames.TryAdd(view.Name, 0);
-            return view.Name;
+            var name = view.Name;
+            return session => session.Query<T>(name);
         }
+    }
+
+    /// <summary>The RavenDB index class named <paramref name="name"/> in <paramref name="viewType"/>'s assembly, if any.</summary>
+    private static Type? ShadowingIndex(Type viewType, string name)
+    {
+        Type?[] types;
+        try
+        {
+            types = viewType.Assembly.GetTypes();
+        }
+        catch (ReflectionTypeLoadException e)
+        {
+            types = e.Types;
+        }
+
+        return types.FirstOrDefault(t => t is { IsAbstract: false }
+            && string.Equals(t.Name, name, StringComparison.Ordinal)
+            && typeof(global::Raven.Client.Documents.Indexes.AbstractCommonApiForIndexes).IsAssignableFrom(t)
+            && t.GetConstructor(Type.EmptyTypes) is not null);
     }
 
     /// <summary>O11: <c>== null</c> also finds a field the document never wrote (<see cref="RavenAbsentNullRewriter"/>).</summary>

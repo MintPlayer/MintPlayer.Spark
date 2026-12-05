@@ -89,7 +89,7 @@ public partial class Car : IAuditCreated
     /// </para>
     [Reference(typeof(Fleet.Replicated.Person))]
     [IgnoreForIndex]
-    public string? Manager { get; set; }
+    public Id<Fleet.Replicated.Person>? Manager { get; set; }
 
     /// <summary>
     /// Free-text description maintained in multiple languages. Exercises the inverse-path
