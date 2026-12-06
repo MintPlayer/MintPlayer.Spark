@@ -2,10 +2,9 @@ using System.Security.Cryptography;
 using Mercator.Entities;
 using Microsoft.Extensions.Options;
 using MintPlayer.SourceGenerators.Attributes;
+using MintPlayer.Spark.Abstractions.Storage;
 using MintPlayer.Spark.EditorHosting;
-using Raven.Client.Documents;
-using Raven.Client.Documents.Session;
-using Raven.Client.Exceptions;
+using MintPlayer.Spark.Files.Storage;
 
 namespace Mercator.Services;
 
@@ -14,15 +13,17 @@ namespace Mercator.Services;
 /// A snapshot is a frozen generation: its head chunks, cells and rasters copied under a generation of its own
 /// (<see cref="DrawingContent.FrozenPrefix"/>) that nothing edits, and its head stored beside them as a
 /// <see cref="DrawingContent"/>. RavenDB keeps an attachment once per hash, so a copied cell costs a document, not its
-/// bytes again. The reference the library keeps is the frozen generation's name.
+/// bytes again; another store's files copy the bytes (#756 M7). The reference the library keeps is the frozen
+/// generation's name.
 /// </summary>
 public sealed partial class MercatorSnapshotContent : IEditorSnapshotContent
 {
     /// <summary>Documents per write, plus their attachment copies: two requests of the session's thirty.</summary>
     private const int Batch = 50;
 
-    [Inject] private readonly IDocumentStore store;
-    [Inject] private readonly IAsyncDocumentSession session;
+    [Inject] private readonly ISparkStore store;
+    [Inject] private readonly ISparkSession session;
+    [Inject] private readonly ISparkEntityFiles entityFiles;
     [Inject] private readonly DrawingService drawings;
     [Inject] private readonly DrawingChannels channels;
 
@@ -36,7 +37,7 @@ public sealed partial class MercatorSnapshotContent : IEditorSnapshotContent
         try
         {
             await CopyAsync(documentKey, content.Generation, frozen, cancellationToken);
-            using var s = store.OpenAsyncSession();
+            using var s = store.OpenSession();
             var head = new DrawingContent
             {
                 Id = FrozenId(documentKey, frozen),
@@ -68,7 +69,7 @@ public sealed partial class MercatorSnapshotContent : IEditorSnapshotContent
     /// </summary>
     public async Task RestoreAsync(string documentKey, string reference, CancellationToken cancellationToken)
     {
-        using var read = store.OpenAsyncSession();
+        using var read = store.OpenSession();
         var frozen = reference.StartsWith(DrawingContent.FrozenPrefix, StringComparison.Ordinal)
             ? await read.LoadAsync<DrawingContent>(FrozenId(documentKey, reference), cancellationToken)
             : null;
@@ -93,8 +94,8 @@ public sealed partial class MercatorSnapshotContent : IEditorSnapshotContent
         long version;
         for (var attempt = 1; ; attempt++)
         {
-            using var s = store.OpenAsyncSession();
-            s.Advanced.OptimisticConcurrencyMode = OptimisticConcurrencyMode.Writes;
+            using var s = store.OpenSession();
+            s.OptimisticConcurrency = true;
             var content = await s.LoadAsync<DrawingContent>(DrawingService.ContentId(documentKey), cancellationToken)
                 ?? await DrawingService.StoreEmptyContentAsync(s, drawing, documentKey, cancellationToken);
             old = content.Generation;
@@ -112,7 +113,7 @@ public sealed partial class MercatorSnapshotContent : IEditorSnapshotContent
                 await s.SaveChangesAsync(cancellationToken);
                 break;
             }
-            catch (ConcurrencyException) when (attempt < 3)
+            catch (SparkStoreConcurrencyException) when (attempt < 3)
             {
             }
             catch
@@ -134,14 +135,14 @@ public sealed partial class MercatorSnapshotContent : IEditorSnapshotContent
     {
         if (!reference.StartsWith(DrawingContent.FrozenPrefix, StringComparison.Ordinal)) return;
         await drawings.DeleteGenerationAsync(documentKey, reference, cancellationToken);
-        using var s = store.OpenAsyncSession();
-        s.Delete(FrozenId(documentKey, reference));
+        using var s = store.OpenSession();
+        s.Delete(typeof(DrawingContent), FrozenId(documentKey, reference));
         await s.SaveChangesAsync(cancellationToken);
     }
 
     private async Task<DrawingContent> ReadContentAsync(string key, CancellationToken ct)
     {
-        using var s = store.OpenAsyncSession();
+        using var s = store.OpenSession();
         var content = await s.LoadAsync<DrawingContent>(DrawingService.ContentId(key), ct);
         if (content is not null) return content;
         // Never saved or imported: version 1 of an empty head, which freezes as nothing to copy.
@@ -152,8 +153,8 @@ public sealed partial class MercatorSnapshotContent : IEditorSnapshotContent
 
     /// <summary>
     /// Copies every chunk, cell and raster of <paramref name="from"/> into <paramref name="to"/>, in batches. The cells'
-    /// and rasters' attachments are copied inside RavenDB, after their documents exist (it copies onto a stored
-    /// document only). Returns the cells' entities, as the content's drawing counts them.
+    /// and rasters' files are copied after their documents exist (RavenDB copies an attachment onto a stored document
+    /// only, and shares its bytes). Returns the cells' entities, as the content's drawing counts them.
     /// </summary>
     private async Task<long> CopyAsync(string key, string from, string to, CancellationToken ct)
     {
@@ -164,12 +165,12 @@ public sealed partial class MercatorSnapshotContent : IEditorSnapshotContent
         async Task FlushAsync()
         {
             if (documents.Count == 0) return;
-            using var write = store.OpenAsyncSession();
+            using var write = store.OpenSession();
             foreach (var (id, document) in documents) await write.StoreAsync(document, id, ct);
             await write.SaveChangesAsync(ct);
             if (attachments.Count > 0)
             {
-                foreach (var (source, target, name) in attachments) write.Advanced.Attachments.Copy(source, name, target, name);
+                foreach (var (source, target, name) in attachments) await entityFiles.CopyAsync(write, source, name, target, name, ct);
                 await write.SaveChangesAsync(ct);
             }
             documents.Clear();
@@ -182,72 +183,63 @@ public sealed partial class MercatorSnapshotContent : IEditorSnapshotContent
             if (documents.Count >= Batch) await FlushAsync();
         }
 
-        using var read = store.OpenAsyncSession();
-        await using (var chunks = await read.Advanced.StreamAsync<DrawingChunk>(DrawingService.ChunkPrefix(key, from), token: ct))
+        using var read = store.OpenSession();
+        await foreach (var row in read.StreamStartingWithAsync<DrawingChunk>(DrawingService.ChunkPrefix(key, from), ct))
         {
-            while (await chunks.MoveNextAsync())
+            var chunk = row.Document;
+            await AddAsync(DrawingService.ChunkId(key, to, chunk.Key), new DrawingChunk
             {
-                var chunk = chunks.Current.Document;
-                await AddAsync(DrawingService.ChunkId(key, to, chunk.Key), new DrawingChunk
-                {
-                    Id = DrawingService.ChunkId(key, to, chunk.Key),
-                    DrawingId = chunk.DrawingId,
-                    Generation = to,
-                    Key = chunk.Key,
-                    Count = chunk.Count,
-                    Json = chunk.Json,
-                });
-            }
+                Id = DrawingService.ChunkId(key, to, chunk.Key),
+                DrawingId = chunk.DrawingId,
+                Generation = to,
+                Key = chunk.Key,
+                Count = chunk.Count,
+                Json = chunk.Json,
+            });
         }
         await FlushAsync();
 
-        await using (var cells = await read.Advanced.StreamAsync<DrawingCell>(DrawingService.CellPrefix(key, from), token: ct))
+        await foreach (var row in read.StreamStartingWithAsync<DrawingCell>(DrawingService.CellPrefix(key, from), ct))
         {
-            while (await cells.MoveNextAsync())
+            var cell = row.Document;
+            var id = DrawingService.CellId(key, to, cell.Cell);
+            entities += cell.Entities;
+            attachments.Add((row.Id!, id, DrawingCell.RecordsAttachment));
+            await AddAsync(id, new DrawingCell
             {
-                var cell = cells.Current.Document;
-                var id = DrawingService.CellId(key, to, cell.Cell);
-                entities += cell.Entities;
-                attachments.Add((cells.Current.Id, id, DrawingCell.RecordsAttachment));
-                await AddAsync(id, new DrawingCell
-                {
-                    Id = id,
-                    DrawingId = cell.DrawingId,
-                    Generation = to,
-                    Cell = cell.Cell,
-                    Entities = cell.Entities,
-                    Primitives = cell.Primitives,
-                    Records = cell.Records,
-                    Bytes = cell.Bytes,
-                    GzipBytes = cell.GzipBytes,
-                    Box = cell.Box,
-                    Version = cell.Version,
-                });
-            }
+                Id = id,
+                DrawingId = cell.DrawingId,
+                Generation = to,
+                Cell = cell.Cell,
+                Entities = cell.Entities,
+                Primitives = cell.Primitives,
+                Records = cell.Records,
+                Bytes = cell.Bytes,
+                GzipBytes = cell.GzipBytes,
+                Box = cell.Box,
+                Version = cell.Version,
+            });
         }
         await FlushAsync();
 
-        await using (var rasters = await read.Advanced.StreamAsync<DrawingRaster>(DrawingService.RasterPrefix(key, from), token: ct))
+        await foreach (var row in read.StreamStartingWithAsync<DrawingRaster>(DrawingService.RasterPrefix(key, from), ct))
         {
-            while (await rasters.MoveNextAsync())
+            var raster = row.Document;
+            var id = DrawingService.RasterId(key, to, raster.Raster);
+            attachments.Add((row.Id!, id, DrawingRaster.ColourAttachment));
+            attachments.Add((row.Id!, id, DrawingRaster.LayerAttachment));
+            await AddAsync(id, new DrawingRaster
             {
-                var raster = rasters.Current.Document;
-                var id = DrawingService.RasterId(key, to, raster.Raster);
-                attachments.Add((rasters.Current.Id, id, DrawingRaster.ColourAttachment));
-                attachments.Add((rasters.Current.Id, id, DrawingRaster.LayerAttachment));
-                await AddAsync(id, new DrawingRaster
-                {
-                    Id = id,
-                    DrawingId = raster.DrawingId,
-                    Generation = to,
-                    Raster = raster.Raster,
-                    Count = raster.Count,
-                    Type = raster.Type,
-                    ColourBytes = raster.ColourBytes,
-                    LayerBytes = raster.LayerBytes,
-                    Version = raster.Version,
-                });
-            }
+                Id = id,
+                DrawingId = raster.DrawingId,
+                Generation = to,
+                Raster = raster.Raster,
+                Count = raster.Count,
+                Type = raster.Type,
+                ColourBytes = raster.ColourBytes,
+                LayerBytes = raster.LayerBytes,
+                Version = raster.Version,
+            });
         }
         await FlushAsync();
         return entities;

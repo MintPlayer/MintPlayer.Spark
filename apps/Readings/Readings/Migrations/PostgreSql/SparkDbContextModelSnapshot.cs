@@ -17,7 +17,7 @@ partial class SparkDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261205212357_SparkModel";
+    public override string LastMigrationId => "20261206002037_SparkVersionToken";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -83,6 +83,11 @@ partial class SparkDbContextModelSnapshot : ModelSnapshot
                 b.Property<DateTimeOffset?>("SparkExpiresAt")
                     .HasColumnType("timestamp with time zone");
 
+                b.Property<long>("SparkVersion")
+                    .IsConcurrencyToken()
+                    .HasColumnType("bigint")
+                    .HasColumnName("Version");
+
                 b.Property<string>("TokenHash")
                     .HasColumnType("text")
                     .UseCollation("spark_ignore_case");
@@ -98,10 +103,6 @@ partial class SparkDbContextModelSnapshot : ModelSnapshot
                 b.Property<string>("VerifiedHost")
                     .HasColumnType("text")
                     .UseCollation("spark_ignore_case");
-
-                b.Property<long>("Version")
-                    .IsConcurrencyToken()
-                    .HasColumnType("bigint");
 
                 b.HasKey("Id");
 
@@ -147,6 +148,11 @@ partial class SparkDbContextModelSnapshot : ModelSnapshot
                 b.Property<DateTimeOffset?>("SparkExpiresAt")
                     .HasColumnType("timestamp with time zone");
 
+                b.Property<long>("SparkVersion")
+                    .IsConcurrencyToken()
+                    .HasColumnType("bigint")
+                    .HasColumnName("Version");
+
                 b.Property<string>("TokenHash")
                     .IsRequired()
                     .HasColumnType("text")
@@ -156,10 +162,6 @@ partial class SparkDbContextModelSnapshot : ModelSnapshot
                     .IsRequired()
                     .HasColumnType("text")
                     .UseCollation("spark_ignore_case");
-
-                b.Property<long>("Version")
-                    .IsConcurrencyToken()
-                    .HasColumnType("bigint");
 
                 b.HasKey("Id");
 
@@ -201,9 +203,10 @@ partial class SparkDbContextModelSnapshot : ModelSnapshot
                 b.Property<DateTimeOffset?>("SparkExpiresAt")
                     .HasColumnType("timestamp with time zone");
 
-                b.Property<long>("Version")
+                b.Property<long>("SparkVersion")
                     .IsConcurrencyToken()
-                    .HasColumnType("bigint");
+                    .HasColumnType("bigint")
+                    .HasColumnName("Version");
 
                 b.HasKey("Id");
 
@@ -306,6 +309,11 @@ partial class SparkDbContextModelSnapshot : ModelSnapshot
                 b.Property<DateTimeOffset?>("SparkExpiresAt")
                     .HasColumnType("timestamp with time zone");
 
+                b.Property<long>("SparkVersion")
+                    .IsConcurrencyToken()
+                    .HasColumnType("bigint")
+                    .HasColumnName("Version");
+
                 b.Property<string>("Tokens")
                     .IsRequired()
                     .HasColumnType("jsonb");
@@ -321,10 +329,6 @@ partial class SparkDbContextModelSnapshot : ModelSnapshot
                     .HasColumnType("text")
                     .UseCollation("spark_ignore_case")
                     .HasAnnotation("Spark:AttributeId", "78698642-85ae-5c15-bcd7-8885dc64c60b");
-
-                b.Property<long>("Version")
-                    .IsConcurrencyToken()
-                    .HasColumnType("bigint");
 
                 b.HasKey("Id");
 
@@ -366,6 +370,11 @@ partial class SparkDbContextModelSnapshot : ModelSnapshot
                 b.Property<DateTimeOffset?>("SparkExpiresAt")
                     .HasColumnType("timestamp with time zone");
 
+                b.Property<long>("SparkVersion")
+                    .IsConcurrencyToken()
+                    .HasColumnType("bigint")
+                    .HasColumnName("Version");
+
                 b.Property<string>("Status")
                     .IsRequired()
                     .HasColumnType("text")
@@ -383,10 +392,6 @@ partial class SparkDbContextModelSnapshot : ModelSnapshot
 
                 b.Property<DateTime>("UpdatedAtUtc")
                     .HasColumnType("timestamp without time zone");
-
-                b.Property<long>("Version")
-                    .IsConcurrencyToken()
-                    .HasColumnType("bigint");
 
                 b.HasKey("Id");
 
@@ -420,16 +425,17 @@ partial class SparkDbContextModelSnapshot : ModelSnapshot
                 b.Property<DateTimeOffset?>("SparkExpiresAt")
                     .HasColumnType("timestamp with time zone");
 
+                b.Property<long>("SparkVersion")
+                    .IsConcurrencyToken()
+                    .HasColumnType("bigint")
+                    .HasColumnName("Version");
+
                 b.PrimitiveCollection<List<string>>("Streams")
                     .IsRequired()
                     .HasColumnType("text[]");
 
                 b.Property<DateTime>("UpdatedAtUtc")
                     .HasColumnType("timestamp without time zone");
-
-                b.Property<long>("Version")
-                    .IsConcurrencyToken()
-                    .HasColumnType("bigint");
 
                 b.HasKey("Id");
 
@@ -528,6 +534,11 @@ partial class SparkDbContextModelSnapshot : ModelSnapshot
                 b.Property<DateTimeOffset?>("SparkExpiresAt")
                     .HasColumnType("timestamp with time zone");
 
+                b.Property<long>("SparkVersion")
+                    .IsConcurrencyToken()
+                    .HasColumnType("bigint")
+                    .HasColumnName("Version");
+
                 b.Property<string>("Status")
                     .IsRequired()
                     .HasColumnType("text")
@@ -536,10 +547,6 @@ partial class SparkDbContextModelSnapshot : ModelSnapshot
                 b.Property<string>("SupersededBy")
                     .HasColumnType("text")
                     .UseCollation("spark_ignore_case");
-
-                b.Property<long>("Version")
-                    .IsConcurrencyToken()
-                    .HasColumnType("bigint");
 
                 b.Property<bool>("WakeUp")
                     .HasColumnType("boolean");
@@ -576,13 +583,14 @@ partial class SparkDbContextModelSnapshot : ModelSnapshot
                 b.Property<DateTimeOffset?>("SparkExpiresAt")
                     .HasColumnType("timestamp with time zone");
 
+                b.Property<long>("SparkVersion")
+                    .IsConcurrencyToken()
+                    .HasColumnType("bigint")
+                    .HasColumnName("Version");
+
                 b.PrimitiveCollection<List<string>>("Steps")
                     .IsRequired()
                     .HasColumnType("text[]");
-
-                b.Property<long>("Version")
-                    .IsConcurrencyToken()
-                    .HasColumnType("bigint");
 
                 b.HasKey("Id");
 
@@ -668,8 +676,12 @@ partial class SparkDbContextModelSnapshot : ModelSnapshot
                 b.Property<DateTimeOffset?>("SparkExpiresAt")
                     .HasColumnType("timestamp with time zone");
 
-                b.Property<long>("Version")
+                b.Property<long>("SparkVersion")
                     .IsConcurrencyToken()
+                    .HasColumnType("bigint")
+                    .HasColumnName("SparkVersion");
+
+                b.Property<long>("Version")
                     .HasColumnType("bigint");
 
                 b.HasKey("Id");
@@ -845,13 +857,14 @@ partial class SparkDbContextModelSnapshot : ModelSnapshot
                 b.Property<DateTimeOffset?>("SparkExpiresAt")
                     .HasColumnType("timestamp with time zone");
 
+                b.Property<long>("SparkVersion")
+                    .IsConcurrencyToken()
+                    .HasColumnType("bigint")
+                    .HasColumnName("Version");
+
                 b.Property<string>("Values")
                     .IsRequired()
                     .HasColumnType("jsonb");
-
-                b.Property<long>("Version")
-                    .IsConcurrencyToken()
-                    .HasColumnType("bigint");
 
                 b.HasKey("Id");
 
@@ -883,6 +896,11 @@ partial class SparkDbContextModelSnapshot : ModelSnapshot
                 b.Property<DateTimeOffset?>("SparkExpiresAt")
                     .HasColumnType("timestamp with time zone");
 
+                b.Property<long>("SparkVersion")
+                    .IsConcurrencyToken()
+                    .HasColumnType("bigint")
+                    .HasColumnName("Version");
+
                 b.Property<string>("Title")
                     .IsRequired()
                     .HasColumnType("text")
@@ -893,10 +911,6 @@ partial class SparkDbContextModelSnapshot : ModelSnapshot
                     .HasColumnType("text")
                     .UseCollation("spark_ignore_case")
                     .HasAnnotation("Spark:AttributeId", "ef92204c-51cd-4f98-b9a6-f13ae7807a00");
-
-                b.Property<long>("Version")
-                    .IsConcurrencyToken()
-                    .HasColumnType("bigint");
 
                 b.HasKey("Id");
 
@@ -933,9 +947,10 @@ partial class SparkDbContextModelSnapshot : ModelSnapshot
                 b.Property<DateTimeOffset?>("SparkExpiresAt")
                     .HasColumnType("timestamp with time zone");
 
-                b.Property<long>("Version")
+                b.Property<long>("SparkVersion")
                     .IsConcurrencyToken()
-                    .HasColumnType("bigint");
+                    .HasColumnType("bigint")
+                    .HasColumnName("Version");
 
                 b.HasKey("Id");
 

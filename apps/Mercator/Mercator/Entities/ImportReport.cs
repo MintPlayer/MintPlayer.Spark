@@ -9,7 +9,8 @@ namespace Mercator.Entities;
 /// </summary>
 /// <remarks>
 /// Only the administrator reads a report (security.json), and only its upload session makes one. It expires 30 days
-/// after it was opened (<see cref="ExpiresAtUtc"/>), and RavenDB deletes it with its attachments. In the app, not
+/// after it was opened (<see cref="ExpiresAtUtc"/>), and the store deletes it. Its parts are objects of Files' store
+/// (#756 M7): RavenDB's attachments go with the document, and elsewhere Files' reconcile removes them. In the app, not
 /// Mercator.Library: <see cref="IExpiring"/> is in Spark's abstractions, which the library does not reference.
 /// The summaries below are the attributes' descriptions in the UI.
 /// </remarks>

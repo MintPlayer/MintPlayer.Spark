@@ -20,7 +20,7 @@ public abstract class RelationalStoreConformanceTests : SparkStoreConformanceTes
         if (Server is not { } server)
             return null;
         database = await RelationalTestDatabase.CreateAsync(server,
-            [typeof(ConfDoc), typeof(ConfDocV1), typeof(ConfPerson), typeof(ConfCategory), typeof(ConfBox)]);
+            [typeof(ConfDoc), typeof(ConfDocV1), typeof(ConfPerson), typeof(ConfCategory), typeof(ConfBox), typeof(ConfTicket)]);
         return database.Store;
     }
 

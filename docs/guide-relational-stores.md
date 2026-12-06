@@ -38,7 +38,9 @@ included, over HTTP ([Cross-Module Replication](./guide-cross-module-sync.md)).
 Every stored type gets a table: the types in the app model (`App_Data/Model/*.json`) and the ones feature packages
 declare. A type's properties are columns. Value objects and collections are JSON columns (`nvarchar(max)` on SQL
 Server, `jsonb` on PostgreSQL). Every table also has Spark's own columns: `Version` for optimistic concurrency (a stale
-save is still a 409), the change stamp that live updates and subscriptions read, and `SparkExpiresAt`.
+save is still a 409), the change stamp that live updates and subscriptions read, and `SparkExpiresAt`. A type with a
+property named `Version` of its own keeps that property in the `Version` column, and Spark's token moves to
+`SparkVersion`. A generated id is the collection and a Guid with dashes (`drawings/0f8f…-…`), as on RavenDB.
 
 Values keep the meaning they have in a RavenDB document:
 - **Text:** string comparisons ignore case (on PostgreSQL through the ICU collation `spark_ignore_case`, so the server

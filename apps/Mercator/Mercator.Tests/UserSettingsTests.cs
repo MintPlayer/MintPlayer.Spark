@@ -5,9 +5,8 @@ using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.DependencyInjection;
 using MintPlayer.Spark.Abstractions.Authentication;
 using MintPlayer.Spark.Abstractions.Authorization;
+using MintPlayer.Spark.Abstractions.Storage;
 using MintPlayer.Spark.Testing;
-using Raven.Client.Documents;
-using Raven.Client.Documents.Session;
 
 namespace Mercator.Tests;
 
@@ -15,7 +14,8 @@ namespace Mercator.Tests;
 /// The caller's settings (docs/mercator_shortcuts_PRD.md D13, D23, D24, §4.1a): the PUT's merge and reset, the validation
 /// of the stored form, and the export.
 /// </summary>
-public sealed class UserSettingsTests : RavenSparkTestDriver
+[Trait(SparkTestTraits.Database, SparkTestTraits.Any)]
+public sealed class UserSettingsTests : MercatorAppTest
 {
     private sealed class User(string? id) : ISparkCurrentPrincipal, IGroupMembershipProvider
     {
@@ -36,8 +36,7 @@ public sealed class UserSettingsTests : RavenSparkTestDriver
     private ServiceProvider Services(string userId = "users/1")
     {
         var services = new ServiceCollection();
-        services.AddSingleton(Store);
-        services.AddScoped(_ => Store.OpenAsyncSession());
+        AddAppStore(services);
         services.AddSingleton<ISparkCurrentPrincipal>(new User(userId));
         services.AddSingleton<IGroupMembershipProvider>(new User(userId));
         services.AddScoped<MercatorAccess>();
@@ -69,7 +68,7 @@ public sealed class UserSettingsTests : RavenSparkTestDriver
 
     private async Task<MercatorUserSettings?> StoredAsync(string userId = "users/1")
     {
-        using var session = Store.OpenAsyncSession();
+        using var session = Store.OpenSession();
         return await session.LoadAsync<MercatorUserSettings>(MercatorUserSettings.IdOf(userId));
     }
 

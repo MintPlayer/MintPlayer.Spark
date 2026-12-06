@@ -48,7 +48,7 @@ public sealed partial class RavenAttachmentFileStore(IDocumentStore store) : ISe
         {
             return null;
         }
-        return result is null ? null : new OwningStream(result.Stream, result);
+        return result is null ? null : new OwningStream(result.Stream, result, result.Details.Size);
     }
 
     public async Task DeleteAsync(string key, CancellationToken cancellationToken)
@@ -227,13 +227,16 @@ public sealed partial class RavenAttachmentFileStore(IDocumentStore store) : ISe
         return (key[..slash], key[(slash + 1)..]);
     }
 
-    /// <summary>The attachment stream, disposing the result that owns its connection.</summary>
-    private sealed class OwningStream(Stream inner, IDisposable owner) : Stream
+    /// <summary>
+    /// The attachment stream, disposing the result that owns its connection. It is not seekable, but knows its
+    /// <see cref="Length"/>: the attachment's size, which a response sends as its Content-Length (#756 M7).
+    /// </summary>
+    private sealed class OwningStream(Stream inner, IDisposable owner, long length) : Stream
     {
         public override bool CanRead => true;
         public override bool CanSeek => false;
         public override bool CanWrite => false;
-        public override long Length => throw new NotSupportedException();
+        public override long Length => length;
         public override long Position { get => throw new NotSupportedException(); set => throw new NotSupportedException(); }
         public override void Flush() { }
         public override int Read(byte[] buffer, int offset, int count) => inner.Read(buffer, offset, count);

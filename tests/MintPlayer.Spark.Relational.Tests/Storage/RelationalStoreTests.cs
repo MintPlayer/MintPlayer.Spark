@@ -181,7 +181,8 @@ public abstract class RelationalStoreTests : IAsyncLifetime
 
     private void RequireServer() => Skip.If(database is null, "No server configured for this provider (SPARK_TEST_SQLSERVER / SPARK_TEST_POSTGRESQL).");
 
-    private static Id<T> NewId<T>(string collection) => Id<T>.FromTrusted($"{collection}/{Guid.NewGuid():N}");
+    /// <summary>A Guid id in its canonical <c>D</c> form, as <c>ISparkIds.NewAsync</c> makes it (typed ids D23).</summary>
+    private static Id<T> NewId<T>(string collection) => Id<T>.FromTrusted($"{collection}/{Guid.NewGuid():D}");
 
     private static Id<RelSkill> Skill(string key) => Id<RelSkill>.FromTrusted($"relskills/{key}");
 

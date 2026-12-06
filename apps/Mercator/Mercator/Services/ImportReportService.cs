@@ -3,18 +3,17 @@ using System.Text.Json;
 using Mercator.Entities;
 using Microsoft.Extensions.Options;
 using MintPlayer.SourceGenerators.Attributes;
+using MintPlayer.Spark.Abstractions.Storage;
 using MintPlayer.Spark.Files.Sessions;
-using Raven.Client.Documents;
-using Raven.Client.Documents.Attachments;
-using Raven.Client.Documents.Operations.Attachments;
-using Raven.Client.Exceptions.Documents;
+using MintPlayer.Spark.Files.Storage;
 
 namespace Mercator.Services;
 
 /// <summary>
 /// The upload of a "didn't open right" report (docs/mercator_PRD.md §5.28): the open makes the <see cref="ImportReport"/>
-/// (after the per-user count), each part becomes one of its attachments as it arrives, and the commit checks the parts
-/// against what the browser declared. Nothing caps the file's size (D33).
+/// (after the per-user count), each part becomes one of its objects in Files' store as it arrives (on RavenDB, an
+/// attachment, as before #756), and the commit checks the parts against what the browser declared. Nothing caps the
+/// file's size (D33).
 /// </summary>
 public sealed partial class ImportReportUploadHandler : ISparkUploadSessionHandler
 {
@@ -25,7 +24,8 @@ public sealed partial class ImportReportUploadHandler : ISparkUploadSessionHandl
     /// <summary>How long a report lives (§5.28).</summary>
     public static readonly TimeSpan Lifetime = TimeSpan.FromDays(30);
 
-    [Inject] private readonly IDocumentStore store;
+    [Inject] private readonly ISparkStore store;
+    [Inject] private readonly IFileStore files;
     [Inject] private readonly IOptions<MercatorQuotas> quotas;
 
     private sealed record OpenData(string? FileName, string? Note, string? Error);
@@ -60,15 +60,16 @@ public sealed partial class ImportReportUploadHandler : ISparkUploadSessionHandl
             Download = ImportReportService.DownloadPath(key),
             ExpiresAtUtc = now + Lifetime,
         };
-        using var session = store.OpenAsyncSession();
+        using var session = store.OpenSession();
         await session.StoreAsync(report, report.Id, cancellationToken);
         await session.SaveChangesAsync(cancellationToken);
         return SparkUploadResult.Success(new { key }, report.Id);
     }
 
     /// <summary>
-    /// Writes the part as the report's attachment of its number. It goes to a temporary file first, so a part shorter than
-    /// declared fails here (the library answers it) and not inside RavenDB's request, and so no part is held in memory.
+    /// Writes the part as the report's object of its number. It goes to a temporary file first, so a part shorter than
+    /// declared fails here (the library answers it) and not inside the store's request, and so no part is held in memory.
+    /// A report that is gone (given up, or expired) answers 404: before the write, and after a write that failed.
     /// </summary>
     public async Task<SparkUploadResult?> ReceivePartAsync(SparkUploadSessionInfo upload, SparkUploadPart part, CancellationToken cancellationToken)
     {
@@ -77,6 +78,7 @@ public sealed partial class ImportReportUploadHandler : ISparkUploadSessionHandl
             || index is < 1 or > 999_999
             || part.Name != index.ToString(CultureInfo.InvariantCulture))
             return Invalid("A part is named by its number, from 1.");
+        if (!await ExistsAsync(id, cancellationToken)) return Gone();
 
         var path = Path.Combine(Path.GetTempPath(), "mercator-report-" + Path.GetRandomFileName());
         await using var buffer = new FileStream(path, FileMode.CreateNew, FileAccess.ReadWrite, FileShare.None, 81920,
@@ -85,15 +87,21 @@ public sealed partial class ImportReportUploadHandler : ISparkUploadSessionHandl
         buffer.Position = 0;
         try
         {
-            await store.Operations.SendAsync(
-                new PutAttachmentOperation(id, ImportReport.PartName(index), buffer, "application/octet-stream"),
-                token: cancellationToken);
+            await files.WriteAsync(files.EntityKey(id, ImportReport.PartName(index)), buffer, "application/octet-stream", cancellationToken);
         }
-        catch (DocumentDoesNotExistException)
+        catch (Exception ex) when (ex is not OperationCanceledException)
         {
+            // RavenDB refuses an attachment of a document deleted since the check above.
+            if (await ExistsAsync(id, cancellationToken)) throw;
             return Gone();
         }
         return null;
+    }
+
+    private async Task<bool> ExistsAsync(string id, CancellationToken cancellationToken)
+    {
+        using var session = store.OpenSession();
+        return await session.ExistsAsync(typeof(ImportReport), id, cancellationToken);
     }
 
     /// <summary>Each part is stored as it arrives: nothing waits for the flush.</summary>
@@ -107,15 +115,14 @@ public sealed partial class ImportReportUploadHandler : ISparkUploadSessionHandl
         if (request is not { Parts: > 0 and var parts, Bytes: >= 0 and var bytes })
             return Invalid("The commit names how many parts there are and their bytes.");
 
-        using var session = store.OpenAsyncSession();
+        using var session = store.OpenSession();
         var report = await session.LoadAsync<ImportReport>(id, cancellationToken);
         if (report is null) return Gone();
         var key = id[ImportReportService.Prefix.Length..];
         if (report.Complete) return SparkUploadResult.Success(new { key });
 
-        var stored = session.Advanced.Attachments.GetNames(report)
-            .Where(a => a.Name.StartsWith("part-", StringComparison.Ordinal))
-            .ToDictionary(a => a.Name, a => a.Size, StringComparer.Ordinal);
+        var stored = (await ImportReportService.PartsAsync(files, id, cancellationToken))
+            .ToDictionary(p => p.Name, p => p.Length, StringComparer.Ordinal);
         long total = 0;
         for (var i = 1; i <= parts; i++)
         {
@@ -138,7 +145,7 @@ public sealed partial class ImportReportUploadHandler : ISparkUploadSessionHandl
     public async Task AbortAsync(SparkUploadSessionInfo upload, CancellationToken cancellationToken)
     {
         if (upload.State is not { } id) return;
-        using var session = store.OpenAsyncSession();
+        using var session = store.OpenSession();
         var report = await session.LoadAsync<ImportReport>(id, cancellationToken);
         if (report is null || report.Complete) return;
         session.Delete(report);
@@ -161,7 +168,8 @@ public sealed partial class ImportReportService
 {
     public const string Prefix = "ImportReports/";
 
-    [Inject] private readonly IDocumentStore store;
+    [Inject] private readonly ISparkStore store;
+    [Inject] private readonly IFileStore files;
     [Inject] private readonly MercatorAccess access;
 
     public static string Id(string key) => Prefix + key;
@@ -169,50 +177,60 @@ public sealed partial class ImportReportService
     public static string DownloadPath(string key) => $"/api/mercator/reports/{Uri.EscapeDataString(key)}/file";
 
     /// <summary>A user's reports that have not expired, of at most a page: the count is a handful (MaxReports).</summary>
-    public static async Task<IReadOnlyList<ImportReport>> OfAsync(IDocumentStore store, string userId, CancellationToken ct)
+    public static async Task<IReadOnlyList<ImportReport>> OfAsync(ISparkStore store, string userId, CancellationToken ct)
     {
         var now = DateTime.UtcNow;
-        using var session = store.OpenAsyncSession();
-        return await session.Query<ImportReport>()
-            .Customize(x => x.WaitForNonStaleResults())
+        using var session = store.OpenSession();
+        return await session.ToListAsync(session.Query<ImportReport>(DrawingService.IndexWait)
             .Where(r => r.ReportedBy == userId && !(r.ExpiresAtUtc <= now))
             .OrderBy(r => r.ReportedAtUtc)
-            .Take(1024)
-            .ToListAsync(ct);
+            .Take(1024), ct);
     }
 
-    public static async Task<int> CountAsync(IDocumentStore store, string userId, CancellationToken ct)
+    public static async Task<int> CountAsync(ISparkStore store, string userId, CancellationToken ct)
     {
         var now = DateTime.UtcNow;
-        using var session = store.OpenAsyncSession();
-        return await session.Query<ImportReport>()
-            .Customize(x => x.WaitForNonStaleResults())
-            .Where(r => r.ReportedBy == userId && !(r.ExpiresAtUtc <= now))
-            .CountAsync(ct);
+        using var session = store.OpenSession();
+        return await session.CountAsync(session.Query<ImportReport>(DrawingService.IndexWait)
+            .Where(r => r.ReportedBy == userId && !(r.ExpiresAtUtc <= now)), ct);
     }
 
     /// <summary>Whether <paramref name="key"/> is a complete, live report <paramref name="userId"/> sent.</summary>
-    public static async Task<bool> IsSentByAsync(IDocumentStore store, string key, string userId, CancellationToken ct)
+    public static async Task<bool> IsSentByAsync(ISparkStore store, string key, string userId, CancellationToken ct)
     {
-        using var session = store.OpenAsyncSession();
+        using var session = store.OpenSession();
         var report = await session.LoadAsync<ImportReport>(Id(key), ct);
         return report is { Complete: true } && report.ReportedBy == userId && !(report.ExpiresAtUtc <= DateTime.UtcNow);
     }
 
-    /// <summary>Deletes every report of <paramref name="userId"/>, expired or not, with its file.</summary>
-    public static async Task DeleteAllOfAsync(IDocumentStore store, string userId, CancellationToken ct)
+    /// <summary>
+    /// Deletes every report of <paramref name="userId"/>, expired or not. Its file goes with it on RavenDB; on another
+    /// store Files' reconcile removes the parts of a report that is gone.
+    /// </summary>
+    public static async Task DeleteAllOfAsync(ISparkStore store, string userId, CancellationToken ct)
     {
-        using var session = store.OpenAsyncSession();
-        var ids = await session.Query<ImportReport>()
-            .Customize(x => x.WaitForNonStaleResults())
+        using var session = store.OpenSession();
+        var reports = await session.ToListAsync(session.Query<ImportReport>(DrawingService.IndexWait)
             .Where(r => r.ReportedBy == userId)
-            .Select(r => r.Id)
-            .Take(1024)
-            .ToListAsync(ct);
-        foreach (var id in ids)
-            session.Delete(id!);
-        if (ids.Count > 0)
+            .Take(1024), ct);
+        foreach (var report in reports)
+            session.Delete(report);
+        if (reports.Count > 0)
             await session.SaveChangesAsync(ct);
+    }
+
+    /// <summary>The report's parts in Files' store, in order: each one's name (<see cref="ImportReport.PartName"/>), key and size.</summary>
+    internal static async Task<IReadOnlyList<(string Name, string Key, long Length)>> PartsAsync(IFileStore files, string reportId, CancellationToken ct)
+    {
+        var prefix = files.EntityPrefix(reportId);
+        var parts = new List<(string Name, string Key, long Length)>();
+        await foreach (var item in files.ListAsync(prefix, ct))
+        {
+            var name = item.Key[prefix.Length..];
+            if (name.StartsWith("part-", StringComparison.Ordinal))
+                parts.Add((name, item.Key, item.Length));
+        }
+        return [.. parts.OrderBy(p => p.Name, StringComparer.Ordinal)];
     }
 
     /// <summary>
@@ -224,24 +242,21 @@ public sealed partial class ImportReportService
         var ct = httpContext.RequestAborted;
         if (!await access.IsAdministratorAsync()) return Results.NotFound();
 
-        using var session = store.OpenAsyncSession();
-        var report = await session.LoadAsync<ImportReport>(Id(key), ct);
+        ImportReport? report;
+        using (var session = store.OpenSession())
+            report = await session.LoadAsync<ImportReport>(Id(key), ct);
         if (report is not { Complete: true } || report.ExpiresAtUtc <= DateTime.UtcNow) return Results.NotFound();
-        var parts = session.Advanced.Attachments.GetNames(report)
-            .Where(a => a.Name.StartsWith("part-", StringComparison.Ordinal))
-            .Select(a => a.Name)
-            .Order(StringComparer.Ordinal)
-            .ToList();
+        var parts = await PartsAsync(files, report.Id!, ct);
 
         httpContext.Response.Headers.CacheControl = "private, no-store";
-        // One operation per part, not a session: a file has any number of parts, and a session allows 30 requests.
+        // One read per part, outside any session: a file has any number of parts, and a RavenDB session allows 30 requests.
         return Results.Stream(async body =>
         {
-            foreach (var name in parts)
+            foreach (var part in parts)
             {
-                using var attachment = await store.Operations.SendAsync(
-                    new GetAttachmentOperation(report.Id!, name, AttachmentType.Document, changeVector: null), token: ct);
-                await attachment.Stream.CopyToAsync(body, ct);
+                await using var stream = await files.OpenReadAsync(part.Key, ct)
+                    ?? throw new InvalidOperationException($"Part {part.Name} of the report is gone.");
+                await stream.CopyToAsync(body, ct);
             }
         }, "application/octet-stream", report.FileName);
     }

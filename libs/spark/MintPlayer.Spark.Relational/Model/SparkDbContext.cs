@@ -69,7 +69,17 @@ public sealed record SparkViewSql(string Sql, IReadOnlyList<string> Tables);
 /// </remarks>
 public sealed class SparkDbContext : DbContext
 {
-    public const string VersionProperty = "Version";
+    /// <summary>
+    /// D3's concurrency token: a shadow property under a name of Spark's own, so a type's own member named <c>Version</c>
+    /// stays its data (#756 M7: EF mapped the token onto that member and overwrote it on every save).
+    /// </summary>
+    public const string VersionProperty = "SparkVersion";
+
+    /// <summary>
+    /// The token's column, as D3 named it: <c>Version</c>, so no existing schema moves. A table whose types have a member
+    /// named <c>Version</c> of their own keeps the token in <see cref="VersionProperty"/>'s column instead.
+    /// </summary>
+    public const string VersionColumn = "Version";
     public const string OwnerIdProperty = "OwnerId";
     public const string TargetIdProperty = "TargetId";
 
@@ -103,7 +113,8 @@ public sealed class SparkDbContext : DbContext
             entity.HasKey(table.IdProperty.Name);
             var key = entity.Property(table.IdProperty.Name).ValueGeneratedNever();
             KeyColumn(key, table.IdProperty.PropertyType, table);
-            entity.Property<long>(VersionProperty).IsConcurrencyToken();
+            entity.Property<long>(VersionProperty).IsConcurrencyToken()
+                .HasColumnName(HasOwnVersion(table) ? VersionProperty : VersionColumn);
             entity.Property<DateTimeOffset?>(ExpiresProperty);
             entity.HasIndex(ExpiresProperty);
             Setup.Dialect.StampColumn(entity.Property<ulong>(StampProperty));
@@ -127,6 +138,12 @@ public sealed class SparkDbContext : DbContext
         foreach (var configure in Setup.ConfigureModel)
             configure(modelBuilder);
     }
+
+    /// <summary>Whether a type of <paramref name="table"/> has a member named <c>Version</c> (any case: SQL Server's names ignore it).</summary>
+    private static bool HasOwnVersion(SparkTable table)
+        => table.Derived.Prepend(table.Root).Any(type => type
+            .GetProperties(BindingFlags.Public | BindingFlags.Instance)
+            .Any(p => string.Equals(p.Name, VersionColumn, StringComparison.OrdinalIgnoreCase)));
 
     private Type BaseOf(Type derived, SparkTable table)
     {

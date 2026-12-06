@@ -57,6 +57,14 @@ public abstract class SparkStoreConformanceTests : IAsyncLifetime
     public class ConfCategory { public string? Id { get; set; } }
     public class ConfBox { public string? Id { get; set; } }
 
+    /// <summary>A type with a member named <c>Version</c> of its own, as Mercator's drawing content has (#756 M7).</summary>
+    public class ConfTicket
+    {
+        public string? Id { get; set; }
+        public long Version { get; set; }
+        public string? Name { get; set; }
+    }
+
     private ISparkStore? store;
 
     /// <summary>The provider's store; a provider with no server configured skips the test here.</summary>
@@ -173,6 +181,50 @@ public abstract class SparkStoreConformanceTests : IAsyncLifetime
         person.Id!.StartsWith("ConfPeople/", StringComparison.OrdinalIgnoreCase).Should().BeTrue();
         session.GetId(person).Should().Be(person.Id);
         session.GetStoredCollectionName(person).Should().Be("ConfPeople");
+    }
+
+    /// <summary>
+    /// #756 M7: a generated id is the collection and a Guid in its <c>D</c> form (dashes), the canonical form of a Guid key
+    /// (typed ids D23), on every store. An app that reads the key back, such as Mercator's drawing key, sees one form.
+    /// </summary>
+    [SkippableFact]
+    public async Task A_generated_id_is_the_collection_and_a_guid_with_dashes()
+    {
+        using var session = Store.OpenSession();
+        var person = new ConfPerson();
+        await session.StoreAsync(person);
+        await session.SaveChangesAsync();
+
+        Canon(person.Id).Should().MatchRegex("^confpeople/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$");
+        using var other = Store.OpenSession();
+        var loaded = await other.LoadAsync<ConfPerson>(person.Id!);
+        Canon(loaded!.Id).Should().Be(Canon(person.Id));
+    }
+
+    /// <summary>
+    /// #756 M7: a member named <c>Version</c> is the entity's own data. A relational store keeps its concurrency token
+    /// apart, so the value is what the app wrote, after a save that changes another member too.
+    /// </summary>
+    [SkippableFact]
+    public async Task A_member_named_Version_is_the_entitys_own_value()
+    {
+        using (var write = Store.OpenSession())
+        {
+            await write.StoreAsync(new ConfTicket { Id = "ConfTickets/a", Version = 42, Name = "first" });
+            await write.SaveChangesAsync();
+        }
+        using (var edit = Store.OpenSession())
+        {
+            var loaded = (await edit.LoadAsync<ConfTicket>("ConfTickets/a"))!;
+            loaded.Version.Should().Be(42);
+            loaded.Name = "second";
+            await edit.SaveChangesAsync();
+        }
+
+        using var read = Store.OpenSession();
+        var reread = (await read.LoadAsync<ConfTicket>("ConfTickets/a"))!;
+        reread.Version.Should().Be(42);
+        reread.Name.Should().Be("second");
     }
 
     [SkippableFact]

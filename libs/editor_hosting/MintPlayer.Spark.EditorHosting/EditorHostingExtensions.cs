@@ -2,6 +2,7 @@ using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using MintPlayer.AspNetCore.Endpoints;
+using MintPlayer.Spark.Abstractions.Storage;
 
 [assembly: EndpointsMethodName("MapEditorHostingEndpoints")]
 
@@ -21,6 +22,8 @@ public static class EditorHostingExtensions
         if (configure is not null) options.Configure(configure);
         services.TryAddSingleton(TimeProvider.System);
         services.AddScoped<EditorSnapshotService>();
+        // A store with a schema gets a table for the snapshots (#756 M7); RavenDB needs none.
+        services.AddSparkStoredType<EditorSnapshot>();
         return services;
     }
 

@@ -201,19 +201,19 @@ public abstract class RelationalViewTests : IAsyncLifetime
     private async Task<(VwPerson Ann, VwPerson Bob)> SeedAsync(ISparkStore store)
     {
         using var session = store.OpenSession();
-        var acme = new VwCompany { Id = Id<VwCompany>.FromTrusted($"vwcompanies/{Guid.NewGuid():N}"), Name = "Acme" };
+        var acme = new VwCompany { Id = Id<VwCompany>.FromTrusted($"vwcompanies/{Guid.NewGuid():D}"), Name = "Acme" };
         await session.StoreAsync(acme);
         await session.StoreAsync(new VwSkill { Id = Id<VwSkill>.FromTrusted("vwskills/csharp"), Label = "C#" });
         await session.StoreAsync(new VwSkill { Id = Id<VwSkill>.FromTrusted("vwskills/sql"), Label = "SQL" });
         var ann = new VwPerson
         {
-            Id = Id<VwPerson>.FromTrusted($"vwpeople/{Guid.NewGuid():N}"),
+            Id = Id<VwPerson>.FromTrusted($"vwpeople/{Guid.NewGuid():D}"),
             FirstName = "Ann",
             LastName = "Lee",
             CompanyId = acme.Id,
             Skills = [Id<VwSkill>.FromTrusted("vwskills/csharp"), Id<VwSkill>.FromTrusted("vwskills/sql")],
         };
-        var bob = new VwPerson { Id = Id<VwPerson>.FromTrusted($"vwpeople/{Guid.NewGuid():N}"), FirstName = "Bob", LastName = "Ray" };
+        var bob = new VwPerson { Id = Id<VwPerson>.FromTrusted($"vwpeople/{Guid.NewGuid():D}"), FirstName = "Bob", LastName = "Ray" };
         await session.StoreAsync(ann);
         await session.StoreAsync(bob);
         await session.SaveChangesAsync();
@@ -336,7 +336,7 @@ public abstract class RelationalViewTests : IAsyncLifetime
             RequireServer, [typeof(VwTeam)], views: [new VwTeamSizes()], database: "spark_vw_" + Guid.NewGuid().ToString("N")[..12]);
         var team = new VwTeam
         {
-            Id = Id<VwTeam>.FromTrusted($"vwteams/{Guid.NewGuid():N}"),
+            Id = Id<VwTeam>.FromTrusted($"vwteams/{Guid.NewGuid():D}"),
             Name = "Blue",
             Members = [new VwMember { Name = "Ann" }, new VwMember { Name = "Bob" }],
             Coaches = [new VwCoach { Name = "Cy" }],

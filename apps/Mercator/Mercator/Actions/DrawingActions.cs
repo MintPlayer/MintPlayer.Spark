@@ -6,9 +6,9 @@ using MintPlayer.SourceGenerators.Attributes;
 using MintPlayer.Spark.Abstractions;
 using MintPlayer.Spark.Abstractions.ClientOperations;
 using MintPlayer.Spark.Abstractions.Interceptors;
+using MintPlayer.Spark.Abstractions.Storage;
 using MintPlayer.Spark.Actions;
 using MintPlayer.Spark.Queries;
-using Raven.Client.Documents.Session;
 
 namespace Mercator.Actions;
 
@@ -20,7 +20,7 @@ namespace Mercator.Actions;
 public partial class DrawingActions : DefaultPersistentObjectActions<Drawing>, IAfterDelete<Drawing>
 {
     [Inject] private readonly MercatorAccess access;
-    [Inject] private readonly IAsyncDocumentSession session;
+    [Inject] private readonly ISparkSession session;
     [Inject] private readonly DrawingService drawings;
 
     public override async Task<Expression<Func<Drawing, bool>>?> GetRowFilterAsync(string action)

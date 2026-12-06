@@ -83,8 +83,9 @@ public class SparkEntityFilesTests : RavenSparkTestDriver
     }
 
     [Fact]
-    public async Task On_a_store_outside_the_save_the_object_is_written_before_the_commit()
+    public async Task On_a_store_outside_the_save_the_object_lands_with_the_commit()
     {
+        // #756 M7: the bytes wait under a pending key and move after the commit, so a lost save changes no object.
         var root = Path.Combine(Path.GetTempPath(), "spark-entity-files-" + Guid.NewGuid().ToString("N"));
         try
         {
@@ -96,8 +97,16 @@ public class SparkEntityFilesTests : RavenSparkTestDriver
             {
                 await session.StoreAsync(new Build { Name = "first" }, "builds/1-A");
                 await files.StoreAsync(session, "builds/1-A", ReportId, new MemoryStream([1, 2, 3]), null, CancellationToken.None);
-                (await ReadAsync(fileStore, "builds/1-A", ReportId)).Should().Equal(new byte[] { 1, 2, 3 }, "a store outside the save writes at once");
+                (await ReadAsync(fileStore, "builds/1-A", ReportId)).Should().BeNull("the object lands only with the commit");
+                await session.SaveChangesAsync();
+            }
+            (await ReadAsync(fileStore, "builds/1-A", ReportId)).Should().Equal(new byte[] { 1, 2, 3 });
+
+            // A copy reads the committed source, and lands with its own save.
+            using (var session = store.OpenSession())
+            {
                 await files.CopyAsync(session, "builds/1-A", ReportId, "builds/1-A", "copied.xml", CancellationToken.None);
+                (await ReadAsync(fileStore, "builds/1-A", "copied.xml")).Should().BeNull();
                 await session.SaveChangesAsync();
             }
 

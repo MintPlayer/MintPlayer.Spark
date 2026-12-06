@@ -6,18 +6,9 @@ using Mercator.Entities;
 using Mercator.Indexes;
 using Microsoft.Extensions.Options;
 using MintPlayer.SourceGenerators.Attributes;
-using MintPlayer.Spark.Abstractions;
-using Raven.Client;
-using Raven.Client.Documents;
-using Raven.Client.Documents.Attachments;
-using Raven.Client.Documents.Commands.Batches;
-using Raven.Client.Documents.Linq;
-using Raven.Client.Documents.Operations;
-using Raven.Client.Documents.Operations.Attachments;
-using Raven.Client.Documents.Queries;
-using Raven.Client.Documents.Session;
-using Raven.Client.Exceptions;
-using Sparrow.Json.Parsing;
+using MintPlayer.Spark.Abstractions.Storage;
+using MintPlayer.Spark.EditorHosting;
+using MintPlayer.Spark.Files.Storage;
 
 namespace Mercator.Services;
 
@@ -57,19 +48,32 @@ public sealed record RasterPut(long? Version, long? Count, long? ColourBytes, st
 /// <summary>
 /// The editor's server side (docs/mercator_PRD.md D13, D14, D29, D32, D33, §5.14): drawings, their content (the head's
 /// records in chunks, the entities in cells, both under the content's generation), saves as operations, and the live
-/// channel. The server never parses a record: it stores each as the editor's JSON, keyed by handle. Every value reaches
-/// RavenDB as a parameter or a patch argument; nothing is spliced into a query or a script (CLAUDE.md, "RavenDB queries").
+/// channel. The server never parses a record: it stores each as the editor's JSON, keyed by handle. It runs on any store
+/// Spark runs on (#756 M7): documents through <see cref="ISparkSession"/>, a cell's records and a raster's images as
+/// objects of Files' store (RavenDB: attachments, as before). Every value reaches the store as a parameter; nothing is
+/// spliced into a query (CLAUDE.md, "RavenDB queries").
 /// </summary>
 public sealed partial class DrawingService
 {
-    [Inject] private readonly IAsyncDocumentSession session;
-    [Inject] private readonly IDocumentStore store;
+    [Inject] private readonly ISparkSession session;
+    [Inject] private readonly ISparkStore store;
+    [Inject] private readonly IFileStore files;
+    [Inject] private readonly ISparkEntityFiles entityFiles;
     [Inject] private readonly MercatorAccess access;
     [Inject] private readonly IOptions<MercatorQuotas> quotas;
     [Inject] private readonly DrawingChannels channels;
     [Inject] private readonly DrawingLeases leases;
 
     private MercatorQuotas Q => quotas.Value;
+
+    /// <summary>
+    /// How long a query that must count a write just made waits for the indexes: RavenDB's own default for
+    /// <c>WaitForNonStaleResults</c>, which these queries used before #756.
+    /// </summary>
+    internal static readonly TimeSpan IndexWait = TimeSpan.FromSeconds(15);
+
+    /// <summary>Ids deleted per save when a drawing's content goes (<see cref="DeletePrefixAsync{T}"/>).</summary>
+    private const int DeleteBatch = 512;
 
     /// <summary>
     /// A drawing key: the part after <c>Drawings/</c>, which the editor's URLs carry. It is the GUID Spark's id convention
@@ -194,10 +198,7 @@ public sealed partial class DrawingService
     public async Task<string?> DrawingQuotaRefusalAsync(string userId, CancellationToken ct)
     {
         // Not stale: a drawing made a moment ago must count, or quick creates pass the quota (seen: 6 of 5).
-        var count = await session.Query<Drawing>()
-            .Customize(x => x.WaitForNonStaleResults())
-            .Where(d => d.CreatedBy == userId)
-            .CountAsync(ct);
+        var count = await session.CountAsync(session.Query<Drawing>(IndexWait).Where(d => d.CreatedBy == userId), ct);
         return count >= Q.MaxDrawings ? $"You have {count} drawings, the most allowed is {Q.MaxDrawings}. Delete one first." : null;
     }
 
@@ -229,11 +230,10 @@ public sealed partial class DrawingService
     public async Task<IResult> ListAsync(CancellationToken ct)
     {
         if (access.UserId is not { } userId) return TypedResults.Unauthorized();
-        var drawings = await session.Query<Drawing>()
+        var drawings = await session.ToListAsync(session.Query<Drawing>()
             .Where(d => d.CreatedBy == userId)
             .OrderByDescending(d => d.ModifiedAt)
-            .Take(Q.MaxDrawings)
-            .ToListAsync(ct);
+            .Take(Q.MaxDrawings), ct);
         return TypedResults.Ok(new
         {
             drawings = drawings.Select(d => new
@@ -285,34 +285,34 @@ public sealed partial class DrawingService
     /// <summary>
     /// The content of a drawing that is gone (also after a delete through the Spark page): its head, and every generation
     /// of its chunks, cells and rasters, an open import's included. Each cell's records and each raster's images go with
-    /// its document.
+    /// its document on RavenDB; on another store Files' reconcile removes the files of a document that is gone.
     /// </summary>
     public async Task DeleteContentAsync(string drawingId, CancellationToken ct)
     {
         var key = KeyOf(drawingId);
-        using (var s = store.OpenAsyncSession())
+        using (var s = store.OpenSession())
         {
-            s.Advanced.Defer(new DeleteCommandData(ContentId(key), null));
+            s.Delete(typeof(DrawingContent), ContentId(key));
             await s.SaveChangesAsync(ct);
         }
-        await DeletePrefixAsync("DrawingChunks", $"DrawingChunks/{key}/", ct);
-        await DeletePrefixAsync("DrawingCells", $"DrawingCells/{key}/", ct);
-        await DeletePrefixAsync("DrawingRasters", $"DrawingRasters/{key}/", ct);
-        await DeletePrefixAsync("DrawingImports", $"DrawingImports/{key}/", ct);
+        await DeletePrefixAsync<DrawingChunk>($"DrawingChunks/{key}/", ct);
+        await DeletePrefixAsync<DrawingCell>($"DrawingCells/{key}/", ct);
+        await DeletePrefixAsync<DrawingRaster>($"DrawingRasters/{key}/", ct);
+        await DeletePrefixAsync<DrawingImport>($"DrawingImports/{key}/", ct);
         // The snapshots (§5.44): their frozen generations went with the prefixes above; these are their heads and their documents.
-        await DeletePrefixAsync("DrawingContents", $"DrawingContents/{key}/", ct);
-        await DeletePrefixAsync("EditorSnapshots", $"EditorSnapshots/{key}/", ct);
+        await DeletePrefixAsync<DrawingContent>($"DrawingContents/{key}/", ct);
+        await DeletePrefixAsync<EditorSnapshot>($"EditorSnapshots/{key}/", ct);
     }
 
     /// <summary>Every import document of the drawing: a new import replaces whatever import was open before it.</summary>
-    internal Task DeleteImportsAsync(string key, CancellationToken ct) => DeletePrefixAsync("DrawingImports", $"DrawingImports/{key}/", ct);
+    internal Task DeleteImportsAsync(string key, CancellationToken ct) => DeletePrefixAsync<DrawingImport>($"DrawingImports/{key}/", ct);
 
     /// <summary>One generation's chunks, cells and rasters: an old one after a commit, or an import that was given up.</summary>
     internal async Task DeleteGenerationAsync(string key, string generation, CancellationToken ct)
     {
-        await DeletePrefixAsync("DrawingChunks", ChunkPrefix(key, generation), ct);
-        await DeletePrefixAsync("DrawingCells", CellPrefix(key, generation), ct);
-        await DeletePrefixAsync("DrawingRasters", RasterPrefix(key, generation), ct);
+        await DeletePrefixAsync<DrawingChunk>(ChunkPrefix(key, generation), ct);
+        await DeletePrefixAsync<DrawingCell>(CellPrefix(key, generation), ct);
+        await DeletePrefixAsync<DrawingRaster>(RasterPrefix(key, generation), ct);
     }
 
     /// <summary>
@@ -322,20 +322,11 @@ public sealed partial class DrawingService
     internal async Task DeleteOtherGenerationsAsync(string key, string keep, string? open, CancellationToken ct)
     {
         var stale = new HashSet<string>(StringComparer.Ordinal);
-        using (var s = store.OpenAsyncSession())
+        using (var s = store.OpenSession())
         {
-            await using (var cells = await s.Advanced.StreamAsync<DrawingCell>($"DrawingCells/{key}/", token: ct))
-            {
-                while (await cells.MoveNextAsync()) stale.Add(cells.Current.Document.Generation);
-            }
-            await using (var chunks = await s.Advanced.StreamAsync<DrawingChunk>($"DrawingChunks/{key}/", token: ct))
-            {
-                while (await chunks.MoveNextAsync()) stale.Add(chunks.Current.Document.Generation);
-            }
-            await using (var rasters = await s.Advanced.StreamAsync<DrawingRaster>($"DrawingRasters/{key}/", token: ct))
-            {
-                while (await rasters.MoveNextAsync()) stale.Add(rasters.Current.Document.Generation);
-            }
+            await foreach (var row in s.StreamStartingWithAsync<DrawingCell>($"DrawingCells/{key}/", ct)) stale.Add(row.Document.Generation);
+            await foreach (var row in s.StreamStartingWithAsync<DrawingChunk>($"DrawingChunks/{key}/", ct)) stale.Add(row.Document.Generation);
+            await foreach (var row in s.StreamStartingWithAsync<DrawingRaster>($"DrawingRasters/{key}/", ct)) stale.Add(row.Document.Generation);
         }
         stale.Remove(keep);
         if (open is not null) stale.Remove(open);
@@ -344,15 +335,25 @@ public sealed partial class DrawingService
         foreach (var generation in stale) await DeleteGenerationAsync(key, generation, ct);
     }
 
-    /// <summary>Deletes every document of <paramref name="collection"/> whose id starts with <paramref name="prefix"/>, its attachments with it.</summary>
-    private async Task DeletePrefixAsync(string collection, string prefix, CancellationToken ct)
+    /// <summary>
+    /// Deletes every <typeparamref name="T"/> whose id starts with <paramref name="prefix"/>: their ids streamed, then
+    /// deleted <see cref="DeleteBatch"/> to a save. An id prefix matches as each store compares ids (RavenDB and InMemory
+    /// ignore case, a relational store holds them in lower case), where a field compared in a query would not.
+    /// </summary>
+    private async Task DeletePrefixAsync<T>(string prefix, CancellationToken ct) where T : class
     {
-        var operation = await store.Operations.SendAsync(new DeleteByQueryOperation(new IndexQuery
+        var ids = new List<string>();
+        using (var read = store.OpenSession())
         {
-            Query = $"from {RqlIdentifier.Collection(collection)} where startsWith(id(), $prefix)",
-            QueryParameters = new Parameters { ["prefix"] = prefix },
-        }), token: ct);
-        await operation.WaitForCompletionAsync(TimeSpan.FromMinutes(10));
+            await foreach (var row in read.StreamStartingWithAsync<T>(prefix, ct))
+                ids.Add(row.Id!);
+        }
+        foreach (var batch in ids.Chunk(DeleteBatch))
+        {
+            using var s = store.OpenSession();
+            foreach (var id in batch) s.Delete(typeof(T), id);
+            await s.SaveChangesAsync(ct);
+        }
     }
 
     // ---------------------------------------------------------------- content
@@ -384,7 +385,7 @@ public sealed partial class DrawingService
         var id = CellId(key, generation, cell);
         var stored = await session.LoadAsync<DrawingCell>(id, ct);
         if (stored is null) return TypedResults.NotFound();
-        return new CellRecordsResult(store, id, $"\"{generation}.{stored.Version}\"");
+        return new CellRecordsResult(files, id, $"\"{generation}.{stored.Version}\"");
     }
 
     /// <summary>
@@ -400,7 +401,7 @@ public sealed partial class DrawingService
         var id = RasterId(key, generation, raster);
         var stored = await session.LoadAsync<DrawingRaster>(id, ct);
         if (stored is null) return TypedResults.NotFound();
-        return new RasterImageResult(store, id, image, stored.Type, $"\"{generation}.{stored.Version}\"");
+        return new RasterImageResult(files, id, image, stored.Type, $"\"{generation}.{stored.Version}\"");
     }
 
     /// <summary>
@@ -443,8 +444,8 @@ public sealed partial class DrawingService
             // save that loaded it before then fails its concurrency check at the same version, and tries again.
             for (var attempt = 1; ; attempt++)
             {
-                using var s = store.OpenAsyncSession();
-                s.Advanced.OptimisticConcurrencyMode = OptimisticConcurrencyMode.Writes;
+                using var s = store.OpenSession();
+                s.OptimisticConcurrency = true;
                 var content = await s.LoadAsync<DrawingContent>(ContentId(key), ct) ?? await StoreEmptyContentAsync(s, drawing, key, ct);
                 if (content.Version != request.Version) return VersionConflict(content.Version);
                 var version = content.Version + 1;
@@ -474,7 +475,7 @@ public sealed partial class DrawingService
                 {
                     await s.SaveChangesAsync(ct);
                 }
-                catch (ConcurrencyException)
+                catch (SparkStoreConcurrencyException)
                 {
                     var current = await CurrentVersionAsync(key, ct);
                     if (current == request.Version && attempt < 3) continue;
@@ -529,8 +530,8 @@ public sealed partial class DrawingService
             return Problem(400, "raster.image", $"A raster's images are {type}, as it says.");
 
         var otherDrawings = await StorageBytesAsync(drawing.CreatedBy!, ct) - drawing.ContentBytes;
-        using var s = store.OpenAsyncSession();
-        s.Advanced.OptimisticConcurrencyMode = OptimisticConcurrencyMode.Writes;
+        using var s = store.OpenSession();
+        s.OptimisticConcurrency = true;
         var content = await s.LoadAsync<DrawingContent>(ContentId(key), ct);
         if (content is null || content.Generation != generation) return TypedResults.NotFound();
         if (version > content.Version) return VersionConflict(content.Version);
@@ -562,13 +563,13 @@ public sealed partial class DrawingService
         stored.Version = version;
         using var colourStream = new MemoryStream(colour);
         using var layerStream = new MemoryStream(layer);
-        s.Advanced.Attachments.Store(id, DrawingRaster.ColourAttachment, colourStream, type);
-        s.Advanced.Attachments.Store(id, DrawingRaster.LayerAttachment, layerStream, type);
+        await entityFiles.StoreAsync(s, id, DrawingRaster.ColourAttachment, colourStream, type, ct);
+        await entityFiles.StoreAsync(s, id, DrawingRaster.LayerAttachment, layerStream, type, ct);
         try
         {
             await s.SaveChangesAsync(ct);
         }
-        catch (ConcurrencyException)
+        catch (SparkStoreConcurrencyException)
         {
             return VersionConflict(await CurrentVersionAsync(key, ct));
         }
@@ -590,8 +591,8 @@ public sealed partial class DrawingService
         if (!RasterName().IsMatch(raster)) return Problem(400, "raster.name", "A raster is named {owner}:{level}:{ix}:{iy}.");
         if (version is not { } at || at < 1) return Problem(400, "raster.version", "A raster's removal states the content version it is of.");
 
-        using var s = store.OpenAsyncSession();
-        s.Advanced.OptimisticConcurrencyMode = OptimisticConcurrencyMode.Writes;
+        using var s = store.OpenSession();
+        s.OptimisticConcurrency = true;
         var content = await s.LoadAsync<DrawingContent>(ContentId(key), ct);
         if (content is null || content.Generation != generation) return TypedResults.NotFound();
         if (at > content.Version) return VersionConflict(content.Version);
@@ -605,7 +606,7 @@ public sealed partial class DrawingService
         {
             await s.SaveChangesAsync(ct);
         }
-        catch (ConcurrencyException)
+        catch (SparkStoreConcurrencyException)
         {
             return VersionConflict(await CurrentVersionAsync(key, ct));
         }
@@ -677,7 +678,7 @@ public sealed partial class DrawingService
     private const string LeaseHeldMessage = "The drawing is open for editing in another tab or on another device.";
 
     /// <summary>The head records a save changes, chunk by chunk, splitting the chunks deeper when one outgrows the split size.</summary>
-    private async Task SaveHeadRecordsAsync(IAsyncDocumentSession s, string key, DrawingContent content, Dictionary<string, Dictionary<string, JsonElement?>> changes, CancellationToken ct)
+    private async Task SaveHeadRecordsAsync(ISparkSession s, string key, DrawingContent content, Dictionary<string, Dictionary<string, JsonElement?>> changes, CancellationToken ct)
     {
         var generation = content.Generation;
         var stored = await s.LoadAsync<DrawingChunk>(changes.Keys.Select(k => ChunkId(key, generation, k)), ct);
@@ -714,14 +715,15 @@ public sealed partial class DrawingService
     /// <summary>
     /// Moves every head record one level deeper, or more, until each chunk is under the split size or the depth is the
     /// deepest, and recounts the totals: the chunks this save changed come from <paramref name="merged"/>, the others from
-    /// the database. Only a depth of 1 or 2 splits, so this reads at most 256 chunks.
+    /// the database. Only a depth of 1 or 2 splits, so this reads at most 256 chunks of the head's depth.
     /// </summary>
-    private async Task SplitDeeperAsync(IAsyncDocumentSession s, string key, DrawingContent content, Dictionary<string, (string Json, long Count)> merged, CancellationToken ct)
+    private async Task SplitDeeperAsync(ISparkSession s, string key, DrawingContent content, Dictionary<string, (string Json, long Count)> merged, CancellationToken ct)
     {
         var generation = content.Generation;
-        var current = (await s.Advanced.LoadStartingWithAsync<DrawingChunk>(ChunkPrefix(key, generation), pageSize: 4096, token: ct))
-            .Where(c => c.Key.Length == content.ChunkDepth)
-            .ToList();
+        var all = await s.LoadStartingWithAsync<DrawingChunk>(ChunkPrefix(key, generation), pageSize: 4096, cancellationToken: ct);
+        var current = all.Where(c => c.Key.Length == content.ChunkDepth).ToList();
+        // A chunk of another depth is no part of the head; one whose key a new chunk takes is written over.
+        var others = all.Where(c => c.Key.Length != content.ChunkDepth).ToDictionary(c => c.Key, StringComparer.Ordinal);
         var documents = merged.Values.Select(m => m.Json)
             .Concat(current.Where(c => !merged.ContainsKey(c.Key)).Select(c => c.Json))
             .Select(json => JsonDocument.Parse(json))
@@ -736,9 +738,18 @@ public sealed partial class DrawingService
 
             // The keys of different depths differ in length, so no new chunk reuses an old chunk's id.
             foreach (var old in current)
-                s.Advanced.Defer(new DeleteCommandData(old.Id!, null));
+                s.Delete(old);
             foreach (var (chunkKey, chunk) in chunks)
-                s.Advanced.Defer(new PutCommandData(ChunkId(key, generation, chunkKey), null, ChunkDocument(content.DrawingId, generation, chunkKey, chunk.Json, chunk.Count)));
+            {
+                if (others.TryGetValue(chunkKey, out var existing))
+                {
+                    existing.Count = chunk.Count;
+                    existing.Json = chunk.Json;
+                    continue;
+                }
+                var id = ChunkId(key, generation, chunkKey);
+                await s.StoreAsync(new DrawingChunk { Id = id, DrawingId = content.DrawingId, Generation = generation, Key = chunkKey, Count = chunk.Count, Json = chunk.Json }, id, ct);
+            }
             content.ChunkDepth = depth;
             content.HeadRecords = chunks.Values.Sum(c => c.Count);
             content.Bytes += chunks.Values.Sum(c => (long)c.Json.Length) - current.Sum(c => (long)c.Json.Length);
@@ -754,7 +765,7 @@ public sealed partial class DrawingService
     /// version raised, and its entity count and box as the editor states them. A cell left with no records goes; a cell
     /// an operation names that doesn't exist yet is made. The gzip'd streams stay open until the transaction is saved.
     /// </summary>
-    private async Task<IResult?> SaveCellsAsync(IAsyncDocumentSession s, string key, DrawingContent content, Dictionary<string, Dictionary<string, JsonElement?>> changes,
+    private async Task<IResult?> SaveCellsAsync(ISparkSession s, string key, DrawingContent content, Dictionary<string, Dictionary<string, JsonElement?>> changes,
         List<DrawingCellState> states, long version, List<Stream> streams, CancellationToken ct)
     {
         var names = changes.Keys.Concat(states.Select(state => state.Cell!)).Distinct(StringComparer.Ordinal).ToList();
@@ -778,8 +789,8 @@ public sealed partial class DrawingService
                 else
                 {
                     // Outside the session, so a save that touches many cells stays within its request budget.
-                    using var attachment = await store.Operations.SendAsync(new GetAttachmentOperation(id, DrawingCell.RecordsAttachment, AttachmentType.Document, null), token: ct);
-                    (gzip, records, bytes) = await CellRecords.MergeAsync(attachment?.Stream, cellChanges, Q.MaxCellBytes, ct);
+                    await using var stored = await files.OpenReadAsync(files.EntityKey(id, DrawingCell.RecordsAttachment), ct);
+                    (gzip, records, bytes) = await CellRecords.MergeAsync(stored, cellChanges, Q.MaxCellBytes, ct);
                 }
             }
             catch (CellRecords.InvalidCellException invalid)
@@ -815,7 +826,7 @@ public sealed partial class DrawingService
             cell.GzipBytes = gzip.Length;
             cell.Version = version;
             content.Bytes += cell.GzipBytes;
-            s.Advanced.Attachments.Store(id, DrawingCell.RecordsAttachment, gzip, "application/gzip");
+            await entityFiles.StoreAsync(s, id, DrawingCell.RecordsAttachment, gzip, "application/gzip", ct);
         }
 
         foreach (var state in states)
@@ -865,20 +876,6 @@ public sealed partial class DrawingService
         }
         return (System.Text.Encoding.UTF8.GetString(buffer.WrittenSpan), count);
     }
-
-    internal static DynamicJsonValue ChunkDocument(string drawingId, string generation, string chunkKey, string json, long count) => new()
-    {
-        [nameof(DrawingChunk.DrawingId)] = drawingId,
-        [nameof(DrawingChunk.Generation)] = generation,
-        [nameof(DrawingChunk.Key)] = chunkKey,
-        [nameof(DrawingChunk.Count)] = count,
-        [nameof(DrawingChunk.Json)] = json,
-        ["@metadata"] = new DynamicJsonValue
-        {
-            ["@collection"] = "DrawingChunks",
-            ["Raven-Clr-Type"] = "Mercator.Entities.DrawingChunk, Mercator.Library",
-        },
-    };
 
     /// <summary>Groups records by their chunk at <paramref name="depth"/>, each group as one JSON object.</summary>
     internal static Dictionary<string, (string Json, long Count)> Split(IEnumerable<JsonProperty> records, int depth)
@@ -953,7 +950,7 @@ public sealed partial class DrawingService
 
     private async Task<long> CurrentVersionAsync(string key, CancellationToken ct)
     {
-        using var fresh = store.OpenAsyncSession();
+        using var fresh = store.OpenSession();
         return (await fresh.LoadAsync<DrawingContent>(ContentId(key), ct))?.Version ?? 1;
     }
 
@@ -967,10 +964,10 @@ public sealed partial class DrawingService
     /// Stores <see cref="EmptyContent"/> in <paramref name="s"/> for the save to fill. Under the session's optimistic
     /// concurrency it is stored as new, so two first saves at once conflict (409) instead of one overwriting the other.
     /// </summary>
-    internal static async Task<DrawingContent> StoreEmptyContentAsync(IAsyncDocumentSession s, Drawing drawing, string key, CancellationToken ct)
+    internal static async Task<DrawingContent> StoreEmptyContentAsync(ISparkSession s, Drawing drawing, string key, CancellationToken ct)
     {
         var content = EmptyContent(drawing, key);
-        await s.StoreAsync(content, content.Id, ct);
+        await s.StoreAsync(content, content.Id!, ct);
         return content;
     }
 
@@ -981,9 +978,8 @@ public sealed partial class DrawingService
     /// </summary>
     internal async Task<long> StorageBytesAsync(string ownerId, CancellationToken ct, bool fresh = false)
     {
-        var query = session.Query<StorageByOwner, Storage_ByOwner>();
-        if (fresh) query = query.Customize(x => x.WaitForNonStaleResults());
-        var row = await query.Where(r => r.OwnerId == ownerId).FirstOrDefaultAsync(ct);
+        var query = fresh ? session.Query<StorageByOwner, Storage_ByOwner>(IndexWait) : session.Query<StorageByOwner, Storage_ByOwner>();
+        var row = await session.FirstOrDefaultAsync(query.Where(r => r.OwnerId == ownerId), ct);
         return row?.Bytes ?? 0;
     }
 

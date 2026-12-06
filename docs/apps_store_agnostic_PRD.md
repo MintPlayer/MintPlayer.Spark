@@ -392,12 +392,40 @@ Ranked by how many apps each blocks. Each one is fixed in the framework, never w
   - the framework: `AddFiles()` needs no malware scanner when the model has no file attribute, so an app that only
     keeps files of its own starts outside Development.
 - **Mercator:**
-  - `DrawingService` onto `ISparkSession`;
-  - content storage onto G3 and G4;
-  - `Storage_ByOwner` → a `Concat` + `Reduce` view (D7);
-  - `DeleteByQueryOperation` → `DeleteWhereAsync`;
-  - `Increment` → G2;
-  - tests.
+  **Done in M7** (plan §5):
+  - `DrawingService`, `DrawingUploadHandler`, `MercatorSnapshots`, `ImportReportService`, the account hooks, the settings
+    service and the actions onto `ISparkSession` and `ISparkStore`;
+  - the content's prefix reads → G3 (`StreamStartingWithAsync`, `LoadStartingWithAsync`);
+  - the content's deletes by id prefix: the ids are streamed, then deleted in batches of 512, one save per batch. Not
+    `DeleteWhereAsync` on `DrawingId`: a relational store lowercases ids, and a field equality would then compare the
+    case, while a prefix read ignores it on every store;
+  - a cell's records and a raster's images → Files (G4), written with `ISparkEntityFiles` and read from `IFileStore` under
+    their attachment names, so on RavenDB the existing attachments are read as they are. A snapshot's copies →
+    `ISparkEntityFiles.CopyAsync`. A report's parts → `IFileStore.WriteAsync` under `part-{n}`; the report document
+    exists before its first part. `AddFiles()` takes `files.UseFileSystem(root)` when `Mercator:Files:Root` is set;
+  - `Storage_ByOwner` → a view of the same name (D7): the drawings and the editor snapshots joined with `Concat`, reduced
+    per owner;
+  - the import's `Increment` and field set → G2 (`PatchIncrement`, `PatchSet`);
+  - the concurrency mode → `session.OptimisticConcurrency` and `SparkStoreConcurrencyException`;
+  - `DrawingContent`, `DrawingChunk`, `DrawingCell`, `DrawingRaster`, `DrawingImport` and `MercatorUserSettings`
+    declared with `AddSparkStoredType<T>()`; its `.editorconfig` with the SPARK069 suppressions deleted;
+  - the route table gains Files' endpoints (`RouteSnapshots/Mercator.txt`). `GET /spark/files/content/{ticket}` is
+    anonymous because the ticket is the credential; Mercator's model has no file attribute, so nothing issues one;
+  - its tests → the neutral harness: `MercatorAppTest` boots the app on the test's database and lends a test's own
+    container the store, a session per scope and Files' store. Every store-touching class is `SparkDatabase=Any`;
+  - the framework:
+    - `ISparkSession.AfterSaveChanges`, and Files' objects off RavenDB that change only when the save commits (D13);
+    - `EditorSnapshot` declared as a stored type by `AddEditorSnapshots()`;
+    - RavenDB's attachment stream reports its length, for `Content-Length`;
+    - **a relational Guid id has the canonical `D` form** (dashes). #536 generated and rendered `N`, while typed ids
+      (#713, D23) made `D` canonical and RavenDB and InMemory generate it. On PostgreSQL every Mercator drawing key failed
+      its pattern (404), and a typed id made by `ISparkIds.NewAsync` read back as another string. The column holds the
+      Guid, so rows written before read back in the new form; the Natural-kind ids that libraries build in `N` (logs,
+      notifications, organizations, OIDC applications, MCP plans) are text and stay as they are;
+    - **an entity's own member named `Version` stays its data.** The token was `Property<long>("Version")`, which EF
+      maps onto such a member: every save overwrote Mercator's content, cell and raster versions with the row version.
+      The token is now the shadow property `SparkVersion`, in the column `Version` as before, so no schema moves; a
+      table whose types have a `Version` of their own keeps the token in a `SparkVersion` column.
 - **CodeCoverage:** the same mechanical swap at ~150 files, then:
   - G1 (~60 calls), G2 (3 patches), G3 (21 prefix reads, 2 sweeps), G4 (reports, avatars);
   - G6: the 19 JavaScript migrations behind D3(b), plus `BulkOperation`, `ForgeQualifiedIdVerifier` and the 4 raw RQL

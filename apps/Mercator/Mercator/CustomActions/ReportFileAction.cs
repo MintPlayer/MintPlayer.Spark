@@ -5,8 +5,8 @@ using MintPlayer.Spark.Abstractions;
 using MintPlayer.Spark.Abstractions.Actions;
 using MintPlayer.Spark.Abstractions.ClientOperations;
 using MintPlayer.Spark.Abstractions.Retry;
+using MintPlayer.Spark.Abstractions.Storage;
 using MintPlayer.Spark.Actions;
-using Raven.Client.Documents;
 
 namespace Mercator.CustomActions;
 
@@ -30,7 +30,7 @@ public partial class ReportFileAction : SparkCustomAction
 
     [Inject] private readonly IManager manager;
     [Inject] private readonly MercatorAccess access;
-    [Inject] private readonly IDocumentStore store;
+    [Inject] private readonly ISparkStore store;
 
     public override async Task ExecuteAsync(CustomActionArgs args, CancellationToken cancellationToken = default)
     {

@@ -1,7 +1,7 @@
 using System.Text.RegularExpressions;
 using Mercator.Entities;
 using MintPlayer.SourceGenerators.Attributes;
-using Raven.Client.Documents.Session;
+using MintPlayer.Spark.Abstractions.Storage;
 
 namespace Mercator.Services;
 
@@ -24,7 +24,7 @@ public sealed partial class MercatorUserSettingsService
     public const string DefaultPreset = "pythagoras";
     public const int MaxShortcutChanges = 500;
 
-    [Inject] private readonly IAsyncDocumentSession session;
+    [Inject] private readonly ISparkSession session;
     [Inject] private readonly MercatorAccess access;
 
     /// <summary>A command id, as the registry's ids are (<c>zoomExtents</c>, <c>circle2p</c>).</summary>

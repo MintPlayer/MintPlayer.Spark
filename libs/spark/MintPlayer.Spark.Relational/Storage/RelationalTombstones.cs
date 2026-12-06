@@ -73,7 +73,7 @@ internal static class RelationalTombstones
         return [.. chunk.Where(r => !kept.Contains(r.Key))];
     }
 
-    /// <summary><c>x =&gt; new KeyVersion { Key = (object)x.Id, Version = EF.Property&lt;long&gt;(x, "Version") }</c>.</summary>
+    /// <summary><c>x =&gt; new KeyVersion { Key = (object)x.Id, Version = EF.Property&lt;long&gt;(x, "SparkVersion") }</c>.</summary>
     public static Expression<Func<T, KeyVersion>> KeyAndVersion<T>(SparkTable table)
     {
         var x = Expression.Parameter(typeof(T), "x");

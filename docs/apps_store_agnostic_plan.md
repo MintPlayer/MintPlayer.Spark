@@ -3,11 +3,11 @@
 Issue [#756](https://github.com/MintPlayer/MintPlayer.Spark/issues/756). Branch `feat/756-apps-store-agnostic`. The
 findings, design and open questions are in [`apps_store_agnostic_PRD.md`](apps_store_agnostic_PRD.md).
 
-## 1. Status (2026-12-05)
+## 1. Status (2026-12-06)
 
 **Every spike done (A1–A5, A7–A10), M1 done (the framework), M2 done (SparkId, DemoApp, QnA), M2b done
-(`apps/Readings`, Replication on PostgreSQL), M3 done (HR, Fleet), M4 done (the template), M5 done (MintPlayer) and
-M6 done (SeoTester); Mercator and CodeCoverage not yet ported.** The PRD records the inventory of every app (§2.1), the
+(`apps/Readings`, Replication on PostgreSQL), M3 done (HR, Fleet), M4 done (the template), M5 done (MintPlayer), M6
+done (SeoTester) and M7 done (Mercator); CodeCoverage not yet ported.** The PRD records the inventory of every app (§2.1), the
 neutral replacement for each RavenDB construct (§2.2), eleven framework gaps (§2.3) and the spike results (§9).
 
 - **Decided in grilling round 1 (§3):** O1 (portability; production documents unchanged where possible) and O4
@@ -45,8 +45,10 @@ neutral replacement for each RavenDB construct (§2.2), eleven framework gaps (�
   - `ede61c73e`: M3 (HR, Fleet, the view-claim and twin-query fixes).
   - `25ba50eaf`: M4 (the template, the CLI, three template defects).
   - `37709c496`: M5 (MintPlayer, the twin's default claim).
-  - The M6 commit (SeoTester, Files without uploads needs no scanner), right after it.
-- **Next:** M7 (§4), Mercator. Then M8 and M9.
+  - `4364fc650`: M6 (SeoTester, Files without uploads needs no scanner).
+  - `5fca87d30`: M7's framework part (Files' objects off RavenDB change only on a commit).
+  - The M7 commit (Mercator), right after it.
+- **Next:** M8 (§4), CodeCoverage, in its slices. Then M9.
 - **Running the Readings E2E locally:** set `SPARK_TEST_POSTGRESQL` as below, then run
   `dotnet test tests/MintPlayer.Spark.E2E.Tests --filter "FullyQualifiedName~SqlDemo"`. Both hosts boot in about a
   minute; `ReadingsReplicationTests` alone runs in 1.2 min.
@@ -61,6 +63,8 @@ neutral replacement for each RavenDB construct (§2.2), eleven framework gaps (�
   - A neutral class in `MintPlayer.Spark.Tests` (`SparkTestDriver`) runs on the store `SPARK_TEST_DATABASE` names:
     `RavenDB`, `InMemory`, `SqlServer` or `PostgreSql`, with the variables above. So do DemoApp's and SparkId's route
     tests (A7) with `RavenDB`, `InMemory` or `PostgreSql`.
+  - Mercator.Tests' `SparkDatabase=Any` classes run the same way: `--filter "SparkDatabase=Any"` with
+    `SPARK_TEST_DATABASE`. `MercatorAppTest` boots the app on that store, with a temp folder for Files off RavenDB.
 
 ## 2. Spikes
 
@@ -268,6 +272,29 @@ of the milestone.
   - `SparkJsonFixtures` seeds RavenDB's fixture files into any store, proved on all four.
   - Found on the way: PostgreSQL reads a `DateTimeOffset` back at offset 0 (relational D5).
   - Changed against the plan: the JSON proof is a framework class, not HR (D10), and the E2E part goes to M2b.
+- **2026-12-06: M7 done.** Mercator is on the neutral surface, and its `.editorconfig` of SPARK069 suppressions is
+  deleted. PRD §4 lists each change.
+  - **The tests** moved to `MercatorAppTest`, which boots the app on the test's database. Every store-touching class is
+    `SparkDatabase=Any`. On RavenDB: 117/117. The route snapshot gains Files' five routes, accepted with
+    `SPARK_UPDATE_ROUTE_SNAPSHOT=1`.
+  - **The first PostgreSQL run failed 35 of 120**, on two relational defects, each red first in the store conformance
+    suite:
+    - **A Guid id in the `N` form.** 33 failures were a 404: the drawing key failed Mercator's dashed pattern.
+      `A_generated_id_is_the_collection_and_a_guid_with_dashes` was red on PostgreSQL (`confpeople/41e0…` without
+      dashes), and so was the typed round trip once `RelationalStoreTests` built its ids in the canonical form
+      (`loaded` was null). Both stores now generate and render `D`. The relational store, view, change-feed and
+      conformance classes: 168/168 on PostgreSQL and SQL Server.
+    - **The token overwrote an entity's own `Version`.** The snapshot tests read a frozen head's version as 1, not 3.
+      `A_member_named_Version_is_the_entitys_own_value` was red on PostgreSQL ("Expected loaded.Version to be 42, but
+      found 1"). The token is now the shadow `SparkVersion`, in the `Version` column. With the schema classes: 204/204 on
+      PostgreSQL and SQL Server. Both new cases pass on RavenDB and InMemory (4/4 each).
+  - **After both fixes:** Mercator on PostgreSQL 118/118, with the two benchmarks skipped.
+  - **The one stored type with a `Version` of its own is `SparkMigrationRecord`**. Its token moves to a new
+    `SparkVersion` column, so SqlDemo's and Readings' synchronize each wrote `SparkVersionToken`, one `AddColumn`.
+    Before it, every record's `Version` held the row version rather than the migration's.
+  - `SparkEntityFilesTests`' write-at-once case asserted M1's rule, which the commit rule replaced: rewritten, 4/4.
+  - **Found, not #756:** CI's `--spark-verify-model` loop leaves Mercator out, and Mercator exits 3 on it: four style
+    models declare `triggersRefresh` that no actions class implements. The models and the check are as on master.
 - **2026-12-06: M7, Files' objects off RavenDB change only on a commit** (PRD D13). Found before porting Mercator: the
   reconcile deleted every object of an existing entity that no attribute held, so an app's own objects (SeoTester's
   PDF, Mercator's cell records) would have gone after the grace. M1's write also landed before the commit.

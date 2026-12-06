@@ -447,7 +447,8 @@ public sealed partial class RelationalSparkSession : ISparkSession
             return natural.GetId().ToLowerInvariant();
         return table.Key switch
         {
-            SparkKeyShape.Guid or SparkKeyShape.Text => table.Prefix + Guid.NewGuid().ToString("N"),
+            // The canonical D form, as on RavenDB and InMemory (#756 M7): an app that reads the key back sees one form.
+            SparkKeyShape.Guid or SparkKeyShape.Text => table.Prefix + Guid.NewGuid().ToString("D"),
             SparkKeyShape.Natural => throw new InvalidOperationException($"{table.Root.Name} has natural ids: set its Id before storing it."),
             _ => throw new InvalidOperationException($"{table.Root.Name} has integer ids: take one from ISparkIds.NewAsync before storing it."),
         };

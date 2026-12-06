@@ -1,5 +1,6 @@
+using System.Linq.Expressions;
 using Mercator.Entities;
-using MintPlayer.Spark;
+using MintPlayer.Spark.Abstractions.Views;
 using MintPlayer.Spark.EditorHosting;
 
 namespace Mercator.Indexes;
@@ -7,41 +8,32 @@ namespace Mercator.Indexes;
 /// <summary>
 /// The bytes each account stores (docs/mercator_PRD.md §5.26, §5.44): its drawings' content and its snapshots' frozen
 /// content, summed into one row per owner. The storage check of every save and open reads that row, where it used to
-/// read the size of every drawing and every snapshot the owner has, through two automatic indexes.
+/// read the size of every drawing and every snapshot the owner has, through two automatic indexes. A RavenDB map-reduce
+/// index, a <c>GROUP BY</c> view in SQL, a grouping in memory.
 /// </summary>
 /// <remarks>
-/// Eventually consistent like any index: the checks that must count the write just made (a new drawing, an upload's
-/// finish, the usage a page shows after one) wait for non-stale results, as they did before.
+/// It keeps the name of the native index it replaces (#756 M7, PRD D7): on RavenDB the deploy deletes the old
+/// <c>Storage/ByOwner</c> and builds this view, and startup waits for that build. Eventually consistent like any index:
+/// the checks that must count the write just made (a new drawing, an upload's finish, the usage a page shows after one)
+/// wait for it, as they did before.
 /// </remarks>
-public class Storage_ByOwner : SparkMultiMapIndexCreationTask<StorageByOwner>
+public sealed class Storage_ByOwner : SparkView<StorageByOwner>
 {
-    public Storage_ByOwner()
-    {
-        AddMap<Drawing>(drawings => from drawing in drawings
-                                    where drawing.CreatedBy != null
-                                    select new StorageByOwner
-                                    {
-                                        OwnerId = drawing.CreatedBy!,
-                                        Bytes = drawing.ContentBytes,
-                                    });
-        AddMap<EditorSnapshot>(snapshots => from snapshot in snapshots
-                                            select new StorageByOwner
-                                            {
-                                                OwnerId = snapshot.OwnerId,
-                                                Bytes = snapshot.Bytes,
-                                            });
+    public override Expression<Func<ISparkViewSource, IQueryable<StorageByOwner>>> Map => s =>
+        (from drawing in s.Set<Drawing>()
+         where drawing.CreatedBy != null
+         select new StorageByOwner { OwnerId = drawing.CreatedBy!, Bytes = drawing.ContentBytes })
+        .Concat(
+         from snapshot in s.Set<EditorSnapshot>()
+         select new StorageByOwner { OwnerId = snapshot.OwnerId, Bytes = snapshot.Bytes });
 
-        Reduce = results => from result in results
-                            group result by result.OwnerId into owner
-                            select new StorageByOwner
-                            {
-                                OwnerId = owner.Key,
-                                Bytes = owner.Sum(x => x.Bytes),
-                            };
-    }
+    public override Expression<Func<IEnumerable<StorageByOwner>, IEnumerable<StorageByOwner>>> Reduce => rows =>
+        from r in rows
+        group r by r.OwnerId into owner
+        select new StorageByOwner { OwnerId = owner.Key, Bytes = owner.Sum(x => x.Bytes) };
 }
 
-/// <summary>One account's stored bytes, the reduce result of <see cref="Storage_ByOwner"/>.</summary>
+/// <summary>One account's stored bytes, a row of <see cref="Storage_ByOwner"/>.</summary>
 public class StorageByOwner
 {
     public string OwnerId { get; set; } = string.Empty;

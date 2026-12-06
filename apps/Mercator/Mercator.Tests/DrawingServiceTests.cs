@@ -5,7 +5,6 @@ using System.Text.Json;
 using Mercator.Actions;
 using Mercator.CustomActions;
 using Mercator.Entities;
-using Mercator.Indexes;
 using Mercator.Services;
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.Configuration;
@@ -16,26 +15,23 @@ using MintPlayer.Spark.Abstractions.Authorization;
 using MintPlayer.Spark.Abstractions.Actions;
 using MintPlayer.Spark.Abstractions.ClientOperations;
 using MintPlayer.Spark.Abstractions.Retry;
+using MintPlayer.Spark.Abstractions.Storage;
 using MintPlayer.Spark.Actions;
 using MintPlayer.Spark.EditorHosting;
 using MintPlayer.Spark.Files.Sessions;
 using MintPlayer.Spark.Services;
 using MintPlayer.Spark.Testing;
-using Raven.Client.Documents;
-using Raven.Client.Documents.Session;
 
 namespace Mercator.Tests;
 
 /// <summary>
 /// The drawing API at the service level (docs/mercator_PRD.md Stage 0, S3, D32, D33, D34): ownership, saves of records by
 /// handle into head chunks and cells, version conflicts, chunk splitting, the storage quota, and the import as an upload
-/// session (its handler: parts under a generation, the commit's swap, the abort), against a real RavenDB.
+/// session (its handler: parts under a generation, the commit's swap, the abort), on the store SPARK_TEST_DATABASE names (#756 M7).
 /// </summary>
-public sealed class DrawingServiceTests : RavenSparkTestDriver
+[Trait(SparkTestTraits.Database, SparkTestTraits.Any)]
+public sealed class DrawingServiceTests : MercatorAppTest
 {
-    /// <summary>The storage total every create, open and save reads (<see cref="Storage_ByOwner"/>).</summary>
-    protected override IEnumerable<Assembly> IndexAssemblies => [typeof(Storage_ByOwner).Assembly];
-
     private sealed class User(string? id) : ISparkCurrentPrincipal, IGroupMembershipProvider
     {
         public string? Id { get; } = id;
@@ -47,8 +43,7 @@ public sealed class DrawingServiceTests : RavenSparkTestDriver
     private ServiceProvider Services(User user, Action<MercatorQuotas>? quotas = null)
     {
         var services = new ServiceCollection();
-        services.AddSingleton(Store);
-        services.AddScoped(_ => Store.OpenAsyncSession());
+        AddAppStore(services);
         services.AddSingleton<ISparkCurrentPrincipal>(user);
         services.AddSingleton<IGroupMembershipProvider>(user);
         services.AddSingleton<IConfiguration>(new ConfigurationBuilder().Build());
@@ -266,7 +261,7 @@ public sealed class DrawingServiceTests : RavenSparkTestDriver
     /// <summary>The content head as stored: none until the drawing's first save.</summary>
     private async Task<DrawingContent?> StoredHeadAsync(string key)
     {
-        using var session = Store.OpenAsyncSession();
+        using var session = Store.OpenSession();
         return await session.LoadAsync<DrawingContent>($"DrawingContents/{key}");
     }
 
@@ -279,11 +274,11 @@ public sealed class DrawingServiceTests : RavenSparkTestDriver
     /// </summary>
     private async Task<IReadOnlyList<string>> ChunkKeysAsync(string key)
     {
-        using var session = Store.OpenAsyncSession();
+        using var session = Store.OpenSession();
         var head = (await session.LoadAsync<DrawingContent>($"DrawingContents/{key}"))!;
-        var chunks = await session.Advanced.LoadStartingWithAsync<DrawingChunk>($"DrawingChunks/{key}/", pageSize: 4096);
-        var cells = await session.Advanced.LoadStartingWithAsync<DrawingCell>($"DrawingCells/{key}/", pageSize: 4096);
-        var rasters = await session.Advanced.LoadStartingWithAsync<DrawingRaster>($"DrawingRasters/{key}/", pageSize: 4096);
+        var chunks = await session.LoadStartingWithAsync<DrawingChunk>($"DrawingChunks/{key}/", pageSize: 4096);
+        var cells = await session.LoadStartingWithAsync<DrawingCell>($"DrawingCells/{key}/", pageSize: 4096);
+        var rasters = await session.LoadStartingWithAsync<DrawingRaster>($"DrawingRasters/{key}/", pageSize: 4096);
         chunks.Concat<object>(cells).Should().AllSatisfy(d => (d is DrawingChunk c ? c.Generation : ((DrawingCell)d).Generation).Should().Be(head.Generation));
         rasters.Should().AllSatisfy(r => r.Generation.Should().Be(head.Generation));
         chunks.Sum(c => c.Count).Should().Be(head.HeadRecords);
@@ -305,7 +300,7 @@ public sealed class DrawingServiceTests : RavenSparkTestDriver
         var sp = Services(new User("users/1"));
         var key = await CreateAsync(sp);
 
-        using var session = Store.OpenAsyncSession();
+        using var session = Store.OpenSession();
         var drawing = await session.LoadAsync<Drawing>($"Drawings/{key}");
         drawing!.CreatedBy.Should().Be("users/1");
         drawing.Crs.Should().Be("EPSG:31370");
@@ -324,7 +319,7 @@ public sealed class DrawingServiceTests : RavenSparkTestDriver
         // Spark's New stores the drawing alone: the name the form posted, History's CreatedBy, RavenDB's id.
         var sp = Services(new User("users/1"));
         string key;
-        using (var session = Store.OpenAsyncSession())
+        using (var session = Store.OpenSession())
         {
             var drawing = new Drawing { Name = "Plan", CreatedBy = "users/1" };
             await session.StoreAsync(drawing);
@@ -359,9 +354,9 @@ public sealed class DrawingServiceTests : RavenSparkTestDriver
         Status(result).Should().Be(409);
         Body(result).GetProperty("code").GetString().Should().Be("quota.drawings");
 
-        using var session = Store.OpenAsyncSession();
-        (await session.Query<Drawing>().CountAsync()).Should().Be(1);
-        (await session.Query<DrawingContent>().CountAsync()).Should().Be(0);
+        using var session = Store.OpenSession();
+        (await session.CountAsync(session.Query<Drawing>())).Should().Be(1);
+        (await session.CountAsync(session.Query<DrawingContent>())).Should().Be(0);
     }
 
     private static Task<string?> DrawingQuotaRefusalAsync(ServiceProvider sp)
@@ -605,23 +600,23 @@ public sealed class DrawingServiceTests : RavenSparkTestDriver
         using (var scope = mine.CreateScope())
             await ActivatorUtilities.CreateInstance<MercatorAccountDeletionHandler>(scope.ServiceProvider).OnDeletingAccountAsync(new Account("users/1"), default);
 
-        using (var session = Store.OpenAsyncSession())
+        using (var session = Store.OpenSession())
         {
             foreach (var key in new[] { first, second })
             {
                 (await session.LoadAsync<Drawing>(DrawingService.DrawingId(key))).Should().BeNull();
-                (await session.LoadAsync<object>(DrawingService.ContentId(key))).Should().BeNull();
-                (await session.Advanced.LoadStartingWithAsync<DrawingChunk>($"DrawingChunks/{key}/")).Should().BeEmpty();
-                (await session.Advanced.LoadStartingWithAsync<DrawingCell>($"DrawingCells/{key}/")).Should().BeEmpty();
+                (await session.LoadAsync<DrawingContent>(DrawingService.ContentId(key))).Should().BeNull();
+                (await session.LoadStartingWithAsync<DrawingChunk>($"DrawingChunks/{key}/")).Should().BeEmpty();
+                (await session.LoadStartingWithAsync<DrawingCell>($"DrawingCells/{key}/")).Should().BeEmpty();
             }
             (await session.LoadAsync<Drawing>(DrawingService.DrawingId(other))).Should().NotBeNull();
-            (await session.LoadAsync<object>(DrawingService.ContentId(other))).Should().NotBeNull();
+            (await session.LoadAsync<DrawingContent>(DrawingService.ContentId(other))).Should().NotBeNull();
         }
 
         // Spark runs the handlers again when a deletion is retried: a second run finds nothing and does nothing.
         using (var scope = mine.CreateScope())
             await ActivatorUtilities.CreateInstance<MercatorAccountDeletionHandler>(scope.ServiceProvider).OnDeletingAccountAsync(new Account("users/1"), default);
-        using (var session = Store.OpenAsyncSession())
+        using (var session = Store.OpenSession())
             (await session.LoadAsync<Drawing>(DrawingService.DrawingId(other))).Should().NotBeNull();
     }
 
@@ -825,7 +820,7 @@ public sealed class DrawingServiceTests : RavenSparkTestDriver
         records[b2].GetProperty("thickness").GetInt32().Should().Be(5);
         (await ChunkKeysAsync(key)).Should().BeEquivalentTo(["b"]);
 
-        using var session = Store.OpenAsyncSession();
+        using var session = Store.OpenSession();
         (await session.LoadAsync<DrawingChunk>($"DrawingChunks/{key}/0/a")).Should().BeNull();
         // The entity count is the editor's, for the drawing list.
         (await session.LoadAsync<Drawing>($"Drawings/{key}"))!.EntityCount.Should().Be(2);
@@ -899,7 +894,7 @@ public sealed class DrawingServiceTests : RavenSparkTestDriver
         read.GetProperty("complete").GetBoolean().Should().BeTrue();
         Records(read).Count.Should().Be(16);
 
-        using var session = Store.OpenAsyncSession();
+        using var session = Store.OpenSession();
         (await session.LoadAsync<DrawingChunk>($"DrawingChunks/{key}/0/a")).Should().BeNull();
     }
 
@@ -1013,8 +1008,8 @@ public sealed class DrawingServiceTests : RavenSparkTestDriver
         (await CellRecordsAsync(sp, key, import.State!, "1F:0:0:0", asStored: true)).Keys.Should().BeEquivalentTo(["A1", "A2"]);
         // The old generation is gone, and the totals match what is stored.
         (await ChunkKeysAsync(key)).Should().BeEquivalentTo(["b", "c"]);
-        using (var session = Store.OpenAsyncSession())
-            (await session.Advanced.LoadStartingWithAsync<DrawingImport>($"DrawingImports/{key}/")).Should().BeEmpty();
+        using (var session = Store.OpenSession())
+            (await session.LoadStartingWithAsync<DrawingImport>($"DrawingImports/{key}/")).Should().BeEmpty();
 
         // A commit whose answer was lost answers the same; a save goes on from the import's version.
         var again = await CommitImportAsync(sp, import);
@@ -1107,11 +1102,11 @@ public sealed class DrawingServiceTests : RavenSparkTestDriver
             await h.AbortAsync(import, default);
             return 0;
         });
-        using (var session = Store.OpenAsyncSession())
+        using (var session = Store.OpenSession())
         {
-            (await session.Advanced.LoadStartingWithAsync<DrawingCell>($"DrawingCells/{key}/")).Should().BeEmpty();
-            (await session.Advanced.LoadStartingWithAsync<DrawingRaster>($"DrawingRasters/{key}/")).Should().BeEmpty();
-            (await session.Advanced.LoadStartingWithAsync<DrawingImport>($"DrawingImports/{key}/")).Should().BeEmpty();
+            (await session.LoadStartingWithAsync<DrawingCell>($"DrawingCells/{key}/")).Should().BeEmpty();
+            (await session.LoadStartingWithAsync<DrawingRaster>($"DrawingRasters/{key}/")).Should().BeEmpty();
+            (await session.LoadStartingWithAsync<DrawingImport>($"DrawingImports/{key}/")).Should().BeEmpty();
         }
 
         // A commit that succeeded before its session recorded it: a later abort of that session leaves it.
@@ -1148,7 +1143,7 @@ public sealed class DrawingServiceTests : RavenSparkTestDriver
     {
         // One row per owner (Storage_ByOwner): the drawings' content and the snapshots' frozen content (§5.44), and
         // nobody else's.
-        using (var s = Store.OpenAsyncSession())
+        using (var s = Store.OpenSession())
         {
             await s.StoreAsync(new Drawing
             {
@@ -1220,12 +1215,12 @@ public sealed class DrawingServiceTests : RavenSparkTestDriver
 
         Status(await Call(sp, s => s.DeleteAsync(key, default))).Should().Be(204);
 
-        using var session = Store.OpenAsyncSession();
+        using var session = Store.OpenSession();
         (await session.LoadAsync<DrawingContent>($"DrawingContents/{key}")).Should().BeNull();
-        (await session.Advanced.LoadStartingWithAsync<DrawingChunk>($"DrawingChunks/{key}/")).Should().BeEmpty();
-        (await session.Advanced.LoadStartingWithAsync<DrawingCell>($"DrawingCells/{key}/")).Should().BeEmpty();
-        (await session.Advanced.LoadStartingWithAsync<DrawingRaster>($"DrawingRasters/{key}/")).Should().BeEmpty();
-        (await session.Advanced.LoadStartingWithAsync<DrawingImport>($"DrawingImports/{key}/")).Should().BeEmpty();
+        (await session.LoadStartingWithAsync<DrawingChunk>($"DrawingChunks/{key}/")).Should().BeEmpty();
+        (await session.LoadStartingWithAsync<DrawingCell>($"DrawingCells/{key}/")).Should().BeEmpty();
+        (await session.LoadStartingWithAsync<DrawingRaster>($"DrawingRasters/{key}/")).Should().BeEmpty();
+        (await session.LoadStartingWithAsync<DrawingImport>($"DrawingImports/{key}/")).Should().BeEmpty();
     }
 
     [Theory]
