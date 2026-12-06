@@ -17,8 +17,9 @@ Grilling round 1 (§3) decided every open question (PRD §7) into D2–D11. No o
 **Resume here:**
 - **Branch:** `feat/777-store-neutral-test-driver`, from master `25e6b73ae`, which holds #756 (PR #773). Rebase it when
   master moves on; never merge master into it.
-- **Next:** M1's last test (`PrepareAsync` against `UseSpark`), then M2. Every spike is done (PRD §9); S1 built most of
-  M1, and S4 built M3's line.
+- **Next:** M1's last test (`PrepareAsync` against `UseSpark`), then M2 (its design details are in §4). Every spike is
+  done (PRD §9); S1 built most of M1, and S4 built M3's line. The owner asked for everything in one go: implement every
+  milestone, open the pull request, and make it fully green (2026-12-06).
 - **Running one class locally** (no sweeps: CI is the sweep):
   - `SPARK_TEST_DATABASE` set to `RavenDB`, `InMemory`, `SqlServer` or `PostgreSql`;
   - `RAVENDB_LICENSE='C:\Repos\MintPlayer.Spark\.secrets\raven-license.log'`;
@@ -88,11 +89,66 @@ at the end of the milestone.
   - JSON fixtures;
   - a case that never reads the store creates no database;
   - dispose drops the database.
+
+  **Design details, settled before building (2026-12-06):**
+  - **`SparkTestDriver<TContext>` replaces the thin `SparkTestDriver`** (38 files), with no backward compatibility.
+    - `Provider` is `protected virtual`, from the assembly's line, so the conformance class can count creates and
+      drops through a decorator.
+    - `Services` is synchronous and lazy, like the old `Store`. Its first read builds the container and runs
+      `SparkStoreStartup.PrepareAsync` inside `Task.Run`, so the wait never blocks on xUnit's synchronisation context.
+    - The content root is the test output, where the Web SDK puts the app's `App_Data` (D4, S2). A class that
+      overrides `Models` gets a temporary root holding just those files, as `SparkEndpointFactory` writes them.
+    - Dispose runs in reverse order: the container, the database, then the temporary root. A case that never read
+      `Database` disposes nothing.
+  - **The shared twin:**
+    - `SparkSharedDatabase<TContext>` is the fixture, and the base class `SparkSharedTestDriver<TContext>` borrows it.
+      Both carry `Database`, `Services`, `Store`, `OpenSession()`, the seeds and the wait. The base class adds
+      `Scope`.
+    - The fixture is created on first use, from the test class's assembly, as today: only the test class knows the
+      assembly that has the line.
+    - They replace `SparkSharedDatabase` and `SparkSharedTestDriver`.
+  - **The pinned `RavenSparkTestDriver<TContext>`** derives from `SparkTestDriver<TContext>`, with RavenDB's provider
+    fixed whatever the line says.
+    - `Store` is hidden (`new`) by the `IDocumentStore`. The 178 classes that read `Store` as RavenDB's keep working,
+      and Spark's store is `SparkStore`.
+    - It keeps the old driver's members: `RequireLicense`, `IndexAssemblies`, `DeployIndexesAsync`,
+      `WaitForIndexesAsync`, the raw-session `SeedAsync` and the importer's `SeedFromJsonAsync`.
+    - RavenDB's `GetDocumentStore` (2 files) and `WaitForIndexing` (10 files) pass on to the provider's one
+      `RavenTestDriver`. A derived overload is preferred over the base one, so the two `SeedAsync` overloads never make
+      a lambda ambiguous.
+    - The non-generic `RavenSparkTestDriver` stays as `RavenSparkTestDriver<EmptySparkContext>`, so a class that tests
+      RavenDB with no model of its own changes nothing.
+  - **The PostgreSQL template**, in the PostgreSQL package's provider. The shared relational database gets a hook for
+    it, and SQL Server passes none.
+    - A test database is created at its first schema apply, which is already the first touch: S3's create cost was
+      0 ms.
+    - The key is a hash of the model's create script.
+    - The first case of a key builds its database, then copies it into a template: it clears its pool first, and the
+      copy is `CREATE DATABASE … TEMPLATE`.
+    - Later cases of the key are cloned from that template, one at a time per process. Each clone's migrator starts
+      from the template's applied model, so the difference it applies is empty.
+    - Templates are named like test databases (`spark_t_…`), so `Checked` guards their `DROP`, and they are dropped at
+      process exit, best effort.
+- **The approach for M4 to M6** (about 180 Spark.Tests classes, 147 in CodeCoverage):
+  - A class moves by folder, in one commit per folder or group, and every commit builds.
+  - A script makes the mechanical part of a move:
+    - the base class;
+    - `Store.AsSparkTestDatabase()` becomes `Database`;
+    - raw `IAsyncDocumentSession` seeds become `ISparkSession` ones.
+
+    The rest is read and edited by hand. A class that turns out to test RavenDB itself stays (S6's caveat), and the
+    S6 table records it.
+  - Verification follows CLAUDE.md: it type-checks per folder, and a few classes run locally on PostgreSQL and
+    RavenDB. The full sweep is the pull request's CI (Spark.Tests, SQL Server and PostgreSQL jobs), and its failures
+    are fixed from the job logs.
 - **M3. The one line and the servers:**
   - ~~D6's required line and the message for a missing line~~ built in S4, with the repository's switching provider;
-  - D10's rule: on CI, a missing `SPARK_TEST_SQLSERVER` or `SPARK_TEST_POSTGRESQL` fails with instructions;
+  - D10's rule: on CI, a missing `SPARK_TEST_SQLSERVER` or `SPARK_TEST_POSTGRESQL` fails with instructions. It breaks
+    no current job: the only direct relational use outside the neutral driver is E2E's `PostgreSqlAppDatabase`, and
+    its shards start PostgreSQL (`test.yml:46-47`, `postgres: true`).
   - S2's guard: a test project into whose output two referenced projects copy `App_Data/Model` fails to build, naming
-    both.
+    both. It is a target in the base package's `buildTransitive` file (`spark-testing.targets`), checked on S2's
+    two-app scratch build.
 - **M4. The framework's tests:**
   - Spark.Tests' 26 `SparkTestDriver` classes move onto the driver;
   - `SparkEndpointFactory` and `SparkAppRouteHost` run on the driver's `Database` (D7);
@@ -107,8 +163,9 @@ at the end of the milestone.
   - the five web-host fixtures on a shared neutral database;
   - the classes, folder by folder;
   - `CoverageAppTest`, `AddCoverageSession` and `AddCoverageStorage` deleted.
-- **M7. The template:** `PersonTests` seeds and asserts, the csproj writes D6's line, and `spark new` works for each
-  `--Store`. Fleet and HR move onto the pinned RavenDB driver.
+- **M7. The template:** `PersonTests` seeds and asserts, and `spark new` works for each `--Store`. D6's line is
+  done (S4: the store's package writes it, and only an InMemory project has `SparkTestDatabase.cs`). Fleet and HR move
+  onto the pinned RavenDB driver.
 - **M8. CI** (D11): class weights from a real run's trx files into `tools/test-shard-weights.json`, and the SQL Server
   and PostgreSQL legs sharded by them within 20 concurrent jobs.
 - **M9. Docs and close-out:**
