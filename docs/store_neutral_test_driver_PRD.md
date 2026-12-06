@@ -272,6 +272,45 @@ The owner also said:
     from a real run's trx files after the classes have moved.
   - **The limit:** each new shard joins or replaces an existing job, so the run stays at 20 concurrent jobs or fewer.
   - **The cost:** each shard pays its own setup, so no finer split than the weights justify.
+- **D12. CodeCoverage becomes relational-ready in this pull request** (owner, 2026-12-06: "Fix it in this PR", asked
+  once CodeCoverage's moved classes ran on PostgreSQL). The run (batches 1–4 of M6, 2026-12-06) failed about 394 tests,
+  and they come down to the causes below. Each cause is fixed where it lives: in the framework when the framework was
+  wrong, in the app when the app was.
+  - **The framework named some collections unlike RavenDB** (the largest cause, with the next one). `SparkCollectionNames`
+    had a pluralizer of its own. RavenDB's inflector, dumped by reflection from `Raven.Client.Documents.Conventions.Inflector`
+    (client 7.2.7), differs on 27 of the repository's class names: `FormatRuns` → `FormatRuns` (Spark said `FormatRunses`),
+    and likewise `CommitGraphMetrics`, `BackportRegenerations`, `Settings`, `Child`, `Index` and `Datum`. Ids written by
+    RavenDB's names were refused as "not an id of collection" (FormatRunses 24, CommitGraphMetricses 15,
+    BackportRegenerationses 1). The pluralizer is now RavenDB's rules, and `SparkCollectionNamesTests` compares it with
+    `DocumentConventions.DefaultGetCollectionName` per name. No table of SqlDemo's or Readings' migrations changes name
+    (their 12 tables were checked).
+  - **Ids outside their collection** (Builds 142, DependencyUpdateRunDatas 59, BuildTreeSummaries 3). Builds, file
+    coverages, tree summaries and commit assemblies nested under the commit's id (`Commits/github/1/{sha}/builds/7-1`), the
+    run data used the singular `DependencyUpdateRunData/`, and the package records `PackageReleases/`. Each now carries its
+    collection in front of the old id (`Builds/Commits/github/1/{sha}/builds/7-1`), as SeoTester's page results did in
+    #756 M9. `M_202612062100_OwnedIdsUnderTheirCollection` moves coverage.mintplayer.com's documents in the four phases of
+    `M_202609210900_ForgeQualifiedDocumentIds`, which re-keyed the same collections on a restored production copy (228,059
+    documents: put about 80 s, delete about 20 s). It rewrites the references (`LatestBuildId`, `BuildId`,
+    `Origin.FromBuildId`, an assembly's builds) and the open messages' build ids, and copies each build's attachments,
+    its uploaded reports and file lists. The prefix reads and the two delete recipients read each collection under its
+    own prefix, which also removes their untyped `StreamStartingWithAsync<object>` ("System.Object is not a stored
+    type", 10).
+  - **A value object's persistent object loaded a document** (ForgeCheck, 27). `RowSecurity.LoadBaseDocumentsAsync` asked
+    the store for a `[ValueObject]` type, which has no document of its own: RavenDB answered nothing, and a relational
+    store, which has no table for it, refused. It now asks only for types with documents, by the rule `SparkStoredTypes`
+    already applies.
+  - **The relational session ran no in-memory query** (2). An action's empty sequence (`Enumerable.Empty<T>().AsQueryable()`)
+    went to EF, which refused it. RavenDB's session runs such a query in memory, and now the relational one does too.
+  - **An empty string as a reference** (`ApiToken.CreatedByUserId`, 22). A relational store keeps a reference as a foreign
+    key, and `""` refers to no row. The field is now null when no user is known.
+  - **The tests' own RavenDB habits:** `Repositories_Overview` queried as RavenDB's native index (79; now the view, as
+    the app reads names), tokens referring to accounts and repositories never seeded, mixed-case fixture ids (D15 of the
+    apps PRD), a dangling reference (RavenDB only now), a `DateTimeOffset`'s offset (PostgreSQL keeps the instant only,
+    `guide-relational-stores.md`), and a driver store without messaging's tables (`Program` adds them through
+    `AddMessaging()`).
+- **D13. A large port runs once and is fixed by cause** (owner, 2026-12-06: "just run the tests, fix all failing tests at
+  once, and commit + push and let the github-actions run the tests"). M6 first ran its classes batch by batch on each store
+  locally. From D12 on, the failures were collected once, fixed by cause, and pushed; CI's legs are the test run.
 
 ## 4. Per project: what changes
 

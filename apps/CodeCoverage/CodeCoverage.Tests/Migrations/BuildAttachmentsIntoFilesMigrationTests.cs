@@ -41,7 +41,8 @@ public class BuildAttachmentsIntoFilesMigrationTests : CoverageRavenTest
             build.Sessions.Should().ContainSingle().Which.RawFileNames.Should().Equal([report]);
         }
 
-        var runData = store.RunData().Store;
+        // The run data stays in RavenDB's attachments on RavenDB (#756 D13), which is what this migration renames.
+        var runData = new RunDataFiles(new MintPlayer.Spark.Files.Storage.RavenAttachmentFileStore(store)).Store;
         (await ReadAsync(runData, runData.EntityKey(id, report))).Should().Be(Report);
         (await ReadAsync(runData, runData.EntityKey(id, fileList))).Should().Be(FileList);
     }

@@ -1,3 +1,4 @@
+using MintPlayer.Spark.Abstractions.Storage;
 using CodeCoverage.Entities;
 using CodeCoverage.Feedback;
 using CodeCoverage.Forge;
@@ -17,7 +18,7 @@ namespace CodeCoverage.Tests.PackageVersioning;
 /// #693 Q12: a push to a versioned line of a repository with the changelog on composes what the line's next release would
 /// list, through the writer's plan job with notes, and keeps it per line through <c>ISparkSession</c>.
 /// </summary>
-public class UpcomingChangelogRecipientTests : CoverageRavenTest
+public class UpcomingChangelogRecipientTests : CoverageTest
 {
     private const long Repo = 693;
     private static readonly string RepositoryId = Repository.DocumentId(EForgeProvider.GitHub, Repo);
@@ -30,8 +31,6 @@ public class UpcomingChangelogRecipientTests : CoverageRavenTest
     private readonly IForgeIntegration integration = Substitute.For<IForgeIntegration>();
     private readonly IGitWriterSidecar writer = Substitute.For<IGitWriterSidecar>();
     private readonly IMessageBus bus = Substitute.For<IMessageBus>();
-
-    public static TheoryData<string> Stores => SparkStores.Both;
 
     public UpcomingChangelogRecipientTests()
     {
@@ -46,7 +45,13 @@ public class UpcomingChangelogRecipientTests : CoverageRavenTest
     private void Yml(string yml)
         => integration.GetFileContentAsync(Arg.Any<Repository>(), "main", CoverageYml.FileName, Arg.Any<CancellationToken>()).Returns(yml);
 
-    private ServiceProvider Provider(string store) => SparkStores.Provider(store, () => GetDocumentStore());
+    /// <summary>The test's store, a session per scope (#777: the store is the leg's, no longer a theory over two).</summary>
+    private ServiceProvider Provider()
+    {
+        var services = new ServiceCollection().AddLogging();
+        AddAppStore(services);
+        return services.BuildServiceProvider();
+    }
 
     private static Task SeedAsync(ServiceProvider provider, EChangelogPolicy policy = EChangelogPolicy.Enabled)
         => provider.InScopeAsync(async session =>
@@ -78,13 +83,12 @@ public class UpcomingChangelogRecipientTests : CoverageRavenTest
         return lines;
     }
 
-    [Theory]
-    [MemberData(nameof(Stores))]
-    public async Task A_push_to_the_default_branch_and_to_a_release_branch_keeps_each_branch_s_upcoming_notes(string store)
+    [Fact]
+    public async Task A_push_to_the_default_branch_and_to_a_release_branch_keeps_each_branch_s_upcoming_notes()
     {
         // Lines off: the default branch releases, so it has its own row.
         Yml(Plain);
-        using var provider = Provider(store);
+        using var provider = Provider();
         await SeedAsync(provider);
 
         Plan(new GitWriterUpcomingNotes("Acme.Ui", "### Fixes\n- b (#2)"), new GitWriterUpcomingNotes("Acme.Core", "### Features\n- a (#1)"));
@@ -102,12 +106,11 @@ public class UpcomingChangelogRecipientTests : CoverageRavenTest
         (lines[0].Commit, lines[0].LinePattern).Should().Be((Sha, (string?)null));
     }
 
-    [Theory]
-    [MemberData(nameof(Stores))]
-    public async Task With_backport_lines_the_default_branch_plans_nothing_and_has_no_row_and_each_line_composes_on_its_own_push(string store)
+    [Fact]
+    public async Task With_backport_lines_the_default_branch_plans_nothing_and_has_no_row_and_each_line_composes_on_its_own_push()
     {
         // Changelog × release lines R1: with lines on the default branch never releases (#568 D15).
-        using var provider = Provider(store);
+        using var provider = Provider();
         await SeedAsync(provider);
 
         await HandleAsync(provider, "main");
@@ -122,9 +125,8 @@ public class UpcomingChangelogRecipientTests : CoverageRavenTest
         await bus.Received(1).BroadcastOnceAsync(Arg.Is<UpcomingChangelogMessage>(m => m.Branch == "release/dotnet-11.x"), Arg.Any<string>(), Arg.Any<CancellationToken>());
     }
 
-    [Theory]
-    [MemberData(nameof(Stores))]
-    public async Task With_promote_lines_a_default_branch_push_composes_each_current_line_as_if_promoted(string store)
+    [Fact]
+    public async Task With_promote_lines_a_default_branch_push_composes_each_current_line_as_if_promoted()
     {
         // R1: what the next /release would ship. The current lines are the highest major per ecosystem.
         Yml(PromoteYml);
@@ -141,7 +143,7 @@ public class UpcomingChangelogRecipientTests : CoverageRavenTest
             };
             return new GitWriterVersioningPlanResult(GitWriterVersioningPlanResult.Planned, null, [.. notes.Select(n => n.Id)], [], [], null, 1, notes);
         });
-        using var provider = Provider(store);
+        using var provider = Provider();
         await SeedAsync(provider);
 
         await HandleAsync(provider, "main");
@@ -160,11 +162,10 @@ public class UpcomingChangelogRecipientTests : CoverageRavenTest
         (await ListAsync(provider)).Select(l => l.Branch).Should().Equal("release/dotnet-11.x", "release/dotnet-10.x", "release/angular-22.x");
     }
 
-    [Theory]
-    [MemberData(nameof(Stores))]
-    public async Task A_push_is_forwarded_only_for_the_default_branch_or_a_cached_line_with_the_changelog_on(string store)
+    [Fact]
+    public async Task A_push_is_forwarded_only_for_the_default_branch_or_a_cached_line_with_the_changelog_on()
     {
-        using var provider = Provider(store);
+        using var provider = Provider();
         await SeedAsync(provider);
 
         await PushAsync(provider, "release/dotnet-11.x");   // no default-branch composition yet, so no cached pattern
@@ -181,7 +182,7 @@ public class UpcomingChangelogRecipientTests : CoverageRavenTest
     [Fact]
     public async Task With_the_changelog_off_nothing_is_forwarded_or_composed()
     {
-        using var provider = Provider(SparkStores.Memory);
+        using var provider = Provider();
         await SeedAsync(provider, EChangelogPolicy.Disabled);
 
         await PushAsync(provider, "main");
@@ -193,5 +194,5 @@ public class UpcomingChangelogRecipientTests : CoverageRavenTest
 
     [Fact]
     public void A_branch_is_escaped_so_a_line_never_shares_another_s_prefix()
-        => UpcomingChangelog.DocumentId(EForgeProvider.GitHub, Repo, "release/dotnet-11.x").Should().Be("UpcomingChangelogs/github/693/release%2Fdotnet-11.x");
+        => UpcomingChangelog.DocumentId(EForgeProvider.GitHub, Repo, "release/dotnet-11.x").Should().Be("upcomingchangelogs/github/693/release%2Fdotnet-11.x");
 }

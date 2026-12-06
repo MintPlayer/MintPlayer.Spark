@@ -6,13 +6,13 @@ namespace CodeCoverage.Entities;
 
 /// <summary>
 /// Merged per-file coverage for one Build (max across its sessions).
-/// Document id is {buildId}/files/{pathHash} so re-parsing a session
+/// Document id is FileCoverages/{build key}/files/{pathHash} so re-parsing a session
 /// overwrites deterministically. Not exposed through Spark's generic UI.
 /// </summary>
 [IdKind(SparkIdKind.Natural)]
 public partial class FileCoverage
 {
-    /// <summary>Document id of this file's coverage, <c>{buildId}/files/{pathHash}</c>.</summary>
+    /// <summary>Document id of this file's coverage, <c>FileCoverages/{<see cref="OwnerKey"/>(buildId)}/files/{pathHash}</c>.</summary>
     public Id<FileCoverage> Id { get; set; }
 
     /// <summary>Document id of the build this file's coverage was merged for.</summary>
@@ -46,7 +46,7 @@ public partial class FileCoverage
     public string? BlobOid { get; set; }
 
     /// <summary>
-    /// Set only on assembled copies ({commitId}/assembly/files/…): whether this
+    /// Set only on assembled copies (FileCoverages/{commitId}/assembly/files/…): whether this
     /// commit measured the file or carried it from the base, and from where.
     /// Null on the per-build documents, which are always measured by definition.
     /// </summary>
@@ -58,8 +58,28 @@ public partial class FileCoverage
     /// <summary>Per-line branch coverage, present only for formats that report branches.</summary>
     public List<LineBranchCoverage> Branches { get; set; } = [];
 
+    /// <summary>What every file id starts with: its collection, as a relational store requires of a natural id (#777).</summary>
+    public const string Prefix = "FileCoverages/";
+
+    /// <summary>
+    /// The part of a build's or an assembly's id that the ids of the documents it owns repeat after their own
+    /// collection: <paramref name="ownerId"/> without its collection (<c>Builds/</c>, <c>CommitAssemblies/</c>).
+    /// </summary>
+    /// <remarks>
+    /// Before #777 the owned documents nested under the owner's id with no collection of their own, which a relational
+    /// store refuses, so each now carries its collection in front of the old id; <c>M_202612062100_OwnedIdsUnderTheirCollection</c>
+    /// moved the ids written before.
+    /// </remarks>
+    public static string OwnerKey(string ownerId) => ownerId[(ownerId.IndexOf('/') + 1)..];
+
+    /// <summary>The prefix every file id of the build or assembly <paramref name="sourceId"/> starts with.</summary>
+    public static string FilesPrefix(string sourceId) => $"{Prefix}{OwnerKey(sourceId)}/files/";
+
+    /// <summary>The prefix every per-flag file id of the build <paramref name="buildId"/> starts with.</summary>
+    public static string FlagsPrefix(string buildId) => $"{Prefix}{OwnerKey(buildId)}/flags/";
+
     public static string DocumentId(string buildId, string normalizedPath)
-        => $"{buildId}/files/{PathHash(normalizedPath)}";
+        => $"{FilesPrefix(buildId)}{PathHash(normalizedPath)}";
 
     /// <summary>
     /// Per-flag merged copy of one file's coverage: sessions carrying the flag
@@ -68,7 +88,7 @@ public partial class FileCoverage
     /// because they come off an upload form and become document-id segments.
     /// </summary>
     public static string FlagDocumentId(string buildId, string flag, string normalizedPath)
-        => $"{buildId}/flags/{SanitizeFlag(flag)}/files/{PathHash(normalizedPath)}";
+        => $"{FlagsPrefix(buildId)}{SanitizeFlag(flag)}/files/{PathHash(normalizedPath)}";
 
     public static string SanitizeFlag(string flag)
         => new([.. flag.ToLowerInvariant().Select(c => char.IsAsciiLetterOrDigit(c) || c is '-' or '_' or '.' ? c : '-')]);

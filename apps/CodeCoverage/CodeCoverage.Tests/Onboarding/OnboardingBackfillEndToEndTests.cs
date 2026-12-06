@@ -32,7 +32,7 @@ namespace CodeCoverage.Tests.Onboarding;
 /// versions by hand on the default branch, a line per major, a version the App had tagged at the wrong commit (the owner
 /// chose to move it), and a remote that refuses one of the tags, as GitHub refused 45 of Tools' 87.
 /// </remarks>
-public sealed class OnboardingBackfillEndToEndTests : CoverageRavenTest, IAsyncLifetime
+public sealed class OnboardingBackfillEndToEndTests : CoverageTest, IAsyncLifetime
 {
     private const long RepoId = 6380;
     private const string AppTagger = "CodeCoverage versioning";
@@ -105,9 +105,9 @@ public sealed class OnboardingBackfillEndToEndTests : CoverageRavenTest, IAsyncL
         // GitHub refused part of the push (Tools #56); its reason is the remote's to give.
         origin.Refuse("refs/tags/Acme.B/v11.0.0");
 
-        using var store = GetDocumentStore();
+        var store = Store;
         var repository = new Repository { GitHubId = RepoId, Name = "tools", FullName = "acme/tools", OwnerLogin = "acme", DefaultBranch = "main" };
-        using (var seed = store.OpenAsyncSession())
+        using (var seed = store.OpenSession())
         {
             await seed.StoreAsync(repository, Repository.DocumentId(EForgeProvider.GitHub, RepoId));
             // What Set up features stored when it opened #56: versioning only, nothing to seed, the owner's "Move them".
@@ -133,10 +133,10 @@ public sealed class OnboardingBackfillEndToEndTests : CoverageRavenTest, IAsyncL
                 ? new ForgePushAccess(new ForgeWriterAccess(origin.Url.AbsoluteUri, origin.Url.AbsoluteUri, "x-access-token", Token), null)
                 : ForgePushAccess.Refused("a contents-only token cannot push tags onto history that changes workflow files"),
         };
-        using var session = store.OpenAsyncSession();
+        using var session = store.OpenSession();
         var services = new ServiceCollection();
         services.AddLogging(l => l.SetMinimumLevel(LogLevel.None));
-        services.AddCoverageSession(session);
+        AddAppSession(services, session);
         services.AddSingleton<MintPlayer.Spark.Messaging.Abstractions.IMessageBus>(new RecordingMessageBus());
         services.AddSingleton<IForgeIntegration>(forge);
         services.AddSingleton<IForgeIntegrationResolver>(forge);
@@ -170,7 +170,7 @@ public sealed class OnboardingBackfillEndToEndTests : CoverageRavenTest, IAsyncL
         merged.Note.Should().Contain("moved 1 tag(s) onto their earliest occurrence")
             .And.Contain("not tagged: Acme.B/v11.0.0 (rejected").And.Contain(Origin.RefusedMessage);
 
-        using var read = store.OpenAsyncSession();
+        using var read = store.OpenSession();
         var state = (await read.LoadAsync<VersioningOnboardingState>(VersioningOnboardingState.ForRepository(repository.Id.Value)))!;
         (state.MergeHandledAt, state.BackfilledAt).Should().Be((merge, merge), "the merge is handled once; a refusal is reported, not retried forever");
     }

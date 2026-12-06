@@ -82,8 +82,8 @@ public class ForkDocumentIdCollisionTests
     /// </summary>
     /// <remarks>
     /// ⚠️ Retention depends on this: <c>DeleteRepositoryDataRecipient</c> sweeps
-    /// <c>Commits/{provider}/{repoId}/</c> by prefix, which only reaches fork data because it nests
-    /// underneath rather than living in a sibling collection.
+    /// <c>Commits/{provider}/{repoId}/</c> by prefix, in each collection a commit owns (#777), which
+    /// only reaches fork data because it nests underneath rather than beside it.
     /// </remarks>
     [Fact]
     public void Everything_a_fork_writes_nests_under_the_pull_request_segment()
@@ -93,8 +93,10 @@ public class ForkDocumentIdCollisionTests
 
         Tree(ForkCommit, ForkBuild).Should().AllSatisfy(id =>
         {
-            id.Should().StartWith(prefix);
-            id.Should().StartWith(repositoryPrefix);
+            // A document a commit owns carries its own collection in front (#777); what follows is under the commit.
+            var underCommit = id.StartsWith("Commits/", StringComparison.Ordinal) ? id : id[(id.IndexOf('/') + 1)..];
+            underCommit.Should().StartWith(prefix);
+            underCommit.Should().StartWith(repositoryPrefix);
         });
     }
 

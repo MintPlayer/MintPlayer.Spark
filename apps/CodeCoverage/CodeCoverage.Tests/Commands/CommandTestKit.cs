@@ -1,3 +1,4 @@
+using MintPlayer.Spark.Abstractions.Storage;
 using MintPlayer.Spark;
 using CodeCoverage.Commands;
 using CodeCoverage.Entities;
@@ -6,7 +7,6 @@ using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 using MintPlayer.Spark.Logging;
-using Raven.Client.Documents;
 
 namespace CodeCoverage.Tests.Commands;
 
@@ -77,12 +77,8 @@ internal sealed class RecordingLoggerScopes<T> : ILoggerScopeProvider<T>
 
 internal static class CommandTestKit
 {
-    public static CommandLifecycle Lifecycle(IDocumentStore store, IForgeCommentReactions reactions, TimeProvider? time = null,
-        RecordingLoggerScopes<CommandLifecycle>? logs = null, int? retentionDays = null)
-        => Lifecycle(store.AsSparkStore(), reactions, time, logs, retentionDays);
-
-    /// <summary>The lifecycle over any store (#756 M8j).</summary>
-    public static CommandLifecycle Lifecycle(MintPlayer.Spark.Abstractions.Storage.ISparkStore store, IForgeCommentReactions reactions,
+    /// <summary>The lifecycle over the test's store (#756 M8j, #777).</summary>
+    public static CommandLifecycle Lifecycle(ISparkStore store, IForgeCommentReactions reactions,
         TimeProvider? time = null, RecordingLoggerScopes<CommandLifecycle>? logs = null, int? retentionDays = null)
         => new(store, [reactions], logs ?? new RecordingLoggerScopes<CommandLifecycle>(),
             new ConfigurationBuilder().AddInMemoryCollection(retentionDays is { } days
@@ -91,9 +87,9 @@ internal static class CommandTestKit
             time ?? TimeProvider.System, NullLogger<CommandLifecycle>.Instance);
 
     /// <summary>The command record of a comment in a repository.</summary>
-    public static async Task<CommandInvocation?> InvocationAsync(IDocumentStore store, Repository repository, long commentId)
+    public static async Task<CommandInvocation?> InvocationAsync(ISparkStore store, Repository repository, long commentId)
     {
-        using var session = store.OpenAsyncSession();
+        using var session = store.OpenSession();
         return await session.LoadAsync<CommandInvocation>(CommandInvocation.DocumentId(repository.Provider, repository.GitHubId, commentId));
     }
 }

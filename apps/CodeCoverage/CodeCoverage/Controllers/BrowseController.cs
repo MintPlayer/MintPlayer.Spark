@@ -375,14 +375,10 @@ public partial class BrowseController : ControllerBase
         var assembly = await session.LoadAsync<CommitAssembly>(CommitAssembly.DocumentId(commit.Id.Value), cancellationToken);
 
         var builds = new List<Build>();
-        var buildsPrefix = $"{Commit.DocumentId(repository.Provider, repository.GitHubId, sha)}/builds/";
+        var buildsPrefix = Build.PrefixFor(Commit.DocumentId(repository.Provider, repository.GitHubId, sha));
         await foreach (var streamed in session.StreamStartingWithAsync<Build>(buildsPrefix, cancellationToken))
         {
-            // Only DIRECT children of /builds/ are Build documents. Deeper
-            // ids share the prefix — FileCoverage ({buildId}/files/{hash})
-            // and BuildTreeSummary ({buildId}/tree) — and would deserialize
-            // into phantom all-default builds (run "0.0", year-1 dates),
-            // one per covered file.
+            // Only DIRECT children of /builds/ are builds: a deeper id under the prefix is none of ours.
             if (streamed.Id is { } id && !id.AsSpan(buildsPrefix.Length).Contains('/'))
                 builds.Add(streamed.Document);
         }

@@ -9,7 +9,7 @@ namespace CodeCoverage.Tests.Dependencies.Lifecycle;
 /// #568 D13 (coverage_backport_PRD §8.4): each supported release line gets a dependency run of its own, on its own branch,
 /// with its own bot branches and documents, configured from the default branch's coverage.yml.
 /// </summary>
-public class DependencyLineRunTests : CoverageRavenTest
+public class DependencyLineRunTests : CoverageTest
 {
     private const string Line = "dotnet-10.x";
     private const string LineBranch = "release/dotnet-10.x";
@@ -25,7 +25,7 @@ public class DependencyLineRunTests : CoverageRavenTest
 
     private async Task<DependencyHarness> HarnessAsync(string yml = LinesYml)
     {
-        var harness = new DependencyHarness(GetDocumentStore());
+        var harness = new DependencyHarness(Store);
         harness.SetYml(yml);
         harness.Queue.BranchHeads[LineBranch] = BaseSha;
         await harness.SeedAsync();

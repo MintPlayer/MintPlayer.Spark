@@ -5,7 +5,7 @@ findings, design and open questions are in [`store_neutral_test_driver_PRD.md`](
 
 ## 1. Status (2026-12-06)
 
-**M1–M3 built; M4 (the framework's tests) under way** (§5, and S6 Part C for what each move found). The PRD records:
+**M1–M7 built; CI is the test run from here** (PRD D13; §5, and S6 Part C for what each move found). The PRD records:
 - the old driver and where its parts went (§2.1);
 - how a store becomes ready (§2.2);
 - how a test project picks its database (§2.3);
@@ -17,10 +17,9 @@ Grilling round 1 (§3) decided every open question (PRD §7) into D2–D11. No o
 **Resume here:**
 - **Branch:** `feat/777-store-neutral-test-driver`, from master `25e6b73ae`, which holds #756 (PR #773). Rebase it when
   master moves on; never merge master into it.
-- **Next:** the rest of M4 (the classes still on the old drivers that S6 marks as moving), then M5–M9. M4 runs each
-  batch of moved classes on PostgreSQL, RavenDB and InMemory with a `FullyQualifiedName~` filter, and fixes what fails
-  before the next batch. The owner asked for everything in one go: implement every milestone, open the pull request,
-  and make it fully green (2026-12-06).
+- **Next:** the pull request's CI. Read each red leg's log, fix by cause, push once (D13). Then M8 (the shard weights
+  from that run's trx files) and M9. The owner asked for everything in one go: implement every milestone, open the pull
+  request, and make it fully green (2026-12-06).
 - **Running one class locally** (no sweeps: CI is the sweep):
   - `SPARK_TEST_DATABASE` set to `RavenDB`, `InMemory`, `SqlServer` or `PostgreSql`;
   - `RAVENDB_LICENSE='C:\Repos\MintPlayer.Spark\.secrets\raven-license.log'`;
@@ -293,3 +292,29 @@ at the end of the milestone.
     property's predicate under a view binding (fail-open); an unchanged re-store was written on the relational stores
     and InMemory; and the Apps package keyed owner registries outside their collection, so no webhook could be created
     on SQL, which needs a RavenDB migration for CodeCoverage's production data.
+- **2026-12-06: M5 and M7 done.** Each app's moved classes ran on PostgreSQL, RavenDB and InMemory:
+  - **Mercator** (118 cases): `MercatorTest` is a `SparkTestDriver<MercatorContext>` that readies the store with Files
+    and the editor's snapshots, as `Program` adds them, so its classes seed and assert with no app boot per test. The
+    route snapshot boots `Program` alone.
+  - **MintPlayer** (7): the likes count and the media recipient run on the driver; the composition tests keep their
+    app host.
+  - **SparkId** (2): the relying-party test takes the app's own store. **SeoTester**'s shared host is a
+    `SparkSharedDatabase`; its tests are left to CI, as every SeoTester run is (it builds here).
+  - **The template** (M7): `PersonTests` seeds a person and reads it back on the driver, the model given in code. A
+    scratch project compiled it with the template's `SparkTestDatabase.cs` against the repository's testing project,
+    and it passed (InMemory). `TemplateContentTests` checks each `--Store`'s testing package. Instantiating
+    `spark new` per store is not possible before the release: the generated project pins the released packages, which
+    do not have the driver yet. Fleet and HR were already on the pinned `RavenSparkTestDriver`.
+- **2026-12-06: M6 (CodeCoverage) moved; the rest goes to CI.** 122 classes are on `CoverageTest`, the neutral driver; 17
+  stay on `CoverageRavenTest` (data migrations, RavenDB's indexes and attachments); 10 keep a RavenDB-only case behind
+  `[SkippableFact]` (a document written before a field existed, a request count, an auto-index). The seven web-host
+  fixtures run on the driver's database.
+  - **Batches 1–4 ran locally** on RavenDB (green), InMemory and PostgreSQL; batches 5–6 were stopped. PostgreSQL
+    failed about 394 tests. The owner decided to make CodeCoverage relational-ready in this pull request (PRD D12), and
+    to stop the per-batch runs: collect, fix by cause, push, and let CI run (D13).
+  - **The causes and their fixes** are in PRD D12. Two are the framework's: the collection pluralizer (RavenDB's rules
+    now, pinned by `SparkCollectionNamesTests`) and the value object's load (`RowSecurity`). One is the relational
+    session's: an in-memory query. The rest are CodeCoverage's ids, with `M_202612062100_OwnedIdsUnderTheirCollection`
+    for production, pinned by `OwnedIdsUnderTheirCollectionMigrationTests` (RavenDB).
+  - **Not done:** CodeCoverage's host fixtures on InMemory need `Spark:DataProtection:Storage` other than `Store`
+    (InMemory registers no key store). InMemory is no CI leg; left for after CI.

@@ -65,7 +65,7 @@ public static class BuildFinalizer
     private static async Task MaterializeTreeSummary(ISparkSession session, string buildId, CancellationToken cancellationToken)
     {
         var summary = new BuildTreeSummary { BuildId = buildId };
-        await foreach (var streamed in session.StreamStartingWithAsync<FileCoverage>($"{buildId}/files/", cancellationToken))
+        await foreach (var streamed in session.StreamStartingWithAsync<FileCoverage>(FileCoverage.FilesPrefix(buildId), cancellationToken))
         {
             var file = streamed.Document;
             summary.Files.Add(new TreeFileSummary
@@ -91,7 +91,7 @@ public static class BuildFinalizer
     private static async Task<Dictionary<string, CoverageSummary>?> MaterializeFlagSummaries(
         ISparkSession session, string buildId, CancellationToken cancellationToken)
     {
-        var prefix = $"{buildId}/flags/";
+        var prefix = FileCoverage.FlagsPrefix(buildId);
         var trees = new Dictionary<string, BuildTreeSummary>(StringComparer.Ordinal);
 
         await foreach (var streamed in session.StreamStartingWithAsync<FileCoverage>(prefix, cancellationToken))

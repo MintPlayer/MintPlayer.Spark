@@ -7,9 +7,6 @@ using CodeCoverage.Services;
 using MintPlayer.Spark.Abstractions;
 using MintPlayer.Spark.Queries;
 using NSubstitute;
-using Raven.Client.Documents;
-using Raven.Client.Documents.Linq;
-using Raven.Client.Documents.Session;
 using System.Linq.Expressions;
 using Xunit;
 
@@ -37,9 +34,8 @@ namespace CodeCoverage.Tests.ApiTokens;
 /// looks up through <c>Accounts_Overview</c> — so the lookup is under test as well.
 /// </para>
 /// </remarks>
-public class ApiTokenRowFilterIsTranslatableTests : CoverageRavenTest
+public class ApiTokenRowFilterIsTranslatableTests : CoverageTest
 {
-    protected override bool DeployIndexes => true;
 
     private static readonly string Alice = Account.DocumentId(EForgeProvider.GitHub, 1);
     private static readonly string Bob = Account.DocumentId(EForgeProvider.GitHub, 2);
@@ -54,7 +50,7 @@ public class ApiTokenRowFilterIsTranslatableTests : CoverageRavenTest
     /// <paramref name="owners"/> is given as bare GitHub logins for readability and qualified here
     /// (<c>github:alice</c>), which is what the real visibility service returns.
     /// </remarks>
-    private static ApiTokenActions Actions(IAsyncDocumentSession session, string[] owners)
+    private static ApiTokenActions Actions(ISparkSession session, string[] owners)
     {
         var visibility = Substitute.For<ISparkVisibility>().ManagingWhatItSees();
         visibility.GetAllowedOwnersAsync().Returns(Task.FromResult(
@@ -70,7 +66,7 @@ public class ApiTokenRowFilterIsTranslatableTests : CoverageRavenTest
             .Select(p =>
             {
                 if (p.ParameterType == typeof(ISparkVisibility)) return visibility;
-                if (p.ParameterType == typeof(ISparkSession)) return session.AsSparkSession();
+                if (p.ParameterType == typeof(ISparkSession)) return session;
                 try { return Substitute.For([p.ParameterType], null); }
                 catch { return null; }
             })
@@ -83,23 +79,23 @@ public class ApiTokenRowFilterIsTranslatableTests : CoverageRavenTest
     /// The tokens <paramref name="filter"/> matches, read through the Spark session as Spark reads them (#756): its RavenDB
     /// provider rewrites a <c>Contains</c> over a list into <c>In()</c>, which RavenDB's own LINQ cannot translate.
     /// </summary>
-    private static Task<List<ApiToken>> QueryAsync(IAsyncDocumentSession session, Expression<Func<ApiToken, bool>> filter)
+    private static Task<List<ApiToken>> QueryAsync(ISparkSession session, Expression<Func<ApiToken, bool>> filter)
     {
-        var spark = session.AsSparkSession();
+        var spark = session;
         return spark.ToListAsync(spark.Query<ApiToken>().Where(filter));
     }
 
     private static async Task<Expression<Func<ApiToken, bool>>> RowFilterAsync(
-        IAsyncDocumentSession session, string[] owners, string action = "Query")
+        ISparkSession session, string[] owners, string action = "Query")
     {
         var filter = await Actions(session, owners).GetRowFilterAsync(action);
         filter.Should().NotBeNull(); // an empty owner set must still produce a filter that matches nothing
         return filter!;
     }
 
-    private static async Task SeedAsync(IDocumentStore store, params (string? account, string description)[] tokens)
+    private static async Task SeedAsync(ISparkStore store, params (string? account, string description)[] tokens)
     {
-        using var session = store.OpenAsyncSession();
+        using var session = store.OpenSession();
         await session.StoreAsync(new Account { GitHubId = 1, Login = "alice" }, Alice);
         await session.StoreAsync(new Account { GitHubId = 2, Login = "bob" }, Bob);
         await session.StoreAsync(new Account { GitHubId = 1, Login = "alice", Provider = EForgeProvider.GitLab }, AliceOnGitLab);
@@ -122,11 +118,11 @@ public class ApiTokenRowFilterIsTranslatableTests : CoverageRavenTest
     [Fact]
     public async Task The_row_filter_translates_and_scopes_the_query()
     {
-        using var store = GetDocumentStore();
+        var store = Store;
         await SeedAsync(store, (Alice, "a"), (Bob, "b"));
-        WaitForIndexing(store);
+        await WaitForConsistencyAsync();
 
-        using var session = store.OpenAsyncSession();
+        using var session = store.OpenSession();
         var rows = await QueryAsync(session, await RowFilterAsync(session, ["alice"]));
 
         rows.Select(t => t.Description).Should().Equal("a");
@@ -139,11 +135,11 @@ public class ApiTokenRowFilterIsTranslatableTests : CoverageRavenTest
     [Fact]
     public async Task The_filter_composes_with_the_custom_query_and_its_sort()
     {
-        using var store = GetDocumentStore();
+        var store = Store;
         await SeedAsync(store, (Alice, "a1"), (Alice, "a2"), (Bob, "b"));
-        WaitForIndexing(store);
+        await WaitForConsistencyAsync();
 
-        using var session = store.OpenAsyncSession();
+        using var session = store.OpenSession();
         var parent = new PersistentObject { Id = Alice, Name = nameof(Account), ObjectTypeId = Guid.NewGuid() };
         var args = new CustomQueryArgs
         {
@@ -154,7 +150,7 @@ public class ApiTokenRowFilterIsTranslatableTests : CoverageRavenTest
         var actions = Actions(session, ["alice", "bob"]);
 
         // The custom query yields the view's rows since #756 M8i: Spark rebinds the filter onto them (RowSecurity).
-        var spark = session.AsSparkSession();
+        var spark = session;
         var rows = await spark.ToListAsync(actions.Account_UploadTokens(args)
             .Where((await actions.GetRowFilterAsync("Query"))!.ForRows<CodeCoverage.Indexes.VApiToken>()) // the row filter Spark composes on top
             .OrderByDescending(t => t.CreatedAtUtc));                                  // the query's declared sort
@@ -169,11 +165,11 @@ public class ApiTokenRowFilterIsTranslatableTests : CoverageRavenTest
     [Fact]
     public async Task An_empty_owner_set_matches_nothing()
     {
-        using var store = GetDocumentStore();
+        var store = Store;
         await SeedAsync(store, (Alice, "a"));
-        WaitForIndexing(store);
+        await WaitForConsistencyAsync();
 
-        using var session = store.OpenAsyncSession();
+        using var session = store.OpenSession();
         var rows = await QueryAsync(session, await RowFilterAsync(session, []));
 
         rows.Should().BeEmpty();
@@ -185,11 +181,11 @@ public class ApiTokenRowFilterIsTranslatableTests : CoverageRavenTest
     [Fact]
     public async Task A_token_with_no_account_is_never_matched()
     {
-        using var store = GetDocumentStore();
+        var store = Store;
         await SeedAsync(store, (null, "orphan"));
-        WaitForIndexing(store);
+        await WaitForConsistencyAsync();
 
-        using var session = store.OpenAsyncSession();
+        using var session = store.OpenSession();
         var rows = await QueryAsync(session, await RowFilterAsync(session, ["alice"]));
 
         rows.Should().BeEmpty();
@@ -202,11 +198,11 @@ public class ApiTokenRowFilterIsTranslatableTests : CoverageRavenTest
     [Fact]
     public async Task A_same_named_account_on_another_forge_is_not_shown()
     {
-        using var store = GetDocumentStore();
+        var store = Store;
         await SeedAsync(store, (Alice, "github"), (AliceOnGitLab, "gitlab"));
-        WaitForIndexing(store);
+        await WaitForConsistencyAsync();
 
-        using var session = store.OpenAsyncSession();
+        using var session = store.OpenSession();
         var rows = await QueryAsync(session, await RowFilterAsync(session, ["alice"]));
 
         rows.Select(t => t.Description).Should().Equal("github");
@@ -223,11 +219,11 @@ public class ApiTokenRowFilterIsTranslatableTests : CoverageRavenTest
     [InlineData("Edit")]
     public async Task Every_action_gets_a_translatable_filter(string action)
     {
-        using var store = GetDocumentStore();
+        var store = Store;
         await SeedAsync(store, (Alice, "a"), (Bob, "b"));
-        WaitForIndexing(store);
+        await WaitForConsistencyAsync();
 
-        using var session = store.OpenAsyncSession();
+        using var session = store.OpenSession();
         var rows = await QueryAsync(session, await RowFilterAsync(session, ["bob"], action));
 
         rows.Select(t => t.Description).Should().Equal("b");

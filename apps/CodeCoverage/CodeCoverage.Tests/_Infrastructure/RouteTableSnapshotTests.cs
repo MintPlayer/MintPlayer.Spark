@@ -17,11 +17,13 @@ namespace CodeCoverage.Tests._Infrastructure;
 /// records; set <c>SPARK_UPDATE_ROUTE_SNAPSHOT=1</c> to accept an intended change.
 /// </remarks>
 [Trait(SparkTestTraits.Database, SparkTestTraits.Any)]
-public class RouteTableSnapshotTests : CoverageAppTest
+public class RouteTableSnapshotTests : SparkTestDriver
 {
     [Fact]
-    public void Route_table_matches_the_committed_snapshot()
-        => RouteTableSnapshot.AssertMatchesFixture(
-            RouteTableSnapshot.Capture(App.Services),
+    public Task Route_table_matches_the_committed_snapshot()
+        => SparkAppRouteHost<CoverageSparkContext>.AssertSnapshotAsync(
+            CoverageTest.Directory,
+            Database,
+            CoverageTest.Settings(Database, Path.Combine(Path.GetTempPath(), "coverage-route-tests-files")),
             "apps/CodeCoverage/CodeCoverage.Tests/RouteSnapshots/CodeCoverage.txt");
 }

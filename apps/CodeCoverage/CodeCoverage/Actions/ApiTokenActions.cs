@@ -171,7 +171,7 @@ public partial class ApiTokenActions : DefaultPersistentObjectActions<ApiToken>,
         // writable AND stamped by nothing — every token made through the UI carried an empty string.
         var principal = httpContextAccessor.HttpContext?.User;
         var creator = principal is null ? null : await userManager.GetUserAsync(principal);
-        entity.CreatedByUserId = creator?.Id ?? string.Empty;
+        entity.CreatedByUserId = creator?.Id;
         entity.CreatedAtUtc = DateTime.UtcNow;
         entity.RevokedAtUtc = null;
     }

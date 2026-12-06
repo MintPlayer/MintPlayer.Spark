@@ -1,3 +1,4 @@
+using MintPlayer.Spark.Abstractions.Storage;
 using MintPlayer.Spark.Abstractions;
 using CodeCoverage.Dependencies.Lifecycle;
 using CodeCoverage.Entities;
@@ -17,7 +18,7 @@ namespace CodeCoverage.Tests.MergeQueue;
 /// state in a real RavenDB. Each test names the PRD decision or threat it holds.
 /// </summary>
 [Trait(MintPlayer.Spark.Testing.SparkTestTraits.Database, MintPlayer.Spark.Testing.SparkTestTraits.Any)]
-public class MergeQueueEngineTests : CoverageAppTest
+public class MergeQueueEngineTests : CoverageTest
 {
     private async Task<MergeQueueHarness> HarnessAsync(string mergeBase = OldBase)
     {

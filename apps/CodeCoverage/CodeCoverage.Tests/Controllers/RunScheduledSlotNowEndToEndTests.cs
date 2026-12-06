@@ -1,3 +1,4 @@
+using MintPlayer.Spark.Testing;
 using System.Net;
 using System.Text.Json;
 using CodeCoverage.Entities;
@@ -21,11 +22,12 @@ namespace CodeCoverage.Tests.Controllers;
 /// read from the database: the action's <c>BroadcastOnceAsync</c> stores one <c>SparkMessages/dependency-run-now_…</c>
 /// document per start.
 /// </remarks>
+[Trait(SparkTestTraits.Database, SparkTestTraits.Any)]
 [Collection(CoverageWebHostCollection.Name)]
 public class RunScheduledSlotNowEndToEndTests(OwnerPrivacyHostFixture host) : IClassFixture<OwnerPrivacyHostFixture>
 {
     private const string RepositoryTypeId = "22880468-80f5-4fd2-9472-4f87842ce4ff";
-    private const string RunNowMessages = "SparkMessages/dependency-run-now_";
+    private const string RunNowMessages = "sparkmessages/dependency-run-now_";
 
     private Task<(HttpStatusCode Status, string Body)> RunNowAsync(string repositoryId, string? user)
         => host.PostAsync("/spark/actions/execute", new
@@ -37,8 +39,9 @@ public class RunScheduledSlotNowEndToEndTests(OwnerPrivacyHostFixture host) : IC
 
     private async Task<int> QueuedAsync()
     {
-        using var session = host.Store.OpenAsyncSession();
-        return (await session.Advanced.LoadStartingWithAsync<object>(RunNowMessages, pageSize: 1024)).Count();
+        using var session = host.Store.OpenSession();
+        // Typed: a relational store reads a prefix in one table, and messages are SparkMessages.
+        return (await session.LoadStartingWithAsync<MintPlayer.Spark.Messaging.Models.SparkMessage>(RunNowMessages, pageSize: 1024)).Count;
     }
 
     private static string Outcome(string body)

@@ -1,3 +1,4 @@
+using MintPlayer.Spark.Abstractions.Storage;
 using CodeCoverage.Entities;
 using CodeCoverage.Forge;
 using CodeCoverage.Tests.CommitGraph;
@@ -5,8 +6,6 @@ using CodeCoverage.Tests.MergeQueue;
 using CodeCoverage.WorkflowHooks;
 using Microsoft.Extensions.Logging.Abstractions;
 using MintPlayer.Spark.Messaging.Abstractions;
-using Raven.Client.Documents;
-using Raven.Client.Documents.Session;
 
 namespace CodeCoverage.Tests.WorkflowHooks;
 
@@ -63,7 +62,7 @@ public enum EProbeStep
 }
 
 /// <summary>Drives the probe the way the messaging host would (see <see cref="MergeQueueHarness"/>, which this generalizes).</summary>
-internal sealed class WorkflowHookHarness(IDocumentStore store)
+internal sealed class WorkflowHookHarness(ISparkStore store)
 {
     public const string DocumentId = "probes/1";
     public const string Expected = "4444444444444444444444444444444444444444";
@@ -86,7 +85,7 @@ internal sealed class WorkflowHookHarness(IDocumentStore store)
         Queue.Blobs[$"{Expected}:{WorkflowPath}"] = "b10b";
         Queue.NextDispatch = new(EForgeDispatchOutcome.Dispatched, 9001, "https://github.com/acme/widget/actions/runs/9001", null);
 
-        using var session = store.OpenAsyncSession();
+        using var session = store.OpenSession();
         await session.StoreAsync(new Entities.Repository
         {
             GitHubId = RepoGitHubId, Name = "widget", FullName = "acme/widget", OwnerLogin = "acme", DefaultBranch = "master", Provider = EForgeProvider.GitHub,
@@ -113,7 +112,7 @@ internal sealed class WorkflowHookHarness(IDocumentStore store)
     public async Task StepAsync(ProbeStep step)
     {
         Handled.Add(step);
-        using var session = store.OpenAsyncSession();
+        using var session = store.OpenSession();
         var probe = (await session.LoadAsync<ProbeDocument>(step.DocumentId))!;
         var repository = (await session.LoadAsync<Entities.Repository>(RepositoryId))!;
         await new ProbeSaga(this, probe, repository).HandleAsync(step);
@@ -151,7 +150,7 @@ internal sealed class WorkflowHookHarness(IDocumentStore store)
 
     public async Task<ProbeDocument> ProbeAsync()
     {
-        using var session = store.OpenAsyncSession();
+        using var session = store.OpenSession();
         return (await session.LoadAsync<ProbeDocument>(DocumentId))!;
     }
 

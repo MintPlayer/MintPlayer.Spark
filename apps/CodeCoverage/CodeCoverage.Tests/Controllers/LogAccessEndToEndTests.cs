@@ -1,3 +1,4 @@
+using MintPlayer.Spark.Testing;
 using System.Net;
 using CodeCoverage.Entities;
 using CodeCoverage.Forge;
@@ -14,6 +15,7 @@ namespace CodeCoverage.Tests.Controllers;
 /// <c>ListAll/Log</c> for the Administrators) and its own <c>LogActions</c> (the list for administrators, an exception's
 /// text for the repository's managers).
 /// </summary>
+[Trait(SparkTestTraits.Database, SparkTestTraits.Any)]
 [Collection(CoverageWebHostCollection.Name)]
 public class LogAccessEndToEndTests(OwnerPrivacyHostFixture host) : IClassFixture<OwnerPrivacyHostFixture>
 {
@@ -31,7 +33,7 @@ public class LogAccessEndToEndTests(OwnerPrivacyHostFixture host) : IClassFixtur
 
     private async Task SeedAsync()
     {
-        using var session = host.Store.OpenAsyncSession();
+        using var session = host.Store.OpenSession();
         await session.StoreAsync(new CommandInvocation
         {
             Repository = host.PrivateRepositoryId, Number = 3, CommentId = 91, Command = "/queue", Actor = "privacy-owner",

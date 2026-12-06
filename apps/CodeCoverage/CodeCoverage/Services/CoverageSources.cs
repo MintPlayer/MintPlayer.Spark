@@ -36,7 +36,7 @@ public static class CoverageSources
             return summary.Files;
 
         var files = new List<TreeFileSummary>();
-        await foreach (var streamed in session.StreamStartingWithAsync<FileCoverage>($"{sourceId}/files/", cancellationToken))
+        await foreach (var streamed in session.StreamStartingWithAsync<FileCoverage>(FileCoverage.FilesPrefix(sourceId), cancellationToken))
         {
             var file = streamed.Document;
             files.Add(new TreeFileSummary

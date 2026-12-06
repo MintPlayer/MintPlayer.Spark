@@ -622,7 +622,7 @@ internal partial class RowSecurity : IRowSecurity
         // Same comparer RavenDB builds its own result with: document ids are case-insensitive, and
         // an index-projected Id can differ in case from the stored one.
         var baseDocuments = new Dictionary<string, object>(StringComparer.OrdinalIgnoreCase);
-        if (ids.Count == 0)
+        if (ids.Count == 0 || !HasDocuments(entityType))
             return baseDocuments;
 
         foreach (var (id, document) in await session.LoadAsync(entityType, ids, cancellationToken))
@@ -633,6 +633,15 @@ internal partial class RowSecurity : IRowSecurity
 
         return baseDocuments;
     }
+
+    /// <summary>
+    /// Whether <paramref name="entityType"/> has documents of its own. A value object has none: it lives inside its owner,
+    /// and its persistent object is loaded from the owner (as <c>SparkStoredTypes</c> leaves it out of the stored types).
+    /// No store has one to read, and a relational store has no table to ask, so it refused the load (#777).
+    /// </summary>
+    private static bool HasDocuments(Type entityType)
+        => entityType.GetCustomAttribute<ValueObjectAttribute>() is null
+            && !global::MintPlayer.Spark.Abstractions.Model.SparkValueObjects.IsKeyed(entityType);
 
     /// <summary>
     /// Redact = a plain empty value, indistinguishable from "no value" (PRD §5 Q14, contributions

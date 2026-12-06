@@ -1,10 +1,10 @@
+using MintPlayer.Spark.Abstractions.Storage;
 using CodeCoverage.Controllers;
 using CodeCoverage.Entities;
 using CodeCoverage.Services;
 using CodeCoverage.Tests.Services;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.Extensions.DependencyInjection;
-using Raven.Client.Documents.Session;
 using Xunit;
 using CodeCoverage.Forge;
 
@@ -15,9 +15,8 @@ namespace CodeCoverage.Tests.Controllers;
 /// latest build: the tree carries provenance, and a file measured on another
 /// commit is served from the assembled copy.
 /// </summary>
-public class BrowseControllerAssemblyTests : CoverageRavenTest
+public class BrowseControllerAssemblyTests : CoverageTest
 {
-    protected override bool DeployIndexes => true;
 
     private const long RepoId = 3;
     private const string Sha = "bb11284939350991803acc84ced894ade844b9f0";
@@ -28,10 +27,10 @@ public class BrowseControllerAssemblyTests : CoverageRavenTest
             => Task.FromResult<string?>(null);
     }
 
-    private static BrowseController CreateController(IAsyncDocumentSession session)
+    private BrowseController CreateController(ISparkSession session)
     {
         var services = new ServiceCollection();
-        services.AddCoverageSession(session);
+        AddAppSession(services, session);
         services.AddSingleton<IGitHubAccessService>(new ScriptedAccessService(new([], GitHubTokenState.Ok)));
         var scriptedForge = ScriptedForge.From(new([], GitHubTokenState.Ok));
         services.AddSingleton<IForgeIntegration>(scriptedForge);
@@ -39,7 +38,7 @@ public class BrowseControllerAssemblyTests : CoverageRavenTest
         services.AddSingleton<IGitHubContentService>(new NullContentService());
         services.AddSingleton(GitHubAuthTestFakes.TestConfiguration());
         services.AddScoped<CodeCoverage.Services.IRepositoryResolver>(sp =>
-            new TestRepositoryResolver(sp.GetService<Raven.Client.Documents.Session.IAsyncDocumentSession>()));
+            new TestRepositoryResolver(sp.GetService<ISparkSession>()));
         services.AddScoped<CodeCoverage.Services.IRepositoryScope, CodeCoverage.Services.RepositoryScope>();
         services.AddScoped<CodeCoverage.Services.ISparkVisibility, CodeCoverage.Services.SparkVisibility>();
         services.AddScoped<BrowseController>();
@@ -49,12 +48,12 @@ public class BrowseControllerAssemblyTests : CoverageRavenTest
     [Fact]
     public async Task Tree_and_file_come_from_the_assembly_when_one_exists()
     {
-        using var store = GetDocumentStore();
+        var store = Store;
         var commitId = Commit.DocumentId(EForgeProvider.GitHub, RepoId, Sha);
         var buildId = Build.DocumentId(EForgeProvider.GitHub, RepoId, Sha, runId: 7, runAttempt: 1);
         var assemblyId = CommitAssembly.DocumentId(commitId);
 
-        using (var seed = store.OpenAsyncSession())
+        using (var seed = store.OpenSession())
         {
             await seed.StoreAsync(new Repository
             {
@@ -88,9 +87,9 @@ public class BrowseControllerAssemblyTests : CoverageRavenTest
             }, CommitAssembly.FileDocumentId(commitId, "src/b.cs"));
             await seed.SaveChangesAsync();
         }
-        WaitForIndexing(store);
+        await WaitForConsistencyAsync();
 
-        using var session = store.OpenAsyncSession();
+        using var session = store.OpenSession();
         var controller = CreateController(session);
 
         var tree = (BrowseController.TreeResponse)((OkObjectResult)
@@ -109,11 +108,11 @@ public class BrowseControllerAssemblyTests : CoverageRavenTest
     [Fact]
     public async Task Without_an_assembly_the_latest_build_is_still_the_source()
     {
-        using var store = GetDocumentStore();
+        var store = Store;
         var commitId = Commit.DocumentId(EForgeProvider.GitHub, RepoId, Sha);
         var buildId = Build.DocumentId(EForgeProvider.GitHub, RepoId, Sha, runId: 7, runAttempt: 1);
 
-        using (var seed = store.OpenAsyncSession())
+        using (var seed = store.OpenSession())
         {
             await seed.StoreAsync(new Repository
             {
@@ -127,9 +126,9 @@ public class BrowseControllerAssemblyTests : CoverageRavenTest
             }, BuildTreeSummary.DocumentId(buildId));
             await seed.SaveChangesAsync();
         }
-        WaitForIndexing(store);
+        await WaitForConsistencyAsync();
 
-        using var session = store.OpenAsyncSession();
+        using var session = store.OpenSession();
         var tree = (BrowseController.TreeResponse)((OkObjectResult)
             (await CreateController(session).GetTree("github", "owner", "repo", Sha, path: null, flag: null, CancellationToken.None)).Result!).Value!;
 

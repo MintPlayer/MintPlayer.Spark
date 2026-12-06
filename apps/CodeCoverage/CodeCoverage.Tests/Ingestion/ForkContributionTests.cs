@@ -1,3 +1,4 @@
+using MintPlayer.Spark.Abstractions.Storage;
 using MintPlayer.Spark;
 using System.Text;
 using CodeCoverage.Entities;
@@ -10,8 +11,6 @@ using CodeCoverage.Tests.Services;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
-using Raven.Client.Documents;
-using Raven.Client.Documents.Linq;
 using Xunit;
 
 namespace CodeCoverage.Tests.Ingestion;
@@ -32,9 +31,8 @@ namespace CodeCoverage.Tests.Ingestion;
 /// "no coverage ever appears" is a failure mode this feature could plausibly ship with.
 /// </para>
 /// </remarks>
-public class ForkContributionTests : CoverageRavenTest
+public class ForkContributionTests : CoverageTest
 {
-    protected override bool DeployIndexes => true;
 
     private const long RepoId = 77;
     private static readonly string RepositoryId = Repository.DocumentId(EForgeProvider.GitHub, RepoId);
@@ -42,9 +40,9 @@ public class ForkContributionTests : CoverageRavenTest
     private const string Lcov = "SF:/w/src/a.cs\nDA:1,1\nDA:2,1\nend_of_record\n";
     private static readonly string FileList = $"{new string('a', 40)} src/a.cs";
 
-    private static async Task SeedRepository(IDocumentStore store, string? defaultBranch, CoverageSummary? latest = null)
+    private async Task SeedRepository(ISparkStore store, string? defaultBranch, CoverageSummary? latest = null)
     {
-        using var seed = store.OpenAsyncSession();
+        using var seed = store.OpenSession();
         await seed.StoreAsync(new Repository
         {
             GitHubId = RepoId,
@@ -58,8 +56,8 @@ public class ForkContributionTests : CoverageRavenTest
     }
 
     /// <summary>Seeds a commit plus one finalized, complete build, and returns the commit document id.</summary>
-    private static async Task<string> SeedCoveredCommit(
-        IDocumentStore store, string sha, string branch, bool fromFork, int? pullRequestNumber = null, long runId = 1)
+    private async Task<string> SeedCoveredCommit(
+        ISparkStore store, string sha, string branch, bool fromFork, int? pullRequestNumber = null, long runId = 1)
     {
         var prSegment = fromFork ? pullRequestNumber : null;
         var commitId = Commit.DocumentId(EForgeProvider.GitHub, RepoId, sha, prSegment);
@@ -67,7 +65,7 @@ public class ForkContributionTests : CoverageRavenTest
         var sessionId = $"s{runId}";
         var reportName = UploadAttachments.ReportName(sessionId, 0, "lcov.info");
 
-        using (var seed = store.OpenAsyncSession())
+        using (var seed = store.OpenSession())
         {
             await seed.StoreAsync(new Commit
             {
@@ -89,15 +87,15 @@ public class ForkContributionTests : CoverageRavenTest
                 Sessions = [new BuildSession { SessionId = sessionId, RootDir = "/w", RawFileNames = [reportName] }],
             };
             await seed.StoreAsync(build, buildId);
-            seed.Advanced.Attachments.Store(build, reportName, new MemoryStream(Encoding.UTF8.GetBytes(Lcov)));
-            seed.Advanced.Attachments.Store(build, UploadAttachments.FileListName(sessionId), new MemoryStream(Encoding.UTF8.GetBytes(FileList)));
+            await RunData.Entities.StoreAsync(seed, seed.GetId(build)!, reportName, new MemoryStream(Encoding.UTF8.GetBytes(Lcov)), null, CancellationToken.None);
+            await RunData.Entities.StoreAsync(seed, seed.GetId(build)!, UploadAttachments.FileListName(sessionId), new MemoryStream(Encoding.UTF8.GetBytes(FileList)), null, CancellationToken.None);
             await seed.SaveChangesAsync();
         }
 
-        using (var session = store.OpenAsyncSession())
+        using (var session = store.OpenSession())
         {
             var services = new ServiceCollection()
-                .AddSingleton(store).AddCoverageSession(session)
+                .AddSingleton(store).AddAppSession(session, Services)
                 .AddSingleton<ICoverageParserFactory, CoverageParserFactory>()
                 .AddSingleton<CodeCoverage.Webhooks.CoverageWebhookPublisher>()
                 .AddSingleton(typeof(ILogger<>), typeof(NullLogger<>))
@@ -106,28 +104,28 @@ public class ForkContributionTests : CoverageRavenTest
                 .HandleAsync(new ParseSessionMessage { BuildId = buildId, SessionId = sessionId });
         }
 
-        using (var session = store.OpenAsyncSession())
+        using (var session = store.OpenSession())
         {
             var build = await session.LoadAsync<Build>(buildId);
-            await BuildFinalizer.Finalize(session.AsSparkSession(), new ScriptedDiffService(), build, "Explicit", CancellationToken.None);
+            await BuildFinalizer.Finalize(session, new ScriptedDiffService(), build, "Explicit", CancellationToken.None);
             await session.SaveChangesAsync();
         }
 
         return commitId;
     }
 
-    private async Task Assemble(IDocumentStore store, string commitId)
+    private async Task Assemble(ISparkStore store, string commitId)
     {
-        WaitForIndexing(store);
-        using var session = store.OpenAsyncSession();
-        await CommitAssemblerTests.CreateAssembler(store, session, new ScriptedDiffService()).AssembleAsync(commitId);
+        await WaitForConsistencyAsync();
+        using var session = store.OpenSession();
+        await CommitAssemblerTests.CreateAssembler(Services, store, session, new ScriptedDiffService()).AssembleAsync(commitId);
         await session.SaveChangesAsync();
-        WaitForIndexing(store);
+        await WaitForConsistencyAsync();
     }
 
-    private static async Task<Repository> LoadRepository(IDocumentStore store)
+    private static async Task<Repository> LoadRepository(ISparkStore store)
     {
-        using var session = store.OpenAsyncSession();
+        using var session = store.OpenSession();
         return await session.LoadAsync<Repository>(RepositoryId);
     }
 
@@ -136,7 +134,7 @@ public class ForkContributionTests : CoverageRavenTest
     [Fact]
     public async Task Fork_coverage_never_becomes_the_repository_headline()
     {
-        using var store = GetDocumentStore();
+        var store = Store;
         await SeedRepository(store, defaultBranch: "master");
 
         // The fork's branch is literally the default branch name — the ordinary case for a
@@ -152,7 +150,7 @@ public class ForkContributionTests : CoverageRavenTest
     [Fact]
     public async Task The_same_commit_promotes_when_it_is_not_from_a_fork()
     {
-        using var store = GetDocumentStore();
+        var store = Store;
         await SeedRepository(store, defaultBranch: "master");
 
         var sha = new string('e', 40);
@@ -182,7 +180,7 @@ public class ForkContributionTests : CoverageRavenTest
     [Fact]
     public async Task A_never_covered_repository_takes_its_first_coverage_from_any_branch()
     {
-        using var store = GetDocumentStore();
+        var store = Store;
         await SeedRepository(store, defaultBranch: "master", latest: null);
 
         var commitId = await SeedCoveredCommit(store, new string('b', 40), "feature/x", fromFork: false);
@@ -199,7 +197,7 @@ public class ForkContributionTests : CoverageRavenTest
     [Fact]
     public async Task Once_covered_a_non_default_branch_no_longer_moves_the_headline()
     {
-        using var store = GetDocumentStore();
+        var store = Store;
         await SeedRepository(store, defaultBranch: "master",
             latest: new CoverageSummary { LinesCovered = 10, LinesCoverable = 10 });
 
@@ -215,7 +213,7 @@ public class ForkContributionTests : CoverageRavenTest
     [Fact]
     public async Task An_unknown_default_branch_still_promotes_so_a_repository_is_never_badge_less()
     {
-        using var store = GetDocumentStore();
+        var store = Store;
         await SeedRepository(store, defaultBranch: null);
 
         var commitId = await SeedCoveredCommit(store, new string('c', 40), "feature/x", fromFork: false);
@@ -230,7 +228,7 @@ public class ForkContributionTests : CoverageRavenTest
     [Fact]
     public async Task Fork_coverage_is_never_selected_as_a_comparison_baseline()
     {
-        using var store = GetDocumentStore();
+        var store = Store;
         await SeedRepository(store, defaultBranch: "master");
 
         // A covered fork commit on the default branch name, assembled so it is genuinely usable —
@@ -239,10 +237,10 @@ public class ForkContributionTests : CoverageRavenTest
         await Assemble(store, forkCommitId);
 
         var head = new Commit { Repository = RepositoryId, Sha = new string('9', 40), Branch = "master" };
-        using var session = store.OpenAsyncSession();
+        using var session = store.OpenSession();
         var resolver = ActivatorUtilities.CreateInstance<BaseResolver>(
             new ServiceCollection()
-                .AddSingleton(store).AddCoverageSession(session)
+                .AddSingleton(store).AddAppSession(session, Services)
                 .AddSingleton<IForgeIntegrationResolver>(new ScriptedDiffService())
                 .AddSingleton(typeof(ILogger<>), typeof(NullLogger<>))
                 .BuildServiceProvider());
@@ -256,7 +254,7 @@ public class ForkContributionTests : CoverageRavenTest
     [Fact]
     public async Task An_equivalent_first_party_commit_IS_selected_as_a_baseline()
     {
-        using var store = GetDocumentStore();
+        var store = Store;
         await SeedRepository(store, defaultBranch: "master");
 
         var baseSha = new string('a', 40);
@@ -264,10 +262,10 @@ public class ForkContributionTests : CoverageRavenTest
         await Assemble(store, baseCommitId);
 
         var head = new Commit { Repository = RepositoryId, Sha = new string('9', 40), Branch = "master" };
-        using var session = store.OpenAsyncSession();
+        using var session = store.OpenSession();
         var resolver = ActivatorUtilities.CreateInstance<BaseResolver>(
             new ServiceCollection()
-                .AddSingleton(store).AddCoverageSession(session)
+                .AddSingleton(store).AddAppSession(session, Services)
                 .AddSingleton<IForgeIntegrationResolver>(new ScriptedDiffService())
                 .AddSingleton(typeof(ILogger<>), typeof(NullLogger<>))
                 .BuildServiceProvider());
@@ -298,15 +296,17 @@ public class ForkContributionTests : CoverageRavenTest
     /// reproduce nothing.
     /// </para>
     /// </remarks>
-    [Fact]
+    [SkippableFact]
     public async Task A_commit_written_before_the_field_existed_is_still_listed()
     {
-        using var store = GetDocumentStore();
+        // A document without the field is RavenDB's: a relational row has the column, and its default (#777).
+        Skip.IfNot(Store.ProviderName == SparkStoreProviders.RavenDb, "A document that lacks a field exists only on RavenDB.");
+        var store = Store;
         await SeedRepository(store, defaultBranch: "master");
 
         var sha = new string('7', 40);
         var commitId = Commit.DocumentId(EForgeProvider.GitHub, RepoId, sha);
-        using (var seed = store.OpenAsyncSession())
+        using (var seed = store.OpenSession())
         {
             await seed.StoreAsync(new Commit
             {
@@ -321,7 +321,7 @@ public class ForkContributionTests : CoverageRavenTest
 
         // Make it an OLD document: remove the property entirely, as every commit
         // written before this field existed has it removed by never having had it.
-        var patch = store.Operations.Send(new Raven.Client.Documents.Operations.PatchByQueryOperation(
+        var patch = store.AsRavenStore().Operations.Send(new Raven.Client.Documents.Operations.PatchByQueryOperation(
             new Raven.Client.Documents.Queries.IndexQuery
             {
                 Query = "from Commits update { delete this.ContributedFromFork; }",
@@ -331,10 +331,10 @@ public class ForkContributionTests : CoverageRavenTest
         var patched = patch.WaitForCompletion<Raven.Client.Documents.Operations.BulkOperationResult>(
             TimeSpan.FromSeconds(30));
         patched.Total.Should().Be(1);
-        WaitForIndexing(store);
+        await WaitForConsistencyAsync();
 
-        using var session = store.OpenAsyncSession();
-        var spark = session.AsSparkSession();
+        using var session = store.OpenSession();
+        var spark = session;
         var listed = await spark.ToListAsync(spark.Query<CodeCoverage.Indexes.VCommit, CodeCoverage.Indexes.Commits_ByRepository>()
             .Where(c => c.Repository == RepositoryId && c.ContributedFromFork != true));
 
@@ -354,11 +354,11 @@ public class ForkContributionTests : CoverageRavenTest
             RootDir: null, FileList: null, Partial: false, CarryForward: null, BaseSha: null,
             Files: [], ContributedFromFork: true);
 
-        using var store = GetDocumentStore();
-        using var session = store.OpenAsyncSession();
+        var store = Store;
+        using var session = store.OpenSession();
         var ingestor = ActivatorUtilities.CreateInstance<UploadIngestor>(
             new ServiceCollection()
-                .AddCoverageSession(session)
+                .AddAppSession(session, Services)
                 .AddSingleton<MintPlayer.Spark.Messaging.Abstractions.IMessageBus>(new SilentMessageBus())
                 .AddSingleton(typeof(ILogger<>), typeof(NullLogger<>))
                 .BuildServiceProvider());

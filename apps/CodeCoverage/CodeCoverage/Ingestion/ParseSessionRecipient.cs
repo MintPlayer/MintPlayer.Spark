@@ -280,7 +280,7 @@ public partial class ParseSessionRecipient : IRecipient<ParseSessionMessage>
     private async Task RecomputeBuildSummary(Build build, CancellationToken cancellationToken)
     {
         var files = new List<FileCoverage>();
-        await foreach (var streamed in session.StreamStartingWithAsync<FileCoverage>($"{build.Id}/files/", cancellationToken))
+        await foreach (var streamed in session.StreamStartingWithAsync<FileCoverage>(FileCoverage.FilesPrefix(build.Id.Value), cancellationToken))
         {
             files.Add(streamed.Document);
         }

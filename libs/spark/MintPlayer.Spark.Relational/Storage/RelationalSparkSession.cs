@@ -122,6 +122,9 @@ public sealed partial class RelationalSparkSession : ISparkSession
 
     public async Task<List<T>> ToListAsync<T>(IQueryable<T> query, CancellationToken cancellationToken = default)
     {
+        // A query that is no store's (an in-memory sequence an action returns) runs in memory, as RavenDB's session runs it (#777).
+        if (query.Provider is not IAsyncQueryProvider)
+            return [.. query];
         Request();
         var rows = await JoinRewriter.Rewrite(db, query).ToListAsync(cancellationToken);
         await HydrateAsync(rows.Cast<object>(), cancellationToken);

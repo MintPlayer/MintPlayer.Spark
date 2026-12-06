@@ -1,3 +1,4 @@
+using MintPlayer.Spark.Abstractions.Storage;
 using MintPlayer.Spark;
 using MintPlayer.Spark.Abstractions;
 using CodeCoverage.Entities;
@@ -12,7 +13,7 @@ namespace CodeCoverage.Tests.MergeQueue;
 /// #714 Dec5, Dec11: what the managers' bell is told about, and when it stops applying. Each notice is one document per
 /// repository and kind, written in the caller's session.
 /// </summary>
-public class RulesetNoticesTests : CoverageRavenTest
+public class RulesetNoticesTests : CoverageTest
 {
     private static readonly DateTimeOffset Start = new(2026, 11, 27, 9, 0, 0, TimeSpan.Zero);
     private static readonly string RepositoryId = Entities.Repository.DocumentId(EForgeProvider.GitHub, 4711);
@@ -29,22 +30,22 @@ public class RulesetNoticesTests : CoverageRavenTest
 
     private static ForgeBranchRules RequiringNames(params string[] names) => Requiring([.. names.Select(name => new ForgeRequiredCheck(name))]);
 
-    private async Task WriteAsync(Raven.Client.Documents.IDocumentStore store, Func<RulesetNotices, Task> write)
+    private async Task WriteAsync(ISparkStore store, Func<RulesetNotices, Task> write)
     {
-        using var session = store.OpenAsyncSession();
-        await write(new RulesetNotices(session.AsSparkSession(), time));
+        using var session = store.OpenSession();
+        await write(new RulesetNotices(session, time));
         await session.SaveChangesAsync();
     }
 
-    private static async Task<RulesetNotice?> LoadAsync(Raven.Client.Documents.IDocumentStore store, ERulesetNoticeKind kind)
+    private static async Task<RulesetNotice?> LoadAsync(ISparkStore store, ERulesetNoticeKind kind)
     {
-        using var session = store.OpenAsyncSession();
+        using var session = store.OpenSession();
         return await session.LoadAsync<RulesetNotice>(RulesetNotice.DocumentId(RepositoryId, kind));
     }
 
-    private static async Task MarkNotifiedAsync(Raven.Client.Documents.IDocumentStore store, ERulesetNoticeKind kind, string user)
+    private static async Task MarkNotifiedAsync(ISparkStore store, ERulesetNoticeKind kind, string user)
     {
-        using var session = store.OpenAsyncSession();
+        using var session = store.OpenSession();
         (await session.LoadAsync<RulesetNotice>(RulesetNotice.DocumentId(RepositoryId, kind))).NotifiedUsers.Add(user);
         await session.SaveChangesAsync();
     }
@@ -52,7 +53,7 @@ public class RulesetNoticesTests : CoverageRavenTest
     [Fact]
     public async Task The_same_drift_seen_again_keeps_who_was_told_and_a_new_one_tells_everyone_again()
     {
-        using var store = GetDocumentStore();
+        var store = Store;
         await WriteAsync(store, n => n.RaiseMissingCheckAsync(Repo, "master", ["test"], ["build", "test"], 7));
         await MarkNotifiedAsync(store, ERulesetNoticeKind.MissingCheck, "Users/1");
 
@@ -77,7 +78,7 @@ public class RulesetNoticesTests : CoverageRavenTest
     [Fact]
     public async Task A_resolved_drift_seen_again_is_raised_again()
     {
-        using var store = GetDocumentStore();
+        var store = Store;
         await WriteAsync(store, n => n.RaiseMissingCheckAsync(Repo, "master", ["test"], ["build"], 7));
         await MarkNotifiedAsync(store, ERulesetNoticeKind.MissingCheck, "Users/1");
         await WriteAsync(store, n => n.ResolveAllAsync(RepositoryId));
@@ -93,7 +94,7 @@ public class RulesetNoticesTests : CoverageRavenTest
     [Fact]
     public async Task Rules_that_still_require_the_name_or_belong_to_another_branch_leave_the_notice_open()
     {
-        using var store = GetDocumentStore();
+        var store = Store;
         await WriteAsync(store, n => n.RaiseMissingCheckAsync(Repo, "master", ["test"], ["build"], 7));
 
         await WriteAsync(store, n => n.ResolveFixedAsync(Repo, "master", RequiringNames("build", "test")));
@@ -109,7 +110,7 @@ public class RulesetNoticesTests : CoverageRavenTest
     [Fact]
     public async Task A_pin_mismatch_is_resolved_once_no_rule_pins_the_name_to_another_App()
     {
-        using var store = GetDocumentStore();
+        var store = Store;
         await WriteAsync(store, n => n.RaisePinMismatchAsync(Repo, "master", new Dictionary<string, long> { ["build"] = 15368 }, 7));
 
         await WriteAsync(store, n => n.ResolveFixedAsync(Repo, "master", Requiring(new ForgeRequiredCheck("build", 999))));
@@ -122,7 +123,7 @@ public class RulesetNoticesTests : CoverageRavenTest
     [Fact]
     public async Task The_summary_job_is_offered_once_per_repository()
     {
-        using var store = GetDocumentStore();
+        var store = Store;
         await WriteAsync(store, n => n.OfferSummaryJobAsync(Repo, "master", RequiringNames("coverage/patch", "build")));
         (await LoadAsync(store, ERulesetNoticeKind.SummaryJob)).Should().BeNull("one job and the App's own checks is the summary-job shape");
 
@@ -142,7 +143,7 @@ public class RulesetNoticesTests : CoverageRavenTest
     [Fact]
     public async Task An_open_offer_is_resolved_once_the_branch_requires_one_job()
     {
-        using var store = GetDocumentStore();
+        var store = Store;
         await WriteAsync(store, n => n.OfferSummaryJobAsync(Repo, "master", RequiringNames("build", "test")));
 
         await WriteAsync(store, n => n.OfferSummaryJobAsync(Repo, "master", RequiringNames("ci", "coverage/project", "Line policy")));

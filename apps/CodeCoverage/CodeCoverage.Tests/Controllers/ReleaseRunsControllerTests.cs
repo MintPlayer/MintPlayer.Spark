@@ -1,3 +1,4 @@
+using MintPlayer.Spark.Abstractions.Storage;
 using System.Security.Claims;
 using System.Text.Json;
 using CodeCoverage.Controllers;
@@ -10,8 +11,6 @@ using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
-using Raven.Client.Documents;
-using Raven.Client.Documents.Session;
 using Xunit;
 
 namespace CodeCoverage.Tests.Controllers;
@@ -21,9 +20,8 @@ namespace CodeCoverage.Tests.Controllers;
 /// verified forge login has write access may re-run its failed jobs, never while a newer run of the workflow is unfinished
 /// (its <c>cancel-in-progress</c> would cancel that one). Anonymous callers and CSRF are the pipeline's (the route snapshot).
 /// </summary>
-public class ReleaseRunsControllerTests : CoverageRavenTest
+public class ReleaseRunsControllerTests : CoverageTest
 {
-    protected override bool DeployIndexes => true;
 
     private const long RepoGitHubId = 910044;
     private static readonly string RepositoryId = Repository.DocumentId(EForgeProvider.GitHub, RepoGitHubId);
@@ -45,7 +43,7 @@ public class ReleaseRunsControllerTests : CoverageRavenTest
         }
     }
 
-    private static ReleaseRunsController Controller(IAsyncDocumentSession session, World world, ClaimsPrincipal? user = null)
+    private ReleaseRunsController Controller(ISparkSession session, World world, ClaimsPrincipal? user = null)
     {
         var visibility = new GitHubVisibility([], GitHubTokenState.Ok);
         var forge = ScriptedForge.From(visibility);
@@ -53,7 +51,7 @@ public class ReleaseRunsControllerTests : CoverageRavenTest
         var services = new ServiceCollection();
         services.AddLogging(logging => logging.SetMinimumLevel(LogLevel.None));
         services.AddMemoryCache();
-        services.AddCoverageSession(session);
+        AddAppSession(services, session);
         services.AddSingleton<IRepositoryResolver>(new TestRepositoryResolver(session));
         services.AddSingleton<IForgeIntegration>(forge);
         services.AddSingleton<IForgeIntegrationResolver>(forge);
@@ -74,7 +72,7 @@ public class ReleaseRunsControllerTests : CoverageRavenTest
     }
 
     private static ClaimsPrincipal SignedIn()
-        => new(new ClaimsIdentity([new Claim(ClaimTypes.NameIdentifier, "SparkUsers/1"), new Claim(ClaimTypes.Name, "acme")], "Identity.Application"));
+        => new(new ClaimsIdentity([new Claim(ClaimTypes.NameIdentifier, "sparkusers/1"), new Claim(ClaimTypes.Name, "acme")], "Identity.Application"));
 
     private static World Maintainer(EForgeRepositoryRole role = EForgeRepositoryRole.Write)
     {
@@ -83,9 +81,9 @@ public class ReleaseRunsControllerTests : CoverageRavenTest
         return world;
     }
 
-    private async Task<IDocumentStore> SeedAsync(IDocumentStore store)
+    private async Task<ISparkStore> SeedAsync(ISparkStore store)
     {
-        using (var session = store.OpenAsyncSession())
+        using (var session = store.OpenSession())
         {
             await session.StoreAsync(new Repository
             {
@@ -94,7 +92,7 @@ public class ReleaseRunsControllerTests : CoverageRavenTest
             }, RepositoryId);
             await session.SaveChangesAsync();
         }
-        WaitForIndexing(store);
+        await WaitForConsistencyAsync();
         return store;
     }
 
@@ -114,8 +112,8 @@ public class ReleaseRunsControllerTests : CoverageRavenTest
     [Fact]
     public async Task An_anonymous_visitor_sees_each_runs_status_and_no_button()
     {
-        using var store = await SeedAsync(GetDocumentStore());
-        using var session = store.OpenAsyncSession();
+        var store = await SeedAsync(Store);
+        using var session = store.OpenSession();
         var world = new World();
 
         var views = Views(await Controller(session, world).Get("github", "acme", "widget", "41, 43,44,404,x,-1,41", default));
@@ -130,8 +128,8 @@ public class ReleaseRunsControllerTests : CoverageRavenTest
     [Fact]
     public async Task A_writer_may_rerun_a_failed_or_cancelled_run_unless_a_newer_run_is_unfinished()
     {
-        using var store = await SeedAsync(GetDocumentStore());
-        using var session = store.OpenAsyncSession();
+        var store = await SeedAsync(Store);
+        using var session = store.OpenSession();
         var world = Maintainer();
         world.Queue.NewerUnfinished.Add(Cancelled.Id);
 
@@ -145,8 +143,8 @@ public class ReleaseRunsControllerTests : CoverageRavenTest
     [Fact]
     public async Task A_triager_sees_the_status_but_no_button()
     {
-        using var store = await SeedAsync(GetDocumentStore());
-        using var session = store.OpenAsyncSession();
+        var store = await SeedAsync(Store);
+        using var session = store.OpenSession();
 
         var views = Views(await Controller(session, Maintainer(EForgeRepositoryRole.Triage), SignedIn()).Get("github", "acme", "widget", "41", default));
 
@@ -156,8 +154,8 @@ public class ReleaseRunsControllerTests : CoverageRavenTest
     [Fact]
     public async Task More_runs_than_a_page_holds_are_cut_at_the_cap()
     {
-        using var store = await SeedAsync(GetDocumentStore());
-        using var session = store.OpenAsyncSession();
+        var store = await SeedAsync(Store);
+        using var session = store.OpenSession();
         var world = new World();
         for (var id = 100L; id < 130; id++) world.Queue.Runs[id] = Succeeded with { Id = id };
 
@@ -171,8 +169,8 @@ public class ReleaseRunsControllerTests : CoverageRavenTest
     [Fact]
     public async Task A_writer_reruns_the_failed_jobs()
     {
-        using var store = await SeedAsync(GetDocumentStore());
-        using var session = store.OpenAsyncSession();
+        var store = await SeedAsync(Store);
+        using var session = store.OpenSession();
         var world = Maintainer(EForgeRepositoryRole.Maintain);
 
         Describe(await Controller(session, world, SignedIn()).Rerun("github", "acme", "widget", Cancelled.Id, default)).Should().StartWith("202");
@@ -186,8 +184,8 @@ public class ReleaseRunsControllerTests : CoverageRavenTest
     [InlineData(true, EForgeRepositoryRole.None, "403 ")]
     public async Task Only_a_signed_in_writer_may_rerun(bool signedIn, EForgeRepositoryRole role, string expected)
     {
-        using var store = await SeedAsync(GetDocumentStore());
-        using var session = store.OpenAsyncSession();
+        var store = await SeedAsync(Store);
+        using var session = store.OpenSession();
         var world = Maintainer(role);
 
         Describe(await Controller(session, world, signedIn ? SignedIn() : null).Rerun("github", "acme", "widget", Failed.Id, default))
@@ -198,8 +196,8 @@ public class ReleaseRunsControllerTests : CoverageRavenTest
     [Fact]
     public async Task A_run_that_needs_no_rerun_or_would_cancel_a_newer_one_is_refused()
     {
-        using var store = await SeedAsync(GetDocumentStore());
-        using var session = store.OpenAsyncSession();
+        var store = await SeedAsync(Store);
+        using var session = store.OpenSession();
         var world = Maintainer();
         world.Queue.NewerUnfinished.Add(Failed.Id);
 
@@ -214,8 +212,8 @@ public class ReleaseRunsControllerTests : CoverageRavenTest
     [Fact]
     public async Task The_forge_refusing_says_what_to_do()
     {
-        using var store = await SeedAsync(GetDocumentStore());
-        using var session = store.OpenAsyncSession();
+        var store = await SeedAsync(Store);
+        using var session = store.OpenSession();
         var world = Maintainer();
 
         world.Queue.RerunFailedJobsResult = false;
@@ -229,8 +227,8 @@ public class ReleaseRunsControllerTests : CoverageRavenTest
     [Fact]
     public async Task A_forge_without_runs_has_no_overlay_and_no_button()
     {
-        using var store = await SeedAsync(GetDocumentStore());
-        using var session = store.OpenAsyncSession();
+        var store = await SeedAsync(Store);
+        using var session = store.OpenSession();
         var world = Maintainer();
         var noQueue = new World { QueueSupported = false, Verified = world.Verified };
 
@@ -241,8 +239,8 @@ public class ReleaseRunsControllerTests : CoverageRavenTest
     [Fact]
     public async Task An_unknown_repository_is_refused_as_the_browse_api_refuses()
     {
-        using var store = await SeedAsync(GetDocumentStore());
-        using var session = store.OpenAsyncSession();
+        var store = await SeedAsync(Store);
+        using var session = store.OpenSession();
 
         var get = (await Controller(session, new World()).Get("github", "acme", "nothing", "41", default)).Result;
         Describe(get!).Should().StartWith("401 ");

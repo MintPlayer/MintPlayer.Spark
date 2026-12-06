@@ -1,11 +1,10 @@
+using MintPlayer.Spark.Abstractions.Storage;
 using CodeCoverage.Forge;
 using CodeCoverage.Entities;
 using CodeCoverage.Services;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Octokit;
-using Raven.Client.Documents;
-using Raven.Client.Documents.Session;
 using Xunit;
 using Account = CodeCoverage.Entities.Account;
 using Repository = CodeCoverage.Entities.Repository;
@@ -22,9 +21,8 @@ namespace CodeCoverage.Tests.Services;
 /// is tested before the happy path, in both directions.
 /// </para>
 /// </summary>
-public class GitHubStateReconcilerTests : CoverageRavenTest
+public class GitHubStateReconcilerTests : CoverageTest
 {
-    protected override bool DeployIndexes => true;
 
     private const long AccountId = 42;
     private const long InstallationId = 7;
@@ -72,11 +70,11 @@ public class GitHubStateReconcilerTests : CoverageRavenTest
             => Task.FromResult(new ProjectStatusField(string.Empty, []));
     }
 
-    private static GitHubStateReconciler CreateReconciler(IAsyncDocumentSession session, IInstallationRepositories github)
+    private GitHubStateReconciler CreateReconciler(ISparkSession session, IInstallationRepositories github)
     {
         var services = new ServiceCollection();
         services.AddLogging(logging => logging.SetMinimumLevel(LogLevel.None));
-        services.AddCoverageSession(session);
+        AddAppSession(services, session);
         services.AddSingleton(github);
         services.AddSingleton<IInstallationProjects>(new NoInstallationProjects());
         services.AddSingleton<CodeCoverage.Services.IGitHubIndexQueries, CodeCoverage.Services.GitHubIndexQueries>();
@@ -87,7 +85,7 @@ public class GitHubStateReconcilerTests : CoverageRavenTest
     private static InstallationRepository Live(long id, string fullName)
         => new(id, fullName.Split('/')[1], fullName, fullName.Split('/')[0], false, "master", false);
 
-    private static async Task<Account> SeedAsync(IAsyncDocumentSession session)
+    private static async Task<Account> SeedAsync(ISparkSession session)
     {
         var account = new Account
         {
@@ -114,12 +112,12 @@ public class GitHubStateReconcilerTests : CoverageRavenTest
         return account;
     }
 
-    private async Task<(IDocumentStore Store, IAsyncDocumentSession Session, Account Account)> ArrangeAsync()
+    private async Task<(ISparkStore Store, ISparkSession Session, Account Account)> ArrangeAsync()
     {
-        var store = GetDocumentStore();
-        var session = store.OpenAsyncSession();
+        var store = Store;
+        var session = store.OpenSession();
         var account = await SeedAsync(session);
-        WaitForIndexing(store);
+        await WaitForConsistencyAsync();
         return (store, session, account);
     }
 
@@ -127,7 +125,7 @@ public class GitHubStateReconcilerTests : CoverageRavenTest
     public async Task A_repository_the_installation_no_longer_returns_is_disconnected()
     {
         var (store, session, account) = await ArrangeAsync();
-        using var _ = store;
+        var _ = store;
         using var __ = session;
 
         var github = new FakeInstallationRepositories { Repositories = { Live(KeptRepoId, "acme/kept") } };
@@ -146,7 +144,7 @@ public class GitHubStateReconcilerTests : CoverageRavenTest
     public async Task A_transient_GitHub_failure_changes_nothing()
     {
         var (store, session, account) = await ArrangeAsync();
-        using var _ = store;
+        var _ = store;
         using var __ = session;
 
         // The dangerous case. "GitHub did not answer" must never be read as "the installation holds
@@ -166,7 +164,7 @@ public class GitHubStateReconcilerTests : CoverageRavenTest
     public async Task A_server_error_is_transient_too()
     {
         var (store, session, account) = await ArrangeAsync();
-        using var _ = store;
+        var _ = store;
         using var __ = session;
 
         // A 5xx is an Octokit ApiException, the same base type as the 404 that DOES mean absence —
@@ -185,7 +183,7 @@ public class GitHubStateReconcilerTests : CoverageRavenTest
     public async Task A_missing_installation_disconnects_the_whole_account()
     {
         var (store, session, account) = await ArrangeAsync();
-        using var _ = store;
+        var _ = store;
         using var __ = session;
 
         var github = new FakeInstallationRepositories { Throws = new NotFoundException("gone", System.Net.HttpStatusCode.NotFound) };
@@ -207,7 +205,7 @@ public class GitHubStateReconcilerTests : CoverageRavenTest
     public async Task A_rename_we_were_never_told_about_is_repaired_and_the_old_name_remembered()
     {
         var (store, session, account) = await ArrangeAsync();
-        using var _ = store;
+        var _ = store;
         using var __ = session;
 
         var github = new FakeInstallationRepositories
@@ -227,7 +225,7 @@ public class GitHubStateReconcilerTests : CoverageRavenTest
     public async Task A_disconnected_repository_that_comes_back_is_reconnected()
     {
         var (store, session, account) = await ArrangeAsync();
-        using var _ = store;
+        var _ = store;
         using var __ = session;
 
         var gone = await session.LoadAsync<Repository>(Repository.DocumentId(EForgeProvider.GitHub, GoneRepoId));
@@ -235,7 +233,7 @@ public class GitHubStateReconcilerTests : CoverageRavenTest
         gone.DisconnectedReason = DisconnectedReasons.RemovedFromInstallation;
         gone.DisconnectedAtUtc = DateTime.UtcNow;
         await session.SaveChangesAsync();
-        WaitForIndexing(store);
+        await WaitForConsistencyAsync();
 
         var github = new FakeInstallationRepositories
         {

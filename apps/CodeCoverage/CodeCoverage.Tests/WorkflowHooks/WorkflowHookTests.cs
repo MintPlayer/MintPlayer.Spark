@@ -12,11 +12,11 @@ namespace CodeCoverage.Tests.WorkflowHooks;
 /// and the forge scripted: dispatch and correlation, the wait (webhook, poll, timeout), the outcome check, artifacts,
 /// provenance, generation gating and writer tokens. The merge queue's own suites hold the same rules for its saga.
 /// </summary>
-public class WorkflowHookTests : CoverageRavenTest
+public class WorkflowHookTests : CoverageTest
 {
     private async Task<WorkflowHookHarness> HarnessAsync(Action<ProbeDocument>? configure = null)
     {
-        var harness = new WorkflowHookHarness(GetDocumentStore());
+        var harness = new WorkflowHookHarness(Store);
         await harness.SeedAsync(configure);
         return harness;
     }

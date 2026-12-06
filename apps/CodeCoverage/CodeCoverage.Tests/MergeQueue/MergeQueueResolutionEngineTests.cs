@@ -12,7 +12,7 @@ namespace CodeCoverage.Tests.MergeQueue;
 /// regenerate workflows one after the other, their patches published together, a writer whose resolver changed, and
 /// documents written before O36.
 /// </summary>
-public class MergeQueueResolutionEngineTests : CoverageRavenTest
+public class MergeQueueResolutionEngineTests : CoverageTest
 {
     private const string Security = "apps/A/App_Data/security.json";
     private const string ModelHashes = "apps/A/App_Data/modelHashes.json";
@@ -51,7 +51,7 @@ public class MergeQueueResolutionEngineTests : CoverageRavenTest
 
     private async Task<MergeQueueHarness> HarnessAsync(string? yml = null)
     {
-        var harness = new MergeQueueHarness(GetDocumentStore().AsSparkStore());
+        var harness = new MergeQueueHarness(Store);
         if (yml is not null)
             harness.Forge.Files[$"master/{CodeCoverage.Feedback.CoverageYml.FileName}"] = yml;
         await harness.SeedAsync();

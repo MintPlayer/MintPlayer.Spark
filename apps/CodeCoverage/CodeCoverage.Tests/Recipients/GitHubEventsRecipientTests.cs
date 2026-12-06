@@ -1,3 +1,4 @@
+using MintPlayer.Spark.Abstractions.Storage;
 using CodeCoverage.Entities;
 using CodeCoverage.Forge;
 using CodeCoverage.LookupReferences;
@@ -7,9 +8,7 @@ using Microsoft.Extensions.Logging;
 using MintPlayer.Spark.Webhooks.GitHub.Messages;
 using NSubstitute;
 using Octokit.Webhooks;
-using Raven.Client.Documents.Session;
 using CodeCoverage.Tests;
-using Raven.TestDriver;
 using Xunit;
 
 namespace CodeCoverage.Tests.Recipients;
@@ -25,7 +24,7 @@ namespace CodeCoverage.Tests.Recipients;
 /// deserializes <c>EventJson</c> itself, so this exercises the same path
 /// production does, including Octokit's converters.
 /// </summary>
-public class GitHubEventsRecipientTests : CoverageRavenTest
+public class GitHubEventsRecipientTests : CoverageTest
 {
     private const long RepoId = 555;
     private const string HeadSha = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
@@ -67,7 +66,7 @@ public class GitHubEventsRecipientTests : CoverageRavenTest
         }
     }
 
-    private static GitHubEventsRecipient CreateRecipient(IAsyncDocumentSession session)
+    private GitHubEventsRecipient CreateRecipient(ISparkSession session)
         => CreateRecipient(session, out _);
 
     /// <summary>
@@ -76,7 +75,7 @@ public class GitHubEventsRecipientTests : CoverageRavenTest
     /// real gap: the publish-on-open broadcast shipped with no test proving the
     /// webhook emits it at all.
     /// </summary>
-    private static GitHubEventsRecipient CreateRecipient(IAsyncDocumentSession session, out RecordingMessageBus bus)
+    private GitHubEventsRecipient CreateRecipient(ISparkSession session, out RecordingMessageBus bus)
         => CreateRecipient(session, out bus, out _);
 
     /// <summary>
@@ -88,14 +87,14 @@ public class GitHubEventsRecipientTests : CoverageRavenTest
     /// construct once the recipient started injecting it. Handing it back is what turns it from a
     /// stub into coverage.
     /// </remarks>
-    private static GitHubEventsRecipient CreateRecipient(
-        IAsyncDocumentSession session, out RecordingMessageBus bus, out RecordingInstallationService installer)
+    private GitHubEventsRecipient CreateRecipient(
+        ISparkSession session, out RecordingMessageBus bus, out RecordingInstallationService installer)
     {
         bus = new RecordingMessageBus();
         installer = new RecordingInstallationService();
         var services = new ServiceCollection();
         services.AddLogging(logging => logging.SetMinimumLevel(LogLevel.None));
-        services.AddCoverageSession(session);
+        AddAppSession(services, session);
         services.AddSingleton<MintPlayer.Spark.Messaging.Abstractions.IMessageBus>(bus);
         // Required since branch deletion landed: the recipient [Inject]s it, so without a
         // registration every test in this class fails at construction — which is how the feature
@@ -117,14 +116,14 @@ public class GitHubEventsRecipientTests : CoverageRavenTest
     /// worth protecting is that the two <em>compose</em>. A normaliser that emits a well-formed
     /// event nobody acts on would pass two narrower tests and still be broken.
     /// </remarks>
-    private static async Task<CodeCoverage.Tests.Services.ScriptedDiffService> DeliverForgeEventsAsync(
-        IAsyncDocumentSession session, RecordingMessageBus bus,
+    private async Task<CodeCoverage.Tests.Services.ScriptedDiffService> DeliverForgeEventsAsync(
+        ISparkSession session, RecordingMessageBus bus,
         CodeCoverage.Tests.Services.ScriptedDiffService? forge = null)
     {
         forge ??= new CodeCoverage.Tests.Services.ScriptedDiffService();
         var services = new ServiceCollection();
         services.AddLogging(logging => logging.SetMinimumLevel(LogLevel.None));
-        services.AddCoverageSession(session);
+        AddAppSession(services, session);
         services.AddSingleton<MintPlayer.Spark.Messaging.Abstractions.IMessageBus>(bus);
         // Branch deletion is forge work now, so the neutral recipient resolves an integration for
         // it. The scripted forge is its own resolver, and records what it was asked to delete.
@@ -346,7 +345,7 @@ public class GitHubEventsRecipientTests : CoverageRavenTest
         }
         """;
 
-    private static async Task<Commit?> LoadCommit(IAsyncDocumentSession session, string sha)
+    private static async Task<Commit?> LoadCommit(ISparkSession session, string sha)
         => await session.LoadAsync<Commit>(Commit.DocumentId(EForgeProvider.GitHub, RepoId, sha));
 
     /// <summary>
@@ -360,8 +359,8 @@ public class GitHubEventsRecipientTests : CoverageRavenTest
     [InlineData("reopened")]
     public async Task Opening_or_reopening_a_pull_request_enqueues_the_pending_comment(string action)
     {
-        using var store = GetDocumentStore();
-        using var session = store.OpenAsyncSession();
+        var store = Store;
+        using var session = store.OpenSession();
 
         await CreateRecipient(session, out var bus)
             .HandleAsync(Message("pull_request", PullRequestJson(HeadSha, BaseSha, action)));
@@ -382,8 +381,8 @@ public class GitHubEventsRecipientTests : CoverageRavenTest
     [InlineData("synchronize", false)]
     public async Task Issue683_only_a_reopen_raises_PullRequestReopened_with_its_head_branch(string action, bool raised)
     {
-        using var store = GetDocumentStore();
-        using var session = store.OpenAsyncSession();
+        var store = Store;
+        using var session = store.OpenSession();
 
         await CreateRecipient(session, out var bus)
             .HandleAsync(Message("pull_request", PullRequestJson(HeadSha, BaseSha, action)));
@@ -403,8 +402,8 @@ public class GitHubEventsRecipientTests : CoverageRavenTest
     [Fact]
     public async Task Synchronize_does_not_enqueue_a_pending_comment()
     {
-        using var store = GetDocumentStore();
-        using var session = store.OpenAsyncSession();
+        var store = Store;
+        using var session = store.OpenSession();
 
         await CreateRecipient(session, out var bus)
             .HandleAsync(Message("pull_request", PullRequestJson(HeadSha, BaseSha, "synchronize")));
@@ -426,8 +425,8 @@ public class GitHubEventsRecipientTests : CoverageRavenTest
     [InlineData("converted_to_draft", null, false)]
     public async Task Ready_for_review_and_a_retarget_are_pull_request_updates_and_other_edits_are_not(string action, string? changes, bool raised)
     {
-        using var store = GetDocumentStore();
-        using var session = store.OpenAsyncSession();
+        var store = Store;
+        using var session = store.OpenSession();
 
         await CreateRecipient(session, out var bus)
             .HandleAsync(Message("pull_request", PullRequestJson(HeadSha, BaseSha, action, changes: changes)));
@@ -458,8 +457,8 @@ public class GitHubEventsRecipientTests : CoverageRavenTest
     [Fact]
     public async Task Opening_and_a_text_edit_describe_the_pull_request()
     {
-        using var store = GetDocumentStore();
-        using var session = store.OpenAsyncSession();
+        var store = Store;
+        using var session = store.OpenSession();
         var recipient = CreateRecipient(session, out var bus);
 
         await recipient.HandleAsync(Message("pull_request", PullRequestJson(HeadSha, BaseSha, "edited", changes: """{"title":{"from":"x"}}""")));
@@ -485,8 +484,8 @@ public class GitHubEventsRecipientTests : CoverageRavenTest
     [Fact]
     public async Task A_pull_request_event_records_the_base_sha()
     {
-        using var store = GetDocumentStore();
-        using var session = store.OpenAsyncSession();
+        var store = Store;
+        using var session = store.OpenSession();
 
         await CreateRecipient(session, out var bus).HandleAsync(Message("pull_request", PullRequestJson(HeadSha, BaseSha)));
         await DeliverForgeEventsAsync(session, bus);
@@ -506,8 +505,8 @@ public class GitHubEventsRecipientTests : CoverageRavenTest
     [Fact]
     public async Task A_push_landing_after_a_pull_request_leaves_the_base_intact()
     {
-        using var store = GetDocumentStore();
-        using var session = store.OpenAsyncSession();
+        var store = Store;
+        using var session = store.OpenSession();
         var recipient = CreateRecipient(session, out var bus);
 
         await recipient.HandleAsync(Message("pull_request", PullRequestJson(HeadSha, BaseSha)));
@@ -526,8 +525,8 @@ public class GitHubEventsRecipientTests : CoverageRavenTest
     [Fact]
     public async Task A_push_alone_records_no_parent_sha()
     {
-        using var store = GetDocumentStore();
-        using var session = store.OpenAsyncSession();
+        var store = Store;
+        using var session = store.OpenSession();
 
         await CreateRecipient(session, out var bus).HandleAsync(Message("push", PushJson(after: HeadSha, before: PreviousTip)));
         await DeliverForgeEventsAsync(session, bus);
@@ -547,8 +546,8 @@ public class GitHubEventsRecipientTests : CoverageRavenTest
     public async Task A_synchronize_updates_the_base_when_the_base_branch_moved()
     {
         const string movedBase = "dddddddddddddddddddddddddddddddddddddddd";
-        using var store = GetDocumentStore();
-        using var session = store.OpenAsyncSession();
+        var store = Store;
+        using var session = store.OpenSession();
         var recipient = CreateRecipient(session, out var bus);
 
         await recipient.HandleAsync(Message("pull_request", PullRequestJson(HeadSha, BaseSha)));
@@ -563,8 +562,8 @@ public class GitHubEventsRecipientTests : CoverageRavenTest
     [Fact]
     public async Task A_branch_creation_no_longer_stores_the_all_zero_sha()
     {
-        using var store = GetDocumentStore();
-        using var session = store.OpenAsyncSession();
+        var store = Store;
+        using var session = store.OpenSession();
 
         await CreateRecipient(session, out var bus).HandleAsync(
             Message("push", PushJson(after: HeadSha, before: new string('0', 40))));
@@ -593,7 +592,7 @@ public class GitHubEventsRecipientTests : CoverageRavenTest
     /// at all — which must resolve to "do not delete", not to a crash.
     /// </param>
     private static async Task SeedRepositoryAsync(
-        IAsyncDocumentSession session,
+        ISparkSession session,
         EDeleteBranchPolicy policy,
         bool? accountDefault = null)
     {
@@ -632,8 +631,8 @@ public class GitHubEventsRecipientTests : CoverageRavenTest
     [Fact]
     public async Task A_merged_pull_request_event_carries_the_merge_commit()
     {
-        using var store = GetDocumentStore();
-        using var session = store.OpenAsyncSession();
+        var store = Store;
+        using var session = store.OpenSession();
         await SeedRepositoryAsync(session, EDeleteBranchPolicy.Enabled);
         var recipient = CreateRecipient(session, out var bus);
 
@@ -665,8 +664,8 @@ public class GitHubEventsRecipientTests : CoverageRavenTest
     [Fact]
     public async Task A_tag_a_person_creates_is_raised_and_a_deleted_or_bot_tag_is_not()
     {
-        using var store = GetDocumentStore();
-        using var session = store.OpenAsyncSession();
+        var store = Store;
+        using var session = store.OpenSession();
         await SeedRepositoryAsync(session, EDeleteBranchPolicy.Inherit);
         var recipient = CreateRecipient(session, out var bus);
 
@@ -686,8 +685,8 @@ public class GitHubEventsRecipientTests : CoverageRavenTest
     [Fact]
     public async Task A_merge_carrying_backport_labels_asks_for_those_lines_as_the_merger()
     {
-        using var store = GetDocumentStore();
-        using var session = store.OpenAsyncSession();
+        var store = Store;
+        using var session = store.OpenSession();
         await SeedRepositoryAsync(session, EDeleteBranchPolicy.Inherit);
         var recipient = CreateRecipient(session, out var bus);
 
@@ -702,8 +701,8 @@ public class GitHubEventsRecipientTests : CoverageRavenTest
     [Fact]
     public async Task A_merge_without_backport_labels_or_of_an_unknown_repository_asks_for_nothing()
     {
-        using var store = GetDocumentStore();
-        using var session = store.OpenAsyncSession();
+        var store = Store;
+        using var session = store.OpenSession();
         var unknown = CreateRecipient(session, out var unknownBus);
         await unknown.HandleAsync(Message("pull_request", PullRequestJson(HeadSha, BaseSha, action: "closed", merged: true,
             labels: LabelsJson("backport 8.x"))));
@@ -721,8 +720,8 @@ public class GitHubEventsRecipientTests : CoverageRavenTest
     [Fact]
     public async Task A_merged_pull_request_deletes_its_head_branch_when_the_repository_opted_in()
     {
-        using var store = GetDocumentStore();
-        using var session = store.OpenAsyncSession();
+        var store = Store;
+        using var session = store.OpenSession();
         await SeedRepositoryAsync(session, EDeleteBranchPolicy.Enabled);
         var recipient = CreateRecipient(session, out var bus);
 
@@ -737,8 +736,8 @@ public class GitHubEventsRecipientTests : CoverageRavenTest
     [Fact]
     public async Task A_closed_but_unmerged_pull_request_keeps_its_branch()
     {
-        using var store = GetDocumentStore();
-        using var session = store.OpenAsyncSession();
+        var store = Store;
+        using var session = store.OpenSession();
         await SeedRepositoryAsync(session, EDeleteBranchPolicy.Enabled);
         var recipient = CreateRecipient(session, out var bus);
 
@@ -752,8 +751,8 @@ public class GitHubEventsRecipientTests : CoverageRavenTest
     [Fact]
     public async Task The_opt_in_is_respected()
     {
-        using var store = GetDocumentStore();
-        using var session = store.OpenAsyncSession();
+        var store = Store;
+        using var session = store.OpenSession();
         await SeedRepositoryAsync(session, EDeleteBranchPolicy.Disabled);
         var recipient = CreateRecipient(session, out var bus);
 
@@ -766,8 +765,8 @@ public class GitHubEventsRecipientTests : CoverageRavenTest
     public async Task An_unknown_repository_deletes_nothing()
     {
         // No Repository document at all — the load returns null and the method must return, not throw.
-        using var store = GetDocumentStore();
-        using var session = store.OpenAsyncSession();
+        var store = Store;
+        using var session = store.OpenSession();
         var recipient = CreateRecipient(session, out var bus);
 
         await recipient.HandleAsync(Message("pull_request", MergedPr()));
@@ -779,8 +778,8 @@ public class GitHubEventsRecipientTests : CoverageRavenTest
     public async Task A_head_branch_in_a_fork_is_never_deleted()
     {
         // The opt-in is on the base repository and cannot speak for someone else's fork.
-        using var store = GetDocumentStore();
-        using var session = store.OpenAsyncSession();
+        var store = Store;
+        using var session = store.OpenSession();
         await SeedRepositoryAsync(session, EDeleteBranchPolicy.Enabled);
         var recipient = CreateRecipient(session, out var bus);
 
@@ -830,8 +829,8 @@ public class GitHubEventsRecipientTests : CoverageRavenTest
     [Fact]
     public async Task An_inheriting_repository_follows_its_account()
     {
-        using var store = GetDocumentStore();
-        using var session = store.OpenAsyncSession();
+        var store = Store;
+        using var session = store.OpenSession();
         await SeedRepositoryAsync(session, EDeleteBranchPolicy.Inherit, accountDefault: true);
         var recipient = CreateRecipient(session, out var bus);
 
@@ -846,8 +845,8 @@ public class GitHubEventsRecipientTests : CoverageRavenTest
     [Fact]
     public async Task An_inheriting_repository_does_nothing_when_its_account_is_off()
     {
-        using var store = GetDocumentStore();
-        using var session = store.OpenAsyncSession();
+        var store = Store;
+        using var session = store.OpenSession();
         await SeedRepositoryAsync(session, EDeleteBranchPolicy.Inherit, accountDefault: false);
         var recipient = CreateRecipient(session, out var bus);
 
@@ -864,8 +863,8 @@ public class GitHubEventsRecipientTests : CoverageRavenTest
     [Fact]
     public async Task A_repository_can_opt_out_of_an_account_that_is_on()
     {
-        using var store = GetDocumentStore();
-        using var session = store.OpenAsyncSession();
+        var store = Store;
+        using var session = store.OpenSession();
         await SeedRepositoryAsync(session, EDeleteBranchPolicy.Disabled, accountDefault: true);
         var recipient = CreateRecipient(session, out var bus);
 
@@ -877,8 +876,8 @@ public class GitHubEventsRecipientTests : CoverageRavenTest
     [Fact]
     public async Task A_repository_can_opt_in_while_its_account_is_off()
     {
-        using var store = GetDocumentStore();
-        using var session = store.OpenAsyncSession();
+        var store = Store;
+        using var session = store.OpenSession();
         await SeedRepositoryAsync(session, EDeleteBranchPolicy.Enabled, accountDefault: false);
         var recipient = CreateRecipient(session, out var bus);
 
@@ -897,8 +896,8 @@ public class GitHubEventsRecipientTests : CoverageRavenTest
     [Fact]
     public async Task An_inheriting_repository_with_no_account_deletes_nothing()
     {
-        using var store = GetDocumentStore();
-        using var session = store.OpenAsyncSession();
+        var store = Store;
+        using var session = store.OpenSession();
         await SeedRepositoryAsync(session, EDeleteBranchPolicy.Inherit);
         var recipient = CreateRecipient(session, out var bus);
 
@@ -980,8 +979,8 @@ public class GitHubEventsRecipientTests : CoverageRavenTest
     [Fact]
     public async Task A_default_branch_push_that_changes_a_manifest_queues_one_scan_keyed_on_the_head()
     {
-        using var store = GetDocumentStore();
-        using var session = store.OpenAsyncSession();
+        var store = Store;
+        using var session = store.OpenSession();
         var json = PushWithCommits("master",
             PushCommitJson(1, modified: ["src/app.ts"]),
             PushCommitJson(2, modified: ["libs/widget/package.json"]));
@@ -1000,8 +999,8 @@ public class GitHubEventsRecipientTests : CoverageRavenTest
     [InlineData("modified", "docker/Dockerfile")]
     public async Task Added_removed_and_modified_manifests_all_trigger(string list, string path)
     {
-        using var store = GetDocumentStore();
-        using var session = store.OpenAsyncSession();
+        var store = Store;
+        using var session = store.OpenSession();
         var commit = list switch
         {
             "added" => PushCommitJson(1, added: [path]),
@@ -1017,8 +1016,8 @@ public class GitHubEventsRecipientTests : CoverageRavenTest
     [Fact]
     public async Task A_push_that_changes_no_manifest_queues_no_scan()
     {
-        using var store = GetDocumentStore();
-        using var session = store.OpenAsyncSession();
+        var store = Store;
+        using var session = store.OpenSession();
         var json = PushWithCommits("master",
             PushCommitJson(1, modified: ["src/app.ts"]),
             // Under a skipped directory, so not a manifest of this repository.
@@ -1032,8 +1031,8 @@ public class GitHubEventsRecipientTests : CoverageRavenTest
     [Fact]
     public async Task A_manifest_change_on_another_branch_queues_no_scan()
     {
-        using var store = GetDocumentStore();
-        using var session = store.OpenAsyncSession();
+        var store = Store;
+        using var session = store.OpenSession();
         var json = PushWithCommits("feature", PushCommitJson(1, modified: ["package.json"]));
 
         await CreateRecipient(session, out var bus).HandleAsync(Message("push", json));
@@ -1048,8 +1047,8 @@ public class GitHubEventsRecipientTests : CoverageRavenTest
     [Fact]
     public async Task A_push_whose_commit_list_may_be_truncated_always_scans()
     {
-        using var store = GetDocumentStore();
-        using var session = store.OpenAsyncSession();
+        var store = Store;
+        using var session = store.OpenSession();
         var commits = Enumerable.Range(1, 20).Select(i => PushCommitJson(i, modified: [$"src/file{i}.ts"])).ToArray();
 
         await CreateRecipient(session, out var bus).HandleAsync(Message("push", PushWithCommits("master", commits)));

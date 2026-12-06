@@ -1,3 +1,4 @@
+using MintPlayer.Spark.Abstractions.Storage;
 using MintPlayer.Spark;
 using MintPlayer.Spark.Abstractions;
 using CodeCoverage.Dependencies.Lifecycle;
@@ -6,7 +7,6 @@ using CodeCoverage.Forge;
 using CodeCoverage.LookupReferences;
 using CodeCoverage.Tests.CommitGraph;
 using Microsoft.Extensions.Logging.Abstractions;
-using Raven.Client.Documents;
 using Xunit;
 using RecordingBus = CodeCoverage.Tests.Dependencies.Lifecycle.DependencyOnboardingSurfaceTests.RecordingBus;
 
@@ -16,9 +16,9 @@ namespace CodeCoverage.Tests.Dependencies.Lifecycle;
 /// The scheduled half of the updater (Q8, R16, DependencyUpdatesCronJob): the daily onboarding fallback, the slot's run on
 /// the default branch and on each release line the last run read (#568 D13), and the repositories it leaves alone.
 /// </summary>
-public class DependencyUpdatesCronJobTests : CoverageRavenTest
+public class DependencyUpdatesCronJobTests : CoverageTest
 {
-    private const string AccountId = "Accounts/8101";
+    private const string AccountId = "accounts/8101";
 
     /// <summary>06:59 UTC: inside the 06:00 slot hour whatever a repository's spread minute (0–59).</summary>
     private static readonly DateTimeOffset InSlot = new(2026, 11, 9, 6, 59, 0, TimeSpan.Zero);
@@ -47,12 +47,10 @@ public class DependencyUpdatesCronJobTests : CoverageRavenTest
         return run;
     }
 
-    private async Task<IDocumentStore> StoreAsync(Account account, params (Repository Repository, DependencyUpdateRun? Run)[] repositories)
+    private async Task<ISparkStore> StoreAsync(Account account, params (Repository Repository, DependencyUpdateRun? Run)[] repositories)
     {
-        var store = GetDocumentStore();
-        await new global::CodeCoverage.Indexes.Accounts_Overview().ExecuteAsync(store);
-        await new global::CodeCoverage.Indexes.Repositories_Overview().ExecuteAsync(store);
-        using (var seed = store.OpenAsyncSession())
+        var store = Store;
+        using (var seed = store.OpenSession())
         {
             await seed.StoreAsync(account, AccountId);
             foreach (var (repository, run) in repositories)
@@ -62,7 +60,7 @@ public class DependencyUpdatesCronJobTests : CoverageRavenTest
             }
             await seed.SaveChangesAsync();
         }
-        WaitForIndexing(store);
+        await WaitForConsistencyAsync();
         return store;
     }
 
@@ -73,18 +71,18 @@ public class DependencyUpdatesCronJobTests : CoverageRavenTest
         return account;
     }
 
-    private static async Task<RecordingBus> TickAsync(IDocumentStore store, DateTimeOffset now)
+    private static async Task<RecordingBus> TickAsync(ISparkStore store, DateTimeOffset now)
     {
         var bus = new RecordingBus();
-        using var session = store.OpenAsyncSession();
-        await new DependencyUpdatesCronJob(session.AsSparkSession(), bus, new MutableTime(now), NullLogger<DependencyUpdatesCronJob>.Instance).RunAsync(CancellationToken.None);
+        using var session = store.OpenSession();
+        await new DependencyUpdatesCronJob(session, bus, new MutableTime(now), NullLogger<DependencyUpdatesCronJob>.Instance).RunAsync(CancellationToken.None);
         return bus;
     }
 
     [Fact]
     public async Task A_due_slot_starts_the_scheduled_run_and_one_per_release_line_each_deduplicated_per_slot()
     {
-        using var store = await StoreAsync(Acme(), (Repo(1), Run(1, r => r.FileLines = ["dotnet-10.x"])));
+        var store = await StoreAsync(Acme(), (Repo(1), Run(1, r => r.FileLines = ["dotnet-10.x"])));
 
         var bus = await TickAsync(store, InSlot);
 
@@ -97,7 +95,7 @@ public class DependencyUpdatesCronJobTests : CoverageRavenTest
     [Fact]
     public async Task Outside_the_slot_hour_nothing_starts()
     {
-        using var store = await StoreAsync(Acme(), (Repo(1), Run(1)));
+        var store = await StoreAsync(Acme(), (Repo(1), Run(1)));
 
         var bus = await TickAsync(store, InSlot.AddHours(2));
 
@@ -107,7 +105,7 @@ public class DependencyUpdatesCronJobTests : CoverageRavenTest
     [Fact]
     public async Task A_repository_without_a_run_or_with_a_blocked_onboarding_gets_the_daily_onboarding_fallback()
     {
-        using var store = await StoreAsync(Acme(),
+        var store = await StoreAsync(Acme(),
             (Repo(1), null),
             (Repo(2), Run(2, r => { r.Onboarding = EDependencyOnboarding.Blocked; r.FileDisabled = true; })));
 
@@ -121,7 +119,7 @@ public class DependencyUpdatesCronJobTests : CoverageRavenTest
     [Fact]
     public async Task A_file_that_turns_the_feature_off_skips_the_slot()
     {
-        using var store = await StoreAsync(Acme(), (Repo(1), Run(1, r => r.FileDisabled = true)));
+        var store = await StoreAsync(Acme(), (Repo(1), Run(1, r => r.FileDisabled = true)));
 
         var bus = await TickAsync(store, InSlot);
 
@@ -131,7 +129,7 @@ public class DependencyUpdatesCronJobTests : CoverageRavenTest
     [Fact]
     public async Task Archived_disconnected_branchless_and_switched_off_repositories_are_left_alone()
     {
-        using var store = await StoreAsync(Acme(),
+        var store = await StoreAsync(Acme(),
             (Repo(1, r => r.Archived = true), null),
             (Repo(2, r => r.Connection = RepositoryConnection.Disconnected), null),
             (Repo(3, r => r.DefaultBranch = null), null),
@@ -145,7 +143,7 @@ public class DependencyUpdatesCronJobTests : CoverageRavenTest
     [Fact]
     public async Task A_disconnected_account_is_not_scheduled()
     {
-        using var store = await StoreAsync(Acme(a => a.Connection = RepositoryConnection.Disconnected), (Repo(1), null));
+        var store = await StoreAsync(Acme(a => a.Connection = RepositoryConnection.Disconnected), (Repo(1), null));
 
         var bus = await TickAsync(store, InSlot);
 

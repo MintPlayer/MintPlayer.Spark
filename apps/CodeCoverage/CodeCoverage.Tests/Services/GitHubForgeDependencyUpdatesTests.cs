@@ -1,3 +1,4 @@
+using MintPlayer.Spark.Abstractions.Storage;
 using MintPlayer.Spark;
 using MintPlayer.Spark.Abstractions;
 using System.IO.Compression;
@@ -8,7 +9,6 @@ using CodeCoverage.Entities;
 using CodeCoverage.Forge;
 using CodeCoverage.Services;
 using NSubstitute;
-using Raven.Client.Documents.Session;
 using Xunit;
 
 namespace CodeCoverage.Tests.Services;
@@ -38,9 +38,9 @@ public class GitHubForgeDependencyUpdatesTests
 
     private static GitHubForgeDependencyUpdates Updates(StubGitHub github)
     {
-        var session = Substitute.For<IAsyncDocumentSession>();
+        var session = Substitute.For<ISparkSession>();
         session.LoadAsync<Account>(AccountId, Arg.Any<CancellationToken>()).Returns(new Account { GitHubId = 77, Login = "acme", InstallationId = InstallationId });
-        return new GitHubForgeDependencyUpdates(github, new SingleClientHttpFactory(github.Rest), session.AsSparkSession());
+        return new GitHubForgeDependencyUpdates(github, new SingleClientHttpFactory(github.Rest), session);
     }
 
 

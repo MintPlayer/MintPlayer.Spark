@@ -48,7 +48,7 @@ public partial class CommitAssembler : ICommitAssembler
         var files = new Dictionary<string, FileCoverage>(StringComparer.Ordinal);
         foreach (var build in builds)
         {
-            await foreach (var streamed in session.StreamStartingWithAsync<FileCoverage>($"{build.Id}/files/", cancellationToken))
+            await foreach (var streamed in session.StreamStartingWithAsync<FileCoverage>(FileCoverage.FilesPrefix(build.Id.Value), cancellationToken))
             {
                 var source = streamed.Document;
                 if (files.TryGetValue(source.Path, out var target))
@@ -128,9 +128,8 @@ public partial class CommitAssembler : ICommitAssembler
     /// <summary>Finalized builds of the commit, highest attempt per run, oldest finalize first.</summary>
     private async Task<List<Build>> LoadContributingBuilds(string commitId, CancellationToken cancellationToken)
     {
-        // A typed stream reads the Builds collection only (#756 A3), so the files, flags and tree nested under each build
-        // never travel, as the exclude pattern of RavenDB's paged read used to ensure.
-        var prefix = $"{commitId}/builds/";
+        // The builds' own prefix (#777): the files, flags and tree of each build are in collections of their own.
+        var prefix = Build.PrefixFor(commitId);
         var loaded = new List<Build>();
         await foreach (var streamed in session.StreamStartingWithAsync<Build>(prefix, cancellationToken))
             if (streamed.Document is { } build)

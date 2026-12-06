@@ -1,3 +1,4 @@
+using MintPlayer.Spark.Abstractions.Storage;
 using MintPlayer.Spark;
 using MintPlayer.Spark.Abstractions;
 using System.Net;
@@ -8,7 +9,6 @@ using CodeCoverage.Services;
 using CodeCoverage.Tests.Services;
 using Microsoft.Extensions.Logging.Abstractions;
 using NSubstitute;
-using Raven.Client.Documents.Session;
 using Xunit;
 
 namespace CodeCoverage.Tests.PrSize;
@@ -99,9 +99,9 @@ public class GitHubForgeLabelsTests
 
     private static GitHubForgeLabels Forge(StubGitHub github)
     {
-        var session = Substitute.For<IAsyncDocumentSession>();
+        var session = Substitute.For<ISparkSession>();
         session.LoadAsync<Account>(AccountId, Arg.Any<CancellationToken>()).Returns(new Account { GitHubId = 77, Login = "acme", InstallationId = 4242 });
-        return new GitHubForgeLabels(github, new SingleClientHttpFactory(github.Rest), session.AsSparkSession(), NullLogger<GitHubForgeLabels>.Instance);
+        return new GitHubForgeLabels(github, new SingleClientHttpFactory(github.Rest), session, NullLogger<GitHubForgeLabels>.Instance);
     }
 
     private static string Labels(int from, int count)

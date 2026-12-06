@@ -1,9 +1,8 @@
+using MintPlayer.Spark.Abstractions.Storage;
 using CodeCoverage.Forge;
 using CodeCoverage.Entities;
 using CodeCoverage.Services;
 using MintPlayer.Spark;
-using Raven.Client.Documents;
-using Raven.Client.Documents.Operations;
 using Xunit;
 
 namespace CodeCoverage.Tests.Services;
@@ -18,9 +17,8 @@ namespace CodeCoverage.Tests.Services;
 /// access to. So both directions are asserted, not just the new one.
 /// </para>
 /// </summary>
-public class RepositoryVisibilityTests : CoverageRavenTest
+public class RepositoryVisibilityTests : CoverageTest
 {
-    protected override bool DeployIndexes => true;
 
     private static Repository Repo(long id, string owner, string name, bool isPrivate = false,
         RepositoryConnection connection = RepositoryConnection.Connected,
@@ -108,12 +106,13 @@ public class RepositoryVisibilityTests : CoverageRavenTest
     /// satisfy an equality in RavenDB. Written as <c>== Connected</c>, this filter would have hidden
     /// every existing repository from every anonymous visitor the moment it deployed.
     /// </summary>
-    [Fact]
+    [SkippableFact]
     public async Task A_document_stored_without_the_Connection_field_is_still_listed()
     {
-        using var store = GetDocumentStore();
+        Skip.IfNot(Store.ProviderName == SparkStoreProviders.RavenDb, "A document that lacks a field exists only on RavenDB (#777).");
+        var store = Store;
 
-        using (var session = store.OpenAsyncSession())
+        using (var session = store.OpenSession())
         {
             await session.StoreAsync(Repo(1, "acme", "widgets"), Repository.DocumentId(EForgeProvider.GitHub, 1));
             await session.SaveChangesAsync();
@@ -121,15 +120,15 @@ public class RepositoryVisibilityTests : CoverageRavenTest
 
         // Actually remove the property, rather than setting it to null: "absent" and "null" are
         // different things to RavenDB, and "absent" is what a pre-existing document has.
-        store.Operations.Send(new PatchOperation(
+        store.AsRavenStore().Operations.Send(new Raven.Client.Documents.Operations.PatchOperation(
             Repository.DocumentId(EForgeProvider.GitHub, 1),
             changeVector: null,
-            new PatchRequest { Script = "delete this.Connection;" }));
+            new Raven.Client.Documents.Operations.PatchRequest { Script = "delete this.Connection;" }));
 
-        WaitForIndexing(store);
+        await WaitForConsistencyAsync();
 
         // Through the Spark session, as the app queries (#756): its provider turns the filter's Contains into RavenDB's In.
-        using (var session = store.AsSparkStore().OpenSession())
+        using (var session = store.OpenSession())
         {
             var listed = await session.ToListAsync(session.Query<Repository, CodeCoverage.Indexes.Repositories_Overview_View>()
                 .Where(RepositoryVisibility.ListingFilter([])));

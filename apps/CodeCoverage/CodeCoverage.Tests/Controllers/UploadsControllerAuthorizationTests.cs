@@ -1,3 +1,4 @@
+using MintPlayer.Spark.Abstractions.Storage;
 using CodeCoverage.Forge;
 using System.Security.Claims;
 using CodeCoverage.ApiTokens;
@@ -10,7 +11,6 @@ using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using MintPlayer.Spark.Messaging.Abstractions;
-using Raven.Client.Documents.Session;
 using Xunit;
 
 namespace CodeCoverage.Tests.Controllers;
@@ -24,9 +24,8 @@ namespace CodeCoverage.Tests.Controllers;
 /// both directions — the previous owner's token still matches, the new owner's does not.
 /// </para>
 /// </summary>
-public class UploadsControllerAuthorizationTests : CoverageRavenTest
+public class UploadsControllerAuthorizationTests : CoverageTest
 {
-    protected override bool DeployIndexes => true;
 
     private const long RepoId = 5150;
     private const long OwnerId = 700;
@@ -68,18 +67,18 @@ public class UploadsControllerAuthorizationTests : CoverageRavenTest
                 new Claim(GitHubOidc.Profile.VisibilityClaim, "public"),
             ], GitHubOidc.SchemeName));
 
-    private static UploadsController CreateController(IAsyncDocumentSession session, ClaimsPrincipal user)
+    private UploadsController CreateController(ISparkSession session, ClaimsPrincipal user)
     {
         var services = new ServiceCollection();
         services.AddLogging(l => l.SetMinimumLevel(LogLevel.None));
-        services.AddCoverageSession(session);
+        AddAppSession(services, session);
         services.AddSingleton<IMessageBus>(new NullMessageBus());
         services.AddSingleton<IConfiguration>(new ConfigurationBuilder().Build());
         var scriptedForge = new Services.ScriptedDiffService();
         services.AddSingleton<IForgeIntegration>(scriptedForge);
         services.AddSingleton<IForgeIntegrationResolver>(scriptedForge);
         services.AddScoped<IBaseResolver, BaseResolver>();
-        services.AddScoped<IRepositoryResolver>(sp => new TestRepositoryResolver(sp.GetService<IAsyncDocumentSession>()));
+        services.AddScoped<IRepositoryResolver>(sp => new TestRepositoryResolver(sp.GetService<ISparkSession>()));
         services.AddScoped<CodeCoverage.Ingestion.IUploadIngestor, CodeCoverage.Ingestion.UploadIngestor>();
         services.AddScoped<UploadsController>();
 
@@ -89,7 +88,7 @@ public class UploadsControllerAuthorizationTests : CoverageRavenTest
     }
 
     /// <summary>The repository has been transferred: owned by <paramref name="ownerId"/> now.</summary>
-    private static async Task SeedAsync(IAsyncDocumentSession session, long ownerId, string ownerLogin,
+    private static async Task SeedAsync(ISparkSession session, long ownerId, string ownerLogin,
         RepositoryConnection connection = RepositoryConnection.Connected)
     {
         await session.StoreAsync(new Account { GitHubId = ownerId, Login = ownerLogin }, Account.DocumentId(EForgeProvider.GitHub, ownerId));
@@ -127,10 +126,10 @@ public class UploadsControllerAuthorizationTests : CoverageRavenTest
     [Fact]
     public async Task An_account_token_authorizes_on_its_account_document_id()
     {
-        using var store = GetDocumentStore();
-        using var session = store.OpenAsyncSession();
+        var store = Store;
+        using var session = store.OpenSession();
         await SeedAsync(session, OwnerId, "acme");
-        WaitForIndexing(store);
+        await WaitForConsistencyAsync();
 
         var controller = CreateController(session, AccountToken(Account.DocumentId(EForgeProvider.GitHub, OwnerId)));
         (await IsAuthorizedAsync(controller, "acme")).Should().BeTrue();
@@ -143,10 +142,10 @@ public class UploadsControllerAuthorizationTests : CoverageRavenTest
     [Fact]
     public async Task The_same_numbered_account_on_another_forge_does_not_authorize()
     {
-        using var store = GetDocumentStore();
-        using var session = store.OpenAsyncSession();
+        var store = Store;
+        using var session = store.OpenSession();
         await SeedAsync(session, OwnerId, "acme");
-        WaitForIndexing(store);
+        await WaitForConsistencyAsync();
 
         var controller = CreateController(session, AccountToken(Account.DocumentId(EForgeProvider.GitLab, OwnerId)));
         (await IsAuthorizedAsync(controller, "acme")).Should().BeFalse();
@@ -162,10 +161,10 @@ public class UploadsControllerAuthorizationTests : CoverageRavenTest
     [InlineData("700")]
     public async Task A_claim_that_is_not_the_account_document_id_authorizes_nothing(string claim)
     {
-        using var store = GetDocumentStore();
-        using var session = store.OpenAsyncSession();
+        var store = Store;
+        using var session = store.OpenSession();
         await SeedAsync(session, OwnerId, "acme");
-        WaitForIndexing(store);
+        await WaitForConsistencyAsync();
 
         var controller = CreateController(session, AccountToken(claim));
         (await IsAuthorizedAsync(controller, "acme")).Should().BeFalse();
@@ -178,10 +177,10 @@ public class UploadsControllerAuthorizationTests : CoverageRavenTest
     [Fact]
     public async Task An_account_token_without_an_account_authorizes_nothing()
     {
-        using var store = GetDocumentStore();
-        using var session = store.OpenAsyncSession();
+        var store = Store;
+        using var session = store.OpenSession();
         await SeedAsync(session, OwnerId, "acme");
-        WaitForIndexing(store);
+        await WaitForConsistencyAsync();
 
         var controller = CreateController(session, AccountToken(null));
         (await IsAuthorizedAsync(controller, "acme")).Should().BeFalse();
@@ -194,10 +193,10 @@ public class UploadsControllerAuthorizationTests : CoverageRavenTest
     [Fact]
     public async Task A_previous_owners_token_is_refused_after_the_repository_moves()
     {
-        using var store = GetDocumentStore();
-        using var session = store.OpenAsyncSession();
+        var store = Store;
+        using var session = store.OpenSession();
         await SeedAsync(session, OtherOwnerId, "acme");
-        WaitForIndexing(store);
+        await WaitForConsistencyAsync();
 
         var controller = CreateController(session, AccountToken(Account.DocumentId(EForgeProvider.GitHub, OwnerId)));
         (await IsAuthorizedAsync(controller, "acme")).Should().BeFalse();
@@ -209,10 +208,10 @@ public class UploadsControllerAuthorizationTests : CoverageRavenTest
     [Fact]
     public async Task The_new_owners_token_authorizes_after_the_repository_moves()
     {
-        using var store = GetDocumentStore();
-        using var session = store.OpenAsyncSession();
+        var store = Store;
+        using var session = store.OpenSession();
         await SeedAsync(session, OtherOwnerId, "acme");
-        WaitForIndexing(store);
+        await WaitForConsistencyAsync();
 
         var controller = CreateController(session, AccountToken(Account.DocumentId(EForgeProvider.GitHub, OtherOwnerId)));
         (await IsAuthorizedAsync(controller, "acme")).Should().BeTrue();
@@ -241,10 +240,10 @@ public class UploadsControllerAuthorizationTests : CoverageRavenTest
     [Fact]
     public async Task An_OIDC_upload_reconnects_a_disconnected_repository()
     {
-        using var store = GetDocumentStore();
-        using var session = store.OpenAsyncSession();
+        var store = Store;
+        using var session = store.OpenSession();
         await SeedAsync(session, OwnerId, "acme", RepositoryConnection.Disconnected);
-        WaitForIndexing(store);
+        await WaitForConsistencyAsync();
 
         var controller = CreateController(session, OidcToken("acme/widgets", RepoId));
         await UploadAsync(controller, "acme/widgets");
@@ -261,10 +260,10 @@ public class UploadsControllerAuthorizationTests : CoverageRavenTest
     [Fact]
     public async Task An_OIDC_upload_refreshes_a_stale_name_and_remembers_the_old_one()
     {
-        using var store = GetDocumentStore();
-        using var session = store.OpenAsyncSession();
+        var store = Store;
+        using var session = store.OpenSession();
         await SeedAsync(session, OwnerId, "acme", RepositoryConnection.Disconnected);
-        WaitForIndexing(store);
+        await WaitForConsistencyAsync();
 
         var controller = CreateController(session, OidcToken("acme-renamed/widgets", RepoId));
         await UploadAsync(controller, "acme-renamed/widgets");
@@ -283,10 +282,10 @@ public class UploadsControllerAuthorizationTests : CoverageRavenTest
     [Fact]
     public async Task Polling_status_does_not_reconnect_a_disconnected_repository()
     {
-        using var store = GetDocumentStore();
-        using var session = store.OpenAsyncSession();
+        var store = Store;
+        using var session = store.OpenSession();
         await SeedAsync(session, OwnerId, "acme", RepositoryConnection.Disconnected);
-        WaitForIndexing(store);
+        await WaitForConsistencyAsync();
 
         var controller = CreateController(session, OidcToken("acme/widgets", RepoId));
         await controller.Status("acme/widgets", "0123456789abcdef0123456789abcdef01234567", runId: 7);

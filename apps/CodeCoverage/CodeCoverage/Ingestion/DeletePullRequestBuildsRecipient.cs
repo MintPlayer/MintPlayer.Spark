@@ -9,9 +9,9 @@ using MintPlayer.Spark.Messaging.Abstractions;
 namespace CodeCoverage.Ingestion;
 
 /// <summary>
-/// Deletes a merged PR's build data: every document under
-/// <c>{commitId}/builds</c> — Builds (their report attachments die with them),
-/// FileCoverage, per-flag documents, tree summaries. The Commit itself
+/// Deletes a merged PR's build data: each commit's builds (their report attachments die with them),
+/// FileCoverage, per-flag documents, tree summaries and assembly, each in its own collection under the
+/// commit's id (#777). The Commit itself
 /// survives with its display summary; <see cref="Commit.LatestBuildId"/> is
 /// cleared so nothing dangles, and the base resolver's tree-liveness check
 /// makes any lingering reference degrade to a walk, not a wrong answer.
@@ -52,22 +52,29 @@ public partial class DeletePullRequestBuildsRecipient : IRecipient<DeletePullReq
                 && string.Equals(commit.Branch, repository.DefaultBranch, StringComparison.Ordinal))
                 continue;
 
-            foreach (var prefix in new[] { $"{commit.Id}/builds", $"{commit.Id}/assembly" })
-            {
-                // Every collection under the prefix (builds, their files, flags and tree, the assembly), each deleted as
-                // its own type (#756 A3).
-                await foreach (var streamed in session.StreamStartingWithAsync<object>(prefix, cancellationToken))
-                {
-                    if (streamed.Id is not { } id) continue;
-                    session.Delete(streamed.Document.GetType(), id);
-                    deleted++;
-                }
-            }
+            // The builds, their files, flags and trees, and the assembly: each collection under its own prefix (#777).
+            var commitId = commit.Id.Value;
+            deleted += await DeleteStartingWithAsync<Build>(Build.PrefixFor(commitId), cancellationToken);
+            deleted += await DeleteStartingWithAsync<FileCoverage>($"{FileCoverage.Prefix}{commitId}/", cancellationToken);
+            deleted += await DeleteStartingWithAsync<BuildTreeSummary>($"{BuildTreeSummary.Prefix}{commitId}/", cancellationToken);
+            deleted += await DeleteStartingWithAsync<CommitAssembly>(CommitAssembly.DocumentId(commitId), cancellationToken);
             commit.LatestBuildId = null;
         }
 
         await session.SaveChangesAsync(cancellationToken);
         logger.LogInformation("PR #{Number} on {Repo} merged: deleted {Deleted} build document(s) across {Commits} commit(s)",
             message.PullRequestNumber, repositoryId, deleted, commits.Count);
+    }
+
+    /// <summary>Marks every <typeparamref name="T"/> whose id starts with <paramref name="prefix"/> deleted, and returns how many.</summary>
+    private async Task<int> DeleteStartingWithAsync<T>(string prefix, CancellationToken cancellationToken) where T : class
+    {
+        var ids = new List<string>();
+        await foreach (var streamed in session.StreamStartingWithAsync<T>(prefix, cancellationToken))
+            if (streamed.Id is { } id)
+                ids.Add(id);
+        foreach (var id in ids)
+            session.Delete(typeof(T), id);
+        return ids.Count;
     }
 }

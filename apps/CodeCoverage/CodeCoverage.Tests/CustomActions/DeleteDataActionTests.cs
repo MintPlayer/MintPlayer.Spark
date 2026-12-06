@@ -1,3 +1,4 @@
+using MintPlayer.Spark.Abstractions.Storage;
 using CodeCoverage.Forge;
 using CodeCoverage.Entities;
 using Microsoft.Extensions.DependencyInjection;
@@ -5,7 +6,6 @@ using Microsoft.Extensions.Logging;
 using CodeCoverage.Feedback;
 using CodeCoverage.Ingestion;
 using MintPlayer.Spark.Messaging.Abstractions;
-using Raven.Client.Documents.Session;
 using Xunit;
 
 namespace CodeCoverage.Tests.CustomActions;
@@ -20,7 +20,7 @@ namespace CodeCoverage.Tests.CustomActions;
 /// property that would have collapsed the ambiguity: <b>every exit says which exit it was.</b>
 /// </para>
 /// </summary>
-public class DeleteDataActionTests : CoverageRavenTest
+public class DeleteDataActionTests : CoverageTest
 {
     private const long RepoId = 5150;
 
@@ -70,7 +70,7 @@ public class DeleteDataActionTests : CoverageRavenTest
             => (Attribute.GetCustomAttribute(messageType, typeof(MessageQueueAttribute)) as MessageQueueAttribute)?.QueueName;
     }
 
-    private static async Task SeedAsync(IAsyncDocumentSession session, RepositoryConnection connection)
+    private static async Task SeedAsync(ISparkSession session, RepositoryConnection connection)
     {
         await session.StoreAsync(new Repository
         {
@@ -125,10 +125,10 @@ public class DeleteDataActionTests : CoverageRavenTest
     [Fact]
     public async Task A_document_with_no_Connection_field_reads_as_Connected_and_is_not_deletable()
     {
-        using var store = GetDocumentStore();
+        var store = Store;
 
         // Store the shape a pre-#366 document has: no Connection property written at all.
-        using (var raw = store.OpenAsyncSession())
+        using (var raw = store.OpenSession())
         {
             await raw.StoreAsync(new Repository
             {
@@ -140,7 +140,7 @@ public class DeleteDataActionTests : CoverageRavenTest
             await raw.SaveChangesAsync();
         }
 
-        using var session = store.OpenAsyncSession();
+        using var session = store.OpenSession();
         var repository = await session.LoadAsync<Repository>(Repository.DocumentId(EForgeProvider.GitHub, RepoId));
 
         repository.Should().NotBeNull();
@@ -171,8 +171,8 @@ public class DeleteDataActionTests : CoverageRavenTest
     [InlineData(RepositoryConnection.Disconnected, false)]
     public async Task DeleteData_is_withheld_on_a_connected_repository(RepositoryConnection connection, bool expectWithheld)
     {
-        using var store = GetDocumentStore();
-        using (var seed = store.OpenAsyncSession())
+        var store = Store;
+        using (var seed = store.OpenSession())
         {
             await seed.StoreAsync(new Repository
             {
@@ -185,7 +185,7 @@ public class DeleteDataActionTests : CoverageRavenTest
             await seed.SaveChangesAsync();
         }
 
-        using var session = store.OpenAsyncSession();
+        using var session = store.OpenSession();
         var obj = new MintPlayer.Spark.Abstractions.PersistentObject
         {
             Id = Repository.DocumentId(EForgeProvider.GitHub, RepoId),
@@ -232,15 +232,15 @@ public class DeleteDataActionTests : CoverageRavenTest
     [Fact]
     public async Task A_repository_that_reconnected_after_queueing_is_not_deleted()
     {
-        using var store = GetDocumentStore();
-        using (var seed = store.OpenAsyncSession())
+        var store = Store;
+        using (var seed = store.OpenSession())
             await SeedAsync(seed, RepositoryConnection.Connected);
 
-        using (var session = store.OpenAsyncSession())
+        using (var session = store.OpenSession())
         {
             var services = new Microsoft.Extensions.DependencyInjection.ServiceCollection();
             services.AddLogging(l => l.SetMinimumLevel(Microsoft.Extensions.Logging.LogLevel.None));
-            services.AddCoverageSession(session);
+            AddAppSession(services, session);
             services.AddSingleton<IMessageBus>(new RecordingBus());
             services.AddScoped<DeleteRepositoryDataRecipient>();
 
@@ -253,7 +253,7 @@ public class DeleteDataActionTests : CoverageRavenTest
             });
         }
 
-        using var verify = store.OpenAsyncSession();
+        using var verify = store.OpenSession();
         (await verify.LoadAsync<Repository>(Repository.DocumentId(EForgeProvider.GitHub, RepoId))).Should().NotBeNull();
     }
 }

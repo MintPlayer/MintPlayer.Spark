@@ -18,7 +18,7 @@ namespace CodeCoverage.Tests.CustomActions;
 /// "Enable dependency updates" (dependency-updates PRD R22, R25, R26): every selected row re-checked, the allowed ones saved
 /// through Spark (so the switch's after-commit hook onboards them, R23), the others reported, never skipped silently.
 /// </summary>
-public class EnableDependencyUpdatesActionTests : CoverageRavenTest
+public class EnableDependencyUpdatesActionTests : CoverageTest
 {
     private static readonly string Foreign = Repository.DocumentId(EForgeProvider.GitHub, 920001);
 
@@ -51,7 +51,7 @@ public class EnableDependencyUpdatesActionTests : CoverageRavenTest
     [InlineData("without", "No")]
     public async Task The_allowed_rows_are_saved_through_spark_and_the_others_reported(string answer, string mergeQueue)
     {
-        var h = new DependencyHarness(GetDocumentStore());
+        var h = new DependencyHarness(Store);
         await h.SeedAsync(enabled: false);
         await h.StoreAsync(new Repository { GitHubId = 920001, Name = "tool", FullName = "other-org/tool", OwnerLogin = "other-org" }, Foreign);
 
@@ -66,8 +66,8 @@ public class EnableDependencyUpdatesActionTests : CoverageRavenTest
         manager.GetTranslatedMessage("dependencyOnboarding.withoutMergeQueue", Arg.Any<object[]>()).Returns("without");
         manager.Retry.Result.Returns(new RetryResult { Option = answer });
 
-        using var session = h.Store.OpenAsyncSession();
-        var action = new EnableDependencyUpdatesAction(onboarding, database, session.AsSparkSession(), manager, NullLogger<EnableDependencyUpdatesAction>.Instance);
+        using var session = h.Store.OpenSession();
+        var action = new EnableDependencyUpdatesAction(onboarding, database, session, manager, NullLogger<EnableDependencyUpdatesAction>.Instance);
         var args = new CustomActionArgs
         {
             SelectedItems = [new QueryResultItem { Id = RepositoryId, Values = [] }, new QueryResultItem { Id = Foreign, Values = [] }],
@@ -99,14 +99,14 @@ public class EnableDependencyUpdatesActionTests : CoverageRavenTest
     [Fact]
     public async Task Nothing_is_saved_when_the_prompt_is_cancelled()
     {
-        var h = new DependencyHarness(GetDocumentStore());
+        var h = new DependencyHarness(Store);
         await h.SeedAsync(enabled: false);
         var database = Substitute.For<IDatabaseAccess>();
         var manager = Substitute.For<IManager>();
         manager.Retry.Result.Returns(new RetryResult { Option = RetryResult.CancelOption });
 
-        using var session = h.Store.OpenAsyncSession();
-        await new EnableDependencyUpdatesAction(new ScriptedOnboarding(), database, session.AsSparkSession(), manager, NullLogger<EnableDependencyUpdatesAction>.Instance)
+        using var session = h.Store.OpenSession();
+        await new EnableDependencyUpdatesAction(new ScriptedOnboarding(), database, session, manager, NullLogger<EnableDependencyUpdatesAction>.Instance)
             .ExecuteAsync(new CustomActionArgs { SelectedItems = [new QueryResultItem { Id = RepositoryId, Values = [] }] });
 
         await database.DidNotReceiveWithAnyArgs().SavePersistentObjectAsync(default!);

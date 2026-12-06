@@ -1,3 +1,4 @@
+using MintPlayer.Spark.Abstractions.Storage;
 using MintPlayer.Spark;
 using MintPlayer.Spark.Files;
 using CodeCoverage.Entities;
@@ -8,7 +9,6 @@ using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging.Abstractions;
 using NSubstitute;
 using NSubstitute.ExceptionExtensions;
-using Raven.Client.Documents;
 using Xunit;
 
 namespace CodeCoverage.Tests.Feedback;
@@ -22,7 +22,7 @@ namespace CodeCoverage.Tests.Feedback;
 /// permission the forge will not grant is terminal (retrying it forever was the failure mode), a
 /// transient error backs off exponentially, and the fifth failure gives up.
 /// </remarks>
-public class PublishFeedbackRecipientFailureTests : CoverageRavenTest
+public class PublishFeedbackRecipientFailureTests : CoverageTest
 {
     private const long RepoId = 7400;
     private const string Sha = "feedfacefeedfacefeedfacefeedfacefeedface";
@@ -31,9 +31,9 @@ public class PublishFeedbackRecipientFailureTests : CoverageRavenTest
 
     private static string BuildId => Build.DocumentId(EForgeProvider.GitHub, RepoId, Sha, 1, 1);
 
-    private static async Task SeedAsync(IDocumentStore store, bool withCommit = true, int attempts = 0, int? pullRequest = null)
+    private static async Task SeedAsync(ISparkStore store, bool withCommit = true, int attempts = 0, int? pullRequest = null)
     {
-        using var seed = store.OpenAsyncSession();
+        using var seed = store.OpenSession();
         await seed.StoreAsync(new Repository
         {
             GitHubId = RepoId, Name = "widget", FullName = "acme/widget", OwnerLogin = "acme", DefaultBranch = "main",
@@ -62,28 +62,28 @@ public class PublishFeedbackRecipientFailureTests : CoverageRavenTest
         return forge;
     }
 
-    private static async Task<BuildFeedback?> PublishAsync(IDocumentStore store, IForgeIntegration forge)
+    private async Task<BuildFeedback?> PublishAsync(ISparkStore store, IForgeIntegration forge)
     {
         var baseResolver = Substitute.For<IBaseResolver>();
         baseResolver.ResolveAsync(Arg.Any<Repository>(), Arg.Any<Commit>(), Arg.Any<string?>(), Arg.Any<CancellationToken>())
             .Returns(Task.FromResult(new ResolvedBase(null, null, ResolvedBase.None, null, null)));
 
-        using (var session = store.OpenAsyncSession())
+        using (var session = store.OpenSession())
         {
             var recipient = new PublishFeedbackRecipient(
-                session.AsSparkSession(), store.RunData(), baseResolver, new SingleForgeResolver(forge),
+                session, RunData, baseResolver, new SingleForgeResolver(forge),
                 new ConfigurationBuilder().Build(), NullLogger<PublishFeedbackRecipient>.Instance);
             await recipient.HandleAsync(new PublishFeedbackMessage { BuildId = BuildId });
         }
 
-        using var check = store.OpenAsyncSession();
+        using var check = store.OpenSession();
         return (await check.LoadAsync<Build>(BuildId)).Feedback;
     }
 
     [Fact]
     public async Task A_build_whose_commit_is_gone_publishes_nothing()
     {
-        using var store = GetDocumentStore();
+        var store = Store;
         await SeedAsync(store, withCommit: false);
         var forge = Forge();
 
@@ -94,7 +94,7 @@ public class PublishFeedbackRecipientFailureTests : CoverageRavenTest
     [Fact]
     public async Task A_permission_the_forge_will_not_grant_is_terminal_not_retried()
     {
-        using var store = GetDocumentStore();
+        var store = Store;
         await SeedAsync(store);
         var forge = Forge();
         forge.PublishStatusAsync(default!, default!, default!, default!, default, default).ReturnsForAnyArgs<Task<long>>(
@@ -111,7 +111,7 @@ public class PublishFeedbackRecipientFailureTests : CoverageRavenTest
     [Fact]
     public async Task A_transient_failure_backs_off_and_is_retried()
     {
-        using var store = GetDocumentStore();
+        var store = Store;
         await SeedAsync(store, attempts: 1);
         var forge = Forge();
         forge.PublishStatusAsync(default!, default!, default!, default!, default, default).ReturnsForAnyArgs<Task<long>>(
@@ -131,7 +131,7 @@ public class PublishFeedbackRecipientFailureTests : CoverageRavenTest
     [Fact]
     public async Task The_fifth_failure_gives_up()
     {
-        using var store = GetDocumentStore();
+        var store = Store;
         await SeedAsync(store, attempts: 4);
         var forge = Forge();
         forge.PublishStatusAsync(default!, default!, default!, default!, default, default).ReturnsForAnyArgs<Task<long>>(
@@ -148,7 +148,7 @@ public class PublishFeedbackRecipientFailureTests : CoverageRavenTest
     [Fact]
     public async Task A_posted_pull_request_build_also_publishes_its_comment()
     {
-        using var store = GetDocumentStore();
+        var store = Store;
         await SeedAsync(store, pullRequest: 17);
         var forge = Forge();
         forge.PublishStatusAsync(default!, default!, default!, default!, default, default).ReturnsForAnyArgs(Task.FromResult(99L));

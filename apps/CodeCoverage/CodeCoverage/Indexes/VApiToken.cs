@@ -43,7 +43,7 @@ public partial class VApiToken
     public string? Description { get; set; }
 
     [Reference(typeof(MintPlayer.Spark.Authorization.Identity.SparkUser))]
-    public string CreatedByUserId { get; set; } = string.Empty;
+    public string? CreatedByUserId { get; set; }
 
     public DateTime CreatedAtUtc { get; set; }
 

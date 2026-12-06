@@ -1,3 +1,4 @@
+using MintPlayer.Spark.Abstractions.Storage;
 using CodeCoverage.CommitGraph;
 using CodeCoverage.Entities;
 using CodeCoverage.Forge;
@@ -12,23 +13,23 @@ namespace CodeCoverage.Tests.CommitGraph;
 /// by budget pressure least-recently-viewed first, capped per installation, and an evicted repository
 /// comes back through the same path as a first view.
 /// </summary>
-public class CommitGraphMirrorTests : CoverageRavenTest
+public class CommitGraphMirrorTests : CoverageTest
 {
     private static readonly DateTime Now = new(2026, 10, 11, 12, 0, 0, DateTimeKind.Utc);
 
-    private static string RepoId(long id) => Repository.DocumentId(EForgeProvider.GitHub, id);
+    private static string RepoId(long id) => Repository.DocumentId(EForgeProvider.GitHub, id).ToLowerInvariant();
 
-    private static async Task<RepositoryGraphState?> StateAsync(Raven.Client.Documents.IDocumentStore store, long id)
+    private static async Task<RepositoryGraphState?> StateAsync(ISparkStore store, long id)
     {
-        using var session = store.OpenAsyncSession();
+        using var session = store.OpenSession();
         return await session.LoadAsync<RepositoryGraphState>(RepositoryGraphState.ForRepository(RepoId(id)));
     }
 
     [Fact]
     public async Task A_mirror_not_viewed_for_the_eviction_age_is_deleted_and_a_recent_one_is_kept()
     {
-        using var store = GetDocumentStore();
-        var kit = new CommitGraphKit(store);
+        var store = Store;
+        var kit = new CommitGraphKit(Services);
         await CommitGraphKit.SeedRepositoryAsync(store, 1);
         await CommitGraphKit.SeedRepositoryAsync(store, 2);
         await CommitGraphKit.SeedMirrorAsync(store, kit.Sidecar, 1, 100, Now.AddDays(-61));
@@ -40,15 +41,15 @@ public class CommitGraphMirrorTests : CoverageRavenTest
         kit.Sidecar.Deletes.Should().Equal("github/1");
         (await StateAsync(store, 1)).Should().BeNull();
         (await StateAsync(store, 2)).Should().NotBeNull();
-        using var session = store.OpenAsyncSession();
+        using var session = store.OpenSession();
         (await session.LoadAsync<CommitGraphMetrics>(CommitGraphMetrics.DocumentId))!.Evictions.Should().Be(1);
     }
 
     [Fact]
     public async Task Under_budget_pressure_the_least_recently_viewed_mirrors_go_first_and_the_new_clone_stays()
     {
-        using var store = GetDocumentStore();
-        var kit = new CommitGraphKit(store);
+        var store = Store;
+        var kit = new CommitGraphKit(Services);
         kit.Options.BudgetBytes = 100;
         kit.Options.InstallationShare = 1;
         foreach (var id in new long[] { 1, 2, 3, 4 }) await CommitGraphKit.SeedRepositoryAsync(store, id);
@@ -68,15 +69,15 @@ public class CommitGraphMirrorTests : CoverageRavenTest
         kit.Sidecar.Fetches.Should().Equal("github/4");
         (await StateAsync(store, 2)).Should().NotBeNull();
         (await StateAsync(store, 4))!.HasMirror.Should().BeTrue();
-        using var session = store.OpenAsyncSession();
+        using var session = store.OpenSession();
         (await session.LoadAsync<CommitGraphMetrics>(CommitGraphMetrics.DocumentId))!.Evictions.Should().Be(2);
     }
 
     [Fact]
     public async Task A_capped_installation_is_refused_while_another_installation_still_clones()
     {
-        using var store = GetDocumentStore();
-        var kit = new CommitGraphKit(store);
+        var store = Store;
+        var kit = new CommitGraphKit(Services);
         kit.Options.BudgetBytes = 1000;
         kit.Options.InstallationShare = 0.25; // 250 bytes per installation
         foreach (var id in new long[] { 1, 2, 10, 20 }) await CommitGraphKit.SeedRepositoryAsync(store, id);
@@ -107,8 +108,8 @@ public class CommitGraphMirrorTests : CoverageRavenTest
     [Fact]
     public async Task An_evicted_repository_is_cloned_again_on_its_next_view()
     {
-        using var store = GetDocumentStore();
-        var kit = new CommitGraphKit(store);
+        var store = Store;
+        var kit = new CommitGraphKit(Services);
         await CommitGraphKit.SeedRepositoryAsync(store, 1);
         await CommitGraphKit.SeedMirrorAsync(store, kit.Sidecar, 1, 100, Now.AddDays(-90));
         kit.Sidecar.Pages["github/1"] = FakeSidecar.Page(("1111111111111111111111111111111111111111", null));
@@ -130,8 +131,8 @@ public class CommitGraphMirrorTests : CoverageRavenTest
     [Fact]
     public async Task Only_a_read_creates_a_mirror_a_refresh_of_a_repository_without_one_does_nothing()
     {
-        using var store = GetDocumentStore();
-        var kit = new CommitGraphKit(store);
+        var store = Store;
+        var kit = new CommitGraphKit(Services);
         await CommitGraphKit.SeedRepositoryAsync(store, 1);
 
         await kit.Get<ICommitGraphMirrors>().FetchAsync(RepoId(1), allowClone: false);
@@ -145,12 +146,12 @@ public class CommitGraphMirrorTests : CoverageRavenTest
     [Fact]
     public async Task The_hourly_safety_net_refreshes_only_existing_mirrors_with_an_old_fetch()
     {
-        using var store = GetDocumentStore();
-        var kit = new CommitGraphKit(store);
+        var store = Store;
+        var kit = new CommitGraphKit(Services);
         foreach (var id in new long[] { 1, 2, 3 }) await CommitGraphKit.SeedRepositoryAsync(store, id);
         await CommitGraphKit.SeedMirrorAsync(store, kit.Sidecar, 1, 10, Now, fetchedAtUtc: Now.AddHours(-3));
         await CommitGraphKit.SeedMirrorAsync(store, kit.Sidecar, 2, 10, Now, fetchedAtUtc: Now.AddMinutes(-5));
-        using (var session = store.OpenAsyncSession())
+        using (var session = store.OpenSession())
         {
             // Viewed, but its clone was refused: no mirror to refresh.
             await session.StoreAsync(new RepositoryGraphState { Repository = RepoId(3), Outcome = "refused", LastFetchAtUtc = Now.AddDays(-1) },
@@ -170,8 +171,8 @@ public class CommitGraphMirrorTests : CoverageRavenTest
     [InlineData("too-many-refs")]
     public async Task A_mirror_that_outgrew_its_quota_on_a_fetch_is_recorded_as_gone_and_not_recloned_hourly(string reason)
     {
-        using var store = GetDocumentStore();
-        var kit = new CommitGraphKit(store);
+        var store = Store;
+        var kit = new CommitGraphKit(Services);
         await CommitGraphKit.SeedRepositoryAsync(store, 1);
         await CommitGraphKit.SeedMirrorAsync(store, kit.Sidecar, 1, 100, Now, fetchedAtUtc: Now.AddHours(-3));
         // The sidecar's contract: a fetch that pushes an existing mirror over a quota removes it and answers refused.
@@ -198,8 +199,8 @@ public class CommitGraphMirrorTests : CoverageRavenTest
     [Fact]
     public async Task A_fetch_refused_at_the_disk_floor_keeps_the_existing_mirror()
     {
-        using var store = GetDocumentStore();
-        var kit = new CommitGraphKit(store);
+        var store = Store;
+        var kit = new CommitGraphKit(Services);
         await CommitGraphKit.SeedRepositoryAsync(store, 1);
         await CommitGraphKit.SeedMirrorAsync(store, kit.Sidecar, 1, 100, Now, fetchedAtUtc: Now.AddHours(-3));
         kit.Sidecar.OnFetch = _ => new SidecarFetchResult("refused", "disk-floor", 0, null, 0, 1, 5);
@@ -216,8 +217,8 @@ public class CommitGraphMirrorTests : CoverageRavenTest
     [InlineData("hourly")]
     public async Task A_refresh_of_a_mirror_the_sidecar_lost_marks_the_state_mirror_less_and_only_a_later_view_clones_it(string trigger)
     {
-        using var store = GetDocumentStore();
-        var kit = new CommitGraphKit(store);
+        var store = Store;
+        var kit = new CommitGraphKit(Services);
         await CommitGraphKit.SeedRepositoryAsync(store, 1);
         await CommitGraphKit.SeedMirrorAsync(store, kit.Sidecar, 1, 100, Now, fetchedAtUtc: Now.AddHours(-3));
         kit.Sidecar.Pages["github/1"] = FakeSidecar.Page(("1111111111111111111111111111111111111111", null));
@@ -237,7 +238,7 @@ public class CommitGraphMirrorTests : CoverageRavenTest
         state.SizeBytes.Should().Be(0);
         state.Reason.Should().Be("missing");
         kit.Bus.Of<FetchCommitGraphMessage>().Should().BeEmpty("nothing queues a clone but a view");
-        using (var session = store.OpenAsyncSession())
+        using (var session = store.OpenSession())
             (await session.LoadAsync<CommitGraphMetrics>(CommitGraphMetrics.DocumentId)).Should().BeNull("a missing mirror is not a refusal");
 
         // Nor does the next hourly net: there is no mirror to refresh.
@@ -259,8 +260,8 @@ public class CommitGraphMirrorTests : CoverageRavenTest
     [Fact]
     public async Task A_fetch_hands_the_credential_to_the_sidecar_and_stores_none_of_it()
     {
-        using var store = GetDocumentStore();
-        var kit = new CommitGraphKit(store);
+        var store = Store;
+        var kit = new CommitGraphKit(Services);
         await CommitGraphKit.SeedRepositoryAsync(store, 1, isPrivate: true);
         const string token = "ghs_fixture_token_value";
         kit.Forge.GitAccess[RepoId(1)] = new ForgeGitAccess("https://forge.example.invalid/acme/repo1.git", "x-access-token", token, "github:7");
@@ -269,7 +270,7 @@ public class CommitGraphMirrorTests : CoverageRavenTest
         await kit.DrainAsync();
 
         kit.FetchBodiesContain(token).Should().BeTrue("the sidecar needs the token for this one fetch");
-        using var session = store.OpenAsyncSession();
+        using var session = store.OpenSession();
         var state = await session.LoadAsync<RepositoryGraphState>(RepositoryGraphState.ForRepository(RepoId(1)));
         state!.InstallationId.Should().Be("github:7");
         var raw = System.Text.Json.JsonSerializer.Serialize(state);
@@ -278,9 +279,9 @@ public class CommitGraphMirrorTests : CoverageRavenTest
     }
 
     /// <summary>A state a view created, whose clone has not run yet.</summary>
-    private static async Task SeedPendingAsync(Raven.Client.Documents.IDocumentStore store, long id, bool syncing = true)
+    private static async Task SeedPendingAsync(ISparkStore store, long id, bool syncing = true)
     {
-        using var session = store.OpenAsyncSession();
+        using var session = store.OpenSession();
         await session.StoreAsync(new RepositoryGraphState { Repository = RepoId(id), Syncing = syncing, SyncingSinceUtc = syncing ? Now : null },
             RepositoryGraphState.ForRepository(RepoId(id)));
         await session.SaveChangesAsync();
@@ -291,8 +292,8 @@ public class CommitGraphMirrorTests : CoverageRavenTest
     [InlineData(false)]
     public async Task A_refresh_of_a_state_without_a_mirror_only_clears_its_syncing_flag(bool syncing)
     {
-        using var store = GetDocumentStore();
-        var kit = new CommitGraphKit(store);
+        var store = Store;
+        var kit = new CommitGraphKit(Services);
         await CommitGraphKit.SeedRepositoryAsync(store, 1);
         await SeedPendingAsync(store, 1, syncing);
 
@@ -308,13 +309,13 @@ public class CommitGraphMirrorTests : CoverageRavenTest
     [InlineData(false)]
     public async Task A_repository_disconnected_or_deleted_while_queued_loses_its_mirror(bool deleted)
     {
-        using var store = GetDocumentStore();
-        var kit = new CommitGraphKit(store);
+        var store = Store;
+        var kit = new CommitGraphKit(Services);
         await CommitGraphKit.SeedMirrorAsync(store, kit.Sidecar, 1, 100, Now);
         if (!deleted)
         {
             await CommitGraphKit.SeedRepositoryAsync(store, 1);
-            using var session = store.OpenAsyncSession();
+            using var session = store.OpenSession();
             (await session.LoadAsync<Repository>(RepoId(1)))!.Connection = RepositoryConnection.Disconnected;
             await session.SaveChangesAsync();
         }
@@ -329,8 +330,8 @@ public class CommitGraphMirrorTests : CoverageRavenTest
     [Fact]
     public async Task A_forge_without_git_mirrors_is_recorded_as_unsupported()
     {
-        using var store = GetDocumentStore();
-        var kit = new CommitGraphKit(store);
+        var store = Store;
+        var kit = new CommitGraphKit(Services);
         kit.Forge.Capabilities = [EForgeCapability.Statuses];
         await CommitGraphKit.SeedRepositoryAsync(store, 1);
         await SeedPendingAsync(store, 1);
@@ -345,8 +346,8 @@ public class CommitGraphMirrorTests : CoverageRavenTest
     [Fact]
     public async Task A_credential_the_forge_refuses_is_recorded_as_an_auth_failure()
     {
-        using var store = GetDocumentStore();
-        var kit = new CommitGraphKit(store);
+        var store = Store;
+        var kit = new CommitGraphKit(Services);
         kit.Forge.GitAccessFailure = new InvalidOperationException("The App's private key is invalid.");
         await CommitGraphKit.SeedRepositoryAsync(store, 1);
         await SeedPendingAsync(store, 1);
@@ -361,8 +362,8 @@ public class CommitGraphMirrorTests : CoverageRavenTest
     [Fact]
     public async Task Without_access_an_existing_mirror_is_deleted_and_a_new_one_refused()
     {
-        using var store = GetDocumentStore();
-        var kit = new CommitGraphKit(store);
+        var store = Store;
+        var kit = new CommitGraphKit(Services);
         foreach (var id in new long[] { 1, 2 })
         {
             await CommitGraphKit.SeedRepositoryAsync(store, id, isPrivate: true);
@@ -383,8 +384,8 @@ public class CommitGraphMirrorTests : CoverageRavenTest
     [Fact]
     public async Task A_sidecar_that_is_down_is_recorded_as_a_failure_not_thrown()
     {
-        using var store = GetDocumentStore();
-        var kit = new CommitGraphKit(store);
+        var store = Store;
+        var kit = new CommitGraphKit(Services);
         await CommitGraphKit.SeedRepositoryAsync(store, 1);
         await SeedPendingAsync(store, 1);
         kit.Sidecar.Down = true;
@@ -398,16 +399,16 @@ public class CommitGraphMirrorTests : CoverageRavenTest
     [Fact]
     public async Task A_state_deleted_while_its_clone_ran_takes_the_fresh_mirror_with_it()
     {
-        using var store = GetDocumentStore();
-        var kit = new CommitGraphKit(store);
+        var store = Store;
+        var kit = new CommitGraphKit(Services);
         await CommitGraphKit.SeedRepositoryAsync(store, 1);
         await SeedPendingAsync(store, 1);
         kit.Sidecar.OnFetch = mirror =>
         {
             // A disconnect lands while the clone runs.
             using var session = store.OpenSession();
-            session.Delete(RepositoryGraphState.ForRepository(RepoId(1)));
-            session.SaveChanges();
+            session.Delete(typeof(RepositoryGraphState), RepositoryGraphState.ForRepository(RepoId(1)));
+            session.SaveChangesAsync().GetAwaiter().GetResult();
             return null;
         };
 
@@ -421,8 +422,8 @@ public class CommitGraphMirrorTests : CoverageRavenTest
     [Fact]
     public async Task An_eviction_the_sidecar_cannot_carry_out_is_left_for_tomorrow()
     {
-        using var store = GetDocumentStore();
-        var kit = new CommitGraphKit(store);
+        var store = Store;
+        var kit = new CommitGraphKit(Services);
         await CommitGraphKit.SeedRepositoryAsync(store, 1);
         await CommitGraphKit.SeedMirrorAsync(store, kit.Sidecar, 1, 100, Now.AddDays(-90));
         kit.Sidecar.Down = true;
@@ -435,10 +436,10 @@ public class CommitGraphMirrorTests : CoverageRavenTest
     [Fact]
     public async Task A_budget_eviction_that_fails_does_not_stop_the_clone()
     {
-        using var store = GetDocumentStore();
+        var store = Store;
         CommitGraphKit kit = null!;
         // The last registration wins: the same sidecar, with every DELETE failing.
-        kit = new CommitGraphKit(store, extra: services =>
+        kit = new CommitGraphKit(Services, extra: services =>
             services.AddSingleton<ICommitGraphSidecar>(sp => new CommitGraphSidecarClient(
                 new HttpClient(new FailingDeletes(kit.Sidecar)) { BaseAddress = new Uri(FakeSidecar.BaseUrl) },
                 sp.GetRequiredService<IOptions<CommitGraphOptions>>())));
@@ -462,9 +463,9 @@ public class CommitGraphMirrorTests : CoverageRavenTest
                 : base.SendAsync(request, cancellationToken);
     }
 
-    private static async Task<Repository> LoadRepositoryAsync(Raven.Client.Documents.IDocumentStore store, long id)
+    private static async Task<Repository> LoadRepositoryAsync(ISparkStore store, long id)
     {
-        using var session = store.OpenAsyncSession();
+        using var session = store.OpenSession();
         return (await session.LoadAsync<Repository>(RepoId(id)))!;
     }
 }

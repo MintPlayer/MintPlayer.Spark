@@ -1,3 +1,4 @@
+using MintPlayer.Spark.Abstractions.Storage;
 using CodeCoverage.Entities;
 using CodeCoverage.Feedback;
 using CodeCoverage.Services;
@@ -6,8 +7,6 @@ using Microsoft.Extensions.DependencyInjection;
 using MintPlayer.Spark.Messaging.Abstractions;
 using MintPlayer.Spark.Webhooks.GitHub.Services;
 using NSubstitute;
-using Raven.Client.Documents;
-using Raven.Client.Documents.Session;
 using Xunit;
 using CodeCoverage.Forge;
 
@@ -24,16 +23,16 @@ namespace CodeCoverage.Tests.Feedback;
 /// missing App installation as a transient error would retry it forever.
 /// </para>
 /// </summary>
-public class PublishFeedbackRecipientGuardTests : CoverageRavenTest
+public class PublishFeedbackRecipientGuardTests : CoverageTest
 {
     private const long RepoId = 7300;
     private const string Sha = "abcdef0123456789abcdef0123456789abcdef01";
 
-    private static PublishFeedbackRecipient CreateRecipient(IAsyncDocumentSession session)
+    private PublishFeedbackRecipient CreateRecipient(ISparkSession session)
     {
         var services = new ServiceCollection();
         services.AddLogging();
-        services.AddCoverageSession(session);
+        AddAppSession(services, session);
         services.AddSingleton(Substitute.For<IBaseResolver>());
         services.AddSingleton(Substitute.For<IGitHubInstallationService>());
         services.AddSingleton(Substitute.For<IGitHubContentService>());
@@ -60,9 +59,9 @@ public class PublishFeedbackRecipientGuardTests : CoverageRavenTest
     /// Seeds a commit, its repository, and a build in the given status. <paramref name="account"/>
     /// controls whether the repository resolves to an account with a GitHub App installation.
     /// </summary>
-    private static async Task SeedAsync(IDocumentStore store, string buildStatus, bool withInstallation, bool withAccount = true)
+    private static async Task SeedAsync(ISparkStore store, string buildStatus, bool withInstallation, bool withAccount = true)
     {
-        using var session = store.OpenAsyncSession();
+        using var session = store.OpenSession();
 
         if (withAccount)
         {
@@ -113,13 +112,13 @@ public class PublishFeedbackRecipientGuardTests : CoverageRavenTest
     [InlineData("Parsing")]
     public async Task An_unfinalized_build_is_ignored_entirely(string status)
     {
-        using var store = GetDocumentStore();
+        var store = Store;
         await SeedAsync(store, status, withInstallation: true);
 
-        using (var session = store.OpenAsyncSession())
+        using (var session = store.OpenSession())
             await CreateRecipient(session).HandleAsync(new PublishFeedbackMessage { BuildId = BuildId });
 
-        using var verify = store.OpenAsyncSession();
+        using var verify = store.OpenSession();
         var build = await verify.LoadAsync<Build>(BuildId);
 
         // Not merely "no check run" — no feedback state either. Recording a state here would make
@@ -130,8 +129,8 @@ public class PublishFeedbackRecipientGuardTests : CoverageRavenTest
     [Fact]
     public async Task A_message_for_a_build_that_no_longer_exists_is_a_no_op()
     {
-        using var store = GetDocumentStore();
-        using var session = store.OpenAsyncSession();
+        var store = Store;
+        using var session = store.OpenSession();
 
         // Must not throw: the build can be deleted between queueing and processing, and a recipient
         // that threw would retry until it dead-lettered.
@@ -151,13 +150,13 @@ public class PublishFeedbackRecipientGuardTests : CoverageRavenTest
     [Fact]
     public async Task A_repository_with_no_App_installation_is_marked_Unavailable_and_never_retried()
     {
-        using var store = GetDocumentStore();
+        var store = Store;
         await SeedAsync(store, "Finalized", withInstallation: false);
 
-        using (var session = store.OpenAsyncSession())
+        using (var session = store.OpenSession())
             await CreateRecipient(session).HandleAsync(new PublishFeedbackMessage { BuildId = BuildId });
 
-        using var verify = store.OpenAsyncSession();
+        using var verify = store.OpenSession();
         var feedback = (await verify.LoadAsync<Build>(BuildId))!.Feedback;
 
         feedback.Should().NotBeNull();
@@ -173,13 +172,13 @@ public class PublishFeedbackRecipientGuardTests : CoverageRavenTest
     [Fact]
     public async Task A_repository_with_no_account_is_also_Unavailable()
     {
-        using var store = GetDocumentStore();
+        var store = Store;
         await SeedAsync(store, "Finalized", withInstallation: false, withAccount: false);
 
-        using (var session = store.OpenAsyncSession())
+        using (var session = store.OpenSession())
             await CreateRecipient(session).HandleAsync(new PublishFeedbackMessage { BuildId = BuildId });
 
-        using var verify = store.OpenAsyncSession();
+        using var verify = store.OpenSession();
         var feedback = (await verify.LoadAsync<Build>(BuildId))!.Feedback;
 
         feedback.Should().NotBeNull();

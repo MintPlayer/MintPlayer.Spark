@@ -1,10 +1,9 @@
+using MintPlayer.Spark.Abstractions.Storage;
 using MintPlayer.Spark;
 using CodeCoverage.Forge;
 using CodeCoverage.Entities;
 using CodeCoverage.Feedback;
 using Microsoft.Extensions.Logging.Abstractions;
-using Raven.Client.Documents;
-using Raven.Client.Documents.Session;
 using Xunit;
 using CodeCoverage.Tests.Services;
 
@@ -16,7 +15,7 @@ namespace CodeCoverage.Tests.Feedback;
 /// over the GitHub API — and any drift between attempts would let the comment
 /// contradict the check-runs it was rendered beside.
 /// </summary>
-public class PublishPullRequestCommentRecipientTests : CoverageRavenTest
+public class PublishPullRequestCommentRecipientTests : CoverageTest
 {
     private const long RepoId = 204431316;
     private const int Pr = 79;
@@ -30,12 +29,12 @@ public class PublishPullRequestCommentRecipientTests : CoverageRavenTest
     private static ScriptedDiffService Forge(bool accessible = true)
         => new() { AccessAvailable = accessible };
 
-    private static PublishPullRequestCommentRecipient Create(IAsyncDocumentSession session, ScriptedDiffService forge)
-        => new(session.AsSparkSession(), forge, NullLogger<PublishPullRequestCommentRecipient>.Instance);
+    private static PublishPullRequestCommentRecipient Create(ISparkSession session, ScriptedDiffService forge)
+        => new(session, forge, NullLogger<PublishPullRequestCommentRecipient>.Instance);
 
-    private static async Task Seed(IDocumentStore store, Action<PullRequestFeedback> configure, bool withRepository = true)
+    private static async Task Seed(ISparkStore store, Action<PullRequestFeedback> configure, bool withRepository = true)
     {
-        using var seed = store.OpenAsyncSession();
+        using var seed = store.OpenSession();
 
         if (withRepository)
         {
@@ -72,11 +71,11 @@ public class PublishPullRequestCommentRecipientTests : CoverageRavenTest
     [Fact]
     public async Task The_owed_body_is_re_sent_verbatim()
     {
-        using var store = GetDocumentStore();
+        var store = Store;
         await Seed(store, _ => { });
 
         var publisher = Forge();
-        using var session = store.OpenAsyncSession();
+        using var session = store.OpenSession();
         await Create(session, publisher).HandleAsync(Message());
 
         publisher.Comments.Should().ContainSingle();
@@ -95,11 +94,11 @@ public class PublishPullRequestCommentRecipientTests : CoverageRavenTest
     [Fact]
     public async Task Nothing_owed_means_nothing_published()
     {
-        using var store = GetDocumentStore();
+        var store = Store;
         await Seed(store, f => { f.State = "Posted"; f.PendingBody = null; f.PendingSha = null; });
 
         var publisher = Forge();
-        using var session = store.OpenAsyncSession();
+        using var session = store.OpenSession();
         await Create(session, publisher).HandleAsync(Message());
 
         publisher.Comments.Should().BeEmpty();
@@ -113,7 +112,7 @@ public class PublishPullRequestCommentRecipientTests : CoverageRavenTest
     [Fact]
     public async Task Lost_forge_access_stops_the_retry()
     {
-        using var store = GetDocumentStore();
+        var store = Store;
         await Seed(store, f => f.InstallationId = null);
 
         // ⚠️ Renamed, and the gate moved. This used to pass because the recipient read the stored
@@ -122,7 +121,7 @@ public class PublishPullRequestCommentRecipientTests : CoverageRavenTest
         // repository whose id was never stamped could never retry at all. The recipient now asks
         // the forge, so the seeded null is irrelevant and the forge's answer is the gate.
         var publisher = Forge(accessible: false);
-        using var session = store.OpenAsyncSession();
+        using var session = store.OpenSession();
         await Create(session, publisher).HandleAsync(Message());
 
         publisher.Comments.Should().BeEmpty();
@@ -131,9 +130,9 @@ public class PublishPullRequestCommentRecipientTests : CoverageRavenTest
     [Fact]
     public async Task A_missing_feedback_document_is_ignored_rather_than_throwing()
     {
-        using var store = GetDocumentStore();
+        var store = Store;
         var publisher = Forge();
-        using var session = store.OpenAsyncSession();
+        using var session = store.OpenSession();
 
         await Create(session, publisher).HandleAsync(new PublishPullRequestCommentMessage
         {
@@ -147,11 +146,11 @@ public class PublishPullRequestCommentRecipientTests : CoverageRavenTest
     [Fact]
     public async Task A_missing_repository_document_is_ignored_rather_than_throwing()
     {
-        using var store = GetDocumentStore();
+        var store = Store;
         await Seed(store, _ => { }, withRepository: false);
 
         var publisher = Forge();
-        using var session = store.OpenAsyncSession();
+        using var session = store.OpenSession();
         await Create(session, publisher).HandleAsync(Message());
 
         publisher.Comments.Should().BeEmpty();
@@ -165,11 +164,11 @@ public class PublishPullRequestCommentRecipientTests : CoverageRavenTest
     [Fact]
     public async Task A_missing_pending_sha_falls_back_to_the_last_published_one()
     {
-        using var store = GetDocumentStore();
+        var store = Store;
         await Seed(store, f => { f.PendingSha = null; f.LastPublishedSha = "older-sha"; });
 
         var publisher = Forge();
-        using var session = store.OpenAsyncSession();
+        using var session = store.OpenSession();
         await Create(session, publisher).HandleAsync(Message());
 
         publisher.Comments.Should().ContainSingle();

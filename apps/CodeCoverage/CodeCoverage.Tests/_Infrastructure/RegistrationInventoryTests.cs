@@ -1,3 +1,4 @@
+using MintPlayer.Spark.Testing;
 using CodeCoverage.Feedback;
 using CodeCoverage.Forge;
 using CodeCoverage.Services;
@@ -62,7 +63,7 @@ public class RegistrationInventoryTests : CoverageRavenTest
         // ObjectDisposedException from inside the logging pipeline - a failure with no relation to
         // what is being asserted. The outer factory is never built (nothing touches its Services),
         // so it owns nothing that needs releasing.
-        var factory = new CoverageWebAppFactory(store);
+        var factory = new CoverageWebAppFactory(store.AsSparkTestDatabase());
 
         IServiceCollection? captured = null;
         using var probe = factory.WithWebHostBuilder(builder =>

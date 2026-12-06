@@ -1,3 +1,4 @@
+using MintPlayer.Spark.Abstractions.Storage;
 using MintPlayer.Spark;
 using CodeCoverage.CustomActions;
 using CodeCoverage.Dependencies.Onboarding;
@@ -25,7 +26,7 @@ namespace CodeCoverage.Tests.CustomActions;
 /// GitHub popup and the rulesets form, shows the rulesets' plan in its confirmation, and applies them with the admin's
 /// one-shot token right after the onboarding pull request opens.
 /// </summary>
-public class SetUpFeaturesRulesetsTests : CoverageRavenTest
+public class SetUpFeaturesRulesetsTests : CoverageTest
 {
     private const string Token = "stub-user-token";
 
@@ -87,11 +88,11 @@ public class SetUpFeaturesRulesetsTests : CoverageRavenTest
             Manager.GetTranslatedMessage(Arg.Any<string>(), Arg.Any<object[]>()).Returns(call => call.ArgAt<string>(0));
         }
 
-        public SetUpFeaturesAction Action(Raven.Client.Documents.Session.IAsyncDocumentSession session)
+        public SetUpFeaturesAction Action(ISparkSession session)
             => new(new Managed(), Onboarding,
                 new MergeQueueRulesetSetup([Queue], OAuth, Microsoft.Extensions.Options.Options.Create(Options), Manager, NullLogger<MergeQueueRulesetSetup>.Instance,
-                    new SingleForgeResolver(Forge), new RulesetNotices(session.AsSparkSession(), TimeProvider.System), session.AsSparkSession(), TimeProvider.System),
-                session.AsSparkSession(), Manager);
+                    new SingleForgeResolver(Forge), new RulesetNotices(session, TimeProvider.System), session, TimeProvider.System),
+                session, Manager);
     }
 
     private static PersistentObject Features(bool mergeQueue) => new()
@@ -118,11 +119,11 @@ public class SetUpFeaturesRulesetsTests : CoverageRavenTest
     private static CustomActionArgs OnRepository()
         => new() { Parent = new PersistentObject { Id = RepositoryId, Name = "Repository", ObjectTypeId = Guid.Empty, Attributes = [] } };
 
-    private async Task<Raven.Client.Documents.Session.IAsyncDocumentSession> SeedAsync()
+    private async Task<ISparkSession> SeedAsync()
     {
-        var h = new DependencyHarness(GetDocumentStore());
+        var h = new DependencyHarness(Store);
         await h.SeedAsync(enabled: false);
-        return h.Store.OpenAsyncSession();
+        return h.Store.OpenSession();
     }
 
     [Fact]

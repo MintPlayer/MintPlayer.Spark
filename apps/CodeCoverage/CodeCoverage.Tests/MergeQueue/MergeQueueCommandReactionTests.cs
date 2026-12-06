@@ -1,9 +1,9 @@
+using MintPlayer.Spark.Abstractions.Storage;
 using MintPlayer.Spark;
 using CodeCoverage.Entities;
 using CodeCoverage.Forge;
 using CodeCoverage.MergeQueue;
 using CodeCoverage.Tests.Commands;
-using Raven.Client.Documents;
 using Xunit;
 using static CodeCoverage.Tests.MergeQueue.MergeQueueHarness;
 
@@ -13,17 +13,17 @@ namespace CodeCoverage.Tests.MergeQueue;
 /// #660 G3 for the merge queue: what a <c>/queue</c> or <c>/dequeue</c> comment shows through the run it started, and
 /// that a label (no comment) still gets a run log.
 /// </summary>
-public class MergeQueueCommandReactionTests : CoverageRavenTest
+public class MergeQueueCommandReactionTests : CoverageTest
 {
     private const long QueueComment = 5001;
     private const long DequeueComment = 5002;
 
     private static readonly Repository Repo = new() { Provider = EForgeProvider.GitHub, GitHubId = RepoGitHubId };
 
-    private async Task<(MergeQueueHarness, IDocumentStore)> HarnessAsync(string mergeBase = OldBase)
+    private async Task<(MergeQueueHarness, ISparkStore)> HarnessAsync(string mergeBase = OldBase)
     {
-        var store = GetDocumentStore();
-        var harness = new MergeQueueHarness(store.AsSparkStore(), mergeBase);
+        var store = Store;
+        var harness = new MergeQueueHarness(store, mergeBase);
         await harness.SeedAsync();
         return (harness, store);
     }

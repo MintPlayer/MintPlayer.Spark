@@ -13,7 +13,7 @@ using Xunit;
 namespace CodeCoverage.Tests.Dependencies.Lifecycle;
 
 /// <summary>
-/// #617 end to end on <see cref="RavenSparkTestDriver"/> (owner request 2026-11-09, docs/code-coverage/sdk-updates-PRD.md §12
+/// #617 end to end on the app's store (<see cref="CoverageTest"/>, #777; owner request 2026-11-09, docs/code-coverage/sdk-updates-PRD.md §12
 /// M1): the stored <see cref="PlatformRelease"/> rows the collector writes, the <c>platforms</c> input the lookup dispatch
 /// carries, the platform record the action builds from it (as previewToGa.test.ts proves on the action's side), and the
 /// plan the saga commits. A repository on the 11.0 RC, the day 11.0 is released: the plan moves it to the release in the
@@ -21,11 +21,8 @@ namespace CodeCoverage.Tests.Dependencies.Lifecycle;
 /// <para>Red before #617 M3: the in-channel candidate was a minor channel "move" to itself with no riders, so the RC
 /// package stayed in a group of its own and the SDK moved without it.</para>
 /// </summary>
-public class DependencyPreviewToReleaseEndToEndTests : RavenSparkTestDriver
+public class DependencyPreviewToReleaseEndToEndTests : CoverageTest
 {
-    // Like CoverageRavenTest: fork pull requests get no licence, and nothing here needs a licensed feature.
-    protected override bool RequireLicense => false;
-
     private const string RcSdk = "11.0.100-rc.2.26504.105";
     private const string RcPackage = "11.0.0-rc.2.26504.105";
 
@@ -82,8 +79,8 @@ public class DependencyPreviewToReleaseEndToEndTests : RavenSparkTestDriver
         await harness.StoreAsync(Released, Released.Id.Value);
 
         string table;
-        using (var session = Store.OpenAsyncSession())
-            table = await DependencyPlatformTable.JsonAsync(session.AsSparkSession(), [], [], CancellationToken.None);
+        using (var session = Store.OpenSession())
+            table = await DependencyPlatformTable.JsonAsync(session, [], [], CancellationToken.None);
         using var parsed = JsonDocument.Parse(table);
         var row = parsed.RootElement.GetProperty("sdks").GetProperty("dotnet").EnumerateArray().Single();
 
@@ -130,11 +127,11 @@ public class DependencyPreviewToReleaseEndToEndTests : RavenSparkTestDriver
         {
             Repository = upstreamId, OwnerKey = new ForgeOwner(EForgeProvider.GitHub, "acme").ToString(), Produces = [new ManifestPackage { Ecosystem = "NuGet", Name = "Acme.Endpoints" }],
         }, RepositoryManifest.ForRepository(upstreamId));
-        WaitForIndexing(Store);
+        await WaitForConsistencyAsync();
 
         string table;
-        using (var session = Store.OpenAsyncSession())
-            table = await DependencyPlatformTable.JsonAsync(session.AsSparkSession(), [], [], CancellationToken.None);
+        using (var session = Store.OpenSession())
+            table = await DependencyPlatformTable.JsonAsync(session, [], [], CancellationToken.None);
         using var parsed = JsonDocument.Parse(table);
         var row = parsed.RootElement.GetProperty("sdks").GetProperty("dotnet").EnumerateArray().Single();
         LookupRecord Package(string name, string current, string next) => DependencyTestKit.Record(name, current,
@@ -177,8 +174,8 @@ public class DependencyPreviewToReleaseEndToEndTests : RavenSparkTestDriver
         }, DependencyUpdateState.ForRepository(DependencyHarness.RepositoryId));
 
         string table;
-        using (var session = Store.OpenAsyncSession())
-            table = await DependencyPlatformTable.JsonAsync(session.AsSparkSession(), [], [], CancellationToken.None);
+        using (var session = Store.OpenSession())
+            table = await DependencyPlatformTable.JsonAsync(session, [], [], CancellationToken.None);
         using var parsed = JsonDocument.Parse(table);
         var row = parsed.RootElement.GetProperty("sdks").GetProperty("dotnet").EnumerateArray().Single();
         LookupRecord Package(string name, string current, string next, EUpdateType type) => DependencyTestKit.Record(name, current,

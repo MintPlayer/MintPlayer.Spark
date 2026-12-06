@@ -325,11 +325,15 @@ public partial class DependencyUpdateRun
     }
 }
 
-/// <summary>The bulky half of a run, loaded only where needed (<c>DependencyUpdateRunData/{provider}/{id}</c>).</summary>
+/// <summary>The bulky half of a run, loaded only where needed (<c>DependencyUpdateRunDatas/{provider}/{id}</c>).</summary>
 [IdKind(SparkIdKind.Natural)]
 public partial class DependencyUpdateRunData
 {
-    public const string Prefix = "DependencyUpdateRunData/";
+    /// <summary>
+    /// Its collection, as a relational store requires of a natural id (#777). The ids written before had the singular
+    /// <c>DependencyUpdateRunData/</c>; <c>M_202612062100_OwnedIdsUnderTheirCollection</c> moved them.
+    /// </summary>
+    public const string Prefix = "DependencyUpdateRunDatas/";
 
     public Id<DependencyUpdateRunData> Id { get; set; }
 

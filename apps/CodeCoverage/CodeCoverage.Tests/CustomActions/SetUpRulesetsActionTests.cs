@@ -1,3 +1,4 @@
+using MintPlayer.Spark.Abstractions.Storage;
 using MintPlayer.Spark;
 using CodeCoverage.CustomActions;
 using CodeCoverage.Dependencies.Onboarding;
@@ -25,7 +26,7 @@ namespace CodeCoverage.Tests.CustomActions;
 /// #554 f3: "Set up rulesets" on several repositories. The admin's one-shot token reads every repository, one form and one
 /// confirmation follow, and only the confirmed apply changes anything; the App's credentials are never used for it.
 /// </summary>
-public class SetUpRulesetsActionTests : CoverageRavenTest
+public class SetUpRulesetsActionTests : CoverageTest
 {
     private const string Token = "stub-user-token";
 
@@ -85,16 +86,16 @@ public class SetUpRulesetsActionTests : CoverageRavenTest
 
         public MutableTime Time { get; } = new(new DateTimeOffset(2026, 11, 27, 9, 0, 0, TimeSpan.Zero));
 
-        public MergeQueueRulesetSetup Setup(Raven.Client.Documents.Session.IAsyncDocumentSession session)
+        public MergeQueueRulesetSetup Setup(ISparkSession session)
             => new([Queue], OAuth, Microsoft.Extensions.Options.Options.Create(Options), Manager, NullLogger<MergeQueueRulesetSetup>.Instance,
-                new SingleForgeResolver(Forge), new RulesetNotices(session.AsSparkSession(), Time), session.AsSparkSession(), Time);
+                new SingleForgeResolver(Forge), new RulesetNotices(session, Time), session, Time);
 
         public SetUpRulesetsAction Action(IAsyncDocumentSessionHolder holder)
-            => new(new ScriptedOnboarding(), Setup(holder.Session), holder.Session.AsSparkSession(), Manager);
+            => new(new ScriptedOnboarding(), Setup(holder.Session), holder.Session, Manager);
     }
 
     /// <summary>Keeps the session the action reads with.</summary>
-    private sealed record IAsyncDocumentSessionHolder(Raven.Client.Documents.Session.IAsyncDocumentSession Session);
+    private sealed record IAsyncDocumentSessionHolder(ISparkSession Session);
 
     private static PersistentObject Form(int? approvals, bool? admins, object? checks = null, object? lineChecks = null, object? summaryJob = null) => new()
     {
@@ -121,10 +122,10 @@ public class SetUpRulesetsActionTests : CoverageRavenTest
 
     private async Task<IAsyncDocumentSessionHolder> SeedAsync()
     {
-        var h = new DependencyHarness(GetDocumentStore());
+        var h = new DependencyHarness(Store);
         await h.SeedAsync(enabled: false);
         await h.StoreAsync(new Repository { GitHubId = 920001, Name = "tool", FullName = "other-org/tool", OwnerLogin = "other-org", DefaultBranch = "main" }, Foreign);
-        return new IAsyncDocumentSessionHolder(h.Store.OpenAsyncSession());
+        return new IAsyncDocumentSessionHolder(h.Store.OpenSession());
     }
 
     /// <summary>
@@ -209,9 +210,9 @@ public class SetUpRulesetsActionTests : CoverageRavenTest
             new RetryResult { Option = "onboarding.plan", PersistentObject = Form(1, false, Wire("build")) },
             new RetryResult { Option = "onboarding.plan", PersistentObject = Form(2, true, Wire("lint", "test")) });
 
-        using var store = GetDocumentStore();
-        using var session = store.OpenAsyncSession();
-        var planned = await f.Setup(session).ChooseAsync([Read("Repositories/github/1", "acme/one"), Read("Repositories/github/2", "acme/two")], CancellationToken.None);
+        var store = Store;
+        using var session = store.OpenSession();
+        var planned = await f.Setup(session).ChooseAsync([Read("repositories/github/1", "acme/one"), Read("repositories/github/2", "acme/two")], CancellationToken.None);
 
         prompted.Select(p => p.Parent?.Id).Should().Equal("repositories/github/1", "repositories/github/2");
         prompted.Should().OnlyContain(p => p.Parent!.Name == nameof(Repository));
@@ -233,12 +234,12 @@ public class SetUpRulesetsActionTests : CoverageRavenTest
         // The merge cuts the lines with the App's token (onboarding_line_cuts_PRD D4); without the bypass SpaServices'
         // release/dotnet-10.x cut answered 422 (2026-11-12). Promoting or not makes no difference any more.
         var f = new Fixture();
-        var repository = new Repository { Id = Id<Repository>.FromTrusted("Repositories/github/1"), FullName = "acme/one", OwnerLogin = "acme", Name = "one", DefaultBranch = "master" };
+        var repository = new Repository { Id = Id<Repository>.FromTrusted("repositories/github/1"), FullName = "acme/one", OwnerLogin = "acme", Name = "one", DefaultBranch = "master" };
         var state = new ForgeRulesetState(77, [], null);
         f.Manager.Retry.Result.Returns(new RetryResult { Option = "onboarding.plan", PersistentObject = Form(0, false, Wire("build"), Wire("build")) });
 
-        using var store = GetDocumentStore();
-        using var session = store.OpenAsyncSession();
+        var store = Store;
+        using var session = store.OpenSession();
         var planned = await f.Setup(session).ChooseAsync([new RulesetRead(new RulesetTarget(repository, f.Queue, "master"), state, MergeQueueRulesetPlanner.Defaults(state))],
             CancellationToken.None, releaseLinesComing: true);
 
@@ -354,18 +355,18 @@ public class SetUpRulesetsActionTests : CoverageRavenTest
     }
 
     /// <summary>Writes what the queue would have written, in its own session.</summary>
-    private static async Task<string> NoticeAsync(Raven.Client.Documents.IDocumentStore store, MutableTime time, Func<IRulesetNotices, Repository, Task> raise)
+    private static async Task<string> NoticeAsync(ISparkStore store, MutableTime time, Func<IRulesetNotices, Repository, Task> raise)
     {
-        using var session = store.OpenAsyncSession();
+        using var session = store.OpenSession();
         var repository = (await session.LoadAsync<Repository>(RepositoryId))!;
-        await raise(new RulesetNotices(session.AsSparkSession(), time), repository);
+        await raise(new RulesetNotices(session, time), repository);
         await session.SaveChangesAsync();
         return repository.Id.Value;
     }
 
-    private static async Task SeeAsync(Raven.Client.Documents.IDocumentStore store, params ForgeCheck[] known)
+    private static async Task SeeAsync(ISparkStore store, params ForgeCheck[] known)
     {
-        using var session = store.OpenAsyncSession();
+        using var session = store.OpenSession();
         (await session.LoadAsync<Repository>(RepositoryId))!.KnownChecks.AddRange(known);
         await session.SaveChangesAsync();
     }
@@ -400,7 +401,7 @@ public class SetUpRulesetsActionTests : CoverageRavenTest
     public async Task A_check_that_never_reported_is_taken_out_of_the_form_and_the_apply_resolves_the_notice()
     {
         var holder = await SeedAsync();
-        var store = holder.Session.Advanced.DocumentStore;
+        var store = Store;
         var f = new Fixture();
         var repositoryId = await NoticeAsync(store, f.Time, (n, r) => n.RaiseMissingCheckAsync(r, "master", ["test"], ["build", "lint"], 7));
         f.Queue.GetRulesetStateAsync(Arg.Any<Repository>(), "master", Token, Arg.Any<CancellationToken>())
@@ -424,7 +425,7 @@ public class SetUpRulesetsActionTests : CoverageRavenTest
             Arg.Is<string>(m => m.Contains("required checks dropped: test")), true);
         Contexts(f.Applied!, MergeQueueRulesetPlanner.ReviewsAndChecksName).Should().Equal(["build"]);
 
-        using var check = store.OpenAsyncSession();
+        using var check = store.OpenSession();
         (await check.LoadAsync<RulesetNotice>(RulesetNotice.DocumentId(repositoryId, ERulesetNoticeKind.MissingCheck)))!.IsOpen()
             .Should().BeFalse("the managers confirmed the rulesets they want");
     }
@@ -434,7 +435,7 @@ public class SetUpRulesetsActionTests : CoverageRavenTest
     public async Task A_pin_mismatch_is_pinned_to_the_App_that_reports_the_check_now()
     {
         var holder = await SeedAsync();
-        var store = holder.Session.Advanced.DocumentStore;
+        var store = Store;
         var f = new Fixture();
         await NoticeAsync(store, f.Time, (n, r) => n.RaisePinMismatchAsync(r, "master", new Dictionary<string, long> { ["build"] = GitHubActions }, 7));
         f.Queue.GetRulesetStateAsync(Arg.Any<Repository>(), "master", Token, Arg.Any<CancellationToken>())
@@ -463,7 +464,7 @@ public class SetUpRulesetsActionTests : CoverageRavenTest
     public async Task A_lost_summary_job_is_asked_for_again_and_the_new_one_is_pinned()
     {
         var holder = await SeedAsync();
-        var store = holder.Session.Advanced.DocumentStore;
+        var store = Store;
         var f = new Fixture();
         await SeeAsync(store, new ForgeCheck
         {
@@ -507,7 +508,7 @@ public class SetUpRulesetsActionTests : CoverageRavenTest
     public async Task The_form_offers_the_summary_job_and_marks_checks_not_seen_lately()
     {
         var holder = await SeedAsync();
-        var store = holder.Session.Advanced.DocumentStore;
+        var store = Store;
         var f = new Fixture();
         var now = f.Time.GetUtcNow().UtcDateTime;
         await SeeAsync(store,

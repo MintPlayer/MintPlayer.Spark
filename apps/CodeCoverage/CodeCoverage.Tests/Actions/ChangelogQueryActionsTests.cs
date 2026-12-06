@@ -17,17 +17,21 @@ namespace CodeCoverage.Tests.Actions;
 /// #693 M11, Q12: the repository page's changelog queries. A row is readable iff its repository is visible; the lists are
 /// the parent repository's own, and the upcoming one is empty while the changelog is off. Run on both stores (D16).
 /// </summary>
-public class ChangelogQueryActionsTests : CoverageRavenTest
+public class ChangelogQueryActionsTests : CoverageTest
 {
     private const long Repo = 6931;
     private const long OtherRepo = 69310; // shares the digits' prefix: the trailing slash keeps its rows out
     private static readonly string RepositoryId = Repository.DocumentId(EForgeProvider.GitHub, Repo);
     private static readonly string OtherId = Repository.DocumentId(EForgeProvider.GitHub, OtherRepo);
-    private const string AccountId = "Accounts/github/6931";
+    private const string AccountId = "accounts/github/6931";
 
-    public static TheoryData<string> Stores => SparkStores.Both;
-
-    private ServiceProvider Provider(string store) => SparkStores.Provider(store, () => GetDocumentStore());
+    /// <summary>The test's store, a session per scope (#777: the store is the leg's, no longer a theory over two).</summary>
+    private ServiceProvider Provider()
+    {
+        var services = new ServiceCollection().AddLogging();
+        AddAppStore(services);
+        return services.BuildServiceProvider();
+    }
 
     private static ISparkVisibility Visible(params string[] repositoryIds)
     {
@@ -92,11 +96,10 @@ public class ChangelogQueryActionsTests : CoverageRavenTest
         line(new UpcomingChangelog { Repository = RepositoryId }).Should().BeFalse();
     }
 
-    [Theory]
-    [MemberData(nameof(Stores))]
-    public async Task Repository_Changelog_lists_the_parent_s_releases_only(string store)
+    [Fact]
+    public async Task Repository_Changelog_lists_the_parent_s_releases_only()
     {
-        using var provider = Provider(store);
+        using var provider = Provider();
         await SeedAsync(provider, EChangelogPolicy.Enabled);
 
         await provider.InScopeAsync(async session =>
@@ -108,11 +111,10 @@ public class ChangelogQueryActionsTests : CoverageRavenTest
         });
     }
 
-    [Theory]
-    [MemberData(nameof(Stores))]
-    public async Task Repository_UpcomingChangelog_lists_the_parent_s_lines_default_branch_first(string store)
+    [Fact]
+    public async Task Repository_UpcomingChangelog_lists_the_parent_s_lines_default_branch_first()
     {
-        using var provider = Provider(store);
+        using var provider = Provider();
         await SeedAsync(provider, EChangelogPolicy.Enabled);
 
         await provider.InScopeAsync(async session =>
@@ -124,11 +126,10 @@ public class ChangelogQueryActionsTests : CoverageRavenTest
         });
     }
 
-    [Theory]
-    [MemberData(nameof(Stores))]
-    public async Task Repository_UpcomingChangelog_is_empty_once_the_changelog_is_off(string store)
+    [Fact]
+    public async Task Repository_UpcomingChangelog_is_empty_once_the_changelog_is_off()
     {
-        using var provider = Provider(store);
+        using var provider = Provider();
         await SeedAsync(provider, EChangelogPolicy.Disabled);
 
         await provider.InScopeAsync(async session =>
@@ -136,11 +137,10 @@ public class ChangelogQueryActionsTests : CoverageRavenTest
                 .Should().BeEmpty());
     }
 
-    [Theory]
-    [MemberData(nameof(Stores))]
-    public async Task Repository_UpcomingChangelog_follows_the_account_when_the_repository_inherits(string store)
+    [Fact]
+    public async Task Repository_UpcomingChangelog_follows_the_account_when_the_repository_inherits()
     {
-        using var provider = Provider(store);
+        using var provider = Provider();
         await SeedAsync(provider, EChangelogPolicy.Inherit, account: true);
 
         await provider.InScopeAsync(async session =>

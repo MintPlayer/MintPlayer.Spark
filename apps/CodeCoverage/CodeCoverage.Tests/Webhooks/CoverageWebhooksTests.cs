@@ -1,3 +1,4 @@
+using MintPlayer.Spark.Abstractions.Storage;
 using MintPlayer.Spark;
 using System.Security.Claims;
 using CodeCoverage.Entities;
@@ -14,8 +15,6 @@ using MintPlayer.Spark.Apps.Catalog;
 using MintPlayer.Spark.Messaging;
 using MintPlayer.Spark.Messaging.Abstractions;
 using NSubstitute;
-using Raven.Client.Documents;
-using Raven.Client.Documents.Session;
 using Xunit;
 
 namespace CodeCoverage.Tests.Webhooks;
@@ -25,7 +24,7 @@ namespace CodeCoverage.Tests.Webhooks;
 /// the webhooks of its repository's forge account. The finalize only queues a message in its own session; the recipient
 /// publishes it with the build id as the idempotency key, and webhooks stay off unless the setting turns them on.
 /// </summary>
-public class CoverageWebhooksTests : CoverageRavenTest
+public class CoverageWebhooksTests : CoverageTest
 {
     private const long RepoId = 69101;
     private const string Sha = "c0ffee";
@@ -35,9 +34,9 @@ public class CoverageWebhooksTests : CoverageRavenTest
     private static readonly string BuildId = Build.DocumentId(EForgeProvider.GitHub, RepoId, Sha, 7, 2);
     private static readonly string AcmeKey = new ForgeOwner(EForgeProvider.GitHub, "acme").ToString();
 
-    private static async Task SeedAsync(IDocumentStore store, string status)
+    private static async Task SeedAsync(ISparkStore store, string status)
     {
-        using var seed = store.OpenAsyncSession();
+        using var seed = store.OpenSession();
         await seed.StoreAsync(new Repository { GitHubId = RepoId, Name = "widgets", FullName = "acme/widgets", OwnerLogin = "acme" }, RepositoryId);
         await seed.StoreAsync(new Commit { Repository = RepositoryId, Sha = Sha, Branch = "feature", PullRequestNumber = 12 }, CommitId);
         await seed.StoreAsync(new Build
@@ -70,19 +69,19 @@ public class CoverageWebhooksTests : CoverageRavenTest
         return (new CoverageWebhookQueue(services.BuildServiceProvider()), outbox);
     }
 
-    private static async Task FinalizeAsync(IDocumentStore store, CoverageWebhookQueue queue)
+    private static async Task FinalizeAsync(ISparkStore store, CoverageWebhookQueue queue)
     {
         var forge = Substitute.For<IForgeIntegration>();
         forge.Provider.Returns(EForgeProvider.GitHub);
-        using var session = store.OpenAsyncSession();
-        await new FinalizeBuildRecipient(session.AsSparkSession(), new SingleForgeResolver(forge), NullLogger<FinalizeBuildRecipient>.Instance, new RecordingMessageBus(), queue)
+        using var session = store.OpenSession();
+        await new FinalizeBuildRecipient(session, new SingleForgeResolver(forge), NullLogger<FinalizeBuildRecipient>.Instance, new RecordingMessageBus(), queue)
             .HandleAsync(new FinalizeBuildMessage { BuildId = BuildId });
     }
 
     [Fact]
     public async Task A_finalize_queues_the_webhook_in_its_own_session_when_webhooks_are_on()
     {
-        using var store = GetDocumentStore();
+        var store = Store;
         await SeedAsync(store, "Open");
         var (queue, outbox) = Queue(webhooksOn: true);
 
@@ -97,7 +96,7 @@ public class CoverageWebhooksTests : CoverageRavenTest
     [Fact]
     public async Task With_webhooks_off_a_finalize_queues_nothing()
     {
-        using var store = GetDocumentStore();
+        var store = Store;
         await SeedAsync(store, "Open");
         var (queue, outbox) = Queue(webhooksOn: false);
 
@@ -106,25 +105,25 @@ public class CoverageWebhooksTests : CoverageRavenTest
         outbox.ReceivedCalls().Should().BeEmpty("webhooks are off unless CodeCoverage:Webhooks:Enabled turns them on");
     }
 
-    private static CoverageBuildCompletedRecipient Recipient(IAsyncDocumentSession session, IWebhookPublisher? publisher)
+    private static CoverageBuildCompletedRecipient Recipient(ISparkSession session, IWebhookPublisher? publisher)
     {
         var services = new ServiceCollection();
         if (publisher is not null)
             services.AddSingleton(publisher);
-        return new CoverageBuildCompletedRecipient(session.AsSparkSession(), services.BuildServiceProvider());
+        return new CoverageBuildCompletedRecipient(session, services.BuildServiceProvider());
     }
 
     [Fact]
     public async Task The_recipient_publishes_the_build_to_its_account_keyed_by_the_build()
     {
-        using var store = GetDocumentStore();
+        var store = Store;
         await SeedAsync(store, "Finalized");
         var publisher = Substitute.For<IWebhookPublisher>();
         CoverageBuildCompleted? sent = null;
         publisher.PublishAsync(Arg.Do<CoverageBuildCompleted>(e => sent = e), Arg.Any<WebhookOwner>(), Arg.Any<string>(), Arg.Any<CancellationToken>())
             .Returns("msg_x");
 
-        using (var session = store.OpenAsyncSession())
+        using (var session = store.OpenSession())
             await Recipient(session, publisher).HandleAsync(new CoverageBuildCompletedWebhookMessage { BuildId = BuildId });
 
         await publisher.Received(1).PublishAsync(
@@ -146,11 +145,11 @@ public class CoverageWebhooksTests : CoverageRavenTest
     [InlineData("Finalized", false)] // webhooks switched off after the finalize queued the message
     public async Task The_recipient_publishes_nothing_for_an_open_build_or_with_webhooks_off(string status, bool webhooksOn)
     {
-        using var store = GetDocumentStore();
+        var store = Store;
         await SeedAsync(store, status);
         var publisher = Substitute.For<IWebhookPublisher>();
 
-        using (var session = store.OpenAsyncSession())
+        using (var session = store.OpenSession())
             await Recipient(session, webhooksOn ? publisher : null).HandleAsync(new CoverageBuildCompletedWebhookMessage { BuildId = BuildId });
 
         publisher.ReceivedCalls().Should().BeEmpty("there is no finalized build to announce, or no publisher to announce it with");

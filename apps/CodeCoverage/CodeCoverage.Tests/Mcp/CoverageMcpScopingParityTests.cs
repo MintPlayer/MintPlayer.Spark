@@ -1,3 +1,4 @@
+using MintPlayer.Spark.Testing;
 using System.Net;
 using System.Net.Http.Json;
 using System.Security.Claims;
@@ -23,6 +24,7 @@ namespace CodeCoverage.Tests.Mcp;
 /// the browse side is HTTP for anonymous callers and, for a signed-in one, the controller under a cookie principal inside
 /// the host (this host has no sign-in a test can drive: GitHub OAuth only). Only GitHub's network edge is stubbed.
 /// </remarks>
+[Trait(SparkTestTraits.Database, SparkTestTraits.Any)]
 [Collection(CoverageMcpHostCollection.Name)]
 public class CoverageMcpScopingParityTests(CoverageMcpHostFixture fixture)
 {

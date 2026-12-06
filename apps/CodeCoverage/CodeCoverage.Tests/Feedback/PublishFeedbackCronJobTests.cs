@@ -1,11 +1,10 @@
+using MintPlayer.Spark.Abstractions.Storage;
 using MintPlayer.Spark;
 using CodeCoverage.Forge;
 using CodeCoverage.Entities;
 using CodeCoverage.Feedback;
 using Microsoft.Extensions.Logging.Abstractions;
 using MintPlayer.Spark.Messaging.Abstractions;
-using Raven.Client.Documents;
-using Raven.Client.Documents.Session;
 using Xunit;
 
 namespace CodeCoverage.Tests.Feedback;
@@ -18,9 +17,8 @@ namespace CodeCoverage.Tests.Feedback;
 /// re-enqueue it. These tests cover the second query, including that its
 /// generated index actually exists.
 /// </summary>
-public class PublishFeedbackCronJobTests : CoverageRavenTest
+public class PublishFeedbackCronJobTests : CoverageTest
 {
-    protected override bool DeployIndexes => true;
 
     private const long RepoId = 204431316;
 
@@ -50,12 +48,12 @@ public class PublishFeedbackCronJobTests : CoverageRavenTest
         }
     }
 
-    private static PublishFeedbackCronJob Create(IAsyncDocumentSession session, RecordingBus bus)
-        => new(session.AsSparkSession(), bus, NullLogger<PublishFeedbackCronJob>.Instance);
+    private static PublishFeedbackCronJob Create(ISparkSession session, RecordingBus bus)
+        => new(session, bus, NullLogger<PublishFeedbackCronJob>.Instance);
 
-    private static async Task SeedComment(IDocumentStore store, int pr, string state, DateTime? next)
+    private static async Task SeedComment(ISparkStore store, int pr, string state, DateTime? next)
     {
-        using var seed = store.OpenAsyncSession();
+        using var seed = store.OpenSession();
         await seed.StoreAsync(new PullRequestFeedback
         {
             Repository = Entities.Repository.DocumentId(EForgeProvider.GitHub, RepoId),
@@ -76,12 +74,12 @@ public class PublishFeedbackCronJobTests : CoverageRavenTest
     [Fact]
     public async Task A_due_comment_retry_is_re_enqueued()
     {
-        using var store = GetDocumentStore();
+        var store = Store;
         await SeedComment(store, 79, "Retry", DateTime.UtcNow.AddMinutes(-1));
-        WaitForIndexing(store);
+        await WaitForConsistencyAsync();
 
         var bus = new RecordingBus();
-        using var session = store.OpenAsyncSession();
+        using var session = store.OpenSession();
         await Create(session, bus).RunAsync(default);
 
         bus.Broadcast.OfType<PublishPullRequestCommentMessage>().Should().ContainSingle();
@@ -92,12 +90,12 @@ public class PublishFeedbackCronJobTests : CoverageRavenTest
     [Fact]
     public async Task A_retry_that_is_not_due_yet_is_left_alone()
     {
-        using var store = GetDocumentStore();
+        var store = Store;
         await SeedComment(store, 79, "Retry", DateTime.UtcNow.AddHours(1));
-        WaitForIndexing(store);
+        await WaitForConsistencyAsync();
 
         var bus = new RecordingBus();
-        using var session = store.OpenAsyncSession();
+        using var session = store.OpenSession();
         await Create(session, bus).RunAsync(default);
 
         bus.Broadcast.OfType<PublishPullRequestCommentMessage>().Should().BeEmpty();
@@ -113,12 +111,12 @@ public class PublishFeedbackCronJobTests : CoverageRavenTest
     [InlineData("Unavailable")]
     public async Task Terminal_states_are_never_swept(string state)
     {
-        using var store = GetDocumentStore();
+        var store = Store;
         await SeedComment(store, 79, state, DateTime.UtcNow.AddMinutes(-1));
-        WaitForIndexing(store);
+        await WaitForConsistencyAsync();
 
         var bus = new RecordingBus();
-        using var session = store.OpenAsyncSession();
+        using var session = store.OpenSession();
         await Create(session, bus).RunAsync(default);
 
         bus.Broadcast.OfType<PublishPullRequestCommentMessage>().Should().BeEmpty();

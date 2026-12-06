@@ -20,11 +20,11 @@ namespace CodeCoverage.Tests.Dependencies.Lifecycle;
 /// The dependency saga (dependency-updates PRD §13.8 N5–N7) with the forge and the git writer scripted and the run state in a
 /// real RavenDB, like the merge queue's engine tests. Each test names the decision it holds (§13.11.1).
 /// </summary>
-public class DependencySagaTests : CoverageRavenTest
+public class DependencySagaTests : CoverageTest
 {
     private async Task<DependencyHarness> HarnessAsync(bool enabled = true, int bisectBudget = 0, bool secondPullRequest = false)
     {
-        var harness = new DependencyHarness(GetDocumentStore());
+        var harness = new DependencyHarness(Store);
         await harness.SeedAsync(enabled, bisectBudget);
         if (secondPullRequest)
         {
@@ -858,7 +858,7 @@ public class DependencySagaTests : CoverageRavenTest
 
     // ── #683 H2–H7: a bot hold is evidence, and belongs to the pull request it was gathered on ──────────
 
-    private const string OtherRepositoryId = "Repositories/github/2";
+    private const string OtherRepositoryId = "repositories/github/2";
 
     /// <summary>The N6 sequence: red, re-run, red again, green without lodash. lodash is convicted on the rolling pull request.</summary>
     private async Task<(DependencyHarness H, int PullRequest)> ConvictLodashAsync()
@@ -882,8 +882,8 @@ public class DependencySagaTests : CoverageRavenTest
     /// <summary>Adds a writer's comment hold and another repository's red verdict on lodash, which no close or unhold here touches.</summary>
     private static async Task SeedForeignEvidenceAsync(DependencyHarness h, DateTime atUtc)
     {
-        using var session = h.Store.OpenAsyncSession();
-        var states = new DependencyStateStore(session.AsSparkSession());
+        using var session = h.Store.OpenSession();
+        var states = new DependencyStateStore(session);
         var state = await states.LoadAsync(RepositoryId);
         DependencyHolds.AddCommandHold(state, "express", isGroup: false, "maintainer", h.Time.GetUtcNow());
         var fleet = await states.LoadFleetAsync(DependencyHarness.AccountId);
@@ -977,9 +977,9 @@ public class DependencySagaTests : CoverageRavenTest
     public async Task Issue683_H6_a_merge_prunes_this_repositorys_red_entries_for_the_versions_it_applied()
     {
         var h = await HarnessAsync();
-        using (var session = h.Store.OpenAsyncSession())
+        using (var session = h.Store.OpenSession())
         {
-            var fleet = await new DependencyStateStore(session.AsSparkSession()).LoadFleetAsync(DependencyHarness.AccountId);
+            var fleet = await new DependencyStateStore(session).LoadFleetAsync(DependencyHarness.AccountId);
             fleet.RedVersions.Add(new DependencyFleetRed { Ecosystem = "npm", DepName = "chalk", Version = "4.1.2", Repository = RepositoryId, AtUtc = h.Time.GetUtcNow().UtcDateTime });
             // Another repository's verdict on another version: it does not keep 4.1.2 out here, and this merge does not prune it.
             fleet.RedVersions.Add(new DependencyFleetRed { Ecosystem = "npm", DepName = "chalk", Version = "4.1.1", Repository = OtherRepositoryId, AtUtc = h.Time.GetUtcNow().UtcDateTime });

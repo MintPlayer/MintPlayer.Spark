@@ -1,8 +1,9 @@
+using MintPlayer.Spark;
+using MintPlayer.Spark.Abstractions.Storage;
 using System.Text.Json;
 using CodeCoverage.CommitGraph;
 using CodeCoverage.Entities;
 using CodeCoverage.Forge;
-using Raven.Client.Documents;
 using Xunit;
 
 namespace CodeCoverage.Tests.CommitGraph;
@@ -12,7 +13,7 @@ namespace CodeCoverage.Tests.CommitGraph;
 /// load and no query, emails never leave the server, avatars cost no forge call when they can be
 /// parsed or are cached, and the sidecar's 410 reaches the client as <c>stale</c>.
 /// </summary>
-public class CommitGraphReaderTests : CoverageRavenTest
+public class CommitGraphReaderTests : CoverageTest
 {
     private const long RepoGitHubId = 42;
     private static readonly string RepoId = Repository.DocumentId(EForgeProvider.GitHub, RepoGitHubId);
@@ -28,22 +29,22 @@ public class CommitGraphReaderTests : CoverageRavenTest
     private const string Known = "author@example.invalid";
     private const string Unknown = "nobody@example.invalid";
 
-    private static async Task<(CommitGraphKit Kit, Repository Repository)> SetUpAsync(IDocumentStore store, params (string Sha, string? Email)[] rows)
+    private async Task<(CommitGraphKit Kit, Repository Repository)> SetUpAsync(ISparkStore store, params (string Sha, string? Email)[] rows)
     {
-        var kit = new CommitGraphKit(store);
+        var kit = new CommitGraphKit(Services);
         await CommitGraphKit.SeedRepositoryAsync(store, RepoGitHubId);
         await CommitGraphKit.SeedMirrorAsync(store, kit.Sidecar, RepoGitHubId, 10, Now, fetchedAtUtc: Now);
         kit.Sidecar.Pages[$"github/{RepoGitHubId}"] = FakeSidecar.Page(rows);
-        using var session = store.OpenAsyncSession();
+        using var session = store.OpenSession();
         return (kit, (await session.LoadAsync<Repository>(RepoId))!);
     }
 
     [Fact]
     public async Task The_coverage_overlay_is_one_load_and_no_query()
     {
-        using var store = GetDocumentStore();
+        var store = Store;
         var (kit, repository) = await SetUpAsync(store, (ShaA, null), (ShaB, null), (ShaC, null));
-        using (var seed = store.OpenAsyncSession())
+        using (var seed = store.OpenSession())
         {
             await seed.StoreAsync(new Commit
             {
@@ -56,8 +57,10 @@ public class CommitGraphReaderTests : CoverageRavenTest
             await seed.SaveChangesAsync();
         }
 
+        // RavenDB counts its queries; the other stores have no such hook, and their loads are by id as well (#777).
         var queries = 0;
-        store.OnBeforeQuery += (_, _) => Interlocked.Increment(ref queries);
+        if (store.ProviderName == SparkStoreProviders.RavenDb)
+            store.AsRavenStore().OnBeforeQuery += (_, _) => Interlocked.Increment(ref queries);
 
         var page = await kit.Get<ICommitGraphReader>().ReadAsync(repository, new CommitGraphRequest());
 
@@ -78,7 +81,7 @@ public class CommitGraphReaderTests : CoverageRavenTest
     [Fact]
     public async Task A_commit_names_the_latest_release_run_of_its_own_repository_only()
     {
-        using var store = GetDocumentStore();
+        var store = Store;
         var (kit, repository) = await SetUpAsync(store, (ShaA, null), (ShaB, null), (ShaC, null));
         var runs = $"https://github.com/{repository.FullName}/actions/runs/";
         var page = FakeSidecar.Page((ShaA, null), (ShaB, null), (ShaC, null));
@@ -118,7 +121,7 @@ public class CommitGraphReaderTests : CoverageRavenTest
     [Fact]
     public async Task No_email_reaches_the_response_and_no_reply_authors_cost_no_forge_call()
     {
-        using var store = GetDocumentStore();
+        var store = Store;
         var (kit, repository) = await SetUpAsync(store,
             (ShaA, NoReplyWithId), (ShaB, NoReplyLogin), (ShaC, Known), ("dddddddddddddddddddddddddddddddddddddddd", Unknown));
         kit.Avatars.Answers[Known] = "https://avatars.githubusercontent.com/u/99?v=4";
@@ -144,7 +147,7 @@ public class CommitGraphReaderTests : CoverageRavenTest
     [Fact]
     public async Task A_page_of_only_no_reply_authors_makes_no_forge_call_and_a_second_view_makes_none_either()
     {
-        using var store = GetDocumentStore();
+        var store = Store;
         var (kit, repository) = await SetUpAsync(store, (ShaA, NoReplyWithId), (ShaB, Known), (ShaC, Unknown));
         kit.Avatars.Answers[Known] = "https://avatars.githubusercontent.com/u/99?v=4";
 
@@ -168,7 +171,7 @@ public class CommitGraphReaderTests : CoverageRavenTest
     [Fact]
     public async Task The_avatar_image_is_fetched_once_from_the_allowed_host_and_then_served_from_the_cache()
     {
-        using var store = GetDocumentStore();
+        var store = Store;
         var (kit, repository) = await SetUpAsync(store, (ShaA, NoReplyWithId));
         var key = (await kit.Get<ICommitGraphReader>().ReadAsync(repository, new CommitGraphRequest())).Rows[0].AvatarKey!;
 
@@ -186,7 +189,7 @@ public class CommitGraphReaderTests : CoverageRavenTest
     [Fact]
     public async Task An_svg_avatar_is_refused_because_it_can_carry_script()
     {
-        using var store = GetDocumentStore();
+        var store = Store;
         var (kit, repository) = await SetUpAsync(store, (ShaA, NoReplyWithId));
         kit.Images.ContentType = "image/svg+xml";
         var key = (await kit.Get<ICommitGraphReader>().ReadAsync(repository, new CommitGraphRequest())).Rows[0].AvatarKey!;
@@ -201,7 +204,7 @@ public class CommitGraphReaderTests : CoverageRavenTest
     [Fact]
     public async Task An_avatar_whose_bytes_are_not_the_image_it_claims_is_refused()
     {
-        using var store = GetDocumentStore();
+        var store = Store;
         var (kit, repository) = await SetUpAsync(store, (ShaA, NoReplyWithId));
         kit.Images.Bytes = "<html>not a picture</html>"u8.ToArray();
         var key = (await kit.Get<ICommitGraphReader>().ReadAsync(repository, new CommitGraphRequest())).Rows[0].AvatarKey!;
@@ -212,7 +215,7 @@ public class CommitGraphReaderTests : CoverageRavenTest
     [Fact]
     public async Task A_moved_snapshot_answers_stale_with_the_current_snapshot_id()
     {
-        using var store = GetDocumentStore();
+        var store = Store;
         var (kit, repository) = await SetUpAsync(store, (ShaA, null));
 
         var page = await kit.Get<ICommitGraphReader>().ReadAsync(repository, new CommitGraphRequest(Snapshot: "an-old-snapshot"));
@@ -225,7 +228,7 @@ public class CommitGraphReaderTests : CoverageRavenTest
     [Fact]
     public async Task A_stale_mirror_serves_its_rows_and_queues_a_refresh_that_cannot_clone()
     {
-        using var store = GetDocumentStore();
+        var store = Store;
         var (kit, repository) = await SetUpAsync(store, (ShaA, null));
         kit.Time.Now = kit.Time.Now.AddHours(1);
 
@@ -241,13 +244,13 @@ public class CommitGraphReaderTests : CoverageRavenTest
     [Fact]
     public async Task A_read_stamps_the_view_for_the_eviction_order()
     {
-        using var store = GetDocumentStore();
+        var store = Store;
         var (kit, repository) = await SetUpAsync(store, (ShaA, null));
         kit.Time.Now = kit.Time.Now.AddDays(3);
 
         await kit.Get<ICommitGraphReader>().ReadAsync(repository, new CommitGraphRequest());
 
-        using var session = store.OpenAsyncSession();
+        using var session = store.OpenSession();
         (await session.LoadAsync<RepositoryGraphState>(RepositoryGraphState.ForRepository(RepoId)))!
             .LastViewedAtUtc.Should().Be(kit.Time.Now.UtcDateTime);
     }
@@ -258,13 +261,13 @@ public class CommitGraphReaderTests : CoverageRavenTest
         // The bus drops a repeated key, as the real one does. The first view clones; the mirror is then
         // lost (a wiped volume) a minute later, inside the same view window. The second clone request
         // must reach the queue, or the state says "syncing" with nothing behind it until the lost bound.
-        using var store = GetDocumentStore();
-        var kit = new CommitGraphKit(store);
+        var store = Store;
+        var kit = new CommitGraphKit(Services);
         kit.Bus.Deduplicates = true;
         await CommitGraphKit.SeedRepositoryAsync(store, RepoGitHubId);
         kit.Sidecar.Pages[$"github/{RepoGitHubId}"] = FakeSidecar.Page((ShaA, null));
         Repository repository;
-        using (var session = store.OpenAsyncSession())
+        using (var session = store.OpenSession())
             repository = (await session.LoadAsync<Repository>(RepoId))!;
         var reader = () => kit.Get<ICommitGraphReader>().ReadAsync(repository, new CommitGraphRequest());
 
@@ -288,11 +291,11 @@ public class CommitGraphReaderTests : CoverageRavenTest
     [Fact]
     public async Task Without_a_configured_sidecar_the_graph_is_unavailable_and_nothing_is_queued()
     {
-        using var store = GetDocumentStore();
-        var kit = new CommitGraphKit(store);
+        var store = Store;
+        var kit = new CommitGraphKit(Services);
         kit.Options.SidecarUrl = null;
         await CommitGraphKit.SeedRepositoryAsync(store, RepoGitHubId);
-        using var session = store.OpenAsyncSession();
+        using var session = store.OpenSession();
         var repository = (await session.LoadAsync<Repository>(RepoId))!;
 
         var page = await kit.Get<ICommitGraphReader>().ReadAsync(repository, new CommitGraphRequest());

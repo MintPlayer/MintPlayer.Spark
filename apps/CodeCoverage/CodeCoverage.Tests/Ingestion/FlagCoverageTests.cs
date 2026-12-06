@@ -1,3 +1,4 @@
+using MintPlayer.Spark.Abstractions.Storage;
 using MintPlayer.Spark;
 using System.Text;
 using CodeCoverage.Entities;
@@ -7,7 +8,6 @@ using CodeCoverage.Tests.Services;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
-using Raven.Client.Documents;
 using Xunit;
 
 namespace CodeCoverage.Tests.Ingestion;
@@ -18,15 +18,15 @@ namespace CodeCoverage.Tests.Ingestion;
 /// destroys it), finalize materializes per-flag trees and totals, retries
 /// stay idempotent because per-flag merging is the same max-merge.
 /// </summary>
-public class FlagCoverageTests : CoverageRavenTest
+public class FlagCoverageTests : CoverageTest
 {
-    private const string BuildId = "Commits/7/def/builds/9-1";
+    private const string BuildId = "builds/commits/7/def/builds/9-1";
 
-    private static ParseSessionRecipient CreateRecipient(IDocumentStore store, Raven.Client.Documents.Session.IAsyncDocumentSession session)
+    private ParseSessionRecipient CreateRecipient(ISparkStore store, ISparkSession session)
     {
         var services = new ServiceCollection()
             .AddSingleton(store)
-            .AddCoverageSession(session)
+            .AddAppSession(session, Services)
             .AddSingleton<ICoverageParserFactory, CoverageParserFactory>()
             .AddSingleton<CodeCoverage.Webhooks.CoverageWebhookPublisher>()
             .AddSingleton(typeof(ILogger<>), typeof(NullLogger<>))
@@ -35,12 +35,12 @@ public class FlagCoverageTests : CoverageRavenTest
     }
 
     /// <summary>Two sessions with different flags covering different files.</summary>
-    private static async Task Seed(IDocumentStore store)
+    private async Task Seed(ISparkStore store)
     {
-        using var seed = store.OpenAsyncSession();
+        using var seed = store.OpenSession();
         var build = new Build
         {
-            Commit = "Commits/7/def",
+            Commit = "commits/7/def",
             CiRunId = 9,
             CiRunAttempt = 1,
             CreatedAtUtc = DateTime.UtcNow,
@@ -51,20 +51,17 @@ public class FlagCoverageTests : CoverageRavenTest
             ],
         };
         await seed.StoreAsync(build, BuildId);
-        seed.Advanced.Attachments.Store(build, UploadAttachments.ReportName("s1", 0, "lcov.info"),
-            new MemoryStream(Encoding.UTF8.GetBytes("SF:/w/libs/a/x.ts\nDA:1,1\nDA:2,0\nend_of_record\n")));
-        seed.Advanced.Attachments.Store(build, UploadAttachments.ReportName("s2", 0, "lcov.info"),
-            new MemoryStream(Encoding.UTF8.GetBytes("SF:/w/libs/b/y.ts\nDA:1,1\nDA:2,1\nend_of_record\n")));
-        seed.Advanced.Attachments.Store(build, UploadAttachments.FileListName("s1"),
-            new MemoryStream(Encoding.UTF8.GetBytes("libs/a/x.ts\nlibs/b/y.ts")));
+        await RunData.Entities.StoreAsync(seed, seed.GetId(build)!, UploadAttachments.ReportName("s1", 0, "lcov.info"), new MemoryStream(Encoding.UTF8.GetBytes("SF:/w/libs/a/x.ts\nDA:1,1\nDA:2,0\nend_of_record\n")), null, CancellationToken.None);
+        await RunData.Entities.StoreAsync(seed, seed.GetId(build)!, UploadAttachments.ReportName("s2", 0, "lcov.info"), new MemoryStream(Encoding.UTF8.GetBytes("SF:/w/libs/b/y.ts\nDA:1,1\nDA:2,1\nend_of_record\n")), null, CancellationToken.None);
+        await RunData.Entities.StoreAsync(seed, seed.GetId(build)!, UploadAttachments.FileListName("s1"), new MemoryStream(Encoding.UTF8.GetBytes("libs/a/x.ts\nlibs/b/y.ts")), null, CancellationToken.None);
         await seed.SaveChangesAsync();
     }
 
-    private static async Task ParseBoth(IDocumentStore store)
+    private async Task ParseBoth(ISparkStore store)
     {
         foreach (var sessionId in new[] { "s1", "s2" })
         {
-            using var session = store.OpenAsyncSession();
+            using var session = store.OpenSession();
             var recipient = CreateRecipient(store, session);
             await recipient.HandleAsync(new ParseSessionMessage { BuildId = BuildId, SessionId = sessionId });
         }
@@ -73,18 +70,18 @@ public class FlagCoverageTests : CoverageRavenTest
     [Fact]
     public async Task Flagged_sessions_produce_per_flag_documents_and_finalize_totals()
     {
-        using var store = GetDocumentStore();
+        var store = Store;
         await Seed(store);
         await ParseBoth(store);
 
-        using (var session = store.OpenAsyncSession())
+        using (var session = store.OpenSession())
         {
             var build = await session.LoadAsync<Build>(BuildId);
-            await BuildFinalizer.Finalize(session.AsSparkSession(), new ScriptedDiffService(), build, "Explicit", CancellationToken.None);
+            await BuildFinalizer.Finalize(session, new ScriptedDiffService(), build, "Explicit", CancellationToken.None);
             await session.SaveChangesAsync();
         }
 
-        using var verify = store.OpenAsyncSession();
+        using var verify = store.OpenSession();
         var finalized = await verify.LoadAsync<Build>(BuildId);
 
         finalized.FlagCoverage.Should().NotBeNull();
@@ -110,19 +107,19 @@ public class FlagCoverageTests : CoverageRavenTest
     [Fact]
     public async Task Reparsing_the_same_session_is_idempotent_for_flag_totals()
     {
-        using var store = GetDocumentStore();
+        var store = Store;
         await Seed(store);
         await ParseBoth(store);
         await ParseBoth(store); // retry — max-merge must not double anything
 
-        using (var session = store.OpenAsyncSession())
+        using (var session = store.OpenSession())
         {
             var build = await session.LoadAsync<Build>(BuildId);
-            await BuildFinalizer.Finalize(session.AsSparkSession(), new ScriptedDiffService(), build, "Explicit", CancellationToken.None);
+            await BuildFinalizer.Finalize(session, new ScriptedDiffService(), build, "Explicit", CancellationToken.None);
             await session.SaveChangesAsync();
         }
 
-        using var verify = store.OpenAsyncSession();
+        using var verify = store.OpenSession();
         var finalized = await verify.LoadAsync<Build>(BuildId);
         finalized.FlagCoverage!["unit"].LinesCoverable.Should().Be(2);
         finalized.FlagCoverage["unit"].LinesCovered.Should().Be(1);

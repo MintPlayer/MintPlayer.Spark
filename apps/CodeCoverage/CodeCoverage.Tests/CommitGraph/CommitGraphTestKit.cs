@@ -1,3 +1,4 @@
+using MintPlayer.Spark.Abstractions.Storage;
 using System.Net;
 using System.Text;
 using System.Text.Json;
@@ -10,8 +11,6 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using MintPlayer.Spark.Messaging.Abstractions;
-using Raven.Client.Documents;
-using Raven.Client.Documents.Session;
 
 namespace CodeCoverage.Tests.CommitGraph;
 
@@ -165,7 +164,7 @@ public sealed class StubImages : HttpMessageHandler
     }
 }
 
-/// <summary>Everything the commit-graph services need, wired over one test store.</summary>
+/// <summary>Everything the commit-graph services need, wired over one test's store (<paramref name="driver"/>: the driver's services).</summary>
 public sealed class CommitGraphKit
 {
     public FakeSidecar Sidecar { get; } = new();
@@ -177,12 +176,12 @@ public sealed class CommitGraphKit
     public CommitGraphOptions Options { get; } = new() { SidecarUrl = FakeSidecar.BaseUrl, AvatarKeySecret = "test-avatar-key" };
     public IServiceProvider Services { get; }
 
-    public CommitGraphKit(IDocumentStore store, ScriptedDiffService? forge = null, Action<IServiceCollection>? extra = null)
+    public CommitGraphKit(IServiceProvider driver, ScriptedDiffService? forge = null, Action<IServiceCollection>? extra = null)
     {
         Forge = forge ?? new ScriptedDiffService();
         var services = new ServiceCollection();
         services.AddLogging(logging => logging.SetMinimumLevel(LogLevel.None));
-        services.AddCoverageStorage(store);
+        services.AddAppStore(driver);
         services.AddSingleton<IMessageBus>(Bus);
         services.AddSingleton<IForgeIntegration>(Forge);
         services.AddSingleton<IForgeIntegrationResolver>(Forge);
@@ -226,11 +225,12 @@ public sealed class CommitGraphKit
     }
 
     /// <summary>Seeds a mirror the app and the sidecar both know about.</summary>
-    public static async Task SeedMirrorAsync(IDocumentStore store, FakeSidecar sidecar, long repoId, long size, DateTime? viewedAtUtc,
+    public static async Task SeedMirrorAsync(ISparkStore store, FakeSidecar sidecar, long repoId, long size, DateTime? viewedAtUtc,
         string? installation = "github:1", DateTime? fetchedAtUtc = null)
     {
-        using var session = store.OpenAsyncSession();
-        var repositoryId = Repository.DocumentId(EForgeProvider.GitHub, repoId);
+        using var session = store.OpenSession();
+        // Lower case, as every store gives it back (ids are lower case on every store, #536 D7).
+        var repositoryId = Repository.DocumentId(EForgeProvider.GitHub, repoId).ToLowerInvariant();
         await session.StoreAsync(new RepositoryGraphState
         {
             Repository = repositoryId,
@@ -246,9 +246,9 @@ public sealed class CommitGraphKit
     }
 
     /// <summary>Seeds a connected repository (public unless said otherwise).</summary>
-    public static async Task SeedRepositoryAsync(IDocumentStore store, long repoId, string owner = "acme", string? name = null, bool isPrivate = false)
+    public static async Task SeedRepositoryAsync(ISparkStore store, long repoId, string owner = "acme", string? name = null, bool isPrivate = false)
     {
-        using var session = store.OpenAsyncSession();
+        using var session = store.OpenSession();
         name ??= $"repo{repoId}";
         await session.StoreAsync(new Repository
         {
@@ -258,7 +258,7 @@ public sealed class CommitGraphKit
             FullName = $"{owner}/{name}",
             OwnerLogin = owner,
             IsPrivate = isPrivate,
-        }, Repository.DocumentId(EForgeProvider.GitHub, repoId));
+        }, Repository.DocumentId(EForgeProvider.GitHub, repoId).ToLowerInvariant());
         await session.SaveChangesAsync();
     }
 

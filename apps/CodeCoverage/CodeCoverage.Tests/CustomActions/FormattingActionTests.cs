@@ -1,3 +1,4 @@
+using MintPlayer.Spark.Abstractions.Storage;
 using MintPlayer.Spark;
 using CodeCoverage.CustomActions;
 using CodeCoverage.Dependencies.Onboarding;
@@ -22,7 +23,7 @@ namespace CodeCoverage.Tests.CustomActions;
 /// whose default branch has <c>formatting.yml</c>, ask once whether the pull requests go to the merge queue when one of
 /// them has it, and report every repository that was not started.
 /// </summary>
-public class FormattingActionTests : CoverageRavenTest
+public class FormattingActionTests : CoverageTest
 {
     private static readonly string Second = Repository.DocumentId(EForgeProvider.GitHub, 920002);
     private static readonly string Foreign = Repository.DocumentId(EForgeProvider.GitHub, 920001);
@@ -74,17 +75,17 @@ public class FormattingActionTests : CoverageRavenTest
     private void Target(string id, FormattingTarget? target, string? refusal = null)
         => onboarding.FormattingTargetAsync(Arg.Is<Repository>(r => string.Equals(r.Id.Value, id, StringComparison.OrdinalIgnoreCase)), Arg.Any<CancellationToken>()).Returns((target, refusal));
 
-    private async Task<T> ActionAsync<T>(Func<IDependencyOnboardingService, IOnboardingService, IFormatRunEngine, Raven.Client.Documents.Session.IAsyncDocumentSession,
+    private async Task<T> ActionAsync<T>(Func<IDependencyOnboardingService, IOnboardingService, IFormatRunEngine, ISparkSession,
         IManager, ISparkCurrentPrincipal, IEnumerable<IForgeRepositoryAdministration>, T> create)
     {
-        var h = new DependencyHarness(GetDocumentStore());
+        var h = new DependencyHarness(Store);
         await h.SeedAsync(enabled: false);
         await h.StoreAsync(new Repository { GitHubId = 920002, Name = "site", FullName = "acme/site", OwnerLogin = "acme", DefaultBranch = "main" }, Second);
         await h.StoreAsync(new Repository { GitHubId = 920001, Name = "tool", FullName = "other-org/tool", OwnerLogin = "other-org", DefaultBranch = "main" }, Foreign);
-        return create(new ScriptedPermissions(), onboarding, engine, h.Store.OpenAsyncSession(), manager, user, [administration]);
+        return create(new ScriptedPermissions(), onboarding, engine, h.Store.OpenSession(), manager, user, [administration]);
     }
 
-    private Task<FormatRepositoryAction> FormatAsync() => ActionAsync((p, o, e, s, m, u, a) => new FormatRepositoryAction(p, o, e, s.AsSparkSession(), m, u, a));
+    private Task<FormatRepositoryAction> FormatAsync() => ActionAsync((p, o, e, s, m, u, a) => new FormatRepositoryAction(p, o, e, s, m, u, a));
 
     private static CustomActionArgs Selected(params string[] ids)
         => new() { SelectedItems = [.. ids.Select(id => new QueryResultItem { Id = id, Values = [] })] };
@@ -203,7 +204,7 @@ public class FormattingActionTests : CoverageRavenTest
     [Fact]
     public async Task Lint_starts_a_lint_run()
     {
-        var action = await ActionAsync((p, o, e, s, m, u, a) => new LintRepositoryAction(p, o, e, s.AsSparkSession(), m, u, a));
+        var action = await ActionAsync((p, o, e, s, m, u, a) => new LintRepositoryAction(p, o, e, s, m, u, a));
         var args = Selected(Second);
 
         await action.ExecuteAsync(args);

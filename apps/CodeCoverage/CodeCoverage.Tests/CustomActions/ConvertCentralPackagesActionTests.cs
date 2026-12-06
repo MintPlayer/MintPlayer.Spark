@@ -19,7 +19,7 @@ namespace CodeCoverage.Tests.CustomActions;
 /// multi-target-dependency-split-PRD P7 (M7): "Convert central package management" on several repositories asks one direction,
 /// then converts each repository the caller manages and reports every one that was not.
 /// </summary>
-public class ConvertCentralPackagesActionTests : CoverageRavenTest
+public class ConvertCentralPackagesActionTests : CoverageTest
 {
     private static readonly string Foreign = Repository.DocumentId(EForgeProvider.GitHub, 920001);
 
@@ -45,10 +45,10 @@ public class ConvertCentralPackagesActionTests : CoverageRavenTest
 
     private async Task<ConvertCentralPackagesAction> ActionAsync()
     {
-        var h = new DependencyHarness(GetDocumentStore());
+        var h = new DependencyHarness(Store);
         await h.SeedAsync(enabled: false);
         await h.StoreAsync(new Repository { GitHubId = 920001, Name = "tool", FullName = "other-org/tool", OwnerLogin = "other-org", DefaultBranch = "main" }, Foreign);
-        return new ConvertCentralPackagesAction(new ScriptedPermissions(), onboarding, h.Store.OpenAsyncSession().AsSparkSession(), manager);
+        return new ConvertCentralPackagesAction(new ScriptedPermissions(), onboarding, h.Store.OpenSession(), manager);
     }
 
     private static CustomActionArgs Selected(params string[] ids)

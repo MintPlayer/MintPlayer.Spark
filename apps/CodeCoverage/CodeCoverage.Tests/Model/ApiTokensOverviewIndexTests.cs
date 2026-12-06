@@ -4,8 +4,6 @@ using MintPlayer.Spark;
 using CodeCoverage.Entities;
 using CodeCoverage.Forge;
 using CodeCoverage.Indexes;
-using Raven.Client.Documents;
-using Raven.Client.Documents.Linq;
 using Xunit;
 
 namespace CodeCoverage.Tests.Model;
@@ -19,35 +17,29 @@ namespace CodeCoverage.Tests.Model;
 /// from the token document, where the three account fields do not exist, and they come back null
 /// with no error.
 /// </remarks>
-public class ApiTokensOverviewIndexTests : CoverageRavenTest
+public class ApiTokensOverviewIndexTests : CoverageTest
 {
     private static readonly string GitHubAcme = Account.DocumentId(EForgeProvider.GitHub, 7);
     private static readonly string GitLabAcme = Account.DocumentId(EForgeProvider.GitLab, 8);
 
-    private async Task<IDocumentStore> StoreWithIndexAsync()
-    {
-        var store = GetDocumentStore();
-        // A view since #756 M8i: the provider's deployment creates it, as UseSpark() does.
-        MintPlayer.Spark.RavenSparkIndexes.Deploy(store, [typeof(ApiTokens_Overview).Assembly]);
-        await Task.CompletedTask;
-        return store;
-    }
+    /// <summary>A view since #756 M8i: the driver readies it with the app's other views, as <c>UseSpark()</c> does (#777).</summary>
+    private Task<ISparkStore> StoreWithIndexAsync() => Task.FromResult(Store);
 
-    private static async Task SeedAsync(IDocumentStore store)
+    private static async Task SeedAsync(ISparkStore store)
     {
-        using var seed = store.OpenAsyncSession();
+        using var seed = store.OpenSession();
         await seed.StoreAsync(new Account { GitHubId = 7, Login = "acme" }, GitHubAcme);
         await seed.StoreAsync(new Account { GitHubId = 8, Login = "acme-group", Provider = EForgeProvider.GitLab }, GitLabAcme);
-        await seed.StoreAsync(new ApiToken { Account = Id<Account>.FromTrusted(GitHubAcme), Description = "github", Hash = "h1" }, "ApiTokens/github");
-        await seed.StoreAsync(new ApiToken { Account = Id<Account>.FromTrusted(GitLabAcme), Description = "gitlab", Hash = "h2" }, "ApiTokens/gitlab");
-        await seed.StoreAsync(new ApiToken { Account = null, Description = "orphan", Hash = "h3" }, "ApiTokens/orphan");
+        await seed.StoreAsync(new ApiToken { Account = Id<Account>.FromTrusted(GitHubAcme), Description = "github", Hash = "h1" }, "apitokens/github");
+        await seed.StoreAsync(new ApiToken { Account = Id<Account>.FromTrusted(GitLabAcme), Description = "gitlab", Hash = "h2" }, "apitokens/gitlab");
+        await seed.StoreAsync(new ApiToken { Account = null, Description = "orphan", Hash = "h3" }, "apitokens/orphan");
         await seed.SaveChangesAsync();
     }
 
-    private static async Task<VApiToken> ReadAsync(IDocumentStore store, string description)
+    private static async Task<VApiToken> ReadAsync(ISparkStore store, string description)
     {
-        using var session = store.OpenAsyncSession();
-        var spark = session.AsSparkSession();
+        using var session = store.OpenSession();
+        var spark = session;
         return await spark.SingleAsync(spark.Query<VApiToken, ApiTokens_Overview>()
             .Where(t => t.Description == description));
     }
@@ -55,9 +47,9 @@ public class ApiTokensOverviewIndexTests : CoverageRavenTest
     [Fact]
     public async Task The_owner_fields_are_read_from_the_account()
     {
-        using var store = await StoreWithIndexAsync();
+        var store = await StoreWithIndexAsync();
         await SeedAsync(store);
-        WaitForIndexing(store);
+        await WaitForConsistencyAsync();
 
         var github = await ReadAsync(store, "github");
         github.Account.Should().Be(Id<Account>.FromTrusted(GitHubAcme));
@@ -75,11 +67,11 @@ public class ApiTokensOverviewIndexTests : CoverageRavenTest
     [Fact]
     public async Task The_indexed_key_equals_the_accounts_own_OwnerKey()
     {
-        using var store = await StoreWithIndexAsync();
+        var store = await StoreWithIndexAsync();
         await SeedAsync(store);
-        WaitForIndexing(store);
+        await WaitForConsistencyAsync();
 
-        using var session = store.OpenAsyncSession();
+        using var session = store.OpenSession();
         foreach (var (description, accountId) in new[] { ("github", GitHubAcme), ("gitlab", GitLabAcme) })
         {
             var account = await session.LoadAsync<Account>(accountId);
@@ -90,9 +82,9 @@ public class ApiTokensOverviewIndexTests : CoverageRavenTest
     [Fact]
     public async Task A_token_without_an_account_projects_no_owner()
     {
-        using var store = await StoreWithIndexAsync();
+        var store = await StoreWithIndexAsync();
         await SeedAsync(store);
-        WaitForIndexing(store);
+        await WaitForConsistencyAsync();
 
         var orphan = await ReadAsync(store, "orphan");
         orphan.AccountLogin.Should().BeNull();
@@ -107,16 +99,16 @@ public class ApiTokensOverviewIndexTests : CoverageRavenTest
     [Fact]
     public async Task Renaming_the_account_reindexes_its_tokens()
     {
-        using var store = await StoreWithIndexAsync();
+        var store = await StoreWithIndexAsync();
         await SeedAsync(store);
-        WaitForIndexing(store);
+        await WaitForConsistencyAsync();
 
-        using (var rename = store.OpenAsyncSession())
+        using (var rename = store.OpenSession())
         {
             (await rename.LoadAsync<Account>(GitHubAcme)).Login = "acme-renamed";
             await rename.SaveChangesAsync();
         }
-        WaitForIndexing(store);
+        await WaitForConsistencyAsync();
 
         var github = await ReadAsync(store, "github");
         github.AccountLogin.Should().Be("acme-renamed");

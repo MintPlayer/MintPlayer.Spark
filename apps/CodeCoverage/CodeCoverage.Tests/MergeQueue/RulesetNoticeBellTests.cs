@@ -1,3 +1,4 @@
+using MintPlayer.Spark.Abstractions.Storage;
 using MintPlayer.Spark;
 using CodeCoverage.Dependencies.Onboarding;
 using CodeCoverage.Entities;
@@ -8,7 +9,6 @@ using CodeCoverage.Tests.Services;
 using MintPlayer.Spark.Abstractions;
 using MintPlayer.Spark.Notifications;
 using NSubstitute;
-using Raven.Client.Documents;
 using Xunit;
 
 namespace CodeCoverage.Tests.MergeQueue;
@@ -17,9 +17,9 @@ namespace CodeCoverage.Tests.MergeQueue;
 /// #714 Dec5, Dec11: the bell delivers each open notice once to each manager of its repository, when they open the app,
 /// and links to the account page whose repository list carries "Set up rulesets".
 /// </summary>
-public class RulesetNoticeBellTests : CoverageRavenTest
+public class RulesetNoticeBellTests : CoverageTest
 {
-    private const string Viewer = "SparkUsers/1";
+    private const string Viewer = "sparkusers/1";
     private static readonly DateTimeOffset Start = new(2026, 11, 27, 9, 0, 0, TimeSpan.Zero);
     private static readonly string Managed = Repository.DocumentId(EForgeProvider.GitHub, 4711);
     private static readonly string Foreign = Repository.DocumentId(EForgeProvider.GitHub, 4712);
@@ -48,10 +48,10 @@ public class RulesetNoticeBellTests : CoverageRavenTest
 
     private readonly ScriptedOnboarding onboarding = new();
 
-    private async Task<IDocumentStore> StoreAsync()
+    private async Task<ISparkStore> StoreAsync()
     {
-        var store = GetDocumentStore();
-        using var session = store.OpenAsyncSession();
+        var store = Store;
+        using var session = store.OpenSession();
         await session.StoreAsync(new Repository
         {
             Provider = EForgeProvider.GitHub,
@@ -72,16 +72,16 @@ public class RulesetNoticeBellTests : CoverageRavenTest
         return store;
     }
 
-    private async Task RaiseAsync(IDocumentStore store, string repositoryId, Func<IRulesetNotices, Repository, Task> raise)
+    private async Task RaiseAsync(ISparkStore store, string repositoryId, Func<IRulesetNotices, Repository, Task> raise)
     {
-        using var session = store.OpenAsyncSession();
+        using var session = store.OpenSession();
         var repository = (await session.LoadAsync<Repository>(repositoryId))!;
-        await raise(new RulesetNotices(session.AsSparkSession(), time), repository);
+        await raise(new RulesetNotices(session, time), repository);
         await session.SaveChangesAsync();
     }
 
     /// <summary>Delivers as <paramref name="userId"/>; <paramref name="whileNotifying"/> runs inside each notify call.</summary>
-    private async Task<int> DeliverAsync(IDocumentStore store, string? userId = Viewer, Func<Task>? whileNotifying = null)
+    private async Task<int> DeliverAsync(ISparkStore store, string? userId = Viewer, Func<Task>? whileNotifying = null)
     {
         var notifier = Substitute.For<ISparkNotifier>();
         notifier.NotifyAsync(Arg.Any<SparkNotification>(), Arg.Any<CancellationToken>()).Returns(async call =>
@@ -94,13 +94,13 @@ public class RulesetNoticeBellTests : CoverageRavenTest
         manager.GetTranslatedMessage(Arg.Any<string>(), Arg.Any<object[]>())
             .Returns(call => call.ArgAt<string>(0) + string.Concat(call.ArgAt<object[]>(1).Select(a => $"|{a}")));
 
-        using var session = store.OpenAsyncSession();
-        return await new RulesetNoticeBell(session.AsSparkSession(), new FakeSparkCurrentUser(userId), onboarding, notifier, manager).DeliverAsync();
+        using var session = store.OpenSession();
+        return await new RulesetNoticeBell(session, new FakeSparkCurrentUser(userId), onboarding, notifier, manager).DeliverAsync();
     }
 
-    private static async Task<RulesetNotice> LoadAsync(IDocumentStore store, string repositoryId, ERulesetNoticeKind kind)
+    private static async Task<RulesetNotice> LoadAsync(ISparkStore store, string repositoryId, ERulesetNoticeKind kind)
     {
-        using var session = store.OpenAsyncSession();
+        using var session = store.OpenSession();
         return (await session.LoadAsync<RulesetNotice>(RulesetNotice.DocumentId(repositoryId, kind)))!;
     }
 
@@ -112,7 +112,7 @@ public class RulesetNoticeBellTests : CoverageRavenTest
     [Fact]
     public async Task A_manager_hears_about_each_open_notice_once_with_a_link_to_the_account_pages_repositories()
     {
-        using var store = await StoreAsync();
+        var store = await StoreAsync();
         await RaiseAsync(store, Managed, (n, r) => n.RaiseMissingCheckAsync(r, "master", ["test"], ["build"], 7));
         await RaiseAsync(store, Managed, (n, r) => n.RaisePinMismatchAsync(r, "master", new Dictionary<string, long> { ["build"] = 15368 }, 8));
         await RaiseAsync(store, Managed, (n, r) => n.OfferSummaryJobAsync(r, "master", RequiringNames("build", "lint")));
@@ -139,7 +139,7 @@ public class RulesetNoticeBellTests : CoverageRavenTest
     [Fact]
     public async Task A_new_drift_on_the_same_notice_is_delivered_again()
     {
-        using var store = await StoreAsync();
+        var store = await StoreAsync();
         await RaiseAsync(store, Managed, (n, r) => n.RaiseMissingCheckAsync(r, "master", ["test"], ["build"], 7));
         (await DeliverAsync(store)).Should().Be(1);
 
@@ -156,7 +156,7 @@ public class RulesetNoticeBellTests : CoverageRavenTest
     [Fact]
     public async Task A_drift_raised_while_the_bell_delivers_still_reaches_the_viewer()
     {
-        using var store = await StoreAsync();
+        var store = await StoreAsync();
         await RaiseAsync(store, Managed, (n, r) => n.RaiseMissingCheckAsync(r, "master", ["test"], ["build"], 7));
 
         (await DeliverAsync(store, whileNotifying: () => RaiseAsync(store, Managed,
@@ -170,7 +170,7 @@ public class RulesetNoticeBellTests : CoverageRavenTest
     [Fact]
     public async Task Only_a_manager_is_told_and_a_resolved_notice_is_not_delivered()
     {
-        using var store = await StoreAsync();
+        var store = await StoreAsync();
         await RaiseAsync(store, Foreign, (n, r) => n.RaiseMissingCheckAsync(r, "main", ["test"], ["build"], 3));
         await RaiseAsync(store, Managed, (n, r) => n.RaiseMissingCheckAsync(r, "master", ["test"], ["build"], 7));
         await RaiseAsync(store, Managed, (n, r) => n.ResolveAllAsync(r.Id.Value));
@@ -184,7 +184,7 @@ public class RulesetNoticeBellTests : CoverageRavenTest
     [Fact]
     public async Task An_anonymous_caller_or_nothing_open_costs_no_manager_check()
     {
-        using var store = await StoreAsync();
+        var store = await StoreAsync();
         (await DeliverAsync(store)).Should().Be(0);
 
         await RaiseAsync(store, Managed, (n, r) => n.RaiseMissingCheckAsync(r, "master", ["test"], ["build"], 7));
