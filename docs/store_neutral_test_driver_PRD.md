@@ -428,6 +428,39 @@ how every app here is tested, so D4 stands as decided. Rejected:
 app's assembly. `SparkAppData` reads it from the entry assembly, which in a test run is the test host, so a test would
 look in `App_Data`. No app here moves it. M2 reads the value from `TContext`'s assembly if one does.
 
+### S5: seeding that returns once queryable (2026-12-06): targeted, and needed
+
+**The neutral surface already had every piece:**
+- the session's `BeforeStore` and `BeforeDelete`, raised inside `SaveChangesAsync` for every entity, whoever put it in the
+  session;
+- `GetCollectionName`;
+- `ISparkStore.WaitForConsistencyAsync(session, collections, bound, …)`. On RavenDB it is a sliced wait on just the
+  indexes over those collections (`SparkIndexWait`, `RavenSparkStore.cs:29`). Relational stores and InMemory return at
+  once.
+
+A request's own write already uses them this way (`DatabaseAccess.CommitAsync`, `DatabaseAccess.cs:1011-1046`). So no new
+session API is needed.
+
+**Built:** `SparkSeeding.SeedAsync(IServiceProvider, Func<ISparkSession, Task>, TimeSpan?, CancellationToken)` in
+`MintPlayer.Spark.Testing`. It seeds in a session of its own, records the collections the save writes, and waits on those
+alone. If an index is still behind after the bound (default 1 minute, as `WaitForIndexingAsync`), it throws a
+`TimeoutException` naming the index. M2's `SeedAsync` on the driver calls it.
+
+**The test:** `HostFreeStoreTests.A_view_reads_the_seed_right_after_SeedAsync` (red first: `CS0103`). It seeds three books
+and reads a map-reduce view at once, with no wait of its own. Green on RavenDB, InMemory, SQL Server and PostgreSQL.
+
+**The wait is needed, not vacuous.** With the wait switched off, the same test failed on RavenDB in three runs out of
+three: the view returned no rows instead of two. The switch was removed again.
+
+**Difference from today's whole-database wait** (`RavenSparkTestDatabase.WaitForConsistencyAsync`, which
+`SparkEndpointFactory.SeedAsync` calls):
+- An errored or disabled index is not waited on, as in a request. Its query then fails with RavenDB's own error, instead
+  of the wait failing with the index errors (`RavenIndexDeploymentException`).
+- An index over a collection the seed did not write is not waited on.
+
+M2 moves `SparkEndpointFactory.SeedAsync` onto `SparkSeeding` too, so both seeds behave alike. The whole-database wait
+stays, as `WaitForConsistencyAsync`, for a test that writes through the app and then queries.
+
 ### S6: the sort of Spark.Tests (2026-12-06)
 
 The per-class tables are in [`store_neutral_test_driver_S6.md`](store_neutral_test_driver_S6.md), with how they were
