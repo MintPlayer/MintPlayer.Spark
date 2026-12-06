@@ -17,7 +17,7 @@ Grilling round 1 (§3) decided every open question (PRD §7) into D2–D11. No o
 **Resume here:**
 - **Branch:** `feat/777-store-neutral-test-driver`, from master `25e6b73ae`, which holds #756 (PR #773). Rebase it when
   master moves on; never merge master into it.
-- **Next:** spikes S3–S5. S1, S2 and S6 are done (PRD §9), and S1 built most of M1.
+- **Next:** spike S4. S1, S2, S3, S5 and S6 are done (PRD §9), and S1 built most of M1.
 - **Running one class locally** (no sweeps: CI is the sweep):
   - `SPARK_TEST_DATABASE` set to `RavenDB`, `InMemory`, `SqlServer` or `PostgreSql`;
   - `RAVENDB_LICENSE='C:\Repos\MintPlayer.Spark\.secrets\raven-license.log'`;
@@ -32,7 +32,7 @@ Each spike ends with an entry in PRD §9, with evidence: numbers, file:line, a r
 |---|---|---|---|
 | **S1** | **A store with no host.** Does `AddSpark` with a provider and `UseContext<T>`, plus D3's step (made public in the spike), give a working `ISparkStore` from a plain `ServiceCollection` on all four stores? Which host services does it ask for (`IHostEnvironment`, `IConfiguration`, Data Protection, logging)? Does RavenDB's store factory stay unused when the test database replaces the `IDocumentStore`? | A conformance test stores a document, queries a view and reads it back on all four stores, with no host. The list of what `AddSpark` needs without one. | **done**: passes on all four; D3's step is built (PRD §9 S1) |
 | **S2** | **The model source** (D4). How does a referenced app's `App_Data` reach its test project's output: the Web SDK's content items, or something else? Does it also reach a project made by `spark new`, which consumes the packages? What happens when a test project references two Spark apps? | Each app's test output holds its own model, and so does a project made from the template. The behaviour with two apps is known, with a fix if they collide. | **done**: the Web SDK copies it; two apps merge silently, so M3 adds a guard (PRD §9 S2) |
-| **S3** | **The cost per test case** (D5). Time creating, readying and dropping a database with CodeCoverage's model: on PostgreSQL, locally and from a CI run's log, and on SQL Server, locally. Compare a PostgreSQL clone of a migrated template. | Numbers for each step, on CI's PostgreSQL as well as locally. D5's rule then applies: a template if a case costs more than about 1 s there. | open |
+| **S3** | **The cost per test case** (D5). Time creating, readying and dropping a database with CodeCoverage's model: on PostgreSQL, locally and from a CI run's log, and on SQL Server, locally. Compare a PostgreSQL clone of a migrated template. | Numbers for each step, on CI's PostgreSQL as well as locally. D5's rule then applies: a template if a case costs more than about 1 s there. | **done**: about 2 s a case, not commit-bound, so M2 builds the template; CI's figure is inferred, and M8 checks it (PRD §9 S3) |
 | **S4** | **The one line** (D6). Build the required assembly line on DemoApp.Tests, with the packages' candidates and `Directory.Build.targets`' import. | Switching DemoApp.Tests from RavenDB to PostgreSQL is one line and a package. CI's variable still picks another referenced provider. A project with a package but no line fails with a message that names the fix. | open |
 | **S5** | **Seeding that returns once queryable.** On RavenDB the old `SeedAsync` asked the server to hold the save until the indexes it touched caught up (`WaitForIndexesAfterSaveChanges`), with no poll over the whole database. Can `ISparkSession` offer that per save, or does the neutral `SeedAsync` call `WaitForConsistencyAsync` afterwards? Relational stores and InMemory are consistent at commit. | A test queries a view right after `SeedAsync` and passes on all four stores, with no wait of its own. The RavenDB wait is targeted or measured. | **done**: `SparkSeeding` waits on the written collections; without the wait RavenDB's view is empty (PRD §9 S5) |
 | **S6** | **Sort Spark.Tests** (D9). Its 260 RavenDB-driver files: `RavenSparkTestDriver` 169, `RavenSparkSharedTestDriver` 69, `RavenSparkSharedDatabase` 7, `MessagingRavenTestDriver` 15. Which classes test RavenDB itself (stay), which move, and which split? Sort them by what each class uses, not by its usings: a file with no `using Raven.` can still call the RavenDB store the driver hands it. | A table per class: stays, moves or splits, with the RavenDB construct and its neutral replacement, as apps PRD D16 did for CodeCoverage. Counts checked by hand. | **done**: about three tests in four move (PRD §9 S6, [tables](store_neutral_test_driver_S6.md)) |
@@ -79,7 +79,8 @@ at the end of the milestone.
   - *Built in S1:* the step, both callers, and `HostFreeStoreTests`. *Left:* the test against `UseSpark`.
 - **M2. The drivers** (D2, D4, D5):
   - `SparkTestDriver<TContext>`, `SparkSharedDatabase<TContext>` and the pinned `RavenSparkTestDriver<TContext>`;
-  - the PostgreSQL template, if S3 calls for it.
+  - the PostgreSQL template, which S3 calls for: one per model hash and process, clones serialised, the clone's
+    migrator told its schema is there, dropped at process end.
 
   A conformance class runs on all four stores:
   - seed, then query a view;
@@ -177,3 +178,7 @@ at the end of the milestone.
 - **2026-12-06: S5** (PRD §9). `SparkSeeding.SeedAsync` built on the session's own events and the store's targeted wait.
   `HostFreeStoreTests.A_view_reads_the_seed_right_after_SeedAsync` went red (`CS0103`), then green on all four stores.
   With the wait switched off it failed on RavenDB three times out of three.
+- **2026-12-06: S3** (PRD §9). A probe in CodeCoverage.Tests, not committed, timed six databases per store with
+  CodeCoverage's model. PostgreSQL: about 2.1–2.5 s a case, the same with asynchronous commits; a template clone about
+  0.9–1.4 s. RavenDB about 0.4 s, InMemory about 0.06 s. CI's job logs and artifacts hold no per-case figure, so CI's is
+  inferred.

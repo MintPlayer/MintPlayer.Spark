@@ -428,6 +428,49 @@ how every app here is tested, so D4 stands as decided. Rejected:
 app's assembly. `SparkAppData` reads it from the entry assembly, which in a test run is the test host, so a test would
 look in `App_Data`. No app here moves it. M2 reads the value from `TContext`'s assembly if one does.
 
+### S3: the cost per test case (2026-12-06): about 2 s on PostgreSQL, so D5's template is built
+
+**How:** a probe class in CodeCoverage.Tests, run locally and not committed. It made six databases in a row for one
+provider and timed each step:
+- create (`ISparkTestDatabaseProvider.CreateDatabaseAsync`);
+- ready: a plain service collection with `AddSpark`, `UseContext<CoverageSparkContext>` and the database, then D3's step,
+  on CodeCoverage's real model from the test output (79 tables on PostgreSQL);
+- drop.
+
+On PostgreSQL it then kept the first database as a template and timed five `CREATE DATABASE … TEMPLATE` clones and their
+drops. Case #0 pays the process's start-up and is left out below.
+
+| Store | Create | Ready | Drop | A case |
+|---|---|---|---|---|
+| InMemory | 0 ms | 53–72 ms | 0 ms | about 0.06 s |
+| RavenDB, embedded server | 40–90 ms | 300–346 ms | 32–36 ms | about 0.4 s |
+| PostgreSQL, local server | 0 ms (made at first use) | 1,851–2,253 ms | 157–251 ms | about 2.1–2.5 s |
+| PostgreSQL, the same with `synchronous_commit=off` per connection | 0 ms | 1,802–2,214 ms | 153–190 ms | about 2–2.4 s |
+| PostgreSQL, a clone of a readied template | 722–1,185 ms | — | 127–209 ms | about 0.9–1.4 s, plus the step's view and expiry part |
+
+First cases: RavenDB's server start 3.7 s; PostgreSQL 15 s on the first run of the day, 4.9 s on the next.
+
+**CI's figure is inferred, not measured.** CI's PostgreSQL runs with `fsync=off`, `synchronous_commit=off` and
+`full_page_writes=off` (`test.yml:103-105`). Run 47632503500 uploads no trx files, and its console log gives per project
+totals only: CodeCoverage.Tests, 171 tests in 8 m 15 s on the PostgreSQL leg, with classes run in parallel. So no clean
+per-case figure exists. The local run with asynchronous commits took as long as the default one, so the time is not
+spent waiting on the disk, and CI's settings don't remove it. It is work per case: the database, the diff of 79 tables
+and their DDL, the views. Nothing in CI's settings removes that work, so a case on CI is taken to cost well over 1 s.
+M8's first CI run with the driver checks it, from the trx files M8 starts uploading for the weights.
+
+**Decision, by D5's rule:** M2 builds the PostgreSQL template. A clone saves about 1 s of a 2 s case, roughly half. What
+M2 has to solve:
+- **The clone's migrator** must know its schema is already there. `RelationalSparkTestDatabase` keeps the applied
+  model in memory, so a fresh instance over a clone would try to create every table again.
+- **One template per model hash, per process.** `CREATE DATABASE … TEMPLATE` refuses while another session uses the
+  template, and CI runs test assemblies side by side. Clones within a process are serialised, and the template is
+  dropped at process end.
+- **Only the schema is copied.** D3's step still runs on the clone for the views, expiry and live updates, which are
+  cheap and partly in-process.
+
+**SQL Server was not measured with this model.** CodeCoverage.Tests has no SQL Server package, and CI's SQL Server job
+does not run it. D5's template is PostgreSQL's only.
+
 ### S5: seeding that returns once queryable (2026-12-06): targeted, and needed
 
 **The neutral surface already had every piece:**
