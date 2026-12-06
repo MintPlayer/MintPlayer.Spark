@@ -1,9 +1,9 @@
 using CodeCoverage.Entities;
 using CodeCoverage.Forge;
 using MintPlayer.SourceGenerators.Attributes;
-using Raven.Client.Documents;
-using Raven.Client.Documents.Linq;
-using Raven.Client.Documents.Session;
+using CodeCoverage.Indexes;
+using MintPlayer.Spark;
+using MintPlayer.Spark.Abstractions.Storage;
 
 namespace CodeCoverage.Services;
 
@@ -11,7 +11,7 @@ namespace CodeCoverage.Services;
 public partial class SparkVisibility : ISparkVisibility
 {
     [Inject] private readonly IForgeIntegrationResolver forges;
-    [Inject] private readonly IAsyncDocumentSession session;
+    [Inject] private readonly ISparkSession session;
     [Inject] private readonly IEnumerable<IForgeRepositoryAdministration> administrations;
 
     // Task-memoized so concurrent awaiters within the request share one computation.
@@ -130,12 +130,12 @@ public partial class SparkVisibility : ISparkVisibility
         if (unmanaged.Length == 0)
             return [];
 
-        var accounts = await session.Query<Account, Indexes.Accounts_Overview>()
-            .Where(a => a.OwnerKey.In(unmanaged))
-            .ToListAsync();
+        var accounts = await session.ToListAsync(session.Query<VAccount, Accounts_Overview_View>()
+            .Where(a => unmanaged.Contains(a.OwnerKey)));
         var ids = new List<string>();
-        foreach (var account in accounts.Where(a => !a.Id.IsEmpty))
-            ids.AddRange(await AdministeredInAccountAsync(account.Provider, account.Id.Value));
+        foreach (var account in accounts)
+            if (account.Id is { } accountId)
+                ids.AddRange(await AdministeredInAccountAsync(account.Provider, accountId));
         return [.. ids];
     }
 
@@ -156,10 +156,10 @@ public partial class SparkVisibility : ISparkVisibility
             return Empty;
         if (await session.LoadAsync<Account>(accountId) is not { } account)
             return Empty;
-        var repositories = await session.Query<Repository, Indexes.Repositories_Overview>()
+        var rows = await session.ToListAsync(session.Query<VRepository, Repositories_Overview_View>()
             .Where(r => r.Account == accountId)
-            .Take(MaxRepositoriesPerAccount)
-            .ToListAsync();
+            .Take(MaxRepositoriesPerAccount));
+        var repositories = await session.LoadDocumentsAsync<Repository>(rows.Select(r => r.Id));
         return await administration.GetAdministeredRepositoriesAsync(account, repositories);
     }
 
@@ -169,16 +169,8 @@ public partial class SparkVisibility : ISparkVisibility
     private async Task<string[]> QueryVisibleRepositoryIdsAsync()
     {
         var allowed = await GetAllowedOwnersAsync();
-        var ids = await session.Query<Repository, Indexes.Repositories_Overview>()
-            .Where(RepositoryVisibility.Filter(allowed))
-            .ProjectInto<IdRow>()
-            .ToListAsync();
-        return [.. ids.Select(r => r.Id).OfType<string>()];
+        var repositories = await session.ToListAsync(session.Query<VRepository, Repositories_Overview_View>()
+            .Where(RepositoryVisibility.Filter(allowed).ForRows<VRepository>()));
+        return [.. repositories.Select(r => r.Id).OfType<string>()];
     }
-}
-
-/// <summary>A projected document key (#536): a raw session can't project an entity's typed <c>Id</c>.</summary>
-file sealed class IdRow
-{
-    public string? Id { get; set; }
 }

@@ -33,12 +33,20 @@ public partial class M_202611271200_OfferSummaryJob : ISparkMigration
     /// <summary>Run documents loaded per session request.</summary>
     private const int Batch = 256;
 
-    [Inject] private readonly IDocumentStore store;
+    [Inject] private readonly IDocumentStore? raven;
+
+    /// <summary>RavenDB's store: the documents this migration converts were only ever written to RavenDB (#756 PRD D3 (b)).</summary>
+    private IDocumentStore store => raven ?? throw new InvalidOperationException("A RavenDB migration ran without RavenDB.");
     [Inject] private readonly IMessageBus messageBus;
     [Inject] private readonly ILogger<M_202611271200_OfferSummaryJob> logger;
 
     public async Task UpAsync(CancellationToken cancellationToken)
     {
+        // RavenDB only (#756 PRD D3 (b)): IDocumentStore is registered by UseRavenDb alone, and a database on another
+        // store never held these documents.
+        if (raven is null)
+            return;
+
         var repositoryIds = new List<string>();
         using (var session = store.OpenAsyncSession())
         {

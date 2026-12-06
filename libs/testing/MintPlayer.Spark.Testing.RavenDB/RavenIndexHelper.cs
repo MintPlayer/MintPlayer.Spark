@@ -34,8 +34,9 @@ public static class RavenIndexHelper
         => store.WaitForIndexingAsync(database, timeout, cancellationToken: cancellationToken);
 
     /// <summary>
-    /// Registers every <see cref="AbstractIndexCreationTask"/> found in the supplied assemblies
-    /// and then waits for the server to finish building them — a test's first query is free
+    /// Registers every <see cref="AbstractIndexCreationTask"/> found in the supplied assemblies, and
+    /// every Spark view as an index of its name (<see cref="RavenSparkIndexes"/>, as <c>UseSpark()</c>
+    /// does), and then waits for the server to finish building them — a test's first query is free
     /// to assume its indexes are live once this returns.
     /// <para>
     /// Waiting for non-stale alone is not enough on a fresh database, which is the only kind this
@@ -56,17 +57,16 @@ public static class RavenIndexHelper
         ArgumentNullException.ThrowIfNull(store);
         if (assemblies.Length == 0) return;
 
-        foreach (var assembly in assemblies)
-        {
-            await IndexCreation.CreateIndexesAsync(assembly, store);
-        }
+        // The provider's own deployment, so a view is an index too (#756): IndexCreation finds only
+        // AbstractIndexCreationTask classes.
+        await Task.Run(() => RavenSparkIndexes.Deploy(store, assemblies));
 
         // One wait covering both halves: the declared definitions are registered AND everything is
         // up to date. Waiting only for non-stale would be vacuous here — this always runs against
         // a fresh database, where "no index is stale" is trivially true because there are no
         // indexes yet, so the wait could return before the definitions existed at all.
         await store.WaitForIndexingAsync(
-            expectedIndexes: DeclaredIndexNames(assemblies));
+            expectedIndexes: [.. DeclaredIndexNames(assemblies), .. RavenSparkIndexes.ViewIndexNames(assemblies)]);
     }
 
     /// <summary>

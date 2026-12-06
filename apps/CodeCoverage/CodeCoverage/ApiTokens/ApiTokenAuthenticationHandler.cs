@@ -2,11 +2,9 @@ using CodeCoverage.Forge;
 using System.Security.Claims;
 using System.Text.Encodings.Web;
 using CodeCoverage.Entities;
-using Raven.Client.Documents;
-using Raven.Client.Documents.Linq;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.Extensions.Options;
-using Raven.Client.Documents.Session;
+using MintPlayer.Spark.Abstractions.Storage;
 
 namespace CodeCoverage.ApiTokens;
 
@@ -29,13 +27,13 @@ public class ApiTokenAuthenticationHandler : AuthenticationHandler<Authenticatio
     public const string RepositoryClaim = "covt:repoid";
     public const string TokenHashClaim = "covt:hash";
 
-    private readonly IAsyncDocumentSession session;
+    private readonly ISparkSession session;
 
     public ApiTokenAuthenticationHandler(
         IOptionsMonitor<AuthenticationSchemeOptions> options,
         ILoggerFactory logger,
         UrlEncoder encoder,
-        IAsyncDocumentSession session)
+        ISparkSession session)
         : base(options, logger, encoder)
     {
         this.session = session;
@@ -64,9 +62,8 @@ public class ApiTokenAuthenticationHandler : AuthenticationHandler<Authenticatio
         //
         // Exactly one document can match: Hash is derived from 32 bytes of RandomNumberGenerator,
         // and the write path is the only thing that sets it.
-        var token = await session.Query<ApiToken>()
-            .Where(t => t.Hash == hash)
-            .FirstOrDefaultAsync();
+        var token = await session.FirstOrDefaultAsync(session.Query<ApiToken>()
+            .Where(t => t.Hash == hash));
 
         if (token is null)
             return AuthenticateResult.Fail("Unknown token");
@@ -83,8 +80,8 @@ public class ApiTokenAuthenticationHandler : AuthenticationHandler<Authenticatio
         // so a consumer cannot pair one account's id with another forge, and a login rename or a
         // repository transfer changes nothing. Server-assigned from the authorized parent on create
         // and read-only in the model, so it was never a value the client could choose.
-        if (token.Account is not null)
-            claims.Add(new Claim(AccountClaim, token.Account));
+        if (token.Account is { IsEmpty: false } account)
+            claims.Add(new Claim(AccountClaim, account.Value));
         // One claim per repository. ClaimsIdentity carries repeats happily, but a reader MUST use
         // FindAll — FindFirst silently returns one of N, which would authorize a multi-repository
         // token for exactly one repository and fail closed on the rest, confusingly.

@@ -1,3 +1,4 @@
+using MintPlayer.Spark;
 using CodeCoverage.Entities;
 using CodeCoverage.Forge;
 using CodeCoverage.LookupReferences;
@@ -36,7 +37,7 @@ public class PrTitleRecipientTests : CoverageRavenTest
     private static async Task CorrectAsync(IDocumentStore store, FakeForgeVersioning forge, string? button = null, PrSize.FakeForgeLabels? labels = null)
     {
         using var session = store.OpenAsyncSession();
-        await new PrTitleRecipient(session, [forge], [labels ?? new PrSize.FakeForgeLabels()], NullLogger<PrTitleRecipient>.Instance)
+        await new PrTitleRecipient(session.AsSparkSession(), [forge], [labels ?? new PrSize.FakeForgeLabels()], NullLogger<PrTitleRecipient>.Instance)
             .HandleAsync(new CorrectPrTitleMessage { RepositoryId = RepositoryId, Number = 7, Button = button });
     }
 
@@ -52,7 +53,7 @@ public class PrTitleRecipientTests : CoverageRavenTest
 
         using var session = store.OpenAsyncSession();
         var bus = new RecordingMessageBus();
-        await new PrTitleEventsRecipient(session, bus)
+        await new PrTitleEventsRecipient(session.AsSparkSession(), bus)
             .HandleAsync(new ForgeWebhookMessage<PullRequestDescribed>(EForgeProvider.GitHub, new PullRequestDescribed(RepositoryId, 7)));
 
         if (forwarded)

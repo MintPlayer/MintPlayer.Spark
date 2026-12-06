@@ -29,8 +29,8 @@ public class ForgeQualifiedReferenceRepairTests : CoverageRavenTest
 
     private static Task RunAsync(IDocumentStore store)
         => new M_202609220900_ForgeQualifiedReferencesTheFirstPassMissed(
-            store,
-            NullLogger<M_202609220900_ForgeQualifiedReferencesTheFirstPassMissed>.Instance)
+            NullLogger<M_202609220900_ForgeQualifiedReferencesTheFirstPassMissed>.Instance,
+            store)
         .UpAsync(CancellationToken.None);
 
     [Fact]

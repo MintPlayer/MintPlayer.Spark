@@ -120,6 +120,25 @@ public class RelPerson
 #pragma warning restore CS0169
 }
 
+/// <summary>
+/// A reference list of plain strings marked <c>[Reference]</c>, as CodeCoverage's repository keeps the checks its merge
+/// queue leaves out (#756 M8j).
+/// </summary>
+public class RelTeam
+{
+    public Id<RelTeam> Id { get; set; }
+    public string Name { get; set; } = string.Empty;
+    [Reference(typeof(RelSkill))]
+    public List<string> SkillIds { get; set; } = [];
+
+    /// <summary>
+    /// A reference to rows that are no document (a <c>[ValueObject]</c>, picked by key), as CodeCoverage's excluded checks
+    /// name a repository's known checks: the values are names, not ids.
+    /// </summary>
+    [Reference(typeof(RelJob))]
+    public List<string> JobTitles { get; set; } = [];
+}
+
 /// <summary>A whole-text id (a <see cref="string"/> <c>Id</c>), as documents written before #536 M2 have.</summary>
 public class RelNote
 {
@@ -147,7 +166,7 @@ public abstract class RelationalStoreTests : IAsyncLifetime
     {
         if (Server is { } server)
             database = await RelationalTestDatabase.CreateAsync(
-                server, [typeof(RelCompany), typeof(RelSkill), typeof(RelPerson), typeof(RelNote), typeof(RelVehicle), typeof(RelTruck)],
+                server, [typeof(RelCompany), typeof(RelSkill), typeof(RelPerson), typeof(RelNote), typeof(RelVehicle), typeof(RelTruck), typeof(RelTeam)],
                 configureContext: options => options.AddInterceptors(commands));
     }
 
@@ -383,6 +402,63 @@ public abstract class RelationalStoreTests : IAsyncLifetime
             var reordered = (await session.LoadAsync<RelPerson>(person.Id.Value))!;
             reordered.Jobs.Select(j => j.Title).Should().Equal("third", "second", "first");
             reordered.Skills.Should().Equal(Skill("csharp"), Skill("sql"));
+        }
+    }
+
+    /// <summary>
+    /// A <c>[Reference]</c> list of strings is a join table too (<c>SparkRelationalModel.ReferenceListElement</c>), and it
+    /// loads back as strings, in its order. #756 M8j: the load threw, because the hydration built only lists of
+    /// <see cref="Id{T}"/>, so every load of a CodeCoverage repository failed.
+    /// </summary>
+    [SkippableFact]
+    public async Task A_reference_list_of_strings_loads_back_in_its_order()
+    {
+        RequireServer();
+        await SeedAsync();
+        var team = new RelTeam
+        {
+            Id = NewId<RelTeam>("relteams"),
+            Name = "Core",
+            SkillIds = ["relskills/sql", "relskills/csharp"],
+        };
+        using (var session = Store.OpenSession())
+        {
+            await session.StoreAsync(team);
+            await session.SaveChangesAsync();
+        }
+
+        using (var session = Store.OpenSession())
+        {
+            var loaded = (await session.LoadAsync<RelTeam>(team.Id.Value))!;
+            loaded.SkillIds.Should().Equal("relskills/sql", "relskills/csharp");
+        }
+    }
+
+    /// <summary>
+    /// A <c>[Reference]</c> list whose target is no stored type holds names, not document ids, so it keeps their case and
+    /// order, as a document does. #756 M8j: it was a join table that lowered each value as an id, so CodeCoverage's
+    /// excluded check "GitGuardian Security Checks" came back as "gitguardian security checks".
+    /// </summary>
+    [SkippableFact]
+    public async Task A_reference_list_to_rows_that_are_no_document_keeps_its_values_as_they_are()
+    {
+        RequireServer();
+        var team = new RelTeam
+        {
+            Id = NewId<RelTeam>("relteams"),
+            Name = "Core",
+            JobTitles = ["Senior Developer", "QA Lead"],
+        };
+        using (var session = Store.OpenSession())
+        {
+            await session.StoreAsync(team);
+            await session.SaveChangesAsync();
+        }
+
+        using (var session = Store.OpenSession())
+        {
+            var loaded = (await session.LoadAsync<RelTeam>(team.Id.Value))!;
+            loaded.JobTitles.Should().Equal("Senior Developer", "QA Lead");
         }
     }
 

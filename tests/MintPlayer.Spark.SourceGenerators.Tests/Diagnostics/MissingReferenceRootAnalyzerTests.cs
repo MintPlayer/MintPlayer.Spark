@@ -170,6 +170,50 @@ public class MissingReferenceRootAnalyzerTests
         diagnostics.Should().BeEmpty();
     }
 
+    /// <summary>
+    /// A neutral view's row is a projection, as a <c>[FromIndex]</c> class is: it is never edited, so its references
+    /// open no picker. The row carries no <c>[FromIndex]</c>; what makes it a row is the <c>SparkView&lt;TRow&gt;</c> over
+    /// it. CodeCoverage's <c>VApiToken.CreatedByUserId</c> warned once its native index became a view (#756 M8).
+    /// </summary>
+    [Fact]
+    public async Task A_reference_on_a_views_row_is_clean()
+    {
+        var diagnostics = await RunAsync("""
+            using MintPlayer.Spark;
+            using System.Linq;
+            using TestApp.Entities;
+
+            namespace TestApp;
+
+            public partial class AppContext : SparkContext
+            {
+                public IQueryable<Site> Sites => Session.Query<Site>();
+                public IQueryable<Organization> Organizations => Session.Query<Organization>();
+                public IQueryable<VSite> SiteRows => Session.Query<VSite, Sites_Overview>();
+            }
+            """,
+            entities: Entities + """
+
+            public class Owner { public string? Id { get; set; } }
+
+            public class VSite
+            {
+                public string? Id { get; set; }
+
+                [Reference(typeof(Owner))]
+                public string? OwnerId { get; set; }
+            }
+
+            public sealed class Sites_Overview : MintPlayer.Spark.Abstractions.Views.SparkView<VSite>
+            {
+                public override System.Linq.Expressions.Expression<System.Func<MintPlayer.Spark.Abstractions.Views.ISparkViewSource, System.Linq.IQueryable<VSite>>> Map => s =>
+                    System.Linq.Queryable.Select(s.Set<Site>(), site => new VSite { Id = site.Id, OwnerId = null });
+            }
+            """);
+
+        diagnostics.Should().BeEmpty();
+    }
+
     [Fact]
     public async Task A_reference_naming_its_query_is_clean()
     {

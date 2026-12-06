@@ -1,3 +1,4 @@
+using MintPlayer.Spark;
 using CodeCoverage.Entities;
 using CodeCoverage.Forge;
 using CodeCoverage.Ingestion;
@@ -56,7 +57,7 @@ public class PatchCoverageCalculatorTests : CoverageRavenTest
         using var session = store.OpenAsyncSession();
         var freshBuild = await session.LoadAsync<Build>(build.Id.Value);
         var freshCommit = await session.LoadAsync<Commit>(commit.Id.Value);
-        return await PatchCoverageCalculator.ComputeAsync(session, new ScriptedDiffService(comparison), freshBuild, freshCommit, CancellationToken.None);
+        return await PatchCoverageCalculator.ComputeAsync(session.AsSparkSession(), new ScriptedDiffService(comparison), freshBuild, freshCommit, CancellationToken.None);
     }
 
     [Fact]
@@ -106,7 +107,7 @@ public class PatchCoverageCalculatorTests : CoverageRavenTest
         freshBuild.DeclaredBaseSha = null;
         var freshCommit = await session.LoadAsync<Commit>(commit.Id.Value);
 
-        var patch = await PatchCoverageCalculator.ComputeAsync(session, new ScriptedDiffService(), freshBuild, freshCommit, CancellationToken.None);
+        var patch = await PatchCoverageCalculator.ComputeAsync(session.AsSparkSession(), new ScriptedDiffService(), freshBuild, freshCommit, CancellationToken.None);
 
         patch.Should().BeNull();
     }

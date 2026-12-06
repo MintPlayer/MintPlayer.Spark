@@ -2,11 +2,9 @@ using System.Linq.Expressions;
 using CodeCoverage.Entities;
 using CodeCoverage.Services;
 using MintPlayer.SourceGenerators.Attributes;
+using MintPlayer.Spark.Abstractions.Storage;
 using MintPlayer.Spark.Actions;
 using MintPlayer.Spark.Queries;
-using Raven.Client.Documents;
-using Raven.Client.Documents.Linq;
-using Raven.Client.Documents.Session;
 
 namespace CodeCoverage.Actions;
 
@@ -17,14 +15,14 @@ namespace CodeCoverage.Actions;
 public partial class BackportAttemptActions : DefaultPersistentObjectActions<BackportAttempt>
 {
     [Inject] private readonly ISparkVisibility visibility;
-    [Inject] private readonly IAsyncDocumentSession session;
+    [Inject] private readonly ISparkSession session;
     [Inject] private readonly IEnumerable<IForgeAccessService> accounts;
 
     public override async Task<Expression<Func<BackportAttempt, bool>>?> GetRowFilterAsync(string action)
     {
         // Raven's .In() — see RepositoryActions.GetRowFilterAsync for why not Contains.
         var repoIds = await visibility.GetVisibleRepositoryIdsAsync();
-        return a => a.Repository.In(repoIds);
+        return a => repoIds.Contains(a.Repository);
     }
 
     /// <summary>
@@ -37,11 +35,8 @@ public partial class BackportAttemptActions : DefaultPersistentObjectActions<Bac
         if (await session.LoadAsync<Repository>(args.Parent!.Id) is not { } repository) return Enumerable.Empty<BackportAttempt>().AsQueryable();
 
         var attempts = new List<BackportAttempt>();
-        await using (var stream = await session.Advanced.StreamAsync<BackportAttempt>(BackportAttempt.ForRepository(repository.Provider, repository.GitHubId)))
-        {
-            while (await stream.MoveNextAsync())
-                if (stream.Current.Document is { } attempt && string.Equals(attempt.Repository, repository.Id.Value, StringComparison.OrdinalIgnoreCase)) attempts.Add(attempt);
-        }
+        await foreach (var streamed in session.StreamStartingWithAsync<BackportAttempt>(BackportAttempt.ForRepository(repository.Provider, repository.GitHubId)))
+            if (streamed.Document is { } attempt && string.Equals(attempt.Repository, repository.Id.Value, StringComparison.OrdinalIgnoreCase)) attempts.Add(attempt);
         return attempts.OrderByDescending(a => a.AttemptedAtUtc).AsQueryable();
     }
 
@@ -61,11 +56,8 @@ public partial class BackportAttemptActions : DefaultPersistentObjectActions<Bac
         if (visible.Count == 0) return Enumerable.Empty<BackportAttempt>().AsQueryable();
 
         var held = new List<BackportAttempt>();
-        await using (var stream = await session.Advanced.StreamAsync<BackportAttempt>(BackportAttempt.Prefix))
-        {
-            while (await stream.MoveNextAsync())
-                if (stream.Current.Document is { Outcome: BackportAttempt.Held } attempt && visible.Contains(attempt.Repository)) held.Add(attempt);
-        }
+        await foreach (var streamed in session.StreamStartingWithAsync<BackportAttempt>(BackportAttempt.Prefix))
+            if (streamed.Document is { Outcome: BackportAttempt.Held } attempt && visible.Contains(attempt.Repository)) held.Add(attempt);
         if (held.Count == 0) return Enumerable.Empty<BackportAttempt>().AsQueryable();
 
         var administered = new HashSet<string>(await visibility.GetAdministeredRepositoryIdsAsync(), StringComparer.OrdinalIgnoreCase);

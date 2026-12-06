@@ -101,6 +101,7 @@ internal static class ValueObjectKeyVerifier
     private static IEnumerable<Type> RootTypes(Type contextType)
         => contextType
             .GetProperties(BindingFlags.Public | BindingFlags.Instance)
+            .Where(SparkContextQueryables.IsModelRoot)
             .Select(p => p.PropertyType)
             .Select(SparkContextQueryables.ElementType)
             .OfType<Type>();

@@ -194,6 +194,21 @@ public class CommitGraphReaderTests : CoverageRavenTest
         (await kit.Get<ICommitGraphAvatars>().GetImageAsync(key)).Should().BeNull();
     }
 
+    /// <summary>
+    /// An image whose bytes are not the type its header names is refused: the stored copy is typed by its signature when
+    /// it is read back, so it would be fetched again on every request (#756 M8d).
+    /// </summary>
+    [Fact]
+    public async Task An_avatar_whose_bytes_are_not_the_image_it_claims_is_refused()
+    {
+        using var store = GetDocumentStore();
+        var (kit, repository) = await SetUpAsync(store, (ShaA, NoReplyWithId));
+        kit.Images.Bytes = "<html>not a picture</html>"u8.ToArray();
+        var key = (await kit.Get<ICommitGraphReader>().ReadAsync(repository, new CommitGraphRequest())).Rows[0].AvatarKey!;
+
+        (await kit.Get<ICommitGraphAvatars>().GetImageAsync(key)).Should().BeNull();
+    }
+
     [Fact]
     public async Task A_moved_snapshot_answers_stale_with_the_current_snapshot_id()
     {

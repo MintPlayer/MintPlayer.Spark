@@ -149,6 +149,13 @@ public partial class IndexPropertyInfo
     public bool IsWrapperCompanion { get; set; }
 
     /// <summary>
+    /// Whether this field is a list of <c>[ValueObject]</c>s: a child table on a SQL store, which a SQL view's row cannot
+    /// carry (#756 M8j). The RavenDB index keeps it (unsearchable, <c>FieldIndexing.No</c>); the neutral view leaves it
+    /// out, so a row read off a SQL view or the in-memory store leaves the member at its default.
+    /// </summary>
+    public bool IsChildTable { get; set; }
+
+    /// <summary>
     /// Whether this field is a <c>TranslatedString</c> that must fan out into one field per language.
     /// <para>The expansion happens in the producer, not here: the language set comes from
     /// <c>App_Data/culture.json</c> via a different provider, and the syntax transform that builds this model

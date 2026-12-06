@@ -47,6 +47,47 @@ public class GenerateIndexGeneratorTests
         generated.Should().Contain("public partial class Cars_Overview : global::Raven.Client.Documents.Indexes.AbstractIndexCreationTask<global::TestApp.Entities.Car>");
     }
 
+    /// <summary>
+    /// #756 M8j: a list of <c>[ValueObject]</c>s is a child table on a SQL store, and a SQL view's row cannot carry one.
+    /// The neutral twin leaves it out; the RavenDB index keeps it, unsearchable (<c>FieldIndexing.No</c>), and the row
+    /// type keeps the member, which a row read off a SQL view leaves at its default.
+    /// </summary>
+    [Fact]
+    public void The_twin_leaves_out_a_list_of_value_objects_and_the_native_index_keeps_it()
+    {
+        var generated = GeneratorHarness.Run(GeneratorName, ["""
+            using System.Collections.Generic;
+            using MintPlayer.Spark.Abstractions;
+
+            namespace TestApp.Entities;
+
+            [ValueObject]
+            public class Stop
+            {
+                public string Place { get; set; } = string.Empty;
+            }
+
+            [GenerateIndex]
+            public class Trip
+            {
+                public string? Id { get; set; }
+                public string Name { get; set; } = string.Empty;
+                public List<Stop> Stops { get; set; } = [];
+                public List<string> Tags { get; set; } = [];
+            }
+            """],
+            referenceTypes: [typeof(GenerateIndexAttribute), typeof(Raven.Client.Documents.Indexes.AbstractIndexCreationTask), typeof(MintPlayer.Spark.Abstractions.Views.SparkView<>)],
+            rootNamespace: "TestApp", outputKind: Microsoft.CodeAnalysis.OutputKind.ConsoleApplication).GeneratedSources[0].Source;
+
+        var twin = generated[generated.IndexOf("class Trips_Overview_View", StringComparison.Ordinal)..];
+        twin.Should().Contain("Name = trip.Name,");
+        twin.Should().Contain("Tags = trip.Tags,");
+        twin.Should().NotContain("Stops =");
+        var index = generated[generated.IndexOf("class Trips_Overview :", StringComparison.Ordinal)..generated.IndexOf("class Trips_Overview_View", StringComparison.Ordinal)];
+        index.Should().Contain("Stops = trip.Stops");
+        generated.Should().Contain("public global::System.Collections.Generic.List<global::TestApp.Entities.Stop>");
+    }
+
     [Fact]
     public void Index_entity_is_linked_to_the_index_by_FromIndex()
     {

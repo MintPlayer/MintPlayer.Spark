@@ -1,3 +1,4 @@
+using MintPlayer.Spark;
 using CodeCoverage.CustomActions;
 using CodeCoverage.Entities;
 using CodeCoverage.Forge;
@@ -41,7 +42,7 @@ public class BoardAndResyncActionTests : CoverageRavenTest
         database.GetPersistentObjectAsync(Arg.Any<Guid>(), Arg.Any<string>())
             .Returns(Task.FromResult<PersistentObject?>(new PersistentObject { Id = BoardId, Name = "GitHubProject", ObjectTypeId = Guid.Empty }));
 
-        var action = new SyncColumnsAction(projects, session, NullLogger<SyncColumnsAction>.Instance, manager, database);
+        var action = new SyncColumnsAction(projects, session.AsSparkSession(), NullLogger<SyncColumnsAction>.Instance, manager, database);
         return new Harness(action, client, projects, database);
     }
 
@@ -273,7 +274,7 @@ public class BoardAndResyncActionTests : CoverageRavenTest
         var home = Home();
 
         using (var session = store.OpenAsyncSession())
-            await new ResyncAction(new SingleForgeResolver(forge), MyAccounts(3, 4), session, NullLogger<ResyncAction>.Instance, manager)
+            await new ResyncAction(new SingleForgeResolver(forge), MyAccounts(3, 4), session.AsSparkSession(), NullLogger<ResyncAction>.Instance, manager)
                 .ExecuteAsync(new CustomActionArgs { Parent = home });
 
         await forge.Received(1).InvalidateAsync(Arg.Any<CancellationToken>());
@@ -297,7 +298,7 @@ public class BoardAndResyncActionTests : CoverageRavenTest
         manager.Client.Returns(client);
 
         using (var session = store.OpenAsyncSession())
-            await new ResyncAction(new SingleForgeResolver(forge), MyAccounts(), session, NullLogger<ResyncAction>.Instance, manager)
+            await new ResyncAction(new SingleForgeResolver(forge), MyAccounts(), session.AsSparkSession(), NullLogger<ResyncAction>.Instance, manager)
                 .ExecuteAsync(new CustomActionArgs());
 
         await forge.DidNotReceiveWithAnyArgs().ReconcileAsync(default!, default);
@@ -331,7 +332,7 @@ public class BoardAndResyncActionTests : CoverageRavenTest
         using (var session = store.OpenAsyncSession())
         {
             session.Advanced.OptimisticConcurrencyMode = OptimisticConcurrencyMode.Writes;
-            await new ResyncAction(new SingleForgeResolver(forge), MyAccounts(1), session, NullLogger<ResyncAction>.Instance, manager)
+            await new ResyncAction(new SingleForgeResolver(forge), MyAccounts(1), session.AsSparkSession(), NullLogger<ResyncAction>.Instance, manager)
                 .ExecuteAsync(new CustomActionArgs { Parent = Home() });
         }
 

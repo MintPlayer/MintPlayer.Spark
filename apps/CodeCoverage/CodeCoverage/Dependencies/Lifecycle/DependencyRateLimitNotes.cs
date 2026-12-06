@@ -2,10 +2,10 @@ using CodeCoverage.Entities;
 using CodeCoverage.Forge;
 using Microsoft.Extensions.Options;
 using MintPlayer.SourceGenerators.Attributes;
+using MintPlayer.Spark.Abstractions.Storage;
 using MintPlayer.Spark.Messaging;
 using MintPlayer.Spark.Messaging.Abstractions;
 using MintPlayer.Spark.Messaging.Models;
-using Raven.Client.Documents;
 
 namespace CodeCoverage.Dependencies.Lifecycle;
 
@@ -28,7 +28,7 @@ public interface IDependencyRateLimitNotes
 [Register(typeof(IDependencyRateLimitNotes), ServiceLifetime.Scoped)]
 public partial class DependencyRateLimitNotes : IDependencyRateLimitNotes
 {
-    [Inject] private readonly IDocumentStore store;
+    [Inject] private readonly ISparkStore store;
     [Inject] private readonly IMessageContext messageContext;
     [Inject] private readonly IOptions<SparkMessagingOptions> options;
     [Inject] private readonly TimeProvider time;
@@ -52,7 +52,7 @@ public partial class DependencyRateLimitNotes : IDependencyRateLimitNotes
     {
         try
         {
-            using var session = store.OpenAsyncSession();
+            using var session = store.OpenSession();
             if (await session.LoadAsync<DependencyUpdateRun>(DependencyUpdateRun.ForRepository(repositoryId), ct) is not { } run) return;
             var messageId = messageContext.MessageId;
             run.RateLimitParks = run.RateLimitMessageId == messageId ? run.RateLimitParks + 1 : 1;
@@ -72,7 +72,7 @@ public partial class DependencyRateLimitNotes : IDependencyRateLimitNotes
 
     private async Task ClearAsync(string repositoryId, CancellationToken ct)
     {
-        using var session = store.OpenAsyncSession();
+        using var session = store.OpenSession();
         if (await session.LoadAsync<DependencyUpdateRun>(DependencyUpdateRun.ForRepository(repositoryId), ct) is not { RateLimitedUntilUtc: not null } run) return;
         run.RateLimitedUntilUtc = null;
         run.RateLimitMessageId = null;

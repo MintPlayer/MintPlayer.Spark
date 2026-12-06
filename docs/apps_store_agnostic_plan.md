@@ -7,7 +7,7 @@ findings, design and open questions are in [`apps_store_agnostic_PRD.md`](apps_s
 
 **Every spike done (A1–A5, A7–A10), M1 done (the framework), M2 done (SparkId, DemoApp, QnA), M2b done
 (`apps/Readings`, Replication on PostgreSQL), M3 done (HR, Fleet), M4 done (the template), M5 done (MintPlayer), M6
-done (SeoTester) and M7 done (Mercator); CodeCoverage not yet ported.** The PRD records the inventory of every app (§2.1), the
+done (SeoTester), M7 done (Mercator), M8 done (CodeCoverage) and M9 done (the close-out).** The PRD records the inventory of every app (§2.1), the
 neutral replacement for each RavenDB construct (§2.2), eleven framework gaps (§2.3) and the spike results (§9).
 
 - **Decided in grilling round 1 (§3):** O1 (portability; production documents unchanged where possible) and O4
@@ -47,8 +47,18 @@ neutral replacement for each RavenDB construct (§2.2), eleven framework gaps (�
   - `37709c496`: M5 (MintPlayer, the twin's default claim).
   - `4364fc650`: M6 (SeoTester, Files without uploads needs no scanner).
   - `5fca87d30`: M7's framework part (Files' objects off RavenDB change only on a commit).
-  - The M7 commit (Mercator), right after it.
-- **Next:** M8 (§4), CodeCoverage, in its slices. Then M9.
+  - `5c70823c9`: M7 (Mercator).
+  - The M8 and M9 commit (CodeCoverage, the close-out), right after it.
+- **Next:** rebase onto master and open the pull request. The owner reviews it before it is queued (2026-12-06). CI is
+  the sweep: its PostgreSQL job now runs the apps' neutral classes.
+- **Watch the PostgreSQL job's duration on the pull request's first run.** `MergeQueueEngineTests` (170 tests in one
+  class, so one after another) boots the app per test: 0.96 s a test on RavenDB, 3.6 s on the local PostgreSQL, whose
+  fsync is on (CI's server has fsync, synchronous commit and full-page writes off). On the last full run the slowest
+  jobs were E2E (11.6 min) and PostgreSQL (7.2 min). If PostgreSQL becomes the slowest, split the class into parallel
+  classes before queueing.
+- **Running CodeCoverage's neutral classes locally:** `SPARK_TEST_DATABASE=PostgreSql` (or `RavenDB`, `InMemory`)
+  with `SPARK_TEST_POSTGRESQL` as below, and `--filter "SparkDatabase=Any"`. `CoverageAppTest` boots the app on that
+  store, with a temp folder for Files off RavenDB.
 - **Running the Readings E2E locally:** set `SPARK_TEST_POSTGRESQL` as below, then run
   `dotnet test tests/MintPlayer.Spark.E2E.Tests --filter "FullyQualifiedName~SqlDemo"`. Both hosts boot in about a
   minute; `ReadingsReplicationTests` alone runs in 1.2 min.
@@ -272,6 +282,85 @@ of the milestone.
   - `SparkJsonFixtures` seeds RavenDB's fixture files into any store, proved on all four.
   - Found on the way: PostgreSQL reads a `DateTimeOffset` back at offset 0 (relational D5).
   - Changed against the plan: the JSON proof is a framework class, not HR (D10), and the E2E part goes to M2b.
+- **2026-12-06: M8 under way (CodeCoverage, not committed yet).**
+  - M8a–c: a Roslyn rewriter (scratch, not committed) swapped 122 files of the app and 15 of
+    `CodeCoverage.GithubIntegration` (the session and store types, `OpenSession`, the async LINQ onto A1, `In` to
+    `Contains`, `OptimisticConcurrency`, `Advanced.LoadStartingWithAsync`/`GetDocumentId`/`Evict`/`Clear`, the prefix
+    streams onto `StreamStartingWithAsync`). Before it: 1,125 SPARK069 errors in 123 files; after it, 71 compile errors,
+    fixed by hand.
+  - Found by the port: a string passed to `session.Delete` binds to `Delete(object)`, which throws at run time on all
+    four stores, and five call sites in CodeCoverage did that after the swap. `ISparkSession.Delete(string)` is now a
+    default member marked `[Obsolete(error: true)]`, so the compiler refuses it in every app.
+  - `ProjectInto<IdRow>` (two id lists) and the report's RQL projection read the entities whole: the neutral
+    providers cannot project a typed id. The dependency-updates page reads `DependencyUpdateRunData` whole; on the local
+    `Coverage` copy that is 38.9 KB per document against 4.9 KB for the projected report.
+  - `WhatChanged()` in the nightly reconcile became a snapshot of the account's connected repositories before the
+    reconcile, read back after it (the session hands out one instance per id).
+  - M8e: the three scripts became `PatchSet` (the merge-queue state) and `Patch<T>` (the known-checks upsert, the bell's
+    push).
+  - M8f: `ForgeQualifiedIdVerifier` and its `--verify-forge-ids` verb are retired (PRD G6 allows either): a neutral
+    version would stream ~220,000 `FileCoverage` documents whole where the JavaScript projection reads one flag, and its
+    attachment check reads the names M8d renames. The deployed image still has the verb.
+  - M8h: `LegacyBranchCompatibility`, its `Enable` call and its 5 tests are deleted (A9).
+  - M8d: the reports, file lists and avatars go through Files' `IFileStore`, under Files-legal names.
+    - **Changed against A4:** production configures Files on S3 (Garage, #700), so Files' store is not RavenDB's
+      attachments there, and the attachment migration would have copied every report into S3. The run data now goes
+      through `IRunDataFiles`, over the framework's new `GetDocumentFileStore`: attachments on RavenDB, Files' store
+      elsewhere. The migration only renames (PRD D13). `DocumentFileStoreTests` 2/2; the migration's own tests
+      (`BuildAttachmentsIntoFilesMigrationTests`: a legacy build renamed in place and read back, a second run, no RavenDB)
+      pass.
+    - **Found on the way:** an avatar whose bytes are not the image its header names was fetched again on every
+      request, because the stored copy is typed by its signature when read. It is refused now
+      (`An_avatar_whose_bytes_are_not_the_image_it_claims_is_refused`); the test stub served a 4-byte "PNG".
+  - M8g: 23 migrations, not 19, behind the seam: an optional `[Inject] IDocumentStore? raven`, which the generator
+    puts last; a migration returns when it is null. `BulkOperation` moved into the provider as `RavenBulkOperation`;
+    the session's bulk calls use it. Its torn-state tests moved to Spark.Tests: 2/2, and the bulk conformance cases 4/4.
+  - M8i: `Commits_ByRepository` and `ApiTokens_Overview` are views of the same names. `CommitsCarryTheirDate` fills
+    the `Date` the commit view reads (4 tests in `CommitsByRepositoryViewTests`).
+    - **Four framework defects, each red first:**
+      - rows read through a twin were documents materialized as rows, tracked, so a later load of the entity threw
+        `InvalidCastException` and computed columns were empty: rows are now projected;
+      - a row's `Id` kept the stored key's case (`ViewEmployees/7`), unlike a loaded entity (#536 D7): now lower case
+        (`RavenSparkViewTests` 13/13, view and store conformance 120/120);
+      - the grids' custom queries over entities had to use `session.Query<T>()`, which makes RavenDB build an auto-index
+        and breaks CodeCoverage's D-O18. A row-per-entity view now answers a query for its entities, from its index
+        (`QueriesEntities`, on RavenDB, InMemory, SQL Server and PostgreSQL);
+      - tests deploying indexes by hand skipped views: `RavenSparkIndexes.Deploy`.
+  - M8j: the tests on the Spark session.
+    - Adapters: `AsSparkSession()`/`AsSparkStore()` at 154 call sites, `AddCoverageStorage`/`AddCoverageSession`
+      for hand-built containers (49 sites in 41 files), and the reflection helpers that substituted an `ISparkSession`.
+      Run 2 of the touched classes: 172/176; the four were the id case and the avatar above.
+    - **`CoverageAppTest`** boots the app on the test's database. The route test runs on it, and passes on RavenDB,
+      InMemory and PostgreSQL. `Coverage:Files:Root` gives the app a folder store off RavenDB.
+    - **The first PostgreSQL boot failed twice, at startup**, where the relational store renders every view:
+      - `ApiTokens_Overview` loads the account by a `string` reference, and a SQL view loads by the key's type.
+        `ApiToken.Account` is an `Id<Account>?` now: the same string in RavenDB; the claim is lower case, and the upload
+        compares ignoring case.
+      - The `[GenerateIndex]` twins copied `[ValueObject]` lists (`Build.Sessions` and seven more on four entities),
+        child tables on SQL. A twin now leaves them out (generator test, 66/66 generator tests), and on SQL a row
+        member its view leaves out is no column (`A_row_member_the_view_leaves_out_reads_as_its_default`; view and
+        schema classes 60/60 on SQL Server and PostgreSQL). Only CodeCoverage's entities have such lists.
+    - **`MergeQueueEngineTests` (145 tests) and the harness moved to `CoverageAppTest`.** The harness takes an
+      `ISparkStore`; the eight other merge-queue classes stay on RavenDB through `AsSparkStore()`. On RavenDB the
+      merge-queue filter ran 1209/1210: the one failure expected RavenDB's `ConcurrencyException`, where the app's own
+      retries catch `SparkStoreConcurrencyException`, the exception every store's session throws. Fixed in the test.
+    - **The first PostgreSQL run failed 163 of 171, from two causes:**
+      - 132: on SQL, a `[Reference]` list of strings (`Repository.MergeQueueCheckExclusions`) was mapped as a join
+        table but could not load back. Fixed in the relational store, red first on both servers
+        (`A_reference_list_of_strings_loads_back_in_its_order`; the store classes 30/30).
+      - 31: documents that are no persistent objects were not declared. A survey of the session calls and of the
+        classes with a document id found 23. The app boots on PostgreSQL with them declared.
+    - **Second run: 170/171.** A `[Reference]` list naming a repository's known checks (a `[ValueObject]`, keyed by
+      name) came back lower case: the join table lowered each value as a document id. A `[Reference]` list of strings
+      whose target has no table is now a plain list (`A_reference_list_to_rows_that_are_no_document_keeps_its_values_as_they_are`,
+      red first on both servers; the store and schema classes 66/66). The failing test then passed: **171/171 on
+      PostgreSQL**, in 10.3 min.
+    - **D14 (owner):** the stored types come from the context. The owner asked whether they could be inferred from the
+      context, and pointed at `[IgnoreProperty]`. A root so marked stays out of the model, and `UseContext` declares
+      its type stored. The 23 CodeCoverage lines and the 12 of MintPlayer, SeoTester and Mercator moved into their
+      contexts. Model tests 34/34, generator suite 765/765. SPARK056 now skips a view row's references (`A_reference_on_a_views_row_is_clean`,
+      red first; generator suite 766/766). The four apps synchronize with no model file or hash changed; the
+      route tests of CodeCoverage, Mercator and SeoTester and MintPlayer's 7 neutral tests pass on PostgreSQL.
 - **2026-12-06: M7 done.** Mercator is on the neutral surface, and its `.editorconfig` of SPARK069 suppressions is
   deleted. PRD §4 lists each change.
   - **The tests** moved to `MercatorAppTest`, which boots the app on the test's database. Every store-touching class is

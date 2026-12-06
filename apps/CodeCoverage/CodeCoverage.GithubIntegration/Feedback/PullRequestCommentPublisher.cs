@@ -3,8 +3,8 @@ using System.Security.Cryptography;
 using System.Text;
 using CodeCoverage.Entities;
 using MintPlayer.SourceGenerators.Attributes;
+using MintPlayer.Spark.Abstractions.Storage;
 using Octokit;
-using Raven.Client.Documents.Session;
 
 namespace CodeCoverage.Feedback;
 
@@ -33,7 +33,7 @@ public interface IPullRequestCommentPublisher
 [Register(typeof(IPullRequestCommentPublisher), ServiceLifetime.Scoped)]
 public partial class PullRequestCommentPublisher : IPullRequestCommentPublisher
 {
-    [Inject] private readonly IAsyncDocumentSession session;
+    [Inject] private readonly ISparkSession session;
     [Inject] private readonly IPullRequestCommentGateway gateway;
     [Inject] private readonly ILogger<PullRequestCommentPublisher> logger;
 

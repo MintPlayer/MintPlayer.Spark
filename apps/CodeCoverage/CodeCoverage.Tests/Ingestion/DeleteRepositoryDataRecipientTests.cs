@@ -1,3 +1,4 @@
+using MintPlayer.Spark.Abstractions;
 using CodeCoverage.Forge;
 using CodeCoverage.Entities;
 using CodeCoverage.Ingestion;
@@ -42,7 +43,7 @@ public class DeleteRepositoryDataRecipientTests : CoverageRavenTest
 
         var services = new ServiceCollection();
         services.AddLogging(l => l.SetMinimumLevel(LogLevel.None));
-        services.AddSingleton(session);
+        services.AddCoverageSession(session);
         services.AddSingleton<IMessageBus>(bus);
         services.AddScoped<DeleteRepositoryDataRecipient>();
         return services.BuildServiceProvider().GetRequiredService<DeleteRepositoryDataRecipient>();
@@ -118,7 +119,7 @@ public class DeleteRepositoryDataRecipientTests : CoverageRavenTest
             {
                 Scope = "Repository",
                 RepositoryIds = [Repository.DocumentId(EForgeProvider.GitHub, id)],
-                Account = Account.DocumentId(EForgeProvider.GitHub, 1),
+                Account = Id<Account>.FromTrusted(Account.DocumentId(EForgeProvider.GitHub, 1)),
                 CreatedAtUtc = DateTime.UtcNow,
                 Hash = $"hash{id}",
             }, ApiToken.NewDocumentId());
@@ -309,7 +310,7 @@ public class DeleteRepositoryDataRecipientTests : CoverageRavenTest
             {
                 Scope = "Repository",
                 RepositoryIds = [Repository.DocumentId(EForgeProvider.GitHub, RepoId), Repository.DocumentId(EForgeProvider.GitHub, OtherRepoId)],
-                Account = Account.DocumentId(EForgeProvider.GitHub, 1),
+                Account = Id<Account>.FromTrusted(Account.DocumentId(EForgeProvider.GitHub, 1)),
                 CreatedAtUtc = DateTime.UtcNow,
                 Hash = "hash-multi",
             }, ApiToken.NewDocumentId());

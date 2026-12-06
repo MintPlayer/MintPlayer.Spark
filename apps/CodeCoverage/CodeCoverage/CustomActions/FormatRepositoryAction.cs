@@ -10,8 +10,8 @@ using MintPlayer.Spark.Abstractions.Actions;
 using MintPlayer.Spark.Abstractions.Authentication;
 using MintPlayer.Spark.Abstractions.ClientOperations;
 using MintPlayer.Spark.Abstractions.Retry;
+using MintPlayer.Spark.Abstractions.Storage;
 using MintPlayer.Spark.Actions;
-using Raven.Client.Documents.Session;
 
 namespace CodeCoverage.CustomActions;
 
@@ -39,7 +39,7 @@ public abstract partial class FormattingActionBase : SparkCustomAction
     [Inject] private readonly IDependencyOnboardingService permissions;
     [Inject] private readonly IOnboardingService onboarding;
     [Inject] private readonly IFormatRunEngine engine;
-    [Inject] private readonly IAsyncDocumentSession session;
+    [Inject] private readonly ISparkSession session;
     [Inject] private readonly IManager manager;
     [Inject] private readonly ISparkCurrentPrincipal currentUser;
     [Inject] private readonly IEnumerable<IForgeRepositoryAdministration> administrations;

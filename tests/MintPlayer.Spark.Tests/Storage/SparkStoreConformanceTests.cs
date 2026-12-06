@@ -644,6 +644,23 @@ public abstract class SparkStoreConformanceTests : IAsyncLifetime
         await twoOrNone.Should().ThrowAsync<InvalidOperationException>();
     }
 
+    /// <summary>
+    /// #756 M8i: a view yields rows, so a caller that changes what it found loads the rows' documents by their ids. They
+    /// come back in the ids' order, tracked, each once; a null id and a document deleted meanwhile are left out.
+    /// </summary>
+    [SkippableFact]
+    public async Task The_documents_of_ids_load_in_their_order_without_the_missing()
+    {
+        await StoreAsync(Sample("ConfRows/a"), Sample("ConfRows/b"), Sample("ConfRows/c"));
+
+        using var session = Store.OpenSession();
+        var documents = await session.LoadDocumentsAsync<ConfDoc>(["ConfRows/c", null, "ConfRows/gone", "ConfRows/a", "ConfRows/c"]);
+
+        documents.Select(d => d.Id).Should().Equal("ConfRows/c", "ConfRows/a");
+        ReferenceEquals(documents[0], await session.LoadAsync<ConfDoc>("ConfRows/c")).Should().BeTrue();
+        (await session.LoadDocumentsAsync<ConfDoc>([])).Should().BeEmpty();
+    }
+
     [SkippableFact]
     public async Task An_expiry_is_kept_by_later_writes_until_cleared()
     {

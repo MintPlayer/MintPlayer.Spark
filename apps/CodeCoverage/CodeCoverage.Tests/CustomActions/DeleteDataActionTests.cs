@@ -240,7 +240,7 @@ public class DeleteDataActionTests : CoverageRavenTest
         {
             var services = new Microsoft.Extensions.DependencyInjection.ServiceCollection();
             services.AddLogging(l => l.SetMinimumLevel(Microsoft.Extensions.Logging.LogLevel.None));
-            services.AddSingleton(session);
+            services.AddCoverageSession(session);
             services.AddSingleton<IMessageBus>(new RecordingBus());
             services.AddScoped<DeleteRepositoryDataRecipient>();
 

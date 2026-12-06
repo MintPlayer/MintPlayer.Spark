@@ -1,3 +1,4 @@
+using MintPlayer.Spark;
 using CodeCoverage.CustomActions;
 using CodeCoverage.Dependencies.Onboarding;
 using CodeCoverage.Entities;
@@ -47,7 +48,7 @@ public class ConvertCentralPackagesActionTests : CoverageRavenTest
         var h = new DependencyHarness(GetDocumentStore());
         await h.SeedAsync(enabled: false);
         await h.StoreAsync(new Repository { GitHubId = 920001, Name = "tool", FullName = "other-org/tool", OwnerLogin = "other-org", DefaultBranch = "main" }, Foreign);
-        return new ConvertCentralPackagesAction(new ScriptedPermissions(), onboarding, h.Store.OpenAsyncSession(), manager);
+        return new ConvertCentralPackagesAction(new ScriptedPermissions(), onboarding, h.Store.OpenAsyncSession().AsSparkSession(), manager);
     }
 
     private static CustomActionArgs Selected(params string[] ids)

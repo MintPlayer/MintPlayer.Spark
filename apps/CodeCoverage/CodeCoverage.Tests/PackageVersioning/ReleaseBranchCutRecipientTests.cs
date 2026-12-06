@@ -1,3 +1,4 @@
+using MintPlayer.Spark;
 using CodeCoverage.Entities;
 using CodeCoverage.Forge;
 using CodeCoverage.LookupReferences;
@@ -40,7 +41,7 @@ public class ReleaseBranchCutRecipientTests : CoverageRavenTest
     private static async Task HandleAsync(IDocumentStore store, FakeForgeVersioning forge)
     {
         using var session = store.OpenAsyncSession();
-        await new ReleaseBranchCutRecipient(session, [forge], NullLogger<ReleaseBranchCutRecipient>.Instance)
+        await new ReleaseBranchCutRecipient(session.AsSparkSession(), [forge], NullLogger<ReleaseBranchCutRecipient>.Instance)
             .HandleAsync(new CutReleaseBranchesMessage { RunId = RunId });
     }
 

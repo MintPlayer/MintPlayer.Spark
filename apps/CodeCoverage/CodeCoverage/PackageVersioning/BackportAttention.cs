@@ -6,7 +6,7 @@ using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using MintPlayer.SourceGenerators.Attributes;
-using Raven.Client.Documents.Session;
+using MintPlayer.Spark.Abstractions.Storage;
 
 namespace CodeCoverage.PackageVersioning;
 
@@ -53,7 +53,7 @@ public partial class BackportAttention : IBackportAttention
     [Inject] private readonly IEnumerable<IForgeVersioning> forges;
     [Inject] private readonly IEnumerable<IForgeMergeQueue> queues;
     [Inject] private readonly IEnumerable<IForgeLabels> labels;
-    [Inject] private readonly IAsyncDocumentSession session;
+    [Inject] private readonly ISparkSession session;
     [Inject] private readonly IConfiguration configuration;
     [Inject] private readonly TimeProvider time;
     [Inject] private readonly ILogger<BackportAttention> logger;

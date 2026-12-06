@@ -72,7 +72,7 @@ public class UploadsControllerAuthorizationTests : CoverageRavenTest
     {
         var services = new ServiceCollection();
         services.AddLogging(l => l.SetMinimumLevel(LogLevel.None));
-        services.AddSingleton(session);
+        services.AddCoverageSession(session);
         services.AddSingleton<IMessageBus>(new NullMessageBus());
         services.AddSingleton<IConfiguration>(new ConfigurationBuilder().Build());
         var scriptedForge = new Services.ScriptedDiffService();

@@ -1,3 +1,4 @@
+using MintPlayer.Spark;
 using System.Net;
 using CodeCoverage.Dependencies;
 using CodeCoverage.Entities;
@@ -119,10 +120,10 @@ public class RepositoryManifestScannerTests : CoverageRavenTest
         var client = new GitHubForgeClient(
             new GitHubDiffService(github, new SingleClientHttpFactory(github.Rest), NullLogger<GitHubDiffService>.Instance),
             new GitHubContentService(github, new SingleClientHttpFactory(github.Rest), new SourceContentCache(), NullLogger<GitHubContentService>.Instance),
-            session, github, NullLogger<GitHubForgeClient>.Instance);
+            session.AsSparkSession(), github, NullLogger<GitHubForgeClient>.Instance);
         var forge = new GitHubForgeIntegration(
             Substitute.For<IForgeAccessService>(), client, Substitute.For<IForgeFeedbackPublisher>(), Substitute.For<IGitHubStateReconciler>());
-        return new RepositoryManifestScanner(session, new SingleForgeResolver(forge), NullLogger<RepositoryManifestScanner>.Instance);
+        return new RepositoryManifestScanner(session.AsSparkSession(), new SingleForgeResolver(forge), NullLogger<RepositoryManifestScanner>.Instance);
     }
 
     private static async Task<RepositoryManifest?> LoadManifestAsync(IDocumentStore store, long repositoryId)
@@ -325,7 +326,7 @@ public class RepositoryManifestScannerTests : CoverageRavenTest
         var client = new GitHubForgeClient(
             new GitHubDiffService(github, new SingleClientHttpFactory(github.Rest), NullLogger<GitHubDiffService>.Instance),
             new GitHubContentService(github, new SingleClientHttpFactory(github.Rest), new SourceContentCache(), NullLogger<GitHubContentService>.Instance),
-            session, github, NullLogger<GitHubForgeClient>.Instance);
+            session.AsSparkSession(), github, NullLogger<GitHubForgeClient>.Instance);
         var repository = await session.LoadAsync<Repository>(Repository.DocumentId(EForgeProvider.GitHub, repositoryId));
 
         var tree = await client.GetTreeAsync(repository, "main");

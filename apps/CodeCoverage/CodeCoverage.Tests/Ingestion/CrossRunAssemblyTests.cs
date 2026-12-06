@@ -1,3 +1,4 @@
+using MintPlayer.Spark;
 using CodeCoverage.Forge;
 using System.Text;
 using CodeCoverage.Entities;
@@ -41,7 +42,7 @@ public class CrossRunAssemblyTests : CoverageRavenTest
     {
         var services = new ServiceCollection()
             .AddSingleton(store)
-            .AddSingleton(session)
+            .AddCoverageSession(session)
             .AddSingleton<ICoverageParserFactory, CoverageParserFactory>()
             .AddSingleton<CodeCoverage.Webhooks.CoverageWebhookPublisher>()
             .AddSingleton(typeof(ILogger<>), typeof(NullLogger<>))
@@ -89,7 +90,7 @@ public class CrossRunAssemblyTests : CoverageRavenTest
         using (var session = store.OpenAsyncSession())
         {
             var build = await session.LoadAsync<Build>(buildId);
-            await BuildFinalizer.Finalize(session, new ScriptedDiffService(), build, "Explicit", CancellationToken.None);
+            await BuildFinalizer.Finalize(session.AsSparkSession(), new ScriptedDiffService(), build, "Explicit", CancellationToken.None);
             await session.SaveChangesAsync();
         }
 

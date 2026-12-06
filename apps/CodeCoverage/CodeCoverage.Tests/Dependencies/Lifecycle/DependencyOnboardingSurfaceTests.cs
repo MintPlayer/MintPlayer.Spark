@@ -1,3 +1,4 @@
+using MintPlayer.Spark;
 using CodeCoverage.CustomActions;
 using CodeCoverage.Dependencies.Lifecycle;
 using CodeCoverage.Dependencies.Onboarding;
@@ -99,7 +100,7 @@ public class DependencyOnboardingSurfaceTests : CoverageRavenTest
         var bus = new RecordingBus();
 
         using var session = store.OpenAsyncSession();
-        var count = await DependencyUpdateSwitch.FanOutAsync(session, bus, AccountId, DependencyUpdateSwitch.On, DateTimeOffset.UnixEpoch, CancellationToken.None);
+        var count = await DependencyUpdateSwitch.FanOutAsync(session.AsSparkSession(), bus, AccountId, DependencyUpdateSwitch.On, DateTimeOffset.UnixEpoch, CancellationToken.None);
 
         count.Should().Be(1);
         bus.Signals.Should().ContainSingle().Which.Signal.RepositoryId.Should().Be(Repository.DocumentId(EForgeProvider.GitHub, 1).ToLowerInvariant());
@@ -141,7 +142,7 @@ public class DependencyOnboardingSurfaceTests : CoverageRavenTest
                 DependencyUpdateRun.ForRepository(RepositoryId));
         var bus = new RecordingBus();
         var session = h.Store.OpenAsyncSession();
-        var action = new RunScheduledSlotNowAction(new ScriptedOnboarding(reason), session, bus, Substitute.For<IManager>(), h.Time);
+        var action = new RunScheduledSlotNowAction(new ScriptedOnboarding(reason), session.AsSparkSession(), bus, Substitute.For<IManager>(), h.Time);
         return (action, bus, (await session.LoadAsync<Repository>(RepositoryId))!, h.Store);
     }
 
@@ -198,7 +199,7 @@ public class DependencyOnboardingSurfaceTests : CoverageRavenTest
         await h.SeedAsync();
         await h.StoreAsync(new DependencyUpdateRun { Id = Id<DependencyUpdateRun>.FromTrusted(DependencyUpdateRun.ForRepository(RepositoryId)), Repository = RepositoryId }, DependencyUpdateRun.ForRepository(RepositoryId));
         var context = new FixedMessageContext();
-        var notes = new DependencyRateLimitNotes(h.Store, context, Options.Create(new SparkMessagingOptions()), h.Time, NullLogger<DependencyRateLimitNotes>.Instance);
+        var notes = new DependencyRateLimitNotes(h.Store.AsSparkStore(), context, Options.Create(new SparkMessagingOptions()), h.Time, NullLogger<DependencyRateLimitNotes>.Instance);
         var limited = new ForgeRequestException("GitHub rate limit reached.", 429,
             new ForgeRateLimitedException(TimeSpan.FromMinutes(20), null, EForgeRateLimitKind.Primary, "spent"));
 
@@ -276,7 +277,7 @@ public class DependencyOnboardingSurfaceTests : CoverageRavenTest
         forge.Listed.Add(new ForgeViewerRepository("4242", AccountGitHubId, "acme", 910099, "acme/not-synced-yet", false, IsAdmin: false));
         forge.Listed.Add(new ForgeViewerRepository("5151", 88, "other-org", 920001, "other-org/tool", false, IsAdmin: true));
         forge.Listed.Add(new ForgeViewerRepository("5151", 88, "other-org", 920002, "other-org/readonly", false, IsAdmin: false));
-        var service = new DependencyOnboardingService([forge], [new GitHubSetupRedirect()], visibility, h.Store.OpenAsyncSession());
+        var service = new DependencyOnboardingService([forge], [new GitHubSetupRedirect()], visibility, h.Store.OpenAsyncSession().AsSparkSession());
         return (service, forge);
     }
 

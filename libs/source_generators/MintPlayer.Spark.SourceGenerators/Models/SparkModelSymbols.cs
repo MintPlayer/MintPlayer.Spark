@@ -334,6 +334,11 @@ internal static class SparkModelSymbols
     /// non-collection. <c>string</c> is not a collection here, mirroring the runtime's
     /// <c>GetCollectionElementType</c> (an <c>IEnumerable&lt;char&gt;</c> persists as a string).
     /// </summary>
+    /// <summary>Whether <paramref name="type"/> is a collection of <c>[ValueObject]</c>s: a child table on a SQL store.</summary>
+    public static bool IsValueObjectCollection(this ITypeSymbol type)
+        => type.UnwrapNullable().GetCollectionElementType()?.UnwrapNullable() is { } element
+            && element.GetAttributes().Any(a => a.AttributeClass?.ToDisplayString() == "MintPlayer.Spark.Abstractions.ValueObjectAttribute");
+
     public static ITypeSymbol? GetCollectionElementType(this ITypeSymbol type)
     {
         if (type.SpecialType == SpecialType.System_String) return null;

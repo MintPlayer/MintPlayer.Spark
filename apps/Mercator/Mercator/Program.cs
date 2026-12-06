@@ -68,15 +68,6 @@ builder.Services.AddSpark(builder.Configuration, spark =>
     });
 });
 
-// Stored documents that are no persistent objects (#756 M7): a store with a schema creates tables for the model's types
-// and for these. RavenDB and InMemory need no declaration.
-builder.Services.AddSparkStoredType<Mercator.Entities.DrawingContent>();
-builder.Services.AddSparkStoredType<Mercator.Entities.DrawingChunk>();
-builder.Services.AddSparkStoredType<Mercator.Entities.DrawingCell>();
-builder.Services.AddSparkStoredType<Mercator.Entities.DrawingRaster>();
-builder.Services.AddSparkStoredType<Mercator.Entities.DrawingImport>();
-builder.Services.AddSparkStoredType<Mercator.Entities.MercatorUserSettings>();
-
 builder.Services.AddScoped<MercatorAccess>();
 builder.Services.AddScoped<DrawingService>();
 builder.Services.AddScoped<ImportReportService>();

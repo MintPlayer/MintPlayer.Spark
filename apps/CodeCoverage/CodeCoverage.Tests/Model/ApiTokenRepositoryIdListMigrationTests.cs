@@ -1,3 +1,4 @@
+using MintPlayer.Spark.Abstractions;
 using CodeCoverage.Entities;
 using CodeCoverage.Migrations;
 using Raven.Client.Documents.Operations;
@@ -24,7 +25,7 @@ public class ApiTokenRepositoryIdListMigrationTests : CoverageRavenTest
         using var store = GetDocumentStore();
         using (var seed = store.OpenAsyncSession())
         {
-            await seed.StoreAsync(new ApiToken { Scope = "Account", Hash = "h", Account = "Accounts/github/1" }, "ApiTokens/modern");
+            await seed.StoreAsync(new ApiToken { Scope = "Account", Hash = "h", Account = Id<Account>.FromTrusted("Accounts/github/1") }, "ApiTokens/modern");
             await seed.SaveChangesAsync();
         }
 

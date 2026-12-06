@@ -1,3 +1,4 @@
+using MintPlayer.Spark;
 using CodeCoverage.Forge;
 using System.Text;
 using CodeCoverage.Entities;
@@ -45,7 +46,7 @@ public class CommitAssemblerTests : CoverageRavenTest
     {
         var services = new ServiceCollection()
             .AddSingleton(store)
-            .AddSingleton(session)
+            .AddCoverageSession(session)
             .AddSingleton(diffService)
             .AddSingleton<IBaseResolver, BaseResolver>()
             .AddSingleton(typeof(ILogger<>), typeof(NullLogger<>))
@@ -57,7 +58,7 @@ public class CommitAssemblerTests : CoverageRavenTest
     {
         var services = new ServiceCollection()
             .AddSingleton(store)
-            .AddSingleton(session)
+            .AddCoverageSession(session)
             .AddSingleton<ICoverageParserFactory, CoverageParserFactory>()
             .AddSingleton<CodeCoverage.Webhooks.CoverageWebhookPublisher>()
             .AddSingleton(typeof(ILogger<>), typeof(NullLogger<>))
@@ -118,7 +119,7 @@ public class CommitAssemblerTests : CoverageRavenTest
         using (var session = store.OpenAsyncSession())
         {
             var build = await session.LoadAsync<Build>(buildId);
-            await BuildFinalizer.Finalize(session, new ScriptedDiffService(), build, "Explicit", CancellationToken.None);
+            await BuildFinalizer.Finalize(session.AsSparkSession(), new ScriptedDiffService(), build, "Explicit", CancellationToken.None);
             await session.SaveChangesAsync();
         }
 
@@ -421,7 +422,7 @@ public class CommitAssemblerTests : CoverageRavenTest
             using var session = store.OpenAsyncSession();
             var services = new ServiceCollection()
                 .AddSingleton(store)
-                .AddSingleton(session)
+                .AddCoverageSession(session)
                 .AddSingleton<IForgeIntegration>(github)
                 .AddSingleton<IForgeIntegrationResolver>(github)
                 .AddSingleton<IBaseResolver, BaseResolver>()
@@ -432,9 +433,9 @@ public class CommitAssemblerTests : CoverageRavenTest
             await job.RunAsync(CancellationToken.None);
             WaitForIndexing(store);
             using var count = store.OpenAsyncSession();
-            return await count.Query<CodeCoverage.Indexes.VCommit, CodeCoverage.Indexes.Commits_ByRepository>()
-                .Where(r => r.HasCoverage && !r.ParentLookupDone)
-                .CountAsync();
+            var spark = count.AsSparkSession();
+            return (await spark.ToListAsync(spark.Query<CodeCoverage.Indexes.VCommit, CodeCoverage.Indexes.Commits_ByRepository>()
+                .Where(r => r.HasCoverage && !r.ParentLookupDone))).Count;
         }
 
         (await RunJob()).Should().Be(0);

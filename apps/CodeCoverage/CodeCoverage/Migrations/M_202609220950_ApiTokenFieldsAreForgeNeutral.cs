@@ -69,12 +69,20 @@ public partial class M_202609220950_ApiTokenFieldsAreForgeNeutral : ISparkMigrat
     public static long Version => 202609220950;
     public static string? Description => "ApiToken fields carry a forge instead of naming one";
 
-    [Inject] private readonly IDocumentStore store;
+    [Inject] private readonly IDocumentStore? raven;
+
+    /// <summary>RavenDB's store: the documents this migration converts were only ever written to RavenDB (#756 PRD D3 (b)).</summary>
+    private IDocumentStore store => raven ?? throw new InvalidOperationException("A RavenDB migration ran without RavenDB.");
     [Inject] private readonly ILogger<M_202609220950_ApiTokenFieldsAreForgeNeutral> logger;
 
     public async Task UpAsync(CancellationToken cancellationToken)
     {
-        var result = await BulkOperation.RunAsync(store, new PatchByQueryOperation(new IndexQuery
+        // RavenDB only (#756 PRD D3 (b)): IDocumentStore is registered by UseRavenDb alone, and a database on another
+        // store never held these documents.
+        if (raven is null)
+            return;
+
+        var result = await MintPlayer.Spark.RavenBulkOperation.RunAsync(store, new PatchByQueryOperation(new IndexQuery
         {
             Query = """
                 from ApiTokens as d update {

@@ -101,7 +101,7 @@ public class RepositoryExistenceParityTests : CoverageRavenTest
         var services = new ServiceCollection();
         services.AddLogging(logging => logging.SetMinimumLevel(LogLevel.None));
         services.AddMemoryCache();
-        services.AddSingleton(session);
+        services.AddCoverageSession(session);
         services.AddSingleton<IGitHubInstallationService>(github);
         services.AddSingleton<CodeCoverage.Services.IGitHubIndexQueries, CodeCoverage.Services.GitHubIndexQueries>();
         services.AddScoped<IRepositoryResolver, RepositoryResolver>();

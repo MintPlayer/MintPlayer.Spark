@@ -1,3 +1,4 @@
+using MintPlayer.Spark;
 using System.Text;
 using CodeCoverage.Entities;
 using CodeCoverage.Forge;
@@ -81,7 +82,7 @@ public class FormatRunEngineTests : CoverageRavenTest
     }
 
     private FormatRunEngine Engine(IAsyncDocumentSession session)
-        => new(session, [queue], onboarding, writer, outbox, hook, notifier, TimeProvider.System, Options.Create(new MergeQueueOptions()), NullLogger<FormatRunEngine>.Instance);
+        => new(session.AsSparkSession(), [queue], onboarding, writer, outbox, hook, notifier, TimeProvider.System, Options.Create(new MergeQueueOptions()), NullLogger<FormatRunEngine>.Instance);
 
     private static FormatRun Run(string mode = "format", bool enqueue = false, params string[] exclude) => new()
     {
@@ -458,7 +459,7 @@ public class FormatRunEngineTests : CoverageRavenTest
         await StepAsync(store);
         var bus = Substitute.For<IMessageBus>();
         using var session = store.OpenAsyncSession();
-        var recipient = new FormatRunEventsRecipient(session, bus);
+        var recipient = new FormatRunEventsRecipient(session.AsSparkSession(), bus);
 
         await recipient.HandleAsync(new ForgeWebhookMessage<CiRunCompleted>(EForgeProvider.GitHub, new CiRunCompleted(RepositoryId, 41, Sha, "success")));
         await recipient.HandleAsync(new ForgeWebhookMessage<CiRunCompleted>(EForgeProvider.GitHub, new CiRunCompleted(RepositoryId, 77, Sha, "success")));

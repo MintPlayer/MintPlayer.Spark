@@ -55,7 +55,10 @@ public partial class M_202609220900_ForgeQualifiedReferencesTheFirstPassMissed :
     public static long Version => 202609220900;
     public static string? Description => "Reference fields the forge-qualifying pass missed";
 
-    [Inject] private readonly IDocumentStore store;
+    [Inject] private readonly IDocumentStore? raven;
+
+    /// <summary>RavenDB's store: the documents this migration converts were only ever written to RavenDB (#756 PRD D3 (b)).</summary>
+    private IDocumentStore store => raven ?? throw new InvalidOperationException("A RavenDB migration ran without RavenDB.");
     [Inject] private readonly ILogger<M_202609220900_ForgeQualifiedReferencesTheFirstPassMissed> logger;
 
     /// <summary>
@@ -76,6 +79,11 @@ public partial class M_202609220900_ForgeQualifiedReferencesTheFirstPassMissed :
 
     public async Task UpAsync(CancellationToken cancellationToken)
     {
+        // RavenDB only (#756 PRD D3 (b)): IDocumentStore is registered by UseRavenDb alone, and a database on another
+        // store never held these documents.
+        if (raven is null)
+            return;
+
         await PatchAsync("PullRequestFeedbacks.Repository", $$"""
             from PullRequestFeedbacks as d update {
                 {{QualifyFunction}}
@@ -105,7 +113,7 @@ public partial class M_202609220900_ForgeQualifiedReferencesTheFirstPassMissed :
 
     private async Task PatchAsync(string label, string script, CancellationToken cancellationToken)
     {
-        var result = await BulkOperation.RunAsync(store, 
+        var result = await MintPlayer.Spark.RavenBulkOperation.RunAsync(store, 
             new PatchByQueryOperation(new IndexQuery { Query = script }, new QueryOperationOptions { StaleTimeout = TimeSpan.FromMinutes(5) }), cancellationToken);
 
         // ⚠️ "scanned", not "repaired" — the same caveat the first pass records. The patch matches

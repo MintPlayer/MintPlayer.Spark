@@ -1,7 +1,6 @@
 using System.Linq.Expressions;
 using CodeCoverage.Entities;
-using Raven.Client.Documents;
-using Raven.Client.Documents.Linq;
+using MintPlayer.Spark.Abstractions.Storage;
 
 namespace CodeCoverage.Services;
 
@@ -33,7 +32,7 @@ public static class RepositoryVisibility
     /// </para>
     /// </summary>
     public static Expression<Func<Repository, bool>> Filter(string[] allowedOwnerKeys)
-        => repository => !repository.IsPrivate || repository.OwnerKey.In(allowedOwnerKeys);
+        => repository => !repository.IsPrivate || allowedOwnerKeys.Contains(repository.OwnerKey);
 
     /// <summary>
     /// The same rule for one already-loaded repository, so an imperative caller
@@ -80,7 +79,7 @@ public static class RepositoryVisibility
     /// </summary>
     public static Expression<Func<Repository, bool>> ListingFilter(string[] allowedOwnerKeys)
         => repository => (repository.Connection != RepositoryConnection.Disconnected && !repository.IsPrivate)
-            || repository.OwnerKey.In(allowedOwnerKeys);
+            || allowedOwnerKeys.Contains(repository.OwnerKey);
 
     /// <summary>
     /// <see cref="ListingFilter"/> for one already-loaded repository. Same negation, for the same

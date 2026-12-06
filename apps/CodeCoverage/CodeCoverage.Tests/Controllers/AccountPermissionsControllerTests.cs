@@ -42,7 +42,7 @@ public class AccountPermissionsControllerTests : CoverageRavenTest
         forge.Owners.Add(new ForgeOwner(EForgeProvider.GitHub, viewerManages));
 
         var services = new ServiceCollection();
-        services.AddSingleton(session);
+        services.AddCoverageSession(session);
         services.AddSingleton<IForgeIntegrationResolver>(forge);
         services.AddSingleton<IForgeInstallationPermissions>(new FixedPermissions(answer, gaps));
         services.AddScoped<CodeCoverage.Services.ISparkVisibility, CodeCoverage.Services.SparkVisibility>();

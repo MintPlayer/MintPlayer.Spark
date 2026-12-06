@@ -1,3 +1,4 @@
+using MintPlayer.Spark;
 using CodeCoverage.Entities;
 using CodeCoverage.Indexes;
 using CodeCoverage.LookupReferences;
@@ -95,7 +96,7 @@ public class ProjectAutomationMovementTests : CoverageRavenTest
 
         using var session = store.OpenAsyncSession();
         var recipient = new ProjectAutomationRecipient(
-            session, cards, NullLogger<ProjectAutomationRecipient>.Instance);
+            session.AsSparkSession(), cards, NullLogger<ProjectAutomationRecipient>.Instance);
 
         await recipient.HandleAsync(
             Message("issues", """{"action":"opened","issue":{"number":7}}"""));
@@ -120,7 +121,7 @@ public class ProjectAutomationMovementTests : CoverageRavenTest
 
         using var session = store.OpenAsyncSession();
         var recipient = new ProjectAutomationRecipient(
-            session, cards, NullLogger<ProjectAutomationRecipient>.Instance);
+            session.AsSparkSession(), cards, NullLogger<ProjectAutomationRecipient>.Instance);
 
         await recipient.HandleAsync(
             Message("pull_request", """{"action":"opened","pull_request":{"number":9}}"""));
@@ -151,7 +152,7 @@ public class ProjectAutomationMovementTests : CoverageRavenTest
 
         using var session = store.OpenAsyncSession();
         var recipient = new ProjectAutomationRecipient(
-            session, cards, NullLogger<ProjectAutomationRecipient>.Instance);
+            session.AsSparkSession(), cards, NullLogger<ProjectAutomationRecipient>.Instance);
 
         await recipient.HandleAsync(
             Message("pull_request", """{"action":"opened","pull_request":{"number":9}}"""));
@@ -179,7 +180,7 @@ public class ProjectAutomationMovementTests : CoverageRavenTest
 
         using var session = store.OpenAsyncSession();
         var recipient = new ProjectAutomationRecipient(
-            session, cards, NullLogger<ProjectAutomationRecipient>.Instance);
+            session.AsSparkSession(), cards, NullLogger<ProjectAutomationRecipient>.Instance);
 
         await recipient.HandleAsync(
             Message("issues", """{"action":"opened","issue":{"number":7}}"""));
@@ -210,7 +211,7 @@ public class ProjectAutomationMovementTests : CoverageRavenTest
 
         using var session = store.OpenAsyncSession();
         var recipient = new ProjectAutomationRecipient(
-            session, cards, NullLogger<ProjectAutomationRecipient>.Instance);
+            session.AsSparkSession(), cards, NullLogger<ProjectAutomationRecipient>.Instance);
 
         await recipient.HandleAsync(
             Message("pull_request", """{"action":"closed","pull_request":{"number":9,"merged":true}}"""));
@@ -235,7 +236,7 @@ public class ProjectAutomationMovementTests : CoverageRavenTest
 
         using var session = store.OpenAsyncSession();
         var recipient = new ProjectAutomationRecipient(
-            session, cards, NullLogger<ProjectAutomationRecipient>.Instance);
+            session.AsSparkSession(), cards, NullLogger<ProjectAutomationRecipient>.Instance);
 
         await recipient.HandleAsync(Message(
             "check_run",
@@ -268,7 +269,7 @@ public class ProjectAutomationMovementTests : CoverageRavenTest
 
         using var session = store.OpenAsyncSession();
         var recipient = new ProjectAutomationRecipient(
-            session, cards, NullLogger<ProjectAutomationRecipient>.Instance);
+            session.AsSparkSession(), cards, NullLogger<ProjectAutomationRecipient>.Instance);
 
         await recipient.HandleAsync(
             Message("pull_request", """{"action":"ready_for_review","pull_request":{"number":377}}"""));
@@ -294,7 +295,7 @@ public class ProjectAutomationMovementTests : CoverageRavenTest
 
         using var session = store.OpenAsyncSession();
         var recipient = new ProjectAutomationRecipient(
-            session, cards, NullLogger<ProjectAutomationRecipient>.Instance);
+            session.AsSparkSession(), cards, NullLogger<ProjectAutomationRecipient>.Instance);
 
         await recipient.HandleAsync(
             Message("pull_request", """{"action":"ready_for_review","pull_request":{"number":377}}"""));
@@ -323,7 +324,7 @@ public class ProjectAutomationMovementTests : CoverageRavenTest
 
         using var session = store.OpenAsyncSession();
         var recipient = new ProjectAutomationRecipient(
-            session, cards, NullLogger<ProjectAutomationRecipient>.Instance);
+            session.AsSparkSession(), cards, NullLogger<ProjectAutomationRecipient>.Instance);
 
         await recipient.HandleAsync(
             Message("pull_request", """{"action":"ready_for_review","pull_request":{"number":377}}"""));

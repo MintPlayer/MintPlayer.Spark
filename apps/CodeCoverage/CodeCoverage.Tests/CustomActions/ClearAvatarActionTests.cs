@@ -34,7 +34,7 @@ public class ClearAvatarActionTests : CoverageRavenTest
 
         var services = new ServiceCollection();
         services.AddLogging();
-        services.AddSingleton(session);
+        services.AddCoverageSession(session);
         services.AddSingleton(manager);
         services.AddSingleton(files);
         services.AddScoped<ClearAvatarAction>();

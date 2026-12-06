@@ -187,12 +187,19 @@ public sealed class SparkRelationalModel
             if (ReferenceListElement(property) is not { } element)
                 continue;
             var target = SparkIdValues.TargetOf(element) ?? property.GetCustomAttribute<ReferenceAttribute>()?.TargetType;
-            yield return new SparkJoinTable(type, property, element, target is null ? null : model.TableOf(target),
-                model.TableOf(type)!.Name + property.Name);
+            var targetTable = target is null ? null : model.TableOf(target);
+            // A [Reference] list of strings naming rows that are no document (a [ValueObject] picked by its key) holds
+            // names, not ids: a plain list, which keeps each value as the document does (#756 M8j).
+            if (element == typeof(string) && targetTable is null)
+                continue;
+            yield return new SparkJoinTable(type, property, element, targetTable, model.TableOf(type)!.Name + property.Name);
         }
     }
 
-    /// <summary>The element type of a reference list: <c>List&lt;Id&lt;T&gt;&gt;</c>, or a string list marked <c>[Reference]</c>.</summary>
+    /// <summary>
+    /// The element type of a reference list: <c>List&lt;Id&lt;T&gt;&gt;</c>, or a string list marked <c>[Reference]</c>. The
+    /// string list is a join table only when its target is stored (<see cref="JoinsOf"/>).
+    /// </summary>
     internal static Type? ReferenceListElement(PropertyInfo property)
     {
         if (CollectionElement(property.PropertyType) is not { } element)
@@ -239,5 +246,5 @@ public sealed class SparkRelationalModel
 
     public SparkTable RequireTable(Type type)
         => TableOf(type) ?? throw new InvalidOperationException(
-            $"{type.FullName} is not a stored type. List it in the Spark model, or add it with services.AddSparkStoredType<{type.Name}>().");
+            $"{type.FullName} is not a stored type. List it on the app's SparkContext (marked [IgnoreProperty] when it is no persistent object), or, in a library, add it with services.AddSparkStoredType<{type.Name}>().");
 }

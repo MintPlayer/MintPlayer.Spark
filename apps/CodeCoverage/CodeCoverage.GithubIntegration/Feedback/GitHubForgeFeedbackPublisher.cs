@@ -1,8 +1,8 @@
 using CodeCoverage.Forge;
 using MintPlayer.SourceGenerators.Attributes;
+using MintPlayer.Spark.Abstractions.Storage;
 using MintPlayer.Spark.Webhooks.GitHub.Services;
 using Octokit;
-using Raven.Client.Documents.Session;
 
 // Octokit defines its own Repository and Account, and this file needs both vocabularies at once:
 // ours to identify the document, Octokit's to talk to the API. Aliased rather than fully qualified
@@ -26,7 +26,7 @@ public partial class GitHubForgeFeedbackPublisher : IForgeFeedbackPublisher
 {
     [Inject] private readonly IGitHubInstallationService installationService;
     [Inject] private readonly IPullRequestCommentPublisher commentPublisher;
-    [Inject] private readonly IAsyncDocumentSession session;
+    [Inject] private readonly ISparkSession session;
 
     public EForgeProvider Provider => EForgeProvider.GitHub;
 

@@ -1,3 +1,4 @@
+using MintPlayer.Spark.Abstractions;
 using System.Net;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
@@ -70,7 +71,7 @@ public class UploadsHttpTests
                 Hash = ApiTokenService.Hash(TokenValue),
                 Scope = "Account",
                 Description = "http-test",
-                Account = Account.DocumentId(EForgeProvider.GitHub, AccountGitHubId),
+                Account = Id<Account>.FromTrusted(Account.DocumentId(EForgeProvider.GitHub, AccountGitHubId)),
                 CreatedAtUtc = DateTime.UtcNow,
             }, "ApiTokens/http-test");
             await seed.SaveChangesAsync();

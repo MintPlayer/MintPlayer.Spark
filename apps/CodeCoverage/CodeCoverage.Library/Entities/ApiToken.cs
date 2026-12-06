@@ -76,9 +76,13 @@ public partial class ApiToken
     /// Replaced <c>AccountLogin</c>, <c>AccountOwnerKey</c>, <c>Provider</c> and <c>AccountId</c>
     /// on 2026-10-02 (<c>M_202610021200_ApiTokenReferencesItsAccount</c>).
     /// </para>
+    /// <para>
+    /// Typed since #756 (M8j): a view loads the account by the key's own type on every store, and RavenDB stores the id
+    /// as the same string.
+    /// </para>
     /// </remarks>
     [Reference(typeof(Account))]
-    public string? Account { get; set; }
+    public Id<Account>? Account { get; set; }
 
     /// <summary>
     /// Document ids of the repositories this token may upload for. Empty means the token is

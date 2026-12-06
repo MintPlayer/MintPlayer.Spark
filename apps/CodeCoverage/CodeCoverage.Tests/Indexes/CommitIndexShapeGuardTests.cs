@@ -2,6 +2,7 @@ using System.Reflection;
 using CodeCoverage.Indexes;
 using CodeCoverage.Entities;
 using MintPlayer.Spark.Abstractions;
+using MintPlayer.Spark.Abstractions.Views;
 using Raven.Client.Documents.Indexes;
 using Xunit;
 
@@ -18,7 +19,13 @@ namespace CodeCoverage.Tests.Indexes;
 /// in this app carrying a <c>DateTimeOffset</c> (<c>AuthoredAt</c>, <c>FirstSeenAtUtc</c>, <c>Date</c>) —
 /// and it has no generated index, so the trigger and the type never meet. (Entities that are only
 /// loaded by id, such as <c>RepositoryManifest</c>, may carry one: the document keeps the offset.) Every generated index
-/// emits <c>StoreAllFields</c> unconditionally; <see cref="Commits_ByRepository"/> stores nothing.
+/// emits <c>StoreAllFields</c> unconditionally.
+/// </para>
+/// <para>
+/// <see cref="Commits_ByRepository"/> is a Spark view since #756 M8i. The provider leaves a view's member unstored
+/// when it is the document's own <c>DateTimeOffset</c>, so RavenDB reads it from the document with its offset, and
+/// stores the rest; that the deployed index keeps <c>Date</c> unstored is checked against the server in
+/// <see cref="CommitsByRepositoryViewTests"/>.
 /// </para>
 /// <para>
 /// Those offsets are real data, not incidental: a git author timestamp carries the committer's own
@@ -44,80 +51,6 @@ public class CommitIndexShapeGuardTests
             .Should().BeFalse(
                 "a generated index emits StoreAllFields unconditionally, which would flatten every " +
                 "DateTimeOffset on Commit the moment it is projected");
-    }
-
-    /// <summary>
-    /// ⚠️ <b>Widened, deliberately, from "stores nothing" to "stores nothing that would lose an
-    /// offset".</b>
-    /// </summary>
-    /// <remarks>
-    /// The old assertion was "no field has <c>FieldStorage.Yes</c>", which was a proxy for the real
-    /// invariant and stopped being true the moment this index gained a <c>[FromIndex]</c> projection:
-    /// the three fields computed in the map (<c>HasCoverage</c>, <c>ParentLookupDone</c>,
-    /// <c>CompleteCoverage</c>) exist nowhere on the document, so without storing them they project as
-    /// null.
-    /// <para>
-    /// The invariant that actually protects the data is narrower and measured: <b>a projection
-    /// resolves per field</b> — stored fields come from the index, unstored ones from the document —
-    /// so what must never be stored is a <em>scalar</em> <c>DateTimeOffset</c>. Unstored gives back
-    /// <c>+02:00</c>, <c>-05:00</c> and <c>+05:30</c> exactly; stored gives back <c>…Z</c>.
-    /// </para>
-    /// <para>
-    /// The allow-list is the point: it is what stops a future <c>StoreAllFields</c> from quietly
-    /// putting <c>Date</c> back. If you are here because this test failed, do not widen the list
-    /// without checking what the new field is.
-    /// </para>
-    /// </remarks>
-    [Fact]
-    public void Commits_ByRepository_stores_only_what_the_document_cannot_answer_for()
-    {
-        var definition = new Commits_ByRepository().CreateIndexDefinition();
-
-        var stored = definition.Fields
-            .Where(f => f.Value.Storage == FieldStorage.Yes)
-            .Select(f => f.Key)
-            .OrderBy(n => n, StringComparer.Ordinal)
-            .ToArray();
-
-        string.Join(",", stored).Should().Be(
-            $"{nameof(VCommit.CompleteCoverage)},{nameof(VCommit.DateRaw)}," +
-            $"{nameof(VCommit.HasCoverage)},{nameof(VCommit.ParentLookupDone)}",
-            "only map-computed fields and the offset-preserving wrapper may be stored; everything " +
-            "else is read back from the document, which is what keeps Date's offset");
-    }
-
-    /// <summary>
-    /// No scalar <see cref="DateTimeOffset"/> on the projection is stored, and each one has a stored
-    /// wrapper to recover it from.
-    /// </summary>
-    /// <remarks>
-    /// Stated structurally rather than as a list of names, so it keeps holding when someone adds a
-    /// second date to the projection — which is exactly the change that would otherwise reintroduce
-    /// the defect.
-    /// </remarks>
-    [Fact]
-    public void No_scalar_DateTimeOffset_is_stored_and_each_one_has_a_stored_wrapper()
-    {
-        var definition = new Commits_ByRepository().CreateIndexDefinition();
-
-        var dates = typeof(VCommit).GetProperties()
-            .Where(p => (Nullable.GetUnderlyingType(p.PropertyType) ?? p.PropertyType) == typeof(DateTimeOffset))
-            .Select(p => p.Name)
-            .ToArray();
-
-        dates.Should().NotBeEmpty("otherwise this test passes vacuously and guards nothing");
-
-        foreach (var date in dates)
-        {
-            definition.Fields.TryGetValue(date, out var field);
-            (field?.Storage == FieldStorage.Yes).Should().BeFalse(
-                $"storing '{date}' as a scalar flattens it to UTC and destroys the offset");
-
-            definition.Fields.TryGetValue(date + "Raw", out var wrapper);
-            (wrapper?.Storage == FieldStorage.Yes).Should().BeTrue(
-                $"'{date}' needs its stored {date}Raw wrapper, or a document written before the " +
-                "field existed has nothing to recover the value from");
-        }
     }
 
     /// <summary>
@@ -186,17 +119,20 @@ public class CommitIndexShapeGuardTests
         typeof(Commits_ByRepository).Assembly.GetTypes().Concat(typeof(Commit).Assembly.GetTypes());
 
     /// <summary>
-    /// The entities an index maps: a <c>[GenerateIndex]</c> entity, or the document type of an
-    /// <see cref="AbstractIndexCreationTask{TDocument}"/>. ⚠️ A <c>LoadDocument&lt;T&gt;</c> inside a
-    /// map is not visible to reflection; such a T must also be indexed directly or carry no
-    /// DateTimeOffset (today: ApiTokens_Overview loads Account, which is <c>[GenerateIndex]</c>).
+    /// The entities an index maps: a <c>[GenerateIndex]</c> entity, the document type of an
+    /// <see cref="AbstractIndexCreationTask{TDocument}"/>, or every type a Spark view reads, its <c>Load</c>s included
+    /// (<see cref="ISparkView.ReadTypes"/>). ⚠️ A <c>LoadDocument&lt;T&gt;</c> inside a native index's map is not
+    /// visible to reflection; such a T must also be indexed directly or carry no DateTimeOffset.
     /// </summary>
     private static List<Type> IndexedEntities(IEnumerable<Type> entities, IEnumerable<Type> indexTypes)
     {
-        var mapped = indexTypes
-            .Where(t => t.IsClass && !t.IsAbstract)
+        var concrete = indexTypes.Where(t => t.IsClass && !t.IsAbstract).ToList();
+        var mapped = concrete
             .Select(DocumentTypeOf)
             .OfType<Type>()
+            .Concat(concrete
+                .Where(t => typeof(ISparkView).IsAssignableFrom(t))
+                .SelectMany(t => ((ISparkView)Activator.CreateInstance(t)!).ReadTypes))
             .ToHashSet();
         return entities
             .Where(t => mapped.Contains(t) || t.GetCustomAttribute<GenerateIndexAttribute>() is not null)

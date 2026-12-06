@@ -52,7 +52,7 @@ public class UploadsControllerGapTests : CoverageRavenTest
         var ingested = new List<UploadIngestRequest>();
         var services = new ServiceCollection();
         services.AddLogging(l => l.SetMinimumLevel(LogLevel.None));
-        services.AddSingleton(session);
+        services.AddCoverageSession(session);
         services.AddSingleton<IMessageBus>(bus);
         services.AddSingleton<IConfiguration>(new ConfigurationBuilder().Build());
         var scriptedForge = new CodeCoverage.Tests.Services.ScriptedDiffService();

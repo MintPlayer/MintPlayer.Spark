@@ -10,10 +10,10 @@ using CodeCoverage.WorkflowHooks;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using MintPlayer.SourceGenerators.Attributes;
+using MintPlayer.Spark.Abstractions.Storage;
 using MintPlayer.Spark.Messaging;
 using MintPlayer.Spark.Messaging.Abstractions;
 using MintPlayer.Spark.Notifications;
-using Raven.Client.Documents.Session;
 
 namespace CodeCoverage.Formatting;
 
@@ -62,7 +62,7 @@ public partial class FormatRunRecipient : IRecipient<FormatRunStepMessage>
 /// <summary>A finished workflow run that a pending format run waits for, forwarded onto its lane.</summary>
 public partial class FormatRunEventsRecipient : IRecipient<ForgeWebhookMessage<CiRunCompleted>>
 {
-    [Inject] private readonly IAsyncDocumentSession session;
+    [Inject] private readonly ISparkSession session;
     [Inject] private readonly IMessageBus messageBus;
 
     public async Task HandleAsync(ForgeWebhookMessage<CiRunCompleted> message, CancellationToken cancellationToken = default)
@@ -104,7 +104,7 @@ public enum EFormatRunOutcome
 [Register(typeof(IFormatRunEngine), ServiceLifetime.Scoped)]
 public partial class FormatRunEngine : IFormatRunEngine
 {
-    [Inject] private readonly IAsyncDocumentSession session;
+    [Inject] private readonly ISparkSession session;
     [Inject] private readonly IEnumerable<IForgeMergeQueue> queues;
     [Inject] private readonly IOnboardingService onboarding;
     [Inject] private readonly IGitWriterSidecar writer;
@@ -127,7 +127,7 @@ public partial class FormatRunEngine : IFormatRunEngine
 
     public async Task<bool> StartAsync(Repository repository, FormatRun run, CancellationToken cancellationToken = default)
     {
-        session.Advanced.OptimisticConcurrencyMode = OptimisticConcurrencyMode.Writes;
+        session.OptimisticConcurrency = true;
         var id = FormatRuns.ForRepository(repository.Id.Value);
         var document = await session.LoadAsync<FormatRuns>(id, cancellationToken);
         if (document is null)
@@ -151,7 +151,7 @@ public partial class FormatRunEngine : IFormatRunEngine
 
     public async Task HandleStepAsync(FormatRunStepMessage step, CancellationToken cancellationToken = default)
     {
-        session.Advanced.OptimisticConcurrencyMode = OptimisticConcurrencyMode.Writes;
+        session.OptimisticConcurrency = true;
         var ct = cancellationToken;
         var repository = await session.LoadAsync<Repository>(step.RepositoryId, ct);
         if (repository is null || queues.FirstOrDefault(q => q.Provider == repository.Provider) is not { } queue)

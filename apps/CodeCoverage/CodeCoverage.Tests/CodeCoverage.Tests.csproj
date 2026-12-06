@@ -46,10 +46,17 @@
 		<!-- The embedded server, database deletion, JSON seeding, RavenSparkTestDriver and the route-table
 		     snapshot (endpoints_generator_completion_plan.md M0), shared with the library's test hosts. -->
 		<ProjectReference Include="..\..\..\libs\testing\MintPlayer.Spark.Testing.RavenDB\MintPlayer.Spark.Testing.RavenDB.csproj" />
+		<!-- #756 M8j: the SparkDatabase=Any classes boot the app on PostgreSQL too (PRD D1 rule 4). -->
+		<ProjectReference Include="..\..\..\libs\testing\MintPlayer.Spark.Testing.PostgreSql\MintPlayer.Spark.Testing.PostgreSql.csproj" />
 		<ProjectReference Include="..\CodeCoverage\CodeCoverage.csproj" />
 		<!-- #693 M11 (D16): the changelog copy is tested on the in-memory store as well as on RavenDB. -->
 		<ProjectReference Include="..\..\..\libs\spark\MintPlayer.Spark.InMemory\MintPlayer.Spark.InMemory.csproj" />
 		<ProjectReference Include="..\..\..\libs\source_generators\MintPlayer.Spark.SourceGenerators\MintPlayer.Spark.SourceGenerators.csproj" OutputItemType="Analyzer" ReferenceOutputAssembly="false" />
+	</ItemGroup>
+
+	<ItemGroup>
+		<!-- Boots the app's real Program on the test's database (#756 M8j, CoverageAppTest). -->
+		<Compile Include="..\..\..\tests\Shared\SparkAppRouteHost.cs" Link="_Shared\SparkAppRouteHost.cs" />
 	</ItemGroup>
 
 	<ItemGroup Condition="'$(Configuration)' == 'Debug'">
@@ -64,6 +71,20 @@
 		<!-- Half the cores, like MintPlayer.Spark.Tests: measured 143 s against 172 s at xUnit's
 		     default (all cores) on a 4-core/8-thread laptop, because the embedded server needs CPU too. -->
 		<Content Include="xunit.runner.json" CopyToOutputDirectory="PreserveNewest" />
+	</ItemGroup>
+
+	<!--
+	  #756 M8j: the SparkDatabase=Any classes on any store, picked by SPARK_TEST_DATABASE. Imported explicitly: a
+	  ProjectReference does not apply a package's build targets, which write the [SparkTestDatabase] attributes.
+	-->
+	<Import Project="..\..\..\libs\testing\MintPlayer.Spark.Testing.RavenDB\Targets\spark-testing-ravendb.targets" />
+	<Import Project="..\..\..\libs\testing\MintPlayer.Spark.Testing.PostgreSql\Targets\spark-testing-postgresql.targets" />
+	<ItemGroup>
+		<!-- InMemory is no database, so no package writes its attribute: opted into here. -->
+		<AssemblyAttribute Include="MintPlayer.Spark.Testing.SparkTestDatabaseAttribute">
+			<_Parameter1>typeof(MintPlayer.Spark.Testing.InMemorySparkTestDatabaseProvider)</_Parameter1>
+			<_Parameter1_IsLiteral>true</_Parameter1_IsLiteral>
+		</AssemblyAttribute>
 	</ItemGroup>
 
 </Project>

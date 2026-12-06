@@ -1,3 +1,4 @@
+using MintPlayer.Spark;
 using CodeCoverage.Entities;
 using CodeCoverage.Feedback;
 using CodeCoverage.Forge;
@@ -53,7 +54,7 @@ public class DispatchRecipientTests : CoverageRavenTest
     private async Task HandleAsync(IDocumentStore store, string branch)
     {
         using var session = store.OpenAsyncSession();
-        await new VersioningDispatchRecipient(session, new SingleForgeResolver(integration), [forge], [git], writer, TimeProvider.System,
+        await new VersioningDispatchRecipient(session.AsSparkSession(), new SingleForgeResolver(integration), [forge], [git], writer, TimeProvider.System,
                 NullLogger<VersioningDispatchRecipient>.Instance)
             .HandleAsync(new VersioningDispatchMessage { RepositoryId = RepositoryId, Branch = branch, Sha = Sha });
     }
@@ -61,7 +62,7 @@ public class DispatchRecipientTests : CoverageRavenTest
     private async Task PushAsync(IDocumentStore store, string branch)
     {
         using var session = store.OpenAsyncSession();
-        await new VersioningDispatchEventsRecipient(session, bus)
+        await new VersioningDispatchEventsRecipient(session.AsSparkSession(), bus)
             .HandleAsync(new ForgeWebhookMessage<BranchCommitPushed>(EForgeProvider.GitHub, new BranchCommitPushed(RepositoryId, branch, Sha, "msg", DateTimeOffset.UnixEpoch)));
     }
 

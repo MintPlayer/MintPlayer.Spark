@@ -1,3 +1,4 @@
+using MintPlayer.Spark;
 using CodeCoverage.CommitGraph;
 using CodeCoverage.Entities;
 using CodeCoverage.Forge;
@@ -68,7 +69,7 @@ public class BackportRegenerationEngineTests : CoverageRavenTest
     }
 
     private BackportRegenerationEngine Engine(IAsyncDocumentSession session)
-        => new(session, [forge], [queue], writer, outbox, hook, TimeProvider.System, Options.Create(new MergeQueueOptions()), NullLogger<BackportRegenerationEngine>.Instance, webhooks.Publisher);
+        => new(session.AsSparkSession(), [forge], [queue], writer, outbox, hook, TimeProvider.System, Options.Create(new MergeQueueOptions()), NullLogger<BackportRegenerationEngine>.Instance, webhooks.Publisher);
 
     private static BackportRegeneration Item(params string[] workflows) => new()
     {
@@ -560,7 +561,7 @@ public class BackportRegenerationEngineTests : CoverageRavenTest
         foreach (var (repository, run) in new[] { (RepositoryId, 41L), (RepositoryId, 99L), ("github/153", 41L) })
         {
             using var session = store.OpenAsyncSession();
-            await new BackportRegenerationEventsRecipient(session, bus)
+            await new BackportRegenerationEventsRecipient(session.AsSparkSession(), bus)
                 .HandleAsync(new ForgeWebhookMessage<CiRunCompleted>(EForgeProvider.GitHub, new CiRunCompleted(repository, run, Backport, "success")));
         }
 

@@ -69,8 +69,8 @@ public class ForgeQualifiedDocumentIdsMigrationTests : CoverageRavenTest
 
     private static Task RunAsync(IDocumentStore store)
         => new M_202609210900_ForgeQualifiedDocumentIds(
-            store,
-            NullLogger<M_202609210900_ForgeQualifiedDocumentIds>.Instance)
+            NullLogger<M_202609210900_ForgeQualifiedDocumentIds>.Instance,
+            store)
         .UpAsync(CancellationToken.None);
 
     private static async Task<bool> ExistsAsync(IDocumentStore store, string id)

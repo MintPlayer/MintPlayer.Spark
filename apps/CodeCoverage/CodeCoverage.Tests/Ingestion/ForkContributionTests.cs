@@ -1,3 +1,4 @@
+using MintPlayer.Spark;
 using System.Text;
 using CodeCoverage.Entities;
 using CodeCoverage.Forge;
@@ -96,7 +97,7 @@ public class ForkContributionTests : CoverageRavenTest
         using (var session = store.OpenAsyncSession())
         {
             var services = new ServiceCollection()
-                .AddSingleton(store).AddSingleton(session)
+                .AddSingleton(store).AddCoverageSession(session)
                 .AddSingleton<ICoverageParserFactory, CoverageParserFactory>()
                 .AddSingleton<CodeCoverage.Webhooks.CoverageWebhookPublisher>()
                 .AddSingleton(typeof(ILogger<>), typeof(NullLogger<>))
@@ -108,7 +109,7 @@ public class ForkContributionTests : CoverageRavenTest
         using (var session = store.OpenAsyncSession())
         {
             var build = await session.LoadAsync<Build>(buildId);
-            await BuildFinalizer.Finalize(session, new ScriptedDiffService(), build, "Explicit", CancellationToken.None);
+            await BuildFinalizer.Finalize(session.AsSparkSession(), new ScriptedDiffService(), build, "Explicit", CancellationToken.None);
             await session.SaveChangesAsync();
         }
 
@@ -241,7 +242,7 @@ public class ForkContributionTests : CoverageRavenTest
         using var session = store.OpenAsyncSession();
         var resolver = ActivatorUtilities.CreateInstance<BaseResolver>(
             new ServiceCollection()
-                .AddSingleton(store).AddSingleton(session)
+                .AddSingleton(store).AddCoverageSession(session)
                 .AddSingleton<IForgeIntegrationResolver>(new ScriptedDiffService())
                 .AddSingleton(typeof(ILogger<>), typeof(NullLogger<>))
                 .BuildServiceProvider());
@@ -266,7 +267,7 @@ public class ForkContributionTests : CoverageRavenTest
         using var session = store.OpenAsyncSession();
         var resolver = ActivatorUtilities.CreateInstance<BaseResolver>(
             new ServiceCollection()
-                .AddSingleton(store).AddSingleton(session)
+                .AddSingleton(store).AddCoverageSession(session)
                 .AddSingleton<IForgeIntegrationResolver>(new ScriptedDiffService())
                 .AddSingleton(typeof(ILogger<>), typeof(NullLogger<>))
                 .BuildServiceProvider());
@@ -333,10 +334,9 @@ public class ForkContributionTests : CoverageRavenTest
         WaitForIndexing(store);
 
         using var session = store.OpenAsyncSession();
-        var listed = await session.Query<CodeCoverage.Indexes.VCommit, CodeCoverage.Indexes.Commits_ByRepository>()
-            .Where(c => c.Repository == RepositoryId && c.ContributedFromFork != true)
-            .OfType<Commit>()
-            .ToListAsync();
+        var spark = session.AsSparkSession();
+        var listed = await spark.ToListAsync(spark.Query<CodeCoverage.Indexes.VCommit, CodeCoverage.Indexes.Commits_ByRepository>()
+            .Where(c => c.Repository == RepositoryId && c.ContributedFromFork != true));
 
         listed.Should().Contain(c => c.Sha == sha);
     }
@@ -358,7 +358,7 @@ public class ForkContributionTests : CoverageRavenTest
         using var session = store.OpenAsyncSession();
         var ingestor = ActivatorUtilities.CreateInstance<UploadIngestor>(
             new ServiceCollection()
-                .AddSingleton(session)
+                .AddCoverageSession(session)
                 .AddSingleton<MintPlayer.Spark.Messaging.Abstractions.IMessageBus>(new SilentMessageBus())
                 .AddSingleton(typeof(ILogger<>), typeof(NullLogger<>))
                 .BuildServiceProvider());

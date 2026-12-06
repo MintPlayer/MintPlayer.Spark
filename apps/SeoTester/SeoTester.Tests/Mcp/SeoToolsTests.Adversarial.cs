@@ -146,7 +146,7 @@ public partial class SeoToolsTests
         var before = await CallSettledAsync(client, "seotester_run_summary", new { site = site.Id }, token);
         using (var session = host.Store.OpenSession())
         {
-            session.Delete(membership.Value);
+            session.Delete(membership);
             await session.SaveChangesAsync();
         }
         var after = await SeoMcp.CallAsync(client, "seotester_run_summary", new { site = site.Id }, token);

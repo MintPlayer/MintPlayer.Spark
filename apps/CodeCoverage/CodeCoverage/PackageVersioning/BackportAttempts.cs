@@ -1,6 +1,6 @@
 using MintPlayer.Spark.Abstractions;
+using MintPlayer.Spark.Abstractions.Storage;
 using CodeCoverage.Entities;
-using Raven.Client.Documents.Session;
 
 namespace CodeCoverage.PackageVersioning;
 
@@ -11,7 +11,7 @@ namespace CodeCoverage.PackageVersioning;
 /// </summary>
 internal static class BackportAttempts
 {
-    public static async Task RecordAsync(IAsyncDocumentSession session, Webhooks.CoverageWebhookPublisher webhooks, Repository repository, int source, string? sourceSha,
+    public static async Task RecordAsync(ISparkSession session, Webhooks.CoverageWebhookPublisher webhooks, Repository repository, int source, string? sourceSha,
         string branch, string outcome, int? pullRequest, string? detail, DateTime nowUtc, CancellationToken cancellationToken, string? logId = null)
     {
         var id = BackportAttempt.DocumentId(repository.Provider, repository.GitHubId, source, branch);

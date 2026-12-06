@@ -1,3 +1,4 @@
+using MintPlayer.Spark;
 using System.Text;
 using CodeCoverage.Entities;
 using CodeCoverage.Ingestion;
@@ -25,7 +26,7 @@ public class FlagCoverageTests : CoverageRavenTest
     {
         var services = new ServiceCollection()
             .AddSingleton(store)
-            .AddSingleton(session)
+            .AddCoverageSession(session)
             .AddSingleton<ICoverageParserFactory, CoverageParserFactory>()
             .AddSingleton<CodeCoverage.Webhooks.CoverageWebhookPublisher>()
             .AddSingleton(typeof(ILogger<>), typeof(NullLogger<>))
@@ -79,7 +80,7 @@ public class FlagCoverageTests : CoverageRavenTest
         using (var session = store.OpenAsyncSession())
         {
             var build = await session.LoadAsync<Build>(BuildId);
-            await BuildFinalizer.Finalize(session, new ScriptedDiffService(), build, "Explicit", CancellationToken.None);
+            await BuildFinalizer.Finalize(session.AsSparkSession(), new ScriptedDiffService(), build, "Explicit", CancellationToken.None);
             await session.SaveChangesAsync();
         }
 
@@ -117,7 +118,7 @@ public class FlagCoverageTests : CoverageRavenTest
         using (var session = store.OpenAsyncSession())
         {
             var build = await session.LoadAsync<Build>(BuildId);
-            await BuildFinalizer.Finalize(session, new ScriptedDiffService(), build, "Explicit", CancellationToken.None);
+            await BuildFinalizer.Finalize(session.AsSparkSession(), new ScriptedDiffService(), build, "Explicit", CancellationToken.None);
             await session.SaveChangesAsync();
         }
 

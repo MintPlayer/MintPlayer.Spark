@@ -1,3 +1,6 @@
+using MintPlayer.Spark.Abstractions;
+using MintPlayer.Spark.Abstractions.Storage;
+using MintPlayer.Spark;
 using CodeCoverage.Entities;
 using CodeCoverage.Forge;
 using CodeCoverage.Indexes;
@@ -24,7 +27,9 @@ public class ApiTokensOverviewIndexTests : CoverageRavenTest
     private async Task<IDocumentStore> StoreWithIndexAsync()
     {
         var store = GetDocumentStore();
-        await new ApiTokens_Overview().ExecuteAsync(store);
+        // A view since #756 M8i: the provider's deployment creates it, as UseSpark() does.
+        MintPlayer.Spark.RavenSparkIndexes.Deploy(store, [typeof(ApiTokens_Overview).Assembly]);
+        await Task.CompletedTask;
         return store;
     }
 
@@ -33,8 +38,8 @@ public class ApiTokensOverviewIndexTests : CoverageRavenTest
         using var seed = store.OpenAsyncSession();
         await seed.StoreAsync(new Account { GitHubId = 7, Login = "acme" }, GitHubAcme);
         await seed.StoreAsync(new Account { GitHubId = 8, Login = "acme-group", Provider = EForgeProvider.GitLab }, GitLabAcme);
-        await seed.StoreAsync(new ApiToken { Account = GitHubAcme, Description = "github", Hash = "h1" }, "ApiTokens/github");
-        await seed.StoreAsync(new ApiToken { Account = GitLabAcme, Description = "gitlab", Hash = "h2" }, "ApiTokens/gitlab");
+        await seed.StoreAsync(new ApiToken { Account = Id<Account>.FromTrusted(GitHubAcme), Description = "github", Hash = "h1" }, "ApiTokens/github");
+        await seed.StoreAsync(new ApiToken { Account = Id<Account>.FromTrusted(GitLabAcme), Description = "gitlab", Hash = "h2" }, "ApiTokens/gitlab");
         await seed.StoreAsync(new ApiToken { Account = null, Description = "orphan", Hash = "h3" }, "ApiTokens/orphan");
         await seed.SaveChangesAsync();
     }
@@ -42,10 +47,9 @@ public class ApiTokensOverviewIndexTests : CoverageRavenTest
     private static async Task<VApiToken> ReadAsync(IDocumentStore store, string description)
     {
         using var session = store.OpenAsyncSession();
-        return await session.Query<VApiToken, ApiTokens_Overview>()
-            .Where(t => t.Description == description)
-            .ProjectInto<VApiToken>()
-            .SingleAsync();
+        var spark = session.AsSparkSession();
+        return await spark.SingleAsync(spark.Query<VApiToken, ApiTokens_Overview>()
+            .Where(t => t.Description == description));
     }
 
     [Fact]
@@ -56,7 +60,7 @@ public class ApiTokensOverviewIndexTests : CoverageRavenTest
         WaitForIndexing(store);
 
         var github = await ReadAsync(store, "github");
-        github.Account.Should().Be(GitHubAcme);
+        github.Account.Should().Be(Id<Account>.FromTrusted(GitHubAcme));
         github.AccountLogin.Should().Be("acme");
         github.AccountOwnerKey.Should().Be("github:acme");
         github.Provider.Should().Be(EForgeProvider.GitHub);
@@ -117,6 +121,6 @@ public class ApiTokensOverviewIndexTests : CoverageRavenTest
         var github = await ReadAsync(store, "github");
         github.AccountLogin.Should().Be("acme-renamed");
         github.AccountOwnerKey.Should().Be("github:acme-renamed");
-        github.Account.Should().Be(GitHubAcme);
+        github.Account.Should().Be(Id<Account>.FromTrusted(GitHubAcme));
     }
 }

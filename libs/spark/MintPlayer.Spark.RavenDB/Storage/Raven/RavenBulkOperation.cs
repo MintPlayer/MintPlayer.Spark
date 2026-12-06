@@ -4,7 +4,7 @@ using Raven.Client.Documents.Conventions;
 using Raven.Client.Documents.Operations;
 using Raven.Client.Http;
 
-namespace CodeCoverage.Migrations;
+namespace MintPlayer.Spark;
 
 /// <summary>
 /// Runs a set-based RavenDB operation (patch or delete by query) and returns its
@@ -28,8 +28,12 @@ namespace CodeCoverage.Migrations;
 /// operation id, which <c>Operation</c> keeps internal, so it sends the command itself, exactly
 /// as <c>OperationExecutor.SendAsync</c> does.
 /// </para>
+/// <para>
+/// Moved from CodeCoverage's migrations into the provider (#756 M8g): its migrations call it behind the RavenDB seam
+/// (PRD D3 (b)), and the session's own <c>DeleteWhereAsync</c> and <c>UpdateWhereAsync</c> waited the unguarded way.
+/// </para>
 /// </remarks>
-internal static class BulkOperation
+public static class RavenBulkOperation
 {
     /// <summary>Creates the client-side handle that waits for operation <c>id</c>. A test seam.</summary>
     internal delegate Operation OperationFactory(
@@ -38,15 +42,25 @@ internal static class BulkOperation
     private static readonly OperationFactory DefaultFactory =
         (executor, changes, conventions, id, nodeTag) => new Operation(executor, changes, conventions, id, nodeTag);
 
-    /// <summary>Sends <paramref name="operation"/> and waits for its result.</summary>
+    /// <summary>Sends <paramref name="operation"/> to the store's database and waits for its result.</summary>
     public static Task<BulkOperationResult> RunAsync(
         IDocumentStore store, IOperation<OperationIdResult> operation, CancellationToken cancellationToken)
-        => RunAsync(store, operation, DefaultFactory, cancellationToken);
+        => RunAsync(store, null, operation, null, DefaultFactory, cancellationToken);
+
+    /// <summary>
+    /// Sends <paramref name="operation"/> to <paramref name="database"/> (the store's own when null) and waits for its
+    /// result, at most <paramref name="timeout"/> when one is given (<see cref="TimeoutException"/> after it).
+    /// </summary>
+    internal static Task<BulkOperationResult> RunAsync(
+        IDocumentStore store, string? database, IOperation<OperationIdResult> operation, TimeSpan? timeout, CancellationToken cancellationToken)
+        => RunAsync(store, database, operation, timeout, DefaultFactory, cancellationToken);
 
     internal static async Task<BulkOperationResult> RunAsync(
-        IDocumentStore store, IOperation<OperationIdResult> operation, OperationFactory createOperation, CancellationToken cancellationToken)
+        IDocumentStore store, string? database, IOperation<OperationIdResult> operation, TimeSpan? timeout, OperationFactory createOperation,
+        CancellationToken cancellationToken)
     {
-        var executor = store.GetRequestExecutor();
+        var databaseName = database ?? store.Database;
+        var executor = store.GetRequestExecutor(databaseName);
         long id;
         string nodeTag;
         using (executor.ContextPool.AllocateOperationContext(out var context))
@@ -57,13 +71,15 @@ internal static class BulkOperation
             nodeTag = command.SelectedNodeTag ?? command.Result.OperationNodeTag;
         }
 
-        var running = createOperation(executor, () => store.Changes(store.Database, nodeTag), executor.Conventions, id, nodeTag);
-        var result = await running.WaitForCompletionAsync<BulkOperationResult>(cancellationToken);
+        var running = createOperation(executor, () => store.Changes(databaseName, nodeTag), executor.Conventions, id, nodeTag);
+        var result = timeout is { } bound
+            ? await running.WaitForCompletionAsync<BulkOperationResult>(bound)
+            : await running.WaitForCompletionAsync<BulkOperationResult>(cancellationToken);
         if (result is not null)
             return result;
 
         // Completed was observed with no result: the torn read. Read the state again.
-        var state = await store.Maintenance.SendAsync(new GetOperationStateOperation(id, nodeTag), cancellationToken);
+        var state = await store.Maintenance.ForDatabase(databaseName).SendAsync(new GetOperationStateOperation(id, nodeTag), cancellationToken);
         return state is { Status: OperationStatus.Completed, Result: BulkOperationResult reread }
             ? reread
             : throw new InvalidOperationException(

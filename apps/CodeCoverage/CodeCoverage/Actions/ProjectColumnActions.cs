@@ -1,9 +1,9 @@
 using CodeCoverage.Entities;
 using MintPlayer.SourceGenerators.Attributes;
 using MintPlayer.Spark.Abstractions.Authorization;
+using MintPlayer.Spark.Abstractions.Storage;
 using MintPlayer.Spark.Actions;
 using MintPlayer.Spark.Queries;
-using Raven.Client.Documents.Session;
 
 namespace CodeCoverage.Actions;
 
@@ -35,7 +35,7 @@ namespace CodeCoverage.Actions;
 /// </summary>
 public partial class ProjectColumnActions : DefaultPersistentObjectActions<ProjectColumn>, ISparkOwnsRowSecurity
 {
-    [Inject] private readonly IAsyncDocumentSession session;
+    [Inject] private readonly ISparkSession session;
 
     /// <inheritdoc />
     /// <remarks>

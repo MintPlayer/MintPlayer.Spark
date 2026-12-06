@@ -1,3 +1,4 @@
+using MintPlayer.Spark;
 using MintPlayer.Spark.Abstractions;
 using System.Text;
 using System.Text.Json.Nodes;
@@ -882,7 +883,7 @@ public class DependencySagaTests : CoverageRavenTest
     private static async Task SeedForeignEvidenceAsync(DependencyHarness h, DateTime atUtc)
     {
         using var session = h.Store.OpenAsyncSession();
-        var states = new DependencyStateStore(session);
+        var states = new DependencyStateStore(session.AsSparkSession());
         var state = await states.LoadAsync(RepositoryId);
         DependencyHolds.AddCommandHold(state, "express", isGroup: false, "maintainer", h.Time.GetUtcNow());
         var fleet = await states.LoadFleetAsync(DependencyHarness.AccountId);
@@ -978,7 +979,7 @@ public class DependencySagaTests : CoverageRavenTest
         var h = await HarnessAsync();
         using (var session = h.Store.OpenAsyncSession())
         {
-            var fleet = await new DependencyStateStore(session).LoadFleetAsync(DependencyHarness.AccountId);
+            var fleet = await new DependencyStateStore(session.AsSparkSession()).LoadFleetAsync(DependencyHarness.AccountId);
             fleet.RedVersions.Add(new DependencyFleetRed { Ecosystem = "npm", DepName = "chalk", Version = "4.1.2", Repository = RepositoryId, AtUtc = h.Time.GetUtcNow().UtcDateTime });
             // Another repository's verdict on another version: it does not keep 4.1.2 out here, and this merge does not prune it.
             fleet.RedVersions.Add(new DependencyFleetRed { Ecosystem = "npm", DepName = "chalk", Version = "4.1.1", Repository = OtherRepositoryId, AtUtc = h.Time.GetUtcNow().UtcDateTime });

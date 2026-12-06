@@ -1,3 +1,4 @@
+using MintPlayer.Spark;
 using CodeCoverage.Entities;
 using CodeCoverage.Forge;
 using CodeCoverage.MergeQueue;
@@ -21,7 +22,7 @@ public class MergeQueueStuckCheckTests : CoverageRavenTest
     private async Task<(MergeQueueHarness H, MutableTime Time)> HarnessAsync(string mergeBase = BaseSha)
     {
         var time = new MutableTime(Start);
-        var h = new MergeQueueHarness(GetDocumentStore(), mergeBase) { Time = time };
+        var h = new MergeQueueHarness(GetDocumentStore().AsSparkStore(), mergeBase) { Time = time };
         await h.SeedAsync();
         return (h, time);
     }
@@ -43,7 +44,7 @@ public class MergeQueueStuckCheckTests : CoverageRavenTest
 
     private async Task<RulesetNotice?> NoticeAsync(MergeQueueHarness h, ERulesetNoticeKind kind)
     {
-        using var session = h.Store.OpenAsyncSession();
+        using var session = h.Store.OpenSession();
         return await session.LoadAsync<RulesetNotice>(RulesetNotice.DocumentId(RepositoryId.ToLowerInvariant(), kind));
     }
 

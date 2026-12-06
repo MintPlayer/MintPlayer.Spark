@@ -2,10 +2,8 @@ using CodeCoverage.Entities;
 using CodeCoverage.Forge;
 using CodeCoverage.Services;
 using MintPlayer.SourceGenerators.Attributes;
+using MintPlayer.Spark.Abstractions.Storage;
 using MintPlayer.Spark.Cron;
-using Raven.Client.Documents;
-using Raven.Client.Documents.Linq;
-using Raven.Client.Documents.Session;
 
 namespace CodeCoverage.Ingestion;
 
@@ -17,7 +15,7 @@ namespace CodeCoverage.Ingestion;
 /// </summary>
 public partial class FinalizeBuildsCronJob : ISparkCronJob
 {
-    [Inject] private readonly IAsyncDocumentSession session;
+    [Inject] private readonly ISparkSession session;
     [Inject] private readonly IForgeIntegrationResolver forges;
     [Inject] private readonly MintPlayer.Spark.Messaging.Abstractions.IMessageBus messageBus;
     [Inject] private readonly ILogger<FinalizeBuildsCronJob> logger;
@@ -34,11 +32,11 @@ public partial class FinalizeBuildsCronJob : ISparkCronJob
         var debounceCutoff = now - DebounceAfterLastUpload;
         var timeoutCutoff = now - TimeoutAfterCreation;
 
-        var openBuilds = await session.Query<Build, Indexes.Builds_Overview>()
+        var openBuildsRows = await session.ToListAsync(session.Query<Indexes.VBuild, Indexes.Builds_Overview_View>()
             .Where(b => b.Status == "Open")
             .Where(b => b.LastUploadAtUtc < debounceCutoff || b.CreatedAtUtc < timeoutCutoff)
-            .Take(128)
-            .ToListAsync(cancellationToken);
+            .Take(128), cancellationToken);
+        var openBuilds = await session.LoadDocumentsAsync<Build>(openBuildsRows.Select(r => r.Id), cancellationToken);
 
         if (openBuilds.Count == 0)
             return;

@@ -24,7 +24,7 @@ public class MeControllerTests : CoverageRavenTest
     private static MeController CreateController(IAsyncDocumentSession session, GitHubVisibility visibility)
     {
         var services = new ServiceCollection();
-        services.AddSingleton(session);
+        services.AddCoverageSession(session);
         services.AddSingleton<IGitHubAccessService>(new ScriptedAccessService(visibility));
         var scriptedForge = ScriptedForge.From(visibility);
         services.AddSingleton<IForgeIntegration>(scriptedForge);

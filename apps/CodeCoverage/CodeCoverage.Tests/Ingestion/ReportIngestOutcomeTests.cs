@@ -180,7 +180,7 @@ public class ReportIngestOutcomeTests : CoverageRavenTest
         using var session = store.OpenAsyncSession();
         var services = new ServiceCollection()
             .AddSingleton(store)
-            .AddSingleton(session)
+            .AddCoverageSession(session)
             .AddSingleton<ICoverageParserFactory, CoverageParserFactory>()
             .AddSingleton<CodeCoverage.Webhooks.CoverageWebhookPublisher>()
             .AddSingleton(typeof(ILogger<>), typeof(NullLogger<>))

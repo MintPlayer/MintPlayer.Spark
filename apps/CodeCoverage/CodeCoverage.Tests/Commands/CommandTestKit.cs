@@ -1,3 +1,4 @@
+using MintPlayer.Spark;
 using CodeCoverage.Commands;
 using CodeCoverage.Entities;
 using CodeCoverage.Forge;
@@ -78,6 +79,11 @@ internal static class CommandTestKit
 {
     public static CommandLifecycle Lifecycle(IDocumentStore store, IForgeCommentReactions reactions, TimeProvider? time = null,
         RecordingLoggerScopes<CommandLifecycle>? logs = null, int? retentionDays = null)
+        => Lifecycle(store.AsSparkStore(), reactions, time, logs, retentionDays);
+
+    /// <summary>The lifecycle over any store (#756 M8j).</summary>
+    public static CommandLifecycle Lifecycle(MintPlayer.Spark.Abstractions.Storage.ISparkStore store, IForgeCommentReactions reactions,
+        TimeProvider? time = null, RecordingLoggerScopes<CommandLifecycle>? logs = null, int? retentionDays = null)
         => new(store, [reactions], logs ?? new RecordingLoggerScopes<CommandLifecycle>(),
             new ConfigurationBuilder().AddInMemoryCollection(retentionDays is { } days
                 ? new Dictionary<string, string?> { ["Coverage:Retention:CommandInvocationDays"] = days.ToString(System.Globalization.CultureInfo.InvariantCulture) }

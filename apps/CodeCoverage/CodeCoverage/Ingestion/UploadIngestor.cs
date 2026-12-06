@@ -1,8 +1,8 @@
 using CodeCoverage.Entities;
 using CodeCoverage.Forge;
 using MintPlayer.SourceGenerators.Attributes;
+using MintPlayer.Spark.Abstractions.Storage;
 using MintPlayer.Spark.Messaging.Abstractions;
-using Raven.Client.Documents.Session;
 
 namespace CodeCoverage.Ingestion;
 
@@ -68,7 +68,10 @@ public interface IUploadIngestor
 [Register(typeof(IUploadIngestor), ServiceLifetime.Scoped)]
 public partial class UploadIngestor : IUploadIngestor
 {
-    [Inject] private readonly IAsyncDocumentSession session;
+    [Inject] private readonly ISparkSession session;
+    [Inject] private readonly IRunDataFiles runData;
+
+    private MintPlayer.Spark.Files.Storage.ISparkEntityFiles entityFiles => runData.Entities;
     [Inject] private readonly IMessageBus messageBus;
     [Inject] private readonly ILogger<UploadIngestor> logger;
 
@@ -164,18 +167,20 @@ public partial class UploadIngestor : IUploadIngestor
             RootDir = request.RootDir,
         };
 
+        // The reports and the file list are the build's objects in Files' store, written within this save (#756 M8d):
+        // on RavenDB they are attachments in its batch, elsewhere they appear when it commits.
         var attachmentNames = new List<string>();
         var index = 0;
         foreach (var file in request.Files)
         {
             var name = UploadAttachments.ReportName(sessionId, index++, file.FileName);
-            session.Advanced.Attachments.Store(build, name, file.OpenReadStream());
+            await entityFiles.StoreAsync(session, buildId, name, file.OpenReadStream(), null, cancellationToken);
             attachmentNames.Add(name);
         }
         if (!string.IsNullOrEmpty(request.FileList))
         {
-            session.Advanced.Attachments.Store(build, UploadAttachments.FileListName(sessionId),
-                new MemoryStream(System.Text.Encoding.UTF8.GetBytes(request.FileList)));
+            await entityFiles.StoreAsync(session, buildId, UploadAttachments.FileListName(sessionId),
+                new MemoryStream(System.Text.Encoding.UTF8.GetBytes(request.FileList)), null, cancellationToken);
         }
 
         buildSession.RawFileNames = [.. attachmentNames];

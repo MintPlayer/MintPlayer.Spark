@@ -69,7 +69,7 @@ public class GitHubOrganizationOwnerTests : CoverageRavenTest
         services.AddSingleton<IGitHubUserTokenService>(new ScriptedTokenService(_ => new GitHubUserToken("user-token", GitHubTokenState.Ok)));
         services.AddSingleton<IHttpClientFactory>(new SingleClientHttpFactory(handler));
         services.AddSingleton<IMemoryCache>(new MemoryCache(new MemoryCacheOptions()));
-        services.AddSingleton(session);
+        services.AddCoverageSession(session);
         services.AddSingleton(typeof(ILogger<>), typeof(NullLogger<>));
         services.AddScoped<IGitHubAccessService, GitHubAccessService>();
         return new(services.BuildServiceProvider().GetRequiredService<IGitHubAccessService>(), handler);

@@ -6,7 +6,6 @@ using MintPlayer.SourceGenerators.Attributes;
 using MintPlayer.Spark.Abstractions.Storage;
 using MintPlayer.Spark.Actions;
 using MintPlayer.Spark.Queries;
-using Raven.Client.Documents.Linq;
 
 namespace CodeCoverage.Actions;
 
@@ -23,7 +22,7 @@ public partial class ChangelogReleaseActions : DefaultPersistentObjectActions<Ch
     {
         // Raven's .In() — see RepositoryActions.GetRowFilterAsync for why not Contains.
         var repoIds = await visibility.GetVisibleRepositoryIdsAsync();
-        return r => r.Repository.In(repoIds);
+        return r => repoIds.Contains(r.Repository);
     }
 
     /// <summary>
@@ -50,7 +49,7 @@ public partial class UpcomingChangelogActions : DefaultPersistentObjectActions<U
     public override async Task<Expression<Func<UpcomingChangelog, bool>>?> GetRowFilterAsync(string action)
     {
         var repoIds = await visibility.GetVisibleRepositoryIdsAsync();
-        return r => r.Repository.In(repoIds);
+        return r => repoIds.Contains(r.Repository);
     }
 
     /// <summary>

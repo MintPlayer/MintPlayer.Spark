@@ -1,3 +1,4 @@
+using MintPlayer.Spark;
 using CodeCoverage.Entities;
 using CodeCoverage.Forge;
 using CodeCoverage.MergeQueue;
@@ -22,7 +23,7 @@ public class MergeQueueCommandReactionTests : CoverageRavenTest
     private async Task<(MergeQueueHarness, IDocumentStore)> HarnessAsync(string mergeBase = OldBase)
     {
         var store = GetDocumentStore();
-        var harness = new MergeQueueHarness(store, mergeBase);
+        var harness = new MergeQueueHarness(store.AsSparkStore(), mergeBase);
         await harness.SeedAsync();
         return (harness, store);
     }

@@ -2,10 +2,8 @@ using MintPlayer.Spark.Abstractions;
 using CodeCoverage.Entities;
 using CodeCoverage.Forge;
 using MintPlayer.SourceGenerators.Attributes;
+using MintPlayer.Spark.Abstractions.Storage;
 using MintPlayer.Spark.Logging;
-using Raven.Client.Documents;
-using Raven.Client.Documents.Session;
-using Raven.Client.Exceptions;
 
 namespace CodeCoverage.Commands;
 
@@ -71,7 +69,7 @@ public partial class CommandLifecycle : ICommandLifecycle
 
     private const int MaxAttempts = 5;
 
-    [Inject] private readonly IDocumentStore store;
+    [Inject] private readonly ISparkStore store;
     [Inject] private readonly IEnumerable<IForgeCommentReactions> reactions;
     [Inject] private readonly ILoggerScopeProvider<CommandLifecycle> logs;
     [Inject] private readonly IConfiguration configuration;
@@ -201,7 +199,7 @@ public partial class CommandLifecycle : ICommandLifecycle
     {
         try
         {
-            using var session = store.OpenAsyncSession();
+            using var session = store.OpenSession();
             if (await session.LoadAsync<CommandInvocation>(invocationId, cancellationToken) is not { } record) return;
             if (record.CurrentReaction == reaction && record.CurrentReactionId is not null) return;
             if (await session.LoadAsync<Repository>(record.Repository, cancellationToken) is not { } repository) return;
@@ -230,8 +228,8 @@ public partial class CommandLifecycle : ICommandLifecycle
     {
         for (var attempt = 1; ; attempt++)
         {
-            using var session = store.OpenAsyncSession();
-            session.Advanced.OptimisticConcurrencyMode = OptimisticConcurrencyMode.Writes;
+            using var session = store.OpenSession();
+            session.OptimisticConcurrency = true;
             var record = await session.LoadAsync<CommandInvocation>(id, cancellationToken);
             var isNew = false;
             if (record is null)
@@ -248,7 +246,7 @@ public partial class CommandLifecycle : ICommandLifecycle
                 await session.SaveChangesAsync(cancellationToken);
                 return record;
             }
-            catch (ConcurrencyException) when (attempt < MaxAttempts)
+            catch (SparkStoreConcurrencyException) when (attempt < MaxAttempts)
             {
                 // Another step of the same command (a replay, the run's end) wrote it first; reload and reapply.
             }

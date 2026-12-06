@@ -1,5 +1,4 @@
 using Microsoft.Extensions.DependencyInjection.Extensions;
-using MintPlayer.Spark.Abstractions.Storage;
 
 namespace MintPlayer.Media;
 
@@ -9,8 +8,6 @@ public static class MediaThumbnailServiceCollectionExtensions
     public static IServiceCollection AddMediaThumbnails(this IServiceCollection services)
     {
         services.AddOptions<MediaThumbnailOptions>();
-        // The cache is no persistent object, so a store with a schema learns of its table here (#756 M5).
-        services.AddSparkStoredType<MediaThumbnail>();
         services.TryAddSingleton(TimeProvider.System);
         services.AddHttpClient<OEmbedClient>(http =>
         {

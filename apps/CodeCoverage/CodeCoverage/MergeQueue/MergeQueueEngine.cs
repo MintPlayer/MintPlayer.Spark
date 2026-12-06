@@ -13,10 +13,10 @@ using CodeCoverage.LookupReferences;
 using CodeCoverage.WorkflowHooks;
 using Microsoft.Extensions.Options;
 using MintPlayer.SourceGenerators.Attributes;
+using MintPlayer.Spark.Abstractions.Storage;
 using MintPlayer.Spark.Logging;
 using MintPlayer.Spark.Messaging;
 using MintPlayer.Spark.Messaging.Abstractions;
-using Raven.Client.Documents.Session;
 using QueueDocument = CodeCoverage.Entities.MergeQueue;
 
 namespace CodeCoverage.MergeQueue;
@@ -54,7 +54,7 @@ public interface IMergeQueueEngine
 [Register(typeof(IMergeQueueEngine), ServiceLifetime.Scoped)]
 public partial class MergeQueueEngine : IMergeQueueEngine
 {
-    [Inject] private readonly IAsyncDocumentSession session;
+    [Inject] private readonly ISparkSession session;
     [Inject] private readonly IForgeIntegrationResolver forges;
     [Inject] private readonly IEnumerable<IForgeMergeQueue> forgeQueues;
     [Inject] private readonly IEnumerable<IForgeInstallationPermissions> permissionSources;
@@ -102,7 +102,7 @@ public partial class MergeQueueEngine : IMergeQueueEngine
     public async Task HandleSignalAsync(MergeQueueSignalMessage signal, CancellationToken cancellationToken = default)
     {
         // Writes: what the obsolete UseOptimisticConcurrency = true maps to (RavenDB 7.2, §0 D74).
-        session.Advanced.OptimisticConcurrencyMode = OptimisticConcurrencyMode.Writes;
+        session.OptimisticConcurrency = true;
         var ct = cancellationToken;
 
         if (signal.Kind == EMergeQueueSignal.Command)
@@ -248,7 +248,7 @@ public partial class MergeQueueEngine : IMergeQueueEngine
 
     public async Task HandleStepAsync(MergeQueueStepMessage step, CancellationToken cancellationToken = default)
     {
-        session.Advanced.OptimisticConcurrencyMode = OptimisticConcurrencyMode.Writes;
+        session.OptimisticConcurrency = true;
         var ct = cancellationToken;
 
         var entry = await session.LoadAsync<MergeQueueEntry>(step.EntryId, ct);

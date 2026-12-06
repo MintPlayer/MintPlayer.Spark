@@ -1,3 +1,4 @@
+using MintPlayer.Spark;
 using CodeCoverage.Dependencies;
 using CodeCoverage.Dependencies.Policy;
 using CodeCoverage.Entities;
@@ -31,7 +32,7 @@ public class GroupHoldTests : CoverageRavenTest
         bool scheduled = true)
     {
         using var session = store.OpenAsyncSession();
-        var states = new DependencyStateStore(session);
+        var states = new DependencyStateStore(session.AsSparkSession());
         var state = await states.LoadAsync(RepositoryId);
         var fleet = await states.LoadFleetAsync(AccountId);
         var outcome = DependencyPolicyEngine.Evaluate(new DependencyPolicyInput
@@ -50,7 +51,7 @@ public class GroupHoldTests : CoverageRavenTest
     private static async Task MutateAsync(Raven.Client.Documents.IDocumentStore store, Action<DependencyUpdateState> change)
     {
         using var session = store.OpenAsyncSession();
-        var states = new DependencyStateStore(session);
+        var states = new DependencyStateStore(session.AsSparkSession());
         var state = await states.LoadAsync(RepositoryId);
         change(state);
         await states.SaveAsync(RepositoryId, state);
@@ -157,7 +158,7 @@ public class GroupHoldTests : CoverageRavenTest
         using var store = GetDocumentStore();
         var clock = new MutableTime(Now);
         using (var session = store.OpenAsyncSession())
-            await new DependencyStateStore(session).RecordFleetRedAsync(AccountId, new DependencyFleetRed
+            await new DependencyStateStore(session.AsSparkSession()).RecordFleetRedAsync(AccountId, new DependencyFleetRed
             {
                 Ecosystem = "npm",
                 DepName = "chalk",

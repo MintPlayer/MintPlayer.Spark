@@ -53,7 +53,7 @@ public class ReleaseRunsControllerTests : CoverageRavenTest
         var services = new ServiceCollection();
         services.AddLogging(logging => logging.SetMinimumLevel(LogLevel.None));
         services.AddMemoryCache();
-        services.AddSingleton(session);
+        services.AddCoverageSession(session);
         services.AddSingleton<IRepositoryResolver>(new TestRepositoryResolver(session));
         services.AddSingleton<IForgeIntegration>(forge);
         services.AddSingleton<IForgeIntegrationResolver>(forge);

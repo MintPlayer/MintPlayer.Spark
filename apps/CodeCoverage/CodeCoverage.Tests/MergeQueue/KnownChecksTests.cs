@@ -1,3 +1,4 @@
+using MintPlayer.Spark;
 using CodeCoverage.Dependencies;
 using CodeCoverage.Entities;
 using CodeCoverage.Forge;
@@ -139,7 +140,7 @@ public class KnownChecksTests : CoverageRavenTest
     private static async Task RecordAsync(IDocumentStore store, string repositoryId, DateTime now, params ForgeCheck[] reported)
     {
         using var session = store.OpenAsyncSession();
-        await new KnownChecksRecorder(session, new FixedTime(now)).RecordAsync(repositoryId, reported);
+        await new KnownChecksRecorder(session.AsSparkSession(), new FixedTime(now)).RecordAsync(repositoryId, reported);
     }
 
     /// <summary>
@@ -220,7 +221,7 @@ public class KnownChecksTests : CoverageRavenTest
         await SeedRepositoryAsync(store, 1);
 
         using (var session = store.OpenAsyncSession())
-            await new KnownChecksRecipient(new KnownChecksRecorder(session, new FixedTime(Now)))
+            await new KnownChecksRecipient(new KnownChecksRecorder(session.AsSparkSession(), new FixedTime(Now)))
                 .HandleAsync(new ForgeWebhookMessage<CheckReported>(EForgeProvider.GitHub,
                     new CheckReported(RepoId(1), "GitGuardian Security Checks", EForgeCheckKind.CheckRun, "gitguardian")));
 
@@ -232,7 +233,7 @@ public class KnownChecksTests : CoverageRavenTest
     [Fact]
     public async Task The_checks_the_queue_reads_are_reported_with_what_each_read_knows()
     {
-        var h = new MergeQueueHarness(GetDocumentStore(), mergeBase: BaseSha);
+        var h = new MergeQueueHarness(GetDocumentStore().AsSparkStore(), mergeBase: BaseSha);
         await h.SeedAsync();
         h.Queue.CheckStates[Head] = new(Head,
             [new ForgeCheckRun(41, "build", "completed", "success", 11, "github-actions", null)],
@@ -253,9 +254,9 @@ public class KnownChecksTests : CoverageRavenTest
     [Fact]
     public async Task The_queue_reports_nothing_the_repository_already_knows()
     {
-        var h = new MergeQueueHarness(GetDocumentStore(), mergeBase: BaseSha);
+        var h = new MergeQueueHarness(GetDocumentStore().AsSparkStore(), mergeBase: BaseSha);
         await h.SeedAsync();
-        using (var session = h.Store.OpenAsyncSession())
+        using (var session = h.Store.OpenSession())
         {
             var repository = await session.LoadAsync<Entities.Repository>(RepositoryId);
             // Known as fully as the queue's read reports it: on a pull request, and down to the App's id (#714 Dec4). A known
@@ -276,7 +277,7 @@ public class KnownChecksTests : CoverageRavenTest
     private static async Task RefreshAsync(IDocumentStore store, FakeForgeMergeQueue queue, long id)
     {
         using var session = store.OpenAsyncSession();
-        await new RefreshKnownChecksRecipient(session, [queue], new KnownChecksRecorder(session, TimeProvider.System),
+        await new RefreshKnownChecksRecipient(session.AsSparkSession(), [queue], new KnownChecksRecorder(session.AsSparkSession(), TimeProvider.System),
                 NullLogger<RefreshKnownChecksRecipient>.Instance)
             .HandleAsync(new RefreshKnownChecksMessage { RepositoryId = RepoId(id) });
     }
@@ -351,7 +352,7 @@ public class KnownChecksTests : CoverageRavenTest
         var bus = new RecordingMessageBus();
 
         using (var session = store.OpenAsyncSession())
-            await new KnownChecksScheduler(session, bus, NullLogger<KnownChecksScheduler>.Instance)
+            await new KnownChecksScheduler(session.AsSparkSession(), bus, NullLogger<KnownChecksScheduler>.Instance)
                 .ScheduleAccountAsync(account, waitForIndex: true);
 
         // The loaded repository's id, lower case (#536 D7).
@@ -370,11 +371,11 @@ public class KnownChecksTests : CoverageRavenTest
         var scheduler = Substitute.For<IKnownChecksScheduler>();
 
         using (var session = store.OpenAsyncSession())
-            await new ReconcileAccountRecipient(session, new SingleForgeResolver(forge), Substitute.For<IManifestScanScheduler>(),
+            await new ReconcileAccountRecipient(session.AsSparkSession(), new SingleForgeResolver(forge), Substitute.For<IManifestScanScheduler>(),
                     NullLogger<ReconcileAccountRecipient>.Instance, knownChecks: scheduler)
                 .HandleAsync(new ReconcileAccountMessage { Provider = EForgeProvider.GitHub, AccountId = 77 });
         using (var session = store.OpenAsyncSession())
-            await new ReconcileForgeStateCronJob(session, new SingleForgeResolver(forge), Substitute.For<IManifestScanScheduler>(),
+            await new ReconcileForgeStateCronJob(session.AsSparkSession(), new SingleForgeResolver(forge), Substitute.For<IManifestScanScheduler>(),
                     NullLogger<ReconcileForgeStateCronJob>.Instance, knownChecks: scheduler)
                 .RunAsync(default);
 
@@ -388,7 +389,7 @@ public class KnownChecksTests : CoverageRavenTest
         await SeedAccountAsync(store);
         var bus = new RecordingMessageBus();
 
-        await new M_202610151200_BackfillRepositoryKnownChecks(store, bus, NullLogger<M_202610151200_BackfillRepositoryKnownChecks>.Instance)
+        await new M_202610151200_BackfillRepositoryKnownChecks(bus, NullLogger<M_202610151200_BackfillRepositoryKnownChecks>.Instance, store)
             .UpAsync(default);
 
         bus.Of<RefreshKnownChecksMessage>().Select(m => m.RepositoryId).Order(StringComparer.Ordinal)

@@ -41,6 +41,10 @@ public class RemainingActionsTests : CoverageRavenTest
             {
                 var supplied = deps.FirstOrDefault(p.ParameterType.IsInstanceOfType);
                 if (supplied is not null) return supplied;
+                // The app takes the Spark session since #756: the one over the case's RavenDB session.
+                if (p.ParameterType == typeof(MintPlayer.Spark.Abstractions.Storage.ISparkSession)
+                    && deps.OfType<IAsyncDocumentSession>().FirstOrDefault() is { } raven)
+                    return MintPlayer.Spark.RavenSparkSessionExtensions.AsSparkSession(raven);
                 // An unauthenticated context unless a case supplies one: an auto-substituted
                 // HttpContext would send ApiTokenActions' create path into UserManager.
                 if (p.ParameterType == typeof(IHttpContextAccessor))
@@ -338,9 +342,9 @@ public class RemainingActionsTests : CoverageRavenTest
 
         var offered = await Create<RepositoryActions>(Managing("github:acme"), session)
             .ApiToken_SelectableRepositories(QueryArgs(parent));
-        // An unresolvable parent answers with an in-memory empty sequence, which RavenDB's
-        // ToListAsync cannot materialize.
-        var rows = offered is IRavenQueryable<Repository> raven ? await raven.ToListAsync() : offered.ToList();
+        // Run through the Spark session, as the query pipeline does: it executes a view's query and an in-memory empty
+        // sequence alike (#756).
+        var rows = await MintPlayer.Spark.RavenSparkSessionExtensions.AsSparkSession(session).ToListAsync(offered);
         return [.. rows.Select(r => r.FullName)];
     }
 
@@ -383,7 +387,8 @@ public class RemainingActionsTests : CoverageRavenTest
         using var session = store.OpenAsyncSession();
         var parent = new PersistentObject { Id = Account.DocumentId(EForgeProvider.GitHub, 2), Name = "Account", ObjectTypeId = Guid.NewGuid() };
 
-        var listed = await Create<RepositoryActions>(Managing(), session).Account_Repositories(QueryArgs(parent)).ToListAsync();
+        var listed = await MintPlayer.Spark.RavenSparkSessionExtensions.AsSparkSession(session)
+            .ToListAsync(Create<RepositoryActions>(Managing(), session).Account_Repositories(QueryArgs(parent)));
 
         listed.Select(r => r.FullName).Should().Equal("other/theirs");
     }
@@ -639,7 +644,7 @@ public class RemainingActionsTests : CoverageRavenTest
         await actions.AfterSaveAsync(po, token);
 
         token.Hash.Should().NotBeNullOrEmpty();
-        token.Account.Should().Be(accountId);
+        token.Account.Should().Be(Id<Account>.FromTrusted(accountId));
         client.Received(1).Notify(Arg.Is<string>(m => m.StartsWith("Copy this now, it is shown once: covt_")),
             NotificationKind.Success, TimeSpan.FromMinutes(10));
     }
@@ -652,10 +657,10 @@ public class RemainingActionsTests : CoverageRavenTest
         {
             await seed.StoreAsync(new Account { GitHubId = 1, Login = "acme" }, Account.DocumentId(EForgeProvider.GitHub, 1));
             await seed.StoreAsync(new Account { GitHubId = 2, Login = "other" }, Account.DocumentId(EForgeProvider.GitHub, 2));
-            await seed.StoreAsync(new ApiToken { Account = Account.DocumentId(EForgeProvider.GitHub, 1), Description = "mine" }, ApiToken.NewDocumentId());
-            await seed.StoreAsync(new ApiToken { Account = Account.DocumentId(EForgeProvider.GitHub, 2), Description = "theirs" }, ApiToken.NewDocumentId());
+            await seed.StoreAsync(new ApiToken { Account = Id<Account>.FromTrusted(Account.DocumentId(EForgeProvider.GitHub, 1)), Description = "mine" }, ApiToken.NewDocumentId());
+            await seed.StoreAsync(new ApiToken { Account = Id<Account>.FromTrusted(Account.DocumentId(EForgeProvider.GitHub, 2)), Description = "theirs" }, ApiToken.NewDocumentId());
             // Same numeric id on another forge: matched by document id, so never listed here.
-            await seed.StoreAsync(new ApiToken { Account = Account.DocumentId(EForgeProvider.GitLab, 1), Description = "gitlab twin" }, ApiToken.NewDocumentId());
+            await seed.StoreAsync(new ApiToken { Account = Id<Account>.FromTrusted(Account.DocumentId(EForgeProvider.GitLab, 1)), Description = "gitlab twin" }, ApiToken.NewDocumentId());
             await seed.SaveChangesAsync();
         }
         WaitForIndexing(store);
@@ -664,7 +669,8 @@ public class RemainingActionsTests : CoverageRavenTest
         parent.Id = Account.DocumentId(EForgeProvider.GitHub, 1);
         parent[nameof(Account.Login)].Value = "acme";
 
-        var tokens = await Create<ApiTokenActions>(Managing(), session).Account_UploadTokens(QueryArgs(parent)).ToListAsync();
+        var tokens = await MintPlayer.Spark.RavenSparkSessionExtensions.AsSparkSession(session)
+            .ToListAsync(Create<ApiTokenActions>(Managing(), session).Account_UploadTokens(QueryArgs(parent)));
 
         tokens.Select(t => t.Description).Should().Equal("mine");
     }

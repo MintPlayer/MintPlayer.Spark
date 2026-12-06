@@ -1,7 +1,7 @@
 using System.Linq.Expressions;
 using CodeCoverage.Entities;
 using CodeCoverage.Forge;
-using Raven.Client.Documents.Linq;
+using MintPlayer.Spark.Abstractions.Storage;
 
 namespace CodeCoverage.Services;
 
@@ -64,7 +64,7 @@ public static class GitHubProjectVisibility
     {
         var logins = GitHubLoginsOf(allowedOwnerKeys);
         return project => project.Connection != RepositoryConnection.Disconnected
-            && project.OwnerLogin.In(logins);
+            && logins.Contains(project.OwnerLogin);
     }
 
     /// <summary>

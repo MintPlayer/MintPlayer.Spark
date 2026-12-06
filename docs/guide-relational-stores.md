@@ -240,6 +240,17 @@ an analyzer or .NET code like `Regex`, cannot be a view: compute that value in .
   shadows it, so the twin is never deployed, and the query reads the native index (`Cars/Overview`) with its search
   companions and analyzers. The twin claims the entity's default as the native index does, so the model, and its
   hash, are the same when the app's tests run on another store.
+- **A grid over the entities reads them through the view**: `session.Query<Build, Builds_Overview_View>()` returns
+  `Build`s, tracked, when the view has a row per build. On RavenDB the view's index answers, so the query makes no
+  auto-index; on SQL it is the table, and in memory the collection. A filter on such a query names members the view
+  copies under their own names. A view that yields anything else refuses the entity type.
+- **A row read through a view is the view's row, never the document.** Its `Id` is lower case on every store, as a
+  loaded entity's is. To edit the entities behind some rows, load them: `session.LoadDocumentsAsync<T>(rows.Select(r => r.Id))`.
+- **A reference that a view follows with `s.Load<T>(…)` is an `Id<T>`.** On SQL a view loads by the key's own type, and
+  a `string` reference is refused at startup. RavenDB stores an `Id<T>` as the same string, so no document changes.
+- **A list of `[ValueObject]`s is a child table on SQL**, which a SQL view's row cannot carry. A `[GenerateIndex]` twin
+  leaves such a list out (RavenDB's index keeps it, unsearchable), and a row member its view leaves out reads as its
+  default. Read the list from the entity.
 - **A search needs no full-text field on a view.** The query executor searches a view's string fields with a wildcard
   (`*word*`) on every store, so a concatenated label such as `Description + " (" + Regime + ")"` stays searchable by
   either word. Drop `[Search]` and `FieldIndexing.Search` from the row.
@@ -247,9 +258,13 @@ an analyzer or .NET code like `Regex`, cannot be a view: compute that value in .
   `Song.MediaRefs => [.. Media.Select(…MediaUrl.TryParse…)]` is stored with every save, marked `[IgnoreProperty]` so it
   stays out of the model, and the view fans out over it. Rows saved before the getter existed have no value, so a data
   migration loads and saves them once (`M_202612051200_SongMediaRefs`).
-- **A document type that is no persistent object** (a cache, a per-user record) is declared with
-  `services.AddSparkStoredType<T>()`, or a store with a schema has no table for it. RavenDB and InMemory need nothing,
-  so nothing fails until the app runs on SQL.
+- **A document type that is no persistent object** (a cache, a per-user record, a queue's state) is a root of the
+  context marked `[IgnoreProperty]`, or a store with a schema has no table for it:
+  `[IgnoreProperty] public IQueryable<UserLike> UserLikes => Session.Query<UserLike>();`. As on an entity's property,
+  `[IgnoreProperty]` keeps it out of the model: no model file, no UI. `UseContext` declares its type stored, so the
+  context lists every collection the app keeps. What the document holds nested needs nothing: a nested class is a JSON
+  column of its table, and a list of `[ValueObject]`s a child table. RavenDB and InMemory need nothing, so nothing fails
+  until the app runs on SQL. A library, which has no context, declares its own documents with `AddSparkStoredType<T>()`.
 
 **Attachments become objects in Files' store.** Write them with `ISparkEntityFiles` in the save that stores the
 entity, read them from `IFileStore` at `EntityKey(entityId, fileId)`, list them at `EntityPrefix(entityId)` (each with
@@ -264,6 +279,9 @@ data migration, with a server-side copy and delete. RavenDB shares the bytes, so
   report PDFs. Its upload endpoints answer 404 while the model has no file attribute, and such an app needs no malware
   scanner. On another store it needs a file store: SeoTester takes `files.UseFileSystem(root)` when
   `SeoTester:Files:Root` is set, and RavenDB's attachments otherwise.
+- **An app's own data stays on its documents when Files keeps uploads elsewhere.** `services.GetDocumentFileStore()`
+  is RavenDB's attachments on RavenDB, whatever store `AddFiles` chose, and that store on SQL. CodeCoverage keeps its
+  reports there, while its users' avatar uploads go to S3: the reports never move.
 
 **RavenDB-only work goes in a migration.** Rewriting stored documents, an operation RavenDB alone has: a migration
 takes `IDocumentStore?` and skips itself on another store, as the libraries' migrations do:

@@ -2,10 +2,8 @@ using CodeCoverage.Entities;
 using CodeCoverage.Forge;
 using Microsoft.Extensions.Options;
 using MintPlayer.SourceGenerators.Attributes;
+using MintPlayer.Spark.Abstractions.Storage;
 using MintPlayer.Spark.Messaging.Abstractions;
-using Raven.Client.Documents;
-using Raven.Client.Documents.Session;
-using Raven.Client.Exceptions;
 
 namespace CodeCoverage.CommitGraph;
 
@@ -113,8 +111,8 @@ public sealed record CommitGraphCoverage(
 [Register(typeof(ICommitGraphReader), ServiceLifetime.Scoped)]
 public partial class CommitGraphReader : ICommitGraphReader
 {
-    [Inject] private readonly IAsyncDocumentSession session;
-    [Inject] private readonly IDocumentStore store;
+    [Inject] private readonly ISparkSession session;
+    [Inject] private readonly ISparkStore store;
     [Inject] private readonly ICommitGraphSidecar sidecar;
     [Inject] private readonly ICommitGraphAvatars avatars;
     [Inject] private readonly IForgeIntegrationResolver forges;
@@ -197,8 +195,8 @@ public partial class CommitGraphReader : ICommitGraphReader
     {
         // One load for the page's coverage; ids nobody uploaded for come back null.
         var ids = page.Rows.ToDictionary(r => r.Sha, r => Commit.DocumentId(repository.Provider, repository.GitHubId, r.Sha), StringComparer.Ordinal);
-        Dictionary<string, Commit> commits = ids.Count == 0
-            ? []
+        IReadOnlyDictionary<string, Commit?> commits = ids.Count == 0
+            ? new Dictionary<string, Commit?>()
             : await session.LoadAsync<Commit>(ids.Values.Distinct(), cancellationToken);
 
         var avatarKeys = await avatars.ResolveKeysAsync(repository,
@@ -263,13 +261,13 @@ public partial class CommitGraphReader : ICommitGraphReader
         var stateId = RepositoryGraphState.ForRepository(repositoryId);
         for (var attempt = 0; ; attempt++)
         {
-            using var writer = store.OpenAsyncSession();
-            writer.Advanced.OptimisticConcurrencyMode = Raven.Client.Documents.Session.OptimisticConcurrencyMode.Writes;
+            using var writer = store.OpenSession();
+            writer.OptimisticConcurrency = true;
             var state = await writer.LoadAsync<RepositoryGraphState>(stateId, cancellationToken);
             if (state is null)
             {
                 state = new RepositoryGraphState { Repository = repositoryId, LastViewedAtUtc = now };
-                await writer.StoreAsync(state, changeVector: string.Empty, stateId, cancellationToken);
+                await writer.StoreAsync(state, string.Empty, stateId, cancellationToken);
             }
             else if (state.LastViewedAtUtc is { } seen && now - seen < ViewStampInterval)
             {
@@ -285,7 +283,7 @@ public partial class CommitGraphReader : ICommitGraphReader
                 await writer.SaveChangesAsync(cancellationToken);
                 return state;
             }
-            catch (ConcurrencyException) when (attempt < 4)
+            catch (SparkStoreConcurrencyException) when (attempt < 4)
             {
             }
         }
@@ -310,8 +308,8 @@ public partial class CommitGraphReader : ICommitGraphReader
         var since = now.UtcDateTime;
         for (var attempt = 0; ; attempt++)
         {
-            using var writer = store.OpenAsyncSession();
-            writer.Advanced.OptimisticConcurrencyMode = Raven.Client.Documents.Session.OptimisticConcurrencyMode.Writes;
+            using var writer = store.OpenSession();
+            writer.OptimisticConcurrency = true;
             var state = await writer.LoadAsync<RepositoryGraphState>(stateId, cancellationToken);
             if (state is null) return;
             // Another reader marked it (and queued its clone) since this one looked.
@@ -324,7 +322,7 @@ public partial class CommitGraphReader : ICommitGraphReader
                 await writer.SaveChangesAsync(cancellationToken);
                 break;
             }
-            catch (ConcurrencyException) when (attempt < 4)
+            catch (SparkStoreConcurrencyException) when (attempt < 4)
             {
             }
         }

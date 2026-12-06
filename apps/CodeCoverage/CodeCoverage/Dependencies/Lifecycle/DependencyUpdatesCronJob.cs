@@ -2,11 +2,9 @@ using CodeCoverage.Entities;
 using CodeCoverage.LookupReferences;
 using MintPlayer.SourceGenerators.Attributes;
 using MintPlayer.Spark;
+using MintPlayer.Spark.Abstractions.Storage;
 using MintPlayer.Spark.Cron;
 using MintPlayer.Spark.Messaging.Abstractions;
-using Raven.Client.Documents;
-using Raven.Client.Documents.Linq;
-using Raven.Client.Documents.Session;
 
 namespace CodeCoverage.Dependencies.Lifecycle;
 
@@ -22,7 +20,7 @@ namespace CodeCoverage.Dependencies.Lifecycle;
 /// </remarks>
 public partial class DependencyUpdatesCronJob : ISparkCronJob
 {
-    [Inject] private readonly IAsyncDocumentSession session;
+    [Inject] private readonly ISparkSession session;
     [Inject] private readonly IMessageBus messageBus;
     [Inject] private readonly TimeProvider time;
     [Inject] private readonly ILogger<DependencyUpdatesCronJob> logger;
@@ -32,10 +30,10 @@ public partial class DependencyUpdatesCronJob : ISparkCronJob
     public async Task RunAsync(CancellationToken cancellationToken)
     {
         using var requestScope = session.IgnoreMaxRequests();
-        var accounts = await session.Query<Account, Indexes.Accounts_Overview>()
+        var accountsRows = await session.ToListAsync(session.Query<Indexes.VAccount, Indexes.Accounts_Overview_View>()
             .Where(a => a.Connection != RepositoryConnection.Disconnected)
-            .Take(1024)
-            .ToListAsync(cancellationToken);
+            .Take(1024), cancellationToken);
+        var accounts = await session.LoadDocumentsAsync<Account>(accountsRows.Select(r => r.Id), cancellationToken);
         var now = time.GetUtcNow();
         foreach (var account in accounts)
         {
@@ -54,10 +52,10 @@ public partial class DependencyUpdatesCronJob : ISparkCronJob
     private async Task ScheduleAccountAsync(Account account, DateTimeOffset now, CancellationToken ct)
     {
         var ownerKey = account.OwnerKey;
-        var repositories = await session.Query<Repository, Indexes.Repositories_Overview>()
+        var repositoriesRows = await session.ToListAsync(session.Query<Indexes.VRepository, Indexes.Repositories_Overview_View>()
             .Where(r => r.OwnerKey == ownerKey)
-            .Take(1024)
-            .ToListAsync(ct);
+            .Take(1024), ct);
+        var repositories = await session.LoadDocumentsAsync<Repository>(repositoriesRows.Select(r => r.Id), ct);
         var enabled = repositories.Where(r => !r.Id.IsEmpty && r.DefaultBranch is not null && r.Connection != RepositoryConnection.Disconnected && !r.Archived
             && Repository.ResolveDependencyUpdates(r, account)).ToList();
         if (enabled.Count == 0) return;

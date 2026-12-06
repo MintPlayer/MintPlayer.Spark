@@ -2,8 +2,8 @@ using CodeCoverage.Entities;
 using CodeCoverage.Feedback;
 using CodeCoverage.Forge;
 using MintPlayer.SourceGenerators.Attributes;
+using MintPlayer.Spark.Abstractions.Storage;
 using MintPlayer.Spark.Messaging.Abstractions;
-using Raven.Client.Documents.Session;
 
 namespace CodeCoverage.MergeQueue;
 
@@ -34,7 +34,7 @@ public sealed record OfferSummaryJobMessage
 /// </summary>
 public partial class OfferSummaryJobRecipient : IRecipient<OfferSummaryJobMessage>
 {
-    [Inject] private readonly IAsyncDocumentSession session;
+    [Inject] private readonly ISparkSession session;
     [Inject] private readonly IEnumerable<IForgeMergeQueue> forgeQueues;
     [Inject] private readonly IRulesetNotices notices;
     [Inject] private readonly ILogger<OfferSummaryJobRecipient> logger;

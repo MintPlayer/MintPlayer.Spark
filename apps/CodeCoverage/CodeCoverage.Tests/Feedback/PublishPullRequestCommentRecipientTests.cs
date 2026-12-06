@@ -1,3 +1,4 @@
+using MintPlayer.Spark;
 using CodeCoverage.Forge;
 using CodeCoverage.Entities;
 using CodeCoverage.Feedback;
@@ -30,7 +31,7 @@ public class PublishPullRequestCommentRecipientTests : CoverageRavenTest
         => new() { AccessAvailable = accessible };
 
     private static PublishPullRequestCommentRecipient Create(IAsyncDocumentSession session, ScriptedDiffService forge)
-        => new(session, forge, NullLogger<PublishPullRequestCommentRecipient>.Instance);
+        => new(session.AsSparkSession(), forge, NullLogger<PublishPullRequestCommentRecipient>.Instance);
 
     private static async Task Seed(IDocumentStore store, Action<PullRequestFeedback> configure, bool withRepository = true)
     {

@@ -37,6 +37,30 @@ public static class SparkFilesExtensions
     /// (<see cref="ISparkFileValueHandler"/>), the sniffer and the file store: RavenDB attachments by default, which a store with a schema (SQL Server, PostgreSQL) does not have, so there a file store package is required. Without it a model with a
     /// stored-file attribute refuses to start (D2b).
     /// </summary>
+    /// <summary>
+    /// An entity's files over <paramref name="store"/>, for code that builds its services by hand, such as a test or a
+    /// tool. In an app, resolve <see cref="ISparkEntityFiles"/>: <see cref="AddFiles"/> registers this same
+    /// implementation (#756 M8j).
+    /// </summary>
+    public static ISparkEntityFiles EntityFiles(this IFileStore store) => new SparkEntityFiles(store);
+
+    /// <summary>
+    /// The file store for data an app keeps with its documents (#756 D13): RavenDB's attachments when the app's store is
+    /// RavenDB, whatever store <see cref="AddFiles"/> chose for uploads; that chosen store otherwise.
+    /// </summary>
+    /// <remarks>
+    /// For an app's own records, such as CodeCoverage's run reports: on RavenDB they were always attachments of their
+    /// documents, so they stay there, move with the database and need no byte copy, while the users' uploads may live in
+    /// S3. A relational store has no attachments, so its app's records go to the configured store with the uploads.
+    /// </remarks>
+    public static IFileStore GetDocumentFileStore(this IServiceProvider services)
+    {
+        var store = services.GetRequiredService<global::MintPlayer.Spark.Abstractions.Storage.ISparkStore>();
+        return string.Equals(store.ProviderName, global::MintPlayer.Spark.Abstractions.Storage.SparkStoreProviders.RavenDb, StringComparison.OrdinalIgnoreCase)
+            ? new RavenAttachmentFileStore(store.AsRavenStore())
+            : services.GetRequiredService<IFileStore>();
+    }
+
     public static ISparkBuilder AddFiles(this ISparkBuilder builder, Action<FilesBuilder>? configure = null)
     {
         var services = builder.Services;

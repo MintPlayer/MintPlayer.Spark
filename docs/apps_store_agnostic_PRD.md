@@ -6,12 +6,13 @@ paths". Builds on the relational providers ([#536](https://github.com/MintPlayer
 [`typed_ids_PRD.md`](typed_ids_PRD.md)). The spikes, milestones and log are in
 [`apps_store_agnostic_plan.md`](apps_store_agnostic_plan.md).
 
-Status (2026-12-05): **every spike is done, and so is M1, the framework. The gaps G1, G2, G3, G4, G7 and G8 are closed
-in `libs/` (§9). SPARK069 holds every app, with a suppression per file not yet ported. A10 designed the Replication
+Status (2026-12-06): **every spike and every milestone is done; the pull request is next. The gaps G1, G2, G3, G4, G7 and
+G8 are closed in `libs/` (§9). SPARK069 holds every app, and no suppression is left. A10 designed the Replication
 demo (`apps/Readings`). A9 found nothing left for `LegacyBranchCompatibility` to convert. A4 decided O5 (D13), and A5
 decided O8 (D7), with the wait for a new view built. The porting guide is "Porting a RavenDB app" in
 `guide-relational-stores.md`. M2 ported the small demos (SparkId, DemoApp, QnA, §4). M2b added `apps/Readings`, which
-replicates SqlDemo's authors on PostgreSQL (§4, D11).** Next is M3, HR and Fleet (plan §1). Grilling round 1 (owner, 2026-12-05, plan §3) decided O1
+replicates SqlDemo's authors on PostgreSQL (§4, D11). M3 to M8 ported HR, Fleet, the template, MintPlayer, SeoTester,
+Mercator and CodeCoverage (§4), and CI's PostgreSQL job runs the apps' neutral classes (M9).** Grilling round 1 (owner, 2026-12-05, plan §3) decided O1
 and O4 and refined D8. Replication moved to its own issue, [#766](https://github.com/MintPlayer/MintPlayer.Spark/issues/766),
 which is merged (PR #768). Round 2, after #766, decided O2 (one pull request), O3 (D10, D11), O6 (D12) and O7 (D6).
 Spike A4 decided O5 (D13) and spike A5 decided O8 (D7). The findings come from four
@@ -274,6 +275,18 @@ Ranked by how many apps each blocks. Each one is fixed in the framework, never w
   `sessions/{id}/…` names are renamed server-side, with no byte copy (§9, A4). Files gains what the apps need from it
   (M1): a write within a save, and a size in its listing.
 
+  **On RavenDB, an app's own data stays in the attachments, whatever store Files keeps uploads in** (M8d, found while
+  porting CodeCoverage). A4 assumed Files' store is RavenDB's attachments on RavenDB, but CodeCoverage's production
+  configures Files on S3 (Garage, `Files:S3`, #700) for the users' avatar uploads. Taking Files' configured store would
+  have copied every report and file list into S3, against O5's rule (no byte copy). So:
+  - `SparkFilesExtensions.GetDocumentFileStore(services)` is the store for data an app keeps with its documents:
+    RavenDB's attachments when the app's store is RavenDB, Files' configured store otherwise (a SQL store has no
+    attachments). `DocumentFileStoreTests`, 2/2.
+  - CodeCoverage takes its run data (reports, file lists, avatars) through `IRunDataFiles`, registered over that store.
+    Its migration therefore only renames (A4); the byte-copy branch is gone.
+  - SeoTester and Mercator are unaffected: their `Program` chooses a folder only when configured, and attachments
+    otherwise.
+
   **Off RavenDB, an app's object changes only when its save commits** (M7, found while porting Mercator). M1 wrote it
   at once, before the commit, and Files' reconcile deleted every object of an existing entity that no attribute held,
   after its grace. That would have deleted SeoTester's PDF and every Mercator cell's records an hour after writing
@@ -285,6 +298,26 @@ Ranked by how many apps each blocks. Each one is fixed in the framework, never w
   - The reconcile deletes a gone entity's objects, and an existing entity's attribute files that nothing holds
     (32 lower-case hex digits, `SparkFileKeys.IsAttributeFileId`). It keeps an existing entity's objects that the
     app named, and removes a pending object whose move never ran.
+- **D14. The context lists every collection the app stores; `[IgnoreProperty]` marks one that is no persistent object**
+  (owner, 2026-12-06, during M8j: "do you think we can infer these lines from the collections specified on the
+  dbcontext?", then "we already have the IgnorePropertyAttribute that indicates that a type exists but shouldn't have a
+  PersistentObject counterpart"). A store with a schema needs every stored type up front. M5–M7 declared the documents
+  outside the model with one `AddSparkStoredType<T>()` line each in `Program` (12 lines), and CodeCoverage needed 23
+  more. Now:
+  - a context root marked `[IgnoreProperty]` gets no model file, takes no part in the model's hash or shape, and is no
+    root for the generators (the plain-root marker, the value-object walk);
+  - `UseContext<TContext>()` adds each such root's type to the stored types;
+  - a nested class needs nothing (it is a JSON column of its owner's table, a `[ValueObject]` list a child table), so
+    a collection is one line;
+  - libraries, which have no context, keep `AddSparkStoredType<T>()` on `IServiceCollection`, as they are (owner: leave
+    the libraries as they are; an app that needs no explicit call is the point).
+
+  Rejected: a source generator reading the session calls. `StoreAsync(object)`, generic helpers and the calls in other
+  assemblies would be missed, and a miss surfaces only at runtime, on SQL. Evidence: `StoredOnlyContextRootTests` (an
+  ignored root gets no model file and leaves the entity hashes and the context-roots hash as they were; its type is
+  stored), `An_ignored_root_is_not_marked`, `A_root_outside_the_model_is_not_walked`, each red first. The four apps
+  synchronize with no model file and no hash changed (it only re-sorts Mercator's `translations.json`, whose keys a
+  hand edit had left out of order), and each boots on PostgreSQL with its stored types from the context.
 
 ## 4. Per app: what changes
 
@@ -428,11 +461,53 @@ Ranked by how many apps each blocks. Each one is fixed in the framework, never w
       table whose types have a `Version` of their own keeps the token in a `SparkVersion` column.
 - **CodeCoverage:** the same mechanical swap at ~150 files, then:
   - G1 (~60 calls), G2 (3 patches), G3 (21 prefix reads, 2 sweeps), G4 (reports, avatars);
-  - G6: the 19 JavaScript migrations behind D3(b), plus `BulkOperation`, `ForgeQualifiedIdVerifier` and the 4 raw RQL
-    queries (`Controllers/BrowseController.DependencyUpdates.cs:58` and others);
+  - G6: the JavaScript migrations behind D3(b) (23, not the 19 counted at master), plus `BulkOperation`,
+    `ForgeQualifiedIdVerifier` and the 4 raw RQL queries (`Controllers/BrowseController.DependencyUpdates.cs:58` and
+    others);
   - `LegacyBranchCompatibility` deleted: its migration already converted every document (A9, §9);
   - its two hand-written indexes → views (D7);
   - `CoverageRavenTest` → a neutral base, so the store-free part of ~1,900 test methods runs on any store.
+
+  What M8 changed, beyond that plan:
+  - **The run data stays in RavenDB's attachments on RavenDB** (D13's amendment): `IRunDataFiles` over
+    `GetDocumentFileStore`, and the attachment migration only renames.
+  - **The migrations' seam** is an optional `[Inject] IDocumentStore? raven`, last in the generated constructor: a
+    migration returns when it is null. `BulkOperation` moved into the RavenDB provider as `RavenBulkOperation`, and the
+    session's `DeleteWhereAsync`/`UpdateWhereAsync` use it, with its torn-state tests (`RavenBulkOperationTornStateTests`).
+  - **`M_202612061300_CommitsCarryTheirDate`** gives every commit the `Date` the `Commits_ByRepository` view reads.
+  - **Reads through a view** are rows, then `LoadDocumentsAsync` for the entities. A grid's custom query over an
+    entity reads the view's entities: `Query<Build, Builds_Overview_View>()`, never `Query<Build>()`, which makes
+    RavenDB build an auto-index (D-O18, `NoAutoIndexEndToEndTests`).
+  - **23 stored documents are no persistent objects** (the merge queue's, the dependency runs', the coverage files',
+    …). The context lists each as a root marked `[IgnoreProperty]` (D14).
+  - **`ApiToken.Account` is an `Id<Account>?`**: a SQL view loads a reference by the key's own type. RavenDB stores the
+    same string, so no document changes. A token's account claim is now lower case; the upload compares it ignoring case.
+  - **The framework**, each red first:
+    - a row-per-entity view answers a query for its entities (`SparkViewEntries.QueriesEntities`): from its index on
+      RavenDB (no auto-index), from the table on SQL, from the collection in memory;
+    - rows read through a twin are projected (`ViewRowTypes`): RavenDB had materialized the documents as rows and
+      tracked them, so a later load of the entity threw `InvalidCastException`, and computed columns came back empty;
+    - a row's `Id` is lower case, as a loaded entity's (#536 D7), though RavenDB keeps a key in its stored case
+      (`A_rows_id_is_lower_case_whatever_case_the_key_was_stored_in`);
+    - a `[GenerateIndex]` twin leaves out a list of `[ValueObject]`s, a child table on SQL that a SQL view's row cannot
+      carry; on RavenDB it was already unsearchable (`FieldIndexing.No`), and the native index keeps it;
+    - on SQL, a row member its view leaves out is no column of the view and reads as its default;
+    - on SQL, a `[Reference]` list of strings loads back: the model already mapped it as a join table, but the load
+      rebuilt only lists of `Id<T>` and threw, so every load of a CodeCoverage `Repository` failed
+      (`A_reference_list_of_strings_loads_back_in_its_order`);
+    - on SQL, a `[Reference]` list of strings whose target has no table (a `[ValueObject]` picked by its key) is a
+      plain list, not a join table, so its values keep their case: the join had lowered them as document ids, and a
+      repository's excluded check "GitGuardian Security Checks" came back as "gitguardian security checks"
+      (`A_reference_list_to_rows_that_are_no_document_keeps_its_values_as_they_are`);
+    - SPARK056 skips a `[Reference]` on a `SparkView<TRow>`'s row, as it skipped one on a `[FromIndex]` class: a view
+      row is never edited. `VApiToken.CreatedByUserId` warned once `ApiTokens_Overview` became a view
+      (`A_reference_on_a_views_row_is_clean`);
+    - `RavenSparkIndexes.Deploy` deploys views beside native indexes, for tests that deploy by hand;
+    - `IFileStore.EntityFiles()` for a service built by hand.
+  - **Its tests:** adapters to the Spark session (`AsSparkSession`, `AddCoverageStorage`, `AddCoverageSession`), and
+    `CoverageAppTest`, which boots the app on the test's database. `Coverage:Files:Root` gives the app a folder store
+    off RavenDB. The classes that test RavenDB itself (its migrations, attachments, index definitions, the
+    no-auto-index guard) stay on `CoverageRavenTest`.
 
 ## 5. Risks
 
@@ -675,8 +750,10 @@ They are in [`apps_store_agnostic_plan.md`](apps_store_agnostic_plan.md).
 - **The route host:** `SparkAppRouteHost` takes an `ISparkTestDatabase` instead of an `IDocumentStore`. It boots inside
   the override and calls the database's `ConfigureServices`. Results:
   - DemoApp's and SparkId's route tests derive from `SparkTestDriver`. Their test projects reference the RavenDB and
-    PostgreSQL testing packages and opt into InMemory. CI's `SPARK_TEST_DATABASE=RavenDB` keeps them on RavenDB until
-    M9 adds the apps' `SparkDatabase=Any` classes to the PostgreSQL job.
+    PostgreSQL testing packages and opt into InMemory. CI's `SPARK_TEST_DATABASE=RavenDB` kept them on RavenDB until
+    M9 added the apps' `SparkDatabase=Any` classes to the PostgreSQL job. Since M9 the apps' test targets run through
+    `tools/test-shard.mjs`, which applies `SPARK_TEST_FILTER`, and their cache keys include `SPARK_TEST_FILTER` and
+    `SPARK_TEST_DATABASE`, so the PostgreSQL job never replays a RavenDB result.
   - QnA, HR, Fleet, Mercator and SeoTester pass `Store.AsSparkTestDatabase()` until their milestones. HR and Fleet stay
     there (D10).
 - **JSON fixtures:** `SparkJsonFixtures.ImportAsync` (`MintPlayer.Spark.Testing`), with

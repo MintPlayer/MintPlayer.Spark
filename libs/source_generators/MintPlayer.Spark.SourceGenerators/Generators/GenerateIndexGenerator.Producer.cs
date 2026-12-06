@@ -350,6 +350,9 @@ public class GenerateIndexProducer : Producer, IDiagnosticReporter
             foreach (var property in Fields(info))
             {
                 cancellationToken.ThrowIfCancellationRequested();
+                // A child table on a SQL store, which a view's row cannot carry (#756 M8j); unsearchable on RavenDB anyway.
+                if (property.IsChildTable)
+                    continue;
                 writer.WriteLine($"{property.Name} = {property.MapExpression},");
             }
             writer.Indent--;

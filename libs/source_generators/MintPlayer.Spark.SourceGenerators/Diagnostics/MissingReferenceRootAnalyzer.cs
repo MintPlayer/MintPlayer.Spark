@@ -28,7 +28,8 @@ namespace MintPlayer.Spark.SourceGenerators.Diagnostics;
 /// <para>
 /// It runs on the compilation <b>after</b> generation, the shape <c>csc</c> hands the analyzer driver, so the
 /// generator's own context members are seen too. Read-only references (<c>[ReadOnly(true)]</c>, or no setter) never
-/// open a picker and are skipped, as are generated members (the audit members are both) and views.
+/// open a picker and are skipped, as are generated members (the audit members are both) and views: a <c>[FromIndex]</c>
+/// class, and the row of a <c>SparkView&lt;TRow&gt;</c> in this compilation.
 /// </para>
 /// </summary>
 [DiagnosticAnalyzer(LanguageNames.CSharp)]
@@ -40,6 +41,7 @@ public sealed class MissingReferenceRootAnalyzer : DiagnosticAnalyzer
     private const string SparkPlainRootAttributeFullName = "MintPlayer.Spark.Abstractions.SparkPlainRootAttribute";
     private const string ReadOnlyAttributeFullName = "System.ComponentModel.ReadOnlyAttribute";
     private const string RootQueryableMetadataName = "System.Linq.IQueryable`1";
+    private const string SparkViewMetadataName = "MintPlayer.Spark.Abstractions.Views.SparkView`1";
 
     /// <summary>Diagnostic property: the referenced entity type's metadata name, for the code fix.</summary>
     internal const string EntityTypeProperty = "EntityType";
@@ -85,14 +87,18 @@ public sealed class MissingReferenceRootAnalyzer : DiagnosticAnalyzer
             var rootQueryable = compilationStart.Compilation.GetTypeByMetadataName(RootQueryableMetadataName);
             if (sparkContext is null || rootQueryable is null) return;
 
+            var sparkView = compilationStart.Compilation.GetTypeByMetadataName(SparkViewMetadataName);
             var contexts = new ConcurrentBag<INamedTypeSymbol>();
             var candidates = new ConcurrentBag<Candidate>();
+            var viewRows = new ConcurrentBag<ITypeSymbol>();
 
             compilationStart.RegisterSymbolAction(symbolContext =>
             {
                 var type = (INamedTypeSymbol)symbolContext.Symbol;
                 if (!type.IsAbstract && type.TypeKind == TypeKind.Class && DerivesFrom(type, sparkContext))
                     contexts.Add(type);
+                if (sparkView is not null && ViewRow(type, sparkView) is { } row)
+                    viewRows.Add(row);
             }, SymbolKind.NamedType);
 
             compilationStart.RegisterSymbolAction(symbolContext =>
@@ -115,10 +121,14 @@ public sealed class MissingReferenceRootAnalyzer : DiagnosticAnalyzer
                 foreach (var contextType in allContexts)
                     CollectPlainRoots(contextType, rootQueryable, endContext.Compilation, rooted, endContext.CancellationToken);
 
+                // A neutral view's row is a projection, as a [FromIndex] class is: never edited, so no picker (#756 M8).
+                var rows = new HashSet<ITypeSymbol>(viewRows, SymbolEqualityComparer.Default);
+
                 var reportOn = allContexts[0];
                 foreach (var candidate in candidates)
                 {
                     if (rooted.Contains(candidate.Target)) continue;
+                    if (rows.Contains(candidate.Property.ContainingType)) continue;
 
                     var plural = IndexNaming.Pluralize(candidate.Target.Name);
                     var properties = ImmutableDictionary<string, string?>.Empty
@@ -193,6 +203,16 @@ public sealed class MissingReferenceRootAnalyzer : DiagnosticAnalyzer
                     rooted.Add(entity);
             }
         }
+    }
+
+    /// <summary>The row type of a <c>SparkView&lt;TRow&gt;</c>, or <see langword="null"/> when the type is no view.</summary>
+    private static ITypeSymbol? ViewRow(INamedTypeSymbol type, INamedTypeSymbol sparkView)
+    {
+        for (var current = type.BaseType; current is not null; current = current.BaseType)
+            if (SymbolEqualityComparer.Default.Equals(current.OriginalDefinition, sparkView))
+                return current.TypeArguments[0];
+
+        return null;
     }
 
     private static bool DerivesFrom(INamedTypeSymbol type, INamedTypeSymbol baseType)

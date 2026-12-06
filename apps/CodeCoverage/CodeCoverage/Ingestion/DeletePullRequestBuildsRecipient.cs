@@ -3,10 +3,8 @@ using CodeCoverage.Entities;
 using CodeCoverage.Indexes;
 using MintPlayer.Spark;
 using MintPlayer.SourceGenerators.Attributes;
+using MintPlayer.Spark.Abstractions.Storage;
 using MintPlayer.Spark.Messaging.Abstractions;
-using Raven.Client.Documents;
-using Raven.Client.Documents.Linq;
-using Raven.Client.Documents.Session;
 
 namespace CodeCoverage.Ingestion;
 
@@ -22,7 +20,7 @@ namespace CodeCoverage.Ingestion;
 /// </summary>
 public partial class DeletePullRequestBuildsRecipient : IRecipient<DeletePullRequestBuildsMessage>
 {
-    [Inject] private readonly IAsyncDocumentSession session;
+    [Inject] private readonly ISparkSession session;
     [Inject] private readonly ILogger<DeletePullRequestBuildsRecipient> logger;
 
     public async Task HandleAsync(DeletePullRequestBuildsMessage message, CancellationToken cancellationToken = default)
@@ -32,11 +30,10 @@ public partial class DeletePullRequestBuildsRecipient : IRecipient<DeletePullReq
         var repository = await session.LoadAsync<Repository>(Repository.DocumentId(EForgeProvider.GitHub, message.RepositoryGitHubId), cancellationToken);
         var repositoryId = repository is { Id.IsEmpty: false } ? repository.Id.Value : Repository.DocumentId(EForgeProvider.GitHub, message.RepositoryGitHubId);
 
-        var commits = await session.Query<VCommit, Commits_ByRepository>()
+        var commitsRows = await session.ToListAsync(session.Query<VCommit, Commits_ByRepository>()
             .Where(r => r.Repository == repositoryId && r.PullRequestNumber == message.PullRequestNumber)
-            .OfType<Commit>()
-            .Take(256)
-            .ToListAsync(cancellationToken);
+            .Take(256), cancellationToken);
+        var commits = await session.LoadDocumentsAsync<Commit>(commitsRows.Select(r => r.Id), cancellationToken);
 
         var deleted = 0;
         foreach (var commit in commits)
@@ -57,10 +54,12 @@ public partial class DeletePullRequestBuildsRecipient : IRecipient<DeletePullReq
 
             foreach (var prefix in new[] { $"{commit.Id}/builds", $"{commit.Id}/assembly" })
             {
-                await using var stream = await session.Advanced.StreamAsync<object>(startsWith: prefix, token: cancellationToken);
-                while (await stream.MoveNextAsync())
+                // Every collection under the prefix (builds, their files, flags and tree, the assembly), each deleted as
+                // its own type (#756 A3).
+                await foreach (var streamed in session.StreamStartingWithAsync<object>(prefix, cancellationToken))
                 {
-                    session.Delete(stream.Current.Id);
+                    if (streamed.Id is not { } id) continue;
+                    session.Delete(streamed.Document.GetType(), id);
                     deleted++;
                 }
             }

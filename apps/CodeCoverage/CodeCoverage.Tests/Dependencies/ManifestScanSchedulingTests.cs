@@ -1,3 +1,4 @@
+using MintPlayer.Spark;
 using CodeCoverage.Dependencies;
 using CodeCoverage.Entities;
 using CodeCoverage.Forge;
@@ -51,7 +52,7 @@ public class ManifestScanSchedulingTests : CoverageRavenTest
         var bus = new RecordingMessageBus();
 
         using (var session = store.OpenAsyncSession())
-            await new ManifestScanScheduler(session, bus, NullLogger<ManifestScanScheduler>.Instance)
+            await new ManifestScanScheduler(session.AsSparkSession(), bus, NullLogger<ManifestScanScheduler>.Instance)
                 .ScheduleAccountAsync(account, waitForIndex: true);
 
         // The loaded repository's id, lower case (#536 D7).
@@ -69,7 +70,7 @@ public class ManifestScanSchedulingTests : CoverageRavenTest
             .Returns(Task.FromException(new InvalidOperationException("database down")));
 
         using var session = store.OpenAsyncSession();
-        await new ManifestScanScheduler(session, bus, NullLogger<ManifestScanScheduler>.Instance)
+        await new ManifestScanScheduler(session.AsSparkSession(), bus, NullLogger<ManifestScanScheduler>.Instance)
             .ScheduleAccountAsync(account, waitForIndex: true);
     }
 
@@ -83,7 +84,7 @@ public class ManifestScanSchedulingTests : CoverageRavenTest
         var scheduler = Substitute.For<IManifestScanScheduler>();
 
         using (var session = store.OpenAsyncSession())
-            await new ReconcileAccountRecipient(session, new SingleForgeResolver(forge), scheduler, NullLogger<ReconcileAccountRecipient>.Instance)
+            await new ReconcileAccountRecipient(session.AsSparkSession(), new SingleForgeResolver(forge), scheduler, NullLogger<ReconcileAccountRecipient>.Instance)
                 .HandleAsync(new ReconcileAccountMessage { Provider = EForgeProvider.GitHub, AccountId = 77 });
 
         await scheduler.Received(1).ScheduleAccountAsync(Arg.Is<Account>(a => a.Login == "acme"), true, Arg.Any<CancellationToken>());
@@ -100,7 +101,7 @@ public class ManifestScanSchedulingTests : CoverageRavenTest
         var scheduler = Substitute.For<IManifestScanScheduler>();
 
         using (var session = store.OpenAsyncSession())
-            await new ReconcileForgeStateCronJob(session, new SingleForgeResolver(forge), scheduler, NullLogger<ReconcileForgeStateCronJob>.Instance)
+            await new ReconcileForgeStateCronJob(session.AsSparkSession(), new SingleForgeResolver(forge), scheduler, NullLogger<ReconcileForgeStateCronJob>.Instance)
                 .RunAsync(default);
 
         await scheduler.Received(1).ScheduleAccountAsync(Arg.Is<Account>(a => a.Login == "acme"), false, Arg.Any<CancellationToken>());

@@ -1,3 +1,4 @@
+using MintPlayer.Spark;
 using System.Security.Cryptography;
 using System.Text;
 using CodeCoverage.CommitGraph;
@@ -234,8 +235,8 @@ internal sealed class DependencyHarness
     public RecordingWebhooks Webhooks { get; } = new();
 
     private DependencyUpdateEngine Engine(Raven.Client.Documents.Session.IAsyncDocumentSession session)
-        => new(session, Forge, [Queue], [Updates], Permissions, Writer, Outbox, Time,
-            Options.Create(new MergeQueueOptions { GitWriterUrl = "http://writer" }), new DependencyStateStore(session),
+        => new(session.AsSparkSession(), Forge, [Queue], [Updates], Permissions, Writer, Outbox, Time,
+            Options.Create(new MergeQueueOptions { GitWriterUrl = "http://writer" }), new DependencyStateStore(session.AsSparkSession()),
             new WorkflowHook(NullLogger<WorkflowHook>.Instance), Commands.CommandTestKit.Lifecycle(Store, Reactions, Time), NullLogger<DependencyUpdateEngine>.Instance, Webhooks.Publisher);
 
     public async Task SignalAsync(DependencyUpdateSignalMessage signal)

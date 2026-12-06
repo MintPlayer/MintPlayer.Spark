@@ -5,13 +5,11 @@ using System.Text.Json;
 using CodeCoverage.Entities;
 using CodeCoverage.LookupReferences;
 using MintPlayer.SourceGenerators.Attributes;
+using MintPlayer.Spark.Abstractions.Storage;
 using MintPlayer.Spark.Messaging.Abstractions;
 using MintPlayer.Spark.Webhooks.GitHub.Messages;
 using MintPlayer.Spark.Webhooks.GitHub.Services;
 using Octokit.Webhooks.Events;
-using Raven.Client.Documents;
-using Raven.Client.Documents.Linq;
-using Raven.Client.Documents.Session;
 
 namespace CodeCoverage.Recipients;
 
@@ -28,7 +26,7 @@ namespace CodeCoverage.Recipients;
 /// </summary>
 public partial class GitHubEventsRecipient : IRecipient<GitHubWebhookMessage>
 {
-    [Inject] private readonly IAsyncDocumentSession session;
+    [Inject] private readonly ISparkSession session;
     [Inject] private readonly IGitHubIndexQueries indexes;
     [Inject] private readonly IMessageBus messageBus;
     [Inject] private readonly ILogger<GitHubEventsRecipient> logger;
@@ -758,7 +756,7 @@ public partial class GitHubEventsRecipient : IRecipient<GitHubWebhookMessage>
             || Number(run, "id") is not { } runId || Number(run, "run_attempt") is not { } attempt
             || Child(root, "repository") is not { } repo || Number(repo, "id") is not { } gitHubId)
             return;
-        if (!await session.Advanced.ExistsAsync(VersioningRun.DocumentId(EForgeProvider.GitHub, gitHubId, runId, (int)attempt), ct)) return;
+        if (!await session.ExistsAsync(typeof(VersioningRun), VersioningRun.DocumentId(EForgeProvider.GitHub, gitHubId, runId, (int)attempt), ct)) return;
         await RaiseAsync(new VersioningRunCompleted(repositoryId, runId, (int)attempt, Text(run, "conclusion"), Text(run, "html_url")), ct);
     }
 
@@ -771,7 +769,7 @@ public partial class GitHubEventsRecipient : IRecipient<GitHubWebhookMessage>
     {
         if (await session.LoadAsync<DependencyUpdateRun>(DependencyUpdateRun.ForRepository(repositoryId), ct) is { State: not EDependencyRunState.Idle })
             return true;
-        var lines = await session.Advanced.LoadStartingWithAsync<DependencyUpdateRun>(DependencyUpdateRun.LinesPrefix(repositoryId), pageSize: 64, token: ct);
+        var lines = await session.LoadStartingWithAsync<DependencyUpdateRun>(DependencyUpdateRun.LinesPrefix(repositoryId), pageSize: 64, cancellationToken: ct);
         return lines.Any(r => r.State != EDependencyRunState.Idle);
     }
 

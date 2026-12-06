@@ -76,7 +76,7 @@ public class GitHubStateReconcilerTests : CoverageRavenTest
     {
         var services = new ServiceCollection();
         services.AddLogging(logging => logging.SetMinimumLevel(LogLevel.None));
-        services.AddSingleton(session);
+        services.AddCoverageSession(session);
         services.AddSingleton(github);
         services.AddSingleton<IInstallationProjects>(new NoInstallationProjects());
         services.AddSingleton<CodeCoverage.Services.IGitHubIndexQueries, CodeCoverage.Services.GitHubIndexQueries>();

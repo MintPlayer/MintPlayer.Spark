@@ -107,5 +107,8 @@ await foreach (var item in fileStore.ListAsync(fileStore.EntityPrefix(buildId), 
 - **The reconcile** removes a gone entity's objects after its grace, and keeps an existing entity's own objects.
 - A file id is ASCII letters, digits, `_`, `.` and `-`, at most 128, starting with a letter or digit. Don't name one
   as an attribute's file is named (32 lower-case hex digits): the reconcile would take it for a file nothing holds.
+- **Keeping them on the documents:** `services.GetDocumentFileStore()` is RavenDB's attachments on RavenDB, whatever
+  store `AddFiles` chose for uploads, and that store elsewhere. An app whose uploads go to S3 keeps its own objects with
+  its documents this way; `store.EntityFiles()` gives the matching `ISparkEntityFiles`.
 
 The full guide is `docs/guide-file-attributes.md` in the repository; upload sessions are its section 11.

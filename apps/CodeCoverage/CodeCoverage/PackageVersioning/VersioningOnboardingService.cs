@@ -4,7 +4,7 @@ using CodeCoverage.Forge;
 using CodeCoverage.MergeQueue;
 using CodeCoverage.Versioning.Versions;
 using MintPlayer.SourceGenerators.Attributes;
-using Raven.Client.Documents.Session;
+using MintPlayer.Spark.Abstractions.Storage;
 
 namespace CodeCoverage.PackageVersioning;
 
@@ -55,7 +55,7 @@ public sealed record VersioningOnboardingOutcome(string Outcome, string Note, in
 [Register(typeof(IVersioningOnboardingService), ServiceLifetime.Scoped)]
 public partial class VersioningOnboardingService : IVersioningOnboardingService
 {
-    [Inject] private readonly IAsyncDocumentSession session;
+    [Inject] private readonly ISparkSession session;
     [Inject] private readonly IEnumerable<IForgeVersioning> forges;
     [Inject] private readonly IEnumerable<IForgeMergeQueue> queues;
     [Inject] private readonly IGitWriterSidecar writer;

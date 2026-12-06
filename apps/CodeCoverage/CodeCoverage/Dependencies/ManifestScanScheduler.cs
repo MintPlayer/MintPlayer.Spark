@@ -1,9 +1,8 @@
 using CodeCoverage.Entities;
 using MintPlayer.SourceGenerators.Attributes;
+using CodeCoverage.Indexes;
+using MintPlayer.Spark.Abstractions.Storage;
 using MintPlayer.Spark.Messaging.Abstractions;
-using Raven.Client.Documents;
-using Raven.Client.Documents.Linq;
-using Raven.Client.Documents.Session;
 
 namespace CodeCoverage.Dependencies;
 
@@ -31,7 +30,7 @@ public interface IManifestScanScheduler
 [Register(typeof(IManifestScanScheduler), ServiceLifetime.Scoped)]
 public partial class ManifestScanScheduler : IManifestScanScheduler
 {
-    [Inject] private readonly IAsyncDocumentSession session;
+    [Inject] private readonly ISparkSession session;
     [Inject] private readonly IMessageBus messageBus;
     [Inject] private readonly ILogger<ManifestScanScheduler> logger;
 
@@ -40,24 +39,24 @@ public partial class ManifestScanScheduler : IManifestScanScheduler
         try
         {
             var ownerKey = account.OwnerKey;
-            var query = session.Query<Repository, Indexes.Repositories_Overview>();
-            if (waitForIndex)
-                query = query.Customize(c => c.WaitForNonStaleResults(TimeSpan.FromSeconds(15)));
+            var query = waitForIndex
+                ? session.Query<VRepository, Repositories_Overview_View>(TimeSpan.FromSeconds(15))
+                : session.Query<VRepository, Repositories_Overview_View>();
 
-            var repositories = await query
+            var repositories = await session.ToListAsync(query
                 .Where(r => r.OwnerKey == ownerKey)
-                .Take(1024)
-                .ToListAsync(cancellationToken);
+                .Take(1024), cancellationToken);
 
             var now = DateTimeOffset.UtcNow;
             var queued = 0;
             foreach (var repository in repositories)
             {
-                if (repository.Connection == RepositoryConnection.Disconnected || repository.Archived) continue;
+                if (repository.Id is not { } repositoryId
+                    || repository.Connection == RepositoryConnection.Disconnected || repository.Archived) continue;
 
                 await messageBus.BroadcastOnceAsync(
-                    new ScanRepositoryManifestsMessage { RepositoryId = repository.Id.Value },
-                    ManifestScanTriggers.DailyKey(repository.Id.Value, now),
+                    new ScanRepositoryManifestsMessage { RepositoryId = repositoryId },
+                    ManifestScanTriggers.DailyKey(repositoryId, now),
                     cancellationToken);
                 queued++;
             }

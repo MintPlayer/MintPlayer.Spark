@@ -4,10 +4,8 @@ using CodeCoverage.Forge;
 using MintPlayer.SourceGenerators.Attributes;
 using MintPlayer.Spark.Abstractions;
 using MintPlayer.Spark.Abstractions.Authentication;
+using MintPlayer.Spark.Abstractions.Storage;
 using MintPlayer.Spark.Notifications;
-using Raven.Client.Documents.Commands.Batches;
-using Raven.Client.Documents.Operations;
-using Raven.Client.Documents.Session;
 
 namespace CodeCoverage.MergeQueue;
 
@@ -42,7 +40,7 @@ public interface IRulesetNoticeBell
 [Register(typeof(IRulesetNoticeBell), ServiceLifetime.Scoped)]
 public partial class RulesetNoticeBell : IRulesetNoticeBell
 {
-    [Inject] private readonly IAsyncDocumentSession session;
+    [Inject] private readonly ISparkSession session;
     [Inject] private readonly ISparkCurrentPrincipal currentUser;
     [Inject] private readonly IDependencyOnboardingService permissions;
     [Inject] private readonly ISparkNotifier notifier;
@@ -59,8 +57,8 @@ public partial class RulesetNoticeBell : IRulesetNoticeBell
         if (currentUser.Id is not { Length: > 0 } userId)
             return 0;
 
-        var notices = await session.Advanced.LoadStartingWithAsync<RulesetNotice>(RulesetNotice.Prefix, start: 0, pageSize: MaxNotices,
-            token: cancellationToken);
+        var notices = await session.LoadStartingWithAsync<RulesetNotice>(RulesetNotice.Prefix, start: 0, pageSize: MaxNotices,
+            cancellationToken: cancellationToken);
         var waiting = notices.Where(notice => notice.IsOpen() && !notice.NotifiedUsers.Contains(userId, StringComparer.Ordinal)).ToList();
         if (waiting.Count == 0)
             return 0;
@@ -87,15 +85,16 @@ public partial class RulesetNoticeBell : IRulesetNoticeBell
                 Url = AccountUrl(repository),
                 Category = Category,
             }, cancellationToken);
-            session.Advanced.Defer(new PatchCommandData(session.Advanced.GetDocumentId(notice), null, new PatchRequest
+            // A push guarded by key, merged into the stored notice at the save (#756 A2): a notice re-opened under another
+            // key since it was read keeps its new recipients list, and a user already on it is not added twice.
+            var key = notice.Key;
+            session.Patch<RulesetNotice>(session.GetId(notice)!, stored =>
             {
-                Script = "if (this.Key === args.key && this.NotifiedUsers.indexOf(args.user) < 0) { this.NotifiedUsers.push(args.user); }",
-                Values =
-                {
-                    ["key"] = notice.Key,
-                    ["user"] = userId,
-                },
-            }));
+                if (stored.Key != key || stored.NotifiedUsers.Contains(userId, StringComparer.Ordinal))
+                    return false;
+                stored.NotifiedUsers.Add(userId);
+                return true;
+            });
             delivered++;
         }
 

@@ -5,9 +5,9 @@ using MintPlayer.SourceGenerators.Attributes;
 using MintPlayer.Spark.Abstractions;
 using MintPlayer.Spark.Abstractions.Actions;
 using MintPlayer.Spark.Abstractions.ClientOperations;
+using MintPlayer.Spark.Abstractions.Storage;
 using MintPlayer.Spark.Actions;
 using MintPlayer.Spark.Messaging.Abstractions;
-using Raven.Client.Documents.Session;
 
 namespace CodeCoverage.CustomActions;
 
@@ -23,7 +23,7 @@ namespace CodeCoverage.CustomActions;
 public partial class RunScheduledSlotNowAction : SparkCustomAction
 {
     [Inject] private readonly IDependencyOnboardingService onboarding;
-    [Inject] private readonly IAsyncDocumentSession session;
+    [Inject] private readonly ISparkSession session;
     [Inject] private readonly IMessageBus messageBus;
     [Inject] private readonly IManager manager;
     [Inject] private readonly TimeProvider time;

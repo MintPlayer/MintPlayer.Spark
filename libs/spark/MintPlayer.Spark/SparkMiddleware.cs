@@ -258,6 +258,9 @@ public static class SparkExtensions
     {
         builder.Services.AddScoped<SparkContext, TContext>();
         builder.Registry.AddIndexAssembly(typeof(TContext).Assembly);
+        // The context's [IgnoreProperty] roots are collections the app stores that are no persistent object (#756 M8j).
+        foreach (var stored in SparkContextQueryables.StoredOnlyTypes(typeof(TContext)))
+            builder.Services.Configure<Abstractions.Storage.SparkStoredTypeOptions>(options => options.Types.Add(stored));
         return builder;
     }
 

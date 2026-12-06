@@ -217,6 +217,9 @@ public sealed partial class ValueObjectCompletenessAnalyzer : DiagnosticAnalyzer
                 continue;
             if (!SymbolEqualityComparer.Default.Equals(propertyType.OriginalDefinition, queryable))
                 continue;
+            // An [IgnoreProperty] root is a stored collection that is no persistent object (#756 M8j): not the model's.
+            if (property.IsIgnoredForSparkModel())
+                continue;
             if (propertyType.TypeArguments.FirstOrDefault() is INamedTypeSymbol root)
                 roots.Add((root, property.Locations.FirstOrDefault(l => l.IsInSource)));
         }

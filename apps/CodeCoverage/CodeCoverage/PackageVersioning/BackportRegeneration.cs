@@ -13,9 +13,9 @@ using CodeCoverage.WorkflowHooks;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using MintPlayer.SourceGenerators.Attributes;
+using MintPlayer.Spark.Abstractions.Storage;
 using MintPlayer.Spark.Messaging;
 using MintPlayer.Spark.Messaging.Abstractions;
-using Raven.Client.Documents.Session;
 
 namespace CodeCoverage.PackageVersioning;
 
@@ -64,7 +64,7 @@ public partial class BackportRegenerationRecipient : IRecipient<BackportRegenera
 /// <summary>A finished workflow run that a pending backport waits for, forwarded onto the versioning lane.</summary>
 public partial class BackportRegenerationEventsRecipient : IRecipient<ForgeWebhookMessage<CiRunCompleted>>
 {
-    [Inject] private readonly IAsyncDocumentSession session;
+    [Inject] private readonly ISparkSession session;
     [Inject] private readonly IMessageBus messageBus;
 
     public async Task HandleAsync(ForgeWebhookMessage<CiRunCompleted> message, CancellationToken cancellationToken = default)
@@ -110,7 +110,7 @@ public sealed record BackportRegenerationPlan(IReadOnlyList<string> Workflows, I
 [Register(typeof(IBackportRegenerationEngine), ServiceLifetime.Scoped)]
 public partial class BackportRegenerationEngine : IBackportRegenerationEngine
 {
-    [Inject] private readonly IAsyncDocumentSession session;
+    [Inject] private readonly ISparkSession session;
     [Inject] private readonly IEnumerable<IForgeVersioning> forges;
     [Inject] private readonly IEnumerable<IForgeMergeQueue> queues;
     [Inject] private readonly IGitWriterSidecar writer;
@@ -141,7 +141,7 @@ public partial class BackportRegenerationEngine : IBackportRegenerationEngine
     /// Records a backport pull request the App opened (<see cref="BackportPullRequest"/>), so the approval floor and a
     /// writer's approval can tell it from anyone else's. The caller saves the session.
     /// </summary>
-    internal static Task RecordAsync(IAsyncDocumentSession session, string repositoryId, int number, int source, string? sourceSha, string branch, DateTime nowUtc,
+    internal static Task RecordAsync(ISparkSession session, string repositoryId, int number, int source, string? sourceSha, string branch, DateTime nowUtc,
         CancellationToken ct)
     {
         var id = BackportPullRequest.DocumentId(repositoryId, number);
@@ -220,7 +220,7 @@ public partial class BackportRegenerationEngine : IBackportRegenerationEngine
 
     public async Task BeginAsync(Repository repository, BackportRegeneration item, CancellationToken cancellationToken = default)
     {
-        session.Advanced.OptimisticConcurrencyMode = OptimisticConcurrencyMode.Writes;
+        session.OptimisticConcurrency = true;
         var id = BackportRegenerations.ForRepository(repository.Id.Value);
         var document = await session.LoadAsync<BackportRegenerations>(id, cancellationToken);
         if (document is null)
@@ -237,7 +237,7 @@ public partial class BackportRegenerationEngine : IBackportRegenerationEngine
 
     public async Task HandleStepAsync(BackportRegenerationStepMessage step, CancellationToken cancellationToken = default)
     {
-        session.Advanced.OptimisticConcurrencyMode = OptimisticConcurrencyMode.Writes;
+        session.OptimisticConcurrency = true;
         var ct = cancellationToken;
         var repository = await session.LoadAsync<Repository>(step.RepositoryId, ct);
         if (repository is null

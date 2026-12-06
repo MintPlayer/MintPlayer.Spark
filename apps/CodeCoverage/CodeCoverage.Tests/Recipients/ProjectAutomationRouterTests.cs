@@ -1,3 +1,4 @@
+using MintPlayer.Spark;
 using CodeCoverage.Entities;
 using CodeCoverage.Recipients;
 using Microsoft.Extensions.Logging.Abstractions;
@@ -57,7 +58,7 @@ public class ProjectAutomationRouterTests : CoverageRavenTest
         var bus = new RecordingMessageBus();
         using var session = store.OpenAsyncSession();
         var router = new ProjectAutomationRouter(
-            session, bus, NullLogger<ProjectAutomationRouter>.Instance,
+            session.AsSparkSession(), bus, NullLogger<ProjectAutomationRouter>.Instance,
             Options.Create(new GitHubWebhooksOptions { ProductionAppId = appId }));
         await router.HandleAsync(message);
         return bus;

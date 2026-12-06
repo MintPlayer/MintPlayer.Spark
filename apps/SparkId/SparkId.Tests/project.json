@@ -7,11 +7,14 @@
         "default",
         "^production",
         "{workspaceRoot}/apps/SparkId/SparkId/App_Data/**/*",
-        "{workspaceRoot}/apps/SparkId/SparkId/appsettings*.json"
+        "{workspaceRoot}/apps/SparkId/SparkId/appsettings*.json",
+        "{workspaceRoot}/tools/test-shard.mjs",
+        { "env": "SPARK_TEST_FILTER" },
+        { "env": "SPARK_TEST_DATABASE" }
       ],
       "options": {
         "cwd": "apps/SparkId/SparkId.Tests",
-        "command": "dotnet test --no-build --no-restore --settings ../../../coverlet.runsettings --collect:\"XPlat Code Coverage\" --results-directory coverage",
+        "command": "node ../../../tools/test-shard.mjs . dotnet test --no-build --no-restore --settings ../../../coverlet.runsettings --collect:\"XPlat Code Coverage\" --results-directory coverage",
         "args": []
       },
       "configurations": {

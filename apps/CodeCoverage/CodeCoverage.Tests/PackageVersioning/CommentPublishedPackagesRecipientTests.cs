@@ -1,3 +1,4 @@
+using MintPlayer.Spark;
 using CodeCoverage.Entities;
 using CodeCoverage.Forge;
 using CodeCoverage.PackageVersioning;
@@ -35,7 +36,7 @@ public class CommentPublishedPackagesRecipientTests : CoverageRavenTest
     private static async Task HandleAsync(IDocumentStore store, FakeForgeVersioning forge, string conclusion = "success")
     {
         using var session = store.OpenAsyncSession();
-        await new CommentPublishedPackagesRecipient(session, [forge], NullLogger<CommentPublishedPackagesRecipient>.Instance)
+        await new CommentPublishedPackagesRecipient(session.AsSparkSession(), [forge], NullLogger<CommentPublishedPackagesRecipient>.Instance)
             .HandleAsync(new CommentPublishedPackagesMessage { RunId = RunId, Conclusion = conclusion, HtmlUrl = Url });
     }
 

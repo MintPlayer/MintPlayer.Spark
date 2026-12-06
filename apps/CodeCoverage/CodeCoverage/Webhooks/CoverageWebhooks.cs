@@ -6,9 +6,9 @@ using CodeCoverage.Forge;
 using CodeCoverage.Services;
 using MintPlayer.SourceGenerators.Attributes;
 using MintPlayer.Spark.Abstractions.Builder;
+using MintPlayer.Spark.Abstractions.Storage;
 using MintPlayer.Spark.Apps;
 using MintPlayer.Spark.Messaging.Abstractions;
-using Raven.Client.Documents.Session;
 
 namespace CodeCoverage.Webhooks;
 
@@ -125,7 +125,7 @@ public static class CoverageWebhooks
     /// repository are read from <paramref name="session"/>, the session of <paramref name="webhooks"/>' scope, which the event
     /// is stored in (#536 D50).
     /// </summary>
-    internal static async Task PublishReportAsync(CoverageWebhookPublisher webhooks, IAsyncDocumentSession session, Build build, BuildSession upload, CancellationToken cancellationToken)
+    internal static async Task PublishReportAsync(CoverageWebhookPublisher webhooks, ISparkSession session, Build build, BuildSession upload, CancellationToken cancellationToken)
     {
         if (!webhooks.Enabled) return;
         if (await session.LoadAsync<Commit>(build.Commit, cancellationToken) is not { } commit
@@ -212,7 +212,7 @@ public sealed partial class CoverageWebhookQueue
 /// </summary>
 public sealed partial class CoverageBuildCompletedRecipient : IRecipient<CoverageBuildCompletedWebhookMessage>
 {
-    [Inject] private readonly IAsyncDocumentSession session;
+    [Inject] private readonly ISparkSession session;
     [Inject] private readonly IServiceProvider services;
 
     public async Task HandleAsync(CoverageBuildCompletedWebhookMessage message, CancellationToken cancellationToken = default)
@@ -220,10 +220,10 @@ public sealed partial class CoverageBuildCompletedRecipient : IRecipient<Coverag
         // Webhooks were switched off after the finalize queued this: nothing to send.
         if (services.GetService<IWebhookPublisher>() is not { } webhooks)
             return;
-        var build = await session.Include<Build>(b => b.Commit).LoadAsync<Build>(message.BuildId, cancellationToken);
+        var build = (await session.LoadAsync<Build>([message.BuildId], [nameof(Build.Commit)], cancellationToken)).GetValueOrDefault(message.BuildId);
         if (build?.Commit is null || build.Status != "Finalized")
             return;
-        var commit = await session.Include<Commit>(c => c.Repository).LoadAsync<Commit>(build.Commit, cancellationToken);
+        var commit = (await session.LoadAsync<Commit>([build.Commit], [nameof(Commit.Repository)], cancellationToken)).GetValueOrDefault(build.Commit);
         if (commit?.Repository is null || await session.LoadAsync<Repository>(commit.Repository, cancellationToken) is not { } repository)
             return;
 

@@ -54,7 +54,7 @@ public class UploadFlagBoundsTests : CoverageRavenTest
         using var session = store.OpenAsyncSession();
         var ingestor = ActivatorUtilities.CreateInstance<UploadIngestor>(
             new ServiceCollection()
-                .AddSingleton(session)
+                .AddCoverageSession(session)
                 .AddSingleton<IMessageBus>(new SilentBus())
                 .AddSingleton(typeof(ILogger<>), typeof(NullLogger<>))
                 .BuildServiceProvider());

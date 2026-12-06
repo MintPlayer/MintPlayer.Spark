@@ -1,3 +1,4 @@
+using MintPlayer.Spark;
 using CodeCoverage.Tests._Infrastructure;
 using CodeCoverage.Actions;
 using CodeCoverage.Entities;
@@ -92,7 +93,7 @@ public class ReadRowFilterTests : CoverageRavenTest
             .Returns(Task.FromResult<IReadOnlyList<EForgeProvider>>(logins.Length == 0 ? [] : [EForgeProvider.GitHub]));
         resolver.For(EForgeProvider.GitHub).Returns(forge);
 
-        return new SparkVisibility(resolver, session, []);
+        return new SparkVisibility(resolver, session.AsSparkSession(), []);
     }
 
     /// <summary>Builds a real actions class, handing it the given visibility and session by parameter type.</summary>
@@ -103,7 +104,7 @@ public class ReadRowFilterTests : CoverageRavenTest
             .Select(p =>
             {
                 if (p.ParameterType == typeof(ISparkVisibility)) return visibility;
-                if (p.ParameterType == typeof(IAsyncDocumentSession)) return session;
+                if (p.ParameterType == typeof(MintPlayer.Spark.Abstractions.Storage.ISparkSession)) return MintPlayer.Spark.RavenSparkSessionExtensions.AsSparkSession(session);
                 if (others.FirstOrDefault(p.ParameterType.IsInstanceOfType) is { } other) return other;
                 try { return Substitute.For([p.ParameterType], null); }
                 catch { return null; }
@@ -124,7 +125,7 @@ public class ReadRowFilterTests : CoverageRavenTest
         using var session = store.OpenAsyncSession();
         var actions = CreateActions<CommitActions>(VisibilityFor(session, logins), session);
         var filter = await actions.GetRowFilterAsync("Query");
-        var rows = await session.Query<Commit>().Where(filter!).ToListAsync();
+        var rows = await session.AsSparkSession().ToListAsync(session.AsSparkSession().Query<Commit>().Where(filter!));
         return [.. rows.Select(c => c.Id.Value).Order(StringComparer.Ordinal)];
     }
 
@@ -399,7 +400,7 @@ public class ReadRowFilterTests : CoverageRavenTest
         using var session = store.OpenAsyncSession();
         var actions = CreateActions<BuildActions>(VisibilityFor(session), session);
 
-        var builds = await actions.Commit_Builds(ParentArgs("Commit", PublicCommit)).ToListAsync();
+        var builds = await session.AsSparkSession().ToListAsync(actions.Commit_Builds(ParentArgs("Commit", PublicCommit)));
 
         builds.Select(b => b.Commit).Should().Equal(PublicCommit);
         actions.GetDefaultIncludes().Should().Equal(nameof(Build.Commit));
@@ -435,7 +436,7 @@ public class ReadRowFilterTests : CoverageRavenTest
         var actions = CreateActions<GitHubProjectActions>(VisibilityFor(session, "acme"), session);
 
         var filter = await actions.GetRowFilterAsync(action);
-        var boards = await session.Query<GitHubProject>().Where(filter!).ToListAsync();
+        var boards = await session.AsSparkSession().ToListAsync(session.AsSparkSession().Query<GitHubProject>().Where(filter!));
 
         boards.Select(b => b.Name).Should().Equal("Roadmap");
     }
@@ -451,7 +452,7 @@ public class ReadRowFilterTests : CoverageRavenTest
 
         var filter = await actions.GetRowFilterAsync("Query");
 
-        (await session.Query<GitHubProject>().Where(filter!).ToListAsync()).Should().BeEmpty();
+        (await session.AsSparkSession().ToListAsync(session.AsSparkSession().Query<GitHubProject>().Where(filter!))).Should().BeEmpty();
     }
 
     [Fact]
@@ -463,7 +464,7 @@ public class ReadRowFilterTests : CoverageRavenTest
         using var session = store.OpenAsyncSession();
         var actions = CreateActions<GitHubProjectActions>(VisibilityFor(session), session);
 
-        var boards = await actions.Account_Projects(ParentArgs("Account", Account.DocumentId(EForgeProvider.GitHub, 2))).ToListAsync();
+        var boards = await session.AsSparkSession().ToListAsync(actions.Account_Projects(ParentArgs("Account", Account.DocumentId(EForgeProvider.GitHub, 2))));
 
         boards.Select(b => b.Name).Should().Equal("Backlog");
     }
@@ -537,7 +538,7 @@ public class ReadRowFilterTests : CoverageRavenTest
         resolver.For(EForgeProvider.GitHub).Returns(github);
         resolver.For(EForgeProvider.GitLab).Returns((IForgeIntegration?)null);
 
-        var visibility = new SparkVisibility(resolver, session, []);
+        var visibility = new SparkVisibility(resolver, session.AsSparkSession(), []);
 
         (await visibility.GetAllowedOwnersAsync()).Should().Equal("github:acme");
         (await visibility.CanManageOwnerAsync("GITHUB:acme")).Should().BeTrue();
@@ -569,7 +570,7 @@ public class ReadRowFilterTests : CoverageRavenTest
         resolver.GetLinkedProvidersAsync(Arg.Any<CancellationToken>())
             .Returns(Task.FromResult<IReadOnlyList<EForgeProvider>>([EForgeProvider.GitHub]));
         resolver.For(EForgeProvider.GitHub).Returns(forge);
-        var visibility = new SparkVisibility(resolver, session, []);
+        var visibility = new SparkVisibility(resolver, session.AsSparkSession(), []);
 
         (await visibility.GetAllowedOwnersAsync()).Should().BeEquivalentTo(["github:owned", "github:member-of"]);
         (await visibility.CanManageOwnerAsync("github:owned")).Should().BeTrue();

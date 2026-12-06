@@ -10,7 +10,9 @@
         "{workspaceRoot}/apps/SeoTester/SeoTester/appsettings*.json",
         "{workspaceRoot}/tools/test-shard.mjs",
         "{workspaceRoot}/tools/test-shard-weights.json",
-        { "env": "SPARK_TEST_SHARD" }
+        { "env": "SPARK_TEST_SHARD" },
+        { "env": "SPARK_TEST_FILTER" },
+        { "env": "SPARK_TEST_DATABASE" }
       ],
       "options": {
         "cwd": "apps/SeoTester/SeoTester.Tests",

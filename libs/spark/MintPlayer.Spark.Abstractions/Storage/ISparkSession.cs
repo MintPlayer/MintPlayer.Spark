@@ -120,6 +120,16 @@ public interface ISparkSession : IDisposable
 
     void Delete(object entity);
 
+    /// <summary>Refused when compiled: an id alone names no collection.</summary>
+    /// <remarks>
+    /// Without this member a string binds to <see cref="Delete(object)"/>, which takes an entity and throws at run time.
+    /// RavenDB's <c>Delete(string id)</c> did delete by id, so a port that swaps the session type kept compiling and
+    /// failed only when it ran (#756 M8, five call sites in CodeCoverage).
+    /// </remarks>
+    [Obsolete("Delete takes an entity. Delete by id with Delete<T>(Id<T>) or Delete(Type, string).", error: true)]
+    void Delete(string id)
+        => throw new ArgumentException("Delete takes an entity. Delete by id with Delete<T>(Id<T>) or Delete(Type, string).", nameof(id));
+
     /// <summary>
     /// When the store may delete <paramref name="entity"/> (#536 S6; RavenDB's <c>@expires</c>), or
     /// <see langword="null"/> for never. The entity must be tracked; <see cref="SaveChangesAsync"/> writes it, and later

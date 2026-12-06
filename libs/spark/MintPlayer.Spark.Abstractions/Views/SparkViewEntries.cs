@@ -46,6 +46,27 @@ internal static class SparkViewEntries
         return true;
     }
 
+    /// <summary>
+    /// What a query for <paramref name="type"/> through <paramref name="view"/> reads: false for the view's rows, true for
+    /// the entities of its collection, which a view with a row per entity also answers for (#756 M8i). Throws for any other
+    /// type.
+    /// </summary>
+    /// <remarks>
+    /// The entities come from where each store keeps the view: RavenDB reads the view's index (the native index, for a
+    /// <c>[GenerateIndex]</c> twin), so the query makes no auto-index, as <c>Query&lt;Entity, NativeIndex&gt;()</c> did; a
+    /// relational or in-memory store reads the collection. A filter therefore names members the view copies under their
+    /// own names, which RavenDB finds in the index.
+    /// </remarks>
+    public static bool QueriesEntities(ISparkView view, Type type)
+    {
+        if (type == view.RowType)
+            return false;
+        if (type == view.CollectionType && IsRowPerEntity(view))
+            return true;
+        throw new InvalidOperationException(
+            $"View {view.Name} yields {view.RowType.Name}, not {type.Name}: only a view with a row per {view.CollectionType.Name} answers a query for its entities.");
+    }
+
     /// <summary>A view's catalog entry: its name, its collection and its row type as the projection.</summary>
     public static IndexCatalogEntry EntryFor(Type viewType)
     {

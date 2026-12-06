@@ -35,7 +35,7 @@ public class BadgeControllerTests : CoverageRavenTest
         if (withSigningKey) settings[BadgePrSignature.KeyConfigurationPath] = SigningKey;
 
         var services = new ServiceCollection();
-        services.AddSingleton(session);
+        services.AddCoverageSession(session);
         services.AddSingleton<IConfiguration>(new ConfigurationBuilder().AddInMemoryCollection(settings).Build());
         services.AddScoped<CodeCoverage.Services.IRepositoryResolver>(sp =>
             new TestRepositoryResolver(sp.GetService<Raven.Client.Documents.Session.IAsyncDocumentSession>()));

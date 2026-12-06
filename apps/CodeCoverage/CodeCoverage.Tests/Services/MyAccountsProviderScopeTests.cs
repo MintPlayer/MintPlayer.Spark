@@ -1,3 +1,4 @@
+using MintPlayer.Spark;
 using CodeCoverage.Entities;
 using CodeCoverage.Forge;
 using CodeCoverage.Services;
@@ -102,7 +103,7 @@ public class MyAccountsProviderScopeTests : CoverageRavenTest
     }
 
     private static MyAccountsService Service(IDocumentStore store, IForgeIntegrationResolver forges)
-        => new(store.OpenAsyncSession(), forges, new ConfigurationBuilder().Build(), new FakeWebHostEnvironment());
+        => new(store.OpenAsyncSession().AsSparkSession(), forges, new ConfigurationBuilder().Build(), new FakeWebHostEnvironment());
 
     [Fact]
     public async Task An_unscoped_call_still_fans_out_across_every_linked_forge()

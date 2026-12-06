@@ -7,10 +7,10 @@ using System.Text.Json;
 using System.Text.RegularExpressions;
 using CodeCoverage.Forge;
 using MintPlayer.SourceGenerators.Attributes;
+using MintPlayer.Spark.Abstractions.Storage;
 using MintPlayer.Spark.Webhooks.GitHub.Services;
 using Octokit;
 using Octokit.GraphQL;
-using Raven.Client.Documents.Session;
 using static Octokit.GraphQL.Variable;
 using Account = CodeCoverage.Entities.Account;
 using EForgeCheckKind = CodeCoverage.Entities.EForgeCheckKind;
@@ -48,7 +48,7 @@ public partial class GitHubForgeMergeQueue : IForgeMergeQueue
 {
     [Inject] private readonly IGitHubInstallationService installationService;
     [Inject] private readonly IHttpClientFactory httpClientFactory;
-    [Inject] private readonly IAsyncDocumentSession session;
+    [Inject] private readonly ISparkSession session;
     [Inject] private readonly ILogger<GitHubForgeMergeQueue> logger;
 
     private static readonly Uri ApiBase = new("https://api.github.com/");

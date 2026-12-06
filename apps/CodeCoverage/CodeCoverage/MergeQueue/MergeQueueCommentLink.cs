@@ -1,7 +1,7 @@
 using CodeCoverage.Entities;
 using CodeCoverage.Feedback;
 using CodeCoverage.Forge;
-using Raven.Client.Documents.Session;
+using MintPlayer.Spark.Abstractions.Storage;
 
 namespace CodeCoverage.MergeQueue;
 
@@ -28,7 +28,7 @@ public static class MergeQueueCommentLink
     /// <paramref name="baseRef"/> (when known) is not one of its branches, or off GitHub, whose URL shape this is.
     /// </summary>
     public static async Task<string?> ResolveAsync(
-        IAsyncDocumentSession session, IForgeIntegration forge, Repository repository, int number, string? baseRef, CancellationToken cancellationToken)
+        ISparkSession session, IForgeIntegration forge, Repository repository, int number, string? baseRef, CancellationToken cancellationToken)
     {
         if (repository.Provider != EForgeProvider.GitHub || repository.Id.IsEmpty || repository.DefaultBranch is not { } defaultBranch)
             return null;

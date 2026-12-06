@@ -1,3 +1,5 @@
+using MintPlayer.Spark;
+using MintPlayer.Spark.Files;
 using CodeCoverage.Forge;
 using System.Text;
 using Xunit;
@@ -29,7 +31,7 @@ public class ReapReportAttachmentsCronJobTests : CoverageRavenTest
             settings["Coverage:Retention:ReportAttachmentDays"] = retentionDays.Value.ToString();
 
         var configuration = new ConfigurationBuilder().AddInMemoryCollection(settings).Build();
-        return new ReapReportAttachmentsCronJob(session, configuration, NullLogger<ReapReportAttachmentsCronJob>.Instance);
+        return new ReapReportAttachmentsCronJob(session.AsSparkSession(), session.Advanced.DocumentStore.RunData(), configuration, NullLogger<ReapReportAttachmentsCronJob>.Instance);
     }
 
     private static async Task<string> SeedBuildAsync(

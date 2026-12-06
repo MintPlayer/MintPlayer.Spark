@@ -90,6 +90,8 @@ public static class ModelShapeDiscovery
 
     private static IEnumerable<Type> QueryableRoots(Type sparkContextType)
         => sparkContextType.GetCachedProperties()
+            // An [IgnoreProperty] root is stored but no persistent object (#756 M8j): not part of the model's shape.
+            .Where(p => !p.IsIgnoredForSparkModel())
             .Select(p => SparkContextQueryables.ElementType(p.PropertyType))
             .Where(t => t is not null)
             .Select(t => t!);

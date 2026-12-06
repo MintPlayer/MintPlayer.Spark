@@ -52,7 +52,9 @@ jobs:
           # and the relational suite, on a real server each. The "Databases" steps start it. The RavenDB shards above run
           # the same neutral classes on RavenDB.
           - { name: SQL Server, artifact: sqlserver, projects: 'MintPlayer.Spark.Tests,MintPlayer.Spark.Relational.Tests', database: SqlServer }
-          - { name: PostgreSQL, artifact: postgresql, projects: 'MintPlayer.Spark.Tests,MintPlayer.Spark.Relational.Tests', database: PostgreSql }
+          # #756 M9: the apps' neutral classes run here too, the proof that each app runs on a store besides RavenDB
+          # (O3). Playwright: SeoTester's render pipeline class drives Chromium.
+          - { name: PostgreSQL, artifact: postgresql, projects: 'MintPlayer.Spark.Tests,MintPlayer.Spark.Relational.Tests,CodeCoverage.Tests,SeoTester.Tests,Mercator.Tests,MintPlayer.Tests,DemoApp.Tests,QnA.Tests,SparkId.Tests', database: PostgreSql, playwright: true }
           # The smaller suites in groups of a few minutes each. One "Other suites" job used to run them all and
           # set the pace of the whole run (9.3 min, 16-22 min once the commerce suites joined it).
           # The library and CodeCoverage git suites share a job since the database legs joined (M9): 3.4 and 2.4 min
@@ -255,7 +257,7 @@ jobs:
         # #536 D35: MintPlayer.Spark.Tests references four test databases (RavenDB, InMemory, SqlServer,
         # PostgreSql), so its provider-neutral classes need this to pick one. Assemblies with one provider
         # ignore it. A database leg names its own, and runs only the neutral classes (SPARK_TEST_FILTER, read by
-        # tools/test-shard.mjs, so MintPlayer.Spark.Tests only).
+        # tools/test-shard.mjs, which MintPlayer.Spark.Tests and the apps' suites run through).
         SPARK_TEST_DATABASE: ${{ matrix.database || 'RavenDB' }}
         SPARK_TEST_FILTER: ${{ matrix.database && 'SparkDatabase=Any' || '' }}
 

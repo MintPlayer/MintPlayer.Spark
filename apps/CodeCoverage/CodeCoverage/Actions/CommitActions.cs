@@ -3,11 +3,9 @@ using CodeCoverage.Entities;
 using CodeCoverage.Indexes;
 using CodeCoverage.Services;
 using MintPlayer.SourceGenerators.Attributes;
+using MintPlayer.Spark.Abstractions.Storage;
 using MintPlayer.Spark.Actions;
 using MintPlayer.Spark.Queries;
-using Raven.Client.Documents;
-using Raven.Client.Documents.Linq;
-using Raven.Client.Documents.Session;
 
 namespace CodeCoverage.Actions;
 
@@ -19,13 +17,13 @@ namespace CodeCoverage.Actions;
 public partial class CommitActions : DefaultPersistentObjectActions<Commit>
 {
     [Inject] private readonly ISparkVisibility visibility;
-    [Inject] private readonly IAsyncDocumentSession session;
+    [Inject] private readonly ISparkSession session;
 
     public override async Task<Expression<Func<Commit, bool>>?> GetRowFilterAsync(string action)
     {
         // Raven's .In() — see RepositoryActions.GetRowFilterAsync for why not Contains.
         var repoIds = await visibility.GetVisibleRepositoryIdsAsync();
-        return c => c.Repository!.In(repoIds);
+        return c => repoIds.Contains(c.Repository!);
     }
 
     public override IReadOnlyCollection<string>? GetDefaultIncludes() => [nameof(Commit.Repository)];
@@ -42,12 +40,10 @@ public partial class CommitActions : DefaultPersistentObjectActions<Commit>
         // Ordered through the index, whose AuthoredAt field is coalesced with
         // FirstSeenAtUtc — upload-only commits (no webhook timestamp) land in
         // chronological place instead of clustering at one end.
-        var commits = await session.Query<VCommit, Commits_ByRepository>()
-            .Customize(x => x.NoTracking())
+        var commitsRows = await session.ToListAsync(session.Query<VCommit, Commits_ByRepository>()
             .Where(r => r.Repository == args.Parent!.Id)
-            .OrderByDescending(r => r.Date)
-            .OfType<Commit>()
-            .ToListAsync();
+            .OrderByDescending(r => r.Date));
+        var commits = await session.LoadDocumentsAsync<Commit>(commitsRows.Select(r => r.Id));
 
         // In-memory from here: the framework materializes every custom query in
         // full before paging anyway, so this costs nothing extra — but it means

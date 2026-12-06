@@ -1,5 +1,6 @@
 using CodeCoverage.GithubIntegration.Extensions;
 using System.Text.RegularExpressions;
+using MintPlayer.Spark.Abstractions.Storage;
 using MintPlayer.Spark.Authorization.Configuration;
 using System.Threading.RateLimiting;
 using CodeCoverage;
@@ -20,6 +21,7 @@ using MintPlayer.Spark.Dashboards;
 using MintPlayer.Spark.Extensions;
 using MintPlayer.Spark.Files;
 using MintPlayer.Spark.Files.ClamAV;
+using MintPlayer.Spark.Files.FileSystem;
 using MintPlayer.Spark.Files.Images.SkiaSharp;
 using MintPlayer.Spark.Files.S3;
 using MintPlayer.Spark.Webhooks.GitHub.DevTunnel.Extensions;
@@ -71,6 +73,9 @@ builder.Services.AddSingleton(TimeProvider.System);
 // The PR size labeller's pause between label writes (#527). Registered here because the [Register] generator emits
 // nothing for a class registered as itself.
 builder.Services.AddSingleton(new CodeCoverage.PrSize.PrSizeLabelPacing());
+// The run data's store (#756 D13): RavenDB's attachments on RavenDB, whatever store Files keeps the uploads in.
+builder.Services.AddSingleton<CodeCoverage.Ingestion.IRunDataFiles>(services =>
+    new CodeCoverage.Ingestion.RunDataFiles(MintPlayer.Spark.Files.SparkFilesExtensions.GetDocumentFileStore(services)));
 builder.Services.AddCodeCoverage();
 // The commit graph (#504): options, the coverage-git sidecar client and the avatar image client.
 builder.Services.AddCodeCoverageCommitGraph(builder.Configuration);
@@ -356,6 +361,9 @@ builder.Services.AddSpark(builder.Configuration, spark =>
         files.UseSkiaSharpImages();
         if (builder.Configuration.GetSection("Files:S3") is { } s3 && !string.IsNullOrEmpty(s3["Bucket"]))
             files.UseS3(s3);
+        // A store without attachments and without S3 keeps the files in a folder (#756 M8j): the tests on PostgreSQL.
+        else if (builder.Configuration["Coverage:Files:Root"] is { Length: > 0 } root)
+            files.UseFileSystem(root);
         if (!string.IsNullOrEmpty(builder.Configuration["ClamAV:Host"]))
             files.UseClamAV(builder.Configuration.GetSection("ClamAV"));
     });
@@ -575,44 +583,6 @@ var app = builder.Build();
 // host constructs no service and opens no connection, so the ones that need no database run in CI.
 if (await app.RunSparkCommandIfRequestedAsync(args))
     return;
-
-// Before anything can load a FileCoverage — including the migration runner
-// inside UseSpark() — teach the store to read documents written before #420,
-// which stored branch coverage as a flat edge list. Reports opened before a
-// deploy must still open after it, and this keeps that true independently of
-// whether the migration has run.
-CodeCoverage.Services.LegacyBranchCompatibility.Enable(
-    app.Services.GetRequiredService<Raven.Client.Documents.IDocumentStore>());
-
-// M6d. Proves the forge-qualifying migration left the database in the shape it claims, and exits
-// without serving. Placed here on purpose: after Build() because it needs a store, after the
-// LegacyBranchCompatibility hook because it streams Build documents, and before UseSpark() because
-// that is where pending migrations run — a verifier must observe the database as the migrations
-// left it, not race them.
-//
-// ⚠️ Deliberately NOT named `--spark-verify-*`. Program.cs treats any `--spark-` argument as a build
-// command and skips registering the GitHub sign-in provider, including its missing-secret throw —
-// so a database verb in that namespace would let a production start come up with no auth provider
-// if the secret were absent. The prefix is load-bearing in a way its name does not suggest.
-if (args.Contains("--verify-forge-ids", StringComparer.Ordinal))
-{
-    var findings = await CodeCoverage.Services.ForgeQualifiedIdVerifier.VerifyAsync(
-        app.Services.GetRequiredService<Raven.Client.Documents.IDocumentStore>());
-
-    foreach (var finding in findings)
-        Console.WriteLine($"{(finding.Ok ? "ok  " : "FAIL")}  {finding.Check}: {finding.Detail}");
-
-    var failed = findings.Count(f => !f.Ok);
-    Console.WriteLine(failed == 0
-        ? $"All {findings.Count} checks passed."
-        : $"{failed} of {findings.Count} checks FAILED.");
-
-    // Non-zero on failure so this is usable from a deploy script without parsing the output.
-    // Set rather than returned: the other --spark-* verbs above exit with a bare `return`, and a
-    // returning entry point would force every one of them to produce a value.
-    Environment.ExitCode = failed == 0 ? 0 : 1;
-    return;
-}
 
 app.UseHttpsRedirection();
 app.UseStaticFiles();

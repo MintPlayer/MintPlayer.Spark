@@ -18,6 +18,11 @@ namespace MintPlayer.Spark.Abstractions;
 /// It is also how you exclude a computed get-only property: those are part of the model
 /// by default, surfaced as read-only attributes.
 /// </para>
+/// <para>
+/// On a <c>SparkContext</c>'s <c>IQueryable&lt;T&gt;</c> root it means the same: the collection is no persistent object
+/// (no model file, no UI), but the app stores it, so a store with a schema still creates its table. Use it for the
+/// documents an app keeps for itself, such as a queue's state or a cache (#756 M8j).
+/// </para>
 /// <para><strong>Ignoring an existing property is destructive to its model settings.</strong>
 /// The next <c>--spark-synchronize-model</c> run removes the attribute block from the
 /// committed model file, discarding its id, translated label, rules, renderer and group.

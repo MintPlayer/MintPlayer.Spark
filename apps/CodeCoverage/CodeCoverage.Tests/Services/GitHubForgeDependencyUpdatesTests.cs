@@ -1,3 +1,4 @@
+using MintPlayer.Spark;
 using MintPlayer.Spark.Abstractions;
 using System.IO.Compression;
 using System.Net;
@@ -39,7 +40,7 @@ public class GitHubForgeDependencyUpdatesTests
     {
         var session = Substitute.For<IAsyncDocumentSession>();
         session.LoadAsync<Account>(AccountId, Arg.Any<CancellationToken>()).Returns(new Account { GitHubId = 77, Login = "acme", InstallationId = InstallationId });
-        return new GitHubForgeDependencyUpdates(github, new SingleClientHttpFactory(github.Rest), session);
+        return new GitHubForgeDependencyUpdates(github, new SingleClientHttpFactory(github.Rest), session.AsSparkSession());
     }
 
 

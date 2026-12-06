@@ -1,3 +1,4 @@
+using MintPlayer.Spark;
 using CodeCoverage.CustomActions;
 using CodeCoverage.Dependencies.Onboarding;
 using CodeCoverage.Entities;
@@ -89,8 +90,8 @@ public class SetUpFeaturesRulesetsTests : CoverageRavenTest
         public SetUpFeaturesAction Action(Raven.Client.Documents.Session.IAsyncDocumentSession session)
             => new(new Managed(), Onboarding,
                 new MergeQueueRulesetSetup([Queue], OAuth, Microsoft.Extensions.Options.Options.Create(Options), Manager, NullLogger<MergeQueueRulesetSetup>.Instance,
-                    new SingleForgeResolver(Forge), new RulesetNotices(session, TimeProvider.System), session, TimeProvider.System),
-                session, Manager);
+                    new SingleForgeResolver(Forge), new RulesetNotices(session.AsSparkSession(), TimeProvider.System), session.AsSparkSession(), TimeProvider.System),
+                session.AsSparkSession(), Manager);
     }
 
     private static PersistentObject Features(bool mergeQueue) => new()

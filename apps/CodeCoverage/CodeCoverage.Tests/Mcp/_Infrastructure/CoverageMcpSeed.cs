@@ -110,7 +110,7 @@ internal static class CoverageMcpSeed
         {
             Hash = ApiTokenService.Hash(uploadToken),
             Scope = CodeCoverage.LookupReferences.ApiTokenScope.Account,
-            Account = Account.DocumentId(EForgeProvider.GitHub, 8001),
+            Account = Id<Account>.FromTrusted(Account.DocumentId(EForgeProvider.GitHub, 8001)),
             Description = "ci",
             CreatedByUserId = DevUserId,
             CreatedAtUtc = DateTime.UtcNow,

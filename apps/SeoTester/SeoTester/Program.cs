@@ -195,12 +195,6 @@ builder.Services.AddScoped<SiteAlerter>();
 builder.Services.Configure<SeoLegalOptions>(builder.Configuration.GetSection(SeoLegalOptions.SectionName));
 builder.Services.AddHostedService<LegalConfigurationCheck>();
 builder.Services.AddHostedService<CatalogueSeeder>();
-// Stored documents that are no persistent objects (#756 M6): a store with a schema creates tables for the model's types
-// and for these. RavenDB and InMemory need no declaration.
-builder.Services.AddSparkStoredType<TargetCooldown>();
-builder.Services.AddSparkStoredType<CrawlFrontier>();
-builder.Services.AddSparkStoredType<LookupCache>();
-builder.Services.AddSparkStoredType<SeoTester.Reports.RunReport>();
 
 builder.Services.ConfigureApplicationCookie(options =>
 {

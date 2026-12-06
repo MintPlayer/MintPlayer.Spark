@@ -2,9 +2,7 @@ using CodeCoverage.Entities;
 using CodeCoverage.Forge;
 using MintPlayer.SourceGenerators.Attributes;
 using MintPlayer.Spark.Abstractions.Links;
-using Raven.Client.Documents;
-using Raven.Client.Documents.Linq;
-using Raven.Client.Documents.Session;
+using MintPlayer.Spark.Abstractions.Storage;
 
 namespace CodeCoverage.Services;
 
@@ -17,7 +15,7 @@ namespace CodeCoverage.Services;
 /// <summary><c>/{provider}/a/{login}</c>: the account, matched on the owner key (never the login alone).</summary>
 internal sealed partial class AccountVanityRedirect : ISparkEntityRedirect
 {
-    [Inject] private readonly IAsyncDocumentSession session;
+    [Inject] private readonly ISparkSession session;
 
     public string Pattern => "{provider}/a/{login}";
 
@@ -26,10 +24,9 @@ internal sealed partial class AccountVanityRedirect : ISparkEntityRedirect
         if (!ForgeProviders.TryParse(values["provider"], out var forge))
             return null;
         var ownerKey = new ForgeOwner(forge, values["login"]).ToString();
-        var account = await session.Query<Account, Indexes.Accounts_Overview>()
-            .Where(a => a.OwnerKey == ownerKey)
-            .FirstOrDefaultAsync(cancellationToken);
-        return account?.Id is { } id ? new SparkEntityTarget("account", id.Value) : null;
+        var account = await session.FirstOrDefaultAsync(session.Query<Indexes.VAccount, Indexes.Accounts_Overview_View>()
+            .Where(a => a.OwnerKey == ownerKey), cancellationToken);
+        return account?.Id is { } id ? new SparkEntityTarget("account", id) : null;
     }
 }
 

@@ -1,3 +1,4 @@
+using MintPlayer.Spark;
 using MintPlayer.Spark.Abstractions;
 using System.Net;
 using CodeCoverage.Entities;
@@ -112,7 +113,7 @@ public class GitHubRateLimitTests
     private static GitHubForgeClient Client(StubGitHub github) => new(
         new GitHubDiffService(github, new SingleClientHttpFactory(github.Rest), NullLogger<GitHubDiffService>.Instance),
         new GitHubContentService(github, new SingleClientHttpFactory(github.Rest), new SourceContentCache(), NullLogger<GitHubContentService>.Instance),
-        Session(), github, NullLogger<GitHubForgeClient>.Instance);
+        Session().AsSparkSession(), github, NullLogger<GitHubForgeClient>.Instance);
 
     private static StubGitHub Serving(string path, string fixture)
         => new StubGitHub().On(HttpMethod.Get, path, (_, _) => Fixture.Http($"GitHub/RateLimits/{fixture}"));
@@ -155,7 +156,7 @@ public class GitHubRateLimitTests
     public async Task A_secondary_limit_on_a_dependency_update_call_is_not_a_permission_problem()
     {
         var github = Serving("/repos/acme/widget/pulls/41", "c1-secondary-search-no-retry-after.http");
-        var updates = new GitHubForgeDependencyUpdates(github, new SingleClientHttpFactory(github.Rest), Session());
+        var updates = new GitHubForgeDependencyUpdates(github, new SingleClientHttpFactory(github.Rest), Session().AsSparkSession());
 
         var act = () => updates.GetPullRequestAsync(Target(), 41);
 
@@ -167,7 +168,7 @@ public class GitHubRateLimitTests
     public async Task A_permission_403_on_a_dependency_update_call_stays_a_refusal()
     {
         var github = Serving("/repos/acme/widget/pulls/41", "b1-collaborators-no-push.http");
-        var updates = new GitHubForgeDependencyUpdates(github, new SingleClientHttpFactory(github.Rest), Session());
+        var updates = new GitHubForgeDependencyUpdates(github, new SingleClientHttpFactory(github.Rest), Session().AsSparkSession());
 
         await ((Func<Task>)(() => updates.GetPullRequestAsync(Target(), 41))).Should().ThrowAsync<ForgeAccessDeniedException>();
     }

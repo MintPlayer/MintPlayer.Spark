@@ -56,6 +56,12 @@ Two consequences worth knowing before editing it:
   resources still say `Coverage`. Those are production data and authorization identifiers, not
   naming leftovers.
 
+**Every app is store-neutral, and a new app is too** (#756). It names its store in one line of `Program.cs`, uses no
+`Raven.*` type anywhere else but a data migration (SPARK069 is an error in an app, with no suppression left), declares its indexes as
+`SparkView`s, and its tests run on the neutral harness: its `SparkDatabase=Any` classes also run in CI's PostgreSQL job.
+HR and Fleet keep RavenDB as their store, because they carry the ETL proof of concept. How to write or port one:
+`docs/guide-relational-stores.md`, "Porting a RavenDB app".
+
 ## Running the apps: never start the Angular dev server yourself
 
 Every app (`apps/CodeCoverage`, `apps/DemoApp`, `apps/Fleet`, `apps/HR`, `apps/QnA`, `apps/SparkId`, `apps/SqlDemo`, `apps/Readings`) hosts its SPA through
@@ -134,7 +140,10 @@ pushes the tags (#544 D3), and `publish` follows it.
 so its provider-neutral classes (`SparkTestDriver`, `SparkSharedDatabase`) need `SPARK_TEST_DATABASE` to pick one.
 CI and `npm run test:affected` set `RavenDB`; set it yourself for a single-class `dotnet test`. CI's `SQL Server` and
 `PostgreSQL` jobs (#536 M9) run those classes again, selected by the trait `SparkDatabase=Any`, with
-`MintPlayer.Spark.Relational.Tests`, each on a real server the job starts. A neutral class that takes `SparkSharedDatabase`
+`MintPlayer.Spark.Relational.Tests`, each on a real server the job starts. The `PostgreSQL` job also runs the apps'
+neutral classes (CodeCoverage, SeoTester, Mercator, MintPlayer, DemoApp, QnA, SparkId; #756 M9), through `tools/test-shard.mjs`, which applies
+the filter; a test target that runs this way lists `SPARK_TEST_FILTER` and `SPARK_TEST_DATABASE` in its inputs, or the
+leg replays the RavenDB run's result from the Nx cache. A neutral class that takes `SparkSharedDatabase`
 or a `SparkSharedHost<>` without a driver base declares the trait itself; `ProviderNeutralTraitTests` fails otherwise.
 The run is at the 20-job limit with them: a new matrix entry joins an existing job.
 

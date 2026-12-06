@@ -1,3 +1,5 @@
+using MintPlayer.Spark.Abstractions.Storage;
+using MintPlayer.Spark;
 using CodeCoverage.Forge;
 using CodeCoverage.Actions;
 using CodeCoverage.Entities;
@@ -68,13 +70,23 @@ public class ApiTokenRowFilterIsTranslatableTests : CoverageRavenTest
             .Select(p =>
             {
                 if (p.ParameterType == typeof(ISparkVisibility)) return visibility;
-                if (p.ParameterType == typeof(IAsyncDocumentSession)) return session;
+                if (p.ParameterType == typeof(ISparkSession)) return session.AsSparkSession();
                 try { return Substitute.For([p.ParameterType], null); }
                 catch { return null; }
             })
             .ToArray();
 
         return (ApiTokenActions)ctor.Invoke(args);
+    }
+
+    /// <summary>
+    /// The tokens <paramref name="filter"/> matches, read through the Spark session as Spark reads them (#756): its RavenDB
+    /// provider rewrites a <c>Contains</c> over a list into <c>In()</c>, which RavenDB's own LINQ cannot translate.
+    /// </summary>
+    private static Task<List<ApiToken>> QueryAsync(IAsyncDocumentSession session, Expression<Func<ApiToken, bool>> filter)
+    {
+        var spark = session.AsSparkSession();
+        return spark.ToListAsync(spark.Query<ApiToken>().Where(filter));
     }
 
     private static async Task<Expression<Func<ApiToken, bool>>> RowFilterAsync(
@@ -96,7 +108,7 @@ public class ApiTokenRowFilterIsTranslatableTests : CoverageRavenTest
             await session.StoreAsync(new ApiToken
             {
                 Scope = "Account",
-                Account = account,
+                Account = Id<Account>.FromTrusted(account),
                 Description = description,
                 CreatedAtUtc = DateTime.UtcNow,
             }, ApiToken.NewDocumentId());
@@ -115,9 +127,7 @@ public class ApiTokenRowFilterIsTranslatableTests : CoverageRavenTest
         WaitForIndexing(store);
 
         using var session = store.OpenAsyncSession();
-        var rows = await session.Query<ApiToken>()
-            .Where(await RowFilterAsync(session, ["alice"]))
-            .ToListAsync();
+        var rows = await QueryAsync(session, await RowFilterAsync(session, ["alice"]));
 
         rows.Select(t => t.Description).Should().Equal("a");
     }
@@ -143,10 +153,11 @@ public class ApiTokenRowFilterIsTranslatableTests : CoverageRavenTest
         };
         var actions = Actions(session, ["alice", "bob"]);
 
-        var rows = await actions.Account_UploadTokens(args)
-            .Where((await actions.GetRowFilterAsync("Query"))!) // the row filter Spark composes on top
-            .OrderByDescending(t => t.CreatedAtUtc)            // the query's declared sort
-            .ToListAsync();
+        // The custom query yields the view's rows since #756 M8i: Spark rebinds the filter onto them (RowSecurity).
+        var spark = session.AsSparkSession();
+        var rows = await spark.ToListAsync(actions.Account_UploadTokens(args)
+            .Where((await actions.GetRowFilterAsync("Query"))!.ForRows<CodeCoverage.Indexes.VApiToken>()) // the row filter Spark composes on top
+            .OrderByDescending(t => t.CreatedAtUtc));                                  // the query's declared sort
 
         rows.Select(t => t.Description).Should().BeEquivalentTo(["a1", "a2"]);
     }
@@ -163,7 +174,7 @@ public class ApiTokenRowFilterIsTranslatableTests : CoverageRavenTest
         WaitForIndexing(store);
 
         using var session = store.OpenAsyncSession();
-        var rows = await session.Query<ApiToken>().Where(await RowFilterAsync(session, [])).ToListAsync();
+        var rows = await QueryAsync(session, await RowFilterAsync(session, []));
 
         rows.Should().BeEmpty();
     }
@@ -179,7 +190,7 @@ public class ApiTokenRowFilterIsTranslatableTests : CoverageRavenTest
         WaitForIndexing(store);
 
         using var session = store.OpenAsyncSession();
-        var rows = await session.Query<ApiToken>().Where(await RowFilterAsync(session, ["alice"])).ToListAsync();
+        var rows = await QueryAsync(session, await RowFilterAsync(session, ["alice"]));
 
         rows.Should().BeEmpty();
     }
@@ -196,7 +207,7 @@ public class ApiTokenRowFilterIsTranslatableTests : CoverageRavenTest
         WaitForIndexing(store);
 
         using var session = store.OpenAsyncSession();
-        var rows = await session.Query<ApiToken>().Where(await RowFilterAsync(session, ["alice"])).ToListAsync();
+        var rows = await QueryAsync(session, await RowFilterAsync(session, ["alice"]));
 
         rows.Select(t => t.Description).Should().Equal("github");
     }
@@ -217,9 +228,7 @@ public class ApiTokenRowFilterIsTranslatableTests : CoverageRavenTest
         WaitForIndexing(store);
 
         using var session = store.OpenAsyncSession();
-        var rows = await session.Query<ApiToken>()
-            .Where(await RowFilterAsync(session, ["bob"], action))
-            .ToListAsync();
+        var rows = await QueryAsync(session, await RowFilterAsync(session, ["bob"], action));
 
         rows.Select(t => t.Description).Should().Equal("b");
     }

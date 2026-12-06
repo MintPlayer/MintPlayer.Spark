@@ -70,6 +70,20 @@ public sealed class VwPeopleWithCompany : SparkView<VVwPerson>
         });
 }
 
+/// <summary>A row with a member its view leaves out (#756 M8j): the generated twin of an entity with a child table.</summary>
+public class VVwPersonBrief
+{
+    public string? Id { get; set; }
+    public string FirstName { get; set; } = string.Empty;
+    public List<string> Nicknames { get; set; } = [];
+}
+
+public sealed class VwPeopleBrief : SparkView<VVwPersonBrief>
+{
+    public override Expression<Func<ISparkViewSource, IQueryable<VVwPersonBrief>>> Map => s =>
+        s.Set<VwPerson>().Select(p => new VVwPersonBrief { Id = s.IdOf(p), FirstName = p.FirstName });
+}
+
 /// <summary>The same view with another definition: the migration drops and recreates it.</summary>
 public sealed class VwPeopleWithCompanyV2 : SparkView<VVwPerson>
 {
@@ -236,6 +250,46 @@ public abstract class RelationalViewTests : IAsyncLifetime
         rows[1].Id.Should().Be(bob.Id.Value);
         rows[1].CompanyName.Should().BeNull();
         rows[1].SkillCount.Should().Be(0);
+    }
+
+    /// <summary>
+    /// #756 M8i: a view with a row per entity also answers a query for its entities: the table, tracked, so an edit
+    /// saves. On RavenDB the same query reads the view's index, which is why an app asks the view rather than the
+    /// collection.
+    /// </summary>
+    [SkippableFact]
+    public async Task A_row_per_entity_view_answers_a_query_for_its_entities()
+    {
+        var (ann, _) = await SeedAsync(Store);
+
+        using (var session = Store.OpenSession())
+        {
+            var people = await session.ToListAsync(session.Query<VwPerson, VwPeopleWithCompany>().Where(p => p.LastName == "Lee"));
+
+            people.Should().ContainSingle().Which.Id.Should().Be(ann.Id);
+            people[0].FirstName = "Anne";
+            await session.SaveChangesAsync();
+        }
+
+        using var read = Store.OpenSession();
+        (await read.LoadAsync<VwPerson>(ann.Id.Value))!.FirstName.Should().Be("Anne");
+    }
+
+    /// <summary>
+    /// #756 M8j: a row member the view leaves out is no column of the SQL view, and reads as the row type's default, as on
+    /// the in-memory store. CodeCoverage's generated twins leave out their child tables.
+    /// </summary>
+    [SkippableFact]
+    public async Task A_row_member_the_view_leaves_out_reads_as_its_default()
+    {
+        await using var brief = await RelationalTestDatabase.CreateAsync(RequireServer, Types, views: [new VwPeopleBrief()], database: "spark_vw_" + Guid.NewGuid().ToString("N")[..12]);
+        var (ann, _) = await SeedAsync(brief.Store);
+
+        using var session = brief.Store.OpenSession();
+        var rows = await session.ToListAsync(session.Query<VVwPersonBrief, VwPeopleBrief>().Where(r => r.FirstName == "Ann"));
+
+        rows.Should().ContainSingle().Which.Id.Should().Be(ann.Id.Value);
+        rows[0].Nicknames.Should().BeEmpty();
     }
 
     [SkippableFact]

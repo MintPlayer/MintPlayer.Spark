@@ -163,7 +163,7 @@ public class CommandLifecycleTests : CoverageRavenTest
     [Fact]
     public void Without_a_command_a_log_of_its_own_is_opened_with_the_retention()
     {
-        var lifecycle = CommandTestKit.Lifecycle(null!, reactions, logs: logs, retentionDays: 30);
+        var lifecycle = CommandTestKit.Lifecycle((MintPlayer.Spark.Abstractions.Storage.ISparkStore)null!, reactions, logs: logs, retentionDays: 30);
 
         using var log = lifecycle.OpenLog(null, "backports/github/6600/7/1", "Repositories/github/6600");
 

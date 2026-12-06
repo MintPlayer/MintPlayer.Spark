@@ -1,3 +1,4 @@
+using MintPlayer.Spark;
 using MintPlayer.Spark.Abstractions;
 using CodeCoverage.Forge;
 using CodeCoverage.Entities;
@@ -80,7 +81,7 @@ public class PullRequestCommentPublisherTests : CoverageRavenTest
     };
 
     private static PullRequestCommentPublisher Create(IAsyncDocumentSession session, FakeGateway gateway)
-        => new(session, gateway, NullLogger<PullRequestCommentPublisher>.Instance);
+        => new(session.AsSparkSession(), gateway, NullLogger<PullRequestCommentPublisher>.Instance);
 
     private static string Body(string text) => $"{PullRequestCommentRenderer.Marker}\n{text}";
 

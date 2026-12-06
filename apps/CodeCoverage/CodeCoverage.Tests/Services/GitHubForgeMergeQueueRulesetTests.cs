@@ -1,3 +1,4 @@
+using MintPlayer.Spark;
 using MintPlayer.Spark.Abstractions;
 using System.Net;
 using System.Text.Json.Nodes;
@@ -38,7 +39,7 @@ public class GitHubForgeMergeQueueRulesetTests
         var session = Substitute.For<IAsyncDocumentSession>();
         session.LoadAsync<Account>(AccountId, Arg.Any<CancellationToken>())
             .Returns(new Account { GitHubId = 77, Login = "acme", InstallationId = InstallationId });
-        return new GitHubForgeMergeQueue(github, new SingleClientHttpFactory(github.Rest), session, NullLogger<GitHubForgeMergeQueue>.Instance);
+        return new GitHubForgeMergeQueue(github, new SingleClientHttpFactory(github.Rest), session.AsSparkSession(), NullLogger<GitHubForgeMergeQueue>.Instance);
     }
 
     private static StubGitHub WithApp(StubGitHub? github = null) => (github ?? new StubGitHub())

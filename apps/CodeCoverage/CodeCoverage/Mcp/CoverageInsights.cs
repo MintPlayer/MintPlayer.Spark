@@ -3,9 +3,7 @@ using CodeCoverage.Forge;
 using CodeCoverage.Services;
 using MintPlayer.SourceGenerators.Attributes;
 using MintPlayer.Spark;
-using Raven.Client.Documents;
-using Raven.Client.Documents.Linq;
-using Raven.Client.Documents.Session;
+using MintPlayer.Spark.Abstractions.Storage;
 
 namespace CodeCoverage.Mcp;
 
@@ -118,7 +116,7 @@ public partial class CoverageInsights : ICoverageInsights
     public const int MaxFilesPerDrop = 5;
     private const int MaxMessageLength = 120;
 
-    [Inject] private readonly IAsyncDocumentSession session;
+    [Inject] private readonly ISparkSession session;
     [Inject] private readonly IRepositoryScope scope;
     [Inject] private readonly IForgeIntegrationResolver forges;
 
@@ -147,10 +145,12 @@ public partial class CoverageInsights : ICoverageInsights
         if (!string.IsNullOrEmpty(effectiveBranch))
             covered = covered.Where(c => c.Branch == effectiveBranch);
 
-        return await covered.Where(c => c.CompleteCoverage)
-                   .OrderByDescending(c => c.Date).OfType<Commit>().FirstOrDefaultAsync(cancellationToken)
-               ?? await covered
-                   .OrderByDescending(c => c.Date).OfType<Commit>().FirstOrDefaultAsync(cancellationToken);
+        var newest = await session.FirstOrDefaultAsync(covered.Where(c => c.CompleteCoverage)
+                   .OrderByDescending(c => c.Date), cancellationToken)
+               ?? await session.FirstOrDefaultAsync(covered
+                   .OrderByDescending(c => c.Date), cancellationToken);
+        // A view yields rows: the commit is its document (#756 M8i).
+        return newest?.Id is { } id ? await session.LoadAsync<Commit>(id, cancellationToken) : null;
     }
 
     public async Task<CoverageOverview> SummarizeAsync(Repository repository, string? branch, CancellationToken cancellationToken = default)
@@ -162,11 +162,10 @@ public partial class CoverageInsights : ICoverageInsights
         if (!string.IsNullOrEmpty(effectiveBranch))
             query = query.Where(c => c.Branch == effectiveBranch);
 
-        var recent = await query
+        var recentRows = await session.ToListAsync(query
             .OrderByDescending(c => c.Date)
-            .Take(TrendLength)
-            .OfType<Commit>()
-            .ToListAsync(cancellationToken);
+            .Take(TrendLength), cancellationToken);
+        var recent = await session.LoadDocumentsAsync<Commit>(recentRows.Select(r => r.Id), cancellationToken);
 
         var trend = recent
             .Where(c => c.Coverage is { LinesCoverable: > 0 })
@@ -208,8 +207,8 @@ public partial class CoverageInsights : ICoverageInsights
         var page = ranked.Skip(skip).Take(take).ToList();
 
         // The ranges need each file's line data: loaded for this page only, in one round trip.
-        Dictionary<string, FileCoverage> documents = page.Count == 0
-            ? []
+        IReadOnlyDictionary<string, FileCoverage?> documents = page.Count == 0
+            ? new Dictionary<string, FileCoverage?>()
             : await session.LoadAsync<FileCoverage>(page.Select(f => FileCoverage.DocumentId(source, f.Path)), cancellationToken);
 
         return new HotspotPage(ranked.Count, [.. page.Select(f => new Hotspot(
@@ -250,11 +249,10 @@ public partial class CoverageInsights : ICoverageInsights
         // Fork contributions included, unlike every repository-level listing: a pull request from a fork has only those
         // commits, and its pull request is exactly the context in which they mean something. Still this repository's
         // own id, so nothing of another repository is reachable.
-        var head = await session.Query<Indexes.VCommit, Indexes.Commits_ByRepository>()
+        var headRow = await session.FirstOrDefaultAsync(session.Query<Indexes.VCommit, Indexes.Commits_ByRepository>()
             .Where(c => c.Repository == repository.Id.Value && c.PullRequestNumber == pullRequest && c.HasCoverage)
-            .OrderByDescending(c => c.Date)
-            .OfType<Commit>()
-            .FirstOrDefaultAsync(cancellationToken);
+            .OrderByDescending(c => c.Date), cancellationToken);
+        var head = headRow?.Id is { } headId ? await session.LoadAsync<Commit>(headId, cancellationToken) : null;
         if (head?.LatestBuildId is null)
             return null;
 
@@ -273,8 +271,8 @@ public partial class CoverageInsights : ICoverageInsights
             .Where(f => f.Status != "removed" && f.AddedLines.Length > 0)
             .GroupBy(f => FileCoverage.DocumentId(build.Id.Value, f.Path))
             .ToDictionary(g => g.Key, g => g.First());
-        Dictionary<string, FileCoverage> measured = candidates.Count == 0
-            ? []
+        IReadOnlyDictionary<string, FileCoverage?> measured = candidates.Count == 0
+            ? new Dictionary<string, FileCoverage?>()
             : await session.LoadAsync<FileCoverage>(candidates.Keys, cancellationToken);
 
         var files = new List<PatchFile>();
@@ -308,11 +306,10 @@ public partial class CoverageInsights : ICoverageInsights
 
         // The date bound is applied here rather than in the query: the index orders by Date already, and a range filter
         // on a DateTimeOffset field is not something this index was built for.
-        var candidates = await query
+        var candidatesRows = await session.ToListAsync(query
             .OrderByDescending(c => c.Date)
-            .Take(200)
-            .OfType<Commit>()
-            .ToListAsync(cancellationToken);
+            .Take(200), cancellationToken);
+        var candidates = await session.LoadDocumentsAsync<Commit>(candidatesRows.Select(r => r.Id), cancellationToken);
 
         var drops = candidates
             .Where(c => since is null || (c.Date is { } date && date >= since))

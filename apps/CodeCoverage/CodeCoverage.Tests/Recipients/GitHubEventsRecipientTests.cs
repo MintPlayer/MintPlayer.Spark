@@ -95,7 +95,7 @@ public class GitHubEventsRecipientTests : CoverageRavenTest
         installer = new RecordingInstallationService();
         var services = new ServiceCollection();
         services.AddLogging(logging => logging.SetMinimumLevel(LogLevel.None));
-        services.AddSingleton(session);
+        services.AddCoverageSession(session);
         services.AddSingleton<MintPlayer.Spark.Messaging.Abstractions.IMessageBus>(bus);
         // Required since branch deletion landed: the recipient [Inject]s it, so without a
         // registration every test in this class fails at construction — which is how the feature
@@ -124,7 +124,7 @@ public class GitHubEventsRecipientTests : CoverageRavenTest
         forge ??= new CodeCoverage.Tests.Services.ScriptedDiffService();
         var services = new ServiceCollection();
         services.AddLogging(logging => logging.SetMinimumLevel(LogLevel.None));
-        services.AddSingleton(session);
+        services.AddCoverageSession(session);
         services.AddSingleton<MintPlayer.Spark.Messaging.Abstractions.IMessageBus>(bus);
         // Branch deletion is forge work now, so the neutral recipient resolves an integration for
         // it. The scripted forge is its own resolver, and records what it was asked to delete.

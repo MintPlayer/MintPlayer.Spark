@@ -88,13 +88,14 @@ public sealed partial class RelationalSparkSession : ISparkSession
     /// <summary>An SQL view is computed when read: nothing to wait for.</summary>
     public IQueryable<T> Query<T, TIndex>(TimeSpan waitForIndexes) where T : class where TIndex : class, new() => Query<T, TIndex>();
 
-    /// <summary>A view (D32) is its row type's set, mapped to the SQL view; rows are read-only, so untracked.</summary>
+    /// <summary>
+    /// A view (D32) is its row type's set, mapped to the SQL view; rows are read-only, so untracked. A view with a row per
+    /// entity answers for its entities too (#756 M8i): the table, tracked, as <see cref="Query{T}()"/>.
+    /// </summary>
     public IQueryable<T> Query<T, TIndex>() where T : class where TIndex : class, new()
     {
         var view = ViewOf(typeof(TIndex));
-        if (view.RowType != typeof(T))
-            throw new InvalidOperationException($"View {view.Name} yields {view.RowType.Name}, not {typeof(T).Name}.");
-        return db.Set<T>().AsNoTracking();
+        return Abstractions.Views.SparkViewEntries.QueriesEntities(view, typeof(T)) ? Query<T>() : db.Set<T>().AsNoTracking();
     }
 
     /// <summary>The mapped view declared by <paramref name="viewType"/>, or why there is none.</summary>
@@ -1271,8 +1272,19 @@ public sealed partial class RelationalSparkSession : ISparkSession
                 .OrderBy(l => l.Position).ThenBy(l => l.Target, StringComparer.Ordinal)
                 .ToLookup(l => l.Owner, l => l.Target, StringComparer.OrdinalIgnoreCase);
             foreach (var o in owners)
-                AccessorCache.GetSetter(join.Property)(o, SparkIdValues.ToCollection(join.Property.PropertyType, byOwner[GetId(o)!]));
+                AccessorCache.GetSetter(join.Property)(o, ReferenceList(join, byOwner[GetId(o)!]));
         }
+    }
+
+    /// <summary>
+    /// A reference list's value, in the property's shape: a list of <see cref="Id{T}"/>, or the strings themselves for a
+    /// <c>[Reference]</c> list of strings (<see cref="SparkRelationalModel.ReferenceListElement"/>).
+    /// </summary>
+    private static object ReferenceList(SparkJoinTable join, IEnumerable<string> texts)
+    {
+        if (join.ElementType != typeof(string))
+            return SparkIdValues.ToCollection(join.Property.PropertyType, texts);
+        return join.Property.PropertyType.IsArray ? texts.ToArray() : texts.ToList();
     }
 
     /// <summary><c>x =&gt; keys.Contains(x.Id)</c>, the list a captured field so EF sends it as a parameter.</summary>

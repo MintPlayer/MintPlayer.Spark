@@ -123,8 +123,9 @@ internal sealed class InMemorySparkSession : ISparkSession
             throw new NotSupportedException(
                 $"The in-memory store has no indexes ({typeof(TIndex).Name}). Query the collection with Query<{typeof(T).Name}>() instead.");
         var view = (Abstractions.Views.ISparkView)new TIndex();
-        if (view.RowType != typeof(T))
-            throw new InvalidOperationException($"View {view.Name} yields {view.RowType.Name}, not {typeof(T).Name}.");
+        // A view with a row per entity answers for its entities too (#756 M8i): here, the collection.
+        if (Abstractions.Views.SparkViewEntries.QueriesEntities(view, typeof(T)))
+            return Query<T>();
         return (IQueryable<T>)InMemoryViewRenderer.Render(view, this);
     }
 

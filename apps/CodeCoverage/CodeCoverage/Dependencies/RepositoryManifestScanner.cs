@@ -1,7 +1,7 @@
 using CodeCoverage.Entities;
 using CodeCoverage.Forge;
 using MintPlayer.SourceGenerators.Attributes;
-using Raven.Client.Documents.Session;
+using MintPlayer.Spark.Abstractions.Storage;
 
 namespace CodeCoverage.Dependencies;
 
@@ -52,7 +52,7 @@ public enum EManifestScanOutcome
 [Register(typeof(IRepositoryManifestScanner), ServiceLifetime.Scoped)]
 public partial class RepositoryManifestScanner : IRepositoryManifestScanner
 {
-    [Inject] private readonly IAsyncDocumentSession session;
+    [Inject] private readonly ISparkSession session;
     [Inject] private readonly IForgeIntegrationResolver forges;
     [Inject] private readonly ILogger<RepositoryManifestScanner> logger;
 

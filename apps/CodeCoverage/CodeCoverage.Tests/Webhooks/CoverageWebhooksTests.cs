@@ -1,3 +1,4 @@
+using MintPlayer.Spark;
 using System.Security.Claims;
 using CodeCoverage.Entities;
 using CodeCoverage.Forge;
@@ -74,7 +75,7 @@ public class CoverageWebhooksTests : CoverageRavenTest
         var forge = Substitute.For<IForgeIntegration>();
         forge.Provider.Returns(EForgeProvider.GitHub);
         using var session = store.OpenAsyncSession();
-        await new FinalizeBuildRecipient(session, new SingleForgeResolver(forge), NullLogger<FinalizeBuildRecipient>.Instance, new RecordingMessageBus(), queue)
+        await new FinalizeBuildRecipient(session.AsSparkSession(), new SingleForgeResolver(forge), NullLogger<FinalizeBuildRecipient>.Instance, new RecordingMessageBus(), queue)
             .HandleAsync(new FinalizeBuildMessage { BuildId = BuildId });
     }
 
@@ -110,7 +111,7 @@ public class CoverageWebhooksTests : CoverageRavenTest
         var services = new ServiceCollection();
         if (publisher is not null)
             services.AddSingleton(publisher);
-        return new CoverageBuildCompletedRecipient(session, services.BuildServiceProvider());
+        return new CoverageBuildCompletedRecipient(session.AsSparkSession(), services.BuildServiceProvider());
     }
 
     [Fact]

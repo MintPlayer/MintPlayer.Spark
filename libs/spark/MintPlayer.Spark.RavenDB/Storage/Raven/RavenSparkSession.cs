@@ -65,9 +65,12 @@ internal sealed class RavenSparkSession : ISparkSession
     /// <c>[GenerateIndex]</c> emits a native index and its view twin (<c>X_View</c>, named <c>X</c>) in one assembly. The
     /// catalog lets the native index shadow the twin, so the twin is never deployed, and RavenDB knows the native index as
     /// <c>X/Y</c> only: a query by the name <c>X_Y</c> fails with <c>IndexDoesNotExistException</c> (#756, measured on
-    /// RavenDB 7.2.6). A twin therefore opens the native index exactly as <c>Query&lt;T, X&gt;()</c> does, and its rows
-    /// are read as before, without <see cref="ViewRows{T}"/>. The native index is looked for in the view's own assembly,
-    /// where the generator puts it, because an ad hoc session (<c>AsSparkSession</c>) has no catalog to ask.
+    /// RavenDB 7.2.6). A twin therefore opens the native index exactly as <c>Query&lt;T, X&gt;()</c> does. Its rows are
+    /// projected like a deployed view's (<see cref="ViewRows{T}"/>), for the row type only: without that RavenDB answered
+    /// with the source documents as rows, a column the index computes came back empty, and the session tracked each
+    /// document as a row, so a later load of the same id failed its cast to the entity (#756 M8i). The native index is
+    /// looked for in the view's own assembly, where the generator puts it, because an ad hoc session (<c>AsSparkSession</c>)
+    /// has no catalog to ask.
     /// </remarks>
     private static class ViewQuery<T, TView> where T : class
     {
@@ -78,15 +81,21 @@ internal sealed class RavenSparkSession : ISparkSession
         private static Func<IAsyncDocumentSession, IQueryable<T>> Bind()
         {
             var view = Abstractions.Views.SparkViewEntries.Instantiate(typeof(TView));
-            if (view.RowType != typeof(T))
-                throw new InvalidOperationException($"View {view.Name} yields {view.RowType.Name}, not {typeof(T).Name}.");
+            // A view with a row per entity answers for its entities too (#756 M8i): from the same index, unprojected, so
+            // RavenDB returns the documents, tracked, and makes no auto-index.
+            var entities = Abstractions.Views.SparkViewEntries.QueriesEntities(view, typeof(T));
 
             if (ShadowingIndex(typeof(TView), view.Name) is { } native)
+            {
+                if (!entities)
+                    ViewRowTypes.TryAdd(((global::Raven.Client.Documents.Indexes.AbstractCommonApiForIndexes)Activator.CreateInstance(native)!).IndexName, typeof(T));
                 return typeof(IndexQuery<,>).MakeGenericType(typeof(T), native)
                     .GetMethod(nameof(IndexQuery<object, object>.Open))!
                     .CreateDelegate<Func<IAsyncDocumentSession, IQueryable<T>>>();
+            }
 
-            ViewIndexNames.TryAdd(view.Name, 0);
+            if (!entities)
+                ViewRowTypes.TryAdd(view.Name, typeof(T));
             var name = view.Name;
             return session => session.Query<T>(name);
         }
@@ -385,8 +394,9 @@ internal sealed class RavenSparkSession : ISparkSession
 
     public async Task<long> DeleteWhereAsync<T>(System.Linq.Expressions.Expression<Func<T, bool>> predicate, CancellationToken cancellationToken = default) where T : class
     {
-        var operation = await Operations.SendAsync(new DeleteByQueryOperation(IndexQueryFor(predicate), BulkOptions), token: cancellationToken);
-        return (await operation.WaitForCompletionAsync<BulkOperationResult>(BulkTimeout)).Total;
+        // RavenBulkOperation, not WaitForCompletionAsync: a torn state read answers a completed operation with no result.
+        var result = await RavenBulkOperation.RunAsync(Store, DatabaseName, new DeleteByQueryOperation(IndexQueryFor(predicate), BulkOptions), BulkTimeout, cancellationToken);
+        return result.Total;
     }
 
     /// <remarks>
@@ -412,8 +422,8 @@ internal sealed class RavenSparkSession : ISparkSession
         query.Query += $" update {{ {assignments}}}";
         query.QueryParameters = parameters;
 
-        var operation = await Operations.SendAsync(new PatchByQueryOperation(query, BulkOptions), token: cancellationToken);
-        return (await operation.WaitForCompletionAsync<BulkOperationResult>(BulkTimeout)).Total;
+        var result = await RavenBulkOperation.RunAsync(Store, DatabaseName, new PatchByQueryOperation(query, BulkOptions), BulkTimeout, cancellationToken);
+        return result.Total;
     }
 
     private static QueryOperationOptions BulkOptions => new() { AllowStale = false, StaleTimeout = BulkTimeout, RetrieveDetails = false };
@@ -430,7 +440,9 @@ internal sealed class RavenSparkSession : ISparkSession
     private readonly List<(string Key, string Owner, bool Claim)> reservations = [];
 
     private global::Raven.Client.Documents.Operations.OperationExecutor Operations
-        => Store.Operations.ForDatabase(((InMemoryDocumentSessionOperations)Session).DatabaseName);
+        => Store.Operations.ForDatabase(DatabaseName);
+
+    private string DatabaseName => ((InMemoryDocumentSessionOperations)Session).DatabaseName;
 
     public void Reserve(string key, string ownerId)
     {
@@ -539,9 +551,14 @@ internal sealed class RavenSparkSession : ISparkSession
     public async IAsyncEnumerable<SparkStreamResult<T>> StreamAsync<T>(IQueryable<T> query,
         [System.Runtime.CompilerServices.EnumeratorCancellation] CancellationToken cancellationToken = default)
     {
-        await using var stream = await Session.Advanced.StreamAsync(RavenIdQueryRewriter.Rewrite(ViewRows(query)), cancellationToken);
+        var rows = ViewRows(query);
+        var projected = !ReferenceEquals(rows, query);
+        await using var stream = await Session.Advanced.StreamAsync(RavenIdQueryRewriter.Rewrite(rows), cancellationToken);
         while (await stream.MoveNextAsync())
-            yield return new SparkStreamResult<T>(stream.Current.Id, stream.Current.Document, stream.Current.ChangeVector);
+        {
+            var document = projected ? RowIdentity<T>.Lower(stream.Current.Document) : stream.Current.Document;
+            yield return new SparkStreamResult<T>(stream.Current.Id, document, stream.Current.ChangeVector);
+        }
     }
 
     /// <remarks>
@@ -704,12 +721,44 @@ internal sealed class RavenSparkSession : ISparkSession
     /// RavenDB query goes over the wire.
     /// </remarks>
     public async Task<List<T>> ToListAsync<T>(IQueryable<T> query, CancellationToken cancellationToken = default)
-        => query is IRavenQueryable<T> && RavenIdQueryRewriter.Rewrite(ViewRows(query)) is IRavenQueryable<T> raven
-            ? await raven.ToListAsync(cancellationToken)
-            : [.. query];
+    {
+        if (query is not IRavenQueryable<T>)
+            return [.. query];
+        var rows = ViewRows(query);
+        if (RavenIdQueryRewriter.Rewrite(rows) is not IRavenQueryable<T> raven)
+            return [.. query];
+        var list = await raven.ToListAsync(cancellationToken);
+        if (!ReferenceEquals(rows, query))
+            list.ForEach(row => RowIdentity<T>.Lower(row));
+        return list;
+    }
 
-    /// <summary>Index names of the <see cref="Abstractions.Views.SparkView{TRow}"/>s this process has queried.</summary>
-    private static readonly ConcurrentDictionary<string, byte> ViewIndexNames = new(StringComparer.OrdinalIgnoreCase);
+    /// <summary>
+    /// A projected row's id, lower case as a loaded entity's is (#536 D7, <c>Id&lt;T&gt;.FromTrusted</c>). RavenDB keeps a
+    /// key in the case it was stored under (CodeCoverage's <c>Accounts/github/1</c>), and a projection reads it as stored, so
+    /// a row's string <c>Id</c> differed from the entity's and from every other store's (#756 M8i).
+    /// </summary>
+    private static class RowIdentity<T>
+    {
+        private static readonly PropertyInfo? Id = typeof(T).GetProperty("Id", BindingFlags.Public | BindingFlags.Instance) is
+            { CanRead: true, CanWrite: true } property && property.PropertyType == typeof(string)
+                ? property
+                : null;
+
+        public static T Lower(T row)
+        {
+            if (Id is not null && row is not null && Id.GetValue(row) is string id)
+                Id.SetValue(row, id.ToLowerInvariant());
+            return row;
+        }
+    }
+
+    /// <summary>
+    /// The indexes of the <see cref="Abstractions.Views.SparkView{TRow}"/>s this process has queried for their rows (for a
+    /// twin, the native index that shadows it), with the row type. Only a query for that row type is projected: a query for
+    /// the entities, through the view or the native index, reads tracked documents.
+    /// </summary>
+    private static readonly ConcurrentDictionary<string, Type> ViewRowTypes = new(StringComparer.OrdinalIgnoreCase);
 
     /// <summary>
     /// The rows of a view, read as the view computed them: <c>ProjectInto&lt;T&gt;()</c> when the caller made no projection
@@ -721,7 +770,7 @@ internal sealed class RavenSparkSession : ISparkSession
     /// </summary>
     private static IQueryable<T> ViewRows<T>(IQueryable<T> query)
     {
-        if (query is not IRavenQueryInspector { IndexName: { } index } || !ViewIndexNames.ContainsKey(index))
+        if (query is not IRavenQueryInspector { IndexName: { } index } || !ViewRowTypes.TryGetValue(index, out var row) || row != typeof(T))
             return query;
         for (var expression = query.Expression; expression is System.Linq.Expressions.MethodCallExpression call; expression = call.Arguments[0])
         {

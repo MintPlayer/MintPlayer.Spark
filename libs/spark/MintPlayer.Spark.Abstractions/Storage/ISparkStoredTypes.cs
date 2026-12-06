@@ -9,7 +9,8 @@ namespace MintPlayer.Spark.Abstractions.Storage;
 /// <remarks>
 /// Core's implementation lists the Spark model's entity types that resolve to a class with an <c>Id</c>, plus every type
 /// added through <see cref="SparkStoredTypeServiceCollectionExtensions.AddSparkStoredType{T}"/>: a feature library adds
-/// the documents it keeps for itself (outboxes, settings, keys), which are not in the app's model.
+/// the documents it keeps for itself (outboxes, settings, keys), which are not in the app's model. An app lists its own
+/// such documents as context roots marked <c>[IgnoreProperty]</c>, which <c>UseContext</c> adds here (#756 M8j).
 /// </remarks>
 public interface ISparkStoredTypes
 {

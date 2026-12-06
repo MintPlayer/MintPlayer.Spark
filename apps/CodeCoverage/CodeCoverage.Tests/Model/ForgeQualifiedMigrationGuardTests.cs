@@ -30,7 +30,7 @@ public class ForgeQualifiedMigrationGuardTests : CoverageRavenTest
     private static string QualifiedBuildId => $"Commits/github/{RepositoryId}/{Sha}/builds/1-1";
 
     private static Task RunAsync(IDocumentStore store)
-        => new M_202609210900_ForgeQualifiedDocumentIds(store, NullLogger<M_202609210900_ForgeQualifiedDocumentIds>.Instance)
+        => new M_202609210900_ForgeQualifiedDocumentIds(NullLogger<M_202609210900_ForgeQualifiedDocumentIds>.Instance, store)
             .UpAsync(CancellationToken.None);
 
     private static async Task<string?> AttachmentTextAsync(IDocumentStore store, string documentId)

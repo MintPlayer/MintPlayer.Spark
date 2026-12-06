@@ -3,10 +3,9 @@ using CodeCoverage.Forge;
 using CodeCoverage.Services;
 using MintPlayer.SourceGenerators.Attributes;
 using MintPlayer.Spark;
+using CodeCoverage.Indexes;
+using MintPlayer.Spark.Abstractions.Storage;
 using MintPlayer.Spark.Cron;
-using Raven.Client.Documents;
-using Raven.Client.Documents.Linq;
-using Raven.Client.Documents.Session;
 
 namespace CodeCoverage.Ingestion;
 
@@ -23,7 +22,7 @@ namespace CodeCoverage.Ingestion;
 /// </summary>
 public partial class ReconcileForgeStateCronJob : ISparkCronJob
 {
-    [Inject] private readonly IAsyncDocumentSession session;
+    [Inject] private readonly ISparkSession session;
     [Inject] private readonly IForgeIntegrationResolver forges;
     [Inject] private readonly Dependencies.IManifestScanScheduler manifestScans;
     [Inject] private readonly ILogger<ReconcileForgeStateCronJob> logger;
@@ -46,10 +45,9 @@ public partial class ReconcileForgeStateCronJob : ISparkCronJob
         //
         // `!= Disconnected` rather than `== Connected`: an absent field does not satisfy an equality
         // in RavenDB, so equality would skip every account written before the field existed.
-        var accounts = await session.Query<Account, Indexes.Accounts_Overview>()
+        var accounts = await session.ToListAsync(session.Query<VAccount, Accounts_Overview_View>()
             .Where(a => a.Connection != RepositoryConnection.Disconnected)
-            .Take(1024)
-            .ToListAsync(cancellationToken);
+            .Take(1024), cancellationToken);
 
         if (accounts.Count == 0)
             return;
@@ -67,14 +65,20 @@ public partial class ReconcileForgeStateCronJob : ISparkCronJob
             // request; after a failed account has cleared the session (below), it is fetched again,
             // because an entity from before the clear is no longer tracked and its changes would
             // never be saved.
-            var account = await session.LoadAsync<Account>(listed.Id.Value, cancellationToken);
+            if (listed.Id is not { } listedId) continue;
+            var account = await session.LoadAsync<Account>(listedId, cancellationToken);
             if (account is null) continue;
 
             // One account failing must not cost every account behind it in the list its sweep.
             try
             {
+                var connected = await ConnectedRepositoriesAsync(account, cancellationToken);
                 await forges.For(account.Provider).ReconcileAsync(account, cancellationToken);
-                var lost = await NewlyDisconnectedAsync(cancellationToken);
+                var lost = connected
+                    .Where(r => r.Connection == RepositoryConnection.Disconnected)
+                    .Select(r => r.Id.Value)
+                    .OfType<string>()
+                    .ToList();
 
                 // Each account is its own unit of work. A single save after the loop persisted
                 // whatever a failing reconcile had written into the session before it threw — a
@@ -100,7 +104,7 @@ public partial class ReconcileForgeStateCronJob : ISparkCronJob
             {
                 // Everything pending belongs to this account alone, since every earlier one was
                 // saved; clearing discards exactly its partial changes.
-                session.Advanced.Clear();
+                session.Clear();
                 logger.LogWarning(ex, "Reconciling {Login} failed; the other accounts continue", account.Login);
             }
         }
@@ -109,28 +113,22 @@ public partial class ReconcileForgeStateCronJob : ISparkCronJob
     }
 
     /// <summary>
-    /// The repositories the reconcile just disconnected, read from the session's pending changes.
+    /// The account's connected repositories, tracked by the session before the reconcile runs.
     /// </summary>
     /// <remarks>
-    /// Read from the unit of work rather than reported by the reconciler, so this stays forge-neutral:
-    /// whichever forge's reconcile ran, a repository whose <c>Connection</c> it changed to
-    /// <c>Disconnected</c> is one we can no longer see.
+    /// Whichever forge's reconcile runs, it changes these same instances, since the session hands out one instance per
+    /// id. So the ones whose <c>Connection</c> reads <c>Disconnected</c> afterwards are the ones it disconnected, which
+    /// keeps this forge-neutral without the reconciler reporting them. It used to read RavenDB's pending changes
+    /// (<c>WhatChanged</c>), which the store-neutral session does not offer (#756 M8).
     /// </remarks>
-    private async Task<IReadOnlyList<string>> NewlyDisconnectedAsync(CancellationToken cancellationToken)
+    private async Task<List<Repository>> ConnectedRepositoriesAsync(Account account, CancellationToken cancellationToken)
     {
-        var changed = session.Advanced.WhatChanged()
-            .Where(c => c.Key.StartsWith("Repositories/", StringComparison.OrdinalIgnoreCase)
-                && c.Value.Any(d => d.FieldName == nameof(Repository.Connection)))
-            .Select(c => c.Key)
-            .ToList();
-
-        var lost = new List<string>();
-        foreach (var id in changed)
-        {
-            // Tracked already, so served from the session without a request.
-            if (await session.LoadAsync<Repository>(id, cancellationToken) is { Connection: RepositoryConnection.Disconnected })
-                lost.Add(id);
-        }
-        return lost;
+        var accountId = account.Id.Value;
+        var ownerKey = account.OwnerKey;
+        // Loaded, so tracked: the reconcile changes these same instances, and their Connection afterwards is its answer.
+        var rows = await session.ToListAsync(session.Query<VRepository, Repositories_Overview_View>()
+            .Where(r => (r.Account == accountId || r.OwnerKey == ownerKey) && r.Connection != RepositoryConnection.Disconnected)
+            .Take(1024), cancellationToken);
+        return await session.LoadDocumentsAsync<Repository>(rows.Select(r => r.Id), cancellationToken);
     }
 }

@@ -1,7 +1,7 @@
 using CodeCoverage.Entities;
 using CodeCoverage.Forge;
 using MintPlayer.SourceGenerators.Attributes;
-using Raven.Client.Documents.Session;
+using MintPlayer.Spark.Abstractions.Storage;
 
 namespace CodeCoverage.MergeQueue;
 
@@ -48,7 +48,7 @@ public interface IRulesetNotices
 [Register(typeof(IRulesetNotices), ServiceLifetime.Scoped)]
 public partial class RulesetNotices : IRulesetNotices
 {
-    [Inject] private readonly IAsyncDocumentSession session;
+    [Inject] private readonly ISparkSession session;
     [Inject] private readonly TimeProvider time;
 
     private DateTime Now => time.GetUtcNow().UtcDateTime;

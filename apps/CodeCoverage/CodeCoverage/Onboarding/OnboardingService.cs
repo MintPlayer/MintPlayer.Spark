@@ -11,7 +11,7 @@ using CodeCoverage.PackageVersioning;
 using CodeCoverage.Versioning.Graph;
 using CodeCoverage.Versioning.Versions;
 using MintPlayer.SourceGenerators.Attributes;
-using Raven.Client.Documents.Session;
+using MintPlayer.Spark.Abstractions.Storage;
 
 namespace CodeCoverage.Onboarding;
 
@@ -106,7 +106,7 @@ public sealed record OnboardingPreview(OnboardingPlan? Plan, string? Refusal);
 [Register(typeof(IOnboardingService), ServiceLifetime.Scoped)]
 public partial class OnboardingService : IOnboardingService
 {
-    [Inject] private readonly IAsyncDocumentSession session;
+    [Inject] private readonly ISparkSession session;
     [Inject] private readonly IForgeIntegrationResolver integrations;
     [Inject] private readonly IEnumerable<IForgeMergeQueue> queues;
     [Inject] private readonly IEnumerable<IForgeDependencyUpdates> updates;

@@ -153,7 +153,8 @@ public sealed class StubImages : HttpMessageHandler
     /// <summary>The content type served; an SVG must be refused.</summary>
     public string ContentType { get; set; } = "image/png";
 
-    public byte[] Bytes { get; set; } = [0x89, 0x50, 0x4E, 0x47, 1, 2, 3];
+    /// <summary>A PNG's signature and a few bytes: the avatars admit an image only by its signature (#756 M8d).</summary>
+    public byte[] Bytes { get; set; } = [0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 1, 2, 3];
 
     protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
     {
@@ -181,8 +182,7 @@ public sealed class CommitGraphKit
         Forge = forge ?? new ScriptedDiffService();
         var services = new ServiceCollection();
         services.AddLogging(logging => logging.SetMinimumLevel(LogLevel.None));
-        services.AddSingleton(store);
-        services.AddScoped<IAsyncDocumentSession>(_ => store.OpenAsyncSession());
+        services.AddCoverageStorage(store);
         services.AddSingleton<IMessageBus>(Bus);
         services.AddSingleton<IForgeIntegration>(Forge);
         services.AddSingleton<IForgeIntegrationResolver>(Forge);

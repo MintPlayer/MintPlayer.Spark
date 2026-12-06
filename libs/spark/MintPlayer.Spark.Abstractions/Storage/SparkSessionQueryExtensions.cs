@@ -55,6 +55,26 @@ public static class SparkSessionQueryExtensions
         };
     }
 
+    /// <summary>
+    /// The documents of <paramref name="ids"/>, in their order and each once, loaded in one request and tracked. A null id
+    /// and an id with no document are left out.
+    /// </summary>
+    /// <remarks>
+    /// A view yields rows, not documents (#536 D32), so a caller that changes what a view found reads the rows' ids and
+    /// loads their documents with this (#756 M8i): <c>session.LoadDocumentsAsync&lt;Repository&gt;(rows.Select(r =&gt; r.Id))</c>.
+    /// A document deleted after the view read its row is simply missing.
+    /// </remarks>
+    public static async Task<List<T>> LoadDocumentsAsync<T>(this ISparkSession session, IEnumerable<string?> ids, CancellationToken cancellationToken = default)
+        where T : class
+    {
+        var wanted = ids.OfType<string>().Distinct(StringComparer.Ordinal).ToList();
+        if (wanted.Count == 0)
+            return [];
+
+        var loaded = await session.LoadAsync<T>(wanted, cancellationToken);
+        return [.. wanted.Select(id => loaded.GetValueOrDefault(id)).OfType<T>()];
+    }
+
     private static InvalidOperationException NoResult() => new("The query has no result.");
 
     private static InvalidOperationException MoreThanOne() => new("The query has more than one result.");
