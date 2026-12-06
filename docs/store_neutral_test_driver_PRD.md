@@ -394,6 +394,40 @@ as `SparkEndpointFactory`'s `configureIndexCatalog` does. The driver's `Models`/
 model, so the provider gets one with an empty content root; a real app always has one
 (`app.RunSparkCommandIfRequestedAsync(args)` runs after `Build()`).
 
+### S2: the model source (2026-12-06): the Web SDK copies it; two apps mix silently
+
+**How an app's model reaches its test output:**
+- **The Web SDK, not Spark.** A `Microsoft.NET.Sdk.Web` project makes every `**\*.json` Content with
+  `CopyToOutputDirectory="PreserveNewest"` (`Sdk.StaticWebAssets.StaticAssets.ProjectSystem.props:37`, SDK 11.0.100).
+  Such content flows through a `ProjectReference` into the referencing project's output. That is why CodeCoverage.Tests,
+  Mercator.Tests and the other app test projects hold `App_Data` in `bin`, though no csproj names it.
+- **A library's `App_Data` does not travel that way.** Its layers are compiled into the dll as `[assembly: SparkLayer]`,
+  and the library-layer targets remove them from Content (`MintPlayer.Spark.SourceGenerators.targets:53-57`, against
+  `NETSDK1152` at publish). Only the application's own files reach a test output, which is what D4 wants: the libraries'
+  layers compose from the dlls, the application's from the files.
+- **A project made by `spark new`:** its test project references its app by `ProjectReference`
+  (`SparkApp.Tests.csproj:46`), and the copy is the Web SDK's, so the packages change nothing. M7 confirms it on a
+  generated project.
+
+**Every app test project references one app.** A script listed the web projects each test project references.
+`SeoTester.Tests` also references `SeoTester.Fetcher`, which has no `App_Data`. The E2E project references libraries
+only, and hosts each app from its own folder.
+
+**Two apps in one test project merge silently.** A scratch build: two web apps, each with
+`App_Data/Model/Shared.json` and a file of its own, and a test project referencing both. It built with no warning. The
+output held both apps' own files, and `Shared.json` came from the app referenced last. A test of the first app would get
+a mixed model, and no error.
+
+**Fix:** a build-time guard in the testing packages' targets (M3). When the content of two referenced projects lands in
+`App_Data/Model`, the build fails, names both projects, and says to give each app its own test project. That is already
+how every app here is tested, so D4 stands as decided. Rejected:
+- a folder per app in the output, which the driver would have to find by assembly;
+- embedding the app's own model in its dll as libraries do, which changes production to serve a case nobody has.
+
+**Known gap, no consumer:** an app can move its folder with `<SparkAppDataDir>`, and the build stamps the value into the
+app's assembly. `SparkAppData` reads it from the entry assembly, which in a test run is the test host, so a test would
+look in `App_Data`. No app here moves it. M2 reads the value from `TContext`'s assembly if one does.
+
 ### S6: the sort of Spark.Tests (2026-12-06)
 
 The per-class tables are in [`store_neutral_test_driver_S6.md`](store_neutral_test_driver_S6.md), with how they were

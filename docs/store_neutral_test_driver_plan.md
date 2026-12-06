@@ -17,7 +17,7 @@ Grilling round 1 (§3) decided every open question (PRD §7) into D2–D11. No o
 **Resume here:**
 - **Branch:** `feat/777-store-neutral-test-driver`, from master `25e6b73ae`, which holds #756 (PR #773). Rebase it when
   master moves on; never merge master into it.
-- **Next:** spikes S2–S5. S1 and S6 are done (PRD §9), and S1 built most of M1.
+- **Next:** spikes S3–S5. S1, S2 and S6 are done (PRD §9), and S1 built most of M1.
 - **Running one class locally** (no sweeps: CI is the sweep):
   - `SPARK_TEST_DATABASE` set to `RavenDB`, `InMemory`, `SqlServer` or `PostgreSql`;
   - `RAVENDB_LICENSE='C:\Repos\MintPlayer.Spark\.secrets\raven-license.log'`;
@@ -31,7 +31,7 @@ Each spike ends with an entry in PRD §9, with evidence: numbers, file:line, a r
 | # | Question | Done when | Status |
 |---|---|---|---|
 | **S1** | **A store with no host.** Does `AddSpark` with a provider and `UseContext<T>`, plus D3's step (made public in the spike), give a working `ISparkStore` from a plain `ServiceCollection` on all four stores? Which host services does it ask for (`IHostEnvironment`, `IConfiguration`, Data Protection, logging)? Does RavenDB's store factory stay unused when the test database replaces the `IDocumentStore`? | A conformance test stores a document, queries a view and reads it back on all four stores, with no host. The list of what `AddSpark` needs without one. | **done**: passes on all four; D3's step is built (PRD §9 S1) |
-| **S2** | **The model source** (D4). How does a referenced app's `App_Data` reach its test project's output: the Web SDK's content items, or something else? Does it also reach a project made by `spark new`, which consumes the packages? What happens when a test project references two Spark apps? | Each app's test output holds its own model, and so does a project made from the template. The behaviour with two apps is known, with a fix if they collide. | open |
+| **S2** | **The model source** (D4). How does a referenced app's `App_Data` reach its test project's output: the Web SDK's content items, or something else? Does it also reach a project made by `spark new`, which consumes the packages? What happens when a test project references two Spark apps? | Each app's test output holds its own model, and so does a project made from the template. The behaviour with two apps is known, with a fix if they collide. | **done**: the Web SDK copies it; two apps merge silently, so M3 adds a guard (PRD §9 S2) |
 | **S3** | **The cost per test case** (D5). Time creating, readying and dropping a database with CodeCoverage's model: on PostgreSQL, locally and from a CI run's log, and on SQL Server, locally. Compare a PostgreSQL clone of a migrated template. | Numbers for each step, on CI's PostgreSQL as well as locally. D5's rule then applies: a template if a case costs more than about 1 s there. | open |
 | **S4** | **The one line** (D6). Build the required assembly line on DemoApp.Tests, with the packages' candidates and `Directory.Build.targets`' import. | Switching DemoApp.Tests from RavenDB to PostgreSQL is one line and a package. CI's variable still picks another referenced provider. A project with a package but no line fails with a message that names the fix. | open |
 | **S5** | **Seeding that returns once queryable.** On RavenDB the old `SeedAsync` asked the server to hold the save until the indexes it touched caught up (`WaitForIndexesAfterSaveChanges`), with no poll over the whole database. Can `ISparkSession` offer that per save, or does the neutral `SeedAsync` call `WaitForConsistencyAsync` afterwards? Relational stores and InMemory are consistent at commit. | A test queries a view right after `SeedAsync` and passes on all four stores, with no wait of its own. The RavenDB wait is targeted or measured. | open |
@@ -88,7 +88,9 @@ at the end of the milestone.
   - dispose drops the database.
 - **M3. The one line and the servers:**
   - D6's required line, the packages' candidates, `Directory.Build.targets`' import, and the message for a missing line;
-  - D10's rule: on CI, a missing `SPARK_TEST_SQLSERVER` or `SPARK_TEST_POSTGRESQL` fails with instructions.
+  - D10's rule: on CI, a missing `SPARK_TEST_SQLSERVER` or `SPARK_TEST_POSTGRESQL` fails with instructions;
+  - S2's guard: a test project into whose output two referenced projects copy `App_Data/Model` fails to build, naming
+    both.
 - **M4. The framework's tests:**
   - Spark.Tests' 26 `SparkTestDriver` classes move onto the driver;
   - `SparkEndpointFactory` and `SparkAppRouteHost` run on the driver's `Database` (D7);
@@ -169,3 +171,6 @@ at the end of the milestone.
     an `IHostEnvironment`.
   - **S6:** a script sorted the 252 RavenDB-driver classes by construct. Two read-only passes judged each class, and three
     verdicts were checked by hand: all three held, one stated reason was corrected. About 1,420 of 1,860 tests move.
+- **2026-12-06: S2** (PRD §9). The Web SDK's json content rule copies an app's `App_Data` into its test output; libraries'
+  layers stay in their dlls. A scratch build of two apps in one test project merged both models with no warning, so M3
+  adds a build guard. Every app test project here references one app.
