@@ -8,7 +8,8 @@ findings, design and open questions are in [`apps_store_agnostic_PRD.md`](apps_s
 **Every spike done (A1–A5, A7–A10), M1 done (the framework), M2 done (SparkId, DemoApp, QnA), M2b done
 (`apps/Readings`, Replication on PostgreSQL), M3 done (HR, Fleet), M4 done (the template), M5 done (MintPlayer), M6
 done (SeoTester), M7 done (Mercator), M8 done (CodeCoverage) but for its tests, and M9 done (the close-out). M8j had
-stopped short; review reopened it as M10 (PRD D16).** The PRD records the inventory of every app (§2.1), the
+stopped short; its rest, M10, moves to its own issue and pull request, #777 (owner, 2026-12-06; PRD D16).** The PRD
+records the inventory of every app (§2.1), the
 neutral replacement for each RavenDB construct (§2.2), eleven framework gaps (§2.3) and the spike results (§9).
 
 - **Decided in grilling round 1 (§3):** O1 (portability; production documents unchanged where possible) and O4
@@ -19,9 +20,7 @@ neutral replacement for each RavenDB construct (§2.2), eleven framework gaps (�
   the start).
 - **Decided by spike A4:** O5, onto Files' store (PRD D13).
 - **Decided by spike A5:** O8, convert the production native indexes by D7's procedure (PRD §9).
-- **Every spike is done** (PRD §9): A1–A5 and A7–A10. A11 is new, for M10.
-- **Open for the owner (PRD §7):** O9 (an app per test or per class, decided by A11) and O10 (the PostgreSQL job's
-  layout).
+- **Every spike is done** (PRD §9): A1–A5 and A7–A10. A11, O9 and O10 moved to #777 with M10.
 
 **Resume here:**
 - **Branch:** `feat/756-apps-store-agnostic`, rebased onto master `e96db9d1f`. O2 makes it one pull request for all of
@@ -55,16 +54,16 @@ neutral replacement for each RavenDB construct (§2.2), eleven framework gaps (�
   - `15d743aa0`: Mercator's `translations.json` in the synchronize's key order, after the rebase onto master
     `e96db9d1f` (#765).
   - Every hash above is the one after that rebase.
-- **Next:** M10, CodeCoverage's tests on the neutral base (PRD D16), starting with spike A11. The pull request is
-  #773. The owner reviews it before it is queued (2026-12-06). CI is the sweep: its PostgreSQL job runs the apps'
-  neutral classes. PRD D15 (natural ids under their collection, ids compared ignoring case, SeoTester's migration) and
-  D16 were decided after it opened and are part of that review.
+- **Next:** the pull request is #773, without M10 (owner, 2026-12-06). CI is the sweep: its PostgreSQL job runs the
+  apps' neutral classes. PRD D15 (natural ids under their collection, ids compared ignoring case, SeoTester's
+  migration) and D16 were decided after it opened. After it: #777, the store-neutral test driver that finishes
+  CodeCoverage's tests (M10).
 - **The PostgreSQL job's duration, measured (run 47632503500):** 14.5 min, the slowest job of the run; the next took
   7.6 min. CodeCoverage's 171 neutral tests took 8 min 15 s, and ran alone for the last 8 minutes after the job's
   other eight projects finished. `MergeQueueEngineTests` (170 tests in one class, so one after another) boots the app
   per test: 0.96 s a test on RavenDB, 3.6 s on the local PostgreSQL, whose fsync is on (CI's server has fsync,
-  synchronous commit and full-page writes off), about 2.9 s on CI's. The layout is M10's last step (O10), and it
-  lands before the pull request is queued.
+  synchronous commit and full-page writes off), about 2.9 s on CI's. The job stays the slowest until #777 removes
+  the app boot per test and lays the job out (O10).
 - **Running CodeCoverage's neutral classes locally:** `SPARK_TEST_DATABASE=PostgreSql` (or `RavenDB`, `InMemory`)
   with `SPARK_TEST_POSTGRESQL` as below, and `--filter "SparkDatabase=Any"`. `CoverageAppTest` boots the app on that
   store, with a temp folder for Files off RavenDB.
@@ -247,14 +246,16 @@ of the milestone.
     the first, so it relies on M1's wait for a new view's build;
   - **M8j:** `CoverageRavenTest` split into a neutral base and a RavenDB base. The store-free classes carry
     `SparkDatabase=Any`. **Done only in part:** the neutral base (`CoverageAppTest`) holds the route test and
-    `MergeQueueEngineTests`; the other 141 classes stayed on `CoverageRavenTest`. M10 finishes it (PRD D16).
+    `MergeQueueEngineTests`; the other 141 classes stayed on `CoverageRavenTest`. M10, in #777, finishes it (PRD D16).
 - **M9. Close-out:**
   - the analyzer's last suppression is gone (O7);
   - CI's PostgreSQL job runs the apps' `SparkDatabase=Any` classes (O3), joining that job, not adding a matrix entry;
   - CLAUDE.md gets one line: a new app is store-neutral;
   - the issue is closed.
-- **M10. CodeCoverage's tests on the neutral base** (PRD D16; reopened in review, 2026-12-06). In the same pull request
-  (O2), before it is queued.
+- **M10. CodeCoverage's tests on the neutral base** (PRD D16; reopened in review, 2026-12-06). **Moved to #777, its own
+  pull request (owner, 2026-12-06):** a store-neutral `SparkTestDriver` that holds the store, seeding, JSON import and
+  views, with no app host in an integration test. The steps below were planned for `CoverageAppTest`; #777 replaces
+  M10a's base with that driver, and the class lists still hold.
   - **A11 (spike):** where a test's 2.9 s on CI's PostgreSQL go (database, schema, views, the app's boot), and what a
     template database or a shared app per class saves. Decides O9.
   - **M10a:** `CoverageAppTest` gains `OpenSession()` and `AddAppSession(services, session)`, in the shape O9 picks.
@@ -458,6 +459,16 @@ of the milestone.
     - every class M10 names exists under that name;
     - the job durations of run 47632503500, and the PostgreSQL job's log: its eight other projects finished at
       09:27, and `CodeCoverage.Tests` (171 tests, 8 min 15 s) at 09:35.
+  - **Then the owner set the direction (2026-12-06):** the earlier RavenDB driver's principle on every store, with
+    the driver holding the store, seeding, JSON import and views, so an integration test only seeds and asserts and
+    starts no app host; one host per E2E collection. Two more read-only passes, checked by hand:
+    - the old driver's API lives on only in `RavenSparkTestDriver`;
+    - the schema and view steps (`SparkSchemaStartup.RunAsync`, `DeploySparkIndexes`) are internal, but each takes only
+      an `IServiceProvider`;
+    - 52 CodeCoverage files build their own container, 44 through `AddCoverageSession`/`AddCoverageStorage`, and none
+      seeds from JSON;
+    - Mercator's and MintPlayer's tests boot their app per test too.
+  - **The owner moved M10 to its own issue and pull request, #777**, so #773 goes without it.
 - **2026-12-06: M7 done.** Mercator is on the neutral surface, and its `.editorconfig` of SPARK069 suppressions is
   deleted. PRD §4 lists each change.
   - **The tests** moved to `MercatorAppTest`, which boots the app on the test's database. Every store-touching class is

@@ -6,8 +6,9 @@ paths". Builds on the relational providers ([#536](https://github.com/MintPlayer
 [`typed_ids_PRD.md`](typed_ids_PRD.md)). The spikes, milestones and log are in
 [`apps_store_agnostic_plan.md`](apps_store_agnostic_plan.md).
 
-Status (2026-12-06): **every spike is done, and every milestone but CodeCoverage's tests: M8j had stopped short, and
-review reopened it as M10 (D16, with O9 and O10 open). The pull request is #773. The gaps G1, G2, G3, G4, G7 and
+Status (2026-12-06): **every spike is done, and every milestone but CodeCoverage's tests: M8j had stopped short. The rest
+moves to a store-neutral test driver, issue [#777](https://github.com/MintPlayer/MintPlayer.Spark/issues/777), in a
+pull request of its own (owner, 2026-12-06; D16). The pull request is #773. The gaps G1, G2, G3, G4, G7 and
 G8 are closed in `libs/` (§9). SPARK069 holds every app, and no suppression is left. A10 designed the Replication
 demo (`apps/Readings`). A9 found nothing left for `LegacyBranchCompatibility` to convert. A4 decided O5 (D13), and A5
 decided O8 (D7), with the wait for a new view built. The porting guide is "Porting a RavenDB app" in
@@ -347,7 +348,13 @@ Ranked by how many apps each blocks. Each one is fixed in the framework, never w
   - Test ids follow both rules. A Guid-keyed collection's id holds a Guid, and stored references are compared ignoring
     case. The porting guide states the prefix rule.
 - **D16. CodeCoverage's tests move onto the neutral base, all but those that test RavenDB itself** (owner, 2026-12-06,
-  in review). M8j had split off a neutral base (`CoverageAppTest`) but moved only two classes onto it. The other 141
+  in review). **Moved out of this pull request (owner, 2026-12-06):** the work becomes a store-neutral test driver in
+  `MintPlayer.Spark.Testing`, issue [#777](https://github.com/MintPlayer/MintPlayer.Spark/issues/777), with a pull request
+  of its own. The owner's direction is the earlier RavenDB driver's principle on every store: the driver holds the
+  store, seeding, JSON import and views, an integration test only seeds and asserts and starts no app host, and an E2E
+  collection shares one host. That supersedes the design below (a `CoverageAppTest` that boots the app). The class
+  lists, the replacements and the measurements still hold, and #777 carries them.
+  M8j had split off a neutral base (`CoverageAppTest`) but moved only two classes onto it. The other 141
   classes (1,329 tests, fixtures included) still derive from `CoverageRavenTest : RavenTestDriver`, so they never run
   on another store, against O3. The neutral harness itself was already in place: `SparkTestDriver` has no RavenDB
   dependency, and the provider package a test project references picks its store (#536 D35, O16). Three read-only
@@ -581,7 +588,7 @@ Ranked by how many apps each blocks. Each one is fixed in the framework, never w
       (`A_reference_on_a_views_row_is_clean`);
     - `RavenSparkIndexes.Deploy` deploys views beside native indexes, for tests that deploy by hand;
     - `IFileStore.EntityFiles()` for a service built by hand.
-  - **Its tests, only in part (M8j; D16 finishes them):** adapters to the Spark session (`AsSparkSession`,
+  - **Its tests, only in part (M8j; #777 finishes them, D16):** adapters to the Spark session (`AsSparkSession`,
     `AddCoverageStorage`, `AddCoverageSession`), and `CoverageAppTest`, which boots the app on the test's database.
     `Coverage:Files:Root` gives the app a folder store off RavenDB. Only the route test and `MergeQueueEngineTests`
     moved onto it (171 tests). The other 141 classes, 1,329 tests, stayed on `CoverageRavenTest` and reach the app
@@ -621,7 +628,8 @@ They are in [`apps_store_agnostic_plan.md`](apps_store_agnostic_plan.md).
   RavenDB, and its documents stay unchanged wherever possible, with a RavenDB data migration where not (D2).
 - ~~**O2. The shape of the pull request.**~~ **Decided (owner, 2026-12-05): (a), one pull request for all of #756.**
   The options were (a), (b) one for the framework, the demos and the template, then one per production app, which was
-  Claude's recommendation, and (c) one per milestone.
+  Claude's recommendation, and (c) one per milestone. The store-neutral test driver that finishes CodeCoverage's tests
+  (D16) is the exception: its own issue, #777, and pull request (owner, 2026-12-06).
 - ~~**O3. The bar for "proven".**~~ **Decided (owner, 2026-12-05): (a), each app's store-free test classes carry
   `SparkDatabase=Any` and also run in CI's PostgreSQL job, but not (b) for HR.** HR and Fleet carry the RavenDB ETL proof
   of concept and stay on RavenDB (D10). For an app on PostgreSQL in E2E, the owner proposed other demo apps or
@@ -650,6 +658,9 @@ They are in [`apps_store_agnostic_plan.md`](apps_store_agnostic_plan.md).
   production's volumes is under a second (§9, A5), and startup waits for it, so nothing reads a partial view. The
   question was: convert `Likes_Count`, CodeCoverage's two and Mercator's to views (D7, a rebuild), or leave them native
   behind a fourth seam? Leaving them native would have defeated D1 rule 3.
+- **O9 and O10 moved to [#777](https://github.com/MintPlayer/MintPlayer.Spark/issues/777)** (owner, 2026-12-06): with no
+  app host in an integration test, O9 becomes the cost of a database per test case with CodeCoverage's model. They are
+  kept here as they were asked.
 - **O9. CodeCoverage's neutral tests: an app per test, or one per class?** (D16; found 2026-12-06.) A boot per test
   costs about 2.9 s on CI's PostgreSQL, against about 1 s on RavenDB.
   - (a) A database and an app per test, as now, made cheaper where the time goes: for example, a PostgreSQL template
