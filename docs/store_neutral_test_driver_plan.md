@@ -5,19 +5,19 @@ findings, design and open questions are in [`store_neutral_test_driver_PRD.md`](
 
 ## 1. Status (2026-12-06)
 
-**Investigated; nothing built yet.** The PRD records:
+**Investigated and grilled; nothing built yet.** The PRD records:
 - the old driver and where its parts went (§2.1);
 - how a store becomes ready (§2.2);
 - how a test project picks its database (§2.3);
 - who uses which base (§2.4);
 - the cost per test case (§2.5).
 
-Open: O1–O6 (PRD §7). The grilling's first question, O1, was asked on 2026-12-06 and awaits the owner.
+Grilling round 1 (§3) decided every open question (PRD §7) into D2–D11. No owner question is open.
 
 **Resume here:**
 - **Branch:** `feat/777-store-neutral-test-driver`, from master `25e6b73ae`, which holds #756 (PR #773). Rebase it when
   master moves on; never merge master into it.
-- **Next:** the owner's answers to O1–O6, then spikes S1–S5, then M1.
+- **Next:** spikes S1–S6, then M1.
 - **Running one class locally** (no sweeps: CI is the sweep):
   - `SPARK_TEST_DATABASE` set to `RavenDB`, `InMemory`, `SqlServer` or `PostgreSql`;
   - `RAVENDB_LICENSE='C:\Repos\MintPlayer.Spark\.secrets\raven-license.log'`;
@@ -32,43 +32,68 @@ Each spike ends with an entry in PRD §9, with evidence: numbers, file:line, a r
 |---|---|---|---|
 | **S1** | **A store with no host.** Does `AddSpark` with a provider and `UseContext<T>`, plus D3's step (made public in the spike), give a working `ISparkStore` from a plain `ServiceCollection` on all four stores? Which host services does it ask for (`IHostEnvironment`, `IConfiguration`, Data Protection, logging)? Does RavenDB's store factory stay unused when the test database replaces the `IDocumentStore`? | A conformance test stores a document, queries a view and reads it back on all four stores, with no host. The list of what `AddSpark` needs without one. | open |
 | **S2** | **The model source** (D4). How does a referenced app's `App_Data` reach its test project's output: the Web SDK's content items, or something else? Does it also reach a project made by `spark new`, which consumes the packages? What happens when a test project references two Spark apps? | Each app's test output holds its own model, and so does a project made from the template. The behaviour with two apps is known, with a fix if they collide. | open |
-| **S3** | **The cost per test case** (D5, O4). Time creating, readying and dropping a database with CodeCoverage's model: on PostgreSQL, locally and from a CI run's log, and on SQL Server, locally. Compare a PostgreSQL clone of a migrated template. | Numbers for each step. O4 is decided by its rule: a template if a case costs more than about 1 s. | open |
-| **S4** | **The one line** (D6, O2). Build O2's chosen form on DemoApp.Tests. | Switching DemoApp.Tests from RavenDB to PostgreSQL is one line and a package. CI's variable still picks another referenced provider. A project with a package but no line fails with a message that names the fix. | open, waits for O2 |
+| **S3** | **The cost per test case** (D5). Time creating, readying and dropping a database with CodeCoverage's model: on PostgreSQL, locally and from a CI run's log, and on SQL Server, locally. Compare a PostgreSQL clone of a migrated template. | Numbers for each step, on CI's PostgreSQL as well as locally. D5's rule then applies: a template if a case costs more than about 1 s there. | open |
+| **S4** | **The one line** (D6). Build the required assembly line on DemoApp.Tests, with the packages' candidates and `Directory.Build.targets`' import. | Switching DemoApp.Tests from RavenDB to PostgreSQL is one line and a package. CI's variable still picks another referenced provider. A project with a package but no line fails with a message that names the fix. | open |
 | **S5** | **Seeding that returns once queryable.** On RavenDB the old `SeedAsync` asked the server to hold the save until the indexes it touched caught up (`WaitForIndexesAfterSaveChanges`), with no poll over the whole database. Can `ISparkSession` offer that per save, or does the neutral `SeedAsync` call `WaitForConsistencyAsync` afterwards? Relational stores and InMemory are consistent at commit. | A test queries a view right after `SeedAsync` and passes on all four stores, with no wait of its own. The RavenDB wait is targeted or measured. | open |
+
+| **S6** | **Sort Spark.Tests** (D9). Its 260 RavenDB-driver files: `RavenSparkTestDriver` 169, `RavenSparkSharedTestDriver` 69, `RavenSparkSharedDatabase` 7, `MessagingRavenTestDriver` 15. Which classes test RavenDB itself (stay), which move, and which split? Sort them by what each class uses, not by its usings: a file with no `using Raven.` can still call the RavenDB store the driver hands it. | A table per class: stays, moves or splits, with the RavenDB construct and its neutral replacement, as apps PRD D16 did for CodeCoverage. Counts checked by hand. | open |
 
 **Gates:**
 - S1 gates M1 and M2.
 - S2 and S5 gate M2.
-- S3 gates M2's rule for a database per case, and M8.
+- S3 gates D5's template rule (M2) and M8.
 - S4 gates M3.
+- S6 gates M4.
 
 ## 3. Grilling rounds
 
-### Round 1: the owner (2026-12-06, started)
+### Round 1: the owner (2026-12-06)
 
-- **Q1 = O1, the driver's shape.** Asked with options A (a generic driver with no host), B (around `SparkEndpointFactory`)
-  and C (a base class per app); Claude recommends A. Before answering, the owner split #777 out of #773. Open.
+Started before #773 merged, with O1 asked: a generic driver with no host, or one around `SparkEndpointFactory`, or a
+base class per app. The owner then split #777 out of #773. After the PRD was written, the owner gave the principle
+(PRD §1): carry the two layers along, a relational server is the developer's in CI/CD, no backward compatibility. Then
+eight questions, one at a time, each with Claude's recommendation:
+
+| # | Question | Answer |
+|---|---|---|
+| Q1 | Is the database fixed by the base class (A: a driver per provider, by inheritance), or a part the driver holds (B), plus a pinned RavenDB driver (C)? The owner first raised RavenDB's start-up time (about 5 s, "a static RavenTestDriver instance is acceptable"). The server is already one per process (`SparkEmbeddedServer.cs:7`) | **C**, Claude's recommendation (D2) |
+| Q2 | Data isolation: a database per test only (A), per class only (B), per test by default and per class or collection by choice (C)? | **C** (D5) |
+| Q3 | The one line: a required assembly line (A), the package alone as today (B), a line in the test base class (C)? | **A** (D6) |
+| Q4 | A relational test with no server configured: a connection string or nothing (A), the fallbacks everywhere (B), the variable required on CI with the fallbacks kept locally (C)? Spark's own CI already starts its servers (`test.yml:84-112`) | **C** (D10) |
+| Q5 | The expiry stamper and the live change source in a test store: in (A), out (B), opt-in per class (C)? | **A** (D3) |
+| Q6 | A PostgreSQL template database: only if S3 measures more than about 1 s per case (A), always (B), never (C)? | **A** (D5) |
+| Q7 | The scope: the required part plus the apps and the template (A, Claude's recommendation), also every Spark.Tests class that tests no RavenDB feature (B), or only CodeCoverage and the template (C)? | **"All changes in a single pull-request"**: B (D9) |
+| Q8 | CI: shard the database legs by measured weights (A), one job per leg (B), only part of the classes on the other stores (C)? | **A**, Claude's recommendation (D11) |
+
+Claude settled one point itself and stated it in the round: an HTTP test keeps its host class on the driver's
+`Database`, since a host needs its own container (D7).
 
 ## 4. Milestones
 
 Every milestone keeps every store's tests green at each commit. "Tests" means the classes the change touches, run once
 at the end of the milestone.
 
-- **M0. Owner decisions:** O1–O6 (PRD §7).
-- **M1. The framework:** D3's public `SparkStoreStartup.PrepareAsync`. `UseSpark` and `SparkMigrateCommand` call it. A
-  test shows that a store readied by it holds the same schema and views as one readied by `UseSpark`, on all four
-  stores.
-- **M2. The driver:** `SparkTestDriver<TContext>` and `SparkSharedDatabase<TContext>` (D2, D4, D5). A conformance class
-  runs on all four stores:
+- **M0. Owner decisions: done** (§3, round 1).
+- **M1. The framework:** D3's public `SparkStoreStartup.PrepareAsync`, with the expiry stamper and the live change
+  source. `UseSpark` and `SparkMigrateCommand` call it. A test shows that a store readied by it holds the same schema and
+  views as one readied by `UseSpark`, on all four stores.
+- **M2. The drivers** (D2, D4, D5):
+  - `SparkTestDriver<TContext>`, `SparkSharedDatabase<TContext>` and the pinned `RavenSparkTestDriver<TContext>`;
+  - the PostgreSQL template, if S3 calls for it.
+
+  A conformance class runs on all four stores:
   - seed, then query a view;
   - JSON fixtures;
   - a case that never reads the store creates no database;
   - dispose drops the database.
-- **M3. The one line** (D6, O2), with its handling in `Directory.Build.targets` and the template's csproj.
+- **M3. The one line and the servers:**
+  - D6's required line, the packages' candidates, `Directory.Build.targets`' import, and the message for a missing line;
+  - D10's rule: on CI, a missing `SPARK_TEST_SQLSERVER` or `SPARK_TEST_POSTGRESQL` fails with instructions.
 - **M4. The framework's tests:**
   - Spark.Tests' 26 `SparkTestDriver` classes move onto the driver;
-  - `SparkEndpointFactory` and `SparkAppRouteHost` run on the driver's database;
-  - under O5 (b), also the `RavenSparkTestDriver` classes that test no RavenDB feature.
+  - `SparkEndpointFactory` and `SparkAppRouteHost` run on the driver's `Database` (D7);
+  - every class S6 marks as moving moves, the splits split, and the rest go onto the pinned driver or stay on the
+    shared and messaging RavenDB drivers (D8, D9).
 - **M5. The small apps:**
   - DemoApp, QnA and SparkId keep their route snapshots, on the driver's database;
   - MintPlayer and Mercator drop the app boot per test;
@@ -78,8 +103,10 @@ at the end of the milestone.
   - the five web-host fixtures on a shared neutral database;
   - the classes, folder by folder;
   - `CoverageAppTest`, `AddCoverageSession` and `AddCoverageStorage` deleted.
-- **M7. The template:** `PersonTests` seeds and asserts, and `spark new` works for each `--Store`.
-- **M8. CI:** class weights into `tools/test-shard-weights.json`, and the PostgreSQL job laid out within 20 jobs (O6).
+- **M7. The template:** `PersonTests` seeds and asserts, the csproj writes D6's line, and `spark new` works for each
+  `--Store`. Fleet and HR move onto the pinned RavenDB driver.
+- **M8. CI** (D11): class weights from a real run's trx files into `tools/test-shard-weights.json`, and the SQL Server
+  and PostgreSQL legs sharded by them within 20 concurrent jobs.
 - **M9. Docs and close-out:**
   - `libs/testing`'s READMEs and `AGENTS.md`;
   - `guide-relational-stores.md` and `guide-authorization.md`;
@@ -118,3 +145,21 @@ at the end of the milestone.
     - A pass reported the expiry stamper and the live change source as harmful in a test store. The PRD keeps them
       (D3, O3).
     - A pass counted "about 100" files constructing `SparkEndpointFactory`; the count is 85.
+- **2026-12-06: grilling round 1** (§3). It decided every open question:
+  - the composed driver with a pinned RavenDB driver;
+  - a database per test by default;
+  - a required assembly line;
+  - a relational server required on CI;
+  - expiry and live in a test store;
+  - the template database only if it pays;
+  - everything in one pull request;
+  - sharded database legs.
+
+  Checked during the round:
+  - the embedded RavenDB server is already one per process (`SparkEmbeddedServer.cs:7`, `CoverageRavenTest.cs:32`);
+  - the relational packages' fallbacks: PostgreSQL embedded through `MysticMind.PostgresEmbed`; SQL Server LocalDB,
+    then Testcontainers;
+  - CI's own containers (`test.yml:84-112`);
+  - expiry and live act only when the model or a library uses them (`ExpirationStartup.cs`, `LiveStartup.cs`).
+
+  S6 was added, for the scope.
