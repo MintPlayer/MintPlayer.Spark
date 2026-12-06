@@ -1,14 +1,6 @@
 using MintPlayer.Spark.Testing;
 
-#if (IsRaven)
-[assembly: SparkTestDatabase<RavenSparkTestDatabaseProvider>]
-#elif (IsSqlServer)
-[assembly: SparkTestDatabase<SqlServerSparkTestDatabaseProvider>]
-#elif (IsPostgreSql)
-[assembly: SparkTestDatabase<PostgreSqlSparkTestDatabaseProvider>]
-#elif (IsInMemory)
+// The database these tests run on. A store's testing package (MintPlayer.Spark.Testing.PostgreSql, …) adds this line
+// itself; InMemory has no package of its own, so the project writes it. To switch to a store, reference its testing
+// package and delete this file.
 [assembly: SparkTestDatabase<InMemorySparkTestDatabaseProvider>]
-#endif
-
-// The line above names the database these tests run on. To switch, change it and the testing package
-// SparkApp.Tests.csproj references.

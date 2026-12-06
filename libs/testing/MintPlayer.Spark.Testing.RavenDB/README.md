@@ -8,8 +8,9 @@ RavenDB for [MintPlayer.Spark.Testing](../MintPlayer.Spark.Testing/README.md): a
 <PackageReference Include="MintPlayer.Spark.Testing.RavenDB" />
 ```
 
-- **Provider-neutral tests:** a class deriving from `SparkTestDriver` runs on RavenDB when the project's database line
-  names it: `[assembly: SparkTestDatabase<RavenSparkTestDatabaseProvider>]`.
+- **Provider-neutral tests:** a class deriving from `SparkTestDriver` runs on RavenDB. The package's build adds
+  `[assembly: SparkTestDatabase<RavenSparkTestDatabaseProvider>]` to the test project, so you write no line; set
+  `<ImplicitSparkTestDatabase>false</ImplicitSparkTestDatabase>` to name another provider yourself.
 - **RavenDB-specific tests:** `RavenSparkTestDriver` (a fresh database per test case, with a ready `IDocumentStore
   Store`) and `RavenSparkSharedDatabase` (one per class). `Store.AsSparkTestDatabase()` hands the store to
   `SparkEndpointFactory`.

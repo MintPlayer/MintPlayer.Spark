@@ -4,8 +4,9 @@ using MintPlayer.Spark.Tests.Shared;
 namespace MintPlayer.Spark.Tests.Testing;
 
 /// <summary>
-/// #777 D6: a test assembly names its database in one line, <c>[assembly: SparkTestDatabase&lt;TProvider&gt;]</c>, and
-/// references that provider's package. Nothing else picks: no build targets, no variable, never a default (#536 O16).
+/// #777 D6: a test assembly's database is the line <c>[assembly: SparkTestDatabase&lt;TProvider&gt;]</c>. The provider
+/// testing package a project references adds it on build, so a downstream project writes none; a project writes it
+/// itself only for InMemory or a provider of its own. No variable, never a default (#536 O16).
 /// </summary>
 public class SparkTestDatabasesTests
 {
@@ -16,10 +17,11 @@ public class SparkTestDatabasesTests
         => SparkTestDatabases.Select("T", Raven).Should().Be(Raven);
 
     [Fact]
-    public void No_line_fails_naming_the_fix()
+    public void No_line_fails_naming_the_package_first_and_the_line_second()
         => new Action(() => SparkTestDatabases.Select("T", line: null))
             .Should().Throw<InvalidOperationException>()
-            .WithMessage("*T names no database*[assembly: SparkTestDatabase<PostgreSqlSparkTestDatabaseProvider>]*");
+            .WithMessage("*T names no database*Reference one provider testing package*MintPlayer.Spark.Testing.PostgreSql*"
+                + "*ImplicitSparkTestDatabase*[assembly: SparkTestDatabase<InMemorySparkTestDatabaseProvider>]*");
 
     [Fact]
     public void The_line_is_read_from_the_assembly()

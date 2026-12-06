@@ -27,6 +27,14 @@
   </ItemGroup>
 
   <ItemGroup>
+    <!-- #777 D6: the build adds this package's database line to the test project that references it. -->
+    <None Include="Targets\spark-testing-sqlserver.targets" Pack="true" PackagePath="build\MintPlayer.Spark.Testing.SqlServer.targets" />
+    <None Include="Targets\SparkTestDatabase.SqlServer.cs" Pack="true" PackagePath="build\SparkTestDatabase.SqlServer.cs" />
+    <!-- The line belongs to the test project, not to this package. -->
+    <Compile Remove="Targets\**" />
+  </ItemGroup>
+
+  <ItemGroup>
     <!-- The relational test database, shared with the other relational provider package. -->
     <Compile Include="..\Shared\RelationalSparkTestDatabase.cs" Link="RelationalSparkTestDatabase.cs" />
   </ItemGroup>

@@ -9,13 +9,17 @@ Test-utilities library for writing automated tests against Spark apps. It provid
 | `MintPlayer.Spark.Testing.SqlServer` | SQL Server | `SPARK_TEST_SQLSERVER` (a connection string without a database), else LocalDB on Windows, else a Testcontainers container |
 | `MintPlayer.Spark.Testing.PostgreSql` | PostgreSQL | `SPARK_TEST_POSTGRESQL`, else an embedded server (MysticMind.PostgresEmbed), the named instance `spark-tests`, which keeps running and which later runs attach to |
 
-A test project names its database in one line, with the provider of the package it references:
+The provider package a test project references names its database: its build adds this line to the test assembly, so the project writes none of its own, and switching databases is switching the package.
 
 ```csharp
 [assembly: SparkTestDatabase<PostgreSqlSparkTestDatabaseProvider>]
 ```
 
-To switch databases, change that line and the package reference. The providers are `RavenSparkTestDatabaseProvider`, `SqlServerSparkTestDatabaseProvider`, `PostgreSqlSparkTestDatabaseProvider` and `InMemorySparkTestDatabaseProvider` (this package, no server). There is no default: without the line, a test on a neutral driver fails, naming the fix. A suite that runs on several stores, one CI leg each, names a provider of its own that picks among them (Spark's own suites pick by `SPARK_TEST_DATABASE`).
+Write the line yourself in two cases:
+- **InMemory** (`InMemorySparkTestDatabaseProvider`, in this package, no server): no package adds it.
+- **A provider of your own**, such as one that picks among several stores for CI's legs (Spark's own suites pick by `SPARK_TEST_DATABASE`). Set `<ImplicitSparkTestDatabase>false</ImplicitSparkTestDatabase>`, so the package adds no line beside yours.
+
+Two provider packages in one project fail the build with CS0579, a duplicate attribute. There is no default: without a line, a test on a neutral driver fails, naming the fix. A `ProjectReference` to a provider project applies no package build files, so it adds no line.
 
 > This is a **test-utilities** library, not a test project — it references xUnit for the `IAsyncLifetime` type but contains no `[Fact]`s (`IsTestProject=false`). Add it to your own xUnit test project as a `<PackageReference>`.
 

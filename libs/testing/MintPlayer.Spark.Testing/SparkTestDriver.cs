@@ -2,8 +2,8 @@ namespace MintPlayer.Spark.Testing;
 
 /// <summary>
 /// The provider-neutral base class for a Spark test that needs a database of its own per test case (#536 D35).
-/// The database type is the one the test assembly's line names, <c>[assembly: SparkTestDatabase&lt;TProvider&gt;]</c>
-/// (#777 D6): see <see cref="SparkTestDatabases"/>. A test on this driver boots its host with
+/// The database type is the one the test assembly's line names, <c>[assembly: SparkTestDatabase&lt;TProvider&gt;]</c>,
+/// which the referenced provider testing package adds (#777 D6): see <see cref="SparkTestDatabases"/>. A test on this driver boots its host with
 /// <c>new SparkEndpointFactory&lt;TContext&gt;(Database, models)</c>, seeds through <c>factory.SeedAsync</c>, and so runs
 /// on RavenDB, SQL Server, PostgreSQL and InMemory without a line of provider code.
 /// </summary>

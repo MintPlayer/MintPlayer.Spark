@@ -1,10 +1,4 @@
 using MintPlayer.Spark.Testing;
-using MintPlayer.Spark.Tests.Shared;
-
-// This repository's line (#777 D6). A project that links this file runs its neutral classes on the store
-// SPARK_TEST_DATABASE names, so one assembly serves every CI leg. An application's own test project names its real
-// provider instead: [assembly: SparkTestDatabase<SqlServerSparkTestDatabaseProvider>].
-[assembly: SparkTestDatabase<SparkCiTestDatabaseProvider>]
 
 namespace MintPlayer.Spark.Tests.Shared;
 
@@ -14,6 +8,12 @@ namespace MintPlayer.Spark.Tests.Shared;
 /// <c>SPARK_TEST_DATABASE</c> names, and reports that provider's <see cref="Name"/>, not its own.
 /// </summary>
 /// <remarks>
+/// <para>
+/// A project links this file and names it in its own <c>SparkTestDatabase.cs</c>:
+/// <c>[assembly: SparkTestDatabase&lt;SparkCiTestDatabaseProvider&gt;]</c>. It references the testing projects by
+/// <c>ProjectReference</c>, which applies no package build files, so no package adds a line beside it. An application's
+/// own test project gets its line from the testing package it references instead.
+/// </para>
 /// <para>
 /// ⚠️ Never a default (#536 O16): without the variable it fails. A SQL Server leg that silently ran RavenDB would pass.
 /// CI sets the variable per leg; set it yourself for a local run.

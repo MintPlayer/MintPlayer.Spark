@@ -5,8 +5,8 @@ namespace MintPlayer.Spark.Testing;
 
 /// <summary>
 /// The database type a test assembly runs on (#777 D6): the one its <see cref="SparkTestDatabaseAttribute{TProvider}"/>
-/// line names. Nothing else picks, and there is no default (#536 O16): without the line, a test on a neutral driver
-/// fails and the message names the fix.
+/// line names, which the referenced provider testing package adds on build. Nothing else picks, and there is no default
+/// (#536 O16): without the line, a test on a neutral driver fails and the message names the fix.
 /// </summary>
 public static class SparkTestDatabases
 {
@@ -31,9 +31,8 @@ public static class SparkTestDatabases
     /// <summary>The rule, apart from the assembly.</summary>
     internal static Type Select(string? assemblyName, Type? line)
         => line ?? throw new InvalidOperationException(
-            $"Test assembly {assemblyName} names no database. Add one line, for example "
-            + "[assembly: SparkTestDatabase<PostgreSqlSparkTestDatabaseProvider>], naming the provider of the testing package "
-            + "the project references: RavenSparkTestDatabaseProvider (MintPlayer.Spark.Testing.RavenDB), "
-            + "SqlServerSparkTestDatabaseProvider (.SqlServer), PostgreSqlSparkTestDatabaseProvider (.PostgreSql), or "
-            + "InMemorySparkTestDatabaseProvider (no package).");
+            $"Test assembly {assemblyName} names no database. Reference one provider testing package "
+            + "(MintPlayer.Spark.Testing.RavenDB, MintPlayer.Spark.Testing.SqlServer or MintPlayer.Spark.Testing.PostgreSql) "
+            + "as a PackageReference: its build adds the line. Otherwise, or with ImplicitSparkTestDatabase set to false, "
+            + "write the line yourself, for example [assembly: SparkTestDatabase<InMemorySparkTestDatabaseProvider>].");
 }

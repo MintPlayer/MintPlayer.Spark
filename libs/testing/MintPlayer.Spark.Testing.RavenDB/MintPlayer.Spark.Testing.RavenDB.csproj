@@ -27,6 +27,14 @@
   </ItemGroup>
 
   <ItemGroup>
+    <!-- #777 D6: the build adds this package's database line to the test project that references it. -->
+    <None Include="Targets\spark-testing-ravendb.targets" Pack="true" PackagePath="build\MintPlayer.Spark.Testing.RavenDB.targets" />
+    <None Include="Targets\SparkTestDatabase.RavenDB.cs" Pack="true" PackagePath="build\SparkTestDatabase.RavenDB.cs" />
+    <!-- The line belongs to the test project, not to this package. -->
+    <Compile Remove="Targets\**" />
+  </ItemGroup>
+
+  <ItemGroup>
     <PackageReference Include="RavenDB.TestDriver" Version="7.2.7" />
   </ItemGroup>
 

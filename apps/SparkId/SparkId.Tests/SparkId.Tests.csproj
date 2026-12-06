@@ -47,9 +47,9 @@
   </ItemGroup>
 
   <!--
-    #777 D6: the database line. This suite runs its SparkDatabase=Any classes on every store, one CI leg each, so it
-    names the repository's switching provider, which picks the store SPARK_TEST_DATABASE names. An application's own
-    test project names its real provider instead.
+    #777 D6: the repository's switching provider. This suite runs its SparkDatabase=Any classes on every store, one CI
+    leg each, so its database line (SparkTestDatabase.cs) names this provider, which picks the store
+    SPARK_TEST_DATABASE names.
   -->
   <ItemGroup>
     <Compile Include="..\..\..\tests\Shared\SparkCiTestDatabaseProvider.cs" Link="_Shared\SparkCiTestDatabaseProvider.cs" />

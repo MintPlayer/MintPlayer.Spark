@@ -2295,9 +2295,10 @@ decided O14–O17, and O8 and O9 last. The plan §3 has the log.
   - **Reaffirmed 2026-11-26** (owner: "No migration needed"), after #713's review found grid rows of pre-upgrade
     documents without an etag: the fix compares the stored id ignoring case. `typed_ids_PRD.md` O15 has the record.
 - **O16, how a test project picks its database type (decided 2026-11-24, owner: (d)).** ⚠️ **Superseded on 2026-12-06
-  by #777 D6** (`docs/store_neutral_test_driver_PRD.md`): a test assembly names its database in one required line,
-  `[assembly: SparkTestDatabase<TProvider>]`, and the packages' build targets below are gone. The rule of no default
-  stands. The original text follows. The question is the
+  by #777 D6** (`docs/store_neutral_test_driver_PRD.md`): each provider package's build targets write one line,
+  `[assembly: SparkTestDatabase<TProvider>]`, not a candidate among several, and `SPARK_TEST_DATABASE` left the
+  product (this repository's suites pick with a provider of their own). The rule of no default stands. The original
+  text follows. The question is the
   provider (RavenDB, SQL Server, PostgreSQL), never the database name, which stays the driver's business as on
   master (`RavenTestDriver.GetDocumentStore` names each database off a process-wide counter,
   `SparkTestDriver.cs:20`). On master nothing chooses: the drivers derive from `RavenTestDriver`. D35 moves them
