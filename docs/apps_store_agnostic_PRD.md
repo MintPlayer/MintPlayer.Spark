@@ -659,7 +659,9 @@ They are in [`apps_store_agnostic_plan.md`](apps_store_agnostic_plan.md).
 - **RavenDB's `Patch`:** RavenDB runs no .NET on the server. The save therefore loads the document, runs the change,
   and stores the document under the change vector it read. When another write got there first, the batch fails as a
   whole. The save then evicts what the changes touched, reads it again and runs the changes again, at most 10 times. A
-  change must therefore be repeatable: it may depend only on the document and its own arguments.
+  change must therefore be repeatable: it may depend only on the document and its own arguments. The save reads the
+  documents the session does not hold together, one request per type, so a save that changes more documents than
+  RavenDB's 30 requests per session still fits (found in review, after the pull request opened).
 - **Measured on RavenDB 7.2:**
   - A typed `Advanced.Patch` that set a value already stored moved the version (A:1 to A:3).
   - The same assignment deferred as a `PatchCommandData` came back NotModified (A:3 stayed A:3), as did a raw

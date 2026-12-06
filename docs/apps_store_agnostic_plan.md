@@ -395,6 +395,13 @@ of the milestone.
     earlier failure, old assertion text included. Its `project.json` now declares the four linked files in a
     project-level `default` (as `MintPlayer.Spark.Cli.Commands` does); `nx show project` resolves them into both build
     and test. Other projects link files the same way, two of them packaged libraries: issue #774, with a guard proposed.
+  - **RavenDB's `Patch<T>` read each document it changes in a request of its own**, at the save (found in review).
+    SeoTester's findings patch every page of a sample, so a sample past about 20 pages, or a retry after a conflict,
+    would have hit RavenDB's 30 requests per session. The save now reads the documents the session does not hold
+    together, one request per type, and a missing one costs no request either.
+    `Changes_to_more_documents_than_the_request_budget_save_in_one_session` was red first on RavenDB ("The maximum
+    number of requests (30) allowed for this session has been reached") and passes locally on RavenDB, InMemory, SQL
+    Server and PostgreSQL, with `Concurrent_changes_to_one_document_all_land`.
 - **2026-12-06: M7 done.** Mercator is on the neutral surface, and its `.editorconfig` of SPARK069 suppressions is
   deleted. PRD §4 lists each change.
   - **The tests** moved to `MercatorAppTest`, which boots the app on the test's database. Every store-touching class is

@@ -1064,6 +1064,36 @@ public abstract class SparkStoreConformanceTests : IAsyncLifetime
             (await read.LoadAsync<ConfDoc>("ConfChanged/none")).Should().BeNull();
     }
 
+    /// <summary>
+    /// The save reads the documents its changes are of together, not one request each: a session that changes more
+    /// documents than its request budget (RavenDB: 30) still saves, as SeoTester's findings of a sample's pages do. The
+    /// missing ones among them (a page that expired) are skipped without a request each either.
+    /// </summary>
+    [SkippableFact]
+    public async Task Changes_to_more_documents_than_the_request_budget_save_in_one_session()
+    {
+        var ids = Enumerable.Range(1, 40).Select(i => $"ConfChanged/many-{i}").ToArray();
+        await StoreAsync([.. ids.Select(Sample)]);
+        var missing = Enumerable.Range(1, 10).Select(i => $"ConfChanged/gone-{i}").ToArray();
+
+        using (var session = Store.OpenSession())
+        {
+            foreach (var id in ids.Concat(missing))
+                session.Patch<ConfDoc>(id, d =>
+                {
+                    d.Tags.Add("many");
+                    return true;
+                });
+            await session.SaveChangesAsync();
+        }
+
+        using var read = Store.OpenSession();
+        var stored = await read.LoadAsync<ConfDoc>(ids);
+        stored.Values.Where(d => d != null && d.Tags.Contains("many")).Should().HaveCount(ids.Length);
+        foreach (var id in missing)
+            (await read.LoadAsync<ConfDoc>(id)).Should().BeNull("a change of a missing document is skipped");
+    }
+
     [SkippableFact]
     public async Task The_request_budget_is_enforced_and_can_be_lifted()
     {

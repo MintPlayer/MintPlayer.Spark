@@ -342,19 +342,25 @@ internal sealed class RavenSparkSession : ISparkSession
     /// <returns>The documents a change changed, by id.</returns>
     private async Task<Dictionary<string, object>> ApplyChangesAsync(CancellationToken cancellationToken)
     {
+        // Only a copy the caller already holds can carry the caller's own edits. A copy read here may look changed although
+        // nobody touched it: a document a JavaScript patch wrote reads back as JSON the entity writes differently (measured
+        // on the retry, after another session's patch).
+        var held = changes.Select(c => c.Id).Where(Session.Advanced.IsLoaded).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        // The others are read together, one request per type: a request each spent the session's budget (30) on a save
+        // that changes more documents than that (a sample's pages in SeoTester).
+        foreach (var group in changes.Where(c => !held.Contains(c.Id)).GroupBy(c => c.Type))
+            await LoadAsync(group.Key, group.Select(c => c.Id).Distinct(StringComparer.OrdinalIgnoreCase), cancellationToken);
+
         var changed = new Dictionary<string, object>(StringComparer.OrdinalIgnoreCase);
         foreach (var (type, id, change) in changes)
         {
             if (!changed.TryGetValue(id, out var entity))
             {
-                // Only a copy the caller already holds can carry the caller's own edits. A copy read here may look changed
-                // although nobody touched it: a document a JavaScript patch wrote reads back as JSON the entity writes
-                // differently (measured on the retry, after another session's patch).
-                var held = Session.Advanced.IsLoaded(id);
+                // Read above or held already: the session answers from what it tracks, without a request.
                 entity = await LoadAsync(type, id, cancellationToken);
                 if (entity is null)
                     continue;
-                if (held && Session.Advanced.HasChanged(entity))
+                if (held.Contains(id) && Session.Advanced.HasChanged(entity))
                     throw new InvalidOperationException($"Patch on '{id}', which this session has changed: change the document itself instead.");
             }
             if (!change(entity))
