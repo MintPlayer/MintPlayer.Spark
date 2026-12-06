@@ -87,6 +87,68 @@ public class HostFreeStoreTests : SparkTestDriver
         (await CountsAsync(read)).Should().Equal([("Austen", 2), ("Woolf", 1)]);
     }
 
+    /// <summary>
+    /// #777 M1: <c>UseSpark</c> and the host-free step ready a store alike, because <c>UseSpark</c> calls the step. Two
+    /// databases get the same registrations: one is readied by a host's <c>UseSpark</c>, the other with no host. They end
+    /// with the same shape (RavenDB's indexes; the relational tables, views and columns), and one seed reads the same in
+    /// both.
+    /// </summary>
+    [Fact]
+    public async Task A_store_readied_with_no_host_matches_one_readied_by_UseSpark()
+    {
+        await using var hosted = await Provider.CreateDatabaseAsync();
+        await using var host = new SparkEndpointFactory<HostFreeContext>(
+            hosted,
+            [],
+            configureServices: services => services.AddSparkStoredType<HfBook>(),
+            configureSpark: spark => spark.Registry.IndexDeploymentFilter = type => type == typeof(HfBooksByAuthor),
+            configureIndexCatalog: catalog => catalog.RegisterIndex(typeof(HfBooksByAuthor)));
+        var hostServices = host.GetService<IServiceProvider>();
+        await using var provider = await ReadyAsync();
+
+        var shape = await StoreShapeAsync(provider);
+        if (Database.ProviderName != "InMemory")
+            shape.Should().Contain(name => name.Contains("HfBooksByAuthor", StringComparison.OrdinalIgnoreCase), "the view is part of the shape compared");
+        shape.Should().Equal(await StoreShapeAsync(hostServices));
+
+        await host.SeedAsync(StoreBooksAsync);
+        await SparkSeeding.SeedAsync(provider, StoreBooksAsync);
+        using var hostRead = host.GetService<ISparkStore>().OpenSession();
+        using var read = provider.GetRequiredService<ISparkStore>().OpenSession();
+        (await CountsAsync(read)).Should().Equal(await CountsAsync(hostRead));
+    }
+
+    /// <summary>
+    /// What a store holds after it is readied: RavenDB's index names, or the relational tables', views' and columns'
+    /// names. InMemory keeps nothing outside the process, so it has none.
+    /// </summary>
+    private static async Task<List<string>> StoreShapeAsync(IServiceProvider services)
+    {
+        if (services.GetService<Raven.Client.Documents.IDocumentStore>() is { } raven
+            && services.GetRequiredService<ISparkStore>().ProviderName == "RavenDB")
+        {
+            var names = await raven.Maintenance.SendAsync(new Raven.Client.Documents.Operations.Indexes.GetIndexNamesOperation(0, int.MaxValue));
+            return [.. names.Order(StringComparer.Ordinal)];
+        }
+        if (services.GetService<MintPlayer.Spark.Relational.Storage.RelationalSparkStore>() is { } relational)
+        {
+            await using var context = relational.NewContext();
+            var connection = Microsoft.EntityFrameworkCore.RelationalDatabaseFacadeExtensions.GetDbConnection(context.Database);
+            await connection.OpenAsync();
+            await using var command = connection.CreateCommand();
+            command.CommandText = """
+                SELECT table_name, column_name FROM information_schema.columns
+                WHERE table_schema NOT IN ('pg_catalog', 'information_schema', 'sys')
+                """;
+            var shape = new List<string>();
+            await using (var reader = await command.ExecuteReaderAsync())
+                while (await reader.ReadAsync())
+                    shape.Add(reader.GetString(0) + "." + reader.GetString(1));
+            return [.. shape.Order(StringComparer.Ordinal)];
+        }
+        return [];
+    }
+
     /// <summary>A provider holding only <c>AddSpark</c>, the test database's provider and this class's types, readied.</summary>
     private async Task<ServiceProvider> ReadyAsync()
     {
