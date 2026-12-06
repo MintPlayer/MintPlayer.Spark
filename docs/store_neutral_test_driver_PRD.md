@@ -1,0 +1,288 @@
+# A store-neutral test driver: PRD
+
+Issue: [#777](https://github.com/MintPlayer/MintPlayer.Spark/issues/777), "Store-neutral SparkTestDriver: store, seeding
+and views on every database, no app host".
+- **Follows #756** (PR #773): [`apps_store_agnostic_PRD.md`](apps_store_agnostic_PRD.md) D16, plan M10. Its class lists
+  for CodeCoverage carry over.
+- **Builds on the relational providers' test harness:** #536 D35 and O16, in
+  [`relational_providers_PRD.md`](relational_providers_PRD.md).
+- **The spikes, milestones and log** are in [`store_neutral_test_driver_plan.md`](store_neutral_test_driver_plan.md).
+
+Status (2026-12-06): **investigated; nothing built yet.**
+- **The evidence:** five read-only passes, two before #773 merged and three at master `25e6b73ae`. Their key claims
+  were checked by hand (plan §5).
+- **The design (§3)** is Claude's proposal. The owner's own decisions are marked.
+- **Open:** O1–O6 (§7). Spikes S1–S5 answer what code can answer.
+- **Counts** are grep counts: read them as sizes, not as exact numbers.
+
+## 1. Goal
+
+The owner's principle (2026-12-06) comes from the earlier RavenDB driver, `SparkTestDriver` at `64704f810`:
+
+> The RavenTestDriver holds the store with the documents, the SparkTestDriver is built around it to add features like
+> seeding, initialization, integration with XUnit, .... The only concern of the test-class is to import some data from
+> json files, and write the assertions. Nothing more, nothing less. What I have in mind is the exact same principle, but
+> database agnostic.
+
+The owner also said:
+- "Switching in between databases should preferably also be a one-line change and a package-reference switch", as an
+  app switches its store (one `Use…()` line in `Program.cs` and the provider's package).
+- For E2E, "spawning just a single application host is the desired behavior."
+
+**A store-neutral test project** (proposed, D1):
+
+1. **The database comes from a package.** The provider testing package the project references supplies a database per
+   test case, and the store on it. That is what `RavenTestDriver` did.
+2. **The driver adds the rest.** `SparkTestDriver<TContext>` adds a lazy store, seeding that returns once the data is
+   queryable, JSON fixtures, the views and the xUnit lifetime. A test class seeds and asserts.
+3. **An integration test starts no application host:** no `Program`, no test server.
+4. **Switching the database is one line and a package reference** (owner).
+5. **An E2E collection shares one application host** (owner).
+6. **A class that tests RavenDB itself stays on `RavenSparkTestDriver`**, as today (#536 D35).
+
+**Not the goal:**
+- changing how the E2E project hosts an app: it already shares one host per app and collection (§2.4);
+- moving HR's and Fleet's tests off RavenDB (#756 D10).
+
+## 2. Findings
+
+### 2.1 The old driver, and where its parts went
+
+| Old driver (`64704f810`) | Today |
+|---|---|
+| `Store`: a database per test case, created on first read. 76 of 1,102 Spark.Tests cases (7%) never read it, so they created none (measured, its remarks) | Only `RavenSparkTestDriver` has one. The neutral `SparkTestDriver` (`SparkTestDriver.cs:17-35`) holds only `Database`, created eagerly in `InitializeAsync`. A neutral store comes only from a host |
+| `PreInitialize`: Spark's conventions on the store | `RavenSparkTestDriver`; elsewhere a host's `AddSpark` |
+| `IndexAssemblies`, `DeployIndexesAsync`, `WaitForIndexesAsync` | `RavenSparkTestDriver.cs:138,311,168`. Neutral views deploy only inside `UseSpark` |
+| `SeedAsync`: a write that returns once its indexes caught up | `RavenSparkTestDriver.cs:279`; neutral on the host, `SparkEndpointFactory.cs:300` |
+| `SeedFromJsonAsync` | `RavenSparkTestDriver.cs:298`; neutral on the host, `SparkEndpointFactory.cs:315`, through `SparkJsonFixtures` |
+| (none) | `WaitForConsistencyAsync` on `ISparkTestDatabase` and `SparkEndpointFactory.cs:318` |
+
+### 2.2 How a store becomes ready
+
+- **A store is built by `AddSpark` with a provider and `UseContext<T>`.**
+  - The relational store is built from `ISparkStoredTypes.Types` and the views of the index assemblies
+    (`SparkRelationalExtensions.cs`, around line 84).
+  - `SparkStoredTypes` reads those types from `IModelLoader`, which reads `IModelSource`, the `App_Data/Model` files
+    (`SparkStoredTypes.cs:40-47`). `UseContext` adds the `[IgnoreProperty]` roots on top.
+  - **So a relational store needs the app's model files, not only its context.**
+- **`UseSpark` readies the store** (`SparkMiddleware.cs`). Its steps, and what a test store needs of each:
+
+| Step | Where | A test store |
+|---|---|---|
+| The schema: `SparkSchemaStartup.RunAsync` | `:491`; `SparkSchemaStartup.cs`. Internal, and takes only an `IServiceProvider`. Nothing to do on RavenDB and InMemory | needs it |
+| The views and indexes: `DeploySparkIndexes` | `:833`. Internal, and takes only an `IServiceProvider`. It fills and freezes the index catalog, then deploys | needs it |
+| The expiry stamper and the live change source on the store | `:533`, `:537` | needs them (D3) |
+| The `AfterSpark` module tasks: the data migration runner and the module starters | `:540` | no: a fresh database has nothing to migrate, and a test starts no module |
+| The HTTP pipeline, the model-hash, security and action checks, `VerifySparkValueObjectKeys` | `:289-483`, `:507-528`, `:548` | no |
+
+- **`--spark-migrate` is the precedent** (`SparkCoreCommands.cs:85-108`). It runs the schema, the views and the data
+  migrations without serving HTTP, from a built service provider.
+- **RavenDB's store factory reads `IHostEnvironment`** (`SparkRavenDbExtensions.cs:57`). The test database replaces the
+  `IDocumentStore`, so the factory should not run there. S1 checks that, and the rest of `AddSpark`'s needs without a
+  host.
+- **A referenced app's `App_Data` reaches its test project's output.** CodeCoverage.Tests' and Mercator.Tests' `bin`
+  folders hold `App_Data/Model`, and neither test project names it. How it gets there, and from a package, is S2.
+
+### 2.3 How a test project picks its database today
+
+- **The packages write the choice.** Each provider package's targets write
+  `[assembly: SparkTestDatabase(typeof(…))]` (`Targets/spark-testing-*.targets`).
+- **`SparkTestDatabases.Select` takes it** (`SparkTestDatabases.cs:39-60`):
+  - no attribute throws;
+  - `SPARK_TEST_DATABASE` picks the one of that name;
+  - a single attribute is taken;
+  - several attributes throw.
+
+  There is never a default.
+- **In-repo projects import the targets by hand.** They take the packages as `ProjectReference`s, which do not apply a
+  package's targets. So each csproj imports the targets, and adds InMemory's attribute, itself
+  (`DemoApp.Tests.csproj:42-56`, `CodeCoverage.Tests.csproj:78-87`).
+- **Who references what:**
+  - Spark.Tests references all four;
+  - seven app test projects reference RavenDB and PostgreSQL, most with InMemory too;
+  - Fleet and HR reference RavenDB only.
+- **CI:**
+  - `test.yml` sets `SPARK_TEST_DATABASE` (RavenDB by default). On a database leg it also sets
+    `SPARK_TEST_FILTER=SparkDatabase=Any`, which `tools/test-shard.mjs` adds to the run's filter.
+  - `ProviderNeutralTraitTests` (`:30-40`) requires the trait on the neutral bases and forbids it on `RavenTestDriver`
+    classes.
+- **An app, by comparison,** names its store in one line of `Program.cs` and references the provider's package. A test
+  host overrides that line with `SparkStoreOverride` (an `AsyncLocal`). The app's own `Use…()` then calls `Claims` and
+  registers nothing (`SparkStoreOverride.cs:25`, `SparkMiddleware.cs:217`).
+
+### 2.4 Who uses what (master `25e6b73ae`)
+
+| Project | Today | Notes |
+|---|---|---|
+| MintPlayer.Spark.Tests | `RavenSparkTestDriver` 169 files, `RavenSparkSharedTestDriver` 69, `RavenSparkSharedDatabase` 7, `MessagingRavenTestDriver` 15; `SparkTestDriver` 26, `SparkSharedTestDriver` 1; `new SparkEndpointFactory<` in 85 files | About 35–45 classes test RavenDB itself: messaging, subscriptions, index definitions, search, Files, History, ETL, migrations. 47 `RavenSparkTestDriver` files have no `using Raven.`, which only hints at a portable class: the driver's `Store` is a RavenDB store |
+| CodeCoverage.Tests | `CoverageRavenTest : RavenTestDriver`, 141 classes, 1,329 tests; `CoverageAppTest`, 2 classes, 171 tests, the app booted per test | 14 classes (61 tests) test RavenDB itself, and 6 classes split (apps PRD D16). Five web-host fixtures share a host per collection on `CoverageRavenTest`. 52 files build their own container, 44 through `AddCoverageSession` or `AddCoverageStorage`. None seeds from JSON |
+| Mercator.Tests, MintPlayer.Tests | `SparkTestDriver`, the app's `Program` booted per test (`MercatorAppTest.cs:24`, `MintPlayerAppTest.cs:20`) | |
+| QnA, SparkId, DemoApp | `SparkTestDriver` with `SparkAppRouteHost` | 1–2 classes: route snapshots |
+| SeoTester.Tests | `SeoTesterHostFixture : SparkTestDriver`, a shared host (`SeoTesterHost.cs:209`) | |
+| Fleet, HR | `RavenSparkTestDriver`, 3 classes each | stay (#756 D10) |
+| The template | `PersonTests : SparkTestDriver`, with `SparkEndpointFactory` and a model written in the test | |
+| E2E | one `SparkAppTestHost` per app per collection, about 11 per run | Tests keep apart by unique names, with no reset. The `SparkAppDescriptor.Store` line names the app's store: SqlDemo and Readings on PostgreSQL, the others on RavenDB |
+| Client, Cli, Gs1, Webhooks, Migration tests | no store | |
+
+### 2.5 Cost
+
+- **RavenDB:** a create/delete cycle costs 96–204 ms of server CPU (the old driver's remarks). Deleting a database with
+  an index took 21.8 s under CPU starvation, which `RavenDatabaseDeletion` handles (`RavenSparkTestDriver` remarks).
+- **SQL Server and PostgreSQL:** creating and migrating a database costs 0.77–1 s per case on SQL Server and 0.65–1 s on
+  PostgreSQL. That includes the host start and the drop, with small models (relational PRD, around line 383). The first
+  case pays the server's warm-up: 17 s and 4–5 s.
+- **CodeCoverage's app per test:** about 2.9 s on CI's PostgreSQL (run 47632503500). Its 171 tests took 8 min 15 s, and
+  the job, at 14.5 min, was the slowest of the run.
+- **Templates:**
+  - PostgreSQL can clone a migrated template (`CREATE DATABASE … TEMPLATE`). The relational PRD named it (around line
+    366) and found create-and-migrate cheap enough, with small models.
+  - SQL Server has no template.
+
+## 3. Design direction (proposed by Claude; the owner's decisions are marked)
+
+- **D1. The target** is §1's: the owner's principle, with its six rules proposed.
+- **D2. `SparkTestDriver<TContext>` replaces the thin `SparkTestDriver`.** No backward compatibility: the packages are
+  preview. Its members:
+  - `Database`: as now, but created lazily, as the old driver did (D5).
+  - `Services`: built per test case, before the first use. It holds `AddSpark` with `UseContext<TContext>` and the
+    database's provider, then the database's `ConfigureServices`, then D3's step.
+  - `Store` (`ISparkStore`) and `OpenSession()`.
+  - `SeedAsync(Func<ISparkSession, Task>)`, which returns once the views have caught up (S5);
+    `SeedFromJsonAsync(params string[])`; `WaitForConsistencyAsync()`.
+  - Hooks for a project's base class:
+    - `protected virtual void ConfigureServices(IServiceCollection)`, for the app's own services, such as CodeCoverage's
+      file store and run data;
+    - `protected virtual void ConfigureSpark(ISparkBuilder)`, for Spark modules.
+  - `protected virtual IEnumerable<EntityTypeFile> Models`, for a test that writes its model in code: the framework's
+    tests and the template's sample (D4).
+  - The trait `SparkDatabase=Any`, as now.
+  - A shared twin per class or collection, `SparkSharedDatabase<TContext>` (D7).
+
+  Its shape is O1.
+- **D3. One public step readies a store.** `SparkStoreStartup.PrepareAsync(IServiceProvider, CancellationToken)`, in
+  `MintPlayer.Spark`.
+  - **It runs:** the schema; the views and indexes, with the module registry's assemblies and deployment filter; and the
+    expiry stamper and the live change source.
+  - **It does not run:** data migrations, the module starters and hosted services (messaging, cron, Replication), the
+    HTTP pipeline, or the startup checks.
+  - **`UseSpark` and `--spark-migrate` call it** in place of their internal calls. So a test store is readied by
+    production's own code.
+  - A pass had called the expiry stamper and the live source harmful. They are part of how the store behaves in
+    production, and the old driver's own lesson was a test store that quietly differed from production's: its
+    `PreInitialize` remarks, on RavenDB's stock ids. Whether to keep them is O3.
+- **D4. The model comes from the app.** The driver reads the `App_Data` that the referenced app puts in the test output.
+  A framework test gives its model in code (`Models`). S2 checks this on every app, and from a package.
+- **D5. A database per test case, created lazily** (the old driver's rule): a case that never reads the store creates
+  none. On PostgreSQL, a migrated template per model if S3 finds that creating and migrating an app's model costs more
+  than about 1 s (O4).
+- **D6. The database is one line and a package reference** (the owner's preference). The form of that line is O2.
+- **D7. Hosts:**
+  - An integration test starts none.
+  - An HTTP test (an endpoint, a route snapshot, an MCP tool, a web-host fixture) starts a host on the driver's
+    database:
+    - `SparkEndpointFactory` for a Spark host;
+    - `SparkAppRouteHost` for the app's `Program`.
+  - That host is shared per collection wherever tests can share data (owner: a single host).
+  - E2E stays as it is: one host per app and collection.
+- **D8. The classes that test RavenDB itself stay** on `RavenSparkTestDriver` and `RavenSparkSharedTestDriver`,
+  unchanged. `ProviderNeutralTraitTests` keeps its rule.
+- **D9. One pull request for #777**, by the owner's rule of one pull request per task. Its scope is O5.
+
+## 4. Per project: what changes (proposed)
+
+- **`libs/spark`:** D3, and `UseSpark` and `SparkMigrateCommand` call it.
+- **`libs/testing`:**
+  - D2, and D6's selection;
+  - `SparkEndpointFactory` and `SparkAppRouteHost` run on the driver's database;
+  - the READMEs.
+- **MintPlayer.Spark.Tests:** the 26 `SparkTestDriver` classes move onto D2. The `RavenSparkTestDriver` classes that
+  test no RavenDB feature move if O5 says so.
+- **CodeCoverage.Tests:**
+  - the 141 classes, per apps PRD D16: about 125 move, 6 split and 14 stay;
+  - `CoverageAppTest` and the adapters (`AddCoverageSession`, `AddCoverageStorage`) are deleted;
+  - the five web-host fixtures move onto a shared neutral database.
+- **Mercator.Tests and MintPlayer.Tests:** the app boot per test goes. The classes seed and assert.
+- **QnA, SparkId and DemoApp:** the route snapshots keep `SparkAppRouteHost`, since they test the app's composition. They
+  run on the driver's database.
+- **SeoTester.Tests:** its shared host moves onto the shared twin.
+- **The template:** `PersonTests` seeds and asserts, with the model from the app.
+- **CI:** the PostgreSQL job is laid out by measured class weights (O6).
+- **Docs:**
+  - `libs/testing`'s READMEs and `AGENTS.md`;
+  - `guide-relational-stores.md`: Testing (around line 172) and "Porting a RavenDB app" (around line 197);
+  - `guide-authorization.md` (around line 575);
+  - CLAUDE.md: the lines on test databases and the neutral harness.
+
+## 5. Risks
+
+- **`AddSpark` has only ever run inside a host.** It may ask for more host services than `IHostEnvironment` and
+  `IConfiguration` (S1).
+- **D3 is new public API in the core.**
+- **The cost per test case with an app's model is unmeasured** on the relational stores (S3).
+- **Two referenced apps' `App_Data` may collide** in one test output (S2).
+- **Ported tests meet #756 D15:** ids compared ignoring case, and natural ids under their collection (apps PRD D16's
+  risks).
+- **A test that relies on a stale index's window cannot be neutral.** It stays on RavenDB.
+- **RavenDB's teardown under load** is solved by `RavenDatabaseDeletion`. The new driver keeps it on RavenDB.
+
+## 6. Spikes, milestones, log
+
+They are in [`store_neutral_test_driver_plan.md`](store_neutral_test_driver_plan.md).
+
+## 7. Open questions for the owner
+
+- **O1. The driver's shape** (asked in the grilling, 2026-12-06):
+  - (a) the generic `SparkTestDriver<TContext>` of D2, built with no host;
+  - (b) the same API around a `SparkEndpointFactory` started inside it (a test server, about 30 ms);
+  - (c) a base class per app.
+
+  Claude recommends (a): it is the old design without RavenDB. Against (b): it keeps a web host that no integration test
+  uses. Against (c): it copies framework behaviour into every app. The trap: if `AddSpark` turns out to need more of a
+  host (S1), (a) slowly grows its own host.
+- **O2. The one line:**
+  - (a) **One assembly line names the database**, `[assembly: SparkTestDatabase<PostgreSqlTestDatabase>]`. The packages
+    write nothing, and `SPARK_TEST_DATABASE` overrides the line with any referenced provider, for CI's legs. To switch,
+    change the package and that line.
+  - (b) **Today's rule, tidied.** The package reference decides, and with several the variable picks.
+    `Directory.Build.targets` imports the targets for in-repo test projects, so no csproj imports them by hand.
+  - (c) **A line in the project's test base class**, `UseDatabase(db => db.UsePostgreSql())`, as `Program.cs` does.
+
+  Claude recommends (a), because it is exactly "one line and a package". It sits in one place per project, it is
+  explicit (no attribute hidden in a targets file), and CI keeps its variable. Against (b): a project with several
+  packages has no line at all, and the choice lives in the environment. Against (c): a project with several base
+  classes could name two databases. The trap: today one package needs no line; under (a) a missing line fails the first
+  test, so the message must name the fix, and the template must write the line.
+- **O3. The expiry stamper and the live change source in a test store:**
+  - (a) in, as D3 proposes. Claude recommends (a): the store then behaves as production's does.
+  - (b) out.
+
+  The trap: a test that writes an expiring type sees an `@expires` stamp it did not ask for.
+- **O4. A template database on PostgreSQL:**
+  - (a) only if S3 measures more than about 1 s per case for an app's model. Claude recommends (a).
+  - (b) always;
+  - (c) never.
+
+  The trap: a template must be rebuilt whenever the model changes, which needs a cache key (the model hash), and it
+  needs one template per model in one run.
+- **O5. The pull request's scope:**
+  - (a) every app's test project, the template, and Spark.Tests' 26 neutral classes. Those must move anyway, since D2
+    replaces their base.
+  - (b) also Spark.Tests' `RavenSparkTestDriver` classes that test no RavenDB feature. Nobody has counted them yet: the
+    47 files without a `using Raven.` are a hint, not a count.
+
+  Claude recommends (a), with (b) as a separate issue. Spark.Tests already proves the framework on four stores through
+  its own conformance classes. The trap: one pull request per task is the owner's rule, so (a) leaves Spark.Tests on
+  two drivers, and only the owner can split the work.
+- **O6. CI:**
+  - (a) lay the PostgreSQL job out by measured class weights within 20 jobs, after S3. Claude recommends (a);
+  - (b) keep one job.
+
+## 8. Out of scope
+
+- The E2E project's hosting, beyond running on the driver's databases where it already shares a host.
+- Moving HR and Fleet off RavenDB (#756 D10).
+- A new database provider.
+
+## 9. Spike results
+
+None yet.
