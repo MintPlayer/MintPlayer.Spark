@@ -1,3 +1,4 @@
+using MintPlayer.Spark;
 using CodeCoverage.Entities;
 using CodeCoverage.Feedback;
 using CodeCoverage.Forge;
@@ -43,7 +44,7 @@ public class LinePolicyRecipientTests : CoverageRavenTest
             await seed.SaveChangesAsync();
         }
         using var session = store.OpenAsyncSession();
-        await new LinePolicyRecipient(session, new SingleForgeResolver(integration), [forge], [git], NullLogger<LinePolicyRecipient>.Instance)
+        await new LinePolicyRecipient(session.AsSparkSession(), new SingleForgeResolver(integration), [forge], [git], NullLogger<LinePolicyRecipient>.Instance)
             .HandleAsync(new LinePolicyMessage { RepositoryId = RepositoryId, Number = 7, HeadSha = Head, HeadRef = headRef, BaseRef = baseRef });
     }
 
@@ -141,7 +142,7 @@ public class LinePolicyRecipientTests : CoverageRavenTest
         }
 
         using var session = store.OpenAsyncSession();
-        await new LinePolicyRecipient(session, new SingleForgeResolver(integration), [], [git], NullLogger<LinePolicyRecipient>.Instance)
+        await new LinePolicyRecipient(session.AsSparkSession(), new SingleForgeResolver(integration), [], [git], NullLogger<LinePolicyRecipient>.Instance)
             .HandleAsync(new LinePolicyMessage { RepositoryId = RepositoryId, Number = 7, HeadSha = Head, HeadRef = "fix/thing", BaseRef = "release/dotnet-11.x" });
 
         await integration.DidNotReceiveWithAnyArgs().GetFileContentAsync(default!, default!, default!, default);
@@ -166,7 +167,7 @@ public class LinePolicyRecipientTests : CoverageRavenTest
             kind == "default-branch" ? "main" : "release/dotnet-11.x", new string('b', 40), "fix: guard", IsFirstOpen: false, AuthorIsBot: kind == "bot");
 
         using var session = store.OpenAsyncSession();
-        await new LinePolicyEventsRecipient(session, bus).HandleAsync(new ForgeWebhookMessage<PullRequestUpdated>(EForgeProvider.GitHub, evt));
+        await new LinePolicyEventsRecipient(session.AsSparkSession(), bus).HandleAsync(new ForgeWebhookMessage<PullRequestUpdated>(EForgeProvider.GitHub, evt));
 
         if (forwarded)
             bus.Of<LinePolicyMessage>().Should().ContainSingle().Which.Should().BeEquivalentTo(new LinePolicyMessage

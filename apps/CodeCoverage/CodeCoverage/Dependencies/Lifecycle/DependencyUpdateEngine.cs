@@ -14,9 +14,9 @@ using CodeCoverage.MergeQueue;
 using CodeCoverage.WorkflowHooks;
 using Microsoft.Extensions.Options;
 using MintPlayer.SourceGenerators.Attributes;
+using MintPlayer.Spark.Abstractions.Storage;
 using MintPlayer.Spark.Messaging;
 using MintPlayer.Spark.Messaging.Abstractions;
-using Raven.Client.Documents.Session;
 
 namespace CodeCoverage.Dependencies.Lifecycle;
 
@@ -46,7 +46,7 @@ public interface IDependencyUpdateEngine
 [Register(typeof(IDependencyUpdateEngine), ServiceLifetime.Scoped)]
 public partial class DependencyUpdateEngine : IDependencyUpdateEngine
 {
-    [Inject] private readonly IAsyncDocumentSession session;
+    [Inject] private readonly ISparkSession session;
     [Inject] private readonly IForgeIntegrationResolver forges;
     [Inject] private readonly IEnumerable<IForgeMergeQueue> forgeQueues;
     [Inject] private readonly IEnumerable<IForgeDependencyUpdates> forgeUpdates;
@@ -94,7 +94,7 @@ public partial class DependencyUpdateEngine : IDependencyUpdateEngine
 
     public async Task HandleSignalAsync(DependencyUpdateSignalMessage signal, CancellationToken cancellationToken = default)
     {
-        session.Advanced.OptimisticConcurrencyMode = OptimisticConcurrencyMode.Writes;
+        session.OptimisticConcurrency = true;
         var ct = cancellationToken;
         // #568 D13: a line's run is created by a trigger only; onboarding belongs to the default branch's run.
         if (signal.Line is not null && signal.Kind == EDependencySignal.Onboard) return;
@@ -150,7 +150,7 @@ public partial class DependencyUpdateEngine : IDependencyUpdateEngine
 
     public async Task HandleStepAsync(DependencyUpdateStepMessage step, CancellationToken cancellationToken = default)
     {
-        session.Advanced.OptimisticConcurrencyMode = OptimisticConcurrencyMode.Writes;
+        session.OptimisticConcurrency = true;
         var ct = cancellationToken;
         if (await LoadContextAsync(step.RepositoryId, step.Line, create: false, ct) is not { } context) return;
         var run = context.Run;
@@ -553,7 +553,7 @@ public partial class DependencyUpdateEngine : IDependencyUpdateEngine
 
         // companion-version-maps-PRD §6.4: what each SDK band ships, for the bundled companions; one request for all bands.
         var components = lookup.Platforms.Any(p => p.Sdk == "dotnet")
-            ? (await session.Advanced.LoadStartingWithAsync<PlatformLifecycle.SdkBandComponents>(PlatformLifecycle.SdkBandComponents.Prefix, pageSize: 256, token: ct))
+            ? (await session.LoadStartingWithAsync<PlatformLifecycle.SdkBandComponents>(PlatformLifecycle.SdkBandComponents.Prefix, pageSize: 256, cancellationToken: ct))
                 .Where(b => !b.TagMissing).Select(b => new SdkComponentVersions(b.Band, b.Msbuild, b.Roslyn, b.Nuget)).ToList()
             : [];
 
@@ -723,10 +723,12 @@ public partial class DependencyUpdateEngine : IDependencyUpdateEngine
     /// </summary>
     private async Task<IReadOnlyList<string>> AccountPackagesAsync(Repository repository, CancellationToken ct)
     {
-        var others = await Raven.Client.Documents.LinqExtensions.ToListAsync(session.Query<Repository, Indexes.Repositories_Overview>()
+        var others = await session.ToListAsync(session.Query<Indexes.VRepository, Indexes.Repositories_Overview_View>()
             .Where(r => r.OwnerKey == repository.OwnerKey)
             .Take(1024), ct);
-        var ids = others.Where(r => !r.Id.IsEmpty && r.Id != repository.Id).Select(r => RepositoryManifest.ForRepository(r.Id.Value)).ToList();
+        var ids = others.Select(r => r.Id).OfType<string>()
+            .Where(id => !string.Equals(id, repository.Id.Value, StringComparison.OrdinalIgnoreCase))
+            .Select(RepositoryManifest.ForRepository).ToList();
         if (ids.Count == 0) return [];
         var manifests = await session.LoadAsync<RepositoryManifest>(ids, ct);
         return [.. manifests.Values.OfType<RepositoryManifest>().SelectMany(m => m.Produces)

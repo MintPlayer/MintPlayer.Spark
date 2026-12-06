@@ -4,9 +4,9 @@ using MintPlayer.SourceGenerators.Attributes;
 using MintPlayer.Spark.Abstractions;
 using MintPlayer.Spark.Abstractions.Actions;
 using MintPlayer.Spark.Abstractions.ClientOperations;
+using MintPlayer.Spark.Abstractions.Storage;
 using MintPlayer.Spark.Actions;
 using MintPlayer.Spark.Files.Storage;
-using Raven.Client.Documents.Session;
 
 namespace CodeCoverage.CustomActions;
 
@@ -29,7 +29,7 @@ namespace CodeCoverage.CustomActions;
 /// </remarks>
 public partial class ClearAvatarAction : SparkCustomAction
 {
-    [Inject] private readonly IAsyncDocumentSession session;
+    [Inject] private readonly ISparkSession session;
     [Inject] private readonly IFileStore fileStore;
     [Inject] private readonly IManager manager;
     [Inject] private readonly ILogger<ClearAvatarAction> logger;

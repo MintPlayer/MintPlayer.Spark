@@ -1,3 +1,4 @@
+using MintPlayer.Spark;
 using CodeCoverage.Entities;
 using CodeCoverage.Forge;
 using CodeCoverage.MergeQueue;
@@ -50,7 +51,7 @@ public class MergeQueueResolutionEngineTests : CoverageRavenTest
 
     private async Task<MergeQueueHarness> HarnessAsync(string? yml = null)
     {
-        var harness = new MergeQueueHarness(GetDocumentStore());
+        var harness = new MergeQueueHarness(GetDocumentStore().AsSparkStore());
         if (yml is not null)
             harness.Forge.Files[$"master/{CodeCoverage.Feedback.CoverageYml.FileName}"] = yml;
         await harness.SeedAsync();
@@ -397,7 +398,7 @@ public class MergeQueueResolutionEngineTests : CoverageRavenTest
         await h.DrainAsync();
 
         // Rewrite the stored entry as a pre-O36 document: the run only in the legacy fields.
-        using (var session = h.Store.OpenAsyncSession())
+        using (var session = h.Store.OpenSession())
         {
             var stored = (await session.LoadAsync<MergeQueueEntry>(MergeQueueEntry.DocumentId(RepositoryId, Number)))!;
             stored.Dispatches = [];

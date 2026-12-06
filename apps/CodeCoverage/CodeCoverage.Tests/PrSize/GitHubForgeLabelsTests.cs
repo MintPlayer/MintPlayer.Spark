@@ -1,3 +1,4 @@
+using MintPlayer.Spark;
 using MintPlayer.Spark.Abstractions;
 using System.Net;
 using System.Text.Json;
@@ -100,7 +101,7 @@ public class GitHubForgeLabelsTests
     {
         var session = Substitute.For<IAsyncDocumentSession>();
         session.LoadAsync<Account>(AccountId, Arg.Any<CancellationToken>()).Returns(new Account { GitHubId = 77, Login = "acme", InstallationId = 4242 });
-        return new GitHubForgeLabels(github, new SingleClientHttpFactory(github.Rest), session, NullLogger<GitHubForgeLabels>.Instance);
+        return new GitHubForgeLabels(github, new SingleClientHttpFactory(github.Rest), session.AsSparkSession(), NullLogger<GitHubForgeLabels>.Instance);
     }
 
     private static string Labels(int from, int count)

@@ -69,9 +69,9 @@ public class BotPageTests(SeoTesterHostFixture host)
     /// <summary>Stores a setting's value as an administrator's save does, and drops this instance's snapshot.</summary>
     private async Task SetAsync(string id, string? value)
     {
-        using (var session = host.Database.OpenAsyncSession())
+        using (var session = host.Store.OpenSession())
         {
-            var setting = await session.LoadAsync<Setting>(id);
+            var setting = (await session.LoadAsync<Setting>(id))!;
             setting.Value = value;
             await session.SaveChangesAsync();
         }

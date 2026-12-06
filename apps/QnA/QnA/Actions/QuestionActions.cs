@@ -3,10 +3,9 @@ using System.Linq.Expressions;
 using MintPlayer.SourceGenerators.Attributes;
 using MintPlayer.Spark.Abstractions;
 using MintPlayer.Spark.Actions;
+using MintPlayer.Spark.Abstractions.Storage;
 using QnA.Entities;
 using QnA.Services;
-using Raven.Client.Documents;
-using Raven.Client.Documents.Session;
 
 namespace QnA.Actions;
 
@@ -18,7 +17,7 @@ public partial class QuestionActions : DefaultPersistentObjectActions<Question>,
 {
     [Inject] private readonly QnAAccess access;
     [Inject] private readonly QuestionStateChanges stateChanges;
-    [Inject] private readonly IAsyncDocumentSession session;
+    [Inject] private readonly ISparkSession session;
 
     /// <summary>
     /// Everyone signed in holds <c>Edit/Question</c> and <c>Delete/Question</c> (security.json), so the
@@ -102,17 +101,17 @@ public partial class QuestionActions : DefaultPersistentObjectActions<Question>,
     /// <remarks>
     /// A query, so an index: waited on (bounded) so that an answer posted a moment ago counts, and the
     /// load and the submit agree (D13). An index still stale after the bound fails closed — Delete is
-    /// withheld, which a reload can lift; offering it wrongly would let the author delete answered work.
+    /// withheld, which a reload can lift; offering it wrongly would let the author delete answered work. A store whose
+    /// reads are current answers at once.
     /// </remarks>
     private async Task<bool> HasLiveAnswersAsync(string questionId)
     {
         try
         {
-            return await session.Query<Answer>()
-                .Customize(c => c.WaitForNonStaleResults(TimeSpan.FromSeconds(3)))
-                .AnyAsync(a => a.QuestionId == questionId && a.IsDeleted != true);
+            return await session.AnyAsync(session.Query<Answer>(TimeSpan.FromSeconds(3))
+                .Where(a => a.QuestionId == questionId && a.IsDeleted != true));
         }
-        catch (Exception ex) when (ex is TimeoutException or Raven.Client.Exceptions.RavenTimeoutException)
+        catch (TimeoutException)
         {
             return true;
         }

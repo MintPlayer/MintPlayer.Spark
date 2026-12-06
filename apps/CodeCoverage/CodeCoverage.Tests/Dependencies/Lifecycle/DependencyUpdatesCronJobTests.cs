@@ -1,3 +1,4 @@
+using MintPlayer.Spark;
 using MintPlayer.Spark.Abstractions;
 using CodeCoverage.Dependencies.Lifecycle;
 using CodeCoverage.Entities;
@@ -76,7 +77,7 @@ public class DependencyUpdatesCronJobTests : CoverageRavenTest
     {
         var bus = new RecordingBus();
         using var session = store.OpenAsyncSession();
-        await new DependencyUpdatesCronJob(session, bus, new MutableTime(now), NullLogger<DependencyUpdatesCronJob>.Instance).RunAsync(CancellationToken.None);
+        await new DependencyUpdatesCronJob(session.AsSparkSession(), bus, new MutableTime(now), NullLogger<DependencyUpdatesCronJob>.Instance).RunAsync(CancellationToken.None);
         return bus;
     }
 

@@ -1,3 +1,4 @@
+using MintPlayer.Spark;
 using CodeCoverage.Entities;
 using CodeCoverage.Forge;
 using CodeCoverage.MergeQueue;
@@ -50,7 +51,8 @@ public class MergeQueueWebhookTests : CoverageRavenTest
         var services = new ServiceCollection();
         services.AddLogging(logging => logging.SetMinimumLevel(LogLevel.None));
         using var session = store.OpenAsyncSession();
-        services.AddSingleton<IAsyncDocumentSession>(session);
+        services.AddCoverageSession(session);
+        services.AddSingleton(session.AsSparkSession());
         services.AddSingleton<MintPlayer.Spark.Messaging.Abstractions.IMessageBus>(bus);
         services.AddSingleton<MintPlayer.Spark.Webhooks.GitHub.Services.IGitHubInstallationService>(new StubGitHub());
         services.AddSingleton<CodeCoverage.Services.IGitHubIndexQueries, CodeCoverage.Services.GitHubIndexQueries>();
@@ -455,7 +457,7 @@ public class MergeQueueWebhookTests : CoverageRavenTest
     {
         var bus = new RecordingMessageBus();
         using var session = store.OpenAsyncSession();
-        var recipient = new MergeQueueEventsRecipient(session, bus);
+        var recipient = new MergeQueueEventsRecipient(session.AsSparkSession(), bus);
         await ((MintPlayer.Spark.Messaging.Abstractions.IRecipient<ForgeWebhookMessage<TEvent>>)recipient).HandleAsync(new ForgeWebhookMessage<TEvent>(EForgeProvider.GitHub, evt));
         return bus;
     }

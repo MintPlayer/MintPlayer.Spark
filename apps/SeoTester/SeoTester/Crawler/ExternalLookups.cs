@@ -1,5 +1,5 @@
 using MintPlayer.Spark.Abstractions;
-using Raven.Client.Documents;
+using MintPlayer.Spark.Abstractions.Storage;
 using SeoTester.Checks;
 using SeoTester.Entities;
 using SeoTester.Fetching;
@@ -12,7 +12,7 @@ namespace SeoTester.Crawler;
 /// Spike S4 decided: RDAP through the bootstrap only, no WHOIS, no hard-coded endpoints; a registry without RDAP or
 /// without an expiry is "not published", never an error.
 /// </summary>
-public sealed class ExternalLookups(IDocumentStore store, ISeoFetcher fetcher, TimeProvider time, IConfiguration configuration)
+public sealed class ExternalLookups(ISparkStore store, ISeoFetcher fetcher, TimeProvider time, IConfiguration configuration)
 {
     /// <summary>Most bytes of a lookup answer read and cached.</summary>
     private const int MaxAnswerBytes = 512 * 1024;
@@ -46,7 +46,7 @@ public sealed class ExternalLookups(IDocumentStore store, ISeoFetcher fetcher, T
     {
         var id = LookupCache.IdFor(kind, key);
         var now = time.GetUtcNow().UtcDateTime;
-        using (var session = store.OpenAsyncSession())
+        using (var session = store.OpenSession())
         {
             if (await session.LoadAsync<LookupCache>(id, cancellationToken) is { ExpiresAtUtc: { } until } cached && until > now)
                 return cached;
@@ -64,7 +64,7 @@ public sealed class ExternalLookups(IDocumentStore store, ISeoFetcher fetcher, T
             // A failure is cached briefly, so a registry that rate-limits (429) is not asked again by every run.
             ExpiresAtUtc = now + (result.Ok || result.StatusCode == 404 ? lifetime : TimeSpan.FromMinutes(15)),
         };
-        using (var session = store.OpenAsyncSession())
+        using (var session = store.OpenSession())
         {
             await session.StoreAsync(entry, cancellationToken);
             await session.SaveChangesAsync(cancellationToken);

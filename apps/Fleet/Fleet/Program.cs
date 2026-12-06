@@ -52,6 +52,10 @@ builder.WebHost.ConfigureKestrel(kestrel =>
 
 builder.Services.AddSparkFull(builder.Configuration, options =>
 {
+    // The store (#756): RavenDB, configured from Spark:RavenDb. Named here rather than left to the bundle's default, so
+    // the store is the one line a port changes. Fleet stays on RavenDB (apps_store_agnostic_PRD D10): its files are
+    // RavenDB attachments, and another store needs a file store in AddFiles below.
+    options.Store = spark => spark.UseRavenDb();
     // Everything else comes from the `Spark:Replication` section, bound by AddReplication. The assemblies and the
     // registry's store are the settings configuration cannot express; the registry's location is configuration.
     options.Replication = opt =>

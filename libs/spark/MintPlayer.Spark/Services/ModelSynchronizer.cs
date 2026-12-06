@@ -81,9 +81,10 @@ internal partial class ModelSynchronizer : IModelSynchronizer
                 + " Synchronization stopped before writing anything.");
         }
 
-        // Find all query-root (IQueryable<T>) properties on the SparkContext
+        // Find all query-root (IQueryable<T>) properties on the SparkContext. A root marked [IgnoreProperty] is a stored
+        // collection that is no persistent object (#756 M8j): it gets no model file.
         var queryableProperties = contextType.GetCachedProperties()
-            .Where(p => SparkContextQueryables.IsQueryRoot(p.PropertyType))
+            .Where(SparkContextQueryables.IsModelRoot)
             .ToList();
 
         // Track types to process (including embedded types)
@@ -540,7 +541,7 @@ internal partial class ModelSynchronizer : IModelSynchronizer
     internal static IReadOnlyList<string> DescribeDescriptionDrift(Type contextType, string contentRootPath)
     {
         var entityTypes = contextType.GetCachedProperties()
-            .Where(p => SparkContextQueryables.IsQueryRoot(p.PropertyType))
+            .Where(SparkContextQueryables.IsModelRoot)
             .Select(p => GetQueryableEntityType(p.PropertyType))
             .Where(t => t is not null)
             .Cast<Type>()

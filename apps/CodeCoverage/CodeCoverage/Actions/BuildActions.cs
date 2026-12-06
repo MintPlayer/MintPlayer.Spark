@@ -2,10 +2,9 @@ using CodeCoverage.Forge;
 using CodeCoverage.Entities;
 using CodeCoverage.Services;
 using MintPlayer.SourceGenerators.Attributes;
+using MintPlayer.Spark.Abstractions.Storage;
 using MintPlayer.Spark.Actions;
 using MintPlayer.Spark.Queries;
-using Raven.Client.Documents.Linq;
-using Raven.Client.Documents.Session;
 
 namespace CodeCoverage.Actions;
 
@@ -19,7 +18,7 @@ namespace CodeCoverage.Actions;
 public partial class BuildActions : DefaultPersistentObjectActions<Build>
 {
     [Inject] private readonly ISparkVisibility visibility;
-    [Inject] private readonly IAsyncDocumentSession session;
+    [Inject] private readonly ISparkSession session;
 
     public override async Task<bool> IsAllowedAsync(string action, Build entity)
     {
@@ -50,10 +49,12 @@ public partial class BuildActions : DefaultPersistentObjectActions<Build>
     /// prefix filtering — FileCoverage/BuildTreeSummary share the id prefix but are
     /// different collections and never enter this query).
     /// </summary>
-    public IRavenQueryable<Build> Commit_Builds(CustomQueryArgs args)
+    public IQueryable<Build> Commit_Builds(CustomQueryArgs args)
     {
         args.EnsureParent("Commit");
-        return session.Query<Build, Indexes.Builds_Overview>()
+        // The view's entities, not its rows: the grid reads every attribute of the document, and a row carries only the
+        // indexed ones. On RavenDB the index answers, so the query makes no auto-index (D-O18, #756 M8i).
+        return session.Query<Build, Indexes.Builds_Overview_View>()
             .Where(b => b.Commit == args.Parent!.Id);
     }
 }

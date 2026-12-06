@@ -36,7 +36,11 @@
       it, and the guide beside it because that is where the target looks for it.
     -->
     <None Include="AGENTS.md" Pack="true" PackagePath="\" />
-    <None Include="Targets\spark-testing.targets" Pack="true" PackagePath="build\MintPlayer.Spark.Testing.targets" />
+    <!-- buildTransitive: a test project usually references a provider's testing package (MintPlayer.Spark.Testing.RavenDB,
+         .SqlServer, .PostgreSql), which brings this one transitively. Under build\ the targets reached only a direct
+         reference, and the spark-app template's tests project failed with SPARK001 (#756 M4). NuGet imports
+         buildTransitive for a direct reference too. -->
+    <None Include="Targets\spark-testing.targets" Pack="true" PackagePath="buildTransitive\MintPlayer.Spark.Testing.targets" />
   </ItemGroup>
 
   <ItemGroup>

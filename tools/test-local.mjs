@@ -33,10 +33,10 @@ const E2E = 'MintPlayer.Spark.E2E.Tests';
 // project's project.json too (implicitDependencies, and its ClientApp to the test inputs), or a change to the app
 // alone replays the suite's last result from the Nx cache instead of running it (#536, run 45814177990).
 // SqlDemo runs on PostgreSQL (#536): SPARK_TEST_POSTGRESQL's server, or the embedded instance.
-const E2E_APPS = ['Fleet', 'QnA', 'HR', 'SparkId', 'MintPlayer', 'SqlDemo', 'Mercator'];
+const E2E_APPS = ['Fleet', 'QnA', 'HR', 'SparkId', 'MintPlayer', 'SqlDemo', 'Readings', 'Mercator'];
 // Their ClientApps. The .NET projects no longer depend on them in the Nx graph, so they are built here, in
 // parallel and from the cache, rather than one at a time by the host's own bundle check.
-const E2E_CLIENT_APPS = ['@spark-demo/fleet-demo', '@spark-demo/qna-demo', '@spark-demo/hr-demo', '@spark-demo/sparkid-demo', '@spark-apps/mint-player', '@spark-demo/sql-demo', '@spark-apps/mercator'];
+const E2E_CLIENT_APPS = ['@spark-demo/fleet-demo', '@spark-demo/qna-demo', '@spark-demo/hr-demo', '@spark-demo/sparkid-demo', '@spark-apps/mint-player', '@spark-demo/sql-demo', '@spark-demo/readings', '@spark-apps/mercator'];
 
 const passthrough = process.argv.slice(2);
 

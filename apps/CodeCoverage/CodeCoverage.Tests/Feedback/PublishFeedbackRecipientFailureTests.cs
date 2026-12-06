@@ -1,3 +1,5 @@
+using MintPlayer.Spark;
+using MintPlayer.Spark.Files;
 using CodeCoverage.Entities;
 using CodeCoverage.Feedback;
 using CodeCoverage.Forge;
@@ -69,7 +71,7 @@ public class PublishFeedbackRecipientFailureTests : CoverageRavenTest
         using (var session = store.OpenAsyncSession())
         {
             var recipient = new PublishFeedbackRecipient(
-                session, baseResolver, new SingleForgeResolver(forge),
+                session.AsSparkSession(), store.RunData(), baseResolver, new SingleForgeResolver(forge),
                 new ConfigurationBuilder().Build(), NullLogger<PublishFeedbackRecipient>.Instance);
             await recipient.HandleAsync(new PublishFeedbackMessage { BuildId = BuildId });
         }

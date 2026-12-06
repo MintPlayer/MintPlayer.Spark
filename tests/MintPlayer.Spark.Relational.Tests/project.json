@@ -1,6 +1,16 @@
 {
   "name": "MintPlayer.Spark.Relational.Tests",
   "$schema": "../../node_modules/nx/schemas/project-schema.json",
+  "namedInputs": {
+    "default": [
+      "{projectRoot}/**/*",
+      "sharedGlobals",
+      "{workspaceRoot}/tests/MintPlayer.Spark.Tests/Storage/SparkStoreConformanceTests.cs",
+      "{workspaceRoot}/tests/MintPlayer.Spark.Tests/Storage/SparkAtomicValuesConformanceTests.cs",
+      "{workspaceRoot}/tests/MintPlayer.Spark.Tests/Storage/SparkSubscriptionsConformanceTests.cs",
+      "{workspaceRoot}/tests/MintPlayer.Spark.Tests/Storage/SparkRevisionsConformanceTests.cs"
+    ]
+  },
   "targets": {
     "test": {
       "inputs": [

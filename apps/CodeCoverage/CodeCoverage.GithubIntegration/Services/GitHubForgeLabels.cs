@@ -5,9 +5,9 @@ using System.Text.Json;
 using System.Text.Json.Nodes;
 using CodeCoverage.Forge;
 using MintPlayer.SourceGenerators.Attributes;
+using MintPlayer.Spark.Abstractions.Storage;
 using MintPlayer.Spark.Webhooks.GitHub.Services;
 using Octokit.GraphQL;
-using Raven.Client.Documents.Session;
 using static Octokit.GraphQL.Variable;
 using Account = CodeCoverage.Entities.Account;
 using GraphQLQuery = Octokit.GraphQL.Query;
@@ -36,7 +36,7 @@ public partial class GitHubForgeLabels : IForgeLabels
 {
     [Inject] private readonly IGitHubInstallationService installationService;
     [Inject] private readonly IHttpClientFactory httpClientFactory;
-    [Inject] private readonly IAsyncDocumentSession session;
+    [Inject] private readonly ISparkSession session;
     [Inject] private readonly ILogger<GitHubForgeLabels> logger;
 
     private static readonly Uri ApiBase = new("https://api.github.com/");

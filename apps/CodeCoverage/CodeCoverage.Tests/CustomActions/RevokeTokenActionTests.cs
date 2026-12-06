@@ -54,7 +54,7 @@ public class RevokeTokenActionTests : CoverageRavenTest
 
         var services = new ServiceCollection();
         services.AddLogging();
-        services.AddSingleton(session);
+        services.AddCoverageSession(session);
         services.AddSingleton(manager);
         services.AddSingleton(visibility);
         services.AddSingleton<IHttpContextAccessor>(new HttpContextAccessor
@@ -81,7 +81,7 @@ public class RevokeTokenActionTests : CoverageRavenTest
         await session.StoreAsync(new ApiToken
         {
             Description = "ci",
-            Account = account ?? OwnerAccount,
+            Account = Id<Account>.FromTrusted(account ?? OwnerAccount),
             Scope = "Account",
             RevokedAtUtc = revokedAt,
         }, TokenId);
@@ -155,7 +155,7 @@ public class RevokeTokenActionTests : CoverageRavenTest
         using var store = GetDocumentStore();
         using (var seed = store.OpenAsyncSession())
         {
-            await seed.StoreAsync(new ApiToken { Description = "orphan", Account = account, Scope = "Account" }, TokenId);
+            await seed.StoreAsync(new ApiToken { Description = "orphan", Account = Id<Account>.FromTrusted(account), Scope = "Account" }, TokenId);
             await seed.SaveChangesAsync();
         }
 
@@ -212,7 +212,7 @@ public class RevokeTokenActionTests : CoverageRavenTest
         const string foreignToken = "ApiTokens/2-A";
         using (var seed = store.OpenAsyncSession())
         {
-            await seed.StoreAsync(new ApiToken { Description = "theirs", Account = OtherAccount, Scope = "Account" }, foreignToken);
+            await seed.StoreAsync(new ApiToken { Description = "theirs", Account = Id<Account>.FromTrusted(OtherAccount), Scope = "Account" }, foreignToken);
             await seed.SaveChangesAsync();
         }
 
@@ -232,7 +232,7 @@ public class RevokeTokenActionTests : CoverageRavenTest
         const string secondToken = "ApiTokens/3-A";
         using (var seed = store.OpenAsyncSession())
         {
-            await seed.StoreAsync(new ApiToken { Description = "second", Account = OwnerAccount, Scope = "Account" }, secondToken);
+            await seed.StoreAsync(new ApiToken { Description = "second", Account = Id<Account>.FromTrusted(OwnerAccount), Scope = "Account" }, secondToken);
             await seed.SaveChangesAsync();
         }
 

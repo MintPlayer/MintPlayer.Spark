@@ -49,28 +49,75 @@ internal sealed class RavenSparkSession : ISparkSession
 
     /// <remarks>
     /// A <see cref="Abstractions.Views.SparkView{TRow}"/> is the static index deployed under its name (#536 D32, D42); the
-    /// row's members are its stored fields, so the rows read from it are the row type.
+    /// row's members are its stored fields, so the rows read from it are the row type. A view that a native index of its
+    /// name shadows is the native index (<see cref="ViewQuery{T, TView}"/>).
     /// </remarks>
     public IQueryable<T> Query<T, TIndex>() where T : class where TIndex : class, new()
         => AbsentIsNull(typeof(Abstractions.Views.ISparkView).IsAssignableFrom(typeof(TIndex))
-            ? Session.Query<T>(ViewName<T, TIndex>.Name)
+            ? ViewQuery<T, TIndex>.Open(Session)
             : IndexQuery<T, TIndex>.Open(Session));
 
     public IQueryable<T> Query<T, TIndex>(TimeSpan waitForIndexes) where T : class where TIndex : class, new()
         => Query<T, TIndex>() is IRavenQueryable<T> raven ? raven.Customize(c => c.WaitForNonStaleResults(waitForIndexes)) : Query<T, TIndex>();
 
-    private static class ViewName<T, TView> where T : class
+    /// <summary>The query a view opens: the static index of its name, or the native index that shadows it.</summary>
+    /// <remarks>
+    /// <c>[GenerateIndex]</c> emits a native index and its view twin (<c>X_View</c>, named <c>X</c>) in one assembly. The
+    /// catalog lets the native index shadow the twin, so the twin is never deployed, and RavenDB knows the native index as
+    /// <c>X/Y</c> only: a query by the name <c>X_Y</c> fails with <c>IndexDoesNotExistException</c> (#756, measured on
+    /// RavenDB 7.2.6). A twin therefore opens the native index exactly as <c>Query&lt;T, X&gt;()</c> does. Its rows are
+    /// projected like a deployed view's (<see cref="ViewRows{T}"/>), for the row type only: without that RavenDB answered
+    /// with the source documents as rows, a column the index computes came back empty, and the session tracked each
+    /// document as a row, so a later load of the same id failed its cast to the entity (#756 M8i). The native index is
+    /// looked for in the view's own assembly, where the generator puts it, because an ad hoc session (<c>AsSparkSession</c>)
+    /// has no catalog to ask.
+    /// </remarks>
+    private static class ViewQuery<T, TView> where T : class
     {
-        public static readonly string Name = Resolve();
+        private static readonly Func<IAsyncDocumentSession, IQueryable<T>> open = Bind();
 
-        private static string Resolve()
+        public static IQueryable<T> Open(IAsyncDocumentSession session) => open(session);
+
+        private static Func<IAsyncDocumentSession, IQueryable<T>> Bind()
         {
             var view = Abstractions.Views.SparkViewEntries.Instantiate(typeof(TView));
-            if (view.RowType != typeof(T))
-                throw new InvalidOperationException($"View {view.Name} yields {view.RowType.Name}, not {typeof(T).Name}.");
-            ViewIndexNames.TryAdd(view.Name, 0);
-            return view.Name;
+            // A view with a row per entity answers for its entities too (#756 M8i): from the same index, unprojected, so
+            // RavenDB returns the documents, tracked, and makes no auto-index.
+            var entities = Abstractions.Views.SparkViewEntries.QueriesEntities(view, typeof(T));
+
+            if (ShadowingIndex(typeof(TView), view.Name) is { } native)
+            {
+                if (!entities)
+                    ViewRowTypes.TryAdd(((global::Raven.Client.Documents.Indexes.AbstractCommonApiForIndexes)Activator.CreateInstance(native)!).IndexName, typeof(T));
+                return typeof(IndexQuery<,>).MakeGenericType(typeof(T), native)
+                    .GetMethod(nameof(IndexQuery<object, object>.Open))!
+                    .CreateDelegate<Func<IAsyncDocumentSession, IQueryable<T>>>();
+            }
+
+            if (!entities)
+                ViewRowTypes.TryAdd(view.Name, typeof(T));
+            var name = view.Name;
+            return session => session.Query<T>(name);
         }
+    }
+
+    /// <summary>The RavenDB index class named <paramref name="name"/> in <paramref name="viewType"/>'s assembly, if any.</summary>
+    private static Type? ShadowingIndex(Type viewType, string name)
+    {
+        Type?[] types;
+        try
+        {
+            types = viewType.Assembly.GetTypes();
+        }
+        catch (ReflectionTypeLoadException e)
+        {
+            types = e.Types;
+        }
+
+        return types.FirstOrDefault(t => t is { IsAbstract: false }
+            && string.Equals(t.Name, name, StringComparison.Ordinal)
+            && typeof(global::Raven.Client.Documents.Indexes.AbstractCommonApiForIndexes).IsAssignableFrom(t)
+            && t.GetConstructor(Type.EmptyTypes) is not null);
     }
 
     /// <summary>O11: <c>== null</c> also finds a field the document never wrote (<see cref="RavenAbsentNullRewriter"/>).</summary>
@@ -191,6 +238,16 @@ internal sealed class RavenSparkSession : ISparkSession
     /// </remarks>
     public async Task SaveChangesAsync(CancellationToken cancellationToken = default)
     {
+        await CommitAsync(cancellationToken);
+        await afterCommit.RunAsync(cancellationToken);
+    }
+
+    private readonly SparkAfterCommitActions afterCommit = new();
+
+    public void AfterSaveChanges(Func<CancellationToken, Task> action) => afterCommit.Add(action);
+
+    private async Task CommitAsync(CancellationToken cancellationToken)
+    {
         var claimed = new List<(string Key, string Owner, long Index)>();
         try
         {
@@ -198,7 +255,7 @@ internal sealed class RavenSparkSession : ISparkSession
                 if (await ClaimAsync(key, owner, cancellationToken) is { } index)
                     claimed.Add((key, owner, index));
 
-            await Session.SaveChangesAsync(cancellationToken);
+            await SaveWithChangesAsync(cancellationToken);
         }
         catch (Exception ex)
         {
@@ -230,6 +287,112 @@ internal sealed class RavenSparkSession : ISparkSession
         Session.Advanced.Patch<T, TItem>(id, list, array => array.Add(item));
     }
 
+    /// <remarks>
+    /// A patch script in the save's batch; the server skips a document that does not exist. It is deferred as a
+    /// <c>PatchCommandData</c> rather than RavenDB's typed <c>Advanced.Patch</c>: measured on 7.2 (#756 A2), the typed
+    /// patch moved the version of a document whose value was already stored (A:1 to A:3), and the same assignment
+    /// deferred as a script came back NotModified (A:3 stayed A:3).
+    /// </remarks>
+    public void PatchSet<T, TValue>(string id, System.Linq.Expressions.Expression<Func<T, TValue>> member, TValue value) where T : class
+    {
+        ArgumentException.ThrowIfNullOrEmpty(id);
+        DeferPatch(id, $"this.{FieldPath(member, value)} = args.value;", value);
+    }
+
+    /// <remarks>A server-side patch script in the save's batch, as <see cref="PatchSet{T, TValue}"/>; a zero writes nothing.</remarks>
+    public void PatchIncrement<T, TValue>(string id, System.Linq.Expressions.Expression<Func<T, TValue>> member, TValue delta)
+        where T : class where TValue : struct, System.Numerics.INumber<TValue>
+    {
+        ArgumentException.ThrowIfNullOrEmpty(id);
+        var path = FieldPath(member, delta);
+        if (delta != TValue.Zero)
+            DeferPatch(id, $"this.{path} += args.value;", delta);
+    }
+
+    /// <summary>The stored path of <paramref name="member"/>, checked by <see cref="RqlIdentifier.FieldPath"/> before a script splices it.</summary>
+    private static string FieldPath<T, TValue>(System.Linq.Expressions.Expression<Func<T, TValue>> member, TValue value) where T : class
+        => RqlIdentifier.FieldPath(new SparkSetters<T>().Set(member, value).Setters[0].Path);
+
+    private void DeferPatch(string id, string script, object? value)
+        => Session.Advanced.Defer(new global::Raven.Client.Documents.Commands.Batches.PatchCommandData(id, null, new PatchRequest
+        {
+            Script = script,
+            Values = { ["value"] = value },
+        }));
+
+    /// <summary>The changes <see cref="Patch{T}"/> staged, run by the next save.</summary>
+    private readonly List<(Type Type, string Id, Func<object, bool> Change)> changes = [];
+
+    /// <summary>How many times a save runs when a document a <see cref="Patch{T}"/> changed was written by another first.</summary>
+    private const int ChangeAttempts = 10;
+
+    /// <remarks>
+    /// RavenDB runs no .NET on the server, so the save reads the document, runs the change and stores the document under
+    /// the version it read. When another write got there first, the batch fails as a whole, and the save evicts what it
+    /// changed, reads it again and runs the changes again (<see cref="ChangeAttempts"/>).
+    /// </remarks>
+    public void Patch<T>(string id, Func<T, bool> change) where T : class
+    {
+        ArgumentException.ThrowIfNullOrEmpty(id);
+        ArgumentNullException.ThrowIfNull(change);
+        changes.Add((typeof(T), id, entity => change((T)entity)));
+    }
+
+    /// <summary>Runs the staged changes on the documents as this session reads them, and stores each changed one under its version.</summary>
+    /// <returns>The documents a change changed, by id.</returns>
+    private async Task<Dictionary<string, object>> ApplyChangesAsync(CancellationToken cancellationToken)
+    {
+        // Only a copy the caller already holds can carry the caller's own edits. A copy read here may look changed although
+        // nobody touched it: a document a JavaScript patch wrote reads back as JSON the entity writes differently (measured
+        // on the retry, after another session's patch).
+        var held = changes.Select(c => c.Id).Where(Session.Advanced.IsLoaded).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        // The others are read together, one request per type: a request each spent the session's budget (30) on a save
+        // that changes more documents than that (a sample's pages in SeoTester).
+        foreach (var group in changes.Where(c => !held.Contains(c.Id)).GroupBy(c => c.Type))
+            await LoadAsync(group.Key, group.Select(c => c.Id).Distinct(StringComparer.OrdinalIgnoreCase), cancellationToken);
+
+        var changed = new Dictionary<string, object>(StringComparer.OrdinalIgnoreCase);
+        foreach (var (type, id, change) in changes)
+        {
+            if (!changed.TryGetValue(id, out var entity))
+            {
+                // Read above or held already: the session answers from what it tracks, without a request.
+                entity = await LoadAsync(type, id, cancellationToken);
+                if (entity is null)
+                    continue;
+                if (held.Contains(id) && Session.Advanced.HasChanged(entity))
+                    throw new InvalidOperationException($"Patch on '{id}', which this session has changed: change the document itself instead.");
+            }
+            if (!change(entity))
+                continue;
+            changed[id] = entity;
+            await Session.StoreAsync(entity, Session.Advanced.GetChangeVectorFor(entity), id, cancellationToken);
+        }
+        return changed;
+    }
+
+    /// <summary>Saves the session; a conflict on a document a <see cref="Patch{T}"/> changed runs the changes again.</summary>
+    private async Task SaveWithChangesAsync(CancellationToken cancellationToken)
+    {
+        for (var attempt = 1; ; attempt++)
+        {
+            var changed = await ApplyChangesAsync(cancellationToken);
+            try
+            {
+                await Session.SaveChangesAsync(cancellationToken);
+                changes.Clear();
+                return;
+            }
+            catch (global::Raven.Client.Exceptions.ConcurrencyException conflict)
+                when (attempt < ChangeAttempts && conflict.Id is { } id && changed.ContainsKey(id))
+            {
+                foreach (var entity in changed.Values)
+                    Session.Advanced.Evict(entity);
+                await Task.Delay(Random.Shared.Next(5, 20 * attempt), cancellationToken);
+            }
+        }
+    }
+
     // ---- set-based ----
 
     /// <summary>How long a set-based operation waits for a stale index, and for itself to finish.</summary>
@@ -237,8 +400,9 @@ internal sealed class RavenSparkSession : ISparkSession
 
     public async Task<long> DeleteWhereAsync<T>(System.Linq.Expressions.Expression<Func<T, bool>> predicate, CancellationToken cancellationToken = default) where T : class
     {
-        var operation = await Operations.SendAsync(new DeleteByQueryOperation(IndexQueryFor(predicate), BulkOptions), token: cancellationToken);
-        return (await operation.WaitForCompletionAsync<BulkOperationResult>(BulkTimeout)).Total;
+        // RavenBulkOperation, not WaitForCompletionAsync: a torn state read answers a completed operation with no result.
+        var result = await RavenBulkOperation.RunAsync(Store, DatabaseName, new DeleteByQueryOperation(IndexQueryFor(predicate), BulkOptions), BulkTimeout, cancellationToken);
+        return result.Total;
     }
 
     /// <remarks>
@@ -264,8 +428,8 @@ internal sealed class RavenSparkSession : ISparkSession
         query.Query += $" update {{ {assignments}}}";
         query.QueryParameters = parameters;
 
-        var operation = await Operations.SendAsync(new PatchByQueryOperation(query, BulkOptions), token: cancellationToken);
-        return (await operation.WaitForCompletionAsync<BulkOperationResult>(BulkTimeout)).Total;
+        var result = await RavenBulkOperation.RunAsync(Store, DatabaseName, new PatchByQueryOperation(query, BulkOptions), BulkTimeout, cancellationToken);
+        return result.Total;
     }
 
     private static QueryOperationOptions BulkOptions => new() { AllowStale = false, StaleTimeout = BulkTimeout, RetrieveDetails = false };
@@ -282,7 +446,9 @@ internal sealed class RavenSparkSession : ISparkSession
     private readonly List<(string Key, string Owner, bool Claim)> reservations = [];
 
     private global::Raven.Client.Documents.Operations.OperationExecutor Operations
-        => Store.Operations.ForDatabase(((InMemoryDocumentSessionOperations)Session).DatabaseName);
+        => Store.Operations.ForDatabase(DatabaseName);
+
+    private string DatabaseName => ((InMemoryDocumentSessionOperations)Session).DatabaseName;
 
     public void Reserve(string key, string ownerId)
     {
@@ -391,7 +557,38 @@ internal sealed class RavenSparkSession : ISparkSession
     public async IAsyncEnumerable<SparkStreamResult<T>> StreamAsync<T>(IQueryable<T> query,
         [System.Runtime.CompilerServices.EnumeratorCancellation] CancellationToken cancellationToken = default)
     {
-        await using var stream = await Session.Advanced.StreamAsync(RavenIdQueryRewriter.Rewrite(ViewRows(query)), cancellationToken);
+        var rows = ViewRows(query);
+        var projected = !ReferenceEquals(rows, query);
+        await using var stream = await Session.Advanced.StreamAsync(RavenIdQueryRewriter.Rewrite(rows), cancellationToken);
+        while (await stream.MoveNextAsync())
+        {
+            var document = projected ? RowIdentity<T>.Lower(stream.Current.Document) : stream.Current.Document;
+            yield return new SparkStreamResult<T>(stream.Current.Id, document, stream.Current.ChangeVector);
+        }
+    }
+
+    /// <remarks>
+    /// A type is read with a collection query by id prefix: the server sends that collection's documents only, and
+    /// answers from its document storage, without an index. Every collection (<see cref="object"/>) is read with the
+    /// prefix stream, as the sweeps always have been.
+    /// </remarks>
+    public async IAsyncEnumerable<SparkStreamResult<T>> StreamStartingWithAsync<T>(string idPrefix,
+        [System.Runtime.CompilerServices.EnumeratorCancellation] CancellationToken cancellationToken = default) where T : class
+    {
+        ArgumentException.ThrowIfNullOrEmpty(idPrefix);
+        if (typeof(T) == typeof(object))
+        {
+            await using var all = await Session.Advanced.StreamAsync<T>(startsWith: idPrefix, token: cancellationToken);
+            while (await all.MoveNextAsync())
+                yield return new SparkStreamResult<T>(all.Current.Id, all.Current.Document, all.Current.ChangeVector);
+            yield break;
+        }
+
+        // The collection name is an identifier, checked before it is spliced; the prefix is a parameter.
+        var query = Session.Advanced
+            .AsyncRawQuery<T>($"from {RqlIdentifier.Collection(GetCollectionName(typeof(T)))} where startsWith(id(), $prefix)")
+            .AddParameter("prefix", idPrefix);
+        await using var stream = await Session.Advanced.StreamAsync(query, cancellationToken);
         while (await stream.MoveNextAsync())
             yield return new SparkStreamResult<T>(stream.Current.Id, stream.Current.Document, stream.Current.ChangeVector);
     }
@@ -469,6 +666,8 @@ internal sealed class RavenSparkSession : ISparkSession
     {
         Session.Advanced.Clear();
         reservations.Clear();
+        changes.Clear();
+        afterCommit.Clear();
     }
 
     public event Action<object>? BeforeStore
@@ -528,12 +727,44 @@ internal sealed class RavenSparkSession : ISparkSession
     /// RavenDB query goes over the wire.
     /// </remarks>
     public async Task<List<T>> ToListAsync<T>(IQueryable<T> query, CancellationToken cancellationToken = default)
-        => query is IRavenQueryable<T> && RavenIdQueryRewriter.Rewrite(ViewRows(query)) is IRavenQueryable<T> raven
-            ? await raven.ToListAsync(cancellationToken)
-            : [.. query];
+    {
+        if (query is not IRavenQueryable<T>)
+            return [.. query];
+        var rows = ViewRows(query);
+        if (RavenIdQueryRewriter.Rewrite(rows) is not IRavenQueryable<T> raven)
+            return [.. query];
+        var list = await raven.ToListAsync(cancellationToken);
+        if (!ReferenceEquals(rows, query))
+            list.ForEach(row => RowIdentity<T>.Lower(row));
+        return list;
+    }
 
-    /// <summary>Index names of the <see cref="Abstractions.Views.SparkView{TRow}"/>s this process has queried.</summary>
-    private static readonly ConcurrentDictionary<string, byte> ViewIndexNames = new(StringComparer.OrdinalIgnoreCase);
+    /// <summary>
+    /// A projected row's id, lower case as a loaded entity's is (#536 D7, <c>Id&lt;T&gt;.FromTrusted</c>). RavenDB keeps a
+    /// key in the case it was stored under (CodeCoverage's <c>Accounts/github/1</c>), and a projection reads it as stored, so
+    /// a row's string <c>Id</c> differed from the entity's and from every other store's (#756 M8i).
+    /// </summary>
+    private static class RowIdentity<T>
+    {
+        private static readonly PropertyInfo? Id = typeof(T).GetProperty("Id", BindingFlags.Public | BindingFlags.Instance) is
+            { CanRead: true, CanWrite: true } property && property.PropertyType == typeof(string)
+                ? property
+                : null;
+
+        public static T Lower(T row)
+        {
+            if (Id is not null && row is not null && Id.GetValue(row) is string id)
+                Id.SetValue(row, id.ToLowerInvariant());
+            return row;
+        }
+    }
+
+    /// <summary>
+    /// The indexes of the <see cref="Abstractions.Views.SparkView{TRow}"/>s this process has queried for their rows (for a
+    /// twin, the native index that shadows it), with the row type. Only a query for that row type is projected: a query for
+    /// the entities, through the view or the native index, reads tracked documents.
+    /// </summary>
+    private static readonly ConcurrentDictionary<string, Type> ViewRowTypes = new(StringComparer.OrdinalIgnoreCase);
 
     /// <summary>
     /// The rows of a view, read as the view computed them: <c>ProjectInto&lt;T&gt;()</c> when the caller made no projection
@@ -545,7 +776,7 @@ internal sealed class RavenSparkSession : ISparkSession
     /// </summary>
     private static IQueryable<T> ViewRows<T>(IQueryable<T> query)
     {
-        if (query is not IRavenQueryInspector { IndexName: { } index } || !ViewIndexNames.ContainsKey(index))
+        if (query is not IRavenQueryInspector { IndexName: { } index } || !ViewRowTypes.TryGetValue(index, out var row) || row != typeof(T))
             return query;
         for (var expression = query.Expression; expression is System.Linq.Expressions.MethodCallExpression call; expression = call.Arguments[0])
         {

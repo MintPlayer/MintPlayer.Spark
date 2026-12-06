@@ -1,3 +1,4 @@
+using MintPlayer.Spark;
 using CodeCoverage.CommitGraph;
 using CodeCoverage.Entities;
 using CodeCoverage.Forge;
@@ -68,7 +69,7 @@ public class CommitGraphDeletionTriggerTests : CoverageRavenTest
 
         var services = new ServiceCollection();
         services.AddLogging(l => l.SetMinimumLevel(LogLevel.None));
-        services.AddSingleton(session);
+        services.AddCoverageSession(session);
         services.AddSingleton<IMessageBus>(bus);
         var forge = new ScriptedDiffService();
         services.AddSingleton<IForgeIntegration>(forge);
@@ -92,7 +93,7 @@ public class CommitGraphDeletionTriggerTests : CoverageRavenTest
 
         var services = new ServiceCollection();
         services.AddLogging(l => l.SetMinimumLevel(LogLevel.None));
-        services.AddSingleton(session);
+        services.AddCoverageSession(session);
         services.AddSingleton<IMessageBus>(bus);
         services.AddScoped<DeleteRepositoryDataRecipient>();
         await services.BuildServiceProvider().GetRequiredService<DeleteRepositoryDataRecipient>()
@@ -116,11 +117,12 @@ public class CommitGraphDeletionTriggerTests : CoverageRavenTest
         forge.ReconcileAsync(default!, default).ReturnsForAnyArgs(async _ =>
             (await session.LoadAsync<Repository>(RepoId))!.MarkDisconnected(DisconnectedReasons.IntegrationRemoved));
 
-        await new ReconcileForgeStateCronJob(session, new SingleForgeResolver(forge),
+        await new ReconcileForgeStateCronJob(session.AsSparkSession(), new SingleForgeResolver(forge),
             Substitute.For<CodeCoverage.Dependencies.IManifestScanScheduler>(), NullLogger<ReconcileForgeStateCronJob>.Instance, bus)
             .RunAsync(default);
 
-        bus.Of<DeleteCommitGraphMirrorMessage>().Should().ContainSingle().Which.RepositoryId.Should().Be(RepoId);
+        bus.Of<DeleteCommitGraphMirrorMessage>().Should().ContainSingle()
+            .Which.RepositoryId.Should().Be(RepoId.ToLowerInvariant(), "the job reads the repository through the Spark session, whose ids are lower case (#536 D7)");
         await AssertMirrorGoneAsync(store, kit, bus);
     }
 
@@ -135,7 +137,7 @@ public class CommitGraphDeletionTriggerTests : CoverageRavenTest
         var forge = Substitute.For<IForgeIntegration>();
         forge.Provider.Returns(EForgeProvider.GitHub);
 
-        await new ReconcileForgeStateCronJob(session, new SingleForgeResolver(forge),
+        await new ReconcileForgeStateCronJob(session.AsSparkSession(), new SingleForgeResolver(forge),
             Substitute.For<CodeCoverage.Dependencies.IManifestScanScheduler>(), NullLogger<ReconcileForgeStateCronJob>.Instance, bus)
             .RunAsync(default);
 

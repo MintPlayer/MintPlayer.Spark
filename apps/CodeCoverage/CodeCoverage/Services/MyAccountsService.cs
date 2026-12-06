@@ -2,9 +2,8 @@ using CodeCoverage.Entities;
 using CodeCoverage.Forge;
 using Microsoft.Extensions.DependencyInjection;
 using MintPlayer.SourceGenerators.Attributes;
-using Raven.Client.Documents;
-using Raven.Client.Documents.Linq;
-using Raven.Client.Documents.Session;
+using CodeCoverage.Indexes;
+using MintPlayer.Spark.Abstractions.Storage;
 
 namespace CodeCoverage.Services;
 
@@ -12,7 +11,7 @@ namespace CodeCoverage.Services;
 [Register(typeof(IMyAccountsService), ServiceLifetime.Scoped)]
 public partial class MyAccountsService : IMyAccountsService
 {
-    [Inject] private readonly IAsyncDocumentSession session;
+    [Inject] private readonly ISparkSession session;
     [Inject] private readonly IForgeIntegrationResolver forges;
     [Inject] private readonly IConfiguration configuration;
     [Inject] private readonly IWebHostEnvironment environment;
@@ -65,20 +64,22 @@ public partial class MyAccountsService : IMyAccountsService
         if (owners.Length == 0)
             return new MyAccountsResult(appUrl, [], reauthRequired);
 
-        var known = await session.Query<Account, Indexes.Accounts_Overview>()
-            .Customize(q => { if (waitForNonStaleResults) q.WaitForNonStaleResults(NonStaleTimeout); })
-            .Where(a => a.OwnerKey.In(owners))
-            .ToListAsync(cancellationToken);
+        var knownRows = await session.ToListAsync((waitForNonStaleResults
+                ? session.Query<VAccount, Accounts_Overview_View>(NonStaleTimeout)
+                : session.Query<VAccount, Accounts_Overview_View>())
+            .Where(a => owners.Contains(a.OwnerKey)), cancellationToken);
+        var known = await session.LoadDocumentsAsync<Account>(knownRows.Select(a => a.Id), cancellationToken);
 
         // Every owner here is one the caller manages, so ListingFilter would admit all of them;
         // the disconnected ones are excluded explicitly instead, because this drives the headline
         // "Repos" and aggregate-coverage numbers, and counting repositories we can no longer reach
         // makes those numbers quietly wrong.
-        var repos = await session.Query<Repository, Indexes.Repositories_Overview>()
-            .Customize(q => { if (waitForNonStaleResults) q.WaitForNonStaleResults(NonStaleTimeout); })
-            .Where(r => r.OwnerKey.In(owners) && r.Connection != RepositoryConnection.Disconnected)
-            .Take(MaxRepositories)
-            .ToListAsync(cancellationToken);
+        // The view's rows carry everything read here: the owner and the latest coverage.
+        var repos = await session.ToListAsync((waitForNonStaleResults
+                ? session.Query<VRepository, Repositories_Overview_View>(NonStaleTimeout)
+                : session.Query<VRepository, Repositories_Overview_View>())
+            .Where(r => owners.Contains(r.OwnerKey) && r.Connection != RepositoryConnection.Disconnected)
+            .Take(MaxRepositories), cancellationToken);
         var reposByOwner = repos.ToLookup(r => r.OwnerKey, StringComparer.OrdinalIgnoreCase);
 
         var byKey = known.ToDictionary(a => a.OwnerKey, StringComparer.OrdinalIgnoreCase);

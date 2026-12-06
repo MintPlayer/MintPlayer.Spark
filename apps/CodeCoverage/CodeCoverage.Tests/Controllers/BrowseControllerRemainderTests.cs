@@ -1,3 +1,5 @@
+using MintPlayer.Spark.Abstractions.Storage;
+using MintPlayer.Spark;
 using System.Text.Json;
 using CodeCoverage.Controllers;
 using CodeCoverage.Entities;
@@ -42,7 +44,7 @@ public class BrowseControllerRemainderTests : CoverageRavenTest
     {
         var services = new ServiceCollection();
         services.AddLogging();
-        services.AddSingleton(session);
+        services.AddCoverageSession(session);
         var forge = ScriptedForge.From(new(owners, GitHubTokenState.Ok));
         forge.Files[$"{Sha}/src/app.ts"] = "export const x = 1;";
         services.AddSingleton<IForgeIntegration>(forge);
@@ -446,10 +448,9 @@ public class BrowseControllerRemainderTests : CoverageRavenTest
         WaitForIndexing(store);
         using var session = store.OpenAsyncSession();
 
-        var view = await session.Query<VCommit, Commits_ByRepository>()
-            .Where(c => c.Sha == Sha)
-            .ProjectInto<VCommit>()
-            .SingleAsync();
+        var spark = session.AsSparkSession();
+        var view = await spark.SingleAsync(spark.Query<VCommit, Commits_ByRepository>()
+            .Where(c => c.Sha == Sha));
 
         view.Repository.Should().Be(RepoId(PublicRepo));
         view.Branch.Should().Be("main");

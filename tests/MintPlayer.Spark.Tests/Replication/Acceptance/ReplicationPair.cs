@@ -200,6 +200,13 @@ namespace MintPlayer.Spark.Tests.Replication.Acceptance
         /// <summary>An edit of the copy through the consumer's save pipeline, as a user makes it.</summary>
         public Task ConsumerEditAsync(string id, string attribute, string value) => EditAsync(Consumer.CreateScope(), ConsumerContactTypeId, id, attribute, value);
 
+        /// <summary>A delete of the copy through the consumer's pipeline, as a user makes it.</summary>
+        public async Task ConsumerDeleteAsync(string id)
+        {
+            using var scope = Consumer.CreateScope();
+            await scope.ServiceProvider.GetRequiredService<IDatabaseAccess>().DeletePersistentObjectAsync(ConsumerContactTypeId, id);
+        }
+
         private static async Task EditAsync(IServiceScope scope, Guid typeId, string id, string attribute, string value)
         {
             using (scope)

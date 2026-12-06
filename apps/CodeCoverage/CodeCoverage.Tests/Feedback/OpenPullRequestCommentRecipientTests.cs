@@ -1,3 +1,4 @@
+using MintPlayer.Spark;
 using CodeCoverage.Forge;
 using CodeCoverage.Entities;
 using CodeCoverage.Feedback;
@@ -69,7 +70,7 @@ public class OpenPullRequestCommentRecipientTests : CoverageRavenTest
     }
 
     private static OpenPullRequestCommentRecipient Create(IAsyncDocumentSession session, ScriptedDiffService forge)
-        => new(session, forge,
+        => new(session.AsSparkSession(), forge,
             new ConfigurationBuilder().AddInMemoryCollection(
                 new Dictionary<string, string?> { ["Coverage:BaseUrl"] = "https://coverage.mintplayer.com" }).Build(),
             NullLogger<OpenPullRequestCommentRecipient>.Instance);

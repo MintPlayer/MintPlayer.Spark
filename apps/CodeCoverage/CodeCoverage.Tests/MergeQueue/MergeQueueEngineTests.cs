@@ -16,11 +16,12 @@ namespace CodeCoverage.Tests.MergeQueue;
 /// The saga's state machine (merge-queue PRD M5, §5.1, O20), with the forge and the git writer scripted and the queue
 /// state in a real RavenDB. Each test names the PRD decision or threat it holds.
 /// </summary>
-public class MergeQueueEngineTests : CoverageRavenTest
+[Trait(MintPlayer.Spark.Testing.SparkTestTraits.Database, MintPlayer.Spark.Testing.SparkTestTraits.Any)]
+public class MergeQueueEngineTests : CoverageAppTest
 {
     private async Task<MergeQueueHarness> HarnessAsync(string mergeBase = OldBase)
     {
-        var harness = new MergeQueueHarness(GetDocumentStore(), mergeBase);
+        var harness = new MergeQueueHarness(Store, mergeBase);
         await harness.SeedAsync();
         return harness;
     }
@@ -927,7 +928,7 @@ public class MergeQueueEngineTests : CoverageRavenTest
         h.Queue.ClosingIssues[Number] = LinkedIssues();
         await h.EnqueueAsync();
         await h.DrainAsync();
-        using (var session = h.Store.OpenAsyncSession())
+        using (var session = h.Store.OpenSession())
         {
             (await session.LoadAsync<Entities.Repository>(RepositoryId))!.DefaultBranch = "main";
             await session.SaveChangesAsync();
@@ -1088,7 +1089,7 @@ public class MergeQueueEngineTests : CoverageRavenTest
 
     private static async Task SetAccountExclusionsAsync(MergeQueueHarness h, params string[] exclusions)
     {
-        using var session = h.Store.OpenAsyncSession();
+        using var session = h.Store.OpenSession();
         var account = await session.LoadAsync<Account>(AccountId);
         account.MergeQueueCheckExclusions = [.. exclusions];
         await session.SaveChangesAsync();
@@ -1215,7 +1216,7 @@ public class MergeQueueEngineTests : CoverageRavenTest
     private static async Task<MergeQueueHarness> RollingPullRequestAsync(MergeQueueHarness h, string botSha)
     {
         h.Forge.PullRequests[Number] = PullRequest(author: BotAuthor) with { HeadRef = DependencyUpdateRun.RollingBranch };
-        using var session = h.Store.OpenAsyncSession();
+        using var session = h.Store.OpenSession();
         await session.StoreAsync(new DependencyUpdateRun
         {
             Id = Id<DependencyUpdateRun>.FromTrusted(DependencyUpdateRun.ForRepository(RepositoryId)), Repository = RepositoryId, PullRequestNumber = Number, RollingSha = Head, RollingBotSha = botSha,
@@ -1276,7 +1277,7 @@ public class MergeQueueEngineTests : CoverageRavenTest
     private static async Task<MergeQueueHarness> BackportAsync(MergeQueueHarness h, bool recorded = true, EMergeQueueApprovalFloorPolicy floor = EMergeQueueApprovalFloorPolicy.Inherit)
     {
         h.Forge.PullRequests[Number] = PullRequest(author: BotAuthor) with { HeadRef = $"backport/12-master" };
-        using var session = h.Store.OpenAsyncSession();
+        using var session = h.Store.OpenSession();
         if (recorded)
         {
             var id = BackportPullRequest.DocumentId(RepositoryId, Number);
@@ -1428,7 +1429,7 @@ public class MergeQueueEngineTests : CoverageRavenTest
     {
         var h = await HarnessAsync(mergeBase: BaseSha);
         h.Forge.PullRequests[Number] = PullRequest(author: "contributor");
-        using (var session = h.Store.OpenAsyncSession())
+        using (var session = h.Store.OpenSession())
         {
             var repository = await session.LoadAsync<Entities.Repository>(RepositoryId);
             repository.MergeQueueApprovalFloor = EMergeQueueApprovalFloorPolicy.RepositoryRules;
@@ -1645,7 +1646,7 @@ public class MergeQueueEngineTests : CoverageRavenTest
         h.Queue.BranchHeads[Line] = BaseSha;
         h.Forge.PullRequests[number] = PullRequest(number, head, author: recorded ? BotAuthor : "author") with { BaseRef = Line, HeadRef = $"backport/{number + 100}-dotnet-10.x" };
         if (!recorded) return;
-        using var session = h.Store.OpenAsyncSession();
+        using var session = h.Store.OpenSession();
         var id = BackportPullRequest.DocumentId(RepositoryId, number);
         await session.StoreAsync(new BackportPullRequest { Id = Id<BackportPullRequest>.FromTrusted(id), Repository = RepositoryId, Number = number, Source = number + 100, SourceSha = sourceSha, Branch = Line }, id);
         await session.SaveChangesAsync();
@@ -2451,7 +2452,7 @@ public class MergeQueueEngineTests : CoverageRavenTest
 
     private static async Task SetBypassRoleAsync(MergeQueueHarness h, EMergeQueueBypassRole role)
     {
-        using var session = h.Store.OpenAsyncSession();
+        using var session = h.Store.OpenSession();
         var account = await session.LoadAsync<Account>(AccountId);
         account.MergeQueueBypassRole = role;
         await session.SaveChangesAsync();
@@ -3152,7 +3153,9 @@ public class MergeQueueEngineTests : CoverageRavenTest
     /// The engine's remark (D11): its session runs with optimistic concurrency, so a handler whose entry another writer
     /// changed meanwhile, such as a second host, fails its save instead of overwriting that change. §0 D74 replaced the
     /// obsolete <c>UseOptimisticConcurrency = true</c> with <c>OptimisticConcurrencyMode.Writes</c>, which RavenDB 7.2
-    /// documents as the same setting; this holds it, and was green before and after.
+    /// documents as the same setting; this holds it, and was green before and after. Since #756 M8j the test runs on any
+    /// store, and every store's session reports the lost check as <see cref="SparkStoreConcurrencyException"/>, the
+    /// exception the app's retries catch.
     /// </summary>
     [Fact]
     public async Task A_step_whose_entry_another_writer_changed_fails_its_save_instead_of_overwriting_the_change()
@@ -3165,20 +3168,20 @@ public class MergeQueueEngineTests : CoverageRavenTest
 
         var step = async () => await h.DrainAsync();
 
-        await step.Should().ThrowAsync<Raven.Client.Exceptions.ConcurrencyException>();
+        await step.Should().ThrowAsync<MintPlayer.Spark.Abstractions.Storage.SparkStoreConcurrencyException>();
         var entry = await h.EntryAsync();
         entry.Title.Should().Be("Changed by another writer");
         entry.State.Should().Be(EMergeQueueEntryState.Preparing, "the step's own changes were not saved");
     }
 
     /// <summary>The scripted writer, with another writer of the entry while the prepare runs.</summary>
-    private sealed class RacingWriter(FakeGitWriter inner, Raven.Client.Documents.IDocumentStore store, string entryId) : IGitWriterSidecar
+    private sealed class RacingWriter(FakeGitWriter inner, MintPlayer.Spark.Abstractions.Storage.ISparkStore store, string entryId) : IGitWriterSidecar
     {
         public bool IsConfigured => inner.IsConfigured;
 
         public async Task<GitWriterPrepareResult> PrepareAsync(GitWriterPrepareRequest request, CancellationToken cancellationToken = default)
         {
-            using (var session = store.OpenAsyncSession())
+            using (var session = store.OpenSession())
             {
                 var entry = await session.LoadAsync<MergeQueueEntry>(entryId, cancellationToken);
                 entry!.Title = "Changed by another writer";

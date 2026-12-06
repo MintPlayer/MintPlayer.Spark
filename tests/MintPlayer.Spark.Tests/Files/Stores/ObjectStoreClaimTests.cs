@@ -140,8 +140,9 @@ public class ObjectStoreClaimTests : FilesTestHost
         var id = await CreateCarWithAsync(Alice, "Document", "scan.pdf");
         var held = FileStore.EntityKey(id, (await LoadCarAsync(id)).Document!.FileId);
         var heldVariant = held + ".thumb";
-        var orphan = FileStore.EntityKey(id, "orphan");
-        var freshOrphan = FileStore.EntityKey(id, "fresh");
+        // Attribute files the car no longer holds (replaced uploads): their ids are minted as an upload's are.
+        var orphan = FileStore.EntityKey(id, Guid.NewGuid().ToString("N"));
+        var freshOrphan = FileStore.EntityKey(id, Guid.NewGuid().ToString("N"));
         var goneEntity = FileStore.EntityKey("FiCars/404-A", "lost");
         var (committed, _) = await StageAsync(Alice, "Document", "scan.pdf");
         var expired = FileStore.StagingKey("expiredtoken");

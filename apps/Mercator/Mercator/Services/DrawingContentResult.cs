@@ -1,8 +1,7 @@
 using System.Text.Json;
 using Mercator.Entities;
-using Raven.Client.Documents;
-using Raven.Client.Documents.Attachments;
-using Raven.Client.Documents.Operations.Attachments;
+using MintPlayer.Spark.Abstractions.Storage;
+using MintPlayer.Spark.Files.Storage;
 
 namespace Mercator.Services;
 
@@ -12,7 +11,7 @@ namespace Mercator.Services;
 /// head and each chunk are stored as JSON text and written as raw JSON values, so the server never parses a record, and
 /// both streams hold one document at a time. The cells' records are fetched cell by cell (<see cref="CellRecordsResult"/>).
 /// </summary>
-internal sealed class DrawingContentResult(IDocumentStore store, string key, Drawing drawing, DrawingContent content, object usage) : IResult
+internal sealed class DrawingContentResult(ISparkStore store, string key, Drawing drawing, DrawingContent content, object usage) : IResult
 {
     public async Task ExecuteAsync(HttpContext httpContext)
     {
@@ -41,70 +40,61 @@ internal sealed class DrawingContentResult(IDocumentStore store, string key, Dra
         var records = 0L;
         var cells = 0L;
         var rasters = 0L;
-        using (var session = store.OpenAsyncSession())
+        using (var session = store.OpenSession())
         {
             writer.WriteStartObject("chunks");
-            await using (var stream = await session.Advanced.StreamAsync<DrawingChunk>(DrawingService.ChunkPrefix(key, content.Generation), token: ct))
+            await foreach (var row in session.StreamStartingWithAsync<DrawingChunk>(DrawingService.ChunkPrefix(key, content.Generation), ct))
             {
-                while (await stream.MoveNextAsync())
-                {
-                    var chunk = stream.Current.Document;
-                    // Only chunks of the head's depth: a save that split the head after it was read wrote deeper ones.
-                    if (chunk.Key.Length != content.ChunkDepth) continue;
-                    writer.WritePropertyName(chunk.Key);
-                    writer.WriteRawValue(chunk.Json, skipInputValidation: true);
-                    records += chunk.Count;
-                    if (writer.BytesPending > 64 * 1024) await writer.FlushAsync(ct);
-                }
+                var chunk = row.Document;
+                // Only chunks of the head's depth: a save that split the head after it was read wrote deeper ones.
+                if (chunk.Key.Length != content.ChunkDepth) continue;
+                writer.WritePropertyName(chunk.Key);
+                writer.WriteRawValue(chunk.Json, skipInputValidation: true);
+                records += chunk.Count;
+                if (writer.BytesPending > 64 * 1024) await writer.FlushAsync(ct);
             }
             writer.WriteEndObject();
 
-            // The index: one line per cell, as stored; its records stay in the cell's attachment.
+            // The index: one line per cell, as stored; its records stay in the cell's file.
             writer.WriteStartArray("cells");
-            await using (var stream = await session.Advanced.StreamAsync<DrawingCell>(DrawingService.CellPrefix(key, content.Generation), token: ct))
+            await foreach (var row in session.StreamStartingWithAsync<DrawingCell>(DrawingService.CellPrefix(key, content.Generation), ct))
             {
-                while (await stream.MoveNextAsync())
+                var cell = row.Document;
+                writer.WriteStartObject();
+                writer.WriteString("cell", cell.Cell);
+                writer.WriteNumber("entities", cell.Entities);
+                writer.WriteNumber("primitives", cell.Primitives);
+                writer.WriteNumber("records", cell.Records);
+                writer.WriteNumber("bytes", cell.Bytes);
+                writer.WriteNumber("gzipBytes", cell.GzipBytes);
+                writer.WriteNumber("version", cell.Version);
+                writer.WritePropertyName("box");
+                if (cell.Box is { Length: 4 } box)
                 {
-                    var cell = stream.Current.Document;
-                    writer.WriteStartObject();
-                    writer.WriteString("cell", cell.Cell);
-                    writer.WriteNumber("entities", cell.Entities);
-                    writer.WriteNumber("primitives", cell.Primitives);
-                    writer.WriteNumber("records", cell.Records);
-                    writer.WriteNumber("bytes", cell.Bytes);
-                    writer.WriteNumber("gzipBytes", cell.GzipBytes);
-                    writer.WriteNumber("version", cell.Version);
-                    writer.WritePropertyName("box");
-                    if (cell.Box is { Length: 4 } box)
-                    {
-                        writer.WriteStartArray();
-                        foreach (var value in box) writer.WriteNumberValue(value);
-                        writer.WriteEndArray();
-                    }
-                    else writer.WriteNullValue();
-                    writer.WriteEndObject();
-                    cells++;
-                    if (writer.BytesPending > 64 * 1024) await writer.FlushAsync(ct);
+                    writer.WriteStartArray();
+                    foreach (var value in box) writer.WriteNumberValue(value);
+                    writer.WriteEndArray();
                 }
+                else writer.WriteNullValue();
+                writer.WriteEndObject();
+                cells++;
+                if (writer.BytesPending > 64 * 1024) await writer.FlushAsync(ct);
             }
             writer.WriteEndArray();
 
-            // The rasters' index (§5.16): one line per raster; its images stay in its attachments.
+            // The rasters' index (§5.16): one line per raster; its images stay in its files.
             writer.WriteStartArray("rasters");
-            await using (var stream = await session.Advanced.StreamAsync<DrawingRaster>(DrawingService.RasterPrefix(key, content.Generation), token: ct))
+            await foreach (var row in session.StreamStartingWithAsync<DrawingRaster>(DrawingService.RasterPrefix(key, content.Generation), ct))
             {
-                while (await stream.MoveNextAsync())
-                {
-                    var raster = stream.Current.Document;
-                    writer.WriteStartObject();
-                    writer.WriteString("raster", raster.Raster);
-                    writer.WriteNumber("count", raster.Count);
-                    writer.WriteString("type", raster.Type);
-                    writer.WriteNumber("version", raster.Version);
-                    writer.WriteEndObject();
-                    rasters++;
-                    if (writer.BytesPending > 64 * 1024) await writer.FlushAsync(ct);
-                }
+                var raster = row.Document;
+                writer.WriteStartObject();
+                writer.WriteString("raster", raster.Raster);
+                writer.WriteNumber("count", raster.Count);
+                writer.WriteString("type", raster.Type);
+                writer.WriteNumber("version", raster.Version);
+                writer.WriteEndObject();
+                rasters++;
+                if (writer.BytesPending > 64 * 1024) await writer.FlushAsync(ct);
             }
             writer.WriteEndArray();
         }
@@ -124,7 +114,7 @@ internal sealed class DrawingContentResult(IDocumentStore store, string key, Dra
 /// <c>application/gzip</c>, the gzip'd bytes are the body itself: the viewer's cache keeps them as stored and inflates
 /// them when it reads them (§5.17).
 /// </summary>
-internal sealed class CellRecordsResult(IDocumentStore store, string cellId, string etag) : IResult
+internal sealed class CellRecordsResult(IFileStore files, string cellId, string etag) : IResult
 {
     public async Task ExecuteAsync(HttpContext httpContext)
     {
@@ -136,8 +126,8 @@ internal sealed class CellRecordsResult(IDocumentStore store, string cellId, str
             httpContext.Response.Headers.ETag = etag;
             return;
         }
-        using var attachment = await store.Operations.SendAsync(new GetAttachmentOperation(cellId, DrawingCell.RecordsAttachment, AttachmentType.Document, null), token: ct);
-        if (attachment is null)
+        await using var records = await files.OpenReadAsync(files.EntityKey(cellId, DrawingCell.RecordsAttachment), ct);
+        if (records is null)
         {
             httpContext.Response.StatusCode = StatusCodes.Status404NotFound;
             return;
@@ -152,8 +142,8 @@ internal sealed class CellRecordsResult(IDocumentStore store, string cellId, str
         httpContext.Response.Headers.ETag = etag;
         // Private: a drawing is its owner's; the ETag lets the browser revalidate.
         httpContext.Response.Headers.CacheControl = "private, no-cache";
-        httpContext.Response.ContentLength = attachment.Details.Size;
-        await attachment.Stream.CopyToAsync(httpContext.Response.Body, ct);
+        httpContext.Response.ContentLength = StoredLength.Of(records);
+        await records.CopyToAsync(httpContext.Response.Body, ct);
     }
 }
 
@@ -161,7 +151,7 @@ internal sealed class CellRecordsResult(IDocumentStore store, string cellId, str
 /// One of a raster's images, as stored (§5.16): already compressed (WebP or PNG), so sent as it is, with an ETag of the
 /// raster's generation and version.
 /// </summary>
-internal sealed class RasterImageResult(IDocumentStore store, string rasterId, string image, string type, string etag) : IResult
+internal sealed class RasterImageResult(IFileStore files, string rasterId, string image, string type, string etag) : IResult
 {
     public async Task ExecuteAsync(HttpContext httpContext)
     {
@@ -172,8 +162,8 @@ internal sealed class RasterImageResult(IDocumentStore store, string rasterId, s
             httpContext.Response.Headers.ETag = etag;
             return;
         }
-        using var attachment = await store.Operations.SendAsync(new GetAttachmentOperation(rasterId, image, AttachmentType.Document, null), token: ct);
-        if (attachment is null)
+        await using var bytes = await files.OpenReadAsync(files.EntityKey(rasterId, image), ct);
+        if (bytes is null)
         {
             httpContext.Response.StatusCode = StatusCodes.Status404NotFound;
             return;
@@ -182,7 +172,23 @@ internal sealed class RasterImageResult(IDocumentStore store, string rasterId, s
         httpContext.Response.Headers.ETag = etag;
         // Private: a drawing is its owner's; the ETag lets the browser revalidate.
         httpContext.Response.Headers.CacheControl = "private, no-cache";
-        httpContext.Response.ContentLength = attachment.Details.Size;
-        await attachment.Stream.CopyToAsync(httpContext.Response.Body, ct);
+        httpContext.Response.ContentLength = StoredLength.Of(bytes);
+        await bytes.CopyToAsync(httpContext.Response.Body, ct);
+    }
+}
+
+/// <summary>A stored object's size for a response's Content-Length, when its stream knows it; otherwise the body is chunked.</summary>
+internal static class StoredLength
+{
+    public static long? Of(Stream stream)
+    {
+        try
+        {
+            return stream.Length;
+        }
+        catch (NotSupportedException)
+        {
+            return null;
+        }
     }
 }

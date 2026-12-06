@@ -71,10 +71,18 @@ public static class SparkTemplateGenerator
         return guards.Count == 0 ? term : $"{string.Join(" && ", guards)} && {term}";
     }
 
+    /// <summary>Each choice of the hand-written <c>Store</c> parameter, with the computed symbol template.json gives it.</summary>
+    private static readonly IReadOnlyDictionary<string, string> StoreGuards = new Dictionary<string, string>(StringComparer.Ordinal)
+    {
+        ["RavenDB"] = "IsRaven",
+        ["SqlServer"] = "IsSqlServer",
+        ["PostgreSql"] = "IsPostgreSql",
+        ["InMemory"] = "IsInMemory",
+    };
+
     private static IEnumerable<string> Constraints(Feature feature)
     {
-        if (feature.Store == "RavenDB") yield return "IsRaven";
-        if (feature.Store == "InMemory") yield return "IsInMemory";
+        if (feature.Store is { } store) yield return StoreGuards[store];
         if (feature.NeedsClient) yield return "HasClient";
     }
 
@@ -164,8 +172,8 @@ public static class SparkTemplateGenerator
 
         foreach (var feature in manifest.Features)
         {
-            if (feature.Store is not (null or "RavenDB" or "InMemory"))
-                errors.Add($"{feature.Id}: store '{feature.Store}' is not RavenDB or InMemory.");
+            if (feature.Store is { } store && !StoreGuards.ContainsKey(store))
+                errors.Add($"{feature.Id}: store '{store}' is not one of the template's stores ({string.Join(", ", StoreGuards.Keys)}).");
             foreach (var required in feature.AllRequires.Where(r => !ids.Contains(r)))
                 errors.Add($"{feature.Id} requires '{required}', which is not a feature.");
 

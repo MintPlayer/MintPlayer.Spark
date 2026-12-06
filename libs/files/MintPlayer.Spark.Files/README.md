@@ -37,7 +37,8 @@ How it works:
   A failed scan (a timeout, a reset, an exception) is never treated as a pass. Scanning runs during the commit by default; set
   `o.ScanMode = SparkFileScanMode.Deferred` to scan in the background, in which case the commit answers `Pending` until the verdict.
   **Outside Development the app refuses to start without a scanner** unless `Spark:Files:AllowUnscannedFiles` is set,
-  and then it logs a warning on every start.
+  and then it logs a warning on every start. A model without a file attribute takes no upload, so it needs no scanner:
+  an app that only keeps files of its own (SeoTester's report PDFs, #756 M6) starts without one.
 - **Images.** Register an `IImageProcessor` (`files.UseSkiaSharpImages()` from `MintPlayer.Spark.Files.Images.SkiaSharp`, or
   `files.UseNetVipsImages()` from `MintPlayer.Spark.Files.Images.NetVips`). Every uploaded image is then decoded and re-encoded:
   the pixel count is checked from the header first (`Spark:Files:MaxImagePixels`, 40 million, or `fileOptions.maxPixels`), the
@@ -79,5 +80,35 @@ spark.AddUploadSessions(sessions => sessions.AddHandler<DrawingUploadHandler>())
 - **The client.** `SparkUploadSessionsService` from `@mintplayer/ng-spark/files` opens a session, sends the parts in
   batches of about 8 MB, three at once, retries a failed or throttled batch, and reports the acknowledged bytes. An
   `AbortSignal` aborts the session on the server. `SparkProgress` and `<spark-progress>` show a long task's phases.
+
+## An entity's own objects, written by the server
+
+Bytes your server produces or receives, which belong to an entity but are not a file attribute: a CI report on its build,
+a drawing's records, a PDF it renders. They are not sniffed, scanned or served. Write them with `ISparkEntityFiles`, in
+the save that stores the entity, on any store:
+
+```csharp
+var buildId = build.Id.Value;
+await session.StoreAsync(build, buildId);
+await entityFiles.StoreAsync(session, buildId, "s-1a2b-0-coverage.xml", report, "application/xml", ct);
+await session.SaveChangesAsync(ct);
+
+await using var bytes = await fileStore.OpenReadAsync(fileStore.EntityKey(buildId, "s-1a2b-0-coverage.xml"), ct);
+await foreach (var item in fileStore.ListAsync(fileStore.EntityPrefix(buildId), ct)) { /* item.Key, item.Length */ }
+```
+
+- **RavenDB** writes the attachment in the save's batch: it appears when the entity commits, and a failed commit leaves
+  nothing. The stream must be seekable and stay open until the commit.
+- **Any other store** writes the bytes to a pending object of the entity before the commit, and moves them to their name
+  after it (`ISparkSession.AfterSaveChanges`). A save that fails, or loses its concurrency check, leaves the object as
+  readers saw it, and the reconcile removes the pending bytes after its grace.
+- **Deleting:** `entityFiles.DeleteAsync(session, entityId, fileId, ct)` deletes after the commit, on every store.
+  `CopyAsync` copies another entity's object within the save; on RavenDB a copy shares the stored bytes.
+- **The reconcile** removes a gone entity's objects after its grace, and keeps an existing entity's own objects.
+- A file id is ASCII letters, digits, `_`, `.` and `-`, at most 128, starting with a letter or digit. Don't name one
+  as an attribute's file is named (32 lower-case hex digits): the reconcile would take it for a file nothing holds.
+- **Keeping them on the documents:** `services.GetDocumentFileStore()` is RavenDB's attachments on RavenDB, whatever
+  store `AddFiles` chose for uploads, and that store elsewhere. An app whose uploads go to S3 keeps its own objects with
+  its documents this way; `store.EntityFiles()` gives the matching `ISparkEntityFiles`.
 
 The full guide is `docs/guide-file-attributes.md` in the repository; upload sessions are its section 11.

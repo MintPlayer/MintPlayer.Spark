@@ -37,6 +37,30 @@ public static class SparkFilesExtensions
     /// (<see cref="ISparkFileValueHandler"/>), the sniffer and the file store: RavenDB attachments by default, which a store with a schema (SQL Server, PostgreSQL) does not have, so there a file store package is required. Without it a model with a
     /// stored-file attribute refuses to start (D2b).
     /// </summary>
+    /// <summary>
+    /// An entity's files over <paramref name="store"/>, for code that builds its services by hand, such as a test or a
+    /// tool. In an app, resolve <see cref="ISparkEntityFiles"/>: <see cref="AddFiles"/> registers this same
+    /// implementation (#756 M8j).
+    /// </summary>
+    public static ISparkEntityFiles EntityFiles(this IFileStore store) => new SparkEntityFiles(store);
+
+    /// <summary>
+    /// The file store for data an app keeps with its documents (#756 D13): RavenDB's attachments when the app's store is
+    /// RavenDB, whatever store <see cref="AddFiles"/> chose for uploads; that chosen store otherwise.
+    /// </summary>
+    /// <remarks>
+    /// For an app's own records, such as CodeCoverage's run reports: on RavenDB they were always attachments of their
+    /// documents, so they stay there, move with the database and need no byte copy, while the users' uploads may live in
+    /// S3. A relational store has no attachments, so its app's records go to the configured store with the uploads.
+    /// </remarks>
+    public static IFileStore GetDocumentFileStore(this IServiceProvider services)
+    {
+        var store = services.GetRequiredService<global::MintPlayer.Spark.Abstractions.Storage.ISparkStore>();
+        return string.Equals(store.ProviderName, global::MintPlayer.Spark.Abstractions.Storage.SparkStoreProviders.RavenDb, StringComparison.OrdinalIgnoreCase)
+            ? new RavenAttachmentFileStore(store.AsRavenStore())
+            : services.GetRequiredService<IFileStore>();
+    }
+
     public static ISparkBuilder AddFiles(this ISparkBuilder builder, Action<FilesBuilder>? configure = null)
     {
         var services = builder.Services;
@@ -99,9 +123,10 @@ public static class SparkFilesExtensions
         var problems = Unmet(options, services.GetRequiredService<FileSniffer>(), services.GetRequiredService<IModelLoader>()).ToList();
         var logger = services.GetService<ILoggerFactory>()?.CreateLogger("MintPlayer.Spark.Files");
         var hasScanner = services.GetServices<IFileScanner>().Any();
-        if (UnscannedProblem(options, hasScanner, services.GetService<IHostEnvironment>()?.IsDevelopment() == true) is { } unscanned)
+        var takesUploads = services.GetRequiredService<IModelLoader>().GetEntityTypes().Any(t => t.Attributes.Any(a => SparkFileDataTypes.IsFile(a.DataType)));
+        if (UnscannedProblem(options, hasScanner, services.GetService<IHostEnvironment>()?.IsDevelopment() == true, takesUploads) is { } unscanned)
             problems.Add(unscanned);
-        else if (!hasScanner)
+        else if (!hasScanner && takesUploads)
             logger?.LogWarning(options.AllowUnscannedFiles
                 ? "No IFileScanner is registered and Spark:Files:AllowUnscannedFiles is set: every upload is treated as Clean, unscanned."
                 : "No IFileScanner is registered: in Development every upload is treated as Clean, unscanned. Outside Development the app refuses to start without one.");
@@ -116,8 +141,12 @@ public static class SparkFilesExtensions
     /// D5: outside Development every upload must be scanned, unless the app says otherwise in so many words. A missing
     /// environment counts as not Development (fail-closed).
     /// </summary>
-    internal static string? UnscannedProblem(SparkFilesOptions options, bool hasScanner, bool isDevelopment)
-        => hasScanner || isDevelopment || options.AllowUnscannedFiles
+    /// <param name="takesUploads">
+    /// Whether the model has a file attribute. Without one, prepare finds no attribute and answers 404, so no upload is
+    /// ever stored and there is nothing to scan: the app uses Files for its store alone (#756 M6, <see cref="Storage.ISparkEntityFiles"/>).
+    /// </param>
+    internal static string? UnscannedProblem(SparkFilesOptions options, bool hasScanner, bool isDevelopment, bool takesUploads)
+        => !takesUploads || hasScanner || isDevelopment || options.AllowUnscannedFiles
             ? null
             : "No IFileScanner is registered. Outside Development every upload must be scanned: register one (files.UseClamAV(…) from MintPlayer.Spark.Files.ClamAV, or files.UseScanner<T>()), or set Spark:Files:AllowUnscannedFiles to accept unscanned files.";
 

@@ -495,6 +495,7 @@ public class GenerateIndexGenerator : IncrementalGenerator
                 // a hand-written row filter, which does not go through any redirect. The analyzed copy
                 // lives on the {Name}Search companion below. See IndexNaming.SearchCompanion.
                 FieldIndexing = isComplex ? "No" : null,
+                IsChildTable = property.Type.IsValueObjectCollection(),
                 Attributes = fieldAttributes,
                 IsTranslated = isTranslated,
                 IsSearchable = searchable,

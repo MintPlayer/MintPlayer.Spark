@@ -1,5 +1,5 @@
+using MintPlayer.Spark.Abstractions.Storage;
 using MintPlayer.Spark.Settings;
-using Raven.Client.Documents;
 using SeoTester.Entities;
 using SeoTester.Settings;
 
@@ -10,11 +10,11 @@ namespace SeoTester.Audits;
 /// after <see cref="SeoSettings.AuditLogRetention"/>. Its own session and commit, so a refusal is logged even though the
 /// request then fails.
 /// </summary>
-public sealed class AuditLog(IDocumentStore store, ISparkSettings settings, TimeProvider time)
+public sealed class AuditLog(ISparkStore store, ISparkSettings settings, TimeProvider time)
 {
     public async Task WriteAsync(string kind, string? userId, Site site, string? runId, string? detail, CancellationToken cancellationToken)
     {
-        using var session = store.OpenAsyncSession();
+        using var session = store.OpenSession();
         await session.StoreAsync(await EntryAsync(kind, userId, site, runId, detail, cancellationToken), cancellationToken);
         await session.SaveChangesAsync(cancellationToken);
     }

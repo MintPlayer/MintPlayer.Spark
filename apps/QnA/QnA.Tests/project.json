@@ -7,11 +7,14 @@
         "default",
         "^production",
         "{workspaceRoot}/apps/QnA/QnA/App_Data/**/*",
-        "{workspaceRoot}/apps/QnA/QnA/appsettings*.json"
+        "{workspaceRoot}/apps/QnA/QnA/appsettings*.json",
+        "{workspaceRoot}/tools/test-shard.mjs",
+        { "env": "SPARK_TEST_FILTER" },
+        { "env": "SPARK_TEST_DATABASE" }
       ],
       "options": {
         "cwd": "apps/QnA/QnA.Tests",
-        "command": "dotnet test --no-build --no-restore --settings ../../../coverlet.runsettings --collect:\"XPlat Code Coverage\" --results-directory coverage",
+        "command": "node ../../../tools/test-shard.mjs . dotnet test --no-build --no-restore --settings ../../../coverlet.runsettings --collect:\"XPlat Code Coverage\" --results-directory coverage",
         "args": []
       },
       "configurations": {

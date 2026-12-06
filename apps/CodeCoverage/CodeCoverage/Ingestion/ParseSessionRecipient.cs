@@ -4,9 +4,8 @@ using CodeCoverage.Ingestion.Parsing;
 using CodeCoverage.Webhooks;
 using MintPlayer.SourceGenerators.Attributes;
 using MintPlayer.Spark;
+using MintPlayer.Spark.Abstractions.Storage;
 using MintPlayer.Spark.Messaging.Abstractions;
-using Raven.Client.Documents;
-using Raven.Client.Documents.Session;
 
 namespace CodeCoverage.Ingestion;
 
@@ -18,7 +17,10 @@ namespace CodeCoverage.Ingestion;
 /// </summary>
 public partial class ParseSessionRecipient : IRecipient<ParseSessionMessage>
 {
-    [Inject] private readonly IAsyncDocumentSession session;
+    [Inject] private readonly ISparkSession session;
+    [Inject] private readonly IRunDataFiles runData;
+
+    private MintPlayer.Spark.Files.Storage.IFileStore files => runData.Store;
     [Inject] private readonly IServiceScopeFactory scopes;
     [Inject] private readonly ICoverageParserFactory parserFactory;
     [Inject] private readonly ILogger<ParseSessionRecipient> logger;
@@ -263,7 +265,7 @@ public partial class ParseSessionRecipient : IRecipient<ParseSessionMessage>
     private async Task ReportParseFailure(ParseSessionMessage message, Exception ex, CancellationToken cancellationToken)
     {
         await using var scope = scopes.CreateAsyncScope();
-        var freshSession = scope.ServiceProvider.GetRequiredService<IAsyncDocumentSession>();
+        var freshSession = scope.ServiceProvider.GetRequiredService<ISparkSession>();
         var build = await freshSession.LoadAsync<Build>(message.BuildId, cancellationToken);
         var buildSession = build?.Sessions.FirstOrDefault(s => s.SessionId == message.SessionId);
         if (buildSession is null)
@@ -278,13 +280,9 @@ public partial class ParseSessionRecipient : IRecipient<ParseSessionMessage>
     private async Task RecomputeBuildSummary(Build build, CancellationToken cancellationToken)
     {
         var files = new List<FileCoverage>();
-        await using (var stream = await session.Advanced.StreamAsync<FileCoverage>(
-            startsWith: $"{build.Id}/files/", token: cancellationToken))
+        await foreach (var streamed in session.StreamStartingWithAsync<FileCoverage>($"{build.Id}/files/", cancellationToken))
         {
-            while (await stream.MoveNextAsync())
-            {
-                files.Add(stream.Current.Document);
-            }
+            files.Add(streamed.Document);
         }
 
         build.Coverage = CoverageMerger.Summarize(files.Where(f => f.Matched));
@@ -342,13 +340,8 @@ public partial class ParseSessionRecipient : IRecipient<ParseSessionMessage>
 
     private async Task<byte[]?> ReadAttachmentBytes(Build build, string name, CancellationToken cancellationToken)
     {
-        var attachment = await session.Advanced.Attachments.GetAsync(build, name, cancellationToken);
-        if (attachment is null) return null;
-
-        await using var stream = attachment.Stream;
-        using var buffer = new MemoryStream();
-        await stream.CopyToAsync(buffer, cancellationToken);
-        var bytes = buffer.ToArray();
+        var bytes = await BuildAttachments.ReadStoredAsync(files, build, name, cancellationToken);
+        if (bytes is null) return null;
 
         // Uploads may be gzipped (magic 1f 8b) — the action gzips by default.
         if (bytes.Length >= 2 && bytes[0] == 0x1f && bytes[1] == 0x8b)

@@ -1,6 +1,6 @@
 using CodeCoverage.Entities;
+using MintPlayer.Spark.Abstractions.Storage;
 using MintPlayer.Spark.Dashboards;
-using Raven.Client.Documents;
 
 namespace CodeCoverage.CommitGraph;
 
@@ -35,26 +35,23 @@ public sealed class HostMetricsActions(IServiceProvider services) : SparkDashboa
 /// Not sampled: none of these values keeps a history, and the sidecar's <c>/stats</c> sums every mirror directory.
 /// </para>
 /// </remarks>
-internal sealed class CommitGraphFigures(IDocumentStore store, ICommitGraphSidecar sidecar, ILogger<CommitGraphFigures> logger) : IDashboardProvider
+internal sealed class CommitGraphFigures(ISparkStore store, ICommitGraphSidecar sidecar, ILogger<CommitGraphFigures> logger) : IDashboardProvider
 {
     public async Task FillAsync(DashboardValues values, CancellationToken cancellationToken)
     {
         if (values.IsSampling)
             return;
 
-        using var session = store.OpenAsyncSession();
+        using var session = store.OpenSession();
 
         // By id prefix, through the stream: no index, and every state document whatever the collection's size.
         var mirrorCount = 0;
         var mirrorBytes = 0L;
-        await using (var stream = await session.Advanced.StreamAsync<RepositoryGraphState>(RepositoryGraphState.Prefix, token: cancellationToken))
+        await foreach (var streamed in session.StreamStartingWithAsync<RepositoryGraphState>(RepositoryGraphState.Prefix, cancellationToken))
         {
-            while (await stream.MoveNextAsync())
-            {
-                if (stream.Current.Document is not { HasMirror: true } state) continue;
-                mirrorCount++;
-                mirrorBytes += state.SizeBytes;
-            }
+            if (streamed.Document is not { HasMirror: true } state) continue;
+            mirrorCount++;
+            mirrorBytes += state.SizeBytes;
         }
 
         var metrics = await session.LoadAsync<CommitGraphMetrics>(CommitGraphMetrics.DocumentId, cancellationToken);

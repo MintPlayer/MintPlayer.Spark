@@ -1,6 +1,6 @@
 {
   "version": 2,
-  "modelHash": "f0e87f843e99ddeac8c7bdfb97b31b3f24dd2583fc90969d178c3b93aa0e88cc",
+  "modelHash": "2f2e50ee0fa3f1a86f29f1f1c8e4f630ca2f18187b0c65a3457ddfa21db65729",
   "contextRoots": "0a57797fc64a2524af70bdcc95198f5f4f2e96ee0ca7c67cb5ded14c179833a9",
   "modelFiles": "36aeae5bcba80a4790371dbac5736a7402711eef7f6143a8d1b56775b95a2fa1",
   "files": {
@@ -61,6 +61,7 @@
     }
   },
   "storedGetters": {
-    "Person.FullName": "fdb2ef65cd1baa77abb30c30fdd262c3196ae16b7d533beaecaa8ae1a32b7be7"
+    "Person.FullName": "fdb2ef65cd1baa77abb30c30fdd262c3196ae16b7d533beaecaa8ae1a32b7be7",
+    "Song.MediaRefs": "2648078a48d27eb02dd589f17511cea0d6d6d469623f34bbc7b51dc76e9757df"
   }
 }

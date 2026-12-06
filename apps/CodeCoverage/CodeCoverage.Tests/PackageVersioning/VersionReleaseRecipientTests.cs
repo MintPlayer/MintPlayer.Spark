@@ -1,3 +1,4 @@
+using MintPlayer.Spark;
 using CodeCoverage.Entities;
 using CodeCoverage.Forge;
 using CodeCoverage.Feedback;
@@ -67,7 +68,7 @@ public class VersionReleaseRecipientTests : CoverageRavenTest
     private async Task HandleAsync(IDocumentStore store, FakeForgeVersioning forge)
     {
         using var session = store.OpenAsyncSession();
-        await new VersionReleaseRecipient(session, [forge], new SingleForgeResolver(integration), [git], TimeProvider.System, NullLogger<VersionReleaseRecipient>.Instance)
+        await new VersionReleaseRecipient(session.AsSparkSession(), [forge], new SingleForgeResolver(integration), [git], TimeProvider.System, NullLogger<VersionReleaseRecipient>.Instance)
             .HandleAsync(new CreateVersionReleasesMessage { RunId = RunId });
     }
 

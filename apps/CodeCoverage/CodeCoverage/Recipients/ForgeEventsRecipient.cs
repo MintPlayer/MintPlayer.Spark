@@ -3,10 +3,9 @@ using CodeCoverage.Forge;
 using CodeCoverage.LookupReferences;
 using Microsoft.Extensions.Logging;
 using MintPlayer.SourceGenerators.Attributes;
+using CodeCoverage.Indexes;
+using MintPlayer.Spark.Abstractions.Storage;
 using MintPlayer.Spark.Messaging.Abstractions;
-using Raven.Client.Documents;
-using Raven.Client.Documents.Linq;
-using Raven.Client.Documents.Session;
 
 namespace CodeCoverage.Recipients;
 
@@ -39,7 +38,7 @@ public partial class ForgeEventsRecipient :
     IRecipient<ForgeWebhookMessage<RepositoryRenamed>>,
     IRecipient<ForgeWebhookMessage<RepositoryConnectionChanged>>
 {
-    [Inject] private readonly IAsyncDocumentSession session;
+    [Inject] private readonly ISparkSession session;
     [Inject] private readonly IMessageBus messageBus;
     [Inject] private readonly ILogger<ForgeEventsRecipient> logger;
     [Inject] private readonly IForgeIntegrationResolver forges;
@@ -303,10 +302,10 @@ public partial class ForgeEventsRecipient :
     {
         if (account.Id.IsEmpty) return [];
 
-        return await session.Query<Repository, Indexes.Repositories_Overview>()
+        var rows = await session.ToListAsync(session.Query<VRepository, Repositories_Overview_View>()
             .Where(r => r.Account == account.Id.Value)
-            .Take(MaxRepositoriesPerAccount)
-            .ToListAsync(cancellationToken);
+            .Take(MaxRepositoriesPerAccount), cancellationToken);
+        return await session.LoadDocumentsAsync<Repository>(rows.Select(r => r.Id), cancellationToken);
     }
 
     /// <summary>

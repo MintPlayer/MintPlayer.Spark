@@ -325,14 +325,16 @@ public class GenerateIndexProducer : Producer, IDiagnosticReporter
     /// <c>s.IdOf</c>. Literals only: a view body takes no parameters.
     /// </summary>
     /// <remarks>
-    /// With RavenDB, no <c>[DefaultIndex]</c>: the native index beside it holds the claim and shadows the view. Without
-    /// it (#536 M4d), the view is all there is and claims the default as the index would have.
+    /// The view claims the default as the index does, with RavenDB referenced too (#756 M5): the application may still
+    /// run on another store (its tests do), where the view is all there is (#536 M4d). On RavenDB the native index
+    /// shadows the view, so the catalog never reads its claim, and a bare marker on a view claims nothing at compile
+    /// time (<c>DefaultIndexClaims</c>), so no analyzer counts it twice.
     /// </remarks>
     private void WriteView(IndentedTextWriter writer, GeneratedIndexInfo info, CancellationToken cancellationToken)
     {
         if (!knowsRaven && !string.IsNullOrEmpty(info.Description))
             writer.WriteLine($"[global::System.ComponentModel.Description({Quote(info.Description!)})]");
-        if (!knowsRaven && !claimedEntities.Contains(info.EntityFullName))
+        if (!claimedEntities.Contains(info.EntityFullName))
             writer.WriteLine($"[{SparkAbstractions}.DefaultIndexAttribute]");
         using (writer.OpenBlock($"public sealed partial class {info.IndexName}{ViewSuffix} : {SparkViews}.SparkView<{info.IndexEntityName}>"))
         {
@@ -348,6 +350,9 @@ public class GenerateIndexProducer : Producer, IDiagnosticReporter
             foreach (var property in Fields(info))
             {
                 cancellationToken.ThrowIfCancellationRequested();
+                // A child table on a SQL store, which a view's row cannot carry (#756 M8j); unsearchable on RavenDB anyway.
+                if (property.IsChildTable)
+                    continue;
                 writer.WriteLine($"{property.Name} = {property.MapExpression},");
             }
             writer.Indent--;

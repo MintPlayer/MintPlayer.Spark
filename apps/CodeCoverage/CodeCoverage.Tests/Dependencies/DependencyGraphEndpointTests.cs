@@ -37,7 +37,7 @@ public class DependencyGraphEndpointTests : CoverageRavenTest
     {
         var services = new ServiceCollection();
         services.AddLogging();
-        services.AddSingleton(session);
+        services.AddCoverageSession(session);
         var forge = ScriptedForge.From(new(owners, GitHubTokenState.Ok));
         services.AddSingleton<IForgeIntegration>(forge);
         services.AddSingleton<IForgeIntegrationResolver>(forge);

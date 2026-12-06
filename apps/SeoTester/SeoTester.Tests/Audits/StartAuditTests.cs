@@ -1,5 +1,4 @@
 using System.Net;
-using Raven.Client.Documents;
 using SeoTester.Entities;
 using SeoTester.Messaging;
 using SeoTester.Settings;
@@ -15,6 +14,7 @@ namespace SeoTester.Tests.Audits;
 /// raising the limit or by using a user the others do not.
 /// </summary>
 [Collection(SeoTesterHostCollection.Name)]
+[Trait(SparkTestTraits.Database, SparkTestTraits.Any)]
 public class StartAuditTests(SeoTesterHostFixture host)
 {
     [Fact]
@@ -29,10 +29,11 @@ public class StartAuditTests(SeoTesterHostFixture host)
         var runId = body.GetProperty("result").GetProperty("runId").GetString()!;
         body.GetProperty("result").GetProperty("joined").GetBoolean().Should().BeFalse();
         var run = (await LoadDocumentAsync<AuditRun>(host, runId))!;
-        run.ShouldSatisfy(r => r.SiteId == site.Id.Value && r.OrganizationId == Acme && r.Origin == site.Origin && r.Status is "Queued" or "Running"
-            && r.StartedBy == Max && !r.IsVerified && !r.DeepCrawl && r.MaxPages == 100 && r.WallTimeMinutes == 10 && r.ConnectionsPerHost == 1
+        // Ids ignoring case: a relational store reads a reference back in its canonical lower case (#536 D7), RavenDB as written.
+        run.ShouldSatisfy(r => SameId(r.SiteId, site.Id.Value) && SameId(r.OrganizationId, Acme) && r.Origin == site.Origin && r.Status is "Queued" or "Running"
+            && SameId(r.StartedBy, Max) && !r.IsVerified && !r.DeepCrawl && r.MaxPages == 100 && r.WallTimeMinutes == 10 && r.ConnectionsPerHost == 1
             && !r.IntrusiveProbes);
-        run.Participants.Should().Equal(Max);
+        run.Participants.Select(p => p.ToLowerInvariant()).Should().Equal(Max.ToLowerInvariant());
         run.ScoringSnapshot.Should().NotBeNull();
         run.ScoringSnapshot!.Checks.Count.Should().BeGreaterThan(80, "every enabled catalogue entry");
         run.ScoringVersion.Should().Be(run.ScoringSnapshot.ComputeVersion());
@@ -187,27 +188,29 @@ public class StartAuditTests(SeoTesterHostFixture host)
 
     private async Task CompleteRunsAsync(string siteId)
     {
-        using var session = host.Database.OpenAsyncSession();
-        foreach (var run in await session.Query<AuditRun>().Customize(c => c.WaitForNonStaleResults()).Where(r => r.SiteId == siteId).ToListAsync())
+        using var session = host.Store.OpenSession();
+        foreach (var run in await session.ToListAsync(session.Query<AuditRun>(TimeSpan.FromSeconds(30)).Where(r => r.SiteId == siteId)))
             run.Status = "Completed";
-        session.Advanced.WaitForIndexesAfterSaveChanges();
         await session.SaveChangesAsync();
+        await host.WaitForIndexesAsync();
     }
 
     private async Task<List<AuditLogEntry>> LogAsync(string siteId)
     {
-        using var session = host.Database.OpenAsyncSession();
-        return await session.Query<AuditLogEntry>().Customize(c => c.WaitForNonStaleResults()).Where(e => e.SiteId == siteId).ToListAsync();
+        using var session = host.Store.OpenSession();
+        return await session.ToListAsync(session.Query<AuditLogEntry>(TimeSpan.FromSeconds(30)).Where(e => e.SiteId == siteId));
     }
 
     /// <summary>The run ids of the <see cref="SiteProbeMessage"/>s in the outbox, whatever their envelope.</summary>
     private async Task<List<string>> QueuedProbesAsync()
     {
-        using var session = host.Database.OpenAsyncSession();
-        var raw = await session.Advanced.AsyncRawQuery<Newtonsoft.Json.Linq.JObject>("from SparkMessages").WaitForNonStaleResults().ToListAsync();
-        return raw.Select(m => m.ToString(Newtonsoft.Json.Formatting.None))
+        using var session = host.Store.OpenSession();
+        var messages = await session.ToListAsync(session.Query<MintPlayer.Spark.Messaging.Models.SparkMessage>(TimeSpan.FromSeconds(30)));
+        return messages.Select(m => System.Text.Json.JsonSerializer.Serialize(m))
             .Where(json => json.Contains(SeoQueues.Probe, StringComparison.Ordinal))
             .SelectMany(json => System.Text.RegularExpressions.Regex.Matches(json, "(?i)auditruns/[0-9a-z-]+").Select(m => m.Value))
             .ToList();
     }
+
+    private static bool SameId(string? stored, string expected) => string.Equals(stored, expected, StringComparison.OrdinalIgnoreCase);
 }

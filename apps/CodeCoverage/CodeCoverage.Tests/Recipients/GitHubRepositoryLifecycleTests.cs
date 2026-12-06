@@ -71,7 +71,7 @@ public class GitHubRepositoryLifecycleTests : CoverageRavenTest
     {
         var services = new ServiceCollection();
         services.AddLogging(logging => logging.SetMinimumLevel(LogLevel.None));
-        services.AddSingleton(session);
+        services.AddCoverageSession(session);
         services.AddSingleton<IMessageBus>(bus);
         var forge = new CodeCoverage.Tests.Services.ScriptedDiffService();
         services.AddSingleton<CodeCoverage.Forge.IForgeIntegration>(forge);
@@ -122,7 +122,7 @@ public class GitHubRepositoryLifecycleTests : CoverageRavenTest
     {
         var services = new ServiceCollection();
         services.AddLogging(logging => logging.SetMinimumLevel(LogLevel.None));
-        services.AddSingleton(session);
+        services.AddCoverageSession(session);
         services.AddSingleton<IMessageBus>(bus ?? new RecordingMessageBus());
         // Required since branch deletion landed: the recipient [Inject]s it, so without a
         // registration every test here fails at construction rather than on an assertion.

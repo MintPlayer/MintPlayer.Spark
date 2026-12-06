@@ -1,3 +1,4 @@
+using MintPlayer.Spark;
 using MintPlayer.Spark.Abstractions;
 using CodeCoverage.Entities;
 using CodeCoverage.Forge;
@@ -72,7 +73,7 @@ public class BackportAttentionTests : CoverageRavenTest
     {
         using var session = store.OpenAsyncSession();
         var configuration = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?> { ["Coverage:BaseUrl"] = baseUrl }).Build();
-        var result = await act(new BackportAttention(new SingleForgeResolver(integration), [forge], [queue], [files], session, configuration,
+        var result = await act(new BackportAttention(new SingleForgeResolver(integration), [forge], [queue], [files], session.AsSparkSession(), configuration,
             TimeProvider.System, NullLogger<BackportAttention>.Instance));
         await session.SaveChangesAsync();
         return result;

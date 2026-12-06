@@ -1,3 +1,5 @@
+using MintPlayer.Spark;
+using MintPlayer.Spark.Files;
 using MintPlayer.Spark.Abstractions;
 using System.Security.Claims;
 using CodeCoverage.Entities;
@@ -50,7 +52,8 @@ public class VersioningControllerTests : CoverageRavenTest
 
         var services = new ServiceCollection();
         services.AddLogging(l => l.SetMinimumLevel(LogLevel.None));
-        services.AddSingleton(store.OpenAsyncSession());
+        services.AddSingleton(store.OpenAsyncSession().AsSparkSession());
+        services.AddSingleton(sp => sp.GetRequiredService<MintPlayer.Spark.Abstractions.Storage.ISparkSession>().AsRavenSession());
         services.AddSingleton<IForgeIntegration>(forge);
         services.AddSingleton<IForgeIntegrationResolver>(forge);
         services.AddSingleton<IForgeMergeQueue>(queue);

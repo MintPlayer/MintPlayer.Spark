@@ -2,11 +2,9 @@ using System.Linq.Expressions;
 using CodeCoverage.Entities;
 using CodeCoverage.Services;
 using MintPlayer.SourceGenerators.Attributes;
+using MintPlayer.Spark.Abstractions.Storage;
 using MintPlayer.Spark.Actions;
 using MintPlayer.Spark.Queries;
-using Raven.Client.Documents;
-using Raven.Client.Documents.Linq;
-using Raven.Client.Documents.Session;
 
 namespace CodeCoverage.Actions;
 
@@ -17,13 +15,14 @@ namespace CodeCoverage.Actions;
 public partial class VersioningRunActions : DefaultPersistentObjectActions<VersioningRun>
 {
     [Inject] private readonly ISparkVisibility visibility;
-    [Inject] private readonly IAsyncDocumentSession session;
+    [Inject] private readonly ISparkSession session;
 
     public override async Task<Expression<Func<VersioningRun, bool>>?> GetRowFilterAsync(string action)
     {
-        // Raven's .In() — see RepositoryActions.GetRowFilterAsync for why not Contains.
+        // Contains over the visible set: the RavenDB query rewriter turns it into an In, the other stores translate it, and
+        // a loaded row asks the set, which ignores case (ISparkVisibility.GetVisibleRepositoryIdsAsync).
         var repoIds = await visibility.GetVisibleRepositoryIdsAsync();
-        return r => r.Repository.In(repoIds);
+        return r => repoIds.Contains(r.Repository);
     }
 
     /// <summary>
@@ -36,11 +35,8 @@ public partial class VersioningRunActions : DefaultPersistentObjectActions<Versi
         if (await session.LoadAsync<Repository>(args.Parent!.Id) is not { } repository) return Enumerable.Empty<VersioningRun>().AsQueryable();
 
         var runs = new List<VersioningRun>();
-        await using (var stream = await session.Advanced.StreamAsync<VersioningRun>(VersioningRun.ForRepository(repository.Provider, repository.GitHubId)))
-        {
-            while (await stream.MoveNextAsync())
-                if (stream.Current.Document is { } run && string.Equals(run.Repository, repository.Id.Value, StringComparison.OrdinalIgnoreCase)) runs.Add(run);
-        }
+        await foreach (var streamed in session.StreamStartingWithAsync<VersioningRun>(VersioningRun.ForRepository(repository.Provider, repository.GitHubId)))
+            if (streamed.Document is { } run && string.Equals(run.Repository, repository.Id.Value, StringComparison.OrdinalIgnoreCase)) runs.Add(run);
         return runs.OrderByDescending(r => r.StartedAtUtc).AsQueryable();
     }
 }

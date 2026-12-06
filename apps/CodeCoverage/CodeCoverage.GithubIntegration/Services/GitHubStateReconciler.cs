@@ -2,11 +2,9 @@ using CodeCoverage.Forge;
 using CodeCoverage.Entities;
 using Microsoft.Extensions.DependencyInjection;
 using MintPlayer.SourceGenerators.Attributes;
+using MintPlayer.Spark.Abstractions.Storage;
 using MintPlayer.Spark.Webhooks.GitHub.Services;
 using Octokit;
-using Raven.Client.Documents;
-using Raven.Client.Documents.Linq;
-using Raven.Client.Documents.Session;
 using Account = CodeCoverage.Entities.Account;
 using Repository = CodeCoverage.Entities.Repository;
 
@@ -30,7 +28,7 @@ public interface IGitHubStateReconciler
 [Register(typeof(IGitHubStateReconciler), ServiceLifetime.Scoped)]
 public partial class GitHubStateReconciler : IGitHubStateReconciler
 {
-    [Inject] private readonly IAsyncDocumentSession session;
+    [Inject] private readonly ISparkSession session;
     [Inject] private readonly IGitHubIndexQueries indexes;
     [Inject] private readonly IInstallationRepositories installationRepositories;
     [Inject] private readonly IInstallationProjects installationProjects;

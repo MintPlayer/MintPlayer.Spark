@@ -3,7 +3,7 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using Microsoft.Extensions.Options;
-using Raven.Client.Documents;
+using MintPlayer.Spark.Abstractions.Storage;
 using SeoTester.Crawler;
 using SeoTester.Fetching;
 using SeoTester.Entities;
@@ -39,7 +39,7 @@ public sealed class PageSpeedOptions
 /// header (never in the URL, so neither a log line nor a stored URL can hold it), a field mask that keeps the answer
 /// to the parts SeoTester reads, and only the summary kept (cached a day in <c>LookupCaches/psi/…</c>).
 /// </summary>
-public sealed class PageSpeedClient(IDocumentStore store, ISeoFetcher fetcher, IOptions<PageSpeedOptions> options, TimeProvider time)
+public sealed class PageSpeedClient(ISparkStore store, ISeoFetcher fetcher, IOptions<PageSpeedOptions> options, TimeProvider time)
 {
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
 
@@ -59,7 +59,7 @@ public sealed class PageSpeedClient(IDocumentStore store, ISeoFetcher fetcher, I
         var key = o.Strategy.ToLowerInvariant() + "-" + Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(page.AbsoluteUri)))[..32];
         var id = LookupCache.IdFor("psi", key);
         var now = time.GetUtcNow().UtcDateTime;
-        using (var session = store.OpenAsyncSession())
+        using (var session = store.OpenSession())
         {
             if (await session.LoadAsync<LookupCache>(id, cancellationToken) is { ExpiresAtUtc: { } until, Value: { } cached } && until > now
                 && JsonSerializer.Deserialize<PsiSummary>(cached, Json) is { } summary)
@@ -73,7 +73,7 @@ public sealed class PageSpeedClient(IDocumentStore store, ISeoFetcher fetcher, I
         var outcome = PsiReport.Parse(result.StatusCode, result.Text(), page.AbsoluteUri);
         if (outcome.Summary is { } measured)
         {
-            using var session = store.OpenAsyncSession();
+            using var session = store.OpenSession();
             await session.StoreAsync(new LookupCache
             {
                 Id = Id<LookupCache>.FromTrusted(id),

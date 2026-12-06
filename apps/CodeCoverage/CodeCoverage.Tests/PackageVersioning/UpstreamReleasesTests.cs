@@ -1,3 +1,4 @@
+using MintPlayer.Spark;
 using CodeCoverage.Entities;
 using CodeCoverage.Forge;
 using CodeCoverage.PackageVersioning;
@@ -55,13 +56,13 @@ public class UpstreamReleasesTests : CoverageRavenTest
         using var store = GetDocumentStore();
         using (var session = store.OpenAsyncSession())
         {
-            await UpstreamReleases.RecordAsync(session, Upstream, [Release("21.5.0", "- fix: a (#40)"), Release("21.6.0", "- x (#41)", "conflict")], default);
+            await UpstreamReleases.RecordAsync(session.AsSparkSession(), Upstream, [Release("21.5.0", "- fix: a (#40)"), Release("21.6.0", "- x (#41)", "conflict")], default);
             await session.SaveChangesAsync();
         }
         using (var session = store.OpenAsyncSession())
         {
-            await UpstreamReleases.RecordAsync(session, Upstream, [Release("21.5.0", "- fix: other (#99)")], default);
-            await UpstreamReleases.RecordAsync(session, Downstream, [Release("22.0.0", "- takeover (#1)")], default);
+            await UpstreamReleases.RecordAsync(session.AsSparkSession(), Upstream, [Release("21.5.0", "- fix: other (#99)")], default);
+            await UpstreamReleases.RecordAsync(session.AsSparkSession(), Downstream, [Release("22.0.0", "- takeover (#1)")], default);
             await session.SaveChangesAsync();
         }
 
@@ -80,12 +81,12 @@ public class UpstreamReleasesTests : CoverageRavenTest
             await seed.StoreAsync(new Repository { FullName = "mintplayer/ng-bootstrap", Provider = EForgeProvider.GitHub, IsPrivate = upstreamPrivate }, Upstream);
             await seed.StoreAsync(new Repository { FullName = "mintplayer/spark", Provider = EForgeProvider.GitHub }, Downstream);
             if (recorded)
-                await UpstreamReleases.RecordAsync(seed, repository, [Release("22.36.0", "- feat: a (#50)\n- fix: b (#51)")], default);
+                await UpstreamReleases.RecordAsync(seed.AsSparkSession(), repository, [Release("22.36.0", "- feat: a (#50)\n- fix: b (#51)")], default);
             await seed.SaveChangesAsync();
         }
         using var session = store.OpenAsyncSession();
         var self = await session.LoadAsync<Repository>(Downstream);
-        return await UpstreamReleases.DiagnoseAsync(session, forge, self, "master", "release/angular-21.x", [Raise], default);
+        return await UpstreamReleases.DiagnoseAsync(session.AsSparkSession(), forge, self, "master", "release/angular-21.x", [Raise], default);
     }
 
     private const string Intro = "\n\n`release/angular-21.x` keeps `@mintplayer/ng-bootstrap` at `^21.4.0`: the change raised it from `^22.34.0` to `^22.36.0` "
@@ -140,7 +141,7 @@ public class UpstreamReleasesTests : CoverageRavenTest
         }).Append(Release("22.36.0", "- x (#5)")).Append(Release("22.36.0", "- x (#5)")).ToList();
         using (var session = store.OpenAsyncSession())
         {
-            await UpstreamReleases.RecordAsync(session, Upstream, releases, default);
+            await UpstreamReleases.RecordAsync(session.AsSparkSession(), Upstream, releases, default);
             session.Advanced.NumberOfRequests.Should().Be(1);
             await session.SaveChangesAsync();
         }
@@ -159,7 +160,7 @@ public class UpstreamReleasesTests : CoverageRavenTest
         var releases = Enumerable.Range(0, PackageReleaseRecord.MaxReleases + 2).Select(i => Release($"22.{i}.0", "- x")).ToList();
         using (var session = store.OpenAsyncSession())
         {
-            await UpstreamReleases.RecordAsync(session, Upstream, releases, default);
+            await UpstreamReleases.RecordAsync(session.AsSparkSession(), Upstream, releases, default);
             await session.SaveChangesAsync();
         }
 
@@ -181,12 +182,12 @@ public class UpstreamReleasesTests : CoverageRavenTest
             await seed.StoreAsync(new Repository { FullName = "mintplayer/ng-bootstrap", Provider = EForgeProvider.GitHub }, Upstream);
             await seed.StoreAsync(new Repository { FullName = "mintplayer/spark", Provider = EForgeProvider.GitHub }, Downstream);
             var notes = string.Concat(Enumerable.Range(1, count).Select(n => $"- change (#{n})\n"));
-            await UpstreamReleases.RecordAsync(seed, Upstream, [Release("22.36.0", notes)], default);
+            await UpstreamReleases.RecordAsync(seed.AsSparkSession(), Upstream, [Release("22.36.0", notes)], default);
             await seed.SaveChangesAsync();
         }
         using var session = store.OpenAsyncSession();
 
-        var text = await UpstreamReleases.DiagnoseAsync(session, forge, (await session.LoadAsync<Repository>(Downstream))!, "master", "release/angular-21.x", [Raise], default);
+        var text = await UpstreamReleases.DiagnoseAsync(session.AsSparkSession(), forge, (await session.LoadAsync<Repository>(Downstream))!, "master", "release/angular-21.x", [Raise], default);
 
         if (count == 0)
             text.Should().EndWith(" It was released as `@mintplayer/ng-bootstrap/v22.36.0` in `mintplayer/ng-bootstrap`; its notes name no pull request.");
@@ -203,6 +204,6 @@ public class UpstreamReleasesTests : CoverageRavenTest
         using var store = GetDocumentStore();
         using var session = store.OpenAsyncSession();
 
-        (await UpstreamReleases.DiagnoseAsync(session, forge, new Repository(), "master", "release/8.x", [], default)).Should().BeEmpty();
+        (await UpstreamReleases.DiagnoseAsync(session.AsSparkSession(), forge, new Repository(), "master", "release/8.x", [], default)).Should().BeEmpty();
     }
 }

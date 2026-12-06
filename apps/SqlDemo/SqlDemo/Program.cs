@@ -8,6 +8,7 @@ using MintPlayer.Spark.Commands;
 using MintPlayer.Spark.History;
 using MintPlayer.Spark.MailManager;
 using MintPlayer.Spark.Messaging;
+using MintPlayer.Spark.Replication;
 using SqlDemo;
 
 var builder = WebApplication.CreateBuilder(args);
@@ -38,6 +39,14 @@ builder.Services.AddSpark(builder.Configuration, spark =>
 
     // Book's CreatedBy/CreatedAt stamps, and its revisions ("revisions" in App_Data/Model/Book.json).
     spark.AddHistory();
+
+    // #756 D11: the owner of the authors that apps/Readings keeps a copy of. security.json's group Module:Readings says
+    // what Readings may copy and change; the registry, where both modules meet, is a PostgreSQL database too
+    // (ConnectionStrings:SparkModules). Everything else is the Spark:Replication section.
+    spark.AddReplication(opt =>
+    {
+        opt.UseRegistry(registry => registry.UsePostgreSql(pg => pg.ConnectionString = builder.Configuration.GetConnectionString("SparkModules")));
+    });
 });
 
 builder.Services.ConfigureApplicationCookie(options =>

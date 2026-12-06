@@ -1,7 +1,6 @@
 using System.Linq.Expressions;
 using CodeCoverage.Entities;
-using Raven.Client.Documents;
-using Raven.Client.Documents.Linq;
+using MintPlayer.Spark.Abstractions.Storage;
 
 namespace CodeCoverage.Services;
 
@@ -23,17 +22,16 @@ public static class RepositoryVisibility
     /// <summary>
     /// The rule as a RavenDB-translatable predicate, for filtering a query.
     /// <para>
-    /// <c>In()</c> rather than <c>Contains</c> is load-bearing, not style:
-    /// Raven's LINQ provider fails twice on .NET 10 inside an <c>OrElse</c> — a
-    /// <c>string[]</c> receiver binds to the untranslatable
-    /// <c>MemoryExtensions.Contains</c>, and <c>List&lt;string&gt;.Contains</c>
-    /// throws <c>TypedParameterExpression</c>. <c>In()</c> also has a real
-    /// in-memory implementation, which Spark's compiled single-row checks rely
-    /// on when they evaluate this same expression against one loaded document.
+    /// ⚠️ Query it through <see cref="MintPlayer.Spark.Abstractions.Storage.ISparkSession"/>, never RavenDB's own session.
+    /// Raven's LINQ provider fails twice on .NET 10 inside an <c>OrElse</c> — a <c>string[]</c> receiver binds to
+    /// <c>MemoryExtensions.Contains</c>, and <c>List&lt;string&gt;.Contains</c> throws <c>TypedParameterExpression</c> —
+    /// so this used to be written with RavenDB's <c>In()</c>. The Spark session's RavenDB provider turns either
+    /// <c>Contains</c> into an <c>In</c> first (#756), the other stores translate it, and Spark's compiled single-row
+    /// checks run it as it is against one loaded document.
     /// </para>
     /// </summary>
     public static Expression<Func<Repository, bool>> Filter(string[] allowedOwnerKeys)
-        => repository => !repository.IsPrivate || repository.OwnerKey.In(allowedOwnerKeys);
+        => repository => !repository.IsPrivate || allowedOwnerKeys.Contains(repository.OwnerKey);
 
     /// <summary>
     /// The same rule for one already-loaded repository, so an imperative caller
@@ -67,7 +65,7 @@ public static class RepositoryVisibility
     /// where an app advertises repositories it lost access to months ago.
     /// </para>
     /// <para>
-    /// <c>In()</c> rather than <c>Contains</c> for the reason given on <see cref="Filter"/>. The
+    /// Queried through the Spark session for the reason given on <see cref="Filter"/>. The
     /// connection clause is written as <c>!= Disconnected</c> and NOT as <c>== Connected</c>, which
     /// is load-bearing: every repository document written before this field existed has no
     /// <c>Connection</c> property at all, and an absent field does not satisfy an equality in
@@ -80,7 +78,7 @@ public static class RepositoryVisibility
     /// </summary>
     public static Expression<Func<Repository, bool>> ListingFilter(string[] allowedOwnerKeys)
         => repository => (repository.Connection != RepositoryConnection.Disconnected && !repository.IsPrivate)
-            || repository.OwnerKey.In(allowedOwnerKeys);
+            || allowedOwnerKeys.Contains(repository.OwnerKey);
 
     /// <summary>
     /// <see cref="ListingFilter"/> for one already-loaded repository. Same negation, for the same

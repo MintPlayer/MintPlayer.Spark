@@ -30,7 +30,13 @@ public interface ISparkVisibility
     /// those of GitHub-granted owners). Feeds the Commit row filter as an IN list
     /// and the Build per-row check.
     /// </summary>
-    Task<string[]> GetVisibleRepositoryIdsAsync();
+    /// <remarks>
+    /// A set that ignores case, so <c>ids.Contains(x)</c> binds to <c>Enumerable.Contains</c>, which every store
+    /// translates and which the per-row check runs through the set. The ids are lower case, as a loaded id is (#536 D7),
+    /// and a stored reference keeps its legacy casing (<c>Repositories/github/1</c>): compared ordinally, they never
+    /// matched, and an anonymous caller was refused a public repository's commits (#756 M8).
+    /// </remarks>
+    Task<IReadOnlyCollection<string>> GetVisibleRepositoryIdsAsync();
 
     /// <summary>
     /// Whether the viewer manages this owner (account): its active organization owner, or the personal account's own user
@@ -53,5 +59,6 @@ public interface ISparkVisibility
     /// Document ids of the repositories the viewer administers in accounts they can reach but do not manage: the second
     /// half of the Repository write row filter (the first is <see cref="GetManagedOwnersAsync"/>).
     /// </summary>
-    Task<string[]> GetAdministeredRepositoryIdsAsync();
+    /// <remarks>A set that ignores case, as <see cref="GetVisibleRepositoryIdsAsync"/>'s is.</remarks>
+    Task<IReadOnlyCollection<string>> GetAdministeredRepositoryIdsAsync();
 }

@@ -57,6 +57,14 @@ public abstract class SparkStoreConformanceTests : IAsyncLifetime
     public class ConfCategory { public string? Id { get; set; } }
     public class ConfBox { public string? Id { get; set; } }
 
+    /// <summary>A type with a member named <c>Version</c> of its own, as Mercator's drawing content has (#756 M7).</summary>
+    public class ConfTicket
+    {
+        public string? Id { get; set; }
+        public long Version { get; set; }
+        public string? Name { get; set; }
+    }
+
     private ISparkStore? store;
 
     /// <summary>The provider's store; a provider with no server configured skips the test here.</summary>
@@ -173,6 +181,50 @@ public abstract class SparkStoreConformanceTests : IAsyncLifetime
         person.Id!.StartsWith("ConfPeople/", StringComparison.OrdinalIgnoreCase).Should().BeTrue();
         session.GetId(person).Should().Be(person.Id);
         session.GetStoredCollectionName(person).Should().Be("ConfPeople");
+    }
+
+    /// <summary>
+    /// #756 M7: a generated id is the collection and a Guid in its <c>D</c> form (dashes), the canonical form of a Guid key
+    /// (typed ids D23), on every store. An app that reads the key back, such as Mercator's drawing key, sees one form.
+    /// </summary>
+    [SkippableFact]
+    public async Task A_generated_id_is_the_collection_and_a_guid_with_dashes()
+    {
+        using var session = Store.OpenSession();
+        var person = new ConfPerson();
+        await session.StoreAsync(person);
+        await session.SaveChangesAsync();
+
+        Canon(person.Id).Should().MatchRegex("^confpeople/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$");
+        using var other = Store.OpenSession();
+        var loaded = await other.LoadAsync<ConfPerson>(person.Id!);
+        Canon(loaded!.Id).Should().Be(Canon(person.Id));
+    }
+
+    /// <summary>
+    /// #756 M7: a member named <c>Version</c> is the entity's own data. A relational store keeps its concurrency token
+    /// apart, so the value is what the app wrote, after a save that changes another member too.
+    /// </summary>
+    [SkippableFact]
+    public async Task A_member_named_Version_is_the_entitys_own_value()
+    {
+        using (var write = Store.OpenSession())
+        {
+            await write.StoreAsync(new ConfTicket { Id = "ConfTickets/a", Version = 42, Name = "first" });
+            await write.SaveChangesAsync();
+        }
+        using (var edit = Store.OpenSession())
+        {
+            var loaded = (await edit.LoadAsync<ConfTicket>("ConfTickets/a"))!;
+            loaded.Version.Should().Be(42);
+            loaded.Name = "second";
+            await edit.SaveChangesAsync();
+        }
+
+        using var read = Store.OpenSession();
+        var reread = (await read.LoadAsync<ConfTicket>("ConfTickets/a"))!;
+        reread.Version.Should().Be(42);
+        reread.Name.Should().Be("second");
     }
 
     [SkippableFact]
@@ -334,6 +386,49 @@ public abstract class SparkStoreConformanceTests : IAsyncLifetime
         await fresh.SaveChangesAsync();
         (await fresh.LoadAsync<ConfDoc>("ConfDocs/occ-new"))!.Count++;
         await fresh.SaveChangesAsync(); // the session's own write moved the version it checks against
+    }
+
+    /// <summary>
+    /// #756 M7: an action added with <see cref="ISparkSession.AfterSaveChanges"/> runs once, after a commit: not on a save
+    /// that fails (which keeps it for the next save), not again on a later save, and never after <see cref="ISparkSession.Clear"/>.
+    /// </summary>
+    [SkippableFact]
+    public async Task An_after_save_action_runs_once_after_the_commit()
+    {
+        await StoreAsync(Sample("ConfDocs/after-commit"));
+        var ran = new List<string>();
+
+        using var session = Store.OpenSession();
+        session.OptimisticConcurrency = true;
+        var loaded = (await session.LoadAsync<ConfDoc>("ConfDocs/after-commit"))!;
+        using (var other = Store.OpenSession())
+        {
+            (await other.LoadAsync<ConfDoc>("ConfDocs/after-commit"))!.Count = 7;
+            await other.SaveChangesAsync();
+        }
+        loaded.Count = 8;
+        session.AfterSaveChanges(_ =>
+        {
+            ran.Add("first");
+            return Task.CompletedTask;
+        });
+        var lost = () => session.SaveChangesAsync();
+        await lost.Should().ThrowAsync<SparkStoreConcurrencyException>();
+        ran.Should().BeEmpty();
+
+        session.Clear();
+        await session.SaveChangesAsync();
+        ran.Should().BeEmpty();
+
+        await session.StoreAsync(Sample("ConfDocs/after-commit-2"));
+        session.AfterSaveChanges(async _ =>
+        {
+            using var reader = Store.OpenSession();
+            ran.Add((await reader.LoadAsync<ConfDoc>("ConfDocs/after-commit-2")) is null ? "before" : "after");
+        });
+        await session.SaveChangesAsync();
+        await session.SaveChangesAsync();
+        ran.Should().Equal(["after"]);
     }
 
     /// <summary>
@@ -504,6 +599,66 @@ public abstract class SparkStoreConformanceTests : IAsyncLifetime
         var loaded = await session.LoadAsync<ConfDoc>("ConfDocs/queried");
 
         ReferenceEquals(fromQuery, loaded).Should().BeTrue();
+    }
+
+    /// <summary>
+    /// #756 A1: the async operators the apps call (first, any, single), on every store. Each one runs through the
+    /// session's own execution, so a provider's rewrites apply: ids, views, joins. An empty result and a projection
+    /// are covered, and so is the refusal of a second match by Single.
+    /// </summary>
+    [SkippableFact]
+    public async Task The_async_operators_answer_first_any_and_single()
+    {
+        var alpha = Sample("ConfOps/alpha");
+        alpha.Name = "Alpha";
+        alpha.Count = 1;
+        var beta = Sample("ConfOps/beta");
+        beta.Name = "Beta";
+        beta.Count = 2;
+        await StoreAsync(alpha, beta);
+
+        using var session = Store.OpenSession();
+        IQueryable<ConfDoc> Docs() => Settled(session.Query<ConfDoc>());
+
+        (await session.FirstOrDefaultAsync(Docs().OrderBy(d => d.Name)))!.Name.Should().Be("Alpha");
+        (await session.FirstOrDefaultAsync(Docs().Where(d => d.Name == "None"))).Should().BeNull();
+        (await session.FirstOrDefaultAsync(Docs().OrderByDescending(d => d.Count).Select(d => d.Name))).Should().Be("Beta");
+        (await session.FirstOrDefaultAsync(Docs().Where(d => d.Name == "None").Select(d => d.Count))).Should().Be(0);
+        (await session.FirstAsync(Docs().Where(d => d.Name == "Beta"))).Count.Should().Be(2);
+        Func<Task> noFirst = () => session.FirstAsync(Docs().Where(d => d.Name == "None"));
+        await noFirst.Should().ThrowAsync<InvalidOperationException>();
+
+        (await session.AnyAsync(Docs().Where(d => d.Name == "Alpha"))).Should().BeTrue();
+        (await session.AnyAsync(Docs().Where(d => d.Name == "None"))).Should().BeFalse();
+
+        (await session.SingleAsync(Docs().Where(d => d.Count == 2))).Name.Should().Be("Beta");
+        (await session.SingleAsync(Docs().Where(d => d.Name == "Alpha").Select(d => d.Count))).Should().Be(1);
+        Func<Task> two = () => session.SingleAsync(Docs());
+        await two.Should().ThrowAsync<InvalidOperationException>();
+        Func<Task> none = () => session.SingleAsync(Docs().Where(d => d.Name == "None"));
+        await none.Should().ThrowAsync<InvalidOperationException>();
+
+        (await session.SingleOrDefaultAsync(Docs().Where(d => d.Name == "None"))).Should().BeNull();
+        (await session.SingleOrDefaultAsync(Docs().Where(d => d.Name == "Beta")))!.Count.Should().Be(2);
+        Func<Task> twoOrNone = () => session.SingleOrDefaultAsync(Docs());
+        await twoOrNone.Should().ThrowAsync<InvalidOperationException>();
+    }
+
+    /// <summary>
+    /// #756 M8i: a view yields rows, so a caller that changes what it found loads the rows' documents by their ids. They
+    /// come back in the ids' order, tracked, each once; a null id and a document deleted meanwhile are left out.
+    /// </summary>
+    [SkippableFact]
+    public async Task The_documents_of_ids_load_in_their_order_without_the_missing()
+    {
+        await StoreAsync(Sample("ConfRows/a"), Sample("ConfRows/b"), Sample("ConfRows/c"));
+
+        using var session = Store.OpenSession();
+        var documents = await session.LoadDocumentsAsync<ConfDoc>(["ConfRows/c", null, "ConfRows/gone", "ConfRows/a", "ConfRows/c"]);
+
+        documents.Select(d => Canon(d.Id)).Should().Equal(Canon("ConfRows/c"), Canon("ConfRows/a"));
+        ReferenceEquals(documents[0], await session.LoadAsync<ConfDoc>("ConfRows/c")).Should().BeTrue();
+        (await session.LoadDocumentsAsync<ConfDoc>([])).Should().BeEmpty();
     }
 
     [SkippableFact]
@@ -744,6 +899,199 @@ public abstract class SparkStoreConformanceTests : IAsyncLifetime
         var stored = (await read.LoadAsync<ConfDoc>("ConfDocs/appended"))!;
         stored.Tags.Should().Equal(["first", "from-one", "from-two"]);
         stored.Name.Should().Be("Sample", "an append touches only its list");
+    }
+
+    /// <summary>
+    /// #756 A3: a prefix read as a stream. Ids nest across collections (CodeCoverage's <c>{commit}/builds/…</c>), so a
+    /// typed stream reads its own collection only, and <see cref="object"/> reads every collection, for the sweep that
+    /// deletes everything under one id. The prefix matches case-insensitively and literally: <c>ConfTree/1/</c> is not
+    /// <c>ConfTree/10/</c>, and <c>_</c> and <c>%</c> are no wildcards.
+    /// </summary>
+    [SkippableFact]
+    public async Task A_prefix_stream_reads_its_collection_and_object_sweeps_them_all()
+    {
+        using (var write = Store.OpenSession())
+        {
+            await write.StoreAsync(new ConfDoc { Name = "b" }, "ConfTree/1/b");
+            await write.StoreAsync(new ConfDoc { Name = "a" }, "ConfTree/1/a");
+            await write.StoreAsync(new ConfPerson(), "ConfTree/1/person");
+            await write.StoreAsync(new ConfBox(), "ConfTree/1/nested/box");
+            await write.StoreAsync(new ConfDoc { Name = "neighbour" }, "ConfTree/10/a");
+            await write.StoreAsync(new ConfDoc { Name = "underscore" }, "ConfTree/a_b/1");
+            await write.StoreAsync(new ConfDoc { Name = "any" }, "ConfTree/axb/1");
+            await write.StoreAsync(new ConfDoc { Name = "percent" }, "ConfTree/5%/1");
+            await write.StoreAsync(new ConfDoc { Name = "fifty" }, "ConfTree/50/1");
+            await write.SaveChangesAsync();
+        }
+
+        using var session = Store.OpenSession();
+        async Task<List<SparkStreamResult<T>>> StreamAsync<T>(string prefix) where T : class
+        {
+            var rows = new List<SparkStreamResult<T>>();
+            await foreach (var row in session.StreamStartingWithAsync<T>(prefix))
+                rows.Add(row);
+            return rows;
+        }
+
+        var docs = await StreamAsync<ConfDoc>("CONFTREE/1/");
+        docs.Select(r => Canon(r.Id)).Should().Equal(["conftree/1/a", "conftree/1/b"], "its own collection, in id order, case-insensitively");
+        docs.Select(r => r.Document.Name).Should().Equal(["a", "b"]);
+        (await StreamAsync<ConfPerson>("ConfTree/1/")).Select(r => Canon(r.Id)).Should().Equal(["conftree/1/person"]);
+        (await StreamAsync<ConfDoc>("ConfTree/a_b/")).Select(r => r.Document.Name).Should().Equal(["underscore"], "_ is no wildcard");
+        (await StreamAsync<ConfDoc>("ConfTree/5%")).Select(r => r.Document.Name).Should().Equal(["percent"], "% is no wildcard");
+        (await StreamAsync<ConfDoc>("ConfTree/none/")).Should().BeEmpty();
+
+        // The sweep: every collection under one id, each deleted by its id and its document's type.
+        var swept = await StreamAsync<object>("ConfTree/1/");
+        swept.Select(r => Canon(r.Id)).Order().Should().Equal(["conftree/1/a", "conftree/1/b", "conftree/1/nested/box", "conftree/1/person"]);
+        foreach (var row in swept)
+            session.Delete(row.Document.GetType(), row.Id!);
+        await session.SaveChangesAsync();
+
+        using var read = Store.OpenSession();
+        (await read.LoadAsync<ConfDoc>("ConfTree/1/a")).Should().BeNull();
+        (await read.LoadAsync<ConfPerson>("ConfTree/1/person")).Should().BeNull();
+        (await read.LoadAsync<ConfBox>("ConfTree/1/nested/box")).Should().BeNull();
+        (await read.LoadAsync<ConfDoc>("ConfTree/10/a")).Should().NotBeNull("a neighbouring prefix is not swept");
+    }
+
+    /// <summary>
+    /// #756 A2: a field set and an increment, deferred to the save and atomic with its other writes. Two units of work
+    /// that both read the document before either saves each write their own field, and neither loses the other's write
+    /// or conflicts. A set to the value already stored writes nothing, so the version stays: it is also the
+    /// set-if-different. A patch of a missing document is skipped.
+    /// </summary>
+    [SkippableFact]
+    public async Task Field_patches_land_with_the_save_and_a_set_to_the_stored_value_writes_nothing()
+    {
+        await StoreAsync(Sample("ConfPatched/one"));
+
+        using (var one = Store.OpenSession())
+        using (var two = Store.OpenSession())
+        {
+            await one.LoadAsync<ConfDoc>("ConfPatched/one");
+            await two.LoadAsync<ConfDoc>("ConfPatched/one");
+            one.PatchSet<ConfDoc, string>("ConfPatched/one", d => d.Name, "Patched");
+            await one.StoreAsync(Sample("ConfPatched/two"), "ConfPatched/two");
+            two.PatchIncrement<ConfDoc, int>("ConfPatched/one", d => d.Count, 5);
+            two.PatchIncrement<ConfDoc, int>("ConfPatched/one", d => d.Count, 3);
+            await one.SaveChangesAsync();
+            await two.SaveChangesAsync();
+        }
+
+        string version;
+        using (var read = Store.OpenSession())
+        {
+            var stored = (await read.LoadAsync<ConfDoc>("ConfPatched/one"))!;
+            stored.Name.Should().Be("Patched");
+            stored.Count.Should().Be(50, "42 and two increments");
+            stored.Tags.Should().Equal(["a", "b"], "a field write touches only its field");
+            (await read.LoadAsync<ConfDoc>("ConfPatched/two")).Should().NotBeNull("the save's other write lands with it");
+            version = read.GetVersion(stored)!;
+        }
+
+        using (var same = Store.OpenSession())
+        {
+            same.PatchSet<ConfDoc, string>("ConfPatched/one", d => d.Name, "Patched");
+            await same.SaveChangesAsync();
+        }
+        using (var read = Store.OpenSession())
+            (await read.GetVersionsAsync(typeof(ConfDoc), ["ConfPatched/one"]))["ConfPatched/one"]
+                .Should().Be(version, "a set to the stored value writes nothing");
+
+        using (var missing = Store.OpenSession())
+        {
+            missing.PatchSet<ConfDoc, string>("ConfPatched/none", d => d.Name, "Ghost");
+            missing.PatchIncrement<ConfDoc, int>("ConfPatched/none", d => d.Count, 1);
+            missing.PatchAppend<ConfDoc, string>("ConfPatched/none", d => d.Tags, "ghost");
+            await missing.SaveChangesAsync();
+        }
+        using (var read = Store.OpenSession())
+            (await read.LoadAsync<ConfDoc>("ConfPatched/none")).Should().BeNull("a patch of a missing document is skipped");
+    }
+
+    /// <summary>
+    /// #756 A2: a change written in .NET, deferred to the save, for the merges a field write cannot say: an upsert by key,
+    /// a push that skips duplicates. Units of work that change one document at the same time all land, whichever read it
+    /// first. A change that answers false writes nothing, and a missing document is skipped without calling it.
+    /// </summary>
+    [SkippableFact]
+    public async Task Concurrent_changes_to_one_document_all_land()
+    {
+        await StoreAsync(Sample("ConfChanged/one"));
+
+        var tags = Enumerable.Range(1, 6).Select(i => $"tag-{i}").ToArray();
+        await Task.WhenAll(tags.Select(async tag =>
+        {
+            using var session = Store.OpenSession();
+            await session.LoadAsync<ConfDoc>("ConfChanged/one");
+            session.Patch<ConfDoc>("ConfChanged/one", d =>
+            {
+                if (d.Tags.Contains(tag))
+                    return false;
+                d.Tags.Add(tag);
+                return true;
+            });
+            await session.SaveChangesAsync();
+        }));
+
+        string version;
+        using (var read = Store.OpenSession())
+        {
+            var stored = (await read.LoadAsync<ConfDoc>("ConfChanged/one"))!;
+            stored.Tags.Should().BeEquivalentTo(["a", "b", .. tags]);
+            stored.Name.Should().Be("Sample");
+            version = read.GetVersion(stored)!;
+        }
+
+        using (var unchanged = Store.OpenSession())
+        {
+            unchanged.Patch<ConfDoc>("ConfChanged/one", d => !d.Tags.Contains("tag-1") && d.Tags.Remove("a"));
+            await unchanged.SaveChangesAsync();
+        }
+        using (var read = Store.OpenSession())
+            (await read.GetVersionsAsync(typeof(ConfDoc), ["ConfChanged/one"]))["ConfChanged/one"]
+                .Should().Be(version, "a change that answers false writes nothing");
+
+        var called = false;
+        using (var missing = Store.OpenSession())
+        {
+            missing.Patch<ConfDoc>("ConfChanged/none", _ => called = true);
+            await missing.SaveChangesAsync();
+        }
+        called.Should().BeFalse("a missing document is skipped");
+        using (var read = Store.OpenSession())
+            (await read.LoadAsync<ConfDoc>("ConfChanged/none")).Should().BeNull();
+    }
+
+    /// <summary>
+    /// The save reads the documents its changes are of together, not one request each: a session that changes more
+    /// documents than its request budget (RavenDB: 30) still saves, as SeoTester's findings of a sample's pages do. The
+    /// missing ones among them (a page that expired) are skipped without a request each either.
+    /// </summary>
+    [SkippableFact]
+    public async Task Changes_to_more_documents_than_the_request_budget_save_in_one_session()
+    {
+        var ids = Enumerable.Range(1, 40).Select(i => $"ConfChanged/many-{i}").ToArray();
+        await StoreAsync([.. ids.Select(Sample)]);
+        var missing = Enumerable.Range(1, 10).Select(i => $"ConfChanged/gone-{i}").ToArray();
+
+        using (var session = Store.OpenSession())
+        {
+            foreach (var id in ids.Concat(missing))
+                session.Patch<ConfDoc>(id, d =>
+                {
+                    d.Tags.Add("many");
+                    return true;
+                });
+            await session.SaveChangesAsync();
+        }
+
+        using var read = Store.OpenSession();
+        var stored = await read.LoadAsync<ConfDoc>(ids);
+        stored.Values.Where(d => d != null && d.Tags.Contains("many")).Should().HaveCount(ids.Length);
+        foreach (var id in missing)
+            (await read.LoadAsync<ConfDoc>(id)).Should().BeNull("a change of a missing document is skipped");
     }
 
     [SkippableFact]

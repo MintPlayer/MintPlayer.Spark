@@ -8,8 +8,8 @@ using MintPlayer.SourceGenerators.Attributes;
 using MintPlayer.Spark.Abstractions;
 using MintPlayer.Spark.Abstractions.ClientOperations;
 using MintPlayer.Spark.Abstractions.Retry;
+using MintPlayer.Spark.Abstractions.Storage;
 using MintPlayer.Spark.Authorization.OneShotOAuth;
-using Raven.Client.Documents.Session;
 using System.Globalization;
 using System.Text.Json;
 
@@ -92,7 +92,7 @@ public partial class MergeQueueRulesetSetup : IMergeQueueRulesetSetup
     [Inject] private readonly ILogger<MergeQueueRulesetSetup> logger;
     [Inject] private readonly IForgeIntegrationResolver integrations;
     [Inject] private readonly IRulesetNotices notices;
-    [Inject] private readonly IAsyncDocumentSession session;
+    [Inject] private readonly ISparkSession session;
     [Inject] private readonly TimeProvider time;
 
     /// <summary>How long a required check may go unseen before the form marks it (#714 Dec10 B2).</summary>

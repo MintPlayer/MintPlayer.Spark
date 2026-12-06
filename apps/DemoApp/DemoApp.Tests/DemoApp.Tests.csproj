@@ -40,7 +40,22 @@
 
   <ItemGroup>
     <ProjectReference Include="..\..\..\libs\testing\MintPlayer.Spark.Testing.RavenDB\MintPlayer.Spark.Testing.RavenDB.csproj" />
+    <ProjectReference Include="..\..\..\libs\testing\MintPlayer.Spark.Testing.PostgreSql\MintPlayer.Spark.Testing.PostgreSql.csproj" />
     <ProjectReference Include="..\DemoApp\DemoApp.csproj" />
+  </ItemGroup>
+
+  <!--
+    #756 A7: the route table on any store, picked by SPARK_TEST_DATABASE (CI sets RavenDB). Imported explicitly: a
+    ProjectReference does not apply a package's build targets, which write the [SparkTestDatabase] attributes.
+  -->
+  <Import Project="..\..\..\libs\testing\MintPlayer.Spark.Testing.RavenDB\Targets\spark-testing-ravendb.targets" />
+  <Import Project="..\..\..\libs\testing\MintPlayer.Spark.Testing.PostgreSql\Targets\spark-testing-postgresql.targets" />
+  <ItemGroup>
+    <!-- InMemory is no database, so no package writes its attribute: opted into here. -->
+    <AssemblyAttribute Include="MintPlayer.Spark.Testing.SparkTestDatabaseAttribute">
+      <_Parameter1>typeof(MintPlayer.Spark.Testing.InMemorySparkTestDatabaseProvider)</_Parameter1>
+      <_Parameter1_IsLiteral>true</_Parameter1_IsLiteral>
+    </AssemblyAttribute>
   </ItemGroup>
 
 </Project>

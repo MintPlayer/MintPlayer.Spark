@@ -1,8 +1,8 @@
 using CodeCoverage.Entities;
 using CodeCoverage.Forge;
 using CodeCoverage.Services;
+using MintPlayer.Spark;
 using Raven.Client.Documents;
-using Raven.Client.Documents.Linq;
 using Xunit;
 
 namespace CodeCoverage.Tests.Services;
@@ -45,7 +45,10 @@ public class GitHubProjectVisibilityTests : CoverageRavenTest
             Connection = connection,
         };
 
-    /// <summary>Runs the query form against embedded RavenDB, so RQL translation is exercised too.</summary>
+    /// <summary>
+    /// Runs the query form against embedded RavenDB, so RQL translation is exercised too: through the Spark session, as the
+    /// app queries (#756), whose provider turns the filter's <c>Contains</c> into RavenDB's <c>In</c>.
+    /// </summary>
     private async Task<bool> MatchesQueryAsync(IDocumentStore store, GitHubProject board, string[] allowedOwnerKeys)
     {
         using (var seed = store.OpenAsyncSession())
@@ -55,10 +58,11 @@ public class GitHubProjectVisibilityTests : CoverageRavenTest
         }
         WaitForIndexing(store);
 
-        using var session = store.OpenAsyncSession();
-        return await session.Query<GitHubProject>()
+        using var session = store.AsSparkStore().OpenSession();
+        var matches = await session.ToListAsync(session.Query<GitHubProject>()
             .Where(GitHubProjectVisibility.Filter(allowedOwnerKeys))
-            .AnyAsync();
+            .Take(1));
+        return matches.Count > 0;
     }
 
     [Fact]
@@ -146,11 +150,10 @@ public class GitHubProjectVisibilityTests : CoverageRavenTest
         result.Total.Should().Be(1);
         WaitForIndexing(store);
 
-        using var session = store.OpenAsyncSession();
-        var visible = await session.Query<GitHubProject>()
-            .Where(GitHubProjectVisibility.Filter(Keys(Owner)))
-            .AnyAsync();
+        using var session = store.AsSparkStore().OpenSession();
+        var visible = await session.ToListAsync(session.Query<GitHubProject>()
+            .Where(GitHubProjectVisibility.Filter(Keys(Owner))));
 
-        visible.Should().BeTrue();
+        visible.Should().ContainSingle();
     }
 }

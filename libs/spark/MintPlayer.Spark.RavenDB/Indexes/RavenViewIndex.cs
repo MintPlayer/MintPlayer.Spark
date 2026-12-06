@@ -90,6 +90,64 @@ internal static class RavenViewIndexes
         return Expression.Lambda(typeof(Func<,>).MakeGenericType(docs.Type, typeof(System.Collections.IEnumerable)), map, docs);
     }
 
+    /// <summary>How a single-map view's fields are stored and indexed (#756 M8i).</summary>
+    /// <param name="Bound">Every member the map binds, the row's <c>Id</c> excepted (RavenDB gives a projection its id).</param>
+    /// <param name="FromDocument">
+    /// The members bound to the document's own <see cref="DateTimeOffset"/> member of the same name (<c>At = m.At</c>). RavenDB
+    /// flattens a <see cref="DateTimeOffset"/> to UTC when it stores it in an index (ravendb#17901): the instant is kept,
+    /// the offset is lost. A projection reads an unstored field from the document instead, so these are left unstored and
+    /// come back as written (<c>Commits_ByRepository</c>'s <c>Date</c>). A computed offset has no document counterpart,
+    /// so it stays stored: its instant is right, its offset UTC.
+    /// </param>
+    /// <param name="Objects">
+    /// The members holding an object or a list of objects rather than a value. They are stored but not indexed
+    /// (<see cref="FieldIndexing.No"/>), as the generator declares them for <c>[GenerateIndex]</c>: Corax refuses to
+    /// index an object and parks the whole index in error.
+    /// </param>
+    internal sealed record ViewFields(IReadOnlyList<string> Bound, IReadOnlyList<string> FromDocument, IReadOnlyList<string> Objects);
+
+    /// <summary>The view's <see cref="ViewFields"/>, or null when its projection is not a member initialization.</summary>
+    internal static ViewFields? Fields(Expression branch)
+    {
+        if (branch is not MethodCallExpression { Method.Name: nameof(Queryable.Select) or nameof(Queryable.SelectMany) } select
+            || StripQuotes(select.Arguments[^1]) is not LambdaExpression { Body: MemberInitExpression init } projection)
+            return null;
+
+        var document = projection.Parameters[0];
+        var bound = new List<string>();
+        var fromDocument = new List<string>();
+        var objects = new List<string>();
+        foreach (var binding in init.Bindings.OfType<MemberAssignment>().Where(b => b.Member.Name != "Id"))
+        {
+            bound.Add(binding.Member.Name);
+            var type = binding.Expression.Type;
+            if (IsObject(type))
+                objects.Add(binding.Member.Name);
+
+            var read = binding.Expression;
+            while (read is UnaryExpression { NodeType: ExpressionType.Convert } convert)
+                read = convert.Operand;
+            if (read is MemberExpression member && member.Expression == document && member.Member.Name == binding.Member.Name
+                && (Nullable.GetUnderlyingType(member.Type) ?? member.Type) == typeof(DateTimeOffset))
+                fromDocument.Add(binding.Member.Name);
+        }
+        return new ViewFields(bound, fromDocument, objects);
+    }
+
+    /// <summary>An object, or a list of them: anything but a value, its nullable, a typed id or a list of values.</summary>
+    private static bool IsObject(Type type)
+    {
+        if (type == typeof(string) || typeof(Abstractions.ISparkId).IsAssignableFrom(Nullable.GetUnderlyingType(type) ?? type))
+            return false;
+        if (type.IsArray)
+            return IsObject(type.GetElementType()!);
+        if (type.IsGenericType && type.GetInterfaces().Append(type).FirstOrDefault(i => i.IsGenericType && i.GetGenericTypeDefinition() == typeof(IEnumerable<>)) is { } enumerable)
+            return IsObject(enumerable.GetGenericArguments()[0]);
+        var value = Nullable.GetUnderlyingType(type) ?? type;
+        return !(value.IsPrimitive || value.IsEnum || value == typeof(decimal) || value == typeof(DateTime) || value == typeof(DateTimeOffset)
+            || value == typeof(TimeSpan) || value == typeof(Guid) || value == typeof(DateOnly) || value == typeof(TimeOnly));
+    }
+
     private static NotSupportedException Shape(ISparkView view) => new(
         $"View {view.Name} cannot be a RavenDB index: each map must have the shape Set<T>().Where(…).Select(…), or "
         + "from x in Set<T>() from item in x.List select … for a fan-out, maps joined by Concat.");
@@ -129,7 +187,20 @@ internal sealed class RavenViewIndex<TEntity> : SparkIndexCreationTask<TEntity>
     {
         name = view.Name;
         Map = (Expression<Func<IEnumerable<TEntity>, System.Collections.IEnumerable>>)RavenViewIndexes.RenderMap(view, view.Definition.Body, this, out _);
-        StoreAllFields(FieldStorage.Yes);
+
+        // Every field stored, so the rows read the computed values, except an offset the document holds itself; an object
+        // stored but not indexed (RavenViewIndexes.Fields). A view with neither keeps StoreAllFields alone, so its
+        // definition is unchanged.
+        var fields = RavenViewIndexes.Fields(view.Definition.Body);
+        if (fields is { FromDocument.Count: > 0 })
+        {
+            foreach (var field in fields.Bound.Except(fields.FromDocument))
+                Store(field, FieldStorage.Yes);
+        }
+        else
+            StoreAllFields(FieldStorage.Yes);
+        foreach (var field in fields?.Objects ?? [])
+            Index(field, FieldIndexing.No);
     }
 
     public override string IndexName => name;

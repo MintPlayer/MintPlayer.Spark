@@ -1356,9 +1356,12 @@ rounds, milestones and status. Branch `feat/536-sql-server-provider`, PR #697 (r
     - ⚠️ **The template offers no SQL Server or PostgreSQL store yet.** SPARKTPL001 fails a Release pack that pins a
       package with no `<Package>/v<version>` tag, and the relational packages are `excluded` ("unreleased") in
       `features.json`. The store choices join after their first release (open item for the owner, not a rule to bend).
+      *(#756 M4: the owner decided D8, and the choices joined before that release. The template is packed only on a
+      release line, whose versioning step tags the new packages first: `docs/apps_store_agnostic_PRD.md` §4.)*
     - ⚠️ **The `sparkindex` item template stays a RavenDB index**: it has a `[Search]` companion, which a
       `SparkView` does not support yet (S10). It becomes a view once S10 lands. *(M7f: S10 landed without a search
       view, D44, so this item stays open: the item template could become a `SparkView` without its `[Search]` part.)*
+      *(#756 M4: it did. A view's text columns are searched with a wildcard on every store.)*
     - **Evidence:** `MintPlayer.Spark.Templates.Tests` 23/23.
   - **M6j (2026-11-25): Authorization on any store.** The package no longer pins RavenDB (`RequireStore` is gone):
     - `UserStore`, `RoleStore`, the account directory, `AgentRequestUser`, `AgentGrantStore` and

@@ -1,3 +1,4 @@
+using MintPlayer.Spark;
 using CodeCoverage.Forge;
 using CodeCoverage.Entities;
 using CodeCoverage.Ingestion;
@@ -58,7 +59,7 @@ public class DeletePullRequestBuildsRecipientTests : CoverageRavenTest
 
         using (var session = store.OpenAsyncSession())
         {
-            var recipient = new DeletePullRequestBuildsRecipient(session, NullLogger<DeletePullRequestBuildsRecipient>.Instance);
+            var recipient = new DeletePullRequestBuildsRecipient(session.AsSparkSession(), NullLogger<DeletePullRequestBuildsRecipient>.Instance);
             await recipient.HandleAsync(new DeletePullRequestBuildsMessage { RepositoryGitHubId = RepoGitHubId, PullRequestNumber = 5 });
         }
 
@@ -96,7 +97,7 @@ public class DeletePullRequestBuildsRecipientTests : CoverageRavenTest
 
         using (var session = store.OpenAsyncSession())
         {
-            var recipient = new DeletePullRequestBuildsRecipient(session, NullLogger<DeletePullRequestBuildsRecipient>.Instance);
+            var recipient = new DeletePullRequestBuildsRecipient(session.AsSparkSession(), NullLogger<DeletePullRequestBuildsRecipient>.Instance);
             await recipient.HandleAsync(new DeletePullRequestBuildsMessage { RepositoryGitHubId = RepoGitHubId, PullRequestNumber = 5 });
         }
 

@@ -1,8 +1,8 @@
 using CodeCoverage.Entities;
 using CodeCoverage.Forge;
 using MintPlayer.SourceGenerators.Attributes;
+using MintPlayer.Spark.Abstractions.Storage;
 using MintPlayer.Spark.Messaging.Abstractions;
-using Raven.Client.Documents.Session;
 
 namespace CodeCoverage.Feedback;
 
@@ -18,7 +18,7 @@ namespace CodeCoverage.Feedback;
 /// </summary>
 public partial class PublishPullRequestCommentRecipient : IRecipient<PublishPullRequestCommentMessage>
 {
-    [Inject] private readonly IAsyncDocumentSession session;
+    [Inject] private readonly ISparkSession session;
     [Inject] private readonly IForgeIntegrationResolver forges;
     [Inject] private readonly ILogger<PublishPullRequestCommentRecipient> logger;
 

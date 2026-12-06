@@ -1,3 +1,4 @@
+using MintPlayer.Spark;
 using CodeCoverage.CustomActions;
 using CodeCoverage.Dependencies.Onboarding;
 using CodeCoverage.Entities;
@@ -83,7 +84,7 @@ public class FormattingActionTests : CoverageRavenTest
         return create(new ScriptedPermissions(), onboarding, engine, h.Store.OpenAsyncSession(), manager, user, [administration]);
     }
 
-    private Task<FormatRepositoryAction> FormatAsync() => ActionAsync((p, o, e, s, m, u, a) => new FormatRepositoryAction(p, o, e, s, m, u, a));
+    private Task<FormatRepositoryAction> FormatAsync() => ActionAsync((p, o, e, s, m, u, a) => new FormatRepositoryAction(p, o, e, s.AsSparkSession(), m, u, a));
 
     private static CustomActionArgs Selected(params string[] ids)
         => new() { SelectedItems = [.. ids.Select(id => new QueryResultItem { Id = id, Values = [] })] };
@@ -202,7 +203,7 @@ public class FormattingActionTests : CoverageRavenTest
     [Fact]
     public async Task Lint_starts_a_lint_run()
     {
-        var action = await ActionAsync((p, o, e, s, m, u, a) => new LintRepositoryAction(p, o, e, s, m, u, a));
+        var action = await ActionAsync((p, o, e, s, m, u, a) => new LintRepositoryAction(p, o, e, s.AsSparkSession(), m, u, a));
         var args = Selected(Second);
 
         await action.ExecuteAsync(args);

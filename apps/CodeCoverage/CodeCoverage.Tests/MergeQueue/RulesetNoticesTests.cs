@@ -1,3 +1,4 @@
+using MintPlayer.Spark;
 using MintPlayer.Spark.Abstractions;
 using CodeCoverage.Entities;
 using CodeCoverage.Forge;
@@ -31,7 +32,7 @@ public class RulesetNoticesTests : CoverageRavenTest
     private async Task WriteAsync(Raven.Client.Documents.IDocumentStore store, Func<RulesetNotices, Task> write)
     {
         using var session = store.OpenAsyncSession();
-        await write(new RulesetNotices(session, time));
+        await write(new RulesetNotices(session.AsSparkSession(), time));
         await session.SaveChangesAsync();
     }
 

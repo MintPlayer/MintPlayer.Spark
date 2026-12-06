@@ -1,6 +1,6 @@
 using CodeCoverage.Entities;
+using MintPlayer.Spark.Abstractions.Storage;
 using MintPlayer.Spark.Messaging.Abstractions;
-using Raven.Client.Documents.Session;
 
 namespace CodeCoverage.CommitGraph;
 
@@ -18,7 +18,7 @@ namespace CodeCoverage.CommitGraph;
 public static class CommitGraphDeletion
 {
     public static async Task RequestAsync(
-        IAsyncDocumentSession session, IMessageBus messageBus, IReadOnlyCollection<string> repositoryIds, string reason,
+        ISparkSession session, IMessageBus messageBus, IReadOnlyCollection<string> repositoryIds, string reason,
         CancellationToken cancellationToken = default)
     {
         var ids = repositoryIds.Where(id => id.StartsWith("Repositories/", StringComparison.OrdinalIgnoreCase)).Distinct().ToList();

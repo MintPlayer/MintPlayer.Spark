@@ -84,4 +84,26 @@ public class GenerateIndexGeneratorRavenGateTests
 
         result.GeneratedSources.Should().Contain(s => s.Source.Contains("AbstractIndexCreationTask<global::Lib.Entities.Car>"));
     }
+
+    /// <summary>
+    /// #756 M5: an application that references RavenDB.Client can still run on another store (its tests do), where the
+    /// twin is all there is. It claims the default there as the index does on RavenDB, or the entity has none and the
+    /// model hash differs per store. On RavenDB the native index shadows the twin, so its claim is never read, and a
+    /// bare marker on a view claims nothing at compile time (<c>DefaultIndexClaims</c>), so nothing counts it twice.
+    /// </summary>
+    [Fact]
+    public void With_RavenDB_Client_referenced_the_view_twin_still_claims_the_default_for_another_store()
+    {
+        var result = GeneratorHarness.Run(
+            GeneratorName,
+            [Source],
+            referenceTypes: [typeof(GenerateIndexAttribute), typeof(Raven.Client.Documents.Indexes.AbstractIndexCreationTask), typeof(MintPlayer.Spark.Abstractions.Views.SparkView<>)],
+            rootNamespace: "Lib", outputKind: Microsoft.CodeAnalysis.OutputKind.ConsoleApplication);
+
+        var source = result.GeneratedSources.Single(s => s.Source.Contains("Cars_Overview_View")).Source;
+        System.Text.RegularExpressions.Regex.IsMatch(source, @"DefaultIndexAttribute\]\s+public sealed partial class Cars_Overview_View\b")
+            .Should().BeTrue("the twin claims Car on a store without the native index");
+        System.Text.RegularExpressions.Regex.IsMatch(source, @"DefaultIndexAttribute\]\s+public partial class Cars_Overview\b")
+            .Should().BeTrue("the native index keeps its claim on RavenDB");
+    }
 }

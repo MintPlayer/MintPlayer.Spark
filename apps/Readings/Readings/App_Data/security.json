@@ -1,0 +1,27 @@
+{
+  "$schema": "../../../../schemas/security.schema.json",
+  "_comment": [
+    "Everyone reads the programme and the authors; Administrators maintain the readings.",
+    "The authors are a copy of the SQL demo's (#756 D11): Administrators may edit or delete one here, and the SQL demo decides. It takes an edit of the country, and refuses a delete, so the copy comes back.",
+    "No New on Author: a copy is created by the SQL demo alone.",
+    "Every anonymous grant is mirrored on authenticated: anonymous is not a floor."
+  ],
+  "wellKnown": {
+    "anonymous": "00000000-0000-0000-0000-000000000000",
+    "authenticated": "7ead0000-0000-4000-8000-00000000000f"
+  },
+  "groups": {
+    "00000000-0000-0000-0000-000000000000": "Anonymous visitors",
+    "7ead0000-0000-4000-8000-00000000000f": "Signed-in users",
+    "7ead0000-0000-4000-8000-000000000001": "Administrators"
+  },
+  "rights": [
+    { "key": "7eadffff-0000-4000-8000-000000000001", "resource": "QueryRead/Author",                "groupId": "00000000-0000-0000-0000-000000000000", "isDenied": false },
+    { "key": "7eadffff-0000-4000-8000-000000000023", "resource": "Delete/Author",                   "groupId": "7ead0000-0000-4000-8000-000000000001", "isDenied": false },
+    { "key": "7eadffff-0000-4000-8000-000000000021", "resource": "QueryReadEdit/Author",            "groupId": "7ead0000-0000-4000-8000-000000000001", "isDenied": false },
+    { "key": "7eadffff-0000-4000-8000-000000000011", "resource": "QueryRead/Author",                "groupId": "7ead0000-0000-4000-8000-00000000000f", "isDenied": false },
+    { "key": "7eadffff-0000-4000-8000-000000000002", "resource": "QueryRead/Reading",               "groupId": "00000000-0000-0000-0000-000000000000", "isDenied": false },
+    { "key": "7eadffff-0000-4000-8000-000000000022", "resource": "QueryReadEditNewDelete/Reading",  "groupId": "7ead0000-0000-4000-8000-000000000001", "isDenied": false },
+    { "key": "7eadffff-0000-4000-8000-000000000012", "resource": "QueryRead/Reading",               "groupId": "7ead0000-0000-4000-8000-00000000000f", "isDenied": false }
+  ]
+}

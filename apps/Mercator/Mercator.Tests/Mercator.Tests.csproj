@@ -40,10 +40,25 @@
 
   <ItemGroup>
     <ProjectReference Include="..\..\..\libs\testing\MintPlayer.Spark.Testing.RavenDB\MintPlayer.Spark.Testing.RavenDB.csproj" />
+    <ProjectReference Include="..\..\..\libs\testing\MintPlayer.Spark.Testing.PostgreSql\MintPlayer.Spark.Testing.PostgreSql.csproj" />
     <ProjectReference Include="..\Mercator\Mercator.csproj" />
     <!-- Our DWG/DXF library's C# build, for S4's conformance (docs/mercator_PRD.md D9); the server never parses DWG or
          DXF, so only the tests reference it. -->
     <ProjectReference Include="..\..\..\libs\mercator\cad\Mercator.Cad\Mercator.Cad.csproj" />
+  </ItemGroup>
+
+  <!--
+    #756 M7: the app on any store, picked by SPARK_TEST_DATABASE. Imported explicitly: a ProjectReference does not apply
+    a package's build targets, which write the [SparkTestDatabase] attributes.
+  -->
+  <Import Project="..\..\..\libs\testing\MintPlayer.Spark.Testing.RavenDB\Targets\spark-testing-ravendb.targets" />
+  <Import Project="..\..\..\libs\testing\MintPlayer.Spark.Testing.PostgreSql\Targets\spark-testing-postgresql.targets" />
+  <ItemGroup>
+    <!-- InMemory is no database, so no package writes its attribute: opted into here. -->
+    <AssemblyAttribute Include="MintPlayer.Spark.Testing.SparkTestDatabaseAttribute">
+      <_Parameter1>typeof(MintPlayer.Spark.Testing.InMemorySparkTestDatabaseProvider)</_Parameter1>
+      <_Parameter1_IsLiteral>true</_Parameter1_IsLiteral>
+    </AssemblyAttribute>
   </ItemGroup>
 
 </Project>

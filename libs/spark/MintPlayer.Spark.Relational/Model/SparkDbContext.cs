@@ -1,3 +1,4 @@
+using System.Linq.Expressions;
 using System.Reflection;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Infrastructure;
@@ -69,7 +70,17 @@ public sealed record SparkViewSql(string Sql, IReadOnlyList<string> Tables);
 /// </remarks>
 public sealed class SparkDbContext : DbContext
 {
-    public const string VersionProperty = "Version";
+    /// <summary>
+    /// D3's concurrency token: a shadow property under a name of Spark's own, so a type's own member named <c>Version</c>
+    /// stays its data (#756 M7: EF mapped the token onto that member and overwrote it on every save).
+    /// </summary>
+    public const string VersionProperty = "SparkVersion";
+
+    /// <summary>
+    /// The token's column, as D3 named it: <c>Version</c>, so no existing schema moves. A table whose types have a member
+    /// named <c>Version</c> of their own keeps the token in <see cref="VersionProperty"/>'s column instead.
+    /// </summary>
+    public const string VersionColumn = "Version";
     public const string OwnerIdProperty = "OwnerId";
     public const string TargetIdProperty = "TargetId";
 
@@ -103,7 +114,8 @@ public sealed class SparkDbContext : DbContext
             entity.HasKey(table.IdProperty.Name);
             var key = entity.Property(table.IdProperty.Name).ValueGeneratedNever();
             KeyColumn(key, table.IdProperty.PropertyType, table);
-            entity.Property<long>(VersionProperty).IsConcurrencyToken();
+            entity.Property<long>(VersionProperty).IsConcurrencyToken()
+                .HasColumnName(HasOwnVersion(table) ? VersionProperty : VersionColumn);
             entity.Property<DateTimeOffset?>(ExpiresProperty);
             entity.HasIndex(ExpiresProperty);
             Setup.Dialect.StampColumn(entity.Property<ulong>(StampProperty));
@@ -127,6 +139,12 @@ public sealed class SparkDbContext : DbContext
         foreach (var configure in Setup.ConfigureModel)
             configure(modelBuilder);
     }
+
+    /// <summary>Whether a type of <paramref name="table"/> has a member named <c>Version</c> (any case: SQL Server's names ignore it).</summary>
+    private static bool HasOwnVersion(SparkTable table)
+        => table.Derived.Prepend(table.Root).Any(type => type
+            .GetProperties(BindingFlags.Public | BindingFlags.Instance)
+            .Any(p => string.Equals(p.Name, VersionColumn, StringComparison.OrdinalIgnoreCase)));
 
     private Type BaseOf(Type derived, SparkTable table)
     {
@@ -357,10 +375,18 @@ public sealed class SparkDbContext : DbContext
         else
             entity.HasNoKey();
 
+        var assigned = AssignedMembers(view);
         foreach (var property in view.RowType.GetProperties(BindingFlags.Public | BindingFlags.Instance).Where(p => p.GetIndexParameters().Length == 0))
         {
             if (property.Name == id?.Name && id.CanWrite)
                 continue;
+            // A member the view leaves out is no column of the SQL view: it reads as the row type's default, as on the
+            // in-memory store (#756 M8j). A generated twin leaves out its entity's child tables.
+            if (assigned is not null && !assigned.Contains(property.Name))
+            {
+                entity.Ignore(property.Name);
+                continue;
+            }
             if (ReferenceTarget(property) is { } target && IsMapped(property) && property.CanWrite)
             {
                 var column = entity.Property(property.Name);
@@ -377,6 +403,37 @@ public sealed class SparkDbContext : DbContext
         {
             entity.HasAnnotation(Schema.SparkMigrationsModelDiffer.ViewSqlAnnotation, rendered.Sql);
             entity.HasAnnotation(Schema.SparkMigrationsModelDiffer.ViewTablesAnnotation, string.Join(",", rendered.Tables));
+        }
+    }
+
+    /// <summary>
+    /// The row members the view's Map (and its Reduce) assign with an object initializer of the row type, or null when it
+    /// builds no row that way, in which case every member is a column, as before.
+    /// </summary>
+    private static HashSet<string>? AssignedMembers(Abstractions.Views.ISparkView view)
+    {
+        var bindings = new RowBindings(view.RowType);
+        bindings.Visit(view.Definition);
+        if (view.ReduceDefinition is { } reduce)
+            bindings.Visit(reduce);
+        return bindings.Found ? bindings.Names : null;
+    }
+
+    private sealed class RowBindings(Type row) : ExpressionVisitor
+    {
+        public HashSet<string> Names { get; } = new(StringComparer.Ordinal);
+
+        public bool Found { get; private set; }
+
+        protected override Expression VisitMemberInit(MemberInitExpression node)
+        {
+            if (node.Type == row)
+            {
+                Found = true;
+                foreach (var binding in node.Bindings)
+                    Names.Add(binding.Member.Name);
+            }
+            return base.VisitMemberInit(node);
         }
     }
 

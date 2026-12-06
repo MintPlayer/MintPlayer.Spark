@@ -1,3 +1,4 @@
+using MintPlayer.Spark;
 using CodeCoverage.Entities;
 using CodeCoverage.Feedback;
 using CodeCoverage.Forge;
@@ -72,7 +73,7 @@ public class IngestionJobsTests : CoverageRavenTest
         WaitForIndexing(store);
         var bus = new RecordingMessageBus();
         using var session = store.OpenAsyncSession();
-        await new FinalizeBuildsCronJob(session, Forges(), bus, NullLogger<FinalizeBuildsCronJob>.Instance, WebhooksOff).RunAsync(default);
+        await new FinalizeBuildsCronJob(session.AsSparkSession(), Forges(), bus, NullLogger<FinalizeBuildsCronJob>.Instance, WebhooksOff).RunAsync(default);
         return bus;
     }
 
@@ -199,7 +200,7 @@ public class IngestionJobsTests : CoverageRavenTest
         var bus = new RecordingMessageBus();
 
         using (var session = store.OpenAsyncSession())
-            await new FinalizeBuildRecipient(session, Forges(), NullLogger<FinalizeBuildRecipient>.Instance, bus, WebhooksOff)
+            await new FinalizeBuildRecipient(session.AsSparkSession(), Forges(), NullLogger<FinalizeBuildRecipient>.Instance, bus, WebhooksOff)
                 .HandleAsync(new FinalizeBuildMessage { BuildId = BuildId("explicit") });
 
         var build = await LoadBuildAsync(store, "explicit");
@@ -216,7 +217,7 @@ public class IngestionJobsTests : CoverageRavenTest
         var bus = new RecordingMessageBus();
 
         using (var session = store.OpenAsyncSession())
-            await new FinalizeBuildRecipient(session, Forges(), NullLogger<FinalizeBuildRecipient>.Instance, bus, WebhooksOff)
+            await new FinalizeBuildRecipient(session.AsSparkSession(), Forges(), NullLogger<FinalizeBuildRecipient>.Instance, bus, WebhooksOff)
                 .HandleAsync(new FinalizeBuildMessage { BuildId = BuildId("nocommit") });
 
         bus.Of<PublishFeedbackMessage>().Single().BuildId.Should().Be(BuildId("nocommit"));
@@ -229,7 +230,7 @@ public class IngestionJobsTests : CoverageRavenTest
         var bus = new RecordingMessageBus();
 
         using (var session = store.OpenAsyncSession())
-            await new FinalizeBuildRecipient(session, Forges(), NullLogger<FinalizeBuildRecipient>.Instance, bus, WebhooksOff)
+            await new FinalizeBuildRecipient(session.AsSparkSession(), Forges(), NullLogger<FinalizeBuildRecipient>.Instance, bus, WebhooksOff)
                 .HandleAsync(new FinalizeBuildMessage { BuildId = BuildId("ghost") });
 
         bus.Messages.Should().BeEmpty();
@@ -252,7 +253,7 @@ public class IngestionJobsTests : CoverageRavenTest
 
         using (var session = store.OpenAsyncSession())
         {
-            var recipient = new AssembleCommitRecipient(session, assembler, bus, NullLogger<AssembleCommitRecipient>.Instance);
+            var recipient = new AssembleCommitRecipient(session.AsSparkSession(), assembler, bus, NullLogger<AssembleCommitRecipient>.Instance);
             await recipient.HandleAsync(new AssembleCommitMessage { CommitId = CommitId("x"), BuildId = BuildId("x") });
             // A webhook-driven re-assembly names no build, so there is no feedback to publish.
             await recipient.HandleAsync(new AssembleCommitMessage { CommitId = CommitId("x") });
@@ -281,7 +282,7 @@ public class IngestionJobsTests : CoverageRavenTest
         var forge = Substitute.For<IForgeIntegration>();
 
         using (var session = store.OpenAsyncSession())
-            await new ReconcileAccountRecipient(session, Forges(forge), Substitute.For<CodeCoverage.Dependencies.IManifestScanScheduler>(), NullLogger<ReconcileAccountRecipient>.Instance)
+            await new ReconcileAccountRecipient(session.AsSparkSession(), Forges(forge), Substitute.For<CodeCoverage.Dependencies.IManifestScanScheduler>(), NullLogger<ReconcileAccountRecipient>.Instance)
                 .HandleAsync(new ReconcileAccountMessage { Provider = EForgeProvider.GitHub, AccountId = 1 });
 
         await forge.Received(1).ReconcileAsync(Arg.Is<Account>(a => a.Login == "acme"), Arg.Any<CancellationToken>());
@@ -297,7 +298,7 @@ public class IngestionJobsTests : CoverageRavenTest
         var forge = Substitute.For<IForgeIntegration>();
 
         using (var session = store.OpenAsyncSession())
-            await new ReconcileAccountRecipient(session, Forges(forge), Substitute.For<CodeCoverage.Dependencies.IManifestScanScheduler>(), NullLogger<ReconcileAccountRecipient>.Instance)
+            await new ReconcileAccountRecipient(session.AsSparkSession(), Forges(forge), Substitute.For<CodeCoverage.Dependencies.IManifestScanScheduler>(), NullLogger<ReconcileAccountRecipient>.Instance)
                 .HandleAsync(new ReconcileAccountMessage { Provider = EForgeProvider.GitHub, AccountId = accountId });
 
         await forge.DidNotReceiveWithAnyArgs().ReconcileAsync(default!, default);
@@ -311,7 +312,7 @@ public class IngestionJobsTests : CoverageRavenTest
     {
         WaitForIndexing(store);
         using var session = store.OpenAsyncSession();
-        await new ReconcileForgeStateCronJob(session, Forges(forge), Substitute.For<CodeCoverage.Dependencies.IManifestScanScheduler>(), NullLogger<ReconcileForgeStateCronJob>.Instance).RunAsync(default);
+        await new ReconcileForgeStateCronJob(session.AsSparkSession(), Forges(forge), Substitute.For<CodeCoverage.Dependencies.IManifestScanScheduler>(), NullLogger<ReconcileForgeStateCronJob>.Instance).RunAsync(default);
     }
 
     [Fact]

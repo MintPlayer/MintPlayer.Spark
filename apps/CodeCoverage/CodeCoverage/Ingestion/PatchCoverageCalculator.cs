@@ -1,7 +1,7 @@
 using CodeCoverage.Entities;
 using CodeCoverage.Forge;
 using CodeCoverage.Services;
-using Raven.Client.Documents.Session;
+using MintPlayer.Spark.Abstractions.Storage;
 
 namespace CodeCoverage.Ingestion;
 
@@ -15,7 +15,7 @@ namespace CodeCoverage.Ingestion;
 public static class PatchCoverageCalculator
 {
     public static async Task<PatchCoverage?> ComputeAsync(
-        IAsyncDocumentSession session, IForgeIntegrationResolver forges, Build build, Commit commit, CancellationToken cancellationToken)
+        ISparkSession session, IForgeIntegrationResolver forges, Build build, Commit commit, CancellationToken cancellationToken)
     {
         if (build.Id.IsEmpty || commit.Repository is null)
             return null;

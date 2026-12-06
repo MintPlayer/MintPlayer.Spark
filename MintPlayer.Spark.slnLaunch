@@ -15,6 +15,21 @@
     ]
   },
   {
+    "Name": "SqlDemo + Readings",
+    "Projects": [
+      {
+        "Path": "apps\\SqlDemo\\SqlDemo\\SqlDemo.csproj",
+        "Action": "Start",
+        "DebugTarget": "https"
+      },
+      {
+        "Path": "apps\\Readings\\Readings\\Readings.csproj",
+        "Action": "Start",
+        "DebugTarget": "https"
+      }
+    ]
+  },
+  {
     "Name": "CodeCoverage",
     "Projects": [
       {

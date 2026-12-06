@@ -1,8 +1,8 @@
 using CodeCoverage.Forge;
 using CodeCoverage.Entities;
 using CodeCoverage.Services;
+using MintPlayer.Spark;
 using Raven.Client.Documents;
-using Raven.Client.Documents.Linq;
 using Raven.Client.Documents.Operations;
 using Xunit;
 
@@ -128,11 +128,11 @@ public class RepositoryVisibilityTests : CoverageRavenTest
 
         WaitForIndexing(store);
 
-        using (var session = store.OpenAsyncSession())
+        // Through the Spark session, as the app queries (#756): its provider turns the filter's Contains into RavenDB's In.
+        using (var session = store.AsSparkStore().OpenSession())
         {
-            var listed = await session.Query<Repository, CodeCoverage.Indexes.Repositories_Overview>()
-                .Where(RepositoryVisibility.ListingFilter([]))
-                .ToListAsync();
+            var listed = await session.ToListAsync(session.Query<Repository, CodeCoverage.Indexes.Repositories_Overview_View>()
+                .Where(RepositoryVisibility.ListingFilter([])));
 
             listed.Should().ContainSingle();
         }

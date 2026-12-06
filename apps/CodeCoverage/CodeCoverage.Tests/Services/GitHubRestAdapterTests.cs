@@ -1,3 +1,4 @@
+using MintPlayer.Spark;
 using MintPlayer.Spark.Abstractions;
 using System.Net;
 using CodeCoverage.Entities;
@@ -367,7 +368,7 @@ public class GitHubRestAdapterTests : CoverageRavenTest
     private static GitHubForgeClient ForgeClient(IAsyncDocumentSession session, StubGitHub github)
         => new(Diff(github),
             new GitHubContentService(github, new SingleClientHttpFactory(github.Rest), new SourceContentCache(), NullLogger<GitHubContentService>.Instance),
-            session, github, NullLogger<GitHubForgeClient>.Instance);
+            session.AsSparkSession(), github, NullLogger<GitHubForgeClient>.Instance);
 
     private static string PullJson(int number, long? headRepoId, string state = "open") => $$"""
         {
@@ -541,7 +542,7 @@ public class GitHubRestAdapterTests : CoverageRavenTest
         """;
 
     private static GitHubForgeFeedbackPublisher Publisher(IAsyncDocumentSession session, StubGitHub github, IPullRequestCommentPublisher? comments = null)
-        => new(github, comments ?? Substitute.For<IPullRequestCommentPublisher>(), session);
+        => new(github, comments ?? Substitute.For<IPullRequestCommentPublisher>(), session.AsSparkSession());
 
     [Theory]
     [InlineData(EForgeOutcome.Success, "success")]

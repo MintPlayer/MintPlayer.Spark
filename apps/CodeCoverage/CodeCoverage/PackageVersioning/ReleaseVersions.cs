@@ -10,6 +10,7 @@ using CodeCoverage.Versioning.Releases;
 using CodeCoverage.Versioning.Versions;
 using Microsoft.Extensions.Logging;
 using MintPlayer.SourceGenerators.Attributes;
+using MintPlayer.Spark.Abstractions.Storage;
 using MintPlayer.Spark.Messaging;
 using MintPlayer.Spark.Messaging.Abstractions;
 
@@ -104,7 +105,7 @@ public partial class TagPushedEventsRecipient : IRecipient<ForgeWebhookMessage<T
 /// repository without <c>versioning.lines</c> is not even asked about.</remarks>
 public partial class HandTagRecipient : IRecipient<HandTagMessage>
 {
-    [Inject] private readonly Raven.Client.Documents.Session.IAsyncDocumentSession session;
+    [Inject] private readonly ISparkSession session;
     [Inject] private readonly IForgeIntegrationResolver integrations;
     [Inject] private readonly IEnumerable<IForgeVersioning> forges;
     [Inject] private readonly IEnumerable<IForgeMergeQueue> queues;
@@ -192,7 +193,7 @@ public partial class HandTagRecipient : IRecipient<HandTagMessage>
     }
 
     /// <summary>Records <paramref name="tag"/> as asked for and not placed, unless it is recorded already.</summary>
-    internal static async Task RecordAsync(Raven.Client.Documents.Session.IAsyncDocumentSession session, string repositoryId, VersionTag tag, string actor, string source,
+    internal static async Task RecordAsync(ISparkSession session, string repositoryId, VersionTag tag, string actor, string source,
         DateTime nowUtc, CancellationToken cancellationToken)
     {
         var id = ReleaseVersion.DocumentId(repositoryId, tag.Name);
@@ -212,7 +213,7 @@ public partial class HandTagRecipient : IRecipient<HandTagMessage>
     internal const int GitWriterHandTagLines = 50;
 
     /// <summary>Records <paramref name="tag"/> as placed on <paramref name="commit"/> by the person who pushed it (segment T).</summary>
-    internal static async Task RecordPlacedAsync(Raven.Client.Documents.Session.IAsyncDocumentSession session, string repositoryId, VersionTag tag, string actor,
+    internal static async Task RecordPlacedAsync(ISparkSession session, string repositoryId, VersionTag tag, string actor,
         string commit, DateTime nowUtc, CancellationToken cancellationToken)
     {
         var id = ReleaseVersion.DocumentId(repositoryId, tag.Name);

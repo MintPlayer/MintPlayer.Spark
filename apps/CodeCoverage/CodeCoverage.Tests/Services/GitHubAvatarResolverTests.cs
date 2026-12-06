@@ -1,3 +1,4 @@
+using MintPlayer.Spark;
 using MintPlayer.Spark.Abstractions;
 using System.Text.Json;
 using CodeCoverage.CommitGraph;
@@ -26,7 +27,7 @@ public class GitHubAvatarResolverTests
     {
         var session = Substitute.For<IAsyncDocumentSession>();
         session.LoadAsync<Account>(AccountId, Arg.Any<CancellationToken>()).Returns(new Account { GitHubId = 77, Login = "acme", InstallationId = installationId });
-        return new GitHubAvatarResolver(session, github, NullLogger<GitHubAvatarResolver>.Instance);
+        return new GitHubAvatarResolver(session.AsSparkSession(), github, NullLogger<GitHubAvatarResolver>.Instance);
     }
 
     private static string Sha(int i) => i.ToString("x40");

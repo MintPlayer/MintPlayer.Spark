@@ -1,3 +1,4 @@
+using MintPlayer.Spark;
 using CodeCoverage.Dependencies.Lifecycle;
 using CodeCoverage.Entities;
 using CodeCoverage.Forge;
@@ -64,7 +65,7 @@ public class SummaryJobOfferTests : CoverageRavenTest
     private async Task HandleAsync(IDocumentStore store, string repositoryId)
     {
         using var session = store.OpenAsyncSession();
-        await new OfferSummaryJobRecipient(session, [queue], new RulesetNotices(session, time), NullLogger<OfferSummaryJobRecipient>.Instance)
+        await new OfferSummaryJobRecipient(session.AsSparkSession(), [queue], new RulesetNotices(session.AsSparkSession(), time), NullLogger<OfferSummaryJobRecipient>.Instance)
             .HandleAsync(new OfferSummaryJobMessage { RepositoryId = repositoryId });
     }
 
@@ -80,7 +81,7 @@ public class SummaryJobOfferTests : CoverageRavenTest
         using var store = await StoreAsync();
         var bus = Substitute.For<IMessageBus>();
 
-        await new M_202611271200_OfferSummaryJob(store, bus, NullLogger<M_202611271200_OfferSummaryJob>.Instance).UpAsync(default);
+        await new M_202611271200_OfferSummaryJob(bus, NullLogger<M_202611271200_OfferSummaryJob>.Instance, store).UpAsync(default);
 
         await bus.Received(1).BroadcastOnceAsync(Arg.Any<OfferSummaryJobMessage>(), Arg.Any<string>(), Arg.Any<CancellationToken>());
         await bus.Received(1).BroadcastOnceAsync(Arg.Is<OfferSummaryJobMessage>(m => m.RepositoryId == On), OfferSummaryJobMessage.OnceKey(On),

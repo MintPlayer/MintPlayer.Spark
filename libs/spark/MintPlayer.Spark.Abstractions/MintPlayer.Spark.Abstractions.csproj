@@ -48,6 +48,8 @@
 		<InternalsVisibleTo Include="MintPlayer.Spark.Authorization" />
 		<!-- The relational store maps the declared views (SparkViewEntries, #536 D32). -->
 		<InternalsVisibleTo Include="MintPlayer.Spark.Relational" />
+		<!-- The in-memory store answers a view's entity query by the same rule (SparkViewEntries.QueriesEntities, #756 M8i). -->
+		<InternalsVisibleTo Include="MintPlayer.Spark.InMemory" />
 		<InternalsVisibleTo Include="MintPlayer.Spark.Tests" />
 		<InternalsVisibleTo Include="MintPlayer.Spark.E2E.Tests" />
 	</ItemGroup>

@@ -1,3 +1,4 @@
+using MintPlayer.Spark;
 using CodeCoverage.Entities;
 using CodeCoverage.Feedback;
 using CodeCoverage.Forge;
@@ -77,7 +78,7 @@ public class MergeQueueCommentLinkTests : CoverageRavenTest
         using var session = store.OpenAsyncSession();
         var services = new ServiceCollection();
         services.AddLogging();
-        services.AddSingleton(session);
+        services.AddCoverageSession(session);
         var baseResolver = Substitute.For<IBaseResolver>();
         baseResolver.ResolveAsync(default!, default!, default, default)
             .ReturnsForAnyArgs(Task.FromResult(new ResolvedBase(null, null, ResolvedBase.None, null, null)));
@@ -138,7 +139,7 @@ public class MergeQueueCommentLinkTests : CoverageRavenTest
 
         using (var session = store.OpenAsyncSession())
         {
-            var recipient = new OpenPullRequestCommentRecipient(session, forge, new ConfigurationBuilder().Build(),
+            var recipient = new OpenPullRequestCommentRecipient(session.AsSparkSession(), forge, new ConfigurationBuilder().Build(),
                 NullLogger<OpenPullRequestCommentRecipient>.Instance);
             await recipient.HandleAsync(new OpenPullRequestCommentMessage
             {

@@ -1,8 +1,13 @@
 using System.IO.Compression;
 using System.Net;
+using System.Reflection;
 using System.Text;
+using System.Text.Encodings.Web;
+using System.Text.Json;
+using System.Text.Json.Serialization;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Options;
+using MintPlayer.Spark;
 using Raven.Client.Documents.Smuggler;
 using SeoTester.Entities;
 using SeoTester.LookupReferences;
@@ -24,6 +29,7 @@ namespace SeoTester.Tests.Rendering;
 /// <see cref="PageResult"/>, or an element's markup instead of its selector.
 /// </summary>
 [Collection(RenderHostCollection.Name)]
+[Trait(SparkTestTraits.Database, SparkTestTraits.Any)]
 public class CrawledContentTests(RenderHostFixture host)
 {
     [Fact]
@@ -53,7 +59,7 @@ public class CrawledContentTests(RenderHostFixture host)
         status.Should().Be(HttpStatusCode.OK, raw);
         var runId = body.GetProperty("result").GetProperty("runId").GetString()!;
 
-        var run = await FakeSite.FinishedAsync(host.Database, runId, TimeSpan.FromMinutes(3));
+        var run = await FakeSite.FinishedAsync(host.Store, runId, TimeSpan.FromMinutes(3));
 
         run.Status.Should().Be(AuditRunStatus.Completed, run.Error);
         var home = (await LoadDocumentAsync<PageResult>(host, PageResult.IdFor(site.Id.Value, o + "/")))!;
@@ -62,11 +68,10 @@ public class CrawledContentTests(RenderHostFixture host)
 
         // The selectors the site's page results keep: the id marker reached one (the control for the allowance below).
         var selectors = new HashSet<string>(StringComparer.Ordinal);
-        using (var session = host.Database.OpenAsyncSession())
+        using (var session = host.Store.OpenSession())
         {
-            await using var stream = await session.Advanced.StreamAsync<PageResult>(PageResult.PrefixFor(site.Id.Value));
-            while (await stream.MoveNextAsync())
-                foreach (var finding in stream.Current.Document.Findings)
+            foreach (var page in await session.StartingWithAsync<PageResult>(PageResult.PrefixFor(site.Id.Value)))
+                foreach (var finding in page.Findings)
                     selectors.UnionWith(finding.Selectors ?? []);
         }
         selectors.Should().Contain("#" + idMarker, "the flagged heading is named by its id, as a selector");
@@ -84,13 +89,48 @@ public class CrawledContentTests(RenderHostFixture host)
         left.Should().Be(-1, left < 0 ? "" : "found outside a selector: " + text.Substring(Math.Max(0, left - 600), Math.Min(800, text.Length - Math.Max(0, left - 600))));
     }
 
-    /// <summary>The whole database as the smuggler exports it, decompressed.</summary>
-    private async Task<byte[]> ExportAsync()
+    /// <summary>
+    /// Everything the store keeps. On RavenDB, the whole database as the smuggler exports it, decompressed: documents,
+    /// revisions, attachments, counters, compare-exchange, expired and artificial documents. On another store, every row
+    /// of every stored type, as JSON (#756 M6).
+    /// </summary>
+    private Task<byte[]> ExportAsync() => host.DatabaseProvider == "RavenDB" ? SmugglerExportAsync() : StoredRowsAsync();
+
+    private async Task<byte[]> StoredRowsAsync()
+    {
+        using var bytes = new MemoryStream();
+        var write = typeof(CrawledContentTests).GetMethod(nameof(WriteRowsAsync), BindingFlags.NonPublic | BindingFlags.Static)!;
+        foreach (var type in host.Factory.Services.GetRequiredService<ISparkStoredTypes>().Types)
+        {
+            // A session per type: one stream is one request, and there are more stored types than a session's 30.
+            using var session = host.Store.OpenSession();
+            await (Task)write.MakeGenericMethod(type).Invoke(null, [session, bytes])!;
+        }
+        return bytes.ToArray();
+    }
+
+    /// <summary>Unescaped as far as JSON allows, so a stored selector reads as the selector itself.</summary>
+    private static readonly JsonSerializerOptions RowJson = new()
+    {
+        Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping,
+        ReferenceHandler = ReferenceHandler.IgnoreCycles,
+    };
+
+    private static async Task WriteRowsAsync<T>(ISparkSession session, Stream output) where T : class
+    {
+        await foreach (var row in session.StreamAsync(session.Query<T>()))
+        {
+            await JsonSerializer.SerializeAsync(output, row.Document, RowJson);
+            output.WriteByte((byte)'\n');
+        }
+    }
+
+    private async Task<byte[]> SmugglerExportAsync()
     {
         var file = Path.Combine(Path.GetTempPath(), $"seo-export-{Guid.NewGuid():N}.ravendbdump");
         try
         {
-            var operation = await host.Database.Smuggler.ExportAsync(new DatabaseSmugglerExportOptions
+            var operation = await host.Store.AsRavenStore().Smuggler.ExportAsync(new DatabaseSmugglerExportOptions
             {
                 CompressionAlgorithm = ExportCompressionAlgorithm.Gzip,
                 IncludeExpired = true,

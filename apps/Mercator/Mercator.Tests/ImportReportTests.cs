@@ -1,29 +1,25 @@
-using System.Reflection;
 using System.Text;
 using System.Text.Json;
 using Mercator.Entities;
-using Mercator.Indexes;
 using Mercator.Services;
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using MintPlayer.Spark.Abstractions.Authentication;
 using MintPlayer.Spark.Abstractions.Authorization;
+using MintPlayer.Spark.Abstractions.Storage;
 using MintPlayer.Spark.Files.Sessions;
 using MintPlayer.Spark.Testing;
-using Raven.Client.Documents;
 
 namespace Mercator.Tests;
 
 /// <summary>
 /// "This file didn't open right" (docs/mercator_PRD.md §5.28): the report's upload session, its count per user, the
-/// administrator's download, and the account's hooks, against a real RavenDB.
+/// administrator's download, and the account's hooks, on the store SPARK_TEST_DATABASE names (#756 M7).
 /// </summary>
-public sealed class ImportReportTests : RavenSparkTestDriver
+[Trait(SparkTestTraits.Database, SparkTestTraits.Any)]
+public sealed class ImportReportTests : MercatorAppTest
 {
-    /// <summary>The storage total the upload's quota check reads (<see cref="Storage_ByOwner"/>).</summary>
-    protected override IEnumerable<Assembly> IndexAssemblies => [typeof(Storage_ByOwner).Assembly];
-
     private sealed class User(string? id, params string[] groups) : ISparkCurrentPrincipal, IGroupMembershipProvider
     {
         public string? Id { get; } = id;
@@ -44,8 +40,7 @@ public sealed class ImportReportTests : RavenSparkTestDriver
     {
         var services = new ServiceCollection();
         services.AddLogging();
-        services.AddSingleton(Store);
-        services.AddScoped(_ => Store.OpenAsyncSession());
+        AddAppStore(services);
         services.AddSingleton<ISparkCurrentPrincipal>(user);
         services.AddSingleton<IGroupMembershipProvider>(user);
         services.AddSingleton<IConfiguration>(new ConfigurationBuilder().Build());
@@ -115,7 +110,7 @@ public sealed class ImportReportTests : RavenSparkTestDriver
 
     private async Task<ImportReport?> LoadAsync(string id)
     {
-        using var session = Store.OpenAsyncSession();
+        using var session = Store.OpenSession();
         return await session.LoadAsync<ImportReport>(id);
     }
 

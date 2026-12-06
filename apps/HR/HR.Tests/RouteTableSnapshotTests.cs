@@ -18,7 +18,7 @@ public class RouteTableSnapshotTests : RavenSparkTestDriver
     public Task Route_table_matches_the_committed_snapshot()
         => SparkAppRouteHost<global::HR.HRContext>.AssertSnapshotAsync(
             "HR/HR",
-            Store,
+            Store.AsSparkTestDatabase(),
             new Dictionary<string, string?>
             {
                 ["Spark:Replication:ModuleUrl"] = "http://localhost",

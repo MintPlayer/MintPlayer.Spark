@@ -5,8 +5,8 @@ using System.Text.Json;
 using System.Text.Json.Nodes;
 using CodeCoverage.Forge;
 using MintPlayer.SourceGenerators.Attributes;
+using MintPlayer.Spark.Abstractions.Storage;
 using MintPlayer.Spark.Webhooks.GitHub.Services;
-using Raven.Client.Documents.Session;
 using Account = CodeCoverage.Entities.Account;
 using Repository = CodeCoverage.Entities.Repository;
 
@@ -22,7 +22,7 @@ public partial class GitHubForgeVersioning : IForgeVersioning
 {
     [Inject] private readonly IGitHubInstallationService installationService;
     [Inject] private readonly IHttpClientFactory httpClientFactory;
-    [Inject] private readonly IAsyncDocumentSession session;
+    [Inject] private readonly ISparkSession session;
 
     private static readonly Uri ApiBase = new("https://api.github.com/");
     private const string ApiVersion = "2022-11-28";

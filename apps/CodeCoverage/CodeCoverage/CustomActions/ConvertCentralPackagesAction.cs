@@ -7,8 +7,8 @@ using MintPlayer.Spark.Abstractions;
 using MintPlayer.Spark.Abstractions.Actions;
 using MintPlayer.Spark.Abstractions.ClientOperations;
 using MintPlayer.Spark.Abstractions.Retry;
+using MintPlayer.Spark.Abstractions.Storage;
 using MintPlayer.Spark.Actions;
-using Raven.Client.Documents.Session;
 
 namespace CodeCoverage.CustomActions;
 
@@ -27,7 +27,7 @@ public partial class ConvertCentralPackagesAction : SparkCustomAction
 {
     [Inject] private readonly IDependencyOnboardingService permissions;
     [Inject] private readonly IOnboardingService onboarding;
-    [Inject] private readonly IAsyncDocumentSession session;
+    [Inject] private readonly ISparkSession session;
     [Inject] private readonly IManager manager;
 
     public override async Task ExecuteAsync(CustomActionArgs args, CancellationToken cancellationToken = default)

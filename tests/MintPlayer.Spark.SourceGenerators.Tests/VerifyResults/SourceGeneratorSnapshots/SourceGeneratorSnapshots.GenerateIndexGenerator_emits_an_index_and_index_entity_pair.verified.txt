@@ -43,6 +43,7 @@ namespace TestApp.Indexes
         partial void OnInitialize();
     }
     
+    [global::MintPlayer.Spark.Abstractions.DefaultIndexAttribute]
     public sealed partial class Cars_Overview_View : global::MintPlayer.Spark.Abstractions.Views.SparkView<VCar>
     {
         public override string Name => "Cars_Overview";

@@ -1,3 +1,4 @@
+using MintPlayer.Spark;
 using MintPlayer.Spark.Abstractions;
 using CodeCoverage.Entities;
 using CodeCoverage.Feedback;
@@ -44,7 +45,7 @@ public class BackportLinkRecipientTests : CoverageRavenTest
             await seed.StoreAsync(new Repository { FullName = "acme/widgets", OwnerLogin = "acme", Name = "widgets", Provider = EForgeProvider.GitHub, DefaultBranch = "main" }, RepositoryId);
             await seed.SaveChangesAsync();
         }
-        return new BackportLinkRecipient(store.OpenAsyncSession(), new SingleForgeResolver(integration), [forge], [git], [labels], TimeProvider.System, NullLogger<BackportLinkRecipient>.Instance, webhooks.Publisher);
+        return new BackportLinkRecipient(store.OpenAsyncSession().AsSparkSession(), new SingleForgeResolver(integration), [forge], [git], [labels], TimeProvider.System, NullLogger<BackportLinkRecipient>.Instance, webhooks.Publisher);
     }
 
     private async Task MergedAsync(IDocumentStore store, ForgePullRequestText backport)

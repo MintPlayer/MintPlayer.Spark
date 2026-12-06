@@ -3,7 +3,6 @@ using MintPlayer.Spark.Authorization.Identity;
 using MintPlayer.Spark.Mcp;
 using MintPlayer.Spark.Organizations;
 using MintPlayer.Spark.Organizations.Models;
-using Raven.Client.Documents;
 using SeoTester.Entities;
 using SeoTester.Tests._Infrastructure;
 using static SeoTester.Tests._Infrastructure.SeoApi;
@@ -113,8 +112,8 @@ public partial class SeoToolsTests
             reply.Raw.Should().NotContain(site.Host);
         }
         page.ErrorMessage.Should().Be(unknown.ErrorMessage, "an existing and an unknown page answer alike");
-        using var session = host.Database.OpenAsyncSession();
-        (await session.Query<AuditRun>().Customize(c => c.WaitForNonStaleResults()).Where(r => r.SiteId == site.Id.Value).CountAsync())
+        using var session = host.Store.OpenSession();
+        (await session.CountAsync(session.Query<AuditRun>(TimeSpan.FromSeconds(30)).Where(r => r.SiteId == site.Id.Value)))
             .Should().Be(1, "no scan was started");
     }
 
@@ -128,7 +127,7 @@ public partial class SeoToolsTests
     {
         var user = $"SparkUsers/m7-{Guid.NewGuid():N}"[..28];
         var membership = OrganizationMembership.IdFor(user, Acme);
-        using (var session = host.Database.OpenAsyncSession())
+        using (var session = host.Store.OpenSession())
         {
             var name = user["SparkUsers/".Length..];
             await session.StoreAsync(new SparkUser
@@ -145,9 +144,9 @@ public partial class SeoToolsTests
         using var client = host.CreateClient();
 
         var before = await CallSettledAsync(client, "seotester_run_summary", new { site = site.Id }, token);
-        using (var session = host.Database.OpenAsyncSession())
+        using (var session = host.Store.OpenSession())
         {
-            session.Delete(membership.Value);
+            session.Delete(membership);
             await session.SaveChangesAsync();
         }
         var after = await SeoMcp.CallAsync(client, "seotester_run_summary", new { site = site.Id }, token);

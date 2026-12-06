@@ -5,8 +5,8 @@ using CodeCoverage.MergeQueue;
 using CodeCoverage.Versioning.Releases;
 using Microsoft.Extensions.Logging;
 using MintPlayer.SourceGenerators.Attributes;
+using MintPlayer.Spark.Abstractions.Storage;
 using MintPlayer.Spark.Messaging.Abstractions;
-using Raven.Client.Documents.Session;
 
 namespace CodeCoverage.PackageVersioning;
 
@@ -29,7 +29,7 @@ public partial class VersionReleaseRecipient : IRecipient<CreateVersionReleasesM
 {
     public static readonly TimeSpan Spacing = TimeSpan.FromSeconds(1);
 
-    [Inject] private readonly IAsyncDocumentSession session;
+    [Inject] private readonly ISparkSession session;
     [Inject] private readonly IEnumerable<IForgeVersioning> forges;
     [Inject] private readonly IForgeIntegrationResolver integrations;
     [Inject] private readonly IEnumerable<IForgeMergeQueue> queues;

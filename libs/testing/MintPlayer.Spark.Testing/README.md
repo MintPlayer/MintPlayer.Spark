@@ -22,7 +22,8 @@ Each provider package adds `[assembly: SparkTestDatabase(typeof(…Provider))]` 
 | `RavenSparkTestDriver` (`.RavenDB`) | xUnit base class that creates a fresh in-memory RavenDB database per test case and exposes a ready `IDocumentStore Store`. `Store.AsSparkTestDatabase()` hands it to a factory. |
 | `SparkEndpointFactory<TContext>` | Boots a minimal in-memory Spark HTTP host (ASP.NET Core `TestServer`) on a supplied `ISparkTestDatabase`, for endpoint/integration tests. |
 | ~~`SparkTestClient`~~ | **Removed.** It was a CSRF shim that knew nothing about envelopes, retry or `PersistentObject`, and could not re-prime its token after a login. Use `SparkClient` from `MintPlayer.Spark.Client` — it does the same cookie/token work, and everything else besides. |
-| `JsonFixtureImporter` | Seeds a store from RavenDB query-result-format JSON fixture files. |
+| `SparkJsonFixtures` | Seeds a host's store, whichever it is, from RavenDB query-result-format JSON fixture files: each entry becomes the stored type of its `@collection`. `factory.SeedFromJsonAsync(paths)` on a `SparkEndpointFactory`. A field the type does not declare is dropped. |
+| `JsonFixtureImporter` (`.RavenDB`) | Seeds a RavenDB `IDocumentStore` from the same files, untyped: it keeps every field and every metadata entry. |
 | `RavenIndexHelper` | Deploys indexes and waits for them to be registered and non-stale (usable from any store-holding fixture). |
 | `AsyncWait` | Bounded polling for work with no completion signal; always throws on expiry. |
 | `RavenIndexDeploymentException` | An index faulted or was never deployed — distinct from a timeout. |

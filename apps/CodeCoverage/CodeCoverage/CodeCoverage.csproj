@@ -75,6 +75,7 @@
 		<!-- #700 M11: custom avatars. Stored in Garage through S3, scanned by clamd, re-encoded by SkiaSharp. Keep the
 		     Dockerfile's COPY list and the deploy/image-check path filters in step. -->
 		<ProjectReference Include="..\..\..\libs\files\MintPlayer.Spark.Files\MintPlayer.Spark.Files.csproj" />
+		<ProjectReference Include="..\..\..\libs\files\MintPlayer.Spark.Files.FileSystem\MintPlayer.Spark.Files.FileSystem.csproj" />
 		<ProjectReference Include="..\..\..\libs\files\MintPlayer.Spark.Files.S3\MintPlayer.Spark.Files.S3.csproj" />
 		<ProjectReference Include="..\..\..\libs\files\MintPlayer.Spark.Files.ClamAV\MintPlayer.Spark.Files.ClamAV.csproj" />
 		<ProjectReference Include="..\..\..\libs\files\MintPlayer.Spark.Files.Images.SkiaSharp\MintPlayer.Spark.Files.Images.SkiaSharp.csproj" />

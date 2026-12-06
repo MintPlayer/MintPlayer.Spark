@@ -9,6 +9,9 @@ using MintPlayer.Spark.Authorization.Identity;
 using MintPlayer.Spark.Boards;
 using MintPlayer.Spark.Dashboards;
 using MintPlayer.Spark.Extensions;
+using MintPlayer.Spark.Abstractions.Storage;
+using MintPlayer.Spark.Files;
+using MintPlayer.Spark.Files.FileSystem;
 using MintPlayer.Spark.History;
 using MintPlayer.Spark.IdentityProvider.Extensions;
 using MintPlayer.Spark.MailManager;
@@ -88,6 +91,16 @@ builder.Services.AddSpark(builder.Configuration, spark =>
     spark.AddRecipients();
     spark.AddHistory();
 
+    // The report PDFs (Reports/) are objects of Files' store, written in the save that stores their report (#756 A4):
+    // on RavenDB still the attachment report.pdf of the report's document. A store without attachments keeps them in
+    // the folder SeoTester:Files:Root names. The model has no file attribute, so Files takes no upload and needs no
+    // malware scanner.
+    spark.AddFiles(files =>
+    {
+        if (builder.Configuration["SeoTester:Files:Root"] is { Length: > 0 } root)
+            files.UseFileSystem(root);
+    });
+
     // X2: every fetch of a user-chosen URL goes through an SSRF-safe client (Spark:SafeHttp), and in Production only in
     // the seo-fetcher container (D54, AddSeoCrawler below): this process registers no general-purpose client for them.
 
@@ -96,7 +109,7 @@ builder.Services.AddSpark(builder.Configuration, spark =>
     spark.AddSettings(typeof(SeoSettings));
     spark.AddQuotas(typeof(SeoQuotas));
 
-    // F16, D28 on the dashboards package (#504, D13): the operator dashboard's figures and the RavenDB statistics,
+    // F16, D28 on the dashboards package (#504, D13): the operator dashboard's figures and the store statistics,
     // pushed live; security.json binds dashboards:administrators to Administrators.
     spark.AddDashboards(dashboards => dashboards
         .Add(OperatorDashboardActions.TypeName, d => d.Provider<OperatorDashboardFigures>().DatabaseStatistics()));

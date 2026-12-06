@@ -1,3 +1,4 @@
+using MintPlayer.Spark;
 using MintPlayer.Spark.Abstractions;
 using CodeCoverage.Entities;
 using CodeCoverage.Forge;
@@ -71,7 +72,7 @@ public class BaseResolverTests : CoverageRavenTest
     {
         WaitForIndexing(store);
         using var session = store.OpenAsyncSession();
-        var resolver = new BaseResolver(session, new ScriptedDiffService());
+        var resolver = new BaseResolver(session.AsSparkSession(), new ScriptedDiffService());
         return await resolver.ResolveAsync(Repo(defaultBranch), head, declared, CancellationToken.None);
     }
 
@@ -173,7 +174,7 @@ public class BaseResolverTests : CoverageRavenTest
 
         WaitForIndexing(store);
         using var session = store.OpenAsyncSession();
-        var resolver = new BaseResolver(session, new ScriptedDiffService(new CommitComparison("mbase00", [], false)));
+        var resolver = new BaseResolver(session.AsSparkSession(), new ScriptedDiffService(new CommitComparison("mbase00", [], false)));
         var resolved = await resolver.ResolveAsync(Repo(), head, "gone000", CancellationToken.None);
 
         resolved.Mode.Should().Be(ResolvedBase.MergeBase);
@@ -191,7 +192,7 @@ public class BaseResolverTests : CoverageRavenTest
 
         WaitForIndexing(store);
         using var session = store.OpenAsyncSession();
-        var resolver = new BaseResolver(session, new ScriptedDiffService(new CommitComparison("mbase00", [], false)));
+        var resolver = new BaseResolver(session.AsSparkSession(), new ScriptedDiffService(new CommitComparison("mbase00", [], false)));
         var resolved = await resolver.ResolveAsync(Repo(), head, null, CancellationToken.None);
 
         resolved.Mode.Should().Be(ResolvedBase.Walked);

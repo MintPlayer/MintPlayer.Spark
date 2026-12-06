@@ -1,3 +1,4 @@
+using MintPlayer.Spark;
 using CodeCoverage.Entities;
 using CodeCoverage.Forge;
 using CodeCoverage.MergeQueue;
@@ -19,7 +20,7 @@ public class MergeQueueCheckButtonTests : CoverageRavenTest
 
     private async Task<MergeQueueHarness> HarnessAsync()
     {
-        var harness = new MergeQueueHarness(GetDocumentStore());
+        var harness = new MergeQueueHarness(GetDocumentStore().AsSparkStore());
         await harness.SeedAsync();
         return harness;
     }
@@ -358,7 +359,7 @@ public class MergeQueueCheckButtonTests : CoverageRavenTest
 
     private static async Task<MergeQueueLatestCheck?> LatestAsync(MergeQueueHarness h)
     {
-        using var session = h.Store.OpenAsyncSession();
+        using var session = h.Store.OpenSession();
         return await session.LoadAsync<MergeQueueLatestCheck>(MergeQueueLatestCheck.DocumentId(RepositoryId, Number));
     }
 

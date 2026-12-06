@@ -8,12 +8,15 @@ using Microsoft.Extensions.DependencyInjection.Extensions;
 using MintPlayer.AspNetCore.SpaServices.Extensions;
 using MintPlayer.Spark;
 using MintPlayer.Spark.Abstractions.Authentication;
+using MintPlayer.Spark.Abstractions.Storage;
 using MintPlayer.Spark.Commands;
 using MintPlayer.Spark.Authorization.Configuration;
 using MintPlayer.Spark.Authorization.Extensions;
 using MintPlayer.Spark.Authorization.Identity;
 using MintPlayer.Spark.EditorHosting;
 using MintPlayer.Spark.Extensions;
+using MintPlayer.Spark.Files;
+using MintPlayer.Spark.Files.FileSystem;
 using MintPlayer.Spark.Files.Sessions;
 using MintPlayer.Spark.History;
 using MintPlayer.Spark.Legal;
@@ -54,6 +57,15 @@ builder.Services.AddSpark(builder.Configuration, spark =>
     spark.AddUploadSessions(sessions => sessions
         .AddHandler<DrawingUploadHandler>()
         .AddHandler<ImportReportUploadHandler>());
+
+    // A cell's records, a raster's images and a report's parts are objects of Files' store (#756 M7, PRD D13): RavenDB's
+    // attachments, as before, or the folder Mercator:Files:Root names. The model has no file attribute, so Files takes
+    // no upload and needs no malware scanner.
+    spark.AddFiles(files =>
+    {
+        if (builder.Configuration["Mercator:Files:Root"] is { Length: > 0 } root)
+            files.UseFileSystem(root);
+    });
 });
 
 builder.Services.AddScoped<MercatorAccess>();

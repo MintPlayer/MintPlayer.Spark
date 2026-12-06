@@ -80,6 +80,18 @@ public class SparkTemplateGeneratorTests
         symbols["Replication"]!["isEnabled"].Should().BeNull("replication runs on any store since #766");
     }
 
+    /// <summary>#756 D8: the template's store choice offers SQL Server and PostgreSQL, so a feature may be bound to either.</summary>
+    [Theory]
+    [InlineData("SqlServer", "IsSqlServer")]
+    [InlineData("PostgreSql", "IsPostgreSql")]
+    public void A_feature_may_be_bound_to_a_relational_store(string store, string guard)
+    {
+        var symbols = Symbols(new FeatureManifest { Features = [Feature("Columnar", store: store)] });
+
+        symbols["Columnar"]!["isEnabled"]!.GetValue<string>().Should().Be($"Store == \"{store}\"");
+        symbols["UseColumnar"]!["value"]!.GetValue<string>().Should().Contain(guard);
+    }
+
     [Fact]
     public void Every_generated_feature_has_a_cli_flag_and_shows_in_visual_studio()
     {

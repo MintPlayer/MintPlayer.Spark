@@ -1,3 +1,4 @@
+using MintPlayer.Spark;
 using CodeCoverage.LookupReferences;
 using CodeCoverage.Recipients;
 using MintPlayer.Assertions;
@@ -28,7 +29,7 @@ public class ProjectAutomationTests
     {
         var options = Options.Create(new GitHubWebhooksOptions { ProductionAppId = appId });
         return new ProjectAutomationRouter(
-            Substitute.For<IAsyncDocumentSession>(),
+            Substitute.For<MintPlayer.Spark.Abstractions.Storage.ISparkSession>(),
             Substitute.For<MintPlayer.Spark.Messaging.Abstractions.IMessageBus>(),
             NullLogger<ProjectAutomationRouter>.Instance,
             options);

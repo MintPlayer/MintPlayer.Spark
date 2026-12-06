@@ -82,7 +82,7 @@ public class GitHubAccessServiceRefreshTests : CoverageRavenTest
         services.AddSingleton<IGitHubUserTokenService>(tokens);
         services.AddSingleton<IHttpClientFactory>(new SingleClientHttpFactory(handler));
         services.AddSingleton<IMemoryCache>(cache);
-        services.AddSingleton(session);
+        services.AddCoverageSession(session);
         services.AddSingleton(typeof(ILogger<>), typeof(NullLogger<>));
         services.AddScoped<IGitHubAccessService, GitHubAccessService>();
         return new(services.BuildServiceProvider().GetRequiredService<IGitHubAccessService>(), tokens, handler, cache);

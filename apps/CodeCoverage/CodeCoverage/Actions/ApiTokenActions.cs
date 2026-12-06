@@ -1,8 +1,5 @@
 using CodeCoverage.Forge;
 using Microsoft.AspNetCore.Identity;
-using Raven.Client.Documents.Session;
-using Raven.Client.Documents.Linq;
-using Raven.Client.Documents;
 using System.Linq.Expressions;
 using CodeCoverage.Entities;
 using CodeCoverage.Indexes;
@@ -14,6 +11,7 @@ using MintPlayer.Spark.Abstractions.Authorization;
 using MintPlayer.Spark.Abstractions.Interceptors;
 using CodeCoverage.ApiTokens;
 using MintPlayer.Spark.Abstractions.ClientOperations;
+using MintPlayer.Spark.Abstractions.Storage;
 using MintPlayer.Spark.Exceptions;
 using MintPlayer.Spark.Actions;
 using MintPlayer.Spark.Queries;
@@ -64,7 +62,7 @@ public partial class ApiTokenActions : DefaultPersistentObjectActions<ApiToken>,
         "out of the model rather than relying on this filter.";
 
     [Inject] private readonly ISparkVisibility visibility;
-    [Inject] private readonly IAsyncDocumentSession session;
+    [Inject] private readonly ISparkSession session;
     [Inject] private readonly IManager manager;
     // Stamps CreatedByUserId. Same pair DeleteDataAction uses to answer "who is asking".
     [Inject] private readonly UserManager<MintPlayer.Spark.Authorization.Identity.SparkUser> userManager;
@@ -82,27 +80,27 @@ public partial class ApiTokenActions : DefaultPersistentObjectActions<ApiToken>,
     /// <see langword="null"/> for that case.
     /// </para>
     /// <para>
-    /// ⚠️ <c>In()</c> rather than <c>owners.Contains(...)</c> is load-bearing, not style — the same
-    /// rule <see cref="RepositoryVisibility"/> and <see cref="GitHubProjectVisibility"/> state. A
-    /// <c>string[]</c> receiver binds to the untranslatable <c>MemoryExtensions.Contains</c>, and
-    /// RavenDB's LINQ provider throws <c>NotSupportedException: Expression type not supported:
-    /// TypedParameterExpression</c> when it translates the query.
+    /// ⚠️ This filter is <b>pushed into the database query</b> (<c>RowSecurity.ComposeRowFilterAsync</c> does so whenever
+    /// the element type equals the entity type, which holds here), so it must be translatable. Written with
+    /// <c>Contains</c> over RavenDB's own session it took down both ApiToken query surfaces in production with a bare 500
+    /// — while every test stayed green, because the save path <em>compiles</em> this same expression and runs it in
+    /// memory, where it is valid: a <c>string[]</c> receiver binds to <c>MemoryExtensions.Contains</c>, and RavenDB's
+    /// LINQ provider throws <c>NotSupportedException: Expression type not supported: TypedParameterExpression</c>.
     /// </para>
     /// <para>
-    /// That is not a theoretical risk: this filter is <b>pushed into the database query</b>
-    /// (<c>RowSecurity.ComposeRowFilterAsync</c> does so whenever the element type equals the entity
-    /// type, which holds here), so it must be translatable. Written with <c>Contains</c> it took
-    /// down both ApiToken query surfaces in production with a bare 500 — while every test stayed
-    /// green, because the save path <em>compiles</em> this same expression and runs it in memory,
-    /// where <c>MemoryExtensions.Contains</c> is perfectly valid.
+    /// <c>Contains</c> is safe now because the app queries through <see cref="ISparkSession"/> (#756): its RavenDB
+    /// provider turns either <c>Contains</c> into an <c>In</c> before RavenDB's provider sees it, and the other stores
+    /// translate it themselves. A test that runs this filter must query through the Spark session too.
     /// </para>
     /// </remarks>
     public override async Task<Expression<Func<ApiToken, bool>>?> GetRowFilterAsync(string action)
     {
-        var accountIds = await ManagedAccountIdsAsync();
-        // No null guard: In() simply does not match a null field, and adding one back would
+        // Typed (#756 M8j), so the store matches the reference ignoring case; the RavenDB query rewriter turns Contains
+        // into an In. The elements are the reference's own type, Id<Account>?, for Contains to bind.
+        Id<Account>?[] accountIds = [.. (await ManagedAccountIdsAsync()).Select(Id<Account>.FromTrusted)];
+        // No null guard: an In simply does not match a null field, and adding one back would
         // reintroduce the OrElse/AndAlso shape the provider chokes on.
-        return token => token.Account.In(accountIds);
+        return token => accountIds.Contains(token.Account);
     }
 
     /// <summary>
@@ -120,11 +118,9 @@ public partial class ApiTokenActions : DefaultPersistentObjectActions<ApiToken>,
         if (owners.Length == 0)
             return [];
 
-        var ids = await session.Query<Account, Indexes.Accounts_Overview>()
-            .Where(a => a.OwnerKey.In(owners))
-            .ProjectInto<IdRow>()
-            .ToListAsync();
-        return [.. ids.Select(r => r.Id).OfType<string>()];
+        var accounts = await session.ToListAsync(session.Query<Indexes.VAccount, Indexes.Accounts_Overview_View>()
+            .Where(a => owners.Contains(a.OwnerKey)));
+        return [.. accounts.Select(a => a.Id).OfType<string>()];
     }
 
     /// <summary>
@@ -153,11 +149,11 @@ public partial class ApiTokenActions : DefaultPersistentObjectActions<ApiToken>,
         // the sub-query and authorized itself. The attribute is read-only, so nothing posted is
         // written to it, and an edit keeps the stored account.
         if (string.IsNullOrEmpty(entity.Hash))
-            entity.Account = context.PersistentObject.Parent is { Name: nameof(Account), Id: { Length: > 0 } parentId } ? parentId : null;
+            entity.Account = context.PersistentObject.Parent is { Name: nameof(Account), Id: { Length: > 0 } parentId } ? Id<Account>.FromTrusted(parentId) : null;
 
         // Re-authorized on every save, edit included: the caller's membership of the account can
         // have been revoked since the token was minted.
-        var account = entity.Account is { Length: > 0 } accountId ? await session.LoadAsync<Account>(accountId) : null;
+        var account = entity.Account is { IsEmpty: false } accountId ? await session.LoadAsync<Account>(accountId.Value) : null;
         if (account is null || !await visibility.CanManageOwnerAsync(account.OwnerKey))
             throw new SparkValidationException(nameof(ApiToken.Account), "You do not manage that account.");
 
@@ -257,20 +253,14 @@ public partial class ApiTokenActions : DefaultPersistentObjectActions<ApiToken>,
     /// here is about <em>which</em> account is being shown, not about who may see it.
     /// </remarks>
     [NoInterfaceMember]
-    public IQueryable<ApiToken> Account_UploadTokens(CustomQueryArgs args)
+    public IQueryable<VApiToken> Account_UploadTokens(CustomQueryArgs args)
     {
         args.EnsureParent("Account");
 
-        // By document id, the field the token stores: through the index, so each row also carries
-        // the account's current login and key (VApiToken).
+        // By document id, the field the token stores: the view's rows, so each also carries the account's current login
+        // and key (VApiToken). A view yields rows, never documents (#756 M8i).
+        var account = Id<Account>.FromTrusted(args.Parent!.Id);
         return session.Query<VApiToken, ApiTokens_Overview>()
-            .Where(t => t.Account == args.Parent!.Id)
-            .OfType<ApiToken>();
+            .Where(t => t.Account == account);
     }
-}
-
-/// <summary>A projected document key (#536): a raw session can't project an entity's typed <c>Id</c>.</summary>
-file sealed class IdRow
-{
-    public string? Id { get; set; }
 }

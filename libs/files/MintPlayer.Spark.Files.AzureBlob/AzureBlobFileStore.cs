@@ -109,7 +109,7 @@ public sealed class AzureBlobFileStore : ObjectFileStore
     {
         await foreach (var item in container.GetBlobsAsync(BlobTraits.None, BlobStates.None,prefix + EnsurePrefix(keyPrefix), cancellationToken: cancellationToken))
         {
-            yield return new SparkStoredObject(item.Name[prefix.Length..], item.Properties.LastModified ?? DateTimeOffset.MinValue);
+            yield return new SparkStoredObject(item.Name[prefix.Length..], item.Properties.LastModified ?? DateTimeOffset.MinValue, item.Properties.ContentLength ?? 0);
         }
     }
 

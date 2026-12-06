@@ -78,7 +78,13 @@ internal sealed class OrganizationRowPolicy(OrganizationMembershipReader members
             return organization;
         }
 
-        Expression<Func<IOrganizationOwned, bool>> owned = ids.Length == 0 ? x => false : x => ids.Contains(x.OrganizationId);
+        // A set that ignores case, for the check of a loaded row, which runs this in memory: a relational store reads a
+        // reference back in its canonical lower case (a site's "organizations/acme"), while a membership's OrganizationId
+        // is a plain string that keeps the case it was written in ("Organizations/acme"), and compared ordinally the
+        // member was refused their own site (#756 M9). Typed as a collection, Contains binds to Enumerable.Contains,
+        // which every store translates for a query.
+        IReadOnlyCollection<string> allowed = new HashSet<string>(ids, StringComparer.OrdinalIgnoreCase);
+        Expression<Func<IOrganizationOwned, bool>> owned = ids.Length == 0 ? x => false : x => allowed.Contains(x.OrganizationId);
         return owned;
     }
 

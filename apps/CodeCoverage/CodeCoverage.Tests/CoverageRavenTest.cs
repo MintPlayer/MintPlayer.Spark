@@ -48,8 +48,10 @@ public abstract class CoverageRavenTest : RavenTestDriver
     protected override void SetupDatabase(IDocumentStore documentStore)
     {
         base.SetupDatabase(documentStore);
+        // The provider's deployment, as UseSpark() runs it: IndexCreation alone would leave out the views
+        // (Commits_ByRepository, ApiTokens_Overview, #756 M8i).
         if (DeployIndexes)
-            IndexCreation.CreateIndexes(typeof(Commits_ByRepository).Assembly, documentStore);
+            MintPlayer.Spark.RavenSparkIndexes.Deploy(documentStore, [typeof(Commits_ByRepository).Assembly]);
     }
 
     /// <summary>

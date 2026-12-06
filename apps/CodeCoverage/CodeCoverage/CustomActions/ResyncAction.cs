@@ -2,12 +2,10 @@ using CodeCoverage.Entities;
 using CodeCoverage.Forge;
 using CodeCoverage.Services;
 using MintPlayer.SourceGenerators.Attributes;
-using Raven.Client.Documents;
-using Raven.Client.Documents.Linq;
-using Raven.Client.Documents.Session;
 using MintPlayer.Spark.Abstractions.Actions;
 using MintPlayer.Spark.Abstractions;
 using MintPlayer.Spark.Abstractions.ClientOperations;
+using MintPlayer.Spark.Abstractions.Storage;
 using MintPlayer.Spark.Actions;
 
 namespace CodeCoverage.CustomActions;
@@ -35,7 +33,7 @@ public partial class ResyncAction : SparkCustomAction
 {
     [Inject] private readonly IForgeIntegrationResolver forges;
     [Inject] private readonly IMyAccountsService myAccounts;
-    [Inject] private readonly IAsyncDocumentSession session;
+    [Inject] private readonly ISparkSession session;
     [Inject] private readonly ILogger<ResyncAction> logger;
     [Inject] private readonly IManager manager;
 
@@ -51,9 +49,9 @@ public partial class ResyncAction : SparkCustomAction
         var owners = await forges.GetAllowedOwnerKeysAsync(cancellationToken);
         if (owners.Length > 0)
         {
-            var accounts = await session.Query<Account, Indexes.Accounts_Overview>()
-                .Where(a => a.OwnerKey.In(owners) && a.Connection != RepositoryConnection.Disconnected)
-                .ToListAsync(cancellationToken);
+            var accountsRows = await session.ToListAsync(session.Query<Indexes.VAccount, Indexes.Accounts_Overview_View>()
+                .Where(a => owners.Contains(a.OwnerKey) && a.Connection != RepositoryConnection.Disconnected), cancellationToken);
+            var accounts = await session.LoadDocumentsAsync<Account>(accountsRows.Select(r => r.Id), cancellationToken);
 
             foreach (var account in accounts)
             {

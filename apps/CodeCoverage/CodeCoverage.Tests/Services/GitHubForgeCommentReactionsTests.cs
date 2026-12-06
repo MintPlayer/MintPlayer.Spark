@@ -1,3 +1,4 @@
+using MintPlayer.Spark;
 using MintPlayer.Spark.Abstractions;
 using System.Net;
 using System.Text.Json;
@@ -29,7 +30,7 @@ public class GitHubForgeCommentReactionsTests
     {
         var session = Substitute.For<IAsyncDocumentSession>();
         session.LoadAsync<Account>(AccountId, Arg.Any<CancellationToken>()).Returns(new Account { GitHubId = 77, Login = "acme", InstallationId = 4242 });
-        return new GitHubForgeCommentReactions(github, new SingleClientHttpFactory(github.Rest), session);
+        return new GitHubForgeCommentReactions(github, new SingleClientHttpFactory(github.Rest), session.AsSparkSession());
     }
 
     [Theory]

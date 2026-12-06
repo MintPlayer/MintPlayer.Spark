@@ -1,3 +1,5 @@
+using MintPlayer.Spark.Abstractions;
+using MintPlayer.Spark;
 using CodeCoverage.Forge;
 using System.Security.Claims;
 using System.Text.Encodings.Web;
@@ -28,7 +30,7 @@ public class ApiTokenAuthenticationHandlerTests : CoverageRavenTest
     {
         var options = new Mock<AuthenticationSchemeOptions>();
         var handler = new ApiTokenAuthenticationHandler(
-            options, NullLoggerFactory.Instance, UrlEncoder.Default, session);
+            options, NullLoggerFactory.Instance, UrlEncoder.Default, session.AsSparkSession());
 
         var context = new DefaultHttpContext();
         if (authorizationHeader is not null)
@@ -58,7 +60,7 @@ public class ApiTokenAuthenticationHandlerTests : CoverageRavenTest
         {
             Scope = "Account",
             // The account's DOCUMENT id is what the handler emits as the account claim.
-            Account = Account.DocumentId(EForgeProvider.GitHub, 42),
+            Account = Id<Account>.FromTrusted(Account.DocumentId(EForgeProvider.GitHub, 42)),
             CreatedAtUtc = DateTime.UtcNow,
             Description = "ci",
         };
@@ -141,8 +143,9 @@ public class ApiTokenAuthenticationHandlerTests : CoverageRavenTest
 
         var principal = result.Principal!;
         (principal.FindFirst(ApiTokenAuthenticationHandler.ScopeClaim)?.Value).Should().Be("Account");
-        // The account document id — forge and numeric id in one value — and exactly one of it.
-        (principal.FindFirst(ApiTokenAuthenticationHandler.AccountClaim)?.Value).Should().Be("Accounts/github/42");
+        // The account document id — forge and numeric id in one value — and exactly one of it. A loaded reference is
+        // lower case (#536 D7, typed since #756 M8j); the upload compares it ignoring case.
+        (principal.FindFirst(ApiTokenAuthenticationHandler.AccountClaim)?.Value).Should().Be("accounts/github/42");
         principal.FindAll(ApiTokenAuthenticationHandler.AccountClaim).Should().ContainSingle();
         // The retired id/provider pair is gone: nothing may reassemble an account from halves.
         principal.FindFirst("covt:accountid").Should().BeNull();

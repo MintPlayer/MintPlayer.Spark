@@ -3,8 +3,8 @@ using CodeCoverage.Entities;
 using CodeCoverage.Versioning.Releases;
 using Microsoft.Extensions.Options;
 using MintPlayer.SourceGenerators.Attributes;
+using MintPlayer.Spark.Abstractions.Storage;
 using MintPlayer.Spark.Cron;
-using Raven.Client.Documents.Session;
 
 namespace CodeCoverage.PlatformLifecycle;
 
@@ -69,7 +69,7 @@ public sealed class PlatformLifecycleOptions
 /// </summary>
 public partial class PlatformLifecycleCronJob : ISparkCronJob
 {
-    [Inject] private readonly IAsyncDocumentSession session;
+    [Inject] private readonly ISparkSession session;
     [Inject] private readonly IHttpClientFactory httpClientFactory;
     [Inject] private readonly IOptions<PlatformLifecycleOptions> options;
     [Inject] private readonly TimeProvider clock;
@@ -119,7 +119,7 @@ public partial class PlatformLifecycleCronJob : ISparkCronJob
                 await AddSdkPreviewAsync(http, platform, source.PreviewUrl, releases, rows, now, cancellationToken);
         }
 
-        var stored = await session.Advanced.LoadStartingWithAsync<PlatformRelease>(PlatformRelease.Prefix, pageSize: 1024, token: cancellationToken);
+        var stored = await session.LoadStartingWithAsync<PlatformRelease>(PlatformRelease.Prefix, pageSize: 1024, cancellationToken: cancellationToken);
         var byId = stored.ToDictionary(r => r.Id.Value, StringComparer.OrdinalIgnoreCase);
         var today = rows.Select(r => r.Id.Value).ToHashSet(StringComparer.OrdinalIgnoreCase);
         var collected = settings.Platforms.Keys.Append(PlatformLifecycleSources.Dotnet).ToHashSet(StringComparer.Ordinal);
@@ -152,7 +152,7 @@ public partial class PlatformLifecycleCronJob : ISparkCronJob
     {
         var wanted = channels.SelectMany(c => SdkComponentSources.Bands(c.LatestSdk)).ToList();
         if (wanted.Count == 0) return 0;
-        var stored = (await session.Advanced.LoadStartingWithAsync<SdkBandComponents>(SdkBandComponents.Prefix, pageSize: 256, token: cancellationToken))
+        var stored = (await session.LoadStartingWithAsync<SdkBandComponents>(SdkBandComponents.Prefix, pageSize: 256, cancellationToken: cancellationToken))
             .ToDictionary(b => b.Band, StringComparer.Ordinal);
         var read = 0;
         foreach (var (band, tag) in wanted)

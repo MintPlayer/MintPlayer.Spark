@@ -33,7 +33,7 @@ public class PublishFeedbackRecipientGuardTests : CoverageRavenTest
     {
         var services = new ServiceCollection();
         services.AddLogging();
-        services.AddSingleton(session);
+        services.AddCoverageSession(session);
         services.AddSingleton(Substitute.For<IBaseResolver>());
         services.AddSingleton(Substitute.For<IGitHubInstallationService>());
         services.AddSingleton(Substitute.For<IGitHubContentService>());

@@ -82,6 +82,39 @@ public class OrganizationRowFilterTests : OrganizationsTestHost
         (await QueryIdsAsync(Wire.Query(NotesQueryId), out_.Id!)).Should().Equal(foreign.Id!);
     }
 
+    /// <summary>
+    /// A membership's <c>OrganizationId</c> is a plain string and keeps the case it was written in, while a relational
+    /// store reads a row's organization reference back in its canonical lower case. The check of a loaded row compared
+    /// the two ordinally, so on PostgreSQL a member was refused their own site with a 404 (SeoTester, #756 M9). Here the
+    /// cases differ on RavenDB, which keeps both as written.
+    /// </summary>
+    [Fact]
+    public async Task A_membership_written_in_another_case_still_grants_the_organizations_rows()
+    {
+        var ann = await SeedUserAsync("ann");
+        var vic = await SeedUserAsync("vic");
+        var acme = await SeedOrganizationAsync("Acme", ann);
+        using (var session = Store.OpenAsyncSession())
+        {
+            await session.StoreAsync(new OrganizationMembership
+            {
+                Id = OrganizationMembership.IdFor(vic.Id!, acme.Id!),
+                OrganizationId = acme.Id.Value.ToUpperInvariant(),
+                UserId = vic.Id,
+                UserName = vic.UserName,
+                Role = OrganizationRole.Viewer,
+                JoinedAtUtc = DateTime.UtcNow,
+            });
+            await session.SaveChangesAsync();
+        }
+        var note = await SeedNoteAsync("plan", acme.Id.Value);
+
+        var (load, _) = await SendAsync("/spark/po/load", Load(NoteTypeId, note.Id!), vic.Id);
+
+        load.Should().Be(HttpStatusCode.OK);
+        (await QueryIdsAsync(Wire.Query(NotesQueryId), vic.Id!)).Should().Equal(note.Id!);
+    }
+
     [Fact]
     public async Task The_role_each_action_requires_is_honoured()
     {

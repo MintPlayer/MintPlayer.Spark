@@ -46,7 +46,7 @@ public partial class SeoToolsTests
         await SeoMcp.CallAsync(client, "seotester_list_sites", new { take = 100 }, callers[0].Token);
         await WebAsync("/spark/queries/execute", Wire.Query(SitesQueryId, new { take = 1000 }), Ann);
         await WebAsync("/spark/queries/execute", Wire.Query("run-pages", new { parentId = run.Id, parentType = "AuditRun", take = 100 }), Ann);
-        host.WaitForIndexes();
+        await host.WaitForIndexesAsync();
         var differences = new List<string>();
 
         foreach (var caller in callers)

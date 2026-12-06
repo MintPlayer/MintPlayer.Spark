@@ -1,3 +1,4 @@
+using MintPlayer.Spark;
 using CodeCoverage.Dependencies.Onboarding;
 using CodeCoverage.Entities;
 using CodeCoverage.Forge;
@@ -75,7 +76,7 @@ public class RulesetNoticeBellTests : CoverageRavenTest
     {
         using var session = store.OpenAsyncSession();
         var repository = (await session.LoadAsync<Repository>(repositoryId))!;
-        await raise(new RulesetNotices(session, time), repository);
+        await raise(new RulesetNotices(session.AsSparkSession(), time), repository);
         await session.SaveChangesAsync();
     }
 
@@ -94,7 +95,7 @@ public class RulesetNoticeBellTests : CoverageRavenTest
             .Returns(call => call.ArgAt<string>(0) + string.Concat(call.ArgAt<object[]>(1).Select(a => $"|{a}")));
 
         using var session = store.OpenAsyncSession();
-        return await new RulesetNoticeBell(session, new FakeSparkCurrentUser(userId), onboarding, notifier, manager).DeliverAsync();
+        return await new RulesetNoticeBell(session.AsSparkSession(), new FakeSparkCurrentUser(userId), onboarding, notifier, manager).DeliverAsync();
     }
 
     private static async Task<RulesetNotice> LoadAsync(IDocumentStore store, string repositoryId, ERulesetNoticeKind kind)

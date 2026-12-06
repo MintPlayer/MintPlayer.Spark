@@ -137,6 +137,27 @@ public abstract class FileStoreConformanceTests : IAsyncLifetime
             item.LastModified.Should().BeCloseTo(DateTimeOffset.UtcNow, TimeSpan.FromMinutes(5));
     }
 
+    /// <summary>
+    /// #756 A4: a listing reports each object's size. Mercator resumes an import by comparing the parts it holds with the
+    /// sizes it expects, which RavenDB's attachment names gave it.
+    /// </summary>
+    [StoreFact]
+    public async Task A_listing_reports_each_objects_length()
+    {
+        var small = Store.EntityKey("drawings/1-A", "part-0");
+        var large = Store.EntityKey("drawings/1-A", "part-1");
+        await Store.WriteAsync(small, new MemoryStream(Bytes(3)), null, CancellationToken.None);
+        await Store.WriteAsync(large, new MemoryStream(Bytes(70_000)), null, CancellationToken.None);
+
+        var lengths = new Dictionary<string, long>();
+        await foreach (var item in Store.ListAsync(Store.EntityPrefix("drawings/1-A"), CancellationToken.None))
+            lengths[item.Key] = item.Length;
+
+        lengths.Should().HaveCount(2);
+        lengths[small].Should().Be(3);
+        lengths[large].Should().Be(70_000);
+    }
+
     [StoreFact]
     public async Task Keys_and_prefixes_the_layout_did_not_make_are_refused()
     {

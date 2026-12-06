@@ -1,0 +1,28 @@
+{
+  "$schema": "../../../../schemas/programUnits.schema.json",
+  "programUnitGroups": [
+    {
+      "id": "7eadb000-0000-4000-8000-000000000000",
+      "name": "programUnits.groups.programme",
+      "order": 1,
+      "programUnits": [
+        {
+          "id": "7eadb000-0000-4000-8000-000000000001",
+          "name": "programUnits.readings",
+          "type": "query",
+          "queryId": "a55ea69f-f16f-4c79-aaef-b194b1169bb2",
+          "alias": "readings",
+          "order": 1
+        },
+        {
+          "id": "7eadb000-0000-4000-8000-000000000002",
+          "name": "programUnits.authors",
+          "type": "query",
+          "queryId": "f6c0aa66-2361-46b0-9255-e1fb9b5ad411",
+          "alias": "authors",
+          "order": 2
+        }
+      ]
+    }
+  ]
+}

@@ -1,7 +1,6 @@
 using System.Net;
 using Microsoft.Extensions.DependencyInjection;
 using MintPlayer.Spark.Notifications.Models;
-using Raven.Client.Documents;
 using SeoTester.Entities;
 using SeoTester.LookupReferences;
 using SeoTester.Monitoring;
@@ -18,6 +17,7 @@ namespace SeoTester.Tests.Monitoring;
 /// sends to the organization's members. On the pipeline's fast host.
 /// </summary>
 [Collection(SeoPipelineHostCollection.Name)]
+[Trait(SparkTestTraits.Database, SparkTestTraits.Any)]
 public class MonitoringTests(SeoPipelineHostFixture host)
 {
     private async Task AllowRunsAsync()
@@ -41,8 +41,8 @@ public class MonitoringTests(SeoPipelineHostFixture host)
     private async Task<Site> MonitoredSiteAsync(string hostName, string schedule = MonitoringSchedule.Weekly, bool verified = true, DateTime? next = null, int? scoreDrop = null)
     {
         var site = await SeedSiteAsync(host, Acme, verified, hostName);
-        using var session = host.Database.OpenAsyncSession();
-        var stored = await session.LoadAsync<Site>(site.Id.Value);
+        using var session = host.Store.OpenSession();
+        var stored = (await session.LoadAsync<Site>(site.Id.Value))!;
         stored.Monitoring = schedule;
         stored.MonitoringBy = Max;
         stored.NextMonitoringRunAtUtc = next ?? DateTime.UtcNow.AddDays(30);
@@ -53,8 +53,8 @@ public class MonitoringTests(SeoPipelineHostFixture host)
 
     private async Task<List<AuditRun>> RunsOfAsync(string siteId)
     {
-        using var session = host.Database.OpenAsyncSession();
-        return await session.Query<AuditRun>().Customize(c => c.WaitForNonStaleResults()).Where(r => r.SiteId == siteId).ToListAsync();
+        using var session = host.Store.OpenSession();
+        return await session.ToListAsync(session.Query<AuditRun>(TimeSpan.FromSeconds(30)).Where(r => r.SiteId == siteId));
     }
 
     /// <summary>A form save: the required origin is always posted, as the SPA does.</summary>
@@ -115,16 +115,17 @@ public class MonitoringTests(SeoPipelineHostFixture host)
         await DispatchAsync();
         await DispatchAsync();
 
-        var run = (await FakeSite.WaitForAsync(host.Database, await SingleRunIdAsync(due.Id.Value), _ => true, TimeSpan.FromSeconds(30)));
+        var run = (await FakeSite.WaitForAsync(host.Store, await SingleRunIdAsync(due.Id.Value), _ => true, TimeSpan.FromSeconds(30)));
         run.StartedBy.Should().Be(Max, "scheduled runs are started for the member who set the schedule");
-        (await FakeSite.FinishedAsync(host.Database, run.Id.Value)).Status.Should().Be(AuditRunStatus.Completed);
+        (await FakeSite.FinishedAsync(host.Store, run.Id.Value)).Status.Should().Be(AuditRunStatus.Completed);
         (await RunsOfAsync(due.Id.Value)).Should().ContainSingle("two sweeps, one slot, one run");
         (await RunsOfAsync(unverified.Id.Value)).Should().BeEmpty("monitoring is verified-only by default (D11)");
         (await RunsOfAsync(notDue.Id.Value)).Should().BeEmpty();
-        (await LoadDocumentAsync<Site>(host, due.Id.Value))!.NextMonitoringRunAtUtc.Should().Be(slot.AddDays(7));
+        // To the microsecond: PostgreSQL keeps a timestamp to the microsecond, .NET to the 100 ns tick.
+        (await LoadDocumentAsync<Site>(host, due.Id.Value))!.NextMonitoringRunAtUtc!.Value.Should().BeCloseTo(slot.AddDays(7), TimeSpan.FromMicroseconds(1));
 
-        using var session = host.Database.OpenAsyncSession();
-        (await session.Query<AuditLogEntry>().Customize(c => c.WaitForNonStaleResults()).Where(e => e.RunId == run.Id.Value && e.Kind == AuditLogKinds.AuditStarted).ToListAsync())
+        using var session = host.Store.OpenSession();
+        (await session.ToListAsync(session.Query<AuditLogEntry>(TimeSpan.FromSeconds(30)).Where(e => e.RunId == run.Id.Value && e.Kind == AuditLogKinds.AuditStarted)))
             .Should().ContainSingle().Which.Detail.Should().Be("scheduled");
     }
 
@@ -179,7 +180,7 @@ public class MonitoringTests(SeoPipelineHostFixture host)
     {
         var (status, body, raw) = await ActionAsync(host, SiteTypeId, "Site", "StartAudit", site.Id.Value, Max);
         status.Should().Be(HttpStatusCode.OK, raw);
-        return await FakeSite.FinishedAsync(host.Database, body.GetProperty("result").GetProperty("runId").GetString()!);
+        return await FakeSite.FinishedAsync(host.Store, body.GetProperty("result").GetProperty("runId").GetString()!);
     }
 
     /// <summary>
@@ -193,10 +194,9 @@ public class MonitoringTests(SeoPipelineHostFixture host)
         var bound = expected == 0 ? TimeSpan.FromSeconds(3) : TimeSpan.FromSeconds(20);
         while (true)
         {
-            using var session = host.Database.OpenAsyncSession();
-            var alerts = await session.Query<Notification>().Customize(c => c.WaitForNonStaleResults())
-                .Where(n => n.Url == url && n.Category!.StartsWith("seo-alert"))
-                .ToListAsync();
+            using var session = host.Store.OpenSession();
+            var alerts = await session.ToListAsync(session.Query<Notification>(TimeSpan.FromSeconds(30))
+                .Where(n => n.Url == url && n.Category!.StartsWith("seo-alert")));
             if ((expected > 0 && alerts.Count >= expected) || watch.Elapsed > bound)
                 return alerts;
             await Task.Delay(200);

@@ -1,10 +1,8 @@
 using CodeCoverage.Entities;
 using MintPlayer.SourceGenerators.Attributes;
+using MintPlayer.Spark.Abstractions.Storage;
 using MintPlayer.Spark.Cron;
 using MintPlayer.Spark.Messaging.Abstractions;
-using Raven.Client.Documents;
-using Raven.Client.Documents.Linq;
-using Raven.Client.Documents.Session;
 
 namespace CodeCoverage.Feedback;
 
@@ -23,7 +21,7 @@ namespace CodeCoverage.Feedback;
 /// </summary>
 public partial class PublishFeedbackCronJob : ISparkCronJob
 {
-    [Inject] private readonly IAsyncDocumentSession session;
+    [Inject] private readonly ISparkSession session;
     [Inject] private readonly IMessageBus messageBus;
     [Inject] private readonly ILogger<PublishFeedbackCronJob> logger;
 
@@ -32,10 +30,10 @@ public partial class PublishFeedbackCronJob : ISparkCronJob
     public async Task RunAsync(CancellationToken cancellationToken)
     {
         var now = DateTime.UtcNow;
-        var due = await session.Query<Build, Indexes.Builds_Overview>()
+        var dueRows = await session.ToListAsync(session.Query<Indexes.VBuild, Indexes.Builds_Overview_View>()
             .Where(b => b.FeedbackState == "Retry" && b.FeedbackNextAttemptAtUtc < now)
-            .Take(32)
-            .ToListAsync(cancellationToken);
+            .Take(32), cancellationToken);
+        var due = await session.LoadDocumentsAsync<Build>(dueRows.Select(r => r.Id), cancellationToken);
 
         foreach (var build in due)
         {
@@ -46,10 +44,10 @@ public partial class PublishFeedbackCronJob : ISparkCronJob
         if (due.Count > 0)
             logger.LogInformation("Re-enqueued {Count} check-run publish(es)", due.Count);
 
-        var comments = await session.Query<PullRequestFeedback, Indexes.PullRequestFeedbacks_Overview>()
+        var commentsRows = await session.ToListAsync(session.Query<Indexes.VPullRequestFeedback, Indexes.PullRequestFeedbacks_Overview_View>()
             .Where(f => f.State == "Retry" && f.NextAttemptAtUtc < now)
-            .Take(32)
-            .ToListAsync(cancellationToken);
+            .Take(32), cancellationToken);
+        var comments = await session.LoadDocumentsAsync<PullRequestFeedback>(commentsRows.Select(r => r.Id), cancellationToken);
 
         foreach (var feedback in comments)
         {

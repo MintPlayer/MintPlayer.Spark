@@ -1,3 +1,4 @@
+using MintPlayer.Spark;
 using MintPlayer.Spark.Abstractions;
 using System.Net;
 using CodeCoverage.Entities;
@@ -170,7 +171,7 @@ public class PlatformLifecycleTests : CoverageRavenTest
     private static async Task RunAsync(IDocumentStore store, StubHttpMessageHandler handler, PlatformLifecycleOptions? options = null)
     {
         using var session = store.OpenAsyncSession();
-        await new PlatformLifecycleCronJob(session, new SingleClientHttpFactory(handler), Microsoft.Extensions.Options.Options.Create(options ?? Options),
+        await new PlatformLifecycleCronJob(session.AsSparkSession(), new SingleClientHttpFactory(handler), Microsoft.Extensions.Options.Options.Create(options ?? Options),
             new FixedTimeProvider { UtcNow = Now }, NullLogger<PlatformLifecycleCronJob>.Instance).RunAsync(CancellationToken.None);
     }
 
@@ -203,7 +204,7 @@ public class PlatformLifecycleTests : CoverageRavenTest
         await RunAsync(store, Sources(bodies).Handler, options);
 
         using var session = store.OpenAsyncSession();
-        var table = await CodeCoverage.Dependencies.Policy.DependencyPlatformTable.JsonAsync(session, ["@types/node"], ["Octokit.GraphQL"], CancellationToken.None);
+        var table = await CodeCoverage.Dependencies.Policy.DependencyPlatformTable.JsonAsync(session.AsSparkSession(), ["@types/node"], ["Octokit.GraphQL"], CancellationToken.None);
 
         table.Length.Should().BeLessThan(32_768, "half the input's 65,535 cap, so the channels can double before it matters");
         using var document = System.Text.Json.JsonDocument.Parse(table);

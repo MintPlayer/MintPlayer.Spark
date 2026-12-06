@@ -114,6 +114,77 @@ public sealed class RavenSparkStoreConformanceTests : SparkStoreConformanceTests
         (await read.LoadAsync<ConfDoc>("ConfDocs/second")).Should().BeNull("a refused reservation writes nothing");
     }
 
+    /// <summary>
+    /// #756 A2: RavenDB runs a <c>Patch</c> change on the client and writes the document under the version it read. When
+    /// another write gets there first, the batch fails and the save runs the change again on the document read again. The
+    /// retried save must keep the field patches of its first try, once: a lost patch, or one sent twice, would show here.
+    /// The change itself writes the document through another session the first time it runs, so the first try conflicts.
+    /// </summary>
+    [Fact]
+    public async Task A_save_retried_after_a_conflict_keeps_its_field_patches_once()
+    {
+        using (var write = Store.OpenSession())
+        {
+            await write.StoreAsync(new ConfDoc { Name = "Changed", Count = 1, Tags = ["a"] }, "ConfRetried/changed");
+            await write.StoreAsync(new ConfDoc { Name = "Field", Count = 10 }, "ConfRetried/field");
+            await write.SaveChangesAsync();
+        }
+
+        var runs = 0;
+        using (var session = Store.OpenSession())
+        {
+            session.PatchSet<ConfDoc, string>("ConfRetried/field", d => d.Name, "Set");
+            session.PatchIncrement<ConfDoc, int>("ConfRetried/field", d => d.Count, 5);
+            session.Patch<ConfDoc>("ConfRetried/changed", d =>
+            {
+                if (++runs == 1)
+                    Task.Run(async () =>
+                    {
+                        using var other = Store.OpenSession();
+                        other.PatchSet<ConfDoc, int>("ConfRetried/changed", x => x.Count, 2);
+                        await other.SaveChangesAsync();
+                    }).GetAwaiter().GetResult();
+                d.Tags.Add("changed");
+                return true;
+            });
+            await session.SaveChangesAsync();
+        }
+
+        runs.Should().Be(2, "the first try conflicted and the second landed");
+        using var read = Store.OpenSession();
+        var changed = (await read.LoadAsync<ConfDoc>("ConfRetried/changed"))!;
+        changed.Tags.Should().Equal(["a", "changed"]);
+        changed.Count.Should().Be(2, "the other write is kept");
+        var field = (await read.LoadAsync<ConfDoc>("ConfRetried/field"))!;
+        field.Name.Should().Be("Set");
+        field.Count.Should().Be(15, "the increment counted once");
+    }
+
+    /// <summary>
+    /// #756 A3: on RavenDB a typed prefix stream is a collection query, <c>from X where startsWith(id(), $prefix)</c>, so
+    /// the server sends only that collection's documents. The server answers it from its document storage: it must not
+    /// create an auto index, because the indexes belong to the application.
+    /// </summary>
+    [Fact]
+    public async Task A_typed_prefix_stream_creates_no_index()
+    {
+        using (var write = Store.OpenSession())
+        {
+            await write.StoreAsync(new ConfDoc { Name = "Mine" }, "ConfIndexless/1/doc");
+            await write.StoreAsync(new ConfPerson(), "ConfIndexless/1/person");
+            await write.SaveChangesAsync();
+        }
+
+        using var session = Store.OpenSession();
+        var names = new List<string>();
+        await foreach (var row in session.StreamStartingWithAsync<ConfDoc>("ConfIndexless/1/"))
+            names.Add(row.Document.Name);
+
+        names.Should().Equal(["Mine"]);
+        var stats = await driver.DocumentStore.Maintenance.SendAsync(new Raven.Client.Documents.Operations.GetStatisticsOperation());
+        stats.CountOfIndexes.Should().Be(0, "a collection query by id prefix needs no index");
+    }
+
     private sealed class Driver : RavenSparkTestDriver
     {
         public IDocumentStore DocumentStore => Store;

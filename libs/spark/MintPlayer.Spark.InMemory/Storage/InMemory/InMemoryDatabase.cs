@@ -22,8 +22,12 @@ internal sealed class InMemoryDatabase
 
     internal sealed record Remove(string Id, string? ExpectedVersion) : Write(Id, ExpectedVersion);
 
-    /// <summary>A change of the stored document's JSON, applied under the lock (<c>PatchAppend</c>); a missing document is skipped.</summary>
-    internal sealed record Patch(string Id, Func<Entry, string> Apply) : Write(Id, null);
+    /// <summary>
+    /// A change of the stored document's JSON, applied under the lock (<c>PatchAppend</c>, <c>PatchSet</c>,
+    /// <c>PatchIncrement</c>, <c>Patch</c>); a missing document is skipped. <see cref="Apply"/> answers the new JSON, or
+    /// null when the patch changes nothing, which writes nothing: the document keeps its version.
+    /// </summary>
+    internal sealed record Patch(string Id, Func<Entry, string?> Apply) : Write(Id, null);
 
     /// <summary>A unique key claimed (<paramref name="Claim"/>) or freed for the document <paramref name="Owner"/>.</summary>
     internal sealed record Reservation(string Key, string Owner, bool Claim);
@@ -143,8 +147,10 @@ internal sealed class InMemoryDatabase
                         versions[remove.Id] = null;
                         break;
                     case Patch patch when documents.GetValueOrDefault(patch.Id) is { } current:
+                        if (patch.Apply(current) is not { } json)
+                            break;
                         var patched = $"A:{++etag}";
-                        documents[patch.Id] = current with { Json = patch.Apply(current), Version = patched };
+                        documents[patch.Id] = current with { Json = json, Version = patched };
                         changes.Add(new SparkStoreChange(patch.Id, current.Collection, patched));
                         KeepRevision(documents[patch.Id]);
                         break;

@@ -11,11 +11,14 @@
         "{workspaceRoot}/libs/mercator/cad/conformance/**/*",
         "{workspaceRoot}/tools/ci/build-libredwg.sh",
         { "env": "MERCATOR_AUDIT_PYTHON" },
-        { "env": "MERCATOR_DWGREAD" }
+        { "env": "MERCATOR_DWGREAD" },
+        "{workspaceRoot}/tools/test-shard.mjs",
+        { "env": "SPARK_TEST_FILTER" },
+        { "env": "SPARK_TEST_DATABASE" }
       ],
       "options": {
         "cwd": "apps/Mercator/Mercator.Tests",
-        "command": "dotnet test --no-build --no-restore --settings ../../../coverlet.runsettings --collect:\"XPlat Code Coverage\" --results-directory coverage",
+        "command": "node ../../../tools/test-shard.mjs . dotnet test --no-build --no-restore --settings ../../../coverlet.runsettings --collect:\"XPlat Code Coverage\" --results-directory coverage",
         "args": []
       },
       "configurations": {

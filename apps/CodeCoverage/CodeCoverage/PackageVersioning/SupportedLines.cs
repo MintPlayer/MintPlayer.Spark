@@ -1,5 +1,6 @@
 using CodeCoverage.Entities;
 using CodeCoverage.Versioning.Releases;
+using MintPlayer.Spark.Abstractions.Storage;
 
 namespace CodeCoverage.PackageVersioning;
 
@@ -72,12 +73,12 @@ public static class SupportedLines
     /// Reads the lines of <paramref name="repository"/>: its branches under the pattern's fixed start, from the forge, and
     /// every collected <see cref="PlatformRelease"/> (a few dozen documents, read by id prefix: no index to wait for).
     /// </summary>
-    public static async Task<IReadOnlyList<LineSupport>> ReadAsync(Raven.Client.Documents.Session.IAsyncDocumentSession session, Forge.IForgeMergeQueue forge,
+    public static async Task<IReadOnlyList<LineSupport>> ReadAsync(ISparkSession session, Forge.IForgeMergeQueue forge,
         Repository repository, ReleaseLinePattern pattern, IReadOnlyDictionary<string, string> overrides, CancellationToken cancellationToken,
         bool promotesCurrent = false)
     {
         var branches = await forge.ListBranchesAsync(repository, BranchPrefix(pattern), cancellationToken);
-        var releases = await session.Advanced.LoadStartingWithAsync<PlatformRelease>(PlatformRelease.Prefix, pageSize: 1024, token: cancellationToken);
+        var releases = await session.LoadStartingWithAsync<PlatformRelease>(PlatformRelease.Prefix, pageSize: 1024, cancellationToken: cancellationToken);
         return Evaluate(pattern, branches, [.. releases], overrides, promotesCurrent);
     }
 

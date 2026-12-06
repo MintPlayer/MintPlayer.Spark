@@ -1,3 +1,4 @@
+using MintPlayer.Media;
 using MintPlayer.Spark.Abstractions;
 
 namespace MintPlayer.Entities;
@@ -14,6 +15,17 @@ public partial class Song : Subject
 
     /// <summary>The lyrics, one line per row. <c>null</c> until someone adds them.</summary>
     public string? Lyrics { get; set; }
+
+    // The players' references of Media ("youtube/dQw4w9WgXcQ"), as MediaUrl.TryParse reads them: what the view
+    // Songs_ByYouTubeId finds a song by (#756 D12), since a view cannot run the parser itself. A stored getter, so every
+    // store keeps the value of the song's last save; M_202612051200_SongMediaRefs computed it for the songs saved before.
+    // Not part of the model. A plain comment: a /// summary would become the attribute's description.
+    [IgnoreProperty]
+    public List<string> MediaRefs => [.. Media
+        .Select(medium => MediaUrl.TryParse(medium.Value))
+        .OfType<MediaRef>()
+        .Select(media => media.Key)
+        .Distinct(StringComparer.Ordinal)];
 
     /// <summary>
     /// Per-recording karaoke timing of <see cref="Lyrics"/>. Written by the timeline sync editor, which needs

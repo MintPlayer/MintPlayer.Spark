@@ -2,7 +2,7 @@ using System.Globalization;
 using System.Text.Json;
 using CodeCoverage.Entities;
 using CodeCoverage.Git.Dependencies;
-using Raven.Client.Documents.Session;
+using MintPlayer.Spark.Abstractions.Storage;
 
 namespace CodeCoverage.Dependencies.Policy;
 
@@ -20,9 +20,9 @@ namespace CodeCoverage.Dependencies.Policy;
 public static partial class DependencyPlatformTable
 {
     /// <summary>The table from every collected channel (a few dozen documents, read by id prefix: no index to wait for).</summary>
-    public static async Task<string> JsonAsync(IAsyncDocumentSession session, IReadOnlyList<string> unstable, IReadOnlyList<string> stable, CancellationToken ct,
+    public static async Task<string> JsonAsync(ISparkSession session, IReadOnlyList<string> unstable, IReadOnlyList<string> stable, CancellationToken ct,
         IReadOnlyList<DependencyFollowRule>? follow = null)
-        => Json(await session.Advanced.LoadStartingWithAsync<PlatformRelease>(PlatformRelease.Prefix, pageSize: 1024, token: ct), unstable, stable, follow);
+        => Json(await session.LoadStartingWithAsync<PlatformRelease>(PlatformRelease.Prefix, pageSize: 1024, cancellationToken: ct), unstable, stable, follow);
 
     public static string Json(IEnumerable<PlatformRelease> releases, IReadOnlyList<string> unstable, IReadOnlyList<string>? stable = null,
         IReadOnlyList<DependencyFollowRule>? follow = null)

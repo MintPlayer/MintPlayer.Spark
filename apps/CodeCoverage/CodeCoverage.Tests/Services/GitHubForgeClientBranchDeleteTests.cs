@@ -71,7 +71,7 @@ public class GitHubForgeClientBranchDeleteTests
         services.AddLogging(logging => logging.SetMinimumLevel(LogLevel.None));
         services.AddSingleton(Substitute.For<IGitHubDiffService>());
         services.AddSingleton(Substitute.For<IGitHubContentService>());
-        services.AddSingleton(Substitute.For<Raven.Client.Documents.Session.IAsyncDocumentSession>());
+        services.AddSingleton(Substitute.For<MintPlayer.Spark.Abstractions.Storage.ISparkSession>());
         services.AddSingleton<MintPlayer.Spark.Webhooks.GitHub.Services.IGitHubInstallationService>(installer);
         services.AddScoped<GitHubForgeClient>();
         return services.BuildServiceProvider().GetRequiredService<GitHubForgeClient>();

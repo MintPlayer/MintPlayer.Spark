@@ -57,10 +57,15 @@ POST /spark/auth/register | antiforgery=required
 POST /spark/auth/resendConfirmationEmail | antiforgery=required
 POST /spark/auth/resetPassword | antiforgery=required
 GET /spark/culture
+POST /spark/files/commit | antiforgery=required
+GET /spark/files/content/{ticket} | allow-anonymous
+GET /spark/files/download
+POST /spark/files/prepare | antiforgery=required
 POST /spark/files/sessions | antiforgery=required
 DELETE /spark/files/sessions/{session} | antiforgery=required
 POST /spark/files/sessions/{session}/commit | antiforgery=required
 POST /spark/files/sessions/{session}/parts | antiforgery=required | request-size-limit=69206016
+POST /spark/files/upload | antiforgery=required | request-size-limit=10551296
 CONNECT,GET /spark/live
 GET /spark/lookupref
 GET /spark/lookupref/{name}

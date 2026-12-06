@@ -4,7 +4,7 @@ using MintPlayer.Spark.Actions;
 using MintPlayer.Spark.Queries;
 using QnA.Entities;
 using QnA.Services;
-using Raven.Client.Documents.Session;
+using MintPlayer.Spark.Abstractions.Storage;
 
 namespace QnA.Actions;
 
@@ -12,7 +12,7 @@ namespace QnA.Actions;
 public partial class AnswerActions : DefaultPersistentObjectActions<Answer>
 {
     [Inject] private readonly QnAAccess access;
-    [Inject] private readonly IAsyncDocumentSession session;
+    [Inject] private readonly ISparkSession session;
 
     /// <inheritdoc cref="QuestionActions.GetRowFilterAsync"/>
     public override async Task<Expression<Func<Answer, bool>>?> GetRowFilterAsync(string action)

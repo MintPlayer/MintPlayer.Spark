@@ -3,9 +3,9 @@ using CodeCoverage.Services;
 using MintPlayer.SourceGenerators.Attributes;
 using MintPlayer.Spark.Abstractions;
 using MintPlayer.Spark.Abstractions.Authorization;
+using MintPlayer.Spark.Abstractions.Storage;
 using MintPlayer.Spark.Actions;
 using MintPlayer.Spark.Logging.Models;
-using Raven.Client.Documents.Session;
 
 namespace CodeCoverage.Actions;
 
@@ -37,7 +37,7 @@ public partial class LogActions : MintPlayer.Spark.Logging.Actions.LogActions
 
     [Inject] private readonly IPermissionService permissions;
     [Inject] private readonly ISparkVisibility visibility;
-    [Inject] private readonly IAsyncDocumentSession documents;
+    [Inject] private readonly ISparkSession documents;
 
     public override async Task<bool> IsAllowedAsync(string action, Log entity)
         => (action != SparkCoreActions.Query || await permissions.IsAllowedAsync(ListAll, nameof(Log)))

@@ -4,10 +4,9 @@ using System.Text.RegularExpressions;
 using Mercator.Entities;
 using Microsoft.Extensions.Options;
 using MintPlayer.SourceGenerators.Attributes;
+using MintPlayer.Spark.Abstractions.Storage;
 using MintPlayer.Spark.Files.Sessions;
-using Raven.Client.Documents;
-using Raven.Client.Documents.Session;
-using Raven.Client.Exceptions;
+using MintPlayer.Spark.Files.Storage;
 
 namespace Mercator.Services;
 
@@ -25,8 +24,9 @@ public sealed partial class DrawingUploadHandler : ISparkUploadSessionHandler
     [GeneratedRegex("^[0-9a-f]{1,3}$")]
     private static partial Regex ChunkKey();
 
-    [Inject] private readonly IAsyncDocumentSession session;
-    [Inject] private readonly IDocumentStore store;
+    [Inject] private readonly ISparkSession session;
+    [Inject] private readonly ISparkStore store;
+    [Inject] private readonly ISparkEntityFiles entityFiles;
     [Inject] private readonly DrawingService drawings;
     [Inject] private readonly DrawingChannels channels;
     [Inject] private readonly IOptions<MercatorQuotas> quotas;
@@ -195,7 +195,7 @@ public sealed partial class DrawingUploadHandler : ISparkUploadSessionHandler
             var importId = DrawingService.ImportId(key, generation);
             // Read apart from the request's session: its totals move by patches, never by storing a tracked copy.
             DrawingImport? import;
-            using (var read = store.OpenAsyncSession())
+            using (var read = store.OpenSession())
                 import = await read.LoadAsync<DrawingImport>(importId, cancellationToken);
             var drawing = await session.LoadAsync<Drawing>(DrawingService.DrawingId(key), cancellationToken);
             if (import is null || drawing is null) return Gone();
@@ -237,7 +237,7 @@ public sealed partial class DrawingUploadHandler : ISparkUploadSessionHandler
                 cell.GzipBytes = pending.Gzip.Length;
                 cell.Box = pending.Box;
                 cell.Version = 0;
-                session.Advanced.Attachments.Store(cell.Id!, DrawingCell.RecordsAttachment, pending.Gzip, "application/gzip");
+                await entityFiles.StoreAsync(session, cell.Id!, DrawingCell.RecordsAttachment, pending.Gzip, "application/gzip", cancellationToken);
             }
             for (var i = 0; i < chunks.Count; i++)
             {
@@ -265,11 +265,11 @@ public sealed partial class DrawingUploadHandler : ISparkUploadSessionHandler
                 raster.ColourBytes = pending.Colour.Length;
                 raster.LayerBytes = pending.Layer.Length;
                 raster.Version = 0;
-                session.Advanced.Attachments.Store(raster.Id!, DrawingRaster.ColourAttachment, new MemoryStream(pending.Colour), pending.Type);
-                session.Advanced.Attachments.Store(raster.Id!, DrawingRaster.LayerAttachment, new MemoryStream(pending.Layer), pending.Type);
+                await entityFiles.StoreAsync(session, raster.Id!, DrawingRaster.ColourAttachment, new MemoryStream(pending.Colour), pending.Type, cancellationToken);
+                await entityFiles.StoreAsync(session, raster.Id!, DrawingRaster.LayerAttachment, new MemoryStream(pending.Layer), pending.Type, cancellationToken);
             }
-            if (delta != 0) session.Advanced.Increment<DrawingImport, long>(importId, x => x.Bytes, delta);
-            if (import.ChunkDepth != depth) session.Advanced.Patch<DrawingImport, int>(importId, x => x.ChunkDepth, depth);
+            if (delta != 0) session.PatchIncrement<DrawingImport, long>(importId, x => x.Bytes, delta);
+            if (import.ChunkDepth != depth) session.PatchSet<DrawingImport, int>(importId, x => x.ChunkDepth, depth);
             await session.SaveChangesAsync(cancellationToken);
             return null;
         }
@@ -294,8 +294,8 @@ public sealed partial class DrawingUploadHandler : ISparkUploadSessionHandler
         var drawing = await session.LoadAsync<Drawing>(DrawingService.DrawingId(key), cancellationToken);
         if (drawing is null || drawing.CreatedBy != upload.UserId) return Missing();
 
-        using var s = store.OpenAsyncSession();
-        s.Advanced.OptimisticConcurrencyMode = OptimisticConcurrencyMode.Writes;
+        using var s = store.OpenSession();
+        s.OptimisticConcurrency = true;
         var content = await s.LoadAsync<DrawingContent>(DrawingService.ContentId(key), cancellationToken);
         if (content?.Generation == generation) return Committed(drawing, content, await drawings.StorageBytesAsync(drawing.CreatedBy!, cancellationToken));
         var import = await s.LoadAsync<DrawingImport>(DrawingService.ImportId(key, generation), cancellationToken);
@@ -305,36 +305,27 @@ public sealed partial class DrawingUploadHandler : ISparkUploadSessionHandler
         if (!data.TryGetProperty("head", out var head) || head.ValueKind != JsonValueKind.Object)
             return Invalid("A commit carries the head's own members as an object.");
 
-        // The parts, summed exactly: they stream without their attachments.
+        // The parts, summed exactly: they stream without their files.
         long headRecords = 0, chunkBytes = 0, cellCount = 0, cellBytes = 0, entities = 0, rasterCount = 0, rasterBytes = 0;
-        await using (var stream = await s.Advanced.StreamAsync<DrawingChunk>(DrawingService.ChunkPrefix(key, generation), token: cancellationToken))
+        await foreach (var row in s.StreamStartingWithAsync<DrawingChunk>(DrawingService.ChunkPrefix(key, generation), cancellationToken))
         {
-            while (await stream.MoveNextAsync())
-            {
-                var chunk = stream.Current.Document;
-                if (chunk.Key.Length != Math.Max(1, import.ChunkDepth)) return Invalid("All of an import's chunks have one depth.");
-                headRecords += chunk.Count;
-                chunkBytes += chunk.Json.Length;
-            }
+            var chunk = row.Document;
+            if (chunk.Key.Length != Math.Max(1, import.ChunkDepth)) return Invalid("All of an import's chunks have one depth.");
+            headRecords += chunk.Count;
+            chunkBytes += chunk.Json.Length;
         }
-        await using (var stream = await s.Advanced.StreamAsync<DrawingCell>(DrawingService.CellPrefix(key, generation), token: cancellationToken))
+        await foreach (var row in s.StreamStartingWithAsync<DrawingCell>(DrawingService.CellPrefix(key, generation), cancellationToken))
         {
-            while (await stream.MoveNextAsync())
-            {
-                var cell = stream.Current.Document;
-                cellCount++;
-                cellBytes += cell.GzipBytes;
-                entities += cell.Entities;
-            }
+            var cell = row.Document;
+            cellCount++;
+            cellBytes += cell.GzipBytes;
+            entities += cell.Entities;
         }
-        await using (var stream = await s.Advanced.StreamAsync<DrawingRaster>(DrawingService.RasterPrefix(key, generation), token: cancellationToken))
+        await foreach (var row in s.StreamStartingWithAsync<DrawingRaster>(DrawingService.RasterPrefix(key, generation), cancellationToken))
         {
-            while (await stream.MoveNextAsync())
-            {
-                var raster = stream.Current.Document;
-                rasterCount++;
-                rasterBytes += raster.ColourBytes + raster.LayerBytes;
-            }
+            var raster = row.Document;
+            rasterCount++;
+            rasterBytes += raster.ColourBytes + raster.LayerBytes;
         }
 
         var headJson = head.GetRawText();
@@ -356,9 +347,9 @@ public sealed partial class DrawingUploadHandler : ISparkUploadSessionHandler
         {
             await s.SaveChangesAsync(cancellationToken);
         }
-        catch (ConcurrencyException)
+        catch (SparkStoreConcurrencyException)
         {
-            using var fresh = store.OpenAsyncSession();
+            using var fresh = store.OpenSession();
             var current = await fresh.LoadAsync<DrawingContent>(DrawingService.ContentId(key), cancellationToken);
             if (current?.Generation == generation) return Committed(drawing, current, others + current.Bytes);
             return Conflict(current?.Version ?? content.Version - 1);
@@ -382,11 +373,11 @@ public sealed partial class DrawingUploadHandler : ISparkUploadSessionHandler
     {
         if (upload.State is not { } generation) return;
         var key = upload.Target;
-        using (var s = store.OpenAsyncSession())
+        using (var s = store.OpenSession())
         {
             var content = await s.LoadAsync<DrawingContent>(DrawingService.ContentId(key), cancellationToken);
             if (content?.Generation == generation) return;
-            s.Delete(DrawingService.ImportId(key, generation));
+            s.Delete(typeof(DrawingImport), DrawingService.ImportId(key, generation));
             await s.SaveChangesAsync(cancellationToken);
         }
         await drawings.DeleteGenerationAsync(key, generation, cancellationToken);

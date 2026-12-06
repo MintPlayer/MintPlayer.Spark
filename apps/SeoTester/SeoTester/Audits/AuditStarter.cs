@@ -4,10 +4,7 @@ using MintPlayer.Spark.Messaging;
 using MintPlayer.Spark.Organizations;
 using MintPlayer.Spark.Settings;
 using MintPlayer.Spark.Settings.Quotas;
-using Raven.Client.Documents;
-using Raven.Client.Documents.Linq;
-using Raven.Client.Documents.Session;
-using Raven.Client.Exceptions;
+using MintPlayer.Spark.Abstractions.Storage;
 using SeoTester.Catalogue;
 using SeoTester.Entities;
 using SeoTester.LookupReferences;
@@ -35,7 +32,7 @@ public sealed record AuditStartResult(string RunId, bool Joined);
 /// Every start, join and refusal is written to the abuse log.
 /// </summary>
 public sealed partial class AuditStarter(
-    IAsyncDocumentSession session,
+    ISparkSession session,
     IMessageOutbox outbox,
     ISparkOrganizations organizations,
     ISparkQuotas quotas,
@@ -92,15 +89,15 @@ public sealed partial class AuditStarter(
         if (!site.IsVerified)
         {
             var until = now + await settings.GetAsync(SeoSettings.TargetCoolDown, cancellationToken);
-            // Conditional on the version read above (an empty change vector: "must not exist yet"), so of two starts at
-            // the same moment one fails the commit and is refused below. An expired one not yet swept is replaced.
-            var changeVector = string.Empty;
+            // Conditional on the version read above (an empty version: "must not exist yet"), so of two starts at the
+            // same moment one fails the commit and is refused below. An expired one not yet swept is replaced.
+            var version = string.Empty;
             if (cooldown is not null)
             {
-                changeVector = session.Advanced.GetChangeVectorFor(cooldown);
-                session.Advanced.Evict(cooldown);
+                version = session.GetVersion(cooldown) ?? string.Empty;
+                session.Evict(cooldown);
             }
-            await session.StoreAsync(new TargetCooldown { Host = site.Host, RunId = run.Id.Value, ExpiresAtUtc = until }, changeVector, TargetCooldown.IdFor(site.Host), cancellationToken);
+            await session.StoreAsync(new TargetCooldown { Host = site.Host, RunId = run.Id.Value, ExpiresAtUtc = until }, version, TargetCooldown.IdFor(site.Host), cancellationToken);
         }
 
         await session.StoreAsync(await auditLog.EntryAsync(AuditLogKinds.AuditStarted, userId, site, run.Id.Value, fullCrawl ? "full crawl" : scheduled ? "scheduled" : null, cancellationToken), cancellationToken);
@@ -109,7 +106,7 @@ public sealed partial class AuditStarter(
         {
             await session.SaveChangesAsync(cancellationToken);
         }
-        catch (ConcurrencyException)
+        catch (SparkStoreConcurrencyException)
         {
             await RefuseAsync(AuditLogKinds.CoolDownRefused, site, userId, $"{site.Host}: a simultaneous start", manager.GetTranslatedMessage("seo.auditRace", site.Host), null, cancellationToken);
         }
@@ -125,21 +122,20 @@ public sealed partial class AuditStarter(
             return null;
 
         var origin = site.Origin;
-        var running = await session.Query<AuditRun>()
-            .Customize(c => c.WaitForNonStaleResults(TimeSpan.FromSeconds(5)))
-            .Where(r => r.Origin == origin && r.Status.In(AuditRunStatus.InProgress) && r.OrganizationId.In(organizationIds))
+        var inProgress = AuditRunStatus.InProgress;
+        var running = await session.ToListAsync(session.Query<AuditRun>(TimeSpan.FromSeconds(5))
+            .Where(r => r.Origin == origin && inProgress.Contains(r.Status) && organizationIds.Contains(r.OrganizationId!))
             .OrderByDescending(r => r.StartedAtUtc)
-            .Take(10)
-            .ToListAsync(cancellationToken);
+            .Take(10), cancellationToken);
         var run = running.FirstOrDefault(r => !fullCrawl || r.IsFullCrawl);
         if (run is null)
             return null;
 
         // A patch, not a store of the loaded run: the crawler writes the run concurrently (progress, status), and a
         // whole-document write would put back what this request read.
-        session.Advanced.Evict(run);
+        session.Evict(run);
         if (!run.Participants.Contains(userId))
-            session.Advanced.Patch<AuditRun, string>(run.Id.Value, r => r.Participants, participants => participants.Add(userId));
+            session.PatchAppend<AuditRun, string>(run.Id.Value, r => r.Participants, userId);
         await session.StoreAsync(await auditLog.EntryAsync(AuditLogKinds.AuditJoined, userId, site, run.Id.Value, null, cancellationToken), cancellationToken);
         await session.SaveChangesAsync(cancellationToken);
         return new AuditStartResult(run.Id.Value, Joined: true);

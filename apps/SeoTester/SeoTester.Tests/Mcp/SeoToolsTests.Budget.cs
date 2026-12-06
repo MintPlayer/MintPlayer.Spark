@@ -3,7 +3,6 @@ using MintPlayer.Spark.Authorization.Identity;
 using MintPlayer.Spark.Mcp;
 using MintPlayer.Spark.Organizations;
 using MintPlayer.Spark.Organizations.Models;
-using Raven.Client.Documents;
 using SeoTester.Entities;
 using SeoTester.LookupReferences;
 using SeoTester.Tests._Infrastructure;
@@ -61,8 +60,8 @@ public partial class SeoToolsTests
 
     private async Task<IReadOnlyList<CheckDefinition>> RulesAsync()
     {
-        using var session = host.Database.OpenAsyncSession();
-        return await session.Query<CheckDefinition>().Customize(c => c.WaitForNonStaleResults()).Take(1024).ToListAsync();
+        using var session = host.Store.OpenSession();
+        return await session.ToListAsync(session.Query<CheckDefinition>(TimeSpan.FromSeconds(30)).Take(1024));
     }
 
     private async Task<(string User, Site Site, AuditRun Run, string WidestPage)> SeedProductionSizeAsync()
@@ -75,7 +74,7 @@ public partial class SeoToolsTests
         var rules = await RulesAsync();
         rules.Count.Should().BeGreaterThan(50, "the shipped catalogue is seeded at startup");
 
-        using (var session = host.Database.OpenAsyncSession())
+        using (var session = host.Store.OpenSession())
         {
             var name = user["SparkUsers/".Length..];
             await session.StoreAsync(new SparkUser
@@ -105,7 +104,8 @@ public partial class SeoToolsTests
             i % 5 < 3 ? Enumerable.Range(0, 5).Select(_ => Url()).ToArray() : Array.Empty<string>()))]);
 
         string? widest = null;
-        using (var bulk = host.Database.BulkInsert())
+        // One save of 300 pages: what a crawl of this size leaves (#756 M6: the session, not RavenDB's bulk insert).
+        using (var bulk = host.Store.OpenSession())
         {
             for (var p = 0; p < 300; p++)
             {
@@ -137,8 +137,9 @@ public partial class SeoToolsTests
                     ExpiresAtUtc = DateTime.UtcNow.AddDays(7),
                 });
             }
+            await bulk.SaveChangesAsync();
         }
-        host.WaitForIndexes();
+        await host.WaitForIndexesAsync();
         return (user, site!, run, widest!);
     }
 }

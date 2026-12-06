@@ -10,6 +10,7 @@ using CodeCoverage.Versioning.Releases;
 using Microsoft.Extensions.Logging;
 using MintPlayer.SourceGenerators.Attributes;
 using MintPlayer.Spark;
+using MintPlayer.Spark.Abstractions.Storage;
 using MintPlayer.Spark.Messaging;
 using MintPlayer.Spark.Messaging.Abstractions;
 
@@ -63,7 +64,7 @@ public partial class BackportRecipient : IRecipient<BackportMessage>
 {
     public const string HeadPrefix = "backport/";
 
-    [Inject] private readonly Raven.Client.Documents.Session.IAsyncDocumentSession session;
+    [Inject] private readonly ISparkSession session;
     [Inject] private readonly IForgeIntegrationResolver integrations;
     [Inject] private readonly IEnumerable<IForgeVersioning> forges;
     [Inject] private readonly IEnumerable<IForgeMergeQueue> queues;
@@ -145,7 +146,7 @@ public partial class BackportRecipient : IRecipient<BackportMessage>
     {
         try
         {
-            session.Advanced.Clear();
+            session.Clear();
             using var budget = session.IgnoreMaxRequests();
             foreach (var line in message.Lines.Distinct(StringComparer.Ordinal))
                 await BackportAttempts.RecordAsync(session, webhooks, repository, message.Number, null, line, BackportAttempt.Failed, null, detail, time.GetUtcNow().UtcDateTime,

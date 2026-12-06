@@ -29,6 +29,10 @@ public interface ISparkSession : IDisposable
     /// Owner left": the query waits up to <paramref name="waitForIndexes"/> for the indexes it reads, including one it
     /// creates (RavenDB's <c>WaitForNonStaleResults</c>). A provider whose reads are always current ignores it.
     /// </summary>
+    /// <remarks>
+    /// An index still stale when the wait runs out fails the query with a <see cref="TimeoutException"/>, so an app can
+    /// fail closed on it without naming its store (#756 M2, <c>RavenQueryWaitTests</c>).
+    /// </remarks>
     IQueryable<T> Query<T>(TimeSpan waitForIndexes) where T : class;
 
     /// <summary>
@@ -116,6 +120,16 @@ public interface ISparkSession : IDisposable
 
     void Delete(object entity);
 
+    /// <summary>Refused when compiled: an id alone names no collection.</summary>
+    /// <remarks>
+    /// Without this member a string binds to <see cref="Delete(object)"/>, which takes an entity and throws at run time.
+    /// RavenDB's <c>Delete(string id)</c> did delete by id, so a port that swaps the session type kept compiling and
+    /// failed only when it ran (#756 M8, five call sites in CodeCoverage).
+    /// </remarks>
+    [Obsolete("Delete takes an entity. Delete by id with Delete<T>(Id<T>) or Delete(Type, string).", error: true)]
+    void Delete(string id)
+        => throw new ArgumentException("Delete takes an entity. Delete by id with Delete<T>(Id<T>) or Delete(Type, string).", nameof(id));
+
     /// <summary>
     /// When the store may delete <paramref name="entity"/> (#536 S6; RavenDB's <c>@expires</c>), or
     /// <see langword="null"/> for never. The entity must be tracked; <see cref="SaveChangesAsync"/> writes it, and later
@@ -138,6 +152,27 @@ public interface ISparkSession : IDisposable
     /// <c>Take(0)</c> read with the wait). Relational providers page over the key.
     /// </remarks>
     IAsyncEnumerable<SparkStreamResult<T>> StreamAsync<T>(IQueryable<T> query, CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Every <typeparamref name="T"/> whose id starts with <paramref name="idPrefix"/>, read as a stream (#756 A3), as
+    /// <see cref="StreamAsync{T}"/> reads a query: untracked, each row with its id and version, in id order. Only
+    /// <typeparamref name="T"/>'s collection is read. With <see cref="object"/>, every collection is: the sweep of
+    /// everything nested under one id, where each row is deleted by its id and its document's type.
+    /// </summary>
+    /// <remarks>
+    /// The prefix matches case-insensitively and literally: <c>_</c>, <c>%</c> and <c>[</c> are no wildcards. A store
+    /// reads the stored documents, not this session's unsaved changes.
+    /// <list type="bullet">
+    ///   <item>RavenDB reads a type with a collection query by id prefix, which needs no index, and every collection with
+    ///   its prefix stream.</item>
+    ///   <item>A relational store reads the key range of each table the prefix can match. A Guid or integer key matches
+    ///   a prefix only when the prefix covers its whole collection, and otherwise the read throws
+    ///   <see cref="NotSupportedException"/>; across collections, such a table is left out only when none of its ids
+    ///   can start with the prefix.</item>
+    ///   <item>Across collections, a relational store reads them one after another, each in id order.</item>
+    /// </list>
+    /// </remarks>
+    IAsyncEnumerable<SparkStreamResult<T>> StreamStartingWithAsync<T>(string idPrefix, CancellationToken cancellationToken = default) where T : class;
 
     /// <summary>
     /// Claims the unique <paramref name="key"/> (an email, a client id) for the document <paramref name="ownerId"/>
@@ -176,6 +211,41 @@ public interface ISparkSession : IDisposable
     /// A document that no longer exists is skipped. A copy this session tracks is not updated.
     /// </summary>
     void PatchAppend<T, TItem>(string id, System.Linq.Expressions.Expression<Func<T, IEnumerable<TItem>>> list, TItem item) where T : class;
+
+    /// <summary>
+    /// Sets <paramref name="member"/> of the stored document <paramref name="id"/> to <paramref name="value"/> (#756 A2).
+    /// <see cref="SaveChangesAsync"/> applies it to the stored document, atomically with the save's other writes, and a
+    /// unit of work that read the document earlier neither overwrites it nor conflicts with it. A set to the value
+    /// already stored writes nothing, so the document keeps its version: it is also the set-if-different. A document that
+    /// does not exist is skipped.
+    /// </summary>
+    /// <remarks>
+    /// Read the document again after the save rather than trust a copy this session tracks: whether that copy shows the
+    /// write differs per store. A document this session also changes is refused at the save.
+    /// </remarks>
+    void PatchSet<T, TValue>(string id, System.Linq.Expressions.Expression<Func<T, TValue>> member, TValue value) where T : class;
+
+    /// <summary>
+    /// Adds <paramref name="delta"/> to the number at <paramref name="member"/> of the stored document <paramref name="id"/>
+    /// (#756 A2), as <see cref="PatchSet{T, TValue}"/> sets one: at the save, atomically, without a conflict, and
+    /// skipped for a missing document. Increments from units of work that run at the same time all count.
+    /// </summary>
+    void PatchIncrement<T, TValue>(string id, System.Linq.Expressions.Expression<Func<T, TValue>> member, TValue delta)
+        where T : class where TValue : struct, System.Numerics.INumber<TValue>;
+
+    /// <summary>
+    /// Runs <paramref name="change"/> on the stored document <paramref name="id"/> at <see cref="SaveChangesAsync"/>,
+    /// atomically with the save's other writes (#756 A2): the merge a field write cannot say, such as an upsert by key or
+    /// a push that skips duplicates. It answers whether it changed the document. False writes nothing, and it must then
+    /// leave the document as it found it. A missing document is skipped without running it.
+    /// </summary>
+    /// <remarks>
+    /// Units of work that change one document at the same time all land. A relational store locks the row. On RavenDB
+    /// the save writes the document under the version it read, and when another write got there first, it reads the
+    /// document again and runs the change again. So the change may run more than once, and it must depend on the
+    /// document and its own arguments only. A document this session also changes is refused at the save.
+    /// </remarks>
+    void Patch<T>(string id, Func<T, bool> change) where T : class;
 
     /// <summary>
     /// Sets members of every <typeparamref name="T"/> matching <paramref name="predicate"/> in the store, now and
@@ -233,6 +303,17 @@ public interface ISparkSession : IDisposable
 
     /// <summary>Raised during <see cref="SaveChangesAsync"/> for every tracked entity about to be deleted.</summary>
     event Action<object>? BeforeDelete;
+
+    /// <summary>
+    /// Runs <paramref name="action"/> once, after the next <see cref="SaveChangesAsync"/> that commits: work outside the
+    /// store that must follow the commit and never precede it, such as Files moving an object into place (#756 M7).
+    /// </summary>
+    /// <remarks>
+    /// A save that fails keeps the action for the next one, as it keeps the session's changes; <see cref="Clear"/>
+    /// forgets it. The actions run in the order they were added, after the commit. One that throws fails
+    /// <see cref="SaveChangesAsync"/> although the documents are written, and the actions after it do not run.
+    /// </remarks>
+    void AfterSaveChanges(Func<CancellationToken, Task> action);
 
     /// <summary>Requests this session has sent so far; 0 for a provider without a request budget.</summary>
     int NumberOfRequests { get; }

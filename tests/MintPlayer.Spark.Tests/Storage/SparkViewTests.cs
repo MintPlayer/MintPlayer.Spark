@@ -157,6 +157,29 @@ public class SparkViewTests
         rows[1].Dutch.Should().BeNull("a missing dictionary key reads as null, as RavenDB reads a missing path");
     }
 
+    /// <summary>
+    /// #756 M8i: a view with a row per entity also answers a query for its entities, from the collection; a view of
+    /// another collection still refuses.
+    /// </summary>
+    [Fact]
+    public async Task InMemory_a_row_per_entity_view_answers_a_query_for_its_entities()
+    {
+        var store = new InMemorySparkStore(new InMemoryDatabase());
+        using (var seed = store.OpenSession())
+        {
+            await seed.StoreAsync(new ViewEmployee { FirstName = "Ada", LastName = "Lovelace" }, "viewemployees/1");
+            await seed.StoreAsync(new ViewEmployee { FirstName = "Alan", LastName = "Turing" }, "viewemployees/2");
+            await seed.SaveChangesAsync();
+        }
+
+        using var session = store.OpenSession();
+        var people = await session.ToListAsync(session.Query<ViewEmployee, EmployeeNames>().Where(e => e.LastName == "Lovelace"));
+        var another = () => session.Query<ViewCompany, EmployeeNames>();
+
+        people.Should().ContainSingle().Which.FirstName.Should().Be("Ada");
+        another.Should().Throw<InvalidOperationException>().WithMessage("*yields VEmployee*");
+    }
+
     [Fact]
     public void InMemory_still_refuses_a_native_index()
     {

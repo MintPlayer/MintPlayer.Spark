@@ -71,11 +71,6 @@ public class SettingsAccessTests(SeoTesterHostFixture host)
         },
     }, id);
 
-    /// <summary>The etag a client holding the stored version sends: its change vector.</summary>
-    private async Task<string> ChangeVectorAsync(string id)
-    {
-        using var session = host.Database.OpenAsyncSession();
-        var document = await session.LoadAsync<object>(id) ?? throw new InvalidOperationException($"'{id}' was not seeded.");
-        return session.Advanced.GetChangeVectorFor(document);
-    }
+    /// <summary>The etag a client holding the stored version sends: the store's version of the setting.</summary>
+    private Task<string> ChangeVectorAsync(string id) => SeoApi.EtagAsync(host, typeof(Setting), id);
 }

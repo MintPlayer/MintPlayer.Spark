@@ -2,15 +2,15 @@ using CodeCoverage.Forge;
 using CodeCoverage.Entities;
 using CodeCoverage.Services;
 using MintPlayer.SourceGenerators.Attributes;
+using MintPlayer.Spark.Abstractions.Storage;
 using MintPlayer.Spark.Messaging.Abstractions;
-using Raven.Client.Documents.Session;
 
 namespace CodeCoverage.Ingestion;
 
 /// <inheritdoc cref="ReconcileAccountMessage"/>
 public partial class ReconcileAccountRecipient : IRecipient<ReconcileAccountMessage>
 {
-    [Inject] private readonly IAsyncDocumentSession session;
+    [Inject] private readonly ISparkSession session;
     [Inject] private readonly IForgeIntegrationResolver forges;
     [Inject] private readonly Dependencies.IManifestScanScheduler manifestScans;
     [Inject] private readonly ILogger<ReconcileAccountRecipient> logger;

@@ -1,7 +1,7 @@
 using MintPlayer.Spark.Abstractions;
 using CodeCoverage.Entities;
 using MintPlayer.SourceGenerators.Attributes;
-using Raven.Client.Documents.Session;
+using MintPlayer.Spark.Abstractions.Storage;
 
 namespace CodeCoverage.Dependencies.Policy;
 
@@ -33,7 +33,7 @@ public interface IDependencyStateStore
 [Register(typeof(IDependencyStateStore), ServiceLifetime.Scoped)]
 public partial class DependencyStateStore : IDependencyStateStore
 {
-    [Inject] private readonly IAsyncDocumentSession session;
+    [Inject] private readonly ISparkSession session;
 
     public async Task<DependencyUpdateState> LoadAsync(string repositoryId, CancellationToken cancellationToken = default)
     {

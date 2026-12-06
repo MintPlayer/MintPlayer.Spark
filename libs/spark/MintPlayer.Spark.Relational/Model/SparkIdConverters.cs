@@ -55,7 +55,11 @@ internal static class SparkIdConverters
     public static long IntegerKey(string? text, string prefix)
         => long.Parse(Key(text, prefix), NumberStyles.None, CultureInfo.InvariantCulture);
 
-    public static string GuidText(Guid key, string prefix) => prefix + key.ToString("N");
+    /// <summary>
+    /// A Guid key in its canonical <c>D</c> form (dashes), the form <c>ISparkIds</c> makes and parses to and RavenDB and
+    /// InMemory generate (typed ids D23; #756 M7). The column holds the Guid, so a row written before reads back in it too.
+    /// </summary>
+    public static string GuidText(Guid key, string prefix) => prefix + key.ToString("D");
 
     public static string IntegerText(long key, string prefix) => prefix + key.ToString(CultureInfo.InvariantCulture);
 

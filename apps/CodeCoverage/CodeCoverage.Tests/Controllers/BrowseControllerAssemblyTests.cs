@@ -31,7 +31,7 @@ public class BrowseControllerAssemblyTests : CoverageRavenTest
     private static BrowseController CreateController(IAsyncDocumentSession session)
     {
         var services = new ServiceCollection();
-        services.AddSingleton(session);
+        services.AddCoverageSession(session);
         services.AddSingleton<IGitHubAccessService>(new ScriptedAccessService(new([], GitHubTokenState.Ok)));
         var scriptedForge = ScriptedForge.From(new([], GitHubTokenState.Ok));
         services.AddSingleton<IForgeIntegration>(scriptedForge);

@@ -20,7 +20,7 @@ public class RouteTableSnapshotTests : RavenSparkTestDriver
     public Task Route_table_matches_the_committed_snapshot()
         => SparkAppRouteHost<global::Fleet.FleetContext>.AssertSnapshotAsync(
             "Fleet/Fleet",
-            Store,
+            Store.AsSparkTestDatabase(),
             new Dictionary<string, string?>
             {
                 ["Spark:JwtBearer:Authority"] = "http://localhost",

@@ -4,8 +4,8 @@ using CodeCoverage.Forge;
 using CodeCoverage.Versioning.Changelog;
 using Microsoft.Extensions.Logging;
 using MintPlayer.SourceGenerators.Attributes;
+using MintPlayer.Spark.Abstractions.Storage;
 using MintPlayer.Spark.Messaging.Abstractions;
-using Raven.Client.Documents.Session;
 
 namespace CodeCoverage.PackageVersioning;
 
@@ -29,7 +29,7 @@ public sealed record CorrectPrTitleMessage
 /// </summary>
 public partial class PrTitleEventsRecipient : IRecipient<ForgeWebhookMessage<PullRequestDescribed>>, IRecipient<ForgeWebhookMessage<PullRequestTypeChosen>>
 {
-    [Inject] private readonly IAsyncDocumentSession session;
+    [Inject] private readonly ISparkSession session;
     [Inject] private readonly IMessageBus messageBus;
 
     public Task HandleAsync(ForgeWebhookMessage<PullRequestDescribed> message, CancellationToken cancellationToken = default)
@@ -57,7 +57,7 @@ public partial class PrTitleRecipient : IRecipient<CorrectPrTitleMessage>
 {
     public const string CheckName = PrTitleCheck.Name;
 
-    [Inject] private readonly IAsyncDocumentSession session;
+    [Inject] private readonly ISparkSession session;
     [Inject] private readonly IEnumerable<IForgeVersioning> forges;
     [Inject] private readonly IEnumerable<IForgeLabels> labellers;
     [Inject] private readonly ILogger<PrTitleRecipient> logger;

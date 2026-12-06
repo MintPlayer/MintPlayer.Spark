@@ -1,3 +1,4 @@
+using MintPlayer.Spark;
 using CodeCoverage.Entities;
 using CodeCoverage.Feedback;
 using CodeCoverage.Forge;
@@ -51,7 +52,7 @@ public class BackportTargetsRecipientTests : CoverageRavenTest
             await seed.SaveChangesAsync();
         }
         using var session = store.OpenAsyncSession();
-        await new BackportTargetsRecipient(session, new SingleForgeResolver(integration), [forge], [git], [labels], writer, NullLogger<BackportTargetsRecipient>.Instance)
+        await new BackportTargetsRecipient(session.AsSparkSession(), new SingleForgeResolver(integration), [forge], [git], [labels], writer, NullLogger<BackportTargetsRecipient>.Instance)
             .HandleAsync(new BackportTargetsMessage { RepositoryId = RepositoryId, Number = 7, HeadSha = Head, Title = title, Opened = opened });
     }
 
@@ -196,7 +197,7 @@ public class BackportTargetsRecipientTests : CoverageRavenTest
         {
             (await session.LoadAsync<Repository>(RepositoryId)).Connection = RepositoryConnection.Disconnected;
             await session.SaveChangesAsync();
-            await new BackportTargetsRecipient(session, new SingleForgeResolver(integration), [forge], [git], [labels], writer, NullLogger<BackportTargetsRecipient>.Instance)
+            await new BackportTargetsRecipient(session.AsSparkSession(), new SingleForgeResolver(integration), [forge], [git], [labels], writer, NullLogger<BackportTargetsRecipient>.Instance)
                 .HandleAsync(new BackportTargetsMessage { RepositoryId = RepositoryId, Number = 7, HeadSha = Head, Opened = true });
         }
 
@@ -225,7 +226,7 @@ public class BackportTargetsRecipientTests : CoverageRavenTest
             "fix: guard", IsFirstOpen: true, AuthorIsBot: kind == "bot");
 
         using var session = store.OpenAsyncSession();
-        await new BackportTargetsEventsRecipient(session, bus).HandleAsync(new ForgeWebhookMessage<PullRequestUpdated>(EForgeProvider.GitHub, evt));
+        await new BackportTargetsEventsRecipient(session.AsSparkSession(), bus).HandleAsync(new ForgeWebhookMessage<PullRequestUpdated>(EForgeProvider.GitHub, evt));
 
         if (forwarded)
             bus.Of<BackportTargetsMessage>().Should().ContainSingle().Which.Should().BeEquivalentTo(new BackportTargetsMessage

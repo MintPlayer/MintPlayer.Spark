@@ -165,7 +165,7 @@ public abstract class RelationalChangeFeedTests : IAsyncLifetime
         // A takes its stamp first and stays open; B writes after it and commits.
         await using var a = Store.NewContext();
         await using var transaction = await a.Database.BeginTransactionAsync();
-        var late = new FeedNote { Id = Id<FeedNote>.FromTrusted("feednotes/" + Guid.NewGuid().ToString("N")), Title = "Late" };
+        var late = new FeedNote { Id = Id<FeedNote>.FromTrusted("feednotes/" + Guid.NewGuid().ToString("D")), Title = "Late" };
         a.Add(late);
         a.Entry(late).Property(SparkDbContext.VersionProperty).CurrentValue = 1L;
         await a.SaveChangesAsync();

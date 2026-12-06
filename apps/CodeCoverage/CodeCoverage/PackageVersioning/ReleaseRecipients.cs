@@ -9,6 +9,7 @@ using CodeCoverage.Versioning.Releases;
 using CodeCoverage.Versioning.Versions;
 using Microsoft.Extensions.Logging;
 using MintPlayer.SourceGenerators.Attributes;
+using MintPlayer.Spark.Abstractions.Storage;
 using MintPlayer.Spark.Messaging;
 using MintPlayer.Spark.Messaging.Abstractions;
 
@@ -57,7 +58,7 @@ public partial class ReleaseEventsRecipient : IRecipient<ForgeWebhookMessage<Rel
 /// </remarks>
 public partial class ReleaseRecipient : IRecipient<ReleaseMessage>
 {
-    [Inject] private readonly Raven.Client.Documents.Session.IAsyncDocumentSession session;
+    [Inject] private readonly ISparkSession session;
     [Inject] private readonly IForgeIntegrationResolver integrations;
     [Inject] private readonly IEnumerable<IForgeVersioning> forges;
     [Inject] private readonly IEnumerable<IForgeMergeQueue> queues;
@@ -166,7 +167,7 @@ public partial class ReleaseRecipient : IRecipient<ReleaseMessage>
             }
             versions.Add(tag);
         }
-        var pending = (await session.Advanced.LoadStartingWithAsync<ReleaseVersion>(ReleaseVersion.Prefix(repository.Id.Value), pageSize: 256, token: cancellationToken))
+        var pending = (await session.LoadStartingWithAsync<ReleaseVersion>(ReleaseVersion.Prefix(repository.Id.Value), pageSize: 256, cancellationToken: cancellationToken))
             .Where(r => r.PlacedCommit is null).ToList();
         var recorded = new Dictionary<string, ReleaseVersion>(StringComparer.Ordinal);
         foreach (var record in pending.OrderBy(r => r.RecordedUtc))

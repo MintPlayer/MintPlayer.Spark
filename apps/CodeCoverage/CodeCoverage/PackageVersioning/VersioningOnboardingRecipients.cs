@@ -3,6 +3,7 @@ using CodeCoverage.Feedback;
 using CodeCoverage.Forge;
 using CodeCoverage.MergeQueue;
 using MintPlayer.SourceGenerators.Attributes;
+using MintPlayer.Spark.Abstractions.Storage;
 using MintPlayer.Spark.Messaging.Abstractions;
 
 namespace CodeCoverage.PackageVersioning;
@@ -34,7 +35,7 @@ public partial class VersioningSeedsEventsRecipient : IRecipient<ForgeWebhookMes
 /// </summary>
 public partial class VersioningSeedsRecipient : IRecipient<VersioningSeedsMessage>
 {
-    [Inject] private readonly Raven.Client.Documents.Session.IAsyncDocumentSession session;
+    [Inject] private readonly ISparkSession session;
     [Inject] private readonly Onboarding.IOnboardingService onboarding;
     [Inject] private readonly VersioningRunLocks locks;
     [Inject] private readonly ILogger<VersioningSeedsRecipient> logger;

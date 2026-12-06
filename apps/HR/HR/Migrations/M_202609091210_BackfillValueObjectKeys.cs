@@ -1,5 +1,6 @@
 using MintPlayer.SourceGenerators.Attributes;
 using MintPlayer.Spark.Abstractions;
+using MintPlayer.Spark.Abstractions.Storage;
 using MintPlayer.Spark.Migrations;
 using Raven.Client;
 using Raven.Client.Documents;
@@ -45,10 +46,16 @@ public partial class M_202609091210_BackfillValueObjectKeys : ISparkMigration
     public static long Version => 202609091210;
     public static string? Description => "Give stored CarreerJob, ClientSecret and ClientClaim rows a key";
 
-    [Inject] private readonly IDocumentStore store;
+    // RavenDB-only work behind the seam (#756, guide-relational-stores.md "Porting a RavenDB app"): a JavaScript patch
+    // over stored JSON. On another store the rows are columns and have their keys from the start, so it does nothing.
+    [Inject] private readonly IDocumentStore? raven;
+    [Inject] private readonly ISparkStore store;
 
     public async Task UpAsync(CancellationToken cancellationToken)
     {
+        if (raven is null || store.ProviderName != SparkStoreProviders.RavenDb)
+            return;
+
         // ⚠️ No guid helper exists in RavenDB's patch engine (measured), so the key is derived from
         // the document id plus the array index: unique, and reproducible on a replay. `if (rows)`
         // guards an array absent from older JSON; `if (!rows[i].Id)` keeps the patch idempotent and
@@ -78,7 +85,7 @@ public partial class M_202609091210_BackfillValueObjectKeys : ISparkMigration
             Query = shape.Replace("%BODY%", body),
             QueryParameters = new Parameters { ["suffix"] = arrayProperty },
         };
-        var operation = await store.Operations.SendAsync(
+        var operation = await raven!.Operations.SendAsync(
             new PatchByQueryOperation(query, new QueryOperationOptions { StaleTimeout = TimeSpan.FromMinutes(5) }),
             token: cancellationToken);
 

@@ -77,7 +77,7 @@ public class CommitGraphVisibilityTests : CoverageRavenTest
         var services = new ServiceCollection();
         services.AddLogging(logging => logging.SetMinimumLevel(LogLevel.None));
         services.AddMemoryCache();
-        services.AddSingleton(session);
+        services.AddCoverageSession(session);
         services.AddSingleton<IGitHubInstallationService>(new StubGitHub { Throws = new InvalidOperationException("no GitHub in tests") });
         services.AddSingleton<IGitHubIndexQueries, GitHubIndexQueries>();
         services.AddScoped<IRepositoryResolver, RepositoryResolver>();

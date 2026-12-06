@@ -398,7 +398,8 @@ non-abstract class with a public writable `Id`, minus `[ValueObject]` types, plu
 derived type with a stored base becomes TPH in the base's table. Table names come from `SparkCollectionNames.Of(type)`
 (Abstractions), the rule InMemory already had (the base name pluralized), so `relcompanies/…` ids are the same on
 InMemory and SQL. A type a query or load names that is not in the list fails with a message that names
-`AddSparkStoredType`.
+`AddSparkStoredType`. Since #756 M8j an app lists its own such documents as context roots marked `[IgnoreProperty]`,
+which `UseContext` adds to the list; `AddSparkStoredType` stays for libraries, which have no context.
 - **Deviation from D26:** a `[Reference]` **string** that points at an `Id<T>`-keyed table gets the target's key
   converter, so the column holds the key, but no FK constraint: EF requires the same CLR type on both ends of a
   relationship. The FK appears once the property is converted to `Id<T>`. *(M4a; HR's `Person.Company` is one.)*
@@ -2522,3 +2523,5 @@ decided O14–O17, and O8 and O9 last. The plan §3 has the log.
 - Composite keys and id obfuscation (D23 rule 10).
 - Replication (§5).
 - The libraries with no tracked source (§2.5).
+- Porting the existing apps to the neutral surface (O3 chose `apps/SqlDemo` as the proof instead). That is #756:
+  [`apps_store_agnostic_PRD.md`](apps_store_agnostic_PRD.md).

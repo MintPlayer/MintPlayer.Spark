@@ -1,3 +1,4 @@
+using MintPlayer.Spark;
 using CodeCoverage.Entities;
 using CodeCoverage.Forge;
 using CodeCoverage.Services;
@@ -105,7 +106,7 @@ public class GitHubStateReconcilerBoardTests : CoverageRavenTest
         WaitForIndexing(store);
         using var session = store.OpenAsyncSession();
         var account = await session.LoadAsync<Account>(AccountId);
-        await new GitHubStateReconciler(session, new GitHubIndexQueries(), repositories, projects, NullLogger<GitHubStateReconciler>.Instance)
+        await new GitHubStateReconciler(session.AsSparkSession(), new GitHubIndexQueries(), repositories, projects, NullLogger<GitHubStateReconciler>.Instance)
             .ReconcileAsync(account);
         await session.SaveChangesAsync();
     }

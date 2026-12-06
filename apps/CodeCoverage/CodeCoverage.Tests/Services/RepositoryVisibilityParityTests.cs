@@ -2,8 +2,8 @@ using CodeCoverage.Forge;
 using CodeCoverage.Entities;
 using CodeCoverage.Indexes;
 using CodeCoverage.Services;
+using MintPlayer.Spark;
 using Raven.Client.Documents;
-using Raven.Client.Documents.Linq;
 using CodeCoverage.Tests;
 using Raven.TestDriver;
 using Xunit;
@@ -71,12 +71,11 @@ public class RepositoryVisibilityParityTests : CoverageRavenTest
         allowedOwners = [.. allowedOwners.Select(ForgeOwner.KeyFromUnqualifiedLogin)];
 
         using var store = await SeedCorpus();
-        using var session = store.OpenAsyncSession();
+        using var session = store.AsSparkStore().OpenSession();
 
-        // The /spark surface: a row filter pushed down to RavenDB.
-        var throughRowFilter = await session.Query<Repository, Repositories_Overview>()
-            .Where(RepositoryVisibility.Filter(allowedOwners))
-            .ToListAsync();
+        // The /spark surface: a row filter pushed down to RavenDB, through the Spark session as the app queries (#756).
+        var throughRowFilter = await session.ToListAsync(session.Query<Repository, Repositories_Overview_View>()
+            .Where(RepositoryVisibility.Filter(allowedOwners)));
 
         // The /api/browse surface: the same rule evaluated on a loaded document.
         var throughImperativeCheck = Corpus.Where(r => RepositoryVisibility.IsVisible(r, allowedOwners));
@@ -94,14 +93,13 @@ public class RepositoryVisibilityParityTests : CoverageRavenTest
     public async Task Both_surfaces_match_an_owner_login_case_insensitively()
     {
         using var store = await SeedCorpus();
-        using var session = store.OpenAsyncSession();
+        using var session = store.AsSparkStore().OpenSession();
         // Qualified, like every other owner set the filter sees — the casing is what this test is
         // about, and it must survive the qualification.
         string[] allowed = [ForgeOwner.KeyFromUnqualifiedLogin("ACME")];
 
-        var throughRowFilter = await session.Query<Repository, Repositories_Overview>()
-            .Where(RepositoryVisibility.Filter(allowed))
-            .ToListAsync();
+        var throughRowFilter = await session.ToListAsync(session.Query<Repository, Repositories_Overview_View>()
+            .Where(RepositoryVisibility.Filter(allowed)));
 
         throughRowFilter.Select(r => r.FullName).Should().Contain("acme/secret");
         RepositoryVisibility.IsVisible(Corpus[1], allowed).Should().BeTrue();

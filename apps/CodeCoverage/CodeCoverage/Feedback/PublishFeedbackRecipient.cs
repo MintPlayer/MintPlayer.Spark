@@ -4,9 +4,9 @@ using CodeCoverage.Forge;
 using CodeCoverage.Ingestion;
 using CodeCoverage.Services;
 using MintPlayer.SourceGenerators.Attributes;
+using MintPlayer.Spark.Abstractions.Storage;
 using MintPlayer.Spark.Messaging.Abstractions;
 using MintPlayer.Spark.Webhooks.GitHub.Services;
-using Raven.Client.Documents.Session;
 
 namespace CodeCoverage.Feedback;
 
@@ -21,7 +21,10 @@ namespace CodeCoverage.Feedback;
 /// </summary>
 public partial class PublishFeedbackRecipient : IRecipient<PublishFeedbackMessage>
 {
-    [Inject] private readonly IAsyncDocumentSession session;
+    [Inject] private readonly ISparkSession session;
+    [Inject] private readonly CodeCoverage.Ingestion.IRunDataFiles runData;
+
+    private MintPlayer.Spark.Files.Storage.IFileStore files => runData.Store;
     [Inject] private readonly IBaseResolver baseResolver;
     [Inject] private readonly IForgeIntegrationResolver forges;
 
@@ -60,7 +63,7 @@ public partial class PublishFeedbackRecipient : IRecipient<PublishFeedbackMessag
             return;
         }
 
-        var comparison = await BuildComparer.CompareAsync(session, baseResolver, repository, build, commit, cancellationToken);
+        var comparison = await BuildComparer.CompareAsync(session, files, baseResolver, repository, build, commit, cancellationToken);
 
         // Policy from the base ref, so a PR can't rewrite the gate judging it.
         var ymlRef = comparison.Base.ResolvedSha ?? repository.DefaultBranch;

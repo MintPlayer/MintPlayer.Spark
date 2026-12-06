@@ -1,3 +1,4 @@
+using MintPlayer.Spark;
 using CodeCoverage.CustomActions;
 using CodeCoverage.Dependencies.Onboarding;
 using CodeCoverage.Entities;
@@ -66,7 +67,7 @@ public class EnableDependencyUpdatesActionTests : CoverageRavenTest
         manager.Retry.Result.Returns(new RetryResult { Option = answer });
 
         using var session = h.Store.OpenAsyncSession();
-        var action = new EnableDependencyUpdatesAction(onboarding, database, session, manager, NullLogger<EnableDependencyUpdatesAction>.Instance);
+        var action = new EnableDependencyUpdatesAction(onboarding, database, session.AsSparkSession(), manager, NullLogger<EnableDependencyUpdatesAction>.Instance);
         var args = new CustomActionArgs
         {
             SelectedItems = [new QueryResultItem { Id = RepositoryId, Values = [] }, new QueryResultItem { Id = Foreign, Values = [] }],
@@ -105,7 +106,7 @@ public class EnableDependencyUpdatesActionTests : CoverageRavenTest
         manager.Retry.Result.Returns(new RetryResult { Option = RetryResult.CancelOption });
 
         using var session = h.Store.OpenAsyncSession();
-        await new EnableDependencyUpdatesAction(new ScriptedOnboarding(), database, session, manager, NullLogger<EnableDependencyUpdatesAction>.Instance)
+        await new EnableDependencyUpdatesAction(new ScriptedOnboarding(), database, session.AsSparkSession(), manager, NullLogger<EnableDependencyUpdatesAction>.Instance)
             .ExecuteAsync(new CustomActionArgs { SelectedItems = [new QueryResultItem { Id = RepositoryId, Values = [] }] });
 
         await database.DidNotReceiveWithAnyArgs().SavePersistentObjectAsync(default!);

@@ -3,12 +3,10 @@ using CodeCoverage.Services;
 using MintPlayer.SourceGenerators.Attributes;
 using MintPlayer.Spark.Abstractions;
 using MintPlayer.Spark.Abstractions.Authorization;
+using MintPlayer.Spark.Abstractions.Storage;
 using MintPlayer.Spark.Actions;
 using MintPlayer.Spark.Queries;
 using MintPlayer.Spark.Services;
-using Raven.Client.Documents;
-using Raven.Client.Documents.Linq;
-using Raven.Client.Documents.Session;
 
 namespace CodeCoverage.Actions;
 
@@ -29,7 +27,7 @@ namespace CodeCoverage.Actions;
 /// </summary>
 public partial class ForgeCheckActions : DefaultPersistentObjectActions<ForgeCheck>, ISparkOwnsRowSecurity
 {
-    [Inject] private readonly IAsyncDocumentSession session;
+    [Inject] private readonly ISparkSession session;
     [Inject] private readonly ISparkVisibility visibility;
     [Inject] private readonly IEntityMapper entityMapper;
 
@@ -149,10 +147,11 @@ public partial class ForgeCheckActions : DefaultPersistentObjectActions<ForgeChe
             return [];
 
         var accountId = account.Id;
-        var repositories = await session.Query<Repository, Indexes.Repositories_Overview>()
+        // The known checks are not in the view (they are [IgnoreForIndex]), so the rows' documents are loaded.
+        var rows = await session.ToListAsync(session.Query<Indexes.VRepository, Indexes.Repositories_Overview_View>()
             .Where(r => r.Account == accountId.Value)
-            .Take(MaxAccountRepositories)
-            .ToListAsync();
+            .Take(MaxAccountRepositories));
+        var repositories = await session.LoadDocumentsAsync<Repository>(rows.Select(r => r.Id));
 
         return DistinctRows(repositories.SelectMany(r => r.KnownChecks ?? []));
     }

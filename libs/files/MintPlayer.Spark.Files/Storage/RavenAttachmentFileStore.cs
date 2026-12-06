@@ -48,7 +48,7 @@ public sealed partial class RavenAttachmentFileStore(IDocumentStore store) : ISe
         {
             return null;
         }
-        return result is null ? null : new OwningStream(result.Stream, result);
+        return result is null ? null : new OwningStream(result.Stream, result, result.Details.Size);
     }
 
     public async Task DeleteAsync(string key, CancellationToken cancellationToken)
@@ -100,7 +100,10 @@ public sealed partial class RavenAttachmentFileStore(IDocumentStore store) : ISe
                 {
                     if (item is BlittableJsonReaderObject attachment && attachment.TryGet("Name", out string name)
                         && name.StartsWith(namePrefix, StringComparison.Ordinal))
-                        found.Add(new SparkStoredObject(documentId + "/" + name, new DateTimeOffset(DateTime.SpecifyKind(lastModified, DateTimeKind.Utc))));
+                    {
+                        attachment.TryGet("Size", out long size);
+                        found.Add(new SparkStoredObject(documentId + "/" + name, new DateTimeOffset(DateTime.SpecifyKind(lastModified, DateTimeKind.Utc)), size));
+                    }
                 }
             }
         }
@@ -185,8 +188,34 @@ public sealed partial class RavenAttachmentFileStore(IDocumentStore store) : ISe
         return Task.CompletedTask;
     }
 
-    private static Raven.Client.Documents.Session.IAsyncDocumentSession Native(SparkFileTransfer transfer)
-        => transfer.Session.Native as Raven.Client.Documents.Session.IAsyncDocumentSession
+    /// <summary>
+    /// An attachment put deferred into the save's session (#756 A4): RavenDB sends it in the same batch as the entity's put,
+    /// so it exists exactly when the entity commits, on a document the session may be creating.
+    /// </summary>
+    public Task StoreInSaveAsync(Abstractions.Storage.ISparkSession session, string entityId, string fileId, Stream content, string? contentType, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(content);
+        // The batch reads the stream at the commit, and may read it again on failover, so it must be seekable.
+        if (!content.CanSeek)
+            throw new ArgumentException("An object written within a RavenDB save must be seekable, and stay open until the commit.", nameof(content));
+        var (documentId, name) = Split(EntityKey(entityId, fileId));
+        Native(session).Advanced.Attachments.Store(documentId, name, content, contentType);
+        return Task.CompletedTask;
+    }
+
+    /// <summary>An attachment copy deferred into the save's session. RavenDB shares the stored bytes: a copy writes none.</summary>
+    public Task CopyInSaveAsync(Abstractions.Storage.ISparkSession session, string sourceEntityId, string sourceFileId, string entityId, string fileId, CancellationToken cancellationToken)
+    {
+        var (sourceDocument, sourceName) = Split(EntityKey(sourceEntityId, sourceFileId));
+        var (documentId, name) = Split(EntityKey(entityId, fileId));
+        Native(session).Advanced.Attachments.Copy(sourceDocument, sourceName, documentId, name);
+        return Task.CompletedTask;
+    }
+
+    private static Raven.Client.Documents.Session.IAsyncDocumentSession Native(SparkFileTransfer transfer) => Native(transfer.Session);
+
+    private static Raven.Client.Documents.Session.IAsyncDocumentSession Native(Abstractions.Storage.ISparkSession session)
+        => session.Native as Raven.Client.Documents.Session.IAsyncDocumentSession
             ?? throw new InvalidOperationException("The RavenDB file store needs a RavenDB session.");
 
     /// <summary>The document id and attachment name of <paramref name="key"/>; a key this store did not make is refused.</summary>
@@ -198,13 +227,16 @@ public sealed partial class RavenAttachmentFileStore(IDocumentStore store) : ISe
         return (key[..slash], key[(slash + 1)..]);
     }
 
-    /// <summary>The attachment stream, disposing the result that owns its connection.</summary>
-    private sealed class OwningStream(Stream inner, IDisposable owner) : Stream
+    /// <summary>
+    /// The attachment stream, disposing the result that owns its connection. It is not seekable, but knows its
+    /// <see cref="Length"/>: the attachment's size, which a response sends as its Content-Length (#756 M7).
+    /// </summary>
+    private sealed class OwningStream(Stream inner, IDisposable owner, long length) : Stream
     {
         public override bool CanRead => true;
         public override bool CanSeek => false;
         public override bool CanWrite => false;
-        public override long Length => throw new NotSupportedException();
+        public override long Length => length;
         public override long Position { get => throw new NotSupportedException(); set => throw new NotSupportedException(); }
         public override void Flush() { }
         public override int Read(byte[] buffer, int offset, int count) => inner.Read(buffer, offset, count);

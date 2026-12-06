@@ -5,16 +5,16 @@ using MintPlayer.Spark;
 using MintPlayer.Spark.Abstractions;
 using MintPlayer.Spark.Abstractions.Authorization;
 using MintPlayer.Spark.Abstractions.Interceptors;
+using MintPlayer.Spark.Abstractions.Storage;
 using MintPlayer.Spark.Actions;
 using MintPlayer.Spark.Messaging;
 using MintPlayer.Spark.Queries;
-using Raven.Client.Documents.Session;
 
 namespace MintPlayer.Actions;
 
 public partial class SongActions : DefaultPersistentObjectActions<Song>, IBeforeSave<Song>, ISparkOwnsRowSecurity
 {
-    [Inject] private readonly IAsyncDocumentSession session;
+    [Inject] private readonly ISparkSession session;
     [Inject] private readonly IMessageOutbox outbox;
 
     public string RowSecurityRationale => CatalogRowSecurity.Rationale;
@@ -49,7 +49,7 @@ public partial class SongActions : DefaultPersistentObjectActions<Song>, IBefore
         if (thumbnailIds.Length == 0) return result;
         var thumbnails = await session.LoadAsync<MediaThumbnail>(thumbnailIds);
         var typeIds = song.Media.Select(m => m.TypeId).OfType<string>().Distinct(StringComparer.Ordinal).ToArray();
-        var types = typeIds.Length == 0 ? new Dictionary<string, MediumType>() : await session.LoadAsync<MediumType>(typeIds);
+        var types = typeIds.Length == 0 ? new Dictionary<string, MediumType?>() : await session.LoadAsync<MediumType>(typeIds);
 
         if (SongHero.Pick(song.Media, types, thumbnails) is { } hero)
         {

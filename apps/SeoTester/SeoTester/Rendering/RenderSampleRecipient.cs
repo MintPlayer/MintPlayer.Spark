@@ -3,7 +3,6 @@ using MintPlayer.Spark.Messaging;
 using MintPlayer.Spark.Messaging.Abstractions;
 using MintPlayer.Spark.Settings;
 using Microsoft.Playwright;
-using Raven.Client.Documents.Session;
 using SeoTester.Checks;
 using SeoTester.Crawler;
 using SeoTester.Entities;
@@ -12,6 +11,7 @@ using SeoTester.LookupReferences;
 using SeoTester.Messaging;
 using SeoTester.Scoring;
 using SeoTester.Settings;
+using MintPlayer.Spark.Abstractions.Storage;
 
 namespace SeoTester.Rendering;
 
@@ -25,7 +25,7 @@ namespace SeoTester.Rendering;
 /// </summary>
 public partial class RenderSampleRecipient : IRecipient<RenderSampleMessage>
 {
-    [Inject] private readonly IAsyncDocumentSession session;
+    [Inject] private readonly ISparkSession session;
     [Inject] private readonly IMessageContext context;
     [Inject] private readonly RunPipeline pipeline;
     [Inject] private readonly ChromiumBrowser chromium;
@@ -54,7 +54,7 @@ public partial class RenderSampleRecipient : IRecipient<RenderSampleMessage>
         var site = new List<StoredFinding>();
         var frontier = await session.LoadAsync<CrawlFrontier>(CrawlFrontier.IdFor(run.Id.Value), cancellationToken);
         if (frontier is not null)
-            session.Advanced.Evict(frontier);
+            session.Evict(frontier);
         var sample = await RenderSample.PickAsync(session, run, frontier, run.RenderedSample, cancellationToken);
         var pwa = run.SiteId is not null && (await session.LoadAsync<Site>(run.SiteId, cancellationToken))?.PwaProfile == true;
 

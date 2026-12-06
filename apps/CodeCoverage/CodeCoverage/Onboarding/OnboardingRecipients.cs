@@ -2,8 +2,8 @@ using CodeCoverage.Entities;
 using CodeCoverage.Feedback;
 using CodeCoverage.Forge;
 using MintPlayer.SourceGenerators.Attributes;
+using MintPlayer.Spark.Abstractions.Storage;
 using MintPlayer.Spark.Messaging.Abstractions;
-using Raven.Client.Documents.Session;
 
 namespace CodeCoverage.Onboarding;
 
@@ -20,7 +20,7 @@ public sealed record OnboardingRebuildMessage
 /// </summary>
 public partial class OnboardingRebuildEventsRecipient : IRecipient<ForgeWebhookMessage<BranchCommitPushed>>
 {
-    [Inject] private readonly IAsyncDocumentSession session;
+    [Inject] private readonly ISparkSession session;
     [Inject] private readonly IMessageBus messageBus;
 
     public async Task HandleAsync(ForgeWebhookMessage<BranchCommitPushed> message, CancellationToken cancellationToken = default)
@@ -38,7 +38,7 @@ public partial class OnboardingRebuildEventsRecipient : IRecipient<ForgeWebhookM
 
 public partial class OnboardingRebuildRecipient : IRecipient<OnboardingRebuildMessage>
 {
-    [Inject] private readonly IAsyncDocumentSession session;
+    [Inject] private readonly ISparkSession session;
     [Inject] private readonly IOnboardingService onboarding;
     [Inject] private readonly ILogger<OnboardingRebuildRecipient> logger;
 

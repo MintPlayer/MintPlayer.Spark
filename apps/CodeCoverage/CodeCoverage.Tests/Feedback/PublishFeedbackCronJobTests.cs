@@ -1,3 +1,4 @@
+using MintPlayer.Spark;
 using CodeCoverage.Forge;
 using CodeCoverage.Entities;
 using CodeCoverage.Feedback;
@@ -50,7 +51,7 @@ public class PublishFeedbackCronJobTests : CoverageRavenTest
     }
 
     private static PublishFeedbackCronJob Create(IAsyncDocumentSession session, RecordingBus bus)
-        => new(session, bus, NullLogger<PublishFeedbackCronJob>.Instance);
+        => new(session.AsSparkSession(), bus, NullLogger<PublishFeedbackCronJob>.Instance);
 
     private static async Task SeedComment(IDocumentStore store, int pr, string state, DateTime? next)
     {

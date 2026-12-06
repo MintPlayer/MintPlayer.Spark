@@ -126,6 +126,11 @@
       "fr": "Aligner",
       "nl": "Uitlijnen"
     },
+    "cmdApplyCurrentProperties": {
+      "en": "Apply current properties",
+      "fr": "Appliquer les propriétés courantes",
+      "nl": "Huidige eigenschappen toepassen"
+    },
     "cmdArc": {
       "en": "Arc",
       "fr": "Arc",
@@ -211,6 +216,31 @@
       "fr": "Cercle : tangent, tangent, tangent",
       "nl": "Cirkel: rakend, rakend, rakend"
     },
+    "cmdClipboardCopy": {
+      "en": "Copy",
+      "fr": "Copier",
+      "nl": "Kopiëren"
+    },
+    "cmdClipboardCopyBase": {
+      "en": "Copy with base point",
+      "fr": "Copier avec point de base",
+      "nl": "Kopiëren met basispunt"
+    },
+    "cmdClipboardCut": {
+      "en": "Cut",
+      "fr": "Couper",
+      "nl": "Knippen"
+    },
+    "cmdClipboardPaste": {
+      "en": "Paste",
+      "fr": "Coller",
+      "nl": "Plakken"
+    },
+    "cmdCommandLine": {
+      "en": "Command line",
+      "fr": "Ligne de commande",
+      "nl": "Opdrachtregel"
+    },
     "cmdConnect": {
       "en": "Connect coincident vertices",
       "fr": "Relier les sommets coïncidents",
@@ -220,6 +250,11 @@
       "en": "Copy",
       "fr": "Copier",
       "nl": "Kopiëren"
+    },
+    "cmdCopyStyle": {
+      "en": "Copy style",
+      "fr": "Copier le style",
+      "nl": "Stijl kopiëren"
     },
     "cmdDetach": {
       "en": "Detach vertices",
@@ -240,6 +275,11 @@
       "en": "Draw order",
       "fr": "Ordre d'affichage",
       "nl": "Tekenvolgorde"
+    },
+    "cmdDuplicate": {
+      "en": "Duplicate",
+      "fr": "Dupliquer",
+      "nl": "Dupliceren"
     },
     "cmdEllipse": {
       "en": "Ellipse",
@@ -301,6 +341,11 @@
       "fr": "Joindre",
       "nl": "Samenvoegen"
     },
+    "cmdLasso": {
+      "en": "Lasso select",
+      "fr": "Sélection au lasso",
+      "nl": "Lassoselectie"
+    },
     "cmdLengthen": {
       "en": "Lengthen",
       "fr": "Allonger",
@@ -341,15 +386,45 @@
       "fr": "Décaler",
       "nl": "Verschuiven"
     },
+    "cmdOpenLibrary": {
+      "en": "My drawings",
+      "fr": "Mes dessins",
+      "nl": "Mijn tekeningen"
+    },
     "cmdOverkill": {
       "en": "Overkill",
       "fr": "Nettoyer les doublons",
       "nl": "Dubbele verwijderen"
     },
+    "cmdPalette": {
+      "en": "Command palette",
+      "fr": "Palette de commandes",
+      "nl": "Opdrachtenpalet"
+    },
+    "cmdPan": {
+      "en": "Pan",
+      "fr": "Déplacer la vue",
+      "nl": "Pannen"
+    },
     "cmdParallel": {
       "en": "Parallel through a point",
       "fr": "Parallèle par un point",
       "nl": "Evenwijdige door een punt"
+    },
+    "cmdPasteAtPoint": {
+      "en": "Paste at point",
+      "fr": "Coller au point",
+      "nl": "Plakken op punt"
+    },
+    "cmdPasteOriginal": {
+      "en": "Paste at original coordinates",
+      "fr": "Coller aux coordonnées d'origine",
+      "nl": "Plakken op de oorspronkelijke coördinaten"
+    },
+    "cmdPasteStyle": {
+      "en": "Paste style",
+      "fr": "Coller le style",
+      "nl": "Stijl plakken"
     },
     "cmdPerpendicular": {
       "en": "Perpendicular",
@@ -391,6 +466,11 @@
       "fr": "Rétablir",
       "nl": "Opnieuw"
     },
+    "cmdRepeat": {
+      "en": "Repeat last command",
+      "fr": "Répéter la dernière commande",
+      "nl": "Laatste opdracht herhalen"
+    },
     "cmdReverse": {
       "en": "Reverse",
       "fr": "Inverser",
@@ -401,10 +481,35 @@
       "fr": "Rotation",
       "nl": "Roteren"
     },
+    "cmdSaveNow": {
+      "en": "Save now",
+      "fr": "Enregistrer maintenant",
+      "nl": "Nu opslaan"
+    },
     "cmdScale": {
       "en": "Scale",
       "fr": "Échelle",
       "nl": "Schalen"
+    },
+    "cmdSelect": {
+      "en": "Select (rectangle)",
+      "fr": "Sélectionner (rectangle)",
+      "nl": "Selecteren (rechthoek)"
+    },
+    "cmdSelectAdd": {
+      "en": "Add to the selection",
+      "fr": "Ajouter à la sélection",
+      "nl": "Aan de selectie toevoegen"
+    },
+    "cmdSelectAll": {
+      "en": "Select all",
+      "fr": "Tout sélectionner",
+      "nl": "Alles selecteren"
+    },
+    "cmdSelectRemove": {
+      "en": "Remove from the selection",
+      "fr": "Retirer de la sélection",
+      "nl": "Uit de selectie halen"
     },
     "cmdSpline": {
       "en": "Spline",
@@ -416,10 +521,70 @@
       "fr": "Étirer",
       "nl": "Rekken"
     },
+    "cmdStyleDialog": {
+      "en": "Style…",
+      "fr": "Style…",
+      "nl": "Stijl…"
+    },
+    "cmdTakeCurrentProperties": {
+      "en": "Take current properties",
+      "fr": "Prendre les propriétés courantes",
+      "nl": "Huidige eigenschappen overnemen"
+    },
     "cmdTexttofront": {
       "en": "Text to front",
       "fr": "Texte au premier plan",
       "nl": "Tekst naar voren"
+    },
+    "cmdToggleDyn": {
+      "en": "Dynamic input on/off",
+      "fr": "Saisie dynamique",
+      "nl": "Dynamische invoer aan/uit"
+    },
+    "cmdToggleGrid": {
+      "en": "Grid on/off",
+      "fr": "Grille",
+      "nl": "Raster aan/uit"
+    },
+    "cmdToggleGroups": {
+      "en": "Groups select whole",
+      "fr": "Sélection de groupes entiers",
+      "nl": "Groepen helemaal selecteren"
+    },
+    "cmdToggleLink": {
+      "en": "Link on/off",
+      "fr": "Liaison",
+      "nl": "Koppeling aan/uit"
+    },
+    "cmdToggleOrtho": {
+      "en": "Ortho on/off",
+      "fr": "Ortho",
+      "nl": "Ortho aan/uit"
+    },
+    "cmdToggleOsnap": {
+      "en": "Object snap on/off",
+      "fr": "Accrochage aux objets",
+      "nl": "Objectvangst aan/uit"
+    },
+    "cmdToggleOtrack": {
+      "en": "Object tracking on/off",
+      "fr": "Repérage",
+      "nl": "Objectopsporing aan/uit"
+    },
+    "cmdTogglePolar": {
+      "en": "Polar on/off",
+      "fr": "Polaire",
+      "nl": "Polair aan/uit"
+    },
+    "cmdToggleProperties": {
+      "en": "Properties panel",
+      "fr": "Panneau des propriétés",
+      "nl": "Eigenschappenpaneel"
+    },
+    "cmdToggleSnap": {
+      "en": "Snap on/off",
+      "fr": "Résolution",
+      "nl": "Stap aan/uit"
     },
     "cmdTrim": {
       "en": "Trim",
@@ -445,176 +610,6 @@
       "en": "Construction line",
       "fr": "Droite de construction",
       "nl": "Constructielijn"
-    },
-    "cmdPan": {
-      "en": "Pan",
-      "fr": "Déplacer la vue",
-      "nl": "Pannen"
-    },
-    "cmdSelect": {
-      "en": "Select (rectangle)",
-      "fr": "Sélectionner (rectangle)",
-      "nl": "Selecteren (rechthoek)"
-    },
-    "cmdLasso": {
-      "en": "Lasso select",
-      "fr": "Sélection au lasso",
-      "nl": "Lassoselectie"
-    },
-    "cmdSelectAdd": {
-      "en": "Add to the selection",
-      "fr": "Ajouter à la sélection",
-      "nl": "Aan de selectie toevoegen"
-    },
-    "cmdSelectRemove": {
-      "en": "Remove from the selection",
-      "fr": "Retirer de la sélection",
-      "nl": "Uit de selectie halen"
-    },
-    "cmdSelectAll": {
-      "en": "Select all",
-      "fr": "Tout sélectionner",
-      "nl": "Alles selecteren"
-    },
-    "cmdToggleGroups": {
-      "en": "Groups select whole",
-      "fr": "Sélection de groupes entiers",
-      "nl": "Groepen helemaal selecteren"
-    },
-    "cmdToggleProperties": {
-      "en": "Properties panel",
-      "fr": "Panneau des propriétés",
-      "nl": "Eigenschappenpaneel"
-    },
-    "cmdPalette": {
-      "en": "Command palette",
-      "fr": "Palette de commandes",
-      "nl": "Opdrachtenpalet"
-    },
-    "cmdCommandLine": {
-      "en": "Command line",
-      "fr": "Ligne de commande",
-      "nl": "Opdrachtregel"
-    },
-    "cmdStyleDialog": {
-      "en": "Style…",
-      "fr": "Style…",
-      "nl": "Stijl…"
-    },
-    "cmdCopyStyle": {
-      "en": "Copy style",
-      "fr": "Copier le style",
-      "nl": "Stijl kopiëren"
-    },
-    "cmdPasteStyle": {
-      "en": "Paste style",
-      "fr": "Coller le style",
-      "nl": "Stijl plakken"
-    },
-    "cmdTakeCurrentProperties": {
-      "en": "Take current properties",
-      "fr": "Prendre les propriétés courantes",
-      "nl": "Huidige eigenschappen overnemen"
-    },
-    "cmdApplyCurrentProperties": {
-      "en": "Apply current properties",
-      "fr": "Appliquer les propriétés courantes",
-      "nl": "Huidige eigenschappen toepassen"
-    },
-    "cmdClipboardCopy": {
-      "en": "Copy",
-      "fr": "Copier",
-      "nl": "Kopiëren"
-    },
-    "cmdClipboardCut": {
-      "en": "Cut",
-      "fr": "Couper",
-      "nl": "Knippen"
-    },
-    "cmdClipboardPaste": {
-      "en": "Paste",
-      "fr": "Coller",
-      "nl": "Plakken"
-    },
-    "cmdClipboardCopyBase": {
-      "en": "Copy with base point",
-      "fr": "Copier avec point de base",
-      "nl": "Kopiëren met basispunt"
-    },
-    "cmdPasteOriginal": {
-      "en": "Paste at original coordinates",
-      "fr": "Coller aux coordonnées d'origine",
-      "nl": "Plakken op de oorspronkelijke coördinaten"
-    },
-    "cmdPasteAtPoint": {
-      "en": "Paste at point",
-      "fr": "Coller au point",
-      "nl": "Plakken op punt"
-    },
-    "cmdDuplicate": {
-      "en": "Duplicate",
-      "fr": "Dupliquer",
-      "nl": "Dupliceren"
-    },
-    "cmdSaveNow": {
-      "en": "Save now",
-      "fr": "Enregistrer maintenant",
-      "nl": "Nu opslaan"
-    },
-    "cmdOpenLibrary": {
-      "en": "My drawings",
-      "fr": "Mes dessins",
-      "nl": "Mijn tekeningen"
-    },
-    "cmdRepeat": {
-      "en": "Repeat last command",
-      "fr": "Répéter la dernière commande",
-      "nl": "Laatste opdracht herhalen"
-    },
-    "cmdToggleOsnap": {
-      "en": "Object snap on/off",
-      "fr": "Accrochage aux objets",
-      "nl": "Objectvangst aan/uit"
-    },
-    "cmdToggleLink": {
-      "en": "Link on/off",
-      "fr": "Liaison",
-      "nl": "Koppeling aan/uit"
-    },
-    "cmdToggleGrid": {
-      "en": "Grid on/off",
-      "fr": "Grille",
-      "nl": "Raster aan/uit"
-    },
-    "cmdToggleOrtho": {
-      "en": "Ortho on/off",
-      "fr": "Ortho",
-      "nl": "Ortho aan/uit"
-    },
-    "cmdToggleSnap": {
-      "en": "Snap on/off",
-      "fr": "Résolution",
-      "nl": "Stap aan/uit"
-    },
-    "cmdTogglePolar": {
-      "en": "Polar on/off",
-      "fr": "Polaire",
-      "nl": "Polair aan/uit"
-    },
-    "cmdToggleOtrack": {
-      "en": "Object tracking on/off",
-      "fr": "Repérage",
-      "nl": "Objectopsporing aan/uit"
-    },
-    "cmdToggleDyn": {
-      "en": "Dynamic input on/off",
-      "fr": "Saisie dynamique",
-      "nl": "Dynamische invoer aan/uit"
-    },
-    "keyboardShortcuts": {
-      "en": "Keyboard shortcuts…",
-      "fr": "Raccourcis clavier…",
-      "nl": "Sneltoetsen…"
     },
     "commandCancelled": {
       "en": "*Cancelled*",
@@ -906,6 +901,21 @@
       "fr": "Continuer à modifier",
       "nl": "Verder bewerken"
     },
+    "keyboardShortcuts": {
+      "en": "Keyboard shortcuts…",
+      "fr": "Raccourcis clavier…",
+      "nl": "Sneltoetsen…"
+    },
+    "lassoCancel": {
+      "en": "Cancel the polygon",
+      "fr": "Annuler le polygone",
+      "nl": "Veelhoek annuleren"
+    },
+    "lassoClose": {
+      "en": "Select what the polygon holds",
+      "fr": "Sélectionner le contenu du polygone",
+      "nl": "Selecteer wat de veelhoek bevat"
+    },
     "layerColour": {
       "en": "Colour",
       "fr": "Couleur",
@@ -1045,6 +1055,76 @@
       "en": "Chamfer needs two different objects.",
       "fr": "Le chanfrein demande deux objets différents.",
       "nl": "Afschuinen vraagt twee verschillende objecten."
+    },
+    "messageClipCopied": {
+      "en": "{0} shapes copied.",
+      "fr": "{0} formes copiées.",
+      "nl": "{0} vormen gekopieerd."
+    },
+    "messageClipCopiedOne": {
+      "en": "1 shape copied.",
+      "fr": "1 forme copiée.",
+      "nl": "1 vorm gekopieerd."
+    },
+    "messageClipCopiedSome": {
+      "en": "{0} of {1} shapes copied, left out: {2}.",
+      "fr": "{0} formes sur {1} copiées, omises : {2}.",
+      "nl": "{0} van {1} vormen gekopieerd, overgeslagen: {2}."
+    },
+    "messageClipCrs": {
+      "en": "The shapes were copied in {0}; this drawing is in {1}. Nothing was pasted.",
+      "fr": "Les formes ont été copiées en {0} ; ce dessin est en {1}. Rien n'a été collé.",
+      "nl": "De vormen zijn gekopieerd in {0}; deze tekening is in {1}. Er is niets geplakt."
+    },
+    "messageClipCrsUnknown": {
+      "en": "The shapes or this drawing have no coordinate system: pasted at the same coordinates.",
+      "fr": "Les formes ou ce dessin n'ont pas de système de coordonnées : collées aux mêmes coordonnées.",
+      "nl": "De vormen of deze tekening hebben geen coördinatenstelsel: op dezelfde coördinaten geplakt."
+    },
+    "messageClipCut": {
+      "en": "{0} shapes cut.",
+      "fr": "{0} formes coupées.",
+      "nl": "{0} vormen geknipt."
+    },
+    "messageClipCutOne": {
+      "en": "1 shape cut.",
+      "fr": "1 forme coupée.",
+      "nl": "1 vorm geknipt."
+    },
+    "messageClipEmpty": {
+      "en": "Nothing to paste: copy shapes first.",
+      "fr": "Rien à coller : copiez d'abord des formes.",
+      "nl": "Niets om te plakken: kopieer eerst vormen."
+    },
+    "messageClipNothing": {
+      "en": "No shapes could be copied.",
+      "fr": "Aucune forme n'a pu être copiée.",
+      "nl": "Er konden geen vormen gekopieerd worden."
+    },
+    "messageClipOther": {
+      "en": "The clipboard holds something else.",
+      "fr": "Le presse-papiers contient autre chose.",
+      "nl": "Het klembord bevat iets anders."
+    },
+    "messageClipPasted": {
+      "en": "{0} shapes pasted.",
+      "fr": "{0} formes collées.",
+      "nl": "{0} vormen geplakt."
+    },
+    "messageClipPastedOne": {
+      "en": "1 shape pasted.",
+      "fr": "1 forme collée.",
+      "nl": "1 vorm geplakt."
+    },
+    "messageClipPastedSome": {
+      "en": "{0} of {1} shapes pasted, left out: {2}.",
+      "fr": "{0} formes sur {1} collées, omises : {2}.",
+      "nl": "{0} van {1} vormen geplakt, overgeslagen: {2}."
+    },
+    "messageClipSelectAll": {
+      "en": "Select All copies only what is drawn.",
+      "fr": "Tout sélectionner ne copie que ce qui est dessiné.",
+      "nl": "Alles selecteren kopieert alleen wat getekend is."
     },
     "messageDivideNothing": {
       "en": "The object cannot be divided.",
@@ -1260,76 +1340,6 @@
       "en": "No objects found.",
       "fr": "Aucun objet trouvé.",
       "nl": "Geen objecten gevonden."
-    },
-    "messageClipCopied": {
-      "en": "{0} shapes copied.",
-      "fr": "{0} formes copiées.",
-      "nl": "{0} vormen gekopieerd."
-    },
-    "messageClipCopiedOne": {
-      "en": "1 shape copied.",
-      "fr": "1 forme copiée.",
-      "nl": "1 vorm gekopieerd."
-    },
-    "messageClipCopiedSome": {
-      "en": "{0} of {1} shapes copied, left out: {2}.",
-      "fr": "{0} formes sur {1} copiées, omises : {2}.",
-      "nl": "{0} van {1} vormen gekopieerd, overgeslagen: {2}."
-    },
-    "messageClipCrs": {
-      "en": "The shapes were copied in {0}; this drawing is in {1}. Nothing was pasted.",
-      "fr": "Les formes ont été copiées en {0} ; ce dessin est en {1}. Rien n'a été collé.",
-      "nl": "De vormen zijn gekopieerd in {0}; deze tekening is in {1}. Er is niets geplakt."
-    },
-    "messageClipCrsUnknown": {
-      "en": "The shapes or this drawing have no coordinate system: pasted at the same coordinates.",
-      "fr": "Les formes ou ce dessin n'ont pas de système de coordonnées : collées aux mêmes coordonnées.",
-      "nl": "De vormen of deze tekening hebben geen coördinatenstelsel: op dezelfde coördinaten geplakt."
-    },
-    "messageClipCut": {
-      "en": "{0} shapes cut.",
-      "fr": "{0} formes coupées.",
-      "nl": "{0} vormen geknipt."
-    },
-    "messageClipCutOne": {
-      "en": "1 shape cut.",
-      "fr": "1 forme coupée.",
-      "nl": "1 vorm geknipt."
-    },
-    "messageClipEmpty": {
-      "en": "Nothing to paste: copy shapes first.",
-      "fr": "Rien à coller : copiez d'abord des formes.",
-      "nl": "Niets om te plakken: kopieer eerst vormen."
-    },
-    "messageClipNothing": {
-      "en": "No shapes could be copied.",
-      "fr": "Aucune forme n'a pu être copiée.",
-      "nl": "Er konden geen vormen gekopieerd worden."
-    },
-    "messageClipOther": {
-      "en": "The clipboard holds something else.",
-      "fr": "Le presse-papiers contient autre chose.",
-      "nl": "Het klembord bevat iets anders."
-    },
-    "messageClipPasted": {
-      "en": "{0} shapes pasted.",
-      "fr": "{0} formes collées.",
-      "nl": "{0} vormen geplakt."
-    },
-    "messageClipPastedOne": {
-      "en": "1 shape pasted.",
-      "fr": "1 forme collée.",
-      "nl": "1 vorm geplakt."
-    },
-    "messageClipPastedSome": {
-      "en": "{0} of {1} shapes pasted, left out: {2}.",
-      "fr": "{0} formes sur {1} collées, omises : {2}.",
-      "nl": "{0} van {1} vormen geplakt, overgeslagen: {2}."
-    },
-    "messageClipSelectAll": {
-      "en": "Select All copies only what is drawn.",
-      "fr": "Tout sélectionner ne copie que ce qui est dessiné.",
-      "nl": "Alles selecteren kopieert alleen wat getekend is."
     },
     "messageRefused": {
       "en": "Not changed, no transform for:",
@@ -2151,6 +2161,11 @@
       "fr": "Ignorer les propriétés générales des objets (calque, couleur, type de ligne, ...) ?",
       "nl": "De algemene eigenschappen van de objecten negeren (laag, kleur, lijntype, ...)?"
     },
+    "promptPasteAt": {
+      "en": "Paste at point",
+      "fr": "Coller au point",
+      "nl": "Plakken op punt"
+    },
     "promptPoint": {
       "en": "Point",
       "fr": "Point",
@@ -2746,6 +2761,221 @@
       "fr": "Forme",
       "nl": "Vorm"
     },
+    "shortcutsAddAlias": {
+      "en": "Add alias",
+      "fr": "Ajouter un alias",
+      "nl": "Afkorting toevoegen"
+    },
+    "shortcutsAddGesture": {
+      "en": "Add double click",
+      "fr": "Ajouter un double-clic",
+      "nl": "Dubbelklik toevoegen"
+    },
+    "shortcutsAddKey": {
+      "en": "Add key",
+      "fr": "Ajouter une touche",
+      "nl": "Toets toevoegen"
+    },
+    "shortcutsAliasPlaceholder": {
+      "en": "Alias, then Enter",
+      "fr": "Alias, puis Entrée",
+      "nl": "Afkorting, dan Enter"
+    },
+    "shortcutsBack": {
+      "en": "Back to the drawing",
+      "fr": "Retour au dessin",
+      "nl": "Terug naar de tekening"
+    },
+    "shortcutsChanged": {
+      "en": "Changed",
+      "fr": "Modifié",
+      "nl": "Gewijzigd"
+    },
+    "shortcutsColumnAliases": {
+      "en": "Typed aliases",
+      "fr": "Alias saisis",
+      "nl": "Getypte afkortingen"
+    },
+    "shortcutsColumnCommand": {
+      "en": "Command",
+      "fr": "Commande",
+      "nl": "Opdracht"
+    },
+    "shortcutsColumnGestures": {
+      "en": "Double clicks",
+      "fr": "Doubles-clics",
+      "nl": "Dubbelklikken"
+    },
+    "shortcutsColumnKeys": {
+      "en": "Keys",
+      "fr": "Touches",
+      "nl": "Toetsen"
+    },
+    "shortcutsConfirm": {
+      "en": "Confirm",
+      "fr": "Confirmer",
+      "nl": "Bevestigen"
+    },
+    "shortcutsGestureNothing": {
+      "en": "Acts on empty space.",
+      "fr": "Agit sur l’espace vide.",
+      "nl": "Werkt op lege ruimte."
+    },
+    "shortcutsGesturePad": {
+      "en": "Double click here, holding the modifiers",
+      "fr": "Double-cliquez ici en maintenant les modificateurs",
+      "nl": "Dubbelklik hier met de wijzigingstoetsen ingedrukt"
+    },
+    "shortcutsGestureShape": {
+      "en": "Acts on the shape under the pointer.",
+      "fr": "Agit sur la forme sous le pointeur.",
+      "nl": "Werkt op de vorm onder de aanwijzer."
+    },
+    "shortcutsGroupAnnotate": {
+      "en": "Annotate",
+      "fr": "Annotation",
+      "nl": "Annoteren"
+    },
+    "shortcutsGroupDraw": {
+      "en": "Draw",
+      "fr": "Dessin",
+      "nl": "Tekenen"
+    },
+    "shortcutsGroupEdit": {
+      "en": "Edit",
+      "fr": "Édition",
+      "nl": "Bewerken"
+    },
+    "shortcutsGroupMeasure": {
+      "en": "Measure",
+      "fr": "Mesure",
+      "nl": "Meten"
+    },
+    "shortcutsGroupModify": {
+      "en": "Modify",
+      "fr": "Modification",
+      "nl": "Wijzigen"
+    },
+    "shortcutsGroupSurvey": {
+      "en": "Survey",
+      "fr": "Levé",
+      "nl": "Opmeting"
+    },
+    "shortcutsGroupView": {
+      "en": "View",
+      "fr": "Affichage",
+      "nl": "Weergave"
+    },
+    "shortcutsLead": {
+      "en": "Choose a preset, then change the keys, typed aliases and double clicks of each command. Your changes are kept over the preset.",
+      "fr": "Choisissez un préréglage, puis modifiez les touches, les alias saisis et les doubles-clics de chaque commande. Vos modifications sont conservées par-dessus le préréglage.",
+      "nl": "Kies een voorinstelling en pas daarna de toetsen, getypte afkortingen en dubbelklikken van elke opdracht aan. Je wijzigingen blijven bewaard bovenop de voorinstelling."
+    },
+    "shortcutsNoMatch": {
+      "en": "No command matches.",
+      "fr": "Aucune commande ne correspond.",
+      "nl": "Geen opdracht komt overeen."
+    },
+    "shortcutsPreset": {
+      "en": "Preset in use",
+      "fr": "Préréglage utilisé",
+      "nl": "Gebruikte voorinstelling"
+    },
+    "shortcutsPresetAutocad": {
+      "en": "AutoCAD",
+      "fr": "AutoCAD",
+      "nl": "AutoCAD"
+    },
+    "shortcutsPresetPythagoras": {
+      "en": "Pythagoras",
+      "fr": "Pythagoras",
+      "nl": "Pythagoras"
+    },
+    "shortcutsRecorderHint": {
+      "en": "Escape cancels, Backspace clears.",
+      "fr": "Échap annule, Retour arrière efface.",
+      "nl": "Escape annuleert, Backspace wist."
+    },
+    "shortcutsRecording": {
+      "en": "Press a key…",
+      "fr": "Appuyez sur une touche…",
+      "nl": "Druk op een toets…"
+    },
+    "shortcutsRefusedBrowser": {
+      "en": "the browser keeps this key for itself.",
+      "fr": "le navigateur garde cette touche pour lui.",
+      "nl": "de browser houdt deze toets voor zichzelf."
+    },
+    "shortcutsRefusedInvalid": {
+      "en": "this cannot be bound. A key needs Ctrl or Alt with a letter or digit; an alias starts with a letter and has up to 16 letters and digits.",
+      "fr": "ceci ne peut pas être attribué. Une touche demande Ctrl ou Alt avec une lettre ou un chiffre ; un alias commence par une lettre et compte jusqu’à 16 lettres et chiffres.",
+      "nl": "dit kan niet worden toegewezen. Een toets heeft Ctrl of Alt nodig met een letter of cijfer; een afkorting begint met een letter en telt tot 16 letters en cijfers."
+    },
+    "shortcutsRefusedMac": {
+      "en": "macOS keeps this key for itself.",
+      "fr": "macOS garde cette touche pour lui.",
+      "nl": "macOS houdt deze toets voor zichzelf."
+    },
+    "shortcutsRemove": {
+      "en": "Remove",
+      "fr": "Retirer",
+      "nl": "Verwijderen"
+    },
+    "shortcutsReplace": {
+      "en": "Replace",
+      "fr": "Remplacer",
+      "nl": "Vervangen"
+    },
+    "shortcutsResetAutocad": {
+      "en": "Reset to AutoCAD",
+      "fr": "Revenir à AutoCAD",
+      "nl": "Terugzetten naar AutoCAD"
+    },
+    "shortcutsResetConfirm": {
+      "en": "This removes all your changes and takes the preset as it is.",
+      "fr": "Cela supprime toutes vos modifications et reprend le préréglage tel quel.",
+      "nl": "Dit verwijdert al je wijzigingen en neemt de voorinstelling over zoals ze is."
+    },
+    "shortcutsResetPythagoras": {
+      "en": "Reset to Pythagoras",
+      "fr": "Revenir à Pythagoras",
+      "nl": "Terugzetten naar Pythagoras"
+    },
+    "shortcutsResetRow": {
+      "en": "Reset this row to the preset",
+      "fr": "Rétablir cette ligne comme le préréglage",
+      "nl": "Deze rij terugzetten naar de voorinstelling"
+    },
+    "shortcutsSave": {
+      "en": "Save",
+      "fr": "Enregistrer",
+      "nl": "Opslaan"
+    },
+    "shortcutsSaveFailed": {
+      "en": "The shortcuts could not be saved. Try again.",
+      "fr": "Les raccourcis n’ont pas pu être enregistrés. Réessayez.",
+      "nl": "De sneltoetsen konden niet worden opgeslagen. Probeer opnieuw."
+    },
+    "shortcutsSaved": {
+      "en": "Your shortcuts are saved.",
+      "fr": "Vos raccourcis sont enregistrés.",
+      "nl": "Je sneltoetsen zijn opgeslagen."
+    },
+    "shortcutsSearch": {
+      "en": "Search by command, alias or key",
+      "fr": "Rechercher par commande, alias ou touche",
+      "nl": "Zoeken op opdracht, afkorting of toets"
+    },
+    "shortcutsTitle": {
+      "en": "Keyboard shortcuts",
+      "fr": "Raccourcis clavier",
+      "nl": "Sneltoetsen"
+    },
+    "shortcutsUsedBy": {
+      "en": "already used by {0}",
+      "fr": "déjà utilisé par {0}",
+      "nl": "wordt al gebruikt door {0}"
+    },
     "snapCenter": {
       "en": "Center",
       "fr": "Centre",
@@ -2941,25 +3171,10 @@
       "fr": "Surfaces sans bordure (pas de contour associatif) : leur bordure reste telle quelle",
       "nl": "Vlakken zonder rand (geen associatieve begrenzing): hun rand blijft zoals hij is"
     },
-    "styleSelectOne": {
-      "en": "Select a shape first.",
-      "fr": "Sélectionnez d'abord une forme.",
-      "nl": "Selecteer eerst een vorm."
-    },
-    "styleTaken": {
-      "en": "Current properties taken from",
-      "fr": "Propriétés courantes prises de",
-      "nl": "Huidige eigenschappen overgenomen van"
-    },
     "styleNoCurrent": {
       "en": "No current properties taken yet.",
       "fr": "Aucune propriété courante prise pour le moment.",
       "nl": "Nog geen huidige eigenschappen overgenomen."
-    },
-    "promptPasteAt": {
-      "en": "Paste at point",
-      "fr": "Coller au point",
-      "nl": "Plakken op punt"
     },
     "styleNone": {
       "en": "The selection has no point, line or plane style.",
@@ -2991,6 +3206,16 @@
       "fr": "Le symbole d'un point est celui du dessin, le même pour tous ses points.",
       "nl": "Het symbool van een punt is dat van de tekening, hetzelfde voor al haar punten."
     },
+    "styleSelectOne": {
+      "en": "Select a shape first.",
+      "fr": "Sélectionnez d'abord une forme.",
+      "nl": "Selecteer eerst een vorm."
+    },
+    "styleTaken": {
+      "en": "Current properties taken from",
+      "fr": "Propriétés courantes prises de",
+      "nl": "Huidige eigenschappen overgenomen van"
+    },
     "terms": {
       "en": "Terms of use",
       "fr": "Conditions d'utilisation",
@@ -3001,6 +3226,11 @@
       "fr": "Mercator",
       "nl": "Mercator"
     },
+    "toolLasso": {
+      "en": "Lasso select",
+      "fr": "Sélection au lasso",
+      "nl": "Lassoselectie"
+    },
     "toolPan": {
       "en": "Pan",
       "fr": "Déplacer la vue",
@@ -3010,11 +3240,6 @@
       "en": "Select (rectangle)",
       "fr": "Sélectionner (rectangle)",
       "nl": "Selecteren (rechthoek)"
-    },
-    "toolLasso": {
-      "en": "Lasso select",
-      "fr": "Sélection au lasso",
-      "nl": "Lassoselectie"
     },
     "uploadStorage": {
       "en": "Your drawings use",
@@ -3086,16 +3311,6 @@
       "fr": "Disposition par défaut",
       "nl": "Standaardindeling"
     },
-    "lassoClose": {
-      "en": "Select what the polygon holds",
-      "fr": "Sélectionner le contenu du polygone",
-      "nl": "Selecteer wat de veelhoek bevat"
-    },
-    "lassoCancel": {
-      "en": "Cancel the polygon",
-      "fr": "Annuler le polygone",
-      "nl": "Veelhoek annuleren"
-    },
     "zoomExtents": {
       "en": "Whole drawing",
       "fr": "Dessin entier",
@@ -3115,221 +3330,6 @@
       "en": "Zoom window",
       "fr": "Zoom fenêtre",
       "nl": "Zoomvenster"
-    },
-    "shortcutsTitle": {
-      "en": "Keyboard shortcuts",
-      "fr": "Raccourcis clavier",
-      "nl": "Sneltoetsen"
-    },
-    "shortcutsLead": {
-      "en": "Choose a preset, then change the keys, typed aliases and double clicks of each command. Your changes are kept over the preset.",
-      "fr": "Choisissez un préréglage, puis modifiez les touches, les alias saisis et les doubles-clics de chaque commande. Vos modifications sont conservées par-dessus le préréglage.",
-      "nl": "Kies een voorinstelling en pas daarna de toetsen, getypte afkortingen en dubbelklikken van elke opdracht aan. Je wijzigingen blijven bewaard bovenop de voorinstelling."
-    },
-    "shortcutsPreset": {
-      "en": "Preset in use",
-      "fr": "Préréglage utilisé",
-      "nl": "Gebruikte voorinstelling"
-    },
-    "shortcutsPresetAutocad": {
-      "en": "AutoCAD",
-      "fr": "AutoCAD",
-      "nl": "AutoCAD"
-    },
-    "shortcutsPresetPythagoras": {
-      "en": "Pythagoras",
-      "fr": "Pythagoras",
-      "nl": "Pythagoras"
-    },
-    "shortcutsResetAutocad": {
-      "en": "Reset to AutoCAD",
-      "fr": "Revenir à AutoCAD",
-      "nl": "Terugzetten naar AutoCAD"
-    },
-    "shortcutsResetPythagoras": {
-      "en": "Reset to Pythagoras",
-      "fr": "Revenir à Pythagoras",
-      "nl": "Terugzetten naar Pythagoras"
-    },
-    "shortcutsResetConfirm": {
-      "en": "This removes all your changes and takes the preset as it is.",
-      "fr": "Cela supprime toutes vos modifications et reprend le préréglage tel quel.",
-      "nl": "Dit verwijdert al je wijzigingen en neemt de voorinstelling over zoals ze is."
-    },
-    "shortcutsConfirm": {
-      "en": "Confirm",
-      "fr": "Confirmer",
-      "nl": "Bevestigen"
-    },
-    "shortcutsBack": {
-      "en": "Back to the drawing",
-      "fr": "Retour au dessin",
-      "nl": "Terug naar de tekening"
-    },
-    "shortcutsSearch": {
-      "en": "Search by command, alias or key",
-      "fr": "Rechercher par commande, alias ou touche",
-      "nl": "Zoeken op opdracht, afkorting of toets"
-    },
-    "shortcutsSave": {
-      "en": "Save",
-      "fr": "Enregistrer",
-      "nl": "Opslaan"
-    },
-    "shortcutsSaved": {
-      "en": "Your shortcuts are saved.",
-      "fr": "Vos raccourcis sont enregistrés.",
-      "nl": "Je sneltoetsen zijn opgeslagen."
-    },
-    "shortcutsSaveFailed": {
-      "en": "The shortcuts could not be saved. Try again.",
-      "fr": "Les raccourcis n’ont pas pu être enregistrés. Réessayez.",
-      "nl": "De sneltoetsen konden niet worden opgeslagen. Probeer opnieuw."
-    },
-    "shortcutsColumnCommand": {
-      "en": "Command",
-      "fr": "Commande",
-      "nl": "Opdracht"
-    },
-    "shortcutsColumnKeys": {
-      "en": "Keys",
-      "fr": "Touches",
-      "nl": "Toetsen"
-    },
-    "shortcutsColumnAliases": {
-      "en": "Typed aliases",
-      "fr": "Alias saisis",
-      "nl": "Getypte afkortingen"
-    },
-    "shortcutsColumnGestures": {
-      "en": "Double clicks",
-      "fr": "Doubles-clics",
-      "nl": "Dubbelklikken"
-    },
-    "shortcutsAddKey": {
-      "en": "Add key",
-      "fr": "Ajouter une touche",
-      "nl": "Toets toevoegen"
-    },
-    "shortcutsAddAlias": {
-      "en": "Add alias",
-      "fr": "Ajouter un alias",
-      "nl": "Afkorting toevoegen"
-    },
-    "shortcutsAddGesture": {
-      "en": "Add double click",
-      "fr": "Ajouter un double-clic",
-      "nl": "Dubbelklik toevoegen"
-    },
-    "shortcutsRemove": {
-      "en": "Remove",
-      "fr": "Retirer",
-      "nl": "Verwijderen"
-    },
-    "shortcutsChanged": {
-      "en": "Changed",
-      "fr": "Modifié",
-      "nl": "Gewijzigd"
-    },
-    "shortcutsResetRow": {
-      "en": "Reset this row to the preset",
-      "fr": "Rétablir cette ligne comme le préréglage",
-      "nl": "Deze rij terugzetten naar de voorinstelling"
-    },
-    "shortcutsRecording": {
-      "en": "Press a key…",
-      "fr": "Appuyez sur une touche…",
-      "nl": "Druk op een toets…"
-    },
-    "shortcutsRecorderHint": {
-      "en": "Escape cancels, Backspace clears.",
-      "fr": "Échap annule, Retour arrière efface.",
-      "nl": "Escape annuleert, Backspace wist."
-    },
-    "shortcutsAliasPlaceholder": {
-      "en": "Alias, then Enter",
-      "fr": "Alias, puis Entrée",
-      "nl": "Afkorting, dan Enter"
-    },
-    "shortcutsGesturePad": {
-      "en": "Double click here, holding the modifiers",
-      "fr": "Double-cliquez ici en maintenant les modificateurs",
-      "nl": "Dubbelklik hier met de wijzigingstoetsen ingedrukt"
-    },
-    "shortcutsGestureShape": {
-      "en": "Acts on the shape under the pointer.",
-      "fr": "Agit sur la forme sous le pointeur.",
-      "nl": "Werkt op de vorm onder de aanwijzer."
-    },
-    "shortcutsGestureNothing": {
-      "en": "Acts on empty space.",
-      "fr": "Agit sur l’espace vide.",
-      "nl": "Werkt op lege ruimte."
-    },
-    "shortcutsUsedBy": {
-      "en": "already used by {0}",
-      "fr": "déjà utilisé par {0}",
-      "nl": "wordt al gebruikt door {0}"
-    },
-    "shortcutsReplace": {
-      "en": "Replace",
-      "fr": "Remplacer",
-      "nl": "Vervangen"
-    },
-    "shortcutsNoMatch": {
-      "en": "No command matches.",
-      "fr": "Aucune commande ne correspond.",
-      "nl": "Geen opdracht komt overeen."
-    },
-    "shortcutsRefusedBrowser": {
-      "en": "the browser keeps this key for itself.",
-      "fr": "le navigateur garde cette touche pour lui.",
-      "nl": "de browser houdt deze toets voor zichzelf."
-    },
-    "shortcutsRefusedMac": {
-      "en": "macOS keeps this key for itself.",
-      "fr": "macOS garde cette touche pour lui.",
-      "nl": "macOS houdt deze toets voor zichzelf."
-    },
-    "shortcutsRefusedInvalid": {
-      "en": "this cannot be bound. A key needs Ctrl or Alt with a letter or digit; an alias starts with a letter and has up to 16 letters and digits.",
-      "fr": "ceci ne peut pas être attribué. Une touche demande Ctrl ou Alt avec une lettre ou un chiffre ; un alias commence par une lettre et compte jusqu’à 16 lettres et chiffres.",
-      "nl": "dit kan niet worden toegewezen. Een toets heeft Ctrl of Alt nodig met een letter of cijfer; een afkorting begint met een letter en telt tot 16 letters en cijfers."
-    },
-    "shortcutsGroupDraw": {
-      "en": "Draw",
-      "fr": "Dessin",
-      "nl": "Tekenen"
-    },
-    "shortcutsGroupModify": {
-      "en": "Modify",
-      "fr": "Modification",
-      "nl": "Wijzigen"
-    },
-    "shortcutsGroupSurvey": {
-      "en": "Survey",
-      "fr": "Levé",
-      "nl": "Opmeting"
-    },
-    "shortcutsGroupAnnotate": {
-      "en": "Annotate",
-      "fr": "Annotation",
-      "nl": "Annoteren"
-    },
-    "shortcutsGroupMeasure": {
-      "en": "Measure",
-      "fr": "Mesure",
-      "nl": "Meten"
-    },
-    "shortcutsGroupView": {
-      "en": "View",
-      "fr": "Affichage",
-      "nl": "Weergave"
-    },
-    "shortcutsGroupEdit": {
-      "en": "Edit",
-      "fr": "Édition",
-      "nl": "Bewerken"
     }
   },
   "model": {

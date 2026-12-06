@@ -1,3 +1,4 @@
+using MintPlayer.Spark;
 using MintPlayer.Spark.Abstractions;
 using CodeCoverage.Dependencies.Lifecycle;
 using CodeCoverage.Dependencies.Policy;
@@ -57,7 +58,7 @@ public class DependencyUpdateRecipientsTests : CoverageRavenTest
     {
         var bus = new RecordingBus();
         using var session = store.OpenAsyncSession();
-        await act(new DependencyUpdateEventsRecipient(session, bus, Tests.Commands.CommandTestKit.Lifecycle(store, Reactions)));
+        await act(new DependencyUpdateEventsRecipient(session.AsSparkSession(), bus, Tests.Commands.CommandTestKit.Lifecycle(store, Reactions)));
         return bus;
     }
 
@@ -326,7 +327,7 @@ public class DependencyUpdateRecipientsTests : CoverageRavenTest
         for (var i = 0; i < DependencyPropagation.EventsPerProducer + 3; i++)
         {
             using var session = store.OpenAsyncSession();
-            var propagation = new DependencyPropagation(session, new DependencyStateStore(session), outbox, new RecordingBus());
+            var propagation = new DependencyPropagation(session.AsSparkSession(), new DependencyStateStore(session.AsSparkSession()), outbox, new RecordingBus());
             await propagation.RecordAsync(new DependencyProducerEventMessage { AccountId = AccountId, ProducerRepositoryId = RepositoryId, Kind = "push", Reference = $"r{i}", AtUtc = start.AddMinutes(i) });
         }
 
@@ -344,7 +345,7 @@ public class DependencyUpdateRecipientsTests : CoverageRavenTest
     {
         var bus = new RecordingBus();
         using var session = store.OpenAsyncSession();
-        var propagation = new DependencyPropagation(session, new DependencyStateStore(session), Substitute.For<IMessageOutbox>(), bus);
+        var propagation = new DependencyPropagation(session.AsSparkSession(), new DependencyStateStore(session.AsSparkSession()), Substitute.For<IMessageOutbox>(), bus);
         await propagation.PropagateAsync(new DependencyPropagationMessage { AccountId = AccountId, ProducerRepositoryId = RepositoryId, EventAtUtc = eventAtUtc });
         return bus;
     }

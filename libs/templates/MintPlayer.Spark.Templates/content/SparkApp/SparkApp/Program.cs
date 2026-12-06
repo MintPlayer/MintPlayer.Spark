@@ -1,5 +1,4 @@
 #if (HasClient)
-using System.Text.RegularExpressions;
 using MintPlayer.AspNetCore.SpaServices.Extensions;
 #endif
 using MintPlayer.Spark;
@@ -85,6 +84,16 @@ builder.Services.AddSpark(builder.Configuration, spark =>
 #if (IsRaven)
     // The store: RavenDB, configured from Spark:RavenDb in appsettings.json.
     spark.UseRavenDb();
+#elif (IsSqlServer)
+    // The store: SQL Server, from ConnectionStrings:Spark. At startup Spark creates the database if it is missing and
+    // applies the framework schema, then the app's migrations (Migrations/SqlServer). --spark-synchronize-model writes
+    // the next migration after a model change: run it once before the first start (spark new does).
+    spark.UseSqlServer();
+#elif (IsPostgreSql)
+    // The store: PostgreSQL, from ConnectionStrings:Spark. At startup Spark creates the database if it is missing and
+    // applies the framework schema, then the app's migrations (Migrations/PostgreSql). --spark-synchronize-model writes
+    // the next migration after a model change: run it once before the first start (spark new does).
+    spark.UsePostgreSql();
 #else
     // The store: in memory, so the app needs no database. Data resets on every restart.
     spark.UseInMemory();
@@ -165,6 +174,12 @@ builder.Services.AddSpark(builder.Configuration, spark =>
 #if (IsRaven)
         // The registry the modules share: a RavenDB database of its own (Spark:Replication:Registry).
         options.UseRegistry(registry => registry.UseRavenDb(raven => builder.Configuration.GetSection("Spark:Replication:Registry").Bind(raven)));
+#elif (IsSqlServer)
+        // The registry the modules share: a database of its own (ConnectionStrings:SparkModules).
+        options.UseRegistry(registry => registry.UseSqlServer(sql => sql.ConnectionString = builder.Configuration.GetConnectionString("SparkModules")));
+#elif (IsPostgreSql)
+        // The registry the modules share: a database of its own (ConnectionStrings:SparkModules).
+        options.UseRegistry(registry => registry.UsePostgreSql(pg => pg.ConnectionString = builder.Configuration.GetConnectionString("SparkModules")));
 #else
         // The registry the modules share. In memory, only modules in this process see it: give it a store the
         // modules share (UseRegistry) before running a second one.
@@ -285,11 +300,3 @@ app.UseWhen(
 #endif
 
 app.Run();
-#if (HasClient)
-
-partial class Program
-{
-    [GeneratedRegex(@"Local\:\s+(?<openbrowser>https?\:\/\/(.+))")]
-    private static partial Regex OpenBrowserRegex();
-}
-#endif

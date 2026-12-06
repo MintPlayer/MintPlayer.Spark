@@ -1,30 +1,40 @@
 using System.IO.Compression;
 using System.Text;
 using CodeCoverage.Entities;
-using Raven.Client.Documents.Session;
+using MintPlayer.Spark.Files.Storage;
 
 namespace CodeCoverage.Ingestion;
 
-/// <summary>Reads an upload attachment as text, transparently un-gzipping (the action gzips by default).</summary>
+/// <summary>
+/// Reads an upload's objects on its build in Files' store (#756 M8d, PRD D13). <see cref="UploadAttachments"/> names
+/// them.
+/// </summary>
 public static class BuildAttachments
 {
-    public static async Task<string?> ReadTextAsync(IAsyncDocumentSession session, Build build, string name, CancellationToken cancellationToken)
+    /// <summary>The object <paramref name="name"/> of <paramref name="build"/> as text, un-gzipped when the action gzipped it (its default); null when there is none.</summary>
+    public static async Task<string?> ReadTextAsync(IFileStore files, Build build, string name, CancellationToken cancellationToken)
     {
-        var attachment = await session.Advanced.Attachments.GetAsync(build, name, cancellationToken);
-        if (attachment is null) return null;
-
-        await using var stream = attachment.Stream;
-        using var buffer = new MemoryStream();
-        await stream.CopyToAsync(buffer, cancellationToken);
-        var bytes = buffer.ToArray();
+        if (await ReadStoredAsync(files, build, name, cancellationToken) is not { } bytes)
+            return null;
 
         if (bytes.Length >= 2 && bytes[0] == 0x1f && bytes[1] == 0x8b)
         {
-            using var gzip = new GZipStream(new MemoryStream(bytes), CompressionMode.Decompress);
+            await using var gzip = new GZipStream(new MemoryStream(bytes), CompressionMode.Decompress);
             using var reader = new StreamReader(gzip, Encoding.UTF8);
             return await reader.ReadToEndAsync(cancellationToken);
         }
 
         return Encoding.UTF8.GetString(bytes);
+    }
+
+    /// <summary>The object <paramref name="name"/> of <paramref name="build"/> as stored (gzipped or not); null when there is none.</summary>
+    public static async Task<byte[]?> ReadStoredAsync(IFileStore files, Build build, string name, CancellationToken cancellationToken)
+    {
+        await using var stream = await files.OpenReadAsync(files.EntityKey(build.Id.Value, name), cancellationToken);
+        if (stream is null) return null;
+
+        using var buffer = new MemoryStream();
+        await stream.CopyToAsync(buffer, cancellationToken);
+        return buffer.ToArray();
     }
 }

@@ -1,3 +1,5 @@
+using MintPlayer.Spark;
+using MintPlayer.Spark.Files;
 using System.Text;
 using CodeCoverage.Entities;
 using CodeCoverage.Forge;
@@ -190,14 +192,13 @@ public class ParseSessionRecipientTests : CoverageRavenTest
         // recipient gets the given session; a scope it opens (its failure
         // report) gets a session of its own, as the host's scopes do.
         var services = new ServiceCollection()
-            .AddSingleton(store)
-            .AddScoped(_ => store.OpenAsyncSession())
+            .AddCoverageStorage(store)
             .AddSingleton<ICoverageParserFactory, CoverageParserFactory>()
             .AddSingleton(typeof(ILogger<>), typeof(NullLogger<>));
         // Without a recorder, webhooks are off: the wrapper finds no IWebhookPublisher and publishes nothing.
         if (webhooks is null) services.AddSingleton<CodeCoverage.Webhooks.CoverageWebhookPublisher>();
         else services.AddSingleton(webhooks.Publisher);
-        return ActivatorUtilities.CreateInstance<ParseSessionRecipient>(services.BuildServiceProvider(), session);
+        return ActivatorUtilities.CreateInstance<ParseSessionRecipient>(services.BuildServiceProvider(), session.AsSparkSession());
     }
 
     private static async Task SeedBuildWithLcovReport(IDocumentStore store, int fileCount, bool withOids = false)

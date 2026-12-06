@@ -1,3 +1,4 @@
+using MintPlayer.Spark;
 using CodeCoverage.CustomActions;
 using CodeCoverage.Dependencies.Onboarding;
 using CodeCoverage.Entities;
@@ -86,10 +87,10 @@ public class SetUpRulesetsActionTests : CoverageRavenTest
 
         public MergeQueueRulesetSetup Setup(Raven.Client.Documents.Session.IAsyncDocumentSession session)
             => new([Queue], OAuth, Microsoft.Extensions.Options.Options.Create(Options), Manager, NullLogger<MergeQueueRulesetSetup>.Instance,
-                new SingleForgeResolver(Forge), new RulesetNotices(session, Time), session, Time);
+                new SingleForgeResolver(Forge), new RulesetNotices(session.AsSparkSession(), Time), session.AsSparkSession(), Time);
 
         public SetUpRulesetsAction Action(IAsyncDocumentSessionHolder holder)
-            => new(new ScriptedOnboarding(), Setup(holder.Session), holder.Session, Manager);
+            => new(new ScriptedOnboarding(), Setup(holder.Session), holder.Session.AsSparkSession(), Manager);
     }
 
     /// <summary>Keeps the session the action reads with.</summary>
@@ -357,7 +358,7 @@ public class SetUpRulesetsActionTests : CoverageRavenTest
     {
         using var session = store.OpenAsyncSession();
         var repository = (await session.LoadAsync<Repository>(RepositoryId))!;
-        await raise(new RulesetNotices(session, time), repository);
+        await raise(new RulesetNotices(session.AsSparkSession(), time), repository);
         await session.SaveChangesAsync();
         return repository.Id.Value;
     }

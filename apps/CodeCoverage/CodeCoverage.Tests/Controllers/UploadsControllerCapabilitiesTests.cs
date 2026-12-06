@@ -55,7 +55,8 @@ public class UploadsControllerCapabilitiesTests
     {
         var services = new ServiceCollection();
         services.AddLogging();
-        services.AddSingleton<IAsyncDocumentSession>(_ => null!);
+        services.AddSingleton<MintPlayer.Spark.Abstractions.Storage.ISparkSession>(_ => null!);
+        services.AddSingleton<CodeCoverage.Ingestion.IRunDataFiles>(_ => null!);
         services.AddSingleton<IMessageBus>(new NullMessageBus());
         services.AddSingleton<IConfiguration>(new ConfigurationBuilder().Build());
         var scriptedForge = new Services.ScriptedDiffService();

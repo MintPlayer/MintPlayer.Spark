@@ -55,7 +55,7 @@ public class ApiTokenOwnerBindingTests : CoverageRavenTest
             .Select(object? (p) =>
             {
                 if (p.ParameterType == typeof(ISparkVisibility)) return visibility;
-                if (p.ParameterType == typeof(IAsyncDocumentSession)) return session;
+                if (p.ParameterType == typeof(MintPlayer.Spark.Abstractions.Storage.ISparkSession)) return MintPlayer.Spark.RavenSparkSessionExtensions.AsSparkSession(session);
                 // ⚠️ HttpContext must be explicitly null. NSubstitute auto-substitutes it otherwise,
                 // which makes `principal is null` false and sends the create path into UserManager —
                 // a concrete class that cannot be proxied. Same reasoning as ApiTokenRepositoryScopeTests.
@@ -99,7 +99,7 @@ public class ApiTokenOwnerBindingTests : CoverageRavenTest
 
         await CreateActions(session, KeyFor(Mine)).BeforeSaveAsync(Po(MyAccount), entity);
 
-        entity.Account.Should().Be(MyAccount);
+        entity.Account.Should().Be(Id<Account>.FromTrusted(MyAccount));
         entity.Hash.Should().NotBeNullOrEmpty();
     }
 
@@ -113,11 +113,11 @@ public class ApiTokenOwnerBindingTests : CoverageRavenTest
         using var store = GetDocumentStore();
         await SeedAsync(store);
         using var session = store.OpenAsyncSession();
-        var entity = new ApiToken { Description = "ci", Account = VictimAccount };
+        var entity = new ApiToken { Description = "ci", Account = Id<Account>.FromTrusted(VictimAccount) };
 
         await CreateActions(session, KeyFor(Mine)).BeforeSaveAsync(Po(MyAccount), entity);
 
-        entity.Account.Should().Be(MyAccount);
+        entity.Account.Should().Be(Id<Account>.FromTrusted(MyAccount));
     }
 
     /// <summary>
@@ -133,7 +133,7 @@ public class ApiTokenOwnerBindingTests : CoverageRavenTest
         using var store = GetDocumentStore();
         await SeedAsync(store);
         using var session = store.OpenAsyncSession();
-        var entity = new ApiToken { Description = "ci", Account = MyAccount };
+        var entity = new ApiToken { Description = "ci", Account = Id<Account>.FromTrusted(MyAccount) };
 
         var act = async () => await CreateActions(session, KeyFor(Mine)).BeforeSaveAsync(Po(parentId, parentName), entity);
 
@@ -208,7 +208,7 @@ public class ApiTokenOwnerBindingTests : CoverageRavenTest
 
         await actions.BeforeSaveAsync(Po(VictimAccount), entity);
 
-        entity.Account.Should().Be(MyAccount);
+        entity.Account.Should().Be(Id<Account>.FromTrusted(MyAccount));
     }
 
     /// <summary>
@@ -230,7 +230,7 @@ public class ApiTokenOwnerBindingTests : CoverageRavenTest
         await revoked.Should().ThrowAsync<SparkValidationException>();
 
         // Account repointed at the victim.
-        entity.Account = VictimAccount;
+        entity.Account = Id<Account>.FromTrusted(VictimAccount);
         var moved = async () => await CreateActions(session, KeyFor(Mine)).BeforeSaveAsync(Po(), entity);
         await moved.Should().ThrowAsync<SparkValidationException>();
     }

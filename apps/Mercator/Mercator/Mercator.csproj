@@ -27,6 +27,8 @@
 		<ProjectReference Include="..\..\..\libs\mail\MintPlayer.Spark.MailManager\MintPlayer.Spark.MailManager.csproj" />
 		<!-- D34: an import goes through Spark's upload sessions. -->
 		<ProjectReference Include="..\..\..\libs\files\MintPlayer.Spark.Files\MintPlayer.Spark.Files.csproj" />
+		<!-- #756 M7: the content's files off RavenDB, when Mercator:Files:Root names a folder. -->
+		<ProjectReference Include="..\..\..\libs\files\MintPlayer.Spark.Files.FileSystem\MintPlayer.Spark.Files.FileSystem.csproj" />
 		<ProjectReference Include="..\..\..\libs\history\MintPlayer.Spark.History\MintPlayer.Spark.History.csproj" />
 		<!-- D35: named snapshots with restore, shared with the icon editor to come. -->
 		<ProjectReference Include="..\..\..\libs\editor_hosting\MintPlayer.Spark.EditorHosting\MintPlayer.Spark.EditorHosting.csproj" />

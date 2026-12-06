@@ -1,0 +1,51 @@
+{
+  "$schema": "../../../../../schemas/model.schema.json",
+  "persistentObject": {
+    "id": "be3dec31-db96-46b3-b5a0-b29c01c4877e",
+    "name": "Author",
+    "clrType": "Readings.Replicated.Author",
+    "breadcrumb": "{Name}",
+    "tabs": [],
+    "groups": [],
+    "attributes": [
+      {
+        "id": "fb62ac10-8905-4c69-801a-5f93ade25d22",
+        "name": "Country",
+        "dataType": "string",
+        "isRequired": false,
+        "isReadOnly": false,
+        "order": 2,
+        "isArray": false,
+        "showedOn": "Query, PersistentObject",
+        "rules": []
+      },
+      {
+        "id": "bda551a3-5ca5-46bf-b5c0-f2631799b710",
+        "name": "Name",
+        "dataType": "string",
+        "isRequired": false,
+        "isReadOnly": false,
+        "order": 1,
+        "isArray": false,
+        "showedOn": "Query, PersistentObject",
+        "rules": []
+      }
+    ],
+    "queries": []
+  },
+  "queries": [
+    {
+      "id": "f6c0aa66-2361-46b0-9255-e1fb9b5ad411",
+      "name": "GetAuthors",
+      "source": "Database.Authors",
+      "sortColumns": [
+        {
+          "property": "Name",
+          "direction": "asc"
+        }
+      ],
+      "renderMode": "Pagination",
+      "entityType": "Author"
+    }
+  ]
+}

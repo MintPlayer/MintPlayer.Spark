@@ -1,6 +1,6 @@
 using MintPlayer.Spark;
+using MintPlayer.Spark.Abstractions;
 using MintPlayer.Spark.Organizations.Models;
-using Raven.Client.Documents.Linq;
 using SeoTester.Entities;
 
 namespace SeoTester;
@@ -26,6 +26,13 @@ public partial class SeoContext : SparkContext
     /// <c>CreatedBy</c> is created hidden by the default <c>spark.ModelAttributes</c> convention (D9).
     /// </summary>
     public IQueryable<Organization> Organizations => Session.Query<Organization>();
+
+    // The documents outside the model (#756 M8j): [IgnoreProperty] keeps each out of it, and a store with a schema creates
+    // its table.
+    [IgnoreProperty] public IQueryable<TargetCooldown> TargetCooldowns => Session.Query<TargetCooldown>();
+    [IgnoreProperty] public IQueryable<CrawlFrontier> CrawlFrontiers => Session.Query<CrawlFrontier>();
+    [IgnoreProperty] public IQueryable<LookupCache> LookupCaches => Session.Query<LookupCache>();
+    [IgnoreProperty] public IQueryable<Reports.RunReport> RunReports => Session.Query<Reports.RunReport>();
 }
 
 /// <summary>SeoTester's custom actions (<c>App_Data/actions.json</c>); their class is the name plus <c>Action</c>.</summary>

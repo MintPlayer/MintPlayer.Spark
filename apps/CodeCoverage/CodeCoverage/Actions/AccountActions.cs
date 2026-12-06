@@ -1,11 +1,11 @@
 using System.Linq.Expressions;
-using Raven.Client.Documents.Linq;
 using MintPlayer.Spark.Abstractions;
 using MintPlayer.Spark.Abstractions.Authorization;
 using CodeCoverage.Dependencies.Lifecycle;
 using CodeCoverage.Entities;
 using CodeCoverage.Services;
 using MintPlayer.SourceGenerators.Attributes;
+using MintPlayer.Spark.Abstractions.Storage;
 using MintPlayer.Spark.Actions;
 
 namespace CodeCoverage.Actions;
@@ -39,7 +39,7 @@ public partial class AccountActions : DefaultPersistentObjectActions<Account>, I
     [Inject] private readonly ISparkVisibility visibility;
     [Inject] private readonly IPermissionService permissions;
     [Inject] private readonly MintPlayer.Spark.Messaging.Abstractions.IMessageBus messageBus;
-    [Inject] private readonly Raven.Client.Documents.IDocumentStore documentStore;
+    [Inject] private readonly ISparkStore documentStore;
     [Inject] private readonly ILogger<AccountActions> logger;
     [Inject] private readonly IManager manager;
     [Inject] private readonly IEnumerable<CodeCoverage.Forge.IForgeLabels> labels;
@@ -53,7 +53,7 @@ public partial class AccountActions : DefaultPersistentObjectActions<Account>, I
     {
         var po = await base.OnLoadAsync(id, parent);
         if (po is null) return po;
-        using var session = documentStore.OpenAsyncSession();
+        using var session = documentStore.OpenSession();
         if (await session.LoadAsync<Account>(id) is { } account
             && await GetProtectedAttributesAsync("Read", account) is null)
         {
@@ -76,7 +76,7 @@ public partial class AccountActions : DefaultPersistentObjectActions<Account>, I
         if (DependencyUpdateSwitch.Transition(context.Before as Account, entity) is { } transition)
             context.Facts[DependencyUpdateSwitch.Fact] = transition;
 
-        using var session = documentStore.OpenAsyncSession();
+        using var session = documentStore.OpenSession();
         if (await PrSize.PrSizeLabelSwitch.DecideAsync(manager, session, context.Before as Account, entity) is { } decision)
             context.Facts[PrSize.PrSizeLabelSwitch.Fact] = decision;
     }
@@ -87,7 +87,7 @@ public partial class AccountActions : DefaultPersistentObjectActions<Account>, I
     /// </summary>
     public async Task OnAfterSaveCommittedAsync(MintPlayer.Spark.Abstractions.Interceptors.SparkCommittedChange change, CancellationToken cancellationToken)
     {
-        using var session = documentStore.OpenAsyncSession();
+        using var session = documentStore.OpenSession();
         if (change.Facts.TryGetValue(DependencyUpdateSwitch.Fact, out var transition))
         {
             var count = await DependencyUpdateSwitch.FanOutAsync(session, messageBus, change.Id, transition, change.OccurredAt, cancellationToken);
@@ -115,12 +115,12 @@ public partial class AccountActions : DefaultPersistentObjectActions<Account>, I
         if (action is "Query" or "Read")
             return null;
 
-        // `.In()` rather than Contains: this predicate is pushed into RQL, where Contains is
-        // untranslatable — see ApiTokenActions for the production outage that taught us.
+        // Pushed into the query: Contains, which the Spark session's RavenDB provider turns into an In — see
+        // ApiTokenActions for the production outage that raw RavenDB queries over Contains once caused.
         // The MANAGED owners (R39, D-O12), not the owner set: a read-only member of an organization reaches its installation
         // but does not manage the account.
         var owners = await visibility.GetManagedOwnersAsync();
-        return account => account.OwnerKey.In(owners);
+        return account => owners.Contains(account.OwnerKey);
     }
 
     /// <summary>

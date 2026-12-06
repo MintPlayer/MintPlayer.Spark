@@ -1,20 +1,17 @@
 using System.Diagnostics;
 using System.Globalization;
-using System.Reflection;
 using System.Text;
 using System.Text.Json;
 using Mercator.Entities;
-using Mercator.Indexes;
 using Mercator.Services;
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using MintPlayer.Spark.Abstractions.Authentication;
 using MintPlayer.Spark.Abstractions.Authorization;
+using MintPlayer.Spark.Abstractions.Storage;
 using MintPlayer.Spark.Files.Sessions;
 using MintPlayer.Spark.Testing;
-using Raven.Client.Documents;
-using Raven.Client.Documents.Session;
 using Xunit.Abstractions;
 
 namespace Mercator.Tests;
@@ -34,11 +31,9 @@ public sealed class BenchmarkFactAttribute : FactAttribute
 /// whose sizes PRD §5.9 measures on the real-survey corpus). Run it with
 /// <c>MERCATOR_BENCH=1 dotnet test --filter FullyQualifiedName~StorageBenchmark --logger "console;verbosity=detailed"</c>.
 /// </summary>
-public sealed class StorageBenchmark(ITestOutputHelper output) : RavenSparkTestDriver
+[Trait(SparkTestTraits.Database, SparkTestTraits.Any)]
+public sealed class StorageBenchmark(ITestOutputHelper output) : MercatorAppTest
 {
-    /// <summary>The storage total every save reads (<see cref="Storage_ByOwner"/>).</summary>
-    protected override IEnumerable<Assembly> IndexAssemblies => [typeof(Storage_ByOwner).Assembly];
-
     private sealed class User(string id) : ISparkCurrentPrincipal, IGroupMembershipProvider
     {
         public string? Id { get; } = id;
@@ -50,8 +45,7 @@ public sealed class StorageBenchmark(ITestOutputHelper output) : RavenSparkTestD
     private ServiceProvider Services()
     {
         var services = new ServiceCollection();
-        services.AddSingleton(Store);
-        services.AddScoped(_ => Store.OpenAsyncSession());
+        AddAppStore(services);
         var user = new User("users/bench");
         services.AddSingleton<ISparkCurrentPrincipal>(user);
         services.AddSingleton<IGroupMembershipProvider>(user);
@@ -179,10 +173,10 @@ public sealed class StorageBenchmark(ITestOutputHelper output) : RavenSparkTestD
         records.Clear();
 
         DrawingContent head;
-        using (var session = Store.OpenAsyncSession()) head = (await session.LoadAsync<DrawingContent>($"DrawingContents/{key}"))!;
+        using (var session = Store.OpenSession()) head = (await session.LoadAsync<DrawingContent>($"DrawingContents/{key}"))!;
         List<long> sizes;
-        using (var session = Store.OpenAsyncSession())
-            sizes = (await session.Advanced.LoadStartingWithAsync<DrawingChunk>($"DrawingChunks/{key}/", pageSize: 4096)).Select(c => (long)c.Json.Length).Order().ToList();
+        using (var session = Store.OpenSession())
+            sizes = (await session.LoadStartingWithAsync<DrawingChunk>($"DrawingChunks/{key}/", pageSize: 4096)).Select(c => (long)c.Json.Length).Order().ToList();
         output.WriteLine($"depth {head.ChunkDepth}, {sizes.Count:N0} chunks, median {sizes[sizes.Count / 2] / 1024.0:0.0} KB, largest {sizes[^1] / 1024.0:0.0} KB, total {head.Bytes / 1048576.0:0.0} MB");
 
         // Load: three times, the stream written to a counting sink.
@@ -228,7 +222,7 @@ public sealed class StorageBenchmark(ITestOutputHelper output) : RavenSparkTestD
             var result = await Call(sp, s => s.ApplyAsync(grownKey, new ApplyOpsRequest(save + 1, ops, null, null, null), default));
             Status(result).Should().Be(200);
         }
-        using (var session = Store.OpenAsyncSession())
+        using (var session = Store.OpenSession())
         {
             var grownHead = (await session.LoadAsync<DrawingContent>($"DrawingContents/{grownKey}"))!;
             output.WriteLine($"grown by 20 saves of 500: {clock.ElapsedMilliseconds:N0} ms, depth {grownHead.ChunkDepth}, {grownHead.HeadRecords:N0} records");

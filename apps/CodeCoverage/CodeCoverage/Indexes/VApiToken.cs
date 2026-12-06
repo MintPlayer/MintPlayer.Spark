@@ -12,13 +12,12 @@ namespace CodeCoverage.Indexes;
 /// <remarks>
 /// The three account fields live here and not on <see cref="ApiToken"/>, because on the token they
 /// were copies — and a copy of an owner's login is wrong the moment the account is renamed. The
-/// index re-reads them from the account whenever either document changes.
+/// view joins them from the account when it is read (<see cref="ApiTokens_Overview"/>).
 /// <para>
 /// <see cref="ApiToken.Hash"/> is deliberately absent: Spark projects only declared attributes, and
 /// the hash must never reach the wire.
 /// </para>
 /// </remarks>
-[FromIndex(typeof(ApiTokens_Overview))]
 public partial class VApiToken
 {
     public string? Id { get; set; }
@@ -27,7 +26,7 @@ public partial class VApiToken
     public string Scope { get; set; } = ApiTokenScope.Account;
 
     [Reference(typeof(Account))]
-    public string? Account { get; set; }
+    public Id<Account>? Account { get; set; }
 
     /// <summary>The owner's current login, from the account. Display only.</summary>
     public string? AccountLogin { get; set; }

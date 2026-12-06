@@ -13,6 +13,19 @@ public static class SparkFileKeys
     public static bool IsVariantName(string? variant)
         => variant is { Length: > 0 and <= 64 } && variant.All(c => char.IsAsciiLetterOrDigit(c) || c is '-' or '_');
 
+    /// <summary>
+    /// Whether <paramref name="fileId"/> is one Files minted for a file attribute: a claimed upload's id, 32 lower-case hex
+    /// digits, or one of its variants (<c>{fileId}.{variant}</c>). Any other id names an object that server code wrote
+    /// itself (<see cref="ISparkEntityFiles"/>: <c>report.pdf</c>, <c>records.gz</c>), which no attribute holds.
+    /// </summary>
+    public static bool IsAttributeFileId(string fileId)
+    {
+        ArgumentNullException.ThrowIfNull(fileId);
+        var dot = fileId.IndexOf('.');
+        var id = dot < 0 ? fileId : fileId[..dot];
+        return id.Length == 32 && id.All(char.IsAsciiHexDigitLower) && (dot < 0 || IsVariantName(fileId[(dot + 1)..]));
+    }
+
     /// <summary>Every key an upload has staged: the original and each variant. A refusal deletes them all.</summary>
     public static IEnumerable<string> StagedKeys(this IFileStore store, SparkFileUpload upload)
     {

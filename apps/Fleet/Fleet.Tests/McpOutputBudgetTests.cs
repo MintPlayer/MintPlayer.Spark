@@ -148,7 +148,7 @@ public class McpOutputBudgetTests(ITestOutputHelper output) : RavenSparkTestDriv
                 RegisteredAt = new DateTimeOffset(2020, 1 + i % 12, 1, 9, 0, 0, TimeSpan.FromHours(1)),
                 PromoVideoUrl = $"https://video.example/{Text(60)}",
                 PoliceReportNumber = $"PR-{Text(20)}",
-                Manager = $"People/budget-{i % 200:D3}",
+                Manager = Id<Fleet.Replicated.Person>.FromTrusted($"People/budget-{i % 200:D3}"),
                 Description = TranslatedString.Create(Text(300), Text(300), Text(300)),
                 CreatedBy = userId,
                 CreatedAt = DateTimeOffset.UtcNow,

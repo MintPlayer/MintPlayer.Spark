@@ -33,7 +33,7 @@ public class RepoSettingsControllerTests : CoverageRavenTest
     {
         var services = new ServiceCollection();
         services.AddLogging();
-        services.AddSingleton(session);
+        services.AddCoverageSession(session);
         services.AddSingleton<CodeCoverage.Services.IRepositoryResolver>(new TestRepositoryResolver(session));
         services.AddSingleton<CodeCoverage.Services.IGitHubAccessService>(access);
         // The real adapter and facade, so the authorization call this fixture counts still

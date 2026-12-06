@@ -63,6 +63,42 @@ public class ValueObjectCompletenessAnalyzerTests
     }
 
     /// <summary>
+    /// A root marked <c>[IgnoreProperty]</c> is a collection the app stores that is no persistent object (#756 M8j). The
+    /// model never reaches it, so its lists need no value objects: off RavenDB an unmarked list is a JSON column.
+    /// </summary>
+    [Fact]
+    public async Task A_root_outside_the_model_is_not_walked()
+    {
+        var diagnostics = await RunAsync("""
+            using System.Collections.Generic;
+            using MintPlayer.Spark;
+            using MintPlayer.Spark.Abstractions;
+            using System.Linq;
+
+            namespace TestApp;
+
+            public class AppContext : SparkContext
+            {
+                [IgnoreProperty]
+                public IQueryable<Person> People { get; set; } = null!;
+            }
+
+            public class Person
+            {
+                public string? Id { get; set; }
+                public List<PhoneNumber> Phones { get; set; } = new();
+            }
+
+            public class PhoneNumber
+            {
+                public string Number { get; set; } = string.Empty;
+            }
+            """);
+
+        diagnostics.Should().BeEmpty();
+    }
+
+    /// <summary>
     /// The message carries the fully-qualified name because, for a type in a referenced assembly,
     /// it is all the developer gets — a `dotnet build` diagnostic there has no file and no line.
     /// </summary>

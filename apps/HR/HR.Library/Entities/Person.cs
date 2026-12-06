@@ -29,13 +29,13 @@ public partial class Person
 
     /// <summary>The company the person currently works for.</summary>
     [Reference(typeof(Company))]
-    public string? Company { get; set; }
+    public Id<Company>? Company { get; set; }
 
     // Multi-reference: a person can hold several professions. Renders as a searchable
     // multi-select (bs-tree-select) on the edit form and as chips on detail/list.
     /// <summary>All professions the person holds; several can be selected.</summary>
     [Reference(typeof(Profession))]
-    public List<string> Professions { get; set; } = [];
+    public List<Id<Profession>> Professions { get; set; } = [];
 
     /// <summary>Home address of the person.</summary>
     public Address? Address { get; set; }

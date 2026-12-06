@@ -1,3 +1,4 @@
+using MintPlayer.Spark;
 using CodeCoverage.Entities;
 using CodeCoverage.Feedback;
 using CodeCoverage.Forge;
@@ -63,7 +64,7 @@ public class BackportRecipientTests : CoverageRavenTest
         }
         using var session = store.OpenAsyncSession();
         runSession = session;
-        await new BackportRecipient(session, new SingleForgeResolver(integration), [forge], [git], writer, regenerations, outbox, TimeProvider.System, Tests.Commands.CommandTestKit.Lifecycle(store, Reactions), NullLogger<BackportRecipient>.Instance, webhooks.Publisher)
+        await new BackportRecipient(session.AsSparkSession(), new SingleForgeResolver(integration), [forge], [git], writer, regenerations, outbox, TimeProvider.System, Tests.Commands.CommandTestKit.Lifecycle(store, Reactions), NullLogger<BackportRecipient>.Instance, webhooks.Publisher)
             .HandleAsync(new BackportMessage { RepositoryId = RepositoryId, Number = 7, Lines = lines, ActorLogin = actor, Source = source, Draft = draft });
     }
 

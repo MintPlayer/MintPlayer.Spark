@@ -42,9 +42,9 @@ namespace CodeCoverage.Migrations;
 /// </para>
 /// <para>
 /// Re-running is safe: a converted document has no BranchId on its first entry
-/// and returns before any write. And should this migration never run at all,
-/// nothing breaks — <see cref="Services.LegacyBranchCompatibility"/> performs the
-/// same derivation as documents are loaded, so reports stay readable either way.
+/// and returns before any write. The load-time hook that performed the same
+/// derivation, <c>LegacyBranchCompatibility</c>, is gone (#756 A9, M8h): this
+/// migration converted every document, so none is left for it to read.
 /// </para>
 /// </remarks>
 public partial class M_202609190900_BranchesBecomePerLineArmSets : ISparkMigration
@@ -52,10 +52,18 @@ public partial class M_202609190900_BranchesBecomePerLineArmSets : ISparkMigrati
     public static long Version => 202609190900;
     public static string? Description => "Branch coverage becomes a per-line arm set plus a floor";
 
-    [Inject] private readonly IDocumentStore store;
+    [Inject] private readonly IDocumentStore? raven;
+
+    /// <summary>RavenDB's store: the documents this migration converts were only ever written to RavenDB (#756 PRD D3 (b)).</summary>
+    private IDocumentStore store => raven ?? throw new InvalidOperationException("A RavenDB migration ran without RavenDB.");
 
     public async Task UpAsync(CancellationToken cancellationToken)
     {
+        // RavenDB only (#756 PRD D3 (b)): IDocumentStore is registered by UseRavenDb alone, and a database on another
+        // store never held these documents.
+        if (raven is null)
+            return;
+
         var operation = await store.Operations.SendAsync(
             new PatchByQueryOperation(
                 new IndexQuery

@@ -1,8 +1,6 @@
 using MintPlayer.SourceGenerators.Attributes;
+using MintPlayer.Spark.Abstractions.Storage;
 using MintPlayer.Spark.Messaging.Abstractions;
-using Raven.Client.Documents;
-using Raven.Client.Documents.Linq;
-using Raven.Client.Documents.Session;
 using SeoTester.Catalogue;
 using SeoTester.Checks;
 using SeoTester.Crawling;
@@ -24,7 +22,7 @@ namespace SeoTester.Crawler;
 /// </summary>
 public partial class AggregateRecipient : IRecipient<AggregateMessage>
 {
-    [Inject] private readonly IAsyncDocumentSession session;
+    [Inject] private readonly ISparkSession session;
     [Inject] private readonly IMessageContext context;
     [Inject] private readonly RunPipeline pipeline;
     [Inject] private readonly Catalogue.CatalogueSnapshots snapshots;
@@ -86,20 +84,20 @@ public partial class AggregateRecipient : IRecipient<AggregateMessage>
 
         var now = pipeline.NowUtc;
         var id = run.Id.Value;
-        session.Advanced.Patch<AuditRun, string>(id, r => r.Status, AuditRunStatus.Completed);
+        session.PatchSet<AuditRun, string>(id, r => r.Status, AuditRunStatus.Completed);
         RunPipeline.PatchProgress(session, id, "done", frontier?.Fetched ?? pages.Count, frontier?.Seen.Count ?? pages.Count, null);
-        session.Advanced.Patch<AuditRun, DateTime?>(id, r => r.CompletedAtUtc, now);
-        session.Advanced.Patch<AuditRun, int?>(id, r => r.Score, card.Overall);
-        session.Advanced.Patch<AuditRun, string>(id, r => r.Grade!, card.Grade!);
-        session.Advanced.Patch<AuditRun, List<RunCategoryScore>>(id, r => r.CategoryScores, categoryScores);
-        session.Advanced.Patch<AuditRun, List<RunCheckResult>>(id, r => r.CheckResults, checkResults);
-        session.Advanced.Patch<AuditRun, string>(id, r => r.Error!, frontier?.StopReason is { } stop ? "The crawl stopped early: " + stop + "." : null!);
+        session.PatchSet<AuditRun, DateTime?>(id, r => r.CompletedAtUtc, now);
+        session.PatchSet<AuditRun, int?>(id, r => r.Score, card.Overall);
+        session.PatchSet<AuditRun, string?>(id, r => r.Grade, card.Grade);
+        session.PatchSet<AuditRun, List<RunCategoryScore>>(id, r => r.CategoryScores, categoryScores);
+        session.PatchSet<AuditRun, List<RunCheckResult>>(id, r => r.CheckResults, checkResults);
+        session.PatchSet<AuditRun, string?>(id, r => r.Error, frontier?.StopReason is { } stop ? "The crawl stopped early: " + stop + "." : null);
         if (run.SiteId is { } siteId)
         {
-            session.Advanced.Patch<Site, string>(siteId, s => s.LatestRunId!, id);
-            session.Advanced.Patch<Site, int?>(siteId, s => s.LatestScore, card.Overall);
-            session.Advanced.Patch<Site, string>(siteId, s => s.LatestGrade!, card.Grade!);
-            session.Advanced.Patch<Site, DateTime?>(siteId, s => s.LatestRunAtUtc, now);
+            session.PatchSet<Site, string?>(siteId, s => s.LatestRunId, id);
+            session.PatchSet<Site, int?>(siteId, s => s.LatestScore, card.Overall);
+            session.PatchSet<Site, string?>(siteId, s => s.LatestGrade, card.Grade);
+            session.PatchSet<Site, DateTime?>(siteId, s => s.LatestRunAtUtc, now);
         }
         if (frontier is not null)
             session.Delete(frontier);
@@ -122,11 +120,9 @@ public partial class AggregateRecipient : IRecipient<AggregateMessage>
         if (run.SiteId is not { } siteId)
             return null;
         var id = run.Id;
-        return await session.Query<AuditRun>()
-            .Customize(c => c.WaitForNonStaleResults(TimeSpan.FromSeconds(5)))
+        return await session.FirstOrDefaultAsync(session.Query<AuditRun>(TimeSpan.FromSeconds(5))
             .Where(r => r.SiteId == siteId && r.Status == AuditRunStatus.Completed && r.Id != id)
-            .OrderByDescending(r => r.CompletedAtUtc)
-            .FirstOrDefaultAsync(cancellationToken);
+            .OrderByDescending(r => r.CompletedAtUtc), cancellationToken);
     }
 
     /// <summary>New: flagged now but not before; Fixed: flagged before, passing now; Unchanged otherwise.</summary>

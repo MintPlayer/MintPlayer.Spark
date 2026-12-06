@@ -19,7 +19,10 @@ namespace MintPlayer.Spark.Files.Services;
 /// deleted when:
 /// <list type="bullet">
 /// <item>it is staged, and its upload document is gone (expired), claimed or refused;</item>
-/// <item>it is an entity's file, and the entity is gone or no longer holds that file id anywhere in its document.</item>
+/// <item>it is an entity's object, and the entity is gone;</item>
+/// <item>it is an attribute's file (<see cref="SparkFileKeys.IsAttributeFileId"/>), and the entity no longer holds that file
+/// id anywhere in its document. An object the app named itself (<see cref="ISparkEntityFiles"/>) stays while its entity
+/// exists.</item>
 /// </list>
 /// On RavenDB documents are read raw, never through a typed or <c>object</c> load: the sweep must not depend on a CLR type, and
 /// every <c>FileId</c> in the document counts, however deeply nested. A store with a schema loads the row as its stored type. Deletes are idempotent, so two instances sweeping at once
@@ -75,7 +78,9 @@ internal sealed partial class FilesReconciler
             var fileIds = await FileIdsAsync(chunk.Select(h => h.EntityId).Distinct(StringComparer.OrdinalIgnoreCase).ToArray(), cancellationToken);
             foreach (var (key, entityId, fileId) in chunk)
             {
-                if (!fileIds.TryGetValue(entityId, out var ids) || !ids.Contains(fileId))
+                // A gone entity's objects all go. An existing entity keeps its own objects (ISparkEntityFiles, #756 M7):
+                // no attribute holds them, and deleting one it no longer names is the app's work.
+                if (!fileIds.TryGetValue(entityId, out var ids) || (SparkFileKeys.IsAttributeFileId(fileId) && !ids.Contains(fileId)))
                     deleted.Add(key);
             }
         }

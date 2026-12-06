@@ -1,3 +1,4 @@
+using MintPlayer.Spark;
 using MintPlayer.Spark.Abstractions;
 using System.Text.Json;
 using CodeCoverage.Dependencies.Lifecycle;
@@ -82,7 +83,7 @@ public class DependencyPreviewToReleaseEndToEndTests : RavenSparkTestDriver
 
         string table;
         using (var session = Store.OpenAsyncSession())
-            table = await DependencyPlatformTable.JsonAsync(session, [], [], CancellationToken.None);
+            table = await DependencyPlatformTable.JsonAsync(session.AsSparkSession(), [], [], CancellationToken.None);
         using var parsed = JsonDocument.Parse(table);
         var row = parsed.RootElement.GetProperty("sdks").GetProperty("dotnet").EnumerateArray().Single();
 
@@ -133,7 +134,7 @@ public class DependencyPreviewToReleaseEndToEndTests : RavenSparkTestDriver
 
         string table;
         using (var session = Store.OpenAsyncSession())
-            table = await DependencyPlatformTable.JsonAsync(session, [], [], CancellationToken.None);
+            table = await DependencyPlatformTable.JsonAsync(session.AsSparkSession(), [], [], CancellationToken.None);
         using var parsed = JsonDocument.Parse(table);
         var row = parsed.RootElement.GetProperty("sdks").GetProperty("dotnet").EnumerateArray().Single();
         LookupRecord Package(string name, string current, string next) => DependencyTestKit.Record(name, current,
@@ -177,7 +178,7 @@ public class DependencyPreviewToReleaseEndToEndTests : RavenSparkTestDriver
 
         string table;
         using (var session = Store.OpenAsyncSession())
-            table = await DependencyPlatformTable.JsonAsync(session, [], [], CancellationToken.None);
+            table = await DependencyPlatformTable.JsonAsync(session.AsSparkSession(), [], [], CancellationToken.None);
         using var parsed = JsonDocument.Parse(table);
         var row = parsed.RootElement.GetProperty("sdks").GetProperty("dotnet").EnumerateArray().Single();
         LookupRecord Package(string name, string current, string next, EUpdateType type) => DependencyTestKit.Record(name, current,

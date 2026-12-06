@@ -5,11 +5,11 @@ using Microsoft.AspNetCore.Antiforgery;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.Extensions.Caching.Memory;
+using MintPlayer.Spark.Abstractions.Storage;
 using MintPlayer.Spark.Endpoints;
 using MintPlayer.Spark.Messaging.Abstractions;
 using MintPlayer.Spark.Services;
 using MintPlayer.SourceGenerators.Attributes;
-using Raven.Client.Documents.Session;
 using CoverageYml = CodeCoverage.Feedback.CoverageYml;
 using MergeQueueYml = CodeCoverage.MergeQueue.MergeQueueYml;
 using QueueDocument = CodeCoverage.Entities.MergeQueue;
@@ -36,7 +36,7 @@ namespace CodeCoverage.Controllers;
 [ApiController]
 public partial class MergeQueueController : ControllerBase
 {
-    [Inject] private readonly IAsyncDocumentSession session;
+    [Inject] private readonly ISparkSession session;
     [Inject] private readonly IRepositoryScope scope;
     [Inject] private readonly IForgeIntegrationResolver forges;
     [Inject] private readonly IEnumerable<IForgeAccessService> accounts;

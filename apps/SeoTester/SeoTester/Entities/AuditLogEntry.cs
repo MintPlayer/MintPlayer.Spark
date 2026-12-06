@@ -56,7 +56,7 @@ public static class AuditLogKinds
 /// <summary>
 /// The per-target cool-down for unverified targets across all users (D17, D37). Not a persistent object: read and
 /// written by <c>StartAudit</c> by id, <c>TargetCooldowns/{host}</c>. It expires with the cool-down (X1), so an expired
-/// one that RavenDB has not swept yet must be treated as absent: compare <see cref="ExpiresAtUtc"/> yourself.
+/// one that the store's sweep has not deleted yet must be treated as absent: compare <see cref="ExpiresAtUtc"/> yourself.
 /// </summary>
 [IdKind(SparkIdKind.Natural)]
 public partial class TargetCooldown : IExpiring

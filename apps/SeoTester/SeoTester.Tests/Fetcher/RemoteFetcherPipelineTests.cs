@@ -36,7 +36,7 @@ public class RemoteFetcherPipelineTests(SeoRemoteFetcherHostFixture host)
         await SetSettingAsync(host, SeoQuotas.Audits.Limit.Key, "-1");
         var (status, body, raw) = await ActionAsync(host, SiteTypeId, "Site", "StartAudit", site.Id.Value, Max);
         status.Should().Be(HttpStatusCode.OK, raw);
-        var run = await FakeSite.FinishedAsync(host.Database, body.GetProperty("result").GetProperty("runId").GetString()!);
+        var run = await FakeSite.FinishedAsync(host.Store, body.GetProperty("result").GetProperty("runId").GetString()!);
 
         run.Status.Should().Be(AuditRunStatus.Completed, run.Error);
         run.PagesDone.Should().Be(4, "/, /a, /b, /old: /private is disallowed");
@@ -107,7 +107,7 @@ public sealed class SeoRemoteFetcherHostFixture : SeoTesterHostFixture
         await base.InitializeAsync();
     }
 
-    protected override SeoTesterWebAppFactory CreateFactory() => new(Store, HostSettings, dns: null, web: AppWeb, tls: null,
+    protected override SeoTesterWebAppFactory CreateFactory() => new(Database, HostSettings, dns: null, web: AppWeb, tls: null,
         configureServices: services =>
         {
             services.AddSingleton<SeoTester.Dns.ISeoDns>(AppDns);

@@ -44,9 +44,9 @@ public class SharingAndPasskeyTests(SeoTesterHostFixture host)
             (await PostAsync(host, "/spark/share/load", link, null)).Status.Should().Be(HttpStatusCode.NotFound);
             (await ActionAsync(host, SiteTypeId, "Site", "ShareLink", site.Id.Value, Ann)).Raw.Should().NotContain("/shared/");
 
-            using (var session = host.Database.OpenAsyncSession())
+            using (var session = host.Store.OpenSession())
             {
-                (await session.LoadAsync<SeoTester.Entities.Site>(site.Id.Value)).IsVerified = true;
+                (await session.LoadAsync<SeoTester.Entities.Site>(site.Id.Value))!.IsVerified = true;
                 await session.SaveChangesAsync();
             }
             (await PostAsync(host, "/spark/share/load", link, null)).Status.Should().Be(HttpStatusCode.OK);

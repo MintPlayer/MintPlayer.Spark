@@ -1,3 +1,4 @@
+using MintPlayer.Spark;
 using CodeCoverage.Entities;
 using CodeCoverage.Forge;
 using CodeCoverage.LookupReferences;
@@ -33,7 +34,7 @@ public class PrSizeLabelRecipientTests : CoverageRavenTest
     {
         using var session = store.OpenAsyncSession();
         var bus = new RecordingMessageBus();
-        var recipient = new PrSizeLabelEventsRecipient(session, bus);
+        var recipient = new PrSizeLabelEventsRecipient(session.AsSparkSession(), bus);
         await recipient.HandleAsync(new ForgeWebhookMessage<PullRequestUpdated>(EForgeProvider.GitHub,
             new PullRequestUpdated(RepositoryId, 7, Sha, "feature", "master", "b", null, false, false, additions, deletions, 3)));
         return bus.Broadcast;
@@ -42,7 +43,7 @@ public class PrSizeLabelRecipientTests : CoverageRavenTest
     private static async Task ApplyAsync(IDocumentStore store, FakeForgeLabels forge, int? additions = 40, int? deletions = 2, int? changedFiles = 3)
     {
         using var session = store.OpenAsyncSession();
-        var recipient = new PrSizeLabelRecipient(session, [forge], PrSizeLabelPacing.None, NullLogger<PrSizeLabelRecipient>.Instance);
+        var recipient = new PrSizeLabelRecipient(session.AsSparkSession(), [forge], PrSizeLabelPacing.None, NullLogger<PrSizeLabelRecipient>.Instance);
         await recipient.HandleAsync(new ApplyPrSizeLabelMessage
         {
             RepositoryId = RepositoryId,
@@ -255,7 +256,7 @@ public class PrSizeLabelRecipientTests : CoverageRavenTest
         await ApplyAsync(store, forge);
 
         using (var session = store.OpenAsyncSession())
-            await new PrSizeLabelRecipient(session, [forge], PrSizeLabelPacing.None, NullLogger<PrSizeLabelRecipient>.Instance)
+            await new PrSizeLabelRecipient(session.AsSparkSession(), [forge], PrSizeLabelPacing.None, NullLogger<PrSizeLabelRecipient>.Instance)
                 .HandleAsync(new RemovePrSizeLabelsMessage { RepositoryId = RepositoryId });
 
         forge.Labels.Should().BeEmpty();

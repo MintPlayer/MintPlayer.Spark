@@ -25,6 +25,10 @@
 		<PackageReference Include="MintPlayer.Spark" />
 <!--#if (IsRaven) -->
 		<PackageReference Include="MintPlayer.Spark.RavenDB" />
+<!--#elif (IsSqlServer) -->
+		<PackageReference Include="MintPlayer.Spark.SqlServer" />
+<!--#elif (IsPostgreSql) -->
+		<PackageReference Include="MintPlayer.Spark.PostgreSql" />
 <!--#else -->
 		<PackageReference Include="MintPlayer.Spark.InMemory" />
 <!--#endif -->
@@ -39,6 +43,12 @@
 		<!-- [Inject] on readonly fields: the generator writes the constructor. -->
 		<PackageReference Include="MintPlayer.SourceGenerators" PrivateAssets="all"
 		                  IncludeAssets="runtime; build; native; contentfiles; analyzers; buildtransitive" />
+<!--#if (IsRelational) -->
+		<!-- The migration writer that model synchronization loads (EF Design). A development dependency: it stays out
+		     of every publish. -->
+		<PackageReference Include="MintPlayer.Spark.Relational.Design" PrivateAssets="all"
+		                  IncludeAssets="runtime; build; native; contentfiles; analyzers; buildtransitive" />
+<!--#endif -->
 	</ItemGroup>
 
 	<ItemGroup>

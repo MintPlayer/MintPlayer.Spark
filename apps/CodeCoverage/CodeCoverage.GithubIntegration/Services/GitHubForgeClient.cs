@@ -1,7 +1,7 @@
 using CodeCoverage.Entities;
 using CodeCoverage.Forge;
 using MintPlayer.SourceGenerators.Attributes;
-using Raven.Client.Documents.Session;
+using MintPlayer.Spark.Abstractions.Storage;
 using Microsoft.Extensions.Logging;
 
 namespace CodeCoverage.Services;
@@ -30,7 +30,7 @@ public partial class GitHubForgeClient : IForgeClient
 {
     [Inject] private readonly IGitHubDiffService diffService;
     [Inject] private readonly IGitHubContentService contentService;
-    [Inject] private readonly IAsyncDocumentSession session;
+    [Inject] private readonly ISparkSession session;
     [Inject] private readonly MintPlayer.Spark.Webhooks.GitHub.Services.IGitHubInstallationService installationService;
     [Inject] private readonly ILogger<GitHubForgeClient> logger;
 

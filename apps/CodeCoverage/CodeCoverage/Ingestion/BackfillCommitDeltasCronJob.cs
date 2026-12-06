@@ -1,10 +1,8 @@
 using CodeCoverage.Entities;
 using CodeCoverage.Indexes;
 using MintPlayer.SourceGenerators.Attributes;
+using MintPlayer.Spark.Abstractions.Storage;
 using MintPlayer.Spark.Cron;
-using Raven.Client.Documents;
-using Raven.Client.Documents.Linq;
-using Raven.Client.Documents.Session;
 
 namespace CodeCoverage.Ingestion;
 
@@ -20,7 +18,7 @@ namespace CodeCoverage.Ingestion;
 /// </summary>
 public partial class BackfillCommitDeltasCronJob : ISparkCronJob
 {
-    [Inject] private readonly IAsyncDocumentSession session;
+    [Inject] private readonly ISparkSession session;
     [Inject] private readonly ICommitAssembler assembler;
     [Inject] private readonly ILogger<BackfillCommitDeltasCronJob> logger;
 
@@ -33,7 +31,7 @@ public partial class BackfillCommitDeltasCronJob : ISparkCronJob
 
     public async Task RunAsync(CancellationToken cancellationToken)
     {
-        var pending = await session.Query<VCommit, Commits_ByRepository>()
+        var pendingRows = await session.ToListAsync(session.Query<VCommit, Commits_ByRepository>()
             // ⚠️ Fork-contributed commits are excluded, and the reason is capacity rather than correctness:
             // this is ONE global queue draining a handful of commits every five minutes for the whole
             // installation, and each one costs a forge call. Fork uploads are anonymous and bounded only
@@ -42,9 +40,8 @@ public partial class BackfillCommitDeltasCronJob : ISparkCronJob
             // everybody. A fork commit has no first-party delta worth computing anyway.
             .Where(r => r.HasCoverage && !r.ParentLookupDone && r.ContributedFromFork != true)
             .OrderBy(r => r.Date)
-            .OfType<Commit>()
-            .Take(SliceSize)
-            .ToListAsync(cancellationToken);
+            .Take(SliceSize), cancellationToken);
+        var pending = await session.LoadDocumentsAsync<Commit>(pendingRows.Select(r => r.Id), cancellationToken);
 
         if (pending.Count == 0)
             return;

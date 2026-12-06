@@ -123,8 +123,9 @@ internal sealed class InMemorySparkSession : ISparkSession
             throw new NotSupportedException(
                 $"The in-memory store has no indexes ({typeof(TIndex).Name}). Query the collection with Query<{typeof(T).Name}>() instead.");
         var view = (Abstractions.Views.ISparkView)new TIndex();
-        if (view.RowType != typeof(T))
-            throw new InvalidOperationException($"View {view.Name} yields {view.RowType.Name}, not {typeof(T).Name}.");
+        // A view with a row per entity answers for its entities too (#756 M8i): here, the collection.
+        if (Abstractions.Views.SparkViewEntries.QueriesEntities(view, typeof(T)))
+            return Query<T>();
         return (IQueryable<T>)InMemoryViewRenderer.Render(view, this);
     }
 
@@ -158,6 +159,24 @@ internal sealed class InMemorySparkSession : ISparkSession
     /// <remarks>Untyped, as on RavenDB: an id names one document across every collection, and the caller checks which one.</remarks>
     public Task<IReadOnlyDictionary<string, object?>> LoadReferencedAsync(Type target, IEnumerable<string> ids, CancellationToken cancellationToken = default)
         => LoadAsync<object>(ids, cancellationToken);
+
+    /// <remarks>The stored documents, read as detached copies, as RavenDB's stream and a relational store read them.</remarks>
+    public async IAsyncEnumerable<SparkStreamResult<T>> StreamStartingWithAsync<T>(string idPrefix,
+        [System.Runtime.CompilerServices.EnumeratorCancellation] CancellationToken cancellationToken = default) where T : class
+    {
+        ArgumentException.ThrowIfNullOrEmpty(idPrefix);
+        Request();
+        var collection = typeof(T) == typeof(object) ? null : GetCollectionName(typeof(T));
+        foreach (var entry in database.StartingWith(idPrefix))
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            if (collection is not null && !string.Equals(entry.Collection, collection, StringComparison.OrdinalIgnoreCase))
+                continue;
+            if (Read<T>(entry) is { } row)
+                yield return new SparkStreamResult<T>(entry.Id, row, entry.Version);
+        }
+        await Task.CompletedTask;
+    }
 
     public Task<IReadOnlyList<T>> LoadStartingWithAsync<T>(string idPrefix, int start = 0, int pageSize = 25, string? startAfter = null, CancellationToken cancellationToken = default) where T : class
     {
@@ -313,7 +332,17 @@ internal sealed class InMemorySparkSession : ISparkSession
         Delete(entity.GetType(), id);
     }
 
-    public Task SaveChangesAsync(CancellationToken cancellationToken = default)
+    public async Task SaveChangesAsync(CancellationToken cancellationToken = default)
+    {
+        await CommitAsync(cancellationToken);
+        await afterCommit.RunAsync(cancellationToken);
+    }
+
+    private readonly SparkAfterCommitActions afterCommit = new();
+
+    public void AfterSaveChanges(Func<CancellationToken, Task> action) => afterCommit.Add(action);
+
+    private Task CommitAsync(CancellationToken cancellationToken)
     {
         var writes = new List<InMemoryDatabase.Write>();
         var stored = new List<(Tracked Row, string Json)>();
@@ -338,6 +367,10 @@ internal sealed class InMemorySparkSession : ISparkSession
         }
         foreach (var (id, expected) in deletesById)
             writes.Add(new InMemoryDatabase.Remove(id, expected));
+        // As RavenDB and the relational store do: a patch applies to the stored document, so a document this unit of
+        // work also writes would take one of the two and lose the other.
+        if (patches.FirstOrDefault(p => writes.Any(w => string.Equals(w.Id, p.Id, StringComparison.OrdinalIgnoreCase))) is { } both)
+            throw new InvalidOperationException($"A patch of '{both.Id}', which this session also writes: change the document itself instead.");
         writes.AddRange(patches);
 
         if (writes.Count == 0 && reservations.Count == 0)
@@ -378,6 +411,51 @@ internal sealed class InMemorySparkSession : ISparkSession
                 ?? throw new InvalidOperationException($"Cannot append to {list} of '{id}': the list is null or fixed-size.");
             target.Add(item);
             return SparkDocumentJson.Serialize(row);
+        }));
+    }
+
+    /// <remarks>A value whose JSON is the stored one's writes nothing, as RavenDB's patch does.</remarks>
+    public void PatchSet<T, TValue>(string id, System.Linq.Expressions.Expression<Func<T, TValue>> member, TValue value) where T : class
+    {
+        ArgumentException.ThrowIfNullOrEmpty(id);
+        var read = member.Compile();
+        var setter = new SparkSetters<T>().Set(member, value).Setters[0];
+        var json = SparkDocumentJson.Serialize(value);
+        patches.Add(new InMemoryDatabase.Patch(id, entry =>
+        {
+            var row = Read<T>(entry) ?? throw new InvalidOperationException($"Document '{id}' is not a {typeof(T).Name}.");
+            if (SparkDocumentJson.Serialize(read(row)) == json)
+                return null;
+            setter.ApplyTo(row);
+            return SparkDocumentJson.Serialize(row);
+        }));
+    }
+
+    public void PatchIncrement<T, TValue>(string id, System.Linq.Expressions.Expression<Func<T, TValue>> member, TValue delta)
+        where T : class where TValue : struct, System.Numerics.INumber<TValue>
+    {
+        ArgumentException.ThrowIfNullOrEmpty(id);
+        var read = member.Compile();
+        var setter = new SparkSetters<T>().Set(member, delta).Setters[0];
+        patches.Add(new InMemoryDatabase.Patch(id, entry =>
+        {
+            if (delta == TValue.Zero)
+                return null;
+            var row = Read<T>(entry) ?? throw new InvalidOperationException($"Document '{id}' is not a {typeof(T).Name}.");
+            (setter with { Value = read(row) + delta }).ApplyTo(row);
+            return SparkDocumentJson.Serialize(row);
+        }));
+    }
+
+    /// <remarks>The commit runs a patch under the database's lock, so changes from concurrent units of work queue.</remarks>
+    public void Patch<T>(string id, Func<T, bool> change) where T : class
+    {
+        ArgumentException.ThrowIfNullOrEmpty(id);
+        ArgumentNullException.ThrowIfNull(change);
+        patches.Add(new InMemoryDatabase.Patch(id, entry =>
+        {
+            var row = Read<T>(entry) ?? throw new InvalidOperationException($"Document '{id}' is not a {typeof(T).Name}.");
+            return change(row) ? SparkDocumentJson.Serialize(row) : null;
         }));
     }
 
@@ -509,6 +587,7 @@ internal sealed class InMemorySparkSession : ISparkSession
         deletesById.Clear();
         reservations.Clear();
         patches.Clear();
+        afterCommit.Clear();
     }
 
     public Task<List<T>> ToListAsync<T>(IQueryable<T> query, CancellationToken cancellationToken = default) => Task.FromResult(query.ToList());

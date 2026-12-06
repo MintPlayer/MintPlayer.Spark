@@ -61,7 +61,7 @@ public class ApiTokenRepositoryScopeTests : CoverageRavenTest
             .Select(p =>
             {
                 if (p.ParameterType == typeof(ISparkVisibility)) return visibility;
-                if (p.ParameterType == typeof(IAsyncDocumentSession)) return session;
+                if (p.ParameterType == typeof(MintPlayer.Spark.Abstractions.Storage.ISparkSession)) return MintPlayer.Spark.RavenSparkSessionExtensions.AsSparkSession(session);
                 // Explicit: the create path reads HttpContext?.User, so this must be a real
                 // substitute rather than the null the catch below would supply.
                 if (p.ParameterType == typeof(Microsoft.AspNetCore.Http.IHttpContextAccessor))
@@ -256,7 +256,7 @@ public class ApiTokenRepositoryScopeTests : CoverageRavenTest
 
         var existing = NewToken(Repository.DocumentId(EForgeProvider.GitHub, 20));
         existing.Hash = "already-minted";   // an edit: the credential exists
-        existing.Account = ManagedAccount;
+        existing.Account = Id<Account>.FromTrusted(ManagedAccount);
 
         var act = async () => await actions.BeforeSaveAsync(Po(), existing);
 

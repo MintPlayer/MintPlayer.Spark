@@ -45,7 +45,7 @@ public class ForkFeedbackPublishTests : CoverageRavenTest
         var forge = new ScriptedDiffService();
         var services = new ServiceCollection();
         services.AddLogging();
-        services.AddSingleton(session);
+        services.AddCoverageSession(session);
         // A substitute that returns null makes BuildComparer throw; the real resolver always hands
         // back a ResolvedBase. "No base" is the honest scenario here anyway - a fork pull request
         // usually has no previously-covered commit to compare against.

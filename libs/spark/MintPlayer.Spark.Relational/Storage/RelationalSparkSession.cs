@@ -88,13 +88,14 @@ public sealed partial class RelationalSparkSession : ISparkSession
     /// <summary>An SQL view is computed when read: nothing to wait for.</summary>
     public IQueryable<T> Query<T, TIndex>(TimeSpan waitForIndexes) where T : class where TIndex : class, new() => Query<T, TIndex>();
 
-    /// <summary>A view (D32) is its row type's set, mapped to the SQL view; rows are read-only, so untracked.</summary>
+    /// <summary>
+    /// A view (D32) is its row type's set, mapped to the SQL view; rows are read-only, so untracked. A view with a row per
+    /// entity answers for its entities too (#756 M8i): the table, tracked, as <see cref="Query{T}()"/>.
+    /// </summary>
     public IQueryable<T> Query<T, TIndex>() where T : class where TIndex : class, new()
     {
         var view = ViewOf(typeof(TIndex));
-        if (view.RowType != typeof(T))
-            throw new InvalidOperationException($"View {view.Name} yields {view.RowType.Name}, not {typeof(T).Name}.");
-        return db.Set<T>().AsNoTracking();
+        return Abstractions.Views.SparkViewEntries.QueriesEntities(view, typeof(T)) ? Query<T>() : db.Set<T>().AsNoTracking();
     }
 
     /// <summary>The mapped view declared by <paramref name="viewType"/>, or why there is none.</summary>
@@ -244,26 +245,69 @@ public sealed partial class RelationalSparkSession : ISparkSession
                 _ => throw new NotSupportedException($"{typeof(T).Name} has {table.Key} ids: startAfter needs text ids."),
             };
         }
-        IQueryable<T> query;
-        if (table.Key == SparkKeyShape.Text || (table.Key == SparkKeyShape.Natural && prefix.StartsWith(table.Prefix, StringComparison.Ordinal)))
-        {
-            // D7: an escaped LIKE on the key column, so the prefix's own % and _ match themselves.
-            var keyPrefix = table.Key == SparkKeyShape.Text ? prefix : prefix[table.Prefix.Length..];
-            query = KeyLike(table, typeof(T), keyPrefix, afterKey).Cast<T>();
-        }
-        else if (table.Prefix.StartsWith(prefix, StringComparison.Ordinal))
-            // The prefix covers the whole collection.
-            query = afterKey is null ? db.Set<T>() : KeyLike(table, typeof(T), "", afterKey).Cast<T>();
-        else if (table.Key == SparkKeyShape.Natural)
+        if (UnderPrefix(table, typeof(T), prefix, afterKey) is not IQueryable<T> query)
             return [];
-        else
-            throw new NotSupportedException(
-                $"{typeof(T).Name} has {table.Key} ids: a prefix scan can cover the whole collection ('{table.Prefix}'), not part of a key.");
 
         Request();
         var rows = await query.OrderBy(x => EF.Property<object>(x, table.IdProperty.Name)).Skip(start).Take(pageSize).ToListAsync(cancellationToken);
         await HydrateAsync(rows, cancellationToken);
         return rows;
+    }
+
+    /// <summary>
+    /// The rows of <paramref name="type"/> in <paramref name="table"/> whose id starts with the lowercase
+    /// <paramref name="prefix"/>, or <see langword="null"/> when no id of the table can.
+    /// </summary>
+    /// <exception cref="NotSupportedException">A Guid or integer key, and a prefix that covers part of a key.</exception>
+    private IQueryable? UnderPrefix(SparkTable table, Type type, string prefix, string? afterKey = null)
+    {
+        if (table.Key == SparkKeyShape.Text || (table.Key == SparkKeyShape.Natural && prefix.StartsWith(table.Prefix, StringComparison.Ordinal)))
+            // D7: an escaped LIKE on the key column, so the prefix's own % and _ match themselves.
+            return KeyLike(table, type, table.Key == SparkKeyShape.Text ? prefix : prefix[table.Prefix.Length..], afterKey);
+        if (table.Prefix.StartsWith(prefix, StringComparison.Ordinal))
+            // The prefix covers the whole collection.
+            return afterKey is null ? SetOf(type) : KeyLike(table, type, "", afterKey);
+        if (table.Key == SparkKeyShape.Natural || !prefix.StartsWith(table.Prefix, StringComparison.Ordinal))
+            // Another collection's ids.
+            return null;
+        throw new NotSupportedException(
+            $"{type.Name} has {table.Key} ids: a prefix scan can cover the whole collection ('{table.Prefix}'), not part of a key.");
+    }
+
+    /// <remarks>
+    /// The key range of <typeparamref name="T"/>'s table, through <see cref="StreamAsync{T}"/>. Every collection
+    /// (<see cref="object"/>) reads each table the prefix can match, one after another.
+    /// </remarks>
+    public async IAsyncEnumerable<SparkStreamResult<T>> StreamStartingWithAsync<T>(string idPrefix,
+        [System.Runtime.CompilerServices.EnumeratorCancellation] CancellationToken cancellationToken = default) where T : class
+    {
+        ArgumentException.ThrowIfNullOrEmpty(idPrefix);
+        var prefix = idPrefix.ToLowerInvariant();
+        IEnumerable<(SparkTable Table, Type Type)> reads = typeof(T) == typeof(object)
+            ? [.. Model.Tables.Select(t => (t, t.Root))]
+            : [(Model.RequireTable(typeof(T)), typeof(T))];
+        foreach (var (table, type) in reads)
+        {
+            if (UnderPrefix(table, type, prefix) is not { } query)
+                continue;
+            var rows = (IAsyncEnumerable<SparkStreamResult<T>>)StreamKeyRangeMethod.MakeGenericMethod(type, typeof(T))
+                .Invoke(this, [query, table, cancellationToken])!;
+            await foreach (var row in rows)
+                yield return row;
+        }
+    }
+
+    private static readonly MethodInfo StreamKeyRangeMethod = typeof(RelationalSparkSession)
+        .GetMethod(nameof(StreamKeyRangeAsync), BindingFlags.NonPublic | BindingFlags.Instance)!;
+
+    /// <summary><paramref name="query"/>'s rows in key order through <see cref="StreamAsync{T}"/>, typed as the caller's <typeparamref name="TResult"/>.</summary>
+    private async IAsyncEnumerable<SparkStreamResult<TResult>> StreamKeyRangeAsync<TRow, TResult>(IQueryable query, SparkTable table,
+        [System.Runtime.CompilerServices.EnumeratorCancellation] CancellationToken cancellationToken)
+        where TRow : class, TResult
+    {
+        var ordered = ((IQueryable<TRow>)query).OrderBy(x => EF.Property<object>(x, table.IdProperty.Name));
+        await foreach (var row in StreamAsync(ordered, cancellationToken))
+            yield return new SparkStreamResult<TResult>(row.Id, row.Document, row.Version);
     }
 
     /// <summary>
@@ -404,7 +448,8 @@ public sealed partial class RelationalSparkSession : ISparkSession
             return natural.GetId().ToLowerInvariant();
         return table.Key switch
         {
-            SparkKeyShape.Guid or SparkKeyShape.Text => table.Prefix + Guid.NewGuid().ToString("N"),
+            // The canonical D form, as on RavenDB and InMemory (#756 M7): an app that reads the key back sees one form.
+            SparkKeyShape.Guid or SparkKeyShape.Text => table.Prefix + Guid.NewGuid().ToString("D"),
             SparkKeyShape.Natural => throw new InvalidOperationException($"{table.Root.Name} has natural ids: set its Id before storing it."),
             _ => throw new InvalidOperationException($"{table.Root.Name} has integer ids: take one from ISparkIds.NewAsync before storing it."),
         };
@@ -491,6 +536,16 @@ public sealed partial class RelationalSparkSession : ISparkSession
     }
 
     public async Task SaveChangesAsync(CancellationToken cancellationToken = default)
+    {
+        await CommitAsync(cancellationToken);
+        await afterCommit.RunAsync(cancellationToken);
+    }
+
+    private readonly SparkAfterCommitActions afterCommit = new();
+
+    public void AfterSaveChanges(Func<CancellationToken, Task> action) => afterCommit.Add(action);
+
+    private async Task CommitAsync(CancellationToken cancellationToken)
     {
         List<SparkStoreChange> changes;
         db.ChangeTracker.DetectChanges();
@@ -1024,7 +1079,11 @@ public sealed partial class RelationalSparkSession : ISparkSession
         builder.SetProperty(Expression.Lambda<Func<T, TValue>>(Expression.Property(x, member), x), (TValue)value!);
     }
 
-    private readonly List<(Type Type, string Id, Func<object, object?> List, object? Item)> patches = [];
+    /// <summary>
+    /// The patches staged for the next save, each a change of the row's entity that answers whether it changed it. A row
+    /// that does not exist is skipped, as the contract says and RavenDB does (#756 A2).
+    /// </summary>
+    private readonly List<(Type Type, string Id, string Operation, Func<object, bool> Change)> patches = [];
 
     /// <summary>
     /// Appended by <see cref="SaveChangesAsync"/> to the stored row: it locks the row, reads it again and appends, so
@@ -1034,7 +1093,52 @@ public sealed partial class RelationalSparkSession : ISparkSession
     {
         Model.RequireTable(typeof(T));
         var getter = list.Compile();
-        patches.Add((typeof(T), id, entity => getter((T)entity), item));
+        patches.Add((typeof(T), id, nameof(PatchAppend), entity =>
+        {
+            if (getter((T)entity) is not System.Collections.IList target)
+                throw new NotSupportedException($"PatchAppend needs a list on {typeof(T).Name}.");
+            target.Add(item);
+            return true;
+        }));
+    }
+
+    /// <remarks>Set by the save under the row's lock. A value equal to the stored one changes no column, so no row is written.</remarks>
+    public void PatchSet<T, TValue>(string id, Expression<Func<T, TValue>> member, TValue value) where T : class
+    {
+        Model.RequireTable(typeof(T));
+        var read = member.Compile();
+        var setter = new SparkSetters<T>().Set(member, value).Setters[0];
+        patches.Add((typeof(T), id, nameof(PatchSet), entity =>
+        {
+            if (EqualityComparer<TValue>.Default.Equals(read((T)entity), value))
+                return false;
+            setter.ApplyTo(entity);
+            return true;
+        }));
+    }
+
+    /// <remarks>Added by the save under the row's lock, so increments from concurrent units of work all count.</remarks>
+    public void PatchIncrement<T, TValue>(string id, Expression<Func<T, TValue>> member, TValue delta)
+        where T : class where TValue : struct, System.Numerics.INumber<TValue>
+    {
+        Model.RequireTable(typeof(T));
+        var read = member.Compile();
+        var setter = new SparkSetters<T>().Set(member, delta).Setters[0];
+        patches.Add((typeof(T), id, nameof(PatchIncrement), entity =>
+        {
+            if (delta == TValue.Zero)
+                return false;
+            (setter with { Value = read((T)entity) + delta }).ApplyTo(entity);
+            return true;
+        }));
+    }
+
+    /// <remarks>Run by the save under the row's lock, so changes from concurrent units of work queue and all land.</remarks>
+    public void Patch<T>(string id, Func<T, bool> change) where T : class
+    {
+        Model.RequireTable(typeof(T));
+        ArgumentNullException.ThrowIfNull(change);
+        patches.Add((typeof(T), id, nameof(Patch), entity => change((T)entity)));
     }
 
     private async Task ApplyPatchesAsync(CancellationToken cancellationToken)
@@ -1042,7 +1146,8 @@ public sealed partial class RelationalSparkSession : ISparkSession
         if (patches.Count == 0)
             return;
         var helper = db.GetService<Microsoft.EntityFrameworkCore.Storage.ISqlGenerationHelper>();
-        foreach (var (type, id, getList, item) in patches)
+        var patched = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var (type, id, operation, change) in patches)
         {
             var table = Model.RequireTable(type);
             var key = table.KeyValue(id) ?? throw new InvalidOperationException($"'{id}' is not an id of collection {table.Name}.");
@@ -1054,20 +1159,23 @@ public sealed partial class RelationalSparkSession : ISparkSession
             await db.Database.ExecuteSqlRawAsync(sql, [provider?.ConvertToProvider(key) ?? key], cancellationToken);
 
             object entity;
-            if (TrackedById(type, id) is { } tracked)
+            if (patched.Contains(id))
+                // An earlier patch of this save locked and read the row: this one builds on it.
+                entity = TrackedById(type, id)!.Entity;
+            else if (TrackedById(type, id) is { } tracked)
             {
                 if (tracked.State != EntityState.Unchanged || OwnedEntries(GetId(tracked.Entity)).Any(e => e.State != EntityState.Unchanged))
-                    throw new InvalidOperationException($"PatchAppend on '{id}', which this session has changed: append to the list instead.");
+                    throw new InvalidOperationException($"{operation} on '{id}', which this session has changed: change the document itself instead.");
                 await tracked.ReloadAsync(cancellationToken);
                 entity = tracked.Entity;
             }
+            else if (await LoadAsync(type, id, cancellationToken) is { } loaded)
+                entity = loaded;
             else
-                entity = await LoadAsync(type, id, cancellationToken)
-                    ?? throw new SparkStoreConcurrencyException($"'{id}' does not exist: there is nothing to append to.");
+                continue;
 
-            if (getList(entity) is not System.Collections.IList target)
-                throw new NotSupportedException($"PatchAppend needs a list on {type.Name}.");
-            target.Add(item);
+            patched.Add(id);
+            change(entity);
         }
         db.ChangeTracker.DetectChanges();
     }
@@ -1113,6 +1221,7 @@ public sealed partial class RelationalSparkSession : ISparkSession
         aliases.Clear();
         patches.Clear();
         reservations.Clear();
+        afterCommit.Clear();
     }
 
     public void Dispose() => db.Dispose();
@@ -1163,8 +1272,19 @@ public sealed partial class RelationalSparkSession : ISparkSession
                 .OrderBy(l => l.Position).ThenBy(l => l.Target, StringComparer.Ordinal)
                 .ToLookup(l => l.Owner, l => l.Target, StringComparer.OrdinalIgnoreCase);
             foreach (var o in owners)
-                AccessorCache.GetSetter(join.Property)(o, SparkIdValues.ToCollection(join.Property.PropertyType, byOwner[GetId(o)!]));
+                AccessorCache.GetSetter(join.Property)(o, ReferenceList(join, byOwner[GetId(o)!]));
         }
+    }
+
+    /// <summary>
+    /// A reference list's value, in the property's shape: a list of <see cref="Id{T}"/>, or the strings themselves for a
+    /// <c>[Reference]</c> list of strings (<see cref="SparkRelationalModel.ReferenceListElement"/>).
+    /// </summary>
+    private static object ReferenceList(SparkJoinTable join, IEnumerable<string> texts)
+    {
+        if (join.ElementType != typeof(string))
+            return SparkIdValues.ToCollection(join.Property.PropertyType, texts);
+        return join.Property.PropertyType.IsArray ? texts.ToArray() : texts.ToList();
     }
 
     /// <summary><c>x =&gt; keys.Contains(x.Id)</c>, the list a captured field so EF sends it as a parameter.</summary>

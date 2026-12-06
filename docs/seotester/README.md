@@ -137,6 +137,7 @@ empty is simply not offered; with **no** provider at all the app refuses to star
 | The fetcher (PRD D54) | `SeoTester:Fetcher:Mode`, `…:Url`, `…:Key`; the fetcher's `SeoFetcher:Key` | `InProcess` (the default outside Production: this process fetches) or `Remote` (the default in Production, which refuses `InProcess`: every request to a target goes to `http://seo-fetcher:8080/`, already in `appsettings.Production.json`). The key is a shared secret of ≥ 32 characters (`SEO_FETCHER_KEY` in the server's `.env`, read by both containers) |
 | Data Protection keys | `Spark:DataProtection:KeysPath` | A mounted volume (`/var/lib/seotester/dataprotection-keys` in the image), set by the compose file |
 | RavenDB | `Spark:RavenDb:Urls:0`, `Spark:RavenDb:Database` | Database `SeoTester` on the VPS's RavenDB (Community licence: Changes API yes, ≤ 3 subscriptions, expiration every 36 h) |
+| Report PDFs on another store | `SeoTester:Files:Root` | Unset in production: on RavenDB a report's PDF is the attachment `report.pdf` of its `RunReports/…` document, as before. The app runs on any Spark store (#756 M6); a store without attachments (PostgreSQL, SQL Server) keeps the PDFs in this folder, through Files' file-system store |
 
 ### Administrator settings (not configuration)
 
@@ -197,7 +198,7 @@ Five queues (`Spark:Messaging:Queues`, concurrency and handler timeout per queue
 
 **PDF** (`seo-pdf`, `Reports/`): *Download PDF* on a completed audit (any member of its organization, Viewers included)
 prints the report in the caller's language (English or Dutch): a self-contained page (no script, no request at all)
-printed by Chromium to A4. It is kept 7 days as an attachment of `{runId}/reports/{en|nl}` and downloaded from
+printed by Chromium to A4. It is kept 7 days as an attachment of `RunReports/{runId}/reports/{en|nl}` and downloaded from
 `GET /seotester/report.pdf?run=…&culture=…` (members only; anyone else gets 404). The caller gets a notification with
 the link when it is ready.
 
@@ -206,7 +207,7 @@ Probes for exposed files (`/.git/HEAD`, `/.env`, …) and folder listings run on
 client (`Spark:SafeHttp`: public addresses only, ports 80/443, each redirect re-checked, 10 MiB / 50 MiB caps, 30 s), made
 in Production by the fetcher container (PRD D54, below).
 Progress (`Phase`, `PagesDone`, `PagesDiscovered`, `CurrentUrl`) is written at most every 2 s and reaches open pages
-live. Page details (`PageResult`) are one per page and site, the latest (`{siteId}/pages/{hash}`): a new audit's fetch of a
+live. Page details (`PageResult`) are one per page and site, the latest (`PageResults/{siteId}/pages/{hash}`): a new audit's fetch of a
 page replaces the earlier result, and each expires 7 days after the fetch that wrote it; the frontier expires after 2.
 
 | Configuration (`SeoTester:Crawl:*`) | Default | |

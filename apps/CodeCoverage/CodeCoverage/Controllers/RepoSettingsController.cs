@@ -5,11 +5,9 @@ using CodeCoverage.Services;
 using Microsoft.AspNetCore.Antiforgery;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using MintPlayer.Spark.Abstractions.Storage;
 using MintPlayer.Spark.Services;
 using MintPlayer.SourceGenerators.Attributes;
-using Raven.Client.Documents;
-using Raven.Client.Documents.Linq;
-using Raven.Client.Documents.Session;
 
 namespace CodeCoverage.Controllers;
 
@@ -20,7 +18,7 @@ namespace CodeCoverage.Controllers;
 [SparkAuthorize("Manage", "RepoSettings")]
 public partial class RepoSettingsController : ControllerBase
 {
-    [Inject] private readonly IAsyncDocumentSession session;
+    [Inject] private readonly ISparkSession session;
     [Inject] private readonly IRepositoryResolver repositories;
     [Inject] private readonly ISparkVisibility visibility;
 
