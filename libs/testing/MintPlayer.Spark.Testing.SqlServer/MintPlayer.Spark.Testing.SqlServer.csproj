@@ -37,6 +37,7 @@
   <ItemGroup>
     <!-- The relational test database, shared with the other relational provider package. -->
     <Compile Include="..\Shared\RelationalSparkTestDatabase.cs" Link="RelationalSparkTestDatabase.cs" />
+    <Compile Include="..\Shared\IRelationalSchemaTemplates.cs" Link="IRelationalSchemaTemplates.cs" />
   </ItemGroup>
 
   <ItemGroup>

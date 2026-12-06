@@ -57,6 +57,7 @@ public sealed class SqlServerSparkTestDatabaseProvider : ISparkTestDatabaseProvi
     {
         if (Environment.GetEnvironmentVariable(Variable) is { Length: > 0 } configured)
             return configured;
+        SparkTestServer.RequireOnCi(Variable, "SQL Server", "LocalDB, or a SQL Server container,");
 
         if (OperatingSystem.IsWindows() && await AnswersAsync(LocalDb, cancellationToken))
             return LocalDb;

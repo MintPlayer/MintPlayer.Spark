@@ -36,7 +36,7 @@ public class OidcClientAuthenticatorTests(OidcClientAuthenticatorTests.ThrottleH
         protected override void ConfigureIdentityProvider(SparkIdentityProviderOptions options)
             => options.RateLimits.ClientAuthenticationFailures = FailureLimit;
 
-        protected override void ConfigureServices(IServiceCollection services)
+        protected override void ConfigureHostServices(IServiceCollection services)
             => services.AddTransient<IStartupFilter, RemoteIpFromHeader>();
 
         private sealed class RemoteIpFromHeader : IStartupFilter

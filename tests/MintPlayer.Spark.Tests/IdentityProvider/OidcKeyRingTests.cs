@@ -307,7 +307,7 @@ public class OidcAdminKeysAccessTests(OidcAdminKeysAccessTests.NonAdminHost host
 {
     public sealed class NonAdminHost : OidcSharedHost
     {
-        protected override void ConfigureServices(IServiceCollection services)
+        protected override void ConfigureHostServices(IServiceCollection services)
             => services.UseSparkTestAccessControl(SparkTestAccessControl.Matching(
                 resource => !resource.StartsWith("ManageAll/", StringComparison.OrdinalIgnoreCase)));
     }

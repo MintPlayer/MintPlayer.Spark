@@ -2,6 +2,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using MintPlayer.Spark.Abstractions.Builder;
 using Raven.Client.Documents;
+using Raven.Client.ServerWide;
 using Raven.TestDriver;
 
 namespace MintPlayer.Spark.Testing;
@@ -22,15 +23,52 @@ public sealed class RavenSparkTestDatabaseProvider : ISparkTestDatabaseProvider
     public Task<ISparkTestDatabase> CreateDatabaseAsync(CancellationToken cancellationToken = default)
     {
         LicenseHelper.EnsureAvailable();
+        return Task.FromResult<ISparkTestDatabase>(new RavenSparkTestDatabase(CreateStore(), owned: true));
+    }
+
+    /// <summary>
+    /// A new database on the embedded server, with Spark's conventions, deleted when the store is disposed. No licence
+    /// check: the pinned driver makes its own (<c>RequireLicense</c>).
+    /// </summary>
+    /// <param name="configure">Changes to the new database's record before it is created (its settings), as
+    /// <c>RavenTestDriver.PreConfigureDatabase</c> makes them.</param>
+    internal static IDocumentStore CreateStore(Action<DatabaseRecord>? configure = null)
+    {
         // Before the first store: without a server directory RavenDB throws a bare ArgumentNullException.
         RavenServerLocator.RequireServerDirectory();
-        return Task.FromResult<ISparkTestDatabase>(new RavenSparkTestDatabase(Source.Value.Create(), owned: true));
+        return Source.Value.Create(configure);
     }
+
+    /// <summary><see cref="RavenTestDriver"/>'s wait: every index of <paramref name="store"/>'s database up to date, none errored.</summary>
+    internal static void WaitForIndexing(IDocumentStore store, TimeSpan? timeout) => Source.Value.Wait(store, timeout);
 
     /// <summary>The process's one <see cref="RavenTestDriver"/>, for its embedded server and database names.</summary>
     private sealed class StoreSource : RavenTestDriver
     {
-        public IDocumentStore Create() => GetDocumentStore();
+        // GetDocumentStore calls PreConfigureDatabase on the calling thread, so the caller's changes ride on it.
+        [ThreadStatic]
+        private static Action<DatabaseRecord>? configuring;
+
+        public IDocumentStore Create(Action<DatabaseRecord>? configure)
+        {
+            configuring = configure;
+            try
+            {
+                return GetDocumentStore();
+            }
+            finally
+            {
+                configuring = null;
+            }
+        }
+
+        public void Wait(IDocumentStore store, TimeSpan? timeout) => WaitForIndexing(store, timeout: timeout);
+
+        protected override void PreConfigureDatabase(DatabaseRecord databaseRecord)
+        {
+            base.PreConfigureDatabase(databaseRecord);
+            configuring?.Invoke(databaseRecord);
+        }
 
         protected override void PreInitialize(IDocumentStore documentStore)
         {

@@ -251,3 +251,29 @@ at the end of the milestone.
   their own `SparkTestDatabase.cs`, and the template writes a line only for InMemory. A scratch project consuming the
   targets as NuGet would: one package passed, switching the package switched the store, two packages failed with
   CS0579, and the property off with no line failed naming the fix. A pack put both `build/` files in the package.
+- **2026-12-06: M1 done.** `HostFreeStoreTests.A_store_readied_with_no_host_matches_one_readied_by_UseSpark`: the same
+  registrations readied by a host's `UseSpark` and by the host-free step end with the same shape (RavenDB's index names;
+  the relational tables', views' and columns' names) and read one seed alike. Passed on all four stores.
+- **2026-12-06: M2 and M3 built.** What the building settled, beyond §4's design:
+  - **The machinery is one internal class**, `SparkTestStore<TContext>`, which the per-case driver and the shared twin
+    each own. The driver's base, `SparkTestDriverBase<TContext>`, carries no trait. `SparkTestDriver<TContext>` adds the
+    trait and the assembly's line, and the pinned `RavenSparkTestDriver<TContext>` fixes RavenDB. A pinned driver that
+    inherited the trait would put every RavenDB class into the SQL legs, because xUnit hands a trait down.
+  - **The non-generic `SparkTestDriver` and `SparkSharedDatabase` stay**, on an `EmptySparkContext`, as the RavenDB
+    driver's does. A class that only boots hosts on `Database` needs no context, so the 38 classes on the old driver
+    did not change. §4's "replaces, with no backward compatibility" is reversed for that reason.
+  - **The pinned driver keeps `PreConfigureDatabase`**, which one Corax/Lucene class uses. It rides through the provider's
+    one `RavenTestDriver` on the calling thread. The licence check moved from the provider into `InitializeAsync`, so
+    `RequireLicense => false` still works.
+  - **Conformance** (`SparkTestDriverConformanceTests`, 6 tests): seed then view, JSON fixtures, a second case starts
+    empty, a case that reads nothing creates no database, dispose drops it, and the twin keeps one database. Passed on
+    all four stores. With this one-table model a PostgreSQL case took 0.5–1 s, and the first 5 s (server, template).
+  - **D10** (`SparkTestServer.RequireOnCi`): on CI (`CI` or `TF_BUILD`), a relational provider without its variable
+    fails naming it and the fix. No CI job is affected: Relational.Tests reads the variables itself, and the E2E shards
+    start PostgreSQL.
+  - **S2's guard** (`CheckSparkTestingOneAppModel`, `SPARKTEST001`): the items name no source project in SDK 11.0.100, so
+    an item's application is its path less its target path. On S2's scratch, two apps failed naming both, one app built,
+    and `SparkTestingAllowSeveralAppModels=true` built.
+  - **The neutral `SparkSharedHost<TContext>` derives from the shared twin**, so a class that borrows it is a
+    `SparkSharedTestDriver`, as with the RavenDB `SharedSparkHost`. `OidcSharedHost`'s own hook became
+    `ConfigureHostServices`, so it does not hide the twin's `ConfigureServices`.

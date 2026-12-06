@@ -37,7 +37,8 @@ public sealed class PostgreSqlSparkTestDatabaseProvider : ISparkTestDatabaseProv
         return new RelationalSparkTestDatabase(
             Name, connectionString,
             (spark, cs) => spark.UsePostgreSql(o => o.ConnectionString = cs),
-            ct => DropAsync(serverConnectionString, name, connectionString, ct));
+            ct => DropAsync(serverConnectionString, name, connectionString, ct),
+            new PostgreSqlSchemaTemplates(serverConnectionString));
     }
 
     /// <summary>
@@ -65,6 +66,7 @@ public sealed class PostgreSqlSparkTestDatabaseProvider : ISparkTestDatabaseProv
     {
         if (Environment.GetEnvironmentVariable(Variable) is { Length: > 0 } configured)
             return configured;
+        SparkTestServer.RequireOnCi(Variable, "PostgreSQL", "an embedded PostgreSQL server");
 
         // One named instance per machine, kept running and attached to by every later run, as a local development
         // database is. Measured 2026-11-25: an ephemeral server per test process (the default) left its nine

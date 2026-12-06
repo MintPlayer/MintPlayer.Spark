@@ -18,15 +18,24 @@ internal sealed partial class RelationalSparkTestDatabase : ISparkTestDatabase
 {
     private readonly Action<ISparkBuilder, string> useProvider;
     private readonly Func<CancellationToken, Task> drop;
+    private readonly IRelationalSchemaTemplates? templates;
     private readonly SemaphoreSlim gate = new(1, 1);
     private IRelationalModel? applied;
 
-    public RelationalSparkTestDatabase(string providerName, string connectionString, Action<ISparkBuilder, string> useProvider, Func<CancellationToken, Task> drop)
+    /// <param name="templates">Where a database may be copied from one already built (#777 D5); <see langword="null"/>
+    /// to build every database's schema itself.</param>
+    public RelationalSparkTestDatabase(
+        string providerName,
+        string connectionString,
+        Action<ISparkBuilder, string> useProvider,
+        Func<CancellationToken, Task> drop,
+        IRelationalSchemaTemplates? templates = null)
     {
         ProviderName = providerName;
         ConnectionString = connectionString;
         this.useProvider = useProvider;
         this.drop = drop;
+        this.templates = templates;
     }
 
     public string ProviderName { get; }
@@ -66,6 +75,10 @@ internal sealed partial class RelationalSparkTestDatabase : ISparkTestDatabase
         await gate.WaitAsync(cancellationToken);
         try
         {
+            // The first host's schema: copied from a template when the provider keeps them. A copy holds the template's
+            // model, so the difference applied below is empty.
+            if (applied is null && templates is not null)
+                applied = await templates.CreateFromTemplateAsync(store, BuildAsync, cancellationToken);
             if (applied is null)
                 await RelationalSchema.ApplyFrameworkAsync(store, cancellationToken);
             await using var app = store.NewContext();
@@ -75,6 +88,14 @@ internal sealed partial class RelationalSparkTestDatabase : ISparkTestDatabase
         {
             gate.Release();
         }
+    }
+
+    /// <summary>A whole schema on <paramref name="store"/>'s database, created when missing: the framework's, then the model's.</summary>
+    private static async Task<IRelationalModel> BuildAsync(RelationalSparkStore store, CancellationToken cancellationToken)
+    {
+        await RelationalSchema.ApplyFrameworkAsync(store, cancellationToken);
+        await using var app = store.NewContext();
+        return await RelationalSchema.ApplyModelDifferencesAsync(app, null, cancellationToken);
     }
 
     /// <summary>The host's startup migration: the model's schema, as <c>RelationalSchema.CreateFromModelAsync</c> builds it.</summary>
