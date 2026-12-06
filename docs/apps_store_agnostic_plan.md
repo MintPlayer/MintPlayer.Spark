@@ -389,7 +389,12 @@ of the milestone.
     RavenDB migration. The Organizations policy compared ids in memory with ordinal case. Test ids that a Guid-keyed
     collection cannot hold, and assertions comparing stored references ordinally, are fixed.
   - **A conformance test of mine expected RavenDB's id case** (`The_documents_of_ids_load_in_their_order_…`). It
-    compares canonical ids now, as the class's other tests do.
+    compares canonical ids now, as the class's other tests do. It passes on SQL Server and PostgreSQL locally.
+  - **The fix above changed no Nx hash of `MintPlayer.Spark.Relational.Tests`,** which compiles the conformance files
+    as links from `MintPlayer.Spark.Tests`. Its inputs covered only its own folder, so both database jobs replayed the
+    earlier failure, old assertion text included. Its `project.json` now declares the four linked files in a
+    project-level `default` (as `MintPlayer.Spark.Cli.Commands` does); `nx show project` resolves them into both build
+    and test. Other projects link files the same way, two of them packaged libraries: issue #774, with a guard proposed.
 - **2026-12-06: M7 done.** Mercator is on the neutral surface, and its `.editorconfig` of SPARK069 suppressions is
   deleted. PRD §4 lists each change.
   - **The tests** moved to `MercatorAppTest`, which boots the app on the test's database. Every store-touching class is
