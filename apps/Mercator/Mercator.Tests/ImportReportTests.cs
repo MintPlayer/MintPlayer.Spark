@@ -18,7 +18,7 @@ namespace Mercator.Tests;
 /// administrator's download, and the account's hooks, on the store SPARK_TEST_DATABASE names (#756 M7).
 /// </summary>
 [Trait(SparkTestTraits.Database, SparkTestTraits.Any)]
-public sealed class ImportReportTests : MercatorAppTest
+public sealed class ImportReportTests : MercatorTest
 {
     private sealed class User(string? id, params string[] groups) : ISparkCurrentPrincipal, IGroupMembershipProvider
     {
@@ -36,7 +36,7 @@ public sealed class ImportReportTests : MercatorAppTest
         public string? PreferredCulture => null;
     }
 
-    private ServiceProvider Services(User user, Action<MercatorQuotas>? quotas = null)
+    private ServiceProvider Container(User user, Action<MercatorQuotas>? quotas = null)
     {
         var services = new ServiceCollection();
         services.AddLogging();
@@ -117,7 +117,7 @@ public sealed class ImportReportTests : MercatorAppTest
     [Fact]
     public async Task A_report_arrives_in_parts_and_only_the_administrator_downloads_it_in_order()
     {
-        var user = Services(new User("users/1"));
+        var user = Container(new User("users/1"));
         var report = await OpenAsync(user, "Plan (1).dwg");
 
         // The second batch comes first, and the first is sent again: a part is stored under its number.
@@ -141,9 +141,9 @@ public sealed class ImportReportTests : MercatorAppTest
         (await CommitAsync(user, report, 3, 6)).Succeeded.Should().BeTrue();
 
         (await DownloadAsync(user, key)).Status.Should().Be(404);
-        (await DownloadAsync(Services(new User(null)), key)).Status.Should().Be(404);
+        (await DownloadAsync(Container(new User(null)), key)).Status.Should().Be(404);
 
-        var admin = Services(new User("users/9", MercatorAccess.AdministratorGroup));
+        var admin = Container(new User("users/9", MercatorAccess.AdministratorGroup));
         var (status, body, disposition) = await DownloadAsync(admin, key);
         status.Should().Be(200);
         Encoding.UTF8.GetString(body).Should().Be("AABBBC");
@@ -154,7 +154,7 @@ public sealed class ImportReportTests : MercatorAppTest
     [Fact]
     public async Task A_commit_checks_the_parts_and_an_abort_deletes_the_report()
     {
-        var user = Services(new User("users/1"));
+        var user = Container(new User("users/1"));
         var report = await OpenAsync(user);
 
         foreach (var name in new[] { "0", "01", "x", "1000000" })
@@ -168,7 +168,7 @@ public sealed class ImportReportTests : MercatorAppTest
 
         // Not complete: the administrator cannot download it either.
         var key = report.State!["ImportReports/".Length..];
-        (await DownloadAsync(Services(new User("users/9", MercatorAccess.AdministratorGroup)), key)).Status.Should().Be(404);
+        (await DownloadAsync(Container(new User("users/9", MercatorAccess.AdministratorGroup)), key)).Status.Should().Be(404);
 
         await Handler(user, async h => { await h.AbortAsync(report, default); return 0; });
         (await LoadAsync(report.State!)).Should().BeNull();
@@ -178,7 +178,7 @@ public sealed class ImportReportTests : MercatorAppTest
     [Fact]
     public async Task A_user_has_at_most_MaxReports_at_a_time_and_another_users_do_not_count()
     {
-        var user = Services(new User("users/1"), q => q.MaxReports = 2);
+        var user = Container(new User("users/1"), q => q.MaxReports = 2);
         await OpenAsync(user);
         await OpenAsync(user);
         var third = await Handler(user, h => h.OpenAsync(Session("users/1"), Json("""{"fileName":"c.dxf"}"""), default));
@@ -186,7 +186,7 @@ public sealed class ImportReportTests : MercatorAppTest
         third.Status.Should().Be(409);
         third.Code.Should().Be("quota.reports");
 
-        await OpenAsync(Services(new User("users/2"), q => q.MaxReports = 2), "other.dxf");
+        await OpenAsync(Container(new User("users/2"), q => q.MaxReports = 2), "other.dxf");
 
         // An open without the file's name is refused.
         (await Handler(user, h => h.OpenAsync(Session("users/3"), Json("{}"), default))).Code.Should().Be("report.invalid");
@@ -195,11 +195,11 @@ public sealed class ImportReportTests : MercatorAppTest
     [Fact]
     public async Task Deleting_an_account_deletes_its_reports_and_the_export_lists_them_without_the_file()
     {
-        var user = Services(new User("users/1"));
+        var user = Container(new User("users/1"));
         var mine = await OpenAsync(user);
         (await SendAsync(user, mine, Part("1", "AA"))).Should().BeNull();
         (await CommitAsync(user, mine, 1, 2)).Succeeded.Should().BeTrue();
-        var theirs = await OpenAsync(Services(new User("users/2")), "other.dxf");
+        var theirs = await OpenAsync(Container(new User("users/2")), "other.dxf");
 
         using (var scope = user.CreateScope())
         {

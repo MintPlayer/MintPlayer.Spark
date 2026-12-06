@@ -15,7 +15,7 @@ namespace Mercator.Tests;
 /// of the stored form, and the export.
 /// </summary>
 [Trait(SparkTestTraits.Database, SparkTestTraits.Any)]
-public sealed class UserSettingsTests : MercatorAppTest
+public sealed class UserSettingsTests : MercatorTest
 {
     private sealed class User(string? id) : ISparkCurrentPrincipal, IGroupMembershipProvider
     {
@@ -33,7 +33,7 @@ public sealed class UserSettingsTests : MercatorAppTest
         public string? PreferredCulture => null;
     }
 
-    private ServiceProvider Services(string userId = "users/1")
+    private ServiceProvider Container(string userId = "users/1")
     {
         var services = new ServiceCollection();
         AddAppStore(services);
@@ -75,7 +75,7 @@ public sealed class UserSettingsTests : MercatorAppTest
     [Fact]
     public async Task Without_a_document_GET_answers_the_defaults()
     {
-        var body = Body(await Get(Services()));
+        var body = Body(await Get(Container()));
 
         body.GetProperty("linkedByDefault").GetBoolean().Should().BeTrue();
         body.GetProperty("shortcutPreset").GetString().Should().Be("pythagoras");
@@ -85,7 +85,7 @@ public sealed class UserSettingsTests : MercatorAppTest
     [Fact]
     public async Task PUT_stores_both_members_and_GET_returns_them()
     {
-        var sp = Services();
+        var sp = Container();
         var put = await Put(sp, new UserSettingsRequest(null, "autocad", [Change("key", "Mod+Shift+M")]));
         Status(put).Should().Be(200);
 
@@ -101,7 +101,7 @@ public sealed class UserSettingsTests : MercatorAppTest
     [Fact]
     public async Task A_member_left_out_stays_as_it_is()
     {
-        var sp = Services();
+        var sp = Container();
         await Put(sp, new UserSettingsRequest(false, "autocad", [Change("alias", "PL")]));
 
         await Put(sp, new UserSettingsRequest(null));
@@ -117,7 +117,7 @@ public sealed class UserSettingsTests : MercatorAppTest
     [Fact]
     public async Task An_empty_list_clears_the_changes_and_a_preset_with_it_is_a_reset()
     {
-        var sp = Services();
+        var sp = Container();
         await Put(sp, new UserSettingsRequest(null, "autocad", [Change("alias", "PL")]));
 
         await Put(sp, new UserSettingsRequest(null, null, []));
@@ -135,7 +135,7 @@ public sealed class UserSettingsTests : MercatorAppTest
     [Fact]
     public async Task An_unknown_command_id_is_kept()
     {
-        var sp = Services();
+        var sp = Container();
         Status(await Put(sp, Changes(Change("key", "F3", command: "somethingNewer")))).Should().Be(200);
         (await StoredAsync())!.ShortcutChanges.Single().Command.Should().Be("somethingNewer");
     }
@@ -149,7 +149,7 @@ public sealed class UserSettingsTests : MercatorAppTest
     [MemberData(nameof(ValidKeys))]
     public async Task A_valid_key_is_stored(string key)
     {
-        Status(await Put(Services(), Changes(Change("key", key)))).Should().Be(200);
+        Status(await Put(Container(), Changes(Change("key", key)))).Should().Be(200);
     }
 
     [Theory]
@@ -173,7 +173,7 @@ public sealed class UserSettingsTests : MercatorAppTest
     [InlineData("Mod+Shift+M\n")]
     public async Task An_invalid_key_is_refused_and_nothing_is_written(string key)
     {
-        var sp = Services();
+        var sp = Container();
         Status(await Put(sp, Changes(Change("key", key)))).Should().Be(400);
         (await StoredAsync()).Should().BeNull();
     }
@@ -187,7 +187,7 @@ public sealed class UserSettingsTests : MercatorAppTest
     [InlineData("Mod+Click", false)]
     public async Task Gestures_follow_the_grammar(string gesture, bool valid)
     {
-        Status(await Put(Services(), Changes(Change("gesture", gesture)))).Should().Be(valid ? 200 : 400);
+        Status(await Put(Container(), Changes(Change("gesture", gesture)))).Should().Be(valid ? 200 : 400);
     }
 
     [Theory]
@@ -202,7 +202,7 @@ public sealed class UserSettingsTests : MercatorAppTest
     [InlineData("P L", false)]
     public async Task Aliases_follow_the_grammar(string alias, bool valid)
     {
-        Status(await Put(Services(), Changes(Change("alias", alias)))).Should().Be(valid ? 200 : 400);
+        Status(await Put(Container(), Changes(Change("alias", alias)))).Should().Be(valid ? 200 : 400);
     }
 
     [Theory]
@@ -212,13 +212,13 @@ public sealed class UserSettingsTests : MercatorAppTest
     [InlineData("")]
     public async Task A_bad_command_id_is_refused(string command)
     {
-        Status(await Put(Services(), Changes(Change("alias", "PL", command: command)))).Should().Be(400);
+        Status(await Put(Container(), Changes(Change("alias", "PL", command: command)))).Should().Be(400);
     }
 
     [Fact]
     public async Task A_bad_kind_op_or_preset_is_refused()
     {
-        var sp = Services();
+        var sp = Container();
         Status(await Put(sp, Changes(Change("chord", "PL")))).Should().Be(400);
         Status(await Put(sp, Changes(Change("alias", "PL", op: "toggle")))).Should().Be(400);
         Status(await Put(sp, new UserSettingsRequest(null, "emacs"))).Should().Be(400);
@@ -229,7 +229,7 @@ public sealed class UserSettingsTests : MercatorAppTest
     [Fact]
     public async Task Five_hundred_changes_are_stored_and_501_are_refused()
     {
-        var sp = Services();
+        var sp = Container();
         ShortcutChangeRequest[] Many(int n) => [.. Enumerable.Range(0, n).Select(_ => Change("alias", "PL"))];
 
         Status(await Put(sp, Changes(Many(500)))).Should().Be(200);
@@ -240,7 +240,7 @@ public sealed class UserSettingsTests : MercatorAppTest
     [Fact]
     public async Task A_refusal_keeps_what_was_stored()
     {
-        var sp = Services();
+        var sp = Container();
         await Put(sp, new UserSettingsRequest(null, "autocad", [Change("alias", "PL")]));
         Status(await Put(sp, new UserSettingsRequest(false, "pythagoras", [Change("alias", "3D")]))).Should().Be(400);
 
@@ -253,7 +253,7 @@ public sealed class UserSettingsTests : MercatorAppTest
     [Fact]
     public async Task The_personal_data_export_holds_the_settings()
     {
-        var sp = Services();
+        var sp = Container();
         await Put(sp, new UserSettingsRequest(false, "autocad", [Change("key", "Mod+Shift+M")]));
 
         using var scope = sp.CreateScope();

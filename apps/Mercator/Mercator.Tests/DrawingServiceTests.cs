@@ -30,7 +30,7 @@ namespace Mercator.Tests;
 /// session (its handler: parts under a generation, the commit's swap, the abort), on the store SPARK_TEST_DATABASE names (#756 M7).
 /// </summary>
 [Trait(SparkTestTraits.Database, SparkTestTraits.Any)]
-public sealed class DrawingServiceTests : MercatorAppTest
+public sealed class DrawingServiceTests : MercatorTest
 {
     private sealed class User(string? id) : ISparkCurrentPrincipal, IGroupMembershipProvider
     {
@@ -40,7 +40,7 @@ public sealed class DrawingServiceTests : MercatorAppTest
             => Task.FromResult<IEnumerable<string>>([]);
     }
 
-    private ServiceProvider Services(User user, Action<MercatorQuotas>? quotas = null)
+    private ServiceProvider Container(User user, Action<MercatorQuotas>? quotas = null)
     {
         var services = new ServiceCollection();
         AddAppStore(services);
@@ -297,7 +297,7 @@ public sealed class DrawingServiceTests : MercatorAppTest
     [Fact]
     public async Task Create_stores_the_drawing_for_its_creator_and_no_content_until_the_first_save()
     {
-        var sp = Services(new User("users/1"));
+        var sp = Container(new User("users/1"));
         var key = await CreateAsync(sp);
 
         using var session = Store.OpenSession();
@@ -317,7 +317,7 @@ public sealed class DrawingServiceTests : MercatorAppTest
     public async Task A_drawing_Sparks_New_stored_reads_empty_and_its_first_save_stores_the_content()
     {
         // Spark's New stores the drawing alone: the name the form posted, History's CreatedBy, RavenDB's id.
-        var sp = Services(new User("users/1"));
+        var sp = Container(new User("users/1"));
         string key;
         using (var session = Store.OpenSession())
         {
@@ -338,13 +338,13 @@ public sealed class DrawingServiceTests : MercatorAppTest
         (await HeadAsync(key)).Version.Should().Be(2);
         Records(await ReadAsync(sp, key)).Keys.Should().BeEquivalentTo(["1F"]);
         (await ChunkKeysAsync(key)).Should().HaveCount(1);
-        (await OpenImportAsync(Services(new User("users/2")), "users/2", key, 2)).Status.Should().Be(404);
+        (await OpenImportAsync(Container(new User("users/2")), "users/2", key, 2)).Status.Should().Be(404);
     }
 
     [Fact]
     public async Task The_drawing_quota_refuses_past_its_limit()
     {
-        var sp = Services(new User("users/1"), q => q.MaxDrawings = 1);
+        var sp = Container(new User("users/1"), q => q.MaxDrawings = 1);
         (await DrawingQuotaRefusalAsync(sp)).Should().BeNull();
         await CreateAsync(sp);
 
@@ -396,7 +396,7 @@ public sealed class DrawingServiceTests : MercatorAppTest
     [Fact]
     public async Task Past_the_drawing_quota_the_list_withholds_New_and_says_why_and_a_create_is_refused()
     {
-        var sp = Services(new User("users/1"), q => q.MaxDrawings = 1);
+        var sp = Container(new User("users/1"), q => q.MaxDrawings = 1);
         var list = await AskAsync(sp, DisableActionsPhase.Load, DisableActionsTargetKind.Query, null);
         list.Disabled.Should().BeEmpty();
         list.Notifications.Should().BeEmpty();
@@ -426,14 +426,14 @@ public sealed class DrawingServiceTests : MercatorAppTest
     [Fact]
     public async Task Past_the_storage_quota_the_list_withholds_New_and_Upload_and_says_why()
     {
-        var sp = Services(new User("users/1"));
+        var sp = Container(new User("users/1"));
         var key = await CreateAsync(sp);
         Status(await ApplyAsync(sp, key, 1, Upsert(Handle("a", 0)))).Should().Be(200);
         (await AskAsync(sp, DisableActionsPhase.Load, DisableActionsTargetKind.Query, null)).Disabled.Should().BeEmpty();
 
         // A save over the quota is refused, so storage stands past it only once the quota is lowered (or batches in
         // flight overshoot it, §5.15).
-        var lowered = Services(new User("users/1"), q => q.MaxStorageBytes = 1);
+        var lowered = Container(new User("users/1"), q => q.MaxStorageBytes = 1);
         var list = await AskAsync(lowered, DisableActionsPhase.Load, DisableActionsTargetKind.Query, null);
         list.Disabled.Should().BeEquivalentTo(["New", "UploadDrawing"]);
         var notice = list.Notifications.Should().ContainSingle().Which;
@@ -448,7 +448,7 @@ public sealed class DrawingServiceTests : MercatorAppTest
     [Fact]
     public async Task Upload_asks_the_browser_for_a_file_with_the_storage_used_and_allowed()
     {
-        var sp = Services(new User("users/1"), q => q.MaxStorageBytes = 1000);
+        var sp = Container(new User("users/1"), q => q.MaxStorageBytes = 1000);
         var retry = new RecordingRetry(null);
         var client = new RecordingClient();
 
@@ -465,7 +465,7 @@ public sealed class DrawingServiceTests : MercatorAppTest
     [Fact]
     public async Task Upload_opens_the_drawing_the_browser_made_if_it_is_the_callers()
     {
-        var sp = Services(new User("users/1"));
+        var sp = Container(new User("users/1"));
         var key = await CreateAsync(sp);
         var made = Answer("OK", $$"""{"key":"{{key}}"}""");
 
@@ -475,7 +475,7 @@ public sealed class DrawingServiceTests : MercatorAppTest
 
         // The browser's answer is its word, not proof: someone else's drawing is not opened.
         client = new RecordingClient();
-        await UploadAsync(Services(new User("users/2")), new RecordingRetry(made), client);
+        await UploadAsync(Container(new User("users/2")), new RecordingRetry(made), client);
         client.Operations.OfType<NavigateOperation>().Should().BeEmpty();
         client.Operations.OfType<NotifyOperation>().Should().ContainSingle().Which.Kind.Should().Be(NotificationKind.Error);
 
@@ -589,11 +589,11 @@ public sealed class DrawingServiceTests : MercatorAppTest
     [Fact]
     public async Task Deleting_an_account_deletes_its_drawings_with_their_content_and_no_one_elses()
     {
-        var mine = Services(new User("users/1"));
+        var mine = Container(new User("users/1"));
         var first = await CreateAsync(mine);
         Status(await ApplyAsync(mine, first, 1, Upsert(Handle("a", 0)))).Should().Be(200);
         var second = await CreateAsync(mine);
-        var theirs = Services(new User("users/2"));
+        var theirs = Container(new User("users/2"));
         var other = await CreateAsync(theirs);
         Status(await ApplyAsync(theirs, other, 1, Upsert(Handle("a", 0)))).Should().Be(200);
 
@@ -623,9 +623,9 @@ public sealed class DrawingServiceTests : MercatorAppTest
     [Fact]
     public async Task The_personal_data_export_lists_the_users_drawings_without_their_content()
     {
-        var mine = Services(new User("users/1"));
+        var mine = Container(new User("users/1"));
         var key = await CreateAsync(mine);
-        await CreateAsync(Services(new User("users/2")));
+        await CreateAsync(Container(new User("users/2")));
 
         using var scope = mine.CreateScope();
         var contributor = ActivatorUtilities.CreateInstance<MercatorPersonalData>(scope.ServiceProvider);
@@ -642,11 +642,11 @@ public sealed class DrawingServiceTests : MercatorAppTest
     [Fact]
     public async Task Anonymous_callers_get_401_and_other_users_404()
     {
-        var anonymous = Services(new User(null));
+        var anonymous = Container(new User(null));
         Status(await Call(anonymous, s => s.CreateAsync(new CreateDrawingRequest(null, null, null, null), default))).Should().Be(401);
 
-        var key = await CreateAsync(Services(new User("users/1")));
-        var other = Services(new User("users/2"));
+        var key = await CreateAsync(Container(new User("users/1")));
+        var other = Container(new User("users/2"));
         Status(await Call(other, s => s.GetAsync(key, default))).Should().Be(404);
         Status(await ApplyAsync(other, key, 1, Upsert("1F"))).Should().Be(404);
         Status(await Call(other, s => s.GetCellAsync(key, "0", "pack:0", default))).Should().Be(404);
@@ -663,7 +663,7 @@ public sealed class DrawingServiceTests : MercatorAppTest
     [Fact]
     public async Task A_save_is_refused_while_another_tab_holds_the_lease()
     {
-        var sp = Services(new User("users/1"));
+        var sp = Container(new User("users/1"));
         var key = await CreateAsync(sp);
 
         // With the lease free, a save goes through, guarded by the version alone.
@@ -702,7 +702,7 @@ public sealed class DrawingServiceTests : MercatorAppTest
     [Fact]
     public async Task A_redrawn_raster_is_taken_at_the_version_it_was_drawn_at_and_never_over_a_newer_one()
     {
-        var sp = Services(new User("users/1"));
+        var sp = Container(new User("users/1"));
         var key = await CreateAsync(sp);
         const string raster = "1F:12:134217728:134217728";
         Status(await ApplyAsync(sp, key, 1, UpsertIn(raster, "20"))).Should().Be(200);
@@ -744,13 +744,13 @@ public sealed class DrawingServiceTests : MercatorAppTest
         content.Bytes.Should().Be(bytes);
         Status(await Call(sp, s => s.DeleteRasterAsync(key, "0", raster, 3, default))).Should().Be(204);
 
-        Status(await PutRasterAsync(Services(new User("users/2")), key, raster, 3, Webp(1), Webp(2))).Should().Be(404);
+        Status(await PutRasterAsync(Container(new User("users/2")), key, raster, 3, Webp(1), Webp(2))).Should().Be(404);
     }
 
     [Fact]
     public async Task A_stored_raster_is_published_on_the_drawings_live_channel()
     {
-        var sp = Services(new User("users/1"));
+        var sp = Container(new User("users/1"));
         var key = await CreateAsync(sp);
         const string raster = "1F:12:134217728:134217728";
         Status(await ApplyAsync(sp, key, 1, UpsertIn(raster, "20"))).Should().Be(200);
@@ -778,7 +778,7 @@ public sealed class DrawingServiceTests : MercatorAppTest
     [Fact]
     public async Task A_lease_needs_a_tab_name_of_at_most_64_characters()
     {
-        var sp = Services(new User("users/1"));
+        var sp = Container(new User("users/1"));
         var key = await CreateAsync(sp);
 
         Status(await Call(sp, s => s.TakeLeaseAsync(key, new LeaseRequest(null), default))).Should().Be(400);
@@ -789,7 +789,7 @@ public sealed class DrawingServiceTests : MercatorAppTest
     [Fact]
     public async Task A_coordinate_system_must_be_an_epsg_code()
     {
-        var sp = Services(new User("users/1"));
+        var sp = Container(new User("users/1"));
         Status(await Call(sp, s => s.CreateAsync(new CreateDrawingRequest("x", "+proj=lcc", null, null), default))).Should().Be(400);
         Status(await Call(sp, s => s.CreateAsync(new CreateDrawingRequest("x", "EPSG:3812", "EPSG:5710", LineworkMode.Free), default))).Should().Be(200);
     }
@@ -797,7 +797,7 @@ public sealed class DrawingServiceTests : MercatorAppTest
     [Fact]
     public async Task Operations_upsert_and_delete_records_across_chunks_and_bump_the_version()
     {
-        var sp = Services(new User("users/1"));
+        var sp = Container(new User("users/1"));
         var key = await CreateAsync(sp);
         string a1 = Handle("a", 0), b2 = Handle("b", 0), b3 = Handle("b", 1);
 
@@ -830,7 +830,7 @@ public sealed class DrawingServiceTests : MercatorAppTest
     [Fact]
     public async Task A_save_from_an_older_version_answers_409_with_the_current_one()
     {
-        var sp = Services(new User("users/1"));
+        var sp = Container(new User("users/1"));
         var key = await CreateAsync(sp);
         Status(await ApplyAsync(sp, key, 1, Upsert("1"))).Should().Be(200);
 
@@ -843,7 +843,7 @@ public sealed class DrawingServiceTests : MercatorAppTest
     [Fact]
     public async Task The_head_operation_replaces_the_head()
     {
-        var sp = Services(new User("users/1"));
+        var sp = Container(new User("users/1"));
         var key = await CreateAsync(sp);
         Status(await ApplyAsync(sp, key, 1, new DrawingOp("head", null, null, Json("""{"schema":1,"document":{"$t":"CadDocument","layers":{"$h":"2"}}}""")))).Should().Be(200);
 
@@ -865,7 +865,7 @@ public sealed class DrawingServiceTests : MercatorAppTest
     [InlineData("""{"op":"upsert","handle":"1F","cell":"1F:0:0","value":{}}""")]
     public async Task Invalid_operations_answer_400(string op)
     {
-        var sp = Services(new User("users/1"));
+        var sp = Container(new User("users/1"));
         var key = await CreateAsync(sp);
         var parsed = JsonSerializer.Deserialize<DrawingOp>(op, JsonSerializerOptions.Web)!;
         Status(await ApplyAsync(sp, key, 1, parsed)).Should().Be(400);
@@ -875,7 +875,7 @@ public sealed class DrawingServiceTests : MercatorAppTest
     [Fact]
     public async Task A_chunk_past_the_split_size_splits_the_drawing_one_level_deeper()
     {
-        var sp = Services(new User("users/1"), q => q.ChunkSplitBytes = 600);
+        var sp = Container(new User("users/1"), q => q.ChunkSplitBytes = 600);
         var key = await CreateAsync(sp);
         var first = Enumerable.Range(0, 4).Select(i => Upsert(Handle("a" + i, 0))).ToArray();
         Status(await ApplyAsync(sp, key, 1, first)).Should().Be(200);
@@ -902,7 +902,7 @@ public sealed class DrawingServiceTests : MercatorAppTest
     public async Task A_head_chunk_has_no_cap_at_the_deepest_level()
     {
         // D33: no part of a drawing is capped; the split size only spreads the head over more chunks.
-        var sp = Services(new User("users/1"), q => q.ChunkSplitBytes = 100);
+        var sp = Container(new User("users/1"), q => q.ChunkSplitBytes = 100);
         var key = await CreateAsync(sp);
         var big = Upsert("1F", $$"""{"$t":"TextEntity","value":"{{new string('x', 2_000)}}"}""");
 
@@ -915,7 +915,7 @@ public sealed class DrawingServiceTests : MercatorAppTest
     [Fact]
     public async Task The_storage_quota_answers_413()
     {
-        var storage = Services(new User("users/2"), q => q.MaxStorageBytes = 100);
+        var storage = Container(new User("users/2"), q => q.MaxStorageBytes = 100);
         var key = await CreateAsync(storage);
         var result = await ApplyAsync(storage, key, 1, Upsert("1", $$"""{"t":"{{new string('x', 120)}}"}"""));
         Status(result).Should().Be(413);
@@ -926,7 +926,7 @@ public sealed class DrawingServiceTests : MercatorAppTest
     [Fact]
     public async Task A_save_by_cell_merges_the_cells_records_and_states_its_count_and_box()
     {
-        var sp = Services(new User("users/1"));
+        var sp = Container(new User("users/1"));
         var key = await CreateAsync(sp);
         const string cell = "1F:0:0:0";
 
@@ -961,7 +961,7 @@ public sealed class DrawingServiceTests : MercatorAppTest
     [Fact]
     public async Task A_save_states_only_cells_that_exist()
     {
-        var sp = Services(new User("users/1"));
+        var sp = Container(new User("users/1"));
         var key = await CreateAsync(sp);
         var request = new ApplyOpsRequest(1, [Upsert("2")], [new DrawingCellState("1F:0:0:0", 3, null)], 1, null);
         var result = await Call(sp, s => s.ApplyAsync(key, request, default));
@@ -973,7 +973,7 @@ public sealed class DrawingServiceTests : MercatorAppTest
     [Fact]
     public async Task An_import_stores_its_parts_apart_until_the_commit_swaps_them_in()
     {
-        var sp = Services(new User("users/1"));
+        var sp = Container(new User("users/1"));
         var key = await CreateAsync(sp);
         string a = Handle("a", 0), f = Handle("f", 0), b = Handle("b", 0), c = Handle("c", 0);
         Status(await ApplyAsync(sp, key, 1, Upsert(a), Upsert(f))).Should().Be(200);
@@ -1021,7 +1021,7 @@ public sealed class DrawingServiceTests : MercatorAppTest
     [Fact]
     public async Task An_import_stores_its_rasters_and_cell_counts_and_the_drawing_lists_them()
     {
-        var sp = Services(new User("users/1"));
+        var sp = Container(new User("users/1"));
         var key = await CreateAsync(sp);
         var import = await ImportAsync(sp, "users/1", key, 1);
         const string low = "1F:12:134217728:134217728", high = "1F:13:67108864:67108864";
@@ -1057,7 +1057,7 @@ public sealed class DrawingServiceTests : MercatorAppTest
     [Fact]
     public async Task An_import_refuses_parts_that_are_not_what_they_say()
     {
-        var sp = Services(new User("users/1"));
+        var sp = Container(new User("users/1"));
         var key = await CreateAsync(sp);
         var import = await ImportAsync(sp, "users/1", key, 1);
         string a = Handle("a", 0), b = Handle("b", 0);
@@ -1092,7 +1092,7 @@ public sealed class DrawingServiceTests : MercatorAppTest
     [Fact]
     public async Task An_abort_drops_the_generation_but_never_the_committed_one()
     {
-        var sp = Services(new User("users/1"));
+        var sp = Container(new User("users/1"));
         var key = await CreateAsync(sp);
         var import = await ImportAsync(sp, "users/1", key, 1);
         (await SendAsync(sp, import, CellPart("pack:0", 1, null, ("1", "{}")), RasterPart("1F:12:0:0", 5000, Webp(1), Webp(2)))).Should().BeNull();
@@ -1124,7 +1124,7 @@ public sealed class DrawingServiceTests : MercatorAppTest
     [Fact]
     public async Task The_storage_quota_refuses_an_import_batch_and_its_commit()
     {
-        var sp = Services(new User("users/1"), q => q.MaxStorageBytes = 400);
+        var sp = Container(new User("users/1"), q => q.MaxStorageBytes = 400);
         var key = await CreateAsync(sp);
         var import = await ImportAsync(sp, "users/1", key, 1);
         var big = Enumerable.Range(1, 40).Select(i => (i.ToString("X"), $$"""{"v":"{{Guid.NewGuid():N}}"}""")).ToArray();
@@ -1180,7 +1180,7 @@ public sealed class DrawingServiceTests : MercatorAppTest
             await s.SaveChangesAsync();
         }
 
-        var sp = Services(new User("users/1"));
+        var sp = Container(new User("users/1"));
         (await Call(sp, s => s.StorageBytesAsync("users/1", default, fresh: true))).Should().Be(390);
         (await Call(sp, s => s.StorageBytesAsync("users/2", default, fresh: true))).Should().Be(1006);
         (await Call(sp, s => s.StorageBytesAsync("users/3", default, fresh: true))).Should().Be(0);
@@ -1207,7 +1207,7 @@ public sealed class DrawingServiceTests : MercatorAppTest
     [Fact]
     public async Task Delete_removes_the_content_its_chunks_cells_and_imports()
     {
-        var sp = Services(new User("users/1"));
+        var sp = Container(new User("users/1"));
         var key = await CreateAsync(sp);
         Status(await ApplyAsync(sp, key, 1, Upsert(Handle("a", 0)), Upsert(Handle("b", 0)), UpsertIn("pack:0", "C1"))).Should().Be(200);
         var open = await ImportAsync(sp, "users/1", key, 2);
