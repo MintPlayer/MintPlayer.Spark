@@ -254,6 +254,34 @@ public abstract class RelationalStoreTests : IAsyncLifetime
     }
 
     /// <summary>
+    /// An optional reference (<c>Id&lt;T&gt;?</c>) filters against a plain <c>Id&lt;T&gt;</c> with no cast: C# lifts
+    /// <c>==</c>, and the comparison's value side is a <c>Convert</c> of the captured id. <c>Contains</c> needs a
+    /// collection of the reference's own type, which a typed collection expression builds from plain ids.
+    /// </summary>
+    [SkippableFact]
+    public async Task An_optional_reference_filters_against_a_plain_id()
+    {
+        RequireServer();
+        var (company, _) = await SeedAsync();
+        var other = NewId<RelCompany>("relcompanies");
+        using (var write = Store.OpenSession())
+        {
+            await write.StoreAsync(new RelCompany { Id = other, Name = "Other" });
+            await write.StoreAsync(new RelPerson { Id = NewId<RelPerson>("relpeople"), Name = "Bob", CompanyId = other });
+            await write.SaveChangesAsync();
+        }
+
+        Id<RelCompany> wanted = company.Id;
+        Id<RelCompany>?[] companies = [.. new[] { company.Id.Value }.Select(Id<RelCompany>.FromTrusted)];
+        using var session = Store.OpenSession();
+        var byEquality = await session.ToListAsync(session.Query<RelPerson>().Where(p => p.CompanyId == wanted));
+        var byContains = await session.ToListAsync(session.Query<RelPerson>().Where(p => companies.Contains(p.CompanyId)));
+
+        byEquality.Select(p => p.Name).Should().Equal(["Ann"]);
+        byContains.Select(p => p.Name).Should().Equal(["Ann"]);
+    }
+
+    /// <summary>
     /// O13: a get-only member with a generated backing field is a column, written from the getter on every save (here a
     /// change to <c>Name</c> rewrites <c>Display</c>), in a child table too, and LINQ on it filters and sorts in SQL. A
     /// getter without the field has no column.

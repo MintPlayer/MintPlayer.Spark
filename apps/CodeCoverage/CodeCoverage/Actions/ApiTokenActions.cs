@@ -96,8 +96,8 @@ public partial class ApiTokenActions : DefaultPersistentObjectActions<ApiToken>,
     public override async Task<Expression<Func<ApiToken, bool>>?> GetRowFilterAsync(string action)
     {
         // Typed (#756 M8j), so the store matches the reference ignoring case; the RavenDB query rewriter turns Contains
-        // into an In.
-        var accountIds = (await ManagedAccountIdsAsync()).Select(id => (Id<Account>?)Id<Account>.FromTrusted(id)).ToArray();
+        // into an In. The elements are the reference's own type, Id<Account>?, for Contains to bind.
+        Id<Account>?[] accountIds = [.. (await ManagedAccountIdsAsync()).Select(Id<Account>.FromTrusted)];
         // No null guard: an In simply does not match a null field, and adding one back would
         // reintroduce the OrElse/AndAlso shape the provider chokes on.
         return token => accountIds.Contains(token.Account);
@@ -259,7 +259,7 @@ public partial class ApiTokenActions : DefaultPersistentObjectActions<ApiToken>,
 
         // By document id, the field the token stores: the view's rows, so each also carries the account's current login
         // and key (VApiToken). A view yields rows, never documents (#756 M8i).
-        var account = (Id<Account>?)Id<Account>.FromTrusted(args.Parent!.Id);
+        var account = Id<Account>.FromTrusted(args.Parent!.Id);
         return session.Query<VApiToken, ApiTokens_Overview>()
             .Where(t => t.Account == account);
     }
