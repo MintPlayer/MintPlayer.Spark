@@ -6,7 +6,8 @@ paths". Builds on the relational providers ([#536](https://github.com/MintPlayer
 [`typed_ids_PRD.md`](typed_ids_PRD.md)). The spikes, milestones and log are in
 [`apps_store_agnostic_plan.md`](apps_store_agnostic_plan.md).
 
-Status (2026-12-06): **every spike and every milestone is done; the pull request is next. The gaps G1, G2, G3, G4, G7 and
+Status (2026-12-06): **every spike is done, and every milestone but CodeCoverage's tests: M8j had stopped short, and
+review reopened it as M10 (D16, with O9 and O10 open). The pull request is #773. The gaps G1, G2, G3, G4, G7 and
 G8 are closed in `libs/` (§9). SPARK069 holds every app, and no suppression is left. A10 designed the Replication
 demo (`apps/Readings`). A9 found nothing left for `LegacyBranchCompatibility` to convert. A4 decided O5 (D13), and A5
 decided O8 (D7), with the wait for a new view built. The porting guide is "Porting a RavenDB app" in
@@ -345,6 +346,55 @@ Ranked by how many apps each blocks. Each one is fixed in the framework, never w
     - Typed ids (`Id<T>`) need nothing: every read lowers them.
   - Test ids follow both rules. A Guid-keyed collection's id holds a Guid, and stored references are compared ignoring
     case. The porting guide states the prefix rule.
+- **D16. CodeCoverage's tests move onto the neutral base, all but those that test RavenDB itself** (owner, 2026-12-06,
+  in review). M8j had split off a neutral base (`CoverageAppTest`) but moved only two classes onto it. The other 141
+  classes (1,329 tests, fixtures included) still derive from `CoverageRavenTest : RavenTestDriver`, so they never run
+  on another store, against O3. The neutral harness itself was already in place: `SparkTestDriver` has no RavenDB
+  dependency, and the provider package a test project references picks its store (#536 D35, O16). Three read-only
+  passes sorted the classes (plan M10 lists them):
+  - **They stay on RavenDB (14 classes, 61 tests), because RavenDB is what they test:**
+    - the data migrations' tests: RQL `PatchByQuery`, `@collection` metadata, `Advanced.ExistsAsync`;
+    - the two attachment migrations;
+    - `NoAutoIndexEndToEndTests`;
+    - `WriteRowFilterTests`, which runs `RavenIdQueryRewriter`;
+    - the two upload dogfood classes, whose child server is pointed at the RavenDB URL.
+    - `RegistrationInventoryTests` is open: it asserts the descriptors of a real boot, which differ per store.
+  - **They split (6 classes): 7 tests stay and the rest move.**
+    - Four tests assert RavenDB's request counter or its cap of 30. `ISparkSession.NumberOfRequests` is 0 on a store
+      without that cap.
+    - One test needs a document saved before a field existed, written with a raw patch.
+    - Two test an index definition and its migration.
+    - A pass had marked `BoardAndResyncActionTests` split for its concurrent edit, set through RavenDB's
+      `OptimisticConcurrencyMode`. It moves whole: `ISparkSession.OptimisticConcurrency` covers it.
+  - **About 125 classes and 1,250 tests move.** It is a port class by class, not a change of base class. 52 of the 65
+    classes that use no RavenDB feature still seed and read back through RavenDB sessions. The 49 of those 65 not read
+    one by one are checked as each is ported.
+  - **The design** (Claude's proposal):
+    - **The neutral base.** `CoverageAppTest` is the neutral base. It gains `OpenSession()` and
+      `AddAppSession(services, session)`, the neutral twin of `AddCoverageSession`: one session shared by the test and
+      the service it drives (15 classes).
+    - **The shared kits.** The host fixtures and harnesses take `ISparkStore` or `ISparkSession`, as
+      `MergeQueueHarness` already does.
+      - Fixtures: `CoverageWebHostFixture`, `StubbedGitHubWebHostFixture`, `CoverageMcpHostFixture`,
+        `HostMetricsHostFixture` and `CoverageMcpBudgetFixture`.
+      - Harnesses: `DependencyHarness`, `WorkflowHookHarness`, `CommitGraphKit`, `CommandTestKit` and
+        `TestRepositoryResolver`.
+    - **The replacements:**
+      - `WaitForIndexing` becomes `WaitForViewsAsync()`;
+      - `LoadStartingWithAsync` and `StreamAsync(prefix)` become `StreamStartingWithAsync`;
+      - a statistics count becomes `CountAsync`;
+      - a seed by `PatchByQuery` becomes `UpdateWhereAsync`;
+      - an attachment seed goes through `IRunDataFiles`;
+      - a fault injected through `OnBeforeStore` becomes a throwing `ISparkSession` decorator;
+      - `OptimisticConcurrencyMode` becomes `OptimisticConcurrency`.
+  - **The cost decides the shape (O9).** `CoverageAppTest` boots the app per test case. Measured on CI's PostgreSQL
+    (run 47632503500), that is about 2.9 s a test: CodeCoverage's 171 neutral tests took 8 min 15 s. The job's other
+    eight projects finished 8 minutes earlier, and the job, at 14.5 min, was the slowest of the run; the next took
+    7.6 min. At that rate 1,250 more tests would take about an hour of runner time.
+  - **The risks.** Each is fixed in the test, or the test stays:
+    - a stored id compared as a string (about 80 candidate lines; D15's case rule);
+    - a seed with an id outside its collection (D15's prefix rule);
+    - a test that relies on a stale index's window.
 
 ## 4. Per app: what changes
 
@@ -531,10 +581,12 @@ Ranked by how many apps each blocks. Each one is fixed in the framework, never w
       (`A_reference_on_a_views_row_is_clean`);
     - `RavenSparkIndexes.Deploy` deploys views beside native indexes, for tests that deploy by hand;
     - `IFileStore.EntityFiles()` for a service built by hand.
-  - **Its tests:** adapters to the Spark session (`AsSparkSession`, `AddCoverageStorage`, `AddCoverageSession`), and
-    `CoverageAppTest`, which boots the app on the test's database. `Coverage:Files:Root` gives the app a folder store
-    off RavenDB. The classes that test RavenDB itself (its migrations, attachments, index definitions, the
-    no-auto-index guard) stay on `CoverageRavenTest`.
+  - **Its tests, only in part (M8j; D16 finishes them):** adapters to the Spark session (`AsSparkSession`,
+    `AddCoverageStorage`, `AddCoverageSession`), and `CoverageAppTest`, which boots the app on the test's database.
+    `Coverage:Files:Root` gives the app a folder store off RavenDB. Only the route test and `MergeQueueEngineTests`
+    moved onto it (171 tests). The other 141 classes, 1,329 tests, stayed on `CoverageRavenTest` and reach the app
+    through the adapters, so they run on RavenDB alone, against O3. An earlier version of this line said only the
+    classes that test RavenDB itself stayed there.
 
 ## 5. Risks
 
@@ -598,6 +650,28 @@ They are in [`apps_store_agnostic_plan.md`](apps_store_agnostic_plan.md).
   production's volumes is under a second (§9, A5), and startup waits for it, so nothing reads a partial view. The
   question was: convert `Likes_Count`, CodeCoverage's two and Mercator's to views (D7, a rebuild), or leave them native
   behind a fourth seam? Leaving them native would have defeated D1 rule 3.
+- **O9. CodeCoverage's neutral tests: an app per test, or one per class?** (D16; found 2026-12-06.) A boot per test
+  costs about 2.9 s on CI's PostgreSQL, against about 1 s on RavenDB.
+  - (a) A database and an app per test, as now, made cheaper where the time goes: for example, a PostgreSQL template
+    database whose schema and views are built once, then cloned per test. The isolation stays as today.
+  - (b) One database and app per class, as SeoTester does (`SparkSharedDatabase`). Each test scopes its data with ids
+    of its own. This is the fastest. But every seed with a fixed id (`Repositories/github/1`) must change, and a test
+    that counts or sweeps a whole collection cannot share.
+  - (c) (b) for the large classes (`DependencySagaTests` 57, `GitHubEventsRecipientTests` 32,
+    `VersioningControllerTests` 30, `MergeQueueEngineTests`), (a) for the rest.
+
+  Claude recommends spike A11 first, as A4 decided O5. It measures where a test's 2.9 s go (database, schema, views,
+  the app's boot) and what a template database saves. If a test gets near RavenDB's second, take (a) everywhere;
+  otherwise take (c). The trap in (a): if the app's own boot is most of the time, a template database saves little,
+  and (c) costs the porting time anyway.
+- **O10. The PostgreSQL job's layout.** It is already the slowest job (D16), before a single class moves.
+  - (a) Shard it with `tools/test-shard.mjs`, after measuring CodeCoverage's class weights into
+    `tools/test-shard-weights.json`. If the run would exceed 20 jobs, join SeoTester's two shards into one.
+  - (b) Keep one job and let it set the pace.
+  - (c) Run only part of CodeCoverage's neutral classes on PostgreSQL.
+
+  Claude recommends (a), with the number of shards taken from the measured weights once O9 is decided. The trap:
+  SeoTester's two shards joined into one job may then set the pace instead.
 
 ## 8. Out of scope
 
