@@ -27,11 +27,6 @@
   </ItemGroup>
 
   <ItemGroup>
-    <!-- O16: the build writes [assembly: SparkTestDatabase(typeof(RavenSparkTestDatabaseProvider))] into the test project. -->
-    <None Include="Targets\spark-testing-ravendb.targets" Pack="true" PackagePath="build\MintPlayer.Spark.Testing.RavenDB.targets" />
-  </ItemGroup>
-
-  <ItemGroup>
     <PackageReference Include="RavenDB.TestDriver" Version="7.2.7" />
   </ItemGroup>
 

@@ -7,7 +7,7 @@ namespace SparkApp.Tests;
 
 /// <summary>
 /// A sample test. It runs on <c>SparkTestDriver</c>, so it holds no store code: each test gets its own database on the
-/// store this project references, and <c>SparkEndpointFactory</c> boots a Spark host on it, in process. The host is
+/// store SparkTestDatabase.cs names, and <c>SparkEndpointFactory</c> boots a Spark host on it, in process. The host is
 /// given the model it serves; call its endpoints through <c>CreateClient()</c>. The MintPlayer.Spark.Testing README has
 /// the rest.
 /// </summary>

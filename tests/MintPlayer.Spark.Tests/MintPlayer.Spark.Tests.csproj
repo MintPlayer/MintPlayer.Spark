@@ -131,15 +131,13 @@
     this for free.
   -->
   <Import Project="..\..\libs\testing\MintPlayer.Spark.Testing\Targets\spark-testing.targets" />
-  <Import Project="..\..\libs\testing\MintPlayer.Spark.Testing.RavenDB\Targets\spark-testing-ravendb.targets" />
-  <Import Project="..\..\libs\testing\MintPlayer.Spark.Testing.SqlServer\Targets\spark-testing-sqlserver.targets" />
-  <Import Project="..\..\libs\testing\MintPlayer.Spark.Testing.PostgreSql\Targets\spark-testing-postgresql.targets" />
+  <!--
+    #777 D6: the database line. This suite runs its SparkDatabase=Any classes on every store, one CI leg each, so it
+    names the repository's switching provider, which picks the store SPARK_TEST_DATABASE names. An application's own
+    test project names its real provider instead.
+  -->
   <ItemGroup>
-    <!-- InMemory is no database, so no package writes its attribute: opted into here. -->
-    <AssemblyAttribute Include="MintPlayer.Spark.Testing.SparkTestDatabaseAttribute">
-      <_Parameter1>typeof(MintPlayer.Spark.Testing.InMemorySparkTestDatabaseProvider)</_Parameter1>
-      <_Parameter1_IsLiteral>true</_Parameter1_IsLiteral>
-    </AssemblyAttribute>
+    <Compile Include="..\Shared\SparkCiTestDatabaseProvider.cs" Link="_Shared\SparkCiTestDatabaseProvider.cs" />
   </ItemGroup>
   <Import Project="..\..\libs\contributions\MintPlayer.Spark.Contributions\Targets\spark-contributions.targets" />
 

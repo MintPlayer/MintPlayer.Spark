@@ -7,8 +7,9 @@ namespace MintPlayer.Spark.Testing;
 /// <code>
 /// [Trait(SparkTestTraits.Database, SparkTestTraits.Any)]
 /// </code>
-/// A CI leg per database then runs only those classes, with <c>dotnet test --filter SparkDatabase=Any</c> and
-/// <c>SPARK_TEST_DATABASE</c> naming the database. A RavenDB-only class (on <c>RavenSparkTestDriver</c>) has no trait,
+/// A CI leg per database then runs only those classes, with <c>dotnet test --filter SparkDatabase=Any</c> on an
+/// assembly whose database line names a provider that picks the leg's store (Spark's own suites use one that reads
+/// <c>SPARK_TEST_DATABASE</c>). A RavenDB-only class (on <c>RavenSparkTestDriver</c>) has no trait,
 /// so that leg leaves it out instead of running it on RavenDB a second time.
 /// </summary>
 public static class SparkTestTraits

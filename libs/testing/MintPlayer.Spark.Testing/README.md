@@ -9,7 +9,13 @@ Test-utilities library for writing automated tests against Spark apps. It provid
 | `MintPlayer.Spark.Testing.SqlServer` | SQL Server | `SPARK_TEST_SQLSERVER` (a connection string without a database), else LocalDB on Windows, else a Testcontainers container |
 | `MintPlayer.Spark.Testing.PostgreSql` | PostgreSQL | `SPARK_TEST_POSTGRESQL`, else an embedded server (MysticMind.PostgresEmbed), the named instance `spark-tests`, which keeps running and which later runs attach to |
 
-Each provider package adds `[assembly: SparkTestDatabase(typeof(…Provider))]` to the test project on build (set `SparkTestDatabaseAttributes=false` to opt out). A project that references one provider runs on it; a project that references several picks one with the `SPARK_TEST_DATABASE` environment variable (`RavenDB`, `SqlServer`, `PostgreSql`, `InMemory`, ignoring case). There is no default: without the variable such a project fails, naming the candidates.
+A test project names its database in one line, with the provider of the package it references:
+
+```csharp
+[assembly: SparkTestDatabase<PostgreSqlSparkTestDatabaseProvider>]
+```
+
+To switch databases, change that line and the package reference. The providers are `RavenSparkTestDatabaseProvider`, `SqlServerSparkTestDatabaseProvider`, `PostgreSqlSparkTestDatabaseProvider` and `InMemorySparkTestDatabaseProvider` (this package, no server). There is no default: without the line, a test on a neutral driver fails, naming the fix. A suite that runs on several stores, one CI leg each, names a provider of its own that picks among them (Spark's own suites pick by `SPARK_TEST_DATABASE`).
 
 > This is a **test-utilities** library, not a test project — it references xUnit for the `IAsyncLifetime` type but contains no `[Fact]`s (`IsTestProject=false`). Add it to your own xUnit test project as a `<PackageReference>`.
 
@@ -61,7 +67,7 @@ On SQL Server and PostgreSQL the database's schema comes from the model, as the 
 
 ### One CI leg per database: the `SparkDatabase=Any` trait
 
-`SparkTestDriver` and `SparkSharedTestDriver` carry the xUnit trait `SparkDatabase=Any` (`SparkTestTraits`), and xUnit hands it down to every class on them. A project that runs its RavenDB tests once and its neutral tests on every database selects them by it:
+`SparkTestDriver` and `SparkSharedTestDriver` carry the xUnit trait `SparkDatabase=Any` (`SparkTestTraits`), and xUnit hands it down to every class on them. A project that runs its RavenDB tests once and its neutral tests on every database selects them by it, with a database line whose provider picks the leg's store from the environment (Spark's own suites do this with `SPARK_TEST_DATABASE`):
 
 ```bash
 SPARK_TEST_DATABASE=PostgreSql dotnet test --filter SparkDatabase=Any

@@ -17,7 +17,8 @@ Grilling round 1 (§3) decided every open question (PRD §7) into D2–D11. No o
 **Resume here:**
 - **Branch:** `feat/777-store-neutral-test-driver`, from master `25e6b73ae`, which holds #756 (PR #773). Rebase it when
   master moves on; never merge master into it.
-- **Next:** spike S4. S1, S2, S3, S5 and S6 are done (PRD §9), and S1 built most of M1.
+- **Next:** M1's last test (`PrepareAsync` against `UseSpark`), then M2. Every spike is done (PRD §9); S1 built most of
+  M1, and S4 built M3's line.
 - **Running one class locally** (no sweeps: CI is the sweep):
   - `SPARK_TEST_DATABASE` set to `RavenDB`, `InMemory`, `SqlServer` or `PostgreSql`;
   - `RAVENDB_LICENSE='C:\Repos\MintPlayer.Spark\.secrets\raven-license.log'`;
@@ -33,7 +34,7 @@ Each spike ends with an entry in PRD §9, with evidence: numbers, file:line, a r
 | **S1** | **A store with no host.** Does `AddSpark` with a provider and `UseContext<T>`, plus D3's step (made public in the spike), give a working `ISparkStore` from a plain `ServiceCollection` on all four stores? Which host services does it ask for (`IHostEnvironment`, `IConfiguration`, Data Protection, logging)? Does RavenDB's store factory stay unused when the test database replaces the `IDocumentStore`? | A conformance test stores a document, queries a view and reads it back on all four stores, with no host. The list of what `AddSpark` needs without one. | **done**: passes on all four; D3's step is built (PRD §9 S1) |
 | **S2** | **The model source** (D4). How does a referenced app's `App_Data` reach its test project's output: the Web SDK's content items, or something else? Does it also reach a project made by `spark new`, which consumes the packages? What happens when a test project references two Spark apps? | Each app's test output holds its own model, and so does a project made from the template. The behaviour with two apps is known, with a fix if they collide. | **done**: the Web SDK copies it; two apps merge silently, so M3 adds a guard (PRD §9 S2) |
 | **S3** | **The cost per test case** (D5). Time creating, readying and dropping a database with CodeCoverage's model: on PostgreSQL, locally and from a CI run's log, and on SQL Server, locally. Compare a PostgreSQL clone of a migrated template. | Numbers for each step, on CI's PostgreSQL as well as locally. D5's rule then applies: a template if a case costs more than about 1 s there. | **done**: about 2 s a case, not commit-bound, so M2 builds the template; CI's figure is inferred, and M8 checks it (PRD §9 S3) |
-| **S4** | **The one line** (D6). Build the required assembly line on DemoApp.Tests, with the packages' candidates and `Directory.Build.targets`' import. | Switching DemoApp.Tests from RavenDB to PostgreSQL is one line and a package. CI's variable still picks another referenced provider. A project with a package but no line fails with a message that names the fix. | open |
+| **S4** | **The one line** (D6). Build the required assembly line on DemoApp.Tests, with the packages' candidates and `Directory.Build.targets`' import. | Switching DemoApp.Tests from RavenDB to PostgreSQL is one line and a package. CI's variable still picks another referenced provider. A project with a package but no line fails with a message that names the fix. | **done**: one line and a package on an app's own project; the variable moved into this repository's switching provider (PRD §9 S4) |
 | **S5** | **Seeding that returns once queryable.** On RavenDB the old `SeedAsync` asked the server to hold the save until the indexes it touched caught up (`WaitForIndexesAfterSaveChanges`), with no poll over the whole database. Can `ISparkSession` offer that per save, or does the neutral `SeedAsync` call `WaitForConsistencyAsync` afterwards? Relational stores and InMemory are consistent at commit. | A test queries a view right after `SeedAsync` and passes on all four stores, with no wait of its own. The RavenDB wait is targeted or measured. | **done**: `SparkSeeding` waits on the written collections; without the wait RavenDB's view is empty (PRD §9 S5) |
 | **S6** | **Sort Spark.Tests** (D9). Its 260 RavenDB-driver files: `RavenSparkTestDriver` 169, `RavenSparkSharedTestDriver` 69, `RavenSparkSharedDatabase` 7, `MessagingRavenTestDriver` 15. Which classes test RavenDB itself (stay), which move, and which split? Sort them by what each class uses, not by its usings: a file with no `using Raven.` can still call the RavenDB store the driver hands it. | A table per class: stays, moves or splits, with the RavenDB construct and its neutral replacement, as apps PRD D16 did for CodeCoverage. Counts checked by hand. | **done**: about three tests in four move (PRD §9 S6, [tables](store_neutral_test_driver_S6.md)) |
 
@@ -88,7 +89,7 @@ at the end of the milestone.
   - a case that never reads the store creates no database;
   - dispose drops the database.
 - **M3. The one line and the servers:**
-  - D6's required line, the packages' candidates, `Directory.Build.targets`' import, and the message for a missing line;
+  - ~~D6's required line and the message for a missing line~~ built in S4, with the repository's switching provider;
   - D10's rule: on CI, a missing `SPARK_TEST_SQLSERVER` or `SPARK_TEST_POSTGRESQL` fails with instructions;
   - S2's guard: a test project into whose output two referenced projects copy `App_Data/Model` fails to build, naming
     both.
@@ -182,3 +183,8 @@ at the end of the milestone.
   CodeCoverage's model. PostgreSQL: about 2.1–2.5 s a case, the same with asynchronous commits; a template clone about
   0.9–1.4 s. RavenDB about 0.4 s, InMemory about 0.06 s. CI's job logs and artifacts hold no per-case figure, so CI's is
   inferred.
+- **2026-12-06: S4** (PRD §9). The owner moved the multi-store switch out of the product: a test project names its
+  database in `[assembly: SparkTestDatabase<TProvider>]` alone, and Spark.Tests and the apps link
+  `tests/Shared/SparkCiTestDatabaseProvider.cs`, which picks by `SPARK_TEST_DATABASE`. The packages' build targets are
+  gone. A scratch project outside the repository switched from RavenDB to PostgreSQL with one line and one reference,
+  and without the line failed naming it. DemoApp.Tests' neutral class passed on PostgreSQL through the variable.

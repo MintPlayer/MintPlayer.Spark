@@ -61,28 +61,33 @@ public partial class TemplateContentTests
     }
 
     /// <summary>
-    /// The test project is neutral on every store (#756 D8): <c>SparkTestDriver</c> runs it on the store whose testing
-    /// package it references, under that store's condition, and the template pins each of them (core). The in-memory
-    /// store has no provider package, so the project names its provider itself.
+    /// The test project is neutral on every store (#756 D8): <c>SparkTestDriver</c> runs it on the store its database
+    /// line names (#777 D6), under that store's condition, beside that store's testing package, which the template pins
+    /// (core). The in-memory store needs no package beyond the base one.
     /// </summary>
     [Fact]
-    public void The_tests_project_references_the_chosen_stores_testing_package_and_the_host()
+    public void The_tests_project_names_the_chosen_store_and_references_its_testing_package_and_the_host()
     {
         var text = TemplateRepository.Read("SparkApp.Tests/SparkApp.Tests.csproj");
+        var line = TemplateRepository.Read("SparkApp.Tests/SparkTestDatabase.cs");
         var csproj = XDocument.Parse(text);
-        (string Condition, string Package)[] stores =
+        (string Condition, string? Package, string Provider)[] stores =
         [
-            ("IsRaven", "MintPlayer.Spark.Testing.RavenDB"),
-            ("IsSqlServer", "MintPlayer.Spark.Testing.SqlServer"),
-            ("IsPostgreSql", "MintPlayer.Spark.Testing.PostgreSql"),
+            ("IsRaven", "MintPlayer.Spark.Testing.RavenDB", "RavenSparkTestDatabaseProvider"),
+            ("IsSqlServer", "MintPlayer.Spark.Testing.SqlServer", "SqlServerSparkTestDatabaseProvider"),
+            ("IsPostgreSql", "MintPlayer.Spark.Testing.PostgreSql", "PostgreSqlSparkTestDatabaseProvider"),
+            ("IsInMemory", null, "InMemorySparkTestDatabaseProvider"),
         ];
 
-        foreach (var (condition, package) in stores)
+        foreach (var (condition, package, provider) in stores)
         {
+            Blocks(line, condition).Should().Contain(block => block.Contains($"[assembly: SparkTestDatabase<{provider}>]"), condition);
+            if (package is null)
+                continue;
             Blocks(text, condition).Should().Contain(block => block.Contains($"<PackageReference Include=\"{package}\" />"), condition);
             Manifest.Core.Select(p => Path.GetFileNameWithoutExtension(p.Project)).Should().Contain(package);
         }
-        Blocks(text, "IsInMemory").Should().Contain(block => block.Contains("typeof(MintPlayer.Spark.Testing.InMemorySparkTestDatabaseProvider)"));
+        text.Should().NotContain("SparkTestDatabaseAttribute", "the line is C#, not a build item");
         csproj.Descendants("ProjectReference").Select(r => r.Attribute("Include")?.Value).Should().Contain(@"..\SparkApp\SparkApp.csproj");
         TemplateRepository.Read("SparkApp.Tests/PersonTests.cs").Should().Contain(": SparkTestDriver");
     }

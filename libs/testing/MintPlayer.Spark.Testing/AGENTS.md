@@ -23,8 +23,10 @@ Spark is **not** Vidyano. If you have written tests for the originating framewor
 - **The `Raven*` drivers are RavenDB-only** (package `MintPlayer.Spark.Testing.RavenDB`). A test that
   should hold on every database derives from the neutral `SparkTestDriver` / `SparkSharedDatabase`,
   passes `Database` to `SparkEndpointFactory` and seeds through `factory.SeedAsync`, with no
-  `IDocumentStore` in sight. A project referencing several provider packages runs on the one
-  `SPARK_TEST_DATABASE` names (`RavenDB`, `SqlServer`, `PostgreSql`, `InMemory`); there is no default.
+  `IDocumentStore` in sight. The project names its database in one line,
+  `[assembly: SparkTestDatabase<PostgreSqlSparkTestDatabaseProvider>]` (or `RavenSparkTestDatabaseProvider`,
+  `SqlServerSparkTestDatabaseProvider`, `InMemorySparkTestDatabaseProvider`), with the provider of the package it
+  references; there is no default, and without the line a neutral test fails, naming the fix.
   The neutral drivers carry the trait `SparkDatabase=Any` (`SparkTestTraits`), which CI's SQL legs filter
   on; a class on `SparkSharedDatabase` without a driver base must declare it, or no SQL leg runs it.
 - **A 404 does not mean "not found".** Spark answers 404 for *denied* as well as *absent*, on

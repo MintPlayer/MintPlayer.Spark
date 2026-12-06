@@ -53,17 +53,12 @@
   </ItemGroup>
 
   <!--
-    #756 M5: the app on any store, picked by SPARK_TEST_DATABASE. Imported explicitly: a ProjectReference does not apply
-    a package's build targets, which write the [SparkTestDatabase] attributes.
+    #777 D6: the database line. This suite runs its SparkDatabase=Any classes on every store, one CI leg each, so it
+    names the repository's switching provider, which picks the store SPARK_TEST_DATABASE names. An application's own
+    test project names its real provider instead.
   -->
-  <Import Project="..\..\..\libs\testing\MintPlayer.Spark.Testing.RavenDB\Targets\spark-testing-ravendb.targets" />
-  <Import Project="..\..\..\libs\testing\MintPlayer.Spark.Testing.PostgreSql\Targets\spark-testing-postgresql.targets" />
   <ItemGroup>
-    <!-- InMemory is no database, so no package writes its attribute: opted into here. -->
-    <AssemblyAttribute Include="MintPlayer.Spark.Testing.SparkTestDatabaseAttribute">
-      <_Parameter1>typeof(MintPlayer.Spark.Testing.InMemorySparkTestDatabaseProvider)</_Parameter1>
-      <_Parameter1_IsLiteral>true</_Parameter1_IsLiteral>
-    </AssemblyAttribute>
+    <Compile Include="..\..\..\tests\Shared\SparkCiTestDatabaseProvider.cs" Link="_Shared\SparkCiTestDatabaseProvider.cs" />
   </ItemGroup>
 
 </Project>

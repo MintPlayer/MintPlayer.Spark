@@ -171,8 +171,9 @@ Reduce, multi-map and fan-out views (`SelectMany`) are SQL views too, with `GROU
 
 ## Testing
 
-A test project picks its database with `SPARK_TEST_DATABASE`: `RavenDB`, `InMemory`, `SqlServer` or `PostgreSql`. The
-SQL servers come from `MintPlayer.Spark.Testing.SqlServer` and `MintPlayer.Spark.Testing.PostgreSql`:
+A test project names its database in one line, `[assembly: SparkTestDatabase<PostgreSqlSparkTestDatabaseProvider>]`
+(or `SqlServerSparkTestDatabaseProvider`, `RavenSparkTestDatabaseProvider`, `InMemorySparkTestDatabaseProvider`), and
+references that provider's package; switching stores changes those two. The SQL servers come from `MintPlayer.Spark.Testing.SqlServer` and `MintPlayer.Spark.Testing.PostgreSql`:
 
 | Store | The server, in order |
 |---|---|

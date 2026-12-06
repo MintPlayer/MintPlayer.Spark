@@ -203,15 +203,27 @@ The owner also said:
   - **A template database on PostgreSQL only if it pays** (round 1 Q6: A). If S3 measures more than about 1 s per case
     on CI's PostgreSQL for an app's model, the driver builds one migrated template per model, keyed by the model hash,
     and clones it per case. It drops the templates of other hashes, since the server is the developer's own.
-- **D6. The database is one line and a package reference** (round 1 Q3: A).
-  - **The line:** every test project carries one required assembly line naming its database, for example
-    `[assembly: SparkTestDatabase<PostgreSqlTestDatabase>]`. To switch, change that line and the package reference.
-  - **CI's override:** the provider packages' targets still register each referenced provider as a candidate, so
-    `SPARK_TEST_DATABASE` can pick another referenced one for CI's legs.
-  - **In-repo projects:** `Directory.Build.targets` imports those targets for in-repo test projects, so no csproj imports
-    them by hand.
-  - **A missing line:** a project with a package but no line fails its first test, with a message that names the line.
-    The template writes the line.
+- **D6. The database is one line and a package reference** (round 1 Q3: A; how CI picks a store revised with the owner
+  in S4, 2026-12-06).
+  - **The line:** every test project that uses a neutral driver carries one required assembly line naming its
+    database, `[assembly: SparkTestDatabase<PostgreSqlSparkTestDatabaseProvider>]`, with the provider of the testing
+    package it references. To switch, change that line and the package reference. Nothing else picks: no build
+    targets, no environment variable, and no default (#536 O16's rule holds).
+  - **A missing line:** the first test on a neutral driver fails, and the message names the line and the four
+    providers. The template writes the line, once per store.
+  - **Several stores is this repository's need, not an application's** (owner, S4). Spark.Tests and the apps' test
+    projects link `tests/Shared/SparkCiTestDatabaseProvider.cs`. That file carries their line and passes every call on
+    to the provider `SPARK_TEST_DATABASE` names.
+    - It reports that provider's `Name`, not its own.
+    - It fails without the variable, on an unknown name, and when the project does not reference the named
+      provider's package.
+    - CI's legs, filters and Nx inputs stay as they are.
+  - **Gone:** the provider packages' build targets (#536 O16's (d)), their pack entries, the in-repo imports and the
+    hand-written InMemory attribute. The first text of D6 kept the targets for CI's variable.
+  - **Rejected with the owner:**
+    - three framework test projects, one per store: every shared class would be linked into each and compiled three
+      times, and the apps' tests would split the same way;
+    - the switch in the product: no application needs it.
 - **D7. Hosts** (owner: a single host; the host classes are Claude's call, stated in round 1).
   - An integration test starts none.
   - An HTTP test (an endpoint, a route snapshot, an MCP tool, a web-host fixture) keeps its host class, constructed on
@@ -250,7 +262,7 @@ The owner also said:
 - **`libs/spark`:** D3, and `UseSpark` and `SparkMigrateCommand` call it.
 - **`libs/testing`:**
   - D2's drivers;
-  - D6's line and candidates;
+  - D6's line (built in S4);
   - D10's rule for a missing server on CI;
   - D5's template, if S3 calls for it;
   - `SparkEndpointFactory` and `SparkAppRouteHost` on the driver's `Database`;
@@ -268,7 +280,8 @@ The owner also said:
   run on the driver's database.
 - **SeoTester.Tests:** its shared host moves onto the shared twin.
 - **Fleet and HR:** onto the pinned RavenDB driver (#756 D10).
-- **The template:** `PersonTests` seeds and asserts, with the model from the app, and the csproj writes D6's line.
+- **The template:** `PersonTests` seeds and asserts, with the model from the app. `SparkTestDatabase.cs` writes D6's
+  line, once per store (built in S4).
 - **CI:** D11.
 - **Docs:**
   - `libs/testing`'s READMEs and `AGENTS.md`;
@@ -312,8 +325,8 @@ asked.
   - (B) composition with no pinned type.
 
   The options for O1 itself were (b), the same API around a `SparkEndpointFactory`, and (c), a base class per app.
-- ~~**O2. The one line.**~~ **Decided: (a), a required assembly line** (D6). The packages still register candidates for
-  CI's variable. The options were:
+- ~~**O2. The one line.**~~ **Decided: (a), a required assembly line** (D6). Since S4 nothing else picks; this
+  repository's suites name a switching provider of their own. The options were:
   - (b) today's rule, tidied: the package decides, and with several the variable picks;
   - (c) a line in the project's test base class.
 - ~~**O3. The expiry stamper and the live change source.**~~ **Decided: (a), in, as `UseSpark` runs them** (D3). The
@@ -470,6 +483,51 @@ M2 has to solve:
 
 **SQL Server was not measured with this model.** CodeCoverage.Tests has no SQL Server package, and CI's SQL Server job
 does not run it. D5's template is PostgreSQL's only.
+
+### S4: the one line (2026-12-06): built, and the variable left the product
+
+**The design changed with the owner.** D6's first text kept the packages' build targets, so that `SPARK_TEST_DATABASE`
+could pick among a project's referenced providers on CI. The owner asked why the test project of a Spark app on SQL
+Server would need several providers side by side. It does not: running one assembly on several stores is this
+repository's need. So the product has the line alone, and the repository names a provider of its own that switches
+(D6, revised).
+
+**Built:**
+- `SparkTestDatabaseAttribute<TProvider>` (`where TProvider : ISparkTestDatabaseProvider, new()`, one per assembly)
+  replaces the non-generic candidate attribute. `SparkTestDatabases.For` reads the line. Without it, the first test on a
+  neutral driver throws, naming the line and the four providers.
+- `tests/Shared/SparkCiTestDatabaseProvider.cs` carries the line of Spark.Tests and of the seven app test projects
+  (CodeCoverage, DemoApp, Mercator, MintPlayer, QnA, SeoTester, SparkId). It loads the provider `SPARK_TEST_DATABASE`
+  names by its assembly-qualified name, so a project references only the testing packages of the stores it runs on.
+  `tests/Shared/**/*` is already in nx.json's `sharedGlobals`, so a change to it reruns every project.
+- Deleted:
+  - the three providers' `Targets/*.targets` and their pack entries;
+  - their imports in ten test projects;
+  - the hand-written InMemory `AssemblyAttribute` in eight.
+
+  Client.Tests and E2E.Tests use no neutral driver, so they carry no line.
+- The template: `SparkApp.Tests/SparkTestDatabase.cs` writes the line under each store's condition. A file that ends in
+  `#endif` leaves the directive in the generated project when its last block is false
+  (`No_template_file_ends_with_a_conditional_directive` caught it), so a comment follows the block.
+
+**Tests, red first:**
+- `SparkTestDatabasesTests` (4) and `SparkCiTestDatabaseProviderTests` (8 cases) went red on `CS0234` (no `Shared`
+  namespace yet), then 12 of 12 green.
+- `TemplateContentTests`' store test went red on the missing file, then the class went 28 of 28 green.
+
+**Done-when, on an application's own project.** A scratch test project outside the repository (not committed) referenced
+one testing package and ran one `SparkTestDriver` test that asserts `Database.ProviderName`:
+- the RavenDB line and the `.RavenDB` reference: passed;
+- the PostgreSQL line and the `.PostgreSql` reference, nothing else changed: passed;
+- the line removed: failed with "Test assembly OneLine.Tests names no database. Add one line, for example
+  [assembly: SparkTestDatabase&lt;PostgreSqlSparkTestDatabaseProvider&gt;], …".
+
+Its first build failed in `MintPlayer.AspNetCore.NodeServices`' transitive npm step, which a test project switches off
+with `<EnableSpaBuilder>false</EnableSpaBuilder>`. The template's test project already does. Not caused by S4.
+
+**CI's legs still pick.** DemoApp.Tests' neutral class (`RouteTableSnapshotTests : SparkTestDriver`) ran with
+`SPARK_TEST_DATABASE=PostgreSql` and `--filter SparkDatabase=Any`, as CI's PostgreSQL job runs it, and passed (1 of 1).
+Its database came through the switching provider.
 
 ### S5: seeding that returns once queryable (2026-12-06): targeted, and needed
 

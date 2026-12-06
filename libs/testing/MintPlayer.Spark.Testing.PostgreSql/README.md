@@ -11,6 +11,6 @@ database of its own, its schema built from the model as the app's migrations wou
 The server is `SPARK_TEST_POSTGRESQL` when it is set. Otherwise it is an embedded PostgreSQL 18 (no Docker needed): the
 named instance `spark-tests`, started once and reused by later runs.
 
-A class deriving from `SparkTestDriver` runs on PostgreSQL when this is the project's only provider, or when
-`SPARK_TEST_DATABASE=PostgreSql` picks it among several. See
+A class deriving from `SparkTestDriver` runs on PostgreSQL when the project's database line names it:
+`[assembly: SparkTestDatabase<PostgreSqlSparkTestDatabaseProvider>]`. See
 [the SQL Server and PostgreSQL guide](../../../docs/guide-relational-stores.md#testing).

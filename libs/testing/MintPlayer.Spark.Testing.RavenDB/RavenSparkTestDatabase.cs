@@ -8,7 +8,7 @@ namespace MintPlayer.Spark.Testing;
 
 /// <summary>
 /// RavenDB as a test database (#536 D35): a database on the embedded server, as <see cref="RavenSparkTestDriver"/>
-/// makes them. The package's build targets name it in the test assembly's <see cref="SparkTestDatabaseAttribute"/>.
+/// makes them. A test assembly names it with <c>[assembly: SparkTestDatabase&lt;RavenSparkTestDatabaseProvider&gt;]</c>.
 /// </summary>
 public sealed class RavenSparkTestDatabaseProvider : ISparkTestDatabaseProvider
 {

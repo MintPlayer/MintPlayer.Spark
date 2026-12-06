@@ -45,15 +45,5 @@
 	<ItemGroup>
 		<ProjectReference Include="..\SparkApp\SparkApp.csproj" />
 	</ItemGroup>
-<!--#if (IsInMemory) -->
-
-	<!-- The in-memory store has no provider package of its own, so the test assembly names it. -->
-	<ItemGroup>
-		<AssemblyAttribute Include="MintPlayer.Spark.Testing.SparkTestDatabaseAttribute">
-			<_Parameter1>typeof(MintPlayer.Spark.Testing.InMemorySparkTestDatabaseProvider)</_Parameter1>
-			<_Parameter1_IsLiteral>true</_Parameter1_IsLiteral>
-		</AssemblyAttribute>
-	</ItemGroup>
-<!--#endif -->
 
 </Project>

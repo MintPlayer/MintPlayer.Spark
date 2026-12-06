@@ -14,6 +14,6 @@ The server is the first of these that is available:
 2. LocalDB, on Windows;
 3. a Testcontainers container, which needs Docker.
 
-A class deriving from `SparkTestDriver` runs on SQL Server when this is the project's only provider, or when
-`SPARK_TEST_DATABASE=SqlServer` picks it among several. See
+A class deriving from `SparkTestDriver` runs on SQL Server when the project's database line names it:
+`[assembly: SparkTestDatabase<SqlServerSparkTestDatabaseProvider>]`. See
 [the SQL Server and PostgreSQL guide](../../../docs/guide-relational-stores.md#testing).
