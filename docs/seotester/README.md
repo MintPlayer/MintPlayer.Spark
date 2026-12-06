@@ -198,7 +198,7 @@ Five queues (`Spark:Messaging:Queues`, concurrency and handler timeout per queue
 
 **PDF** (`seo-pdf`, `Reports/`): *Download PDF* on a completed audit (any member of its organization, Viewers included)
 prints the report in the caller's language (English or Dutch): a self-contained page (no script, no request at all)
-printed by Chromium to A4. It is kept 7 days as an attachment of `{runId}/reports/{en|nl}` and downloaded from
+printed by Chromium to A4. It is kept 7 days as an attachment of `RunReports/{runId}/reports/{en|nl}` and downloaded from
 `GET /seotester/report.pdf?run=…&culture=…` (members only; anyone else gets 404). The caller gets a notification with
 the link when it is ready.
 
@@ -207,7 +207,7 @@ Probes for exposed files (`/.git/HEAD`, `/.env`, …) and folder listings run on
 client (`Spark:SafeHttp`: public addresses only, ports 80/443, each redirect re-checked, 10 MiB / 50 MiB caps, 30 s), made
 in Production by the fetcher container (PRD D54, below).
 Progress (`Phase`, `PagesDone`, `PagesDiscovered`, `CurrentUrl`) is written at most every 2 s and reaches open pages
-live. Page details (`PageResult`) are one per page and site, the latest (`{siteId}/pages/{hash}`): a new audit's fetch of a
+live. Page details (`PageResult`) are one per page and site, the latest (`PageResults/{siteId}/pages/{hash}`): a new audit's fetch of a
 page replaces the earlier result, and each expires 7 days after the fetch that wrote it; the frontier expires after 2.
 
 | Configuration (`SeoTester:Crawl:*`) | Default | |

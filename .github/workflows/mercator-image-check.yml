@@ -20,6 +20,7 @@ on:
       - 'libs/authorization/MintPlayer.Spark.Authorization.Abstractions/**'
       - 'libs/editor_hosting/MintPlayer.Spark.EditorHosting/**'
       - 'libs/files/MintPlayer.Spark.Files/**'
+      - 'libs/files/MintPlayer.Spark.Files.FileSystem/**'
       - 'libs/history/MintPlayer.Spark.History/**'
       - 'libs/history/MintPlayer.Spark.History.Abstractions/**'
       - 'libs/mail/MintPlayer.Spark.MailManager/**'

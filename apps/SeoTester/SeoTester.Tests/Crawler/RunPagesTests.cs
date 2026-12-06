@@ -18,11 +18,12 @@ namespace SeoTester.Tests.Crawler;
 [Trait(SparkTestTraits.Database, SparkTestTraits.Any)]
 public class RunPagesTests(SeoTesterHostFixture host)
 {
-    private readonly string SiteId = $"Sites/runpages-{Guid.NewGuid():N}";
-    private readonly string ThisRun = $"AuditRuns/this-{Guid.NewGuid():N}";
-    private readonly string ConcurrentRun = $"AuditRuns/other-{Guid.NewGuid():N}";
-    private readonly string EarlierRun = $"AuditRuns/earlier-{Guid.NewGuid():N}";
-    private readonly string OtherSite = $"Sites/other-{Guid.NewGuid():N}";
+    // Guids: sites and runs are Guid-keyed, and a relational store keys their references by the Guid (#756 M9).
+    private readonly string SiteId = $"Sites/{Guid.NewGuid()}";
+    private readonly string ThisRun = $"AuditRuns/{Guid.NewGuid()}";
+    private readonly string ConcurrentRun = $"AuditRuns/{Guid.NewGuid()}";
+    private readonly string EarlierRun = $"AuditRuns/{Guid.NewGuid()}";
+    private readonly string OtherSite = $"Sites/{Guid.NewGuid()}";
 
     [Fact]
     public async Task A_runs_pages_are_those_it_stored_even_where_a_concurrent_scan_fetched_them_again()

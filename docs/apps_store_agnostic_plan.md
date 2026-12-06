@@ -52,8 +52,9 @@ neutral replacement for each RavenDB construct (§2.2), eleven framework gaps (�
   - `15d743aa0`: Mercator's `translations.json` in the synchronize's key order, after the rebase onto master
     `e96db9d1f` (#765).
   - Every hash above is the one after that rebase.
-- **Next:** rebase onto master and open the pull request. The owner reviews it before it is queued (2026-12-06). CI is
-  the sweep: its PostgreSQL job now runs the apps' neutral classes.
+- **Next:** the pull request is #773. The owner reviews it before it is queued (2026-12-06). CI is the sweep: its
+  PostgreSQL job runs the apps' neutral classes. PRD D15 (natural ids under their collection, ids compared ignoring
+  case, SeoTester's migration) was decided after it opened and is part of that review.
 - **Watch the PostgreSQL job's duration on the pull request's first run.** `MergeQueueEngineTests` (170 tests in one
   class, so one after another) boots the app per test: 0.96 s a test on RavenDB, 3.6 s on the local PostgreSQL, whose
   fsync is on (CI's server has fsync, synchronous commit and full-page writes off). On the last full run the slowest
@@ -364,6 +365,31 @@ of the milestone.
       contexts. Model tests 34/34, generator suite 765/765. SPARK056 now skips a view row's references (`A_reference_on_a_views_row_is_clean`,
       red first; generator suite 766/766). The four apps synchronize with no model file or hash changed; the
       route tests of CodeCoverage, Mercator and SeoTester and MintPlayer's 7 neutral tests pass on PostgreSQL.
+- **2026-12-06: after the pull request opened (#773).** Defects in suites that no local run had covered. Each fix below
+  was checked locally:
+  - **Two app images' COPY lines and path filters.** Files.FileSystem (Mercator) and Files with Files.FileSystem
+    (SeoTester) joined the csproj closure in M6 and M7. Their Dockerfiles and both workflows of each app now list them.
+    Without them, the next production image build of either app would have failed at restore.
+    `verify-mercator-deploy` and `verify-seotester-deploy` pass 24/24.
+  - **`RavenSparkIndexes.ViewIndexNames` waited on views that never deploy:** a view shadowed by a native index of its
+    name. It now leaves them out, as `DeployViews` does
+    (`The_view_index_names_leave_out_a_view_a_native_index_shadows`, red first; 17/17 with the index helper tests).
+  - **Readings' model files pointed one folder too shallow for their schema.** `SparkSchemaGeneratorTests` 16/16.
+  - **CodeCoverage, 20 tests (PRD D15):**
+    - the visible and administered repository ids are now ignore-case sets;
+    - the tests that queried RavenDB's own session with the visibility filters' `Contains` now go through the Spark
+      session, as the app does;
+    - the forge client's test container gets an `ISparkSession`;
+    - the mirror-deletion test expects the loaded, lower-case id.
+    - The comments that still prescribed RavenDB's `In()` now say why `Contains` is safe.
+    - The touched classes and the visibility consumers pass 119/119 on RavenDB.
+    - A read-only audit of the other view-row queries found no other ordinal id comparison. It reported
+      `ApiTokenActions` too, but `Id<T>` is lowered on every read, so that one compares lower case with lower case.
+  - **SeoTester on PostgreSQL, 29 tests (PRD D15):** three natural ids outside their collection, now prefixed, with a
+    RavenDB migration. The Organizations policy compared ids in memory with ordinal case. Test ids that a Guid-keyed
+    collection cannot hold, and assertions comparing stored references ordinally, are fixed.
+  - **A conformance test of mine expected RavenDB's id case** (`The_documents_of_ids_load_in_their_order_…`). It
+    compares canonical ids now, as the class's other tests do.
 - **2026-12-06: M7 done.** Mercator is on the neutral surface, and its `.editorconfig` of SPARK069 suppressions is
   deleted. PRD §4 lists each change.
   - **The tests** moved to `MercatorAppTest`, which boots the app on the test's database. Every store-touching class is

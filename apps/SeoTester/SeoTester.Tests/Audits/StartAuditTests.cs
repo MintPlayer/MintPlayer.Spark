@@ -29,10 +29,11 @@ public class StartAuditTests(SeoTesterHostFixture host)
         var runId = body.GetProperty("result").GetProperty("runId").GetString()!;
         body.GetProperty("result").GetProperty("joined").GetBoolean().Should().BeFalse();
         var run = (await LoadDocumentAsync<AuditRun>(host, runId))!;
-        run.ShouldSatisfy(r => r.SiteId == site.Id.Value && r.OrganizationId == Acme && r.Origin == site.Origin && r.Status is "Queued" or "Running"
-            && r.StartedBy == Max && !r.IsVerified && !r.DeepCrawl && r.MaxPages == 100 && r.WallTimeMinutes == 10 && r.ConnectionsPerHost == 1
+        // Ids ignoring case: a relational store reads a reference back in its canonical lower case (#536 D7), RavenDB as written.
+        run.ShouldSatisfy(r => SameId(r.SiteId, site.Id.Value) && SameId(r.OrganizationId, Acme) && r.Origin == site.Origin && r.Status is "Queued" or "Running"
+            && SameId(r.StartedBy, Max) && !r.IsVerified && !r.DeepCrawl && r.MaxPages == 100 && r.WallTimeMinutes == 10 && r.ConnectionsPerHost == 1
             && !r.IntrusiveProbes);
-        run.Participants.Should().Equal(Max);
+        run.Participants.Select(p => p.ToLowerInvariant()).Should().Equal(Max.ToLowerInvariant());
         run.ScoringSnapshot.Should().NotBeNull();
         run.ScoringSnapshot!.Checks.Count.Should().BeGreaterThan(80, "every enabled catalogue entry");
         run.ScoringVersion.Should().Be(run.ScoringSnapshot.ComputeVersion());
@@ -210,4 +211,6 @@ public class StartAuditTests(SeoTesterHostFixture host)
             .SelectMany(json => System.Text.RegularExpressions.Regex.Matches(json, "(?i)auditruns/[0-9a-z-]+").Select(m => m.Value))
             .ToList();
     }
+
+    private static bool SameId(string? stored, string expected) => string.Equals(stored, expected, StringComparison.OrdinalIgnoreCase);
 }

@@ -16,9 +16,9 @@ public partial class SparkVisibility : ISparkVisibility
 
     // Task-memoized so concurrent awaiters within the request share one computation.
     private Task<string[]>? owners;
-    private Task<string[]>? visibleRepositoryIds;
+    private Task<IReadOnlyCollection<string>>? visibleRepositoryIds;
     private Task<string[]>? managedOwners;
-    private Task<string[]>? administeredIds;
+    private Task<IReadOnlyCollection<string>>? administeredIds;
     private readonly Dictionary<string, Task<bool>> managesOwner = new(StringComparer.Ordinal);
     private readonly Dictionary<string, Task<IReadOnlySet<string>>> administeredByAccount = new(StringComparer.OrdinalIgnoreCase);
 
@@ -65,7 +65,7 @@ public partial class SparkVisibility : ISparkVisibility
         return [.. all.Distinct(StringComparer.OrdinalIgnoreCase)];
     }
 
-    public Task<string[]> GetVisibleRepositoryIdsAsync()
+    public Task<IReadOnlyCollection<string>> GetVisibleRepositoryIdsAsync()
         => visibleRepositoryIds ??= QueryVisibleRepositoryIdsAsync();
 
     /// <param name="ownerKey">A <c>provider:login</c> key — <see cref="Entities.Repository.OwnerKey"/>.</param>
@@ -120,15 +120,15 @@ public partial class SparkVisibility : ISparkVisibility
         return (await AdministeredInAccountAsync(repository.Provider, repository.Account)).Contains(repository.Id.Value);
     }
 
-    public Task<string[]> GetAdministeredRepositoryIdsAsync() => administeredIds ??= QueryAdministeredRepositoryIdsAsync();
+    public Task<IReadOnlyCollection<string>> GetAdministeredRepositoryIdsAsync() => administeredIds ??= QueryAdministeredRepositoryIdsAsync();
 
-    private async Task<string[]> QueryAdministeredRepositoryIdsAsync()
+    private async Task<IReadOnlyCollection<string>> QueryAdministeredRepositoryIdsAsync()
     {
         var allowed = await GetAllowedOwnersAsync();
         var managed = await GetManagedOwnersAsync();
         var unmanaged = allowed.Except(managed, StringComparer.OrdinalIgnoreCase).ToArray();
         if (unmanaged.Length == 0)
-            return [];
+            return IgnoringCase([]);
 
         var accounts = await session.ToListAsync(session.Query<VAccount, Accounts_Overview_View>()
             .Where(a => unmanaged.Contains(a.OwnerKey)));
@@ -136,8 +136,14 @@ public partial class SparkVisibility : ISparkVisibility
         foreach (var account in accounts)
             if (account.Id is { } accountId)
                 ids.AddRange(await AdministeredInAccountAsync(account.Provider, accountId));
-        return [.. ids];
+        return IgnoringCase(ids);
     }
+
+    /// <summary>
+    /// Ids as a set that ignores case: a row's id is lower case and a stored reference keeps its legacy casing (#536 D7),
+    /// and <c>Enumerable.Contains</c> over this set, which an expression binds to, asks the set (<see cref="ISparkVisibility.GetVisibleRepositoryIdsAsync"/>).
+    /// </summary>
+    private static HashSet<string> IgnoringCase(IEnumerable<string> ids) => new(ids, StringComparer.OrdinalIgnoreCase);
 
     /// <summary>
     /// The repositories of one account the viewer administers, asked of its forge once per request (and cached there per
@@ -166,11 +172,11 @@ public partial class SparkVisibility : ISparkVisibility
     private const int MaxRepositoriesPerAccount = 1024;
     private static readonly IReadOnlySet<string> Empty = new HashSet<string>(StringComparer.Ordinal);
 
-    private async Task<string[]> QueryVisibleRepositoryIdsAsync()
+    private async Task<IReadOnlyCollection<string>> QueryVisibleRepositoryIdsAsync()
     {
         var allowed = await GetAllowedOwnersAsync();
         var repositories = await session.ToListAsync(session.Query<VRepository, Repositories_Overview_View>()
             .Where(RepositoryVisibility.Filter(allowed).ForRows<VRepository>()));
-        return [.. repositories.Select(r => r.Id).OfType<string>()];
+        return IgnoringCase(repositories.Select(r => r.Id).OfType<string>());
     }
 }

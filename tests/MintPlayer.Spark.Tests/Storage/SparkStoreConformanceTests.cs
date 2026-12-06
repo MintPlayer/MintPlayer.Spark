@@ -656,7 +656,7 @@ public abstract class SparkStoreConformanceTests : IAsyncLifetime
         using var session = Store.OpenSession();
         var documents = await session.LoadDocumentsAsync<ConfDoc>(["ConfRows/c", null, "ConfRows/gone", "ConfRows/a", "ConfRows/c"]);
 
-        documents.Select(d => d.Id).Should().Equal("ConfRows/c", "ConfRows/a");
+        documents.Select(d => Canon(d.Id)).Should().Equal(Canon("ConfRows/c"), Canon("ConfRows/a"));
         ReferenceEquals(documents[0], await session.LoadAsync<ConfDoc>("ConfRows/c")).Should().BeTrue();
         (await session.LoadDocumentsAsync<ConfDoc>([])).Should().BeEmpty();
     }

@@ -235,8 +235,8 @@ public partial class RepositoryActions : DefaultPersistentObjectActions<Reposito
         // in place would have let any signed-in user edit any public repository's settings.
         //
         // Owners only, no public tier. An empty owner set matches nothing, which is the correct
-        // reading of "signed in, manages nothing". `.In()` rather than Contains -- see
-        // ApiTokenActions for what a non-translatable predicate costs.
+        // reading of "signed in, manages nothing". The predicate is pushed into the query: see ApiTokenActions for what a
+        // non-translatable one costs, and why Contains is translatable through the Spark session.
         //
         // R39 (D-O12): the owners the viewer MANAGES, plus the repositories they administer on the forge — not the owner set,
         // which a read-only member of an organization reaches as well.

@@ -1,5 +1,5 @@
 {
-  "$schema": "https://schemas.spark.mintplayer.com/v16/model.schema.json",
+  "$schema": "../../../../../schemas/model.schema.json",
   "persistentObject": {
     "id": "0fbb72bb-28d0-4a34-a670-1a12432ed6c9",
     "name": "Reading",

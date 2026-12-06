@@ -20,7 +20,8 @@ public partial class CommandInvocationActions : DefaultPersistentObjectActions<C
 
     public override async Task<Expression<Func<CommandInvocation, bool>>?> GetRowFilterAsync(string action)
     {
-        // Raven's .In() — see RepositoryActions.GetRowFilterAsync for why not Contains.
+        // Contains over the visible set: the RavenDB query rewriter turns it into an In, the other stores translate it, and
+        // a loaded row asks the set, which ignores case (ISparkVisibility.GetVisibleRepositoryIdsAsync).
         var repoIds = await visibility.GetVisibleRepositoryIdsAsync();
         return c => repoIds.Contains(c.Repository);
     }

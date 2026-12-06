@@ -43,7 +43,14 @@ public partial class RunReport : IExpiring
     public DateTime CreatedAtUtc { get; set; }
     public DateTime? ExpiresAtUtc { get; set; }
 
-    public static string IdFor(string runId, string culture) => $"{runId}/reports/{ReportPage.CultureOf(culture)}";
+    /// <summary>
+    /// What every id starts with: its collection, as a relational store requires of a natural id (#756 M9). A report
+    /// written before under <c>{runId}/reports/{culture}</c> is not moved: the report action prints it again when a member
+    /// next asks for it, and the old one expires with its 7 days.
+    /// </summary>
+    public const string IdPrefix = "RunReports/";
+
+    public static string IdFor(string runId, string culture) => $"{IdPrefix}{runId}/reports/{ReportPage.CultureOf(culture)}";
 
     /// <summary>Where the PDF is downloaded (signed-in members of the run's organization).</summary>
     public static string DownloadUrl(string runId, string culture)

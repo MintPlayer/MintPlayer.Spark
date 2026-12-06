@@ -18,6 +18,8 @@ on:
       - 'libs/authorization/MintPlayer.Spark.Authorization.Abstractions/**'
       - 'libs/cron/MintPlayer.Spark.Cron/**'
       - 'libs/dashboards/MintPlayer.Spark.Dashboards/**'
+      - 'libs/files/MintPlayer.Spark.Files/**'
+      - 'libs/files/MintPlayer.Spark.Files.FileSystem/**'
       - 'libs/history/MintPlayer.Spark.History/**'
       - 'libs/history/MintPlayer.Spark.History.Abstractions/**'
       - 'libs/identity_provider/MintPlayer.Spark.IdentityProvider/**'

@@ -69,7 +69,7 @@ public class SeoOrganizationDataTests(SeoTesterHostFixture host)
         var site = await SeoApi.SeedSiteAsync(host, organization.Id.Value, hostName: $"data-{key[..12]}.example.com");
         var run = new AuditRun
         {
-            Id = Id<AuditRun>.FromTrusted($"AuditRuns/data-{key}"),
+            Id = Id<AuditRun>.FromTrusted($"AuditRuns/{Guid.NewGuid()}"),
             SiteId = site.Id.Value,
             OrganizationId = organization.Id.Value,
             Origin = site.Origin,

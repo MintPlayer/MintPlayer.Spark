@@ -255,6 +255,20 @@ internal sealed partial class RavenIndexDeployment : ISparkIndexDeployment
     /// covers only <c>AbstractIndexCreationTask</c>, while RavenDB also deploys JavaScript, counters
     /// and time-series index tasks.
     /// </remarks>
+    /// <summary>
+    /// The names the views of <paramref name="assemblies"/> deploy as: every view's, but for one a native index of the
+    /// same name shadows, which <see cref="DeployViews"/> skips (a <c>[GenerateIndex]</c> twin on RavenDB).
+    /// </summary>
+    internal static IReadOnlyCollection<string> DeployedViewNames(IReadOnlyList<Assembly> assemblies)
+    {
+        var native = assemblies.SelectMany(DeployableIndexTypes).Select(t => t.Name).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        return [.. assemblies
+            .SelectMany(Abstractions.Views.SparkViewEntries.ViewTypes)
+            .Select(type => Indexes.RavenViewIndexes.Render(type).IndexName)
+            .Where(name => !native.Contains(name))
+            .Distinct(StringComparer.OrdinalIgnoreCase)];
+    }
+
     internal static IReadOnlyList<Type> DeployableIndexTypes(Assembly assembly)
         => ReflectionCache.GetOrAdd<(string Op, Assembly Asm), IReadOnlyList<Type>>(
             ("RavenIndexDeployment.DeployableIndexTypes", assembly),

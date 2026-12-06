@@ -190,6 +190,21 @@ public class RavenSparkViewTests : IAsyncLifetime
         rows.Should().ContainSingle().Which.FirstName.Should().Be("Ada");
     }
 
+    /// <summary>
+    /// #756 M8: a test that deploys a whole assembly waits for the indexes it deployed, and a view a native index of its
+    /// name shadows is not one of them, as the deployment skips it. <c>RavenIndexHelperSmokeTests</c>, which deploys this
+    /// assembly, waited a minute for <c>Shadowed_Names</c> and failed.
+    /// </summary>
+    [Fact]
+    public void The_view_index_names_leave_out_a_view_a_native_index_shadows()
+    {
+        var names = RavenSparkIndexes.ViewIndexNames(typeof(RavenSparkViewTests).Assembly);
+
+        names.Should().NotContain(nameof(Shadowed_Names));
+        names.Should().NotContain(nameof(Shadowed_FullNames));
+        names.Should().Contain(new SparkViewTests.EmployeeNames().Name);
+    }
+
     public sealed class VShadowedName
     {
         public string? Id { get; set; }

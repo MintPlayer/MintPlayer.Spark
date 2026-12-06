@@ -92,7 +92,8 @@ public class CrawlPipelineTests(SeoPipelineHostFixture host)
         using var session = host.Store.OpenSession();
         var pages = await session.StartingWithAsync<PageResult>(PageResult.PrefixFor(site.Id.Value));
         pages.Should().HaveCount(6);
-        pages.Should().OnlyContain(p => p.OrganizationId == Acme && p.ExpiresAtUtc > DateTime.UtcNow.AddDays(6));
+        // The organization ignoring case: a relational store reads a reference back in its canonical lower case (#536 D7).
+        pages.Should().OnlyContain(p => string.Equals(p.OrganizationId, Acme, StringComparison.OrdinalIgnoreCase) && p.ExpiresAtUtc > DateTime.UtcNow.AddDays(6));
         pages.Single(p => p.Url == site.Origin + "/").Findings.Should().Contain(f => f.CheckId == "seo.title-present" && f.Status == "Pass");
         (await session.LoadAsync<CrawlFrontier>(CrawlFrontier.IdFor(runId))).Should().BeNull("the frontier is deleted on completion");
         var stored = (await session.LoadAsync<Site>(site.Id.Value))!;
@@ -284,7 +285,7 @@ public class CrawlPipelineTests(SeoPipelineHostFixture host)
         pages.Where(p => p.RunId == first.Id.Value).Select(p => p.Url).Should().BeEquivalentTo(
             [origin + "/b", origin + "/missing", origin + "/orphan"], because: "a page the second scan did not reach keeps its latest result");
         pages.Should().OnlyContain(p => p.ExpiresAtUtc > DateTime.UtcNow.AddDays(6), "7 days from the fetch that wrote it");
-        (await session.StartingWithAsync<PageResult>(first.Id + "/pages/")).Should().BeEmpty("no copy per scan");
+        (await session.StartingWithAsync<PageResult>(PageResult.PrefixFor(first.Id.Value))).Should().BeEmpty("no copy per scan");
 
         // Scored from its own three pages: /b (the duplicate title) is still stored, but it is the first scan's.
         var results = second.CheckResults.ToDictionary(r => r.CheckId);

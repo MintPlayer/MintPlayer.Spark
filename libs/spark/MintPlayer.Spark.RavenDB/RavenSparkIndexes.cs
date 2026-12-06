@@ -26,10 +26,10 @@ public static class RavenSparkIndexes
         => new RavenIndexDeployment(store, logger as ILogger<RavenIndexDeployment> ?? NullLogger<RavenIndexDeployment>.Instance)
             .Deploy(assemblies, deploymentFilter: null);
 
-    /// <summary>The names of the indexes the Spark views of <paramref name="assemblies"/> deploy as.</summary>
+    /// <summary>
+    /// The names of the indexes the Spark views of <paramref name="assemblies"/> deploy as. A view that a native index of
+    /// its name shadows deploys nothing, so it is left out, as <see cref="Deploy"/> leaves it out.
+    /// </summary>
     public static IReadOnlyCollection<string> ViewIndexNames(params Assembly[] assemblies)
-        => [.. assemblies
-            .SelectMany(Abstractions.Views.SparkViewEntries.ViewTypes)
-            .Select(type => Indexes.RavenViewIndexes.Render(type).IndexName)
-            .Distinct(StringComparer.OrdinalIgnoreCase)];
+        => RavenIndexDeployment.DeployedViewNames(assemblies);
 }

@@ -72,7 +72,13 @@ public partial class CrawlFrontier : IExpiring
 
     public DateTime? ExpiresAtUtc { get; set; }
 
-    public static string IdFor(string runId) => runId + "/frontier";
+    /// <summary>
+    /// What every id starts with: its collection, as a relational store requires of a natural id (#756 M9). The ids
+    /// written before were the run's id plus <c>/frontier</c>; <c>M_202612061800_NaturalIdsUnderTheirCollection</c> moved them.
+    /// </summary>
+    public const string IdPrefix = "CrawlFrontiers/";
+
+    public static string IdFor(string runId) => $"{IdPrefix}{runId}/frontier";
 
     public RobotsTxt Robots() => RobotsTxt.FromRules(RobotsRules, CrawlDelaySeconds);
 }

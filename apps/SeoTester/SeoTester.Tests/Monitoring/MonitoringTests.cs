@@ -121,7 +121,8 @@ public class MonitoringTests(SeoPipelineHostFixture host)
         (await RunsOfAsync(due.Id.Value)).Should().ContainSingle("two sweeps, one slot, one run");
         (await RunsOfAsync(unverified.Id.Value)).Should().BeEmpty("monitoring is verified-only by default (D11)");
         (await RunsOfAsync(notDue.Id.Value)).Should().BeEmpty();
-        (await LoadDocumentAsync<Site>(host, due.Id.Value))!.NextMonitoringRunAtUtc.Should().Be(slot.AddDays(7));
+        // To the microsecond: PostgreSQL keeps a timestamp to the microsecond, .NET to the 100 ns tick.
+        (await LoadDocumentAsync<Site>(host, due.Id.Value))!.NextMonitoringRunAtUtc!.Value.Should().BeCloseTo(slot.AddDays(7), TimeSpan.FromMicroseconds(1));
 
         using var session = host.Store.OpenSession();
         (await session.ToListAsync(session.Query<AuditLogEntry>(TimeSpan.FromSeconds(30)).Where(e => e.RunId == run.Id.Value && e.Kind == AuditLogKinds.AuditStarted)))

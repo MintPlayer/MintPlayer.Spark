@@ -98,11 +98,14 @@ public class CrawledContentTests(RenderHostFixture host)
 
     private async Task<byte[]> StoredRowsAsync()
     {
-        using var session = host.Store.OpenSession();
         using var bytes = new MemoryStream();
         var write = typeof(CrawledContentTests).GetMethod(nameof(WriteRowsAsync), BindingFlags.NonPublic | BindingFlags.Static)!;
         foreach (var type in host.Factory.Services.GetRequiredService<ISparkStoredTypes>().Types)
+        {
+            // A session per type: one stream is one request, and there are more stored types than a session's 30.
+            using var session = host.Store.OpenSession();
             await (Task)write.MakeGenericMethod(type).Invoke(null, [session, bytes])!;
+        }
         return bytes.ToArray();
     }
 

@@ -115,8 +115,8 @@ public partial class AccountActions : DefaultPersistentObjectActions<Account>, I
         if (action is "Query" or "Read")
             return null;
 
-        // `.In()` rather than Contains: this predicate is pushed into RQL, where Contains is
-        // untranslatable — see ApiTokenActions for the production outage that taught us.
+        // Pushed into the query: Contains, which the Spark session's RavenDB provider turns into an In — see
+        // ApiTokenActions for the production outage that raw RavenDB queries over Contains once caused.
         // The MANAGED owners (R39, D-O12), not the owner set: a read-only member of an organization reaches its installation
         // but does not manage the account.
         var owners = await visibility.GetManagedOwnersAsync();

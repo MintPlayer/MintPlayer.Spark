@@ -121,7 +121,8 @@ public class CommitGraphDeletionTriggerTests : CoverageRavenTest
             Substitute.For<CodeCoverage.Dependencies.IManifestScanScheduler>(), NullLogger<ReconcileForgeStateCronJob>.Instance, bus)
             .RunAsync(default);
 
-        bus.Of<DeleteCommitGraphMirrorMessage>().Should().ContainSingle().Which.RepositoryId.Should().Be(RepoId);
+        bus.Of<DeleteCommitGraphMirrorMessage>().Should().ContainSingle()
+            .Which.RepositoryId.Should().Be(RepoId.ToLowerInvariant(), "the job reads the repository through the Spark session, whose ids are lower case (#536 D7)");
         await AssertMirrorGoneAsync(store, kit, bus);
     }
 

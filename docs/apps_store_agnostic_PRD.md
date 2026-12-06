@@ -318,6 +318,33 @@ Ranked by how many apps each blocks. Each one is fixed in the framework, never w
   stored), `An_ignored_root_is_not_marked`, `A_root_outside_the_model_is_not_walked`, each red first. The four apps
   synchronize with no model file and no hash changed (it only re-sorts Mercator's `translations.json`, whose keys a
   hand edit had left out of order), and each boots on PostgreSQL with its stored types from the context.
+- **D15. A natural id starts with its own collection, and an id compared in memory is compared ignoring case** (found
+  after the pull request opened, 2026-12-06; for the owner's review).
+  - **The prefix.** A relational table keys a natural id by the text after its collection's prefix and refuses an id
+    without it. SeoTester wrote three outside it: `PageResult` `{siteId}/pages/{hash}`, `CrawlFrontier`
+    `{runId}/frontier` and `RunReport` `{runId}/reports/{culture}`. On PostgreSQL every page write, every audit start
+    and every printed report failed. Each id now has its collection in front (`PageResults/…`, `CrawlFrontiers/…`,
+    `RunReports/…`), the rest unchanged, so one page per site and URL still holds the latest result.
+    - RavenDB took those ids, so `M_202612061800_NaturalIdsUnderTheirCollection` moves the page results and frontiers
+      it holds: a copy under the new id and the old one deleted, in one save, with every field and the expiry kept
+      (`NaturalIdsUnderTheirCollectionTests`).
+    - Run reports are not moved. The report action prints one again when a member next asks for it. An old download
+      link answers 404 until then, and the old report expires within its 7 days.
+    - Rejected: a relational store that takes an id outside its collection. The prefix is how an id names its
+      collection, and the store refuses a foreign id by it (#609).
+  - **The case.** A relational store reads a reference back in its canonical lower case (#536 D7). RavenDB reads it as
+    written, and a projected row's `Id` is lower case on both (M8i). A plain string that holds an id keeps its case
+    everywhere. Two in-memory checks compared such ids ordinally, so they now compare through sets that ignore case:
+    - **CodeCoverage's visible and administered repository ids:** the rows' lower-case ids never matched a commit's
+      stored `Repositories/github/…`. An anonymous caller was refused a public repository's commits, builds and logs
+      (`SparkAuthorizeEndToEndTests`, `LogAccessEndToEndTests`).
+    - **The Organizations row policy:** a membership's `OrganizationId` is a plain string, and a site's is a
+      reference. On PostgreSQL a member was refused their own site with a 404
+      (`A_membership_written_in_another_case_still_grants_the_organizations_rows`, red first, then the 46 organization
+      tests).
+    - Typed ids (`Id<T>`) need nothing: every read lowers them.
+  - Test ids follow both rules. A Guid-keyed collection's id holds a Guid, and stored references are compared ignoring
+    case. The porting guide states the prefix rule.
 
 ## 4. Per app: what changes
 

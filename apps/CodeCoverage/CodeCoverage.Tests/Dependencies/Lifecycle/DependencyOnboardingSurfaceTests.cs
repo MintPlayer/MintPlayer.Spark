@@ -258,11 +258,11 @@ public class DependencyOnboardingSurfaceTests : CoverageRavenTest
     {
         public string[] ReachedOnly { get; init; } = [];
         public Task<string[]> GetAllowedOwnersAsync() => Task.FromResult<string[]>([.. managed, .. ReachedOnly]);
-        public Task<string[]> GetVisibleRepositoryIdsAsync() => Task.FromResult(Array.Empty<string>());
+        public Task<IReadOnlyCollection<string>> GetVisibleRepositoryIdsAsync() => Task.FromResult<IReadOnlyCollection<string>>([]);
         public Task<bool> CanManageOwnerAsync(string ownerKey) => Task.FromResult(managed.Contains(ownerKey, StringComparer.OrdinalIgnoreCase));
         public Task<string[]> GetManagedOwnersAsync() => Task.FromResult(managed);
         public Task<bool> CanManageRepositoryAsync(Repository repository) => CanManageOwnerAsync(repository.OwnerKey);
-        public Task<string[]> GetAdministeredRepositoryIdsAsync() => Task.FromResult(Array.Empty<string>());
+        public Task<IReadOnlyCollection<string>> GetAdministeredRepositoryIdsAsync() => Task.FromResult<IReadOnlyCollection<string>>([]);
     }
 
     private Task<(DependencyOnboardingService Service, ScriptedAdministration Forge)> OnboardingAsync(params string[] managed)

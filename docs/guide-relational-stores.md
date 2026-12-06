@@ -75,6 +75,13 @@ public partial class Author
 public partial class Invoice { public Id<Invoice> Id { get; set; } }
 ```
 
+A Natural id starts with its own collection, `pageresults/sites/…/pages/…` and never `sites/…/pages/…`: the table keys the
+id by the text after its collection's prefix, and refuses an id without it ("… is not an id of collection PageResults").
+RavenDB keeps the collection in a document's metadata and takes any id, so a RavenDB app's hierarchical ids may need the
+collection in front, and a data migration that moves the documents it wrote (SeoTester's
+`M_202612061800_NaturalIdsUnderTheirCollection`, #756 M9). Test ids follow the same rules: a Guid-keyed collection's id
+holds a Guid (`AuditRuns/{Guid.NewGuid()}`, not `AuditRuns/run-1`).
+
 Declare a reference as a typed id, `Id<Author>?`. The column then gets a real foreign key, and a view can join on it.
 A `[Reference]` `string` is stored in the same column, but a view refuses to join on it: "the id is a String and
 Author's key a Id`1". A RavenDB app's string references need a typed id before their joins can move to SQL.

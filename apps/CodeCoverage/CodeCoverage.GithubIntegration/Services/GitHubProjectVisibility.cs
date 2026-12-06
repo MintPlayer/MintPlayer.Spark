@@ -29,12 +29,12 @@ public static class GitHubProjectVisibility
     /// <summary>
     /// The rule as a RavenDB-translatable predicate, for filtering a query.
     /// <para>
-    /// <c>In()</c> rather than <c>Contains</c> is load-bearing, not style: Raven's LINQ provider
-    /// fails twice on .NET 10 — a <c>string[]</c> receiver binds to the untranslatable
-    /// <c>MemoryExtensions.Contains</c>, and <c>List&lt;string&gt;.Contains</c> throws
-    /// <c>TypedParameterExpression</c>. <c>In()</c> also has a real in-memory implementation, which
-    /// Spark's compiled single-row checks rely on when they evaluate this same expression against
-    /// one loaded document.
+    /// ⚠️ Query it through the Spark session, never RavenDB's own. Raven's LINQ provider fails twice
+    /// on .NET 10 — a <c>string[]</c> receiver binds to <c>MemoryExtensions.Contains</c>, and
+    /// <c>List&lt;string&gt;.Contains</c> throws <c>TypedParameterExpression</c> — so this used to be
+    /// written with RavenDB's <c>In()</c>. The Spark session's RavenDB provider turns either
+    /// <c>Contains</c> into an <c>In</c> first (#756), the other stores translate it, and Spark's
+    /// compiled single-row checks run it as it is against one loaded document.
     /// </para>
     /// <para>
     /// The connection clause is written as <c>!= Disconnected</c> and NOT as <c>== Connected</c>.
