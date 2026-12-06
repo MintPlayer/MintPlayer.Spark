@@ -338,4 +338,98 @@ asked.
 
 ## 9. Spike results
 
-None yet.
+### S1: a store with no host (2026-12-06): it works on all four stores
+
+**D3's step is built, not just spiked.** `SparkStoreStartup.PrepareAsync(IServiceProvider, CancellationToken)` is public
+in `libs/spark/MintPlayer.Spark/SparkStoreStartup.cs`. It runs, in this order:
+1. the schema, and the store readiness the background services wait on;
+2. the views;
+3. document expiration;
+4. live updates.
+
+`UseSpark` calls it where the schema step was (`SparkMiddleware.cs`). `--spark-migrate` calls it with the schema always
+applied, through an internal overload, because that command exists to apply the schema where the app runs with
+`ApplyMigrations=false`.
+
+**Order change in `UseSpark`:** expiration and live updates now run before the model-hash, security and menu checks
+instead of after them. Neither reads anything those checks produce: expiration reads the model and the frozen index
+catalog, live updates the queries and the options (`ExpirationStartup.cs`, `LiveStartup.cs`). Only the order of two error
+messages can change, when the model is wrong in two ways at once.
+
+**The test:** `tests/MintPlayer.Spark.Tests/Storage/HostFreeStoreTests.cs` (red first: `CS0103`, no
+`SparkStoreStartup`). It builds a plain `ServiceCollection` and adds:
+- `AddSpark`, with the test database's provider and a context;
+- one stored type;
+- a map-reduce `SparkView`.
+
+Then it calls `PrepareAsync`, stores three documents, waits with `WaitForConsistencyAsync`, loads one and queries the
+view. It passed on each store with `SPARK_TEST_DATABASE`. Wall time of the single-test run, process start included:
+
+| Store | Run |
+|---|---|
+| RavenDB, embedded server | 21 s, mostly the server's start |
+| InMemory | 0.6 s |
+| SQL Server, LocalDB | 6 s |
+| PostgreSQL, local server | 4 s |
+
+These are not per-case costs; S3 measures those.
+
+**What `AddSpark` asks of a host:**
+- **`IHostEnvironment`: required.** `ModelSource` takes it for the content root, where `App_Data/Model` is
+  (`ModelSource.cs:21`). The driver supplies one whose content root is the test output (D4), or a temporary folder for a
+  model in code.
+- **Logging: required.** Expiration's step takes an `ILoggerFactory`.
+- **`IConfiguration`:** the test registered an empty one; whether `AddSpark(Action)` needs it was not isolated. The driver
+  registers one anyway, so a class can give its options.
+- **Data Protection: not needed.** Only `UseSpark`'s key-ring check reads it, and that stays in `UseSpark`.
+
+**RavenDB's store factory stays unused.** The RavenDB test database removes the app's `IDocumentStore` and registers its
+own (`RavenSparkTestDatabase.cs:67-68`). The relational test database registers a `ModelMigrator` that creates the
+tables from the model (`RelationalSparkTestDatabase.cs:42`), and the schema step applies it.
+
+**A view nested in a test class is armed by hand** before the step freezes the catalog (`IIndexCatalog.RegisterIndex`),
+as `SparkEndpointFactory`'s `configureIndexCatalog` does. The driver's `Models`/view hook in M2 needs the same order.
+
+**Fallout:** `SparkMigrationCommandsTests` built its provider without an `IHostEnvironment`. The command now reads the
+model, so the provider gets one with an empty content root; a real app always has one
+(`app.RunSparkCommandIfRequestedAsync(args)` runs after `Build()`).
+
+### S6: the sort of Spark.Tests (2026-12-06)
+
+The per-class tables are in [`store_neutral_test_driver_S6.md`](store_neutral_test_driver_S6.md), with how they were
+made. 252 classes sit on a RavenDB driver, with 1,860 tests: `RavenSparkTestDriver` 169, `RavenSparkSharedTestDriver` 68
+and `MessagingRavenTestDriver` 15. The plan's 260 counted `RavenSparkSharedDatabase`'s 7 users apart; they are the
+shared driver's classes. A script sorted them by the RavenDB constructs they use, two read-only passes judged each
+class, and three verdicts were checked by hand.
+
+| | Classes | Tests |
+|---|---|---|
+| Move | 145 | 1,198 |
+| Split | 25 | 283, about 220 of which move |
+| Stay on RavenDB | 76 | 327 |
+| Undecided | 6 | 52 |
+
+**About three tests in four move**, some 1,420 of 1,860. This is an estimate: M4 re-reads each class as it moves it.
+
+**What stays (D8):** the tests of index definitions and their field semantics (Corax, `FieldIndexing`, sort companions,
+fan-out, multi-map), index deployment and staleness, the generated RQL, RavenDB's request budget of 30 per session,
+revisions, subscriptions, the expiration record, time series, compare-exchange, the RavenDB data migrations, documents
+in RavenDB's raw legacy shapes, the RavenDB file store, and the RavenDB bindings of the conformance suites.
+
+**What it asks of the design:**
+- **The shared host helpers move first.** `AccountTestHost`, the five `Mcp*Host`s and `StoredEtag` take a raw
+  `IDocumentStore`, and about 40 classes use them. M4 starts there.
+- **The driver's `Services` must hold `ISparkAtomicValues`.** The messaging lease tests and `UserStoreTests`' reservations
+  need it. D2's `Services` is the whole provider, so it does.
+- **Three gaps in the neutral surface, for M4 to close or to leave a test on RavenDB:**
+  - reading a stored expiry (`MessageProcessorTests`, `McpPlanTests` read `@expires` through RavenDB's metadata);
+  - a row's etag (`StoredEtag`, `QueryExecutorRowShapeTests` read change vectors);
+  - a session decorator for the race and tracking helpers (`RefusedWriteEvictionTests`, `ConcurrentWriteRaceTests`,
+    `Issue467UpdateDeletedRowTests`).
+- **A fixture index becomes a `SparkView`** wherever a class only uses it to query. That needs the driver to deploy its
+  views, which D3's step does.
+
+**Undecided, with the lean:** `SparkIdConformanceTests` (split by file), `PagingPushdownParityTests`,
+`ScopedContextPropertyTests` and `DistinctValueOrderingTests` (move), `SparkCronSchedulerTests` and
+`LeaderHandoverSpikeTests` (move if the lease code uses only `ISparkAtomicValues`), `MessageSubscriptionWorkerE2ETests`
+(stays), `SparkSearchTests` and `RowFilterPushdownTests` (split). M4 settles each by reading it.

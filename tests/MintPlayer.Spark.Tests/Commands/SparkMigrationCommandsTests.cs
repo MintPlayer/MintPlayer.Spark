@@ -1,5 +1,7 @@
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Hosting;
+using Microsoft.Extensions.Hosting.Internal;
 using MintPlayer.Spark.Abstractions.Storage;
 using MintPlayer.Spark.Commands;
 using MintPlayer.Spark.Services;
@@ -59,6 +61,13 @@ public class SparkMigrationCommandsTests
             .Build();
         var services = new ServiceCollection();
         services.AddSingleton<IConfiguration>(configuration);
+        // --spark-migrate readies the store as startup does (#777 D3), which reads the model; an app always has a host
+        // environment. A content root with no App_Data is an empty model.
+        services.AddSingleton<IHostEnvironment>(new HostingEnvironment
+        {
+            EnvironmentName = "Production",
+            ContentRootPath = Path.Combine(Path.GetTempPath(), "spark-migrate-" + Guid.NewGuid().ToString("N")),
+        });
         services.AddLogging();
         services.AddSpark(configuration, _ => { });
         if (withMigrator)

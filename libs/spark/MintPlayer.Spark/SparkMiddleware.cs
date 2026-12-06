@@ -482,25 +482,11 @@ public static class SparkExtensions
             }
         });
 
-        // The schema first (#536 D33): applied, or refused while pending with ApplyMigrations=false. A store without a
-        // schema (RavenDB, in-memory) registers no migrator and skips it.
-        // Then the background services waiting on ISparkStoreReadiness may start (D41); they see the failure too.
-        var readiness = app.ApplicationServices.GetService<Abstractions.Storage.SparkStoreReadiness>();
-        try
-        {
-            Services.SparkSchemaStartup.RunAsync(app.ApplicationServices, CancellationToken.None).GetAwaiter().GetResult();
-            readiness?.SetReady();
-        }
-        catch (Exception ex)
-        {
-            readiness?.SetFailed(ex);
-            throw;
-        }
+        // The store (#777 D3): the schema, the views, document expiration and live updates, the same step a test driver
+        // and --spark-migrate run with no web host. Before the module tasks, so their startup writes are stamped and seen.
+        SparkStoreStartup.PrepareAsync(app.ApplicationServices).GetAwaiter().GetResult();
 
-        // Create RavenDB indexes
-        CreateSparkIndexes(app, registry.ResolveIndexAssemblies(), registry.IndexDeploymentFilter);
-
-        // After CreateSparkIndexes, because the projection type and index name feed the model hash
+        // After the views, because the projection type and index name feed the model hash
         // and the index registry is populated there. Before any request is served: a drifted model
         // shows up as missing columns and values silently dropped on save, which reads as data loss
         // rather than a configuration mistake.
@@ -526,15 +512,6 @@ public static class SparkExtensions
         app.ApplicationServices.GetRequiredService<IProgramUnitsLoader>().GetProgramUnits();
 
         ReportSecurityPosture(app);
-
-        // Document expiration (seo_analyzer_PRD X1): checks the model, installs the @expires stamper on
-        // the store and enables expiration on the database once, for every library that needs it.
-        // Before the module tasks, so their startup writes are stamped too.
-        Expiration.ExpirationStartup.Run(app.ApplicationServices, registry);
-
-        // Live updates (seo_analyzer_PRD X4): checks the options, marks the app-stream queries and installs
-        // the in-process change source on the store, before the module tasks so their writes are seen too.
-        Live.LiveStartup.Run(app.ApplicationServices);
 
         // Run module-specific middleware/startup tasks
         registry.ApplyMiddleware(app, SparkMiddlewareStage.AfterSpark);
@@ -823,13 +800,7 @@ public static class SparkExtensions
             logger.LogInformation("Spark security: {Note}", note);
     }
 
-    private static void CreateSparkIndexes(
-        IApplicationBuilder app,
-        IReadOnlyList<Assembly> assemblies,
-        Func<Type, bool>? deploymentFilter)
-        => DeploySparkIndexes(app.ApplicationServices, assemblies, deploymentFilter);
-
-    /// <summary>Also <c>--spark-migrate</c>'s (#536 D33): a data migration may query an index the release adds.</summary>
+    /// <summary><see cref="SparkStoreStartup"/>'s view step.</summary>
     internal static void DeploySparkIndexes(
         IServiceProvider services,
         IReadOnlyList<Assembly> assemblies,
